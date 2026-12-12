@@ -31,8 +31,13 @@ export interface Owner {
   phone: string[];
 }
 
-/** What `bun life init --engine` offers: memory on Claude, memory on OpenRouter, or memory on OpenRouter and the desk on Claude. */
-export const ENGINE_CHOICES = ["claude", "openrouter", "both"] as const;
+/** What `bun life init --engine` offers: memory on Claude, Codex or OpenRouter, or memory on OpenRouter and the desk on Claude. */
+export const ENGINE_CHOICES = [
+  "claude",
+  "codex",
+  "openrouter",
+  "both",
+] as const;
 export type EngineChoice = (typeof ENGINE_CHOICES)[number];
 /** Sources that need nothing from the owner and are on from day one (`Descriptor.defaultOn`). */
 export const DEFAULT_SOURCES: readonly SourceName[] = SOURCES.filter(
@@ -61,7 +66,7 @@ export function engineChangesOf(
 ): SettingChange[] {
   return [
     ...(before.desk === undefined ? [{ key: "desk", value: true }] : []),
-    { key: "engine", value: choice === "claude" ? "claude" : "openrouter" },
+    { key: "engine", value: choice === "both" ? "openrouter" : choice },
     ...(before.desk === undefined ||
     (choice === "both" &&
       !before.desk.off &&
@@ -73,7 +78,8 @@ export function engineChangesOf(
           },
         ]
       : []),
-    ...(choice !== "claude" && before.budget === undefined
+    ...((choice === "both" || choice === "openrouter") &&
+    before.budget === undefined
       ? [{ key: "budget.monthlyUsd", value: DEFAULT_OPENROUTER_BUDGET_USD }]
       : []),
   ];

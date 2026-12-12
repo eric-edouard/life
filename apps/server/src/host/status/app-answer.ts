@@ -1,5 +1,6 @@
 import { digest } from "../../core/hash";
 import { isOn } from "../../core/outputs";
+import { readProgram } from "../../core/proc";
 import { settings } from "../../core/settings";
 import { readOwner } from "../../memory/identity/read-truth";
 import { readVoiceSecrets } from "../../sources/voice-server/voice-server-call";
@@ -52,7 +53,7 @@ export function appAnswer() {
     phonePaired: hasPairedPhone(),
     restartAfterSeconds: RESTART_AFTER_SECONDS,
     settingsFingerprint: digest("sha256", JSON.stringify(settings()), 64),
-    setup: SETUP_CATALOG,
+    setup: setupCatalogOf(),
     started: isSetUp(),
     status: { key: localKey(), url: `http://127.0.0.1:${LOCAL_PORT}/` },
     supervised: supervisedOf({
@@ -63,3 +64,11 @@ export function appAnswer() {
     updateChecks: settings().updateChecks !== false,
   };
 }
+
+/** Offer Codex only where the desk can launch the installed CLI. */
+export const setupCatalogOf = (
+  hasCodex = readProgram("codex") !== "codex"
+) => ({
+  ...SETUP_CATALOG,
+  aiPicks: SETUP_CATALOG.aiPicks.filter((p) => p.id !== "codex" || hasCodex),
+});

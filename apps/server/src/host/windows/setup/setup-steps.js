@@ -194,7 +194,7 @@ export function createStepsUI(ctx) {
         ? `<div class="tile">${flowLines(S, "ai")}</div>`
         : "";
       const privacy =
-        S.ai && S.ai !== "claude"
+        S.ai === "openrouter" || S.ai === "both"
           ? `<div class="priv">OpenRouter keeps no copy, and Life only uses providers that promise to keep nothing (zero data retention). Life caps your key at $20; change it on OpenRouter any time.</div>`
           : "";
       return `${mark()}<h2 class="q">Which AI should Life think with?</h2><p class="lead">Life sends it your words to understand them, on your own account. You can switch later by asking Life.</p><div class="opts"${running ? ' style="opacity:.5"' : ""}>${cards}</div>${flow}${privacy}`;

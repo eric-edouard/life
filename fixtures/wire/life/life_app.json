@@ -29,7 +29,13 @@
         "fig": "",
         "id": "both",
         "line": "Your memory on DeepSeek, Life's agents on Claude. Your words go to both.",
-        "name": "Both"
+        "name": "Claude and DeepSeek"
+      },
+      {
+        "fig": "in your plan",
+        "id": "codex",
+        "line": "Your words go to OpenAI. Life uses your ChatGPT plan for memory and agents.",
+        "name": "Codex"
       }
     ],
     "automationActs": [

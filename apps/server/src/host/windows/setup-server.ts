@@ -9,7 +9,7 @@ import dmSans from "../../../../../assets/fonts/DMSans.ttf" with {
   type: "file",
 };
 import { settings } from "../../core/settings";
-import { SETUP_CATALOG } from "../../wire/settings/mac-step-catalog";
+
 import {
   connectorOrigin,
   phonePairProblemOf,
@@ -18,8 +18,9 @@ import {
 import { keyRefusal, localKey } from "../connector/local-key";
 import { integrationsNow } from "../integrations/integrations";
 import { SETUP_SETTINGS } from "../settings/setup-settings";
+import { ENGINE_CHOICES } from "../setup/init";
 import { parseSetupLanguages } from "../setup/setup-languages";
-import { appAnswer } from "../status/app-answer";
+import { appAnswer, setupCatalogOf } from "../status/app-answer";
 import type { SetupRunner } from "./children";
 import { openInBrowser, runHelper, setupPageUrlOf } from "./children";
 import setupHtml from "./setup/index.html" with { type: "file" };
@@ -67,7 +68,7 @@ const MARK = readFileSync(mark, "utf8").replace(
 );
 
 /** The setup catalog as the page imports it (`setup/setup-catalog.js` names it for Bun): the page can't reach `core/`. */
-const CATALOG_JS = `export default ${JSON.stringify(SETUP_CATALOG)};\n`;
+const CATALOG_JS = `export default ${JSON.stringify(setupCatalogOf())};\n`;
 
 /** The page's server: its address (with the key in its fragment), opening it at a step, and its stop. */
 export interface SetupServer {
@@ -88,16 +89,15 @@ const INIT_FLAGS = new Set([
   "--phone",
 ]);
 /** What `init --engine` offers (`ENGINE_CHOICES`): memory on one engine, or memory on one and the desk on the other. */
-const ENGINES = ["both", "claude", "openrouter"];
+const ENGINES: readonly string[] = ENGINE_CHOICES;
 
 /** Setup's commands that take no argument, and those whose words are the whole command. */
 const NO_ARGUMENT_COMMANDS = new Set(["computer"]);
 const WHOLE_COMMANDS = new Set([
-  "ai both",
-  "ai claude",
-  "ai openrouter",
+  ...ENGINES.map((engine) => `ai ${engine}`),
   "backup folders",
   "pair --link",
+  "sign-in codex",
   "sign-in claude",
   "sign-in claude install",
   "sign-in openrouter",
@@ -106,7 +106,7 @@ const WHOLE_COMMANDS = new Set([
   "voice status",
 ]);
 
-/** `init`'s flags and their values, as `cli.ts` takes them: a name, an engine of the three, and the rest optional. */
+/** `init`'s flags and their values, as `cli.ts` takes them: a name, a supported engine, and the rest optional. */
 function isInit(rest: readonly string[]): boolean {
   if (rest.length === 0 || rest.length % 2 !== 0) {
     return false;

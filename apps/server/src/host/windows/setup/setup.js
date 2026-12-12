@@ -495,9 +495,21 @@ async function waitFor(test, seconds) {
   }
   return false;
 }
-/** Step 3's lines, in the design's order: Claude found or installed and signed in, then OpenRouter's key, its credits and
- * a first word with DeepSeek. A failed line stops the flow until its fix runs it again. */
 function aiLines(choice) {
+  if (choice === "codex") {
+    return [
+      {
+        fix: "Try again",
+        run: async () => (await command(["sign-in", "codex"])).code === 0,
+        t: "Sign in to ChatGPT for agents and memory",
+        wait: "Waiting for both sign-ins…",
+        why: "Codex couldn’t confirm both sign-ins.",
+      },
+    ];
+  }
+  return providerLines(choice);
+}
+function providerLines(choice) {
   const lines = [];
   if (choice !== "openrouter") {
     lines.push({

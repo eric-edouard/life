@@ -1,18 +1,18 @@
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
 import { z } from "zod";
+import { cliEnv } from "../../../core/cli-env";
 import { RULES_HEADING } from "../../../core/life-names";
 import { errorOf, fromModel } from "../../../core/log-line";
-import { HOME, isOwnLife } from "../../../core/platform";
+import { isOwnLife } from "../../../core/platform";
 import { readProgram } from "../../../core/proc";
 import {
   CODEX_AGENT_OFF,
-  CODEX_HOME,
   CODEX_OFF,
+  codexLoginEnvOf,
+  readCodexBlock,
 } from "../../../models/runtime-auth";
 import { hostReadsOf } from "../connector-reads";
 import type { Agent, Run, Runtime, Update, Usage } from "../contract";
-import { AGENT_CONTEXT_TOKENS, READS_SERVER } from "../contract";
+import { AGENT_CONTEXT_TOKENS, READS_SERVER, SessionLive } from "../contract";
 import { guardEnv, loginEnvLess } from "../host-sessions";
 import { invalidCallsOf } from "../invalid-calls";
 import { isProviderFailure, providerPause } from "../provider-pause";
@@ -30,7 +30,7 @@ import type { CodexServer } from "./codex-server";
 import { codexServerOf } from "./codex-server";
 import {
   codexHooksBody,
-  readCodexBlock,
+  mainCodexHome,
   readCodexExchanges,
   readCodexHooksTrust,
   readCodexSessionFolder,
@@ -71,9 +71,7 @@ export const SECOND_LIFE_CODEX = {
 
 /**
  * The main session's Codex on his own Life, kept small like Claude's (`MAIN_SESSION_TOOLS`, `settingSources: []`):
- * none of his plugins, apps or extra features (hooks stay: the send guard), project docs, skills or MCP servers
- * (`readMcpServersOff`); its shell and the web stay (his word of 8 Dec 2026). His own `~/.codex/AGENTS.md` still loads:
- * the shared server runs on his Codex home, and no thread setting leaves it out (tried live, 8 Dec 2026).
+ * no personal instructions, plugins, apps, project docs, skills or MCP servers. Keep the guard, shell and web.
  */
 export const MAIN_SESSION_CODEX = {
   features: Object.fromEntries(
@@ -82,24 +80,6 @@ export const MAIN_SESSION_CODEX = {
   project_doc_max_bytes: 0,
   skills: { bundled: { enabled: false }, include_instructions: false },
 };
-
-/** Each MCP server his Codex config (`config.toml` in `home`) names, turned off for one thread; none when it names none or can't be read. */
-export function readMcpServersOff(home: string) {
-  try {
-    const servers = (
-      Bun.TOML.parse(readFileSync(join(home, "config.toml"), "utf8")) as {
-        mcp_servers?: unknown;
-      }
-    ).mcp_servers;
-    return servers && typeof servers === "object" && !Array.isArray(servers)
-      ? Object.fromEntries(
-          Object.keys(servers).map((name) => [name, { enabled: false }])
-        )
-      : {};
-  } catch {
-    return {};
-  }
-}
 
 /** Formats Life's hooks (the send guard, the outside-result notice) + `hooks.state` for `codex app-server -c hooks=...` so `CODEX_GUARD_KEY` matches. */
 export function codexHooksArgOf(
@@ -128,9 +108,14 @@ export interface CodexAppDeps {
 /** The shared `codex app-server`'s command and environment: the runtime's, of no one agent. */
 export async function codexServerSpecOf(
   isOwn: boolean,
-  deps: CodexAppDeps = {}
+  deps: CodexAppDeps = {},
+  mainHome?: string
 ) {
   const program = (deps.readProgram ?? readProgram)("codex");
+  const configHome: Record<string, string> = {};
+  if (mainHome !== undefined) {
+    configHome.CODEX_HOME = mainHome;
+  }
   const command = [
     program,
     "app-server",
@@ -138,30 +123,31 @@ export async function codexServerSpecOf(
       ? [
           "-c",
           codexHooksArgOf(
-            await (deps.readCodexHooksTrust ?? readCodexHooksTrust)(program)
+            await (deps.readCodexHooksTrust ?? readCodexHooksTrust)(program, {
+              ...cliEnv(),
+              ...configHome,
+            })
           ),
         ]
       : []),
   ];
   const env: Record<string, string> = {
-    ...(isOwn ? await loginEnvLess(CODEX_ENGINE_KEYS) : {}),
+    ...codexLoginEnvOf(
+      isOwn,
+      isOwn ? await loginEnvLess(CODEX_ENGINE_KEYS) : {}
+    ),
     ...(isOwn ? guardEnv() : {}),
     NO_BROWSER: "1",
-    ...(isOwn ? {} : { CODEX_HOME }),
+    ...configHome,
   };
   return { command, env };
 }
 
 /** Agent `a`'s thread params on the shared server: its door, model, folder, rules, and its tools' agent. */
-export function codexThreadParamsOf(
-  a: Agent,
-  isOwn: boolean,
-  codexHome = join(HOME, ".codex")
-) {
+export function codexThreadParamsOf(a: Agent, isOwn: boolean) {
   const reads = hostReadsOf(a, isOwn);
   const isSlim = isOwn && a.isMainSession;
   const mcpServers: Record<string, unknown> = {
-    ...(isSlim ? readMcpServersOff(codexHome) : {}),
     desk: {
       http_headers: { Authorization: `Bearer ${a.door.key}` },
       url: a.door.url,
@@ -419,12 +405,12 @@ const openOf =
     isOwn: boolean,
     launchWithin: number,
     pause: ReturnType<typeof providerPause>,
-    serverOf: () => Promise<CodexServer>,
+    serverOf: (main: boolean) => Promise<CodexServer>,
     silentWithin?: number
   ): Open =>
   async (a, resume, opening, isAsk) => {
     const threadParams = codexThreadParamsOf(a, isOwn);
-    const server = await serverOf();
+    const server = await serverOf(isOwn && a.isMainSession === true);
     const turns = turnSlot<ActiveTurn>(a, isAsk, pause);
     const gone = Promise.withResolvers<void>();
     let lastThreadTotal: TokenBreakdown | undefined;
@@ -442,6 +428,7 @@ const openOf =
       silentWithin
     );
     let compacting: Compacting | undefined;
+    const early: [string, Record<string, unknown>][] = [];
     const ear = {
       onExit: () => {
         turns.current?.resolve({
@@ -454,21 +441,31 @@ const openOf =
       },
       onNotice: (method: string, params: Record<string, unknown>) => {
         const turn = turns.current;
-        subscribeHelpers(params);
         if (turn) {
-          heardInTurn(method, params, turn);
+          // A batch can contain notices before the promise of turn/start runs.
+          if (turn.turnId) {
+            heardInTurn(method, params, turn);
+          } else {
+            bufferNotice(method, params);
+          }
           return;
         }
         // Between turns only its own thread speaks: a helper's end or totals never settle a compaction or the thread's total.
         if (compacting && params.threadId === ref) {
           heardCompaction(compacting, method, params);
         }
-        // The thread's lifetime totals, replayed by `thread/resume` before its first turn.
-        const total = params.threadId === ref ? totalOf(params) : undefined;
-        if (method === "thread/tokenUsage/updated" && total) {
-          lastThreadTotal = total;
+        if (method === "thread/tokenUsage/updated" && params.threadId === ref) {
+          lastThreadTotal = totalOf(params) ?? lastThreadTotal;
         }
       },
+    };
+    const bufferNotice = (
+      method: string,
+      params: Record<string, unknown>
+    ): void => {
+      // Its helper may report usage in the very next frame of this batch.
+      subscribeHelpers(params);
+      early.push([method, params]);
     };
     /** A notice of its running turn: its own thread's, or a helper's (a subagent's thread), whose tokens alone count toward it. */
     const heardInTurn = (
@@ -479,21 +476,36 @@ const openOf =
       const helper = String(params.threadId);
       const total = totalOf(params);
       if (helper === ref) {
+        const id =
+          params.turnId ??
+          (params.turn instanceof Object && "id" in params.turn
+            ? params.turn.id
+            : undefined);
+        if (typeof id === "string" && id !== turn.turnId) {
+          return;
+        }
+        subscribeHelpers(params, turn);
         handleNotification(method, params, turn);
-      } else if (helperTotals.has(helper) && total) {
+      } else if (turn.helpers.has(helper) && total) {
         turn.helpers.set(helper, total);
       }
       onNotified(method, params, turn);
     };
     /** A helper this thread spawned (a Codex subagent, `collabAgentToolCall`) is heard by the same ear, so its tokens count. */
-    const subscribeHelpers = (params: Record<string, unknown>): void => {
+    const subscribeHelpers = (
+      params: Record<string, unknown>,
+      turn?: ActiveTurn
+    ): void => {
       const spawned = SpawnedHelpers.safeParse(params.item);
       const ids =
         params.threadId === ref && spawned.success
           ? spawned.data.receiverThreadIds.filter((helper) => helper !== ref)
           : [];
       for (const id of ids) {
-        helperTotals.set(id, helperTotals.get(id) ?? {});
+        // A late total from a previous helper must not be charged to a new turn.
+        const before = helperTotals.get(id) ?? {};
+        helperTotals.set(id, before);
+        turn?.helpers.set(id, turn.helpers.get(id) ?? before);
         server.subscribe(id, ear);
       }
     };
@@ -504,10 +516,11 @@ const openOf =
       isClosed = true;
       // A compaction stopped (his ask, its deadline) hears no more of its thread: it ends here.
       compacting?.reject(new Error("cancelled"));
+      const ids = [...helperTotals.keys()];
       if (ref) {
-        server.release(ref);
+        ids.push(ref);
       }
-      for (const [id] of helperTotals) {
+      for (const id of ids) {
         server.release(id);
       }
       gone.resolve();
@@ -516,10 +529,20 @@ const openOf =
     const setup = (async () => {
       if (resume) {
         server.subscribe(resume, ear);
-        await server.request("thread/resume", {
-          ...threadParams,
-          threadId: resume,
-        });
+        try {
+          await server.request("thread/resume", {
+            ...threadParams,
+            threadId: resume,
+          });
+        } catch (error) {
+          if (
+            error instanceof Error &&
+            error.message.includes("already has an active writer")
+          ) {
+            throw new SessionLive(error.message, { cause: error });
+          }
+          throw error;
+        }
         return;
       }
       const res = await server.request("thread/start", threadParams);
@@ -539,6 +562,28 @@ const openOf =
       await close();
       throw new Error("stopped while it opened");
     }
+
+    // Every end (completed, failed, cancelled, stopped, the server gone) carries what the turn spent; the next turn
+    // counts from this one's total, so each token is counted once.
+    const trackUsage = (
+      turn: ActiveTurn,
+      ended: Run["ended"],
+      named: PromiseWithResolvers<string | undefined>
+    ): Run["ended"] =>
+      ended.then((end) => {
+        early.length = 0;
+        named.resolve(undefined);
+        clearTimeout(turn.silence);
+        clearTimeout(turn.stopFallback);
+        const usage = turnUsageOf(turn);
+        if (turn.total) {
+          lastThreadTotal = turn.total;
+        }
+        for (const [id, total] of turn.helpers) {
+          helperTotals.set(id, total);
+        }
+        return { ...end, usage };
+      });
 
     const prompt = (message: string, onUpdate?: (u: Update) => void): Run => {
       spending.begin();
@@ -565,44 +610,34 @@ const openOf =
           const t = res.turn as { id?: string } | undefined;
           named.resolve(t?.id);
           if (!t?.id) {
-            if (turn.isCancelled) {
-              turn.resolve(CANCELLED);
-            }
-            return undefined;
+            throw new Error("codex app-server turn/start returned no turn id");
           }
           turn.turnId = t.id;
-          if (turn.isCancelled) {
-            return server.request("turn/interrupt", {
-              threadId: ref,
-              turnId: t.id,
-            });
+          if (turns.current === turn) {
+            onNotified("turn/started", { threadId: ref }, turn);
+            for (const [method, params] of early.splice(0)) {
+              ear.onNotice(method, params);
+            }
           }
-          return undefined;
+          return turn.isCancelled
+            ? server.request("turn/interrupt", {
+                threadId: ref,
+                turnId: t.id,
+              })
+            : undefined;
         })
-        .catch((error) => {
+        .catch(async (error) => {
           named.resolve(undefined);
+          if (turns.current === turn) {
+            await close();
+          }
           turn.resolve({
             end: { ok: false, why: (error as Error).message || String(error) },
             isProviderError: false,
             logged: errorOf(fromModel(error)),
           });
         });
-      // Every end (completed, failed, cancelled, stopped, the server gone) carries what the turn spent; the next turn
-      // counts from this one's total, so each token is counted once.
-      const tracked = ended.then((end) => {
-        named.resolve(undefined);
-        clearTimeout(turn.silence);
-        clearTimeout(turn.stopFallback);
-        const usage = turnUsageOf(turn);
-        if (turn.total) {
-          lastThreadTotal = turn.total;
-        }
-        for (const [id, total] of turn.helpers) {
-          helperTotals.set(id, total);
-        }
-        return { ...end, usage };
-      });
-      return { begun, ended: tracked };
+      return { begun, ended: trackUsage(turn, ended, named) };
     };
 
     /** Interrupts the running turn and waits for its end; one past `EXIT_WITHIN_MS` ends cancelled, the server kept. */
@@ -613,12 +648,15 @@ const openOf =
       }
       turns.cancel();
       if (turn.turnId) {
-        await server
+        server
           .request("turn/interrupt", { threadId: ref, turnId: turn.turnId })
           .catch(() => undefined);
       }
       await Promise.race([turns.ended, Bun.sleep(EXIT_WITHIN_MS)]);
-      turn.resolve(CANCELLED);
+      if (turns.current === turn) {
+        turn.resolve(CANCELLED);
+        await close();
+      }
     };
 
     /** His words into the running turn (`turn/steer`): right after launch, once `turn/start` names it, never refused for that. */
@@ -701,12 +739,22 @@ export const codexAppRuntime = (
   deps: CodexAppDeps = {}
 ): Runtime => {
   const pause = providerPause("codex");
-  const serverOf = codexServerOf(
-    () => codexServerSpecOf(isOwn, deps),
-    (method, params) => approvalReplyOf(method, params, isOwn),
-    keepWarm,
-    launchWithin
-  );
+  const pool: (isMain: boolean) => ReturnType<typeof codexServerOf> = (
+    isMain: boolean
+  ): ReturnType<typeof codexServerOf> =>
+    codexServerOf(
+      async () =>
+        codexServerSpecOf(
+          isOwn,
+          deps,
+          isMain ? await mainCodexHome() : undefined
+        ),
+      (method, params) => approvalReplyOf(method, params, isOwn),
+      keepWarm,
+      launchWithin
+    );
+  const workers = pool(false);
+  const mainServer = pool(true);
   return {
     ...sessionRuntime(
       codexSessionRow(
@@ -714,7 +762,13 @@ export const codexAppRuntime = (
         (deps.readProgram ?? readProgram)("codex"),
         deps.probeWithin
       ),
-      openOf(isOwn, launchWithin, pause, serverOf, deps.silentWithin),
+      openOf(
+        isOwn,
+        launchWithin,
+        pause,
+        (isMain) => (isMain ? mainServer() : workers()),
+        deps.silentWithin
+      ),
       keepWarm
     ),
     paused: pause.block,

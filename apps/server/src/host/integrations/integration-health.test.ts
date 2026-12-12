@@ -1,4 +1,4 @@
-import { expect, test } from "bun:test";
+import { describe, expect, it, test } from "bun:test";
 import { DAY, HOUR, MIN } from "../../core/clock";
 import {
   integrationHealthOf,
@@ -276,5 +276,25 @@ test("payments go red once no bank sync worked for 12 hours, as when the watcher
     tone: "bad",
     why: "money: not found",
     word: "can't read",
+  });
+});
+
+describe("codex parity", () => {
+  it("codex-setup-installed: a signed-in memory engine cannot hide a signed-out desk", () => {
+    expect(
+      integrationHealthOf({
+        kind: "ai",
+        on: true,
+        online: true,
+        host: "chatgpt.com",
+        requirements: [
+          { kind: "sign_in", with: "codex", done: true },
+          { kind: "sign_in", with: "codexDesk", done: false },
+        ],
+      })
+    ).toMatchObject({
+      state: "waiting_on_user",
+      why: "Sign in to Codex for Life’s agents.",
+    });
   });
 });

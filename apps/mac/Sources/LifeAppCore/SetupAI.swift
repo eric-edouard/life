@@ -42,6 +42,17 @@ extension Setup {
     /// Step 3's lines, in the design's order: Claude found or installed and signed in, then OpenRouter's key, its credits
     /// and a first word with DeepSeek. A failed line stops the flow until its fix runs it again.
     private func aiLines(_ pick: AIPick) -> [FlowLine] {
+        if pick == .codexCLI {
+            return [
+                FlowLine(
+                    text: "Sign in to ChatGPT for agents and memory", wait: "Waiting for both sign-ins…",
+                    why: "Codex couldn’t confirm both sign-ins.", fix: "Try again"
+                ) { [host] in
+                    let code: Int32 = await host.stream(["sign-in", "codex"]) { _ in () }
+                    return code == 0 ? .done : .failed(nil)
+                }
+            ]
+        }
         var lines: [FlowLine] = []
         if pick != .openrouter { lines += claudeLines() }
         if pick != .claude { lines += openRouterLines() }

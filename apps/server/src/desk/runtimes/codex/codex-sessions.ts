@@ -1,12 +1,13 @@
 import { readFileSync, statSync } from "node:fs";
+import { mkdir, readlink, symlink } from "node:fs/promises";
 import { join } from "node:path";
 import { cliEnv } from "../../../core/cli-env";
 import { MIN, realTime } from "../../../core/clock";
 import type { LinePage } from "../../../core/file-lines";
-import { linesOf, readLinePage } from "../../../core/file-lines";
+import { readLinePage, readLinesReverse } from "../../../core/file-lines";
 import { firstFileOf, isMissing } from "../../../core/files";
-import { HOME } from "../../../core/platform";
-import { exec, firstLine } from "../../../core/proc";
+import { HOME, MACHINE_DIR } from "../../../core/platform";
+import { firstLine } from "../../../core/proc";
 import { codexExchangesOf } from "../../../core/session-exchanges";
 import { CODEX_HOME } from "../../../models/runtime-auth";
 import type { Usage } from "../contract";
@@ -18,25 +19,6 @@ import { codexTurnUsageOf, isSpent } from "./codex-turn-watch";
 
 // Codex's host sessions: its sign-in, the trust its app server gives Life's hooks, and its rollouts (state, folder,
 // exchanges). The runtime is `codex-app-runtime.ts`.
-
-/**
- * Codex's `Runtime.block`: why `<program> login status` fails in the home its sessions run on (his, or Life's own for a
- * second Life), none once signed in. A probe that times out (a loaded Mac) is no sign-out: none, and a Codex that really
- * hangs fails its launch with its own reason.
- */
-export async function readCodexBlock(
-  program: string,
-  isOwn: boolean,
-  timeout = 5000
-) {
-  const r = await exec([program, "login", "status"], {
-    env: { ...cliEnv(), ...(isOwn ? {} : { CODEX_HOME }) },
-    timeout,
-  });
-  return r.code === 0 || r.timedOut
-    ? undefined
-    : `codex login status: ${(r.stdout + r.stderr).trim().slice(-200) || r.code}`;
-}
 
 /** Where Codex's `hooks/list` keys the hooks of the session's flags (`-c hooks=...`). */
 const SESSION_FLAGS = "/<session-flags>/";
@@ -71,7 +53,7 @@ const codexHooksToml = () => `{${codexHooksBody()}}`;
  * else from this process's last answer. Throws when it gives none for the guard: no agent runs unguarded.
  */
 export function readCodexHooksTrust(program: string, env = cliEnv()) {
-  const at = `${program}@${statSync(program, { throwIfNoEntry: false })?.mtimeMs}`;
+  const at = `${env.CODEX_HOME ?? ""}:${program}@${statSync(program, { throwIfNoEntry: false })?.mtimeMs}`;
   const asked = codexTrust.get(at);
   if (asked) {
     return asked;
@@ -101,7 +83,6 @@ export function readCodexHooksTrust(program: string, env = cliEnv()) {
         .map((h) => [h.key, { trusted_hash: h.currentHash as string }])
     );
     if (!hashes[CODEX_GUARD_KEY]) {
-      codexTrust.delete(at);
       throw new Error(
         "Codex gave no hash for Life's send guard: no agent starts unguarded"
       );
@@ -109,6 +90,7 @@ export function readCodexHooksTrust(program: string, env = cliEnv()) {
     return hashes;
   })();
   codexTrust.set(at, trust);
+  trust.catch(() => codexTrust.delete(at));
   return trust;
 }
 
@@ -116,21 +98,23 @@ export function readCodexHooksTrust(program: string, env = cliEnv()) {
 const OPEN_FOR = 10 * MIN;
 
 /** Whether a rollout's last turn is open: `task_started` is the last of its turn events (a killed turn leaves one open). */
-export const isRolloutTurnOpen = (lines: string[]) =>
-  lines
-    .flatMap((l) => {
-      try {
-        const e: { payload?: { type?: string } } = JSON.parse(l);
-        return [e];
-      } catch {
-        return [];
+export const isRolloutTurnOpen = (newestFirst: Iterable<string>): boolean => {
+  for (const line of newestFirst) {
+    try {
+      const event: { payload?: { type?: string } } = JSON.parse(line);
+      const type = event.payload?.type;
+      if (type === "task_started") {
+        return true;
       }
-    })
-    .findLast((e) =>
-      ["task_started", "task_complete", "turn_aborted"].includes(
-        e.payload?.type ?? ""
-      )
-    )?.payload?.type === "task_started";
+      if (type === "task_complete" || type === "turn_aborted") {
+        return false;
+      }
+    } catch {
+      // Ignore torn records.
+    }
+  }
+  return false;
+};
 
 /** Codex session `ref`'s rollout file, if Codex wrote one (`.zst` once Codex compressed it). */
 function codexRolloutOf(ref: string, isOwn: boolean) {
@@ -139,10 +123,7 @@ function codexRolloutOf(ref: string, isOwn: boolean) {
 }
 
 /** A rollout's lines, decompressed when Codex compressed it. */
-const rolloutLinesOf = (file: string) => {
-  if (!file.endsWith(".zst")) {
-    return linesOf(file);
-  }
+const compressedLinesOf = (file: string): string[] => {
   const all = new TextDecoder()
     .decode(Bun.zstdDecompressSync(readFileSync(file)))
     .split("\n");
@@ -150,12 +131,21 @@ const rolloutLinesOf = (file: string) => {
   return all;
 };
 
+const newestFirstOf = (file: string): Iterable<string> =>
+  file.endsWith(".zst")
+    ? compressedLinesOf(file).reverse()
+    : readLinesReverse(file);
+
 /** The folder Codex session `ref` ran in, as its rollout's `session_meta` says; none without one. */
 export const readCodexSessionFolder = (ref: string, isOwn: boolean) => {
   const file = codexRolloutOf(ref, isOwn);
   return file === undefined
     ? undefined
-    : cwdOf(rolloutLinesOf(file).slice(0, 1));
+    : cwdOf(
+        file.endsWith(".zst")
+          ? compressedLinesOf(file).slice(0, 1)
+          : readLinePage(file, { cursor: 0, limit: 1 })
+      );
 };
 
 /** Codex session `ref`'s exchanges (`codexExchangesOf`), none when it has no rollout. */
@@ -173,7 +163,7 @@ export async function readCodexExchanges(
     return codexExchangesOf(readLinePage(file, page));
   }
   // Compressed historical rollouts must decompress whole; only the selected page is parsed.
-  const lines = rolloutLinesOf(file);
+  const lines = compressedLinesOf(file);
   const from =
     page?.cursor ?? (page ? Math.max(0, lines.length - page.limit) : 0);
   return codexExchangesOf(
@@ -197,38 +187,44 @@ const camelCased = (_key: string, value: unknown): unknown =>
     : value;
 
 /** The thread's total at a rollout line (`token_count`), as `codexTurnUsageOf` reads it; none on any other line. */
-const threadTotalsOf = (l: string): { at: number; total: TokenBreakdown }[] => {
+const threadTotalOf = (
+  l: string
+): { at: number; total: TokenBreakdown } | undefined => {
   try {
     const e: {
       payload?: { info?: { totalTokenUsage?: TokenBreakdown } | null };
       timestamp?: string;
     } = JSON.parse(l, camelCased);
     const total = e.payload?.info?.totalTokenUsage;
-    return total ? [{ at: Date.parse(e.timestamp ?? ""), total }] : [];
+    return total ? { at: Date.parse(e.timestamp ?? ""), total } : undefined;
   } catch {
-    return [];
+    return undefined;
   }
 };
 
 /**
- * What Codex rollout lines `lines` spent after `since` (ISO; empty: from its start): the thread's last total less its
+ * What Codex rollout lines (newest first) spent after `since` (ISO; empty: from its start): the thread's last total less its
  * last total at or before `since` (`codexTurnUsageOf`); none when nothing was spent.
  */
 export const codexSpentSinceOf = (
-  lines: string[],
+  newestFirst: Iterable<string>,
   since: string
 ): Usage | undefined => {
   const sinceMs = since ? Date.parse(since) : Number.NEGATIVE_INFINITY;
-  const totals = lines.flatMap(threadTotalsOf);
-  const last = totals.at(-1);
-  const u =
-    last && last.at > sinceMs
-      ? codexTurnUsageOf(
-          last.total,
-          totals.findLast((t) => t.at <= sinceMs)?.total
-        )
-      : undefined;
-  return u && isSpent(u) ? u : undefined;
+  const totals = Iterator.from(newestFirst)
+    .map(threadTotalOf)
+    .filter((t) => t !== undefined);
+  try {
+    const last = totals.next().value;
+    if (!(last && last.at > sinceMs)) {
+      return undefined;
+    }
+    const before = since ? totals.find((t) => t.at <= sinceMs) : undefined;
+    const u = codexTurnUsageOf(last.total, before?.total);
+    return u && isSpent(u) ? u : undefined;
+  } finally {
+    totals.return?.();
+  }
 };
 
 /** What Codex session `ref` spent after `since`, as its rollout holds it (`codexSpentSinceOf`); none without one. */
@@ -240,7 +236,7 @@ export const readCodexSpentSince = (
   const file = codexRolloutOf(ref, isOwn);
   return file === undefined
     ? undefined
-    : codexSpentSinceOf(rolloutLinesOf(file), since);
+    : codexSpentSinceOf(newestFirstOf(file), since);
 };
 
 /**
@@ -260,7 +256,7 @@ export async function readCodexSessionState(
     if (realTime() - statSync(file).mtimeMs >= OPEN_FOR) {
       return "idle";
     }
-    return isRolloutTurnOpen(rolloutLinesOf(file)) ? "running" : "idle";
+    return isRolloutTurnOpen(newestFirstOf(file)) ? "running" : "idle";
   } catch (e) {
     if (isMissing(e)) {
       return "idle";
@@ -268,3 +264,36 @@ export async function readCodexSessionState(
     throw e;
   }
 }
+
+/** A separate config root for Ask Life. Link the existing login and rollout tree so refreshes and old sessions stay visible. */
+export const mainCodexHome: (
+  source?: string,
+  home?: string
+) => Promise<string> = async (
+  source = join(HOME, ".codex"),
+  home = join(MACHINE_DIR, "codex-main")
+): Promise<string> => {
+  await mkdir(join(source, "sessions"), { mode: 0o700, recursive: true });
+  await mkdir(home, { mode: 0o700, recursive: true });
+  await Promise.all(
+    ["auth.json", "sessions"].map(async (name) => {
+      const target = join(source, name);
+      const link = join(home, name);
+      try {
+        await symlink(target, link, name === "sessions" ? "dir" : "file");
+      } catch (error) {
+        if (
+          !(
+            error instanceof Error &&
+            "code" in error &&
+            error.code === "EEXIST"
+          ) ||
+          (await readlink(link)) !== target
+        ) {
+          throw error;
+        }
+      }
+    })
+  );
+  return home;
+};

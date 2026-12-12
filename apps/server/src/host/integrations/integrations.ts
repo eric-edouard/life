@@ -13,8 +13,10 @@ import {
   readGoogleAccounts,
   readGoogleConsentRevision,
 } from "../../core/gog";
-import { systemZone } from "../../core/platform";
+import { isOwnLife, systemZone } from "../../core/platform";
+import { readProgram } from "../../core/proc";
 import { settings } from "../../core/settings";
+import { runtimeOf } from "../../desk-reads/desk-read";
 import { localDate } from "../../memory/time/zone-store";
 import {
   appHere,
@@ -28,6 +30,7 @@ import {
   readEngine,
   readEngineCheck,
 } from "../../models/llm";
+import { readCodexBlock } from "../../models/runtime-auth";
 import { payments } from "../../payments/backend";
 import type {
   Descriptor,
@@ -611,12 +614,18 @@ export async function integrationsNow(now = clock()): Promise<Integration[]> {
   const { integration: aiTerms, label } = providerOf(engine);
   const today = localDate(now.toISOString());
   const from = settings().backfillFrom;
-  const deskEngine = engineOfRuntime(settings().desk?.defaultRuntime);
+  const runtime = runtimeOf({});
+  const shouldCheckCodex = runtime === "codex" && !settings().desk?.off;
+  const deskEngine =
+    shouldCheckCodex || settings().desk?.off
+      ? undefined
+      : engineOfRuntime(runtime);
   const needsDeskEngine = deskEngine && deskEngine !== engine;
   const [
     reads,
     engineCheck,
     deskCheck,
+    codexBlock,
     state,
     holdingSources,
     paused,
@@ -629,28 +638,30 @@ export async function integrationsNow(now = clock()): Promise<Integration[]> {
           readEngineCheck(deskEngine)
         )
       : Promise.resolve(undefined),
+    shouldCheckCodex
+      ? cached("desk codex login", MIN, () =>
+          readCodexBlock(readProgram("codex"), isOwnLife())
+        )
+      : Promise.resolve(undefined),
     readBackfillState(),
     holdingSourcesOf(),
     pausedImportsNow(),
     readPayments(now),
   ]);
-  const combinedTerms =
-    deskCheck && deskEngine
-      ? {
-          ...aiTerms,
-          requirements: [
-            ...aiTerms.requirements,
-            ...providerOf(deskEngine).integration.requirements,
-          ],
-        }
-      : aiTerms;
-  const combinedCheck = deskCheck
-    ? {
-        ...engineCheck,
-        installed: deskCheck.installed,
-        signedIn: deskCheck.signedIn,
-      }
-    : engineCheck;
+  const facts = aiFactsOf(engineCheck, aiTerms);
+  const requirements = [...facts.requirements];
+  if (deskCheck && deskEngine) {
+    requirements.push(
+      ...aiFactsOf(deskCheck, providerOf(deskEngine).integration).requirements
+    );
+  }
+  if (shouldCheckCodex) {
+    requirements.push({
+      kind: "sign_in",
+      with: "codexDesk",
+      done: !codexBlock,
+    });
+  }
   const holding = new Map(holdingSources.map((s) => [s.name, s.holding]));
   const pausedNames = new Set(paused.map((p) => p.source));
   const linesFor = (d: Descriptor) =>
@@ -665,7 +676,7 @@ export async function integrationsNow(now = clock()): Promise<Integration[]> {
       today,
     });
   const ai: Integration = integrationOf({
-    facts: aiFactsOf(combinedCheck, combinedTerms),
+    facts: { ...facts, requirements },
     group: "ai",
     howFarBack: howFarBackOf({
       engine,
@@ -676,7 +687,7 @@ export async function integrationsNow(now = clock()): Promise<Integration[]> {
     icon: engine,
     id: "ai",
     name: label,
-    terms: combinedTerms,
+    terms: aiTerms,
   });
   const v = await cached("voice", 15_000, () => voiceStatus());
   const voiceSource = SOURCES.find((d) => d.kind === "voice");

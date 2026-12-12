@@ -11,4 +11,11 @@ export {
   routingOf,
 } from "./providers/api-routes";
 export { readClaudeAuthStatus } from "./providers/claude";
-export { CODEX_AGENT_OFF, CODEX_HOME, CODEX_OFF } from "./providers/codex";
+export {
+  CODEX_AGENT_OFF,
+  CODEX_HOME,
+  CODEX_OFF,
+  codexLoginEnvOf,
+  readCodexBlock,
+  signInCodex,
+} from "./providers/codex";

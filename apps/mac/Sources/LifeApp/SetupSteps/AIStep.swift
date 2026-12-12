@@ -3,7 +3,7 @@ import LifeAppCore
 import LifeAppWire
 import SwiftUI
 
-/// Step 3, how Life thinks: three cards that each say where his words go, then the lines that make the choice real.
+/// Step 3, how Life thinks: cards that each say where his words go, then the lines that make the choice real.
 struct AIStep: View {
     let setup: Setup
 
@@ -23,7 +23,7 @@ struct AIStep: View {
                     Tile { FlowLinesView(flow: flow) { runFlow() } }
                 }
             }
-            if let ai = setup.ai, ai != .claude {
+            if setup.ai == .openrouter || setup.ai == .both {
                 Part(at: 4) {
                     PrivacyLine(
                         "OpenRouter keeps no copy, and Life only uses providers that promise to keep nothing (zero data retention). Life caps your key at $20; change it on OpenRouter any time."
@@ -33,7 +33,7 @@ struct AIStep: View {
         }
     }
 
-    /// The three answers, dimmed and taking no tap while the flow starts the one already picked.
+    /// The answers, dimmed and taking no tap while the flow starts the one already picked.
     private var cards: some View {
         let running = setup.isAIRunning
         return VStack(spacing: Brand.Spacing.s) {

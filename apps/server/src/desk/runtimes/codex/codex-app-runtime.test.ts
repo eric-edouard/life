@@ -1,16 +1,18 @@
-import { afterAll, beforeAll, expect, setDefaultTimeout, test } from "bun:test";
 import {
-  mkdirSync,
-  mkdtempSync,
-  readFileSync,
-  rmSync,
-  writeFileSync,
-} from "node:fs";
+  afterAll,
+  beforeAll,
+  describe,
+  expect,
+  it,
+  setDefaultTimeout,
+  test,
+} from "bun:test";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { RULES_HEADING } from "../../../core/life-names";
 import { untilAnswers } from "../../../core/proc";
-import { CODEX_HOME } from "../../../models/runtime-auth";
+import { CODEX_HOME, readCodexBlock } from "../../../models/runtime-auth";
 import {
   runtimeFakeCommand,
   runtimeFakeProgram,
@@ -22,7 +24,7 @@ import {
 } from "../../test-support/test-launch";
 import { connectorReadsOf } from "../connector-reads";
 import type { Agent, Update } from "../contract";
-import { READS_SERVER } from "../contract";
+import { READS_SERVER, SessionLive } from "../contract";
 import { doorOf } from "../door-keys";
 import {
   approvalReplyOf,
@@ -31,11 +33,10 @@ import {
   codexServerSpecOf,
   codexThreadParamsOf,
   MAIN_SESSION_CODEX,
-  readMcpServersOff,
   SECOND_LIFE_CODEX,
 } from "./codex-app-runtime";
 import { codexServerOf } from "./codex-server";
-import { CODEX_GUARD_KEY, readCodexBlock } from "./codex-sessions";
+import { CODEX_GUARD_KEY } from "./codex-sessions";
 
 setDefaultTimeout(TEST_RUNTIME_TIMEOUT_MS);
 
@@ -105,6 +106,10 @@ process.stdin.on("data", (chunk) => {
       }
       send(started);
     } else if (msg.method === "thread/resume") {
+      if (msg.params.threadId === "busy") {
+        send({ id: msg.id, error: { message: "thread busy already has an active writer" } });
+        continue;
+      }
       if (existsSync(join(dir, "resume-replays-none"))) {
         send({ id: msg.id, result: { thread: { id: msg.params.threadId } } });
         continue;
@@ -120,6 +125,24 @@ process.stdin.on("data", (chunk) => {
       turnCounter += 1;
       const turnId = "turn_" + turnCounter;
       const text = msg.params.input?.[0]?.text ?? "";
+      if (text.includes("[early-invalid]")) {
+        const threadId = msg.params.threadId;
+        activeTurn = { threadId, turnId };
+        for (let n = 0; n < 5; n++) {
+          const item = { id: "bad"+n, type: "mcpToolCall", server: "desk", tool: "read_note", status: "failed", result: { content: [{type:"text", text:"Input validation error: Invalid arguments for tool read_note: id: Invalid input"}] } };
+          send({ method: "item/completed", params: {item, threadId, turnId} });
+        }
+        send({ id: msg.id, result: { turn: { id: turnId } } });
+        continue;
+      }
+      if (text.includes("[stale]")) {
+        const threadId = msg.params.threadId;
+        send({ method: "turn/completed", params: { threadId, turn: { id: "old", status: "completed" } } });
+        send({ id: msg.id, result: { turn: { id: turnId } } });
+        send({ method: "item/agentMessage/delta", params: { delta: "old", threadId, turnId: "old" } });
+        send({ method: "turn/completed", params: { threadId, turn: { id: turnId, status: "failed", error: { message: "current" } } } });
+        continue;
+      }
       if (text.includes("[slow-start]")) {
         activeTurn = { threadId: msg.params.threadId, turnId };
         setTimeout(() => {
@@ -129,7 +152,7 @@ process.stdin.on("data", (chunk) => {
       }
       send({ id: msg.id, result: { turn: { id: turnId, status: "inProgress" } } });
       if (text.includes("[hang]")) {
-        activeTurn = { threadId: msg.params.threadId, turnId };
+        activeTurn = { noReply: text.includes("[no-reply]"), threadId: msg.params.threadId, turnId };
         send({ method: "item/agentMessage/delta", params: { delta: "working...", itemId: "i1", threadId: msg.params.threadId, turnId } });
         continue;
       }
@@ -169,7 +192,7 @@ process.stdin.on("data", (chunk) => {
     } else if (msg.method === "thread/unsubscribe") {
       send({ id: msg.id, result: { status: "unsubscribed" } });
     } else if (msg.method === "turn/interrupt") {
-      send({ id: msg.id, result: {} });
+      if (!activeTurn?.noReply) send({ id: msg.id, result: {} });
       if (activeTurn && activeTurn.turnId === msg.params.turnId) {
         const t = activeTurn;
         activeTurn = null;
@@ -655,27 +678,15 @@ test("a Codex sign-in check that times out is no block", async () => {
 });
 
 test("the main session's Codex on his own Life is slim: his MCP servers off (never Life's door or reads), no plugins, apps, project docs or skills; hooks, shell and the web stay; a worker's and a second Life's threads are untouched", () => {
-  const home = join(fakeDir, "codex-home");
-  mkdirSync(home, { recursive: true });
-  const config = (text: string) =>
-    writeFileSync(join(home, "config.toml"), text);
-  config(
-    `[mcp_servers.made_up]\ncommand = "made-up"\n\n[mcp_servers.desk]\nurl = "http://127.0.0.1:1"\n\n[mcp_servers.${READS_SERVER}]\nurl = "http://127.0.0.1:2"\n`
-  );
-  expect(readMcpServersOff(home)).toEqual({
-    desk: { enabled: false },
-    made_up: { enabled: false },
-    [READS_SERVER]: { enabled: false },
-  });
   expect(MAIN_SESSION_CODEX.features).not.toHaveProperty("hooks");
   expect(MAIN_SESSION_CODEX.features).toMatchObject({ plugins: false });
   const mainAgent = { ...agent, isMainSession: true };
-  const main = codexThreadParamsOf(mainAgent, true, home).config as {
+  const main = codexThreadParamsOf(mainAgent, true).config as {
     mcp_servers: Record<string, unknown>;
   } & Record<string, unknown>;
   expect(main).toMatchObject(MAIN_SESSION_CODEX);
   expect(main).not.toHaveProperty("web_search");
-  expect(main.mcp_servers.made_up).toEqual({ enabled: false });
+  expect(main.mcp_servers.made_up).toBeUndefined();
   // Life's own door wins over a server of his named the same.
   expect(main.mcp_servers.desk).toEqual({
     http_headers: { Authorization: `Bearer ${agent.door.key}` },
@@ -684,24 +695,90 @@ test("the main session's Codex on his own Life is slim: his MCP servers off (nev
   expect(main.mcp_servers[READS_SERVER]).toMatchObject({
     url: expect.any(String),
   });
-  const worker = codexThreadParamsOf(agent, true, home).config as Record<
+  const worker = codexThreadParamsOf(agent, true).config as Record<
     string,
     unknown
   >;
   expect(worker).not.toHaveProperty("skills");
   expect(worker).not.toHaveProperty("project_doc_max_bytes");
-  const second = codexThreadParamsOf(mainAgent, false, home).config as Record<
+  const second = codexThreadParamsOf(mainAgent, false).config as Record<
     string,
     unknown
   >;
   expect(second).toMatchObject(SECOND_LIFE_CODEX);
   expect(second).toMatchObject({ features: { hooks: false } });
-  // No config, a broken one, or one whose servers are not a table: nothing turned off.
-  expect(readMcpServersOff(join(fakeDir, "no-home"))).toEqual({});
-  config("[mcp_servers\nbroken");
-  expect(readMcpServersOff(home)).toEqual({});
-  config('mcp_servers = ["a", "b"]\n');
-  expect(readMcpServersOff(home)).toEqual({});
-  config('mcp_servers = "bad"\n');
-  expect(readMcpServersOff(home)).toEqual({});
+});
+
+const warm = 100;
+const fixture: () => ReturnType<typeof codexAppRuntime> = (): ReturnType<
+  typeof codexAppRuntime
+> =>
+  codexAppRuntime(false, TEST_LAUNCH_WITHIN_MS, warm, {
+    readProgram: () => fakeCodex,
+  });
+const deadline = 1000;
+describe("codex recovery", () => {
+  it("codex-interrupt-no-reply: a completed cancellation releases the caller even without an RPC reply", async () => {
+    const rt = fixture();
+    const first = await rt.start(agent, "[hang] [no-reply]");
+    await first.begun;
+    const cancelled = rt.cancel(first.ref);
+    expect(await first.ended).toMatchObject({ why: "cancelled" });
+    await cancelled;
+    await rt.stop(first.ref);
+  });
+
+  it("codex-stale-completion: only the current turn can emit words or settle it, even before start replies", async () => {
+    const rt = fixture();
+    const updates: Update[] = [];
+    const run = await rt.talk(agent, "prior", "[stale]", (u) => {
+      updates.push(u);
+    });
+    expect(await run.ended).toMatchObject({ ok: false, why: "current" });
+    expect(updates.filter((u) => u.kind === "words")).toStrictEqual([]);
+    await rt.stop(run.ref);
+  });
+
+  it("codex-early-stop: invalid tools before the start reply interrupt the named turn", async () => {
+    const rt = fixture();
+    const run = await rt.start(agent, "[early-invalid]");
+    expect(await run.ended).toMatchObject({
+      ok: false,
+      why: "mcp__desk__read_note was called wrong 5 times",
+    });
+    await rt.stop(run.ref);
+  });
+
+  it("codex-writer-busy: the desk retains a wake while the previous writer releases the thread", async () => {
+    const rt = fixture();
+    await expect(rt.send(agent, "busy", "wake")).rejects.toBeInstanceOf(
+      SessionLive
+    );
+  });
+});
+
+describe("codex isolation", () => {
+  it("codex-rpc-deadline: a lost reply retires the server without disconnecting peers", async () => {
+    const get = codexServerOf(
+      () => Promise.resolve({ command: [fakeCodex, "app-server"], env: {} }),
+      () => ({}),
+      warm,
+      TEST_LAUNCH_WITHIN_MS
+    );
+    const server = await get();
+    server.subscribe("peer", {
+      onExit: () => undefined,
+      onNotice: () => undefined,
+    });
+    await expect(server.request("lost", {}, deadline)).rejects.toThrow(
+      "did not answer"
+    );
+    expect(await server.request("thread/start")).toMatchObject({
+      thread: { id: "thr_1" },
+    });
+    server.release("peer");
+    const replacement = await get();
+    expect(replacement).not.toBe(server);
+    await replacement.request("thread/start");
+  });
 });

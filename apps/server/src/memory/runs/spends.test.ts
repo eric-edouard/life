@@ -116,6 +116,9 @@ test("a turn is its runtime's tokens at its model's list price, its cache reads 
   expect(
     spendOfTurn({ ...turn, tokens_cached: 1000, tokens_in: 100 }).equivalentUsd
   ).toBeCloseTo(0.0003);
+  const estimate = spendOfTurn({ ...turn, model: "codex:unlisted" });
+  expect(estimate.reported).toBe(false);
+  expect(estimate.equivalentUsd).toBeGreaterThan(0);
   const unknown = spendOfTurn({
     ...turn,
     tokens_cached: null,

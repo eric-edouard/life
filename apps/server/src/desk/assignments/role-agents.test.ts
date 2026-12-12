@@ -1,4 +1,12 @@
-import { afterAll, beforeAll, expect, setSystemTime, test } from "bun:test";
+import {
+  afterAll,
+  beforeAll,
+  describe,
+  expect,
+  it,
+  setSystemTime,
+  test,
+} from "bun:test";
 import { rmSync } from "node:fs";
 import { dirname } from "node:path";
 import { clock } from "../../core/clock";
@@ -456,4 +464,22 @@ test("an ended worker that never began blocks a new one until an ask newer than 
   expect(
     await workerStartBlockOf(desk, () => "2026-12-06T10:00:01.000Z")
   ).toBeUndefined();
+});
+
+describe("codex parity", () => {
+  it("codex-block-stays-visible: even a new agent never switches to pi", async () => {
+    const codex = fakeRuntime();
+    codex.blocked = "codex is signed out";
+    const d: Desk = {
+      db: desk.db,
+      runtimes: { codex: codex.runtime, pi: fakeRuntime().runtime },
+    };
+    expect(await startBlockOf(d, { runtime: "codex" })).toBe(codex.blocked);
+    const { id } = insertAgent(d.db, { brief: "a task", runtime: "codex" });
+    const fresh = agentOf(d.db, id);
+    expect(fresh && (await runnableAgentOf(d, fresh))).toMatchObject({
+      runtime: "codex",
+    });
+    expect(agentOf(d.db, id)?.runtime).toBe("codex");
+  });
 });

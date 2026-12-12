@@ -100,6 +100,11 @@ test("init seeds where he is by the phone's zone first", async () => {
 
 test("each engine choice is its own changes: memory on Claude, on OpenRouter, or OpenRouter with the desk on Claude", () => {
   const desk = { key: "desk", value: true };
+  expect(engineChangesOf("codex")).toStrictEqual(
+    engineChangesOf("claude").map((row) =>
+      row.key === "engine" ? { key: row.key, value: "codex" } : row
+    )
+  );
   expect(engineChangesOf("claude")).toEqual([
     desk,
     { key: "engine", value: "claude" },
@@ -209,7 +214,8 @@ test("life ai initializes the desk once; later engine choices preserve its runti
   expect(
     run(["settings", "set", "engine", "both", "--said", "use both", "--yes"])
   ).toBe(2);
-  expect(run(["ai", "codex"])).toBe(2);
+  expect(run(["ai", "codex"])).toBe(0);
+  expect(saved()).toEqual({ engine: "codex", runtime: "claude" });
 }, 60_000);
 
 test("ai-preserves-configured-desk: choosing an engine again keeps paused agents and their runtime", async () => {

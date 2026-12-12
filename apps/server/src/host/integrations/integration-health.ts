@@ -284,8 +284,13 @@ function voiceHealthOf(f: VoiceFacts): IntegrationHealth {
 }
 
 /** What each sign-in's requirement asks him to do, in plain words. */
-const SIGN_IN_WHY: Record<"google" | "network" | "claude", string> = {
+const SIGN_IN_WHY: Record<
+  Extract<Requirement, { kind: "sign_in" }>["with"],
+  string
+> = {
   claude: "Sign in to Claude.",
+  codex: "Sign in to ChatGPT for Life’s memory.",
+  codexDesk: "Sign in to Codex for Life’s agents.",
   google: "Sign in with Google.",
   network: "Sign in in Life on your Mac.",
 };
@@ -307,5 +312,5 @@ function requirementWhyOf(r: StepRequirement): string {
   if (r.kind === "credits") {
     return "Add credits on OpenRouter.";
   }
-  return "Install Claude Code.";
+  return r.what === "codex" ? "Install Codex." : "Install Claude Code.";
 }

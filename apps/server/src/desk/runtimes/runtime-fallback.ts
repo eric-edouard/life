@@ -1,7 +1,7 @@
 import { clock } from "../../core/clock";
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
-import { BUILT_IN_RUNTIME } from "../../core/runtimes";
+import { BUILT_IN_RUNTIME, capabilitiesOf } from "../../core/runtimes";
 import type { AgentRow } from "../../desk-reads/desk-read";
 import { agentOf, openTurn, runtimeOf } from "../../desk-reads/desk-read";
 import type { ParkedSession } from "../../desk-reads/move-read";
@@ -15,11 +15,15 @@ import type { Desk } from "../store/desk-writes";
 
 import type { Runtime } from "./contract";
 
-// The runtime fallback (the owner's word of 22 Nov 2026: a new user may have no Claude or Codex, and everything must
-// still work through pi). A start is refused only when pi can't run either; an agent with no session yet whose runtime
+// The runtime fallback (the owner's word of 22 Nov 2026: a new user may have no Claude, and everything must
+// still work through pi). A Codex block is shown directly; an agent with no session yet whose runtime
 // can't run takes pi at its wake, its home runtime, model and effort kept (`runtime_fallback`), and goes back home to
 // them on its own once that runs again (`returnFromFallbacks`). An agent with a session never falls back here (one agent, one session: a session
 // can't change runtime): it waits on its runtime, its health says so, and his move (`hand_over`) offers another.
+
+// A Codex choice stays on that account even before its first session.
+const canFallBack = (runtime: string): boolean =>
+  capabilitiesOf(runtime)?.fallsBackToBuiltIn === true;
 
 const now = () => clock().toISOString();
 
@@ -43,7 +47,7 @@ export async function startBlockOf(
 ) {
   const runtime = runtimeOf(start);
   const why = await blockOf(desk, runtime);
-  if (!why || runtime === BUILT_IN_RUNTIME) {
+  if (why === undefined || !canFallBack(runtime)) {
     return why;
   }
   const pi = await blockOf(desk, BUILT_IN_RUNTIME);
@@ -99,7 +103,7 @@ export async function runnableAgentOf(
   const isMoving = unfinishedMoves(desk.db).some(
     (m) => m.agent_id === a.id || m.to_agent === a.id
   );
-  if (a.session || a.runtime === BUILT_IN_RUNTIME || isMoving) {
+  if (a.session || !canFallBack(a.runtime) || isMoving) {
     return a;
   }
   const why = await block(a.runtime);
