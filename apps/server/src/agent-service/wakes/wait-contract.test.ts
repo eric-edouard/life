@@ -443,7 +443,7 @@ test("W18: wakes run while the night holds the memory lock", async () => {
   }
 });
 
-test("W20: finish_assignment ends the agent and withdraws its open decision", async () => {
+test("W20: finish_assignment ends the agent and withdraws its open request", async () => {
   const { agentService, end, fake, turns, waiting } = setup();
   const id = await waiting();
   const asked = await submitOwnerRequest("desk", {

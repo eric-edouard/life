@@ -46,7 +46,7 @@ import {
 // every list. A draft into a chat another asker's open card holds waits on it (`contests`; his yes of 21 Nov 2026): the
 // holder yields, merges (`merges`) or keeps (`kept`); silent `CONTEST_WAIT`, it is asked with `replaces`, and his Send
 // withdraws the older card (`replacedBy`). Where each stands is worked out when read (`agentQuestionsNow`); the open ones are
-// checks (`decisions.ts`). Lines of schemaVersion 1 and 2 (before 18 Nov 2026) are kept, never read.
+// checks (`owner-request-model.ts`). Lines of schemaVersion 1 and 2 (before 18 Nov 2026) are kept, never read.
 
 const PROJECT_OR_AREA = /^(?:project|area):/;
 
@@ -275,7 +275,7 @@ export function readOpenSubmittedRequestsWithClosure(
   return { all, open: all.filter((d) => d.state === "open") };
 }
 
-/** Currently open decision cards (`state === "open"`), loaded via `decision_cards` open index + closed cross-card neighborhood. */
+/** Currently open request cards (`state === "open"`), loaded via `decision_cards` open index + closed cross-card neighborhood. */
 export function readOpenSubmittedRequests(
   now = clock(),
   opts: { includeOwnerComposedMessages?: boolean } = {}

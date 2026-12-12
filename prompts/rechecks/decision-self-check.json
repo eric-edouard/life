@@ -1,5 +1,5 @@
 {
-  "codeSha256": "8f2e62557fca5e5bf7c13c5b4aec3e921cd72b1b7a74565543b0ef16b488577e",
+  "codeSha256": "103855c5db5d3249dc7c3acaa3e547c9f62138ca0d99eb711f10c536fce6a1b3",
   "engine": "codex",
   "file": "decision-self-check.v2.md",
   "mode": "live",
@@ -21,7 +21,7 @@
     }
   ],
   "outputs": "prompts/rechecks/decision-self-check.calls.json",
-  "outputsSha256": "41ea7ee0154e7ef91c09aab694f9caa92d256afe2c61950647afa4005a9b2686",
+  "outputsSha256": "e78b318dfb11ac0950286690ba37b663515444de148209d9fe34fbfc5735c69f",
   "promptSha256": "5143e6c7a3684fea4c96e4ff91716506c1238c63b72a8b6c8bfd6c2f77e6bf83",
   "realCalls": 2
 }

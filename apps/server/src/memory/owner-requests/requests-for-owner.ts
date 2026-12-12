@@ -1,4 +1,4 @@
-// Each kind of check (`decisions.ts`): its group, and for Life's own guesses their title, context and options. An option's
+// Each kind of check (`owner-request-model.ts`): its group, and for Life's own guesses their title, context and options. An option's
 // label is his app's button, a few words for him, and what his answer must carry is `takes`: a model answering for him
 // (`answer_request_for_owner`, `host/http/tools/owner-request-tools.ts`) picks an option by its label.
 
@@ -170,7 +170,7 @@ export const LIFE_OWNER_REQUESTS = {
   },
   // A matter's step that is his, on a card titled by its step: Mark step done and Drop end that step alone, and the matter's
   // next step of his is asked next; the last one ends the matter (his word, 4 Dec 2026). "Hand over" only while an agent
-  // could take it (`decisions.ts` drops it otherwise).
+  // could take it (`owner-request-model.ts` drops it otherwise).
   "your move": {
     context: "Still yours to do? Life sees no sign it is done.",
     options: [

@@ -36,7 +36,7 @@ import { askOfStep, HOW_ASKED } from "./opening-part";
 // (its evidence) or his word: done, dropped, his Later on it (`deferred`, any check's), or handed to an agent that can
 // work on it. Its age never hides it; only his words, or its being someone else's or his own work done elsewhere, put it
 // on its matter's page alone, and never a promise, a date or money without his words (`askOfStep`, his words of
-// 28 Nov 2026). A check of Life's like the others (`decisions.ts`), worked out when read.
+// 28 Nov 2026). A check of Life's like the others (`owner-request-model.ts`), worked out when read.
 
 /** The day a step is due: its `when` as a whole date (never a yearly one), past or ahead; none otherwise. */
 const dueOf = (when?: string) =>
@@ -212,7 +212,7 @@ export interface YourMoveInputs extends MoveGate {
 }
 
 /**
- * Each open matter whose step is his, by id: it has one (`yourMoveOf`), no open decision is on it (an agent's card
+ * Each open matter whose step is his, by id: it has one (`yourMoveOf`), no open request is on it (an agent's card
  * already asks him), its project is not parked (his own word), and no active agent's open assignment holds it (one that
  * can work on it now: a stopped agent's, or any while the agent service is off, holds nothing here), or its agent waits on him
  * (`wait_owner`). A matter waiting on an event (`wait_event`) keeps its card on its page only. A closed try holds nothing here (`isHeldOf`'s rule for the hand-out stays its own).

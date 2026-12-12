@@ -287,7 +287,7 @@ export const liveMatterBook = (records: MatterRecords, today: string) =>
     matterOverridesNow(clock())
   );
 
-/** Each matter's move gate by id (`matterGateOf`), for `decisions.ts` and `matter-list.ts` (one gate, no split-brain). */
+/** Each matter's move gate by id (`matterGateOf`), for `owner-request-model.ts` and `matter-list.ts` (one gate, no split-brain). */
 export function matterGatesOf(
   matters: readonly GateMatter[],
   now: Date,

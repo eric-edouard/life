@@ -244,7 +244,7 @@ test("a person two guesses fold into is asked once, through the one they fold in
   expect(checks.map((x) => x.ref)).toEqual(["person:inf_a"]);
 });
 
-test("open decisions come first, soonest deadline first, each naming the agent that asked; one on a step leaves with its matter, one on a project stays", () => {
+test("open requests come first, soonest deadline first, each naming the agent that asked; one on a step leaves with its matter, one on a project stays", () => {
   const o = line();
   const matter = (open: boolean) => ({
     id: "matter_bbbbbbbbbbbb",
@@ -520,7 +520,7 @@ test("a new matter an agent could move asks 'Start an agent on this?' for 7 days
         },
       ],
     }),
-    // An open decision on one of its steps: its next step is his decision.
+    // An open request on one of its steps: its next step is his decision.
     none({
       decisions: [
         decision(

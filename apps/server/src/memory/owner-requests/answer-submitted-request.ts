@@ -225,7 +225,7 @@ export const unstoredVoidOf = (
 };
 
 /**
- * Records his answer to an open decision: option ids, or none with his words. The first answer stands; a second is
+ * Records his answer to an open request: option ids, or none with his words. The first answer stands; a second is
  * refused, unless its send ended `not sent:` (then the card is open and the next answer is the first). When it is a
  * draft's outgoing option alone, through his app (`via` connector), Life sends the draft once (`deliver`) and records
  * the outcome: the answer is written first, so a repeated or concurrent answer never sends again. When it is an `ends`

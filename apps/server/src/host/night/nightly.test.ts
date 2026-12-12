@@ -392,7 +392,7 @@ it("case night-order, look-2-lone-step-never-read: held arrivals and the sweep r
       "sweep:free",
       "read records:locked",
       "book from records:locked",
-      // The open asks, for their icons and lines.
+      // The open requests for the owner, for their icons and lines.
       "read records:locked",
       "icons:locked",
       "situations:locked",

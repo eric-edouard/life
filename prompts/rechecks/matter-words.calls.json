@@ -7,18 +7,18 @@
     },
     "log": {
       "engine": "codex",
-      "input": 8737,
+      "input": 26352,
       "model": "gpt-6.3-astra",
       "ok": true,
-      "output": 14,
+      "output": 77,
       "prompt": "matter-words.v2",
-      "run": "prompt-case-a66c00dd-7644-4f17-bb3d-4cd20e175a67"
+      "run": "prompt-case-445a1fcf-b3f5-427a-9817-b2a4661f8e46"
     },
     "output": {
       "operation": "matter-holder",
       "holder": "owner"
     },
-    "run": "prompt-case-a66c00dd-7644-4f17-bb3d-4cd20e175a67",
+    "run": "prompt-case-445a1fcf-b3f5-427a-9817-b2a4661f8e46",
     "system": "His words, through Ask Life: \"What should happen on this matter?\"\nHe wrote this on the page of matter `matter_example` (`read_matter`), which no agent works on: his words are about it and must change it, never only an answer. Done: `correct_memory` kind `outdated` on it. Someone else handles it, or it is not Avery's: the same with `outcome` `dropped`, off Avery's list. Avery will do it: `matter-holder` `owner`. Not now: `matter-later`, with `until` when Avery named a time. Work for Life: start it like any ask. Then say in one short sentence what changed (\"Off your list: Sam is on it.\").\nHanded work takes about: booking 10 min, lookup 60 s, other 3 min, redraft 30 s, reply 60 s, research 5 min."
   },
   {
@@ -29,19 +29,19 @@
     },
     "log": {
       "engine": "codex",
-      "input": 26397,
+      "input": 17556,
       "model": "gpt-6.3-astra",
       "ok": true,
-      "output": 103,
+      "output": 71,
       "prompt": "matter-words.v2",
-      "run": "prompt-case-9a08130e-40ac-46f6-be7e-6d839a826be7"
+      "run": "prompt-case-2924ee48-2e74-4365-8b72-925f441a1481"
     },
     "output": {
       "operation": "correct_memory",
       "kind": "outdated",
       "outcome": "dropped"
     },
-    "run": "prompt-case-9a08130e-40ac-46f6-be7e-6d839a826be7",
+    "run": "prompt-case-2924ee48-2e74-4365-8b72-925f441a1481",
     "system": "His words, through Ask Life: \"What should happen on this matter?\"\nHe wrote this on the page of matter `matter_example` (`read_matter`), which no agent works on: his words are about it and must change it, never only an answer. Done: `correct_memory` kind `outdated` on it. Someone else handles it, or it is not Avery's: the same with `outcome` `dropped`, off Avery's list. Avery will do it: `matter-holder` `owner`. Not now: `matter-later`, with `until` when Avery named a time. Work for Life: start it like any ask. Then say in one short sentence what changed (\"Off your list: Sam is on it.\").\nHanded work takes about: booking 10 min, lookup 60 s, other 3 min, redraft 30 s, reply 60 s, research 5 min."
   }
 ]

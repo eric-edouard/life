@@ -100,7 +100,7 @@ interface ListenLine {
   words?: string;
 }
 
-/** His answer to the agent's open decision, or its deadline (always set). */
+/** His answer to the agent's open request, or its deadline (always set). */
 interface AnswerLine {
   deadline: string;
   decision: string;

@@ -402,7 +402,7 @@ function applyAsk(
 
 /**
  * Applies his new asks of the agent service, each once: a change and its row (`agent_change`) are written in one transaction,
- * so a restart neither applies one twice nor skips one. A stopped agent's open decision is withdrawn after.
+ * so a restart neither applies one twice nor skips one. A stopped agent's open request is withdrawn after.
  */
 export async function applyAgentChanges(agentService: AgentService) {
   const { db } = agentService;

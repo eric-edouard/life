@@ -219,7 +219,7 @@ public struct PersonNow: Decodable, Sendable, Equatable {
     public let open: [MatterRow]
     /// Life's reading of who they are to him and where things stand (their situation), drawn as written.
     public let situation: [SituationPart]
-    /// His open asks about them on no matter, by ref: drawn live from the thread's read (`decisions`).
+    /// Pending requests about them on no matter, by ref: drawn live from the thread's read (`decisions`).
     public let asks: [String]
     public let more: [String: Int]
     /// The `reach` part's ref when `now` had no room for every account (`reach/<offset>` pages them all).

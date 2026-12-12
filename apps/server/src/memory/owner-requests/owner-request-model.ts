@@ -91,7 +91,7 @@ import { voiceConfirmationsOf } from "./voice-owner-requests";
 
 /** Each kind of check, from what is stored. A new kind (a voice, a tie, an appointment, a line with a doubt of its own) is one more entry. */
 const BUILDERS: Record<RequestForOwnerKind, (c: Ctx) => Ranked[]> = {
-  /** Every open decision, but one he deleted what it rests on (`deletionsOf`: its own ref or its step); one on a matter step leaves once the matters holding it have all ended (a step no matter holds now, after a re-group, keeps it). */
+  /** Every open request, but one he deleted what it rests on (`deletionsOf`: its own ref or its step); one on a matter step leaves once the matters holding it have all ended (a step no matter holds now, after a re-group, keeps it). */
   "agent question": (c) => {
     const access = readAccessStatuses();
     return c.decisions

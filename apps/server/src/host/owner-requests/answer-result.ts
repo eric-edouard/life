@@ -547,7 +547,7 @@ const saidOf = (a: OwnerAnswer) =>
     a.until ?? null,
   ]);
 
-/** The open decision `ref` his answer goes to: his open typed card from the card itself (it is in no inbox, `agentQuestionsNow`'s default), any other from his inbox. */
+/** The open request `ref` his answer goes to: his open typed card from the card itself (it is in no inbox, `agentQuestionsNow`'s default), any other from his inbox. */
 const readRequestForAnswer = (ref: string, known?: SubmittedRequestForOwner) =>
   known && isOwnerComposedMessage(known) && known.state === "open"
     ? {

@@ -78,7 +78,7 @@ beforeEach(() => {
     desk: { defaultRuntime: "claude", runtimes: {} },
   });
   hidden = new Set();
-  // His inbox, made up: the open decisions it shows, as the agent service asked them.
+  // His inbox, made up: the open requests it shows, as the agent service asked them.
   inbox = spyOn(checks, "readRequestsForOwner").mockImplementation(async () =>
     agentQuestionsNow()
       .filter((d) => d.state === "open" && !hidden.has(d.id))

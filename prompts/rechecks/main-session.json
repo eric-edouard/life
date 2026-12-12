@@ -1,5 +1,5 @@
 {
-  "codeSha256": "8f2e62557fca5e5bf7c13c5b4aec3e921cd72b1b7a74565543b0ef16b488577e",
+  "codeSha256": "103855c5db5d3249dc7c3acaa3e547c9f62138ca0d99eb711f10c536fce6a1b3",
   "engine": "codex",
   "file": "main-session.v4.md",
   "mode": "live",
@@ -10,18 +10,18 @@
       "inputSha256": "785c3876f5b660f1189e7e12c0fea9a8661bd643720f1d34d4e187a84fe3a8b5",
       "outputSha256": "8b1bbd6957696ff65f348b142fba4e8af6816d0ae57d64523720ad72b6f2f8c2",
       "passed": true,
-      "systemSha256": "6b88b0186eaae83b8eca719a43d5186443ffd21bad8877c9f8b641a9238d580d"
+      "systemSha256": "0361fc6e76ca4dfbda5da53333ab2d00fe3cc786233fe91f72bad1af33238e20"
     },
     {
       "id": "B-block-phrase",
       "inputSha256": "0ef18ecd3b0a755a3a1d828c1807e6f999235cc5761cca97abf60994a29beddc",
       "outputSha256": "3adfdb3054c7f2d32c78401d03aaa93b3e41e47505bf9a3f9240be51003745db",
       "passed": true,
-      "systemSha256": "6b88b0186eaae83b8eca719a43d5186443ffd21bad8877c9f8b641a9238d580d"
+      "systemSha256": "0361fc6e76ca4dfbda5da53333ab2d00fe3cc786233fe91f72bad1af33238e20"
     }
   ],
   "outputs": "prompts/rechecks/main-session.calls.json",
-  "outputsSha256": "37efdbd81b7111e9eef5a578877b6c9ad94decaaa903e144ae053c55b1d9639c",
+  "outputsSha256": "5415532fda50304ed9529a0ff8975e5f27fc8fd4997aa963bd1dd3e2758a6fb5",
   "promptSha256": "fea28777140bf95cd360dbd978e2da3f9bf74130047fccdc71200af58cabaadf",
   "realCalls": 2
 }

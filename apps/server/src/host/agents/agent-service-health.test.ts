@@ -100,7 +100,7 @@ test("a stopped agent on a running matter is an oddity", () => {
   ).toEqual(["Agent service health · agt_1"]);
 });
 
-test("an open decision on a matter that is not running is an oddity", () => {
+test("an open request on a matter that is not running is an oddity", () => {
   expect(
     requestOnIdleMatterOf(
       [

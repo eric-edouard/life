@@ -512,7 +512,7 @@ const endedMoveItemOf = (e: MoveEnded) => ({
 const isLifeThreadRequest = (c: RequestForOwner) =>
   c.group !== "agent question" && c.group !== "your move";
 
-/** Life's own open decision `c` as a thread item placed at `at`. */
+/** Life's own open request `c` as a thread item placed at `at`. */
 const lifeRequestThreadItemOf = (
   c: RequestForOwner,
   at: string,

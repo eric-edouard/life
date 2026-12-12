@@ -86,7 +86,7 @@ Put off a card or a matter
 
 Evidence: [answer-owner-request.ts](../../../apps/server/src/memory/owner-requests/answer-owner-request.ts), [memory-correction-tools.ts](../../../apps/server/src/host/http/tools/memory-correction-tools.ts)
 
-Related tests: [answer-decision-defer.test.ts](../../../apps/server/src/memory/owner-requests/answer-decision-defer.test.ts)
+Related tests: [answer-owner-request-defer.test.ts](../../../apps/server/src/memory/owner-requests/answer-owner-request-defer.test.ts)
 
 ## LIFE-J037
 

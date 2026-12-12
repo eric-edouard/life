@@ -126,7 +126,7 @@ test("a dormant matter whose open step is his shows one your move card: his step
   ).toEqual(["your move"]);
 });
 
-test("a pure wait on someone, a closed matter, a parked project or an open decision show no your move card", () => {
+test("a pure wait on someone, a closed matter, a parked project or an open request show no your move card", () => {
   for (const list of [
     moves({ matters: [{ ...MATTER, openSteps: [WAIT] }] }),
     moves({

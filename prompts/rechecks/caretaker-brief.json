@@ -1,5 +1,5 @@
 {
-  "codeSha256": "8f2e62557fca5e5bf7c13c5b4aec3e921cd72b1b7a74565543b0ef16b488577e",
+  "codeSha256": "103855c5db5d3249dc7c3acaa3e547c9f62138ca0d99eb711f10c536fce6a1b3",
   "engine": "codex",
   "file": "caretaker-brief.v2.md",
   "mode": "live",
@@ -21,7 +21,7 @@
     }
   ],
   "outputs": "prompts/rechecks/caretaker-brief.calls.json",
-  "outputsSha256": "884071ebf07a7c6673213bf3aa8b97c4170679adcdb64d528de79c6bb738d37d",
+  "outputsSha256": "254f6e0c6000358b1a2a70df69c9cd2fe0a1f7409322bc709886ba1de568eedd",
   "promptSha256": "21aeae9a102f063a2a17377e1dc973a07353e46335bb01eef329bf59d2d2d23d",
   "realCalls": 2
 }

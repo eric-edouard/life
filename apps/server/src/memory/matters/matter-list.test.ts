@@ -399,7 +399,7 @@ test("each gate names itself, in order: not_do, project_parked, dismissed, held,
     "not_his"
   );
   expect(gate({ agentFor: () => undefined })).toBe("no_agent");
-  // An open decision on one of its steps makes its next step his decision: not to do.
+  // An open request on one of its steps makes its next step his decision: not to do.
   expect(gate({ decisions: [{ question: "Which?", subject: "obs_m1" }] })).toBe(
     "not_do"
   );

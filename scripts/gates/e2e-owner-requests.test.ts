@@ -3,29 +3,32 @@ import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { Glob } from "bun";
 
-// The phone E2E's hand-made reads (`fixtures/e2e/`): every ask carries `isOpen`, agreeing with its `state`
+// The phone E2E's hand-made reads (`fixtures/e2e/`): every request for the owner carries `isOpen`, agreeing with its `state`
 // as the server works it out (`itemStateOf`, `apps/server/src/host/owner-requests/life-thread.ts`: open is `needs_you` or `later`).
 const FIXTURES = join(import.meta.dir, "../../fixtures");
 const E2E = join(FIXTURES, "e2e");
 const SCENARIOS = join(import.meta.dir, "../../apps/ios/LifeE2E/scenarios");
 
-interface Ask {
+interface RequestForOwner {
   isOpen?: unknown;
   kind?: string;
   ref?: string;
   state?: string;
 }
 
-test("every ask of the E2E reads says whether it is open, as its state says", () => {
+test("every request for the owner of the E2E reads says whether it is open, as its state says", () => {
   const wrong: string[] = [];
   for (const file of new Glob("**/*.json").scanSync(E2E)) {
-    JSON.parse(readFileSync(join(E2E, file), "utf8"), (_, a: Ask | null) => {
-      const isOpen = a?.state === "needs_you" || a?.state === "later";
-      if (a?.kind === "ask" && a.state && a.isOpen !== isOpen) {
-        wrong.push(`${file} ${a.ref}: ${a.state}, isOpen ${a.isOpen}`);
+    JSON.parse(
+      readFileSync(join(E2E, file), "utf8"),
+      (_, a: RequestForOwner | null) => {
+        const isOpen = a?.state === "needs_you" || a?.state === "later";
+        if (a?.kind === "ask" && a.state && a.isOpen !== isOpen) {
+          wrong.push(`${file} ${a.ref}: ${a.state}, isOpen ${a.isOpen}`);
+        }
+        return a;
       }
-      return a;
-    });
+    );
   }
   expect(wrong).toEqual([]);
 });
@@ -52,9 +55,9 @@ test("every fixture a scenario or an E2E read names (a read, a `then`, a `base`)
 interface Read {
   base?: string;
   decisions?: { ref: string }[];
-  items?: (Ask & { id?: unknown })[];
+  items?: (RequestForOwner & { id?: unknown })[];
   kind?: string;
-  opening?: { asks?: Ask[] };
+  opening?: { asks?: RequestForOwner[] };
   without?: string[];
 }
 
@@ -82,8 +85,8 @@ const readFixture = (path: string): Read => {
   };
 };
 
-/** The asks a step's thread read holds, by ref: its items' and its opening's (as the phone's `ThreadRead.asks`). */
-const threadAsksOf = (thread: string | undefined) => {
+/** The requests a step's thread read holds, by ref: its items' and its opening's. */
+const threadRequestsOf = (thread: string | undefined) => {
   const read = thread ? readFixture(thread) : {};
   return new Set(
     [...(read.items ?? []), ...(read.opening?.asks ?? [])]
@@ -92,8 +95,8 @@ const threadAsksOf = (thread: string | undefined) => {
   );
 };
 
-/** The asks a person's, organization's or matter's read names (none for any other read). */
-const pageAsksOf = (path: string, tool: string) => {
+/** The requests a person's, organization's or matter's read names (none for any other read). */
+const pageRequestsOf = (path: string, tool: string) => {
   const read = readFixture(path);
   return read.kind === "person" ||
     read.kind === "organization" ||
@@ -102,19 +105,17 @@ const pageAsksOf = (path: string, tool: string) => {
     : [];
 };
 
-// A person's or a matter's page lists his open asks on it by ref (`PersonRead.asks`, a matter's `decisions`) and draws
-// each from the thread's read (`LifeStore.asks.ask`): a scenario that opens one reads its asks in its own thread
-// (#2392's P1).
-test("e2e-matter-asks-in-thread (#2694): every ask a scenario's person or matter read names is in that step's thread read", () => {
+// Every request on a person or matter page must also appear in the same step's thread read (#2392).
+test("e2e-matter-asks-in-thread (#2694): every request for the owner a scenario's person or matter read names is in that step's thread read", () => {
   const missing: string[] = [];
   for (const file of new Glob("*.json").scanSync(SCENARIOS)) {
     const scenario: { steps?: { reads?: Record<string, string> }[] } =
       JSON.parse(readFileSync(join(SCENARIOS, file), "utf8"));
     for (const { reads = {} } of scenario.steps ?? []) {
-      const inThread = threadAsksOf(reads.read_life_conversation);
+      const inThread = threadRequestsOf(reads.read_life_conversation);
       missing.push(
         ...Object.entries(reads).flatMap(([tool, path]) =>
-          pageAsksOf(path, tool)
+          pageRequestsOf(path, tool)
             .filter((ref) => !inThread.has(ref))
             .map(
               (ref) =>

@@ -52,14 +52,14 @@ import { windowRefusalOf } from "./wait-filters";
 
 // Events: what an agent can wait for, MCP's Events extension (SEP-3415; `io.modelcontextprotocol/events`),
 // served by poll and push (`DELIVERY`), never webhook. The agent picks its own arguments and Life matches them by code. An event is computed when it
-// is polled, from each source's own order (`incoming`), or from the decisions as they stand (`agentQuestionsNow`): Life
+// is polled, from each source's own order (`incoming`), or from the current requests (`agentQuestionsNow`): Life
 // stores nothing for it, and the agent keeps its cursor.
 
 export const EVENTS = "io.modelcontextprotocol/events";
 /** How every event of Life's is delivered: polled (`events/poll`) or pushed on a stream (`events/stream`), never to a webhook. */
 export const DELIVERY = ["poll", "push"];
 export const MESSAGE_RECEIVED = "message.received";
-/** A decision the caller asked got his answer, lapsed unanswered at its deadline, or was withdrawn because he answered in its draft's chat himself: the follow-through to its asker. */
+/** A request the caller submitted got his answer, lapsed unanswered at its deadline, or was withdrawn because he answered in its draft's chat himself: the follow-through to its asker. */
 export const DECISION_ANSWERED = "decision.answered";
 export const DECISION_LAPSED = "decision.lapsed";
 export const DECISION_WITHDRAWN = "decision.withdrawn";

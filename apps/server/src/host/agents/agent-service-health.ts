@@ -92,7 +92,7 @@ export const stoppedOnRunningOf = (
       : [];
   });
 
-/** Each open decision on a matter that is not running: a card on a closed matter. */
+/** Each open request on a matter that is not running: a card on a closed matter. */
 export const requestOnIdleMatterOf = (
   decisions: readonly {
     id: string;

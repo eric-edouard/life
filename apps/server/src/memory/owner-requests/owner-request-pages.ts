@@ -8,7 +8,7 @@ import { NEED_KINDS, NEED_KINDS_LINE, needPageOf } from "../asks/needs";
 import { ASK_PAGE } from "../refs/ref-kinds";
 import { CHANGES, DONE_SEEN_BY } from "./request-submission";
 
-// How an agent learns to ask a card, a little at a time (the asks contract): `DECISION_RULES`, the short rules every
+// How an agent learns to submit a request, a little at a time (the owner request contract): `DECISION_RULES`, the short rules every
 // tool that asks one shows, names each part in one line; the details of each come from `fetch("ask/<name>")`
 // (`readAskPage`), so an agent reads only what it uses. The pages here are the parts that are no need's kind (`needs.ts`
 // holds those); the card's shape is `request-submission.ts`'s.
@@ -58,7 +58,7 @@ export const ASK_DETAIL_PAGES = [...Object.keys(PAGES), ...NEED_KINDS].map(
   (p) => `ask/${p}`
 );
 
-/** The page `fetch("ask/<name>")` opens: `ask/decision` (the full decision rules and page index), a part's rules, or a need kind's; none for another name. */
+/** The page `fetch("ask/<name>")` opens: `ask/decision` (the full owner request rules and page index), a part's rules, or a need kind's; none for another name. */
 export function readAskPage(id: string) {
   const name = ASK_PAGE.exec(id)?.[1] ?? "";
   if (name === "decision") {

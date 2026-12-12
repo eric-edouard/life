@@ -514,7 +514,7 @@
         "apps/server/src/agent-service-reads/**",
         "apps/server/src/events/**",
         "apps/server/src/agent-service/wakes/wake-rule.ts",
-        ".claude/rules/desk.md",
+        ".claude/rules/agent-service.md",
         "apps/server/src/core/session-exchanges*.ts",
         "apps/server/src/core/jsonl.ts",
         "scripts/gates/imports.test.ts",

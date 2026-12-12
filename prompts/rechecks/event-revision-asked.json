@@ -1,5 +1,5 @@
 {
-  "codeSha256": "8f2e62557fca5e5bf7c13c5b4aec3e921cd72b1b7a74565543b0ef16b488577e",
+  "codeSha256": "103855c5db5d3249dc7c3acaa3e547c9f62138ca0d99eb711f10c536fce6a1b3",
   "engine": "codex",
   "file": "event-revision-asked.v2.md",
   "mode": "live",
@@ -21,7 +21,7 @@
     }
   ],
   "outputs": "prompts/rechecks/event-revision-asked.calls.json",
-  "outputsSha256": "3fd371948853c344eaa11bd7c53fd85f21e74ef373313201f377130745b966f4",
+  "outputsSha256": "8228de1cedf259fce1b8c017f10d7672b8088f9c9c57a27d9fda5f4b5779c406",
   "promptSha256": "6e32fd841daba9c22e1150a4a11bb3ef0d220f4c736f1e696604c5c38c624c79",
   "realCalls": 2
 }

@@ -5,7 +5,7 @@ import { readLedgerAskById } from "../ledger/ledger-store";
 import type { BeingFixed, RequestForOwner } from "./requests-for-owner";
 
 // What his complaints (his words through Ask Life, `host/owner-requests/complaints.ts`) need of the checks: the cause a card rests on,
-// and which cards the caretaker is at work on (`decisions.ts` attaches them).
+// and which cards the caretaker is at work on (`owner-request-model.ts` attaches them).
 
 /**
  * What a card of Life's rests on, as a digest: its kind, what it acts on, its subject, its question (the guess, in

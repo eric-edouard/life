@@ -38,7 +38,7 @@ import { withRequestChatFiles } from "./owner-request-chat-files";
 // The open checks as every reader sees them (the connector, the app's answers, pushes, the nightly report, the status, the CLI):
 // `readRequestsForOwner` over what registered agents hold, read from the agent service's store, which memory cannot read: a cheap stamp for
 // its key, the facts only when the list is read again; and his complaints the caretaker holds (a few rows, in its key),
-// shown with the caretaker's open card among the decisions the list is read from.
+// shown with the caretaker's open card among the requests the list is read from.
 
 /** Each registered agent's open card as its holder's (its assignment's agent, else its asker): who, and that agent's session now, if any (never a link the card was asked with). */
 export const requestHoldersOf = (
@@ -73,10 +73,10 @@ function readHeld(): HeldRead | null {
       const r = readAgentServiceStore((db) => requestHoldersOf(db, open), []);
       return Object.fromEntries(r.state === "ok" ? r.value : []);
     },
-    // Over the decisions the list is read from, so a card answered since never shows; the agent service unreadable then, the
+    // Over the requests the list is read from, so a card answered since never shows; the agent service unreadable then, the
     // complaints still show as being fixed, without the card (they never block again on a failed read).
-    complaints: (decisions) => {
-      const r = readAgentServiceStore((db) => beingFixedOf(db, decisions), []);
+    complaints: (requests) => {
+      const r = readAgentServiceStore((db) => beingFixedOf(db, requests), []);
       return r.state === "ok"
         ? r.value
         : atWork.map(({ ask, since }) => ({
@@ -106,13 +106,13 @@ export const readInboxRequestsForOwner = async () =>
 export const readOpenRequestsAndKey = () =>
   ownerRequestsAndKeyNow(readHeld(), monthBudgetOf());
 
-/** The open decision `ref`; throws when none is open. */
+/** The open request `ref`; throws when none is open. */
 export async function readOpenRequestForOwner(ref: string) {
-  const decision = (await readOpenRequests()).find((c) => c.ref === ref);
-  if (!decision) {
+  const request = (await readOpenRequests()).find((c) => c.ref === ref);
+  if (!request) {
     throw new Error(NO_LONGER_OPEN);
   }
-  return decision;
+  return request;
 }
 
 /** Where a clip or quoted message was recorded. Only the read copy is enriched; the draft he approves stays as stamped. */
@@ -144,7 +144,7 @@ export const unchangedOf = (version: string) => ({
   version,
 });
 
-/** Attaches each connector decision card's `deepLink` (`life://open?kind=decision&ref=…`), never on `read_life_conversation`. */
+/** Attaches each connector request card's `deepLink` (`life://open?kind=decision&ref=…`), never on `read_life_conversation`. */
 const withRequestDeepLink = <C extends Partial<RequestForOwner>>(c: C) => {
   const shown = withRequestChatFiles(c);
   return shown.ref ? { ...shown, deepLink: askDeepLinkOf(shown.ref) } : shown;
@@ -166,7 +166,7 @@ export async function readInbox(
   const from = o.after ? shown.findIndex((c) => c.ref === o.after) + 1 : 0;
   if (from === 0 && o.after) {
     throw new Error(
-      `No open decision ${o.after}: the inbox changed, read it from the start.`
+      `No open request ${o.after}: the inbox changed, read it from the start.`
     );
   }
   // The answer's own version, never the key's: under the lock a card can change under the same files' stamp (life#779),
@@ -202,11 +202,11 @@ function readStepSourceText(step: string) {
 export const requestsForReaderOf = <
   C extends Parameters<typeof withPayeeAccountsOf>[0][number],
 >(
-  decisions: readonly C[],
+  requests: readonly C[],
   his = false
-) => (his ? withPayeeAccountsOf(decisions, readStepSourceText) : decisions);
+) => (his ? withPayeeAccountsOf(requests, readStepSourceText) : requests);
 
-/** A matter's open asks as shown to this reader, oldest first. */
+/** A matter's open requests for the owner as shown to this reader, oldest first. */
 export const matterRequestsForOwnerOf = (
   open: RequestForOwner[],
   id: string,

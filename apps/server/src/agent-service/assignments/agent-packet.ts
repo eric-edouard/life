@@ -165,7 +165,7 @@ const saidLineOf = (
 /**
  * `read_agent_turn_context`: what a fresh session starts from: its one matter as read now (`oneMatter`: where it stands, its goal and
  * next step, its steps so far); then each of its projects' context (`projectContextOf`), the brief, the
- * contract, its notes, its agent wait, its queued events (facts only) and its open decision. When it starts turn `turn`'s
+ * contract, its notes, its agent wait, its queued events (facts only) and its open request. When it starts turn `turn`'s
  * fresh session, that turn is handed every step of the matter this one read holds (`handStepsTo`). The brief and the contract (`rulesOf`) are left out when its runtime pins them.
  */
 export async function readAgentTurnContext(
@@ -227,7 +227,7 @@ export async function readAgentTurnContext(
         ]
       : []),
     `Events waiting:\n${eventsDataOf(queued)[0] ?? "(none)"}`,
-    `Your open decisions: ${pending.map((d) => d.id).join(", ") || "none"}`,
+    `Your pending requests for the owner: ${pending.map((d) => d.id).join(", ") || "none"}`,
     ...marks,
   ].join("\n\n");
 }

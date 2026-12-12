@@ -295,7 +295,7 @@ const lineOf = (p: Planned, people: People): ThreadLine => {
 /**
  * A matter's thread, by its id or a step's (`matterOfSteps`): the newest `THREAD_LINES` lines by whole days, `before`
  * a day pages back (`nextBefore` names the next page), in time order. Only the page's cited messages are opened, by
- * their ids, and only its moments' days' payments read: never a chat or a source whole. Its open asks are
+ * their ids, and only its moments' days' payments read: never a chat or a source whole. Its open requests for the owner are
  * `read_matter`'s `decisions`.
  */
 const readMatterThread = async (

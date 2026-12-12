@@ -68,7 +68,7 @@ const asInbox = (c: Partial<RequestForOwner>) =>
     pushId: "",
     ...c,
   }) as InboxRequestForOwner;
-/** The inbox as it is: the open decisions, plus made-up guesses. */
+/** The inbox as it is: the open requests, plus made-up guesses. */
 let guesses: InboxRequestForOwner[] = [];
 let listed: ReturnType<typeof spyOn>;
 let sends: ReturnType<typeof spyOn>;

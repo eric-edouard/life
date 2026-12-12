@@ -909,7 +909,7 @@
     "ruling": "Owner-approved naming switch, 2026-12-12 (D16–D20)"
   },
   {
-    "after": ["sha256:f7cf5f8a1f3072ee"],
+    "after": ["sha256:4c0a4dec316a65c4"],
     "before": ["sha256:90b9178216403f0a"],
     "key": "tool:read_pending_owner_requests",
     "ruling": "Owner-approved naming plan D01 and D02 clarifies request direction in tool help. B-CARDS Finding 5 (connector-answer-says-names-card-version), Fable-approved plan section 4.5: one clause naming `cardVersion` added (answer_decision's short line: `Pass the card's cardVersion when acting.`, shortened to fit the 15,400-character description budget; both tools' pages: `Pass each card's cardVersion back with an acting answer.`); no other word changes.; Owner-approved naming switch, 2026-12-12 (D16–D20)"
@@ -921,13 +921,13 @@
     "ruling": "Owner-approved naming switch, 2026-12-12 (D16–D20)"
   },
   {
-    "after": ["sha256:4b26177a4daa8ec7"],
+    "after": ["sha256:c4040d90f20c5c61"],
     "before": ["sha256:23ab59a65427799d"],
     "key": "tool:read_matter",
     "ruling": "Owner-approved naming switch, 2026-12-12 (D16–D20); Owner-approved matter at turn start and spending attribution (#2789)"
   },
   {
-    "after": ["sha256:755609b0bf800007"],
+    "after": ["sha256:fd8f96aae2469a86"],
     "before": ["sha256:f434193b30d825f6"],
     "key": "tool:read_matters",
     "ruling": "round-1-unaudited: Wave 4 audit; Owner-approved naming switch, 2026-12-12 (D16–D20)"
@@ -975,7 +975,7 @@
     "ruling": "Owner-approved naming switch, 2026-12-12 (D16–D20)"
   },
   {
-    "after": ["sha256:6a9bb98270df0af9"],
+    "after": ["sha256:49eecf947ba7f2ba"],
     "before": ["sha256:66c7447d44e9cc5e"],
     "key": "tool:read_life_conversation",
     "ruling": "Owner-approved naming switch, 2026-12-12 (D16–D20)"

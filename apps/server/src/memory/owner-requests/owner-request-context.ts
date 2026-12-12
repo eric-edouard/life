@@ -25,7 +25,7 @@ import type { BeingFixed, RequestForOwner } from "./requests-for-owner";
 import { LIFE_OWNER_REQUESTS } from "./requests-for-owner";
 import type { SubmittedRequestForOwner } from "./submitted-request-events";
 
-// What every kind of check builder shares (`decisions.ts`): the lookups made once (`Ctx`) and a guess ranked by what rides on it.
+// What every kind of check builder shares (`owner-request-model.ts`): the lookups made once (`Ctx`) and a guess ranked by what rides on it.
 
 /** A kept line as the checks read it. */
 export type Line = Pick<
@@ -54,7 +54,7 @@ export interface RequestInputs {
   askWithinDays?: YourMoveInputs["askWithinDays"];
   /** The people of his directory who may be at an organization of it (`atOrganizationPairsOf`), worked out once by the reader. */
   atOrganizations: readonly AtOrganization[];
-  /** The open decisions (`agentQuestionsNow`), each as asked by the agent holding it now, with its session (`HeldRead.cardHolders`). */
+  /** The open requests (`agentQuestionsNow`), each as asked by the agent holding it now, with its session (`HeldRead.cardHolders`). */
   decisions: readonly (SubmittedRequestForOwner & { session?: string })[];
   /** Every ref he deleted (`deletionsOf`): a card on one never shows again. */
   deleted: ReadonlySet<string>;

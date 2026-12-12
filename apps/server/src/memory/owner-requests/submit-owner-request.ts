@@ -117,7 +117,7 @@ function keepDraft(asker: string, request: object, now: Date) {
 }
 
 /**
- * Withdraws the open decision `request.withdraw`: by the asker that asked it, or by his own word (`OWNER_ASKER`: his
+ * Withdraws the open request `request.withdraw`: by the asker that asked it, or by his own word (`OWNER_ASKER`: his
  * app, or the main session on his ask), any card in his inbox; its asker hears it like any withdrawal.
  */
 function withdrawRequestForOwner(asker: string, request: object, now: Date) {

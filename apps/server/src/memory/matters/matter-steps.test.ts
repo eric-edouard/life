@@ -746,8 +746,8 @@ test("read_day lists what got done that day after what is due", () => {
   expect(lines[4]).toContain("(ticked 2026-10-18)");
 });
 
-// #2141 (his pick of 4 Dec 2026): a matter an agent's open decision waits on leads "what's open", before one he marked.
-test("stack-4-old-dates-over-fresh: a matter whose next step is an open decision ranks first, then his marked one", () => {
+// #2141 (his pick of 4 Dec 2026): a matter an agent's open request waits on leads "what's open", before one he marked.
+test("stack-4-old-dates-over-fresh: a matter whose next step is an open request ranks first, then his marked one", () => {
   const view = (id: string, over: object = {}) =>
     ({
       id,

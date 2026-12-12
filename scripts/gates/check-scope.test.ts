@@ -1,5 +1,6 @@
 import { describe, expect, it, test } from "bun:test";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { readdir } from "node:fs/promises";
 import { join } from "node:path";
 import { gitOut } from "@life/server/src/core/git";
 import { LIFE_CODE_DIR } from "@life/server/src/core/paths";
@@ -580,12 +581,22 @@ describe("production-test-roots: door, lane and design tests follow their inputs
 });
 
 describe("tool edges retain every door and lane test 12", (): void => {
-  it("tool edges retain every door and lane test", (): void => {
+  it("tool edges retain every door and lane test", async (): Promise<void> => {
+    const suites: string[] = (await readdir(import.meta.dir))
+      .filter(
+        (name: string): boolean =>
+          name.startsWith("door-hardening-") &&
+          name.endsWith(".test.ts") &&
+          name !== "door-hardening-fixture.test.ts"
+      )
+      .map((name: string): string => `./scripts/gates/${name}`);
     expect(
       MERGE_TOOL_TESTS.filter((f: string): boolean =>
         f.includes("door-hardening")
-      )
-    ).toHaveLength(6);
+      ).sort((a: string, b: string): number => a.localeCompare(b))
+    ).toStrictEqual(
+      suites.sort((a: string, b: string): number => a.localeCompare(b))
+    );
     expect(NON_IMPORT_EDGES["tools/heavy.sh"]).toStrictEqual([
       "./scripts/gates/heavy-lane.test.ts",
       "./scripts/gates/heavy-lane-slots.test.ts",
