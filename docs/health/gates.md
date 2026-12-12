@@ -8,7 +8,10 @@ In `map.json`, use `any` for one witness, `all` for a rule every relevant file m
 `global` for evidence that must be considered together. A `probe` points to supporting evidence.
 Only use `measured` when the command directly measures the claim.
 
-Use the audit engine with support for explicit sources, directory inventories and composite probes.
+Use the audit engine with evidence-v5 or newer. Older versions can ignore criterion review sources.
+A criterion's `reviewSources` supplies its full scoring scope, including any external owners and tests.
+Each include must contribute a tracked file after local exclusions. An individual global check can
+replace that list with its own `sources`. Repository exclusions always apply.
 Each numeric baseline requires its live gate to pass. A failed gate leaves the measurement unknown.
 Only named folder checks use tracked paths alone. Keep semantic placement questions separate.
 A global source list must cover the entire question. If a source is missing or the packet is too
