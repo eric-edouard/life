@@ -91,7 +91,6 @@ export interface ChatMessage {
 }
 export interface ExportChat {
   id: string;
-
   participants: string[];
   title: string;
 }
@@ -195,8 +194,8 @@ const chatFolders = (
   return chats;
 };
 
-/** Only one size-checked part is parsed at a time. The first part supplies the chat metadata. */
-const readExportChats = function* readExportChats(
+/** Yields one size-checked message_N.json part at a time. Parts of the same chat share its id. */
+const readExportChatParts = function* readExportChatParts(
   folder: string
 ): Generator<ExportChat & { messages: ChatMessage[] }> {
   for (const [id, { dir, parts }] of chatFolders(folder)) {
@@ -226,7 +225,7 @@ const readExportChats = function* readExportChats(
   }
 };
 
-export { readExportChats };
+export { readExportChatParts };
 
 /** The messages whose files an export brought, written from `since` on: what an import describes. */
 export const readExportFileEvents = (since: Date) =>

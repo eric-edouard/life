@@ -2,6 +2,11 @@
   "repo": "life",
   "inbox": [
     {
+      "command": "rg -n \"readExportChats\" apps/server/src",
+      "why": "Check that the Instagram reader names the file part it yields. A chat can span multiple parts.",
+      "from": "https://github.com/eric-edouard/life/pull/3095"
+    },
+    {
       "command": "rg -n '\"codex\"' apps/server/src/desk/runtimes/runtime-fallback.ts",
       "why": "Check that fallback eligibility comes from runtime capabilities.",
       "from": "https://github.com/eric-edouard/life/pull/3094"

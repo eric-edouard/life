@@ -15,7 +15,7 @@ import type { ChatMessage, ExportChat } from "./instagram-export";
 import {
   isInstagramExport,
   NETWORK,
-  readExportChats,
+  readExportChatParts,
   readExportFileEvents,
   SAME_CHAT_AT,
   SAME_WITHIN,
@@ -124,7 +124,7 @@ const stageExport = (
   const chats = new Map<string, ExportChat>();
 
   let otherNames = 0;
-  for (const { messages, ...part } of readExportChats(folder)) {
+  for (const { messages, ...part } of readExportChatParts(folder)) {
     const chat = chats.get(part.id) ?? part;
     chats.set(chat.id, chat);
     for (const m of messages) {
@@ -303,7 +303,6 @@ const countsOf = (chats: number, otherNames: number) => ({
   chats,
   duplicates: 0,
   files: { kept: 0, missing: 0 },
-
   otherNames,
   photos: 0,
 });

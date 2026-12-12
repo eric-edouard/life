@@ -18,7 +18,7 @@ import { NETWORKS } from "../shared/networks";
 import {
   decoded,
   isInstagramExport,
-  readExportChats,
+  readExportChatParts,
 } from "./instagram-export";
 import {
   copyInstagramExport,
@@ -107,18 +107,18 @@ function anaAndBen() {
   return root;
 }
 
-test("an export's chats are read as what each message is worth: words decoded, reactions and empty messages dropped, a share its link, a call a notice, files by their name in the chat's own folder", () => {
+test("an export's chat parts are read as what each message is worth: words decoded, reactions and empty messages dropped, a share its link, a call a notice, files by their name in the chat's own folder", () => {
   expect(decoded(garbled("déjà \u{1f600}"))).toBe("déjà \u{1f600}");
   const root = anaAndBen();
   // Words that were written right (bytes that are no UTF-8) are kept as they are.
   expect(decoded("caf\u00e9")).toBe("caf\u00e9");
   expect(isInstagramExport(root)).toBe(true);
-  const chats = [...readExportChats(root)];
-  expect(chats.map((c) => [c.id, c.title])).toStrictEqual([
+  const parts = [...readExportChatParts(root)];
+  expect(parts.map((c) => [c.id, c.title])).toStrictEqual([
     ["10001", "Ana López"],
     ["10002", "Ben Ito"],
   ]);
-  const [ana] = chats;
+  const [ana] = parts;
   expect(ana?.messages.map((m) => [m.ms - T, m.isCall, m.text])).toStrictEqual([
     [0, false, "Café at 5? \u{1f600}"],
     [3000, false, "https://example.com/reel/1"],
