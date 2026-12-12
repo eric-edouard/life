@@ -119,7 +119,8 @@ func webAddressAnswersDecode() throws {
     func line(_ json: String) throws -> WebAddressPickLine {
         try JSONDecoder().decode(WebAddressPickLine.self, from: Data(json.utf8))
     }
-    #expect(try check(#"{"status":"free"}"#) == .free)
+    let decoder: JSONDecoder = .init()
+    #expect(try decoder.decode([WebAddressCheck].self, from: fixture("web_address_check")) == [.free])
     #expect(
         try check(#"{"status":"taken","suggestions":["sam-notes","sam31"]}"#)
             == .taken(suggestions: ["sam-notes", "sam31"]))
@@ -128,19 +129,18 @@ func webAddressAnswersDecode() throws {
     #expect(try check(#"{"status":"blocked","reason":"company"}"#) == .blocked(.company))
     #expect(try check(#"{"status":"malformed"}"#) == .malformed)
     #expect((try? check(#"{"error":"relay down"}"#)) == nil)
-    #expect(try line(#"{"stage":"certificate"}"#) == .stage(.certificate))
     #expect(
-        try line(#"{"done":"https://sam-notes.hostedbyme.app"}"#) == .done(address: "https://sam-notes.hostedbyme.app"))
-    #expect(try line(#"{"waiting":"the phone's proof"}"#) == .waiting)
+        try decoder.decode([WebAddressPickLine].self, from: fixture("web_address_pick"))
+            == [
+                .stage(.name), .stage(.certificate), .stage(.reachable),
+                .done(address: "https://sam-notes.hostedbyme.app"),
+            ])
+    #expect(try decoder.decode([WebAddressPickLine].self, from: fixture("web_address_waiting")) == [.waiting])
     #expect(try line(#"{"refused":"someone took it"}"#) == .refused(why: "someone took it"))
     #expect(try line(#"{"error":"no network"}"#) == .error("no network"))
-    let status = try JSONDecoder().decode(
-        WebAddressStatus.self,
-        from: Data(
-            #"{"address":null,"domain":null,"expires":null,"isEnding":false,"name":"k3f9q2m7xa.hostedbyme.app","proof":null,"refused":null,"renewFailed":null,"strangers":[]}"#
-                .utf8))
+    let status: WebAddressStatus = try decoder.decode(WebAddressStatus.self, from: fixture("web_address_status"))
     #expect(status.address == nil)
-    #expect(status.name == "k3f9q2m7xa.hostedbyme.app")
+    #expect(status.name == "sam-notes.hostedbyme.app")
 }
 
 @Test("web-address-later-no-certificate: an address kept without its certificate is not ready yet")

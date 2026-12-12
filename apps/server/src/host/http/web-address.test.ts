@@ -1,7 +1,13 @@
-import { expect, spyOn, test } from "bun:test";
+import { describe, expect, it, spyOn, test } from "bun:test";
 import { generateKeyPairSync } from "node:crypto";
+import { rm } from "node:fs/promises";
+import { join } from "node:path";
+import { Client } from "acme-client";
+import { z } from "zod";
 // biome-ignore lint/performance/noNamespaceImport: a test stops the clock
 import * as clockModule from "../../core/clock";
+import { parseJsonlLine } from "../../core/jsonl";
+import { SECRET_DIRS, writePrivate } from "../../core/secret";
 import { expectWire } from "../../test-data/connector/wire-fixture";
 import type { Verify } from "./auth";
 import { admittedPort } from "./auth";
@@ -93,14 +99,15 @@ test("the phone's proof route takes his app's token only, never an agent's or no
   expect((await ask("Bearer agent")).status).toBe(403);
 });
 
+const local = createStatusReads(() => Promise.resolve(null), 46_201);
+
 test("setup's asks are read strictly on the local port: an unknown op or a long name is 400 before the relay is asked", async () => {
-  const app = createStatusReads(() => Promise.resolve(null), 46_201);
   for (const body of [
     { op: "release" },
     { name: "x".repeat(65), op: "check" },
   ]) {
     // biome-ignore lint/performance/noAwaitInLoops: one case at a time
-    const res = await app.request("http://127.0.0.1:46201/web-address", {
+    const res = await local.request("http://127.0.0.1:46201/web-address", {
       body: JSON.stringify(body),
       headers: { host: "127.0.0.1:46201" },
       method: "POST",
@@ -198,4 +205,102 @@ test("a picked name with its proof and no address is signed up again by the hour
       proof,
     })
   ).toBe(false);
+});
+
+const url = "http://127.0.0.1:46201/web-address";
+const headers: HeadersInit = { host: "127.0.0.1:46201" };
+const name = "sam-notes";
+const dir: string = SECRET_DIRS.webAddress;
+const statePath = join(dir, "state.json");
+
+const lines = async (op: "check" | "pick"): Promise<unknown[]> => {
+  const res = await local.request(url, {
+    body: JSON.stringify({ name, op }),
+    headers,
+    method: "POST",
+  });
+  const body = await res.text();
+  if (
+    !res.ok ||
+    res.headers.get("content-type") !== "application/x-ndjson" ||
+    !body.endsWith("\n")
+  ) {
+    throw new Error("Expected a newline-terminated setup stream");
+  }
+  return body
+    .slice(0, -1)
+    .split("\n")
+    .map((line) => parseJsonlLine(line, z.json()));
+};
+
+const restoreAddress = async (
+  saved: ReturnType<typeof readWebAddressState>
+): Promise<void> => {
+  writePrivate(statePath, JSON.stringify(saved));
+  await Promise.all(
+    ["account.key", "tls.key", "cert.pem"].map((file) =>
+      rm(join(dir, file), { force: true })
+    )
+  );
+};
+describe("web-address-setup-wire", () => {
+  it("serves the Mac's status, check and wait for proof", async () => {
+    using relay = spyOn(
+      await import("./web-address"),
+      "askRelay"
+    ).mockResolvedValue({
+      status: "free",
+    });
+    const saved = readWebAddressState();
+    try {
+      writePrivate(statePath, JSON.stringify({ pick: name }));
+      expectWire(
+        "web_address_status",
+        await (await local.request(url, { headers })).json()
+      );
+      expectWire("web_address_check", await lines("check"));
+      expectWire("web_address_waiting", await lines("pick"));
+      expect(relay).toHaveBeenCalledWith({ name, op: "check" });
+    } finally {
+      await restoreAddress(saved);
+    }
+  });
+
+  it("streams the pick stages and final address to the Mac", async () => {
+    using relay = spyOn(
+      await import("./web-address"),
+      "askRelay"
+    ).mockResolvedValue({
+      address: `${name}.hostedbyme.app`,
+      name,
+    });
+    using origin = spyOn(
+      await import("../../core/settings"),
+      "setSettings"
+    ).mockImplementation(() => undefined);
+    using certificate = spyOn(Client.prototype, "auto").mockResolvedValue(
+      "test certificate"
+    );
+    using reachable = spyOn(globalThis, "fetch").mockResolvedValue(
+      new Response()
+    );
+    const saved = readWebAddressState();
+    try {
+      writePrivate(
+        statePath,
+        JSON.stringify({
+          accountUri: "https://example.invalid/account",
+          proof: { attestation: "a", challenge: "c", keyId: "k" },
+        })
+      );
+      expectWire("web_address_pick", await lines("pick"));
+      expect(
+        [relay, certificate, reachable, origin].map(
+          (spy) => spy.mock.calls.length
+        )
+      ).toStrictEqual([1, 1, 1, 1]);
+    } finally {
+      await restoreAddress(saved);
+    }
+  });
 });

@@ -1,0 +1,14 @@
+[
+  {
+    "stage": "name"
+  },
+  {
+    "stage": "certificate"
+  },
+  {
+    "stage": "reachable"
+  },
+  {
+    "done": "https://sam-notes.hostedbyme.app"
+  }
+]

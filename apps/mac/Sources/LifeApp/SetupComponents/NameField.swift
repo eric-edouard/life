@@ -6,14 +6,22 @@ import SwiftUI
 /// name is free and coral when it can't be his.
 struct NameField: View {
     let picker: WebAddressPicker
+    // A rejected edit must change the editor back even when the checked name stays the same.
+    @State private var text = ""
     @FocusState private var focused: Bool
 
     var body: some View {
         TextField(
-            "", text: Binding(get: { picker.name }, set: { picker.type($0) }),
+            "", text: $text,
             prompt: Text("your-name").foregroundStyle(Brand.faint)
         )
         .textFieldStyle(.plain)
+        .onChange(of: text) {
+            guard text != picker.name else { return }
+            picker.type(text)
+            text = picker.name
+        }
+        .onChange(of: picker.name, initial: true) { text = picker.name }
         .focused($focused)
         .fixedSize()
         .overlay(alignment: .bottom) {
