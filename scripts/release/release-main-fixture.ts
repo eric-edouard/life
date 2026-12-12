@@ -1,4 +1,4 @@
-import { afterAll, describe, expect, test as it } from "bun:test";
+import { afterAll, expect } from "bun:test";
 import { existsSync, readFileSync } from "node:fs";
 import {
   chmod,
@@ -12,6 +12,7 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { LIFE_CODE_DIR } from "@life/server/src/core/paths";
+import { exec } from "@life/server/src/core/proc";
 
 // tools/release-main.sh's tick, hermetic: PATH is the stub folder then /usr/bin:/bin, so the real fly, gh, pmset,
 // memory_pressure, resend and bun never run; HOME, the checkout (a clone of a bare origin) and the state folder are
@@ -25,7 +26,7 @@ afterAll(async () => {
 
 const OLD = "2001-01-01T00:00:00Z";
 
-async function release({
+export async function release({
   diverged,
   deployFails = false,
   probeFails = false,
@@ -170,15 +171,10 @@ case "$*" in releases*) echo '[{"Status":"complete","ImageRef":"registry.fly.io/
     await git(repo, "add", ".");
     await git(repo, "commit", "-qm", "local only");
   }
-  const run = Bun.spawn(
+  const { code, stdout, stderr } = await exec(
     ["/bin/zsh", join(LIFE_CODE_DIR, "tools/release-main.sh"), "tick"],
-    { env, stdout: "pipe", stderr: "pipe" }
+    { env }
   );
-  const [code, stdout, stderr] = await Promise.all([
-    run.exited,
-    new Response(run.stdout).text(),
-    new Response(run.stderr).text(),
-  ]);
   const read = (file: string) =>
     existsSync(join(state, file))
       ? readFileSync(join(state, file), "utf8").trim()
@@ -193,86 +189,3 @@ case "$*" in releases*) echo '[{"Status":"complete","ImageRef":"registry.fly.io/
     read,
   };
 }
-
-describe("release-main 1", () => {
-  it.concurrent("release-main-refuses-non-ff: a checkout that does not fast-forward to main releases nothing and exits 1", async () => {
-    // regression case: release-main-refuses-non-ff
-    const result = await release({ diverged: true });
-    expect(result.code).toBe(1);
-    expect(result.deployed).toBe(false);
-    expect(result.read("ff.failed")).toBe(result.head);
-    expect(result.read("release.log")).toContain(
-      "does not fast-forward to main"
-    );
-  });
-});
-
-describe("release-main 2", () => {
-  it.concurrent("release-main: a touched target is released and its sha written", async () => {
-    const result = await release({ diverged: false, priorRollbacks: 1 });
-    expect(result.code).toBe(0);
-    expect(result.deployed).toBe(true);
-    expect(result.read("relay.released")).toBe(result.head);
-    expect(result.read("relay.rollbacks")).toBe("");
-    expect(result.calls).not.toContain("fake-fly-token");
-  });
-});
-
-describe("release-main 3", () => {
-  it.concurrent("release-rollback-on-failed-probe: a failed deploy restores its captured image/config and does not advance released", async () => {
-    const result = await release({ diverged: false, deployFails: true });
-    expect(result.read("relay.released")).not.toBe(result.head);
-    expect(result.calls).toContain(
-      "--rollback --image registry.fly.io/life-push:"
-    );
-    expect(result.read("relay.rollbacks")).toBe("1");
-    expect(result.read("relay.failed")).toBe(result.head);
-  });
-});
-
-describe("release-main 4", () => {
-  it.concurrent("release-rollback-on-failed-probe: a failed health probe or failed recovery never marks the candidate released", async () => {
-    const result = await release({
-      diverged: false,
-      probeFails: true,
-      recoveryFails: true,
-    });
-    expect(result.read("relay.released")).not.toBe(result.head);
-    expect(result.calls).toContain("--rollback");
-    expect(result.read("release.log")).toContain("recovery failed");
-  });
-});
-
-describe("release-main 5", () => {
-  it.concurrent("release-repeated-rollback-alert-once: the second verified recovery replaces its ordinary failure mail", async () => {
-    const result = await release({
-      diverged: false,
-      deployFails: true,
-      priorRollbacks: 1,
-    });
-    expect(result.read("relay.rollbacks")).toBe("2");
-    expect(result.read("relay.rollback-alert")).toBe(result.head);
-    const mails = result.calls
-      .split("\n")
-      .filter((line) => line.startsWith("resend emails send"));
-    expect(mails).toHaveLength(1);
-    expect(mails[0]).toContain("Life updates rolled back twice: push relay");
-  });
-});
-
-describe("release-main 6", () => {
-  it.concurrent("release-exact-sha-e2e-required: a failing headless check blocks every deploy", async () => {
-    const result = await release({ diverged: false, checksFail: true });
-    expect(result.deployed).toBe(false);
-    expect(result.read("waiting")).toContain("release checks failed");
-  });
-});
-
-describe("release-main 7", () => {
-  it.concurrent("release-rollback-on-failed-probe: recovery verifies after a new image's health probe fails", async () => {
-    const result = await release({ diverged: false, probeFails: true });
-    expect(result.read("relay.rollbacks")).toBe("1");
-    expect(result.read("relay.released")).not.toBe(result.head);
-    expect(result.read("release.log")).toContain("restored and verified");
-  });
-});
