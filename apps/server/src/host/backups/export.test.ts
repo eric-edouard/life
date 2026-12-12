@@ -10,7 +10,7 @@ import {
   symlinkSync,
   writeFileSync,
 } from "node:fs";
-import { mkdtemp, readFile, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { basename, dirname, join, relative } from "node:path";
@@ -22,6 +22,7 @@ import {
   CHAT_LEASES,
   IMESSAGE_CLI_DIR,
   LIFE_STATE_DIR,
+  OWNER_DATA_DIR,
   PROJECT_WORK_FOLDERS,
 } from "../../core/paths";
 import { SECRETS, writeSecret } from "../../core/secret";
@@ -38,7 +39,8 @@ import { writePassages } from "../../test-data/write-passages";
 import { CHAT_MARKS, CHAT_READ_THROUGH } from "../messaging/chat-marks";
 import { openChatChanges } from "../messaging/chat-sync";
 import { PORTAL_JOINS } from "../messaging/portal-joins";
-import { rowsIn, stage, stateInDataOf } from "./export";
+import { filesUnder, rowsIn, stage, stateInDataOf } from "./export";
+import { restore } from "./restore";
 
 const SECRET = /oauth|local\.key|\.bak$/;
 
@@ -442,4 +444,122 @@ test("a project's store mid-write comes whole, without its rollback journal; a f
     rmSync(CHAT_LEASES, { force: true });
     rmSync(IMESSAGE_CLI_DIR, { force: true, recursive: true });
   }
+});
+
+const makeOpaqueSqliteBytes = (): Buffer => {
+  const walPageHigh = 16;
+  const walVersion = 2;
+  const opaquePad = 64;
+  const opaqueByte = 255;
+  return Buffer.concat([
+    Buffer.from("SQLite format 3\0"),
+    Buffer.from([walPageHigh, 0, walVersion, walVersion]),
+    Buffer.alloc(opaquePad, opaqueByte),
+  ]);
+};
+
+const writeOpaqueArchive = async (opaqueSqlite: Buffer): Promise<string> => {
+  const archive = await mkdtemp(join(tmpdir(), "life-archive-opaque-"));
+  const whatsapp = new Database(join(archive, "whatsapp.sqlite"));
+  whatsapp.run("create table messages (id text)");
+  whatsapp.run("insert into messages values ('m1')");
+  whatsapp.close();
+  await mkdir(join(archive, "media"), { recursive: true });
+  await writeFile(join(archive, "media", "attachment.sqlite"), opaqueSqlite);
+  return archive;
+};
+
+const makeWalkDirWithTransientFile = async (): Promise<string> => {
+  const walkDir = await mkdtemp(join(tmpdir(), "life-walk-"));
+  await writeFile(join(walkDir, "kept.txt"), "ok");
+  return walkDir;
+};
+
+const opaqueSqliteFixture = async (): Promise<{
+  archive: string;
+  dataExtra: string;
+  dataExtraDir: string;
+  opaqueSqlite: Buffer;
+  staged: string;
+  target: { archive: string; data: string; state: string };
+  targetRoot: string;
+  walkDir: string;
+}> => {
+  const opaqueSqlite = makeOpaqueSqliteBytes();
+  const dataExtraDir = join(OWNER_DATA_DIR, "docs", "third-party-profile");
+  const dataExtra = join(dataExtraDir, "ukm_db");
+  await mkdir(dataExtraDir, { recursive: true });
+  await writeFile(dataExtra, opaqueSqlite);
+  const [archive, walkDir, stagedBase, targetRoot] = await Promise.all([
+    writeOpaqueArchive(opaqueSqlite),
+    makeWalkDirWithTransientFile(),
+    mkdtemp(join(tmpdir(), "life-export-opaque-")),
+    mkdtemp(join(tmpdir(), "life-restore-opaque-")),
+  ]);
+  const target = {
+    archive: join(targetRoot, "archive"),
+    data: join(targetRoot, "data"),
+    state: join(targetRoot, "state"),
+  };
+  return {
+    archive,
+    dataExtra,
+    dataExtraDir,
+    opaqueSqlite,
+    staged: join(stagedBase, "out"),
+    target,
+    targetRoot,
+    walkDir,
+  };
+};
+
+// Regression case: backup-inventory-non-store-sqlite
+describe("backup-inventory-non-store-sqlite", () => {
+  it("opaque SQLite files in data/ and archive/media/ stay hash-verified and restorable without breaking staging, and filesUnder skips missing entries", async (): Promise<void> => {
+    const f = await opaqueSqliteFixture();
+    const relData = "data/docs/third-party-profile/ukm_db";
+    const relMedia = "archive/media/attachment.sqlite";
+    try {
+      expect(
+        filesUnder(f.walkDir, (): string[] => ["kept.txt", "vanished.lock"])
+      ).toStrictEqual(["kept.txt"]);
+      const [m, expectedHash] = await Promise.all([
+        stage(f.staged, f.archive),
+        sha256Of(f.dataExtra),
+      ]);
+      const hashOf = (p: string): string | undefined =>
+        m.files.find((entry: { path: string }): boolean => entry.path === p)
+          ?.sha256;
+      expect({
+        dataHash: hashOf(relData),
+        dataRows: m.counts.rows[relData],
+        mediaHash: hashOf(relMedia),
+        mediaRows: m.counts.rows[relMedia],
+        whatsappRows: m.counts.rows["archive/whatsapp.sqlite"],
+      }).toStrictEqual({
+        dataHash: expectedHash,
+        dataRows: undefined,
+        mediaHash: expectedHash,
+        mediaRows: undefined,
+        whatsappRows: { messages: 1 },
+      });
+      await restore(f.staged, f.target);
+      const [restoredData, restoredMedia] = await Promise.all([
+        readFile(join(f.target.data, "docs", "third-party-profile", "ukm_db")),
+        readFile(join(f.target.archive, "media", "attachment.sqlite")),
+      ]);
+      expect([
+        restoredData.equals(f.opaqueSqlite),
+        restoredMedia.equals(f.opaqueSqlite),
+      ]).toStrictEqual([true, true]);
+    } finally {
+      await Promise.all([
+        rm(f.dataExtraDir, { force: true, recursive: true }),
+        rm(f.archive, { force: true, recursive: true }),
+        rm(f.walkDir, { force: true, recursive: true }),
+        rm(dirname(f.staged), { force: true, recursive: true }),
+        rm(f.targetRoot, { force: true, recursive: true }),
+      ]);
+    }
+  });
 });

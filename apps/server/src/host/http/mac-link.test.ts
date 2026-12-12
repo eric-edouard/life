@@ -1,11 +1,12 @@
-import { expect, test } from "bun:test";
+import { describe, expect, it, test } from "bun:test";
 import { createHash } from "node:crypto";
 import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { Duplex, PassThrough, Readable, Writable } from "node:stream";
 import type { RecvStream, SendStream } from "@number0/iroh";
 import { SECRETS } from "../../core/secret";
-import { PUBLIC_PORT } from "../connector/connector-http";
+import { PUBLIC_PORT, WEB_PORT } from "../connector/connector-http";
 import { isPairedPhone } from "../connector/oauth-store";
-import type { MacLinkConnection } from "./mac-link";
+import type { MacLinkConnection, PipeStream } from "./mac-link";
 import {
   acmeAnswers,
   answerAcme,
@@ -279,4 +280,217 @@ test("the relay's ACME question gets the token's key authorization, or nothing f
   const unknown = ask();
   await answerAcme(unknown.stream);
   expect(unknown.answer).toEqual([]);
+});
+
+interface KeepAlivePeerState {
+  answer: Buffer;
+  ends: string[];
+  isHalfClosed: boolean;
+  openAfter: number;
+  port: number;
+}
+
+const makeRawEofStream = (
+  payload: Buffer,
+  onEofReturned: () => void
+): PipeStream & { answer: Buffer[]; ends: string[] } => {
+  let isSent = false;
+  let isSentEof = false;
+  const answer: Buffer[] = [];
+  const ends: string[] = [];
+  return {
+    answer,
+    ends,
+    recv: {
+      read: (): Promise<number[]> => {
+        if (!isSent) {
+          isSent = true;
+          return Promise.resolve([...payload]);
+        }
+        if (!isSentEof) {
+          isSentEof = true;
+          queueMicrotask(onEofReturned);
+        }
+        return Promise.resolve([]);
+      },
+      stop: (): Promise<void> => Promise.resolve(),
+    },
+    send: {
+      finish: (): Promise<void> => {
+        ends.push("finish");
+        return Promise.resolve();
+      },
+      reset: (): Promise<void> => {
+        ends.push("reset");
+        return Promise.resolve();
+      },
+      writeAll: (bytes: number[]): Promise<void> => {
+        answer.push(Buffer.from(bytes));
+        return Promise.resolve();
+      },
+    },
+  };
+};
+
+interface PeerSocketHandle {
+  isHalfClosed: () => boolean;
+  onRawEof: () => void;
+  socket: Duplex;
+}
+
+const trackSocketDestroy = (
+  socket: Duplex,
+  openTracker: { count: number }
+): void => {
+  let isClosedCounted = false;
+  const origDestroy = socket.destroy.bind(socket);
+  openTracker.count += 1;
+  socket.destroy = (err?: Error): Duplex => {
+    if (!isClosedCounted) {
+      isClosedCounted = true;
+      openTracker.count -= 1;
+    }
+    return origDestroy(err);
+  };
+};
+
+const createKeepAlivePeerSocket = (
+  responseBody: string,
+  isWebMode: boolean,
+  openTracker: { count: number }
+): PeerSocketHandle => {
+  let isHalfClosed = false;
+  let isHalfClosedAtEof = false;
+  const serverOut = new PassThrough();
+  const serverIn = new Writable({
+    final(cb: (err?: Error) => void): void {
+      isHalfClosed = true;
+      if (isWebMode) {
+        serverOut.end();
+      }
+      cb();
+    },
+    write(
+      _chunk: Buffer,
+      _enc: BufferEncoding,
+      cb: (err?: Error) => void
+    ): void {
+      if (isWebMode) {
+        serverOut.write(`HTTP/1.1 200 OK\r\n\r\n${responseBody}`);
+      }
+      cb();
+    },
+  });
+  const socket = Duplex.fromWeb({
+    readable: Readable.toWeb(serverOut),
+    writable: Writable.toWeb(serverIn),
+  });
+  trackSocketDestroy(socket, openTracker);
+  queueMicrotask((): void => {
+    socket.emit("connect");
+  });
+  return {
+    isHalfClosed: (): boolean => isHalfClosedAtEof,
+    onRawEof: (): void => {
+      isHalfClosedAtEof = isHalfClosed;
+      if (isWebMode && !isHalfClosed) {
+        socket.destroy(
+          new Error("expected WEB_PORT half-close on raw relay EOF")
+        );
+        return;
+      }
+      if (!isWebMode) {
+        serverOut.write(`HTTP/1.1 200 OK\r\n\r\n${responseBody}`);
+        serverOut.end();
+      }
+    },
+    socket,
+  };
+};
+
+const runKeepAlivePeer = async (
+  targetPort: number,
+  responseBody: string,
+  isWebMode: boolean,
+  openTracker: { count: number }
+): Promise<KeepAlivePeerState> => {
+  let dialedPort = 0;
+  let peer: PeerSocketHandle | undefined;
+  const stream = makeRawEofStream(
+    Buffer.from("GET /health HTTP/1.1\r\nHost: localhost\r\n\r\n"),
+    (): void => {
+      queueMicrotask((): void => {
+        peer?.onRawEof();
+      });
+    }
+  );
+  await pipe(stream, targetPort, (port: number): Duplex => {
+    dialedPort = port;
+    peer = createKeepAlivePeerSocket(responseBody, isWebMode, openTracker);
+    return peer.socket;
+  });
+  return {
+    answer: Buffer.concat(stream.answer),
+    ends: stream.ends,
+    isHalfClosed: peer?.isHalfClosed() ?? false,
+    openAfter: openTracker.count,
+    port: dialedPort,
+  };
+};
+
+const repeatKeepAlivePeers = async (
+  count: number,
+  openTracker: { count: number }
+): Promise<KeepAlivePeerState[]> => {
+  if (count <= 0) {
+    return [];
+  }
+  const run = await runKeepAlivePeer(WEB_PORT, "web-ok", true, openTracker);
+  return [run, ...(await repeatKeepAlivePeers(count - 1, openTracker))];
+};
+
+// Regression case: mac-link-web-eof-leak
+describe("mac-link-web-eof-leak", () => {
+  const repeats = 5;
+
+  it("web port half-closes keep-alive loopback sockets on raw relay EOF while phone port stays open until the server answers", async (): Promise<void> => {
+    const openTracker = { count: 0 };
+    const webResults = await repeatKeepAlivePeers(repeats, openTracker);
+    const phoneResult = await runKeepAlivePeer(
+      PUBLIC_PORT,
+      "phone-ok",
+      false,
+      openTracker
+    );
+    expect(
+      webResults.map((r) => ({
+        body: r.answer.toString("utf8"),
+        ends: r.ends,
+        isHalfClosed: r.isHalfClosed,
+        openAfter: r.openAfter,
+        port: r.port,
+      }))
+    ).toStrictEqual(
+      Array.from({ length: repeats }, () => ({
+        body: "HTTP/1.1 200 OK\r\n\r\nweb-ok",
+        ends: ["finish"],
+        isHalfClosed: true,
+        openAfter: 0,
+        port: WEB_PORT,
+      }))
+    );
+    expect({
+      body: phoneResult.answer.toString("utf8"),
+      ends: phoneResult.ends,
+      isHalfClosed: phoneResult.isHalfClosed,
+      openAfter: phoneResult.openAfter,
+      port: phoneResult.port,
+    }).toStrictEqual({
+      body: "HTTP/1.1 200 OK\r\n\r\nphone-ok",
+      ends: ["finish"],
+      isHalfClosed: false,
+      openAfter: 0,
+      port: PUBLIC_PORT,
+    });
+  });
 });

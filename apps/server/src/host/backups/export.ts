@@ -235,10 +235,17 @@ function readStaging(p: string, from: string, stores: ProjectStores) {
   return f.isFile() ? stageFile(from, isProject, stores) : "copy";
 }
 
-/** Every file under `dir`, its path relative to `dir` (a link is not a file: a broken one never stops an export). */
-export const filesUnder = (dir: string) =>
-  (readdirSync(dir, { recursive: true }) as string[])
-    .filter((p) => lstatSync(join(dir, p)).isFile())
+/** Every file under `dir`, its path relative to `dir` (links and files gone mid-walk are skipped). */
+export const filesUnder = (
+  dir: string,
+  list: (root: string) => string[] = (root: string): string[] =>
+    readdirSync(root, { recursive: true }) as string[]
+): string[] =>
+  list(dir)
+    .filter(
+      (p) =>
+        lstatSync(join(dir, p), { throwIfNoEntry: false })?.isFile() ?? false
+    )
     .map(slashed);
 
 /** Lines per JSONL file of a data folder (its repo's own files aside). */
@@ -286,7 +293,12 @@ export const readDataHead = async (data: string) =>
     ? (await execOk(["git", "-C", data, "rev-parse", "HEAD"])).trim()
     : null;
 
-/** What a staged folder holds: lines per JSONL file of his data, rows per table of each store, the data's commit. */
+/** Whether `p` inside a staged folder is a Life SQLite store (never owner `data/`, `archive/media/`, or `state/projects/`). */
+const isLifeStorePath = (p: string): boolean =>
+  (p.startsWith("state/") && !p.startsWith(`state/${PROJECTS_IN_STATE}/`)) ||
+  (p.startsWith("archive/") && !p.startsWith("archive/media/"));
+
+/** What a staged folder holds: lines per JSONL file of his data, rows per table of each Life store, the data's commit. */
 async function inventory(
   dir: string,
   projectRows: Map<string, ReturnType<typeof rowsIn>>
@@ -297,10 +309,7 @@ async function inventory(
     rows: Object.fromEntries([
       ...projectRows,
       ...filesUnder(dir)
-        .filter(
-          (p) =>
-            !p.startsWith(`state/${PROJECTS_IN_STATE}/`) && isDb(join(dir, p))
-        )
+        .filter((p) => isLifeStorePath(p) && isDb(join(dir, p)))
         .map((p) => [p, rowsIn(join(dir, p))] as const),
     ]),
   };
