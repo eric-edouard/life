@@ -6,6 +6,7 @@ Recorded 13 December 2026, Bangkok time. This folder collects the investigation 
 
 | Question | Read |
 | --- | --- |
+| How should the next large project run? | [Delivery strategy, first experiment and rollout criteria](delivery-strategy.md) |
 | What slowed parallel projects? | [Findings and decision](parallel-findings.md) · [Four historical cases and replay](parallel-evidence.md) |
 | How should we investigate large parallel projects? | [Research plan and historical replay](parallel-projects.md) |
 | What did the first investigation recommend? | [Earlier synthesis and two-builder proposal](synthesis.md) |
@@ -17,7 +18,7 @@ Recorded 13 December 2026, Bangkok time. This folder collects the investigation 
 | What exactly should change in this repo? | [Runner, verification, queue and policy design](design.md) |
 | In what order, with what proof and rollback? | [Five delivery batches and scorecard](rollout.md) |
 
-Start with the [parallel-project findings](parallel-findings.md). The earlier two-builder proposal remains a hypothesis. The debt campaign is paused.
+Start with the [delivery strategy](delivery-strategy.md). It reconciles the competing proposals and identifies what still needs measurement. The debt campaign is paused.
 
 Keep verification local. Life shares a Mac with the owner’s running services. Preserve the existing privacy boundary, independent reviews, migration approvals and exact-tree merge checks. No hosted CI, new external service or build-system migration is assumed.
 
