@@ -6,15 +6,15 @@ Discovery and reconciliation, 12 December 2026. The [mapping plan](../../../plan
 
 ## Product map navigation
 
-| What the person wants | Examples | Journeys |
-|---|---|---:|
-| [Set up and control access](journeys.md#set-up-and-control-access) | Pair a phone, revoke an app, change a rule | 8 |
-| [Record and bring in history](journeys.md#record-and-bring-in-history) | Recover recordings, identify voices, import old chats | 12 |
-| [Remember and verify](journeys.md#remember-and-verify) | Check evidence, correct a claim, recover a day | 9 |
-| [Ask Life and make decisions](journeys.md#ask-life-and-make-decisions) | Ask aloud, steer an answer, respond offline | 9 |
-| [Conversations and sending](journeys.md#conversations-and-sending) | Find a chat, translate a reply, check uncertain delivery | 9 |
-| [Commitments and agent work](journeys.md#commitments-and-agent-work) | Manage appointments, take over work, resume on an event | 8 |
-| [Protect and recover](journeys.md#protect-and-recover) | Control costs, restore data, move computers | 5 |
+| What the person wants                                                  | Examples                                                 | Journeys |
+| ---------------------------------------------------------------------- | -------------------------------------------------------- | -------: |
+| [Set up and control access](journeys.md#set-up-and-control-access)     | Pair a phone, revoke an app, change a rule               |        8 |
+| [Record and bring in history](journeys.md#record-and-bring-in-history) | Recover recordings, identify voices, import old chats    |       12 |
+| [Remember and verify](journeys.md#remember-and-verify)                 | Check evidence, correct a claim, recover a day           |        9 |
+| [Ask Life and make decisions](journeys.md#ask-life-and-make-decisions) | Ask aloud, steer an answer, respond offline              |        9 |
+| [Conversations and sending](journeys.md#conversations-and-sending)     | Find a chat, translate a reply, check uncertain delivery |        9 |
+| [Commitments and agent work](journeys.md#commitments-and-agent-work)   | Manage appointments, take over work, resume on an event  |        8 |
+| [Protect and recover](journeys.md#protect-and-recover)                 | Control costs, restore data, move computers              |        5 |
 
 Use **Capture → Memory → Action** to explain how these fit together. A person mentions a promise, Life preserves the source and the person asks for a task. The same task can start from a typed request. Both paths belong to one task journey.
 

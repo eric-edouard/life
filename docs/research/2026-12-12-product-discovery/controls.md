@@ -4,7 +4,7 @@
 
 Scanned tracked Swift files in the iPhone app, UI library, Kit sources, notification extensions, Watch, widgets and Mac sources, plus Android main Kotlin. Matched the following word patterns outside full-line comments. Custom components and dynamic actions can escape this scan. A match can also be a lifecycle hook or a noninteractive reference.
 
-```
+```text
 \b(?:Button|Toggle|Picker|Menu|Link|TextField|TextEditor|Stepper|ShareLink|PhotosPicker|NavigationLink|PasteButton|Slider|onTapGesture|onLongPressGesture|gesture|simultaneousGesture|highPriorityGesture|contextMenu|swipeActions|accessibilityAction|onSubmit|onOpenURL|onContinueUserActivity|AppIntent|ControlWidget|AppShortcut|ButtonStyle|onTap|onLongPress|MenuBarExtra|WindowGroup|Commands|TapGesture|DragGesture|LongPressGesture|OutlineGroup|Reorderable|DropDownMenu|IconButton|onCheckedChange|contextMenu|onSwipe|onRefresh|onAppear|onRetry|accessibilityAdjustableAction|ShareSheet|onClick|clickable|onSend|onReceive|onAction|UIAction|UNNotificationAction|openURL|AppShortcutsProvider|WatchConnectivity|confirmationDialog|onNewIntent|combinedClickable|detectTapGestures|perform|actions|onChange|onDelete|onMove)\b
 ```
 
@@ -12,15 +12,15 @@ Scanned tracked Swift files in the iPhone app, UI library, Kit sources, notifica
 
 A file without a marker is outside this secondary scan. The route inventory also checks declarations with no marker, including the notification service, Android storage and Windows setup. File counts measure search scope only.
 
-| Surface | Files searched | With markers | Linked | Excluded |
-|---|---:|---:|---:|---:|
-| iPhone app | 293 | 141 | 119 | 22 |
-| Shared UI and Kit | 215 | 16 | 16 | 0 |
-| Notification extensions | 3 | 1 | 1 | 0 |
-| Watch | 4 | 4 | 4 | 0 |
-| Widgets | 2 | 1 | 1 | 0 |
-| Android | 18 | 4 | 4 | 0 |
-| Mac | 85 | 20 | 10 | 10 |
+| Surface                 | Files searched | With markers | Linked | Excluded |
+| ----------------------- | -------------: | -----------: | -----: | -------: |
+| iPhone app              |            293 |          141 |    119 |       22 |
+| Shared UI and Kit       |            215 |           16 |     16 |        0 |
+| Notification extensions |              3 |            1 |      1 |        0 |
+| Watch                   |              4 |            4 |      4 |        0 |
+| Widgets                 |              2 |            1 |      1 |        0 |
+| Android                 |             18 |            4 |      4 |        0 |
+| Mac                     |             85 |           20 |     10 |       10 |
 
 ## Android
 

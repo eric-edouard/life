@@ -106,48 +106,48 @@ swift test --package-path apps/ios/Kit --jobs 6 --filter 'LifeConnectorTests|Lif
 
 No UI test below ran. The gallery launch and two sample controls exercise development fixtures. Even a successful fixture run would leave the live service boundary open.
 
-| Scenario | Related journey | Scope |
-|---|---|---|
-| [PairByLink](https://github.com/eric-edouard/life/blob/118a861c3ea659a7d6d77cdaeb43423b39b86498/apps/ios/LifeE2E/Flows.swift#L8) | [J008](journeys.md#j008) | UI fixture |
-| [BadPairingKeepsTheOld](https://github.com/eric-edouard/life/blob/118a861c3ea659a7d6d77cdaeb43423b39b86498/apps/ios/LifeE2E/Flows.swift#L22) | [J008](journeys.md#j008) | UI fixture |
-| [NoTabBarUntilPaired](https://github.com/eric-edouard/life/blob/118a861c3ea659a7d6d77cdaeb43423b39b86498/apps/ios/LifeE2E/Flows.swift#L40) | [J008](journeys.md#j008) | UI fixture |
-| [ColdLaunchLandsOnLife](https://github.com/eric-edouard/life/blob/118a861c3ea659a7d6d77cdaeb43423b39b86498/apps/ios/LifeE2E/Flows.swift#L51) | [J032](journeys.md#j032) | UI fixture |
-| [AMessageLinkOpensEvidence](https://github.com/eric-edouard/life/blob/118a861c3ea659a7d6d77cdaeb43423b39b86498/apps/ios/LifeE2E/Flows.swift#L63) | [J025](journeys.md#j025) | UI fixture |
-| [TheListShowsItsRowsAndTheBadge](https://github.com/eric-edouard/life/blob/118a861c3ea659a7d6d77cdaeb43423b39b86498/apps/ios/LifeE2E/Flows.swift#L93) | [J038](journeys.md#j038) | UI fixture |
-| [AChatLinkInAnAnswerOpensTheChat](https://github.com/eric-edouard/life/blob/118a861c3ea659a7d6d77cdaeb43423b39b86498/apps/ios/LifeE2E/Flows.swift#L109) | [J038](journeys.md#j038) | UI fixture |
-| [AChatLinkInACardOpensTheChat](https://github.com/eric-edouard/life/blob/118a861c3ea659a7d6d77cdaeb43423b39b86498/apps/ios/LifeE2E/Flows.swift#L118) | [J038](journeys.md#j038) | UI fixture |
-| [AChatDeepLinkOpensTheChat](https://github.com/eric-edouard/life/blob/118a861c3ea659a7d6d77cdaeb43423b39b86498/apps/ios/LifeE2E/Flows.swift#L130) | [J038](journeys.md#j038) | UI fixture |
+| Scenario                                                                                                                                                     | Related journey          | Scope      |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------ | ---------- |
+| [PairByLink](https://github.com/eric-edouard/life/blob/118a861c3ea659a7d6d77cdaeb43423b39b86498/apps/ios/LifeE2E/Flows.swift#L8)                             | [J008](journeys.md#j008) | UI fixture |
+| [BadPairingKeepsTheOld](https://github.com/eric-edouard/life/blob/118a861c3ea659a7d6d77cdaeb43423b39b86498/apps/ios/LifeE2E/Flows.swift#L22)                 | [J008](journeys.md#j008) | UI fixture |
+| [NoTabBarUntilPaired](https://github.com/eric-edouard/life/blob/118a861c3ea659a7d6d77cdaeb43423b39b86498/apps/ios/LifeE2E/Flows.swift#L40)                   | [J008](journeys.md#j008) | UI fixture |
+| [ColdLaunchLandsOnLife](https://github.com/eric-edouard/life/blob/118a861c3ea659a7d6d77cdaeb43423b39b86498/apps/ios/LifeE2E/Flows.swift#L51)                 | [J032](journeys.md#j032) | UI fixture |
+| [AMessageLinkOpensEvidence](https://github.com/eric-edouard/life/blob/118a861c3ea659a7d6d77cdaeb43423b39b86498/apps/ios/LifeE2E/Flows.swift#L63)             | [J025](journeys.md#j025) | UI fixture |
+| [TheListShowsItsRowsAndTheBadge](https://github.com/eric-edouard/life/blob/118a861c3ea659a7d6d77cdaeb43423b39b86498/apps/ios/LifeE2E/Flows.swift#L93)        | [J038](journeys.md#j038) | UI fixture |
+| [AChatLinkInAnAnswerOpensTheChat](https://github.com/eric-edouard/life/blob/118a861c3ea659a7d6d77cdaeb43423b39b86498/apps/ios/LifeE2E/Flows.swift#L109)      | [J038](journeys.md#j038) | UI fixture |
+| [AChatLinkInACardOpensTheChat](https://github.com/eric-edouard/life/blob/118a861c3ea659a7d6d77cdaeb43423b39b86498/apps/ios/LifeE2E/Flows.swift#L118)         | [J038](journeys.md#j038) | UI fixture |
+| [AChatDeepLinkOpensTheChat](https://github.com/eric-edouard/life/blob/118a861c3ea659a7d6d77cdaeb43423b39b86498/apps/ios/LifeE2E/Flows.swift#L130)            | [J038](journeys.md#j038) | UI fixture |
 | [ASwipeOnAPhotoRepliesAndNeverOpensIt](https://github.com/eric-edouard/life/blob/118a861c3ea659a7d6d77cdaeb43423b39b86498/apps/ios/LifeE2E/Flows.swift#L138) | [J042](journeys.md#j042) | UI fixture |
-| [EachFieldKeepsItsWords](https://github.com/eric-edouard/life/blob/118a861c3ea659a7d6d77cdaeb43423b39b86498/apps/ios/LifeE2E/Flows.swift#L153) | [J032](journeys.md#j032) | UI fixture |
-| [SettingsChangeOneSetting](https://github.com/eric-edouard/life/blob/118a861c3ea659a7d6d77cdaeb43423b39b86498/apps/ios/LifeE2E/Flows.swift#L179) | [J012](journeys.md#j012) | UI fixture |
-| [SettingsMacStepAndPairedApp](https://github.com/eric-edouard/life/blob/118a861c3ea659a7d6d77cdaeb43423b39b86498/apps/ios/LifeE2E/Flows.swift#L201) | [J009](journeys.md#j009) | UI fixture |
-| [SendADraft](https://github.com/eric-edouard/life/blob/118a861c3ea659a7d6d77cdaeb43423b39b86498/apps/ios/LifeE2E/Flows.swift#L215) | [J001](journeys.md#j001) | UI fixture |
-| [TheDraftCardsRhythm](https://github.com/eric-edouard/life/blob/118a861c3ea659a7d6d77cdaeb43423b39b86498/apps/ios/LifeE2E/Flows.swift#L225) | [J001](journeys.md#j001) | UI fixture |
-| [NotSent](https://github.com/eric-edouard/life/blob/118a861c3ea659a7d6d77cdaeb43423b39b86498/apps/ios/LifeE2E/Flows.swift#L243) | [J001](journeys.md#j001) | UI fixture |
-| [DroppedMidSend](https://github.com/eric-edouard/life/blob/118a861c3ea659a7d6d77cdaeb43423b39b86498/apps/ios/LifeE2E/Flows.swift#L259) | [J001](journeys.md#j001) | UI fixture |
-| [NoUndoOnAnIMessage](https://github.com/eric-edouard/life/blob/118a861c3ea659a7d6d77cdaeb43423b39b86498/apps/ios/LifeE2E/Flows.swift#L273) | [J045](journeys.md#j045) | UI fixture |
-| [UndoThenDelete](https://github.com/eric-edouard/life/blob/118a861c3ea659a7d6d77cdaeb43423b39b86498/apps/ios/LifeE2E/Flows.swift#L289) | [J045](journeys.md#j045) | UI fixture |
-| [RateTheAnswer](https://github.com/eric-edouard/life/blob/118a861c3ea659a7d6d77cdaeb43423b39b86498/apps/ios/LifeE2E/Flows.swift#L306) | [J034](journeys.md#j034) | UI fixture |
-| [SteerWhileAnswering](https://github.com/eric-edouard/life/blob/118a861c3ea659a7d6d77cdaeb43423b39b86498/apps/ios/LifeE2E/Flows.swift#L324) | [J034](journeys.md#j034) | UI fixture |
-| [PersonAsTheAnswer](https://github.com/eric-edouard/life/blob/118a861c3ea659a7d6d77cdaeb43423b39b86498/apps/ios/LifeE2E/Flows.swift#L355) | [J004](journeys.md#j004) | UI fixture |
-| [SeveralPicksInOneAnswer](https://github.com/eric-edouard/life/blob/118a861c3ea659a7d6d77cdaeb43423b39b86498/apps/ios/LifeE2E/Flows.swift#L373) | [J002](journeys.md#j002) | UI fixture |
-| [SkipAWhoCard](https://github.com/eric-edouard/life/blob/118a861c3ea659a7d6d77cdaeb43423b39b86498/apps/ios/LifeE2E/Flows.swift#L392) | [J004](journeys.md#j004) | UI fixture |
-| [AQuoteSaysWhereItCameFrom](https://github.com/eric-edouard/life/blob/118a861c3ea659a7d6d77cdaeb43423b39b86498/apps/ios/LifeE2E/Flows.swift#L407) | [J025](journeys.md#j025) | UI fixture |
-| [OutdatedWhileOpen](https://github.com/eric-edouard/life/blob/118a861c3ea659a7d6d77cdaeb43423b39b86498/apps/ios/LifeE2E/Flows.swift#L428) | [J002](journeys.md#j002) | UI fixture |
-| [AnswerOffline](https://github.com/eric-edouard/life/blob/118a861c3ea659a7d6d77cdaeb43423b39b86498/apps/ios/LifeE2E/Flows.swift#L444) | [J035](journeys.md#j035) | UI fixture |
-| [FlushOnce](https://github.com/eric-edouard/life/blob/118a861c3ea659a7d6d77cdaeb43423b39b86498/apps/ios/LifeE2E/Flows.swift#L462) | [J035](journeys.md#j035) | UI fixture |
-| [FlushAfterOutdated](https://github.com/eric-edouard/life/blob/118a861c3ea659a7d6d77cdaeb43423b39b86498/apps/ios/LifeE2E/Flows.swift#L480) | [J035](journeys.md#j035) | UI fixture |
-| [QueueTiedToItsLife](https://github.com/eric-edouard/life/blob/118a861c3ea659a7d6d77cdaeb43423b39b86498/apps/ios/LifeE2E/Flows.swift#L499) | [J035](journeys.md#j035) | UI fixture |
-| [TheFactLeadsAndItsWebSourceOpens](https://github.com/eric-edouard/life/blob/118a861c3ea659a7d6d77cdaeb43423b39b86498/apps/ios/LifeE2E/Flows.swift#L522) | [J025](journeys.md#j025) | UI fixture |
-| [APlaceOpensInTheMapsAppThePhoneHas](https://github.com/eric-edouard/life/blob/118a861c3ea659a7d6d77cdaeb43423b39b86498/apps/ios/LifeE2E/Flows.swift#L536) | [J026](journeys.md#j026) | UI fixture |
-| [PersonAndMatterPages](https://github.com/eric-edouard/life/blob/118a861c3ea659a7d6d77cdaeb43423b39b86498/apps/ios/LifeE2E/Flows.swift#L551) | [J026](journeys.md#j026) | UI fixture |
-| [UnderWayRowOpensItsMatter](https://github.com/eric-edouard/life/blob/118a861c3ea659a7d6d77cdaeb43423b39b86498/apps/ios/LifeE2E/Flows.swift#L576) | [J026](journeys.md#j026) | UI fixture |
-| [DraftFileOpensFullPage](https://github.com/eric-edouard/life/blob/118a861c3ea659a7d6d77cdaeb43423b39b86498/apps/ios/LifeE2E/Flows.swift#L591) | [J001](journeys.md#j001) | UI fixture |
-| [PhraseFillsItsTurn](https://github.com/eric-edouard/life/blob/118a861c3ea659a7d6d77cdaeb43423b39b86498/apps/ios/LifeE2E/Flows.swift#L610) | [J058](journeys.md#j058) | UI fixture |
-| [OutOfReachIsATurn](https://github.com/eric-edouard/life/blob/118a861c3ea659a7d6d77cdaeb43423b39b86498/apps/ios/LifeE2E/Flows.swift#L632) | [J010](journeys.md#j010) | UI fixture |
-| [OpenAndCloseFromPaintbrush](https://github.com/eric-edouard/life/blob/118a861c3ea659a7d6d77cdaeb43423b39b86498/apps/ios/LifeE2E/Flows.swift#L653) | Excluded | Gallery |
-| [KeyboardAndLongAnswer](https://github.com/eric-edouard/life/blob/118a861c3ea659a7d6d77cdaeb43423b39b86498/apps/ios/LifeE2E/Flows.swift#L669) | [J032](journeys.md#j032) | UI fixture |
-| [TheTabsNeverCoverTheField](https://github.com/eric-edouard/life/blob/118a861c3ea659a7d6d77cdaeb43423b39b86498/apps/ios/LifeE2E/Flows.swift#L710) | [J032](journeys.md#j032) | UI fixture |
-| [NamingAVoice](https://github.com/eric-edouard/life/blob/118a861c3ea659a7d6d77cdaeb43423b39b86498/apps/ios/LifeE2E/Flows.swift#L736) | [J003](journeys.md#j003) | UI fixture |
-| [AFilterPillPressedByItsLabel](https://github.com/eric-edouard/life/blob/118a861c3ea659a7d6d77cdaeb43423b39b86498/apps/ios/LifeE2E/Flows.swift#L750) | [J038](journeys.md#j038) | Gallery |
-| [TheHeadsOpenLinkTakesATap](https://github.com/eric-edouard/life/blob/118a861c3ea659a7d6d77cdaeb43423b39b86498/apps/ios/LifeE2E/Flows.swift#L767) | [J041](journeys.md#j041) | Gallery |
+| [EachFieldKeepsItsWords](https://github.com/eric-edouard/life/blob/118a861c3ea659a7d6d77cdaeb43423b39b86498/apps/ios/LifeE2E/Flows.swift#L153)               | [J032](journeys.md#j032) | UI fixture |
+| [SettingsChangeOneSetting](https://github.com/eric-edouard/life/blob/118a861c3ea659a7d6d77cdaeb43423b39b86498/apps/ios/LifeE2E/Flows.swift#L179)             | [J012](journeys.md#j012) | UI fixture |
+| [SettingsMacStepAndPairedApp](https://github.com/eric-edouard/life/blob/118a861c3ea659a7d6d77cdaeb43423b39b86498/apps/ios/LifeE2E/Flows.swift#L201)          | [J009](journeys.md#j009) | UI fixture |
+| [SendADraft](https://github.com/eric-edouard/life/blob/118a861c3ea659a7d6d77cdaeb43423b39b86498/apps/ios/LifeE2E/Flows.swift#L215)                           | [J001](journeys.md#j001) | UI fixture |
+| [TheDraftCardsRhythm](https://github.com/eric-edouard/life/blob/118a861c3ea659a7d6d77cdaeb43423b39b86498/apps/ios/LifeE2E/Flows.swift#L225)                  | [J001](journeys.md#j001) | UI fixture |
+| [NotSent](https://github.com/eric-edouard/life/blob/118a861c3ea659a7d6d77cdaeb43423b39b86498/apps/ios/LifeE2E/Flows.swift#L243)                              | [J001](journeys.md#j001) | UI fixture |
+| [DroppedMidSend](https://github.com/eric-edouard/life/blob/118a861c3ea659a7d6d77cdaeb43423b39b86498/apps/ios/LifeE2E/Flows.swift#L259)                       | [J001](journeys.md#j001) | UI fixture |
+| [NoUndoOnAnIMessage](https://github.com/eric-edouard/life/blob/118a861c3ea659a7d6d77cdaeb43423b39b86498/apps/ios/LifeE2E/Flows.swift#L273)                   | [J045](journeys.md#j045) | UI fixture |
+| [UndoThenDelete](https://github.com/eric-edouard/life/blob/118a861c3ea659a7d6d77cdaeb43423b39b86498/apps/ios/LifeE2E/Flows.swift#L289)                       | [J045](journeys.md#j045) | UI fixture |
+| [RateTheAnswer](https://github.com/eric-edouard/life/blob/118a861c3ea659a7d6d77cdaeb43423b39b86498/apps/ios/LifeE2E/Flows.swift#L306)                        | [J034](journeys.md#j034) | UI fixture |
+| [SteerWhileAnswering](https://github.com/eric-edouard/life/blob/118a861c3ea659a7d6d77cdaeb43423b39b86498/apps/ios/LifeE2E/Flows.swift#L324)                  | [J034](journeys.md#j034) | UI fixture |
+| [PersonAsTheAnswer](https://github.com/eric-edouard/life/blob/118a861c3ea659a7d6d77cdaeb43423b39b86498/apps/ios/LifeE2E/Flows.swift#L355)                    | [J004](journeys.md#j004) | UI fixture |
+| [SeveralPicksInOneAnswer](https://github.com/eric-edouard/life/blob/118a861c3ea659a7d6d77cdaeb43423b39b86498/apps/ios/LifeE2E/Flows.swift#L373)              | [J002](journeys.md#j002) | UI fixture |
+| [SkipAWhoCard](https://github.com/eric-edouard/life/blob/118a861c3ea659a7d6d77cdaeb43423b39b86498/apps/ios/LifeE2E/Flows.swift#L392)                         | [J004](journeys.md#j004) | UI fixture |
+| [AQuoteSaysWhereItCameFrom](https://github.com/eric-edouard/life/blob/118a861c3ea659a7d6d77cdaeb43423b39b86498/apps/ios/LifeE2E/Flows.swift#L407)            | [J025](journeys.md#j025) | UI fixture |
+| [OutdatedWhileOpen](https://github.com/eric-edouard/life/blob/118a861c3ea659a7d6d77cdaeb43423b39b86498/apps/ios/LifeE2E/Flows.swift#L428)                    | [J002](journeys.md#j002) | UI fixture |
+| [AnswerOffline](https://github.com/eric-edouard/life/blob/118a861c3ea659a7d6d77cdaeb43423b39b86498/apps/ios/LifeE2E/Flows.swift#L444)                        | [J035](journeys.md#j035) | UI fixture |
+| [FlushOnce](https://github.com/eric-edouard/life/blob/118a861c3ea659a7d6d77cdaeb43423b39b86498/apps/ios/LifeE2E/Flows.swift#L462)                            | [J035](journeys.md#j035) | UI fixture |
+| [FlushAfterOutdated](https://github.com/eric-edouard/life/blob/118a861c3ea659a7d6d77cdaeb43423b39b86498/apps/ios/LifeE2E/Flows.swift#L480)                   | [J035](journeys.md#j035) | UI fixture |
+| [QueueTiedToItsLife](https://github.com/eric-edouard/life/blob/118a861c3ea659a7d6d77cdaeb43423b39b86498/apps/ios/LifeE2E/Flows.swift#L499)                   | [J035](journeys.md#j035) | UI fixture |
+| [TheFactLeadsAndItsWebSourceOpens](https://github.com/eric-edouard/life/blob/118a861c3ea659a7d6d77cdaeb43423b39b86498/apps/ios/LifeE2E/Flows.swift#L522)     | [J025](journeys.md#j025) | UI fixture |
+| [APlaceOpensInTheMapsAppThePhoneHas](https://github.com/eric-edouard/life/blob/118a861c3ea659a7d6d77cdaeb43423b39b86498/apps/ios/LifeE2E/Flows.swift#L536)   | [J026](journeys.md#j026) | UI fixture |
+| [PersonAndMatterPages](https://github.com/eric-edouard/life/blob/118a861c3ea659a7d6d77cdaeb43423b39b86498/apps/ios/LifeE2E/Flows.swift#L551)                 | [J026](journeys.md#j026) | UI fixture |
+| [UnderWayRowOpensItsMatter](https://github.com/eric-edouard/life/blob/118a861c3ea659a7d6d77cdaeb43423b39b86498/apps/ios/LifeE2E/Flows.swift#L576)            | [J026](journeys.md#j026) | UI fixture |
+| [DraftFileOpensFullPage](https://github.com/eric-edouard/life/blob/118a861c3ea659a7d6d77cdaeb43423b39b86498/apps/ios/LifeE2E/Flows.swift#L591)               | [J001](journeys.md#j001) | UI fixture |
+| [PhraseFillsItsTurn](https://github.com/eric-edouard/life/blob/118a861c3ea659a7d6d77cdaeb43423b39b86498/apps/ios/LifeE2E/Flows.swift#L610)                   | [J058](journeys.md#j058) | UI fixture |
+| [OutOfReachIsATurn](https://github.com/eric-edouard/life/blob/118a861c3ea659a7d6d77cdaeb43423b39b86498/apps/ios/LifeE2E/Flows.swift#L632)                    | [J010](journeys.md#j010) | UI fixture |
+| [OpenAndCloseFromPaintbrush](https://github.com/eric-edouard/life/blob/118a861c3ea659a7d6d77cdaeb43423b39b86498/apps/ios/LifeE2E/Flows.swift#L653)           | Excluded                 | Gallery    |
+| [KeyboardAndLongAnswer](https://github.com/eric-edouard/life/blob/118a861c3ea659a7d6d77cdaeb43423b39b86498/apps/ios/LifeE2E/Flows.swift#L669)                | [J032](journeys.md#j032) | UI fixture |
+| [TheTabsNeverCoverTheField](https://github.com/eric-edouard/life/blob/118a861c3ea659a7d6d77cdaeb43423b39b86498/apps/ios/LifeE2E/Flows.swift#L710)            | [J032](journeys.md#j032) | UI fixture |
+| [NamingAVoice](https://github.com/eric-edouard/life/blob/118a861c3ea659a7d6d77cdaeb43423b39b86498/apps/ios/LifeE2E/Flows.swift#L736)                         | [J003](journeys.md#j003) | UI fixture |
+| [AFilterPillPressedByItsLabel](https://github.com/eric-edouard/life/blob/118a861c3ea659a7d6d77cdaeb43423b39b86498/apps/ios/LifeE2E/Flows.swift#L750)         | [J038](journeys.md#j038) | Gallery    |
+| [TheHeadsOpenLinkTakesATap](https://github.com/eric-edouard/life/blob/118a861c3ea659a7d6d77cdaeb43423b39b86498/apps/ios/LifeE2E/Flows.swift#L767)            | [J041](journeys.md#j041) | Gallery    |
