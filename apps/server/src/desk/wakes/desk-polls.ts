@@ -53,17 +53,17 @@ export function readPeopleOnce(): ReadPeople {
 /** Sent draft ids (`eventIdsOf`, including multi-part `moreEventIds`) keyed by each open assignment that already hears `decision.answered` for that card, so its own draft send never double-wakes it. */
 function sentByAssignmentOf(
   db: Desk["db"],
-  assignments: { id: string; opened_at: string }[]
+  assignments: { id: string; opened_at: string }[],
+  all: ReturnType<typeof agentQuestionsNow>
 ) {
   const sent = new Set<string>();
   const openIds = new Set(assignments.map((a) => a.id));
-  const oldestOpenedAt = assignments.reduce(
-    (min, a) => (a.opened_at < min ? a.opened_at : min),
-    assignments[0]?.opened_at ?? ""
+  const oldestOpenedAt = Math.min(
+    ...assignments.map((a) => Date.parse(a.opened_at))
   );
-  const all = agentQuestionsNow();
   const sentCards = all.filter(
-    (d) => Boolean(d.send?.eventId) && (d.send?.at ?? "") >= oldestOpenedAt
+    (d) =>
+      Boolean(d.send?.eventId) && Date.parse(d.send?.at ?? "") >= oldestOpenedAt
   );
   if (sentCards.length === 0) {
     return sent;
@@ -130,7 +130,7 @@ export async function pollMessages(desk: Desk, readPeopleNow: ReadPeople) {
     sources
   );
   const ownSent = read.items.some((x) => x.fromMe)
-    ? sentByAssignmentOf(db, assignments)
+    ? sentByAssignmentOf(db, assignments, agentQuestionsNow())
     : new Set<string>();
   const sendIdByMessage = new Map(
     read.items.flatMap((x) => (x.sendId ? [[x.m.id, x.sendId]] : []))

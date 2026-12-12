@@ -166,13 +166,21 @@ export function* readLines(
 }
 
 /** Streams complete lines backwards in byte chunks, preserving split UTF-8; breaking closes the descriptor. */
-export function* readLinesReverse(path: string, chunkSize = SCAN) {
+// withTail also yields the unended last line, for readers that validate it themselves.
+export function* readLinesReverse(
+  path: string,
+  chunkSize = SCAN,
+  { withTail = false } = {}
+) {
   const fd = openIfThere(path);
   if (fd === undefined) {
     return;
   }
   try {
-    const end = lastNewlineEnd(fd, fstatSync(fd).size);
+    const { size } = fstatSync(fd);
+    const end = withTail
+      ? size + (size > 0 && readBytes(fd, size - 1, size)[0] !== 10 ? 1 : 0)
+      : lastNewlineEnd(fd, size);
     if (end === 0) {
       return;
     }

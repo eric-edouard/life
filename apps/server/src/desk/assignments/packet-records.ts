@@ -20,6 +20,7 @@ import { oneMatter } from "../../memory/matters/matter-list";
 import { matterOfSteps } from "../../memory/matters/matter-steps";
 import type { MatterView } from "../../memory/matters/matters";
 import { clip } from "../../memory/units/units";
+import { pendingDecisionsOf } from "../decisions/decision-asks";
 import type { Desk } from "../store/desk-writes";
 import { recordShownStepInputs } from "../store/turn-writes";
 import { firstTurnOf } from "./first-turns";
@@ -84,16 +85,22 @@ function otherProjectLineOf(
   return `- \`${o.id}\` on ${v.name} (${v.id}); its plan: ${plan.map((x) => x.text).join("; ") || "none"}; its last note: ${clip(last, OTHER_NOTE_CHARS) || "none"}`;
 }
 
-export function othersOnProjectsOf(
+function othersOnProjectsOf(
   db: Desk["db"],
   s: Pick<AssignmentRow, "id">,
   ids: readonly string[],
-  book: readonly MatterView[]
+  {
+    book,
+    cards,
+  }: {
+    book: readonly MatterView[];
+    cards: ReturnType<typeof agentQuestionsNow>;
+  }
 ) {
   if (ids.length === 0) {
     return [];
   }
-  const planned = agentQuestionsNow().filter((d) => Boolean(d.plan));
+  const planned = cards.filter((d) => Boolean(d.plan));
   const planOwners = decisionAssignmentsOf(db, planned);
   return openAssignments(db).flatMap((o) => {
     const line =
@@ -205,11 +212,14 @@ export function hisDraftChangesOf(db: Desk["db"], matter: string, asg: string) {
  * His marks ("How am I doing?") on assignment `s`'s cards since its last turn before `turn` that ran to its end (`lastSweptEnd`), one line each (a
  * mark taken back says so), in one data block: data for its next turn, never his words; none, none.
  */
-export function marksLinesOf(db: Desk["db"], s: AssignmentRow, turn?: number) {
+export function marksLinesOf(
+  db: Desk["db"],
+  s: AssignmentRow,
+  turn?: number,
+  all = agentQuestionsNow()
+) {
   const since = lastSweptEnd(db, s.id, turn) ?? "";
-  const rated = agentQuestionsNow().filter((d) =>
-    Boolean(d.rated && d.rated.at > since)
-  );
+  const rated = all.filter((d) => Boolean(d.rated && d.rated.at > since));
   const owners = decisionAssignmentsOf(db, rated);
   const lines = rated
     .filter((d) => owners.get(d.id) === s.id)
@@ -248,3 +258,29 @@ export async function resumedRecordOf(
     ...marks,
   ].join("\n");
 }
+
+/** A packet's card-related records from one snapshot, owned here alongside their readers. */
+export const readPacketRecords = (
+  db: Desk["db"],
+  s: AssignmentRow,
+  {
+    ids,
+    book,
+    turn,
+  }: {
+    ids: readonly string[];
+    book: readonly MatterView[];
+    turn?: number;
+  }
+): {
+  marks: string[];
+  others: string[];
+  pending: ReturnType<typeof pendingDecisionsOf>;
+} => {
+  const cards = agentQuestionsNow();
+  return {
+    marks: marksLinesOf(db, s, turn, cards),
+    others: othersOnProjectsOf(db, s, ids, { book, cards }),
+    pending: pendingDecisionsOf(db, s, cards),
+  };
+};

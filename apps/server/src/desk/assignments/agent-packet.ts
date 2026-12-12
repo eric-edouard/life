@@ -32,7 +32,6 @@ import { readPacketMatter } from "../../memory/matters/matter-list";
 import { clip } from "../../memory/units/units";
 import { briefText } from "../../models/prompt-parts";
 import { BLOCKS, blockGuideOf } from "../../wire/answer-blocks";
-import { pendingDecisionsOf } from "../decisions/decision-asks";
 import { isSecondLifeReading } from "../runtimes/connector-reads";
 import type { Desk } from "../store/desk-writes";
 import { readLifeWork } from "../t3/life-work";
@@ -41,8 +40,7 @@ import { firstTurnOf } from "./first-turns";
 import {
   handStepsTo,
   intentionLineOf,
-  marksLinesOf,
-  othersOnProjectsOf,
+  readPacketRecords,
 } from "./packet-records";
 import { caretakerBriefOf } from "./role-agents";
 
@@ -204,7 +202,11 @@ export async function readPacket(
   const projects = ids.map((p, i) =>
     projectContextOf(truth, p, situations[i] ?? "")
   );
-  const others = othersOnProjectsOf(db, s, ids, book);
+  const { others, pending, marks } = readPacketRecords(db, s, {
+    book,
+    ids,
+    turn,
+  });
   return [
     subjectLineOf(a, matter, steps, intention),
     ...saidLineOf(s, matter?.goal?.text),
@@ -225,11 +227,7 @@ export async function readPacket(
         ]
       : []),
     `Events waiting:\n${eventsDataOf(queued)[0] ?? "(none)"}`,
-    `Your open decisions: ${
-      pendingDecisionsOf(db, s)
-        .map((d) => d.id)
-        .join(", ") || "none"
-    }`,
-    ...marksLinesOf(db, s, turn),
+    `Your open decisions: ${pending.map((d) => d.id).join(", ") || "none"}`,
+    ...marks,
   ].join("\n\n");
 }

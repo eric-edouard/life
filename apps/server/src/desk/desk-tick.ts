@@ -317,6 +317,8 @@ export const TICK_PHASES: readonly TickPhase[] = [
 ];
 
 export function tick(desk: Desk, isPollDue = true) {
+  // Read after his agent changes and Undo; the message poll reads again after turns may send.
+  // agentQuestionsNow reuses the fold until its files or clock window change.
   return runPhases(TICK_PHASES, desk, { isPollDue, people: readPeopleOnce() });
 }
 
