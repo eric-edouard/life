@@ -20,7 +20,7 @@ import { MATTER_LOG } from "../store/memory-paths";
 import { DECISIONS } from "./agent-question-lines";
 import { settledBetween } from "./agent-question-state";
 import { agentQuestionsNow } from "./agent-questions";
-import { answerAgentQuestion } from "./answer-agent-question";
+import { answerSubmittedRequest } from "./answer-agent-question";
 import {
   takeMattersHeAnswered,
   withdrawDraftsAnsweredInChat,
@@ -243,7 +243,7 @@ test("his own message in a draft's chat after the ask withdraws the card, by cod
     { id },
   ]);
   await expect(
-    answerAgentQuestion(id, ["send"], undefined, {
+    answerSubmittedRequest(id, ["send"], undefined, {
       now: later(8 * MIN),
       via: "connector",
     })
@@ -260,7 +260,7 @@ test("someone else's message leaves the card open and his tap's send refused; hi
   expect(withdrawAt(5, kitChat([{ fromMe: false, min: 3 }]))).toEqual([]);
   expect(stateOf(id, later(5 * MIN))).toBe("open");
   setSystemTime(later(6 * MIN));
-  const [, outcome] = await answerAgentQuestion(id, ["send"], undefined, {
+  const [, outcome] = await answerSubmittedRequest(id, ["send"], undefined, {
     deliver: (d, txn, steps) => draftSend.sendDraft(d, txn, steps, [chat]),
     now: later(6 * MIN),
     via: "connector",

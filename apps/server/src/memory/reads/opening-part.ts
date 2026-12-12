@@ -75,7 +75,7 @@ export const askOfStep = (
 export type HowAsked = ReturnType<typeof askOfStep> & { isQuiet?: boolean };
 
 /** Whether a check shows in his inbox: every kind but an ending check, which his opening screen (`done`) and its matter's page ask (the cognitive-load rule of 22 Nov 2026), nor a your move card the matter gate hides (on its matter's page only). */
-export const isInboxDecision = (
+export const isInboxRequestForOwner = (
   c: Pick<Rankable, "group" | typeof HOW_ASKED>
 ) => c.group !== "ending" && !c[HOW_ASKED]?.isMoveHidden;
 

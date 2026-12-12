@@ -12,7 +12,7 @@ import * as files from "../units/read-units";
 import * as words from "../units/unit-lines";
 import type { RequestInputs } from "./decision-context";
 import { readSentences } from "./decision-sentences";
-import { decisionsOf } from "./decisions";
+import { requestsForOwnerOf } from "./decisions";
 
 // A guess's quote in its context (`withQuoteOf`): literal, and linked only to a unit read. Made-up people.
 
@@ -37,7 +37,7 @@ test("a guess has no context, its message whole in `said`; a quote links only th
       { at: "2026-10-02", channel: "WhatsApp", isHeard: false },
     ],
   ]);
-  const [guess] = decisionsOf({ ...base, people, where });
+  const [guess] = requestsForOwnerOf({ ...base, people, where });
   // The card's message is its `said`, never `evidence` on the wire nor a quote in its context.
   expect(guess).not.toHaveProperty("evidence");
   expect(guess?.said).toEqual({
@@ -51,7 +51,7 @@ test("a guess has no context, its message whole in `said`; a quote links only th
   expect(guess?.lifeLinks).toEqual([]);
   const held = line({ quote: recorded, unit: "unit_000000000001" });
   const linksOf = (w: RequestInputs["where"]) => {
-    const [name] = decisionsOf({
+    const [name] = requestsForOwnerOf({
       ...inputs([held], { unresolved: [nameRow("Dre", held.id)] }),
       where: w,
     });
@@ -95,7 +95,7 @@ test("a name's unit is read once, with the cards' sentences, and its quote names
       steps: new Set(),
     });
     expect(units.mock.calls).toEqual([[["unit_00000000000d"]]]);
-    const [name] = decisionsOf({
+    const [name] = requestsForOwnerOf({
       ...inputs([held], { unresolved: [nameRow("Dre", held.id)] }),
       where,
     });
@@ -116,7 +116,7 @@ test("a quote keeps its lines, each literal: a hard break between them, no recor
     quote: "Here it is:\n[the form](https://form.example) | a | b |",
     unit: "unit_000000000001",
   });
-  const [check] = decisionsOf({
+  const [check] = requestsForOwnerOf({
     ...inputs([held], { unresolved: [nameRow("Dre", held.id)] }),
     where: new Map([
       [

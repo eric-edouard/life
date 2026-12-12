@@ -15,7 +15,7 @@ import { holderOfMatter } from "../../desk-reads/move-read";
 import { DECISION_ANSWERED, DECISION_LAPSED } from "../../events/events";
 import { flagsOf } from "../../host/agents/agents-now";
 import { agentQuestionsNow } from "../../memory/decisions/agent-questions";
-import { answerAgentQuestion } from "../../memory/decisions/answer-agent-question";
+import { answerSubmittedRequest } from "../../memory/decisions/answer-agent-question";
 import { requestDecision } from "../../memory/decisions/decision-ask";
 import { isHeldOf } from "../../memory/matters/held-matters";
 import { LOCK } from "../../memory/store/memory-lock";
@@ -314,7 +314,7 @@ test("his answer, read from his decisions, is queued for the agent that asked it
     title: "a test",
   });
   advance(1000);
-  await answerAgentQuestion(dec, ["yes"]);
+  await answerSubmittedRequest(dec, ["yes"]);
   advance(1000);
   pollAnswers(desk);
   pollAnswers(desk);

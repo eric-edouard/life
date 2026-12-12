@@ -13,12 +13,12 @@ import { CORRECTIONS, MATTER_LOG } from "../store/memory-paths";
 import { DECISIONS } from "./agent-question-lines";
 import { agentQuestionsNow } from "./agent-questions";
 import type { OwnerAnswer } from "./answer-decision";
-import { answerDecision as answerWith, LATER } from "./answer-decision";
+import { answerRequestForOwner as answerWith, LATER } from "./answer-decision";
 import { laterUntilOf } from "./card-later";
 import { isLaterOptions } from "./card-version";
 import { requestDecision } from "./decision-ask";
 import type { InboxRequestForOwner } from "./decisions";
-import type { Decision } from "./life-decisions";
+import type { RequestForOwner } from "./life-decisions";
 
 const voiceSpeakers: typeof import("../../sources/voice-server/voice-server-speakers") =
   await import("../../sources/voice-server/voice-server-speakers");
@@ -41,9 +41,9 @@ const card = requestOf("person:con_kit", "contacts card");
 const ending = requestOf("obs_000000000001", "ending");
 /** The goals a new matter's Start asked the desk to start on. */
 let started: string[] = [];
-const withVer = (c: Decision, a: OwnerAnswer) =>
+const withVer = (c: RequestForOwner, a: OwnerAnswer) =>
   isLaterOptions(a.options, c.group) ? a : { cardVersion: VER, ...a };
-const answerRequest = (c: Decision, a: OwnerAnswer) =>
+const answerRequest = (c: RequestForOwner, a: OwnerAnswer) =>
   answerWith(c, withVer(c, a), "session", {
     startAgent: (_c, goal) => {
       started.push(goal);
@@ -321,7 +321,7 @@ test("one option offered by the request; an unknown option or a second option is
   expect(said()).toEqual([]);
 });
 
-test("a decision goes to answerAgentQuestion", async () => {
+test("a decision goes to answerSubmittedRequest", async () => {
   rmSync(DECISIONS, { force: true });
   const { id } = await requestDecision("planner", {
     context: "A made-up reason to ask.",

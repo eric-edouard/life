@@ -14,7 +14,7 @@ import { agentQuestionsNow } from "../../memory/decisions/agent-questions";
 import { notSentOf } from "../../memory/decisions/decision-after-answer";
 import { requestDecision } from "../../memory/decisions/decision-ask";
 import type { InboxRequestForOwner } from "../../memory/decisions/decisions";
-import type { Decision } from "../../memory/decisions/life-decisions";
+import type { RequestForOwner } from "../../memory/decisions/life-decisions";
 import { LIFE_DECISIONS } from "../../memory/decisions/life-decisions";
 import { voiceDecisionRefOf } from "../../memory/people/voice-guesses";
 import { CORRECTIONS } from "../../memory/store/memory-paths";
@@ -60,7 +60,7 @@ const card = (asker = "planner", agent?: string) =>
     readChat
   );
 
-const asInbox = (c: Partial<Decision>) =>
+const asInbox = (c: Partial<RequestForOwner>) =>
   ({
     about: [],
     cardVersion: "0000000000000000",
@@ -78,7 +78,7 @@ beforeEach(async () => {
   guesses = [];
   listed = spyOn(
     await import("../../memory/decisions/decisions"),
-    "decisionsNow"
+    "readRequestsForOwner"
   ).mockImplementation(async () => [
     ...agentQuestionsNow()
       .filter((d) => d.state === "open")

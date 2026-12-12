@@ -4,13 +4,13 @@ import { isNewMessageDraft, isSendable } from "../asks/draft";
 import { apifyRunOf, eventOf } from "../asks/needs";
 import type {
   AgentQuestion,
-  AgentQuestionState,
   AnswerWithdrawn,
   Asked,
   DoneSeen,
   Ended,
   Line,
   SendFailed,
+  SubmittedRequestState,
   Withdrawn,
 } from "./agent-question-lines";
 import {
@@ -33,8 +33,8 @@ import {
   sendNeverEndedOf,
   TURN_NEVER_CAME,
 } from "./decision-send";
-import type { CardAct, DecisionFold } from "./decision-store";
-import { readDecisionLinesSinceSeq } from "./decision-store";
+import type { CardAct, SubmittedRequestFold } from "./decision-store";
+import { readSubmittedRequestEventsSinceSeq } from "./decision-store";
 import { CHANGED_DRAFT, chatKeyOf } from "./draft-contest";
 import { sendLimitMs } from "./draft-send-parts";
 
@@ -205,7 +205,7 @@ export const isHiddenByDeletion = (
 ) => deleted.has(d.id) || (d.subject !== undefined && deleted.has(d.subject));
 
 /** Folds one validated `Stored` line into `all` (shared by `readAll` and narrow decision readers). */
-export function foldDecisionLine(
+export function foldSubmittedRequestEvent(
   all: Map<string, Omit<AgentQuestion, "state">>,
   l: z.infer<typeof Stored>
 ) {
@@ -256,11 +256,11 @@ export const cardActsOf = (d: Omit<AgentQuestion, "state">): CardAct[] =>
     : [];
 
 /** How the decisions index reads `decisions.jsonl`: each card's own lines through the one card fold. */
-export const CARD_FOLD: DecisionFold<z.infer<typeof Stored>> = {
+export const CARD_FOLD: SubmittedRequestFold<z.infer<typeof Stored>> = {
   cardOf: (rows) => {
     const one = new Map<string, Omit<AgentQuestion, "state">>();
     for (const l of rows) {
-      foldDecisionLine(one, l);
+      foldSubmittedRequestEvent(one, l);
     }
     const [d] = one.values();
     return d
@@ -283,7 +283,7 @@ let decisionFoldCache:
 
 /** Every decision as stored, by id, in the order asked: fed incrementally by `seq > lastSeq` from `index.sqlite` (1 append parses 1 row). */
 export function readAll(): ReadonlyMap<string, Omit<AgentQuestion, "state">> {
-  const got = readDecisionLinesSinceSeq(
+  const got = readSubmittedRequestEventsSinceSeq(
     decisionFoldCache?.lastSeq ?? 0,
     decisionFoldCache?.epoch ?? "",
     CARD_FOLD
@@ -296,7 +296,7 @@ export function readAll(): ReadonlyMap<string, Omit<AgentQuestion, "state">> {
     };
   }
   for (const l of got.rows) {
-    foldDecisionLine(decisionFoldCache.cards, l);
+    foldSubmittedRequestEvent(decisionFoldCache.cards, l);
   }
   decisionFoldCache.lastSeq = got.lastSeq;
   return decisionFoldCache.cards;
@@ -308,7 +308,7 @@ export function readAll(): ReadonlyMap<string, Omit<AgentQuestion, "state">> {
 export const stateOf = (
   d: Omit<AgentQuestion, "state">,
   now: Date
-): AgentQuestionState => {
+): SubmittedRequestState => {
   if (d.answer) {
     return "answered";
   }
@@ -341,7 +341,7 @@ const isPastDeadlineOf = (
 export const askerStateOf = (
   d: Pick<AgentQuestion, "deadline" | "state">,
   now: Date
-): AgentQuestionState => (isPastDeadlineOf(d, now) ? "lapsed" : d.state);
+): SubmittedRequestState => (isPastDeadlineOf(d, now) ? "lapsed" : d.state);
 
 export type Act = "add" | "end" | "look" | "run" | "send";
 

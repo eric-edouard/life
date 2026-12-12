@@ -101,7 +101,7 @@ export function organizationTestOf(
 }
 
 /** A card's id: `dec_` and the digest of its ask (his app's ref for it). */
-export const AgentQuestionId = z.string().regex(/^dec_[0-9a-f]{12}$/);
+export const SubmittedRequestId = z.string().regex(/^dec_[0-9a-f]{12}$/);
 
 /** An ask page's id, `ask/<name>`, which `fetch` opens. */
 export const ASK_PAGE = /^ask\/([a-z_]+)$/;

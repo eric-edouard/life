@@ -5,7 +5,7 @@ import { setSettings, settings } from "../../core/settings";
 import { Need } from "../asks/needs";
 import { DECISIONS } from "./agent-question-lines";
 import { agentQuestionsNow } from "./agent-questions";
-import { answerAgentQuestion } from "./answer-agent-question";
+import { answerSubmittedRequest } from "./answer-agent-question";
 import type { AddEventByHisWord } from "./decision-add";
 import { requestDecision } from "./decision-ask";
 
@@ -82,11 +82,11 @@ test("his pick of the `adds` option alone writes the event once; his words, a se
   };
   const { id } = await requestDecision("planner", card(), NOW);
   await expect(
-    answerAgentQuestion(id, ["add"], undefined, {
+    answerSubmittedRequest(id, ["add"], undefined, {
       now: new Date(NOW.getTime() + HOUR),
     })
   ).rejects.toThrow("only on his own answer");
-  const done = await answerAgentQuestion(id, ["add"], undefined, {
+  const done = await answerSubmittedRequest(id, ["add"], undefined, {
     add,
     now: new Date(NOW.getTime() + HOUR),
     via: "connector",
@@ -96,7 +96,7 @@ test("his pick of the `adds` option alone writes the event once; his words, a se
     { eventId: "gcal-1", id, kind: "added" },
   ]);
   await expect(
-    answerAgentQuestion(id, ["add"], undefined, {
+    answerSubmittedRequest(id, ["add"], undefined, {
       add,
       now: new Date(NOW.getTime() + HOUR),
       via: "connector",
@@ -111,7 +111,7 @@ test("his pick of the `adds` option alone writes the event once; his words, a se
     card({ title: "Another" }),
     NOW
   );
-  await answerAgentQuestion(other.id, ["add"], "Make it later", {
+  await answerSubmittedRequest(other.id, ["add"], "Make it later", {
     add,
     now: new Date(NOW.getTime() + HOUR),
     via: "connector",
@@ -121,7 +121,7 @@ test("his pick of the `adds` option alone writes the event once; his words, a se
 
 test("a failed write is recorded as the outcome and never retried", async () => {
   const { id } = await requestDecision("planner", card(), NOW);
-  const done = await answerAgentQuestion(id, ["add"], undefined, {
+  const done = await answerSubmittedRequest(id, ["add"], undefined, {
     add: () => Promise.reject(new Error("the calendar is off")),
     now: new Date(NOW.getTime() + HOUR),
     via: "connector",
@@ -152,7 +152,7 @@ test("the card refuses what he cannot act on: an event starting before the deadl
 test("an add that never ended reads as an error line after its limit, stays answered and is never retried", async () => {
   const { id } = await requestDecision("planner", card(), NOW);
   const hang = Promise.withResolvers<Awaited<ReturnType<AddEventByHisWord>>>();
-  const pending = answerAgentQuestion(id, ["add"], undefined, {
+  const pending = answerSubmittedRequest(id, ["add"], undefined, {
     add: () => hang.promise,
     now: new Date(NOW.getTime() + HOUR),
     via: "connector",

@@ -9,7 +9,7 @@ import type { Cursor } from "../../memory/asks/draft";
 import { cursorAt } from "../../memory/asks/draft";
 import { DECISIONS } from "../../memory/decisions/agent-question-lines";
 import { agentQuestionsNow } from "../../memory/decisions/agent-questions";
-import { answerAgentQuestion } from "../../memory/decisions/answer-agent-question";
+import { answerSubmittedRequest } from "../../memory/decisions/answer-agent-question";
 import { withdrawDraftsAnsweredInChat } from "../../memory/decisions/answered-himself";
 import { requestDecision } from "../../memory/decisions/decision-ask";
 import { deliveryOf } from "../../memory/decisions/decision-delivery";
@@ -262,9 +262,9 @@ test("the dispute, replayed: two recipients, arrivals, his changes, his hand edi
   expect(record).toContain('"And keep it short"');
   expect(record).toContain(`Its card ${edited} holds his own text`);
   // The replaced card never sends; his pick sends exactly his text, "someone wrote since" counted from the card's ask.
-  await expect(answerAgentQuestion(third.id, ["send"])).rejects.toThrow();
+  await expect(answerSubmittedRequest(third.id, ["send"])).rejects.toThrow();
   const sent: { since: Cursor; text?: string }[] = [];
-  await answerAgentQuestion(edited, ["send"], undefined, {
+  await answerSubmittedRequest(edited, ["send"], undefined, {
     deliver: (d, _txn, { since }) => {
       sent.push({ since, text: d.text });
       return Promise.resolve(["$mine"]);

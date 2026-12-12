@@ -322,11 +322,11 @@ outside the lock, schemaVersion 3, by `kind`:
   exactly one outgoing option; a draft with `sendBlocked` none, alone on its card. A payment card adds `needs` (typed facts he needs in hand, `memory/asks/needs.ts`; one is an
   `amount`; an access card's one is `access`, `{steps: [{text, check, freeGb?}]}`), `doneSeenBy` (`payment`, `access` or `tap`: who sees the step done), `looks` on an option (his pick of it alone makes
   Life look for the step done) and `takes: "note"` on an option (it needs his words). An `ends` option needs a subject on an open matter: for `step`, one of its open steps.
-- `answered` (`answerAgentQuestion`): `id`, `at`, `options` (ids; none when he answered in words), `note`, `via`
+- `answered` (`answerSubmittedRequest`): `id`, `at`, `options` (ids; none when he answered in words), `note`, `via`
   (`connector`, his app; `session`, a session's `bun life` command, which never sends), `answerKey` (optional: his app's
   key for one tap, kept on every repeat of it; lines before it have none). The first answer stands, unless its send
   ended `not sent:`.
-- `sent` / `send-failed` (`answerAgentQuestion`, when his answer was the draft's outgoing option alone; one, the first standing): `id`, `at`, and the
+- `sent` / `send-failed` (`answerSubmittedRequest`, when his answer was the draft's outgoing option alone; one, the first standing): `id`, `at`, and the
   `eventId` (the sent message's id: Life's own event id where it knows it, else the network's) once its network took it,
   with `moreEventIds` (since 4 Dec 2026: the ids of its later parts, in order, when it went as several messages: a file each),
   or the `error` (which says whether it may have gone, or began `not sent:`: nothing went; a half-sent draft's, whose next
@@ -349,8 +349,8 @@ outside the lock, schemaVersion 3, by `kind`:
   stopped its original). A remainder card's `asked` line has `remainderOf`, the card whose bubbles stopped, and a silent
   `delivered` line in the same append. "Someone wrote since" counts a
   message in a later second, or in that second and not seen (`sinceOf`, `isPastCursor`).
-- `added` (`answerAgentQuestion`, when his answer was an `adds` option alone, through his app, on a card with an `event` need): `id`, `at`, and `eventId` (the calendar event written, with the `calendar` and `account` it went to: his Undo removes it there; none on older lines, which offer no Undo) or `error`. Written once, never retried; with none 2 minutes after his answer, the write never ended (worked out when read).
-- `ended` (`answerAgentQuestion`, when his answer was an `ends` option alone, through his app): `id`, `at`, and `error` when
+- `added` (`answerSubmittedRequest`, when his answer was an `adds` option alone, through his app, on a card with an `event` need): `id`, `at`, and `eventId` (the calendar event written, with the `calendar` and `account` it went to: his Undo removes it there; none on older lines, which offer no Undo) or `error`. Written once, never retried; with none 2 minutes after his answer, the write never ended (worked out when read).
+- `ended` (`answerSubmittedRequest`, when his answer was an `ends` option alone, through his app): `id`, `at`, and `error` when
   closing failed (or found nothing open on a step not ended). It closed the step or matter by his word (`endByHisWord`: its to-do items ticked,
   its observations by an `outdated` correction); nothing left open counts as ended. With none 31 minutes after his
   answer, it never ended (worked out when read).
@@ -360,7 +360,7 @@ outside the lock, schemaVersion 3, by `kind`:
   line is `pending` (open until the gate's tick); a card before the gate is delivered.
 - `answer-withdrawn` (`withdrawAnswer`, his Undo through `answer_decision`): `id`, `at`, `unsent` (the sent message Life
   deleted for everyone first), `removed` (the calendar event Life removed first: a later `adds` writes again). It voids his answer as `not sent:` does: the card is open again.
-- `rated` (`rateDecision`): `id`, `at`, `mark` (`bad`, `okay`, `good`, or null: taken back), his "How am I doing?"; the latest stands.
+- `rated` (`rateSubmittedRequest`): `id`, `at`, `mark` (`bad`, `okay`, `good`, or null: taken back), his "How am I doing?"; the latest stands.
 - `done-seen` (`recordDoneSeen`): `id`, `at`, `state` (`seen` with the payment's `eventId`, none on an access card, or `not_found`, with `error`
   when the look failed), Life's outcome of looking for the card's step done, never his answer. A `not_found` voids the
   answer it follows: the card is open again; with no answer, the watcher's `not_found` takes back a `maybe` whose payment
@@ -369,7 +369,7 @@ outside the lock, schemaVersion 3, by `kind`:
   before his next answer so that one is kept.
 - `withdrawn` (`requestDecision`, by its asker or by his word, any card; or `withdrawDraftsAnsweredInChat`, by Life, when he wrote in its draft's chat
   himself, or mailed its recipients, since it was asked): `id`, `at`, `why`, and Life's `answeredInChatAt` (his message's instant, never its words;
-  the asker's own has none, and lines before it lack it), and `replacedBy` (`answerAgentQuestion`, by Life: the newer card
+  the asker's own has none, and lines before it lack it), and `replacedBy` (`answerSubmittedRequest`, by Life: the newer card
   his Send sent, which `replaces` it), and `byOwner` (true when his word withdrew another asker's card, so that asker hears it).
 - `kept` (`requestDecision`, the holder's keep): `id` (the waiting card), `at`, `why`.
 
@@ -484,7 +484,7 @@ something in conversation (`bun life memory correct '<json>'`, which checks and 
 | `same-person` | `from`, `to` (`person:<id>`) | Two person refs are one: `from` folds into `to` (an inferred person into a truth one) |
 | `not-at-organization` | `person`, `organization` (`person:<id>`) | His No on an at organization card: that person is not at that organization, and the pair is never asked again (`atOrganizationPairsOf`) |
 | `reread` | `units: [unit_…]` | Those units were read wrong (the model misjudged them; a wrong author needs none, see `speakerFrom`): its day's episodes are read again and it is extracted again, its observations replaced, when its day is next read (the night: the last 7 days; older: `backfill`). An episode filed under the wrong person needs `wrong` on its `ep_` too |
-| `decision-dismissed` | `ref` | His word that one of Life's own questions about who someone is (a guessed person, a Contacts card, a name, a voice, a same person, an at organization) is not worth asking, his "I don't care" tapped (`answer_decision` `not-relevant`) or said through Ask Life: `decisionsOf` never asks that ref again (a name's is `name:<nameKey>`), and only that one: another guess going by the same name still is. His word only (`dismissDecisionByHisWord`, `answerDecision`). |
+| `decision-dismissed` | `ref` | His word that one of Life's own questions about who someone is (a guessed person, a Contacts card, a name, a voice, a same person, an at organization) is not worth asking, his "I don't care" tapped (`answer_decision` `not-relevant`) or said through Ask Life: `requestsForOwnerOf` never asks that ref again (a name's is `name:<nameKey>`), and only that one: another guess going by the same name still is. His word only (`dismissDecisionByHisWord`, `answerRequestForOwner`). |
 | `deferred` | `ref` (any decision's), `until` (an instant), `matter` (optional: the matter it held, read at his Later) | His Later on a decision (`laterOf`: tomorrow 9:00, sooner before its deadline, or his `later` instruction's time of day); the latest for a ref wins (`laterUntilOf`); a your move card's holds its matter whole, as Not now did (`move:<matter>`). His Undo lifts `matter` (`laterMatterOf`), followed to where it was folded: a snooze ended at its own instant, which the matter's fold reads as lifted. Replaced `your-move-not-now` on 25 Nov 2026 |
 | `move-ended` | `ref` (the your move card's), `matter`, `steps` (what it closed), `items` (their to-do items), `dropped`, `matterEventId` (its last accepted end event; old `matterRev` is display history only), `title`, `context` and `said` (the card's, as he saw it; hidden on his opening screen once a deletion follows), `note` | His Mark as done or Drop on a your move card (`endByHisWord`): what his Undo takes back (`undoMoveEnd`, while `moveEndToUndoOf` allows it); never read as an ending itself |
 | `matter-reopened` | `steps`, `matter`, `note` | Read-only observation history. The connector still accepts this word for a Reopen request; writers emit matter events and an observation-only lift instead |
@@ -697,7 +697,7 @@ whole JSON that is not a row, or a bad earlier line, stops it, kept as it is.
 
 The fact checks he answered, as he was shown them, append-only; no longer written (4 Dec 2026: an ending check is now
 a matter's, answered by `recordMatterControl` or `reopenMatter`). Its lines, as written then:
-`{schemaVersion: 1, ref, text, group, kind, source, date, units, at}` and an optional `endedBy` (`ref`: the observation's or episode's id). A line with `endedBy` is an ending check (an open step `decisionsNow` lists): `ref` is the open step, `endedBy` the step a link says ended it, `text` "Life thinks this is done: <the step>" (lines before this PR's day, 14 Nov 2026, read "Done? <the step>"), `source` the channel of the later step (null for an episode); the later step's words are not stored; his answer is about that link: true or outdated is the existing `outdated` correction on the step (his word it is done), false removes the link between those two ids for good (a step re-read under a new id can be tied again), partly and skip say nothing. The record is frozen (what the owner was shown), so it copies what it needs:
+`{schemaVersion: 1, ref, text, group, kind, source, date, units, at}` and an optional `endedBy` (`ref`: the observation's or episode's id). A line with `endedBy` is an ending check (an open step `readRequestsForOwner` lists): `ref` is the open step, `endedBy` the step a link says ended it, `text` "Life thinks this is done: <the step>" (lines before this PR's day, 14 Nov 2026, read "Done? <the step>"), `source` the channel of the later step (null for an episode); the later step's words are not stored; his answer is about that link: true or outdated is the existing `outdated` correction on the step (his word it is done), false removes the link between those two ids for good (a step re-read under a new id can be tied again), partly and skip say nothing. The record is frozen (what the owner was shown), so it copies what it needs:
 `kind` (`fact`, `plan`, `reported`: the observation's `modality`; or `episode`), `source` (its channel; null for an episode), `date` (the observation's day) and `units` (what it was read from). Lines drawn at the night until 14 Nov 2026 (the doubtful memory lines, at most 5 open, drawn by `drawFactChecks`) stay as they are; those never answered are not open.
 
 ## fact-check-answers.jsonl

@@ -15,7 +15,7 @@ import { isBookkeeping, TODO_CHANGE_KINDS } from "../../records/ledger-entry";
 import { readContacts } from "../../sources/contacts/contacts";
 import type { Descriptor } from "../../sources/shared/contract";
 import { checks } from "../../todo-list/backend";
-import { inboxDecisionsNow } from "../cards/inbox";
+import { readInboxRequestsForOwner } from "../cards/inbox";
 import type { IntegrationHealth } from "../integrations/integration-health";
 import { integrationHealthOf } from "../integrations/integration-health";
 import {
@@ -44,7 +44,7 @@ import { safe } from "./safe-read";
 
 /** Open decisions still to answer. */
 const decisionsLeft = () =>
-  safe(async () => (await inboxDecisionsNow()).length);
+  safe(async () => (await readInboxRequestsForOwner()).length);
 
 /** truth/: whether the code accepts it. */
 async function truthState() {

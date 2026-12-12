@@ -32,7 +32,7 @@ const playDoor =
 // Regression case main-session-later-check: his "ask me tomorrow" on a question of his inbox is his Later on it,
 // written by Life, never "tap Later".
 test("`correct_memory` `deferred` on a question of his inbox writes his Later on it, his words its note", async () => {
-  const open = spyOn(inbox, "openDecisionOf").mockResolvedValue({
+  const open = spyOn(inbox, "readOpenRequestForOwner").mockResolvedValue({
     group: "guessed person",
     kind: "guessed person",
     ref: "check:guessed-test",
@@ -88,7 +88,7 @@ test("`correct_memory` `deferred` on a question of his inbox writes his Later on
 // Regression case main-session-dismiss-check: his "I don't care" answering one of Life's own questions dismisses it
 // for good; an agent's card is answered with its own options, never dismissed.
 test("`correct_memory` `decision-dismissed` on one of Life's own questions writes it never asked again; an agent's card is refused", async () => {
-  const open = spyOn(inbox, "openDecisionOf").mockResolvedValue({
+  const open = spyOn(inbox, "readOpenRequestForOwner").mockResolvedValue({
     group: "guessed person",
     kind: "guessed person",
     ref: "check:guessed-test",

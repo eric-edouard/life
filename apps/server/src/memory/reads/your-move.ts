@@ -14,7 +14,7 @@ import {
   saidOfQuote,
   stepQuoteOf,
 } from "../decisions/decision-sentences";
-import type { Decision } from "../decisions/life-decisions";
+import type { RequestForOwner } from "../decisions/life-decisions";
 import { LIFE_DECISIONS } from "../decisions/life-decisions";
 import type { AgentHold } from "../matters/held-matters";
 import { isHeldOf } from "../matters/held-matters";
@@ -339,7 +339,7 @@ export function yourMoveDecisionsOf(
       !noStart.has(v.id) &&
       !(c.isForHandOut(v.id) && isRunning(v));
     const check: Omit<
-      Decision,
+      RequestForOwner,
       "cardVersion" | "confirm" | "lifeLinks" | "matter"
     > = {
       about: [],

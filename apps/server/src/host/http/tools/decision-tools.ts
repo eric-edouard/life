@@ -1,9 +1,9 @@
 import { PUSH_ID } from "@life/push-relay/push";
 import { z } from "zod";
 import { notDone, Refused } from "../../../core/refused";
-import { isTypedCard } from "../../../memory/decisions/agent-question-lines";
+import { isOwnerComposedMessage } from "../../../memory/decisions/agent-question-lines";
 import { readAll } from "../../../memory/decisions/agent-question-state";
-import { AnswerDecisionFields } from "../../../memory/decisions/card-version";
+import { OwnerAnswerFields } from "../../../memory/decisions/card-version";
 import { DECISION_RULES } from "../../../memory/decisions/decision-pages";
 import {
   DecisionRequest,
@@ -147,7 +147,7 @@ export const DECISION_TOOLS = [
     access: "write",
     input: z
       .object({
-        ...AnswerDecisionFields,
+        ...OwnerAnswerFields,
         ref: z.string().describe("The decision's `ref`"),
         ...AFTER_ANSWER,
         edit: z
@@ -176,7 +176,7 @@ export const DECISION_TOOLS = [
     run: ({ edit, rate, ref, revise, undo, ...a }, call) => {
       // A card typed on his phone (a "Not sent" reopened, a remainder) is answered there alone: any option, edit, undo or mark.
       const stored = readAll().get(ref);
-      if (stored && isTypedCard(stored) && !call.isHisPhone) {
+      if (stored && isOwnerComposedMessage(stored) && !call.isHisPhone) {
         throw new Refused("not_done", TYPED_ANSWER_REFUSAL);
       }
       if (edit || revise) {

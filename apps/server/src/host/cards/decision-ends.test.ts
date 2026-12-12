@@ -33,7 +33,7 @@ beforeEach(async () => {
   rmSync(CORRECTIONS, { force: true });
   listed = spyOn(
     await import("../../memory/decisions/decisions"),
-    "decisionsNow"
+    "readRequestsForOwner"
   ).mockImplementation(async () =>
     agentQuestionsNow()
       .filter((d) => d.state === "open")

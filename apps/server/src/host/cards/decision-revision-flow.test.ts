@@ -8,11 +8,11 @@ import {
   decisionCursorOf,
   pollDecisions,
 } from "../../events/events";
-import { decisionOfAgentQuestion } from "../../memory/decisions/agent-question-card";
+import { submittedRequestOf } from "../../memory/decisions/agent-question-card";
 import { DECISIONS } from "../../memory/decisions/agent-question-lines";
 import { REVISION_WAIT } from "../../memory/decisions/agent-question-state";
 import { agentQuestionsNow } from "../../memory/decisions/agent-questions";
-import { answerAgentQuestion } from "../../memory/decisions/answer-agent-question";
+import { answerSubmittedRequest } from "../../memory/decisions/answer-agent-question";
 import { requestDecision } from "../../memory/decisions/decision-ask";
 import { askRevision } from "../../memory/decisions/decision-revision";
 
@@ -66,23 +66,24 @@ test("his change goes to the card's own asker, and its revision takes the card's
   const cursor = decisionCursorOf(START);
   const { id } = await card(AGENT);
   setSystemTime(at(1));
-  askRevision(id, "In Thai, please: it's not my decision");
+  const revisionWords = "In Thai, please: it's not my decision";
+  askRevision(id, revisionWords);
 
   // The card stays, being redone: his Send waits for the new draft.
   const now = agentQuestionsNow().find((d) => d.id === id);
   expect(now?.state).toBe("open");
-  expect(decisionOfAgentQuestion(now as never).revision).toMatchObject({
+  expect(submittedRequestOf(now as never).revision).toMatchObject({
     state: "redoing",
-    words: "In Thai, please: it's not my decision",
+    words: revisionWords,
   });
-  expect(() => answerAgentQuestion(id, ["send"])).toThrow("change its draft");
+  expect(() => answerSubmittedRequest(id, ["send"])).toThrow(
+    "change its draft"
+  );
 
   // Its asker hears his words, and only its asker.
   setSystemTime(at(2));
   const heard = pollDecisions(DECISION_REVISION_ASKED, cursor, AGENT).events;
-  expect(heard.map((e) => e.data.revision?.words)).toEqual([
-    "In Thai, please: it's not my decision",
-  ]);
+  expect(heard.map((e) => e.data.revision?.words)).toEqual([revisionWords]);
   expect(
     pollDecisions(DECISION_REVISION_ASKED, cursor, "another-agent").events
   ).toEqual([]);
@@ -105,9 +106,7 @@ test("his change goes to the card's own asker, and its revision takes the card's
   expect(next?.state).toBe("open");
   // Same place in his list, his words shown with it, and no second card into the chat.
   expect(next?.at).toBe(old?.at);
-  expect(decisionOfAgentQuestion(next as never).revised?.words).toBe(
-    "In Thai, please: it's not my decision"
-  );
+  expect(submittedRequestOf(next as never).revised?.words).toBe(revisionWords);
   expect(all.filter((d) => d.state === "open")).toHaveLength(1);
   // Its own revision is no withdrawal its asker must hear.
   expect(
@@ -122,11 +121,11 @@ test("with no revision in 10 minutes the card shows not changed and his Send is 
   askRevision(id, "Shorter");
   setSystemTime(at(11));
   const d = agentQuestionsNow().find((x) => x.id === id);
-  expect(decisionOfAgentQuestion(d as never).revision?.state).toBe(
-    "not_changed"
-  );
+  expect(submittedRequestOf(d as never).revision?.state).toBe("not_changed");
   // His Send is no longer refused for the revision (here it fails further on: no bridge in a test).
-  const sent = await Promise.try(() => answerAgentQuestion(id, ["send"])).then(
+  const sent = await Promise.try(() =>
+    answerSubmittedRequest(id, ["send"])
+  ).then(
     () => "",
     (e: Error) => e.message
   );
@@ -139,7 +138,7 @@ test("a revision that comes after he answered says he already answered it", asyn
   const { id } = await card(AGENT);
   askRevision(id, "Warmer");
   setSystemTime(at(REVISION_WAIT / MIN + 1));
-  await answerAgentQuestion(id, ["no"]);
+  await answerSubmittedRequest(id, ["no"]);
   await expect(
     card(AGENT, { changed: ["edit:words"], revises: id })
   ).rejects.toThrow(`he already answered ${id}`);
@@ -177,7 +176,7 @@ test("his change of a card that merged another agent's is heard by its own asker
     changed: ["edit:words"],
     revises: merged.id,
   });
-  await answerAgentQuestion(revised.id, ["no"]);
+  await answerSubmittedRequest(revised.id, ["no"]);
   setSystemTime(at(3));
   expect(
     pollDecisions(DECISION_ANSWERED, cursor, "another-agent").events.map(

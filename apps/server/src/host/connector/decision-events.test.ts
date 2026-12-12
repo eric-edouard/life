@@ -10,13 +10,13 @@ import {
 } from "../../events/events";
 import type { Reader } from "../../memory/corrections/visibility";
 import { DECISIONS } from "../../memory/decisions/agent-question-lines";
-import { answerAgentQuestion } from "../../memory/decisions/answer-agent-question";
+import { answerSubmittedRequest } from "../../memory/decisions/answer-agent-question";
 import { withdrawDraftsAnsweredInChat } from "../../memory/decisions/answered-himself";
 import { requestDecision } from "../../memory/decisions/decision-ask";
 import type { SourceEvent } from "../../records/source";
 import { pollEvents } from "./event-poll";
 
-// Decision events through the connector's one dispatcher (`pollEvents`): his answer, a lapse or a withdrawal wakes only
+// RequestForOwner events through the connector's one dispatcher (`pollEvents`): his answer, a lapse or a withdrawal wakes only
 // the agent that asked.
 
 /** The reader a poll's grant names: the agent, else a plain app. */
@@ -100,7 +100,7 @@ test("his answer that sends a card's draft wakes its asker with the send's outco
       "planner",
       readerOf("planner")
     );
-    await answerAgentQuestion(id, ["send"], undefined, {
+    await answerSubmittedRequest(id, ["send"], undefined, {
       deliver: () => Promise.resolve(["$event1"]),
       via: "connector",
     });
@@ -259,7 +259,7 @@ test("card-past-deadline: a catch-up poll after his late Send hears the lapse at
       lapsed: (await poll(DECISION_LAPSED, null)).cursor,
     };
     setSystemTime(new Date(start.getTime() + 90 * 60_000));
-    await answerAgentQuestion(id, ["send"], undefined, {
+    await answerSubmittedRequest(id, ["send"], undefined, {
       deliver: () => Promise.resolve(["$event1"]),
       via: "connector",
     });
@@ -325,7 +325,7 @@ test("card-past-deadline: his late Send that was not sent never tells the lapse 
     const lapsed = await poll(first.cursor);
     expect(lapsed.events).toMatchObject([{ data: { id } }]);
     setSystemTime(new Date(start.getTime() + 3 * HOUR));
-    await answerAgentQuestion(id, ["send"], undefined, {
+    await answerSubmittedRequest(id, ["send"], undefined, {
       deliver: () => Promise.reject(notSent("the bridge is off")),
       via: "connector",
     }).catch(() => undefined);

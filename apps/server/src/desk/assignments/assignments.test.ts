@@ -16,7 +16,7 @@ import {
   queuedEvents,
 } from "../../desk-reads/desk-read";
 import { agentQuestionsNow } from "../../memory/decisions/agent-questions";
-import { answerAgentQuestion } from "../../memory/decisions/answer-agent-question";
+import { answerSubmittedRequest } from "../../memory/decisions/answer-agent-question";
 import type { EventFilter } from "../../records/registered-agent";
 import { closeAssignment } from "../agent-turns/recover-agent-turns";
 import { pollAnswers } from "../decisions/answer-poll";
@@ -377,7 +377,7 @@ test("a card stays its asking assignment's when its subject is later anchored on
       askDecision(desk, onA(), { why: "test", withdraw: card })
     ).rejects.toThrow("is not a card of this turn's assignment");
     advance(1000);
-    await answerAgentQuestion(card, ["yes"]);
+    await answerSubmittedRequest(card, ["yes"]);
     advance(1000);
     pollAnswers(desk);
     const answered = (s: string) =>

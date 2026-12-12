@@ -4,10 +4,10 @@ import { DAY, HOUR } from "../../core/clock";
 import { seedMatterEvents } from "../../test-data/test-matters";
 import { DECISIONS, DECISIONS_VERSION } from "./agent-question-lines";
 import { agentQuestionsNow } from "./agent-questions";
-import { answerAgentQuestion } from "./answer-agent-question";
+import { answerSubmittedRequest } from "./answer-agent-question";
 import {
-  rateDecision,
   rateOffersOf,
+  rateSubmittedRequest,
   withdrawAnswer,
 } from "./decision-after-answer";
 import { requestDecision } from "./decision-ask";
@@ -115,18 +115,18 @@ test("an agent's card not gated yet is pending yet open; held it is in no list u
 test("his Undo voids his answer and opens the card; an answer whose act wrote outside Life is never undone; his mark only on an answered card", async () => {
   const { id } = await card();
   expect(() => withdrawAnswer(id)).toThrow("no answer");
-  expect(() => rateDecision(id, "good")).toThrow("not answered");
-  await answerAgentQuestion(id, ["tue"], undefined, { now: NOW });
+  expect(() => rateSubmittedRequest(id, "good")).toThrow("not answered");
+  await answerSubmittedRequest(id, ["tue"], undefined, { now: NOW });
   withdrawAnswer(id, {}, NOW);
   expect(stateOf(id)).toBe("open");
-  await answerAgentQuestion(id, ["wed"], undefined, {
+  await answerSubmittedRequest(id, ["wed"], undefined, {
     now: NOW,
     via: "connector",
   });
   expect(
     agentQuestionsNow(NOW).find((d) => d.id === id)?.answer?.options
   ).toEqual(["wed"]);
-  rateDecision(id, "good", NOW);
+  rateSubmittedRequest(id, "good", NOW);
   expect(agentQuestionsNow(NOW).find((d) => d.id === id)?.rated?.mark).toBe(
     "good"
   );
@@ -142,19 +142,19 @@ test("How am I doing? asks once a day, on the first card he answered in the app;
   const first = await card();
   const second = await card();
   const inSession = await card();
-  await answerAgentQuestion(inSession.id, ["tue"], undefined, { now: NOW });
-  await answerAgentQuestion(first.id, ["tue"], undefined, {
+  await answerSubmittedRequest(inSession.id, ["tue"], undefined, { now: NOW });
+  await answerSubmittedRequest(first.id, ["tue"], undefined, {
     now: later(HOUR),
     via: "connector",
   });
-  await answerAgentQuestion(second.id, ["tue"], undefined, {
+  await answerSubmittedRequest(second.id, ["tue"], undefined, {
     now: later(2 * HOUR),
     via: "connector",
   });
   const offers = rateOffersOf(agentQuestionsNow(NOW));
   expect([...offers.keys()]).toEqual([first.id]);
-  expect(() => rateDecision(second.id, "bad")).toThrow("did not ask");
-  rateDecision(first.id, "okay", NOW);
+  expect(() => rateSubmittedRequest(second.id, "bad")).toThrow("did not ask");
+  rateSubmittedRequest(first.id, "okay", NOW);
   expect(rateOffersOf(agentQuestionsNow(NOW)).get(first.id)?.mark).toBe("okay");
 });
 
@@ -183,13 +183,13 @@ test("his mark on a card asked on a matter is his feedback on it; taking the mar
         `"id":"${id}","matter":"matter_0123456789ab"`
       )
     );
-    await answerAgentQuestion(id, ["tue"], undefined, {
+    await answerSubmittedRequest(id, ["tue"], undefined, {
       now: NOW,
       via: "connector",
     });
-    rateDecision(id, "bad", NOW);
+    rateSubmittedRequest(id, "bad", NOW);
     expect(readMatterById("matter_0123456789ab")?.feedback).toBe("not_useful");
-    rateDecision(id, null, NOW);
+    rateSubmittedRequest(id, null, NOW);
     expect(
       agentQuestionsNow(NOW).find((d) => d.id === id)?.rated?.mark
     ).toBeNull();

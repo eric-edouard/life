@@ -33,9 +33,9 @@ import { poll } from "../../sources/voice-server/voice-server-feed";
 import { openStore } from "../../sources/voice-server/voice-store";
 import {
   DECISIONS_TRIGGER,
-  pushNewDecisionsIfChanged,
+  pushNewRequestsIfChanged,
 } from "../cards/decision-push";
-import { openDecisionsNow } from "../cards/inbox";
+import { readOpenRequests } from "../cards/inbox";
 import { hostObserverReaders } from "../matters/observer-readers";
 import { readRunning, untilNewCode } from "../processes/running-code";
 import { hear, speechIn } from "./hear-wake-words";
@@ -205,7 +205,7 @@ const startIconPicks = supervisedJob({
   every: TODAY_EVERY,
   name: "watch.icons",
   run: async (people: Awaited<ReturnType<typeof readPeople>>) =>
-    pickIconsOnArrival(askItemsOf(await openDecisionsNow()), {
+    pickIconsOnArrival(askItemsOf(await readOpenRequests()), {
       readOpen: async () =>
         (await readMatterBook(people, dayNow())).filter(isOpenMatter),
       stamp: matterBookStampOf([ICON_PICKS]),
@@ -233,7 +233,7 @@ export async function watch(
       ...DECISIONS_TRIGGER,
       fallbackMs: MIN,
       job: "watch.decisions",
-      run: pushNewDecisionsIfChanged,
+      run: pushNewRequestsIfChanged,
     }),
     stopTodoListRead,
     ...watchMessagesArrived(),

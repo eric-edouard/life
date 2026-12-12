@@ -16,7 +16,7 @@ import type { Need } from "../../memory/asks/needs";
 import { NEED_KINDS, needsShownOf } from "../../memory/asks/needs";
 import {
   agentQuestionCheckOf,
-  decisionOfAgentQuestion,
+  submittedRequestOf,
 } from "../../memory/decisions/agent-question-card";
 import { DECISIONS } from "../../memory/decisions/agent-question-lines";
 import { agentQuestionsNow } from "../../memory/decisions/agent-questions";
@@ -268,7 +268,7 @@ test("the card parts beyond its question: quick edits, what changed, and each op
       links: [],
       onMatters: [],
       onSilence: d.onSilence,
-      ...decisionOfAgentQuestion(d),
+      ...submittedRequestOf(d),
       openingPart: "now",
       pushId: `push-${d.id}`,
       question: d.question,

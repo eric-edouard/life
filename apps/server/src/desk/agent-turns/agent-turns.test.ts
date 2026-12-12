@@ -20,7 +20,7 @@ import {
   turnOf,
 } from "../../desk-reads/desk-read";
 import { MAIN_QUESTION } from "../../events/events";
-import { answerAgentQuestion } from "../../memory/decisions/answer-agent-question";
+import { answerSubmittedRequest } from "../../memory/decisions/answer-agent-question";
 import { withdrawAnswer } from "../../memory/decisions/decision-after-answer";
 import { requestDecision } from "../../memory/decisions/decision-ask";
 import {
@@ -275,7 +275,7 @@ it("stopWithdrawn: his Undo removes the answer's queued event, so the agent neve
     question: "Book it?",
     title: "Book the table",
   });
-  await answerAgentQuestion(id, ["yes"]);
+  await answerSubmittedRequest(id, ["yes"]);
   seeding(desk.db).run(
     "insert into event (assignment_id, event_id, name, payload, received_at) values ('asg_test', ?, 'decision.answered', '{}', ?)",
     [`${id}.answered`, new Date().toISOString()]

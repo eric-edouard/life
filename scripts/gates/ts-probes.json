@@ -20,7 +20,7 @@
     "command": [
       "rg",
       "-n",
-      "export async function |observationsNow|episodesNow|decisionsNow",
+      "export async function |observationsNow|episodesNow|readRequestsForOwner",
       "apps/server/src/memory/reads",
       "--glob",
       "!*.test.ts"
@@ -619,7 +619,7 @@
     "command": [
       "rg",
       "-n",
-      "readDecisions|decisionsNow|openCards",
+      "readDecisions|readRequestsForOwner|openCards",
       "apps/server/src/desk",
       "--glob",
       "!*.test.ts"

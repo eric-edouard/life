@@ -18,11 +18,11 @@ import type { samePersonPairsOf } from "../people/same-person";
 import type { GuessedQueueItem } from "../people/voice-guesses";
 import type { YourMoveInputs } from "../reads/your-move";
 import type { AgentQuestion } from "./agent-question-lines";
-import type { CardVersionAct } from "./card-version";
+import type { RequestVersionAction } from "./card-version";
 import type { Quote } from "./decision-quotes";
 import type { NameContext, nameGroupsOf } from "./decision-sentences";
 import type { Fix } from "./fix-decisions";
-import type { BeingFixed, Decision } from "./life-decisions";
+import type { BeingFixed, RequestForOwner } from "./life-decisions";
 import { LIFE_DECISIONS } from "./life-decisions";
 
 // What every kind of check builder shares (`decisions.ts`): the lookups made once (`Ctx`) and a guess ranked by what rides on it.
@@ -49,7 +49,7 @@ export interface Where {
   isHeard: boolean;
 }
 
-/** Everything the checks are worked out from; `decisionsNow` reads it, `decisionsOf` is pure over it. */
+/** Everything the checks are worked out from; `readRequestsForOwner` reads it, `requestsForOwnerOf` is pure over it. */
 export interface RequestInputs {
   askWithinDays?: YourMoveInputs["askWithinDays"];
   /** The people of his directory who may be at an organization of it (`atOrganizationPairsOf`), worked out once by the reader. */
@@ -153,16 +153,19 @@ export interface RequestInputs {
 export interface Ranked {
   /** What the guess also rests on, for its cause (`causeOf`): an ending's later step. */
   basis?: string;
-  check: Omit<Decision, "cardVersion" | "confirm" | "lifeLinks" | "matter">;
+  check: Omit<
+    RequestForOwner,
+    "cardVersion" | "confirm" | "lifeLinks" | "matter"
+  >;
   /** For the order (`inboxOrderOf`): when a decision was asked, else the newest day among the lines it rides on; a decision's `matter` as its ask resolved it, the finder's pick on a tie. */
   day: string;
   matter?: string;
   /** For the order: a your move card's matter's place in his ranking (`YourMoveInputs.matterRank`). */
   matterRank?: number;
-  /** What it rests on, quoted into its context by `decisionsOf`. */
+  /** What it rests on, quoted into its context by `requestsForOwnerOf`. */
   quote?: Quote;
-  /** Act-only inputs outside `Decision` passed to `cardVersionOf` in `decisionsOf` (never on the wire). */
-  versionAct?: CardVersionAct;
+  /** Act-only inputs outside `RequestForOwner` passed to `cardVersionOf` in `requestsForOwnerOf` (never on the wire). */
+  versionAct?: RequestVersionAction;
 }
 
 export type MatterId = RequestInputs["matters"][number];
@@ -243,7 +246,8 @@ export const keptBy = (c: Ctx, refsOf: (l: Line) => string[]) => {
 export function ranked(
   c: Ctx,
   group: Exclude<DecisionGroup, "agent question">,
-  fields: Pick<Decision, "about" | "question" | "ref"> & Partial<Decision>,
+  fields: Pick<RequestForOwner, "about" | "question" | "ref"> &
+    Partial<RequestForOwner>,
   lines: Line[],
   refs: string[],
   quote: Quote | null
@@ -289,7 +293,7 @@ export function ranked(
     : [];
 }
 
-/** A decision's session (`Decision.session`): a desk agent's card, its holder's now, or none; any other ask, its first link. */
+/** A decision's session (`RequestForOwner.session`): a desk agent's card, its holder's now, or none; any other ask, its first link. */
 export const sessionOf = (
   d: Omit<AgentQuestion, "state"> & { session?: string }
 ) => {
@@ -325,7 +329,7 @@ const openStepRefsOf = (v: Pick<ClosingMatter, "openSteps" | "steps">) =>
  */
 export function closingStepsForVersion(
   d: {
-    group: Decision["group"];
+    group: RequestForOwner["group"];
     matter?: string | null;
     options: readonly { ends?: "matter" | "step" }[];
     subject?: string | null;

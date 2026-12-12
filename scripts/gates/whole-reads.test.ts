@@ -23,8 +23,8 @@ const WHOLE = new Set([
 const REQUIRED_BOUND_MIN_ARGS: Record<string, number> = {
   readAnsweredCorrectionsPage: 1,
   readCardActs: 2,
-  readAgentQuestionById: 1,
-  readAgentQuestionsForRefs: 1,
+  readSubmittedRequestById: 1,
+  readSubmittedRequestsForRefs: 1,
   readEpisodeLineById: 1,
   readEpisodeLinesForUnits: 1,
   readEpisodeLinesForWindow: 1,
@@ -325,16 +325,16 @@ test("architecture-whole-read-ratchet: every epoch constructor counts regardless
   // Required-bound indexed readers called without their required bound count as whole reads.
   expect(
     wholeReadsOf(
-      "readPastEvents(now); readEpisodesOverlapping(range); readObservationsInRange(people); readLedgerNearDay(); readAgentQuestionById(); readReachedObservationRows(db);"
+      "readPastEvents(now); readEpisodesOverlapping(range); readObservationsInRange(people); readLedgerNearDay(); readSubmittedRequestById(); readReachedObservationRows(db);"
     )
   ).toEqual({
     calls: [
-      "readAgentQuestionById",
       "readEpisodesOverlapping",
       "readLedgerNearDay",
       "readObservationsInRange",
       "readPastEvents",
       "readReachedObservationRows",
+      "readSubmittedRequestById",
     ],
     epoch: 0,
   });

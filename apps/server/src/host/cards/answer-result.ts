@@ -22,7 +22,7 @@ import type {
 import {
   doneSeenShownOf,
   eventIdsOf,
-  isTypedCard,
+  isOwnerComposedMessage,
   sentIdsOf,
   shownOutcomeOf,
 } from "../../memory/decisions/agent-question-lines";
@@ -39,7 +39,10 @@ import type {
   OwnerAnswer,
   StartAgent,
 } from "../../memory/decisions/answer-decision";
-import { answerDecision, LATER } from "../../memory/decisions/answer-decision";
+import {
+  answerRequestForOwner,
+  LATER,
+} from "../../memory/decisions/answer-decision";
 import { STALE_WORDS } from "../../memory/decisions/card-version";
 import {
   ADD_LIMIT_MS,
@@ -53,7 +56,7 @@ import {
 } from "../../memory/decisions/draft-send-parts";
 import type { BubbleEdit } from "../../memory/decisions/hand-edit";
 import { editDraftByHand } from "../../memory/decisions/hand-edit";
-import type { Decision } from "../../memory/decisions/life-decisions";
+import type { RequestForOwner } from "../../memory/decisions/life-decisions";
 import type { MatterStepNow } from "../../memory/matters/matter-steps";
 import {
   isAwaitingHisWord,
@@ -87,7 +90,7 @@ import { checkMessagesAutomation } from "../setup/mac-access";
 import { runApifyByHisWord } from "./decision-apify-run";
 import { addEventByHisWord } from "./decision-event-calendar";
 import { lookForDone } from "./done-seen";
-import { openDecisionOf } from "./inbox";
+import { readOpenRequestForOwner } from "./inbox";
 
 /** An answer's call: `isHisPhone`, his phone's own app, alone runs what only his tap may (the Messages check). */
 type AnswerCall = ToolCall & Pick<Caller, "isHisPhone">;
@@ -198,7 +201,7 @@ async function stoppedOf(
     of,
     remainder: remainder?.id ?? null,
     remainderCardVersion: remainder
-      ? await cardVersionOfQuestion(remainder)
+      ? await readSubmittedRequestVersion(remainder)
       : null,
     sent,
     why,
@@ -206,7 +209,7 @@ async function stoppedOf(
 }
 
 /** `cardVersion` of an open `AgentQuestion` (reads matters only when an option has `ends: "matter"`). */
-async function cardVersionOfQuestion(d: Omit<AgentQuestion, "state">) {
+async function readSubmittedRequestVersion(d: Omit<AgentQuestion, "state">) {
   let closingSteps: string[] | undefined;
   if (d.options.some((o) => o.ends === "matter")) {
     const { book, ownerSteps } = await readMatterBookAndRecords(
@@ -229,7 +232,9 @@ async function cardVersionOfQuestion(d: Omit<AgentQuestion, "state">) {
 
 /** One decision card by `ref` from the live list (including typed cards). */
 const questionOf = (ref: string) =>
-  agentQuestionsNow(clock(), { withTyped: true }).find((x) => x.id === ref);
+  agentQuestionsNow(clock(), { includeOwnerComposedMessages: true }).find(
+    (x) => x.id === ref
+  );
 
 /** A draft's send as the app shows it: sent, may have gone, or pending while it runs. */
 function draftSentOf(draft: StoredDraft, line?: AgentQuestion["send"]) {
@@ -305,7 +310,7 @@ const VOICE_ANSWER: Record<string, string> = {
 };
 
 /** What each kind of check changed, from the check and his answer. */
-function changedOf(c: Decision, a: OwnerAnswer, done: unknown[]) {
+function changedOf(c: RequestForOwner, a: OwnerAnswer, done: unknown[]) {
   if (a.options[0] === LATER || a.options[0] === "not-now") {
     return {
       answer: LATER,
@@ -474,7 +479,7 @@ async function closingOf(
 }
 
 /** What a your move card's Mark as done or Drop closes: its step, and the matter with it when it was the last open one (`closingOf`). Its own function keeps `answer` under fallow's complexity limit. */
-const moveClosingOf = (c: Decision, option: string | undefined) =>
+const moveClosingOf = (c: RequestForOwner, option: string | undefined) =>
   closingOf(
     {
       matter: c.matter?.id,
@@ -532,7 +537,7 @@ async function decisionActOf(
 }
 
 /** Whether an answer to `c` is the decision's own (its proof is the decision's), not his Later on it. */
-const isDecisionAct = (c: Decision, a: OwnerAnswer) =>
+const isNonDeferredAnswer = (c: RequestForOwner, a: OwnerAnswer) =>
   c.group === "agent question" && a.options[0] !== LATER;
 
 /** What an answer says, to tell a repeat of it from another answer. */
@@ -546,15 +551,15 @@ const saidOf = (a: OwnerAnswer) =>
   ]);
 
 /** The open decision `ref` his answer goes to: his open typed card from the card itself (it is in no inbox, `agentQuestionsNow`'s default), any other from his inbox. */
-const openCardOf = (ref: string, known?: AgentQuestion) =>
-  known && isTypedCard(known) && known.state === "open"
+const readRequestForAnswer = (ref: string, known?: AgentQuestion) =>
+  known && isOwnerComposedMessage(known) && known.state === "open"
     ? {
         ...agentQuestionCheckOf(known, readAccessStatuses()),
         confirm: [],
         lifeLinks: [],
         matter: null,
       }
-    : openDecisionOf(ref);
+    : readOpenRequestForOwner(ref);
 
 /** The stored result of a repeat, or undefined: the same answer again to an answered decision (under any key: nothing written, nothing sent; another answer is refused as before), or a tap a `not sent:` outcome voided. */
 function repeatOf(
@@ -587,7 +592,7 @@ async function answer(ref: string, a: OwnerAnswer, call: AnswerCall) {
   }
   // Before its words are read: a deletion from here on hides them on his settled card.
   const wordsReadAt = at();
-  const open = await openCardOf(ref, known);
+  const open = await readRequestForAnswer(ref, known);
   const { act, closing, end, limitMs } = await decisionActOf(known, a, report);
   const starts =
     (open.group === "new matter" || open.group === "your move") &&
@@ -634,7 +639,7 @@ async function answer(ref: string, a: OwnerAnswer, call: AnswerCall) {
     done,
     item,
     recordedAs,
-  } = await answerDecision(open, a, "connector", {
+  } = await answerRequestForOwner(open, a, "connector", {
     add: addEventByHisWord,
     addDirectoryEntry: (kind, name, fields) =>
       addDirectoryEntryByHisWord(kind, name, `New ${kind}: ${name}`, fields),
@@ -687,7 +692,7 @@ async function answer(ref: string, a: OwnerAnswer, call: AnswerCall) {
     run: runApifyByHisWord,
     startAgent,
   });
-  if (isDecisionAct(check, asRead)) {
+  if (isNonDeferredAnswer(check, asRead)) {
     return decisionResult(ref, answerKey);
   }
   const result = {
@@ -709,8 +714,7 @@ async function answer(ref: string, a: OwnerAnswer, call: AnswerCall) {
     send: null,
     start,
   };
-  // A fresh answer ends the earlier ones' memory (A, B, A is three answers). A Start the desk did not start stays
-  // open for his next tap, which starts again; only the same tap's retry (same key) gets this result.
+  // A, B, A are three answers. A failed Start stays open. Only a retry with the same tap key reuses the result.
   forgetTaps(ref);
   if (
     answerKey ||
@@ -760,7 +764,7 @@ export function oneAnswerAtATime(
 }
 
 /**
- * Records his answer to the open check `ref` (`answerDecision`) and returns the proof: `done` (the lines written),
+ * Records his answer to the open check `ref` (`answerRequestForOwner`) and returns the proof: `done` (the lines written),
  * `changed`, `send`, `asker`. A repeat of an answered decision's answer, under any key, returns its first result and
  * writes and sends nothing (`call.answerKey` finds the tap of a send a `not sent:` outcome voided). A second call on the
  * same check while one runs is `oneAnswerAtATime`'s, whatever its key (none, or the same tap's).
@@ -782,14 +786,14 @@ export const editDraftWithVersion = (
 ) =>
   oneAnswerAtATime(ref, JSON.stringify(["edit", edit]), async () => {
     const known = questionOf(ref);
-    const open = await openCardOf(ref, known);
+    const open = await readRequestForAnswer(ref, known);
     if (!cardVersion || cardVersion !== open.cardVersion) {
       throw cardMoved(STALE_WORDS);
     }
     const next = editDraftByHand(ref, edit);
     const created = readAll().get(next);
     return {
-      cardVersion: created ? await cardVersionOfQuestion(created) : "",
+      cardVersion: created ? await readSubmittedRequestVersion(created) : "",
       kind: "edited",
       ref: next,
     };
