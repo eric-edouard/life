@@ -3,24 +3,9 @@
     "due": "2026-12-24",
     "gate": "test-only-exports",
     "issue": 3005,
-    "match": "export function readAnsweredCorrectionsPage",
-    "path": "apps/server/src/memory/index/answered-checks.ts",
-    "reason": "C1, the bounded answered-correction reader B-HOST builds on: its action log's generator becomes the production caller at B-HOST's landing"
-  },
-  {
-    "due": "2026-12-24",
-    "gate": "test-only-exports",
-    "issue": 3005,
     "match": "export function readObservationsByIds",
     "path": "apps/server/src/memory/index/memory-reads.ts",
     "reason": "C2, the by-id observation read B-MATTERS swaps `matters.ts` onto at its landing (then the whole readers go)"
-  },
-  {
-    "due": "2026-12-31",
-    "gate": "test-only-exports",
-    "issue": 3005,
-    "path": "apps/server/src/memory/owner-requests/owner-request-actions.ts",
-    "reason": "readCardActs is B-HOST's action-log reader (lands after B-CARDS); B-HOST removes this row when action-log.ts calls it"
   },
   {
     "due": "2026-12-31",
