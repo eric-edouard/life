@@ -6,6 +6,8 @@ Recorded 13 December 2026, Bangkok time. This folder collects the investigation 
 
 | Question | Read |
 | --- | --- |
+| What should Life try first? | [Decision and two-builder pilot](synthesis.md) |
+| Which existing tools fit? | [Open-source investigation](open-source.md) |
 | Where did time go? | [Life measurements and failure modes](life.md) |
 | What have larger engineering teams tried? | [Industry research and sources](industry.md) |
 | Would Graphify help? | [Local code graph pilot and reproduction](graphify.md) |
@@ -13,7 +15,7 @@ Recorded 13 December 2026, Bangkok time. This folder collects the investigation 
 | What exactly should change in this repo? | [Runner, verification, queue and policy design](design.md) |
 | In what order, with what proof and rollback? | [Five delivery batches and scorecard](rollout.md) |
 
-Start by making a hang reproducible and limiting how much completed verification it destroys. In parallel, automate mechanical corrections and protect the short interval between verification and publication. Measure the savings before investing in cross-revision caching or speculative execution.
+Read the [decision](synthesis.md) first. It reconciles the later evidence and identifies which proposals remain experiments. The debt campaign is paused.
 
 Keep verification local. Life shares a Mac with the owner’s running services. Preserve the existing privacy boundary, independent reviews, migration approvals and exact-tree merge checks. No hosted CI, new external service or build-system migration is assumed.
 
