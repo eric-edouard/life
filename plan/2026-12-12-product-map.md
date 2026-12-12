@@ -1,4 +1,4 @@
-# Life product map and journey coverage [READY]
+# Life product map and journey coverage [IN PROGRESS]
 
 Created: 2026-12-12
 Updated: 2026-12-12
@@ -13,7 +13,7 @@ Use the result to choose pilot release checks without slowing ordinary developme
 
 ## Current state and restart point
 
-Resume at **discovery**. Start from the current main commit and record it. Read this plan before
+Resume at **reconciliation** using the [first discovery pass](../docs/research/2026-12-12-product-discovery/index.md) at `2672d3eda`. Start with the open entry points and discrepancies there. Compare any newer changes separately. Read this plan before
 [the provisional inventory](../openspec/README.md). The 13 areas and 64 journeys at
 `bfcfede98` mix platforms, UI components and goals. They are comparison material only.
 OpenSpec validated their structure. The local Understand Anything graphs came from that same
@@ -48,7 +48,7 @@ current session, including when a tool normally delegates. Use code and syntheti
 
 ## Milestones
 
-- [ ] **Discover (D01–D03).** Inventory iPhone, Watch, Android, Mac, Windows, connectors and
+- [x] **Discover (D01–D03).** Inventory iPhone, Watch, Android, Mac, Windows, connectors and
   background work. Trace controls, gestures, deep links, notifications, voice commands, settings,
   scheduled work and integrations to outcomes. Record the actor, trigger, prerequisites,
   success, refusal, offline and recovery paths, code references and tests. Save progress by area.
@@ -81,4 +81,4 @@ questions once populated? Decide after discovery, before building another interf
 
 ## Outcome
 
-Planning checkpoint only. Discovery, classification, automation and pilot verification remain open.
+The first discovery pass recorded 111 observations and separate source, settings, connector and test registers. Reachability, completeness and grouping remain open. No automation or pilot checks changed.

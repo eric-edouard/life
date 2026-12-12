@@ -1,0 +1,58 @@
+# Connected apps and agents
+
+[Discovery](index.md) · Runtime declarations from [mcp.ts](https://github.com/eric-edouard/life/blob/2672d3eda1ff2d31fba29c585d0760f7570e1153/apps/server/src/host/http/mcp.ts). Each link opens the contract, including arguments and limits. “Reads” means also exposed on the reads surface. A client still needs the relevant grant. A missing owner flag does not guarantee access.
+
+| Goal | Tool | Access | Owner only | Reads |
+|---|---|---|---|---|
+| Find words or topics across sources | [`search`](https://github.com/eric-edouard/life/blob/2672d3eda1ff2d31fba29c585d0760f7570e1153/apps/server/src/host/http/tools/memory-read-tools.ts#L105) | read |  | Yes |
+| Open a cited record by ID | [`fetch`](https://github.com/eric-edouard/life/blob/2672d3eda1ff2d31fba29c585d0760f7570e1153/apps/server/src/host/http/tools/memory-read-tools.ts#L113) | read |  | Yes |
+| Review or plan a day | [`read_day`](https://github.com/eric-edouard/life/blob/2672d3eda1ff2d31fba29c585d0760f7570e1153/apps/server/src/host/http/tools/memory-read-tools.ts#L132) | read |  | Yes |
+| Prepare for a conversation with a person or organization | [`read_people_and_organizations`](https://github.com/eric-edouard/life/blob/2672d3eda1ff2d31fba29c585d0760f7570e1153/apps/server/src/host/http/tools/memory-read-tools.ts#L150) | read |  | Yes |
+| Review a project or area of life | [`read_area_page`](https://github.com/eric-edouard/life/blob/2672d3eda1ff2d31fba29c585d0760f7570e1153/apps/server/src/host/http/tools/memory-read-tools.ts#L166) | read |  | Yes |
+| Read correspondence | [`read_chats`](https://github.com/eric-edouard/life/blob/2672d3eda1ff2d31fba29c585d0760f7570e1153/apps/server/src/host/http/tools/memory-read-tools.ts#L182) | read |  | Yes |
+| Retrace visits from location history | [`read_places_visited`](https://github.com/eric-edouard/life/blob/2672d3eda1ff2d31fba29c585d0760f7570e1153/apps/server/src/host/http/tools/memory-read-tools.ts#L197) | read |  | Yes |
+| Check the evidence for a fact | [`read_observation`](https://github.com/eric-edouard/life/blob/2672d3eda1ff2d31fba29c585d0760f7570e1153/apps/server/src/host/http/tools/memory-read-tools.ts#L205) | read |  | Yes |
+| See the picture attached to a person | [`read_person_pictures`](https://github.com/eric-edouard/life/blob/2672d3eda1ff2d31fba29c585d0760f7570e1153/apps/server/src/host/http/tools/memory-read-tools.ts#L220) | read | Yes |  |
+| Diagnose missing or stale data | [`read_life_status`](https://github.com/eric-edouard/life/blob/2672d3eda1ff2d31fba29c585d0760f7570e1153/apps/server/src/host/http/tools/life-status-tools.ts#L30) | read |  | Yes |
+| Investigate processing runs | [`read_processing_runs`](https://github.com/eric-edouard/life/blob/2672d3eda1ff2d31fba29c585d0760f7570e1153/apps/server/src/host/http/tools/life-status-tools.ts#L38) | read |  | Yes |
+| Inspect what changed in memory | [`read_memory_changes`](https://github.com/eric-edouard/life/blob/2672d3eda1ff2d31fba29c585d0760f7570e1153/apps/server/src/host/http/tools/life-status-tools.ts#L62) | read |  | Yes |
+| Check what Life did | [`read_action_log`](https://github.com/eric-edouard/life/blob/2672d3eda1ff2d31fba29c585d0760f7570e1153/apps/server/src/host/http/tools/life-status-tools.ts#L73) | read |  | Yes |
+| Check connected services and availability | [`read_integrations`](https://github.com/eric-edouard/life/blob/2672d3eda1ff2d31fba29c585d0760f7570e1153/apps/server/src/host/http/tools/life-status-tools.ts#L89) | read | Yes |  |
+| Inspect resource use on the Mac | [`read_resource_samples`](https://github.com/eric-edouard/life/blob/2672d3eda1ff2d31fba29c585d0760f7570e1153/apps/server/src/host/http/tools/life-status-tools.ts#L105) | read | Yes |  |
+| See ongoing matters | [`read_matters`](https://github.com/eric-edouard/life/blob/2672d3eda1ff2d31fba29c585d0760f7570e1153/apps/server/src/host/http/tools/matter-tools.ts#L47) | read |  | Yes |
+| Inspect one matter or follow a step to it | [`read_matter`](https://github.com/eric-edouard/life/blob/2672d3eda1ff2d31fba29c585d0760f7570e1153/apps/server/src/host/http/tools/matter-tools.ts#L74) | read |  | Yes |
+| Find decisions waiting for an answer | [`read_inbox`](https://github.com/eric-edouard/life/blob/2672d3eda1ff2d31fba29c585d0760f7570e1153/apps/server/src/host/http/tools/decision-tools.ts#L90) | read |  | Yes |
+| Return to a page of the Life thread | [`read_thread`](https://github.com/eric-edouard/life/blob/2672d3eda1ff2d31fba29c585d0760f7570e1153/apps/server/src/host/http/tools/decision-tools.ts#L132) | read | Yes |  |
+| Answer a pending decision | [`answer_decision`](https://github.com/eric-edouard/life/blob/2672d3eda1ff2d31fba29c585d0760f7570e1153/apps/server/src/host/http/tools/decision-tools.ts#L175) | write | Yes |  |
+| Inspect registered agents and their work | [`read_registered_agents`](https://github.com/eric-edouard/life/blob/2672d3eda1ff2d31fba29c585d0760f7570e1153/apps/server/src/host/http/tools/agent-tools.ts#L147) | read |  | Yes |
+| Ask Life with words or files | [`ask_main_session`](https://github.com/eric-edouard/life/blob/2672d3eda1ff2d31fba29c585d0760f7570e1153/apps/server/src/host/http/tools/agent-tools.ts#L166) | reversible | Yes |  |
+| See active instructions | [`read_instructions`](https://github.com/eric-edouard/life/blob/2672d3eda1ff2d31fba29c585d0760f7570e1153/apps/server/src/host/http/tools/instruction-tools.ts#L31) | read |  | Yes |
+| Inspect current settings | [`read_settings`](https://github.com/eric-edouard/life/blob/2672d3eda1ff2d31fba29c585d0760f7570e1153/apps/server/src/host/http/tools/setting-tools.ts#L20) | read |  | Yes |
+| Browse available design choices | [`read_design_catalog`](https://github.com/eric-edouard/life/blob/2672d3eda1ff2d31fba29c585d0760f7570e1153/apps/server/src/host/http/tools/design-tools.ts#L52) | read |  | Yes |
+| Locate an open task or list | [`read_open_todo_items`](https://github.com/eric-edouard/life/blob/2672d3eda1ff2d31fba29c585d0760f7570e1153/apps/server/src/host/http/tools/todo-list-tools.ts#L86) | read |  | Yes |
+| Check a calendar appointment | [`read_appointments`](https://github.com/eric-edouard/life/blob/2672d3eda1ff2d31fba29c585d0760f7570e1153/apps/server/src/host/http/tools/appointment-tools.ts#L52) | read |  | Yes |
+| Check recorded payments | [`read_payments`](https://github.com/eric-edouard/life/blob/2672d3eda1ff2d31fba29c585d0760f7570e1153/apps/server/src/host/http/tools/money-tools.ts#L23) | read |  | Yes |
+| Check the cost of running Life | [`read_spending`](https://github.com/eric-edouard/life/blob/2672d3eda1ff2d31fba29c585d0760f7570e1153/apps/server/src/host/http/tools/money-tools.ts#L32) | read | Yes |  |
+| Browse chat threads | [`read_chat_list`](https://github.com/eric-edouard/life/blob/2672d3eda1ff2d31fba29c585d0760f7570e1153/apps/server/src/host/http/tools/messaging-tools.ts#L198) | read | Yes |  |
+| Read a conversation | [`read_chat_page`](https://github.com/eric-edouard/life/blob/2672d3eda1ff2d31fba29c585d0760f7570e1153/apps/server/src/host/http/tools/messaging-tools.ts#L221) | read | Yes |  |
+| Inspect earlier message text | [`read_message_versions`](https://github.com/eric-edouard/life/blob/2672d3eda1ff2d31fba29c585d0760f7570e1153/apps/server/src/host/http/tools/messaging-tools.ts#L250) | read | Yes |  |
+| Retrieve suggested replies | [`read_quick_suggestions`](https://github.com/eric-edouard/life/blob/2672d3eda1ff2d31fba29c585d0760f7570e1153/apps/server/src/host/http/tools/messaging-tools.ts#L280) | read | Yes |  |
+| Translate chat text | [`translate_text`](https://github.com/eric-edouard/life/blob/2672d3eda1ff2d31fba29c585d0760f7570e1153/apps/server/src/host/http/tools/messaging-tools.ts#L329) | read | Yes |  |
+| Read timed words for a voice note | [`read_voice_note_words`](https://github.com/eric-edouard/life/blob/2672d3eda1ff2d31fba29c585d0760f7570e1153/apps/server/src/host/http/tools/messaging-tools.ts#L342) | read | Yes |  |
+| Find a message by text | [`search_chat_messages`](https://github.com/eric-edouard/life/blob/2672d3eda1ff2d31fba29c585d0760f7570e1153/apps/server/src/host/http/tools/messaging-tools.ts#L398) | read | Yes |  |
+| Perform a supported chat action on a tap | [`act_in_chat`](https://github.com/eric-edouard/life/blob/2672d3eda1ff2d31fba29c585d0760f7570e1153/apps/server/src/host/http/tools/messaging-tools.ts#L466) | write | Yes |  |
+| Catch up on events since a cursor | [`read_new_events`](https://github.com/eric-edouard/life/blob/2672d3eda1ff2d31fba29c585d0760f7570e1153/apps/server/src/host/http/tools/event-tools.ts#L38) | read |  | Yes |
+| Put a question in front of the owner | [`request_decision`](https://github.com/eric-edouard/life/blob/2672d3eda1ff2d31fba29c585d0760f7570e1153/apps/server/src/host/http/tools/decision-tools.ts#L55) | reversible |  |  |
+| Start, steer or hand over agent work | [`change_registered_agent`](https://github.com/eric-edouard/life/blob/2672d3eda1ff2d31fba29c585d0760f7570e1153/apps/server/src/host/http/tools/agent-tools.ts#L106) | write | Yes |  |
+| Correct a remembered fact | [`correct_memory`](https://github.com/eric-edouard/life/blob/2672d3eda1ff2d31fba29c585d0760f7570e1153/apps/server/src/host/http/tools/memory-correction-tools.ts#L50) | write |  |  |
+| Preview deletion and confirm the same selection | [`delete_from_memory`](https://github.com/eric-edouard/life/blob/2672d3eda1ff2d31fba29c585d0760f7570e1153/apps/server/src/host/http/tools/memory-correction-tools.ts#L99) | write | Yes |  |
+| Change a task in the connected list | [`change_todo_item`](https://github.com/eric-edouard/life/blob/2672d3eda1ff2d31fba29c585d0760f7570e1153/apps/server/src/host/http/tools/todo-list-tools.ts#L43) | reversible |  |  |
+| Remove or restore a Life appointment | [`change_appointment`](https://github.com/eric-edouard/life/blob/2672d3eda1ff2d31fba29c585d0760f7570e1153/apps/server/src/host/http/tools/appointment-tools.ts#L31) | reversible | Yes |  |
+| Save something explicitly told to Life | [`tell_life`](https://github.com/eric-edouard/life/blob/2672d3eda1ff2d31fba29c585d0760f7570e1153/apps/server/src/host/http/tools/instruction-tools.ts#L85) | reversible | Yes |  |
+| Adjust a preference | [`change_setting`](https://github.com/eric-edouard/life/blob/2672d3eda1ff2d31fba29c585d0760f7570e1153/apps/server/src/host/http/tools/setting-tools.ts#L79) | reversible | Yes |  |
+| Update a directory entry | [`change_directory_entry`](https://github.com/eric-edouard/life/blob/2672d3eda1ff2d31fba29c585d0760f7570e1153/apps/server/src/host/http/tools/directory-tools.ts#L13) | reversible | Yes |  |
+| Record a standing instruction | [`record_instruction`](https://github.com/eric-edouard/life/blob/2672d3eda1ff2d31fba29c585d0760f7570e1153/apps/server/src/host/http/tools/instruction-tools.ts#L53) | reversible | Yes |  |
+| Organize chats within Life | [`change_chat_marks`](https://github.com/eric-edouard/life/blob/2672d3eda1ff2d31fba29c585d0760f7570e1153/apps/server/src/host/http/tools/messaging-tools.ts#L132) | reversible | Yes |  |
+| Choose, undo or reset design settings | [`change_design`](https://github.com/eric-edouard/life/blob/2672d3eda1ff2d31fba29c585d0760f7570e1153/apps/server/src/host/http/tools/design-tools.ts#L28) | reversible | Yes |  |
+| Open a setup step on the Mac | [`open_mac_step`](https://github.com/eric-edouard/life/blob/2672d3eda1ff2d31fba29c585d0760f7570e1153/apps/server/src/host/http/tools/setting-tools.ts#L134) | reversible | Yes |  |
+| Withdraw access from a paired app | [`revoke_paired_app`](https://github.com/eric-edouard/life/blob/2672d3eda1ff2d31fba29c585d0760f7570e1153/apps/server/src/host/http/tools/pairing-tools.ts#L37) | write | Yes |  |
