@@ -14,8 +14,9 @@ Use the result to choose pilot release checks without slowing ordinary developme
 
 ## Current state and restart point
 
-Ship the advisory pilot. The original discovery, reconciliation and publication remain in place.
-Inspect a frozen main revision, keep outputs private and review results before any enforcement.
+Advisory maintenance is configured. Review the first 50 findings and the first validated native snapshot
+before proposing enforcement. The separate choice of pilot E2E checks remains open.
+
 ## Decisions
 
 - **D01 · 2026-12-12 · Owner.** Capture, Memory and Action explain Life above the domains.
@@ -227,7 +228,7 @@ New E2E checks and release policy remain separate milestones.
       Link stable identifiers to source and test evidence. Rebuild the graphs from a clean checkout
       and check that a person can find a capability, its paths, restrictions and verification status.
 - [x] **Maintain (D16–D17).** Join first-parent changes to evidence on both revisions.
-- [ ] **Check drift (D18–D20).** Activate nightly advisory assessment and separate native refresh.
+- [x] **Check drift (D18–D20).** Activate nightly advisory assessment and separate native refresh.
 - [ ] **Choose pilot checks (D05).** Prioritize high-consequence and common journeys.
       Measure duration and first-attempt failures before requiring a release pass. Recheck the
       nightly Mac job and release gate. The initial inspection found no loaded nightly job and
@@ -276,3 +277,10 @@ pilot checks and enforcement remain open.
 The 32-commit replay from `553a60e7a` to `d51155a3e` selected 15 changes for review,
 including five without direct evidence matches. Two had catalog edits. The report took
 1.5 seconds locally excluding model review. These are routing counts, not accuracy results.
+
+
+Gemini reviewed the pilot plan. Tests cover linked moves, unlinked prompts, irrelevant plans,
+mixed changes, reverts, dirty state and invalid ranges. A fresh checkout passed strict validation
+of seven domains and generated 60 journeys with 274 linked files. Two local T3 schedules are
+enabled for 01:50 daily review and 02:15 Sunday refresh (Bangkok). Execution and snapshot
+publication are separate from scheduling. The earlier local graphs are stale until refresh.
