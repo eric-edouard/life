@@ -2,10 +2,10 @@
 
 Created: 2026-12-12
 Updated: 2026-12-12
-Branch: t3/life-naming-zero
+Branch: t3/life-naming-automation
 Thread: 1b6802e9-32a7-40cb-87e8-b74a8d06103a
 Worktree: t3-87834391-50324dc1313638d5
-PRs: None
+PRs: [#3100](https://github.com/eric-edouard/life/pull/3100)
 
 ## Objective
 
@@ -15,7 +15,7 @@ A first-time reader should be able to tell who is asking, what will change, who 
 
 ## Current state
 
-The foundation landed in 3b2628153 and f795d356e. The second change cleared the remaining 12 matching lines of obsolete matter terminology and set the existing gate to zero. PR 1 clears the 45 test lines and removes both temporary counts. D20 supersedes the staged compatibility strategy.
+The foundation landed in 3b2628153 and f795d356e. The second change cleared the remaining 12 matching lines of obsolete matter terminology and set the existing gate to zero. PR 1 landed in b09a98ce5. Both temporary counts are gone and all 20 targeted tests passed on main. The next step is the request model. D20 supersedes the staged compatibility strategy.
 
 Baseline [5c23216c3](https://github.com/eric-edouard/life/tree/5c23216c3f744597557e23f3d6200cd4ee86bb54). The inventory covered 4,200 paths, 4,099 text files, 57 current prompt documents, 636 glossary rows and 72 static tool definitions. The tool and glossary lists overlap. Automated string and declaration matches locate possible callers. They do not establish meaning or runtime behavior. An old spelling in historical evidence is often correct.
 
@@ -51,7 +51,7 @@ Owner approved these recommendations together on 2026-12-12. They preserve the c
 - **D10 · Voice and memory.** Keep Voice for the subsystem. Use recordings, dictation, speaker identity, voice message or writing style for the specific activity. Retain matter, episode, observation, assignment, session, runtime and agent. Allow ordinary English verbs like ask and check.
 - **D11 · Contracts.** Use the new names across all active surfaces. Preserve identity, permissions and pending actions. See D20 for upgrades.
 
-- **D12 · 2026-12-12 · Owner.** Ship all sections in the fewest cohesive PRs, isolating mechanical changes. Use routed Gemini Neon plan review and Claude Overflow Opus 5.5 PR reviews. Naming-only prompt version changes and required rechecks approved. See D20 for migration scope.
+- **D12 · 2026-12-12 · Owner.** Ship all sections in the fewest cohesive PRs, isolating mechanical changes. Gemini Neon reviewed the plan and Claude Overflow reviewed PR 1. The owner subsequently reserved both Claude accounts and requested Gemini for remaining work. Naming-only prompt version changes and required rechecks approved. See D20 for migration scope.
 - **D13 · Superseded by D20.** The initial proposal kept aliases and selected names by server capability. That implementation was stopped before publication.
 - **D14 · 2026-12-12 · Owner.** Execute from a precise specification using deterministic scripts. Reserve model work for ambiguous contexts, design boundaries and review. Verify each batch and every final mapping again on merged main. Completion requires zero unexplained retired uses.
 - **D15 · Evidence.** Report every retired spelling, including immutable history and negative fixtures, separately from active uses. Require zero active uses. A count alone cannot identify a substitution.
@@ -73,6 +73,14 @@ Owner approved these recommendations together on 2026-12-12. They preserve the c
 5. **Verify independently.** Scan the complete resulting tracked tree and filenames with a separate search independent of the edit list. Check both missing old names and expected new targets at definitions and every applicable caller. Compare old and new tool inventories by role, schemas, permissions, operations and effects. Inspect rendered prompts, discovery, app copy and actual replies. Exercise synthetic upgrades and pending records. Include negative tests that plant an old identifier, path, tool name and prompt reference, a missing target, and a legitimate unrelated word.
 6. **Fix and repeat.** Fail on any unknown hit, duplicate, broken reference, stale exception, missing target or changed effect. Fix the mapping or source of generation, repeat the affected checks, then repeat the full vocabulary scan. Before each merge require zero unexplained uses in the completed scope and no regressions elsewhere. Final acceptance requires a fresh scan of the merged main commit across the entire scope.
 7. **Publish the evidence in the plan.** Record revision, per-rule before and after counts, exact remaining paths, verification commands, runtime checks and results. Separate current usage, unrelated ordinary meanings, immutable history, guard fixtures and required compatibility. Every compatibility entry needs an exact location, reason, consumer, owning module, removal condition and test. No directory-wide suppression, hidden baseline, obfuscation or acceptance based on lower counts alone. Keep a regression check on future changes. Report incomplete if any active old meaning survives.
+
+### Running the tool inventory
+
+Run `python3 tools/life-naming.py > /tmp/tool-inventory.json` at the repo root. Review the locations by disposition. On a clean checkout run `python3 tools/life-naming.py --patch /tmp/tool-inventory.json > /tmp/tools.diff` and `git apply --check /tmp/tools.diff`. Only apply at the coordinated switch. Resolve every manual item and rerun `python3 tools/life-naming.py --verify` and the independent gate suite. The patch covers exact tool strings. Review identifiers, generated artifacts, prompt versions and ordinary verbs separately.
+
+The b09a98ce5 dry run plus the scanner and its tests found 1,456 candidate replacements, 287 uses needing interpretation, 11 unrelated uses, 7 persistent identity inputs, 78 evidence or vendor references, 428 historical mentions, 52 generated mentions, 99 prompt or case mentions and 23 scanner fixture references. These are observations, never permitted amounts. The pre-switch verifier must fail on all 35 missing new registrations.
+
+The 72 Life operations below are supplemented by two unchanged runtime tools, `web_fetch` and `web_search`. Four tool spellings also feed durable references in `askLifeRefOf` or `hisAskRefOf`. Preserve identity across retries of a handoff, matter creation, complaint and coding request. Three additional occurrences exercise these key inputs in a regression test. The iPhone's queued answers store payload, tap key, origin, client and time. The selected tool name is supplied on dispatch. No live data was read or migrated for this inventory.
 
 ## A. Every tool
 
@@ -581,9 +589,9 @@ One owner for the shared plan. Each batch owns its tests and all affected active
 
 - [x] Inventory and approval (D01–D12). Main 5c23216c3, original source 20ba8da5d. Blocked by: none.
 - [x] Foundation (D01–D04, D14–D15). Rules, glossary direction without changing registered names, and scripts/gates terminology checks with positive and negative cases. Protect both generations of strict paths in .work-on-code.json and gates. Non-production direct landing. Blocked by: independent plan review.
-- [ ] PR 1 (D01, D14, D20). Remove retired test names and require zero in the naming gate. Blocked by: foundation.
-- [ ] PR 2 (D11, D20). Inventory stored keys and queued actions, build the deterministic rename script and classify the dry run. Fold into the corresponding mechanical changes. Blocked by: PR 1.
-- [ ] PR 3 (D01, D05–D06). Request model, host/cards, memory/decisions, wire mappings, draft handling and replay protection. Prove typed messages, conflicts, approvals, partial delivery and uncertain outcomes with synthetic sends. Blocked by: PR 2.
+- [x] PR 1 (D01, D14, D20). Remove retired test names and require zero in the naming gate. Blocked by: foundation.
+- [x] Automation (D11, D20). Inventory stored keys and queued actions, build the deterministic rename script and classify the dry run. The offline scanner and tests ship with the plan. Apply the preview only at the coordinated switch. Blocked by: PR 1.
+- [ ] PR 3 (D01, D05–D06). Request model, host/cards, memory/decisions, wire mappings, draft handling and replay protection. Prove typed messages, conflicts, approvals, partial delivery and uncertain outcomes with synthetic sends. Blocked by: automation.
 - [ ] PR 4 (D01, D05). Mechanical request symbol and module moves across server and clients, imports, package references and matching tests. Preserve serialized spellings and validate decoding, permission gates and notification identifiers. Blocked by: PR 3.
 - [ ] PR 5 (D02, D11). Mechanical agent service and read-layer moves, tools, host entry points, packaging, CLI, gate paths and associated import tests. Preserve installed job labels, settings and credential paths. Blocked by: PR 4.
 - [ ] PR 6 (D02, D07). Assignment, service lifecycle and recovery terminology, agent service diagnostics and test ownership. Exercise restart, assignment transfer, runtime switch and agent isolation. Blocked by: PR 5.
