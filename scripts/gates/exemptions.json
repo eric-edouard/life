@@ -85,14 +85,6 @@
     "due": "2026-12-31",
     "gate": "fallow-memory-zones",
     "issue": 3005,
-    "match": "\"../reads/payments\"",
-    "path": "apps/server/src/memory/matters/matter-thread.ts",
-    "reason": "wrong-way import from memory/matters/ into memory/reads/ (zone memory-allow-matters); B-MATTERS retires it"
-  },
-  {
-    "due": "2026-12-31",
-    "gate": "fallow-memory-zones",
-    "issue": 3005,
     "match": "\"../reads/find-refs\"",
     "path": "apps/server/src/memory/decisions/decision-ask.ts",
     "reason": "wrong-way import from memory/decisions/ into memory/reads/ (zone memory-allow-decisions); B-CARDS retires it"

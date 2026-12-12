@@ -118,7 +118,7 @@ memory-matters memory-allow-matters memory-decisions memory-allow-decisions memo
   [
     "memory-allow-matters",
     words(
-      "apps/server/src/memory/matters/matter-list.ts apps/server/src/memory/matters/matter-reread.ts apps/server/src/memory/matters/matter-thread.ts"
+      "apps/server/src/memory/matters/matter-list.ts apps/server/src/memory/matters/matter-reread.ts"
     ),
     [
       ...MEMORY_BASE,

@@ -12,12 +12,12 @@ import {
 import { readCorrections } from "../corrections/corrections";
 import { OWNER } from "../identity/read-truth";
 import { readPeople } from "../people/read-people";
+import { threadPlanOf } from "../reads/matter-thread";
 import { CORRECTIONS, MATTER_LOG } from "../store/memory-paths";
 import { matterGateOf, sourceVersionsOfMatter } from "./matter-delivery";
 import { projectMatterLog } from "./matter-events";
 import type { MatterRecords, MatterStepNow } from "./matter-steps";
 import { isRunning, matterEndOf, matterOfSteps } from "./matter-steps";
-import { threadPlanOf } from "./matter-thread";
 import { appendMatterEvent } from "./matter-writer";
 import {
   liveMatterBook,
