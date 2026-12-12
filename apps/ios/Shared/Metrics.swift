@@ -187,11 +187,11 @@ public enum Metrics {
         /// The QR viewfinder frame.
         public static let viewfinder: CGFloat = 224
         /// A reticle corner arm length.
-        public static let reticleArm: CGFloat = 24
+        nonisolated public static let reticleArm: CGFloat = 24
         /// A reticle corner radius.
         public static let reticleCorner: CGFloat = 12
         /// The reticle shape corner radius.
-        public static let reticleShapeCorner: CGFloat = 14
+        nonisolated public static let reticleShapeCorner: CGFloat = 14
         /// The menu-bar instruction chip radius.
         public static let menuBarChipRadius: CGFloat = 6
         /// The menu-bar glyph size.
