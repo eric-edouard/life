@@ -2,10 +2,11 @@
 
 On 12 December, [#3107](https://github.com/eric-edouard/life/pull/3107) needed five landing attempts. Two tested revisions went stale. [#3108](https://github.com/eric-edouard/life/pull/3108) landed on the first attempt. Both used the same Mac.
 
-Recorded 13 December 2026, Bangkok time. This folder collects the investigation and proposed work. It does not authorize gate changes. The runner investigation is active under [#1650](https://github.com/eric-edouard/life/issues/1650). The other proposals have no implied delivery status.
+Recorded 13 December 2026, Bangkok time. This folder collects the investigation and proposed work. It does not authorize gate changes. The runner mitigation landed after the original sample under [#1650](https://github.com/eric-edouard/life/issues/1650). The other proposals have no implied delivery status.
 
 | Question | Read |
 | --- | --- |
+| What slowed parallel projects? | [Findings and decision](parallel-findings.md) · [Four historical cases and replay](parallel-evidence.md) |
 | How should we investigate large parallel projects? | [Research plan and historical replay](parallel-projects.md) |
 | What did the first investigation recommend? | [Earlier synthesis and two-builder proposal](synthesis.md) |
 | Which existing tools fit? | [Open-source investigation](open-source.md) |
@@ -16,7 +17,7 @@ Recorded 13 December 2026, Bangkok time. This folder collects the investigation 
 | What exactly should change in this repo? | [Runner, verification, queue and policy design](design.md) |
 | In what order, with what proof and rollback? | [Five delivery batches and scorecard](rollout.md) |
 
-Start with the [parallel-project research plan](parallel-projects.md). It treats the earlier two-builder proposal as a hypothesis. The debt campaign is paused.
+Start with the [parallel-project findings](parallel-findings.md). The earlier two-builder proposal remains a hypothesis. The debt campaign is paused.
 
 Keep verification local. Life shares a Mac with the owner’s running services. Preserve the existing privacy boundary, independent reviews, migration approvals and exact-tree merge checks. No hosted CI, new external service or build-system migration is assumed.
 

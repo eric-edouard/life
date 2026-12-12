@@ -2,11 +2,15 @@
 
 > If another builder had been available yesterday, which verified outcome could have shipped earlier, by how much, and what would have blocked it next?
 
-13 December 2026 · Research plan · Proposed, no study launched
+13 December 2026 · Research plan · [Findings](parallel-findings.md) and [replay](parallel-evidence.md) published, no live pilot
 
 Find what determines elapsed time from approval of a large project to verification of its last required outcome. Decide how to split work, how many agents to run at each stage and how to integrate their changes. Allow different answers for unrelated fixes and tightly coupled rebuilds.
 
 The [earlier synthesis](synthesis.md) found shorter PR lifetimes alongside similar merge rates. Those cohorts changed several things at once. Treat two builders, one open PR and independent Gemini reviews as a candidate. Keep builder count, open PR count, review capacity and publication order separate throughout.
+
+## Study status, 13 December
+
+The [four cases](parallel-evidence.md) support a bounded replay of preparation and admission. Open boxes below mark incomplete evidence. Rotated logs, missing assignment and cost records and different workloads prevent a full serial control, a price for speculative grouping or an optimal agent count. The [decision](parallel-findings.md) gives the smallest observation that could change the recommendation.
 
 ## 1. Establish where parallel work actually stalled
 
@@ -46,7 +50,7 @@ Give up to three independent researchers the same anonymized evidence and constr
 
 ## 4. Replay the alternatives
 
-- [ ] Reproduce the observed sequence first. Explain discrepancies before trusting predictions. Use only information available when each scheduling decision was made.
+- [x] Reproduce the observed sequence first. Explain discrepancies before trusting predictions. Use only information available when each scheduling decision was made.
 - [ ] Vary one factor at a time. Compare serial work, two builders with bounded PRs, dependency-based waves and adaptive admission. Then vary batch boundaries, review timing, integration branches, queue order and speculative groups where justified. Include the current workflow unchanged.
 - [ ] Hold outcomes, required proof, hardware and available quota fixed. Replay real conflicts, drift, review findings and hangs. Vary unknown durations and failure rates. Never credit a combined pass to untested intermediate trees. Use [graph](graphify.md) and [journey](mobile.md) evidence for discovery only.
 - [ ] Compare elapsed time to identical verified milestones, net closures per hour, rework, machine minutes, review load, tokens, spend, regressions and missed objectives. Show where adding a builder stops helping. Report ranges and raw extremes for small samples. Test the ranking on the reserved case.
