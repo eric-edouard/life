@@ -1,4 +1,5 @@
 // Step execution, process-group abort, and post-step judging for `scripts/gates/check.ts`.
+import { mkdir, rm } from "node:fs/promises";
 import process from "node:process";
 import { MIN, SECOND } from "@life/server/src/core/clock";
 import { recordStepOutcome } from "./check-outcome";
@@ -81,6 +82,8 @@ const runNonProductionSteps = async (
       ? `- non-production diff: ${labels.join(", ")} (skipped heavy lane and the apps' checks)`
       : "- non-production diff: skipped checks"
   );
+  await rm("derived/check/running", { force: true, recursive: true });
+  await mkdir("derived/check/running", { recursive: true });
   const npTree = readCleanTree(".");
   const npProcs = Object.entries(fast).map((entry) =>
     startNonProductionStep(entry, stepMinutes, abort)
