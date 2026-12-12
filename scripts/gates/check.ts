@@ -15,7 +15,7 @@ import { MIN, SECOND } from "@life/server/src/core/clock";
 import { git, gitOut } from "@life/server/src/core/git";
 import { exec } from "@life/server/src/core/proc";
 import { parseScriptArgs } from "../shared/script-cli";
-import { recordStepOutcome } from "./check-outcome";
+import { execAndRecord, recordStepOutcome } from "./check-outcome";
 import {
   isNonProductionOnly,
   isPhoneFile,
@@ -213,8 +213,7 @@ if (!fullFlag) {
     for (const [name, cmd] of Object.entries(fast)) {
       const stepStarted = performance.now();
       // biome-ignore lint/performance/noAwaitInLoops: fast non-production steps run sequentially
-      const res = await exec(cmd);
-      recordStepOutcome(name, res.code, stepStarted);
+      const res = await execAndRecord(name, cmd);
       if (res.stdout) {
         process.stdout.write(res.stdout);
       }
@@ -264,10 +263,13 @@ if (!checkEnvironment.LIFE_CHECK_PREFLIGHT_DONE) {
         if (!cmd) {
           continue;
         }
-        const stepStarted = performance.now();
         // biome-ignore lint/performance/noAwaitInLoops: fail fast in order before queueing
-        const res = await exec(cmd, { timeout: 120_000 });
-        recordStepOutcome(name, res.code, stepStarted, () => preflightTree);
+        const res = await execAndRecord(
+          name,
+          cmd,
+          { timeout: 120_000 },
+          () => preflightTree
+        );
         if (res.code !== 0) {
           if (res.stdout) {
             process.stdout.write(res.stdout);
@@ -707,7 +709,7 @@ const judge = async ({
     ));
 
   const finalCode = slowFailure ? slowFailure.code : code;
-  recordStepOutcome(name, finalCode, startedAt, () => tree);
+  await recordStepOutcome(name, finalCode, startedAt, () => tree);
   if (finalCode === 0) {
     console.log(
       `✓ ${name} (${((performance.now() - started) / SECOND).toFixed(1)} s)`

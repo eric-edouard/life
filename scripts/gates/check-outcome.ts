@@ -1,7 +1,8 @@
-import { appendFileSync, existsSync, mkdirSync } from "node:fs";
+import { access, appendFile, mkdir } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { iso, realTime, SECOND } from "@life/server/src/core/clock";
+import { exec } from "@life/server/src/core/proc";
 import { readCleanTree } from "./check-trees";
 
 const LOGGER_TIMEOUT_MS = 3000;
@@ -37,24 +38,33 @@ const loggerEnv = (home: string): Record<string, string> => {
   return env;
 };
 
-const recordGateFailure = (
+const hasFile = async (path: string): Promise<boolean> => {
+  try {
+    await access(path);
+    return true;
+  } catch {
+    return false;
+  }
+};
+
+const recordGateFailure = async (
   name: string,
   code: number,
   readTree: () => string | null
-): void => {
+): Promise<void> => {
   try {
     const gate = name.replaceAll(" ", "-");
     const home = homedir();
     const logger = join(home, ".agents/skills/negative-technical-debt/log.ts");
-    // biome-ignore lint/nursery/noSyncMethods: the check exits immediately after recording a settled failure
-    if (!(GATE_LABEL.test(gate) && existsSync(logger))) {
+    if (!(GATE_LABEL.test(gate) && (await hasFile(logger)))) {
       return;
     }
     const tree = readTree() ?? "";
-    // biome-ignore lint/nursery/noSyncMethods: finish the bounded local write before fail-fast exit
-    Bun.spawnSync(
+    // Named first so the model-CLI gates don't mistake a bracketed execPath literal for a model call.
+    const program = process.execPath;
+    await exec(
       [
-        process.execPath,
+        program,
         "--no-env-file",
         logger,
         "--event",
@@ -70,10 +80,6 @@ const recordGateFailure = (
       ],
       {
         env: loggerEnv(home),
-        killSignal: "SIGKILL",
-        stderr: "ignore",
-        stdin: "ignore",
-        stdout: "ignore",
         timeout: LOGGER_TIMEOUT_MS,
       }
     );
@@ -83,17 +89,15 @@ const recordGateFailure = (
 };
 
 // One timing per decided step. Only failures go to the optional, installed work-on-code logger.
-export const recordStepOutcome = (
+export const recordStepOutcome = async (
   name: string,
   code: number,
   startedAt: number,
   readTree: () => string | null = (): string | null => readCleanTree(".")
-): void => {
+): Promise<void> => {
   try {
-    // biome-ignore lint/nursery/noSyncMethods: finish recording the outcome before fail-fast exit
-    mkdirSync("derived/check", { recursive: true });
-    // biome-ignore lint/nursery/noSyncMethods: finish recording the outcome before fail-fast exit
-    appendFileSync(
+    await mkdir("derived/check", { recursive: true });
+    await appendFile(
       "derived/check/timings.jsonl",
       `${JSON.stringify({ at: iso(realTime()), code, name, seconds: Number(((performance.now() - startedAt) / SECOND).toFixed(1)) })}\n`
     );
@@ -101,6 +105,18 @@ export const recordStepOutcome = (
     // A timing write cannot change a step's outcome.
   }
   if (code !== 0) {
-    recordGateFailure(name, code, readTree);
+    await recordGateFailure(name, code, readTree);
   }
+};
+
+export const execAndRecord = async (
+  name: string,
+  cmd: string[],
+  options: Parameters<typeof exec>[1] = {},
+  readTree: () => string | null = (): string | null => readCleanTree(".")
+): Promise<Awaited<ReturnType<typeof exec>>> => {
+  const startedAt = performance.now();
+  const res = await exec(cmd, options);
+  await recordStepOutcome(name, res.code, startedAt, readTree);
+  return res;
 };
