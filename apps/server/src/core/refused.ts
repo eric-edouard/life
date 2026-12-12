@@ -108,3 +108,20 @@ export const refusalWordsOf = (e: Error, ...kinds: RefusalKind[]) =>
  */
 export const refusalOfWords = (text: string): RefusalKind | undefined =>
   PREFIXES.find(([prefix]) => text.startsWith(`${prefix}: `))?.[1];
+
+/** A refusal's class, from its text (a tool's answer): never its words. */
+export const refusalClassOf = (text: string) => {
+  const kind = refusalOfWords(text);
+  if (kind === "invalid_arguments" || kind === "not_done") {
+    return kind;
+  }
+  const head = text.split(":")[0] ?? "";
+  return REFUSALS.includes(head) ? head : "error";
+};
+const REFUSALS = [
+  "forbidden",
+  "invalid",
+  "invalid_arguments",
+  "not_done",
+  "rejected",
+];

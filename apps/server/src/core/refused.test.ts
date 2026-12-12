@@ -10,6 +10,7 @@ import {
   notDoneLower,
   notSent,
   Refused,
+  refusalClassOf,
   refusalKindOf,
   refusalOfWords,
 } from "./refused";
@@ -52,6 +53,12 @@ test("refusal-of-words-closed: stored words name their kind; anything else, or a
     expect(refusalOfWords(text)).toBe(kind);
   }
   expect(refusalOfWords("Invalid arguments: x")).toBe("invalid_arguments");
+  expect(refusalClassOf("Invalid arguments: details")).toBe(
+    "invalid_arguments"
+  );
+  expect(refusalClassOf("Not done: details")).toBe("not_done");
+  expect(refusalClassOf("forbidden: details")).toBe("forbidden");
+  expect(refusalClassOf("Not done yet: details")).toBe("error");
   expect(refusalOfWords("sent")).toBeUndefined();
   expect(refusalOfWords("not sentence: x")).toBeUndefined();
   expect(refusalKindOf(new Error("not sent: x"))).toBeUndefined();

@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { clock, MIN } from "../../core/clock";
+import { notDone, Refused } from "../../core/refused";
 import type { MatrixLoginStep as LoginStep } from "../../sources/matrix/matrix-service";
 import { matrixService } from "../../sources/matrix/matrix-service";
 import type { Network } from "../../sources/shared/networks";
@@ -117,18 +118,18 @@ const waits = new Map<
 
 /** What the bridge said, in his words: a refusal, a wait past its time, or a bridge that can't be reached. */
 function refusalOf(e: unknown, n: Network) {
-  const { message, name } = e as Error;
-  if (message.startsWith("Not done:")) {
-    return new Error(message);
+  if (e instanceof Refused) {
+    return e;
   }
+  const { message, name } = e instanceof Error ? e : { message: "", name: "" };
   if (name === "TimeoutError") {
-    return new Error("Not done: that took too long. Try again.");
+    return notDone("that took too long. Try again.");
   }
   if (REFUSED.test(message)) {
-    return new Error(`Not done: ${n.label} didn't accept that. Try again.`);
+    return notDone(`${n.label} didn't accept that. Try again.`);
   }
-  return new Error(
-    `Not done: Life can't reach the ${n.label} bridge on your Mac right now.`
+  return notDone(
+    `Life can't reach the ${n.label} bridge on your Mac right now.`
   );
 }
 
@@ -140,7 +141,7 @@ function flowOf(n: Network, requested?: string) {
   if (requested === n.loginFlow || requested === n.fallbackLoginFlow) {
     return requested;
   }
-  throw new Error(`Not done: ${n.label} doesn't support that sign-in method.`);
+  throw notDone(`${n.label} doesn't support that sign-in method.`);
 }
 
 /** The alternate flow to offer in the UI when the current flow isn't already the fallback. */
@@ -152,13 +153,13 @@ const fallbackFor = (n: Network, chosen: string) =>
 /** Only a network he must sign in (signed out, or never linked): never one whose login works, so no account is swapped. */
 async function gate(n: Network) {
   if (!isBridgeAdded(n.name)) {
-    throw new Error(`Not done: ${n.label} isn't added to Life on your Mac.`);
+    throw notDone(`${n.label} isn't added to Life on your Mac.`);
   }
   const logins = await readLogins(n.name).catch((e: unknown) => {
     throw refusalOf(e, n);
   });
   if (!signInOf(logins)) {
-    throw new Error(`Not done: ${n.label} doesn't need signing in now.`);
+    throw notDone(`${n.label} doesn't need signing in now.`);
   }
 }
 
@@ -332,9 +333,7 @@ export async function signInToNetwork(
     );
   }
   if (!(a.loginId && a.stepId && a.type)) {
-    throw new Error(
-      "Not done: a step needs its `loginId`, `stepId` and `type`."
-    );
+    throw notDone("a step needs its `loginId`, `stepId` and `type`.");
   }
   if (a.type === "app_keys") {
     const chosen = flowOf(n, a.flow);

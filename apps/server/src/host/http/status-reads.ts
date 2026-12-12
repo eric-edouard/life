@@ -57,8 +57,7 @@ export function createStatusReads(
         });
       } catch (e) {
         const message =
-          e instanceof Refused ||
-          (e instanceof Error && e.message.startsWith("Not done:"))
+          e instanceof Refused
             ? e.message
             : notDone("Life couldn't sign in right now.").message;
         return Response.json(

@@ -196,22 +196,3 @@ export const logWriter = (
     getLogger([app, ...categoryOf(kind, e)])[level](templateOf(kind, e), e);
   };
 };
-
-/** A refusal's class, from its text (a tool's answer): never its words. */
-export const refusalClassOf = (text: string) => {
-  if (text.startsWith("Invalid arguments")) {
-    return "invalid_arguments";
-  }
-  if (text.startsWith("Not done")) {
-    return "not_done";
-  }
-  const head = text.split(":")[0] ?? "";
-  return REFUSALS.has(head) ? head : "error";
-};
-const REFUSALS = new Set([
-  "forbidden",
-  "invalid",
-  "invalid_arguments",
-  "not_done",
-  "rejected",
-]);

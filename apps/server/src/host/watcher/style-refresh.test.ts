@@ -1,6 +1,7 @@
 import { Database } from "bun:sqlite";
 import { afterEach, beforeEach, expect, test } from "bun:test";
 import { appendFileSync, mkdtempSync, rmSync } from "node:fs";
+import { appendFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DAY, HOUR, MIN } from "../../core/clock";
@@ -332,15 +333,27 @@ test("style-refresh-cursor-reset: replacing decisions.jsonl takes EOF and trigge
     kind: "sent",
     schemaVersion: 3,
   });
-  writeWhole(join(dir, "decisions.jsonl"), `${JSON.stringify(sent)}\n`);
+  const { decisionsPath } = deps();
+  const line = JSON.stringify(sent);
+  // Parsing even one historical line would throw, both at startup and on replacement.
+  const historicalRows = 10_000;
+  const history = "invalid history\n".repeat(historicalRows);
+  writeWhole(decisionsPath, `${history}${line}\n`);
   await pass();
-  // Rewrite decisions.jsonl (new inode -> reset: true): must advance cursor to EOF without scheduling historical refresh.
-  writeWhole(
-    join(dir, "decisions.jsonl"),
-    `${JSON.stringify(sent)}\n${JSON.stringify(sent)}\n`
-  );
+  writeWhole(decisionsPath, `${history}${line}\n${line}\n`);
   await pass();
-  now = T0 + 10 * MIN;
+  now += 10 * MIN;
   await pass();
   expect(made).toEqual([]);
+
+  await appendFile(decisionsPath, "invalid append\n");
+  await expect(pass()).rejects.toThrow("line 10003");
+  // Truncate in place and finish the new event on the next pass.
+  await Bun.write(decisionsPath, `old\n${line.slice(0, -1)}`);
+  await pass();
+  await appendFile(decisionsPath, "}\n");
+  await pass();
+  now += 10 * MIN;
+  await pass();
+  expect(made).toStrictEqual([ref("a")]);
 });
