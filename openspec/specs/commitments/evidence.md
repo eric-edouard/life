@@ -16,7 +16,7 @@ Historical run: [Related files on 118a861c3](../../../docs/research/2026-12-12-p
 
 Track, remove or restore a future appointment
 
-Evidence: [appointments-calendar.ts](../../../apps/server/src/host/outputs/appointments-calendar.ts), [appointment-tools.ts](../../../apps/server/src/host/http/tools/appointment-tools.ts)
+Evidence: [appointment.ts](../../../apps/server/src/records/appointment.ts), [appointments-calendar.ts](../../../apps/server/src/host/outputs/appointments-calendar.ts), [appointment-tools.ts](../../../apps/server/src/host/http/tools/appointment-tools.ts)
 
 Related tests: [appointments-calendar.test.ts](../../../apps/server/src/host/outputs/appointments-calendar.test.ts)
 
@@ -24,7 +24,7 @@ Related tests: [appointments-calendar.test.ts](../../../apps/server/src/host/out
 
 Review payments and check a possible match
 
-Evidence: [OwnerRequestNotification.swift](../../../apps/ios/LifeWire/Sources/LifeWire/Models/OwnerRequestNotification.swift)
+Evidence: [payment-slip.ts](../../../apps/server/src/memory/decisions/payment-slip.ts), [payments-read.ts](../../../apps/server/src/memory/reads/payments-read.ts), [OwnerRequestNotification.swift](../../../apps/ios/LifeWire/Sources/LifeWire/Models/OwnerRequestNotification.swift)
 
 Related tests: [payments-read.test.ts](../../../apps/server/src/memory/reads/payments-read.test.ts), [payments.test.ts](../../../apps/server/src/memory/reads/payments.test.ts), [OwnerRequestNotificationTests.swift](../../../apps/ios/Kit/Tests/LifeConnectorTests/OwnerRequestNotificationTests.swift)
 
@@ -34,7 +34,7 @@ Historical run: [Related files on 118a861c3](../../../docs/research/2026-12-12-p
 
 Start, stop or redirect work and inspect an agent’s permissions
 
-Evidence: [change-registered-agent.ts](../../../apps/server/src/host/agents/change-registered-agent.ts), [AgentPostRepos.swift](../../../apps/ios/Life/Settings/AgentPostRepos.swift), [AgentPage.swift](../../../apps/ios/Life/Settings/AgentPage.swift), [agent-tools.ts](../../../apps/server/src/host/http/tools/agent-tools.ts), [hand-out.ts](../../../apps/server/src/desk/wakes/hand-out.ts)
+Evidence: [registered-agent.ts](../../../apps/server/src/records/registered-agent.ts), [change-registered-agent.ts](../../../apps/server/src/host/agents/change-registered-agent.ts), [AgentPostRepos.swift](../../../apps/ios/Life/Settings/AgentPostRepos.swift), [AgentPage.swift](../../../apps/ios/Life/Settings/AgentPage.swift), [agent-tools.ts](../../../apps/server/src/host/http/tools/agent-tools.ts), [hand-out.ts](../../../apps/server/src/desk/wakes/hand-out.ts)
 
 Related tests: [hand-out.test.ts](../../../apps/server/src/desk/wakes/hand-out.test.ts), [agent-post-repos.test.ts](../../../apps/server/src/host/agents/agent-post-repos.test.ts)
 
@@ -75,3 +75,5 @@ Related tests: [wait-on-words.test.ts](../../../apps/server/src/desk/wakes/wait-
 Inspect actions, changes and processing history
 
 Evidence: [action-log.ts](../../../apps/server/src/host/agents/action-log.ts), [life-status-tools.ts](../../../apps/server/src/host/http/tools/life-status-tools.ts), [event-tools.ts](../../../apps/server/src/host/http/tools/event-tools.ts)
+
+Related tests: [action-log.test.ts](../../../apps/server/src/host/agents/action-log.test.ts)

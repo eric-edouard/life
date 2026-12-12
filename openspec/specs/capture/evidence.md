@@ -22,7 +22,9 @@ Related tests: [FreezeWatchTests.swift](../../../apps/ios/Kit/Tests/CaptureTests
 
 Resolve conflicting recorder copies or acknowledge an unreadable gap
 
-Evidence: [IncidentCards.swift](../../../apps/ios/Life/Pendant/IncidentCards.swift)
+Evidence: [PageSink.swift](../../../apps/ios/Kit/Sources/SourceStore/PageSink.swift), [IncidentCards.swift](../../../apps/ios/Life/Pendant/IncidentCards.swift)
+
+Related tests: [SourceStoreTests.swift](../../../apps/ios/Kit/Tests/SourceStoreTests/SourceStoreTests.swift)
 
 ## LIFE-J017
 
@@ -36,7 +38,7 @@ Related tests: [RecordingControlTests.swift](../../../apps/ios/Kit/Tests/Capture
 
 Catch up after disconnection or a restart
 
-Evidence: [BootReceiver.kt](../../../apps/android/app/src/main/kotlin/com/ericedouard/life/BootReceiver.kt), [Outbox.kt](../../../apps/android/app/src/main/kotlin/com/ericedouard/life/Outbox.kt), [DrainCoordinator+Drain.swift](../../../apps/ios/Kit/Sources/Capture/DrainCoordinator+Drain.swift), [PendantIntents.swift](../../../apps/ios/Life/Intents/PendantIntents.swift), [Sheets.kt](../../../apps/android/app/src/main/kotlin/com/ericedouard/life/Sheets.kt), [OmiDrain.kt](../../../apps/android/app/src/main/kotlin/com/ericedouard/life/OmiDrain.kt), [SyncService.kt](../../../apps/android/app/src/main/kotlin/com/ericedouard/life/SyncService.kt), [Uploader.kt](../../../apps/android/app/src/main/kotlin/com/ericedouard/life/Uploader.kt)
+Evidence: [speech.ts](../../../apps/voice-server/src/routes/speech.ts), [ServerClient+Upload.swift](../../../apps/ios/Kit/Sources/ServerAPI/ServerClient+Upload.swift), [Uploader.swift](../../../apps/ios/Kit/Sources/Upload/Uploader.swift), [PageSink.swift](../../../apps/ios/Kit/Sources/SourceStore/PageSink.swift), [BootReceiver.kt](../../../apps/android/app/src/main/kotlin/com/ericedouard/life/BootReceiver.kt), [Outbox.kt](../../../apps/android/app/src/main/kotlin/com/ericedouard/life/Outbox.kt), [DrainCoordinator+Drain.swift](../../../apps/ios/Kit/Sources/Capture/DrainCoordinator+Drain.swift), [PendantIntents.swift](../../../apps/ios/Life/Intents/PendantIntents.swift), [Sheets.kt](../../../apps/android/app/src/main/kotlin/com/ericedouard/life/Sheets.kt), [OmiDrain.kt](../../../apps/android/app/src/main/kotlin/com/ericedouard/life/OmiDrain.kt), [SyncService.kt](../../../apps/android/app/src/main/kotlin/com/ericedouard/life/SyncService.kt), [Uploader.kt](../../../apps/android/app/src/main/kotlin/com/ericedouard/life/Uploader.kt)
 
 Related tests: [DrainBackpressureTests.swift](../../../apps/ios/Kit/Tests/CaptureTests/DrainBackpressureTests.swift), [DrainResumeTimeoutTests.swift](../../../apps/ios/Kit/Tests/CaptureTests/DrainResumeTimeoutTests.swift), [PairingFenceTests.swift](../../../apps/ios/Kit/Tests/UploadTests/PairingFenceTests.swift), [BackgroundSyncTests.swift](../../../apps/ios/Kit/Tests/CaptureTests/BackgroundSyncTests.swift), [DrainedRunTest.kt](../../../apps/android/app/src/test/kotlin/com/ericedouard/life/DrainedRunTest.kt), [OutboxTest.kt](../../../apps/android/app/src/test/kotlin/com/ericedouard/life/OutboxTest.kt), [SyncSettingTest.kt](../../../apps/android/app/src/test/kotlin/com/ericedouard/life/SyncSettingTest.kt)
 
@@ -46,7 +48,9 @@ Historical run: [Related files on 118a861c3](../../../docs/research/2026-12-12-p
 
 Keep dictation and audible playback out of transcripts
 
-Evidence: [quiet-dictation.ts](../../../apps/voice-server/src/mac/quiet-dictation.ts), [Helper.swift](../../../apps/voice-quiet/Sources/QuietCore/Helper.swift), [README.md](../../../apps/voice-quiet/README.md), [PlaybackStore.swift](../../../apps/ios/Life/Playback/PlaybackStore.swift)
+Evidence: [quiet-dictation.ts](../../../apps/voice-server/src/mac/quiet-dictation.ts), [Helper.swift](../../../apps/voice-quiet/Sources/QuietCore/Helper.swift), [PlaybackStore.swift](../../../apps/ios/Life/Playback/PlaybackStore.swift)
+
+Guides: [README.md](../../../apps/voice-quiet/README.md)
 
 Related tests: [PlaybackQuietTests.swift](../../../apps/ios/Kit/Tests/AudioPipelineTests/PlaybackQuietTests.swift)
 
@@ -54,23 +58,29 @@ Related tests: [PlaybackQuietTests.swift](../../../apps/ios/Kit/Tests/AudioPipel
 
 Identify a speaker despite an earlier failed sample
 
-Evidence: [VoicesFullScreenContent.swift](../../../apps/ios/Life/Items/VoicesFullScreenContent.swift)
+Evidence: [voice-naming.ts](../../../apps/server/src/memory/people/voice-naming.ts), [VoicesFullScreenContent.swift](../../../apps/ios/Life/Items/VoicesFullScreenContent.swift)
 
 Related tests: [excerpts.test.ts](../../../apps/voice-server/src/naming/excerpts.test.ts), [Flows.swift](../../../apps/ios/LifeE2E/Flows.swift)
 
 Case notes: [Reconciliation](../../../docs/research/2026-12-12-product-discovery/reconciliation.md#life-j003).
 
+iOS examples: `testNamingAVoice`.
+
 ## LIFE-J020
 
 Include visits, sleep and workouts
 
-Evidence: [AppleHealthReader.swift](../../../apps/ios/Life/Health/AppleHealthReader.swift), [LocationRecorder.swift](../../../apps/ios/Life/Pendant/LocationRecorder.swift), [voice-server-places.ts](../../../apps/server/src/sources/voice-server/voice-server-places.ts)
+Evidence: [apple-health.ts](../../../apps/voice-server/src/routes/apple-health.ts), [AppleHealthReader.swift](../../../apps/ios/Life/Health/AppleHealthReader.swift), [LocationRecorder.swift](../../../apps/ios/Life/Pendant/LocationRecorder.swift), [voice-server-places.ts](../../../apps/server/src/sources/voice-server/voice-server-places.ts)
+
+Related tests: [apple-health.test.ts](../../../apps/server/src/sources/health/apple-health.test.ts)
 
 ## LIFE-J021
 
 Review device use and call history
 
 Evidence: [screen.ts](../../../apps/server/src/sources/screen/screen.ts), [phone.ts](../../../apps/server/src/sources/phone/phone.ts)
+
+Related tests: [activity-days.test.ts](../../../apps/server/src/memory/units/activity-days.test.ts)
 
 ## LIFE-J022
 

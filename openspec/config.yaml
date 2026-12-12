@@ -3,3 +3,14 @@ context: |
   Describe observable Life behaviour using the vocabulary in docs/glossary.md.
   Link relevant implementation and tests. Distinguish documented behaviour from a passing test.
   Use synthetic examples only. Keep owner data, identifiers and secrets out of specs.
+  The seven product domains live in openspec/specs. A LIFE-J number identifies one user outcome across platforms.
+rules:
+  proposal:
+    - Name the affected journeys and explain the observable difference. Leave unchanged promises alone.
+  specs:
+    - Preserve the exact requirement heading for a modified journey. Keep its capability and evidence link.
+    - Use WHEN and THEN for distinct conditions. Keep the usual sequence in the journey map, outside the scenarios.
+    - Separate expected outcomes from observed results. Cover refusal and recovery where relevant.
+    - Prefix scenario titles for limits, refusals and recovery with "Limit · " so the guide groups them together.
+  tasks:
+    - Check the affected journey links, implementation and tests. Record which outcomes remain unverified.

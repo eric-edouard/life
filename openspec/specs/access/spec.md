@@ -19,12 +19,12 @@ Capability: Get started
 - **WHEN** the owner opens setup again on Mac
 - **THEN** Life will offer the setup flow and integration status from the menu.
 
-#### Scenario: A Windows setup request lacks a valid local key
+#### Scenario: Limit · A Windows setup request lacks a valid local key
 
 - **WHEN** a Windows setup request lacks a valid local key
 - **THEN** Life will refuse the request.
 
-#### Scenario: A Windows setup step fails
+#### Scenario: Limit · A Windows setup step fails
 
 - **WHEN** a Windows setup step fails
 - **THEN** Life will show the reason without advancing.
@@ -42,12 +42,12 @@ Capability: Get started
 - **WHEN** the owner scans or pastes a valid pairing link and completes pairing
 - **THEN** Life will open the corresponding Life thread and bind new requests to that pairing.
 
-#### Scenario: An iPhone replacement link is refused
+#### Scenario: Limit · An iPhone replacement link is refused
 
 - **WHEN** an iPhone replacement link is refused
 - **THEN** Life will preserve the previous connection and show the refusal.
 
-#### Scenario: Android receives an address reachable only through Mac Link
+#### Scenario: Limit · Android receives an address reachable only through Mac Link
 
 - **WHEN** Android receives an address reachable only through Mac Link
 - **THEN** Life will explain the unsupported route.
@@ -70,7 +70,7 @@ Capability: Get started
 - **WHEN** the owner opens paired apps
 - **THEN** Life will list the connected clients and require confirmation to revoke one.
 
-#### Scenario: An agent attempts revocation
+#### Scenario: Limit · An agent attempts revocation
 
 - **WHEN** an agent attempts revocation
 - **THEN** Life will refuse the change.
@@ -88,12 +88,12 @@ Capability: Connectivity
 - **WHEN** the owner opens connection diagnostics
 - **THEN** Life will show the connection state and available recovery steps.
 
-#### Scenario: The running phone stays online while the computer is silent for two minutes
+#### Scenario: Limit · The running phone stays online while the computer is silent for two minutes
 
 - **WHEN** the running phone stays online while the computer is silent for two minutes
 - **THEN** Life will notify once and report recovery on the next answer.
 
-#### Scenario: The phone itself goes offline
+#### Scenario: Limit · The phone itself goes offline
 
 - **WHEN** the phone itself goes offline
 - **THEN** Life will break the silence interval.
@@ -106,17 +106,17 @@ Capability: Connectivity
 
 [Implementation and checks](evidence.md#life-j011)
 
-#### Scenario: A network needs sign-in
+#### Scenario: Limit · A network needs sign-in
 
 - **WHEN** a network needs sign-in
 - **THEN** Life will offer its supported sign-in steps and report the resulting state.
 
-#### Scenario: A Windows integration needs attention
+#### Scenario: Limit · A Windows integration needs attention
 
 - **WHEN** a Windows integration needs attention
 - **THEN** Life will flag its status in the tray.
 
-#### Scenario: The owner retries a failed Mac service
+#### Scenario: Limit · The owner retries a failed Mac service
 
 - **WHEN** the owner retries a failed Mac service
 - **THEN** Life will report its status without treating the retry as proof of fresh data.
@@ -134,12 +134,12 @@ Capability: Personalization
 - **WHEN** the owner changes a supported profile, language, appearance or spacing value
 - **THEN** Life will apply that value in its scope.
 
-#### Scenario: The change requires confirmation
+#### Scenario: Limit · The change requires confirmation
 
 - **WHEN** the change requires confirmation
 - **THEN** Life will show its effect before committing it.
 
-#### Scenario: A setting needs the computer
+#### Scenario: Limit · A setting needs the computer
 
 - **WHEN** a setting needs the computer
 - **THEN** Life will offer the corresponding computer step.
@@ -157,12 +157,12 @@ Capability: Personalization
 - **WHEN** the owner adds a rule from a matter or chat
 - **THEN** Life will keep that subject fixed and distinguish broader rules.
 
-#### Scenario: A rule would close matching matters
+#### Scenario: Limit · A rule would close matching matters
 
 - **WHEN** a rule would close matching matters
 - **THEN** Life will ask for confirmation before changing them.
 
-#### Scenario: The owner restores a previous revision
+#### Scenario: Limit · The owner restores a previous revision
 
 - **WHEN** the owner restores a previous revision
 - **THEN** Life will make that instruction available again.

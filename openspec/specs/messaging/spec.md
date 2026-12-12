@@ -42,7 +42,7 @@ Capability: Inbox
 - **WHEN** the owner changes a pin, unread mark or mute
 - **THEN** Life will update the Life view and let a timed mute lapse at expiry.
 
-#### Scenario: Receipts and typing indicators are off
+#### Scenario: Limit · Receipts and typing indicators are off
 
 - **WHEN** receipts and typing indicators are off
 - **THEN** Life will keep local reading progress without announcing it to the network.
@@ -65,7 +65,7 @@ Capability: Reading
 - **WHEN** timed words are available
 - **THEN** Life will follow playback with the corresponding words.
 
-#### Scenario: The audio route changes or playback is interrupted
+#### Scenario: Limit · The audio route changes or playback is interrupted
 
 - **WHEN** the audio route changes or playback is interrupted
 - **THEN** Life will pause and preserve a usable position.
@@ -88,7 +88,7 @@ Capability: Reading
 - **WHEN** the original app supports an exact link
 - **THEN** Life will try that thread first and use a supplied fallback on failure.
 
-#### Scenario: Only an app link is available
+#### Scenario: Limit · Only an app link is available
 
 - **WHEN** only an app link is available
 - **THEN** Life will identify it as opening the app.
@@ -111,12 +111,12 @@ Capability: Composition
 - **WHEN** a translation of incoming text is available
 - **THEN** Life will show it below the message.
 
-#### Scenario: Outgoing translation is pending
+#### Scenario: Limit · Outgoing translation is pending
 
 - **WHEN** outgoing translation is pending
 - **THEN** Life will keep send unavailable until the outgoing text can be reviewed.
 
-#### Scenario: A new message invalidates a suggested reply
+#### Scenario: Limit · A new message invalidates a suggested reply
 
 - **WHEN** a new message invalidates a suggested reply
 - **THEN** Life will remove the obsolete suggestion without sending it.
@@ -139,6 +139,11 @@ Capability: Composition
 - **WHEN** the owner confirms the preview
 - **THEN** Life will send only the reviewed content to that destination.
 
+#### Scenario: Limit · The source message is no longer available
+
+- **WHEN** the original message has been deleted or cannot be found
+- **THEN** Life will refuse to prepare the forward.
+
 ### Requirement: LIFE-J001 Review exactly what will go out and recover a lost result
 
 Life SHALL deliver only the reviewed draft to the selected conversation at most once.
@@ -152,17 +157,17 @@ Capability: Delivery
 - **WHEN** the owner selects Send on a current draft
 - **THEN** Life will use the displayed content and destination, including every outgoing attachment.
 
-#### Scenario: The answer acknowledgement is lost
+#### Scenario: Limit · The answer acknowledgement is lost
 
 - **WHEN** the answer acknowledgement is lost
 - **THEN** Life will reuse the answer key on a permitted retry and never repeat a possibly completed delivery.
 
-#### Scenario: Android cannot display all outgoing content
+#### Scenario: Limit · Android cannot display all outgoing content
 
 - **WHEN** Android cannot display all outgoing content
 - **THEN** Life will withhold the outgoing option while preserving eligible alternatives.
 
-#### Scenario: A chat send may have gone through
+#### Scenario: Limit · A chat send may have gone through
 
 - **WHEN** a chat send may have gone through
 - **THEN** Life will direct the owner to check the conversation without offering a duplicate send.
@@ -185,7 +190,7 @@ Capability: Changes
 - **WHEN** the owner taps an existing reaction of their own
 - **THEN** Life will request its removal and surface a refusal.
 
-#### Scenario: An outgoing message is outside its network’s editing window
+#### Scenario: Limit · An outgoing message is outside its network’s editing window
 
 - **WHEN** an outgoing message is outside its network’s editing window
 - **THEN** Life will withhold the edit action.
@@ -208,7 +213,7 @@ Capability: Changes
 - **WHEN** the owner requests unsend of an eligible message
 - **THEN** Life will ask for confirmation before requesting network removal.
 
-#### Scenario: The network does not support undo
+#### Scenario: Limit · The network does not support undo
 
 - **WHEN** the network does not support undo
 - **THEN** Life will withhold that option.

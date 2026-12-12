@@ -1,45 +1,29 @@
 <!doctype html>
 <html lang="en">
   <meta charset="utf-8">
-  <meta content="width=device-width,initial-scale=1" name="viewport">
-  <title>Life · Product map</title>
+  <meta content="width=device-width, initial-scale=1" name="viewport">
+  <title>Life · Journey guide</title>
   <style>
-  @layer map {
-    [data-evidence] a {
-      display: block;
-      margin-block: 6px;
-      margin-inline: 0;
-      font-size: 13px;
-      color: var(--blue);
-      overflow-wrap: anywhere;
-    }
-
+  @layer journeys {
     :root {
-      --background: Canvas;
-      --ring: Highlight;
-      --foreground: light-dark(rgb(32 34 39), rgb(236 236 239));
-      --muted-foreground: light-dark(rgb(96 101 112), rgb(189 189 196));
-      --chart-1: light-dark(rgb(22 93 135), rgb(130 207 255));
-      --font-sans: system-ui;
-      --radius: 16px;
-      --ink: var(--foreground);
-      --dim: var(
-        --muted-foreground,
-        light-dark(rgb(96 101 112), rgb(189 189 196))
-      );
-      --wash: color-mix(in srgb, var(--foreground) 6%, transparent);
-      --blue: var(--chart-1);
-      font: 15px / 1.45 var(--font-sans);
+      --heat: 0%;
+      --ink: light-dark(rgb(32, 37, 31), rgb(242, 238, 230));
+      --dim: light-dark(rgb(98, 107, 99), rgb(189, 196, 187));
+      --accent: light-dark(rgb(17, 100, 81), rgb(145, 222, 191));
+      --line: color-mix(in srgb, var(--ink) 14%, transparent);
+      --tint: color-mix(in srgb, var(--accent) 8%, transparent);
+      font: 15px / 1.5 system-ui;
+      color: var(--ink);
       color-scheme: light dark;
     }
     * {
       box-sizing: border-box;
     }
     body {
-      max-inline-size: 850px;
+      max-inline-size: 1160px;
+      padding-block: 24px;
       margin-block: 0;
       margin-inline: auto;
-      color: var(--ink);
     }
     button,
     input {
@@ -54,414 +38,722 @@
     }
     button {
       padding: 0;
+      text-align: start;
+    }
+    a {
+      color: var(--accent);
+      text-underline-offset: 3px;
     }
     header,
-    #search,
-    summary {
+    nav,
+    #stories,
+    footer {
       display: flex;
-      gap: 10px;
+      gap: 14px;
       align-items: center;
+      justify-content: space-between;
     }
     header {
-      justify-content: space-between;
-      margin-block: 0 12px;
-      margin-inline: 0;
+      margin-block-end: 18px;
+    }
+    header b {
+      font:
+        600 26px Georgia,
+        serif;
+      letter-spacing: -1px;
     }
     small,
-    #count {
-      font-size: 13px;
-      color: var(--dim);
-    }
-    button:focus-visible {
-      outline: 2px solid var(--ring);
-      outline-offset: 2px;
-    }
-    button:hover {
-      color: var(--blue);
-    }
-    #stories {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 4px;
-    }
-    #stories button {
-      min-block-size: 44px;
-      padding-block: 0;
-      padding-inline: 13px;
-      font-size: 14px;
-      font-weight: 500;
-      border-radius: 24px;
-    }
-    #stories button[aria-pressed="true"] {
-      color: var(--background);
-      background: var(--ink);
-    }
-    input {
-      inline-size: 100%;
-      min-inline-size: 0;
-      padding-block: 12px;
-      padding-inline: 16px;
-      font-size: 16px;
-      background: var(--wash);
-      border-radius: 24px;
-    }
-    #search {
-      margin-block-end: 9px;
-    }
-    #search button {
-      min-block-size: 44px;
-      padding-block: 0;
-      padding-inline: 8px;
-      font-size: 14px;
-      white-space: nowrap;
-    }
-    #search span {
-      font-variant-numeric: tabular-nums;
-      white-space: nowrap;
-    }
-    summary {
-      min-block-size: 49px;
-      font-size: 17px;
-      font-weight: 560;
-      letter-spacing: -0.4px;
-      list-style: none;
-    }
-    summary::-webkit-details-marker {
-      display: none;
-    }
-    summary:after {
-      font-size: 22px;
-      font-weight: 400;
-      line-height: 1;
-      color: var(--dim);
-      content: "›";
-    }
-    details[open] > summary:after {
-      transform: rotate(90deg);
-    }
-    summary small {
-      margin-inline-start: auto;
-      font-weight: 400;
-      font-variant-numeric: tabular-nums;
-      letter-spacing: 0;
-    }
-    [data-journeys] {
-      padding-inline-start: 24px;
-    }
-    [data-journeys] summary {
-      justify-content: space-between;
-      min-block-size: 44px;
-      font-size: 15px;
-      font-weight: 450;
-      letter-spacing: 0;
-    }
-    summary:focus-visible,
-    input:focus-visible {
-      outline: 2px solid var(--ring);
-      outline-offset: 2px;
-    }
-    summary:hover {
-      color: var(--blue);
-    }
-    [data-journeys] details[open] > summary {
-      font-weight: 600;
-      color: var(--blue);
-    }
-    h3 {
-      margin-block: 13px 2px;
-      margin-inline: 0;
-      font-size: 13px;
-      font-weight: 550;
-      color: var(--dim);
-    }
-    [data-evidence] {
-      padding: 16px;
-      margin-block: 4px 10px;
-      margin-inline: 0;
-      font-size: 14px;
-      background: var(--wash);
-      border-radius: var(--radius);
-    }
-    [data-evidence] p {
-      margin-block: 3px;
-      margin-inline: 0;
-    }
-    [data-evidence] p + p {
-      color: var(--dim);
-    }
-    [data-evidence] article + article {
-      margin-block-start: 14px;
-    }
-    [data-evidence] small {
-      display: block;
-      margin-block-end: 8px;
-    }
     footer {
-      margin-block: 16px 4px;
-      margin-inline: 0;
       font-size: 12px;
       color: var(--dim);
     }
-    #groups {
-      max-block-size: 540px;
-      padding: 3px;
+    nav {
+      gap: 5px;
+    }
+    nav button {
+      padding-block: 7px;
+      padding-inline: 13px;
+      font-size: 13px;
+      border-radius: 20px;
+    }
+    nav [aria-pressed="true"] {
+      color: Canvas;
+      background: var(--ink);
+    }
+    #stories {
+      gap: 10px;
+      padding-block: 16px;
+      border-block: 1px solid var(--line);
+    }
+    #stories button {
+      display: grid;
+      flex: 1;
+      gap: 3px;
+      font-size: 15px;
+      font-weight: 550;
+    }
+    #stories [aria-current="true"] {
+      background: var(--tint);
+      border-radius: 10px;
+      box-shadow: 0 0 0 7px var(--tint);
+    }
+
+    #stories small,
+    [data-eyebrow],
+    h2 {
+      font: 600 11px system-ui;
+      color: var(--accent);
+      text-transform: uppercase;
+      letter-spacing: 1.4px;
+    }
+    #stories i {
+      margin-inline-end: 5%;
+      color: var(--dim);
+    }
+    main {
+      display: grid;
+      grid-template-columns: minmax(225px, 29%) 1fr;
+      gap: 4%;
+      margin-block: 24px;
+    }
+    aside {
+      min-inline-size: 0;
+      padding-inline-end: 16px;
+      border-inline-end: 1px solid var(--line);
+    }
+    input {
+      inline-size: 100%;
+      padding-block: 11px;
+      padding-inline: 14px;
+      font-size: 14px;
+      background: var(--tint);
+      border-radius: 9px;
+    }
+    #index {
+      max-block-size: 590px;
       overflow: auto;
       @supports (scrollbar-width: thin) {
         scrollbar-width: thin;
       }
     }
-    svg {
-      flex-shrink: 0;
-      inline-size: 20px;
-      block-size: 20px;
-      fill: none;
-      stroke: currentColor;
-      stroke-width: 1.65;
-      stroke-linecap: round;
-      stroke-linejoin: round;
+    #count {
+      display: block;
+      margin-block: 13px 6px;
     }
-    #path {
-      display: grid;
-      grid-template-columns: repeat(3, 1fr);
-      gap: 12px;
-      padding: 16px;
-      margin-block-end: 18px;
-      background: var(--wash);
-      border-radius: var(--radius);
+    summary {
+      padding-block: 10px;
+      font-size: 14px;
+      font-weight: 600;
     }
-    #path button {
-      display: flex;
-      flex-direction: column;
-      gap: 7px;
-      font-weight: 550;
-      line-height: 1.35;
-      text-align: start;
+    summary span {
+      float: inline-end;
+      font-weight: 400;
+      color: var(--dim);
     }
-    #path small {
-      display: flex;
-      gap: 8px;
-      align-items: center;
+    aside #index button {
+      display: block;
       inline-size: 100%;
+      padding-block: 9px;
+      padding-inline: 10px;
+      font-size: 13px;
+      border-radius: 8px;
+    }
+    aside button[aria-current="true"] {
+      font-weight: 600;
+      color: var(--accent);
+      background: var(--tint);
+    }
+    aside h3 {
+      margin-block: 10px 2px;
+      margin-inline: 10px 0;
+      font-size: 12px;
       font-weight: 500;
+      color: var(--dim);
     }
-    #path small:before {
-      inline-size: 8px;
-      block-size: 8px;
+    article {
+      min-inline-size: 0;
+    }
+    h1 {
+      margin-block: 10px 12px;
+      margin-inline: 0;
+      font:
+        normal clamp(28px, 3vw, 42px) / 1.1 Georgia,
+        serif;
+      letter-spacing: -0.035em;
+    }
+    p {
+      margin-block: 0 12px;
+      margin-inline: 0;
+    }
+    #split {
+      display: grid;
+      grid-template-columns: 1fr 1.5fr;
+      gap: 6%;
+      margin-block: 24px;
+    }
+    h2 {
+      margin-block: 0 18px;
+      margin-inline: 0;
+    }
+    ol {
+      padding: 0;
+      margin: 0;
+      list-style: none;
+      counter-reset: step;
+    }
+    li {
+      position: relative;
+      min-block-size: 48px;
+      padding-block: 0 18px;
+      padding-inline: 38px 0;
+      font-size: 14px;
+      counter-increment: step;
+    }
+    li:before {
+      position: absolute;
+      inset-inline-start: 0;
+      display: grid;
+      place-items: center;
+      inline-size: 25px;
+      block-size: 25px;
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--accent);
+      content: counter(step);
+      background: var(--tint);
+      border-radius: 50%;
+    }
+    li:not(:last-child):after {
+      position: absolute;
+      inset-block: 26px 1px;
+      inset-inline: 12px auto;
       content: "";
-      background: var(--blue);
-      border-radius: 10px;
+      border-inline-start: 1px solid var(--line);
     }
-    #path button:not(:last-child) small:after {
-      flex: 1;
-      font-size: 15px;
-      text-align: end;
-      content: "⟶";
+    section b {
+      font-size: 14px;
     }
-    @media (max-width: 530px) {
-      header {
+    section p {
+      margin-block: 3px 14px;
+      font-size: 14px;
+      color: var(--dim);
+    }
+    article details,
+    footer {
+      border-block-start: 1px solid var(--line);
+    }
+    article details a {
+      display: block;
+      padding-block: 5px;
+      font-size: 13px;
+      overflow-wrap: anywhere;
+    }
+    footer {
+      padding-block-start: 12px;
+    }
+    #links {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 16px;
+      margin-block-start: 12px;
+      font-size: 13px;
+    }
+    #stories button:hover {
+      text-decoration: underline;
+    }
+    #index button:hover,
+    summary:hover {
+      color: var(--accent);
+    }
+    #jump {
+      display: none;
+    }
+    @media (max-width: 850px) {
+      #split {
+        grid-template-columns: 1fr;
+        gap: 12px;
+      }
+      #stories i {
+        margin: 0;
+      }
+      body {
+        padding-block: 12px;
+      }
+    }
+    @media (max-width: 640px) {
+      main {
         display: block;
       }
-      header > small {
-        display: none;
+      aside {
+        padding: 0;
+        border: none;
       }
-      #search button {
-        font-size: 13px;
+      #index {
+        max-block-size: 200px;
+      }
+      header {
+        flex-direction: column;
+        gap: 10px;
+        align-items: start;
+      }
+      nav button {
+        padding-block: 7px;
+        padding-inline: 10px;
+      }
+      #stories {
+        align-items: start;
+      }
+      #stories small {
+        font-size: 9px;
       }
       #stories button {
-        padding-block: 0;
-        padding-inline: 10px;
         font-size: 13px;
       }
-      #path {
-        display: flex;
-        flex-direction: column;
-        gap: 6px;
-        padding: 12px;
+      article {
+        padding-block-start: 14px;
+        margin-block-start: 24px;
+        border-block-start: 1px solid var(--line);
       }
-      #path button {
-        display: grid;
-        grid-template-columns: 87px auto;
-        align-items: center;
-        min-block-size: 44px;
-        font-size: 14px;
-      }
-      #path button small:after {
-        display: none;
-      }
-      summary {
-        font-size: 15px;
-      }
-      [data-journeys] {
-        padding-inline-start: 12px;
-      }
-      summary small {
+      #jump {
+        display: inline-block;
+        margin-block-end: 12px;
         font-size: 12px;
+        color: var(--accent);
       }
-      #search {
-        gap: 4px;
+      footer {
+        flex-wrap: wrap;
       }
-      input {
-        padding-block: 11px;
-        padding-inline: 12px;
-      }
+    }
+  }
+  @layer journeys {
+    #stories[hidden],
+    #examples[hidden],
+    [hidden] {
+      display: none;
+    }
+    #view {
+      display: flex;
+      gap: 24px;
+      margin-block: 12px;
+    }
+    #view button,
+    #view summary {
+      padding-block: 8px;
+      font-size: 14px;
+      font-weight: 600;
+      color: var(--dim);
+      border-block-end: 2px solid transparent;
+    }
+    #view details {
+      max-inline-size: 34ch;
+      margin-inline-start: auto;
+      font-size: 14px;
+    }
+    #view summary {
+      cursor: pointer;
+    }
+    #view [aria-pressed="true"] {
+      color: var(--accent);
+      border-color: currentColor;
+    }
+    #grid {
+      overflow-x: auto;
+    }
+    table {
+      inline-size: 100%;
+      font-size: 13px;
+      border-spacing: 5px;
+    }
+    th {
+      font-weight: 500;
+      text-align: start;
+    }
+    thead th {
+      max-inline-size: 95px;
+      font-size: 12px;
+      text-align: center;
+    }
+    td {
+      text-align: center;
+      background: var(--tint);
+      border-radius: 6px;
+    }
+    #matrix td button {
+      display: block;
+      inline-size: 100%;
+      min-block-size: 34px;
+      text-align: center;
+      background: color-mix(
+        in srgb,
+        var(--accent) var(--heat, 0%),
+        transparent
+      );
+      border-radius: 6px;
+    }
+    #matrix td button:hover,
+    #matrix td [aria-pressed="true"] {
+      color: var(--ink);
+      outline: 2px solid var(--accent);
+    }
+    #results {
+      padding-block: 16px;
+    }
+    #matrix #results button {
+      display: block;
+      padding-block: 6px;
+      font-size: 14px;
+      color: var(--accent);
+    }
+    #matrix input {
+      inline-size: auto;
+    }
+    #matrix #results a {
+      display: block;
+      padding-block: 3px;
+      font-size: 13px;
+      overflow-wrap: anywhere;
+    }
+    #matrix #results div {
+      padding-block: 8px;
+      border-block-start: 1px solid var(--line);
+    }
+    #matrix h1 {
+      font-size: 32px;
+    }
+    #matrix p {
+      font-size: 14px;
+      color: var(--dim);
+    }
+    #matrix th:first-child {
+      min-inline-size: 132px;
     }
   }
   </style>
   <header>
-    <div id="stories"></div>
-    <small>Select a step to explore</small>
+    <b>Life <span aria-hidden="true">/</span> Journeys</b>
+    <nav aria-label="Examples" id="examples"></nav>
   </header>
-  <section id="path"></section>
-  <div id="search">
-    <input
-      aria-label="Search journeys and examples"
-      id="q"
-      placeholder="Find a journey"
-      type="search"
-    ><span aria-live="polite" id="count"></span
-    ><button id="reset" type="button">Reset</button>
+  <p>
+    Life collects your history, lets you check what happened and helps you act
+    on it.
+  </p>
+  <div id="view">
+    <button aria-pressed="true" id="browse" type="button">Journeys</button
+    ><button aria-pressed="false" id="structure" type="button">
+      Domains × code
+    </button>
+    <details>
+      <summary>Native graphs</summary>
+      In Finder, double-click <code>tools/product-map.command</code> in the Life
+      folder. Choose Domain for journeys or Structural → Learn → Start Tour for
+      code. Search for a journey ID such as LIFE-J001.
+    </details>
   </div>
-  <main id="groups"></main>
+  <section hidden id="matrix">
+    <h1>Where each journey lives</h1>
+    <p>
+      Choose a number to see the journeys and files in that layer. A journey can
+      span several layers. A blank means no link is recorded.
+    </p>
+    <label
+      ><input id="checks" type="checkbox"> Show related checks instead of
+      implementation</label
+    >
+    <div id="grid"></div>
+    <div aria-live="polite" id="results"></div>
+  </section>
+  <div id="stories"></div>
+  <main id="reader">
+    <aside>
+      <input
+        aria-label="Find a goal, ID or file"
+        id="q"
+        placeholder="Find a goal, ID or file"
+        type="search"
+      ><small aria-live="polite" id="count"></small>
+      <div id="index"></div>
+    </aside>
+    <article id="detail" tabindex="-1"></article>
+  </main>
   <footer>
-    Scenarios describe expected behavior. Linked checks don’t certify this
-    build.
+    <span>Expected behavior · No live test results</span
+    ><span id="revision"></span>
   </footer>
   <script>
   "use strict";
   const data = "PRODUCT_DATA";
-  const base = "https://github.com/eric-edouard/life/blob/REVISION/";
-  const total = data.reduce((n, [, rows]) => n + rows.length, 0);
-  const link = (path, title) =>
-    `<a target="_blank" rel="noopener" href="${base}${encodeURI(path).replaceAll('"', "%22")}">${esc(title)}</a>`;
-  const fileLinks = (paths) => paths.map((path) => link(path, path)).join("");
-  const evidence = (sources, tests, history, side) =>
-    `<h3>Implementation</h3>${fileLinks(sources)}<h3>Related checks</h3>${fileLinks(tests) || "None linked."}<p>${esc(history || "No historical run linked.")}</p>${link(side, "View evidence notes ↗")}`;
+  const components = "COMPONENT_DATA";
+  const layerNames = "LAYER_DATA";
+  const rev = "REVISION";
+  const base =
+    location.protocol === "file:"
+      ? "../"
+      : `https://github.com/eric-edouard/life/blob/${rev}/`;
+  const $ = (id) => document.querySelector(`#${id}`);
+  const esc = (s) =>
+    s.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
+  const link = (path, label) =>
+    '<a target="_blank" rel="noopener" href="' +
+    base +
+    encodeURI(path).replaceAll('"', "%22") +
+    '">' +
+    esc(label) +
+    "</a>";
+  const idDigits = 3;
+  const revDigits = 9;
+  const defaultJourney = 25;
+  const spaces = /\s+/u;
+  const code = (i) => `J${String(i).padStart(idDigits, "0")}`;
+  const rows = data.flatMap(([domain, list]) =>
+    list.map((row) => [...row, domain])
+  );
+  const byId = new Map(rows.map((r) => [r[0], r]));
   const stories = [
     [
       "A promise",
       ["J018", "Catch up on audio"],
-      ["J025", "Check the exact words"],
+      ["J025", "Check the words"],
       ["J046", "Add a task"],
     ],
     [
       "A reply",
       ["J022", "Choose chat history"],
-      ["J038", "Find the conversation"],
+      ["J038", "Find the thread"],
       ["J001", "Review and send"],
     ],
     [
       "A meeting",
       ["J033", "Ask Life aloud"],
-      ["J026", "Review who’s involved"],
+      ["J026", "Check who’s involved"],
       ["J047", "Track the appointment"],
     ],
   ];
-  const icons = [
-    "M4 10V6l8-3 8 3v5q0 6-8 10-8-4-8-10z M9 12l2 2 4-5",
-    "M3 10v4m4-8v12m5-15v18m5-15v12m4-8v4",
-    "M3 5q5-2 9 1 4-3 9-1v14q-5-2-9 1-4-3-9-1z M12 6v14",
-    "M5 4h14q2 0 2 2v9q0 2-2 2h-8l-6 4v-4q-2 0-2-2V6q0-2 2-2z M9 9a3 3 0 1 1 4 3l-1 1m0 2v.1",
-    "M3 10l18-7-6 18-4-8z M11 13L21 3",
-    "M20 12a9 9 0 1 1-6-8 M8 11l4 4 9-10",
-    "M4 10a8 8 0 1 1 2 8 M4 4v6h6 M12 8v5l3 2",
-  ];
-  const $ = (id) => document.querySelector(`#${id}`);
-  const q = $("q");
-  const groups = $("groups");
-  const esc = (s) => s.replaceAll("&", "&amp;").replaceAll("<", "&lt;");
-  const idWidth = 3;
-  const code = (i) => `J${String(i).padStart(idWidth, "0")}`;
-  const punctuation = /[.!?]$/u;
-  const spaces = /\s+/u;
-  const scrollOffset = 90;
-  const example = ([label, then]) =>
-    `<article><strong>${esc(label)}</strong><p>${esc(then)}${punctuation.test(then) ? "" : "."}</p></article>`;
-  const journey = (
-    [i, , title, examples, rule, sources, tests, history, side],
-    pick
-  ) =>
-    `<details id="${code(i)}" ${pick === i ? "open" : ""}><summary>${esc(title)}</summary><div data-evidence><small>${code(i)}</small><p>${esc(rule.replace(" SHALL ", " will "))}</p>${examples.map(example).join("")}${evidence(sources, tests, history, side)}</div></details>`;
-  const isSearchMatch = (
-    [i, capability, title, examples, rule, sources, tests],
-    domain,
-    terms
-  ) => {
-    const text = [
-      domain,
-      capability,
-      title,
-      rule,
-      ...sources,
-      ...tests,
-      examples.flat().join(" "),
-      `LIFE-${code(i)}`,
-    ]
-      .join(" ")
-      .toLowerCase();
-    return terms.every((term) => text.includes(term));
+  const view = (matrix) => {
+    $("browse").setAttribute("aria-pressed", String(!matrix));
+    $("structure").setAttribute("aria-pressed", String(matrix));
+    $("matrix").hidden = !matrix;
+    $("reader").hidden = matrix;
+    $("stories").hidden = matrix;
+    $("examples").hidden = matrix;
   };
-  const renderDomain = ([domain, rows], index, pick) => {
-    const open = q.value.trim() || rows.some(([id]) => id === pick);
-    const capabilities = [...new Set(rows.map(([, name]) => name))];
-    const content = capabilities
-      .map(
-        (name) =>
-          `<h3>${esc(name)}</h3>${rows
-            .filter(([, c]) => c === name)
-            .map((row) => journey(row, pick))
-            .join("")}`
-      )
-      .join("");
-    return `<details ${open ? "open" : ""}><summary><svg viewBox="0 0 24 24"><path d="${icons[index]}"/></svg>${esc(domain)}<small>${rows.length}</small></summary><div data-journeys>${content}</div></details>`;
+  $("browse").onclick = () => view(false);
+  $("structure").onclick = () => view(true);
+  let checksOnly = false;
+  const sourcesOf = ([, , , , , sources, tests]) =>
+    checksOnly ? tests : sources;
+  const related = (layer, d) =>
+    data[d][1].filter((r) =>
+      sourcesOf(r).some((path) => layerNames[path] === components[layer][0])
+    );
+  const heatScale = 38;
+  const cell = (i, d) => {
+    const n = related(i, d).length;
+    const heat = Math.round(heatScale * Math.sqrt(n / data[d][1].length));
+    const label = esc(`${components[i][0]} · ${data[d][0]} · ${n}`);
+    return n > 0
+      ? `<td><button data-cell="${i},${d}" title="${label}" aria-label="${label}" style="--heat:${heat}%" onclick="showCell(${i},${d})">${n}</button></td>`
+      : "<td></td>";
   };
-  const render = (pick = 0) => {
-    let n = 0;
-    const terms = q.value.toLowerCase().trim().split(spaces);
-    groups.innerHTML =
-      data
-        .map(([domain, rows], index) => {
-          const filtered = rows.filter((row) =>
-            isSearchMatch(row, domain, terms)
-          );
-          n += filtered.length;
-          return filtered.length > 0
-            ? renderDomain([domain, filtered], index, pick)
-            : "";
-        })
-        .join("") || "<p>No matches. Try “voice”, “reply” or “backup”.</p>";
-    $("count").textContent = `${n} of ${total}`;
-    groups.scrollTop = 0;
-    const selected = pick && $(code(pick));
-    if (selected) {
-      groups.scrollTop +=
-        selected.getBoundingClientRect().top -
-        groups.getBoundingClientRect().top -
-        scrollOffset;
+  const gridRow = ([name], i) =>
+    data.some((_, d) => related(i, d).length > 0)
+      ? `<tr><th scope="row">${esc(name)}</th>${data.map((_, d) => cell(i, d)).join("")}</tr>`
+      : "";
+  const column = ([d]) => `<th scope="col">${esc(d)}</th>`;
+  const renderGrid = () => {
+    $("grid").innerHTML =
+      `<table><thead><tr><th scope="col">Code layer</th>${data.map(column).join("")}</tr></thead><tbody>${components.map(gridRow).join("")}</tbody></table>`;
+    $("results").innerHTML = "";
+  };
+  $("checks").onchange = (e) => {
+    checksOnly = e.target.checked;
+    renderGrid();
+  };
+  renderGrid();
+  const resultRow = (row, name) => {
+    const [id, , title] = row;
+    const matches = sourcesOf(row).filter((p) => layerNames[p] === name);
+    return `<div><button onclick="selectJourney(${id})">${code(id)} · ${esc(title)} ↗</button>${matches.map((p) => link(p, p)).join("")}</div>`;
+  };
+  globalThis.showCell = (i, d) => {
+    for (const button of document.querySelectorAll("[data-cell]")) {
+      button.setAttribute(
+        "aria-pressed",
+        String(button.dataset.cell === `${i},${d}`)
+      );
     }
+    const [name, purpose, count] = components[i];
+    const buttons = related(i, d).map((row) => resultRow(row, name));
+    $("results").innerHTML =
+      `<b>${esc(name)} · ${esc(data[d][0])}</b><p>${esc(purpose)} ${count} files in this layer of the graph.</p>${buttons.join("")}`;
+    $("results").firstElementChild.scrollIntoView({ block: "nearest" });
   };
-  const stages = ["Capture", "Memory", "Action"];
+  const q = $("q");
+  let current = Number(location.hash.slice(2)) || defaultJourney;
+  if (!byId.has(current)) {
+    current = defaultJourney;
+  }
+  let selectedStory = 0;
   const story = (k) => {
-    $("stories").innerHTML = stories
+    selectedStory = k;
+    $("examples").innerHTML = stories
       .map(
-        ([title], i) =>
-          `<button aria-pressed="${k === i}" onclick="story(${i})">${title}</button>`
+        ([name], i) =>
+          `<button aria-pressed="${i === k}" onclick="story(${i});selectJourney(Number(stories[${i}][1][0].slice(1)))">${name}</button>`
       )
       .join("");
-    $("path").innerHTML = stories[k]
+    $("stories").innerHTML = stories[k]
       .slice(1)
       .map(
         ([id, title], i) =>
-          `<button onclick="q.value='';render(${Number(id.slice(1))})" title="Open ${id}"><small>${stages[i]}</small>${title}</button>`
+          `<button aria-current="${code(current) === id}" onclick="selectJourney(${Number(id.slice(1))})"><small>${["Capture", "Memory", "Action"][i]} · ${id}</small>${title}</button>`
+      )
+      .join("<i>→</i>");
+  };
+  globalThis.selectJourney = (id) => {
+    view(false);
+    q.value = "";
+    current = id;
+    render();
+    location.hash = code(id);
+    if (matchMedia("(max-width:640px)").matches) {
+      $("detail").scrollIntoView({ block: "start" });
+    }
+  };
+  const fileLink = (p) => link(p, `${layerNames[p]} · ${p}`);
+  const files = (title, paths) =>
+    `<details><summary>${title} <span>${paths.length}</span></summary>${paths.map(fileLink).join("") || "None linked."}</details>`;
+  const missingGroup = (i) =>
+    i === 1
+      ? "<h2>Limits & recovery</h2><p>No separate recovery scenario documented.</p>"
+      : "";
+  const caseGroups = (cases) => {
+    const groups = [[], []];
+    for (const [when, then, exception] of cases) {
+      groups[Number(exception)].push(`<b>${esc(when)}</b><p>${esc(then)}</p>`);
+    }
+    return ["What happens when…", "Limits & recovery"]
+      .map((name, i) =>
+        groups[i].length > 0
+          ? `<h2>${name}</h2>${groups[i].join("")}`
+          : missingGroup(i)
       )
       .join("");
   };
-  q.oninput = () => render();
-  $("reset").onclick = () => {
-    q.value = "";
-    render();
-    story(0);
+  const detail = ([
+    id,
+    cap,
+    title,
+    cases,
+    rule,
+    sources,
+    tests,
+    history,
+    side,
+    steps,
+    slug,
+    methods,
+    domain,
+  ]) => {
+    const spec = `openspec/specs/${slug}/spec.md`;
+    $("detail").innerHTML =
+      `<button id="jump" onclick="q.focus();q.scrollIntoView()">↑ All journeys</button><div data-eyebrow>${code(id)} · ${esc(domain)} / ${esc(cap)}</div><h1>${esc(title)}</h1><p>${esc(rule.replace(" SHALL ", " will "))}</p>
+ <div id="split"><section><h2>Example path</h2><ol>${steps.map((step) => `<li>${esc(step)}</li>`).join("")}</ol></section>
+ <section>${caseGroups(cases)}</section></div>
+ ${files("Implementation", sources)}${files("Related checks", tests)}
+ ${methods.length > 0 ? `<small>iOS examples · ${methods.join(", ")}</small><br>` : ""}
+ <small>${esc(history || "No historical run linked.")}</small>
+ <div id="links">${link(
+   spec +
+     "#requirement-life-" +
+     code(id).toLowerCase() +
+     "-" +
+     title
+       .toLowerCase()
+       .replace(/[^a-z0-9 -]/gu, "")
+       .replaceAll(" ", "-"),
+   "OpenSpec ↗"
+ )}${link(side, "Evidence notes ↗")}</div>`;
   };
-  story(0);
+  const search = () => {
+    const terms = q.value.toLowerCase().trim().split(spaces);
+    return rows.filter((r) =>
+      terms.every((t) =>
+        `LIFE-${code(r[0])} ${r.flat(Number.POSITIVE_INFINITY).join(" ")}`
+          .toLowerCase()
+          .includes(t)
+      )
+    );
+  };
+  const render = () => {
+    const matches = search();
+    $("count").textContent = `${matches.length} of ${rows.length} journeys`;
+    if (matches.length === 0) {
+      $("index").innerHTML = "";
+      $("detail").textContent = "No matches. Try “audio”, “reply” or “J025”.";
+      return;
+    }
+    if (matches.every((r) => r[0] !== current)) {
+      [[current]] = matches;
+    }
+    showMatches(matches);
+  };
+  const showMatches = (matches) => {
+    drawIndex(matches);
+    story(selectedStory);
+    detail(byId.get(current));
+    reveal();
+  };
+  const drawIndex = (matches) => {
+    $("index").innerHTML = data
+      .map(([d]) => {
+        const group = matches.filter((r) => r.at(-1) === d);
+        if (group.length === 0) {
+          return "";
+        }
+        let cap = "";
+        return `<details ${q.value || group.some((r) => r[0] === current) ? "open" : ""}><summary>${esc(d)} <span>${group.length}</span></summary>${group
+          .map(([id, c, t]) => {
+            const label = cap === c ? "" : `<h3>${esc(c)}</h3>`;
+            cap = c;
+            return (
+              label +
+              `<button aria-current="${id === current}" onclick="selectJourney(${id})">${esc(t)}</button>`
+            );
+          })
+          .join("")}</details>`;
+      })
+      .join("");
+  };
+  const reveal = () => {
+    const active = $("index").querySelector('[aria-current="true"]');
+    const panel = $("index");
+    panel.scrollTop = 0;
+    if (
+      active.getBoundingClientRect().bottom >
+      panel.getBoundingClientRect().bottom
+    ) {
+      panel.scrollTop =
+        active.getBoundingClientRect().top -
+        panel.getBoundingClientRect().top -
+        panel.clientHeight / 2;
+    }
+  };
+  q.oninput = render;
+  globalThis.onhashchange = () => {
+    const id = Number(location.hash.slice(2));
+    if (byId.has(id) && id !== current) {
+      current = id;
+      q.value = "";
+      render();
+    }
+  };
+  $("revision").textContent = `Source revision ${rev.slice(0, revDigits)}`;
+  story(
+    Math.max(
+      0,
+      stories.findIndex((s) => s.slice(1).some(([id]) => id === code(current)))
+    )
+  );
   render();
   </script>
 </html>

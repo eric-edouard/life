@@ -29,6 +29,11 @@ Capability: Recall
 - **WHEN** the answer cites a web page
 - **THEN** Life will offer the linked source.
 
+#### Scenario: Limit · Conversation summaries are unavailable
+
+- **WHEN** the search cannot read conversation summaries
+- **THEN** Life will say that summaries are unavailable so the owner knows the results are incomplete.
+
 ### Requirement: LIFE-J026 Review people, places and the matters they relate to
 
 Life SHALL open the person, place or matter named by a reference.
@@ -101,7 +106,7 @@ Capability: Daily review
 - **WHEN** an episode changes
 - **THEN** Life will update its corresponding past calendar entry.
 
-#### Scenario: An unrelated calendar event lacks Life’s identifying metadata
+#### Scenario: Limit · An unrelated calendar event lacks Life’s identifying metadata
 
 - **WHEN** an unrelated calendar event lacks Life’s identifying metadata
 - **THEN** Life will leave it untouched.
@@ -137,7 +142,7 @@ Capability: Corrections
 - **WHEN** the owner selects records or words to remove
 - **THEN** Life will preview affected material without writing a deletion.
 
-#### Scenario: The confirmed selection differs
+#### Scenario: Limit · The confirmed selection differs
 
 - **WHEN** the confirmed selection differs
 - **THEN** Life will preview it again instead of applying the previous confirmation.
@@ -160,12 +165,12 @@ Capability: Corrections
 - **WHEN** the owner selects a person on an identity question
 - **THEN** Life will answer with that person.
 
-#### Scenario: The owner taps Skip on the phone
+#### Scenario: Limit · The owner taps Skip on the phone
 
 - **WHEN** the owner taps Skip on the phone
 - **THEN** Life will move on without answering.
 
-#### Scenario: The owner explicitly dismisses Life’s own identity question
+#### Scenario: Limit · The owner explicitly dismisses Life’s own identity question
 
 - **WHEN** the owner explicitly dismisses Life’s own identity question
 - **THEN** Life will suppress that question by reference without extending dismissal to an agent’s card.
@@ -183,7 +188,7 @@ Capability: Corrections
 - **WHEN** the owner requests a change to a person, project or area
 - **THEN** Life will apply only the requested valid change.
 
-#### Scenario: The change would make the directory inconsistent
+#### Scenario: Limit · The change would make the directory inconsistent
 
 - **WHEN** the change would make the directory inconsistent
 - **THEN** Life will refuse it without changing the directory.

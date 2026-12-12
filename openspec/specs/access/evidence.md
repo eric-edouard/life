@@ -22,6 +22,8 @@ Related tests: [OnboardingFlowMachineTests.swift](../../../apps/ios/Kit/Tests/Li
 
 Historical run: [Related files on 118a861c3](../../../docs/research/2026-12-12-product-discovery/verification.md) · `PairingTest.kt`.
 
+iOS examples: `testPairByLink`, `testBadPairingKeepsTheOld`, `testNoTabBarUntilPaired`.
+
 ## LIFE-J009
 
 Connect an assistant or withdraw its access
@@ -32,13 +34,19 @@ Related tests: [pairing-tools.test.ts](../../../apps/server/src/host/http/tools/
 
 Historical run: [Related files on 118a861c3](../../../docs/research/2026-12-12-product-discovery/verification.md) · `pairing-tools.test.ts`.
 
+iOS examples: `testSettingsMacStepAndPairedApp`.
+
 ## LIFE-J010
 
 Choose a remote address and diagnose connectivity
 
-Evidence: [MacReach.swift](../../../apps/ios/Kit/Sources/ServerAPI/MacReach.swift), [DiagnosticsView.swift](../../../apps/ios/Life/Settings/DiagnosticsView.swift), [ConnectionPage.swift](../../../apps/ios/Life/Settings/ConnectionPage.swift), [AddressStep.swift](../../../apps/mac/Sources/LifeApp/SetupSteps/AddressStep.swift), [connect.md](../../../docs/use/connect.md)
+Evidence: [MacReach.swift](../../../apps/ios/Kit/Sources/ServerAPI/MacReach.swift), [DiagnosticsView.swift](../../../apps/ios/Life/Settings/DiagnosticsView.swift), [ConnectionPage.swift](../../../apps/ios/Life/Settings/ConnectionPage.swift), [AddressStep.swift](../../../apps/mac/Sources/LifeApp/SetupSteps/AddressStep.swift)
+
+Guides: [connect.md](../../../docs/use/connect.md)
 
 Related tests: [MacReachTests.swift](../../../apps/ios/Kit/Tests/UploadTests/MacReachTests.swift), [Flows.swift](../../../apps/ios/LifeE2E/Flows.swift)
+
+iOS examples: `testOutOfReachIsATurn`.
 
 ## LIFE-J011
 
@@ -57,6 +65,8 @@ Choose profile details, language and reading preferences
 Evidence: [SettingsRoutes.swift](../../../apps/ios/Kit/Sources/LifeNavigation/Navigation/SettingsRoutes.swift), [StructuredSettingEditor.swift](../../../apps/ios/Life/Settings/StructuredSettingEditor.swift), [PhonePages.swift](../../../apps/ios/Life/Settings/PhonePages.swift), [TextAndSpacingPage.swift](../../../apps/ios/Life/Settings/TextAndSpacingPage.swift), [PhoneSettings.swift](../../../apps/ios/Life/Settings/PhoneSettings.swift)
 
 Related tests: [Flows.swift](../../../apps/ios/LifeE2E/Flows.swift)
+
+iOS examples: `testSettingsChangeOneSetting`.
 
 ## LIFE-J013
 

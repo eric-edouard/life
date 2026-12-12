@@ -133,8 +133,13 @@ Then open Life on your phone, and ask it the first thing: **"What did I do this 
 
 [Browse the journeys on GitHub](openspec/README.md) or explore them in Understand Anything on your computer.
 
-On a Mac, double-click [product-map.command](tools/product-map.command) in Finder in your local checkout.
-From a terminal with Bun and Node.js installed, run this from the repository root.
+After [local setup](openspec/README.md#setup-and-limits), explore the journey guide and its **Domains × code** view on a Mac.
+
+```sh
+./tools/product-map.command --guide
+```
+
+For the native graphs, double-click [product-map.command](tools/product-map.command) in Finder or run this from the repository root.
 
 ```sh
 ./tools/product-map.command

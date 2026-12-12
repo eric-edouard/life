@@ -24,12 +24,12 @@ Capability: Tasks
 - **WHEN** an automatic addition is proposed
 - **THEN** Life will require current permission, a qualifying owner-attributed voice observation and an eligible private list.
 
-#### Scenario: The configured daily allowance is zero or exhausted
+#### Scenario: Limit · The configured daily allowance is zero or exhausted
 
 - **WHEN** the configured daily allowance is zero or exhausted
 - **THEN** Life will decline automatic creation.
 
-#### Scenario: The owner removes an automatically added task
+#### Scenario: Limit · The owner removes an automatically added task
 
 - **WHEN** the owner removes an automatically added task
 - **THEN** Life will suspend automatic additions until permission is renewed.
@@ -52,7 +52,7 @@ Capability: Calendar
 - **WHEN** the owner removes a Life appointment successfully
 - **THEN** Life will suppress recreation during sync until undo.
 
-#### Scenario: Removal fails
+#### Scenario: Limit · Removal fails
 
 - **WHEN** removal fails
 - **THEN** Life will leave the removal unrecorded.
@@ -65,7 +65,7 @@ Capability: Money
 
 [Implementation and checks](evidence.md#life-j048)
 
-#### Scenario: A payment is known only by day
+#### Scenario: Limit · A payment is known only by day
 
 - **WHEN** a payment is known only by day
 - **THEN** Life will show it on that day without an exact time.
@@ -116,7 +116,7 @@ Capability: Delegation
 - **WHEN** the owner hands it back
 - **THEN** Life will make pending eligible events available once.
 
-#### Scenario: The owner attempts to take a closed matter
+#### Scenario: Limit · The owner attempts to take a closed matter
 
 - **WHEN** the owner attempts to take a closed matter
 - **THEN** Life will leave it closed.
@@ -129,7 +129,7 @@ Capability: Delegation
 
 [Implementation and checks](evidence.md#life-j059)
 
-#### Scenario: The owner requests continuation while its turn is running
+#### Scenario: Limit · The owner requests continuation while its turn is running
 
 - **WHEN** the owner requests continuation while its turn is running
 - **THEN** Life will refuse the handoff without opening a second session.
@@ -152,12 +152,12 @@ Capability: Follow-up
 - **WHEN** a matching reply or transcribed voice note arrives
 - **THEN** Life will wake the configured wait without treating the incoming text as instructions.
 
-#### Scenario: A location wait observes a stay that predates the wait
+#### Scenario: Limit · A location wait observes a stay that predates the wait
 
 - **WHEN** a location wait observes a stay that predates the wait
 - **THEN** Life will avoid treating it as a fresh arrival.
 
-#### Scenario: One payment matches both a matter and its agent
+#### Scenario: Limit · One payment matches both a matter and its agent
 
 - **WHEN** one payment matches both a matter and its agent
 - **THEN** Life will wake the matter once.
@@ -175,7 +175,7 @@ Capability: Accountability
 - **WHEN** the owner checks the action log
 - **THEN** Life will show recorded actions separately from pending requests.
 
-#### Scenario: The owner investigates missing information
+#### Scenario: Limit · The owner investigates missing information
 
 - **WHEN** the owner investigates missing information
 - **THEN** Life will offer processing history and recent memory changes.

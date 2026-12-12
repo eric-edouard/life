@@ -12,6 +12,8 @@ Related tests: [Flows.swift](../../../apps/ios/LifeE2E/Flows.swift), [LinkAction
 
 Historical run: [Related files on 118a861c3](../../../docs/research/2026-12-12-product-discovery/verification.md) · `LinkActionTests.swift`, `ThreadModelTest.kt`.
 
+iOS examples: `testColdLaunchLandsOnLife`, `testEachFieldKeepsItsWords`, `testKeyboardAndLongAnswer`, `testTheTabsNeverCoverTheField`.
+
 ## LIFE-J033
 
 Dictate into a field or address Life aloud
@@ -28,6 +30,8 @@ Evidence: [PhraseBlock.swift](../../../apps/ios/Life/Blocks/PhraseBlock.swift)
 
 Related tests: [Flows.swift](../../../apps/ios/LifeE2E/Flows.swift)
 
+iOS examples: `testPhraseFillsItsTurn`.
+
 ## LIFE-J034
 
 Change direction during an answer or rate it afterwards
@@ -37,6 +41,8 @@ Evidence: [AskActionsSection.swift](../../../apps/ios/Life/Items/AskActionsSecti
 Related tests: [worker-steer.test.ts](../../../apps/server/src/desk/wakes/worker-steer.test.ts), [Flows.swift](../../../apps/ios/LifeE2E/Flows.swift)
 
 Historical run: [Related files on 118a861c3](../../../docs/research/2026-12-12-product-discovery/verification.md) · `worker-steer.test.ts`.
+
+iOS examples: `testRateTheAnswer`, `testSteerWhileAnswering`.
 
 ## LIFE-J005
 
@@ -54,11 +60,13 @@ Case notes: [Reconciliation](../../../docs/research/2026-12-12-product-discovery
 
 Answer a current question and reject a superseded one
 
-Evidence: [ThreadScreen.kt](../../../apps/android/app/src/main/kotlin/com/ericedouard/life/ThreadScreen.kt), [LifeAPI.kt](../../../apps/android/app/src/main/kotlin/com/ericedouard/life/connector/LifeAPI.kt), [decision-tools.ts](../../../apps/server/src/host/http/tools/decision-tools.ts)
+Evidence: [answer-decision.ts](../../../apps/server/src/memory/decisions/answer-decision.ts), [ThreadScreen.kt](../../../apps/android/app/src/main/kotlin/com/ericedouard/life/ThreadScreen.kt), [LifeAPI.kt](../../../apps/android/app/src/main/kotlin/com/ericedouard/life/connector/LifeAPI.kt), [decision-tools.ts](../../../apps/server/src/host/http/tools/decision-tools.ts), [LifeAPI.swift](../../../apps/ios/Kit/Sources/LifeTransport/LifeAPI.swift)
 
 Related tests: [answer-stale-revision.test.ts](../../../apps/server/src/host/cards/answer-stale-revision.test.ts), [Flows.swift](../../../apps/ios/LifeE2E/Flows.swift), [decision-tools.test.ts](../../../apps/server/src/host/http/tools/decision-tools.test.ts), [e2e-key-flows.test.ts](../../../scripts/e2e/e2e-key-flows.test.ts)
 
 Case notes: [Reconciliation](../../../docs/research/2026-12-12-product-discovery/reconciliation.md#life-j002).
+
+iOS examples: `testSeveralPicksInOneAnswer`, `testOutdatedWhileOpen`.
 
 ## LIFE-J035
 
@@ -70,14 +78,20 @@ Related tests: [Flows.swift](../../../apps/ios/LifeE2E/Flows.swift), [LifeAction
 
 Historical run: [Related files on 118a861c3](../../../docs/research/2026-12-12-product-discovery/verification.md) · `LifeActionsTests.swift`.
 
+iOS examples: `testAnswerOffline`, `testFlushOnce`, `testFlushAfterOutdated`, `testQueueTiedToItsLife`.
+
 ## LIFE-J036
 
 Put off a card or a matter
 
-Evidence: [memory-correction-tools.ts](../../../apps/server/src/host/http/tools/memory-correction-tools.ts)
+Evidence: [answer-decision.ts](../../../apps/server/src/memory/decisions/answer-decision.ts), [memory-correction-tools.ts](../../../apps/server/src/host/http/tools/memory-correction-tools.ts)
+
+Related tests: [answer-decision-defer.test.ts](../../../apps/server/src/memory/decisions/answer-decision-defer.test.ts)
 
 ## LIFE-J037
 
 Approve a specific paid agent run
 
 Evidence: [decision-apify-run.ts](../../../apps/server/src/host/cards/decision-apify-run.ts)
+
+Related tests: [answer-result-doing.test.ts](../../../apps/server/src/host/cards/answer-result-doing.test.ts)

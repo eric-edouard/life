@@ -1,4 +1,4 @@
-# Life product map and journey coverage [READY]
+# Life product map and journey coverage [IMPLEMENTING]
 
 Created: 2026-12-12
 Updated: 2026-12-12
@@ -14,13 +14,13 @@ Use the result to choose pilot release checks without slowing ordinary developme
 
 ## Current state and restart point
 
-Resume at **maintenance**. The [published inventory](../openspec/README.md) holds 60 journeys
-and 161 scenarios in seven domains. The old 13-area draft at `bfcfede98` remains comparison material.
-Both Understand Anything graphs and the local search page derive from the specs and evidence.
+Resume at **map quality**. Maintenance is paused. The [local inventory](../openspec/README.md) holds 60 journeys
+and 167 scenarios in seven domains. The old 13-area draft at `bfcfede98` remains comparison material.
+The structural view uses source analysis. Journey IDs link it to the domain view and OpenSpec.
 The maintenance plan has been reviewed. No automatic refresh or PR check exists yet. Start with M1 once implementation is authorized.
 
 Keep product mapping read-only on production code.
-The owner authorized substantial token use for mapping and Gemini reviews only. Keep builds in this thread. Use code and synthetic fixtures only.
+The owner authorized substantial token use for mapping and independent Gemini or Astra reviews. Keep builds in this thread. Use code and synthetic fixtures only.
 
 ## Decisions
 
@@ -70,7 +70,21 @@ The owner authorized substantial token use for mapping and Gemini reviews only. 
   Dropped checkout and merge hooks because they affect every worktree and cannot keep old HTML
   copies current. Display the snapshot revision so readers can tell what they opened.
 
-## Automatic maintenance
+- **D13 · 2026-12-12 · Owner.** Reopen publication quality before enforcing maintenance.
+  Keep agreed requirements in OpenSpec. Show typical ordered actions separately from conditions.
+  Derive structural relationships from source. Use stable journey IDs to navigate between views.
+  Check actual rendered views with an independent reviewer and iterate on weaknesses.
+
+- **D14 · 2026-12-12 · Owner.** Isolate mapping until the views are satisfactory. Leave the shared branch,
+  rename work, hooks and PR process alone. Revisit enforcement separately after map review.
+
+## Map quality
+
+- [x] Verify both tools against their upstream workflows and exercise a disposable change.
+- [x] Replace the evidence-only architecture, add process steps and tours, preserve linked checks.
+- [ ] Review rendered views for discovery, flow clarity, traceability and honesty. Fix and recheck.
+
+## Automatic maintenance (paused)
 
 **Success.** Every supported PR and direct push to main gets an assessment of its net effect.
 An internal change can land with zero catalog edits. A user-visible change reaches the smallest
@@ -192,9 +206,28 @@ Scheduled drift review, new E2E checks and release policy remain separate milest
 
 ## Views
 
-Understand Anything groups journeys by domain and orders cases within each journey.
-The local search page adds cross-domain examples, evidence links and historical run details.
-A scenario is an alternative condition, not a mandatory next step.
+OpenSpec holds conditions and outcomes. The path guide gives example actions in order.
+Understand Anything groups the actions by journey. The native domain canvas draws the steps
+as siblings. Use the guide for a linear reading and the matrix for explicit implementation links.
+The source graph uses local parser results, inferred type references and curated service boundaries.
+The guided tour and matrix are starting points for the larger graph.
+
+### Local quality checks
+
+The first independent review found illegible overview labels, isolated phone files, vague evidence
+and a story that opened on its last action. The guide now starts stories at capture, highlights the
+current action, separates recovery cases and names related iOS methods. Native canvas zoom
+remains a viewer limitation. The matrix lets a reader trace the links without zooming.
+
+The second review found missed exceptions, incomplete drill-down and unrelated mobile files.
+Explicit scenario labels now identify limits on 50 journeys. Ten show a gap. Matrix cells list
+the matching files for either implementation or checks. The focused phone layer went from
+475 to 123 files and includes the iOS decision request across the connector boundary.
+
+Exercised a disposable OpenSpec change, validated both graph schemas and all seven current specs,
+selected all 60 journeys and tested the populated matrix cells. The generator refused an unrelated
+graph and a duplicate route in a fixture. No device test results are inferred from these checks.
+No publication, workflow enforcement, hook or merge change is part of this local iteration.
 
 ## Outcome
 

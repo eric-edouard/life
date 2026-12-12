@@ -24,7 +24,7 @@ Capability: Ask
 - **WHEN** the owner returns to a field after switching context
 - **THEN** Life will preserve that field’s words.
 
-#### Scenario: A question fails to go through
+#### Scenario: Limit · A question fails to go through
 
 - **WHEN** a question fails to go through
 - **THEN** Life will show its failure with the available retry.
@@ -42,7 +42,7 @@ Capability: Ask
 - **WHEN** the owner taps the mic to dictate
 - **THEN** Life will show arriving words until the next tap stops dictation.
 
-#### Scenario: The owner holds the mic and releases without arming send
+#### Scenario: Limit · The owner holds the mic and releases without arming send
 
 - **WHEN** the owner holds the mic and releases without arming send
 - **THEN** Life will stop dictation without sending.
@@ -52,7 +52,7 @@ Capability: Ask
 - **WHEN** a recognized owner wake phrase starts a spoken request
 - **THEN** Life will surface the request and its answer or the reason it could not be completed.
 
-#### Scenario: Another identified speaker uses the phrase
+#### Scenario: Limit · Another identified speaker uses the phrase
 
 - **WHEN** another identified speaker uses the phrase
 - **THEN** Life will avoid starting an owner request.
@@ -101,22 +101,22 @@ Capability: Notifications
 
 [Implementation and checks](evidence.md#life-j005)
 
-#### Scenario: A decision alert explicitly names a different pairing at the same address
+#### Scenario: Limit · A decision alert explicitly names a different pairing at the same address
 
 - **WHEN** a decision alert explicitly names a different pairing at the same address
 - **THEN** Life will reject it before reading or answering the card.
 
-#### Scenario: The phone cannot retrieve alert details in time
+#### Scenario: Limit · The phone cannot retrieve alert details in time
 
 - **WHEN** the phone cannot retrieve alert details in time
 - **THEN** Life will keep the generic alert and its destination.
 
-#### Scenario: A chat draft differs from the alert preview
+#### Scenario: Limit · A chat draft differs from the alert preview
 
 - **WHEN** a chat draft differs from the alert preview
 - **THEN** Life will withhold the send and direct the owner to the chat.
 
-#### Scenario: A removal notice names withdrawn cards
+#### Scenario: Limit · A removal notice names withdrawn cards
 
 - **WHEN** a removal notice names withdrawn cards
 - **THEN** Life will clear those notifications silently.
@@ -134,7 +134,7 @@ Capability: Decisions
 - **WHEN** the owner makes several permitted selections
 - **THEN** Life will submit the choices as one answer to that question.
 
-#### Scenario: A replacement supersedes an open proposal
+#### Scenario: Limit · A replacement supersedes an open proposal
 
 - **WHEN** a replacement supersedes an open proposal
 - **THEN** Life will remove obsolete choices and refuse an obsolete guarded action without carrying it out.
@@ -147,17 +147,17 @@ Capability: Decisions
 
 [Implementation and checks](evidence.md#life-j035)
 
-#### Scenario: An eligible answer is submitted offline
+#### Scenario: Limit · An eligible answer is submitted offline
 
 - **WHEN** an eligible answer is submitted offline
 - **THEN** Life will retain it across a restart without sending it while unreachable.
 
-#### Scenario: The original connection returns
+#### Scenario: Limit · The original connection returns
 
 - **WHEN** the original connection returns
 - **THEN** Life will submit a current answer once and drop an obsolete one.
 
-#### Scenario: The phone pairs with a different Life
+#### Scenario: Limit · The phone pairs with a different Life
 
 - **WHEN** the phone pairs with a different Life
 - **THEN** Life will never forward the old queue to it.
@@ -175,7 +175,7 @@ Capability: Decisions
 - **WHEN** the owner selects a supported future return time
 - **THEN** Life will defer the item until that time.
 
-#### Scenario: A matter is deferred until something changes
+#### Scenario: Limit · A matter is deferred until something changes
 
 - **WHEN** a matter is deferred until something changes
 - **THEN** Life will keep it off the active list until a qualifying change.
@@ -193,7 +193,7 @@ Capability: Decisions
 - **WHEN** the owner chooses the paid run option
 - **THEN** Life will start only the specified actor with the shown input and spending limit.
 
-#### Scenario: Starting the run fails
+#### Scenario: Limit · Starting the run fails
 
 - **WHEN** starting the run fails
 - **THEN** Life will record the failure without automatically retrying.

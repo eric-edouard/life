@@ -1,4 +1,6 @@
 import { stdout as output } from "node:process";
+import { sha256Hex } from "../../apps/server/src/core/hash.ts";
+import { buildArchitecture } from "./life-architecture.mjs";
 // Run from the repository root. The two views share the same OpenSpec IDs.
 
 import { execFile } from "node:child_process";
@@ -38,7 +40,7 @@ const project = {
 };
 const graph = () => ({
   version: "1.0.0",
-  project,
+  project: { ...project },
   nodes: [],
   edges: [],
   layers: [],
@@ -47,13 +49,26 @@ const graph = () => ({
 const domain = graph();
 const knowledge = graph();
 const data = [];
-const files = new Set();
+const files = new Map();
 const ids = new Set();
 const requireMap = (ok, where) => {
   if (!ok) {
     throw new Error(`Invalid product map: ${where}`);
   }
 };
+const routes = new Map();
+const lines = (await read("openspec/paths.md"))
+  .split("\n")
+  .filter((line) => line.startsWith("- "));
+for (const line of lines) {
+  const [key, route] = line.slice(2).split(" · ");
+  const steps = route?.split(" → ");
+  requireMap(
+    !routes.has(key) && steps?.length >= 2 && steps.every(Boolean),
+    line
+  );
+  routes.set(key, steps);
+}
 const edge = (g, source, target, { type, label, weight = 1 }) => {
   g.edges.push({
     source,
@@ -113,7 +128,7 @@ for (const { slug, spec, side, specText, notesText } of catalogs) {
   const notes = new Map();
   const rows = [];
   const entities = new Set();
-  const nodeIds = [];
+
   const blocks = notesText.split(/^## /mu).slice(1);
   for (const block of blocks) {
     const [id] = block.split("\n");
@@ -141,66 +156,79 @@ for (const { slug, spec, side, specText, notesText } of catalogs) {
     );
     ids.add(id);
     notes.delete(id);
-    const [rule] = head.match(/^Life SHALL .+$/mu);
+    const [requirement] = head.match(/^Life SHALL .+$/mu);
+    const rule = requirement.replace(" SHALL ", " will ");
     const [, capability] = head.match(/^Capability: (?<capability>.+)/mu);
-    const tags = [slug, capability];
-    entities.add(capability);
-    const flow = node(domain, `flow:${id}`, "flow", {
-      name: title,
-      summary: rule,
-      filePath: spec,
-      tags,
-      domainMeta: {
-        entryPoint: capability,
-        businessRules: [rule],
-      },
-    });
-    edge(domain, root, flow, { type: "contains_flow", label: capability });
-    requireMap(cases.length, id);
-    const examples = cases.map((part, i) => {
+    const key = id.slice("LIFE-".length);
+    const steps = routes.get(key);
+    requireMap(steps, `${id} has no path`);
+    routes.delete(key);
+    const tags = [slug, capability, id];
+    const examples = cases.map((part) => {
       const match = part.trim().match(scenarioPattern);
-      requireMap(match, `${id} scenario ${i + 1}`);
+      requireMap(match, `${id} scenario`);
       const { label, then } = match.groups;
-      const step = node(domain, `step:${id}:${i + 1}`, "step", {
-        name: `Case ${i + 1}: ${label}`,
-        summary: then,
-        filePath: spec,
-        tags,
-        domainMeta: { businessRules: [then] },
-      });
-      edge(domain, flow, step, {
-        type: "flow_step",
-        label: "Alternative scenario",
-        weight: (i + 1) / 10,
-      });
-      return [label, then];
+      return [
+        label.replace("Limit · ", ""),
+        then,
+        label.startsWith("Limit · "),
+      ];
     });
-    const doc = node(knowledge, `document:${id}`, "document", {
-      name: `${id} ${title}`,
-      summary: rule,
-      filePath: spec,
-      tags,
-    });
-    nodeIds.push(doc);
+    entities.add(capability);
     links(note, side);
     const sources = links(note.match(/^Evidence: .+$/mu)?.[0] ?? "", side);
     const tests = links(note.match(/^Related tests: .+$/mu)?.[0] ?? "", side);
     requireMap(sources.length, `${id} has no source`);
+    const methods =
+      note.match(/^iOS examples: (?<names>.+)$/mu)?.[1].match(/test\w+/gu) ??
+      [];
+    const flow = node(domain, `flow:${id}`, "flow", {
+      name: `${key} · ${title}`,
+      summary: rule,
+      filePath: spec,
+      tags,
+      domainMeta: {
+        implementationFiles: sources,
+        testFiles: tests,
+        examples: methods,
+        evidencePath: `${side}#${id.toLowerCase()}`,
+        entryPoint: steps[0],
+        businessRules: [
+          rule,
+          ...examples.map(([when, then]) => `${when}. ${then}`),
+        ],
+      },
+    });
+    edge(domain, root, flow, { type: "contains_flow", label: capability });
+    requireMap(cases.length, id);
+    for (const [i, label] of steps.entries()) {
+      const step = node(domain, `step:${id}:${i + 1}`, "step", {
+        name: label,
+        summary: steps[i + 1] ? `Next · ${steps[i + 1]}` : rule,
+        filePath: spec,
+        domainMeta: {
+          entryPoint: label,
+          businessRules: [rule],
+          journeyId: id,
+          journeyEvidence: `${side}#${id.toLowerCase()}`,
+          nextStep: steps[i + 1],
+        },
+        tags,
+      });
+      edge(domain, flow, step, {
+        type: "flow_step",
+        label: `Step ${i + 1}`,
+        weight: (i + 1) / 10,
+      });
+    }
     for (const path of [...sources, ...tests]) {
-      const file = `file:${path}`;
-      if (!files.has(file)) {
-        files.add(
-          node(knowledge, file, "file", {
-            name: path.split("/").at(-1),
-            summary: path,
-            filePath: path,
-            tags: [],
-          })
-        );
+      if (!files.has(path)) {
+        files.set(path, []);
       }
-      edge(knowledge, doc, file, {
-        type: tests.includes(path) ? "tested_by" : "documents",
-        label: "Related file",
+      files.get(path).push({
+        id,
+        title,
+        role: tests.includes(path) ? "Related test" : "Implementation",
       });
     }
     const history = note.match(/^Historical run: .+$/mu)?.[0];
@@ -216,6 +244,9 @@ for (const { slug, spec, side, specText, notesText } of catalogs) {
         ?.replace(/\[(?<label>[^\]]+)\]\([^)]+\)/u, "$1")
         .replaceAll("`", ""),
       `${side}#${id.toLowerCase()}`,
+      steps,
+      slug,
+      methods,
     ]);
   }
   requireMap(
@@ -224,31 +255,34 @@ for (const { slug, spec, side, specText, notesText } of catalogs) {
   );
   meta.entities = [...entities];
   data.push([name, rows]);
-  knowledge.layers.push({
-    id: `layer:${slug}`,
-    name,
-    description: purpose,
-    nodeIds,
-  });
 }
-knowledge.layers.push({
-  id: "layer:evidence",
-  name: "Evidence",
-  description: "Implementation and related checks",
-  nodeIds: [...files],
-});
+requireMap(routes.size === 0, `unmatched paths ${[...routes.keys()]}`);
 for (const [a, b, reason] of [
-  ["access", "decisions", "Pair a phone to ask Life"],
-  ["capture", "memory", "Check the original words"],
-  ["memory", "commitments", "Turn a promise into a task"],
-  ["decisions", "messaging", "Approve a draft"],
-  ["recovery", "capture", "Recover a recording"],
+  ["access", "decisions", "Ask by phone"],
+  ["access", "capture", "Choose sources"],
+  ["capture", "messaging", "Find a thread"],
+  ["memory", "decisions", "Ask about a result"],
+  ["messaging", "commitments", "Resume on reply"],
+  ["capture", "memory", "Find recorded words"],
+  ["memory", "commitments", "Record a task"],
+  ["decisions", "messaging", "Approve a reply"],
+  ["recovery", "capture", "Restore audio"],
 ]) {
   edge(domain, `domain:${a}`, `domain:${b}`, {
     type: "cross_domain",
     label: reason,
   });
 }
+domain.tour = ["J018", "J025", "J046", "J038", "J042", "J001"].map((key, i) => {
+  const id = `flow:LIFE-${key}`;
+  const flow = domain.nodes.find((n) => n.id === id);
+  return {
+    order: i + 1,
+    title: flow.name,
+    description: flow.summary,
+    nodeIds: [id],
+  };
+});
 const outputs = Object.entries({
   ".ua/domain-graph.json": domain,
   ".ua/knowledge-graph.json": knowledge,
@@ -258,31 +292,73 @@ await Promise.all(
     requireMap(await exists(path), location)
   )
 );
+
+const marker = ".ua/life-graphs.json";
+const owned = (await exists(marker)) ? JSON.parse(await read(marker)) : {};
 await Promise.all(
   outputs.map(async ([path]) => {
     if (!(await exists(path))) {
       return;
     }
-    const prior = JSON.parse(await read(path)).project;
+    const text = await read(path);
+    const prior = JSON.parse(text).project;
     requireMap(
-      prior?.description === description ||
-        (prior?.gitCommitHash === firstMapCommit &&
-          prior.description.startsWith("First-pass product map")),
+      owned[path]
+        ? owned[path] === sha256Hex(text)
+        : prior?.description === description ||
+            (prior?.gitCommitHash === firstMapCommit &&
+              prior.description.startsWith("First-pass product map")),
       `unrelated graph at ${path}`
     );
   })
+);
+const validateGraph = await buildArchitecture(
+  knowledge,
+  files,
+  process.argv.includes("--full")
+);
+for (const [path, g] of outputs) {
+  const v = validateGraph(g);
+  requireMap(
+    v.success && v.issues.length === 0,
+    `${path} ${JSON.stringify(v.issues.slice(0, 2))}`
+  );
+  const keys = new Set(g.nodes.map((n) => n.id));
+  requireMap(
+    keys.size === g.nodes.length &&
+      g.edges.every((e) => keys.has(e.source) && keys.has(e.target)),
+    `${path} references`
+  );
+}
+const layerNames = Object.fromEntries(
+  knowledge.nodes
+    .filter((n) => n.type === "file")
+    .map((n) => [n.filePath, n.tags[0]])
+);
+const layersByPath = Object.fromEntries(
+  [...files.keys()].map((path) => [path, layerNames[path]])
+);
+const componentData = knowledge.layers.map(
+  ({ name, description: purpose, nodeIds }) => [name, purpose, nodeIds.length]
 );
 const html = (await read("scripts/gen/product-map.html"))
   .replace('"PRODUCT_DATA"', () =>
     JSON.stringify(data).replaceAll("<", "\\u003c")
   )
+  .replace('"LAYER_DATA"', () =>
+    JSON.stringify(layersByPath).replaceAll("<", "\\u003c")
+  )
+  .replace('"COMPONENT_DATA"', () => JSON.stringify(componentData))
   .replace("REVISION", gitCommitHash);
 await mkdir(".ua", { recursive: true });
 await Promise.all(
   outputs.map(async ([path, g]) => {
-    await writeFile(path, `${JSON.stringify(g, undefined, 2)}\n`);
+    const text = `${JSON.stringify(g)}\n`;
+    owned[path] = sha256Hex(text);
+    await writeFile(path, text);
   })
 );
+await writeFile(marker, JSON.stringify(owned));
 await writeFile(".ua/product-map.html", html);
 output.write(
   `${ids.size} journeys, ${files.size} linked files. Open .ua/product-map.html\n`
