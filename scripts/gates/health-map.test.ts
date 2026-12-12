@@ -7,6 +7,23 @@ const matches = (patterns: string[]): ((path: string) => boolean) => {
   return (path: string): boolean => globs.some((glob) => glob.match(path));
 };
 
+const invalidSources = (
+  tracked: string[],
+  required: string[],
+  omit: string[] = []
+): string[] => {
+  if (required.length === 0) {
+    return [];
+  }
+  const excluded = matches(map.exclude);
+  const omitted = matches(omit);
+  const eligible = tracked.filter((path) => !omitted(path));
+  return required.filter((pattern) => {
+    const paths = eligible.filter(matches([pattern]));
+    return paths.length === 0 || paths.some(excluded);
+  });
+};
+
 describe("health map", () => {
   it("criteria have tracked evidence after exclusions and explicit rules across chunks", () => {
     const excluded = matches(map.exclude);
@@ -32,6 +49,29 @@ describe("health map", () => {
           ["any", "all", "global"],
           `${criterion.id}.${check.id}`
         ).toContain(check.mode);
+      }
+    }
+  });
+
+  it("required audit sources survive exclusions, including cross-area evidence", () => {
+    const tracked = gitOut(".", ["ls-files", "-z"]).split("\0").filter(Boolean);
+    expect(
+      tracked.filter(
+        (path) => path.startsWith("assets/") && !matches(map.exclude)(path)
+      )
+    ).toStrictEqual(["assets/brand/tokens.css"]);
+    for (const criterion of map.criteria) {
+      const review = criterion.reviewSources;
+      expect(
+        invalidSources(tracked, review?.include ?? [], review?.exclude),
+        criterion.id
+      ).toStrictEqual([]);
+      const checks = criterion.checks ?? [];
+      for (const check of checks) {
+        expect(
+          invalidSources(tracked, check.sources ?? []),
+          `${criterion.id}.${check.id}`
+        ).toStrictEqual([]);
       }
     }
   });

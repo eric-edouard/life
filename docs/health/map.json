@@ -159,7 +159,8 @@
   "exclude": [
     "apps/android/**",
     "apps/design/**",
-    "assets/**",
+    "assets/{fonts,icon,marks,readme}/**",
+    "assets/brand/*.svg",
     ".claude/skills/**",
     "licenses/**",
     "fixtures/**",
@@ -393,7 +394,10 @@
         "scripts/gates/plugin-release.test.ts",
         "scripts/gates/processing-steps.test.ts",
         "apps/server/src/host/commands/add-ons-off.test.ts",
-        "scripts/gates/night-cursors.test.ts"
+        "scripts/gates/night-cursors.test.ts",
+        "apps/server/src/memory/pages/page-format*.ts",
+        "apps/server/src/memory/pages/situations*.ts",
+        "apps/server/src/memory/pages/status-inputs*.ts"
       ],
       "owns": ["personas/", "histories/"]
     },
@@ -960,7 +964,8 @@
             "scripts/gates/surfaces.test.ts",
             "scripts/gates/voice-zones.test.ts",
             "scripts/gates/zones-and-cycles.test.ts",
-            "scripts/gates/test-only-exports.test.ts"
+            "scripts/gates/test-only-exports.test.ts",
+            "apps/server/src/core/*.ts"
           ]
         },
         {
@@ -973,7 +978,18 @@
           "id": "clean",
           "grade": "A",
           "ask": "Is every listed file free of imports that pull Life-only code?",
-          "mode": "global"
+          "mode": "global",
+          "sources": [
+            "package.json",
+            "scripts/gates/check.ts",
+            "scripts/gates/imports.test.ts",
+            "scripts/gates/layer-homes.test.ts",
+            "scripts/gates/surfaces.test.ts",
+            "scripts/gates/voice-zones.test.ts",
+            "scripts/gates/zones-and-cycles.test.ts",
+            "scripts/gates/test-only-exports.test.ts",
+            "apps/server/src/core/*.ts"
+          ]
         },
         {
           "id": "gated",
@@ -1072,7 +1088,8 @@
             "scripts/gates/surfaces.test.ts",
             "scripts/gates/voice-zones.test.ts",
             "scripts/gates/zones-and-cycles.test.ts",
-            "scripts/gates/test-only-exports.test.ts"
+            "scripts/gates/test-only-exports.test.ts",
+            "apps/server/src/core/*.ts"
           ]
         }
       ]
@@ -1340,7 +1357,15 @@
           "probe": {
             "command": "bun scripts/gates/ts-probes.ts 57"
           },
-          "mode": "global"
+          "mode": "global",
+          "sources": [
+            "apps/server/src/host/night/backfill*.ts",
+            "apps/server/src/host/night/nightly.ts",
+            "apps/server/src/models/llm.ts",
+            "apps/server/src/models/model-call.ts",
+            "apps/server/src/host/outputs/spending.ts",
+            "apps/server/src/host/commands/memory-command.ts"
+          ]
         }
       ]
     },
@@ -1426,7 +1451,19 @@
           "ask": "Does the check run a no-tools isolation test for every provider?",
           "mode": "global"
         }
-      ]
+      ],
+      "reviewSources": {
+        "include": [
+          "apps/server/src/models/*.test.ts",
+          "apps/server/src/models/providers/*.ts",
+          "apps/server/src/models/llm.ts",
+          "scripts/gates/prompts-in-code.test.ts",
+          "scripts/gates/model-runtime-boundaries.test.ts",
+          "scripts/gates/provider-imports.test.ts",
+          "scripts/gen/prompt*.ts",
+          "package.json"
+        ]
+      }
     },
     {
       "id": "models.simplicity.provider-layer",
@@ -1533,7 +1570,11 @@
             "apps/server/src/sources/shared/**",
             "apps/server/src/memory/units/source-registry*.ts",
             "apps/server/src/records/source.ts",
-            "docs/sources.md"
+            "docs/sources.md",
+            "apps/server/src/memory/units/sources.ts",
+            "apps/server/src/core/source-name.ts",
+            "apps/server/src/memory/units/source-registry.test.ts",
+            "scripts/gates/source-metadata-query-plans.ts"
           ]
         },
         {
@@ -1555,7 +1596,22 @@
           "probe": {
             "command": "bun scripts/gates/ts-probes.ts 31"
           },
-          "mode": "global"
+          "mode": "global",
+          "sources": [
+            "package.json",
+            "scripts/gates/check.ts",
+            "scripts/gates/surfaces.test.ts",
+            "scripts/gates/imports.test.ts",
+            "scripts/gates/source-names.test.ts",
+            "apps/server/src/sources/shared/**",
+            "apps/server/src/memory/units/source-registry*.ts",
+            "apps/server/src/records/source.ts",
+            "docs/sources.md",
+            "apps/server/src/memory/units/sources.ts",
+            "apps/server/src/core/source-name.ts",
+            "apps/server/src/memory/units/source-registry.test.ts",
+            "scripts/gates/source-metadata-query-plans.ts"
+          ]
         }
       ]
     },
@@ -1958,7 +2014,11 @@
             "apps/server/src/sources/shared/**",
             "apps/server/src/memory/units/source-registry*.ts",
             "apps/server/src/records/source.ts",
-            "docs/sources.md"
+            "docs/sources.md",
+            "apps/server/src/memory/units/sources.ts",
+            "apps/server/src/core/source-name.ts",
+            "apps/server/src/memory/units/source-registry.test.ts",
+            "scripts/gates/source-metadata-query-plans.ts"
           ]
         }
       ]
@@ -2545,7 +2605,20 @@
           "ask": "Does each of those gates have a rejecting fixture?",
           "mode": "global"
         }
-      ]
+      ],
+      "reviewSources": {
+        "include": [
+          "apps/server/src/sources/voice-server/voice-server-contract.test.ts",
+          "scripts/gates/imports.test.ts",
+          "scripts/gates/zones-and-cycles.test.ts",
+          "scripts/gates/voice-zones.test.ts",
+          "apps/voice-server/src/app-capabilities.test.ts",
+          "apps/voice-server/src/reads/feed-contract.test.ts",
+          "apps/voice-server/openapi.json",
+          ".fallowrc.json",
+          "package.json"
+        ]
+      }
     },
     {
       "id": "voice.gating.scale-retirement",
@@ -3920,7 +3993,15 @@
           "id": "taps",
           "grade": "A",
           "ask": "Does the check pin the answer contract between the phone and the server?",
-          "mode": "global"
+          "mode": "global",
+          "sources": [
+            "scripts/gates/answer-taps.test.ts",
+            "scripts/gates/wire-fixtures.test.ts",
+            "apps/ios/Kit/Tests/LifeConnectorTests/*Answer*.swift",
+            "apps/ios/LifeWire/Sources/LifeWire/Answer*.swift",
+            "apps/server/src/memory/decisions/*answer*.test.ts",
+            "apps/server/src/host/cards/answer*.test.ts"
+          ]
         }
       ]
     },
@@ -4258,7 +4339,20 @@
           "ask": "Is read and update work independent of the log's length?",
           "mode": "global"
         }
-      ]
+      ],
+      "reviewSources": {
+        "include": [
+          "apps/server/src/memory/matters/*.ts",
+          "apps/server/src/host/matters/*.ts",
+          "apps/server/src/host/night/matter-night.ts",
+          "scripts/gates/whole-reads.test.ts",
+          "apps/server/src/records/matter-event.ts"
+        ],
+        "exclude": [
+          "apps/server/src/memory/matters/*.test.ts",
+          "apps/server/src/host/matters/*.test.ts"
+        ]
+      }
     },
     {
       "id": "matters.scale.incremental-fold",
@@ -5511,7 +5605,13 @@
           "probe": {
             "command": "bun scripts/gates/ts-probes.ts 47"
           },
-          "mode": "global"
+          "mode": "global",
+          "sources": [
+            "apps/server/src/desk/store/store-step*.ts",
+            "apps/server/src/desk/store/desk-writes.ts",
+            "apps/server/src/desk/test-support/desk-store-v2.sql",
+            "apps/server/src/desk/desk-helper.ts"
+          ]
         }
       ]
     },
@@ -5705,7 +5805,20 @@
           "ask": "Could a new client be added without editing a domain operation?",
           "mode": "global"
         }
-      ]
+      ],
+      "reviewSources": {
+        "include": [
+          "apps/server/src/host/http/**/*.ts",
+          "apps/server/src/host/connector/*.ts",
+          "apps/server/src/desk/door/*.ts",
+          "apps/server/src/events/*.ts",
+          "apps/claude-plugin/door-wire.ts",
+          "apps/server/src/host/http/mcp-tool.ts",
+          "apps/server/src/host/connector/event-stream.ts",
+          "apps/server/src/desk/door/door-mcp.ts"
+        ],
+        "exclude": ["**/*.test.ts"]
+      }
     },
     {
       "id": "connector.modularity.door-wire",
@@ -5894,7 +6007,20 @@
           },
           "mode": "any"
         }
-      ]
+      ],
+      "reviewSources": {
+        "include": [
+          "apps/server/src/host/http/**/*.ts",
+          "apps/server/src/host/connector/*.ts",
+          "apps/server/src/desk/door/*.ts",
+          "apps/server/src/events/*.ts",
+          "apps/claude-plugin/door-wire.ts",
+          "apps/server/src/host/http/mcp-tool.ts",
+          "apps/server/src/host/connector/event-stream.ts",
+          "apps/server/src/desk/door/door-mcp.ts"
+        ],
+        "exclude": ["**/*.test.ts"]
+      }
     },
     {
       "id": "connector.scale.connector-budgets",
@@ -5945,7 +6071,20 @@
           },
           "mode": "all"
         }
-      ]
+      ],
+      "reviewSources": {
+        "include": [
+          "apps/server/src/host/http/**/*.ts",
+          "apps/server/src/host/connector/*.ts",
+          "apps/server/src/desk/door/*.ts",
+          "apps/server/src/events/*.ts",
+          "apps/claude-plugin/door-wire.ts",
+          "apps/server/src/host/http/mcp-tool.ts",
+          "apps/server/src/host/connector/event-stream.ts",
+          "apps/server/src/desk/door/door-mcp.ts"
+        ],
+        "exclude": ["**/*.test.ts"]
+      }
     },
     {
       "id": "connector.gating.registry-release",
@@ -6041,7 +6180,23 @@
           "ask": "Does each of the three gates have a rejecting fixture?",
           "mode": "global"
         }
-      ]
+      ],
+      "reviewSources": {
+        "include": [
+          "scripts/gates/write-list-doc.test.ts",
+          "scripts/gates/door-policy.test.ts",
+          "apps/server/src/desk/door/route-admission.test.ts",
+          "apps/server/src/desk/door/door-contract.test.ts",
+          "apps/server/src/desk/door/desk-door.test.ts",
+          "apps/server/src/host/http/server.test.ts",
+          "apps/server/src/host/http/mcp.test.ts",
+          "apps/server/src/host/http/tools/reads-cannot-write.test.ts",
+          "apps/server/src/host/http/mcp.ts",
+          "apps/server/src/desk/door/desk-door.ts",
+          "apps/claude-plugin/door-wire.ts",
+          ".claude/rules/acts-and-sends.md"
+        ]
+      }
     },
     {
       "id": "connector.server.auth-at-boundary",
@@ -6197,7 +6352,20 @@
             "command": "bun run check:biome"
           }
         }
-      ]
+      ],
+      "reviewSources": {
+        "include": [
+          "apps/server/src/host/http/**/*.ts",
+          "apps/server/src/host/connector/*.ts",
+          "apps/server/src/desk/door/*.ts",
+          "apps/server/src/events/*.ts",
+          "apps/claude-plugin/door-wire.ts",
+          "apps/server/src/host/http/mcp-tool.ts",
+          "apps/server/src/host/connector/event-stream.ts",
+          "apps/server/src/desk/door/door-mcp.ts"
+        ],
+        "exclude": ["**/*.test.ts"]
+      }
     },
     {
       "id": "connector.agent.tool-definitions",
@@ -6976,7 +7144,16 @@
           "id": "extensions",
           "grade": "A",
           "ask": "Does each app extension link only the targets it uses?",
-          "mode": "global"
+          "mode": "global",
+          "sources": [
+            "apps/ios/Kit/Package.swift",
+            "apps/ios/project.yml",
+            "apps/ios/Widgets/**/*.swift",
+            "apps/ios/NotificationContent/**/*.swift",
+            "apps/ios/NotificationService/**/*.swift",
+            "apps/ios/Watch/**/*.swift",
+            "apps/ios/Shared/**/*.swift"
+          ]
         }
       ]
     },
@@ -8128,7 +8305,18 @@
           "ask": "Does each have a rejecting fixture?",
           "mode": "global"
         }
-      ]
+      ],
+      "reviewSources": {
+        "include": [
+          "scripts/gates/thread-covers.test.ts",
+          "scripts/gates/ui-copy.test.ts",
+          "scripts/gates/swift-ref-kinds.test.ts",
+          "scripts/gen/shown-kinds.test.ts",
+          "scripts/gen/shown-kinds.ts",
+          "scripts/gates/design-system.test.ts",
+          "package.json"
+        ]
+      }
     },
     {
       "id": "phone.simplicity.earned-machinery",
@@ -8228,7 +8416,24 @@
             "command": "bun run check:sg"
           }
         }
-      ]
+      ],
+      "reviewSources": {
+        "include": [
+          "apps/mac/Package.swift",
+          "apps/mac/Sources/**",
+          "apps/voice-quiet/Package.swift",
+          "apps/voice-quiet/Sources/**",
+          "apps/ios/LifeWire/Package.swift",
+          "apps/ios/LifeWire/Sources/LifeWire/Models/Integration.swift",
+          "assets/brand/tokens.css",
+          "scripts/gates/brand.test.ts",
+          "scripts/gates/swift-toolchain.test.ts",
+          "scripts/gates/wire-fixtures.test.ts",
+          "apps/server/src/host/commands/settings-command.ts",
+          "apps/server/src/host/settings/*.ts",
+          "apps/server/src/host/processes/supervised.ts"
+        ]
+      }
     },
     {
       "id": "mac.modularity.helper-verbs",
@@ -8282,7 +8487,24 @@
           "ask": "Could a new setting be shown without new app code?",
           "mode": "global"
         }
-      ]
+      ],
+      "reviewSources": {
+        "include": [
+          "apps/mac/Package.swift",
+          "apps/mac/Sources/**",
+          "apps/voice-quiet/Package.swift",
+          "apps/voice-quiet/Sources/**",
+          "apps/ios/LifeWire/Package.swift",
+          "apps/ios/LifeWire/Sources/LifeWire/Models/Integration.swift",
+          "assets/brand/tokens.css",
+          "scripts/gates/brand.test.ts",
+          "scripts/gates/swift-toolchain.test.ts",
+          "scripts/gates/wire-fixtures.test.ts",
+          "apps/server/src/host/commands/settings-command.ts",
+          "apps/server/src/host/settings/*.ts",
+          "apps/server/src/host/processes/supervised.ts"
+        ]
+      }
     },
     {
       "id": "mac.frontend.brand-tokens",
@@ -8321,7 +8543,24 @@
           "ask": "Does the brand file follow the shared tokens rather than define its own values?",
           "mode": "global"
         }
-      ]
+      ],
+      "reviewSources": {
+        "include": [
+          "apps/mac/Package.swift",
+          "apps/mac/Sources/**",
+          "apps/voice-quiet/Package.swift",
+          "apps/voice-quiet/Sources/**",
+          "apps/ios/LifeWire/Package.swift",
+          "apps/ios/LifeWire/Sources/LifeWire/Models/Integration.swift",
+          "assets/brand/tokens.css",
+          "scripts/gates/brand.test.ts",
+          "scripts/gates/swift-toolchain.test.ts",
+          "scripts/gates/wire-fixtures.test.ts",
+          "apps/server/src/host/commands/settings-command.ts",
+          "apps/server/src/host/settings/*.ts",
+          "apps/server/src/host/processes/supervised.ts"
+        ]
+      }
     },
     {
       "id": "mac.frontend.setup-state",
@@ -8462,7 +8701,24 @@
           "ask": "Are unchecked annotations on one written list?",
           "mode": "global"
         }
-      ]
+      ],
+      "reviewSources": {
+        "include": [
+          "apps/mac/Package.swift",
+          "apps/mac/Sources/**",
+          "apps/voice-quiet/Package.swift",
+          "apps/voice-quiet/Sources/**",
+          "apps/ios/LifeWire/Package.swift",
+          "apps/ios/LifeWire/Sources/LifeWire/Models/Integration.swift",
+          "assets/brand/tokens.css",
+          "scripts/gates/brand.test.ts",
+          "scripts/gates/swift-toolchain.test.ts",
+          "scripts/gates/wire-fixtures.test.ts",
+          "apps/server/src/host/commands/settings-command.ts",
+          "apps/server/src/host/settings/*.ts",
+          "apps/server/src/host/processes/supervised.ts"
+        ]
+      }
     },
     {
       "id": "mac.native.failure-visible",
