@@ -7,7 +7,7 @@ import { isOn } from "../core/outputs";
 import { sweepAskFiles } from "../desk-reads/ask-files";
 import { TICK_STEP } from "../host/status/crash-card";
 import { DECISIONS } from "../memory/decisions/agent-question-lines";
-import { agentQuestionsNow } from "../memory/decisions/agent-questions";
+import type { agentQuestionsNow } from "../memory/decisions/agent-questions";
 import { INSTRUCTIONS } from "../memory/ledger/instructions";
 import {
   CORRECTIONS,
@@ -109,7 +109,7 @@ export function tickOnWrites(
 
 /** What a tick hands its phases, read once for all of them: the people (`readPeopleOnce`) and whether the poll is due. */
 interface TickInputs {
-  readonly cards: () => ReturnType<typeof agentQuestionsNow>;
+  cards?: ReturnType<typeof agentQuestionsNow>;
   readonly isPollDue: boolean;
   readonly people: ReadPeople;
 }
@@ -243,7 +243,9 @@ export const TICK_PHASES: readonly TickPhase[] = [
   {
     after: ["withdrawn"],
     name: "answers",
-    run: (desk, { cards }) => pollAnswers(desk, cards()),
+    run: (desk, inputs) => {
+      inputs.cards = pollAnswers(desk);
+    },
   },
   {
     after: ["withdrawn"],
@@ -319,17 +321,9 @@ export const TICK_PHASES: readonly TickPhase[] = [
 ];
 
 export function tick(desk: Desk, isPollDue = true) {
-  let cards: ReturnType<typeof agentQuestionsNow> | undefined;
-  return runPhases(TICK_PHASES, desk, {
-    // Read after his agent changes and Undo, then share this tick's snapshot.
-    // agentQuestionsNow reuses it across ticks until its files or clock window change.
-    cards: () => {
-      cards ??= agentQuestionsNow();
-      return cards;
-    },
-    isPollDue,
-    people: readPeopleOnce(),
-  });
+  // Read after his agent changes and Undo, then share this tick's snapshot.
+  // agentQuestionsNow reuses it across ticks until its files or clock window change.
+  return runPhases(TICK_PHASES, desk, { isPollDue, people: readPeopleOnce() });
 }
 
 /** The live helper respects pause; replay and isolated ticks still run their explicit work. */

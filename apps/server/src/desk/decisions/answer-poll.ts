@@ -161,4 +161,5 @@ export function pollAnswers({ db }: Desk, all = agentQuestionsNow()) {
       )
     );
   })();
+  return all;
 }

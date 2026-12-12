@@ -100,7 +100,7 @@ function sentByAssignmentOf(
 export async function pollMessages(
   desk: Desk,
   readPeopleNow: ReadPeople,
-  readCards = agentQuestionsNow
+  cards?: ReturnType<typeof agentQuestionsNow>
 ) {
   const { db, sources } = desk;
   const assignments = openAssignments(db);
@@ -134,7 +134,7 @@ export async function pollMessages(
     sources
   );
   const ownSent = read.items.some((x) => x.fromMe)
-    ? sentByAssignmentOf(db, assignments, readCards())
+    ? sentByAssignmentOf(db, assignments, cards ?? agentQuestionsNow())
     : new Set<string>();
   const sendIdByMessage = new Map(
     read.items.flatMap((x) => (x.sendId ? [[x.m.id, x.sendId]] : []))

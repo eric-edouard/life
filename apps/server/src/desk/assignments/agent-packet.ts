@@ -20,7 +20,6 @@ import {
   queuedEvents,
   readNotes,
 } from "../../desk-reads/desk-read";
-import { agentQuestionsNow } from "../../memory/decisions/agent-questions";
 import { RECIPIENT_RULE } from "../../memory/decisions/decision-pages";
 import type { Truth } from "../../memory/identity/read-truth";
 import {
@@ -33,7 +32,6 @@ import { readPacketMatter } from "../../memory/matters/matter-list";
 import { clip } from "../../memory/units/units";
 import { briefText } from "../../models/prompt-parts";
 import { BLOCKS, blockGuideOf } from "../../wire/answer-blocks";
-import { pendingDecisionsOf } from "../decisions/decision-asks";
 import { isSecondLifeReading } from "../runtimes/connector-reads";
 import type { Desk } from "../store/desk-writes";
 import { readLifeWork } from "../t3/life-work";
@@ -42,8 +40,7 @@ import { firstTurnOf } from "./first-turns";
 import {
   handStepsTo,
   intentionLineOf,
-  marksLinesOf,
-  othersOnProjectsOf,
+  readPacketRecords,
 } from "./packet-records";
 import { caretakerBriefOf } from "./role-agents";
 
@@ -205,8 +202,11 @@ export async function readPacket(
   const projects = ids.map((p, i) =>
     projectContextOf(truth, p, situations[i] ?? "")
   );
-  const cards = agentQuestionsNow();
-  const others = othersOnProjectsOf(db, s, ids, { book, cards });
+  const { others, pending, marks } = readPacketRecords(db, s, {
+    book,
+    ids,
+    turn,
+  });
   return [
     subjectLineOf(a, matter, steps, intention),
     ...saidLineOf(s, matter?.goal?.text),
@@ -227,11 +227,7 @@ export async function readPacket(
         ]
       : []),
     `Events waiting:\n${eventsDataOf(queued)[0] ?? "(none)"}`,
-    `Your open decisions: ${
-      pendingDecisionsOf(db, s, cards)
-        .map((d) => d.id)
-        .join(", ") || "none"
-    }`,
-    ...marksLinesOf(db, s, turn, cards),
+    `Your open decisions: ${pending.map((d) => d.id).join(", ") || "none"}`,
+    ...marks,
   ].join("\n\n");
 }

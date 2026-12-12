@@ -20,6 +20,7 @@ import { oneMatter } from "../../memory/matters/matter-list";
 import { matterOfSteps } from "../../memory/matters/matter-steps";
 import type { MatterView } from "../../memory/matters/matters";
 import { clip } from "../../memory/units/units";
+import { pendingDecisionsOf } from "../decisions/decision-asks";
 import type { Desk } from "../store/desk-writes";
 import { recordShownStepInputs } from "../store/turn-writes";
 import { firstTurnOf } from "./first-turns";
@@ -84,7 +85,7 @@ function otherProjectLineOf(
   return `- \`${o.id}\` on ${v.name} (${v.id}); its plan: ${plan.map((x) => x.text).join("; ") || "none"}; its last note: ${clip(last, OTHER_NOTE_CHARS) || "none"}`;
 }
 
-export function othersOnProjectsOf(
+function othersOnProjectsOf(
   db: Desk["db"],
   s: Pick<AssignmentRow, "id">,
   ids: readonly string[],
@@ -257,3 +258,29 @@ export async function resumedRecordOf(
     ...marks,
   ].join("\n");
 }
+
+/** A packet's card-related records from one snapshot, owned here alongside their readers. */
+export const readPacketRecords = (
+  db: Desk["db"],
+  s: AssignmentRow,
+  {
+    ids,
+    book,
+    turn,
+  }: {
+    ids: readonly string[];
+    book: readonly MatterView[];
+    turn?: number;
+  }
+): {
+  marks: string[];
+  others: string[];
+  pending: ReturnType<typeof pendingDecisionsOf>;
+} => {
+  const cards = agentQuestionsNow();
+  return {
+    marks: marksLinesOf(db, s, turn, cards),
+    others: othersOnProjectsOf(db, s, ids, { book, cards }),
+    pending: pendingDecisionsOf(db, s, cards),
+  };
+};
