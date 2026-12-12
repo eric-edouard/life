@@ -17,6 +17,8 @@ D02 · 2026-12-12 · Agent. Preserve stored data, require explicit migration, qu
 
 D03 · 2026-12-12 · Review. Start notifications immediately, split connector into three changes, reproduce spend against existing assignment totals and classify project databases consistently. G begins with the naming gate and exemption inventory. Each milestone owns its adjacent tests.
 
+D04 · 2026-12-12 · Gate evidence. R ran 1,377 passing tests. Two files exceeded the 5 s standalone limit. Rehome all 37 checks and 157 assertions by behavior under #3004 in the same push. The clock already resets in test-desk setup. For #3070 a fixture-only change exposed 16 new findings, so pair it with a reviewed mechanical rename PR.
+
 ## Milestones
 
 - [ ] R Restore integrity · D01 D02 D03 #1603 host/backups/{export,restore}.ts and export.test.ts. Reuse exclusive placement for project files, accept identical bytes, preserve competitors on races and roll back only own additions. Use one project-store rule across side files, inventory and staging. Preserve standalone SQLite uploads and unrelated companions as bytes while maintaining consistent WAL snapshots, journal handling and corrupt-store reporting. Test competing creation, identical retry, byte equality and active WAL. Blocked by: none.

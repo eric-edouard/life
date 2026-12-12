@@ -10,6 +10,7 @@ import {
   rmSync,
   writeFileSync,
 } from "node:fs";
+import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { sha256Of } from "../../core/hash";
@@ -22,7 +23,7 @@ import {
 import { designCatalogAt } from "../design/design-catalog-store";
 import { isSetUp } from "../setup/init";
 import { linesIn, rowsIn, stage } from "./export";
-import { putNotes, restore } from "./restore";
+import { putRestoredFiles, restore } from "./restore";
 
 const temp = (name: string) => mkdtempSync(join(tmpdir(), `life-${name}-`));
 
@@ -187,7 +188,7 @@ test("a note another writer puts in place after the check is kept, and the notes
   mkdirSync(dirname(second), { recursive: true });
   writeFileSync(second, "Test notes: written meanwhile");
   await expect(
-    putNotes([
+    putRestoredFiles([
       { from: ours, sha256, to: first },
       { from: ours, sha256, to: second },
     ])
@@ -196,7 +197,7 @@ test("a note another writer puts in place after the check is kept, and the notes
   expect(existsSync(first)).toBe(false);
   // The same bytes there pass, kept as they are.
   writeFileSync(second, "Test notes: ours");
-  await putNotes([
+  await putRestoredFiles([
     { from: ours, sha256, to: first },
     { from: ours, sha256, to: second },
   ]);
@@ -214,7 +215,7 @@ test("a failed note placement takes back only the notes it made that still hold 
   // A folder it cannot make: a file stands where it would be.
   writeFileSync(join(at, "agents-file"), "");
   await expect(
-    putNotes([
+    putRestoredFiles([
       { from: ours, sha256, to: note("asg_1") },
       { from: ours, sha256, to: join(at, "agents-file", "NOTES.md") },
     ])
@@ -231,7 +232,7 @@ test("a failed note placement takes back only the notes it made that still hold 
   });
   try {
     await expect(
-      putNotes([
+      putRestoredFiles([
         { from: ours, sha256, to: note("asg_2") },
         { from: ours, sha256, to: note("asg_3") },
       ])
@@ -247,20 +248,47 @@ test("a failed note placement takes back only the notes it made that still hold 
   );
 });
 
-test("a project's files come back, never over another file of the same place", async () => {
+test("restore-project-exclusive: project files survive races and SQLite attachments retain their bytes", async () => {
   const project = join(PROJECT_WORK_FOLDERS, "bakery-page");
-  mkdirSync(project, { recursive: true });
-  writeFileSync(join(project, "PLAN.md"), "plan");
+  await mkdir(project, { recursive: true });
+  const source = join(project, "attachment");
+  const db = new Database(source);
+  db.run("create table data (a)");
+  db.close();
+  const original = await readFile(source);
+  await writeFile(`${source}-journal`, "metadata");
+  await writeFile(join(project, "standalone.sqlite"), original);
+  await writeFile(join(project, "PLAN.md"), "plan");
   const dir = await exported();
-  rmSync(PROJECT_WORK_FOLDERS, { force: true, recursive: true });
-  const other = install();
-  mkdirSync(join(other.state, "projects", "bakery-page"), { recursive: true });
-  writeFileSync(join(other.state, "projects", "bakery-page", "PLAN.md"), "x");
-  await expect(restore(dir, other)).rejects.toThrow("holds another file");
+  await rm(project, { recursive: true });
   const to = install();
+  const at = join(to.state, "projects", "bakery-page", "attachment");
+  await mkdir(dirname(at), { recursive: true });
+  await writeFile(at, "existing");
+  await expect(restore(dir, to)).rejects.toThrow("holds another file");
+  await rm(at);
+  const hash = await import("../../core/hash");
+  const real = hash.sha256Of;
+  const spy = spyOn(hash, "sha256Of").mockImplementationOnce(async (p) => {
+    await writeFile(at, "concurrent");
+    return real(p);
+  });
+  try {
+    await expect(restore(dir, to)).rejects.toThrow("holds another file");
+  } finally {
+    spy.mockRestore();
+  }
+  expect(await readFile(at, "utf8")).toBe("concurrent");
+  expect(existsSync(to.data)).toBe(false);
+  await rm(at);
+  await writeFile(join(dirname(at), "PLAN.md"), "plan");
   await restore(dir, to);
-  const back = join(to.state, "projects", "bakery-page");
-  expect(readFileSync(join(back, "PLAN.md"), "utf8")).toBe("plan");
+  expect(await readFile(at)).toStrictEqual(original);
+  expect(await readFile(join(dirname(at), "standalone.sqlite"))).toStrictEqual(
+    original
+  );
+  expect(await readFile(join(dirname(at), "PLAN.md"), "utf8")).toBe("plan");
+  expect(await readFile(`${at}-journal`, "utf8")).toBe("metadata");
 });
 
 test("the existing backup restores the catalog's undo history", async () => {

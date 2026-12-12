@@ -23,7 +23,14 @@ import { ARCHIVE, archiveDb } from "../../sources/archive/archived";
 import { storeFiles } from "../../sources/voice-server/voice-store";
 import { isEmpty } from "../setup/init";
 import type { Manifest } from "./export";
-import { FORMAT, linesIn, pathIn, readDataHead, rowsIn } from "./export";
+import {
+  FORMAT,
+  isInProject,
+  linesIn,
+  pathIn,
+  readDataHead,
+  rowsIn,
+} from "./export";
 
 // A Life export (`stage`, export.ts) put back: a new install's data, state and archive, and the desk's notes files at the
 // paths its store names (refused over a different file there). All or nothing: refused at
@@ -70,7 +77,7 @@ const partOf = (p: string) => {
 /**
  * Where each desk notes file of the export (`dir`) goes, as its staged store (`store`, verified) names it, outside the
  * state folder it goes to (`state`): refused when a note names no such assignment, or a different file is there
- * already; one there with the same bytes is still listed, so `putNotes` finds it again.
+ * already; one there with the same bytes is still listed, so `putRestoredFiles` finds it again.
  */
 async function notesPlacesOf(
   dir: string,
@@ -105,14 +112,19 @@ async function notesPlacesOf(
 }
 
 /**
- * Puts each note in place, never over another file: made only where nothing is (`COPYFILE_EXCL`), one there with the
+ * Puts notes and project files in place, never over another file: made only where nothing is (`COPYFILE_EXCL`), one there with the
  * same bytes kept as it is. Any failure (another writer's note there meanwhile, a folder it cannot make, a read that
  * fails) refuses the import and takes back the notes this call made, but only those still holding its bytes: a note
  * someone edited since is theirs, and stays.
  */
 // ponytail: a note edited between its hash and its removal is lost; a rename aside, then a check, if that bites.
-export async function putNotes(
-  places: readonly { from: string; sha256: string; to: string }[]
+export async function putRestoredFiles(
+  places: readonly {
+    from: string;
+    sha256: string;
+    to: string;
+    isProject?: boolean;
+  }[]
 ) {
   const made: (typeof places)[number][] = [];
   try {
@@ -127,9 +139,12 @@ export async function putNotes(
         }
         // biome-ignore lint/performance/noAwaitInLoops: one file at a time, streamed
         if ((await sha256Of(n.to)) !== n.sha256) {
-          throw new Error(`${n.to} holds other notes: nothing was changed`, {
-            cause: e,
-          });
+          throw new Error(
+            `${n.to} holds ${n.isProject ? "another file" : "other notes"}: nothing was changed`,
+            {
+              cause: e,
+            }
+          );
         }
       }
     }
@@ -439,6 +454,40 @@ async function recount(m: Manifest, at: Install, kept: boolean) {
   }
 }
 
+const putState = async (
+  dir: string,
+  m: Manifest,
+  staged: string,
+  to: Install
+): Promise<void> => {
+  const { state } = to;
+  const stagedDesk = join(staged, pathIn(LIFE_STATE_DIR, DESK_STORE));
+  rehomeRestoredDeskNotes(
+    stagedDesk,
+    state,
+    to.agentsRepo ?? readRestoredAgentsRepo(staged)
+  );
+  const notes = await notesPlacesOf(dir, m, stagedDesk, state);
+  const files = m.files.flatMap((f) => {
+    const { part, path } = partOf(f.path);
+    return part === "state"
+      ? [
+          {
+            from: join(staged, path),
+            to: join(state, path),
+            sha256: f.sha256,
+            isProject: isInProject(path),
+          },
+        ]
+      : [];
+  });
+  await putRestoredFiles([...notes, ...files.filter((f) => f.isProject)]);
+  for (const f of files.filter((file) => !file.isProject)) {
+    mkdirSync(dirname(f.to), { recursive: true });
+    renameSync(f.from, f.to);
+  }
+};
+
 /**
  * Puts the export in `dir` into this install, all or nothing (see above). Returns the manifest's `leftOut`: the
  * secrets, for the owner to give by hand (a project's files that could not be copied are its `projectFilesLeftOut`,
@@ -471,19 +520,7 @@ export async function restore(dir: string, to: Install = HERE) {
       }
     }
     await recount(m, at, kept);
-    const stagedDesk = join(side.state, pathIn(LIFE_STATE_DIR, DESK_STORE));
-    rehomeRestoredDeskNotes(
-      stagedDesk,
-      to.state,
-      to.agentsRepo ?? readRestoredAgentsRepo(side.state)
-    );
-    await putNotes(await notesPlacesOf(dir, m, stagedDesk, to.state));
-    // In place: Life's state file by file (its folder may hold this install's own key), the archive, his data last.
-    for (const f of m.files.filter((x) => partOf(x.path).part === "state")) {
-      const { path } = partOf(f.path);
-      mkdirSync(dirname(join(to.state, path)), { recursive: true });
-      renameSync(join(side.state, path), join(to.state, path));
-    }
+    await putState(dir, m, side.state, to);
     for (const p of kept
       ? ["data" as const]
       : ["archive" as const, "data" as const]) {
