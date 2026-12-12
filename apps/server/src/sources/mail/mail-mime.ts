@@ -1,5 +1,6 @@
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
+import { BoundedCache } from "../../core/cached";
 import { htmlTextOf } from "../../core/html-text";
 import type { SourceFile } from "../../records/source";
 import { sourceFile } from "../shared/normalize";
@@ -263,24 +264,16 @@ export function emlxPath(
   );
 }
 
-/**
- * Each message file's text and files, read once per process: a file never changes (a partial one is replaced by the
- * whole one, under another name), so `search` reads only new mail after its first call.
- * Whether a partial message's saved attachment exists is read then too: one Mail downloads later shows at the next
- * process.
- */
-// Swap to core's BoundedCache once H2 (#2992) merges (#2998).
-const MAX_PARSED_EMLX = 2000;
-const parsed = new Map<
+// A complete file replaces a partial one under a new name. Later attachments appear on eviction or restart.
+const PARSED_LIMIT = 2000;
+const parsed = new BoundedCache<
   string,
   { date: string | undefined; files: SourceFile[]; words: string }
->();
+>(PARSED_LIMIT);
 
 export function parseEmlx(path: string, id: string) {
   const hit = parsed.get(path);
   if (hit) {
-    parsed.delete(path);
-    parsed.set(path, hit);
     return hit;
   }
   const message = splitPart(rfc822(readFileSync(path)));
@@ -289,12 +282,6 @@ export function parseEmlx(path: string, id: string) {
     files: filesOf(message, path, id),
     words: wordsOf(message),
   };
-  if (parsed.size >= MAX_PARSED_EMLX) {
-    const oldest = parsed.keys().next().value;
-    if (oldest !== undefined) {
-      parsed.delete(oldest);
-    }
-  }
   parsed.set(path, read);
   return read;
 }

@@ -453,7 +453,7 @@ test("a mail two accounts hold is read once", async () => {
   ]);
 });
 
-test("a get that fails for any reason but a gone or malformed message pauses the account before its backfill cursor moves", async () => {
+test("a refused backfill get pauses that backfill before its cursor moves", async () => {
   const g = fakeGog();
   g.pages.set(`${ME}|`, { ids: ["b"], next: "p2" });
   const archive = dir();

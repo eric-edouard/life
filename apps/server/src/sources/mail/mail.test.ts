@@ -1,6 +1,7 @@
 import { Database } from "bun:sqlite";
-import { expect, test } from "bun:test";
+import { describe, expect, test as it } from "bun:test";
 import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { MAIL_STORE_SCHEMA } from "../../test-data/store-fixtures";
@@ -12,7 +13,7 @@ import {
   readSentMailDates,
 } from "./mail";
 import { mailRoot } from "./mail-lookup";
-import { emlxPart, ownWordsOf } from "./mail-mime";
+import { emlxPart, ownWordsOf, parseEmlx } from "./mail-mime";
 
 const emlx = (message: string) => {
   const bytes = Buffer.from(message.replace(/\n/g, "\r\n"), "utf8");
@@ -100,7 +101,7 @@ Content-Disposition: attachment; filename*0="Devis_cuisine_";
 `;
 
 // Also: text/plain is preferred and quoted-printable decoded (Devis); an empty text/plain falls back to stripped base64 HTML.
-test("readMail reads every account, dedupes, skips junk and drafts, and knows the owner", () => {
+it("readMail reads every account, dedupes, skips junk and drafts, and knows the owner", () => {
   const base = mkdtempSync(join(tmpdir(), "mail-"));
   const root = join(base, "V10");
   mkdirSync(join(root, "MailData"), { recursive: true });
@@ -356,7 +357,7 @@ test("readMail reads every account, dedupes, skips junk and drafts, and knows th
   expect(events.some((e) => e.id === fresh.rows[0]?.id)).toBe(true);
 });
 
-test("a mail is its own words, whole: the history a reply quotes is left out, a forward kept", () => {
+it("a mail is its own words, whole: the history a reply quotes is left out, a forward kept", () => {
   const long = "word ".repeat(1000).trim();
   expect(ownWordsOf(long)).toBe(long);
   expect(
@@ -371,4 +372,31 @@ test("a mail is its own words, whole: the history a reply quotes is left out, a 
   const forward =
     "FYI\n---------- Forwarded message ---------\nFrom: Ana <ana@example.com>\nThe plan";
   expect(ownWordsOf(forward)).toBe(forward);
+});
+
+describe("mail-emlx-lru", () => {
+  const limit = 2000;
+  it("a hit survives eviction of the least recently used file", async () => {
+    const root = await mkdtemp(join(tmpdir(), "mail-lru-"));
+    try {
+      const bytes = emlx("Subject: Note\n\nHello");
+      const paths = Array.from({ length: limit + 1 }, (_, i) =>
+        join(root, `${i}.emlx`)
+      );
+      await Array.fromAsync(paths, (path) => Bun.write(path, bytes));
+      const read = (i: number): ReturnType<typeof parseEmlx> =>
+        parseEmlx(join(root, `${i}.emlx`), String(i));
+      const first = read(0);
+      const second = read(1);
+      for (let i = 2; i < limit; i += 1) {
+        read(i);
+      }
+      expect(read(0)).toBe(first);
+      read(limit);
+      expect(read(0)).toBe(first);
+      expect(read(1)).not.toBe(second);
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
+  });
 });

@@ -34,18 +34,15 @@ describe("mail lookups", () => {
       db.run(
         "insert into messages values (1, 10, 2, 0), (2, 11, 1, 0), (3, 12, 3, 0)"
       );
-      expect(
-        readSkippedMail(
-          [
-            "mail:scam@parcel.test",
-            "mail:quote@shop.test",
-            "mail:12",
-            "mail:gone@shop.test",
-            "gmail:t/x",
-          ],
-          root
-        )
-      ).toStrictEqual(new Set(["mail:scam@parcel.test", "mail:12"]));
+      const quote = "mail:quote@shop.test";
+      const ids = [id, quote, "mail:12", "mail:gone@shop.test", "gmail:t/x"];
+      expect(readSkippedMail(ids, root)).toStrictEqual(
+        new Set([id, "mail:12"])
+      );
+      db.run("update messages set mailbox = 2 where ROWID = 2");
+      expect(readSkippedMail([quote], root)).toStrictEqual(new Set([quote]));
+      db.run("update messages set mailbox = 1 where ROWID = 2");
+      expect(readSkippedMail([quote], root).size).toBe(0);
       expect(readSkippedMail([], root).size).toBe(0);
       expect(() => readMailAt(id, root)).toThrow(StoreShapeError);
       db.run(
