@@ -1,7 +1,7 @@
 # Reference for the shared naming and retirement migration
 
 The [retirement coordinator](../../../plan/2026-12-13-legacy-retirement.md) maintains this single list for
-startup and restore. No conversion is approved. Reviewed naming rows and the integration revision are pending.
+startup and restore. No conversion is approved. The naming mapping is frozen. Integration and conversion proof are pending.
 Keep installation paths, values, private hashes, counts and recovery journals outside this repository.
 
 ## Handoff
@@ -20,7 +20,7 @@ Keep installation paths, values, private hashes, counts and recovery journals ou
 
 ## Agreed boundary
 
-Planned shared types in `apps/server/src/core/final-migration-contract.ts` belong to retirement.
+Shared types in `apps/server/src/core/final-migration-contract.ts` belong to retirement.
 The host passes explicit read-only roots for state, owner data and machine data. Naming provides
 `inspectNaming(source)` without writes, `stageNaming(source, staging)` with writes confined to an
 isolated destination, and `verifyNaming(staging)` against current readers. Each returns a promise of
@@ -33,7 +33,7 @@ install, upgrade, interrupted resume and older restore before removing transitio
 
 ## Startup and recovery checks
 
-Retirement owns the host coordinator and injects the store runner in `agent-service/life-entry.ts`
+Retirement owns the host coordinator and injects the naming adapter in `agent-service/life-entry.ts`
 after the installer hook. Host must not import the agent service. Supply explicit staged store, state
 and historical log paths. Verify the resulting schema and step version even when the runner returns
 normally. A missing store or an app-state root can cause it to skip the steps.
@@ -45,8 +45,23 @@ lock without mutating data. Test each helper and each lock independently, includ
 Staging must leave Git worktree links unchanged. Journal the original paths and repair worktrees
 only during activation. Verify each checkout and common Git directory, then rehearse interruption
 and rollback of both paths and links before re-enabling helpers. Keep prior Claude transcripts as
-history and start fresh sessions after migration. Never resume a session against a moved checkout.
+history and start fresh sessions only on the next authorized turn. Never resume a session against a moved checkout.
 
 ## Conversion list
 
-No reviewed rows yet. An empty list blocks activation.
+Naming v1 to v2, in order. These are proposed transformations, not authorization. Retirement
+snapshots unrelated state and memory too, using consistent SQLite backups. Staging starts with
+the old relative names. Pass absolute state, ownerData and machine roots plus the logical finalState
+for mapping stored paths only. Never perform file operations through finalState. The injected
+agent-service/naming-migration.ts adapter owns store steps internally. No second store runner.
+
+| Step | Naming changes                                                                                                                                                                                                                                                                                                                                                                                                                                                                  | Proof before activation                                                                                                                                                  |
+| ---- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| N1   | In settings rename desk to agentService. Move desk/ to agent-service/, desk.sqlite to agent-service.sqlite, desk.key to agent-service.key and doors/ to session-tool-credentials/.                                                                                                                                                                                                                                                                                              | Preserve disabled state, permissions, queues, credentials and other children including pi/terminal-launch.json. Exclude service locks from copies.                       |
+| N2   | Apply existing store steps first. Rebuild assignment.opened_by with desk mapped to agent_service and restore its four indexes. Map agent.folder and assignment.notes_path only under the old root. Rename decision_owner to request_owner, spending_stop_decision to spending_stop_request and decision_id to request_id with indexes.                                                                                                                                          | Check relationships, spending, pending actions, unrelated paths and transcript history. Never re-key a Claude project or resume uncertain work.                          |
+| N3   | Rename memory/decisions.jsonl to requests-for-owner.jsonl. Map typed desk roles in asker and after.agent, including ledger.jsonl.                                                                                                                                                                                                                                                                                                                                               | Preserve line order, evidence, IDs and free text. Retirement rebuilds affected indexes and remaps cursors at the same processed line boundary. No reprocessing or sends. |
+| N4   | Naming maps network_reach.state ok to unknown in chat-changes.sqlite, retaining reads and why. In usage summaries only, map billed, equivalent and reported to meteredUsageCost, estimatedListPriceCost and hasCompleteCostData respectively. Map decision to requestForOwner in request payloads and requestId in contested inputs. Map desk_off, desk_unreachable, desk_accepted and desk_full to the agent_service prefix. Phone team converts notification keys and caches. | Never infer readiness, cost or consent. Reject stale approvals and prevent duplicate sends. Check both wire and persisted fixtures.                                      |
+
+For every row reject collisions, mixed inputs and unknown versions. Test fresh, upgrade, interrupted,
+repeat and restore cases. On failure discard staging or restore the full snapshot with binaries and
+worktree pointers. Activation remains blocked until the behavioral inventory and joint proof are complete.

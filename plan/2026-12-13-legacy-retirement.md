@@ -48,6 +48,9 @@ Split by store or producer/consumer with each intermediate head safe. Keep gates
   naming M19 together on a common candidate. Exchange tested revisions before any removal. The
   [manifest](../docs/plans/2026-12-10-final-archive-migration/2026-12-13-migration-manifest.md)
   sets the startup and rollback boundary. Neither team waits for the other's final merge.
+- D08 · 2026-12-13 · Joint handoff. Publish core/final-migration-contract.ts for the additive naming
+  adapter before integration. N1–N4 are frozen in the manifest. Inject the adapter, not a separate
+  store runner. Retirement owns snapshot copies, memory index rebuild and cursor reconciliation.
 
 ## Open questions
 
