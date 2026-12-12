@@ -14,7 +14,11 @@ Only named folder checks use tracked paths alone. Keep semantic placement questi
 A global source list must cover the entire question. If a source is missing or the packet is too
 large, leave the answer open. Shared Periphery probes have a ten-minute limit and supply hints only.
 
-## Production selection
+## Production selection, version 1
+
+The engine adds `workspace-gating`, `workspace-reuse`, `workspace-simplicity` and
+`workspace-structure`. The health map test pins the sorted Life IDs and test policy.
+Change that selection only with a version bump and a new baseline.
 
 The default keeps 94 Life criteria and four workspace criteria. The 111 IDs in `deferred`
 retain their definitions because their evidence did not fit through B at 150,000 tokens per packet.
