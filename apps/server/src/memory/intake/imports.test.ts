@@ -8,7 +8,7 @@ import {
   rmSync,
   writeFileSync,
 } from "node:fs";
-import { readdir, readFile, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, readFile, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { sha256Hex } from "../../core/hash";
@@ -21,10 +21,12 @@ import { Imported } from "../../records/imported";
 import { conversationsOf } from "../../sources/assistants/assistants";
 import {
   assistantExportDoor,
+  exportCopiesOf,
   exportsDir,
   readAssistantExport,
 } from "../../sources/assistants/assistants-exports";
 import { readAssistantRecords } from "../../sources/assistants/assistants-records";
+import { readFetch } from "../reads/words";
 import { IMPORTED } from "../store/memory-paths";
 import {
   dryImportFolder,
@@ -666,5 +668,83 @@ describe("capture-bounded-ingest", () => {
     await writeFile(file, `${JSON.stringify(exportOf("One")).slice(0, -1)},]`);
     expect(() => door.keep(folder, ctx)).toThrow();
     expect(await readdir(exportsDir("claude"))).toStrictEqual([]);
+  });
+});
+
+const brokenBytesOf = (): Buffer => {
+  const block = 65_536;
+  const raw = JSON.stringify(exportOf("a?b"));
+  const start = raw.indexOf("?");
+  return Buffer.concat([
+    Buffer.from(" ".repeat(block - start - 1) + raw.slice(0, start)),
+    Buffer.from("e282", "hex"),
+    Buffer.from(raw.slice(start + 1)),
+  ]);
+};
+
+const numberedParts = async (): Promise<{
+  folder: string;
+  expected: string;
+  first: string;
+  object: string;
+}> => {
+  const block = 65_536;
+  const folder = await mkdtemp(join(tmpdir(), "export-"));
+  const [one, two] = exportOf("First message");
+  const first = join(folder, "conversations-001.json");
+  const object = " ".repeat(block) + JSON.stringify(one);
+  await writeFile(first, object);
+  await writeFile(
+    join(folder, "conversations-002.json"),
+    JSON.stringify([two])
+  );
+  const expected = JSON.stringify([one, two]);
+  return { folder, expected, first, object };
+};
+
+describe("capture-export-compatibility", () => {
+  const door = assistantExportDoor("claude");
+  const keptPath = join(exportsDir("claude"), "conversations.json");
+  it("joins a numbered object and array exactly like flatMap, and retries against the same copy", async () => {
+    const { folder, expected, first, object } = await numberedParts();
+    expect(door.isExport(folder)).toBe(true);
+    expect(readAssistantExport(folder).hash).toBe(sha256Hex(expected));
+    door.judgeable?.plan(folder).keep();
+    door.judgeable?.plan(folder).keep();
+    expect(await readFile(keptPath, "utf8")).toBe(expected);
+    expect(await readFile(first, "utf8")).toBe(object);
+    expect(await readdir(exportsDir("claude"))).toStrictEqual([
+      "conversations.json",
+    ]);
+  });
+
+  it("never publishes truncated or concatenated objects as one part", async () => {
+    const folder = await mkdtemp(join(tmpdir(), "export-"));
+    const first = JSON.stringify(exportOf("First")[0]);
+    const file = join(folder, "conversations-001.json");
+    await writeFile(file, first.slice(0, -1));
+    expect(() => readAssistantExport(folder)).toThrow();
+    await writeFile(file, first + first);
+    expect(() => readAssistantExport(folder)).toThrow();
+  });
+
+  it("keeps the exact single-file bytes even with a broken character across blocks", async () => {
+    const folder = await mkdtemp(join(tmpdir(), "export-"));
+    const raw = brokenBytesOf();
+    await writeFile(join(folder, "conversations.json"), raw);
+    expect(readAssistantExport(folder).hash).toBe(sha256Hex(raw));
+    door.judgeable?.plan(folder).keep();
+    expect((await readFile(keptPath)).equals(raw)).toBe(true);
+  });
+
+  it("already-kept bytes remain readable through fetch without pausing the source", async () => {
+    await mkdir(exportsDir("claude"), { recursive: true });
+    const raw = brokenBytesOf();
+    await writeFile(keptPath, raw);
+    const [copy] = exportCopiesOf("claude");
+    const expected = JSON.parse(raw.toString("utf8"))[0].chat_messages[0].text;
+    expect(copy?.conversations[0]?.messages[0]?.text).toBe(expected);
+    expect(door.paused?.({ data: OWNER_DATA_DIR })).toStrictEqual([]);
+    expect(await readFetch("claude:imp1")).toContain(expected);
   });
 });
