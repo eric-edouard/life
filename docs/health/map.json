@@ -1,6 +1,7 @@
 {
   "repo": "life",
   "exclude": [
+    "apps/android/**",
     "apps/design/**",
     "docs/**",
     "assets/**",

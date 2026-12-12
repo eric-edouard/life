@@ -14,9 +14,8 @@
 <!-- codebase-health:start -->
 <p align="center">
   <a href="https://github.com/eric-edouard/life/blob/health-reports/docs/health/README.md"><img src="https://github.com/eric-edouard/life/raw/health-reports/docs/health/badges/health.svg" alt="Health"></a>
-  <a href="https://github.com/eric-edouard/life/blob/health-reports/docs/health/README.md#latest-matrix"><img src="https://github.com/eric-edouard/life/raw/health-reports/docs/health/badges/grades.svg" alt="Grades"></a>
-  <a href="https://github.com/eric-edouard/life/blob/health-reports/docs/health/README.md#systemic-risks"><img src="https://github.com/eric-edouard/life/raw/health-reports/docs/health/badges/risks.svg" alt="Systemic Risks"></a>
-  <a href="https://github.com/eric-edouard/life/blob/health-reports/docs/health/README.md#cut-ledger"><img src="https://github.com/eric-edouard/life/raw/health-reports/docs/health/badges/cuts.svg" alt="Clean Cuts"></a>
+  <a href="https://github.com/eric-edouard/life/blob/health-reports/docs/health/README.md#latest-matrix"><img src="https://github.com/eric-edouard/life/raw/health-reports/docs/health/badges/grade.svg" alt="Grade"></a>
+  <a href="https://github.com/eric-edouard/life/blob/health-reports/docs/health/README.md#systemic-risks"><img src="https://github.com/eric-edouard/life/raw/health-reports/docs/health/badges/risks.svg" alt="Risks"></a>
   <a href="https://github.com/eric-edouard/life/blob/health-reports/docs/health/README.md"><img src="https://github.com/eric-edouard/life/raw/health-reports/docs/health/badges/audited.svg" alt="Audited"></a>
 </p>
 <!-- codebase-health:end -->
