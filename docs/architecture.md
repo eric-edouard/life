@@ -308,6 +308,7 @@ The repo around it is a Bun workspace:
 | `prompts/`, `assets/` | The model prompts and what the pages, the app and the email show (Life's type, DM Sans, in `assets/fonts` for every app) (`LIFE_CODE_DIR`, `docs/operations.md`) |
 | `rules/` | Biome TS syntax plugins and fixtures (`rules/biome/`), Fallow effect/import/export policies (`rules/fallow/`), Swift ast-grep syntax rules and rejection fixtures (`sgconfig.yml`); gate and probe coverage is in `docs/health/gates.md` |
 | `plan/` | Dated implementation plans, decisions and verification results retained with the code |
+| `openspec/` | Product journeys with source and test references |
 | `docs/` | The docs this table sits in: plans, handoffs, designs, how-tos |
 | `licenses/` | The licences of vendored code and fonts |
 | `patches/` | Bun's patches of dependencies (`patchedDependencies` in `package.json`) |

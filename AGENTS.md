@@ -140,14 +140,16 @@ doc named.
 
 ## Names
 
-A name is a decision about what a thing is. Before naming or renaming anything, say in one sentence what it is and what
-it is not, then find its name in `docs/glossary.md` (its Word column is what the code uses): one name per concept, the
-same in docs, app, email, connector and code. A new concept gets its glossary line in the same PR.
+Define the concept and its boundary in one sentence. Look it up in `docs/glossary.md` and add new concepts there in the same PR.
 
-- The most descriptive name that makes sense to someone who has never read the code (`read_registered_agents`, not
-  `agents`). Longer and clear beats short and vague.
-- One concept, one name; one name, one concept. Two names may share a plain word (`matter step`, `night step`): qualify
-  it by what it belongs to.
+- Give a name one meaning in context. Qualify shared words and prefer explicit names even when longer.
+- Name the actor, action and object where direction matters. The owner asks Life. Life makes requests of the owner.
+- Name writes by their effects, including replacement, withdrawal and deletion.
+- Distinguish evidence, inference, intent, approval, attempt and outcome. An answer alone never proves a send.
+- Use natural words on screen and precise identifiers in code. Record the correspondence in the glossary.
+- Use direct descriptions a newcomer understands. Keep visual terms like card for UI components.
+- Never reuse a retired name for a neighboring concept. Test the name on an unfamiliar reader and the least typical case.
+- Update callers, prompts, tool help, rules, examples, comments, tests and docs together. Prove retirement against the resulting tree.
 - Functions: `readX` reads disk or the network, `parseX` turns text into a value, `xOf` is pure, `latest` is the most
   recent of a set, booleans start with `is` or `has`. Files name what they do, and no two server files share a name.
 - No person's name in code, stored values or ids: name the role, `owner` or `agent`.
@@ -212,7 +214,7 @@ message or another agent quoting him.
 - The thread running an epic never reviews its PRs or closes it; a fresh reviewer from another model family checks the close.
 - Tests never read `origin/` refs or live remote state.
 - Open `debt` issues stay at 80 or fewer; above that, the next round is a burndown before any new feature (`tools/sweep.sh` prints the count).
-- **Strict paths** (never fast, always plan review): `apps/server/src/desk/`,
+- **Strict paths** (never fast, always plan review): the agent service, its read layer and owner request handling under either generation of paths, `apps/server/src/desk/`,
   `apps/server/src/host/http/`, the send paths (`memory/decisions/draft-send.ts`, `memory/decisions/draft-send-parts.ts`, `memory/decisions/answer-agent-question.ts`, `memory/decisions/agent-questions.ts`, each source's `send`,
   `host/outputs/report.ts`), writers of `memory/` and the ledger, `host/messaging/chat-marks.ts`, `host/messaging/chat-sync.ts`, `host/commands/chat-sync-command.ts` (join his account to portals), `sources/imessage/imessage-automation-proof.ts` (runs the live proof), `host/messaging/bridges.ts`'s `bridgeConfigOf` (double puppeting), `host/messaging/chat-acts.ts`, `host/cards/draft-files.ts`, `host/messaging/quick-suggestions.ts`, `host/watcher/style-refresh.ts` (a `memory/` writer), migrations and store steps (`desk-reads/desk-shape.ts`, `desk/store/store-step.ts`), `prompts/`.
 - **Pairing from a worktree:** always pass `LIFE_STATE_DIR="$HOME/Library/Application Support/Life/state"` when running `bun life pair` so it never creates stray `mac-link.key` files in a worktree's `derived/` folder.

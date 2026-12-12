@@ -45,5 +45,17 @@
     "fixtures/**",
     "apps/**",
     "!apps/design/**"
+  ],
+  "strict": [
+    "apps/server/src/desk/**",
+    "apps/server/src/agent-service/**",
+    "apps/server/src/desk-reads/**",
+    "apps/server/src/agent-service-reads/**",
+    "apps/server/src/host/http/**",
+    "apps/server/src/host/cards/**",
+    "apps/server/src/host/owner-requests/**",
+    "apps/server/src/memory/decisions/**",
+    "apps/server/src/memory/owner-requests/**",
+    "prompts/**"
   ]
 }
