@@ -224,7 +224,7 @@ test("desk-agents-now-hears-matter-watch / agents-now-shows-only-heard-wakes: le
 });
 
 // Regression case: merged-matter-wake-filter-heard
-test("merged-matter-wake-filter-heard: an assignment on a merged matter hears the target matter's watch via desk polls (#2773)", async () => {
+test("merged-matter-wake-filter-heard: an assignment on a merged matter hears the target matter's watch when the agent service polls (#2773)", async () => {
   const t = setup();
   const source = "matter_00000000277a";
   const target = "matter_00000000277b";

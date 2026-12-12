@@ -71,7 +71,9 @@ export async function runAgentService(): Promise<number> {
   let since = performance.now();
   setInterval(() => {
     if (performance.now() - since > HUNG_AFTER) {
-      console.error(`${clock().toISOString()} desk: a tick passed 5 minutes`);
+      console.error(
+        `${clock().toISOString()} agent service: a tick passed 5 minutes`
+      );
       // A crash like any other, so the crash card counts it.
       log("run.error", { command: "desk", error: "hung", step: "crash" });
       process.exit(1);
@@ -81,7 +83,7 @@ export async function runAgentService(): Promise<number> {
   tickOnWrites((isPollDue) => {
     since = performance.now();
     return tickIfOn(d, isPollDue).catch((error: unknown) => {
-      console.error(`${clock().toISOString()} desk: ${String(error)}`);
+      console.error(`${clock().toISOString()} agent service: ${String(error)}`);
       log("run.error", { ...errorOf(error), command: "desk", step: "crash" });
       process.exit(1);
     });
@@ -126,7 +128,7 @@ export async function openAgentService(): Promise<AgentService> {
       command: "desk",
       step: "store_step",
     });
-    console.error(`${clock().toISOString()} desk: ${String(error)}`);
+    console.error(`${clock().toISOString()} agent service: ${String(error)}`);
     return await new Promise<never>(() => setInterval(() => undefined, HOUR));
   }
   const d: AgentService = { db, runtimes: RUNTIMES };

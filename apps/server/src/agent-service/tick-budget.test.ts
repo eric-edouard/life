@@ -249,7 +249,7 @@ interface TickMeasure {
   started: number;
 }
 
-/** The first poll tick over the seeded desk: what it ran and how many turns it started. */
+/** The first poll tick over the seeded agent service store: what it ran and how many turns it started. */
 const firstTickOf = async (
   t: TestAgentService
 ): Promise<{ queries: ExplainedQuery[]; started: number }> => {

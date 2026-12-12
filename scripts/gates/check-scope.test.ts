@@ -585,7 +585,7 @@ describe("tool edges retain every door and lane test 12", (): void => {
       MERGE_TOOL_TESTS.filter((f: string): boolean =>
         f.includes("door-hardening")
       )
-    ).toHaveLength(5);
+    ).toHaveLength(6);
     expect(NON_IMPORT_EDGES["tools/heavy.sh"]).toStrictEqual([
       "./scripts/gates/heavy-lane.test.ts",
       "./scripts/gates/heavy-lane-slots.test.ts",

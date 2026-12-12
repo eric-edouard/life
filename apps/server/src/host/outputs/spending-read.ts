@@ -59,7 +59,7 @@ async function readSpendingDayLive(
 /** Agent service history, read even while the agent service is off; unreadable throws (never zero tokens). */
 function agentServiceValueOf<T>(read: AgentServiceRead<T>, empty: T) {
   if (read.state === "unreadable") {
-    throw new Error(`desk: ${read.why}`);
+    throw new Error(`agent service: ${read.why}`);
   }
   return read.state === "ok" ? read.value : empty;
 }

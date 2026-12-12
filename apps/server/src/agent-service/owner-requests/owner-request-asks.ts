@@ -239,7 +239,9 @@ export async function submitAgentRequest(
     const all = agentQuestionsNow();
     const held = all.find((d) => d.id === keep)?.contests;
     if (!isMine(held, s, all)) {
-      throw new Error(`Not done: ${keep} waits on no decision of ${s.id}.`);
+      throw new Error(
+        `Not done: ${keep} is not waiting on a request from assignment ${s.id}.`
+      );
     }
     return submitOwnerRequest(AGENT_SERVICE_ID, { agent: id, keep, why });
   }
@@ -273,7 +275,9 @@ export async function submitAgentRequest(
       throw notDone("the approval must be on the stopped turn's matter.");
     }
     if (merging && !isMine(merging, home)) {
-      throw new Error(`Not done: ${merging} is no decision of ${home.id}.`);
+      throw new Error(
+        `Not done: ${merging} is not a request from assignment ${home.id}.`
+      );
     }
     // One card at a time per matter, checked after every await; a merge's own card goes with it. Independent work
     // never waits on another's card (the tax card withdrawn for a bill's, 28 Nov 2026). Its assignment may have closed
@@ -328,10 +332,10 @@ export async function submitAgentRequest(
 }
 
 /**
- * `read_contested_request`: a card in a contest with one of assignment `s`'s, as data: one waiting on its card (`draft.contested`),
+ * `read_contested_request`: a request in a contest with one of assignment `s`'s, as data: one waiting on its card (`draft.contested`),
  * or its own waiting card (`draft.kept`: the holder's why). Never one of another contest.
  */
-export function readContestedDecision(
+export function readContestedRequest(
   { db }: AgentService,
   s: AssignmentRow,
   id: string
@@ -345,7 +349,7 @@ export function readContestedDecision(
   const mine = new Set(assignmentRequestsOf(db, s, checked).map((x) => x.id));
   if (!(d && (mine.has(d.id) || mine.has(d.contests ?? "")))) {
     throw new Error(
-      `Not done: ${id} is in no contest with a decision of ${s.id}.`
+      `Not done: ${id} is not in a contest with a request from assignment ${s.id}.`
     );
   }
   return {

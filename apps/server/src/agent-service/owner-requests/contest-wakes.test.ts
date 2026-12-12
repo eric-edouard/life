@@ -34,10 +34,7 @@ import {
 } from "../test-support/test-agent-service";
 import { nextWakeOf } from "../wakes/wake-rule";
 import { pollAnswers } from "./answer-poll";
-import {
-  readContestedDecision,
-  submitAgentRequest,
-} from "./owner-request-asks";
+import { readContestedRequest, submitAgentRequest } from "./owner-request-asks";
 
 // The agent service's side of a draft's contest, made up: two agents each draft into Noa's group chat.
 
@@ -85,7 +82,7 @@ const eventsOf = (
     )
     .all(asgOf(agentService, agent));
 
-test("a waiting card wakes its holder once, at once, with facts only; the holder reads it at its agent tool server, and its keep wakes the asker", async () => {
+test("a waiting request wakes its holder once, at once, with facts only; the holder reads it at its agent tool server, and its keep wakes the asker", async () => {
   const { agentService, waiting } = setup();
   const holder = await waiting(DAY);
   const asker = await waiting(DAY);
@@ -114,9 +111,9 @@ test("a waiting card wakes its holder once, at once, with facts only; the holder
   ).toMatchObject({
     cause: "answer",
   });
-  // The holder reads it, as data; a card in no contest with its own is refused.
+  // The holder reads it, as data; a request in no contest with its own is refused.
   expect(
-    readContestedDecision(agentService, on(agentService, holder), w.id)
+    readContestedRequest(agentService, on(agentService, holder), w.id)
   ).toMatchObject({
     asker,
     draft: { text: "See you at seven", to: "Climbing group" },
@@ -133,15 +130,15 @@ test("a waiting card wakes its holder once, at once, with facts only; the holder
     })
   );
   expect(() =>
-    readContestedDecision(agentService, on(agentService, holder), other.id)
-  ).toThrow("in no contest");
+    readContestedRequest(agentService, on(agentService, holder), other.id)
+  ).toThrow("is not in a contest with a request from assignment");
   // A keep is the holder's alone, through its own agent tool server.
   await expect(
     submitAgentRequest(agentService, on(agentService, asker), {
       keep: w.id,
       why: "mine",
     })
-  ).rejects.toThrow("waits on no decision of");
+  ).rejects.toThrow("is not waiting on a request from assignment");
   advance(MIN);
   await submitAgentRequest(agentService, on(agentService, holder), {
     keep: w.id,
@@ -152,11 +149,11 @@ test("a waiting card wakes its holder once, at once, with facts only; the holder
     eventsOf(agentService, asker).map((e) => [e.name, JSON.parse(e.payload)])
   ).toEqual([[DRAFT_KEPT, { held: held.id, id: w.id }]]);
   expect(
-    readContestedDecision(agentService, on(agentService, asker), w.id).kept
+    readContestedRequest(agentService, on(agentService, asker), w.id).kept
   ).toBe("mine answers first");
 });
 
-test("a merged card's answer wakes both agents", async () => {
+test("a merged request's answer wakes both agents", async () => {
   const resolved = spyOn(draftAsk, "resolveDraft").mockImplementation(
     readChat as never
   );

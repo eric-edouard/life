@@ -37,7 +37,7 @@ const SCANNED = [
 const SOURCE = [".ts", ".tsx"];
 
 /**
- * Tool descriptions: the files that define a tool (the connector's `host/http/tools/`, the door's `agent-service/registered-agent-tools/`,
+ * Tool descriptions: the files that define a tool (the connector's `host/http/tools/`, the agent tool server's `agent-service/registered-agent-tools/`,
  * `mcp-tool.ts`) may hold long prose that talks to its reader, exactly this many each, so none grows back. They stay
  * short (each tool's whole answer is its `ask/` page).
  */

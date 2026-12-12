@@ -41,7 +41,7 @@ const SWIFT_ISO_INSTANT =
   /ISO8601(?:FormatStyle|DateFormatter)\b(?!.*\.day\(\))/;
 const KIT_SOURCES = "apps/ios/Kit/Sources";
 const LINE_BREAK = /\r?\n/;
-const DESK_IMPORT = /from "[^"]*\/agent-service\//;
+const AGENT_SERVICE_IMPORT = /from "[^"]*\/agent-service\//;
 // `export function x` or `export const x = (…) =>`, async or generic included.
 const EXPORTED_FUNCTION =
   /^export (?:async )?function (\w+)|^export const (\w+)\s*=\s*(?:async\s*)?(?:<[^>]*>\s*)?\(/gm;
@@ -270,7 +270,7 @@ test("only the payments backend imports money, and only money.ts runs the money 
 // A voice guess stays a guess (docs/glossary.md, "voice guess"): what acts on his word is pinned to its writers, so a
 // file that reads or makes guesses (`voice-naming.ts`, `naming-context.ts`, `voice-guesses.ts`) can never be one of them:
 // only the connector forwards a correction to the voice server, and only his word (the command, through
-// `recordHisCorrection`; `correct_memory`, the connector's and the door's one definition, through `correctByHisWord`;
+// `recordHisCorrection`; `correct_memory`, the connector and registered agents share one definition, through `correctByHisWord`;
 // both check a next step's context), his answer to a check (`answer-owner-request.ts`) and a start's goal
 // (`change-registered-agent.ts`) record one.
 // Every write to the voice server goes through writeVoiceServer (logged, refused in a copy, VOICE_SERVER_WRITES):
@@ -540,14 +540,14 @@ test("no line over 600 characters: LONG_LINES holds each older file's exact coun
   expect(long).toEqual(LONG_LINES);
 });
 // The agent service is the top layer (.claude/rules/one-way.md): nothing of Life imports it, so the night, the watcher and the connector run the same with it stopped (the agent service spec's W19). Fallow's zones cover the server; this covers the scripts too.
-const DESK = "agent-service";
+const AGENT_SERVICE = "agent-service";
 const outsideAgentServiceImportersOf = (files: Iterable<[string, string]>) =>
   [...files]
     .filter(
       ([f, text]) =>
         (f.startsWith("apps/server/src/") || f.startsWith("scripts/")) &&
         !f.startsWith("apps/server/src/agent-service/") &&
-        DESK_IMPORT.test(text)
+        AGENT_SERVICE_IMPORT.test(text)
     )
     .map(([f]) => f);
 test("nothing outside the agent service imports it", () => {
@@ -556,7 +556,7 @@ test("nothing outside the agent service imports it", () => {
     outsideAgentServiceImportersOf([
       [
         "apps/server/src/agent-service-reads/x.ts",
-        `import { openAgentServiceStore } from "../${DESK}/store/agent-service-writes";`,
+        `import { openAgentServiceStore } from "../${AGENT_SERVICE}/store/agent-service-writes";`,
       ],
       [
         "apps/server/src/agent-service/wakes/x.ts",
@@ -596,7 +596,7 @@ describe("the agent service's runtime choice", () => {
 
 // Claude Code runs a copy of the plugin (`~/.claude/plugins/cache/life/life/<version>/`), so it imports nothing outside its
 // folder but Claude Code's own types; the server reads only its wire contract, agent-tool-wire.ts (its tests drive the hooks too).
-test("the Claude plugin is self-contained, and the server imports only its door wire", () => {
+test("the Claude plugin is self-contained, and the server imports only its agent tool protocol", () => {
   const Plugin = "apps/claude-plugin";
   const outside = repoFiles(LIFE_CODE_DIR, [Plugin], [".ts"]).flatMap((f) =>
     [...readFileSync(join(LIFE_CODE_DIR, f), "utf8").matchAll(SPEC)]

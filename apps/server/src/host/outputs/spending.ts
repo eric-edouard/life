@@ -178,7 +178,7 @@ export async function readDaySpends(
         true
       );
       if (agentService.state === "unreadable") {
-        throw new Error(`desk: ${agentService.why}`);
+        throw new Error(`agent service: ${agentService.why}`);
       }
       const [voice, apify] = await Promise.all([
         readVoice(from, to),

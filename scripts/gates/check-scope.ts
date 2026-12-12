@@ -116,7 +116,8 @@ export const NON_IMPORT_EDGES: Record<string, string[]> = {
   "tools/memory-guard.sh": ["./scripts/gates/memory-guard.test.ts"],
   "tools/merge-pr.sh": [
     "./scripts/doors/merge-pr.test.ts",
-    "./scripts/gates/door-hardening.test.ts",
+    "./scripts/gates/door-hardening-evidence.test.ts",
+    "./scripts/gates/door-hardening-retirement.test.ts",
     "./scripts/gates/door-hardening-base.test.ts",
     "./scripts/gates/door-hardening-merge.test.ts",
     "./scripts/gates/door-hardening-rebase.test.ts",

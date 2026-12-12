@@ -57,5 +57,9 @@
   "const:STATE_DESK_AGENTS": "const:STATE_AGENT_SERVICE_AGENTS",
   "const:LIFE_DECISIONS": "const:LIFE_OWNER_REQUESTS",
   "refusal:Not done: the desk keeps 50 agents active at most.": "refusal:Not done: the agent service keeps 50 agents active at most.",
-  "refusal:Not done: this desk turn is on ${turn.assignment_id}.": "refusal:Not done: this agent service turn is on ${turn.assignment_id}."
+  "refusal:Not done: this desk turn is on ${turn.assignment_id}.": "refusal:Not done: this agent service turn is on ${turn.assignment_id}.",
+  "refusal:Not done: ${id} is in no contest with a decision of ${s.id}.": "refusal:Not done: ${id} is not in a contest with a request from assignment ${s.id}.",
+  "refusal:Not done: ${keep} waits on no decision of ${s.id}.": "refusal:Not done: ${keep} is not waiting on a request from assignment ${s.id}.",
+  "refusal:Not done: ${merging} is no decision of ${home.id}.": "refusal:Not done: ${merging} is not a request from assignment ${home.id}.",
+  "refusal:Not done: ${card} is no decision of yours.": "refusal:Not done: ${card} is not one of your requests."
 }

@@ -310,7 +310,7 @@ test("after a turn the agent service commits the agent's home and the assignment
     });
     await end(id);
     expect(gitOut(repo, ["log", "--format=%s"])).toBe(
-      `desk: ${id}'s turn on ${asgOf(agentService, id)}`
+      `agent service: ${id}'s turn on ${asgOf(agentService, id)}`
     );
     expect(
       gitOut(repo, ["show", "--name-only", "--format="]).split("\n").toSorted()

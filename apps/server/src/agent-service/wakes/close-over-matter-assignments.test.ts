@@ -602,7 +602,7 @@ test("merged-aliases-keep-one-assignment: two direct assignments are never dupli
   expect(leasedAssignmentOf(agentService.db, MERGE_TARGET)).toBeDefined();
 });
 
-test("merged-aliases-keep-one-assignment: owner-started alias beats a direct desk hand-out without clearing the target watch", async () => {
+test("merged-aliases-keep-one-assignment: owner-started alias beats an assignment made by the agent service without clearing the target watch", async () => {
   const { agentService, first, second } = mergedAssignments(false, "owner");
   const worker = register(agentService, {
     brief: "b",

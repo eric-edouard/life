@@ -32,7 +32,7 @@ const HOOK_TOOL_CALL =
   /\bcallRegisteredAgentTool\(\s*[^,]+,\s*[^,]+,\s*"(?<tool>[a-z][a-z0-9_]*)"/gu;
 
 // These registries are parsed, never imported: scripts may not reach into agent-service/.
-const DOOR = [
+const REGISTERED_AGENT_TOOL_FILES = [
   "agent-service/registered-agent-tools/work-tools.ts",
   "agent-service/registered-agent-tools/main-session-tools.ts",
   "agent-service/registered-agent-tools/outside-work-tools.ts",
@@ -100,11 +100,11 @@ const proseOf = (text: string) =>
     }
     return [];
   });
-const toolReferencesOf = (text: string, registered: Set<string>) =>
+const toolReferencesOf = (text: string, knownNames: Set<string>) =>
   [...text.matchAll(BACKTICKED_NAME)].flatMap((match) => {
     const name = match[1] as string;
     const isTool =
-      registered.has(name) ||
+      knownNames.has(name) ||
       (TOOL_VERB.test(name) && !VALUES.has(name)) ||
       TOOL_MENTION.test(text.slice(Math.max(0, match.index - 50), match.index));
     return isTool ? [name] : [];
@@ -211,11 +211,14 @@ test("gates-ii-ratchets: registered tools and wire ids are read as syntax, never
   ).toEqual(["send"]);
 });
 
+const registered = new Set([
+  ...CONNECTOR_TOOLS.map((tool) => tool.name),
+  ...REGISTERED_AGENT_TOOL_FILES.flatMap((file) =>
+    toolDefinitionsOf(readCode(ROOT + file))
+  ),
+]);
+
 test("tool names in shipped skills, descriptions, MCP instructions, prompts and glossary are registered", () => {
-  const registered = new Set([
-    ...CONNECTOR_TOOLS.map((tool) => tool.name),
-    ...DOOR.flatMap((file) => toolDefinitionsOf(readCode(ROOT + file))),
-  ]);
   expect(registered.has("read_agent_turn_context")).toBe(true);
   expect(registered.has("web_search")).toBe(true);
   const prose = new Map<string, string[]>();
@@ -292,18 +295,14 @@ test("phone option ids have server-written fixtures and action steps have server
 const unregisteredCallsOf = (
   text: string,
   pattern: RegExp,
-  registered: ReadonlySet<string>
+  knownNames: ReadonlySet<string>
 ): string[] =>
   [...text.matchAll(pattern)]
     .map((m) => m.groups?.tool ?? "")
-    .filter((name) => !registered.has(name));
+    .filter((name) => !knownNames.has(name));
 
 describe("shipped calls", () => {
   it("tool-names-shipped-calls: every tool the phone and the plugin's hooks call by name is registered", () => {
-    const registered = new Set([
-      ...CONNECTOR_TOOLS.map((tool) => tool.name),
-      ...DOOR.flatMap((file) => toolDefinitionsOf(readCode(ROOT + file))),
-    ]);
     const swift = repoFiles(LIFE_CODE_DIR, ["apps/ios"], [".swift"])
       .filter((path) => !SWIFT_TEST_FILE.test(path))
       .flatMap((file) =>

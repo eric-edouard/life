@@ -351,7 +351,11 @@ export function commitAgentFiles(a: AgentRow, s: AssignmentRow) {
     return inRepo === null ? [] : [inRepo || "."];
   });
   try {
-    commitPaths(repo, [...new Set(paths)], `desk: ${a.id}'s turn on ${s.id}`);
+    commitPaths(
+      repo,
+      [...new Set(paths)],
+      `agent service: ${a.id}'s turn on ${s.id}`
+    );
   } catch (error) {
     log("desk.runtime", {
       agent: a.id,

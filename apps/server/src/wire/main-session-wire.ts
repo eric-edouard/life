@@ -157,7 +157,7 @@ export const MainSessionAsk = MainSessionAskFields.refine(
 export type MainSessionAsk = z.infer<typeof MainSessionAsk>;
 
 /**
- * What the main session did on a turn, by its door's acts, recorded by the door from what each act wrote (never declared
+ * What the main session did on a turn, as recorded by the agent tool server from what each act wrote (never declared
  * by the session): `done` (a correction, on matter `matter` when it named one), `agent` (his word about an agent, or his
  * words to it: its name and his words), `card` (a card asked as his: its id), `fix` (his complaint, received by the
  * caretaker), `setting` (one of his phone's own settings changed: his phone reads `read_settings` again).

@@ -8,7 +8,6 @@ import { checkPrForMerge } from "../doors/merge-pr";
 import {
   fixture,
   HEAD,
-  isDoorMerge,
   makeCommandHarness,
   verdict,
 } from "./door-hardening-fixture.test";
@@ -298,32 +297,6 @@ test("close command checks proof, keeps check-only read-only and closes with evi
     expect(
       f.calls().filter((a) => a[1] === "issue" && a[2] === "close")
     ).toHaveLength(1);
-  } finally {
-    f.cleanup();
-  }
-}, 30_000);
-
-test("merge-door-retirement-tree: missing and corrupt retirement metadata are listed refusals", async () => {
-  const f = commandFixture();
-  try {
-    for (const content of ["corrupt", "missing"]) {
-      f.git("checkout", "topic");
-      if (content === "missing") {
-        f.git("rm", "scripts/gates/retiring.json");
-      } else {
-        f.write("scripts/gates/retiring.json", "{broken");
-      }
-      f.config.pr.headRefOid = f.commit(true);
-      f.config.pr.body = verdict.replace(HEAD, f.config.pr.headRefOid);
-      f.git("update-ref", "refs/pull/7/head", f.config.pr.headRefOid);
-      f.git("checkout", "main");
-      // biome-ignore lint/performance/noAwaitInLoops: each case mutates and checks the same repo before the next case.
-      const result = await f.run("merge-pr.ts", ["7"]);
-      expect(result.stderr.toString()).toContain("Refusing to merge");
-      expect(result.exitCode).toBe(1);
-      expect(result.stderr.toString()).not.toContain("at checkRetiringMerge");
-    }
-    expect(f.calls().some(isDoorMerge)).toBe(false);
   } finally {
     f.cleanup();
   }

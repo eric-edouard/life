@@ -144,7 +144,7 @@ const readEveryAgentServiceRead = (
 };
 
 describe("architecture-query-plan-ratchet", () => {
-  it("desk queries run on its in-memory schema", () => {
+  it("agent service queries run on the in-memory schema", () => {
     const db = schemaDb();
     try {
       const { read, queries } = queryReads();
@@ -512,7 +512,7 @@ const cleanupPairOf = (seed: number): { now: unknown[]; old: unknown[] } => {
 };
 
 describe("desk-tick-budget-history-flat", () => {
-  it("every rewritten tick read returns what the old one did, on seeded made-up desks", () => {
+  it("every rewritten tick read returns what the old one did, on synthetic agent service stores", () => {
     for (const seed of SEEDS) {
       const db = randomAgentService(seed);
       try {

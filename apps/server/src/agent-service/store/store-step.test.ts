@@ -637,7 +637,7 @@ describe("desk-turn-matter", () => {
     reopened.close();
   });
 });
-describe("desk store versions", () => {
+describe("agent service store versions", () => {
   it("case desk-store-steps-from-every-version: a store at any version 0..5 (v0 without #2981's indexes or role_runtime_seen), stamped or not, steps to the fresh shape, its rows mapped once", async () => {
     expect(STORE_STEPS.map((s: StoreStep): string => s.id)).toStrictEqual(
       stepsIn("").map((s: StoreStep): string => s.id)
@@ -677,7 +677,7 @@ describe("desk store versions", () => {
   });
 });
 
-describe("desk store versions: restores and shape fixtures", () => {
+describe("agent service store versions: restores and shape fixtures", () => {
   it("case desk-store-steps-from-every-version: a restored older copy is refused until the helper's step run brings it up", async () => {
     expect([
       await restoredFrom(1, true),
