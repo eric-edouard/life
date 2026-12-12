@@ -6,7 +6,8 @@ Recorded 13 December 2026, Bangkok time. This folder collects the investigation 
 
 | Question | Read |
 | --- | --- |
-| What should Life try first? | [Decision and two-builder pilot](synthesis.md) |
+| How should we investigate large parallel projects? | [Research plan and historical replay](parallel-projects.md) |
+| What did the first investigation recommend? | [Earlier synthesis and two-builder proposal](synthesis.md) |
 | Which existing tools fit? | [Open-source investigation](open-source.md) |
 | Where did time go? | [Life measurements and failure modes](life.md) |
 | What have larger engineering teams tried? | [Industry research and sources](industry.md) |
@@ -15,7 +16,7 @@ Recorded 13 December 2026, Bangkok time. This folder collects the investigation 
 | What exactly should change in this repo? | [Runner, verification, queue and policy design](design.md) |
 | In what order, with what proof and rollback? | [Five delivery batches and scorecard](rollout.md) |
 
-Read the [decision](synthesis.md) first. It reconciles the later evidence and identifies which proposals remain experiments. The debt campaign is paused.
+Start with the [parallel-project research plan](parallel-projects.md). It treats the earlier two-builder proposal as a hypothesis. The debt campaign is paused.
 
 Keep verification local. Life shares a Mac with the owner’s running services. Preserve the existing privacy boundary, independent reviews, migration approvals and exact-tree merge checks. No hosted CI, new external service or build-system migration is assumed.
 
