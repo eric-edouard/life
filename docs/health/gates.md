@@ -14,6 +14,17 @@ Only named folder checks use tracked paths alone. Keep semantic placement questi
 A global source list must cover the entire question. If a source is missing or the packet is too
 large, leave the answer open. Shared Periphery probes have a ten-minute limit and supply hints only.
 
+## Production selection
+
+The default keeps 94 Life criteria and four workspace criteria. The 111 IDs in `deferred`
+retain their definitions because their evidence did not fit through B at 150,000 tokens per packet.
+Run the offline planner with `--include-deferred` to inspect the full backlog. Restore an ID only
+after checking its complete evidence, a rejecting example and a passing example. An open A stays unknown.
+
+With `linkedTests: false`, name relevant external tests in the area or question. Tests inside
+the declared scope stay included. Voice retains migrations and schema code while skipping generated
+migration snapshots. The iOS project manifest supplies extension links for Kit.
+
 Android is parked. To reactivate it, merge the areas and criteria from `android.json` into
 `map.json` and remove the `apps/android/**` exclusion.
 
