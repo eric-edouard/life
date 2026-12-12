@@ -17,8 +17,9 @@ to his agents through the desk, which starts and wakes them.
 - Only these become asks: a "hey Life" turn that isn't someone else's, his word about a registered agent and his
   complaint, all asks of the desk. Nothing else Life reads ever does.
 
-- **Not built yet: a client that reopens an agent's chat** (`docs/plans/2026-11-20-codex-reopen.md` is the record).
-  When he types in a chat that holds several matters, the agent works out from his words which matter he means, names
+- The [Codex parity plan](plans/2026-12-12-codex-parity.md) excludes native Mac continuation.
+  Any client that reopens an agent’s chat must preserve assignment boundaries.
+  When the owner types in a chat that holds several matters, the agent identifies the intended matter, names
   it before acting, and asks in the same chat when the words leave several. The desk must bind any change to that
   turn's selected assignment, and an authenticated packet carries that assignment's agent wait, notes and new events.
 

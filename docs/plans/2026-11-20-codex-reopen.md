@@ -34,4 +34,5 @@ the caller for routing. The fixture used synthetic records; its lookup grants no
 authority. A production client still needs the desk's scoped permission for a turn,
 the send guard on a typed turn, and coordination with an incoming wake.
 
-The rules for a chat that holds several matters, and for binding a turn to its assignment, are in [docs/tasks.md](../tasks.md) ("Not built yet").
+The rules for a chat that holds several matters, and for binding a turn to its assignment, are in [the desk rules](../tasks.md).
+See the [current parity plan](2026-12-12-codex-parity.md) for scope.
