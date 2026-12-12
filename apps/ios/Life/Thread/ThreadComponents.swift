@@ -54,7 +54,7 @@ enum ItemState: Hashable {
     case looking
     /// Handed off: the pie's fill and the estimate ("About 20 min", then "About 10 min left").
     case underWay(progress: Double, estimate: String?)
-    /// A send he undid: the outcome, in his words' place ("Deleted for both of you").
+    /// A send he undid: the outcome, in his words' place ("Unsent for everyone").
     case undone(String)
 
     /// Which state it is, whatever it carries: a change of kind is what the row shows (a progress tick is not).
@@ -103,10 +103,10 @@ struct OutOfReachNotice: Equatable {
     static func of(isOffline: Bool) -> OutOfReachNotice {
         isOffline
             ? OutOfReachNotice(
-                title: "You’re offline", mark: .offline, messagingWords: "Marks wait until you’re online")
+                title: "You’re offline", mark: .offline, messagingWords: PhoneCopy.connectToChangeChats)
             : OutOfReachNotice(
                 title: GlanceCopy.yourComputerIsnTAnswering, mark: .mac,
-                messagingWords: "Marks wait until your computer answers")
+                messagingWords: "Chat changes are unavailable until your computer answers")
     }
 
     /// The thread's title, then since when, on the chat rows' clock (the phone's locale; past today, their day):
@@ -116,7 +116,7 @@ struct OutOfReachNotice: Equatable {
     }
 
     /// Messaging's line under the plain title, since when first, so the title never wraps on a dangling "·":
-    /// "Since 14:05. Marks wait until your computer answers".
+    /// "Since 14:05. Chat changes are unavailable until your computer answers".
     func messagingLine(since: Date?, now: Date = Date()) -> String {
         since.map { "Since \(Self.time($0, now: now)). \(messagingWords)" } ?? messagingWords
     }

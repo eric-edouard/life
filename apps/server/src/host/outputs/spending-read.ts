@@ -22,7 +22,7 @@ import { dayNow, dayRange } from "../../memory/time/zone-store";
 import type { RegisteredAgents } from "../agents/registered-agents";
 import type { DaySpending, KindSpending, ProviderSpending } from "./spending";
 import {
-  billedOf,
+  meteredUsageCostOf,
   readDaySpends,
   readSpendingDay,
   spendingOf,
@@ -59,8 +59,8 @@ async function readSpendingDayLive(
   return { ...spendingOf(spends), day, unsettled };
 }
 
-/** The desk's history, read even while the desk is off; unreadable throws (never zero tokens). */
-function deskValueOf<T>(read: DeskRead<T>, empty: T) {
+/** Agent service history, read even while the agent service is off; unreadable throws (never zero tokens). */
+function agentServiceValueOf<T>(read: DeskRead<T>, empty: T) {
   if (read.state === "unreadable") {
     throw new Error(`desk: ${read.why}`);
   }
@@ -94,7 +94,7 @@ function merged<T extends ProviderSpending | KindSpending>(
 }
 
 /** The agents' billed dollars (on pi), shown beside their equivalent only when any. */
-const billedWhenAny = (usd: number) =>
+const meteredUsageCostWhenPositive = (usd: number) =>
   usd > 0 ? { billed: amountOf(usd, "billed") } : {};
 
 /**
@@ -103,13 +103,16 @@ const billedWhenAny = (usd: number) =>
  */
 const turnSpendingOf = (turns: TurnSpent[]) => {
   const spends = turns.flatMap(spendsOfTurn);
+  const meteredUsageCost = spends.reduce((n, s) => n + (s.usd ?? 0), 0);
+  const estimatedListPriceCost = spends.reduce(
+    (n, s) => n + (s.equivalentUsd ?? 0),
+    0
+  );
+  const hasCompleteCostData = spends.every((s) => s.reported);
   return {
-    ...billedWhenAny(spends.reduce((n, s) => n + (s.usd ?? 0), 0)),
-    equivalent: amountOf(
-      spends.reduce((n, s) => n + (s.equivalentUsd ?? 0), 0),
-      "equivalent"
-    ),
-    reported: spends.every((s) => s.reported),
+    ...meteredUsageCostWhenPositive(meteredUsageCost),
+    equivalent: amountOf(estimatedListPriceCost, "equivalent"),
+    reported: hasCompleteCostData,
     tokens: spends.reduce(
       (n, s) => n + (s.tokens ? s.tokens.input + s.tokens.output : 0),
       0
@@ -142,7 +145,7 @@ function topOf(
 
 /** The month's matters by their turns' tokens, by id, named last: a turn's matter is its assignment's (`matter_id`). The book is read only when one has a matter. */
 async function readTops(from: string, to: string) {
-  const { matters, turns } = deskValueOf(
+  const { matters, turns } = agentServiceValueOf(
     readAgentServiceStore(
       (db) => {
         const ended = turnsEndedIn(db, from, to);
@@ -215,7 +218,7 @@ export async function readSpending(month = dayNow().slice(0, 7)) {
       ...(k.kind === "agents"
         ? {
             equivalent: amountOf(k.equivalentUsd, "equivalent"),
-            ...billedWhenAny(k.billedUsd),
+            ...meteredUsageCostWhenPositive(k.billedUsd),
           }
         : { billed: amountOf(k.billedUsd, "billed") }),
       kind: k.kind as SpendKind,
@@ -230,24 +233,24 @@ export async function readSpending(month = dayNow().slice(0, 7)) {
       reported: p.reported,
     })),
     days: held.map((d) => ({
-      billed: amountOf(billedOf(d), "billed"),
+      billed: amountOf(meteredUsageCostOf(d), "billed"),
       day: d.day,
     })),
     month: amountOf(
-      held.reduce((n, d) => n + billedOf(d), 0),
+      held.reduce((n, d) => n + meteredUsageCostOf(d), 0),
       "billed"
     ),
     observedAt: clock().toISOString(),
-    today: amountOf(todays ? billedOf(todays) : 0, "billed"),
+    today: amountOf(todays ? meteredUsageCostOf(todays) : 0, "billed"),
     // Voice work not settled when its day was written (or now, today): not counted, so the month is a floor.
     unsettled: held.reduce((n, d) => n + d.unsettled, 0),
     ...(await readTops(from, to)),
   };
 }
 
-/** `read_registered_agents` with each agent's `spending` in its current session (since, tokens, equivalent, reported, provider); none when the desk can't be read. */
+/** `read_registered_agents` with each agent's `spending` in its current session (since, tokens, equivalent, reported, provider); none when the agent service can't be read. */
 export function withAgentSpending(read: RegisteredAgents) {
-  const desk = readAgentServiceStore(
+  const service = readAgentServiceStore(
     (db) =>
       sessionTurnsOf(
         db,
@@ -256,10 +259,10 @@ export function withAgentSpending(read: RegisteredAgents) {
     { sessions: [], turns: [] },
     true
   );
-  if (desk.state !== "ok") {
+  if (service.state !== "ok") {
     return { ...read };
   }
-  const { sessions, turns } = desk.value;
+  const { sessions, turns } = service.value;
   return {
     ...read,
     agents: read.agents.map((a) => ({
@@ -273,12 +276,12 @@ export function withAgentSpending(read: RegisteredAgents) {
   };
 }
 
-/** A matter's spending (`read_matter`): the turns of its assignments (`matter_id`), read even while the desk is off; none when the desk can't be read. */
+/** A matter's spending (`read_matter`): the turns of its assignments (`matter_id`), read even while the agent service is off; none when the agent service can't be read. */
 export function readMatterSpending(id: string) {
-  const desk = readAgentServiceStore(
+  const service = readAgentServiceStore(
     (db) => matterDirectTurnsOf(db, id),
     [],
     true
   );
-  return desk.state === "ok" ? turnSpendingOf(desk.value) : undefined;
+  return service.state === "ok" ? turnSpendingOf(service.value) : undefined;
 }

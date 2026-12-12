@@ -1,5 +1,5 @@
 import { Database } from "bun:sqlite";
-import { expect, test } from "bun:test";
+import { describe, expect, it } from "bun:test";
 import { SOURCES } from "../../memory/units/sources";
 import type { IntegrationFacts } from "../integrations/integration-health";
 import type { NetworkReach } from "./network-reach";
@@ -26,85 +26,119 @@ const source = (
   ...over,
 });
 
-test("working and connecting are ok, waiting on him is signed out with its why, broken and off are down", () => {
-  expect(networkReachOf(source())).toEqual({ state: "ok" });
-  expect(networkReachOf(source({ read: { at: null, ok: true } }))).toEqual({
-    state: "ok",
+describe("network availability", () => {
+  it("network-readiness-evidence: working and connecting stay distinct, waiting on him is signed out with its why, broken and off are down", () => {
+    expect(networkReachOf(source())).toStrictEqual({ state: "ready" });
+    expect(
+      networkReachOf(source({ read: { at: null, ok: true } }))
+    ).toStrictEqual({
+      state: "connecting",
+    });
+    expect(
+      networkReachOf(
+        source({
+          requirements: [{ done: false, kind: "sign_in", with: "network" }],
+        })
+      )
+    ).toStrictEqual({
+      state: "signed_out",
+      why: "Sign in in Life on your Mac.",
+    });
+    expect(
+      networkReachOf(source({ read: { error: "store locked", ok: false } }))
+    ).toStrictEqual({ state: "down", why: "store locked" });
+    expect(networkReachOf(source({ on: false }))).toStrictEqual({
+      state: "down",
+    });
   });
-  expect(
-    networkReachOf(
-      source({
-        requirements: [{ done: false, kind: "sign_in", with: "network" }],
-      })
-    )
-  ).toEqual({ state: "signed_out", why: "Sign in in Life on your Mac." });
-  expect(
-    networkReachOf(source({ read: { error: "store locked", ok: false } }))
-  ).toEqual({ state: "down", why: "store locked" });
-  expect(networkReachOf(source({ on: false }))).toEqual({ state: "down" });
-});
 
-test("read ok with its bridge down is down but still reads", () => {
-  expect(networkReachOf(source({ bridgeDown: "bridge not running" }))).toEqual({
-    reads: true,
-    state: "down",
-    why: "bridge not running",
-  });
-});
-
-test("no row yet reads ok; a state change writes one row, the same state none", () => {
-  const db = new Database(":memory:");
-  db.run(NETWORK_REACH_TABLE);
-  expect(readStoredNetworkReach(db, ["line"]).get("line")).toEqual({
-    state: "ok",
-  });
-  expect(
-    recordNetworkReaches(db, new Map([["line", { state: "ok" }]]))
-  ).toEqual([]);
-  const down = {
-    reads: true,
-    state: "down",
-    why: "bridge not running",
-  } as const;
-  expect(
-    recordNetworkReaches(
-      db,
-      new Map<string, NetworkReach>([
-        ["line", down],
-        ["telegram", { state: "ok" }],
-      ])
-    )
-  ).toEqual(["line"]);
-  expect(recordNetworkReaches(db, new Map([["line", down]]))).toEqual([]);
-  expect(readStoredNetworkReach(db, ["line"]).get("line")).toEqual(down);
-  expect(db.query("select count(*) as n from network_reach").get()).toEqual({
-    n: 1,
+  it("read ok with its bridge down is down but still reads", () => {
+    expect(
+      networkReachOf(source({ bridgeDown: "bridge not running" }))
+    ).toStrictEqual({
+      reads: true,
+      state: "down",
+      why: "bridge not running",
+    });
   });
 });
 
-test("every messaging source on has a reach, iMessage too; a source with no chats has none", () => {
-  const on = SOURCES.filter((d) =>
-    ["imessage", "line", "notes"].includes(d.name)
-  );
-  const reaches = networkReachesOf(
-    {
-      bridges: new Map([
-        ["line", { ok: false, signedIn: false, text: "signed out" }],
-      ]) as never,
-      failingStores: new Map(),
-      fullDiskAccess: "done",
-      missing: new Map(),
-      newest: new Map(
-        on.map((d) => [d.name, { ok: true, value: { at: null } }] as const)
-      ),
-      now: new Date(NOW),
-      on: new Set(on.map((d) => d.name)),
-      t: NOW,
-    },
-    on
-  );
-  expect(Object.fromEntries(reaches)).toEqual({
-    imessage: { state: "ok" },
-    line: { state: "signed_out", why: "Sign in in Life on your Mac." },
+describe("stored network availability", () => {
+  it("no row yet reads ok; a state change writes one row, the same state none", () => {
+    const db = new Database(":memory:");
+    db.run(NETWORK_REACH_TABLE);
+    expect(readStoredNetworkReach(db, ["line"]).get("line")).toStrictEqual({
+      state: "ok",
+    });
+    expect(
+      recordNetworkReaches(db, new Map([["line", { state: "ok" }]]))
+    ).toStrictEqual([]);
+    const down = {
+      reads: true,
+      state: "down",
+      why: "bridge not running",
+    } as const;
+    expect(
+      recordNetworkReaches(
+        db,
+        new Map<string, NetworkReach>([
+          ["line", down],
+          ["telegram", { state: "ok" }],
+        ])
+      )
+    ).toStrictEqual(["line"]);
+    expect(recordNetworkReaches(db, new Map([["line", down]]))).toStrictEqual(
+      []
+    );
+    expect(readStoredNetworkReach(db, ["line"]).get("line")).toStrictEqual(
+      down
+    );
+    expect(
+      db.query("select count(*) as n from network_reach").get()
+    ).toStrictEqual({
+      n: 1,
+    });
+  });
+});
+
+describe("messaging integration evidence", () => {
+  it("every messaging source on has a reach, iMessage too; a source with no chats has none", () => {
+    const on = SOURCES.filter((d) =>
+      ["imessage", "line", "notes"].includes(d.name)
+    );
+    const reaches = networkReachesOf(
+      {
+        bridges: new Map([
+          ["line", { ok: false, signedIn: false, text: "signed out" }],
+        ]) as never,
+        failingStores: new Map(),
+        fullDiskAccess: "done",
+        missing: new Map(),
+        newest: new Map(
+          on.map((d) => [d.name, { ok: true, value: { at: null } }] as const)
+        ),
+        now: new Date(NOW),
+        on: new Set(on.map((d) => d.name)),
+        t: NOW,
+      },
+      on
+    );
+    expect(Object.fromEntries(reaches)).toStrictEqual({
+      imessage: { state: "connecting" },
+      line: { state: "signed_out", why: "Sign in in Life on your Mac." },
+    });
+  });
+
+  it("a legacy reach gains evidence as the integration connects and becomes ready", () => {
+    const db = new Database(":memory:");
+    db.run(NETWORK_REACH_TABLE);
+    db.run("insert into network_reach (source, state) values ('line', 'ok')");
+    for (const state of ["connecting", "ready"] as const) {
+      const reach = new Map([["line", { state }]]);
+      expect(recordNetworkReaches(db, reach)).toStrictEqual(["line"]);
+      expect(readStoredNetworkReach(db, ["line"])).toStrictEqual(reach);
+      expect(recordNetworkReaches(db, reach)).toStrictEqual([]);
+    }
+    db.close();
   });
 });

@@ -61,7 +61,8 @@ struct LangsStep: View {
                     if setup.isStartingVoice {
                         HStack(spacing: Brand.Spacing.s) {
                             Spinner()
-                            Text("Starting voice…").font(Brand.sans(Brand.TextSize.line)).foregroundStyle(Brand.muted)
+                            Text("Starting speech processing…").font(Brand.sans(Brand.TextSize.line)).foregroundStyle(
+                                Brand.muted)
                         }
                     } else {
                         Chip(words: "Skip — I don't have a pendant") { setup.advance() }

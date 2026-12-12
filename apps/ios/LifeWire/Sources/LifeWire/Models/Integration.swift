@@ -1,7 +1,5 @@
 import Wire
 
-/// One thing he can turn on and where it stands (`read_integrations`): a source, a messaging network, the AI, a
-/// permission, the pendant. The onboarding reads it for what he still has to answer.
 public struct Integration: Decodable, Sendable, Equatable, Identifiable {
     public enum Group: String, UnknownTolerant, Sendable {
         case ai, voice, sources, messaging
@@ -15,7 +13,6 @@ public struct Integration: Decodable, Sendable, Equatable, Identifiable {
         case unknown
     }
 
-    /// One thing it needs from him, and whether it has it now.
     public struct Requirement: Decodable, Sendable, Equatable {
         /// Permission, sign-in, key, credits, install or device.
         public let kind: String
@@ -25,17 +22,10 @@ public struct Integration: Decodable, Sendable, Equatable, Identifiable {
         public let done: Bool?
     }
 
-    /// The offered history ranges and the selected starting day.
     public struct HowFarBack: Decodable, Sendable, Equatable {
-        /// The history ranges the server offers, in display order.
-        public let choices: [Choice]
-        /// The starting day already selected.
-        public let picked: String?
-
         public struct Choice: Decodable, Sendable, Equatable, Identifiable {
             /// The starting day and the range's shown words.
             public let from, label: String
-            /// Estimated processing time in hours.
             public let hours: Double
             /// Whether Life recommends this range.
             public let pick: Bool?
@@ -43,6 +33,10 @@ public struct Integration: Decodable, Sendable, Equatable, Identifiable {
             public let usd: Double?
             public var id: String { from }
         }
+
+        /// The history ranges the server offers, in display order.
+        public let choices: [Choice]
+        public let picked: String?
     }
 
     public struct Value: Decodable, Sendable, Equatable {
@@ -61,7 +55,7 @@ public struct Integration: Decodable, Sendable, Equatable, Identifiable {
     /// The network it is, for a messaging one (`network:<name>`); nil for anything else.
     public var network: String? { id.hasPrefix("network:") ? String(id.dropFirst("network:".count)) : nil }
 
-    public var isWorking: Bool { state == .connecting || state == .working }
+    public var isWorkingOrConnecting: Bool { state == .connecting || state == .working }
 }
 
 /// Life's answer to `read_integrations`: every integration, the bare array itself.

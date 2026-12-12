@@ -278,7 +278,7 @@ export function monthBudgetOf(today = dayNow()) {
   }
   const closed = closedDaysOfMonth(today);
   const spent = closed.reduce(
-    (n, d) => n + billedOf(readSpendingDay(d) ?? { byProvider: [] }),
+    (n, d) => n + meteredUsageCostOf(readSpendingDay(d) ?? { byProvider: [] }),
     0
   );
   const [y = 0, m = 0] = today.split("-").map(Number);
@@ -319,7 +319,7 @@ export async function spendGuard(engine?: Engine, today = dayNow()) {
 }
 
 /** A day's billed dollars, every provider's. */
-export const billedOf = (d: Pick<DaySpending, "byProvider">) =>
+export const meteredUsageCostOf = (d: Pick<DaySpending, "byProvider">) =>
   d.byProvider.reduce((n, p) => n + p.billedUsd, 0);
 
 /** One piece of work's share of the month: 2%, three times that for an important one (`isImportant`). */

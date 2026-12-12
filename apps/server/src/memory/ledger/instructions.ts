@@ -53,7 +53,7 @@ export const EFFECT_LABELS: Record<Effect, string> = {
   batch: "Group into one",
   budget: "Spend at most",
   catch: "Always catch this topic",
-  direct: "Handle directly",
+  direct: "Start work on new messages immediately",
   drafts: "Write drafts",
   handle: "Handle it",
   "high-impact": "Treat as important",
@@ -64,15 +64,15 @@ export const EFFECT_LABELS: Record<Effect, string> = {
   "no-direct": "Not directly",
   "no-drafts": "No drafts",
   offer: "Show me its matters",
-  out: "Do nothing",
+  out: "Stop handling these matters",
   prepare: "Prepare",
   private: "Keep its matters private",
-  quiet: "Keep quiet",
+  quiet: "Limit interruptions",
   sensitive: "Handle with care",
   style: "How to talk",
-  suppress: "Ignore this topic",
+  suppress: "Stop tracking this topic",
   tell: "Just tell me",
-  "what-to-ask": "Ignore this topic",
+  "what-to-ask": "Stop tracking this topic",
 };
 /** A line with no effect: his words alone, which a model follows. */
 export const NO_EFFECT_LABEL = "Life follows this";

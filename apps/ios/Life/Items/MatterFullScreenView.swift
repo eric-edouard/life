@@ -15,7 +15,7 @@ struct MatterPresentation: Identifiable {
 }
 
 /// Full-screen Matter view in the same editorial grammar as `CardFullScreenView` (`PageShell`):
-/// shows the ending, who moves next ("I'm handling it" / "Hand back") and how it closed, active draft & open asks,
+/// shows the ending, who moves next ("I'm handling it" / "Let Life handle it") and how it closed, active draft & open asks,
 /// what it waits for, its worker, durable conversation, steps, and cited evidence.
 struct MatterFullScreenView: View {
     let presentation: MatterPresentation
@@ -78,7 +78,8 @@ struct MatterFullScreenView: View {
         let failure: String? = if case .failed(let err, _) = state { err.reason } else { nil }
         return MatterControlBar(
             matterId: id, mover: matter.whoMovesNext, detail: detail(of: matter),
-            isOpen: matter.isOpen, isBusy: state.isRunning, isDisabled: life.isOutOfReach, failureReason: failure
+            canChangeResponsibility: matter.canChangeResponsibility, isBusy: state.isRunning,
+            isDisabled: life.isOutOfReach, failureReason: failure
         ) {
             let (startPairing, target) = (life.cards.pairing, life.pairedLife)
             Task {
@@ -91,10 +92,7 @@ struct MatterFullScreenView: View {
 
     // MARK: Matter Body
 
-    @ViewBuilder private func matterBody(_ matter: Matter) -> some View {
-        let draftDecision = matter.decisions.first { $0.draft != nil }
-        let remainingDecisions = matter.decisions.filter { $0.ref != draftDecision?.ref }
-
+    @ViewBuilder private func matterHeader(_ matter: Matter) -> some View {
         // 1. Title + Who Moves Next control
         VStack(alignment: .leading, spacing: Metrics.Spacing.m) {
             Text(matter.row.name)
@@ -107,8 +105,8 @@ struct MatterFullScreenView: View {
 
             if let closed = matter.closed { MatterProof(closed: closed) }
 
-            // His word on the whole matter: an ask's Mark as done ends its step alone (4 Dec 2026).
-            if matter.isOpen {
+            // His word on the whole matter: an ask's Mark step done ends its step alone (4 Dec 2026).
+            if matter.canChangeResponsibility {
                 HStack(spacing: Metrics.Spacing.s) {
                     closeChip(matter, title: "Mark matter done", isDropped: false)
                     closeChip(matter, title: "Drop matter", isDropped: true)
@@ -127,6 +125,13 @@ struct MatterFullScreenView: View {
                     .textSelection(.enabled)
             }
         }
+    }
+
+    @ViewBuilder private func matterBody(_ matter: Matter) -> some View {
+        let draftDecision = matter.decisions.first { $0.draft != nil }
+        let remainingDecisions = matter.decisions.filter { $0.ref != draftDecision?.ref }
+
+        matterHeader(matter)
 
         // 3. Current Draft (if one is waiting)
         if let draftDecision, let draft = DraftBlock(decision: draftDecision, isBoxed: false) {
@@ -192,7 +197,8 @@ struct MatterFullScreenView: View {
         // 7b. How Life handles it: his rules on it, the broader ones reaching it, and his mode here.
         HowLifeHandles(
             title: "How Life handles this matter", subject: matter.instructionSubject, name: matter.row.name,
-            matter: matter.isOpen ? matter.row.id : nil, mode: matter.mode == .unknown ? nil : matter.mode.rawValue,
+            matter: matter.canChangeResponsibility ? matter.row.id : nil,
+            mode: matter.mode == .unknown ? nil : matter.mode.rawValue,
             modeChanged: reread)
 
         // 8. Durable Conversation (his words told on this matter)
@@ -275,7 +281,7 @@ struct MatterFullScreenView: View {
             let ended = closed.ending == .dropped ? "Dropped" : GlanceCopy.done
             return "\(ended)\(closed.proof == .owner ? " on your word" : "") · \(formatted(closed.at))"
         }
-        return matter.isOpen && matter.control == .life ? matter.mode.line : nil
+        return matter.canChangeResponsibility && matter.control == .life ? matter.mode.line : nil
     }
 
     private func formatted(_ date: Date) -> String { date.relativeDay(now: life.now(), withTime: true) }

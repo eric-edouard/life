@@ -275,7 +275,7 @@ public struct Matter: Decodable, Sendable, Equatable {
     }
 
     /// Whether it is still open, so control can switch between Life and him.
-    public var isOpen: Bool { lifecycle != .closed }
+    public var canChangeResponsibility: Bool { lifecycle != .closed }
 
     /// Who moves next right now on this matter.
     public var whoMovesNext: NextMover {

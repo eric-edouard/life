@@ -481,7 +481,7 @@ const checks: Record<string, () => void> = {
   "send-cancellation": () => {
     expect(library.SentLine({ phase: "final" })).not.toContain("<button");
     expect(library.SentLine({ phase: "confirming" })).toContain(
-      "Delete for both"
+      "Unsend for everyone"
     );
     expect(askScreen()).toContain(
       "if ask.undoLine?.isEmpty == false, !isConfirmingUndo"

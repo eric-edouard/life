@@ -95,17 +95,17 @@ const ledger = (...after: Record<string, unknown>[]) =>
       })
     ),
   ]);
-/** His Mark as done on the card: the step and the fact it holds, the matter closed with them (its last open steps). */
+/** His Mark step done on the card: the step and the fact it holds, the matter closed with them (its last open steps). */
 const tap = () =>
   endByHisWord(
     [now(ITEM, "todo_item"), now(OBS, "promise")],
-    '"Mark as done" on "Fix the gate"',
+    '"Mark step done" on "Fix the gate"',
     undefined,
     false,
     M,
     true,
     {
-      context: "Your move.",
+      context: "Action needed from you.",
       ref: REF,
       said: {
         at: "2026-12-01",
@@ -137,9 +137,9 @@ afterEach(() => {
   clear();
 });
 
-// Regression undo-reopens-matter-log (#2482): his Undo of Mark as done opened the matter in the legacy store only; the
+// Regression undo-reopens-matter-log (#2482): his Undo of Mark step done opened the matter in the legacy store only; the
 // matter log kept it closed.
-test("undo-reopens-matter-log: his Undo of Mark as done opens the matter in the matter log too, as his word", async () => {
+test("undo-reopens-matter-log: his Undo of Mark step done opens the matter in the matter log too, as his word", async () => {
   ledger({ completed: true });
   await tap();
   const logged = () =>
@@ -204,7 +204,7 @@ test("step-ending-written-same-minute: his tick ends the item's step in the log 
   ).toBeDefined();
 });
 
-test("undo-step-done: his Undo of Mark as done unticks its item, puts the matter back as it was and lifts his outdated", async () => {
+test("undo-step-done: his Undo of Mark step done unticks its item, puts the matter back as it was and lifts his outdated", async () => {
   ledger({ completed: true });
   await tap();
   const tapped = readMatterById(M)?.revision;
@@ -232,9 +232,9 @@ test("undo-step-done: his Undo of Mark as done unticks its item, puts the matter
     expect.objectContaining({
       decision: expect.objectContaining({
         answer: expect.objectContaining({ options: ["done"] }),
-        context: "Your move.",
+        context: "Action needed from you.",
         options: [
-          { icon: "done", id: "done", label: "Mark as done" },
+          { icon: "done", id: "done", label: "Mark step done" },
           { icon: "drop", id: "drop", label: "Drop" },
         ],
         said: expect.objectContaining({ text: "Fix the gate" }),
@@ -271,7 +271,7 @@ test("undo-step-done: his Undo of Mark as done unticks its item, puts the matter
   });
   expect(tick).toHaveBeenLastCalledWith(
     [ITEM],
-    `Undo of Mark as done (${REF}).`,
+    `Undo of Mark step done (${REF}).`,
     "undone"
   );
   // The version before his tap, written again: open, its steps with no ending.
@@ -470,7 +470,7 @@ test("undo-step-done: a deletion while his tap ran, after its words were read, h
     M,
     true,
     {
-      context: "Your move.",
+      context: "Action needed from you.",
       ref: REF,
       said: {
         at: "2026-12-01",

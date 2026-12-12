@@ -1,7 +1,9 @@
 // Shared with the design library (system/ui-copy.js). Only static words and their named slots belong here.
 public enum UICopy {
-    public static let deleteForBoth = "Delete for both"
-    public static let deleted = "Deleted for both of you"
+    /// Network action, distinct from hiding a message locally.
+    public static let unsendForEveryone = "Unsend for everyone"
+    /// Successful network unsend.
+    public static let deleted = "Unsent for everyone"
     public static let keep = "Keep it"
     public static let later = "Later"
     public static let skip = "Skip"

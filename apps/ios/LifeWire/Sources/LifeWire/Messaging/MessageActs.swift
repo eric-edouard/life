@@ -1,6 +1,6 @@
 import Foundation
 
-/// What a long-pressed message's menu offers beyond Copy and Delete for me (§10.5, pick `messaging-message-menu`), each
+/// What a long-pressed message's menu offers beyond Copy and Hide in Life (§10.5, pick `messaging-message-menu`), each
 /// only where the chat takes it now: Reply (the chat takes replies), Edit and Unsend (his own message, inside the chat's
 /// window), Forward… (words or files all on the Mac), Translate (their words, or a voice note's transcript, to read, from a language he reads with
 /// effort). None for a call, a line of the chat's, a message its sender deleted, or one he hid.

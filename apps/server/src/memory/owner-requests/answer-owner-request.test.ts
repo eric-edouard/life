@@ -648,7 +648,7 @@ test("a new matter: Dismiss writes control: dismissed in the log, Start asks the
   }
 });
 
-test("your move: Mark as done ends its matter through host, Not now is his Later on its ref, Hand to an agent only while offered", async () => {
+test("your move: Mark step done ends its matter through host, Not now is his Later on its ref, Hand to an agent only while offered", async () => {
   const steps: [string, string] = ["obs_000000000081", "obs_000000000082"];
   const move = {
     ...requestOf("move:matter_000000000081/obs_000000000081", "your move"),

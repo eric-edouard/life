@@ -60,7 +60,7 @@ private func shown(_ state: ReadState<[Int]>) -> String {
 }
 
 /// A refresh that fails, then one that lands, keep the same face (22 Nov: his card and its answers went and came back
-/// under his Mark as done as the read turned stale, and the pager jumped as it turned fresh).
+/// under his Mark step done as the read turned stale, and the pager jumped as it turned fresh).
 @Test func aReadTurningStaleOrFreshKeepsItsFace() {
     var state = ReadState<[Int]>()
     state.apply(.succeeded([1], then))

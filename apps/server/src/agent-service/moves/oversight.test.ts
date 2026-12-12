@@ -292,12 +292,12 @@ test("what his agents are doing: each with its matter, status, wait, link and am
     });
     // The desk health rows close the section, then the people rows: the number of matters that need him, always.
     expect(rows.filter((x) => !x.name.startsWith("People")).at(-1)?.name).toBe(
-      "Desk health · needs you"
+      "Agent service health · needs you"
     );
     expect(
       rows.findIndex((x) => x.name.startsWith("People")) === -1 ||
         rows.findIndex((x) => x.name.startsWith("People")) >
-          rows.findIndex((x) => x.name === "Desk health · needs you")
+          rows.findIndex((x) => x.name === "Agent service health · needs you")
     ).toBe(true);
     expect(rows.find((x) => x.name.startsWith(`${onMatter?.id} `))?.name).toBe(
       `${onMatter?.id} [waiting] Test bakery order`
@@ -346,7 +346,7 @@ test("its store unreadable, the reads say so and the report still has its sectio
   const r = await readRegisteredAgents();
   expect(r.desk).toBe("unreadable");
   expect((await readAgentSection(clock().toISOString())).rows).toEqual([
-    { name: "Desk", relation: "its store could not be read" },
+    { name: "Agents", relation: "Life couldn’t read agent data" },
   ]);
   expect(readAgentsOnMatter("matter_00000000a001", people)).toEqual([]);
   expect(deskCard(clock().getTime())).toMatchObject({

@@ -32,7 +32,7 @@ import { isOpenableRef } from "./find-refs";
 import type { HowAsked } from "./opening-part";
 import { askOfStep, HOW_ASKED } from "./opening-part";
 
-// "Your move" (his yes of 21 Nov 2026): a matter's open step that is his stays asked, dormant or stuck, until it ended
+// "Action needed from you" (his yes of 21 Nov 2026): a matter's open step that is his stays asked, dormant or stuck, until it ended
 // (its evidence) or his word: done, dropped, his Later on it (`deferred`, any check's), or handed to an agent that can
 // work on it. Its age never hides it; only his words, or its being someone else's or his own work done elsewhere, put it
 // on its matter's page alone, and never a promise, a date or money without his words (`askOfStep`, his words of
@@ -298,7 +298,7 @@ const amountNeedOf = (
  * (`offered`: that card asks first, until its offer ends) or his Not now hides it; a hidden one (`isMoveHidden`) shows on
  * its matter's page only, a quiet one (`isQuiet`) at his inbox's bottom, neither with a Start; its step
  * as the question and `subject`, the matter's next step and what it waits on in its context, a `place` need from an
- * appointment read from its step, its `when` as the deadline; Mark as done ends its matter, Hand over starts one
+ * appointment read from its step, its `when` as the deadline; Mark step done closes the matter only after its last open step, Hand over starts one
  * on the matter (only while the desk is readable, no agent holds it, he did not dismiss its offer and the hand-out does
  * not take it), Not now hides it. Ranked by the matter's place in his ranking (`matterRank`), then `since`. Pure.
  */

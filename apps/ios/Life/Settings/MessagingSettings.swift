@@ -59,6 +59,7 @@ struct MessagingSettings: View {
             HStack(spacing: Metrics.Spacing.xs) {
                 NetworkMark(network: network.source)
                 Caps(network.label)
+                Text(network.reach.availability).font(.line).foregroundStyle(Palette.muted)
             }
             .padding(.horizontal, Metrics.Spacing.l)
             .accessibilityElement(children: .combine)

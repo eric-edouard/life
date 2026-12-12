@@ -153,19 +153,19 @@ const ROLE_WORDS: Record<string, string> = {
 /** The desk's own health, beside each agent's: off, unreadable, its helper down, a standing role missing, the plugin off. */
 export function deskHealthOf(f: DeskHealthFacts): Health {
   if (f.desk === "off") {
-    return { verdict: "broken", why: ["The desk is off: no agent runs."] };
+    return { verdict: "broken", why: ["Run agents is off."] };
   }
   if (f.desk === "unreadable") {
     return {
       verdict: "broken",
-      why: ["The desk's store can't be read."],
+      why: ["Life can’t read agent data."],
     };
   }
   return ofHealth(
     [
       ...(f.helper === "running"
         ? []
-        : ["The desk is not running on the Mac: no agent wakes."]),
+        : ["Life isn’t running your agents on the Mac."]),
       ...f.missingRoles.map((r) => ROLE_WORDS[r] ?? `No ${r} agent.`),
     ],
     f.isPluginOn === false

@@ -519,7 +519,7 @@ test("with `desk` unset, the desk helper runs nothing: no lock, no store", () =>
       }
     );
     expect(run.exitCode).toBe(0);
-    expect(run.stdout.toString()).toContain("Desk is off");
+    expect(run.stdout.toString()).toContain("Run agents is off");
     expect(existsSync(join(dir, "desk"))).toBe(false);
   } finally {
     rmSync(dir, { force: true, recursive: true });

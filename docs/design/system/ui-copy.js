@@ -1,7 +1,7 @@
 // Shared static words. The phone's UICopy mirrors these keys and the chat's named slot.
 export const uiCopy = {
-  deleteForBoth: "Delete for both",
-  deleted: "Deleted for both of you",
+  unsendForEveryone: "Unsend for everyone",
+  deleted: "Unsent for everyone",
   keep: "Keep it",
   later: "Later",
   openChat: (app) => `Open in ${app}`,

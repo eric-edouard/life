@@ -599,12 +599,12 @@ One owner for the shared plan. Each batch owns its tests and all affected active
 - [x] PR 3b (D01, D05–D06). Request model, host/cards, memory/decisions, wire mappings, draft handling and replay protection. Prove typed messages, conflicts, approvals, partial delivery and uncertain outcomes with synthetic sends. Blocked by: PR 3a.
 - [x] PR 4 client batch (#3104, 7d34bae6a). 5,416 main and 589 voice tests, Swift packages, Xcode build for testing, Android tests and debug build passed. No device or data changes.
 - [x] Internal terminology (#3105, c7406cf69). 31 identifiers across assignments, reassignments, forwarded asks, integration state, model results and matter eligibility. 318 targeted tests and all eight attention cases passed.
-- [ ] PR 4 server paths (D01, D05). Mechanical request symbol and module moves across server and clients, imports, package references and matching tests. Preserve serialized spellings and validate decoding, permission gates and notification identifiers. Blocked by: PR 3b.
-- [ ] PR 5 (D02, D11). Mechanical agent service and read-layer moves, tools, host entry points, packaging, CLI, gate paths and associated import tests. Preserve installed job labels, settings and credential paths. Blocked by: PR 4.
+- [x] PR 4 server paths (D01, D05). Mechanical request symbol and module moves across server and clients, imports, package references and matching tests. Preserve serialized spellings and validate decoding, permission gates and notification identifiers. Blocked by: PR 3b.
+- [x] PR 5 (D02, D11). Mechanical agent service and read-layer moves, tools, host entry points, packaging, CLI, gate paths and associated import tests. Preserve installed job labels, settings and credential paths. Blocked by: PR 4.
 - [ ] PR 6 (D02, D07). Assignment, service lifecycle and recovery terminology, agent service diagnostics and test ownership. Exercise restart, assignment transfer, runtime switch and agent isolation. Blocked by: PR 5.
 - [ ] PR 7 (D07, D10). Memory readers, matters, history and transport response names. Test filters, controls, all completion states and cached reads across clients. Blocked by: PR 6.
 - [ ] PR 8 (D03, D11). Model connectivity, messaging availability, cost types and reports. Preserve old response shapes, verify connecting, fallback, partial costs and independent billing totals. Blocked by: PR 7.
-- [ ] Coordinated switch (D16–D20). Switch tools, all clients, guard, agent and plugin help, glossary, fixtures and prompts in one revision. Recheck affected cases on the final inputs. Blocked by: PR 8.
+- [x] Coordinated switch (D16–D20). Switch tools, all clients, guard, agent and plugin help, glossary, fixtures and prompts in one revision. Recheck affected cases on the final inputs. Blocked by: PR 8.
 - [ ] PR 9 (D08–D10). App copy, settings, Voice, message controls, instruction labels and client accessibility. Verify labels and consequences with synthetic data, live surfaces and existing device tests. Blocked by: coordinated switch.
 - [ ] PR 10 (D04, D11, D14–D15). Shrink exceptions and remove stale references in active sources and checks. Re-run contract and fresh-reader checks, record outstanding legacy readers and completion proof. Fold into PR 9 if no independent code changes. Blocked by: PR 9.
 
@@ -686,7 +686,9 @@ Behavior: Keep automatic assignment limits, timeouts, fallback and replay logic.
 Net lines: Mechanical swaps plus formatting, documentation and checks.
 Regression case: none: unchanged behavior covered by existing cases.
 
-## Debt plan
+## Coordinated switch (merged in 0408df6b6)
+
+#3113 switched all 35 names. All 245 authenticated calls using retired names were refused. The server and voice suites, Swift, Android, Xcode, 38 live synthetic Astra cases and the retirement scan passed. No stored data changed.
 
 Size: big
 Risk: strict (agent service, request processing, connector, permissions, packaging and prompts)
@@ -698,3 +700,16 @@ Deletes: Remove superseded active names, files and imports without aliases. Pres
 Behavior: Verify discovery, authorization, replay, isolation, imports, packaging, test fixtures, all affected prompt cases on fabricated data and client compilation. No real actions.
 Net lines: Mechanical substitutions and moves plus guard tests, case contracts and regenerated evidence.
 Regression case: none: names and matching authorization controls change together without granting new actions.
+
+## Debt plan
+
+Size: big
+Risk: strict (owner requests, messaging actions, cost reporting and agent controls)
+Signed: codex/gpt-6.3-astra (effort: medium), thread: Find Renaming Change and Merge Status (1b6802e9-32a7-40cb-87e8-b74a8d06103a)
+Inventory: At 0408df6b6, apps/server/src/host/messaging/network-reach.ts:29, apps/server/src/host/outputs/spending-read.ts:101, apps/ios/Kit/Sources/LifeTransport/LifeAPI.swift:11. Searched for ReadReply, reported, equivalent, billed, isWorking, isOpen, Hand back, Delete for both and Delete for me across clients, server and fixtures.
+Shape: Apply tables B–D to client language, cached reads, readiness, cost evidence, owner controls and instructions. Separate connecting from ready and distinguish incomplete estimates from metered charges.
+State: Preserve existing cost keys, read validators, receipt preferences and approval requirements. Use the existing network state string with legacy decoding and explicit unknown handling. No historical backfill or new write authority.
+Deletes: Replace ambiguous active wording and response types without aliases. Share cost and network wording across screens and accessibility.
+Behavior: Verify synthetic ready, connecting, disconnected and legacy states, partial spend, local hiding versus remote unsend, cached reads, receipt eligibility, instructions and assignment control. Check native builds and visible surfaces on fabricated data.
+Net lines: Mechanical swaps plus typed decoding, clearer shared formatting and tests.
+Regression case: network-readiness-evidence

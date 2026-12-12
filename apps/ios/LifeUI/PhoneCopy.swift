@@ -3,6 +3,8 @@ import LifeWire
 /// The phone's own words that more than one screen says, each owned once here (`scripts/ui-copy.test.ts`). Words the
 /// design library shares are `UICopy`'s.
 nonisolated public enum PhoneCopy {
+    /// Offline guidance for chat changes.
+    public static let connectToChangeChats: String = "Connect to change chats"
     public static let scanAgain = "Scan again"
     public static let cancel = "Cancel"
     public static let tryAgain = "Try again"
@@ -72,20 +74,18 @@ nonisolated public enum PhoneCopy {
     public static let reply: String = "Reply"
     /// Message action: forward.
     public static let forward: String = "Forward…"
-    /// Message action: unsend.
-    public static let unsend: String = "Unsend"
     /// Unsend confirmation title.
     public static let unsendForEveryone: String = "Unsend for everyone?"
     /// Message action: unhide.
-    public static let unhide: String = "Unhide"
-    /// Message action: delete for me.
-    public static let deleteForMe: String = "Delete for me"
+    public static let showInLifeAgain: String = "Show in Life again"
+    /// Message action: hide in Life.
+    public static let hideInLife: String = "Hide in Life"
     /// Chat info: show hidden messages.
     public static let showHiddenMessages: String = "Show hidden messages"
     /// Chat info: hidden messages explanation.
-    public static let showHiddenDetail: String = "What you deleted for yourself, dimmed in place"
+    public static let showHiddenDetail: String = "Messages you hid in Life appear dimmed"
     /// Chat info: bridging still works.
-    public static let everythingBelowWorks: String = "Everything below still works here"
+    public static let everythingBelowWorks: String = "You can still change local chat settings"
     /// A chat file the Mac never received.
     public static let notOnYourComputer: String = "Not on your computer"
     /// Replace the paired pendant.

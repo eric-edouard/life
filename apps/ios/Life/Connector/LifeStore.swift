@@ -367,7 +367,7 @@ final class LifeStore {
     @discardableResult
     private func read<Value: Sendable & NamesParties>(
         _ store: ReadStore<Value>, keep: (@MainActor (String, Date) -> Void)? = nil,
-        fetch: @escaping @Sendable (String?) async throws -> ReadReply<Value>
+        fetch: @escaping @Sendable (String?) async throws -> VersionedReadResponse<Value>
     ) async -> ReadOutcome {
         await store.read(now: now, fetch: fetch, keep: keep) { [self] event, asked in
             recordConnection(event, asked: asked)

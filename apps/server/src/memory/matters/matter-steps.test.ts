@@ -677,7 +677,7 @@ test("what got done on a day: closed matters by the instant their last step ende
   expect(doneOnOf(open, "2026-10-19", day)).toEqual([]);
 });
 
-// His Drop on a your move card (21 Nov 2026): it ends as Mark as done ends it, recorded as dropped.
+// His Drop on a your move card (21 Nov 2026): it ends as Mark step done ends it, recorded as dropped.
 test("a dropped step closes its matter as done would, and reads as dropped", () => {
   const [ask, promise] = [obs(1, "", {}).id, obs(5, "", {}).id];
   const [drop] = outdatedBy([

@@ -293,11 +293,11 @@ import XCTest
     func testUndoThenDelete() {
         launch("C11")
         sendTheBroughtDraft()
-        // Undo is on the settled ask's page, then Delete for both.
+        // Undo is on the settled ask's page, then Unsend for everyone.
         tap(AID.askRow(Self.ask))
         tap(AID.askUndo(Self.ask))
-        let confirm = app.buttons["Delete for both"]
-        appears(confirm, "Delete for both")
+        let confirm = app.buttons["Unsend for everyone"]
+        appears(confirm, "Unsend for everyone")
         confirm.tap()
         poll("the undo reached Life") { !undos().isEmpty }
         XCTAssertEqual(undos().count, 1)

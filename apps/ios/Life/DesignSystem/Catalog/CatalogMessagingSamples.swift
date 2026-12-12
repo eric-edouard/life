@@ -318,8 +318,7 @@ import LifeWire
                                     acts: [
                                         .init(title: "Copy", mark: .copy),
                                         .init(
-                                            title: "Delete for me", subtitle: "Only in Life", mark: .close,
-                                            isDestructive: true),
+                                            title: PhoneCopy.hideInLife, subtitle: PhoneCopy.onlyInLife, mark: .minus),
                                     ],
                                     bubble: AnyView(
                                         MessageBubble(tone: .theirs, look: whatsapp) { Text("We start at 10") }.font(

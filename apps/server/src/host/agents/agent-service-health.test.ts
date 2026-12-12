@@ -66,7 +66,7 @@ test("an active agent whose matter is not running is an oddity; a stopped one, o
     )
   ).toEqual([
     {
-      name: "Desk health · agt_1",
+      name: "Agent service health · agt_1",
       relation: 'active, but its matter "Matter b" is not running',
     },
   ]);
@@ -80,7 +80,10 @@ test("a matter held by two agents, active or stopped, is an oddity; an ended one
     hold("agt_4", "b", { closedAt: "2026-11-10T09:00:00.000Z" }),
   ]);
   expect(two).toEqual([
-    { name: "Desk health · Matter a", relation: "held by agt_1 and agt_2" },
+    {
+      name: "Agent service health · Matter a",
+      relation: "held by agt_1 and agt_2",
+    },
   ]);
 });
 
@@ -94,7 +97,7 @@ test("a stopped agent on a running matter is an oddity", () => {
       ],
       find
     ).map((r) => r.name)
-  ).toEqual(["Desk health · agt_1"]);
+  ).toEqual(["Agent service health · agt_1"]);
 });
 
 test("an open decision on a matter that is not running is an oddity", () => {
@@ -109,7 +112,7 @@ test("an open decision on a matter that is not running is an oddity", () => {
     )
   ).toEqual([
     {
-      name: "Desk health · dec_1",
+      name: "Agent service health · dec_1",
       relation: 'open on "Matter b", which is not running: Pay it?',
     },
   ]);
@@ -158,7 +161,7 @@ test("coverage counts the matters to do and those an active agent holds, then na
 
 test("the number's row shows last night's only when one was written", () => {
   expect(needsYouRowOf(5)).toEqual({
-    name: "Desk health · needs you",
+    name: "Agent service health · needs you",
     relation: "5 running matters",
   });
   expect(needsYouRowOf(5, 3).relation).toBe("5 running matters (3 last night)");

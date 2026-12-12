@@ -4,7 +4,7 @@
       "family": "mode",
       "info": {
         "default": "Handle it, so routine work finishes quietly while you stay in charge of anything sent out.",
-        "effect": "In Prepare, Life drafts replies and plans for your tap. In Handle it, Life finishes safe steps on its own, while sends still wait for you.",
+        "effect": "In Prepare, Life drafts replies and plans for your tap. In Handle it, Life finishes safe steps on its own, while sends still wait for you. Choosing “Stop handling these matters” closes matching open matters immediately.",
         "title": "Default mode",
         "what": "Sets how far Life goes on your matters before asking you."
       },
@@ -25,7 +25,7 @@
         },
         {
           "effect": "out",
-          "label": "Do nothing"
+          "label": "Stop handling these matters"
         }
       ],
       "effect": null
@@ -35,7 +35,7 @@
       "family": "loudness",
       "info": {
         "default": "Normal, so Life holds cards during calls, events, or Focus and delivers them once you are free.",
-        "effect": "Choose Interrupt me to notify right away, Keep quiet to leave cards silent in your inbox, or Group into one for a single daily bundle.",
+        "effect": "Choose Interrupt me to notify right away, Limit interruptions to leave cards silent in your inbox, or Group into one for a single daily bundle.",
         "title": "Card alerts",
         "what": "Controls how Life notifies you when a card needs your answer."
       },
@@ -52,7 +52,7 @@
         },
         {
           "effect": "quiet",
-          "label": "Keep quiet"
+          "label": "Limit interruptions"
         },
         {
           "effect": "batch",
@@ -66,7 +66,7 @@
   "effects": [
     {
       "effect": "quiet",
-      "label": "Keep quiet"
+      "label": "Limit interruptions"
     },
     {
       "effect": "interrupt",
@@ -102,7 +102,7 @@
     },
     {
       "effect": "out",
-      "label": "Do nothing"
+      "label": "Stop handling these matters"
     },
     {
       "effect": "intention",
@@ -122,7 +122,7 @@
     },
     {
       "effect": "suppress",
-      "label": "Ignore this topic"
+      "label": "Stop tracking this topic"
     },
     {
       "effect": "catch",
@@ -146,7 +146,7 @@
     },
     {
       "effect": "direct",
-      "label": "Handle directly"
+      "label": "Start work on new messages immediately"
     },
     {
       "effect": "no-direct",
@@ -161,7 +161,7 @@
           "at": "2026-11-18T10:00:00.000Z",
           "effect": "quiet",
           "id": "ins_000000000001",
-          "label": "Keep quiet",
+          "label": "Limit interruptions",
           "said": "Keep quiet",
           "scope": "all",
           "text": "Keep quiet",

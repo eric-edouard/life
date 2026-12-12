@@ -5,9 +5,7 @@ import LifeWire
 import Foundation
 import Wire
 
-/// What a chat row offers him (§10.2), one rule for its swipes, its menu and the menu's Mute: each a chat mark tap, or
-/// `mute`, the menu of `ChatMarkTap.Mute`'s choices. Out of reach nothing on it acts: the row doesn't swipe and every
-/// menu entry, Mute itself included, is off (nothing is queued, P6).
+/// Swipe and menu actions are disabled offline and never queued.
 public struct ChatRowActs: Equatable, Sendable {
     public enum Act: Hashable, Sendable {
         case tap(ChatMarkTap)
@@ -44,8 +42,7 @@ public enum ChatMarkKey: Hashable, Sendable {
     case signal(String, ChatSignal)
 }
 
-/// Where a notify pick applies beyond one chat (§8.2: chat over person over network): a person, or a network by its
-/// source name.
+/// Notification precedence is chat, person, then network.
 public enum NotifyScope: Hashable, Sendable {
     case person(String)
     case source(String)
@@ -69,8 +66,9 @@ extension ChatRow {
         return ref.map { [ChatMarksChange.Chat($0, readInLifeThrough: last.id)] } ?? []
     }
 
-    /// The read receipts its Read sends, from the row alone (§4.1 "Receipts from the list"): a merged row's members'
-    /// each by its own switch, else its own.
+    /// Each chat in a merged row uses its own receipt setting.
+    public var readReceiptSources: [String] { receipts.map(\.chat.source) }
+
     var receipts: [ChatAct] {
         if let merged { return merged.compactMap(\.receipt) }
         let own = ref.flatMap {
@@ -183,7 +181,7 @@ extension ChatListStore {
         }
     }
 
-    /// "Delete for me" (`hide`) or Unhide of a message, named in its own chat (on a merged page too): true once Life
+    /// "Hide in Life" (`hide`) or Show in Life again of a message, named in its own chat (on a merged page too): true once Life
     /// recorded it. The page drops or redraws the bubble at once and puts it back on false.
     @discardableResult
     public func hide(_ message: ChatMessage, isHidden: Bool = true) async -> Bool {

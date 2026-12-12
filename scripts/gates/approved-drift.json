@@ -964,5 +964,29 @@
     "before": ["sha256:c11f50cff8538574"],
     "key": "prompt:prompts/life-work-opening.v2.md",
     "ruling": "Owner-approved naming switch, 2026-12-12 (D16–D20)"
+  },
+  {
+    "after": ["sha256:30f8cc89bfbc0bc0"],
+    "before": ["sha256:f99f52206ec952f0"],
+    "key": "const:EFFECT_LABELS",
+    "ruling": "Owner-approved naming plan 2026-12-12 D09 instruction effects"
+  },
+  {
+    "after": ["sha256:c52eed0da6d3b235"],
+    "before": ["sha256:fb5db671a1c8b417"],
+    "key": "const:LIFE_DECISIONS",
+    "ruling": "Owner-approved naming plan 2026-12-12 D07 owner step and action labels"
+  },
+  {
+    "after": ["Unsend for everyone"],
+    "before": ["Delete for both"],
+    "key": "copy:UICopy.unsendForEveryone",
+    "ruling": "Owner-approved naming plan 2026-12-12 D08 network unsend"
+  },
+  {
+    "after": ["Unsent for everyone"],
+    "before": ["Deleted for both of you"],
+    "key": "copy:UICopy.deleted",
+    "ruling": "Owner-approved naming plan 2026-12-12 D08 network unsend"
   }
 ]

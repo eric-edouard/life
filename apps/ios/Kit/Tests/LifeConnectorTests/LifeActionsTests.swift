@@ -20,11 +20,11 @@ final class FakeLife: LifeAPI, @unchecked Sendable {
     var picturesHeld: @Sendable () async -> Void = {}
 
     func readInbox(pushId _: String, for _: PairingTarget) -> String { "{}" }
-    func readDesignCatalog(ifNot _: String?) async throws -> ReadReply<DesignCatalog> {
-        try await ReadReply.decoded("{}", parse: DesignCatalog.parsed)
+    func readDesignCatalog(ifNot _: String?) async throws -> VersionedReadResponse<DesignCatalog> {
+        try await VersionedReadResponse.decoded("{}", parse: DesignCatalog.parsed)
     }
-    func readThread(before _: String?, ifNot _: String?) async throws -> ReadReply<ThreadRead> {
-        try await ReadReply.decoded("{}", parse: ThreadRead.parsed)
+    func readThread(before _: String?, ifNot _: String?) async throws -> VersionedReadResponse<ThreadRead> {
+        try await VersionedReadResponse.decoded("{}", parse: ThreadRead.parsed)
     }
     /// What `fetch` answers: a test holds it, or fails it.
     var fetched: @Sendable () async throws -> String = { "" }
@@ -40,26 +40,27 @@ final class FakeLife: LifeAPI, @unchecked Sendable {
         return try await decodeWire(
             try wireText("life/read_people_and_organization_pictures.json"), as: PersonPictures.self)
     }
-    func readPeople(ifNot _: String?) async throws -> ReadReply<PeopleList> {
-        try await ReadReply.decoded(try wireText("life/read_people_and_organizations.json"), parse: PeopleList.parsed)
+    func readPeople(ifNot _: String?) async throws -> VersionedReadResponse<PeopleList> {
+        try await VersionedReadResponse.decoded(
+            try wireText("life/read_people_and_organizations.json"), parse: PeopleList.parsed)
     }
-    func readIntegrations() async throws -> ReadReply<IntegrationList> {
-        try await ReadReply.decoded("[]", parse: IntegrationList.parsed)
+    func readIntegrations() async throws -> VersionedReadResponse<IntegrationList> {
+        try await VersionedReadResponse.decoded("[]", parse: IntegrationList.parsed)
     }
-    func readSettings(ifNot _: String?) async throws -> ReadReply<SettingsView> {
-        try await ReadReply.decoded(try designText("read_settings"), parse: SettingsView.parsed)
+    func readSettings(ifNot _: String?) async throws -> VersionedReadResponse<SettingsView> {
+        try await VersionedReadResponse.decoded(try designText("read_settings"), parse: SettingsView.parsed)
     }
     func changeSetting(_: SettingChangeRequest) -> String { "[]" }
-    func readInstructions(history _: Bool, ifNot _: String?) async throws -> ReadReply<InstructionsView> {
-        try await ReadReply.decoded(try designText("read_instructions"), parse: InstructionsView.parsed)
+    func readInstructions(history _: Bool, ifNot _: String?) async throws -> VersionedReadResponse<InstructionsView> {
+        try await VersionedReadResponse.decoded(try designText("read_instructions"), parse: InstructionsView.parsed)
     }
     func recordInstruction(_: InstructionRequest) -> String { "{}" }
     func openMacStep(_: String) -> String { "{}" }
     func revokePairedApp(_: String, confirmed _: Bool) -> String { "{}" }
     func changeDesign(_: DesignChange) -> String { "{}" }
     func changeDirectoryEntry(_: DirectoryEntryChange) -> String { "{}" }
-    func readRegisteredAgents(ifNot _: String?) async throws -> ReadReply<RegisteredAgents> {
-        try await ReadReply.decoded("{}", parse: RegisteredAgents.parsed)
+    func readRegisteredAgents(ifNot _: String?) async throws -> VersionedReadResponse<RegisteredAgents> {
+        try await VersionedReadResponse.decoded("{}", parse: RegisteredAgents.parsed)
     }
     func changeRegisteredAgent(_: AgentSettingChange) -> String { "{}" }
     func deleteInstruction(_: String, said _: String) -> String { "{}" }
@@ -109,12 +110,12 @@ final class FakeLife: LifeAPI, @unchecked Sendable {
             .replacingOccurrences(of: "\"sendsFromHere\": false", with: "\"sendsFromHere\": true")
     }
     func readChatList(archived: Bool, before: String?, ifNot: String?, merged: Bool, sources: [String]?)
-        async throws -> ReadReply<ChatList>
+        async throws -> VersionedReadResponse<ChatList>
     {
         let ask = ChatListAsk(archived: archived, before: before, ifNot: ifNot, merged: merged, sources: sources)
         listAsks.withLock { $0.append(ask) }
 
-        return try await ReadReply.decoded(try await listed(ask), parse: ChatList.parsed)
+        return try await VersionedReadResponse.decoded(try await listed(ask), parse: ChatList.parsed)
     }
     /// Each `read_messaging_chat_page` asked, and what it answers (the fixture by default).
     let pageAsks = Mutex<[ChatPageAsk]>([])
@@ -139,8 +140,8 @@ final class FakeLife: LifeAPI, @unchecked Sendable {
 
         return try await decodeWire(try await searched(q, before), as: ChatSearch.self)
     }
-    func readMessageVersions(message _: MessageRef) async throws -> ReadReply<MessageVersions> {
-        try await ReadReply.decoded(
+    func readMessageVersions(message _: MessageRef) async throws -> VersionedReadResponse<MessageVersions> {
+        try await VersionedReadResponse.decoded(
             try wireText("life/read_message_versions.json"), parse: MessageVersions.parsed)
     }
     /// Each `change_local_chat_state` asked, and what it answers: by default as Life does, a notify pick its scopes' notify as

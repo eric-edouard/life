@@ -11,14 +11,12 @@ extension OutsideThreadDoor? {
         context: InstructionConfirmation = .save, write: @escaping () -> Void
     ) {
         guard request.closesOpenMatters else { write(); return }
-        let title = context == .defaultMode ? "Stop acting on open matters?" : "Close matching open matters?"
-        let message: String
-        switch context {
-        case .defaultMode: message = "Life will close matching open matters and stay quiet on new ones."
-        case .mode: message = "Life will close open matters that match this rule and stay quiet on new ones."
-        case .save: message = "Saving this rule closes open matters that match it and keeps Life quiet on new ones."
-        }
-        let action = context == .save ? "Save rule" : request.text
+        let title: String = request.effect == "suppress" ? "Stop tracking this topic?" : "Close matching open matters?"
+        let message: String =
+            request.effect == "suppress"
+            ? "Life closes matching open matters now and stops tracking this topic while this instruction applies."
+            : "Life closes matching open matters now and won’t handle new matches while this instruction applies."
+        let action: String = context == .save ? "Save instruction" : request.text
         self?.open(.confirm(.init(title: title, message: message, action: action, isDestructive: true, act: write)))
     }
 

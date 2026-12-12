@@ -566,7 +566,7 @@ it("undo-then-retick-ends-step: a re-tick after his Undo ends the step; an endin
   expect(indexed()).toMatchObject({ endedBy: "code", ending: "done" });
 });
 
-it("undo-revision-counts-retick: after Mark as done, Undo and a re-tick, first tap's Undo is spent and a later tap's Undo works", () => {
+it("undo-revision-counts-retick: after Mark step done, Undo and a re-tick, first tap's Undo is spent and a later tap's Undo works", () => {
   const { dir, opts } = openedLog();
   const index = join(dir, "matter-index.sqlite");
   const Item = "entry_000000000d01";

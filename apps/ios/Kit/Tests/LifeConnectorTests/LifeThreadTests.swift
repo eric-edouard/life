@@ -74,7 +74,7 @@ import Wire
 @Test func aFailedAskSaysItsReasonInPlainWords() {
     var entry = ThreadEntry(id: UUID(), at: Date(), words: "Hi", key: "", phase: .failed)
     #expect(entry.failure == "I couldn’t answer that.")
-    (entry.why, entry.code) = ("Desk is off (settings: desk)", .deskOff)
+    (entry.why, entry.code) = ("Run agents is off (settings: desk)", .deskOff)
     #expect(entry.failure == "Life’s agents are off, so nothing can answer yet.")
     (entry.why, entry.code) = ("The Mac is asleep.", nil)
     #expect(entry.failure == "The Mac is asleep.")
@@ -392,15 +392,21 @@ private func wireEntry(
 @MainActor @Test func aFailedAsksWordsComeFromItsCodeNotItsText() async throws {
     let answers = [
         (
-            #"{"kind":"error","what":"Desk is off (settings: desk)","code":"desk_off"}"#,
+            #"{"kind":"error","what":"Run agents is off (settings: desk)","code":"desk_off"}"#,
             "Life’s agents are off, so nothing can answer yet."
         ),
         (
-            #"{"kind":"error","what":"Life's desk refused: 502","code":"desk_unreachable"}"#,
+            #"{"kind":"error","what":"Life’s agent service refused: 502","code":"desk_unreachable"}"#,
             "Life’s agents did not answer. Try again in a moment."
         ),
-        (#"{"kind":"error","what":"Desk is off, as it said.","code":"desk_asleep"}"#, "Desk is off, as it said."),
-        (#"{"kind":"error","what":"Life's desk is a phrase, not a code."}"#, "Life's desk is a phrase, not a code."),
+        (
+            #"{"kind":"error","what":"Run agents is off, as it said.","code":"desk_asleep"}"#,
+            "Run agents is off, as it said."
+        ),
+        (
+            #"{"kind":"error","what":"Life’s agent service is a phrase, not a code."}"#,
+            "Life’s agent service is a phrase, not a code."
+        ),
     ]
     for (answer, said) in answers {
         let life = FakeLife()

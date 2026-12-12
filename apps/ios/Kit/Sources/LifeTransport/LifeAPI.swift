@@ -3,13 +3,12 @@ import Foundation
 import Wire
 
 /// Connector operations and their wire names. Cache original JSON, decode with JSONDecoder.wire and pass ifNot on versioned reads.
-/// Actions carry the tap key and report progress through onProgress.
 public protocol LifeAPI: Sendable {
     /// The card a push names, from `target` (nil: the Life paired now).
     func readInbox(pushId: String, for target: PairingTarget) async throws -> String
     /// A page of his thread, newest 3 days first (`before`: the page `earlier` named); `ifNot` the version held.
-    func readDesignCatalog(ifNot: String?) async throws -> ReadReply<DesignCatalog>
-    func readThread(before: String?, ifNot: String?) async throws -> ReadReply<ThreadRead>
+    func readDesignCatalog(ifNot: String?) async throws -> VersionedReadResponse<DesignCatalog>
+    func readThread(before: String?, ifNot: String?) async throws -> VersionedReadResponse<ThreadRead>
     /// What a `life:` link names, opened by its ref from `target` (nil: the Life paired now).
     func fetch(_ ref: String, for target: PairingTarget) async throws -> String
     /// The pictures these ids name (a party's `picture.id`), at most 64 (`PictureCache`).
@@ -17,15 +16,15 @@ public protocol LifeAPI: Sendable {
     /// A matter in full (`read_matter`), as `Matter`: its page, from `target` (nil: the Life paired now).
     func readMatter(_ id: String, for target: PairingTarget) async throws -> String
     /// His directory: everyone with a page, as `PeopleList` (`read_people_and_organizations` with no name).
-    func readPeople(ifNot: String?) async throws -> ReadReply<PeopleList>
+    func readPeople(ifNot: String?) async throws -> VersionedReadResponse<PeopleList>
     /// What he can turn on and where each stands (`read_integrations`), for the onboarding.
-    func readIntegrations() async throws -> ReadReply<IntegrationList>
+    func readIntegrations() async throws -> VersionedReadResponse<IntegrationList>
     /// His settings (`read_settings`), as `SettingsView`.
-    func readSettings(ifNot: String?) async throws -> ReadReply<SettingsView>
+    func readSettings(ifNot: String?) async throws -> VersionedReadResponse<SettingsView>
     /// His tap on a setting (`change_setting`): each as it now stands.
     func changeSetting(_ request: SettingChangeRequest) async throws -> String
     /// His instructions (`read_instructions`), with the lines replaced or ended when `history`.
-    func readInstructions(history: Bool, ifNot: String?) async throws -> ReadReply<InstructionsView>
+    func readInstructions(history: Bool, ifNot: String?) async throws -> VersionedReadResponse<InstructionsView>
     /// His instruction from the screen (`apply_owner_instruction`, `via` `tap`).
     func recordInstruction(_ request: InstructionRequest) async throws -> String
     /// His Delete of an instruction (`delete_from_memory` on its id): a preview, then the write on its `confirm`.
@@ -38,7 +37,7 @@ public protocol LifeAPI: Sendable {
     func changeDesign(_ change: DesignChange) async throws -> String
     /// One change of his own entry, his goals or what Life may keep (`change_directory_entry`).
     func changeDirectoryEntry(_ change: DirectoryEntryChange) async throws -> String
-    func readRegisteredAgents(ifNot: String?) async throws -> ReadReply<RegisteredAgents>
+    func readRegisteredAgents(ifNot: String?) async throws -> VersionedReadResponse<RegisteredAgents>
     func changeRegisteredAgent(_ change: AgentSettingChange) async throws -> String
 
     /// His answer, to the Life it was decided for (`target`) and no other.
@@ -73,14 +72,14 @@ public protocol LifeAPI: Sendable {
     /// His chats as Messaging lists them (`read_chat_list`), as `ChatList`: archived ones or the others, one row per person
     /// (`merged`), only these networks (`sources`, nil: all), before `earlier`; `ifNot` the version held.
     func readChatList(archived: Bool, before: String?, ifNot: String?, merged: Bool, sources: [String]?)
-        async throws -> ReadReply<ChatList>
+        async throws -> VersionedReadResponse<ChatList>
     /// One chat page (`read_messaging_chat_page`), as `ChatPage`: the newest, or before or after a cursor, or around a message.
     func readChatPage(_ target: ChatPageTarget, before: String?, after: String?, around: MessageRef?, limit: Int?)
         async throws -> ChatPage
     /// His messages matching `q` (`search_chat_messages`), as `ChatSearch`, before `earlier`, only these networks.
     func searchChatMessages(q: String, before: String?, sources: [String]?) async throws -> ChatSearch
     /// Every version of an edited message (`read_message_versions`), as `MessageVersions`.
-    func readMessageVersions(message: MessageRef) async throws -> ReadReply<MessageVersions>
+    func readMessageVersions(message: MessageRef) async throws -> VersionedReadResponse<MessageVersions>
     /// His Life-only marks changed (`change_local_chat_state`), as `ChatMarksResult`.
     func changeChatMarks(_ change: ChatMarksChange) async throws -> String
     /// One of his chat signals set for every network (`change_setting` of `messaging.<signal>`, by source), as
@@ -122,14 +121,14 @@ public struct MCPLifeAPI: LifeAPI {
     public func readInbox(pushId: String, for target: PairingTarget, timeout: TimeInterval?) async throws -> String {
         try await client.call("read_pending_owner_requests", ["pushId": pushId], for: target, timeout: timeout)
     }
-    public func readDesignCatalog(ifNot: String?) async throws -> ReadReply<DesignCatalog> {
-        try await ReadReply.decoded(
+    public func readDesignCatalog(ifNot: String?) async throws -> VersionedReadResponse<DesignCatalog> {
+        try await VersionedReadResponse.decoded(
             try await client.call("read_design_catalog", ifNot.map { ["ifNot": $0] } ?? [:]),
             parse: DesignCatalog.parsed)
     }
-    public func readThread(before: String?, ifNot: String?) async throws -> ReadReply<ThreadRead> {
+    public func readThread(before: String?, ifNot: String?) async throws -> VersionedReadResponse<ThreadRead> {
         let arguments: [String: String] = ["before": before, "ifNot": ifNot].compactMapValues { $0 }
-        return try await ReadReply.decoded(
+        return try await VersionedReadResponse.decoded(
             try await client.call("read_life_conversation", arguments), parse: ThreadRead.parsed)
     }
     public func fetch(_ ref: String, for target: PairingTarget) async throws -> String {
@@ -142,24 +141,25 @@ public struct MCPLifeAPI: LifeAPI {
     public func readMatter(_ id: String, for target: PairingTarget) async throws -> String {
         try await client.call("read_matter", ["id": id], for: target)
     }
-    public func readPeople(ifNot: String?) async throws -> ReadReply<PeopleList> {
-        try await ReadReply.decoded(
+    public func readPeople(ifNot: String?) async throws -> VersionedReadResponse<PeopleList> {
+        try await VersionedReadResponse.decoded(
             try await readPages("read_people_and_organizations", field: "people", ifNot: ifNot),
             parse: PeopleList.parsed)
     }
-    public func readIntegrations() async throws -> ReadReply<IntegrationList> {
-        try await ReadReply.decoded(
+    public func readIntegrations() async throws -> VersionedReadResponse<IntegrationList> {
+        try await VersionedReadResponse.decoded(
             try await client.call("read_integrations", [String: String]()), parse: IntegrationList.parsed)
     }
-    public func readSettings(ifNot: String?) async throws -> ReadReply<SettingsView> {
-        try await ReadReply.decoded(
+    public func readSettings(ifNot: String?) async throws -> VersionedReadResponse<SettingsView> {
+        try await VersionedReadResponse.decoded(
             try await client.call("read_settings", ReadPageRequest(ifNot: ifNot)), parse: SettingsView.parsed)
     }
     public func changeSetting(_ request: SettingChangeRequest) async throws -> String {
         try await client.call("change_setting", request)
     }
-    public func readInstructions(history: Bool, ifNot: String?) async throws -> ReadReply<InstructionsView> {
-        try await ReadReply.decoded(
+    public func readInstructions(history: Bool, ifNot: String?) async throws -> VersionedReadResponse<InstructionsView>
+    {
+        try await VersionedReadResponse.decoded(
             try await readPages("read_instructions", field: "history", ifNot: ifNot, history: history),
             parse: InstructionsView.parsed)
     }
@@ -195,8 +195,8 @@ public struct MCPLifeAPI: LifeAPI {
     public func changeDirectoryEntry(_ change: DirectoryEntryChange) async throws -> String {
         try await client.call("change_directory_entry", change)
     }
-    public func readRegisteredAgents(ifNot: String?) async throws -> ReadReply<RegisteredAgents> {
-        try await ReadReply.decoded(
+    public func readRegisteredAgents(ifNot: String?) async throws -> VersionedReadResponse<RegisteredAgents> {
+        try await VersionedReadResponse.decoded(
             try await readPages("read_registered_agents", field: "agents", ifNot: ifNot), parse: RegisteredAgents.parsed
         )
     }
@@ -278,8 +278,8 @@ public struct MCPLifeAPI: LifeAPI {
 
     public func readChatList(
         archived: Bool, before: String?, ifNot: String?, merged: Bool, sources: [String]?
-    ) async throws -> ReadReply<ChatList> {
-        try await ReadReply.decoded(
+    ) async throws -> VersionedReadResponse<ChatList> {
+        try await VersionedReadResponse.decoded(
             try await client.call(
                 "read_chat_list",
                 ChatListArguments(
@@ -305,8 +305,8 @@ public struct MCPLifeAPI: LifeAPI {
             as: ChatSearch.self)
     }
 
-    public func readMessageVersions(message: MessageRef) async throws -> ReadReply<MessageVersions> {
-        try await ReadReply.decoded(
+    public func readMessageVersions(message: MessageRef) async throws -> VersionedReadResponse<MessageVersions> {
+        try await VersionedReadResponse.decoded(
             try await client.call("read_message_versions", ["message": message]), parse: MessageVersions.parsed)
     }
 

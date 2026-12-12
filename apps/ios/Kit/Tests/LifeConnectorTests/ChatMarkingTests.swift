@@ -587,3 +587,13 @@ private func whatsappReads(notify: String?, readReceipts: Bool = false, typing: 
     #expect(life.chatActs.withLock { $0.isEmpty })
     #expect(life.markChanges.withLock { $0.last } == ChatMarksChange(.chats([through]), markedUnread: false))
 }
+
+@Test internal func mergedReadReceiptExplanationNamesOnlyEligibleNetworks() throws {
+    let json = try wireText("life/read_chat_list_merged.json")
+    let list = try JSONDecoder.wire.decode(ChatList.self, from: Data(json.utf8))
+    let row = try #require(list.chats.first)
+    #expect(row.readReceiptSources.isEmpty)
+    let enabled = json.replacingOccurrences(of: #""readReceipts": false"#, with: #""readReceipts": true"#)
+    let both = try JSONDecoder.wire.decode(ChatList.self, from: Data(enabled.utf8))
+    #expect(both.chats.first?.readReceiptSources == ["telegram", "whatsapp"])
+}

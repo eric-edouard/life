@@ -566,19 +566,19 @@ private func fact(_ changes: String, chat: ChatRef = ben, extra: String = "") th
     let voice = try #require(page.messages.first { $0.kind == .voice })
     #expect(!page.shown.contains { $0.message.id == hidden.id })
 
-    // Delete for me: one write naming the message's own chat, and the bubble leaves.
+    // Hide in Life: one write naming the message's own chat, and the bubble leaves.
     #expect(await page.hide(voice))
     #expect(!page.shown.contains { $0.message.id == voice.id })
     #expect(life.markChanges.withLock { $0.last } == ChatMarksChange(.chats([.init(ben)]), hide: [voice.id]))
 
-    // Show hidden messages: both drawn, marked hidden; Unhide records it and draws it as any.
+    // Show hidden messages: both drawn, marked hidden; Show in Life again records it and draws it as any.
     page.showsHidden = true
     #expect(Set(page.shown.filter { $0.look.body == .hidden }.map(\.message.id)) == [voice.id, hidden.id])
     #expect(await page.hide(hidden, isHidden: false))
     #expect(life.markChanges.withLock { $0.last } == ChatMarksChange(.chats([.init(ben)]), unhide: [hidden.id]))
     #expect(page.shown.first { $0.message.id == hidden.id }?.look.body == .bubble)
 
-    // A refused Delete for me puts the bubble back.
+    // A refused Hide in Life puts the bubble back.
     life.marksChanged = { _ in throw MCPError.refused("No") }
     let call = try #require(page.messages.first { $0.kind == .call })
     #expect(await page.hide(call) == false)

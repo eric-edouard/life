@@ -14,34 +14,41 @@ private let britain = Locale(identifier: "en_GB")
 /// page's order (the agents in tokens, never dollars), the matters Life worked on most opening their page. Never an
 /// agent's own row (his correction, 22 Nov): the page is what Life costs.
 @Test func theSpendingPageListsBilledAndPlansApart() throws {
-    let spending = try decoded(ModelSpending.self, wireText("life/read_model_spending.json"))
+    let spending: ModelSpending = try decoded(ModelSpending.self, wireText("life/read_model_spending.json"))
+    #expect(spending.month.amount == 0.403)
+    #expect(spending.byProvider.first { $0.provider == .claude }?.meteredUsageCost == nil)
+    #expect(spending.byProvider.first { $0.provider == .claude }?.estimatedListPriceCost?.amount == 1.5)
+    #expect(SpendWords.knownCost(8.956, complete: false) == "At least $8.95")
     #expect(spending.monthName(locale: britain) == "February")
     #expect(spending.dayLabel("2020-02-03", locale: britain) == "3 Feb")
-    let sections = spending.sections
+    let sections: [SpendSection] = spending.sections
     #expect(
         sections.map(\.label) == [
-            "Billed, by provider", "Plans", "By kind, this month", "Matters Life worked on most",
+            "Metered usage by provider", "Plans", "By kind, this month", "Matters Life worked on most",
         ])
     let billed = sections[0].lines
     #expect(billed.map(\.title) == ["OpenRouter", "ElevenLabs", "Apify", "Web search"])
-    #expect(billed.map(\.value) == ["$0.25", "$0.10", "$0.05", "< $0.01"])
-    #expect(billed.map(\.detail) == [nil, "Not reported", nil, nil])
+    #expect(billed.map(\.value) == ["$0.25", "At least $0.10", "$0.05", "< $0.01"])
+    #expect(billed.map(\.detail) == [nil, "Incomplete cost data", nil, nil])
     #expect(abs((billed[0].share ?? 0) - 0.25 / 0.403) < 0.001)
     #expect(sections[1].lines == [SpendLine(title: "Claude", value: "0.5 M tokens", detail: "≈ $2 at list price")])
     #expect(sections[2].lines.map(\.title) == ["The night", "Work on your matters", "Web search", "Apify", "Voice"])
-    #expect(sections[2].lines.map(\.value) == ["$0.25", "0.5 M tokens", "< $0.01", "$0.05", "$0.10"])
+    #expect(sections[2].lines.map(\.value) == ["$0.25", "0.5 M tokens", "< $0.01", "At least $0.05", "At least $0.10"])
     #expect(
         sections[2].lines.map(\.detail)
-            == [nil, "≈ $2 at list price, not billed", "for your matters", "for your matters", "1 not settled yet"])
-    #expect(sections[3].lines.map(\.detail) == ["≈ $4 at list price, not billed"])
+            == [
+                nil, "≈ $2 at list price, not billed", "for your matters", "Voice or Apify costs pending",
+                "Voice or Apify costs pending",
+            ])
+    #expect(sections[3].lines.map(\.detail) == ["$0.01 metered, ≈ $4 at list price, not billed"])
     #expect(sections[3].lines.map(\.opens) == ["matter_000000000001"])
 }
 
 /// The page names no agent anywhere (his correction, 22 Nov): no section for them, no row opening one, and the tools his
 /// agents use are billed rows like any provider.
 @Test func theSpendingPageNeverNamesAgents() throws {
-    let spending = try decoded(ModelSpending.self, wireText("life/read_model_spending.json"))
-    let sections = spending.sections
+    let spending: ModelSpending = try decoded(ModelSpending.self, wireText("life/read_model_spending.json"))
+    let sections: [SpendSection] = spending.sections
     #expect(sections.count == 4)
     #expect(sections.map(\.label).allSatisfy { !$0.contains("gent") })
     #expect(SpendKind.allCases.allSatisfy { !$0.name.contains("gent") })
@@ -76,8 +83,10 @@ private func lines(_ kinds: String, providers: String = "[]", unsettled: Int = 0
     let price = #""equivalent":{"amount":1.2,"basis":"equivalent","currency":"USD"}"#
     let plans = #"[{"provider":"codex",\#(price),"tokens":500000,"reported":false}]"#
     let agents = #"[{"kind":"agents","tokens":500000,\#(price)}]"#
-    #expect(try lines(agents, providers: plans).last?.detail == "≈ $1 at list price, not billed, not all reported")
-    let voice = SpendLine(title: "Voice", value: "$0", detail: "2 not settled yet", isZero: true)
+    #expect(
+        try lines(agents, providers: plans).last?.detail
+            == "At least $1.20 at list price, incomplete cost data")
+    let voice = SpendLine(title: "Voice or Apify", value: "Cost unavailable", detail: "2 not settled yet")
     #expect(try lines("[]", unsettled: 2) == [voice])
 }
 
@@ -109,5 +118,37 @@ private func lines(_ kinds: String, providers: String = "[]", unsettled: Int = 0
     #expect(matter.spending?.tokens == 0 && matter.spendingLine == nil)
     let none = #""equivalent":{"amount":0,"basis":"equivalent","currency":"USD"}"#
     let unreported = try decoded(TokenSpending.self, #"{"tokens":0,"reported":false,\#(none)}"#)
-    #expect(unreported.words() == "0 tokens, ≈ $0 at list price, not billed, not all reported")
+    #expect(unreported.words() == "0 tokens, Cost unavailable")
+}
+
+@Test internal func meteredAndPlanUsageRemainSeparate() throws {
+    let mixed: TokenSpending = try decoded(
+        TokenSpending.self, #"{"tokens":42,"reported":true,"billed":{"amount":2},"equivalent":{"amount":3}}"#)
+    #expect(mixed.words() == "42 tokens, $2.00 metered, ≈ $3 at list price, not billed")
+    let charge: TokenSpending = try decoded(
+        TokenSpending.self, #"{"tokens":0,"reported":true,"billed":{"amount":2},"equivalent":{"amount":0}}"#)
+    #expect(charge.hasUsage && charge.words() == "0 tokens, $2.00 metered")
+}
+
+@Test internal func missingChargesDoNotClaimZero() throws {
+    let kinds: String =
+        #"[{"kind":"web_search","billed":{"amount":0}},{"kind":"voice","billed":{"amount":2}},{"kind":"night","billed":{"amount":0}}]"#
+    let providers: String =
+        #"[{"provider":"web_search","billed":{"amount":0},"reported":false},{"provider":"elevenlabs","billed":{"amount":2},"reported":false}]"#
+    let rows: [SpendLine] = try lines(kinds, providers: providers)
+    #expect(rows.suffix(3).map(\.value) == ["$0", "Cost unavailable", "At least $2.00"])
+    #expect(rows.suffix(3).map(\.isZero) == [true, false, false])
+}
+
+@Test internal func missingMeteredPriceKeepsAgentAndMatterCostsUncertain() throws {
+    let providers: String = #"[{"provider":"openrouter","reported":false,"billed":{"amount":0}}]"#
+    for (amount, expected) in [(0, "Cost unavailable"), (3, "At least $3.00 at list price, incomplete cost data")] {
+        let usage: String = #""tokens":42,"equivalent":{"amount":\#(amount)}"#
+        let session: TokenSpending = try decoded(TokenSpending.self, #"{\#(usage),"reported":false}"#)
+        #expect(session.words(on: "OpenRouter") == "42 tokens on OpenRouter, " + expected)
+        #expect(session.words() == "42 tokens, " + expected)
+        let categories: [SpendLine] = try lines(#"[{"kind":"agents",\#(usage)}]"#, providers: providers)
+        #expect(categories.last?.detail == expected)
+    }
+    #expect(try lines(#"[{"kind":"agents","tokens":42}]"#, providers: providers).last?.detail == "Cost unavailable")
 }

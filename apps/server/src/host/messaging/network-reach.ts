@@ -14,10 +14,10 @@ import { integrationFactsOf } from "../integrations/integrations";
 // computes it on its own timer and keeps it in `chat-changes.sqlite`'s `network_reach` table, one row per source;
 // `read_chat_list` reads the stored row, never waiting on a bridge check. Mac asleep is never a network reach.
 
-/** A network's reach: `ok`, `signed_out` (a sign-in or permission he owes) or `down`; `reads` when it still reads while it can't send. */
+/** A network's reach: `ready`, `connecting`, `ok` (legacy or no evidence yet), `signed_out` (a sign-in or permission he owes) or `down`; `reads` when it still reads while it can't send. */
 export interface NetworkReach {
   reads?: true;
-  state: "ok" | "down" | "signed_out";
+  state: "ready" | "connecting" | "ok" | "down" | "signed_out";
   why?: string;
 }
 
@@ -25,11 +25,11 @@ export interface NetworkReach {
 export const NETWORK_REACH_TABLE =
   "create table if not exists network_reach (source text primary key, state text not null, why text, reads integer)";
 
-/** An integration's facts as a network reach: working or connecting is ok, waiting on him is signed out, else down. */
+/** An integration's facts as a network reach: working is ready, connecting stays distinct, waiting on him is signed out, else down. */
 export function networkReachOf(f: IntegrationFacts): NetworkReach {
   const h = integrationHealthOf(f);
   if (isWorkingOrConnecting(h.state)) {
-    return { state: "ok" };
+    return { state: h.state === "working" ? "ready" : "connecting" };
   }
   const why = h.why ? { why: h.why } : {};
   if (h.state === "waiting_on_user") {

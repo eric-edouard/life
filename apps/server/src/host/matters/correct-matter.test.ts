@@ -483,7 +483,7 @@ test("his matter-later word snoozes a matter to his time or defers it until some
 
 // his-control-in-the-log (#2443, D2): his word on a matter through `correct_memory` is one event of the matter log
 // (`appendMatterEvent`), its one store since E2b-2.
-test("his-control-in-the-log: his take, hand-back, Later and Mark as done on a matter the log holds are owner events there; his take of what he holds writes nothing", async () => {
+test("his-control-in-the-log: his take, hand-back, Later and Mark matter done the log holds are owner events there; his take of what he holds writes nothing", async () => {
   const { readMatterById } = await import(
     "../../memory/matters/matter-index-reads"
   );

@@ -110,8 +110,8 @@ The dated picks behind each line are in [`design/philosophy.md`](design/philosop
   Every button that waits on Life shows it at once: its own spinner, the others faded and off, then its result or
   its failure in words, never a silent tap (his ask of 6 Dec 2026). Naming a voice moves to the next one as soon as
   Life took it, or as soon as it is kept for when Life is back.
-- A matter shows who moves next ("I'm handling it" / "Hand back") and closes or drops whole by his word; an ask's
-  Mark as done ends its step alone. A step he ended keeps its page: a Done or Dropped block with when, then what it
+- A matter shows who moves next ("I'm handling it" / "Let Life handle it") and closes or drops whole by his word; an ask's
+  Mark step done ends its step and closes the matter only when no open step remains. A step he ended keeps its page: a Done or Dropped block with when, then what it
   was and the words that raised it (his ask of 7 Dec 2026), and Undo while Life offers one.
 - A matter closes the moment its last to-do, promise, wait or to-do item ends on a record; a matter Life only suspects
   is over asks him first (his answers of 10 Dec 2026).
@@ -137,7 +137,7 @@ The dated picks behind each line are in [`design/philosophy.md`](design/philosop
 - Messaging lists his chats from every network Life reads on his Mac: a network filter, pinned chats first, then the
   rest, and "Archived (N)" last; search finds chats and messages (newest first). Settings → Messaging's "Show chats
   by" shows one row per chat or one per person, and per network its draft notifications (On, Quiet, Off) and, where
-  the network carries them, "Send read receipts" and "Show when you're typing" (both off until he turns them on). Pin, Mute, Archive, Read, Unread, Delete for me and Unhide are marks
+  the network carries them, "Send read receipts" and "Show when you're typing" (both off until he turns them on). Pin, Mute, Archive, Read, Unread, Hide in Life and Show in Life again are marks
   in Life only, from swipes and menus; opening a chat at its newest marks it read (and sends a read receipt only where
   he switched them on). A chat page shows every kind of message, reactions, "Edited" versions and others' typing,
   with Copy and "Open in <app>"; its head opens the chat's info sheet (faces, name and network, the network's trouble,
