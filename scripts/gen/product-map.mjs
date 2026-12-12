@@ -156,21 +156,21 @@ const knowledge = (await exists(graphPath))
   ? JSON.parse(await read(graphPath))
   : { nodes: [], layers: [] };
 const paths = new Map(knowledge.nodes.map((n) => [n.id, n.filePath]));
-const layersByPath = Object.create(null);
+const layersByPath = new Map();
 const componentData = [];
 for (const { name, description, nodeIds } of knowledge.layers) {
   componentData.push([name, description, nodeIds.length]);
   for (const id of nodeIds) {
     const path = paths.get(id);
     if (files.has(path)) {
-      layersByPath[path] = name;
+      layersByPath.set(path, name);
     }
   }
 }
-const missing = [...files].filter((path) => !layersByPath[path]);
+const missing = [...files].filter((path) => !layersByPath.has(path));
 if (missing.length > 0) {
   for (const path of missing) {
-    layersByPath[path] = "Unmapped";
+    layersByPath.set(path, "Unmapped");
   }
   componentData.push([
     "Unmapped",
@@ -181,7 +181,7 @@ if (missing.length > 0) {
 const embed = (value) => JSON.stringify(value).replaceAll("<", "\\u003c");
 const html = (await read("scripts/gen/product-map.html"))
   .replace('"PRODUCT_DATA"', () => embed(data))
-  .replace('"LAYER_DATA"', () => embed(layersByPath))
+  .replace('"LAYER_DATA"', () => embed(Object.fromEntries(layersByPath)))
   .replace('"COMPONENT_DATA"', () => embed(componentData))
   .replace('"GRAPH_REVISION"', () =>
     embed(knowledge.project?.gitCommitHash ?? "")
