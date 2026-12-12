@@ -1,4 +1,4 @@
-# Retire legacy Life states [REVIEWING]
+# Retire legacy Life states [READY]
 
 Created: 2026-12-13
 Updated: 2026-12-13
@@ -15,8 +15,8 @@ never trigger a new send, dispatch or notification. Require proof for each remai
 
 ## Current state
 
-Naming landed. Baseline 5c88ab2e8. Independent plan review first. No implementation or live conversion yet.
-The coordinator owns this plan. Hand off M1 only after resolving review findings. Each later batch
+Naming landed. Baseline 5c88ab2e8. Independent review required two changes, incorporated below. No live conversion.
+The coordinator owns this plan. Gemini owns M1 only. Each later batch
 requires its predecessor on main and reviewed conversion details before changing a stored shape.
 Use one PR per milestone unless over 1,500 handwritten changed lines or 100 changed test files.
 Split by store or producer/consumer with each intermediate head safe. Keep gates with their change.
@@ -38,13 +38,17 @@ missing recording, unknown source version or unsupported mixed-version rollout. 
 
 ## Milestones
 
-- [ ] M1 Closure proof · D01 D02. Blocked by: independent review. Trace all writers, persisted caches,
+- [ ] M1 Closure proof · D01 D02. Blocked by: none. Trace all writers, persisted caches,
   exports, fixtures and supported server/phone combinations for Matter.Closed.Proof. Server authority
   records/matter-event.ts:52,100 permits owner, code and model. Remove the fourth case in LifeWire
   Models/Matter.swift:209 and the promise in host/http/tools/matter-tools.ts:100 together only if safe.
-  If old payloads can still reach decoding, stop before narrowing and move conversion ahead of removal.
-  Never invent evidence. Test all three real closed payloads and a rejected fourth in Swift and server,
-  preserve open cases and unknown fields as currently supported. Check generated help and fixtures, shrink
+  Remove the explicit union with legacy in Kit/Tests/LifeConnectorTests/LifesEnumsTests.swift:156.
+  Run this parity test. Exercise owner, code and model through the event parser, fold and wire closed.proof.
+  Reject legacy at the server event by field. Do not create a second validator for MatterNow.
+  Keep Swift UnknownTolerant. Decode legacy and future strings to unknown without losing the record or
+  attributing closure to the owner. Test all three known proofs and both unknowns, preserve open cases.
+  Check MatterProof and MatterFullScreenView for unchanged attribution and references. If payloads lose
+  meaning, stop before narrowing and move conversion ahead of removal. Check generated help and fixtures, shrink
   the matching scripts/gates/retiring.json allowance to zero, run the retirement test. No unrelated renames.
 - [ ] M2 Inventory and conversion proof · D01 D03. Blocked by: M1 assessment. Trace every positive retirement
   allowance and search beyond names across server, clients, plugins, voice, prompts, config and restore.
@@ -53,6 +57,11 @@ missing recording, unknown source version or unsupported mixed-version rollout. 
   scans in memory/matters/matters.ts separately for current upgrade and indexing needs. Reuse existing
   validators and restore fixtures. Specify raw predicates, count by version, ID/hash invariants, owning
   writer and rollback per store. Rehearse refusal, interrupted resume and idempotence on synthetic copies.
+  Restore a pre-anchor store with an open assignment and running turn referencing a step only in the
+  historical log outside the recompute window. Before replacing the log, stage resolution against the old
+  evidence and verify the destination survives in the new log. Refuse before live writes if unresolved.
+  Repeat after interruption. Assert no accidental close, cut, reassignment or dispatch. M3 and M7 must
+  pass this fixture and retain the older restore step in agent-service/store/store-step.ts:43–61,100–116.
 - [ ] M3 Settings and agent service · D03. Blocked by: M2. Map raw connector false to explicit off before
   strict validation, including restore. Test absent and configured values. In agent-service/store/store-step.ts
   freeze existing ownership precedence before moves, preserve pins, distinguish unresolved and newly opened
@@ -89,7 +98,7 @@ Size: big
 Risk: strict (connector, migrations, backups, memory and spending)
 Signed: codex/gpt-6.3-astra (effort: medium), thread: Remove Legacy Architecture Debt (0295dc10-f950-4997-8f1e-133dbf51a301)
 Inventory: rg 'legacy|oldJobs|speakerKinds|firstAssignmentsOf|isActionable ===|HandedKind =' apps scripts/gates.
-M1 locations above. core/settings.ts:112, agent-service-reads/owner-request-assignment-reads.ts:64,
+M1 locations above, including the parity exception. core/settings.ts:112, agent-service-reads/owner-request-assignment-reads.ts:64,
 agent-service-turn-reads.ts:25,136,230, memory/people/read-replies.ts:102,
 Uploader+Backup.swift:94,181, voice-server/src/naming/naming-queue.ts:153.
 Shape: canonical server contracts and store-owned version conversions. Fresh and restored readers converge.
@@ -97,5 +106,5 @@ State: none in M1. Later changes require exact mappings and approval. No paralle
 Deletes: unsupported proof, then proven obsolete ownership, spending, history and upload branches.
 Behavior: each milestone names its consumers and parity checks. Preserve unsupported historical input for
 conversion or fail closed before writes. Never silently drop it.
-Net lines: M1 estimated +35 / −4 including tests. Re-estimate later PRs from M2 inventory.
+Net lines: M1 estimated +45 / −4 including tests. Re-estimate later PRs from M2 inventory.
 Regression case: matter-closure-proof-parity
