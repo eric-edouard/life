@@ -3,8 +3,8 @@ import Foundation
 import Testing
 import UserNotifications
 
-private func need(_ json: String) throws -> Decision.Need {
-    try JSONDecoder().decode(Decision.Need.self, from: Data(json.utf8))
+private func need(_ json: String) throws -> RequestForOwner.Need {
+    try JSONDecoder().decode(RequestForOwner.Need.self, from: Data(json.utf8))
 }
 
 @Test func anAccountDrawsItsBankNumberAndHolderAndCopiesTheDigitsOnly() throws {
@@ -73,16 +73,16 @@ private func need(_ json: String) throws -> Decision.Need {
 @Test func lifesDoneSeenOnACardDecodesAndAnUnknownStateIsTolerated() throws {
     let card =
         #"{"ref":"dec_1","cardVersion":"0000000000000000","group":"agent question","title":"t","question":"q","asker":"a","options":[],"clips":[],"likelyPeople":[],"links":[],"doneSeen":{"state":"not_found","line":"Not in your accounts yet"}}"#
-    let decision = try JSONDecoder().decode(Decision.self, from: Data(card.utf8))
-    #expect(decision.doneSeen == Decision.DoneSeen(state: .notFound, line: "Not in your accounts yet"))
+    let decision = try JSONDecoder().decode(RequestForOwner.self, from: Data(card.utf8))
+    #expect(decision.doneSeen == RequestForOwner.DoneSeen(state: .notFound, line: "Not in your accounts yet"))
     let later = card.replacingOccurrences(of: "not_found", with: "refunded")
-    #expect(try JSONDecoder().decode(Decision.self, from: Data(later.utf8)).doneSeen?.state == .unknown)
+    #expect(try JSONDecoder().decode(RequestForOwner.self, from: Data(later.utf8)).doneSeen?.state == .unknown)
 }
 
 @Test func anUnknownTakesStillLetsHimAnswerInWordsOnAnAgentsCard() throws {
     let card =
         #"{"ref":"dec_1","cardVersion":"0000000000000000","group":"agent question","title":"t","question":"q","asker":"a","options":[{"id":"slip","label":"Send the slip","takes":"file"}],"clips":[],"likelyPeople":[],"links":[]}"#
-    let decision = try JSONDecoder().decode(Decision.self, from: Data(card.utf8))
+    let decision = try JSONDecoder().decode(RequestForOwner.self, from: Data(card.utf8))
     #expect(decision.options[0].takes == .unknown)
     #expect(decision.answer(decision.options[0]) == nil)
     #expect(decision.takesOwnWords)
@@ -91,19 +91,19 @@ private func need(_ json: String) throws -> Decision.Need {
 @Test func hisWordThatAStepIsDoneIsHeldAndNeverANotificationButton() throws {
     let card =
         #"{"ref":"dec_1","cardVersion":"0000000000000000","group":"agent question","title":"t","question":"Is it done?","asker":"a","options":[{"id":"done","label":"It’s done","ends":"step"},{"id":"later","label":"Later","role":"later"}],"clips":[],"likelyPeople":[],"links":[]}"#
-    let decision = try JSONDecoder().decode(Decision.self, from: Data(card.utf8))
+    let decision = try JSONDecoder().decode(RequestForOwner.self, from: Data(card.utf8))
     #expect(decision.options[0].ends == .step)
     #expect(decision.isEnding(AnswerRequest(ref: "dec_1", options: ["done"])))
     #expect(!decision.isEnding(AnswerRequest(ref: "dec_1", options: ["done"], note: "and paid")))
     #expect(!decision.isEnding(AnswerRequest(ref: "dec_1", options: ["later"])))
-    let ids = DecisionNotification.actions(decision).map(\.identifier)
+    let ids = OwnerRequestNotification.actions(decision).map(\.identifier)
     #expect(ids == ["reply", "later"])
-    #expect(DecisionNotification.answer("option:done", typed: nil, to: decision) == nil)
+    #expect(OwnerRequestNotification.answer("option:done", typed: nil, to: decision) == nil)
     #expect(
-        DecisionNotification.answer("later", typed: nil, to: decision)
+        OwnerRequestNotification.answer("later", typed: nil, to: decision)
             == .later(decision.ref))
     #expect(
-        DecisionNotification.answer("reply", typed: "Still waiting", to: decision)
+        OwnerRequestNotification.answer("reply", typed: "Still waiting", to: decision)
             == AnswerRequest(ref: decision.ref, options: [], note: "Still waiting", cardVersion: decision.cardVersion))
 }
 
@@ -178,7 +178,7 @@ func aLinkIsAKindOnlyByItsOwnHost(link: String, entry: String, expected: Bool) t
 }
 
 @Test func aPaymentShowsOnlyThePayeeItsAccountNames() throws {
-    func decision(holder: String) throws -> Decision {
+    func decision(holder: String) throws -> RequestForOwner {
         let party = #"{"ref":"person:paul","name":"Paul Garnier","kind":"person","line":null,"picture":null}"#
         let need = #"{"kind":"account","line":"x","number":"FR76 3000","holder":"\#(holder)"}"#
         let json = """
@@ -188,7 +188,7 @@ func aLinkIsAKindOnlyByItsOwnHost(link: String, entry: String, expected: Bool) t
             """
         let decoder = JSONDecoder()
         decoder.dateDecodingStrategy = .iso8601
-        return try decoder.decode(Decision.self, from: Data(json.utf8))
+        return try decoder.decode(RequestForOwner.self, from: Data(json.utf8))
     }
     #expect(try decision(holder: "Paul Garnier").namedPayee?.ref == "person:paul")
     #expect(try decision(holder: "Plomberie Garnier").namedPayee == nil)

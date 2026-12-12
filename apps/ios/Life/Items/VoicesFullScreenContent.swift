@@ -15,8 +15,8 @@ struct VoicesFullScreenContent: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.dynamicTypeSize) private var size
 
-    private var asks: [ThreadCard] { life.cards.voiceAsks }
-    private var current: Decision? {
+    private var asks: [RequestThreadItem] { life.cards.voiceAsks }
+    private var current: RequestForOwner? {
         asks.first { $0.ref == (selectedRef ?? initialRef) }?.decision ?? asks.first?.decision
     }
     private var action: ActionState<ActionProof> { current.map { life.state(of: .answer(ref: $0.ref)) } ?? .idle }
@@ -112,7 +112,7 @@ struct VoicesFullScreenContent: View {
         .onDisappear { life.cards.closeOpenedAsk(id: presentationID) }
     }
 
-    private func heard(_ decision: Decision) -> String {
+    private func heard(_ decision: RequestForOwner) -> String {
         guard let latest = decision.clips.max(by: { ($0.at ?? .distantPast) < ($1.at ?? .distantPast) }),
             let at = latest.at
         else { return "Heard" }
@@ -132,7 +132,7 @@ struct VoicesFullScreenContent: View {
             .font(.line).foregroundStyle(Palette.muted)
     }
 
-    private func lastLine(_ last: ThreadCards.NamedVoice) -> some View {
+    private func lastLine(_ last: ThreadRequests.NamedVoice) -> some View {
         HStack(spacing: Metrics.Spacing.zero) {
             Text("\(last.who): named").foregroundStyle(Palette.muted)
             if life.cards.ask(last.ref)?.undoLine != nil {
@@ -151,7 +151,7 @@ struct VoicesFullScreenContent: View {
         .font(.line)
     }
 
-    private func moment(_ decision: Decision) -> some View {
+    private func moment(_ decision: RequestForOwner) -> some View {
         let shown = decision.clips[clip % decision.clips.count].trimmed()
         return VStack(alignment: .leading, spacing: Metrics.Spacing.xs) {
             ReadAlong(source: .init(shown)).id("\(decision.ref)-\(clip)")
@@ -167,7 +167,7 @@ struct VoicesFullScreenContent: View {
         .card(Palette.tint)
     }
 
-    private func answers(_ decision: Decision) -> some View {
+    private func answers(_ decision: RequestForOwner) -> some View {
         let guess = suggestion(decision)
         return VStack(spacing: Metrics.Spacing.s) {
             if let guess, let option = decision.filled {
@@ -194,7 +194,7 @@ struct VoicesFullScreenContent: View {
         }
     }
 
-    private func answer(_ decision: Decision, _ id: String) {
+    private func answer(_ decision: RequestForOwner, _ id: String) {
         if id != decision.namingOption?.id, id != AnswerPills.skip { tapped = id }
         if id == decision.namingOption?.id {
             startNaming(decision)
@@ -214,7 +214,7 @@ struct VoicesFullScreenContent: View {
         }
     }
 
-    private func suggestion(_ decision: Decision) -> Party? {
+    private func suggestion(_ decision: RequestForOwner) -> Party? {
         decision.filled?.takes == nil ? decision.suggestedParty : nil
     }
 
@@ -237,14 +237,14 @@ struct VoicesFullScreenContent: View {
     }
 
     /// The pill that opened the people to pick: it spins while the name he picked goes to Life.
-    private func namingPill(_ decision: Decision) -> String { suggestion(decision) == nil ? "else" : "this-is" }
+    private func namingPill(_ decision: RequestForOwner) -> String { suggestion(decision) == nil ? "else" : "this-is" }
 
-    private func startNaming(_ decision: Decision) {
+    private func startNaming(_ decision: RequestForOwner) {
         life.startNaming(decision)
     }
 
     /// The people to pick from; the Ask Life field below is where he types or says the name.
-    private func naming(_ decision: Decision) -> some View {
+    private func naming(_ decision: RequestForOwner) -> some View {
         let (suggested, others, newName) = life.cards.namingPeople(for: decision, among: life.people.value)
         return VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
             pill(GlanceCopy.back, .quiet, id: "back") { life.cards.naming = nil }

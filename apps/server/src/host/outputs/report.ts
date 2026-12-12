@@ -10,7 +10,7 @@ import { execOk } from "../../core/proc";
 import { refuseOutwardInCopy } from "../../core/replay";
 import { settings } from "../../core/settings";
 import { draftWords } from "../../memory/asks/draft";
-import type { Decision } from "../../memory/decisions/life-decisions";
+import type { RequestForOwner } from "../../memory/decisions/life-decisions";
 import type { episodes } from "../../memory/episodes/episodes";
 import type { extract } from "../../memory/observations/extract";
 import type { pages } from "../../memory/pages/pages";
@@ -53,8 +53,8 @@ export interface Night {
   backup: string;
   /** The birthdays of the coming week (`readBirthdaysNear`): a name and when. */
   birthdays: { name: string; relation: string }[];
-  /** What waits on his word (`readDecisionsFor`: all but the ending checks), in his inbox's order (`inboxOrderOf`): every one, none left out. */
-  decisions: Decision[];
+  /** What waits on his word (`readRequestsForNightReport`: all but the ending checks), in his inbox's order (`inboxOrderOf`): every one, none left out. */
+  decisions: RequestForOwner[];
   /** The matters that ended on the night's day (`doneOf`), and how: what got done, whoever closed it. */
   done: { name: string; relation: string }[];
   /** The days whose episodes were read again, and how many episodes they hold. */
@@ -88,7 +88,7 @@ const percent = (x: number | null) =>
   x === null ? "-" : `${Math.round(x * 100)}%`;
 
 /** What a check settles, in words: "settles 3 facts and 2 open matters"; a part that is zero is left out. */
-const ridesText = (r: Decision["ridesOn"]) =>
+const ridesText = (r: RequestForOwner["ridesOn"]) =>
   `settles ${[
     r.observations > 0 && count(r.observations, "observation"),
     r.matters > 0 && count(r.matters, "open matter"),
@@ -98,7 +98,7 @@ const ridesText = (r: Decision["ridesOn"]) =>
     .join(" and ")}`;
 
 /** A row of Waiting on you: its title and question; the draft in full, what is recommended, by when, who asked, its link. */
-function waitingRow(c: Decision) {
+function waitingRow(c: RequestForOwner) {
   const [first] = c.options;
   return {
     name: c.title,

@@ -311,10 +311,10 @@ struct RootView: View {
                     door.open(
                         .file(FilePresentation(name: name, source: .card(card, index: index))),
                         zoomFrom: zoomFrom)
-                }, namespace: pageZoom,
-                openChat: { token, name, zoomFrom in
-                    door.open(.file(FilePresentation(name: name, source: .chat(token))), zoomFrom: zoomFrom)
-                })
+                }, namespace: pageZoom
+            ) { token, name, zoomFrom in
+                door.open(.file(FilePresentation(name: name, source: .chat(token))), zoomFrom: zoomFrom)
+            }
         )
         .selectionMenu { words in
             [
@@ -384,7 +384,7 @@ struct RootView: View {
     }
 
     private var askField: some View {
-        // While naming or editing a draft, the field binds directly to `ThreadCards`'s own state (`namingWords` /
+        // While naming or editing a draft, the field binds directly to `ThreadRequests`'s own state (`namingWords` /
         // `draftEditWords`) so the visible text has one owner and is never cleared until accepted or cancelled.
         let isNaming = life.cards.naming != nil
         let isEditingDraft = life.cards.draftEdit() != nil

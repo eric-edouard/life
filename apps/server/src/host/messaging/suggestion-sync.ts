@@ -25,7 +25,7 @@ import { messageRefOf } from "../../memory/corrections/deletions";
 import type { AgentQuestion } from "../../memory/decisions/agent-question-lines";
 import {
   DECISIONS,
-  isTypedCard,
+  isOwnerComposedMessage,
 } from "../../memory/decisions/agent-question-lines";
 import { readPeople } from "../../memory/people/read-people";
 import { chatRefOf, parseRef } from "../../memory/refs/refs";
@@ -229,7 +229,7 @@ export function startQuickSuggestions(deps: SuggestionSyncDeps) {
         continue;
       }
       seen.add(key);
-      const wait = isTypedCard(d)
+      const wait = isOwnerComposedMessage(d)
         ? 0
         : Date.parse(d.notSent?.at ?? "") + REDRAFT_MS - deps.now().getTime();
       deps.later(Math.max(0, wait), () => {

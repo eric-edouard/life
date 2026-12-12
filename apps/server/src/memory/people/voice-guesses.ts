@@ -581,6 +581,6 @@ export const voiceDecisionRefOf = (
   return `voice:${item.id}~${digest("sha256", voices.join("\n"), 8)}${suggested ? `~${suggested}` : ""}`;
 };
 
-/** What a card asks about, its ref less what binds it to the question shown: a voice card's group (`voiceDecisionRefOf`), else the ref. A push notifies once per subject (`pushNewDecisions`). */
+/** What a card asks about, its ref less what binds it to the question shown: a voice card's group (`voiceDecisionRefOf`), else the ref. A push notifies once per subject (`pushNewRequestsForOwner`). */
 export const decisionSubjectOf = (ref: string) =>
   ref.startsWith("voice:") ? (ref.split("~")[0] ?? ref) : ref;

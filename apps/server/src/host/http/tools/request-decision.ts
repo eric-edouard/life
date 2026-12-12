@@ -128,7 +128,7 @@ export function askCardAtConnector(
         )
       );
     },
-    ...(isHisPhone ? { typed: askTypedCard } : {}),
+    ...(isHisPhone ? { typed: submitOwnerComposedMessage } : {}),
   })(card, previewed);
 }
 
@@ -148,7 +148,7 @@ export const withdrawOrKeepOf = ({
 const UNGIVEN: Record<string, unknown> = DecisionRequest.parse({});
 
 /** His typed card (`askCardAtConnector`), his phone's alone: refused beside any other part of a card; answers its `ref` and the draft as stored (`shown`). */
-async function askTypedCard(
+async function submitOwnerComposedMessage(
   typed: z.infer<typeof TypedPart>,
   rest: Record<string, unknown>
 ): Promise<Record<string, unknown>> {

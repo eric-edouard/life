@@ -6,7 +6,7 @@ import Wire
 // does (a reply, a reaction, mentions, a file) comes from the draft's own fields, which Life refused when its chat
 // can't take them: never from a list of networks.
 
-extension Decision {
+extension RequestForOwner {
     /// A draft card's chat as the card heads it (`draftHeadOf`): the network in words, the chat's name.
     public struct Head: Decodable, Sendable, Equatable {
         public let network: String
@@ -20,7 +20,7 @@ public enum FileKind: String, UnknownTolerant, Sendable {
     case unknown
 }
 
-extension Decision.Draft {
+extension RequestForOwner.Draft {
     /// One of the chat's last messages before the card was asked (`RecentMessage`, `memory/draft.ts`).
     public struct Recent: Decodable, Sendable, Equatable {
         public struct File: Decodable, Sendable, Equatable {
@@ -123,7 +123,7 @@ extension String.UTF16View {
     }
 }
 
-extension Decision {
+extension RequestForOwner {
     /// The chat page its chat draft goes into (`chat:<channel>|<chat>`), what the card's head and "See full chat" open;
     /// nil for mail or a chat Life hasn't named.
     public var chatPage: ChatPageTarget? {
@@ -209,7 +209,7 @@ extension Decision {
     }
 }
 
-extension Decision.Draft.File {
+extension RequestForOwner.Draft.File {
     /// A photo shows as a picture, any other file as its name and size.
     public var isPhoto: Bool { mime?.hasPrefix("image/") ?? false }
 }
@@ -297,7 +297,7 @@ extension ActionProof {
     }
 }
 
-extension Decision.Draft.Recent: RunItem {
+extension RequestForOwner.Draft.Recent: RunItem {
     public var senderRef: String { sender.ref }
     public var isOwner: Bool { sender.isOwner }
 }

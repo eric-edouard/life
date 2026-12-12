@@ -9,7 +9,7 @@ import {
   settledBetween,
 } from "./agent-question-state";
 import { agentQuestionsNow, withSupersededOf } from "./agent-questions";
-import { answerAgentQuestion } from "./answer-agent-question";
+import { answerSubmittedRequest } from "./answer-agent-question";
 import { requestDecision } from "./decision-ask";
 
 const NOW = new Date("2026-11-18T09:00:00.000Z");
@@ -39,7 +39,7 @@ beforeEach(() => rmSync(DECISIONS, { force: true }));
 test("card-past-deadline: past its deadline a card stays his; a poll after his late answer hears the lapse, then the answer", async () => {
   const { id } = await requestDecision("planner", ask(), NOW);
   expect(cardAt(id, later(3 * DAY))?.state).toBe("open");
-  await answerAgentQuestion(id, ["yes"], undefined, { now: later(3 * DAY) });
+  await answerSubmittedRequest(id, ["yes"], undefined, { now: later(3 * DAY) });
   // One poll from before the deadline, after his answer: both events, the lapse at the deadline first.
   const all = agentQuestionsNow(later(4 * DAY));
   expect(idsOf(lapsedBetween(all, NOW, later(4 * DAY)))).toEqual([id]);
@@ -50,7 +50,7 @@ test("card-past-deadline: past its deadline a card stays his; a poll after his l
     ask({ deadline: later(6 * DAY).toISOString() }),
     later(4 * DAY)
   );
-  await answerAgentQuestion(early.id, ["yes"], undefined, {
+  await answerSubmittedRequest(early.id, ["yes"], undefined, {
     now: later(5 * DAY),
   });
   expect(
@@ -251,7 +251,7 @@ test("card-past-deadline: a kept draft released after its own asker's newer card
       supersededBy: itsNewer,
     });
     await expect(
-      answerAgentQuestion(waiting.id, ["skip"], undefined, { now: at })
+      answerSubmittedRequest(waiting.id, ["skip"], undefined, { now: at })
     ).rejects.toThrow(`replaced by ${itsNewer}`);
   }));
 

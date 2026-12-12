@@ -3,7 +3,7 @@ import type { Deletions } from "../corrections/deletions";
 import { isGone } from "../corrections/deletions";
 import type { AgentQuestion } from "./agent-question-lines";
 import { CARD_FOLD } from "./agent-question-state";
-import { readAgentQuestionsByIds } from "./agent-questions";
+import { readSubmittedRequestsByIds } from "./agent-questions";
 import type { CardAct, CardActRow } from "./decision-store";
 import { readCardActRows } from "./decision-store";
 
@@ -39,8 +39,8 @@ export function readCardActs(
   const page = kept.slice(0, q.limit);
   // Acted cards are settled on their own lines: no closure pass changes their acts.
   const cards = new Map(
-    readAgentQuestionsByIds([...new Set(page.map((r) => r.card))], now, {
-      withTyped: true,
+    readSubmittedRequestsByIds([...new Set(page.map((r) => r.card))], now, {
+      includeOwnerComposedMessages: true,
     }).map((d) => [d.id, d])
   );
   return {

@@ -69,11 +69,11 @@ public enum LifeLinkRead: Sendable, Equatable {
         let body = stripped.trimmingCharacters(in: .whitespacesAndNewlines)
         let read = LifeRef(ref)
         let data = Data(text.utf8)
-        let decoded: LifeLinkRead? =
+        let decoded: Self? =
             switch read.kind {
             case .person where read.part == nil || read.part == "now":
                 (try? JSONDecoder().decode(Person.self, from: data)).map {
-                    LifeLinkRead.person(name: $0.name, line: $0.line)
+                    Self.person(name: $0.name, line: $0.line)
                 }
             case .person where read.part == "latest":
                 (try? LatestPage.parsed(text)).map { Self.latest($0, ref, timeZone) }
@@ -85,22 +85,22 @@ public enum LifeLinkRead: Sendable, Equatable {
             case .message, .file:
                 Self.isMissingReply(body)
                     ? nil
-                    : LifeLinkRead.entries(
+                    : Self.entries(
                         body.isEmpty ? [] : [Entry(heading: nil, body: body)], empty: "Nothing here.", next: nil)
             default: nil
             }
         self = decoded ?? .text(body)
     }
 
-    private static func thread(_ matter: MatterThread, _ ref: String) -> LifeLinkRead {
+    private static func thread(_ matter: MatterThread, _ ref: String) -> Self {
         let entries = matter.thread.compactMap { entry -> Entry? in
             let words = entry.text?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
             let money = entry.amount.flatMap { amount in
-                entry.currency.map { Decision.amountWords(amount, currency: $0) }
+                entry.currency.map { RequestForOwner.amountWords(amount, currency: $0) }
             }
-            let detail = [words.isEmpty ? nil : words, money].compactMap { $0 }.joined(separator: " · ")
+            let detail = [words.isEmpty ? nil : words, money].compactMap(\.self).joined(separator: " · ")
             guard !detail.isEmpty else { return nil }
-            let head = [entry.start ?? entry.day, entry.speaker?.name].compactMap { $0 }.joined(separator: " · ")
+            let head = [entry.start ?? entry.day, entry.speaker?.name].compactMap(\.self).joined(separator: " · ")
             return Entry(heading: head.isEmpty ? nil : head, body: detail)
         }
         let next: Continuation? = matter.nextBefore.flatMap { nextBefore -> Continuation? in
@@ -114,7 +114,7 @@ public enum LifeLinkRead: Sendable, Equatable {
         return .entries(entries, empty: "Nothing recorded here yet.", next: next)
     }
 
-    private static func latest(_ latest: LatestPage, _ ref: String, _ timeZone: TimeZone) -> LifeLinkRead {
+    private static func latest(_ latest: LatestPage, _ ref: String, _ timeZone: TimeZone) -> Self {
         let dayFormat = Date.ISO8601FormatStyle(timeZone: timeZone).year().month().day().dateSeparator(.dash)
         let entries = latest.latest.compactMap { item -> Entry? in
             let day = item.at.formatted(dayFormat)
@@ -149,7 +149,7 @@ public enum LifeLinkRead: Sendable, Equatable {
         return .entries(entries, empty: "No exchanges recorded yet.", next: next)
     }
 
-    private static func reach(_ page: ReachPage) -> LifeLinkRead {
+    private static func reach(_ page: ReachPage) -> Self {
         let entries = page.reach.compactMap { channel -> Entry? in
             let accounts = channel.accounts.map { account -> String in
                 if let title = account.title, !title.isEmpty, title != account.handle {
@@ -164,18 +164,18 @@ public enum LifeLinkRead: Sendable, Equatable {
         return .entries(entries, empty: "No accounts listed.", next: next)
     }
 
-    private static func slips(_ slips: PaymentSlips) -> LifeLinkRead {
+    private static func slips(_ slips: PaymentSlips) -> Self {
         let entries = slips.slips.map { slip -> Entry in
-            let head = [slip.at, slip.savedBy].compactMap { $0 }.joined(separator: " · ")
+            let head = [slip.at, slip.savedBy].compactMap(\.self).joined(separator: " · ")
             let file = URL(fileURLWithPath: slip.path).lastPathComponent
-            let detail = [file, slip.amount.map { "Amount: \($0)" }].compactMap { $0 }.joined(separator: " · ")
+            let detail = [file, slip.amount.map { "Amount: \($0)" }].compactMap(\.self).joined(separator: " · ")
             return Entry(heading: head.isEmpty ? nil : head, body: detail)
         }
         let why = slips.why?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         return .entries(entries, empty: why.isEmpty ? "No payment slips found." : why, next: nil)
     }
 
-    private static func appointment(_ appointment: Appointment, _ timeZone: TimeZone) -> LifeLinkRead {
+    private static func appointment(_ appointment: Appointment, _ timeZone: TimeZone) -> Self {
         let detail = [
             appointment.isRemoved ? "Removed from your calendar" : nil,
             appointment.when(in: timeZone),
@@ -218,7 +218,7 @@ public enum LifeLinkRead: Sendable, Equatable {
     /// thread ref only when the thread refresh succeeded, and falls back to `combineNotificationMiss`: never a cached
     /// card, which a newer read may have removed (the tap's own `notifiedAsk` already showed one at once).
     public static func finalizeNotificationMiss(
-        targeted: DecisionNotification.Lookup,
+        targeted: OwnerRequestNotification.Lookup,
         thread: ReadOutcome,
         threadRef: String?,
         threadUnreadable: Bool = false
@@ -235,7 +235,8 @@ public enum LifeLinkRead: Sendable, Equatable {
     /// Combines the targeted push lookup's outcome and the parallel whole-thread read's outcome when neither found an
     /// open card: preserves a positively matched undecodable card (`.unreadableCard`), confirms `.notFound` if either
     /// read succeeded authoritatively without a positive match, otherwise preserves `.unreachable` or `.failed(reason)`.
-    public static func combineNotificationMiss(targeted: DecisionNotification.Lookup, thread: ReadOutcome) -> Resolution
+    public static func combineNotificationMiss(targeted: OwnerRequestNotification.Lookup, thread: ReadOutcome)
+        -> Resolution
     {
         if case .notFound = targeted { return .notFound }
         if case .unreadableCard(let message) = targeted { return .failed(message) }
@@ -263,6 +264,7 @@ public enum LifeLinkRead: Sendable, Equatable {
     /// skips inbox refresh for known evidence, never fetches a missing card (`dec_…`), preserves the pass's exact
     /// failure reason (`.unreachable` vs `.failed(reason)`) instead of falsely claiming "Already handled", and never
     /// sends a fetch to a newer pairing.
+    @preconcurrency
     @MainActor public static func resolve(
         ref: String,
         isEvidence: Bool,

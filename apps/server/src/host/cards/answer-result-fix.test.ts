@@ -1,5 +1,5 @@
 import { expect, spyOn, test } from "bun:test";
-import type { InboxDecision } from "../../memory/decisions/decisions";
+import type { InboxRequestForOwner } from "../../memory/decisions/decisions";
 import { expectWire } from "../../test-data/connector/wire-fixture";
 import { answerWithResult } from "./answer-result";
 
@@ -9,7 +9,7 @@ test("fix-at-mac-answer-decodes: the Messages fix's At my Mac answers in the pho
   const ref = "fix:messages-automation/0.26.6 25B200";
   const listed = spyOn(
     await import("../../memory/decisions/decisions"),
-    "decisionsNow"
+    "readRequestsForOwner"
   ).mockResolvedValue([
     {
       about: [],
@@ -19,7 +19,7 @@ test("fix-at-mac-answer-decodes: the Messages fix's At my Mac answers in the pho
       pushId: "",
       ref,
     } as never,
-  ] as InboxDecision[]);
+  ] as InboxRequestForOwner[]);
   const check = spyOn(
     await import("../setup/mac-access"),
     "checkMessagesAutomation"

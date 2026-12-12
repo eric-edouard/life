@@ -26,7 +26,7 @@ import {
 } from "@life/server/src/wire/settings/setting-definitions";
 import { z } from "zod";
 import type { ShownKindEntry, ShownKinds } from "../../apps/design/src/catalog";
-import { DecisionGroup } from "../../apps/server/src/core/decision-group";
+import { RequestForOwnerGroup } from "../../apps/server/src/core/decision-group";
 import shownKindsFile from "../../docs/design/shown-kinds.json";
 
 // The shown kinds (docs/glossary.md): everything Life's host or agent can make the phone show, from the server's and the
@@ -37,7 +37,7 @@ import shownKindsFile from "../../docs/design/shown-kinds.json";
 export const ASK_KINDS: Record<string, readonly string[]> = {
   "answer block": Object.keys(BLOCKS),
   "card change": CHANGES,
-  "decision group": DecisionGroup.options,
+  "decision group": RequestForOwnerGroup.options,
   "decision line": LINE_KINDS,
   "draft field": Object.keys(MessageDraft.shape),
   "item state": ITEM_STATES,

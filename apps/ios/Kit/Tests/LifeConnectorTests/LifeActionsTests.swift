@@ -19,17 +19,17 @@ final class FakeLife: LifeAPI, @unchecked Sendable {
     /// Awaited before each `read_person_pictures` answers: a test holds a call there.
     var picturesHeld: @Sendable () async -> Void = {}
 
-    func readInbox(pushId: String, for target: PairingTarget) async throws -> String { "{}" }
-    func readDesignCatalog(ifNot: String?) async throws -> ReadReply<DesignCatalog> {
+    func readInbox(pushId _: String, for _: PairingTarget) -> String { "{}" }
+    func readDesignCatalog(ifNot _: String?) async throws -> ReadReply<DesignCatalog> {
         try await ReadReply.decoded("{}", parse: DesignCatalog.parsed)
     }
-    func readThread(before: String?, ifNot: String?) async throws -> ReadReply<ThreadRead> {
+    func readThread(before _: String?, ifNot _: String?) async throws -> ReadReply<ThreadRead> {
         try await ReadReply.decoded("{}", parse: ThreadRead.parsed)
     }
     /// What `fetch` answers: a test holds it, or fails it.
     var fetched: @Sendable () async throws -> String = { "" }
     var fetchedOrigins: [URL?] = []
-    func fetch(_ ref: String, for target: PairingTarget) async throws -> String {
+    func fetch(_: String, for target: PairingTarget) async throws -> String {
         fetchedOrigins.append(target.origin)
         return try await fetched()
     }
@@ -39,35 +39,35 @@ final class FakeLife: LifeAPI, @unchecked Sendable {
         if picturesDown.withLock({ $0 }) { throw MCPError.unreachable }
         return try await decodeWire(try wireText("life/read_person_pictures.json"), as: PersonPictures.self)
     }
-    func readPeople(ifNot: String?) async throws -> ReadReply<PeopleList> {
+    func readPeople(ifNot _: String?) async throws -> ReadReply<PeopleList> {
         try await ReadReply.decoded(try wireText("life/read_people_and_organizations.json"), parse: PeopleList.parsed)
     }
     func readIntegrations() async throws -> ReadReply<IntegrationList> {
         try await ReadReply.decoded("[]", parse: IntegrationList.parsed)
     }
-    func readSettings(ifNot: String?) async throws -> ReadReply<SettingsView> {
+    func readSettings(ifNot _: String?) async throws -> ReadReply<SettingsView> {
         try await ReadReply.decoded(try designText("read_settings"), parse: SettingsView.parsed)
     }
-    func changeSetting(_ request: SettingChangeRequest) async throws -> String { "[]" }
-    func readInstructions(history: Bool, ifNot: String?) async throws -> ReadReply<InstructionsView> {
+    func changeSetting(_: SettingChangeRequest) -> String { "[]" }
+    func readInstructions(history _: Bool, ifNot _: String?) async throws -> ReadReply<InstructionsView> {
         try await ReadReply.decoded(try designText("read_instructions"), parse: InstructionsView.parsed)
     }
-    func recordInstruction(_ request: InstructionRequest) async throws -> String { "{}" }
-    func openMacStep(_ step: String) async throws -> String { "{}" }
-    func revokePairedApp(_ client: String, confirmed: Bool) async throws -> String { "{}" }
-    func changeDesign(_ change: DesignChange) async throws -> String { "{}" }
-    func changeDirectoryEntry(_ change: DirectoryEntryChange) async throws -> String { "{}" }
-    func readRegisteredAgents(ifNot: String?) async throws -> ReadReply<RegisteredAgents> {
+    func recordInstruction(_: InstructionRequest) -> String { "{}" }
+    func openMacStep(_: String) -> String { "{}" }
+    func revokePairedApp(_: String, confirmed _: Bool) -> String { "{}" }
+    func changeDesign(_: DesignChange) -> String { "{}" }
+    func changeDirectoryEntry(_: DirectoryEntryChange) -> String { "{}" }
+    func readRegisteredAgents(ifNot _: String?) async throws -> ReadReply<RegisteredAgents> {
         try await ReadReply.decoded("{}", parse: RegisteredAgents.parsed)
     }
-    func changeRegisteredAgent(_ change: AgentSettingChange) async throws -> String { "{}" }
-    func deleteInstruction(_ id: String, said: String) async throws -> String { "{}" }
+    func changeRegisteredAgent(_: AgentSettingChange) -> String { "{}" }
+    func deleteInstruction(_: String, said _: String) -> String { "{}" }
     var matterOrigins: [URL?] = []
-    func readMatter(_ id: String, for target: PairingTarget) async throws -> String {
+    func readMatter(_: String, for target: PairingTarget) throws -> String {
         matterOrigins.append(target.origin)
         return try wireText("life/read_matter.json")
     }
-    func changeAppointment(_ appointment: String, isOn: Bool, for target: PairingTarget) async throws -> String {
+    func changeAppointment(_: String, isOn _: Bool, for _: PairingTarget) throws -> String {
         try wireText("life/change_appointment_removed.json")
     }
 
@@ -77,11 +77,11 @@ final class FakeLife: LifeAPI, @unchecked Sendable {
     let askedRequests = Mutex<[MainSessionRequest]>([])
     /// Each `matter-holder` correction asked: the matter, and whether he takes it.
     let holds = Mutex<[(String, Bool)]>([])
-    func holdMatter(_ id: String, isHis: Bool, for target: PairingTarget) async throws -> String {
+    func holdMatter(_ id: String, isHis: Bool, for _: PairingTarget) -> String {
         holds.withLock { $0.append((id, isHis)) }
         return #"{"done":[]}"#
     }
-    func closeMatter(_ id: String, isDropped: Bool, for target: PairingTarget) async throws -> String {
+    func closeMatter(_: String, isDropped _: Bool, for _: PairingTarget) -> String {
         #"{"done":[]}"#
     }
     func askMainSession(
@@ -92,11 +92,11 @@ final class FakeLife: LifeAPI, @unchecked Sendable {
         return try await asked(onProgress)
     }
 
-    func uploadFile(_ data: Data, type: String, for target: PairingTarget) async throws -> String { "file_1" }
-    func readFile(_ id: String, for target: PairingTarget) async throws -> Data { Data() }
-    func readCardFile(_ card: String, index: Int, for target: PairingTarget) async throws -> Data { Data() }
+    func uploadFile(_: Data, type _: String, for _: PairingTarget) -> String { "file_1" }
+    func readFile(_: String, for _: PairingTarget) -> Data { Data() }
+    func readCardFile(_: String, index _: Int, for _: PairingTarget) -> Data { Data() }
     let chatFileReads = Mutex(0)
-    func readChatFile(token: String, form: ChatFileForm) async throws -> Data {
+    func readChatFile(token _: String, form _: ChatFileForm) -> Data {
         chatFileReads.withLock { $0 += 1 }
         return Data()
     }
@@ -131,13 +131,13 @@ final class FakeLife: LifeAPI, @unchecked Sendable {
     var searched: @Sendable (String, String?) async throws -> String = { _, _ in
         try wireText("life/search_chat_messages.json")
     }
-    func searchChatMessages(q: String, before: String?, sources: [String]?) async throws -> ChatSearch {
+    func searchChatMessages(q: String, before: String?, sources _: [String]?) async throws -> ChatSearch {
         searches.withLock { $0.append((q, before)) }
 
         return try await decodeWire(try await searched(q, before), as: ChatSearch.self)
     }
-    func readMessageVersions(message: MessageRef) async throws -> ReadReply<MessageVersions> {
-        return try await ReadReply.decoded(
+    func readMessageVersions(message _: MessageRef) async throws -> ReadReply<MessageVersions> {
+        try await ReadReply.decoded(
             try wireText("life/read_message_versions.json"), parse: MessageVersions.parsed)
     }
     /// Each `change_chat_marks` asked, and what it answers: by default as Life does, a notify pick its scopes' notify as
@@ -185,8 +185,8 @@ final class FakeLife: LifeAPI, @unchecked Sendable {
     }
 
     /// Each typed card asked, and what it answers (the fixture by default).
-    let typedAsks = Mutex<[TypedCard]>([])
-    var typedAnswer: @Sendable (TypedCard) async throws -> String = { _ in
+    let typedAsks = Mutex<[OwnerComposedMessage]>([])
+    var typedAnswer: @Sendable (OwnerComposedMessage) async throws -> String = { _ in
         try wireText("life/request_decision_typed.json")
     }
     /// Each chat act asked, and what it answers (done by default).
@@ -196,11 +196,11 @@ final class FakeLife: LifeAPI, @unchecked Sendable {
         chatActs.withLock { $0.append(act) }
         return try await actAnswer(act)
     }
-    func readVoiceNoteWords(message: MessageRef) async throws -> VoiceNoteWords {
-        return try await decodeWire(try wireText("life/read_voice_note_words.json"), as: VoiceNoteWords.self)
+    func readVoiceNoteWords(message _: MessageRef) async throws -> VoiceNoteWords {
+        try await decodeWire(try wireText("life/read_voice_note_words.json"), as: VoiceNoteWords.self)
     }
     let translations = Mutex<[(text: String, into: String)]>([])
-    func translateText(_ text: String, into: String, chat: ChatRef) async throws -> TranslatedText {
+    func translateText(_ text: String, into: String, chat _: ChatRef) async throws -> TranslatedText {
         translations.withLock { $0.append((text, into)) }
 
         return try await decodeWire(try wireText("life/translate_text.json"), as: TranslatedText.self)
@@ -208,27 +208,29 @@ final class FakeLife: LifeAPI, @unchecked Sendable {
     let chatFileCacheClears = Mutex(0)
     func clearChatFileCache() { chatFileCacheClears.withLock { $0 += 1 } }
 
-    func readQuickSuggestions(chat: ChatRef) async throws -> QuickSuggestions {
-        return try await decodeWire(try wireText("life/read_quick_suggestions_ready.json"), as: QuickSuggestions.self)
+    func readQuickSuggestions(chat _: ChatRef) async throws -> QuickSuggestions {
+        try await decodeWire(try wireText("life/read_quick_suggestions_ready.json"), as: QuickSuggestions.self)
     }
     /// What `read_quick_suggestions` answers (the ready fixture by default), and each typed card asked with its answer.
     var suggested: @Sendable () async throws -> String = { try wireText("life/read_quick_suggestions_ready.json") }
-    func readQuickSuggestions(pushId: String, for target: PairingTarget) async throws -> QuickSuggestions {
-        return try await decodeWire(try await suggested(), as: QuickSuggestions.self)
+    func readQuickSuggestions(pushId _: String, for _: PairingTarget) async throws -> QuickSuggestions {
+        try await decodeWire(try await suggested(), as: QuickSuggestions.self)
     }
-    func requestTypedCard(_ card: TypedCard, for target: PairingTarget) async throws -> TypedCardAsked {
+    func submitOwnerComposedMessage(_ card: OwnerComposedMessage, for _: PairingTarget) async throws
+        -> OwnerMessageSubmission
+    {
         typedAsks.withLock { $0.append(card) }
 
-        return try await decodeWire(try await typedAnswer(card), as: TypedCardAsked.self)
+        return try await decodeWire(try await typedAnswer(card), as: OwnerMessageSubmission.self)
     }
-    func webAddressProof(_ proof: WebAddressProof.Proof?, for target: PairingTarget) async throws
+    func webAddressProof(_: WebAddressProof.Proof?, for _: PairingTarget)
         -> WebAddressProof.Answer
     { .later }
 
-    func answerDecision(
-        _ answer: AnswerRequest, answerKey: String, for target: PairingTarget,
+    func answerRequestForOwner(
+        _ answer: AnswerRequest, answerKey: String, for _: PairingTarget,
         onProgress: @escaping @Sendable (Data) -> Void
-    ) async throws -> String {
+    ) throws -> String {
         keys.withLock { $0.append(answerKey) }
         requests.withLock { $0.append(answer) }
         return try answers.removeFirst()(onProgress)
@@ -241,7 +243,7 @@ struct ChatPageAsk: Sendable, Equatable {
     var before: String?
     var after: String?
     var around: MessageRef?
-    var limit: Int? = nil
+    var limit: Int?
 }
 
 /// One `read_chat_list` as asked.
@@ -278,7 +280,7 @@ private let request = AnswerRequest(ref: "dec_000000000001", options: ["send"])
         }
     ]
     let state = await run {
-        await LifeActions(api: life, now: { at }).answer(
+        await LifeActions(api: life) { at }.answer(
             request, key: "tap-1", for: PairedLife(origin: lifeA, generation: 0), emit: $0)
     }
     guard case .succeeded(.answered(let result), let steps) = state else {
@@ -457,7 +459,7 @@ private let request = AnswerRequest(ref: "dec_000000000001", options: ["send"])
 @Test func anEditIsOneStep() async {
     let life = FakeLife()
     let state = await run { emit in
-        await LifeActions(api: life, now: { at }).record(emit: emit) { _ in "Done: memory." }
+        await LifeActions(api: life) { at }.record(emit: emit) { _ in "Done: memory." }
     }
     guard case .succeeded(.recorded, let steps) = state else {
         Issue.record("\(state)")
@@ -477,7 +479,7 @@ private let request = AnswerRequest(ref: "dec_000000000001", options: ["send"])
 
 @Test func anEditToAnOlderServerThatSendsNoPlanStillShowsItsRecordedStep() async {
     let state = await run { emit in
-        await LifeActions(api: FakeLife(), now: { at }).record(emit: emit) { _ in "ok" }
+        await LifeActions(api: FakeLife()) { at }.record(emit: emit) { _ in "ok" }
     }
     #expect(state.steps.map(\.id) == ["recorded"])
 }
@@ -491,7 +493,8 @@ private func answered(_ reply: @escaping @Sendable () -> Reply) async -> (Int, A
         return reply()
     }
     let life = LifeSession(
-        store: MemoryStore(credentials(host: host)), oauth: LifeOAuth(session: session, now: { epoch }), now: { epoch })
+        store: MemoryStore(credentials(host: host)), oauth: LifeOAuth(session: session) { epoch }
+    ) { epoch }
     let api = MCPLifeAPI(client: MCPClient(session: life, urlSession: session))
     let actions = LifeActions(api: api, pause: noPause)
     let state = await run {
@@ -536,9 +539,10 @@ private func repairedDuringTheCall() -> (actions: LifeActions, a: URL, reachedB:
         store.save(credentials(host: b, access: "access-b"))
         return .stream(failure: .networkConnectionLost)
     }
-    let life = LifeSession(store: store, oauth: LifeOAuth(session: session, now: { epoch }), now: { epoch })
+    let life = LifeSession(store: store, oauth: LifeOAuth(session: session) { epoch }) { epoch }
     let api = MCPLifeAPI(client: MCPClient(session: life, urlSession: session))
-    return (LifeActions(api: api, pause: { _ in }), testURL("https://\(a)"), { reached.withLock { $0 } })
+    let pause: @Sendable (Duration) async -> Void = { _ in }
+    return (LifeActions(api: api, pause: pause), testURL("https://\(a)"), { reached.withLock { $0 } })
 }
 
 /// An answer decided for Life A, its connection dropped while the phone was paired with Life B: its repeats go to A or
@@ -579,7 +583,7 @@ private func repairedDuringTheCall() -> (actions: LifeActions, a: URL, reachedB:
     var kept = try JSONDecoder().decode(QueuedAnswers.self, from: JSONEncoder().encode(queue))
     let life = FakeLife()
     life.answers = [{ _ in "{}" }, { _ in "{}" }]
-    let actions = LifeActions(api: life, now: { at })
+    let actions = LifeActions(api: life) { at }
     for entry in kept.entries {
         _ = await run {
             await actions.answer(
@@ -598,9 +602,9 @@ private func repairedDuringTheCall() -> (actions: LifeActions, a: URL, reachedB:
     #expect(undo.isUndo && undo.options.isEmpty && undo.ref == "dec_1")
     let sent = try JSONSerialization.jsonObject(with: JSONEncoder().encode(undo)) as? [String: Any]
     #expect(sent?["undo"] as? Bool == true)
-    func ask(_ undo: String) throws -> ThreadCard {
+    func ask(_ undo: String) throws -> RequestThreadItem {
         try JSONDecoder().decode(
-            ThreadCard.self,
+            RequestThreadItem.self,
             from: Data(
                 #"{"ref":"dec_1","state":"settled","isOpen":false,"decision":{"title":"T","question":"Q","undo":\#(undo)}}"#
                     .utf8))

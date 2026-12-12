@@ -69,7 +69,7 @@ test("a person's read and read_matters take their rows from one reader, read aga
   const open = spyOn(matterList, "openMatters").mockResolvedValue({
     matters: [],
   } as never);
-  const checks = spyOn(inbox, "openDecisionsAndKeyNow").mockResolvedValue({
+  const checks = spyOn(inbox, "readOpenRequestsAndKey").mockResolvedValue({
     checks: [],
     key: "one reader",
   });

@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, expect, spyOn, test } from "bun:test";
 import { rmSync } from "node:fs";
 import { clock, DAY } from "../../core/clock";
-import type { DecisionGroup } from "../../core/decision-group";
+import type { RequestForOwnerGroup } from "../../core/decision-group";
 import type { NamingQueueItem } from "../../sources/voice-server/voice-server-speakers";
 import { readCorrections } from "../corrections/corrections";
 import { readMatterLog } from "../matters/matter-events";
@@ -12,36 +12,42 @@ import { voiceDecisionRefOf } from "../people/voice-guesses";
 import { CORRECTIONS, MATTER_LOG } from "../store/memory-paths";
 import { DECISIONS } from "./agent-question-lines";
 import { agentQuestionsNow } from "./agent-questions";
-import type { DecisionAnswer } from "./answer-decision";
-import { answerDecision as answerWith, LATER } from "./answer-decision";
+import type { OwnerAnswer } from "./answer-decision";
+import { answerRequestForOwner as answerWith, LATER } from "./answer-decision";
 import { laterUntilOf } from "./card-later";
 import { isLaterOptions } from "./card-version";
 import { requestDecision } from "./decision-ask";
-import type { InboxDecision } from "./decisions";
-import type { Decision } from "./life-decisions";
+import type { InboxRequestForOwner } from "./decisions";
+import type { RequestForOwner } from "./life-decisions";
 
+const voiceSpeakers: typeof import("../../sources/voice-server/voice-server-speakers") =
+  await import("../../sources/voice-server/voice-server-speakers");
 const readPeopleModule = await import("../people/read-people");
 const VER = "0000000000000000";
-const check = (ref: string, group: DecisionGroup, about: string[] = []) =>
+const requestOf = (
+  ref: string,
+  group: RequestForOwnerGroup,
+  about: string[] = []
+) =>
   ({
     about,
     cardVersion: VER,
     group,
     kind: group,
     ref,
-  }) as unknown as InboxDecision;
-const guess = check("person:inf_kit", "guessed person", [
+  }) as unknown as InboxRequestForOwner;
+const guess = requestOf("person:inf_kit", "guessed person", [
   "Kit",
   "+33600000001",
 ]);
-const name = check("name:kit", "name", ["Kit", "kit"]);
-const card = check("person:con_kit", "contacts card");
-const ending = check("obs_000000000001", "ending");
+const name = requestOf("name:kit", "name", ["Kit", "kit"]);
+const card = requestOf("person:con_kit", "contacts card");
+const ending = requestOf("obs_000000000001", "ending");
 /** The goals a new matter's Start asked the desk to start on. */
 let started: string[] = [];
-const withVer = (c: Decision, a: DecisionAnswer) =>
+const withVer = (c: RequestForOwner, a: OwnerAnswer) =>
   isLaterOptions(a.options, c.group) ? a : { cardVersion: VER, ...a };
-const answerCheck = (c: Decision, a: DecisionAnswer) =>
+const answerRequest = (c: RequestForOwner, a: OwnerAnswer) =>
   answerWith(c, withVer(c, a), "session", {
     startAgent: (_c, goal) => {
       started.push(goal);
@@ -62,18 +68,18 @@ const said = () =>
   readCorrections().map(({ at: _a, schemaVersion: _v, ...c }) => c);
 
 test("a guessed person: that's right confirms it by one name, someone else folds it into them, I don't care leaves it unasked; no No", async () => {
-  await answerCheck(guess, { note: "my plumber", options: ["this-is"] });
+  await answerRequest(guess, { note: "my plumber", options: ["this-is"] });
   await expect(
-    answerCheck(guess, { options: ["not-this-person"] })
+    answerRequest(guess, { options: ["not-this-person"] })
   ).rejects.toThrow("pick one of not-relevant, same-person, this-is");
   await expect(
-    answerCheck(guess, { options: ["same-person"] })
+    answerRequest(guess, { options: ["same-person"] })
   ).rejects.toThrow("`person`");
-  await answerCheck(guess, {
+  await answerRequest(guess, {
     options: ["same-person"],
     person: "person:kit",
   });
-  await answerCheck(guess, { options: ["not-relevant"] });
+  await answerRequest(guess, { options: ["not-relevant"] });
   expect(said()).toEqual([
     {
       kind: "this-is",
@@ -87,8 +93,8 @@ test("a guessed person: that's right confirms it by one name, someone else folds
 });
 
 test("a name reads as the person he names, each way it was written; a card becomes theirs", async () => {
-  await answerCheck(name, { options: ["this-is"], person: "person:kit" });
-  await answerCheck(card, {
+  await answerRequest(name, { options: ["this-is"], person: "person:kit" });
+  await answerRequest(card, {
     options: ["same-person"],
     person: "person:kit",
   });
@@ -113,7 +119,7 @@ test("his app may name the person as he typed it: only one person his truth/ or 
     readingNow: (n: string) => readings[n] ?? null,
   } as never);
   try {
-    const answered = await answerCheck(card, {
+    const answered = await answerRequest(card, {
       options: ["same-person"],
       person: "Kit Moreau",
     });
@@ -121,7 +127,7 @@ test("his app may name the person as he typed it: only one person his truth/ or 
     await Promise.all(
       ["Kit", "Sam", "Nobody Known"].map((typed) =>
         expect(
-          answerCheck(name, { options: ["this-is"], person: typed })
+          answerRequest(name, { options: ["this-is"], person: typed })
         ).rejects.toThrow(
           `Life doesn't know who "${typed}" is for sure; pick from the card or use their full name`
         )
@@ -175,7 +181,7 @@ test("a new person he names on a name check is the one person his truth/ or Cont
   try {
     // Without `addDirectoryEntry` (a session, the command line), nobody is added.
     await expect(
-      answerCheck(name, { name: "Nora Vidal", options: ["this-is"] })
+      answerRequest(name, { name: "Nora Vidal", options: ["this-is"] })
     ).rejects.toThrow('Life knows no one called "Nora Vidal"');
     expect((await answer("Kit Moreau")).recordedAs).toBe("Kit Moreau");
     // His "Who they are" goes with the new person, as what they are to him.
@@ -215,7 +221,7 @@ test("Organization on a name check adds it to his directory by his name for it (
     readingNow: (n: string) => readings[n] ?? null,
   } as never);
   const added: unknown[] = [];
-  const answer = (a: Omit<DecisionAnswer, "options">) =>
+  const answer = (a: Omit<OwnerAnswer, "options">) =>
     answerWith(
       name,
       { cardVersion: VER, ...a, options: ["organization"] },
@@ -254,7 +260,7 @@ test("Organization on a name check adds it to his directory by his name for it (
     ]);
     // Without `addDirectoryEntry` (a session, the command line), nothing is added.
     await expect(
-      answerCheck(name, { options: ["organization"] })
+      answerRequest(name, { options: ["organization"] })
     ).rejects.toThrow('Life knows no one called "Kit"');
   } finally {
     people.mockRestore();
@@ -264,8 +270,8 @@ test("Organization on a name check adds it to his directory by his name for it (
 // Regression case dont-care-one-question: his tapped "I don't care" dismisses that one question by its ref, as his
 // words through Ask Life do; never every name it goes by, which silenced every other guess of the same name.
 test("dont-care-one-question: I don't care on a name or a guess dismisses that question alone (life#724)", async () => {
-  await answerCheck(name, { options: ["not-relevant"] });
-  await answerCheck(guess, { options: ["not-relevant"] });
+  await answerRequest(name, { options: ["not-relevant"] });
+  await answerRequest(guess, { options: ["not-relevant"] });
   expect(said()).toEqual([
     { kind: "decision-dismissed", ref: name.ref },
     { kind: "decision-dismissed", ref: guess.ref },
@@ -273,13 +279,13 @@ test("dont-care-one-question: I don't care on a name or a guess dismisses that q
 });
 
 test("same person: Same person folds the guess into the other; Different people says each of its handles is not them", async () => {
-  const pair = check(
+  const pair = requestOf(
     samePersonRefOf("person:inf_kit", "person:kit-lee"),
     "same person",
     ["@line__u1:beeper.local", "+33600000001"]
   );
-  await answerCheck(pair, { options: ["same-person"] });
-  await answerCheck(pair, { options: ["not-this-person"] });
+  await answerRequest(pair, { options: ["same-person"] });
+  await answerRequest(pair, { options: ["not-this-person"] });
   expect(said()).toEqual([
     { from: "person:inf_kit", kind: "same-person", to: "person:kit-lee" },
     {
@@ -297,11 +303,11 @@ test("same person: Same person folds the guess into the other; Different people 
 
 test("an ending on anything but a matter is refused, writing nothing", async () => {
   await expect(
-    answerCheck(ending, { note: "paid", options: ["outdated"] })
+    answerRequest(ending, { note: "paid", options: ["outdated"] })
   ).rejects.toThrow("Not done: no open ending question");
 });
 
-test("one option of the check's own; an unknown option or a second option is refused, writing nothing", async () => {
+test("one option offered by the request; an unknown option or a second option is refused, writing nothing", async () => {
   await Promise.all(
     (
       [
@@ -311,7 +317,7 @@ test("one option of the check's own; an unknown option or a second option is ref
         [guess, ["this-is", "not-this-person"]],
       ] as const
     ).map(([c, options]) =>
-      expect(answerCheck(c, { options: [...options] })).rejects.toThrow(
+      expect(answerRequest(c, { options: [...options] })).rejects.toThrow(
         "Not done"
       )
     )
@@ -319,7 +325,7 @@ test("one option of the check's own; an unknown option or a second option is ref
   expect(said()).toEqual([]);
 });
 
-test("a decision goes to answerAgentQuestion", async () => {
+test("a decision goes to answerSubmittedRequest", async () => {
   rmSync(DECISIONS, { force: true });
   const { id } = await requestDecision("planner", {
     context: "A made-up reason to ask.",
@@ -331,7 +337,7 @@ test("a decision goes to answerAgentQuestion", async () => {
     question: "Book Kit?",
     title: "Cheapest.",
   });
-  await answerCheck(check(id, "agent question"), { options: ["yes"] });
+  await answerRequest(requestOf(id, "agent question"), { options: ["yes"] });
   expect(agentQuestionsNow().find((d) => d.id === id)?.answer?.options).toEqual(
     ["yes"]
   );
@@ -372,10 +378,7 @@ test("voice answers given at once are read and answered one at a time, and all l
   }));
   let open = [...items];
   const seen: string[] = [];
-  const voices = await import(
-    "../../sources/voice-server/voice-server-speakers"
-  );
-  const queue = spyOn(voices, "readNamingQueueNow").mockImplementation(
+  const queue = spyOn(voiceSpeakers, "readNamingQueueNow").mockImplementation(
     async () => {
       const now = open;
       await Bun.sleep(1);
@@ -386,7 +389,7 @@ test("voice answers given at once are read and answered one at a time, and all l
   const people = spyOn(readPeopleModule, "readPeople").mockResolvedValue({
     ...whoOf(resolve),
   } as never);
-  const send = spyOn(voices, "answerNamingQueue").mockImplementation(
+  const send = spyOn(voiceSpeakers, "answerNamingQueue").mockImplementation(
     async ([v]) => {
       // The first answer is slow and fails: the next still waits for it, then lands.
       if (v?.jobId === "job-0") {
@@ -402,9 +405,12 @@ test("voice answers given at once are read and answered one at a time, and all l
   try {
     const answers = await Promise.allSettled(
       items.map((i) =>
-        answerCheck(check(voiceDecisionRefOf(whoOf(resolve), i), "voice"), {
-          options: ["not-relevant"],
-        })
+        answerRequest(
+          requestOf(voiceDecisionRefOf(whoOf(resolve), i), "voice"),
+          {
+            options: ["not-relevant"],
+          }
+        )
       )
     );
     expect(answers.map((a) => a.status)).toEqual([
@@ -430,11 +436,10 @@ test("voice answers given at once are read and answered one at a time, and all l
 // life#765: a typed name is resolved with the people the voice answer already read: one read, not two.
 test("a voice answer naming someone by a typed name reads his people once", async () => {
   const resolve = (s: string) => (s === DANA_ID ? "person:dana" : null);
-  const voice = check(voiceDecisionRefOf(whoOf(resolve), item), "voice");
-  const queue = spyOn(
-    await import("../../sources/voice-server/voice-server-speakers"),
-    "readNamingQueueNow"
-  ).mockResolvedValue([item]);
+  const voice = requestOf(voiceDecisionRefOf(whoOf(resolve), item), "voice");
+  const queue = spyOn(voiceSpeakers, "readNamingQueueNow").mockResolvedValue([
+    item,
+  ]);
   const people = spyOn(readPeopleModule, "readPeople").mockResolvedValue({
     nameOf: () => "Dana",
     readingNow: (typed: string) =>
@@ -443,12 +448,11 @@ test("a voice answer naming someone by a typed name reads his people once", asyn
         : undefined,
     ...whoOf(resolve),
   } as never);
-  const send = spyOn(
-    await import("../../sources/voice-server/voice-server-speakers"),
-    "answerNamingQueue"
-  ).mockResolvedValue({ personId: "p" });
+  const send = spyOn(voiceSpeakers, "answerNamingQueue").mockResolvedValue({
+    personId: "p",
+  });
   try {
-    await answerCheck(voice, { options: ["this-is"], person: "Dana" });
+    await answerRequest(voice, { options: ["this-is"], person: "Dana" });
     expect(people).toHaveBeenCalledTimes(1);
     expect(send.mock.calls).toEqual([
       [
@@ -465,19 +469,17 @@ test("a voice answer naming someone by a typed name reads his people once", asyn
 
 test("a voice's answer goes to lifelog for every turn of it: a known person is assigned, an unknown one confirmed by name, nothing is written", async () => {
   const resolve = (s: string) => (s === DANA_ID ? "person:dana" : null);
-  const voice = check(voiceDecisionRefOf(whoOf(resolve), item), "voice");
-  const queue = spyOn(
-    await import("../../sources/voice-server/voice-server-speakers"),
-    "readNamingQueueNow"
-  ).mockResolvedValue([item]);
+  const voice = requestOf(voiceDecisionRefOf(whoOf(resolve), item), "voice");
+  const queue = spyOn(voiceSpeakers, "readNamingQueueNow").mockResolvedValue([
+    item,
+  ]);
   const people = spyOn(readPeopleModule, "readPeople").mockResolvedValue({
     nameOf: (r: string) => (r === "person:dana" ? "Dana" : "Kofi"),
     ...whoOf(resolve),
   } as never);
-  const send = spyOn(
-    await import("../../sources/voice-server/voice-server-speakers"),
-    "answerNamingQueue"
-  ).mockResolvedValue({ personId: "p" });
+  const send = spyOn(voiceSpeakers, "answerNamingQueue").mockResolvedValue({
+    personId: "p",
+  });
   // The voice naming guessed Dana for the voices the voice server calls Dana: the card asks "Is this Dana?".
   const guesses = spyOn(
     await import("../people/voice-guesses"),
@@ -500,16 +502,16 @@ test("a voice's answer goes to lifelog for every turn of it: a known person is a
   );
   const voices = [{ jobId: "job-1", speakerLabel: "A" }];
   try {
-    await answerCheck(voice, {
+    await answerRequest(voice, {
       options: ["this-is"],
       person: "person:dana",
     });
-    await answerCheck(voice, {
+    await answerRequest(voice, {
       options: ["this-is"],
       person: "person:kofi",
     });
     // A new name goes as typed, a slash in it too (his report of 22 Nov).
-    await answerCheck(voice, { name: "Zed/Zeda", options: ["this-is"] });
+    await answerRequest(voice, { name: "Zed/Zeda", options: ["this-is"] });
     // "Yes" to the guess in use: the check's subject, with nothing else given.
     const known = {
       ...item,
@@ -525,13 +527,13 @@ test("a voice's answer goes to lifelog for every turn of it: a known person is a
     };
     // "Yes" names the person on the card only: a typed name goes with "Someone else…".
     await expect(
-      answerCheck(dana, { name: "Kofi", options: ["is-them"] })
+      answerRequest(dana, { name: "Kofi", options: ["is-them"] })
     ).rejects.toThrow('"Yes" names the person');
     queue.mockResolvedValueOnce([known]);
-    await answerCheck(dana, { options: ["is-them"] });
-    await answerCheck(voice, { options: ["not-anyone-i-know"] });
-    await answerCheck(voice, { options: ["media"] });
-    await answerCheck(voice, { options: ["not-relevant"] });
+    await answerRequest(dana, { options: ["is-them"] });
+    await answerRequest(voice, { options: ["not-anyone-i-know"] });
+    await answerRequest(voice, { options: ["media"] });
+    await answerRequest(voice, { options: ["not-relevant"] });
     expect(send.mock.calls).toEqual([
       [voices, { kind: "assign", personId: DANA_ID }],
       [voices, { kind: "confirm", name: "Kofi" }],
@@ -541,12 +543,12 @@ test("a voice's answer goes to lifelog for every turn of it: a known person is a
       [voices, { kind: "media" }],
       [voices, { kind: "not_relevant" }],
     ]);
-    await expect(answerCheck(voice, { options: ["this-is"] })).rejects.toThrow(
-      "give person or name"
-    );
-    await expect(answerCheck(voice, { options: ["is-them"] })).rejects.toThrow(
-      "give person or name"
-    );
+    await expect(
+      answerRequest(voice, { options: ["this-is"] })
+    ).rejects.toThrow("give person or name");
+    await expect(
+      answerRequest(voice, { options: ["is-them"] })
+    ).rejects.toThrow("give person or name");
     // The card he saw changed in the voice server (now several people, another suggestion, or one more recording): nothing is sent.
     const sent = send.mock.calls.length;
     for (const now of [
@@ -562,13 +564,13 @@ test("a voice's answer goes to lifelog for every turn of it: a known person is a
     ]) {
       queue.mockResolvedValueOnce([now]);
       // biome-ignore lint/performance/noAwaitInLoops: each case uses the queue it just set
-      await expect(answerCheck(dana, { options: ["is-them"] })).rejects.toThrow(
-        "no longer open"
-      );
+      await expect(
+        answerRequest(dana, { options: ["is-them"] })
+      ).rejects.toThrow("no longer open");
     }
     expect(send.mock.calls.length).toBe(sent);
     queue.mockResolvedValue([]);
-    await expect(answerCheck(voice, { options: ["media"] })).rejects.toThrow(
+    await expect(answerRequest(voice, { options: ["media"] })).rejects.toThrow(
       "no longer open"
     );
     expect(said()).toEqual([]);
@@ -582,7 +584,7 @@ test("a voice's answer goes to lifelog for every turn of it: a known person is a
 
 test("a new matter: Dismiss writes control: dismissed in the log, Start asks the desk with his words and writes nothing itself", async () => {
   const steps = ["obs_000000000071", "unit_000000000072"];
-  const matter = check("matter_000000000007", "new matter");
+  const matter = requestOf("matter_000000000007", "new matter");
   const view = (text: string) => ({
     goal: { at: "2026-11-17T02:00:00Z", by: "life" as const, text },
     id: matter.ref,
@@ -609,7 +611,7 @@ test("a new matter: Dismiss writes control: dismissed in the log, Start asks the
       projects: [],
       title: "Boiler service",
     });
-    await answerCheck(matter, { options: ["dismiss"] });
+    await answerRequest(matter, { options: ["dismiss"] });
     expect(started).toEqual([]);
     expect(
       readMatterLog().some(
@@ -624,11 +626,11 @@ test("a new matter: Dismiss writes control: dismissed in the log, Start asks the
     await expect(
       answerWith(matter, { cardVersion: VER, options: ["start"] }, "session")
     ).rejects.toThrow("his own answer_decision");
-    const { done } = await answerCheck(matter, { options: ["start"] });
+    const { done } = await answerRequest(matter, { options: ["start"] });
     expect(done).toEqual([{ ask: "entry_000000000001" }]);
     // His words sent with his tap reach the agent as `said` verbatim.
     book.mockResolvedValue([view("Re-drafted since")] as never);
-    await answerCheck(matter, {
+    await answerRequest(matter, {
       note: "The boiler is serviced",
       options: ["start"],
     });
@@ -646,12 +648,12 @@ test("a new matter: Dismiss writes control: dismissed in the log, Start asks the
 test("your move: Mark as done ends its matter through host, Not now is his Later on its ref, Hand to an agent only while offered", async () => {
   const steps: [string, string] = ["obs_000000000081", "obs_000000000082"];
   const move = {
-    ...check("move:matter_000000000081/obs_000000000081", "your move"),
+    ...requestOf("move:matter_000000000081/obs_000000000081", "your move"),
     goal: "The garden fence is painted",
     matter: { id: "matter_000000000081", name: "Garden fence" },
     options: [{ id: "done" }, { id: "start" }, { id: "not-now" }],
     subject: steps[0],
-  } as unknown as InboxDecision;
+  } as unknown as InboxRequestForOwner;
   const people = spyOn(readPeopleModule, "readPeople").mockResolvedValue(
     {} as never
   );
@@ -683,7 +685,7 @@ test("your move: Mark as done ends its matter through host, Not now is his Later
     await expect(
       answerWith(move, { cardVersion: VER, options: ["done"] }, "session")
     ).rejects.toThrow("his own answer_decision");
-    await answerCheck(move, { options: ["not-now"] });
+    await answerRequest(move, { options: ["not-now"] });
     const [line] = said();
     expect(line).toMatchObject({ kind: "deferred", ref: move.ref });
     expect(Date.parse((line as { until: string }).until)).toBeGreaterThan(
@@ -694,10 +696,10 @@ test("your move: Mark as done ends its matter through host, Not now is his Later
       (line as { until: string }).until
     );
     expect(laterUntilOf("move:matter_000000000082/obs_newer")).toBe(undefined);
-    await answerCheck(move, { options: ["start"] });
+    await answerRequest(move, { options: ["start"] });
     expect(started).toEqual(["The garden fence is painted"]);
     await expect(
-      answerCheck({ ...move, options: [{ id: "done" }] } as never, {
+      answerRequest({ ...move, options: [{ id: "done" }] } as never, {
         options: ["start"],
       })
     ).rejects.toThrow("while the decision offers it");
@@ -711,23 +713,22 @@ test("someone else, named as a person lifelog knows by an id the card does not l
   const KOFI_ID = "00000000-0000-4000-8000-000000000002";
   const resolve = (s: string) =>
     ({ [DANA_ID]: "person:dana", Kofi: "person:kofi" })[s] ?? null;
-  const voices = await import(
-    "../../sources/voice-server/voice-server-speakers"
-  );
-  const voice = check(voiceDecisionRefOf(whoOf(resolve), item), "voice");
-  const queue = spyOn(voices, "readNamingQueueNow").mockResolvedValue([item]);
-  const names = spyOn(voices, "readVoiceNames").mockResolvedValue({
+  const voice = requestOf(voiceDecisionRefOf(whoOf(resolve), item), "voice");
+  const queue = spyOn(voiceSpeakers, "readNamingQueueNow").mockResolvedValue([
+    item,
+  ]);
+  const names = spyOn(voiceSpeakers, "readVoiceNames").mockResolvedValue({
     [KOFI_ID]: "Kofi",
   });
   const people = spyOn(readPeopleModule, "readPeople").mockResolvedValue({
     nameOf: () => "Kofi",
     ...whoOf(resolve),
   } as never);
-  const send = spyOn(voices, "answerNamingQueue").mockResolvedValue({
+  const send = spyOn(voiceSpeakers, "answerNamingQueue").mockResolvedValue({
     personId: "p",
   });
   try {
-    await answerCheck(voice, { options: ["this-is"], person: "person:kofi" });
+    await answerRequest(voice, { options: ["this-is"], person: "person:kofi" });
     expect(send.mock.calls).toEqual([
       [
         [{ jobId: "job-1", speakerLabel: "A" }],
@@ -746,10 +747,7 @@ test("someone else, named as a person lifelog knows by an id the card does not l
 // a new person by his directory name.
 test("a voice named him is assigned to lifelog's owner, and refused before lifelog has heard him", async () => {
   const resolve = (s: string) => (s === DANA_ID ? "person:dana" : null);
-  const voice = check(voiceDecisionRefOf(whoOf(resolve), item), "voice");
-  const voiceSpeakers = await import(
-    "../../sources/voice-server/voice-server-speakers"
-  );
+  const voice = requestOf(voiceDecisionRefOf(whoOf(resolve), item), "voice");
   const queue = spyOn(voiceSpeakers, "readNamingQueueNow").mockResolvedValue([
     item,
   ]);
@@ -764,7 +762,7 @@ test("a voice named him is assigned to lifelog's owner, and refused before lifel
     personId: "owner-id",
   });
   try {
-    await answerCheck(voice, { options: ["this-is"], person: "person:me" });
+    await answerRequest(voice, { options: ["this-is"], person: "person:me" });
     expect(send.mock.calls).toEqual([
       [
         [{ jobId: "job-1", speakerLabel: "A" }],
@@ -773,7 +771,7 @@ test("a voice named him is assigned to lifelog's owner, and refused before lifel
     ]);
     owner.mockResolvedValueOnce(undefined);
     await expect(
-      answerCheck(voice, { options: ["this-is"], person: "person:me" })
+      answerRequest(voice, { options: ["this-is"], person: "person:me" })
     ).rejects.toThrow("has not heard you");
     expect(send.mock.calls.length).toBe(1);
   } finally {
@@ -784,8 +782,8 @@ test("a voice named him is assigned to lifelog's owner, and refused before lifel
   }
 });
 
-test("Later on any check is one deferred correction by its ref: it holds until its time, the latest for a ref wins, and it writes nothing else", async () => {
-  const { done } = await answerCheck(ending, { options: [LATER] });
+test("Later on any request is one deferred correction by its ref: it holds until its time, the latest for a ref wins, and it writes nothing else", async () => {
+  const { done } = await answerRequest(ending, { options: [LATER] });
   const { until } = done[0] as { until: string };
   expect(said()).toEqual([{ kind: "deferred", ref: ending.ref, until }]);
   expect(laterUntilOf(ending.ref)).toBe(until);
@@ -794,6 +792,6 @@ test("Later on any check is one deferred correction by its ref: it holds until i
   );
   expect(laterUntilOf(guess.ref)).toBe(undefined);
   await expect(
-    answerCheck(ending, { options: [LATER, "outdated"] })
+    answerRequest(ending, { options: [LATER, "outdated"] })
   ).rejects.toThrow("pick one");
 });

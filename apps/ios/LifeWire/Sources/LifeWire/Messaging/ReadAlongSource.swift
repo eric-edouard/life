@@ -22,7 +22,7 @@ public struct ReadAlongSource: Sendable, Equatable {
     }
 
     /// A card's clip, as it read along before chat notes.
-    public init(_ clip: Decision.Clip) {
+    public init(_ clip: RequestForOwner.Clip) {
         let job = clip.audio.flatMap { audio in UUID(uuidString: audio.jobId).map { (audio, $0) } }
         self.init(
             audio: job.map { .clip($0.1, from: $0.0.start, to: $0.0.end) }, text: clip.text, words: clip.words)

@@ -5,7 +5,7 @@ import SwiftUI
 /// An ask as a text-first link in the thread (`ChatLinkRow`: its state's dot, the title and its inline chevron);
 /// a tap zooms into `CardFullScreenView`.
 struct ItemRow: View {
-    let ask: ThreadCard
+    let ask: RequestThreadItem
     /// On its matter's page: the row's title is its question (the page's title is the matter's name).
     var isOnTheirMatter = false
     /// Life brought it to the bottom of the thread on its own: led by a short sentence of why.
@@ -26,7 +26,7 @@ struct ItemRow: View {
         guard let decision = ask.decision else { return .mark(.bubble) }
         if let draft = decision.draft { return draft.channel.map { .network($0) } ?? .mark(.bubble) }
         if decision.isAboutWho { return .mark(.person) }
-        if let key = [decision.icon, decision.shownMatter?.icon].compactMap({ $0 }).first(where: LifeIcon.has) {
+        if let key = [decision.icon, decision.shownMatter?.icon].compactMap(\.self).first(where: LifeIcon.has) {
             return .icon(key)
         }
         return .mark(.bubble)

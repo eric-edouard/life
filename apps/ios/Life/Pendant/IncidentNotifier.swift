@@ -31,13 +31,13 @@ final class IncidentNotifier: NSObject {
     var cardArrived: (() -> Void)?
     /// Answers a card from its notification, the way its screen does, and says how it went. Set by the app delegate.
     /// It goes to the Life the card was found in (`PairedLife`), captured with the card.
-    var answer: ((Decision, AnswerRequest, PairedLife) async -> (word: String, line: String))?
+    var answer: ((RequestForOwner, AnswerRequest, PairedLife) async -> (word: String, line: String))?
     /// The card a notification names, as the Life paired now has it (`LifeStore.notifiedCard`), asked before any
     /// answer from it. Set by the app delegate.
     var card:
         (
             (_ pushId: String, _ kept: String?, _ life: String?, _ client: String?) async -> (
-                decision: Decision, life: PairedLife
+                decision: RequestForOwner, life: PairedLife
             )?
         )?
     /// Sends a quick suggestion from its notification (`SuggestionNotificationAnswer`): its push id, the ids it kept
@@ -58,18 +58,18 @@ final class IncidentNotifier: NSObject {
     /// Watch, a collapsed one); the expanded one adds the card's one-tap answers (`NotificationContent`). Every answer
     /// asks for an unlocked phone or Watch.
     private static let cardCategory = UNNotificationCategory(
-        identifier: DecisionNotification.category,
-        actions: [DecisionNotification.replyAction, DecisionNotification.laterAction],
+        identifier: OwnerRequestNotification.category,
+        actions: [OwnerRequestNotification.replyAction, OwnerRequestNotification.laterAction],
         intentIdentifiers: [],
         options: [.hiddenPreviewsShowTitle])
     /// A card it can send from, whole draft as its text (`NotificationService`): Send and Later, on the Watch too.
     private static let sendCategory = UNNotificationCategory(
-        identifier: DecisionNotification.sendCategory,
-        actions: [DecisionNotification.sendAction, DecisionNotification.laterAction],
+        identifier: OwnerRequestNotification.sendCategory,
+        actions: [OwnerRequestNotification.sendAction, OwnerRequestNotification.laterAction],
         intentIdentifiers: [], options: [.hiddenPreviewsShowTitle])
     /// A card about who someone is: no Later or Reply… on the Watch or collapsed notification.
     private static let whoCategory = UNNotificationCategory(
-        identifier: DecisionNotification.whoCategory,
+        identifier: OwnerRequestNotification.whoCategory,
         actions: [], intentIdentifiers: [], options: [.hiddenPreviewsShowTitle])
 
     /// A quick suggestion read (`NotificationService`): Send and Edit…, on the Watch too; as it came (the read failed),
@@ -252,7 +252,7 @@ extension IncidentNotifier: UNUserNotificationCenterDelegate {
     ) async -> UNNotificationPresentationOptions {
         switch NotificationRoute(userInfo: notification.request.content.userInfo) {
         case nil, .appointment, .pendant, .suggestion: break
-        default: cardArrived?()
+        default: await MainActor.run { cardArrived?() }
         }
         return [.banner, .list, .sound, .badge]
     }
@@ -279,8 +279,8 @@ extension IncidentNotifier: UNUserNotificationCenterDelegate {
         let request = response.notification.request
         let kept = (request.content.userInfo[CalendarNotification.appointmentKey] as? String)
             .flatMap { try? Appointment.parsed($0) }
-        let life = request.content.userInfo[DecisionNotification.lifeKey] as? String
-        let client = request.content.userInfo[DecisionNotification.pairingKey] as? String
+        let life = request.content.userInfo[OwnerRequestNotification.lifeKey] as? String
+        let client = request.content.userInfo[OwnerRequestNotification.pairingKey] as? String
         guard response.actionIdentifier == CalendarNotification.remove else {
             if canOpenAppointment?(life, client) == true, let url = kept?.calendarURL() {
                 await UIApplication.shared.open(url)
@@ -311,8 +311,8 @@ extension IncidentNotifier: UNUserNotificationCenterDelegate {
             await answerSuggestion(response, pushId: pushId, life: life, client: client)
             return
         }
-        // Never the kept card as it is: it may be another pairing's (`DecisionNotification.card`).
-        let found: (decision: Decision, life: PairedLife)? =
+        // Never the kept card as it is: it may be another pairing's (`OwnerRequestNotification.card`).
+        let found: (decision: RequestForOwner, life: PairedLife)? =
             if case .decision(let pushId, let kept, let life, let client)? = NotificationRoute(
                 userInfo: request.content.userInfo)
             {
@@ -328,7 +328,7 @@ extension IncidentNotifier: UNUserNotificationCenterDelegate {
             // A chat-draft card read again with other bubbles than the notification showed: nothing is answered.
             result = (DraftDelivery.notSent.word, changed)
         } else if let found, let decision, let answer,
-            let answering = DecisionNotification.answer(response.actionIdentifier, typed: typed, to: decision)
+            let answering = OwnerRequestNotification.answer(response.actionIdentifier, typed: typed, to: decision)
         {
             result = await answer(decision, answering, found.life)
         } else {
@@ -350,7 +350,7 @@ extension IncidentNotifier: UNUserNotificationCenterDelegate {
         defer { awake.end() }
         let kept = DraftReadyNotification.kept(in: request.content.userInfo)
         let result =
-            if response.actionIdentifier == DecisionNotification.send, let answerSuggestion {
+            if response.actionIdentifier == OwnerRequestNotification.send, let answerSuggestion {
                 await answerSuggestion(pushId, kept, life, client)
             } else {
                 (PhoneCopy.IncidentNotification.openToAnswer, PhoneCopy.IncidentNotification.answerFromNotification)
@@ -367,7 +367,7 @@ extension IncidentNotifier: UNUserNotificationCenterDelegate {
         content.title = result.word
         content.subtitle = subtitle
         content.body = result.line
-        content.userInfo = request.content.userInfo.filter { $0.key as? String != DecisionNotification.userInfoKey }
+        content.userInfo = request.content.userInfo.filter { $0.key as? String != OwnerRequestNotification.userInfoKey }
             .merging([Self.resultKey: true]) { $1 }
         content.threadIdentifier = request.content.threadIdentifier
         content.interruptionLevel = .passive

@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
 // Who reads his typed cards (chats-tab spec §5.1, "Who reads typed cards: none by default"): `agentQuestionsNow` leaves
-// them out unless a caller passes `withTyped: true`, and only the readers of what is true of a chat or a record may.
+// them out unless a caller passes `includeOwnerComposedMessages: true`, and only the readers of what is true of a chat or a record may.
 // A new keeper is a decision in review: add it here with why. Every other reader (Ask Life's prompt, read_thread, his
 // inbox, the push, agents' polls and matters) stays on the default, so his composer never reaches them.
 
@@ -36,12 +36,14 @@ const KEEPERS: Record<string, string> = {
     "his deletion names any card by its id",
 };
 
-it("typed-card-readers: exactly the keepers read his typed cards (`withTyped: true`); every other reader leaves them out", () => {
+it("typed-card-readers: only designated readers include owner-composed messages", () => {
   const callers = [...new Bun.Glob("**/*.ts").scanSync(SRC)]
     .filter(
       (f) =>
         !f.endsWith(".test.ts") &&
-        readFileSync(join(SRC, f), "utf8").includes("withTyped: true")
+        readFileSync(join(SRC, f), "utf8").includes(
+          "includeOwnerComposedMessages: true"
+        )
     )
     .sort();
   // Exactly the keepers: a stale entry would pre-approve a new reader there unreviewed.

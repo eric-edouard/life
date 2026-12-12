@@ -1,9 +1,9 @@
 import { z } from "zod";
-import type { DecisionGroup } from "../../core/decision-group";
+import type { RequestForOwnerGroup } from "../../core/decision-group";
 import { digest } from "../../core/hash";
 import { isoDateTime } from "../../records/fields";
 import type { StoredDraft } from "../asks/draft";
-import type { Decision } from "./life-decisions";
+import type { RequestForOwner } from "./life-decisions";
 
 // The revision a card's answer names (`cardVersion`): the answer's schema, the version of a card's act-read fields, and
 // the one refusal when the card moved since it was read.
@@ -35,7 +35,7 @@ const draftVersionPayloadOf = ({
   ...sent
 }: StoredDraft) => canonicalOf(sent);
 
-/** Format of `Decision.cardVersion`: 16 lowercase hex chars from SHA-256 (`cardVersionOf`). */
+/** Format of `RequestForOwner.cardVersion`: 16 lowercase hex chars from SHA-256 (`cardVersionOf`). */
 export const CARD_VERSION = /^[0-9a-f]{16}$/;
 
 /**
@@ -49,7 +49,7 @@ export const STALE_DECISION =
 export const STALE_WORDS = STALE_DECISION.slice("Not done: ".length);
 
 /** Shared Zod fields for `answer_decision` (MCP) and `bun life memory answer-decision` (CLI). */
-export const AnswerDecisionFields = {
+export const OwnerAnswerFields = {
   cardVersion: z
     .string()
     .regex(CARD_VERSION, "a 16-hex cardVersion")
@@ -81,18 +81,18 @@ export const AnswerDecisionFields = {
 /** Whether `options` is a Later pick (`later` on any card, or `not-now` on a `your move` card), which needs no `cardVersion`. */
 export const isLaterOptions = (
   options: readonly string[],
-  group?: DecisionGroup
+  group?: RequestForOwnerGroup
 ) =>
   options.length === 1 &&
   (options[0] === "later" ||
     ((group === undefined || group === "your move") &&
       options[0] === "not-now"));
 
-/** Shared Zod input parser for acting answers (CLI `answer-decision` and direct callers); `answerDecision` enforces `cardVersion` at runtime. */
-export const AnswerDecisionInput = z.object(AnswerDecisionFields).strict();
+/** Shared Zod input parser for acting answers (CLI `answer-decision` and direct callers); `answerRequestForOwner` enforces `cardVersion` at runtime. */
+export const OwnerAnswerInput = z.object(OwnerAnswerFields).strict();
 
-/** Act-only inputs outside `Decision`'s own fields that an acting answer reads (`cardVersionOf`). */
-export interface CardVersionAct {
+/** Act-only inputs outside `RequestForOwner`'s own fields that an acting answer reads (`cardVersionOf`). */
+export interface RequestVersionAction {
   /** For `fix:budget/*`: the current monthly budget cap that `raise` doubles. */
   budgetMonthly?: number;
   /** For `ends: "matter"` or `your move`: open step refs that closing would end. */
@@ -110,10 +110,10 @@ export interface CardVersionAct {
  */
 export function cardVersionOf(
   d: Pick<
-    Decision,
+    RequestForOwner,
     "about" | "draft" | "goal" | "group" | "options" | "ref" | "subject"
   >,
-  act: CardVersionAct = {}
+  act: RequestVersionAction = {}
 ): string {
   return digest(
     "sha256",

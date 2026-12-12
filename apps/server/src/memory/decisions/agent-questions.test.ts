@@ -17,7 +17,7 @@ import type { AgentQuestion } from "./agent-question-lines";
 import { DECISIONS } from "./agent-question-lines";
 import { lapsedBetween, settledBetween } from "./agent-question-state";
 import { agentQuestionsNow } from "./agent-questions";
-import { answerAgentQuestion } from "./answer-agent-question";
+import { answerSubmittedRequest } from "./answer-agent-question";
 import { notSentOf } from "./decision-after-answer";
 import { requestDecision } from "./decision-ask";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
@@ -67,9 +67,9 @@ test("a decision is open until its deadline, then lapsed for its asker alone", a
 
 test("the first answer stands; a second is refused", async () => {
   const { id } = await requestDecision("planner", ask(), NOW);
-  await answerAgentQuestion(id, ["yes"], undefined, { now: later(HOUR) });
+  await answerSubmittedRequest(id, ["yes"], undefined, { now: later(HOUR) });
   await expect(
-    answerAgentQuestion(id, ["wait"], undefined, { now: later(2 * HOUR) })
+    answerSubmittedRequest(id, ["wait"], undefined, { now: later(2 * HOUR) })
   ).rejects.toThrow("answered");
   const [d] = agentQuestionsNow(later(3 * DAY));
   expect(d?.state).toBe("answered");
@@ -79,12 +79,12 @@ test("the first answer stands; a second is refused", async () => {
 test("an answer is option ids, or none with his words; an unknown option is refused", async () => {
   const { id } = await requestDecision("planner", ask(), NOW);
   await expect(
-    answerAgentQuestion(id, ["maybe"], undefined, { now: NOW })
+    answerSubmittedRequest(id, ["maybe"], undefined, { now: NOW })
   ).rejects.toThrow("maybe");
   await expect(
-    answerAgentQuestion(id, [], undefined, { now: NOW })
+    answerSubmittedRequest(id, [], undefined, { now: NOW })
   ).rejects.toThrow("note");
-  await answerAgentQuestion(id, [], "Ask Ana first", { now: NOW });
+  await answerSubmittedRequest(id, [], "Ask Ana first", { now: NOW });
   expect(agentQuestionsNow(NOW)[0]?.answer?.note).toBe("Ask Ana first");
 });
 
@@ -104,7 +104,7 @@ test("only its asker or his own word withdraws a decision, while it is open", as
   );
   expect(stateOf(stale)).toBe("withdrawn");
   await expect(
-    answerAgentQuestion(id, ["yes"], undefined, { now: NOW })
+    answerSubmittedRequest(id, ["yes"], undefined, { now: NOW })
   ).rejects.toThrow("withdrawn");
   // Its asker hears his withdrawal, never its own.
   expect(
@@ -241,7 +241,7 @@ test("his answer to a draft's outgoing option alone sends its exact text once, i
     return Promise.resolve(["$event1"]);
   };
   const { id } = await draftCard();
-  const done = await answerAgentQuestion(id, ["send"], undefined, {
+  const done = await answerSubmittedRequest(id, ["send"], undefined, {
     deliver,
     now: later(HOUR),
     via: "connector",
@@ -255,7 +255,7 @@ test("his answer to a draft's outgoing option alone sends its exact text once, i
   ]);
   expect(done.at(-1)).toMatchObject({ eventId: "$event1", kind: "sent" });
   await expect(
-    answerAgentQuestion(id, ["send"], undefined, {
+    answerSubmittedRequest(id, ["send"], undefined, {
       deliver,
       now: later(HOUR),
       via: "connector",
@@ -270,22 +270,25 @@ test("his answer to a draft's outgoing option alone sends its exact text once, i
 test("nothing is sent for another option, his words added, the command line, or a card asked before Life could send", async () => {
   const deliver = () => Promise.reject(new Error("must not send"));
   const wait = await draftCard();
-  await answerAgentQuestion(wait.id, ["wait"], undefined, {
+  await answerSubmittedRequest(wait.id, ["wait"], undefined, {
     deliver,
     now: NOW,
   });
   const noted = await draftCard();
-  await answerAgentQuestion(noted.id, ["send"], "say Saturday instead", {
+  await answerSubmittedRequest(noted.id, ["send"], "say Saturday instead", {
     deliver,
     now: NOW,
     via: "connector",
   });
   const cli = await draftCard();
   await expect(
-    answerAgentQuestion(cli.id, ["send"], undefined, { deliver, now: NOW })
+    answerSubmittedRequest(cli.id, ["send"], undefined, { deliver, now: NOW })
   ).rejects.toThrow("his own answer");
   // One open draft per chat: the next card waits for this one's answer.
-  await answerAgentQuestion(cli.id, ["wait"], undefined, { deliver, now: NOW });
+  await answerSubmittedRequest(cli.id, ["wait"], undefined, {
+    deliver,
+    now: NOW,
+  });
   // Past its deadline it stays his to answer (card-past-deadline).
   const pastDeadline = await draftCard();
   expect(stateOf(pastDeadline.id, later(3 * DAY))).toBe("open");
@@ -307,7 +310,7 @@ test("nothing is sent for another option, his words added, the command line, or 
       schemaVersion: 3,
     })}\n`
   );
-  await answerAgentQuestion("dec_00000000000b", ["send"], undefined, {
+  await answerSubmittedRequest("dec_00000000000b", ["send"], undefined, {
     deliver,
     now: NOW,
     via: "connector",
@@ -320,7 +323,7 @@ test("a failed send is recorded, never retried; the asker hears of an answer tha
   const answered = later(HOUR);
   setSystemTime(answered);
   let release = (_: string[]) => undefined as unknown;
-  const pending = answerAgentQuestion(id, ["send"], undefined, {
+  const pending = answerSubmittedRequest(id, ["send"], undefined, {
     deliver: () =>
       new Promise((resolve) => {
         release = resolve;
@@ -338,7 +341,7 @@ test("a failed send is recorded, never retried; the asker hears of an answer tha
     { id, send: { eventId: "$event2" } },
   ]);
   const failed = await draftCard();
-  await answerAgentQuestion(failed.id, ["send"], undefined, {
+  await answerSubmittedRequest(failed.id, ["send"], undefined, {
     deliver: () => Promise.reject(mayHaveGone("no answer")),
     now: answered,
     via: "connector",
@@ -359,7 +362,7 @@ const rejectNotSent =
 test("a not-sent outcome voids its answer: the card is open again, only his next answer sends, once; may have gone stays answered", async () => {
   const { id } = await draftCard();
   const at = later(HOUR);
-  const first = await answerAgentQuestion(id, ["send"], undefined, {
+  const first = await answerSubmittedRequest(id, ["send"], undefined, {
     answerKey: "tap-1",
     deliver: rejectNotSent(),
     now: at,
@@ -386,7 +389,7 @@ test("a not-sent outcome voids its answer: the card is open again, only his next
   // Two answers at once after the not-sent: one sends.
   const both = await Promise.allSettled(
     [0, 1].map(() =>
-      answerAgentQuestion(id, ["send"], undefined, {
+      answerSubmittedRequest(id, ["send"], undefined, {
         deliver,
         now: later(2 * HOUR),
         via: "connector",
@@ -409,13 +412,13 @@ test("a not-sent outcome voids its answer: the card is open again, only his next
     { since: cursorAt(NOW) },
   ]);
   const gone = await draftCard();
-  await answerAgentQuestion(gone.id, ["send"], undefined, {
+  await answerSubmittedRequest(gone.id, ["send"], undefined, {
     deliver: () => Promise.reject(mayHaveGone("x")),
     now: at,
     via: "connector",
   });
   await expect(
-    answerAgentQuestion(gone.id, ["send"], undefined, {
+    answerSubmittedRequest(gone.id, ["send"], undefined, {
       deliver,
       now: at,
       via: "connector",
@@ -437,7 +440,7 @@ test("a not-sent that found a message carries it to the card: wrote, else null",
     readChat
   );
   const wrote = { at: later(1).toISOString(), by: "Ana", text: "wait" };
-  await answerAgentQuestion(id, ["send"], undefined, {
+  await answerSubmittedRequest(id, ["send"], undefined, {
     deliver: () =>
       Promise.reject(Object.assign(notSent("someone wrote in Ana"), { wrote })),
     now: later(2),
@@ -469,7 +472,7 @@ test("a lapse whose answer a late not-sent voided settles when it was voided, so
   );
   const gone = notSent("the file is gone", { canRetry: false });
   setSystemTime(later(HOUR + 60_000));
-  await answerAgentQuestion(id, ["send"], undefined, {
+  await answerSubmittedRequest(id, ["send"], undefined, {
     deliver: () => Promise.reject(gone),
     now: later(HOUR),
     via: "connector",
@@ -488,7 +491,7 @@ test("a lapse whose answer a late not-sent voided settles when it was voided, so
 
 test("an answer's key is kept on its line", async () => {
   const { id } = await requestDecision("planner", ask(), NOW);
-  await answerAgentQuestion(id, ["yes"], undefined, {
+  await answerSubmittedRequest(id, ["yes"], undefined, {
     answerKey: "tap-7",
     now: NOW,
   });
@@ -573,7 +576,7 @@ test("earlier versions' lines in the file are skipped: the old decisions page's,
 
 test("settled in a half-open window: an answer at a window's end comes in the next, once", async () => {
   const { id } = await requestDecision("planner", ask(), NOW);
-  await answerAgentQuestion(id, ["yes"], undefined, { now: later(HOUR) });
+  await answerSubmittedRequest(id, ["yes"], undefined, { now: later(HOUR) });
   const all = agentQuestionsNow(later(2 * HOUR));
   expect(settledBetween(all, NOW, later(HOUR))).toEqual([]);
   expect(settledBetween(all, later(HOUR), later(2 * HOUR))).toMatchObject([
@@ -664,8 +667,7 @@ test("an `ends` option is checked when asked: on an open step or matter, never o
   ]);
 });
 
-// close-each-open-step (life#2087): a card asked to close a birthday matter as "everything paid", citing the dinner's
-// payments, while the matter's open promise was another one (paying her dress rental) no evidence covered.
+// close-each-open-step (life#2087): paying for dinner did not prove the promised dress rental was paid.
 test("close-each-open-step: a done option ending a whole matter must link each open step in its context; a drop needs none", async () => {
   const birthday = {
     id: "matter_bbbbbbbbbbbb",
@@ -719,9 +721,9 @@ test("his pick of an `ends` option alone ends it once; with his words, a second 
   const first = await card();
   // A session (or the desk) has no `end`: refused, nothing written.
   await expect(
-    answerAgentQuestion(first.id, ["done"], undefined, { now: later(HOUR) })
+    answerSubmittedRequest(first.id, ["done"], undefined, { now: later(HOUR) })
   ).rejects.toThrow("only on his own answer");
-  const done = await answerAgentQuestion(first.id, ["done"], undefined, {
+  const done = await answerSubmittedRequest(first.id, ["done"], undefined, {
     end,
     now: later(HOUR),
     via: "connector",
@@ -731,7 +733,7 @@ test("his pick of an `ends` option alone ends it once; with his words, a second 
     { id: first.id, kind: "ended" },
   ]);
   await expect(
-    answerAgentQuestion(first.id, ["done"], undefined, {
+    answerSubmittedRequest(first.id, ["done"], undefined, {
       end,
       now: later(HOUR),
       via: "connector",
@@ -739,14 +741,14 @@ test("his pick of an `ends` option alone ends it once; with his words, a second 
   ).rejects.toThrow("answered");
   expect(ended).toEqual([first.id]);
   const second = await card();
-  await answerAgentQuestion(second.id, ["done"], "Only half of it", {
+  await answerSubmittedRequest(second.id, ["done"], "Only half of it", {
     end,
     now: later(HOUR),
     via: "connector",
   });
   const third = await card();
   await expect(
-    answerAgentQuestion(third.id, ["done", "later"], undefined, {
+    answerSubmittedRequest(third.id, ["done", "later"], undefined, {
       end,
       now: later(HOUR),
       via: "connector",
@@ -764,7 +766,7 @@ test("the asker hears of an end once its outcome is in: a failure carries its er
   const { id } = await withMatter(() =>
     requestDecision("planner", endsAsk(), NOW)
   );
-  await answerAgentQuestion(id, ["done"], undefined, {
+  await answerSubmittedRequest(id, ["done"], undefined, {
     end: () => Promise.reject(notDone("the list app is off.")),
     now: later(HOUR),
     via: "connector",
@@ -781,7 +783,7 @@ test("the asker hears of an end once its outcome is in: a failure carries its er
   const hung = await withMatter(() =>
     requestDecision("planner", endsAsk(), NOW)
   );
-  const never = answerAgentQuestion(hung.id, ["done"], undefined, {
+  const never = answerSubmittedRequest(hung.id, ["done"], undefined, {
     end: () => new Promise(() => undefined),
     now: later(HOUR),
     via: "connector",

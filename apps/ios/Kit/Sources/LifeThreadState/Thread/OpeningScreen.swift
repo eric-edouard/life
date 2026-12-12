@@ -52,15 +52,15 @@ public struct OpeningScreen: Codable, Equatable, Sendable {
 
     /// Clears the current sitting while preserving earlier greeting timestamps so Show earlier renders the same
     /// timeline whether iOS kept the process alive or relaunched it.
-    private func cleaned() -> OpeningScreen {
-        var next = OpeningScreen()
+    private func cleaned() -> Self {
+        var next = Self()
         next.earlierGreetings = Array((earlierGreetings + (at.map { [$0] } ?? [])).suffix(Self.keptGreetings))
         return next
     }
 
     /// What survives a launch at `now`: a sitting left within `cleanAfter` stays whole; anything older (or with no
     /// recorded leave, such as a first launch or crash) starts clean while preserving earlier greeting timestamps.
-    public func acrossLaunch(at now: Date) -> OpeningScreen {
+    public func acrossLaunch(at now: Date) -> Self {
         isWithinCleanWindow(at: now) ? self : cleaned()
     }
 
@@ -131,7 +131,7 @@ public struct OpeningScreen: Codable, Equatable, Sendable {
 
     /// The first of the previous local day’s turns. The thread supplies instants oldest first, including late replies.
     public func earlierDay(of dates: [(at: Date, zone: String?)], calendar: Calendar) -> Date? {
-        let earlier = dates.reversed().drop(while: { isShown($0.at) })
+        let earlier = dates.reversed().drop { isShown($0.at) }
         guard let last = earlier.first else { return nil }
         let day = calendar.dayOf(last.at, zone: last.zone)
         return earlier.prefix { calendar.dayOf($0.at, zone: $0.zone) == day }.last?.at
@@ -159,12 +159,12 @@ public enum CardRow: Codable, Hashable, Sendable {
 
     /// `refs` as rows: every voice folded into one `voices` row and two or more guessed people into one `people` row,
     /// each where the first one stood; a ref `ask` lacks is kept (its row draws nothing until it reads).
-    public static func rows(of refs: [String], ask: (String) -> ThreadCard?) -> [CardRow] {
-        func group(_ ref: String) -> DecisionGroup? { ask(ref)?.decision?.group }
+    public static func rows(of refs: [String], ask: (String) -> RequestThreadItem?) -> [Self] {
+        func group(_ ref: String) -> RequestForOwnerGroup? { ask(ref)?.decision?.group }
         // Only the open ones fold: a settled guess keeps its own row.
         let people = refs.filter { group($0) == .guessedPerson && ask($0)?.isAnswerable == true }
         return refs.reduce(into: []) { rows, ref in
-            let row: CardRow =
+            let row: Self =
                 switch group(ref) {
                 case .voice: .voices
                 case .guessedPerson where people.count > 1 && people.contains(ref): .people(people)
@@ -176,7 +176,7 @@ public enum CardRow: Codable, Hashable, Sendable {
 
     /// An `items` block's refs as rows (`rows(of:)`), a ref that opens a whole matter (`LifeRefPage`) as a matter: an
     /// ending check's ref is its matter's id, so one the read holds stays an ask.
-    public static func itemsRows(of refs: [String], ask: (String) -> ThreadCard?) -> [CardRow] {
+    public static func itemsRows(of refs: [String], ask: (String) -> RequestThreadItem?) -> [Self] {
         rows(of: refs, ask: ask).map { row in
             if case .ask(let ref) = row, LifeRefPage(ref, hasHeldAsk: ask(ref) != nil) == .matter {
                 .matter(ref)

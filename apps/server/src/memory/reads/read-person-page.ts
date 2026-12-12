@@ -10,7 +10,7 @@ import {
   isBeingMade,
   styleForChat,
 } from "../communication-styles/communication-style-read";
-import { noMatterDecisionsByPartyOf } from "../decisions/decisions";
+import { requestsWithoutMatterByPartyOf } from "../decisions/decisions";
 import { episodeTitlesOf } from "../episodes/person-episode-titles";
 import {
   readEpisodesWith,
@@ -394,8 +394,9 @@ function nowGathered(
 ) {
   const { truth } = people;
   const asks =
-    noMatterDecisionsByPartyOf(checks, people.canon).get(people.canon(ref)) ??
-    [];
+    requestsWithoutMatterByPartyOf(checks, people.canon).get(
+      people.canon(ref)
+    ) ?? [];
   const row = rowOf(
     people.partyOf(ref),
     standingOf(levelsWith(people), readExchangeCounts()),
@@ -503,7 +504,7 @@ async function peopleList(
     ].filter(isOnTheList)
   );
   const standing = standingOf(levelsWith(people), readExchangeCounts());
-  const asks = noMatterDecisionsByPartyOf(checks, canon);
+  const asks = requestsWithoutMatterByPartyOf(checks, canon);
   const rowsOf = (list: Iterable<string>) =>
     peopleListOf(
       [...list].map((ref) =>

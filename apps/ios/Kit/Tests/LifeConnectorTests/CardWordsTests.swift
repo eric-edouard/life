@@ -2,12 +2,12 @@
 import Foundation
 import Testing
 
-private func card(_ group: String, _ more: String = "") throws -> Decision {
+private func card(_ group: String, _ more: String = "") throws -> RequestForOwner {
     let json =
         #"{"ref":"dec_1","cardVersion":"0000000000000000","group":""# + group
         + #"","title":"Is it done?","question":"Is the lease renewed?","asker":"a","options":[],"clips":[],"likelyPeople":[],"links":[]"#
         + more + "}"
-    return try JSONDecoder().decode(Decision.self, from: Data(json.utf8))
+    return try JSONDecoder().decode(RequestForOwner.self, from: Data(json.utf8))
 }
 
 private let said = #"{"by":"Nora","channel":"whatsapp","text":"Renew the lease"}"#
@@ -37,7 +37,7 @@ private let since = #"{"by":"Nora","channel":"whatsapp","text":"Signed it this m
     #expect(plain.leadQuestion(beside: "Is it done?", drawsPeople: true) == "Is the lease renewed?")
     #expect(plain.leadQuestion(beside: "Is the lease renewed?", drawsPeople: true) == nil)
     let picks = try JSONDecoder().decode(
-        Decision.self,
+        RequestForOwner.self,
         from: Data(
             #"{"ref":"dec_1","cardVersion":"0000000000000000","group":"agent question","title":"t","question":"Who is it?","asker":"a","options":[{"id":"p","label":"Pick","takes":"person"}],"clips":[],"likelyPeople":[],"links":[]}"#
                 .utf8))

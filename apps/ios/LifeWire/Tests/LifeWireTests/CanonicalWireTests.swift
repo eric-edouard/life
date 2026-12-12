@@ -10,12 +10,12 @@ struct CanonicalWireTests {
             ("send", false),
         ] {
             let text = #"{"id":"unrelated-id","label":"An unrelated label","role":"\#(role)"}"#
-            let option = try JSONDecoder.wire.decode(Decision.Option.self, from: Data(text.utf8))
+            let option = try JSONDecoder.wire.decode(RequestForOwner.Option.self, from: Data(text.utf8))
             #expect(option.role?.rawValue == role)
             #expect(option.isPutOff == putOff)
         }
         let option = try JSONDecoder.wire.decode(
-            Decision.Option.self, from: Data(#"{"id":"later","label":"Later"}"#.utf8))
+            RequestForOwner.Option.self, from: Data(#"{"id":"later","label":"Later"}"#.utf8))
         #expect(!option.isPutOff)
     }
 
@@ -36,9 +36,9 @@ struct CanonicalWireTests {
 
 extension CanonicalWireTests {
     @Test func opaqueOptionIdentifiersKeepCanonicalGoalAndOrganizationMeaning() throws {
-        func card(_ group: String, goal: String = "", options: String) throws -> Decision {
+        func card(_ group: String, goal: String = "", options: String) throws -> RequestForOwner {
             try JSONDecoder.wire.decode(
-                Decision.self,
+                RequestForOwner.self,
                 from: Data(
                     #"{"ref":"dec_test","cardVersion":"0000000000000000","group":"\#(group)","title":"T","question":"Q","asker":"Life","goal":"\#(goal)","options":\#(options),"clips":[],"likelyPeople":[],"links":[]}"#
                         .utf8))

@@ -245,8 +245,9 @@ test("typed-card-only-from-his-app: his open typed card is answered from his pho
   expect(errors).toHaveBeenCalledWith(TYPED_ANSWER_REFUSAL);
   expect(sends).not.toHaveBeenCalled();
   expect(
-    agentQuestionsNow(new Date(), { withTyped: true }).find((d) => d.id === ref)
-      ?.state
+    agentQuestionsNow(new Date(), { includeOwnerComposedMessages: true }).find(
+      (d) => d.id === ref
+    )?.state
   ).toBe("open");
   const sent = await call(
     "answer_decision",
@@ -278,7 +279,9 @@ test("typed-preempts-at-answer: his typed card asked leaves an agent's open draf
     (await askTyped(PHONE)).content[0]?.text ?? "{}"
   );
   const of = (id: string) =>
-    agentQuestionsNow(new Date(), { withTyped: true }).find((d) => d.id === id);
+    agentQuestionsNow(new Date(), { includeOwnerComposedMessages: true }).find(
+      (d) => d.id === id
+    );
   // Asked, it contests and waits on nothing, and withdraws nothing.
   expect(of(ref)?.state).toBe("open");
   expect(of(ref)?.contests).toBeUndefined();
@@ -367,7 +370,7 @@ test("his typed card never takes the place of the main session's card past its d
     readChat,
     { seenUpTo: cursorAt(now), typed: true }
   );
-  const all = agentQuestionsNow(past, { withTyped: true });
+  const all = agentQuestionsNow(past, { includeOwnerComposedMessages: true });
   expect(all.find((d) => d.id === main.id)?.supersededBy).toBeUndefined();
   expect(all.find((d) => d.id === typed.id)?.state).toBe("open");
 });

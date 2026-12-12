@@ -18,7 +18,7 @@ import * as sourcesModule from "../units/sources";
 import type { AgentQuestion, Answered } from "./agent-question-lines";
 import { DECISIONS } from "./agent-question-lines";
 import { agentQuestionsNow } from "./agent-questions";
-import { answerAgentQuestion } from "./answer-agent-question";
+import { answerSubmittedRequest } from "./answer-agent-question";
 import { requestDecision } from "./decision-ask";
 import type { AnsweredSend } from "./decision-send";
 
@@ -82,7 +82,7 @@ async function sendAndCrash(
   const { id } = await askCard();
   let sends = 0;
   const spy = crash ? crashAt(crash) : undefined;
-  await answerAgentQuestion(id, ["send"], undefined, {
+  await answerSubmittedRequest(id, ["send"], undefined, {
     deliver: (_d, _txn, steps) => {
       sends += 1;
       return deliver(() => steps.onStep?.("handed"));

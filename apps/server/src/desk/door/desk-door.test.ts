@@ -432,7 +432,7 @@ test("a matter's cap is its latest budget: at it the line offers one more step f
   const { recordInstruction } = await import(
     "../../memory/ledger/apply-instruction"
   );
-  const { answerAgentQuestion } = await import(
+  const { answerSubmittedRequest } = await import(
     "../../memory/decisions/answer-agent-question"
   );
   const { recordDelivered } = await import(
@@ -514,7 +514,7 @@ test("a matter's cap is its latest budget: at it the line offers one more step f
         );
         recordDelivered(asked.id, { rules: ["test"], verdict: "deliver" });
         end(first, 6);
-        await answerAgentQuestion(asked.id, ["keep_going"]);
+        await answerSubmittedRequest(asked.id, ["keep_going"]);
         // spending-step-spent-before-start: the first turn overshot its 5 to 6, so his approval gives a whole step from
         // there (11), never a stop already used up (10): 6 + 4.5 is under it.
         const answer = turn("answer");

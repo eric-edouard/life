@@ -6,7 +6,7 @@ import { OWNER } from "../identity/read-truth";
 import { recordMatterControl } from "../matters/matter-controls";
 import { enabledSources } from "../units/sources";
 import { withdrawnOf } from "./agent-question-lines";
-import { readOpenAgentQuestionsWithClosure } from "./agent-questions";
+import { readOpenSubmittedRequestsWithClosure } from "./agent-questions";
 import { appendWithdrawals } from "./decision-ask";
 import { sinceOf } from "./decision-send";
 import type { HisMail } from "./draft-ask";
@@ -76,8 +76,8 @@ export function withdrawDraftsAnsweredInChat(
     now: Date
   ) => HisMail[] = readAllHisMailTo
 ) {
-  const { all, open } = readOpenAgentQuestionsWithClosure(now, {
-    withTyped: true,
+  const { all, open } = readOpenSubmittedRequestsWithClosure(now, {
+    includeOwnerComposedMessages: true,
   });
   const inChats = open.flatMap((d) =>
     d.draft?.chat ? [{ d, draft: d.draft }] : []

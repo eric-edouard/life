@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import type { Observation } from "../../records/observation";
 import { holdOn, inputs } from "../../test-data/decisions-test-inputs";
-import { decisionsOf } from "../decisions/decisions";
+import { requestsForOwnerOf } from "../decisions/decisions";
 import { OWNER } from "../identity/read-truth";
 import { OWED_BY_HIM } from "../matters/matter-due";
 import type { MatterRecords } from "../matters/matter-steps";
@@ -89,7 +89,7 @@ test("every open step of his is asked, or has a recorded ending; an owner step b
   const book = readings.map((v) => ({ ...v, important: false }));
   const held = new Set(book.flatMap((v) => v.steps.map((s) => s.ref)));
   const ownerSteps = ownerStepsOf(records, held, TODAY);
-  const checks = decisionsOf(
+  const checks = requestsForOwnerOf(
     inputs([], {
       heldByAgents: [
         holdOn(matter(7, [byStopped.id]).id, { status: "stopped" }),

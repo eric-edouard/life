@@ -11,10 +11,10 @@ import { voiceDecisionRefOf, voiceSuggestionOf } from "../people/voice-guesses";
 import { voicePersonOf } from "../people/who";
 import { localDate } from "../time/zone-store";
 import type { Quote } from "./decision-quotes";
-import type { Decision } from "./life-decisions";
+import type { RequestForOwner } from "./life-decisions";
 import { LIFE_DECISIONS } from "./life-decisions";
 
-// The voice checks: each voice the voice server asks him to name, as one of the checks (`decisionsOf`).
+// The voice checks: each voice the voice server asks him to name, as one of the checks (`requestsForOwnerOf`).
 
 /**
  * A queue item's clips and evidence as a card shows them: one of a recording holding words he deleted goes. A turn's key
@@ -70,7 +70,7 @@ export const voiceDecisionsOf = (
       const [first] = evidence;
       const who = known ? people.nameOf(known) : null;
       const check: Omit<
-        Decision,
+        RequestForOwner,
         "cardVersion" | "confirm" | "lifeLinks" | "matter"
       > = {
         about: item.name ? [item.name] : [],

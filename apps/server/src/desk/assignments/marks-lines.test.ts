@@ -6,8 +6,8 @@ import { DAY } from "../../core/clock";
 import { asDataOf } from "../../core/data-tag";
 import type { AssignmentRow } from "../../desk-reads/desk-read";
 import { DECISIONS } from "../../memory/decisions/agent-question-lines";
-import { answerAgentQuestion } from "../../memory/decisions/answer-agent-question";
-import { rateDecision } from "../../memory/decisions/decision-after-answer";
+import { answerSubmittedRequest } from "../../memory/decisions/answer-agent-question";
+import { rateSubmittedRequest } from "../../memory/decisions/decision-after-answer";
 import { requestDecision } from "../../memory/decisions/decision-ask";
 import { openDesk } from "../store/desk-writes";
 import { seeding } from "../test-support/test-desk";
@@ -50,7 +50,7 @@ test("his mark on an assignment's card reaches its next turn once, and a mark ta
     "insert into decision_owner (decision_id, assignment_id) values (?, 'asg_a')",
     [id]
   );
-  await answerAgentQuestion(id, ["tue"], undefined, {
+  await answerSubmittedRequest(id, ["tue"], undefined, {
     now: NOW,
     via: "connector",
   });
@@ -61,12 +61,12 @@ test("his mark on an assignment's card reaches its next turn once, and a mark ta
     );
   const s = { agent_id: "agt_0123456789ab", id: "asg_a" } as AssignmentRow;
   turn(1, at(1));
-  rateDecision(id, "bad", at(2));
+  rateSubmittedRequest(id, "bad", at(2));
   const line = `His mark on your card ${id} ("Which day suits you?")`;
   expect(marksLinesOf(db, s, 2)).toEqual([asDataOf("marks", `${line}: bad.`)]);
   turn(2, at(3));
   expect(marksLinesOf(db, s, 3)).toEqual([]);
-  rateDecision(id, null, at(4));
+  rateSubmittedRequest(id, null, at(4));
   expect(marksLinesOf(db, s, 3)).toEqual([
     asDataOf("marks", `${line}: taken back.`),
   ]);

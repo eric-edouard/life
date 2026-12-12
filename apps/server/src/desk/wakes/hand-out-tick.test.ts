@@ -67,7 +67,7 @@ beforeEach(() => {
   });
   hidden = new Set();
   // His inbox, made up: the open decisions it shows, as the desk asked them.
-  inbox = spyOn(checks, "decisionsNow").mockImplementation(async () =>
+  inbox = spyOn(checks, "readRequestsForOwner").mockImplementation(async () =>
     agentQuestionsNow()
       .filter((d) => d.state === "open" && !hidden.has(d.id))
       .map(

@@ -8,7 +8,7 @@ import Wire
 /// draft again from Life in memory, and go on only when its bubbles' digest is the kept one.
 public enum DraftReadyNotification {
     /// Where the service extension keeps `Kept` (JSON) in the notification's `userInfo`, beside the pairing stamp
-    /// (`DecisionNotification.lifeKey`, `pairingKey`).
+    /// (`OwnerRequestNotification.lifeKey`, `pairingKey`).
     public static let keptKey = "draftReady"
 
     /// The `kind` of a quick suggestion's push (`chat.suggestions_ready`, `host/suggestion-sync.ts`).
@@ -29,13 +29,13 @@ public enum DraftReadyNotification {
     /// A draft-ready notification's actions: Send, Edit… and, on an agent's card, Later. A suggestion has no Later
     /// (nothing holds it: a newer message replaces it).
     public static func actions(isSuggestion: Bool) -> [UNNotificationAction] {
-        [DecisionNotification.sendAction, editAction] + (isSuggestion ? [] : [DecisionNotification.laterAction])
+        [OwnerRequestNotification.sendAction, editAction] + (isSuggestion ? [] : [OwnerRequestNotification.laterAction])
     }
 
     /// A chat draft's words, one per message it sends (`bubbleWords`); none (an ordinary card, its draft drawn whole
     /// from the kept card) for a mail, a reaction, a reply or a draft with files, whose notification would not show all
     /// it sends.
-    public static func words(of draft: Decision.Draft) -> [String] {
+    public static func words(of draft: RequestForOwner.Draft) -> [String] {
         guard !draft.isMail, draft.reaction == nil, draft.quoted == nil, draft.files?.isEmpty != false else {
             return []
         }
@@ -66,7 +66,7 @@ public enum DraftReadyNotification {
 
     /// Why a card read again can't be answered from its draft-ready notification: its bubbles are not the ones shown.
     /// Nil for a card the notification kept no digest for (an ordinary card).
-    public static func refusal(of decision: Decision, in userInfo: [AnyHashable: Any]) -> String? {
+    public static func refusal(of decision: RequestForOwner, in userInfo: [AnyHashable: Any]) -> String? {
         guard let kept = kept(in: userInfo) else { return nil }
         return isUnchanged(decision.draft.map(words) ?? [], kept: kept) ? nil : changed
     }

@@ -5,7 +5,7 @@ import { readCorrections } from "../../memory/corrections/corrections";
 import { DECISIONS } from "../../memory/decisions/agent-question-lines";
 import { agentQuestionsNow } from "../../memory/decisions/agent-questions";
 import { requestDecision } from "../../memory/decisions/decision-ask";
-import type { InboxDecision } from "../../memory/decisions/decisions";
+import type { InboxRequestForOwner } from "../../memory/decisions/decisions";
 import { CORRECTIONS } from "../../memory/store/memory-paths";
 import { answerWithResult } from "./answer-result";
 
@@ -33,7 +33,7 @@ beforeEach(async () => {
   rmSync(CORRECTIONS, { force: true });
   listed = spyOn(
     await import("../../memory/decisions/decisions"),
-    "decisionsNow"
+    "readRequestsForOwner"
   ).mockImplementation(async () =>
     agentQuestionsNow()
       .filter((d) => d.state === "open")
@@ -47,7 +47,7 @@ beforeEach(async () => {
             matter: null,
             pushId: "",
             ref: d.id,
-          }) as unknown as InboxDecision
+          }) as unknown as InboxRequestForOwner
       )
   );
 });

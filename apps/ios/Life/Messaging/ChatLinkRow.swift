@@ -11,8 +11,8 @@ import SwiftUI
 /// - A tap pushes its page.
 struct ChatLinkRow: View {
     let title: String
-    /// The bullet before the title, from the ask's state (`CardMarker`).
-    var marker: CardMarker = .bullet
+    /// The bullet before the title, from the ask's state (`RequestMarker`).
+    var marker: RequestMarker = .bullet
     /// What it opens, drawn while it is open (`marker` is `.bullet`): every caller picks it, never a default.
     let face: ItemFace
     var isFaded: Bool = false

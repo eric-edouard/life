@@ -25,7 +25,7 @@ import Wire
             switch (link.list, link.kind) {
             case ("answer block", _):
                 if let block = LifeBlock(kind: link.kind, json: props(Self.blocks[link.kind] ?? "{}")) {
-                    AnswerView(parts: [.block(block)], actions: BlockActions(say: { _ in false }))
+                    AnswerView(parts: [.block(block)], actions: BlockActions { _ in false })
                 } else {
                     notLinkable
                 }
@@ -44,7 +44,7 @@ import Wire
             case ("main-session line", "words"), ("main-session line", "block"):
                 AnswerView(
                     parts: AnswerPart.parts(of: value("text") ?? "Sunday at 10:00."),
-                    actions: BlockActions(say: { _ in false }))
+                    actions: BlockActions { _ in false })
             default: notLinkable
             }
         }
@@ -59,14 +59,14 @@ import Wire
         }
 
         /// An item from its props (a `read_thread` ask), else an ask around a card: the props, or the catalog's draft.
-        private var ask: ThreadCard? {
+        private var ask: RequestThreadItem? {
             let isItem = link.list == "item state"
             let card =
                 (isItem ? nil : link.props).map { String(decoding: $0, as: UTF8.self) }
                 ?? CatalogView.cardJSON("whatsapp", group: link.list == "decision group" ? link.kind : "agent question")
             let wrapped = #"{"ref":"dec_link","state":"\#(isItem ? link.kind : "needs_you")","decision":\#(card)}"#
             return try? JSONDecoder.wire.decode(
-                ThreadCard.self, from: (isItem ? link.props : nil) ?? Data(wrapped.utf8))
+                RequestThreadItem.self, from: (isItem ? link.props : nil) ?? Data(wrapped.utf8))
         }
 
         private var sentPhase: SentLine.Phase {

@@ -33,7 +33,7 @@ import {
   turnFixture,
   voiceStore,
 } from "../../test-data/store-fixtures";
-import { hisDecisionsOf } from "../cards/inbox";
+import { requestsForReaderOf } from "../cards/inbox";
 import { buildServer } from "./mcp";
 import { capabilitiesAtConnector, notHis, withinBudgetOf } from "./mcp-tool";
 
@@ -742,7 +742,7 @@ test("only his own app's read gets his payment cards' payee IBAN: never an agent
   expect(isHisRead(buildServer(), "agent_1")).toBe(false);
   expect(isHisRead(buildServer("reads"))).toBe(false);
   const card = { kind: "your move", needs: [], subject: "obs_000000000091" };
-  expect(hisDecisionsOf([card], false)).toEqual([card]);
+  expect(requestsForReaderOf([card], false)).toEqual([card]);
 });
 
 test("an agent's read over its budget keeps the head of its longest list, in its order, and says what it cut; within it, it is whole and an oversized object without a list asks to narrow the read", () => {

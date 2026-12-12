@@ -26,7 +26,10 @@ import * as sourcesModule from "../units/sources";
 import type { Answered } from "./agent-question-lines";
 import { DECISIONS, DECISIONS_VERSION } from "./agent-question-lines";
 import { agentQuestionsNow } from "./agent-questions";
-import { answerAgentQuestion, unstoredVoidOf } from "./answer-agent-question";
+import {
+  answerSubmittedRequest,
+  unstoredVoidOf,
+} from "./answer-agent-question";
 import { requestDecision } from "./decision-ask";
 import { typedRequestOf } from "./decision-request";
 import { ACT_GRACE, TURN_NEVER_CAME } from "./decision-send";
@@ -155,12 +158,14 @@ const agentCard = (
   );
 
 const of = (id: string, at = new Date()) =>
-  agentQuestionsNow(at, { withTyped: true }).find((d) => d.id === id);
+  agentQuestionsNow(at, { includeOwnerComposedMessages: true }).find(
+    (d) => d.id === id
+  );
 
 /** His Send of card `id`, its send held until `release` when `held`. */
 function answer(id: string, { held = false, steps = [] as string[] } = {}) {
   let release = () => undefined as unknown;
-  const done = answerAgentQuestion(id, ["send"], undefined, {
+  const done = answerSubmittedRequest(id, ["send"], undefined, {
     deliver: (d, txn, opts) =>
       held
         ? new Promise<string[]>((resolve, reject) => {
@@ -377,7 +382,7 @@ describe("queued-send-void-persisted", () => {
   it("a send whose turn never came reads open, and his next answer is kept, not refused as answered already", async () => {
     const { id, later } = await queuedBehindDeadSend();
     expect(of(id, later)?.state).toBe("open");
-    const [kept] = await answerAgentQuestion(id, ["wait"], undefined, {
+    const [kept] = await answerSubmittedRequest(id, ["wait"], undefined, {
       now: later,
       via: "connector",
     });

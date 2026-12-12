@@ -59,7 +59,7 @@ test("correct names what is missing and sends a merge as lifelog takes it", asyn
 // Regression case connector-dismiss-check: his token's `correct_memory` writes what the main session's door writes for
 // his "I don't care" (`decision-dismissed`), not "no matter undefined".
 test("connector-dismiss-check: his token dismisses one of Life's own questions as Ask Life does; an agent may not", async () => {
-  const open = spyOn(inbox, "openDecisionOf").mockResolvedValue({
+  const open = spyOn(inbox, "readOpenRequestForOwner").mockResolvedValue({
     group: "guessed person",
     kind: "guessed person",
     ref: "person:inf_kit",

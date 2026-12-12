@@ -19,7 +19,7 @@ import {
 } from "../../events/events";
 import { readRegisteredAgents } from "../../host/agents/registered-agents";
 import { DECISIONS } from "../../memory/decisions/agent-question-lines";
-import { answerAgentQuestion } from "../../memory/decisions/answer-agent-question";
+import { answerSubmittedRequest } from "../../memory/decisions/answer-agent-question";
 import { requestDecision } from "../../memory/decisions/decision-ask";
 // biome-ignore lint/performance/noNamespaceImport: a test stands in for Life's reading of a draft's chat
 import * as draftAsk from "../../memory/decisions/draft-ask";
@@ -180,7 +180,7 @@ test("a merged card's answer wakes both agents", async () => {
       .find((a) => a.id === asker)
       ?.wakesOn.flatMap((l) => ("decision" in l ? [l.decision] : []))
   ).toEqual([merged.id, later.id]);
-  await answerAgentQuestion(merged.id, ["skip"]);
+  await answerSubmittedRequest(merged.id, ["skip"]);
   advance(MIN);
   pollAnswers(desk);
   const answered = `${merged.id}.answered`;
@@ -227,7 +227,7 @@ test("a paired holder's merge: his answer wakes the desk agent whose card it mer
   advance(MIN);
   const merged = await askPaired({ merges: w.id, onSilence: "skip" });
   advance(MIN);
-  await answerAgentQuestion(merged.id, ["skip"]);
+  await answerSubmittedRequest(merged.id, ["skip"]);
   advance(MIN);
   pollAnswers(desk);
   pollAnswers(desk);
@@ -258,7 +258,7 @@ test("a desk holder's merge: the paired agent whose card it merged hears his ans
     onSilence: "skip",
   } as never);
   advance(MIN);
-  await answerAgentQuestion(merged.id, ["skip"]);
+  await answerSubmittedRequest(merged.id, ["skip"]);
   advance(MIN);
   pollAnswers(desk);
   const answered = `${merged.id}.answered`;

@@ -6,7 +6,7 @@ import { join } from "node:path";
 // prefix check elsewhere misses the kinds the grammar folds in (`entry_` opens a matter, `matter_…/thread` is none).
 const READERS = [
   "apps/ios/LifeWire/Sources/LifeWire/Models/LifeRef.swift",
-  "apps/ios/LifeWire/Sources/LifeWire/Cards/ThreadCard.swift",
+  "apps/ios/LifeWire/Sources/LifeWire/Cards/RequestThreadItem.swift",
 ];
 const ROOT = join(import.meta.dir, "../..");
 const BARE = /hasPrefix\("(matter_|person:)"\)/;

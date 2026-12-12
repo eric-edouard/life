@@ -542,7 +542,7 @@ test("his-control-in-the-log: his take, hand-back, Later and Mark as done on a m
 });
 
 // Regression who-card-answered-in-words: each answer the main session's door names for a who-card, in his words, writes
-// the line his tap writes (`answerDecision`).
+// the line his tap writes (`answerRequestForOwner`).
 test("his words answering a who-card write his tap's line: same-person on a guess or a Contacts card, this-is on a name", async () => {
   await correctByHisWord(
     { from: "person:inf_kit", kind: "same-person", to: "person:kit" },

@@ -15,8 +15,8 @@ import {
 } from "../../memory/decisions/agent-question-state";
 import {
   agentQuestionsNow,
-  readAgentQuestionsByIds,
-  readOpenAgentQuestionsWithClosure,
+  readOpenSubmittedRequestsWithClosure,
+  readSubmittedRequestsByIds,
 } from "../../memory/decisions/agent-questions";
 import { requestDecision } from "../../memory/decisions/decision-ask";
 import { agentDecisionOf } from "../../memory/decisions/decision-problems";
@@ -95,7 +95,7 @@ export interface TickCards {
 
 /** The tick's cards now (`TickCards`): built once while nothing changed, so the gate, the hand-out and an unchanged tick share one read. */
 export const tickCardsOf = (db: Desk["db"], now = clock()): TickCards => {
-  const { all } = readOpenAgentQuestionsWithClosure(now);
+  const { all } = readOpenSubmittedRequestsWithClosure(now);
   const kept = keptTickCards.get(db);
   if (kept?.all === all) {
     return kept;
@@ -122,7 +122,7 @@ export const askedAssignmentsOf = (
     unsettled.has(card) ? [] : [card]
   );
   const read = new Map(
-    readAgentQuestionsByIds(settled).map((d) => [d.id, d] as const)
+    readSubmittedRequestsByIds(settled).map((d) => [d.id, d] as const)
   );
   return new Set(
     rows.flatMap((s) => {

@@ -12,7 +12,7 @@ import {
 import { agentQuestionsNow } from "../../memory/decisions/agent-questions";
 import { LATER, liftLaterOf } from "../../memory/decisions/answer-decision";
 import {
-  rateDecision,
+  rateSubmittedRequest,
   withdrawAnswer,
 } from "../../memory/decisions/decision-after-answer";
 import {
@@ -99,7 +99,7 @@ export function afterAnswer(
   return rate === undefined
     ? undoAnswer(ref)
     : Promise.resolve({
-        done: [rateDecision(ref, rate)],
+        done: [rateSubmittedRequest(ref, rate)],
         kind: "agent question",
         ref,
       });
@@ -115,9 +115,9 @@ export const undoAnswer = (ref: string, remove = removeEventByHisWord) =>
   oneAnswerAtATime(ref, "undo", () => undo(ref, remove));
 
 async function undo(ref: string, remove: typeof removeEventByHisWord) {
-  const d = agentQuestionsNow(clock(), { withTyped: true }).find(
-    (x) => x.id === ref
-  );
+  const d = agentQuestionsNow(clock(), {
+    includeOwnerComposedMessages: true,
+  }).find((x) => x.id === ref);
   if (!d?.answer) {
     // His Mark as done or Drop on a your move card: what it closed opens again.
     const reopened = ref.startsWith("move:")
