@@ -205,38 +205,32 @@ test("prompts-guard-mispair: a backtick in a comment, a template inside a templa
   ).toBe(1);
 });
 
-const proseFound = () =>
-  Object.entries(
-    Object.fromEntries(
-      repoFiles(LIFE_CODE_DIR, SCANNED, SOURCE).flatMap((file) => {
-        if (
-          file.endsWith(".test.ts") ||
-          file.includes("/node_modules/") ||
-          file.includes("/test-data/") ||
-          file.includes("/test-support/")
-        ) {
-          return [];
-        }
-        const n = proseIn(
-          readFileSync(join(LIFE_CODE_DIR, file), "utf8"),
-          file
-        );
-        return n > 0 ? [[file, n]] : [];
-      })
-    )
-  );
+const proseFound = Object.entries(
+  Object.fromEntries(
+    repoFiles(LIFE_CODE_DIR, SCANNED, SOURCE).flatMap((file) => {
+      if (
+        file.endsWith(".test.ts") ||
+        file.includes("/node_modules/") ||
+        file.includes("/test-data/") ||
+        file.includes("/test-support/")
+      ) {
+        return [];
+      }
+      const n = proseIn(readFileSync(join(LIFE_CODE_DIR, file), "utf8"), file);
+      return n > 0 ? [[file, n]] : [];
+    })
+  )
+);
 
 test("tool descriptions are written only in the files that define a tool", () => {
   expect(
-    Object.fromEntries(proseFound().filter(([file]) => IS_TOOL_FILE.test(file)))
+    Object.fromEntries(proseFound.filter(([file]) => IS_TOOL_FILE.test(file)))
   ).toEqual(TOOL_DESCRIPTIONS_IN_CODE);
 });
 
 test("no new instructions to a model or an agent are written in code: they live in prompts/", () => {
   expect(
-    Object.fromEntries(
-      proseFound().filter(([file]) => !IS_TOOL_FILE.test(file))
-    )
+    Object.fromEntries(proseFound.filter(([file]) => !IS_TOOL_FILE.test(file)))
   ).toEqual(INSTRUCTIONS_IN_CODE);
 });
 

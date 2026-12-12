@@ -238,7 +238,7 @@ export const STATIC_TESTS = [
   "./scripts/gates/imports.test.ts",
   "./scripts/gates/relay-wire.test.ts",
   "./scripts/gen/prompts-doc.test.ts",
-  "./scripts/gates/prompts-in-code.test.ts",
+  "./scripts/gates/prompt-source-contracts.test.ts",
   "./scripts/gates/real-time-in-tests.test.ts",
   "./scripts/gates/retiring.test.ts",
   "./scripts/gates/source-names.test.ts",

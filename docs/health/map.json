@@ -270,7 +270,7 @@
         "scripts/gen/prompts-doc*.ts",
         "scripts/evals/**",
         "scripts/gates/model*.test.ts",
-        "scripts/gates/prompts-in-code.test.ts",
+        "scripts/gates/prompt-source-contracts.test.ts",
         "scripts/gates/provider-imports.test.ts",
         "scripts/gates/behaviour-baseline.test.ts",
         "scripts/gates/cases-check.ts"
@@ -1502,7 +1502,7 @@
           "apps/server/src/models/*.test.ts",
           "apps/server/src/models/providers/*.ts",
           "apps/server/src/models/llm.ts",
-          "scripts/gates/prompts-in-code.test.ts",
+          "scripts/gates/prompt-source-contracts.test.ts",
           "scripts/gates/model-runtime-boundaries.test.ts",
           "scripts/gates/provider-imports.test.ts",
           "scripts/gen/prompt*.ts",

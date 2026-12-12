@@ -30,7 +30,7 @@ const CODE_TABLES_BY_FILE: Record<string, readonly string[]> = {
     "MEMORY_JSONL_CAPS",
   ],
   "scripts/gates/names.test.ts": ["CAPS"],
-  "scripts/gates/prompts-in-code.test.ts": [
+  "scripts/gates/prompt-source-contracts.test.ts": [
     "INSTRUCTIONS_IN_CODE",
     "TOOL_DESCRIPTIONS_IN_CODE",
   ],
