@@ -4,7 +4,7 @@ import { readJson } from "../../core/files";
 import { isPromptFamily } from "../../models/prompt-parts";
 import type { Episode } from "../../records/episode";
 import { isoDateTime } from "../../records/fields";
-import type { ReadReply } from "../../records/read-reply";
+import type { ModelAnalysisResult } from "../../records/read-reply";
 import type { SourceEvent } from "../../records/source";
 import { OWNER } from "../identity/read-truth";
 import { MENTIONS, mentionsPath } from "../store/memory-paths";
@@ -45,7 +45,7 @@ export const MentionsFile = z
  * first (an exchange read again after it grew counts once: `checkedOf`).
  */
 export function mentionsOf(
-  lines: ReadReply[],
+  lines: ModelAnalysisResult[],
   events: Map<string, SourceEvent>
 ): Mention[] {
   const current = lines.filter((l) =>

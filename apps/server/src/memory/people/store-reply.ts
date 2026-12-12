@@ -3,7 +3,7 @@ import { appendJsonl } from "../../core/jsonl";
 import type { CallReads } from "../../models/model-call";
 import { MAY_KEEP, promptText } from "../../models/prompt-parts";
 import type { AskedRead } from "../../records/read-reply";
-import { ReadReply } from "../../records/read-reply";
+import { ModelAnalysisResult } from "../../records/read-reply";
 import type { Step } from "../runs/run";
 import { inBatches } from "../runs/run";
 import { READ_REPLIES, readReplyPath } from "../store/memory-paths";
@@ -34,10 +34,10 @@ interface Call {
  * memory/read-replies/ (or of a trial folder).
  */
 export const storeReply = (
-  line: ReadReply,
+  line: ModelAnalysisResult,
   firstAt: string,
   where = READ_REPLIES
-) => appendJsonl(readReplyPath(firstAt, where), ReadReply, [line]);
+) => appendJsonl(readReplyPath(firstAt, where), ModelAnalysisResult, [line]);
 
 /** A call to make, with the instant of its newest exchange (the night asks the newest first). */
 export interface Asked {
@@ -99,7 +99,7 @@ export async function makeReplies(
             ...(call.people && { people: call.people }),
             ...(call.day && { day: call.day }),
             ...(call.inputs && { inputs: call.inputs }),
-          } as ReadReply,
+          } as ModelAnalysisResult,
           call.firstAt,
           where
         );

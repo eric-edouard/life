@@ -8,7 +8,7 @@ import {
 } from "../../records/matter-event";
 import { sourceRefOf } from "../corrections/deletions";
 import { embedderNow } from "../search/vectors";
-import { isActiveMatter } from "./matter-events";
+import { isEligibleForMatterReview } from "./matter-events";
 
 /** One new or changed record entering Stage 1 / Stage 2. */
 export interface MatterBatchItem {
@@ -66,7 +66,7 @@ export async function readMatterCandidates(
   matters: readonly MatterNow[],
   embedder = embedderNow()
 ) {
-  const active = matters.filter(isActiveMatter);
+  const active = matters.filter(isEligibleForMatterReview);
   const query = items.map((i) => i.text).join("\n");
   const touches = touchOf(items);
   const words = wordsOf(query);
@@ -101,7 +101,7 @@ export async function readMatterCandidates(
 /** A compact view of indexed open/closing matters beside a batch (`MatterNow`). */
 export const openIndexOfMatters = (matters: readonly MatterNow[]) =>
   matters
-    .filter(isActiveMatter)
+    .filter(isEligibleForMatterReview)
     .slice(0, CANDIDATE_LIMIT)
     .map((m) => ({
       id: m.id,

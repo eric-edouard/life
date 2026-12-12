@@ -11,7 +11,7 @@ import { Correction } from "../records/correction";
 import { LedgerEntry } from "../records/ledger-entry";
 import { MatterEvent } from "../records/matter-event";
 import { MemoryLabel } from "../records/memory-label";
-import { ReadReply } from "../records/read-reply";
+import { ModelAnalysisResult } from "../records/read-reply";
 import {
   HISTORICAL_DISCRIMINATED_LINES,
   HISTORICAL_RETIRED_LINES,
@@ -80,7 +80,7 @@ test("retired reads, ledger acts and pre-version labels retain their historical 
     "read-conflict",
     "read-connection",
   ]);
-  const schemas = { LedgerEntry, MemoryLabel, ReadReply };
+  const schemas = { LedgerEntry, MemoryLabel, ModelAnalysisResult };
   for (const row of HISTORICAL_RETIRED_LINES) {
     const schema = schemas[row.name];
     const value = JSON.parse(row.line);

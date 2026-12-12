@@ -19,8 +19,8 @@ import { askLookOf, readGateMatters } from "./matter-delivery";
 import { matterRecheckOf } from "./matter-due";
 import {
   isActionableStepKind,
-  isActiveMatter,
   isClosingMatter,
+  isEligibleForMatterReview,
   isOpenMatter,
 } from "./matter-events";
 import { isPolicyStale, matterSubjectOf } from "./matter-filter";
@@ -71,7 +71,7 @@ export function dueMatters(
     m: GateMatter;
   }[] = [];
   for (const m of matters) {
-    if (!isActiveMatter(m)) {
+    if (!isEligibleForMatterReview(m)) {
       continue;
     }
     const dueAt = dueAtOf(m, opts.prefs);
@@ -334,7 +334,7 @@ export async function sweepMatters(
   }
   const due = opts.only
     ? [...pool.values()].filter(
-        (m) => opts.only?.includes(m.id) && isActiveMatter(m)
+        (m) => opts.only?.includes(m.id) && isEligibleForMatterReview(m)
       )
     : dueMatters([...pool.values()], {
         cap: opts.cap,

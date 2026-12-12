@@ -2,7 +2,10 @@ import { DAY, daysBefore, iso, MIN } from "../../core/clock";
 import { digest } from "../../core/hash";
 import { settings } from "../../core/settings";
 import type { Episode } from "../../records/episode";
-import type { ReadReply, VoiceGroupConsensus } from "../../records/read-reply";
+import type {
+  ModelAnalysisResult,
+  VoiceGroupConsensus,
+} from "../../records/read-reply";
 import { NamedVoice } from "../../records/read-reply";
 import type { NamingQueueItem } from "../../sources/voice-server/voice-server-speakers";
 import {
@@ -55,7 +58,7 @@ export interface VoiceGuess {
  * The guesses a stored line holds that still check against its own keys: an entry is dropped when a line it cites is
  * absent or is not a turn of its voice, as `voiceTokensOf` numbers the voices of the keys no one had named.
  */
-export function voiceGuessesOf(line: ReadReply): VoiceGuess[] {
+export function voiceGuessesOf(line: ModelAnalysisResult): VoiceGuess[] {
   if (line.read !== "voice_naming") {
     return [];
   }
@@ -90,7 +93,7 @@ export function voiceGuessesOf(line: ReadReply): VoiceGuess[] {
  * The newest guess of each unnamed turn key in `lines`, of any version of the voice naming's prompt: a guess an older
  * prompt made stays one until a newer line replaces it (a prompt's bump re-asks only the night's window).
  */
-function newestGuessesOf(lines: readonly ReadReply[]) {
+function newestGuessesOf(lines: readonly ModelAnalysisResult[]) {
   const now = new Map<string, VoiceGuess>();
   for (const g of lines.flatMap(voiceGuessesOf)) {
     for (const key of g.keys) {
@@ -104,12 +107,12 @@ function newestGuessesOf(lines: readonly ReadReply[]) {
 
 /** Each month file's newest guesses, by its lines as `readAppended` keeps them: worked out again only when the file grew. */
 const guessesOfFile = new WeakMap<
-  readonly ReadReply[],
+  readonly ModelAnalysisResult[],
   { count: number; map: Map<string, VoiceGuess> }
 >();
 
 /** The newest stored guess of each unnamed turn key in these month files, a file's worked out again only when it grew. */
-function newestOfFiles(files: readonly (readonly ReadReply[])[]) {
+function newestOfFiles(files: readonly (readonly ModelAnalysisResult[])[]) {
   const now = new Map<string, VoiceGuess>();
   for (const lines of files) {
     const cached = guessesOfFile.get(lines);

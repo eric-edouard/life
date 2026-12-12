@@ -18,7 +18,7 @@ import { isOpenMatter } from "../../memory/matters/matter-events";
 import { readMattersSince } from "../../memory/matters/matter-index-reads";
 import { openAgentQuestions } from "../../memory/matters/matter-list";
 import { matterSituations } from "../../memory/matters/matter-situations";
-import { isRunning } from "../../memory/matters/matter-steps";
+import { isOpenAndNotDormant } from "../../memory/matters/matter-steps";
 import type { MatterView } from "../../memory/matters/matters";
 import {
   liveMatterBook,
@@ -409,7 +409,7 @@ const PROCESSING_STEPS: readonly ProcessingStep[] = [
           ),
         decisions: openAgentQuestions,
         isOpenMatter,
-        isRunning,
+        isOpenAndNotDormant,
         nextStepNow,
       });
     },

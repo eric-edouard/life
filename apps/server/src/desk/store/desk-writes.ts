@@ -135,19 +135,19 @@ export const COMPLAINTS_CURSOR = "complaints";
  * the asks read that still wait for a place (`waiting`), so one that waits never holds the scan.
  */
 const SPOKEN_AND_TOLD_ASKS_CURSOR = "spoken-asks"; // the stored key keeps its old name
-export interface SpokenAndToldAsksCursor {
+export interface SpokenAndForwardedOwnerAsksCursor {
   line: number;
   waiting: string[];
 }
-export const readSpokenAndToldAsksCursor = (
+export const readSpokenAndForwardedOwnerAsksCursor = (
   db: Database
-): SpokenAndToldAsksCursor =>
+): SpokenAndForwardedOwnerAsksCursor =>
   JSON.parse(
     readCursor(db, SPOKEN_AND_TOLD_ASKS_CURSOR) ?? '{"line":0,"waiting":[]}'
   );
-export const saveSpokenAndToldAsksCursor = (
+export const saveSpokenAndForwardedOwnerAsksCursor = (
   db: Database,
-  c: SpokenAndToldAsksCursor
+  c: SpokenAndForwardedOwnerAsksCursor
 ) => saveCursor(db, SPOKEN_AND_TOLD_ASKS_CURSOR, JSON.stringify(c));
 
 /**
@@ -182,8 +182,8 @@ function giveBack(db: Database, id: string) {
   }
   const asks = back.flatMap((e) => (e.name === ASK_TOLD ? e.event_id : []));
   if (asks.length > 0) {
-    const c = readSpokenAndToldAsksCursor(db);
-    saveSpokenAndToldAsksCursor(db, {
+    const c = readSpokenAndForwardedOwnerAsksCursor(db);
+    saveSpokenAndForwardedOwnerAsksCursor(db, {
       ...c,
       waiting: [...new Set([...c.waiting, ...asks])],
     });

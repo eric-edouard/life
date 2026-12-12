@@ -14,9 +14,8 @@ import { isDerivedRefOf } from "../refs/refs";
 import { MATTER_LOG } from "../store/memory-paths";
 import { citedOfEvent, wordsOfEvent } from "./matter-support";
 
-// A matter's events folded into `MatterNow` (#2443): the combining rule, the safe reopen and the
-// open-matter invariant, all pure; the matter log (`memory/matter-log.jsonl`) and its read; its writer is `matter-writer.ts`. The log is the
-// matters' one live store; deletion previews match its events, and matter readers use its SQLite index.
+// Fold events into MatterNow (#2443). Only matter-writer.ts writes memory/matter-log.jsonl.
+// Deletion previews match log events. Readers use the SQLite index.
 
 type Kind = MatterEvent["kind"];
 type EventOf<K extends Kind> = Extract<MatterEvent, { kind: K }>;
@@ -492,7 +491,7 @@ export const isOpenMatter = (m: Pick<MatterNow, "lifecycle" | "mergedInto">) =>
   m.lifecycle === "open" && !m.mergedInto;
 
 /** Whether `m` is still active in screening: open or closing, never closed or merged. Pure. */
-export const isActiveMatter = (
+export const isEligibleForMatterReview = (
   m: Pick<MatterNow, "lifecycle" | "mergedInto">
 ) => isOpenMatter(m) || isClosingMatter(m);
 

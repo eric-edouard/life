@@ -125,7 +125,7 @@ export const readSweepMatters = (
   ) ?? [];
 
 /** Only open matters with a do direction can pass the hand-out gate. */
-export const readHandOutCandidates = (
+export const readAutomaticAssignmentCandidates = (
   d: Deletions = deletionsNow(),
   file = MATTER_LOG
 ): MatterNow[] =>

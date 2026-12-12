@@ -7,9 +7,12 @@ import { projectOf } from "../pages/situation-parts";
 import { knownTestOf } from "../refs/ref-kinds";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as folds from "./matter-folds";
-import type { HandOutFacts, HandOutMatter } from "./matter-list";
+import type {
+  AutomaticAssignmentCandidate,
+  AutomaticAssignmentFacts,
+} from "./matter-list";
 import {
-  handOutGateOf,
+  automaticAssignmentBlockOf,
   isInScope,
   isOneOfHis,
   isParkedMatterOf,
@@ -331,15 +334,18 @@ test("a matter needs him when its next step is his decision or only his to do, u
 });
 
 // The hand-out's gates, in order. Made-up matters.
-const matterOf = (id: string, over: Partial<HandOutMatter> = {}) =>
+const matterOf = (
+  id: string,
+  over: Partial<AutomaticAssignmentCandidate> = {}
+) =>
   ({
     id,
     nextStep: { kind: "do", text: "Do it" },
     projects: [],
     steps: [{ at: "2026-11-18T09:00:00.000Z", ref: `obs_${id}` }],
     ...over,
-  }) as unknown as HandOutMatter;
-const open: HandOutFacts = {
+  }) as unknown as AutomaticAssignmentCandidate;
+const open: AutomaticAssignmentFacts = {
   agentFor: () => "agt_000000000001",
   decisions: [],
   dismissed: new Set(),
@@ -347,8 +353,8 @@ const open: HandOutFacts = {
   isHis: () => true,
   isParked: () => false,
 };
-const gate = (over: Partial<HandOutFacts>, v = matterOf("m1")) =>
-  handOutGateOf(v, { ...open, ...over });
+const gate = (over: Partial<AutomaticAssignmentFacts>, v = matterOf("m1")) =>
+  automaticAssignmentBlockOf(v, { ...open, ...over });
 
 test("a matter that passes every gate has none", () => {
   expect(gate({})).toBeNull();

@@ -33,7 +33,7 @@ import { transcripts } from "@life/server/src/memory/units/unit-words";
 import { turnRefOf } from "@life/server/src/memory/units/voice-units";
 import { llmFor } from "@life/server/src/models/llm";
 import { isPromptVersion } from "@life/server/src/models/prompt-parts";
-import type { ReadReply } from "@life/server/src/records/read-reply";
+import type { ModelAnalysisResult } from "@life/server/src/records/read-reply";
 import type { VoiceRow } from "@life/server/src/sources/voice-server/voice-server-speakers";
 import {
   isTurnNamed,
@@ -320,7 +320,7 @@ const WORD = /\S+/gu;
  * read a line). He answered a voice after a guess when it is his answer now: a guess is made only for a voice no one had
  * answered, so an answer there is since (the voice server gives no date). A failed read throws.
  */
-async function gather(lines: ReadReply[]) {
+async function gather(lines: ModelAnalysisResult[]) {
   const people = await readPeople();
   let parts = 0;
   const per = [] as {

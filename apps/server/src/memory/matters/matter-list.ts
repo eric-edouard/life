@@ -43,13 +43,13 @@ import { isOpenMatter } from "./matter-events";
 import { matterSubjectOf, readChatsOfMatters } from "./matter-filter";
 import { isOwnerHoldingOf, readOpenMatterHolders } from "./matter-folds";
 import {
-  readHandOutCandidates,
+  readAutomaticAssignmentCandidates,
   readMergedInto,
   readOpenMatters,
   resolveMatterPeople,
 } from "./matter-index-reads";
 import {
-  isRunning,
+  isOpenAndNotDormant,
   matterEndOf,
   matterFinderOf,
   matterOfSteps,
@@ -65,8 +65,7 @@ import {
 } from "./matters";
 import { moveEndToUndoOf } from "./move-ended";
 
-// The connector's reads of matters (`read_matters`, `read_matter`): the matters as `matterOf` reads them now, as data
-// (his phone app and the models read the same). Reads only.
+// Shared matter reads for the app and connector.
 
 /** The id of the project or area `query` is, by id or name; undefined when it is neither. */
 export const namedIdOf = (
@@ -81,7 +80,6 @@ export const namedIdOf = (
 type Role = "owedTo" | "waitingOn" | "with";
 const ROLES: readonly Role[] = ["owedTo", "waitingOn", "with"];
 
-/** The shared matter row for the app and connector; omit empty fields. */
 export interface MatterRow {
   areas?: string[];
   /** The earliest date among its open steps (a day); left out when none has one. */
@@ -202,15 +200,14 @@ export const isInScope = (
     (!s.noProject || of(v) === undefined);
 };
 
-/** Which matters a read lists: running (open and not dormant, or important: `isRunning`), open (the quiet ones too), or closed. */
+/** Which matters a read lists: running (open and not dormant: `isOpenAndNotDormant`), open (the quiet ones too), or closed. */
 export const MATTER_STATES = ["running", "open", "closed"] as const;
 type MatterState = (typeof MATTER_STATES)[number];
 const IS_IN_STATE: Record<MatterState, (v: MatterView) => boolean> = {
   closed: (v) => !isOpenMatter(v),
   open: (v) => isOpenMatter(v),
-  running: isRunning,
+  running: isOpenAndNotDormant,
 };
-/** A page of closed matters: this many, newest ended first. */
 export const CLOSED_PAGE = 50;
 
 /** A closed matter's place in the pages: its end's instant, then its id (ties keep their order across a page's edge). */
@@ -219,7 +216,7 @@ const closedKeyOf = (at: string | number, id = "") =>
 
 /** A matter of a parked or done project, or a quiet one, ranks after every other: a stable partition, quiet before parked. */
 const sunkOf = (isParked: (v: MatterView) => boolean) => (v: MatterView) =>
-  (isParked(v) ? 2 : 0) + (isRunning(v) ? 0 : 1);
+  (isParked(v) ? 2 : 0) + (isOpenAndNotDormant(v) ? 0 : 1);
 
 /** Filter the supplied book by state and scope, then rank open matters or page closed matters newest first. Unknown names throw; `nextBefore` continues a closed page. */
 export async function rankedMatters<R extends { book: MatterView[] }>(
@@ -332,7 +329,6 @@ export const isOneOfHis = (
   people: Pick<People, "isKnownToHim">
 ) => v.hasOwnOpenStep || knownPeopleOf(v, people).length > 0;
 
-/** A matter's people he knows (`isKnownToHim`). */
 const knownPeopleOf = (
   v: Pick<MatterView, "owedTo" | "waitingOn" | "with">,
   { isKnownToHim }: Pick<People, "isKnownToHim">
@@ -350,8 +346,7 @@ export const isParkedMatterOf = (truth: Pick<People["truth"], "projects">) => {
 
 const ids = (list: readonly { id: string }[]) => new Set(list.map((v) => v.id));
 
-/** Why a running matter is not handed out, the first gate it fails, in this order (`handOutGateOf`). */
-export type HandOutGate =
+export type AutomaticAssignmentBlock =
   | "not_do"
   | "project_parked"
   | "out"
@@ -363,17 +358,19 @@ export type HandOutGate =
   | "not_his"
   | "no_agent";
 
-/** A matter as the hand-out reads it: what the gates read, its projects and its steps (id and instant). */
-export type HandOutMatter = Pick<MatterView, "id" | "nextStep" | "projects"> & {
+export type AutomaticAssignmentCandidate = Pick<
+  MatterView,
+  "id" | "nextStep" | "projects"
+> & {
   steps: readonly { at: string; ref: string }[];
 };
 
-/** What `handOutGateOf` reads besides the matter, all as data (by the matter's id, or `isHeld`: the hold that holds it, `isHeldOf`; `agentFor`: the agent that takes it, `agentForMatterOf`, absent for the new matter check, which waits on none). */
-export interface HandOutFacts {
-  agentFor?: (v: HandOutMatter) => string | undefined;
+/** What `automaticAssignmentBlockOf` reads besides the matter, all as data (by the matter's id, or `isHeld`: the hold that holds it, `isHeldOf`; `agentFor`: the agent that takes it, `agentForMatterOf`, absent for the new matter check, which waits on none). */
+export interface AutomaticAssignmentFacts {
+  agentFor?: (v: AutomaticAssignmentCandidate) => string | undefined;
   decisions: Parameters<typeof nextStepNow>[1];
   dismissed: ReadonlySet<string>;
-  isHeld: (v: HandOutMatter) => AgentHold | undefined;
+  isHeld: (v: AutomaticAssignmentCandidate) => AgentHold | undefined;
   isHis: (id: string) => boolean;
   /** Whether the matter's your move card is hidden, every step he owes on it on its page only (`isMoveHiddenOf`; absent or no reading: no). */
   isMoveHidden?: (id: string) => boolean;
@@ -387,10 +384,10 @@ export interface HandOutFacts {
 }
 
 /** The first failing hand-out gate, shared with Start and coverage. The ordered checks below are authoritative; null means every gate passed. */
-export function handOutGateOf(
-  v: HandOutMatter,
-  f: HandOutFacts
-): HandOutGate | null {
+export function automaticAssignmentBlockOf(
+  v: AutomaticAssignmentCandidate,
+  f: AutomaticAssignmentFacts
+): AutomaticAssignmentBlock | null {
   if (nextStepNow(v, f.decisions)?.kind !== "do") {
     return "not_do";
   }
@@ -504,13 +501,15 @@ export const agentForMatterOf = (
 };
 
 /** Rank indexed hand-out candidates and compute the shared gates; assignment holds remain the desk's. A caller may supply an already-read book. */
-export async function readHandOutMatters(
+export async function readMattersForAutomaticAssignment(
   read: (
     people: People,
     today: string
   ) => Promise<{ book: MatterView[] }> = async (people, today) => ({
     book: matterBookOf(
-      readHandOutCandidates().map((m) => resolveMatterPeople(m, people.refOf)),
+      readAutomaticAssignmentCandidates().map((m) =>
+        resolveMatterPeople(m, people.refOf)
+      ),
       await readMatterRecords(people),
       today,
       matterOverridesNow(clock())
@@ -524,7 +523,7 @@ export async function readHandOutMatters(
   const his = ids(ranked.filter((v) => isOneOfHis(v, people)));
   const parked = ids(ranked.filter(isParked));
   const stored = readGateMatters(deletionsNow(), people.refOf, MATTER_LOG, {
-    storedMatters: readHandOutCandidates(),
+    storedMatters: readAutomaticAssignmentCandidates(),
   });
   const byId = new Map(stored.map((m) => [m.id, m]));
   const live = instructionsNow();
@@ -668,14 +667,14 @@ export const ownerHeldIdsOf = (
 
 export function newMatterOffersOf(
   c: MoveGate & {
-    decisions: HandOutFacts["decisions"];
+    decisions: AutomaticAssignmentFacts["decisions"];
     dismissed: ReadonlySet<string>;
     heldByAgents: readonly AgentHold[] | null;
     isForHandOut: (matter: string) => boolean;
     isOwnerHolding?: (matter: string) => boolean;
     isParked: (matter: string) => boolean;
     isWaiting?: (matter: string) => boolean;
-    matters: readonly (HandOutMatter &
+    matters: readonly (AutomaticAssignmentCandidate &
       Pick<MatterView, "goal" | "lifecycle" | "newestOpenStep" | "status"> & {
         important?: boolean;
         openSteps?: Parameters<
@@ -707,8 +706,8 @@ export function newMatterOffersOf(
         v.status !== "stuck" &&
         v.goal &&
         next &&
-        isRunning(v) &&
-        handOutGateOf(v, facts) === null &&
+        isOpenAndNotDormant(v) &&
+        automaticAssignmentBlockOf(v, facts) === null &&
         !c.isForHandOut(v.id)
         ? [[v.id, { lastDay, next }] as const]
         : [];

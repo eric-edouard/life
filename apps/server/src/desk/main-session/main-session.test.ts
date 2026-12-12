@@ -59,8 +59,8 @@ import { askMainSession, keepMainSession } from "./main-session";
 import { SETUP_INTERVIEW } from "./main-session-prompt";
 import { COULD_NOT_FINISH } from "./main-turn-limit";
 import {
-  readToldAsk,
-  receiveSpokenAndToldAsks,
+  readForwardedOwnerAsk,
+  receiveSpokenAndForwardedOwnerAsks,
 } from "./spoken-and-told-ask-intake";
 
 // The main session (Ask Life, slice 1): registered on his first words, one desk turn per ask on a session the runtime
@@ -518,14 +518,18 @@ test("on his words the main session acts through its door: each act's `said` mus
   // His words reach the agent through the spoken-ask intake, as he said them, on its own assignment, never by meaning.
   const told = readLedger().find((a) => a.after.to === own);
   expect(told?.instruction?.quote).toBe("book the dentist");
-  await receiveSpokenAndToldAsks(t.desk);
-  expect(readToldAsk(t.desk, { id: own }, told?.id ?? "")).toMatchObject({
+  await receiveSpokenAndForwardedOwnerAsks(t.desk);
+  expect(
+    readForwardedOwnerAsk(t.desk, { id: own }, told?.id ?? "")
+  ).toMatchObject({
     at: told?.instruction?.at ?? "",
     words: "book the dentist",
   });
   // Regression case `told-ask-carries-screen`: his "it" was what his screen showed, which the agent never saw.
   const screen = { open: "unit_test_mail", title: "A made-up valuation mail" };
-  const entry = Number(readToldAsk(t.desk, { id: own }, told?.id ?? "").entry);
+  const entry = Number(
+    readForwardedOwnerAsk(t.desk, { id: own }, told?.id ?? "").entry
+  );
   seeding(t.desk.db).run("update thread_entry set screen = ? where id = ?", [
     JSON.stringify(screen),
     entry,
@@ -534,7 +538,9 @@ test("on his words the main session acts through its door: each act's `said` mus
     JSON.stringify({ open: "unit_other" }),
     entry,
   ]);
-  expect(readToldAsk(t.desk, { id: own }, told?.id ?? "")).toMatchObject({
+  expect(
+    readForwardedOwnerAsk(t.desk, { id: own }, told?.id ?? "")
+  ).toMatchObject({
     screen,
   });
   // The card is his own (`owner`): his answer wakes no agent.

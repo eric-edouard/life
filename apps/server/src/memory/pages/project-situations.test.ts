@@ -3,7 +3,7 @@ import { rm } from "node:fs/promises";
 import { writeJson } from "../../core/files";
 import { promptNameOf } from "../../models/prompt-parts";
 import { isOpenMatter } from "../matters/matter-events";
-import { isRunning } from "../matters/matter-steps";
+import { isOpenAndNotDormant } from "../matters/matter-steps";
 import type { MatterView } from "../matters/matters";
 import { nextStepNow } from "../matters/matters";
 import type { People } from "../people/read-people";
@@ -19,7 +19,7 @@ import {
   readProjectSituationNow,
 } from "./situation-parts";
 
-const RULES = { isOpenMatter, isRunning, nextStepNow };
+const RULES = { isOpenMatter, isOpenAndNotDormant, nextStepNow };
 
 const ID = "test-harbor";
 const S1 = "obs_aaaaaaaaaaaa";

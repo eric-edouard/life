@@ -4,7 +4,7 @@ import { readChangeStamp } from "../../core/file-stamp";
 import { CONVERSATION_ENDS_AFTER } from "../../core/quiet";
 import { redact } from "../../core/redact";
 import { isPromptFamily } from "../../models/prompt-parts";
-import type { ReadReply } from "../../records/read-reply";
+import type { ModelAnalysisResult } from "../../records/read-reply";
 import { SUMMARY_READ } from "../../records/read-reply";
 import { readSpokenTurns } from "../../sources/voice-server/voice-server-conversations";
 import {
@@ -50,7 +50,7 @@ const SEEN_WITHIN = 7 * DAY;
 export const maxWordsOf = (chars: number) =>
   Math.max(300, Math.round((chars / 15_000) * 200));
 
-type SummaryLine = Extract<ReadReply, { read: typeof SUMMARY_READ }>;
+type SummaryLine = Extract<ModelAnalysisResult, { read: typeof SUMMARY_READ }>;
 const { prompt: PROMPT } = READS.conversation_summary;
 
 const Subject = z.object({ label: z.string().min(1), line: z.int().min(0) });

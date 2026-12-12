@@ -52,7 +52,7 @@ import {
   matterEndOutcomeOf,
 } from "./close-over-matter-assignments";
 import { pollMessages, readPeopleOnce } from "./desk-polls";
-import { handOutNext } from "./hand-out-tick";
+import { assignNextMatters } from "./hand-out-tick";
 
 /** The by-id matter read these tests spy on. */
 const READ_BY_ID = "readMatterById";
@@ -647,7 +647,7 @@ test("merged-aliases-keep-one-assignment: owner-started alias beats a direct des
   });
   let reads = 0;
   expect(
-    await handOutNext(desk, () => {
+    await assignNextMatters(desk, () => {
       reads += 1;
       return Promise.resolve(handOutBookOf(MERGE_TARGET, at));
     })
@@ -658,7 +658,7 @@ test("merged-aliases-keep-one-assignment: owner-started alias beats a direct des
   spies.push(spyOn(wakeReads, "leasedAssignmentOf").mockReturnValue(undefined));
   setSystemTime(new Date(clock().getTime() + 11 * MIN));
   expect(
-    await handOutNext(desk, async () => handOutBookOf(MERGE_TARGET, at))
+    await assignNextMatters(desk, async () => handOutBookOf(MERGE_TARGET, at))
   ).toHaveLength(1);
 });
 
@@ -685,7 +685,7 @@ for (const chained of [false, true]) {
       expect(matterWorkOf(desk.db, MATTER_A)?.lease).toBe("idle");
       expect(leasedAssignmentOf(desk.db, id)?.id).toBe(first);
       expect(
-        await handOutNext(desk, async () =>
+        await assignNextMatters(desk, async () =>
           handOutBookOf(id, clock().toISOString())
         )
       ).toEqual([]);
@@ -695,7 +695,7 @@ for (const chained of [false, true]) {
       );
       setSystemTime(new Date(clock().getTime() + 11 * MIN));
       expect(
-        await handOutNext(desk, async () =>
+        await assignNextMatters(desk, async () =>
           handOutBookOf(id, clock().toISOString())
         )
       ).toHaveLength(1);

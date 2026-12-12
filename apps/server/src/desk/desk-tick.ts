@@ -31,12 +31,15 @@ import { recordArrivalHome } from "./decisions/later-home";
 import { tellLiveLifeWork } from "./main-session/life-work-live";
 import { applyThreadDeletions } from "./main-session/main-questions";
 import { compactMainSession } from "./main-session/main-session";
-import { receiveSpokenAndToldAsks } from "./main-session/spoken-and-told-ask-intake";
+import { receiveSpokenAndForwardedOwnerAsks } from "./main-session/spoken-and-told-ask-intake";
 import {
   applyAgentChanges,
   followRuntimeSettings,
 } from "./moves/agent-changes";
-import { advanceMoves, writeRuntimeBlocks } from "./moves/agent-moves";
+import {
+  advanceReassignmentsAndRuntimeSwitches,
+  writeRuntimeBlocks,
+} from "./moves/agent-moves";
 import { takeBackMainIfLeft } from "./moves/continue-on-mac";
 import type { Desk } from "./store/desk-writes";
 import { pollT3Threads } from "./t3/t3-thread";
@@ -51,8 +54,8 @@ import {
 import type { ReadPeople } from "./wakes/event-queue";
 import { pollHandBacks } from "./wakes/hand-back";
 import {
-  endAgentsWithoutDecision,
-  handOutNext,
+  assignNextMatters,
+  closeOverdueAutomaticAssignments,
   openIntentions,
 } from "./wakes/hand-out-tick";
 import { steerRunningTurns } from "./wakes/steer-running-turns";
@@ -170,11 +173,11 @@ export async function runPhases(
 /**
  * The desk's tick, its phases in order (`runPhases`: a failing phase is logged and the rest run):
  * 1. his word about his agents (`applyAgentChanges`, a guard: his Stop before any wake), a changed runtime setting of a
- *    standing role (`followRuntimeSettings`), and each move one step on (`advanceMoves`);
+ *    standing role (`followRuntimeSettings`), and each move one step on (`advanceReassignmentsAndRuntimeSwitches`);
  * 2. the standing main session and caretaker (`standUp`), the main session taken back from his Mac, and compacted;
  * 3. his complaints and paused imports for the caretaker, and his spoken asks for the main session (before the
  *    hand-out may take the last place);
- * 4. his intentions (`openIntentions`), then the hand-out (`handOutNext`: at most one start, a look every 10 minutes);
+ * 4. his intentions (`openIntentions`), then the hand-out (`assignNextMatters`: at most one start, a look every 10 minutes);
  * 5. his deleted thread entries blanked, and, when the poll is due, the ask files swept;
  * 6. his Undo (`stopWithdrawn`, a guard: what he took back is never queued nor woken), his answers (`pollAnswers`)
  *    and hand-backs (`pollHandBacks`), the turns that never began (`endUnbegunTurns`), and what came for the running
@@ -194,7 +197,11 @@ export const TICK_PHASES: readonly TickPhase[] = [
     name: "runtime_settings",
     run: followRuntimeSettings,
   },
-  { after: ["agent_changes"], name: "moves", run: advanceMoves },
+  {
+    after: ["agent_changes"],
+    name: "moves",
+    run: advanceReassignmentsAndRuntimeSwitches,
+  },
   {
     after: ["agent_changes"],
     name: "stand_up",
@@ -213,12 +220,16 @@ export const TICK_PHASES: readonly TickPhase[] = [
   },
   { after: ["stand_up"], name: "complaints", run: receiveComplaints },
   { after: ["stand_up"], name: "paused_imports", run: receivePausedImports },
-  { after: ["stand_up"], name: "spoken_asks", run: receiveSpokenAndToldAsks },
+  {
+    after: ["stand_up"],
+    name: "spoken_asks",
+    run: receiveSpokenAndForwardedOwnerAsks,
+  },
   { after: [], name: "intentions", run: openIntentions },
   {
     after: ["complaints", "paused_imports", "spoken_asks", "intentions"],
     name: "hand_out",
-    run: (desk) => handOutNext(desk),
+    run: (desk) => assignNextMatters(desk),
   },
   {
     after: [],
@@ -304,7 +315,7 @@ export const TICK_PHASES: readonly TickPhase[] = [
     after: [],
     isPoll: true,
     name: "without_decision",
-    run: endAgentsWithoutDecision,
+    run: closeOverdueAutomaticAssignments,
   },
   { after: ["wake_due"], isPoll: true, name: "lost_turns", run: endLostTurns },
   // What the polls brought for a running turn reaches it this tick.

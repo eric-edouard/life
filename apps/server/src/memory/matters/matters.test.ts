@@ -17,7 +17,11 @@ import { CORRECTIONS, MATTER_LOG } from "../store/memory-paths";
 import { matterGateOf, sourceVersionsOfMatter } from "./matter-delivery";
 import { projectMatterLog } from "./matter-events";
 import type { MatterRecords, MatterStepNow } from "./matter-steps";
-import { isRunning, matterEndOf, matterOfSteps } from "./matter-steps";
+import {
+  isOpenAndNotDormant,
+  matterEndOf,
+  matterOfSteps,
+} from "./matter-steps";
 import { appendMatterEvent } from "./matter-writer";
 import {
   liveMatterBook,
@@ -354,7 +358,7 @@ describe("matterBookOf", () => {
       "2027-02-01"
     );
     expect(dormant?.status).toBe("dormant");
-    expect(dormant && isRunning(dormant)).toBe(false);
+    expect(dormant && isOpenAndNotDormant(dormant)).toBe(false);
   });
 
   test("synthetic msg: steps render in threadPlanOf instead of returning an empty thread", () => {
