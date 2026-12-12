@@ -1,4 +1,7 @@
-import { describe, expect, it } from "bun:test";
+import { describe, expect, it, spyOn } from "bun:test";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { captureOf, Reporting } from "./developer-reporting";
 
 const id = crypto.randomUUID();
@@ -51,5 +54,65 @@ describe("developer reporting", (): void => {
         ],
       ])
     );
+  });
+});
+
+const readSender = async (
+  dir: string
+): Promise<typeof import("./developer-reporting")> => {
+  await Bun.build({
+    entrypoints: [join(import.meta.dir, "developer-reporting.ts")],
+    target: "bun",
+    outdir: dir,
+    define: Object.fromEntries([
+      ["LIFE_POSTHOG_PROJECT", '"phc_fixture"'],
+      ["Bun.env.NODE_ENV", '"production"'],
+      ["process.env.LIFE_NOW", '""'],
+      ["process.env.LIFE_REPLAY_CLOCK", '""'],
+    ]),
+  });
+  return import(join(dir, "developer-reporting.js"));
+};
+
+const reportAcrossRevocation = async (dir: string): Promise<void> => {
+  const sender = await readSender(dir);
+  const settings = join(dir, "settings.json");
+  await Bun.write(
+    settings,
+    JSON.stringify({ reporting: usage, privateText: "secret" })
+  );
+  sender.reportToDeveloper(dir, "life_asked", start);
+  await sender.drainReporting();
+  await Bun.write(settings, "{}");
+  sender.reportToDeveloper(dir, "life_asked", start + 1);
+  await sender.drainReporting();
+};
+
+describe("release reporting", (): void => {
+  it("the EU sender absorbs offline failures and rereads consent after revocation", async (): Promise<void> => {
+    const dir = await mkdtemp(join(tmpdir(), "reporting-"));
+    const offline = spyOn(globalThis, "fetch").mockRejectedValue(
+      new Error("offline")
+    );
+    try {
+      await reportAcrossRevocation(dir);
+      expect(offline.mock.calls).toStrictEqual([
+        [
+          "https://eu.i.posthog.com/i/v0/e/",
+          expect.objectContaining({
+            redirect: "error",
+            credentials: "omit",
+            method: "POST",
+            body: JSON.stringify({
+              ...captureOf(usage, "life_asked", start),
+              ...Object.fromEntries([["api_key", "phc_fixture"]]),
+            }),
+          }),
+        ],
+      ]);
+    } finally {
+      offline.mockRestore();
+      await rm(dir, { force: true, recursive: true });
+    }
   });
 });

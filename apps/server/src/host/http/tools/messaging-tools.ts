@@ -165,6 +165,11 @@ interface ModelReads {
   translate: TranslateDeps;
 }
 
+const isAsked = (
+  sources: readonly string[] | null | undefined,
+  source: string
+): boolean => !sources || sources.includes(source);
+
 /** The Messaging tools over `deps` (his live sources by default); `key`, the chat file key (a test's); `model`, the reads that call a model. */
 export function messagingToolsOf(
   deps: ChatReadDeps = chatReadDepsNow,
@@ -407,9 +412,7 @@ export function messagingToolsOf(
         }
         const rows = new Map(
           searchHeads.rows.flatMap((r) =>
-            r.ref && (!sources || sources.includes(r.source))
-              ? [[r.ref, r] as const]
-              : []
+            r.ref && isAsked(sources, r.source) ? [[r.ref, r] as const] : []
           )
         );
         const headOf = (ref: string, source: string, name: string) => {
@@ -424,7 +427,7 @@ export function messagingToolsOf(
         };
         const found = searchChatIndex(
           q,
-          fold.sources.filter((s) => !sources || sources.includes(s.name)),
+          fold.sources.filter((s) => isAsked(sources, s.name)),
           fold.deletions,
           {
             ...(before ? { before: decode(before, ChatSearchCursor) } : {}),
