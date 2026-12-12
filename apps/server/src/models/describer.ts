@@ -1,5 +1,4 @@
 import { join } from "node:path";
-import { z } from "zod";
 import { cliEnv } from "../core/cli-env";
 import { MIN } from "../core/clock";
 import type { Pin } from "../core/pinned";
@@ -33,14 +32,8 @@ const URL_BASE = `http://127.0.0.1:${PORT}`;
 const START_TIMEOUT = 5 * MIN;
 
 /** One JPEG described through the model entry, using only the local vision transport. */
-export const describeAt = async (
-  url: string,
-  image: Uint8Array,
-  prompt: string
-) =>
-  z
-    .string()
-    .parse(await askOnce({ kind: "local-photo", url, input: image, prompt }));
+export const describeAt = (url: string, image: Uint8Array, prompt: string) =>
+  askOnce({ kind: "local-photo", url, input: image, prompt });
 
 const isUp = () =>
   fetch(`${URL_BASE}/health`).then(

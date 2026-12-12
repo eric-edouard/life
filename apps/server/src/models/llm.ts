@@ -208,7 +208,7 @@ export const hasQuota = (engine?: Engine) =>
  * not, is one `model.run` line, with what it read (`reads`, by source: a call that names none is refused before it is
  * made) and, through a router, what each router it tried took (`spentByRouter`: dollars, tokens, whether every try was priced).
  */
-export function askOnce(opts: LocalPhotoCall): Promise<unknown>;
+export function askOnce(opts: LocalPhotoCall): Promise<string>;
 export function askOnce(
   opts: AskOnceOptions,
   retried?: boolean

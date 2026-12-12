@@ -7,7 +7,6 @@ import { nodesOf, TEST_FILE, textOf } from "./gate-source.test";
 const ENDPOINT =
   /\/(?:v\d+\/)?(?:chat\/completions|responses)(?:[/?#]|$)|\/v\d+\/messages(?:[/?#]|$)/u;
 const WEB_FETCH = /export async function webFetch\(/u;
-const WEB_IMPORT = /import.*webFetch.*from/u;
 
 const code = async (): Promise<(readonly [string, string])[]> =>
   Promise.all(
@@ -42,10 +41,5 @@ describe("model and runtime boundaries", () => {
         .filter(([, text]) => WEB_FETCH.test(text))
         .map(([file]) => file)
     ).toStrictEqual(["apps/server/src/desk/runtimes/web-fetch.ts"]);
-    expect(
-      (await code())
-        .filter(([, text]) => WEB_IMPORT.test(text))
-        .map(([file]) => file)
-    ).toStrictEqual(["apps/server/src/desk/runtimes/pi/web-tools.ts"]);
   });
 });

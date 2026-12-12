@@ -19,6 +19,7 @@ import * as readPeopleModule from "../memory/people/read-people";
 import { inputsOf, isDue } from "../memory/runs/run";
 // biome-ignore lint/performance/noNamespaceImport: test spies on OWN_WRITING table
 import * as sources from "../memory/units/sources";
+import type { AskOnceOptions } from "../models/model-call";
 import type { SourceEvent } from "../records/source";
 import type { Unit } from "../records/unit";
 import { apply } from "../sources/voice-server/voice-server-feed";
@@ -512,7 +513,9 @@ test("personas-due-same-with-cursor: each night the people asked through the cur
   const models = await import("../models/llm");
   let isWriting = false;
   const asked: string[] = [];
-  const askSpy = spyOn(models, "askOnce").mockImplementation((opts) => {
+  const textCalls: { askOnce: (opts: AskOnceOptions) => Promise<unknown> } =
+    models;
+  const askSpy = spyOn(textCalls, "askOnce").mockImplementation((opts) => {
     const input = opts.input as { days: { lines: string[] }[]; person: string };
     asked.push(input.person);
     const text = input.days[0]?.lines[0]?.split(": ").slice(1).join(": ") ?? "";

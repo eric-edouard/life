@@ -3,7 +3,6 @@
 // refusal's words, the phone's shared copy, settings defaults, CLI command names and the voice server's routes. A key
 // whose value changed or that is gone fails unless `approved-drift.json` lists it (`{key, before, after, ruling}`);
 // added keys pass. An approved line HEAD no longer matches fails too, so each batch deletes its line as its fix lands.
-// Matter eval bars and live observer selector were refreshed in Wave 2-B; eval scripts stay scanned.
 // Written once: `LIFE_WRITE_BEHAVIOUR_BASELINE=0d69a96ff bun test scripts/gates/behaviour-baseline.test.ts`.
 import { describe, expect, it, test } from "bun:test";
 import { readFileSync, writeFileSync } from "node:fs";
