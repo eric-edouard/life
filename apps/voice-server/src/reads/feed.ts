@@ -36,11 +36,7 @@ import {
   voicedIn,
   voiceId,
 } from "../store/index";
-import {
-  personOf,
-  shownWords,
-  loadTurns as transcriptOf,
-} from "../transcribe/index";
+import { loadTurns, personOf, shownWords } from "../transcribe/index";
 
 // A cursor: the last seq read, then `.` and the seq a whole pull began at when the reader started from
 // nothing. Every row such a reader holds was rendered after that seq, so renames up to it re-send nothing.
@@ -108,7 +104,7 @@ export function feed(
   const voiced = voicedIn(db, renamed("assignment"), renamed("person"));
   const conversationRefs = [...new Set([...refs("conversation"), ...voiced])];
   const conversationRows = loadConversations(db, conversationRefs);
-  const turnRows = loadTurns(db, refs("turn"), voiced, ownerPersonId);
+  const turnRows = loadFeedTurns(db, refs("turn"), voiced, ownerPersonId);
   const chapterRows = loadChapters(db, refs("chapter"), voiced, (id) =>
     rendererFor(db, id)
   );
@@ -275,7 +271,7 @@ const minOf = (xs: number[]) =>
 const maxOf = (xs: number[]) =>
   xs.reduce((a, b) => Math.max(a, b), Number.NEGATIVE_INFINITY);
 
-function loadTurns(
+function loadFeedTurns(
   db: Db,
   refs: string[],
   conversationIds: string[],
@@ -343,7 +339,7 @@ function namesIn(db: Db, ids: (string | null)[]) {
   return new Map(
     unique.map((id) => {
       const voices = new Map<string, string>();
-      const loaded = transcriptOf(db, id);
+      const loaded = loadTurns(db, id);
       for (const t of loaded?.turns ?? []) {
         if (!t.person) {
           voices.set(voiceId(t.ref.jobId, t.speakerLabel), t.speaker);

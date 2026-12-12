@@ -13,7 +13,7 @@ import { readPeople } from "../people/read-people";
 import { paymentWordsOf, placedOn } from "../reads/payments";
 import { dayNow } from "../time/zone-store";
 import { callSpanOf } from "../units/call-line";
-import { findMessage } from "../units/message-by-id";
+import { readMessageById } from "../units/message-by-id";
 import { readFiles, showFiles } from "../units/read-files";
 import { chatOpenUrlOf, kindOf, sourceOf } from "../units/sources";
 import { asData } from "../units/unit-lines";
@@ -183,7 +183,7 @@ function citedLineOf(
   if (kindOf(channel) === "voice") {
     return quoted("voice");
   }
-  const found = findMessage({ message: ref, source: channel });
+  const found = readMessageById({ message: ref, source: channel });
   if (!found.found || found.kind !== "message") {
     return quoted("quote");
   }

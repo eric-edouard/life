@@ -268,7 +268,7 @@ struct PairingCard: View {
             Button(PhoneCopy.cancel) { offer.cancel() }.buttonStyle(.pill(.quiet)).accessibilityIdentifier(
                 AID.pairCancel)
         case .done where isAllKept:
-            Button(PhoneCopy.done) { life.pairOffer = nil }.buttonStyle(.pill(.filled)).accessibilityIdentifier(
+            Button(GlanceCopy.done) { life.pairOffer = nil }.buttonStyle(.pill(.filled)).accessibilityIdentifier(
                 AID.pairDone)
         case .done:
             Button(PhoneCopy.tryAgain) { offer.start(life: life, sync: sync, onboarding: onboarding) }

@@ -18,9 +18,9 @@ struct SentLine: View {
             case .sent(let canUndo, let until):
                 HStack(spacing: Metrics.Spacing.xs) {
                     Glyph(.tick, size: 13).foregroundStyle(Palette.ok)
-                    Text(to.map { "Sent to \($0)" } ?? "Sent").font(.line).foregroundStyle(Palette.muted)
+                    Text(to.map { "Sent to \($0)" } ?? GlanceCopy.sent).font(.line).foregroundStyle(Palette.muted)
                     if canUndo {
-                        Button(until.map { "Undo until \($0)" } ?? "Undo", action: undo).font(.lineStrong)
+                        Button(until.map { "Undo until \($0)" } ?? GlanceCopy.undo, action: undo).font(.lineStrong)
                             .foregroundStyle(Palette.fg).identified(undoID)
                     }
                 }

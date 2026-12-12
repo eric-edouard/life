@@ -3,12 +3,11 @@ import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { repoFiles } from "@life/server/src/core/git";
 import { LIFE_CODE_DIR } from "@life/server/src/core/paths";
-import { Glob } from "bun";
+import { Glob, YAML } from "bun";
 import { packageManager } from "../../package.json" with { type: "json" };
-
 import { readCode } from "./gate-source.test";
 
-const BUN_OVERRIDE = /^\s*bun-version(?:-file)?:/mu;
+const BUN_OVERRIDE = /"bun-(?:version(?:-file)?|download-url)":/u;
 const BUN_PIN = /^bun@\d+\.\d+\.\d+$/u;
 
 const ARGV_EXEMPT = new Set([
@@ -201,7 +200,8 @@ const missingScriptRefs = (text: string): string[] =>
 describe("script-helpers 3", () => {
   it("release jobs inherit the pinned Bun version from package.json", () => {
     expect(packageManager).toMatch(BUN_PIN);
-    expect(readCode(".github/workflows/release.yml")).not.toMatch(BUN_OVERRIDE);
+    const workflow = YAML.parse(readCode(".github/workflows/release.yml"));
+    expect(JSON.stringify(workflow)).not.toMatch(BUN_OVERRIDE);
   });
 
   it("workflow-scripts-run: current workflows execute with fake hooks and active script references resolve", async () => {

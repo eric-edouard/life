@@ -9,7 +9,7 @@ import {
 import { deleteFromMemory } from "../corrections/delete-from-memory";
 import { openById } from "../reads/open-by-id";
 import { LOCK } from "../store/memory-lock";
-import { findMessage } from "./message-by-id";
+import { readMessageById } from "./message-by-id";
 import { hasReader, sourceOf } from "./sources";
 
 for (const [name, fixtureOf] of [
@@ -48,7 +48,7 @@ for (const [name, fixtureOf] of [
         last: fixture.reaction.at,
       });
       expect(
-        findMessage({ message: fixture.reaction.id, source: name }).found
+        readMessageById({ message: fixture.reaction.id, source: name }).found
       ).toBe(true);
       expect(
         String(
@@ -74,10 +74,10 @@ for (const [name, fixtureOf] of [
         noAddOns
       );
       expect(
-        findMessage({ message: fixture.reaction.id, source: name }).found
+        readMessageById({ message: fixture.reaction.id, source: name }).found
       ).toBe(false);
       expect(
-        findMessage({ message: fixture.target.id, source: name }).found
+        readMessageById({ message: fixture.target.id, source: name }).found
       ).toBe(true);
     } finally {
       releasePath(LOCK, owner);

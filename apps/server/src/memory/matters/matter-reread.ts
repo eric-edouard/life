@@ -13,7 +13,7 @@ import { readPeople } from "../people/read-people";
 import { findIndexedObservation, findUnit } from "../reads/find-refs";
 import { readFetch } from "../reads/words";
 import { parseRef } from "../refs/refs";
-import { findMessage } from "../units/message-by-id";
+import { readMessageById } from "../units/message-by-id";
 import { kindOf } from "../units/sources";
 import { unitLines } from "../units/unit-lines";
 import { spokenLines } from "../units/unit-words";
@@ -173,9 +173,9 @@ async function readSourceNow({
     return ep ? episodeRead(ep) : undefined;
   }
   // Parse ref before voice-turn fallback so mail refs with colons are never read as voice turns (`mail-source-read-as-voice-turn`).
-  const parsed = parseRef(ref);
-  if (!("error" in parsed)) {
-    const found = parsed.kind === "message" ? findMessage(parsed) : undefined;
+  const key = parseRef(ref);
+  if (!("error" in key)) {
+    const found = key.kind === "message" ? readMessageById(key) : undefined;
     return found?.found === true && found.kind === "message"
       ? { text: found.event.text }
       : undefined;

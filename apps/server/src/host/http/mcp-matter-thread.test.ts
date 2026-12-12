@@ -87,7 +87,7 @@ test("a matter's thread: the lines its facts cite, its moments with their paymen
       partyOf: madeUpPartyOf,
       resolve: (h: string) => (h === GRAN_PHONE ? "person:gran" : null),
     } as never),
-    spyOn(refs, "findMessage").mockImplementation(({ message: id }) =>
+    spyOn(refs, "readMessageById").mockImplementation(({ message: id }) =>
       events[id]
         ? ({ event: events[id], found: true, kind: "message" } as never)
         : { found: false, why: "gone" }

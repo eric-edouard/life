@@ -60,7 +60,7 @@ struct ReplaceSheet: View {
 
     private var title: String {
         switch phase {
-        case .asking: "Replace"
+        case .asking: PhoneCopy.replace
         case .replacing: "Replacing"
         case .refused: "Not replaced"
         case .unreachable: GlanceCopy.outOfReach
@@ -109,7 +109,7 @@ struct ReplaceSheet: View {
     @ViewBuilder private var buttons: some View {
         switch phase {
         case .asking:
-            Button("Replace") { Task { await replace() } }.buttonStyle(.pill(.filled))
+            Button(PhoneCopy.replace) { Task { await replace() } }.buttonStyle(.pill(.filled))
                 .accessibilityIdentifier("pendant.replace.confirm")
             Button(PhoneCopy.cancel) { dismiss() }.buttonStyle(.pill(.quiet))
         case .replacing:

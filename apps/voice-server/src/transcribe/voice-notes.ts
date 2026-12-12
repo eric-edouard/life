@@ -31,9 +31,13 @@ export interface Words {
   text: string;
   words: ReturnType<typeof timedWords>;
 }
-export type Said = Words | { invalid: boolean; message: string };
+/** A voice note heard: its words (`voice-note words` in the glossary) or why it was not given now. */
+export type VoiceNoteHearing = Words | { invalid: boolean; message: string };
 type Hearing = typeof voiceNoteHearings.$inferSelect;
-const busy = (message: string): Said => ({ invalid: false, message });
+const busy = (message: string): VoiceNoteHearing => ({
+  invalid: false,
+  message,
+});
 // Life waits 180 s for the words, most of it for the speech service: a Scribe slot now, or busy.
 const SLOT_WAIT_MS = 0;
 
@@ -78,7 +82,9 @@ export function voiceNoteHearing({
   };
 
   /** A note asked before: its words, or busy while its send is under way; none when new, or heard before word times were kept. */
-  const replayOf = (claimed: Hearing | undefined): Said | undefined => {
+  const replayOf = (
+    claimed: Hearing | undefined
+  ): VoiceNoteHearing | undefined => {
     if (!claimed) {
       return;
     }
@@ -123,7 +129,7 @@ export function voiceNoteHearing({
       seconds: number;
       signal: AbortSignal;
     }
-  ): Promise<Said> {
+  ): Promise<VoiceNoteHearing> {
     const said = await hearFirst({ config, db }, bytes, seconds, {
       at: new Date(at),
       priority: "ordinary",
@@ -189,7 +195,7 @@ export function voiceNoteHearing({
   return async (
     bytes: Uint8Array,
     ask: { at: string; key: string; seconds: number; signal: AbortSignal }
-  ): Promise<Said> => {
+  ): Promise<VoiceNoteHearing> => {
     const stored = readHeardNote(db, ask.key);
     return (
       replayOf(stored) ?? (await hearNote(bytes, { ...ask, again: stored }))

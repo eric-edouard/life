@@ -24,7 +24,7 @@ import { readObservationSource } from "../../memory/reads/read-appointments";
 import { withPayeeAccountsOf } from "../../memory/reads/your-move";
 import { askDeepLinkOf } from "../../memory/refs/refs";
 import { readEventZone, zoneNow } from "../../memory/time/zone-store";
-import { findMessage } from "../../memory/units/message-by-id";
+import { readMessageById } from "../../memory/units/message-by-id";
 import { readFiles, showFiles } from "../../memory/units/read-files";
 import { monthBudgetOf } from "../outputs/spending";
 import { withDecisionChatFiles } from "./decision-chat-files";
@@ -183,7 +183,7 @@ export async function readInbox(
 function readStepSourceText(step: string) {
   const source = readObservationSource(step);
   const found =
-    source && findMessage({ message: source.ref, source: source.channel });
+    source && readMessageById({ message: source.ref, source: source.channel });
   return found?.found
     ? showFiles([found.event], readFiles())[0]?.text
     : undefined;

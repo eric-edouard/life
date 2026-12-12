@@ -52,7 +52,7 @@ const ADD_ON_ENTRIES = Object.entries(PERSONAL_ADD_ONS);
 const ADD_ON_NAMES = ADD_ON_ENTRIES.map(([key]) => key).sort();
 const STEP_NAMES = ADD_ON_ENTRIES.filter(([, spec]) => spec.kind === "step")
   .map(([key]) => key)
-  .sort();
+  .sort((a, b) => a.localeCompare(b));
 const PAGE_NAMES = ADD_ON_ENTRIES.filter(([, spec]) => spec.kind === "page")
   .map(([key]) => key)
   .sort();

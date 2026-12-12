@@ -8,7 +8,7 @@ import { deletedReadOf, enabledSources, idPartsOfSource } from "./sources";
 import { isLifeOutput, speakerOf } from "./units";
 
 // One message opened by its id from its source's store, as `fetch` opens it (`find-refs.ts`), a forward copies it
-// (`resolveDraft`, `draft-ask.ts`) and a matter's ref names its sender (`messageSenderOf`): what he deleted applied,
+// (`resolveDraft`, `draft-ask.ts`) and a matter's ref names its sender (`messageSenderOf`), via `readMessageById`: what he deleted applied,
 // never Life's own.
 
 /** The source a message is opened from: one he turned on, with a reader of chat or mail. */
@@ -24,7 +24,7 @@ export const noMessagesIn = (source: string) =>
   `${source} is off or holds no messages`;
 
 /** A message by its ref: only from a source he turned on, one with a reader of chat or mail. */
-export function findMessage(ref: { message: string; source: string }) {
+export function readMessageById(ref: { message: string; source: string }) {
   const d = messageSourceOf(ref.source, enabledSources());
   return d
     ? findMessageIn(d, ref.message)
@@ -41,7 +41,7 @@ export function messageSenderOf(ref: string) {
   if ("error" in r || r.kind !== "message") {
     return;
   }
-  const found = findMessage(r);
+  const found = readMessageById(r);
   return found.found ? speakerOf(r.source, found.event, () => null) : undefined;
 }
 
