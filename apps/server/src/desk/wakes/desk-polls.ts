@@ -97,11 +97,7 @@ function sentByAssignmentOf(
  * none open, nothing is read, and the next read starts at that time. Whether it has caught up (no message left unread):
  * only then does `pollMatterWakes` route matter wakes.
  */
-export async function pollMessages(
-  desk: Desk,
-  readPeopleNow: ReadPeople,
-  cards?: ReturnType<typeof agentQuestionsNow>
-) {
+export async function pollMessages(desk: Desk, readPeopleNow: ReadPeople) {
   const { db, sources } = desk;
   const assignments = openAssignments(db);
   if (assignments.length === 0) {
@@ -134,7 +130,7 @@ export async function pollMessages(
     sources
   );
   const ownSent = read.items.some((x) => x.fromMe)
-    ? sentByAssignmentOf(db, assignments, cards ?? agentQuestionsNow())
+    ? sentByAssignmentOf(db, assignments, agentQuestionsNow())
     : new Set<string>();
   const sendIdByMessage = new Map(
     read.items.flatMap((x) => (x.sendId ? [[x.m.id, x.sendId]] : []))

@@ -7,7 +7,6 @@ import { isOn } from "../core/outputs";
 import { sweepAskFiles } from "../desk-reads/ask-files";
 import { TICK_STEP } from "../host/status/crash-card";
 import { DECISIONS } from "../memory/decisions/agent-question-lines";
-import type { agentQuestionsNow } from "../memory/decisions/agent-questions";
 import { INSTRUCTIONS } from "../memory/ledger/instructions";
 import {
   CORRECTIONS,
@@ -109,7 +108,6 @@ export function tickOnWrites(
 
 /** What a tick hands its phases, read once for all of them: the people (`readPeopleOnce`) and whether the poll is due. */
 interface TickInputs {
-  cards?: ReturnType<typeof agentQuestionsNow>;
   readonly isPollDue: boolean;
   readonly people: ReadPeople;
 }
@@ -243,9 +241,7 @@ export const TICK_PHASES: readonly TickPhase[] = [
   {
     after: ["withdrawn"],
     name: "answers",
-    run: (desk, inputs) => {
-      inputs.cards = pollAnswers(desk);
-    },
+    run: pollAnswers,
   },
   {
     after: ["withdrawn"],
@@ -273,8 +269,8 @@ export const TICK_PHASES: readonly TickPhase[] = [
     after: [],
     isPoll: true,
     name: "messages",
-    run: async (desk, { cards, people }) => {
-      if (await pollMessages(desk, people, cards)) {
+    run: async (desk, { people }) => {
+      if (await pollMessages(desk, people)) {
         await pollMatterWakes(desk, people);
       }
     },
@@ -321,8 +317,8 @@ export const TICK_PHASES: readonly TickPhase[] = [
 ];
 
 export function tick(desk: Desk, isPollDue = true) {
-  // Read after his agent changes and Undo, then share this tick's snapshot.
-  // agentQuestionsNow reuses it across ticks until its files or clock window change.
+  // Read after his agent changes and Undo; the message poll reads again after turns may send.
+  // agentQuestionsNow reuses the fold until its files or clock window change.
   return runPhases(TICK_PHASES, desk, { isPollDue, people: readPeopleOnce() });
 }
 

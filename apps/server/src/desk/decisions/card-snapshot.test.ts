@@ -3,7 +3,9 @@ import { describe, expect, it, onTestFinished, spyOn } from "bun:test";
 import { appendFile, rm } from "node:fs/promises";
 import { clock, HOUR } from "../../core/clock";
 import type { AssignmentRow } from "../../desk-reads/desk-read";
+import { queuedEvents } from "../../desk-reads/desk-read";
 import { DECISIONS } from "../../memory/decisions/agent-question-lines";
+import type { SourceEvent } from "../../records/source";
 import { readPacket } from "../assignments/agent-packet";
 import { register } from "../assignments/assignment-writes";
 import { TICK_PHASES, tick } from "../desk-tick";
@@ -105,10 +107,9 @@ const fixture = async (): Promise<{
 };
 
 describe("desk-card-snapshot-shared", () => {
-  it("uses one snapshot for the tick's answer and own-send polls", async () => {
+  it("folds once for the tick's answer and own-send polls when decisions are unchanged", async () => {
     const { context, read, fold } = await fixture();
     await tick(context.desk);
-    expect(read).toHaveBeenCalledTimes(1);
     expect(read.mock.results[0]?.value).toHaveLength(1);
     expect(fold).toHaveBeenCalledTimes(1);
   });
@@ -142,5 +143,41 @@ describe("desk-card-snapshot-shared", () => {
     expect(read).toHaveBeenCalledTimes(1);
     expect(read.mock.results[0]?.value).toBe(first);
     expect(fold).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("desk-card-snapshot-shared: mid-tick sends", () => {
+  it("observes a sent line written after answers before polling own messages", async () => {
+    const { context, assignment, fold } = await fixture();
+    const messages: SourceEvent[] = [];
+    context.desk.sources = [chatSource(messages)];
+    await tick(context.desk);
+    advance(1);
+    messages.push({
+      at: clock().toISOString(),
+      chat: "Test Ana",
+      fromMe: true,
+      id: "whatsapp:late-send",
+      sender: "Test Owner",
+      source: "whatsapp",
+      text: "Test",
+    });
+    TICK_PHASES.filter((phase) => phase.name === "gate").map((phase) =>
+      spyOn(phase, "run").mockImplementation(() =>
+        appendFile(
+          DECISIONS,
+          `${JSON.stringify({
+            schemaVersion: 3,
+            kind: "sent",
+            id: "dec_0123456789ab",
+            at: clock().toISOString(),
+            eventId: "whatsapp:late-send",
+          })}\n`
+        )
+      )
+    );
+    await tick(context.desk);
+    expect(queuedEvents(context.desk.db, assignment.id)).toHaveLength(0);
+    expect(fold).toHaveBeenCalledTimes(2);
   });
 });
