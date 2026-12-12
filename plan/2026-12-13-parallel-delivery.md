@@ -1,4 +1,4 @@
-# Speed up parallel delivery in Life [READY]
+# Speed up parallel delivery in Life [IMPLEMENTING]
 
 Created: 2026-12-13
 Updated: 2026-12-13
@@ -56,6 +56,14 @@ The [outside comparisons](../docs/research/2026-12-13-verification-and-merging/i
 - [x] M5 Integrate all investigations into the personal-account plan · D02–D07. Blocked by: M4.
 - [x] M6 Gemini review of the amended plan · D07. Blocked by: M5.
 - [x] M7 Resolve findings and publish the amendment · D07. Blocked by: M6.
+- [ ] M8 Ship coordinated builder workflow and approval preflight · D08. Blocked by: M7. Coordinator owns docs/builders.md, the plan, tools/sweep.sh, its focused test and readiness checks including full SHA pinning. Export anonymous scheduler timings locally and correct the load-only hold advice.
+- [ ] M9 Verify publication against remote squash · D08. Blocked by: M7. First builder owns scripts/doors/merge-pr.ts and focused door tests for normal, lost-response and mismatch results.
+- [ ] M10 Make runner prerequisites portable · D08. Blocked by: M7. Second builder owns check.ts, slow-tests.ts, flaky-tests.ts, run-step.ts and focused runner tests for portable temp paths, scheduling and process parsing.
+- [ ] M11 Integrate and independently verify the shipped batch · D08. Blocked by: M8, M9, M10. Coordinator runs focused checks and verifies deployment scope.
+
+**D08 · 2026-12-13 · Owner** Ship the ready pieces together with parallel Gemini builders. Gate tooling and builder guidance are direct-main changes under the existing workflow. Keep the live secret boundary, mandatory checks and approval rules intact. Preserve separately gated rollout steps below.
+
+**D09 · 2026-12-13 · Implementation** All seven action references in Release already used full commit IDs. Enabled and verified repository SHA pinning without changing allowed actions. Live preflight found repository-scoped release secrets, no protected environment or tag ruleset, and only an admin identity available to this checkout. Keep PR execution off until separation and denied-ref checks are demonstrated. No credential was read or moved.
 
 ## Implementation checkpoints after planning
 

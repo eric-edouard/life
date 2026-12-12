@@ -1,6 +1,21 @@
 #!/bin/bash
 # sweep.sh: one screen of everything in flight, for the 5-minute velocity tick. Read only.
 unset GITHUB_TOKEN GH_TOKEN
+ST=${LIFE_TOOLS_STATE:-/private/tmp/life-tools}
+# One anonymous track per completed job. Never export paths, commands or absolute timestamps.
+if [ "${1:-}" = "--trace" ]; then
+  [ -s "$ST/history.jsonl" ] || { echo '{"traceEvents":[]}'; exit 0; }
+  exec jq -cs '
+    def span($name; $start; $seconds; $id):
+      {name:$name, ph:"X", pid:1, tid:$id, ts:($start*1000000), dur:($seconds*1000000)};
+    (map(.at - .run_s - .wait_s) | min) as $zero |
+    {traceEvents:[to_entries[] | (.key+1) as $id | .value |
+      (.at - .run_s - $zero) as $start |
+      (if .wait_s > 0 then span("wait"; $start - .wait_s; .wait_s; $id) else empty end),
+      ((if (.lane | IN("default","land","sim","push","release","light")) then .lane else "other" end) as $lane |
+        span($lane; $start; .run_s; $id) + {args:{failed:(.rc != 0)}})
+    ]}' "$ST/history.jsonl"
+fi
 # The 14-day audit is opt-in to keep the five-minute tick cheap and read-only.
 if [ "${1:-}" = "--closures" ]; then
   cd "$(dirname "$0")/.." || exit 1
@@ -8,14 +23,12 @@ if [ "${1:-}" = "--closures" ]; then
 fi
 source "$(dirname "$0")/memory-guard.sh"
 read_memory_guard
-ST=${LIFE_TOOLS_STATE:-/private/tmp/life-tools}
 echo "== machine: $(uptime | sed 's/.*load averages*: //')  free: $(df -h / | awk 'NR==2{print $4}')  mem free: ${memory_free_percent}%  swap: ${swap_used_mb}M"
 # Guard (his ask, 21 Nov: the Mac crashed one night and blocked everything). High load is fine; a crash is not.
-DISK_G=$(df -g / | awk 'NR==2{print $4}'); LOAD=$(sysctl -n vm.loadavg | awk '{print int($2)}')
+DISK_G=$(df -g / | awk 'NR==2{print $4}')
 [ "$DISK_G" -lt 40 ] && echo "  !! disk under 40 GB: run the worktree sweep and clear old DerivedData"
 is_memory_low && echo "  !! memory free under 10%: hold new heavy jobs"
 is_swap_high && echo "  !! swap over 20 GB: hold new heavy jobs, find the hog"
-[ "$LOAD" -gt 150 ] && echo "  !! load over 150: hold new heavy jobs"
 ps -Ao %cpu,etime,command -r | awk 'NR>1 && $1>150' | grep -vE "swift|xcodebuild|clang|bun|node|SWBBuild|swiftpm" | cut -c1-120 | sed 's/^/  hog? /' | head -3
 echo "== heavy: locks $(ls -d "$ST"/check.lock* 2>/dev/null | xargs -n1 basename | tr '\n' ' ')"
 for d in "$ST"/check.lock*; do

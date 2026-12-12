@@ -48,11 +48,20 @@ changed files, plus design checks when `docs/design/**` or `assets/brand/**` cha
 Wait on a long command in one foreground command with a timeout (Bash `timeout` up to 600000 ms, or a loop that blocks
 until a file or state appears). Never end your turn just to wait: each wake re-reads your whole context.
 
+## Parallel batches
+
+- Start with two builders in separate worktrees and one ready successor. Group issues that share acceptance tests and rollback. Give a shared contract, fixtures and generated outputs one owner. Other builders can prepare consumer tests. An approval hold releases capacity, but the outcome stays open.
+- Keep one heavy job at a time within the campaign. Review already-pushed heads and prepare focused proof while it runs. Use `tools/sweep.sh --trace` for a local Chrome trace of completed jobs. It shows scheduler waits and overlapping execution, without command lines or checkout names. Load average alone cannot diagnose contention.
+- For production batches, get independent plan review before implementation and independent code review of the pushed head. Keep the same builder through fixes. Hand off the goal, base and head, tests, remaining approvals and numbered findings with outcomes. Check the actual head after a completion event. Use the verdict's listed-fix path only where allowed. Reopen review for changed scope or invalid provenance. Escalate unresolved blockers after three rounds. Never count elapsed rounds as approval.
+- Format first. When counts fall, shrink only the affected gates and inspect the diff. Reconcile health-map judgments individually. For production PRs run the pre-land check below before taking the turn.
+- One coordinator orders participating PRs and direct pushes. Choose the oldest eligible change unless priority applies. Hold the turn from final fetch through remote confirmation. Only the front builder rebases. Compare the old and new patch series with `git range-diff` and recheck retirement and prompt inputs. A conflict goes back to its builder while independent work proceeds.
+- On a lost response reconcile the remote commit before retrying. Stop publication on uncertain or mismatched proof. Confirm the pushed commit for direct changes. Independent closure checks the original acceptance examples on integrated main, including deferred approvals and device proof.
+
 ## Review and merge
 
 - For strict production PRs, put the independent `## Debt verdict` in the PR body, naming `Reviewed-by`, `Plan`, `Head`, `Verdict` and a substantive `Fixes after review:` for nonempty Fix now; merge only through `tools/merge-pr.sh`, which checks the merged tree. Non-production changes need no PR or verdict and push straight to `main`.
 - **Landing order (no O(N²) rebase storms):** when landing multiple PRs, rebase only the single head-of-queue PR and make that push the `HEAVY_LANE=land` push — never rebase or push PRs #2–#N in parallel while #1 is landing, and never run a separate `default`-lane rebase push before `land`.
-- **Pre-land check:** run `tools/merge-pr.sh <pr> --check-only --ignore-base` before queueing `HEAVY_LANE=land` so verdict, `retiring.json`, `line-caps.json`, and deferral errors fail in seconds instead of wasting a 4-minute `land` slot. When a `scripts/gates/check.ts` fix lands on `main`, rebase queued branches promptly so they stop running stale gate code.
+- **Pre-land check:** run `tools/merge-pr.sh <pr> --check-only --ignore-base` before queueing `HEAVY_LANE=land` so verdict, `retiring.json`, `line-caps.json`, and deferral errors fail in seconds instead of wasting a 4-minute `land` slot. When a `scripts/gates/check.ts` fix lands on `main`, refresh each queued branch at the front before checking it.
 - Close through `tools/close-epic.sh` with every box ticked and proved by a PR, closed issue or same-epic comment URL; no `--no-fetch` or unknown arguments.
 
 ## Report

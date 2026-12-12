@@ -1,4 +1,6 @@
 import { describe, expect, it } from "bun:test";
+import { join } from "node:path";
+import { testWorkspace } from "../shared/test-workspace";
 import { closureWarnings } from "./sweep-closures";
 
 describe("closure-sweep", (): void => {
@@ -52,5 +54,41 @@ describe("closure-sweep", (): void => {
         pr === 2 ? ["tools/sweep.sh"] : ["apps/server/src/example.ts"]
     );
     expect(warnings).toStrictEqual(["PR #1 · missing debt verdict"]);
+  });
+});
+
+describe("scheduler trace", (): void => {
+  it("keeps overlapping waits and runs without exposing job details", async () => {
+    using state = testWorkspace();
+    const trace = async (): Promise<unknown> => {
+      const report =
+        await Bun.$`LIFE_TOOLS_STATE=${state.path} bash tools/sweep.sh --trace`.json();
+      return report.traceEvents;
+    };
+    expect(await trace()).toStrictEqual([]);
+    await Bun.write(
+      join(state.path, "history.jsonl"),
+      `{"at":104,"cmd":"private","cwd":"private","lane":"land","rc":1,"run_s":3,"wait_s":1}
+{"at":105,"lane":"private","rc":0,"run_s":3,"wait_s":0}`
+    );
+    const events = await trace();
+    expect(events).toMatchObject([
+      { name: "wait", tid: 1, ts: 0, dur: 1_000_000 },
+      {
+        name: "land",
+        tid: 1,
+        ts: 1_000_000,
+        dur: 3_000_000,
+        args: { failed: true },
+      },
+      {
+        name: "other",
+        tid: 2,
+        ts: 2_000_000,
+        dur: 3_000_000,
+        args: { failed: false },
+      },
+    ]);
+    expect(JSON.stringify(events)).not.toContain("private");
   });
 });
