@@ -6,7 +6,7 @@ import SwiftUI
 /// title, who it is about, which answers show and in what words, and its body. No agent word reaches him, and what
 /// the server sends no data for (a link's key fact) is left out, never invented.
 struct AskLook {
-    let decision: Decision
+    let decision: RequestForOwner
 
     /// A yes/no question to him (a guessed person, a done step, a new matter): its answers share one row. A voice card
     /// only while it offers its Yes: else its four answers would be squeezed into one row.
@@ -35,7 +35,7 @@ struct AskLook {
 
     /// Who the ask is about, when its answer is a person: the guess leads, but never on a voice card, whose question is
     /// who it is (a guessed face before his answer reads as settled). A draft shows who it goes to; a payment only the
-    /// payee an account names (`Decision.namedPayee`), never a guess.
+    /// payee an account names (`RequestForOwner.namedPayee`), never a guess.
     var face: ItemFace? {
         if let network = decision.signInNetwork { return .network(network) }
         if decision.group == .guessedPerson {
@@ -62,12 +62,12 @@ struct AskLook {
     }
 
     /// An answer in the words of the lab: plain, never "agent".
-    func label(_ option: Decision.Option) -> String {
+    func label(_ option: RequestForOwner.Option) -> String {
         option.label
     }
 
     /// Whether an answer shows: "I've paid" always shows: Life also watches his bank, but his tap makes it look at once.
-    func shows(_ option: Decision.Option) -> Bool {
+    func shows(_ option: RequestForOwner.Option) -> Bool {
         // One quiet answer to a card: Later. A second put-off ("Not now", "Not yet", "Later") is never drawn.
         if option.isPutOff { return false }
         // Its Yes is Life's guess, drawn by the card; only "Someone else" stays beside it.
@@ -76,17 +76,17 @@ struct AskLook {
     }
 
     /// The answers drawn as pills: no put-off (Later is a pill of its own) and no person the card picks.
-    var answers: [Decision.Option] {
+    var answers: [RequestForOwner.Option] {
         decision.options.filter { $0.takes != .person && shows($0) }
     }
 
     /// A contacts card's guess of who it is, drawn as its "Yes".
     var guess: Party? { decision.group == .contactsCard ? decision.likelyPeople.first : nil }
 
-    /// The body between the title and the answers: the card's own (`CardBody`), with the app's people, its links as
+    /// The body between the title and the answers: the card's own (`RequestCard`), with the app's people, its links as
     /// cards and its bank app.
     func body(pick: @escaping (Party) -> Void) -> some View {
-        CardBody(decision: decision) {
+        RequestCard(decision: decision) {
             people(pick: pick)
         } link: { need in
             if case .open(let url, _)? = need.rows.first?.action {
@@ -125,7 +125,7 @@ struct AskLook {
     }
 }
 
-/// The card's bank app (`Decision.bankApp`) as a link card: his tap tries its links in turn, the App Store page last.
+/// The card's bank app (`RequestForOwner.bankApp`) as a link card: his tap tries its links in turn, the App Store page last.
 private struct BankAppCard: View {
     let app: BankApp
 

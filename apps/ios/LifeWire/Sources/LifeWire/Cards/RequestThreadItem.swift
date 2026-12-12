@@ -5,8 +5,8 @@ import Wire
 // stores none and adds only `queued`, the answer it holds for when Life is back.
 
 /// An ask in the thread: an open card, or one closed (answered, sent, withdrawn) that his Undo may still reach.
-public struct ThreadCard: Decodable, Sendable, Equatable, Identifiable {
-    public enum State: String, UnknownTolerant, Sendable {
+public struct RequestThreadItem: Decodable, Sendable, Equatable, Identifiable {
+    public enum ThreadRequestState: String, UnknownTolerant, Sendable {
         case needsYou = "needs_you"
         case later
         case underWay = "under_way"
@@ -46,7 +46,7 @@ public struct ThreadCard: Decodable, Sendable, Equatable, Identifiable {
         /// What raised it, as he saw it when he tapped (nil once a deletion reached its words).
         public let context: String?
         /// The card's options as offered (with their icon, so a Drop reads Dropped once the card itself is gone).
-        public let options: [Decision.Option]?
+        public let options: [RequestForOwner.Option]?
         public let answer: Answer?
         public let rate: Rate?
         public let sent: Sent?
@@ -59,18 +59,18 @@ public struct ThreadCard: Decodable, Sendable, Equatable, Identifiable {
 
     public let ref: String
     public let at: Date?
-    public private(set) var state: State
+    public private(set) var state: ThreadRequestState
     /// Until when his Later holds it.
     public let later: Date?
     /// The open card, while it can be answered.
-    public let decision: Decision?
+    public let decision: RequestForOwner?
     /// Raw `pushId` preserved when an open decision failed to decode on this build, so notification cleanup never
     /// removes a delivered notification for an open decision it couldn't decode.
     public let rawPushId: String?
     public private(set) var closed: Closed?
     /// A closed card as he was asked it (its draft, context, options), so its page keeps the card's shape; nil on an
     /// open one, or from a Life before 7 Dec 2026.
-    public let asked: Decision?
+    public let asked: RequestForOwner?
 
     public var id: String { ref }
 
@@ -78,7 +78,7 @@ public struct ThreadCard: Decodable, Sendable, Equatable, Identifiable {
     private struct PushIDOnly: Decodable { let pushId: String? }
 
     /// A notification's open card, until the next whole thread read.
-    public init(decision: Decision) {
+    public init(decision: RequestForOwner) {
         (ref, at, state, later, self.decision, rawPushId, closed, asked) = (
             decision.ref, decision.at, .needsYou, nil, decision, decision.pushId, nil, nil
         )
@@ -88,13 +88,13 @@ public struct ThreadCard: Decodable, Sendable, Equatable, Identifiable {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         ref = try c.decode(String.self, forKey: .ref)
         at = try? c.decodeIfPresent(Date.self, forKey: .at)
-        state = (try? c.decode(State.self, forKey: .state)) ?? .unknown
+        state = (try? c.decode(ThreadRequestState.self, forKey: .state)) ?? .unknown
         later = try? c.decodeIfPresent(Date.self, forKey: .later)
         // A missing `isOpen` reads as open, so an ask is never dropped.
         let isOpen = try c.decodeIfPresent(Bool.self, forKey: .isOpen) ?? true
-        let decodedDecision = isOpen ? try? c.decodeIfPresent(Decision.self, forKey: .decision) : nil
-        decision = decodedDecision
-        if let id = decodedDecision?.pushId {
+        let decodedRequest = isOpen ? try? c.decodeIfPresent(RequestForOwner.self, forKey: .decision) : nil
+        decision = decodedRequest
+        if let id = decodedRequest?.pushId {
             rawPushId = id
         } else if isOpen {
             rawPushId = (try? c.decodeIfPresent(PushIDOnly.self, forKey: .decision))?.pushId
@@ -102,7 +102,7 @@ public struct ThreadCard: Decodable, Sendable, Equatable, Identifiable {
             rawPushId = nil
         }
         closed = isOpen ? nil : try? c.decodeIfPresent(Closed.self, forKey: .decision)
-        asked = isOpen ? nil : try? c.decodeIfPresent(Decision.self, forKey: .decision)
+        asked = isOpen ? nil : try? c.decodeIfPresent(RequestForOwner.self, forKey: .decision)
     }
 
     /// The words of the ask: the card's title, open or closed.
@@ -110,7 +110,7 @@ public struct ThreadCard: Decodable, Sendable, Equatable, Identifiable {
     public var question: String { decision?.question ?? closed?.question ?? "" }
     /// Whether he can answer it now.
     public var isAnswerable: Bool { state == .needsYou && decision != nil }
-    /// The card's push ID while still open (`needs_you`), preserved even if this build could not decode its `Decision`.
+    /// The card's push ID while still open (`needs_you`), preserved even if this build could not decode its `RequestForOwner`.
     public var openPushId: String? { state == .needsYou ? (decision?.pushId ?? rawPushId) : nil }
     /// This ask as he left it once his answer (`request`, at `at`) went through: settled, in place, with what he
     /// picked and when, until Life's read says otherwise.
@@ -129,7 +129,7 @@ public struct ThreadCard: Decodable, Sendable, Equatable, Identifiable {
         return ask
     }
     /// The newest card standing in for `ref`: each hand-edit's or redraft's `replacedBy`, followed while `ask` knows it.
-    public static func latestRef(from ref: String, ask: (String) -> ThreadCard?) -> String {
+    public static func latestRef(from ref: String, ask: (String) -> Self?) -> String {
         var (current, seen) = (ref, Set([ref]))
         while let next = ask(current)?.closed?.withdrawn?.replacedBy, seen.insert(next).inserted, ask(next) != nil {
             current = next
@@ -142,7 +142,7 @@ public struct ThreadCard: Decodable, Sendable, Equatable, Identifiable {
 
     /// How its row's mark reads (`ChatLinkRow`): queued while his answer waits for Life; a tick once settled; a clock
     /// while put off to later; a plain dot when it needs him (no colour: it told him nothing, his word of 6 Dec 2026).
-    public func marker(isQueued: Bool) -> CardMarker {
+    public func marker(isQueued: Bool) -> RequestMarker {
         if isQueued { return .queued }
         switch state {
         case .settled: return .settled
@@ -154,8 +154,8 @@ public struct ThreadCard: Decodable, Sendable, Equatable, Identifiable {
     }
 }
 
-/// The mark before an ask's row (`ThreadCard.marker`).
-public enum CardMarker: Sendable, Equatable {
+/// The mark before an ask's row (`RequestThreadItem.marker`).
+public enum RequestMarker: Sendable, Equatable {
     case bullet, settled, underWay, muted
     /// His answer, taken while Life is out of reach: drawn as muted, said as queued.
     case queued
@@ -163,10 +163,7 @@ public enum CardMarker: Sendable, Equatable {
     case later
 }
 
-/// An entry of the thread as Life keeps it (`read_thread`'s `entry` items): his words and Life's answer, or a late reply of an
-/// agent (no words of his; `follows` the entry of his ask it answers). The one source the thread is drawn from.
-/// A photo or file that went with his ask (`files` of `ask_main_session` and `read_thread`): its bytes are Life's, read
-/// by id (`GET /files/<id>`) while an entry of his thread shows it.
+/// A thread attachment stays on Life's Mac. Fetch it by ID while its entry is visible (`GET /files/<id>`).
 public struct ThreadFile: Codable, Sendable, Hashable, Identifiable {
     public let id: String
     public let name: String
@@ -182,6 +179,7 @@ public struct ThreadFile: Codable, Sendable, Hashable, Identifiable {
     public var isImage: Bool { type.hasPrefix("image/") }
 }
 
+/// Entries can include agent follow-ups linked by `follows`.
 public struct ThreadWireEntry: Codable, Sendable, Equatable, Identifiable {
     /// A reaction on it: Life's on his words (`by` `life`), his on the answer (`by` `owner`).
     public struct Reaction: Codable, Sendable, Equatable {
@@ -235,7 +233,7 @@ public struct ThreadWireEntry: Codable, Sendable, Equatable, Identifiable {
     public let handed: [Handed]
     public let reactions: [Reaction]
     public let refs: [String]
-    public var files: [ThreadFile]? = nil
+    public var files: [ThreadFile]?
 }
 
 /// One page of `read_thread`: its asks and its entries.
@@ -253,12 +251,12 @@ public struct ThreadRead: Decodable, Sendable, Equatable, ParsedRead, NamesParti
     }
 
     /// Every ask of the page, the thread's then the opening screen's it does not hold (his steps, done or still on).
-    public let cards: [ThreadCard]
+    public let cards: [RequestThreadItem]
     public let entries: [ThreadWireEntry]
     public let earlier: String?
     public let version: String?
     public let opening: Opening?
-    private let byRef: [String: ThreadCard]
+    private let byRef: [String: RequestThreadItem]
 
     private enum CodingKeys: String, CodingKey { case items, earlier, version, opening }
     private enum OpeningKeys: String, CodingKey { case cards = "asks" }
@@ -269,13 +267,13 @@ public struct ThreadRead: Decodable, Sendable, Equatable, ParsedRead, NamesParti
         earlier = try c.decodeIfPresent(String.self, forKey: .earlier)
         version = try c.decodeIfPresent(String.self, forKey: .version)
         opening = try? c.decodeIfPresent(Opening.self, forKey: .opening)
-        var cards: [ThreadCard] = []
+        var cards: [RequestThreadItem] = []
         var entries: [ThreadWireEntry] = []
         var items = try c.nestedUnkeyedContainer(forKey: .items)
         while !items.isAtEnd {
             let item = try items.superDecoder()
             switch (try? Kind(from: item))?.kind {
-            case "ask": if let ask = try? ThreadCard(from: item) { cards.append(ask) }
+            case "ask": if let ask = try? RequestThreadItem(from: item) { cards.append(ask) }
             case "entry": if let entry = try? ThreadWireEntry(from: item) { entries.append(entry) }
             default: break
             }
@@ -284,22 +282,22 @@ public struct ThreadRead: Decodable, Sendable, Equatable, ParsedRead, NamesParti
             var more = try? o.nestedUnkeyedContainer(forKey: .cards)
         {
             while !more.isAtEnd {
-                if let ask = try? ThreadCard(from: more.superDecoder()) { cards.append(ask) }
+                if let ask = try? RequestThreadItem(from: more.superDecoder()) { cards.append(ask) }
             }
         }
         (self.cards, self.entries) = (cards, entries)
-        byRef = Dictionary(cards.map { ($0.ref, $0) }, uniquingKeysWith: { first, _ in first })
+        byRef = Dictionary(cards.map { ($0.ref, $0) }) { first, _ in first }
     }
 
     public var parties: [Party] { cards.flatMap { $0.decision?.parties ?? [] } }
-    public func ask(_ ref: String) -> ThreadCard? { byRef[ref] }
+    public func ask(_ ref: String) -> RequestThreadItem? { byRef[ref] }
     /// What waits on him right now (the opening screen's `now` part), still answerable: the round button's count and the
     /// app's badge (his ask of 26 Nov 2026: the badge counts only what needs him now, never every open ask).
-    public var nowAsks: [ThreadCard] {
+    public var nowAsks: [RequestThreadItem] {
         (opening?.parts.first { $0.part == .now }?.refs ?? []).compactMap(ask).filter(\.isAnswerable)
     }
     /// The voices he can name now: they fold into one row of the opening screen's questions (`CardRow.voices`).
-    public var voices: [ThreadCard] { cards.filter { $0.isAnswerable && $0.decision?.group == .voice } }
+    public var voices: [RequestThreadItem] { cards.filter { $0.isAnswerable && $0.decision?.group == .voice } }
 }
 
 /// His answers taken while Life was out of reach, kept to go in order when it is back: each with the key of its tap and
@@ -330,7 +328,7 @@ public struct QueuedAnswers: Codable, Sendable, Equatable {
     public init(from decoder: any Decoder) throws {
         struct Kept: Decodable {
             let entry: Entry?
-            init(from decoder: any Decoder) throws { entry = try? Entry(from: decoder) }
+            init(from decoder: any Decoder) { entry = try? Entry(from: decoder) }
         }
         let c = try decoder.container(keyedBy: CodingKeys.self)
         entries = try c.decode([Kept].self, forKey: .entries).compactMap(\.entry)
@@ -389,7 +387,7 @@ public enum LifeRefPage: Sendable, Equatable {
     /// Whether tapping `ref` inside an answer opens a full-screen overlay instead of unfolding inline:
     /// whole matters, profiles, chat pages, held cards, and card refs (`dec_…`, even before the thread refresh lands).
     public static func opensFullScreenFromAnswer(_ ref: String, hasHeldAsk: Bool) -> Bool {
-        let page = LifeRefPage(ref, hasHeldAsk: hasHeldAsk)
+        let page = Self(ref, hasHeldAsk: hasHeldAsk)
         return page == .matter || page == .profile || page == .chat
             || (page == .ask && (hasHeldAsk || ref.hasPrefix("dec_")))
     }

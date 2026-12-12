@@ -3,7 +3,7 @@
 public enum SendTap {
     /// Whether an answer to `decision` may be queued: never for a chat's draft (a mail's may), so a chat's message is
     /// never kept to send later, unseen (D18).
-    public static func delivery(on decision: Decision?) -> DeliveryMode {
+    public static func delivery(on decision: RequestForOwner?) -> DeliveryMode {
         decision?.draft.map { !$0.isMail } == true ? .sendNow : .queueIfOutOfReach
     }
 }

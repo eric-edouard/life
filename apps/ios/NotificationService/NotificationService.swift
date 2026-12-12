@@ -46,7 +46,7 @@ nonisolated final class NotificationService: UNNotificationServiceExtension, @un
         // the push arrives, stamp it as unpaired and deliver immediately so a subsequent pairing cannot enrich or
         // authorize actions on an old push.
         guard let endpoint = LifeToken(defaults: AppGroup.defaults).load()?.endpoint else {
-            contentHandler(request.content.stamped(life: nil, client: DecisionNotification.unpairedStamp))
+            contentHandler(request.content.stamped(life: nil, client: OwnerRequestNotification.unpairedStamp))
             return
         }
         let paired = endpoint.origin
@@ -75,14 +75,14 @@ nonisolated final class NotificationService: UNNotificationServiceExtension, @un
             return
         }
         Task {
-            let read = await DecisionNotification.read(
-                pushId: pushId, pairedWith: target,
-                readPush: { readTarget in
-                    try await Self.readWithRetry {
-                        try await Self.api.readInbox(
-                            pushId: pushId, for: readTarget, timeout: Self.readBudgetSeconds)
-                    }
-                })
+            let read = await OwnerRequestNotification.read(
+                pushId: pushId, pairedWith: target
+            ) { readTarget in
+                try await Self.readWithRetry {
+                    try await Self.api.readInbox(
+                        pushId: pushId, for: readTarget, timeout: Self.readBudgetSeconds)
+                }
+            }
             finish(with: read?.card, life: read?.life, client: clientID, badge: read?.badge)
         }
     }
@@ -113,7 +113,7 @@ nonisolated final class NotificationService: UNNotificationServiceExtension, @un
     /// came back; the library's own events say why) and after how long, read with `bun run events notification`. Kept
     /// before the push is delivered: iOS may end the extension right after.
     private func finish(
-        with card: DecisionNotification?, life: URL?, client: String?, badge: Int?, timedOut: Bool = false
+        with card: OwnerRequestNotification?, life: URL?, client: String?, badge: Int?, timedOut: Bool = false
     ) {
         guard let held = take() else { return }
         if card == nil {
@@ -151,8 +151,8 @@ extension UNNotificationContent {
         guard life != nil || client != nil, let content = mutableCopy() as? UNMutableNotificationContent else {
             return self
         }
-        content.userInfo[DecisionNotification.lifeKey] = life?.absoluteString
-        content.userInfo[DecisionNotification.pairingKey] = client
+        content.userInfo[OwnerRequestNotification.lifeKey] = life?.absoluteString
+        content.userInfo[OwnerRequestNotification.pairingKey] = client
         return content
     }
 
@@ -167,8 +167,8 @@ extension UNNotificationContent {
         content.title = CalendarNotification.added
         content.body = appointment.line()
         content.userInfo[CalendarNotification.appointmentKey] = read
-        content.userInfo[DecisionNotification.lifeKey] = life?.absoluteString
-        content.userInfo[DecisionNotification.pairingKey] = client
+        content.userInfo[OwnerRequestNotification.lifeKey] = life?.absoluteString
+        content.userInfo[OwnerRequestNotification.pairingKey] = client
         return content
     }
 
@@ -184,15 +184,15 @@ extension UNNotificationContent {
         (content.title, content.body) = (written.title, written.body)
         content.categoryIdentifier = DraftReadyNotification.suggestionSendCategory
         content.userInfo[DraftReadyNotification.keptKey] = DraftReadyNotification.keptText(written.kept)
-        content.userInfo[DecisionNotification.lifeKey] = life?.absoluteString
-        content.userInfo[DecisionNotification.pairingKey] = client
+        content.userInfo[OwnerRequestNotification.lifeKey] = life?.absoluteString
+        content.userInfo[OwnerRequestNotification.pairingKey] = client
         return content
     }
 
     /// This push with the card's words, its matter's thread, the card kept for the expanded view and the answer (a
-    /// chat-draft card: its draft-ready ids alone, `DecisionNotification.kept`), and the badge its read gave (`nil`: the app's own count stands).
+    /// chat-draft card: its draft-ready ids alone, `OwnerRequestNotification.kept`), and the badge its read gave (`nil`: the app's own count stands).
     nonisolated fileprivate func written(
-        by card: DecisionNotification, life: URL?, client: String?, badge: Int?
+        by card: OwnerRequestNotification, life: URL?, client: String?, badge: Int?
     ) -> UNNotificationContent {
         guard let content = mutableCopy() as? UNMutableNotificationContent else { return self }
         content.title = card.title
@@ -201,8 +201,8 @@ extension UNNotificationContent {
         content.threadIdentifier = card.thread
         content.categoryIdentifier = card.category
         for (key, value) in card.kept { content.userInfo[key] = value }
-        content.userInfo[DecisionNotification.lifeKey] = life?.absoluteString
-        content.userInfo[DecisionNotification.pairingKey] = client
+        content.userInfo[OwnerRequestNotification.lifeKey] = life?.absoluteString
+        content.userInfo[OwnerRequestNotification.pairingKey] = client
         content.badge = badge.map { NSNumber(value: $0) }
         return content
     }

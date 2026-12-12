@@ -15,7 +15,7 @@ public struct PullHealth: Equatable, Sendable {
 
     public mutating func succeeded() { failures = 0 }
 
-    /// `isAsked`: the owner pressed Decision, so one failure is the answer.
+    /// `isAsked`: the owner pressed RequestForOwner, so one failure is the answer.
     public mutating func failed(_ error: any Error, isAsked: Bool = false) {
         if error is CancellationError { return }
         if (error as? URLError)?.code == .cancelled { return }

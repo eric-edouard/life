@@ -18,7 +18,7 @@ import UserNotifications
 @MainActor @Observable
 final class LifeStore {
     /// The thread's cards and his part in them.
-    let cards: ThreadCards
+    let cards: ThreadRequests
     private let designReadStore: ReadStore<DesignCatalog>
     private var designRead: ReadState<DesignCatalog> {
         get { designReadStore[""] }
@@ -163,7 +163,7 @@ final class LifeStore {
             generation: parties.generation,
             now: now)
         self.cache = cache
-        cards = ThreadCards(cache: cache, readStore: ReadStore(generation: parties.generation))
+        cards = ThreadRequests(cache: cache, readStore: ReadStore(generation: parties.generation))
         self.now = now
         self.setBadge = setBadge
         self.path = path
@@ -251,7 +251,8 @@ final class LifeStore {
     func refreshDesignCatalog() async {
         guard let endpoint = tokens.load()?.endpoint else { return }
         let key = DesignCatalog.cacheKey(clientID: endpoint.clientID)
-        await read(designReadStore, keep: { self.cache.store($0, key: key, asked: $1) }) { [api] in
+        let keep: @MainActor (String, Date) -> Void = { self.cache.store($0, key: key, asked: $1) }
+        await read(designReadStore, keep: keep) { [api] in
             try await api.readDesignCatalog(ifNot: $0)
         }
     }

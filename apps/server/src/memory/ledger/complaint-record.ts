@@ -9,7 +9,7 @@ import {
 } from "node:fs";
 import { join } from "node:path";
 import { z } from "zod";
-import { DecisionGroup } from "../../core/decision-group";
+import { RequestForOwnerGroup } from "../../core/decision-group";
 import { appendJsonl, readAppended } from "../../core/jsonl";
 import { isoDateTime } from "../../records/fields";
 import type { LedgerEntry } from "../../records/ledger-entry";
@@ -30,7 +30,7 @@ export const ComplaintRow = z
     ask: z.string(),
     at: isoDateTime,
     /** The card's kind; `unknown` when none, or it had left before his complaint. */
-    kind: z.union([DecisionGroup, z.literal("unknown")]),
+    kind: z.union([RequestForOwnerGroup, z.literal("unknown")]),
     prompt: z.string().nullable(),
     schemaVersion: z.literal(1),
     stage: z.string(),
@@ -41,7 +41,7 @@ export type ComplaintRow = z.infer<typeof ComplaintRow>;
 /** The row of complaint `a`, from what its ask froze. */
 function rowOf(a: LedgerEntry): ComplaintRow {
   const c = complaintOf(a);
-  const kind = DecisionGroup.safeParse(c?.kind);
+  const kind = RequestForOwnerGroup.safeParse(c?.kind);
   return {
     ask: a.id,
     at: a.at,

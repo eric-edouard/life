@@ -3,10 +3,10 @@ import LifeUI
 import SwiftUI
 
 /// A draft card's chat strip and what changes it: "Change something…" (his words about the whole draft) and Edit (his
-/// hand edit, one row per bubble), both in the one Ask Life field (`ThreadCards.draftEdits`), and the card's quick edits.
+/// hand edit, one row per bubble), both in the one Ask Life field (`ThreadRequests.draftEdits`), and the card's quick edits.
 struct DraftChangeSection: View {
-    let ask: ThreadCard
-    let decision: Decision
+    let ask: RequestThreadItem
+    let decision: RequestForOwner
     let action: ActionState<ActionProof>
     let isEditingThisDraft: Bool
     /// Answered on this screen (never Later): its controls stay in place, off.
@@ -44,7 +44,7 @@ struct DraftChangeSection: View {
     }
 
     /// The chips under the draft: "Change something…" and Edit, and the card's quick edits.
-    @ViewBuilder private func controls(_ change: Decision.DraftChange?) -> some View {
+    @ViewBuilder private func controls(_ change: RequestForOwner.DraftChange?) -> some View {
         // While his answer goes and once it went, the chips stay where they are, off, so nothing under the draft moves.
         let isAnswering = action.isRunning || isAnswered
         let isOpen = (ask.isAnswerable || isAnswering) && !life.cards.isQueued(ask.ref) && !isEditingThisDraft
@@ -89,7 +89,7 @@ struct DraftChangeSection: View {
     }
 
     /// His words over the draft, with where they stand.
-    private func changeAbove(_ change: Decision.DraftChange) -> some View {
+    private func changeAbove(_ change: RequestForOwner.DraftChange) -> some View {
         VStack(alignment: .leading, spacing: Metrics.Spacing.xs) {
             HStack(spacing: Metrics.Spacing.xs) {
                 switch change.state {
@@ -108,7 +108,7 @@ struct DraftChangeSection: View {
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
-    private static func line(of state: Decision.DraftChange.State) -> String {
+    private static func line(of state: RequestForOwner.DraftChange.State) -> String {
         switch state {
         case .redoing: "Redoing…"
         case .notChanged: "Not changed"

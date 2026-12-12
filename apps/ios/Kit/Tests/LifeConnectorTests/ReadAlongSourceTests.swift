@@ -20,7 +20,7 @@ import Wire
 
 @Test func aCardsClipReadsAlongAsBefore() throws {
     let clip = try JSONDecoder().decode(
-        Decision.Clip.self,
+        RequestForOwner.Clip.self,
         from: Data(
             #"{"text":"Say hi","words":[[0,300,3],[400,600,3]],"audio":{"jobId":"00000000-0000-4000-8000-000000000001","start":2.5,"end":3.1}}"#
                 .utf8))
@@ -28,6 +28,6 @@ import Wire
     #expect(source.audio == .clip(UUID(uuidString: "00000000-0000-4000-8000-000000000001")!, from: 2.5, to: 3.1))
     #expect(source.start == 2.5)
     #expect(source.words == clip.words)
-    let wordsOnly = try JSONDecoder().decode(Decision.Clip.self, from: Data(#"{"text":"Only words"}"#.utf8))
+    let wordsOnly = try JSONDecoder().decode(RequestForOwner.Clip.self, from: Data(#"{"text":"Only words"}"#.utf8))
     #expect(ReadAlongSource(wordsOnly).audio == nil)
 }

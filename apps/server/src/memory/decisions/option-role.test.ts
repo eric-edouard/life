@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import { optionRoleOf } from "../../wire/answer-icon";
 import { LIFE_DECISIONS } from "./life-decisions";
 
-// option-role-matches-kit: the roles reproduce the rules his app applied before it read `role` (Decision.swift at
+// option-role-matches-kit: the roles reproduce the rules his app applied before it read `role` (RequestForOwner.swift at
 // 0f70ec673~1: isPutOff, isLater, isHandOver, organizationOption, a plan's start and decline).
 const rolesOf = (
   card: Parameters<typeof optionRoleOf>[0],

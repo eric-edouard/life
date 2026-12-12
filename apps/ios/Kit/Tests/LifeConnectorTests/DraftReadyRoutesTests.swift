@@ -18,7 +18,9 @@ private let shown = DraftReadyNotification.Kept(
     digest: DraftReadyNotification.digest(of: ["Parfait", "à 8h alors"]))
 
 /// An agent's card to Mai, Send, Don't send and Later, into her WhatsApp chat.
-private func card(draft: String = #"{"to":"Mai Tran","channel":"whatsapp","text":"On my way"}"#) throws -> Decision {
+private func card(draft: String = #"{"to":"Mai Tran","channel":"whatsapp","text":"On my way"}"#) throws
+    -> RequestForOwner
+{
     let options =
         #"[{"id":"send","label":"Send","outgoing":true},{"id":"drop","label":"Don't send","plainNo":true},"#
         + #"{"id":"later","label":"Later","role":"later"}]"#
@@ -26,7 +28,7 @@ private func card(draft: String = #"{"to":"Mai Tran","channel":"whatsapp","text"
         #"{"ref":"dec_1","cardVersion":"0000000000000000","pushId":"push_1","group":"agent question","title":"Reply","question":"Send this?","#
         + #""asker":"desk","options":\#(options),"clips":[],"likelyPeople":[],"links":[],"recommended":"send","#
         + #""networkIdentity":{"chat":"166@s.whatsapp.net","network":"WhatsApp"},"draft":\#(draft)}"#
-    return try JSONDecoder.wire.decode(Decision.self, from: Data(json.utf8))
+    return try JSONDecoder.wire.decode(RequestForOwner.self, from: Data(json.utf8))
 }
 
 // Case `draft-ready-opens-chat`: a suggestion's push never reads as a card; a chat-draft card and a suggestion keep
@@ -36,7 +38,7 @@ private func card(draft: String = #"{"to":"Mai Tran","channel":"whatsapp","text"
     let info: [AnyHashable: Any] = [
         "kind": DraftReadyNotification.suggestionKind, "pushId": "push_9",
         DraftReadyNotification.keptKey: DraftReadyNotification.keptText(shown),
-        DecisionNotification.lifeKey: origin.absoluteString, DecisionNotification.pairingKey: "c1",
+        OwnerRequestNotification.lifeKey: origin.absoluteString, OwnerRequestNotification.pairingKey: "c1",
     ]
     let route = NotificationRoute(userInfo: info)
     #expect(
@@ -48,17 +50,17 @@ private func card(draft: String = #"{"to":"Mai Tran","channel":"whatsapp","text"
 }
 
 @Test func aChatDraftCardKeepsOnlyItsDigest() throws {
-    let note = DecisionNotification.of(try card(), card: "{}")
+    let note = OwnerRequestNotification.of(try card(), card: "{}")
     #expect(
         note.title == "Draft for Mai Tran is ready" && note.body == "On my way"
-            && note.category == DecisionNotification.sendCategory)
+            && note.category == OwnerRequestNotification.sendCategory)
     #expect(Set(note.kept.keys) == [DraftReadyNotification.keptKey])
     #expect(note.kept.values.allSatisfy { !$0.contains("chat:") && !$0.contains("166@") && !$0.contains("Mai") })
     #expect(
         DraftReadyNotification.kept(in: note.kept) == .init(digest: DraftReadyNotification.digest(of: ["On my way"])))
     // A mail, or a draft with files, is an ordinary card: kept whole, its draft drawn from it.
     let mail = try card(draft: #"{"to":"Mai Tran","channel":"mail","from":"me@example.test","text":"Signed."}"#)
-    #expect(Set(DecisionNotification.of(mail, card: "{}").kept.keys) == [DecisionNotification.userInfoKey])
+    #expect(Set(OwnerRequestNotification.of(mail, card: "{}").kept.keys) == [OwnerRequestNotification.userInfoKey])
 }
 
 @Test func aSuggestionIsWrittenWithEveryBubbleAndKeepsItsIds() throws {
@@ -106,12 +108,12 @@ private func card(draft: String = #"{"to":"Mai Tran","channel":"whatsapp","text"
 }
 
 @Test func aCardWhoseDraftChangedAnswersNothing() throws {
-    let note = DecisionNotification.of(try card(), card: "{}")
+    let note = OwnerRequestNotification.of(try card(), card: "{}")
     #expect(DraftReadyNotification.refusal(of: try card(), in: note.kept) == nil)
     let redone = try card(draft: #"{"to":"Mai Tran","channel":"whatsapp","text":"On my way, 10 min"}"#)
     #expect(DraftReadyNotification.refusal(of: redone, in: note.kept) == "That draft changed. Open the chat")
     // An ordinary card kept whole has no digest to check.
-    #expect(DraftReadyNotification.refusal(of: redone, in: [DecisionNotification.userInfoKey: "{}"]) == nil)
+    #expect(DraftReadyNotification.refusal(of: redone, in: [OwnerRequestNotification.userInfoKey: "{}"]) == nil)
 }
 
 @Test func aSuggestionHasSendAndEditButNoLater() {
@@ -130,7 +132,7 @@ private func ask(_ life: FakeLife, kept: DraftReadyNotification.Kept? = shown, c
         pairedWith: PairingTarget(origin: origin, clientID: "c1"), api: life)
 }
 
-@Test func sendAsksATypedCardFromTheSuggestion() async throws {
+@Test func sendSubmitsOwnerMessageFromSuggestion() async throws {
     let life = FakeLife()
     #expect(await ask(life) == .card(ref: "dec_000000000001", to: "Ben"))
     let typed = try #require(life.typedAsks.withLock { $0.first })
@@ -145,7 +147,7 @@ private func ask(_ life: FakeLife, kept: DraftReadyNotification.Kept? = shown, c
 
 @Test func oneBubbleGoesAsTextWithItsTranslation() {
     let suggestion = QuickSuggestions.Suggestion(id: "sug_1", bubbles: ["Parfait"], translations: ["Perfect"])
-    let one = TypedCard(suggestion, in: ben, forMessage: nil)
+    let one = OwnerComposedMessage(suggestion, in: ben, forMessage: nil)
     #expect(one.draft.text == "Parfait" && one.draft.translation == "Perfect" && one.draft.bubbles == nil)
 }
 

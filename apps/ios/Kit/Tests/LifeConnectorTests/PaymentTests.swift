@@ -2,12 +2,12 @@
 import Foundation
 import Testing
 
-private func card(_ needs: String, options: String = "[]", doneSeenBy: String = "payment") throws -> Decision {
+private func card(_ needs: String, options: String = "[]", doneSeenBy: String = "payment") throws -> RequestForOwner {
     let json =
         #"{"ref":"dec_1","cardVersion":"0000000000000000","group":"agent question","title":"t","question":"q","asker":"a","options":"#
         + options
         + #","clips":[],"likelyPeople":[],"links":[],"doneSeenBy":""# + doneSeenBy + #"","needs":"# + needs + "}"
-    return try JSONDecoder().decode(Decision.self, from: Data(json.utf8))
+    return try JSONDecoder().decode(RequestForOwner.self, from: Data(json.utf8))
 }
 
 private let account =
@@ -100,7 +100,7 @@ private func qr(_ payload: String?, asks: String? = nil, other: Bool = false) ->
     #expect(try card("[\(account)]", options: #"[{"id":"paid","label":"Paid"}]"#).bankApp == .kplus)
 }
 
-@Test func theAmountSplitsIntoItsFigureAndItsCurrency() throws {
+@Test func theAmountSplitsIntoItsFigureAndItsCurrency() {
     func code(_ amount: String?) -> PayCode {
         PayCode(payload: "p", source: "s", ref: nil, amount: amount, invoiceAmount: nil, payee: nil)
     }

@@ -16,7 +16,8 @@ import Testing
                 + #"{"at":"2026-11-18T10:00:01.000Z","error":"Reminders did not take the change."}}}"#
         }
     ]
-    let actions = LifeActions(api: life, pause: { _ in })
+    let pause: @Sendable (Duration) async -> Void = { _ in }
+    let actions = LifeActions(api: life, pause: pause)
     let state = Mutex(ActionState<ActionProof>.idle)
     await actions.answer(
         AnswerRequest(ref: "dec_000000000002", options: ["done"]), key: "tap-1",
@@ -46,7 +47,7 @@ import Testing
         "draft":{"to":"Maya","channel":"WhatsApp","text":"Thursday works"},\
         "options":[{"id":"send","label":"Send","outgoing":true}]}
         """
-    let decision = try #require(DecisionNotification.decision(raw))
+    let decision = try #require(OwnerRequestNotification.decision(raw))
     let request = AnswerRequest(ref: decision.ref, options: ["send"], cardVersion: decision.cardVersion)
 
     // Uncertain send (`may_have_gone` / `pending`): `.failed` with `mayHaveHappened: true`.
@@ -90,7 +91,7 @@ import Testing
     // Calendar addition (`changed.added.error`) or Apify run (`changed.ran.error`) that failed after Life recorded the
     // answer must report "Not done" with Life's reason, never "Done".
     let addDecision = try #require(
-        DecisionNotification.decision(
+        OwnerRequestNotification.decision(
             """
             {"ref":"dec_cal","cardVersion":"0000000000000000","pushId":"0123456789abcdef","group":"agent question","title":"Dentist",\
             "question":"Add to calendar?","asker":"life","clips":[],"likelyPeople":[],"links":[],\
@@ -108,7 +109,7 @@ import Testing
     #expect(calOutcome.line == "Your answer was recorded. Calendar denied.")
 
     let runDecision = try #require(
-        DecisionNotification.decision(
+        OwnerRequestNotification.decision(
             """
             {"ref":"dec_run","cardVersion":"0000000000000000","pushId":"0123456789abcdef","group":"agent question","title":"Flight search",\
             "question":"Run search?","asker":"life","clips":[],"likelyPeople":[],"links":[],\
@@ -128,7 +129,7 @@ import Testing
     // "I'm at my Mac" on an access card when permission is still missing (`doneSeen.state = "not_found"`): uses
     // `AnswerOutcome.of` so the notification shows "Asked on your Mac" instead of "Done".
     let accessDecision = try #require(
-        DecisionNotification.decision(
+        OwnerRequestNotification.decision(
             """
             {"ref":"dec_access","cardVersion":"0000000000000000","pushId":"0123456789abcdef","group":"fix","title":"Give Life Contacts access",\
             "question":"At your Mac?","asker":"life","doneSeenBy":"access","clips":[],"likelyPeople":[],"links":[],\

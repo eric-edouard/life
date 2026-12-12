@@ -10,7 +10,7 @@ import Wire
 
 private let at = Date(timeIntervalSince1970: 1_800_000_000)
 
-private func inboxCard(_ ref: String) throws -> Decision {
+private func inboxCard(_ ref: String) throws -> RequestForOwner {
     let inbox = try JSONDecoder.wire.decode(Inbox.self, from: Data(wireText("life/read_inbox.json").utf8))
     return try #require(inbox.decisions.first { $0.ref == ref })
 }
@@ -24,7 +24,7 @@ private func inboxCard(_ ref: String) throws -> Decision {
     #expect(draft.bubbleWords == ["Bien reçu", "Je signe ce soir"])
     #expect(draft.bubbleTranslations == ["Got it", "I'll sign tonight"])
     #expect(card.canHandEdit)
-    let note = DecisionNotification.of(card, card: "{}")
+    let note = OwnerRequestNotification.of(card, card: "{}")
     #expect(note.title == DraftReadyNotification.title(to: "Kit"))
     #expect(note.body == "Bien reçu\nJe signe ce soir")
 
@@ -38,7 +38,7 @@ private func inboxCard(_ ref: String) throws -> Decision {
 /// Case `edit-as-is-answers-returned-ref`: three changed bubbles are one `edit {bubbles}`; an unchanged one is not sent;
 /// a one-text draft's edit is bubble 0; "Change something…" stays one field of his words.
 @MainActor @Test func editAsIsChangesBubblesInOneCall() {
-    let asks = ThreadCards(cache: nil)
+    let asks = ThreadRequests(cache: nil)
     asks.beginDraftEdit(
         .init(
             ref: "dec_1", title: "Reply", matter: nil, kind: .byHand(original: ["Hi Mai", "On my way", "5 min", "ok"])))
@@ -92,5 +92,5 @@ private func inboxCard(_ ref: String) throws -> Decision {
     object["entries"] = entries
     cache.store(
         String(decoding: try JSONSerialization.data(withJSONObject: object), as: UTF8.self), key: "queued_answers")
-    #expect(ThreadCards(cache: cache).queued.entries.map(\.request.ref) == ["a", "b"])
+    #expect(ThreadRequests(cache: cache).queued.entries.map(\.request.ref) == ["a", "b"])
 }

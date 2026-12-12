@@ -1,5 +1,5 @@
 import { clock } from "../../core/clock";
-import type { DecisionGroup } from "../../core/decision-group";
+import type { RequestForOwnerGroup } from "../../core/decision-group";
 import { notDone } from "../../core/refused";
 import {
   deletionsNow,
@@ -93,7 +93,7 @@ export async function checkLaterByHisWord(
 }
 
 /** Life's own questions about who someone is: the checks his word may dismiss for good. Cards with answers of their own never are. */
-const DISMISSABLE_DECISIONS: ReadonlySet<DecisionGroup> = new Set([
+const DISMISSABLE_DECISIONS: ReadonlySet<RequestForOwnerGroup> = new Set([
   "at organization",
   "contacts card",
   "guessed person",

@@ -2,10 +2,10 @@
 
 Created: 2026-12-12
 Updated: 2026-12-12
-Branch: t3/life-owner-request-model
+Branch: t3/life-request-clients
 Thread: 1b6802e9-32a7-40cb-87e8-b74a8d06103a
 Worktree: t3-87834391-50324dc1313638d5
-PRs: [#3100](https://github.com/eric-edouard/life/pull/3100), [#3101](https://github.com/eric-edouard/life/pull/3101)
+PRs: [#3100](https://github.com/eric-edouard/life/pull/3100), [#3101](https://github.com/eric-edouard/life/pull/3101), [#3103](https://github.com/eric-edouard/life/pull/3103)
 
 ## Objective
 
@@ -594,8 +594,8 @@ One owner for the shared plan. Each batch owns its tests and all affected active
 - [x] PR 1 (D01, D14, D20). Remove retired test names and require zero in the naming gate. Blocked by: foundation.
 - [x] Automation (D11, D20). Inventory stored keys and queued actions, build the deterministic rename script and classify the dry run. The offline scanner and tests ship with the plan. Apply the preview only at the coordinated switch. Blocked by: PR 1.
 - [x] PR 3a (D01, D21). Rename seven request and answer types in the server. Require byte-identical JavaScript for all changed TypeScript files and a clean second pass. Blocked by: automation.
-- [ ] PR 3b (D01, D05–D06). Request model, host/cards, memory/decisions, wire mappings, draft handling and replay protection. Prove typed messages, conflicts, approvals, partial delivery and uncertain outcomes with synthetic sends. Blocked by: PR 3a.
-- [ ] PR 4 (D01, D05). Move the shared DecisionGroup enum with the Swift parity assertion that reads its server declaration. Mechanical request symbol and module moves across server and clients, imports, package references and matching tests. Preserve serialized spellings and validate decoding, permission gates and notification identifiers. Blocked by: PR 3b.
+- [x] PR 3b (D01, D05–D06). Request model, host/cards, memory/decisions, wire mappings, draft handling and replay protection. Prove typed messages, conflicts, approvals, partial delivery and uncertain outcomes with synthetic sends. Blocked by: PR 3a.
+- [ ] PR 4 (D01, D05). Client batch first. Move the shared DecisionGroup enum with the Swift parity assertion that reads its server declaration. Mechanical request symbol and module moves across server and clients, imports, package references and matching tests. Preserve serialized spellings and validate decoding, permission gates and notification identifiers. Blocked by: PR 3b.
 - [ ] PR 5 (D02, D11). Mechanical agent service and read-layer moves, tools, host entry points, packaging, CLI, gate paths and associated import tests. Preserve installed job labels, settings and credential paths. Blocked by: PR 4.
 - [ ] PR 6 (D02, D07). Assignment, service lifecycle and recovery terminology, agent service diagnostics and test ownership. Exercise restart, assignment transfer, runtime switch and agent isolation. Blocked by: PR 5.
 - [ ] PR 7 (D07, D10). Memory readers, matters, history and transport response names. Test filters, controls, all completion states and cached reads across clients. Blocked by: PR 6.
@@ -615,7 +615,7 @@ One owner for the shared plan. Each batch owns its tests and all affected active
 
 ## Outcome
 
-Foundation and PRs 1 and 3a landed. The seven PR 3a types have zero active references and all 30 transpiled JavaScript files matched before and after. The matter retirement search on f795d356e returned zero matches. No prompt changes or stored migrations have run.
+Foundation and PRs 1, 3a and 3b landed. The request model passed 5,390 tests and 589 voice tests on the merged tree. The seven PR 3a types have zero active references and all 30 transpiled JavaScript files matched before and after. The matter retirement search on f795d356e returned zero matches. No prompt changes or stored migrations have run.
 
 ## Rollout debt plan
 
@@ -642,7 +642,7 @@ Behavior: Compare Bun-transpiled output before and after formatting. Preserve ev
 Net lines: +120 / −117 for source and tests.
 Regression case: none: type names only. Verify unchanged JavaScript, run affected tests and reject leftover identifiers.
 
-## Debt plan
+## PR 3b (merged in 23b9e7598)
 
 Size: medium
 Risk: strict (PR 3b, mechanical request model and operation names in the agent, HTTP, answer and delivery paths)
@@ -655,3 +655,16 @@ Behavior: Preserve phone authority, preview, withdrawal, answer replay, draft co
 The duplicate check found two existing structural matches under new hashes. Share the optional nonempty string validator and group optional raw index text fields by type. Remove four obsolete duplicate entries.
 Net lines: +1,381 / −1,183 before this note, including a formatted documentation table.
 Regression case: none: behavior-preserving renames with existing synthetic authorization and delivery cases.
+
+## Debt plan
+
+Size: medium
+Risk: normal (PR 4 client batch, mechanical identifiers, package paths, parity assertions and documentation)
+Signed: codex/gpt-6.3-astra (effort: medium), thread: Find Renaming Change and Merge Status (1b6802e9-32a7-40cb-87e8-b74a8d06103a)
+Inventory: `rg -lw 'Decision|DecisionGroup|ThreadCards|ThreadCard|DecisionNotification|TypedCard|answerDecision|CardBody' apps scripts openspec` plus Android Card, CardOption, AskCard and the design registry. The initial script identified 123 files.
+Shape: RequestForOwner is the model. RequestCard is the view. RequestThreadItem can be open or closed. ThreadRequests holds the phone's state and pending answers. Rename the group on both sides and keep the Swift and Bun assertions identical.
+State: None. Preserve serialized keys and values, push categories, device pairing, tap keys and pending messages.
+Deletes: Old model, view and API names, with callers, tests, filenames and evidence links. No aliases. Update comments in receipt inputs at D19 with the server moves that change those inputs.
+Behavior: Preserve rendering, decoding and permission checks. Run mobile builds, existing offline and notification tests, wire parity checks and product-map generation. No installation or real actions.
+Net lines: Neutral swaps apart from formatting, reference documentation and shrinking any stale checks.
+Regression case: none: mechanical type and method names with unchanged contracts.

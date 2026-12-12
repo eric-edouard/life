@@ -3,7 +3,7 @@
 // (`answer_decision`, `host/http/tools/decision-tools.ts`) picks an option by its label.
 
 import type { z } from "zod";
-import type { DecisionGroup } from "../../core/decision-group";
+import type { RequestForOwnerGroup } from "../../core/decision-group";
 import type { AnswerIcon, OptionRole } from "../../wire/answer-icon";
 import type { LifeIconKey } from "../../wire/life-icons";
 import type { StoredDraft } from "../asks/draft";
@@ -179,7 +179,7 @@ export const LIFE_DECISIONS = {
     title: "Your move",
   },
 } as const satisfies Record<
-  Exclude<DecisionGroup, "agent question">,
+  Exclude<RequestForOwnerGroup, "agent question">,
   { context: string | null; options: OwnerAnswerOption[]; title: string }
 >;
 
@@ -247,7 +247,7 @@ export interface RequestForOwner {
   gathered?: { text: string } | null;
   /** A new matter's goal, the one his Start hands the agent (the question words it too); null for every other kind. */
   goal: string | null;
-  group: DecisionGroup;
+  group: RequestForOwnerGroup;
   /** A draft card's chat as his card heads it (`draftHeadOf`): its network and its name; absent on every other check. */
   head?: { name: string; network: string } | null;
   /** Its own icon's key (Life's pick, `withIconPicks`): what it is about at a glance, before its matter's. */

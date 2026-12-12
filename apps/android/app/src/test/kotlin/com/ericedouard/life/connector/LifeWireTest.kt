@@ -28,7 +28,7 @@ class LifeWireTest {
     }
 
     @Test fun readsADraftCard() {
-        val ask = LifeAPI.parseThread(fixture("read_thread_draft.json")).items.single() as ThreadItem.Ask
+        val ask = LifeAPI.parseThread(fixture("read_thread_draft.json")).items.single() as ThreadItem.OwnerRequest
         assertTrue(ask.isAnswerable)
         val card = ask.card!!
         assertEquals("Ask Kit", card.title)
@@ -42,7 +42,7 @@ class LifeWireTest {
 
     @Test fun anAskLaterOrOutdatedIsNotAnswerable() {
         for (name in listOf("read_thread_later.json", "read_thread_outdated.json", "read_thread_answered.json")) {
-            val ask = LifeAPI.parseThread(fixture(name)).items.single() as ThreadItem.Ask
+            val ask = LifeAPI.parseThread(fixture(name)).items.single() as ThreadItem.OwnerRequest
             assertTrue(name, !ask.isAnswerable)
         }
     }
@@ -80,7 +80,7 @@ class LifeWireTest {
     }
 
     /** The card of `read_thread_draft.json` with its draft's fields replaced by `fields`. */
-    private fun cardWith(fields: String): Card {
+    private fun cardWith(fields: String): RequestForOwner {
         val base = """"channel":"whatsapp","to":"Kit Moreau","chat":"155@s.whatsapp.net""""
         return LifeAPI.json.decodeFromString(
             """{"title":"Ask Kit","draft":{$base,$fields},"recommended":"send",

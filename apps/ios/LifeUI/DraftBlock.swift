@@ -9,8 +9,8 @@ import UIKit
 /// each line is (`chatLines`, `textRuns`, `DraftDelivery`); a reply, a reaction, mentions or a file show only when the
 /// draft carries them, never by network. The look alone is the network's (`ChatLook`).
 public struct DraftBlock: View {
-    public let decision: Decision
-    public let draft: Decision.Draft
+    public let decision: RequestForOwner
+    public let draft: RequestForOwner.Draft
     /// Where the send stands: the outline goes once the app has it, and the line under the draft says each step. A
     /// draft still waiting for his answer says nothing under it.
     public var delivery = DraftDelivery.notSent
@@ -26,7 +26,7 @@ public struct DraftBlock: View {
     @State private var zoomScope = UUID()
 
     public init?(
-        decision: Decision, delivery: DraftDelivery = .notSent, isBoxed: Bool = true,
+        decision: RequestForOwner, delivery: DraftDelivery = .notSent, isBoxed: Bool = true,
         maxChatHeight: CGFloat? = nil, openChat: (() -> Void)? = nil
     ) {
         guard let draft = decision.draft else { return nil }
@@ -188,7 +188,7 @@ public struct DraftBlock: View {
         }
     }
 
-    @ViewBuilder private func line(_ line: Decision.Draft.ChatLine) -> some View {
+    @ViewBuilder private func line(_ line: RequestForOwner.Draft.ChatLine) -> some View {
         if let day = line.newDay {
             Text(SaidWords.day(day, timeZone: calendar.atZone(line.timeZone).timeZone))
                 .font(.line).foregroundStyle(Palette.muted).frame(maxWidth: .infinity)
@@ -217,14 +217,14 @@ public struct DraftBlock: View {
     }
 
     /// One bubble of his per file, in order.
-    @ViewBuilder private func fileBubbles(_ files: ArraySlice<Decision.Draft.File>) -> some View {
+    @ViewBuilder private func fileBubbles(_ files: ArraySlice<RequestForOwner.Draft.File>) -> some View {
         ForEach(Array(zip(files.indices, files)), id: \.0) { index, file in
             opens(index, file) { drafted(fileRow(file.name, size: file.size, glyph: file.glyph)) }
                 .messageSide(isMine: true)
         }
     }
 
-    @ViewBuilder private func receivedFile(_ file: Decision.Draft.Recent.File) -> some View {
+    @ViewBuilder private func receivedFile(_ file: RequestForOwner.Draft.Recent.File) -> some View {
         if let token = file.token, let opening, let open = opening.openChat {
             let id = "\(zoomScope)/\(token)"
             Button {
@@ -239,7 +239,7 @@ public struct DraftBlock: View {
 
     /// A file of the draft: where the app draws it, a tap opens it full page, growing from it.
     @ViewBuilder private func opens(
-        _ index: Int, _ file: Decision.Draft.File, @ViewBuilder _ content: () -> some View
+        _ index: Int, _ file: RequestForOwner.Draft.File, @ViewBuilder _ content: () -> some View
     ) -> some View {
         if let opening {
             let id = "\(zoomScope)/file\(index)"
@@ -269,7 +269,7 @@ public struct DraftBlock: View {
 
     /// The message a reply or a reaction is on, as Life stamped it: its sender as the network named them, its file, and
     /// its whole text, in the platform's quote (WhatsApp's with its bar).
-    private func quote(_ quoted: Decision.Draft.Quoted, onSent: Bool = false) -> some View {
+    private func quote(_ quoted: RequestForOwner.Draft.Quoted, onSent: Bool = false) -> some View {
         let accent = onSent ? look.bar : look.accent
         return VStack(alignment: .leading, spacing: Metrics.Spacing.hairlineGap) {
             Text(quoted.sender).font(.heading).foregroundStyle(accent)
@@ -412,8 +412,8 @@ extension EnvironmentValues {
 /// A draft card's head: the network's mark, the chat's name (Life's guess of who with a "~", no more), and, when the
 /// chat has a link of its network's, the arrow that opens it there.
 private struct ChatHead: View {
-    let decision: Decision
-    let draft: Decision.Draft
+    let decision: RequestForOwner
+    let draft: RequestForOwner.Draft
     let look: ChatLook
     /// Opens its chat page (P5): the head's tap, and its menu beside Open in <app>; none where nothing can push a page.
     let openChat: (() -> Void)?
@@ -529,7 +529,7 @@ extension FileKind {
     }
 }
 
-extension Decision.Draft.File {
+extension RequestForOwner.Draft.File {
     fileprivate var glyph: String { isPhoto ? "photo" : "doc" }
 }
 

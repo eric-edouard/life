@@ -1,5 +1,5 @@
 import { clock } from "../../core/clock";
-import type { DecisionGroup } from "../../core/decision-group";
+import type { RequestForOwnerGroup } from "../../core/decision-group";
 import { oneAtATime } from "../../core/lock";
 import { cardMoved, notDone } from "../../core/refused";
 import { readMonthlyUsd } from "../../core/settings";
@@ -733,7 +733,7 @@ export async function answerRequestForOwner(
     throw cardMoved(STALE_WORDS);
   }
   const writers: Partial<Record<string, Writer>> =
-    WRITERS[check.group as Exclude<DecisionGroup, "agent question">];
+    WRITERS[check.group as Exclude<RequestForOwnerGroup, "agent question">];
   const [option = "", ...more] = a.options;
   const write = Object.hasOwn(writers, option) ? writers[option] : undefined;
   if (!write || more.length > 0) {

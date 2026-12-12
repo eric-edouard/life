@@ -14,13 +14,13 @@ private func cache() -> ReadCache {
 
 /// Back in reach, each answer kept goes in order: one for another Life is dropped unsent, one that failed with nothing
 /// done stays for next time, and what went and what was dropped is said once; the queue is kept across launches.
-@MainActor @Test func aFlushSendsEachKeptAnswerToItsLifeOnceAndSaysWhatWent() async throws {
+@MainActor @Test func aFlushSendsEachKeptAnswerToItsLifeOnceAndSaysWhatWent() async {
     let kept = cache()
-    let cards = ThreadCards(cache: kept)
+    let cards = ThreadRequests(cache: kept)
     cards.queue(AnswerRequest(ref: "a", options: ["done"]), origin: lifeA, clientID: "client-a", at: at)
     cards.queue(AnswerRequest(ref: "b", options: ["done"]), origin: lifeB, clientID: "client-b", at: at)
     cards.queue(AnswerRequest(ref: "c", options: ["done"]), origin: lifeA, clientID: "client-a", at: at)
-    #expect(ThreadCards(cache: kept).queued.entries.map(\.request.ref) == ["a", "b", "c"])
+    #expect(ThreadRequests(cache: kept).queued.entries.map(\.request.ref) == ["a", "b", "c"])
     var sent: [String] = []
     await cards.flush(origin: lifeA, clientID: "client-a") { entry in
         sent.append(entry.request.ref)
@@ -30,13 +30,13 @@ private func cache() -> ReadCache {
     }
     #expect(sent == ["a", "c"])
     #expect(cards.queued.entries.map(\.request.ref) == ["c"] && cards.isQueued("c"))
-    #expect(cards.caughtUp == ThreadCards.Catchup(sent: 1, dropped: 1))
-    #expect(ThreadCards(cache: kept).queued.entries.map(\.request.ref) == ["c"])
+    #expect(cards.caughtUp == ThreadRequests.Catchup(sent: 1, dropped: 1))
+    #expect(ThreadRequests(cache: kept).queued.entries.map(\.request.ref) == ["c"])
 }
 
 /// Another Life, or none: nothing of the last one's cards or answers stays, and an edit's hold under way is let go.
 @MainActor @Test func startingOverForgetsEveryAskAndAnswer() throws {
-    let cards = ThreadCards(cache: cache())
+    let cards = ThreadRequests(cache: cache())
     let read = try ThreadRead.parsed(wireText("life/read_thread.json"))
     cards.read.apply(.succeeded(read, at))
     cards.queue(AnswerRequest(ref: "a", options: ["done"]), origin: lifeA, clientID: "client-a", at: at)
@@ -61,7 +61,7 @@ private func cache() -> ReadCache {
 /// His edit of a draft holds its matter while open; unchanged, it hands the matter back and sends nothing; changed,
 /// it is the answer replacing the card with his exact text.
 @MainActor @Test func aDraftEditHoldsItsMatterAndSendsOnlyAChange() async throws {
-    let cards = ThreadCards(cache: nil)
+    let cards = ThreadRequests(cache: nil)
     let holds = Holds()
     cards.holdMatter = { matter, isHis in
         holds.calls.append("\(matter):\(isHis)")
@@ -91,7 +91,7 @@ private func cache() -> ReadCache {
 /// A failed draft hold (Mac unreachable) clears its cached task so cancelling, reconnecting, and editing again cards
 /// the Mac to hold the matter fresh.
 @MainActor @Test func aFailedDraftHoldRetriesAfterReconnect() async throws {
-    let cards = ThreadCards(cache: nil)
+    let cards = ThreadRequests(cache: nil)
     let holds = Holds()
     var reachable = false
     cards.holdMatter = { matter, isHis in
@@ -122,7 +122,7 @@ private func cache() -> ReadCache {
 
 /// A voice he named while Life was out of reach leaves the voices to name at once: the row moves on to the next.
 @MainActor @Test func aQueuedVoiceLeavesTheVoicesToName() throws {
-    let cards = ThreadCards(cache: nil)
+    let cards = ThreadRequests(cache: nil)
     cards.read.apply(.succeeded(try ThreadRead.parsed(wireText("../e2e/lab_asks.json")), at))
     let first = try #require(cards.voiceAsks.first)
     cards.queue(AnswerRequest(ref: first.ref, options: ["done"]), origin: lifeA, clientID: "client-a", at: at)
@@ -131,7 +131,7 @@ private func cache() -> ReadCache {
 
 /// Another pairing while a queued answer was on its way: the old flush stops there and touches nothing of the new.
 @MainActor @Test func aFlushStopsWhenThePairingChangesUnderIt() async {
-    let cards = ThreadCards(cache: nil)
+    let cards = ThreadRequests(cache: nil)
     cards.queue(AnswerRequest(ref: "a", options: ["done"]), origin: lifeA, clientID: "client-a", at: at)
     cards.queue(AnswerRequest(ref: "b", options: ["done"]), origin: lifeA, clientID: "client-a", at: at)
     var sent: [String] = []
@@ -147,7 +147,7 @@ private func cache() -> ReadCache {
 
 /// An answer taken under one pairing settles nothing once another began while it went.
 @MainActor @Test func anAnswerFromAnEarlierPairingSettlesNothing() throws {
-    let cards = ThreadCards(cache: nil)
+    let cards = ThreadRequests(cache: nil)
     let read = try ThreadRead.parsed(wireText("../e2e/lab_asks.json"))
     cards.read.apply(.succeeded(read, at))
     let shown = try #require(cards.voiceAsks.first)
@@ -163,7 +163,7 @@ private func cache() -> ReadCache {
 /// His words from the thread carry the cards on screen (at most 20, the latest seen kept), so Life knows which card he
 /// means; a row that left is not sent, unless another row of the same ask is still on screen.
 @MainActor @Test func theThreadScreenNamesTheAsksOnScreen() {
-    let cards = ThreadCards(cache: cache())
+    let cards = ThreadRequests(cache: cache())
     #expect(cards.threadScreen(onTop: []).visible == nil)
     let rows = (0..<22).map { _ in UUID() }
     for i in 0..<22 { cards.show("card/\(i)", row: rows[i], isShown: true) }
@@ -180,14 +180,14 @@ private func cache() -> ReadCache {
 
 /// Across a cold start, queued answers persisted under one client ID at a shared loopback origin are never replayed
 /// to a different client ID at that same origin, nor are legacy entries that lack a client ID.
-@MainActor @Test func aColdStartFlushRefusesQueuedAnswersFromAnotherClientAtTheSameOrigin() async throws {
+@MainActor @Test func aColdStartFlushRefusesQueuedAnswersFromAnotherClientAtTheSameOrigin() async {
     let kept = cache()
     let loopback = testURL("http://127.0.0.1:4242")
-    let firstLaunch = ThreadCards(cache: kept)
+    let firstLaunch = ThreadRequests(cache: kept)
     firstLaunch.queue(AnswerRequest(ref: "old_card", options: ["send"]), origin: loopback, clientID: "client-a", at: at)
 
     // Cold-start relaunch paired to a different Mac sharing the same loopback origin.
-    let secondLaunch = ThreadCards(cache: kept)
+    let secondLaunch = ThreadRequests(cache: kept)
     var sent: [String] = []
     await secondLaunch.flush(origin: loopback, clientID: "client-b") { entry in
         sent.append(entry.request.ref)
@@ -195,7 +195,7 @@ private func cache() -> ReadCache {
     }
     #expect(sent.isEmpty)
     #expect(secondLaunch.queued.entries.isEmpty)
-    #expect(secondLaunch.caughtUp == ThreadCards.Catchup(sent: 0, dropped: 1))
+    #expect(secondLaunch.caughtUp == ThreadRequests.Catchup(sent: 0, dropped: 1))
 
     // Legacy persisted entry with no `clientID` is also refused and dropped rather than replayed.
     let legacyCache = cache()
@@ -203,7 +203,7 @@ private func cache() -> ReadCache {
         {"entries":[{"request":{"ref":"legacy_card","options":["done"]},"key":"k1","origin":"http://127.0.0.1:4242","at":1800000000}]}
         """
     legacyCache.store(legacyJSON, key: "queued_answers")
-    let legacyLaunch = ThreadCards(cache: legacyCache)
+    let legacyLaunch = ThreadRequests(cache: legacyCache)
     #expect(legacyLaunch.queued.entries.count == 1 && legacyLaunch.queued.entries[0].clientID == nil)
     var legacySent: [String] = []
     await legacyLaunch.flush(origin: loopback, clientID: "client-b") { entry in
@@ -212,18 +212,18 @@ private func cache() -> ReadCache {
     }
     #expect(legacySent.isEmpty)
     #expect(legacyLaunch.queued.entries.isEmpty)
-    #expect(legacyLaunch.caughtUp == ThreadCards.Catchup(sent: 0, dropped: 1))
+    #expect(legacyLaunch.caughtUp == ThreadRequests.Catchup(sent: 0, dropped: 1))
 
     // Queued Later (with custom `until`) and draft revision (`revise`) round-trip cleanly across cold start without
     // losing their payload fields.
     let roundTripCache = cache()
     let laterRequest = AnswerRequest.later("later_card", until: at.addingTimeInterval(3600))
     let reviseRequest = AnswerRequest.revising("revise_card", "Make it warmer")
-    let beforeCrash = ThreadCards(cache: roundTripCache)
+    let beforeCrash = ThreadRequests(cache: roundTripCache)
     beforeCrash.queue(laterRequest, origin: loopback, clientID: "client-b", at: at)
     beforeCrash.queue(reviseRequest, origin: loopback, clientID: "client-b", at: at)
 
-    let afterCrash = ThreadCards(cache: roundTripCache)
+    let afterCrash = ThreadRequests(cache: roundTripCache)
     var replayed: [AnswerRequest] = []
     await afterCrash.flush(origin: loopback, clientID: "client-b") { entry in
         replayed.append(entry.request)
@@ -235,7 +235,7 @@ private func cache() -> ReadCache {
 /// Reopening Edit while the previous Cancel's hand-back is still in flight waits for the hand-back to finish before
 /// reacquiring the hold so Life never rejects the second hold or stays the holder while the owner edits.
 @MainActor @Test func reopeningDraftEditDuringHandBackWaitsThenReacquires() async throws {
-    let cards = ThreadCards(cache: nil)
+    let cards = ThreadRequests(cache: nil)
     let holds = Holds()
     var releasePaused: CheckedContinuation<Bool, Never>?
     var handBackStarted = false
@@ -271,7 +271,7 @@ private func cache() -> ReadCache {
 /// Cancelling a hand edit while its hold is still in flight and then opening "Change something…" (`.byWords`, which
 /// owns no hold) on the same draft still releases the matter once the paused hold finishes.
 @MainActor @Test func cancellingHandEditThenOpeningByWordsStillReleasesMatter() async throws {
-    let cards = ThreadCards(cache: nil)
+    let cards = ThreadRequests(cache: nil)
     let holds = Holds()
     var holdPaused: CheckedContinuation<Bool, Never>?
     var holdStarted = false
@@ -300,7 +300,7 @@ private func cache() -> ReadCache {
 /// Pausing the first hold, cancelling, reopening the hand edit (which reuses the hold), committing changed text, and
 /// then resuming the hold keeps the single hold and performs zero hand-backs.
 @MainActor @Test func committingReopenedHandEditCancelsPendingHandBack() async throws {
-    let cards = ThreadCards(cache: nil)
+    let cards = ThreadRequests(cache: nil)
     let holds = Holds()
     var holdPaused: CheckedContinuation<Bool, Never>?
     var holdStarted = false
@@ -329,7 +329,7 @@ private func cache() -> ReadCache {
 /// Pausing an already-sent hand-back, reopening Edit, and committing changed text before the hand-back completes
 /// orders the commit after the hand-back finishes and does not reacquire the hold after commit.
 @MainActor @Test func committingReopenedDraftWaitsForInFlightHandBack() async throws {
-    let cards = ThreadCards(cache: nil)
+    let cards = ThreadRequests(cache: nil)
     let events = Holds()
     var releasePaused: CheckedContinuation<Bool, Never>?
     var handBackStarted = false
@@ -374,7 +374,7 @@ private func cache() -> ReadCache {
 /// A pairing change (`startOver`) while an earlier hand-back is paused cancels any queued hand-back behind it so the
 /// old matter is never handed back to the newly paired Mac.
 @MainActor @Test func pairingChangeCancelsDelayedHandBack() async throws {
-    let cards = ThreadCards(cache: nil)
+    let cards = ThreadRequests(cache: nil)
     let events = Holds()
     var holdPaused: CheckedContinuation<Bool, Never>?
     var holdStarted = false
@@ -402,7 +402,7 @@ private func cache() -> ReadCache {
 /// Switching between two drafts (A -> B -> A) while A's hold is still in flight preserves A's pending acquisition so
 /// reopening A reuses its token and cancels A's release instead of handing A back while A is still open.
 @MainActor @Test func switchingDraftsABAThenResumingHoldKeepsMatterAHeld() async throws {
-    let cards = ThreadCards(cache: nil)
+    let cards = ThreadRequests(cache: nil)
     let events = Holds()
     var holdAPaused: CheckedContinuation<Bool, Never>?
     var holdAStarted = false
@@ -439,7 +439,7 @@ private func cache() -> ReadCache {
 /// A queued answer whose card is currently busy (another action running on that card) is retained in the queue for
 /// retry rather than dropped.
 @MainActor @Test func flushRetainsQueuedEntryWhenCardIsBusy() async {
-    let cards = ThreadCards(cache: nil)
+    let cards = ThreadRequests(cache: nil)
     cards.queue(AnswerRequest(ref: "busy_card", options: ["send"]), origin: lifeA, clientID: "client-a", at: at)
     await cards.flush(origin: lifeA, clientID: "client-a") { _ in .running(steps: [], limit: nil) }
     #expect(cards.queued.entries.count == 1 && cards.queued.entries[0].request.ref == "busy_card")
@@ -450,7 +450,7 @@ private func cache() -> ReadCache {
 /// before commit starts or starting during an in-flight matter hand-back — preserves the visible `draftEditWords`
 /// and keeps `draftEdit` open until the competing answer finishes and commit is accepted.
 @MainActor @Test func committingDraftEditWhileAnotherAnswerRunsKeepsEditOpen() async throws {
-    let cards = ThreadCards(cache: nil)
+    let cards = ThreadRequests(cache: nil)
     var releasePaused: CheckedContinuation<Bool, Never>?
     var handBackStarted = false
     cards.holdMatter = { _, isHis in
@@ -497,7 +497,7 @@ private func cache() -> ReadCache {
 /// in-flight hand-back aborts that stale submission, leaving the newer edit open, its words intact, and the matter
 /// held on the Mac so Life never redrafts underneath the open editor.
 @MainActor @Test func pendingDraftSubmissionAbortsIfWordsChangeOrEditReopensDuringHandBack() async throws {
-    let cards = ThreadCards(cache: nil)
+    let cards = ThreadRequests(cache: nil)
     let events = Holds()
     var releasePaused: CheckedContinuation<Bool, Never>?
     var pauseNextRelease = true
@@ -554,7 +554,7 @@ private func cache() -> ReadCache {
 /// "Change something…" goes through the Ask Life field: no matter held, his words go as `revise` and stay shown as on
 /// their way until Life answers.
 @MainActor @Test func aChangeByWordsGoesThroughTheFieldAsARevise() {
-    let cards = ThreadCards(cache: nil)
+    let cards = ThreadRequests(cache: nil)
     var held: [String] = []
     cards.holdMatter = { matter, _ in
         held.append(matter)
@@ -571,7 +571,7 @@ private func cache() -> ReadCache {
 /// Regression case `opened-ask-order-from-door`: the top Ask page is the door's newest one mounted, whatever order the
 /// pages mounted in.
 @MainActor @Test func theTopAskPageIsTheDoorsNewest() {
-    let cards = ThreadCards(cache: cache())
+    let cards = ThreadRequests(cache: cache())
     let (below, above) = (UUID(), UUID())
     cards.registerOpenedAsk(id: above, isCard: false)
     cards.changeOpenedAsk(id: above, .open("obs_above"))
@@ -586,7 +586,7 @@ private func cache() -> ReadCache {
 /// card opened in Life's field then on its chat page is one edit, moved with its words and session, its matter held
 /// once and handed back once, when that edit ends; each field holds at most one edit.
 @MainActor @Test func aCardOpenInLifeThenOnItsChatPageIsOneEditMovedWithItsWords() async throws {
-    let cards = ThreadCards(cache: nil)
+    let cards = ThreadRequests(cache: nil)
     let holds = Holds()
     cards.holdMatter = { matter, isHis in
         holds.calls.append("\(matter):\(isHis)")
@@ -619,7 +619,7 @@ private func cache() -> ReadCache {
 /// Regression case `composer-words-per-owner` (Kit half, counted holds): two cards of one matter edited at once, one in
 /// each field, hold it once and hand it back only when the second ends.
 @MainActor @Test func twoCardsOfOneMatterReleaseItsHoldOnlyWhenTheSecondEnds() async throws {
-    let cards = ThreadCards(cache: nil)
+    let cards = ThreadRequests(cache: nil)
     let holds = Holds()
     cards.holdMatter = { matter, isHis in
         holds.calls.append("\(matter):\(isHis)")
@@ -641,7 +641,7 @@ private func cache() -> ReadCache {
 
 /// An edit's commit after it moved still lands: its session is kept, so the Send tapped in Life commits on the chat page.
 @MainActor @Test func aSubmissionCommitsTheEditWhereverItMoved() async throws {
-    let cards = ThreadCards(cache: nil)
+    let cards = ThreadRequests(cache: nil)
     cards.holdMatter = { _, _ in true }
     let chat = ChatPageTarget.chat(ChatRef(source: "line", key: "ben"))
     let edit = DraftEdit(ref: "dec_1", title: "Reply", matter: nil, kind: .byHand(original: ["Hi"]))
@@ -657,8 +657,8 @@ private func cache() -> ReadCache {
 /// A row's mark says where the ask stands: an answer waiting for Life is queued, never just muted like one that is out of
 /// date, so the row can say "Goes when you're back" from its mark alone.
 @Test func aCardRowsMarkTellsAQueuedAnswerFromAMutedAsk() throws {
-    func ask(_ state: String) throws -> ThreadCard {
-        try JSONDecoder().decode(ThreadCard.self, from: Data(#"{"ref":"dec_a","state":"\#(state)"}"#.utf8))
+    func ask(_ state: String) throws -> RequestThreadItem {
+        try JSONDecoder().decode(RequestThreadItem.self, from: Data(#"{"ref":"dec_a","state":"\#(state)"}"#.utf8))
     }
     #expect(try ask("outdated").marker(isQueued: false) == .muted)
     #expect(try ask("needs_you").marker(isQueued: true) == .queued)
@@ -674,8 +674,8 @@ private func matterCheckJSON(_ ref: String, draft: String? = nil) -> String {
         + drafted + "}"
 }
 
-private func matterCheck(_ ref: String, draft: String? = nil) throws -> Decision {
-    try JSONDecoder().decode(Decision.self, from: Data(matterCheckJSON(ref, draft: draft).utf8))
+private func matterCheck(_ ref: String, draft: String? = nil) throws -> RequestForOwner {
+    try JSONDecoder().decode(RequestForOwner.self, from: Data(matterCheckJSON(ref, draft: draft).utf8))
 }
 
 /// A thread read listing `ref` as an open ask.
@@ -689,7 +689,7 @@ private func threadListing(_ ref: String) throws -> ThreadRead {
 /// your-move draft, which the thread's read never lists, resolve on the matter page and its Ask page; an Ask page open
 /// on one is not withdrawn by a thread read; and routing still opens the matter id as the matter.
 @MainActor @Test func matterPageChecksOpenAndRoutingKeepsTheMatter() throws {
-    let cards = ThreadCards(cache: nil)
+    let cards = ThreadRequests(cache: nil)
     let matter = "matter_00000000000a"
     let ending = try matterCheck(matter)
     let hidden = try matterCheck("dec_00000000000b", draft: "See you at 8")
@@ -722,7 +722,7 @@ private func threadListing(_ ref: String) throws -> ThreadRead {
     let ref = "dec_00000000000c"
     let empty = try ThreadRead.parsed(#"{"items":[]}"#)
     for isKeptBeforeTheRead in [false, true] {
-        let cards = ThreadCards(cache: nil)
+        let cards = ThreadRequests(cache: nil)
         let listing = try threadListing(ref)
         if !isKeptBeforeTheRead { cards.read.apply(.succeeded(listing, at)) }
         cards.keep(matterChecks: [try matterCheck(matter), try matterCheck(ref)], of: matter)
@@ -744,7 +744,7 @@ private func threadListing(_ ref: String) throws -> ThreadRead {
 /// Regression case `matter-check-answered-settles`: his answer to a check only its matter's page lists shows settled
 /// there at once, and its matter id never becomes an ask for routing.
 @MainActor @Test func anAnsweredMatterCheckSettlesOnItsMatter() throws {
-    let cards = ThreadCards(cache: nil)
+    let cards = ThreadRequests(cache: nil)
     let matter = "matter_00000000000a"
     cards.read.apply(.succeeded(try ThreadRead.parsed(#"{"items":[]}"#), at))
     cards.keep(matterChecks: [try matterCheck(matter)], of: matter)
@@ -757,7 +757,7 @@ private func threadListing(_ ref: String) throws -> ThreadRead {
 
 /// Regression case `matter-checks-trimmed`: a matter page `LifeStore` no longer keeps takes its checks with it.
 @MainActor @Test func matterChecksAreTrimmedWithTheirPages() throws {
-    let cards = ThreadCards(cache: nil)
+    let cards = ThreadRequests(cache: nil)
     let (kept, evicted) = ("matter_00000000000a", "matter_00000000000b")
     cards.keep(matterChecks: [try matterCheck(kept)], of: kept)
     cards.keep(matterChecks: [try matterCheck(evicted)], of: evicted)
@@ -768,7 +768,7 @@ private func threadListing(_ ref: String) throws -> ThreadRead {
 /// Regression case `matter-check-undo-reopens`: his Undo of an answer to a matter-only check opens it again on its
 /// matter, and its matter id never becomes an ask for routing.
 @MainActor @Test func anUndoneMatterCheckOpensAgainOnItsMatter() throws {
-    let cards = ThreadCards(cache: nil)
+    let cards = ThreadRequests(cache: nil)
     let matter = "matter_00000000000a"
     cards.read.apply(.succeeded(try ThreadRead.parsed(#"{"items":[]}"#), at))
     cards.keep(matterChecks: [try matterCheck(matter)], of: matter)

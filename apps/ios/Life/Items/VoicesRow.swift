@@ -10,7 +10,7 @@ struct VoicesRow: View {
     @Environment(OutsideThreadDoor.self) private var door: OutsideThreadDoor?
     @State private var zoomScope = UUID()
 
-    private var asks: [ThreadCard] { life.cards.voiceAsks }
+    private var asks: [RequestThreadItem] { life.cards.voiceAsks }
 
     var body: some View {
         if !asks.isEmpty {

@@ -1,6 +1,6 @@
 import Foundation
 
-extension ThreadCard {
+extension RequestThreadItem {
     /// Where the ask stands, under its title on the Ask screen, from the state Life gave it: nil while it needs him.
     /// `recipient`: who its draft went to; `waitingOn`: whom it waits on, when the card names one person.
     public func standingLine(now: Date, recipient: String?, waitingOn: String?) -> String? {
@@ -21,7 +21,7 @@ extension ThreadCard {
 
     /// A settled ask that sent nothing: what his answer did ("Done", "Dropped") and when, when the phone knows it.
     /// `card`: the card as he answered it, once Life's read gives only its closed copy.
-    public func ended(now: Date, card: Decision? = nil) -> Ended? {
+    public func ended(now: Date, card: RequestForOwner? = nil) -> Ended? {
         guard state == .settled, closed?.sent == nil else { return nil }
         let picked = ((decision ?? card)?.options ?? closed?.options)?.first {
             closed?.answer?.options.contains($0.id) == true
@@ -40,7 +40,7 @@ extension ThreadCard {
     }
 }
 
-extension Decision {
+extension RequestForOwner {
     /// What its context says beyond its title and question: the paragraphs left once any that only repeats one of
     /// `shown` (the lines already on screen) goes; nil when nothing is left.
     public func contextBeyond(_ shown: [String]) -> String? { Self.context(context, beyond: shown) }
