@@ -18,11 +18,11 @@ import { readOpenRequests } from "./inbox";
 // (its event row, `complaintReceiptOf`) on its next tick. Never a wait on that receipt: it cost his ask 20 s (6 Dec 2026).
 
 /**
- * Where complaint `id` stands now: `caretaker` once received, `desk` while its next tick has it to receive; a stopped
+ * A recorded complaint is pending until the caretaker has a receipt on its assignment. A stopped
  * caretaker is refused at once, named with how it resumes, so the main session can offer it rather than promise a fix
  * that never comes (his ask of 5 Dec 2026: complaints had waited unseen behind one stopped since 26 Nov).
  */
-function reachedOf(id: string) {
+function complaintReceiptStatusOf(id: string) {
   const r = readAgentServiceStore(
     (db) => {
       const caretaker = agentInRole(db, "caretaker");
@@ -46,14 +46,14 @@ function reachedOf(id: string) {
       `Not done: the caretaker (${r.value.stoppedId}) is stopped, so nothing will fix it until it resumes. His words are recorded: tell him so and offer to resume it (\`change_registered_agent\`, resume, agent ${r.value.stoppedId}, on his yes).`
     );
   }
-  return { ask: id, reached: "desk" as const };
+  return { ask: id, reached: "pending_caretaker_receipt" as const };
 }
 
 /**
  * His complaint through Ask Life (the main session's `report_life_problem`, his words `said` found in his ask): on card `ref` when
  * one was on his screen (read now: null when it left; its cause Life's own, so it shows as being fixed), else on nothing
  * but his words; one per ask `key` (a second call under it is the first). `report`: he asked for the anonymized report to the developer. `{ ask, reached }`: `caretaker`
- * once received, else `desk`, its next tick to receive it.
+ * only with a receipt, otherwise `pending_caretaker_receipt`.
  */
 export async function complainThroughAskLife(
   said: string,
@@ -87,5 +87,5 @@ export async function complainThroughAskLife(
     "connector",
     "his word through Tell Life that Life got something wrong"
   );
-  return reachedOf(asked.id);
+  return complaintReceiptStatusOf(asked.id);
 }

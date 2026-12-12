@@ -120,7 +120,7 @@ test("a complaint reaches the caretaker once its ask, its row and its receipt ar
   const first = await tell("key-1");
   expect(first).toEqual({
     ask: expect.stringMatching(ENTRY_ID),
-    reached: "desk",
+    reached: "pending_caretaker_receipt",
   });
   expect(await tell("key-1")).toEqual({ ...first, reached: "caretaker" });
   const second = await tell("key-2", { report: true });
@@ -560,13 +560,13 @@ test("a caretaker whose first launch fails is not registered again for the same 
   }
 });
 
-test("his complaint is answered at once, before the agent service receives it: never a wait on the caretaker's receipt (6 Dec 2026: 20 s an ask)", async () => {
+test("complaint-pending-receipt: his complaint is answered at once, before the agent service receives it: never a wait on the caretaker's receipt (6 Dec 2026: 20 s an ask)", async () => {
   const answering = complainThroughAskLife(WORDS, "name:dre", false, "key-now");
   expect(await isSettledAtOnce(answering)).toBe(true);
   const told = await answering;
   expect(told).toEqual({
     ask: expect.stringMatching(ENTRY_ID),
-    reached: "desk",
+    reached: "pending_caretaker_receipt",
   });
   expect(complaintReceiptOf(agentService.db, told.ask)).toBeNull();
   await receiveComplaints(agentService);
