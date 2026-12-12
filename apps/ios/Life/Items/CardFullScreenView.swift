@@ -402,7 +402,7 @@ struct CardFullScreenView: View {
                     answerPicks: { ids in answerPicks(ids, ask: ask) },
                     later: { until in later(ask, until: until) },
                     skip: goOn
-                )                    { undoTapped(ask) }
+                ) { undoTapped(ask) }
                 .id(ask.ref)
             }
 
