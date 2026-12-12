@@ -214,7 +214,7 @@ message or another agent quoting him.
 - The thread running an epic never reviews its PRs or closes it; a fresh reviewer from another model family checks the close.
 - Tests never read `origin/` refs or live remote state.
 - Open `debt` issues stay at 80 or fewer; above that, the next round is a burndown before any new feature (`tools/sweep.sh` prints the count).
-- **Strict paths** (never fast, always plan review): the agent service, its read layer and owner request handling under either generation of paths, `apps/server/src/desk/`,
+- **Strict paths** (never fast, always plan review): `apps/server/src/desk/` (also `agent-service/` after the move) and the corresponding renamed files below (see `.work-on-code.json`),
   `apps/server/src/host/http/`, the send paths (`memory/decisions/draft-send.ts`, `memory/decisions/draft-send-parts.ts`, `memory/decisions/answer-agent-question.ts`, `memory/decisions/agent-questions.ts`, each source's `send`,
   `host/outputs/report.ts`), writers of `memory/` and the ledger, `host/messaging/chat-marks.ts`, `host/messaging/chat-sync.ts`, `host/commands/chat-sync-command.ts` (join his account to portals), `sources/imessage/imessage-automation-proof.ts` (runs the live proof), `host/messaging/bridges.ts`'s `bridgeConfigOf` (double puppeting), `host/messaging/chat-acts.ts`, `host/cards/draft-files.ts`, `host/messaging/quick-suggestions.ts`, `host/watcher/style-refresh.ts` (a `memory/` writer), migrations and store steps (`desk-reads/desk-shape.ts`, `desk/store/store-step.ts`), `prompts/`.
 - **Pairing from a worktree:** always pass `LIFE_STATE_DIR="$HOME/Library/Application Support/Life/state"` when running `bun life pair` so it never creates stray `mac-link.key` files in a worktree's `derived/` folder.
