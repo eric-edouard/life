@@ -175,7 +175,7 @@ test("icon fixture-only CLI mode never queries a provider", async (): Promise<vo
   }
 });
 
-test("model-cli-steps-check-spend: the real CLI guard reads the selected provider from settings", async (): Promise<void> => {
+test("model-cli-steps-check-spend: nightly-reserve-shared-provider: only work sharing the nightly subscription waits", async (): Promise<void> => {
   const before = settings().engine;
   const entry = PROCESSING_STEPS.find((step) => step.name === "episodes");
   if (!entry) {
@@ -189,6 +189,9 @@ test("model-cli-steps-check-spend: the real CLI guard reads the selected provide
     used: 99,
   });
   try {
+    setSettings({ engine: "openrouter" });
+    await spareQuota("codex");
+    expect(quotaRead).not.toHaveBeenCalled();
     setSettings({ engine: "codex" });
     await expect(
       buildMemoryCommand({ code: 0 }).parseAsync(["episodes"], { from: "user" })
