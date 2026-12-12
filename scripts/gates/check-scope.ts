@@ -104,7 +104,10 @@ export const NON_IMPORT_EDGES: Record<string, string[]> = {
   "tools/swap-life.sh": ["./scripts/release/swap-life.test.ts"],
   "tools/swap-wait.sql": ["./scripts/release/swap-wait.test.ts"],
   // Read only: what it shows is checked by the script paths it names existing.
-  "tools/sweep.sh": ["./scripts/gates/script-folders.test.ts"],
+  "tools/sweep.sh": [
+    "./scripts/gates/script-folders.test.ts",
+    "./scripts/doors/sweep-closures.test.ts",
+  ],
 };
 
 /**

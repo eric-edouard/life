@@ -1,6 +1,11 @@
 #!/bin/bash
 # sweep.sh: one screen of everything in flight, for the 5-minute velocity tick. Read only.
 unset GITHUB_TOKEN GH_TOKEN
+# The 14-day audit is opt-in to keep the five-minute tick cheap and read-only.
+if [ "${1:-}" = "--closures" ]; then
+  cd "$(dirname "$0")/.." || exit 1
+  exec bun scripts/doors/sweep-closures.ts
+fi
 source "$(dirname "$0")/memory-guard.sh"
 read_memory_guard
 ST=${LIFE_TOOLS_STATE:-/private/tmp/life-tools}
