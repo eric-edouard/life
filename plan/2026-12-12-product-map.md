@@ -1,4 +1,4 @@
-# Life product map and journey coverage [REVIEWING]
+# Life product map and journey coverage [READY]
 
 Created: 2026-12-12
 Updated: 2026-12-12
@@ -17,7 +17,7 @@ Use the result to choose pilot release checks without slowing ordinary developme
 Resume at **maintenance**. The [published inventory](../openspec/README.md) holds 60 journeys
 and 161 scenarios in seven domains. The old 13-area draft at `bfcfede98` remains comparison material.
 Both Understand Anything graphs and the local search page derive from the specs and evidence.
-Maintenance is planned below. No automatic refresh or PR check exists yet. Start with M1.
+The maintenance plan has been reviewed. No automatic refresh or PR check exists yet. Start with M1 once implementation is authorized.
 
 Keep product mapping read-only on production code.
 The owner authorized substantial token use for mapping and Gemini reviews only. Keep builds in this thread. Use code and synthetic fixtures only.
@@ -63,6 +63,13 @@ The owner authorized substantial token use for mapping and Gemini reviews only. 
   files changed and zero matches to the published evidence paths. Include this type-only change
   as a control. Unlinked files need consideration even when the final answer is no impact.
 
+- **D11 · 2026-12-12 · Agent after Gemini review.** Separate offline branch previews from
+  PR assessment. The hook cannot see the PR body. Check the reasoning before review, while
+  changes are still easy. Exempt routine work outside product scope from manual explanations.
+- **D12 · 2026-12-12 · Agent after Gemini review.** Refresh on demand through one open command.
+  Dropped checkout and merge hooks because they affect every worktree and cannot keep old HTML
+  copies current. Display the snapshot revision so readers can tell what they opened.
+
 ## Automatic maintenance
 
 **Success.** Every supported PR and direct push to main gets an assessment of its net effect.
@@ -83,7 +90,7 @@ Flag a stale assessment when the head changes. Refresh it with the existing revi
 
 | Effect | Smallest appropriate change |
 | --- | --- |
-| No observable change | Give a reason. Leave the map alone. Only known plan-only paths get an automatic explanation. |
+| No observable change | Give a reason. Leave the map alone. Automatically explain changes wholly outside M2 scope. |
 | File move or stronger proof | Update evidence only. Preserve dated runs and their original revisions. |
 | Regression repaired | Preserve the promise. Link the regression case. A test file alone proves no run. |
 | Changed behavior | Amend only the affected conditions, platforms or outcomes under existing IDs. |
@@ -97,6 +104,8 @@ Never turn accidental behavior into a requirement. Keep regrouping separate. No 
 
 - [ ] **M1 · One reader (D03, D08).** Extract the catalog reader from
   [the generator](../scripts/gen/product-map.mjs). Accept an explicit Git tree or local preview.
+  Use TypeScript for the reader and reporter with the existing script argument and Git helpers.
+  Preserve dependency-light local generation and test it in a fresh checkout.
   Keep one source of truth in OpenSpec. Validate unique active and retired IDs, exact evidence pairs,
   scenarios, repository-relative tracked targets, examples and cross-links. Validate dated evidence
   against its record, not the latest test names. Derive counts in the index or check them for drift.
@@ -105,23 +114,32 @@ Never turn accidental behavior into a requirement. Keep regrouping separate. No 
   trees. Compare paths on both sides including deletes and renames. Index source and test references
   in both catalogs. Report impacted IDs and why, unmatched product paths, actual spec/evidence changes
   and assessment gaps. Reuse [production scope](../scripts/gates/check-scope.ts) plus catalog,
-  product guides and linked paths. Never infer no impact from an empty match. Include a staged preview.
+  `docs/use/**`, `docs/product.md` and linked paths on either side. Automatically explain diffs
+  wholly outside that scope without a trailer or PR section. An unlinked production path stays in
+  scope. Include a staged preview.
   Keep reports in command output. No per-change files in the repo.
-- [ ] **M3 · Wire both routes (D08, D09).** Document the agent step in the builder guide and review
-  instructions. Run the report in [pre-push](../.githooks/pre-push) outside the cached check,
-  preserving stdin for tracing. Use the remote old and proposed new objects for each main update.
-  Handle new branches against the merge base with locally known main, skip deleted refs and tags,
-  and report missing bases explicitly. For direct pushes evaluate each commit’s trailers and the net diff. Never let one reason cover unrelated commits.
-  In [the merge door](../scripts/doors/merge-pr.ts) compare the fetched base to the prospective
-  merged tree, including check-only and non-production PRs. Use the PR body, rerun on changed
-  heads or bases, preserve existing gates. Never execute candidate code to inspect a tree.
-  A missing assessment warns with the exact next action. Explain when a route bypasses local hooks.
-- [ ] **M4 · Refresh views (D03, D04).** Give the local open command one rebuild step before it
-  opens the page. Use post-merge and post-checkout hooks to refresh existing map outputs on
-  relevant local updates. Opening an old standalone HTML copy cannot refresh it. Label the revision and distinguish a staged preview.
-  Rebuild ignored outputs together, validate before replacing, preserve unrelated analyses and
-  the last good generation on failure. Clearly report a stale view and the rebuild command.
-  A rejected push must never be presented as published. Remote changes become visible on local sync.
+- [ ] **M3 · Wire both routes (D08, D09, D11).** Put the reviewer rule in [AGENTS.md](../AGENTS.md)
+  and the author step in [the builder guide](../docs/builders.md). Align the direct-to-main list
+  in `.work-on-code.json` with `openspec/**`. Run the report before requesting review. Surface
+  missing or stale assessments early in the existing pre-land check-only run.
+  - In [pre-push](../.githooks/pre-push), outside the cached check, preserve stdin for tracing.
+    Skip tags and deletes. For every new or updated non-main branch, including force-pushed
+    rebases, preview the full diff from the merge base of local `origin/main` and the proposed tip.
+    Never fetch or warn about missing PR text or trailers on this route.
+  - For direct main pushes compare the remote old object to the proposed tip. Check each
+    in-scope commit’s trailers and the net effect. Never let one reason cover unrelated commits.
+    Report missing bases as unknown. Document how bypassing local hooks limits coverage.
+  - In [the merge door](../scripts/doors/merge-pr.ts) compare the fetched base to the prospective
+    merged tree for check-only and actual merges, including non-production PRs. Read the PR body,
+    rerun on changed heads or bases and preserve existing gates. Never execute candidate code
+    to inspect a tree. Warnings explain the next action and do not stop a merge during the trial.
+- [ ] **M4 · Refresh views (D03, D04, D12).** Extend the generator with `--open` to rebuild
+  from local HEAD before opening. Use `--staged` for a distinct preview of the index.
+  Show the revision or preview label and rebuild command in the footer. Standalone HTML is
+  a snapshot. Sync the checkout and reopen through the command for remote changes.
+  Validate all three outputs in temporary storage before publishing a complete generation.
+  Preserve unrelated analyses and the last good generation on failure. Report stale output
+  and recovery steps. Never present a local build as a confirmed push.
 - [ ] **M5 · Prove and roll out (D09).** Use synthetic Git repositories and stub PR input, no live
   refs or owner data. Replay the cases below. Observe the first ten real changes including both
   routes, compare warnings with actual diffs and record misses, false alarms and added latency.
@@ -135,6 +153,8 @@ Never turn accidental behavior into a requirement. Keep regrouping separate. No 
 | New unlinked feature, shared file, changed restriction | Surface unknown paths and all affected IDs. A changed rule appears once in each applicable view. |
 | Regression fix, historical run, removed journey | Preserve the original promise and dated proof. Reject reuse and stale example links. |
 | Two branches add the same ID, stale base, dirty checkout | Detect the collision on the combined tree. Ignore unstaged files. Recheck the new base. |
+| New branch, later fix, force-pushed rebase | Preview the entire PR each time without asking for trailers. Flag stale PR text at check-only. |
+| Routine tooling change, mixed tooling and production diff | Explain the first automatically. Require judgment for the second. |
 | Cached check, multi-commit direct push, skipped or failed push | Assess the exact range despite cache. Surface bypass limits. Never claim success before delivery. |
 | Broken link, interrupted build, unrelated graph | Explain the failure, leave prior files intact and demonstrate recovery. |
 
