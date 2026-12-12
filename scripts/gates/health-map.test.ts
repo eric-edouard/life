@@ -66,7 +66,8 @@ describe("health map", () => {
         invalidSources(tracked, review?.include ?? [], review?.exclude),
         criterion.id
       ).toStrictEqual([]);
-      const checks = criterion.checks ?? [];
+      const checks: { id: string; sources?: string[] }[] =
+        criterion.checks ?? [];
       for (const check of checks) {
         expect(
           invalidSources(tracked, check.sources ?? []),
