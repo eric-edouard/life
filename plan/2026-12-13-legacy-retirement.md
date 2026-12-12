@@ -1,4 +1,4 @@
-# Retire legacy Life states [READY]
+# Retire legacy Life states [REVIEWING]
 
 Created: 2026-12-13
 Updated: 2026-12-13
@@ -16,9 +16,9 @@ never trigger a new send, dispatch or notification. Require proof for each remai
 ## Current state
 
 Naming landed. Baseline 5c88ab2e8. Independent review required two changes, incorporated below. No live conversion.
-The coordinator owns this plan. Gemini owns M1 only. Each later batch
+The coordinator owns this plan. Hold M1 until the independent Gemini audit of the revised plan is resolved. Each later batch
 requires its predecessor on main and reviewed conversion details before changing a stored shape.
-Use one PR per milestone unless over 1,500 handwritten changed lines or 100 changed test files.
+Limit each PR to about 1,500 handwritten changed lines and 100 changed test files.
 Split by store or producer/consumer with each intermediate head safe. Keep gates with their change.
 
 ## Decisions
@@ -30,6 +30,9 @@ Split by store or producer/consumer with each intermediate head safe. Keep gates
   Reconcile [subsequent changes](../docs/plans/2026-12-10-rebuild-data-changes/) against current readers.
   Preserve historical bytes and supported restore paths. Use synthetic fixtures first. No live writes,
   owner-data copies, model backfills, prompt bumps, archive DDL or release in this assignment.
+- D04 · 2026-12-13 · Owner. Use the fewest cohesive PRs separated by data owner. Group same-owner
+  changes within the size limits. Treat milestones as acceptance checks, not a required PR count.
+  Keep the completed Astra review and request a separate Gemini audit before Gemini builds.
 
 ## Open questions
 
@@ -38,7 +41,7 @@ missing recording, unknown source version or unsupported mixed-version rollout. 
 
 ## Milestones
 
-- [ ] M1 Closure proof · D01 D02. Blocked by: none. Trace all writers, persisted caches,
+- [ ] M1 Closure proof · D01 D02 D04. Blocked by: Gemini audit. Trace all writers, persisted caches,
   exports, fixtures and supported server/phone combinations for Matter.Closed.Proof. Server authority
   records/matter-event.ts:52,100 permits owner, code and model. Remove the fourth case in LifeWire
   Models/Matter.swift:209 and the promise in host/http/tools/matter-tools.ts:100 together only if safe.
