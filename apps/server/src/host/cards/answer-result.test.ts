@@ -13,7 +13,7 @@ import { DECISIONS } from "../../memory/decisions/agent-question-lines";
 import { agentQuestionsNow } from "../../memory/decisions/agent-questions";
 import { notSentOf } from "../../memory/decisions/decision-after-answer";
 import { requestDecision } from "../../memory/decisions/decision-ask";
-import type { InboxDecision } from "../../memory/decisions/decisions";
+import type { InboxRequestForOwner } from "../../memory/decisions/decisions";
 import type { Decision } from "../../memory/decisions/life-decisions";
 import { LIFE_DECISIONS } from "../../memory/decisions/life-decisions";
 import { voiceDecisionRefOf } from "../../memory/people/voice-guesses";
@@ -67,9 +67,9 @@ const asInbox = (c: Partial<Decision>) =>
     matter: null,
     pushId: "",
     ...c,
-  }) as InboxDecision;
+  }) as InboxRequestForOwner;
 /** The inbox as it is: the open decisions, plus made-up guesses. */
-let guesses: InboxDecision[] = [];
+let guesses: InboxRequestForOwner[] = [];
 let listed: ReturnType<typeof spyOn>;
 let sends: ReturnType<typeof spyOn>;
 beforeEach(async () => {

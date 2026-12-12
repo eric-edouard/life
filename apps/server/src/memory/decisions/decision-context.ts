@@ -50,7 +50,7 @@ export interface Where {
 }
 
 /** Everything the checks are worked out from; `decisionsNow` reads it, `decisionsOf` is pure over it. */
-export interface DecisionInputs {
+export interface RequestInputs {
   askWithinDays?: YourMoveInputs["askWithinDays"];
   /** The people of his directory who may be at an organization of it (`atOrganizationPairsOf`), worked out once by the reader. */
   atOrganizations: readonly AtOrganization[];
@@ -165,10 +165,10 @@ export interface Ranked {
   versionAct?: CardVersionAct;
 }
 
-export type MatterId = DecisionInputs["matters"][number];
+export type MatterId = RequestInputs["matters"][number];
 
-/** `DecisionInputs` with the lookups every builder shares, made once. */
-export interface Ctx extends DecisionInputs {
+/** `RequestInputs` with the lookups every builder shares, made once. */
+export interface Ctx extends RequestInputs {
   byId: ReadonlyMap<string, Line>;
   /** Every step any matter holds, open or not. */
   matterSteps: ReadonlySet<string>;
@@ -179,7 +179,7 @@ export interface Ctx extends DecisionInputs {
   offered: ReturnType<typeof newMatterOffersOf>;
 }
 
-export function ctxOf(c: DecisionInputs): Ctx {
+export function ctxOf(c: RequestInputs): Ctx {
   const mattersByStep = new Map<string, Set<MatterId>>();
   const mattersByPerson = new Map<string, Set<MatterId>>();
   const add = (by: Map<string, Set<MatterId>>, ref: string, m: MatterId) =>

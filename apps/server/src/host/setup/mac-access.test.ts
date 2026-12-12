@@ -26,7 +26,7 @@ import { decisionOfAgentQuestion } from "../../memory/decisions/agent-question-c
 import { DECISIONS } from "../../memory/decisions/agent-question-lines";
 import { agentQuestionsNow } from "../../memory/decisions/agent-questions";
 import { requestDecision } from "../../memory/decisions/decision-ask";
-import type { InboxDecision } from "../../memory/decisions/decisions";
+import type { InboxRequestForOwner } from "../../memory/decisions/decisions";
 import { expectWire } from "../../test-data/connector/wire-fixture";
 import { answerWithResult } from "../cards/answer-result";
 import { lookAtMac, lookForAccessDone } from "../cards/done-seen";
@@ -111,7 +111,7 @@ beforeEach(async () => {
             matter: null,
             pushId: "",
             ref: d.id,
-          }) as unknown as InboxDecision
+          }) as unknown as InboxRequestForOwner
       )
   );
 });

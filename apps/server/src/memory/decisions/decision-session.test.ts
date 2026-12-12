@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { decision, inputs } from "../../test-data/decisions-test-inputs";
-import type { DecisionInputs } from "./decision-context";
+import type { RequestInputs } from "./decision-context";
 import { decisionsOf } from "./decisions";
 
 test("a registered agent's card opens its holder's session, never the link it was asked with; another ask opens its first link", () => {
@@ -9,7 +9,7 @@ test("a registered agent's card opens its holder's session, never the link it wa
     agent: "agt_0123456789ab",
     links: ["https://agents.example.test/s/asker-old"],
   };
-  const sessionOf = (decisions: DecisionInputs["decisions"]) =>
+  const sessionOf = (decisions: RequestInputs["decisions"]) =>
     decisionsOf(inputs([], { decisions })).map((c) => c.session);
   // Its holder has no session: none.
   expect(sessionOf([asked])).toEqual([undefined]);

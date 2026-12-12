@@ -181,7 +181,7 @@ type Step = Pick<
   | "with"
 >;
 
-/** What the cards are worked out from: a part of the checks' inputs (`DecisionInputs`). */
+/** What the cards are worked out from: a part of the checks' inputs (`RequestInputs`). */
 export interface YourMoveInputs extends MoveGate {
   decisions: readonly { matter?: string; question: string; subject?: string }[];
   /** The ids of the matters he dismissed as new matter offers: no Start on their card either. */

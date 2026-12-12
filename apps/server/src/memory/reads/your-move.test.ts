@@ -4,7 +4,7 @@ import { clock, daysBefore } from "../../core/clock";
 import { writeWhole } from "../../core/files";
 import { holdOn, inputs, line } from "../../test-data/decisions-test-inputs";
 import { Need, needsShownOf, parseAmount } from "../asks/needs";
-import type { DecisionInputs } from "../decisions/decision-context";
+import type { RequestInputs } from "../decisions/decision-context";
 import { decisionsOf, decisionsOnMatterOf } from "../decisions/decisions";
 import type { Decision } from "../decisions/life-decisions";
 import { OWNER } from "../identity/read-truth";
@@ -70,7 +70,7 @@ const MATTER = {
   with: [],
 };
 const base = inputs([], { matters: [MATTER] });
-const moves = (over: Partial<DecisionInputs> = {}) =>
+const moves = (over: Partial<RequestInputs> = {}) =>
   decisionsOf({ ...base, ...over }).filter((c) => c.group === "your move");
 const idsOf = (c?: Decision) => c?.options.map((o) => o.id);
 
@@ -137,7 +137,7 @@ test("a pure wait on someone, a closed matter, a parked project or an open decis
           links: [],
           options: [],
           subject: OWN.ref,
-        } as unknown as DecisionInputs["decisions"][number],
+        } as unknown as RequestInputs["decisions"][number],
       ],
     }),
   ]) {
@@ -416,7 +416,7 @@ test("preferences-ask-within-days: his step blocks from his `askWithinDays` befo
     ],
     today: "2026-11-28",
   });
-  const blocks = (over: Partial<DecisionInputs>) =>
+  const blocks = (over: Partial<RequestInputs>) =>
     moves(over)[0]?.[HOW_ASKED]?.isBlocking;
   expect(blocks(dueIn(5))).toBe(false);
   expect(blocks({ ...dueIn(5), askWithinDays: 5 })).toBe(true);
@@ -667,7 +667,7 @@ const PAY = {
 };
 const INVOICE_LINE =
   "Invoice attached\n[pdf invoice-12.pdf, described by Life: an invoice from Acme Glass | text: Total 88,00 EUR. Pay to IBAN FR76 3000 6000 0112 3456 7890 189 by 1 Dec]";
-const payMoves = (over: Partial<DecisionInputs> = {}) =>
+const payMoves = (over: Partial<RequestInputs> = {}) =>
   moves({
     matters: [{ ...MATTER, openSteps: [PAY], steps: [PAY] }],
     payWith: [

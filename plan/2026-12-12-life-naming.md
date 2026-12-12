@@ -2,7 +2,7 @@
 
 Created: 2026-12-12
 Updated: 2026-12-12
-Branch: t3/life-naming-automation
+Branch: t3/life-request-types
 Thread: 1b6802e9-32a7-40cb-87e8-b74a8d06103a
 Worktree: t3-87834391-50324dc1313638d5
 PRs: [#3100](https://github.com/eric-edouard/life/pull/3100)
@@ -15,7 +15,7 @@ A first-time reader should be able to tell who is asking, what will change, who 
 
 ## Current state
 
-The foundation landed in 3b2628153 and f795d356e. The second change cleared the remaining 12 matching lines of obsolete matter terminology and set the existing gate to zero. PR 1 landed in b09a98ce5. Both temporary counts are gone and all 20 targeted tests passed on main. The next step is the request model. D20 supersedes the staged compatibility strategy.
+The foundation landed in 3b2628153 and f795d356e. The second change cleared the remaining 12 matching lines of obsolete matter terminology and set the existing gate to zero. PR 1 landed in b09a98ce5. Both temporary counts are gone and all 20 targeted tests passed on main. Automation landed in 93a989384. PR 3a covers only erased request and answer types. PR 3b keeps the shared parent and the stored and runtime contracts together with protected callers. D20 supersedes the staged compatibility strategy.
 
 Baseline [5c23216c3](https://github.com/eric-edouard/life/tree/5c23216c3f744597557e23f3d6200cd4ee86bb54). The inventory covered 4,200 paths, 4,099 text files, 57 current prompt documents, 636 glossary rows and 72 static tool definitions. The tool and glossary lists overlap. Automated string and declaration matches locate possible callers. They do not establish meaning or runtime behavior. An old spelling in historical evidence is often correct.
 
@@ -593,8 +593,9 @@ One owner for the shared plan. Each batch owns its tests and all affected active
 - [x] Foundation (D01–D04, D14–D15). Rules, glossary direction without changing registered names, and scripts/gates terminology checks with positive and negative cases. Protect both generations of strict paths in .work-on-code.json and gates. Non-production direct landing. Blocked by: independent plan review.
 - [x] PR 1 (D01, D14, D20). Remove retired test names and require zero in the naming gate. Blocked by: foundation.
 - [x] Automation (D11, D20). Inventory stored keys and queued actions, build the deterministic rename script and classify the dry run. The offline scanner and tests ship with the plan. Apply the preview only at the coordinated switch. Blocked by: PR 1.
-- [ ] PR 3 (D01, D05–D06). Request model, host/cards, memory/decisions, wire mappings, draft handling and replay protection. Prove typed messages, conflicts, approvals, partial delivery and uncertain outcomes with synthetic sends. Blocked by: automation.
-- [ ] PR 4 (D01, D05). Mechanical request symbol and module moves across server and clients, imports, package references and matching tests. Preserve serialized spellings and validate decoding, permission gates and notification identifiers. Blocked by: PR 3.
+- [ ] PR 3a (D01, D21). Rename seven request and answer types in the server. Require byte-identical JavaScript for all changed TypeScript files and a clean second pass. Blocked by: automation.
+- [ ] PR 3b (D01, D05–D06). Request model, host/cards, memory/decisions, wire mappings, draft handling and replay protection. Prove typed messages, conflicts, approvals, partial delivery and uncertain outcomes with synthetic sends. Blocked by: PR 3a.
+- [ ] PR 4 (D01, D05). Mechanical request symbol and module moves across server and clients, imports, package references and matching tests. Preserve serialized spellings and validate decoding, permission gates and notification identifiers. Blocked by: PR 3b.
 - [ ] PR 5 (D02, D11). Mechanical agent service and read-layer moves, tools, host entry points, packaging, CLI, gate paths and associated import tests. Preserve installed job labels, settings and credential paths. Blocked by: PR 4.
 - [ ] PR 6 (D02, D07). Assignment, service lifecycle and recovery terminology, agent service diagnostics and test ownership. Exercise restart, assignment transfer, runtime switch and agent isolation. Blocked by: PR 5.
 - [ ] PR 7 (D07, D10). Memory readers, matters, history and transport response names. Test filters, controls, all completion states and cached reads across clients. Blocked by: PR 6.
@@ -616,7 +617,7 @@ One owner for the shared plan. Each batch owns its tests and all affected active
 
 Foundation landed. The matter retirement search on f795d356e returned zero matches. No prompt changes or stored migrations have run.
 
-## Debt plan
+## Rollout debt plan
 
 Size: big
 Risk: strict (agent dispatch, connector authority, messages, prompts, memory and stored compatibility)
@@ -627,4 +628,16 @@ State: None proposed. Any later stored change has its own migration and approval
 Deletes: Retire overlapping domain aliases, obsolete phase definitions, duplicated agent vocabulary and ambiguous operation names. Remove obsolete readers after the upgrade is proved safe.
 Behavior: Preserve send authorization, action results, state membership, thresholds and access. Distinguish connecting from ready in reporting. Do not change scheduling or silently close additional matters.
 Net lines: Estimate +950 / −750 handwritten lines across the rollout including tests. Mechanical moves should be neutral. Recheck each batch before building.
-Regression case: none: mechanical test vocabulary and stricter zero-match enforcement, with existing positive and negative gate fixtures.
+
+## Debt plan
+
+Size: medium
+Risk: normal (PR 3a, erased TypeScript types and their references only)
+Signed: codex/gpt-6.3-astra (effort: medium), thread: Find Renaming Change and Merge Status (1b6802e9-32a7-40cb-87e8-b74a8d06103a)
+Inventory: `rg -lw 'DecisionAnswer|DecisionOption|DecisionKind|DecisionMatter|DecisionHolders|DecisionInputs|InboxDecision' apps/server/src` identified 30 files, including 16 tests.
+Shape: Keep one definition per type and rename imports, type references and their documentation together. RequestForOwnerKind describes the category, OwnerAnswerOption a choice and OwnerAnswer the response. RequestInputs feeds assembly, RequestMatterSummary describes the related matter, RequestHoldersById locates agents and InboxRequestForOwner carries the inbox fields.
+State: none.
+Deletes: Seven ambiguous type names, with no aliases.
+Behavior: Compare Bun-transpiled output before and after formatting. Preserve every runtime value, permission, serialized field and prompt input.
+Net lines: +120 / −117 for source and tests.
+Regression case: none: type names only. Verify unchanged JavaScript, run affected tests and reject leftover identifiers.

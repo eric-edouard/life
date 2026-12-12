@@ -16,7 +16,7 @@ import { appendMatterEvent } from "../matters/matter-writer";
 import { CORRECTIONS, MATTER_LOG } from "../store/memory-paths";
 import { answerDecision, liftLaterOf } from "./answer-decision";
 import { laterUntilOf } from "./card-later";
-import type { InboxDecision } from "./decisions";
+import type { InboxRequestForOwner } from "./decisions";
 import { laterOf, laterTimeOf } from "./later-time";
 
 // His Not now on a matter's card (plan step 3): defer when it carries no time of its own, snooze when it does.
@@ -48,7 +48,7 @@ const moveOf = (id: string, due?: string) =>
     ...(due ? { deadline: due } : {}),
     matter: { id, name: "Data agreement" },
     options: [{ id: "not-now" }],
-  }) as unknown as InboxDecision;
+  }) as unknown as InboxRequestForOwner;
 
 test("Not now with no time of its own defers the matter (no lapse brings it back) and holds the card to its private recheck; with a deadline it snoozes", async () => {
   seedMatterEvents([matter("matter_000000000091")]);
@@ -104,7 +104,7 @@ test("Not now with no time of its own defers the matter (no lapse brings it back
     group: "agent question",
     kind: "agent question",
     ref: "dec_000000000094",
-  } as unknown as InboxDecision;
+  } as unknown as InboxRequestForOwner;
   await answerDecision(decision, { options: ["later"], until: his }, "session");
   expect(readMatterById("matter_000000000094")?.snoozedUntil).toBe(his);
   expect(said().at(-1)).toMatchObject({ matter: "matter_000000000094" });
@@ -123,7 +123,7 @@ test("later-undo-folded-matter: Undo of a Later on a matter folded since lifts t
     group: "agent question",
     kind: "agent question",
     ref: "dec_000000000095",
-  } as unknown as InboxDecision;
+  } as unknown as InboxRequestForOwner;
   await answerDecision(decision, { options: ["later"], until: his }, "session");
   appendMatterEvent({
     at: clock().toISOString(),

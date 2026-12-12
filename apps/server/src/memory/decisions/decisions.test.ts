@@ -23,7 +23,7 @@ import { openingPartOf } from "../reads/opening-part";
 import { locked } from "../store/memory-lock";
 import { OBSERVATIONS, UNITS } from "../store/memory-paths";
 import { CARD_VERSION } from "./card-version";
-import type { DecisionInputs } from "./decision-context";
+import type { RequestInputs } from "./decision-context";
 import { shownStepsOf } from "./decision-sentences";
 import { decisionsNow, decisionsOf, decisionsOnMatterOf } from "./decisions";
 import { decisionsText } from "./decisions-text";
@@ -475,7 +475,7 @@ test("a new matter an agent could move asks 'Start an agent on this?' for 7 days
       }),
     })
   ).toHaveLength(1);
-  const none = (over: Partial<DecisionInputs>) =>
+  const none = (over: Partial<RequestInputs>) =>
     decisionsOf({ ...base, ...over });
   const wait = {
     ...matter.nextStep,
