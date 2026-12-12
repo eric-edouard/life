@@ -94,7 +94,7 @@ const checkIssueRefs = (
       );
     }
   }
-  // A debt item filed on board.madworks.ai (golden-rule's Filing debt) tracks like an open #N issue.
+  // A debt item filed on board.madworks.ai (negative-technical-debt's Filing debt) tracks like an open #N issue.
   valid += [...text.matchAll(BOARD_REF)].length;
   if (required && valid === 0 && errors.length === 0) {
     errors.push(`line ${line} ${required}: ${text.trim()}`);

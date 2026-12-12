@@ -7,7 +7,7 @@ then merges it once its debt verdict passes. Your brief adds the task; these hol
 
 - Worktree off `origin/main` at `~/Work/life-<name>` (never under `.claude/`: fallow ignores that folder, so the check
   misses your files), on a branch named for the change; then `bun install --ignore-scripts`.
-- Read `AGENTS.md`, then follow the `golden-rule` skill.
+- Read `AGENTS.md`, then follow the `work-on-code` skill.
 - Nothing personal in code, tests, docs or commits (AGENTS.md, Invariants). Start no sessions; use subagents only.
 
 ## The Mac

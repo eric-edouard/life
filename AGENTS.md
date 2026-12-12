@@ -205,7 +205,7 @@ message or another agent quoting him.
   `tsconfig.json`, `bunfig.toml`, and `scripts/packaging/{app,bundled-tools,helper,windows}.ts`.
 - For strict production code: a branch and a PR per change, small commits. Prefer deleting code to adding it; one way to
   do each thing (`.claude/rules/one-way.md`); docs stay short and written for humans.
-- Every production PR follows the `golden-rule` skill where available: a debt plan before code, the debt verdict before
+- Every production PR follows the `work-on-code` skill where available: a debt plan before code, the debt verdict before
   merge. Builders read `docs/builders.md` first.
 - Merge production PRs only through `tools/merge-pr.sh`: verdict on the reviewed head or listed `fix-N`/`review-fix` commits, open non-epic issue or board.madworks.ai debt trackers, resolved Fix now (`Fixes after review:`), and retirement counts on the merged tree; labelled deferrals outside the verdict need a tracker.
 - Close only through `tools/close-epic.sh`: every box ticked with a verified PR, closed issue or same-epic comment URL; all retirement searches empty on `origin/main`; unknown arguments and `--no-fetch` are refused.
