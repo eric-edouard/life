@@ -68,10 +68,12 @@ struct ProfileView: View {
         await life.refreshPerson(ref, for: target)
     }
 
-    /// Their running matters, each opening its full-screen Matter view.
+    /// Their active matters, each opening its full-screen Matter view.
     @ViewBuilder private func matters(_ open: [MatterRow]) -> some View {
         if !open.isEmpty {
             VStack(alignment: .leading, spacing: Metrics.Spacing.xs) {
+                Text("Active matters").font(.rowTitle)
+                Text("Quiet matters aren’t shown.").font(.line).foregroundStyle(Palette.muted)
                 ForEach(open, id: \.id) { MatterLinkRow(matter: $0, origin: origin, client: client) }
             }
         }

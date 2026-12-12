@@ -173,3 +173,14 @@ private let ben = ChatRef(source: "whatsapp", key: "33600000001@s.whatsapp.net")
     #expect(ChatPageTarget(ben.description) == .chat(ben))
     #expect(ChatPageTarget("person:") == nil && ChatPageTarget("org:acme") == nil)
 }
+
+@Test internal func networkAvailabilityDistinguishesLegacyAndReadOnly() throws {
+    func status(_ json: String) throws -> String {
+        try JSONDecoder.wire.decode(NetworkReach.self, from: Data(json.utf8)).availability
+    }
+    #expect(try status(#"{"state":"ok"}"#) == "Status unavailable")
+    #expect(try status(#"{"state":"future"}"#) == "Status unavailable")
+    #expect(try status(#"{"state":"connecting"}"#) == "Connecting")
+    #expect(try status(#"{"state":"ready"}"#) == "Ready")
+    #expect(try status(#"{"state":"down","reads":true}"#) == "Read only")
+}

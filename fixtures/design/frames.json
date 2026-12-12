@@ -1166,7 +1166,7 @@
   },
   "TapFeedbackMovesAnswered": {
     "args": ["-fixtureLife", "ok", "-fixtureFilter", "moves"],
-    "taps": ["Halden house", "Find the boiler manual", "Mark as done"],
+    "taps": ["Halden house", "Find the boiler manual", "Mark step done"],
     "drawing": "tap feedback, no drawing"
   },
   "TapFeedbackMovesFailed": {
@@ -1178,7 +1178,7 @@
       "-fixtureRefuse",
       "movesAnswer"
     ],
-    "taps": ["Halden house", "Find the boiler manual", "Mark as done"],
+    "taps": ["Halden house", "Find the boiler manual", "Mark step done"],
     "drawing": "tap feedback, no drawing"
   },
   "TapFeedbackProjectsRetried": {

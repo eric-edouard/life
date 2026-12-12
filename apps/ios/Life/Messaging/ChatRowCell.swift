@@ -33,7 +33,7 @@ struct ChatRowCell: View {
             ForEach(acts.trailingSwipe, id: \.self) { act($0).tint(Palette.muted) }
         }
         .contextMenu {
-            // Read reaches no network either way; the rest are Life's alone, said once as their section's title.
+            // Only Read can also request receipts, independently for each chat.
             ForEach(acts.menu.filter(Self.isRead), id: \.self) { act($0, isInMenu: true).disabled(!acts.isEnabled) }
             if let open = row.open,
                 open.isShown(isInstalled: { isAppInstalled($0, isEveryAppInstalled: isEveryAppInstalled) })
@@ -106,15 +106,20 @@ struct ChatRowCell: View {
             }
         case .tap(let mark):
             let (title, image) = Self.words(of: mark, isInMenu: isInMenu)
+            let note: String? =
+                mark == .read && acts.isEnabled && !life.messaging.isUnpairedToSend
+                ? readReceiptNote(row.readReceiptSources) : nil
             Button {
                 tap(mark)
             } label: {
                 Label {
                     Text(title)
+                    if isInMenu, let note { Text(note) }
                 } icon: {
                     Glyph.image(image)
                 }
             }
+            .accessibilityHint(note ?? "")
         }
     }
 
@@ -173,4 +178,10 @@ struct ChatMarksTip: Tip {
     var message: Text? { Text("Pinning, muting, and archiving stay in Life, not your chat apps.") }
     var options: [any TipOption] { [MaxDisplayCount(1)] }
 
+}
+
+internal func readReceiptNote(_ sources: [String]) -> String? {
+    guard !sources.isEmpty else { return nil }
+    let networks: String = Set(sources.map { NetworkName.name($0) }).sorted().joined(separator: ", ")
+    return "May send read receipts on \(networks)"
 }

@@ -246,7 +246,7 @@ test("answer-stale-revision: stale or missing cardVersion refuses with STALE_DEC
     group: "your move",
     kind: "your move",
     options: [
-      { ends: "step", id: "done", label: "Mark as done", takes: null },
+      { ends: "step", id: "done", label: "Mark step done", takes: null },
       { id: "not-now", label: "Not now", takes: null },
     ],
     ref: "move:matter_1/obs_1",

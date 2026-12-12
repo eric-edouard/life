@@ -15,7 +15,7 @@ extension ChatMessage {
             case bubble
             /// Its sender deleted it for everyone (D12): its text kept, muted and small, under "deleted".
             case deletedByOthers
-            /// His delete for me, drawn only while "Show hidden messages" is on: dimmed, under "Hidden in Life".
+            /// His hide in Life, drawn only while "Show hidden messages" is on: dimmed, under "Hidden in Life".
             case hidden
         }
 
@@ -183,6 +183,10 @@ public final class ChatPageStore {
     }
 
     /// Who is typing in it now, from the held poll (cleared 15 s after the last fact naming them).
+    /// Each chat's read receipt per advance (§10.4): a merged page's members' on their own newest from someone else,
+    /// else on the newest such message held; each only where his switch and the chat allow one.
+    public var readReceiptSources: [String] { receipts().map(\.chat.source) }
+
     public var typing: [String] { list.typing(inChats: chats) }
 
     /// The messages with the "Unread" divider over them: per chat, the first incoming message after where he had read
@@ -392,8 +396,6 @@ public final class ChatPageStore {
         }
     }
 
-    /// Each chat's read receipt per advance (§10.4): a merged page's members' on their own newest from someone else,
-    /// else on the newest such message held; each only where his switch and the chat allow one.
     private func receipts() -> [ChatAct] {
         guard let chat = read.value?.chat else { return [] }
         if let merged = chat.merged { return merged.compactMap(\.receipt) }
@@ -514,7 +516,7 @@ public final class ChatPageStore {
         delivered[chat] = received ?? delivered[chat]
     }
 
-    /// "Delete for me" (`isHidden`) or Unhide: the bubble leaves (or draws as any) at once, back if Life refuses.
+    /// "Hide in Life" (`isHidden`) or Show in Life again: the bubble leaves (or draws as any) at once, back if Life refuses.
     @discardableResult
     public func hide(_ message: ChatMessage, isHidden: Bool = true) async -> Bool {
         set(message.id, hidden: isHidden)

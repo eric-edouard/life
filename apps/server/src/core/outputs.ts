@@ -15,7 +15,7 @@ export const OUTPUTS = {
   /** The connector, its OAuth issuer and the Mac link (`server.ts`): on unless paused. */
   connector: { label: "Connector", on: () => isConnectorOn(settings()) },
   /** The desk, which starts and wakes his registered agents (`apps/server/src/agent-service/`). */
-  desk: { label: "Desk", on: () => isDeskOn(settings()) },
+  desk: { label: "Run agents", on: () => isDeskOn(settings()) },
   /** The episodes on a calendar: Google's through `gog` with an account, else an Apple one through the app's EventKit tool (`host/outputs/past-calendar.ts`). */
   pastCalendar: {
     label: "Past calendar",

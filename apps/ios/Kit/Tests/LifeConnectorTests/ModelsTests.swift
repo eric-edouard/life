@@ -264,7 +264,7 @@ private func everyKindOfCheck() throws -> [RequestForOwner] {
             == AnswerRequest(ref: found.ref, options: ["start"], note: found.goal, cardVersion: found.cardVersion))
     #expect(found.answer(words: "Framed") == nil && !found.takesOwnWords)
 
-    // Mark as done is his word that the matter is done; Hand over hands over the goal shown, as Start does.
+    // Mark step done ends his step; Hand over hands over the goal shown, as Start does.
     let move = try card(.yourMove)
     #expect(move.options.map(\.id) == ["done", "start", "not-now", "drop"] && move.filled?.id == "done")
     #expect(move.isEnding(try #require(move.answer(move.options[0]))))
@@ -656,7 +656,7 @@ private func asks(
     let move = try JSONDecoder().decode(
         RequestForOwner.self,
         from: Data(
-            #"{"ref":"move:m1/s1","cardVersion":"abcdef0123456789","group":"your move","title":"Pay","question":"Done?","asker":"Life","options":[{"id":"done","label":"Mark as done","ends":"step"},{"id":"not-now","label":"Not now","role":"put-off"}],"clips":[],"likelyPeople":[],"links":[]}"#
+            #"{"ref":"move:m1/s1","cardVersion":"abcdef0123456789","group":"your move","title":"Pay","question":"Done?","asker":"Life","options":[{"id":"done","label":"Mark step done","ends":"step"},{"id":"not-now","label":"Not now","role":"put-off"}],"clips":[],"likelyPeople":[],"links":[]}"#
                 .utf8))
     #expect(move.answer(move.options[0])?.cardVersion == "abcdef0123456789")
     #expect(move.answer(move.options[1])?.cardVersion == nil)
@@ -690,7 +690,10 @@ private func asks(
     #expect(waiting.mode.line == "Life prepares, you decide")
     #expect(waiting.worker?.id == "agt_1" && waiting.work.lease == .parked)
     #expect(waiting.whoMovesNext == .waitingOnSomeone("the shop"))
-    #expect(waiting.isOpen)
+    #expect(waiting.canChangeResponsibility)
+    let checking = try decoded(
+        Matter.self, json.replacingOccurrences(of: #""lifecycle": "open""#, with: #""lifecycle": "closing""#))
+    #expect(checking.lifecycle == .closing && checking.canChangeResponsibility)
 
     let held = try decoded(
         Matter.self, json.replacingOccurrences(of: #""control": "life""#, with: #""control": "owner""#))
@@ -702,7 +705,7 @@ private func asks(
         with: #""lifecycle": "closed", "closed": {"at": "2026-12-04T10:00:00Z", "ending": "done", "proof": "model", "#
             + #""refs": [{"at": "2026-12-04T09:58:00Z", "ref": "msg:wa|2"}]}"#)
     let closed = try decoded(Matter.self, closedJson)
-    #expect(closed.whoMovesNext == .closed && !closed.isOpen)
+    #expect(closed.whoMovesNext == .closed && !closed.canChangeResponsibility)
     #expect(closed.closed?.proof == .model && closed.closed?.refs.map(\.ref) == ["msg:wa|2"])
 }
 
@@ -726,7 +729,7 @@ private func asks(
 @Test func aDroppedButtonSaysDroppedOnceDone() throws {
     let options = try decoded(
         [RequestForOwner.Option].self,
-        #"[{"id":"a","label":"Drop","icon":"drop"},{"id":"b","label":"Mark as done","icon":"done"},"#
+        #"[{"id":"a","label":"Drop","icon":"drop"},{"id":"b","label":"Mark step done","icon":"done"},"#
             + #"{"id":"c","label":"Send","outgoing":true,"icon":"send"}]"#)
     #expect(options.map(\.doneLabel) == ["Dropped", "Done", "Sent"])
 }

@@ -283,7 +283,7 @@ struct MessageRow: View {
 
     /// The message lifted (owner's ruling, 9 Dec; pick `messaging-message-menu`): the reaction bar over it where the chat
     /// takes reactions, then Reply, Edit, Unsend, Forward…, Translate as its chat takes them now (`ChatMessage.acts`),
-    /// Copy, Copy image, Delete for me ("Only in Life") or Unhide, and Open in <app> where the phone has it. Life out of
+    /// Copy, Copy image, Hide in Life ("Only in Life") or Show in Life again, and Open in <app> where the phone has it. Life out of
     /// reach, every act that asks Life is off; the message's network not `ok` too, every act that goes to the chat (D18).
     private var focused: FocusedMessage {
         let photos = message.files.filter { $0.kind == .photo && $0.present }.map(\.token)
@@ -303,9 +303,9 @@ struct MessageRow: View {
         }
         acts.append(
             item.look.body == .hidden
-                ? .init(title: PhoneCopy.unhide, isEnabled: !isOff) { hide(false) }
+                ? .init(title: PhoneCopy.showInLifeAgain, mark: .undo, isEnabled: !isOff) { hide(false) }
                 : .init(
-                    title: PhoneCopy.deleteForMe, subtitle: PhoneCopy.onlyInLife, mark: .trash, isDestructive: true,
+                    title: PhoneCopy.hideInLife, subtitle: PhoneCopy.onlyInLife, mark: .minus,
                     isEnabled: !isOff
                 ) { hide(true) })
         if let open = chat.open,
@@ -329,7 +329,7 @@ struct MessageRow: View {
             return MessageFocusAct(title: GlanceCopy.edit, mark: .paintbrush, isEnabled: !isOff, run: edit)
         case .unsend(let window):
             return MessageFocusAct(
-                title: PhoneCopy.unsend, subtitle: "For everyone", mark: .undo, isDestructive: true, isEnabled: !isOff
+                title: UICopy.unsendForEveryone, mark: .undo, isDestructive: true, isEnabled: !isOff
             ) { confirmUnsend(window: window) }
         case .forward:
             return MessageFocusAct(
@@ -426,8 +426,9 @@ struct MessageRow: View {
             .confirm(
                 .init(
                     title: PhoneCopy.unsendForEveryone,
-                    message: "It disappears from \(app) for everyone in this chat.\(allowed ?? "")",
-                    action: PhoneCopy.unsend,
+                    message:
+                        "This asks the network to remove the message from \(app) for everyone in this chat.\(allowed ?? "")",
+                    action: UICopy.unsendForEveryone,
                     isDestructive: true
                 ) {
                     // Gone: it stays "You unsent this message"; refused, it comes back with Life's reason.

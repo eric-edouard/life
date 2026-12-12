@@ -296,3 +296,16 @@ private final class Box<T>: @unchecked Sendable {
 extension Array {
     fileprivate var only: Element? { count == 1 ? first : nil }
 }
+
+@Test @MainActor internal func networkReadinessDoesNotChangePermissionToAttemptASend() async throws {
+    for state in ["ok", "connecting", "ready", "down", "signed_out", "future"] {
+        let life = FakeLife()
+        life.paged = { _ in
+            try wireText("life/read_messaging_chat_page.json").replacingOccurrences(
+                of: #""state": "ok""#, with: #""state": "\#(state)""#)
+        }
+        let store = await messaging(life)
+        let accepted: Bool = ["ok", "connecting", "ready"].contains(state)
+        #expect(store.canSend(in: .chat(ben), through: "whatsapp") == accepted)
+    }
+}

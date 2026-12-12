@@ -149,9 +149,13 @@ struct ChatPage: View {
         if life.isOutOfReach { MessagingOutOfReach().padding(.vertical, Metrics.Spacing.s) }
         DraftLandingNotice(chat: presentation.target)
         if let chat, let line = chat.networkReach.notice(NetworkName.name(chat.networks.first)) {
-            NoticeBlock(title: line, message: "Delete for me still works here", mark: .alert)
-                .padding(.vertical, Metrics.Spacing.s)
-                .transition(Motion.appears)
+            NoticeBlock(
+                title: line,
+                message: life.isOutOfReach ? PhoneCopy.connectToChangeChats : "You can still hide messages in Life",
+                mark: .alert
+            )
+            .padding(.vertical, Metrics.Spacing.s)
+            .transition(Motion.appears)
         }
     }
 

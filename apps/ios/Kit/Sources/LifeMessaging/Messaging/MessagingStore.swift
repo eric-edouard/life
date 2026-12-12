@@ -148,8 +148,8 @@ public final class MessagingStore {
     /// This phone is not paired to send from Messaging (spec 5.1): every send and chat act waits for pairing again.
     public var isUnpairedToSend: Bool { list.read.value?.owner?.sendsFromHere == false }
 
-    /// Whether `target` may send through `source` now: this phone paired to send, Life in reach and that network `ok`,
-    /// as its page (else the list) last said. Unknown is not ok.
+    /// Whether `target` may send through `source` now: this phone paired to send, Life in reach and that network accepting attempts,
+    /// as its page (else the list) last said. Connecting and legacy ok allow the same attempts as before.
     public func canSend(in target: ChatPageTarget, through source: String) -> Bool {
         guard !isOutOfReach(), !isUnpairedToSend else { return false }
         let chat = pages[target]?.read.value?.chat
@@ -157,7 +157,7 @@ public final class MessagingStore {
             chat?.ref?.source == source
             ? chat?.networkReach.state
             : list.read.value?.networkReach.first { $0.source == source }?.reach.state
-        return state == .ok
+        return state == .ready || state == .connecting || state == .ok
     }
 
     /// The one Messaging answer entry (§10.3): Life's and the chat network's reach (Life's alone for an answer that

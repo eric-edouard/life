@@ -91,7 +91,7 @@ const DEFAULT_ROWS = [
       default:
         "Handle it, so routine work finishes quietly while you stay in charge of anything sent out.",
       effect:
-        "In Prepare, Life drafts replies and plans for your tap. In Handle it, Life finishes safe steps on its own, while sends still wait for you.",
+        "In Prepare, Life drafts replies and plans for your tap. In Handle it, Life finishes safe steps on its own, while sends still wait for you. Choosing “Stop handling these matters” closes matching open matters immediately.",
       title: "Default mode",
       what: "Sets how far Life goes on your matters before asking you.",
     },
@@ -109,7 +109,7 @@ const DEFAULT_ROWS = [
       default:
         "Normal, so Life holds cards during calls, events, or Focus and delivers them once you are free.",
       effect:
-        "Choose Interrupt me to notify right away, Keep quiet to leave cards silent in your inbox, or Group into one for a single daily bundle.",
+        "Choose Interrupt me to notify right away, Limit interruptions to leave cards silent in your inbox, or Group into one for a single daily bundle.",
       title: "Card alerts",
       what: "Controls how Life notifies you when a card needs your answer.",
     },

@@ -25,6 +25,6 @@ export function render({
     ? `<div class="fr settled"><span class="tx"><small>${small}</small></span></div>`
     : "";
   return phase === "confirming"
-    ? `${row}<div class="ucf"><div>${esc(line ?? `${to ?? "They"} will see “This message was deleted”, and may already have read it.`)}</div><div class="xyn"><button type="button"${hooks.keep ? ` ${hooks.keep}` : ""}>${uiCopy.keep}</button><button type="button" class="rec"${hooks.delete ? ` ${hooks.delete}` : ""}>${uiCopy.deleteForBoth}</button></div></div>`
+    ? `${row}<div class="ucf"><div>${esc(line ?? `${to ?? "They"} will see “This message was deleted”, and may already have read it.`)}</div><div class="xyn"><button type="button"${hooks.keep ? ` ${hooks.keep}` : ""}>${uiCopy.keep}</button><button type="button" class="rec"${hooks.delete ? ` ${hooks.delete}` : ""}>${uiCopy.unsendForEveryone}</button></div></div>`
     : row;
 }

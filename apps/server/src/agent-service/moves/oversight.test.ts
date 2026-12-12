@@ -346,7 +346,7 @@ test("its store unreadable, the reads say so and the report still has its sectio
   const r = await readRegisteredAgents();
   expect(r.desk).toBe("unreadable");
   expect((await readAgentSection(clock().toISOString())).rows).toEqual([
-    { name: "Desk", relation: "its store could not be read" },
+    { name: "Agents", relation: "Life couldn’t read agent data" },
   ]);
   expect(readAgentsOnMatter("matter_00000000a001", people)).toEqual([]);
   expect(deskCard(clock().getTime())).toMatchObject({

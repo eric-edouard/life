@@ -470,7 +470,7 @@ export function tokenRowsOf(
 
 /**
  * The nightly report's Agents section: one row per registered agent, then the report lines posted since `since` (the
- * last report), each with its day, then the hand-outs (`automaticAssignmentReportRowsOf`), the tokens of the agents' turns since then
+ * last report), each with its day, then the automatic matter assignments (`automaticAssignmentReportRowsOf`), the tokens of the agents' turns since then
  * (`tokenRowsOf`), and the desk health rows (`healthRowsOf`: oddities, agent coverage, the number of matters that need
  * him, with last night's). Off: none; unreadable: one row saying so. The matter book and the records are read once
  * for all of them; `needsYou` is the number, for the night's `run.end` (undefined while the desk is not readable).
@@ -483,7 +483,7 @@ export async function readAgentSection(since: string, lastNeedsYou?: number) {
       needsYou: undefined,
       rows:
         desk.state === "unreadable"
-          ? [{ name: "Desk", relation: "its store could not be read" }]
+          ? [{ name: "Agents", relation: "Life couldn’t read agent data" }]
           : [],
     };
   }
@@ -504,7 +504,7 @@ export async function readAgentSection(since: string, lastNeedsYou?: number) {
     needsYou: health?.needsYou,
     rows: [
       ...(r.helper === "not running"
-        ? [{ name: "Desk", relation: "its helper is not running" }]
+        ? [{ name: "Agents", relation: "Life isn’t running your agents" }]
         : []),
       ...r.agents.map((a) => {
         const { detail, name } = partsOf(a);
@@ -600,7 +600,7 @@ async function readHealth(
   };
 }
 
-/** The hand-outs since the last report as rows, by assignment: how many started and how many have an answered card, then each that never began, or closed having never asked a card (`everAsked`: a card withdrawn at its end still counts, unlike the door's `hasAsked`), by its matter's name. Pure; every row; none when nothing was handed out. */
+/** The automatic matter assignments since the last report as rows, by assignment: how many started and how many have an answered card, then each that never began, or closed having never asked a card (`everAsked`: a card withdrawn at its end still counts, unlike the door's `hasAsked`), by its matter's name. Pure; every row; none when nothing was handed out. */
 export function automaticAssignmentReportRowsOf(
   handOuts: readonly Pick<
     AssignmentRow,
@@ -614,7 +614,7 @@ export function automaticAssignmentReportRowsOf(
   }
   return [
     {
-      name: "Hand-outs",
+      name: "Automatic matter assignments",
       relation: `${handOuts.length} started · ${handOuts.filter((s) => cards.answered.has(s.id)).length} answered`,
     },
     ...handOuts.flatMap((s) => {

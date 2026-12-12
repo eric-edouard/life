@@ -46,6 +46,8 @@ struct ChatInfoSheet: View {
         return ChatInfoContent(
             faces: faces, more: more, name: chat.name, subline: chat.subline, networks: chat.networks, open: chat.open,
             networkTrouble: chat.networkReach.notice(NetworkName.name(chat.networks.first)),
+            receiptNote: life.messaging.isUnpairedToSend || life.isOutOfReach
+                ? nil : readReceiptNote(page.readReceiptSources),
             marks: page.marks.map(shown), person: person,
             chatDefault: person.map { $0.notify ?? personDefault } ?? personDefault, personDefault: personDefault,
             isMarkable: !life.isOutOfReach, offWhy: OutOfReachNotice.of(isOffline: life.isOffline).messagingWords,

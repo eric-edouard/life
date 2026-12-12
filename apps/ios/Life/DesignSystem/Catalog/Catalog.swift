@@ -574,7 +574,7 @@ import Wire
                 ),
                 ("Waiting for the landlord", .pin, .waitingOnSomeone, "Waiting on the landlord · Thu"),
                 ("Book the dentist", .calendar, .settled, "Done"),
-                ("Tell Lena I'm late", .bubble, .undone("Deleted for both of you"), nil),
+                ("Tell Lena I'm late", .bubble, .undone("Unsent for everyone"), nil),
                 ("Check the receipt", .search, .looking, nil),
                 ("Old plan for Friday", .calendar, .outdated, "Sara wrote since"),
                 ("Send the invoice", .bubble, .queued, "Goes when you’re back"),

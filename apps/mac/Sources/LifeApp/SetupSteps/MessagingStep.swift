@@ -62,8 +62,9 @@ struct MessagingStep: View {
                 VStack(alignment: .leading, spacing: Brand.Spacing.xs) {
                     HStack(spacing: Brand.Spacing.s) {
                         Text(integration.name).font(Brand.sans(Brand.TextSize.title, Brand.Weight.bold))
-                        if integration.isSwitchedOn, !integration.isMissingFullDiskAccess {
-                            Text(integration.bridgeLinked == true ? "✓ Reading & sending" : "✓ Reading")
+                        if integration.isSwitchedOn, !integration.isMissingFullDiskAccess, integration.state == .working
+                        {
+                            Text(integration.bridgeLinked == true ? "Ready" : "Read only")
                                 .font(Brand.sans(Brand.FontSize.small, Brand.Weight.semibold))
                                 .foregroundStyle(Brand.ok)
                         }
@@ -106,11 +107,11 @@ struct MessagingStep: View {
         if integration.isMissingFullDiskAccess {
             Chip(words: "Open System Settings", small: true) { setup.openFullDiskAccess() }
         } else if integration.state == .connecting {
-            Spinner()
+            Text("Connecting").font(Brand.sans(Brand.TextSize.line)).foregroundStyle(Brand.muted)
         } else if !integration.isSwitchedOn {
             Chip(words: "Enable", small: true) { Task { await setup.enableWhatsAppReader() } }
         } else if integration.bridgeLinked == true {
-            Text("✓").font(Brand.sans(Brand.TextSize.line, Brand.Weight.bold)).foregroundStyle(Brand.ok)
+            EmptyView()
         } else {
             Chip(
                 words: integration.needsSignIn == true ? "Sign back in" : "Link QR to send",
@@ -137,13 +138,9 @@ struct MessagingStep: View {
     @ViewBuilder private func bridgeControl(_ integration: Integration) -> some View {
         switch integration.state {
         case .working:
-            Text("✓").font(Brand.sans(Brand.TextSize.line, Brand.Weight.bold)).foregroundStyle(Brand.ok)
+            Text("Ready").font(Brand.sans(Brand.TextSize.line, Brand.Weight.bold)).foregroundStyle(Brand.ok)
         case .connecting:
-            if integration.bridgeLinked == true {
-                Text("✓").font(Brand.sans(Brand.TextSize.line, Brand.Weight.bold)).foregroundStyle(Brand.ok)
-            } else {
-                Spinner()
-            }
+            Text("Connecting").font(Brand.sans(Brand.TextSize.line)).foregroundStyle(Brand.muted)
         case .broken, .waitingOnUser, .unknown:
             if integration.needsSignIn == true {
                 Chip(words: "Sign back in", small: true) { setup.openNetworkSignIn(integration) }

@@ -60,7 +60,7 @@ public enum ChatMute: Codable, Sendable, Equatable {
 /// its integration's state. Mac asleep is never one: that is the phone's out of reach.
 public struct NetworkReach: Decodable, Sendable, Equatable {
     public enum State: String, UnknownTolerant, Sendable {
-        case ok, down
+        case ok = "ok", ready = "ready", connecting = "connecting", down = "down"
         case signedOut = "signed_out"
         case unknown
     }
@@ -534,7 +534,7 @@ public struct ChatMessage: Decodable, Sendable, Equatable, RunItem {
     public let sentByCard: String?
     /// A voice note's words as Life heard them; nil for any other message.
     public let voice: Voice?
-    /// His delete for me: shown only when "Show hidden messages" is on.
+    /// His hide in Life: shown only when "Show hidden messages" is on.
     public var hidden: Bool
 }
 

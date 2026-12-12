@@ -168,18 +168,18 @@ export const LIFE_DECISIONS = {
     ],
     title: "Name a voice",
   },
-  // A matter's step that is his, on a card titled by its step: Mark as done and Drop end that step alone, and the matter's
+  // A matter's step that is his, on a card titled by its step: Mark step done and Drop end that step alone, and the matter's
   // next step of his is asked next; the last one ends the matter (his word, 4 Dec 2026). "Hand over" only while an agent
   // could take it (`decisions.ts` drops it otherwise).
   "your move": {
     context: "Still yours to do? Life sees no sign it is done.",
     options: [
-      { ends: "step", id: "done", label: "Mark as done", takes: null },
+      { ends: "step", id: "done", label: "Mark step done", takes: null },
       { icon: "agent", id: "start", label: "Hand over", takes: null },
       { icon: "later", id: "not-now", label: "Not now", takes: null },
       { ends: "step", icon: "drop", id: "drop", label: "Drop", takes: null },
     ],
-    title: "Your move",
+    title: "Action needed from you",
   },
 } as const satisfies Record<
   Exclude<RequestForOwnerGroup, "agent question">,

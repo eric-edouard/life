@@ -3,7 +3,7 @@ import type { Correction } from "../../records/correction";
 import type { LedgerTodoItem } from "../../todo-list/todo-items-from-ledger";
 import { isOpenTodoItem } from "../../todo-list/todo-items-from-ledger";
 
-// His Undo of his Mark as done or Drop on a your move card: the one rule for whether it may still be taken back, read by
+// His Undo of his Mark step done or Drop on a your move card: the one rule for whether it may still be taken back, read by
 // `read_life_conversation` (its settled card), `read_matter` (a step's `undo`) and the writer (host's `undoMoveEnd`). Pure.
 
 export type MoveEnded = Extract<Correction, { kind: "move-ended" }>;
@@ -12,7 +12,7 @@ export type MoveEnded = Extract<Correction, { kind: "move-ended" }>;
 export type IsMoveEndBack = (end: MoveEnded) => boolean;
 
 /**
- * His latest Mark as done or Drop on your move card `ref` (`move-ended`) while his Undo may still take it back: none once
+ * His latest Mark step done or Drop on your move card `ref` (`move-ended`) while his Undo may still take it back: none once
  * a later word of his on one of its steps settled it again (a Reopen: his Undo, or his Reopen of the matter; an
  * `outdated`: lifting it would undo that word too), or once the matter log moved beyond the accepted end event of his tap
  * or a to-do item changed on his list (`isBack`), or once a deletion reached its card, its matter or a step (`gone`).

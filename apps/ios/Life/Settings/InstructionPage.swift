@@ -57,6 +57,9 @@ struct InstructionPage: View {
             SettingPart("Effect") {
                 let choices = effectChoices
                 ChoicePills(choices: Array(choices.labels.prefix(choices.shown)), selection: $effect)
+                if effects.first(where: { $0.label == effect })?.effect == "direct" {
+                    SettingsNote(text: "You still approve each message before Life sends it.")
+                }
                 if choices.shown < choices.labels.count {
                     QuietChip("More effects", symbol: "ellipsis") { showsAllEffects = true }
                 }
@@ -82,9 +85,9 @@ struct InstructionPage: View {
                         door?.open(
                             .confirm(
                                 .init(
-                                    title: "End this rule?",
+                                    title: "End this instruction?",
                                     message:
-                                        "Life stops following this rule right away. You can restore it from History.",
+                                        "Life stops following this instruction right away. You can restore it from History.",
                                     action: "End", isDestructive: true
                                 ) { save(endingNow: true) }))
                     }.buttonStyle(.pill(.quiet, size: .row))

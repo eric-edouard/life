@@ -65,12 +65,15 @@ export async function askDesk(
     });
   } catch (e) {
     return error(
-      `Life's desk can't be reached: ${errorOf(e).error}`,
+      `Life’s agent service can't be reached: ${errorOf(e).error}`,
       "desk_unreachable"
     );
   }
   if (!(res.ok && res.body)) {
-    return error(`Life's desk refused: ${res.status}`, "desk_unreachable");
+    return error(
+      `Life’s agent service refused: ${res.status}`,
+      "desk_unreachable"
+    );
   }
   if (!isAskOf(ask)) {
     return (await res.json()) as { done: boolean; why?: string };
@@ -85,7 +88,10 @@ export async function askDesk(
       report(line);
     }
   }
-  return error("Life's desk ended with no answer.", "desk_unreachable");
+  return error(
+    "Life’s agent service ended with no answer.",
+    "desk_unreachable"
+  );
 }
 
 /** The blocks Life's components are, as the page of `ask_life` lists them. */

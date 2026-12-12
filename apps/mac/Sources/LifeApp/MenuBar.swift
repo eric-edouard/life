@@ -84,7 +84,7 @@ struct MenuBar: View {
             HStack(spacing: Brand.Spacing.none) {
                 Menu("Voice") {
                     Button("Export recordings…") { Task { await archive("export") } }
-                    Button("Import an export…") { Task { await archive("import") } }
+                    Button("Import recordings from an export…") { Task { await archive("import") } }
                 }
                 .menuStyle(.borderlessButton)
                 .menuIndicator(.hidden)

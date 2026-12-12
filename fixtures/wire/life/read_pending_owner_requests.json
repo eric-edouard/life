@@ -864,7 +864,7 @@
         {
           "ends": "step",
           "id": "done",
-          "label": "Mark as done",
+          "label": "Mark step done",
           "takes": null,
           "icon": "done"
         },
@@ -1280,5 +1280,5 @@
   "deadlinesToday": 0,
   "now": 6,
   "total": 12,
-  "version": "e05e23dfa733214c"
+  "version": "ebc4ddd1e9d71d2a"
 }

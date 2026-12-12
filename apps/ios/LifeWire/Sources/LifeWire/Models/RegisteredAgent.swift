@@ -7,12 +7,10 @@ public enum AgentStatus: String, UnknownTolerant, Sendable {
     case unknown
 }
 
-/// The runtime an agent works in, by the desk's own name for it (`RuntimeName` in `core/runtimes.ts`, checked by `LifesEnumsTests`).
 public enum RuntimeName: String, UnknownTolerant, Sendable {
     case claude, codex, pi
     case unknown
 
-    /// What the owner reads: the app's name for the runtime.
     public var name: String {
         switch self {
         case .claude: "Claude Code"
@@ -22,13 +20,11 @@ public enum RuntimeName: String, UnknownTolerant, Sendable {
         }
     }
 
-    /// A model the desk takes for this runtime: its id, and the runtime's own name for it.
     public struct Model: Sendable, Equatable, Hashable {
         public let id: String
         public let name: String
     }
 
-    /// What the Start sheet lists; none chosen leaves the desk's own default for the runtime.
     /// Refresh here: Codex's from `codex debug models` (the visible list), Claude Code's are the aliases `claude --model` takes.
     public var models: [Model] {
         switch self {
@@ -39,17 +35,15 @@ public enum RuntimeName: String, UnknownTolerant, Sendable {
                 Model(id: "gpt-6.2-astra", name: "GPT-6.2 Astra"), Model(id: "gpt-6.2-sol", name: "GPT-6.2 Sol"),
                 Model(id: "gpt-6-luna", name: "GPT-6 Luna"),
             ]
-        // pi runs one model, the memory's, by the desk's word for it (`PI_MODEL_WORD`, `pi-runtime.ts`).
+        // pi runs one model, the memory's, by the agent service's word for it (`PI_MODEL_WORD`, `pi-runtime.ts`).
         case .pi: [Model(id: "flash", name: "DeepSeek Flash")]
         case .unknown: []
         }
     }
 
-    /// What the Start sheet offers (DSH is out of v1).
     public static let offered: [RuntimeName] = [.claude, .codex, .pi]
 }
 
-/// A registered agent as the desk reads it now (`read_registered_agents`, and `agents` of `read_matter`).
 public struct RegisteredAgent: Decodable, Sendable, Equatable, Identifiable {
     public struct Wait: Decodable, Sendable, Equatable {
         public let reason: String
@@ -62,7 +56,7 @@ public struct RegisteredAgent: Decodable, Sendable, Equatable, Identifiable {
         case unknown
     }
 
-    /// Where its session is open outside the desk: his Claude app, Claude Code elsewhere (a terminal, an editor), or pi in
+    /// Where its session is open outside the agent service: his Claude app, Claude Code elsewhere (a terminal, an editor), or pi in
     /// Terminal on his Mac ("Continue on your Mac").
     public enum SessionOpenIn: String, UnknownTolerant, Sendable {
         case claudeApp = "claude_app"
@@ -77,7 +71,6 @@ public struct RegisteredAgent: Decodable, Sendable, Equatable, Identifiable {
         public let status: MatterStatus
     }
 
-    /// Its latest runtime switch (`hand_over`, `host/agents-now.ts`), while under way or within an hour of settling.
     public struct RuntimeSwitch: Decodable, Sendable, Equatable {
         public enum Phase: String, UnknownTolerant, Sendable {
             case starting, waiting, done, failed
@@ -93,8 +86,6 @@ public struct RegisteredAgent: Decodable, Sendable, Equatable, Identifiable {
         public var toRuntime: RuntimeName { RuntimeName(rawValue: to) ?? .unknown }
     }
 
-    /// What Settings shows for an agent's runtime switch, derived from the desk's read and an accepted `hand_over`
-    /// receipt (`pendingAsk`).
     public enum RuntimeSwitchStatus: Equatable, Sendable {
         case idle
         case moving
@@ -115,25 +106,19 @@ public struct RegisteredAgent: Decodable, Sendable, Equatable, Identifiable {
     /// The matter its first anchor finds, when its subject is one (not in a matter's own `agents`).
     public let matter: Matter?
     public let wait: Wait?
-    /// Since when it has been in its status; nil when the desk has no date.
     public let statusSince: Date?
-    /// What will wake it while it waits, in its own order; none otherwise.
     public let wakesOn: [WakeLine]
     public let amber: [String]
-    /// Where its session is open outside the desk while it waits, and since when: its wakes wait until that lets go.
+    /// Where its session is open outside the agent service while it waits, and since when: its wakes wait until that lets go.
     /// Nil when it is not (or from an older Life).
     public let sessionOpenIn: SessionOpenIn?
     public let sessionOpenSince: Date?
     /// Whether it does its job, in plain words (`agentHealthOf`); nil from an older Life.
     public let health: AgentHealth?
-    /// Its current session's model spending (`read_registered_agents` only); nil when the desk can't be read.
     public let spending: AgentSpending?
-    /// Its name ("Halden house agent"; `read_registered_agents` only, an older Life sends none).
     public let name: String?
-    /// Its model and effort, by the desk's words; nil: the desk's defaults for its runtime.
     public let model: String?
     public let effort: String?
-    /// Its latest runtime switch (`switch` on the wire), while under way or within an hour of settling.
     public let runtimeSwitch: RuntimeSwitch?
 
     private enum CodingKeys: String, CodingKey {
@@ -147,18 +132,15 @@ public struct RegisteredAgent: Decodable, Sendable, Equatable, Identifiable {
     public var isOver: Bool { status == .ended || status == .handedOver }
     /// Stopped by him: his Settings reads it "Stopped", anything else not over "Active".
     public var isStopped: Bool { status == .stopped }
-    /// The efforts the desk takes for a model (`models/llm.ts`), the ones his Settings offers.
     public static let efforts = ["low", "medium", "high"]
 
-    /// Derives runtime switch progress or failure from the desk's read and the page's accepted ask receipt (`pendingAsk`).
-    /// Never copies a requested runtime locally; ignores stale moves whose `ask` differs from `pendingAsk`; fails cleanly
-    /// if the desk helper stops while a switch is pending or starting.
-    public func switchStatus(pendingAsk: String?, isDeskRunning: Bool = true)
+    /// Ignore stale receipts and fail pending switches when the helper stops.
+    public func switchStatus(pendingAsk: String?, isAgentServiceAvailable: Bool = true)
         -> (status: RuntimeSwitchStatus, clearPending: Bool)
     {
-        if !isDeskRunning {
+        if !isAgentServiceAvailable {
             let wasMoving = pendingAsk != nil || runtimeSwitch?.phase == .starting
-            return (wasMoving ? .failed("Life’s desk isn’t running.") : .idle, pendingAsk != nil)
+            return (wasMoving ? .failed("Life isn’t running your agents.") : .idle, pendingAsk != nil)
         }
         if let pendingAsk {
             guard let sw = runtimeSwitch, sw.ask == pendingAsk else { return (.moving, false) }
@@ -172,11 +154,14 @@ public struct RegisteredAgent: Decodable, Sendable, Equatable, Identifiable {
     }
 }
 
-/// `read_registered_agents`: what the desk keeps, and whether it is on and its helper runs.
 public struct RegisteredAgents: Decodable, Sendable, Equatable, VersionedRead {
     public let version: String?
 
-    public enum Desk: String, UnknownTolerant, Sendable {
+    private enum CodingKeys: String, CodingKey {
+        case version = "version", agents = "agents", health = "health", helper = "helper", why = "why"
+        case agentServiceState = "desk"
+    }
+    public enum AgentServiceState: String, UnknownTolerant, Sendable {
         case ok, off, unreadable
         case unknown
     }
@@ -188,15 +173,13 @@ public struct RegisteredAgents: Decodable, Sendable, Equatable, VersionedRead {
     }
 
     public let agents: [RegisteredAgent]
-    public let desk: Desk
-    /// The desk's own health (`deskHealthOf`): on, its helper, the main session and the caretaker standing, the Life
-    /// plugin; nil from an older Life.
+    public let agentServiceState: AgentServiceState
     public let health: AgentHealth?
     public let helper: Helper
     public let why: String?
 }
 
-/// Whether an agent, or the desk, does its job (`host/agent-health.ts`): fine, needs attention, or broken, with why in
+/// Whether an agent, or the agent service, does its job (`host/agent-health.ts`): fine, needs attention, or broken, with why in
 /// plain words, the broken ones first.
 public struct AgentHealth: Decodable, Sendable, Equatable {
     public enum Verdict: String, UnknownTolerant, Sendable {

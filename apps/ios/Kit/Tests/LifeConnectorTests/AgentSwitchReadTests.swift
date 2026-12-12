@@ -58,9 +58,11 @@ import Wire
 
     // Stopped desk helper never leaves a `starting` or pending switch spinning forever.
     #expect(
-        starting.switchStatus(pendingAsk: nil, isDeskRunning: false) == (.failed("Life’s desk isn’t running."), false))
+        starting.switchStatus(pendingAsk: nil, isAgentServiceAvailable: false) == (
+            .failed("Life isn’t running your agents."), false
+        ))
     #expect(
-        starting.switchStatus(pendingAsk: "ask_new", isDeskRunning: false)
-            == (.failed("Life’s desk isn’t running."), true))
-    #expect(noSwitch.switchStatus(pendingAsk: nil, isDeskRunning: false) == (.idle, false))
+        starting.switchStatus(pendingAsk: "ask_new", isAgentServiceAvailable: false)
+            == (.failed("Life isn’t running your agents."), true))
+    #expect(noSwitch.switchStatus(pendingAsk: nil, isAgentServiceAvailable: false) == (.idle, false))
 }

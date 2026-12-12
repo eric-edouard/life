@@ -46,17 +46,30 @@ public func chatRowTimeOf(_ date: Date, now: Date, calendar: Calendar, locale: L
 }
 
 extension ListedReach {
-    /// Its line under Messaging's out-of-reach mark while it can't send: "Telegram is signed out on your computer". Nil
-    /// while ok. Its chats stay usable: every chat mark is Life's own.
+    /// Its line under Messaging’s out-of-reach mark: "Telegram is signed out on your computer". Nil
+    /// when ready or when the network’s status is unknown.
     public var notice: String? { reach.notice(label) }
 }
 
 extension NetworkReach {
-    /// Network `label`'s line while it can't send ("Telegram is signed out on your computer"), on the list and on its chat
-    /// pages; nil while ok.
+    /// Availability is evidence, distinct from permission to attempt a send.
+    public var availability: String {
+        switch state {
+        case .ready: "Ready"
+        case .connecting: "Connecting"
+        case .ok, .unknown: "Status unavailable"
+        case .down: reads ? "Read only" : "Disconnected"
+        case .signedOut: "Signed out"
+        }
+    }
+
+    /// Network `label`'s status line ("Telegram is signed out on your computer"), on the list and on its chat
+    /// pages; nil when ready or when status is unknown.
     public func notice(_ label: String) -> String? {
         switch state {
-        case .ok, .unknown: nil
+        case .ready, .ok, .unknown: nil
+        case .connecting: "\(label) is connecting"
+        case .down where reads: "\(label) is read only"
         case .signedOut: "\(label) is signed out on your computer"
         case .down: "\(label) isn’t connected on your computer"
         }

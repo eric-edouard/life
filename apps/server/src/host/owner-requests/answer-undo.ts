@@ -88,7 +88,7 @@ export const AFTER_ANSWER = {
     .literal(true)
     .optional()
     .describe(
-      "Undo his answer to this card (its `undo` in `read_life_conversation`), or his Mark as done or Drop on a your move card (`move:…`, while its `undo` shows)"
+      "Undo his answer to this card (its `undo` in `read_life_conversation`), or his Mark step done or Drop on a your move card (`move:…`, while its `undo` shows)"
     ),
 };
 
@@ -125,7 +125,7 @@ async function undo(ref: string, remove: typeof removeEventByHisWord) {
     includeOwnerComposedMessages: true,
   }).find((x) => x.id === ref);
   if (!d?.answer) {
-    // His Mark as done or Drop on a your move card: what it closed opens again.
+    // His Mark step done or Drop on a your move card: what it closed opens again.
     const reopened = ref.startsWith("move:")
       ? await undoMoveEnd(ref)
       : undefined;

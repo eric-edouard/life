@@ -28,8 +28,9 @@ struct SentLine: View {
                 Text(warning).font(.line).foregroundStyle(Palette.muted)
                 HStack(spacing: Metrics.Spacing.s) {
                     Button(UICopy.keep, action: keep).buttonStyle(.pill(.quiet, size: .compact))
-                    Button(UICopy.deleteForBoth, action: undo).buttonStyle(.pill(.filled, size: .compact)).identified(
-                        undoID)
+                    Button(UICopy.unsendForEveryone, action: undo).buttonStyle(.pill(.filled, size: .compact))
+                        .identified(
+                            undoID)
                 }
             case .undoing:
                 HStack(spacing: Metrics.Spacing.s) {

@@ -99,7 +99,7 @@ test("a dormant matter whose open step is his shows one your move card: his step
       ends: "step",
       icon: "done",
       id: "done",
-      label: "Mark as done",
+      label: "Mark step done",
       takes: null,
     },
     { icon: "agent", id: "start", label: "Hand over", takes: null },
@@ -676,7 +676,7 @@ test("a your move card to pay shows the amount, his bank app and, on his app's r
   ]);
   // Every other read shares the checks without it.
   expect(cards[0]?.needs?.some((n) => n.kind === "account")).toBe(false);
-  // Mark as done stays its first answer: Life does not see this bank's payments.
+  // Mark step done stays its first answer: Life does not see this bank's payments.
   expect(card?.options[0]?.id).toBe("done");
 });
 

@@ -7,7 +7,7 @@ import { CORRECTIONS } from "../../memory/store/memory-paths";
 import { answerWithResult } from "./answer-result";
 
 // owner-step-not-a-matter: a step he owes that no matter holds is an owner step, never a matter of one; its your move
-// card is on no matter, and his Mark as done ends the step alone. Made-up ids throughout.
+// card is on no matter, and his Mark step done ends the step alone. Made-up ids throughout.
 
 const STEP = {
   at: "2026-11-01T09:00:00.000Z",
@@ -32,7 +32,7 @@ const CARD = {
 beforeEach(() => rmSync(CORRECTIONS, { force: true }));
 afterAll(() => rmSync(CORRECTIONS, { force: true }));
 
-test("owner-step-not-a-matter: Mark as done on an owner step's card ends its step, with no matter to close", async () => {
+test("owner-step-not-a-matter: Mark step done on an owner step's card ends its step, with no matter to close", async () => {
   const checks = spyOn(
     await import("../../memory/owner-requests/owner-request-model"),
     "readRequestsForOwner"

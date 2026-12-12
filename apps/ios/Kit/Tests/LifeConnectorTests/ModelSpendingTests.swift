@@ -15,21 +15,25 @@ private let britain = Locale(identifier: "en_GB")
 /// agent's own row (his correction, 22 Nov): the page is what Life costs.
 @Test func theSpendingPageListsBilledAndPlansApart() throws {
     let spending = try decoded(ModelSpending.self, wireText("life/read_model_spending.json"))
+    #expect(spending.month.amount == 0.403)
+    #expect(spending.byProvider.first { $0.provider == .claude }?.meteredUsageCost == nil)
+    #expect(spending.byProvider.first { $0.provider == .claude }?.estimatedListPriceCost?.amount == 1.5)
+    #expect(SpendWords.knownCost(8.956, complete: false) == "At least $8.95")
     #expect(spending.monthName(locale: britain) == "February")
     #expect(spending.dayLabel("2020-02-03", locale: britain) == "3 Feb")
     let sections = spending.sections
     #expect(
         sections.map(\.label) == [
-            "Billed, by provider", "Plans", "By kind, this month", "Matters Life worked on most",
+            "Metered usage by provider", "Plans", "By kind, this month", "Matters Life worked on most",
         ])
     let billed = sections[0].lines
     #expect(billed.map(\.title) == ["OpenRouter", "ElevenLabs", "Apify", "Web search"])
-    #expect(billed.map(\.value) == ["$0.25", "$0.10", "$0.05", "< $0.01"])
-    #expect(billed.map(\.detail) == [nil, "Not reported", nil, nil])
+    #expect(billed.map(\.value) == ["$0.25", "At least $0.10", "$0.05", "< $0.01"])
+    #expect(billed.map(\.detail) == [nil, "Incomplete cost data", nil, nil])
     #expect(abs((billed[0].share ?? 0) - 0.25 / 0.403) < 0.001)
     #expect(sections[1].lines == [SpendLine(title: "Claude", value: "0.5 M tokens", detail: "≈ $2 at list price")])
     #expect(sections[2].lines.map(\.title) == ["The night", "Work on your matters", "Web search", "Apify", "Voice"])
-    #expect(sections[2].lines.map(\.value) == ["$0.25", "0.5 M tokens", "< $0.01", "$0.05", "$0.10"])
+    #expect(sections[2].lines.map(\.value) == ["$0.25", "0.5 M tokens", "< $0.01", "$0.05", "At least $0.10"])
     #expect(
         sections[2].lines.map(\.detail)
             == [nil, "≈ $2 at list price, not billed", "for your matters", "for your matters", "1 not settled yet"])
@@ -76,8 +80,10 @@ private func lines(_ kinds: String, providers: String = "[]", unsettled: Int = 0
     let price = #""equivalent":{"amount":1.2,"basis":"equivalent","currency":"USD"}"#
     let plans = #"[{"provider":"codex",\#(price),"tokens":500000,"reported":false}]"#
     let agents = #"[{"kind":"agents","tokens":500000,\#(price)}]"#
-    #expect(try lines(agents, providers: plans).last?.detail == "≈ $1 at list price, not billed, not all reported")
-    let voice = SpendLine(title: "Voice", value: "$0", detail: "2 not settled yet", isZero: true)
+    #expect(
+        try lines(agents, providers: plans).last?.detail
+            == "At least $1.20 at list price, not billed, incomplete cost data")
+    let voice = SpendLine(title: "Voice", value: "Cost unavailable", detail: "2 not settled yet", isZero: true)
     #expect(try lines("[]", unsettled: 2) == [voice])
 }
 
@@ -109,5 +115,5 @@ private func lines(_ kinds: String, providers: String = "[]", unsettled: Int = 0
     #expect(matter.spending?.tokens == 0 && matter.spendingLine == nil)
     let none = #""equivalent":{"amount":0,"basis":"equivalent","currency":"USD"}"#
     let unreported = try decoded(TokenSpending.self, #"{"tokens":0,"reported":false,\#(none)}"#)
-    #expect(unreported.words() == "0 tokens, ≈ $0 at list price, not billed, not all reported")
+    #expect(unreported.words() == "0 tokens, Cost unavailable at list price, not billed, incomplete cost data")
 }

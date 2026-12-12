@@ -7,7 +7,7 @@ struct MatterControlBar: View {
     let mover: Matter.NextMover
     /// Its line under who moves next: how it closed, else what Life may do on it unasked while Life moves it.
     let detail: String?
-    let isOpen: Bool
+    let canChangeResponsibility: Bool
     let isBusy: Bool
     let isDisabled: Bool
     let failureReason: String?
@@ -46,8 +46,8 @@ struct MatterControlBar: View {
                     }
                 }
                 Spacer(minLength: 0)
-                if isOpen {
-                    Button(isOwnerHolding ? "Hand back" : "I’m handling it", action: toggleHold)
+                if canChangeResponsibility {
+                    Button(isOwnerHolding ? "Let Life handle it" : "I’m handling it", action: toggleHold)
                         .buttonStyle(.pill(.quiet, size: .compact, isBusy: isBusy))
                         .disabled(isDisabled || isBusy)
                         .identified(AID.matterHold(matterId))

@@ -44,6 +44,7 @@ struct ChatInfoContent: View {
     var open: ChatOpen?
     /// Why its network can't send ("Telegram is signed out on your computer"); nil while it can.
     var networkTrouble: String?
+    var receiptNote: String?
     /// Nil: no list he holds has its row, so its marks aren't known here.
     var marks: Marks?
     /// Nil: a group, or no one known.
@@ -66,12 +67,12 @@ struct ChatInfoContent: View {
         VStack(spacing: Metrics.Spacing.xl) {
             identity
             if let open { ChatOpenLink(open: open) }
-            if let networkTrouble {
+            if let networkTrouble, isMarkable {
                 NoticeBlock(title: networkTrouble, message: PhoneCopy.everythingBelowWorks, mark: .alert)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .transition(Motion.appears)
             }
-            RowGroup(label: PhoneCopy.onlyInLife, surface: .sheet) {
+            RowGroup(label: receiptNote == nil ? PhoneCopy.onlyInLife : "Chat settings", surface: .sheet) {
                 if let marks { markRows(marks) }
             }
             // His view of this page, not a mark: it works out of reach, so it stands apart from the marks.
@@ -146,7 +147,10 @@ struct ChatInfoContent: View {
             Button {
                 tap(marks.isUnread ? .read : .unread)
             } label: {
-                Row(title: marks.isUnread ? UICopy.markAsRead : UICopy.markAsUnread, state: state(.unread)) {
+                Row(
+                    title: marks.isUnread ? UICopy.markAsRead : UICopy.markAsUnread,
+                    detail: marks.isUnread ? receiptNote : nil, state: state(.unread)
+                ) {
                     EmptyView()
                 }
                 .contentShape(.rect)

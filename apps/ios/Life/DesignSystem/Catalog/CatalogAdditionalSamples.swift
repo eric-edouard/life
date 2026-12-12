@@ -237,7 +237,7 @@ import LifeWire
                         matterId: "matter_demo",
                         mover: .life,
                         detail: "Life prepares, you decide",
-                        isOpen: true,
+                        canChangeResponsibility: true,
                         isBusy: false,
                         isDisabled: false,
                         failureReason: nil

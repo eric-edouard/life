@@ -39,14 +39,14 @@ public final class ReadStore<Value: Sendable> {
         await read(
             key: key, now: now,
             fetch: { version in
-                try await ReadReply.decoded(try await fetch(version), parse: parse)
+                try await VersionedReadResponse.decoded(try await fetch(version), parse: parse)
             }, keep: keep, note: note)
     }
 
     @discardableResult
     public func read(
         key: String = "", now: @escaping @Sendable () -> Date,
-        fetch: @escaping @Sendable (String?) async throws -> ReadReply<Value>,
+        fetch: @escaping @Sendable (String?) async throws -> VersionedReadResponse<Value>,
         keep: (@MainActor (String, Date) -> Void)? = nil,
         note: @escaping @MainActor (ReadState<Value>.Event, Date) -> Void = { _, _ in }
     ) async -> ReadOutcome {

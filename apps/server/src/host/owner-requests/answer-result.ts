@@ -134,7 +134,7 @@ function askerOf(d: SubmittedRequestForOwner) {
       agent,
       name: d.asker,
       told: "not_yet",
-      why: read.state === "off" ? "the desk is off" : read.why,
+      why: read.state === "off" ? "Run agents is off" : read.why,
     };
   }
   return {
@@ -415,7 +415,7 @@ function planOf(
   if (starts) {
     return [...START_STAGES, "recorded"];
   }
-  // A your move's Mark as done or Drop: its ticks or removals, then the answer recorded.
+  // A your move's Mark step done or Drop: its ticks or removals, then the answer recorded.
   return [
     ...(closing.some((s) => s.kind === "todo_item")
       ? [closedStepOf(isDropped)]
@@ -477,7 +477,7 @@ async function closingOf(
   };
 }
 
-/** What a your move card's Mark as done or Drop closes: its step, and the matter with it when it was the last open one (`closingOf`). Its own function keeps `answer` under fallow's complexity limit. */
+/** What a your move card's Mark step done or Drop closes: its step, and the matter with it when it was the last open one (`closingOf`). Its own function keeps `answer` under fallow's complexity limit. */
 const moveClosingOf = (c: RequestForOwner, option: string | undefined) =>
   closingOf(
     {
@@ -594,7 +594,7 @@ async function answer(ref: string, a: OwnerAnswer, call: AnswerCall) {
   const starts =
     (open.group === "new matter" || open.group === "your move") &&
     a.options[0] === "start";
-  // A your move's Mark as done or Drop ends its step, read before the plan so its limit counts the ticks.
+  // A your move's Mark step done or Drop ends its step, read before the plan so its limit counts the ticks.
   const isDropped = open.group === "your move" && a.options[0] === "drop";
   const {
     closeWhole: moveClosesWhole,
@@ -662,7 +662,7 @@ async function answer(ref: string, a: OwnerAnswer, call: AnswerCall) {
       }
       return endByHisWord(
         moveClosing,
-        `"${isDropped ? "Drop" : "Mark as done"}" on "${open.title}" (${open.ref})`,
+        `"${isDropped ? "Drop" : "Mark step done"}" on "${open.title}" (${open.ref})`,
         (closed, of, key) =>
           report({
             at: at(),

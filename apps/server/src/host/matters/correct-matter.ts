@@ -334,7 +334,7 @@ export async function undoMoveEnd(ref: string) {
   if (!restored) {
     throw notDone("Life changed this matter since; nothing was undone.");
   }
-  const note = `Undo of ${end.dropped ? "Drop" : "Mark as done"} (${ref}).`;
+  const note = `Undo of ${end.dropped ? "Drop" : "Mark step done"} (${ref}).`;
   const changed = await changeMatterTodoItems(
     toChange.keys,
     note,

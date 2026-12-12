@@ -625,7 +625,7 @@ export async function oneMatter<A, S = undefined>(
   };
 }
 
-/** A matter's steps as one matter's read gives them: who each is with as a party, and `undo` on one his Undo may still reopen (his Mark as done or Drop on its your move card, `moveEndToUndoOf`). */
+/** A matter's steps as one matter's read gives them: who each is with as a party, and `undo` on one his Undo may still reopen (his Mark step done or Drop on its your move card, `moveEndToUndoOf`). */
 function stepsWithUndoOf(v: MatterView, people: People) {
   const corrections = readCorrections();
   const hasEnds = corrections.some(

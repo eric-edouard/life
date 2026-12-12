@@ -726,7 +726,7 @@ test("a voice card's tap: refused with no write once its group grew, accepted wh
 
 // A your move card is titled by its step (his word, 4 Dec 2026, replacing mark-done-closes-matter of 30 Nov): his Mark as
 // done or Drop is about that step; the matter's next step of his is asked next.
-test("your move: Mark as done ends its step alone; Drop ends another's the same way, recorded as dropped; each fresh Not now press is its own answer, the same press retried writes once", async () => {
+test("your move: Mark step done ends its step alone; Drop ends another's the same way, recorded as dropped; each fresh Not now press is its own answer, the same press retried writes once", async () => {
   const step = (ref: string, text: string) => ({
     at: "2026-11-01T09:00:00.000Z",
     day: "2026-11-01",

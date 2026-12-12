@@ -93,7 +93,7 @@ test("his tap records a line through the connector, an agent's token is refused,
       g.lines.map((l) => l.label),
     ])
   ).toEqual([
-    ["Everything", ["Keep quiet"]],
+    ["Everything", ["Limit interruptions"]],
     ["People and organizations", ["Interrupt me"]],
   ]);
   const [person] = groups[1].lines;

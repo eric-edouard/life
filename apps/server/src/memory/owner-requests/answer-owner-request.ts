@@ -92,7 +92,7 @@ export type AddOrganizationPerson = (
   role: string
 ) => Promise<string>;
 
-/** Ends by his word a your move card's step (its matter with it when the last open one), on its Mark as done or Drop (read by host before the plan: host's `closingOf` and `endByHisWord`); gives the lines written. */
+/** Ends by his word a your move card's step (its matter with it when the last open one), on its Mark step done or Drop (read by host before the plan: host's `closingOf` and `endByHisWord`); gives the lines written. */
 export type EndYourMove = () => Promise<unknown[]>;
 
 /**
@@ -453,11 +453,11 @@ function endingOf<T>(ref: string, write: (id: string) => T | null | undefined) {
   return done;
 }
 
-/** Mark as done or Drop on a your move card: only through his own answer_request_for_owner, which gives `endYourMove`. */
+/** Mark step done or Drop on a your move card: only through his own answer_request_for_owner, which gives `endYourMove`. */
 function endYourMoveOf(x: WriterExtras) {
   if (!x.endYourMove) {
     throw notDone(
-      "Mark as done and Drop come only through his own answer_request_for_owner."
+      "Mark step done and Drop come only through his own answer_request_for_owner."
     );
   }
   return x.endYourMove();

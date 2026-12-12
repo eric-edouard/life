@@ -108,7 +108,7 @@ private func ask(_ state: String, card: String = "{}", at: String? = nil, later:
     let closed = try ask(
         "settled",
         card:
-            #"{"options":[{"id":"done","label":"Mark as done"},{"id":"drop","label":"Drop","icon":"drop"}],"answer":{"options":["drop"]},"undo":{"line":null}}"#
+            #"{"options":[{"id":"done","label":"Mark step done"},{"id":"drop","label":"Drop","icon":"drop"}],"answer":{"options":["drop"]},"undo":{"line":null}}"#
     )
     #expect(closed.ended(now: now)?.label == "Dropped" && closed.undoLine == "")
     // What raised it comes with Life's closed copy, so a page opened later still says why.

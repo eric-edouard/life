@@ -33,7 +33,12 @@ test("static words and the chat’s named slot match on both platforms", () => {
   ).toEqual(Object.fromEntries(shared));
   for (const [file, keys] of Object.entries({
     "Blocks/TableBlock": ["total"],
-    "DesignSystem/SentLine": ["keep", "deleteForBoth", "undoing", "deleted"],
+    "DesignSystem/SentLine": [
+      "keep",
+      "unsendForEveryone",
+      "undoing",
+      "deleted",
+    ],
     "Items/AnswerPills": ["later"],
     "Items/CardFullScreenView": ["queued"],
     "Thread/StepsLine": ["thinking", "sending", "received", "queuedAsk"],

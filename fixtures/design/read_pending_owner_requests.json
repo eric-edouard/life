@@ -1455,7 +1455,7 @@
         {
           "ends": "step",
           "id": "done",
-          "label": "Mark as done",
+          "label": "Mark step done",
           "takes": null,
           "icon": "done"
         },
@@ -1527,7 +1527,7 @@
         {
           "ends": "step",
           "id": "done",
-          "label": "Mark as done",
+          "label": "Mark step done",
           "takes": null,
           "icon": "done"
         },
@@ -1599,7 +1599,7 @@
         {
           "ends": "step",
           "id": "done",
-          "label": "Mark as done",
+          "label": "Mark step done",
           "takes": null,
           "icon": "done"
         },
@@ -1671,7 +1671,7 @@
         {
           "ends": "step",
           "id": "done",
-          "label": "Mark as done",
+          "label": "Mark step done",
           "takes": null,
           "icon": "done"
         },
@@ -1743,7 +1743,7 @@
         {
           "ends": "step",
           "id": "done",
-          "label": "Mark as done",
+          "label": "Mark step done",
           "takes": null,
           "icon": "done"
         },
@@ -1815,7 +1815,7 @@
         {
           "ends": "step",
           "id": "done",
-          "label": "Mark as done",
+          "label": "Mark step done",
           "takes": null,
           "icon": "done"
         },
@@ -1887,7 +1887,7 @@
         {
           "ends": "step",
           "id": "done",
-          "label": "Mark as done",
+          "label": "Mark step done",
           "takes": null,
           "icon": "done"
         },
@@ -1959,7 +1959,7 @@
         {
           "ends": "step",
           "id": "done",
-          "label": "Mark as done",
+          "label": "Mark step done",
           "takes": null,
           "icon": "done"
         },
@@ -2031,7 +2031,7 @@
         {
           "ends": "step",
           "id": "done",
-          "label": "Mark as done",
+          "label": "Mark step done",
           "takes": null,
           "icon": "done"
         },
@@ -2103,7 +2103,7 @@
         {
           "ends": "step",
           "id": "done",
-          "label": "Mark as done",
+          "label": "Mark step done",
           "takes": null,
           "icon": "done"
         },
@@ -2175,7 +2175,7 @@
         {
           "ends": "step",
           "id": "done",
-          "label": "Mark as done",
+          "label": "Mark step done",
           "takes": null,
           "icon": "done"
         },
@@ -2247,7 +2247,7 @@
         {
           "ends": "step",
           "id": "done",
-          "label": "Mark as done",
+          "label": "Mark step done",
           "takes": null,
           "icon": "done"
         },
@@ -2319,7 +2319,7 @@
         {
           "ends": "step",
           "id": "done",
-          "label": "Mark as done",
+          "label": "Mark step done",
           "takes": null,
           "icon": "done"
         },
@@ -2391,7 +2391,7 @@
         {
           "ends": "step",
           "id": "done",
-          "label": "Mark as done",
+          "label": "Mark step done",
           "takes": null,
           "icon": "done"
         },
@@ -2463,7 +2463,7 @@
         {
           "ends": "step",
           "id": "done",
-          "label": "Mark as done",
+          "label": "Mark step done",
           "takes": null,
           "icon": "done"
         },
@@ -2535,7 +2535,7 @@
         {
           "ends": "step",
           "id": "done",
-          "label": "Mark as done",
+          "label": "Mark step done",
           "takes": null,
           "icon": "done"
         },
@@ -2607,7 +2607,7 @@
         {
           "ends": "step",
           "id": "done",
-          "label": "Mark as done",
+          "label": "Mark step done",
           "takes": null,
           "icon": "done"
         },
@@ -2679,7 +2679,7 @@
         {
           "ends": "step",
           "id": "done",
-          "label": "Mark as done",
+          "label": "Mark step done",
           "takes": null,
           "icon": "done"
         },
@@ -2751,7 +2751,7 @@
         {
           "ends": "step",
           "id": "done",
-          "label": "Mark as done",
+          "label": "Mark step done",
           "takes": null,
           "icon": "done"
         },
@@ -2823,7 +2823,7 @@
         {
           "ends": "step",
           "id": "done",
-          "label": "Mark as done",
+          "label": "Mark step done",
           "takes": null,
           "icon": "done"
         },
@@ -2895,7 +2895,7 @@
         {
           "ends": "step",
           "id": "done",
-          "label": "Mark as done",
+          "label": "Mark step done",
           "takes": null,
           "icon": "done"
         },
@@ -2967,7 +2967,7 @@
         {
           "ends": "step",
           "id": "done",
-          "label": "Mark as done",
+          "label": "Mark step done",
           "takes": null,
           "icon": "done"
         },
@@ -3039,7 +3039,7 @@
         {
           "ends": "step",
           "id": "done",
-          "label": "Mark as done",
+          "label": "Mark step done",
           "takes": null,
           "icon": "done"
         },
@@ -3111,7 +3111,7 @@
         {
           "ends": "step",
           "id": "done",
-          "label": "Mark as done",
+          "label": "Mark step done",
           "takes": null,
           "icon": "done"
         },
@@ -3183,7 +3183,7 @@
         {
           "ends": "step",
           "id": "done",
-          "label": "Mark as done",
+          "label": "Mark step done",
           "takes": null,
           "icon": "done"
         },
@@ -3255,7 +3255,7 @@
         {
           "ends": "step",
           "id": "done",
-          "label": "Mark as done",
+          "label": "Mark step done",
           "takes": null,
           "icon": "done"
         },
@@ -3327,7 +3327,7 @@
         {
           "ends": "step",
           "id": "done",
-          "label": "Mark as done",
+          "label": "Mark step done",
           "takes": null,
           "icon": "done"
         },
@@ -3399,7 +3399,7 @@
         {
           "ends": "step",
           "id": "done",
-          "label": "Mark as done",
+          "label": "Mark step done",
           "takes": null,
           "icon": "done"
         },
@@ -3471,7 +3471,7 @@
         {
           "ends": "step",
           "id": "done",
-          "label": "Mark as done",
+          "label": "Mark step done",
           "takes": null,
           "icon": "done"
         },
@@ -3543,7 +3543,7 @@
         {
           "ends": "step",
           "id": "done",
-          "label": "Mark as done",
+          "label": "Mark step done",
           "takes": null,
           "icon": "done"
         },
@@ -3615,7 +3615,7 @@
         {
           "ends": "step",
           "id": "done",
-          "label": "Mark as done",
+          "label": "Mark step done",
           "takes": null,
           "icon": "done"
         },
@@ -3687,7 +3687,7 @@
         {
           "ends": "step",
           "id": "done",
-          "label": "Mark as done",
+          "label": "Mark step done",
           "takes": null,
           "icon": "done"
         },
@@ -3759,7 +3759,7 @@
         {
           "ends": "step",
           "id": "done",
-          "label": "Mark as done",
+          "label": "Mark step done",
           "takes": null,
           "icon": "done"
         },
@@ -3831,7 +3831,7 @@
         {
           "ends": "step",
           "id": "done",
-          "label": "Mark as done",
+          "label": "Mark step done",
           "takes": null,
           "icon": "done"
         },
@@ -3903,7 +3903,7 @@
         {
           "ends": "step",
           "id": "done",
-          "label": "Mark as done",
+          "label": "Mark step done",
           "takes": null,
           "icon": "done"
         },
@@ -3975,7 +3975,7 @@
         {
           "ends": "step",
           "id": "done",
-          "label": "Mark as done",
+          "label": "Mark step done",
           "takes": null,
           "icon": "done"
         },
@@ -4047,7 +4047,7 @@
         {
           "ends": "step",
           "id": "done",
-          "label": "Mark as done",
+          "label": "Mark step done",
           "takes": null,
           "icon": "done"
         },
@@ -4119,7 +4119,7 @@
         {
           "ends": "step",
           "id": "done",
-          "label": "Mark as done",
+          "label": "Mark step done",
           "takes": null,
           "icon": "done"
         },
@@ -4191,7 +4191,7 @@
         {
           "ends": "step",
           "id": "done",
-          "label": "Mark as done",
+          "label": "Mark step done",
           "takes": null,
           "icon": "done"
         },
