@@ -401,28 +401,8 @@ after his reopen it needs evidence newer than that reopen. Deletion previews nam
 ## matter-versions.jsonl
 
 Retired history since #2443 (E2b-2): never read, written, rewritten or created by `init`. The startup repair and
-version-based deletion preview are gone. What follows documents the stored historical shape.
-The retired snapshot format stored one
-`Matter` version per line, append-only outside `memory-lock.ts`: `id` (`matter_` and 12 hex, preserved across
-migration), `rev`, `matterKey`, `title`, `goal`, `nextStep`, `people` (folded dynamically via `people.refOf` at read
-time), `projects`, `areas`, `steps` (`obs_…`, to-do ledger keys, or canonical source refs), `impact`
-(`low` | `medium` | `high`), `evidence` (`strong` | `uncertain`), `delivery` (`private` | `offer`), `benefit`,
-`delayCost`, `unknowns`, `sources` (canonical `sourceRef`s with `at`, optional `channel` and `quote`: 1–6 from a model,
-every folded matter's after a fold), `state`
-(`open` | `offered` | `ending_unconfirmed` | `done` | `dismissed`), `materialChange`, `deadline`, `nextLook`,
-`snoozedUntil`, `notifiedAt`, `notifiedDeadline`, `notifiedVersions`, `closedAt`, `closingRefs`, `rejectedClosures`,
-`closedBy` (`"life"` on a close Life made: the observer's `done`, `ending_unconfirmed` or `dismissed` (no longer needed), or
-a matched wait; absent on his own, whose controls drop it; closes before 5 Dec 2026 lack it), `endingAskedAt` (when the
-observer, on a later look at an `ending_unconfirmed` matter, judged his word worth asking: its ending check shows from then),
-`policyHash` (per-subject 16-hex SHA-256 of live `suppress`/`catch` rules), `feedback`, `primarySource` (the source
-record the matter is about; with `matterKey` its identity, and a new matter's id hashes both; absent on matters made
-before 3 Dec 2026, whose ids hash the key alone), `foldedInto` (the matter it was folded into, same ending: written only
-by the retired fold, deleted 6 Dec 2026; its lines remain as history), `wait` (its matter wait: `expects`, `events` (1–5 `EventFilter`s,
-messages and payments only), `ends`, `since`; set by the observer, kept while it omits it), `deferredAt` (his undated
-Not now: `defer`), `ownerHoldsSince` (he holds it: his `take`, "I'm handling it", or his hand edit, or his own send answering one of its
-cards; cleared only by his `hand_back`, or its close), `at`, `madeBy`, `schemaVersion`. Every open or `ending_unconfirmed` version is stored with a `nextLook` (`withNextLook`:
-the observer's, else 1 to 14 days after the version, the day fixed by its id, `recheckOf`); lines before 3 Dec 2026
-lacking one read the same way (`dueAtOf`).
+version-based deletion preview are gone. The [historical snapshot schema](https://github.com/eric-edouard/life/blob/2672d3eda1ff2d31fba29c585d0760f7570e1153/docs/SCHEMA.md#L401-L427)
+documents the original fields. See `matter-log.jsonl` above for the current format.
 No runtime reader remains. Old corrections' `matter:<id>:<rev>` keys and `keptMatterVersions` fields still parse,
 but do not affect matter reads. Deletion previews read the matter index and name individual log event ids.
 
