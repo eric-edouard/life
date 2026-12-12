@@ -11,7 +11,7 @@ import { readLedgerAskById } from "../../memory/ledger/ledger-store";
 import { parseLedgerEntry } from "../../memory/ledger/read-ledger";
 import { LEDGER } from "../../memory/store/memory-paths";
 import type { LedgerEntry } from "../../records/ledger-entry";
-import { isSpokenOrToldAsk } from "../../records/ledger-entry";
+import { isSpokenOrForwardedOwnerAsk } from "../../records/ledger-entry";
 import { notifyPhone } from "../../sources/voice-server/voice-server-push";
 import {
   workerAssignmentOf,
@@ -20,9 +20,9 @@ import {
 import type { Desk } from "../store/desk-writes";
 import {
   queue,
-  readSpokenAndToldAsksCursor,
+  readSpokenAndForwardedOwnerAsksCursor,
   recordToldWork,
-  saveSpokenAndToldAsksCursor,
+  saveSpokenAndForwardedOwnerAsksCursor,
 } from "../store/desk-writes";
 import { askMainSession, isAsking } from "./main-session";
 import {
@@ -32,7 +32,7 @@ import {
   screenOf,
 } from "./thread-entries";
 
-// The desk's one intake of his asks of the desk in the ledger, of two kinds (`isSpokenOrToldAsk` takes both), each tick after
+// The desk's one intake of his asks of the desk in the ledger, of two kinds (`isSpokenOrForwardedOwnerAsk` takes both), each tick after
 // his complaints: his spoken asks ("hey Life", `host/watcher/hear.ts`) and the told asks (below). Its stored cursor keeps
 // its old name, `spoken-asks`. Every spoken ask is one ask of the main session, as his words through Ask Life are (his decision of 27 Nov
 // 2026: "The main session"; it hands work on with `tell_agent`), and always ends with something he sees (his "Yes,
@@ -161,9 +161,9 @@ function askSpoken(desk: Desk, a: LedgerEntry) {
 }
 
 /** Receives his new asks of the desk, each once: a spoken one asked of the main session, a told one queued for its agent. */
-export async function receiveSpokenAndToldAsks(desk: Desk) {
+export async function receiveSpokenAndForwardedOwnerAsks(desk: Desk) {
   const { db } = desk;
-  const cursor = readSpokenAndToldAsksCursor(db);
+  const cursor = readSpokenAndForwardedOwnerAsksCursor(db);
   // Its page's lines only (`readLines`): a tick parses no more of the ledger than it reads.
   const rows = Array.from(
     readLines(LEDGER, cursor.line, cursor.line + ROWS_PER_TICK),
@@ -171,7 +171,7 @@ export async function receiveSpokenAndToldAsks(desk: Desk) {
   );
   const all = [
     ...cursor.waiting.flatMap((id) => readLedgerAskById(id) ?? []),
-    ...rows.flatMap((a) => (a && isSpokenOrToldAsk(a) ? [a] : [])),
+    ...rows.flatMap((a) => (a && isSpokenOrForwardedOwnerAsk(a) ? [a] : [])),
   ].filter((a) => !isSettled(db, a));
   for (const a of all) {
     if (!toldToOf(a)) {
@@ -230,14 +230,14 @@ export async function receiveSpokenAndToldAsks(desk: Desk) {
   const waiting = db.transaction(() => {
     const ids = [
       ...new Set([
-        ...readSpokenAndToldAsksCursor(db).waiting,
+        ...readSpokenAndForwardedOwnerAsksCursor(db).waiting,
         ...all.map((a) => a.id),
       ]),
     ].filter((id) => {
       const a = readLedgerAskById(id);
       return a ? !isSettled(db, a) : false;
     });
-    saveSpokenAndToldAsksCursor(db, {
+    saveSpokenAndForwardedOwnerAsksCursor(db, {
       line: cursor.line + rows.length,
       waiting: ids,
     });
@@ -266,7 +266,7 @@ const entryOfAsk = (db: Desk["db"], a: LedgerEntry) =>
  * door (`read_told_ask`): only one received on assignment `s` (its `ask.told` event there). Verbatim, as data,
  * with his thread entry they came from (`entry`, for `read_handed_conversation`) and his screen then (`screen`), when kept.
  */
-export function readToldAsk(
+export function readForwardedOwnerAsk(
   { db }: Desk,
   s: Pick<AssignmentRow, "id">,
   ask: string
@@ -275,7 +275,7 @@ export function readToldAsk(
     throw notDone(`no told ask ${ask} was received here.`);
   }
   const a = readLedgerAskById(ask);
-  if (!(a?.instruction && isSpokenOrToldAsk(a) && toldToOf(a))) {
+  if (!(a?.instruction && isSpokenOrForwardedOwnerAsk(a) && toldToOf(a))) {
     throw notDone(`no told ask ${ask} was received here.`);
   }
   const entry = entryOfAsk(db, a);

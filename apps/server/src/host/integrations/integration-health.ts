@@ -64,7 +64,7 @@ export type IntegrationState =
   | "broken";
 
 /** Whether an integration in `state` counts as working (connecting included: nothing read yet is no fault), for every reader alike. */
-export const isIntegrationWorking = (state: IntegrationState) =>
+export const isWorkingOrConnecting = (state: IntegrationState) =>
   state === "working" || state === "connecting";
 
 /** An integration's state, decided once (`integrationHealthOf`): `why` in plain words for waiting_on_user and broken; `tone` and `word` are the status card's reading of it. */

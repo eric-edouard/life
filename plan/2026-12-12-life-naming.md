@@ -2,10 +2,10 @@
 
 Created: 2026-12-12
 Updated: 2026-12-12
-Branch: t3/life-request-clients
+Branch: t3/life-assignment-terms
 Thread: 1b6802e9-32a7-40cb-87e8-b74a8d06103a
 Worktree: t3-87834391-50324dc1313638d5
-PRs: [#3100](https://github.com/eric-edouard/life/pull/3100), [#3101](https://github.com/eric-edouard/life/pull/3101), [#3103](https://github.com/eric-edouard/life/pull/3103)
+PRs: [#3100](https://github.com/eric-edouard/life/pull/3100), [#3101](https://github.com/eric-edouard/life/pull/3101), [#3103](https://github.com/eric-edouard/life/pull/3103), [#3104](https://github.com/eric-edouard/life/pull/3104)
 
 ## Objective
 
@@ -51,7 +51,7 @@ Owner approved these recommendations together on 2026-12-12. They preserve the c
 - **D10 · Voice and memory.** Keep Voice for the subsystem. Use recordings, dictation, speaker identity, voice message or writing style for the specific activity. Retain matter, episode, observation, assignment, session, runtime and agent. Allow ordinary English verbs like ask and check.
 - **D11 · Contracts.** Use the new names across all active surfaces. Preserve identity, permissions and pending actions. See D20 for upgrades.
 
-- **D12 · 2026-12-12 · Owner.** Ship all sections in the fewest cohesive PRs, isolating mechanical changes. Gemini Neon reviewed the plan and Claude Overflow reviewed PR 1. The owner subsequently reserved both Claude accounts and requested Gemini for remaining work. Naming-only prompt version changes and required rechecks approved. See D20 for migration scope.
+- **D12 · 2026-12-12 · Owner.** Ship all sections in the fewest cohesive PRs, isolating mechanical changes. Gemini Neon reviewed the plan and Claude Overflow reviewed PR 1. The owner reserved both Claude accounts, then Gemini. Use Astra for all remaining work, including fresh independent reviews. Naming-only prompt version changes and required rechecks approved. See D20 for migration scope.
 - **D13 · Superseded by D20.** The initial proposal kept aliases and selected names by server capability. That implementation was stopped before publication.
 - **D14 · 2026-12-12 · Owner.** Execute from a precise specification using deterministic scripts. Reserve model work for ambiguous contexts, design boundaries and review. Verify each batch and every final mapping again on merged main. Completion requires zero unexplained retired uses.
 - **D15 · Evidence.** Report every retired spelling, including immutable history and negative fixtures, separately from active uses. Require zero active uses. A count alone cannot identify a substitution.
@@ -587,6 +587,8 @@ No outstanding vocabulary decisions. Preserve existing behavior and permissions.
 
 ## Milestones
 
+Approved delivery batches: internal terminology, coordinated server and tool switch, client language, final retirement verification. D19 sequencing update. Moving the server directories changes the paths of receipt inputs and their imports. Land the independent identifiers from milestones 6–8 first. Move the affected server directories from 4–5 with the coordinated switch, so the required live evaluations run against their final inputs. Keep all original acceptance checks.
+
 One owner for the shared plan. Each batch owns its tests and all affected active documentation. Split at module boundaries if a measured diff exceeds the size limit. Mechanical PRs include their reproducible script. After each merge record the URL, verified revision and next action here.
 
 - [x] Inventory and approval (D01–D12). Main 5c23216c3, original source 20ba8da5d. Blocked by: none.
@@ -595,7 +597,8 @@ One owner for the shared plan. Each batch owns its tests and all affected active
 - [x] Automation (D11, D20). Inventory stored keys and queued actions, build the deterministic rename script and classify the dry run. The offline scanner and tests ship with the plan. Apply the preview only at the coordinated switch. Blocked by: PR 1.
 - [x] PR 3a (D01, D21). Rename seven request and answer types in the server. Require byte-identical JavaScript for all changed TypeScript files and a clean second pass. Blocked by: automation.
 - [x] PR 3b (D01, D05–D06). Request model, host/cards, memory/decisions, wire mappings, draft handling and replay protection. Prove typed messages, conflicts, approvals, partial delivery and uncertain outcomes with synthetic sends. Blocked by: PR 3a.
-- [ ] PR 4 (D01, D05). Client batch first. Move the shared DecisionGroup enum with the Swift parity assertion that reads its server declaration. Mechanical request symbol and module moves across server and clients, imports, package references and matching tests. Preserve serialized spellings and validate decoding, permission gates and notification identifiers. Blocked by: PR 3b.
+- [x] PR 4 client batch (#3104, 7d34bae6a). 5,416 main and 589 voice tests, Swift packages, Xcode build for testing, Android tests and debug build passed. No device or data changes.
+- [ ] PR 4 server paths (D01, D05). Move the shared DecisionGroup enum with the Swift parity assertion that reads its server declaration. Mechanical request symbol and module moves across server and clients, imports, package references and matching tests. Preserve serialized spellings and validate decoding, permission gates and notification identifiers. Blocked by: PR 3b.
 - [ ] PR 5 (D02, D11). Mechanical agent service and read-layer moves, tools, host entry points, packaging, CLI, gate paths and associated import tests. Preserve installed job labels, settings and credential paths. Blocked by: PR 4.
 - [ ] PR 6 (D02, D07). Assignment, service lifecycle and recovery terminology, agent service diagnostics and test ownership. Exercise restart, assignment transfer, runtime switch and agent isolation. Blocked by: PR 5.
 - [ ] PR 7 (D07, D10). Memory readers, matters, history and transport response names. Test filters, controls, all completion states and cached reads across clients. Blocked by: PR 6.
@@ -656,7 +659,7 @@ The duplicate check found two existing structural matches under new hashes. Shar
 Net lines: +1,381 / −1,183 before this note, including a formatted documentation table.
 Regression case: none: behavior-preserving renames with existing synthetic authorization and delivery cases.
 
-## Debt plan
+## PR 4 client batch (merged in 7d34bae6a)
 
 Size: medium
 Risk: normal (PR 4 client batch, mechanical identifiers, package paths, parity assertions and documentation)
@@ -668,3 +671,16 @@ Deletes: Old model, view and API names, with callers, tests, filenames and evide
 Behavior: Preserve rendering, decoding and permission checks. Run mobile builds, existing offline and notification tests, wire parity checks and product-map generation. No installation or real actions.
 Net lines: Neutral swaps apart from formatting, reference documentation and shrinking any stale checks.
 Regression case: none: mechanical type and method names with unchanged contracts.
+
+## Debt plan
+
+Size: medium
+Risk: strict (assignment selection, agent runtime changes and forwarded asks under apps/server/src/desk)
+Signed: codex/gpt-6.3-astra (effort: medium), thread: Find Renaming Change and Merge Status (1b6802e9-32a7-40cb-87e8-b74a8d06103a)
+Inventory: `rg -nw 'handOutOf|handOutNext|applyHandOver|switchRuntime|readToldAsk|ReadReply|isRunning|isActiveMatter|isIntegrationWorking' apps/server scripts docs`. Under apps/server/src, desk/wakes/hand-out.ts:22, hand-out-tick.ts:97, desk/moves/agent-moves.ts:169, desk/runtimes/runtime-fallback.ts:62, desk/main-session/spoken-and-told-ask-intake.ts:269, records/read-reply.ts:224, memory/matters/matter-steps.ts:460, matter-events.ts:495, host/integrations/integration-health.ts:67.
+Shape: Compiler references identify each symbol. Use plural names for the selector and command because each handles multiple matters. Keep the shared move recorder distinct from the operation switching one runtime. Separate model results from cached responses and review eligibility from list membership.
+State: None. Preserve persisted instructions, outcomes, SQL, wire labels, settings, tools and prompt inputs.
+Deletes: Retire 31 ambiguous symbols with no aliases. Migrate the historical constant comparison by name while retaining its exact value.
+Behavior: Keep automatic assignment limits, timeouts, fallback and replay logic. Verify the normalized diff, compare all receipt inputs and run the assignment, matter, integration and stored-schema cases.
+Net lines: Mechanical swaps plus formatting, documentation and checks.
+Regression case: none: unchanged behavior covered by existing cases.

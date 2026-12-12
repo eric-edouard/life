@@ -1,11 +1,14 @@
 import { handlesOf } from "../../memory/identity/read-truth";
 import type { AgentHold } from "../../memory/matters/held-matters";
 import type {
-  HandOutFacts,
-  HandOutGate,
+  AutomaticAssignmentBlock,
+  AutomaticAssignmentFacts,
 } from "../../memory/matters/matter-list";
-import { handOutGateOf } from "../../memory/matters/matter-list";
-import { isRunning, matterFinderOf } from "../../memory/matters/matter-steps";
+import { automaticAssignmentBlockOf } from "../../memory/matters/matter-list";
+import {
+  isOpenAndNotDormant,
+  matterFinderOf,
+} from "../../memory/matters/matter-steps";
 import type { MatterView } from "../../memory/matters/matters";
 import type { Organization } from "../../records/organizations";
 import type { Person } from "../../records/people-file";
@@ -53,7 +56,7 @@ export const activeOnIdleMatterOf = (
   agents.flatMap((a) => {
     const v =
       isActive(a) && a.matter ? find([a.matter.id], a.matter.id) : undefined;
-    return v && !isRunning(v)
+    return v && !isOpenAndNotDormant(v)
       ? [oddity(a.id, `active, but its matter "${v.name}" is not running`)]
       : [];
   });
@@ -84,7 +87,7 @@ export const stoppedOnRunningOf = (
       a.status === "stopped" && a.matter
         ? find([a.matter.id], a.matter.id)
         : undefined;
-    return v && isRunning(v)
+    return v && isOpenAndNotDormant(v)
       ? [oddity(a.id, `stopped, yet it holds the running matter "${v.name}"`)]
       : [];
   });
@@ -101,7 +104,7 @@ export const decisionOnIdleMatterOf = (
 ) =>
   decisions.flatMap((d) => {
     const v = d.subject ? find([d.subject], d.matter) : undefined;
-    return v && !isRunning(v)
+    return v && !isOpenAndNotDormant(v)
       ? [
           oddity(
             d.id,
@@ -112,7 +115,7 @@ export const decisionOnIdleMatterOf = (
   });
 
 /** What `agentCoverageOf` calls each reason a matter to do is not handed out, in the order of the gates (an array: key order carries no meaning), ending with a matter that passes them all. */
-const REASONS: readonly [HandOutGate | null, string][] = [
+const REASONS: readonly [AutomaticAssignmentBlock | null, string][] = [
   ["project_parked", "project parked"],
   ["dismissed", "dismissed"],
   ["held", "held by a stopped or ended agent"],
@@ -130,14 +133,16 @@ const REASONS: readonly [HandOutGate | null, string][] = [
 
 /**
  * Agent coverage: of the running matters (`matters`, his ranking), how many have a next step to do and how many of
- * those an active agent holds, then for each of the others the first gate it fails (`handOutGateOf`, the hand-out's own
+ * those an active agent holds, then for each of the others the first gate it fails (`automaticAssignmentBlockOf`, the hand-out's own
  * rule, so the report never disagrees with it), one row per reason with its matters' names. `facts` are the hand-out's.
  */
 export function agentCoverageOf(
   matters: readonly MatterView[],
-  facts: HandOutFacts
+  facts: AutomaticAssignmentFacts
 ) {
-  const gates = matters.map((v) => [v, handOutGateOf(v, facts)] as const);
+  const gates = matters.map(
+    (v) => [v, automaticAssignmentBlockOf(v, facts)] as const
+  );
   const toDo = gates.filter(([, g]) => g !== "not_do");
   const isActiveHold = (v: MatterView) => facts.isHeld(v)?.status === "active";
   const active = toDo.filter(([v]) => isActiveHold(v));
@@ -177,7 +182,7 @@ export function healthRowsOf(i: {
     question: string;
     subject?: string;
   }[];
-  facts: HandOutFacts;
+  facts: AutomaticAssignmentFacts;
   holds: readonly AgentHold[];
   lastNeedsYou?: number;
   matters: readonly MatterView[];

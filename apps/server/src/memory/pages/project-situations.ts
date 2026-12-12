@@ -58,8 +58,8 @@ type OpenDecisions = readonly { question: string; subject?: string }[];
 
 /** The matters' rules the step reads with, given by its edge: matters sit above pages. */
 export interface MatterRules<V extends SituationMatter> {
+  isOpenAndNotDormant: (v: V) => boolean;
   isOpenMatter: (v: V) => boolean;
-  isRunning: (v: V) => boolean;
   nextStepNow: (v: V, decisions: OpenDecisions) => { text: string } | undefined;
 }
 
@@ -125,7 +125,7 @@ export const projectTargetsOf = <V extends SituationMatter>(
     const open = book.filter(
       (v) => rules.isOpenMatter(v) && of(v)?.id === p.id
     );
-    if (!open.some(rules.isRunning)) {
+    if (!open.some(rules.isOpenAndNotDormant)) {
       return [];
     }
     // Only a matter with an open step is shown: one open only for being recent (nothing to do on it) closes with the

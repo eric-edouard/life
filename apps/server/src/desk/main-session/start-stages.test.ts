@@ -19,8 +19,8 @@ import { fakeRuntime } from "../test-support/fake-runtime";
 import { seeding } from "../test-support/test-desk";
 import { ticking } from "../test-support/test-ticker";
 import {
-  readToldAsk,
-  receiveSpokenAndToldAsks,
+  readForwardedOwnerAsk,
+  receiveSpokenAndForwardedOwnerAsks,
 } from "./spoken-and-told-ask-intake";
 
 // `change_registered_agent`'s answer: a start's stages as the desk's facts are written, from a made-up store and the
@@ -271,7 +271,7 @@ test("a start on a matter already held answers with the agent that holds it and 
     runtime: "claude",
     state: "started",
   });
-  await receiveSpokenAndToldAsks(desk);
+  await receiveSpokenAndForwardedOwnerAsks(desk);
   const open = openAssignmentOfMatter(desk.db, "matter_00000000c001");
   expect(open?.agent_id).toBe(worker);
   const row = desk.db
@@ -280,7 +280,9 @@ test("a start on a matter already held answers with the agent that holds it and 
     )
     .get(ASK_TOLD, open?.id ?? "");
   expect(row?.event_id).toBeTruthy();
-  expect(readToldAsk(desk, open as never, row?.event_id ?? "")).toMatchObject({
+  expect(
+    readForwardedOwnerAsk(desk, open as never, row?.event_id ?? "")
+  ).toMatchObject({
     words: "Test: other words on matter 1",
   });
 });

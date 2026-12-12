@@ -11,7 +11,7 @@ import { indexFileOf } from "./matter-index";
 import {
   HAND_OUT_CANDIDATES,
   readArrivalMatters,
-  readHandOutCandidates,
+  readAutomaticAssignmentCandidates,
   readOpenMatters,
   readSweepMatters,
   SWEEP_CANDIDATES,
@@ -89,7 +89,7 @@ describe("bounded matter readers", () => {
     expect(rowsFrom(sweep, "matters")).toBeLessThanOrEqual([A, B].length + 1);
     const hand = await countReads(() =>
       expect(
-        readHandOutCandidates(NO_DELETIONS, s.file).map((m) => m.id)
+        readAutomaticAssignmentCandidates(NO_DELETIONS, s.file).map((m) => m.id)
       ).toEqual([C])
     );
     expect(rowsFrom(hand, "matters")).toBeLessThanOrEqual([C].length + 1);

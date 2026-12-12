@@ -36,7 +36,7 @@ import {
 import { stopAgent } from "../store/agent-session-writes";
 import { openDesk, queue, recordDecisionOwner } from "../store/desk-writes";
 import { seeding } from "../test-support/test-desk";
-import { endAgentsWithoutDecision } from "../wakes/hand-out-tick";
+import { closeOverdueAutomaticAssignments } from "../wakes/hand-out-tick";
 import { pollAnswers } from "./answer-poll";
 import { gateDecisions, SENT_BACK } from "./gate";
 import { spendingGateOf } from "./spending-stop";
@@ -201,7 +201,7 @@ const cardWorkFor = async (
     return await executionsOf(async () => {
       pollAnswers(desk);
       await gateDecisions(desk);
-      await endAgentsWithoutDecision(desk);
+      await closeOverdueAutomaticAssignments(desk);
       extra?.(db);
     });
   } finally {

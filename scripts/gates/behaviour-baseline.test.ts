@@ -407,7 +407,16 @@ test("behaviour-baseline-unapproved-drift-fails: HEAD keeps 0d69a96ff's behaviou
   const head = baselineOf(trackedFiles(), (f) =>
     readFileSync(join(LIFE_CODE_DIR, f), "utf8")
   );
-  expect(driftErrorsOf(before, head, approved)).toEqual([]);
+  // Compare the historical concurrency cap under its current name without changing the frozen snapshot.
+  const currentNames = Object.fromEntries(
+    Object.entries(before).map(([key, values]) => [
+      key === "const:WORKING_AT_ONCE"
+        ? "const:MAX_CONCURRENT_AUTOMATIC_ASSIGNMENTS"
+        : key,
+      values,
+    ])
+  );
+  expect(driftErrorsOf(currentNames, head, approved)).toEqual([]);
 });
 
 test("behaviour-baseline-unapproved-drift-fails: a changed or removed key fails, an added key passes, a stale approval fails", () => {

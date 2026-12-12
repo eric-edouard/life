@@ -84,7 +84,7 @@ export const HISTORICAL_STORED_LINES = [
   },
   {
     line: '{"at":"2026-10-09T10:00:00.000Z","madeBy":{"engine":"claude","model":"m","prompt":"p","run":"r1"},"messages":["whatsapp|made-up-1"],"promptDigest":"0123456789abcdef","read":"conversation_summary","reply":{"summary":"A made-up summary."},"schemaVersion":1,"starts":[0]}',
-    name: "ReadReply",
+    name: "ModelAnalysisResult",
     reject:
       '{"at":"2026-10-09T10:00:00.000Z","madeBy":{"engine":"claude","model":"m","prompt":"p","run":"r1"},"messages":["whatsapp|made-up-1"],"read":"conversation_summary","reply":{"summary":"A made-up summary."},"schemaVersion":1,"starts":[0]}',
     source: "5cb86cd05:records/stored-lines.test.ts",
@@ -549,22 +549,22 @@ export const HISTORICAL_RETIRED_LINES = [
   {
     id: "read-conflict",
     line: '{"at":"2026-10-09T10:00:00.000Z","madeBy":{"engine":"claude","model":"m","prompt":"retired.v1","run":"r1"},"messages":["mail|made-up-1"],"promptDigest":"0123456789abcdef","schemaVersion":1,"starts":[0],"read":"conflict","reply":{"exchanges":[]}}',
-    name: "ReadReply",
+    name: "ModelAnalysisResult",
   },
   {
     id: "read-connection",
     line: '{"at":"2026-10-09T10:00:00.000Z","madeBy":{"engine":"claude","model":"m","prompt":"retired.v1","run":"r1"},"messages":["mail|made-up-1"],"promptDigest":"0123456789abcdef","schemaVersion":1,"starts":[0],"read":"connection","reply":{"exchanges":[]}}',
-    name: "ReadReply",
+    name: "ModelAnalysisResult",
   },
   {
     id: "read-arrival-trigger-v2",
     line: '{"at":"2026-10-09T10:00:00.000Z","madeBy":{"model":"apple-on-device","os":"made-up-os","prompt":"trigger.v2","run":"r1"},"messages":["mail|made-up-1"],"promptDigest":"0123456789abcdef","schemaVersion":1,"starts":[0],"read":"arrival_trigger","unit":"unit_000000000001","reply":{"author":"person","quote":"Please call tomorrow"}}',
-    name: "ReadReply",
+    name: "ModelAnalysisResult",
   },
   {
     id: "read-arrival-confirm-v1",
     line: '{"at":"2026-10-09T10:00:00.000Z","madeBy":{"engine":"claude","model":"m","prompt":"retired.v1","run":"r1"},"messages":["mail|made-up-1"],"promptDigest":"0123456789abcdef","schemaVersion":1,"starts":[0],"read":"arrival_confirm","unit":"unit_000000000001","people":[],"reply":{"isActionable":false}}',
-    name: "ReadReply",
+    name: "ModelAnalysisResult",
   },
   {
     id: "ledger-auto_add",

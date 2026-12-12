@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { ReadReply } from "../../records/read-reply";
+import { ModelAnalysisResult } from "../../records/read-reply";
 import type { SourceEvent } from "../../records/source";
 import { eventKey } from "../../records/source";
 import { callOf } from "./exchange-reads";
@@ -127,7 +127,7 @@ test("a call shows the exchange as numbered lines; a stored reply is checked aga
   expect(call.starts).toEqual([0]);
 
   const lineOf = (read: string) =>
-    ReadReply.parse({
+    ModelAnalysisResult.parse({
       at: "2026-10-02T00:00:00.000Z",
       madeBy: { engine: "codex", model: "m", prompt: "p", run: "r" },
       messages: call.keys,

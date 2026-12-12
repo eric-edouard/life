@@ -4,7 +4,7 @@ import { digest } from "../../core/hash";
 import { isTimeZone } from "../../core/time-zone";
 import { isPromptFamily } from "../../models/prompt-parts";
 import type { Appointment } from "../../records/appointment";
-import type { ReadReply } from "../../records/read-reply";
+import type { ModelAnalysisResult } from "../../records/read-reply";
 import {
   ARRIVAL_APPOINTMENT_READ,
   ArrivalAppointmentReply,
@@ -258,7 +258,7 @@ export function matchingArrivalsOf(
 }
 
 /** The one rule of what is an arrival appointment: an agreed line of the current prompt, the first one per meeting (`meetingKeyOf`: one meeting, one id). */
-export function arrivalAppointmentsOf(lines: ReadReply[]) {
+export function arrivalAppointmentsOf(lines: ModelAnalysisResult[]) {
   const ids = new Set<string>();
   return lines.flatMap((l): ArrivalAppointment[] => {
     if (

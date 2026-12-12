@@ -47,7 +47,10 @@ import {
   withMatters,
 } from "../test-support/test-desk";
 import { wakeDue } from "../wakes/wake-due";
-import { advanceMoves, applyHandOver } from "./agent-moves";
+import {
+  advanceReassignmentsAndRuntimeSwitches,
+  recordReassignmentOrRuntimeSwitch,
+} from "./agent-moves";
 import { deltaTextOf, MOVE_DELTA_CHARS } from "./moved-lines";
 
 // Moving a matter between runtimes (decision 78): the commit, the new agent's first turn told the move delta,
@@ -91,7 +94,7 @@ function move(
   matter: string | undefined = MATTER.id
 ) {
   return desk.db.transaction(() => {
-    const r = applyHandOver(
+    const r = recordReassignmentOrRuntimeSwitch(
       desk,
       ask,
       { action: "hand_over", ...c },
@@ -149,7 +152,7 @@ test("a matter moves: a new agent on the other runtime takes it, told its notes 
       id: old,
     });
     expect(phaseOf(desk).move?.phase).toBe("starting");
-    await advanceMoves(desk);
+    await advanceReassignmentsAndRuntimeSwitches(desk);
     const to = assignmentOf(desk.db, assignment)?.agent_id ?? "";
     expect(to).not.toBe(old);
     expect(agentOf(desk.db, to)).toMatchObject({
@@ -170,7 +173,7 @@ test("a matter moves: a new agent on the other runtime takes it, told its notes 
       false
     );
     await flush();
-    await advanceMoves(desk);
+    await advanceReassignmentsAndRuntimeSwitches(desk);
     expect(agentOf(desk.db, old)?.status).toBe("ended");
     expect(phaseOf(desk)).toMatchObject({
       holder: { id: to, movedFrom: { id: old }, runtime: "other" },
@@ -185,7 +188,7 @@ test("a move waits for the turn running on its matter to end, then commits", asy
     queue(old, "dec_test.answered", "decision.answered");
     await wakeDue(desk);
     move(desk, { runtime: "other", steps: [STEP] });
-    await advanceMoves(desk);
+    await advanceReassignmentsAndRuntimeSwitches(desk);
     expect(assignmentOf(desk.db, assignment)?.agent_id).toBe(old);
     await setWait(desk, on(desk, old), {
       events: [ANA],
@@ -193,7 +196,7 @@ test("a move waits for the turn running on its matter to end, then commits", asy
       until: ahead(DAY),
     });
     await end(old);
-    await advanceMoves(desk);
+    await advanceReassignmentsAndRuntimeSwitches(desk);
     expect(assignmentOf(desk.db, assignment)?.agent_id).not.toBe(old);
     expect(fake.stopped).toHaveLength(0);
   });
@@ -206,7 +209,7 @@ test("a move to a runtime that can't run is refused, and nothing moves", async (
   ).toEqual({
     error: MOVE_REASONS.blocked("other"),
   });
-  await advanceMoves(desk);
+  await advanceReassignmentsAndRuntimeSwitches(desk);
   expect(assignmentOf(desk.db, assignment)?.agent_id).toBe(old);
   expect(phaseOf(desk).move).toMatchObject({
     phase: "failed",
@@ -256,11 +259,11 @@ test("a new agent whose first turn never begins rolls the move back: the old one
   await withBook([toDo(STEP, "I'll fix the boiler")], MATTER, async () => {
     const { assignment, desk, old, other } = await holding();
     move(desk, { runtime: "other", steps: [STEP] });
-    await advanceMoves(desk);
+    await advanceReassignmentsAndRuntimeSwitches(desk);
     const to = assignmentOf(desk.db, assignment)?.agent_id ?? "";
     other.isFailing = true;
     await wakeDue(desk);
-    await advanceMoves(desk);
+    await advanceReassignmentsAndRuntimeSwitches(desk);
     expect(assignmentOf(desk.db, assignment)).toMatchObject({
       agent_id: old,
       closed_at: null,
@@ -280,9 +283,9 @@ test("a turn running on what moves past 10 minutes is stopped, and the matter mo
     queue(old, "dec_test.answered", "decision.answered");
     await wakeDue(desk);
     move(desk, { runtime: "other", steps: [STEP] });
-    await advanceMoves(desk);
+    await advanceReassignmentsAndRuntimeSwitches(desk);
     advance(11 * MIN);
-    await advanceMoves(desk);
+    await advanceReassignmentsAndRuntimeSwitches(desk);
     expect(fake.stopped).toHaveLength(1);
     expect(assignmentOf(desk.db, assignment)?.agent_id).not.toBe(old);
   });
@@ -306,7 +309,7 @@ test("a moved matter stays with its new agent: the fold leaves it, and its new h
       title: "a test",
     });
     move(desk, { runtime: "other", steps: [STEP] });
-    await advanceMoves(desk);
+    await advanceReassignmentsAndRuntimeSwitches(desk);
     const moved = assignmentOf(desk.db, assignment);
     if (!moved) {
       throw new Error("no assignment");
@@ -326,7 +329,7 @@ test("a whole agent switches runtime, its model and session cleared; one that ne
   ]);
   const before = agentOf(desk.db, old);
   expect(move(desk, { agent: old, runtime: "other" })).toEqual({ id: old });
-  await advanceMoves(desk);
+  await advanceReassignmentsAndRuntimeSwitches(desk);
   expect(agentOf(desk.db, old)).toMatchObject({
     model: null,
     runtime: "other",
@@ -334,7 +337,7 @@ test("a whole agent switches runtime, its model and session cleared; one that ne
   });
   other.isFailing = true;
   await wakeDue(desk);
-  await advanceMoves(desk);
+  await advanceReassignmentsAndRuntimeSwitches(desk);
   expect(agentOf(desk.db, old)).toMatchObject({
     link: before?.link,
     model: "test-model",
@@ -351,20 +354,20 @@ test("a switch waits until the session it leaves is seen stopped, at its commit 
   const look = spyOn(fake.runtime, "state").mockRejectedValue(
     new Error("test: no answer")
   );
-  await advanceMoves(desk);
+  await advanceReassignmentsAndRuntimeSwitches(desk);
   expect(agentOf(desk.db, old)?.runtime).toBe("fake");
   look.mockRestore();
-  await advanceMoves(desk);
+  await advanceReassignmentsAndRuntimeSwitches(desk);
   expect(agentOf(desk.db, old)?.runtime).toBe("other");
   other.holdBegun();
   await wakeDue(desk);
   const stop = spyOn(other.runtime, "stop").mockResolvedValue();
   advance(31 * MIN);
-  await advanceMoves(desk);
-  await advanceMoves(desk);
+  await advanceReassignmentsAndRuntimeSwitches(desk);
+  await advanceReassignmentsAndRuntimeSwitches(desk);
   expect(agentOf(desk.db, old)?.runtime).toBe("other");
   stop.mockRestore();
-  await advanceMoves(desk);
+  await advanceReassignmentsAndRuntimeSwitches(desk);
   expect(agentOf(desk.db, old)?.runtime).toBe("fake");
 });
 
@@ -378,18 +381,18 @@ test("the old holder is kept until the move is done: a rollback finds it active,
       openedBy: "owner",
     });
     move(desk, { runtime: "other", steps: [STEP] });
-    await advanceMoves(desk);
+    await advanceReassignmentsAndRuntimeSwitches(desk);
     other.holdBegun();
     await closeAssignment(desk, second, "test: done");
     expect(agentOf(desk.db, old)?.status).toBe("active");
     advance(31 * MIN);
-    await advanceMoves(desk);
+    await advanceReassignmentsAndRuntimeSwitches(desk);
     expect(assignmentOf(desk.db, assignment)?.agent_id).toBe(old);
     expect(agentOf(desk.db, old)?.status).toBe("active");
     // Moved again, and this time it starts: the old holder, stopped meanwhile, ends at done.
     other.isFailing = false;
     move(desk, { runtime: "other", steps: [STEP] }, "entry_test_move_2");
-    await advanceMoves(desk);
+    await advanceReassignmentsAndRuntimeSwitches(desk);
     seeding(desk.db).run("update agent set status = 'stopped' where id = ?", [
       old,
     ]);
@@ -397,7 +400,7 @@ test("the old holder is kept until the move is done: a rollback finds it active,
     await wakeDue(desk);
     other.begin(agentOf(desk.db, to)?.session ?? "");
     await flush();
-    await advanceMoves(desk);
+    await advanceReassignmentsAndRuntimeSwitches(desk);
     expect(agentOf(desk.db, old)?.status).toBe("ended");
   });
 });
@@ -413,7 +416,7 @@ test("the old holder's cards on a matter moved away are refused, though its agen
     );
     try {
       move(desk, { runtime: "other", steps: [STEP] });
-      await advanceMoves(desk);
+      await advanceReassignmentsAndRuntimeSwitches(desk);
       const s = assignmentOf(desk.db, own);
       if (!s) {
         throw new Error("no own assignment");
@@ -459,7 +462,7 @@ test("after a move, a card seen done before it does not count as asked, and a de
     recordDoneSeen(card.id, { state: "seen" });
     advance(MIN);
     move(desk, { runtime: "other", steps: [STEP] });
-    await advanceMoves(desk);
+    await advanceReassignmentsAndRuntimeSwitches(desk);
     const moved = assignmentOf(desk.db, assignment);
     if (!moved) {
       throw new Error("no assignment");
@@ -497,7 +500,7 @@ test("a matter's new agent is named after its matter, never a closed one sharing
   await withMatters(views, async () => {
     const { assignment, desk, old } = await holding();
     move(desk, { runtime: "other", steps: [STEP] });
-    await advanceMoves(desk);
+    await advanceReassignmentsAndRuntimeSwitches(desk);
     const to = assignmentOf(desk.db, assignment)?.agent_id ?? "";
     expect(to).not.toBe(old);
     expect(agentOf(desk.db, to)?.name).toBe(`Matter ${MATTER.id}`);
@@ -509,7 +512,7 @@ test("a matter that closes before the commit fails the move, and its old holder,
   const { assignment, desk, old } = await holding();
   move(desk, { runtime: "other", steps: [STEP] });
   await closeAssignment(desk, assignment, "test: done");
-  await advanceMoves(desk);
+  await advanceReassignmentsAndRuntimeSwitches(desk);
   expect(phaseOf(desk).move).toBeUndefined();
   expect(agentOf(desk.db, old)?.status).toBe("ended");
 });

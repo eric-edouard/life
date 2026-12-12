@@ -22,7 +22,7 @@ import type { GateMatter } from "../matters/matter-delivery";
 import { OWED_BY_HIM } from "../matters/matter-due";
 import { isOpenMatter } from "../matters/matter-events";
 import type { MatterStepNow } from "../matters/matter-steps";
-import { isRunning } from "../matters/matter-steps";
+import { isOpenAndNotDormant } from "../matters/matter-steps";
 import type { MatterView } from "../matters/matters";
 import { matterGatesOf, nextStepNow } from "../matters/matters";
 import { plain } from "../pages/doubts";
@@ -337,7 +337,7 @@ export function yourMoveDecisionsOf(
       c.heldByAgents !== null &&
       !held &&
       !noStart.has(v.id) &&
-      !(c.isForHandOut(v.id) && isRunning(v));
+      !(c.isForHandOut(v.id) && isOpenAndNotDormant(v));
     const check: Omit<
       RequestForOwner,
       "cardVersion" | "confirm" | "lifeLinks" | "matter"

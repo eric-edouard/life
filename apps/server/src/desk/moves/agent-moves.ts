@@ -39,7 +39,7 @@ import {
   isSessionDone,
   returnFromFallbacks,
   runtimeFor,
-  switchRuntime,
+  switchAgentRuntime,
 } from "../runtimes/runtime-fallback";
 import { upsertRuntimeBlock } from "../store/agent-session-writes";
 import type { Desk } from "../store/desk-writes";
@@ -71,7 +71,7 @@ const STARTING_WITHIN = 30 * MIN;
 const now = () => clock().toISOString();
 
 /** What a move reads before apply's transaction: why its target runtime can't run now (`Runtime.block`). */
-export interface HandOverFacts {
+export interface ReassignmentOrRuntimeSwitchFacts {
   blocked?: string;
   /** The matter its `steps` find (his `matter`, else the finder's), read before the transaction. */
   matter?: string;
@@ -82,7 +82,7 @@ function refusalOf(
   desk: Desk,
   m: Pick<MoveRow, "assignment_id" | "to_agent" | "to_runtime">,
   from: AgentRow,
-  facts: HandOverFacts
+  facts: ReassignmentOrRuntimeSwitchFacts
 ) {
   const { db } = desk;
   const busy = unfinishedMoves(db).some(
@@ -120,7 +120,7 @@ function toRuntimeRefusalOf(
   desk: Desk,
   m: Pick<MoveRow, "assignment_id" | "to_runtime">,
   from: AgentRow,
-  facts: HandOverFacts
+  facts: ReassignmentOrRuntimeSwitchFacts
 ) {
   const runtime = m.to_runtime ?? "";
   if (!runtimeFor(desk, runtime)) {
@@ -145,7 +145,7 @@ function toRuntimeRefusalOf(
 function movedAssignmentOf(
   db: Desk["db"],
   c: AgentChange,
-  facts: HandOverFacts
+  facts: ReassignmentOrRuntimeSwitchFacts
 ): { error: string } | { assignment: AssignmentRow | null } {
   const isMatter = Boolean(c.steps) && Boolean(c.runtime) !== Boolean(c.agent);
   const isSwitch = !c.steps && Boolean(c.agent && c.runtime);
@@ -166,11 +166,11 @@ function movedAssignmentOf(
  * or an `agent` to a `runtime`. The move's row is written whether or not it is refused (reads find it by its matter or
  * agent); a refusal is the ask's `agent_change` error, as every ask's. The agent it moves from, or why not.
  */
-export function applyHandOver(
+export function recordReassignmentOrRuntimeSwitch(
   desk: Desk,
   ask: string,
   c: AgentChange,
-  facts: HandOverFacts
+  facts: ReassignmentOrRuntimeSwitchFacts
 ): { error: string } | { id: string } {
   const { db } = desk;
   const found = movedAssignmentOf(db, c, facts);
@@ -261,7 +261,7 @@ function commitSwitch(
   }
   db.transaction(() => {
     recordMoveRuntimeOrigin(db, m.ask, a, now());
-    switchRuntime(db, a.id, toRuntime, reusable);
+    switchAgentRuntime(db, a.id, toRuntime, reusable);
     markAssignmentDueNow(
       db,
       currentAssignmentOf(db, a.id)?.id ?? "",
@@ -478,7 +478,7 @@ function endLeftHolders({ db }: Desk) {
 }
 
 /** Each tick, after his asks and before the turns due: every unfinished move one step on, in the order he asked; then the old holders a done move left idle are ended, and the agents on pi by the fallback go home when it runs (`returnFromFallbacks`). */
-export async function advanceMoves(desk: Desk) {
+export async function advanceReassignmentsAndRuntimeSwitches(desk: Desk) {
   for (const m of unfinishedMoves(desk.db)) {
     // biome-ignore lint/performance/noAwaitInLoops: one move at a time, in his order
     await (m.moved_at ? advanceStarting(desk, m) : advanceCommit(desk, m));

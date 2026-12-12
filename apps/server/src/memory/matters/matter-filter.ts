@@ -21,7 +21,7 @@ import {
   touchOf,
 } from "./matter-candidates";
 import { POLICY_LOOKBACK_DAYS } from "./matter-due";
-import { isActiveMatter, isOpenMatter } from "./matter-events";
+import { isEligibleForMatterReview, isOpenMatter } from "./matter-events";
 import { REOPEN_WINDOW_MS } from "./matter-index-reads";
 
 // Stage 1 matter filter and subject/chat helpers directly over `MatterNow`.
@@ -166,7 +166,7 @@ export function relevantMattersOf(
     const touch = touches(m);
     const isMarked = m.feedback !== undefined && m.feedback !== null;
     const isShown =
-      isActiveMatter(m) ||
+      isEligibleForMatterReview(m) ||
       isMarked ||
       nowMs - Date.parse(m.closed?.at ?? m.lastEventAt) <= REOPEN_WINDOW_MS;
     if (!(isShown && (touch || isMarked))) {
@@ -194,7 +194,9 @@ export function shouldBypassFilter(
   refOf?: (ref: string) => string
 ): boolean {
   const touches = touchOf(items, refOf);
-  return openMatters.some((m) => isActiveMatter(m) && touches(m) !== undefined);
+  return openMatters.some(
+    (m) => isEligibleForMatterReview(m) && touches(m) !== undefined
+  );
 }
 
 const FilterReply = z.object({ review: z.boolean() }).strict();

@@ -3,7 +3,7 @@ import { isPromptFamily, readOwnerName } from "../../models/prompt-parts";
 import type { Episode } from "../../records/episode";
 import type { LedgerEntry } from "../../records/ledger-entry";
 import { entryLine, isListed } from "../../records/ledger-entry";
-import type { DayRecord, ReadReply } from "../../records/read-reply";
+import type { DayRecord, ModelAnalysisResult } from "../../records/read-reply";
 import { DAY_RECORD_READ } from "../../records/read-reply";
 import { KEEP_AT, SEARCHABLE_AT } from "../../records/unit";
 import { voiceServerMissing } from "../../sources/voice-server/voice-server-call";
@@ -401,11 +401,14 @@ export async function day(date: string) {
   );
 }
 
-type DayRecordLine = Extract<ReadReply, { read: typeof DAY_RECORD_READ }>;
+type DayRecordLine = Extract<
+  ModelAnalysisResult,
+  { read: typeof DAY_RECORD_READ }
+>;
 const { prompt: DAY_RECORD_PROMPT } = READS.day_record;
 
 /** The newest day record of each day, from the lines made by the read's prompt, any version (`isPromptFamily`). */
-export function dayRecordsOf(lines: ReadReply[]) {
+export function dayRecordsOf(lines: ModelAnalysisResult[]) {
   const kept = new Map<string, DayRecordLine>();
   for (const reply of lines) {
     if (

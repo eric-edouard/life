@@ -1,5 +1,5 @@
 import { clock } from "../../core/clock";
-import { isIntegrationWorking } from "../integrations/integration-health";
+import { isWorkingOrConnecting } from "../integrations/integration-health";
 import {
   networkIntegrationsOf,
   readIntegrationReads,
@@ -24,7 +24,7 @@ export const messagingStatus = async (): Promise<0 | 1> => {
     return 0;
   }
   const lines = on.map((i) => {
-    const ok = isIntegrationWorking(i.state);
+    const ok = isWorkingOrConnecting(i.state);
     const command = reads.bridges.get(i.id.slice("network:".length))?.command;
     return {
       ok,

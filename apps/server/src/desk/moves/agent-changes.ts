@@ -50,8 +50,8 @@ import {
 } from "../store/agent-session-writes";
 import type { Desk } from "../store/desk-writes";
 import { closeOpenAssignment, saveCursor } from "../store/desk-writes";
-import type { HandOverFacts } from "./agent-moves";
-import { applyHandOver } from "./agent-moves";
+import type { ReassignmentOrRuntimeSwitchFacts } from "./agent-moves";
+import { recordReassignmentOrRuntimeSwitch } from "./agent-moves";
 import { continueOnMac } from "./continue-on-mac";
 
 // His word about his registered agents (`change_registered_agent`): each is an ask of the desk (`DESK_AGENT`) in the
@@ -64,7 +64,7 @@ const CURSOR = "asks";
 const STALE_AFTER = 10 * MIN;
 
 /** What a change reads before its transaction: a start's taker, a move's facts, and a continue on his Mac done (`continueOnMac`). */
-type ChangeFacts = HandOverFacts & {
+type ChangeFacts = ReassignmentOrRuntimeSwitchFacts & {
   continued?: { error: string } | { id: string };
   taker?: string;
 };
@@ -226,7 +226,7 @@ function apply(
     case "start":
       return startOnHisWords(desk, c, brief, { ...facts, askId: ask });
     case "hand_over":
-      return applyHandOver(desk, ask, c, facts);
+      return recordReassignmentOrRuntimeSwitch(desk, ask, c, facts);
     case "continue_on_mac":
       // Opened, or refused, before this transaction (`changeFactsOf`).
       return facts.continued ?? { error: "not opened" };
@@ -482,7 +482,7 @@ export async function followRuntimeSettings(desk: Desk) {
         return null;
       }
       const ask = `setting:${role}:${want}:${now()}`;
-      const r = applyHandOver(
+      const r = recordReassignmentOrRuntimeSwitch(
         desk,
         ask,
         { action: "hand_over", agent: a.id, runtime: want },

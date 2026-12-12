@@ -92,8 +92,8 @@ His yes. The desk (`apps/server/src/desk/`, off until his `desk` setting) is the
   closed when replaced or past `until`).
 - A matter is never an agent: it is an assignment of the worker that takes it (`selectWorkerOf`: his pick, a coding
   worker for a repo, the matter's last active worker in that pool, else the first).
-- An agent gets a matter on his Start, or from the hand-out, only one of his (`isOneOfHis`, `handOutOf`,
-  `desk/wakes/hand-out.ts`), while fewer than `WORKING_AT_ONCE` handed-out assignments still work and within
+- An agent gets a matter on his Start, or from the hand-out, only one of his (`isOneOfHis`, `nextMatterAssignmentsOf`,
+  `desk/wakes/hand-out.ts`), while fewer than `MAX_CONCURRENT_AUTOMATIC_ASSIGNMENTS` handed-out assignments still work and within
   the month's amount; no pace setting (#2038). His own new matter gets no Start card; another's waits for
   his Start. A matter waiting on its expected fact (its `wait`, before its next look) is not handed out.
 - Who moves next (plan step 6): a matter he holds (`heldSince`: his "I'm handling it", `matter-holder`
@@ -160,7 +160,7 @@ His yes. The desk (`apps/server/src/desk/`, off until his `desk` setting) is the
   from incoming events, do all local prep (finding assets, filling, writing, signing on this Mac), and hand him the
   finished draft on a card rather than the chore (his ruling of 9 Dec 2026). A desk brief edit that grants agents a new power lands with its
   `desk.md`/`SECURITY.md` line and the owner's dated ruling in the same PR.
-- A handed-out assignment that neither asked nor waits in two hours closes (`isDecisionOverdue`). A turn holding the main
+- A handed-out assignment that neither asked nor waits in two hours closes (`isFirstRequestOrWaitOverdue`). A turn holding the main
   session's question ends only once it read his words (`main_question`).
 - The caretaker says nothing technical, fixes memory itself with `correct_memory` (`said` from the
   complaint, `complaintWordsIn`), and sends a fault in Life's code only as an anonymized card mailed to

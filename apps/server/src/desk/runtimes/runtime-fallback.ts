@@ -59,7 +59,7 @@ export async function startBlockOf(
  * move's `'runtime'`, the trip home's `'fallback'`, `returnFromFallbacks`), the parked `reusable` one reopened, else a fresh one at its next wake (what was handed to the old session handed again);
  * a fallback it was on is over.
  */
-export function switchRuntime(
+export function switchAgentRuntime(
   db: Desk["db"],
   id: string,
   runtime: string,

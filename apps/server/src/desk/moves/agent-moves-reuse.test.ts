@@ -30,7 +30,10 @@ import {
   withBook,
 } from "../test-support/test-desk";
 import { wakeDue } from "../wakes/wake-due";
-import { advanceMoves, applyHandOver } from "./agent-moves";
+import {
+  advanceReassignmentsAndRuntimeSwitches,
+  recordReassignmentOrRuntimeSwitch,
+} from "./agent-moves";
 
 // Lossless runtime switches: reusing an idle prior session on the target runtime, falling back to fresh when gone or
 // running, carrying fresh NOTES.md on resumed isOwn wakes, and preserving prior 'runtime' session rows on rollback.
@@ -44,7 +47,12 @@ const STEP = "obs_00000000a078";
 /** His `hand_over` as the desk applies it (`applyAgentChanges`): the change and its `agent_change` row, in one transaction. */
 function move(desk: Desk, c: Omit<AgentChange, "action">, ask: string) {
   return desk.db.transaction(() => {
-    const r = applyHandOver(desk, ask, { action: "hand_over", ...c }, {});
+    const r = recordReassignmentOrRuntimeSwitch(
+      desk,
+      ask,
+      { action: "hand_over", ...c },
+      {}
+    );
     seeding(desk.db).run(
       "insert into agent_change (ask, agent_id, error, applied_at) values (?, ?, ?, ?)",
       [
@@ -83,7 +91,7 @@ async function commitRuntimeSwitch(
     writeNotes(desk, on(desk, id), notes);
   }
   expect(move(desk, { agent: id, runtime: to }, ask)).toEqual({ id });
-  await advanceMoves(desk);
+  await advanceReassignmentsAndRuntimeSwitches(desk);
 }
 
 /** A desk with `fake` and `other` runtimes, and an agent holding a matter, waiting after its first turn. */
@@ -260,20 +268,20 @@ test("a switch whose reopened session fails to resume starts fresh; only a fresh
   expect(agentOf(desk.db, old)?.session).toBe(firstSession);
   fake.isFailing = true;
   await wakeDue(desk);
-  await advanceMoves(desk);
+  await advanceReassignmentsAndRuntimeSwitches(desk);
   expect(agentOf(desk.db, old)).toMatchObject({
     runtime: "fake",
     session: null,
   });
   expect(parkedSessionOf(desk.db, old, "fake")).toBeNull();
   // The failed resume is not the move's latest turn: the switch waits for the fresh one, never rolled back on it.
-  await advanceMoves(desk);
+  await advanceReassignmentsAndRuntimeSwitches(desk);
   expect(agentOf(desk.db, old)?.runtime).toBe("fake");
 
   // The fresh one fails too (after the failed turn's retry gap): the switch rolls back to other's session.
   advance(6 * MIN);
   await wakeDue(desk);
-  await advanceMoves(desk);
+  await advanceReassignmentsAndRuntimeSwitches(desk);
   expect(agentOf(desk.db, old)).toMatchObject({
     runtime: "other",
     session: otherSession,
@@ -312,8 +320,8 @@ test("a switch whose reopened session fails to resume goes on fresh and is done 
   await commitRuntimeSwitch(desk, old, "fake", "ask_back");
   fake.isFailing = true;
   await wakeDue(desk);
-  await advanceMoves(desk);
-  await advanceMoves(desk);
+  await advanceReassignmentsAndRuntimeSwitches(desk);
+  await advanceReassignmentsAndRuntimeSwitches(desk);
   expect(agentOf(desk.db, old)).toMatchObject({
     runtime: "fake",
     session: null,
@@ -322,7 +330,7 @@ test("a switch whose reopened session fails to resume goes on fresh and is done 
   fake.isFailing = false;
   advance(6 * MIN);
   await wakeDue(desk);
-  await advanceMoves(desk);
+  await advanceReassignmentsAndRuntimeSwitches(desk);
   const fresh = agentOf(desk.db, old)?.session;
   expect(agentOf(desk.db, old)?.runtime).toBe("fake");
   expect(fresh).toBeTruthy();

@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import { existsSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { Episode } from "../../records/episode";
 import { Person } from "../../records/people-file";
-import { ReadReply } from "../../records/read-reply";
+import { ModelAnalysisResult } from "../../records/read-reply";
 import type { SourceEvent } from "../../records/source";
 import { eventKey } from "../../records/source";
 import { periodWorld } from "../../test-data/period-world";
@@ -56,7 +56,7 @@ const mention = (line: number, who: string, quote: string) => ({
   who,
 });
 const stored = (prompt: string, held = chat, moves?: unknown[]) =>
-  ReadReply.parse({
+  ModelAnalysisResult.parse({
     at: "2026-10-09T00:00:00.000Z",
     madeBy: { engine: "codex", model: "m", prompt, run: "r" },
     messages: held.map(eventKey),

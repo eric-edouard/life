@@ -2,7 +2,7 @@ import { afterAll, beforeAll, expect, test } from "bun:test";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { ReadReply } from "../../records/read-reply";
+import type { ModelAnalysisResult } from "../../records/read-reply";
 import {
   READS,
   readConfirmedArrivals,
@@ -39,7 +39,7 @@ test("a confirm filed in last month's file (its first message's month) is still 
       schemaVersion: 1,
       starts: [0],
       unit: "unit_0000000000ed",
-    } as ReadReply,
+    } as ModelAnalysisResult,
     "2026-10-31T23:50:00.000Z",
     where
   );
@@ -69,7 +69,7 @@ test("an older prompt's confirm still keeps its unit for the night (a bump befor
         schemaVersion: 1,
         starts: [0],
         unit: `unit_00000000${chats.at(-1)}`,
-      } as ReadReply,
+      } as ModelAnalysisResult,
       firstAt,
       where
     );
@@ -123,7 +123,7 @@ test("a confirm counts when something is left for him; one left only low is kept
         schemaVersion: 1,
         starts: [0],
         unit: `unit_00000000${chat}`,
-      } as ReadReply,
+      } as ModelAnalysisResult,
       "2026-11-01T01:00:00.000Z",
       where
     );
@@ -164,7 +164,7 @@ test("a store holding a retired read's lines beside an asked read's still indexe
       read: "arrival_confirm",
       reply: { isActionable: true },
       unit: "unit_000000000a1d",
-    } as ReadReply,
+    } as ModelAnalysisResult,
     at,
     where
   );
@@ -180,7 +180,7 @@ test("a store holding a retired read's lines beside an asked read's still indexe
       messages: ["whatsapp|whatsapp:new"],
       read: "mentions",
       reply: { exchanges: [{ exchange: 0, moves: [] }] },
-    } as ReadReply,
+    } as ModelAnalysisResult,
     at,
     where
   );
@@ -211,7 +211,7 @@ test("case exchange-omitted-retried: an exchange a reply left out, or gave no va
         reply: { exchanges },
         schemaVersion: 1,
         starts: [0, 1],
-      } as ReadReply,
+      } as ModelAnalysisResult,
       "2026-12-01T00:00:00.000Z",
       where
     );

@@ -12,11 +12,9 @@ import { OWNER } from "../identity/read-truth";
 import { successorsOf } from "../observations/re-read-succession";
 import { dayStart, localDate } from "../time/zone-store";
 
-// A matter's steps as the records read them now (docs/glossary.md: matter, matter status, owner step): worked out here
-// from a matter line's step refs and the records as they stand, never stored. One rule for "open": a matter is open
-// while any of its to-dos, promises or waits has no ending; one with none of them (a trip, an event) is open until it
-// has been quiet `QUIET_DAYS` past its last step and date. An open step he owes that no matter holds is an owner step
-// (`ownerStepsOf`): read like a matter of one, never one in the book. The book (`matters.ts`) adds his pins.
+// Derive steps from current records. An unfinished to-do, promise or wait keeps its matter open.
+// Matters without those steps stay open until QUIET_DAYS after the last step and date.
+// Unassigned owner steps appear individually outside the book. matters.ts adds pins.
 
 const STATUSES = [
   "done",
@@ -457,8 +455,9 @@ export const matterPeopleOf = (
 ) => uniq([...v.owedTo, ...v.waitingOn, ...v.with]);
 
 /** Running: open and not dormant. What `read_matters` lists. */
-export const isRunning = (v: Pick<MatterReading, "lifecycle" | "status">) =>
-  isOpenMatter(v) && v.status !== "dormant";
+export const isOpenAndNotDormant = (
+  v: Pick<MatterReading, "lifecycle" | "status">
+) => isOpenMatter(v) && v.status !== "dormant";
 
 /** A lone unconditional owner promise/to-do always gets a row (owner, 27 Nov 2026); waits require top importance. Conditional promises owe nothing yet (`conditional-promise-no-matter`). */
 const isOpenKind = (o: StepObservation) =>

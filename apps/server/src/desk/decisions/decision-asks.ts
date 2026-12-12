@@ -109,7 +109,7 @@ export const tickCardsOf = (db: Desk["db"], now = clock()): TickCards => {
 
 /**
  * The assignments among `rows` with a card he was asked (`countsAsAskedOf`): one handed out with neither card nor wait in
- * time closes (`isDecisionOverdue`). Their cards (`ownedCardsOf`) are the tick's, else read by id: never the whole fold.
+ * time closes (`isFirstRequestOrWaitOverdue`). Their cards (`ownedCardsOf`) are the tick's, else read by id: never the whole fold.
  */
 export const askedAssignmentsOf = (
   db: Desk["db"],

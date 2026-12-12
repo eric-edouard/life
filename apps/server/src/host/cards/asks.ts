@@ -10,7 +10,7 @@ import { clip } from "../../memory/units/units";
 import type { Instruction } from "../../records/ledger-entry";
 import {
   isComplaint,
-  isSpokenOrToldAsk,
+  isSpokenOrForwardedOwnerAsk,
   LedgerEntry,
 } from "../../records/ledger-entry";
 import { entryId } from "../acts/change-todo-item";
@@ -71,7 +71,7 @@ export function asksFor(agent: string, cursor?: string, limit = PAGE) {
         a.instruction &&
         a.after.agent === agent &&
         !isComplaint(a) &&
-        !isSpokenOrToldAsk(a)
+        !isSpokenOrForwardedOwnerAsk(a)
         ? {
             agentChange: a.after.agentChange,
             at: a.at,
