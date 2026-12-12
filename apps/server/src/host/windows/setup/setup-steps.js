@@ -78,7 +78,7 @@ const farAnswerOf = ({ FAR, aiIntegration, hasEnabledSources, picked }) => {
 /** The one cream answer at the foot for `id`, or null while the step has nothing to answer. */
 export function stepAnswerOf(id, ctx) {
   const { S, sources } = ctx;
-  if (id === "pair" && S.app?.started !== true) {
+  if (id === "pair" && S.app?.started === false) {
     return "Set up Life…";
   }
   switch (id) {

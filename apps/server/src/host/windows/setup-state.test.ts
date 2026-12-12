@@ -24,6 +24,16 @@ describe("windows-tray-pair", () => {
     expect(ui.pair()).not.toContain("data-code");
     expect(stepAnswerOf("pair", setupState)).toBe("Set up Life…");
   });
+  it("keeps pairing selected while startup status loads", () => {
+    S.current = "pair";
+    expect(S.app).toBeNull();
+    expect(stepAnswerOf(stepNow(), setupState)).toBeNull();
+    expect(ui.pair()).not.toContain("data-code");
+    S.app = { started: true };
+    expect(stepNow()).toBe("pair");
+    expect(stepAnswerOf(stepNow(), setupState)).toBeNull();
+    expect(ui.pair()).toContain("data-code");
+  });
   it("requires a reachable address even after startup", () => {
     S.app = { phonePairProblem: "HTTPS required", started: true };
     expect(stepAnswerOf("pair", setupState)).toBeNull();
