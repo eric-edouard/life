@@ -1,4 +1,4 @@
-import { expect, test } from "bun:test";
+import { expect, jest, onTestFinished, test } from "bun:test";
 import {
   mkdirSync,
   mkdtempSync,
@@ -26,6 +26,7 @@ import {
 import { connectorReadsOf } from "../connector-reads";
 import type { Agent, Update } from "../contract";
 import { DOOR_KEY_ENV, READS_SERVER } from "../contract";
+import { EXIT_WITHIN_MS } from "../session-runtime";
 import { agentToolConnectionOf } from "../session-tool-credentials";
 import {
   isClaudeNewEnough,
@@ -326,7 +327,11 @@ test("Claude: a stop ends the turn within EXIT_WITHIN_MS even when its interrupt
     readProgram: () => "/usr/local/bin/claude",
   });
   const run = await rt.start(agent, "[hang]");
-  await rt.stop(run.ref);
+  jest.useFakeTimers();
+  onTestFinished(() => jest.useRealTimers());
+  const stopped = rt.stop(run.ref);
+  jest.advanceTimersByTime(EXIT_WITHIN_MS);
+  await stopped;
   expect((await run.ended).ok).toBe(false);
   expect(stats.interrupts).toBe(1);
 }, 10_000);
