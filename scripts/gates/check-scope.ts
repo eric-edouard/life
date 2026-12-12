@@ -365,7 +365,7 @@ export const scopeOf = (changed: string[]): TestScope | null => {
 
 /**
  * The steps a run scoped to `files` keeps of the whole check's `steps`: affected TS tests via `--changed=<baseRef>`,
- * non-import edge tests (`scope.extra`), biome on changed files still there, types and fallow when TypeScript changed,
+ * non-import edge tests (`scope.extra`), biome on both sides of moves and deletions, types and fallow when TypeScript changed,
  * and the `live` steps (reading the owner's data outside the tree) unless only non-production files changed (scrub
  * only, plus design tests when designs or brand tokens changed). The rest runs at landing.
  */
@@ -375,14 +375,12 @@ export const scopedSteps = (
   scope: TestScope,
   {
     baseRef,
-    isPresent,
     live,
     testRoots,
     testStep,
     voiceTestStep,
   }: {
     baseRef: string;
-    isPresent: (f: string) => boolean;
     live: string[];
     testRoots: string[];
     testStep: (paths: string[]) => string[];
@@ -392,11 +390,10 @@ export const scopedSteps = (
   const nonProductionOnly = isNonProductionOnly(files);
   const hasDesign = files.some(isDesignFile);
   const code = files.filter((f) => TS.test(f));
-  const present = files.filter(isPresent);
   const { biome = [] } = steps;
   const kept: Record<string, string[] | false | undefined> = {
     baselines: steps.baselines,
-    biome: present.length > 0 && [...biome, ...present],
+    biome: files.length > 0 && [...biome, ...files],
     "design types":
       code.some((f) => f.startsWith("apps/design/")) && steps["design types"],
     fallow: code.length > 0 && steps.fallow,

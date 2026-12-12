@@ -249,7 +249,6 @@ if (!checkEnvironment.LIFE_CHECK_PREFLIGHT_DONE) {
         !full && quickScope
           ? scopedSteps(steps, changed, quickScope, {
               baseRef,
-              isPresent: existsSync,
               live: [],
               testRoots: TEST_ROOTS,
               testStep,
@@ -357,7 +356,6 @@ const scope = full || !changed ? null : scopeOf(files);
 if (scope) {
   steps = scopedSteps(steps, files, scope, {
     baseRef,
-    isPresent: existsSync,
     live: LIVE,
     testRoots,
     testStep,

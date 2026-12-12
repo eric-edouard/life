@@ -221,7 +221,6 @@ test("a scoped run keeps what the diff needs; non-production keeps scrub only (p
     }
     return scopedSteps(steps, files, scope, {
       baseRef: "abc123",
-      isPresent: (f: string): boolean => !f.includes("gone"),
       live: ["cases", "scrub", "voice eval"],
       testRoots: ["./apps/server/src/", "./scripts/"],
       testStep: (paths: string[]): string[] => ["test", ...paths],
@@ -258,7 +257,11 @@ test("a scoped run keeps what the diff needs; non-production keeps scrub only (p
     "types",
     "voice eval",
   ]);
-  expect(server.biome).toStrictEqual(["biome", "apps/server/src/desk/a.ts"]);
+  expect(server.biome).toStrictEqual([
+    "biome",
+    "apps/server/src/desk/a.ts",
+    "apps/server/src/desk/gone.ts",
+  ]);
   expect(server.test).toStrictEqual([
     "test",
     "--changed=abc123",

@@ -251,7 +251,12 @@ export const readCheckChanges = (
     ? [
         ...new Set(
           [
-            ...gitOut(cwd, ["diff", "--name-only", baseRef]).split("\n"),
+            ...gitOut(cwd, [
+              "diff",
+              "--no-renames",
+              "--name-only",
+              baseRef,
+            ]).split("\n"),
             ...gitOut(cwd, [
               "ls-files",
               "--others",
