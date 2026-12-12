@@ -6,6 +6,7 @@ import {
   mkdirSync,
   readdirSync,
   readFileSync,
+  rmSync,
   statSync,
   writeFileSync,
 } from "node:fs";
@@ -14,6 +15,113 @@ import process from "node:process";
 import { credentialLines } from "./scrub-check";
 
 const guardedSpawns = new WeakSet<(...args: never[]) => unknown>();
+const colorGuardedSpawns = new WeakSet<(...args: never[]) => unknown>();
+const SIGINT_EXIT = 130;
+const SIGTERM_EXIT = 143;
+const FORCED_COLOR_KEYS: ReadonlySet<string> = new Set([
+  "CLICOLOR_FORCE",
+  "FORCE_COLOR",
+]);
+
+type KillFn = (signal?: NodeJS.Signals) => unknown;
+
+export interface AbortGroup {
+  addDir: (path: string) => void;
+  addKill: (kill: KillFn) => void;
+  killAll: () => void;
+}
+
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === "object" && value !== null && !Array.isArray(value);
+
+/** Returns a shallow copy of `env` with forced ANSI color flags removed so child stdout stays clean. */
+const stripForcedColorEnv = (
+  env: Record<string, string | undefined>
+): Record<string, string | undefined> =>
+  Object.fromEntries(
+    Object.entries(env).filter(([key]): boolean => !FORCED_COLOR_KEYS.has(key))
+  );
+
+const withCleanSpawnEnv = (args: unknown[]): unknown[] => {
+  const [first, second, ...rest] = args;
+  if (args.length === 1 && isRecord(first)) {
+    return first.env === undefined
+      ? [{ ...first, env: stripForcedColorEnv(Bun.env) }]
+      : args;
+  }
+  const opts = isRecord(second) ? second : {};
+  return opts.env === undefined
+    ? [first, { ...opts, env: stripForcedColorEnv(Bun.env) }, ...rest]
+    : args;
+};
+
+const wrapSpawnForCleanEnv = (method: "spawn" | "spawnSync"): void => {
+  const current = Bun[method];
+  if (colorGuardedSpawns.has(current)) {
+    return;
+  }
+  const wrapped = function wrapped(this: unknown, ...args: unknown[]): unknown {
+    return Reflect.apply(current, this, withCleanSpawnEnv(args));
+  };
+  colorGuardedSpawns.add(wrapped);
+  Reflect.set(Bun, method, wrapped);
+};
+
+/**
+ * `bun test --parallel` injects `FORCE_COLOR=1` into worker C `environ` whenever its parent stdout is a TTY or
+ * `FORCE_COLOR` is set, whereas `--isolate` does not. Clearing `Bun.env` removes JS lookups, and wrapping
+ * `Bun.spawn`/`Bun.spawnSync` ensures omitted `env` calls do not inherit Bun's stale C `environ`.
+ */
+export const installTestColorGuard = (): void => {
+  const hasForcedColor = [...FORCED_COLOR_KEYS].some(
+    (key): boolean => Bun.env[key] !== undefined
+  );
+  for (const key of FORCED_COLOR_KEYS) {
+    Reflect.deleteProperty(Bun.env, key);
+  }
+  if (!hasForcedColor) {
+    return;
+  }
+  wrapSpawnForCleanEnv("spawn");
+  wrapSpawnForCleanEnv("spawnSync");
+};
+
+/** Tracks active child step kills and temp folders and cleans them up on `SIGINT`, `SIGTERM`, and optional `exit`. */
+export const createAbortGroup = (options?: {
+  cleanDirsOnExit?: boolean;
+}): AbortGroup => {
+  const activeKills: KillFn[] = [];
+  const activeDirs: string[] = [];
+  const cleanupDirs = (): void => {
+    for (const dir of activeDirs) {
+      rmSync(dir, { force: true, recursive: true });
+    }
+  };
+  const killAll = (): void => {
+    for (const kill of activeKills) {
+      kill("SIGKILL");
+    }
+  };
+  if (options?.cleanDirsOnExit === true) {
+    process.on("exit", cleanupDirs);
+  }
+  for (const signal of ["SIGINT", "SIGTERM"] as const) {
+    process.on(signal, (): never => {
+      killAll();
+      cleanupDirs();
+      process.exit(signal === "SIGINT" ? SIGINT_EXIT : SIGTERM_EXIT);
+    });
+  }
+  return {
+    addDir: (path: string): void => {
+      activeDirs.push(path);
+    },
+    addKill: (kill: KillFn): void => {
+      activeKills.push(kill);
+    },
+    killAll,
+  };
+};
 
 /**
  * Bun < 1.4.3 on POSIX temporarily points `vm.event_loop_handle` at its reusable `SpawnSyncEventLoop` during
@@ -309,7 +417,10 @@ export function startStep(
   };
   const proc = Bun.spawn(cmd, {
     detached: true,
-    env: { ...process.env, LIFE_CHECK_TEST_FILES: testFiles },
+    env: {
+      ...stripForcedColorEnv(Bun.env),
+      LIFE_CHECK_TEST_FILES: testFiles,
+    },
     stderr: "pipe",
     stdout: "pipe",
   });

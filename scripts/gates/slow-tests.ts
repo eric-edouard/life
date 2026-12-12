@@ -20,7 +20,7 @@ import { oneAtATimeAcross } from "@life/server/src/core/lock";
 import { parseScriptArgs } from "../shared/script-cli";
 import { mapPool } from "../shared/worker-pool";
 import { isExempt } from "./exemptions";
-import { installSpawnGuard, startStep } from "./run-step";
+import { createAbortGroup, installSpawnGuard, startStep } from "./run-step";
 
 installSpawnGuard();
 
@@ -108,33 +108,44 @@ const rerunCmdOf = (file: string, isVoice: boolean): string[] => [
   `./${file}`,
 ];
 
+const formatRerunFailure = (
+  file: string,
+  outcome: { code: number; output: string }
+): string => {
+  const tail = outcome.output
+    .trim()
+    .split("\n")
+    .slice(-FAILURE_TAIL_LINES)
+    .join("\n");
+  return `${file} failed on its slow-test rerun (code ${outcome.code}):\n${tail}`;
+};
+
 /** `file` run alone, in seconds, under process-group cleanup and stall protection. */
-const secondsAlone = async (file: string): Promise<number> => {
+const secondsAlone = async (
+  file: string,
+  onStart?: (
+    kill: (signal?: NodeJS.Signals) => unknown,
+    noteDir: string
+  ) => void
+): Promise<number> => {
   const isVoice = APPS_VOICE_SERVER_PATTERN.test(file);
   const noteDir = `${process.cwd()}/derived/check/running/slow-${crypto.randomUUID()}`;
   const started = performance.now();
-  try {
-    const outcome = await startStep(
-      rerunCmdOf(file, isVoice),
-      RERUN_MINUTES * MIN,
-      noteDir,
-      undefined,
-      { maxMs: isVoice ? STALL_MS.voice : STALL_MS.other }
-    ).result;
-    if (outcome.code !== 0) {
-      const tail = outcome.output
-        .trim()
-        .split("\n")
-        .slice(-FAILURE_TAIL_LINES)
-        .join("\n");
-      throw new Error(
-        `${file} failed on its slow-test rerun (code ${outcome.code}):\n${tail}`
-      );
-    }
-    return (performance.now() - started) / SECOND;
-  } finally {
-    await rm(noteDir, { force: true, recursive: true });
+  const step = startStep(
+    rerunCmdOf(file, isVoice),
+    RERUN_MINUTES * MIN,
+    noteDir,
+    undefined,
+    { maxMs: isVoice ? STALL_MS.voice : STALL_MS.other }
+  );
+  onStart?.(step.kill, noteDir);
+  const outcome = await step.result.finally(() =>
+    rm(noteDir, { force: true, recursive: true })
+  );
+  if (outcome.code !== 0) {
+    throw new Error(formatRerunFailure(file, outcome));
   }
+  return (performance.now() - started) / SECOND;
 };
 
 /** Bun's --timings format is an object of file paths to milliseconds; merge reports rather than losing the sibling suite. */
@@ -322,7 +333,13 @@ const persistSuiteTimings = async (
   await syncSharedTimings(suiteName, merged);
 };
 
-const runSlowCheck = async (report: string): Promise<0 | 1> => {
+const runSlowCheck = async (
+  report: string,
+  onStart?: (
+    kill: (signal?: NodeJS.Signals) => unknown,
+    noteDir: string
+  ) => void
+): Promise<0 | 1> => {
   const times = fileTimesOf(await readFile(report, "utf8"));
   await persistSuiteTimings(report, times);
   const candidates = slowCandidatesOf(times, (file: string): boolean =>
@@ -336,7 +353,7 @@ const runSlowCheck = async (report: string): Promise<0 | 1> => {
       seconds: number;
     }): Promise<{ alone: number; file: string; seconds: number }> => ({
       ...t,
-      alone: await secondsAlone(t.file),
+      alone: await secondsAlone(t.file, onStart),
     })
   );
   const slow = measured.filter((t): boolean => t.alone > SLOW_SECONDS);
@@ -365,9 +382,16 @@ if (import.meta.main) {
   if (ownTmp !== undefined) {
     Bun.env.TMPDIR = `${ownTmp}/`;
   }
+  const abort = createAbortGroup();
+  if (ownTmp !== undefined) {
+    abort.addDir(ownTmp);
+  }
   let code = 1;
   try {
-    code = await runSlowCheck(report);
+    code = await runSlowCheck(report, (kill, dir): void => {
+      abort.addKill(kill);
+      abort.addDir(dir);
+    });
   } catch (error) {
     process.stderr.write(
       `${error instanceof Error ? error.message : String(error)}\n`

@@ -57,6 +57,21 @@ case "$MODE:$*" in
     echo "$TMPDIR" > "$MARKER_DIR/run.tmp"
     exec sleep 30
     ;;
+  slow-sigterm:test*--reporter-outfile=*/test-*.xml*)
+    for arg do
+      case "$arg" in
+        --reporter-outfile=*)
+          printf '%s\\n' '<testsuites><testsuite name="apps/server/src/fixture.test.ts" file="apps/server/src/fixture.test.ts" tests="1" time="9.0" /></testsuites>' > "\${arg#*=}"
+          ;;
+      esac
+    done
+    exit 0
+    ;;
+  slow-sigterm:scripts/gates/slow-tests.ts*)
+    echo $$ > "$MARKER_DIR/child.pid"
+    echo "$TMPDIR" > "$MARKER_DIR/run.tmp"
+    exec sleep 30
+    ;;
 esac
 exit 0
 `;
@@ -133,7 +148,8 @@ const waitForPid = (marker: string): Promise<number> =>
   );
 
 const runSigtermCleanup = async (
-  f: Fixture
+  f: Fixture,
+  mode = "sigterm"
 ): Promise<{
   code: number;
   hasTmpAfter: boolean;
@@ -144,7 +160,7 @@ const runSigtermCleanup = async (
 }> => {
   const proc = Bun.spawn([process.execPath, "--no-env-file", check], {
     cwd: f.cwd,
-    env: fixtureEnv(f, "sigterm"),
+    env: fixtureEnv(f, mode),
     stderr: "pipe",
     stdout: "ignore",
   });
@@ -211,6 +227,26 @@ describe("check runner failure visibility and cleanup", () => {
         expect(result.isKilledAfter).toBe(true);
         expect(result.hasTmpAfter).toBe(false);
         expect(result.runningEntries).toBeGreaterThan(0);
+      } finally {
+        await rm(f.root, { force: true, recursive: true });
+      }
+    },
+    SIGTERM_TIMEOUT_MS
+  );
+});
+
+describe("check runner slow-tests abort cleanup", () => {
+  it(
+    "terminates slow-tests subprocesses and removes run temp dir on sigterm",
+    async () => {
+      const f = await setupFixture();
+      try {
+        const result = await runSigtermCleanup(f, "slow-sigterm");
+        expect(result.isAliveBefore).toBe(true);
+        expect(result.hasTmpBefore).toBe(true);
+        expect(result.code).not.toBe(0);
+        expect(result.isKilledAfter).toBe(true);
+        expect(result.hasTmpAfter).toBe(false);
       } finally {
         await rm(f.root, { force: true, recursive: true });
       }

@@ -400,6 +400,59 @@ test("stall-without-ps: a live worker still fails by file age when the sandbox r
   }
 });
 
+const runColorGuardProbe = async (
+  dirPath: string
+): Promise<{ code: number; output: string }> => {
+  const first = join(dirPath, "first.test.ts");
+  const second = join(dirPath, "second.test.ts");
+  await Promise.all([
+    Bun.write(
+      first,
+      `import { expect, test } from "bun:test";
+test("omitted env", async () => {
+  const proc = Bun.spawn([process.execPath, "-e", "console.log(true)"], { stdout: "pipe" });
+  expect((await new Response(proc.stdout).text()).trim()).toBe("true");
+});`
+    ),
+    Bun.write(
+      second,
+      `import { expect, test } from "bun:test";
+test("inherited env", () => {
+  const res = Bun.spawnSync([process.execPath, "-e", "console.log(true)"], {
+    env: { ...process.env },
+    stdout: "pipe",
+  });
+  expect(res.stdout.toString().trim()).toBe("true");
+});`
+    ),
+  ]);
+  const proc = Bun.spawn(
+    [
+      process.execPath,
+      "test",
+      "--parallel=2",
+      "--preload",
+      join(import.meta.dir, "note-test-file.ts"),
+      first,
+      second,
+    ],
+    {
+      env: Object.fromEntries([
+        ...Object.entries(Bun.env),
+        ["FORCE_COLOR", "1"],
+      ]),
+      stderr: "pipe",
+      stdout: "pipe",
+    }
+  );
+  const [code, stdout, stderr] = await Promise.all([
+    proc.exited,
+    new Response(proc.stdout).text(),
+    new Response(proc.stderr).text(),
+  ]);
+  return { code, output: `${stdout}\n${stderr}` };
+};
+
 describe("bun-spawn-sync-guard-prevents-1650", () => {
   it(
     "preloaded spawn guard drains FilePolls before sync wait",
@@ -458,6 +511,18 @@ describe("bun-spawn-sync-guard-prevents-1650", () => {
           stdout: "polled",
         });
       }
+    },
+    LIMIT * 2
+  );
+});
+
+describe("parallel-force-color-guard", () => {
+  it(
+    "preloaded color guard strips FORCE_COLOR from both process.env and omitted-env Bun.spawn",
+    async () => {
+      using dir = testWorkspace();
+      const { code, output } = await runColorGuardProbe(dir.path);
+      expect(code, output).toBe(0);
     },
     LIMIT * 2
   );

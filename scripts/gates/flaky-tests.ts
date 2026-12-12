@@ -12,7 +12,7 @@ import process from "node:process";
 import { iso, MIN, realTime } from "@life/server/src/core/clock";
 import { parseScriptArgs } from "../shared/script-cli";
 import { mapPool } from "../shared/worker-pool";
-import { installSpawnGuard, startStep } from "./run-step";
+import { createAbortGroup, installSpawnGuard, startStep } from "./run-step";
 import { maskCredentials } from "./scrub-check";
 
 installSpawnGuard();
@@ -395,7 +395,8 @@ export const formatRepeatFailure = (
  * files a test wrote across passes); workers take the next run immediately.
  */
 const repeatTests = async (
-  repeats: { file: string; runs: number }[]
+  repeats: { file: string; runs: number }[],
+  onStart?: (kill: (signal?: NodeJS.Signals) => unknown) => void
 ): Promise<string[]> => {
   const jobs = repeats.flatMap(({ file, runs }): string[] =>
     Array.from({ length: runs }, (): string => file)
@@ -404,7 +405,7 @@ const repeatTests = async (
     jobs,
     AT_ONCE,
     (file: string): Promise<{ code: number; ok: boolean; output: string }> =>
-      runAlone(file)
+      runAlone(file, onStart)
   );
   return repeats.flatMap(({ file, runs }): string[] => {
     const forFile = outcomes.filter(
@@ -425,12 +426,19 @@ if (import.meta.main) {
   if (ownTmp !== undefined) {
     Bun.env.TMPDIR = `${ownTmp}/`;
   }
+  const abort = createAbortGroup();
+  if (ownTmp !== undefined) {
+    abort.addDir(ownTmp);
+  }
   let code = 1;
   try {
     const flaky = await repeatTests(
       repeatsOf(process.argv.slice(2), (file: string): string =>
         readFileSync(file, "utf8")
-      )
+      ),
+      (kill): void => {
+        abort.addKill(kill);
+      }
     );
     if (flaky.length > 0) {
       process.stderr.write(`${flaky.join("\n\n")}\n`);

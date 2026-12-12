@@ -52,6 +52,8 @@ import {
 } from "./swift-check-steps";
 
 const checkEnvironment = process.env;
+Reflect.deleteProperty(checkEnvironment, "FORCE_COLOR");
+Reflect.deleteProperty(checkEnvironment, "CLICOLOR_FORCE");
 installSpawnGuard();
 
 // A landing runs all TS/Python checks and affected Swift; --full forces all. Other pushes use the diff.

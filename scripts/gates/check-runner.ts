@@ -1,24 +1,26 @@
 // Step execution, process-group abort, and post-step judging for `scripts/gates/check.ts`.
-import { rmSync } from "node:fs";
 import process from "node:process";
 import { MIN, SECOND } from "@life/server/src/core/clock";
-import { exec } from "@life/server/src/core/proc";
 import { recordStepOutcome } from "./check-outcome";
 import { readCleanTree } from "./check-trees";
 import { confirmFlaky } from "./flaky-tests";
-import { startStep, TIMED_OUT } from "./run-step";
+import { createAbortGroup, startStep, TIMED_OUT } from "./run-step";
 
 const STALL_MS = { other: 150_000, voice: 180_000 } as const;
-const SIGINT_EXIT = 130;
-const SIGTERM_EXIT = 143;
+const SLOW_CHECK_MINUTES = 10;
 const LOG_TAIL_LINES = 20;
 
 type KillFn = (signal?: NodeJS.Signals) => unknown;
 
+interface StepOutput {
+  code: number;
+  output: string;
+}
+
 interface RunningStep {
   kill: KillFn;
   name: string;
-  result: Promise<{ code: number; output: string }>;
+  result: Promise<StepOutput>;
   startedAt: number;
 }
 
@@ -27,36 +29,11 @@ interface AbortHandle {
   killAll: () => void;
 }
 
-const exitCodeOf = (
-  signal: "SIGINT" | "SIGTERM"
-): typeof SIGINT_EXIT | typeof SIGTERM_EXIT =>
-  signal === "SIGINT" ? SIGINT_EXIT : SIGTERM_EXIT;
-
 /** Registers `exit`, `SIGINT`, and `SIGTERM` cleanup for active steps and the per-run temp folder. */
 const createAbortController = (runTmp: string): AbortHandle => {
-  const activeKills: KillFn[] = [];
-  const cleanupRunTmp = (): void => {
-    rmSync(runTmp, { force: true, recursive: true });
-  };
-  const killAll = (): void => {
-    for (const kill of activeKills) {
-      kill("SIGKILL");
-    }
-  };
-  process.on("exit", cleanupRunTmp);
-  for (const signal of ["SIGINT", "SIGTERM"] as const) {
-    process.on(signal, (): never => {
-      killAll();
-      cleanupRunTmp();
-      process.exit(exitCodeOf(signal));
-    });
-  }
-  return {
-    addKill: (kill: KillFn): void => {
-      activeKills.push(kill);
-    },
-    killAll,
-  };
+  const abort = createAbortGroup({ cleanDirsOnExit: true });
+  abort.addDir(runTmp);
+  return abort;
 };
 
 const failNonProduction = (name: string, output: string): never => {
@@ -144,11 +121,11 @@ const reportStepFailure = (
   name: string,
   output: string,
   isFlaky: boolean,
-  slowFailure: Awaited<ReturnType<typeof exec>> | undefined
+  slowFailure: StepOutput | undefined
 ): void => {
   const log = `derived/check/running/${name}.log`;
   if (slowFailure) {
-    console.error(`✗ ${name}: slow test files\n${slowFailure.stderr.trim()}`);
+    console.error(`✗ ${name}: slow test files\n${slowFailure.output.trim()}`);
   } else if (isFlaky) {
     console.error(
       `✗ ${name}: its failures are flaky (they pass alone twice): delete those files in this push, their cases re-homed (rule 13, logged on #3004; full log: ${log})`
@@ -185,16 +162,17 @@ interface JudgeContext {
 
 interface JudgeState {
   hasDecisiveFailure: boolean;
-  slowChecks: Promise<Awaited<ReturnType<typeof exec>> | undefined>;
+  slowChecks: Promise<StepOutput | undefined>;
 }
 
 const runSlowIfSiblingsPassed = async (
   reportPath: string,
   siblings: RunningStep[],
+  abort: AbortHandle,
   state: JudgeState
-): Promise<Awaited<ReturnType<typeof exec>> | undefined> => {
+): Promise<StepOutput | undefined> => {
   const outcomes = await Promise.allSettled(
-    siblings.map((p): Promise<{ code: number; output: string }> => p.result)
+    siblings.map((p): Promise<StepOutput> => p.result)
   );
   const hasSiblingFailed = outcomes.some(
     (outcome) => outcome.status === "rejected" || outcome.value.code !== 0
@@ -202,10 +180,18 @@ const runSlowIfSiblingsPassed = async (
   if (hasSiblingFailed) {
     return undefined;
   }
-  state.slowChecks = state.slowChecks.then(
-    (): Promise<Awaited<ReturnType<typeof exec>>> =>
-      exec(["bun", "scripts/gates/slow-tests.ts", reportPath])
-  );
+  state.slowChecks = state.slowChecks.then((): Promise<StepOutput> => {
+    const step = startStep(
+      ["bun", "scripts/gates/slow-tests.ts", reportPath],
+      SLOW_CHECK_MINUTES * MIN,
+      `${process.cwd()}/derived/check/running/slow-tests`,
+      undefined,
+      undefined,
+      "derived/check/running/slow-tests.log"
+    );
+    abort.addKill(step.kill);
+    return step.result;
+  });
   return state.slowChecks;
 };
 
@@ -215,7 +201,7 @@ const readTestReport = async (
   state: JudgeState
 ): Promise<{
   report: string;
-  slowFailure: Awaited<ReturnType<typeof exec>> | undefined;
+  slowFailure: StepOutput | undefined;
 }> => {
   const reportPath = ctx.testReports.get(input.name);
   const hasReport = reportPath !== undefined && reportPath.length > 0;
@@ -227,7 +213,12 @@ const readTestReport = async (
       : "";
   const slow =
     input.code === 0 && report.length > 0 && hasReport
-      ? await runSlowIfSiblingsPassed(reportPath, input.siblings, state)
+      ? await runSlowIfSiblingsPassed(
+          reportPath,
+          input.siblings,
+          ctx.abort,
+          state
+        )
       : undefined;
   if (hasReport) {
     await Bun.file(reportPath)
@@ -275,7 +266,7 @@ const finishJudgedStep = async (
     isFlaky: boolean;
     name: string;
     output: string;
-    slowFailure: Awaited<ReturnType<typeof exec>> | undefined;
+    slowFailure: StepOutput | undefined;
     startedAt: number;
   },
   ctx: JudgeContext,
