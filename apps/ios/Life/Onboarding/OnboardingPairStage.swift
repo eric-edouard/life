@@ -7,7 +7,7 @@ struct OnboardingPairStage<LivePreview: View>: View {
     let errorMessage: String?
     @ViewBuilder var livePreview: LivePreview
 
-    private let viewfinderSize = Metrics.Onboarding.viewfinder
+    private let viewfinderSize: CGFloat = Metrics.Onboarding.viewfinder
 
     var body: some View {
         VStack(spacing: Metrics.Spacing.xl) {

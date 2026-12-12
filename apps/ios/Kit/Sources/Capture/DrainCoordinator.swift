@@ -16,6 +16,9 @@ import Timeline
 /// Every Pendant event (a status push, a recording change, a live storage-session marker, a reconnect) also decisions
 /// for pages the stream did not bring (`catchUp`). No timer drives background work.
 public actor DrainCoordinator {
+    /// Standard BLE battery level (0x2A19): percent state of charge; outside this range is ignored (UNVERIFIED).
+    private static let batteryStateOfChargeRange: ClosedRange<Int64> = 0...100
+
     enum StatusPurpose {
         case drain
         case confirmRecording
@@ -559,7 +562,7 @@ public actor DrainCoordinator {
     /// anything outside that range is ignored.
     private func updateBattery(_ battery: BatteryStatus) {
         if session?.hasBatteryLevel == false, let soc = battery.stateOfCharge,
-            PendantBattery.stateOfChargeRange.contains(soc)
+            Self.batteryStateOfChargeRange.contains(soc)
         {
             status.batteryPercent = Observed(Int(soc), at: now())
         }

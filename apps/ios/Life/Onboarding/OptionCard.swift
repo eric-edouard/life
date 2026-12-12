@@ -6,7 +6,7 @@ struct OptionCard: View {
     let title: String
     let subtitle: String
     let isSelected: Bool
-    var badge: String? = nil
+    var badge: String?
     let action: () -> Void
 
     var body: some View {
@@ -46,7 +46,7 @@ struct OptionCard: View {
             .card(isSelected ? Palette.card : Palette.tile)
             .contentShape(.rect)
         }
-        .buttonStyle(SpringPressStyle(pressedScale: 0.98))
+        .buttonStyle(SpringPressStyle(pressedScale: Metrics.Onboarding.optionCardPressScale))
         .motion(Motion.standard, value: isSelected)
         .accessibilityAddTraits(isSelected ? .isSelected : [])
     }

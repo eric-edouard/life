@@ -70,8 +70,8 @@ struct CompactTabBar: View {
     }
 
     /// The chosen tab's pill, ChatGPT's proportions: wider than tall.
-    private static let pill = Metrics.CompactTab.pill
-    private static let icon = Metrics.CompactTab.icon
+    private static let pill: CGFloat = Metrics.CompactTab.pill
+    private static let icon: CGFloat = Metrics.CompactTab.icon
 }
 
 extension EnvironmentValues {

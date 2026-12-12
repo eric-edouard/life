@@ -9,9 +9,9 @@ import AVFoundation
 public final class MicCapture {
     public typealias Buffers = AsyncThrowingStream<AVReadOnlyAudioPCMBuffer, any Error>
     /// About 2 s of tap buffers at 1024 frames (~21 ms at 48 kHz) waiting for the main actor.
-    static let queued = 100
+    private static let queued: Int = 100
     /// `installAudioTap` buffer size (AVAudioEngine default-scale chunks).
-    static let tapBufferSize: AVAudioFrameCount = 1024
+    private static let tapBufferSize: AVAudioFrameCount = 1024
 
     public let recording: DictationRecording
     /// Told each run of 16 kHz mono samples as it is recorded (his words shown live).

@@ -1,41 +1,45 @@
 extension PhoneCopy {
     /// Local notification words for Mac reach and Pendant incidents (`IncidentNotifier`).
-    enum IncidentNotification {
-        static let macUnreachableBody =
+    internal enum IncidentNotification {
+        internal static let macUnreachableBody: String =
             "Life can’t reach it right now. Everything waits safely on this iPhone until it’s back."
-        static let macBackTitle = "Your computer is back"
-        static let macBackBody = "Life can reach it again."
-        static let catchUpAlreadyOnPhone = "Everything it recorded is already on this iPhone."
-        static func catchUpPages(_ pages: Int) -> String { "Catching up \(pages) pages." }
-        static let catchUpMeanwhile = "Catching up on what it recorded meanwhile."
-        static let recordingStoppedTitle = "Pendant stopped recording"
-        static let recordingStoppedBody = "It reported it isn’t recording, and you didn’t pause it."
-        static let recordingControlFailedTitle = "Pause or resume didn’t take effect"
-        static let recordingControlFailedBody =
+        internal static let macBackTitle: String = "Your computer is back"
+        internal static let macBackBody: String = "Life can reach it again."
+        internal static let catchUpAlreadyOnPhone: String = "Everything it recorded is already on this iPhone."
+        internal static let catchUpMeanwhile: String = "Catching up on what it recorded meanwhile."
+        internal static let recordingStoppedTitle: String = "Pendant stopped recording"
+        internal static let recordingStoppedBody: String = "It reported it isn’t recording, and you didn’t pause it."
+        internal static let recordingControlFailedTitle: String = "Pause or resume didn’t take effect"
+        internal static let recordingControlFailedBody: String =
             "The Pendant didn’t confirm the change. Open Life to check what it’s doing."
-        static let storageWriteFailedTitle = "Can’t save recordings on this iPhone"
-        static let storageWriteFailedBody =
+        internal static let storageWriteFailedTitle: String = "Can’t save recordings on this iPhone"
+        internal static let storageWriteFailedBody: String =
             "Nothing is deleted from the Pendant until they’re saved. Open Life for details."
-        static let integrityTitle = "Some Pendant pages need a look"
-        static let integrityBody = "Life kept them on the Pendant and stopped clearing past them."
-        static let pendantStorageLowTitle = "Pendant storage almost full"
-        static let pendantStorageLowBody = "It stops recording when full. Keep it near your iPhone so it can sync."
-        static let phoneStorageLowTitle = "iPhone storage almost full"
-        static let phoneStorageLowBody = "Life needs space to save new recordings."
-        static let noContactTitle = "No sync with your Pendant for a day"
-        static let noContactBody = "Recordings stay on the Pendant until it syncs. Open Life near your Pendant."
-        static let batteryLowTitle = "Pendant battery low"
-        static let batteryLowBody = "Charge it soon. It stops recording when the battery runs out."
-        static let recordingPausedTitle = "Recording paused on your Pendant"
-        static let recordingPausedBody = "It reported it isn’t recording. Hold its button about 2 s to resume."
-        static let recordingResumedTitle = "Recording resumed on your Pendant"
-        static let recordingResumedBody = "It reported it’s recording again."
-        static let pendantDisconnectedTitle = "Pendant not answering"
-        static let pendantDisconnectedBody =
+        internal static let integrityTitle: String = "Some Pendant pages need a look"
+        internal static let integrityBody: String = "Life kept them on the Pendant and stopped clearing past them."
+        internal static let pendantStorageLowTitle: String = "Pendant storage almost full"
+        internal static let pendantStorageLowBody: String =
+            "It stops recording when full. Keep it near your iPhone so it can sync."
+        internal static let phoneStorageLowTitle: String = "iPhone storage almost full"
+        internal static let phoneStorageLowBody: String = "Life needs space to save new recordings."
+        internal static let noContactTitle: String = "No sync with your Pendant for a day"
+        internal static let noContactBody: String =
+            "Recordings stay on the Pendant until it syncs. Open Life near your Pendant."
+        internal static let batteryLowTitle: String = "Pendant battery low"
+        internal static let batteryLowBody: String =
+            "Charge it soon. It stops recording when the battery runs out."
+        internal static let recordingPausedTitle: String = "Recording paused on your Pendant"
+        internal static let recordingPausedBody: String =
+            "It reported it isn’t recording. Hold its button about 2 s to resume."
+        internal static let recordingResumedTitle: String = "Recording resumed on your Pendant"
+        internal static let recordingResumedBody: String = "It reported it’s recording again."
+        internal static let pendantDisconnectedTitle: String = "Pendant not answering"
+        internal static let pendantDisconnectedBody: String =
             "Away from your phone, it keeps recording. With you, restart it (never through purple): hold until red, release, hold until off, press. It keeps every recording."
-        static let pendantReconnectedTitle = "Pendant reconnected"
-        static let answerFromNotification =
-            "This answer can’t be given from the notification."
-        static let openToAnswer = "Open it to answer."
+        internal static let pendantReconnectedTitle: String = "Pendant reconnected"
+        internal static let answerFromNotification: String = "This answer can’t be given from the notification."
+        internal static let openToAnswer: String = "Open it to answer."
+
+        internal static func catchUpPages(_ pages: Int) -> String { "Catching up \(pages) pages." }
     }
 }

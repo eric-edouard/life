@@ -5,15 +5,15 @@ public enum DeviceKind: String, Sendable, Codable, CaseIterable {
     case limitless
     case omi
 
+    /// One Opus packet (a Limitless chunk's, an Omi record's frame) plays this long: 16 kHz mono, 320 samples.
+    public static let packetMillis: Int64 = 20
+    /// Epoch milliseconds per whole-second Omi stamp.
+    private static let millisPerClockSecond: UInt64 = 1_000
+
     /// The store's slot and the server's source id. The server needs nothing per kind: any id is a Pendant's.
     public var deviceID: String { traits.deviceID }
 
     public init(deviceID: String) { self = deviceID.hasPrefix("omi") ? .omi : .limitless }
-
-    /// One Opus packet (a Limitless chunk's, an Omi record's frame) plays this long: 16 kHz mono, 320 samples.
-    public static let packetMillis: Int64 = 20
-    /// Epoch milliseconds per whole-second Omi stamp.
-    static let millisPerClockSecond: UInt64 = 1_000
 
     /// The service a scan finds it by: an Omi advertises its audio service.
     public var advertisedService: String { traits.advertisedService }

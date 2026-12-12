@@ -311,10 +311,9 @@ struct RootView: View {
                     door.open(
                         .file(FilePresentation(name: name, source: .card(card, index: index))),
                         zoomFrom: zoomFrom)
-                }, namespace: pageZoom
-            ) { token, name, zoomFrom in
-                door.open(.file(FilePresentation(name: name, source: .chat(token))), zoomFrom: zoomFrom)
-            }
+                }, namespace: pageZoom)                { token, name, zoomFrom in
+                    door.open(.file(FilePresentation(name: name, source: .chat(token))), zoomFrom: zoomFrom)
+                }
         )
         .selectionMenu { words in
             [

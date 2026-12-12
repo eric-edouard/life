@@ -11,7 +11,7 @@ public struct LifeActions: Sendable {
     /// A call dropped or unreachable is repeated (the same tap, the same key) up to this many tries, `pause` apart.
     static let tries = 3
     /// Wait between connection retries after a transient MCP failure.
-    static let connectionRetryPause: Duration = .seconds(2)
+    private static let connectionRetryPause: Duration = .seconds(2)
 
     private let api: any LifeAPI
     private let now: @Sendable () -> Date

@@ -9,20 +9,19 @@ struct PairOtherOptionsSheet: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: Metrics.Spacing.l) {
-            SheetHeader(title: "Other ways to pair", font: .header, close: onClose)
+            SheetHeader(title: PhoneCopy.pairOtherWaysTitle, font: .header, close: onClose)
 
             VStack(spacing: Metrics.Spacing.m) {
                 OnboardingNoteCard(
                     icon: .camera,
-                    title: "Scan with iPhone Camera",
-                    message:
-                        "Point your iPhone Camera at the QR code on your computer and tap the yellow banner. No camera access needed here."
+                    title: PhoneCopy.pairCameraScanTitle,
+                    message: PhoneCopy.pairCameraScanMessage
                 )
 
                 OnboardingNoteCard(
                     icon: .doc,
-                    title: "Paste pairing link",
-                    message: "Copied the pairing link on your computer? Universal Clipboard shares it to this iPhone."
+                    title: PhoneCopy.pairPasteLinkTitle,
+                    message: PhoneCopy.pairPasteLinkMessage
                 ) {
                     VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
                         PairLinkPaste(refusal: $pasteRefusal, isLarge: true, onAccepted: onClose)

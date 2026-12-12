@@ -16,6 +16,7 @@ public enum EvidenceFreshness: Sendable, Equatable {
     /// While the Pendant screen is shown it asks for a status every `DrainCoordinator.liveRefresh` (5 s), but replies
     /// can queue behind a long download, so a report is "now" there for a reply timeout past two 30 s asks.
     /// Two 30 s status asks can queue behind a long download (ponytail: kept from the old cadence).
+    /// Seconds a Pendant status still reads as current on the capture screen.
     public static let onScreenStalenessSeconds: Int64 = 75
     public static let onScreenFor: Duration = .seconds(onScreenStalenessSeconds)
 

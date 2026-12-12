@@ -88,9 +88,9 @@ final class OpusPacketDecoder {
     }
 
     /// Longest Opus frame: 120 ms = 6 × 20 ms packets (research/pendant.md §2.5).
-    static let maxPacketFrames = 6
+    private static let maxPacketFrames: Int = 6
     /// AVAudioConverter output headroom for variable frame sizes.
-    static let converterSlack = 3
+    private static let converterSlack: Int = 3
     /// Room for one packet's samples at `maxPacketFrames`, with `converterSlack` headroom.
     static let outputCapacity = AVAudioFrameCount(maxPacketFrames * PendantAudio.samplesPerPacket * converterSlack)
 
