@@ -74,10 +74,37 @@ const GATE_CODE = /^(?:scripts\/|tools\/|\.githooks\/)/u;
 const SWIFT_GATE_CONFIG =
   /^(?:rules\/swift\/|sgconfig\.yml$|\.swiftlint\.yml$|\.swift-format$|\.periphery\.yml$)/u;
 
-/** Non-import edges: each tool or hook and the test that runs it (no import links them). */
+/** Non-import edges: tools, hooks, and spawned-by-path runner scripts paired with the tests that run them. */
 export const NON_IMPORT_EDGES: Record<string, string[]> = {
   ".githooks/pre-commit": ["./scripts/gates/pre-commit.test.ts"],
   ".githooks/pre-push": ["./scripts/doors/merge-trace.test.ts"],
+  "scripts/gates/check-outcome.ts": [
+    "./scripts/gates/check-outcomes.test.ts",
+    "./scripts/gates/check-runner.test.ts",
+  ],
+  "scripts/gates/check-runner.ts": [
+    "./scripts/gates/check-outcomes.test.ts",
+    "./scripts/gates/check-runner.test.ts",
+  ],
+  "scripts/gates/check.ts": [
+    "./scripts/gates/check-outcomes.test.ts",
+    "./scripts/gates/check-runner.test.ts",
+    "./scripts/gates/check-scope.test.ts",
+    "./scripts/gates/workspace-types.test.ts",
+  ],
+  "scripts/gates/heavy-lane.ts": ["./scripts/gates/heavy-lane.test.ts"],
+  "scripts/gates/note-test-file.ts": ["./scripts/gates/run-step.test.ts"],
+  "scripts/gates/run-step.ts": [
+    "./scripts/gates/check-outcomes.test.ts",
+    "./scripts/gates/check-runner.test.ts",
+    "./scripts/gates/run-step.test.ts",
+  ],
+  "scripts/gates/slow-tests.ts": [
+    "./scripts/gates/check-outcomes.test.ts",
+    "./scripts/gates/check-runner.test.ts",
+    "./scripts/gates/slow-tests.test.ts",
+  ],
+  "scripts/gates/ts-static.ts": ["./scripts/gates/ts-static.test.ts"],
   "tools/build-and-swap.sh": ["./scripts/release/build-and-swap.test.ts"],
   "tools/close-epic.sh": ["./scripts/doors/close-epic.test.ts"],
   "tools/heavy.sh": [

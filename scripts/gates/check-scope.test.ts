@@ -592,6 +592,18 @@ describe("tool edges retain every door and lane test 12", (): void => {
       "./scripts/gates/heavy-lane-memory.test.ts",
     ]);
   });
+
+  it("spawned-by-path runner scripts select their tests on non-production diffs", (): void => {
+    expect(nonProduction(["scripts/gates/check.ts"])["tool tests"]).toContain(
+      "./scripts/gates/check-runner.test.ts"
+    );
+    expect(
+      nonProduction(["scripts/gates/check-runner.ts"])["tool tests"]
+    ).toContain("./scripts/gates/check-runner.test.ts");
+    expect(
+      nonProduction(["scripts/gates/note-test-file.ts"])["tool tests"]
+    ).toContain("./scripts/gates/run-step.test.ts");
+  });
 });
 
 describe("check-scope 13", () => {
