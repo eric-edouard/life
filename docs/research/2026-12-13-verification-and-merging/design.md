@@ -44,12 +44,12 @@ Keep imports, runtime file reads, generated contracts, fixtures and prompt input
 
 ## 6. Separate feedback by cost and risk
 
-| Moment | Proposed responsibility |
-| --- | --- |
-| During edits | Focused tests, formatting and diagnostics on changed files |
-| Before review | Affected suites, types, contracts, architecture and regression proof |
-| Before publication | Required landing coverage on the exact candidate, review validity, privacy and safety invariants |
-| Periodic and release checks | Additional endurance, compatibility and performance measurements |
+| Moment                      | Proposed responsibility                                                                          |
+| --------------------------- | ------------------------------------------------------------------------------------------------ |
+| During edits                | Focused tests, formatting and diagnostics on changed files                                       |
+| Before review               | Affected suites, types, contracts, architecture and regression proof                             |
+| Before publication          | Required landing coverage on the exact candidate, review validity, privacy and safety invariants |
+| Periodic and release checks | Additional endurance, compatibility and performance measurements                                 |
 
 This schedule adds opportunities for feedback. Moving a mandatory check later requires an explicit policy decision. Deletion, migration, archive, backup, privacy and outgoing-action safeguards remain in force.
 

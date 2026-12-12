@@ -4,13 +4,13 @@ Graphify found all nine direct imports of the spending module in a small Life sa
 
 Measured 13 December 2026 on [4b0b145d1](https://github.com/eric-edouard/life/tree/4b0b145d1059733c73ffff93da61d556df4b823f) with locally installed [Graphify](https://github.com/Graphify-Labs/graphify) 0.9.129. Code-only extraction produced 287 nodes and 534 edges from 17 files. No semantic model, project integration or full-repo scan was used.
 
-| Dependency checked against source | Direct link in the sample |
-| --- | --- |
+| Dependency checked against source                              | Direct link in the sample                                                                              |
+| -------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------ |
 | Nine TypeScript importers of spending-stop.ts, including tests | 9 of 9 through imports. Calls included claim to recordSpendingStopDecision and wake to spendingGateOf. |
-| style-refresh.ts calling readLogSince in jsonl.ts | Both the import and a call were present. |
-| LifesEnumsTests.swift reading server/src/core/runtimes.ts | No file-to-file link |
-| ContractTests.swift reading voice-server/openapi.json | No file-to-file link |
-| prompt-versions.ts hashing spending-stop.ts | No direct link to that file. A dynamic import resolved only to a module label. |
+| style-refresh.ts calling readLogSince in jsonl.ts              | Both the import and a call were present.                                                               |
+| LifesEnumsTests.swift reading server/src/core/runtimes.ts      | No file-to-file link                                                                                   |
+| ContractTests.swift reading voice-server/openapi.json          | No file-to-file link                                                                                   |
+| prompt-versions.ts hashing spending-stop.ts                    | No direct link to that file. A dynamic import resolved only to a module label.                         |
 
 ## Reproduce in an empty temporary directory
 

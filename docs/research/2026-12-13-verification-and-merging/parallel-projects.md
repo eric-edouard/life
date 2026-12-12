@@ -16,12 +16,12 @@ The [four cases](parallel-evidence.md) support a bounded replay of preparation a
 
 Start with one reconstructed wave. Use it to check evidence quality and estimate research cost before expanding.
 
-| Historical case | Question to answer |
-| --- | --- |
+| Historical case                                                                                                          | Question to answer                                                                                                                                   |
+| ------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
 | [Debt burndown](../../../plan/2026-12-12-debt-burndown.md) and [#3106](https://github.com/eric-edouard/life/issues/3106) | Across the first five overlapping PRs and the next seven, when was independent work ready but unable to advance? End observation at the owner pause. |
-| [Architecture rebuild](../../plans/2026-12-10-a-everywhere-rebuild/plan.md) | Which wave boundaries protected shared contracts? Which made independent work wait? Verify actual batches against Git and reviews. |
-| [Matters postmortem](../../plans/2026-12-09-matters-full-migration/why-it-stopped-short.md) | Would a faster schedule still have detected the unfinished live write path? Score incomplete objectives as incomplete even if the epic closed. |
-| [Messaging wave](../../plans/2026-12-08-chats-tab/wave2-merged.md) | Reserve a separate cross-platform case to challenge the conclusions. Check for overlap with the rebuild before treating it as independent. |
+| [Architecture rebuild](../../plans/2026-12-10-a-everywhere-rebuild/plan.md)                                              | Which wave boundaries protected shared contracts? Which made independent work wait? Verify actual batches against Git and reviews.                   |
+| [Matters postmortem](../../plans/2026-12-09-matters-full-migration/why-it-stopped-short.md)                              | Would a faster schedule still have detected the unfinished live write path? Score incomplete objectives as incomplete even if the epic closed.       |
+| [Messaging wave](../../plans/2026-12-08-chats-tab/wave2-merged.md)                                                       | Reserve a separate cross-platform case to challenge the conclusions. Check for overlap with the rebuild before treating it as independent.           |
 
 - [ ] Freeze the original outcomes, acceptance tests, scope amendments, approvals and rules in force. Distinguish planned, assigned, active, blocked, reviewed, merged and verified work. Keep interrupted projects separate from completed ones.
 - [ ] Join Git history, PR and issue events, private T3 timestamps, reviewer handoffs, local heavy-job and step logs by batch, revision and time. Include work before PR creation, direct pushes and competing projects. Keep raw logs private. Mark missing intervals and uncertain joins.
@@ -35,11 +35,11 @@ Start with one reconstructed wave. Use it to check evidence quality and estimate
 
 For each material constraint, start from the [industry sources](industry.md) and [open-source inventory](open-source.md). Check original engineering reports, code and failure accounts. Record workload, mechanism, before and after, assumptions, operational cost and what fails when transplanted to Life.
 
-| Investigate | Question for Life |
-| --- | --- |
-| Shopify and GitHub | When do merge queues, speculative checks, grouping and splitting failed groups earn back their cost? |
-| Google, Meta and Uber | How do dependency analysis, ownership, caching and test selection handle changes shared across batches? |
-| Chromium and Microsoft | How much work survives a hung worker or flaky test? What evidence survives a retry? |
+| Investigate                                                   | Question for Life                                                                                                                         |
+| ------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
+| Shopify and GitHub                                            | When do merge queues, speculative checks, grouping and splitting failed groups earn back their cost?                                      |
+| Google, Meta and Uber                                         | How do dependency analysis, ownership, caching and test selection handle changes shared across batches?                                   |
+| Chromium and Microsoft                                        | How much work survives a hung worker or flaky test? What evidence survives a retry?                                                       |
 | AI-assisted engineering teams and public multi-agent projects | How do coordinators allocate work, preserve intent across handoffs and bound review load? Look for comparable traces and failed attempts. |
 
 Include a technique only where its mechanism addresses an observed delay. Price its ongoing maintenance on one Mac. Preserve local verification, independent reviews, approval boundaries and the existing publication rules. No PR Actions or new off-device source or data transfers.

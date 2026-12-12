@@ -14,13 +14,13 @@ Batch C           prepare examples for a shared contract → wait for that inter
 
 In the [seven later debt PRs](parallel-evidence.md), the time from the first landing request through merge totaled 1,707 seconds out of 7,026. Here is the breakdown from the scheduler and GitHub clocks.
 
-| Interval | Seconds | What can change it |
-| --- | ---: | --- |
-| Successful final attempts | 900 | Faster checks on the same required coverage |
-| Unsuccessful attempts | 316 | Earlier diagnosis, fewer retries and stalls |
-| Between attempts | 253 | Faster return to the builder and repair |
-| Waiting for a landing slot | 87 | Scheduling the Mac |
-| Successful push ending to merge | 151 | Coordinating publication |
+| Interval                        | Seconds | What can change it                          |
+| ------------------------------- | ------: | ------------------------------------------- |
+| Successful final attempts       |     900 | Faster checks on the same required coverage |
+| Unsuccessful attempts           |     316 | Earlier diagnosis, fewer retries and stalls |
+| Between attempts                |     253 | Faster return to the builder and repair     |
+| Waiting for a landing slot      |      87 | Scheduling the Mac                          |
+| Successful push ending to merge |     151 | Coordinating publication                    |
 
 The last row comes from subtracting each final successful wrapper’s end time from the PR merge time, in order 21, 13, 14, 22, 17, 34 and 30 seconds. The first two rows count the full wrapper, including transport. All rows are disjoint. Merely removing the last two would save at most 3.4% on that trace. A publisher could also prevent stale runs, but that is a separate benefit to measure.
 
@@ -48,10 +48,10 @@ The [merge command](../../../scripts/doors/merge-pr.ts) rereads the base and [pi
 
 Observe four to six consecutive comparable batches after the runner fix, using existing events and a private coordinator log. Include independent and contract-heavy examples. First calculate two quantities in parallel without changing any gate.
 
-| Question | Count only |
-| --- | --- |
-| How much earlier could review or publication start? | Time after prerequisites were satisfied while the required reviewer or Mac was available, with no earlier eligible job, hold or higher priority. Record reviewer dispatch and publisher dispatch separately. |
-| How much identical testing could disappear? | Non-live work repeated from pre-commit to push with provably equal tested bytes, comparison base, selection, commands, tools, environment and coverage. Where dirty inputs lack proof, classify as unknown. Record potential matches separately from confirmed matches. |
+| Question                                            | Count only                                                                                                                                                                                                                                                              |
+| --------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| How much earlier could review or publication start? | Time after prerequisites were satisfied while the required reviewer or Mac was available, with no earlier eligible job, hold or higher priority. Record reviewer dispatch and publisher dispatch separately.                                                            |
+| How much identical testing could disappear?         | Non-live work repeated from pre-commit to push with provably equal tested bytes, comparison base, selection, commands, tools, environment and coverage. Where dirty inputs lack proof, classify as unknown. Record potential matches separately from confirmed matches. |
 
 For each batch keep assignment, plan approval, build start, check attempts, first push, review request/start/finish, fixes, eligibility, slot request/start/finish, remote confirmation and outcome proof. Join by batch, base, head, tree and attempt. Record changed scope, cold or warm build, failure cause, machine seconds, agent minutes, tokens and spend if available. Do not export raw logs. Use the union of intervals that delay final proof. Removing one wait can expose another. Do not add the two estimates together.
 
@@ -59,13 +59,13 @@ Use approval to final verified outcome as the project clock. Compare repeated ba
 
 ## Implementation order if separately approved
 
-| Priority and cost | Trigger and narrow change | Evidence to keep it |
-| --- | --- | --- |
-| 1 · Coordinator time only | Observe the two quantities. Try earlier review of already-pushed heads and immediate refill on one independent pair. | No extra stale work. Report raw elapsed times and coordination cost. A pair establishes feasibility only. |
-| 2A · Small integration | If dispatch dominates, use existing task completion events to signal readiness, run existing prechecks and notify the single publisher. Reconcile duplicate events and restarts against live refs. | Target zero preventable verdict-format repairs and stale passes from participating writers. Investigate any eligible, uncontested dispatch delay above three minutes. |
-| 2B · Higher assurance cost | If repeats dominate, first compare predictions with normal execution on an isolated exact snapshot after formatting. Require complete inventories and final failure decisions. | Mutation tests must reject changed inputs, missing tests, wrong targets and interrupted runs. One false pass discards the proposed rule. Keep baselines, cases, scrub and voice evaluation live. No skips in shadow mode. |
-| 2C · Change batch boundaries | If neither dominates, try a coherent combined batch or put the shared contract first. | Less repeated review and integration work with the same independent outcome proof and a usable rollback. |
-| 3 · Optional automation | Only if coordination still fails, add durable local admission to existing tools, including direct writers, duplicate requests, crash recovery and priority aging. | Demonstrate drift, conflict and lost-response recovery before granting publication authority. Keep one tested tree at a time. |
+| Priority and cost            | Trigger and narrow change                                                                                                                                                                          | Evidence to keep it                                                                                                                                                                                                       |
+| ---------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1 · Coordinator time only    | Observe the two quantities. Try earlier review of already-pushed heads and immediate refill on one independent pair.                                                                               | No extra stale work. Report raw elapsed times and coordination cost. A pair establishes feasibility only.                                                                                                                 |
+| 2A · Small integration       | If dispatch dominates, use existing task completion events to signal readiness, run existing prechecks and notify the single publisher. Reconcile duplicate events and restarts against live refs. | Target zero preventable verdict-format repairs and stale passes from participating writers. Investigate any eligible, uncontested dispatch delay above three minutes.                                                     |
+| 2B · Higher assurance cost   | If repeats dominate, first compare predictions with normal execution on an isolated exact snapshot after formatting. Require complete inventories and final failure decisions.                     | Mutation tests must reject changed inputs, missing tests, wrong targets and interrupted runs. One false pass discards the proposed rule. Keep baselines, cases, scrub and voice evaluation live. No skips in shadow mode. |
+| 2C · Change batch boundaries | If neither dominates, try a coherent combined batch or put the shared contract first.                                                                                                              | Less repeated review and integration work with the same independent outcome proof and a usable rollback.                                                                                                                  |
+| 3 · Optional automation      | Only if coordination still fails, add durable local admission to existing tools, including direct writers, duplicate requests, crash recovery and priority aging.                                  | Demonstrate drift, conflict and lost-response recovery before granting publication authority. Keep one tested tree at a time.                                                                                             |
 
 Choose one second-stage experiment at a time. Compare at least four matched pairs before expanding, showing individual outcomes and the median. Seek at least 10% lower median assignment-to-proof time with no higher cost per outcome or loss of coverage. Four pairs are directional evidence. Stop immediately for missing proof, unsafe publication, service degradation or incorrect reuse. Return to the prior ordering when rework absorbs savings. Keep the existing gates throughout.
 

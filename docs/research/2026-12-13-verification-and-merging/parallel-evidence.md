@@ -43,15 +43,15 @@ Arrows show ordering observed or required by the cited contracts. The hold on no
 
 From 15:38:17 to 17:35:23 the campaign had at most one open PR. At least four incoming builders had already started before the previous PR merged. For example, #3120 began at 16:44:56 during #3119. Work on #3121 was reported at 16:49:13 while #3120 was still being prepared. A strict serial-builder baseline is unobserved.
 
-| Incoming PR | Gap before opening | Incoming jobs | No logged job | PR open | From first landing request to merge |
-| --- | ---: | ---: | ---: | ---: | ---: |
-| [3114](https://github.com/eric-edouard/life/pull/3114) | outside | | | 512 | 286 |
-| [3116](https://github.com/eric-edouard/life/pull/3116) | 638 | 353 | 51 | 978 | 713 |
-| [3117](https://github.com/eric-edouard/life/pull/3117) | 567 | 350 | 169 | 268 | 84 |
-| [3118](https://github.com/eric-edouard/life/pull/3118) | 568 | 222 | 311 | 237 | 101 |
-| [3119](https://github.com/eric-edouard/life/pull/3119) | 142 | 55 | 87 | 291 | 127 |
-| [3120](https://github.com/eric-edouard/life/pull/3120) | 1,180 | 662 | 126 | 763 | 226 |
-| [3121](https://github.com/eric-edouard/life/pull/3121) | 333 | 191 | 142 | 549 | 170 |
+| Incoming PR                                            | Gap before opening | Incoming jobs | No logged job | PR open | From first landing request to merge |
+| ------------------------------------------------------ | -----------------: | ------------: | ------------: | ------: | ----------------------------------: |
+| [3114](https://github.com/eric-edouard/life/pull/3114) |            outside |               |               |     512 |                                 286 |
+| [3116](https://github.com/eric-edouard/life/pull/3116) |                638 |           353 |            51 |     978 |                                 713 |
+| [3117](https://github.com/eric-edouard/life/pull/3117) |                567 |           350 |           169 |     268 |                                  84 |
+| [3118](https://github.com/eric-edouard/life/pull/3118) |                568 |           222 |           311 |     237 |                                 101 |
+| [3119](https://github.com/eric-edouard/life/pull/3119) |                142 |            55 |            87 |     291 |                                 127 |
+| [3120](https://github.com/eric-edouard/life/pull/3120) |              1,180 |           662 |           126 |     763 |                                 226 |
+| [3121](https://github.com/eric-edouard/life/pull/3121) |                333 |           191 |           142 |     549 |                                 170 |
 
 Incoming jobs include checks, push wrappers and focused work in that checkout. For #3120 the 662s included a 379s check and 173s push. Its review found another race. #3116’s 713s included retries. #3117’s preparation included a 257s interrupted command. These events stay in the trace. Uncovered time may include coding, services, approvals, unlogged jobs or coordination.
 
@@ -59,12 +59,12 @@ Incoming jobs include checks, push wrappers and focused work in that checkout. F
 
 Keep merge order, acceptance scope, failures, logged job durations and the previous PR’s observed lifetime. The zero-shift reconstruction is 7,026s. For each row after #3114, subtract the smaller of the previous row’s available window and a hypothesized movable fraction of the incoming gap. Use each window once. This deliberately optimistic calculation lets work move within a gap without dependency penalties. It estimates headroom, not a feasible schedule or causal effect.
 
-| Additional overlap allowed | Eligible part of each gap | Gross seconds saved at 25%, 50%, 100% movable |
-| --- | --- | ---: |
-| Only while the preceding change lands | No logged job anywhere | 222 / 372 / 659 |
-| From the preceding PR’s opening | No logged job anywhere | 222 / 443 / 843 |
-| Only while the preceding change lands | Everything outside incoming jobs | 394 / 577 / 942 |
-| From the preceding PR’s opening | Everything outside incoming jobs | 399 / 798 / 1,290 |
+| Additional overlap allowed            | Eligible part of each gap        | Gross seconds saved at 25%, 50%, 100% movable |
+| ------------------------------------- | -------------------------------- | --------------------------------------------: |
+| Only while the preceding change lands | No logged job anywhere           |                               222 / 372 / 659 |
+| From the preceding PR’s opening       | No logged job anywhere           |                               222 / 443 / 843 |
+| Only while the preceding change lands | Everything outside incoming jobs |                               394 / 577 / 942 |
+| From the preceding PR’s opening       | Everything outside incoming jobs |                             399 / 798 / 1,290 |
 
 Zero movable work gives zero savings. At 50%, opening the wider window adds only 71–221s over landing-only overlap. Charging an illustrative minute of extra coordination per handoff and one pair of stale passes like #3107 costs 515s. The wider window then ranges from 72s slower to about 283s faster than observed. If the proposed extra plan reviews add time on the critical path, subtract that too. There is no measured provider-cost or token total. Separate stage and gate events lack that attribution.
 

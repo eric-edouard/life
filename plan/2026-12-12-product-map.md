@@ -278,7 +278,6 @@ The 32-commit replay from `553a60e7a` to `d51155a3e` selected 15 changes for rev
 including five without direct evidence matches. Two had catalog edits. The report took
 1.5 seconds locally excluding model review. These are routing counts, not accuracy results.
 
-
 Gemini reviewed the pilot plan. Tests cover linked moves, unlinked prompts, irrelevant plans,
 mixed changes, reverts, dirty state and invalid ranges. A fresh checkout passed strict validation
 of seven domains and generated 60 journeys with 274 linked files. Two local T3 schedules are
