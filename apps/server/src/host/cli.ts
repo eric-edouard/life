@@ -3,6 +3,7 @@ import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { ProtocolError } from "@modelcontextprotocol/server";
 import { Command, CommanderError } from "commander";
+import { drainReporting } from "../core/developer-reporting";
 import { ROLE_ASKERS } from "../core/life-names";
 import { log } from "../core/log";
 import { errorOf } from "../core/log-line";
@@ -624,11 +625,10 @@ export async function main(
 ): Promise<void> {
   // The keys the sign-in command made, over the environment's copies: a newer sign-in is never shadowed by an older one.
   loadSignInKeys();
-  const rawArgs = process.argv.slice(2);
   // On Windows no command is the host itself: Life.app's Swift supervisor has no Windows twin, so `life.exe` is it.
-  const userArgs = hostPlatform.defaultArgs(rawArgs);
+  const userArgs = hostPlatform.defaultArgs(process.argv.slice(2));
 
-  const crashed = (e: unknown): never => {
+  const crashed = async (e: unknown): Promise<never> => {
     if (e instanceof OwnerWriteRefusedError) {
       console.error(e.message);
       process.exit(2);
@@ -642,14 +642,17 @@ export async function main(
       ...errorOf(e),
       step: "crash",
     });
+    await drainReporting();
     process.exit(1);
   };
   process.on("uncaughtException", crashed).on("unhandledRejection", crashed);
 
   try {
     prepareVoiceSecrets();
-    process.exit(await runCli(userArgs, extra));
+    const code = await runCli(userArgs, extra);
+    await drainReporting();
+    process.exit(code);
   } catch (e) {
-    crashed(e);
+    await crashed(e);
   }
 }

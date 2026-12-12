@@ -2,9 +2,12 @@ import { join } from "node:path";
 import { z } from "zod";
 import type { FilePart } from "../../../core/chat-file-token";
 import { chatFileTokenOf } from "../../../core/chat-file-token";
+import { clock } from "../../../core/clock";
+import { reportToDeveloper } from "../../../core/developer-reporting";
 import { readJson } from "../../../core/files";
 import {
   CHAT_LEASES,
+  LIFE_STATE_DIR,
   QUICK_SUGGESTIONS,
   SUGGESTION_PUSHES,
 } from "../../../core/paths";
@@ -396,15 +399,17 @@ export function messagingToolsOf(
       isHisOnly: true,
       isOffered,
       name: "search_chat_messages",
-      run: async ({ before, chat, limit, q, sources }) => {
+      run: async ({ before, chat, limit, q, sources }, caller) => {
+        const started = clock().getTime();
         const fold = await readFold();
-        const isAsked = (s: string) => !sources || sources.includes(s);
         if (searchHeads?.stamp !== fold.stamp) {
           searchHeads = { rows: chatSearchHeadsOf(fold), stamp: fold.stamp };
         }
         const rows = new Map(
           searchHeads.rows.flatMap((r) =>
-            r.ref && isAsked(r.source) ? [[r.ref, r] as const] : []
+            r.ref && (!sources || sources.includes(r.source))
+              ? [[r.ref, r] as const]
+              : []
           )
         );
         const headOf = (ref: string, source: string, name: string) => {
@@ -419,7 +424,7 @@ export function messagingToolsOf(
         };
         const found = searchChatIndex(
           q,
-          fold.sources.filter((s) => isAsked(s.name)),
+          fold.sources.filter((s) => !sources || sources.includes(s.name)),
           fold.deletions,
           {
             ...(before ? { before: decode(before, ChatSearchCursor) } : {}),
@@ -427,6 +432,9 @@ export function messagingToolsOf(
           },
           limit ?? SEARCH_MAX
         );
+        if (caller.isHisPhone && !before) {
+          reportToDeveloper(LIFE_STATE_DIR, "messages_searched", started);
+        }
         return {
           chats: chatsNamedOf(q, [...rows.values()]).map((r) =>
             headOf(r.ref as string, r.source, r.name)

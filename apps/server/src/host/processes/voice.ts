@@ -2,6 +2,7 @@ import { randomBytes } from "node:crypto";
 import { existsSync, mkdirSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { parseEnv } from "node:util";
+import { isMeasuredCopy } from "../../core/clock";
 import { EMBEDDER_URL } from "../../core/embedder";
 import { digest, sha256Hex, sha256Of } from "../../core/hash";
 import { IS_COMPILED_HELPER } from "../../core/helper-environment";
@@ -12,6 +13,7 @@ import {
   LIFE_CODE_DIR,
   LIFE_STATE_DIR,
   OWNER_DATA_DIR,
+  TEST,
 } from "../../core/paths";
 import {
   APP_MACHINE_DIR,
@@ -165,6 +167,7 @@ export function serverEnvOf(v: VoiceInputs): Record<string, string> {
         )
     )
   );
+  extra.LIFE_STATE_DIR = isMeasuredCopy() || TEST ? "" : LIFE_STATE_DIR;
   return { ...extra, ...recordingsEnvOf(v.at.support), ...own };
 }
 

@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { clock } from "../../core/clock";
 import { PREFERENCE_DEFAULTS } from "../../core/preferences";
 import {
   isObject,
@@ -203,6 +204,7 @@ const Row = z
           })
           .strict(),
         z.object({ presence: z.unknown() }).strict(),
+        z.object({ consent: z.literal(true) }).strict(),
       ])
       .optional(),
     key: z.string().min(1),
@@ -231,6 +233,13 @@ const keptOf = (kept: z.infer<typeof Row>["kept"]): Kept | undefined => {
   }
   if ("object" in kept) {
     return objectKept(SERVICE_DEFAULTS[kept.object], kept.whenSetUp);
+  }
+  if ("consent" in kept) {
+    return {
+      isOn: (stored) => stored !== undefined,
+      of: (on, stored) =>
+        on ? (stored ?? [crypto.randomUUID(), clock().getTime()]) : undefined,
+    };
   }
   return presenceOf(kept.presence);
 };

@@ -27,7 +27,7 @@ Ideas, parked features, long-term research, and deferred cleanups moved out of G
 
 - **Agent capabilities** — Direct vs. smart mode for incoming messages (`#1376`), browser and Mac control (`#1381`), backup/cheaper helper models (`#1382`), AI phone calls in any language on confirmation (`#1274`).
 - **Memory & organization** — Continuous people/org reconciliation (`#727`), suggestions as asks for projects/agents/pace (`#713`), projects taking shape from memory (`#243`), answering feelings/attention/periods/track record/ties (`#390`).
-- **Payments & diagnostics** — Bank-agnostic payments beyond Revolut/Kasikorn (`#1271`), scoped anonymous diagnostics (`#1599`).
+- **Payments** — Bank-agnostic payments beyond Revolut/Kasikorn (`#1271`).
 - **App footprint** — Stop bundling Codex in `Life.app` (pi built-in, Codex on demand) (`#869`).
 
 ## Voice, transcription & eval research

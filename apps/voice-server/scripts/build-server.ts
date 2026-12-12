@@ -6,6 +6,7 @@
 import { copyFile } from "node:fs/promises";
 import { dirname, join, relative, resolve } from "node:path";
 import { execOk } from "@life/server/src/core/proc";
+import { REPORTING_FLAGS } from "../../../scripts/packaging/reporting-flags";
 import { parseScriptArgs } from "../../../scripts/shared/script-cli";
 
 const root = resolve(import.meta.dir, "..");
@@ -25,6 +26,7 @@ export async function buildServer(out: string, target?: string) {
       "bun",
       "build",
       "--compile",
+      ...REPORTING_FLAGS,
       ...(target ? [`--target=${target}`] : []),
       "./src/index.ts",
       "./src/thin-phone/vad-worker.ts",

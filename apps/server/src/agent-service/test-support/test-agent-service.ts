@@ -50,7 +50,7 @@ import { fakeRuntime } from "./fake-runtime";
 
 export type TestAgentService = ReturnType<typeof setup>;
 
-// The agent service's tests' helpers: a fake runtime, the clock faked, a made-up chat (`wait-contract.test.ts`), a made-up book.
+// The agent service's tests' helpers: a fake runtime, the clock faked, a made-up chat (`wait-deadlines-and-events.test.ts`), a made-up book.
 
 /** `db` written through the store's `writing`, for a test's made-up rows: `seeding(desk.db).run(…)` as `db.run(…)`. */
 export const seeding = (
