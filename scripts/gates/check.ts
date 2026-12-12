@@ -83,10 +83,12 @@ const AFTER_TS: ReadonlySet<string> = new Set([...SWIFT_SERIAL, "periphery"]);
 // Notes each test file as it starts, for the stuck report (`run-step.ts`).
 const noteTestFile = ["--preload", "./scripts/gates/note-test-file.ts"];
 // Default pushes use 6 workers; a sole landing uses 8. A 30 s test timeout tolerates Mac load.
-const testStep = (paths: string[]): string[] => [
+const testStep = (paths: string[], mode?: "isolated"): string[] => [
   "bun",
   "test",
-  `--parallel=${landing ? TEST_WORKERS.landing : TEST_WORKERS.push}`,
+  mode === "isolated"
+    ? "--isolate"
+    : `--parallel=${landing ? TEST_WORKERS.landing : TEST_WORKERS.push}`,
   "--timeout",
   "30000",
   "--timings=derived/check/test-times.json",
@@ -570,7 +572,7 @@ const limitMinutes = (
 };
 // Busy descendants extend the worker deadline; the worker's own CPU does not hide a synchronous spin (#2820).
 const workerStall = (name: string): { maxMs: number } | undefined => {
-  if (name === "test") {
+  if (name === "test" || name === "static tests") {
     return { maxMs: 150_000 };
   }
   return name === "voice test" ? { maxMs: 180_000 } : undefined;

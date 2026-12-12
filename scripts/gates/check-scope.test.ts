@@ -223,13 +223,17 @@ test("a scoped run keeps what the diff needs; non-production keeps scrub only (p
       baseRef: "abc123",
       live: ["cases", "scrub", "voice eval"],
       testRoots: ["./apps/server/src/", "./scripts/"],
-      testStep: (paths: string[]): string[] => ["test", ...paths],
+      testStep: (paths: string[], mode?: "isolated"): string[] => [
+        "test",
+        mode ?? "parallel",
+        ...paths,
+      ],
       voiceTestStep: (extraArgs: string[]): string[] => ["voice", ...extraArgs],
     });
   };
   expect(run(["docs/design/a.html"])).toStrictEqual({
     scrub: ["scrub"],
-    test: ["test", ...DESIGN_TESTS],
+    test: ["test", "parallel", ...DESIGN_TESTS],
   });
   expect(
     run([
@@ -264,12 +268,14 @@ test("a scoped run keeps what the diff needs; non-production keeps scrub only (p
   ]);
   expect(server.test).toStrictEqual([
     "test",
+    "parallel",
     "--changed=abc123",
     "./apps/server/src/",
     "./scripts/",
   ]);
   expect(server["static tests"]).toStrictEqual([
     "test",
+    "isolated",
     ...PRODUCTION_STATIC_TESTS,
   ]);
   expect(

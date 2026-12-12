@@ -330,7 +330,7 @@ export const scopedSteps = (
     baseRef: string;
     live: string[];
     testRoots: string[];
-    testStep: (paths: string[]) => string[];
+    testStep: (paths: string[], mode?: "isolated") => string[];
     voiceTestStep: (extraArgs: string[]) => string[];
   }
 ) => {
@@ -351,8 +351,11 @@ export const scopedSteps = (
     openapi:
       files.some((f) => f.startsWith("apps/voice-server/")) && steps.openapi,
     "py compile": files.some((f) => PYTHON_APPS.test(f)) && steps["py compile"],
+    // Git-heavy static tests can spin in Bun parallel workers (#1650). Run beside the affected suite, one file at a time.
     "static tests":
-      scope.changed && scope.extra.length > 0 && testStep(scope.extra),
+      scope.changed &&
+      scope.extra.length > 0 &&
+      testStep(scope.extra, "isolated"),
     test: scope.changed
       ? testStep([`--changed=${baseRef}`, ...testRoots])
       : scope.extra.length > 0 && testStep(scope.extra),
