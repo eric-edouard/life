@@ -13,10 +13,9 @@ Use the result to choose pilot release checks without slowing ordinary developme
 
 ## Current state and restart point
 
-Resume at **agree on grouping**. Review the [proposed hierarchy](../docs/research/2026-12-12-product-discovery/index.md)
-and [journey list](../docs/research/2026-12-12-product-discovery/journeys.md). The owner has not approved the seven
-groups or final wording. Keep the LIFE-J identifiers stable when changing groups. Review the boundary
-between decisions and delivery first. Check newer product changes against the pinned revision before publication.
+Resume at **publication**. Use the [seven approved domains](../docs/research/2026-12-12-product-discovery/index.md)
+and [60 journey IDs](../docs/research/2026-12-12-product-discovery/journeys.md). Check newer product changes
+against the pinned revision and reconcile open behavior questions before turning observations into requirements.
 
 Compare with [the provisional inventory](../openspec/README.md). The 13 areas and 64 journeys at
 `bfcfede98` mix platforms, UI components and goals. They are comparison material only.
@@ -24,15 +23,14 @@ OpenSpec validated their structure. The local Understand Anything graphs came fr
 draft and are neither independent evidence nor a full semantic scan. The lightweight scanner
 missed Kotlin. No automatic refresh or PR check exists yet.
 
-The evidence-backed inventory, gaps and proposed hierarchy are ready for discussion.
-Keep discovery read-only on production code. Leave the existing specs in place until classification.
+Keep product mapping read-only on production code.
 The owner authorized substantial token use for mapping and requested no subagents. Work in the
 current session, including when a tool normally delegates. Use code and synthetic fixtures only.
 
 ## Decisions
 
 - **D01 · 2026-12-12 · Owner.** Capture, Memory and Action explain Life above the domains.
-  The last name is provisional. These are ways to explain a journey, never mandatory folders.
+  A single journey can span all three.
   For example, a message records a promise, Life remembers the agreement with its source,
   and the owner asks Life to add a task. Count the outcome once. A direct action can stand alone.
 - **D02 · 2026-12-12 · Owner-approved direction.** Discover first, then group by intent.
@@ -55,6 +53,10 @@ current session, including when a tool normally delegates. Use code and syntheti
   Link high-risk scenarios to relevant criteria by stable ID, test path and revision.
   A weaker grade prompts targeted review. It never changes a promise or a test result.
   Keep unrelated work independent. No shared score, mandatory link or extra run per PR.
+- **D07 · 2026-12-12 · Owner.** Navigate the product map by the seven domains in the linked index.
+  Use Capture, Memory and Action to explain Life across them. Give each journey one primary home
+  and link other paths to its stable ID. This decision covers the map only. It leaves the app's
+  tabs and the review of individual product promises unchanged.
 
 ## Milestones
 
@@ -66,8 +68,7 @@ current session, including when a tool normally delegates. Use code and syntheti
       observed behaviour on synthetic data. Account for each discovered entry point with a journey,
       an explicit exclusion or an open gap. Flag unreachable, inferred and contradictory behaviour.
       Report denominators and unknowns per surface. Never infer completeness from the journey count.
-- [ ] **Agree on grouping (D01–D02).** Show the owner a proposed hierarchy, overlaps and
-      representative journeys spanning several areas. Resolve the top-level wording and boundaries.
+- [x] **Agree on grouping (D01–D02, D07).** Use seven domains for navigation and three concepts for explanation.
 - [ ] **Publish (D03).** Replace the provisional inventory with agreed OpenSpec scenarios.
       Link stable identifiers to source and test evidence. Rebuild the graphs from a clean checkout
       and check that a person can find a capability, its paths, restrictions and verification status.
@@ -86,13 +87,13 @@ current session, including when a tool normally delegates. Use code and syntheti
 
 ## Open questions
 
-Which boundaries best fit actual user goals? Does the built-in domain view answer product
-questions once populated? Decide after discovery, before building another interface.
+Can the built-in domain view present the seven domains and preserve links between journeys?
+Check this during publication before building another interface.
 
 ## Outcome
 
 Discovery and reconciliation are complete for the documented scope at `118a861c3`. The 111 observations
-and 64 provisional requirements have primary assignments in a proposal with 60 journeys. See
+and 64 provisional requirements have primary assignments in the map of 60 journeys. See
 [the comparison](../docs/research/2026-12-12-product-discovery/comparison.md) and
-[verification gaps](../docs/research/2026-12-12-product-discovery/guides.md). Grouping, device verification,
+[verification gaps](../docs/research/2026-12-12-product-discovery/guides.md). Device verification,
 publication, automation and pilot checks remain open.

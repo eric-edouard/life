@@ -1,10 +1,10 @@
 # What can someone do with Life?
 
-**[Explore the 60 proposed journeys](journeys.md)** · [Review the evidence](verification.md) · [See where the guides differ](guides.md)
+**[Explore the 60 journeys](journeys.md)** · [Review the evidence](verification.md) · [See where the guides differ](guides.md)
 
-Discovery and reconciliation, 12 December 2026. The [mapping plan](../../../plan/2026-12-12-product-map.md) is ready for a decision on grouping. The product revision examined was [118a861c3](https://github.com/eric-edouard/life/tree/118a861c3ea659a7d6d77cdaeb43423b39b86498). The intervening changes through b09a98ce5 touched test and documentation material and development checks, with no production behavior changes.
+Discovery and reconciliation, 12 December 2026. The [mapping plan](../../../plan/2026-12-12-product-map.md) records the approved navigation. The product revision examined was [118a861c3](https://github.com/eric-edouard/life/tree/118a861c3ea659a7d6d77cdaeb43423b39b86498). The intervening changes through b09a98ce5 touched test and documentation material and development checks, with no production behavior changes.
 
-## Proposed hierarchy
+## Product map navigation
 
 | What the person wants | Examples | Journeys |
 |---|---|---:|
@@ -18,7 +18,7 @@ Discovery and reconciliation, 12 December 2026. The [mapping plan](../../../plan
 
 Use **Capture → Memory → Action** to explain how these fit together. A person mentions a promise, Life preserves the source and the person asks for a task. The same task can start from a typed request. Both paths belong to one task journey.
 
-The main boundary to review is between **deciding** and **sending**. Put answering a question under decisions. Put the consequences of a send, including uncertain delivery, under conversations. Link across instead of duplicating the outcome. Likewise, keep taking over a matter separate from stopping an agent.
+Keep **deciding** and **sending** distinct. Put answering a question under decisions. Put the consequences of a send, including uncertain delivery, under conversations. Link across instead of duplicating the outcome. Likewise, keep taking over a matter separate from stopping an agent.
 
 ## What changed after checking the evidence
 
@@ -38,6 +38,6 @@ The [entry point register](coverage.md) accounts for 52 connector declarations, 
 
 **“Please forget that.”** Hiding a message in Life, unsending it on a network and [removing words from memory](background.md#recall-and-control) have different effects. The memory preview shows what the deletion would affect. Raw source copies can remain.
 
-## Next decision
+## Next step
 
-Review the seven proposed groups and the boundary between decisions and delivery. After agreement, carry the stable journey IDs into OpenSpec, derive the implementation view and select pilot checks. The earlier specs and graphs remain provisional. No product code, automatic checks or release rules changed.
+The seven domains organize the product map. Capture, Memory and Action explain how journeys connect across domains. Next, carry the stable journey IDs into OpenSpec, derive the implementation view and select pilot checks. The earlier specs and graphs remain provisional. No product code, automatic checks or release rules changed.

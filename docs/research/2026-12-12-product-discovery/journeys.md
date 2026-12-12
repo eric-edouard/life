@@ -2,7 +2,7 @@
 
 [Findings](index.md) · [Entry points](coverage.md) · [Earlier scenarios](comparison.md) · [Verification](verification.md)
 
-Proposed grouping for discussion. Each row gives a capability and a journey. Follow an observation for the trigger, constraints and failure paths. The last column links implementation or scenario evidence. Execution is recorded separately. A shared row never implies platform parity.
+The seven domains are the approved navigation for this map. Individual scenarios still need specification review. Each row gives a capability and a journey. Follow an observation for the trigger, constraints and failure paths. The last column links implementation or scenario evidence. Execution is recorded separately. A shared row never implies platform parity.
 
 Capture, Memory and Action can describe the same experience. For example, a recorded promise becomes a sourced fact, then a task. Follow J018 → J025 → J046. Access and recovery apply throughout.
 
