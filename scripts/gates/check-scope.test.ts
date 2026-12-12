@@ -563,7 +563,12 @@ describe("tool edges retain every door and lane test 12", (): void => {
         f.includes("door-hardening")
       )
     ).toHaveLength(5);
-    expect(NON_IMPORT_EDGES["tools/heavy.sh"]).toHaveLength(2);
+    expect(NON_IMPORT_EDGES["tools/heavy.sh"]).toStrictEqual([
+      "./scripts/gates/heavy-lane.test.ts",
+      "./scripts/gates/heavy-lane-slots.test.ts",
+      "./scripts/gates/heavy-lane-routing.test.ts",
+      "./scripts/gates/heavy-lane-memory.test.ts",
+    ]);
   });
 });
 

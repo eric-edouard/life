@@ -147,20 +147,6 @@
     "due": "2026-12-24",
     "gate": "slow-tests",
     "issue": 3004,
-    "path": "scripts/gates/heavy-lane-slots.test.ts",
-    "reason": "6.1 s under landing load (bash subshells, 2.9 s quiet): B-TOOLS-DOCS speeds up or splits it (rule 13)"
-  },
-  {
-    "due": "2026-12-24",
-    "gate": "slow-tests",
-    "issue": 3004,
-    "path": "scripts/gates/heavy-lane.test.ts",
-    "reason": "borderline under landing load (bash subshells, 2.4 s quiet): B-TOOLS-DOCS speeds up or splits it (rule 13)"
-  },
-  {
-    "due": "2026-12-24",
-    "gate": "slow-tests",
-    "issue": 3004,
     "path": "apps/server/src/host/setup/init.test.ts",
     "reason": "5.1 s alone (pre-existing setup test, 10 Dec 2026): B-HOST owns deleting or splitting it, cases re-homed (rule 13); keep B-APPLE out of its file"
   },

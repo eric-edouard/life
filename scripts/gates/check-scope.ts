@@ -83,6 +83,8 @@ export const NON_IMPORT_EDGES: Record<string, string[]> = {
   "tools/heavy.sh": [
     "./scripts/gates/heavy-lane.test.ts",
     "./scripts/gates/heavy-lane-slots.test.ts",
+    "./scripts/gates/heavy-lane-routing.test.ts",
+    "./scripts/gates/heavy-lane-memory.test.ts",
   ],
   "tools/memory-guard.sh": ["./scripts/gates/memory-guard.test.ts"],
   "tools/merge-pr.sh": [
