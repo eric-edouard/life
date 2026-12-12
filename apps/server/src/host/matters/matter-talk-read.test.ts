@@ -1,6 +1,7 @@
 import { Database } from "bun:sqlite";
-import { afterEach, expect, test as it, spyOn } from "bun:test";
+import { afterEach, describe, expect, test as it, spyOn } from "bun:test";
 import { rmSync } from "node:fs";
+import { rm } from "node:fs/promises";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as agentServiceRead from "../../agent-service-reads/agent-service-read";
 import { recordMatterControl } from "../../memory/matters/matter-controls";
@@ -356,4 +357,66 @@ it("readMatterTalk gives deadline, sources and unknowns from the matter log alon
     rmSync(MATTER_LOG, { force: true });
     rmSync(MATTER_INDEX, { force: true });
   }
+});
+
+describe("matter-closure-proof-parity", () => {
+  it("readMatterTalk wires owner, code and model closed.proof from folded events", async () => {
+    const proofRef = {
+      at: "2026-12-04T09:58:00Z",
+      quote: "Watch is ready and picked up.",
+      ref: "msg:whatsapp|proof",
+    };
+    const evidence = new Map([[proofRef.ref, { text: proofRef.quote }]]);
+    try {
+      const results = (["owner", "code", "model"] as const).map((by, i) => {
+        const id = `matter_00000000ab0${i}`;
+        storedMatter(id, { heldSince: undefined, watch: undefined });
+        appendMatterEvent(
+          {
+            at: "2026-12-04T10:00:00.000Z",
+            by,
+            ending: "done",
+            kind: "closed",
+            matterId: id,
+            refs: by === "owner" ? [] : [proofRef],
+          },
+          by === "model" ? { evidence } : undefined
+        );
+        const talk = readMatterTalk(id);
+        return { closed: talk.closed, lifecycle: talk.lifecycle };
+      });
+      expect(results).toStrictEqual([
+        {
+          closed: {
+            at: "2026-12-04T10:00:00.000Z",
+            ending: "done",
+            proof: "owner",
+            refs: [],
+          },
+          lifecycle: "closed",
+        },
+        {
+          closed: {
+            at: "2026-12-04T10:00:00.000Z",
+            ending: "done",
+            proof: "code",
+            refs: [proofRef],
+          },
+          lifecycle: "closed",
+        },
+        {
+          closed: {
+            at: "2026-12-04T10:00:00.000Z",
+            ending: "done",
+            proof: "model",
+            refs: [proofRef],
+          },
+          lifecycle: "closed",
+        },
+      ]);
+    } finally {
+      await rm(MATTER_LOG, { force: true });
+      await rm(MATTER_INDEX, { force: true });
+    }
+  });
 });

@@ -1,4 +1,4 @@
-import { afterEach, expect, test } from "bun:test";
+import { afterEach, describe, expect, it, test } from "bun:test";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -597,4 +597,62 @@ test("fold-close-respects-reopen: step_ended fold-closes the last step, respects
       }),
     ])?.lifecycle
   ).toBe("closed");
+});
+
+describe("matter-closure-proof-parity", () => {
+  const matterId = "matter_00000000c001";
+  const openEvent = MatterEvent.parse({
+    at: "2026-12-01T09:00:00Z",
+    by: "owner",
+    goal: "Watch serviced and picked up",
+    id: "mev_00000000c001",
+    kind: "opened",
+    matterId,
+    origin: "ask",
+    primary: { at: "2026-12-01T08:00:00Z", ref: "msg:whatsapp|open" },
+  });
+  const proofRef = { at: "2026-12-05T08:00:00Z", ref: "msg:whatsapp|closed" };
+
+  it("parses owner, code and model closed events and folds each into closed.proof", () => {
+    const proofs = (["owner", "code", "model"] as const).map((by) => {
+      const parsed = MatterEvent.safeParse({
+        at: "2026-12-05T09:00:00Z",
+        by,
+        ending: "done",
+        id: "mev_00000000c0de",
+        kind: "closed",
+        matterId,
+        refs: by === "owner" ? [] : [proofRef],
+      });
+      const proof = parsed.success
+        ? projectMatterEvents(
+            [openEvent, parsed.data],
+            () => proofRef.at,
+            NO_DELETIONS
+          ).matters[0]?.closed?.proof
+        : undefined;
+      return { ok: parsed.success, proof };
+    });
+    expect(proofs).toStrictEqual([
+      { ok: true, proof: "owner" },
+      { ok: true, proof: "code" },
+      { ok: true, proof: "model" },
+    ]);
+  });
+
+  it("rejects legacy at the server event by field", () => {
+    const rejected = MatterEvent.safeParse({
+      at: "2026-12-05T09:00:00Z",
+      by: "legacy",
+      ending: "done",
+      id: "mev_00000000c0df",
+      kind: "closed",
+      matterId,
+      refs: [proofRef],
+    });
+    expect(rejected.success).toBe(false);
+    expect(
+      rejected.success ? [] : rejected.error.issues.map((i) => i.path)
+    ).toContainEqual(["by"]);
+  });
 });

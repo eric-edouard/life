@@ -921,10 +921,10 @@
     "ruling": "Owner-approved naming switch, 2026-12-12 (D16–D20)"
   },
   {
-    "after": ["sha256:c4040d90f20c5c61"],
+    "after": ["sha256:f4c5695b90bfee54"],
     "before": ["sha256:23ab59a65427799d"],
     "key": "tool:read_matter",
-    "ruling": "Owner-approved naming switch, 2026-12-12 (D16–D20); Owner-approved matter at turn start and spending attribution (#2789)"
+    "ruling": "Owner-approved naming switch, 2026-12-12 (D16–D20); Owner-approved matter at turn start and spending attribution (#2789); Owner-approved legacy retirement M1 (D01, D02, D04): drop retired legacy closure proof from read_matter tool help"
   },
   {
     "after": ["sha256:fd8f96aae2469a86"],

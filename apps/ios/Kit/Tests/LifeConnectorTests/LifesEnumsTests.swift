@@ -153,7 +153,7 @@ private let apps = URL(filePath: #filePath).deletingLastPathComponent().deleting
         try quoted("records/matter-event.ts", /MatterEnding = z\.enum\(\[([^\]]*)\]/)
             == client(Matter.Closed.Ending.self))
     #expect(
-        try quoted("records/matter-event.ts", /MatterEventBy = z\.enum\(\[([^\]]*)\]/).union(["legacy"])
+        try quoted("records/matter-event.ts", /MatterEventBy = z\.enum\(\[([^\]]*)\]/)
             == client(Matter.Closed.Proof.self))
     #expect(
         try quoted("agent-service-reads/move-read.ts", /MatterWorkLease = ([^;]*);/) == client(Matter.Work.Lease.self))
