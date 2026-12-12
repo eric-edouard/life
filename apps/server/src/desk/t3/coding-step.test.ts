@@ -17,7 +17,7 @@ import { MATTER_LOG } from "../../memory/store/memory-paths";
 import type { MatterSeed } from "../../test-data/test-matters";
 import { seedMatterEvents } from "../../test-data/test-matters";
 import { register, setWait } from "../assignments/assignment-writes";
-// biome-ignore lint/performance/noNamespaceImport: test spies on matterCodingRepoOf
+// biome-ignore lint/performance/noNamespaceImport: test spies on readMatterCodingRepo
 import * as codingWorktree from "../assignments/coding-worktree";
 import { codingFolderOf } from "../assignments/coding-worktree";
 import { continueOnMac } from "../moves/continue-on-mac";
@@ -221,9 +221,10 @@ it("case desk-session-agent-folder-preserved: wakeDue uses the matter coding wor
   const { desk, end, fake } = setup();
   const repo = madeUpRepo();
   const agentDir = mkdtempSync(join(tmpdir(), "life-agent-home-"));
-  const repoSpy = spyOn(codingWorktree, "matterCodingRepoOf").mockResolvedValue(
-    repo
-  );
+  const repoSpy = spyOn(
+    codingWorktree,
+    "readMatterCodingRepo"
+  ).mockResolvedValue(repo);
   const folders = {
     continueOnMac: [] as string[],
     remind: [] as string[],

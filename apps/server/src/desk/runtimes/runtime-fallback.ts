@@ -94,7 +94,7 @@ export async function isSessionDone(desk: Desk, a: AgentRow) {
  * log, `desk.runtime_fallback`; its home runtime kept in `runtime_fallback` until it goes back); else as it is.
  * `block` is the caller's, asked once per runtime.
  */
-export async function runnableAgentOf(
+export async function readRunnableAgent(
   desk: Desk,
   a: AgentRow,
   block = (runtime: string) => blockOf(desk, runtime)

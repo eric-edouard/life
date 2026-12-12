@@ -368,7 +368,7 @@ const LATEST_LINE = 500;
  * none for a group's, or for a thread another wrote in (the index leaves out a mail's senders no one knows): every
  * other writer must read as `ref`.
  */
-async function latestOf(
+async function readLatestPersonExchanges(
   u: Unit,
   direct: boolean,
   ref: string,
@@ -437,7 +437,9 @@ export async function readLatest(
     day = listed.at(-1)?.date;
     // biome-ignore lint/performance/noAwaitInLoops: a round reads the next days only while the page is not full
     const round = await Promise.all(
-      units.map(({ direct, unit }) => latestOf(unit, direct, ref, people))
+      units.map(({ direct, unit }) =>
+        readLatestPersonExchanges(unit, direct, ref, people)
+      )
     );
     items.push(...round.flat());
   }

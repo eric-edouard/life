@@ -44,7 +44,7 @@ const amountOf = <B extends Basis>(usd: number, basis: B): Amount<B> => ({
 const TOP = 5;
 
 /** A local day's spending: its file, else read live from its records (today, or a closed day the night has not rolled up). A live read that fails throws: never a day shown as $0. */
-async function dayOf(
+async function readSpendingDayLive(
   day: string,
   isLive: boolean
 ): Promise<DaySpending | undefined> {
@@ -192,11 +192,11 @@ export async function readSpending(month = dayNow().slice(0, 7)) {
     days.push(d);
   }
   const held = (
-    await Promise.all(days.map((d) => dayOf(d, isCurrent)))
+    await Promise.all(days.map((d) => readSpendingDayLive(d, isCurrent)))
   ).flatMap((d) => (d ? [d] : []));
   const todays = isCurrent
     ? held.find((d) => d.day === today)
-    : await dayOf(today, true);
+    : await readSpendingDayLive(today, true);
   const providers = merged(
     held.flatMap((d) => d.byProvider),
     (p) => p.provider

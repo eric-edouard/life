@@ -204,7 +204,7 @@
   "lint/performance/noImgElement": 1,
   "lint/performance/noJsxPropsBind": 22,
   "lint/performance/noReExportAll": 5,
-  "lint/security/noSecrets": 406,
+  "lint/security/noSecrets": 404,
   "lint/security/useIframeSandbox": 2,
   "lint/style/noContinue": 253,
   "lint/style/noDefaultExport": 20,

@@ -55,9 +55,6 @@ const CAPS: Record<string, Record<string, number>> = {
   "apps/server/src/desk/moves/moved-lines.ts": {
     "async:movedLinesOf": 1,
   },
-  "apps/server/src/desk/runtimes/claude/claude-query-options.ts": {
-    "async:claudeQueryOptionsOf": 1,
-  },
   "apps/server/src/desk/runtimes/codex/codex-app-runtime.ts": {
     "async:codexServerSpecOf": 1,
   },
@@ -66,11 +63,7 @@ const CAPS: Record<string, Record<string, number>> = {
   },
   "apps/server/src/desk/runtimes/runtime-fallback.ts": {
     "async:blockOf": 1,
-    "async:runnableAgentOf": 1,
     "async:startBlockOf": 1,
-  },
-  "apps/server/src/desk/assignments/coding-worktree.ts": {
-    "async:matterCodingRepoOf": 1,
   },
   "apps/server/src/desk/t3/t3-thread.ts": {
     "async:readT3ThreadOf": 1,

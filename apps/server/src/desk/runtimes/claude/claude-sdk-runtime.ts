@@ -28,7 +28,10 @@ import {
 } from "../session-runtime";
 import { inTurnSpendingStop } from "../spending-in-turn";
 import { asyncQueue } from "./async-queue";
-import { claudeQueryOptionsOf, readClaudeBlock } from "./claude-query-options";
+import {
+  readClaudeBlock,
+  readClaudeQueryOptions,
+} from "./claude-query-options";
 import { windowOfSession } from "./claude-result-hook";
 import type { AnswerUsage } from "./claude-sessions";
 import {
@@ -350,7 +353,7 @@ const openOf =
     const spending = inTurnSpendingStop(a.door);
     let inForce = "";
     const turns = turnSlot<ActiveTurn>(a, isAsk, pause);
-    const options = await claudeQueryOptionsOf(a, {
+    const options = await readClaudeQueryOptions(a, {
       isAsk,
       isCompact,
       isOwn,

@@ -28,10 +28,10 @@ import type { Agent, Update } from "../contract";
 import { DOOR_KEY_ENV, READS_SERVER } from "../contract";
 import { doorOf } from "../door-keys";
 import {
-  claudeQueryOptionsOf,
   isClaudeNewEnough,
   MAIN_SESSION_TOOLS,
   readClaudeBlock,
+  readClaudeQueryOptions,
   sendGuardHookOf,
 } from "./claude-query-options";
 import {
@@ -133,7 +133,7 @@ cat "$CLAUDE_CONFIG_DIR/status.json"
       await expect(continueInClaudeApp(agent, "sess-9")).rejects.toThrow(
         "another Claude account"
       );
-      const opts = await claudeQueryOptionsOf(agent, {
+      const opts = await readClaudeQueryOptions(agent, {
         isOwn: true,
         program,
         ref: "sess-9",
@@ -211,9 +211,9 @@ test("a claude --version that times out is no block", async () => {
 });
 
 test(
-  "claudeQueryOptionsOf enforces bypassPermissions + PreToolUse, gated mcpServersDelivery, snapshot: false only on isAsk, and LIFE_DESK_AGENT",
+  "readClaudeQueryOptions enforces bypassPermissions + PreToolUse, gated mcpServersDelivery, snapshot: false only on isAsk, and LIFE_DESK_AGENT",
   async () => {
-    const bg = await claudeQueryOptionsOf(agent, {
+    const bg = await readClaudeQueryOptions(agent, {
       isAsk: false,
       isOwn: true,
       program: "/usr/local/bin/claude",
@@ -252,7 +252,7 @@ test(
     expect(bg.extraArgs?.name).toBe(agent.title);
 
     // Ask turn sets snapshot: false.
-    const ask = await claudeQueryOptionsOf(
+    const ask = await readClaudeQueryOptions(
       { ...agent, isMainSession: true },
       {
         isAsk: true,
@@ -300,8 +300,8 @@ test("Life's own compaction of the main session is the one process that may run 
     resume: "sess-1",
   };
   const main = { ...agent, isMainSession: true };
-  const ask = await claudeQueryOptionsOf(main, opts);
-  const compact = await claudeQueryOptionsOf(main, {
+  const ask = await readClaudeQueryOptions(main, opts);
+  const compact = await readClaudeQueryOptions(main, {
     ...opts,
     isCompact: true,
   });
@@ -369,13 +369,13 @@ test("Claude compacts an idle session as `/compact` alone, then lets its process
   );
 });
 
-test("claudeQueryOptionsOf isolates a second Life and forwards loopback replay proxy only in frozen copy", async () => {
+test("readClaudeQueryOptions isolates a second Life and forwards loopback replay proxy only in frozen copy", async () => {
   const wasNow = process.env.LIFE_NOW;
   const wasBase = process.env.ANTHROPIC_BASE_URL;
   try {
     process.env.LIFE_NOW = "2026-11-10T09:00:00Z";
     process.env.ANTHROPIC_BASE_URL = "http://127.0.0.1:9999";
-    const opts = await claudeQueryOptionsOf(agent, {
+    const opts = await readClaudeQueryOptions(agent, {
       isOwn: false,
       program: "/usr/local/bin/claude",
       ref: "sess-2",

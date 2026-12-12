@@ -23,8 +23,8 @@ import { AgentChange } from "../../records/registered-agent";
 import { writeRuntimeBlocks } from "../moves/agent-moves";
 import { movedLinesOf } from "../moves/moved-lines";
 import {
+  readRunnableAgent,
   returnFromFallbacks,
-  runnableAgentOf,
   runtimeFor,
   startBlockOf,
   switchAgentRuntime,
@@ -209,7 +209,7 @@ test("a runtime that can't run: a start goes on pi; an agent with no session tak
     return d.runtimes[r]?.block() ?? Promise.resolve(undefined);
   };
   const a = agentOf(d.db, fresh);
-  expect(a && (await runnableAgentOf(d, a, block))).toMatchObject({
+  expect(a && (await readRunnableAgent(d, a, block))).toMatchObject({
     model: null,
     runtime: "pi",
   });
@@ -217,11 +217,11 @@ test("a runtime that can't run: a start goes on pi; an agent with no session tak
   // Already on pi: nothing asked again.
   const after = agentOf(d.db, fresh);
   asked.length = 0;
-  expect(after && (await runnableAgentOf(d, after, block))).toBe(after);
+  expect(after && (await readRunnableAgent(d, after, block))).toBe(after);
   expect(asked).toEqual([]);
   // A session can't change runtime: it stays, blocked.
   const k = agentOf(d.db, kept);
-  expect(k && (await runnableAgentOf(d, k))).toBe(k);
+  expect(k && (await readRunnableAgent(d, k))).toBe(k);
   // pi can't run either: nothing gained, it stays, and a start says both.
   pi.blocked = "pi needs OPENROUTER_API_KEY";
   const { id: other } = insertAgent(d.db, {
@@ -229,7 +229,7 @@ test("a runtime that can't run: a start goes on pi; an agent with no session tak
     runtime: "claude",
   });
   const o = agentOf(d.db, other);
-  expect(o && (await runnableAgentOf(d, o))).toBe(o);
+  expect(o && (await readRunnableAgent(d, o))).toBe(o);
   // runtime-fallback-waits-for-move (#1314): his switch committed, its first turn not begun: never re-pointed mid-move.
   pi.blocked = undefined;
   const { id: moving } = insertAgent(d.db, {
@@ -244,7 +244,7 @@ test("a runtime that can't run: a start goes on pi; an agent with no session tak
     "insert into agent_change (ask, applied_at) values ('ask_move', '2026-12-06T10:00:00Z')"
   );
   const m = agentOf(d.db, moving);
-  expect(m && (await runnableAgentOf(d, m, block))).toBe(m);
+  expect(m && (await readRunnableAgent(d, m, block))).toBe(m);
   pi.blocked = "pi needs OPENROUTER_API_KEY";
   expect(await startBlockOf(d, { runtime: "claude" })).toBe(
     "claude is not signed in; pi: pi needs OPENROUTER_API_KEY"
@@ -261,7 +261,7 @@ test("an agent on pi by the fallback goes back home once its runtime runs, betwe
   claude.blocked = "claude is not signed in";
   const { id } = insertAgent(d.db, { brief: "a fallback", runtime: "claude" });
   const a = agentOf(d.db, id);
-  await (a && runnableAgentOf(d, a));
+  await (a && readRunnableAgent(d, a));
   expect(runtimeFallbackOf(d.db, id)).toBe("claude");
   // Its pi session, idle between turns.
   seeding(d.db).run("update agent set session = 'ses_pi' where id = ?", [id]);
@@ -303,7 +303,7 @@ test("fallback-keeps-model: an agent on his chosen model falls back to pi and co
     [id]
   );
   const a = agentOf(d.db, id);
-  expect(await (a && runnableAgentOf(d, a))).toMatchObject({
+  expect(await (a && readRunnableAgent(d, a))).toMatchObject({
     effort: null,
     model: null,
     runtime: "pi",
@@ -331,7 +331,7 @@ test("fallback-return-carries-delta: the first turn back home is told pi's sessi
   const { id } = insertAgent(d.db, { brief: "a trip home", runtime: "claude" });
   openAssignment(d, id, { openedBy: "owner" });
   const a = agentOf(d.db, id);
-  await (a && runnableAgentOf(d, a));
+  await (a && readRunnableAgent(d, a));
   seeding(d.db).run("update agent set session = 'ses_trip' where id = ?", [id]);
   seeding(d.db).run(
     "insert into session (agent_id, runtime, ref, link, started_at) values (?, 'pi', 'ses_trip', '', ?)",
@@ -477,7 +477,7 @@ describe("codex parity", () => {
     expect(await startBlockOf(d, { runtime: "codex" })).toBe(codex.blocked);
     const { id } = insertAgent(d.db, { brief: "a task", runtime: "codex" });
     const fresh = agentOf(d.db, id);
-    expect(fresh && (await runnableAgentOf(d, fresh))).toMatchObject({
+    expect(fresh && (await readRunnableAgent(d, fresh))).toMatchObject({
       runtime: "codex",
     });
     expect(agentOf(d.db, id)?.runtime).toBe("codex");
