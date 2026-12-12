@@ -113,6 +113,12 @@ Understand Anything’s understand-diff for focused impact, understand for incre
 or full analysis and understand-domain for flows. No custom graph writer, classifier
 or spec merger. Life only joins evidence links to changed paths and records review progress.
 
+**D20 · 2026-12-13 · Gemini audit accepted.** Use a private standalone clone, a durable
+per-commit record and bounded nightly review. Share the evidence reader. Recognize changes
+already amended and deduplicate open suggestions. Separate weekly native analysis because
+over 30 structural changes trigger full analysis. See [operations](../openspec/maintenance.md)
+for retry, review limits and trial criteria. No custom graph or live checkout writes.
+
 ## Earlier enforcement proposal (deferred, not pilot instructions)
 
 **Success.** Every supported PR and direct push to main gets an assessment of its net effect.
@@ -204,7 +210,7 @@ Never turn accidental behavior into a requirement. Keep regrouping separate. No 
 ## Open questions
 
 The trial determines which warnings are useful and whether structural errors are ready to block.
-Scheduled drift review, new E2E checks and release policy remain separate milestones.
+New E2E checks and release policy remain separate milestones.
 
 ## Milestones
 
@@ -220,14 +226,8 @@ Scheduled drift review, new E2E checks and release policy remain separate milest
 - [x] **Publish (D03).** Replace the provisional inventory with agreed OpenSpec scenarios.
       Link stable identifiers to source and test evidence. Rebuild the graphs from a clean checkout
       and check that a person can find a capability, its paths, restrictions and verification status.
-- [ ] **Maintain (D16–D17).** Assess each PR and direct change against affected journeys.
-      A refactor can move evidence alone. A bug fix restores the existing promise and adds a
-      regression case. A changed promise updates the smallest affected scenario. Add a journey
-      only for a distinct outcome. Record removals explicitly. Review the assessment with the diff.
-      Validate identifiers, references and specs locally. Check that a no-impact change produces
-      no catalog edits and a changed rule reaches every affected view without duplicate journeys.
-- [ ] **Check drift (D18).** Trial nightly review of changed areas and weekly deeper
-      reconciliation. Report discrepancies with evidence. Never let a periodic job reorganize the map.
+- [x] **Maintain (D16–D17).** Join first-parent changes to evidence on both revisions.
+- [ ] **Check drift (D18–D20).** Activate nightly advisory assessment and separate native refresh.
 - [ ] **Choose pilot checks (D05).** Prioritize high-consequence and common journeys.
       Measure duration and first-attempt failures before requiring a release pass. Recheck the
       nightly Mac job and release gate. The initial inspection found no loaded nightly job and
@@ -271,4 +271,8 @@ Discovery and reconciliation are complete for the documented scope at `118a861c3
 and 64 provisional requirements have primary assignments in the map of 60 journeys. See
 [the comparison](../docs/research/2026-12-12-product-discovery/comparison.md) and
 [verification gaps](../docs/research/2026-12-12-product-discovery/guides.md). Device verification,
-automation and pilot checks remain open.
+pilot checks and enforcement remain open.
+
+The 32-commit replay from `553a60e7a` to `d51155a3e` selected 15 changes for review,
+including five without direct evidence matches. Two had catalog edits. The report took
+1.5 seconds locally excluding model review. These are routing counts, not accuracy results.

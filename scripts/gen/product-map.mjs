@@ -1,9 +1,9 @@
 // Only the optional OpenSpec reader writes HTML. Understand Anything owns both graphs.
 import { execFile } from "node:child_process";
 import { access, mkdir, readdir, readFile, writeFile } from "node:fs/promises";
-import { dirname, relative, resolve } from "node:path";
 import { stdout as output } from "node:process";
 import { promisify } from "node:util";
+import { evidenceOf } from "./product-evidence.ts";
 
 const read = (path) => readFile(path, "utf8");
 const exists = async (path) => {
@@ -40,13 +40,6 @@ for (const line of lines) {
   routes.set(key, steps);
 }
 const targets = new Map();
-const links = (row, file) =>
-  Array.from(row.matchAll(/\]\((?<url>[^)]+)\)/gu), ([, href]) => {
-    const path = relative(".", resolve(dirname(file), href.split("#")[0]));
-    requireMap(!path.startsWith(".."), `${file} → ${href}`);
-    targets.set(path, `${file} → ${href}`);
-    return path;
-  });
 const slugs = [
   "access",
   "capture",
@@ -71,18 +64,12 @@ const catalogs = await Promise.all(
 for (const { slug, spec, side, specText, notesText } of catalogs) {
   const [intro, ...requirements] = specText.split(/^### Requirement: /mu);
   const [, name] = intro.match(/^# (?<name>.+) Specification/mu);
-  const notes = new Map();
+  const notes = evidenceOf(notesText, side);
   const rows = [];
-  const blocks = notesText.split(/^## /mu).slice(1);
-  for (const block of blocks) {
-    const [id] = block.split("\n");
-    requireMap(!notes.has(id), `${side} ${id}`);
-    notes.set(id, block);
-  }
   for (const block of requirements) {
     const [head, ...cases] = block.trim().split(/^#### Scenario: /mu);
     const [, id, title] = head.match(/^(?<id>LIFE-J\d{3}) (?<title>.+)/u) ?? [];
-    const note = notes.get(id);
+    const { note, sources, tests, targets: paths } = notes.get(id) ?? {};
     requireMap(
       typeof note === "string" &&
         note.split("\n")[2] === title &&
@@ -109,9 +96,9 @@ for (const { slug, spec, side, specText, notesText } of catalogs) {
         label.startsWith("Limit · "),
       ];
     });
-    links(note, side);
-    const sources = links(note.match(/^Evidence: .+$/mu)?.[0] ?? "", side);
-    const tests = links(note.match(/^Related tests: .+$/mu)?.[0] ?? "", side);
+    for (const path of paths) {
+      targets.set(path, `${side} → ${path}`);
+    }
     requireMap(sources.length, `${id} has no source`);
     const methods =
       note.match(/^iOS examples: (?<names>.+)$/mu)?.[1].match(/test\w+/gu) ??

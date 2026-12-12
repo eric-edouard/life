@@ -51,4 +51,4 @@ on a file assignment.
 
 A related test may check just one condition. A dated run applies only to the files and revision named. The [discovery record](../docs/research/2026-12-12-product-discovery/index.md) explains what was examined and [what still needs verification](../docs/research/2026-12-12-product-discovery/guides.md).
 
-Keep the same ID when a file moves. Update the affected evidence link. When behavior changes, update the relevant scenario. Run `openspec validate --specs --strict` and rebuild the map. Refresh is manual.
+Keep the same ID when a file moves. Update the affected evidence link. When behavior changes, update the relevant scenario. Run `openspec validate --specs --strict` and rebuild the map. See [map maintenance](maintenance.md) for the advisory pilot and the separate native refresh.
