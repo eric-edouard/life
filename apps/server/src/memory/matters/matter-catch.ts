@@ -21,10 +21,10 @@ import type { Resolve } from "../units/units";
 import { isFrozen } from "../units/units";
 import {
   chatItemOf,
-  chunkCharsOfMatters,
   chunksOf,
   forgetWrittenBeforeStale,
   MAX_REJECTED_TRIES,
+  readChunkChars,
   screenChunk,
   screenChunks,
 } from "./matter-arrival";
@@ -97,14 +97,16 @@ export async function catchUpOnRule(
   const voiceItems = voice.flatMap((b) =>
     (spoken.get(b.unit.id) ?? []).map((l) => chatItemOf(b, l, people, l.ref))
   );
-  const chars = chunkCharsOfMatters(
-    readOpenMatters(deletionsNow(), file, opts.indexFile),
-    matterRulesNow(now)
+  const items = [...chatItems, ...voiceItems].sort((a, b) =>
+    b.at.localeCompare(a.at)
   );
-  const all = chunksOf(
-    [...chatItems, ...voiceItems].toSorted((a, b) => b.at.localeCompare(a.at)),
-    chars
-  );
+  const all =
+    items.length > 0
+      ? chunksOf(
+          items,
+          readChunkChars(file, matterRulesNow(now), opts.indexFile)
+        )
+      : [];
   const chunks = all.slice(0, MAX_CATCH_CHUNKS);
   let unseen = 0;
   const screenUntilSeen = async (chunk: MatterBatchItem[]) => {

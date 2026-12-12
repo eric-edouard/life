@@ -18,6 +18,10 @@ import {
 } from "../corrections/status-folds";
 import { episodesWhere, readBy } from "../episodes/read-episodes";
 import { OWNER } from "../identity/read-truth";
+import {
+  readEpisodesForUnits,
+  readStepObservations,
+} from "../index/memory-reads";
 import { matterOverridesNow } from "../ledger/instructions";
 import { readLedger } from "../ledger/read-ledger";
 import { observationsNow } from "../observations/observations-now";
@@ -26,8 +30,9 @@ import {
   READ_AGAIN,
   succeedsOf,
 } from "../observations/re-read-succession";
+import { peopleReadsOf } from "../people/people-reads";
 import { readPeopleStamp } from "../people/people-stamp";
-import type { People } from "../people/read-people";
+import type { People, Shown } from "../people/read-people";
 import { parseRef } from "../refs/refs";
 import {
   EPISODES,
@@ -43,7 +48,12 @@ import { isAgentReport, isMailerHandle, UNKNOWN } from "../units/units";
 import type { GateMatter, MatterOverrides } from "./matter-delivery";
 import { matterGateOf, withOverridesOf } from "./matter-delivery";
 import { isClosingMatter, isOpenMatter } from "./matter-events";
-import { readUnmergedMatters, resolveMatterPeople } from "./matter-index-reads";
+import {
+  readMatterById,
+  readStepHolders,
+  readUnmergedMatters,
+  resolveMatterPeople,
+} from "./matter-index-reads";
 import type {
   FoundMatter,
   MatterReading,
@@ -85,6 +95,18 @@ export async function readMatterRecords(people: People) {
     episodesWhere(() => true),
     observationsNow(people),
   ]);
+  return { ...recordsOf(people, episodes, now, readLedger()), stamp };
+}
+
+const recordsOf = (
+  people: People,
+  episodes: Awaited<ReturnType<typeof episodesWhere>>,
+  now: Awaited<ReturnType<typeof observationsNow>>,
+  ledger: ReturnType<typeof readLedger>
+): Omit<MatterRecords, "observations"> & {
+  episodes: typeof episodes;
+  observations: ReturnType<typeof succeedsOf<Shown>>;
+} => {
   const { statusInputs } = now;
   const observations = succeedsOf(
     now.observations,
@@ -92,7 +114,6 @@ export async function readMatterRecords(people: People) {
       READ_AGAIN.includes(observationStatusOf(o, statusInputs).state)
     )
   );
-  const ledger = readLedger();
   const atOf = new Map<string, string>([
     ...episodes.map((e): [string, string] => [e.id, episodeAt(e)]),
     ...observations.map((o): [string, string] => [o.id, o.at]),
@@ -127,10 +148,49 @@ export async function readMatterRecords(people: People) {
     observations,
     refOf: people.refOf,
     retired,
-    stamp,
     todoItems: [...todoItemsOf(ledger).values()],
   };
-}
+};
+
+/** Only the stored lines that can hold this thread, projected by the same rules as the whole book. */
+export const readThreadBook = async (
+  id: string,
+  people: People,
+  today: string
+): Promise<
+  { book: MatterView[]; records: ReturnType<typeof recordsOf> } | undefined
+> => {
+  const ledger = readLedger();
+  const reader = peopleReadsOf(people);
+  const holders = async (): Promise<MatterNow[]> => {
+    if (id.startsWith("matter_")) {
+      const row = readMatterById(id);
+      return row && row.mergedInto === undefined ? [row] : [];
+    }
+    const linked = ledger.find((a) => a.id === id)?.instruction?.ref;
+    const refs = linked ? [id, linked] : [id];
+    const { all } = await readStepObservations(refs, reader);
+    return readStepHolders([...refs, ...all.flatMap((o) => [o.id, o.unit])]);
+  };
+  const stored = await holders();
+  if (stored.length === 0) {
+    return undefined;
+  }
+  const refs = stored.flatMap((m) => m.steps.map(stepRefOf));
+  const records = recordsOf(
+    people,
+    readEpisodesForUnits({ unitIds: refs }, people.corrections),
+    await readStepObservations(refs, reader),
+    ledger
+  );
+  const book = matterBookOf(
+    stored.map((m) => resolveMatterPeople(m, people.refOf)),
+    records,
+    today,
+    matterOverridesNow(clock())
+  );
+  return { book, records };
+};
 
 /** Whether no file `readMatterRecords` reads changed since `records` were read (their `stamp`): a correction, ledger line, pin or episode written since means a read again. */
 export const isMatterRecordsCurrent = (records: { stamp: string }) =>

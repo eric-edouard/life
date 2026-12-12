@@ -70,6 +70,34 @@ export const readOpenMatters = (
 ): MatterNow[] =>
   readMattersWhere("status in ('open', 'closing')", d, file, [], index, busyMs);
 
+/** Merge two ordered index ranges so the limit stops both scans in log order. */
+export const ARRIVAL_PREFIX = `select matter_json as raw_json, position from matters where status = 'open'
+union all select matter_json, position from matters where status = 'closing'
+order by position limit ?`;
+
+export const readArrivalPrefix = (
+  limit: number,
+  d: Deletions,
+  file: string,
+  index = indexFileOf(file)
+): MatterNow[] =>
+  syncAndRead(d, file, index, (db) =>
+    rawRowsOf<MatterNow>(db, ARRIVAL_PREFIX, limit)
+  ) ?? [];
+
+/** Superset of step holders. Projection resolves which steps still stand and breaks ties. */
+export const readStepHolders = (
+  refs: readonly string[],
+  d = deletionsNow(),
+  file = MATTER_LOG
+): MatterNow[] =>
+  readMattersWhere(
+    "id in (select id from matter_matches where key in (select value from json_each(?))) and status != 'merged'",
+    d,
+    file,
+    [JSON.stringify(refs.map((r) => `ref:${r}`))]
+  );
+
 /** The log's non-merged matters (open, closing, and closed), ordered by position, through the matter index. Without a log, none. */
 export const readUnmergedMatters = (
   d: Deletions = deletionsNow(),

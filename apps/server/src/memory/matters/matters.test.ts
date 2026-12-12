@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, test } from "bun:test";
+import { afterEach, describe, expect, it, test } from "bun:test";
 import { rmSync } from "node:fs";
 import { appendJsonl } from "../../core/jsonl";
 import { Correction } from "../../records/correction";
@@ -11,14 +11,20 @@ import {
 } from "../../test-data/test-matters";
 import { readCorrections } from "../corrections/corrections";
 import { OWNER } from "../identity/read-truth";
+import { readPeople } from "../people/read-people";
 import { CORRECTIONS, MATTER_LOG } from "../store/memory-paths";
 import { matterGateOf, sourceVersionsOfMatter } from "./matter-delivery";
 import { projectMatterLog } from "./matter-events";
 import type { MatterRecords, MatterStepNow } from "./matter-steps";
-import { isRunning, matterEndOf } from "./matter-steps";
+import { isRunning, matterEndOf, matterOfSteps } from "./matter-steps";
 import { threadPlanOf } from "./matter-thread";
 import { appendMatterEvent } from "./matter-writer";
-import { liveMatterBook, matterBookOf, matterGatesOf } from "./matters";
+import {
+  liveMatterBook,
+  matterBookOf,
+  matterGatesOf,
+  readThreadBook,
+} from "./matters";
 
 const baseRecords = (): MatterRecords => ({
   episodeOf: new Map(),
@@ -584,4 +590,55 @@ test("closed-matters-invalid-date: a closed matter with nothing to date it has n
   });
   expect(end).toEqual({ outcome: "done" });
   expect(() => new Date(end?.at ?? 0).toISOString()).not.toThrow();
+});
+
+describe("matters-bounded-passes", () => {
+  const seedThreads = (): string[] => {
+    const { at } = BASE_SOURCE;
+    const shared = "entry_111111111111";
+    const ids = [
+      "matter_aaaaaaaaaaaa",
+      "matter_bbbbbbbbbbbb",
+      "matter_cccccccccccc",
+    ];
+    for (const [i, matterId] of ids.entries()) {
+      const primary = { at, ref: i === 2 ? "entry_222222222222" : shared };
+      appendMatterEvent({
+        at,
+        by: "owner",
+        goal: "Follow up",
+        kind: "opened",
+        matterId,
+        origin: "ask",
+        people: [],
+        primary,
+        projects: [],
+      });
+      if (i === 0) {
+        appendMatterEvent({
+          at,
+          by: "owner",
+          kind: "revised",
+          matterId,
+          refs: [BASE_SOURCE],
+          title: "Two sources",
+        });
+      }
+    }
+    return ids;
+  };
+  it("thread lookup projects just the holders and prefers the one with fewer steps", async () => {
+    const ids = seedThreads();
+    const shared = "entry_111111111111";
+    const people = await readPeople();
+    const read = (id: string): ReturnType<typeof readThreadBook> =>
+      readThreadBook(id, people, "2026-12-02");
+    const held = await read(shared);
+    expect(held?.book.map((m) => m.id)).toStrictEqual(ids.slice(0, 2));
+    expect(matterOfSteps(held?.book ?? [], [shared])?.id).toBe(ids[1]);
+    expect(
+      (await read("matter_cccccccccccc"))?.book.map((m) => m.id)
+    ).toStrictEqual(ids.slice(2));
+    expect(await read("matter_dddddddddddd")).toBeUndefined();
+  });
 });

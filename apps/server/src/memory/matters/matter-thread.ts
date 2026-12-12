@@ -1,3 +1,4 @@
+import { daysBefore } from "../../core/clock";
 import { newestDays } from "../../core/lists";
 import { redact } from "../../core/redact";
 import { SourceName } from "../../core/source-name";
@@ -8,6 +9,7 @@ import type { SourceEvent } from "../../records/source";
 import { eventKey } from "../../records/source";
 import { readAppointments } from "../appointments/appointments";
 import type { Party } from "../identity/party";
+import { readEpisodesOverlapping } from "../index/memory-reads";
 import type { People } from "../people/read-people";
 import { readPeople } from "../people/read-people";
 import { paymentWordsOf, placedOn } from "../reads/payments";
@@ -20,7 +22,7 @@ import { asData } from "../units/unit-lines";
 import { speakerOf, textOf } from "../units/units";
 import type { MatterStepNow } from "./matter-steps";
 import { episodeAt, matterOfSteps } from "./matter-steps";
-import { readMatterBookAndRecords } from "./matters";
+import { readThreadBook } from "./matters";
 
 // A matter's thread (`<matter id>/thread`, a read part `fetch` opens, as data): its steps as the lines they cite, in
 // time order, a page of whole days at a time. A message belongs to a matter only when one of its facts cites it
@@ -221,7 +223,7 @@ function messageLineOf(
 /** The payments of a page's moments, in one read over their days: each placed in its smallest episode (`placedOn`), kept when that is one of the moments; none while payments are off or unreadable. */
 async function paymentLinesOf(
   moments: readonly Episode[],
-  episodes: Episode[]
+  people: People
 ): Promise<ThreadLine[]> {
   const days = moments
     .flatMap((m) => [m.start ?? m.day, m.end ?? m.start ?? m.day])
@@ -233,6 +235,10 @@ async function paymentLinesOf(
     return [];
   }
   const ids = new Set(moments.map((m) => m.id));
+  const episodes = readEpisodesOverlapping(
+    { from: daysBefore(from, 1), to: daysBefore(to, -1) },
+    people.corrections
+  );
   const { list } = await placedOn(from, to, episodes, () =>
     Promise.resolve([])
   );
@@ -286,11 +292,12 @@ function lineOf(p: Planned, people: People): ThreadLine {
  */
 export async function readMatterThread(id: string, before?: string) {
   const people = await readPeople();
-  const { book, records } = await readMatterBookAndRecords(people, dayNow());
-  const matter = matterOfSteps(book, [id]);
-  if (!matter) {
+  const found = await readThreadBook(id, people, dayNow());
+  const matter = found && matterOfSteps(found.book, [id]);
+  if (!(found && matter)) {
     return asData([`(no matter ${id})`]);
   }
+  const { records } = found;
   const observations = new Map(records.observations.map((o) => [o.id, o]));
   const episodes = new Map(records.episodes.map((e) => [e.id, e]));
   const plan = threadPlanOf(
@@ -308,7 +315,7 @@ export async function readMatterThread(id: string, before?: string) {
   const page = taken.toReversed();
   const payments = await paymentLinesOf(
     page.flatMap((p) => (p.kind === "moment" ? [p.episode] : [])),
-    records.episodes
+    people
   );
   return {
     matter: matter.id,

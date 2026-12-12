@@ -60,6 +60,7 @@ import {
   readObservationsForSubjects,
   readObservationsInRange,
   readRecentEpisodesForPeople,
+  readStepObservations,
 } from "./memory-reads";
 import {
   readUnitQuoteDaysIndexed,
@@ -399,6 +400,16 @@ test("h2-deleted-at-read and observations-by-ids-parity: narrow episode, observa
     expect(
       (await readObservationsByIds([o1.id], peopleReadsOf(people))).observations
     ).toEqual(wholeObs.observations.filter((o) => o.id === o1.id));
+
+    // Thread steps need every sibling reading of the same source, including older readings of a different unit.
+    expect(
+      (await readStepObservations([o1.id], peopleReadsOf(people))).all.map(
+        (o) => o.id
+      )
+    ).toStrictEqual([o1.id, o2.id, o3.id]);
+    expect(
+      (await readStepObservations([u1.id], peopleReadsOf(people))).observations
+    ).toStrictEqual(wholeObs.observations);
 
     // Ledger readers
     expect(readLedgerNearDay("2031-07-05")).toEqual([l1]);

@@ -79,11 +79,12 @@ test("a matter's thread: the lines its facts cite, its moments with their paymen
   const payments = await import("../../memory/reads/payments");
   const who = await import("../../memory/people/read-people");
   const spies = [
-    spyOn(matters, "readMatterBookAndRecords").mockResolvedValue({
+    spyOn(matters, "readThreadBook").mockResolvedValue({
       book: [matter],
       records: { episodes: [episode], observations },
     } as never),
     spyOn(who, "readPeople").mockResolvedValue({
+      corrections: [],
       partyOf: madeUpPartyOf,
       resolve: (h: string) => (h === GRAN_PHONE ? "person:gran" : null),
     } as never),
