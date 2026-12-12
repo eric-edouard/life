@@ -43,7 +43,7 @@ const MODEL_STAGES: readonly Stage[] = [
     stage: "pages",
   },
   {
-    file: "memory/people/closeness.ts",
+    file: "memory/people/closeness-writer.ts",
     key: "each person's rounded counts and prompt",
     prompts: ["memory-closeness.v1"],
     rerun:
@@ -75,7 +75,7 @@ const MODEL_STAGES: readonly Stage[] = [
     stage: "project-situations",
   },
   {
-    file: "memory/people/conversation-summaries.ts",
+    file: "memory/people/conversation-summaries-writer.ts",
     key: "each conversation part's turns key and prompt",
     prompts: ["memory-conversation-summary.v2"],
     rerun:
