@@ -19,7 +19,7 @@ const MESSAGE_FILE = /^message_\d{1,4}\.json$/;
 /** A media file's name: no path in it. */
 const FILE_NAME = /^[A-Za-z0-9][\w.-]{0,200}$/;
 /** The largest chat file read (the largest seen holds 6,000 messages in 2 MB). */
-const MAX_JSON = 64 * 1024 * 1024;
+export const MAX_JSON = 64 * 1024 * 1024;
 /** How close two times are for one message seen twice with the same words (a bridge stamps its own). */
 export const SAME_WITHIN = 2000;
 /** How many message instants a chat of the archive shares with an export's chat to be the same chat. */
@@ -165,29 +165,53 @@ function messageOf(
     : undefined;
 }
 
-const chatFolder = (
-  dir: string
-): { dir: string; parts: string[] } | undefined => {
+interface ChatFolder {
+  dir: string;
+  parts: string[];
+}
+
+const chatFolder = (dir: string): ChatFolder | undefined => {
   const parts = lstatSync(dir).isDirectory()
     ? filesIn(dir).filter((f) => MESSAGE_FILE.test(f))
     : [];
   return parts.length > 0 ? { dir, parts } : undefined;
 };
 
-/** Select each chat once, from the first box holding its message parts. */
-const chatFolders = (
-  folder: string
-): Map<string, { dir: string; parts: string[] }> => {
-  const chats = new Map<string, { dir: string; parts: string[] }>();
+const readPart = (dir: string, file: string): z.infer<typeof Chat> => {
+  const path = join(dir, file);
+  if (lstatSync(path).size > MAX_JSON) {
+    throw new Error(`${basename(dir)}/${file} is too large to be a chat`);
+  }
+  return Chat.parse(JSON.parse(readFileSync(path, "utf8")));
+};
+
+const addChatFolder = (
+  chats: Map<string, ChatFolder>,
+  id: string,
+  chat: ChatFolder
+): void => {
+  const first = chats.get(id);
+  if (first) {
+    // Even an unused request must be a valid export before any archive write.
+    for (const file of chat.parts) {
+      readPart(chat.dir, file);
+    }
+    chats.delete(id);
+  }
+  chats.set(id, first ?? chat);
+};
+
+/** As in the original reverse-map-reverse: first folder's contents, last occurrence's position. */
+const chatFolders = (folder: string): Map<string, ChatFolder> => {
+  const chats = new Map<string, ChatFolder>();
   for (const box of ["inbox", "message_requests"]) {
     const root = join(folder, MESSAGES, box);
     const names = existsSync(root) ? readdirSync(root) : [];
     for (const name of names) {
       const id = CHAT_DIR.exec(name)?.groups?.id;
-      const chat =
-        id && !chats.has(id) ? chatFolder(join(root, name)) : undefined;
+      const chat = id && chatFolder(join(root, name));
       if (id && chat) {
-        chats.set(id, chat);
+        addChatFolder(chats, id, chat);
       }
     }
   }
@@ -203,11 +227,7 @@ const readExportChatParts = function* readExportChatParts(
       KINDS.map(([, kind]) => [kind, new Set(filesIn(join(dir, kind)))])
     );
     for (const file of parts) {
-      const path = join(dir, file);
-      if (lstatSync(path).size > MAX_JSON) {
-        throw new Error(`${basename(dir)}/${file} is too large to be a chat`);
-      }
-      const part = Chat.parse(JSON.parse(readFileSync(path, "utf8")));
+      const part = readPart(dir, file);
       yield {
         id,
         participants: part.participants.map((p) => decoded(p.name)),

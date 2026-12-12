@@ -18,7 +18,7 @@ import { ShapeReport, shapeOf } from "../../core/shape-report";
 import type { ExportDoor, JudgedImportPlan } from "../shared/contract";
 import type { Assistant, Conversation } from "./assistants-parse";
 import { formatOf, kept, parsedExport, pruned } from "./assistants-parse";
-import { readAssistantRecords } from "./assistants-records";
+import { PART, readAssistantRecords } from "./assistants-records";
 
 // His assistant exports as copies in his data: where they are kept, read back, and the door a new one comes in by.
 
@@ -32,9 +32,6 @@ const COPY = /^conversations(\.[0-9a-f]{12})?\.json$/;
 /** Whether an export copy is kept, from its file alone: a check that never parses an export, so it never throws. */
 export const hasExportCopy = (source: Assistant, dir = exportsDir(source)) =>
   existsSync(dir) && readdirSync(dir).some((f) => COPY.test(f));
-
-/** A file of a ChatGPT export too large for one: `conversations-000.json`, `-001`… */
-const PART = /^conversations-\d+\.json$/;
 
 /** An export folder's conversation files: its `conversations.json`, else a large ChatGPT export's parts by their number; none for anything else. */
 function exportFilesOf(folder: string) {

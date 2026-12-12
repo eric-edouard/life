@@ -7,6 +7,7 @@ import {
   symlinkSync,
   writeFileSync,
 } from "node:fs";
+import { mkdir, readdir, truncate, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { explainedOf } from "../../test-data/query-plan-fixture";
@@ -18,6 +19,7 @@ import { NETWORKS } from "../shared/networks";
 import {
   decoded,
   isInstagramExport,
+  MAX_JSON,
   readExportChatParts,
 } from "./instagram-export";
 import {
@@ -393,5 +395,56 @@ describe("capture-bounded-ingest Instagram replay", () => {
     db.close();
     expect(copyInstagramExport(folder, options).added).toBe(many + 1);
     expect(copyInstagramExport(folder, options).added).toBe(0);
+  });
+});
+
+describe("capture-export-compatibility", () => {
+  const repeated = async (): Promise<{ root: string; file: string }> => {
+    const root = anaAndBen();
+    const dir = join(
+      root,
+      "your_instagram_activity/messages/message_requests/also_10001"
+    );
+    await mkdir(dir, { recursive: true });
+    const file = join(dir, "message_1.json");
+    await writeFile(
+      file,
+      JSON.stringify({
+        messages: BEN,
+        participants: [{ name: ME }],
+        title: "Other copy",
+      })
+    );
+    return { root, file };
+  };
+  it("keeps the first folder at the last occurrence's position in the archive", async () => {
+    const { root } = await repeated();
+    const { archive, bridges } = dirs();
+    expect([...readExportChatParts(root)].map((c) => c.title)).toStrictEqual([
+      "Ben Ito",
+      "Ana López",
+    ]);
+    copyInstagramExport(root, { archive, bridges });
+    const db = openBridged("instagram", archive);
+    try {
+      expect(
+        db.query("select chat from messages order by rowid").values().flat()
+      ).toStrictEqual(["10002", "10001", "10001", "10001", "10001", "10001"]);
+    } finally {
+      db.close();
+    }
+    expect(copyInstagramExport(root, { archive, bridges }).added).toBe(0);
+  });
+  it("rejects oversized or malformed requests even when the inbox copy wins, before writing", async () => {
+    const { root, file } = await repeated();
+    const { archive, bridges } = dirs();
+    const copy = (): ReturnType<typeof copyInstagramExport> =>
+      copyInstagramExport(root, { archive, bridges });
+    const over = MAX_JSON + 1;
+    await truncate(file, over);
+    expect(copy).toThrow("too large to be a chat");
+    await writeFile(file, "{}");
+    expect(copy).toThrow();
+    expect(await readdir(archive)).toStrictEqual([]);
   });
 });

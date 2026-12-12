@@ -1,8 +1,12 @@
 import { closeSync, fstatSync, openSync } from "node:fs";
+import { basename } from "node:path";
+import { StringDecoder } from "node:string_decoder";
 import { readBytes } from "../../core/file-lines";
 import { shapeKeysOf, shapeOf } from "../../core/shape-report";
 
 // Only frame the outer array. JSON.parse still validates each complete conversation, including nested arrays.
+// Numbered files were joined with flatMap: one conversation or an array per file.
+const PART = /^conversations-\d+\.json$/;
 const BLOCK = 65_536;
 const SPACE = /^[\t\n\r ]*$/u;
 const invalid = (): never => {
@@ -16,13 +20,13 @@ const chunks = function* chunks(
   const fd = openSync(path, "r");
   try {
     const { size } = fstatSync(fd);
-    const decoder = new TextDecoder("utf-8", { fatal: true });
+    const decoder = new StringDecoder("utf8");
     for (let at = 0; at < size; at += BLOCK) {
       const bytes = readBytes(fd, at, Math.min(size, at + BLOCK));
       copy?.(bytes);
-      yield decoder.decode(bytes, { stream: true });
+      yield decoder.write(bytes);
     }
-    yield decoder.decode();
+    yield decoder.end();
   } finally {
     closeSync(fd);
   }
@@ -52,19 +56,22 @@ const advance = (frame: Frame, char: string): void => {
   }
 };
 
-type State = "start" | "first" | "next" | "separator" | "done";
+type State = "part" | "start" | "first" | "next" | "separator" | "done";
 const outside = (state: State, char: string): State => {
   if (SPACE.test(char)) {
     return state;
   }
   switch (char) {
     case "[":
-      return state === "start" ? "first" : invalid();
+      return state === "start" || state === "part" ? "first" : invalid();
     case ",":
       return state === "separator" ? "next" : invalid();
     case "]":
       return state === "first" || state === "separator" ? "done" : invalid();
     case "{":
+      if (state === "part") {
+        return "done";
+      }
       return state === "first" || state === "next" ? "separator" : invalid();
     default:
       return invalid();
@@ -118,7 +125,7 @@ const readAssistantRecords = function* readAssistantRecords(
     escaped: false,
     quoted: false,
     parts: [],
-    state: "start",
+    state: PART.test(basename(path)) ? "part" : "start",
   };
   for (const chunk of chunks(path, copy)) {
     // Keep structural diagnostics for an unexpected object without collecting an unbounded invalid export.
@@ -127,9 +134,9 @@ const readAssistantRecords = function* readAssistantRecords(
     }
     yield* recordsIn(chunk, frame);
   }
-  if (frame.state !== "done") {
+  if (frame.state !== "done" || frame.depth !== 0) {
     invalid();
   }
 };
 
-export { readAssistantRecords };
+export { PART, readAssistantRecords };
