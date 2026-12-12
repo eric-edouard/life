@@ -84,7 +84,7 @@ import Wire
         /// `-catalogScheme light` or `dark` draws the catalog in that theme, for screenshots of both; none follows the
         /// system's.
         static let scheme: ColorScheme? =
-            switch CommandLine.arguments.drop(while: { $0 != "-catalogScheme" }).dropFirst().first {
+            switch (CommandLine.arguments.drop { $0 != "-catalogScheme" }.dropFirst().first) {
             case "light": .light
             case "dark": .dark
             default: nil
@@ -235,7 +235,7 @@ import Wire
                         ], id: \.self
                     ) { json in
                         if let identity = try? JSONDecoder.json().decode(
-                            Decision.NetworkIdentity.self, from: Data(json.utf8))
+                            RequestForOwner.NetworkIdentity.self, from: Data(json.utf8))
                         {
                             NetworkIdentityRow(identity: identity)
                         }
@@ -443,7 +443,7 @@ import Wire
                     ForEach(
                         Array([DraftDelivery.notSent, .partlySent(sent: 1, of: 3)].enumerated()), id: \.offset
                     ) { _, phase in
-                        DraftBlock(decision: bubbles, delivery: phase, openChat: {})
+                        DraftBlock(decision: bubbles, delivery: phase) {}
                     }
                     // Drafts to copy: Life can't send into the chat, so each bubble (a mail's words) has its copy mark.
                     ForEach(["whatsapp", "mail"], id: \.self) { channel in
@@ -502,12 +502,12 @@ import Wire
                         .init(glyph: .note, text: "Invoice 214", action: .copy("214", label: "Copy")),
                     ])
                 },
-                Sample("CardBody") {
-                    let decision: Decision = Self.fixture(
+                Sample("RequestCard") {
+                    let decision: RequestForOwner = Self.fixture(
                         String(Self.cardJSON("whatsapp").dropLast())
                             + #","needs":[{"kind":"amount","line":"180 €","value":"180"}]}"#
                     )
-                    CardBody(decision: decision)
+                    RequestCard(decision: decision)
                 },
                 Sample("AmountBox") { AmountBox(text: "180 €", copy: "180") },
                 Sample("CopyButton") { CopyButton(text: "180", label: "Copy the amount") },
@@ -516,7 +516,7 @@ import Wire
                     QRImage(text: "catalog sample").frame(width: Metrics.payCode, height: Metrics.payCode)
                 },
                 Sample("PayCodeBox") {
-                    let decision: Decision = Self.fixture(
+                    let decision: RequestForOwner = Self.fixture(
                         String(Self.cardJSON("whatsapp").dropLast())
                             + #","needs":[{"kind":"qr","line":"Payment code","source":"Invoice 214","payload":"catalog sample"}]}"#
                     )
@@ -536,13 +536,14 @@ import Wire
                 },
                 Sample("ReadAlong") {
                     ReadAlong(
-                        source: .init(Self.fixture(#"{"text":"Sunday at ten, if that still works."}"#) as Decision.Clip)
+                        source: .init(
+                            Self.fixture(#"{"text":"Sunday at ten, if that still works."}"#) as RequestForOwner.Clip)
                     )
                     ReadAlong(
                         source: .init(
                             Self.fixture(
                                 #"{"text":"Say hi to Kit","words":[[0,300,3],[400,600,3],[700,800,3],[900,1200,4]],"audio":{"jobId":"00000000-0000-4000-8000-000000000001","start":0,"end":1.2}}"#
-                            ) as Decision.Clip)
+                            ) as RequestForOwner.Clip)
                     ).allowsHitTesting(false).disabled(true)
                 },
             ]
@@ -596,11 +597,11 @@ import Wire
         /// A made-up card carrying a draft to Lena (or Helene, for mail), as the connector sends it.
         private static func draft(
             _ channel: String, isMail: Bool = false, hasBubbles: Bool = false, isToCopy: Bool = false
-        ) -> Decision {
+        ) -> RequestForOwner {
             // The JSON is this file's own; it decodes or the catalog is wrong.
             guard
                 let decision = try? JSONDecoder.wire.decode(
-                    Decision.self,
+                    RequestForOwner.self,
                     from: Data(cardJSON(channel, isMail: isMail, hasBubbles: hasBubbles, isToCopy: isToCopy).utf8))
             else {
                 preconditionFailure("the catalog's own card does not decode")
@@ -658,7 +659,7 @@ import Wire
 
         private var settingRows: some View {
             VStack(alignment: .leading, spacing: Metrics.Spacing.xl) {
-                ForEach(Self.settingsSample) { SettingRow(setting: $0, value: $0.value, change: { _ in }) }
+                ForEach(Self.settingsSample) { SettingRow(setting: $0, value: $0.value) { _ in } }
             }
         }
 

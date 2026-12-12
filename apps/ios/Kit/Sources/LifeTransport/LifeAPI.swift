@@ -2,10 +2,8 @@ import LifeWire
 import Foundation
 import Wire
 
-/// Life's connector, typed: the one place tool names appear. Each gives the tool's JSON text, which `JSONDecoder.wire` reads into
-/// the models and `ReadCache` keeps as it came. An action gives its progress messages to `onProgress` and takes the key of his tap.
-/// The versioned reads (`VersionedRead`) take `ifNot`, the version held: Life then answers only `{version, unchanged:
-/// true}` while nothing changed.
+/// Connector operations and their wire names. Cache original JSON, decode with JSONDecoder.wire and pass ifNot on versioned reads.
+/// Actions carry the tap key and report progress through onProgress.
 public protocol LifeAPI: Sendable {
     /// The card a push names, from `target` (nil: the Life paired now).
     func readInbox(pushId: String, for target: PairingTarget) async throws -> String
@@ -44,7 +42,7 @@ public protocol LifeAPI: Sendable {
     func changeRegisteredAgent(_ change: AgentSettingChange) async throws -> String
 
     /// His answer, to the Life it was decided for (`target`) and no other.
-    func answerDecision(
+    func answerRequestForOwner(
         _ answer: AnswerRequest, answerKey: String, for target: PairingTarget,
         onProgress: @escaping @Sendable (Data) -> Void
     ) async throws -> String
@@ -88,11 +86,9 @@ public protocol LifeAPI: Sendable {
     /// One of his chat signals set for every network (`change_setting` of `messaging.<signal>`, by source), as
     /// `ChatSignalsResult`.
     func changeSetting(_ signal: ChatSignal, sources: [String: Bool]) async throws -> String
-    /// The held poll of `chat.changed` past `cursor` (nil: from now), as `ChatChangedPoll`: answered on news or after
-    /// `wait`, its read bounded by `wait` + 15 s.
+    /// Poll chat changes from cursor or now. Allow 15 seconds beyond the requested wait.
     func pollChatChanges(cursor: String?, wait: Duration) async throws -> ChatChangedPoll
-    /// His own message from a chat page asked as a typed card (`request_decision {typed}`), as `TypedCardAsked`.
-    /// One of his content-free chat acts (`act_in_chat`), as `ChatActAnswer`.
+    /// Perform one chat action without message content (`act_in_chat`).
     func actInChat(_ act: ChatAct) async throws -> String
     /// A chat voice note's words with their times (`read_voice_note_words`), as `VoiceNoteWords`.
     func readVoiceNoteWords(message: MessageRef) async throws -> VoiceNoteWords
@@ -100,11 +96,11 @@ public protocol LifeAPI: Sendable {
     func translateText(_ text: String, into: String, chat: ChatRef) async throws -> TranslatedText
     /// Life's quick suggestions for `chat` (`read_quick_suggestions`), as `QuickSuggestions`.
     func readQuickSuggestions(chat: ChatRef) async throws -> QuickSuggestions
-    /// A suggestion push's quick suggestions (`read_quick_suggestions {pushId}`), as `QuickSuggestions`, from `target`
-    /// and no other.
+    /// Read suggestions from the pairing that received the push.
     func readQuickSuggestions(pushId: String, for target: PairingTarget) async throws -> QuickSuggestions
-    /// His typed card asked (`request_decision {typed}`), for `target`: `{ref, shown}`.
-    func requestTypedCard(_ card: TypedCard, for target: PairingTarget) async throws -> TypedCardAsked
+    /// Submit the owner's message to the chosen pairing and return its reference and version.
+    func submitOwnerComposedMessage(_ card: OwnerComposedMessage, for target: PairingTarget) async throws
+        -> OwnerMessageSubmission
     /// This install's App Attest proof for its Mac's web address, or nil to ask what to prove (`POST /web-address/proof`),
     /// bound to `target`.
     func webAddressProof(_ proof: WebAddressProof.Proof?, for target: PairingTarget) async throws
@@ -210,7 +206,8 @@ public struct MCPLifeAPI: LifeAPI {
         try await client.call("change_registered_agent", change)
     }
 
-    public func answerDecision(
+    @preconcurrency
+    public func answerRequestForOwner(
         _ answer: AnswerRequest, answerKey: String, for target: PairingTarget,
         onProgress: @escaping @Sendable (Data) -> Void
     ) async throws -> String {
@@ -254,6 +251,7 @@ public struct MCPLifeAPI: LifeAPI {
             "correct_memory", MatterCorrection(correction: correction), for: target)
     }
 
+    @preconcurrency
     public func askMainSession(
         _ request: MainSessionRequest, answerKey: String?, onProgress: @escaping @Sendable (Data) -> Void
     ) async throws -> String {
@@ -283,7 +281,7 @@ public struct MCPLifeAPI: LifeAPI {
     public func readChatList(
         archived: Bool, before: String?, ifNot: String?, merged: Bool, sources: [String]?
     ) async throws -> ReadReply<ChatList> {
-        return try await ReadReply.decoded(
+        try await ReadReply.decoded(
             try await client.call(
                 "read_chat_list",
                 ChatListArguments(
@@ -304,13 +302,13 @@ public struct MCPLifeAPI: LifeAPI {
     }
 
     public func searchChatMessages(q: String, before: String?, sources: [String]?) async throws -> ChatSearch {
-        return try await decodeWire(
+        try await decodeWire(
             try await client.call("search_chat_messages", ChatSearchArguments(q: q, before: before, sources: sources)),
             as: ChatSearch.self)
     }
 
     public func readMessageVersions(message: MessageRef) async throws -> ReadReply<MessageVersions> {
-        return try await ReadReply.decoded(
+        try await ReadReply.decoded(
             try await client.call("read_message_versions", ["message": message]), parse: MessageVersions.parsed)
     }
 
@@ -323,7 +321,7 @@ public struct MCPLifeAPI: LifeAPI {
     }
 
     public func pollChatChanges(cursor: String?, wait: Duration) async throws -> ChatChangedPoll {
-        return try await decodeWire(
+        try await decodeWire(
             try await client.poll("chat.changed", cursor: cursor, wait: wait), as: ChatChangedPoll.self)
     }
 
@@ -332,18 +330,18 @@ public struct MCPLifeAPI: LifeAPI {
     }
 
     public func readVoiceNoteWords(message: MessageRef) async throws -> VoiceNoteWords {
-        return try await decodeWire(
+        try await decodeWire(
             try await client.call("read_voice_note_words", ["message": message]), as: VoiceNoteWords.self)
     }
 
     public func translateText(_ text: String, into: String, chat: ChatRef) async throws -> TranslatedText {
-        return try await decodeWire(
+        try await decodeWire(
             try await client.call("translate_text", ["chat": chat.description, "into": into, "text": text]),
             as: TranslatedText.self)
     }
 
     public func readQuickSuggestions(chat: ChatRef) async throws -> QuickSuggestions {
-        return try await decodeWire(
+        try await decodeWire(
             try await client.call("read_quick_suggestions", ["chat": chat]), as: QuickSuggestions.self)
     }
 
@@ -354,20 +352,22 @@ public struct MCPLifeAPI: LifeAPI {
     }
 
     public func readQuickSuggestions(pushId: String, for target: PairingTarget) async throws -> QuickSuggestions {
-        return try await readQuickSuggestions(pushId: pushId, for: target, timeout: nil)
+        try await readQuickSuggestions(pushId: pushId, for: target, timeout: nil)
     }
 
     public func readQuickSuggestions(
         pushId: String, for target: PairingTarget, timeout: TimeInterval?
     ) async throws -> QuickSuggestions {
-        return try await decodeWire(
+        try await decodeWire(
             try await client.call("read_quick_suggestions", ["pushId": pushId], for: target, timeout: timeout),
             as: QuickSuggestions.self)
     }
 
-    public func requestTypedCard(_ card: TypedCard, for target: PairingTarget) async throws -> TypedCardAsked {
-        return try await decodeWire(
-            try await client.call("request_decision", ["typed": card], for: target), as: TypedCardAsked.self)
+    public func submitOwnerComposedMessage(_ card: OwnerComposedMessage, for target: PairingTarget) async throws
+        -> OwnerMessageSubmission
+    {
+        try await decodeWire(
+            try await client.call("request_decision", ["typed": card], for: target), as: OwnerMessageSubmission.self)
     }
 }
 

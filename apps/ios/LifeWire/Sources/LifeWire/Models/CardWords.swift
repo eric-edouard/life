@@ -9,21 +9,21 @@ public enum CardWord: Sendable, Equatable {
     /// One sentence of Life's, `**bold**` honoured: an ending's "Nora wrote "…". Is **…** done?".
     case sentence(String)
     /// The message a guess rests on, as its chat showed it.
-    case said(Decision.Said)
+    case said(RequestForOwner.Said)
 }
 
 /// A card's needs as the body draws them, in order: the pay code and its other rows; else each link, event and paid
 /// run, then the amounts, then the other rows.
 public enum NeedPart: Sendable, Equatable {
     case payCode(PayCode, rows: [NeedRow])
-    case link(Decision.Need)
+    case link(RequestForOwner.Need)
     case event([NeedRow])
     case spend(String)
     case amount(NeedRow)
     case rows([NeedRow])
 }
 
-extension Decision {
+extension RequestForOwner {
     public var cardWords: [CardWord] {
         switch group {
         case .newMatter:

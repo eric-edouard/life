@@ -45,6 +45,11 @@
       "command": "rg -nw 'Decision' docs/glossary.md",
       "why": "Check for obsolete server request types and fields while preserving references to the Swift model.",
       "from": "https://github.com/eric-edouard/life/pull/3103"
+    },
+    {
+      "command": "rg -n 'RequestForOwner [0-9]|pressed RequestForOwner' apps/ios",
+      "why": "Check that identifier renames preserve design decision numbers and the actual labels of controls.",
+      "from": "https://github.com/eric-edouard/life/pull/3104"
     }
   ],
   "exclude": [

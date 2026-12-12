@@ -24,11 +24,11 @@ Related tests: [appointments-calendar.test.ts](../../../apps/server/src/host/out
 
 Review payments and check a possible match
 
-Evidence: [DecisionNotification.swift](../../../apps/ios/LifeWire/Sources/LifeWire/Models/DecisionNotification.swift)
+Evidence: [OwnerRequestNotification.swift](../../../apps/ios/LifeWire/Sources/LifeWire/Models/OwnerRequestNotification.swift)
 
-Related tests: [payments-read.test.ts](../../../apps/server/src/memory/reads/payments-read.test.ts), [payments.test.ts](../../../apps/server/src/memory/reads/payments.test.ts), [DecisionNotificationTests.swift](../../../apps/ios/Kit/Tests/LifeConnectorTests/DecisionNotificationTests.swift)
+Related tests: [payments-read.test.ts](../../../apps/server/src/memory/reads/payments-read.test.ts), [payments.test.ts](../../../apps/server/src/memory/reads/payments.test.ts), [OwnerRequestNotificationTests.swift](../../../apps/ios/Kit/Tests/LifeConnectorTests/OwnerRequestNotificationTests.swift)
 
-Historical run: [Related files on 118a861c3](../../../docs/research/2026-12-12-product-discovery/verification.md) · `payments-read.test.ts`, `payments.test.ts`, `DecisionNotificationTests.swift`.
+Historical run: [Related files on 118a861c3](../../../docs/research/2026-12-12-product-discovery/verification.md) · `payments-read.test.ts`, `payments.test.ts`, `OwnerRequestNotificationTests.swift`.
 
 ## LIFE-J049
 

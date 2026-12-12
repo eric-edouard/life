@@ -132,7 +132,7 @@ class ThreadModel(private val api: () -> LifeAPI?, private val keys: AnswerKeys,
         answering[ref] = Answering.Sending
         scope.launch {
             val outcome = try {
-                val failure = api.answerDecision(ref, option, key).failure
+                val failure = api.answerRequestForOwner(ref, option, key).failure
                 keys.forget(api.pairingId, ref, option)
                 failure
             } catch (e: LifeError) {
@@ -179,7 +179,7 @@ fun ThreadScreen(model: ThreadModel, isPaired: Boolean, openPairing: () -> Unit,
             items(items.reversed(), key = { it.key }) { item ->
                 when (item) {
                     is ThreadItem.Entry -> Entry(item)
-                    is ThreadItem.Ask -> AskCard(item, model.answering[item.ref]) { model.answer(item.ref, it) }
+                    is ThreadItem.OwnerRequest -> RequestCard(item, model.answering[item.ref]) { model.answer(item.ref, it) }
                 }
             }
             model.page?.opening?.greeting?.takeIf { it.isNotEmpty() }?.let { greeting ->
@@ -194,7 +194,7 @@ fun ThreadScreen(model: ThreadModel, isPaired: Boolean, openPairing: () -> Unit,
 private val ThreadItem.key: String
     get() = when (this) {
         is ThreadItem.Entry -> "entry-$id"
-        is ThreadItem.Ask -> "ask-$ref"
+        is ThreadItem.OwnerRequest -> "ask-$ref"
     }
 
 /** His words in a quiet bubble on the right; Life's answer plain on the left. */
@@ -237,7 +237,7 @@ private fun Bubble(words: String) {
  * answers, the recommended one full width. Answers that take more (a time, a name) stay on the iPhone and the Mac.
  */
 @Composable
-private fun AskCard(ask: ThreadItem.Ask, answering: ThreadModel.Answering?, answer: (String) -> Unit) {
+private fun RequestCard(ask: ThreadItem.OwnerRequest, answering: ThreadModel.Answering?, answer: (String) -> Unit) {
     val brand = Brand.current
     val card = ask.card
     Column(

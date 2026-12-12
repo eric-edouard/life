@@ -1,5 +1,5 @@
 import { z } from "zod";
-import type { DecisionGroup } from "../../core/decision-group";
+import type { RequestForOwnerGroup } from "../../core/decision-group";
 import { digest } from "../../core/hash";
 import { isoDateTime } from "../../records/fields";
 import type { StoredDraft } from "../asks/draft";
@@ -81,7 +81,7 @@ export const OwnerAnswerFields = {
 /** Whether `options` is a Later pick (`later` on any card, or `not-now` on a `your move` card), which needs no `cardVersion`. */
 export const isLaterOptions = (
   options: readonly string[],
-  group?: DecisionGroup
+  group?: RequestForOwnerGroup
 ) =>
   options.length === 1 &&
   (options[0] === "later" ||

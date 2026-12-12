@@ -5,15 +5,15 @@ import SwiftUI
 /// app's read-along clips, voice chips, network identity and person cards), `link` (the app's `LinkCard`, the
 /// notification's rows) and `bankApp` (the app's, which opens it). One order: people, the card's words (`cardWords`),
 /// its needs (`needParts`), its bank app, what a tap leads to (`needsFoot`), its plan.
-public struct CardBody<People: View, Link: View, Bank: View>: View {
-    let decision: Decision
+public struct RequestCard<People: View, Link: View, Bank: View>: View {
+    let decision: RequestForOwner
     let people: People
-    let link: (Decision.Need) -> Link
+    let link: (RequestForOwner.Need) -> Link
     let bankApp: (BankApp) -> Bank
 
     public init(
-        decision: Decision, @ViewBuilder people: () -> People,
-        @ViewBuilder link: @escaping (Decision.Need) -> Link, @ViewBuilder bankApp: @escaping (BankApp) -> Bank
+        decision: RequestForOwner, @ViewBuilder people: () -> People,
+        @ViewBuilder link: @escaping (RequestForOwner.Need) -> Link, @ViewBuilder bankApp: @escaping (BankApp) -> Bank
     ) {
         (self.decision, self.people, self.link, self.bankApp) = (decision, people(), link, bankApp)
     }
@@ -57,9 +57,9 @@ public struct CardBody<People: View, Link: View, Bank: View>: View {
     }
 }
 
-extension CardBody where People == EmptyView, Link == NeedRows, Bank == EmptyView {
+extension RequestCard where People == EmptyView, Link == NeedRows, Bank == EmptyView {
     /// The notification's body: its links as rows, no people to pick, no bank app (an extension opens no app).
-    public init(decision: Decision) {
+    public init(decision: RequestForOwner) {
         self.init(
             decision: decision, people: { EmptyView() }, link: { NeedRows(rows: $0.rows) },
             bankApp: { _ in EmptyView() })

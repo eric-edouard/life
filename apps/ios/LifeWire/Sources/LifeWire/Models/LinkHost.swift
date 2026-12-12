@@ -17,7 +17,7 @@ public enum LinkHost {
     }
 }
 
-extension Decision {
+extension RequestForOwner {
     /// The party a payment goes to, when an account need names them as its holder: a guess beside an amount to pay
     /// is never shown as the payee.
     public var namedPayee: Party? {

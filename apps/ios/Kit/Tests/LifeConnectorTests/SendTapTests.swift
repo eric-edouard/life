@@ -4,7 +4,7 @@ import Testing
 import Wire
 
 /// An agent card to Mai Okafor: a chat draft unless `draft` says otherwise.
-private func card(draft: String? = #"{"to":"Mai Okafor","text":"See you at 8"}"#) throws -> Decision {
+private func card(draft: String? = #"{"to":"Mai Okafor","text":"See you at 8"}"#) throws -> RequestForOwner {
     let options =
         #"[{"id":"send","label":"Send","outgoing":true},{"id":"dont","label":"Don't send"},"#
         + #"{"id":"later","label":"Later","role":"later"},{"id":"noted","label":"Noted"}]"#
@@ -12,7 +12,7 @@ private func card(draft: String? = #"{"to":"Mai Okafor","text":"See you at 8"}"#
         #"{"ref":"dec_1","cardVersion":"0000000000000000","group":"agent question","title":"Reply","question":"Send this?","asker":"desk","#
         + #""options":\#(options),"clips":[],"likelyPeople":[],"links":[]"#
         + (draft.map { #","draft":\#($0)"# } ?? "") + "}"
-    return try JSONDecoder.wire.decode(Decision.self, from: Data(json.utf8))
+    return try JSONDecoder.wire.decode(RequestForOwner.self, from: Data(json.utf8))
 }
 
 // Case offline-send-never-queued: a card with a chat draft is never queued; a mail draft's or a plain card's may be.

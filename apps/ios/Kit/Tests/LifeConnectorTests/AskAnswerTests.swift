@@ -64,7 +64,7 @@ private func failed(_ send: String) throws -> ActionFailure? {
             .answered(try decoded(AnswerResult.self, #"{"ref":"dec_a","kind":"answered",\#(json)}"#)), steps: [])
     }
     let needs = try decoded(
-        [Decision.Need].self, #"[{"kind":"event","line":"Fri 10:00"},{"kind":"apify","line":"Prices"}]"#)
+        [RequestForOwner.Need].self, #"[{"kind":"event","line":"Fri 10:00"},{"kind":"apify","line":"Prices"}]"#)
     #expect(
         AnswerOutcome.of(try result(#""changed":{"added":{"eventId":"e1"}}"#), option: nil, needs: needs)
             == AnswerOutcome(state: .settled, line: "In your calendar · Fri 10:00"))
@@ -86,24 +86,26 @@ private func failed(_ send: String) throws -> ActionFailure? {
 @Test func aReplacedCardIsFollowedToTheNewestOneKnown() throws {
     let closed = { (ref: String, by: String) in
         try decoded(
-            ThreadCard.self,
+            RequestThreadItem.self,
             #"{"ref":"\#(ref)","state":"outdated","isOpen":false,"decision":{"withdrawn":{"replacedBy":"\#(by)"}}}"#)
     }
     let asks = [
         "a": try closed("a", "b"), "b": try closed("b", "c"),
-        "c": try decoded(ThreadCard.self, #"{"ref":"c","state":"needs_you"}"#),
+        "c": try decoded(RequestThreadItem.self, #"{"ref":"c","state":"needs_you"}"#),
         "x": try closed("x", "y"), "y": try closed("y", "x"),
     ]
-    #expect(ThreadCard.latestRef(from: "a", ask: { asks[$0] }) == "c")
+    let lookup: (String) -> RequestThreadItem? = { asks[$0] }
+    #expect(RequestThreadItem.latestRef(from: "a", ask: lookup) == "c")
     // A card not read yet, or a loop, stops where it is.
-    #expect(ThreadCard.latestRef(from: "c", ask: { asks[$0] }) == "c")
-    #expect(ThreadCard.latestRef(from: "x", ask: { asks[$0] }) == "y")
-    #expect(ThreadCard.latestRef(from: "q", ask: { asks[$0] }) == "q")
+    #expect(RequestThreadItem.latestRef(from: "c", ask: lookup) == "c")
+    #expect(RequestThreadItem.latestRef(from: "x", ask: lookup) == "y")
+    #expect(RequestThreadItem.latestRef(from: "q", ask: lookup) == "q")
 }
 
 @Test func hisNewestChangeToADraftComesFirst() throws {
-    let cards = try decoded([Decision].self, wireText("life/ask_decision_parts.json"))
-    let redoing = try #require(cards.first { $0.isRedoing })
+    let cards = try decoded([RequestForOwner].self, wireText("life/ask_decision_parts.json"))
+    let match: RequestForOwner? = cards.first(where: \.isRedoing)
+    let redoing = try #require(match)
     let revised = try #require(cards.first { $0.revised != nil })
     #expect(redoing.change(sent: nil) == .init(words: "Shorter, please", state: .redoing))
     #expect(revised.change(sent: nil) == .init(words: "In Thai, please", state: .changed))

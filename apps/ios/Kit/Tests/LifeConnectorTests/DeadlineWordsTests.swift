@@ -7,7 +7,7 @@ private let english = Locale(identifier: "en_GB")
 /// Thursday 19 November 2026, 18:00 UTC.
 private let thursday = Date(timeIntervalSince1970: 1_795_111_200)
 
-private func decision(_ extra: String, group: String = "agent question") throws -> Decision {
+private func decision(_ extra: String, group: String = "agent question") throws -> RequestForOwner {
     let json = """
         {"ref":"c1","cardVersion":"0000000000000000","group":"\(group)","title":"t","question":"q","asker":"Codex","openingPart":"now",
          "options":[{"id":"go","label":"Go"},{"id":"stop","label":"Stop"}],"clips":[],"likelyPeople":[],"links":[],
@@ -15,7 +15,7 @@ private func decision(_ extra: String, group: String = "agent question") throws 
         """
     let decoder = JSONDecoder()
     decoder.dateDecodingStrategy = .iso8601
-    return try decoder.decode(Decision.self, from: Data(json.utf8))
+    return try decoder.decode(RequestForOwner.self, from: Data(json.utf8))
 }
 
 @Test func aDeadlineIsOneWordingEverywhere() {
@@ -54,7 +54,7 @@ private func decision(_ extra: String, group: String = "agent question") throws 
     #expect(try decision("", group: "your move").isTask)
     #expect(try !decision("").isTask)
     let fix = try JSONDecoder().decode(
-        Decision.self,
+        RequestForOwner.self,
         from: Data(
             #"{"ref":"fix:signed-out/line","cardVersion":"0000000000000000","group":"fix","title":"t","question":"q","asker":"life","options":[],"clips":[],"likelyPeople":[],"links":[]}"#
                 .utf8))

@@ -1,4 +1,4 @@
-import type { DecisionGroup } from "../../core/decision-group";
+import type { RequestForOwnerGroup } from "../../core/decision-group";
 import { LIFE_ASKER } from "../../core/life-names";
 import type { InferredPerson } from "../../records/inferred-person";
 import type { MatterNow } from "../../records/matter-event";
@@ -245,7 +245,7 @@ export const keptBy = (c: Ctx, refsOf: (l: Line) => string[]) => {
 
 export function ranked(
   c: Ctx,
-  group: Exclude<DecisionGroup, "agent question">,
+  group: Exclude<RequestForOwnerGroup, "agent question">,
   fields: Pick<RequestForOwner, "about" | "question" | "ref"> &
     Partial<RequestForOwner>,
   lines: Line[],

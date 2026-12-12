@@ -2,11 +2,9 @@ import LifeWire
 import Foundation
 import Observation
 
-/// One Messaging answer through `MessagingStore.answerSend`: his typed card (asked, then answered with Send), an answer
-/// on a card already asked (an agent's draft sent as is, a Try again), or an agent draft he changed (its edit, then
-/// Send on the copy the edit returns).
+/// Messaging submits the owner's message, answers an existing request or edits a draft and answers the returned copy.
 public enum ChatAnswer: Sendable, Equatable {
-    case typed(TypedCard)
+    case typed(OwnerComposedMessage)
     case card(AnswerRequest)
     /// An answer on a card already asked that sends nothing ("Don't send", "Later"): only Life's reach is asked, never
     /// the chat's network (pick P6: a network down mutes only what touches it).
@@ -40,16 +38,15 @@ public enum ChatAnswerEnd: Sendable, Equatable {
     }
 }
 
-/// A chat page's Sends (§5.1 "Several in a row", §10.5): the one going, then the ones he sent meanwhile, held (drawn at
-/// 60%, never asked) until the one going is `sent` (its last bubble confirmed). Any other end of it (not sent, may have
-/// gone, refused, out of reach), reach lost, or leaving the page gives every held Send back to the composer, in order,
-/// as he composed it; nothing is ever asked on its own when reach returns. A Send stopped because someone wrote is his
-/// `blocked` card: back in the composer, and Send with its draft unchanged answers it again (from the block).
+/// Hold later sends at 60% until the last bubble of the current send is confirmed.
+/// On any other outcome, lost reach or page exit, restore held messages in order. Never auto-send on reconnect.
+/// If a new message blocked an unchanged draft, Send answers the original request again.
+@preconcurrency
 @MainActor @Observable
 public final class ChatSends {
     public struct Outgoing: Identifiable, Equatable, Sendable {
         public let id: UUID
-        public var card: TypedCard
+        public var card: OwnerComposedMessage
         /// The card it answers: the typed card once asked, a stopped run's remainder after a Try again.
         public var ref: String?
         public var cardVersion: String?
@@ -106,7 +103,7 @@ public final class ChatSends {
     private let now: @Sendable () -> Date
     /// The newest message of the chat a send goes into, as the page draws it now.
     private let newest: @MainActor (ChatRef) -> MessageRef?
-    /// Hands a matter back to Life (`ThreadCards.handBackMatter`).
+    /// Hands a matter back to Life (`ThreadRequests.handBackMatter`).
     private let handBackMatter: @MainActor (String) async -> Void
     /// The cards whose message the page shows now (`sentByCard`).
     private var shownByCards: Set<String> = []
@@ -124,10 +121,8 @@ public final class ChatSends {
 
     private var isGoing: Bool { outgoing.contains { $0.phase == .going } }
 
-    /// His Send of `card`: asked now, or held behind the one going. The blocked card's draft sent unchanged (words,
-    /// translations, files, reply) answers that same card again: it counts from the block, so the message that stopped
-    /// it never stops it again.
-    public func send(_ card: TypedCard, id: UUID = UUID()) async {
+    /// Submit now or hold behind the active send. For an unchanged blocked draft, check for new messages since the block.
+    public func send(_ card: OwnerComposedMessage, id: UUID = UUID()) async {
         (refusal, movedBy, redrafting) = (nil, nil, nil)
         if let message = card.editedMessage { await edit(message, card); return }
         var one = Outgoing(id: id, card: card, phase: .held)
@@ -147,10 +142,8 @@ public final class ChatSends {
         await go(id, after: failure)
     }
 
-    /// His answer on an agent's draft card from the page (`ref`): sent as drafted, or as he changed it. Someone wrote
-    /// since: the banner names them, and Life is redrafting until `redrafted()`; a changed one's words become his own
-    /// draft in the composer (Send asks them as a new typed card, never on the edit's copy) and its matter goes back to
-    /// Life, which his sent edit had kept his (§10.5 "Thread moved").
+    /// Send the agent draft or the edited copy. If someone wrote meanwhile, show who and wait for redrafting.
+    /// Restore edited words as a new owner message and release the matter to Life (§10.5).
     public func answerDraft(_ answer: ChatAnswer, ref: String) async -> ChatAnswerEnd {
         (refusal, movedBy, redrafting) = (nil, nil, nil)
         let end = await answerSend(answer) { _, _ in }
@@ -199,7 +192,7 @@ public final class ChatSends {
 
     /// His edit of `message`: its bubble shows the new words at once, pending until it went; never held behind his
     /// Sends, never drawn as a new message. If it did not go, his words go back to the composer, editing it again.
-    private func edit(_ message: MessageRef, _ card: TypedCard) async {
+    private func edit(_ message: MessageRef, _ card: OwnerComposedMessage) async {
         edits[message] = Edit(words: card.words.first ?? "", isSent: false)
         let end = await answerSend(.typed(card)) { _, _ in }
         guard let why = end.whyNotSent else {
@@ -223,7 +216,7 @@ public final class ChatSends {
         let answer: ChatAnswer
         if let ref = outgoing[at].ref, !isLapsed(outgoing[at]) {
             answer = .card(
-                AnswerRequest(ref: ref, options: [TypedCard.send], cardVersion: outgoing[at].cardVersion)
+                AnswerRequest(ref: ref, options: [OwnerComposedMessage.send], cardVersion: outgoing[at].cardVersion)
                     .retried(after: failure.map { .failed($0, steps: []) } ?? .idle))
         } else {
             // Never asked, or past its lapse: the same words asked anew, seen up to the newest now (§5.1 "Outcomes").
@@ -233,8 +226,8 @@ public final class ChatSends {
             answer = .typed(outgoing[at].card)
         }
         let end = await answerSend(answer) { [weak self, now] ref, cardVersion in
-            guard let self, let at = self.outgoing.firstIndex(where: { $0.id == id }) else { return }
-            (self.outgoing[at].ref, self.outgoing[at].cardVersion, self.outgoing[at].askedAt) = (
+            guard let self, let at = outgoing.firstIndex(where: { $0.id == id }) else { return }
+            (outgoing[at].ref, outgoing[at].cardVersion, outgoing[at].askedAt) = (
                 ref, cardVersion, now()
             )
         }
@@ -284,7 +277,7 @@ extension ActionFailure {
     fileprivate var isWroteSince: Bool { wrote != nil && stopped == nil }
 }
 
-extension TypedCard {
+extension OwnerComposedMessage {
     /// A typed card's one outgoing option (`typedRequestOf`).
     public static let send = "send"
 }

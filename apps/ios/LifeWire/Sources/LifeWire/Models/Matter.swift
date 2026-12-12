@@ -123,7 +123,7 @@ public struct SituationPart: Decodable, Sendable, Equatable {
     public let cites: [String]
 
     /// The parts as one Markdown text, for Ask Life's renderer (`AnswerPart.parts`).
-    public static func markdown(of parts: [SituationPart]) -> String {
+    public static func markdown(of parts: [Self]) -> String {
         parts.map(\.markdown).joined(separator: "\n\n")
     }
 }
@@ -136,7 +136,7 @@ public struct Matter: Decodable, Sendable, Equatable {
     public let steps: [MatterStep]
     public let agents: [RegisteredAgent]
     /// Every open check about it, of every kind (`checksOnMatterOf`, `memory/decisions/decisions.ts`).
-    public let decisions: [Decision]
+    public let decisions: [RequestForOwner]
     /// What its agents' turns spent of his plans; nil when the desk can't be read.
     public let spending: TokenSpending?
     /// His words in its conversation, oldest first, as its worker was handed them.
@@ -299,7 +299,7 @@ public struct Matter: Decodable, Sendable, Equatable {
         situation = try container.decodeIfPresent([SituationPart].self, forKey: .situation) ?? []
         steps = try container.decode([MatterStep].self, forKey: .steps)
         agents = try container.decode([RegisteredAgent].self, forKey: .agents)
-        decisions = try container.decode([Decision].self, forKey: .decisions)
+        decisions = try container.decode([RequestForOwner].self, forKey: .decisions)
         spending = try container.decodeIfPresent(TokenSpending.self, forKey: .spending)
         told = try container.decodeIfPresent([Told].self, forKey: .told) ?? []
         // A matter the server holds no record of (one only a card names) comes without these: open, Life's, no worker.

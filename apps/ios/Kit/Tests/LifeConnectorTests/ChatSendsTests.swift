@@ -17,8 +17,9 @@ private func msg(_ n: Int) -> MessageRef { MessageRef("msg:whatsapp|whatsapp:\(b
 
 private let photo = ThreadFile(id: "up_1", name: "Photo.jpg", type: "image/jpeg")
 
-private func card(_ words: String..., files: [ThreadFile] = [], seenUpTo: MessageRef? = msg(3)) -> TypedCard {
-    TypedCard(
+private func card(_ words: String..., files: [ThreadFile] = [], seenUpTo: MessageRef? = msg(3)) -> OwnerComposedMessage
+{
+    OwnerComposedMessage(
         chat: ben, bubbles: words.map { .init(text: $0, translation: nil) }, composed: words.map { .init(words: $0) },
         files: files, seenUpTo: seenUpTo)
 }
@@ -65,7 +66,7 @@ private func notSent(_ why: String = "Not sent: WhatsApp is down", wrote: String
         for _ in 0..<20 { await Task.yield() }
     }
 
-    var typed: [TypedCard] { asked.compactMap { if case .typed(let card) = $0 { card } else { nil } } }
+    var typed: [OwnerComposedMessage] { asked.compactMap { if case .typed(let card) = $0 { card } else { nil } } }
     var cards: [AnswerRequest] { asked.compactMap { if case .card(let request) = $0 { request } else { nil } } }
 }
 
@@ -81,7 +82,8 @@ private typealias Flag = Box<Bool>
     _ entry: Entry, now: @escaping @Sendable () -> Date = { Date(timeIntervalSince1970: 0) },
     handBack: @escaping @MainActor (String) async -> Void = { _ in }
 ) -> ChatSends {
-    let sends = ChatSends(now: now, newest: { _ in msg(9) }, handBackMatter: handBack) { await entry.answer($0, $1) }
+    let answer: ChatSends.AnswerSend = { await entry.answer($0, $1) }
+    let sends = ChatSends(now: now, newest: { _ in msg(9) }, handBackMatter: handBack, answerSend: answer)
     sends.giveBack = { entry.returned.append($0) }
     return sends
 }
@@ -108,7 +110,7 @@ private typealias Flag = Box<Bool>
     #expect(sends.outgoing.isEmpty)
 }
 
-@Test @MainActor func aSendThatDoesNotGoGivesEveryHeldOneBackInOrder() async throws {
+@Test @MainActor func aSendThatDoesNotGoGivesEveryHeldOneBackInOrder() async {
     let entry = Entry()
     let sends = sends(entry)
     let first = Task { await sends.send(card("One", "Two", "Three")) }
@@ -251,7 +253,8 @@ private typealias Flag = Box<Bool>
 @Test @MainActor func pastItsLapseTheBlockedWordsAreAskedAnewSeenUpToTheNewest() async throws {
     let entry = Entry()
     let clock = Box(Date(timeIntervalSince1970: 0))
-    let sends = sends(entry, now: { clock.value })
+    let now: @Sendable () -> Date = { clock.value }
+    let sends = sends(entry, now: now)
     let first = Task { await sends.send(card("On my way")) }
     while entry.asked.isEmpty { await Task.yield() }
     await entry.end(.answered(ref: "dec_1", notSent("Not sent: Mai wrote since", wrote: "Mai")))
@@ -267,7 +270,7 @@ private typealias Flag = Box<Bool>
 
 /// An agent's draft blocked by a new message: the banner names who wrote and Life is redrafting until a newer draft or
 /// a suggestion lands; his next Send ends it too.
-@Test @MainActor func aBlockedAgentDraftIsRedraftedUntilANewOneLands() async throws {
+@Test @MainActor func aBlockedAgentDraftIsRedraftedUntilANewOneLands() async {
     let entry = Entry()
     let sends = sends(entry)
     let answer = Task {
@@ -288,7 +291,8 @@ private typealias Flag = Box<Bool>
 @Test @MainActor func aChangedAgentDraftBlockedBecomesHisDraftAndReleasesItsMatter() async throws {
     let entry = Entry()
     let handedBack = Box<[String]>([])
-    let sends = sends(entry, handBack: { handedBack.value.append($0) })
+    let handBack: @MainActor (String) async -> Void = { handedBack.value.append($0) }
+    let sends = sends(entry, handBack: handBack)
     let slot = Box(ComposerStore<String>.Slot())
     slot.value.text = "hey"
     (slot.value.seenUpTo, slot.value.fromSuggestion) = (msg(3), "sug_1")
@@ -303,7 +307,7 @@ private typealias Flag = Box<Bool>
     #expect(sends.redrafting == "dec_a")
     #expect(handedBack.value == ["mat_1"])
     #expect(slot.value.bubbles.map(\.words) == ["Hello Ben", "hey"])
-    let mine = try #require(slot.value.typedCard(into: ben, isTranslated: false, files: [], newest: msg(9)))
+    let mine = try #require(slot.value.ownerComposedMessage(into: ben, isTranslated: false, files: [], newest: msg(9)))
     #expect(mine.seenUpTo == msg(9))
     #expect(mine.fromSuggestion == nil)
     let again = Task { await sends.send(mine) }
@@ -339,7 +343,8 @@ private typealias Flag = Box<Bool>
 @Test @MainActor func anEditChangesItsOwnBubbleNeverANewOne() async throws {
     let entry = Entry()
     let sends = sends(entry)
-    let edit = TypedCard.edit(msg(2), in: ben, to: "Hello", translation: nil, composed: [.init(words: "Hello")])
+    let edit = OwnerComposedMessage.edit(
+        msg(2), in: ben, to: "Hello", translation: nil, composed: [.init(words: "Hello")])
     let going = Task { await sends.send(edit) }
     while entry.asked.isEmpty { await Task.yield() }
     #expect(sends.outgoing.isEmpty)
@@ -390,7 +395,7 @@ private typealias Flag = Box<Bool>
 // MARK: The one Messaging answer entry
 
 @MainActor private func messaging(_ life: FakeLife, outOfReach: Flag) async -> MessagingStore {
-    let store = MessagingStore(api: life, generation: PairingGeneration(), now: { Date(timeIntervalSince1970: 0) })
+    let store = MessagingStore(api: life, generation: PairingGeneration()) { Date(timeIntervalSince1970: 0) }
     store.pairedLife = { PairedLife(origin: lifeA, generation: 0) }
     store.isOutOfReach = { outOfReach.value }
     await store.page(page).open()
@@ -468,7 +473,7 @@ private typealias Flag = Box<Bool>
     let end = await store.answerSend(.typed(card("Hi")), in: page) { ref, _ in told = ref }
     #expect(told == "dec_000000000001")
     let askedCard = try JSONDecoder.wire.decode(
-        TypedCardAsked.self, from: Data(wireText("life/request_decision_typed.json").utf8))
+        OwnerMessageSubmission.self, from: Data(wireText("life/request_decision_typed.json").utf8))
     #expect(
         answered.value == [
             AnswerRequest(ref: "dec_000000000001", options: ["send"], cardVersion: askedCard.cardVersion)
@@ -484,7 +489,7 @@ private typealias Flag = Box<Bool>
 
 /// Case `edit-as-is-answers-returned-ref` (the entry's half): an agent draft he changed is edited once, then Send
 /// answers the copy the edit returned.
-@Test @MainActor func aChangedAgentDraftAnswersTheCopy() async throws {
+@Test @MainActor func aChangedAgentDraftAnswersTheCopy() async {
     let life = FakeLife()
     let store = await messaging(life, outOfReach: Flag(false))
     let answered = Box<[AnswerRequest]>([])
@@ -510,7 +515,7 @@ private typealias Flag = Box<Bool>
     slot.text = "On my way"
     slot.bubbles[0].translated = "กำลังไป"
     slot.bubbles[0].translatedFrom = "On my way"
-    let one = try #require(slot.typedCard(into: ben, isTranslated: true, files: [], newest: msg(3)))
+    let one = try #require(slot.ownerComposedMessage(into: ben, isTranslated: true, files: [], newest: msg(3)))
     #expect(one.draft.text == "กำลังไป")
     #expect(one.draft.translation == "On my way")
     #expect(one.draft.bubbles == nil)
@@ -520,7 +525,7 @@ private typealias Flag = Box<Bool>
     var picked = ComposerStore<String>.Slot()
     picked.bubbles = [.init(words: "Parfait"), .init(words: "à 8h alors")]
     (picked.seenUpTo, picked.fromSuggestion) = (msg(2), "sug_1")
-    let two = try #require(picked.typedCard(into: ben, isTranslated: false, files: [], newest: msg(3)))
+    let two = try #require(picked.ownerComposedMessage(into: ben, isTranslated: false, files: [], newest: msg(3)))
     #expect(two.draft.bubbles == ["Parfait", "à 8h alors"])
     #expect(two.draft.text == nil)
     #expect(two.seenUpTo == msg(2))
@@ -530,7 +535,7 @@ private typealias Flag = Box<Bool>
 
     // Editing his words mutes Send until translated again.
     slot.text = "On my way now"
-    #expect(slot.typedCard(into: ben, isTranslated: true, files: [], newest: nil) == nil)
+    #expect(slot.ownerComposedMessage(into: ben, isTranslated: true, files: [], newest: nil) == nil)
 
     var later = ComposerStore<String>.Slot()
     later.text = "Also"
@@ -549,19 +554,20 @@ private typealias Flag = Box<Bool>
     ]
     slot.bubbles[0].isReworded = true
     slot.target = .reply(msg(2))
-    let sent = try #require(slot.typedCard(into: ben, isTranslated: true, files: [photo], newest: msg(3)))
+    let sent = try #require(slot.ownerComposedMessage(into: ben, isTranslated: true, files: [photo], newest: msg(3)))
     #expect(sent.draft.translation == "Going now")
     var back = ComposerStore<String>.Slot()
     back.giveBack([sent.returned], file: \.id)
     #expect(back.bubbles == slot.bubbles)
     #expect(back.attachments == ["up_1"])
     #expect(back.target == .reply(msg(2)))
-    let again = try #require(back.typedCard(into: ben, isTranslated: true, files: [photo], newest: msg(9)))
+    let again = try #require(back.ownerComposedMessage(into: ben, isTranslated: true, files: [photo], newest: msg(9)))
     #expect(again.draft == sent.draft)
 
     var photoOnly = ComposerStore<String>.Slot()
     photoOnly.attachments = ["up_1"]
-    let alone = try #require(photoOnly.typedCard(into: ben, isTranslated: false, files: [photo], newest: msg(3)))
+    let alone = try #require(
+        photoOnly.ownerComposedMessage(into: ben, isTranslated: false, files: [photo], newest: msg(3)))
     var given = ComposerStore<String>.Slot()
     given.giveBack([alone.returned], file: \.id)
     #expect(given.bubbles.isEmpty)
@@ -680,7 +686,7 @@ private typealias Flag = Box<Bool>
     #expect(try decoded(QuickSuggestions.self, "read_quick_suggestions_none").why == "No reply needed")
     #expect(try decoded(QuickSuggestions.self, "read_quick_suggestions_gone").state == .gone)
     #expect(try decoded(TranslatedText.self, "translate_text").text == "ส่งให้แล้วนะครับ")
-    #expect(try decoded(TypedCardAsked.self, "request_decision_typed").ref == "dec_000000000001")
+    #expect(try decoded(OwnerMessageSubmission.self, "request_decision_typed").ref == "dec_000000000001")
     #expect(try decoded(ChatActAnswer.self, "act_in_chat_done").done == true)
     #expect(try decoded(ChatActAnswer.self, "act_in_chat_skipped").skipped != nil)
     #expect(try decoded(ChatActAnswer.self, "act_in_chat_unsure").unsure != nil)
@@ -693,7 +699,7 @@ private typealias Flag = Box<Bool>
     var slot = ComposerStore<String>.Slot()
     slot.target = .reply(msg(2))
     slot.text = "Yes"
-    let card = try #require(slot.typedCard(into: ben, isTranslated: false, files: [], newest: msg(3)))
+    let card = try #require(slot.ownerComposedMessage(into: ben, isTranslated: false, files: [], newest: msg(3)))
     let json = String(decoding: try JSONEncoder().encode(card), as: UTF8.self)
     #expect(json.contains(#""onMessage":"whatsapp:33600000001@s.whatsapp.net\/2""#))
     #expect(card.returned.target == .reply(msg(2)))
@@ -702,7 +708,7 @@ private typealias Flag = Box<Bool>
 /// Regression case `typed-card-files-only-no-text`: a Send of files alone carries no `text`, which Life refuses empty.
 @Test func aFilesOnlySendCarriesNoText() throws {
     let slot = ComposerStore<String>.Slot()
-    let card = try #require(slot.typedCard(into: ben, isTranslated: false, files: [photo], newest: msg(3)))
+    let card = try #require(slot.ownerComposedMessage(into: ben, isTranslated: false, files: [photo], newest: msg(3)))
     let draft =
         try #require(
             try JSONSerialization.jsonObject(with: JSONEncoder().encode(card)) as? [String: Any])["draft"]

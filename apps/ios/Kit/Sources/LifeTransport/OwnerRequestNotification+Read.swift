@@ -1,10 +1,9 @@
 import LifeWire
 import Foundation
 
-extension DecisionNotification {
-    /// The card a notification names, preserving whether a miss was an authoritative absence (`.notFound`), an offline/
-    /// unreachable transport (`.unreachable`), or a connector failure (`.failed`). Rejects an explicitly mismatched
-    /// `(life, client)` stamp before any network read so a re-pair to the same Mac never answers an old notification.
+extension OwnerRequestNotification {
+    /// Reject mismatched pairing stamps before reading. Distinguish authoritative absence, offline transport and failure.
+    @preconcurrency
     public static func lookup(
         pushId: String, kept: String?, life: String?, client: String? = nil,
         pairedWith paired: PairingTarget?,
@@ -35,11 +34,12 @@ extension DecisionNotification {
 
     /// The card a notification names, as the Life paired now has it (`lookup`): nil when absent, mismatched, or unread.
     /// The one door to a notification's card: opening it, and every answer from it, Send included.
+    @preconcurrency
     public static func card(
         pushId: String, kept: String?, life: String?, client: String? = nil,
         pairedWith paired: PairingTarget?,
         readPush: @Sendable (PairingTarget) async throws -> String
-    ) async -> Decision? {
+    ) async -> RequestForOwner? {
         if case .found(let decision) = await lookup(
             pushId: pushId, kept: kept, life: life, client: client, pairedWith: paired, readPush: readPush)
         {
@@ -48,13 +48,11 @@ extension DecisionNotification {
         return nil
     }
 
-    /// The service extension's read of a push's card: from the Life paired when the push arrived (`paired`) and no other
-    /// (`readPush` reads at the `PairingTarget` it is given), so the origin it keeps with the card (`lifeKey`) is the
-    /// read's own. Its `badge` is the same read's: no push carries a count any more (`apps/push-relay/push.ts`), so the
-    /// notification's is the one Life's inbox gives.
+    /// Read only from the pairing at arrival. Use that read's origin and inbox badge. Pushes carry no count.
+    @preconcurrency
     public static func read(
         pushId: String, pairedWith paired: PairingTarget?, readPush: @Sendable (PairingTarget) async throws -> String
-    ) async -> (card: DecisionNotification, life: URL, badge: Int?)? {
+    ) async -> (card: OwnerRequestNotification, life: URL, badge: Int?)? {
         guard let paired, let inbox = try? await readPush(paired),
             let card = of(pushId: pushId, inbox: inbox)
         else { return nil }

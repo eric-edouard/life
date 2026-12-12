@@ -6,9 +6,9 @@ import SwiftUI
 /// (`Sending…` / `Confirming…`, then `✓ Sent` / `✓ Done`), Later's time picker, and Undo. Every pill is an option's id;
 /// the screen answers it.
 struct AskActionsSection: View {
-    let ask: ThreadCard
+    let ask: RequestThreadItem
     /// The card as Life has it, else as it was when he answered.
-    let decision: Decision?
+    let decision: RequestForOwner?
     let action: ActionState<ActionProof>
     let tapped: String?
     /// His words for an answer that takes them: until he writes some, that answer waits.
@@ -33,10 +33,10 @@ struct AskActionsSection: View {
     @State private var ticked: Set<String>?
 
     /// Done's id on a multi-select card: its tap sends what he ticked.
-    static let donePicks = DecisionNotification.Pill.donePicks
+    static let donePicks = OwnerRequestNotification.Pill.donePicks
 
     /// The id of a contacts card's "Yes": its guess of who it is.
-    static let guess = DecisionNotification.Pill.guess
+    static let guess = OwnerRequestNotification.Pill.guess
 
     private var isSend: Bool { decision?.options.first { $0.id == tapped }?.outgoing == true }
     /// His tap acts once outside Life (sends, adds an event, starts a run): a failure that may have done it is never
@@ -92,7 +92,7 @@ struct AskActionsSection: View {
     }
 
     /// What he ticked on a multi-select card: his own ticks, else the recommended one; once answered, his answer.
-    private func ticked(_ decision: Decision) -> Set<String> {
+    private func ticked(_ decision: RequestForOwner) -> Set<String> {
         if let answered = ask.closed?.answer?.options, !ask.isAnswerable { return Set(answered) }
         // The recommended one comes ticked only when it is a row he can untick (never the plain no or a hidden one).
         let rows = AskLook(decision: decision).answers.filter { $0.plainNo != true }.map(\.id)
@@ -100,7 +100,7 @@ struct AskActionsSection: View {
     }
 
     /// A multi-select card's options, each ticked or not by his tap, one to a line, before Done.
-    @ViewBuilder private func toggles(_ decision: Decision, look: AskLook) -> some View {
+    @ViewBuilder private func toggles(_ decision: RequestForOwner, look: AskLook) -> some View {
         let on = ticked(decision)
         let isLocked = !ask.isAnswerable || action.isRunning || isConfirmed
         VStack(spacing: Metrics.Spacing.s) {
@@ -124,7 +124,7 @@ struct AskActionsSection: View {
     }
 
     /// An option's words on its pill: once his tap on it failed, what became of it.
-    private func label(_ option: Decision.Option, look: AskLook) -> String {
+    private func label(_ option: RequestForOwner.Option, look: AskLook) -> String {
         guard !isConfirmed, let failure, option.id == tapped else { return look.label(option) }
         guard isOnce else { return PhoneCopy.tryAgain }
         return failure.mayHaveHappened ? GlanceCopy.mayHaveGone : GlanceCopy.notSent
@@ -139,7 +139,7 @@ struct AskActionsSection: View {
         }
     }
 
-    @ViewBuilder private func pills(_ decision: Decision) -> some View {
+    @ViewBuilder private func pills(_ decision: RequestForOwner) -> some View {
         let look = AskLook(decision: decision)
         if decision.isMultiSelect { toggles(decision, look: look) }
         let options = decision.isMultiSelect ? look.answers.filter { $0.plainNo == true } : look.answers

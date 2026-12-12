@@ -4,8 +4,8 @@ import Testing
 import Wire
 
 /// A draft as the card carries it, from its JSON fields.
-private func draft(_ fields: String) throws -> Decision.Draft {
-    try JSONDecoder.wire.decode(Decision.Draft.self, from: Data(#"{"to":"Halden house",\#(fields)}"#.utf8))
+private func draft(_ fields: String) throws -> RequestForOwner.Draft {
+    try JSONDecoder.wire.decode(RequestForOwner.Draft.self, from: Data(#"{"to":"Halden house",\#(fields)}"#.utf8))
 }
 
 private func message(_ who: String, _ text: String, at: String = "2026-11-12T09:00:00.000Z") -> String {
@@ -135,7 +135,7 @@ private var utc: Calendar {
         #"{"ref":"guess_1","cardVersion":"0000000000000000","group":"guessed person","title":"Who","question":"Who?","asker":"life","options":[],"#
         + #""clips":[],"likelyPeople":[],"links":[]}"#
     let card = try JSONDecoder.wire.decode(
-        Decision.self,
+        RequestForOwner.self,
         from: Data(
             (#"{"ref":"dec_mail","cardVersion":"0000000000000000","group":"agent question","title":"Lease","question":"Send this to Helene?","asker":"desk","#
                 + #""options":[],"clips":[],"likelyPeople":[],"links":[],"confirm":[\#(guess)],"draft":{"to":"Helene","#
@@ -153,7 +153,7 @@ private var utc: Calendar {
 @Test func aCardThatReplacesAnOlderDraftSaysWhich() throws {
     let card = { (replaces: String) in
         try JSONDecoder.wire.decode(
-            Decision.self,
+            RequestForOwner.self,
             from: Data(
                 (#"{"ref":"dec_2","cardVersion":"0000000000000000","group":"agent question","title":"Reply","question":"Send this?","asker":"desk","#
                     + #""options":[],"clips":[],"likelyPeople":[],"links":[],"replaces":\#(replaces),"#
@@ -170,14 +170,14 @@ private var utc: Calendar {
           {"at":"2026-11-13T08:00:00.000Z","timeZone":"Europe/Paris","sender":{"kind":"person","name":"Kim","ref":"person:kim"}},
           {"at":"2026-11-13T18:00:00.000Z","timeZone":"Asia/Bangkok","sender":{"kind":"person","name":"Kim","ref":"person:kim"}}]}
         """#
-    let lines = try JSONDecoder.wire.decode(Decision.Draft.self, from: Data(recent.utf8)).chatLines(
+    let lines = try JSONDecoder.wire.decode(RequestForOwner.Draft.self, from: Data(recent.utf8)).chatLines(
         calendar: utc)
     #expect(lines.map(\.timeZone) == ["Asia/Bangkok", "Europe/Paris", "Asia/Bangkok"])
     #expect(lines.map { $0.newDay != nil } == [false, false, true])
 }
 
 @Test func mailSheetStripsSubjectPrefixAndKeepsRicherBodyTextWhileKeepingTimestamp() throws {
-    // 1. Apple Mail `Re: Devis` subject line + distinct resolved sender display name (`Helene` vs raw address).
+    // Apple Mail `Re: Devis` subject line + distinct resolved sender display name (`Helene` vs raw address).
     let raw = #"""
         {"ref":"dec_mail_quote","cardVersion":"0000000000000000","group":"decision","title":"Devis","question":"Send reply?","asker":"desk",
          "options":[],"clips":[],"likelyPeople":[],"links":[],
@@ -186,14 +186,14 @@ private var utc: Calendar {
            "recent":[{"at":"2026-12-06T09:15:00.000Z","timeZone":"Europe/Paris",
              "sender":{"kind":"person","name":"Helene","ref":"person:helene"},"text":"First line of quote"}]}}
         """#
-    let card = try JSONDecoder.wire.decode(Decision.self, from: Data(raw.utf8))
+    let card = try JSONDecoder.wire.decode(RequestForOwner.self, from: Data(raw.utf8))
     let sheet = try #require(card.mailSheet)
     #expect(sheet.thread?.sender == "Helene")
     #expect(sheet.thread?.text == "First line of quote\nSecond line with terms")
     #expect(sheet.thread?.at != nil)
     #expect(sheet.thread?.timeZone == "Europe/Paris")
 
-    // 2. Quote clipped at 300 UTF-16 units inside `Re: ` + a 320-char subject (ending on a space at unit 300) falls back to `recent`.
+    // Quote clipped at 300 UTF-16 units inside `Re: ` + a 320-char subject (ending on a space at unit 300) falls back to `recent`.
     let longSubject = String(repeating: "Quarterly contract renewal update ", count: 10)  // 340 chars
     let clippedQuote = String(("Re: " + longSubject).prefix(299)) + " "  // 300 UTF-16 units, 299 after trim
     let clippedSubjectRaw = #"""
@@ -204,42 +204,45 @@ private var utc: Calendar {
            "recent":[{"at":"2026-12-06T09:15:00.000Z","timeZone":"Europe/Paris",
              "sender":{"kind":"person","name":"Helene","ref":"person:helene"},"text":"Hi, please confirm the revised delivery schedule for Tuesday."}]}}
         """#
-    let clippedCard = try JSONDecoder.wire.decode(Decision.self, from: Data(clippedSubjectRaw.utf8))
+    let clippedCard = try JSONDecoder.wire.decode(RequestForOwner.self, from: Data(clippedSubjectRaw.utf8))
     let clippedSheet = try #require(clippedCard.mailSheet)
     #expect(clippedSheet.thread?.sender == "Helene")
     #expect(clippedSheet.thread?.text == "Hi, please confirm the revised delivery schedule for Tuesday.")
 
-    // 3. Legacy body-only quote mentioning the subject word mid-sentence is preserved intact.
+}
+
+@Test internal func mailSheetPreservesBodyTextAndRemovesRepeatedGmailSubjects() throws {
+    // Legacy body-only quote mentioning the subject word mid-sentence is preserved intact.
     let legacyRaw = #"""
         {"ref":"dec_mail_legacy","cardVersion":"0000000000000000","group":"decision","title":"Lease","question":"Send reply?","asker":"desk",
          "options":[],"clips":[],"likelyPeople":[],"links":[],
          "draft":{"to":"helene@example.test","channel":"mail","from":"me@example.test","subject":"Re: lease","text":"Signed.",
            "quoted":{"sender":"helene@example.test","subject":"lease","text":"The lease terms are acceptable."}}}
         """#
-    let legacyCard = try JSONDecoder.wire.decode(Decision.self, from: Data(legacyRaw.utf8))
+    let legacyCard = try JSONDecoder.wire.decode(RequestForOwner.self, from: Data(legacyRaw.utf8))
     let legacySheet = try #require(legacyCard.mailSheet)
     #expect(legacySheet.thread?.sender == "helene@example.test")
     #expect(legacySheet.thread?.text == "The lease terms are acceptable.")
 
-    // 4. Gmail reply with `Re:` in both `quoted.subject` and `quoted.text` strips the repeated subject line.
+    // Gmail reply with `Re:` in both `quoted.subject` and `quoted.text` strips the repeated subject line.
     let gmailRaw = #"""
         {"ref":"dec_mail_gmail","cardVersion":"0000000000000000","group":"decision","title":"Invoice","question":"Send reply?","asker":"desk",
          "options":[],"clips":[],"likelyPeople":[],"links":[],
          "draft":{"to":"helene@example.test","channel":"gmail","from":"me@example.test","subject":"Re: The invoice","text":"Thanks.",
            "quoted":{"sender":"helene@example.test","subject":"Re: The invoice","text":"Re: The invoice\nDone."}}}
         """#
-    let gmailCard = try JSONDecoder.wire.decode(Decision.self, from: Data(gmailRaw.utf8))
+    let gmailCard = try JSONDecoder.wire.decode(RequestForOwner.self, from: Data(gmailRaw.utf8))
     let gmailSheet = try #require(gmailCard.mailSheet)
     #expect(gmailSheet.thread?.text == "Done.")
 
-    // 5. Short legacy reply that is a prefix of the subject (under 300 UTF-16 units) is preserved intact.
+    // Short legacy reply that is a prefix of the subject (under 300 UTF-16 units) is preserved intact.
     let shortReplyRaw = #"""
         {"ref":"dec_mail_short","cardVersion":"0000000000000000","group":"decision","title":"Budget","question":"Send reply?","asker":"desk",
          "options":[],"clips":[],"likelyPeople":[],"links":[],
          "draft":{"to":"helene@example.test","channel":"mail","from":"me@example.test","subject":"Re: Approved budget","text":"Great.",
            "quoted":{"sender":"helene@example.test","subject":"Approved budget","text":"Approved"}}}
         """#
-    let shortReplyCard = try JSONDecoder.wire.decode(Decision.self, from: Data(shortReplyRaw.utf8))
+    let shortReplyCard = try JSONDecoder.wire.decode(RequestForOwner.self, from: Data(shortReplyRaw.utf8))
     let shortReplySheet = try #require(shortReplyCard.mailSheet)
     #expect(shortReplySheet.thread?.text == "Approved")
 }

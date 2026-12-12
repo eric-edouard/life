@@ -42,11 +42,11 @@ Historical run: [Related files on 118a861c3](../../../docs/research/2026-12-12-p
 
 Open or act on an alert under the right pairing
 
-Evidence: [DecisionNotification+Read.swift](../../../apps/ios/Kit/Sources/LifeTransport/DecisionNotification+Read.swift), [NotificationService.swift](../../../apps/ios/NotificationService/NotificationService.swift), [NotificationRoute.swift](../../../apps/ios/LifeWire/Sources/LifeWire/Models/NotificationRoute.swift)
+Evidence: [OwnerRequestNotification+Read.swift](../../../apps/ios/Kit/Sources/LifeTransport/OwnerRequestNotification+Read.swift), [NotificationService.swift](../../../apps/ios/NotificationService/NotificationService.swift), [NotificationRoute.swift](../../../apps/ios/LifeWire/Sources/LifeWire/Models/NotificationRoute.swift)
 
-Related tests: [DecisionNotificationPairingTests.swift](../../../apps/ios/Kit/Tests/LifeConnectorTests/DecisionNotificationPairingTests.swift), [NotificationRouteTests.swift](../../../apps/ios/Kit/Tests/LifeConnectorTests/NotificationRouteTests.swift), [DecisionNotificationTests.swift](../../../apps/ios/Kit/Tests/LifeConnectorTests/DecisionNotificationTests.swift)
+Related tests: [OwnerRequestNotificationPairingTests.swift](../../../apps/ios/Kit/Tests/LifeConnectorTests/OwnerRequestNotificationPairingTests.swift), [NotificationRouteTests.swift](../../../apps/ios/Kit/Tests/LifeConnectorTests/NotificationRouteTests.swift), [OwnerRequestNotificationTests.swift](../../../apps/ios/Kit/Tests/LifeConnectorTests/OwnerRequestNotificationTests.swift)
 
-Historical run: [Related files on 118a861c3](../../../docs/research/2026-12-12-product-discovery/verification.md) · `DecisionNotificationPairingTests.swift`, `NotificationRouteTests.swift`, `DecisionNotificationTests.swift`.
+Historical run: [Related files on 118a861c3](../../../docs/research/2026-12-12-product-discovery/verification.md) · `OwnerRequestNotificationPairingTests.swift`, `NotificationRouteTests.swift`, `OwnerRequestNotificationTests.swift`.
 
 Case notes: [Reconciliation](../../../docs/research/2026-12-12-product-discovery/reconciliation.md#life-j005).
 
@@ -64,7 +64,7 @@ Case notes: [Reconciliation](../../../docs/research/2026-12-12-product-discovery
 
 Recover a queued answer after losing connectivity
 
-Evidence: [ThreadCards.swift](../../../apps/ios/Kit/Sources/LifeThreadState/Thread/ThreadCards.swift), [LifeStore+Actions.swift](../../../apps/ios/Life/Connector/LifeStore+Actions.swift)
+Evidence: [ThreadRequests.swift](../../../apps/ios/Kit/Sources/LifeThreadState/Thread/ThreadRequests.swift), [LifeStore+Actions.swift](../../../apps/ios/Life/Connector/LifeStore+Actions.swift)
 
 Related tests: [Flows.swift](../../../apps/ios/LifeE2E/Flows.swift), [LifeActionsTests.swift](../../../apps/ios/Kit/Tests/LifeConnectorTests/LifeActionsTests.swift)
 

@@ -27,7 +27,7 @@ const fixtures = dir(WIRE)
 const kit = ["Kit", "LifeWire"]
   .map((folder) => text(`apps/ios/${folder}/Sources`, ".swift"))
   .join("\n");
-// A draft field counts only on a card's draft (a `draft` with a `to`) and in Kit's `Decision.Draft`: a chat page's
+// A draft field counts only on a card's draft (a `draft` with a `to`) and in Kit's `RequestForOwner.Draft`: a chat page's
 // draft and a chat's takes share key names (`onMessage`, `mentions`) without being a card's draft.
 const cardDraftKeys = new Set<string>();
 const walk = (v: unknown): void => {
@@ -51,7 +51,7 @@ for (const file of dir(WIRE)) {
 const kitCardDraft =
   /public struct Draft: [^\n]*\n([\s\S]*?)\n {4}\}\n/.exec(
     readFileSync(
-      "apps/ios/LifeWire/Sources/LifeWire/Models/Decision.swift",
+      "apps/ios/LifeWire/Sources/LifeWire/Models/RequestForOwner.swift",
       "utf8"
     )
   )?.[1] ?? "";

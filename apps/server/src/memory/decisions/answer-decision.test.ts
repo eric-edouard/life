@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, expect, spyOn, test } from "bun:test";
 import { rmSync } from "node:fs";
 import { clock, DAY } from "../../core/clock";
-import type { DecisionGroup } from "../../core/decision-group";
+import type { RequestForOwnerGroup } from "../../core/decision-group";
 import type { NamingQueueItem } from "../../sources/voice-server/voice-server-speakers";
 import { readCorrections } from "../corrections/corrections";
 import { readMatterLog } from "../matters/matter-events";
@@ -24,7 +24,11 @@ const voiceSpeakers: typeof import("../../sources/voice-server/voice-server-spea
   await import("../../sources/voice-server/voice-server-speakers");
 const readPeopleModule = await import("../people/read-people");
 const VER = "0000000000000000";
-const requestOf = (ref: string, group: DecisionGroup, about: string[] = []) =>
+const requestOf = (
+  ref: string,
+  group: RequestForOwnerGroup,
+  about: string[] = []
+) =>
   ({
     about,
     cardVersion: VER,

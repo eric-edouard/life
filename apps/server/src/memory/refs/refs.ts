@@ -1,5 +1,5 @@
 import { DAY } from "../../core/clock";
-import type { DecisionGroup } from "../../core/decision-group";
+import type { RequestForOwnerGroup } from "../../core/decision-group";
 import { SourceName } from "../../core/source-name";
 import { AppointmentId } from "../../records/appointment";
 import {
@@ -225,7 +225,7 @@ export const shownCardOf = <
   O extends Parameters<typeof answerIconOf>[0] & { id: string; label: string },
   C extends {
     context: string | null;
-    group?: DecisionGroup | null;
+    group?: RequestForOwnerGroup | null;
     plan?: unknown;
     draft?: { chat?: string; to?: string } | null;
     options: readonly O[];
@@ -269,7 +269,7 @@ export function deepLinkOf(ref: string): string | null {
 /**
  * Full `life://open?kind=decision&ref=…` deep link for any inbox ask/card ref (`dec_…`, `fix:…`, `move:…`, `obs_…`,
  * `person:inf_…`, `matter_…` new-matter card): stamps `kind=decision` so the phone always routes it to `.ask` even on
- * a cold launch before `ThreadCards` has loaded. Pure.
+ * a cold launch before `ThreadRequests` has loaded. Pure.
  */
 export function askDeepLinkOf(ref: string): string {
   return `life://open?${new URLSearchParams({ kind: "decision", ref }).toString()}`;

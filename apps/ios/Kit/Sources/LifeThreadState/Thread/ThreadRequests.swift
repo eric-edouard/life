@@ -5,11 +5,10 @@ import LifeWire
 import Foundation
 import Observation
 
-/// The thread's asks as the phone holds them (Life's read, a tapped push's card, the ones he answered as he left them)
-/// and his part in them: his answers kept while Life is out of reach, the ask he is naming, the draft he is editing.
-/// The phone's state alone: `LifeStore` reads Life and sends his answers; another pairing starts it over.
+/// Phone state for thread requests, tapped pushes, pending answers, naming and draft edits. Reset on pairing change.
+@preconcurrency
 @MainActor @Observable
-public final class ThreadCards {
+public final class ThreadRequests {
     /// The newest page of his thread, of which only the asks are read here (the entries are `LifeThread`'s).
     public var resolutions: [UUID: CardViewResolution] = [:]
     public let readStore: ReadStore<ThreadRead>
@@ -27,9 +26,7 @@ public final class ThreadCards {
     /// The Ask pages mounted now and what the field may target on each.
     private var openedAsks = OpenedCards()
 
-    /// The ref of the top Ask page: of `pages` (the door's Ask pages, oldest first), the newest one mounted. `nil`
-    /// while it is still loading, or once it settled or its card closed, so the covered card underneath or a closed
-    /// card is never targeted.
+    /// Only the top mounted Ask page can be targeted. While loading or after closing it hides every page beneath it.
     public func openRef(onTop pages: [UUID]) -> String? {
         pages.last { openedAsks[$0] != nil }.flatMap(openedAsk(for:))
     }
@@ -56,7 +53,7 @@ public final class ThreadCards {
     /// The resolved ref for a specific mounted Ask presentation `id`, or `nil` once settled, withdrawn, or closed.
     public func openedAsk(for id: UUID) -> String? {
         guard let page = openedAsks[id], !page.isSettled, let ref = page.ref else { return nil }
-        if page.isCard && isClosedCard(ref) { return nil }
+        if page.isCard, isClosedCard(ref) { return nil }
         return ref
     }
 
@@ -72,9 +69,7 @@ public final class ThreadCards {
         if page.isSettled { return true }
         return page.isCard && (page.ref.map(isClosedCard) ?? false)
     }
-    /// The thread's ask rows on screen now (an ask's ref, the row's own id: one ask may show twice), the latest seen
-    /// last: their refs go with his words so Life knows which card he means. Not observed: rows set it while he
-    /// scrolls, and nothing draws from it.
+    /// Visible rows, newest last. Distinct row IDs allow repeated refs. Only outgoing context uses this scroll state.
     @ObservationIgnored private var shownRows: [(ref: String, row: UUID)] = []
     /// The ask being named, a voice or his "Someone else…" (the Ask Life field is where he types or says the name), and
     /// the words typed so far.
@@ -82,10 +77,8 @@ public final class ThreadCards {
     public var namingWords = ""
     /// The voice he named last: the line above the next one ("Clara Hart: named · Undo").
     public private(set) var namedVoice: NamedVoice?
-    /// The drafts he is changing, by card ref, each in one field (Life's, or a chat page's): by hand (opening holds its
-    /// matter so Life stops redrafting; leaving it unchanged hands it back; sending replaces the card with his exact
-    /// words, every bubble he changed in one `answer_decision` `edit`), or by saying what to change (`revise`: the card's agent redoes it in place).
-    /// One edit per card wherever it shows, and at most one per field.
+    /// One edit per request and per field. Hand edits hold the matter until release or replacement of all changed bubbles.
+    /// The agent handles revision requests in place.
     public private(set) var draftEdits: [String: OpenDraftEdit] = [:]
 
     /// One draft edit as it is open.
@@ -155,11 +148,11 @@ public final class ThreadCards {
     private var pushedCards = PushedCards()
     /// The asks he answered, as he left them: Life's own decisions leave its read once answered, and a row keeps its place
     /// settled, like an agent's card Life still lists.
-    private var answeredAsks: [String: ThreadCard] = [:]
+    private var answeredAsks: [String: RequestThreadItem] = [:]
     /// Each matter page's checks the thread's read doesn't list, as the page's newest read has them, by matter id: its
     /// ending check and a hidden your-move card. The thread stays the one owner of the decisions it lists. Only
     /// `askOnAMatter` reads them.
-    private var matterChecks: [String: [ThreadCard]] = [:]
+    private var matterChecks: [String: [RequestThreadItem]] = [:]
     private var isFlushing = false
     /// Bumped by `startOver`: work begun under an earlier pairing (a flush, an answer's settling) touches nothing after.
     public private(set) var pairing = 0
@@ -210,19 +203,20 @@ public final class ThreadCards {
 
     /// The ask `ref`: as he left it once Life took his answer (shown at once, before Life's next read says so), else as
     /// the newest read has it, else a tapped push's.
-    public func ask(_ ref: String) -> ThreadCard? {
+    public func ask(_ ref: String) -> RequestThreadItem? {
         answeredAsks[ref] ?? read.value?.ask(ref) ?? pushedCards.cards.first { $0.ref == ref }
     }
 
     /// `ask(ref)`, else a check a matter page's newest read holds (`keep(matterChecks:of:)`): for the matter page and
     /// the Ask page opened from it only. Routing keeps `ask`, so a matter id still opens its matter.
-    public func askOnAMatter(_ ref: String) -> ThreadCard? {
+    public func askOnAMatter(_ ref: String) -> RequestThreadItem? {
         ask(ref) ?? matterChecks.values.lazy.flatMap(\.self).first { $0.ref == ref }
     }
 
     /// The checks `matter`'s newest read lists and the thread's doesn't, in place of those its last read did.
-    public func keep(matterChecks decisions: [Decision], of matter: String) {
-        matterChecks[matter] = decisions.filter { read.value?.ask($0.ref) == nil }.map(ThreadCard.init(decision:))
+    public func keep(matterChecks decisions: [RequestForOwner], of matter: String) {
+        matterChecks[matter] = decisions.filter { read.value?.ask($0.ref) == nil }.map(
+            RequestThreadItem.init(decision:))
     }
 
     /// Only the checks of the matter pages `kept` (`LifeStore.matters`) stay.
@@ -231,10 +225,10 @@ public final class ThreadCards {
     }
 
     /// The newest card standing in for `ref` (a hand-edit or a redraft replaced it), or `ref` itself.
-    public func latestRef(from ref: String) -> String { ThreadCard.latestRef(from: ref, ask: ask) }
+    public func latestRef(from ref: String) -> String { RequestThreadItem.latestRef(from: ref, ask: ask) }
 
     /// Voices still to name; one answered leaves at once (`answeredAsks`, or queued while Life is out of reach).
-    public var voiceAsks: [ThreadCard] {
+    public var voiceAsks: [RequestThreadItem] {
         let pushed = pushedCards.cards.filter { $0.decision?.group == .voice && read.value?.ask($0.ref) == nil }
         return ((read.value?.voices ?? []) + pushed).filter {
             $0.isAnswerable && answeredAsks[$0.ref] == nil && !isQueued($0.ref)
@@ -294,7 +288,7 @@ public final class ThreadCards {
     /// A tapped push's card, held until a read has it. Returns `false` if a newer authoritative thread read already
     /// confirmed the card is absent.
     @discardableResult
-    public func hold(_ ask: ThreadCard, at: Date) -> Bool {
+    public func hold(_ ask: RequestThreadItem, at: Date) -> Bool {
         pushedCards.hold(ask, at: at)
     }
 
@@ -309,7 +303,7 @@ public final class ThreadCards {
     public func notifiedAsk(
         pushId: String, kept: String?, origin: String?, client: String? = nil,
         pairedWith: PairingTarget?, at: Date, clearNaming: Bool = true
-    ) -> ThreadCard? {
+    ) -> RequestThreadItem? {
         if PairingStamp(life: origin, client: client).isMismatched(pairedWith) {
             return nil
         }
@@ -320,12 +314,12 @@ public final class ThreadCards {
         }
         if let held = pushedCards.cards.first(where: { $0.decision?.pushId == pushId }) { return held }
         guard
-            let decision = DecisionNotification.decision(
+            let decision = OwnerRequestNotification.decision(
                 kept, pushId: pushId, life: origin, client: client, pairedWith: pairedWith)
         else {
             return nil
         }
-        let ask = ThreadCard(decision: decision)
+        let ask = RequestThreadItem(decision: decision)
         pushedCards.hold(ask, at: at)
         return ask
     }
@@ -339,7 +333,7 @@ public final class ThreadCards {
     }
 
     /// `shown` as he left it, settled by `request` at `at`, until Life's read says otherwise.
-    public func keepAnswered(_ shown: ThreadCard, by request: AnswerRequest, at: Date, pairing: Int) {
+    public func keepAnswered(_ shown: RequestThreadItem, by request: AnswerRequest, at: Date, pairing: Int) {
         guard pairing == self.pairing else { return }
         let answered = shown.answered(request, at: at)
         // A matter-only check settles on its matter: a matter id in `answeredAsks` would route as an ask.
@@ -356,7 +350,7 @@ public final class ThreadCards {
     public func unsettle(_ ref: String) {
         answeredAsks[ref] = nil
         matterChecks = matterChecks.mapValues {
-            $0.map { $0.ref == ref ? $0.decision.map(ThreadCard.init(decision:)) ?? $0 : $0 }
+            $0.map { $0.ref == ref ? $0.decision.map(RequestThreadItem.init(decision:)) ?? $0 : $0 }
         }
     }
 
@@ -366,10 +360,8 @@ public final class ThreadCards {
         saveQueued()
     }
 
-    /// Back in reach, each answer taken meanwhile goes in order with its own tap's key (`send`), to the Life pairing
-    /// (`origin`, `clientID`) it was decided for: one missing its client ID or belonging to another pairing is dropped,
-    /// Life itself drops one whose ask went out of date, and one that failed with nothing done stays for next time.
-    /// What went and what was dropped is said once.
+    /// Flush in order with original tap keys. Drop missing or changed pairings and stale requests.
+    /// Retain failures with no effect for the next flush. Report delivery and drops once.
     public func flush(
         origin: URL, clientID: String, send: (QueuedAnswers.Entry) async -> ActionState<ActionProof>
     ) async {
@@ -415,14 +407,14 @@ public final class ThreadCards {
     // MARK: Naming
 
     /// Starts naming who `decision` is about: the Ask Life field becomes the search.
-    public func startNaming(_ decision: Decision) {
+    public func startNaming(_ decision: RequestForOwner) {
         namingWords = ""
         naming = decision.ref
     }
 
     /// His answer naming who `decision` is about went: who it is (`who`; on a voice, for the line above the next one) or
     /// no one.
-    public func named(_ decision: Decision, who: String?) {
+    public func named(_ decision: RequestForOwner, who: String?) {
         naming = nil
         namingWords = ""
         if let who, decision.group == .voice { namedVoice = NamedVoice(ref: decision.ref, who: who) }
@@ -431,7 +423,7 @@ public final class ThreadCards {
     /// Who naming `decision` may pick among `people`, narrowed by the words typed: Life's suggestions (its likely people),
     /// then everyone else he knows (`peopleToPick`), never him; and the words as a new person when no one listed has
     /// that name.
-    public func namingPeople(for decision: Decision, among people: PeopleList?) -> (
+    public func namingPeople(for decision: RequestForOwner, among people: PeopleList?) -> (
         suggested: [Party], others: [Party], newName: String?
     ) {
         let words = namingWords.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -449,7 +441,9 @@ public final class ThreadCards {
 
     /// The field's Send while naming: the one person whose name is the words, else a new person by that name; nil when
     /// nothing is being named.
-    public func typedName(among people: PeopleList?) -> (decision: Decision, answer: AnswerRequest?, who: String)? {
+    public func typedName(among people: PeopleList?) -> (
+        decision: RequestForOwner, answer: AnswerRequest?, who: String
+    )? {
         guard let ref = naming, let decision = ask(ref)?.decision else { return nil }
         let (suggested, others, newName) = namingPeople(for: decision, among: people)
         if let newName { return (decision, decision.answer(naming: .name(newName)), newName) }
@@ -498,8 +492,8 @@ public final class ThreadCards {
     private func takeMatter(_ matter: String, pairing startPairing: Int) -> MatterHoldLease.Take {
         lease.take(matter, pairing: startPairing) { [weak self] token in
             guard let self else { return false }
-            return startPairing == self.pairing && self.matterTakes[matter]?.token == token && self.isHolding(matter)
-                && !self.draftEdits.values.contains {
+            return startPairing == pairing && matterTakes[matter]?.token == token && isHolding(matter)
+                && !draftEdits.values.contains {
                     $0.edit.matter == matter && self.committingDraftSessions.contains($0.session)
                 }
         }
@@ -575,6 +569,7 @@ public final class ThreadCards {
     /// words still match and the card is not busy. Marks the session as committing during the wait so a waking
     /// reopen-hold does not reacquire the matter right before commit runs; if submission aborts while the same edit
     /// remains open without a hold, reacquires the hold so Life never redrafts underneath the open editor.
+    @preconcurrency
     public func waitForHandBackAndCommit(
         _ submission: DraftEditSubmission, isCardBusy: @MainActor () -> Bool = { false }
     ) async -> AnswerRequest? {

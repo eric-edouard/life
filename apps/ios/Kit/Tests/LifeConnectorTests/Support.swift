@@ -33,11 +33,11 @@ struct Reply: Sendable {
     var redirect: String?
     var failure: URLError.Code?
 
-    static func json(_ text: String, status: Int = 200) -> Reply {
-        Reply(status: status, headers: ["content-type": "application/json"], chunks: [Data(text.utf8)])
+    static func json(_ text: String, status: Int = 200) -> Self {
+        Self(status: status, headers: ["content-type": "application/json"], chunks: [Data(text.utf8)])
     }
-    static func stream(_ events: String..., failure: URLError.Code? = nil) -> Reply {
-        Reply(
+    static func stream(_ events: String..., failure: URLError.Code? = nil) -> Self {
+        Self(
             headers: ["content-type": "text/event-stream"], chunks: events.map { Data($0.utf8) }, failure: failure)
     }
 }
@@ -57,7 +57,7 @@ final class Stub: URLProtocol, @unchecked Sendable {
 
     static func requested(_ host: String) -> Bool { hostsSeen.withLock { $0.contains(host) } }
 
-    override class func canInit(with request: URLRequest) -> Bool { true }
+    override class func canInit(with _: URLRequest) -> Bool { true }
     override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
     override func stopLoading() {}
 
@@ -109,7 +109,7 @@ final class MemoryStore: TokenStore {
 let epoch = Date(timeIntervalSince1970: 1_800_000_000)
 
 func credentials(host: String, access: String = "access-1", expiresIn: TimeInterval = 3600) -> LifeCredentials {
-    return LifeCredentials(
+    LifeCredentials(
         endpoint: LifeEndpoint(
             origin: testURL("https://\(host)"), clientID: "client-1",
             tokenEndpoint: testURL("https://\(host)/auth/oauth2/token"), resource: "https://\(host)/mcp"),
@@ -165,7 +165,7 @@ struct MatterRows: Decodable {
 
 /// Agreed B-CARDS contract fields added explicitly to historical server samples until its Wave 2B producers land.
 /// This helper never infers a role: each test supplies the complete annotations it intends to exercise.
-func withOptionRoles(_ text: String, _ roles: [String: Decision.Option.Role]) throws -> String {
+func withOptionRoles(_ text: String, _ roles: [String: RequestForOwner.Option.Role]) throws -> String {
     func annotate(_ value: Any) -> Any {
         if let array = value as? [Any] { return array.map(annotate) }
         guard var object = value as? [String: Any] else { return value }

@@ -20,7 +20,7 @@ public enum DeadlineWords {
     }
 }
 
-extension Decision {
+extension RequestForOwner {
     /// Whether the card's deadline falls today or tonight (the shared urgency rule for expanded notification headers).
     public func isDeadlineToday(now: Date = .now, calendar: Calendar = .current) -> Bool {
         deadline.map { ["today", "tonight"].contains(DeadlineWords.day($0, now: now, calendar: calendar)) } ?? false
@@ -55,7 +55,7 @@ extension DeadlineWords {
     }
 }
 
-extension Decision {
+extension RequestForOwner {
     /// His own step to do, the prototype's `task` (a matter's step that is his, a payment he makes): the only rows
     /// that put themselves off with a Later pill.
     public var isTask: Bool {
@@ -73,7 +73,7 @@ extension Decision {
     /// through, else "A voice, Sat 14 Nov", else the matter it serves when the title is not already that matter.
     public func rowWho(locale: Locale = .current, timeZone: TimeZone = .current) -> String? {
         let chat = [networkIdentity?.shownName ?? draft?.to, networkIdentity?.network ?? draft?.channel]
-            .compactMap { $0 }.joined(separator: ", ")
+            .compactMap(\.self).joined(separator: ", ")
         if !chat.isEmpty { return chat }
         if group == .voice, let at {
             let day = Date.FormatStyle(locale: locale, timeZone: timeZone).weekday(.abbreviated).day().month(
@@ -88,7 +88,7 @@ extension Date {
     /// The 24-hour clock, as the design writes times ("17:00").
     public var clock: String { clock(in: .current) }
     public func clock(in zone: TimeZone) -> String {
-        formatted(Date.FormatStyle(locale: Locale(identifier: "en_GB"), timeZone: zone).hour().minute())
+        formatted(Self.FormatStyle(locale: Locale(identifier: "en_GB"), timeZone: zone).hour().minute())
     }
 
     /// Relative day label ("Today", "Tomorrow", "Fri 6 Dec") with optional 24-hour clock.
