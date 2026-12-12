@@ -1,11 +1,11 @@
-# Life naming rework [IMPLEMENTING]
+# Life naming rework [DONE]
 
 Created: 2026-12-12
 Updated: 2026-12-13
 Branch: t3/life-naming-retirement
 Thread: 1b6802e9-32a7-40cb-87e8-b74a8d06103a
 Worktree: t3-87834391-50324dc1313638d5
-PRs: [#3100](https://github.com/eric-edouard/life/pull/3100), [#3101](https://github.com/eric-edouard/life/pull/3101), [#3103](https://github.com/eric-edouard/life/pull/3103), [#3104](https://github.com/eric-edouard/life/pull/3104), [#3105](https://github.com/eric-edouard/life/pull/3105), [#3113](https://github.com/eric-edouard/life/pull/3113), [#3115](https://github.com/eric-edouard/life/pull/3115), [#3123](https://github.com/eric-edouard/life/pull/3123), [#3124](https://github.com/MAD-repos/life/pull/3124), [#3125](https://github.com/MAD-repos/life/pull/3125)
+PRs: [#3100](https://github.com/eric-edouard/life/pull/3100), [#3101](https://github.com/eric-edouard/life/pull/3101), [#3103](https://github.com/eric-edouard/life/pull/3103), [#3104](https://github.com/eric-edouard/life/pull/3104), [#3105](https://github.com/eric-edouard/life/pull/3105), [#3113](https://github.com/eric-edouard/life/pull/3113), [#3115](https://github.com/eric-edouard/life/pull/3115), [#3123](https://github.com/eric-edouard/life/pull/3123), [#3124](https://github.com/MAD-repos/life/pull/3124), [#3125](https://github.com/MAD-repos/life/pull/3125), [#3127](https://github.com/eric-edouard/life/pull/3127)
 
 ## Objective
 
@@ -606,7 +606,7 @@ One owner for the shared plan. Each batch owns its tests and all affected active
 - [x] PR 8 (D03, D11). Model connectivity, messaging availability, cost types and reports. Preserve old response shapes, verify connecting, fallback, partial costs and independent billing totals. Blocked by: PR 7.
 - [x] Coordinated switch (D16–D20). Switch tools, all clients, guard, agent and plugin help, glossary, fixtures and prompts in one revision. Recheck affected cases on the final inputs. Blocked by: PR 8.
 - [x] PR 9 (D08–D10). App copy, settings, Voice, message controls, instruction labels and client accessibility. Verify labels and consequences with synthetic data, live surfaces and existing device tests. Blocked by: coordinated switch.
-- [ ] PR 10 (D04, D11, D14–D15). Shrink exceptions and remove stale references in active sources and checks. Re-run contract and fresh-reader checks, record outstanding legacy readers and completion proof. Fold into PR 9 if no independent code changes. Blocked by: PR 9.
+- [x] PR 10 (D04, D11, D14–D15). Shrink exceptions and remove stale references in active sources and checks. Re-run contract and fresh-reader checks, record outstanding legacy readers and completion proof. Fold into PR 9 if no independent code changes. Blocked by: PR 9.
 
 ### Rules for every milestone
 
@@ -618,6 +618,8 @@ One owner for the shared plan. Each batch owns its tests and all affected active
 6. Have an unfamiliar reviewer choose tools for saving a fact, changing future behavior, delegating work, ending an assignment and approving a message using tool help alone. Require the right tool and predicted effect in all five cases. Any ambiguity goes back to its definition.
 
 ## Outcome
+
+In #3127 the naming check caught the obsolete Android error example before correction. All 12 Android connector tests and all three naming tests passed with the server’s current message and unchanged wire code.
 
 Follow-up in #3125 distinguishes a recorded complaint awaiting caretaker receipt from a confirmed receipt. The naming gate checks the former response value. Neither state claims the problem is fixed.
 
