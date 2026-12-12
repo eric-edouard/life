@@ -88,9 +88,10 @@ export interface MatterView extends MatterReading {
 }
 
 /** The records every matter's steps are read from, as they stand today: episodes, observations, ledger. */
-export async function readMatterRecords(people: People) {
-  // Taken before the reads: a write during them moves it, so a later `isMatterRecordsCurrent` never trusts a mixed read.
-  const stamp = matterRecordsStampOf();
+export async function readMatterRecords(
+  people: People & { peopleStamp?: string }
+) {
+  const stamp = people.peopleStamp && matterRecordsStampOf(people.peopleStamp);
   const [episodes, now] = await Promise.all([
     episodesWhere(() => true),
     observationsNow(people),
@@ -192,9 +193,8 @@ export const readThreadBook = async (
   return { book, records };
 };
 
-/** Whether no file `readMatterRecords` reads changed since `records` were read (their `stamp`): a correction, ledger line, pin or episode written since means a read again. */
-export const isMatterRecordsCurrent = (records: { stamp: string }) =>
-  records.stamp === matterRecordsStampOf();
+export const isMatterRecordsCurrent = ({ stamp }: { stamp?: string }) =>
+  stamp === matterRecordsStampOf(readPeopleStamp());
 
 /** Every matter on `today`, with the records it was read from and his owner steps (`ownerStepsOf`). */
 export const readMatterBookAndRecords = async (people: People, today: string) =>
@@ -258,7 +258,6 @@ export function nextStepNow(
 
 const uniq = <T>(list: readonly T[]) => [...new Set(list)];
 
-/** Every file the matter records (`readMatterRecords`) are read from but who people are (`readPeopleStamp`) and units. */
 const MATTER_RECORD_READS = [
   EPISODES,
   EXTRACTED,
@@ -268,13 +267,14 @@ const MATTER_RECORD_READS = [
   UNRESOLVED,
 ];
 
-/** What last changed in what the matter records are read from, units aside: the people stamp (the lid map and pictures' index too) and the records' files, with `extra`. */
-const matterRecordsStampOf = (extra: readonly string[] = []) =>
-  `${readPeopleStamp()}/${readChangeStamp([...MATTER_RECORD_READS, ...extra])}`;
+const matterRecordsStampOf = (
+  peopleStamp: string,
+  extra: readonly string[] = []
+) => `${peopleStamp}/${readChangeStamp([...MATTER_RECORD_READS, ...extra])}`;
 
 /** What last changed in what the matter book is read from (the records and the matter log), units aside, with `extra`: one key for every cache of the book. */
 export const matterBookStampOf = (extra: readonly string[] = []) =>
-  matterRecordsStampOf([MATTER_LOG, ...extra]);
+  matterRecordsStampOf(readPeopleStamp(), [MATTER_LOG, ...extra]);
 
 /** The live matter book: the indexed matter log projected with his instructions and the records. */
 export const liveMatterBook = (records: MatterRecords, today: string) =>

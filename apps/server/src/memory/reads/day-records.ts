@@ -13,8 +13,8 @@ import {
 } from "../matters/matters";
 import { projectOf } from "../pages/situation-parts";
 import { currentSummaries } from "../people/conversation-summaries";
+import { readPeopleWithStamp } from "../people/people-stamp";
 import type { People } from "../people/read-people";
-import { readPeople } from "../people/read-people";
 import { READS } from "../people/read-replies";
 import { makeReplies } from "../people/store-reply";
 import type { Step } from "../runs/run";
@@ -148,7 +148,7 @@ export async function dayRecords(
   // The night's own read of the records (`given`, none when that read failed), while nothing they were read from changed since; else read again.
   const kept =
     given?.records && isMatterRecordsCurrent(given.records) ? given : undefined;
-  const people = kept?.people ?? (await readPeople());
+  const people = kept?.people ?? (await readPeopleWithStamp());
   // Read once for every day asked: the matter records hold every episode and the ledger (the book needs them all), so
   // the days' episodes are those standing around the asked days, as far as `readEpisodeSpans` looks; the book as of
   // the last day is the records' input, as of today `dueContext`'s.

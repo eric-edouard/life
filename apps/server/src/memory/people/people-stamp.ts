@@ -9,6 +9,8 @@ import {
   FACT_CHECKS,
   INFERRED,
 } from "../store/memory-paths";
+import type { People } from "./read-people";
+import { readPeople } from "./read-people";
 import { lidPhonesNow } from "./who";
 
 // The people stamp (glossary): what last changed in what `readPeople` (`memory/people/who.ts`) reads, so a cache of who people
@@ -50,3 +52,11 @@ export const readPeopleStamp = (lids: Map<string, string> = lidPhonesNow()) =>
 export const readDirectoryStamp = (
   lids: Map<string, string> = lidPhonesNow()
 ) => `${readChangeStamp(DIRECTORY_READS)}/${lidHashOf(lids)}`;
+
+/** The night reads people before it writes episodes. Stamp each input just before its own read. */
+export const readPeopleWithStamp = async (): Promise<
+  People & { peopleStamp: string }
+> => {
+  const peopleStamp: string = readPeopleStamp();
+  return { ...(await readPeople()), peopleStamp };
+};

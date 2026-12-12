@@ -19,6 +19,7 @@ import { PERSON_PICTURES_INDEX } from "../identity/party";
 import * as matters from "../matters/matters";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as summaries from "../people/conversation-summaries";
+import { readPeopleWithStamp } from "../people/people-stamp";
 import { readPeople } from "../people/read-people";
 import { readReplies } from "../people/read-replies";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
@@ -362,7 +363,7 @@ test("day-records-given-records: the night's records serve while nothing they re
       retired: new Map(),
       standing: new Map(),
     });
-    const people = await readPeople();
+    const people = await readPeopleWithStamp();
     const given = { people, records: await matters.readMatterRecords(people) };
     const read = spyOn(matters, "readMatterRecords");
     try {
@@ -393,7 +394,9 @@ test("day-records-given-records: the night's records serve while nothing they re
 // was read from (the pictures' index, the lid map), so the night's day records kept a stale read of who people are.
 test("matter-records-current-covers-people: a change to the pictures' index reads the records again", async () => {
   rmSync(PERSON_PICTURES_INDEX, { force: true });
-  const records = await matters.readMatterRecords(await readPeople());
+  const unstamped = await matters.readMatterRecords(await readPeople());
+  expect(matters.isMatterRecordsCurrent(unstamped)).toBe(false);
+  const records = await matters.readMatterRecords(await readPeopleWithStamp());
   expect(matters.isMatterRecordsCurrent(records)).toBe(true);
   mkdirSync(dirname(PERSON_PICTURES_INDEX), { recursive: true });
   writeFileSync(PERSON_PICTURES_INDEX, "{}");
