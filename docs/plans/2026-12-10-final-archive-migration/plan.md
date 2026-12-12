@@ -29,6 +29,8 @@ The final release coordinates those components as one conversion, not independen
 
 ## Inventory
 
+See the [12 December reader audit](2026-12-12-legacy-readers.md) for additional cases to count before approval.
+
 **Map** means preserve authoritative records and map their shape; **rebuild** means derived data only; **keep** means
 no conversion. Code paths below are under `apps/server/src/` unless prefixed otherwise. Source labels name the
 branch supplying the new reader, even where that branch's change-list repeats a shared line.
