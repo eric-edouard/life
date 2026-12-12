@@ -87,9 +87,12 @@ final class OpusPacketDecoder {
         case unexpectedLength(Int)
     }
 
-    /// Room for one packet's samples: an Opus packet holds at most 120 ms (6 packets' worth), with the converter's
-    /// slack threefold.
-    static let outputCapacity = AVAudioFrameCount(6 * PendantAudio.samplesPerPacket * 3)
+    /// Longest Opus frame: 120 ms = 6 × 20 ms packets (RFC 6716).
+    private static let maxPacketFrames: Int = 6
+    /// AVAudioConverter output headroom for variable frame sizes.
+    private static let converterSlack: Int = 3
+    /// Room for one packet's samples at `maxPacketFrames`, with `converterSlack` headroom.
+    static let outputCapacity = AVAudioFrameCount(maxPacketFrames * PendantAudio.samplesPerPacket * converterSlack)
 
     private let converter: AVAudioConverter
     private let output: AVAudioPCMBuffer

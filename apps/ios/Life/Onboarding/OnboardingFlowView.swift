@@ -231,7 +231,7 @@ struct OnboardingFlowView: View {
                         .font(.onboardingLead)
                         .foregroundStyle(Palette.muted)
                         .multilineTextAlignment(.center)
-                        .lineSpacing(3)
+                        .lineSpacing(Metrics.Spacing.tight)
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 .stageElement(isPresented: stageVisible, order: 1, direction: transitionDirection)
@@ -265,7 +265,7 @@ struct OnboardingFlowView: View {
                         .font(.line)
                         .foregroundStyle(Palette.muted)
                         .multilineTextAlignment(.center)
-                        .lineSpacing(3)
+                        .lineSpacing(Metrics.Spacing.tight)
                         .fixedSize(horizontal: false, vertical: true)
                 }
 
@@ -334,7 +334,7 @@ struct OnboardingFlowView: View {
             if isNoPendantSelected {
                 // Always a way out, even with Bluetooth refused or a scan under way.
                 ActionPill(isCompact: false, title: "Continue without pendant", state: .idle) { skipAccess(access) }
-            } else if needsSettings && state == .idle {
+            } else if needsSettings, state == .idle {
                 ActionPill(isCompact: false, title: GlanceCopy.openSettings, action: openAppSettings)
             } else {
                 ActionPill(
@@ -379,7 +379,7 @@ struct OnboardingFlowView: View {
                     .font(.onboardingLead)
                     .foregroundStyle(Palette.muted)
                     .multilineTextAlignment(.center)
-                    .lineSpacing(3)
+                    .lineSpacing(Metrics.Spacing.tight)
                     .fixedSize(horizontal: false, vertical: true)
             }
             .stageElement(isPresented: stageVisible, order: 1, direction: transitionDirection)

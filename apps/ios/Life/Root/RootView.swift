@@ -289,12 +289,12 @@ struct RootView: View {
                     .environment(\.isTopLayer, door.isTopLayer(nil, in: .life))
                     .environment(\.isInThread, true)
             }
-            .safeAreaBar(edge: .top, spacing: 0) { topControls }
-            .safeAreaBar(edge: .bottom, spacing: 0) { bottomBar() }
+            .safeAreaBar(edge: .top, spacing: Metrics.Spacing.zero) { topControls }
+            .safeAreaBar(edge: .bottom, spacing: Metrics.Spacing.zero) { bottomBar() }
             .navigationDestination(for: OutsideThreadDoor.Shown.self) { page in
                 // Each page takes the bar itself: a bar on the stack doesn't inset the pages' scrolls.
                 OverlayPage(door: door, page: page)
-                    .safeAreaBar(edge: .bottom, spacing: 0) { bottomBar(under: page.what) }
+                    .safeAreaBar(edge: .bottom, spacing: Metrics.Spacing.zero) { bottomBar(under: page.what) }
             }
             .toolbar(hasControlsInSystemBar ? .visible : .hidden, for: .navigationBar)
             .toolbar {
@@ -326,7 +326,7 @@ struct RootView: View {
     }
 
     @ViewBuilder private var topControls: some View {
-        if !hasControlsInSystemBar && !isPhraseShown { buttons }
+        if !hasControlsInSystemBar, !isPhraseShown { buttons }
     }
 
     private var activeOverlayContext: OverlayContext? {

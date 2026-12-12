@@ -38,11 +38,17 @@ struct DictationMic: View {
             .overlay(alignment: .top) {
                 if press.isHolding, press.canSend, !press.isArmed {
                     Image(systemName: "chevron.up").font(.metaStrong)
-                        .foregroundStyle(Palette.muted).offset(y: -18).transition(.opacity)
+                        .foregroundStyle(Palette.muted).offset(y: -Metrics.Dictation.holdHintLift).transition(.opacity)
                 }
             }
-            .scaleEffect(isGone ? 0.6 : press.isHolding ? 1.12 : 1)
-            .offset(y: reduceMotion ? 0 : -(flight.map { $0 + (isGone ? 24 : 0) } ?? press.lift))
+            .scaleEffect(
+                isGone ? Metrics.Dictation.goneScale : press.isHolding ? Metrics.Dictation.holdScale : 1
+            )
+            .offset(
+                y: reduceMotion
+                    ? 0
+                    : -(flight.map { $0 + (isGone ? Metrics.Dictation.sendFlightExtra : 0) } ?? press.lift)
+            )
             .opacity(isGone ? 0 : 1)
             // With the thumb while it is down, home with a little spring once it lets go.
             .animation(
@@ -51,7 +57,7 @@ struct DictationMic: View {
             )
             .animation(Motion.thumbGrows, value: press.isHolding)
             .motion(Motion.armed, value: press.isArmed)
-            .frame(minWidth: isCard ? 38 : Metrics.tapTarget, minHeight: Metrics.tapTarget)
+            .frame(minWidth: isCard ? Metrics.Dictation.cardDiscMin : Metrics.tapTarget, minHeight: Metrics.tapTarget)
             .contentShape(.rect)
             .gesture(
                 DragGesture(minimumDistance: 0).updating($isDown) { _, isDown, _ in isDown = true }
@@ -88,12 +94,12 @@ struct DictationMic: View {
             case .writing where !dictation.isSending: Spinner(size: .small).foregroundStyle(Palette.fg)
             case .starting, .listening:
                 if isCard {
-                    Glyph(.stop, size: 15).foregroundStyle(Palette.fg)
+                    Glyph(.stop, size: Metrics.Dictation.cardStopGlyph).foregroundStyle(Palette.fg)
                 } else {
                     VoiceMark(level: dictation.levels.last ?? 0)
                 }
             case .rest, .writing:
-                Glyph(.mic, size: isCard ? 21 : 18)
+                Glyph(.mic, size: isCard ? Metrics.Dictation.cardMicGlyph : Metrics.Dictation.fieldMicGlyph)
                     .foregroundStyle(dictation.isRefused || dictation.isSending ? Palette.muted : Palette.fg)
             }
         }

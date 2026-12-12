@@ -35,7 +35,7 @@ public struct PageScan: Sendable, Equatable {
     }
 
     private static func scan(batches next: () async throws -> [StoredPage]) async throws -> Self {
-        var scan = PageScan(pages: [], gaps: [])
+        var scan = Self(pages: [], gaps: [])
         while true {
             try Task.checkCancellation()
             let batch = try await next()
@@ -107,7 +107,7 @@ func opusPackets(_ payload: Data, deviceID: String) throws(DecodeGap.Reason) -> 
 
 /// Decoded audio of the captured timeline of one device, read in bounded chunks straight from the source packs.
 public struct SourceAudio: Sendable {
-    /// Decoding starts this many packets early so the codec has converged (200 ms).
+    /// Decoder warm-up: 10 packets × 20 ms (Opus convergence before audible audio).
     static let prerollPackets = 10
 
     public let store: SourceStore

@@ -4,11 +4,14 @@ import AVFoundation
 /// over in order. The audio session is the caller's (`AudioSessionOwner`). The recording ends on its own, its error
 /// kept for `stop`, when the engine's set-up changes (the microphone's route lost), the queue overflows, or a buffer
 /// can't be converted or encoded: a recording with a hole is never handed over as whole.
+@preconcurrency
 @MainActor
 public final class MicCapture {
     public typealias Buffers = AsyncThrowingStream<AVReadOnlyAudioPCMBuffer, any Error>
-    /// About 2 s of the tap's buffers waiting for the main actor.
-    static let queued = 100
+    /// About 2 s of tap buffers at 1024 frames (~21 ms at 48 kHz) waiting for the main actor.
+    private static let queued: Int = 100
+    /// `installAudioTap` buffer size (AVAudioEngine default-scale chunks).
+    private static let tapBufferSize: AVAudioFrameCount = 1024
 
     public let recording: DictationRecording
     /// Told each run of 16 kHz mono samples as it is recorded (his words shown live).
@@ -22,11 +25,12 @@ public final class MicCapture {
     public init() throws { recording = try DictationRecording() }
 
     /// Opens the microphone. `ended` is told once if the recording ends on its own.
+    @preconcurrency
     public func start(ended: @escaping @MainActor () -> Void) throws {
         let input = engine.inputNode
         let resampler = try Resampler(from: input.outputFormat(forBus: 0))
         let (buffers, sink) = Buffers.makeStream(bufferingPolicy: .bufferingOldest(Self.queued))
-        try input.installAudioTap(onBus: 0, bufferSize: 1024, format: resampler.source) { buffer, _ in
+        try input.installAudioTap(onBus: 0, bufferSize: Self.tapBufferSize, format: resampler.source) { buffer, _ in
             Self.offer(buffer, to: sink)
         }
         self.sink = sink

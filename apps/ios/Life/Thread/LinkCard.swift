@@ -31,7 +31,7 @@ struct LinkCard: View {
         let foreground: UInt32
         let letter: String
         /// The drawn mark in LinkMarks.xcassets, none: the letter on its colour.
-        var mark: String? = nil
+        var mark: String?
     }
 
     private static let kinds: [Kind] = [
@@ -112,7 +112,7 @@ struct LinkCard: View {
                 Color(hex: kind.foreground)
             )
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .background(Color(hex: kind.background), in: .rect(cornerRadius: Metrics.disc / 4))
+            .background(Color(hex: kind.background), in: .rect(cornerRadius: Metrics.linkHostMarkRadius))
         }
     }
 

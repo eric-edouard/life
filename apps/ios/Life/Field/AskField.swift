@@ -146,7 +146,7 @@ struct AskField: View {
                         .camera { image in
                             Task {
                                 add(
-                                    [await AskAttachment.photo(image)].compactMap { $0 }, pairing: startPairing,
+                                    [await AskAttachment.photo(image)].compactMap(\.self), pairing: startPairing,
                                     owner: startOwner, target: target)
                             }
                         })
@@ -166,7 +166,7 @@ struct AskField: View {
                 Task {
                     try? await Task.sleep(for: .milliseconds(400))
                     add(
-                        [await AskAttachment.currentScreen()].compactMap { $0 }, pairing: startPairing,
+                        [await AskAttachment.currentScreen()].compactMap(\.self), pairing: startPairing,
                         owner: startOwner, target: target)
                 }
             } label: {
@@ -248,7 +248,7 @@ struct AskField: View {
         let attachment = attachments[at]
         guard let data = attachment.data else { return }
         guard data.count <= AskAttachment.largest else {
-            attachments[at].failure = "Too large: Life takes files up to 25 MB."
+            attachments[at].failure = PhoneCopy.fileTooLarge
             return
         }
         attachments[at].failure = nil

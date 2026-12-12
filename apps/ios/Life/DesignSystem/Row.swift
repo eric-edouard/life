@@ -59,7 +59,7 @@ struct Row<Trailing: View>: View {
         }
         .padding(.horizontal, Metrics.Spacing.l)
         .padding(.vertical, Metrics.Spacing.s)
-        .frame(minHeight: isInList ? nil : 52)
+        .frame(minHeight: isInList ? nil : Metrics.settingsRow)
         .contentShape(.rect)
     }
 

@@ -12,8 +12,8 @@ struct OnboardingAmbientGlow: View {
                 .clear,
             ],
             center: .top,
-            startRadius: 12,
-            endRadius: 340
+            startRadius: Metrics.Onboarding.ambientGlowStart,
+            endRadius: Metrics.Onboarding.ambientGlowEnd
         )
         .ignoresSafeArea()
         .allowsHitTesting(false)

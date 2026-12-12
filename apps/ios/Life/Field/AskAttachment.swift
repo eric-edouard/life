@@ -48,7 +48,7 @@ nonisolated struct AskAttachment: Identifiable, Equatable {
 
     /// A photo goes as a JPEG at 0.8, its long edge at most 3072 px (never enlarged): about 1 MB, small text in a
     /// photographed page still readable.
-    @concurrent static func photo(_ image: UIImage, named name: String = "Photo.jpg") async -> AskAttachment? {
+    @concurrent static func photo(_ image: UIImage, named name: String = "Photo.jpg") async -> Self? {
         let pixels = CGSize(width: image.size.width * image.scale, height: image.size.height * image.scale)
         let shrink = min(1, longEdge / max(pixels.width, pixels.height, 1))
         let size = CGSize(width: (pixels.width * shrink).rounded(), height: (pixels.height * shrink).rounded())
@@ -58,26 +58,26 @@ nonisolated struct AskAttachment: Identifiable, Equatable {
             image.draw(in: CGRect(origin: .zero, size: size))
         }
         guard let data = drawn.jpegData(compressionQuality: 0.8) else { return nil }
-        return AskAttachment(name: name, type: .jpeg, data: data, thumbnail: thumbnail(of: drawn))
+        return Self(name: name, type: .jpeg, data: data, thumbnail: thumbnail(of: drawn))
     }
 
     static let longEdge: CGFloat = 3072
 
     /// Files from Files, each read inside its security scope; an unreadable one is left out.
-    @concurrent static func files(at urls: [URL]) async -> [AskAttachment] { urls.compactMap(file(at:)) }
+    @concurrent static func files(at urls: [URL]) async -> [Self] { urls.compactMap(file(at:)) }
 
-    private static func file(at url: URL) -> AskAttachment? {
+    private static func file(at url: URL) -> Self? {
         let scoped = url.startAccessingSecurityScopedResource()
         defer { if scoped { url.stopAccessingSecurityScopedResource() } }
         guard let data = try? Data(contentsOf: url) else { return nil }
         let type = UTType(filenameExtension: url.pathExtension) ?? .data
         let image = type.conforms(to: .image) ? UIImage(data: data) : nil
-        return AskAttachment(
+        return Self(
             name: url.lastPathComponent, type: type, data: data, thumbnail: image.flatMap(thumbnail(of:)))
     }
 
     /// The screen as he sees it now (the app's window; the keyboard is its own window and stays out), as a photo.
-    @MainActor static func currentScreen() async -> AskAttachment? {
+    @MainActor static func currentScreen() async -> Self? {
         let window = UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.keyWindow }.first
         guard let window else { return nil }
         let image = UIGraphicsImageRenderer(bounds: window.bounds).image { _ in
@@ -87,8 +87,8 @@ nonisolated struct AskAttachment: Identifiable, Equatable {
     }
 
     /// Picks from the photo library, in the order he chose them.
-    @concurrent static func photos(_ items: [PhotosPickerItem]) async -> [AskAttachment] {
-        var picked: [AskAttachment] = []
+    @concurrent static func photos(_ items: [PhotosPickerItem]) async -> [Self] {
+        var picked: [Self] = []
         for item in items {
             if let data = try? await item.loadTransferable(type: Data.self), let image = UIImage(data: data),
                 let photo = await photo(image)
@@ -100,7 +100,10 @@ nonisolated struct AskAttachment: Identifiable, Equatable {
     }
 
     private static func thumbnail(of image: UIImage) -> UIImage? {
-        image.preparingThumbnail(of: CGSize(width: Metrics.attachTile * 3, height: Metrics.attachTile * 3))
+        image.preparingThumbnail(
+            of: CGSize(
+                width: Metrics.attachTile * Metrics.Attachment.thumbMultiplier,
+                height: Metrics.attachTile * Metrics.Attachment.thumbMultiplier))
     }
 }
 
@@ -129,10 +132,12 @@ struct SentFileTile: View {
                         Palette.tint
                         if let thumbnail { Image(uiImage: thumbnail).resizable().scaledToFill() }
                     }
-                    .frame(width: Metrics.attachTile * 1.4, height: Metrics.attachTile * 1.4)
+                    .frame(
+                        width: Metrics.attachTile * Metrics.Attachment.sentImageMultiplier,
+                        height: Metrics.attachTile * Metrics.Attachment.sentImageMultiplier)
                 } else {
                     HStack(spacing: Metrics.Spacing.s) {
-                        Glyph(.doc, size: 20).foregroundStyle(Palette.muted)
+                        Glyph(.doc, size: Metrics.Attachment.fileGlyph).foregroundStyle(Palette.muted)
                         VStack(alignment: .leading, spacing: Metrics.Spacing.xs / 2) {
                             Text(file.name).font(.bodyStrong).accessibleLineLimit()
                                 .truncationMode(.middle)
@@ -143,7 +148,7 @@ struct SentFileTile: View {
                         }
                     }
                     .padding(Metrics.Spacing.m)
-                    .frame(maxWidth: Metrics.attachTile * 2.5, alignment: .leading)
+                    .frame(maxWidth: Metrics.attachTile * Metrics.Attachment.sentFileMaxMultiplier, alignment: .leading)
                     .background(Palette.tint)
                 }
             }
@@ -156,7 +161,9 @@ struct SentFileTile: View {
             let kept = await life?.fileOnPhone(file)
             if file.isImage, let kept, let image = UIImage(contentsOfFile: kept.path) {
                 thumbnail = await image.byPreparingThumbnail(
-                    ofSize: CGSize(width: Metrics.attachTile * 4, height: Metrics.attachTile * 4))
+                    ofSize: CGSize(
+                        width: Metrics.attachTile * Metrics.Attachment.sentThumbMultiplier,
+                        height: Metrics.attachTile * Metrics.Attachment.sentThumbMultiplier))
             }
         }
     }

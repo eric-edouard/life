@@ -9,7 +9,7 @@ struct MatterProof: View {
     var body: some View {
         if closed.proof != .owner, !closed.refs.isEmpty {
             VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
-                QuietChip(isShown ? "Hide what proved it" : "What proved it") { isShown.toggle() }
+                QuietChip(isShown ? PhoneCopy.matterProofHide : PhoneCopy.matterProofShow) { isShown.toggle() }
                 if isShown {
                     ForEach(closed.refs, id: \.ref) { LinkUnfold(ref: $0.ref) }
                 }

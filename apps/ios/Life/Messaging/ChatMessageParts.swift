@@ -41,13 +41,13 @@ extension View {
     /// A message he deleted for himself, drawn while "Show hidden messages" is on: dimmed, under "Hidden in Life".
     func hiddenInLife(isMine: Bool) -> some View {
         VStack(alignment: isMine ? .trailing : .leading, spacing: Metrics.Spacing.xs / 2) {
-            Text("Hidden in Life").font(.metaStrong).foregroundStyle(Palette.muted)
+            Text(PhoneCopy.hiddenInLife).font(.metaStrong).foregroundStyle(Palette.muted)
                 .padding(.horizontal, Metrics.Spacing.s)
             self.opacity(Metrics.Opacity.dim)
         }
         .frame(maxWidth: .infinity, alignment: isMine ? .trailing : .leading)
         .accessibilityElement(children: .combine)
-        .accessibilityHint("Hidden in Life")
+        .accessibilityHint(PhoneCopy.hiddenInLife)
     }
 }
 
@@ -72,9 +72,9 @@ struct RightwardPan: UIGestureRecognizerRepresentable {
         return pan
     }
 
-    func makeCoordinator(converter: CoordinateSpaceConverter) -> Coordinator { Coordinator() }
+    func makeCoordinator(converter _: CoordinateSpaceConverter) -> Coordinator { Coordinator() }
 
-    func handleUIGestureRecognizerAction(_ pan: UIPanGestureRecognizer, context: Context) {
+    func handleUIGestureRecognizerAction(_ pan: UIPanGestureRecognizer, context _: Context) {
         switch pan.state {
         case .changed: changed(max(pan.translation(in: nil).x, 0))
         case .ended, .cancelled, .failed: ended()
@@ -91,7 +91,7 @@ struct RightwardPan: UIGestureRecognizerRepresentable {
 
         /// The page's scroll waits for this pan to fail, so a sideways swipe never also scrolls.
         func gestureRecognizer(
-            _ recognizer: UIGestureRecognizer, shouldBeRequiredToFailBy other: UIGestureRecognizer
+            _: UIGestureRecognizer, shouldBeRequiredToFailBy other: UIGestureRecognizer
         ) -> Bool {
             other.view is UIScrollView
         }

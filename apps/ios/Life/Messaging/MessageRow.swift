@@ -161,7 +161,7 @@ struct MessageRow: View {
                 }
             }
             .reactions(reactions, isOnMine: isMine)
-            .background { if isPickingEmoji { EmojiKeyboard(picked: react, ended: { isPickingEmoji = false }) } }
+            .background { if isPickingEmoji { EmojiKeyboard(picked: react) { isPickingEmoji = false } } }
             .onChange(of: message.reactions) { page.reactionsRead(on: message.id) }
             if !isMine, let words = translatable, isTranslated {
                 MessageTranslation(
@@ -299,13 +299,13 @@ struct MessageRow: View {
             acts.append(.init(title: GlanceCopy.copy, mark: .copy) { UIPasteboard.general.string = message.text })
         }
         if !photos.isEmpty {
-            acts.append(.init(title: photos.count > 1 ? "Copy images" : "Copy image", mark: .photo) { copy(photos) })
+            acts.append(.init(title: PhoneCopy.copyImages(photos.count), mark: .photo) { copy(photos) })
         }
         acts.append(
             item.look.body == .hidden
-                ? .init(title: "Unhide", isEnabled: !isOff) { hide(false) }
+                ? .init(title: PhoneCopy.unhide, isEnabled: !isOff) { hide(false) }
                 : .init(
-                    title: "Delete for me", subtitle: PhoneCopy.onlyInLife, mark: .trash, isDestructive: true,
+                    title: PhoneCopy.deleteForMe, subtitle: PhoneCopy.onlyInLife, mark: .trash, isDestructive: true,
                     isEnabled: !isOff
                 ) { hide(true) })
         if let open = chat.open,
@@ -324,24 +324,24 @@ struct MessageRow: View {
     private func entry(_ act: MessageAct, isOff: Bool) -> MessageFocusAct {
         switch act {
         case .reply:
-            return MessageFocusAct(title: "Reply", mark: .reply, isEnabled: !isOff, run: reply)
+            return MessageFocusAct(title: PhoneCopy.reply, mark: .reply, isEnabled: !isOff, run: reply)
         case .edit:
             return MessageFocusAct(title: GlanceCopy.edit, mark: .paintbrush, isEnabled: !isOff, run: edit)
         case .unsend(let window):
             return MessageFocusAct(
-                title: "Unsend", subtitle: "For everyone", mark: .undo, isDestructive: true, isEnabled: !isOff,
-                run: { confirmUnsend(window: window) })
+                title: PhoneCopy.unsend, subtitle: "For everyone", mark: .undo, isDestructive: true, isEnabled: !isOff
+            ) { confirmUnsend(window: window) }
         case .forward:
             return MessageFocusAct(
-                title: "Forward…", mark: .forward, isEnabled: !isOff,
-                run: { door.open(.forward(ForwardPresentation(message: message))) })
+                title: PhoneCopy.forward, mark: .forward, isEnabled: !isOff
+            ) { door.open(.forward(ForwardPresentation(message: message))) }
         case .translate:
             return MessageFocusAct(
                 title: translationVisibility.isShown(automatically: isTranslated)
-                    ? "Show original" : "Show translation", mark: .translate,
-                run: {
-                    Motion.animate(Motion.standard) { translationVisibility.toggle(automatically: isTranslated) }
-                })
+                    ? "Show original" : "Show translation", mark: .translate
+            ) {
+                Motion.animate(Motion.standard) { translationVisibility.toggle(automatically: isTranslated) }
+            }
         }
     }
 
@@ -425,8 +425,9 @@ struct MessageRow: View {
         door.open(
             .confirm(
                 .init(
-                    title: "Unsend for everyone?",
-                    message: "It disappears from \(app) for everyone in this chat.\(allowed ?? "")", action: "Unsend",
+                    title: PhoneCopy.unsendForEveryone,
+                    message: "It disappears from \(app) for everyone in this chat.\(allowed ?? "")",
+                    action: PhoneCopy.unsend,
                     isDestructive: true
                 ) {
                     // Gone: it stays "You unsent this message"; refused, it comes back with Life's reason.

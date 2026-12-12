@@ -91,9 +91,9 @@ test("the views holding the thread layer only its fixed frame", () => {
   expect(layered).toEqual([
     "Root/RootView.swift: .overlay(alignment: .bottom) { CompactTabs() }",
     "Root/RootView.swift: .overlay(alignment: .topLeading) { SendFlightCopy(flight: sendFlight) }",
-    "Root/RootView.swift: .safeAreaBar(edge: .top, spacing: 0) { topControls }",
-    "Root/RootView.swift: .safeAreaBar(edge: .bottom, spacing: 0) { bottomBar() }",
-    "Root/RootView.swift: .safeAreaBar(edge: .bottom, spacing: 0) { bottomBar(under: page.what) }",
+    "Root/RootView.swift: .safeAreaBar(edge: .top, spacing: Metrics.Spacing.zero) { topControls }",
+    "Root/RootView.swift: .safeAreaBar(edge: .bottom, spacing: Metrics.Spacing.zero) { bottomBar() }",
+    "Root/RootView.swift: .safeAreaBar(edge: .bottom, spacing: Metrics.Spacing.zero) { bottomBar(under: page.what) }",
   ]);
 });
 

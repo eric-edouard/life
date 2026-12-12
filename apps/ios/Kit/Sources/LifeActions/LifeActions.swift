@@ -10,11 +10,11 @@ public struct LifeActions: Sendable {
 
     /// A call dropped or unreachable is repeated (the same tap, the same key) up to this many tries, `pause` apart.
     static let tries = 3
-
     private let api: any LifeAPI
     private let now: @Sendable () -> Date
     private let pause: @Sendable (Duration) async -> Void
 
+    @preconcurrency
     public init(
         api: any LifeAPI, now: @escaping @Sendable () -> Date = { Date() },
         pause: @escaping @Sendable (Duration) async -> Void = { try? await Task.sleep(for: $0) }
@@ -32,15 +32,14 @@ public struct LifeActions: Sendable {
         try? JSONDecoder.wire.decode(type, from: Data(text.utf8))
     }
 
-    // MARK: Answer
-
     /// His answer to a check. `key` is made once at his tap and given again to every repeat of it: Life then returns the
     /// first call's result and sends nothing twice. A connection that drops is repeated; a `not sent` is a new tap. Every
     /// try goes to `target`, the Life it was decided for, and only while `isPaired` says its pairing holds (a Life
     /// paired again at the same address has another bearer), or nowhere.
+    @preconcurrency
     public func answer(
         _ request: AnswerRequest, key: String, for target: PairedLife,
-        whilePaired isPaired: @escaping @MainActor @Sendable () -> Bool = { true }, emit: @escaping Emit
+        whilePaired isPaired: @MainActor @Sendable () -> Bool = { true }, emit: @escaping Emit
     ) async {
         emit(.started)
         var dropped = ActionFailure(reason: "", retry: .allowed)
@@ -120,6 +119,7 @@ public struct LifeActions: Sendable {
     }
 
     /// One recorded change: no plan of the phone's, only the 10 seconds Life is first assumed to need.
+    @preconcurrency
     public func record(
         emit: @escaping Emit, _ change: @Sendable (@escaping @Sendable (Data) -> Void) async throws -> String
     ) async {

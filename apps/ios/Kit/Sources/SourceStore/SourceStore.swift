@@ -250,7 +250,7 @@ public actor SourceStore: PageSink {
             )
             """, band
         ) { $0.isNull(0) ? nil : UInt64($0.int(0)) }
-        return newest.first ?? nil
+        return newest.first.flatMap(\.self)
     }
 
     /// The end of the contiguous run of stored or gapped indices (`held`: and the rows it adds) from `oldest`,
@@ -273,7 +273,7 @@ public actor SourceStore: PageSink {
             """,
             try Self.values(PageKey(deviceID: deviceID, index: oldest))
         ) { $0.isNull(0) ? nil : UInt64($0.int(0)) }
-        return end.first ?? nil
+        return end.first.flatMap(\.self)
     }
 
     /// A later sync recorded at the same first page replaces the earlier one: it governs the pages that follow.
@@ -353,7 +353,7 @@ public actor SourceStore: PageSink {
         let rows = try db.query("SELECT page_index, reason FROM gaps WHERE device_id = ?1", [.text(deviceID)]) {
             (UInt64($0.int(0)), try JSONDecoder.json().decode(GapReason.self, from: Data($0.text(1).utf8)))
         }
-        return Dictionary(rows, uniquingKeysWith: { first, _ in first })
+        return Dictionary(rows) { first, _ in first }
     }
 
     /// The stored page for `key`, checksum-verified. Throws `checksumMismatch` (and records an incident) on rot.
@@ -452,8 +452,8 @@ public actor SourceStore: PageSink {
         let sessions = try db.query(
             """
             SELECT device_id, session, COUNT(*), SUM(length),
-                MIN(CASE WHEN device_time_ms > 1577836800000 THEN device_time_ms END),
-                MAX(CASE WHEN device_time_ms > 1577836800000 THEN device_time_ms END)
+                MIN(CASE WHEN device_time_ms > \(ClockModel.earliestPlausibleMillis) THEN device_time_ms END),
+                MAX(CASE WHEN device_time_ms > \(ClockModel.earliestPlausibleMillis) THEN device_time_ms END)
             FROM receipts GROUP BY device_id, session ORDER BY device_id, session
             """
         ) {
