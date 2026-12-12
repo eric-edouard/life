@@ -1,11 +1,11 @@
-# Life naming rework [IMPLEMENTING]
+# Life naming rework [DONE]
 
 Created: 2026-12-12
-Updated: 2026-12-12
-Branch: t3/life-coordinated-switch
+Updated: 2026-12-13
+Branch: t3/life-naming-retirement
 Thread: 1b6802e9-32a7-40cb-87e8-b74a8d06103a
 Worktree: t3-87834391-50324dc1313638d5
-PRs: [#3100](https://github.com/eric-edouard/life/pull/3100), [#3101](https://github.com/eric-edouard/life/pull/3101), [#3103](https://github.com/eric-edouard/life/pull/3103), [#3104](https://github.com/eric-edouard/life/pull/3104), [#3105](https://github.com/eric-edouard/life/pull/3105)
+PRs: [#3100](https://github.com/eric-edouard/life/pull/3100), [#3101](https://github.com/eric-edouard/life/pull/3101), [#3103](https://github.com/eric-edouard/life/pull/3103), [#3104](https://github.com/eric-edouard/life/pull/3104), [#3105](https://github.com/eric-edouard/life/pull/3105), [#3113](https://github.com/eric-edouard/life/pull/3113), [#3115](https://github.com/eric-edouard/life/pull/3115), [#3123](https://github.com/eric-edouard/life/pull/3123)
 
 ## Objective
 
@@ -601,12 +601,12 @@ One owner for the shared plan. Each batch owns its tests and all affected active
 - [x] Internal terminology (#3105, c7406cf69). 31 identifiers across assignments, reassignments, forwarded asks, integration state, model results and matter eligibility. 318 targeted tests and all eight attention cases passed.
 - [x] PR 4 server paths (D01, D05). Mechanical request symbol and module moves across server and clients, imports, package references and matching tests. Preserve serialized spellings and validate decoding, permission gates and notification identifiers. Blocked by: PR 3b.
 - [x] PR 5 (D02, D11). Mechanical agent service and read-layer moves, tools, host entry points, packaging, CLI, gate paths and associated import tests. Preserve installed job labels, settings and credential paths. Blocked by: PR 4.
-- [ ] PR 6 (D02, D07). Assignment, service lifecycle and recovery terminology, agent service diagnostics and test ownership. Exercise restart, assignment transfer, runtime switch and agent isolation. Blocked by: PR 5.
+- [x] PR 6 (D02, D07). Assignment, service lifecycle and recovery terminology, agent service diagnostics and test ownership. Exercise restart, assignment transfer, runtime switch and agent isolation. Blocked by: PR 5.
 - [x] PR 7 (D07, D10). Memory readers, matters, history and transport response names. Test filters, controls, all completion states and cached reads across clients. Blocked by: PR 6.
 - [x] PR 8 (D03, D11). Model connectivity, messaging availability, cost types and reports. Preserve old response shapes, verify connecting, fallback, partial costs and independent billing totals. Blocked by: PR 7.
 - [x] Coordinated switch (D16–D20). Switch tools, all clients, guard, agent and plugin help, glossary, fixtures and prompts in one revision. Recheck affected cases on the final inputs. Blocked by: PR 8.
 - [x] PR 9 (D08–D10). App copy, settings, Voice, message controls, instruction labels and client accessibility. Verify labels and consequences with synthetic data, live surfaces and existing device tests. Blocked by: coordinated switch.
-- [ ] PR 10 (D04, D11, D14–D15). Shrink exceptions and remove stale references in active sources and checks. Re-run contract and fresh-reader checks, record outstanding legacy readers and completion proof. Fold into PR 9 if no independent code changes. Blocked by: PR 9.
+- [x] PR 10 (D04, D11, D14–D15). Shrink exceptions and remove stale references in active sources and checks. Re-run contract and fresh-reader checks, record outstanding legacy readers and completion proof. Fold into PR 9 if no independent code changes. Blocked by: PR 9.
 
 ### Rules for every milestone
 
@@ -619,7 +619,9 @@ One owner for the shared plan. Each batch owns its tests and all affected active
 
 ## Outcome
 
-Foundation and PRs 1, 3a and 3b landed. The request model passed 5,390 tests and 589 voice tests on the merged tree. The seven PR 3a types have zero active references and all 30 transpiled JavaScript files matched before and after. The matter retirement search on f795d356e returned zero matches. No prompt changes or stored migrations have run.
+The coordinated switch, client updates and final retirement landed on main. All 35 replaced tool names are refused. A fresh reader selected the intended action and predicted its effect in five of five scenarios. All 40 synthetic cases across 20 stages passed on Astra after the last agent wording change. All 73 tests shared with #3122 passed together and the four removed timing exemptions stayed removed.
+
+Run `python3 tools/life-naming.py --verify` on the delivered tree. The final inventory had zero missing, unexpected, duplicate, changed-evidence or unresolved matches. Stable external identifiers, historical material, negative fixtures and unrelated uses are classified separately. No callable aliases remain. The separate store change for #2789 records which matter a turn began on. The app applies it under lock. No owner data was migrated from a worktree.
 
 ## Rollout debt plan
 

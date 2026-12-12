@@ -239,6 +239,16 @@
       "command": "rg -n 'meteredUsageCostWhenPositive|showNotBilled|guard let cost|canCharge' apps/server/src/host/outputs/spending-read.ts apps/ios/LifeWire/Sources/LifeWire/Models/ModelSpending.swift",
       "why": "Check whether an omitted charge could mean missing price evidence, including when a plan estimate is also present.",
       "from": "https://github.com/eric-edouard/life/pull/3115"
+    },
+    {
+      "command": "rg -n 'decisions/|door/|desk-tests|\\bdoor\\b' docs/architecture.md .claude/rules/agent-service.md apps/server/src/host/http",
+      "why": "Distinguish obsolete layer references from accurate security and merge terminology.",
+      "from": "https://github.com/eric-edouard/life/pull/3123"
+    },
+    {
+      "command": "rg -n 'REQUEST_DECISION|DECISION_TOOLS|ASKS_CARD|Every open ask|DecisionPreview|askCard' apps/server/src",
+      "why": "Check whether requests for the owner still use names that imply an owner ask or a completed decision.",
+      "from": "https://github.com/eric-edouard/life/pull/3123"
     }
   ],
   "exclude": [

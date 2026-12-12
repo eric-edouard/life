@@ -1,7 +1,7 @@
-# Reserve quota for the nightly provider [IMPLEMENTING]
+# Reserve quota for the nightly provider [DONE]
 
 Created: 2026-12-12
-Updated: 2026-12-12
+Updated: 2026-12-13
 Branch: t3/life-nightly-provider-reserve
 Thread: 1b6802e9-32a7-40cb-87e8-b74a8d06103a
 Worktree: t3-87834391-50324dc1313638d5
@@ -16,11 +16,11 @@ D01 (2026-12-12, owner-approved). Compare the effective workload provider, inclu
 
 ## Milestones
 
-- [ ] D01. Prove separate and shared subscriptions, update operations guidance and land the fix.
+- [x] D01. Prove separate and shared subscriptions, update operations guidance and land the fix.
 
 ## Current state
 
-A shared guard currently blocks an evaluation even when the night uses a different provider. Test the boundary with synthetic settings.
+Merged in [#3110](https://github.com/eric-edouard/life/pull/3110). Synthetic checks covered shared and separate providers. The reserve applies only to work sharing the nightly provider. Monthly limits still apply.
 
 ## Debt plan
 
