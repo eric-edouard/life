@@ -2,6 +2,8 @@
 
 Discovery snapshot of [main at 2672d3eda](https://github.com/eric-edouard/life/tree/2672d3eda1ff2d31fba29c585d0760f7570e1153), 12 December 2026. [Mapping plan](../../../plan/2026-12-12-product-map.md)
 
+[First reconciliation and audit links](reconciliation.md) · Follow-up evidence for sends, outdated cards, speaker identification and dismissal.
+
 ## Start with a real situation
 
 **“I’ll handle this myself.”** Open a matter on the [phone](phone.md#iphone-conversation) and take it over. [Life stops automatically waking the assigned agent for that matter](background.md#agent-work-and-approvals). Hand it back and the matter can wake again. A test that only checked the button label would miss the promise.

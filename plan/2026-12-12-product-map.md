@@ -13,7 +13,7 @@ Use the result to choose pilot release checks without slowing ordinary developme
 
 ## Current state and restart point
 
-Resume at **reconciliation** using the [first discovery pass](../docs/research/2026-12-12-product-discovery/index.md) at `2672d3eda`. Start with the open entry points and discrepancies there. Compare any newer changes separately. Read this plan before
+Resume at **reconciliation** using the [first discovery pass](../docs/research/2026-12-12-product-discovery/index.md) at `2672d3eda`. Continue from the [first reconciled cases](../docs/research/2026-12-12-product-discovery/reconciliation.md). Next check notifications after re-pairing and taking over a matter during a running turn. Compare any newer changes separately. Read this plan before
 [the provisional inventory](../openspec/README.md). The 13 areas and 64 journeys at
 `bfcfede98` mix platforms, UI components and goals. They are comparison material only.
 OpenSpec validated their structure. The local Understand Anything graphs came from that same
@@ -45,6 +45,12 @@ current session, including when a tool normally delegates. Use code and syntheti
 - **D05 · 2026-12-12 · Agent proposal.** Use the existing local checks and review process.
   Keep simulator runs targeted during development. Reserve broad regression runs for separate
   batches and real hardware for behaviour that depends on it.
+- **D06 · 2026-12-12 · Owner-approved direction.** Engineering audits own criteria and grades.
+  Product mapping owns user promises, scenarios and observed results. Evaluate answer quality
+  separately using expected facts and sources. Keep the three judgments independent.
+  Link high-risk scenarios to relevant criteria by stable ID, test path and revision.
+  A weaker grade prompts targeted review. It never changes a promise or a test result.
+  Keep unrelated work independent. No shared score, mandatory link or extra run per PR.
 
 ## Milestones
 
