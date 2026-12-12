@@ -1,3 +1,4 @@
+import LifeThreadState
 import LifeWire
 import LifeUI
 import SwiftUI
@@ -32,12 +33,6 @@ struct AskActionsSection: View {
     /// On a multi-select card, the options he ticked (the recommended one at first).
     @State private var ticked: Set<String>?
 
-    /// Done's id on a multi-select card: its tap sends what he ticked.
-    static let donePicks = OwnerRequestNotification.Pill.donePicks
-
-    /// The id of a contacts card's "Yes": its guess of who it is.
-    static let guess = OwnerRequestNotification.Pill.guess
-
     private var isSend: Bool { decision?.options.first { $0.id == tapped }?.outgoing == true }
     /// His tap acts once outside Life (sends, adds an event, starts a run): a failure that may have done it is never
     /// tried again from here. Any other answer is safe to tap again.
@@ -56,7 +51,7 @@ struct AskActionsSection: View {
             )
                 == true
         {
-            return Self.donePicks
+            return AppPillID.donePicks
         }
         return ask.closed?.answer?.options.first { id in answers.contains { $0.id == id } }
     }
@@ -144,12 +139,12 @@ struct AskActionsSection: View {
         let look = AskLook(decision: decision)
         if decision.isMultiSelect { toggles(decision, look: look) }
         let options = decision.isMultiSelect ? look.answers.filter { $0.plainNo == true } : look.answers
-        let multi = decision.isMultiSelect ? [AnswerPills.Answer(id: Self.donePicks, label: GlanceCopy.done)] : []
+        let multi = decision.isMultiSelect ? [AnswerPills.Answer(id: AppPillID.donePicks, label: GlanceCopy.done)] : []
         let hasGuess = look.guess != nil
         let pick =
             decision.isMultiSelect
             // With two or more answers Life recommends the first; its put-off option, drawn as Later, is one of them.
-            ? Self.donePicks
+            ? AppPillID.donePicks
             : decision.recommended
                 ?? (options.count + (decision.options.contains(where: \.isPutOff) ? 1 : 0) > 1
                     ? options.first?.id : nil)
@@ -162,11 +157,11 @@ struct AskActionsSection: View {
                 (option.takes == .note && words.isEmpty)
                     || option.id == blocked || (isRedoing && option.outgoing == true)
             }.map(\.id)
-                + (decision.isMultiSelect && ticked(decision).isEmpty ? [Self.donePicks] : []))
+                + (decision.isMultiSelect && ticked(decision).isEmpty ? [AppPillID.donePicks] : []))
 
         // His tap's pill, when it is one of these (a person picked on the card has none).
         let tappedPill = tapped.flatMap { id in
-            id == AnswerPills.later || id == Self.donePicks || options.contains { $0.id == id } ? id : nil
+            id == AnswerPills.later || id == AppPillID.donePicks || options.contains { $0.id == id } ? id : nil
         }
         // A send's arrow, unless its pill now says what became of his tap.
         let sends = decision.options.first { $0.outgoing == true }.flatMap {
@@ -174,17 +169,17 @@ struct AskActionsSection: View {
         }
 
         AnswerPills(
-            answers: (hasGuess ? [.init(id: Self.guess, label: GlanceCopy.yes)] : []) + multi
+            answers: (hasGuess ? [.init(id: AppPillID.guess, label: GlanceCopy.yes)] : []) + multi
                 + options.map { .init(id: $0.id, label: label($0, look: look)) }
-                + (decision.isAboutWho ? [.init(id: AnswerPills.skip, label: UICopy.skip)] : []),
-            recommended: hasGuess ? Self.guess : pick,
+                + (decision.isAboutWho ? [.init(id: AppPillID.skip, label: UICopy.skip)] : []),
+            recommended: hasGuess ? AppPillID.guess : pick,
             sends: sends,
             hasLater: !decision.isAboutWho,
             isOneRow: look.isYesNo,
             busy: action.isRunning ? tappedPill : nil,
             busyLabel: isSend && action.isRunning ? (handedPassed ? GlanceCopy.confirming : UICopy.sending) : nil,
             confirmed: (isConfirmed && tappedPill != AnswerPills.later ? tappedPill : picked).map { id in
-                if id == Self.donePicks { return (id: id, label: GlanceCopy.done) }
+                if id == AppPillID.donePicks { return (id: id, label: GlanceCopy.done) }
                 let option = decision.options.first { $0.id == id }
                 // A send Life never saw go keeps its own words, never "Sent".
                 let isUnsent = id == picked && option?.outgoing == true && ask.closed?.sent == nil
@@ -195,11 +190,11 @@ struct AskActionsSection: View {
             },
             disabled: disabled,
             identify: { id in
-                id == Self.donePicks || options.contains { $0.id == id } ? AID.askAnswer(ask.ref, id) : nil
+                id == AppPillID.donePicks || options.contains { $0.id == id } ? AID.askAnswer(ask.ref, id) : nil
             },
             say: { id in
-                if id == AnswerPills.skip { return skip() }
-                if id == Self.donePicks {
+                if id == AppPillID.skip { return skip() }
+                if id == AppPillID.donePicks {
                     let all = ticked(decision)
                     return answerPicks(decision.options.map(\.id).filter(all.contains))
                 }

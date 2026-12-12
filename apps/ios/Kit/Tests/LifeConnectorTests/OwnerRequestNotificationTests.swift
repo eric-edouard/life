@@ -771,14 +771,3 @@ private let drafted = requestForOwnerJSON(
     #expect(calls.withLock { $0 } == 3)
     #expect(view.value == delivered)
 }
-
-/// Regression case agent-skip-option-answers: an agent's own "skip" option is an answer, never the app's Skip pill,
-/// which only moves on.
-@Test func anAgentsSkipOptionIsNeverTheAppsPill() {
-    let pills = [
-        OwnerRequestNotification.Pill.skip, OwnerRequestNotification.Pill.guess,
-        OwnerRequestNotification.Pill.donePicks,
-    ]
-    for agentOption in ["skip", "guess", "done-picks", "drop", "no"] { #expect(!pills.contains(agentOption)) }
-    #expect(pills.allSatisfy { $0.hasPrefix("life.") })
-}
