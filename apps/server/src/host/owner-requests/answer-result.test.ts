@@ -382,6 +382,7 @@ test("a registered agent's asker: not yet without a desk, queued then woken as t
     expect(r.asker).toMatchObject({
       agent: "agt_0123456789ab",
       told: "not_yet",
+      why: "Life has not queued this answer for the agent yet",
     });
     const { id: id2 } = await card("desk", "agt_0123456789ab");
     db.run(

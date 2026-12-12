@@ -16,8 +16,7 @@ extension ChatRow {
         return who.map { "\($0): \(last.preview)" } ?? last.preview
     }
 
-    /// Its picture ids: a group's own picture (held in memory only, `MessagingStore.chatPictures`), and the people's
-    /// (a 1:1's, a group's stacked members'), kept as every face's are.
+    /// Group pictures stay in memory. People use their usual picture cache.
     public var pictureIDs: (chat: [String], people: [String]) {
         switch picture {
         case .one(let id): isGroup ? ([id], []) : ([], [id])
@@ -46,8 +45,7 @@ public func chatRowTimeOf(_ date: Date, now: Date, calendar: Calendar, locale: L
 }
 
 extension ListedReach {
-    /// Its line under Messaging’s out-of-reach mark: "Telegram is signed out on your computer". Nil
-    /// when ready or when the network’s status is unknown.
+    /// Network issue to show in Messaging, if any.
     public var notice: String? { reach.notice(label) }
 }
 
@@ -63,8 +61,7 @@ extension NetworkReach {
         }
     }
 
-    /// Network `label`'s status line ("Telegram is signed out on your computer"), on the list and on its chat
-    /// pages; nil when ready or when status is unknown.
+    /// Ready and unknown states have no warning.
     public func notice(_ label: String) -> String? {
         switch state {
         case .ready, .ok, .unknown: nil
@@ -77,8 +74,7 @@ extension NetworkReach {
 }
 
 extension ChatMute {
-    /// Its value beside Mute in a chat's info: "Until 21:04" today, "Until Tue 21:04" within the week ahead, "Until 16
-    /// Dec" past it, "Always".
+    /// Show the mute end time today, weekday this week or date after that.
     public func line(now: Date, calendar: Calendar, locale: Locale = .autoupdatingCurrent) -> String {
         guard case .until(let end) = self else { return "Always" }
         var style = Date.FormatStyle(locale: locale, calendar: calendar, timeZone: calendar.timeZone)

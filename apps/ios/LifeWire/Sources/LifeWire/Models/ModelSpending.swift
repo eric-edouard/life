@@ -4,7 +4,7 @@ import Wire
 public enum SpendProvider: String, UnknownTolerant, Sendable {
     case openrouter, allmodels, elevenlabs, claude, codex, describer, apple, speech, apify
     case webSearch = "web_search"
-    case unknown
+    case unknown = "unknown"
 
     public var name: String {
         switch self {
@@ -22,15 +22,26 @@ public enum SpendProvider: String, UnknownTolerant, Sendable {
         }
     }
 
-    /// Runs on his computer at $0: one row, "On your computer".
-    var isOnThisMac: Bool { self == .describer || self == .apple || self == .speech }
+    // Stored totals have no per-kind flag. Qualify only kinds this provider can bill.
+    internal func canCharge(_ kind: SpendKind) -> Bool {
+        switch self {
+        case .webSearch: kind == .webSearch
+        case .apify: kind == .apify
+        case .elevenlabs, .speech: kind == .voice
+        case .claude, .codex: false
+        case .unknown: true
+        default: kind == .night || kind == .daytime || (self == .openrouter && kind == .agents)
+        }
+    }
+
+    internal var isOnThisMac: Bool { self == .describer || self == .apple || self == .speech }
 }
 
 public enum SpendKind: String, UnknownTolerant, Sendable {
     case night, daytime, agents
     case webSearch = "web_search"
     case apify, voice
-    case unknown
+    case unknown = "unknown"
 
     var name: String {
         switch self {
@@ -44,8 +55,7 @@ public enum SpendKind: String, UnknownTolerant, Sendable {
         }
     }
 
-    /// The tools his matters are worked with (his agents' searches and Apify runs): their row says what for.
-    var isForMatters: Bool { self == .webSearch || self == .apify }
+    internal var isForMatters: Bool { self == .webSearch || self == .apify }
 }
 
 public struct SpendAmount: Decodable, Sendable, Equatable {
@@ -54,21 +64,29 @@ public struct SpendAmount: Decodable, Sendable, Equatable {
 
 public struct TokenSpending: Decodable, Sendable, Equatable {
     private enum CodingKeys: String, CodingKey {
-        case tokens = "tokens"
-        case estimatedListPriceCost = "equivalent"
-        case hasCompleteCostData = "reported"
+        case tokens = "tokens", meteredUsageCost = "billed"
+        case estimatedListPriceCost = "equivalent", hasCompleteCostData = "reported"
     }
 
     public let tokens: Int
+    public let meteredUsageCost: SpendAmount?
     public let estimatedListPriceCost: SpendAmount
     public let hasCompleteCostData: Bool
 
-    internal var listPriceDescription: String {
-        SpendWords.listPrice(estimatedListPriceCost.amount, complete: hasCompleteCostData, showNotBilled: true)
+    internal var hasUsage: Bool { tokens > 0 || (meteredUsageCost?.amount ?? 0) > 0 || !hasCompleteCostData }
+
+    internal var costDescription: String {
+        let charge: String? = meteredUsageCost.map { usage in
+            SpendWords.knownCost(usage.amount, complete: hasCompleteCostData) + " metered"
+        }
+        if let charge, estimatedListPriceCost.amount == 0 { return charge }
+        let plan: String = SpendWords.listPrice(
+            estimatedListPriceCost.amount, complete: hasCompleteCostData, showNotBilled: true)
+        return charge.map { $0 + ", " + plan } ?? plan
     }
 
     internal func words(on plan: String? = nil) -> String {
-        SpendWords.tokens(tokens) + (plan.map { " on \($0)" } ?? "") + ", " + listPriceDescription
+        SpendWords.tokens(tokens) + (plan.map { " on \($0)" } ?? "") + ", " + costDescription
     }
 }
 
@@ -91,9 +109,9 @@ public struct AgentSpending: Decodable, Sendable, Equatable {
 extension RegisteredAgent {
     /// Session usage since the last runtime switch, when available.
     public func spendingLine(locale: Locale = .current, timeZone: TimeZone = .current) -> String? {
-        guard let spending, spending.spent.tokens > 0 || !spending.spent.hasCompleteCostData else { return nil }
-        let since = spending.since.map {
-            ", since " + $0.formatted(Date.FormatStyle(locale: locale, timeZone: timeZone).day().month(.abbreviated))
+        guard let spending, spending.spent.hasUsage else { return nil }
+        let since: String? = spending.since.map { start in
+            ", since " + start.formatted(Date.FormatStyle(locale: locale, timeZone: timeZone).day().month(.abbreviated))
         }
         return "This session\(since ?? ""): " + spending.spent.words(on: spending.provider.name)
     }
@@ -102,7 +120,7 @@ extension RegisteredAgent {
 extension Matter {
     /// Usage since the matter opened, including partially priced work.
     public var spendingLine: String? {
-        guard let spending, spending.tokens > 0 || !spending.hasCompleteCostData else { return nil }
+        guard let spending, spending.hasUsage else { return nil }
         return "Since it opened: " + spending.words()
     }
 }
@@ -129,7 +147,7 @@ public enum SpendWords {
     public static func tokens(_ count: Int) -> String {
         if count < 1000 { return "\(count) tokens" }
         if count < 100_000 { return "\(Int((Double(count) / 1000).rounded())) k tokens" }
-        let millions = (Double(count) / 1_000_000).formatted(
+        let millions: String = (Double(count) / 1_000_000).formatted(
             .number.precision(.fractionLength(1)).locale(Locale(identifier: "en_US")))
         return millions + " M tokens"
     }
@@ -143,12 +161,10 @@ public enum SpendWords {
 }
 
 public struct SpendLine: Sendable, Equatable, Identifiable {
-    public let title: String
-    public let value: String
+    public let title, value: String
     public var detail: String?
     public var share: Double?
     public var isZero = false
-    /// The matter it opens, if any.
     public var opens: String?
 
     public var id: String { opens ?? title }
@@ -162,8 +178,7 @@ public struct SpendSection: Sendable, Equatable {
 /// `read_model_spending`: his current month, billed and his plans' tokens apart.
 public struct ModelSpending: Decodable, Sendable, Equatable, ParsedRead, NamesParties {
     public struct Top: Decodable, Sendable, Equatable {
-        public let id: String
-        public let name: String
+        public let id, name: String
         public let spent: TokenSpending
 
         private enum Key: String, CodingKey { case id, matter }
@@ -180,7 +195,7 @@ public struct ModelSpending: Decodable, Sendable, Equatable, ParsedRead, NamesPa
     public let days: [DailyModelCost]
     public let byProvider: [ModelCostByProvider]
     public let byKind: [ModelCostByKind]
-    /// Voice work not settled when its day was written, not counted: the month is a floor.
+    /// Pending Voice and Apify charges are excluded from monthly totals.
     public let unsettled: Int
     public let topMatters: [Top]
     public let observedAt: Date
@@ -208,47 +223,43 @@ public struct ModelSpending: Decodable, Sendable, Equatable, ParsedRead, NamesPa
                     title: row.provider.name, value: SpendWords.knownCost(amount, complete: row.hasCompleteCostData),
                     detail: row.hasCompleteCostData ? nil : "Incomplete cost data",
                     share: month.amount > 0 ? amount / month.amount : nil,
-                    isZero: amount <= 0)
+                    isZero: amount <= 0 && row.hasCompleteCostData)
             }
         let onMac: [ModelCostByProvider] = byProvider.filter(\.provider.isOnThisMac)
         let mac: [SpendLine] = onMac.isEmpty ? [] : [onThisMac(onMac)]
-        let plans = byProvider.compactMap { row in
-            row.estimatedListPriceCost.map {
-                SpendLine(
-                    title: row.provider.name, value: SpendWords.tokens(row.tokens ?? 0),
-                    detail: SpendWords.listPrice($0.amount, complete: row.hasCompleteCostData))
-            }
+        let plans: [SpendLine] = byProvider.compactMap { row in
+            guard let price = row.estimatedListPriceCost else { return nil }
+            return SpendLine(
+                title: row.provider.name, value: SpendWords.tokens(row.tokens ?? 0),
+                detail: SpendWords.listPrice(price.amount, complete: row.hasCompleteCostData))
         }
-        let order: [SpendKind] = SpendKind.allCases
-        // Voice work not settled yet shows on a Voice row even before any of it settled.
-        let voice = ModelCostByKind(
-            kind: .voice, meteredUsageCost: SpendAmount(amount: 0), estimatedListPriceCost: nil, tokens: nil)
-        let held: [ModelCostByKind] = byKind + (unsettled > 0 && !byKind.contains { $0.kind == .voice } ? [voice] : [])
-        // The agents run on his plans: a plan's unreported turn makes their list price a floor too.
-        let isPlanUnreported: Bool = byProvider.contains { $0.estimatedListPriceCost != nil && !$0.hasCompleteCostData }
-        let kinds: [SpendLine] = held.sorted { order.firstIndex(of: $0.kind) ?? 0 < order.firstIndex(of: $1.kind) ?? 0 }
-            .map { kind in
-                guard let meteredUsageCost = kind.meteredUsageCost else {
-                    // An older Life sends no list price for them: their tokens alone, never "≈ $0".
-                    let price: String? = kind.estimatedListPriceCost.map {
-                        SpendWords.listPrice($0.amount, complete: !isPlanUnreported, showNotBilled: true)
-                    }
-                    return SpendLine(
-                        title: kind.kind.name, value: SpendWords.tokens(kind.tokens ?? 0),
-                        detail: price ?? "Not billed")
-                }
-                return SpendLine(
-                    title: kind.kind.name,
-                    value: SpendWords.knownCost(
-                        meteredUsageCost.amount, complete: kind.kind != .voice || unsettled == 0),
-                    detail: kind.kind == .voice && unsettled > 0
-                        ? "\(unsettled) not settled yet" : kind.kind.isForMatters ? "for your matters" : nil,
-                    isZero: meteredUsageCost.amount <= 0)
+        let incomplete = Set(byProvider.filter { !$0.hasCompleteCostData }.map(\.provider))
+        var kinds: [SpendLine] = SpendKind.allCases.compactMap { kind in
+            guard let row = byKind.first(where: { $0.kind == kind }) else { return nil }
+            let settled: Bool = unsettled == 0 || (kind != .voice && kind != .apify)
+            let complete: Bool = settled && !incomplete.contains { $0.canCharge(kind) }
+            let plan: String? = row.estimatedListPriceCost.map { estimate in
+                SpendWords.listPrice(
+                    estimate.amount, complete: incomplete.isDisjoint(with: [.claude, .codex]), showNotBilled: true)
             }
+            guard let cost = row.meteredUsageCost?.amount else {
+                return SpendLine(
+                    title: kind.name, value: SpendWords.tokens(row.tokens ?? 0), detail: plan ?? "Not billed")
+            }
+            let note: String? = !settled ? "Voice or Apify costs pending" : kind.isForMatters ? "for your matters" : nil
+            return SpendLine(
+                title: kind.name, value: SpendWords.knownCost(cost, complete: complete),
+                detail: row.estimatedListPriceCost?.amount == 0 ? note : plan ?? note, isZero: complete && cost == 0
+            )
+        }
+        if unsettled > 0, !byKind.contains(where: { $0.kind == .voice || $0.kind == .apify }) {
+            kinds.append(
+                SpendLine(title: "Voice or Apify", value: "Cost unavailable", detail: "\(unsettled) not settled yet"))
+        }
         let matters: [SpendLine] = topMatters.map { row in
             SpendLine(
                 title: row.name, value: SpendWords.tokens(row.spent.tokens),
-                detail: row.spent.listPriceDescription, opens: row.id)
+                detail: row.spent.costDescription, opens: row.id)
         }
         return [
             SpendSection(label: "Metered usage by provider", lines: meteredUsageCost + mac),

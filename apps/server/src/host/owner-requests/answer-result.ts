@@ -143,7 +143,7 @@ function askerOf(d: SubmittedRequestForOwner) {
     name: d.asker,
     told: read.value.told,
     ...(read.value.told === "not_yet"
-      ? { why: "the desk has not queued it yet" }
+      ? { why: "Life has not queued this answer for the agent yet" }
       : {}),
   };
 }

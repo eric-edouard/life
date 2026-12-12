@@ -219,6 +219,21 @@
       "command": "rg -n 'A failing account pauses|pause independently' docs/sources.md apps/server/src/sources/mail/gmail-copy.ts",
       "why": "Check that the Gmail source guide describes which reads continue during a retry pause.",
       "from": "https://github.com/eric-edouard/life/pull/3112"
+    },
+    {
+      "command": "rg -n 'billed|listPriceDescription|meteredUsageCost' apps/ios/LifeWire/Sources/LifeWire/Models/ModelSpending.swift fixtures/wire/life/read_model_spending.json",
+      "why": "Check mixed usage shows the metered charge and plan estimate separately, even with zero tokens.",
+      "from": "https://github.com/eric-edouard/life/pull/3115"
+    },
+    {
+      "command": "rg -n 'reported: false|complete: kind.kind' apps/server/src/memory/runs/spends.ts apps/ios/LifeWire/Sources/LifeWire/Models/ModelSpending.swift",
+      "why": "Check missing prices and partial totals by category, including web searches and voice jobs.",
+      "from": "https://github.com/eric-edouard/life/pull/3115"
+    },
+    {
+      "command": "rg -n 'Desk health|the desk has not queued' apps/server/src/host",
+      "why": "Check owner-visible reports and pending answer reasons still use the agent service terminology.",
+      "from": "https://github.com/eric-edouard/life/pull/3115"
     }
   ],
   "exclude": [

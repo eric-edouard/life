@@ -56,8 +56,7 @@ public struct RegisteredAgent: Decodable, Sendable, Equatable, Identifiable {
         case unknown
     }
 
-    /// Where its session is open outside the agent service: his Claude app, Claude Code elsewhere (a terminal, an editor), or pi in
-    /// Terminal on his Mac ("Continue on your Mac").
+    /// An external session temporarily takes over from Life.
     public enum SessionOpenIn: String, UnknownTolerant, Sendable {
         case claudeApp = "claude_app"
         case claudeCode = "claude_code"
@@ -77,8 +76,7 @@ public struct RegisteredAgent: Decodable, Sendable, Equatable, Identifiable {
             case unknown
         }
 
-        public let ask: String
-        public let to: String
+        public let ask, to: String
         public let phase: Phase
         public let reason: String?
         public let at: Date?
@@ -87,13 +85,11 @@ public struct RegisteredAgent: Decodable, Sendable, Equatable, Identifiable {
     }
 
     public enum RuntimeSwitchStatus: Equatable, Sendable {
-        case idle
-        case moving
+        case idle, moving
         case failed(String)
     }
 
-    public let id: String
-    public let title: String
+    public let id, title: String
     public let status: AgentStatus
     public let runtime: String
     public let link: String?
@@ -109,16 +105,13 @@ public struct RegisteredAgent: Decodable, Sendable, Equatable, Identifiable {
     public let statusSince: Date?
     public let wakesOn: [WakeLine]
     public let amber: [String]
-    /// Where its session is open outside the agent service while it waits, and since when: its wakes wait until that lets go.
-    /// Nil when it is not (or from an older Life).
+    /// Life waits for the external session to release the agent before waking it.
     public let sessionOpenIn: SessionOpenIn?
     public let sessionOpenSince: Date?
     /// Whether it does its job, in plain words (`agentHealthOf`); nil from an older Life.
     public let health: AgentHealth?
     public let spending: AgentSpending?
-    public let name: String?
-    public let model: String?
-    public let effort: String?
+    public let name, model, effort: String?
     public let runtimeSwitch: RuntimeSwitch?
 
     private enum CodingKeys: String, CodingKey {
@@ -132,14 +125,14 @@ public struct RegisteredAgent: Decodable, Sendable, Equatable, Identifiable {
     public var isOver: Bool { status == .ended || status == .handedOver }
     /// Stopped by him: his Settings reads it "Stopped", anything else not over "Active".
     public var isStopped: Bool { status == .stopped }
-    public static let efforts = ["low", "medium", "high"]
+    public static let efforts: [String] = ["low", "medium", "high"]
 
     /// Ignore stale receipts and fail pending switches when the helper stops.
     public func switchStatus(pendingAsk: String?, isAgentServiceAvailable: Bool = true)
         -> (status: RuntimeSwitchStatus, clearPending: Bool)
     {
         if !isAgentServiceAvailable {
-            let wasMoving = pendingAsk != nil || runtimeSwitch?.phase == .starting
+            let wasMoving: Bool = pendingAsk != nil || runtimeSwitch?.phase == .starting
             return (wasMoving ? .failed("Life isn’t running your agents.") : .idle, pendingAsk != nil)
         }
         if let pendingAsk {
@@ -179,8 +172,7 @@ public struct RegisteredAgents: Decodable, Sendable, Equatable, VersionedRead {
     public let why: String?
 }
 
-/// Whether an agent, or the agent service, does its job (`host/agent-health.ts`): fine, needs attention, or broken, with why in
-/// plain words, the broken ones first.
+/// Agent or service problems, most urgent first.
 public struct AgentHealth: Decodable, Sendable, Equatable {
     public enum Verdict: String, UnknownTolerant, Sendable {
         case fine, attention, broken

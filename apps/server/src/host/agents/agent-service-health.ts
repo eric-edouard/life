@@ -44,7 +44,7 @@ const isActive = (a: Pick<HealthAgent, "status">) =>
   isActiveAgentStatus(a.status);
 
 const oddity = (agent: string, relation: string): Row => ({
-  name: `Desk health · ${agent}`,
+  name: `Agent service health · ${agent}`,
   relation,
 });
 
@@ -168,7 +168,7 @@ export function agentCoverageOf(
 
 /** The number's row, with last night's when the last `run.end` of the nightly held one (`lastNeedsYou`). */
 export const needsYouRowOf = (now: number, lastNeedsYou?: number): Row => ({
-  name: "Desk health · needs you",
+  name: "Agent service health · needs you",
   relation: `${now} running matters${lastNeedsYou === undefined ? "" : ` (${lastNeedsYou} last night)`}`,
 });
 
