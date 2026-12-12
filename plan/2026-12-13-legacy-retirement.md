@@ -15,7 +15,7 @@ never trigger a new send, dispatch or notification. Require proof for each remai
 
 ## Current state
 
-Naming landed. Baseline 5c88ab2e8. Independent review required two changes, incorporated below. No live conversion.
+Initial naming landed at baseline 5c88ab2e8. Stored naming reopened under D06. Independent review required two changes, incorporated below. No live conversion.
 Gemini cleared M1 and required changes to M2–M7. D05 incorporates those findings.
 M1 merged in #3126. M2 inventory is next. Review exact conversion details and obtain approval before stored changes.
 Limit each PR to about 1,500 handwritten changed lines and 100 changed test files.
@@ -41,6 +41,9 @@ Split by store or producer/consumer with each intermediate head safe. Keep gates
   Serialize heavy checks and landings. Split only for size or unsafe intermediate states.
   M2–M6 are additive only. Keep existing parsers, queries, endpoints and gate allowances until M7 proof.
   Each store owner supplies synthetic conversion and parity tests before enabling anything.
+- D06 · 2026-12-13 · Joint handoff. Follow the [shared migration manifest](../docs/plans/2026-12-10-final-archive-migration/2026-12-13-migration-manifest.md).
+  D05 assigns edits within retirement only. Coordinate shared paths with naming first. Run disjoint
+  inventory and fixtures now, integrate after the reviewed naming mapping and merge revision arrive.
 
 ## Open questions
 
