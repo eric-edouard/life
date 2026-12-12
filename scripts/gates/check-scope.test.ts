@@ -1,5 +1,6 @@
 import { describe, expect, it, test } from "bun:test";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { readdir } from "node:fs/promises";
 import { join } from "node:path";
 import { gitOut } from "@life/server/src/core/git";
 import { LIFE_CODE_DIR } from "@life/server/src/core/paths";
@@ -75,7 +76,7 @@ const nonProductionPaths = [
   ".fallowrc.json",
   ".githooks/pre-push",
   ".github/workflows/release.yml",
-  ".claude/rules/desk.md",
+  ".claude/rules/agent-service.md",
   ".claude/skills/life-design/SKILL.md",
   ".claude/agents/ios-builder.md",
   ".claude/workflows/life-architecture-audit.js",
@@ -160,7 +161,7 @@ test("non-production scopes stay empty; Swift, fixtures and global configs keep 
     "tools/heavy.sh",
     ".githooks/pre-push",
     ".github/workflows/release.yml",
-    ".claude/rules/desk.md",
+    ".claude/rules/agent-service.md",
     ".claude/skills/life-design/SKILL.md",
     ".work-on-code.json",
     "biome.json",
@@ -241,7 +242,7 @@ test("a scoped run keeps what the diff needs; non-production keeps scrub only (p
       "tools/merge-pr.sh",
       "scripts/doors/merge-pr.ts",
       ".githooks/pre-push",
-      ".claude/rules/desk.md",
+      ".claude/rules/agent-service.md",
       "apps/design/src/a.tsx",
     ])
   ).toStrictEqual({
@@ -580,14 +581,27 @@ describe("production-test-roots: door, lane and design tests follow their inputs
 });
 
 describe("tool edges retain every door and lane test 12", (): void => {
-  it("tool edges retain every door and lane test", (): void => {
+  it("tool edges retain every door and lane test", async (): Promise<void> => {
+    const suites: string[] = (await readdir(import.meta.dir))
+      .filter(
+        (name: string): boolean =>
+          name.startsWith("door-hardening-") &&
+          name.endsWith(".test.ts") &&
+          name !== "door-hardening-fixture.test.ts"
+      )
+      .map((name: string): string => `./scripts/gates/${name}`);
     expect(
       MERGE_TOOL_TESTS.filter((f: string): boolean =>
         f.includes("door-hardening")
-      )
-    ).toHaveLength(5);
+      ).sort((a: string, b: string): number => a.localeCompare(b))
+    ).toStrictEqual(
+      suites.sort((a: string, b: string): number => a.localeCompare(b))
+    );
     expect(NON_IMPORT_EDGES["tools/heavy.sh"]).toStrictEqual([
-      "./scripts/gates/heavy-lane.test.ts",
+      "./scripts/gates/heavy-lane-locks.test.ts",
+      "./scripts/gates/heavy-lane-priority.test.ts",
+      "./scripts/gates/heavy-lane-script.test.ts",
+      "./scripts/gates/heavy-lane-wait.test.ts",
       "./scripts/gates/heavy-lane-slots.test.ts",
       "./scripts/gates/heavy-lane-routing.test.ts",
       "./scripts/gates/heavy-lane-memory.test.ts",

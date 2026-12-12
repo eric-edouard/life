@@ -36,23 +36,23 @@ import {
 } from "../assignments/assignment-writes";
 import { pollAnswers } from "../owner-requests/answer-poll";
 import {
-  askDecision,
-  withdrawOpenDecisions,
+  submitAgentRequest,
+  withdrawOpenRequests,
 } from "../owner-requests/owner-request-asks";
 import { queue, recordHandedWork } from "../store/agent-service-writes";
 import {
   asgOf,
-  decisionFields as fields,
+  ownerRequestFields as fields,
   markAllHanded,
   matterView,
   on,
-  pastFirstDecision,
+  pastFirstRequest,
   seeding,
   setup,
   toDo,
   withBook,
   withMatters,
-} from "../test-support/test-desk";
+} from "../test-support/test-agent-service";
 import {
   assignNextMatters,
   closeOverdueAutomaticAssignments,
@@ -78,7 +78,7 @@ beforeEach(() => {
     desk: { defaultRuntime: "claude", runtimes: {} },
   });
   hidden = new Set();
-  // His inbox, made up: the open decisions it shows, as the desk asked them.
+  // His inbox, made up: the open requests it shows, as the agent service asked them.
   inbox = spyOn(checks, "readRequestsForOwner").mockImplementation(async () =>
     agentQuestionsNow()
       .filter((d) => d.state === "open" && !hidden.has(d.id))
@@ -131,104 +131,117 @@ const book = () => {
     reads,
   };
 };
-/** The worker of the last desk made (`deskOf`): it takes every made-up matter (none has a project). */
+/** The worker of the last agent service made (`agentServiceOf`): it takes every made-up matter (none has a project). */
 let worker = "";
-/** A test desk with one worker, its own listening waiting a month, so only matters wake it. */
-const deskOf = (t = setup()) => {
-  t.desk.runtimes = { claude: t.fake.runtime };
-  worker = register(t.desk, {
+/** A test agent service with one worker, its own listening waiting a month, so only matters wake it. */
+const agentServiceOf = (t = setup()) => {
+  t.agentService.runtimes = { claude: t.fake.runtime };
+  worker = register(t.agentService, {
     brief: "Test: a worker",
     folder: t.dir,
     runtime: "claude",
   });
-  seeding(t.desk.db).run(
+  seeding(t.agentService.db).run(
     "update assignment set wait_until = ? where agent_id = ?",
     [iso(clock().getTime() + 30 * DAY), worker]
   );
-  return t.desk;
+  return t.agentService;
 };
-/** The assignments the desk opened itself (the hand-out), oldest first. */
-const handedOf = (desk: ReturnType<typeof deskOf>) =>
-  desk.db
+/** The assignments the agent service opened itself (the hand-out), oldest first. */
+const handedOf = (agentService: ReturnType<typeof agentServiceOf>) =>
+  agentService.db
     .query<{ agent_id: string; id: string }, []>(
       "select id, agent_id from assignment where opened_by = 'desk' order by rowid"
     )
     .all();
-/** Assignment `id`'s row: what the door's tools take. */
-const byId = (desk: ReturnType<typeof deskOf>, id: string) => {
-  const s = assignmentOf(desk.db, id);
+/** Assignment `id`'s row: what the registered agent tools take. */
+const byId = (agentService: ReturnType<typeof agentServiceOf>, id: string) => {
+  const s = assignmentOf(agentService.db, id);
   if (!s) {
     throw new Error(`no assignment ${id}`);
   }
   return s;
 };
-const countOf = (desk: ReturnType<typeof deskOf>, table: string) =>
-  desk.db.query<{ n: number }, []>(`select count(*) as n from ${table}`).get()
-    ?.n;
+const countOf = (
+  agentService: ReturnType<typeof agentServiceOf>,
+  table: string
+) =>
+  agentService.db
+    .query<{ n: number }, []>(`select count(*) as n from ${table}`)
+    .get()?.n;
 
-test("a look gives the top matters to the agent that takes them, as assignments the desk opened, and none again within 10 minutes", async () => {
-  const desk = deskOf();
+test("a look gives the top matters to the agent that takes them, as assignments the agent service opened, and none again within 10 minutes", async () => {
+  const agentService = agentServiceOf();
   const { read, reads } = book();
-  const ids = await assignNextMatters(desk, read);
-  expect(handedOf(desk)).toEqual(ids.map((id) => ({ agent_id: worker, id })));
-  expect(ids.map((id) => byId(desk, id).matter_id)).toEqual(["mat_a", "mat_b"]);
+  const ids = await assignNextMatters(agentService, read);
+  expect(handedOf(agentService)).toEqual(
+    ids.map((id) => ({ agent_id: worker, id }))
+  );
+  expect(ids.map((id) => byId(agentService, id).matter_id)).toEqual([
+    "mat_a",
+    "mat_b",
+  ]);
   expect(
     ids.map((id) =>
-      desk.db
+      agentService.db
         .query<{ agent_id: string; lease: string }, [string]>(
           "select agent_id, lease from matter_work where matter_id = ?"
         )
-        .get(byId(desk, id).matter_id ?? "")
+        .get(byId(agentService, id).matter_id ?? "")
     )
   ).toEqual([
     { agent_id: worker, lease: "idle" },
     { agent_id: worker, lease: "idle" },
   ]);
   setSystemTime(new Date(clock().getTime() + 9 * MIN));
-  expect(await assignNextMatters(desk, read)).toEqual([]);
+  expect(await assignNextMatters(agentService, read)).toEqual([]);
   expect(reads.n).toBe(1);
 });
 
 // Regression (the agents and matters plan, PR 3): the hand-out only assigns. And the work in flight is its one bound
 // (his yes of 3 Dec 2026: no pace of cards or of his day): `MAX_CONCURRENT_AUTOMATIC_ASSIGNMENTS` at work, a look with no room reads no book.
 test("ten matters: a look opens MAX_CONCURRENT_AUTOMATIC_ASSIGNMENTS, no agent row and no session; a full look reads nothing; a card frees a slot", async () => {
-  const desk = deskOf();
-  const agents = countOf(desk, "agent");
+  const agentService = agentServiceOf();
+  const agents = countOf(agentService, "agent");
   MATTERS = Array.from({ length: 10 }, (_, i) => matterOf(`mat_${i}`));
   try {
     const { read, reads } = book();
-    const first = await assignNextMatters(desk, read);
+    const first = await assignNextMatters(agentService, read);
     expect(first).toHaveLength(MAX_CONCURRENT_AUTOMATIC_ASSIGNMENTS);
-    expect(countOf(desk, "agent")).toBe(agents);
-    expect(countOf(desk, "session")).toBe(0);
+    expect(countOf(agentService, "agent")).toBe(agents);
+    expect(countOf(agentService, "session")).toBe(0);
     setSystemTime(new Date(clock().getTime() + 11 * MIN));
-    expect(await assignNextMatters(desk, read)).toEqual([]);
+    expect(await assignNextMatters(agentService, read)).toEqual([]);
     expect(reads.n).toBe(1);
     // A card asked: that one is done working, so the next look takes one more, however many cards wait for him.
-    await ask(desk, first[0] ?? "");
+    await ask(agentService, first[0] ?? "");
     setSystemTime(new Date(clock().getTime() + 11 * MIN));
-    expect(await assignNextMatters(desk, read)).toHaveLength(1);
+    expect(await assignNextMatters(agentService, read)).toHaveLength(1);
   } finally {
     MATTERS = [matterOf("mat_a"), matterOf("mat_b")];
   }
-  expect(handedOf(desk)).toHaveLength(MAX_CONCURRENT_AUTOMATIC_ASSIGNMENTS + 1);
+  expect(handedOf(agentService)).toHaveLength(
+    MAX_CONCURRENT_AUTOMATIC_ASSIGNMENTS + 1
+  );
 });
 
 test("with no agent that takes matters nothing is handed out, no book is read, and the look still counts", async () => {
-  const desk = deskOf();
-  seeding(desk.db).run("update agent set status = 'stopped' where id = ?", [
-    worker,
-  ]);
+  const agentService = agentServiceOf();
+  seeding(agentService.db).run(
+    "update agent set status = 'stopped' where id = ?",
+    [worker]
+  );
   const { read, reads } = book();
-  expect(await assignNextMatters(desk, read)).toEqual([]);
+  expect(await assignNextMatters(agentService, read)).toEqual([]);
   expect(reads.n).toBe(0);
-  seeding(desk.db).run("update agent set status = 'active' where id = ?", [
-    worker,
-  ]);
+  seeding(agentService.db).run(
+    "update agent set status = 'active' where id = ?",
+    [worker]
+  );
   setSystemTime(new Date(clock().getTime() + 9 * MIN));
-  expect(await assignNextMatters(desk, read)).toEqual([]);
+  expect(await assignNextMatters(agentService, read)).toEqual([]);
   setSystemTime(new Date(clock().getTime() + 2 * MIN));
-  expect(await assignNextMatters(desk, read)).toHaveLength(2);
+  expect(await assignNextMatters(agentService, read)).toHaveLength(2);
 });
 
 /** The made-up matters as the book holds them. */
@@ -239,9 +252,9 @@ const views = () =>
       m.steps.map((x) => x.ref)
     )
   );
-const ask = (desk: ReturnType<typeof deskOf>, id: string) =>
+const ask = (agentService: ReturnType<typeof agentServiceOf>, id: string) =>
   withMatters(views(), () =>
-    askDecision(desk, byId(desk, id), {
+    submitAgentRequest(agentService, byId(agentService, id), {
       ...fields("yes"),
       context: "A made-up reason to ask.",
       deadline: iso(clock().getTime() + DAY),
@@ -256,31 +269,43 @@ const ask = (desk: ReturnType<typeof deskOf>, id: string) =>
 // Finding 3 of the action pipeline review (20 Nov 2026): a hand-out that ended held its matter 7 days, then the same
 // matter, unchanged, was handed out again and he was asked the same thing twice.
 test("a matter whose hand-out ended is not handed out again a week later without a new step, and is after one", async () => {
-  const desk = deskOf();
-  const [first = ""] = await assignNextMatters(desk, book().read);
-  await endAssignment(desk, byId(desk, first), "nothing left for me");
-  expect(agentOf(desk.db, worker)?.status).toBe("active");
+  const agentService = agentServiceOf();
+  const [first = ""] = await assignNextMatters(agentService, book().read);
+  await endAssignment(
+    agentService,
+    byId(agentService, first),
+    "nothing left for me"
+  );
+  expect(agentOf(agentService.db, worker)?.status).toBe("active");
   MATTERS = [matterOf("mat_a")];
   try {
     setSystemTime(new Date(clock().getTime() + 8 * DAY));
-    expect(await assignNextMatters(desk, book().read)).toEqual([]);
+    expect(await assignNextMatters(agentService, book().read)).toEqual([]);
     MATTERS = [matterOf("mat_a", clock().toISOString())];
     setSystemTime(new Date(clock().getTime() + 11 * MIN));
-    expect(await assignNextMatters(desk, book().read)).toHaveLength(1);
+    expect(await assignNextMatters(agentService, book().read)).toHaveLength(1);
   } finally {
     MATTERS = [matterOf("mat_a"), matterOf("mat_b")];
   }
 });
 
 test("a handed-out agent's packet says Life handed it the matter, a plain agent's that he gave it; neither asks a plan card", async () => {
-  const desk = deskOf();
-  const [handed] = await assignNextMatters(desk, book().read);
-  const plain = register(desk, {
+  const agentService = agentServiceOf();
+  const [handed] = await assignNextMatters(agentService, book().read);
+  const plain = register(agentService, {
     brief: "Test brief",
     runtime: "claude",
   });
-  const one = await readAgentTurnContext(desk, byId(desk, handed ?? ""), false);
-  const two = await readAgentTurnContext(desk, on(desk, plain), false);
+  const one = await readAgentTurnContext(
+    agentService,
+    byId(agentService, handed ?? ""),
+    false
+  );
+  const two = await readAgentTurnContext(
+    agentService,
+    on(agentService, plain),
+    false
+  );
   expect(one).toContain("Life handed you this matter");
   // Every card of a handed-out agent lets him drop the matter: it closes in Life on his pick.
   expect(one).toContain(
@@ -291,7 +316,7 @@ test("a handed-out agent's packet says Life handed it the matter, a plain agent'
   for (const packet of [one, two]) {
     expect(packet).not.toContain("Start the plan");
   }
-  expect(byId(desk, handed ?? "").opened_by).toBe("desk");
+  expect(byId(agentService, handed ?? "").opened_by).toBe("desk");
 });
 
 /** The matters the hand-out may start an agent on (no gate, no hold: `automaticAssignmentBlockOf`), as the real read gives them. */
@@ -311,8 +336,8 @@ const readToDo = async () => {
 };
 
 /** The events queued for assignment `id`. */
-const queued = (desk: ReturnType<typeof deskOf>, id: string) =>
-  desk.db
+const queued = (agentService: ReturnType<typeof agentServiceOf>, id: string) =>
+  agentService.db
     .query<{ name: string }, [string]>(
       "select name from event where assignment_id = ?"
     )
@@ -325,11 +350,11 @@ const queued = (desk: ReturnType<typeof deskOf>, id: string) =>
 // (`matterEndOutcomeOf`): closed matters end any assignment, closing ones only desk-opened; missing matters close
 // with MATTER_MISSING_OUTCOME only with a usable, nonempty index. Merged ids follow their target; the standing agent stays.
 test("Done on an `ends: matter` card closes the matter: off the matters to do; its assignment is closed by endAgentsOnOverMatters, its agent stays", async () => {
-  const desk = deskOf();
+  const agentService = agentServiceOf();
   const step = "obs_00000000f001";
   const matterId = "matter_00000000f001";
   // The made-up step a card links opens nothing here: whether its links open is `find-refs.test.ts`'s.
-  const refs = spyOn(findRefs, "decisionRefsProblemOf").mockResolvedValue(
+  const refs = spyOn(findRefs, "readRequestRefsProblem").mockResolvedValue(
     undefined
   );
   await withBook(
@@ -337,23 +362,27 @@ test("Done on an `ends: matter` card closes the matter: off the matters to do; i
     { id: matterId, steps: [step] },
     async () => {
       expect((await readToDo()).matters.map((m) => m.id)).toEqual([matterId]);
-      const [handed = ""] = await assignNextMatters(desk, readToDo);
-      await wakeDue(desk);
-      // The desk reads his answers from here on.
-      pollAnswers(desk);
-      const { id } = await askDecision(desk, byId(desk, handed), {
-        ...fields("done"),
-        context: `[The transfer](life:${step}) went out.`,
-        deadline: iso(clock().getTime() + DAY),
-        onSilence: null,
-        options: [
-          { ends: "matter", id: "done", label: "Done" },
-          { id: "later", label: "Not now" },
-        ],
-        question: "Did you pay the plumber?",
-        subject: matterId,
-        title: "Pay the plumber",
-      });
+      const [handed = ""] = await assignNextMatters(agentService, readToDo);
+      await wakeDue(agentService);
+      // The agent service reads his answers from here on.
+      pollAnswers(agentService);
+      const { id } = await submitAgentRequest(
+        agentService,
+        byId(agentService, handed),
+        {
+          ...fields("done"),
+          context: `[The transfer](life:${step}) went out.`,
+          deadline: iso(clock().getTime() + DAY),
+          onSilence: null,
+          options: [
+            { ends: "matter", id: "done", label: "Done" },
+            { id: "later", label: "Not now" },
+          ],
+          question: "Did you pay the plumber?",
+          subject: matterId,
+          title: "Pay the plumber",
+        }
+      );
       await answerWithResult(
         id,
         { cardVersion: "0000000000000000", options: ["done"] },
@@ -367,40 +396,40 @@ test("Done on an `ends: matter` card closes the matter: off the matters to do; i
       ]);
       expect((await readToDo()).matters).toEqual([]);
       setSystemTime(new Date(clock().getTime() + 1000));
-      pollAnswers(desk);
-      expect(queued(desk, handed)).toEqual([DECISION_ANSWERED]);
-      await endAgentsOnOverMatters(desk);
-      expect(byId(desk, handed).outcome).toBe(MATTER_DONE_OUTCOME);
-      expect(agentOf(desk.db, worker)?.status).toBe("active");
+      pollAnswers(agentService);
+      expect(queued(agentService, handed)).toEqual([DECISION_ANSWERED]);
+      await endAgentsOnOverMatters(agentService);
+      expect(byId(agentService, handed).outcome).toBe(MATTER_DONE_OUTCOME);
+      expect(agentOf(agentService.db, worker)?.status).toBe("active");
     }
   ).finally(() => refs.mockRestore());
 });
 
-// Regression, 20 Nov 2026 (the debt verdict on PR 1): until the door checks a card's subject and the fold moves matters,
+// Regression, 20 Nov 2026 (the debt verdict on PR 1): until the agent tool server checks a card's subject and the fold moves matters,
 // a card stays with its asker: one agent's card on a step another agent holds fills the asker's slot, not the holder's,
 // and his answer wakes the asker.
 test("a card on a step another agent holds stays with its asker: its slot, and his answer", async () => {
-  const desk = deskOf();
+  const agentService = agentServiceOf();
   const [mine, theirs] = ["obs_00000000f041", "obs_00000000f042"];
   await withBook(
     [toDo(mine, "I'll call the roofer"), toDo(theirs, "I'll send the quote")],
     { id: "matter_00000000f041", steps: [mine, theirs] },
     async () => {
-      const asker = register(desk, {
+      const asker = register(agentService, {
         brief: "Test brief",
         matter: mine,
         runtime: "claude",
       });
-      const holder = register(desk, {
+      const holder = register(agentService, {
         brief: "Test brief",
         matter: theirs,
         runtime: "claude",
       });
-      await pastFirstDecision(desk, on(desk, asker));
-      await pastFirstDecision(desk, on(desk, holder));
-      pollAnswers(desk);
+      await pastFirstRequest(agentService, on(agentService, asker));
+      await pastFirstRequest(agentService, on(agentService, holder));
+      pollAnswers(agentService);
       const card = (agent: string, title: string) =>
-        askDecision(desk, on(desk, agent), {
+        submitAgentRequest(agentService, on(agentService, agent), {
           ...fields("yes"),
           context: "A made-up reason to ask.",
           deadline: iso(clock().getTime() + DAY),
@@ -427,16 +456,18 @@ test("a card on a step another agent holds stays with its asker: its slot, and h
         }
       );
       setSystemTime(new Date(clock().getTime() + 1000));
-      pollAnswers(desk);
+      pollAnswers(agentService);
       // His plan's answer is each one's first; the card's answer is the asker's second, never the holder's.
-      expect(queued(desk, asgOf(desk, asker))).toEqual([
+      expect(queued(agentService, asgOf(agentService, asker))).toEqual([
         DECISION_ANSWERED,
         DECISION_ANSWERED,
       ]);
-      expect(queued(desk, asgOf(desk, holder))).toEqual([DECISION_ANSWERED]);
-      await withdrawOpenDecisions(
-        desk.db,
-        on(desk, holder),
+      expect(queued(agentService, asgOf(agentService, holder))).toEqual([
+        DECISION_ANSWERED,
+      ]);
+      await withdrawOpenRequests(
+        agentService.db,
+        on(agentService, holder),
         `test over ${own}`
       );
     }
@@ -444,34 +475,39 @@ test("a card on a step another agent holds stays with its asker: its slot, and h
 });
 
 test("an agent's `ends: step` card answered Done wakes it and never ends it", async () => {
-  const desk = deskOf();
+  const agentService = agentServiceOf();
   const step = "obs_00000000f031";
   await withBook(
     [toDo(step, "I'll send the invoice")],
     { id: "matter_00000000f031", projects: ["test-bakery"], steps: [step] },
     async () => {
-      seeding(desk.db).run("update agent set status = 'stopped' where id = ?", [
-        worker,
-      ]);
-      const agent = register(desk, {
+      seeding(agentService.db).run(
+        "update agent set status = 'stopped' where id = ?",
+        [worker]
+      );
+      const agent = register(agentService, {
         brief: "Test brief: the bakery",
         runtime: "claude",
       });
-      await pastFirstDecision(desk, on(desk, agent));
-      pollAnswers(desk);
-      const { id } = await askDecision(desk, on(desk, agent), {
-        ...fields("done"),
-        context: "A made-up reason to ask.",
-        deadline: iso(clock().getTime() + DAY),
-        onSilence: null,
-        options: [
-          { ends: "step", id: "done", label: "Done" },
-          { id: "later", label: "Not now" },
-        ],
-        question: "Did you send the invoice?",
-        subject: step,
-        title: "Send the invoice",
-      });
+      await pastFirstRequest(agentService, on(agentService, agent));
+      pollAnswers(agentService);
+      const { id } = await submitAgentRequest(
+        agentService,
+        on(agentService, agent),
+        {
+          ...fields("done"),
+          context: "A made-up reason to ask.",
+          deadline: iso(clock().getTime() + DAY),
+          onSilence: null,
+          options: [
+            { ends: "step", id: "done", label: "Done" },
+            { id: "later", label: "Not now" },
+          ],
+          question: "Did you send the invoice?",
+          subject: step,
+          title: "Send the invoice",
+        }
+      );
       await answerWithResult(
         id,
         { cardVersion: "0000000000000000", options: ["done"] },
@@ -481,12 +517,12 @@ test("an agent's `ends: step` card answered Done wakes it and never ends it", as
         }
       );
       setSystemTime(new Date(clock().getTime() + 1000));
-      pollAnswers(desk);
-      await endAgentsOnOverMatters(desk);
-      await wakeDue(desk);
-      expect(agentOf(desk.db, agent)?.status).toBe("active");
+      pollAnswers(agentService);
+      await endAgentsOnOverMatters(agentService);
+      await wakeDue(agentService);
+      expect(agentOf(agentService.db, agent)?.status).toBe("active");
       expect(
-        desk.db
+        agentService.db
           .query<{ cause: string }, [string]>(
             "select cause from turn where agent_id = ? order by id desc limit 1"
           )
@@ -499,7 +535,7 @@ test("an agent's `ends: step` card answered Done wakes it and never ends it", as
 // Finding 5 of the action pipeline review (20 Nov 2026): a closed matter's assignment is closed; an open matter's
 // assignment stays open; their standing agent stays active.
 test("an assignment on a closed matter is closed; one on an open matter stays open; their agent stays", async () => {
-  const desk = deskOf();
+  const agentService = agentServiceOf();
   const [closed, open] = ["matter_00000000f021", "matter_00000000f022"];
   const now = clock().toISOString();
   for (const matterId of [closed, open]) {
@@ -516,7 +552,7 @@ test("an assignment on a closed matter is closed; one on an open matter stays op
     });
   }
   const startOn = (matter: string) =>
-    openAssignment(desk, worker, { matter, openedBy: "desk" });
+    openAssignment(agentService, worker, { matter, openedBy: "desk" });
   const ended = startOn(closed);
   const stays = startOn(open);
   appendMatterEvent({
@@ -527,93 +563,110 @@ test("an assignment on a closed matter is closed; one on an open matter stays op
     matterId: closed,
     refs: [],
   });
-  await endAgentsOnOverMatters(desk);
-  expect(byId(desk, ended).outcome).toBe(MATTER_DONE_OUTCOME);
-  expect(byId(desk, stays).closed_at).toBeNull();
-  expect(agentOf(desk.db, worker)?.status).toBe("active");
+  await endAgentsOnOverMatters(agentService);
+  expect(byId(agentService, ended).outcome).toBe(MATTER_DONE_OUTCOME);
+  expect(byId(agentService, stays).closed_at).toBeNull();
+  expect(agentOf(agentService.db, worker)?.status).toBe("active");
 });
 
 // The give-back: a handed-out assignment that asked no card in time is closed; its agent stays.
 
 /** Hand-out `id`'s first turn, begun now: its assignment's id. */
-const begin = async (desk: ReturnType<typeof deskOf>, id: string) => {
+const begin = async (
+  agentService: ReturnType<typeof agentServiceOf>,
+  id: string
+) => {
   // A session already open is shown its matter's record, read from the book.
-  await withMatters(views(), () => wakeDue(desk));
-  seeding(desk.db).run("update turn set begun_at = ? where assignment_id = ?", [
-    clock().toISOString(),
-    id,
-  ]);
+  await withMatters(views(), () => wakeDue(agentService));
+  seeding(agentService.db).run(
+    "update turn set begun_at = ? where assignment_id = ?",
+    [clock().toISOString(), id]
+  );
   return id;
 };
 
 test("a card asked in time keeps the assignment; none at 2 hours closes it with its outcome and stops its run; the agent stays", async () => {
   const t = setup();
-  const desk = deskOf(t);
-  const [first = "", second = ""] = await assignNextMatters(desk, book().read);
-  const asked = await begin(desk, first);
-  await ask(desk, asked);
+  const agentService = agentServiceOf(t);
+  const [first = "", second = ""] = await assignNextMatters(
+    agentService,
+    book().read
+  );
+  const asked = await begin(agentService, first);
+  await ask(agentService, asked);
   // Its turn ends with a wait set (none set, it would be reminded): the agent takes one turn at a time.
-  seeding(desk.db).run(
+  seeding(agentService.db).run(
     "update turn set outcome = 'waited' where agent_id = ? and ended_at is null",
     [worker]
   );
   await t.end(worker);
   setSystemTime(new Date(clock().getTime() + 11 * MIN));
-  const silent = await begin(desk, second);
+  const silent = await begin(agentService, second);
   // Its first turn began on the agent's session.
-  expect(countOf(desk, `turn where assignment_id = '${silent}'`)).toBe(1);
+  expect(countOf(agentService, `turn where assignment_id = '${silent}'`)).toBe(
+    1
+  );
   setSystemTime(new Date(clock().getTime() + 2 * HOUR));
-  await closeOverdueAutomaticAssignments(desk);
-  expect(byId(desk, asked).closed_at).toBeNull();
-  expect(byId(desk, silent).outcome).toBe(NO_REQUEST_OR_WAIT_OUTCOME);
-  const a = agentOf(desk.db, worker);
+  await closeOverdueAutomaticAssignments(agentService);
+  expect(byId(agentService, asked).closed_at).toBeNull();
+  expect(byId(agentService, silent).outcome).toBe(NO_REQUEST_OR_WAIT_OUTCOME);
+  const a = agentOf(agentService.db, worker);
   expect(a?.status).toBe("active");
   expect(t.fake.stopped).toEqual([a?.session ?? ""]);
-  await withdrawOpenDecisions(desk.db, byId(desk, asked), "test over");
+  await withdrawOpenRequests(
+    agentService.db,
+    byId(agentService, asked),
+    "test over"
+  );
 });
 
 test("an agent he started himself is never ended for asking no card", async () => {
-  const desk = deskOf();
-  const id = register(desk, { brief: "Test brief", runtime: "claude" });
-  await wakeDue(desk);
-  seeding(desk.db).run("update turn set begun_at = ? where agent_id = ?", [
-    clock().toISOString(),
-    id,
-  ]);
+  const agentService = agentServiceOf();
+  const id = register(agentService, { brief: "Test brief", runtime: "claude" });
+  await wakeDue(agentService);
+  seeding(agentService.db).run(
+    "update turn set begun_at = ? where agent_id = ?",
+    [clock().toISOString(), id]
+  );
   setSystemTime(new Date(clock().getTime() + 3 * HOUR));
-  await closeOverdueAutomaticAssignments(desk);
-  expect(agentOf(desk.db, id)?.status).toBe("active");
+  await closeOverdueAutomaticAssignments(agentService);
+  expect(agentOf(agentService.db, id)?.status).toBe("active");
 });
 
 test("a hand-out whose first turn never began is not picked again", async () => {
-  const desk = deskOf();
+  const agentService = agentServiceOf();
   const { read } = book();
   MATTERS = [matterOf("mat_a")];
-  const [first = ""] = await assignNextMatters(desk, read);
-  seeding(desk.db).run(
+  const [first = ""] = await assignNextMatters(agentService, read);
+  seeding(agentService.db).run(
     "update assignment set closed_at = ?, why_not_started = 'test' where id = ?",
     [clock().toISOString(), first]
   );
   MATTERS = [matterOf("mat_a"), matterOf("mat_b")];
   setSystemTime(new Date(clock().getTime() + 11 * MIN));
-  const [second = "", ...more] = await assignNextMatters(desk, read);
+  const [second = "", ...more] = await assignNextMatters(agentService, read);
   expect(more).toEqual([]);
-  expect(byId(desk, first).matter_id).toBe("mat_a");
-  expect(byId(desk, second).matter_id).toBe("mat_b");
+  expect(byId(agentService, first).matter_id).toBe("mat_a");
+  expect(byId(agentService, second).matter_id).toBe("mat_b");
 });
 
 // Regression (c1-reply-owed-default-agent, #2443): with its first worker ended and a stopped one left stopped,
 // reply-owed matters still hand out to the default registered agent with a live matter_work lease.
 test("c1-reply-owed-default-agent: reply-owed matters hand out to the default registered agent while a stopped agent stays stopped", async () => {
-  const desk = deskOf();
-  seeding(desk.db).run("update agent set status = 'ended' where id = ?", [
-    worker,
-  ]);
-  const stoppedLegacy = register(desk, { brief: "Legacy", runtime: "claude" });
-  seeding(desk.db).run("update agent set status = 'stopped' where id = ?", [
-    stoppedLegacy,
-  ]);
-  const defaultAgent = register(desk, {
+  const agentService = agentServiceOf();
+  seeding(agentService.db).run(
+    "update agent set status = 'ended' where id = ?",
+    [worker]
+  );
+  const stoppedLegacy = register(agentService, {
+    brief: "Legacy",
+    runtime: "claude",
+  });
+  seeding(agentService.db).run(
+    "update agent set status = 'stopped' where id = ?",
+    [stoppedLegacy]
+  );
+  const defaultAgent = register(agentService, {
     brief: "Default registered agent",
     name: "Default",
     runtime: "claude",
@@ -626,97 +679,97 @@ test("c1-reply-owed-default-agent: reply-owed matters hand out to the default re
     },
   ];
   try {
-    const ids = await assignNextMatters(desk, book().read);
+    const ids = await assignNextMatters(agentService, book().read);
     expect(ids).toHaveLength(1);
-    expect(byId(desk, ids[0] ?? "")).toMatchObject({
+    expect(byId(agentService, ids[0] ?? "")).toMatchObject({
       agent_id: defaultAgent,
       matter_id: "mat_reply_owed",
     });
     expect(
-      desk.db
+      agentService.db
         .query<{ agent_id: string; lease: string }, [string]>(
           "select agent_id, lease from matter_work where matter_id = ?"
         )
         .get("mat_reply_owed")
     ).toEqual({ agent_id: defaultAgent, lease: "idle" });
-    expect(agentOf(desk.db, stoppedLegacy)?.status).toBe("stopped");
+    expect(agentOf(agentService.db, stoppedLegacy)?.status).toBe("stopped");
   } finally {
     MATTERS = [matterOf("mat_a"), matterOf("mat_b")];
   }
 });
 
 test("the 2 hours run from the first turn's beginning, not the agent's creation", async () => {
-  const desk = deskOf();
-  const [id = ""] = await assignNextMatters(desk, book().read);
+  const agentService = agentServiceOf();
+  const [id = ""] = await assignNextMatters(agentService, book().read);
   setSystemTime(new Date(clock().getTime() + HOUR));
-  await wakeDue(desk);
-  seeding(desk.db).run("update turn set begun_at = ? where assignment_id = ?", [
-    clock().toISOString(),
-    id,
-  ]);
+  await wakeDue(agentService);
+  seeding(agentService.db).run(
+    "update turn set begun_at = ? where assignment_id = ?",
+    [clock().toISOString(), id]
+  );
   setSystemTime(new Date(clock().getTime() + HOUR + 30 * MIN));
-  await closeOverdueAutomaticAssignments(desk);
-  expect(byId(desk, id).closed_at).toBeNull();
+  await closeOverdueAutomaticAssignments(agentService);
+  expect(byId(agentService, id).closed_at).toBeNull();
   setSystemTime(new Date(clock().getTime() + 31 * MIN));
-  await closeOverdueAutomaticAssignments(desk);
-  expect(byId(desk, id).outcome).toBe(NO_REQUEST_OR_WAIT_OUTCOME);
-  expect(agentOf(desk.db, worker)?.status).toBe("active");
+  await closeOverdueAutomaticAssignments(agentService);
+  expect(byId(agentService, id).outcome).toBe(NO_REQUEST_OR_WAIT_OUTCOME);
+  expect(agentOf(agentService.db, worker)?.status).toBe("active");
 });
 
 test("regression case timed-close-swallows-his-words: no tick close while his words wait, handed or not; it closes once a turn read them", async () => {
-  const desk = deskOf();
-  const [id = ""] = await assignNextMatters(desk, book().read);
-  await begin(desk, id);
+  const agentService = agentServiceOf();
+  const [id = ""] = await assignNextMatters(agentService, book().read);
+  await begin(agentService, id);
   // His words told this worker (`forward_owner_ask_to_agent`): queued, then handed to its open turn.
-  queue(desk.db, ASK_TOLD, [
+  queue(agentService.db, ASK_TOLD, [
     { assignment: id, eventId: "ask_1", payload: { ask: "ask_1" } },
   ]);
-  markAllHanded(desk, id);
+  markAllHanded(agentService, id);
   setSystemTime(new Date(clock().getTime() + 3 * HOUR));
-  await closeOverdueAutomaticAssignments(desk);
-  expect(byId(desk, id).closed_at).toBeNull();
+  await closeOverdueAutomaticAssignments(agentService);
+  expect(byId(agentService, id).closed_at).toBeNull();
   // A turn read them and ended; then the main session handed it more work, not queued yet.
-  seeding(desk.db).run(
+  seeding(agentService.db).run(
     "update event set consumed_at = ?1 where assignment_id = ?2",
     [clock().toISOString(), id]
   );
-  seeding(desk.db).run(
+  seeding(agentService.db).run(
     "update turn set ended_at = ?1, outcome = 'waited' where assignment_id = ?2",
     [clock().toISOString(), id]
   );
   setSystemTime(new Date(clock().getTime() + MIN));
-  recordHandedWork(desk.db, 1, id, "research", clock().toISOString());
-  await closeOverdueAutomaticAssignments(desk);
-  expect(byId(desk, id).closed_at).toBeNull();
+  recordHandedWork(agentService.db, 1, id, "research", clock().toISOString());
+  await closeOverdueAutomaticAssignments(agentService);
+  expect(byId(agentService, id).closed_at).toBeNull();
   // A turn after it ended: nothing of his waits, so the close goes.
   setSystemTime(new Date(clock().getTime() + MIN));
-  seeding(desk.db).run(
+  seeding(agentService.db).run(
     "insert into turn (agent_id, assignment_id, cause, started_at, ended_at, outcome) values (?1, ?2, 'answer', ?3, ?3, 'waited')",
     [worker, id, clock().toISOString()]
   );
-  await closeOverdueAutomaticAssignments(desk);
-  expect(byId(desk, id).outcome).toBe(NO_REQUEST_OR_WAIT_OUTCOME);
+  await closeOverdueAutomaticAssignments(agentService);
+  expect(byId(agentService, id).outcome).toBe(NO_REQUEST_OR_WAIT_OUTCOME);
 });
 
 test("a worker whose retries are spent holds no close for his words: the close goes", async () => {
-  const desk = deskOf();
-  const [id = ""] = await assignNextMatters(desk, book().read);
-  await begin(desk, id);
-  queue(desk.db, ASK_TOLD, [
+  const agentService = agentServiceOf();
+  const [id = ""] = await assignNextMatters(agentService, book().read);
+  await begin(agentService, id);
+  queue(agentService.db, ASK_TOLD, [
     { assignment: id, eventId: "ask_2", payload: { ask: "ask_2" } },
   ]);
   setSystemTime(new Date(clock().getTime() + 3 * HOUR));
   // Its turn failed, then every retry failed too.
-  seeding(desk.db).run(
+  seeding(agentService.db).run(
     "update turn set ended_at = ?1, outcome = 'failed' where assignment_id = ?2",
     [clock().toISOString(), id]
   );
   for (let i = 0; i < 3; i += 1) {
-    seeding(desk.db).run(
+    seeding(agentService.db).run(
       "insert into turn (agent_id, assignment_id, cause, started_at, ended_at, outcome) values (?1, ?2, 'retry', ?3, ?3, 'failed')",
       [worker, id, clock().toISOString()]
     );
   }
-  await closeOverdueAutomaticAssignments(desk);
-  expect(byId(desk, id).outcome).toBe(NO_REQUEST_OR_WAIT_OUTCOME);
+  await closeOverdueAutomaticAssignments(agentService);
+  expect(byId(agentService, id).outcome).toBe(NO_REQUEST_OR_WAIT_OUTCOME);
 });

@@ -3,7 +3,7 @@ import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Hono } from "hono";
-import { doorUrlsOf } from "../../../../claude-plugin/agent-tool-wire";
+import { agentToolUrlsOf } from "../../../../claude-plugin/agent-tool-wire";
 import {
   LOCAL_PORT,
   MAIN_SESSION_PATH,
@@ -88,23 +88,23 @@ test("boundary-inventory: the local port answers nothing without the local key",
   ).toEqual([]);
 });
 
-test("boundary-inventory: the door answers none of an agent's paths without its key, nor the main session's without the local key", async () => {
+test("boundary-inventory: the agent tool server answers none of an agent's paths without its key, nor the main session's without the local key", async () => {
   const dir = mkdtempSync(join(tmpdir(), "life-admission-"));
-  const desk: AgentService = {
+  const agentService: AgentService = {
     db: openAgentServiceStore(join(dir, "desk.sqlite")),
     runtimes: { fake: fakeRuntime().runtime },
   };
-  const id = register(desk, { brief: "Test brief", runtime: "fake" });
-  const fetchDoor = agentToolRequestHandler(desk);
+  const id = register(agentService, { brief: "Test brief", runtime: "fake" });
+  const fetchAgentTool = agentToolRequestHandler(agentService);
   const origin = "http://127.0.0.1";
   const open: string[] = [];
   for (const url of [
-    ...Object.values(doorUrlsOf(origin, id)),
+    ...Object.values(agentToolUrlsOf(origin, id)),
     `${origin}${MAIN_SESSION_PATH}`,
   ]) {
     for (const headers of [{}, WRONG]) {
       // biome-ignore lint/performance/noAwaitInLoops: one request at a time keeps each answer its own
-      const res = await fetchDoor(
+      const res = await fetchAgentTool(
         new Request(url, { headers, method: "POST" })
       );
       if (!REFUSED.has(res.status)) {

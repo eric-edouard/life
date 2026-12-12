@@ -6,7 +6,7 @@ import { z } from "zod";
 import { clock, DAY } from "../../core/clock";
 import { linesOf } from "../../core/file-lines";
 import { LOG_DIR, logFileOf } from "../../core/log";
-import { requestDecision } from "../../memory/owner-requests/submit-owner-request";
+import { submitOwnerRequest } from "../../memory/owner-requests/submit-owner-request";
 import { DECISIONS } from "../../memory/owner-requests/submitted-request-events";
 import { agentQuestionsNow } from "../../memory/owner-requests/submitted-requests";
 import type { ToolCall } from "../connector/tool-call";
@@ -23,7 +23,7 @@ const META = {
 
 test("answer_request_for_owner streams its plan and steps on a progress token, and a repeat of the tap (its answer key) writes nothing", async () => {
   rmSync(DECISIONS, { force: true });
-  const { id } = await requestDecision("planner", {
+  const { id } = await submitOwnerRequest("planner", {
     context: "A made-up reason to ask.",
     deadline: new Date(Date.now() + 2 * DAY).toISOString(),
     options: [

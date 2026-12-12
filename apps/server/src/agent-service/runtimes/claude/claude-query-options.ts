@@ -47,7 +47,7 @@ const CLAUDE_ENGINE_KEYS = [
 export const MAIN_SESSION_TOOLS = ["Bash", "Read", "WebSearch", "WebFetch"];
 
 /**
- * The oldest Claude Code the desk runs: it takes the door's servers at `initialize`, their key never in its arguments
+ * The oldest Claude Code the agent service runs: it takes the agent tool server's servers at `initialize`, their key never in its arguments
  * or environment, so an agent's shell can't read it. An older one would need the key in `LIFE_DESK_KEY`: refused.
  */
 const MIN_CLAUDE_VERSION = [2, 1, 261] as const;
@@ -73,7 +73,7 @@ export function isClaudeNewEnough(versionOutput: string): boolean {
 const claudeBlocks = new Map<string, Promise<string | undefined>>();
 
 /**
- * Why Claude Code at `program` can't run agents: its version's block (`readVersionBlock`), or the desk's login
+ * Why Claude Code at `program` can't run agents: its version's block (`readVersionBlock`), or the agent service's login
  * (`desk.claudeLogin`) signed out or on another account than the one named, so no session ever runs on the wrong
  * account (26 Nov 2026: hours of "monthly spend limit" on the wrong one). The login is asked afresh each time (a local
  * read, ~150 ms): at each open and once a poll (`writeRuntimeBlocks`).
@@ -123,7 +123,7 @@ function readVersionBlock(program: string, timeout: number) {
       }
       return isClaudeNewEnough(r.stdout)
         ? undefined
-        : `Claude Code ${r.stdout.trim()} is too old: Life needs ${MIN_CLAUDE_VERSION.join(".")} or later, so the door's key never reaches an agent's shell. Update Claude Code.`;
+        : `Claude Code ${r.stdout.trim()} is too old: Life needs ${MIN_CLAUDE_VERSION.join(".")} or later, so the agent tool server's key never reaches an agent's shell. Update Claude Code.`;
     })
     .catch((e) => {
       claudeBlocks.delete(at);
@@ -156,7 +156,7 @@ export function sendGuardHookOf(
         return ok
           ? {}
           : denyPreToolUse(
-              `This session may only call its door tools (${(allowedPrefixes ?? []).join(", ")}).`
+              `This session may only call its registered agent tools (${(allowedPrefixes ?? []).join(", ")}).`
             );
       }
       const why = sendRefusalOf(
@@ -181,12 +181,12 @@ function claudeMcpServersOf(
   reads: ReturnType<typeof hostReadsOf>
 ): Record<string, McpServerConfig> {
   // Given at `initialize`, never in Claude's arguments or environment (`MIN_CLAUDE_VERSION`).
-  const bearer = `Bearer ${a.door.key}`;
+  const bearer = `Bearer ${a.agentToolConnection.key}`;
   return {
     desk: {
       headers: { Authorization: bearer },
       type: "http",
-      url: a.door.url,
+      url: a.agentToolConnection.url,
     },
     ...(reads
       ? {
@@ -209,7 +209,7 @@ async function readClaudeSessionEnv(
   return {
     ...cliEnv(),
     ...(isOwn ? await loginEnvLess(CLAUDE_ENGINE_KEYS) : {}),
-    // The desk's login (`desk.claudeLogin`), as `readClaudeBlock` checked it.
+    // The agent service's login (`desk.claudeLogin`), as `readClaudeBlock` checked it.
     ...(login ? { CLAUDE_CONFIG_DIR: login.configDir } : {}),
     // An agent's session compacts past `AGENT_CONTEXT_TOKENS`, in a turn and idle between wakes (Claude Code's own: near
     // 400k in a turn, 200k idle).

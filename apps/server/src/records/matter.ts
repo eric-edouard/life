@@ -10,7 +10,7 @@ export const GoalText = z.string().trim().min(1).max(200);
 /**
  * What a next step is: `do` (nothing blocks it: it can be done now), `wait_event` (something must arrive: a message, a
  * mail, a delivery, a date), `wait_owner` (something only he does: a call, a visit, a payment by his hand). The fourth
- * kind, `wait_decision` (an open decision he has not answered), is worked out when read (`nextStepNow`), never stored.
+ * kind, `wait_decision` (an open request he has not answered), is worked out when read (`nextStepNow`), never stored.
  */
 export const NextStepKind = z.enum(["do", "wait_event", "wait_owner"]);
 

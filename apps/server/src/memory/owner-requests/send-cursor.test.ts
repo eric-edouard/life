@@ -19,7 +19,7 @@ import { withdrawDraftsAnsweredInChat } from "./answered-himself";
 import { resolveDraft } from "./draft-ask";
 import { wroteSince } from "./draft-send";
 import { typedRequestOf } from "./request-submission";
-import { requestDecision } from "./submit-owner-request";
+import { submitOwnerRequest } from "./submit-owner-request";
 import { DECISIONS } from "./submitted-request-events";
 import { isSendingOf } from "./submitted-request-state";
 import { agentQuestionsNow } from "./submitted-requests";
@@ -119,7 +119,7 @@ const typedCard = (
   part: Partial<MessageDraft> = { text: "On my way" }
 ) => {
   const now = new Date();
-  return requestDecision(
+  return submitOwnerRequest(
     OWNER_ASKER,
     typedRequestOf(
       {
@@ -140,7 +140,7 @@ const agentCard = (
   part: Partial<MessageDraft> = { text: "Running late" },
   asker = "planner"
 ) =>
-  requestDecision(
+  submitOwnerRequest(
     asker,
     {
       context: "A made-up reason to ask.",
@@ -334,7 +334,7 @@ test("agent-reaction-keeps-agent-draft: his Send of an agent's 👍 card withdra
 test("agent-card-ask-second: messages already seen when asking do not block; a later unseen message in the same second does", async () => {
   const { write } = useChat("imessage");
   write(100, "imessage:seen");
-  const result = await requestDecision(
+  const result = await submitOwnerRequest(
     "planner",
     {
       context: "Test",

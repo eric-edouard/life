@@ -10,7 +10,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { clock, DAY, MIN } from "../../core/clock";
 import { gitOut } from "../../core/git";
-import { DESK_WORKTREES, LIFE_STATE_DIR } from "../../core/paths";
+import { AGENT_SERVICE_WORKTREES, LIFE_STATE_DIR } from "../../core/paths";
 import { MATTER_HANDED_BACK } from "../../events/events";
 import { recordMatterControl } from "../../memory/matters/matter-controls";
 import { MATTER_LOG } from "../../memory/store/memory-paths";
@@ -29,7 +29,7 @@ import {
   on,
   seeding,
   setup,
-} from "../test-support/test-desk";
+} from "../test-support/test-agent-service";
 import { pollHandBacks } from "../wakes/hand-back";
 import { wakeDue } from "../wakes/wake-due";
 
@@ -67,7 +67,7 @@ function madeUpRepo() {
 
 afterEach(() => {
   rmSync(MATTER_LOG, { force: true });
-  rmSync(DESK_WORKTREES, { force: true, recursive: true });
+  rmSync(AGENT_SERVICE_WORKTREES, { force: true, recursive: true });
   setSystemTime();
 });
 
@@ -117,11 +117,11 @@ it("an agent on one of his repos works in its own worktree on any runtime, made 
 });
 
 it("take, edit in the worktree, hand back: the coding agent wakes at once in the same worktree, on his state", async () => {
-  const { desk, end, fake } = setup();
+  const { agentService, end, fake } = setup();
   // The made-up runtime stands as pi, telling where each session runs.
   const folders: string[] = [];
   const seen = (agent: Agent) => folders.push(agent.folder);
-  desk.runtimes.pi = {
+  agentService.runtimes.pi = {
     ...fake.runtime,
     send: (agent, ref, message) => {
       seen(agent);
@@ -133,34 +133,34 @@ it("take, edit in the worktree, hand back: the coding agent wakes at once in the
     },
   };
   const repo = madeUpRepo();
-  const id = register(desk, {
+  const id = register(agentService, {
     brief: "Test brief: fix the export button",
     folder: repo,
     runtime: "pi",
   });
-  seeding(desk.db).run("update assignment set matter_id = ? where id = ?", [
-    MATTER,
-    asgOf(desk, id),
-  ]);
+  seeding(agentService.db).run(
+    "update assignment set matter_id = ? where id = ?",
+    [MATTER, asgOf(agentService, id)]
+  );
   seedMatterEvents([matter()]);
-  await wakeDue(desk);
-  const tree = join(DESK_WORKTREES, id);
+  await wakeDue(agentService);
+  const tree = join(AGENT_SERVICE_WORKTREES, id);
   expect(folders).toEqual([tree]);
-  await setWait(desk, on(desk, id), {
+  await setWait(agentService, on(agentService, id), {
     events: [],
     reason: "his review",
     until: ahead(DAY),
   });
   await end(id);
-  pollHandBacks(desk);
+  pollHandBacks(agentService);
 
   recordMatterControl(MATTER, { kind: "take" });
-  pollHandBacks(desk);
+  pollHandBacks(agentService);
   writeFileSync(join(tree, "fix.ts"), "his fix\n");
   recordMatterControl(MATTER, { kind: "hand_back" });
-  pollHandBacks(desk);
-  pollHandBacks(desk);
-  const queued = desk.db
+  pollHandBacks(agentService);
+  pollHandBacks(agentService);
+  const queued = agentService.db
     .query<{ name: string; payload: string }, []>(
       "select name, payload from event"
     )
@@ -169,7 +169,7 @@ it("take, edit in the worktree, hand back: the coding agent wakes at once in the
   expect(queued[0]?.name).toBe(MATTER_HANDED_BACK);
   expect(JSON.parse(queued[0]?.payload ?? "{}").matter).toBe(MATTER);
 
-  await wakeDue(desk);
+  await wakeDue(agentService);
   expect(folders).toEqual([tree, tree]);
   expect(fake.said.at(-1)?.message).toContain(MATTER_HANDED_BACK);
   expect(existsSync(join(tree, "fix.ts"))).toBe(true);
@@ -177,11 +177,11 @@ it("take, edit in the worktree, hand back: the coding agent wakes at once in the
 });
 
 it("a session its own file places in another folder (his checkout, before the worktree) is never resumed: the wake starts fresh in the worktree", async () => {
-  const { desk, end, fake } = setup();
+  const { agentService, end, fake } = setup();
   const repo = madeUpRepo();
   const starts: string[] = [];
   let ranIn: string | undefined;
-  desk.runtimes.fake = {
+  agentService.runtimes.fake = {
     ...fake.runtime,
     readSessionFolder: () => ranIn,
     start: (agent, brief) => {
@@ -189,23 +189,23 @@ it("a session its own file places in another folder (his checkout, before the wo
       return fake.runtime.start(agent, brief);
     },
   };
-  const id = register(desk, {
+  const id = register(agentService, {
     brief: "Test brief: fix the export button",
     folder: repo,
     runtime: "fake",
   });
-  await wakeDue(desk);
-  const tree = join(DESK_WORKTREES, id);
+  await wakeDue(agentService);
+  const tree = join(AGENT_SERVICE_WORKTREES, id);
   expect(starts).toEqual([tree]);
   const wakeAgain = async () => {
-    await setWait(desk, on(desk, id), {
+    await setWait(agentService, on(agentService, id), {
       events: [],
       reason: "a check",
       until: ahead(MIN * 10),
     });
     await end(id);
     advance(MIN * 11);
-    await wakeDue(desk);
+    await wakeDue(agentService);
   };
   // Its file says the worktree: resumed there.
   ranIn = tree;
@@ -218,7 +218,7 @@ it("a session its own file places in another folder (his checkout, before the wo
 });
 
 it("case desk-session-agent-folder-preserved: wakeDue uses the matter coding worktree while reminder and continueOnMac keep codingFolderOf(a)", async () => {
-  const { desk, end, fake } = setup();
+  const { agentService, end, fake } = setup();
   const repo = madeUpRepo();
   const agentDir = mkdtempSync(join(tmpdir(), "life-agent-home-"));
   const repoSpy = spyOn(
@@ -230,7 +230,7 @@ it("case desk-session-agent-folder-preserved: wakeDue uses the matter coding wor
     remind: [] as string[],
     start: [] as string[],
   };
-  desk.runtimes.fake = {
+  agentService.runtimes.fake = {
     ...fake.runtime,
     continueOnMac: (agent) => {
       folders.continueOnMac.push(agent.folder);
@@ -247,7 +247,7 @@ it("case desk-session-agent-folder-preserved: wakeDue uses the matter coding wor
   };
   try {
     seedMatterEvents([matter()]);
-    const id = register(desk, {
+    const id = register(agentService, {
       brief: "Test brief: fix the export button",
       folder: agentDir,
       matter: MATTER,
@@ -255,24 +255,24 @@ it("case desk-session-agent-folder-preserved: wakeDue uses the matter coding wor
     });
 
     // Wake uses the per-matter coding worktree.
-    await wakeDue(desk);
-    const matterTree = join(DESK_WORKTREES, MATTER);
+    await wakeDue(agentService);
+    const matterTree = join(AGENT_SERVICE_WORKTREES, MATTER);
     expect(folders.start).toEqual([matterTree]);
 
-    // End the turn without calling a door tool: reminder keeps `codingFolderOf(a)` (agentDir) and never recreates a deleted matter worktree.
+    // End the turn without calling a registered agent tool: reminder keeps `codingFolderOf(a)` (agentDir) and never recreates a deleted matter worktree.
     rmSync(matterTree, { force: true, recursive: true });
     await end(id);
     expect(folders.remind).toEqual([agentDir]);
     expect(existsSync(matterTree)).toBe(false);
 
     // Finish the reminded turn, then continueOnMac: keeps `codingFolderOf(a)` (agentDir) and creates no matter worktree.
-    await setWait(desk, on(desk, id), {
+    await setWait(agentService, on(agentService, id), {
       events: [],
       reason: "waiting",
       until: ahead(DAY),
     });
     await end(id);
-    const res = await continueOnMac(desk, id);
+    const res = await continueOnMac(agentService, id);
     expect(res).toEqual({ id });
     expect(folders.continueOnMac).toEqual([agentDir]);
     expect(existsSync(matterTree)).toBe(false);

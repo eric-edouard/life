@@ -88,7 +88,7 @@ const INIT_FLAGS = new Set([
   "--name",
   "--phone",
 ]);
-/** What `init --engine` offers (`ENGINE_CHOICES`): memory on one engine, or memory on one and the desk on the other. */
+/** What `init --engine` offers (`ENGINE_CHOICES`): memory on one engine, or memory on one and the agent service on the other. */
 const ENGINES: readonly string[] = ENGINE_CHOICES;
 
 /** Setup's commands that take no argument, and those whose words are the whole command. */

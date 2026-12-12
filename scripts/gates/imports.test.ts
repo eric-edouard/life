@@ -41,7 +41,7 @@ const SWIFT_ISO_INSTANT =
   /ISO8601(?:FormatStyle|DateFormatter)\b(?!.*\.day\(\))/;
 const KIT_SOURCES = "apps/ios/Kit/Sources";
 const LINE_BREAK = /\r?\n/;
-const DESK_IMPORT = /from "[^"]*\/agent-service\//;
+const AGENT_SERVICE_IMPORT = /from "[^"]*\/agent-service\//;
 // `export function x` or `export const x = (…) =>`, async or generic included.
 const EXPORTED_FUNCTION =
   /^export (?:async )?function (\w+)|^export const (\w+)\s*=\s*(?:async\s*)?(?:<[^>]*>\s*)?\(/gm;
@@ -67,7 +67,7 @@ const withoutOtaProgram = (among: Map<string, string>) =>
 const READS_LITERAL = new RegExp(
   `\\breads:\\s*\\{\\s*"?(${[...SourceName.options, "memory"].join("|")})"?\\s*:`
 );
-// Every file that calls a model (a spawn or a router's endpoint), in one list: the desk's runtimes may change shape.
+// Every file that calls a model (a spawn or a router's endpoint), in one list: the agent service's runtimes may change shape.
 const MODEL_CALL_FILES = [
   "apps/server/src/agent-service/runtimes/claude/claude-sdk-runtime.ts",
   "apps/server/src/agent-service/runtimes/codex/codex-app-runtime.ts",
@@ -270,7 +270,7 @@ test("only the payments backend imports money, and only money.ts runs the money 
 // A voice guess stays a guess (docs/glossary.md, "voice guess"): what acts on his word is pinned to its writers, so a
 // file that reads or makes guesses (`voice-naming.ts`, `naming-context.ts`, `voice-guesses.ts`) can never be one of them:
 // only the connector forwards a correction to the voice server, and only his word (the command, through
-// `recordHisCorrection`; `correct_memory`, the connector's and the door's one definition, through `correctByHisWord`;
+// `recordHisCorrection`; `correct_memory`, the connector and registered agents share one definition, through `correctByHisWord`;
 // both check a next step's context), his answer to a check (`answer-owner-request.ts`) and a start's goal
 // (`change-registered-agent.ts`) record one.
 // Every write to the voice server goes through writeVoiceServer (logged, refused in a copy, VOICE_SERVER_WRITES):
@@ -539,24 +539,24 @@ test("no line over 600 characters: LONG_LINES holds each older file's exact coun
   );
   expect(long).toEqual(LONG_LINES);
 });
-// The desk is the top layer (.claude/rules/one-way.md): nothing of Life imports it, so the night, the watcher and the connector run the same with it stopped (the desk spec's W19). Fallow's zones cover the server; this covers the scripts too.
-const DESK = "agent-service";
-const outsideDeskImportersOf = (files: Iterable<[string, string]>) =>
+// The agent service is the top layer (.claude/rules/one-way.md): nothing of Life imports it, so the night, the watcher and the connector run the same with it stopped (the agent service spec's W19). Fallow's zones cover the server; this covers the scripts too.
+const AGENT_SERVICE = "agent-service";
+const outsideAgentServiceImportersOf = (files: Iterable<[string, string]>) =>
   [...files]
     .filter(
       ([f, text]) =>
         (f.startsWith("apps/server/src/") || f.startsWith("scripts/")) &&
         !f.startsWith("apps/server/src/agent-service/") &&
-        DESK_IMPORT.test(text)
+        AGENT_SERVICE_IMPORT.test(text)
     )
     .map(([f]) => f);
-test("nothing outside the desk imports it", () => {
-  // The inverse edge, made up: the store's zone importing the desk is reported; the desk importing its store is not.
+test("nothing outside the agent service imports it", () => {
+  // The inverse edge, made up: the store's zone importing the agent service is reported; the agent service importing its store is not.
   expect(
-    outsideDeskImportersOf([
+    outsideAgentServiceImportersOf([
       [
         "apps/server/src/agent-service-reads/x.ts",
-        `import { openAgentServiceStore } from "../${DESK}/store/agent-service-writes";`,
+        `import { openAgentServiceStore } from "../${AGENT_SERVICE}/store/agent-service-writes";`,
       ],
       [
         "apps/server/src/agent-service/wakes/x.ts",
@@ -564,11 +564,11 @@ test("nothing outside the desk imports it", () => {
       ],
     ])
   ).toEqual(["apps/server/src/agent-service-reads/x.ts"]);
-  expect(outsideDeskImportersOf(codeOf())).toEqual([]);
+  expect(outsideAgentServiceImportersOf(codeOf())).toEqual([]);
 });
 
 // One runtime choice for a start (`agent-service/runtimes/runtime-fallback.ts`: `startBlockOf`, `applyRuntimeFallbackIfNeeded`): the rest of
-// the desk asks it, never naming the built-in runtime itself. `core/runtimes.ts` and `models/llm.ts` sit outside the desk.
+// the agent service asks it, never naming the built-in runtime itself. `core/runtimes.ts` and `models/llm.ts` sit outside the agent service.
 const builtInRuntimeImportersOf = (
   among: Iterable<[string, string]>
 ): string[] =>
@@ -577,8 +577,8 @@ const builtInRuntimeImportersOf = (
       f.startsWith("apps/server/src/agent-service/") &&
       !f.startsWith("apps/server/src/agent-service/runtimes/")
   );
-describe("the desk's runtime choice", () => {
-  it("desk-runtime-for-start: BUILT_IN_RUNTIME is imported in the desk only under agent-service/runtimes/", () => {
+describe("the agent service's runtime choice", () => {
+  it("desk-runtime-for-start: BUILT_IN_RUNTIME is imported in the agent service only under agent-service/runtimes/", () => {
     const named = 'import { BUILT_IN_RUNTIME } from "../../core/runtimes";';
     expect(
       builtInRuntimeImportersOf([
@@ -596,7 +596,7 @@ describe("the desk's runtime choice", () => {
 
 // Claude Code runs a copy of the plugin (`~/.claude/plugins/cache/life/life/<version>/`), so it imports nothing outside its
 // folder but Claude Code's own types; the server reads only its wire contract, agent-tool-wire.ts (its tests drive the hooks too).
-test("the Claude plugin is self-contained, and the server imports only its door wire", () => {
+test("the Claude plugin is self-contained, and the server imports only its agent tool protocol", () => {
   const Plugin = "apps/claude-plugin";
   const outside = repoFiles(LIFE_CODE_DIR, [Plugin], [".ts"]).flatMap((f) =>
     [...readFileSync(join(LIFE_CODE_DIR, f), "utf8").matchAll(SPEC)]
@@ -616,7 +616,7 @@ test("the Claude plugin is self-contained, and the server imports only its door 
 });
 
 // Test code never sits in a production folder (8 Dec 2026 architecture audit, theme 7): fixtures, fakes and harnesses
-// live in test-data/, the desk's own fakes in agent-service/test-support/, and no production file imports either.
+// live in test-data/, the agent service's own fakes in agent-service/test-support/, and no production file imports either.
 const TEST_CODE_NAME =
   /^(?:test|fake)-|-(?:test|fake)-|-(?:fixtures?|harness)\.ts$/;
 const TEST_CODE_DIR =

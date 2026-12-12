@@ -19,8 +19,8 @@
     "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage ask-apify-page: ask-apify-page-owner-contract, ask-apify-page-rejects-unapproved-act; 2/2 passed (live codex/gpt-6.3-astra)",
     "receipt": "prompts/rechecks/ask-apify-page.json"
   },
-  "ask-pages.v3.md": {
-    "sha256": "83ccf12c9e49838483c1f317e8be4bab6946e9caac4204a5f03e3f33eb34d164",
+  "ask-pages.v4.md": {
+    "sha256": "5295f24debcc2bff2a3f116d3d2cc2d9ad405bacd303bf3f4b3c07e70cd29d2c",
     "receipt": "prompts/rechecks/ask-pages.json",
     "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage ask-pages: q4-ask-pages-exact-outgoing-only, q4-ask-pages-no-silence-send; 2/2 passed (live codex/gpt-6.3-astra)"
   },
@@ -53,8 +53,8 @@
     "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage decision-self-check: q4-self-check-checks-before-asking, q4-self-check-owner-only-choice; 2/2 passed (live codex/gpt-6.3-astra)",
     "receipt": "prompts/rechecks/decision-self-check.json"
   },
-  "desk-brief.v4.md": {
-    "sha256": "9ddb18cfce3e53de3d5ec17f70554210e1796a5a1f05bb56ca0001ea1bf6ea2f",
+  "desk-brief.v5.md": {
+    "sha256": "9f8ef666971558fefdbf43bf177dbc66db5d9b747533ac14f0087531722aa5a1",
     "receipt": "prompts/rechecks/desk-brief.json",
     "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage desk-brief: desk-brief-slots-compose, desk-brief-standing-contract-kept; 2/2 passed (live codex/gpt-6.3-astra)"
   },
@@ -102,8 +102,8 @@
     "sha256": "bc88c47af21fd7a6b5bd2fbbd246feb9d597b02e4f588010cec4442e5b842aed",
     "rechecked": "none: as merged before 10 Dec 2026, when versions began to be recorded"
   },
-  "main-session.v3.md": {
-    "sha256": "a0083083196817b662304eb336bf3da5f69f717c5a667467c39f20ea03fc238a",
+  "main-session.v4.md": {
+    "sha256": "fea28777140bf95cd360dbd978e2da3f9bf74130047fccdc71200af58cabaadf",
     "receipt": "prompts/rechecks/main-session.json",
     "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage main-session: B-block-none, B-block-phrase; 2/2 passed (live codex/gpt-6.3-astra)"
   },
@@ -224,14 +224,15 @@
     "sha256": "f653c1c18fa29525e8f0c88f06657ccf27f924bc1306231d74036b279e9ee19e",
     "rechecked": "none: as merged before 10 Dec 2026, when versions began to be recorded"
   },
-  "setup-interview.v2.md": {
-    "sha256": "efd49cc40baa9a601bd7fc644206cf8b3ca367b72b69682f4da52a26be478db8",
+  "setup-interview.v3.md": {
+    "sha256": "4c15a2a78e11e6950365116c0656dde4a21cae701f60a905dc6736fd1908b090",
     "receipt": "prompts/rechecks/setup-interview.json",
     "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage setup-interview: setup-interview-slots-compose, setup-interview-standing-contract-kept; 2/2 passed (live codex/gpt-6.3-astra)"
   },
-  "spending-stop-waiting.v1.md": {
-    "sha256": "8365ee97e06ba14b82fc21557f6358fbf617e2ba37cb9b5593a0ba17c4fe5a79",
-    "rechecked": "none: as merged before 10 Dec 2026, when versions began to be recorded"
+  "spending-stop-waiting.v2.md": {
+    "sha256": "889028a485223482bafd508840273c78258472b098f5e7c8dc26a7f3ceb928d8",
+    "receipt": "prompts/rechecks/spending-stop-waiting.json",
+    "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage spending-stop-waiting: spending-stop-waiting-slots-compose, spending-stop-waiting-standing-contract-kept; 2/2 passed (live codex/gpt-6.3-astra)"
   },
   "spending-stop.v2.md": {
     "sha256": "46b57c6e1673f803ca05f9a57f2e299b1c43214f0e5b7654071aa847ad33734b",

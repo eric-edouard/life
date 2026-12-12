@@ -22,7 +22,7 @@ import { placed } from "./page-format";
 import { forReaders } from "./status-inputs";
 
 // What the memory holds in words (`memoryLinesNow`, which the eval judges too). Who he is asked about is `readRequestsForOwner`'s
-// (`decisions.ts`).
+// (`owner-request-model.ts`).
 
 /** A local `YYYY-MM-DD[ HH:MM]` as he'd say it: "7 Sep 23:00", with the year when it isn't this one. */
 export const plain = (t: string) =>

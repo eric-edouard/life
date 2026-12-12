@@ -34,7 +34,7 @@ export const openInBrowser = (
 ) => spawn(["explorer.exe", url]).exited;
 
 /** Lines of a stream, each handed to `onLine` as it comes: a command's output, the tray's clicks. A web stream, as
- * `Bun.spawn` gives one: the desk's own reader takes a Node stream and strips CR (`pi-connection.ts`). */
+ * `Bun.spawn` gives one: the agent service's own reader takes a Node stream and strips CR (`pi-connection.ts`). */
 export async function onLines(
   stream: ReadableStream<Uint8Array>,
   onLine: (line: string) => void

@@ -26,7 +26,7 @@ import { parseScriptArgs } from "../shared/script-cli";
 // apps/server/src/test-data, plus a week of invented memory: a landlord, a plumber, a friend, runs, a side project and the owner's goals) and builds its search index.
 // It reads no source: its settings turn every source off. `demo.test.ts` checks the ids both cite against it.
 // It also holds a new matter dated from the day it is made (the leaking tap, with a goal and a `do` next step), one of
-// his, so the desk's hand-out gives it to an agent, with the desk on and the connector on loopback. Written and run as a second Life on this Mac
+// his, so the agent service's hand-out gives it to an agent, with the agent service on and the connector on loopback. Written and run as a second Life on this Mac
 // with `LIFE_OWNER_DATA_DIR=<out>/data LIFE_STATE_DIR=<out>/state LIFE_MACHINE_DIR=<out>/machine LIFE_PORT=46500`, the
 // phone paired by `bun life pair --link`: `bun run e2e:demo` does all of it.
 //
@@ -79,7 +79,7 @@ const write = (path: string, rows: object[]) => {
 };
 const hex = (s: string, n: number) => digest("sha256", s, n);
 
-// The desk runtime the demo agent runs on: `LIFE_DEMO_RUNTIME=codex bun run e2e:demo` runs it on Codex.
+// The agent service runtime the demo agent runs on: `LIFE_DEMO_RUNTIME=codex bun run e2e:demo` runs it on Codex.
 const RUNTIME = process.env.LIFE_DEMO_RUNTIME ?? "claude";
 writeFileSync(
   join(state, "settings.json"),

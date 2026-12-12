@@ -8,7 +8,7 @@ import { LIVE, OVERLAPS, overlapArgs, turnRef } from "./voice-turns";
 
 // Whether the words of a stretch of speech are in, by the voice server's own signals and spans (the contract's `endedOnSilence`
 // and `closed`, the states and pages of its recordings), never a timing rule of Life's: the hearing (`host/watcher/hear.ts`)
-// and the desk's calls (`events/events.ts`, `agent-service/wakes/agent-service-polls.ts`) both ask here.
+// and the agent service's calls (`events/events.ts`, `agent-service/wakes/agent-service-polls.ts`) both ask here.
 
 /** Whether the voice server says nobody spoke for `RECORDING_ENDS_ON_SILENCE_AFTER` after a recording (the contract's `endedOnSilence`). */
 export const endedOnSilence = (store: Store, jobId: string) =>
@@ -51,7 +51,7 @@ interface InsideRow {
 
 /**
  * The recordings of speech from `from` to `to` (ISO instants, `to` exclusive) once their words are in, else null: one
- * entry per conversation holding turns that overlap the span (`OVERLAPS`, as `fetch` cut to it reads them), its id now (`conversation`: what the desk matches a recording by), `turn` the
+ * entry per conversation holding turns that overlap the span (`OVERLAPS`, as `fetch` cut to it reads them), its id now (`conversation`: what the agent service matches a recording by), `turn` the
  * ref of its first (`fetch` opens it as it is now, so it survives the voice server regrouping the conversation) and `turns` how
  * many. Null too when no turn overlaps, until the store has moved past the call with nothing of it still to come: then
  * none (`[]`), the call was not recorded (the pendant was off). A recording of it that lands later is heard then.

@@ -15,7 +15,7 @@ import {
   whereAt,
 } from "../../sources/voice-server/voice-server-places";
 
-// The desk's tick step that keeps his last arrival home while a Later waits for it (`memory/intake/arrival-home.ts`, read by
+// The agent service's tick step that keeps his last arrival home while a Later waits for it (`memory/intake/arrival-home.ts`, read by
 // `laterUntilOf`): its own step before the gate, never inside it.
 
 /** How near an arrival counts as home. */

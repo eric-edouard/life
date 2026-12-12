@@ -6,7 +6,7 @@ Explanation: what Life builds next, in order, and what is parked. No dates. Each
 Life's core works for its one user: capture from every source, the days and facts, each person's page and where things
 stand, the matters with what got done and how each ended, how each person writes, a summary of each long
 conversation, who was talked about, the nightly report and the connector for any MCP client. The iPhone app is one
-thread with Life (Ask Life, its cards and pages); the desk starts and wakes the owner's agents; a card's draft is sent
+thread with Life (Ask Life, its cards and pages); the agent service starts and wakes the owner's agents; a card's draft is sent
 on the owner's tap through iMessage, the bridges or Gmail; the Mac app's setup window and a Windows pilot build install it. The
 personal parts are add-ons, off until switched on. What comes next makes it a product for people other than its author.
 

@@ -250,7 +250,7 @@ export const keptOf = (
  * The copy's memory/ as commit `sha` holds it and truth/ as `truthSha` does (the window's last: `truth/` is never
  * migrated, so an older one may not parse with today's code), his deletions of today laid over (`deleted` corrections),
  * then what the copy itself wrote since its first morning (`own`, `ownTailsOf` kept by `keptOf`: the door's decisions, instructions…) laid
- * back on top, so the copy's desk store never points at lines a morning wiped.
+ * back on top, so the copy's agent service store never points at lines a morning wiped.
  */
 // ponytail: a person he added to truth/ later is known from the first morning; only memory/ is as of the clock.
 export async function unpackAt(
@@ -299,7 +299,7 @@ export async function unpackAt(
 }
 
 /**
- * A new replayed copy at `dir`: its state (measured settings with its desk on pi, the index, passages and vectors; no desk store yet), the
+ * A new replayed copy at `dir`: its state (measured settings with its agent service on pi, the index, passages and vectors; no agent service store yet), the
  * archive's stores its units' words are read from (`VACUUM INTO`, his archive opened read-only), its clock file.
  */
 // ponytail: the archive is today's, read only up to the clock (`readEndOf`); media is left out.
@@ -314,7 +314,7 @@ export function makeCopy(dir: string, at: string) {
   const settings = join(state, "settings.json");
   cpSync(join(LIFE_STATE_DIR, "settings.json"), settings);
   writeMeasuredSettings(settings);
-  // Life's desk on pi: Life's pi route, the outside agents' model (`piRouteOf`).
+  // Life's agent service on pi: Life's pi route, the outside agents' model (`piRouteOf`).
   const s = readJson<{ desk?: object }>(settings) ?? {};
   writeJson(settings, { ...s, desk: { ...s.desk, defaultRuntime: "pi" } });
   for (const p of [INDEX, PASSAGES, VECTORS]) {

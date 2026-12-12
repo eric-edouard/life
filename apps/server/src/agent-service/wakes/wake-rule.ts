@@ -5,9 +5,9 @@ import type {
   TurnRow,
 } from "../../agent-service-reads/agent-service-read";
 import {
+  AGENT_SERVICE_RUN,
   COMPACTION,
   CONTINUED_ON_MAC,
-  DESK_RUN,
   filtersOf,
   handedCountOf,
   lastTurns,
@@ -38,8 +38,8 @@ import type { WaitFilter } from "../../records/registered-agent";
 import { AgentWait, eventFilterOf } from "../../records/registered-agent";
 import type { AgentService } from "../store/agent-service-writes";
 
-// The wake rule (docs: the desk spec, section 6): when an assignment wakes and why, what holds it, and the wait
-// contract's rules. Its own fallow zone below the turns: it reads the store and the memory, never the desk above it.
+// The wake rule (docs: the agent service spec, section 6): when an assignment wakes and why, what holds it, and the wait
+// contract's rules. Its own fallow zone below the turns: it reads the store and the memory, never the agent service above it.
 // The due wakes (`wake-due.ts`), the steering (`steer-running-turns.ts`), the turns and the agent's actions apply it.
 
 /** An agent's `set_assignment_wake_conditions`: its new wait, and whether he lifted his standing watch (`end_standing`, never stored). */
@@ -171,7 +171,7 @@ export const defaultWaitOf = (
   until: iso(now + DEFAULT_WAIT),
 });
 
-/** How many of an assignment's desk turns failed in a row, last first: a failed turn and the retries after it (a new cause starts a new run). */
+/** How many of an assignment's agent service turns failed in a row, last first: a failed turn and the retries after it (a new cause starts a new run). */
 export const failuresOf = (turns: TurnRow[]) => {
   let n = 0;
   for (const t of turns) {
@@ -186,10 +186,10 @@ export const failuresOf = (turns: TurnRow[]) => {
   return n;
 };
 
-/** How long a launched run may take to begin (its model's first answer) before the desk stops it: a hung door or CLI. */
+/** How long a launched run may take to begin (its model's first answer) before the agent service stops it: a hung agent tool server or CLI. */
 export const BEGIN_WITHIN_MS = 5 * MIN;
 
-/** Whether desk turn `t` has gone `BEGIN_WITHIN_MS` since it was launched without beginning (its model never answered). */
+/** Whether agent service turn `t` has gone `BEGIN_WITHIN_MS` since it was launched without beginning (its model never answered). */
 export const isBeginLate = (t: TurnRow, now: number) =>
   !(t.begun_at || t.ended_at) && now - at(t.started_at) > BEGIN_WITHIN_MS;
 
@@ -225,7 +225,7 @@ export const isHoldingHisWords = (
   !!db
     .query(
       `select 1 from event where assignment_id = ?1 and name in (${HIS_WORDS.map((_, i) => `?${i + 3}`).join(", ")}) and consumed_at is null and dropped_at is null and (?2 is null or ${handedCountOf("event")} = 0)
-       union all select 1 from handed_work where assignment_id = ?1 and handed_at > coalesce(?2, (select max(started_at) from turn where assignment_id = ?1 and ended_at is not null and ${DESK_RUN}), '')`
+       union all select 1 from handed_work where assignment_id = ?1 and handed_at > coalesce(?2, (select max(started_at) from turn where assignment_id = ?1 and ended_at is not null and ${AGENT_SERVICE_RUN}), '')`
     )
     .get(s.id, turn?.started_at ?? null, ...HIS_WORDS);
 
@@ -310,7 +310,7 @@ export function nextWakeOf(
 
 /**
  * Whether an assignment waits on him (#2302): its matter is his (`readMatterHolds`'s `isOwnerHolding`), or Life handed
- * it out (`opened_by` desk) and his `out` mode holds on its matter (its `isOut`). Then only his own words or answer wake
+ * it out (`opened_by` agent service) and his `out` mode holds on its matter (its `isOut`). Then only his own words or answer wake
  * it; an assignment he started himself keeps working under `out`.
  */
 export type IsHeld = (

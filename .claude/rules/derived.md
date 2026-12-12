@@ -32,7 +32,7 @@ nor the state above, and on one this file does not name:
   rebuild it in slices from each messaging source's own cursor.
 
 `memory/appointments.json` is his data (`memory/`, rewritten whole by `appointments()`), not derived. `memory/home-arrival.json`
-(the desk's last arrival home) and `memory/runs/` (each model run's calls) are state, kept.
+(the agent service's last arrival home) and `memory/runs/` (each model run's calls) are state, kept.
 
 Host's own rebuildable state, also never exported: `chat-files/`, a chat file's thumbnails, playable and Lottie forms
 (`host/http/chat-files-routes.ts`), least recently served evicted past 2 GB, made again on the next ask;

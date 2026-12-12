@@ -2,23 +2,23 @@ import { afterAll, expect, test } from "bun:test";
 import { rmSync } from "node:fs";
 import { dirname } from "node:path";
 import { tokensSince } from "../../agent-service-reads/agent-service-turn-reads";
-import { DESK_STORE } from "../../core/paths";
+import { AGENT_SERVICE_STORE } from "../../core/paths";
 import { setSettings } from "../../core/settings";
 import {
   automaticAssignmentReportRowsOf,
   readAgentSection,
   tokenRowsOf,
 } from "../../host/agents/registered-agents";
-import { seeding } from "../test-support/test-desk";
+import { seeding } from "../test-support/test-agent-service";
 import { openAgentServiceStore } from "./agent-service-writes";
 
 // The nightly report's token rows: turns summed by his local day and by matter, from made-up turns. The test zones
 // have him in Jakarta (UTC+7) until 6 Oct 2026.
 
-rmSync(dirname(DESK_STORE), { force: true, recursive: true });
+rmSync(dirname(AGENT_SERVICE_STORE), { force: true, recursive: true });
 setSettings({ desk: { defaultRuntime: "claude", runtimes: {} } });
 afterAll(() => {
-  rmSync(dirname(DESK_STORE), { force: true, recursive: true });
+  rmSync(dirname(AGENT_SERVICE_STORE), { force: true, recursive: true });
   setSettings({ desk: null });
 });
 

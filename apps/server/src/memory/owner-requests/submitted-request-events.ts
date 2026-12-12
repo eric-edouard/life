@@ -3,7 +3,7 @@ import { permissionsHelperPath } from "../../core/platform";
 import { payments } from "../../payments/backend";
 import { InstructionId, isoDateTime } from "../../records/fields";
 import { Cursor, StoredDraft } from "../asks/draft";
-import type { Need } from "../asks/needs";
+import type { RequestNeed } from "../asks/needs";
 import { accessOf, amountOf, isQrAskingOtherOf } from "../asks/needs";
 import { SubmittedRequestId } from "../refs/ref-kinds";
 import { time, wall } from "../time/zone-store";
@@ -22,7 +22,7 @@ export const DECISIONS_VERSION = 3;
 const optionalNonemptyText = z.string().min(1).optional();
 export const SubmittedRequestDetails = Ask.extend({
   asker: z.string().min(1),
-  /** The desk's assignment that asked it (`askDecision`), which owns it when the desk's own row of it is missing; cards before it have none. */
+  /** The agent service's assignment that asked it (`submitAgentRequest`), which owns it when the agent service's own row of it is missing; cards before it have none. */
   assignment: optionalNonemptyText,
   at: isoDateTime,
   /** The open card of another asker that held the draft's chat when this one was asked: this one waits on it (`contestOf`). */
@@ -37,14 +37,14 @@ export const SubmittedRequestDetails = Ask.extend({
     .strict()
     .optional(),
   id: SubmittedRequestId,
-  /** The ids of his instructions in force on it when asked (`instructionsFor`), the desk's; cards before it, or with none, have none. */
+  /** The ids of his instructions in force on it when asked (`instructionsFor`), the agent service's; cards before it, or with none, have none. */
   instructions: z.array(InstructionId).optional(),
   kind: z.literal("asked"),
   /** The matter it was asked on, as the ask resolved it: the finder's pick (`prefer`) among the matters its `subject` step rides on; cards before it, or off a matter, have none. */
   matter: optionalNonemptyText,
-  /** `typed`: his own card from his phone's composer (a typed card), written only from the connector's `typed` flag for his phone's token (`requestDecision`'s `typed`), never from an asker's words. */
+  /** `typed`: his own card from his phone's composer (a typed card), written only from the connector's `typed` flag for his phone's token (`submitOwnerRequest`'s `typed`), never from an asker's words. */
   origin: z.literal("typed").optional(),
-  /** The asking agent's project, on cards from 4 to 8 Dec 2026 only (no new card carries it): his instructions on it still hold on them at the gate and the push (`decisionInstructionsOf`). */
+  /** The asking agent's project, on cards from 4 to 8 Dec 2026 only (no new card carries it): his instructions on it still hold on them at the gate and the push (`requestInstructionsOf`). */
   project: optionalNonemptyText,
   /** A remainder card's: the answered card whose draft bubbles stopped, this one holding the unsent ones (`sendOnAnswer`). */
   remainderOf: SubmittedRequestId.optional(),
@@ -53,7 +53,7 @@ export const SubmittedRequestDetails = Ask.extend({
   seenUpTo: Cursor.optional(),
   /** An agent ask's seen chat cursor, or a hand-edit copy's or remainder's original cursor: where "someone wrote since" had reached, carried whole (`sinceOf`). */
   since: Cursor.optional(),
-  /** The fingerprint of its matter's cited sources when asked (`sourceVersionsOf`), the desk's: a card on the same matter is asked again unanswered only once it changed (`repeatProblemOf`). Cards before 3 Dec 2026, or off a matter, have none. */
+  /** The fingerprint of its matter's cited sources when asked (`sourceVersionsOf`), the agent service's: a card on the same matter is asked again unanswered only once it changed (`repeatProblemOf`). Cards before 3 Dec 2026, or off a matter, have none. */
   sourceVersions: optionalNonemptyText,
 }).strict();
 export const Answered = z
@@ -399,7 +399,7 @@ export const shownOutcomeOf = <L extends { at: string; error?: string }>(
   };
 
 /** Life's outcome as his card and app show it: its state and Life's words for it; when seen, `paid` (the card's amount, which the look matched exactly, and `seenAt`, when Life saw it); null when Life looked for nothing. */
-export function doneSeenShownOf(l?: DoneSeen, needs?: readonly Need[]) {
+export function doneSeenShownOf(l?: DoneSeen, needs?: readonly RequestNeed[]) {
   if (!l) {
     return null;
   }

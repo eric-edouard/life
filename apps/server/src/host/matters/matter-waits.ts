@@ -56,7 +56,7 @@ export interface MatterWake {
 const CURSOR = join(LIFE_STATE_DIR, "watch", "matter-waits.json");
 /**
  * What the watcher keeps: the message cursor, each matter and event/expiry it handled (`seenKeyOf`), payments claimed
- * by a code close across beats, and recent facts-only `matter.woke` wakes for the desk to route.
+ * by a code close across beats, and recent facts-only `matter.woke` wakes for the agent service to route.
  */
 interface Cursor {
   claimed?: Record<string, string>;
@@ -449,7 +449,7 @@ function mergeWakes(
   return [...byId.values()];
 }
 
-/** Recent facts-only `matter.woke` wakes emitted by `lookForMatterWaits`, read-only for the desk. */
+/** Recent facts-only `matter.woke` wakes emitted by `lookForMatterWaits`, read-only for the agent service. */
 export function readMatterWakes(
   cursorFile = CURSOR,
   now = clock()

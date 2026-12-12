@@ -11,7 +11,7 @@ import {
 import type { Reader } from "../../memory/corrections/visibility";
 import { answerSubmittedRequest } from "../../memory/owner-requests/answer-submitted-request";
 import { withdrawDraftsAnsweredInChat } from "../../memory/owner-requests/answered-himself";
-import { requestDecision } from "../../memory/owner-requests/submit-owner-request";
+import { submitOwnerRequest } from "../../memory/owner-requests/submit-owner-request";
 import { DECISIONS } from "../../memory/owner-requests/submitted-request-events";
 import type { SourceEvent } from "../../records/source";
 import { pollEvents } from "./event-poll";
@@ -28,7 +28,7 @@ test("a decision that lapsed wakes its own asker once, with what it said it take
   const start = new Date("2026-11-18T09:00:00.000Z");
   setSystemTime(start);
   try {
-    const { id } = await requestDecision("planner", {
+    const { id } = await submitOwnerRequest("planner", {
       context: "A made-up reason to ask.",
       deadline: new Date(start.getTime() + HOUR).toISOString(),
       onSilence: "wait",
@@ -66,7 +66,7 @@ test("his answer that sends a card's draft wakes its asker with the send's outco
   const start = new Date("2026-11-18T09:00:00.000Z");
   setSystemTime(start);
   try {
-    const { id } = await requestDecision(
+    const { id } = await submitOwnerRequest(
       "planner",
       {
         context: "A made-up reason to ask.",
@@ -132,7 +132,7 @@ test("a draft card withdrawn because he answered in its chat wakes its asker onc
       to: string;
     }
   ) =>
-    requestDecision(
+    submitOwnerRequest(
       asker,
       {
         context: "A made-up reason to ask.",
@@ -168,7 +168,7 @@ test("a draft card withdrawn because he answered in its chat wakes its asker onc
       to: "Kit",
     });
     const own = await card("atlas");
-    await requestDecision(
+    await submitOwnerRequest(
       "atlas",
       { why: "not needed", withdraw: own.id },
       start
@@ -219,7 +219,7 @@ test("card-past-deadline: a catch-up poll after his late Send hears the lapse at
   const deadline = new Date(start.getTime() + HOUR).toISOString();
   setSystemTime(start);
   try {
-    const { id } = await requestDecision(
+    const { id } = await submitOwnerRequest(
       "planner",
       {
         context: "A made-up reason to ask.",
@@ -285,7 +285,7 @@ test("card-past-deadline: his late Send that was not sent never tells the lapse 
   const start = new Date("2026-11-18T09:00:00.000Z");
   setSystemTime(start);
   try {
-    const { id } = await requestDecision(
+    const { id } = await submitOwnerRequest(
       "planner",
       {
         context: "A made-up reason to ask.",

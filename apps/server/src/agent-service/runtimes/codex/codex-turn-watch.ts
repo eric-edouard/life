@@ -190,7 +190,7 @@ function invalidCallHeard(
 /**
  * A Codex turn's spending stop and his context (its hooks are commands, so the turn is told by `turn/steer`): its
  * running tokens priced at each usage update, the stop's line steered in once, the `REFUSALS_AT_STOP`th tool past it
- * (the door's never) interrupts; every `IN_FORCE_EVERY` tools of its own thread (a helper's skipped), `inForce` again.
+ * (the agent tool server's never) interrupts; every `IN_FORCE_EVERY` tools of its own thread (a helper's skipped), `inForce` again.
  * It interrupts too once one MCP tool keeps being called wrong (`invalid-calls.ts`), or once the turn hears nothing for
  * `silentWithin` with no item open (a silent model: its provider's failure, so the provider pause sees it).
  */

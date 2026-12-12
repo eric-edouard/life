@@ -3,7 +3,7 @@ import { rmSync } from "node:fs";
 import { clock, DAY } from "../../core/clock";
 import { logEvents, logFileOf } from "../../core/log";
 import { answerSubmittedRequest } from "./answer-submitted-request";
-import { requestDecision } from "./submit-owner-request";
+import { submitOwnerRequest } from "./submit-owner-request";
 import { DECISIONS } from "./submitted-request-events";
 
 afterEach(() => rmSync(DECISIONS, { force: true }));
@@ -22,10 +22,10 @@ const ask = () => ({
 });
 
 test("a card asked, answered or withdrawn is one log line each: ids and counts, never its words", async () => {
-  const answered = await requestDecision("planner", ask());
+  const answered = await submitOwnerRequest("planner", ask());
   await answerSubmittedRequest(answered.id, ["yes"], "Kit is fine");
-  const withdrawn = await requestDecision("planner", ask());
-  await requestDecision("planner", {
+  const withdrawn = await submitOwnerRequest("planner", ask());
+  await submitOwnerRequest("planner", {
     why: "Kit cancelled",
     withdraw: withdrawn.id,
   });

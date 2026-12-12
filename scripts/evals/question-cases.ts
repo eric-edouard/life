@@ -1,8 +1,8 @@
 // `bun scripts/evals/question-cases.ts [--only id,…] [--run [--from <snapshot>] [--mode replay|record|fresh]]`: his question
-// cases, each asked as his words in the app (`askDesk` → the desk's door → the main session, as he runs it) of a
+// cases, each asked as his words in the app (`askLifeMainSession` → the agent tool server → the main session, as he runs it) of a
 // frozen copy of his Life, its reply checked for what it must hold and must not say (docs/operations.md, "Measuring").
 // `--snapshot <name>` makes the copy, in Life's folder on this Mac: `stage()`'s (consistent, under memory's lock), with the
-// index, passages and vectors, no desk (each case's main session is a fresh one, never his) and no writer outward (his
+// index, passages and vectors, no agent service (each case's main session is a fresh one, never his) and no writer outward (his
 // to-do list, calendars, mail, backup and hand-out dropped from its settings); its clock frozen at the copy's instant
 // (`LIFE_NOW`). Each case runs in an APFS clone of it, as a second Life of its own, its model requests and its voice
 // reads through the record/replay proxy (`model-replay.ts`): `replay` (the default) asks nothing live and costs nothing,
@@ -27,7 +27,7 @@ import { clock } from "@life/server/src/core/clock";
 import { digest } from "@life/server/src/core/hash";
 import { releasePath, takeOwned } from "@life/server/src/core/lock";
 import {
-  DESK_STORE,
+  AGENT_SERVICE_STORE,
   LIFE_CODE_DIR,
   LIFE_STATE_DIR,
   OWNER_DATA_DIR,
@@ -306,7 +306,7 @@ export async function publishSnapshot(
 
 /**
  * Makes the frozen copy `name` (see the header): his Life staged, the stores `stage()` leaves out to be rebuilt copied
- * with his data under memory's lock (the index, passages and vectors required), no desk, the outward writers dropped;
+ * with his data under memory's lock (the index, passages and vectors required), no agent service, the outward writers dropped;
  * its instant and his day then.
  */
 const makeSnapshot = (name: string) =>
@@ -333,7 +333,7 @@ const makeSnapshot = (name: string) =>
     ]) {
       rmSync(p, { force: true, recursive: true });
     }
-    rmSync(dirname(inStaged(life, DESK_STORE)), {
+    rmSync(dirname(inStaged(life, AGENT_SERVICE_STORE)), {
       force: true,
       recursive: true,
     });
@@ -345,7 +345,7 @@ const makeSnapshot = (name: string) =>
 
 /**
  * A measured copy's settings, rewritten in place at `file`: no writer outward (his to-do list, calendars, mail,
- * backup), no connector of his (a copy's is served on loopback, never his tunnel) and its desk with no hand-out, no agents repo, every agent on Claude, whose model requests the proxy answers.
+ * backup), no connector of his (a copy's is served on loopback, never his tunnel) and its agent service with no hand-out, no agents repo, every agent on Claude, whose model requests the proxy answers.
  * The question cases' snapshot and the replay's copy (`replay.ts`) share it.
  */
 export function writeMeasuredSettings(file: string) {

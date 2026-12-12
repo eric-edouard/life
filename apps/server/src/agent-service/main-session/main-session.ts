@@ -67,8 +67,8 @@ import {
 } from "./thread-entries";
 
 // The main session (Ask Life, his decisions of 21 Nov 2026; the study of that day): the registered agent in role
-// `main`, registered by the desk from its start (`standUp`), its session made on his first words, woken only by them
-// (never by the clock: `dueOf`). Each ask is one thread entry (`thread_entry`, the desk's store) and one desk turn (cause
+// `main`, registered by the agent service from its start (`standUp`), its session made on his first words, woken only by them
+// (never by the clock: `dueOf`). Each ask is one thread entry (`thread_entry`, the agent service's store) and one agent service turn (cause
 // `main_ask`, claimed with `outcome = null` via `runAgentTurn` and settled as `replied` on completion via `settleAgentTurn`,
 // with its usage, no reminder, no wait) on one session
 // the runtime keeps open across asks (`Runtime.talk`), made again once gone (deleted, archived) or outgrown
@@ -77,7 +77,7 @@ import {
 // reaches the same session and its conversation; an ask while one opens or runs steers it (`answer`). His presence on the Ask
 // Life screen keeps the session open (`keepMainSession`). Its answer is its Markdown, with Life's blocks
 // (`wire/answer-blocks.ts`) checked before he sees them. It runs as one of his own sessions in full and acts on his
-// word with full power (his yes of 21 Nov 2026): its door's acts (`main-session-tools.ts`, the shared writes) each take `said`, his words of this
+// word with full power (his yes of 21 Nov 2026): its agent tool server's acts (`main-session-tools.ts`, the shared writes) each take `said`, his words of this
 // ask found by `hisWordsIn`; the send guard still refuses its sends and his connector's writes, so anything outward in
 // his name stays a card he taps.
 
@@ -121,16 +121,16 @@ const asksOf = new WeakMap<AgentService["db"], Map<string, Heard>>();
 /** The ask currently opening or running on `db`'s main session: what a new ask steers into. */
 const currentAskOf = new WeakMap<AgentService["db"], ActiveAsk>();
 /** The main session's agent and its own assignment: registered when none stands, else why there is none. */
-async function mainOf(desk: AgentService) {
-  const { db } = desk;
+async function mainOf(agentService: AgentService) {
+  const { db } = agentService;
   if (standingAgentOf(db, "main")?.status === "stopped") {
     return { why: MAIN_STOPPED };
   }
-  const blocked = await roleStartBlockOf(desk, "main", () =>
+  const blocked = await roleStartBlockOf(agentService, "main", () =>
     clock().toISOString()
   );
   const place = db.transaction(() =>
-    roleAssignmentOf(desk, "main", readMainBrief(), blocked)
+    roleAssignmentOf(agentService, "main", readMainBrief(), blocked)
   )();
   if ("why" in place) {
     return place;
@@ -145,10 +145,10 @@ async function mainOf(desk: AgentService) {
  * first words make it; presence makes nothing). Why not, when it can't.
  */
 export async function keepMainSession(
-  desk: AgentService
+  agentService: AgentService
 ): Promise<string | undefined> {
-  const a = standingAgentOf(desk.db, "main");
-  const runtime = a && runtimeFor(desk, a.runtime);
+  const a = standingAgentOf(agentService.db, "main");
+  const runtime = a && runtimeFor(agentService, a.runtime);
   if (!(a?.status === "active" && a.session && runtime)) {
     if (a?.status === "stopped") {
       return MAIN_STOPPED;
@@ -159,14 +159,14 @@ export async function keepMainSession(
   }
   // An outgrown session is not warmed: the next ask replaces it. One compacting is left to finish.
   if (
-    isCompacting(desk.db, a.session) ||
-    isOutgrown(desk.db, a.id, a.session)
+    isCompacting(agentService.db, a.session) ||
+    isOutgrown(agentService.db, a.id, a.session)
   ) {
     return undefined;
   }
-  keptNow(desk.db);
+  keptNow(agentService.db);
   try {
-    await runtime.keep(sessionAgentFor(desk.db, a), a.session);
+    await runtime.keep(sessionAgentFor(agentService.db, a), a.session);
   } catch (error) {
     log("desk.runtime", {
       agent: a.id,
@@ -188,18 +188,18 @@ const MAIN_COMPACT_LIMIT = 3 * MIN;
  * decides as if none ran.
  */
 export function compactMainSession(
-  desk: AgentService,
+  agentService: AgentService,
   limit = MAIN_COMPACT_LIMIT
 ) {
-  const a = standingAgentOf(desk.db, "main");
-  const runtime = a && runtimeFor(desk, a.runtime);
+  const a = standingAgentOf(agentService.db, "main");
+  const runtime = a && runtimeFor(agentService, a.runtime);
   const compact = runtime?.compact;
   if (
     !(
       a?.status === "active" &&
       a.session &&
       compact &&
-      isCompactable(desk.db, a.id, a.session)
+      isCompactable(agentService.db, a.id, a.session)
     )
   ) {
     return;
@@ -210,10 +210,14 @@ export function compactMainSession(
     () => runtime?.stop(session).catch(() => undefined),
     limit
   );
-  compactSession(desk, () => compact(sessionAgentFor(desk.db, a), session), {
-    ...a,
-    session,
-  })
+  compactSession(
+    agentService,
+    () => compact(sessionAgentFor(agentService.db, a), session),
+    {
+      ...a,
+      session,
+    }
+  )
     .finally(() => clearTimeout(deadline))
     .then(() =>
       log("desk.runtime", {
@@ -311,21 +315,21 @@ async function steerIntoTurn(
  * turn. Each line `say`s as it comes; its answer.
  */
 async function answer(
-  desk: AgentService,
+  agentService: AgentService,
   ask: Ask,
   entry: number,
   say: (l: MainSessionLine) => void,
   handle: ActiveAsk,
   asked: () => void
 ): Promise<MainSessionAnswer> {
-  const { db } = desk;
+  const { db } = agentService;
   const steered = await steerIntoTurn(db, ask, entry, say, handle, asked);
   if (steered) {
     return steered;
   }
   say({ kind: "thinking" });
   try {
-    handle.ended = answerNow(desk, ask, entry, say, handle, asked);
+    handle.ended = answerNow(agentService, ask, entry, say, handle, asked);
     return await handle.ended;
   } finally {
     if (currentAskOf.get(db) === handle) {
@@ -413,7 +417,7 @@ async function settleMainSessionAnswer(
       return failed(STOPPED);
     }
     // The turn limit's own line is already plain; any other reason (Life's own failure before the launch or inside the
-    // desk, a runtime that exited mid-turn, a provider error) goes to the log, and he sees a plain line.
+    // agent service, a runtime that exited mid-turn, a provider error) goes to the log, and he sees a plain line.
     if (end.why === COULD_NOT_FINISH) {
       return failed(COULD_NOT_FINISH);
     }
@@ -448,14 +452,14 @@ async function settleMainSessionAnswer(
 
 /** One ask's turn, run now through the unified agent-turn lifecycle. */
 async function answerNow(
-  desk: AgentService,
+  agentService: AgentService,
   ask: Ask,
   entry: number,
   say: (l: MainSessionLine) => void,
   handle: ActiveAsk,
   asked: () => void
 ): Promise<MainSessionAnswer> {
-  const { db } = desk;
+  const { db } = agentService;
   const failed = (what: string): MainSessionAnswer => ({
     entry,
     kind: "error",
@@ -473,18 +477,18 @@ async function answerNow(
   if (handle.abort.signal.aborted) {
     return failBeforeTurn(STOPPED, true);
   }
-  const main = await mainOf(desk);
+  const main = await mainOf(agentService);
   if ("why" in main) {
     return main.why === MAIN_STOPPED
       ? failBeforeTurn(MAIN_STOPPED)
       : failOnOwnReason(main.why);
   }
   const { s } = main;
-  const a = await applyRuntimeFallbackIfNeeded(desk, main.a);
+  const a = await applyRuntimeFallbackIfNeeded(agentService, main.a);
   // His switch of its runtime: this turn is its first there, told the old session's delta, as a worker's (`movedLinesOf`).
   const m = moveOn(db, s);
   const move = m?.moved_at ? m.ask : null;
-  const runtime = runtimeFor(desk, a.runtime);
+  const runtime = runtimeFor(agentService, a.runtime);
   if (!runtime) {
     return failOnOwnReason(`no runtime ${a.runtime}`);
   }
@@ -496,13 +500,13 @@ async function answerNow(
     say,
     words: [wordsOf(ask, entry)],
   };
-  const heard = hearAnswer(desk, entry, ask.catalog, say, (emoji) =>
-    lifeReacts(desk, entry, emoji, say)
+  const heard = hearAnswer(agentService, entry, ask.catalog, say, (emoji) =>
+    lifeReacts(agentService, entry, emoji, say)
   );
   let claimedTurn: number | undefined;
   let answerResult: MainSessionAnswer | undefined;
   try {
-    const result = await runAgentTurn(desk, {
+    const result = await runAgentTurn(agentService, {
       agent: a,
       assignmentId: s.id,
       cause: MAIN_ASK,
@@ -541,7 +545,7 @@ async function answerNow(
         // A session gone or outgrown is made again, with his last exchanges; a brief changed in code reaches the same one.
         const isFresh = await freshenSession(db, runtime, a);
         const moved = (
-          await movedLinesOf(desk, move, s, {
+          await movedLinesOf(agentService, move, s, {
             ...a,
             session: isFresh ? null : a.session,
           })
@@ -650,18 +654,18 @@ const filesKeyOf = (files: AskFile[] | undefined) =>
   (files ?? []).map((f) => f.id).join(" ");
 
 /** Whether this process is asking the main session the ask kept under key `key` (queued, opening, or running). */
-export const isAsking = (desk: AgentService, key: string) => {
-  const h = asksOf.get(desk.db)?.get(key);
+export const isAsking = (agentService: AgentService, key: string) => {
+  const h = asksOf.get(agentService.db)?.get(key);
   return Boolean(h && h.phase !== "settled");
 };
 
 /** His reaction to Life's entry `entry` (null: taken off): kept on it, never his word for an act or an answer; it starts no turn of the main session (on an agent's late reply it wakes that agent: `react`). Why not, when it can't be. */
 export const reactToEntry = (
-  desk: AgentService,
+  agentService: AgentService,
   entry: number,
   r: string | null
 ) =>
-  react(desk.db, entry, "owner", r) === "missing"
+  react(agentService.db, entry, "owner", r) === "missing"
     ? `No entry ${entry} to react to.`
     : undefined;
 
@@ -673,10 +677,10 @@ export const STOP_NEEDS_KEY = "Stop needs its ask's key (life/answerKey).";
  * not, when nothing matching runs.
  */
 export async function stopMainSession(
-  desk: AgentService,
+  agentService: AgentService,
   key: string
 ): Promise<"Life is not answering anything now." | undefined> {
-  const h = asksOf.get(desk.db)?.get(key);
+  const h = asksOf.get(agentService.db)?.get(key);
   if (!h || h.phase === "settled") {
     return "Life is not answering anything now.";
   }
@@ -693,12 +697,12 @@ export async function stopMainSession(
  * his line.
  */
 export function askMainSession(
-  desk: AgentService,
+  agentService: AgentService,
   ask: Ask,
   hear: (l: MainSessionLine) => void
 ): Promise<MainSessionAnswer> {
-  const byKey = asksOf.get(desk.db) ?? new Map<string, Heard>();
-  asksOf.set(desk.db, byKey);
+  const byKey = asksOf.get(agentService.db) ?? new Map<string, Heard>();
+  asksOf.set(agentService.db, byKey);
   const known = ask.key ? byKey.get(ask.key) : undefined;
   if (
     known &&
@@ -725,29 +729,29 @@ export function askMainSession(
     }
   };
   const { key } = ask;
-  const stored = key ? storedAnswerOf(desk.db, key, ask) : undefined;
+  const stored = key ? storedAnswerOf(agentService.db, key, ask) : undefined;
   if (stored && "kind" in stored) {
     // A spoken ask ends here, its line his answer: nothing else will end it (`spokenOf` gives `{}` with no conversation).
     if (ask.spoken !== undefined && stored.kind === "error" && stored.entry) {
-      endEntryWith(desk.db, stored.entry, stored.what, true);
+      endEntryWith(agentService.db, stored.entry, stored.what, true);
     }
     return Promise.resolve(stored);
   }
   let isAsked = false;
-  const entry = stored?.entry ?? openEntry(desk.db, ask);
+  const entry = stored?.entry ?? openEntry(agentService.db, ask);
   // His phone says where his ask stands, never "thinking" before anything thinks (his word of 4 Dec 2026).
   say({ kind: "status", state: "received" });
   const handle: ActiveAsk = {
     abort: new AbortController(),
     phase: "queued",
   };
-  const end = answer(desk, ask, entry, say, handle, () => {
+  const end = answer(agentService, ask, entry, say, handle, () => {
     isAsked = true;
   })
     .catch((error: unknown): MainSessionAnswer => {
       log("desk.turn", { ...errorOf(error), ok: false, what: "main.failed" });
       endEntryWith(
-        desk.db,
+        agentService.db,
         entry,
         COULD_NOT_START,
         isAsked || ask.spoken !== undefined

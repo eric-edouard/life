@@ -7,7 +7,7 @@ import type { Unit } from "../../records/unit";
 import type { Descriptor } from "../../sources/shared/contract";
 import { openStore, withStore } from "../../sources/voice-server/voice-store";
 import { turnPlace } from "../../sources/voice-server/voice-turns";
-import type { Need } from "../asks/needs";
+import type { RequestNeed } from "../asks/needs";
 import { needRefsOf } from "../asks/needs";
 import { deletionsNow } from "../corrections/corrections";
 import { isDeleted } from "../corrections/deletions";
@@ -19,7 +19,7 @@ import {
   readAskPage,
 } from "../owner-requests/owner-request-pages";
 import {
-  isPaidDecisionOf,
+  isPaidRequestOf,
   readAll,
 } from "../owner-requests/submitted-request-state";
 import type { People } from "../people/read-people";
@@ -49,7 +49,7 @@ import type { AppointmentReads, AppointmentSheet } from "./read-appointments";
 import { readAppointmentSheet } from "./read-appointments";
 
 // Whether a ref `fetch` takes (`refs.ts`) names something that exists, each kind by its own reader: a hit with what was
-// found, or a miss with why. Only `openById` renders a hit; a card's `life:` links must all hit (`requestDecision`).
+// found, or a miss with why. Only `openById` renders a hit; a card's `life:` links must all hit (`submitOwnerRequest`).
 
 export type Found<T> = ({ found: true } & T) | { found: false; why: string };
 type BookMatter = Awaited<ReturnType<typeof readMatterBook>>[number];
@@ -116,7 +116,7 @@ const miss = (why: string): { found: false; why: string } => ({
 /** A paid payment card's slip: found when the card exists and he paid it, its images read only when opened. */
 function findSlip(card: string) {
   const d = readAll().get(card);
-  return d && isPaidDecisionOf(d)
+  return d && isPaidRequestOf(d)
     ? hit({ card, kind: "slip" as const })
     : miss(`${card} is not a paid payment card`);
 }
@@ -438,8 +438,8 @@ export function contextProblemOf(context: string, reads: SharedReads) {
 }
 
 /** Why a card can't be asked for its refs: its `context`'s (`contextProblemOf`), then its needs' (a QR's message); none when all open. */
-export async function decisionRefsProblemOf(
-  ask: { context: string; needs?: Need[] },
+export async function readRequestRefsProblem(
+  ask: { context: string; needs?: RequestNeed[] },
   reads: SharedReads
 ) {
   return (

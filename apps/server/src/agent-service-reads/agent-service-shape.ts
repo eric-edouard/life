@@ -1,14 +1,14 @@
 import { Database } from "bun:sqlite";
 import { SCHEMA } from "./agent-service-schema";
 
-// The desk store's shape: its version (`pragma user_version`, the number of store steps it has run,
+// The agent service store's shape: its version (`pragma user_version`, the number of store steps it has run,
 // `agent-service/store/store-step.ts`) and its columns, derived from `SCHEMA`. A store holding a table of `SCHEMA` with other columns
-// is of an old shape, which only the desk helper's store steps change: `openAgentServiceStore` and the readers refuse it, and
+// is of an old shape, which only the agent service helper's store steps change: `openAgentServiceStore` and the readers refuse it, and
 // `openAgentServiceStore` a store missing a table of `SCHEMA` or below `STORE_VERSION` too. A table `SCHEMA` no longer names is ignored. The
 // `isBefore` probes here place an unstamped store (version 0) among the steps.
 
 /** The store's version: how many store steps made it (`agent-service/store/store-step.ts`'s `STORE_STEPS`). */
-export const STORE_VERSION = 4;
+export const STORE_VERSION = 5;
 
 /** The store's `pragma user_version`: 0 for one never stamped. */
 export const storeVersionOf = (db: Database): number =>
@@ -25,7 +25,7 @@ export const hasTable = (db: Database, table: string) =>
  * still with a `project` column or the retired `personal` role, an assignment with the unused `plan_done`, or the empty
  * `project_handoff` table still there.
  */
-export const isBeforeDeskAnchors = (db: Database) =>
+export const isBeforeAgentServiceAnchors = (db: Database) =>
   hasTable(db, "project_handoff") ||
   (hasTable(db, "thread_entry") &&
     db
@@ -92,6 +92,6 @@ export const isOldShape = (db: Database, isMissingOld = false) => {
   );
 };
 
-/** Why a store of the old shape is not read: the desk helper's store step has not run on it (its log says why). */
+/** Why a store of the old shape is not read: the agent service helper's store step has not run on it (its log says why). */
 export const NOT_MIGRATED =
-  "not migrated: the desk helper's store step has not run on it (its log says why)";
+  "not migrated: the agent service helper's store step has not run on it (its log says why)";

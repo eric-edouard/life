@@ -60,12 +60,12 @@ const piSessionFileOf = (sessions: string, ref: string): string | undefined => {
 
 // The pi runtime (the owner's decisions of 22 Nov 2026, `docs/plans/pi-runtime.md`): the pinned pi
 // (`@earendil-works/pi-coding-agent`), run by the helper as bun, in its RPC mode (JSONL on stdio), one process per
-// turn, with Life's extension (`pi-extension.ts`: the send guard inside pi, the door, Life's provider). Its sessions are
-// pi's JSONL files under the desk's own folder, its settings an agent folder of Life's: nothing is written into `~/.pi`.
+// turn, with Life's extension (`pi-extension.ts`: the send guard inside pi, the agent tool server, Life's provider). Its sessions are
+// pi's JSONL files under the agent service's own folder, its settings an agent folder of Life's: nothing is written into `~/.pi`.
 // The model is the memory's OpenRouter route on its hosts that keep nothing (`piRouteOf`), with Life's key. An agent of
 // his own Life gets his login environment less the OpenRouter key, his context files, his skills, his global Claude
 // instructions (imports followed) as the agent folder's `AGENTS.md`, his Claude hooks and the web tools; a second
-// Life's gets none of them and no built-in tool: its door alone (a frozen copy's, also the connector's reads of that copy).
+// Life's gets none of them and no built-in tool: its agent tool server alone (a frozen copy's, also the connector's reads of that copy).
 
 /** pi's command line, as the app bundles it (`scripts/packaging/helper.ts`). */
 export const PI_CLI = join(
@@ -145,10 +145,10 @@ const KEY = "OPENROUTER_API_KEY";
  */
 const ASK_EFFORT = "low";
 
-/** The desk's word for pi's one model (the phone's choice, `RuntimeName.models`): the provider's model, whatever its id. */
+/** The agent service's word for pi's one model (the phone's choice, `RuntimeName.models`): the provider's model, whatever its id. */
 const PI_MODEL_WORD = "flash";
 
-/** Where pi keeps the desk's sessions and settings, the provider it asks (`fastProvider` for interactive sessions, `provider` for background), and the effort an agent naming none thinks at (`askEffort` when it answers him). */
+/** Where pi keeps the agent service's sessions and settings, the provider it asks (`fastProvider` for interactive sessions, `provider` for background), and the effort an agent naming none thinks at (`askEffort` when it answers him). */
 export interface PiPlace {
   askEffort?: string;
   /** His Claude folder: his instructions and hooks, for his own Life. */
@@ -296,7 +296,7 @@ export function isolationFlagsOf(
   canSearch?: boolean
 ): string[] {
   if (!isOwn) {
-    // Its door's and its reads' tools alone: no built-in tool, no extension tool (`web_fetch`, `subagent`).
+    // Its agent tool server's and its reads' tools alone: no built-in tool, no extension tool (`web_fetch`, `subagent`).
     return [
       "--no-context-files",
       "--no-skills",
@@ -308,7 +308,7 @@ export function isolationFlagsOf(
     ];
   }
   if (isMainSession) {
-    // The main session: Life's door and reads plus bash, read and the web (a public fact he asks, his word of 8 Dec
+    // The main session: Life's agent tool server and reads plus bash, read and the web (a public fact he asks, his word of 8 Dec
     // 2026), none of his skills, hooks or CLAUDE.md (`MAIN_SESSION_TOOLS`). `web_search` whenever an order is set: the
     // extension registers it on the same value (`LIFE_PI_SEARCH`), never on keys only pi's environment holds.
     return [
@@ -450,7 +450,7 @@ export function piRowOf(
       return file === undefined ? [] : piExchangesOf(readLinePage(file, page));
     },
     async readSessionState(ref): Promise<SessionState> {
-      // A pi on this session that the desk does not drive (his terminal, an orphaned run): never a second one beside it.
+      // A pi on this session that the agent service does not drive (his terminal, an orphaned run): never a second one beside it.
       if (
         await isRunByAnother(["-f", "--", `--session(-id)?[= ][^ ]*${ref}`])
       ) {
@@ -473,7 +473,7 @@ export function piRowOf(
   };
   /**
    * The command of agent `a`'s pi on session `ref` and Life's part of its environment (his own Life's run adds his login
-   * environment less the engine's key): the desk's turn in pi's RPC mode (`isRpc`), else pi's own interface, in Terminal.
+   * environment less the engine's key): the agent service's turn in pi's RPC mode (`isRpc`), else pi's own interface, in Terminal.
    */
   function runOfMode(
     a: Agent,
@@ -520,14 +520,14 @@ export function piRowOf(
       env: {
         BUN_BE_BUN: "1",
         // Each pi loads the extension fresh: jiti's file cache in the shared temporary folder is not shared by the
-        // pi processes the desk runs at once.
+        // pi processes the agent service runs at once.
         JITI_FS_CACHE: "false",
         PI_CODING_AGENT_DIR: agentDir,
         PI_OFFLINE: "1",
         PI_SKIP_VERSION_CHECK: "1",
         PI_TELEMETRY: "0",
-        [PI_EXTENSION_ENV.doorKey]: a.door.key,
-        [PI_EXTENSION_ENV.doorUrl]: a.door.url,
+        [PI_EXTENSION_ENV.agentToolKey]: a.agentToolConnection.key,
+        [PI_EXTENSION_ENV.agentToolUrl]: a.agentToolConnection.url,
         [PI_EXTENSION_ENV.facts]: JSON.stringify(readSendFacts()),
         [PI_EXTENSION_ENV.inForce]: inForceFile,
         [PI_EXTENSION_ENV.roots]: JSON.stringify(RECORDED_ROOTS),

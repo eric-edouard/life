@@ -3,7 +3,7 @@ import { rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { clock, DAY, HOUR, MIN } from "../../core/clock";
 import { ASK_TOLD } from "../../events/events";
-import { ASKS_CARD } from "../../host/http/tools/shared-write";
+import { SUBMITS_OWNER_REQUEST } from "../../host/http/tools/shared-write";
 import { recordMatterControl } from "../../memory/matters/matter-controls";
 import { shouldInterrupt } from "../../memory/matters/matter-delivery";
 import { readIsOwnerHolding } from "../../memory/matters/matter-folds";
@@ -17,21 +17,22 @@ import {
   CHANGE_ASKED,
   tellAgent,
 } from "../main-session/main-session-handed-work";
-import { askDecision } from "../owner-requests/owner-request-asks";
+import { submitAgentRequest } from "../owner-requests/owner-request-asks";
 import {
   advance,
+  ahead,
   asgOf,
-  atDoor,
-  decisionFields,
-  finishAtDoor,
+  finishAssignmentViaTool,
   markHanded,
   matterView,
   on,
+  ownerRequestFields,
   seeding,
   setup,
   started,
+  withAgentTools,
   withMatters,
-} from "../test-support/test-desk";
+} from "../test-support/test-agent-service";
 import { wakeDue } from "./wake-due";
 
 // Who moves next on a matter (plan step 6): his "I'm handling it" or his own send holds it; only his hand-back frees it.
@@ -89,20 +90,20 @@ test("take holds a matter for him, once; hand_back alone frees it; a held matter
 });
 
 test("on a matter he holds, its agent wakes on his words alone, handed only them; the rest waits for his hand-back", async () => {
-  const { desk, eventRow, queue, turns, waiting } = setup();
+  const { agentService, eventRow, queue, turns, waiting } = setup();
   const id = await waiting(HOUR);
-  seeding(desk.db).run("update assignment set matter_id = ? where id = ?", [
-    MATTER,
-    asgOf(desk, id),
-  ]);
+  seeding(agentService.db).run(
+    "update assignment set matter_id = ? where id = ?",
+    [MATTER, asgOf(agentService, id)]
+  );
   seedMatterEvents([matter({ heldSince: clock().toISOString() })]);
   queue(id, "whatsapp:m1");
   advance(2 * HOUR);
-  await wakeDue(desk);
+  await wakeDue(agentService);
   // Neither the message nor the deadline wakes it.
   expect(turns(id)).toHaveLength(1);
   queue(id, "ask_1", ASK_TOLD);
-  await wakeDue(desk);
+  await wakeDue(agentService);
   expect(turns(id).at(-1)).toEqual({ cause: "answer", outcome: null });
   expect(eventRow(id, "ask_1")?.handed).toBe(1);
   expect(eventRow(id, "whatsapp:m1")?.handed).toBe(0);
@@ -125,77 +126,84 @@ test("a matter folded into one he holds keeps his hold for the assignment still 
   expect(isHolding(null)).toBe(false);
 });
 
+const testRequest = (): Parameters<typeof submitAgentRequest>[2] => ({
+  deadline: ahead(DAY),
+  ...ownerRequestFields("yes"),
+  context: "A made-up card.",
+  options: [
+    { id: "yes", label: "Yes" },
+    { id: "no", label: "No" },
+  ],
+  question: "Go ahead?",
+  title: "a test card",
+});
+
 test("a worker never asks or finishes while his words wait unread; withdraw stays open, his session on the Mac is never refused", async () => {
-  const { desk, queue } = setup();
-  const id = register(desk, {
+  const { agentService, queue } = setup();
+  const id = register(agentService, {
     brief: "Test brief: get the deposit back",
     folder: tmpdir(),
     runtime: "fake",
   });
-  await wakeDue(desk);
-  const card = {
-    ...decisionFields("yes"),
-    context: "A made-up card.",
-    deadline: new Date(clock().getTime() + DAY).toISOString(),
-    options: [
-      { id: "yes", label: "Yes" },
-      { id: "no", label: "No" },
-    ],
-    question: "Go ahead?",
-    title: "a test card",
-  };
-  const { id: asked } = await askDecision(desk, on(desk, id), card);
+  await wakeDue(agentService);
+  const card = testRequest();
+  const assignment = on(agentService, id);
+  const { id: asked } = await submitAgentRequest(
+    agentService,
+    assignment,
+    card
+  );
   queue(id, "ask_2", ASK_TOLD);
   await expect(
-    atDoor(desk, id, ASKS_CARD, {}, () => askDecision(desk, on(desk, id), card))
+    withAgentTools(agentService, id, SUBMITS_OWNER_REQUEST, {}, () =>
+      submitAgentRequest(agentService, assignment, card)
+    )
   ).rejects.toThrow("he said more");
-  await expect(finishAtDoor(desk, id)).rejects.toThrow("he said more");
+  await expect(finishAssignmentViaTool(agentService, id)).rejects.toThrow(
+    "he said more"
+  );
   // Withdrawing what it asked stays open: it takes nothing new to him.
   const withdrawal = { ...card, why: "he said more", withdraw: asked };
-  await atDoor(desk, id, ASKS_CARD, withdrawal, () =>
-    askDecision(desk, on(desk, id), withdrawal as never)
+  await withAgentTools(
+    agentService,
+    id,
+    SUBMITS_OWNER_REQUEST,
+    withdrawal,
+    () => submitAgentRequest(agentService, assignment, withdrawal as never)
   );
   // Work the main session handed on since the turn began counts, before the intake queues it.
-  markHanded(desk, asgOf(desk, id), "ask_2");
-  seeding(desk.db).run(
+  markHanded(agentService, asgOf(agentService, id), "ask_2");
+  seeding(agentService.db).run(
     "insert into handed_work (entry_id, assignment_id, kind, handed_at) values (1, ?, 'redraft', ?)",
-    [asgOf(desk, id), new Date(clock().getTime() + MIN).toISOString()]
+    [asgOf(agentService, id), new Date(clock().getTime() + MIN).toISOString()]
   );
   advance(2 * MIN);
-  await expect(finishAtDoor(desk, id)).rejects.toThrow("he said more");
-  // No desk turn running: his own session acts freely.
-  seeding(desk.db).run("update turn set ended_at = ? where agent_id = ?", [
-    clock().toISOString(),
-    id,
-  ]);
+  await expect(finishAssignmentViaTool(agentService, id)).rejects.toThrow(
+    "he said more"
+  );
+  // No agent service turn running: his own session acts freely.
+  seeding(agentService.db).run(
+    "update turn set ended_at = ? where agent_id = ?",
+    [clock().toISOString(), id]
+  );
   advance(MIN);
-  await finishAtDoor(desk, id);
+  await finishAssignmentViaTool(agentService, id);
 });
 
 test("his ask for a change withdraws the matter's pending card at once: the old draft is never sent, the redraft asks afresh", async () => {
-  const { desk } = setup();
-  const id = await started(desk, "obs_00000000b602");
-  const s = on(desk, id);
-  seeding(desk.db).run("update assignment set matter_id = ? where id = ?", [
-    "mat_b602",
-    s.id,
-  ]);
+  const { agentService } = setup();
+  const id = await started(agentService, "obs_00000000b602");
+  const s = on(agentService, id);
+  seeding(agentService.db).run(
+    "update assignment set matter_id = ? where id = ?",
+    ["mat_b602", s.id]
+  );
   const view = matterView("mat_b602", ["obs_00000000b602"]);
   const { id: card } = await withMatters([view], () =>
-    askDecision(desk, on(desk, id), {
-      ...decisionFields("yes"),
-      context: "A made-up card.",
-      deadline: new Date(clock().getTime() + DAY).toISOString(),
-      options: [
-        { id: "yes", label: "Yes" },
-        { id: "no", label: "No" },
-      ],
-      question: "Go ahead?",
-      title: "a test card",
-    })
+    submitAgentRequest(agentService, on(agentService, id), testRequest())
   );
   await withMatters([view], () =>
-    tellAgent(desk, id, "Make it shorter", undefined, s.id, "redraft")
+    tellAgent(agentService, id, "Make it shorter", undefined, s.id, "redraft")
   );
   expect(agentQuestionsNow().find((d) => d.id === card)?.withdrawn?.why).toBe(
     CHANGE_ASKED

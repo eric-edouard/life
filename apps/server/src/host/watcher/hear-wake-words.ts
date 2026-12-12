@@ -15,7 +15,7 @@ import {
 import { ask } from "../owner-requests/asks";
 
 // Hears "hey Life" in his recorded speech: his turns that follow are a span. Every span is recorded in the store as a
-// mark (`writeMarks`): Life keeps what he says to it. Every span is also an ask of the desk (`ask`), which routes it to
+// mark (`writeMarks`): Life keeps what he says to it. Every span is also an ask of the agent service (`ask`), which routes it to
 // one agent (`agent-service/main-session/spoken-and-told-ask-intake.ts`). No model call: the two words wake it, and the agent judges the rest.
 
 const SPACES = /\s+/u;

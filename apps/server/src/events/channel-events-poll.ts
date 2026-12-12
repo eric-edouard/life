@@ -39,7 +39,7 @@ import { filterRefusalOf } from "./wait-filters";
 
 // The connector's `call.ended`, `payment.booked`, `stay.arrived` and `conversation.recorded` (his yes of 4 Dec 2026): what Life's own agents
 // wait on, for a paired agent, over the same readers, the same filter check (`filterRefusalOf`) and the same matcher.
-// Facts only, as the desk's wakes: a call's chat, people, span and turn refs; a payment's amount, currency and
+// Facts only, as the agent service's wakes: a call's chat, people, span and turn refs; a payment's amount, currency and
 // category; an arrival's time and coordinates; a conversation's span, people and first turn. Never words: the agent reads them itself (`fetch`, `read_payments`,
 // `read_places_visited`), as it already may.
 // Each read looks back (calls 7 days, payments 35, arrivals 48 h) since a sync can come late, so the cursor is not an

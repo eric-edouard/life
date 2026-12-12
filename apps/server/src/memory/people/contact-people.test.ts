@@ -12,7 +12,7 @@ import { readDetails } from "./details";
 import { isSameNameOrHandle } from "./name-reading";
 import { personPicturesOf } from "./person-pictures";
 import { meant } from "./read-people";
-import { decisionOwnerOf, foldsOf } from "./who";
+import { foldsOf, requestOwnerOf } from "./who";
 
 const AT = "2026-11-12T03:00:00.000Z";
 const card = (id: string, name: string | null, handles: string[]): Contact => ({
@@ -123,7 +123,7 @@ test("a card's bare number is a phone: it folds into whoever has that number in 
   const folds = foldsOf([ivy], [], [], [ivyCard]);
   expect(folds.canon(`person:${ivyCard.id}`)).toBe("person:ivy");
   expect(
-    decisionOwnerOf({ ...folds, contacts: [] })({
+    requestOwnerOf({ ...folds, contacts: [] })({
       handles: ivyCard.handles,
       id: "x",
     })
@@ -505,19 +505,19 @@ test("a card whose whole name says one person and whose number says another is n
   const placedOn = (f: Pick<typeof settled, "canon" | "resolve">) =>
     Object.keys(
       personPicturesOf(picture, [], {
-        ownerOfCard: decisionOwnerOf({ ...f, contacts: [mixed] }),
+        ownerOfCard: requestOwnerOf({ ...f, contacts: [mixed] }),
         resolve: f.resolve,
       }).index
     );
   // A card Life never kept as a contact person: the one person its handles name, no one when they name two.
-  const owner = decisionOwnerOf({ ...settled, contacts: [] });
+  const owner = requestOwnerOf({ ...settled, contacts: [] });
   expect(owner({ handles: ["+33677777777"], id: "card-x" })).toBe("person:bea");
   expect(
     owner({ handles: ["+33677777777", "+33600000050"], id: "card-x" })
   ).toBeUndefined();
   expect(placedOn({ canon, resolve })).toEqual([self]);
   expect(placedOn(settled)).toEqual(["person:bea"]);
-  // Its details follow the same rule (`decisionOwnerOf`): the card's own, never Cyril's or Bea's by a handle alone.
+  // Its details follow the same rule (`requestOwnerOf`): the card's own, never Cyril's or Bea's by a handle alone.
   const mixedRecord: Contact = {
     addresses: [],
     birthday: null,
@@ -533,7 +533,7 @@ test("a card whose whole name says one person and whose number says another is n
   const workOf = (f: Pick<typeof settled, "canon" | "resolve">, ref: string) =>
     readDetails(
       {
-        ownerOfCard: decisionOwnerOf({ ...f, contacts: [mixed] }),
+        ownerOfCard: requestOwnerOf({ ...f, contacts: [mixed] }),
         truth: { areas: [], people: [], projects: [] } as never,
       },
       [mixedRecord]

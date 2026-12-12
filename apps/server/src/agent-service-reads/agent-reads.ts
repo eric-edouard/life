@@ -5,18 +5,18 @@ import { CALL_ENDED, MESSAGE_RECEIVED } from "../events/events";
 import type { People } from "../memory/people/read-people";
 import type { AgentRow, TurnRow } from "./agent-service-read";
 import {
+  AGENT_SERVICE_RUN,
   agentOf,
   agentWaitOf,
-  DESK_RUN,
   handedCountOf,
   openAssignments,
 } from "./agent-service-read";
 
-// The desk store's reads behind an agent as read now (`host/agents/agents-now.ts`), the agents on a matter
+// The agent service store's reads behind an agent as read now (`host/agents/agents-now.ts`), the agents on a matter
 // (`host/agents/registered-agents.ts`), the action log's acts and his Undo of an answer. Raw rows only;
 // the shaping stays with their callers.
 
-/** The payloads of the newest `limit` messages and ended calls the desk queued for assignment `id`, newest first. */
+/** The payloads of the newest `limit` messages and ended calls the agent service queued for assignment `id`, newest first. */
 export const newestChatEventPayloadsOf = (
   db: Database,
   id: string,
@@ -66,7 +66,7 @@ export const agentHasEventId = (
 export const failedInARowOf = (db: Database, id: string) => {
   const outcomes = db
     .query<{ outcome: string | null }, [string]>(
-      `select outcome from turn where agent_id = ? and ended_at is not null and ${DESK_RUN} order by id desc limit 3`
+      `select outcome from turn where agent_id = ? and ended_at is not null and ${AGENT_SERVICE_RUN} order by id desc limit 3`
     )
     .all(id);
   const i = outcomes.findIndex((t) => t.outcome !== "failed");
@@ -93,7 +93,7 @@ export const lastEndOnSession = (db: Database, id: string, session: string) =>
 export const latestTurnOfAgent = (db: Database, id: string) =>
   db
     .query<TurnRow, [string]>(
-      `select * from turn where agent_id = ? and ${DESK_RUN} order by id desc limit 1`
+      `select * from turn where agent_id = ? and ${AGENT_SERVICE_RUN} order by id desc limit 1`
     )
     .get(id) ?? undefined;
 
@@ -151,7 +151,7 @@ export function actTurnsOf(
        matched as (
          select i.idx, max(t.id) as turn_id
          from input i
-         join turn t on t.session = i.session and t.started_at <= i.at and ${DESK_RUN}
+         join turn t on t.session = i.session and t.started_at <= i.at and ${AGENT_SERVICE_RUN}
          group by i.idx
        )
        select m.idx, t.agent_id as agent, t.assignment_id as assignment, s.matter_id as matter, g.name, s.said
@@ -171,7 +171,7 @@ export function actTurnsOf(
   return out;
 }
 
-/** What the desk did with each of `asks` (`agent_change`), by ask id, in one query. */
+/** What the agent service did with each of `asks` (`agent_change`), by ask id, in one query. */
 export function agentChangesOf(db: Database, asks: readonly string[]) {
   const out = new Map<
     string,
@@ -275,7 +275,65 @@ export const isEventHandedToAssignment = (
 export const agentWakesSince = (db: Database, since: string) =>
   db
     .query<{ name: string; payload: string }, [string, string]>(
-      // `MATTER_WOKE` (host/matters/matter-waits.ts, which the desk store may not import).
+      // `MATTER_WOKE` (host/matters/matter-waits.ts, which the agent service store may not import).
       "select name, payload from event where name in (?, 'matter.woke') and received_at >= ?"
     )
     .all(MESSAGE_RECEIVED, since);
+
+export const activeAgentIdForBrief = (
+  db: Database,
+  brief: string
+): string | undefined =>
+  db
+    .query<{ id: string }, [string]>(
+      "select id from agent where status = 'active' and brief = ? limit 1"
+    )
+    .get(brief)?.id;
+
+export const openAssignmentsOfStoppedAgents = (
+  db: Database,
+  matter: string
+): { id: string }[] =>
+  db
+    .query<{ id: string }, [string]>(
+      "select s.id from assignment s join agent a on a.id = s.agent_id where a.status = 'stopped' and s.closed_at is null and s.matter_id = ?"
+    )
+    .all(matter);
+
+export const firstThreadEntryOfTurn = (
+  db: Database,
+  turn: number
+): { askKey: string | null; id: number } | null =>
+  db
+    .query<{ askKey: string | null; id: number }, [number]>(
+      "select id, ask_key as askKey from thread_entry where turn_id = ? order by id limit 1"
+    )
+    .get(turn);
+
+export const agentSessionReferences = (
+  db: Database
+): { agentId: string; ref: string }[] =>
+  db
+    .query<{ agentId: string; ref: string }, []>(
+      "select agent_id as agentId, ref from session union select id, session from agent where session is not null"
+    )
+    .all();
+
+export const unsettledInactiveAgentTurns = (
+  db: Database
+): { cause: string; id: number }[] =>
+  db
+    .query<{ cause: string; id: number }, []>(
+      "select t.id, t.cause from turn t join agent a on a.id = t.agent_id where t.ended_at is null and t.outcome is not null and a.status <> 'active'"
+    )
+    .all();
+
+export const recoverableAgentTurns = (
+  db: Database,
+  cutCauses: readonly string[]
+): (TurnRow & { runtime: string | null })[] =>
+  db
+    .query<TurnRow & { runtime: string | null }, [string]>(
+      "select t.*, a.runtime from turn t left join agent a on a.id = t.agent_id where t.ended_at is null and (t.outcome is null or t.cause in (select value from json_each(?)))"
+    )
+    .all(JSON.stringify(cutCauses));

@@ -7,7 +7,7 @@ import { settleAgentTurn } from "../agent-turns/settle-agent-turn";
 import { register, setWait } from "../assignments/assignment-writes";
 import type { RunEnd, Runtime } from "../runtimes/contract";
 import { wakeDue } from "../wakes/wake-due";
-import { ANA, ahead, on, setup } from "./test-desk";
+import { ANA, ahead, on, setup } from "./test-agent-service";
 
 // The spend every runtime reports (`desk-spend-every-end-per-runtime`): a runtime's end, or its session file read after
 // a restart cut its turn, lands on the turn's row. One assertion for every runtime and every way a turn ends.
@@ -19,19 +19,19 @@ interface SpendRow {
   tokensOut?: number;
 }
 
-/** A made-up agent's first turn, claimed on the fake runtime, the desk it runs on, and a read of its row. */
+/** A made-up agent's first turn, claimed on the fake runtime, the agent service it runs on, and a read of its row. */
 const claimTurn = async (): Promise<
   ReturnType<typeof setup> & { id: string; read: () => SpendRow; turn: TurnRow }
 > => {
   const t = setup();
-  const id = register(t.desk, { brief: "Test brief", runtime: "fake" });
-  await wakeDue(t.desk);
-  const turn = openTurn(t.desk.db, id);
+  const id = register(t.agentService, { brief: "Test brief", runtime: "fake" });
+  await wakeDue(t.agentService);
+  const turn = openTurn(t.agentService.db, id);
   if (!turn) {
     throw new Error("no turn claimed");
   }
   const read = (): SpendRow =>
-    t.desk.db
+    t.agentService.db
       .query<
         { outcome: string; tokensIn: number; tokensOut: number },
         [number]
@@ -54,15 +54,15 @@ export const expectSpendRecorded = (row: SpendRow): SpendRow => {
   return row;
 };
 
-/** A turn that ends as `end` (a runtime's own end): its row. A completed one set its wait first, as the door does. */
+/** A turn that ends as `end` (a runtime's own end): its row. A completed one set its wait first, as the agent tool server does. */
 export const readRecordedSpend = async (end: RunEnd): Promise<SpendRow> => {
-  const { desk, id, read, turn } = await claimTurn();
-  await setWait(desk, on(desk, id), {
+  const { agentService, id, read, turn } = await claimTurn();
+  await setWait(agentService, on(agentService, id), {
     events: [ANA],
     reason: "Ana's reply",
     until: ahead(HOUR),
   });
-  await settleAgentTurn(desk, turn.id, end);
+  await settleAgentTurn(agentService, turn.id, end);
   return read();
 };
 
@@ -74,9 +74,12 @@ export const readCutSpend = async (
   readSpent: NonNullable<Runtime["readSpentSince"]>,
   write: (ref: string, after: string) => Promise<unknown>
 ): Promise<SpendRow> => {
-  const { desk, fake, read, turn } = await claimTurn();
-  await write(openTurn(desk.db, turn.agent_id)?.session ?? "", turn.started_at);
-  desk.runtimes.fake = { ...fake.runtime, readSpentSince: readSpent };
-  endTurnsCutByRestart(desk);
+  const { agentService, fake, read, turn } = await claimTurn();
+  await write(
+    openTurn(agentService.db, turn.agent_id)?.session ?? "",
+    turn.started_at
+  );
+  agentService.runtimes.fake = { ...fake.runtime, readSpentSince: readSpent };
+  endTurnsCutByRestart(agentService);
   return read();
 };

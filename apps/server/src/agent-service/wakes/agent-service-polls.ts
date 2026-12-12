@@ -5,7 +5,7 @@ import {
   openAssignments,
   readCursor,
 } from "../../agent-service-reads/agent-service-read";
-import { decisionAssignmentsOf } from "../../agent-service-reads/owner-request-assignment-reads";
+import { requestAssignmentsOf } from "../../agent-service-reads/owner-request-assignment-reads";
 import { clock, iso } from "../../core/clock";
 import { asDataOf } from "../../core/data-tag";
 import { log } from "../../core/log";
@@ -26,7 +26,7 @@ import {
   messageMatchableOf,
   readMessageEvents,
 } from "../../events/events";
-import { decisionsHearingOf } from "../../memory/owner-requests/draft-contest";
+import { ownerRequestsHearingOf } from "../../memory/owner-requests/draft-contest";
 import { eventIdsOf } from "../../memory/owner-requests/submitted-request-events";
 import { agentQuestionsNow } from "../../memory/owner-requests/submitted-requests";
 import type { People } from "../../memory/people/read-people";
@@ -38,7 +38,7 @@ import { queue, saveCursor } from "../store/agent-service-writes";
 import type { ReadPeople } from "./event-queue";
 import { agentWakesOf, holdersOf, routeOf } from "./event-queue";
 
-// The desk's polls (the desk spec, section 7): what its agents wait for, read into their queues (`queue`): the
+// The agent service's polls (the agent service spec, section 7): what its agents wait for, read into their queues (`queue`): the
 // messages, the calls that ended and the event channels a wait names. The tick (`agent-service-cycle.ts`) runs them in order.
 
 /** `readPeople`, read at most once however often it is asked. */
@@ -69,11 +69,11 @@ function sentByAssignmentOf(
     return sent;
   }
   const hearings = sentCards.map((d) => ({
-    hearing: decisionsHearingOf(d, all),
+    hearing: ownerRequestsHearingOf(d, all),
     // biome-ignore lint/style/noNonNullAssertion: filtered by Boolean(d.send?.eventId) above
     ids: eventIdsOf(d.send!),
   }));
-  const owners = decisionAssignmentsOf(
+  const owners = requestAssignmentsOf(
     db,
     hearings.flatMap((h) => h.hearing)
   );
@@ -98,10 +98,10 @@ function sentByAssignmentOf(
  * only then does `pollMatterWakes` route matter wakes.
  */
 export async function pollMessages(
-  desk: AgentService,
+  agentService: AgentService,
   readPeopleNow: ReadPeople
 ) {
-  const { db, sources } = desk;
+  const { db, sources } = agentService;
   const assignments = openAssignments(db);
   if (assignments.length === 0) {
     saveCursor(db, MESSAGE_RECEIVED, null);
@@ -173,12 +173,12 @@ export async function pollMessages(
  * so a replay can set the evening.
  */
 export async function pollCalls(
-  desk: AgentService,
+  agentService: AgentService,
   readPeopleNow: ReadPeople,
   at = clock().getTime(),
   watchDir = WATCH
 ) {
-  const { db } = desk;
+  const { db } = agentService;
   const assignments = openAssignments(db);
   if (assignments.length === 0 || !canHearCalls(watchDir)) {
     return;
@@ -189,7 +189,7 @@ export async function pollCalls(
     db,
     assignments,
     people,
-    readEndedCalls(people, desk.sources, at, watchDir).map((call) => ({
+    readEndedCalls(people, agentService.sources, at, watchDir).map((call) => ({
       at: call.until,
       eventId: `${call.id}.ended`,
       matchable: callMatchableOf(call),
@@ -241,15 +241,15 @@ function channelReadsIn(db: AgentService["db"]) {
  * in the next wakes (`unreadLinesOf`).
  */
 export async function pollChannels(
-  desk: AgentService,
+  agentService: AgentService,
   readPeopleNow: ReadPeople
 ) {
-  const { db } = desk;
+  const { db } = agentService;
   const assignments = openAssignments(db);
   const filters = assignments.flatMap((s) => filtersOf(s));
   const reads = channelReadsIn(db);
   const t = clock().getTime();
-  for (const c of desk.channels ?? EVENT_CHANNELS) {
+  for (const c of agentService.channels ?? EVENT_CHANNELS) {
     const last = reads.get(c.name);
     const naming = filters.filter((f) => f.channels?.includes(c.name));
     if (naming.length === 0) {

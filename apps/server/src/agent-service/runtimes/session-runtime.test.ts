@@ -9,10 +9,10 @@ import { providerPause } from "./provider-pause";
 import type { ActiveTurnBase, Connection } from "./session-runtime";
 import { sessionRuntime, turnSlot } from "./session-runtime";
 
-// Warm processes (3 Dec 2026): an agent's process is kept across its desk turns, and let go once another holds its session.
+// Warm processes (3 Dec 2026): an agent's process is kept across its agent service turns, and let go once another holds its session.
 
 const agent: Agent = {
-  door: { key: "k", url: "http://127.0.0.1:1" },
+  agentToolConnection: { key: "k", url: "http://127.0.0.1:1" },
   effort: null,
   folder: "/tmp",
   id: "agt_test",
@@ -55,7 +55,7 @@ function counted() {
   return { closes: () => closes, held, opens, rt };
 }
 
-test("a desk turn's process stays warm: the next send on its session opens nothing", async () => {
+test("an agent service turn's process stays warm: the next send on its session opens nothing", async () => {
   const { opens, rt } = counted();
   const one = await rt.start(agent, "Brief.");
   await one.ended;

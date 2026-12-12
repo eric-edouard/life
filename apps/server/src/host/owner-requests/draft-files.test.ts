@@ -8,7 +8,7 @@ import type { MessageDraft } from "../../memory/asks/draft";
 import { cursorAt } from "../../memory/asks/draft";
 import { editDraftByHand } from "../../memory/owner-requests/hand-edit";
 import { typedRequestOf } from "../../memory/owner-requests/request-submission";
-import { requestDecision } from "../../memory/owner-requests/submit-owner-request";
+import { submitOwnerRequest } from "../../memory/owner-requests/submit-owner-request";
 import type { SubmittedRequestForOwner } from "../../memory/owner-requests/submitted-request-events";
 import { DECISIONS } from "../../memory/owner-requests/submitted-request-events";
 import { agentQuestionsNow } from "../../memory/owner-requests/submitted-requests";
@@ -160,7 +160,7 @@ test("hand-edit-keeps-files: his edit of a draft with a file and a reply keeps b
       to: "Kit",
     });
   const now = new Date();
-  const asked = await requestDecision(
+  const asked = await submitOwnerRequest(
     OWNER_ASKER,
     typedRequestOf(
       {

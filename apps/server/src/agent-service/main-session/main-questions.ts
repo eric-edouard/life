@@ -7,7 +7,10 @@ import { newId } from "../../core/hash";
 import { log } from "../../core/log";
 import { MAIN_QUESTION } from "../../events/events";
 import type { AgentService } from "../store/agent-service-writes";
-import { queue } from "../store/agent-service-writes";
+import {
+  queue,
+  runAgentServiceTransaction,
+} from "../store/agent-service-writes";
 import {
   deleteMainQuestion,
   insertMainQuestion,
@@ -19,7 +22,7 @@ import { blankDeletedThreadEntries } from "./thread-deletions";
 import { followEntry } from "./thread-entries";
 
 // The main session's question to an agent about its matter (agents together, his yes of 25 Nov 2026): the agent's
-// side. One turn at once (`main_question`, woken like his answer), his words read at the door as data
+// side. One turn at once (`main_question`, woken like his answer), his words read through the agent tool server as data
 // (`readQuestion`), the reply handed back (`answerQuestion`); research stays in the agent's context. Its `finish_assignment` and
 // `set_assignment_wake_conditions` are refused while his words are unread (`refusalOf`). A reply past `QUESTION_WAIT`, once the main
 // session answered from the record, lands in his thread as an entry that follows his ask (`follows`, v4.1); a question
@@ -52,7 +55,7 @@ const waitersOf = (db: AgentService["db"]) => {
 };
 
 /**
- * Question `id`, while answerable: kept in the store, so it outlives a restart of the desk helper. Retains rows when a
+ * Question `id`, while answerable: kept in the store, so it outlives a restart of the agent service helper. Retains rows when a
  * failed unbegun turn ends (or while its `main_question` event is still pending retry); expires once its assignment
  * closes, its specific `main_question` event is settled (`consumed_at` / `dropped_at`), or a turn of its assignment
  * that began after it ended with a non-cut, non-failed outcome.
@@ -95,13 +98,13 @@ function dropExpired(db: AgentService["db"]) {
  * entry of its own that follows `entry`. Refused for an assignment not open, or the main session's own.
  */
 export function askAssignment(
-  desk: AgentService,
+  agentService: AgentService,
   assignment: string,
   words: string,
   entry: number | null = null
 ) {
-  const s = assignmentOf(desk.db, assignment);
-  const a = s && agentOf(desk.db, s.agent_id);
+  const s = assignmentOf(agentService.db, assignment);
+  const a = s && agentOf(agentService.db, s.agent_id);
   if (
     !(s && s.closed_at === null && a?.status === "active") ||
     a.role === "main"
@@ -115,19 +118,19 @@ export function askAssignment(
     isLate: false,
     reply: Promise.withResolvers<string | null>(),
   };
-  waitersOf(desk.db).set(id, w);
-  desk.db.transaction(() => {
-    insertMainQuestion(desk.db, {
+  waitersOf(agentService.db).set(id, w);
+  runAgentServiceTransaction(agentService.db, () => {
+    insertMainQuestion(agentService.db, {
       askedAt: clock().toISOString(),
       assignmentId: assignment,
       entry,
       id,
       words,
     });
-    queue(desk.db, MAIN_QUESTION, [
+    queue(agentService.db, MAIN_QUESTION, [
       { assignment, eventId: id, payload: { question: id } },
     ]);
-  })();
+  });
   return {
     id,
     late: () => {
@@ -185,7 +188,7 @@ export async function answerQuestion(
     if (!(done() > 0 && checked?.text)) {
       return false;
     }
-    // Its `turn_id`, the agent's desk turn that wrote it (none from its own session on the Mac): his reaction on it reaches that assignment (`react`).
+    // Its `turn_id`, the agent's agent service turn that wrote it (none from its own session on the Mac): his reaction on it reaches that assignment (`react`).
     return q.entry !== null && followEntry(db, q.entry, checked, s.id) !== null;
   })();
   if (isWritten) {

@@ -85,7 +85,7 @@ is the watcher's `resource.sample` line (`sampleResources`, `host/watcher/resour
 | Field | What |
 |---|---|
 | `time` | when it was taken (UTC) |
-| `procs` | per group of Life's processes, `[cpu %, rss MB]`: `life.<command>`, `voice.<helper>`, `embedder`, `describer`, `foundation`, `homeserver`, `bridge.<network>`, `agent.<id>` (a desk agent's runtime and every tool it runs under the desk, by `LIFE_DESK_AGENT`). A process is known by the program at the start of its command line (a bridge by `LIFE_BRIDGE`, set at launch), never by words in its arguments, and counts under its nearest named ancestor; anything else is left out. The environment is read only for the desk's tree and the bridges (a second, targeted `ps -E`); one gone or reused between the two reads is never an agent's |
+| `procs` | per group of Life's processes, `[cpu %, rss MB]`: `life.<command>`, `voice.<helper>`, `embedder`, `describer`, `foundation`, `homeserver`, `bridge.<network>`, `agent.<id>` (a registered agent's runtime and every tool it runs under the agent service, by `LIFE_DESK_AGENT`). A process is known by the program at the start of its command line (a bridge by `LIFE_BRIDGE`, set at launch), never by words in its arguments, and counts under its nearest named ancestor; anything else is left out. The environment is read only for the agent service's tree and the bridges (a second, targeted `ps -E`); one gone or reused between the two reads is never an agent's |
 | `load` | 1, 5 and 15 minute load |
 | `memFree`, `swapMb`, `diskFreeGb` | free memory (%), swap used, free disk |
 | `battery`, `power` | battery %, `ac` or `battery` |
@@ -106,7 +106,7 @@ models at $0) and `equivalent` (his Claude and Codex plans' tokens at list price
 today, read live until the night rolls a day up into `LIFE_STATE_DIR/spending/<day>.json`; a past month: its day files
 only); `byProvider` (`billed` or `equivalent`, `tokens`, `reported`: false when one of its spends came without its
 amount, what was reported still counting); `byKind` (`night`, `daytime`, `agents` (their models), `web_search` and `apify` (their searches and Apify runs, each its own row), `voice`; the agents in `tokens` and `equivalent`, the rest `billed`); `topMatters`, at most 5 by tokens, with `tokens` and `equivalent` (a turn's matter is its assignment's). Reads at
-most one month: its day files, live days and the desk's turns ended in it (`turn_by_ended`). `read_registered_agents`
+most one month: its day files, live days and the agent service's turns ended in it (`turn_by_ended`). `read_registered_agents`
 gives each agent its current session's `spending` (`since`, `tokens`, `equivalent`, `provider`), `read_matter` its
 agents' turns' (`tokens`, `equivalent`).
 
@@ -217,7 +217,7 @@ loopback `Host`, no `Origin`, and `local.key`), and act through the helper's com
 `backup start`, `pair`, `voice key`, `connect-google`).
 
 - **Code.** `apps/server/src/host/status/snapshot.ts` reads each part that can break (sources, capture, truth, outputs, the
-  desk) into cards (`snapshot`, what the nightly reads for its alerts); a source's card is its descriptor's (`SOURCES`:
+  agent service) into cards (`snapshot`, what the nightly reads for its alerts); a source's card is its descriptor's (`SOURCES`:
   `label`, `silentAfter`, `newest`, each read by the source's own module), the archive's and the watcher's probes are
   `apps/server/src/host/status/mac.ts`. `apps/server/src/host/http/status-reads.ts` serves the integrations as JSON on
   the local port only (`/status/integrations`), behind the local key, in the gateway (`host/gateway.ts`).

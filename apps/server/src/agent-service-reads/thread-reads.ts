@@ -5,7 +5,7 @@ import { hasTable } from "./agent-service-shape";
 import type { HandedKind } from "./agent-service-turn-reads";
 import { HANDED_END, HANDED_END_JOINS } from "./agent-service-turn-reads";
 
-// The desk store's reads behind his thread: his thread entries and their handed work, his words told on a matter and
+// The agent service store's reads behind his thread: his thread entries and their handed work, his words told on a matter and
 // the agents' quiet lines. Raw rows only; the thread's shaping, its joins with memory and its wakes stay with their
 // callers (`host/owner-requests/life-thread.ts`).
 
@@ -132,11 +132,11 @@ export const toldOnMatterOf = (db: Database, id: string) =>
     )
     .all(id);
 
-/** A quiet line's ref, as a deletion names it (`threadEntriesHolding`): its assignment and its revision, so a deletion hides that line only; the desk deletes it on its tick. */
+/** A quiet line's ref, as a deletion names it (`threadEntriesHolding`): its assignment and its revision, so a deletion hides that line only; the agent service deletes it on its tick. */
 export const quietLineRefOf = (line: { assignment_id: string; rev: string }) =>
   `quiet:${line.assignment_id}@${line.rev}`;
 
-/** Whether a deletion named this quiet line (hidden until the desk deletes it). */
+/** Whether a deletion named this quiet line (hidden until the agent service deletes it). */
 export const isQuietLineDeleted = (line: {
   assignment_id: string;
   rev: string;
@@ -181,7 +181,7 @@ export const reactedThreadEntriesSince = (
     )
     .all(Math.floor(since / SECOND));
 
-/** Every quiet line's words, by assignment; none in a store the desk has not opened since quiet lines came. */
+/** Every quiet line's words, by assignment; none in a store the agent service has not opened since quiet lines came. */
 export const quietLinesOf = (db: Database) =>
   hasTable(db, "quiet_line")
     ? db

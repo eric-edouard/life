@@ -52,8 +52,8 @@ public struct ThreadEntry: Identifiable, Equatable, Sendable, Codable {
     /// `code` are said as he would.
     public var failure: String {
         switch code {
-        case .deskOff: return "Life’s agents are off, so nothing can answer yet."
-        case .deskUnreachable: return "Life’s agents did not answer. Try again in a moment."
+        case .agentServiceOff: return "Life’s agents are off, so nothing can answer yet."
+        case .agentServiceUnreachable: return "Life’s agents did not answer. Try again in a moment."
         case .unknown, nil: return why.flatMap { $0.isEmpty ? nil : $0 } ?? "I couldn’t answer that."
         }
     }

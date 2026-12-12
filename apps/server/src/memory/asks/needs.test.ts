@@ -1,15 +1,15 @@
 import { describe, expect, it } from "bun:test";
-import { Need, needsShownOf, parseAmount } from "./needs";
+import { needsShownOf, parseAmount, RequestNeed } from "./needs";
 
 describe("owner request needs", (): void => {
   it("a place need takes only https links, and its line names it with its address", (): void => {
     const place = { kind: "place", name: "Paint shop" };
-    expect(Need.safeParse({ ...place, boltUrl: "http://x.test" }).success).toBe(
-      false
-    );
+    expect(
+      RequestNeed.safeParse({ ...place, boltUrl: "http://x.test" }).success
+    ).toBe(false);
     expect(
       needsShownOf([
-        Need.parse({
+        RequestNeed.parse({
           ...place,
           address: "1 Main Rd",
           boltUrl: "https://ride.example.com/r",
@@ -20,11 +20,12 @@ describe("owner request needs", (): void => {
 
   it("an app need takes an https link only, and its line names the app", (): void => {
     expect(
-      Need.safeParse({ kind: "app", name: "Grab", url: "grab://x" }).success
+      RequestNeed.safeParse({ kind: "app", name: "Grab", url: "grab://x" })
+        .success
     ).toBe(false);
     expect(
       needsShownOf([
-        Need.parse({
+        RequestNeed.parse({
           kind: "app",
           name: "Grab",
           url: "https://g.example.com/a",

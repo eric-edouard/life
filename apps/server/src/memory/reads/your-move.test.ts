@@ -2,7 +2,11 @@ import { expect, setSystemTime, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { clock, daysBefore } from "../../core/clock";
 import { writeWhole } from "../../core/files";
-import { holdOn, inputs, line } from "../../test-data/decisions-test-inputs";
+import {
+  holdOn,
+  inputs,
+  line,
+} from "../../test-data/owner-requests-test-inputs";
 import { OWNER } from "../identity/read-truth";
 import type { RequestInputs } from "../owner-requests/owner-request-context";
 import {
@@ -122,7 +126,7 @@ test("a dormant matter whose open step is his shows one your move card: his step
   ).toEqual(["your move"]);
 });
 
-test("a pure wait on someone, a closed matter, a parked project or an open decision show no your move card", () => {
+test("a pure wait on someone, a closed matter, a parked project or an open request show no your move card", () => {
   for (const list of [
     moves({ matters: [{ ...MATTER, openSteps: [WAIT] }] }),
     moves({
@@ -196,7 +200,7 @@ test("wait-shown-as-his-move: a matter waiting on an event never asks him; its c
   }
 });
 
-test("an active agent working on it holds it; an agent waiting on him shows his move; a stopped agent, a closed try or the desk off still shows it; Start only where an agent could take it", () => {
+test("an active agent working on it holds it; an agent waiting on him shows his move; a stopped agent, a closed try or the agent service off still shows it; Start only where an agent could take it", () => {
   const held = { heldByAgents: [holdOn(MATTER.id)] };
   expect(moves(held)).toEqual([]);
   const waits = moves({

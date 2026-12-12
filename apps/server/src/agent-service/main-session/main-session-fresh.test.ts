@@ -16,14 +16,14 @@ import { asDataOf } from "../../core/data-tag";
 import { setSettings } from "../../core/settings";
 import { endTurnsCutByRestart } from "../agent-turns/recover-agent-turns";
 import { KEEP_WARM_MS } from "../runtimes/session-runtime";
-import type { TestDesk } from "../test-support/test-desk";
+import type { TestAgentService } from "../test-support/test-agent-service";
 import {
   askedOf,
   flush,
   seeding,
   setup,
   turnsUntil,
-} from "../test-support/test-desk";
+} from "../test-support/test-agent-service";
 import {
   askMainSession,
   compactMainSession,
@@ -34,10 +34,10 @@ import {
 // or big and quiet over an hour with no compaction, the next ask starts a fresh one from the brief and his last exchanges.
 // Made-up words.
 
-let t: TestDesk;
+let t: TestAgentService;
 beforeEach(() => {
   t = setup();
-  t.desk.runtimes = { pi: t.fake.runtime };
+  t.agentService.runtimes = { pi: t.fake.runtime };
   setSettings({ desk: { runtimes: {} } });
 });
 afterAll(() => setSettings({ desk: null }));
@@ -47,7 +47,7 @@ const asked = (words: string, play: (ref: string) => unknown) =>
 
 /** His next ask, answered "Ok." once the test plays it: the message its session was given. */
 const next = (words: string) => {
-  const answered = askMainSession(t.desk, { words }, () => undefined);
+  const answered = askMainSession(t.agentService, { words }, () => undefined);
   return async () => {
     await flush();
     const said = t.fake.said.at(-1);
@@ -60,10 +60,10 @@ const next = (words: string) => {
 
 /** The main session's last turn: `context` tokens, ended `minutes` ago. */
 const lastTurn = (context: number, minutes: number) =>
-  seeding(t.desk.db).run("update turn set context_used = ?, ended_at = ?", [
-    context,
-    new Date(clock().getTime() - minutes * 60 * 1000).toISOString(),
-  ]);
+  seeding(t.agentService.db).run(
+    "update turn set context_used = ?, ended_at = ?",
+    [context, new Date(clock().getTime() - minutes * 60 * 1000).toISOString()]
+  );
 
 it("a main session past its size, or quiet over an hour, is stopped and the next ask starts a fresh one given his last exchanges", async () => {
   const first = await asked("Hello", (r) =>
@@ -71,15 +71,15 @@ it("a main session past its size, or quiet over an hour, is stopped and the next
   );
   // Within half an agent's window and its time: the same session, no brief. 70k once started a fresh one (a 60k limit of its
   // own, a session starts near 50k): a cold start every few asks (6 Dec 2026).
-  seeding(t.desk.db).run("update turn set context_used = 70000");
+  seeding(t.agentService.db).run("update turn set context_used = 70000");
   expect((await next("And now?")())?.ref).toBe(first.ref);
   // An entry he deleted is never carried.
-  seeding(t.desk.db).run(
+  seeding(t.agentService.db).run(
     "insert into thread_entry (asked_at, words, answer, deleted_at) values (?1, 'Forget this', 'Gone', ?1)",
     [clock().toISOString()]
   );
   // Past half an agent's window: a fresh one, given what was said before.
-  seeding(t.desk.db).run("update turn set context_used = 160000");
+  seeding(t.agentService.db).run("update turn set context_used = 160000");
   const grown = await next("What next?")();
   expect(grown?.ref).not.toBe(first.ref);
   expect(t.fake.stopped).toContain(first.ref);
@@ -102,22 +102,22 @@ it("a big main session quiet 10 minutes is compacted in the background, and his 
   );
   // Not yet quiet, or too small: left as it is.
   lastTurn(80_000, 9);
-  compactMainSession(t.desk);
+  compactMainSession(t.agentService);
   lastTurn(70_000, 11);
-  compactMainSession(t.desk);
+  compactMainSession(t.agentService);
   expect(t.fake.compacted).toEqual([]);
   // Big and quiet: one compaction, never a second beside it; presence leaves it be.
   lastTurn(80_000, 11);
-  compactMainSession(t.desk);
-  compactMainSession(t.desk);
-  await keepMainSession(t.desk);
+  compactMainSession(t.agentService);
+  compactMainSession(t.agentService);
+  await keepMainSession(t.agentService);
   expect(t.fake.compacted).toEqual([first.ref]);
   expect(t.fake.kept).toEqual([]);
   t.fake.exit(first.ref);
   await flush();
   // Compacted: not again, and his ask two hours on resumes it, no fresh session.
   lastTurn(80_000, 120);
-  compactMainSession(t.desk);
+  compactMainSession(t.agentService);
   expect(t.fake.compacted).toEqual([first.ref]);
   const resumed = await next("Where were we?")();
   expect(resumed?.ref).toBe(first.ref);
@@ -138,16 +138,17 @@ it("compaction-tokens-uncounted: a compaction's usage lands as a compaction turn
     t.fake.hear(r, { kind: "words", text: "Hi." })
   );
   const ended = new Date(clock().getTime() - 11 * 60 * 1000).toISOString();
-  seeding(t.desk.db).run("update turn set context_used = 80000, ended_at = ?", [
-    ended,
-  ]);
-  compactMainSession(t.desk);
+  seeding(t.agentService.db).run(
+    "update turn set context_used = 80000, ended_at = ?",
+    [ended]
+  );
+  compactMainSession(t.agentService);
   t.fake.exit(first.ref, true, {
     usage: COMPACTION_USAGE,
   });
   // Its end settles a few promises on: after them, as the test's IO turn ends.
   await new Promise((r) => setImmediate(r));
-  const rows = t.desk.db
+  const rows = t.agentService.db
     .query<
       {
         begun_at: string | null;
@@ -171,12 +172,12 @@ it("compaction-tokens-uncounted: a compaction's usage lands as a compaction turn
   });
   expect(rows[0]?.ended_at).not.toBeNull();
   expect(
-    tokensSince(t.desk.db, ended).some((r) => r.tokens_in === 70_000)
+    tokensSince(t.agentService.db, ended).some((r) => r.tokens_in === 70_000)
   ).toBe(true);
   // The compaction's row is no turn of the session's: its end never restarts the quiet clock, so no second compaction.
   setSystemTime(new Date(clock().getTime() + 15 * 60 * 1000));
   try {
-    compactMainSession(t.desk);
+    compactMainSession(t.agentService);
     expect(t.fake.compacted).toEqual([first.ref]);
   } finally {
     setSystemTime();
@@ -187,7 +188,7 @@ it("compaction-tokens-uncounted: a compaction's usage lands as a compaction turn
 const compactionRow = ():
   | { endedAt: string | null; outcome: string | null }
   | undefined =>
-  t.desk.db
+  t.agentService.db
     .query<{ endedAt: string | null; outcome: string | null }, []>(
       "select ended_at as endedAt, outcome from turn where cause = 'compaction'"
     )
@@ -202,13 +203,13 @@ const compacting = async (): Promise<{
   const { ref } = await asked("Hello", (r) =>
     t.fake.hear(r, { kind: "words", text: "Hi." })
   );
-  const main = t.desk.db
+  const main = t.agentService.db
     .query<{ agentId: string; assignmentId: string }, []>(
       "select agent_id as agentId, assignment_id as assignmentId from turn limit 1"
     )
     .get();
   lastTurn(80_000, 11);
-  compactMainSession(t.desk);
+  compactMainSession(t.agentService);
   return {
     agentId: main?.agentId ?? "",
     assignmentId: main?.assignmentId ?? "",
@@ -217,17 +218,19 @@ const compacting = async (): Promise<{
 };
 
 describe("compaction turns (desk-compaction-turn-no-drift)", () => {
-  it("a compaction is a claimed turn, open and never begun, that no reader of the desk's runs sees", async () => {
+  it("a compaction is a claimed turn, open and never begun, that no reader of the agent service's runs sees", async () => {
     const { agentId, assignmentId } = await compacting();
     expect(compactionRow()?.endedAt).toBeFalsy();
-    expect(openTurn(t.desk.db, agentId)).toBeFalsy();
-    const causes = lastTurns(t.desk.db, assignmentId).map((r) => r.cause);
+    expect(openTurn(t.agentService.db, agentId)).toBeFalsy();
+    const causes = lastTurns(t.agentService.db, assignmentId).map(
+      (r) => r.cause
+    );
     expect(causes).not.toContain("compaction");
   });
 
   it("a restart cuts a compaction once: its run ending later keeps the cut and records its spend", async () => {
     const { ref } = await compacting();
-    endTurnsCutByRestart(t.desk);
+    endTurnsCutByRestart(t.agentService);
     const cut = compactionRow();
     t.fake.exit(ref, true, {
       usage: COMPACTION_USAGE,
@@ -238,7 +241,7 @@ describe("compaction turns (desk-compaction-turn-no-drift)", () => {
     expect(cut?.outcome).toBe("cut");
     expect(compactionRow()).toStrictEqual(cut);
     expect(
-      t.desk.db
+      t.agentService.db
         .query<{ tokensIn: number | null }, []>(
           "select tokens_in as tokensIn from turn where cause = 'compaction'"
         )
@@ -252,14 +255,14 @@ it("main-session-compaction-closes-his-warm-session: his presence warms it, and 
     t.fake.hear(r, { kind: "words", text: "Hi." })
   );
   lastTurn(80_000, 11);
-  await keepMainSession(t.desk);
+  await keepMainSession(t.agentService);
   expect(t.fake.kept).toEqual([first.ref]);
-  compactMainSession(t.desk);
+  compactMainSession(t.agentService);
   expect(t.fake.compacted).toEqual([]);
   // Warm no longer: compacted as any big, quiet session.
   try {
     setSystemTime(clock().getTime() + KEEP_WARM_MS);
-    compactMainSession(t.desk);
+    compactMainSession(t.agentService);
   } finally {
     setSystemTime();
   }
@@ -271,7 +274,7 @@ it("an ask during a compaction never waits on it: the compaction is stopped and 
     t.fake.hear(r, { kind: "words", text: "Hi." })
   );
   lastTurn(80_000, 11);
-  compactMainSession(t.desk);
+  compactMainSession(t.agentService);
   // Its stop never answering, his ask still never waits on it.
   const { stop } = t.fake.runtime;
   t.fake.runtime.stop = (ref) => {
@@ -285,10 +288,10 @@ it("an ask during a compaction never waits on it: the compaction is stopped and 
   expect(during?.message).toStartWith("Your last exchanges with");
   // A failed compaction is not tried again; past the hour the next ask starts fresh.
   lastTurn(80_000, 11);
-  compactMainSession(t.desk);
+  compactMainSession(t.agentService);
   t.fake.exit(during?.ref ?? "", false, { why: "it did not compact" });
   await flush();
-  compactMainSession(t.desk);
+  compactMainSession(t.agentService);
   expect(t.fake.compacted).toEqual([first.ref, during?.ref ?? ""]);
   lastTurn(80_000, 120);
   expect((await next("Later")())?.ref).not.toBe(during?.ref);
@@ -299,11 +302,11 @@ it("a compaction that stalls is stopped at its limit and counts as failed", asyn
     t.fake.hear(r, { kind: "words", text: "Hi." })
   );
   lastTurn(80_000, 11);
-  compactMainSession(t.desk, 10);
+  compactMainSession(t.agentService, 10);
   await turnsUntil(() => t.fake.stopped.length > 0);
   expect(t.fake.stopped).toEqual([first.ref]);
   // Failed, not tried again; past the hour his ask starts fresh.
-  compactMainSession(t.desk, 10);
+  compactMainSession(t.agentService, 10);
   expect(t.fake.compacted).toEqual([first.ref]);
   lastTurn(80_000, 120);
   expect((await next("Back")())?.ref).not.toBe(first.ref);
@@ -313,9 +316,9 @@ it("presence keeps a session warm, but never an outgrown one: the next ask start
   const first = await asked("Hello", (r) =>
     t.fake.hear(r, { kind: "words", text: "Hi." })
   );
-  await keepMainSession(t.desk);
+  await keepMainSession(t.agentService);
   expect(t.fake.kept).toEqual([first.ref]);
-  seeding(t.desk.db).run("update turn set context_used = 160000");
-  await keepMainSession(t.desk);
+  seeding(t.agentService.db).run("update turn set context_used = 160000");
+  await keepMainSession(t.agentService);
   expect(t.fake.kept).toEqual([first.ref]);
 });

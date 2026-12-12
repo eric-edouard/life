@@ -12,12 +12,12 @@ import {
 import { matterSubjectOf } from "./matter-filter";
 import { readMergedInto, readOpenMatters } from "./matter-index-reads";
 
-// Where his `direct` holds (his word of 7 Dec 2026, "answer this person's messages directly"): on a desk event, by its
+// Where his `direct` holds (his word of 7 Dec 2026, "answer this person's messages directly"): on an agent service event, by its
 // assignment's matter and its own facts. Read once a tick; its wake skips the settle (`nextWakeOf`) and its matter's
 // watch hears each message of its people (`openWatchesOf`).
 
 /**
- * Whether his `direct` holds on a desk event, read once (a tick's): on its assignment's matter (merged ids followed;
+ * Whether his `direct` holds on an agent service event, read once (a tick's): on its assignment's matter (merged ids followed;
  * `matterSubjectOf`) or the event's own person, people, chat, source or matter. With no `direct` line in force,
  * false at the cost of reading the instruction file.
  */
@@ -57,7 +57,7 @@ export const watchTriggersOf = (
     ...(isDirect ? m.people.map((person) => ({ person })) : []),
   ].map((f) => ({ from_me: false, ...f }));
 
-/** Who and where a desk event is about, from its payload's facts (`person`, `people`, `chat`, `source`, `matter`). Pure. */
+/** Who and where an agent service event is about, from its payload's facts (`person`, `people`, `chat`, `source`, `matter`). Pure. */
 function payloadSubjectOf(payload: string) {
   let p: Record<string, unknown> = {};
   try {

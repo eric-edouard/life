@@ -41,7 +41,7 @@ import { CODEX_GUARD_KEY } from "./codex-sessions";
 setDefaultTimeout(TEST_RUNTIME_TIMEOUT_MS);
 
 const agent: Agent = {
-  door: agentToolConnectionOf("agt_0123456789ab"),
+  agentToolConnection: agentToolConnectionOf("agt_0123456789ab"),
   effort: "low",
   folder: tmpdir(),
   id: "agt_0123456789ab",
@@ -261,11 +261,11 @@ test("the server's spec and a thread's params configure own Life vs second Life 
     (ownThread.config as { mcp_servers: Record<string, unknown> }).mcp_servers
       .desk
   ).toEqual({
-    http_headers: { Authorization: `Bearer ${agent.door.key}` },
-    url: agent.door.url,
+    http_headers: { Authorization: `Bearer ${agent.agentToolConnection.key}` },
+    url: agent.agentToolConnection.url,
   });
 
-  // Second Life in a frozen copy: CODEX_HOME, SECOND_LIFE_CODEX, workspace-write + on-request, desk + life_connector.
+  // Second Life in a frozen copy: CODEX_HOME, SECOND_LIFE_CODEX, workspace-write + on-request, agent service + life_connector.
   const wasNow = process.env.LIFE_NOW;
   try {
     process.env.LIFE_NOW = "2026-11-10T09:00:00Z";
@@ -287,7 +287,9 @@ test("the server's spec and a thread's params configure own Life vs second Life 
       (secondThread.config as { mcp_servers: Record<string, unknown> })
         .mcp_servers[READS_SERVER]
     ).toEqual({
-      http_headers: { Authorization: `Bearer ${agent.door.key}` },
+      http_headers: {
+        Authorization: `Bearer ${agent.agentToolConnection.key}`,
+      },
       url: connectorReadsOf(agent).url,
     });
   } finally {
@@ -439,7 +441,7 @@ test("two agents' threads share one server, each hears only its own, and a close
   });
   const other: Agent = {
     ...agent,
-    door: agentToolConnectionOf("agt_ba9876543210"),
+    agentToolConnection: agentToolConnectionOf("agt_ba9876543210"),
     id: "agt_ba9876543210",
   };
   const heardA: Update[] = [];
@@ -677,7 +679,7 @@ test("a Codex sign-in check that times out is no block", async () => {
   expect(await readCodexBlock(slow, true, 100)).toBeUndefined();
 });
 
-test("the main session's Codex on his own Life is slim: his MCP servers off (never Life's door or reads), no plugins, apps, project docs or skills; hooks, shell and the web stay; a worker's and a second Life's threads are untouched", () => {
+test("the main session's Codex on his own Life is slim: his MCP servers off (never Life's agent tools or reads), no plugins, apps, project docs or skills; hooks, shell and the web stay; a worker's and a second Life's threads are untouched", () => {
   expect(MAIN_SESSION_CODEX.features).not.toHaveProperty("hooks");
   expect(MAIN_SESSION_CODEX.features).toMatchObject({ plugins: false });
   const mainAgent = { ...agent, isMainSession: true };
@@ -687,10 +689,10 @@ test("the main session's Codex on his own Life is slim: his MCP servers off (nev
   expect(main).toMatchObject(MAIN_SESSION_CODEX);
   expect(main).not.toHaveProperty("web_search");
   expect(main.mcp_servers.made_up).toBeUndefined();
-  // Life's own door wins over a server of his named the same.
+  // Life's own agent tool server wins over a server of his named the same.
   expect(main.mcp_servers.desk).toEqual({
-    http_headers: { Authorization: `Bearer ${agent.door.key}` },
-    url: agent.door.url,
+    http_headers: { Authorization: `Bearer ${agent.agentToolConnection.key}` },
+    url: agent.agentToolConnection.url,
   });
   expect(main.mcp_servers[READS_SERVER]).toMatchObject({
     url: expect.any(String),
@@ -749,7 +751,7 @@ describe("codex recovery", () => {
     await rt.stop(run.ref);
   });
 
-  it("codex-writer-busy: the desk retains a wake while the previous writer releases the thread", async () => {
+  it("codex-writer-busy: the agent service retains a wake while the previous writer releases the thread", async () => {
     const rt = fixture();
     await expect(rt.send(agent, "busy", "wake")).rejects.toBeInstanceOf(
       SessionLive

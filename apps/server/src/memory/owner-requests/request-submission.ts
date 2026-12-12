@@ -5,10 +5,10 @@ import { SourceName } from "../../core/source-name";
 import { ContextMarkdown, isoDateTime } from "../../records/fields";
 import { AnswerIcon } from "../../wire/answer-icon";
 import { MessageDraft, oneLine } from "../asks/draft";
-import { Need } from "../asks/needs";
+import { RequestNeed } from "../asks/needs";
 
-// What an asker gives for a card (`requestDecision`, `submit-owner-request.ts`): its shape (`Ask`, strict) and the tool's
-// arguments (`DecisionRequest`, derived from it, loose where the contract grows). How an agent learns to ask one is
+// What an asker gives for a card (`submitOwnerRequest`, `submit-owner-request.ts`): its shape (`Ask`, strict) and the tool's
+// arguments (`OwnerRequestSubmission`, derived from it, loose where the contract grows). How an agent learns to ask one is
 // `owner-request-pages.ts`'s.
 
 /** How Life can see a card's step done (`doneSeenBy`). */
@@ -97,14 +97,14 @@ export const TYPED_ONLY_REFUSAL =
 export const TYPED_ANSWER_REFUSAL =
   "Not answered: a card typed on his phone is answered only there.";
 
-/** How long a typed card waits for his Send: `DecisionRequest`'s shortest deadline, and a remainder card's least (`sendOnAnswer`). */
+/** How long a typed card waits for his Send: `OwnerRequestSubmission`'s shortest deadline, and a remainder card's least (`sendOnAnswer`). */
 export const TYPED_DEADLINE_MS = HOUR;
 /** The longest chat name a typed card's title and question show. */
 const TYPED_NAME_MAX = 60;
 
 /**
  * His typed card, whole, from his phone's draft (`typed.draft`) and its chat's name as Life resolved it (`typed.name`,
- * never the phone's raw chat key) at `now`, the one instant its asker read (`requestDecision` takes the same): "Send
+ * never the phone's raw chat key) at `now`, the one instant its asker read (`submitOwnerRequest` takes the same): "Send
  * this to Mai?", Send (outgoing) or a plain "Don't send", dropped on silence an hour later. The name on one line and
  * clipped. Pure.
  */
@@ -133,10 +133,10 @@ export function typedRequestOf(
   };
 }
 
-/** What an asker gives (`requestDecision`, the connector's `submit_request_for_owner`): an `asked` line less what Life stamps. */
+/** What an asker gives (`submitOwnerRequest`, the connector's `submit_request_for_owner`): an `asked` line less what Life stamps. */
 export const Ask = z
   .object({
-    /** The registered agent that asked (the desk's `agt_…`), when one did: stamped by the desk, never by the connector. */
+    /** The registered agent that asked (the agent service's `agt_…`), when one did: stamped by the agent service, never by the connector. */
     agent: z
       .string()
       .regex(/^agt_[0-9a-f]+$/)
@@ -166,7 +166,7 @@ export const Ask = z
     /** He may tick several options, then sends them with Done (`fetch("ask/options")`): a choice among things, never a draft, a plan or an option Life acts on. */
     multiSelect: z.literal(true).optional(),
     /** What he needs in hand to do the step, in the order to show them (`needs.ts`). */
-    needs: z.array(Need).min(1).max(8).optional(),
+    needs: z.array(RequestNeed).min(1).max(8).optional(),
     onSilence: z.string().nullable().default(null),
     options: z.array(Option).min(2).max(4),
     /** What happens after his yes, its steps in order (`fetch("ask/plan")`), on any card. */
@@ -199,11 +199,11 @@ export const Keep = Withdrawal.omit({ withdraw: true }).extend({
 });
 
 /**
- * What an agent gives `submit_request_for_owner` (the connector's, the door's): an `Ask` less the desk's stamp, published loose
+ * What an agent gives `submit_request_for_owner` (the connector's, the agent tool server's): an `Ask` less the agent service's stamp, published loose
  * where the contract grows (`needs`, `doneSeenBy`, an option's marks, `plan`'s steps), so a new kind never changes the
- * tool's arguments; `requestDecision` checks the rest with `Ask`, and refuses what is not built yet. Or a withdrawal, or a keep.
+ * tool's arguments; `submitOwnerRequest` checks the rest with `Ask`, and refuses what is not built yet. Or a withdrawal, or a keep.
  */
-export const DecisionRequest = Ask.omit({ agent: true })
+export const OwnerRequestSubmission = Ask.omit({ agent: true })
   .partial()
   .extend({
     doneSeenBy: z.string().optional(),

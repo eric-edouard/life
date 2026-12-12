@@ -616,15 +616,16 @@ export async function integrationsNow(now = clock()): Promise<Integration[]> {
   const from = settings().backfillFrom;
   const runtime = runtimeOf({});
   const shouldCheckCodex = runtime === "codex" && !settings().desk?.off;
-  const deskEngine =
+  const agentServiceEngine =
     shouldCheckCodex || settings().desk?.off
       ? undefined
       : engineOfRuntime(runtime);
-  const needsDeskEngine = deskEngine && deskEngine !== engine;
+  const needsAgentServiceEngine =
+    agentServiceEngine && agentServiceEngine !== engine;
   const [
     reads,
     engineCheck,
-    deskCheck,
+    agentServiceCheck,
     codexBlock,
     state,
     holdingSources,
@@ -633,9 +634,9 @@ export async function integrationsNow(now = clock()): Promise<Integration[]> {
   ] = await Promise.all([
     readIntegrationReads(now),
     cached(`engine check:${engine}`, MIN, () => readEngineCheck(engine)),
-    needsDeskEngine
-      ? cached(`engine check:${deskEngine}`, MIN, () =>
-          readEngineCheck(deskEngine)
+    needsAgentServiceEngine
+      ? cached(`engine check:${agentServiceEngine}`, MIN, () =>
+          readEngineCheck(agentServiceEngine)
         )
       : Promise.resolve(undefined),
     shouldCheckCodex
@@ -650,9 +651,12 @@ export async function integrationsNow(now = clock()): Promise<Integration[]> {
   ]);
   const facts = aiFactsOf(engineCheck, aiTerms);
   const requirements = [...facts.requirements];
-  if (deskCheck && deskEngine) {
+  if (agentServiceCheck && agentServiceEngine) {
     requirements.push(
-      ...aiFactsOf(deskCheck, providerOf(deskEngine).integration).requirements
+      ...aiFactsOf(
+        agentServiceCheck,
+        providerOf(agentServiceEngine).integration
+      ).requirements
     );
   }
   if (shouldCheckCodex) {

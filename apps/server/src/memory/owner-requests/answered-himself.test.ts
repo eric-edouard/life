@@ -24,7 +24,7 @@ import {
 } from "./answered-himself";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as draftSend from "./draft-send";
-import { requestDecision } from "./submit-owner-request";
+import { submitOwnerRequest } from "./submit-owner-request";
 import { DECISIONS } from "./submitted-request-events";
 import { settledBetween } from "./submitted-request-state";
 import { agentQuestionsNow } from "./submitted-requests";
@@ -65,7 +65,7 @@ const stateOf = (id: string, at = NOW) =>
   agentQuestionsNow(at).find((d) => d.id === id)?.state;
 /** A card whose draft Life resolved to a made-up chat, its sending option first. */
 const draftCard = (over = {}) =>
-  requestDecision(
+  submitOwnerRequest(
     "planner",
     ask({
       draft,
@@ -89,7 +89,7 @@ const mailDraft = {
 };
 /** A card whose mail draft Life resolved, the thread's last line Kit's, 20 minutes before the ask. */
 const mailCard = (over = {}) =>
-  requestDecision(
+  submitOwnerRequest(
     "planner",
     ask({
       draft: mailDraft,
@@ -182,7 +182,7 @@ test("unreadable-source-spares-others: a chat source that can't be read now leav
     text: "Friday?",
     to: "Ana",
   };
-  const stuck = await requestDecision(
+  const stuck = await submitOwnerRequest(
     "planner",
     ask({
       draft: tg,
@@ -276,10 +276,10 @@ test("someone else's message leaves the card open and his tap's send refused; hi
 });
 
 test("a card with no draft is untouched, and the same asker's second draft into its open draft's chat is refused with that card's id", async () => {
-  const plain = await requestDecision("planner", ask(), NOW);
+  const plain = await submitOwnerRequest("planner", ask(), NOW);
   const { id } = await draftCard();
   await expect(
-    requestDecision(
+    submitOwnerRequest(
       "planner",
       ask({
         draft,
@@ -293,7 +293,7 @@ test("a card with no draft is untouched, and the same asker's second draft into 
     )
   ).rejects.toThrow(`${id} already asks a draft into Kit Moreau`);
   // A card with no draft is still allowed beside it.
-  await requestDecision("atlas", ask(), NOW);
+  await submitOwnerRequest("atlas", ask(), NOW);
   expect(withdrawAt(6, kitChat([{ fromMe: true, min: 5 }]))).toEqual([id]);
   expect(stateOf(plain.id, later(6 * MIN))).toBe("open");
   // Withdrawn, the chat takes a new draft.

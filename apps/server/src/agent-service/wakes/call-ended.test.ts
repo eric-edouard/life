@@ -36,7 +36,7 @@ import {
   seeding,
   setup,
   T0,
-} from "../test-support/test-desk";
+} from "../test-support/test-agent-service";
 import { pollCalls, pollMessages, readPeopleOnce } from "./agent-service-polls";
 import { wakeDue } from "./wake-due";
 import { DEFAULT_SETTLE_MS } from "./wake-rule";
@@ -61,20 +61,20 @@ const call = (startMin: number, seconds = 600): SourceEvent => ({
   text: "",
 });
 
-/** A desk with a waiting agent (created at T0), the chat's calls in `calls`, an empty watcher store. */
+/** An agent service with a waiting agent (created at T0), the chat's calls in `calls`, an empty watcher store. */
 async function calling() {
   const s = setup();
   const calls: SourceEvent[] = [];
-  s.desk.sources = [chatSource(calls)];
+  s.agentService.sources = [chatSource(calls)];
   const agent = await s.waiting();
   const watch = mkdtempSync(join(tmpdir(), "life-watch-"));
   const store = openStore(watch);
   const poll = () =>
-    pollCalls(s.desk, readPeopleOnce(), clock().getTime(), watch);
+    pollCalls(s.agentService, readPeopleOnce(), clock().getTime(), watch);
   const heard = (over: Record<string, unknown>) =>
     apply(store, Page.parse(pageFixture(over)));
   const queued = () =>
-    queuedEvents(s.desk.db, asgOf(s.desk, agent)).filter(
+    queuedEvents(s.agentService.db, asgOf(s.agentService, agent)).filter(
       (e) => e.name === "call.ended"
     );
   return { ...s, agent, calls, heard, poll, queued, store, watch };
@@ -93,7 +93,8 @@ const turn = (jobId: string, index: number, min: number, conv = "c1") => ({
 });
 
 test("a call that ended with its words in queues one call.ended: facts and recordings, no word", async () => {
-  const { agent, calls, heard, poll, queued, desk, path } = await calling();
+  const { agent, calls, heard, poll, queued, agentService, path } =
+    await calling();
   calls.push(call(5)); // 5 to 15 minutes in
   heard({
     conversations: [conversation("c1"), conversation("c2")],
@@ -123,16 +124,16 @@ test("a call that ended with its words in queues one call.ended: facts and recor
     { conversation: "c1", lastAt: at(9), turn: `j1:0@${at(6)}`, turns: 2 },
   ]);
   expect(row?.payload).not.toContain("hello");
-  // A desk reopened on the same store hears it as already queued.
-  desk.db.close();
-  desk.db = openAgentServiceStore(path);
+  // An agent service reopened on the same store hears it as already queued.
+  agentService.db.close();
+  agentService.db = openAgentServiceStore(path);
   await poll();
   expect(queued()).toHaveLength(1);
   expect(agent).toBeTruthy();
 });
 
 test("default recovery queues a 26-hour WhatsApp call once when both stores verify its hangup", async () => {
-  const { agent, desk, heard, poll, queued } = await calling();
+  const { agent, agentService, heard, poll, queued } = await calling();
   const people = await readPeople();
   const { add, source, wa } = whatsappFixture();
   const seconds = (26 * HOUR) / SECOND;
@@ -145,10 +146,10 @@ test("default recovery queues a 26-hour WhatsApp call once when both stores veri
   const history = new Database(historyFile);
   try {
     setSettings({ sources: ["whatsapp"] });
-    desk.sources = undefined; // The same enabled source registry and end reader as a running desk.
+    agentService.sources = undefined; // The same enabled source registry and end reader as a running desk.
     writeWait(
-      desk.db,
-      asgOf(desk, agent),
+      agentService.db,
+      asgOf(agentService, agent),
       {
         events: [{ chat: "120@g.us", from_me: false }],
         reason: "call",
@@ -242,14 +243,14 @@ test("default recovery queues a 26-hour WhatsApp call once when both stores veri
 });
 
 test("an agent created after the call gets nothing", async () => {
-  const { calls, heard, poll, queued, desk } = await calling();
+  const { calls, heard, poll, queued, agentService } = await calling();
   calls.push(call(5));
   heard({
     conversations: [conversation("c1"), conversation("c2")],
     jobs: [job("j1", 1), job("j2", 5)],
     turns: [turn("j1", 0, 6), turn("j2", 0, 30, "c2")],
   });
-  seeding(desk.db).run("update assignment set opened_at = ?", [at(16)]);
+  seeding(agentService.db).run("update assignment set opened_at = ?", [at(16)]);
   advance(60 * MIN);
   await poll();
   expect(queued()).toHaveLength(0);
@@ -436,9 +437,9 @@ test("a WhatsApp call picked up on another device ends with the conversation rec
 });
 
 test("a message and the call that ended make one turn that says both", async () => {
-  const { agent, calls, desk, fake, heard, poll, queued, turns } =
+  const { agent, calls, agentService, fake, heard, poll, queued, turns } =
     await calling();
-  await pollMessages(desk, readPeopleOnce()); // the message cursor starts now
+  await pollMessages(agentService, readPeopleOnce()); // the message cursor starts now
   calls.push(call(5), {
     ...call(5),
     at: at(20),
@@ -453,11 +454,11 @@ test("a message and the call that ended make one turn that says both", async () 
     turns: [turn("j1", 0, 6), turn("j2", 0, 30, "c2")],
   });
   advance(30 * MIN);
-  await pollMessages(desk, readPeopleOnce());
+  await pollMessages(agentService, readPeopleOnce());
   await poll();
   expect(queued()).toHaveLength(1);
   advance(DEFAULT_SETTLE_MS);
-  await wakeDue(desk);
+  await wakeDue(agentService);
   const said = fake.said.at(-1)?.message ?? "";
   expect(said).toContain("message.received");
   expect(said).toContain("call.ended");
@@ -465,7 +466,7 @@ test("a message and the call that ended make one turn that says both", async () 
 });
 
 test("two calls that ended make one wake that carries both", async () => {
-  const { agent, calls, desk, fake, heard, poll, queued, turns } =
+  const { agent, calls, agentService, fake, heard, poll, queued, turns } =
     await calling();
   calls.push(call(5), call(20));
   heard({
@@ -479,23 +480,23 @@ test("two calls that ended make one wake that carries both", async () => {
     "whatsapp:call20.ended",
     "whatsapp:call5.ended",
   ]);
-  await wakeDue(desk);
+  await wakeDue(agentService);
   expect(turns(agent)).toHaveLength(1);
   advance(DEFAULT_SETTLE_MS);
-  await wakeDue(desk);
+  await wakeDue(agentService);
   expect(turns(agent)).toHaveLength(2);
   expect(turns(agent).at(-1)?.cause).toBe("event");
   expect(fake.said.at(-1)?.message.match(/call\.ended/g)).toHaveLength(2);
 });
 
 test("a call the agent's own wait and its matter's both want wakes the matter's, once, poll after poll", async () => {
-  const { agent, calls, desk, heard, poll, queued } = await calling();
-  const matter = openAssignment(desk, agent, {
+  const { agent, calls, agentService, heard, poll, queued } = await calling();
+  const matter = openAssignment(agentService, agent, {
     matter: "obs_test_call",
     openedBy: "owner",
   });
   writeWait(
-    desk.db,
+    agentService.db,
     matter,
     { events: [ANA], reason: "r", until: ahead(DAY) },
     false
@@ -510,7 +511,7 @@ test("a call the agent's own wait and its matter's both want wakes the matter's,
   await poll();
   await poll();
   expect(queued()).toEqual([]);
-  expect(queuedEvents(desk.db, matter).map((e) => e.event_id)).toEqual([
+  expect(queuedEvents(agentService.db, matter).map((e) => e.event_id)).toEqual([
     "whatsapp:call5.ended",
   ]);
 });
@@ -518,7 +519,7 @@ test("a call the agent's own wait and its matter's both want wakes the matter's,
 // recorded-call-woke-twice: a recorded call used to wake its agent as call.ended and again as matter.related.
 // With matter-net retired as a waker (#2443, C2), polling a recorded call queues call.ended once and never matter.related.
 test("recorded-call-woke-twice: a recorded call wakes its agent once as call.ended and never as matter.related", async () => {
-  const { agent, calls, desk, heard, poll } = await calling();
+  const { agent, calls, agentService, heard, poll } = await calling();
   calls.push(call(5));
   heard({
     conversations: [conversation("c1"), conversation("c2")],
@@ -528,18 +529,18 @@ test("recorded-call-woke-twice: a recorded call wakes its agent once as call.end
   advance(60 * MIN);
   await poll();
   await poll();
-  expect(queuedEvents(desk.db, asgOf(desk, agent)).map((e) => e.name)).toEqual([
-    "call.ended",
-  ]);
+  expect(
+    queuedEvents(agentService.db, asgOf(agentService, agent)).map((e) => e.name)
+  ).toEqual(["call.ended"]);
 });
 
 // watch-hears-calls (his decision of 7 Dec 2026): an agent watching a chat or a person hears its calls, whatever words,
 // app or side its filter narrows its messages to. Agents watching for a word used to miss every call.
 test("watch-hears-calls: a wait on a chat's words hears that chat's call; a person's filter hears their calls in any app", async () => {
-  const { agent, calls, desk, heard, poll, queued } = await calling();
+  const { agent, calls, agentService, heard, poll, queued } = await calling();
   writeWait(
-    desk.db,
-    asgOf(desk, agent),
+    agentService.db,
+    asgOf(agentService, agent),
     {
       events: [{ ...ANA, channels: ["telegram"], text_matches: "quote" }],
       reason: "the quote",

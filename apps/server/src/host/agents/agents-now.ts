@@ -38,7 +38,7 @@ import type { AgentRole } from "../../core/agent-role";
 import { DAY, HOUR, MIN } from "../../core/clock";
 import { isOwnLife } from "../../core/platform";
 import { capabilitiesOf } from "../../core/runtimes";
-import { isDeskInHisClaudeApp } from "../../core/settings";
+import { isUsingOwnerClaudeLogin } from "../../core/settings";
 import {
   CONVERSATION_RECORDED,
   PAYMENT_BOOKED,
@@ -74,7 +74,7 @@ import {
   sessionOpenInOf,
 } from "./open-session-records";
 
-// A registered agent as read now (`AgentNow`), from the desk's store: what it works on, where it stands, what it waits
+// A registered agent as read now (`AgentNow`), from the agent service's store: what it works on, where it stands, what it waits
 // for, its last turn and what shows amber; for every reader of agents (the connector, the report, the status). Bounded
 // as `agent-service-read.ts`'s reads are.
 
@@ -84,7 +84,7 @@ const at = (t: string): number => new Date(t).getTime();
 
 /**
  * What shows amber for an agent, worked out when read, never stored: its default wait, a deadline over 10 minutes late
- * with no turn, a turn silent (no door call) for over an hour, and its dropped events.
+ * with no turn, a turn silent (no agent tool server call) for over an hour, and its dropped events.
  */
 export function flagsOf(
   w: Pick<
@@ -131,7 +131,7 @@ export interface AgentSwitch {
 /** A registered agent as read now: what it works on, where it stands, what it waits for, its last turn, its link. */
 
 export interface AgentNow {
-  /** What shows amber: its session open outside the desk, a default wait, a late deadline, a silent turn, a failed last turn, events dropped in the last day. */
+  /** What shows amber: its session open outside the agent service, a default wait, a late deadline, a silent turn, a failed last turn, events dropped in the last day. */
   amber: string[];
   /** Its quiet line's words (docs/glossary.md): what it said it does now; null before it gave one. */
   doing: string | null;
@@ -157,12 +157,12 @@ export interface AgentNow {
   notStarted: string | null;
   /** How it ended, when it did. */
   outcome: string | null;
-  /** While its session is open outside the desk: what waits for it there, oldest first, at most `QUEUED_SHOWN`, in words (`queuedWordsOf`). */
+  /** While its session is open outside the agent service: what waits for it there, oldest first, at most `QUEUED_SHOWN`, in words (`queuedWordsOf`). */
   queued?: string[];
   /** Its standing role (`caretaker`, `main`): what the app calls it ("the caretaker"); null for any other. */
   role: AgentRole | null;
   runtime: string;
-  /** Where its session is open outside the desk while it waits (his Claude app, Claude Code elsewhere): its wakes wait until that lets go (`isSessionOpen`); null when it is not. */
+  /** Where its session is open outside the agent service while it waits (his Claude app, Claude Code elsewhere): its wakes wait until that lets go (`isSessionOpen`); null when it is not. */
   sessionOpenIn: SessionOpenIn | null;
   /** Since when that process has held it open. */
   sessionOpenSince: string | null;
@@ -185,7 +185,7 @@ export type AgentRead = AgentNow & {
 };
 
 /**
- * For each chat a filter of `s` names: its name and app from the newest event the desk queued for `s` there; none while
+ * For each chat a filter of `s` names: its name and app from the newest event the agent service queued for `s` there; none while
  * none of `s`'s newest `SEEN_EVENTS` came from it. Only for the reads of what wakes an agent.
  * ponytail: a chat last heard more than `SEEN_EVENTS` events ago shows no name (nothing deletes from `event`); a chat column on `event` would find it.
  */
@@ -363,7 +363,7 @@ interface Around {
   records: Map<string, OpenSessionRecord>;
 }
 const readAround = (db: Database, isForWakes: boolean): Around => ({
-  app: isForWakes && isDeskInHisClaudeApp() ? readClaudeAppListing() : null,
+  app: isForWakes && isUsingOwnerClaudeLogin() ? readClaudeAppListing() : null,
   blocks: runtimeBlocksOf(db),
   records: readOpenSessionRecords(),
 });
@@ -383,7 +383,7 @@ function healthOf(
     typeof a.session === "string" &&
     a.session.length > 0 &&
     isOwnLife() &&
-    isDeskInHisClaudeApp();
+    isUsingOwnerClaudeLogin();
   const home = runtimeFallbackOf(db, a.id);
   const homeBlock = home && around.blocks[home];
   return agentHealthOf(
@@ -440,7 +440,7 @@ function nowOf(
   const last = latestTurnOfAgent(db, a.id);
   const waiting = last && !last.ended_at ? "running" : "waiting";
   const status = a.status === "active" ? waiting : a.status;
-  // Open elsewhere only while it waits: a turn of the desk's own runs it.
+  // Open elsewhere only while it waits: a turn of the agent service's own runs it.
   const record =
     status === "waiting" &&
     typeof a.session === "string" &&

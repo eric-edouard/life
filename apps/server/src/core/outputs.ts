@@ -1,5 +1,10 @@
 import { permissionsHelperPath } from "./platform";
-import { isBackupOn, isConnectorOn, isDeskOn, settings } from "./settings";
+import {
+  isAgentServiceOn,
+  isBackupOn,
+  isConnectorOn,
+  settings,
+} from "./settings";
 
 // The outputs Life can turn on or off (docs/tasks.md), one entry each: what he calls it and its
 // switch, read from settings here. Off, an output does nothing and says so (`off`); its own module does the work and
@@ -14,8 +19,8 @@ export const OUTPUTS = {
   backup: { label: "Backup", on: () => isBackupOn(settings()) },
   /** The connector, its OAuth issuer and the Mac link (`server.ts`): on unless paused. */
   connector: { label: "Connector", on: () => isConnectorOn(settings()) },
-  /** The desk, which starts and wakes his registered agents (`apps/server/src/agent-service/`). */
-  desk: { label: "Run agents", on: () => isDeskOn(settings()) },
+  /** The agent service, which starts and wakes his registered agents (`apps/server/src/agent-service/`). */
+  desk: { label: "Run agents", on: () => isAgentServiceOn(settings()) },
   /** The episodes on a calendar: Google's through `gog` with an account, else an Apple one through the app's EventKit tool (`host/outputs/past-calendar.ts`). */
   pastCalendar: {
     label: "Past calendar",

@@ -202,7 +202,7 @@ const fixtureRequestOf = (input: object | undefined): Request =>
   });
 
 const callFixture = async (
-  mode: "connector" | "door" | "reads",
+  mode: "connector" | "registered-agent-tools" | "reads",
   access: "read" | "write",
   data: ToolAnswer,
   args: {
@@ -261,6 +261,13 @@ const callFixture = async (
   const { result } = JSON.parse(text.slice(text.indexOf("{")));
   return { result, ...seen };
 };
+const agentCalls = [
+  ["reads", "read"],
+  ["registered-agent-tools", "write"],
+  ["registered-agent-tools", "read"],
+  ["connector", "read"],
+  ["connector", "write"],
+] as const;
 describe("connector-budgets-and-no-cast", () => {
   it("validates transformed tool arguments once and retains every owner app row beyond 500k characters", async () => {
     const { result, validations, own } = await callFixture(
@@ -274,15 +281,7 @@ describe("connector-budgets-and-no-cast", () => {
   });
   it("budgets agent reads and writes on both agent server modes", async () => {
     const responses = await Promise.all(
-      (
-        [
-          ["reads", "read"],
-          ["door", "write"],
-          ["door", "read"],
-          ["connector", "read"],
-          ["connector", "write"],
-        ] as const
-      ).map(([mode, access]) =>
+      agentCalls.map(([mode, access]) =>
         callFixture(mode, access, LIST, { agent: true })
       )
     );
@@ -302,7 +301,9 @@ describe("connector-budgets-and-no-cast", () => {
       { body: "x".repeat(LARGE_WORDS) },
     ];
     const responses = await Promise.all(
-      answers.map((data) => callFixture("door", "write", data))
+      answers.map((data) =>
+        callFixture("registered-agent-tools", "write", data)
+      )
     );
     for (const { result } of responses) {
       expect(result.content[0].text.length).toBeLessThanOrEqual(

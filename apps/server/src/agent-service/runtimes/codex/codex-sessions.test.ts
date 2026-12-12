@@ -107,7 +107,7 @@ test("readCodexHooksTrust trusts every hook of the session's flags, none other, 
   ).rejects.toThrow("no agent starts unguarded");
 });
 
-test("Codex's guard hook after a call gives the notice by the tool's name alone: the door stays silent, an outside result naming the door still gets the notice", async () => {
+test("Codex's guard hook after a call gives the notice by the tool's name alone: the agent tool server stays silent, an outside result naming the agent tool server still gets the notice", async () => {
   const run = async (call: object) => {
     const p = Bun.spawn(["sh", "-c", SEND_GUARD_HOOK.command], {
       env: {

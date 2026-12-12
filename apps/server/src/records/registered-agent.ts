@@ -1,7 +1,7 @@
 import { z } from "zod";
 import type { AgentRole } from "../core/agent-role";
 
-// The desk's shapes (apps/server/src/agent-service/, docs/glossary.md): a registered agent's wait and what its turns report.
+// The agent service's shapes (apps/server/src/agent-service/, docs/glossary.md): a registered agent's wait and what its turns report.
 
 /** Whether a client's `text_matches` compiles. */
 const isPattern = (source: string) => {
@@ -189,10 +189,10 @@ export const hasFixedSubject = (role: AgentRole | null) =>
 export const isWokenOnlyByHisWords = (role: AgentRole | null) =>
   role === "main";
 
-/** Who opened an assignment: he did (`owner`: his word, his Start), or the desk did itself (`desk`, the hand-out). */
+/** Who opened an assignment: he did (`owner`: his word, his Start), or the agent service did itself (`desk`, the hand-out). */
 export type OpenedBy = "owner" | "desk";
 
-/** How an agent turn ended: it set a wait or finished, the desk set the default wait, it failed (its process failed, or ended unheard), the main session replied to his words (`replied`), or the desk helper was stopped under it (`cut`: not a failure, its wake is owed again). */
+/** How an agent turn ended: it set a wait or finished, the agent service set the default wait, it failed (its process failed, or ended unheard), the main session replied to his words (`replied`), or the agent service helper was stopped under it (`cut`: not a failure, its wake is owed again). */
 export type TurnOutcome =
   | "replied"
   | "waited"
@@ -202,11 +202,11 @@ export type TurnOutcome =
   | "cut";
 
 /**
- * His word about a registered agent (`change_registered_agent`), as stored in his ask for the desk (`after.agentChange`):
+ * His word about a registered agent (`change_registered_agent`), as stored in his ask for the agent service (`after.agentChange`):
  * start one (on a matter's `steps`, its anchors, which go to the worker that takes the matter, `selectWorkerOf`; with
  * none, a new worker), stop, resume, re-point (onto a matter's `steps`), rename (`name`), change its
  * model, move (`hand_over`: a matter's `steps` to a new agent on a `runtime` or to the `agent` he names; or an `agent`
- * to a `runtime`), or open its session on his Mac (`continue_on_mac`, his token only). The desk applies it once (`agent-service/moves/agent-changes.ts`, a move in `agent-service/moves/agent-moves.ts`).
+ * to a `runtime`), or open its session on his Mac (`continue_on_mac`, his token only). The agent service applies it once (`agent-service/moves/agent-changes.ts`, a move in `agent-service/moves/agent-moves.ts`).
  */
 export const AgentChange = z
   .object({

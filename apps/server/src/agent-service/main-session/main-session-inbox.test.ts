@@ -5,27 +5,32 @@ import { setSettings } from "../../core/settings";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as inbox from "../../host/owner-requests/inbox";
 import { readCorrections } from "../../memory/corrections/corrections";
-import type { TestDesk } from "../test-support/test-desk";
-import { askedOf, callDoorOf, reply, setup } from "../test-support/test-desk";
+import type { TestAgentService } from "../test-support/test-agent-service";
+import {
+  askedOf,
+  callAgentToolOf,
+  reply,
+  setup,
+} from "../test-support/test-agent-service";
 
 // His words through Ask Life on a card or question of his inbox: Life puts it off (his Later) or dismisses it for good,
 // itself, never telling him to tap Later. Made-up words.
 
-let t: TestDesk;
+let t: TestAgentService;
 beforeEach(() => {
   t = setup();
-  t.desk.runtimes = { pi: t.fake.runtime };
+  t.agentService.runtimes = { pi: t.fake.runtime };
   setSettings({ desk: { runtimes: {} } });
 });
 afterAll(() => setSettings({ desk: null }));
 
-const main = () => agentInRole(t.desk.db, "main");
+const main = () => agentInRole(t.agentService.db, "main");
 const asked = (words: string, play: (ref: string) => unknown) =>
   askedOf(t, words, play);
-/** A turn that calls door tool `name` with `args`, then answers "**On it**.". */
-const playDoor =
+/** A turn that calls registered agent tool `name` with `args`, then answers "**On it**.". */
+const simulateAgentToolServer =
   (name: string, args: Record<string, unknown>) => async (r: string) => {
-    await callDoorOf(t, main()?.id ?? "", name, args);
+    await callAgentToolOf(t, main()?.id ?? "", name, args);
     t.fake.hear(r, { kind: "words", text: "**On it**." });
   };
 
@@ -40,7 +45,7 @@ test("`correct_memory` `deferred` on a question of his inbox writes his Later on
   try {
     const later = await asked(
       "About Who's messaging you about the test matter?: ask me tomorrow",
-      playDoor("correct_memory", {
+      simulateAgentToolServer("correct_memory", {
         correction: { kind: "deferred", ref: "check:guessed-test" },
         said: "ask me tomorrow",
       })
@@ -64,7 +69,7 @@ test("`correct_memory` `deferred` on a question of his inbox writes his Later on
       // biome-ignore lint/performance/noAwaitInLoops: one ask at a time, as his phone sends them
       await asked(
         "About Who's messaging you about the test matter?: not until next week",
-        playDoor("correct_memory", {
+        simulateAgentToolServer("correct_memory", {
           correction: { kind: "deferred", ref: "check:guessed-test", until },
           said: "not until next week",
         })
@@ -74,7 +79,7 @@ test("`correct_memory` `deferred` on a question of his inbox writes his Later on
     const until = new Date(clock().getTime() + 7 * DAY).toISOString();
     await asked(
       "About Who's messaging you about the test matter?: not until next week",
-      playDoor("correct_memory", {
+      simulateAgentToolServer("correct_memory", {
         correction: { kind: "deferred", ref: "check:guessed-test", until },
         said: "not until next week",
       })
@@ -96,7 +101,7 @@ test("`correct_memory` `decision-dismissed` on one of Life's own questions write
   try {
     await asked(
       "About Who's messaging you about the test matter?: I don't care",
-      playDoor("correct_memory", {
+      simulateAgentToolServer("correct_memory", {
         correction: { kind: "decision-dismissed", ref: "check:guessed-test" },
         said: "I don't care",
       })
@@ -114,7 +119,7 @@ test("`correct_memory` `decision-dismissed` on one of Life's own questions write
     } as never);
     await asked(
       "About Pay the test plumber?: I don't care",
-      playDoor("correct_memory", {
+      simulateAgentToolServer("correct_memory", {
         correction: { kind: "decision-dismissed", ref: "dec_000000000001" },
         said: "I don't care",
       })

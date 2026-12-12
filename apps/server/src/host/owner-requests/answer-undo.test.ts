@@ -5,12 +5,12 @@ import { dirname } from "node:path";
 import { mayHaveGone, notSent } from "@life/server/src/core/refused";
 import { SCHEMA } from "../../agent-service-reads/agent-service-schema";
 import { DAY } from "../../core/clock";
-import { DESK_STORE } from "../../core/paths";
+import { AGENT_SERVICE_STORE } from "../../core/paths";
 import { setSettings, settings } from "../../core/settings";
-import { decisionAnswerEventIdOf } from "../../events/events";
+import { requestAnswerEventIdOf } from "../../events/events";
 import { answerSubmittedRequest } from "../../memory/owner-requests/answer-submitted-request";
 import { withdrawAnswer } from "../../memory/owner-requests/owner-request-after-answer";
-import { requestDecision } from "../../memory/owner-requests/submit-owner-request";
+import { submitOwnerRequest } from "../../memory/owner-requests/submit-owner-request";
 import type { SubmittedRequestForOwner } from "../../memory/owner-requests/submitted-request-events";
 import { DECISIONS } from "../../memory/owner-requests/submitted-request-events";
 import { agentQuestionsNow } from "../../memory/owner-requests/submitted-requests";
@@ -25,7 +25,7 @@ const OPTIONS = [
   { id: "wait", label: "Wait" },
 ];
 const card = () =>
-  requestDecision(
+  submitOwnerRequest(
     "desk",
     {
       agent: "agt_0123456789ab",
@@ -58,7 +58,7 @@ const read = (id: string) =>
 beforeEach(() => rmSync(DECISIONS, { force: true }));
 afterEach(() => {
   setSettings({ desk: null });
-  rmSync(dirname(DESK_STORE), { force: true, recursive: true });
+  rmSync(dirname(AGENT_SERVICE_STORE), { force: true, recursive: true });
   rmSync(DECISIONS, { force: true });
 });
 
@@ -74,12 +74,12 @@ test("Undo before its agent acted: the answer is withdrawn and the card open aga
   expect(read(id).state).toBe("answered");
   // Its agent's turn took the answer: no Undo.
   setSettings({ desk: { defaultRuntime: "claude", runtimes: { claude: {} } } });
-  mkdirSync(dirname(DESK_STORE), { recursive: true });
-  const db = new Database(DESK_STORE, { create: true, strict: true });
+  mkdirSync(dirname(AGENT_SERVICE_STORE), { recursive: true });
+  const db = new Database(AGENT_SERVICE_STORE, { create: true, strict: true });
   db.run(SCHEMA);
   db.run(
     "insert into event values ('asg_test', ?, 'decision.answered', '{}', '2026-11-18T09:00:00.000Z', null, null)",
-    [decisionAnswerEventIdOf(read(id))]
+    [requestAnswerEventIdOf(read(id))]
   );
   db.run(
     "insert into turn (id, agent_id, assignment_id, cause, started_at) values (1, 'agt_test', 'asg_test', 'answer', '2026-11-18T09:00:00.000Z')"
@@ -197,7 +197,7 @@ test("undo-added-calendar-event: Undo removes Life's event from the calendar it 
   setSettings({
     appointmentsCalendar: { account: "me@example.com", calendar: "Trips" },
   });
-  const { id } = await requestDecision("planner", {
+  const { id } = await submitOwnerRequest("planner", {
     context: "Kit confirmed the course by mail.",
     deadline: inTwoDays(),
     needs: [

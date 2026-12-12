@@ -60,18 +60,18 @@ test("a process counts under its nearest named program, an agent's tools under t
   });
 });
 
-test("resource-sample-reused-pid: the environment is read for the desk's tree and the bridges alone; a process gone between the reads, or its pid reused, is never an agent's", () => {
-  // The output's size is bounded by the desk's tree and the bridges, never the whole Mac.
+test("resource-sample-reused-pid: the environment is read for the agent service's tree and the bridges alone; a process gone between the reads, or its pid reused, is never an agent's", () => {
+  // The output's size is bounded by the agent service's tree and the bridges, never the whole Mac.
   expect(envTargetsOf(procs).toSorted((a, b) => a - b)).toEqual([
     104, 105, 107, 301,
   ]);
-  // The runtime exited between the two reads: no environment, so it counts under the desk this once; its tools, read
+  // The runtime exited between the two reads: no environment, so it counts under the agent service this once; its tools, read
   // live, are still their agent's.
   const gone = new Map([...ENVS].filter(([pid]) => pid !== 104));
   const exited = resourceGroupsOf(procs, gone);
   expect(exited["life.desk"]).toEqual([31, 210]);
   expect(exited["agent.agt_0a0a0a0a0a0a"]).toEqual([6, 20]);
-  // Its pid reused by the desk's own `--version` child: the live environment is another command's, read as none.
+  // Its pid reused by the agent service's own `--version` child: the live environment is another command's, read as none.
   const reused = new Map(ENVS).set(
     104,
     "claude --version HOME=/x LIFE_DESK_AGENT=agt_0d0d0d0d0d0d"

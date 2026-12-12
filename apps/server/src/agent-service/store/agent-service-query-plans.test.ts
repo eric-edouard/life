@@ -17,9 +17,9 @@ import { SCHEMA } from "../../agent-service-reads/agent-service-schema";
 // biome-ignore lint/performance/noNamespaceImport: exercise the parameterized read-only store exports.
 import * as turns from "../../agent-service-reads/agent-service-turn-reads";
 import {
-  decisionAssignmentsOf,
   openAssignmentAgentsOf,
-  ownedDecisionsOf,
+  ownedRequestsOf,
+  requestAssignmentsOf,
 } from "../../agent-service-reads/owner-request-assignment-reads";
 // biome-ignore lint/performance/noNamespaceImport: exercise the parameterized read-only store exports.
 import * as threads from "../../agent-service-reads/thread-reads";
@@ -37,7 +37,7 @@ const BASELINE: Record<string, number> = {
   "undeletedThreadEntriesOf: SCAN thread_entry": 1,
 };
 
-/** The desk tables whose scan (or a correlated subquery over any) is a plan problem. */
+/** The agent service tables whose scan (or a correlated subquery over any) is a plan problem. */
 const TABLES = [
   "event",
   "turn",
@@ -51,15 +51,15 @@ const TABLES = [
   "session",
 ];
 
-/** An in-memory desk with its schema. */
+/** An in-memory agent service with its schema. */
 const schemaDb = (): Database => {
   const db = new Database(":memory:");
   db.run(SCHEMA);
   return db;
 };
 
-/** Every parameterized desk read, each recorded by `read` under its name. */
-const readEveryDeskRead = (
+/** Every parameterized agent service read, each recorded by `read` under its name. */
+const readEveryAgentServiceRead = (
   db: Database,
   read: ReturnType<typeof queryReads>["read"]
 ): void => {
@@ -75,8 +75,8 @@ const readEveryDeskRead = (
   read("openTurn", () => reads.openTurn(db, "agent"));
   read("queuedEvents", () => reads.queuedEvents(db, "assignment"));
   read("selectQueuedEvents", () => reads.selectQueuedEvents(db, "assignment"));
-  read("decisionAssignmentsOf", () =>
-    decisionAssignmentsOf(db, [{ agent: "agent", id: "dec_1" }])
+  read("requestAssignmentsOf", () =>
+    requestAssignmentsOf(db, [{ agent: "agent", id: "dec_1" }])
   );
   read("openAssignmentAgentsOf", () =>
     openAssignmentAgentsOf(db, ["assignment"])
@@ -97,7 +97,7 @@ const readEveryDeskRead = (
     threads.reactedThreadEntriesSince(db, 0)
   );
   read("lastTurnsOf", () => reads.lastTurnsOf(db, ["assignment"], LAST_TURNS));
-  read("ownedDecisionsOf", () => ownedDecisionsOf(db, ["assignment"]));
+  read("ownedRequestsOf", () => ownedRequestsOf(db, ["assignment"]));
   read(sentBackCardIdsOf.name, () =>
     sentBackCardIdsOf(db, ["assignment"], "decision.sent_back")
   );
@@ -144,18 +144,18 @@ const readEveryDeskRead = (
 };
 
 describe("architecture-query-plan-ratchet", () => {
-  it("desk queries run on its in-memory schema", () => {
+  it("agent service queries run on the in-memory schema", () => {
     const db = schemaDb();
     try {
       const { read, queries } = queryReads();
-      readEveryDeskRead(db, read);
+      readEveryAgentServiceRead(db, read);
       expect(queryProblemsOf(queries, TABLES)).toStrictEqual(BASELINE);
     } finally {
       db.close();
     }
   });
 
-  it("an Ask Life prompt build over a large thread reads no desk table whole", () => {
+  it("an Ask Life prompt build over a large thread reads no agent service table whole", () => {
     const db = schemaDb();
     try {
       seedThread(db);
@@ -380,8 +380,8 @@ const seedHanding = (
   }
 };
 
-/** A seeded made-up desk (`seed` picks it): agents in every status, assignments open and closed, turns of several agents, events in every state, handed work of every kind. */
-const randomDesk = (seed: number): Database => {
+/** A seeded made-up agent service (`seed` picks it): agents in every status, assignments open and closed, turns of several agents, events in every state, handed work of every kind. */
+const randomAgentService = (seed: number): Database => {
   const r = seededOf(seed);
   const db = schemaDb();
   const agents = idsOf("agt_", AGENTS);
@@ -397,7 +397,7 @@ const randomDesk = (seed: number): Database => {
 const DAY_MS = 86_400_000;
 
 /** The queries as they were before B-DESK rewrote them, each its reference. */
-const OLD_HANDED_END = `(case when h.kind = 'project' then (select s.closed_at from assignment s where s.id = h.assignment_id) else (select min(t.ended_at) from turn t where t.assignment_id = h.assignment_id and t.started_at >= h.handed_at and t.ended_at is not null and ${reads.DESK_RUN}) end)`;
+const OLD_HANDED_END = `(case when h.kind = 'project' then (select s.closed_at from assignment s where s.id = h.assignment_id) else (select min(t.ended_at) from turn t where t.assignment_id = h.assignment_id and t.started_at >= h.handed_at and t.ended_at is not null and ${reads.AGENT_SERVICE_RUN}) end)`;
 const OLD = {
   complaintsAtWork:
     "select e.event_id as ask, e.received_at as since, e.assignment, (select count(*) from event x where x.assignment_id = e.assignment and x.name = 'complaint.received') = 1 as alone from (select e.*, s.closed_at, s.id as assignment from event e join assignment s on s.id = e.assignment_id join agent a on a.id = s.agent_id where a.role = 'caretaker' and e.name = 'complaint.received' and s.closed_at is null and e.dropped_at is null) e order by e.received_at, e.event_id",
@@ -497,9 +497,9 @@ const settleBoth = (old: Database, now: Database, s: string): void => {
   now.run("update turn set outcome = 'cut' where id = ?", [turn]);
 };
 
-/** Turn inputs left after every sample assignment settles, the new way (`now`) and the old (`old`), on desk `seed`. */
+/** Turn inputs left after every sample assignment settles, the new way (`now`) and the old (`old`), on agent service `seed`. */
 const cleanupPairOf = (seed: number): { now: unknown[]; old: unknown[] } => {
-  const [old, now] = [randomDesk(seed), randomDesk(seed)];
+  const [old, now] = [randomAgentService(seed), randomAgentService(seed)];
   try {
     for (const s of [...SAMPLE_ASSIGNMENTS, "asg_4"]) {
       settleBoth(old, now, s);
@@ -512,9 +512,9 @@ const cleanupPairOf = (seed: number): { now: unknown[]; old: unknown[] } => {
 };
 
 describe("desk-tick-budget-history-flat", () => {
-  it("every rewritten tick read returns what the old one did, on seeded made-up desks", () => {
+  it("every rewritten tick read returns what the old one did, on synthetic agent service stores", () => {
     for (const seed of SEEDS) {
-      const db = randomDesk(seed);
+      const db = randomAgentService(seed);
       try {
         const { now, old } = readPairsOf(db);
         expect(now).toStrictEqual(old);

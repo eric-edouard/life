@@ -37,11 +37,11 @@ const durationOf = (ms: number) =>
   ms < 90_000 ? `${Math.round(ms / 1000)} s` : `${Math.round(ms / 60_000)} min`;
 
 /**
- * How the setup interview runs (`prompts/setup-interview.v2.md`): added to his ask's message after his screen, only while his phone says Life's setup
+ * How the setup interview runs (`prompts/setup-interview.v3.md`): added to his ask's message after his screen, only while his phone says Life's setup
  * question is showing (`SETUP_INTERVIEW`), and his words answer it. Nothing is stored.
  */
 const setupInterviewLineOf = (screen?: MainSessionScreen) =>
-  screen?.tab === SETUP_INTERVIEW ? briefText("setup-interview.v2") : undefined;
+  screen?.tab === SETUP_INTERVIEW ? briefText("setup-interview.v3") : undefined;
 
 /** When words he wrote offline went over a minute later: both times, for the prompt only (the order stays `asked_at`). */
 const lateOf = (wroteAt?: string) => {
@@ -53,7 +53,7 @@ const lateOf = (wroteAt?: string) => {
 
 /**
  * Where his words in a matter's conversation go when no agent works on it (`tellMatter`): about matter `id`, they must
- * change it, the moves (`prompts/matter-words.v2.md`) through the door he already has on the matter's page (4 Dec 2026).
+ * change it, the moves (`prompts/matter-words.v2.md`) through the controls he already has on the matter's page (4 Dec 2026).
  */
 const matterLineOf = (id: string) =>
   `He wrote this on the page of matter \`${id}\` (\`read_matter\`), which no agent works on: his words are about it and must change it, never only an answer. ${briefText("matter-words.v2")}`;

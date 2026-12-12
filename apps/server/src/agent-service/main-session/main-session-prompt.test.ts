@@ -4,11 +4,11 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { appendJsonl } from "../../core/jsonl";
 import { recordDelivered } from "../../memory/owner-requests/owner-request-delivery";
-import { requestDecision } from "../../memory/owner-requests/submit-owner-request";
+import { submitOwnerRequest } from "../../memory/owner-requests/submit-owner-request";
 import { CORRECTIONS } from "../../memory/store/memory-paths";
 import { Correction } from "../../records/correction";
 import { openAgentServiceStore } from "../store/agent-service-writes";
-import { seeding } from "../test-support/test-desk";
+import { seeding } from "../test-support/test-agent-service";
 import { messageOf, steeredOf } from "./main-session-prompt";
 import { react, recordTold } from "./thread-entries";
 
@@ -99,7 +99,7 @@ test("thread-card-above-ask: what Life posted since his last ask reaches his nex
   );
   const card = async (at: string, title: string, deliveredAt = at) => {
     setSystemTime(new Date(at));
-    const { id } = await requestDecision("planner", {
+    const { id } = await submitOwnerRequest("planner", {
       context: "A made-up nudge.",
       deadline: new Date(Date.parse(at) + 86_400_000).toISOString(),
       onSilence: "wait",
@@ -229,7 +229,7 @@ test("ask-told-cards-once: a card stamped before an ask but written after its pr
     const a = ask("Ask A", "2026-12-04T09:00:00.000Z");
     // Stamped a minute before ask A, but written after its prompt was built.
     setSystemTime(new Date("2026-12-04T09:00:01.000Z"));
-    const { id } = await requestDecision("planner", {
+    const { id } = await submitOwnerRequest("planner", {
       context: "A made-up nudge.",
       deadline: "2026-12-05T09:00:00.000Z",
       onSilence: "wait",

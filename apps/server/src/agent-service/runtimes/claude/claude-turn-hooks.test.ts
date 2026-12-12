@@ -4,14 +4,14 @@ import { inTurnSpendingStop } from "../spending-in-turn";
 import { turnHooksOf } from "./claude-turn-hooks";
 
 const asked: number[] = [];
-/** The desk's answer in memory, not over a socket: a loaded Mac's slow local request read as "no stop" (#2422). */
-const askDesk = (_door: unknown, usd: number) => {
+/** The agent service's answer in memory, not over a socket: a loaded Mac's slow local request read as "no stop" (#2422). */
+const askLifeMainSession = (_agentToolConnection: unknown, usd: number) => {
   asked.push(usd);
   return Promise.resolve(usd > 1 ? "Past the spending stop." : undefined);
 };
 
 const agent = {
-  door: { key: "k", url: "http://127.0.0.1:1/mcp/agt_x" },
+  agentToolConnection: { key: "k", url: "http://127.0.0.1:1/mcp/agt_x" },
   model: "claude-sonnet-5-5",
 } as Agent;
 const usageOf = (tokensOut: number): Usage => ({
@@ -31,14 +31,14 @@ const post = (agent_id?: string) => ({
   hook_event_name: "PostToolUse",
 });
 
-test("Claude: past the spending stop every call but the door's is refused, the 5th ends the turn; his context comes again every 20 calls of the main thread (R2)", async () => {
+test("Claude: past the spending stop every call but the agent tool server's is refused, the 5th ends the turn; his context comes again every 20 calls of the main thread (R2)", async () => {
   const turn = { calls: 0, spent: new Map<string, Usage>() };
   let ended = 0;
   const hooks = turnHooksOf(
     agent,
     () => turn,
     () => "His rules.",
-    inTurnSpendingStop(agent.door, askDesk),
+    inTurnSpendingStop(agent.agentToolConnection, askLifeMainSession),
     () => {
       ended += 1;
     }
@@ -68,7 +68,7 @@ test("Claude: past the spending stop every call but the door's is refused, the 5
 test("the spending stop is asked once for parallel calls, and an answer landing after the next turn began is dropped (R2)", async () => {
   let answer: (stop: string) => void = () => undefined;
   let asks = 0;
-  const stop = inTurnSpendingStop(agent.door, () => {
+  const stop = inTurnSpendingStop(agent.agentToolConnection, () => {
     asks += 1;
     return new Promise<string | undefined>((done) => {
       answer = done;

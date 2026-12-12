@@ -27,7 +27,7 @@ import {
 import { readLedger } from "../ledger/read-ledger";
 import { observationsNow } from "../observations/observations-now";
 import {
-  requestDecision,
+  submitOwnerRequest,
   withdrawRequestsForDeletedSources,
 } from "../owner-requests/submit-owner-request";
 import { DECISIONS } from "../owner-requests/submitted-request-events";
@@ -514,11 +514,11 @@ test("whole-set seq > lastSeq folds (readAll & readLedger) parse only the append
       question: "Proceed?",
       title: "T",
     };
-    await requestDecision("planner", { ...baseAsk, title: "A" }, NOW);
-    await requestDecision("planner", { ...baseAsk, title: "B" }, NOW);
+    await submitOwnerRequest("planner", { ...baseAsk, title: "A" }, NOW);
+    await submitOwnerRequest("planner", { ...baseAsk, title: "B" }, NOW);
     expect(readAll().size).toBe(2);
 
-    await requestDecision("planner", { ...baseAsk, title: "C" }, NOW);
+    await submitOwnerRequest("planner", { ...baseAsk, title: "C" }, NOW);
     const decSpy = spyOn(JSON, "parse");
     const cards = readAll();
     expect(cards.size).toBe(3);
@@ -566,7 +566,7 @@ test("decision cross-card parity: lapsed, waiting behind same chat, merged, send
       ...askDraft(text),
       chat: "33600000097@s.whatsapp.net",
     });
-    const lapsed = await requestDecision(
+    const lapsed = await submitOwnerRequest(
       "planner",
       makeAsk({
         deadline: new Date(NOW.getTime() + HOUR).toISOString(),
@@ -576,7 +576,7 @@ test("decision cross-card parity: lapsed, waiting behind same chat, merged, send
       NOW,
       () => Promise.resolve(chat3Draft("Old draft"))
     );
-    const superseding = await requestDecision(
+    const superseding = await submitOwnerRequest(
       "planner",
       makeAsk({
         deadline: new Date(NOW.getTime() + 4 * DAY).toISOString(),
@@ -588,19 +588,19 @@ test("decision cross-card parity: lapsed, waiting behind same chat, merged, send
     );
 
     // 2. First draft card in chat (ahead) + second draft card in same chat (waiting behind it) + merged card
-    const ahead = await requestDecision(
+    const ahead = await submitOwnerRequest(
       "planner",
       makeAsk({ draft: askDraft("First message"), title: "First in chat" }),
       NOW,
       () => Promise.resolve(chatDraft("First message"))
     );
-    const waiting = await requestDecision(
+    const waiting = await submitOwnerRequest(
       "helper",
       makeAsk({ draft: askDraft("Second message"), title: "Waiting in chat" }),
       new Date(NOW.getTime() + 1000),
       () => Promise.resolve(chatDraft("Second message"))
     );
-    const merged = await requestDecision(
+    const merged = await submitOwnerRequest(
       "planner",
       makeAsk({
         draft: askDraft("Combined message"),
@@ -612,7 +612,7 @@ test("decision cross-card parity: lapsed, waiting behind same chat, merged, send
     );
 
     // 3. Card with an explicit subject (`area:work`) for ref-based lookup
-    const target = await requestDecision(
+    const target = await submitOwnerRequest(
       "planner",
       makeAsk({
         onSilence: "ok",
@@ -631,13 +631,13 @@ test("decision cross-card parity: lapsed, waiting behind same chat, merged, send
       ...askDraft(text),
       chat: "33600000098@s.whatsapp.net",
     });
-    const sendAhead = await requestDecision(
+    const sendAhead = await submitOwnerRequest(
       "planner",
       makeAsk({ draft: askDraft("Send ahead"), title: "Send ahead" }),
       new Date(NOW.getTime() + 3200),
       () => Promise.resolve(chat2Draft("Send ahead"))
     );
-    const behindSend = await requestDecision(
+    const behindSend = await submitOwnerRequest(
       "helper",
       makeAsk({ draft: askDraft("Behind send"), title: "Behind send" }),
       new Date(NOW.getTime() + 3400),
@@ -656,7 +656,7 @@ test("decision cross-card parity: lapsed, waiting behind same chat, merged, send
     );
 
     // 5. Card withdrawn by deletion (`withdrawRequestsForDeletedSources`)
-    const doomed = await requestDecision(
+    const doomed = await submitOwnerRequest(
       "planner",
       makeAsk({
         onSilence: "ok",

@@ -19,23 +19,23 @@ import { roleAssignmentOf, standUp } from "../assignments/role-agents";
 import { applyAgentChanges } from "../moves/agent-changes";
 import { advanceReassignmentsAndRuntimeSwitches } from "../moves/agent-moves";
 import { fakeRuntime } from "../test-support/fake-runtime";
-import type { TestDesk } from "../test-support/test-desk";
+import type { TestAgentService } from "../test-support/test-agent-service";
 import {
   advance,
   askedOf,
   flush,
   reply,
   setup,
-} from "../test-support/test-desk";
+} from "../test-support/test-agent-service";
 import { askMainSession } from "./main-session";
 
 // Switching the main session's runtime (his `hand_over`): its turns run only on his words, so its switch waits for them
 // and their turn carries the move, as a worker's first turn does. Made-up words.
 
-let t: TestDesk;
+let t: TestAgentService;
 beforeEach(() => {
   t = setup();
-  t.desk.runtimes = { pi: t.fake.runtime };
+  t.agentService.runtimes = { pi: t.fake.runtime };
   setSettings({ desk: { runtimes: {} } });
 });
 afterEach(() => {
@@ -44,9 +44,9 @@ afterEach(() => {
 });
 afterAll(() => setSettings({ desk: null }));
 
-const main = () => agentInRole(t.desk.db, "main");
+const main = () => agentInRole(t.agentService.db, "main");
 
-/** His switch of agent `id` to runtime `runtime`, as the desk applies it from a chat. */
+/** His switch of agent `id` to runtime `runtime`, as the agent service applies it from a chat. */
 let switches = 0;
 async function switchTo(id: string, runtime: string) {
   switches += 1;
@@ -62,8 +62,8 @@ async function switchTo(id: string, runtime: string) {
     "asked in a chat",
     clock().getTime()
   );
-  await applyAgentChanges(t.desk);
-  await advanceReassignmentsAndRuntimeSwitches(t.desk);
+  await applyAgentChanges(t.agentService);
+  await advanceReassignmentsAndRuntimeSwitches(t.agentService);
 }
 
 // Regression case main-session-switch-sticks: on 22 Nov 2026 the main session's switch to pi rolled back after 30
@@ -81,18 +81,22 @@ test("main-session-switch-sticks: his switch of the main session waits for his n
     },
   ]);
   const other = fakeRuntime();
-  t.desk.runtimes.other = other.runtime;
+  t.agentService.runtimes.other = other.runtime;
   advance(MIN);
   await switchTo(id, "other");
   expect(main()?.runtime).toBe("other");
   advance(45 * MIN);
-  await advanceReassignmentsAndRuntimeSwitches(t.desk);
-  const m = latestMoveOf(t.desk.db, { agent: id });
+  await advanceReassignmentsAndRuntimeSwitches(t.agentService);
+  const m = latestMoveOf(t.agentService.db, { agent: id });
   expect(m?.failed).toBeNull();
   expect(main()?.runtime).toBe("other");
-  const answer = askMainSession(t.desk, { words: "Where was I?" }, () => {
-    // Its lines are not this test's.
-  });
+  const answer = askMainSession(
+    t.agentService,
+    { words: "Where was I?" },
+    () => {
+      // Its lines are not this test's.
+    }
+  );
   for (let i = 0; i < 40 && !other.said.length; i += 1) {
     // biome-ignore lint/performance/noAwaitInLoops: a poll
     await flush();
@@ -104,25 +108,30 @@ test("main-session-switch-sticks: his switch of the main session waits for his n
   other.hear(first?.ref ?? "", { kind: "words", text: "With the dentist." });
   other.exit(first?.ref ?? "", true);
   expect(await answer).toEqual(reply("With the dentist."));
-  await advanceReassignmentsAndRuntimeSwitches(t.desk);
-  expect(m && movePhaseOf(t.desk.db, m).phase).toBe("done");
+  await advanceReassignmentsAndRuntimeSwitches(t.agentService);
+  expect(m && movePhaseOf(t.agentService.db, m).phase).toBe("done");
 });
 
 test("a standing agent with nothing open (the caretaker) keeps its switch until something opens; its first turn then has 30 minutes from that opening", async () => {
-  standUp(t.desk, "caretaker", "Test: caretaker brief");
-  const id = agentInRole(t.desk.db, "caretaker")?.id ?? "";
-  t.desk.runtimes.other = fakeRuntime().runtime;
+  standUp(t.agentService, "caretaker", "Test: caretaker brief");
+  const id = agentInRole(t.agentService.db, "caretaker")?.id ?? "";
+  t.agentService.runtimes.other = fakeRuntime().runtime;
   await switchTo(id, "other");
   advance(45 * MIN);
-  await advanceReassignmentsAndRuntimeSwitches(t.desk);
-  const failedOf = () => latestMoveOf(t.desk.db, { agent: id })?.failed;
+  await advanceReassignmentsAndRuntimeSwitches(t.agentService);
+  const failedOf = () => latestMoveOf(t.agentService.db, { agent: id })?.failed;
   expect(failedOf()).toBeNull();
   // A complaint opens its assignment 45 minutes after the commit: no rollback before its turn could run.
-  roleAssignmentOf(t.desk, "caretaker", "Test: caretaker brief", undefined);
-  await advanceReassignmentsAndRuntimeSwitches(t.desk);
+  roleAssignmentOf(
+    t.agentService,
+    "caretaker",
+    "Test: caretaker brief",
+    undefined
+  );
+  await advanceReassignmentsAndRuntimeSwitches(t.agentService);
   expect(failedOf()).toBeNull();
   advance(31 * MIN);
-  await advanceReassignmentsAndRuntimeSwitches(t.desk);
+  await advanceReassignmentsAndRuntimeSwitches(t.agentService);
   expect(failedOf()).toBe("not_started");
 });
 
@@ -131,18 +140,18 @@ test("his second switch of a main session still waiting for his words replaces t
     t.fake.hear(r, { kind: "words", text: "Hi." })
   );
   const id = main()?.id ?? "";
-  t.desk.runtimes.other = fakeRuntime().runtime;
-  t.desk.runtimes.third = fakeRuntime().runtime;
+  t.agentService.runtimes.other = fakeRuntime().runtime;
+  t.agentService.runtimes.third = fakeRuntime().runtime;
   await switchTo(id, "other");
-  const first = latestMoveOf(t.desk.db, { agent: id });
+  const first = latestMoveOf(t.agentService.db, { agent: id });
   advance(MIN);
   await switchTo(id, "third");
   expect(main()?.runtime).toBe("third");
-  const replaced = t.desk.db
+  const replaced = t.agentService.db
     .query<MoveRow, [string]>("select * from move where ask = ?")
     .get(first?.ask ?? "");
   expect(replaced?.failed).toBe("replaced");
-  expect(replaced && movePhaseOf(t.desk.db, replaced)).toMatchObject({
+  expect(replaced && movePhaseOf(t.agentService.db, replaced)).toMatchObject({
     phase: "failed",
     reason: "It was switched again before it ran.",
   });
@@ -154,14 +163,14 @@ test("agentRuntimeMoveWaitsForRead: agentsNow exposes waiting for a committed ma
   );
   const mainId = main()?.id ?? "";
   const other = fakeRuntime();
-  t.desk.runtimes.other = other.runtime;
+  t.agentService.runtimes.other = other.runtime;
 
   // Main session committed switch: phase is `waiting` (not stuck in `starting`), then `done` once a turn begins.
   await switchTo(mainId, "other");
-  const waitingRead = agentsNow(t.desk.db, clock().getTime()).find(
+  const waitingRead = agentsNow(t.agentService.db, clock().getTime()).find(
     (a) => a.id === mainId
   );
-  const mainMove = latestMoveOf(t.desk.db, { agent: mainId });
+  const mainMove = latestMoveOf(t.agentService.db, { agent: mainId });
   expect(waitingRead?.switch).toMatchObject({
     ask: mainMove?.ask,
     phase: "waiting",
@@ -169,14 +178,19 @@ test("agentRuntimeMoveWaitsForRead: agentsNow exposes waiting for a committed ma
   });
 
   // Standing caretaker with an open assignment: committed switch is `starting` until its first turn fails (`failed`).
-  standUp(t.desk, "caretaker", "Test: caretaker brief");
-  const caretakerId = agentInRole(t.desk.db, "caretaker")?.id ?? "";
-  roleAssignmentOf(t.desk, "caretaker", "Test: caretaker brief", undefined);
+  standUp(t.agentService, "caretaker", "Test: caretaker brief");
+  const caretakerId = agentInRole(t.agentService.db, "caretaker")?.id ?? "";
+  roleAssignmentOf(
+    t.agentService,
+    "caretaker",
+    "Test: caretaker brief",
+    undefined
+  );
   await switchTo(caretakerId, "other");
-  const startingRead = agentsNow(t.desk.db, clock().getTime()).find(
+  const startingRead = agentsNow(t.agentService.db, clock().getTime()).find(
     (a) => a.id === caretakerId
   );
-  const caretakerMove = latestMoveOf(t.desk.db, { agent: caretakerId });
+  const caretakerMove = latestMoveOf(t.agentService.db, { agent: caretakerId });
   expect(startingRead?.switch).toMatchObject({
     ask: caretakerMove?.ask,
     at: null,
@@ -185,8 +199,8 @@ test("agentRuntimeMoveWaitsForRead: agentsNow exposes waiting for a committed ma
   });
 
   advance(31 * MIN);
-  await advanceReassignmentsAndRuntimeSwitches(t.desk);
-  const failedRead = agentsNow(t.desk.db, clock().getTime()).find(
+  await advanceReassignmentsAndRuntimeSwitches(t.agentService);
+  const failedRead = agentsNow(t.agentService.db, clock().getTime()).find(
     (a) => a.id === caretakerId
   );
   expect(failedRead?.runtime).toBe("claude");
@@ -199,7 +213,7 @@ test("agentRuntimeMoveWaitsForRead: agentsNow exposes waiting for a committed ma
 
   // Settled switches leave the read after an hour.
   advance(HOUR + MIN);
-  const aged = agentsNow(t.desk.db, clock().getTime()).find(
+  const aged = agentsNow(t.agentService.db, clock().getTime()).find(
     (a) => a.id === caretakerId
   );
   expect(aged?.switch).toBeUndefined();

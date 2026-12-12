@@ -18,10 +18,10 @@ import { sharedWrite } from "./shared-write";
 export const CHANGE_APPOINTMENT = sharedWrite({
   access: "reversible",
   connector: { omit: ["said"] },
-  door: {
+  agentTool: {
     fields: { said: z.string().min(1).max(8000) },
   },
-  doorRoles: ["main"],
+  allowedAgentRoles: ["main"],
   input: z.object({
     action: z.enum(["remove", "restore"]),
     appointment: AppointmentId,

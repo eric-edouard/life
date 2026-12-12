@@ -11,10 +11,10 @@ export const AGENT_WORD = "agent";
 export const AGENT_POST_SIGNATURE =
   "— Posted by an AI agent for this account, not reviewed before posting.";
 
-/** The built-in agent his words about his registered agents are asked of (`change_registered_agent`): the desk, which keeps its own list. */
+/** The built-in agent his words about his registered agents are asked of (`change_registered_agent`): the agent service, which keeps its own list. */
 export const AGENT_SERVICE_ID = "desk";
 
-/** The heading an ask's rules open with in its system prompt (the desk's `Open`, `isAsk`): its last part, so the question cases' replay keys on it alone (`scripts/evals/model-replay.ts`). */
+/** The heading an ask's rules open with in its system prompt (the agent service's `Open`, `isAsk`): its last part, so the question cases' replay keys on it alone (`scripts/evals/model-replay.ts`). */
 export const RULES_HEADING = "# Life's rules";
 
 /**

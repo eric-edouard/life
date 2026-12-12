@@ -2,19 +2,31 @@ import type { Database } from "bun:sqlite";
 import { z } from "zod";
 import type { TurnSpent } from "../memory/runs/spends";
 import { spendOfTurn } from "../memory/runs/spends";
-import { DESK_RUN, HIS_ASK_CAUSES } from "./agent-service-read";
+import type { TurnRow } from "./agent-service-read";
+import {
+  AGENT_SERVICE_RUN,
+  assignmentOf,
+  HIS_ASK_CAUSES,
+} from "./agent-service-read";
+import { SPENDING_MATTER_AT_UPGRADE_PREFIX } from "./agent-service-schema";
 
-// The desk store's turns as spending reads them (`host/outputs/spending.ts`, the nightly's token rows), and how long handed work
-// takes (`estimateOf`): beside `agent-service-read.ts`, read-only. A turn's matter is its assignment's (`matter_id`).
+// The agent service store's turns as spending reads them (`host/outputs/spending.ts`, the nightly's token rows), and how long handed work
+// takes (`estimateOf`): beside `agent-service-read.ts`, read-only. A turn keeps its matter at claim.
 
 /** The turn columns needed for spend accounting, plus `session` for optional legacy (`model is null`) runtime lookup. */
 const SPENT_COLS =
-  "turn.id, agent_id, assignment_id, cost_usd, ended_at, model, search_usd, session, tokens_cached, tokens_in, tokens_out";
+  "turn.id, agent_id, assignment_id, matter_id, cost_usd, ended_at, model, search_usd, session, tokens_cached, tokens_in, tokens_out";
 
-type RawTurnSpent = Omit<TurnSpent, "runtime"> & { session: string | null };
+type TurnSpendWithMatter = TurnSpent & Pick<TurnRow, "matter_id">;
+type RawTurnSpent = Omit<TurnSpendWithMatter, "runtime"> & {
+  session: string | null;
+};
 
 /** Attaches `session.runtime` only for legacy turns whose `model` is null, using `session_by_ref` in one batched lookup. */
-function attachLegacyRuntimes(db: Database, rows: RawTurnSpent[]): TurnSpent[] {
+const attachLegacyRuntimes = (
+  db: Database,
+  rows: RawTurnSpent[]
+): TurnSpendWithMatter[] => {
   const legacyRefs = [
     ...new Set(
       rows.flatMap((r) => (r.model === null && r.session ? [r.session] : []))
@@ -37,20 +49,21 @@ function attachLegacyRuntimes(db: Database, rows: RawTurnSpent[]): TurnSpent[] {
         ? (runtimeByRef.get(session) ?? null)
         : null,
   }));
-}
+};
 
 /** A move's notes turn that never began ran no model (no session to resume, or a send that failed): never counted as spent. */
 const RAN = "not (turn.cause = 'move_notes' and turn.begun_at is null)";
 
 /** One ended turn's tokens, written when it ended (`close()`). */
-export interface TurnTokens {
-  agent_id: string;
-  assignment_id: string;
-  ended_at: string;
-  tokens_cached: number;
-  tokens_in: number;
-  tokens_out: number;
-}
+export type TurnTokens = {
+  [K in
+    | "agent_id"
+    | "assignment_id"
+    | "ended_at"
+    | "tokens_cached"
+    | "tokens_in"
+    | "tokens_out"]: NonNullable<TurnSpent[K]>;
+};
 
 /** The turns that ended since `since` (the last report), by `turn_by_ended`: a turn running across a report shows in the next. */
 export const tokensSince = (db: Database, since: string) =>
@@ -120,31 +133,37 @@ export function sessionTurnsOf(db: Database, agentIds: string[]) {
 }
 
 /** The turns a spending stop counts: ended, ran a model, not his own asks (`HIS_ASK_CAUSES`). */
-const COUNTED_TURNS = `ended_at is not null and ${RAN} and turn.cause not in (${HIS_ASK_CAUSES.map((c) => `'${c}'`).join(", ")})`;
+// A legacy cost stays under the cap it counted against at upgrade. A new turn always uses its own matter.
+const COUNTED_TURNS = `assignment_id = ?1 and coalesce(turn.matter_id,
+  (select value from cursor where name = '${SPENDING_MATTER_AT_UPGRADE_PREFIX}' || ?1)) is ?2 and ended_at is not null and ${RAN} and turn.cause not in (${HIS_ASK_CAUSES.map((c) => `'${c}'`).join(", ")})`;
+
+const currentMatterOf = (db: Database, id: string): string | null =>
+  assignmentOf(db, id)?.matter_id ?? null;
 
 /** Assignment spending, summed inside SQLite; no historical turn array crosses into the caller. */
 export function assignmentSpendOf(
   db: Database,
   id: string,
-  through = -1
+  through = -1,
+  matter = currentMatterOf(db, id)
 ): { stoppedAtUsd: number; usd: number } {
   const groups = db.query<
     Omit<TurnSpent, "id"> & { stopped: number },
-    [string, number]
+    [string, string | null, number]
   >(
     `select agent_id, assignment_id, model, substr(ended_at, 1, 10) as ended_at,
       null as runtime,
       sum(cost_usd) as cost_usd, sum(search_usd) as search_usd,
       sum(tokens_in) as tokens_in, sum(tokens_out) as tokens_out, sum(tokens_cached) as tokens_cached,
-      id <= ?2 as stopped
-      from turn where ${COUNTED_TURNS} and assignment_id = ?1
+      id <= ?3 as stopped
+      from turn where ${COUNTED_TURNS}
       group by model, substr(ended_at, 1, 10), runtime, cost_usd is null,
-        (tokens_in is null and tokens_out is null), id <= ?2`
+        (tokens_in is null and tokens_out is null), id <= ?3`
   );
   let usd = 0;
   let stoppedAtUsd = 0;
   // Price aggregated usage with the same historical model/runtime rule as every other spend reader.
-  for (const group of groups.iterate(id, through)) {
+  for (const group of groups.iterate(id, matter, through)) {
     const amount =
       (group.cost_usd ?? spendOfTurn(group).equivalentUsd ?? 0) +
       (group.search_usd ?? 0);
@@ -160,6 +179,7 @@ export function assignmentSpendOf(
 const BoundRows = z.array(
   z.object({
     approveOption: z.string(),
+    askedAt: z.string(),
     decisionId: z.string(),
     turnId: z.number(),
   })
@@ -171,26 +191,28 @@ const BoundRows = z.array(
  */
 export const spendStampOf = (
   db: Database,
-  id: string
+  id: string,
+  matter = currentMatterOf(db, id)
 ): { bound: z.infer<typeof BoundRows>; stamp: string } => {
   const row = db
-    .query<{ bound: string; stamp: string }, [string]>(
-      `select count(*) || ':' || coalesce(max(id), 0) || ':' || total(cost_usd) || ':' || total(search_usd) || ':' || total(coalesce(tokens_in, 0) + coalesce(tokens_out, 0) + coalesce(tokens_cached, 0)) as stamp, (select json_group_array(json_object('approveOption', approve_option, 'decisionId', decision_id, 'turnId', turn_id)) from spending_stop_decision where assignment_id = ?1) as bound from turn where ${COUNTED_TURNS} and assignment_id = ?1`
+    .query<{ bound: string; stamp: string }, [string, string | null]>(
+      `select count(*) || ':' || coalesce(max(id), 0) || ':' || total(cost_usd) || ':' || total(search_usd) || ':' || total(coalesce(tokens_in, 0) + coalesce(tokens_out, 0) + coalesce(tokens_cached, 0)) as stamp, (select json_group_array(json_object('approveOption', approve_option, 'askedAt', asked_at, 'decisionId', decision_id, 'turnId', turn_id)) from spending_stop_decision d join turn t on t.id = d.turn_id
+        where d.assignment_id = ?1 and t.assignment_id = ?1 and t.matter_id is ?2) as bound from turn where ${COUNTED_TURNS}`
     )
-    .get(id);
+    .get(id, matter);
   return {
     bound: BoundRows.parse(JSON.parse(row?.bound ?? "[]")),
     stamp: row?.stamp ?? "",
   };
 };
 
-/** The ended turns of every assignment bound directly to `matterId` (`assignment.matter_id`). */
+/** Ended turns known to have started on `matterId`. */
 export const matterDirectTurnsOf = (db: Database, matterId: string) =>
   attachLegacyRuntimes(
     db,
     db
       .query<RawTurnSpent, [string]>(
-        `select ${SPENT_COLS} from turn where ended_at is not null and ${RAN} and assignment_id in (select id from assignment where matter_id = ?)`
+        `select ${SPENT_COLS} from turn where ended_at is not null and ${RAN} and matter_id = ?`
       )
       .all(matterId)
   );
@@ -226,7 +248,7 @@ export const HANDED_END =
   "(case when h.kind = 'project' then s.closed_at else min(t.ended_at) end)";
 
 /** What `HANDED_END` reads, joined to handed work row `h` (each row its own group: `group by h.entry_id, h.assignment_id`): its assignment `s` and the turns `t` that began after the hand-over. */
-export const HANDED_END_JOINS = `left join assignment s on s.id = h.assignment_id left join turn t on h.kind <> 'project' and t.assignment_id = h.assignment_id and t.started_at >= h.handed_at and t.ended_at is not null and t.${DESK_RUN}`;
+export const HANDED_END_JOINS = `left join assignment s on s.id = h.assignment_id left join turn t on h.kind <> 'project' and t.assignment_id = h.assignment_id and t.started_at >= h.handed_at and t.ended_at is not null and t.${AGENT_SERVICE_RUN}`;
 
 /** How many of a kind's last hand-overs `estimateOf` reads, and how many it needs before it trusts them over its guess. */
 const ESTIMATE_OF_LAST = 20;

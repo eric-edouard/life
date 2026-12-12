@@ -22,7 +22,7 @@ let loginEnv: Record<string, string> | undefined;
  * The environment of his login shell (his keys, his PATH), read by running it interactive and login: `env -0` between
  * two markers, so a profile's own output never mixes in. Only an agent of his own Life is given it (`host-sessions.ts`).
  * A failure gives `{}` and is logged without a value, and is tried again next time. Values are never logged or stored.
- * ponytail: read once per desk process, so a change to his shell profile takes effect at the desk's next start;
+ * ponytail: read once per agent service process, so a change to his shell profile takes effect at the agent service's next start;
  * upgrade path: read again when the profile's mtime changes.
  */
 async function readLoginEnv() {
@@ -50,8 +50,8 @@ async function readLoginEnv() {
   return env;
 }
 
-// Host-side helpers every desk runtime shares (`claude-sdk-runtime.ts`, `codex-app-runtime.ts`, `pi-runtime.ts`) and
-// the door (`agent-tool-server.ts`): his login environment, the send guard's script and facts, whether another process runs a
+// Host-side helpers every agent service runtime shares (`claude-sdk-runtime.ts`, `codex-app-runtime.ts`, `pi-runtime.ts`) and
+// the agent tool server (`agent-tool-server.ts`): his login environment, the send guard's script and facts, whether another process runs a
 // session, a session file's folder. Each runtime's own session reads are in its folder: `claude/claude-sessions.ts`,
 // `codex/codex-sessions.ts`.
 
@@ -94,7 +94,7 @@ const readOwnAddresses = () => {
   return [...ownMailAddressesNow(), ...(to ? [to] : [])];
 };
 
-/** What the guard reads beside a call (`SendFacts`): the hook's environment at each spawn, the door's `/guard`. */
+/** What the guard reads beside a call (`SendFacts`): the hook's environment at each spawn, the agent tool server's `/guard`. */
 export const readSendFacts = (): SendFacts => ({
   ownAddresses: readOwnAddresses(),
   postRepos: settings().desk?.agentPostRepos ?? [],

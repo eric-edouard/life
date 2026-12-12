@@ -1,5 +1,9 @@
 import { expect, test } from "bun:test";
-import { decision, inputs, line } from "../../test-data/decisions-test-inputs";
+import {
+  decision,
+  inputs,
+  line,
+} from "../../test-data/owner-requests-test-inputs";
 import { requestsForOwnerOf } from "./owner-request-model";
 
 // What he deleted never comes back as a card (docs/glossary.md, "deletion"): not the card itself, not one on its step.

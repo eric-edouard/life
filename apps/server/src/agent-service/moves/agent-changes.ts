@@ -1,6 +1,10 @@
 import { existsSync } from "node:fs";
 import { isAbsolute } from "node:path";
-import { lastActiveWorkerOnMatter } from "../../agent-service-reads/agent-reads";
+import {
+  activeAgentIdForBrief,
+  lastActiveWorkerOnMatter,
+  openAssignmentsOfStoppedAgents,
+} from "../../agent-service-reads/agent-reads";
 import {
   agentChangeOf,
   agentOf,
@@ -37,10 +41,14 @@ import {
   writeSubject,
 } from "../assignments/assignment-writes";
 import { standingAgentOf } from "../assignments/role-agents";
-import { withdrawOpenDecisions } from "../owner-requests/owner-request-asks";
+import { withdrawOpenRequests } from "../owner-requests/owner-request-asks";
 import { runtimeFor, startBlockOf } from "../runtimes/runtime-fallback";
 import type { AgentService } from "../store/agent-service-writes";
-import { closeOpenAssignment, saveCursor } from "../store/agent-service-writes";
+import {
+  closeOpenAssignment,
+  runAgentServiceTransaction,
+  saveCursor,
+} from "../store/agent-service-writes";
 import {
   clearQuietLine,
   clearRuntimeFallback,
@@ -54,13 +62,13 @@ import type { ReassignmentOrRuntimeSwitchFacts } from "./agent-moves";
 import { recordReassignmentOrRuntimeSwitch } from "./agent-moves";
 import { continueOnMac } from "./continue-on-mac";
 
-// His word about his registered agents (`change_registered_agent`): each is an ask of the desk (`AGENT_SERVICE_ID`) in the
-// ledger, read here every tick from the desk's own cursor and applied once, in code. What was done, or why not, is the
+// His word about his registered agents (`change_registered_agent`): each is an ask of the agent service (`AGENT_SERVICE_ID`) in the
+// ledger, read here every tick from the agent service's own cursor and applied once, in code. What was done, or why not, is the
 // ask's `agent_change` row, which the connector waits for. Life-side facts (his subject's matter or project) were
-// checked before the ask was written; the desk's own (which agent, its status, the runtime, the folder) are checked here.
+// checked before the ask was written; the agent service's own (which agent, its status, the runtime, the folder) are checked here.
 
 const CURSOR = "asks";
-/** An ask older than this when first read is refused, not applied late (the desk was off or stopped meanwhile); a stop applies at any age. */
+/** An ask older than this when first read is refused, not applied late (the agent service was off or stopped meanwhile); a stop applies at any age. */
 const STALE_AFTER = 10 * MIN;
 
 /** What a change reads before its transaction: a start's taker, a move's facts, and a continue on his Mac done (`continueOnMac`). */
@@ -73,32 +81,38 @@ const now = () => clock().toISOString();
 
 /** Why a change to `id` is refused, from its status; null when it may go ahead. */
 function statusRefusal(
-  desk: AgentService,
+  agentService: AgentService,
   id: string | undefined,
   allowed: string[]
 ) {
-  const a = id ? agentOf(desk.db, id) : null;
+  const a = id ? agentOf(agentService.db, id) : null;
   if (!a) {
     return `no registered agent ${id ?? "named"}`;
   }
   return allowed.includes(a.status) ? null : `${a.id} is ${a.status}`;
 }
 
-/** Why a resume is refused: not stopped, or the desk at its cap (a resume then would hide another agent's work from the clock, `openAssignments`). */
-const resumeRefusal = (desk: AgentService, id: string | undefined) =>
-  statusRefusal(desk, id, ["stopped"]) ??
-  (isFull(desk.db) ? "the desk keeps 50 agents active at most" : null);
+/** Why a resume is refused: not stopped, or the agent service at its cap (a resume then would hide another agent's work from the clock, `openAssignments`). */
+const resumeRefusal = (agentService: AgentService, id: string | undefined) =>
+  statusRefusal(agentService, id, ["stopped"]) ??
+  (isFull(agentService.db)
+    ? "the agent service keeps 50 agents active at most"
+    : null);
 
 /** Why re-pointing agent `self` is refused: a fixed role, no matter named, or the matter held by another active agent. */
-function rePointRefusal(desk: AgentService, c: AgentChange, self: string) {
-  const role = agentOf(desk.db, self)?.role ?? null;
+function rePointRefusal(
+  agentService: AgentService,
+  c: AgentChange,
+  self: string
+) {
+  const role = agentOf(agentService.db, self)?.role ?? null;
   if (hasFixedSubject(role)) {
     return `the ${role} agent takes no other subject`;
   }
   if (!c.matter) {
     return "name a matter (`step`)";
   }
-  const holder = holderOfMatter(desk.db, c.matter);
+  const holder = holderOfMatter(agentService.db, c.matter);
   return holder && holder !== self
     ? `that matter is already held by ${holder}`
     : null;
@@ -110,7 +124,7 @@ function rePointRefusal(desk: AgentService, c: AgentChange, self: string) {
  * new worker, leaving existing stopped agents stopped.
  */
 export function startOnHisWords(
-  desk: AgentService,
+  agentService: AgentService,
   c: AgentChange,
   brief: string,
   {
@@ -120,9 +134,9 @@ export function startOnHisWords(
   }: { askId?: string; blocked?: string; taker?: string } = {}
 ): { error: string } | { id: string } {
   if (c.matter) {
-    const holder = holderOfMatter(desk.db, c.matter);
+    const holder = holderOfMatter(agentService.db, c.matter);
     if (holder) {
-      const open = openAssignmentOfMatter(desk.db, c.matter);
+      const open = openAssignmentOfMatter(agentService.db, c.matter);
       if (
         open &&
         open.agent_id === holder &&
@@ -130,7 +144,9 @@ export function startOnHisWords(
         brief &&
         brief !== open.said
       ) {
-        tellAssignment(desk, open.id, brief, { ref: `start-held:${askId}` });
+        tellAssignment(agentService, open.id, brief, {
+          ref: `start-held:${askId}`,
+        });
       }
       return { id: holder };
     }
@@ -139,26 +155,22 @@ export function startOnHisWords(
         error: "no agent takes this matter: start a registered agent first",
       };
     }
-    openAssignment(desk, taker, {
+    openAssignment(agentService, taker, {
       matter: c.matter,
       openedBy: "owner",
       said: brief,
     });
-    replaceStoppedOnMatter(desk, c.matter, taker);
+    replaceStoppedOnMatter(agentService, c.matter, taker);
     return { id: taker };
   }
   const runtime = runtimeOf(c);
-  const repeat = desk.db
-    .query<{ id: string }, [string]>(
-      "select id from agent where status = 'active' and brief = ? limit 1"
-    )
-    .get(brief)?.id;
-  if (repeat) {
+  const repeat = activeAgentIdForBrief(agentService.db, brief);
+  if (repeat !== undefined && repeat !== "") {
     return { id: repeat };
   }
-  if (!runtimeFor(desk, runtime)) {
+  if (!runtimeFor(agentService, runtime)) {
     return {
-      error: `name a runtime: ${Object.keys(desk.runtimes).join(", ")}`,
+      error: `name a runtime: ${Object.keys(agentService.runtimes).join(", ")}`,
     };
   }
   if (c.folder && !(isAbsolute(c.folder) && existsSync(c.folder))) {
@@ -169,7 +181,7 @@ export function startOnHisWords(
   if (blocked) {
     return { error: `${runtime} does not answer: ${blocked}` };
   }
-  const id = register(desk, {
+  const id = register(agentService, {
     brief,
     effort: c.effort,
     folder: c.folder,
@@ -182,16 +194,15 @@ export function startOnHisWords(
 
 /** Closes stopped agents' open assignments on `matter` when he starts it on `id`. Never touches their own assignments. */
 function replaceStoppedOnMatter(
-  desk: AgentService,
+  agentService: AgentService,
   matter: string,
   id: string
 ) {
-  for (const { id: old } of desk.db
-    .query<{ id: string }, [string]>(
-      "select s.id from assignment s join agent a on a.id = s.agent_id where a.status = 'stopped' and s.closed_at is null and s.matter_id = ?"
-    )
-    .all(matter)) {
-    closeOpenAssignment(desk.db, old, {
+  for (const { id: old } of openAssignmentsOfStoppedAgents(
+    agentService.db,
+    matter
+  )) {
+    closeOpenAssignment(agentService.db, old, {
       outcome: `replaced by ${id}`,
       replaced: true,
     });
@@ -208,33 +219,34 @@ const writeColumns = ({ db }: AgentService, id: string, c: AgentChange) =>
       });
 
 /** His re-point of agent `id` onto `matter`: the assignment it works on is bound there, its quiet line (the old subject's `doing`) cleared; whether the agent is active. */
-function rePoint(desk: AgentService, id: string, matter: string) {
-  const assignment = currentAssignmentOf(desk.db, id)?.id ?? "";
-  writeSubject(desk, id, assignment, matter);
-  clearQuietLine(desk.db, assignment);
-  return agentOf(desk.db, id)?.status === "active";
+function rePoint(agentService: AgentService, id: string, matter: string) {
+  const assignment = currentAssignmentOf(agentService.db, id)?.id ?? "";
+  writeSubject(agentService, id, assignment, matter);
+  clearQuietLine(agentService.db, assignment);
+  return agentOf(agentService.db, id)?.status === "active";
 }
 
 /** Applies one change (his ask `ask`) in the store; what it touched, or why not. */
 function apply(
-  desk: AgentService,
+  agentService: AgentService,
   ask: string,
   c: AgentChange,
   brief: string,
   facts: ChangeFacts
 ): { error: string } | { id: string } {
-  const { db } = desk;
+  const { db } = agentService;
   const id = c.agent ?? "";
-  const refusal = (allowed: string[]) => statusRefusal(desk, c.agent, allowed);
+  const refusal = (allowed: string[]) =>
+    statusRefusal(agentService, c.agent, allowed);
   /** The agent active again, the assignment it works on due now. */
   const due = (reason: string, unpark = false) =>
     resumeAgent(db, id, reason, unpark);
   let refused: string | null;
   switch (c.action) {
     case "start":
-      return startOnHisWords(desk, c, brief, { ...facts, askId: ask });
+      return startOnHisWords(agentService, c, brief, { ...facts, askId: ask });
     case "hand_over":
-      return recordReassignmentOrRuntimeSwitch(desk, ask, c, facts);
+      return recordReassignmentOrRuntimeSwitch(agentService, ask, c, facts);
     case "continue_on_mac":
       // Opened, or refused, before this transaction (`prepareAgentChange`).
       return facts.continued ?? { error: "not opened" };
@@ -245,14 +257,15 @@ function apply(
       }
       break;
     case "resume":
-      refused = resumeRefusal(desk, c.agent);
+      refused = resumeRefusal(agentService, c.agent);
       if (!refused) {
         due("resumed", true);
       }
       break;
     case "re_point":
-      refused = refusal(["active", "stopped"]) ?? rePointRefusal(desk, c, id);
-      if (!refused && c.matter && rePoint(desk, id, c.matter)) {
+      refused =
+        refusal(["active", "stopped"]) ?? rePointRefusal(agentService, c, id);
+      if (!refused && c.matter && rePoint(agentService, id, c.matter)) {
         due("its subject changed");
       }
       break;
@@ -262,7 +275,7 @@ function apply(
         refusal(["active", "stopped"]) ??
         (c.action === "rename" && !c.name ? "give its `name`" : null);
       if (!refused) {
-        writeColumns(desk, id, c);
+        writeColumns(agentService, id, c);
       }
       break;
   }
@@ -306,17 +319,17 @@ async function readMatterIdOf() {
  * ask already applied or stale).
  */
 async function prepareAgentChange(
-  desk: AgentService,
+  agentService: AgentService,
   ask: ReturnType<typeof asksFor>["asks"][number]
 ): Promise<ChangeFacts> {
   const c = AgentChange.safeParse(ask.agentChange);
   if (
     c.success &&
     c.data.action === "continue_on_mac" &&
-    !agentChangeOf(desk.db, ask.id) &&
+    !agentChangeOf(agentService.db, ask.id) &&
     clock().getTime() - Date.parse(ask.at) <= STALE_AFTER
   ) {
-    return { continued: await continueOnMac(desk, c.data.agent) };
+    return { continued: await continueOnMac(agentService, c.data.agent) };
   }
   if (!(c.success && ["start", "hand_over"].includes(c.data.action))) {
     return {};
@@ -325,35 +338,37 @@ async function prepareAgentChange(
     const { matter, runtime, steps } = c.data;
     const matterOf = steps && !matter ? await readMatterIdOf() : undefined;
     return {
-      blocked: runtime ? await runtimeFor(desk, runtime)?.block() : undefined,
+      blocked: runtime
+        ? await runtimeFor(agentService, runtime)?.block()
+        : undefined,
       matter: steps ? (matter ?? matterOf?.(steps)) : undefined,
     };
   }
   if (c.data.matter) {
     return {
-      taker: (await readTakerOf(desk.db))(
+      taker: (await readTakerOf(agentService.db))(
         c.data.steps ?? [],
         c.data.matter,
         c.data.agent
       ),
     };
   }
-  return { blocked: await startBlockOf(desk, c.data) };
+  return { blocked: await startBlockOf(agentService, c.data) };
 }
 
 /** The matter a re-point would move its agent's assignment off, read before it applies; else undefined. */
-function leftMatterOf(desk: AgentService, change: unknown) {
+function leftMatterOf(agentService: AgentService, change: unknown) {
   const c = AgentChange.safeParse(change);
   if (!(c.success && c.data.action === "re_point" && c.data.agent)) {
     return;
   }
-  const prev = currentAssignmentOf(desk.db, c.data.agent)?.matter_id;
+  const prev = currentAssignmentOf(agentService.db, c.data.agent)?.matter_id;
   return prev && prev !== c.data.matter ? prev : undefined;
 }
 
-/** What the desk does with one ask: why it is refused (spoken, stale, or the change refused), else the change applied. */
+/** What the agent service does with one ask: why it is refused (spoken, stale, or the change refused), else the change applied. */
 function applyAsk(
-  desk: AgentService,
+  agentService: AgentService,
   ask: ReturnType<typeof asksFor>["asks"][number],
   facts: ChangeFacts
 ):
@@ -369,16 +384,16 @@ function applyAsk(
   ) {
     return {
       agent: parsed.data.agent,
-      error: "asked over 10 minutes before the desk read it",
+      error: "asked over 10 minutes before the agent service read it",
     };
   }
   // Its own savepoint: a change that throws leaves nothing half written, only its error row.
   try {
     return {
       agent: parsed.data.agent,
-      ...desk.db.transaction(() =>
-        apply(desk, ask.id, parsed.data, ask.quote, facts)
-      )(),
+      ...runAgentServiceTransaction(agentService.db, () =>
+        apply(agentService, ask.id, parsed.data, ask.quote, facts)
+      ),
     };
   } catch (e) {
     return { agent: parsed.data.agent, error: (e as Error).message, failed: e };
@@ -386,21 +401,21 @@ function applyAsk(
 }
 
 /**
- * Applies his new asks of the desk, each once: a change and its row (`agent_change`) are written in one transaction,
- * so a restart neither applies one twice nor skips one. A stopped agent's open decision is withdrawn after.
+ * Applies his new asks of the agent service, each once: a change and its row (`agent_change`) are written in one transaction,
+ * so a restart neither applies one twice nor skips one. A stopped agent's open request is withdrawn after.
  */
-export async function applyAgentChanges(desk: AgentService) {
-  const { db } = desk;
+export async function applyAgentChanges(agentService: AgentService) {
+  const { db } = agentService;
   const page = asksFor(AGENT_SERVICE_ID, readCursor(db, CURSOR) ?? undefined);
   for (const ask of page.asks) {
     // biome-ignore lint/performance/noAwaitInLoops: his asks apply in the order he gave them
-    const facts = await prepareAgentChange(desk, ask);
+    const facts = await prepareAgentChange(agentService, ask);
     const r = db.transaction(() => {
       if (agentChangeOf(db, ask.id)) {
         return null;
       }
-      const left = leftMatterOf(desk, ask.agentChange);
-      const done = applyAsk(desk, ask, facts);
+      const left = leftMatterOf(agentService, ask.agentChange);
+      const done = applyAsk(agentService, ask, facts);
       const agent = "id" in done ? done.id : (done.agent ?? null);
       recordAgentChange(db, {
         agentId: agent,
@@ -436,11 +451,11 @@ export async function applyAgentChanges(desk: AgentService) {
     });
     if ("id" in r && (ask.agentChange as AgentChange).action === "stop") {
       // His stop ends the turn under way too (his yes of 20 Nov 2026): its run is stopped, the turn closes `failed`.
-      await stopAndSettleOpenTurn(desk, r.id, {
+      await stopAndSettleOpenTurn(agentService, r.id, {
         ok: false,
         why: "he stopped its agent",
       });
-      await withdrawOpenDecisions(
+      await withdrawOpenRequests(
         db,
         { agent_id: r.id },
         "he stopped its agent"
@@ -458,12 +473,12 @@ export async function applyAgentChanges(desk: AgentService) {
 
 /**
  * His runtime setting for a standing role (`roleRuntimes`, else `defaultRuntime`: `runtimeOf`) followed (his word of 9 Dec
- * 2026, #2668): once it changes from what the desk last saw (`role_runtime_seen`), its standing agent is switched to it
+ * 2026, #2668): once it changes from what the agent service last saw (`role_runtime_seen`), its standing agent is switched to it
  * as by his `hand_over` (one move, `setting:<role>:<runtime>:<at>`, its refusal kept), so a switch of his own away from
  * the setting is never undone. First seen, it is only recorded; on the runtime already, a fallback to it is kept.
  */
-export async function followRuntimeSettings(desk: AgentService) {
-  const { db } = desk;
+export async function followRuntimeSettings(agentService: AgentService) {
+  const { db } = agentService;
   for (const role of ["main", "caretaker"] as AgentRole[]) {
     const want = runtimeOf({ role });
     const seen = db
@@ -478,7 +493,7 @@ export async function followRuntimeSettings(desk: AgentService) {
     const isSwitch = a && a.runtime !== want;
     const blocked = isSwitch
       ? // biome-ignore lint/performance/noAwaitInLoops: two roles, a runtime's block asked only on a change
-        await runtimeFor(desk, want)?.block()
+        await runtimeFor(agentService, want)?.block()
       : undefined;
     const done = db.transaction(() => {
       upsertRoleRuntimeSeen(db, role, want, now());
@@ -491,7 +506,7 @@ export async function followRuntimeSettings(desk: AgentService) {
       }
       const ask = `setting:${role}:${want}:${now()}`;
       const r = recordReassignmentOrRuntimeSwitch(
-        desk,
+        agentService,
         ask,
         { action: "hand_over", agent: a.id, runtime: want },
         { blocked }

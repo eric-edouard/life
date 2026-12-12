@@ -5,7 +5,7 @@ import { log } from "../core/log";
 import { errorOf } from "../core/log-line";
 import type { SourceName } from "../core/source-name";
 import { OWNER } from "../memory/identity/read-truth";
-import { decisionsHearingOf } from "../memory/owner-requests/draft-contest";
+import { ownerRequestsHearingOf } from "../memory/owner-requests/draft-contest";
 import { slipRefOf } from "../memory/owner-requests/payment-slip";
 import type { SubmittedRequestForOwner } from "../memory/owner-requests/submitted-request-events";
 import {
@@ -14,7 +14,7 @@ import {
   sentIdsOf,
 } from "../memory/owner-requests/submitted-request-events";
 import {
-  isPaidDecisionOf,
+  isPaidRequestOf,
   lapsedAtOf,
   lapsedBetween,
   settledAtOf,
@@ -52,24 +52,24 @@ import { windowRefusalOf } from "./wait-filters";
 
 // Events: what an agent can wait for, MCP's Events extension (SEP-3415; `io.modelcontextprotocol/events`),
 // served by poll and push (`DELIVERY`), never webhook. The agent picks its own arguments and Life matches them by code. An event is computed when it
-// is polled, from each source's own order (`incoming`), or from the decisions as they stand (`agentQuestionsNow`): Life
+// is polled, from each source's own order (`incoming`), or from the current requests (`agentQuestionsNow`): Life
 // stores nothing for it, and the agent keeps its cursor.
 
 export const EVENTS = "io.modelcontextprotocol/events";
 /** How every event of Life's is delivered: polled (`events/poll`) or pushed on a stream (`events/stream`), never to a webhook. */
 export const DELIVERY = ["poll", "push"];
 export const MESSAGE_RECEIVED = "message.received";
-/** A decision the caller asked got his answer, lapsed unanswered at its deadline, or was withdrawn because he answered in its draft's chat himself: the follow-through to its asker. */
+/** A request the caller submitted got his answer, lapsed unanswered at its deadline, or was withdrawn because he answered in its draft's chat himself: the follow-through to its asker. */
 export const DECISION_ANSWERED = "decision.answered";
 export const DECISION_LAPSED = "decision.lapsed";
 export const DECISION_WITHDRAWN = "decision.withdrawn";
 /** His "Change something…" on a draft card the caller asked: his words, to redo it as a card that `revises` it. */
 export const DECISION_REVISION_ASKED = "decision.revision_asked";
-/** Another asker's card waits on the open card of the agent woken, both drafting into one chat: the desk's event alone, facts only (the waiting card's id, its asker, the chat, the held card, until when), never words (`pollContests`). */
+/** Another asker's card waits on the open card of the agent woken, both drafting into one chat: the agent service's event alone, facts only (the waiting card's id, its asker, the chat, the held card, until when), never words (`pollContests`). */
 export const DRAFT_CONTESTED = "draft.contested";
-/** The holder kept its card against the waiting card of the agent woken: the desk's event alone, with the holder's why. */
+/** The holder kept its card against the waiting card of the agent woken: the agent service's event alone, with the holder's why. */
 export const DRAFT_KEPT = "draft.kept";
-/** A confirmed arrival's facts (`agent-service/wakes/arrival-route.ts`): the desk's id of its newest message, where, who, and when it was confirmed. */
+/** A confirmed arrival's facts (`agent-service/wakes/arrival-route.ts`): the agent service's id of its newest message, where, who, and when it was confirmed. */
 export interface ArrivalFacts {
   at: string;
   chat: string;
@@ -79,26 +79,26 @@ export interface ArrivalFacts {
 }
 /** A call of his that ended, once the voice server holds its words (`ended-calls.ts`). */
 export const CALL_ENDED = "call.ended";
-/** His complaint (his words through Ask Life), received for the caretaker: the desk's event alone, its payload the ask's id, never his words (`agent-service/caretaker/complaint-intake.ts`). */
+/** His complaint (his words through Ask Life), received for the caretaker: the agent service's event alone, its payload the ask's id, never his words (`agent-service/caretaker/complaint-intake.ts`). */
 export const COMPLAINT_RECEIVED = "complaint.received";
-/** An export copy Life cannot read yet (a shape report: file-name patterns, keys and counts, never words), received for the caretaker: the desk's event alone, its payload the source and the report (`agent-service/caretaker/complaint-intake.ts`). */
+/** An export copy Life cannot read yet (a shape report: file-name patterns, keys and counts, never words), received for the caretaker: the agent service's event alone, its payload the source and the report (`agent-service/caretaker/complaint-intake.ts`). */
 export const IMPORT_PAUSED = "import.paused";
-/** His hand-back of a matter he held, to its open assignment: the desk's event alone, facts only (the matter, since when he held it; `agent-service/wakes/hand-back.ts`). */
+/** His hand-back of a matter he held, to its open assignment: the agent service's event alone, facts only (the matter, since when he held it; `agent-service/wakes/hand-back.ts`). */
 export const MATTER_HANDED_BACK = "matter.handed_back";
-/** A T3 thread of a matter's coding step changed (its run ended, a question, a pull request's state): the desk's event alone, facts only (`agent-service/t3/t3-thread.ts`). */
+/** A T3 thread of a matter's coding step changed (its run ended, a question, a pull request's state): the agent service's event alone, facts only (`agent-service/t3/t3-thread.ts`). */
 export const T3_THREAD_CHANGED = "t3_thread.changed";
-/** His words the main session told one agent (`forward_owner_ask_to_agent`): the desk's event alone, facts only (where his words are, never them; `agent-service/main-session/spoken-and-told-ask-intake.ts`). */
+/** His words the main session told one agent (`forward_owner_ask_to_agent`): the agent service's event alone, facts only (where his words are, never them; `agent-service/main-session/spoken-and-told-ask-intake.ts`). */
 export const ASK_TOLD = "ask.told";
-/** The main session's question to an agent about its matter, and its turn's cause: the desk's event alone, woken like his answer (`agent-service/main-session/main-questions.ts`). */
+/** The main session's question to an agent about its matter, and its turn's cause: the agent service's event alone, woken like his answer (`agent-service/main-session/main-questions.ts`). */
 export const MAIN_QUESTION = "main_question";
-/** His reaction on an agent's late reply (`thread-entries.ts`, `react`), to the assignment whose turn wrote it: the desk's event alone, facts only (the entry, the ask it follows, his reaction). */
+/** His reaction on an agent's late reply (`thread-entries.ts`, `react`), to the assignment whose turn wrote it: the agent service's event alone, facts only (the entry, the ask it follows, his reaction). */
 export const REPLY_REACTED = "reply.reacted";
 /**
  * The cards of decision event `name` in [`from`, `to`), each with its instant: his change asked (a revision), a lapse
  * (`lapsedBetween`: past its deadline it is still his, its lapse its asker's alone, heard even once he answered, so told
  * with no answer of his), or a settling (`settledBetween`).
  */
-function decisionsOfEventIn(
+function requestsOfEventIn(
   name: string,
   all: SubmittedRequestForOwner[],
   from: Date,
@@ -162,7 +162,7 @@ const DECISION_EVENT_OF: Record<
     states: ["withdrawn"],
   },
 };
-/** The decision events, the one list (the connector's poll, the desk's wake at once). */
+/** The decision events, the one list (the connector's poll, the agent service's wake at once). */
 /** The decision events in the order a poll queues them: a lapse first, so a catch-up poll hands an agent its silence before his late answer. */
 export const DECISION_EVENTS = [
   DECISION_LAPSED,
@@ -264,7 +264,7 @@ const SentShown = z.object({
       "Its later parts' ids, in order, when its files went as several messages"
     ),
 });
-const DecisionPayload = z.object({
+const OwnerRequestEventPayload = z.object({
   added: z
     .object({ error: z.string().optional(), eventId: z.string().optional() })
     .optional()
@@ -345,10 +345,10 @@ const sentShownOf = (s: NonNullable<SubmittedRequestForOwner["send"]>) =>
 const outcomesOf = (
   d: SubmittedRequestForOwner
 ): Pick<
-  z.infer<typeof DecisionPayload>,
+  z.infer<typeof OwnerRequestEventPayload>,
   "added" | "doneSeen" | "end" | "ran" | "send" | "slip"
 > => ({
-  ...(isPaidDecisionOf(d) ? { slip: slipRefOf(d.id) } : {}),
+  ...(isPaidRequestOf(d) ? { slip: slipRefOf(d.id) } : {}),
   ...(d.ran
     ? { ran: d.ran.error ? { error: d.ran.error } : { runId: d.ran.runId } }
     : {}),
@@ -372,14 +372,14 @@ const outcomesOf = (
 });
 
 /** A decision events cursor: the instant the next window starts at (`submit_request_for_owner` returns one at the asking instant). */
-export const decisionCursorOf = (at: Date) => encode({ at: at.getTime() });
+export const ownerRequestCursorOf = (at: Date) => encode({ at: at.getTime() });
 
 /**
- * The desk's internal event id for card `d`'s current answer (versioned behind the public `${d.id}.answered` event id
- * so undoing and re-answering before the next desk tick delivers the new answer instead of colliding with an earlier
+ * The agent service's internal event id for card `d`'s current answer (versioned behind the public `${d.id}.answered` event id
+ * so undoing and re-answering before the next agent service tick delivers the new answer instead of colliding with an earlier
  * row). Revision 0 keeps `${d.id}.answered` for compatibility with existing rows.
  */
-export const decisionAnswerEventIdOf = (
+export const requestAnswerEventIdOf = (
   d: Pick<SubmittedRequestForOwner, "id" | "voided">
 ) => {
   const rev = answerRevisionOf(d);
@@ -390,18 +390,18 @@ export const decisionAnswerEventIdOf = (
  * The base (`${id}.answered`) and SQLite `GLOB` pattern (`${id}.answered#v*`) matching all answer delivery rows for
  * card `id` (`GLOB`, not `LIKE`, since `dec_` has `_`). Single source for all `.answered` event matching.
  */
-export const decisionAnswerEventMatchOf = (id: string) => ({
+export const requestAnswerEventMatchOf = (id: string) => ({
   base: `${id}.answered`,
   glob: `${id}.answered#v*`,
 });
 
 /**
- * The decisions `agent` asked, or that merged one it asked (`decisionsHearingOf`), that got his answer (`decision.answered`), lapsed (`decision.lapsed`) or were withdrawn
+ * The decisions `agent` asked, or that merged one it asked (`ownerRequestsHearingOf`), that got his answer (`decision.answered`), lapsed (`decision.lapsed`) or were withdrawn
  * because he answered in the chat (`decision.withdrawn`) since `cursor`
  * (none: from now), all of them: an agent has few, so one page. The new cursor is now, the window half-open, so an
  * answer recorded in the same instant comes on the next poll.
  */
-export function pollDecisions(
+export function pollOwnerRequests(
   name: string,
   cursor: string | null,
   agent: string | undefined,
@@ -424,16 +424,16 @@ export function pollDecisions(
   const all = cards ?? agentQuestionsNow(now);
   // Its own cards, and the cards that merged one of its own: their answer is its too.
   const isRevision = name === DECISION_REVISION_ASKED;
-  const settled = decisionsOfEventIn(name, all, from, now).filter(
+  const settled = requestsOfEventIn(name, all, from, now).filter(
     ({ d }) =>
       states.includes(d.state) &&
       // His change is for the card's own asker alone: a merged card's asker never hears the holder's words.
       (isRevision
         ? d.asker === agent
-        : decisionsHearingOf(d, all).some((c) => c.asker === agent))
+        : ownerRequestsHearingOf(d, all).some((c) => c.asker === agent))
   );
   return {
-    cursor: decisionCursorOf(now),
+    cursor: ownerRequestCursorOf(now),
     events: settled.map(({ at, d }) => {
       const revision = isRevision ? d.revision : undefined;
       // A merged card's asker hears his answer, never the holder's words or its `onSilence`.
@@ -459,7 +459,7 @@ export function pollDecisions(
             : {}),
           ...(d.withdrawn ? { why: d.withdrawn.why } : {}),
           ...(revision ? { revision: { at, words: revision.words } } : {}),
-        } satisfies z.infer<typeof DecisionPayload>,
+        } satisfies z.infer<typeof OwnerRequestEventPayload>,
         // Each change he asks is its own event: he may ask again once one was not made.
         eventId: revision ? `${d.id}.revision@${at}` : `${d.id}.${states[0]}`,
         name,
@@ -499,7 +499,7 @@ export function eventTypes() {
           : about,
         inputSchema: z.toJSONSchema(z.object({}).strict(), { io: "input" }),
         name,
-        payloadSchema: z.toJSONSchema(DecisionPayload),
+        payloadSchema: z.toJSONSchema(OwnerRequestEventPayload),
       })),
     ],
     resultType: "complete",
@@ -607,7 +607,7 @@ export const messageMatchableOf = (
 
 /**
  * The messages past `cursor` (none: start at now) that `item` makes something of, at most `max`, and the cursor past
- * them: one read for the connector's polls and the desk's. A source that cannot be read keeps its place, so nothing it
+ * them: one read for the connector's polls and the agent service's. A source that cannot be read keeps its place, so nothing it
  * wrote meanwhile is skipped.
  */
 export async function readMessageEvents<T>(
@@ -725,7 +725,7 @@ export async function pollMessagesReceived(
   };
 }
 
-/** Whether a source can wake a desk wait: a listened app, or a chat app whose calls end (`call.ended`); never a retired one (GitHub), which gets nothing new. */
+/** Whether a source can wake an agent service wait: a listened app, or a chat app whose calls end (`call.ended`); never a retired one (GitHub), which gets nothing new. */
 export const isWaitable = (s: Descriptor) =>
   isListened(s) || (s.kind === "chat" && !s.retired);
 

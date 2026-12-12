@@ -2,7 +2,7 @@ import type { Database } from "bun:sqlite";
 import { describe, expect, it, spyOn } from "bun:test";
 import { appendFile, rm } from "node:fs/promises";
 import { clock, HOUR, iso } from "../core/clock";
-import { requestDecision } from "../memory/owner-requests/submit-owner-request";
+import { submitOwnerRequest } from "../memory/owner-requests/submit-owner-request";
 import { DECISIONS } from "../memory/owner-requests/submitted-request-events";
 // biome-ignore lint/performance/noNamespaceImport: the gate's model call is stubbed
 import * as run from "../memory/runs/run";
@@ -13,18 +13,18 @@ import { tick } from "./agent-service-cycle";
 import { register } from "./assignments/assignment-writes";
 // biome-ignore lint/performance/noNamespaceImport: a test counts the tick's card snapshots
 import * as decisionAsks from "./owner-requests/owner-request-asks";
-import { queue, recordDecisionOwner } from "./store/agent-service-writes";
-import type { TestDesk } from "./test-support/test-desk";
-import { asgOf, seeding, setup } from "./test-support/test-desk";
+import { queue, recordRequestAssignment } from "./store/agent-service-writes";
+import type { TestAgentService } from "./test-support/test-agent-service";
+import { asgOf, seeding, setup } from "./test-support/test-agent-service";
 import { STARTS_PER_TICK } from "./wakes/wake-rule";
 
-// Regression case: desk-tick-budget-history-flat. One poll tick runs the same statements over a small desk and one with
+// Regression case: desk-tick-budget-history-flat. One poll tick runs the same statements over a small agent service and one with
 // 100 times its history (closed assignments, consumed events, settled turns and cards, thread entries): history never
-// costs a tick a query, no tick read scans a desk table, and an unchanged tick builds no card snapshot.
+// costs a tick a query, no tick read scans an agent service table, and an unchanged tick builds no card snapshot.
 
 /** The most statements one poll tick runs with three agents at work, two cards to gate and five events queued. */
 const TICK_QUERY_BUDGET = 300;
-/** The desk tables a tick reads; a scan of one (or a correlated subquery) is a plan problem. */
+/** The agent service tables a tick reads; a scan of one (or a correlated subquery) is a plan problem. */
 const TICK_TABLES = [
   "event",
   "turn",
@@ -148,44 +148,49 @@ const seedClosed = (db: Database, i: number, at: string): string[] => {
   );
   return Array.from({ length: CARDS_PER_ASSIGNMENT }, (_, j) => {
     const card = `dec_${String(i * CARDS_PER_ASSIGNMENT + j).padStart(ID_DIGITS, "0")}`;
-    recordDecisionOwner(db, card, s);
+    recordRequestAssignment(db, card, s);
     return settledCardLinesOf(agent, card, at);
   }).flat();
 };
 
 /** `n` closed assignments of ended agents, each with consumed events, ended turns, settled cards and thread entries. */
-const seedHistory = async ({ desk }: TestDesk, n: number): Promise<void> => {
+const seedHistory = async (
+  { agentService }: TestAgentService,
+  n: number
+): Promise<void> => {
   const at = clock().toISOString();
-  const lines = desk.db.transaction(() =>
-    Array.from({ length: n }, (_, i) => seedClosed(desk.db, i, at)).flat()
+  const lines = agentService.db.transaction(() =>
+    Array.from({ length: n }, (_, i) =>
+      seedClosed(agentService.db, i, at)
+    ).flat()
   )();
   await appendFile(DECISIONS, `${lines.join("\n")}\n`);
 };
 
-/** A fresh test desk with an empty card log. */
-const freshDesk = async (): Promise<TestDesk> => {
+/** A fresh test agent service with an empty card log. */
+const freshAgentService = async (): Promise<TestAgentService> => {
   await rm(DECISIONS, { force: true });
   return setup();
 };
 
-/** The same live work on any desk: three agents, five queued events, two cards to gate. */
-const seedLive = async (t: TestDesk): Promise<void> => {
-  const { desk } = t;
+/** The same live work on any agent service: three agents, five queued events, two cards to gate. */
+const seedLive = async (t: TestAgentService): Promise<void> => {
+  const { agentService } = t;
   const live = Array.from({ length: LIVE_AGENTS }, () =>
-    register(desk, { brief: "live", folder: "/", runtime: "fake" })
+    register(agentService, { brief: "live", folder: "/", runtime: "fake" })
   );
   queue(
-    desk.db,
+    agentService.db,
     "message.received",
     Array.from({ length: EVENTS_PER_ASSIGNMENT }, (_, j) => ({
-      assignment: asgOf(desk, live[j % LIVE_AGENTS] ?? ""),
+      assignment: asgOf(agentService, live[j % LIVE_AGENTS] ?? ""),
       eventId: `evt_live_${j}`,
       payload: {},
     }))
   );
   for (const [i, agent] of live.slice(0, LIVE_CARDS).entries()) {
     // biome-ignore lint/performance/noAwaitInLoops: one append at a time
-    const card = await requestDecision("desk", {
+    const card = await submitOwnerRequest("desk", {
       agent,
       ask: `Live ask ${i}`,
       context: "Made-up card.",
@@ -195,7 +200,11 @@ const seedLive = async (t: TestDesk): Promise<void> => {
       recommended: "yes",
       title: `Live card ${i}`,
     });
-    recordDecisionOwner(desk.db, card.id, asgOf(desk, agent));
+    recordRequestAssignment(
+      agentService.db,
+      card.id,
+      asgOf(agentService, agent)
+    );
   }
 };
 
@@ -209,12 +218,15 @@ const countOf = (db: Database, table: "turn" | "event"): number =>
 
 /** A settling tick, then an unchanged one: what the unchanged one ran, and the card snapshots it rebuilt instead of reusing the last one. */
 const unchangedTickOf = async (
-  t: TestDesk
+  t: TestAgentService
 ): Promise<{ queries: ExplainedQuery[]; rebuilt: number }> => {
-  await tick(t.desk, true);
-  const kept = decisionAsks.tickCardsOf(t.desk.db);
+  await tick(t.agentService, true);
+  const kept = decisionAsks.tickCardsOf(t.agentService.db);
   const snapshots = spyOn(decisionAsks, "tickCardsOf");
-  const unchanged = await explainedOf(() => tick(t.desk, false), "tick");
+  const unchanged = await explainedOf(
+    () => tick(t.agentService, false),
+    "tick"
+  );
   const rebuilt = snapshots.mock.results.filter((r) => r.value !== kept);
   snapshots.mockRestore();
   return { queries: unchanged, rebuilt: rebuilt.length };
@@ -237,18 +249,18 @@ interface TickMeasure {
   started: number;
 }
 
-/** The first poll tick over the seeded desk: what it ran and how many turns it started. */
+/** The first poll tick over the seeded agent service store: what it ran and how many turns it started. */
 const firstTickOf = async (
-  t: TestDesk
+  t: TestAgentService
 ): Promise<{ queries: ExplainedQuery[]; started: number }> => {
-  const turnsBefore = countOf(t.desk.db, "turn");
-  const queries = await explainedOf(() => tick(t.desk, true), "tick");
-  return { queries, started: countOf(t.desk.db, "turn") - turnsBefore };
+  const turnsBefore = countOf(t.agentService.db, "turn");
+  const queries = await explainedOf(() => tick(t.agentService, true), "tick");
+  return { queries, started: countOf(t.agentService.db, "turn") - turnsBefore };
 };
 
-/** A poll tick on a desk with `history` closed assignments: what it ran, how many turns it started, its plan problems. */
+/** A poll tick on an agent service with `history` closed assignments: what it ran, how many turns it started, its plan problems. */
 const measureTick = async (history: number): Promise<TickMeasure> => {
-  const t = await freshDesk();
+  const t = await freshAgentService();
   // No model: each gate call fails at once and delivers its card with no push.
   const model = spyOn(run, "begin").mockRejectedValue(new Error("no model"));
   try {
@@ -264,27 +276,29 @@ const measureTick = async (history: number): Promise<TickMeasure> => {
     };
   } finally {
     model.mockRestore();
-    t.desk.db.close();
+    t.agentService.db.close();
   }
 };
 
 /** Statements a step that reads once per history row runs over `history` closed assignments. */
 const perRowExecutionsOf = async (history: number): Promise<number> => {
-  const t = await freshDesk();
+  const t = await freshAgentService();
   try {
     await seedHistory(t, history);
     const queries = explainedOf(() => {
-      const ids = t.desk.db
+      const ids = t.agentService.db
         .query<{ id: string }, []>("select id from assignment")
         .all();
-      const one = t.desk.db.query("select 1 from turn where assignment_id = ?");
+      const one = t.agentService.db.query(
+        "select 1 from turn where assignment_id = ?"
+      );
       for (const { id } of ids) {
         one.get(id);
       }
     }, "per-row");
     return executionsOf(queries);
   } finally {
-    t.desk.db.close();
+    t.agentService.db.close();
   }
 };
 
@@ -311,35 +325,35 @@ describe("desk-tick-budget-history-flat", () => {
   });
 
   it("ticks keep every event row: 1,000 consumed events stay through 50 ticks", async () => {
-    const t = await freshDesk();
+    const t = await freshAgentService();
     try {
       await seedHistory(t, KEPT_EVENTS_HISTORY);
-      const before = countOf(t.desk.db, "event");
+      const before = countOf(t.agentService.db, "event");
       for (let i = 0; i < KEPT_EVENTS_TICKS; i += 1) {
         // biome-ignore lint/performance/noAwaitInLoops: ticks run one at a time
-        await tick(t.desk, false);
+        await tick(t.agentService, false);
       }
       expect(before).toBe(KEPT_EVENTS_HISTORY * EVENTS_PER_ASSIGNMENT);
-      expect(countOf(t.desk.db, "event")).toBe(before);
+      expect(countOf(t.agentService.db, "event")).toBe(before);
     } finally {
-      t.desk.db.close();
+      t.agentService.db.close();
     }
   });
 });
 
 /** A live agent whose assignment has `turns` ended turns behind it. */
-const seedLiveTurns = (t: TestDesk, turns: number): void => {
-  const agent = register(t.desk, {
+const seedLiveTurns = (t: TestAgentService, turns: number): void => {
+  const agent = register(t.agentService, {
     brief: "live",
     folder: "/",
     runtime: "fake",
   });
   const at = clock().toISOString();
-  t.desk.db.transaction(() => {
+  t.agentService.db.transaction(() => {
     for (let i = 0; i < turns; i += 1) {
-      seeding(t.desk.db).run(
+      seeding(t.agentService.db).run(
         "insert into turn (agent_id, assignment_id, session, cause, started_at, begun_at, ended_at, outcome, model, cost_usd) values (?, ?, 'ses_live', 'event', ?, ?, ?, 'waited', 'fake', 0.01)",
-        [agent, asgOf(t.desk, agent), at, at, at]
+        [agent, asgOf(t.agentService, agent), at, at, at]
       );
     }
   })();
@@ -349,19 +363,19 @@ const seedLiveTurns = (t: TestDesk, turns: number): void => {
 const liveTurnReadsOf = async (
   turns: number
 ): Promise<{ decoded: number; rows: number }> => {
-  const t = await freshDesk();
+  const t = await freshAgentService();
   const model = spyOn(run, "begin").mockRejectedValue(new Error("no model"));
   try {
     seedLiveTurns(t, turns);
-    await tick(t.desk, true);
-    const count = await countReads(() => tick(t.desk, false));
+    await tick(t.agentService, true);
+    const count = await countReads(() => tick(t.agentService, false));
     return {
       decoded: count.decoded,
       rows: count.statements.reduce((n, s) => n + s.rows, 0),
     };
   } finally {
     model.mockRestore();
-    t.desk.db.close();
+    t.agentService.db.close();
   }
 };
 

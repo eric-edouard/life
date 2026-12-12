@@ -13,7 +13,7 @@ import type { Agent } from "../contract";
 import { codexAppRuntime } from "./codex-app-runtime";
 
 // Life's Codex runtime on the real `codex app-server` (skipped where it isn't installed), hermetic: its own Codex home,
-// a local fake model speaking the Responses API, and a made-up MCP server as the agent's door. Proves the send guard's
+// a local fake model speaking the Responses API, and a made-up MCP server as the agent's agent tool server. Proves the send guard's
 // hook runs on MCP calls and the invalid-call stop ends a turn, on Codex itself.
 
 const codex = Bun.which("codex");
@@ -41,7 +41,7 @@ const mcp = createMcpHandler(() => {
   );
   return server;
 });
-const door = Bun.serve({
+const agentToolConnection = Bun.serve({
   fetch: (req) => mcp.fetch(req),
   hostname: "127.0.0.1",
   port: 0,
@@ -96,7 +96,7 @@ const model = Bun.serve({
 });
 afterAll(() => {
   model.stop(true);
-  door.stop(true);
+  agentToolConnection.stop(true);
 });
 
 /** The cached wrapper receives only made-up per-run settings, then replaces itself with the real Codex. */
@@ -113,7 +113,10 @@ exec "$LIFE_TEST_CODEX" "$@" -c 'model_provider="fake"' -c 'model="made-up"' -c 
 );
 
 const agent: Agent = {
-  door: { key: "made-up-key", url: `http://127.0.0.1:${door.port}/mcp` },
+  agentToolConnection: {
+    key: "made-up-key",
+    url: `http://127.0.0.1:${agentToolConnection.port}/mcp`,
+  },
   effort: null,
   folder: dir,
   id: "agt_0123456789ab",

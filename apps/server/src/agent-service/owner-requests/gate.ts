@@ -23,7 +23,7 @@ import {
   deliveryOf,
   recordDelivered,
 } from "../../memory/owner-requests/owner-request-delivery";
-import { decisionInstructionsOf } from "../../memory/owner-requests/owner-request-problems";
+import { requestInstructionsOf } from "../../memory/owner-requests/owner-request-problems";
 import { readSubmittedRequestEventsSinceSeq } from "../../memory/owner-requests/owner-request-store";
 import type { SubmittedRequestForOwner } from "../../memory/owner-requests/submitted-request-events";
 import { DELIVERED_NOTE_MAX } from "../../memory/owner-requests/submitted-request-events";
@@ -278,7 +278,7 @@ export function replyAtOf(
 }
 
 /** A card as the gate reads it: what his phone shows of it. */
-export interface GateDecision {
+export interface RequestGateResult {
   ask?: string;
   context: string;
   deadline: string;
@@ -292,7 +292,7 @@ export interface GateDecision {
 
 /** The five readings of `card` now, with what he is doing (`state`), or null when the call failed or took over 5 seconds. */
 export async function readGate(
-  card: GateDecision,
+  card: RequestGateResult,
   instructions: readonly Instruction[],
   waiting: number,
   state: string
@@ -341,7 +341,7 @@ export async function readGate(
   }
 }
 
-/** The event a card sent back wakes its agent with: the card's id only; the agent reads the gate's note at its door. */
+/** The event a card sent back wakes its agent with: the card's id only; the agent reads the gate's note at its agent tool server. */
 export const SENT_BACK = "decision.sent_back";
 /** The turns whose cards follow what he just did (his answer, his question, his ask): never gated. */
 const FOLLOW_UP_CAUSES = new Set(["answer", MAIN_QUESTION, MAIN_ASK]);
@@ -381,7 +381,7 @@ const sentBackKeyOf = (
 ) => JSON.stringify([subject ?? null, subject === undefined, assignment]);
 
 /** The card as his phone shows it. */
-const gateCardOf = (d: SubmittedRequestForOwner): GateDecision => ({
+const gateCardOf = (d: SubmittedRequestForOwner): RequestGateResult => ({
   ask: d.ask,
   context: d.context,
   deadline: d.deadline,
@@ -492,15 +492,18 @@ const sentBackKeysOf = (
 };
 
 /**
- * The gate's step of the desk's tick: queues any newly sent-back card into its agent's queue (`SENT_BACK`, facts only),
+ * The gate's step of the agent service's tick: queues any newly sent-back card into its agent's queue (`SENT_BACK`, facts only),
  * then gives each agent's card not gated yet (`deliveryOf` pending) its verdict, one `delivered` line
  * (`recordDelivered`); a follow-up to what he just did is delivered unread. A hold ends by itself at its time
  * (`deliveryOf`). Every pending card at once, each call within 5 seconds, his moment read once: a burst is gated in
  * one tick, never let through by `PENDING_FOR`. The cards are the tick's (`tickCardsOf`), never the whole fold.
  */
-export async function gateDecisions(desk: AgentService, now = clock()) {
-  const cards = tickCardsOf(desk.db, now);
-  queueSentBacks(desk, cards);
+export async function checkPendingOwnerRequests(
+  agentService: AgentService,
+  now = clock()
+) {
+  const cards = tickCardsOf(agentService.db, now);
+  queueSentBacks(agentService, cards);
   const { all, owners } = cards;
   const pending = all.filter(
     (d) => d.state === "open" && deliveryOf(d, now).state === "pending"
@@ -511,8 +514,8 @@ export async function gateDecisions(desk: AgentService, now = clock()) {
   const waiting = all.filter(
     (d) => d.state === "open" && deliveryOf(d, now).state === "delivered"
   ).length;
-  const sentBackKeys = sentBackKeysOf(desk.db, cards, pending, now);
-  const followUps = followUpsOf(desk.db, pending, owners);
+  const sentBackKeys = sentBackKeysOf(agentService.db, cards, pending, now);
+  const followUps = followUpsOf(agentService.db, pending, owners);
   const moment = await ownerMomentNow(now);
   // ponytail: one call per pending card at once; a burst of hundreds would want a pool.
   await Promise.all(
@@ -561,7 +564,7 @@ async function gateCard(
     recordDelivered(d.id, { rules: ["follow-up"], verdict: "deliver" });
     return;
   }
-  const instructions = decisionInstructionsOf({
+  const instructions = requestInstructionsOf({
     draft: d.draft,
     matter: d.matter,
     project: d.project,

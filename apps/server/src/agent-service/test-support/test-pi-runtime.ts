@@ -9,7 +9,7 @@ import { compactionOf, piRowOf } from "../runtimes/pi/pi-runtime";
 import { fakePiProvider } from "./fake-pi-provider";
 
 // The pi runtime over a real pi (the pinned one, run as the helper runs it) and a made-up provider that answers by the
-// prompt's words: `[hang]` streams nothing until aborted, `[sep]` an answer holding U+2028, anything else "hello". One case per rule the desk leans on.
+// prompt's words: `[hang]` streams nothing until aborted, `[sep]` an answer holding U+2028, anything else "hello". One case per rule the agent service leans on.
 
 export function setupPiRuntime() {
   /** Where pi compacts on the made-up model's window: the window less its reserve. */
@@ -48,7 +48,10 @@ export function setupPiRuntime() {
     provider: provider.providerOf(routingOf(["host/fp8"])),
   });
   const agent: Agent = {
-    door: { key: "door-key", url: `http://127.0.0.1:${provider.port}/door` },
+    agentToolConnection: {
+      key: "door-key",
+      url: `http://127.0.0.1:${provider.port}/door`,
+    },
     effort: null,
     folder: dir,
     id: "agt_made",

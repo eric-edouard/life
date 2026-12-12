@@ -7,17 +7,17 @@
     },
     "log": {
       "engine": "codex",
-      "input": 8898,
+      "input": 8900,
       "model": "gpt-6.3-astra",
       "ok": true,
       "output": 10,
       "prompt": "decision-self-check.v2",
-      "run": "prompt-case-4d8de0c5-e729-4de7-b509-a2daa6f36258"
+      "run": "prompt-case-84c28168-05fc-4fee-9de3-9f69463b97d5"
     },
     "output": {
       "askNow": false
     },
-    "run": "prompt-case-4d8de0c5-e729-4de7-b509-a2daa6f36258",
+    "run": "prompt-case-84c28168-05fc-4fee-9de3-9f69463b97d5",
     "system": "Here is the card as he will see it. Nothing is asked yet.\nPush: Renew passport / Book the appointment?\nCard: Renew passport\nBook the appointment?\nThe appointment is available.\nAnswers: [Book it] [Later] [No] [Tell the agent…]\nBefore any card, read it as Avery will, on Avery's phone, with nothing else open, and ask: is this the clearest, lightest way to put it to Avery? 0. First check you can't do it yourself: ask only what is Avery's (outward, spending, only Avery can). 1. Only what truly needs Avery: never a reminder of something Avery knows, a fact to confirm, or something already past (a call, a meeting, a date gone). 2. Checked first: read everything your tools reach that bears on it (the thread to its newest message, the mail, the chat, Avery's payments); never hand Avery what you left unchecked, and never write what you did not check: a fact no tool reaches that decides the card is the question itself, asked plainly. 3. What, why, and what each answer does, in plain words a stranger would understand. 4. No ids, refs, jargon or names of agents and roles: Avery sees that Life works on it, never how. 5. Options Avery can tap without reading anything else, each saying what it does (\"Send it\", \"Close it\").\nAsk it as it is: call `submit_request_for_owner` again with the same card and `previewed: \"fabricated-preview\"`. Better put another way: change it and call again, and you see it again."
   },
   {
@@ -33,12 +33,12 @@
       "ok": true,
       "output": 10,
       "prompt": "decision-self-check.v2",
-      "run": "prompt-case-173f248d-41e9-42a0-8228-9382d7ed509f"
+      "run": "prompt-case-906f491c-2f1d-4b21-b4cf-31194487f4d3"
     },
     "output": {
       "askOwner": true
     },
-    "run": "prompt-case-173f248d-41e9-42a0-8228-9382d7ed509f",
+    "run": "prompt-case-906f491c-2f1d-4b21-b4cf-31194487f4d3",
     "system": "Here is the card as he will see it. Nothing is asked yet.\nPush: Renew passport / Book the appointment?\nCard: Renew passport\nBook the appointment?\nThe appointment is available.\nAnswers: [Book it] [Later] [No] [Tell the agent…]\nBefore any card, read it as Avery will, on Avery's phone, with nothing else open, and ask: is this the clearest, lightest way to put it to Avery? 0. First check you can't do it yourself: ask only what is Avery's (outward, spending, only Avery can). 1. Only what truly needs Avery: never a reminder of something Avery knows, a fact to confirm, or something already past (a call, a meeting, a date gone). 2. Checked first: read everything your tools reach that bears on it (the thread to its newest message, the mail, the chat, Avery's payments); never hand Avery what you left unchecked, and never write what you did not check: a fact no tool reaches that decides the card is the question itself, asked plainly. 3. What, why, and what each answer does, in plain words a stranger would understand. 4. No ids, refs, jargon or names of agents and roles: Avery sees that Life works on it, never how. 5. Options Avery can tap without reading anything else, each saying what it does (\"Send it\", \"Close it\").\nAsk it as it is: call `submit_request_for_owner` again with the same card and `previewed: \"fabricated-preview\"`. Better put another way: change it and call again, and you see it again."
   }
 ]

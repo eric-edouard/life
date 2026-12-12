@@ -462,7 +462,7 @@ test("with the to-do list off, the connector offers no Reminders tool", async ()
 });
 
 // Regression case paired-agent-card-previewed: a paired agent's card was asked at once, with no preview, no self-check
-// and no check of his own mail to its recipients, while a desk agent's was previewed (his word of 22 Nov 2026).
+// and no check of his own mail to its recipients, while a registered agent's was previewed (his word of 22 Nov 2026).
 test("a paired agent's card is previewed before it is asked; only he answers it, through answer_request_for_owner; the agent is told by its own event, another agent is not", async () => {
   rmSync(DECISIONS, { force: true });
   const call = async (name: string, args: object, over = {}) =>
@@ -640,7 +640,7 @@ test("save_owner_words_to_memory keeps his words verbatim, marked, the question 
   });
 });
 
-test("ask_life refuses an agent's token before anything reaches the desk", async () => {
+test("ask_life refuses an agent's token before anything reaches the agent service", async () => {
   const { json } = await rpc(await token({}), "tools/call", {
     arguments: { words: "Hello" },
     name: "ask_life",

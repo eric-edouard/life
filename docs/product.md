@@ -188,4 +188,4 @@ A completed Ask Life reply rereads settings even when it is a replay. Forget dis
 
 Before a rule closes matching open matters, the phone asks for destructive confirmation. This includes Do nothing defaults and restored rules. Removing items or named values from structured settings asks before Save.
 
-Turning Desk, Backup or Connector off pauses the service and keeps its configuration. Turning it back on restores the same settings and connector origin. Open at login follows the next successful status read without restarting the app.
+Turning Agent service, Backup or Connector off pauses the service and keeps its configuration. Turning it back on restores the same settings and connector origin. Open at login follows the next successful status read without restarting the app.

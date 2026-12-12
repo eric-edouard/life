@@ -9,7 +9,7 @@ import { setupOversight } from "../test-support/test-oversight";
 
 // #2749: a re-point moves its agent off a matter; the watch its worker set there is cleared once the move commits.
 
-const { desk, folder, applied } = setupOversight();
+const { agentService, folder, applied } = setupOversight();
 afterAll(() => rmSync(MATTER_LOG, { force: true }));
 
 const watchOf = (id: string) =>
@@ -29,7 +29,7 @@ test("desk-re-point-clears-left-watch: a re-point clears the previous matter's w
     primary: { at: now, ref: "msg:whatsapp|open-e749" },
     projects: [],
   });
-  const agent = register(desk, {
+  const agent = register(agentService, {
     brief: "Test brief: the roofer's quote",
     folder,
     matter: left,

@@ -13,7 +13,7 @@ import { isPricedOn } from "../../core/prices";
 import { spendOfTurn } from "../../memory/runs/spends";
 import type { Usage } from "./contract";
 
-// The in-turn spending stop's side on a plan's runtimes (Claude, Codex), run in the desk's process, never pi's (whose
+// The in-turn spending stop's side on a plan's runtimes (Claude, Codex), run in the agent service's process, never pi's (whose
 // extension loads `spending-in-turn.ts` alone): a running turn's price, and Codex's mark of a turn past its stop.
 
 /** Codex turns past their spending stop, a file `<turn id>` holding its line each: the guard hook refuses their calls (`send-guard-hook.ts`). */
@@ -23,7 +23,7 @@ export const SPENDING_STOPS_DIR = join(
   "spending-stops"
 );
 
-/** Marks Codex turn `turnId` past its stop with `line`, the guard hook then refusing its calls but the door's; marks over a day old are swept. */
+/** Marks Codex turn `turnId` past its stop with `line`, the guard hook then refusing its calls but the agent tool server's; marks over a day old are swept. */
 export function markTurnStopped(
   turnId: string,
   line: string,

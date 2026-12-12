@@ -12,7 +12,7 @@ const spread = (list: RequestForOwner[]) => {
 };
 
 /** `bun life memory decisions`: the count by kind and by what rides, then every row, in his inbox's order (`inboxOrderOf`). */
-export function decisionsText(list: RequestForOwner[]) {
+export function ownerRequestsText(list: RequestForOwner[]) {
   const groups = Map.groupBy(list, (c) => c.group);
   return [
     `${list.length} checks: ${[...groups].map(([g, l]) => `${l.length} ${g}`).join(", ") || "none"}.`,

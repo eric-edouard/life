@@ -9,7 +9,7 @@ import { query } from "@anthropic-ai/claude-agent-sdk";
 import { errorOf, fromModel } from "../../../core/log-line";
 import { isOwnLife, WINDOWS } from "../../../core/platform";
 import { readProgram } from "../../../core/proc";
-import { isDeskInHisClaudeApp } from "../../../core/settings";
+import { isUsingOwnerClaudeLogin } from "../../../core/settings";
 import type { Runtime, Update, Usage } from "../contract";
 import { invalidCallsOf } from "../invalid-calls";
 import { providerPause } from "../provider-pause";
@@ -350,7 +350,7 @@ const openOf =
       throw new Error(blocked);
     }
     const ref = resume ?? randomUUID();
-    const spending = inTurnSpendingStop(a.door);
+    const spending = inTurnSpendingStop(a.agentToolConnection);
     let inForce = "";
     const turns = turnSlot<ActiveTurn>(a, isAsk, pause);
     const options = await readClaudeQueryOptions(a, {
@@ -516,9 +516,9 @@ const claudeSessionRow = (isOwn: boolean): SessionRow => ({
   block: () => readClaudeBlock(readProgram("claude")),
   canCompact: true,
   continueOnMac: isOwn && !WINDOWS ? continueInClaudeApp : undefined,
-  // His app opens the link only when it sees the desk's sessions; else no link, as pi's.
+  // His app opens the link only when it sees the agent service's sessions; else no link, as pi's.
   link: (ref) =>
-    isDeskInHisClaudeApp() ? `claude://claude.ai/epitaxy/local_${ref}` : "",
+    isUsingOwnerClaudeLogin() ? `claude://claude.ai/epitaxy/local_${ref}` : "",
   listInApp: isOwn && !WINDOWS ? listInClaudeApp : undefined,
   readExchanges: readClaudeExchanges,
   readSessionFolder: readClaudeSessionFolder,

@@ -277,64 +277,68 @@ test("voice-zones-routes-thin: declared production voice zones form an acyclic o
   );
 });
 
-// 8 Dec 2026 audit: every read of the desk's store lives in its zone, `agent-service-reads/`, beside the schema it depends on; host,
+// 8 Dec 2026 audit: every read of the agent service's store lives in its zone, `agent-service-reads/`, beside the schema it depends on; host,
 // events and scripts call its readers. Every write is the store's (`agent-service/store/`, through `writing`); the one other is the
-// restore's staged copy (`rehomeRestoredDeskNotes`), never the live store. Only a store step or the schema changes a table.
-const DESK_TABLES = [
+// restore's staged copy (`rehomeRestoredAgentServiceNotes`), never the live store. Only a store step or the schema changes a table.
+const AGENT_SERVICE_TABLES = [
   ...SCHEMA.matchAll(/create table if not exists (?<table>\w+) \(/giu),
 ].map((m: RegExpMatchArray): string => m.groups?.table ?? "");
-const DESK_TABLE = `(?:${DESK_TABLES.join("|")})\\b`;
-const DESK_SQL = new RegExp(
-  `\\b(?:from|join|into|update)\\s+${DESK_TABLE}`,
+const AGENT_SERVICE_TABLE = `(?:${AGENT_SERVICE_TABLES.join("|")})\\b`;
+const AGENT_SERVICE_SQL = new RegExp(
+  `\\b(?:from|join|into|update)\\s+${AGENT_SERVICE_TABLE}`,
   "iu"
 );
 const STRING_LITERAL =
   /`(?:[^`\\]|\\.)*`|"(?:[^"\\\n]|\\.)*"|'(?:[^'\\\n]|\\.)*'/gu;
-const DESK_WRITE_SQL = new RegExp(
-  `\\b(?:insert\\s+(?:or\\s+\\w+\\s+)?into|replace\\s+into|update|delete\\s+from)\\s+${DESK_TABLE}`,
+const AGENT_SERVICE_WRITE_SQL = new RegExp(
+  `\\b(?:insert\\s+(?:or\\s+\\w+\\s+)?into|replace\\s+into|update|delete\\s+from)\\s+${AGENT_SERVICE_TABLE}`,
   "iu"
 );
-const DESK_DDL = new RegExp(
-  `\\b(?:create\\s+table(?:\\s+if\\s+not\\s+exists)?|alter\\s+table|drop\\s+table(?:\\s+if\\s+exists)?)\\s+${DESK_TABLE}|\\bcreate\\s+(?:unique\\s+)?index\\s+(?:if\\s+not\\s+exists\\s+)?\\w+\\s+on\\s+${DESK_TABLE}`,
+const AGENT_SERVICE_DDL = new RegExp(
+  `\\b(?:create\\s+table(?:\\s+if\\s+not\\s+exists)?|alter\\s+table|drop\\s+table(?:\\s+if\\s+exists)?)\\s+${AGENT_SERVICE_TABLE}|\\bcreate\\s+(?:unique\\s+)?index\\s+(?:if\\s+not\\s+exists\\s+)?\\w+\\s+on\\s+${AGENT_SERVICE_TABLE}`,
   "iu"
 );
-const DESK_DB_WRITE = /\bdb\.(?:run|exec)\(/u;
+const AGENT_SERVICE_DB_WRITE = /\bdb\.(?:run|exec)\(/u;
 const QUERY_ONLY = "query_only";
 const QUERY_ONLY_FILE =
   "apps/server/src/agent-service/store/agent-service-writes.ts";
-const DESK_STORE_OR_SUPPORT =
+const AGENT_SERVICE_STORE_OR_SUPPORT =
   /^apps\/server\/src\/agent-service\/(?:store|test-support)\//u;
-const DESK_READ_ZONE =
+const AGENT_SERVICE_READ_ZONE =
   /^apps\/server\/src\/(?:agent-service|agent-service-reads)\//u;
-const DESK_DDL_FILES = new Set([
+const AGENT_SERVICE_DDL_FILES = new Set([
   "apps/server/src/agent-service-reads/agent-service-schema.ts",
   "apps/server/src/agent-service/store/store-step.ts",
 ]);
 const RESTORE_COPY = "apps/server/src/agent-service-reads/store-copies.ts";
 const RESTORE_WRITER =
-  /export function rehomeRestoredDeskNotes\([\s\S]*?\n\}\n/u;
+  /export function rehomeRestoredAgentServiceNotes\([\s\S]*?\n\}\n/u;
 
 const literalsOf = (text: string): string[] => text.match(STRING_LITERAL) ?? [];
 const hasLiteral = (text: string, sql: RegExp): boolean =>
   literalsOf(text).some((s: string): boolean => sql.test(s));
 
-/** Whether file `f` writes the desk store where it may not: outside `agent-service/store/`, the restore's one writer aside. */
+/** Whether file `f` writes the agent service store where it may not: outside `agent-service/store/`, the restore's one writer aside. */
 const isStrayWrite = (f: string, text: string): boolean =>
-  !DESK_STORE_OR_SUPPORT.test(f) &&
+  !AGENT_SERVICE_STORE_OR_SUPPORT.test(f) &&
   (hasLiteral(
     f === RESTORE_COPY ? text.replace(RESTORE_WRITER, "") : text,
-    DESK_WRITE_SQL
+    AGENT_SERVICE_WRITE_SQL
   ) ||
     (f.startsWith("apps/server/src/agent-service/") &&
-      DESK_DB_WRITE.test(text)));
+      AGENT_SERVICE_DB_WRITE.test(text)));
 
-/** What file `f` holds that breaks the desk store's ownership: a write, DDL, `query_only` or a read where it may not. */
-const deskSqlBreaksOf = (f: string, text: string): string[] =>
+/** What file `f` holds that breaks the agent service store's ownership: a write, DDL, `query_only` or a read where it may not. */
+const agentServiceSqlBreaksOf = (f: string, text: string): string[] =>
   [
     isStrayWrite(f, text) && "write",
-    !DESK_DDL_FILES.has(f) && hasLiteral(text, DESK_DDL) && "ddl",
+    !AGENT_SERVICE_DDL_FILES.has(f) &&
+      hasLiteral(text, AGENT_SERVICE_DDL) &&
+      "ddl",
     f !== QUERY_ONLY_FILE && text.includes(QUERY_ONLY) && "query_only",
-    !DESK_READ_ZONE.test(f) && hasLiteral(text, DESK_SQL) && "read",
+    !AGENT_SERVICE_READ_ZONE.test(f) &&
+      hasLiteral(text, AGENT_SERVICE_SQL) &&
+      "read",
   ].flatMap((b: string | false): string[] =>
     b === false ? [] : [`${f}: ${b}`]
   );
@@ -384,24 +388,24 @@ const FIXTURES: [string, string][] = [
 ];
 
 // The store's writers are transitions named by what happens (`claimTurn`, `closeOpenAssignment`), never a row operation.
-const DESK_STORE_DIR = "apps/server/src/agent-service/store/";
+const AGENT_SERVICE_STORE_DIR = "apps/server/src/agent-service/store/";
 const ROW_EXPORT = /export (?:async )?(?:const|function) (?<name>\w+Rows?)\b/gu;
 const rowWritersOf = (files: [string, string][]): string[] =>
   files.flatMap(([f, text]: [string, string]): string[] =>
-    f.startsWith(DESK_STORE_DIR)
+    f.startsWith(AGENT_SERVICE_STORE_DIR)
       ? [...text.matchAll(ROW_EXPORT)].map((m) => `${f}: ${m.groups?.name}`)
       : []
   );
 
-describe("the desk store's SQL", () => {
-  it("case desk-store-sql-ownership: desk SQL outside its zones is refused: a write outside agent-service/store/, DDL outside a step, query_only outside agent-service-writes.ts, a read outside agent-service/ and agent-service-reads/", async () => {
+describe("the agent service store's SQL", () => {
+  it("case desk-store-sql-ownership: agent service SQL outside its zones is refused: a write outside agent-service/store/, DDL outside a step, query_only outside agent-service-writes.ts, a read outside agent-service/ and agent-service-reads/", async () => {
     expect([
-      DESK_TABLES.includes("thread_entry"),
-      DESK_TABLES.includes("t"),
+      AGENT_SERVICE_TABLES.includes("thread_entry"),
+      AGENT_SERVICE_TABLES.includes("t"),
     ]).toStrictEqual([true, false]);
     expect(
       FIXTURES.flatMap(([f, text]: [string, string]): string[] =>
-        deskSqlBreaksOf(f, text)
+        agentServiceSqlBreaksOf(f, text)
       )
     ).toStrictEqual([
       "apps/server/src/host/x.ts: write",
@@ -418,21 +422,30 @@ describe("the desk store's SQL", () => {
     ]);
     expect(
       (await codeNow()).flatMap(([f, text]: [string, string]): string[] =>
-        deskSqlBreaksOf(f, text)
+        agentServiceSqlBreaksOf(f, text)
       )
     ).toStrictEqual([]);
   });
   it("case desk-store-transitions: the store exports transitions, never a row writer", async () => {
     expect(
       rowWritersOf([
-        [`${DESK_STORE_DIR}x.ts`, "export function closeAssignmentRow() {}"],
-        [`${DESK_STORE_DIR}x.ts`, "export const closeTurnRows = () => 1;"],
-        [`${DESK_STORE_DIR}x.ts`, "export function closeOpenAssignment() {}"],
+        [
+          `${AGENT_SERVICE_STORE_DIR}x.ts`,
+          "export function closeAssignmentRow() {}",
+        ],
+        [
+          `${AGENT_SERVICE_STORE_DIR}x.ts`,
+          "export const closeTurnRows = () => 1;",
+        ],
+        [
+          `${AGENT_SERVICE_STORE_DIR}x.ts`,
+          "export function closeOpenAssignment() {}",
+        ],
         ["apps/server/src/host/x.ts", "export function readRow() {}"],
       ])
     ).toStrictEqual([
-      `${DESK_STORE_DIR}x.ts: closeAssignmentRow`,
-      `${DESK_STORE_DIR}x.ts: closeTurnRows`,
+      `${AGENT_SERVICE_STORE_DIR}x.ts: closeAssignmentRow`,
+      `${AGENT_SERVICE_STORE_DIR}x.ts: closeTurnRows`,
     ]);
     expect(rowWritersOf(await codeNow())).toStrictEqual([]);
   });

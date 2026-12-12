@@ -70,7 +70,7 @@ import {
 } from "./matter-steps";
 
 // The one matter book (`matterBookOf`): the indexed matter log (`readUnmergedMatters`) read through the records
-// as they stand (`matter-steps.ts`), for every `readMatterBook` reader (the desk, decisions, situations, icons, thread
+// as they stand (`matter-steps.ts`), for every `readMatterBook` reader (the agent service, decisions, situations, icons, thread
 // views). The steps he owes that no matter holds are his owner steps (`ownerStepsOf`), read beside it, never in it.
 
 /** A matter in the book (`matterBookOf`): its steps as the records read now (`MatterReading`) and its stored line. */
@@ -287,7 +287,7 @@ export const liveMatterBook = (records: MatterRecords, today: string) =>
     matterOverridesNow(clock())
   );
 
-/** Each matter's move gate by id (`matterGateOf`), for `decisions.ts` and `matter-list.ts` (one gate, no split-brain). */
+/** Each matter's move gate by id (`matterGateOf`), for `owner-request-model.ts` and `matter-list.ts` (one gate, no split-brain). */
 export function matterGatesOf(
   matters: readonly GateMatter[],
   now: Date,

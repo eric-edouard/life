@@ -4,7 +4,7 @@ import { DAY } from "../../core/clock";
 import { refusalKindOf } from "../../core/refused";
 import { answerSubmittedRequest } from "./answer-submitted-request";
 import { STALE_DECISION } from "./owner-request-version";
-import { requestDecision } from "./submit-owner-request";
+import { submitOwnerRequest } from "./submit-owner-request";
 import { DECISIONS } from "./submitted-request-events";
 
 // The answer entry (`answerSubmittedRequest`) checks the card's version his answer names against the card as shown,
@@ -12,8 +12,8 @@ import { DECISIONS } from "./submitted-request-events";
 
 const NOW = new Date("2026-11-18T09:00:00.000Z");
 
-const askCard = () =>
-  requestDecision(
+const submitRequestForOwner = () =>
+  submitOwnerRequest(
     "planner",
     {
       context: "A made-up reason to ask.",
@@ -43,7 +43,7 @@ beforeEach(() => {
 afterEach(() => setSystemTime());
 
 test("answer-entry-refuses-moved-card: a version that is not the shown card's is refused before anything is written", async () => {
-  const { id } = await askCard();
+  const { id } = await submitRequestForOwner();
   const before = readFileSync(DECISIONS, "utf8");
   expect(
     await refusalOf(
@@ -71,7 +71,7 @@ test("answer-entry-refuses-moved-card: a version that is not the shown card's is
 });
 
 test("answer-refusal-kind-typed: a card no longer open is refused with its kind, its words as before", async () => {
-  const { id } = await askCard();
+  const { id } = await submitRequestForOwner();
   await answerSubmittedRequest(id, ["yes"], undefined, { now: NOW });
   const again = await refusalOf(
     answerSubmittedRequest(id, ["wait"], undefined, { now: NOW })

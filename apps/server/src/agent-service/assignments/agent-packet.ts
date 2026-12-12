@@ -45,11 +45,11 @@ import {
 import { caretakerBriefOf } from "./role-agents";
 
 // What a fresh session of a registered agent starts from (`read_agent_turn_context`) and what every one of its sessions must always
-// hold (`rulesOf`): its brief, then the door's contract.
+// hold (`rulesOf`): its brief, then the agent tool contract.
 
 /**
- * What every session of a registered agent is told after its brief (the desk spec, 5.4; `prompts/desk-brief.v4.md`): the
- * door's contract, his one gate (what waits on his yes), Life's voice for its cards, where it may write and how it
+ * What every session of a registered agent is told after its brief (the agent service spec, 5.4; `prompts/desk-brief.v5.md`): the
+ * agent tool contract, his one gate (what waits on his yes), Life's voice for its cards, where it may write and how it
  * waits; on his own Life, the send guard (`send-guard.ts`) and the repos it may post to itself; while he connected Apify
  * (his word of 22 Nov 2026), how to use it.
  */
@@ -61,7 +61,7 @@ function contractOf(id: string, isOwn: boolean) {
     ...(!isOwn && isSecondLifeReading() ? ["secondLifeReading"] : []),
     ...(apifyToken() ? ["apify"] : []),
   ];
-  return briefText("desk-brief.v4", on, {
+  return briefText("desk-brief.v5", on, {
     id,
     lifeVoice: lifeVoice(),
     recipientRule: RECIPIENT_RULE,
@@ -76,13 +76,13 @@ const BLOCK_GUIDE = Object.entries(BLOCKS)
   .join(", ");
 
 /**
- * The main session's brief (`prompts/main-session.v3.md`): what it is, how it answers and acts, read at each call so his
+ * The main session's brief (`prompts/main-session.v4.md`): what it is, how it answers and acts, read at each call so his
  * name stays current. His words come in each message after it. Its `answerFirst` (`prompts/answer-first.v2.md`) is how
  * an answer opens; regression (4 Dec 2026): asked who his usual taxi was, the answer drafted the card first, then
  * retold the draft at length instead of naming her.
  */
 export const readMainBrief = () =>
-  briefText("main-session.v3", [], {
+  briefText("main-session.v4", [], {
     answerFirst: briefText("answer-first.v2"),
     blockGuide: BLOCK_GUIDE,
     designHelper: JSON.stringify({
@@ -97,7 +97,7 @@ export const readMainBrief = () =>
     recipientRule: RECIPIENT_RULE,
   });
 
-/** What every session of `a` must always hold, its brief (main session's `readMainBrief`, a caretaker's read fresh via `caretakerBriefOf`, else `a.brief`) then the door's contract (workers & caretaker): every desk runtime pins it natively as standing instructions; `read_agent_turn_context` still includes it for sessions opened outside the desk (`apps/claude-plugin/hooks/life.ts`). */
+/** What every session of `a` must always hold, its brief (main session's `readMainBrief`, a caretaker's read fresh via `caretakerBriefOf`, else `a.brief`) then the agent tool contract (workers & caretaker): every agent service runtime pins it natively as standing instructions; `read_agent_turn_context` still includes it for sessions opened outside the agent service (`apps/claude-plugin/hooks/life.ts`). */
 export const rulesOf = (
   a: Pick<AgentRow, "brief" | "id" | "role">,
   isOwn: boolean
@@ -165,17 +165,17 @@ const saidLineOf = (
 /**
  * `read_agent_turn_context`: what a fresh session starts from: its one matter as read now (`oneMatter`: where it stands, its goal and
  * next step, its steps so far); then each of its projects' context (`projectContextOf`), the brief, the
- * contract, its notes, its agent wait, its queued events (facts only) and its open decision. When it starts turn `turn`'s
+ * contract, its notes, its agent wait, its queued events (facts only) and its open request. When it starts turn `turn`'s
  * fresh session, that turn is handed every step of the matter this one read holds (`handStepsTo`). The brief and the contract (`rulesOf`) are left out when its runtime pins them.
  */
 export async function readAgentTurnContext(
-  desk: AgentService,
+  agentService: AgentService,
   s: AssignmentRow,
   isOwn: boolean,
   turn?: number,
   selectedEvents?: readonly Pick<EventRow, "name" | "payload">[]
 ) {
-  const { db } = desk;
+  const { db } = agentService;
   const a = agentOf(db, s.agent_id);
   if (!a) {
     return "";
@@ -216,18 +216,18 @@ export async function readAgentTurnContext(
           `The other work under the same project, read-only (never their sessions):\n${asDataOf("other_work", others.join("\n"))}`,
         ]
       : []),
-    // Every desk runtime pins `rulesOf` natively (`turn !== undefined`); keep it in `read_agent_turn_context` (`turn === undefined`)
-    // for sessions opened outside the desk (`apps/claude-plugin/hooks/life.ts`).
+    // Every agent service runtime pins `rulesOf` natively (`turn !== undefined`); keep it in `read_agent_turn_context` (`turn === undefined`)
+    // for sessions opened outside the agent service (`apps/claude-plugin/hooks/life.ts`).
     ...(turn === undefined ? [rulesOf(a, isOwn)] : []),
     firstTurnOf(a, s).trim(),
     `Your notes:\n${notes ? asDataOf("notes", notes) : "(none yet)"}`,
     ...(held
       ? [
-          `Your wait${held.isDefault ? " (the default: the desk set it, replace it with set_assignment_wake_conditions)" : ""}: ${JSON.stringify({ events: held.events, reason: held.reason, until: held.until })}`,
+          `Your wait${held.isDefault ? " (the default: the agent service set it, replace it with set_assignment_wake_conditions)" : ""}: ${JSON.stringify({ events: held.events, reason: held.reason, until: held.until })}`,
         ]
       : []),
     `Events waiting:\n${eventsDataOf(queued)[0] ?? "(none)"}`,
-    `Your open decisions: ${pending.map((d) => d.id).join(", ") || "none"}`,
+    `Your pending requests for the owner: ${pending.map((d) => d.id).join(", ") || "none"}`,
     ...marks,
   ].join("\n\n");
 }

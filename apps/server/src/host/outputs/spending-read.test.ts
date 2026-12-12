@@ -1,4 +1,4 @@
-import { afterAll, expect, spyOn, test } from "bun:test";
+import { afterAll, expect, test as it, spyOn } from "bun:test";
 import { rmSync } from "node:fs";
 import { join } from "node:path";
 import { writeJson } from "../../core/files";
@@ -18,10 +18,12 @@ afterAll(() => {
 });
 const sum = { billedUsd: 0, calls: 1, equivalentUsd: 0, tokens: 0 };
 
-test("read_model_spending: a past month's days as held, billed and equivalent apart by provider and kind, today live, unsettled Voice work counted, the top matters by tokens and id, a pi turn billed apart", async () => {
+it("read_model_spending: a past month's days as held, billed and equivalent apart by provider and kind, today live, unsettled Voice work counted, the top matters by tokens and id, a pi turn billed apart", async () => {
   const book = await import("../../memory/matters/matters");
   const who = await import("../../memory/people/read-people");
-  const desk = await import("../../agent-service-reads/agent-service-read");
+  const agentService = await import(
+    "../../agent-service-reads/agent-service-read"
+  );
   const spending = await import("./spending");
   writeJson(join(DIR, "2020-02-01.json"), {
     byKind: [
@@ -93,39 +95,38 @@ test("read_model_spending: a past month's days as held, billed and equivalent ap
     ],
     unsettled: 0,
   });
-  const read = spyOn(desk, "readAgentServiceStore").mockReturnValue({
+  const read = spyOn(agentService, "readAgentServiceStore").mockReturnValue({
     state: "ok",
-    value: {
-      matters: [["asg_000000000001", "matter_000000000001"]],
-      turns: [
-        {
-          agent_id: "agt_000000000001",
-          assignment_id: "asg_000000000001",
-          // Priced on its own day: a day the price table holds (the desk read is mocked).
-          ended_at: "2026-11-10T10:00:00.000Z",
-          model: "claude:opus",
-          runtime: "claude",
-          search_usd: null,
-          tokens_cached: 0,
-          tokens_in: 400_000,
-          tokens_out: 100_000,
-        },
-        {
-          agent_id: "agt_000000000001",
-          assignment_id: "asg_000000000001",
-          // A turn on pi: billed by OpenRouter, apart from the plans' equivalent.
-          cost_usd: 0.01,
-          ended_at: "2026-11-10T11:00:00.000Z",
-          model: "pi:flash",
-          runtime: "pi",
-          // Its searches: billed apart from its models, in the agent's billed.
-          search_usd: 0.002,
-          tokens_cached: 0,
-          tokens_in: 900,
-          tokens_out: 100,
-        },
-      ],
-    },
+    value: [
+      {
+        agent_id: "agt_000000000001",
+        assignment_id: "asg_000000000001",
+        matter_id: "matter_000000000001",
+        // Priced on its own day: a day the price table holds (the agent service read is mocked).
+        ended_at: "2026-11-10T10:00:00.000Z",
+        model: "claude:opus",
+        runtime: "claude",
+        search_usd: null,
+        tokens_cached: 0,
+        tokens_in: 400_000,
+        tokens_out: 100_000,
+      },
+      {
+        agent_id: "agt_000000000001",
+        assignment_id: "asg_000000000001",
+        matter_id: "matter_000000000001",
+        // A turn on pi: billed by OpenRouter, apart from the plans' equivalent.
+        cost_usd: 0.01,
+        ended_at: "2026-11-10T11:00:00.000Z",
+        model: "pi:flash",
+        runtime: "pi",
+        // Its searches: billed apart from its models, in the agent's billed.
+        search_usd: 0.002,
+        tokens_cached: 0,
+        tokens_in: 900,
+        tokens_out: 100,
+      },
+    ],
   } as never);
   const matters = spyOn(book, "readMatterBook").mockResolvedValue([
     {

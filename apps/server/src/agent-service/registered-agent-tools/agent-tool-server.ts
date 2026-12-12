@@ -4,11 +4,12 @@ import {
   parseGuardBody,
   parseSpend,
 } from "../../../../claude-plugin/agent-tool-wire";
+import { agentSessionReferences } from "../../agent-service-reads/agent-reads";
 import { agentOf } from "../../agent-service-reads/agent-service-read";
 import { clock, MIN } from "../../core/clock";
 import { same } from "../../core/secret";
 import {
-  DOOR_PORT,
+  AGENT_TOOL_PORT,
   MAIN_SESSION_PATH,
   text,
 } from "../../host/connector/connector-http";
@@ -36,12 +37,12 @@ import {
 import type { AgentService } from "../store/agent-service-writes";
 import { readsServerOf, registeredAgentToolServer } from "./agent-tool-mcp";
 
-// The door (the desk spec, 5.2): the desk's HTTP server for its registered agents, on loopback only, at `/mcp/<agt_…>`
-// (its MCP tools in `agent-tool-mcp.ts`). An agent is known by its key alone, `HMAC(deskKey, its id)` (`session-tool-credentials.ts`):
-// derived, given to the sessions the desk starts in the runtime's environment, and to the Life plugin, for a session of
-// the agent he opens himself, in that session's door file (`writeSessionToolCredentialFile`). Its other path is the main session's
+// The agent tool server (the agent service spec, 5.2): the agent service's HTTP server for its registered agents, on loopback only, at `/mcp/<agt_…>`
+// (its MCP tools in `agent-tool-mcp.ts`). An agent is known by its key alone, `HMAC(agentServiceKey, its id)` (`session-tool-credentials.ts`):
+// derived, given to the sessions the agent service starts in the runtime's environment, and to the Life plugin, for a session of
+// the agent he opens himself, in that session's session credential file (`writeSessionToolCredentialFile`). Its other path is the main session's
 // (`MAIN_SESSION_PATH`, `main-session.ts`), for the connector, by the local key. It is the one MCP bridge of the
-// sessions the desk starts: their door and the connector's reads (`READS_SERVER`), on every runtime alike.
+// sessions the agent service starts: their agent tool server and the connector's reads (`READS_SERVER`), on every runtime alike.
 
 const BEARER = /^Bearer /;
 
@@ -68,7 +69,7 @@ const admissionOf = () => {
  * Stop, his reaction to an entry, or his presence (the session kept open): `{done}` and why not.
  */
 async function mainSessionFetch(
-  desk: AgentService,
+  agentService: AgentService,
   req: Request,
   server?: Bun.Server<undefined>
 ) {
@@ -90,11 +91,11 @@ async function mainSessionFetch(
       why =
         ask.data.key === undefined
           ? STOP_NEEDS_KEY
-          : await stopMainSession(desk, ask.data.key);
+          : await stopMainSession(agentService, ask.data.key);
     } else if (react) {
-      why = reactToEntry(desk, react.entry, react.with);
+      why = reactToEntry(agentService, react.entry, react.with);
     } else {
-      why = await keepMainSession(desk);
+      why = await keepMainSession(agentService);
     }
     return Response.json({ done: (why ?? "") === "", why });
   }
@@ -114,8 +115,12 @@ async function mainSessionFetch(
         // His words in a matter's conversation go to its worker, never to the main session's reading; with none, an ask about it.
         answer:
           matter && words
-            ? await tellMatter(desk, { ...ask.data, matter, words }, say)
-            : await askMainSession(desk, ask.data, say),
+            ? await tellMatter(
+                agentService,
+                { ...ask.data, matter, words },
+                say
+              )
+            : await askMainSession(agentService, ask.data, say),
         kind: "answer",
       });
       try {
@@ -130,22 +135,28 @@ async function mainSessionFetch(
   });
 }
 
-/** A request's JSON body parsed by the door's wire (`parse`), or none (no JSON, or not its shape). */
+/** A request's JSON body parsed by the agent tool server's wire (`parse`), or none (no JSON, or not its shape). */
 const bodyOf = async <T>(
   req: Request,
   parse: (v: unknown) => T | undefined
 ): Promise<T | undefined> => parse(await req.json().catch(() => undefined));
 
 /** `POST /spending/<agt_…>`: the spending stop's answer for agent `id`'s running turn, `{ usd }` billed so far. */
-async function spendingFetch(desk: AgentService, id: string, req: Request) {
+async function spendingFetch(
+  agentService: AgentService,
+  id: string,
+  req: Request
+) {
   const spend = await bodyOf(req, parseSpend);
   return spend === undefined
     ? text("not a spend", 400)
-    : Response.json({ stop: await spendingStopInTurn(desk, id, spend.usd) });
+    : Response.json({
+        stop: await spendingStopInTurn(agentService, id, spend.usd),
+      });
 }
 
 /**
- * The door's requests, each with that agent's key as a bearer (else 401, the same for an unknown agent and a wrong key):
+ * The agent tool server's requests, each with that agent's key as a bearer (else 401, the same for an unknown agent and a wrong key):
  * `/mcp/<agt_…>`, its tools (`agent-tool-mcp.ts`); `/reads/<agt_…>`, the connector's reads and its shared writes' tool pages
  * (`readsServerOf`: no tool that writes is registered), on his own Life and a frozen copy only (`isReadingThisLife`); `POST /guard/<agt_…>`, the send guard's answer for one tool call (`{ refusal }`, null when
  * it may run); `POST /spending/<agt_…>`, `{ usd }` its running turn was billed so far, the spending stop's answer
@@ -153,7 +164,7 @@ async function spendingFetch(desk: AgentService, id: string, req: Request) {
  * local key (`mainSessionFetch`). 404 for any other path: none answers without a key.
  */
 export function agentToolRequestHandler(
-  desk: AgentService,
+  agentService: AgentService,
   readFacts = guardFacts
 ) {
   const paths: Record<string, (req: Request, id: string) => Promise<Response>> =
@@ -167,21 +178,26 @@ export function agentToolRequestHandler(
             });
       },
       mcp: (req, id) =>
-        servedOnce(registeredAgentToolServer(desk, id), req, "door", {
-          agent: id,
-        }),
+        servedOnce(
+          registeredAgentToolServer(agentService, id),
+          req,
+          "registered-agent-tools",
+          {
+            agent: id,
+          }
+        ),
       reads: (req, id) =>
         isReadingThisLife()
-          ? servedOnce(readsServerOf(desk, id), req, `reads:${id}`, {
+          ? servedOnce(readsServerOf(agentService, id), req, `reads:${id}`, {
               readsFor: id,
             })
           : Promise.resolve(text("not found", 404)),
-      spending: (req, id) => spendingFetch(desk, id, req),
+      spending: (req, id) => spendingFetch(agentService, id, req),
     };
   return async (req: Request, server?: Bun.Server<undefined>) => {
     const url = new URL(req.url);
     if (url.pathname === MAIN_SESSION_PATH) {
-      return await mainSessionFetch(desk, req, server);
+      return await mainSessionFetch(agentService, req, server);
     }
     const [, path, id] = DOOR_PATH.exec(url.pathname) ?? [];
     const serve = path && paths[path];
@@ -189,7 +205,7 @@ export function agentToolRequestHandler(
       return text("not found", 404);
     }
     const given = req.headers.get("authorization")?.replace(BEARER, "") ?? "";
-    if (!(agentOf(desk.db, id) && same(given, keyOf(id)))) {
+    if (!(agentOf(agentService.db, id) && same(given, keyOf(id)))) {
       return text("unauthorized", 401);
     }
     return await serve(req, id);
@@ -229,25 +245,21 @@ async function servedOnce(
   return new Response(body, res);
 }
 
-/** Writes the door file of every session the desk recorded (`writeSessionToolCredentialFile`): those it started before they existed too. */
-export function writeSessionToolCredentials(desk: AgentService) {
-  for (const s of desk.db
-    .query<{ agent_id: string; ref: string }, []>(
-      "select agent_id, ref from session union select id, session from agent where session is not null"
-    )
-    .all()) {
-    writeSessionToolCredentialFile(s.agent_id, s.ref);
+/** Writes the session credential file of every session the agent service recorded (`writeSessionToolCredentialFile`): those it started before they existed too. */
+export function writeSessionToolCredentials(agentService: AgentService) {
+  for (const s of agentSessionReferences(agentService.db)) {
+    writeSessionToolCredentialFile(s.agentId, s.ref);
   }
 }
 
-/** Serves the door on loopback (`DOOR_PORT`), its sessions' door files written first (`writeSessionToolCredentials`). */
-export function startAgentToolServer(desk: AgentService) {
-  writeSessionToolCredentials(desk);
+/** Serves the agent tool server on loopback (`AGENT_TOOL_PORT`), its sessions' agent tool server files written first (`writeSessionToolCredentials`). */
+export function startAgentToolServer(agentService: AgentService) {
+  writeSessionToolCredentials(agentService);
   Bun.serve({
     development: false,
-    fetch: agentToolRequestHandler(desk),
+    fetch: agentToolRequestHandler(agentService),
     hostname: "127.0.0.1",
     maxRequestBodySize: 256 * 1024,
-    port: DOOR_PORT,
+    port: AGENT_TOOL_PORT,
   });
 }

@@ -17,7 +17,7 @@ import { answerSubmittedRequest } from "./answer-submitted-request";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as draftSendParts from "./draft-send-parts";
 import { notSentOf } from "./owner-request-after-answer";
-import { requestDecision } from "./submit-owner-request";
+import { submitOwnerRequest } from "./submit-owner-request";
 import type { SubmittedRequestForOwner } from "./submitted-request-events";
 import { DECISIONS } from "./submitted-request-events";
 import { lapsedBetween, settledBetween } from "./submitted-request-state";
@@ -59,14 +59,14 @@ beforeEach(() => rmSync(DECISIONS, { force: true }));
 afterEach(() => setSystemTime());
 
 test("a decision is open until its deadline, then lapsed for its asker alone", async () => {
-  const { id } = await requestDecision("planner", ask(), NOW);
+  const { id } = await submitOwnerRequest("planner", ask(), NOW);
   expect(id).toMatch(DECISION_ID);
   expect(stateOf(id)).toBe("open");
   expect(stateOf(id, later(2 * DAY))).toBe("open");
 });
 
 test("the first answer stands; a second is refused", async () => {
-  const { id } = await requestDecision("planner", ask(), NOW);
+  const { id } = await submitOwnerRequest("planner", ask(), NOW);
   await answerSubmittedRequest(id, ["yes"], undefined, { now: later(HOUR) });
   await expect(
     answerSubmittedRequest(id, ["wait"], undefined, { now: later(2 * HOUR) })
@@ -77,7 +77,7 @@ test("the first answer stands; a second is refused", async () => {
 });
 
 test("an answer is option ids, or none with his words; an unknown option is refused", async () => {
-  const { id } = await requestDecision("planner", ask(), NOW);
+  const { id } = await submitOwnerRequest("planner", ask(), NOW);
   await expect(
     answerSubmittedRequest(id, ["maybe"], undefined, { now: NOW })
   ).rejects.toThrow("maybe");
@@ -89,15 +89,19 @@ test("an answer is option ids, or none with his words; an unknown option is refu
 });
 
 test("only its asker or his own word withdraws a decision, while it is open", async () => {
-  const { id } = await requestDecision("planner", ask(), NOW);
+  const { id } = await submitOwnerRequest("planner", ask(), NOW);
   await expect(
-    requestDecision("other", { why: "done", withdraw: id }, NOW)
+    submitOwnerRequest("other", { why: "done", withdraw: id }, NOW)
   ).rejects.toThrow("another agent");
-  await requestDecision("planner", { why: "Kit cancelled", withdraw: id }, NOW);
+  await submitOwnerRequest(
+    "planner",
+    { why: "Kit cancelled", withdraw: id },
+    NOW
+  );
   expect(stateOf(id)).toBe("withdrawn");
   // His own word closes another asker's card: "close the cards whose deadline passed" (case parity-close-expired-cards).
-  const { id: stale } = await requestDecision("planner", ask(), NOW);
-  await requestDecision(
+  const { id: stale } = await submitOwnerRequest("planner", ask(), NOW);
+  await submitOwnerRequest(
     OWNER_ASKER,
     { why: "Its deadline passed", withdraw: stale },
     NOW
@@ -115,7 +119,7 @@ test("only its asker or his own word withdraws a decision, while it is open", as
 test("a request is one card: one-line title and question, a draft only with its sending option outgoing, never outgoing on silence", async () => {
   const refused = (over: object, why: string) =>
     expect(
-      requestDecision("planner", ask(over), NOW, readChat)
+      submitOwnerRequest("planner", ask(over), NOW, readChat)
     ).rejects.toThrow(why);
   await refused({ title: "x".repeat(81) }, "title");
   await refused({ title: "Fix\nthe boiler" }, "one line");
@@ -149,7 +153,7 @@ test("a request is one card: one-line title and question, a draft only with its 
     },
     "never takes an `outgoing` option"
   );
-  await requestDecision(
+  await submitOwnerRequest(
     "planner",
     ask({
       draft,
@@ -168,7 +172,7 @@ test("a request is one card: one-line title and question, a draft only with its 
   });
   // A chat Life can't name is refused when asked, never at send time.
   await expect(
-    requestDecision(
+    submitOwnerRequest(
       "planner",
       ask({
         draft,
@@ -190,7 +194,7 @@ test("a draft whose bridge is off is still asked: his to copy, with no outgoing 
   const send = { id: "send", label: "Send it", outgoing: true as const };
   const wait = { id: "wait", label: "Not now" };
   await expect(
-    requestDecision(
+    submitOwnerRequest(
       "planner",
       ask({ draft, options: [send, wait] }),
       NOW,
@@ -199,7 +203,7 @@ test("a draft whose bridge is off is still asked: his to copy, with no outgoing 
   ).rejects.toThrow(
     "Life can't send into Kit Moreau now (the whatsapp bridge isn't on this Mac): the draft is his to copy"
   );
-  const { id } = await requestDecision(
+  const { id } = await submitOwnerRequest(
     "planner",
     ask({
       draft,
@@ -220,7 +224,7 @@ test("a draft whose bridge is off is still asked: his to copy, with no outgoing 
 
 /** A card whose draft Life resolved to a made-up chat, its sending option first. */
 const draftCard = () =>
-  requestDecision(
+  submitOwnerRequest(
     "planner",
     ask({
       draft,
@@ -427,7 +431,7 @@ test("a not-sent outcome voids its answer: the card is open again, only his next
 });
 
 test("a not-sent that found a message carries it to the card: wrote, else null", async () => {
-  const { id } = await requestDecision(
+  const { id } = await submitOwnerRequest(
     "planner",
     ask({
       draft,
@@ -457,7 +461,7 @@ test("a not-sent that found a message carries it to the card: wrote, else null",
 });
 
 test("a lapse whose answer a late not-sent voided settles when it was voided, so a poll past the deadline sees it; never retryable is kept", async () => {
-  const { id } = await requestDecision(
+  const { id } = await submitOwnerRequest(
     "planner",
     ask({
       deadline: later(HOUR + 30_000).toISOString(),
@@ -490,7 +494,7 @@ test("a lapse whose answer a late not-sent voided settles when it was voided, so
 });
 
 test("an answer's key is kept on its line", async () => {
-  const { id } = await requestDecision("planner", ask(), NOW);
+  const { id } = await submitOwnerRequest("planner", ask(), NOW);
   await answerSubmittedRequest(id, ["yes"], undefined, {
     answerKey: "tap-7",
     now: NOW,
@@ -520,7 +524,7 @@ test("a send that never ended (a crash) is told as such a minute past its path's
 
 test("a request is checked: deadline 1 hour to 14 days ahead, stored in UTC, options its ids, a step only of an open matter", async () => {
   const refused = (over: object) =>
-    expect(requestDecision("planner", ask(over), NOW)).rejects.toThrow(
+    expect(submitOwnerRequest("planner", ask(over), NOW)).rejects.toThrow(
       "Not done"
     );
   await refused({ deadline: later(30 * 60_000).toISOString() });
@@ -528,9 +532,9 @@ test("a request is checked: deadline 1 hour to 14 days ahead, stored in UTC, opt
   await refused({ onSilence: "maybe" });
   await refused({ options: [{ id: "yes", label: "Yes" }] });
   await refused({ subject: "obs_000000000001" });
-  await requestDecision("planner", ask({ subject: "project:boiler" }), NOW);
+  await submitOwnerRequest("planner", ask({ subject: "project:boiler" }), NOW);
   const offset = { deadline: "2026-11-19T16:00:00.000+07:00", onSilence: null };
-  await requestDecision("planner", ask(offset), NOW);
+  await submitOwnerRequest("planner", ask(offset), NOW);
   // A deadline with an offset is stored in UTC, so deadlines sort as strings.
   expect(agentQuestionsNow(NOW).map((d) => d.deadline)).toContain(
     "2026-11-19T09:00:00.000Z"
@@ -550,13 +554,17 @@ test("a matter's id as the subject rides on its newest step", async () => {
     },
   ] as never);
   try {
-    await requestDecision(
+    await submitOwnerRequest(
       "planner",
       ask({ subject: "matter_aaaaaaaaaaaa" }),
       NOW
     );
     await expect(
-      requestDecision("planner", ask({ subject: "matter_bbbbbbbbbbbb" }), NOW)
+      submitOwnerRequest(
+        "planner",
+        ask({ subject: "matter_bbbbbbbbbbbb" }),
+        NOW
+      )
     ).rejects.toThrow("no open matter is or holds");
     expect(agentQuestionsNow(NOW)[0]?.subject).toBe("obs_000000000002");
   } finally {
@@ -570,12 +578,12 @@ test("earlier versions' lines in the file are skipped: the old decisions page's,
     DECISIONS,
     `${JSON.stringify({ at: NOW.toISOString(), data: {}, decision: "daily-1", schemaVersion: 1, step: "asked" })}\n${JSON.stringify({ ...ask(), asker: "planner", at: NOW.toISOString(), id: "dec_00000000000a", kind: "asked", recommended: ["yes"], schemaVersion: 2, why: "Cheapest." })}\n`
   );
-  const { id } = await requestDecision("planner", ask(), NOW);
+  const { id } = await submitOwnerRequest("planner", ask(), NOW);
   expect(agentQuestionsNow(NOW).map((d) => d.id)).toEqual([id]);
 });
 
 test("settled in a half-open window: an answer at a window's end comes in the next, once", async () => {
-  const { id } = await requestDecision("planner", ask(), NOW);
+  const { id } = await submitOwnerRequest("planner", ask(), NOW);
   await answerSubmittedRequest(id, ["yes"], undefined, { now: later(HOUR) });
   const all = agentQuestionsNow(later(2 * HOUR));
   expect(settledBetween(all, NOW, later(HOUR))).toEqual([]);
@@ -610,7 +618,7 @@ const withMatter = async <T>(
   // The made-up steps a card links open nothing here: whether its links open is `find-refs.test.ts`'s.
   const refs = spyOn(
     await import("../reads/find-refs"),
-    "decisionRefsProblemOf"
+    "readRequestRefsProblem"
   ).mockResolvedValue(undefined);
   try {
     return await run();
@@ -627,11 +635,12 @@ const endsAsk = (over = {}) =>
     ...over,
   });
 
+const submitEndRequest = (over = {}) =>
+  withMatter(() => submitOwnerRequest("planner", endsAsk(over), NOW));
+
 test("an `ends` option is checked when asked: on an open step or matter, never outgoing, never on silence", async () => {
   const refused = (over: object, why: string) =>
-    expect(
-      withMatter(() => requestDecision("planner", endsAsk(over), NOW))
-    ).rejects.toThrow(why);
+    expect(submitEndRequest(over)).rejects.toThrow(why);
   await refused({ subject: undefined }, "needs a `subject` on an open matter");
   await refused({ subject: "project:boiler" }, "on an open matter");
   await refused({ subject: "matter_aaaaaaaaaaaa" }, "not the matter's id");
@@ -649,18 +658,12 @@ test("an `ends` option is checked when asked: on an open step or matter, never o
     "never both"
   );
   const matter = { ...DONE, ends: "matter" };
-  await withMatter(() =>
-    requestDecision(
-      "planner",
-      endsAsk({
-        context: "[The boiler](life:obs_000000000001) is mended.",
-        options: [matter, { id: "no", label: "No" }],
-        subject: "matter_aaaaaaaaaaaa",
-      }),
-      NOW
-    )
-  );
-  await withMatter(() => requestDecision("planner", endsAsk(), NOW));
+  await submitEndRequest({
+    context: "[The boiler](life:obs_000000000001) is mended.",
+    options: [matter, { id: "no", label: "No" }],
+    subject: "matter_aaaaaaaaaaaa",
+  });
+  await submitEndRequest();
   expect(agentQuestionsNow(NOW).map((d) => d.options[0]?.ends)).toEqual([
     "matter",
     "step",
@@ -684,7 +687,7 @@ test("close-each-open-step: a done option ending a whole matter must link each o
   const close = (context: string, icon?: string) =>
     withMatter(
       () =>
-        requestDecision(
+        submitOwnerRequest(
           "planner",
           endsAsk({
             context,
@@ -716,10 +719,9 @@ test("his pick of an `ends` option alone ends it once; with his words, a second 
     ended.push(d.id);
     return Promise.resolve();
   };
-  const card = () =>
-    withMatter(() => requestDecision("planner", endsAsk(), NOW));
-  const first = await card();
-  // A session (or the desk) has no `end`: refused, nothing written.
+
+  const first = await submitEndRequest();
+  // A session (or the agent service) has no `end`: refused, nothing written.
   await expect(
     answerSubmittedRequest(first.id, ["done"], undefined, { now: later(HOUR) })
   ).rejects.toThrow("only on his own answer");
@@ -740,13 +742,13 @@ test("his pick of an `ends` option alone ends it once; with his words, a second 
     })
   ).rejects.toThrow("answered");
   expect(ended).toEqual([first.id]);
-  const second = await card();
+  const second = await submitEndRequest();
   await answerSubmittedRequest(second.id, ["done"], "Only half of it", {
     end,
     now: later(HOUR),
     via: "connector",
   });
-  const third = await card();
+  const third = await submitEndRequest();
   await expect(
     answerSubmittedRequest(third.id, ["done", "later"], undefined, {
       end,
@@ -763,9 +765,7 @@ test("his pick of an `ends` option alone ends it once; with his words, a second 
 });
 
 test("the asker hears of an end once its outcome is in: a failure carries its error; one that never ended is told so past its limit", async () => {
-  const { id } = await withMatter(() =>
-    requestDecision("planner", endsAsk(), NOW)
-  );
+  const { id } = await submitEndRequest();
   await answerSubmittedRequest(id, ["done"], undefined, {
     end: () => Promise.reject(notDone("the list app is off.")),
     now: later(HOUR),
@@ -780,9 +780,7 @@ test("the asker hears of an end once its outcome is in: a failure carries its er
     }),
   ]);
   rmSync(DECISIONS, { force: true });
-  const hung = await withMatter(() =>
-    requestDecision("planner", endsAsk(), NOW)
-  );
+  const hung = await submitEndRequest();
   const never = answerSubmittedRequest(hung.id, ["done"], undefined, {
     end: () => new Promise(() => undefined),
     now: later(HOUR),

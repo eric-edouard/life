@@ -65,7 +65,7 @@ export interface DeletionCopy {
 }
 
 /**
- * The thread's reads, which memory cannot make (the desk's store), given by the host's door: the entries holding what
+ * The thread's reads, which memory cannot make (the agent service's store), given by the host's door: the entries holding what
  * goes (`holding`), and the words of one entry he still sees (`entryWords`), none when it is not there.
  */
 export interface DeletionThreadReads {
@@ -82,7 +82,7 @@ export type ShownDerivedReader = (
   units: readonly Unit[]
 ) => Promise<{ id: string; units: string[] }[]>;
 
-/** Host-layer reads memory cannot make itself (personal add-on derived files, search worker, desk thread). */
+/** Host-layer reads memory cannot make itself (personal add-on derived files, search worker, agent service thread). */
 export interface DeletionHostReads {
   addOnShownDerivedOf: ShownDerivedReader;
   searchAbout?: (words: string) => Promise<string>;
@@ -598,7 +598,7 @@ export async function deleteFromMemory(ask: unknown, host: DeletionHostReads) {
         kind: "deleted",
         oldHashes: plan.oldHashes,
         // An instruction line or a thread entry holding the words goes whole, applied at read (`instructionsFor`,
-        // `readThread`); the desk blanks the entry on its tick, and the instructions' file is never rewritten.
+        // `readThread`); the agent service blanks the entry on its tick, and the instructions' file is never rewritten.
         refs: refsToWrite,
         // His words could quote what he deleted: the record keeps their digest, never them.
         said: digest("sha256", request.said, 16),

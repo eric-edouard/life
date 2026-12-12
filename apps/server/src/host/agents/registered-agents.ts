@@ -1,16 +1,16 @@
 import type {
+  AgentServiceRead,
   AssignmentRow,
-  DeskRead,
 } from "../../agent-service-reads/agent-service-read";
 import {
   assignmentOf,
   assignmentOfOwnerRequest,
-  decisionOwnersOf,
   heldByAgents,
   openAssignments,
   readAgentServiceStore,
   readAutomaticAssignmentsSince,
   reportLinesSince,
+  requestOwnersOf,
   standingAgents,
 } from "../../agent-service-reads/agent-service-read";
 import type { TurnTokens } from "../../agent-service-reads/agent-service-turn-reads";
@@ -38,7 +38,7 @@ import {
   readMatterBook,
   readMatterBookAndRecords,
 } from "../../memory/matters/matters";
-import { decisionsHearingOf } from "../../memory/owner-requests/draft-contest";
+import { ownerRequestsHearingOf } from "../../memory/owner-requests/draft-contest";
 import { agentQuestionsNow } from "../../memory/owner-requests/submitted-requests";
 import {
   lastExchangeAtOf,
@@ -55,7 +55,7 @@ import { hasMessageKeys } from "../../records/registered-agent";
 import { matterRowsNowOf } from "../matters/matter-rows";
 import { readOpenRequests } from "../owner-requests/inbox";
 import type { Health } from "./agent-health";
-import { deskHealthOf, STANDING_ROLES } from "./agent-health";
+import { agentServiceHealthOf, STANDING_ROLES } from "./agent-health";
 import { healthRowsOf, peopleRowsOf } from "./agent-service-health";
 import type { AgentNow, AgentRead } from "./agents-now";
 import { agentsNow, agentsOnMatter } from "./agents-now";
@@ -63,7 +63,7 @@ import { readIsLifePluginOn } from "./claude-app-listing";
 
 // "What are my agents doing?": every registered agent as read now, as one typed answer (`readRegisteredAgents`) that
 // the connector (`read_registered_agents`), the nightly report and his apps (through the connector) share; and the Agents
-// parts the matter and area reads show. Reads only; the desk off or its store unreadable is said, never thrown.
+// parts the matter and area reads show. Reads only; the agent service off or its store unreadable is said, never thrown.
 
 /**
  * One line of what will wake an agent (`wakesOnOf`), beside its deadline (`wait.until`): `kind` is `message` (a message,
@@ -100,7 +100,7 @@ interface ListenLine {
   words?: string;
 }
 
-/** His answer to the agent's open decision, or its deadline (always set). */
+/** His answer to the agent's open request, or its deadline (always set). */
 interface AnswerLine {
   deadline: string;
   decision: string;
@@ -233,28 +233,28 @@ export function wakesOnOf(
   ];
 }
 
-/** The open cards and the cards they merged (`decisionsHearingOf`), whose agents wait on them too: the cards whose owners `withWakesOn` needs. */
+/** The open cards and the cards they merged (`ownerRequestsHearingOf`), whose agents wait on them too: the cards whose owners `withWakesOn` needs. */
 const openCardsHeardOf = (decisions: ReturnType<typeof agentQuestionsNow>) =>
   decisions
     .filter((d) => d.state === "open")
-    .flatMap((d) => decisionsHearingOf(d, decisions));
+    .flatMap((d) => ownerRequestsHearingOf(d, decisions));
 
 /** `agents` without what only `wakesOn` is made of, with it: its lines while it waits, none otherwise (running, stopped, ended). `people` is read once by the caller; the wide net is only for an agent whose matter is found (`hasMatter`, as `netsOf` decides). */
 function withWakesOn(
   {
     agents,
     owners,
-  }: { agents: AgentRead[]; owners: ReturnType<typeof decisionOwnersOf> },
+  }: { agents: AgentRead[]; owners: ReturnType<typeof requestOwnersOf> },
   people: People,
   hasMatter: (matterId: string | null) => boolean,
   decisions: ReturnType<typeof agentQuestionsNow>
 ) {
   return agents.map(({ assignment, chatsSeen, filters, ...a }) => {
-    // Its open cards: the one its assignment owns now (`decisionOwnersOf`), whoever asked it, and any that merged one of its.
+    // Its open cards: the one its assignment owns now (`requestOwnersOf`), whoever asked it, and any that merged one of its.
     const open = decisions.filter(
       (x) =>
         x.state === "open" &&
-        decisionsHearingOf(x, decisions).some(
+        ownerRequestsHearingOf(x, decisions).some(
           (c) => owners[c.id]?.assignment === assignment
         )
     );
@@ -287,12 +287,12 @@ export type RegisteredAgent = Omit<
 };
 
 /**
- * Every registered agent worth showing (`agentsNow`), whether the desk is on and readable, and whether its helper runs.
+ * Every registered agent worth showing (`agentsNow`), whether the agent service is on and readable, and whether its helper runs.
  */
 export interface RegisteredAgents {
   agents: RegisteredAgent[];
-  desk: DeskRead<unknown>["state"];
-  /** The desk's own health (`deskHealthOf`): on, its helper, the main session and the caretaker standing, the Life plugin. */
+  desk: AgentServiceRead<unknown>["state"];
+  /** The agent service's own health (`agentServiceHealthOf`): on, its helper, the main session and the caretaker standing, the Life plugin. */
   health: Health;
   helper: "running" | "not running";
   /** Why its store could not be read. */
@@ -313,7 +313,7 @@ export async function readRegisteredAgents(
   const read = readAgentServiceStore(
     (db) => ({
       agents: agentsNow(db, now.getTime(), true),
-      owners: decisionOwnersOf(db, openDecisions),
+      owners: requestOwnersOf(db, openDecisions),
     }),
     { agents: [], owners: {} }
   );
@@ -322,7 +322,11 @@ export async function readRegisteredAgents(
     return {
       agents: [],
       desk: read.state,
-      health: deskHealthOf({ desk: read.state, helper, missingRoles: [] }),
+      health: agentServiceHealthOf({
+        desk: read.state,
+        helper,
+        missingRoles: [],
+      }),
       helper,
       ...(read.state === "unreadable" ? { why: read.why } : {}),
     };
@@ -350,7 +354,7 @@ export async function readRegisteredAgents(
       };
     }),
     desk: "ok",
-    health: deskHealthOf({
+    health: agentServiceHealthOf({
       desk: "ok",
       helper,
       isPluginOn: agents.some(
@@ -405,18 +409,18 @@ export const agentLine = (a: Parameters<typeof partsOf>[0]) => {
   return `${name} · ${detail}`;
 };
 
-/** The Agents part of a matter's read: the agents on matter `matter`, active first; none while the desk is off or unreadable. */
+/** The Agents part of a matter's read: the agents on matter `matter`, active first; none while the agent service is off or unreadable. */
 export function readAgentsOnMatter(matter: string, people: People) {
   const decisions = agentQuestionsNow();
   const openDecisions = openCardsHeardOf(decisions);
   const read = readAgentServiceStore(
     (db) => ({
       agents: agentsOnMatter(db, matter, clock().getTime(), true),
-      owners: decisionOwnersOf(db, openDecisions),
+      owners: requestOwnersOf(db, openDecisions),
     }),
     null
   );
-  // The matter is the one read, found: an agent on it has its wide net. The chosen matter stays the desk's.
+  // The matter is the one read, found: an agent on it has its wide net. The chosen matter stays the agent service's.
   return read.state === "ok" && read.value
     ? withWakesOn(read.value, people, (id) => id !== null, decisions).map(
         ({ matterId: _, ...a }) => a
@@ -424,7 +428,7 @@ export function readAgentsOnMatter(matter: string, people: People) {
     : [];
 }
 
-/** The active agent holding a matter, by its id (`matter_work`, else an open assignment's `matter_id`), for `read_matters`: the desk read once with a `stamp`. */
+/** The active agent holding a matter, by its id (`matter_work`, else an open assignment's `matter_id`), for `read_matters`: the agent service read once with a `stamp`. */
 export function readActiveAgentOf() {
   const read = readAgentServiceStore(
     (db) => [
@@ -471,18 +475,18 @@ export function tokenRowsOf(
 /**
  * The nightly report's Agents section: one row per registered agent, then the report lines posted since `since` (the
  * last report), each with its day, then the automatic matter assignments (`automaticAssignmentReportRowsOf`), the tokens of the agents' turns since then
- * (`tokenRowsOf`), and the desk health rows (`healthRowsOf`: oddities, agent coverage, the number of matters that need
+ * (`tokenRowsOf`), and the agent service health rows (`healthRowsOf`: oddities, agent coverage, the number of matters that need
  * him, with last night's). Off: none; unreadable: one row saying so. The matter book and the records are read once
- * for all of them; `needsYou` is the number, for the night's `run.end` (undefined while the desk is not readable).
+ * for all of them; `needsYou` is the number, for the night's `run.end` (undefined while the agent service is not readable).
  */
 export async function readAgentSection(since: string, lastNeedsYou?: number) {
-  // The desk first: off, nothing is read; unreadable, one row says so.
-  const desk = readAgentServiceStore((db) => heldByAgents(db), []);
-  if (desk.state !== "ok") {
+  // The agent service first: off, nothing is read; unreadable, one row says so.
+  const agentService = readAgentServiceStore((db) => heldByAgents(db), []);
+  if (agentService.state !== "ok") {
     return {
       needsYou: undefined,
       rows:
-        desk.state === "unreadable"
+        agentService.state === "unreadable"
           ? [{ name: "Agents", relation: "Life couldn’t read agent data" }]
           : [],
     };
@@ -496,7 +500,7 @@ export async function readAgentSection(since: string, lastNeedsYou?: number) {
   const decisions = agentQuestionsNow();
   const r = await readRegisteredAgents(clock(), { book, decisions, people });
   const lines = readAgentServiceStore((db) => reportLinesSince(db, since), []);
-  const tokens = readDeskRows(since, book, decisions);
+  const tokens = readAgentServiceRows(since, book, decisions);
   const health = read
     ? await readHealth(read, people, r, lastNeedsYou)
     : undefined;
@@ -556,7 +560,7 @@ async function readPeopleRows(people: People, since: string) {
   }
 }
 
-/** The desk health rows and the number (`healthRowsOf`) over the book, records and people already read, the holds in the desk's store and his open checks. */
+/** The agent service health rows and the number (`healthRowsOf`) over the book, records and people already read, the holds in the agent service's store and his open checks. */
 async function readHealth(
   read: Awaited<ReturnType<typeof readMatterBookAndRecords>>,
   people: People,
@@ -567,12 +571,14 @@ async function readHealth(
     async () => ({ book: [...read.book], records: read.records }),
     people
   );
-  const desk = readAgentServiceStore(
+  const agentService = readAgentServiceStore(
     (db) => ({ holds: heldByAgents(db), standing: standingAgents(db) }),
     { holds: [], standing: [] }
   );
   const { holds, standing } =
-    desk.state === "ok" ? desk.value : { holds: [], standing: [] };
+    agentService.state === "ok"
+      ? agentService.value
+      : { holds: [], standing: [] };
   const needsYou = matterRowsNowOf(
     matters.map((v) => ({
       id: v.id,
@@ -600,7 +606,7 @@ async function readHealth(
   };
 }
 
-/** The automatic matter assignments since the last report as rows, by assignment: how many started and how many have an answered card, then each that never began, or closed having never asked a card (`everAsked`: a card withdrawn at its end still counts, unlike the door's `hasAsked`), by its matter's name. Pure; every row; none when nothing was handed out. */
+/** The automatic matter assignments since the last report as rows, by assignment: how many started and how many have an answered card, then each that never began, or closed having never asked a card (`everAsked`: a card withdrawn at its end still counts, unlike the agent tool server's `hasAsked`), by its matter's name. Pure; every row; none when nothing was handed out. */
 export function automaticAssignmentReportRowsOf(
   handOuts: readonly Pick<
     AssignmentRow,
@@ -636,8 +642,8 @@ export function automaticAssignmentReportRowsOf(
   ];
 }
 
-/** The nightly's hand-out and token rows since `since`: the desk read once, over the matter book `book` read already. */
-function readDeskRows(
+/** The nightly's hand-out and token rows since `since`: the agent service read once, over the matter book `book` read already. */
+function readAgentServiceRows(
   since: string,
   book: readonly MatterView[],
   all: ReturnType<typeof agentQuestionsNow>

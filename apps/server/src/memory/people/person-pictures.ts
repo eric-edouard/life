@@ -57,7 +57,7 @@ export const pictureIdOf = (bytes: Uint8Array) =>
 /**
  * Each person's pictures, Contacts' first then each source's in the order given, the same picture once per person, each
  * group chat's own picture (a `Picture` with `chat`) by its chat ref, and the files they name. A card goes to its owner
- * (`decisionOwnerOf`), a source's picture to the first of its handles `resolve` places (`who.ts`); a card neither places
+ * (`requestOwnerOf`), a source's picture to the first of its handles `resolve` places (`who.ts`); a card neither places
  * is dropped, a source's picture no handle places is each of its handles' on that source (a handle picture).
  */
 export function personPicturesOf(

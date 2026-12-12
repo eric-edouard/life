@@ -17,20 +17,20 @@ import {
 } from "../../agent-service-reads/agent-service-shape";
 import type { HandedKind } from "../../agent-service-reads/agent-service-turn-reads";
 import { HANDED_KINDS } from "../../agent-service-reads/agent-service-turn-reads";
-import { decisionAssignmentsOf } from "../../agent-service-reads/owner-request-assignment-reads";
+import { requestAssignmentsOf } from "../../agent-service-reads/owner-request-assignment-reads";
 import { clock } from "../../core/clock";
 import type { Embedder } from "../../core/embedder";
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
-import { DESK_STORE } from "../../core/paths";
+import { AGENT_SERVICE_STORE } from "../../core/paths";
 import { openWritable } from "../../core/sqlite";
 import type { EventChannel } from "../../events/event-channels";
 import type { ListenedSource } from "../../events/events";
 import {
   ASK_TOLD,
   COMPLAINT_RECEIVED,
-  decisionAnswerEventMatchOf,
   IMPORT_PAUSED,
+  requestAnswerEventMatchOf,
 } from "../../events/events";
 import { readAskPlace } from "../../memory/ledger/read-ledger";
 import type { SubmittedRequestForOwner } from "../../memory/owner-requests/submitted-request-events";
@@ -38,13 +38,13 @@ import type { LedgerEntry } from "../../records/ledger-entry";
 import type { AgentWait, QuietLine } from "../../records/registered-agent";
 import type { Runtime } from "../runtimes/contract";
 
-// The desk's writes to its store (schema: `agent-service-reads/agent-service-schema.ts`), and its one opener: only the store writes it.
+// The agent service's writes to its store (schema: `agent-service-reads/agent-service-schema.ts`), and its one opener: only the store writes it.
 // The connection `openAgentServiceStore` hands out is query-only (`pragma query_only`): a write anywhere but inside `writing` throws
 // "attempt to write a readonly database", so no caller holds a writable handle.
 
-/** The desk: its store, the runtimes it drives by name, and the message sources it polls (all that are on, unless a test gives its own). */
+/** The agent service: its store, the runtimes it drives by name, and the message sources it polls (all that are on, unless a test gives its own). */
 export interface AgentService {
-  /** The event channels the desk reads; none given: `EVENT_CHANNELS`. */
+  /** The event channels the agent service reads; none given: `EVENT_CHANNELS`. */
   channels?: EventChannel[];
   db: Database;
   /** The wide net's embedder (`close-over-matter-assignments.ts`); none given: voice's (`embedderNow`), null: none. */
@@ -52,6 +52,10 @@ export interface AgentService {
   runtimes: Record<string, Runtime>;
   sources?: ListenedSource[];
 }
+
+/** Group synchronous store calls atomically without lifting query-only protection between writes. */
+export const runAgentServiceTransaction = <T>(db: Database, fn: () => T): T =>
+  db.transaction(fn)();
 
 const writeDepths = new WeakMap<Database, number>();
 
@@ -67,7 +71,7 @@ export const writing = <T>(db: Database, fn: () => T): T => {
   writeDepths.set(db, depth + 1);
   db.run("pragma query_only = 0");
   try {
-    return db.transaction(() => {
+    return runAgentServiceTransaction(db, () => {
       const out = fn();
       if (out instanceof Promise) {
         out.catch((error: unknown) =>
@@ -76,7 +80,7 @@ export const writing = <T>(db: Database, fn: () => T): T => {
         throw new Error("a store write runs synchronously");
       }
       return out;
-    })();
+    });
   } finally {
     writeDepths.set(db, depth);
     if (wasQueryOnly) {
@@ -93,11 +97,11 @@ export const runWrite = (
 ): Changes => writing(db, () => db.run(sql, ...bindings));
 
 /**
- * Opens the desk's store, query-only (`writing` writes it). A store with no table is made from `SCHEMA` and stamped
+ * Opens the agent service's store, query-only (`writing` writes it). A store with no table is made from `SCHEMA` and stamped
  * `STORE_VERSION`; one of an old shape is refused, never migrated here (the helper's store steps run first). Each commit
  * is synced to disk (`synchronous = full`): a card's owner row must survive a crash of the Mac before its card is written.
  */
-export function openAgentServiceStore(path = DESK_STORE) {
+export function openAgentServiceStore(path = AGENT_SERVICE_STORE) {
   mkdirSync(dirname(path), { recursive: true });
   const db = openWritable(path, 5000, { strict: true });
   db.run("pragma synchronous = full");
@@ -127,11 +131,11 @@ export const saveCursor = (db: Database, name: string, value: string | null) =>
         [name, value]
       );
 
-/** The desk's cursor over the ledger for his complaints (`agent-service/caretaker/complaint-intake.ts`): how many lines it has read. */
+/** The agent service's cursor over the ledger for his complaints (`agent-service/caretaker/complaint-intake.ts`): how many lines it has read. */
 export const COMPLAINTS_CURSOR = "complaints";
 
 /**
- * The desk's cursor over the ledger for his spoken and told asks (`agent-service/main-session/spoken-and-told-ask-intake.ts`): how many lines it has read, and
+ * The agent service's cursor over the ledger for his spoken and told asks (`agent-service/main-session/spoken-and-told-ask-intake.ts`): how many lines it has read, and
  * the asks read that still wait for a place (`waiting`), so one that waits never holds the scan.
  */
 const SPOKEN_AND_TOLD_ASKS_CURSOR = "spoken-asks"; // the stored key keeps its old name
@@ -218,7 +222,7 @@ export function markAssignmentDueNow(db: Database, id: string, reason: string) {
 }
 
 /** Records `assignmentId` as the owner of `decisionId` (`decision_owner`). */
-export const recordDecisionOwner = (
+export const recordRequestAssignment = (
   db: Database,
   decisionId: string,
   assignmentId: string
@@ -230,7 +234,7 @@ export const recordDecisionOwner = (
   );
 
 /** Pins a pre-existing or legacy card's owner in `decision_owner` if not already recorded (used by `moveAssignment`). */
-const pinDecisionOwner = (
+const pinRequestAssignment = (
   db: Database,
   decisionId: string,
   assignmentId: string
@@ -241,7 +245,7 @@ const pinDecisionOwner = (
     [decisionId, assignmentId]
   );
 
-/** Marks the desk turn running on assignment `s`, if any, as heard from now, and how it ends (`outcome`) when given: a turn on another assignment of its agent is never touched. */
+/** Marks the agent service turn running on assignment `s`, if any, as heard from now, and how it ends (`outcome`) when given: a turn on another assignment of its agent is never touched. */
 export const markTurnHeard = (
   db: Database,
   s: { agent_id: string; id: string },
@@ -289,12 +293,12 @@ export function queue(
  * Deletes unconsumed/undropped `decision.answered` rows of decision `decisionId` other than `keepEventId` (returning affected
  * `assignment_id`s): shared by `stopWithdrawn` and `pollAnswers`.
  */
-export function deleteStaleDecisionAnswers(
+export function deleteStaleRequestAnswers(
   db: AgentService["db"],
   decisionId: string,
   keepEventId = ""
 ) {
-  const { base, glob } = decisionAnswerEventMatchOf(decisionId);
+  const { base, glob } = requestAnswerEventMatchOf(decisionId);
   return writing(db, () =>
     db
       .query<{ assignment_id: string }, [string, string, string]>(
@@ -306,7 +310,7 @@ export function deleteStaleDecisionAnswers(
 
 const quietLineTurns = new WeakMap<Database, Map<string, Promise<void>>>();
 
-/** Serializes `set_assignment_wake_conditions` and `replace_matter_work_notes` per assignment in submission order across concurrent door calls. */
+/** Serializes `set_assignment_wake_conditions` and `replace_matter_work_notes` per assignment in submission order across concurrent agent tool server calls. */
 export async function inQuietLineOrder<T>(
   db: Database,
   assignmentId: string,
@@ -512,7 +516,7 @@ export function closeOpenAssignment(
 
 /**
  * Moves open assignment `id` to agent `to`, rebinding `matter_work`, with its wait, times, events, notes file and cards: both agents'
- * cards asked before the desk kept owners are pinned to their owners first (`assignmentOfOwnerRequest` over `decisions`), since
+ * cards asked before the agent service kept owners are pinned to their owners first (`assignmentOfOwnerRequest` over `decisions`), since
  * a move changes which assignment is either agent's first. What the old agent's sessions were shown of it is shown
  * again to the new one (`forgetShownSteps`). The agent it leaves is the caller's to end (`endWhenIdle`). In the caller's
  * transaction. The agent it left, or null when nothing moved.
@@ -535,11 +539,11 @@ export function moveAssignment(
   const candidates = decisions.filter(
     (d) => d.agent === from || d.agent === to
   );
-  const owners = decisionAssignmentsOf(db, candidates);
+  const owners = requestAssignmentsOf(db, candidates);
   for (const d of candidates) {
     const owner = owners.get(d.id);
     if (owner) {
-      pinDecisionOwner(db, d.id, owner);
+      pinRequestAssignment(db, d.id, owner);
     }
   }
   runWrite(db, "update assignment set agent_id = ? where id = ?", [to, id]);

@@ -1,22 +1,22 @@
 import { afterEach, expect, spyOn, test } from "bun:test";
 import { rmSync } from "node:fs";
 import { writeJson } from "../../core/files";
-import { DESK_PARKED } from "../../core/paths";
+import { AGENT_SERVICE_PARKED } from "../../core/paths";
 import { setSettings } from "../../core/settings";
-import { deskCard } from "./agent-service-status";
+import { agentServiceCard } from "./agent-service-status";
 
 // A made-up failure of a made-up store step, against a helper started at 10:00.
 
 const SINCE = new Date("2026-12-08T10:00:00.000Z");
 const ERROR = "store step made-up: no such column: made_up";
 const card = (parkedAt: string, now: string) => {
-  writeJson(DESK_PARKED, { at: parkedAt, error: ERROR });
-  return deskCard(Date.parse(now));
+  writeJson(AGENT_SERVICE_PARKED, { at: parkedAt, error: ERROR });
+  return agentServiceCard(Date.parse(now));
 };
 
 afterEach(() => {
   setSettings({ desk: null });
-  rmSync(DESK_PARKED, { force: true });
+  rmSync(AGENT_SERVICE_PARKED, { force: true });
 });
 
 test("store-step-park-reported: a store step that failed since the helper started turns the card red with its error, days later too (#2630); one before does not", async () => {

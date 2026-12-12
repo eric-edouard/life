@@ -32,7 +32,7 @@ import { sendDraft } from "./draft-send";
 import { sendLimitMs } from "./draft-send-parts";
 import { ACT_GRACE, TURN_NEVER_CAME } from "./owner-request-send";
 import { typedRequestOf } from "./request-submission";
-import { requestDecision } from "./submit-owner-request";
+import { submitOwnerRequest } from "./submit-owner-request";
 import type { Answered } from "./submitted-request-events";
 import { DECISIONS, DECISIONS_VERSION } from "./submitted-request-events";
 import { agentQuestionsNow } from "./submitted-requests";
@@ -120,7 +120,7 @@ const typedCard = (
     to: PHONE_JID,
   }
 ) =>
-  requestDecision(
+  submitOwnerRequest(
     OWNER_ASKER,
     typedRequestOf({ draft, name: "Mai Tran" }, now),
     now,
@@ -134,7 +134,7 @@ const agentCard = (
   to = PHONE_JID,
   subject?: string
 ) =>
-  requestDecision(
+  submitOwnerRequest(
     asker,
     {
       ...(subject ? { subject } : {}),

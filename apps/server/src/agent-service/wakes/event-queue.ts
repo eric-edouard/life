@@ -11,7 +11,7 @@ import type { EventFilter } from "../../records/registered-agent";
 import { eventFilterOf } from "../../records/registered-agent";
 import type { AgentService } from "../store/agent-service-writes";
 
-// Which assignment of each agent an event wakes (`routeOf`), for the desk's polls (`agent-service-polls.ts`); the one insert is
+// Which assignment of each agent an event wakes (`routeOf`), for the agent service's polls (`agent-service-polls.ts`); the one insert is
 // `queue` (`agent-service-writes.ts`).
 
 /** Who his people are, read when a poll first needs them: once per poll (`readPeopleOnce`). */

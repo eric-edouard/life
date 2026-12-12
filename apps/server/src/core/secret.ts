@@ -24,8 +24,8 @@ export const SECRETS = {
   backupKey: join(LIFE_STATE_DIR, "backup.key"),
   /** The key a chat file token is sealed with (`chatFileTokenOf`, `core/chat-file-token.ts`); it never leaves the Mac. */
   chatFileKey: join(LIFE_STATE_DIR, "chat-file.key"),
-  /** The desk's key: each registered agent's door key is derived from it (`agent-service/registered-agent-tools/agent-tool-server.ts`). */
-  deskKey: join(LIFE_STATE_DIR, "desk", "desk.key"),
+  /** The agent service's key: each registered agent's agent tool server key is derived from it (`agent-service/registered-agent-tools/agent-tool-server.ts`). */
+  agentServiceKey: join(LIFE_STATE_DIR, "desk", "desk.key"),
   /**
    * The homeserver's double-puppet registration (`host/messaging/bridges.ts`, `doublePuppetTokenOf`): its `as_token` sends as him on
    * every network double puppeting is on for, so it lives here and in those bridges' configs only, each written 0600.
@@ -71,8 +71,8 @@ type Secret = keyof typeof SECRETS;
 
 /** Every folder of secret files, each written only by `writePrivate` and left out of an export like `SECRETS`. */
 export const SECRET_DIRS = {
-  /** The door files, each agent session's door key (`agent-service/runtimes/session-tool-credentials.ts`): the door rewrites them at its start. */
-  deskDoors: join(LIFE_STATE_DIR, "desk", "doors"),
+  /** The agent tool server files, each agent session's agent tool server key (`agent-service/runtimes/session-tool-credentials.ts`): the agent tool server rewrites them at its start. */
+  sessionToolCredentials: join(LIFE_STATE_DIR, "desk", "doors"),
   /**
    * The web address (`host/http/web-address.ts`): its ACME account key, its TLS key, its certificate and its state. It
    * stays on this Mac: TLS ends here, so no one else, the web relay included, can read what passes; a new Mac gets a new
@@ -144,7 +144,12 @@ const KEY = /^[0-9a-f]{64}$/;
  * is), so no reader ever sees half a key or an empty one.
  */
 export function secretIn(
-  name: "chatFileKey" | "deskKey" | "localKey" | "macLinkKey" | "pushIdKey",
+  name:
+    | "chatFileKey"
+    | "agentServiceKey"
+    | "localKey"
+    | "macLinkKey"
+    | "pushIdKey",
   path = SECRETS[name]
 ): string {
   if (existsSync(path)) {

@@ -108,7 +108,7 @@ function sealedOf(m: PageMessage, key?: string) {
 
 /**
  * His Life-only chat marks through their one writer (`changeChatMarks`): his tap in his app at the connector, or his
- * words of this ask at Ask Life's door (`said`); `bun life chat-marks` is the terminal's door.
+ * words of this ask at Ask Life's agent tool server (`said`); `bun life chat-marks` is the terminal's agent tool server.
  */
 const changeChatMarksOf = (
   messagingOf: MessagingOf,
@@ -117,8 +117,8 @@ const changeChatMarksOf = (
   sharedWrite({
     access: "reversible",
     connector: { omit: ["said"] },
-    door: { fields: { said: z.string().min(1).max(2000) } },
-    doorRoles: ["main"],
+    agentTool: { fields: { said: z.string().min(1).max(2000) } },
+    allowedAgentRoles: ["main"],
     input: ChatMarksChange.extend({
       said: z
         .string()
@@ -152,7 +152,7 @@ export const changeChatMarksOver = (deps: ChatReadDeps) =>
     () => deps.sources().length > 0
   );
 
-/** His chat marks over his live sources, at the connector and Ask Life's door (`SHARED_WRITES`). */
+/** His chat marks over his live sources, at the connector and Ask Life's agent tool server (`SHARED_WRITES`). */
 export const CHANGE_CHAT_MARKS = changeChatMarksOver(chatReadDepsNow);
 
 /** What the model-calling reads use beside the chat reads (`SuggestionDeps`, `TranslateDeps`), a test's or Life's. */

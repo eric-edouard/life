@@ -8,8 +8,8 @@ import { log } from "../../../core/log";
 import { exec } from "../../../core/proc";
 import { claudeExchangesOf } from "../../../core/session-exchanges";
 import {
-  deskClaudeHome,
-  isDeskInHisClaudeApp,
+  agentServiceClaudeHome,
+  isUsingOwnerClaudeLogin,
   settings,
 } from "../../../core/settings";
 import { readOpenSessionRecords } from "../../../host/agents/open-session-records";
@@ -17,16 +17,16 @@ import type { Agent, Usage } from "../contract";
 import type { SessionState } from "../host-sessions";
 import { cwdOf, isRunByAnother, readOwnChildren } from "../host-sessions";
 
-// Claude Code's host sessions: its transcripts under the desk's login, whether a process holds one, opening and listing
+// Claude Code's host sessions: its transcripts under the agent service's login, whether a process holds one, opening and listing
 // one in his Claude app, and where a frozen copy's turns go. The runtime is `claude-sdk-runtime.ts`.
 
-/** The session's transcript's path, if Claude wrote one under the desk's login (`deskClaudeHome`). */
+/** The session's transcript's path, if Claude wrote one under the agent service's login (`agentServiceClaudeHome`). */
 export const transcriptOf = (ref: string) =>
-  firstFileOf(`*/${ref}.jsonl`, join(deskClaudeHome(), "projects"));
+  firstFileOf(`*/${ref}.jsonl`, join(agentServiceClaudeHome(), "projects"));
 
 /**
  * Whether a process runs Claude on session `ref`: Claude's own record names a live one (his app, a terminal or the
- * desk's own run, between his turns too, however it was opened; `readOpenSessionRecords`), or a Claude command line
+ * agent service's own run, between his turns too, however it was opened; `readOpenSessionRecords`), or a Claude command line
  * names it after a resume or session flag; Life's own warm process is neither. A child naming the id only in a path (a dev server under its scratchpad) is neither.
  * ponytail: a record left by a crash whose pid is reused holds the session until that process ends (a wait, never a loss).
  */
@@ -56,10 +56,10 @@ const openInClaudeApp = async (ref: string, isInFront: boolean) =>
 
 /**
  * `continue_on_mac`: his Claude app in front on session `ref`. Typing there makes the app keep a process on it, which holds
- * the desk's wakes (`isSessionOpen`) until he leaves it (`takeBackIfLeft`).
+ * the agent service's wakes (`isSessionOpen`) until he leaves it (`takeBackIfLeft`).
  */
 export async function continueInClaudeApp(_: Agent, ref: string) {
-  if (!isDeskInHisClaudeApp()) {
+  if (!isUsingOwnerClaudeLogin()) {
     throw new Error(
       "Your agents use another Claude account than your Claude app, so it can't open this session."
     );
@@ -72,10 +72,10 @@ export async function continueInClaudeApp(_: Agent, ref: string) {
 /**
  * Lists session `ref` in his Claude app's sidebar, in the background (his ask of 26 Nov 2026: "I still want all of the
  * agents to appear in the sidebar"), once its transcript exists. The import starts no process (checked live, 26 Nov
- * 2026); only his typing there does, which the desk's session-open rule and take-back handle. Never throws: a failure is logged.
+ * 2026); only his typing there does, which the agent service's session-open rule and take-back handle. Never throws: a failure is logged.
  */
 export async function listInClaudeApp(a: Agent, ref: string) {
-  if (!(isDeskInHisClaudeApp() && transcriptOf(ref) !== undefined)) {
+  if (!(isUsingOwnerClaudeLogin() && transcriptOf(ref) !== undefined)) {
     return;
   }
   const code = await openInClaudeApp(ref, false);

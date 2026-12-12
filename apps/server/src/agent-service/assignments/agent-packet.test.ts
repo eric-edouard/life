@@ -37,7 +37,7 @@ import {
   queueMessageOf,
 } from "../test-support/data-placement";
 import { fakeRuntime } from "../test-support/fake-runtime";
-import type { TestDesk } from "../test-support/test-desk";
+import type { TestAgentService } from "../test-support/test-agent-service";
 import {
   advance,
   matterView,
@@ -45,7 +45,7 @@ import {
   seeding,
   setup,
   withMatters,
-} from "../test-support/test-desk";
+} from "../test-support/test-agent-service";
 import { wakeDue } from "../wakes/wake-due";
 import { readAgentTurnContext } from "./agent-packet";
 import { openAssignment, register } from "./assignment-writes";
@@ -55,7 +55,7 @@ import { openAssignment, register } from "./assignment-writes";
 const TRUTH = join(OWNER_DATA_DIR, "truth");
 const BACKUP = `${TRUTH}.packet-backup`;
 const dir = mkdtempSync(join(tmpdir(), "life-packet-"));
-const desk: AgentService = {
+const agentService: AgentService = {
   db: openAgentServiceStore(join(dir, "desk.sqlite")),
   runtimes: { fake: fakeRuntime().runtime },
 };
@@ -101,18 +101,18 @@ afterAll(() => {
   rmSync(BACKUP, { force: true, recursive: true });
 });
 
-test("read_agent_turn_context includes the agent's rules (for sessions outside the desk); a desk turn's packet omits them since every runtime pins rules natively", async () => {
+test("read_agent_turn_context includes the agent's rules (for sessions outside the agent service); an agent service turn's packet omits them since every runtime pins rules natively", async () => {
   const s = on(
-    desk,
-    register(desk, {
+    agentService,
+    register(agentService, {
       brief: "Test brief",
       runtime: "fake",
     })
   );
-  expect(await readAgentTurnContext(desk, s, true)).toContain(
+  expect(await readAgentTurnContext(agentService, s, true)).toContain(
     "Test brief\n\nTest is the person whose memory this is: `me` in lines, `person:me` in refs. You are agt_"
   );
-  const text = await readAgentTurnContext(desk, s, true, 1);
+  const text = await readAgentTurnContext(agentService, s, true, 1);
   expect(text).not.toContain("Test brief");
   expect(text).not.toContain("a registered agent of the owner's desk");
 });
@@ -124,10 +124,14 @@ test("an agent on a project's matter gets the project's line, his notes clipped 
   });
   const onMatter = (step: string) =>
     readAgentTurnContext(
-      desk,
+      agentService,
       on(
-        desk,
-        register(desk, { brief: "Test brief", matter: step, runtime: "fake" })
+        agentService,
+        register(agentService, {
+          brief: "Test brief",
+          matter: step,
+          runtime: "fake",
+        })
       ),
       true
     );
@@ -288,8 +292,11 @@ test("agent-packet-pulls-styles: the packet keeps events as facts; styles are re
         source,
       });
     const text = await readAgentTurnContext(
-      desk,
-      on(desk, register(desk, { brief: "Test brief", runtime: "fake" })),
+      agentService,
+      on(
+        agentService,
+        register(agentService, { brief: "Test brief", runtime: "fake" })
+      ),
       true,
       undefined,
       [
@@ -307,7 +314,7 @@ test("agent-packet-pulls-styles: the packet keeps events as facts; styles are re
   }
 });
 
-// Content as data (the desk's anchor): every turn kind is built from fixtures whose fields carry markers; recorded
+// Content as data (the agent service's anchor): every turn kind is built from fixtures whose fields carry markers; recorded
 // content sits inside one data block, his own words of the turn outside every one.
 const markOf = (key: string): string => `MARK-${key}-0c7e`;
 
@@ -348,32 +355,35 @@ const threadEntryOf = (
 
 /** A fresh packet: an agent on matter `marked` from his marked words, a peer on the same project, a queued event. */
 const freshPacketOf = async (
-  t: TestDesk
+  t: TestAgentService
 ): Promise<{ message: string; mine: OnMatter }> => {
   project("test-marked", "", `Oven plan. ${markOf("project")}`);
-  const mine = await agentOnMatterOf(t.desk, "marked", {
+  const mine = await agentOnMatterOf(t.agentService, "marked", {
     notes: markOf("notes"),
     said: markOf("said"),
   });
-  await agentOnMatterOf(t.desk, "peer", { notes: markOf("peer") });
-  queueMessageOf(t.desk, mine.s, "a", { note: markOf("event") });
-  await wakeOnMarkedOf(t.desk, ["obs_m1"]);
+  await agentOnMatterOf(t.agentService, "peer", { notes: markOf("peer") });
+  queueMessageOf(t.agentService, mine.s, "a", { note: markOf("event") });
+  await wakeOnMarkedOf(t.agentService, ["obs_m1"]);
   const said = t.fake.said.find((x) => x.message.includes(markOf("said")));
   return { message: said?.message ?? "", mine };
 };
 
 /** The resumed wake of `mine` after his redraft words, a new event and a new step. */
-const resumedWakeOf = async (t: TestDesk, mine: OnMatter): Promise<string> => {
-  await endOnWaitOf(t.desk, t.fake, mine);
-  const redraft = threadEntryOf(t.desk.db, markOf("redraft"), "");
-  seeding(t.desk.db).run(
+const resumedWakeOf = async (
+  t: TestAgentService,
+  mine: OnMatter
+): Promise<string> => {
+  await endOnWaitOf(t.agentService, t.fake, mine);
+  const redraft = threadEntryOf(t.agentService.db, markOf("redraft"), "");
+  seeding(t.agentService.db).run(
     "insert into handed_work (entry_id, assignment_id, kind, handed_at) values (?, ?, 'redraft', ?)",
     [redraft, mine.s.id, clock().toISOString()]
   );
   advance(HOUR);
-  queueMessageOf(t.desk, mine.s, "b", { note: markOf("event2") });
+  queueMessageOf(t.agentService, mine.s, "b", { note: markOf("event2") });
   advance(HOUR);
-  await wakeOnMarkedOf(t.desk, ["obs_m1", "obs_m2"]);
+  await wakeOnMarkedOf(t.agentService, ["obs_m1", "obs_m2"]);
   const woken = t.fake.said.find((x) => x.message.includes(markOf("event2")));
   return woken?.message ?? "";
 };
@@ -415,7 +425,7 @@ describe("content as data", () => {
   });
 
   it("desk-packet-his-words-never-wrapped: an ask, a steer and a carried start hold what Life posted and his past exchanges as data, his ask as his", () => {
-    const { db } = setup().desk;
+    const { db } = setup().agentService;
     const entry = askThreadOf(db);
     const words = markOf("ask");
     const asked = [

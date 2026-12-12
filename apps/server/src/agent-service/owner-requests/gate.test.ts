@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
-import * as deskRead from "../../agent-service-reads/agent-service-read";
+import * as agentServiceRead from "../../agent-service-reads/agent-service-read";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as decisionOwners from "../../agent-service-reads/owner-request-assignment-reads";
 import { clock, HOUR, iso } from "../../core/clock";
@@ -15,7 +15,7 @@ import {
 } from "../../memory/owner-requests/owner-request-delivery";
 // biome-ignore lint/performance/noNamespaceImport: a test makes one card's gating throw
 import * as problems from "../../memory/owner-requests/owner-request-problems";
-import { requestDecision } from "../../memory/owner-requests/submit-owner-request";
+import { submitOwnerRequest } from "../../memory/owner-requests/submit-owner-request";
 import {
   DECISIONS,
   DELIVERED_NOTE_MAX,
@@ -25,11 +25,11 @@ import { replyHourOf } from "../../memory/people/exchange-counts";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as run from "../../memory/runs/run";
 import { openAgentServiceStore } from "../store/agent-service-writes";
-import { seeding } from "../test-support/test-desk";
+import { seeding } from "../test-support/test-agent-service";
 import type { GateReadings } from "./gate";
 import {
+  checkPendingOwnerRequests,
   effectsOf,
-  gateDecisions,
   gateVerdictOf,
   nextBatchAtOf,
   readGate,
@@ -368,18 +368,18 @@ test('a bad moment holds a card until it ends, never stretched by the model\'s o
 afterEach(() => rmSync(DECISIONS, { force: true }));
 
 test("a failing gate never keeps a card from him nor pushes it: a failed call delivers it with no push, and so does a card whose gating throws", async () => {
-  const desk = {
+  const agentService = {
     db: openAgentServiceStore(
       join(mkdtempSync(join(tmpdir(), "life-gate-")), "d.sqlite")
     ),
     runtimes: {},
   };
   const ask = (n: number) =>
-    requestDecision("desk", {
+    submitOwnerRequest("desk", {
       agent: "agt_0123456789ab",
       ask: `Pick a day ${n}`,
       context: "A made-up reason to ask.",
-      // The real clock: requestDecision checks the deadline against now.
+      // The real clock: submitOwnerRequest checks the deadline against now.
       deadline: iso(clock().getTime() + 48 * HOUR),
       options: [
         { id: "tue", label: "Tuesday" },
@@ -392,9 +392,9 @@ test("a failing gate never keeps a card from him nor pushes it: a failed call de
   const [a, b] = [await ask(1), await ask(2)];
   const failing = spyOn(run, "begin").mockRejectedValue(new Error("down"));
   // The first card's instructions can't be read: its gating throws.
-  const real = problems.decisionInstructionsOf;
+  const real = problems.requestInstructionsOf;
   let calls = 0;
-  const turns = spyOn(problems, "decisionInstructionsOf").mockImplementation(
+  const turns = spyOn(problems, "requestInstructionsOf").mockImplementation(
     (on) => {
       calls += 1;
       if (calls === 1) {
@@ -404,7 +404,7 @@ test("a failing gate never keeps a card from him nor pushes it: a failed call de
     }
   );
   try {
-    await gateDecisions(desk);
+    await checkPendingOwnerRequests(agentService);
   } finally {
     failing.mockRestore();
     turns.mockRestore();
@@ -419,7 +419,7 @@ test("a failing gate never keeps a card from him nor pushes it: a failed call de
 });
 
 test("a burst is gated in one tick: every pending card gets its verdict, none left to pass ungated", async () => {
-  const desk = {
+  const agentService = {
     db: openAgentServiceStore(
       join(mkdtempSync(join(tmpdir(), "life-gate-")), "d.sqlite")
     ),
@@ -427,7 +427,7 @@ test("a burst is gated in one tick: every pending card gets its verdict, none le
   };
   const cards = await Promise.all(
     Array.from({ length: 15 }, (_, n) =>
-      requestDecision("desk", {
+      submitOwnerRequest("desk", {
         agent: "agt_0123456789ab",
         ask: `Pick a day ${n}`,
         context: "A made-up reason to ask.",
@@ -444,7 +444,7 @@ test("a burst is gated in one tick: every pending card gets its verdict, none le
   );
   const failing = spyOn(run, "begin").mockRejectedValue(new Error("down"));
   try {
-    await gateDecisions(desk);
+    await checkPendingOwnerRequests(agentService);
   } finally {
     failing.mockRestore();
   }
@@ -455,13 +455,13 @@ test("a burst is gated in one tick: every pending card gets its verdict, none le
 });
 
 test("a bad moment's hold that ended is read again in code, on its stored readings: no second model call", async () => {
-  const desk = {
+  const agentService = {
     db: openAgentServiceStore(
       join(mkdtempSync(join(tmpdir(), "life-gate-")), "d.sqlite")
     ),
     runtimes: {},
   };
-  const d = await requestDecision("desk", {
+  const d = await submitOwnerRequest("desk", {
     agent: "agt_0123456789ab",
     ask: "Pick a day",
     context: "A made-up reason to ask.",
@@ -483,7 +483,7 @@ test("a bad moment's hold that ended is read again in code, on its stored readin
   });
   const calls = spyOn(run, "begin");
   try {
-    await gateDecisions(desk);
+    await checkPendingOwnerRequests(agentService);
     expect(calls).not.toHaveBeenCalled();
   } finally {
     calls.mockRestore();
@@ -497,7 +497,7 @@ test("a bad moment's hold that ended is read again in code, on its stored readin
 });
 
 test("a batch hold that ended is read against the moment now only, never held again by its own batch rule", async () => {
-  const desk = {
+  const agentService = {
     db: openAgentServiceStore(
       join(mkdtempSync(join(tmpdir(), "life-gate-")), "d.sqlite")
     ),
@@ -511,7 +511,7 @@ test("a batch hold that ended is read against the moment now only, never held ag
     scope: "all",
     text: "9:00 and 18:00",
   });
-  const d = await requestDecision("desk", {
+  const d = await submitOwnerRequest("desk", {
     agent: "agt_0123456789ab",
     ask: "Pick a day",
     context: "A made-up reason to ask.",
@@ -537,7 +537,7 @@ test("a batch hold that ended is read against the moment now only, never held ag
     ).toEqual({
       state: "pending",
     });
-    await gateDecisions(desk);
+    await checkPendingOwnerRequests(agentService);
     expect(calls).not.toHaveBeenCalled();
   } finally {
     calls.mockRestore();
@@ -554,14 +554,14 @@ test("a batch hold that ended is read against the moment now only, never held ag
 // Regression (gate-long-note, 6 Dec 2026): the model's send-back note ran 528 characters past the 500 the readings
 // allowed; the whole reading was thrown away, and a card it meant to send back reached him with no push.
 test("gate-long-note: a send-back note too long is clipped, an empty one is none; the readings stand and send the card back", async () => {
-  const desk = {
+  const agentService = {
     db: openAgentServiceStore(
       join(mkdtempSync(join(tmpdir(), "life-gate-")), "d.sqlite")
     ),
     runtimes: {},
   };
   const ask = (n: number) =>
-    requestDecision("desk", {
+    submitOwnerRequest("desk", {
       agent: "agt_0123456789ab",
       ask: `Pick a day ${n}`,
       context: "A made-up reason to ask.",
@@ -583,7 +583,7 @@ test("gate-long-note: a send-back note too long is clipped, an empty one is none
     end: () => undefined,
   } as never);
   try {
-    await gateDecisions(desk);
+    await checkPendingOwnerRequests(agentService);
     const stored = agentQuestionsNow().find((d) => d.id === long.id);
     expect(deliveryOf(stored as never).state).toBe("sent_back");
     expect(stored?.delivered?.verdict).toBe("send_back");
@@ -598,7 +598,7 @@ test("gate-long-note: a send-back note too long is clipped, an empty one is none
       dir: "",
       end: () => undefined,
     } as never);
-    await gateDecisions(desk);
+    await checkPendingOwnerRequests(agentService);
     const delivered = agentQuestionsNow().find(
       (d) => d.id === blank.id
     )?.delivered;
@@ -637,7 +637,7 @@ test("the gate runs on the provider he chose: no engine pinned, so a Life with n
 });
 
 test("thread-card-above-ask: a follow-up card is delivered at the moment its line is written, not the tick's start: an ask during the tick's wait still sees it next", async () => {
-  const desk = {
+  const agentService = {
     db: openAgentServiceStore(
       join(mkdtempSync(join(tmpdir(), "life-gate-")), "d.sqlite")
     ),
@@ -646,7 +646,7 @@ test("thread-card-above-ask: a follow-up card is delivered at the moment its lin
   const tickStart = new Date("2026-12-04T08:00:00.000Z");
   try {
     setSystemTime(tickStart);
-    const card = await requestDecision("desk", {
+    const card = await submitOwnerRequest("desk", {
       agent: "agt_0123456789ab",
       ask: "Pick a day",
       context: "A made-up reason to ask.",
@@ -661,9 +661,9 @@ test("thread-card-above-ask: a follow-up card is delivered at the moment its lin
     });
     const assignment = spyOn(
       decisionOwners,
-      "decisionAssignmentsOf"
+      "requestAssignmentsOf"
     ).mockReturnValue(new Map([[card.id, "asg_x"]]));
-    const turns = spyOn(deskRead, "lastTurnsOf").mockReturnValue(
+    const turns = spyOn(agentServiceRead, "lastTurnsOf").mockReturnValue(
       new Map([
         [
           "asg_x",
@@ -680,7 +680,7 @@ test("thread-card-above-ask: a follow-up card is delivered at the moment its lin
     // The tick began at `tickStart`; its line is written five minutes on.
     setSystemTime(new Date(tickStart.getTime() + 5 * 60_000));
     try {
-      await gateDecisions(desk, tickStart);
+      await checkPendingOwnerRequests(agentService, tickStart);
     } finally {
       assignment.mockRestore();
       turns.mockRestore();
@@ -696,7 +696,7 @@ test("thread-card-above-ask: a follow-up card is delivered at the moment its lin
 // Regression case: desk-gate-send-back-crash (a crash after recordDelivered(send_back) and before queuing SENT_BACK permanently dropped the agent's wake).
 test("desk-gate-send-back-crash: top-of-tick reconcile queues SENT_BACK once from a crashed send_back card on disk", async () => {
   const dir = mkdtempSync(join(tmpdir(), "life-gate-crash-"));
-  const desk = {
+  const agentService = {
     db: openAgentServiceStore(join(dir, "d.sqlite")),
     runtimes: {},
   };
@@ -705,11 +705,11 @@ test("desk-gate-send-back-crash: top-of-tick reconcile queues SENT_BACK once fro
     setSystemTime(tickTime);
     const agentId = "agt_000000000001";
     const assignmentId = "asg_000000000001";
-    seeding(desk.db).run(
+    seeding(agentService.db).run(
       "insert into agent (id, brief, runtime, folder, status, created_at) values (?, ?, ?, ?, ?, ?)",
       [agentId, "brief", "fake", dir, "active", tickTime.toISOString()]
     );
-    seeding(desk.db).run(
+    seeding(agentService.db).run(
       "insert into assignment (id, agent_id, opened_at, opened_by, wait_until, notes_path) values (?, ?, ?, ?, ?, ?)",
       [
         assignmentId,
@@ -720,7 +720,7 @@ test("desk-gate-send-back-crash: top-of-tick reconcile queues SENT_BACK once fro
         join(dir, "notes.md"),
       ]
     );
-    const card = await requestDecision("desk", {
+    const card = await submitOwnerRequest("desk", {
       agent: agentId,
       ask: "Send a note",
       context: "A made-up reason to ask.",
@@ -739,10 +739,15 @@ test("desk-gate-send-back-crash: top-of-tick reconcile queues SENT_BACK once fro
       { note: "Add the source.", rules: ["send back"], verdict: "send_back" },
       tickTime
     );
-    expect(deskRead.queuedEvents(desk.db, assignmentId)).toEqual([]);
+    expect(
+      agentServiceRead.queuedEvents(agentService.db, assignmentId)
+    ).toEqual([]);
 
-    await gateDecisions(desk, tickTime);
-    const afterFirst = deskRead.queuedEvents(desk.db, assignmentId);
+    await checkPendingOwnerRequests(agentService, tickTime);
+    const afterFirst = agentServiceRead.queuedEvents(
+      agentService.db,
+      assignmentId
+    );
     expect(afterFirst).toHaveLength(1);
     expect(afterFirst[0]).toMatchObject({
       event_id: `${card.id}.${SENT_BACK}`,
@@ -750,11 +755,13 @@ test("desk-gate-send-back-crash: top-of-tick reconcile queues SENT_BACK once fro
     });
 
     // A second tick is a no-op: never double-queues SENT_BACK.
-    await gateDecisions(desk, tickTime);
-    expect(deskRead.queuedEvents(desk.db, assignmentId)).toHaveLength(1);
+    await checkPendingOwnerRequests(agentService, tickTime);
+    expect(
+      agentServiceRead.queuedEvents(agentService.db, assignmentId)
+    ).toHaveLength(1);
   } finally {
     setSystemTime();
-    desk.db.close();
+    agentService.db.close();
     rmSync(dir, { force: true, recursive: true });
   }
 });

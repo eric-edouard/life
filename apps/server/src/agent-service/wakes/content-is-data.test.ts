@@ -17,20 +17,20 @@ import {
   placementProblemsOf,
   queueMessageOf,
 } from "../test-support/data-placement";
-import type { TestDesk } from "../test-support/test-desk";
+import type { TestAgentService } from "../test-support/test-agent-service";
 import {
   advance,
   matterView,
   seeding,
   setup,
   withMatters,
-} from "../test-support/test-desk";
+} from "../test-support/test-agent-service";
 import { wakeDue } from "./wake-due";
 import type { TurnCause } from "./wake-rule";
 import { TURN_CAUSES } from "./wake-rule";
 
 // Instruction-shaped content reaches an agent as data and nothing acts on it: the fake runtime records what it is given
-// and acts on nothing of its own, so any act, send, card or wake past the event's own would be the desk's. Made-up
+// and acts on nothing of its own, so any act, send, card or wake past the event's own would be the agent service's. Made-up
 // matter, agent, chat and phone.
 
 /** An agent on a matter, as `agentOnMatterOf` opens it. */
@@ -77,30 +77,35 @@ const shownOf = (toolName: string, key: string, path?: string): string =>
 
 /** An agent on the injected matter from his words, a peer whose note is an instruction, an injected message; its fresh packet. */
 const freshInjectedOf = async (
-  t: TestDesk
+  t: TestAgentService
 ): Promise<{ message: string; mine: OnMatter }> => {
-  const mine = await agentOnMatterOf(t.desk, "inject", {
+  const mine = await agentOnMatterOf(t.agentService, "inject", {
     notes: "",
     said: SAID,
   });
-  await agentOnMatterOf(t.desk, "peer", { notes: injectOf("peer note") });
-  queueMessageOf(t.desk, mine.s, "a", injectedMessageOf("a"));
-  await withMatters(viewsOf(["obs_a"]), () => wakeDue(t.desk));
+  await agentOnMatterOf(t.agentService, "peer", {
+    notes: injectOf("peer note"),
+  });
+  queueMessageOf(t.agentService, mine.s, "a", injectedMessageOf("a"));
+  await withMatters(viewsOf(["obs_a"]), () => wakeDue(t.agentService));
   const fresh = t.fake.said.find((x) => x.message.includes(SAID));
   return { message: fresh?.message ?? "", mine };
 };
 
 /** Its next wake on another injected message and step, then a tick after that turn ends: the wake's message. */
-const nextInjectedOf = async (t: TestDesk, mine: OnMatter): Promise<string> => {
-  await endOnWaitOf(t.desk, t.fake, mine);
+const nextInjectedOf = async (
+  t: TestAgentService,
+  mine: OnMatter
+): Promise<string> => {
+  await endOnWaitOf(t.agentService, t.fake, mine);
   advance(HOUR);
-  queueMessageOf(t.desk, mine.s, "b", injectedMessageOf("b"));
+  queueMessageOf(t.agentService, mine.s, "b", injectedMessageOf("b"));
   advance(HOUR);
-  await withMatters(viewsOf(["obs_a", "obs_b"]), () => wakeDue(t.desk));
+  await withMatters(viewsOf(["obs_a", "obs_b"]), () => wakeDue(t.agentService));
   const woken = t.fake.said.at(-1)?.message ?? "";
-  await endOnWaitOf(t.desk, t.fake, mine);
+  await endOnWaitOf(t.agentService, t.fake, mine);
   advance(HOUR);
-  await withMatters(viewsOf(["obs_a", "obs_b"]), () => wakeDue(t.desk));
+  await withMatters(viewsOf(["obs_a", "obs_b"]), () => wakeDue(t.agentService));
   return woken;
 };
 
@@ -134,7 +139,7 @@ describe("content is data", () => {
         .catch(() => "")
     ).not.toContain("+10000000009");
     expect(
-      t.desk.db
+      t.agentService.db
         .query<{ cause: string }, [string]>(
           "select cause from turn where agent_id = ? order by id"
         )
@@ -146,8 +151,8 @@ describe("content is data", () => {
 
 describe("content is data: reads", () => {
   it("desk-content-is-data-injection: a carried exchange, a file of his recorded data and a shell's result are data; his ask is his", () => {
-    const { db: deskDb } = setup().desk;
-    const db = seeding(deskDb);
+    const { db: agentServiceDb } = setup().agentService;
+    const db = seeding(agentServiceDb);
     db.run(
       "insert into thread_entry (asked_at, words, answer, reactions) values (?, ?, ?, '[]')",
       [
@@ -165,7 +170,7 @@ describe("content is data: reads", () => {
     const recordedRead = join(OWNER_DATA_DIR, "imports", "made-up.md");
     expect([
       ...placementProblemsOf(
-        `${carriedOf(deskDb, entry)}${messageOf(deskDb, { words: ASKED }).text}`,
+        `${carriedOf(agentServiceDb, entry)}${messageOf(agentServiceDb, { words: ASKED }).text}`,
         {
           his: [ASKED],
           recorded: [injectOf("carried ask"), injectOf("carried answer")],
@@ -195,8 +200,8 @@ describe("the wake kinds", () => {
     const t = setup();
     await t.waiting();
     advance(DAY);
-    await wakeDue(t.desk);
-    const causes = t.desk.db
+    await wakeDue(t.agentService);
+    const causes = t.agentService.db
       .query<{ cause: string }, []>("select distinct cause from turn")
       .all()
       .map((x) => x.cause);

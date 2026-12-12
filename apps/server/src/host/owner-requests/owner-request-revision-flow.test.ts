@@ -5,12 +5,12 @@ import {
   DECISION_ANSWERED,
   DECISION_REVISION_ASKED,
   DECISION_WITHDRAWN,
-  decisionCursorOf,
-  pollDecisions,
+  ownerRequestCursorOf,
+  pollOwnerRequests,
 } from "../../events/events";
 import { answerSubmittedRequest } from "../../memory/owner-requests/answer-submitted-request";
 import { askRevision } from "../../memory/owner-requests/owner-request-revision";
-import { requestDecision } from "../../memory/owner-requests/submit-owner-request";
+import { submitOwnerRequest } from "../../memory/owner-requests/submit-owner-request";
 import { DECISIONS } from "../../memory/owner-requests/submitted-request-events";
 import { REVISION_WAIT } from "../../memory/owner-requests/submitted-request-state";
 import { submittedRequestOf } from "../../memory/owner-requests/submitted-request-summary";
@@ -31,7 +31,7 @@ const draft = {
 const read = () =>
   Promise.resolve({ ...draft, chat: "166@s.whatsapp.net", to: "Niran Stone" });
 const card = (asker: string, more: object = {}) =>
-  requestDecision(
+  submitOwnerRequest(
     asker,
     {
       ask: "Send the deposit message",
@@ -63,7 +63,7 @@ afterEach(() => {
 });
 
 test("his change goes to the card's own asker, and its revision takes the card's place at once", async () => {
-  const cursor = decisionCursorOf(START);
+  const cursor = ownerRequestCursorOf(START);
   const { id } = await card(AGENT);
   setSystemTime(at(1));
   const revisionWords = "In Thai, please: it's not my decision";
@@ -82,11 +82,11 @@ test("his change goes to the card's own asker, and its revision takes the card's
 
   // Its asker hears his words, and only its asker.
   setSystemTime(at(2));
-  const heard = pollDecisions(DECISION_REVISION_ASKED, cursor, AGENT).events;
+  const revisions = (agent: string) =>
+    pollOwnerRequests(DECISION_REVISION_ASKED, cursor, agent).events;
+  const heard = revisions(AGENT);
   expect(heard.map((e) => e.data.revision?.words)).toEqual([revisionWords]);
-  expect(
-    pollDecisions(DECISION_REVISION_ASKED, cursor, "another-agent").events
-  ).toEqual([]);
+  expect(revisions("another-agent")).toEqual([]);
 
   // Another asker can't revise it; its own asker does, in its place.
   await expect(
@@ -110,7 +110,7 @@ test("his change goes to the card's own asker, and its revision takes the card's
   expect(all.filter((d) => d.state === "open")).toHaveLength(1);
   // Its own revision is no withdrawal its asker must hear.
   expect(
-    pollDecisions(DECISION_WITHDRAWN, cursor, AGENT).events.map(
+    pollOwnerRequests(DECISION_WITHDRAWN, cursor, AGENT).events.map(
       (e) => e.data.id
     )
   ).toEqual([]);
@@ -157,7 +157,7 @@ test("an agent can't swap a card he never asked to change", async () => {
 });
 
 test("his change of a card that merged another agent's is heard by its own asker alone", async () => {
-  const cursor = decisionCursorOf(START);
+  const cursor = ownerRequestCursorOf(START);
   const held = await card(AGENT);
   const other = await card("another-agent");
   setSystemTime(at(1));
@@ -166,10 +166,10 @@ test("his change of a card that merged another agent's is heard by its own asker
   askRevision(merged.id, "In Thai, please");
   setSystemTime(at(2));
   expect(
-    pollDecisions(DECISION_REVISION_ASKED, cursor, AGENT).events
+    pollOwnerRequests(DECISION_REVISION_ASKED, cursor, AGENT).events
   ).toHaveLength(1);
   expect(
-    pollDecisions(DECISION_REVISION_ASKED, cursor, "another-agent").events
+    pollOwnerRequests(DECISION_REVISION_ASKED, cursor, "another-agent").events
   ).toEqual([]);
   // Its revision settles for both: the merged card's asker still hears his answer.
   const revised = await card(AGENT, {
@@ -179,7 +179,7 @@ test("his change of a card that merged another agent's is heard by its own asker
   await answerSubmittedRequest(revised.id, ["no"]);
   setSystemTime(at(3));
   expect(
-    pollDecisions(DECISION_ANSWERED, cursor, "another-agent").events.map(
+    pollOwnerRequests(DECISION_ANSWERED, cursor, "another-agent").events.map(
       (e) => e.data.id
     )
   ).toEqual([revised.id]);

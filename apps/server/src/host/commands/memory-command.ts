@@ -4,7 +4,7 @@ import { OwnerInstruction } from "../../memory/ledger/instructions";
 import { applyRuleToOpenMatters } from "../../memory/ledger/rule-matches";
 import { matterOpsOf } from "../../memory/matters/matter-catch";
 import { answerRequestForOwner } from "../../memory/owner-requests/answer-owner-request";
-import { decisionsText } from "../../memory/owner-requests/owner-request-text";
+import { ownerRequestsText } from "../../memory/owner-requests/owner-request-text";
 import { OwnerAnswerInput } from "../../memory/owner-requests/owner-request-version";
 import { TYPED_ANSWER_REFUSAL } from "../../memory/owner-requests/request-submission";
 import { isOwnerComposedMessage } from "../../memory/owner-requests/submitted-request-events";
@@ -302,7 +302,7 @@ function buildMemoryCommand(slot: ExitSlot): Command {
   );
 
   addSub(m, "decisions", slot, async () => {
-    console.log(decisionsText(await readOpenRequests()));
+    console.log(ownerRequestsText(await readOpenRequests()));
     return 0;
   });
 

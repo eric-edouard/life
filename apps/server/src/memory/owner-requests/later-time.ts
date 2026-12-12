@@ -3,12 +3,12 @@ import type { StoredDraft } from "../asks/draft";
 import { HOME_LATER_FOR, isHomeLaterOf } from "../intake/arrival-home";
 import { decidingOf } from "../ledger/instructions";
 import { dayStart, wall, zoneNow } from "../time/zone-store";
-import { decisionInstructionsOf } from "./owner-request-problems";
+import { requestInstructionsOf } from "./owner-request-problems";
 import type { RequestForOwner } from "./requests-for-owner";
 import { readSubmittedRequestById } from "./submitted-requests";
 
 // When his Later on a check ends (`laterOf`): the time his `later` instruction names, read on the same instructions the
-// gate reads (`decisionInstructionsOf`), else Life's own time.
+// gate reads (`requestInstructionsOf`), else Life's own time.
 
 /** The times of day a `later` instruction may name in words, as HH:MM. */
 const TIMES_OF_DAY: readonly [RegExp, string][] = [
@@ -54,12 +54,12 @@ export const laterOnOf = (c: RequestForOwner): LaterOn => ({
 
 /**
  * His `later` instruction in force on check `c` (`decidingOf`), its words, read as the gate reads his instructions
- * (`decisionInstructionsOf`: its matter's people and projects, its draft's chat and person, its agent's project): the
+ * (`requestInstructionsOf`: its matter's people and projects, its draft's chat and person, its agent's project): the
  * narrower one when both it and an older or newer one on everything stand.
  */
 export function laterInstructionOf(c: LaterOn, now = clock()) {
   const lines = decidingOf(
-    decisionInstructionsOf(
+    requestInstructionsOf(
       { draft: c.draft, matter: c.matter?.id, project: c.project },
       now
     ),

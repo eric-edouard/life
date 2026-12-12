@@ -19,7 +19,7 @@ import {
   editDraftByHand,
 } from "../../memory/owner-requests/hand-edit";
 import { deliveryOf } from "../../memory/owner-requests/owner-request-delivery";
-import { requestDecision } from "../../memory/owner-requests/submit-owner-request";
+import { submitOwnerRequest } from "../../memory/owner-requests/submit-owner-request";
 import { DECISIONS } from "../../memory/owner-requests/submitted-request-events";
 import { agentQuestionsNow } from "../../memory/owner-requests/submitted-requests";
 import { MATTER_LOG } from "../../memory/store/memory-paths";
@@ -29,19 +29,19 @@ import type { MatterSeed } from "../../test-data/test-matters";
 import { seedMatterEvents } from "../../test-data/test-matters";
 import type { MainSessionLine } from "../../wire/main-session-wire";
 import { hisDraftChangesOf } from "../assignments/packet-records";
-import { askDecision } from "../owner-requests/owner-request-asks";
+import { submitAgentRequest } from "../owner-requests/owner-request-asks";
 import { refusalOf } from "../registered-agent-tools/turn-refusal";
 import {
   advance,
-  decisionFields,
   flush,
   matterView,
   on,
+  ownerRequestFields,
   seeding,
   setup,
   started,
   withMatters,
-} from "../test-support/test-desk";
+} from "../test-support/test-agent-service";
 import { CHANGE_ASKED, tellMatter } from "./main-session-handed-work";
 import { hisWordsIn } from "./main-session-turn-state";
 
@@ -99,7 +99,7 @@ const benChat = (at: Date) =>
     silentAfter: 0,
   }) as unknown as Descriptor;
 const draftCard = (to: string, text: string) => ({
-  ...decisionFields("send"),
+  ...ownerRequestFields("send"),
   context: "A made-up dispute over a flat's deposit.",
   deadline: new Date(clock().getTime() + DAY).toISOString(),
   draft: { channel: "whatsapp", styleDigest: "none", text, to },
@@ -119,26 +119,26 @@ afterEach(() => {
   setSettings({ desk: null });
 });
 
-/** A desk with one worker on the dispute, no turn of it running (the worker's turns are played by the test). */
+/** An agent service with one worker on the dispute, no turn of it running (the worker's turns are played by the test). */
 async function dispute() {
   const t = setup();
-  const id = await started(t.desk, STEP);
-  const s = on(t.desk, id);
-  seeding(t.desk.db).run("update assignment set matter_id = ? where id = ?", [
-    MATTER,
-    s.id,
-  ]);
-  seeding(t.desk.db).run("update turn set ended_at = ? where agent_id = ?", [
-    clock().toISOString(),
-    id,
-  ]);
+  const id = await started(t.agentService, STEP);
+  const s = on(t.agentService, id);
+  seeding(t.agentService.db).run(
+    "update assignment set matter_id = ? where id = ?",
+    [MATTER, s.id]
+  );
+  seeding(t.agentService.db).run(
+    "update turn set ended_at = ? where agent_id = ?",
+    [clock().toISOString(), id]
+  );
   seedMatterEvents([matter()]);
   const resolved = spyOn(draftAsk, "resolveDraft").mockImplementation(
     (d) => Promise.resolve({ ...d, chat: CHATS[d.to ?? ""] }) as never
   );
   const ask = (to: string, text: string, isRedraft = false) =>
     withMatters([view], () =>
-      askDecision(t.desk, on(t.desk, id), {
+      submitAgentRequest(t.agentService, on(t.agentService, id), {
         ...draftCard(to, text),
         ...(isRedraft && { changed: ["edit:words"] }),
       } as never)
@@ -147,10 +147,10 @@ async function dispute() {
 }
 
 test("the dispute, replayed: two recipients, arrivals, his changes, his hand edit, his own reply, take and hand-back", async () => {
-  const { ask, desk, resolved, s } = await dispute();
+  const { ask, agentService, resolved, s } = await dispute();
   const tell = (key: string, words: string) =>
     withMatters([view], () =>
-      tellMatter(desk, { key, matter: MATTER, words }, () => undefined)
+      tellMatter(agentService, { key, matter: MATTER, words }, () => undefined)
     );
 
   // His words in the matter's conversation reach its worker by id, no main session turn; a retry tells once.
@@ -161,7 +161,9 @@ test("the dispute, replayed: two recipients, arrivals, his changes, his hand edi
     kind: "reply",
   });
   await tell("k1", "Write to the landlord about the deposit");
-  expect(toldOnMatterOf(desk.db, MATTER).map((t) => t.kind)).toEqual(["other"]);
+  expect(toldOnMatterOf(agentService.db, MATTER).map((t) => t.kind)).toEqual([
+    "other",
+  ]);
 
   // The first draft, to the landlord. An arrival meanwhile leaves it waiting: nothing withdraws it for a slot.
   const first = await ask("Ana", "Hi Ana, when will the deposit come back?");
@@ -180,7 +182,7 @@ test("the dispute, replayed: two recipients, arrivals, his changes, his hand edi
   await tell("k3", "And keep it short");
   // Every change he asked reaches the next redraft, not only the newest.
   expect(
-    toldOnMatterOf(desk.db, MATTER)
+    toldOnMatterOf(agentService.db, MATTER)
       .filter((t) => t.kind === "redraft")
       .map((t) => t.words)
   ).toEqual(["Mention the inspection photos", "And keep it short"]);
@@ -195,7 +197,7 @@ test("the dispute, replayed: two recipients, arrivals, his changes, his hand edi
 
   // His hand edit (typed or dictated): his text is the card's draft, the old card never sends, the matter is his,
   // and any earlier agent translation is cleared so stale translations never sit under his edited words.
-  const translated = await requestDecision("t1", {
+  const translated = await submitOwnerRequest("t1", {
     ask: "Reply to Ana",
     context: "Photos arrived.",
     deadline: new Date(clock().getTime() + 60 * MIN).toISOString(),
@@ -257,7 +259,7 @@ test("the dispute, replayed: two recipients, arrivals, his changes, his hand edi
     silent: true,
     state: "delivered",
   });
-  const record = hisDraftChangesOf(desk.db, MATTER, s.id).join("\n");
+  const record = hisDraftChangesOf(agentService.db, MATTER, s.id).join("\n");
   expect(record).toContain('"Mention the inspection photos"');
   expect(record).toContain('"And keep it short"');
   expect(record).toContain(`Its card ${edited} holds his own text`);
@@ -282,7 +284,7 @@ test("the dispute, replayed: two recipients, arrivals, his changes, his hand edi
   advance(MIN);
   const agency = await withMatters([view], async () => {
     // His edited card holds the landlord's chat; the agency's is another chat, asked by a paired agent of his.
-    return await requestDecision(
+    return await submitOwnerRequest(
       "planner",
       draftCard("Ben", "Hi Ben, any news on the deposit?")
     );
@@ -322,12 +324,12 @@ test("his words on a matter no agent works on are an ask about it, answered with
   // Regression (4 Dec 2026): "Someone else is taking care of that." and "Done" on matters with no worker were refused
   // with "start an agent first"; "Done" was also too short for the main session's `said` gate.
   const t = setup();
-  t.desk.runtimes = { pi: t.fake.runtime };
+  t.agentService.runtimes = { pi: t.fake.runtime };
   setSettings({ desk: { runtimes: {} } });
   seedMatterEvents([matter()]);
   const ask = { key: "k9", matter: MATTER, words: "Done" };
   const lines: MainSessionLine[] = [];
-  const answer = tellMatter(t.desk, ask, (l) => lines.push(l));
+  const answer = tellMatter(t.agentService, ask, (l) => lines.push(l));
   for (let i = 0; i < 20 && !t.fake.said.length; i += 1) {
     // biome-ignore lint/performance/noAwaitInLoops: a poll
     await flush();
@@ -336,13 +338,15 @@ test("his words on a matter no agent works on are an ask about it, answered with
   expect(said?.message).toContain('"Done"');
   expect(said?.message).toContain(`matter \`${MATTER}\``);
   expect(said?.message).toContain(`"open":"${MATTER}"`);
-  const turn = t.desk.db
+  const turn = t.agentService.db
     .query<{ id: number }, []>("select max(id) as id from turn")
     .get()?.id;
-  expect(hisWordsIn(t.desk, turn, "done")).toBe("Done");
-  expect(() => hisWordsIn(t.desk, turn, "Don")).toThrow("his own words");
+  expect(hisWordsIn(t.agentService, turn, "done")).toBe("Done");
+  expect(() => hisWordsIn(t.agentService, turn, "Don")).toThrow(
+    "his own words"
+  );
   // His phone's retry while it runs hears the same turn: no second ask.
-  const retried = tellMatter(t.desk, ask, () => undefined);
+  const retried = tellMatter(t.agentService, ask, () => undefined);
   t.fake.hear(said?.ref ?? "", { kind: "words", text: "Closed: done." });
   t.fake.exit(said?.ref ?? "", true);
   const reply = { kind: "reply", text: "Closed: done." };
@@ -350,24 +354,26 @@ test("his words on a matter no agent works on are an ask about it, answered with
   expect(await retried).toMatchObject(reply);
   expect(lines.some((l) => l.kind === "words")).toBe(true);
   expect(t.fake.said).toHaveLength(1);
-  expect(await tellMatter(t.desk, ask, () => undefined)).toMatchObject(reply);
+  expect(await tellMatter(t.agentService, ask, () => undefined)).toMatchObject(
+    reply
+  );
 });
 
 test("no asker writes his hand edit; a worker never proposes past it; only one text draft is edited", async () => {
-  const { ask, desk, id, resolved } = await dispute();
+  const { ask, agentService, id, resolved } = await dispute();
   const card = await ask("Ana", "Hi Ana, any news?");
   await expect(
     withMatters([view], () =>
-      askDecision(desk, on(desk, id), {
+      submitAgentRequest(agentService, on(agentService, id), {
         ...draftCard("Ana", "Hi Ana, forged"),
         changed: ["edit:hand"],
       } as never)
     )
   ).rejects.toThrow("`edit:hand` is his own edit");
-  // A desk turn running on it: his hand edit since it began is unread, so the worker may not ask or finish.
-  seeding(desk.db).run(
+  // An agent service turn running on it: his hand edit since it began is unread, so the worker may not ask or finish.
+  seeding(agentService.db).run(
     "insert into turn (agent_id, assignment_id, started_at, cause) select agent_id, id, ?, 'event' from assignment where id = ?",
-    [clock().toISOString(), on(desk, id).id]
+    [clock().toISOString(), on(agentService, id).id]
   );
   advance(MIN);
   expect(() =>
@@ -378,12 +384,12 @@ test("no asker writes his hand edit; a worker never proposes past it; only one t
   });
   expect(
     refusalOf(
-      desk,
+      agentService,
       ENDS_WORK,
       {},
-      openTurn(desk.db, id) ?? undefined,
+      openTurn(agentService.db, id) ?? undefined,
       null,
-      on(desk, id)
+      on(agentService, id)
     )?.message
   ).toContain("he said more");
   expect(() =>

@@ -46,8 +46,8 @@ export const READ_INSTRUCTIONS = connectorTool({
 export const RECORD_INSTRUCTION = sharedWrite({
   // Undone by a line that replaces or ends it, a matter it closed by his Undo: not destructive.
   access: "reversible",
-  door: { omit: ["via"] },
-  doorRoles: ["main"],
+  agentTool: { omit: ["via"] },
+  allowedAgentRoles: ["main"],
   input: InstructionRequest,
   isHisOnly: true,
   name: "apply_owner_instruction",
@@ -78,7 +78,7 @@ export const INSTRUCTION_TOOLS = [READ_INSTRUCTIONS];
 // What he tells Life in a chat, only while the `told-life` source is on: off, nothing would read it.
 export const TELL_LIFE = sharedWrite({
   access: "reversible",
-  doorRoles: ["main"],
+  allowedAgentRoles: ["main"],
   input: TellLife,
   isHisOnly: true,
   isOffered: () => enabledSources().some((s) => s.toldLife),

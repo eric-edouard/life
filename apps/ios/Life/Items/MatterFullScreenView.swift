@@ -15,7 +15,7 @@ struct MatterPresentation: Identifiable {
 }
 
 /// Full-screen Matter view in the same editorial grammar as `CardFullScreenView` (`PageShell`):
-/// shows the ending, who moves next ("I'm handling it" / "Let Life handle it") and how it closed, active draft & open asks,
+/// shows the ending, who moves next ("I'm handling it" / "Let Life handle it") and how it closed, active draft & open requests for the owner,
 /// what it waits for, its worker, durable conversation, steps, and cited evidence.
 struct MatterFullScreenView: View {
     let presentation: MatterPresentation
@@ -150,7 +150,7 @@ struct MatterFullScreenView: View {
             .pageZoomSource(zoomID(zoomScope))
         }
 
-        // 4. Other open asks on this matter
+        // 4. Other open requests for the owner on this matter
         if !remainingDecisions.isEmpty {
             VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
                 MatterSectionHeading("Waiting on you")

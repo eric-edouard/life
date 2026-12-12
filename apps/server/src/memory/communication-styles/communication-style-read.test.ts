@@ -10,7 +10,7 @@ import type { ChatMessage, ChatSummary } from "../../wire/chat-message";
 import type { MessageDraft, StoredDraft } from "../asks/draft";
 import { bubbleDigestsOf, cursorAt } from "../asks/draft";
 import { typedRequestOf } from "../owner-requests/request-submission";
-import { requestDecision } from "../owner-requests/submit-owner-request";
+import { submitOwnerRequest } from "../owner-requests/submit-owner-request";
 import type { SubmittedRequestForOwner } from "../owner-requests/submitted-request-events";
 import { DECISIONS } from "../owner-requests/submitted-request-events";
 // biome-ignore lint/performance/noNamespaceImport: a test stands in for the drafts Life sent
@@ -160,12 +160,12 @@ test("drafts-always-styled: a group and an unpaged 1:1 take a chat style, a page
 
   // No writing of his (200 of theirs, none of his): "none" is the truthful style, nothing wanted.
   const ask = (over: Partial<MessageDraft> = {}) =>
-    requestDecision("planner", cardWith(over), NOW, intoChat(GROUP));
+    submitOwnerRequest("planner", cardWith(over), NOW, intoChat(GROUP));
   await expect(ask()).rejects.toThrow(
     "Not asked: the chat's communication style changed or was not read: read it with `read_chat_history` (`chat`)"
   );
   const asked = await ask({ styleDigest: "none" });
-  await requestDecision("planner", { why: "test", withdraw: asked.id }, NOW);
+  await submitOwnerRequest("planner", { why: "test", withdraw: asked.id }, NOW);
   expect(readStyleWants()).toEqual([]);
 
   // Writing exists and no style: the ask is refused "being made" and one want is appended, however many ask.
@@ -212,9 +212,9 @@ test("drafts-always-styled: a group and an unpaged 1:1 take a chat style, a page
 
   // The main session asking as the owner carries it too; only his typed card is exempt (`typed`).
   await expect(
-    requestDecision(OWNER_ASKER, cardWith({}), NOW, intoChat(GROUP))
+    submitOwnerRequest(OWNER_ASKER, cardWith({}), NOW, intoChat(GROUP))
   ).rejects.toThrow("styleDigest");
-  const typed = await requestDecision(
+  const typed = await submitOwnerRequest(
     OWNER_ASKER,
     typedRequestOf(
       {

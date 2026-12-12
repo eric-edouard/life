@@ -2,10 +2,10 @@ import { afterEach, beforeEach, expect, test } from "bun:test";
 import { rmSync } from "node:fs";
 import { DAY, HOUR, MIN } from "../../core/clock";
 import { setSettings, settings } from "../../core/settings";
-import { Need } from "../asks/needs";
+import { RequestNeed } from "../asks/needs";
 import { answerSubmittedRequest } from "./answer-submitted-request";
 import type { AddEventByHisWord } from "./owner-request-add";
-import { requestDecision } from "./submit-owner-request";
+import { submitOwnerRequest } from "./submit-owner-request";
 import { DECISIONS } from "./submitted-request-events";
 import { agentQuestionsNow } from "./submitted-requests";
 
@@ -44,7 +44,7 @@ afterEach(() => setSettings(before));
 
 test("an `event` card is checked when asked: one event with one `adds` option, ahead, never on silence or with another mark", async () => {
   const refused = (over: object, why: string) =>
-    expect(requestDecision("planner", card(over), NOW)).rejects.toThrow(why);
+    expect(submitOwnerRequest("planner", card(over), NOW)).rejects.toThrow(why);
   await refused(
     { options: card().options.slice(1).concat({ id: "x", label: "X" }) },
     "exactly one `adds`"
@@ -64,10 +64,10 @@ test("an `event` card is checked when asked: one event with one `adds` option, a
     },
     "no other mark"
   );
-  expect(Need.safeParse({ ...EVENT, reminders: [1, 2, 3, 4] }).success).toBe(
-    false
-  );
-  await requestDecision("planner", card(), NOW);
+  expect(
+    RequestNeed.safeParse({ ...EVENT, reminders: [1, 2, 3, 4] }).success
+  ).toBe(false);
+  await submitOwnerRequest("planner", card(), NOW);
 });
 
 test("his pick of the `adds` option alone writes the event once; his words, a session or a second answer write nothing", async () => {
@@ -80,7 +80,7 @@ test("his pick of the `adds` option alone writes the event once; his words, a se
       eventId: "gcal-1",
     });
   };
-  const { id } = await requestDecision("planner", card(), NOW);
+  const { id } = await submitOwnerRequest("planner", card(), NOW);
   await expect(
     answerSubmittedRequest(id, ["add"], undefined, {
       now: new Date(NOW.getTime() + HOUR),
@@ -106,7 +106,7 @@ test("his pick of the `adds` option alone writes the event once; his words, a se
   expect(agentQuestionsNow(NOW).find((d) => d.id === id)?.added?.eventId).toBe(
     "gcal-1"
   );
-  const other = await requestDecision(
+  const other = await submitOwnerRequest(
     "planner",
     card({ title: "Another" }),
     NOW
@@ -120,7 +120,7 @@ test("his pick of the `adds` option alone writes the event once; his words, a se
 });
 
 test("a failed write is recorded as the outcome and never retried", async () => {
-  const { id } = await requestDecision("planner", card(), NOW);
+  const { id } = await submitOwnerRequest("planner", card(), NOW);
   const done = await answerSubmittedRequest(id, ["add"], undefined, {
     add: () => Promise.reject(new Error("the calendar is off")),
     now: new Date(NOW.getTime() + HOUR),
@@ -137,20 +137,20 @@ test("a failed write is recorded as the outcome and never retried", async () => 
 
 test("the card refuses what he cannot act on: an event starting before the deadline, or with the calendar off", async () => {
   await expect(
-    requestDecision(
+    submitOwnerRequest(
       "planner",
       card({ deadline: new Date("2026-12-02T00:00:00Z").toISOString() }),
       NOW
     )
   ).rejects.toThrow("after the card's `deadline`");
   setSettings({ ...before, appointmentsCalendar: undefined });
-  await expect(requestDecision("planner", card(), NOW)).rejects.toThrow(
+  await expect(submitOwnerRequest("planner", card(), NOW)).rejects.toThrow(
     "calendar set up"
   );
 });
 
 test("an add that never ended reads as an error line after its limit, stays answered and is never retried", async () => {
-  const { id } = await requestDecision("planner", card(), NOW);
+  const { id } = await submitOwnerRequest("planner", card(), NOW);
   const hang = Promise.withResolvers<Awaited<ReturnType<AddEventByHisWord>>>();
   const pending = answerSubmittedRequest(id, ["add"], undefined, {
     add: () => hang.promise,

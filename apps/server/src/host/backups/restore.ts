@@ -12,10 +12,14 @@ import {
 } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { notesOutsideOf } from "../../agent-service-reads/agent-service-read";
-import { rehomeRestoredDeskNotes } from "../../agent-service-reads/store-copies";
+import { rehomeRestoredAgentServiceNotes } from "../../agent-service-reads/store-copies";
 import { readJson } from "../../core/files";
 import { sha256Hasher, sha256Of } from "../../core/hash";
-import { DESK_STORE, LIFE_STATE_DIR, OWNER_DATA_DIR } from "../../core/paths";
+import {
+  AGENT_SERVICE_STORE,
+  LIFE_STATE_DIR,
+  OWNER_DATA_DIR,
+} from "../../core/paths";
 import { expand, SETTINGS } from "../../core/settings";
 import { openReadOnly } from "../../core/sqlite";
 import { ARCHIVED } from "../../memory/units/sources";
@@ -32,7 +36,7 @@ import {
   rowsIn,
 } from "./export";
 
-// A Life export (`stage`, export.ts) put back: a new install's data, state and archive, and the desk's notes files at the
+// A Life export (`stage`, export.ts) put back: a new install's data, state and archive, and the agent service's notes files at the
 // paths its store names (refused over a different file there). All or nothing: refused at
 // once over anything there (his data, an install's state, an archive that fails read-only content or media proof: the
 // archive is never written to), every listed file checked, copied beside its place and counted, then moved in, his data
@@ -62,7 +66,7 @@ const short = (
   Object.entries(want)
     .filter(([t, n]) => (exact ? have[t] !== n : (have[t] ?? 0) < n))
     .map(([t]) => t);
-/** A manifest path's part (`data/x` is data's `x`; `notes/<asg>.md` a desk notes file), and the path inside it; one that leaves its part is refused. */
+/** A manifest path's part (`data/x` is data's `x`; `notes/<asg>.md` an agent service notes file), and the path inside it; one that leaves its part is refused. */
 const partOf = (p: string) => {
   const [part, ...rest] = p.split("/");
   if (
@@ -75,7 +79,7 @@ const partOf = (p: string) => {
 };
 
 /**
- * Where each desk notes file of the export (`dir`) goes, as its staged store (`store`, verified) names it, outside the
+ * Where each agent service notes file of the export (`dir`) goes, as its staged store (`store`, verified) names it, outside the
  * state folder it goes to (`state`): refused when a note names no such assignment, or a different file is there
  * already; one there with the same bytes is still listed, so `putRestoredFiles` finds it again.
  */
@@ -461,13 +465,16 @@ const putState = async (
   to: Install
 ): Promise<void> => {
   const { state } = to;
-  const stagedDesk = join(staged, pathIn(LIFE_STATE_DIR, DESK_STORE));
-  rehomeRestoredDeskNotes(
-    stagedDesk,
+  const stagedAgentService = join(
+    staged,
+    pathIn(LIFE_STATE_DIR, AGENT_SERVICE_STORE)
+  );
+  rehomeRestoredAgentServiceNotes(
+    stagedAgentService,
     state,
     to.agentsRepo ?? readRestoredAgentsRepo(staged)
   );
-  const notes = await notesPlacesOf(dir, m, stagedDesk, state);
+  const notes = await notesPlacesOf(dir, m, stagedAgentService, state);
   const files = m.files.flatMap((f) => {
     const { part, path } = partOf(f.path);
     return part === "state"

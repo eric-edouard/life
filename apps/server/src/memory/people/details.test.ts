@@ -10,7 +10,7 @@ import {
   nextBirthday,
   readDetails,
 } from "./details";
-import { decisionOwnerOf } from "./who";
+import { requestOwnerOf } from "./who";
 
 const contact = (over: Partial<Contact> = {}): Contact => ({
   addresses: [],
@@ -83,10 +83,10 @@ test("details: his directory, then Contacts; one birthday (his directory's first
   ]);
 });
 
-test("details from Contacts: a record is its owner's (`decisionOwnerOf`)", () => {
+test("details from Contacts: a record is its owner's (`requestOwnerOf`)", () => {
   const detailsFor = readDetails(
     {
-      ownerOfCard: decisionOwnerOf({
+      ownerOfCard: requestOwnerOf({
         canon: (r) => r,
         contacts: [],
         resolve: (h) => (h === "+33 6 11 11 11 11" ? "person:ana" : null),

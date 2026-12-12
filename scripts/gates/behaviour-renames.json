@@ -1,10 +1,10 @@
 {
   "const:DESK_AGENT": "const:AGENT_SERVICE_ID",
   "prompt:prompts/caretaker-brief.v1.md": "prompt:prompts/caretaker-brief.v2.md",
-  "prompt:prompts/desk-brief.v3.md": "prompt:prompts/desk-brief.v4.md",
+  "prompt:prompts/desk-brief.v3.md": "prompt:prompts/desk-brief.v5.md",
   "prompt:prompts/first-turn.v2.md": "prompt:prompts/first-turn.v3.md",
-  "prompt:prompts/main-session.v2.md": "prompt:prompts/main-session.v3.md",
-  "prompt:prompts/setup-interview.v1.md": "prompt:prompts/setup-interview.v2.md",
+  "prompt:prompts/main-session.v2.md": "prompt:prompts/main-session.v4.md",
+  "prompt:prompts/setup-interview.v1.md": "prompt:prompts/setup-interview.v3.md",
   "prompt:prompts/spending-stop.v1.md": "prompt:prompts/spending-stop.v2.md",
   "refusal:Not done: ${id} is no Life work handed on: use the id hand_life_work returned.": "refusal:Not done: ${id} is no Life work handed on: use the id delegate_life_change_to_t3 returned.",
   "refusal:Not done: Hand over comes only through his own answer_decision, while the decision offers it.": "refusal:Not done: Hand over comes only through his own answer_request_for_owner, while the decision offers it.",
@@ -50,5 +50,16 @@
   "tool:write_notes": "tool:replace_matter_work_notes",
   "const:WORKING_AT_ONCE": "const:MAX_CONCURRENT_AUTOMATIC_ASSIGNMENTS",
   "prompt:prompts/life-work-opening.v1.md": "prompt:prompts/life-work-opening.v2.md",
-  "copy:UICopy.deleteForBoth": "copy:UICopy.unsendForEveryone"
+  "copy:UICopy.deleteForBoth": "copy:UICopy.unsendForEveryone",
+  "prompt:prompts/spending-stop-waiting.v1.md": "prompt:prompts/spending-stop-waiting.v2.md",
+  "const:DOOR_KEY_ENV": "const:AGENT_TOOL_KEY_ENV",
+  "const:DOOR_TOOL": "const:AGENT_TOOL_PREFIX",
+  "const:STATE_DESK_AGENTS": "const:STATE_AGENT_SERVICE_AGENTS",
+  "const:LIFE_DECISIONS": "const:LIFE_OWNER_REQUESTS",
+  "refusal:Not done: the desk keeps 50 agents active at most.": "refusal:Not done: the agent service keeps 50 agents active at most.",
+  "refusal:Not done: this desk turn is on ${turn.assignment_id}.": "refusal:Not done: this agent service turn is on ${turn.assignment_id}.",
+  "refusal:Not done: ${id} is in no contest with a decision of ${s.id}.": "refusal:Not done: ${id} is not in a contest with a request from assignment ${s.id}.",
+  "refusal:Not done: ${keep} waits on no decision of ${s.id}.": "refusal:Not done: ${keep} is not waiting on a request from assignment ${s.id}.",
+  "refusal:Not done: ${merging} is no decision of ${home.id}.": "refusal:Not done: ${merging} is not a request from assignment ${home.id}.",
+  "refusal:Not done: ${card} is no decision of yours.": "refusal:Not done: ${card} is not one of your requests."
 }

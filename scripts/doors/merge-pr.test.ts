@@ -55,7 +55,7 @@ test("verdict passes when valid or pasted from verdict-review; non-production sk
         "tools/merge-pr.sh",
         "scripts/doors/merge-pr.ts",
         ".githooks/pre-push",
-        ".claude/rules/desk.md",
+        ".claude/rules/agent-service.md",
       ],
     })
   ).toEqual([]);

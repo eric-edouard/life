@@ -2,7 +2,7 @@ import type { Database } from "bun:sqlite";
 
 // Batched decision-owner lookups over `decision_owner` (and legacy first-assignment fallback).
 
-export interface DecisionOwnerLookup {
+export interface RequestAssignmentLookup {
   agent?: string;
   assignment?: string;
   id: string;
@@ -34,9 +34,9 @@ function firstAssignmentsOf(
  * 1) one batched lookup in `decision_owner`, falling back to `d.assignment`,
  * 2) one batched fallback lookup of each remaining legacy agent's first assignment.
  */
-export function decisionAssignmentsOf(
+export function requestAssignmentsOf(
   db: Database,
-  cards: readonly DecisionOwnerLookup[]
+  cards: readonly RequestAssignmentLookup[]
 ): Map<string, string> {
   const out = new Map<string, string>();
   const agentCards = cards.filter((d) => Boolean(d.agent));
@@ -91,7 +91,7 @@ export function openAssignmentAgentsOf(
 }
 
 /** The `decision_owner` rows of assignments `ids` (`decision_owner_by_assignment`): the cards each asked, settled ones too. */
-export const ownedDecisionsOf = (
+export const ownedRequestsOf = (
   db: Database,
   ids: readonly string[]
 ): { assignmentId: string; decisionId: string }[] =>

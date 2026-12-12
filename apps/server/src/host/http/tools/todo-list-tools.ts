@@ -33,11 +33,11 @@ const ChangeTodoItemArgs = Change.extend({
  */
 export const CHANGE_TODO_ITEM = sharedWrite({
   access: "reversible",
-  door: {
+  agentTool: {
     fields: { said: z.string().min(1).max(8000) },
     omit: ["obs"],
   },
-  doorRoles: ["main"],
+  allowedAgentRoles: ["main"],
   input: ChangeTodoItemArgs,
   isOffered: () => isOn("todoList"),
   name: "change_todo_item",

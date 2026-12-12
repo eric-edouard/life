@@ -6,22 +6,31 @@ const words = (text: string): string[] => (text ? text.split(WHITESPACE) : []);
 const MEMORY_BASE = words(
   "core-pure core-clock core-io models sources todo-list payments apify records wire memory-store memory-corrections memory-time memory-identity memory-asks memory-refs memory-runs"
 );
-const DESK_BASE = words(
+const AGENT_SERVICE_BASE = words(
   `core-pure core-clock core-io models sources todo-list payments apify web-search memory-store memory-corrections memory-time memory-identity memory-asks memory-refs memory-runs memory-units
 memory-index memory-people memory-episodes memory-observations memory-ledger memory-allow-ledger memory-pages memory-intake memory-communication-styles memory-appointments memory-search memory-matters
-memory-allow-matters memory-owner-requests memory-allow-owner-requests memory-reads memory-entry personal records events desk-reads runtime-contract desk-store-writes wake-rule`
+memory-allow-matters memory-owner-requests memory-allow-owner-requests memory-reads memory-entry personal records events agent-service-reads runtime-contract agent-service-store-writes wake-rule`
 );
-const DESK_WITH_RUNTIMES: string[] = [...DESK_BASE, "desk-runtimes"];
-const DESK_WITH_T3: string[] = [...DESK_WITH_RUNTIMES, "desk-t3"];
-const DESK_WITH_DECISIONS: string[] = [...DESK_WITH_T3, "desk-decisions"];
-const DESK_WITH_ASSIGNMENTS: string[] = [
-  ...DESK_WITH_DECISIONS,
-  "desk-assignments",
+const AGENT_SERVICE_WITH_RUNTIMES: string[] = [
+  ...AGENT_SERVICE_BASE,
+  "agent-service-runtimes",
+];
+const AGENT_SERVICE_WITH_T3: string[] = [
+  ...AGENT_SERVICE_WITH_RUNTIMES,
+  "agent-service-t3",
+];
+const AGENT_SERVICE_WITH_OWNER_REQUESTS: string[] = [
+  ...AGENT_SERVICE_WITH_T3,
+  "agent-service-owner-requests",
+];
+const AGENT_SERVICE_WITH_ASSIGNMENTS: string[] = [
+  ...AGENT_SERVICE_WITH_OWNER_REQUESTS,
+  "agent-service-assignments",
 ];
 const HOST_BASE = words(
   `core-pure core-clock core-io models sources todo-list payments apify memory-store memory-corrections memory-time memory-identity memory-asks memory-refs memory-runs memory-units memory-index
 memory-people memory-episodes memory-observations memory-ledger memory-allow-ledger memory-pages memory-intake memory-communication-styles memory-appointments memory-search memory-matters
-memory-allow-matters memory-owner-requests memory-allow-owner-requests memory-reads memory-entry personal records events desk-reads wire push-relay host-settings host-design host-watcher host-processes
+memory-allow-matters memory-owner-requests memory-allow-owner-requests memory-reads memory-entry personal records events agent-service-reads wire push-relay host-settings host-design host-watcher host-processes
 host-owner-requests host-platform host-setup host-agents host-status host-acts host-search host-integrations host-connector`
 );
 const HOST_FULL: string[] = [
@@ -334,7 +343,7 @@ memory-owner-requests memory-allow-owner-requests memory-reads memory-entry reco
     ),
   ],
   [
-    "desk-reads",
+    "agent-service-reads",
     words("apps/server/src/agent-service-reads/**"),
     words(
       `core-pure core-clock core-io models sources todo-list payments apify memory-store memory-corrections memory-time memory-identity memory-asks memory-refs memory-runs memory-units memory-index
@@ -348,7 +357,7 @@ memory-allow-matters memory-owner-requests memory-allow-owner-requests memory-re
     words(
       `core-pure core-clock core-io models sources todo-list payments apify memory-store memory-corrections memory-time memory-identity memory-asks memory-refs memory-runs memory-units memory-index
 memory-people memory-episodes memory-observations memory-ledger memory-allow-ledger memory-pages memory-intake memory-communication-styles memory-appointments memory-search memory-matters
-memory-allow-matters memory-owner-requests memory-allow-owner-requests memory-reads memory-entry personal records events desk-reads host-http host-entry wire push-relay host-settings host-design host-watcher
+memory-allow-matters memory-owner-requests memory-allow-owner-requests memory-reads memory-entry personal records events agent-service-reads host-http host-entry wire push-relay host-settings host-design host-watcher
 host-processes host-owner-requests host-platform host-setup host-agents host-status host-acts host-search host-integrations host-connector host-commands host-windows host-night host-messaging host-outputs
 host-backups host-matters`
     ),
@@ -359,7 +368,7 @@ host-backups host-matters`
     words(
       `core-pure core-clock core-io models sources todo-list payments apify memory-store memory-corrections memory-time memory-identity memory-asks memory-refs memory-runs memory-units memory-index
 memory-people memory-episodes memory-observations memory-ledger memory-allow-ledger memory-pages memory-intake memory-communication-styles memory-appointments memory-search memory-matters
-memory-allow-matters memory-owner-requests memory-allow-owner-requests memory-reads memory-entry personal records events desk-reads host-http wire push-relay host-settings host-design host-watcher
+memory-allow-matters memory-owner-requests memory-allow-owner-requests memory-reads memory-entry personal records events agent-service-reads host-http wire push-relay host-settings host-design host-watcher
 host-processes host-owner-requests host-platform host-setup host-agents host-status host-acts host-search host-integrations host-connector host-commands host-windows host-night host-messaging host-outputs
 host-backups host-matters`
     ),
@@ -370,7 +379,7 @@ host-backups host-matters`
     words(
       `core-pure core-clock core-io models sources todo-list payments apify memory-store memory-corrections memory-time memory-identity memory-asks memory-refs memory-runs memory-units memory-index
 memory-people memory-episodes memory-observations memory-ledger memory-allow-ledger memory-pages memory-intake memory-communication-styles memory-appointments memory-search memory-matters
-memory-allow-matters memory-owner-requests memory-allow-owner-requests memory-reads memory-entry personal records events desk-reads host-http wire push-relay host-settings host-design host-watcher
+memory-allow-matters memory-owner-requests memory-allow-owner-requests memory-reads memory-entry personal records events agent-service-reads host-http wire push-relay host-settings host-design host-watcher
 host-processes host-owner-requests host-platform host-setup host-agents host-status host-acts host-search host-integrations host-connector host-commands host-windows host-night host-messaging host-outputs
 host-backups host-matters`
     ),
@@ -431,14 +440,14 @@ host-backups host-matters`
   ["host-backups", words("apps/server/src/host/backups/**"), HOST_FULL],
   ["host-matters", words("apps/server/src/host/matters/**"), HOST_FULL],
   [
-    "desk-tests",
+    "agent-service-tests",
     words(
       "apps/server/src/agent-service/**/*.test.ts apps/server/src/agent-service/test-support/**"
     ),
     [
-      ...DESK_WITH_ASSIGNMENTS,
+      ...AGENT_SERVICE_WITH_ASSIGNMENTS,
       ...words(
-        `desk-agent-turns desk-moves desk-wakes desk-caretaker desk-main-session desk-door desk host-entry host-http wire push-relay host-settings host-design host-watcher host-processes host-owner-requests
+        `agent-service-agent-turns agent-service-moves agent-service-wakes agent-service-caretaker agent-service-main-session agent-service-registered-agent-tools agent-service host-entry host-http wire push-relay host-settings host-design host-watcher host-processes host-owner-requests
 host-platform host-setup host-agents host-status host-acts host-search host-integrations host-connector host-commands host-windows host-night host-messaging host-outputs host-backups host-matters`
       ),
     ],
@@ -449,12 +458,12 @@ host-platform host-setup host-agents host-status host-acts host-search host-inte
     words("core-pure core-clock core-io"),
   ],
   [
-    "desk-store-writes",
+    "agent-service-store-writes",
     words("apps/server/src/agent-service/store/**"),
     words(
       `core-pure core-clock core-io records memory-store memory-corrections memory-time memory-identity memory-asks memory-refs memory-runs memory-units memory-index memory-people memory-episodes
 memory-observations memory-ledger memory-allow-ledger memory-pages memory-intake memory-communication-styles memory-appointments memory-search memory-matters memory-allow-matters memory-owner-requests
-memory-allow-owner-requests memory-reads memory-entry events desk-reads runtime-contract wire`
+memory-allow-owner-requests memory-reads memory-entry events agent-service-reads runtime-contract wire`
     ),
   ],
   [
@@ -463,119 +472,119 @@ memory-allow-owner-requests memory-reads memory-entry events desk-reads runtime-
     words(
       `core-pure core-clock core-io records memory-store memory-corrections memory-time memory-identity memory-asks memory-refs memory-runs memory-units memory-index memory-people memory-episodes
 memory-observations memory-ledger memory-allow-ledger memory-pages memory-intake memory-communication-styles memory-appointments memory-search memory-matters memory-allow-matters memory-owner-requests
-memory-allow-owner-requests memory-reads memory-entry events desk-reads desk-store-writes wire`
+memory-allow-owner-requests memory-reads memory-entry events agent-service-reads agent-service-store-writes wire`
     ),
   ],
   [
-    "desk-runtimes",
+    "agent-service-runtimes",
     words("apps/server/src/agent-service/runtimes/**"),
     [
-      ...DESK_BASE,
+      ...AGENT_SERVICE_BASE,
       ...words(
         "host-http wire host-settings host-design host-watcher host-processes host-owner-requests host-platform host-setup host-agents host-status host-acts host-search host-integrations host-connector host-commands host-windows host-night host-messaging host-outputs host-backups host-matters"
       ),
     ],
   ],
   [
-    "desk-t3",
+    "agent-service-t3",
     words("apps/server/src/agent-service/t3/**"),
     [
-      ...DESK_WITH_RUNTIMES,
+      ...AGENT_SERVICE_WITH_RUNTIMES,
       ...words(
-        "desk-assignments wire host-settings host-design host-watcher host-processes host-owner-requests host-platform host-setup host-agents host-status host-acts host-search host-integrations host-connector host-commands host-windows host-night host-messaging host-outputs host-backups host-matters"
+        "agent-service-assignments wire host-settings host-design host-watcher host-processes host-owner-requests host-platform host-setup host-agents host-status host-acts host-search host-integrations host-connector host-commands host-windows host-night host-messaging host-outputs host-backups host-matters"
       ),
     ],
   ],
   [
-    "desk-decisions",
+    "agent-service-owner-requests",
     words("apps/server/src/agent-service/owner-requests/**"),
     [
-      ...DESK_WITH_T3,
+      ...AGENT_SERVICE_WITH_T3,
       ...words(
         "wire host-settings host-design host-watcher host-processes host-owner-requests host-platform host-setup host-agents host-status host-acts host-search host-integrations host-connector host-commands host-windows host-night host-messaging host-outputs host-backups host-matters"
       ),
     ],
   ],
   [
-    "desk-assignments",
+    "agent-service-assignments",
     words("apps/server/src/agent-service/assignments/**"),
     [
-      ...DESK_WITH_DECISIONS,
+      ...AGENT_SERVICE_WITH_OWNER_REQUESTS,
       ...words(
         "wire host-settings host-design host-watcher host-processes host-owner-requests host-platform host-setup host-agents host-status host-acts host-search host-integrations host-connector host-commands host-windows host-night host-messaging host-outputs host-backups host-matters"
       ),
     ],
   ],
   [
-    "desk-agent-turns",
+    "agent-service-agent-turns",
     words("apps/server/src/agent-service/agent-turns/**"),
     [
-      ...DESK_WITH_ASSIGNMENTS,
+      ...AGENT_SERVICE_WITH_ASSIGNMENTS,
       ...words(
         "wire host-settings host-design host-watcher host-processes host-owner-requests host-platform host-setup host-agents host-status host-acts host-search host-integrations host-connector host-commands host-windows host-night host-messaging host-outputs host-backups host-matters"
       ),
     ],
   ],
   [
-    "desk-moves",
+    "agent-service-moves",
     words("apps/server/src/agent-service/moves/**"),
     [
-      ...DESK_WITH_ASSIGNMENTS,
+      ...AGENT_SERVICE_WITH_ASSIGNMENTS,
       ...words(
-        "desk-agent-turns wire host-settings host-design host-watcher host-processes host-owner-requests host-platform host-setup host-agents host-status host-acts host-search host-integrations host-connector host-commands host-windows host-night host-messaging host-outputs host-backups host-matters"
+        "agent-service-agent-turns wire host-settings host-design host-watcher host-processes host-owner-requests host-platform host-setup host-agents host-status host-acts host-search host-integrations host-connector host-commands host-windows host-night host-messaging host-outputs host-backups host-matters"
       ),
     ],
   ],
   [
-    "desk-wakes",
+    "agent-service-wakes",
     words("apps/server/src/agent-service/wakes/**"),
     [
-      ...DESK_WITH_ASSIGNMENTS,
+      ...AGENT_SERVICE_WITH_ASSIGNMENTS,
       ...words(
-        "desk-agent-turns desk-moves wire host-settings host-design host-watcher host-processes host-owner-requests host-platform host-setup host-agents host-status host-acts host-search host-integrations host-connector host-commands host-windows host-night host-messaging host-outputs host-backups host-matters"
+        "agent-service-agent-turns agent-service-moves wire host-settings host-design host-watcher host-processes host-owner-requests host-platform host-setup host-agents host-status host-acts host-search host-integrations host-connector host-commands host-windows host-night host-messaging host-outputs host-backups host-matters"
       ),
     ],
   ],
   [
-    "desk-caretaker",
+    "agent-service-caretaker",
     words("apps/server/src/agent-service/caretaker/**"),
     [
-      ...DESK_WITH_ASSIGNMENTS,
+      ...AGENT_SERVICE_WITH_ASSIGNMENTS,
       ...words(
-        `desk-agent-turns desk-moves desk-wakes wire host-settings host-design host-watcher host-processes host-owner-requests host-platform host-setup host-agents host-status host-acts host-search host-integrations
+        `agent-service-agent-turns agent-service-moves agent-service-wakes wire host-settings host-design host-watcher host-processes host-owner-requests host-platform host-setup host-agents host-status host-acts host-search host-integrations
 host-connector host-commands host-windows host-night host-messaging host-outputs host-backups host-matters`
       ),
     ],
   ],
   [
-    "desk-main-session",
+    "agent-service-main-session",
     words("apps/server/src/agent-service/main-session/**"),
     [
-      ...DESK_WITH_ASSIGNMENTS,
+      ...AGENT_SERVICE_WITH_ASSIGNMENTS,
       ...words(
-        `desk-agent-turns desk-moves desk-wakes desk-caretaker wire host-settings host-design host-watcher host-processes host-owner-requests host-platform host-setup host-agents host-status host-acts host-search
+        `agent-service-agent-turns agent-service-moves agent-service-wakes agent-service-caretaker wire host-settings host-design host-watcher host-processes host-owner-requests host-platform host-setup host-agents host-status host-acts host-search
 host-integrations host-connector host-commands host-windows host-night host-messaging host-outputs host-backups host-matters`
       ),
     ],
   ],
   [
-    "desk-door",
+    "agent-service-registered-agent-tools",
     words("apps/server/src/agent-service/registered-agent-tools/**"),
     [
-      ...DESK_WITH_ASSIGNMENTS,
+      ...AGENT_SERVICE_WITH_ASSIGNMENTS,
       ...words(
-        `desk-agent-turns desk-moves desk-wakes desk-caretaker desk-main-session host-http wire host-settings host-design host-watcher host-processes host-owner-requests host-platform host-setup host-agents host-status
+        `agent-service-agent-turns agent-service-moves agent-service-wakes agent-service-caretaker agent-service-main-session host-http wire host-settings host-design host-watcher host-processes host-owner-requests host-platform host-setup host-agents host-status
 host-acts host-search host-integrations host-connector host-commands host-windows host-night host-messaging host-outputs host-backups host-matters`
       ),
     ],
   ],
   [
-    "desk",
+    "agent-service",
     words("apps/server/src/agent-service/**"),
     [
-      ...DESK_WITH_ASSIGNMENTS,
+      ...AGENT_SERVICE_WITH_ASSIGNMENTS,
       ...words(
-        `desk-agent-turns desk-moves desk-wakes desk-caretaker desk-main-session desk-door host-entry host-http wire host-settings host-design host-watcher host-processes host-owner-requests host-platform host-setup
+        `agent-service-agent-turns agent-service-moves agent-service-wakes agent-service-caretaker agent-service-main-session agent-service-registered-agent-tools host-entry host-http wire host-settings host-design host-watcher host-processes host-owner-requests host-platform host-setup
 host-agents host-status host-acts host-search host-integrations host-connector host-commands host-windows host-night host-messaging host-outputs host-backups host-matters`
       ),
     ],

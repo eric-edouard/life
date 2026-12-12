@@ -84,10 +84,10 @@ export interface ConfirmedArrival {
 /**
  * The one rule of what is a confirmed arrival: a confirm line, of any prompt version, that leaves something for him
  * (from v3 a thing `left`, which wakes an agent unless every one is low; before it `isActionable`), the newest (by
- * `at`) of those ending at the same message (the desk's wake id), so a message wakes one agent. An older prompt's yes
+ * `at`) of those ending at the same message (the agent service's wake id), so a message wakes one agent. An older prompt's yes
  * still counts: the reader reads only today's lines, so a prompt bumped before the night would otherwise leave that
  * day's confirmed units unread (an importance-1 reply keeping a promise). Read by extraction's choice of units (every
- * one) and the desk's wake (`wakes`), never decided twice.
+ * one) and the agent service's wake (`wakes`), never decided twice.
  */
 export const confirmedArrivalsOf = (
   lines: ModelAnalysisResult[]

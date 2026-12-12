@@ -1,13 +1,13 @@
-// The runtime contract: what the desk needs from the program a registered agent's sessions run in (`claude` via
+// The runtime contract: what the agent service needs from the program a registered agent's sessions run in (`claude` via
 // `claude-sdk-runtime.ts`, `codex` via `codex-app-runtime.ts`, `pi` via `pi-runtime.ts`, all driven by
-// `session-runtime.ts`). Each turn is one run the runtime starts: one subprocess whose turn end (`ended`) the desk's
+// `session-runtime.ts`). Each turn is one run the runtime starts: one subprocess whose turn end (`ended`) the agent service's
 // turn lifecycle settles (`settleAgentTurn`, `agent-service/agent-turns/settle-agent-turn.ts`). The main session's runs (`talk`) share one process kept open across them.
 
 import type { LinePage } from "../../core/file-lines";
 import type { Exchange } from "../../core/session-exchanges";
 
-/** The variable pi's process gets its door's key in, read by Life's pi extension (its shell strips it). Claude takes the key at `initialize`, never here. */
-export const DOOR_KEY_ENV = "LIFE_DESK_KEY";
+/** The variable pi's process gets its agent tool server's key in, read by Life's pi extension (its shell strips it). Claude takes the key at `initialize`, never here. */
+export const AGENT_TOOL_KEY_ENV = "LIFE_DESK_KEY";
 
 /**
  * A model silent this long on a request (no header) fails it, which the runtime's own retry asks again (the v4 plan,
@@ -18,7 +18,7 @@ export const DOOR_KEY_ENV = "LIFE_DESK_KEY";
 export const SILENT_MODEL_MS = 30_000;
 
 /**
- * The context a desk agent's session holds before it compacts, on every runtime (the owner's word of 4 Dec 2026: 300k,
+ * The context a registered agent's session holds before it compacts, on every runtime (the owner's word of 4 Dec 2026: 300k,
  * not 200k). What derives from an agent's window (pi's compaction, a tool result kept out, a move's delta) reads it.
  */
 export const AGENT_CONTEXT_TOKENS = 300_000;
@@ -30,7 +30,7 @@ export const agentWindowOf = (modelWindow: number) =>
 /** Every this many tool calls of a turn's own thread, `Agent.inForce` is said again (Claude, Codex), so a long turn keeps his context fresh. */
 export const IN_FORCE_EVERY = 20;
 
-/** The MCP server name of the connector's reads in an agent's session (`mcp__life_connector__<tool>`); `life` is the door's in his own sessions. */
+/** The MCP server name of the connector's reads in an agent's session (`mcp__life_connector__<tool>`); `life` is the agent tool server's in his own sessions. */
 export const READS_SERVER = "life_connector";
 
 /** `send`'s refusal of a session live elsewhere (his app, a terminal): the wake waits for it, never a failed turn. */
@@ -93,9 +93,9 @@ export type Update =
       title: string;
     };
 
-/** What the desk gives a session it starts or wakes: the agent, where it runs, its model, and its door (its MCP address and key). */
+/** What the agent service gives a session it starts or wakes: the agent, where it runs, its model, and its agent tool server (its MCP address and key). */
 export interface Agent {
-  door: { key: string; url: string };
+  agentToolConnection: { key: string; url: string };
   /** Its effort and model (`modelOf`): null leaves the runtime's own default. */
   effort: string | null;
   folder: string;
@@ -115,7 +115,7 @@ export interface Agent {
   model: string | null;
   /** OpenRouter/pi routing speed sticky to the session (`fast` for interactive & follow-throughs, `cheap` for background). */
   routeSpeed?: "cheap" | "fast";
-  /** What every session of the agent must always hold (`rulesOf`: its brief, the door's contract; the main session's: its brief alone), pinned natively by every runtime (`claude`, `codex`, `pi`) as standing instructions. */
+  /** What every session of the agent must always hold (`rulesOf`: its brief, the agent tool contract; the main session's: its brief alone), pinned natively by every runtime (`claude`, `codex`, `pi`) as standing instructions. */
   rules?: string;
   title: string;
 }
@@ -124,7 +124,7 @@ export interface Runtime {
   /** Why the program can't run now (not installed, not answering); none when it can: the same meaning as `SendPath.block`. */
   block: () => Promise<string | undefined>;
   /**
-   * Cancels the desk's run on session `ref` (`start`, `send` or `talk`) and keeps the session open: the run
+   * Cancels the agent service's run on session `ref` (`start`, `send` or `talk`) and keeps the session open: the run
    * ends `{ ok: false, why: "cancelled" }`. Nothing when none runs on it.
    */
   cancel: (ref: string) => Promise<void>;
@@ -137,14 +137,14 @@ export interface Runtime {
   compact?: (agent: Agent, ref: string) => Promise<Usage | undefined>;
   /**
    * Opens session `ref` on his Mac for him to continue there (his word, `continue_on_mac`), answering once the Mac says it
-   * opened; while open there, `state` says `running` and the desk holds its wakes. None: this runtime can't yet.
+   * opened; while open there, `state` says `running` and the agent service holds its wakes. None: this runtime can't yet.
    */
   continueOnMac?: (agent: Agent, ref: string) => Promise<void>;
   /** Keeps session `ref` open for `agent` with no prompt (his presence on Ask Life), as `talk` keeps it; refused with `SessionLive` while anything else runs it. */
   keep: (agent: Agent, ref: string) => Promise<void>;
   /**
    * Why background turns on `model` (`Agent.model`) wait now though the program runs (its model provider failing,
-   * `provider-pause.ts`); none when they may run. Read only by the desk's wake of a due turn: his own asks, starts and
+   * `provider-pause.ts`); none when they may run. Read only by the agent service's wake of a due turn: his own asks, starts and
    * moves never wait on it.
    */
   paused?: (model: string | null) => string | undefined;
@@ -158,7 +158,7 @@ export interface Runtime {
   readSessionFolder?: (ref: string) => string | undefined;
   /**
    * What session `ref` spent after `since` (ISO), as its own file holds it (Claude's transcript, Codex's rollout, pi's
-   * session file): read once his own run of it on his Mac let go, when the desk ran none meanwhile, and for a desk turn a
+   * session file): read once his own run of it on his Mac let go, when the agent service ran none meanwhile, and for an agent service turn a
    * restart cut (from its start); none when nothing was spent.
    */
   readSpentSince?: (ref: string, since: string) => Usage | undefined;
@@ -169,16 +169,16 @@ export interface Runtime {
     agent: Agent,
     brief: string
   ) => Promise<Run & { link: string; ref: string }>;
-  /** Whether the session is live now (the desk's turn, or his app or CLI running it, between his turns too), idle, or no longer known (deleted, archived). */
+  /** Whether the session is live now (the agent service's turn, or his app or CLI running it, between his turns too), idle, or no longer known (deleted, archived). */
   state: (ref: string) => Promise<"running" | "idle" | "gone">;
   /**
-   * Gives the desk's run on session `ref` (`start`, `send` or `talk`: workers and the main session alike) `text` mid-run,
+   * Gives the agent service's run on session `ref` (`start`, `send` or `talk`: workers and the main session alike) `text` mid-run,
    * as Nod steers (3 Dec 2026): Claude at its next step (`priority: "next"`), Codex by `turn/steer`, pi by its `steer`.
    * True once the runtime took it; false when none runs.
    */
   steer: (ref: string, text: string) => Promise<boolean>;
   /**
-   * Stops the desk's own run of the session, if one runs (never his app's process), and closes it if kept. A kept one is
+   * Stops the agent service's own run of the session, if one runs (never his app's process), and closes it if kept. A kept one is
    * let go at the call, before its process ends: a new session may open at once.
    */
   stop: (ref: string) => Promise<void>;

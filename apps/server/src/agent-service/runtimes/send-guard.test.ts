@@ -52,7 +52,7 @@ const REFUSED: [string, GuardedCall][] = [
     "x__correct_memory",
     "x__save_owner_words_to_memory",
     "x__ask_life",
-    // A server id holding `__` is not the door, however it starts.
+    // A server id holding `__` is not the agent tool server, however it starts.
     "desk__x__submit_request_for_owner",
     // Codex's shortened names (`<what is left>_<12 hex>`): a write cut to fit, told apart from a twin, or cut whole.
     "codex_apps__a_long_life_connector_name__change_registe_0123456789ab",
@@ -67,10 +67,13 @@ const REFUSED: [string, GuardedCall][] = [
   ["a mail connector's forward", mcp("0f00__forward")],
   ["Codex's Gmail plugin send", mcp("codex_apps__gmail_send_email")],
   ["Beeper's send", mcp("beeper__send_message", { chatID: "x" })],
-  // A server id holding `__` is not the door, however it starts.
+  // A server id holding `__` is not the agent tool server, however it starts.
   ["a send behind a door-like id", mcp("desk__x__send_message")],
-  // Only Life work's hand-off passes: any other send-named tool, even at the door, is refused.
-  ["a send named at the door", mcp("desk__send_message", { text: "hi" })],
+  // Only Life work's hand-off passes: any other send-named tool, even through the agent tool server, is refused.
+  [
+    "a send named through the agent tool server",
+    mcp("desk__send_message", { text: "hi" }),
+  ],
   ["an answer to an invitation", mcp("cal__respond_to_event")],
   [
     "an event inviting someone",
@@ -273,13 +276,16 @@ test("the hook's own command: exit 2 with the reason for a send, 0 for a read, 2
   ).toBe(2);
 });
 
-test("a helper's call to the door is refused, the agent's own and a helper's other calls are not", async () => {
-  const door = { tool_input: {}, tool_name: "mcp__desk__finish_assignment" };
-  expect(sendRefusalOf({ ...door, isHelper: true }, facts)).toContain(
-    "a helper at the door"
-  );
-  expect(sendRefusalOf(door, facts)).toBeUndefined();
-  // Codex runs the guard on every tool its matcher names: MCP servers' too, the door's and any other.
+test("a helper's call to the agent tool server is refused, the agent's own and a helper's other calls are not", async () => {
+  const agentToolConnection = {
+    tool_input: {},
+    tool_name: "mcp__desk__finish_assignment",
+  };
+  expect(
+    sendRefusalOf({ ...agentToolConnection, isHelper: true }, facts)
+  ).toContain("a helper through the agent tool server");
+  expect(sendRefusalOf(agentToolConnection, facts)).toBeUndefined();
+  // Codex runs the guard on every tool its matcher names: MCP servers' too, the agent tool server's and any other.
   for (const tool of [
     "mcp__desk__finish_assignment",
     "mcp__made_up__send",
@@ -308,7 +314,7 @@ test("a helper's call to the door is refused, the agent's own and a helper's oth
         LIFE_SEND_GUARD: join(import.meta.dir, "send-guard-hook.ts"),
         PATH: process.env.PATH ?? "",
       },
-      stdin: JSON.stringify({ ...door, transcript_path }),
+      stdin: JSON.stringify({ ...agentToolConnection, transcript_path }),
     });
   const helper = fileOf({
     id: "t2",
@@ -370,7 +376,7 @@ test("the hook keeps a call once it ran (Codex's `PostToolUse`) as an act, a hel
   ]);
 });
 
-test("a Codex turn past its spending stop has every call but the door's refused with its line, by its mark; any other turn's pass", async () => {
+test("a Codex turn past its spending stop has every call but the agent tool server's refused with its line, by its mark; any other turn's pass", async () => {
   const stops = mkdtempSync(join(tmpdir(), "life-spending-stops-"));
   markTurnStopped("turn-1", "This work has used 2.50 dollars.", stops);
   const run = (call: object) =>
@@ -542,9 +548,11 @@ describe("tool-rename-authority", () => {
       "forward_owner_ask_to_agent",
       "send_coding_brief_to_t3",
     ]) {
-      const door = mcp(`desk__${name}`);
-      expect(sendRefusalOf(door, facts)).toBeUndefined();
-      expect(sendRefusalOf({ ...door, isHelper: true }, facts)).toBeDefined();
+      const agentToolConnection = mcp(`desk__${name}`);
+      expect(sendRefusalOf(agentToolConnection, facts)).toBeUndefined();
+      expect(
+        sendRefusalOf({ ...agentToolConnection, isHelper: true }, facts)
+      ).toBeDefined();
       expect(sendRefusalOf(mcp(`other__${name}`), facts)).toBeDefined();
       expect(sendRefusalOf(mcp(`desk__other__${name}`), facts)).toBeDefined();
     }

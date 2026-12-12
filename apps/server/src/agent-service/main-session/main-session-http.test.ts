@@ -7,15 +7,15 @@ import { MAIN_SESSION_PATH } from "../../host/connector/connector-http";
 import { localKey } from "../../host/connector/local-key";
 import { agentToolRequestHandler } from "../registered-agent-tools/agent-tool-server";
 import { agentToolConnectionOf } from "../runtimes/session-tool-credentials";
-import { flush, reply, setup } from "../test-support/test-desk";
+import { flush, reply, setup } from "../test-support/test-agent-service";
 
 const UNAUTHORIZED = 401;
 const INVALID_REQUEST = 400;
 const workerToolResponse = async (
-  fetchDoor: ReturnType<typeof agentToolRequestHandler>,
+  fetchAgentTool: ReturnType<typeof agentToolRequestHandler>,
   id: string
 ): Promise<string> => {
-  const call = await fetchDoor(
+  const call = await fetchAgentTool(
     new Request(`http://127.0.0.1/mcp/${id}`, {
       body: JSON.stringify({
         id: 1,
@@ -34,19 +34,23 @@ const workerToolResponse = async (
   return call.text();
 };
 
+const postToSession =
+  (fetchAgentTool: ReturnType<typeof agentToolRequestHandler>) =>
+  (body: unknown, key = localKey()) =>
+    fetchAgentTool(
+      new Request(`http://127.0.0.1${MAIN_SESSION_PATH}`, {
+        body: JSON.stringify(body),
+        headers: { authorization: `Bearer ${key}` },
+        method: "POST",
+      })
+    );
+
 describe("main session HTTP", (): void => {
-  it("local main session: his words by the local key stream NDJSON lines then the answer; no words keeps the session; a wrong key is refused; on its turn every other door tool is refused", async (): Promise<void> => {
+  it("local main session: his words by the local key stream NDJSON lines then the answer; no words keeps the session; a wrong key is refused; on its turn every other registered agent tool is refused", async (): Promise<void> => {
     const t = setup();
-    t.desk.runtimes = { pi: t.fake.runtime };
-    const fetchDoor = agentToolRequestHandler(t.desk);
-    const post = (body: unknown, key = localKey()) =>
-      fetchDoor(
-        new Request(`http://127.0.0.1${MAIN_SESSION_PATH}`, {
-          body: JSON.stringify(body),
-          headers: { authorization: `Bearer ${key}` },
-          method: "POST",
-        })
-      );
+    t.agentService.runtimes = { pi: t.fake.runtime };
+    const fetchAgentTool = agentToolRequestHandler(t.agentService);
+    const post = postToSession(fetchAgentTool);
     expect((await post({ words: "Hi" }, "wrong")).status).toBe(UNAUTHORIZED);
     // Words go alone: never with a reaction or a Stop.
     expect((await post({ stop: true, words: "Hi" })).status).toBe(
@@ -59,10 +63,10 @@ describe("main session HTTP", (): void => {
     await flush();
     const ref = t.fake.said[0]?.ref ?? "";
     t.fake.hear(ref, { kind: "words", text: "Hello." });
-    // Its door lists no worker's tool: `finish_assignment` is unknown to it.
-    const id = agentInRole(t.desk.db, "main")?.id ?? "";
-    expect(openTurn(t.desk.db, id)?.cause).toBe("main_ask");
-    expect(await workerToolResponse(fetchDoor, id)).toContain(
+    // Its agent tool server lists no worker's tool: `finish_assignment` is unknown to it.
+    const id = agentInRole(t.agentService.db, "main")?.id ?? "";
+    expect(openTurn(t.agentService.db, id)?.cause).toBe("main_ask");
+    expect(await workerToolResponse(fetchAgentTool, id)).toContain(
       "Tool finish_assignment not found"
     );
     t.fake.exit(ref);
@@ -83,7 +87,9 @@ describe("main session HTTP", (): void => {
       await (await post({ react: { entry: 1, with: "❤️" } })).json()
     ).toEqual({ done: true });
     expect(
-      t.desk.db.query("select reactions from thread_entry where id = 1").get()
+      t.agentService.db
+        .query("select reactions from thread_entry where id = 1")
+        .get()
     ).toEqual({
       reactions: expect.stringContaining('"by":"owner","with":"❤️"'),
     });

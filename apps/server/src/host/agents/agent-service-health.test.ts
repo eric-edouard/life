@@ -9,15 +9,15 @@ import { Person } from "../../records/people-file";
 import {
   activeOnIdleMatterOf,
   agentCoverageOf,
-  decisionOnIdleMatterOf,
   heldByTwoOf,
   lastNeedsYouOf,
   needsYouRowOf,
   peopleRowsOf,
+  requestOnIdleMatterOf,
   stoppedOnRunningOf,
 } from "./agent-service-health";
 
-// The desk health rules, each pure. Made-up matters, agents, decisions and people.
+// The agent service health rules, each pure. Made-up matters, agents, decisions and people.
 
 const matter = (id: string, over: Partial<MatterView> = {}) =>
   ({
@@ -100,9 +100,9 @@ test("a stopped agent on a running matter is an oddity", () => {
   ).toEqual(["Agent service health · agt_1"]);
 });
 
-test("an open decision on a matter that is not running is an oddity", () => {
+test("an open request on a matter that is not running is an oddity", () => {
   expect(
-    decisionOnIdleMatterOf(
+    requestOnIdleMatterOf(
       [
         { id: "dec_1", question: "Pay it?", subject: "obs_b" },
         { id: "dec_2", question: "Call?", subject: "obs_a" },
@@ -189,7 +189,7 @@ test("an agent on the matter he chose, sharing its step with a done one, is at w
   const on = agent("agt_1", "waiting", "chosen");
   expect(activeOnIdleMatterOf([on], tied)).toEqual([]);
   expect(
-    decisionOnIdleMatterOf(
+    requestOnIdleMatterOf(
       [
         {
           id: "dec_1",

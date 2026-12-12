@@ -45,7 +45,7 @@ import { OWNER_CHANGES } from "../settings/owner-changes";
 // `agent-acts.jsonl`) stream backwards from EOF via `readLinesReverse`, buffering a bounded `ORDER_SLACK_MS` window
 // so lines stamped before an await (`hear.ts`, `todo-list-read.ts`) or appended from another process still emit in
 // `at` order, then merge k-way so a page of N reads only the tail. Indexed card acts and answered checks select
-// bounded candidates before presentation. What he deleted is left out. In host/: it reads the desk's store.
+// bounded candidates before presentation. What he deleted is left out. In host/: it reads the agent service's store.
 
 /** One act: when, what kind, what it did, the words or answer of his that allowed it, and its record's id. */
 interface Act {
@@ -60,7 +60,7 @@ const MAX_WHAT = 300;
 const MIN_AGENT_BATCH = 16;
 const MAX_AGENT_BATCH = 256;
 /**
- * Maximum delay between stamping `at` and appending to a log (`hear.ts`, `todo-list-read.ts`, cross-process desk
+ * Maximum delay between stamping `at` and appending to a log (`hear.ts`, `todo-list-read.ts`, cross-process agent service
  * appends): rows stay buffered until the reverse scan reads a row older than `at - ORDER_SLACK_MS`.
  */
 const ORDER_SLACK_MS = 5 * MIN;
@@ -142,7 +142,7 @@ function* readReverseGroups<Row extends { at: string }>(
   }
 }
 
-/** The acts of the ledger: reverse cursor over `LEDGER`; `agent_change` desk outcomes are joined once for the final page. */
+/** The acts of the ledger: reverse cursor over `LEDGER`; `agent_change` agent service outcomes are joined once for the final page. */
 function* ledgerActsGen(
   before: string | undefined,
   deleted: Deletions,
@@ -189,7 +189,7 @@ function* ledgerActsGen(
   }
 }
 
-/** Enriches any `agent <action>` ledger acts on the returned page with what the desk did, in one batched query. */
+/** Enriches any `agent <action>` ledger acts on the returned page with what the agent service did, in one batched query. */
 function withAgentChangeOutcomes(
   acts: Act[],
   pendingChanges: ReadonlyMap<Act, AgentChange>
@@ -202,14 +202,14 @@ function withAgentChangeOutcomes(
     (db) => agentChangesOf(db, asks),
     new Map()
   );
-  const desk = read.state === "ok" ? read.value : new Map();
+  const agentService = read.state === "ok" ? read.value : new Map();
   return acts.map((a) => {
     const change = pendingChanges.get(a);
     if (!change) {
       return a;
     }
     const { action: _, ...rest } = change;
-    const row = desk.get(a.ref);
+    const row = agentService.get(a.ref);
     let outcome = "not applied yet";
     if (row) {
       outcome = row.error ? `refused: ${row.error}` : "done";
@@ -221,7 +221,7 @@ function withAgentChangeOutcomes(
   });
 }
 
-/** Shapes one agent act with its matched desk turn; undefined when unmatched or deleted. */
+/** Shapes one agent act with its matched agent service turn; undefined when unmatched or deleted. */
 function agentActOf(
   a: AgentAct,
   t: ActTurn | null | undefined,

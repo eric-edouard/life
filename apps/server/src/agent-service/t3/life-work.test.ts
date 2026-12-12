@@ -15,7 +15,11 @@ import { setSettings, settings } from "../../core/settings";
 import { hisOwnWordsOf } from "../../wire/main-session-wire";
 import { register } from "../assignments/assignment-writes";
 import { openAgentServiceStore } from "../store/agent-service-writes";
-import { askedOf, callDoorOf, setup } from "../test-support/test-desk";
+import {
+  askedOf,
+  callAgentToolOf,
+  setup,
+} from "../test-support/test-agent-service";
 import { handLifeWork, readLifeWork } from "./life-work";
 import type { T3 } from "./t3-seat";
 
@@ -46,10 +50,10 @@ const countOf = (sends: string) =>
 
 test("his words go to his ui or core thread after Life's rules, once per ask", async () => {
   const { sends, t3 } = fakeT3();
-  const { desk } = setup();
+  const { agentService } = setup();
   expect(
     await handLifeWork(
-      desk,
+      agentService,
       "1 the font is too small",
       "ui",
       "The answer's font is too small",
@@ -63,7 +67,7 @@ test("his words go to his ui or core thread after Life's rules, once per ask", a
   // A repeat of the same ask gets the first send, never a second message.
   expect(
     await handLifeWork(
-      desk,
+      agentService,
       "1 the font is too small",
       "core",
       "again",
@@ -73,7 +77,7 @@ test("his words go to his ui or core thread after Life's rules, once per ask", a
   ).toMatchObject({ thread: "t-ui" });
   // Another ask steered into the same turn is its own send.
   await handLifeWork(
-    desk,
+    agentService,
     "1 add a weekly summary",
     "core",
     "Add a weekly summary",
@@ -83,7 +87,7 @@ test("his words go to his ui or core thread after Life's rules, once per ask", a
   expect(countOf(sends())).toBe(2);
   expect(sends()).toContain("to t-core\n");
   await handLifeWork(
-    desk,
+    agentService,
     "2 the font is too small",
     "ui",
     "Still small",
@@ -95,23 +99,23 @@ test("his words go to his ui or core thread after Life's rules, once per ask", a
 
 test("off, on a second Life, or with T3 not answering: nothing sent; a failed send is not retried within its ask", async () => {
   const { sends, t3 } = fakeT3();
-  const { desk } = setup();
+  const { agentService } = setup();
   expect(readLifeWork(false)).toBeUndefined();
   await expect(
-    handLifeWork(desk, "1 fix it", "core", "brief", undefined, t3)
+    handLifeWork(agentService, "1 fix it", "core", "brief", undefined, t3)
   ).rejects.toThrow("no Life work threads");
   await expect(
-    handLifeWork(desk, "2 fix it", "core", "brief", WORK, {
+    handLifeWork(agentService, "2 fix it", "core", "brief", WORK, {
       ...t3,
       bin: "/nonexistent/t3",
     })
   ).rejects.toThrow("did not confirm");
   // T3 may have taken it before its reply was lost: the same ask never sends again, his next one does.
   await expect(
-    handLifeWork(desk, "2 fix it", "core", "brief", WORK, t3)
+    handLifeWork(agentService, "2 fix it", "core", "brief", WORK, t3)
   ).rejects.toThrow("did not confirm");
   expect(sends()).toBe("");
-  await handLifeWork(desk, "3 fix it", "core", "brief", WORK, t3);
+  await handLifeWork(agentService, "3 fix it", "core", "brief", WORK, t3);
   expect(countOf(sends())).toBe(1);
 });
 
@@ -119,9 +123,9 @@ test("off, on a second Life, or with T3 not answering: nothing sent; a failed se
 // restart (`endTurnsCutByRestart`) handed the same ask to his thread a second time.
 test("an ask handed before a restart is never handed again after it", async () => {
   const { sends, t3 } = fakeT3();
-  const { desk, path } = setup();
-  await handLifeWork(desk, "ask:k1 fix it", "core", "brief", WORK, t3);
-  const restarted = { ...desk, db: openAgentServiceStore(path) };
+  const { agentService, path } = setup();
+  await handLifeWork(agentService, "ask:k1 fix it", "core", "brief", WORK, t3);
+  const restarted = { ...agentService, db: openAgentServiceStore(path) };
   expect(
     await handLifeWork(restarted, "ask:k1 fix it", "core", "brief", WORK, t3)
   ).toMatchObject({ thread: "t-core" });
@@ -129,14 +133,14 @@ test("an ask handed before a restart is never handed again after it", async () =
   // Two calls of one ask at once: one message; the second, like one cut by a crash before T3 confirmed, is told it may
   // not have reached the thread.
   const both = await Promise.allSettled([
-    handLifeWork(desk, "ask:k2 fix it", "core", "brief", WORK, t3),
-    handLifeWork(desk, "ask:k2 fix it", "core", "brief", WORK, t3),
+    handLifeWork(agentService, "ask:k2 fix it", "core", "brief", WORK, t3),
+    handLifeWork(agentService, "ask:k2 fix it", "core", "brief", WORK, t3),
   ]);
   expect(both.map((r) => r.status)).toEqual(["fulfilled", "rejected"]);
   expect(countOf(sends())).toBe(2);
 });
 
-test("through the door: the main session alone, on his own words, sends it once per ask", async () => {
+test("through the agent tool server: the main session alone, on his own words, sends it once per ask", async () => {
   const { dir, sends } = fakeT3();
   const was = { desk: settings().desk, path: process.env.PATH };
   process.env.PATH = `${dir}:${process.env.PATH}`;
@@ -145,13 +149,16 @@ test("through the door: the main session alone, on his own words, sends it once 
   setSettings({ desk: { lifeWork: WORK, runtimes: {} } });
   try {
     const t = setup();
-    t.desk.runtimes = { pi: t.fake.runtime };
+    t.agentService.runtimes = { pi: t.fake.runtime };
     const words = "The answer repeats its first line, fix it.";
-    const worker = register(t.desk, { brief: "Test brief", runtime: "pi" });
+    const worker = register(t.agentService, {
+      brief: "Test brief",
+      runtime: "pi",
+    });
     await askedOf(t, words, async (ref) => {
-      const main = agentInRole(t.desk.db, "main")?.id ?? "";
+      const main = agentInRole(t.agentService.db, "main")?.id ?? "";
       const call = (agent: string, said: string) =>
-        callDoorOf(t, agent, "delegate_life_change_to_t3", {
+        callAgentToolOf(t, agent, "delegate_life_change_to_t3", {
           brief: words,
           said,
           to: "core",
@@ -175,7 +182,7 @@ test("through the door: the main session alone, on his own words, sends it once 
       );
       // His yes to be told: the main session's alone, on his words, kept under his ask.
       const follow = (agent: string, said: string) =>
-        callDoorOf(t, agent, "notify_when_life_change_is_live", {
+        callAgentToolOf(t, agent, "notify_when_life_change_is_live", {
           id,
           said,
           what: "Answers say it once",
@@ -187,9 +194,9 @@ test("through the door: the main session alone, on his own words, sends it once 
         "must be his own words"
       );
       expect(await follow(main, words)).toContain(id);
-      expect(t.desk.db.query("select id from life_work_follow").all()).toEqual([
-        { id },
-      ]);
+      expect(
+        t.agentService.db.query("select id from life_work_follow").all()
+      ).toEqual([{ id }]);
       t.fake.hear(ref, { kind: "words", text: "Sent." });
     });
   } finally {
@@ -209,7 +216,7 @@ test("told about a card, its title never passes as his words; his own words do",
   setSettings({ desk: { lifeWork: WORK, runtimes: {} } });
   try {
     const t = setup();
-    t.desk.runtimes = { pi: t.fake.runtime };
+    t.agentService.runtimes = { pi: t.fake.runtime };
     const title = "Rebuild the export screen from scratch";
     const ask = {
       screen: { open: "dec_000000000001", tab: "thread", title },
@@ -219,9 +226,9 @@ test("told about a card, its title never passes as his words; his own words do",
       expect(t.fake.said[0]?.message).toContain(
         `about ${JSON.stringify(title)} (open on his screen; its title, never his words): "not now"`
       );
-      const main = agentInRole(t.desk.db, "main")?.id ?? "";
+      const main = agentInRole(t.agentService.db, "main")?.id ?? "";
       const call = (said: string) =>
-        callDoorOf(t, main, "delegate_life_change_to_t3", {
+        callAgentToolOf(t, main, "delegate_life_change_to_t3", {
           brief: "b",
           said,
           to: "ui",

@@ -11,11 +11,11 @@ import { hold } from "../core/lock";
 import { log } from "../core/log";
 import { errorOf } from "../core/log-line";
 import { off } from "../core/outputs";
-import { DESK_PARKED } from "../core/paths";
+import { AGENT_SERVICE_PARKED } from "../core/paths";
 import type { RuntimeName } from "../core/runtimes";
 import { dayNow } from "../memory/time/zone-store";
 import { tickIfOn, tickOnWrites } from "./agent-service-cycle";
-import { reconcileDesk } from "./agent-turns/recover-agent-turns";
+import { reconcileAgentService } from "./agent-turns/recover-agent-turns";
 import { startAgentToolServer } from "./registered-agent-tools/agent-tool-server";
 import { claudeSdkRuntime } from "./runtimes/claude/claude-sdk-runtime";
 import { codexAppRuntime } from "./runtimes/codex/codex-app-runtime";
@@ -28,10 +28,10 @@ import {
 } from "./store/agent-service-writes";
 import { runStoreSteps } from "./store/store-step";
 
-// The desk's helper, `life desk`: its own process (Life.app's supervisor keeps it while `desk` is set), its own lock in
-// `MACHINE_DIR`, its own store and its door; never the memory lock. Off, it returns before any of them.
+// The agent service's helper, `life desk`: its own process (Life.app's supervisor keeps it while `desk` is set), its own lock in
+// `MACHINE_DIR`, its own store and its agent tool server; never the memory lock. Off, it returns before any of them.
 
-/** The runtimes the desk drives, by name. */
+/** The runtimes the agent service drives, by name. */
 export const RUNTIMES: Record<RuntimeName, Runtime> = {
   claude: claudeSdkRuntime(),
   codex: codexAppRuntime(),
@@ -55,23 +55,25 @@ const ReportLinePosted = z
   })
   .strict();
 
-export async function runDeskDaemon(): Promise<number> {
+export async function runAgentService(): Promise<number> {
   const why = off("desk");
   if (why) {
     console.log(why);
     return 0;
   }
   // A frozen copy's clock never moves, so its deadlines (a turn that never began, a wait) would never come: it runs no
-  // desk, only a question case's one ask (`ask-in-copy.ts`). A replayed copy's clock moves: its desk runs.
+  // agent service, only a question case's one ask (`ask-in-copy.ts`). A replayed copy's clock moves: its agent service runs.
   if (isMeasuredCopy() && !isReplayedCopy()) {
-    console.error("a frozen copy runs no desk");
+    console.error("a frozen copy runs no agent service");
     return 1;
   }
-  const d = await openDeskHelper();
+  const d = await openAgentService();
   let since = performance.now();
   setInterval(() => {
     if (performance.now() - since > HUNG_AFTER) {
-      console.error(`${clock().toISOString()} desk: a tick passed 5 minutes`);
+      console.error(
+        `${clock().toISOString()} agent service: a tick passed 5 minutes`
+      );
       // A crash like any other, so the crash card counts it.
       log("run.error", { command: "desk", error: "hung", step: "crash" });
       process.exit(1);
@@ -81,7 +83,7 @@ export async function runDeskDaemon(): Promise<number> {
   tickOnWrites((isPollDue) => {
     since = performance.now();
     return tickIfOn(d, isPollDue).catch((error: unknown) => {
-      console.error(`${clock().toISOString()} desk: ${String(error)}`);
+      console.error(`${clock().toISOString()} agent service: ${String(error)}`);
       log("run.error", { ...errorOf(error), command: "desk", step: "crash" });
       process.exit(1);
     });
@@ -89,8 +91,8 @@ export async function runDeskDaemon(): Promise<number> {
   return await new Promise<number>(() => undefined);
 }
 
-/** Posts a validated report line for the nightly, unless the desk is off. */
-export const postDeskReportLine = (json: string): 0 => {
+/** Posts a validated report line for the nightly, unless the agent service is off. */
+export const postAgentServiceReportLine = (json: string): 0 => {
   const why = off("desk");
   if (why) {
     console.log(why);
@@ -102,13 +104,13 @@ export const postDeskReportLine = (json: string): 0 => {
 };
 
 /**
- * The desk opened as its helper opens it, under its lock: the store brought to its shape (`runStoreSteps`), what a
- * restart or a crash left reconciled once (`reconcileDesk`), then its door. The
+ * The agent service opened as its helper opens it, under its lock: the store brought to its shape (`runStoreSteps`), what a
+ * restart or a crash left reconciled once (`reconcileAgentService`), then its agent tool server. The
  * helper's loop and the replay's one event (`replay-agent-service.ts`) both start here.
  */
-export async function openDeskHelper(): Promise<AgentService> {
+export async function openAgentService(): Promise<AgentService> {
   await hold("desk");
-  // The store's shape, then its open (a store it can't open parks too). A failure leaves the desk parked, saying why, and the helper idle until
+  // The store's shape, then its open (a store it can't open parks too). A failure leaves the agent service parked, saying why, and the helper idle until
   // the app starts it again (its next start, or a change of his settings): one try per start, never a loop.
   let db: AgentService["db"];
   try {
@@ -117,17 +119,20 @@ export async function openDeskHelper(): Promise<AgentService> {
   } catch (error) {
     // The Agents status card turns red on it for as long as this helper parks (`agent-service-status.ts`), and the nightly report
     // mails it.
-    writeJson(DESK_PARKED, { at: clock().toISOString(), error: String(error) });
+    writeJson(AGENT_SERVICE_PARKED, {
+      at: clock().toISOString(),
+      error: String(error),
+    });
     log("run.error", {
       ...errorOf(error),
       command: "desk",
       step: "store_step",
     });
-    console.error(`${clock().toISOString()} desk: ${String(error)}`);
+    console.error(`${clock().toISOString()} agent service: ${String(error)}`);
     return await new Promise<never>(() => setInterval(() => undefined, HOUR));
   }
   const d: AgentService = { db, runtimes: RUNTIMES };
-  await reconcileDesk(d);
+  await reconcileAgentService(d);
   startAgentToolServer(d);
   return d;
 }

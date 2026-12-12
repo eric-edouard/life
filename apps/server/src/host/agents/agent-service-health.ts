@@ -15,7 +15,7 @@ import type { Person } from "../../records/people-file";
 import { ME } from "../../records/people-file";
 import { isActiveAgentStatus } from "../../wire/agent-status";
 
-// The desk health check (his yes of 20 Nov 2026), a report in code, no model, no action: where agents and matters
+// The agent service health check (his yes of 20 Nov 2026), a report in code, no model, no action: where agents and matters
 // drift apart (the oddities), how many of the matters to do have an agent and why not the others (`agentCoverageOf`, "agent
 // coverage"), the row of how many running matters need him (`matterRowsNowOf`), and the people rows (`peopleRowsOf`):
 // what the folds leave for him to tidy. Each rule is pure; `readAgentSection` reads and the nightly shows every row,
@@ -39,7 +39,7 @@ type Find = (
   prefer?: string
 ) => MatterView | undefined;
 
-/** Whether the desk counts the agent as at work (`running` or `waiting`: `active` in its store). */
+/** Whether the agent service counts the agent as at work (`running` or `waiting`: `active` in its store). */
 const isActive = (a: Pick<HealthAgent, "status">) =>
   isActiveAgentStatus(a.status);
 
@@ -92,8 +92,8 @@ export const stoppedOnRunningOf = (
       : [];
   });
 
-/** Each open decision on a matter that is not running: a card on a closed matter. */
-export const decisionOnIdleMatterOf = (
+/** Each open request on a matter that is not running: a card on a closed matter. */
+export const requestOnIdleMatterOf = (
   decisions: readonly {
     id: string;
     matter?: string;
@@ -193,7 +193,7 @@ export function healthRowsOf(i: {
     ...activeOnIdleMatterOf(i.agents, find),
     ...heldByTwoOf(i.book, i.holds),
     ...stoppedOnRunningOf(i.agents, find),
-    ...decisionOnIdleMatterOf(i.decisions, find),
+    ...requestOnIdleMatterOf(i.decisions, find),
     ...agentCoverageOf(i.matters, i.facts),
     needsYouRowOf(i.needsYou, i.lastNeedsYou),
   ];

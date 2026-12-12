@@ -8,7 +8,7 @@ import {
   readRequestClosureEvents,
   readUnsettledRequestIds,
 } from "./owner-request-store";
-import { requestDecision } from "./submit-owner-request";
+import { submitOwnerRequest } from "./submit-owner-request";
 import {
   DECISIONS,
   DECISIONS_VERSION,
@@ -40,7 +40,7 @@ const ask = (n: number) => ({
 beforeEach(() => rmSync(DECISIONS, { force: true }));
 
 test("inbox-settled-one-definition: a failed send's card settles in the index as the fold settles it", async () => {
-  const { id } = await requestDecision("planner", ask(1), NOW);
+  const { id } = await submitOwnerRequest("planner", ask(1), NOW);
   const line = {
     id,
     schemaVersion: DECISIONS_VERSION as typeof DECISIONS_VERSION,

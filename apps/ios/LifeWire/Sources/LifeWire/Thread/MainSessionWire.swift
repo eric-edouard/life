@@ -118,7 +118,7 @@ public enum MainSessionAct: Equatable, Sendable {
 /// Why an ask failed, when the phone says it in its own words (`MainSessionAnswer`'s `code`): Life's desk is off, or
 /// did not answer.
 public enum MainSessionErrorCode: String, Codable, Sendable, UnknownTolerant {
-    case deskOff = "desk_off", deskUnreachable = "desk_unreachable", unknown
+    case agentServiceOff = "desk_off", agentServiceUnreachable = "desk_unreachable", unknown
 }
 
 /// The call's end: Life's thread entry and Markdown, or why it failed.

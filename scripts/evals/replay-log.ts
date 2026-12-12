@@ -48,10 +48,10 @@ export const Row = z.looseObject({
 });
 export type Row = z.infer<typeof Row>;
 
-/** Life's own column: its desk's agents, whose door claims are their ids (`agt_…`), and its wakes' pointers. */
+/** Life's own column: its agent service's agents, whose door claims are their ids (`agt_…`), and its wakes' pointers. */
 export const LIFE_COLUMN = "life";
 
-/** The column an intent's agent claim goes in: Life's for a desk agent, the outside agent's own name, else his app. Pure. */
+/** The column an intent's agent claim goes in: Life's for a registered agent, the outside agent's own name, else his app. Pure. */
 export const columnOf = (agent?: string) =>
   agent?.startsWith("agt_") ? LIFE_COLUMN : (agent ?? "his app");
 
@@ -155,7 +155,7 @@ export const wakeEndOf = (w: WakePointer, wakes: readonly WakePointer[]) =>
   );
 
 /**
- * One of Life's desk wakes from pi's own session file (`piExchangesOf`), its lines from `since` to `end` (a session lives
+ * One of Life's agent service wakes from pi's own session file (`piExchangesOf`), its lines from `since` to `end` (a session lives
  * across wakes: `wakeEndOf`): each tool it called with its turn's last words, then its last words. A wake that woke no
  * turn reads as nothing.
  */

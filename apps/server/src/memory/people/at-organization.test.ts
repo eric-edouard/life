@@ -5,7 +5,7 @@ import { Person } from "../../records/people-file";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as contacts from "../../sources/contacts/contacts";
 import type { Contact } from "../../sources/shared/normalize";
-import { about, inputs } from "../../test-data/decisions-test-inputs";
+import { about, inputs } from "../../test-data/owner-requests-test-inputs";
 import { said } from "../../test-data/record-fixtures";
 import { readCorrections } from "../corrections/corrections";
 import { answerRequestForOwner } from "../owner-requests/answer-owner-request";

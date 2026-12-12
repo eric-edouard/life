@@ -18,7 +18,7 @@ import {
 } from "../../agent-service-reads/thread-reads";
 import { clock, DAY } from "../../core/clock";
 import { settings } from "../../core/settings";
-import { decisionAnswerEventMatchOf } from "../../events/events";
+import { requestAnswerEventMatchOf } from "../../events/events";
 import type { AccessStatuses } from "../../memory/asks/access";
 import { readAccessStatuses } from "../../memory/asks/access";
 import {
@@ -46,7 +46,7 @@ import { readLaterUntil } from "../../memory/owner-requests/defer-owner-request"
 import { rateOffersOf } from "../../memory/owner-requests/owner-request-after-answer";
 import { deliveryOf } from "../../memory/owner-requests/owner-request-delivery";
 import type { RequestForOwner } from "../../memory/owner-requests/requests-for-owner";
-import { LIFE_DECISIONS } from "../../memory/owner-requests/requests-for-owner";
+import { LIFE_OWNER_REQUESTS } from "../../memory/owner-requests/requests-for-owner";
 import type { SubmittedRequestForOwner } from "../../memory/owner-requests/submitted-request-events";
 import { shownOutcomeOf } from "../../memory/owner-requests/submitted-request-events";
 import { actOutcomeOf } from "../../memory/owner-requests/submitted-request-state";
@@ -73,10 +73,10 @@ import {
 } from "./inbox";
 import { withRequestChatFiles } from "./owner-request-chat-files";
 
-// The Life thread (`read_life_conversation`): his asks to Life and its answers (the desk's `thread_entry` rows), the agents' cards
+// The Life thread (`read_life_conversation`): his asks to Life and its answers (the agent service's `thread_entry` rows), the agents' cards
 // as they were delivered and answered (`decisions.jsonl`) and Life's own checks, merged by time, a few days a page. Never
 // a second copy: each item's state is worked out when read, by `itemStateOf` alone. An entry his deletion names
-// (`thread:<id>`) or whose answer cites what he deleted is hidden here, at read; the desk blanks the named ones in place
+// (`thread:<id>`) or whose answer cites what he deleted is hidden here, at read; the agent service blanks the named ones in place
 // on its tick (`agent-service/main-session/thread-deletions.ts`), the only writer of its store.
 
 /** How many days of the thread a page holds. */
@@ -181,7 +181,7 @@ function entriesOf(
 const runningOf = (db: Database, ids: readonly string[]) =>
   new Set(
     ids.filter((id) => {
-      const { base, glob } = decisionAnswerEventMatchOf(id);
+      const { base, glob } = requestAnswerEventMatchOf(id);
       return hasPendingEventMatching(db, base, glob);
     })
   );
@@ -276,7 +276,7 @@ const closedCardOf = (
   );
   return {
     ...shownCardOf(card),
-    /** What his answer's `adds` and `runs` options made, as the answer's proof says them (`decisionResult`); only of the answer that stands: one a `not sent:` or his Undo voided made nothing shown. */
+    /** What his answer's `adds` and `runs` options made, as the answer's proof says them (`ownerRequestResult`); only of the answer that stands: one a `not sent:` or his Undo voided made nothing shown. */
     added: (d.answer && shownOutcomeOf(d.added, "eventId")) ?? null,
     answer: d.answer
       ? {
@@ -319,7 +319,7 @@ export async function readThread(
   const to = o.before ?? now.toISOString();
   const from = new Date(Date.parse(to) - PAGE_DAYS * DAY).toISOString();
   const gone = deletionsNow().refs;
-  const desk = readAgentServiceStore(
+  const agentService = readAgentServiceStore(
     (db) =>
       entriesOf(db, {
         from,
@@ -334,8 +334,8 @@ export async function readThread(
     }
   );
   const { entries, isOlder, nextEntryId } =
-    desk.state === "ok"
-      ? desk.value
+    agentService.state === "ok"
+      ? agentService.value
       : { entries: [], isOlder: false, nextEntryId: undefined };
   const all = agentQuestionsNow(now);
   const offers = rateOffersOf(all);
@@ -489,7 +489,7 @@ const endedMoveItemOf = (e: MoveEnded) => ({
     },
     ask: null,
     context: e.context ?? null,
-    options: LIFE_DECISIONS["your move"].options
+    options: LIFE_OWNER_REQUESTS["your move"].options
       .filter((o) => "ends" in o)
       .map((o) => ({ icon: answerIconOf(o), id: o.id, label: o.label })),
     question: e.title,
@@ -512,7 +512,7 @@ const endedMoveItemOf = (e: MoveEnded) => ({
 const isLifeThreadRequest = (c: RequestForOwner) =>
   c.group !== "agent question" && c.group !== "your move";
 
-/** Life's own open decision `c` as a thread item placed at `at`. */
+/** Life's own open request `c` as a thread item placed at `at`. */
 const lifeRequestThreadItemOf = (
   c: RequestForOwner,
   at: string,
@@ -643,7 +643,7 @@ export const threadEntriesHolding: DeletionThreadReads["holding"] = (holds) => {
       quiet: quietLinesOf(db),
     }),
     { entries: [], quiet: [] },
-    // A deletion finds its copies while the desk is off too.
+    // A deletion finds its copies while the agent service is off too.
     true
   );
   const { entries, quiet } =

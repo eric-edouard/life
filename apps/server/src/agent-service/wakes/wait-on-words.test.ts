@@ -11,7 +11,7 @@ import {
   chatSource,
   on,
   setup,
-} from "../test-support/test-desk";
+} from "../test-support/test-agent-service";
 import { pollMessages, readPeopleOnce } from "./agent-service-polls";
 import { wakeDue } from "./wake-due";
 import { DEFAULT_SETTLE_MS } from "./wake-rule";
@@ -24,24 +24,24 @@ afterEach(() => {
 
 const FILTER = { channels: ["whatsapp"], text_matches: "zort" };
 
-/** An agent after its first turn, and `arrive`: texts from Test Stranger that reach the chat after the desk's first poll. */
+/** An agent after its first turn, and `arrive`: texts from Test Stranger that reach the chat after the agent service's first poll. */
 async function waitingOnWords() {
   const s = setup();
   const list: SourceEvent[] = [];
-  s.desk.sources = [chatSource(list)];
-  const id = register(s.desk, {
+  s.agentService.sources = [chatSource(list)];
+  const id = register(s.agentService, {
     brief: "Test brief: wait for an invitation",
     folder: s.dir,
     runtime: "fake",
   });
-  await wakeDue(s.desk);
-  const set = await setWait(s.desk, on(s.desk, id), {
+  await wakeDue(s.agentService);
+  const set = await setWait(s.agentService, on(s.agentService, id), {
     events: [FILTER],
     reason: "an invitation",
     until: ahead(HOUR),
   });
   await s.end(id);
-  await pollMessages(s.desk, readPeopleOnce());
+  await pollMessages(s.agentService, readPeopleOnce());
   const arrive = async (...texts: (string | SourceEvent["files"])[]) => {
     advance(MIN);
     for (const said of texts) {
@@ -59,19 +59,19 @@ async function waitingOnWords() {
       });
     }
     advance(10 * MIN);
-    await pollMessages(s.desk, readPeopleOnce());
+    await pollMessages(s.agentService, readPeopleOnce());
     advance(DEFAULT_SETTLE_MS);
-    await wakeDue(s.desk);
+    await wakeDue(s.agentService);
   };
   return { ...s, arrive, id, set };
 }
 
 test("a wait on words is woken by an unknown sender's matching message, any case, and hands no text", async () => {
-  const { arrive, desk, id, set, turns } = await waitingOnWords();
+  const { arrive, agentService, id, set, turns } = await waitingOnWords();
   expect(set).not.toHaveProperty("error");
   await arrive("lunch?", "Welcome to ZORT");
   expect(turns(id).at(-1)).toEqual({ cause: "event", outcome: null });
-  const queued = desk.db
+  const queued = agentService.db
     .query<{ event_id: string; payload: string }, []>(
       "select event_id, payload from event"
     )
@@ -89,7 +89,7 @@ test("a wait on words is woken by an unknown sender's matching message, any case
 });
 
 test("a voice note's words wake a wait on words, as every reader sees them", async () => {
-  const { arrive, desk } = await waitingOnWords();
+  const { arrive, agentService } = await waitingOnWords();
   const ref = "whatsapp:voice-test";
   appendJsonl(FILES, FileEntry, [
     {
@@ -102,16 +102,16 @@ test("a voice note's words wake a wait on words, as every reader sees them", asy
   await arrive([
     { mime: "audio/ogg", name: "PTT.opus", path: "/nowhere/PTT.opus", ref },
   ]);
-  const queued = desk.db
+  const queued = agentService.db
     .query<{ event_id: string }, []>("select event_id from event")
     .all();
   expect(queued.map((r) => r.event_id)).toEqual(["whatsapp:w1"]);
 });
 
 test("a wait refuses a pattern that does not compile or is over 200 characters", async () => {
-  const { desk, id } = await waitingOnWords();
+  const { agentService, id } = await waitingOnWords();
   const refused = ["(", "a".repeat(201)].map((text_matches) =>
-    setWait(desk, on(desk, id), {
+    setWait(agentService, on(agentService, id), {
       events: [{ text_matches }],
       reason: "r",
       until: ahead(HOUR),

@@ -7,7 +7,7 @@ import {
 import { clock, MIN } from "../../core/clock";
 import { LIFE_ASKER, OWNER_ASKER } from "../../core/life-names";
 import { cardMoved } from "../../core/refused";
-import { decisionAnswerEventIdOf } from "../../events/events";
+import { requestAnswerEventIdOf } from "../../events/events";
 import { readAccessStatuses } from "../../memory/asks/access";
 import type { StoredDraft } from "../../memory/asks/draft";
 import { shownRecipientOf } from "../../memory/asks/draft";
@@ -102,7 +102,7 @@ const POLL_MS = 500;
 
 const at = () => clock().toISOString();
 
-/** Whether the desk has the answer of decision `d` queued for its registered agent (one read, no wait), else why not. */
+/** Whether the agent service has the answer of decision `d` queued for its registered agent (one read, no wait), else why not. */
 function askerOf(d: SubmittedRequestForOwner) {
   // Not answered: a `not sent:` outcome reopened the card, and the asker hears only once it really settles.
   if (!d.answer) {
@@ -123,7 +123,7 @@ function askerOf(d: SubmittedRequestForOwner) {
   const read = readAgentServiceStore(
     (db) => {
       const s = assignmentOf(db, assignmentOfOwnerRequest(db, d) ?? "");
-      const heard = eventHeard(db, s?.id ?? "", decisionAnswerEventIdOf(d));
+      const heard = eventHeard(db, s?.id ?? "", requestAnswerEventIdOf(d));
       // Told to the agent whose turn took it, else the one holding its card now (after a fold or a move), whoever asked it.
       return { holder: heard.by ?? s?.agent_id ?? agent, told: heard.told };
     },
@@ -265,7 +265,7 @@ function draftSentOf(
 }
 
 /** The answer's proof for a decision, composed from what is stored. */
-async function decisionResult(ref: string, key?: string) {
+async function ownerRequestResult(ref: string, key?: string) {
   let d = questionOf(ref) as SubmittedRequestForOwner;
   // A repeat arrives while the first call's send still runs or waits its turn in its chat (a dropped stream): wait for
   // its outcome, never send. The read times it (`withOutcomeOf`: from its `send-started`, or the sends ahead of it).
@@ -391,7 +391,7 @@ function rememberTap(key: string, result: Record<string, unknown>) {
   taps.set(key, { at: t, result });
 }
 
-/** The steps an answer will report, in order: a decision's (and its send's, or its end's ticks), a new matter's Start (the desk's start stages), else Life's guesses' (a your move's ticks, or removals on Drop: `isDropped`). */
+/** The steps an answer will report, in order: a decision's (and its send's, or its end's ticks), a new matter's Start (the agent service's start stages), else Life's guesses' (a your move's ticks, or removals on Drop: `isDropped`). */
 function planOf(
   known: SubmittedRequestForOwner | undefined,
   act: ReturnType<typeof actOf>,
@@ -489,7 +489,7 @@ const moveClosingOf = (c: RequestForOwner, option: string | undefined) =>
   );
 
 /** Plan the send or closure and include the affected steps in the time limit. */
-async function decisionActOf(
+async function ownerRequestActOf(
   known: SubmittedRequestForOwner | undefined,
   a: OwnerAnswer,
   report: ToolCall["report"]
@@ -547,7 +547,7 @@ const saidOf = (a: OwnerAnswer) =>
     a.until ?? null,
   ]);
 
-/** The open decision `ref` his answer goes to: his open typed card from the card itself (it is in no inbox, `agentQuestionsNow`'s default), any other from his inbox. */
+/** The open request `ref` his answer goes to: his open typed card from the card itself (it is in no inbox, `agentQuestionsNow`'s default), any other from his inbox. */
 const readRequestForAnswer = (ref: string, known?: SubmittedRequestForOwner) =>
   known && isOwnerComposedMessage(known) && known.state === "open"
     ? {
@@ -566,11 +566,11 @@ function repeatOf(
   answerKey?: string
 ) {
   if (known?.answer && saidOf(known.answer) === saidOf(a)) {
-    return decisionResult(ref, known.answer.answerKey);
+    return ownerRequestResult(ref, known.answer.answerKey);
   }
   return answerKey &&
     known?.voided?.some((v) => v.answer.answerKey === answerKey)
-    ? decisionResult(ref, answerKey)
+    ? ownerRequestResult(ref, answerKey)
     : undefined;
 }
 
@@ -590,7 +590,11 @@ async function answer(ref: string, a: OwnerAnswer, call: AnswerCall) {
   // Before its words are read: a deletion from here on hides them on his settled card.
   const wordsReadAt = at();
   const open = await readRequestForAnswer(ref, known);
-  const { act, closing, end, limitMs } = await decisionActOf(known, a, report);
+  const { act, closing, end, limitMs } = await ownerRequestActOf(
+    known,
+    a,
+    report
+  );
   const starts =
     (open.group === "new matter" || open.group === "your move") &&
     a.options[0] === "start";
@@ -613,7 +617,7 @@ async function answer(ref: string, a: OwnerAnswer, call: AnswerCall) {
     ),
     plan: planOf(known, act, known ? closing : moveClosing, starts, isDropped),
   });
-  // A new matter's Start: the desk's start, as `change_registered_agent` asks it; its own plan is in this one.
+  // A new matter's Start: the agent service's start, as `change_registered_agent` asks it; its own plan is in this one.
   let start: Awaited<ReturnType<typeof changeRegisteredAgent>> | null = null;
   const startAgent: StartAgent = async (c, goal) => {
     start = await changeRegisteredAgent(
@@ -690,7 +694,7 @@ async function answer(ref: string, a: OwnerAnswer, call: AnswerCall) {
     startAgent,
   });
   if (isNonDeferredSubmittedRequestAnswer(check, asRead)) {
-    return decisionResult(ref, answerKey);
+    return ownerRequestResult(ref, answerKey);
   }
   const result = {
     asker: { name: LIFE_ASKER, told: "recorded" },

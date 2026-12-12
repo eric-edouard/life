@@ -6,7 +6,7 @@ import type { AgentRole } from "../core/agent-role";
 import { clock, DAY } from "../core/clock";
 import { off } from "../core/outputs";
 import { pathInside } from "../core/path-inside";
-import { DESK_STORE, LIFE_STATE_DIR } from "../core/paths";
+import { AGENT_SERVICE_STORE, LIFE_STATE_DIR } from "../core/paths";
 import { slashed } from "../core/platform";
 import { settings } from "../core/settings";
 import { openReadOnly } from "../core/sqlite";
@@ -23,16 +23,16 @@ import type {
 import { isWokenOnlyByHisWords } from "../records/registered-agent";
 import { hasTable, isOldShape, NOT_MIGRATED } from "./agent-service-shape";
 import {
-  decisionAssignmentsOf,
   openAssignmentAgentsOf,
+  requestAssignmentsOf,
 } from "./owner-request-assignment-reads";
 
-// Every read of the desk's store (`LIFE_STATE_DIR/desk/desk.sqlite`), its rows' shapes and the rules worked out from
-// them: the desk reads through these, and host reads the store read-only (`readAgentServiceStore`), so the desk off or its store
-// unreadable never breaks a read, the report or the status. Only the desk writes it (`agent-service/store/agent-service-writes.ts`). Readers are
+// Every read of the agent service's store (`LIFE_STATE_DIR/desk/desk.sqlite`), its rows' shapes and the rules worked out from
+// them: the agent service reads through these, and host reads the store read-only (`readAgentServiceStore`), so the agent service off or its store
+// unreadable never breaks a read, the report or the status. Only the agent service writes it (`agent-service/store/agent-service-writes.ts`). Readers are
 // bounded: active agents (50 at most), a window of days, or one agent's rows.
 
-/** A registered agent's row: an identity and a session. `status` `active` is running while a desk turn is open, else waiting. */
+/** A registered agent's row: an identity and a session. `status` `active` is running while an agent service turn is open, else waiting. */
 export interface AgentRow {
   brief: string;
   created_at: string;
@@ -65,11 +65,11 @@ export interface AssignmentRow {
   id: string;
   /** The matter he (or the hand-out) chose, by its id when it was opened or re-pointed: the finder's tie-breaker between matters sharing its anchors (`matterFinderOf`'s `prefer`). Null: none chosen (an agent's own, or opened before 21 Nov 2026), or an id a re-group has since replaced. */
   matter_id: string | null;
-  /** Where its notes are: a file in his agents repo (`desk.agentsRepo`), else under the desk's folders. */
+  /** Where its notes are: a file in his agents repo (`desk.agentsRepo`), else under the agent service's folders. */
   notes_path: string;
   opened_at: string;
   opened_by: OpenedBy;
-  /** How it closed, in the agent's words (`finish_assignment`) or the desk's ("its matter is done"); null for one never started. */
+  /** How it closed, in the agent's words (`finish_assignment`) or the agent service's ("its matter is done"); null for one never started. */
   outcome: string | null;
   /** His words when he gave it, when he did. */
   said: string | null;
@@ -93,6 +93,8 @@ export interface TurnRow {
   ended_at: string | null;
   heard_at: string | null;
   id: number;
+  /** The assignment’s matter at claim, null before tracking or for unbound work. */
+  matter_id: string | null;
   /** The model it ran on, as `<runtime>:<model>` (`default`: the runtime's own), snapshotted at its start; null before the column. */
   model: string | null;
   /** The move it belongs to: a move's notes turn, or its first turn after the commit; null for every other. */
@@ -122,16 +124,16 @@ export const HIS_ASK_CAUSES = [MAIN_ASK, MAIN_QUESTION];
 /** A spend-only turn's causes: Life's compaction of a session (a claimed turn, `runCompactionTurn`), his own run of it on his Mac (`recordSpendTurn`). */
 export const COMPACTION = "compaction";
 export const CONTINUED_ON_MAC = "continued_on_mac";
-/** A turn row's condition for "a turn the desk ran": every row but a spend-only turn, which only spending reads. */
-export const DESK_RUN = `cause not in ('${COMPACTION}', '${CONTINUED_ON_MAC}')`;
+/** A turn row's condition for "a turn the agent service ran": every row but a spend-only turn, which only spending reads. */
+export const AGENT_SERVICE_RUN = `cause not in ('${COMPACTION}', '${CONTINUED_ON_MAC}')`;
 
 /** A wake that asks him about a piece of work at its spending stop. */
 export const SPENDING_STOP = "spending_stop";
 
-/** The most agents the desk keeps active, and of each other kind a read lists: every read of them is bounded by it. */
+/** The most agents the agent service keeps active, and of each other kind a read lists: every read of them is bounded by it. */
 export const MAX_ACTIVE = 50;
 
-/** Whether the desk keeps its most agents active: no other is registered then. */
+/** Whether the agent service keeps its most agents active: no other is registered then. */
 export const isFull = (db: Database) =>
   (db
     .query<{ n: number }, []>(
@@ -139,7 +141,7 @@ export const isFull = (db: Database) =>
     )
     .get()?.n ?? 0) >= MAX_ACTIVE;
 
-/** The assignments the desk opened itself from `since` on: when each closed, and why its first turn never began. */
+/** The assignments the agent service opened itself from `since` on: when each closed, and why its first turn never began. */
 export const readAutomaticAssignmentsSince = (db: Database, since: string) =>
   db
     .query<
@@ -150,7 +152,7 @@ export const readAutomaticAssignmentsSince = (db: Database, since: string) =>
     )
     .all(since);
 
-/** The open assignments the desk opened itself, of active agents, each with when its holder's first turn on it began (`first_begun_at`: after the last turn another agent ran on it, so a moved one counts from its new holder; null before). Its limit: moved away and back before the other agent ran a turn, it counts from its first holder's old turn again. */
+/** The open assignments the agent service opened itself, of active agents, each with when its holder's first turn on it began (`first_begun_at`: after the last turn another agent ran on it, so a moved one counts from its new holder; null before). Its limit: moved away and back before the other agent ran a turn, it counts from its first holder's old turn again. */
 export const readOpenAutomaticAssignmentsForActiveAgents = (db: Database) =>
   db
     .query<AssignmentRow & { first_begun_at: string | null }, []>(
@@ -184,7 +186,7 @@ export const openAssignments = (db: Database) =>
 
 /**
  * The assignment agent `id` works on now: its open turn's, else its first open one, else its newest. Each agent has one
- * until the fold (the agents and matters plan, PR 3): the door's tools and the agent-level reads take it.
+ * until the fold (the agents and matters plan, PR 3): the registered agent tools and the agent-level reads take it.
  */
 export const currentAssignmentOf = (db: Database, id: string) =>
   db
@@ -205,7 +207,7 @@ export const openAssignmentsOf = (db: Database, id: string) =>
 export const lastTurns = (db: Database, id: string, n = 4) =>
   db
     .query<TurnRow, [string, number]>(
-      `select * from turn where assignment_id = ? and ${DESK_RUN} order by id desc limit ?`
+      `select * from turn where assignment_id = ? and ${AGENT_SERVICE_RUN} order by id desc limit ?`
     )
     .all(id, n);
 
@@ -221,7 +223,7 @@ export const lastTurnsOf = (
       ? []
       : db
           .query<TurnRow & { nth: number }, [string, number]>(
-            `select * from (select t.*, row_number() over (partition by t.assignment_id order by t.id desc) as nth from turn t where t.assignment_id in (select value from json_each(?1)) and ${DESK_RUN}) where nth <= ?2 order by assignment_id, id desc`
+            `select * from (select t.*, row_number() over (partition by t.assignment_id order by t.id desc) as nth from turn t where t.assignment_id in (select value from json_each(?1)) and ${AGENT_SERVICE_RUN}) where nth <= ?2 order by assignment_id, id desc`
           )
           .all(JSON.stringify([...new Set(ids)]), n);
   for (const { nth: _, ...t } of rows) {
@@ -244,7 +246,7 @@ export const lastSweptEnd = (db: Database, id: string, before?: number) =>
 export const turnOf = (db: Database, id: number) =>
   db.query<TurnRow, [number]>("select * from turn where id = ?").get(id);
 
-/** The desk turn running now for an agent, if any: its session takes one turn at a time. A compaction is no desk run: only the claim sees it (`openClaimOf`). */
+/** The agent service turn running now for an agent, if any: its session takes one turn at a time. A compaction is no agent service run: only the claim sees it (`openClaimOf`). */
 export const openTurn = (db: Database, id: string) =>
   db
     .query<TurnRow, [string]>(
@@ -318,7 +320,7 @@ export const agentWaitOf = (a: AgentRow, s: AssignmentRow) =>
       }
     : null;
 
-const STATE_DESK_AGENTS = /(?:^|\/)desk\/agents\/(.+)$/;
+const STATE_AGENT_SERVICE_AGENTS = /(?:^|\/)desk\/agents\/(.+)$/;
 const ASSIGNMENTS_SUBPATH = /(?:^|\/)(assignments\/.+)$/;
 const EXTERNAL_ASSIGNMENT_NOTES = /(?:^|\/)(assignments\/[^/]+\/NOTES\.md)$/;
 
@@ -332,11 +334,11 @@ const isSafeRelative = (rel: string) => {
 
 const rehomeUnder = (root: string, rel: string, original: string) => {
   if (!isSafeRelative(rel)) {
-    throw new Error(`invalid desk notes path: ${original}`);
+    throw new Error(`invalid assignment notes path: ${original}`);
   }
   const candidate = join(root, rel);
   if (pathInside(root, candidate) === null) {
-    throw new Error(`invalid desk notes path: ${original}`);
+    throw new Error(`invalid assignment notes path: ${original}`);
   }
   return candidate;
 };
@@ -358,11 +360,11 @@ export function resolveNotesPath(
     return notesPath;
   }
   const normalized = slashed(notesPath);
-  const inDeskAgents = STATE_DESK_AGENTS.exec(normalized);
-  if (inDeskAgents?.[1]) {
+  const inAgentServiceAgents = STATE_AGENT_SERVICE_AGENTS.exec(normalized);
+  if (inAgentServiceAgents?.[1]) {
     return rehomeUnder(
       join(stateDir, "desk", "agents"),
-      inDeskAgents[1],
+      inAgentServiceAgents[1],
       notesPath
     );
   }
@@ -376,7 +378,7 @@ export function resolveNotesPath(
   const underAssignments = ASSIGNMENTS_SUBPATH.exec(normalized);
   if (underAssignments?.[1]) {
     if (!isSafeRelative(underAssignments[1])) {
-      throw new Error(`invalid desk notes path: ${notesPath}`);
+      throw new Error(`invalid assignment notes path: ${notesPath}`);
     }
     if (
       agentsRepo &&
@@ -399,23 +401,23 @@ export const readNotes = (s: Pick<AssignmentRow, "notes_path">) => {
 export const agentHomeOf = (agentsRepo: string, a: Pick<AgentRow, "folder">) =>
   pathInside(agentsRepo, a.folder) ? a.folder : null;
 
-/** Which assignment owns card `d`: delegates to `decisionAssignmentsOf` (written once when asked, else its line's assignment, else legacy asker's first assignment; none for a card no registered agent asked). */
+/** Which assignment owns card `d`: delegates to `requestAssignmentsOf` (written once when asked, else its line's assignment, else legacy asker's first assignment; none for a card no registered agent asked). */
 export const assignmentOfOwnerRequest = (
   db: Database,
   d: { agent?: string; assignment?: string; id: string }
-) => decisionAssignmentsOf(db, [d]).get(d.id) ?? null;
+) => requestAssignmentsOf(db, [d]).get(d.id) ?? null;
 
 /**
- * Where each of `cards` (his open ones) stands with the desk, by its id: the open assignment that owns it
- * (`decisionAssignmentsOf`, legacy cards included) and that assignment's agent, its holder, whoever asked it; none for a card
+ * Where each of `cards` (his open ones) stands with the agent service, by its id: the open assignment that owns it
+ * (`requestAssignmentsOf`, legacy cards included) and that assignment's agent, its holder, whoever asked it; none for a card
  * no open assignment owns. The one read of a card's holder: the inbox shows it, and an agent's read finds its open card
  * by its assignment. Batched across `cards`.
  */
-export const decisionOwnersOf = (
+export const requestOwnersOf = (
   db: Database,
   cards: readonly { agent?: string; assignment?: string; id: string }[]
 ): Record<string, { assignment: string; holder: string }> => {
-  const owners = decisionAssignmentsOf(db, cards);
+  const owners = requestAssignmentsOf(db, cards);
   if (owners.size === 0) {
     return {};
   }
@@ -429,7 +431,7 @@ export const decisionOwnersOf = (
   );
 };
 
-/** Another open assignment of `s`'s agent on matter `matterId`, if one is: a card on it is that one's to ask (`askDecision`). */
+/** Another open assignment of `s`'s agent on matter `matterId`, if one is: a card on it is that one's to ask (`submitAgentRequest`). */
 export const siblingOn = (
   db: Database,
   s: Pick<AssignmentRow, "agent_id" | "id">,
@@ -577,7 +579,7 @@ export const caretakerReceiptOf = (
     )
     .get(eventId);
 
-/** Where complaint `ask` was received (its receipt: the event row the desk queued for a caretaker's assignment), or null before. */
+/** Where complaint `ask` was received (its receipt: the event row the agent service queued for a caretaker's assignment), or null before. */
 export const complaintReceiptOf = (db: Database, ask: string) =>
   caretakerReceiptOf(db, COMPLAINT_RECEIVED, ask);
 
@@ -598,9 +600,9 @@ export const complaintsAtWork = (db: Database) =>
 
 /**
  * His complaints at work (`complaintsAtWork`) as cards show them (`BeingFixed`): each with the newest open card of
- * `cards` its assignment owns (`decisionOwnersOf`), its question as the line and its `context`, only when the complaint is
+ * `cards` its assignment owns (`requestOwnersOf`), its question as the line and its `context`, only when the complaint is
  * all that assignment holds, so a card is never shown on a complaint it may not be about; else both null. The rows and
- * the owners are read in one transaction: one moment of the desk.
+ * the owners are read in one transaction: one moment of the agent service.
  */
 export function beingFixedOf(
   db: Database,
@@ -614,7 +616,7 @@ export function beingFixedOf(
     const rows = complaintsAtWork(db);
     return [
       rows,
-      rows.some((w) => w.alone) ? decisionOwnersOf(db, open) : {},
+      rows.some((w) => w.alone) ? requestOwnersOf(db, open) : {},
     ] as const;
   })();
   return atWork.map(({ alone, ask, assignment, since }) => {
@@ -630,7 +632,7 @@ export function beingFixedOf(
   });
 }
 
-/** What the desk did with an ask of his (`change_registered_agent`): the agent it touched, or why it refused; null until applied. */
+/** What the agent service did with an ask of his (`change_registered_agent`): the agent it touched, or why it refused; null until applied. */
 export const agentChangeOf = (db: Database, ask: string) =>
   db
     .query<
@@ -640,7 +642,7 @@ export const agentChangeOf = (db: Database, ask: string) =>
     .get(ask);
 
 /**
- * What the desk did with a start (`change_registered_agent`), as facts: the ask's `agent_change` row and, for its agent,
+ * What the agent service did with a start (`change_registered_agent`), as facts: the ask's `agent_change` row and, for its agent,
  * the assignment it opened or found (on a matter, its agent's newest on it; else the agent's own), its agent's
  * newest session and that assignment's first turn, each null until written.
  */
@@ -670,14 +672,14 @@ export function readStartFacts(
       id
     ),
     turn: one<{ begun_at: string | null }>(
-      `select begun_at from turn where assignment_id = ? and ${DESK_RUN} order by id limit 1`,
+      `select begun_at from turn where assignment_id = ? and ${AGENT_SERVICE_RUN} order by id limit 1`,
       assignment?.id
     ),
   };
 }
 
 /**
- * The runtime a start names, else its role's in the desk's settings (`roleRuntimes`), else the desk's default, else the
+ * The runtime a start names, else its role's in the agent service's settings (`roleRuntimes`), else the agent service's default, else the
  * engine's own runtime (`runtimeOfEngine`).
  */
 export const runtimeOf = (
@@ -688,7 +690,7 @@ export const runtimeOf = (
   settings().desk?.defaultRuntime ??
   runtimeOfEngine(settings().engine);
 
-/** The model and effort agent `a` runs with: its own, else its runtime's in the desk's settings, else the runtime's default (none). */
+/** The model and effort agent `a` runs with: its own, else its runtime's in the agent service's settings, else the runtime's default (none). */
 export function modelOf(a: Pick<AgentRow, "effort" | "model" | "runtime">) {
   const runtimes: Partial<Record<string, { effort?: string; model?: string }>> =
     settings().desk?.runtimes ?? {};
@@ -741,31 +743,28 @@ export function notesOutsideOf(path: string, state: string) {
   }
 }
 
-/** What reading the desk's store gave: nothing while the desk is off, why when it could not be read. */
-export type DeskRead<T> =
+/** What reading the agent service's store gave: nothing while the agent service is off, why when it could not be read. */
+export type AgentServiceRead<T> =
   | { state: "off" }
   | { state: "unreadable"; why: string }
   | { state: "ok"; value: T };
 
-/**
- * Reads the desk's store read-only with `read`; `empty` when the desk has made none yet. Never throws: the desk off or
- * its store unreadable is a state its reader shows.
- */
+/** A missing store reads as `empty`. Off and unreadable stores return distinct states. */
 export function readAgentServiceStore<T>(
   read: (db: Database) => T,
   empty: T,
-  // A history read (spending) reads the store even while the desk is off.
+  // A history read (spending) reads the store even while the agent service is off.
   isEvenOff = false
-): DeskRead<T> {
+): AgentServiceRead<T> {
   if (off("desk") && !isEvenOff) {
     return { state: "off" };
   }
-  if (!existsSync(DESK_STORE)) {
+  if (!existsSync(AGENT_SERVICE_STORE)) {
     return { state: "ok", value: empty };
   }
   let db: Database | undefined;
   try {
-    db = openReadOnly(DESK_STORE);
+    db = openReadOnly(AGENT_SERVICE_STORE);
     if (isOldShape(db)) {
       return { state: "unreadable", why: NOT_MIGRATED };
     }
@@ -777,7 +776,7 @@ export function readAgentServiceStore<T>(
   }
 }
 
-/** Whether the desk has queued the event `eventId` for assignment `id` (`queued`) and then started a turn for it (`woken`, with `by` the agent of the first turn of cause `answer` begun after), else `not_yet`. */
+/** Whether the agent service has queued the event `eventId` for assignment `id` (`queued`) and then started a turn for it (`woken`, with `by` the agent of the first turn of cause `answer` begun after), else `not_yet`. */
 export function eventHeard(
   db: Database,
   id: string,

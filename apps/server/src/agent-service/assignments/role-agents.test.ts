@@ -20,7 +20,7 @@ import {
   runtimeFallbackOf,
 } from "../../agent-service-reads/move-read";
 import { clock } from "../../core/clock";
-import { DESK_STORE } from "../../core/paths";
+import { AGENT_SERVICE_STORE } from "../../core/paths";
 import { setSettings, settings } from "../../core/settings";
 import { AgentChange } from "../../records/registered-agent";
 import { writeRuntimeBlocks } from "../moves/agent-moves";
@@ -35,7 +35,7 @@ import {
 import type { AgentService } from "../store/agent-service-writes";
 import { openAgentServiceStore } from "../store/agent-service-writes";
 import { fakeRuntime } from "../test-support/fake-runtime";
-import { seeding } from "../test-support/test-desk";
+import { seeding } from "../test-support/test-agent-service";
 import { readMainBrief } from "./agent-packet";
 import { insertAgent, openAssignment } from "./assignment-writes";
 import {
@@ -48,12 +48,12 @@ import {
 import { sessionAgentFor } from "./session-agent";
 
 // A runtime per role (`desk.roleRuntimes`): a standing role's agent starts on its role's runtime; a role left out takes
-// the desk's default. Made-up briefs.
+// the agent service's default. Made-up briefs.
 
-let desk: AgentService;
+let agentService: AgentService;
 
 beforeAll(() => {
-  rmSync(dirname(DESK_STORE), { force: true, recursive: true });
+  rmSync(dirname(AGENT_SERVICE_STORE), { force: true, recursive: true });
   setSettings({
     desk: {
       defaultRuntime: "pi",
@@ -61,26 +61,30 @@ beforeAll(() => {
       runtimes: {},
     },
   });
-  desk = {
+  agentService = {
     db: openAgentServiceStore(),
     runtimes: { pi: fakeRuntime().runtime },
   };
 });
 
 afterAll(() => {
-  rmSync(dirname(DESK_STORE), { force: true, recursive: true });
+  rmSync(dirname(AGENT_SERVICE_STORE), { force: true, recursive: true });
   setSettings({ desk: null });
 });
 
-test("a role takes its own runtime from the settings, a role left out the desk's default", async () => {
+test("a role takes its own runtime from the settings, a role left out the agent service's default", async () => {
   // Claude not driven: the caretaker still starts, pi being able to run (`startBlockOf`).
-  expect(await roleStartBlockOf(desk, "caretaker", () => "")).toBeUndefined();
-  expect(await roleStartBlockOf(desk, "main", () => "")).toBeUndefined();
-  desk.runtimes.claude = fakeRuntime().runtime;
-  roleAssignmentOf(desk, "caretaker", "fix what went wrong", undefined);
-  roleAssignmentOf(desk, "main", "answer his words", undefined);
-  expect(agentInRole(desk.db, "caretaker")?.runtime).toBe("claude");
-  expect(agentInRole(desk.db, "main")?.runtime).toBe("pi");
+  expect(
+    await roleStartBlockOf(agentService, "caretaker", () => "")
+  ).toBeUndefined();
+  expect(
+    await roleStartBlockOf(agentService, "main", () => "")
+  ).toBeUndefined();
+  agentService.runtimes.claude = fakeRuntime().runtime;
+  roleAssignmentOf(agentService, "caretaker", "fix what went wrong", undefined);
+  roleAssignmentOf(agentService, "main", "answer his words", undefined);
+  expect(agentInRole(agentService.db, "caretaker")?.runtime).toBe("claude");
+  expect(agentInRole(agentService.db, "main")?.runtime).toBe("pi");
 });
 
 // #2443: no Personal role and no project subject; an old change naming either is refused whole.
@@ -93,13 +97,13 @@ test("a change naming a role or a project is refused by its schema", () => {
   expect(AgentChange.safeParse({ action: "start" }).success).toBe(true);
 });
 
-test("the main session and the caretaker stand from the desk's start: an agent row with no assignment, so no turn; once each; none after one never began; a finished one stands again", () => {
-  const { db } = desk;
+test("the main session and the caretaker stand from the agent service's start: an agent row with no assignment, so no turn; once each; none after one never began; a finished one stands again", () => {
+  const { db } = agentService;
   seeding(db).run("delete from assignment");
   seeding(db).run("delete from agent");
   const stand = () => {
-    standUp(desk, "main", "answer his words");
-    standUp(desk, "caretaker", "fix what went wrong");
+    standUp(agentService, "main", "answer his words");
+    standUp(agentService, "caretaker", "fix what went wrong");
   };
   stand();
   stand();
@@ -137,45 +141,49 @@ test("the main session and the caretaker stand from the desk's start: an agent r
 });
 
 test("a standing role's session is titled by its role until he names it", () => {
-  const a = agentInRole(desk.db, "main");
-  expect(a && sessionAgentFor(desk.db, a).title).toBe("Agent: Ask Life");
-  expect(a && sessionAgentFor(desk.db, { ...a, name: "Mine" }).title).toBe(
-    "Agent: Mine"
+  const a = agentInRole(agentService.db, "main");
+  expect(a && sessionAgentFor(agentService.db, a).title).toBe(
+    "Agent: Ask Life"
   );
+  expect(
+    a && sessionAgentFor(agentService.db, { ...a, name: "Mine" }).title
+  ).toBe("Agent: Mine");
 });
 
 test("case desk-runtime-selector-isolation: the main session uses readMainBrief and low effort; runtimeFor looks up registered runtimes only", () => {
-  const a = agentInRole(desk.db, "main");
-  const c = agentInRole(desk.db, "caretaker");
+  const a = agentInRole(agentService.db, "main");
+  const c = agentInRole(agentService.db, "caretaker");
   if (!(a && c)) {
     throw new Error("no standing agents");
   }
-  expect(sessionAgentFor(desk.db, a)).toMatchObject({
+  expect(sessionAgentFor(agentService.db, a)).toMatchObject({
     effort: "low",
     isMainSession: true,
     rules: readMainBrief(),
   });
-  expect(sessionAgentFor(desk.db, { ...a, effort: "high" }).effort).toBe(
-    "high"
+  expect(
+    sessionAgentFor(agentService.db, { ...a, effort: "high" }).effort
+  ).toBe("high");
+  expect(sessionAgentFor(agentService.db, c).isMainSession).toBeUndefined();
+  expect(runtimeFor(agentService, a.runtime)).toBe(
+    agentService.runtimes[a.runtime]
   );
-  expect(sessionAgentFor(desk.db, c).isMainSession).toBeUndefined();
-  expect(runtimeFor(desk, a.runtime)).toBe(desk.runtimes[a.runtime]);
-  expect(runtimeFor(desk, "missing-runtime")).toBeUndefined();
+  expect(runtimeFor(agentService, "missing-runtime")).toBeUndefined();
 });
 
 test("a fresh install, no runtime or AI provider in its settings: every role and every worker runs on pi; with Codex as his AI, on Codex", () => {
   const { engine } = settings();
   setSettings({ desk: { runtimes: {} }, engine: null });
-  const { db } = desk;
+  const { db } = agentService;
   seeding(db).run("delete from assignment");
   seeding(db).run("delete from agent");
-  standUp(desk, "main", "answer his words");
-  standUp(desk, "caretaker", "fix what went wrong");
+  standUp(agentService, "main", "answer his words");
+  standUp(agentService, "caretaker", "fix what went wrong");
   expect(
     (["main", "caretaker"] as const).map((r) => agentInRole(db, r)?.runtime)
   ).toEqual(["pi", "pi"]);
   expect(runtimeOf({})).toBe("pi");
-  // No runtime set: the desk follows his AI provider when it is Claude or Codex (`runtimeOfEngine`).
+  // No runtime set: the agent service follows his AI provider when it is Claude or Codex (`runtimeOfEngine`).
   setSettings({ engine: "codex" });
   expect(runtimeOf({ role: "main" })).toBe("codex");
   setSettings({
@@ -192,7 +200,7 @@ test("a runtime that can't run: a start goes on pi; an agent with no session tak
   const claude = fakeRuntime();
   const pi = fakeRuntime();
   const d: AgentService = {
-    db: desk.db,
+    db: agentService.db,
     runtimes: { claude: claude.runtime, pi: pi.runtime },
   };
   claude.blocked = "claude is not signed in";
@@ -263,7 +271,7 @@ test("an agent on pi by the fallback goes back home once its runtime runs, betwe
   const claude = fakeRuntime();
   const pi = fakeRuntime();
   const d: AgentService = {
-    db: desk.db,
+    db: agentService.db,
     runtimes: { claude: claude.runtime, pi: pi.runtime },
   };
   claude.blocked = "claude is not signed in";
@@ -301,7 +309,7 @@ test("fallback-keeps-model: an agent on his chosen model falls back to pi and co
   const claude = fakeRuntime();
   const pi = fakeRuntime();
   const d: AgentService = {
-    db: desk.db,
+    db: agentService.db,
     runtimes: { claude: claude.runtime, pi: pi.runtime },
   };
   claude.blocked = "claude is not signed in";
@@ -332,7 +340,7 @@ test("fallback-return-carries-delta: the first turn back home is told pi's sessi
   const claude = fakeRuntime();
   const pi = fakeRuntime();
   const d: AgentService = {
-    db: desk.db,
+    db: agentService.db,
     runtimes: { claude: claude.runtime, pi: pi.runtime },
   };
   claude.blocked = "claude is not signed in";
@@ -399,7 +407,7 @@ test("old-move-not-fallback: a switch at his word is never told as a trip home; 
   const claude = fakeRuntime();
   const pi = fakeRuntime();
   const d: AgentService = {
-    db: desk.db,
+    db: agentService.db,
     runtimes: { claude: claude.runtime, pi: pi.runtime },
   };
   const { id } = insertAgent(d.db, { brief: "a moved one", runtime: "claude" });
@@ -448,7 +456,7 @@ test("old-move-not-fallback: a switch at his word is never told as a trip home; 
 // The loop guard (`workerStartBlockOf`): a worker whose first turn never began is not registered again until a newer
 // orphan ask comes.
 test("an ended worker that never began blocks a new one until an ask newer than its end", async () => {
-  const { db } = desk;
+  const { db } = agentService;
   seeding(db).run("update agent set status = 'ended' where status <> 'ended'");
   const { id } = insertAgent(db, {
     brief: readWorkerBrief(),
@@ -463,14 +471,14 @@ test("an ended worker that never began blocks a new one until an ask newer than 
     "update agent set status = 'ended', ended_at = ? where id = ?",
     [endedAt, id]
   );
-  expect(await workerStartBlockOf(desk, () => endedAt)).toBe(
+  expect(await workerStartBlockOf(agentService, () => endedAt)).toBe(
     "the worker did not start (never began); what comes next tries again"
   );
   expect(
-    await workerStartBlockOf(desk, () => "2026-12-06T09:00:00.000Z")
+    await workerStartBlockOf(agentService, () => "2026-12-06T09:00:00.000Z")
   ).toContain("did not start");
   expect(
-    await workerStartBlockOf(desk, () => "2026-12-06T10:00:01.000Z")
+    await workerStartBlockOf(agentService, () => "2026-12-06T10:00:01.000Z")
   ).toBeUndefined();
 });
 
@@ -479,7 +487,7 @@ describe("codex parity", () => {
     const codex = fakeRuntime();
     codex.blocked = "codex is signed out";
     const d: AgentService = {
-      db: desk.db,
+      db: agentService.db,
       runtimes: { codex: codex.runtime, pi: fakeRuntime().runtime },
     };
     expect(await startBlockOf(d, { runtime: "codex" })).toBe(codex.blocked);

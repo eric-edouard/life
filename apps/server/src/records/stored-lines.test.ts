@@ -60,8 +60,8 @@ describe("stored schema coverage", () => {
     const modules = await Promise.all(files.map((file) => import(`./${file}`)));
     const schemas = modules.flatMap((module) => Object.entries(module));
     expect(uncoveredOf(schemas)).toStrictEqual([
-      "AgentChange", // Desk store command
-      "AgentWait", // Desk store state
+      "AgentChange", // Agent service store command
+      "AgentWait", // Agent service store state
       "MatterControl", // Control input
       "MatterControlAxis", // Projected matter state
       "MatterLifecycle", // Projected matter state

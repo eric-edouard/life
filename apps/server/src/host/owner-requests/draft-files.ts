@@ -18,9 +18,9 @@ import type { SubmittedRequestForOwner } from "../../memory/owner-requests/submi
 import { isSendingOf } from "../../memory/owner-requests/submitted-request-state";
 import { agentQuestionsNow } from "../../memory/owner-requests/submitted-requests";
 
-// Draft files: the files his phone uploads (`POST /files`, the desk's ask-files) that his card's draft names as
+// Draft files: the files his phone uploads (`POST /files`, the agent service's ask-files) that his card's draft names as
 // `{upload, name, type}`. Host copies each to `draft-files/<sha256>/<name>` before the card is asked, so `memory/`
-// gets an absolute path like any draft's and never reads the desk's store; the sweep removes a copy once no card
+// gets an absolute path like any draft's and never reads the agent service's store; the sweep removes a copy once no card
 // names it and it is over an hour old.
 // Privacy: they stay on this Mac, and leave only as a card's draft he sends (SECURITY.md, "What leaves the Mac").
 
@@ -96,7 +96,7 @@ function draftFileOf(f: DraftUpload) {
 }
 
 /**
- * A draft as `requestDecision` takes it: each upload copied to its draft file (`draftFileOf`). Only his own app
+ * A draft as `submitOwnerRequest` takes it: each upload copied to its draft file (`draftFileOf`). Only his own app
  * uploads: an agent naming one is refused.
  */
 export function withDraftFilesOf(

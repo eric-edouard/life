@@ -35,7 +35,7 @@ import {
   screenOf,
 } from "./thread-entries";
 
-// The desk's one intake of his asks of the desk in the ledger, of two kinds (`isSpokenOrForwardedOwnerAsk` takes both), each tick after
+// The agent service's one intake of his asks of the agent service in the ledger, of two kinds (`isSpokenOrForwardedOwnerAsk` takes both), each tick after
 // his complaints: his spoken asks ("hey Life", `host/watcher/hear.ts`) and the told asks (below). Its stored cursor keeps
 // its old name, `spoken-asks`. Every spoken ask is one ask of the main session, as his words through Ask Life are (his decision of 27 Nov
 // 2026: "The main session"; it hands work on with `forward_owner_ask_to_agent`), and always ends with something he sees (his "Yes,
@@ -116,9 +116,9 @@ export const NOT_SURE =
  * heard with low confidence run no turn; one a restart cut ends in `askMainSession` (`storedAnswerOf`). Each ends with
  * a line.
  */
-function askSpoken(desk: AgentService, a: LedgerEntry) {
-  const { db } = desk;
-  if (isAsking(desk, a.id)) {
+function askSpoken(agentService: AgentService, a: LedgerEntry) {
+  const { db } = agentService;
+  if (isAsking(agentService, a.id)) {
     return;
   }
   const outcome =
@@ -144,7 +144,7 @@ function askSpoken(desk: AgentService, a: LedgerEntry) {
   }
   // Not waited for: a turn of minutes never holds the tick.
   const answered = askMainSession(
-    desk,
+    agentService,
     {
       key: a.id,
       spoken: spokenOf(a),
@@ -163,9 +163,11 @@ function askSpoken(desk: AgentService, a: LedgerEntry) {
     );
 }
 
-/** Receives his new asks of the desk, each once: a spoken one asked of the main session, a told one queued for its agent. */
-export async function receiveSpokenAndForwardedOwnerAsks(desk: AgentService) {
-  const { db } = desk;
+/** Receives his new asks of the agent service, each once: a spoken one asked of the main session, a told one queued for its agent. */
+export async function receiveSpokenAndForwardedOwnerAsks(
+  agentService: AgentService
+) {
+  const { db } = agentService;
   const cursor = readSpokenAndForwardedOwnerAsksCursor(db);
   // Its page's lines only (`readLines`): a tick parses no more of the ledger than it reads.
   const rows = Array.from(
@@ -178,7 +180,7 @@ export async function receiveSpokenAndForwardedOwnerAsks(desk: AgentService) {
   ].filter((a) => !isSettled(db, a));
   for (const a of all) {
     if (!toldToOf(a)) {
-      askSpoken(desk, a);
+      askSpoken(agentService, a);
     }
   }
   const told = all.flatMap((a) => {
@@ -202,10 +204,10 @@ export async function receiveSpokenAndForwardedOwnerAsks(desk: AgentService) {
   const orphans = told.filter(({ place }) => !place);
   if (orphans.length > 0) {
     const newest = orphans.reduce((n, { a }) => (a.at > n ? a.at : n), "");
-    const blocked = await workerStartBlockOf(desk, () => newest);
+    const blocked = await workerStartBlockOf(agentService, () => newest);
     try {
       db.transaction(() => {
-        const place = workerAssignmentOf(desk, blocked);
+        const place = workerAssignmentOf(agentService, blocked);
         if ("assignment" in place) {
           queue(
             db,
@@ -266,7 +268,7 @@ const entryOfAsk = (db: AgentService["db"], a: LedgerEntry) =>
 
 /**
  * His words through Ask Life that the main session told an agent (`forward_owner_ask_to_agent`), as that agent reads them through its
- * door (`read_forwarded_owner_ask`): only one received on assignment `s` (its `ask.told` event there). Verbatim, as data,
+ * agent tool server (`read_forwarded_owner_ask`): only one received on assignment `s` (its `ask.told` event there). Verbatim, as data,
  * with his thread entry they came from (`entry`, for `read_assignment_origin_conversation`) and his screen then (`screen`), when kept.
  */
 export function readForwardedOwnerAsk(

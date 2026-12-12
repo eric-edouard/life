@@ -19,7 +19,7 @@ import { MATTER_TOOLS } from "./tools/matter-tools";
 import { MEMORY_READ_TOOLS } from "./tools/memory-read-tools";
 import { MESSAGING_TOOLS } from "./tools/messaging-tools";
 import { MONEY_TOOLS } from "./tools/money-tools";
-import { DECISION_TOOLS } from "./tools/owner-request-tools";
+import { OWNER_REQUEST_AND_CONVERSATION_TOOLS } from "./tools/owner-request-tools";
 import { SETTING_TOOLS } from "./tools/setting-tools";
 import { connectorWriteOf } from "./tools/shared-write";
 import { SHARED_WRITES } from "./tools/shared-writes";
@@ -28,7 +28,7 @@ import { TODO_LIST_TOOLS } from "./tools/todo-list-tools";
 // Life's connector: one MCP server, served by the gateway on loopback (`serve`, server.ts; a tunnel forwards
 // the `connector` setting's origin to it) at /mcp, for Claude and ChatGPT. Every tool calls the same read function as the memory CLI (`bun life memory ...`), so there is
 // no second implementation. Its writes are `CONNECTOR_WRITES` (`core/write-allowlists.ts`), each on his explicit word, and nothing else
-// (`.claude/rules/acts-and-sends.md`). Built `reads` (`buildServer("reads")`), for his own Life's main session and pi agents and a frozen copy's agents at the desk's door (`/reads/<agt_…>`, `isSecondLifeReading`), it registers only the reads, each within `READ_BUDGET`.
+// (`.claude/rules/acts-and-sends.md`). Built `reads` (`buildServer("reads")`), for his own Life's main session and pi agents and a frozen copy's agents at the agent tool server (`/reads/<agt_…>`, `isSecondLifeReading`), it registers only the reads, each within `READ_BUDGET`.
 // Auth: a Bearer JWT that the connector's OAuth server issued for this resource (EdDSA, `life:read`), to the owner only.
 
 const ICONS: Record<string, string> = {
@@ -36,12 +36,12 @@ const ICONS: Record<string, string> = {
   "/icon.svg": "image/svg+xml",
 };
 
-/** Every tool of the connector, by family (`tools/`), then the writes it shares with the door, in the order `tools/list` gives them. */
+/** Every tool of the connector, by family (`tools/`), then the writes it shares with the agent tool server, in the order `tools/list` gives them. */
 export const CONNECTOR_TOOLS = [
   ...MEMORY_READ_TOOLS,
   ...LIFE_STATUS_TOOLS,
   ...MATTER_TOOLS,
-  ...DECISION_TOOLS,
+  ...OWNER_REQUEST_AND_CONVERSATION_TOOLS,
   ...AGENT_TOOLS,
   ...INSTRUCTION_TOOLS,
   ...SETTING_TOOLS,
@@ -59,13 +59,13 @@ const instructions = () => briefText("connector-instructions.v3");
 
 /**
  * The connector's tools, without its transport or auth: `createMcp` serves it over HTTP; `reads`: only the
- * tools that read are registered, none that writes or acts, served by the desk's door (`/reads/<agt_…>`) to his own
+ * tools that read are registered, none that writes or acts, served by the agent tool server (`/reads/<agt_…>`) to his own
  * Life's main session and pi agents and a frozen copy's agents (`isSecondLifeReading`).
  */
 export function buildServer(
   mode: "connector" | "reads" = "connector"
 ): LifeServer {
-  // At the door (reads only) the connector may be off: no icons.
+  // For registered agents (reads only) the connector may be off: no icons.
   const origin = connectorOrigin();
   const mcp = new McpServer(
     {

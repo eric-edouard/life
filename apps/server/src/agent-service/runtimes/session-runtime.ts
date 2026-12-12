@@ -10,11 +10,11 @@ import type { providerPause } from "./provider-pause";
 // The one runtime (`contract.ts`): runs and warm sessions over a connection that one program process holds on one
 // session (`Connection`), opened by the runtime's own protocol (`Open`: Claude Agent SDK in `claude-sdk-runtime.ts`,
 // Codex app-server in `codex-app-runtime.ts`, pi's RPC in `pi-runtime.ts`). Each agent's process is kept open across its
-// runs (a desk turn's `send` and `start`, the main session's `talk`), so its next turn pays no start, and closed after
+// runs (an agent service turn's `send` and `start`, the main session's `talk`), so its next turn pays no start, and closed after
 // `KEEP_WARM_MS` without one (3 Dec 2026, after Nod's warm runtimes). A kept session idle reads idle; the moment another
 // process holds it (his app opened it) Life's is closed and it reads running, so his app never shares it. Nothing is
-// written to disk: `kept` holds the processes this one drives, and a desk restart ends a running turn (its process dies
-// with its pipe), which the desk's retry covers. This file names no runtime and no protocol.
+// written to disk: `kept` holds the processes this one drives, and an agent service restart ends a running turn (its process dies
+// with its pipe), which the agent service's retry covers. This file names no runtime and no protocol.
 
 /** Everything from the spawn to the prompt being sent must finish within this, else the process is killed and the launch fails. */
 export const LAUNCH_WITHIN_MS = 30_000;
@@ -44,7 +44,7 @@ interface Kept {
   agentToList?: Agent;
   c?: Connection;
   id: string;
-  /** It answers him (`talk`, `keep`): opened at an ask's effort; a desk turn's is not. */
+  /** It answers him (`talk`, `keep`): opened at an ask's effort; an agent service turn's is not. */
   isAsk: boolean;
   /** Life's own compaction run on it (`compact`), never one that answers: closed once it ends. */
   isCompact: boolean;
@@ -92,7 +92,7 @@ export function spawnFor(
     cwd: a.folder,
     // `LIFE_DESK_AGENT`: the resource sample sums the runtime and every tool it runs under its agent (`agentPidsOf`).
     env: { ...cliEnv(), ...env, ...(a.id ? { LIFE_DESK_AGENT: a.id } : {}) },
-    // Its stderr goes to the desk's own process log (~/Library/Logs), never the event log: it quotes the agent.
+    // Its stderr goes to the agent service's own process log (~/Library/Logs), never the event log: it quotes the agent.
     stdio: ["pipe", "pipe", "inherit"],
   });
   opening.kill = () => {
@@ -245,7 +245,7 @@ export function turnSlot<T extends ActiveTurnBase>(
   };
 }
 
-/** What the one runtime reads of a runtime's host row: whether it can run, a session's state when no run of the desk holds it, its link, its open on his Mac, its listing in his app. */
+/** What the one runtime reads of a runtime's host row: whether it can run, a session's state when no run of the agent service holds it, its link, its open on his Mac, its listing in his app. */
 export interface SessionRow {
   block: () => Promise<string | undefined>;
   /** Whether its sessions compact on Life's ask (`Connection.compact`); else the runtime has no `compact`. */

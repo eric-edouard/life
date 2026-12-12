@@ -51,11 +51,11 @@ export const READ_SETTINGS = connectorTool({
  */
 export const CHANGE_SETTING = sharedWrite({
   access: "reversible",
-  door: {
+  agentTool: {
     fields: { said: z.string().min(1).max(2000) },
     omit: ["confirmed"],
   },
-  doorRoles: ["main"],
+  allowedAgentRoles: ["main"],
   input: z.object({
     changes: z
       .array(SettingChange)
@@ -113,8 +113,8 @@ export const SETTING_TOOLS = [READ_SETTINGS];
 /** His ask to open a Mac step on his Mac: changes nothing itself. */
 export const OPEN_MAC_STEP = sharedWrite({
   access: "reversible",
-  door: { fields: { said: z.string().min(1).max(2000) } },
-  doorRoles: ["main"],
+  agentTool: { fields: { said: z.string().min(1).max(2000) } },
+  allowedAgentRoles: ["main"],
   input: z.object({
     said: z
       .string()

@@ -14,14 +14,14 @@ import { SCHEMA } from "../../agent-service-reads/agent-service-schema";
 import { AgentAct } from "../../core/agent-acts";
 import { clock, DAY } from "../../core/clock";
 import { appendJsonl } from "../../core/jsonl";
-import { AGENT_ACTS, DESK_STORE } from "../../core/paths";
+import { AGENT_ACTS, AGENT_SERVICE_STORE } from "../../core/paths";
 import { setSettings } from "../../core/settings";
 import { readCorrections } from "../../memory/corrections/corrections";
 import { cutOf, deletionsOf } from "../../memory/corrections/deletions";
 import { recordInstruction } from "../../memory/ledger/apply-instruction";
 import { INSTRUCTIONS } from "../../memory/ledger/instructions";
 import { answerSubmittedRequest } from "../../memory/owner-requests/answer-submitted-request";
-import { requestDecision } from "../../memory/owner-requests/submit-owner-request";
+import { submitOwnerRequest } from "../../memory/owner-requests/submit-owner-request";
 import {
   DECISIONS,
   DECISIONS_VERSION,
@@ -74,7 +74,7 @@ test("each act carries his words, newest first; a failed change or a card that d
     scope: "person:kit",
     text: "No drafts to Kit",
   });
-  const card = await requestDecision("planner", {
+  const card = await submitOwnerRequest("planner", {
     context: "Kit asked.",
     deadline: new Date(clock().getTime() + DAY).toISOString(),
     onSilence: "wait",
@@ -248,9 +248,9 @@ test("his settings, his agents, his corrections and deletions, and his calendar'
 
 test("what his agents did beyond reading is an act, with the words he gave its assignment; an act no turn holds is not", () => {
   setSettings({ desk: { defaultRuntime: "claude", runtimes: { claude: {} } } });
-  rmSync(dirname(DESK_STORE), { force: true, recursive: true });
-  mkdirSync(dirname(DESK_STORE), { recursive: true });
-  const db = new Database(DESK_STORE, { create: true, strict: true });
+  rmSync(dirname(AGENT_SERVICE_STORE), { force: true, recursive: true });
+  mkdirSync(dirname(AGENT_SERVICE_STORE), { recursive: true });
+  const db = new Database(AGENT_SERVICE_STORE, { create: true, strict: true });
   db.run(SCHEMA);
   db.run(
     "insert into agent (id, name, brief, runtime, folder, status, created_at) values ('agt_0a', 'Garden', '', 'claude', '', 'active', ''), ('agt_0b', null, '', 'claude', '', 'active', '')"
@@ -315,7 +315,7 @@ test("what his agents did beyond reading is an act, with the words he gave its a
         .map((a) => a.ref)
     ).toEqual(["asg_1"]);
   } finally {
-    rmSync(dirname(DESK_STORE), { force: true, recursive: true });
+    rmSync(dirname(AGENT_SERVICE_STORE), { force: true, recursive: true });
   }
 });
 
@@ -470,7 +470,7 @@ describe("card-act pagination", () => {
   const counts = { cards: 9, limit: 2 };
   const tied = "2026-12-01T00:13:00.000Z";
   const actedCard = async (i: number): Promise<string> => {
-    const card = await requestDecision("planner", {
+    const card = await submitOwnerRequest("planner", {
       context: "Test scraper is ready.",
       deadline: new Date(clock().getTime() + DAY).toISOString(),
       onSilence: "wait",

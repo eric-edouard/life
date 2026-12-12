@@ -3,7 +3,7 @@ import { rmSync } from "node:fs";
 import { DAY } from "../../core/clock";
 import { readCorrections } from "../../memory/corrections/corrections";
 import type { InboxRequestForOwner } from "../../memory/owner-requests/owner-request-model";
-import { requestDecision } from "../../memory/owner-requests/submit-owner-request";
+import { submitOwnerRequest } from "../../memory/owner-requests/submit-owner-request";
 import { DECISIONS } from "../../memory/owner-requests/submitted-request-events";
 import { agentQuestionsNow } from "../../memory/owner-requests/submitted-requests";
 import { CORRECTIONS } from "../../memory/store/memory-paths";
@@ -27,7 +27,7 @@ beforeEach(async () => {
   );
   refs = spyOn(
     await import("../../memory/reads/find-refs"),
-    "decisionRefsProblemOf"
+    "readRequestRefsProblem"
   ).mockResolvedValue(undefined);
   rmSync(DECISIONS, { force: true });
   rmSync(CORRECTIONS, { force: true });
@@ -98,7 +98,7 @@ test("an `ends` option: the plan counts the ticks, the matter closes by his word
     return Promise.resolve([]);
   });
   try {
-    const { id } = await requestDecision("planner", {
+    const { id } = await submitOwnerRequest("planner", {
       context:
         "Each step is done: [step 1](life:obs_000000000001) [step 2](life:entry_000000000001).",
       deadline: new Date(Date.now() + 2 * DAY).toISOString(),
@@ -169,7 +169,7 @@ test("an `ends` card on a matter's id closes that matter only: not one sharing i
     },
   ] as never);
   try {
-    const { id } = await requestDecision("planner", {
+    const { id } = await submitOwnerRequest("planner", {
       context: "Each step is done: [step 1](life:obs_00000000000a).",
       deadline: new Date(Date.now() + 2 * DAY).toISOString(),
       onSilence: null,
@@ -207,7 +207,7 @@ test("a step card whose step no open matter holds any more, and that never ended
     ] as never)
     .mockResolvedValue([] as never);
   try {
-    const { id } = await requestDecision("planner", {
+    const { id } = await submitOwnerRequest("planner", {
       context: "A made-up reason to ask.",
       deadline: new Date(Date.now() + 2 * DAY).toISOString(),
       onSilence: null,
@@ -251,7 +251,7 @@ test("an `ends` card on a matter sharing its newest step with another closes the
     b,
   ] as never);
   const ask = () =>
-    requestDecision("planner", {
+    submitOwnerRequest("planner", {
       context:
         "Each step is done: [step 1](life:obs_00000000000b) [step 2](life:obs_0000000000ab).",
       deadline: new Date(Date.now() + 2 * DAY).toISOString(),
@@ -299,7 +299,7 @@ test("an `ends` card on a matter Life reads over (closed, its steps not ended) c
     },
   ] as never);
   try {
-    const { id } = await requestDecision("planner", {
+    const { id } = await submitOwnerRequest("planner", {
       context: "Each step is done: [step 1](life:obs_00000000000d).",
       deadline: new Date(Date.now() + 2 * DAY).toISOString(),
       onSilence: null,

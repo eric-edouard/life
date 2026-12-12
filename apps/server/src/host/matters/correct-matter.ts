@@ -106,7 +106,7 @@ const DISMISSABLE_DECISIONS: ReadonlySet<RequestForOwnerGroup> = new Set([
  * His word that the open question `ref` is not worth asking ("I don't care", answering it through Ask Life): one
  * `decision-dismissed` line, `note` his words; it is never asked again. Refused for a card with answers of its own.
  */
-export async function dismissDecisionByHisWord(
+export async function dismissRequestByOwnerInstruction(
   correction: Record<string, unknown>,
   note: string
 ) {
@@ -138,7 +138,7 @@ export async function correctByHisWord(
     return await checkLaterByHisWord(correction, words);
   }
   if (correction.kind === "decision-dismissed") {
-    return await dismissDecisionByHisWord(correction, words);
+    return await dismissRequestByOwnerInstruction(correction, words);
   }
   if (!isHisOnly(correction)) {
     return [await recordHisCorrection(correction)];

@@ -7,7 +7,10 @@ import {
   modelOf,
 } from "../../agent-service-reads/agent-service-read";
 import { clock, DAY, MIN } from "../../core/clock";
-import { DESK_AGENT_FOLDERS, DESK_STORE } from "../../core/paths";
+import {
+  AGENT_SERVICE_AGENT_FOLDERS,
+  AGENT_SERVICE_STORE,
+} from "../../core/paths";
 import { setSettings } from "../../core/settings";
 import { changeRegisteredAgent } from "../../host/agents/change-registered-agent";
 import {
@@ -16,7 +19,7 @@ import {
   readAgentsOnMatter,
   readRegisteredAgents,
 } from "../../host/agents/registered-agents";
-import { deskCard } from "../../host/status/agent-service-status";
+import { agentServiceCard } from "../../host/status/agent-service-status";
 import { readPeople } from "../../memory/people/read-people";
 import { readAgentTurnContext } from "../assignments/agent-packet";
 import { postReportLine } from "../store/agent-service-writes";
@@ -25,11 +28,11 @@ import {
   on,
   seeding,
   withMatters,
-} from "../test-support/test-desk";
+} from "../test-support/test-agent-service";
 import { NO_ONE, setupOversight } from "../test-support/test-oversight";
 import { applyAgentChanges } from "./agent-changes";
 
-const { desk, fake, folder, applied } = setupOversight();
+const { agentService, fake, folder, applied } = setupOversight();
 const STEP = "obs_00000000a101";
 const people = await readPeople();
 
@@ -41,17 +44,17 @@ test("his word starts a worker, named, in its own folder, with no role", async (
   const started = await applied({ action: "start", name: "Errands" });
   worker = started?.agent_id ?? "";
   expect(started?.error).toBeNull();
-  const a = agentOf(desk.db, worker);
+  const a = agentOf(agentService.db, worker);
   expect(a).toMatchObject({
-    folder: join(DESK_AGENT_FOLDERS, worker),
+    folder: join(AGENT_SERVICE_AGENT_FOLDERS, worker),
     name: "Errands",
     role: null,
     status: "active",
   });
-  // The runtime's default model, from the desk's settings, until his word changes it.
+  // The runtime's default model, from the agent service's settings, until his word changes it.
   expect(a && modelOf(a)).toEqual({ effort: null, model: "test-model" });
   // Its own listening waits: the matter tests below wake only matters.
-  seeding(desk.db).run(
+  seeding(agentService.db).run(
     "update assignment set wait_until = ? where agent_id = ?",
     [new Date(clock().getTime() + 30 * DAY).toISOString(), worker]
   );
@@ -63,7 +66,7 @@ test("his word on a matter gives it to the agent that takes it; a bad start is r
   await withMatters([matterView(matter, [step])], async () => {
     const given = await applied({ action: "start", matter, steps: [step] });
     expect(given).toMatchObject({ agent_id: worker, error: null });
-    const s = desk.db
+    const s = agentService.db
       .query<{ opened_by: string; said: string | null }, [string]>(
         "select opened_by, said from assignment where matter_id = ?"
       )
@@ -89,11 +92,13 @@ test("his word on a matter gives it to the agent that takes it; a bad start is r
     (await applied({ action: "start", folder: "/nowhere", name: "Test x" }))
       ?.error
   ).toStartWith("the folder its sessions start in must be absolute");
-  // No folder: one of its own, under the desk's state.
+  // No folder: one of its own, under the agent service's state.
   const own = (await applied({ action: "start", name: "Test own" }))
     ?.agent_id as string;
-  expect(agentOf(desk.db, own)?.folder).toBe(join(DESK_AGENT_FOLDERS, own));
-  expect(existsSync(join(DESK_AGENT_FOLDERS, own))).toBe(true);
+  expect(agentOf(agentService.db, own)?.folder).toBe(
+    join(AGENT_SERVICE_AGENT_FOLDERS, own)
+  );
+  expect(existsSync(join(AGENT_SERVICE_AGENT_FOLDERS, own))).toBe(true);
   await applied({ action: "stop", agent: own });
   expect(
     (
@@ -116,7 +121,7 @@ test("his word stops, resumes, re-points, renames and changes the model of an ag
     effort: "high",
     model: "other",
   });
-  const changed = agentOf(desk.db, agent);
+  const changed = agentOf(agentService.db, agent);
   expect(changed && modelOf(changed)).toEqual({
     effort: "high",
     model: "other",
@@ -126,23 +131,23 @@ test("his word stops, resumes, re-points, renames and changes the model of an ag
     `${agent} is active`
   );
   // His stop ends the turn under way too: its run is stopped (his yes of 20 Nov 2026).
-  seeding(desk.db).run(
+  seeding(agentService.db).run(
     "insert into turn (agent_id, assignment_id, session, cause, started_at) values (?, ?, 'sess-stop', 'deadline', ?)",
     [
       agent,
-      currentAssignmentOf(desk.db, agent)?.id ?? "",
+      currentAssignmentOf(agentService.db, agent)?.id ?? "",
       clock().toISOString(),
     ]
   );
   await applied({ action: "stop", agent });
-  expect(agentOf(desk.db, agent)?.status).toBe("stopped");
+  expect(agentOf(agentService.db, agent)?.status).toBe("stopped");
   expect(fake.stopped).toContain("sess-stop");
-  seeding(desk.db).run(
+  seeding(agentService.db).run(
     "update turn set ended_at = ? where session = 'sess-stop'",
     [clock().toISOString()]
   );
   await applied({ action: "resume", agent });
-  expect(agentOf(desk.db, agent)?.status).toBe("active");
+  expect(agentOf(agentService.db, agent)?.status).toBe("active");
   // A re-point names the matter it moves to.
   expect((await applied({ action: "re_point", agent }))?.error).toBe(
     "name a matter (`step`)"
@@ -160,34 +165,37 @@ test("his word stops, resumes, re-points, renames and changes the model of an ag
 
   // His name for it titles its sessions; a rename with no name is refused.
   await applied({ action: "rename", agent, name: "Bakery" });
-  expect(agentOf(desk.db, agent)?.name).toBe("Bakery");
+  expect(agentOf(agentService.db, agent)?.name).toBe("Bakery");
   expect((await applied({ action: "rename", agent }))?.error).toBe(
     "give its `name`"
   );
   // An agent handed over to a newer one is over: it cannot be resumed.
-  seeding(desk.db).run("update agent set status = 'handed_over' where id = ?", [
-    agent,
-  ]);
+  seeding(agentService.db).run(
+    "update agent set status = 'handed_over' where id = ?",
+    [agent]
+  );
   expect((await applied({ action: "resume", agent }))?.error).toBe(
     `${agent} is handed_over`
   );
-  seeding(desk.db).run("update agent set status = 'active' where id = ?", [
-    agent,
-  ]);
+  seeding(agentService.db).run(
+    "update agent set status = 'active' where id = ?",
+    [agent]
+  );
   // A spoken ask (no change yet) and a stale one are refused, not applied late.
   expect((await applied(null))?.error).toStartWith("only a change");
   expect(
     (await applied({ action: "resume", agent }, 11 * MIN))?.error
   ).toStartWith("asked over 10 minutes");
-  expect(agentOf(desk.db, agent)?.status).toBe("active");
+  expect(agentOf(agentService.db, agent)?.status).toBe("active");
 
   // Applied once: reading again starts nothing new.
   const count = () =>
-    desk.db.query<{ n: number }, []>("select count(*) as n from agent").get()
-      ?.n;
+    agentService.db
+      .query<{ n: number }, []>("select count(*) as n from agent")
+      .get()?.n;
   const before = count();
-  seeding(desk.db).run("delete from cursor where name = 'asks'");
-  await applyAgentChanges(desk);
+  seeding(agentService.db).run("delete from cursor where name = 'asks'");
+  await applyAgentChanges(agentService);
   expect(count()).toBe(before);
 });
 
@@ -230,13 +238,14 @@ test("what his agents are doing: each with its matter, status, wait, link and am
   try {
     const shop = (await applied({ action: "start", folder, name: "Test shop" }))
       ?.agent_id;
-    seeding(desk.db).run(
+    seeding(agentService.db).run(
       "update assignment set wait_is_default = 1 where agent_id = ?",
       [shop ?? ""]
     );
-    seeding(desk.db).run("update agent set link = 'fake://p' where id = ?", [
-      shop ?? "",
-    ]);
+    seeding(agentService.db).run(
+      "update agent set link = 'fake://p' where id = ?",
+      [shop ?? ""]
+    );
     const r = await readRegisteredAgents();
     expect(r.desk).toBe("ok");
     expect(r.helper).toBe("not running");
@@ -263,7 +272,11 @@ test("what his agents are doing: each with its matter, status, wait, link and am
     expect(
       JSON.parse(
         (
-          await readAgentTurnContext(desk, on(desk, onMatter?.id ?? ""), true)
+          await readAgentTurnContext(
+            agentService,
+            on(agentService, onMatter?.id ?? ""),
+            true
+          )
         ).split("\n")[2] ?? ""
       )
     ).toMatchObject({
@@ -279,7 +292,7 @@ test("what his agents are doing: each with its matter, status, wait, link and am
     });
 
     const since = new Date(clock().getTime() - MIN).toISOString();
-    postReportLine(desk.db, {
+    postReportLine(agentService.db, {
       day: "2026-11-18",
       line: "Test plan ready",
       link: "https://example.com/plan",
@@ -290,7 +303,7 @@ test("what his agents are doing: each with its matter, status, wait, link and am
       name: "test-plan · 2026-11-18",
       relation: "Test plan ready · https://example.com/plan",
     });
-    // The desk health rows close the section, then the people rows: the number of matters that need him, always.
+    // The agent service health rows close the section, then the people rows: the number of matters that need him, always.
     expect(rows.filter((x) => !x.name.startsWith("People")).at(-1)?.name).toBe(
       "Agent service health · needs you"
     );
@@ -302,8 +315,8 @@ test("what his agents are doing: each with its matter, status, wait, link and am
     expect(rows.find((x) => x.name.startsWith(`${onMatter?.id} `))?.name).toBe(
       `${onMatter?.id} [waiting] Test bakery order`
     );
-    // The desk's helper is not running: the card says so, red.
-    expect(deskCard(clock().getTime())).toMatchObject({
+    // The agent service's helper is not running: the card says so, red.
+    expect(agentServiceCard(clock().getTime())).toMatchObject({
       tone: "bad",
       word: "not running",
     });
@@ -313,17 +326,17 @@ test("what his agents are doing: each with its matter, status, wait, link and am
   }
 });
 
-test("the desk off breaks no read: each says so, and his word is refused", async () => {
+test("the agent service off breaks no read: each says so, and his word is refused", async () => {
   setSettings({ desk: null });
   expect((await readRegisteredAgents()).desk).toBe("off");
   const matters = await import("../../memory/matters/matters");
   const read = spyOn(matters, "readMatterBookAndRecords");
   expect((await readAgentSection(clock().toISOString())).rows).toEqual([]);
-  // A desk that is off costs no read of the book.
+  // An agent service that is off costs no read of the book.
   expect(read).not.toHaveBeenCalled();
   read.mockRestore();
   expect(readAgentsOnMatter("matter_00000000a001", people)).toEqual([]);
-  expect(deskCard(clock().getTime())).toMatchObject({
+  expect(agentServiceCard(clock().getTime())).toMatchObject({
     tone: "idle",
     word: "off",
   });
@@ -338,18 +351,18 @@ test("the desk off breaks no read: each says so, and his word is refused", async
 
 test("its store unreadable, the reads say so and the report still has its section", async () => {
   setSettings({ desk: { runtimes: {} } });
-  desk.db.close();
+  agentService.db.close();
   for (const f of ["", "-wal", "-shm"]) {
-    rmSync(`${DESK_STORE}${f}`, { force: true });
+    rmSync(`${AGENT_SERVICE_STORE}${f}`, { force: true });
   }
-  writeFileSync(DESK_STORE, "not a store");
+  writeFileSync(AGENT_SERVICE_STORE, "not a store");
   const r = await readRegisteredAgents();
   expect(r.desk).toBe("unreadable");
   expect((await readAgentSection(clock().toISOString())).rows).toEqual([
     { name: "Agents", relation: "Life couldn’t read agent data" },
   ]);
   expect(readAgentsOnMatter("matter_00000000a001", people)).toEqual([]);
-  expect(deskCard(clock().getTime())).toMatchObject({
+  expect(agentServiceCard(clock().getTime())).toMatchObject({
     tone: "bad",
     word: "unreadable",
   });

@@ -26,7 +26,7 @@ import { EMAIL_STEP, mailedTo } from "../outputs/report";
 import { readInboxRequestsForOwner } from "../owner-requests/inbox";
 import { readFullDiskAccess } from "../setup/mac-access";
 import { readWatcherHealth } from "../watcher/watcher-health";
-import { deskCard } from "./agent-service-status";
+import { agentServiceCard } from "./agent-service-status";
 import type { Card } from "./card";
 import { firstOf } from "./card";
 import { crashCard } from "./crash-card";
@@ -43,7 +43,7 @@ import { safe } from "./safe-read";
 // --- reads: each redone at most every `ms` (one nightly run reads them all) -------------------------------------------
 
 /** Open decisions still to answer. */
-const decisionsLeft = () =>
+const pendingRequestsLeft = () =>
   safe(async () => (await readInboxRequestsForOwner()).length);
 
 /** truth/: whether the code accepts it. */
@@ -68,7 +68,7 @@ async function reads(now: Date) {
       cached("status", 5000, () => lifeStatus(now)),
       cached("log", 5000, () => recentEvents<LogLine>(8, "")),
       cached("mac", 15_000, () => macState()),
-      cached("left", MIN, decisionsLeft),
+      cached("left", MIN, pendingRequestsLeft),
       cached("truth", MIN, () => truthState()),
       cached("contacts", 10 * MIN, () =>
         readFullDiskAccess() === "done"
@@ -329,6 +329,6 @@ export async function snapshot(now = clock()) {
     crashCard(r.errorsToday, r.t),
     truthCard(r),
     ...outputCards(r),
-    deskCard(r.t),
+    agentServiceCard(r.t),
   ];
 }

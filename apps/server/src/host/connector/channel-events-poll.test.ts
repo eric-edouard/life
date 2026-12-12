@@ -14,7 +14,7 @@ import { PAYMENTS_FIXTURE } from "../../test-data/payments-fixture";
 import { listEvents } from "./event-poll";
 
 // The connector's calls, payments and arrivals: each polls past its cursor, once per event, by the same filters as a
-// desk wait; facts only. Made-up payments and calls.
+// agent service wait; facts only. Made-up payments and calls.
 
 afterEach(() => setSystemTime());
 
@@ -130,7 +130,7 @@ test("payment.booked: a seen id is kept while any read could return it, never by
   expect(seen).toEqual({});
 });
 
-test("payment.booked: a message's keys or a place are refused, as a desk wait's", async () => {
+test("payment.booked: a message's keys or a place are refused, as an agent service wait's", async () => {
   setSystemTime(START);
   const { poll } = money();
   await expect(poll({ person: "Test Ana" }, null)).rejects.toThrow();
@@ -222,7 +222,7 @@ test("call.ended: a call in the chat named comes once its words are heard, with 
     ]);
     expect((await poll(got.cursor)).events).toEqual([]);
     await expect(poll(null, { text_matches: "hi" } as never)).rejects.toThrow();
-    // A call's group or 1:1 is a key the poll takes, as a desk wait does.
+    // A call's group or 1:1 is a key the poll takes, as an agent service wait does.
     await expect(
       poll(null, { chat: "1@s.whatsapp.net", is_group: false } as never)
     ).resolves.toBeDefined();

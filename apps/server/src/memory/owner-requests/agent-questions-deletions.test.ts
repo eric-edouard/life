@@ -2,7 +2,7 @@ import { afterEach, beforeEach, expect, setSystemTime, test } from "bun:test";
 import { rmSync } from "node:fs";
 import { HOUR } from "../../core/clock";
 import {
-  requestDecision,
+  submitOwnerRequest,
   withdrawRequestsForDeletedSources,
 } from "./submit-owner-request";
 import { DECISIONS } from "./submitted-request-events";
@@ -33,7 +33,7 @@ beforeEach(() => rmSync(DECISIONS, { force: true }));
 afterEach(() => setSystemTime());
 
 test("a card a deletion reaches is withdrawn by Life, once: nothing is asked from what he deleted", async () => {
-  const { id } = await requestDecision("planner", ask(), NOW);
+  const { id } = await submitOwnerRequest("planner", ask(), NOW);
   expect(
     withdrawRequestsForDeletedSources([id, "dec_0000000000ff"], NOW)
   ).toEqual([id]);

@@ -4,16 +4,16 @@ import { revokePairedApp } from "../../connector/oauth-store";
 import { sharedWrite, writeAuthorizationOf } from "./shared-write";
 
 // His revoke of one of his paired apps (`revokePairedApp`), his token only (his yes of 9 Dec 2026); the main session has
-// it at its door, on his words.
+// it at its agent tool server, on his words.
 
 /** His revoke of one paired app: its tokens end at once. */
 export const REVOKE_PAIRED_APP = sharedWrite({
   access: "write",
-  door: {
+  agentTool: {
     fields: { said: z.string().min(1).max(2000) },
     omit: ["confirmed"],
   },
-  doorRoles: ["main"],
+  allowedAgentRoles: ["main"],
   input: z.object({
     client: z
       .string()

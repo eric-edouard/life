@@ -2,8 +2,13 @@ import { afterAll, beforeEach, expect, test } from "bun:test";
 import { agentInRole } from "../../agent-service-reads/agent-service-read";
 import { clock } from "../../core/clock";
 import { readSettings, setSettings } from "../../core/settings";
-import type { TestDesk } from "../test-support/test-desk";
-import { askedOf, callDoorOf, flush, setup } from "../test-support/test-desk";
+import type { TestAgentService } from "../test-support/test-agent-service";
+import {
+  askedOf,
+  callAgentToolOf,
+  flush,
+  setup,
+} from "../test-support/test-agent-service";
 import { askMainSession } from "./main-session";
 import { hisWordsIn } from "./main-session-turn-state";
 
@@ -11,15 +16,15 @@ import { hisWordsIn } from "./main-session-turn-state";
 // and his phone's settings set on his words.
 // Made-up words.
 
-let t: TestDesk;
+let t: TestAgentService;
 beforeEach(() => {
   t = setup();
-  t.desk.runtimes = { pi: t.fake.runtime };
+  t.agentService.runtimes = { pi: t.fake.runtime };
   setSettings({ desk: { runtimes: {} } });
 });
 afterAll(() => setSettings({ desk: null }));
 
-const main = () => agentInRole(t.desk.db, "main");
+const main = () => agentInRole(t.agentService.db, "main");
 /** A reply as the phone gets it: its Markdown, no acts or refs. */
 const reply = (text: string, more: Record<string, unknown> = {}) => ({
   acts: [],
@@ -40,7 +45,7 @@ test("phone changes and a late send are written into the prompt as data; the `sa
   );
   const at = new Date(clock().getTime() - 3 * 3_600_000).toISOString();
   const next = askMainSession(
-    t.desk,
+    t.agentService,
     {
       phoneChanges: [
         { at, key: "location", value: "approximate" },
@@ -55,26 +60,26 @@ test("phone changes and a late send are written into the prompt as data; the `sa
   const message = t.fake.said[1]?.message ?? "";
   expect(message).toMatch(LATE);
   expect(message).toMatch(CHANGED);
-  const turn = t.desk.db
+  const turn = t.agentService.db
     .query<{ id: number }, [string]>(
       "select id from turn where agent_id = ? order by id desc limit 1"
     )
     .get(main()?.id ?? "")?.id;
-  expect(hisWordsIn(t.desk, turn ?? -1, "my pendant still recording")).toBe(
-    "my pendant still recording"
-  );
-  expect(() => hisWordsIn(t.desk, turn ?? -1, "location approximate")).toThrow(
-    "must be his own words"
-  );
-  expect(() => hisWordsIn(t.desk, turn ?? -1, "opened diagnostics")).toThrow(
-    "must be his own words"
-  );
+  expect(
+    hisWordsIn(t.agentService, turn ?? -1, "my pendant still recording")
+  ).toBe("my pendant still recording");
+  expect(() =>
+    hisWordsIn(t.agentService, turn ?? -1, "location approximate")
+  ).toThrow("must be his own words");
+  expect(() =>
+    hisWordsIn(t.agentService, turn ?? -1, "opened diagnostics")
+  ).toThrow("must be his own words");
   t.fake.hear(first.ref, { kind: "words", text: "Yes." });
   t.fake.exit(first.ref);
   expect(await next).toEqual(reply("Yes."));
   // Sent at once (written under a minute ago): no times, and no changes, no line.
   const now = askMainSession(
-    t.desk,
+    t.agentService,
     { words: "Thanks", wroteAt: clock().toISOString() },
     () => undefined
   );
@@ -92,7 +97,9 @@ test("his words set one of his phone's own settings: a `phone.*` change, carried
   const before = readSettings();
   const results: string[] = [];
   const setting = async (args: Record<string, unknown>) => {
-    results.push(await callDoorOf(t, main()?.id ?? "", "change_setting", args));
+    results.push(
+      await callAgentToolOf(t, main()?.id ?? "", "change_setting", args)
+    );
   };
   const words = "Switch to dark appearance";
   try {
@@ -129,7 +136,7 @@ test("one `change_setting` reports each change as `done`, and one of his phone's
   try {
     const words = "Pay in baht with Kasikorn, spend 40 a month, and dark mode";
     const both = await askedOf(t, words, async (r) => {
-      await callDoorOf(t, main()?.id ?? "", "change_setting", {
+      await callAgentToolOf(t, main()?.id ?? "", "change_setting", {
         changes: [
           {
             key: "payments.payWith",
@@ -143,7 +150,7 @@ test("one `change_setting` reports each change as `done`, and one of his phone's
         ],
         said: words,
       });
-      await callDoorOf(t, main()?.id ?? "", "change_setting", {
+      await callAgentToolOf(t, main()?.id ?? "", "change_setting", {
         changes: [
           { key: "budget.monthlyUsd", value: 40 },
           { key: "phone.appearance", value: "dark" },
@@ -167,7 +174,7 @@ test("one `change_setting` reports each change as `done`, and one of his phone's
   }
 });
 
-test('Ask Life changes a setting only within the gate\'s rules: no `confirmed` at its door, so a setting needing his "Are you sure?" is refused and nothing is written', async () => {
+test('Ask Life changes a setting only within the gate\'s rules: no `confirmed` at its agent tool server, so a setting needing his "Are you sure?" is refused and nothing is written', async () => {
   const before = JSON.stringify(readSettings());
   const words = "Read my history from March 2021";
   const results: string[] = [];
@@ -177,8 +184,8 @@ test('Ask Life changes a setting only within the gate\'s rules: no `confirmed` a
       said: words,
     };
     results.push(
-      await callDoorOf(t, main()?.id ?? "", "change_setting", args),
-      await callDoorOf(t, main()?.id ?? "", "change_setting", {
+      await callAgentToolOf(t, main()?.id ?? "", "change_setting", args),
+      await callAgentToolOf(t, main()?.id ?? "", "change_setting", {
         ...args,
         confirmed: true,
       })

@@ -289,7 +289,7 @@ export const episodeNow = <E extends { people: { ref: string }[] }>(
  * one (an ambiguous card stays its own until he says), else the one person all of its handles that name someone name;
  * no one when they name several.
  */
-export const decisionOwnerOf =
+export const requestOwnerOf =
   ({
     canon,
     contacts,

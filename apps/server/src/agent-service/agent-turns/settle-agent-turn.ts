@@ -56,7 +56,7 @@ import {
 } from "./active-turns";
 import { turnRuleOf } from "./turn-modes";
 
-// One settlement path for every desk turn (clock wakes, Ask Life, reminders, move fencing, recovery): tracks active
+// One settlement path for every agent service turn (clock wakes, Ask Life, reminders, move fencing, recovery): tracks active
 // in-process turns with their exact frozen/handed event rows and cancel hooks, marks a turn begun once, and settles
 // outcome, usage, exact event delivery, and optional thread-entry state in one atomic transaction.
 
@@ -110,13 +110,13 @@ export const handSteeredEventsTo = (
  * the turn still settles when its run ends and a failed write never goes unhandled.
  */
 export const hasRunBegun = (
-  desk: AgentService,
+  agentService: AgentService,
   turn: number,
   run: Pick<Run, "begun">
 ): Promise<boolean> =>
   run.begun
     .then(
-      () => markTurnBegun(desk.db, turn),
+      () => markTurnBegun(agentService.db, turn),
       () => false
     )
     .catch((error: unknown) => {
@@ -130,19 +130,23 @@ export const hasRunBegun = (
     });
 
 /** Watches `run` of turn `turn`, marking begun and settling when it ends. */
-export function watchTurnRun(desk: AgentService, turn: number, run: Run) {
+export function watchTurnRun(
+  agentService: AgentService,
+  turn: number,
+  run: Run
+) {
   // A new run starts with no refusal: its steps are its own (pi counts each run's from one).
-  trackActiveTurn(desk.db, turn, {
+  trackActiveTurn(agentService.db, turn, {
     isReminding: false,
     isWatched: true,
     step: run.step,
     stepRefusal: undefined,
   });
-  const begun = hasRunBegun(desk, turn, run);
+  const begun = hasRunBegun(agentService, turn, run);
   run.ended
     .then(async (end) => {
       await begun;
-      return settleAgentTurn(desk, turn, end);
+      return settleAgentTurn(agentService, turn, end);
     })
     .catch((error: unknown) =>
       log("desk.runtime", {
@@ -171,7 +175,7 @@ function applyUsage(
 
 /**
  * Records what agent `a`'s session spent in his own run of it on his Mac as one ended spend-only turn on its current assignment: never run, waited on or woken (no `begun_at`, no
- * outcome, no context), so the readers of the desk's runs skip it (`DESK_RUN`) and spending counts it. None without
+ * outcome, no context), so the readers of the agent service's runs skip it (`AGENT_SERVICE_RUN`) and spending counts it. None without
  * usage or an assignment.
  */
 export function recordSpendTurn(
@@ -291,19 +295,19 @@ function afterFailure({ db }: AgentService, a: AgentRow, s: AssignmentRow) {
  * another finalizer won first, or `{ fallback: true, usageRecorded }` when no reminder ran and `default_wait` should close.
  */
 async function tryRemind(
-  desk: AgentService,
+  agentService: AgentService,
   t: TurnRow,
   a: AgentRow,
   usage: Usage | undefined
 ): Promise<"closed" | "reminded" | { fallback: true; usageRecorded: boolean }> {
-  const { db } = desk;
+  const { db } = agentService;
   const decision = db.transaction(() => {
     const cur = turnOf(db, t.id);
     const curAgent = agentOf(db, a.id);
     if (!cur || cur.ended_at || activeTurnOf(db, t.id)?.isReminding) {
       return { kind: "closed" as const };
     }
-    const runtime = curAgent && runtimeFor(desk, curAgent.runtime);
+    const runtime = curAgent && runtimeFor(agentService, curAgent.runtime);
     if (
       cur.reminded_at ||
       curAgent?.status !== "active" ||
@@ -346,13 +350,13 @@ async function tryRemind(
     const after = turnOf(db, t.id);
     if (!after || after.ended_at) {
       unwatchTurn(db, t.id);
-      await stopOpenRun(desk, decision.agent.id, {
+      await stopOpenRun(agentService, decision.agent.id, {
         ...t,
         session: decision.session,
       });
       return "closed";
     }
-    watchTurnRun(desk, t.id, run);
+    watchTurnRun(agentService, t.id, run);
     return "reminded";
   } catch (error) {
     if (error instanceof SessionLive) {
@@ -378,18 +382,18 @@ async function tryRemind(
 }
 
 /**
- * Settles desk turn `turn` when its run ends (`failed` when `!end.ok`); a no-op once closed so racing or late
- * finalizers never touch the turn or double-count usage. A turn ends by `set_assignment_wake_conditions` or `finish_assignment`; with neither, the desk
+ * Settles agent service turn `turn` when its run ends (`failed` when `!end.ok`); a no-op once closed so racing or late
+ * finalizers never touch the turn or double-count usage. A turn ends by `set_assignment_wake_conditions` or `finish_assignment`; with neither, the agent service
  * reminds it once (a continuation of the same turn), then sets the default wait; a mode whose rule names its end
  * (`turnRuleOf`: his ask's `replied`) settles as that on `end.ok`. Post-terminal side effects (`commitAgentFiles`) run after the durable transaction commits.
  */
 export async function settleAgentTurn(
-  desk: AgentService,
+  agentService: AgentService,
   turn: number,
   end: RunEnd,
   options?: SettleOptions
 ) {
-  const { db } = desk;
+  const { db } = agentService;
   const t = turnOf(db, turn);
   const a = t && !t.ended_at && agentOf(db, t.agent_id);
   const s = a && assignmentOf(db, t.assignment_id);
@@ -408,12 +412,12 @@ export async function settleAgentTurn(
       isNotStarted =
         ok &&
         endNotStarted(
-          desk,
+          agentService,
           t,
           end.why ?? "its first turn ended before it began"
         );
       if (ok && !isNotStarted) {
-        afterFailure(desk, a, s);
+        afterFailure(agentService, a, s);
       }
       return ok;
     })();
@@ -429,7 +433,7 @@ export async function settleAgentTurn(
       closeTurnInTx(db, t, outcome, usage, options)
     )();
   } else {
-    const reminded = await tryRemind(desk, t, a, usage);
+    const reminded = await tryRemind(agentService, t, a, usage);
     if (reminded === "reminded" || reminded === "closed") {
       return false;
     }

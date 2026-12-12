@@ -9,7 +9,7 @@ import {
   withdrawAnswer,
 } from "./owner-request-after-answer";
 import { deliveryOf, recordDelivered } from "./owner-request-delivery";
-import { requestDecision } from "./submit-owner-request";
+import { submitOwnerRequest } from "./submit-owner-request";
 import { DECISIONS, DECISIONS_VERSION } from "./submitted-request-events";
 import { agentQuestionsNow } from "./submitted-requests";
 
@@ -18,7 +18,7 @@ import { agentQuestionsNow } from "./submitted-requests";
 const NOW = new Date("2026-11-18T09:00:00.000Z");
 const later = (ms: number) => new Date(NOW.getTime() + ms);
 const card = (over = {}) =>
-  requestDecision(
+  submitOwnerRequest(
     "desk",
     {
       agent: "agt_0123456789ab",
@@ -53,7 +53,7 @@ test("an agent's card not gated yet is pending yet open; held it is in no list u
     return d;
   };
   expect(deliveryOf(read(), NOW)).toEqual({ state: "pending" });
-  // Ungated 10 minutes on (the desk off, its tick failing): delivered all the same, never pending forever, and with no
+  // Ungated 10 minutes on (the agent service off, its tick failing): delivered all the same, never pending forever, and with no
   // push: the gate never read it (case ungated-card-pushes). A card the gate never reads keeps its push.
   expect(deliveryOf(read(), later(10 * 60_000))).toEqual({
     silent: true,
@@ -89,7 +89,7 @@ test("an agent's card not gated yet is pending yet open; held it is in no list u
     NOW
   );
   expect(deliveryOf(read(), later(HOUR))).toEqual({ state: "pending" });
-  // Not read again 10 minutes after it ended (the desk off): delivered, with no push.
+  // Not read again 10 minutes after it ended (the agent service off): delivered, with no push.
   expect(deliveryOf(read(), later(HOUR + 10 * 60_000))).toEqual({
     silent: true,
     state: "delivered",

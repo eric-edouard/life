@@ -6,7 +6,7 @@ import {
   openAssignmentOfMatter,
   openTurn,
 } from "../../agent-service-reads/agent-service-read";
-import { DESK_STORE } from "../../core/paths";
+import { AGENT_SERVICE_STORE } from "../../core/paths";
 import { untilAnswers } from "../../core/proc";
 import { setSettings } from "../../core/settings";
 import { ASK_TOLD } from "../../events/events";
@@ -20,19 +20,19 @@ import { register } from "../assignments/assignment-writes";
 import type { AgentService } from "../store/agent-service-writes";
 import { openAgentServiceStore } from "../store/agent-service-writes";
 import { fakeRuntime } from "../test-support/fake-runtime";
-import { seeding } from "../test-support/test-desk";
+import { seeding } from "../test-support/test-agent-service";
 import { ticking } from "../test-support/test-ticker";
 import {
   readForwardedOwnerAsk,
   receiveSpokenAndForwardedOwnerAsks,
 } from "./spoken-and-told-ask-intake";
 
-// `change_registered_agent`'s answer: a start's stages as the desk's facts are written, from a made-up store and the
-// fake runtime. The desk ticks here as its clock does: his word applied, then the turns due.
+// `change_registered_agent`'s answer: a start's stages as the agent service's facts are written, from a made-up store and the
+// fake runtime. The agent service ticks here as its clock does: his word applied, then the turns due.
 
 const folder = mkdtempSync(join(tmpdir(), "life-start-"));
 const fake = fakeRuntime();
-let desk: AgentService;
+let agentService: AgentService;
 let worker = "";
 const NO_ONE = {
   areas: [],
@@ -73,17 +73,20 @@ const goalsSaved = () =>
 let book: { mockRestore: () => void };
 
 beforeAll(async () => {
-  rmSync(dirname(DESK_STORE), { force: true, recursive: true });
+  rmSync(dirname(AGENT_SERVICE_STORE), { force: true, recursive: true });
   rmSync(CORRECTIONS, { force: true });
   setSettings({ desk: { defaultRuntime: "claude", runtimes: {} } });
-  desk = { db: openAgentServiceStore(), runtimes: { claude: fake.runtime } };
+  agentService = {
+    db: openAgentServiceStore(),
+    runtimes: { claude: fake.runtime },
+  };
   // The worker takes every matter here (none has a project); its own listening waits.
-  worker = register(desk, {
+  worker = register(agentService, {
     brief: "Test: a worker",
     folder,
     runtime: "claude",
   });
-  seeding(desk.db).run(
+  seeding(agentService.db).run(
     "update assignment set wait_until = ? where agent_id = ?",
     ["2099-01-01T00:00:00.000Z", worker]
   );
@@ -99,14 +102,14 @@ beforeAll(async () => {
 afterAll(() => {
   // Restored: a later file's matters are its own (a leaked book hid them).
   book.mockRestore();
-  rmSync(dirname(DESK_STORE), { force: true, recursive: true });
+  rmSync(dirname(AGENT_SERVICE_STORE), { force: true, recursive: true });
   rmSync(CORRECTIONS, { force: true });
   setSettings({ desk: null });
 });
 
 // Its asks go through `changeRegisteredAgent`, so they carry the connector's own ref (`connector:<ms>`, set by production).
 // The ask id is that ref's alone, so another file's ask in the same millisecond (or this file's, on a frozen clock) shares it.
-/** A start on matter `n`, the desk ticking on a timer unless the test drives it; the steps it reports, in order. */
+/** A start on matter `n`, the agent service ticking on a timer unless the test drives it; the steps it reports, in order. */
 async function start(
   n: number,
   said: string,
@@ -114,7 +117,7 @@ async function start(
   isAutomatic = true
 ) {
   const steps: Record<string, unknown>[] = [];
-  const stop = isAutomatic ? ticking(desk) : undefined;
+  const stop = isAutomatic ? ticking(agentService) : undefined;
   const result = await changeRegisteredAgent(
     {
       action: "start",
@@ -134,13 +137,17 @@ async function start(
     session.running = false;
   }
   // With a wait set: a turn that ends with none is reminded, and runs again.
-  seeding(desk.db).run(
+  seeding(agentService.db).run(
     "update turn set outcome = 'waited' where agent_id = ? and ended_at is null",
     [worker]
   );
-  await settleAgentTurn(desk, openTurn(desk.db, worker)?.id ?? 0, {
-    ok: true,
-  });
+  await settleAgentTurn(
+    agentService,
+    openTurn(agentService.db, worker)?.id ?? 0,
+    {
+      ok: true,
+    }
+  );
   return { result, steps };
 }
 
@@ -159,9 +166,9 @@ test("start-words-brief-not-goal: a start on a matter reports its stages, passes
     plan: ["desk_accepted", "session_open", "turn_begun"],
   });
   expect(goalsSaved()).toEqual([]);
-  expect(openAssignmentOfMatter(desk.db, "matter_00000000c001")?.said).toBe(
-    "Test: watch matter 1"
-  );
+  expect(
+    openAssignmentOfMatter(agentService.db, "matter_00000000c001")?.said
+  ).toBe("Test: watch matter 1");
   expect(result).toMatchObject({
     action: "start",
     failed: null,
@@ -180,7 +187,7 @@ test("start-words-brief-not-goal: a start on a matter reports its stages, passes
 
 test("a repeat of the same start answers with the same agent's stages and starts nothing", async () => {
   using poll = spyOn(Bun, "sleep");
-  poll.mockImplementation(() => tick(desk, false));
+  poll.mockImplementation(() => tick(agentService, false));
   const before = fake.sessions.size;
   const first = await start(1, "Test: watch matter 1", undefined, false);
   expect(first.result).toMatchObject({ state: "started" });
@@ -202,10 +209,11 @@ test("solocal-parity-2026-12-09: a start with different words on a matter leaves
 test("a runtime that does not answer is not_started at its stage, with nothing running", async () => {
   fake.blocked = "claude: command not found";
   // A new agent needs its runtime, or else pi (a matter's start does not), while no worker is active.
-  seeding(desk.db).run("update agent set status = 'ended' where id = ?", [
-    worker,
-  ]);
-  const stop = ticking(desk, 300);
+  seeding(agentService.db).run(
+    "update agent set status = 'ended' where id = ?",
+    [worker]
+  );
+  const stop = ticking(agentService, 300);
   const result = await changeRegisteredAgent(
     { action: "start", said: "Test: be my new agent" },
     {
@@ -215,15 +223,16 @@ test("a runtime that does not answer is not_started at its stage, with nothing r
     5000
   );
   await stop();
-  seeding(desk.db).run("update agent set status = 'active' where id = ?", [
-    worker,
-  ]);
+  seeding(agentService.db).run(
+    "update agent set status = 'active' where id = ?",
+    [worker]
+  );
   fake.blocked = undefined;
   expect(result).toMatchObject({
     agent: null,
     failed: {
       reason:
-        "claude does not answer: claude: command not found; pi: no runtime pi the desk drives",
+        "claude does not answer: claude: command not found; pi: no runtime pi the agent service drives",
       stage: "desk_accepted",
     },
     nothingRunning: true,
@@ -256,19 +265,19 @@ test("a first turn that never begins is not_started at turn_begun: its assignmen
   });
   expect((result as { stages: unknown[] }).stages).toHaveLength(2);
   expect(
-    desk.db.query("select status from agent where id = ?").get(worker)
+    agentService.db.query("select status from agent where id = ?").get(worker)
   ).toEqual({
     status: "active",
   });
 });
 
-test("a desk that does not act within the limit is unconfirmed, at the stage reached", async () => {
+test("an agent service that does not act within the limit is unconfirmed, at the stage reached", async () => {
   using poll = spyOn(Bun, "sleep");
   poll.mockResolvedValue(undefined);
   const { result } = await start(4, "Test: watch matter 4", 1000, false);
   expect(result).toMatchObject({
     failed: {
-      reason: "no answer from the desk in 1 s",
+      reason: "no answer from the agent service in 1 s",
       stage: "desk_accepted",
     },
     nothingRunning: false,
@@ -284,17 +293,17 @@ test("a start on a matter already held answers with the agent that holds it and 
     runtime: "claude",
     state: "started",
   });
-  await receiveSpokenAndForwardedOwnerAsks(desk);
-  const open = openAssignmentOfMatter(desk.db, "matter_00000000c001");
+  await receiveSpokenAndForwardedOwnerAsks(agentService);
+  const open = openAssignmentOfMatter(agentService.db, "matter_00000000c001");
   expect(open?.agent_id).toBe(worker);
-  const row = desk.db
+  const row = agentService.db
     .query<{ event_id: string }, [string, string]>(
       "select event_id from event where name = ? and assignment_id = ? order by rowid desc limit 1"
     )
     .get(ASK_TOLD, open?.id ?? "");
   expect(row?.event_id).toBeTruthy();
   expect(
-    readForwardedOwnerAsk(desk, open as never, row?.event_id ?? "")
+    readForwardedOwnerAsk(agentService, open as never, row?.event_id ?? "")
   ).toMatchObject({
     words: "Test: other words on matter 1",
   });
@@ -305,7 +314,7 @@ test("stop answers done, with no stages", async () => {
     agent: string;
   };
   using poll = spyOn(Bun, "sleep");
-  poll.mockImplementation(() => tick(desk, false));
+  poll.mockImplementation(() => tick(agentService, false));
   const stopped = await changeRegisteredAgent({
     action: "stop",
     agent: id.agent as never,

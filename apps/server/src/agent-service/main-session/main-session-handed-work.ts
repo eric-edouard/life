@@ -11,7 +11,7 @@ import { shortNameOf } from "../../agent-service-reads/move-read";
 import { AGENT_SERVICE_ID } from "../../core/life-names";
 import { conversationAroundOf } from "../../host/owner-requests/life-thread";
 import { readMergedInto } from "../../memory/matters/matter-index-reads";
-import { requestDecision } from "../../memory/owner-requests/submit-owner-request";
+import { submitOwnerRequest } from "../../memory/owner-requests/submit-owner-request";
 import type {
   MainSessionAnswer,
   MainSessionAsk,
@@ -19,38 +19,38 @@ import type {
 } from "../../wire/main-session-wire";
 import { tellAssignment } from "../assignments/assignment-writes";
 import { ownAssignmentOf } from "../assignments/role-agents";
-import { pendingDecisionsOf } from "../owner-requests/owner-request-asks";
+import { pendingOwnerRequestsOf } from "../owner-requests/owner-request-asks";
 import type { AgentService } from "../store/agent-service-writes";
 import { askAssignment, QUESTION_WAIT } from "./main-questions";
 import { askMainSession, isAsking, storedAnswerOf } from "./main-session";
 import { askLifeRefOf, entryOfTurn, eyesOn } from "./main-session-turn-state";
 import { answerEntry, openEntry } from "./thread-entries";
 
-// Ask Life's handed-work and assignment-read door helpers (`forward_owner_ask_to_agent`, `read_assignment`): routes his words or
+// Ask Life's handed-work and assignment-read agent tool server helpers (`forward_owner_ask_to_agent`, `read_assignment`): routes his words or
 // questions to an active agent's open assignment and reads an assignment's record as data.
 
 /**
  * Where his words to agent `agent` go: `to` when given (one of its open assignments), else its own, else the one it
  * works on now; or why not (an agent not active, the main session itself, an assignment it does not hold open).
  */
-function placeOf(desk: AgentService, agent: string, to?: string) {
-  const a = agentOf(desk.db, agent);
+function placeOf(agentService: AgentService, agent: string, to?: string) {
+  const a = agentOf(agentService.db, agent);
   if (a?.status !== "active" || a.role === "main") {
     return { error: `Not done: ${agent} is not an active agent of his.` };
   }
-  const open = openAssignmentsOf(desk.db, agent);
+  const open = openAssignmentsOf(agentService.db, agent);
   if (to && !open.some((s) => s.id === to)) {
     return { error: `Not done: ${to} is not an open assignment of ${agent}.` };
   }
   return (
     to ??
-    ownAssignmentOf(desk.db, agent) ??
+    ownAssignmentOf(agentService.db, agent) ??
     open[0]?.id ?? { error: `Not done: ${agent} holds no open assignment.` }
   );
 }
 
 /**
- * His words `said` (found in his ask) to agent `agent`, from the main session's `forward_owner_ask_to_agent`: one ask of the desk in the
+ * His words `said` (found in his ask) to agent `agent`, from the main session's `forward_owner_ask_to_agent`: one ask of the agent service in the
  * ledger with the assignment they go `to` (`to` when given, one of its open ones; else its own, else the one it
  * works on now), which the spoken-ask intake places there (`toldPlaceOf`) and the agent reads as data
  * (`read_forwarded_owner_ask`). Refused for an agent not active, the main session itself, or an assignment it does not hold open.
@@ -60,44 +60,44 @@ function placeOf(desk: AgentService, agent: string, to?: string) {
  * Life's eyes on his words.
  */
 export async function tellAgent(
-  desk: AgentService,
+  agentService: AgentService,
   agent: string,
   said: string,
   turn: number | undefined,
   to?: string,
   kind: HandedKind = "other"
 ) {
-  const place = placeOf(desk, agent, to);
+  const place = placeOf(agentService, agent, to);
   if (typeof place !== "string") {
     return place;
   }
-  const told = await handOn(desk, place, said, kind, {
-    entry: entryOfTurn(desk, turn),
-    ref: askLifeRefOf(desk, turn, "tell_agent", {
+  const told = await handOn(agentService, place, said, kind, {
+    entry: entryOfTurn(agentService, turn),
+    ref: askLifeRefOf(agentService, turn, "tell_agent", {
       agent,
       to: place,
       words: said,
     }),
   });
-  eyesOn(desk, turn);
+  eyesOn(agentService, turn);
   return { agent, ask: told, assignment: place, kind, state: "handed" };
 }
 
 /**
- * His words `said` handed to assignment `place`: one ask of the desk in the ledger under `ref` (so the same words to the
+ * His words `said` handed to assignment `place`: one ask of the agent service in the ledger under `ref` (so the same words to the
  * same place are told once), kept with its `kind` on his thread entry `entry` (`recordToldWork`); a redraft withdraws
  * its matter's pending cards at once. The ask's id.
  */
 async function handOn(
-  desk: AgentService,
+  agentService: AgentService,
   place: string,
   said: string,
   kind: HandedKind,
   { entry, ref }: { entry: number | undefined; ref: string }
 ) {
-  const id = tellAssignment(desk, place, said, { entry, kind, ref });
+  const id = tellAssignment(agentService, place, said, { entry, kind, ref });
   if (kind === "redraft") {
-    await withdrawStaleDrafts(desk, place);
+    await withdrawStaleDrafts(agentService, place);
   }
   return id;
 }
@@ -110,35 +110,49 @@ async function handOn(
  * his word on a matter always changes it, never a dead end (4 Dec 2026).
  */
 export async function tellMatter(
-  desk: AgentService,
+  agentService: AgentService,
   ask: MainSessionAsk & { matter: string; words: string },
   hear: (l: MainSessionLine) => void
 ): Promise<MainSessionAnswer> {
-  const s = openAssignmentOfMatter(desk.db, readMergedInto()(ask.matter));
-  const a = s && agentOf(desk.db, s.agent_id);
+  const s = openAssignmentOfMatter(
+    agentService.db,
+    readMergedInto()(ask.matter)
+  );
+  const a = s && agentOf(agentService.db, s.agent_id);
   // An ask still under way stays one, even once a worker began on the matter meanwhile.
-  if (!(s && a?.status === "active") || (ask.key && isAsking(desk, ask.key))) {
+  if (
+    !(s && a?.status === "active") ||
+    (ask.key && isAsking(agentService, ask.key))
+  ) {
     return await askMainSession(
-      desk,
+      agentService,
       { ...ask, screen: ask.screen ?? { open: ask.matter } },
       hear
     );
   }
-  const stored = ask.key ? storedAnswerOf(desk.db, ask.key, ask) : undefined;
+  const stored = ask.key
+    ? storedAnswerOf(agentService.db, ask.key, ask)
+    : undefined;
   if (stored && "kind" in stored) {
     return stored;
   }
-  const entry = stored?.entry ?? openEntry(desk.db, ask);
-  const isDrafting = pendingDecisionsOf(desk.db, s).some(
+  const entry = stored?.entry ?? openEntry(agentService.db, ask);
+  const isDrafting = pendingOwnerRequestsOf(agentService.db, s).some(
     (d) => d.draft !== undefined
   );
-  await handOn(desk, s.id, ask.words, isDrafting ? "redraft" : "other", {
-    entry,
-    ref: `tell-life:entry:${entry}:tell_matter`,
-  });
+  await handOn(
+    agentService,
+    s.id,
+    ask.words,
+    isDrafting ? "redraft" : "other",
+    {
+      entry,
+      ref: `tell-life:entry:${entry}:tell_matter`,
+    }
+  );
   const name = shortNameOf(a);
   const text = `Told the ${name} agent.`;
-  answerEntry(desk.db, entry, { refs: [], text });
+  answerEntry(agentService.db, entry, { refs: [], text });
   return {
     acts: [{ agent: name, kind: "agent", told: ask.words }],
     entry,
@@ -148,7 +162,7 @@ export async function tellMatter(
   };
 }
 
-/** Why the desk withdraws a card he asked to change: the old draft can no longer be sent, the redraft asks afresh. */
+/** Why the agent service withdraws a card he asked to change: the old draft can no longer be sent, the redraft asks afresh. */
 export const CHANGE_ASKED = "he asked for a change; the new draft follows";
 
 /**
@@ -156,17 +170,17 @@ export const CHANGE_ASKED = "he asked for a change; the new draft follows";
  * is never sent and its redraft is a fresh card he approves. ponytail: an agent's own assignment (no matter) keeps its
  * cards, its words naming no card; 6b's draft revisions name the card.
  */
-async function withdrawStaleDrafts(desk: AgentService, id: string) {
-  const s = assignmentOf(desk.db, id);
+async function withdrawStaleDrafts(agentService: AgentService, id: string) {
+  const s = assignmentOf(agentService.db, id);
   if (!s?.matter_id) {
     return;
   }
   // A card's matter is read where it is now (`agentQuestionsNow`): the assignment's id too, so a fold keeps them equal.
   const matter = readMergedInto()(s.matter_id);
-  for (const d of pendingDecisionsOf(desk.db, s)) {
+  for (const d of pendingOwnerRequestsOf(agentService.db, s)) {
     if (d.matter === matter) {
       // biome-ignore lint/performance/noAwaitInLoops: one append at a time
-      await requestDecision(AGENT_SERVICE_ID, {
+      await submitOwnerRequest(AGENT_SERVICE_ID, {
         agent: d.agent,
         why: CHANGE_ASKED,
         withdraw: d.id,
@@ -182,18 +196,18 @@ async function withdrawStaleDrafts(desk: AgentService, id: string) {
  * as an entry following his ask. None either when he deleted his ask meanwhile: the question is withdrawn.
  */
 export async function askAgent(
-  desk: AgentService,
+  agentService: AgentService,
   agent: string,
   said: string,
   turn: number | undefined,
   to?: string
 ) {
-  const place = placeOf(desk, agent, to);
+  const place = placeOf(agentService, agent, to);
   if (typeof place !== "string") {
     return place;
   }
-  const entry = entryOfTurn(desk, turn) ?? null;
-  const asked = askAssignment(desk, place, said, entry);
+  const entry = entryOfTurn(agentService, turn) ?? null;
+  const asked = askAssignment(agentService, place, said, entry);
   if ("error" in asked) {
     return asked;
   }
@@ -231,7 +245,7 @@ export function assignmentRecordOf({ db }: AgentService, id: string) {
   }
   return {
     agent: shortNameOf(a),
-    cards: pendingDecisionsOf(db, s).map((d) => d.id),
+    cards: pendingOwnerRequestsOf(db, s).map((d) => d.id),
     closed: s.closed_at ? { at: s.closed_at, outcome: s.outcome } : null,
     matter: s.matter_id,
     notes: readNotes(s) || null,

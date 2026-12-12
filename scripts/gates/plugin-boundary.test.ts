@@ -3,9 +3,9 @@ import { repoFiles } from "@life/server/src/core/git";
 import { LIFE_CODE_DIR } from "@life/server/src/core/paths";
 import { readCode, TEST_FILE } from "./gate-source.test";
 
-// The plugin and Life's runtimes share the door's contract (`apps/claude-plugin/agent-tool-wire.ts`) and nothing else
+// The plugin and Life's runtimes share the agent tool contract (`apps/claude-plugin/agent-tool-wire.ts`) and nothing else
 // (`connector.modularity.door-wire`): no server file imports the plugin's hooks, the plugin imports nothing of the server,
-// and the desk builds a door URL only with `doorUrlsOf`.
+// and the agent service builds an agent tool server URL only with `agentToolUrlsOf`.
 
 const HOOKS_IMPORT = /from\s+"[^"]*claude-plugin\/hooks\//u;
 const SERVER_IMPORT =
@@ -18,7 +18,7 @@ const breachesOf = (code: string, side: "plugin" | "server"): string[] => {
     side === "server"
       ? [
           [HOOKS_IMPORT.test(code), "imports the plugin's hooks"],
-          [URL_BY_HAND.test(code), "builds a door URL by hand"],
+          [URL_BY_HAND.test(code), "builds an agent tool server URL by hand"],
         ]
       : [[SERVER_IMPORT.test(code), "imports the server"]];
   return checks.filter(([hit]) => hit).map(([, breach]) => breach);
@@ -34,21 +34,21 @@ const foundIn = (
     .flatMap((f) => breachesOf(readCode(f), side).map((b) => `${f}: ${b}`));
 
 describe("the plugin's boundary", () => {
-  it("plugin-boundary: the server and the plugin share only the door's wire", () => {
+  it("plugin-boundary: the server and the plugin share only the agent tool server's wire", () => {
     expect([
       ...foundIn(["apps/server/src"], "server"),
       ...foundIn(["apps/claude-plugin"], "plugin"),
     ]).toStrictEqual([]);
-    // Rejecting fixtures: a server file importing a hook; a door URL by hand; the plugin importing the server.
+    // Rejecting fixtures: a server file importing a hook; an agent tool server URL by hand; the plugin importing the server.
     expect(
       breachesOf(
-        'import { callRegisteredAgentTool } from "../../claude-plugin/hooks/door";',
+        'import { callRegisteredAgentTool } from "../../claude-plugin/hooks/session-tools";',
         "server"
       )
     ).toStrictEqual(["imports the plugin's hooks"]);
     expect(
       breachesOf('const u = door.url.replace("/mcp/", "/reads/");', "server")
-    ).toStrictEqual(["builds a door URL by hand"]);
+    ).toStrictEqual(["builds an agent tool server URL by hand"]);
     expect(
       breachesOf('import { x } from "../../server/src/core/paths";', "plugin")
     ).toStrictEqual(["imports the server"]);

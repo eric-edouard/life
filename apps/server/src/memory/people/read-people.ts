@@ -35,12 +35,12 @@ import {
 } from "./inferred-people";
 import {
   authorFrom,
-  decisionOwnerOf,
   foldsOf,
   lidPhonesNow,
   namedLike,
   nearNames,
   renamed,
+  requestOwnerOf,
   voicePersonOf,
   who,
 } from "./who";
@@ -141,8 +141,8 @@ export async function readPeople() {
     names,
     /** Everyone outside the directory (`peopleOutsideDirectoryOf`), folded or not: what every listing of people reads. */
     outsideDirectory,
-    /** Whose a Contacts card is (`decisionOwnerOf`). */
-    ownerOfCard: decisionOwnerOf({ canon, contacts, resolve }),
+    /** Whose a Contacts card is (`requestOwnerOf`). */
+    ownerOfCard: requestOwnerOf({ canon, contacts, resolve }),
     /** A ref as every app is shown it (`partyOf`), over the pictures read once. */
     partyOf: partyOf(
       { isOrganization, nameOf, refOf, relationOf },

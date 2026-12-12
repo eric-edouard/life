@@ -31,7 +31,7 @@ export interface Owner {
   phone: string[];
 }
 
-/** What `bun life init --engine` offers: memory on Claude, Codex or OpenRouter, or memory on OpenRouter and the desk on Claude. */
+/** What `bun life init --engine` offers: memory on Claude, Codex or OpenRouter, or memory on OpenRouter and the agent service on Claude. */
 export const ENGINE_CHOICES = [
   "claude",
   "codex",
@@ -56,8 +56,8 @@ export function normalizePhone(raw: string): string | undefined {
 }
 
 /**
- * The settings an engine pick changes (`init --engine`, `ai <choice>`), through the gate: initialize a never-configured desk; OpenRouter alone
- * needs no Claude sign-in (the desk's runtime follows the engine); with `both` the desk runs on Claude while memory runs
+ * The settings an engine pick changes (`init --engine`, `ai <choice>`), through the gate: initialize a never-configured agent service; OpenRouter alone
+ * needs no Claude sign-in (the agent service's runtime follows the engine); with `both` the agent service runs on Claude while memory runs
  * on OpenRouter; OpenRouter and both seed a default monthly spend cap when none is set yet.
  */
 export function engineChangesOf(

@@ -15,9 +15,9 @@ import {
 } from "../../records/ledger-entry";
 import { entryId } from "../acts/change-todo-item";
 
-// His asks of the desk (the built-in agent `desk`, `AGENT_SERVICE_ID`): each "hey Life" (`hear.ts`, a spoken ask), his word
+// His asks of the agent service (the built-in agent `desk`, `AGENT_SERVICE_ID`): each "hey Life" (`hear.ts`, a spoken ask), his word
 // about a registered agent (`change_registered_agent`) and his complaint is one `ask` line in memory/ledger.jsonl, which
-// the desk reads itself (`agent-service/moves/agent-changes.ts`, `agent-service/main-session/spoken-and-told-ask-intake.ts`, `agent-service/caretaker/complaint-intake.ts`). The rest
+// the agent service reads itself (`agent-service/moves/agent-changes.ts`, `agent-service/main-session/spoken-and-told-ask-intake.ts`, `agent-service/caretaker/complaint-intake.ts`). The rest
 // of Life keeps no state of an ask past that line (his word, 2 Nov 2026); the agents' updates and replies before it stay
 // as history (`TASK_LINES`).
 
@@ -56,8 +56,8 @@ export function ask(
 }
 
 /**
- * A page of `agent`'s asks past `cursor`, in the order recorded (the desk's changes): the ledger's own cursor, so an
- * ask appended late is never skipped and none comes twice. His complaints and spoken asks are never pulled: the desk
+ * A page of `agent`'s asks past `cursor`, in the order recorded (the agent service's changes): the ledger's own cursor, so an
+ * ask appended late is never skipped and none comes twice. His complaints and spoken asks are never pulled: the agent service
  * reads them itself.
  */
 export function asksFor(agent: string, cursor?: string, limit = PAGE) {

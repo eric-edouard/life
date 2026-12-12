@@ -19,7 +19,7 @@ import {
   recordHandedWork,
 } from "../store/agent-service-writes";
 import { fakeRuntime } from "../test-support/fake-runtime";
-import { on, seeding } from "../test-support/test-desk";
+import { on, seeding } from "../test-support/test-agent-service";
 import { openMatter } from "./create-matter";
 
 const T0 = Date.UTC(2026, 11, 6, 9, 0);
@@ -29,11 +29,11 @@ function setup() {
   setSystemTime(new Date(T0));
   const dir = mkdtempSync(join(tmpdir(), "life-open-matter-"));
   dirs.push(dir);
-  const desk: AgentService = {
+  const agentService: AgentService = {
     db: openAgentServiceStore(join(dir, "desk.sqlite")),
     runtimes: { fake: fakeRuntime().runtime },
   };
-  return { desk, dir };
+  return { agentService, dir };
 }
 
 afterEach(() => {
@@ -49,24 +49,24 @@ afterEach(() => {
 // durable matter directly from the owner's verbatim words (main session `said` or worker `ask.told`), idempotently,
 // without ever writing `truth/projects/` or registering an agent.
 test("c1-open-matter-no-truth: main session create_matter opens a matter from verbatim words, is idempotent, never writes truth/ or registers an agent", async () => {
-  const { desk } = setup();
+  const { agentService } = setup();
   const projectsDir = join(OWNER_DATA_DIR, "truth", "projects");
   const projectsBefore = readdirSync(projectsDir).toSorted();
-  const mainId = register(desk, {
+  const mainId = register(agentService, {
     brief: "Main",
     role: "main",
     runtime: "fake",
   });
-  const s = on(desk, mainId);
+  const s = on(agentService, mainId);
   const turnId = Number(
-    seeding(desk.db).run(
+    seeding(agentService.db).run(
       "insert into turn (agent_id, assignment_id, cause, started_at) values (?, ?, 'ask', ?)",
       [mainId, s.id, clock().toISOString()]
     ).lastInsertRowid
   );
   const words = "Find a reliable notary near the test station by Friday";
-  const entry = openEntry(desk.db, { words });
-  turnsIn(desk.db).set(turnId, {
+  const entry = openEntry(agentService.db, { words });
+  turnsIn(agentService.db).set(turnId, {
     acts: [],
     askKey: "ask-key-1",
     entry,
@@ -74,20 +74,20 @@ test("c1-open-matter-no-truth: main session create_matter opens a matter from ve
     say: () => undefined,
     words: [{ ask: "ask-key-1", isSpoken: false, screen: "null", text: words }],
   });
-  const turn = desk.db
+  const turn = agentService.db
     .query<never, [number]>("select * from turn where id = ?")
     .get(turnId);
-  const agentsBefore = desk.db
+  const agentsBefore = agentService.db
     .query<{ n: number }, []>("select count(*) as n from agent")
     .get()?.n;
 
   // Words not in his ask are refused.
   expect(
-    openMatter(desk, s, turn, { said: "Buy a yacht instead" })
+    openMatter(agentService, s, turn, { said: "Buy a yacht instead" })
   ).rejects.toThrow("must be his own words");
 
   // Verbatim words open a matter with his verbatim goal.
-  const first = await openMatter(desk, s, turn, {
+  const first = await openMatter(agentService, s, turn, {
     name: "Notary near station",
     said: words,
   });
@@ -96,7 +96,7 @@ test("c1-open-matter-no-truth: main session create_matter opens a matter from ve
   expect(id).toStartWith("matter_");
 
   // Idempotent on repeat for the same ask.
-  const again = await openMatter(desk, s, turn, {
+  const again = await openMatter(agentService, s, turn, {
     name: "Notary near station",
     said: words,
   });
@@ -108,30 +108,32 @@ test("c1-open-matter-no-truth: main session create_matter opens a matter from ve
   expect(stored?.origin).toBe("ask");
   expect(readdirSync(projectsDir).toSorted()).toEqual(projectsBefore);
   expect(
-    desk.db.query<{ n: number }, []>("select count(*) as n from agent").get()?.n
+    agentService.db
+      .query<{ n: number }, []>("select count(*) as n from agent")
+      .get()?.n
   ).toBe(agentsBefore);
-  desk.db.close();
+  agentService.db.close();
 });
 
 test("c1-open-matter-no-truth: worker create_matter requires a received ask.told event, checks kept words, and never writes truth/ or registers an agent", async () => {
-  const { desk } = setup();
+  const { agentService } = setup();
   const projectsDir = join(OWNER_DATA_DIR, "truth", "projects");
   const projectsBefore = readdirSync(projectsDir).toSorted();
-  const worker = register(desk, {
+  const worker = register(agentService, {
     brief: "Worker",
     runtime: "fake",
   });
-  const asgId = openAssignment(desk, worker, {
+  const asgId = openAssignment(agentService, worker, {
     matter: "matter_parent",
     openedBy: "owner",
   });
-  const s = desk.db
+  const s = agentService.db
     .query<ReturnType<typeof on>, [string]>(
       "select * from assignment where id = ?"
     )
     .get(asgId) as ReturnType<typeof on>;
   const words = "Book the test piano mover for next Tuesday";
-  const entry = openEntry(desk.db, { words });
+  const entry = openEntry(agentService.db, { words });
   const asked = ask(
     { at: clock().toISOString(), quote: words, ref: `thread:${entry}` },
     { agent: AGENT_SERVICE_ID, confidence: "high", entry, to: s.id },
@@ -139,7 +141,7 @@ test("c1-open-matter-no-truth: worker create_matter requires a received ask.told
     "told by main"
   );
   // Deliver its ask.told event to this assignment.
-  seeding(desk.db).run(
+  seeding(agentService.db).run(
     "insert into event (assignment_id, name, event_id, payload, received_at) values (?, ?, ?, ?, ?)",
     [
       s.id,
@@ -153,20 +155,20 @@ test("c1-open-matter-no-truth: worker create_matter requires a received ask.told
       clock().toISOString(),
     ]
   );
-  const agentsBefore = desk.db
+  const agentsBefore = agentService.db
     .query<{ n: number }, []>("select count(*) as n from agent")
     .get()?.n;
 
   // Unreceived ask is refused.
-  expect(openMatter(desk, s, null, { ask: "ask_unknown" })).rejects.toThrow(
-    "Not done: no told ask ask_unknown was received here."
-  );
+  expect(
+    openMatter(agentService, s, null, { ask: "ask_unknown" })
+  ).rejects.toThrow("Not done: no told ask ask_unknown was received here.");
 
   // Received ask opens the matter with verbatim words and is idempotent.
-  const opened = await openMatter(desk, s, null, { ask: asked.id });
+  const opened = await openMatter(agentService, s, null, { ask: asked.id });
   expect(opened).toMatchObject({ state: "opened" });
   const id = "id" in opened ? opened.id : "";
-  expect(await openMatter(desk, s, null, { ask: asked.id })).toEqual({
+  expect(await openMatter(agentService, s, null, { ask: asked.id })).toEqual({
     id,
     state: "already_open",
   });
@@ -175,62 +177,69 @@ test("c1-open-matter-no-truth: worker create_matter requires a received ask.told
   expect(stored?.origin).toBe("agent");
   expect(readdirSync(projectsDir).toSorted()).toEqual(projectsBefore);
   expect(
-    desk.db.query<{ n: number }, []>("select count(*) as n from agent").get()?.n
+    agentService.db
+      .query<{ n: number }, []>("select count(*) as n from agent")
+      .get()?.n
   ).toBe(agentsBefore);
-  desk.db.close();
+  agentService.db.close();
 });
 
 test("readHandedConversation returns the handed entry and prior same-day thread entries, refusing unrelated entries", () => {
-  const { desk } = setup();
-  const worker = register(desk, { brief: "Worker", runtime: "fake" });
-  const s = on(desk, worker);
-  const e1 = openEntry(desk.db, { words: "First question" });
+  const { agentService } = setup();
+  const worker = register(agentService, { brief: "Worker", runtime: "fake" });
+  const s = on(agentService, worker);
+  const e1 = openEntry(agentService.db, { words: "First question" });
   setSystemTime(new Date(T0 + MIN));
-  const e2 = openEntry(desk.db, { words: "Second question" });
+  const e2 = openEntry(agentService.db, { words: "Second question" });
   setSystemTime(new Date(T0 + 2 * MIN));
-  const e3 = openEntry(desk.db, { words: "Please handle it" });
+  const e3 = openEntry(agentService.db, { words: "Please handle it" });
   setSystemTime(new Date(T0 + 3 * MIN));
-  const eOther = openEntry(desk.db, { words: "Unrelated entry" });
+  const eOther = openEntry(agentService.db, { words: "Unrelated entry" });
   recordHandedWork(
-    desk.db,
+    agentService.db,
     e3,
     s.id,
     "other",
     new Date(T0 + 2 * MIN).toISOString()
   );
 
-  const conv = readHandedConversation(desk, s, e3);
+  const conv = readHandedConversation(agentService, s, e3);
   expect("entries" in conv ? conv.entries?.map((x) => x.id) : []).toEqual([
     e1,
     e2,
     e3,
   ]);
-  expect(readHandedConversation(desk, s, eOther)).toHaveProperty("error");
-  desk.db.close();
+  expect(readHandedConversation(agentService, s, eOther)).toHaveProperty(
+    "error"
+  );
+  agentService.db.close();
 });
 
 // Parity run of 8 Dec 2026 (#2607): Life's answer had read a chat (a split table), the agent handed the work never saw it.
 test("a handed conversation carries the chats Life's answer cited", () => {
-  const { desk } = setup();
-  const s = on(desk, register(desk, { brief: "Worker", runtime: "fake" }));
-  const e1 = openEntry(desk.db, { words: "What did my aunt send?" });
-  answerEntry(desk.db, e1, {
+  const { agentService } = setup();
+  const s = on(
+    agentService,
+    register(agentService, { brief: "Worker", runtime: "fake" })
+  );
+  const e1 = openEntry(agentService.db, { words: "What did my aunt send?" });
+  answerEntry(agentService.db, e1, {
     refs: ["msg:whatsapp|chat-a|m1"],
     text: "Her split table.",
   });
   setSystemTime(new Date(T0 + MIN));
-  const e2 = openEntry(desk.db, { words: "Send it to the lawyer" });
+  const e2 = openEntry(agentService.db, { words: "Send it to the lawyer" });
   recordHandedWork(
-    desk.db,
+    agentService.db,
     e2,
     s.id,
     "other",
     new Date(T0 + MIN).toISOString()
   );
-  const conv = readHandedConversation(desk, s, e2);
+  const conv = readHandedConversation(agentService, s, e2);
   expect("entries" in conv ? conv.entries?.map((x) => x.refs) : []).toEqual([
     ["msg:whatsapp|chat-a|m1"],
     [],
   ]);
-  desk.db.close();
+  agentService.db.close();
 });

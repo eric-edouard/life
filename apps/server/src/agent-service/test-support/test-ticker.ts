@@ -3,15 +3,15 @@ import { tick } from "../agent-service-cycle";
 import type { AgentService } from "../store/agent-service-writes";
 
 /**
- * The desk ticking for a test, as its clock does (`tick` without its polls) every `everyMs`, one tick at a
+ * The agent service ticking for a test, as its clock does (`tick` without its polls) every `everyMs`, one tick at a
  * time. `stop` ends it and waits for the tick in flight, so none touches the store after the test.
  */
-export function ticking(desk: AgentService, everyMs = 300) {
+export function ticking(agentService: AgentService, everyMs = 300) {
   let inflight: Promise<void> | undefined;
   const timer = setInterval(() => {
     inflight ??= (async () => {
       try {
-        await tick(desk, false);
+        await tick(agentService, false);
       } finally {
         inflight = undefined;
       }

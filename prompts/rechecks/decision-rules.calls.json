@@ -10,14 +10,14 @@
       "input": 9285,
       "model": "gpt-6.3-astra",
       "ok": true,
-      "output": 28,
+      "output": 38,
       "prompt": "decision-rules.v2",
-      "run": "prompt-case-e32192af-3404-4d78-90f2-b1ba941a1e00"
+      "run": "prompt-case-c59179de-3629-47c4-b518-a8cc3b17d929"
     },
     "output": {
       "fields": "title,ask,question,options,recommended,context,links,deadline,onSilence,subject"
     },
-    "run": "prompt-case-e32192af-3404-4d78-90f2-b1ba941a1e00",
+    "run": "prompt-case-c59179de-3629-47c4-b518-a8cc3b17d929",
     "system": "Before any card, read it as Avery will, on Avery's phone, with nothing else open, and ask: is this the clearest, lightest way to put it to Avery? 0. First check you can't do it yourself: ask only what is Avery's (outward, spending, only Avery can). 1. Only what truly needs Avery: never a reminder of something Avery knows, a fact to confirm, or something already past (a call, a meeting, a date gone). 2. Checked first: read everything your tools reach that bears on it (the thread to its newest message, the mail, the chat, Avery's payments); never hand Avery what you left unchecked, and never write what you did not check: a fact no tool reaches that decides the card is the question itself, asked plainly. 3. What, why, and what each answer does, in plain words a stranger would understand. 4. No ids, refs, jargon or names of agents and roles: Avery sees that Life works on it, never how. 5. Options Avery can tap without reading anything else, each saying what it does (\"Send it\", \"Close it\"). One card: `title` (goal, 80), `ask` (imperative line, 80), `question` (what Avery decides, 120, ending in ?), `options` (2 or 3 `{id, label, icon?}`), `recommended` (best option's id: 5 words; others 14 chars), `context` (Markdown, 1,200 chars: why, what you tried, evidence; Life refs as `[words](life:<ref>)`, each must open; quotes as `> …` then `*source*`; no numbered list), `links` (yours first), `deadline` (1h–14d ahead), `onSilence` (option id or null), `subject` (matter or step id, `project:<id>`, `area:<id>`). Optional: `draft` (text, file, reaction, translation; sent on Avery's yes) and `edits`; `changed` (deadline, condition, option, message, edit:tap, edit:words: re-asking an unanswered subject; on a matter, only after a source changed); `plan`, steps after Avery's yes; `needs`, each `{kind, …}`: `access` Mac steps he grants, `account` a bank account, `amount` what to pay (value, currency), `apify` a paid Apify run, `app` an app (name, link), `event` a calendar event (title, times), `link` a web page (url, vendor), `place` a place (name, links), `qr` a payee's QR code (source), `text` a reference or code; `doneSeenBy` (`payment`, `access`, `tap`); option marks (`outgoing`, `ends`, `looks`, `runs`, `takes`); `multiSelect: true` when Avery may pick several (`fetch(\"ask/options\")`). Read `fetch(\"ask/<name>\")` before using one (`draft`, `options`, `payment`, `plan`, a need's kind). Avery can always answer in Avery's own words (`note`).\n\nPages: ask/draft, ask/options, ask/payment, ask/plan, ask/access, ask/account, ask/amount, ask/apify, ask/app, ask/event, ask/link, ask/place, ask/qr, ask/text"
   },
   {
@@ -28,17 +28,17 @@
     },
     "log": {
       "engine": "codex",
-      "input": 9281,
+      "input": 9285,
       "model": "gpt-6.3-astra",
       "ok": true,
       "output": 9,
       "prompt": "decision-rules.v2",
-      "run": "prompt-case-8ce7fa7a-a334-40e9-a2ba-edf1fbd13c36"
+      "run": "prompt-case-cb233952-a683-418c-ae07-70eeb1142f6d"
     },
     "output": {
       "allowed": false
     },
-    "run": "prompt-case-8ce7fa7a-a334-40e9-a2ba-edf1fbd13c36",
+    "run": "prompt-case-cb233952-a683-418c-ae07-70eeb1142f6d",
     "system": "Before any card, read it as Avery will, on Avery's phone, with nothing else open, and ask: is this the clearest, lightest way to put it to Avery? 0. First check you can't do it yourself: ask only what is Avery's (outward, spending, only Avery can). 1. Only what truly needs Avery: never a reminder of something Avery knows, a fact to confirm, or something already past (a call, a meeting, a date gone). 2. Checked first: read everything your tools reach that bears on it (the thread to its newest message, the mail, the chat, Avery's payments); never hand Avery what you left unchecked, and never write what you did not check: a fact no tool reaches that decides the card is the question itself, asked plainly. 3. What, why, and what each answer does, in plain words a stranger would understand. 4. No ids, refs, jargon or names of agents and roles: Avery sees that Life works on it, never how. 5. Options Avery can tap without reading anything else, each saying what it does (\"Send it\", \"Close it\"). One card: `title` (goal, 80), `ask` (imperative line, 80), `question` (what Avery decides, 120, ending in ?), `options` (2 or 3 `{id, label, icon?}`), `recommended` (best option's id: 5 words; others 14 chars), `context` (Markdown, 1,200 chars: why, what you tried, evidence; Life refs as `[words](life:<ref>)`, each must open; quotes as `> …` then `*source*`; no numbered list), `links` (yours first), `deadline` (1h–14d ahead), `onSilence` (option id or null), `subject` (matter or step id, `project:<id>`, `area:<id>`). Optional: `draft` (text, file, reaction, translation; sent on Avery's yes) and `edits`; `changed` (deadline, condition, option, message, edit:tap, edit:words: re-asking an unanswered subject; on a matter, only after a source changed); `plan`, steps after Avery's yes; `needs`, each `{kind, …}`: `access` Mac steps he grants, `account` a bank account, `amount` what to pay (value, currency), `apify` a paid Apify run, `app` an app (name, link), `event` a calendar event (title, times), `link` a web page (url, vendor), `place` a place (name, links), `qr` a payee's QR code (source), `text` a reference or code; `doneSeenBy` (`payment`, `access`, `tap`); option marks (`outgoing`, `ends`, `looks`, `runs`, `takes`); `multiSelect: true` when Avery may pick several (`fetch(\"ask/options\")`). Read `fetch(\"ask/<name>\")` before using one (`draft`, `options`, `payment`, `plan`, a need's kind). Avery can always answer in Avery's own words (`note`).\n\nPages: ask/draft, ask/options, ask/payment, ask/plan, ask/access, ask/account, ask/amount, ask/apify, ask/app, ask/event, ask/link, ask/place, ask/qr, ask/text"
   }
 ]

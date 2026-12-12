@@ -6,7 +6,7 @@ import type { CallUsage } from "../contract";
 import { WEB_SEARCH } from "./web-tools";
 
 // `subagent` for an agent of his own Life on pi (Claude Code's Task tool): a child session in the same pi process,
-// through pi's own SDK (the copy pi hands its extensions), given Life's extension as an object (`factory`, no door and
+// through pi's own SDK (the copy pi hands its extensions), given Life's extension as an object (`factory`, no agent tool server and
 // no connector reads), so the send guard is in the child by construction and the provider key never enters an
 // environment. The child runs on the parent's model and thinking, in the parent's folder, never trusts the folder's
 // `.pi`, has no `subagent` of its own, and keeps nothing (an in-memory session). Its calls' usage, and its searches' prices, come back in the
@@ -28,7 +28,7 @@ export interface SpentDetails {
 export function registerSubagent(pi: ExtensionAPI, factory: ExtensionFactory) {
   pi.registerTool({
     description:
-      "Hand a self-contained task to a subagent: a fresh session with the same tools (no door) that works it alone and returns its final answer. Use it for research or work that would fill your context.",
+      "Hand a self-contained task to a subagent: a fresh session with the same tools (no agent tool server) that works it alone and returns its final answer. Use it for research or work that would fill your context.",
     async execute(_id, params: { task: string }, signal, _update, ctx) {
       // Life's model only: with none, pi would fall back to any provider his environment holds a key for.
       if (!ctx.model) {

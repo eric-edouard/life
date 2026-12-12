@@ -13,10 +13,10 @@ import {
 } from "../../agent-service-reads/agent-service-read";
 import { tokensSince } from "../../agent-service-reads/agent-service-turn-reads";
 import { recordSpendTurn } from "../agent-turns/settle-agent-turn";
-import { seeding } from "../test-support/test-desk";
+import { seeding } from "../test-support/test-agent-service";
 import { openAgentServiceStore } from "./agent-service-writes";
 
-// What the agents' health reads from the desk's store, on made-up rows: the oldest event no turn was handed (handed,
+// What the agents' health reads from the agent service's store, on made-up rows: the oldest event no turn was handed (handed,
 // consumed, dropped and closed assignments' left out), and the failed turns in a row, stopping at the first that was not.
 
 it("waiting since its oldest unheard event; failures in a row up to the first that was not", () => {
@@ -66,7 +66,7 @@ it("waiting since its oldest unheard event; failures in a row up to the first th
   turn("failed");
   turn("failed");
   expect(failedInARowOf(db, "agt_a")).toBe(2);
-  // A spend-only turn (his run on his Mac) is no run of the desk's: the streak, the agent's last turn and the
+  // A spend-only turn (his run on his Mac) is no run of the agent service's: the streak, the agent's last turn and the
   // assignment's last turns read past it; spending still counts it.
   recordSpendTurn(
     db,

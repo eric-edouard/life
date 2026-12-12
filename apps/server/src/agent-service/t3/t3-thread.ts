@@ -31,7 +31,7 @@ import {
 } from "./t3-seat";
 
 // A matter's coding step in T3 Code (plan step 7, #2040): with his `desk.t3Seat` set, an agent in his repo hands its edits
-// to one T3 thread per assignment (`send_coding_brief_to_t3`) and reads it back (`read_t3_thread`, data). The desk follows the thread
+// to one T3 thread per assignment (`send_coding_brief_to_t3`) and reads it back (`read_t3_thread`, data). The agent service follows the thread
 // each poll: a run ended, a question or a pull request's change wakes the agent (`t3_thread.changed`, facts only), and
 // his own typing in it (T3's record of who wrote it, never the text) is his "I'm handling it" on the matter. Only his
 // hand-back returns it, as for any matter he holds. Seat unset: none of this runs and neither tool is offered.
@@ -61,7 +61,7 @@ const HE_HOLDS =
 
 /** What `codeInT3` sends with, or why it may not send now (each refusal its own error). */
 async function readSendable(
-  desk: AgentService,
+  agentService: AgentService,
   a: AgentRow,
   s: AssignmentRow,
   turn: number | undefined,
@@ -84,7 +84,7 @@ async function readSendable(
   if (blocked !== undefined) {
     throw new Error(`Not done: ${blocked}. Make the edits yourself.`);
   }
-  const row = rowOf(desk.db, s.id);
+  const row = rowOf(agentService.db, s.id);
   if (row && turn !== undefined && row.sent_turn === turn) {
     throw new Error(
       `Not done: you sent its T3 thread a brief this turn: ${WAIT}.`
@@ -92,7 +92,7 @@ async function readSendable(
   }
   const live = row && (await readT3Thread(t3, row.thread_id));
   if (row && live && hasTypedSince(row, live)) {
-    takeIfHeTyped(desk.db, row, live);
+    takeIfHeTyped(agentService.db, row, live);
     throw new Error(HE_HOLDS);
   }
   if (live?.status === "running") {
@@ -107,18 +107,24 @@ async function readSendable(
  * and a second time in one turn (T3 never dedupes). Run inside the assignment's order (`inQuietLineOrder`).
  */
 export async function codeInT3(
-  desk: AgentService,
+  agentService: AgentService,
   a: AgentRow,
   s: AssignmentRow,
   turn: number | undefined,
   brief: string,
   t3: T3 = t3Of()
 ) {
-  const { live, repo, row, seat } = await readSendable(desk, a, s, turn, t3);
+  const { live, repo, row, seat } = await readSendable(
+    agentService,
+    a,
+    s,
+    turn,
+    t3
+  );
   const sentAt = new Date(realTime()).toISOString();
   if (row && live) {
     await sendT3(t3, row.thread_id, brief);
-    recordT3ThreadSend(desk.db, {
+    recordT3ThreadSend(agentService.db, {
       assignmentId: s.id,
       sentAt,
       sentTurn: turn ?? null,
@@ -137,7 +143,7 @@ export async function codeInT3(
     `${briefText("t3-thread-opening.v1")}\n\n${brief}`
   );
   const link = (await readT3Thread(t3, thread))?.link ?? "";
-  recordT3ThreadSend(desk.db, {
+  recordT3ThreadSend(agentService.db, {
     assignmentId: s.id,
     link,
     sentAt,
@@ -149,11 +155,11 @@ export async function codeInT3(
 
 /** `read_t3_thread`: assignment `s`'s T3 thread as data (its status, question, last reply, pull requests); none when it has none. */
 export async function readT3ThreadOf(
-  desk: AgentService,
+  agentService: AgentService,
   s: AssignmentRow,
   t3: T3 = t3Of()
 ) {
-  const row = rowOf(desk.db, s.id);
+  const row = rowOf(agentService.db, s.id);
   if (!row) {
     return "No T3 thread on this assignment.";
   }

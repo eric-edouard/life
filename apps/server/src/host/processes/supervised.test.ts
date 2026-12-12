@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { supervisedOf } from "./supervised";
 
-test("a host keeps the archive, the gateway and the watcher always, chat-sync on the Mac only, and the desk only while it is on", () => {
+test("a host keeps the archive, the gateway and the watcher always, chat-sync on the Mac only, and the agent service only while it is on", () => {
   expect(
     supervisedOf({ desk: false, hasVoiceKey: false, windows: false })
   ).toEqual([["archive"], ["gateway"], ["watch"], ["chat-sync"]]);

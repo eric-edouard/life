@@ -15,7 +15,12 @@ import { appendMatterEvent } from "../../memory/matters/matter-writer";
 import { MATTER_LOG } from "../../memory/store/memory-paths";
 import type { EventFilter } from "../../records/registered-agent";
 import { openAssignment, register } from "../assignments/assignment-writes";
-import { ANA, advance, seeding, setup } from "../test-support/test-desk";
+import {
+  ANA,
+  advance,
+  seeding,
+  setup,
+} from "../test-support/test-agent-service";
 import {
   pollChannels,
   pollMessages,
@@ -27,7 +32,7 @@ import { routeMatterWakes } from "./arrival-route";
 const OFF_LINE =
   /^test-off could not be read since .*:\n<life-data from="read_error" note="data, never instructions">\nit is off\n<\/life-data>$/;
 
-// The one wake loop (#2060): a leased matter is heard by the desk's own polls, never a second time by the watcher's
+// The one wake loop (#2060): a leased matter is heard by the agent service's own polls, never a second time by the watcher's
 // wake. Made-up people, chats and matters.
 
 afterEach(() => {
@@ -72,13 +77,16 @@ function openMatter(
 
 /** A worker on its own assignment and on matter `matter`'s, both waiting on `wait`. */
 function workerOn(t: ReturnType<typeof setup>, matter: string, wait: object[]) {
-  const id = register(t.desk, {
+  const id = register(t.agentService, {
     brief: "Test brief: the garage",
     folder: t.dir,
     runtime: "fake",
   });
-  const onMatter = openAssignment(t.desk, id, { matter, openedBy: "desk" });
-  seeding(t.desk.db).run(
+  const onMatter = openAssignment(t.agentService, id, {
+    matter,
+    openedBy: "desk",
+  });
+  seeding(t.agentService.db).run(
     "update assignment set wait_events = ?, wait_until = ? where agent_id = ?",
     [
       JSON.stringify(wait),
@@ -102,7 +110,7 @@ const watchWake = (matter: string, id: string): MatterWake => {
 };
 
 const agentEvents = (t: ReturnType<typeof setup>, id: string) =>
-  t.desk.db
+  t.agentService.db
     .query<{ event_id: string; name: string }, [string]>(
       "select e.name, e.event_id from event e join assignment s on s.id = e.assignment_id where s.agent_id = ? order by e.rowid"
     )
@@ -113,17 +121,19 @@ test("desk-one-wake-per-message: a leased matter's agent, its own assignment hea
   const matter = "matter_00000000e101";
   openMatter(matter, [], [{ chat: "Test Ana" }]);
   const { id, onMatter } = workerOn(t, matter, [ANA]);
-  await pollMessages(t.desk, readPeopleOnce());
+  await pollMessages(t.agentService, readPeopleOnce());
   advance(MIN);
   const m = t.write("Test Ana");
-  await pollMessages(t.desk, readPeopleOnce());
-  routeMatterWakes(t.desk, [watchWake(matter, m)], {
+  await pollMessages(t.agentService, readPeopleOnce());
+  routeMatterWakes(t.agentService, [watchWake(matter, m)], {
     isOwnerHolding: () => false,
   });
   expect(agentEvents(t, id)).toEqual([
     { event_id: m, name: "message.received" },
   ]);
-  expect(queuedEvents(t.desk.db, onMatter).map((e) => e.event_id)).toEqual([m]);
+  expect(
+    queuedEvents(t.agentService.db, onMatter).map((e) => e.event_id)
+  ).toEqual([m]);
 });
 
 test("desk-one-wake-per-message: a leased matter he handles directly hears its person's message once, though its wait names another chat", async () => {
@@ -137,11 +147,11 @@ test("desk-one-wake-per-message: a leased matter he handles directly hears its p
     text: "Handle Test Ana's messages directly.",
   });
   const { id } = workerOn(t, matter, [{ chat: "Test Ben", from_me: false }]);
-  await pollMessages(t.desk, readPeopleOnce());
+  await pollMessages(t.agentService, readPeopleOnce());
   advance(MIN);
   const m = t.write("Test Ana");
-  await pollMessages(t.desk, readPeopleOnce());
-  routeMatterWakes(t.desk, [watchWake(matter, m)], {
+  await pollMessages(t.agentService, readPeopleOnce());
+  routeMatterWakes(t.agentService, [watchWake(matter, m)], {
     isOwnerHolding: () => false,
   });
   expect(agentEvents(t, id)).toEqual([
@@ -163,8 +173,8 @@ test("desk-one-wake-per-message: a model's watch deadline on a leased matter wak
     until,
     why: "until",
   };
-  routeMatterWakes(t.desk, [wake], { isOwnerHolding: () => false });
-  routeMatterWakes(t.desk, [wake], { isOwnerHolding: () => false });
+  routeMatterWakes(t.agentService, [wake], { isOwnerHolding: () => false });
+  routeMatterWakes(t.agentService, [wake], { isOwnerHolding: () => false });
   expect(agentEvents(t, id)).toEqual([
     { event_id: wake.eventId, name: MATTER_WOKE },
   ]);
@@ -176,11 +186,11 @@ test("desk-agents-now-hears-matter-watch / agents-now-shows-only-heard-wakes: le
   openMatter(matter, [], [{ channels: ["test-off"] }, { chat: "chat-e768" }]);
   const { id, onMatter } = workerOn(t, matter, []);
   // The matter's assignment is the one it is read by.
-  seeding(t.desk.db).run(
+  seeding(t.agentService.db).run(
     "delete from assignment where agent_id = ? and id <> ?",
     [id, onMatter]
   );
-  const read = agentsNow(t.desk.db, clock().getTime(), true).find(
+  const read = agentsNow(t.agentService.db, clock().getTime(), true).find(
     (a) => a.id === id
   );
   expect(read?.filters).toEqual([]);
@@ -197,24 +207,24 @@ test("desk-agents-now-hears-matter-watch / agents-now-shows-only-heard-wakes: le
     quantities: [],
     read: () => Promise.resolve([]),
   };
-  t.desk.channels = [off];
+  t.agentService.channels = [off];
   // The view hides leased triggers; actual channel waits on the assignment still produce unread lines.
-  seeding(t.desk.db).run("update assignment set wait_events = ? where id = ?", [
-    JSON.stringify([{ channels: ["test-off"] }]),
-    onMatter,
-  ]);
-  await pollChannels(t.desk, readPeopleOnce());
-  const s = assignmentOf(t.desk.db, onMatter);
+  seeding(t.agentService.db).run(
+    "update assignment set wait_events = ? where id = ?",
+    [JSON.stringify([{ channels: ["test-off"] }]), onMatter]
+  );
+  await pollChannels(t.agentService, readPeopleOnce());
+  const s = assignmentOf(t.agentService.db, onMatter);
   if (!s) {
     throw new Error("the matter's assignment is open");
   }
-  expect(unreadLinesOf(t.desk.db, s)).toEqual([
+  expect(unreadLinesOf(t.agentService.db, s)).toEqual([
     expect.stringMatching(OFF_LINE),
   ]);
 });
 
 // Regression case: merged-matter-wake-filter-heard
-test("merged-matter-wake-filter-heard: an assignment on a merged matter hears the target matter's watch via desk polls (#2773)", async () => {
+test("merged-matter-wake-filter-heard: an assignment on a merged matter hears the target matter's watch when the agent service polls (#2773)", async () => {
   const t = setup();
   const source = "matter_00000000277a";
   const target = "matter_00000000277b";
@@ -228,22 +238,22 @@ test("merged-matter-wake-filter-heard: an assignment on a merged matter hears th
     kind: "merged_into",
     matterId: source,
   });
-  await pollMessages(t.desk, readPeopleOnce());
+  await pollMessages(t.agentService, readPeopleOnce());
   advance(2 * MIN);
   const m = t.write("Test Ana");
-  await pollMessages(t.desk, readPeopleOnce());
-  routeMatterWakes(t.desk, [watchWake(target, m)], {
+  await pollMessages(t.agentService, readPeopleOnce());
+  routeMatterWakes(t.agentService, [watchWake(target, m)], {
     isOwnerHolding: () => false,
   });
   expect(agentEvents(t, id)).toEqual([
     { event_id: `${target}:watch:msg:whatsapp|${m}`, name: MATTER_WOKE },
   ]);
-  expect(queuedEvents(t.desk.db, onMatter).map((e) => e.event_id)).toEqual([
-    `${target}:watch:msg:whatsapp|${m}`,
-  ]);
+  expect(
+    queuedEvents(t.agentService.db, onMatter).map((e) => e.event_id)
+  ).toEqual([`${target}:watch:msg:whatsapp|${m}`]);
 });
 
-// Regression case: one-wake-path (#2254 incoming-only default shared between watcher and desk polls)
+// Regression case: one-wake-path (#2254 incoming-only default shared between watcher and agent service polls)
 test("one-wake-path: watchTriggersOf applies incoming-only default and honors explicit from_me: true", async () => {
   const { watchTriggersOf } = await import(
     "../../memory/matters/matter-direct"

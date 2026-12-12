@@ -56,7 +56,7 @@ test("correct names what is missing and sends a merge as lifelog takes it", asyn
   });
 });
 
-// Regression case connector-dismiss-check: his token's `correct_memory` writes what the main session's door writes for
+// Regression case connector-dismiss-check: his token's `correct_memory` writes what the main session's agent tool server writes for
 // his "I don't care" (`decision-dismissed`), not "no matter undefined".
 test("connector-dismiss-check: his token dismisses one of Life's own questions as Ask Life does; an agent may not", async () => {
   const open = spyOn(inbox, "readOpenRequestForOwner").mockResolvedValue({
@@ -76,7 +76,7 @@ test("connector-dismiss-check: his token dismisses one of Life's own questions a
   }
 });
 
-test("a memory correction answers the lines it wrote, as the door's does; one with no `correction` is refused", async () => {
+test("a memory correction answers the lines it wrote, as it does through the agent tool server; one with no `correction` is refused", async () => {
   const correction = { kind: "wrong", observations: ["obs_000000000001"] };
   const done = await correct({ correction, kind: "memory" });
   expectWire("correct_memory", done, true);

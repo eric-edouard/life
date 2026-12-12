@@ -39,7 +39,7 @@ import {
   setWait,
 } from "../assignments/assignment-writes";
 import { askMainSession } from "../main-session/main-session";
-import { askDecision } from "../owner-requests/owner-request-asks";
+import { submitAgentRequest } from "../owner-requests/owner-request-asks";
 import { agentToolRequestHandler } from "../registered-agent-tools/agent-tool-server";
 import { refuseAgentToolCall } from "../registered-agent-tools/turn-refusal";
 import { agentToolConnectionOf } from "../runtimes/session-tool-credentials";
@@ -48,9 +48,9 @@ import { openAgentServiceStore, runWrite } from "../store/agent-service-writes";
 import { wakeDue } from "../wakes/wake-due";
 import { fakeRuntime } from "./fake-runtime";
 
-export type TestDesk = ReturnType<typeof setup>;
+export type TestAgentService = ReturnType<typeof setup>;
 
-// The desk's tests' helpers: a fake runtime, the clock faked, a made-up chat (`wait-contract.test.ts`), a made-up book.
+// The agent service's tests' helpers: a fake runtime, the clock faked, a made-up chat (`wait-contract.test.ts`), a made-up book.
 
 /** `db` written through the store's `writing`, for a test's made-up rows: `seeding(desk.db).run(…)` as `db.run(…)`. */
 export const seeding = (
@@ -69,7 +69,7 @@ const nextTurn = (): Promise<void> =>
     setImmediate(resolve);
   });
 
-/** Lets every pending promise of the in-memory desk run: a few turns of the event loop. */
+/** Lets every pending promise of the in-memory agent service run: a few turns of the event loop. */
 export const flush = async (): Promise<void> => {
   for (let i = 0; i < 10; i += 1) {
     // biome-ignore lint/performance/noAwaitInLoops: turns of the loop, one after the other
@@ -102,18 +102,18 @@ export const advance = (ms: number) =>
   setSystemTime(new Date(clock().getTime() + ms));
 export const ahead = (ms: number) => iso(clock().getTime() + ms);
 
-export function waitAssignments(desk: AgentService, ...ids: string[]) {
+export function waitAssignments(agentService: AgentService, ...ids: string[]) {
   const until = ahead(DAY);
   for (const id of ids) {
-    seeding(desk.db).run("update assignment set wait_until = ? where id = ?", [
-      until,
-      id,
-    ]);
+    seeding(agentService.db).run(
+      "update assignment set wait_until = ? where id = ?",
+      [until, id]
+    );
   }
 }
 
 /** The fields every agent's card writes (`ask`, `recommended`: its best option's id). */
-export const decisionFields = (recommended: string) => ({
+export const ownerRequestFields = (recommended: string) => ({
   ask: "Decide it",
   recommended,
 });
@@ -134,7 +134,7 @@ export const chatSource = (list: SourceEvent[]) =>
     silentAfter: 0,
   }) as ListenedSource;
 
-/** A test's desk, its clock faked from `T0` until the test ends (call it in a test or `beforeEach`, never a file's top). */
+/** A test's agent service, its clock faked from `T0` until the test ends (call it in a test or `beforeEach`, never a file's top). */
 export function setup() {
   setSystemTime(new Date(T0));
   // The real clock back after each test: a faked one left set broke the next file's tests in one `bun test` (#2093).
@@ -143,7 +143,7 @@ export function setup() {
   const fake = fakeRuntime();
   const messages: SourceEvent[] = [];
   const path = join(dir, "desk.sqlite");
-  const desk: AgentService = {
+  const agentService: AgentService = {
     db: openAgentServiceStore(path),
     runtimes: { fake: fake.runtime },
     sources: [chatSource(messages)],
@@ -164,23 +164,27 @@ export function setup() {
   };
   /** The agent's turn ends, as its runtime reports it. */
   const end = async (id: string, failed = false) => {
-    const s = fake.sessions.get(agentOf(desk.db, id)?.session ?? "");
+    const s = fake.sessions.get(agentOf(agentService.db, id)?.session ?? "");
     if (s) {
       s.running = false;
     }
-    await settleAgentTurn(desk, openTurn(desk.db, id)?.id ?? 0, {
-      ok: !failed,
-    });
+    await settleAgentTurn(
+      agentService,
+      openTurn(agentService.db, id)?.id ?? 0,
+      {
+        ok: !failed,
+      }
+    );
   };
   /** A registered agent after its first turn: waiting for Ana's messages until `until`. */
   const waiting = async (until = HOUR) => {
-    const id = register(desk, {
+    const id = register(agentService, {
       brief: "Test brief: follow up with Ana",
       folder: dir,
       runtime: "fake",
     });
-    await wakeDue(desk);
-    await setWait(desk, on(desk, id), {
+    await wakeDue(agentService);
+    await setWait(agentService, on(agentService, id), {
       events: [ANA],
       reason: "Ana's reply",
       until: ahead(until),
@@ -189,18 +193,18 @@ export function setup() {
     return id;
   };
   const turns = (id: string) =>
-    desk.db
+    agentService.db
       .query<{ cause: string; outcome: string | null }, [string]>(
         "select cause, outcome from turn where agent_id = ? order by id"
       )
       .all(id);
   const queue = (id: string, eventId: string, name = "message.received") =>
-    seeding(desk.db).run(
+    seeding(agentService.db).run(
       "insert into event (assignment_id, event_id, name, payload, received_at) values (?, ?, ?, '{}', ?)",
-      [asgOf(desk, id), eventId, name, clock().toISOString()]
+      [asgOf(agentService, id), eventId, name, clock().toISOString()]
     );
   const eventRow = (id: string, eventId: string) =>
-    desk.db
+    agentService.db
       .query<
         {
           consumed_at: string | null;
@@ -211,61 +215,64 @@ export function setup() {
       >(
         `select ${handedCountOf("event")} as handed, consumed_at, dropped_at from event where assignment_id = ? and event_id = ?`
       )
-      .get(asgOf(desk, id), eventId);
+      .get(asgOf(agentService, id), eventId);
   return {
-    desk,
+    agentService,
     dir,
     end,
     eventRow,
     fake,
     path,
     queue,
-    seed: seeding(desk.db),
+    seed: seeding(agentService.db),
     turns,
     waiting,
     write,
   };
 }
 
-/** A tool of rules `rules` (`args`) of agent `id`, as its door calls it: refused first as the door refuses (`refuseAgentToolCall`), then `act`. */
-export async function atDoor<T>(
-  desk: AgentService,
+/** A tool of rules `rules` (`args`) of agent `id`, as its agent tool server calls it: refused first as the agent tool server refuses (`refuseAgentToolCall`), then `act`. */
+export async function withAgentTools<T>(
+  agentService: AgentService,
   id: string,
   rules: TurnRules,
   args: { keep?: unknown; withdraw?: unknown },
   act: () => T | Promise<T>
 ) {
   refuseAgentToolCall(
-    desk,
+    agentService,
     rules,
     args,
-    openTurn(desk.db, id),
-    agentOf(desk.db, id),
-    on(desk, id)
+    openTurn(agentService.db, id),
+    agentOf(agentService.db, id),
+    on(agentService, id)
   );
   return await act();
 }
 
-/** `finish_assignment` with "done", as agent `id`'s door calls it (`atDoor`). */
-export const finishAtDoor = (desk: AgentService, id: string) =>
-  atDoor(desk, id, ENDS_WORK, {}, () =>
-    endAssignment(desk, on(desk, id), "done")
+/** `finish_assignment` with "done", as agent `id`'s agent tool server calls it (`withAgentTools`). */
+export const finishAssignmentViaTool = (
+  agentService: AgentService,
+  id: string
+) =>
+  withAgentTools(agentService, id, ENDS_WORK, {}, () =>
+    endAssignment(agentService, on(agentService, id), "done")
   );
 
 /** Marks event `eventId` of assignment `assignment` handed to `times` made-up ended turns (`turn_input`), older than any real one. */
 export function markHanded(
-  desk: AgentService,
+  agentService: AgentService,
   assignment: string,
   eventId: string,
   times = 1
 ) {
   const at = clock().toISOString();
   for (let i = 0; i < times; i += 1) {
-    const turn = seeding(desk.db).run(
+    const turn = seeding(agentService.db).run(
       "insert into turn (id, agent_id, assignment_id, cause, started_at, begun_at, ended_at, outcome) values ((select min(0, coalesce(min(id), 0)) - 1 from turn), 'agt_test', ?1, 'event', ?2, ?2, ?2, 'waited')",
       [assignment, at]
     ).lastInsertRowid;
-    seeding(desk.db).run(
+    seeding(agentService.db).run(
       "insert into turn_input (turn_id, source, ref, handed_at, applied_at) select ?1, 'event', event_id || '@' || received_at, ?2, ?2 from event where assignment_id = ?3 and event_id = ?4",
       [turn, at, assignment, eventId]
     );
@@ -273,19 +280,19 @@ export function markHanded(
 }
 
 /** Marks every queued event handed once (`markHanded`), or only assignment `assignment`'s. */
-export function markAllHanded(desk: AgentService, assignment?: string) {
-  for (const e of desk.db
+export function markAllHanded(agentService: AgentService, assignment?: string) {
+  for (const e of agentService.db
     .query<{ assignment_id: string; event_id: string }, [string | null]>(
       "select assignment_id, event_id from event where ?1 is null or assignment_id = ?1"
     )
     .all(assignment ?? null)) {
-    markHanded(desk, e.assignment_id, e.event_id);
+    markHanded(agentService, e.assignment_id, e.event_id);
   }
 }
 
-/** The assignment row agent `id` works on (each test agent has one): what the door's tools take. */
-export function on(desk: AgentService, id: string) {
-  const s = currentAssignmentOf(desk.db, id);
+/** The assignment row agent `id` works on (each test agent has one): what the registered agent tools take. */
+export function on(agentService: AgentService, id: string) {
+  const s = currentAssignmentOf(agentService.db, id);
   if (!s) {
     throw new Error(`${id} holds no assignment`);
   }
@@ -293,15 +300,15 @@ export function on(desk: AgentService, id: string) {
 }
 
 /** The assignment agent `id` works on (each test agent has one). */
-export const asgOf = (desk: AgentService, id: string) =>
-  currentAssignmentOf(desk.db, id)?.id ?? "";
+export const asgOf = (agentService: AgentService, id: string) =>
+  currentAssignmentOf(agentService.db, id)?.id ?? "";
 
 /** Assignment `s` past a first card, asked and answered yes, so a test's own card is a later one; returns its id. Call it outside `withMatters`: the card rides on a made-up matter holding the assignment's anchors. */
-export async function pastFirstDecision(
-  desk: AgentService,
+export async function pastFirstRequest(
+  agentService: AgentService,
   s: ReturnType<typeof on>
 ) {
-  const steps = desk.db
+  const steps = agentService.db
     .query<{ step: string }, [string]>(
       "select step from anchor where assignment_id = ?"
     )
@@ -316,8 +323,8 @@ export async function pastFirstDecision(
     mockMatters = [matterView(`mat_first_${s.id}`, steps)];
   }
   const { id } = await withMatters(mockMatters, () =>
-    askDecision(desk, s, {
-      ...decisionFields("yes"),
+    submitAgentRequest(agentService, s, {
+      ...ownerRequestFields("yes"),
       context: "A made-up first card.",
       deadline: ahead(24 * HOUR),
       options: [
@@ -333,14 +340,14 @@ export async function pastFirstDecision(
 }
 
 /** A new agent on a made-up matter, its first turn launched. */
-export async function started(desk: AgentService, step: string) {
-  const id = register(desk, {
+export async function started(agentService: AgentService, step: string) {
+  const id = register(agentService, {
     brief: "Test brief: watch the repair",
     folder: tmpdir(),
     matter: step,
     runtime: "fake",
   });
-  await wakeDue(desk);
+  await wakeDue(agentService);
   return id;
 }
 
@@ -470,7 +477,7 @@ export async function withBook(
   }
 }
 
-/** On desk `t`, asks the main session `words` (or a whole ask), then plays the session: `play` (its updates) and its run's end. */
+/** On agent service `t`, asks the main session `words` (or a whole ask), then plays the session: `play` (its updates) and its run's end. */
 export async function askedOf(
   t: ReturnType<typeof setup>,
   words: string | MainSessionAsk,
@@ -479,7 +486,7 @@ export async function askedOf(
 ) {
   const lines: MainSessionLine[] = [];
   const answer = askMainSession(
-    t.desk,
+    t.agentService,
     typeof words === "string" ? { key, words } : words,
     (l) => lines.push(l)
   );
@@ -503,14 +510,14 @@ export async function askedOf(
   return { answer: await answer, lines, ref };
 }
 
-/** On `desk`, agent `id` sends one MCP request (`rpc`, its method and params) to its door's `path`; the response text. */
-export async function doorRpcOf(
-  desk: AgentService,
+/** On `desk`, agent `id` sends one MCP request (`rpc`, its method and params) to its agent tool server's `path`; the response text. */
+export async function agentToolRpcOf(
+  agentService: AgentService,
   path: "mcp" | "reads",
   id: string,
   rpc: { method: string; params?: object }
 ) {
-  const res = await agentToolRequestHandler(desk)(
+  const res = await agentToolRequestHandler(agentService)(
     new Request(`http://127.0.0.1/${path}/${id}`, {
       body: JSON.stringify({ id: 1, jsonrpc: "2.0", ...rpc }),
       headers: {
@@ -533,35 +540,36 @@ const resultOf = (text: string) =>
       ?.slice(5) ?? "{}"
   ).result;
 
-/** On desk `t`, agent `id` calls door tool `name` with `args`; the call's response text. */
-export const callDoorOf = (
+/** On agent service `t`, agent `id` calls registered agent tool `name` with `args`; the call's response text. */
+export const callAgentToolOf = (
   t: ReturnType<typeof setup>,
   id: string,
   name: string,
   args: unknown
 ) =>
-  doorRpcOf(t.desk, "mcp", id, {
+  agentToolRpcOf(t.agentService, "mcp", id, {
     method: "tools/call",
     params: { arguments: args, name },
   });
 
-/** What agent `id`'s `fetch(ref)` answers on the reads beside its door (`/reads/<agt_…>`). */
+/** What agent `id`'s `fetch(ref)` answers on the reads beside its agent tool server (`/reads/<agt_…>`). */
 export const fetchAtReadsOf = async (
-  desk: AgentService,
+  agentService: AgentService,
   id: string,
   ref: string
 ) =>
   resultOf(
-    await doorRpcOf(desk, "reads", id, {
+    await agentToolRpcOf(agentService, "reads", id, {
       method: "tools/call",
       params: { arguments: { id: ref }, name: "fetch" },
     })
   ).content[0].text as string;
 
-/** What agent `id`'s door lists (`tools/list`): the tools of its role, each as a client reads it. */
-export const doorToolsOf = async (desk: AgentService, id: string) =>
-  resultOf(await doorRpcOf(desk, "mcp", id, { method: "tools/list" }))
-    .tools as {
+/** What agent `id`'s agent tool server lists (`tools/list`): the tools of its role, each as a client reads it. */
+export const listAgentTools = async (agentService: AgentService, id: string) =>
+  resultOf(
+    await agentToolRpcOf(agentService, "mcp", id, { method: "tools/list" })
+  ).tools as {
     annotations: { readOnlyHint: boolean };
     description: string;
     name: string;
@@ -576,3 +584,16 @@ export const reply = (text: string, more: Record<string, unknown> = {}) => ({
   text,
   ...more,
 });
+
+/** One registered worker on a fresh fake runtime, with its initial assignment. */
+export const setupWorker = (): {
+  agent: string;
+  agentService: AgentService;
+} => {
+  const { agentService } = setup();
+  const agent = register(agentService, {
+    brief: "Test brief",
+    runtime: "fake",
+  });
+  return { agent, agentService };
+};

@@ -35,7 +35,7 @@ import {
 // The decisions: a question an agent puts to him, as one card: a title and a question of one line each, the exact
 // draft he approves when there is one, 2 or 3 options (the recommended one first; older lines hold up to 4), its
 // context folded, a deadline. Append-only, one synchronous line each, outside the lock like a correction: `asked`
-// (`requestDecision`), his `answered` (`answerSubmittedRequest`, answer-submitted-request.ts: the first wins; his own words alone are his "something else"), the asker's
+// (`submitOwnerRequest`), his `answered` (`answerSubmittedRequest`, answer-submitted-request.ts: the first wins; his own words alone are his "something else"), the asker's
 // `withdrawn` (or Life's: he answered in a draft's chat himself, `withdrawDraftsAnsweredInChat`; a redraft took its
 // place), and the outcome of an answer's act: `sent` or `send-failed` (a draft's outgoing option alone, `draft-send.ts`),
 // `ended` (`ends`, `endByHisWord`), `added` (`adds`) and `ran` (`runs`), each written once. A
@@ -46,7 +46,7 @@ import {
 // every list. A draft into a chat another asker's open card holds waits on it (`contests`; his yes of 21 Nov 2026): the
 // holder yields, merges (`merges`) or keeps (`kept`); silent `CONTEST_WAIT`, it is asked with `replaces`, and his Send
 // withdraws the older card (`replacedBy`). Where each stands is worked out when read (`agentQuestionsNow`); the open ones are
-// checks (`decisions.ts`). Lines of schemaVersion 1 and 2 (before 18 Nov 2026) are kept, never read.
+// checks (`owner-request-model.ts`). Lines of schemaVersion 1 and 2 (before 18 Nov 2026) are kept, never read.
 
 const PROJECT_OR_AREA = /^(?:project|area):/;
 
@@ -275,7 +275,7 @@ export function readOpenSubmittedRequestsWithClosure(
   return { all, open: all.filter((d) => d.state === "open") };
 }
 
-/** Currently open decision cards (`state === "open"`), loaded via `decision_cards` open index + closed cross-card neighborhood. */
+/** Currently open request cards (`state === "open"`), loaded via `decision_cards` open index + closed cross-card neighborhood. */
 export function readOpenSubmittedRequests(
   now = clock(),
   opts: { includeOwnerComposedMessages?: boolean } = {}

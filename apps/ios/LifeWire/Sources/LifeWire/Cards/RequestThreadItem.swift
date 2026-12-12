@@ -64,8 +64,8 @@ public struct RequestThreadItem: Decodable, Sendable, Equatable, Identifiable {
     public let later: Date?
     /// The open card, while it can be answered.
     public let decision: RequestForOwner?
-    /// Raw `pushId` preserved when an open decision failed to decode on this build, so notification cleanup never
-    /// removes a delivered notification for an open decision it couldn't decode.
+    /// Raw `pushId` preserved when an open request failed to decode on this build, so notification cleanup never
+    /// removes a delivered notification for an open request it couldn't decode.
     public let rawPushId: String?
     public private(set) var closed: Closed?
     /// A closed card as he was asked it (its draft, context, options), so its page keeps the card's shape; nil on an

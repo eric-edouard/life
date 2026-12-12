@@ -66,7 +66,7 @@ export const promptText = (prompt: string, on: readonly string[] = []) =>
     .replaceAll("{{language}}", settings().memoryLanguage);
 
 /**
- * An agent's standing text (`prompts/`: a desk brief, a first turn, an opening, a steer line): not a model call's, so no
+ * An agent's standing text (`prompts/`: an agent service brief, a first turn, an opening, a steer line): not a model call's, so no
  * owner rule; only the parts named in `on` kept, `{{owner}}` his name and each other `{{slot}}` filled from `fills` in
  * one pass. Throws on a slot `fills` lacks.
  */

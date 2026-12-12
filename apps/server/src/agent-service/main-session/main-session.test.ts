@@ -14,7 +14,7 @@ import { clock } from "../../core/clock";
 import { AGENT_SERVICE_ID, OWNER_ASKER } from "../../core/life-names";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as lifeLog from "../../core/log";
-import { DESK_STORE } from "../../core/paths";
+import { AGENT_SERVICE_STORE } from "../../core/paths";
 import { setSettings } from "../../core/settings";
 import { requested } from "../../host/acts/change-todo-item";
 import { ask } from "../../host/owner-requests/asks";
@@ -25,7 +25,7 @@ import {
   RECIPIENT_RULE,
   readAskPage,
 } from "../../memory/owner-requests/owner-request-pages";
-import { requestDecision } from "../../memory/owner-requests/submit-owner-request";
+import { submitOwnerRequest } from "../../memory/owner-requests/submit-owner-request";
 import { agentQuestionsNow } from "../../memory/owner-requests/submitted-requests";
 import { LEDGER } from "../../memory/store/memory-paths";
 import { readToldLife } from "../../memory/units/told-life";
@@ -41,15 +41,15 @@ import { applyAgentChanges } from "../moves/agent-changes";
 import { SessionLive } from "../runtimes/contract";
 import { openAgentServiceStore } from "../store/agent-service-writes";
 import { fakeRuntime } from "../test-support/fake-runtime";
-import type { TestDesk } from "../test-support/test-desk";
+import type { TestAgentService } from "../test-support/test-agent-service";
 import {
   askedOf,
-  callDoorOf,
+  callAgentToolOf,
   flush,
   reply,
   seeding,
   setup,
-} from "../test-support/test-desk";
+} from "../test-support/test-agent-service";
 import { wakeDue } from "../wakes/wake-due";
 import { askMainSession, keepMainSession } from "./main-session";
 import { SETUP_INTERVIEW } from "./main-session-prompt";
@@ -59,21 +59,21 @@ import {
   receiveSpokenAndForwardedOwnerAsks,
 } from "./spoken-and-told-ask-intake";
 
-// The main session (Ask Life, slice 1): registered on his first words, one desk turn per ask on a session the runtime
+// The main session (Ask Life, slice 1): registered on his first words, one agent service turn per ask on a session the runtime
 // keeps, its lines heard as they come, its answer the words after its last tool call; one ask at a time, a retry under
-// its key asks once, never woken by the clock, every door tool refused on its turn. Made-up words.
+// its key asks once, never woken by the clock, every registered agent tool refused on its turn. Made-up words.
 
-let t: TestDesk;
+let t: TestAgentService;
 beforeEach(() => {
   t = setup();
-  t.desk.runtimes = { pi: t.fake.runtime };
+  t.agentService.runtimes = { pi: t.fake.runtime };
   setSettings({ desk: { runtimes: {} } });
 });
 afterAll(() => setSettings({ desk: null }));
 
-const main = () => agentInRole(t.desk.db, "main");
+const main = () => agentInRole(t.agentService.db, "main");
 const turnsOf = (id: string) =>
-  t.desk.db
+  t.agentService.db
     .query<
       { cause: string; ended_at: string | null; outcome: string },
       [string]
@@ -82,8 +82,8 @@ const turnsOf = (id: string) =>
     )
     .all(id);
 
-/** A turn that calls door tool `name` with `args`, then answers "**On it**.". */
-const playDoor =
+/** A turn that calls registered agent tool `name` with `args`, then answers "**On it**.". */
+const simulateAgentToolServer =
   (name: string, args: Record<string, unknown>) => async (r: string) => {
     await callRegisteredAgentTool(main()?.id ?? "", name, args);
     t.fake.hear(r, { kind: "words", text: "**On it**." });
@@ -128,7 +128,7 @@ test("his first words register the main session and start its session holding it
     { cause: "main_ask", ended_at: expect.any(String), outcome: "replied" },
   ]);
   expect(
-    t.desk.db.query("select tokens_out, cost_usd from turn").get()
+    t.agentService.db.query("select tokens_out, cost_usd from turn").get()
   ).toEqual({
     cost_usd: 0.002,
     tokens_out: 3,
@@ -139,13 +139,15 @@ test("his next words go to the same session without its brief, with his screen's
   const first = await asked("Hello", (r) =>
     t.fake.hear(r, { kind: "words", text: "Hi." })
   );
-  await wakeDue(t.desk);
+  await wakeDue(t.agentService);
   expect(t.fake.said).toHaveLength(1);
   // The regression case: a brief changed in code once opened a new session, its conversation lost (30 Nov 2026).
-  seeding(t.desk.db).run("update agent set brief = 'old' where role = 'main'");
+  seeding(t.agentService.db).run(
+    "update agent set brief = 'old' where role = 'main'"
+  );
   const lines: MainSessionLine[] = [];
   const next = askMainSession(
-    t.desk,
+    t.agentService,
     { screen: { open: "matter:mat_x", tab: "inbox" }, words: "And this one?" },
     (l) => lines.push(l)
   );
@@ -159,7 +161,7 @@ test("his next words go to the same session without its brief, with his screen's
   t.fake.hear(first.ref, { kind: "words", text: "It waits on Ana." });
   t.fake.exit(first.ref);
   expect(await next).toEqual(reply("It waits on Ana."));
-  expect(agentInRole(t.desk.db, "main")?.id).toBe(main()?.id);
+  expect(agentInRole(t.agentService.db, "main")?.id).toBe(main()?.id);
   expect(t.fake.stopped).toEqual([]);
   expect(main()).toMatchObject({ brief: readMainBrief(), session: first.ref });
 });
@@ -169,7 +171,7 @@ test("the setup interview's line comes after his screen only while his phone's t
     t.fake.hear(r, { kind: "words", text: "Hi." })
   );
   const next = askMainSession(
-    t.desk,
+    t.agentService,
     {
       screen: { tab: SETUP_INTERVIEW },
       words: "I am moving to Lisbon in March",
@@ -187,9 +189,9 @@ test("the setup interview's line comes after his screen only while his phone's t
   t.fake.hear(first.ref, { kind: "words", text: "Lisbon, then." });
   t.fake.exit(first.ref);
   expect(await next).toEqual(reply("Lisbon, then."));
-  // Any other tab: his words and the desk's timings alone.
+  // Any other tab: his words and the agent service's timings alone.
   const other = askMainSession(
-    t.desk,
+    t.agentService,
     { screen: { tab: "thread" }, words: "And this one?" },
     () => undefined
   );
@@ -206,14 +208,18 @@ test("an ask its session would not take keeps no retry key: the retry asks again
   t.fake.runtime.talk = () =>
     Promise.reject(new SessionLive("session is running"));
   expect(
-    await askMainSession(t.desk, { key: "k", words: "Again" }, () => undefined)
+    await askMainSession(
+      t.agentService,
+      { key: "k", words: "Again" },
+      () => undefined
+    )
   ).toMatchObject({
     kind: "error",
     what: "Life's main session is busy or closed: send your words again.",
   });
   t.fake.runtime.talk = talk;
   const again = askMainSession(
-    t.desk,
+    t.agentService,
     { key: "k", words: "Again" },
     () => undefined
   );
@@ -224,7 +230,7 @@ test("an ask its session would not take keeps no retry key: the retry asks again
   t.fake.exit(ref);
   expect(await again).toEqual(reply("Hi again."));
   const a = main();
-  const s = a && currentAssignmentOf(t.desk.db, a.id);
+  const s = a && currentAssignmentOf(t.agentService.db, a.id);
   expect(a && s && agentWaitOf(a, s)).toBeNull();
 });
 
@@ -233,7 +239,11 @@ test("a failed run answers a plain line, its raw reason only in the log, and end
     t.fake.hear(r, { kind: "thinking" })
   );
   expect(answer).toMatchObject({ kind: "error", what: "Life gave no answer." });
-  const failing = askMainSession(t.desk, { words: "Again" }, () => undefined);
+  const failing = askMainSession(
+    t.agentService,
+    { words: "Again" },
+    () => undefined
+  );
   await flush();
   const logged = spyOn(lifeLog, "log");
   t.fake.exit(t.fake.said[1]?.ref ?? "", false, { why: "rate_limit" });
@@ -267,10 +277,10 @@ const card = (question: string) => ({
 });
 
 const callRegisteredAgentTool = (id: string, name: string, args: unknown) =>
-  callDoorOf(t, id, name, args);
+  callAgentToolOf(t, id, name, args);
 
 test("presence registers nothing; a turn launching is never ended by the lost turns' sweep; a key with other words is refused", async () => {
-  expect(await keepMainSession(t.desk)).toBe(
+  expect(await keepMainSession(t.agentService)).toBe(
     "Life's main session opens on your first words."
   );
   expect(main()).toBeFalsy();
@@ -280,19 +290,23 @@ test("presence registers nothing; a turn launching is never ended by the lost tu
   // The sweep runs while the next ask reads its session's state, after its turn is written.
   const { state } = t.fake.runtime;
   t.fake.runtime.state = (async (ref: string) => {
-    await endLostTurns(t.desk);
+    await endLostTurns(t.agentService);
     return await state(ref);
   }) as typeof state;
   const next = askMainSession(
-    t.desk,
+    t.agentService,
     { key: "k2", words: "Again" },
     () => undefined
   );
   await flush();
   t.fake.runtime.state = state;
-  expect(openTurn(t.desk.db, main()?.id ?? "")?.ended_at).toBeNull();
+  expect(openTurn(t.agentService.db, main()?.id ?? "")?.ended_at).toBeNull();
   expect(
-    await askMainSession(t.desk, { key: "k2", words: "Other" }, () => undefined)
+    await askMainSession(
+      t.agentService,
+      { key: "k2", words: "Other" },
+      () => undefined
+    )
   ).toEqual({ kind: "error", what: "Not done: this key asked other words." });
   t.fake.hear(first.ref, { kind: "words", text: "Again, hi." });
   t.fake.exit(first.ref);
@@ -302,14 +316,19 @@ test("presence registers nothing; a turn launching is never ended by the lost tu
 test("presence of a stopped main session, or one whose runtime can't run, says why and keeps nothing", async () => {
   await asked("Hello", (r) => t.fake.hear(r, { kind: "words", text: "Hi." }));
   const id = main()?.id ?? "";
-  // Its runtime is gone from the desk.
-  t.desk.runtimes = {};
-  expect(await keepMainSession(t.desk)).toBe(MOVE_REASONS.blocked("pi"));
-  t.desk.runtimes = { pi: t.fake.runtime };
-  seeding(t.desk.db).run("update agent set status = 'stopped' where id = ?", [
-    id,
-  ]);
-  expect(await keepMainSession(t.desk)).toBe("Life's main session is stopped.");
+  // Its runtime is gone from the agent service.
+  t.agentService.runtimes = {};
+  expect(await keepMainSession(t.agentService)).toBe(
+    MOVE_REASONS.blocked("pi")
+  );
+  t.agentService.runtimes = { pi: t.fake.runtime };
+  seeding(t.agentService.db).run(
+    "update agent set status = 'stopped' where id = ?",
+    [id]
+  );
+  expect(await keepMainSession(t.agentService)).toBe(
+    "Life's main session is stopped."
+  );
   expect(t.fake.kept).toEqual([]);
 });
 
@@ -318,12 +337,16 @@ test("the main session with no session, its runtime unable to run, answers on pi
   const id = main()?.id ?? "";
   const claude = fakeRuntime();
   claude.blocked = "Test: claude can't run";
-  t.desk.runtimes.claude = claude.runtime;
-  seeding(t.desk.db).run(
+  t.agentService.runtimes.claude = claude.runtime;
+  seeding(t.agentService.db).run(
     "update agent set runtime = 'claude', session = null where id = ?",
     [id]
   );
-  const answer = askMainSession(t.desk, { words: "Again" }, () => undefined);
+  const answer = askMainSession(
+    t.agentService,
+    { words: "Again" },
+    () => undefined
+  );
   for (let i = 0; i < 20 && t.fake.said.length < 2; i += 1) {
     // biome-ignore lint/performance/noAwaitInLoops: a poll
     await flush();
@@ -333,9 +356,9 @@ test("the main session with no session, its runtime unable to run, answers on pi
   t.fake.exit(ref);
   expect(await answer).toEqual(reply("On pi."));
   expect(claude.said).toEqual([]);
-  expect(agentOf(t.desk.db, id)?.runtime).toBe("pi");
+  expect(agentOf(t.agentService.db, id)?.runtime).toBe("pi");
   expect(
-    t.desk.db
+    t.agentService.db
       .query("select from_runtime from runtime_fallback where agent_id = ?")
       .get(id)
   ).toEqual({ from_runtime: "claude" });
@@ -352,8 +375,8 @@ test("his word never re-points the main session: it takes no other subject", asy
       "asked in a chat",
       clock().getTime()
     );
-    await applyAgentChanges(t.desk);
-    return agentChangeOf(t.desk.db, id)?.error;
+    await applyAgentChanges(t.agentService);
+    return agentChangeOf(t.agentService.db, id)?.error;
   };
   const error = "the main agent takes no other subject";
   expect(
@@ -361,31 +384,31 @@ test("his word never re-points the main session: it takes no other subject", asy
   ).toBe(error);
 });
 
-test("on his words the main session acts through its door: each act's `said` must be his words of this ask; it tells an agent, stops one, asks a card as his and hands a complaint to the caretaker; never on itself; no other agent has its acts", async () => {
-  // The connector's waits read the desk's own store (`readAgentServiceStore`): this test's desk is it.
-  rmSync(dirname(DESK_STORE), { force: true, recursive: true });
+test("on his words the main session acts through its agent tool server: each act's `said` must be his words of this ask; it tells an agent, stops one, asks a card as his and hands a complaint to the caretaker; never on itself; no other agent has its acts", async () => {
+  // The connector's waits read the agent service's own store (`readAgentServiceStore`): this test's agent service is it.
+  rmSync(dirname(AGENT_SERVICE_STORE), { force: true, recursive: true });
   rmSync(LEDGER, { force: true });
-  t.desk.db = openAgentServiceStore();
-  const other = register(t.desk, {
+  t.agentService.db = openAgentServiceStore();
+  const other = register(t.agentService, {
     brief: "Test brief",
     folder: t.dir,
     runtime: "pi",
   });
   const own =
-    ownAssignmentOf(t.desk.db, other) ??
-    openAssignment(t.desk, other, { openedBy: "owner" });
+    ownAssignmentOf(t.agentService.db, other) ??
+    openAssignment(t.agentService, other, { openedBy: "owner" });
   const words =
     "Tell the test agent to book the dentist, then stop it. Ask me about Friday. The names keep coming out wrong.";
   const results: Record<string, string> = {};
   // Another asker's card, which his word may close (case parity-close-expired-cards).
-  const { id: stale } = await requestDecision("planner", card("Stale?"));
-  // The desk's tick, as often as the event loop turns, until the ask is answered.
+  const { id: stale } = await submitOwnerRequest("planner", card("Stale?"));
+  // The agent service's tick, as often as the event loop turns, until the ask is answered.
   const asking = new AbortController();
   const ticking = (async (): Promise<void> => {
     while (!asking.signal.aborted) {
       // biome-ignore lint/performance/noAwaitInLoops: one tick after the other
-      await applyAgentChanges(t.desk);
-      receiveComplaints(t.desk);
+      await applyAgentChanges(t.agentService);
+      receiveComplaints(t.agentService);
       await flush();
     }
   })();
@@ -468,13 +491,13 @@ test("on his words the main session acts through its door: each act's `said` mus
     "withdrawn"
   );
   expect(results.change_registered_agent).toContain('\\"state\\":\\"done\\"');
-  expect(agentOf(t.desk.db, other)?.status).toBe("stopped");
+  expect(agentOf(t.agentService.db, other)?.status).toBe("stopped");
   // His words reach the agent through the spoken-ask intake, as he said them, on its own assignment, never by meaning.
   const told = readLedger().find((a) => a.after.to === own);
   expect(told?.instruction?.quote).toBe("book the dentist");
-  await receiveSpokenAndForwardedOwnerAsks(t.desk);
+  await receiveSpokenAndForwardedOwnerAsks(t.agentService);
   expect(
-    readForwardedOwnerAsk(t.desk, { id: own }, told?.id ?? "")
+    readForwardedOwnerAsk(t.agentService, { id: own }, told?.id ?? "")
   ).toMatchObject({
     at: told?.instruction?.at ?? "",
     words: "book the dentist",
@@ -482,18 +505,18 @@ test("on his words the main session acts through its door: each act's `said` mus
   // Regression case `told-ask-carries-screen`: his "it" was what his screen showed, which the agent never saw.
   const screen = { open: "unit_test_mail", title: "A made-up valuation mail" };
   const entry = Number(
-    readForwardedOwnerAsk(t.desk, { id: own }, told?.id ?? "").entry
+    readForwardedOwnerAsk(t.agentService, { id: own }, told?.id ?? "").entry
   );
-  seeding(t.desk.db).run("update thread_entry set screen = ? where id = ?", [
-    JSON.stringify(screen),
-    entry,
-  ]);
-  seeding(t.desk.db).run("update thread_entry set screen = ? where id != ?", [
-    JSON.stringify({ open: "unit_other" }),
-    entry,
-  ]);
+  seeding(t.agentService.db).run(
+    "update thread_entry set screen = ? where id = ?",
+    [JSON.stringify(screen), entry]
+  );
+  seeding(t.agentService.db).run(
+    "update thread_entry set screen = ? where id != ?",
+    [JSON.stringify({ open: "unit_other" }), entry]
+  );
   expect(
-    readForwardedOwnerAsk(t.desk, { id: own }, told?.id ?? "")
+    readForwardedOwnerAsk(t.agentService, { id: own }, told?.id ?? "")
   ).toMatchObject({
     screen,
   });
@@ -501,7 +524,7 @@ test("on his words the main session acts through its door: each act's `said` mus
   expect(agentQuestionsNow().find((d) => d.question === "Friday?")?.asker).toBe(
     OWNER_ASKER
   );
-  // The complaint is answered at once, recorded for the desk to hand the caretaker, on his words alone: no card.
+  // The complaint is answered at once, recorded for the agent service to hand the caretaker, on his words alone: no card.
   expect(results.report_life_problem).toContain('\\"reached\\":\\"desk\\"');
   const complaint = readLedger().find(isComplaint);
   expect(complaint?.instruction?.quote).toBe("The names keep coming out wrong");
@@ -521,30 +544,30 @@ test("on his words the main session acts through its door: each act's `said` mus
       ],
     })
   );
-  // No other agent has its acts: the caretaker, active once the desk's tick received his complaint, is refused them.
-  await receiveComplaints(t.desk);
-  const caretaker = agentInRole(t.desk.db, "caretaker")?.id ?? "";
+  // No other agent has its acts: the caretaker, active once the agent service's tick received his complaint, is refused them.
+  await receiveComplaints(t.agentService);
+  const caretaker = agentInRole(t.agentService.db, "caretaker")?.id ?? "";
   expect(
     await callRegisteredAgentTool(caretaker, "forward_owner_ask_to_agent", {
       agent: other,
       said: "x",
     })
   ).toContain("Tool forward_owner_ask_to_agent not found");
-  rmSync(dirname(DESK_STORE), { force: true, recursive: true });
+  rmSync(dirname(AGENT_SERVICE_STORE), { force: true, recursive: true });
 }, 30_000);
 
 test("an answer carries its turn's acts: an agent told (handed work, Life's eyes on his words), a card asked as his, a matter marked", async () => {
-  const other = register(t.desk, {
+  const other = register(t.agentService, {
     brief: "Test dentist agent",
     folder: t.dir,
     runtime: "pi",
   });
-  if (!ownAssignmentOf(t.desk.db, other)) {
-    openAssignment(t.desk, other, { openedBy: "owner" });
+  if (!ownAssignmentOf(t.agentService.db, other)) {
+    openAssignment(t.agentService, other, { openedBy: "owner" });
   }
   const told = await asked(
     "Tell the dentist agent to move my appointment",
-    playDoor("forward_owner_ask_to_agent", {
+    simulateAgentToolServer("forward_owner_ask_to_agent", {
       agent: other,
       said: "move my appointment",
     })
@@ -561,12 +584,12 @@ test("an answer carries its turn's acts: an agent told (handed work, Life's eyes
     })
   );
   expect(told.lines).toContainEqual({ kind: "reaction", with: "👀" });
-  expect(t.desk.db.query("select kind from handed_work").all()).toEqual([
-    { kind: "other" },
-  ]);
+  expect(t.agentService.db.query("select kind from handed_work").all()).toEqual(
+    [{ kind: "other" }]
+  );
   const carded = await asked(
     "Ask me later about the dentist bill",
-    playDoor("submit_request_for_owner", {
+    simulateAgentToolServer("submit_request_for_owner", {
       ...card("The dentist bill?"),
       said: "Ask me later about the dentist bill",
     })
@@ -605,7 +628,7 @@ test("an answer carries its turn's acts: an agent told (handed work, Life's eyes
   try {
     const marked = await asked(
       "Mark the boiler as done",
-      playDoor("correct_memory", {
+      simulateAgentToolServer("correct_memory", {
         correction: {
           kind: "outdated",
           matter: matter.id,
@@ -623,13 +646,16 @@ test("an answer carries its turn's acts: an agent told (handed work, Life's eyes
 
 // life#1103: an agent holding several matters gets his words on the one he means.
 test("`forward_owner_ask_to_agent` on an assignment the agent holds open puts his words there; one it does not hold is refused", async () => {
-  const other = register(t.desk, {
+  const other = register(t.agentService, {
     brief: "Test agent of two matters",
     folder: t.dir,
     runtime: "pi",
   });
-  openAssignment(t.desk, other, { matter: "obs_test_one", openedBy: "owner" });
-  const second = openAssignment(t.desk, other, {
+  openAssignment(t.agentService, other, {
+    matter: "obs_test_one",
+    openedBy: "owner",
+  });
+  const second = openAssignment(t.agentService, other, {
     matter: "obs_test_two",
     openedBy: "owner",
   });
@@ -653,7 +679,7 @@ test("`forward_owner_ask_to_agent` on an assignment the agent holds open puts hi
         await callRegisteredAgentTool(id, "forward_owner_ask_to_agent", {
           agent: other,
           said: "call the first test garage",
-          to: ownAssignmentOf(t.desk.db, other),
+          to: ownAssignmentOf(t.agentService.db, other),
         }),
         await callRegisteredAgentTool(id, "forward_owner_ask_to_agent", {
           agent: other,
@@ -733,13 +759,13 @@ test("Ask Life has everything (his rulings of 22 Nov 2026): his to-do list, an a
   );
   expect(results.dir).toContain("unknown area nowhere");
   // No other agent has them.
-  const other = register(t.desk, {
+  const other = register(t.agentService, {
     brief: "Test brief",
     folder: t.dir,
     runtime: "pi",
   });
-  if (!ownAssignmentOf(t.desk.db, other)) {
-    openAssignment(t.desk, other, { openedBy: "owner" });
+  if (!ownAssignmentOf(t.agentService.db, other)) {
+    openAssignment(t.agentService, other, { openedBy: "owner" });
   }
   expect(
     await callRegisteredAgentTool(other, "save_owner_words_to_memory", {

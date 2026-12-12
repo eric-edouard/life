@@ -20,10 +20,10 @@ import { requested } from "../acts/change-todo-item";
 import type { ProgressStep, ToolCall } from "../connector/tool-call";
 import { ask } from "../owner-requests/asks";
 
-// His word about a registered agent, from a chat (`change_registered_agent`): one ask of the desk (`AGENT_SERVICE_ID`) in
-// the ledger, with the change it names (`after.agentChange`). The connector starts nothing: the desk applies it within a
+// His word about a registered agent, from a chat (`change_registered_agent`): one ask of the agent service (`AGENT_SERVICE_ID`) in
+// the ledger, with the change it names (`after.agentChange`). The connector starts nothing: the agent service applies it within a
 // tick (`agent-service/moves/agent-changes.ts`), and this waits a few seconds for what it did. Only Life-side facts are checked here
-// (his subject's matter); which agent, its status, the runtime and the folder are the desk's.
+// (his subject's matter); which agent, its status, the runtime and the folder are the agent service's.
 
 /** What the connector takes: the change, with a matter named by any of its ids (`step`), and his words. */
 export const RegisteredAgentChange = AgentChange.omit({
@@ -37,19 +37,19 @@ export const RegisteredAgentChange = AgentChange.omit({
     "The agent (agt_…), all but start; with hand_over and a `step`, the agent the matter moves to; with start and a `step`, his explicit pick of registered agent"
   ),
   effort: AgentChange.shape.effort.describe(
-    "Its effort, when its runtime takes one (start, change_model); none: the desk's default"
+    "Its effort, when its runtime takes one (start, change_model); none: the agent service's default"
   ),
   folder: AgentChange.shape.folder.describe(
     "Where its sessions start, an absolute folder (start); none: a folder of its own"
   ),
   model: AgentChange.shape.model.describe(
-    "Its model (start, change_model); none: the desk's default for its runtime"
+    "Its model (start, change_model); none: the agent service's default for its runtime"
   ),
   name: AgentChange.shape.name.describe(
     'Its name, his to set (start, rename): its sessions are titled "Agent: <name>"'
   ),
   runtime: AgentChange.shape.runtime.describe(
-    "claude, codex or pi; none: the desk's default"
+    "claude, codex or pi; none: the agent service's default"
   ),
   said: z
     .string()
@@ -64,7 +64,7 @@ export const RegisteredAgentChange = AgentChange.omit({
 });
 export type RegisteredAgentChange = z.infer<typeof RegisteredAgentChange>;
 
-/** How long the connector waits for the desk to apply his word (a start: its three stages): past it, `unconfirmed`. A tick is 5 s and may sit inside a 30 s message poll, so 15 s shows healthy starts unconfirmed. */
+/** How long the connector waits for the agent service to apply his word (a start: its three stages): past it, `unconfirmed`. A tick is 5 s and may sit inside a 30 s message poll, so 15 s shows healthy starts unconfirmed. */
 export const WAIT_MS = 20_000;
 const POLL_MS = 500;
 
@@ -99,14 +99,14 @@ async function withSubject({
   return change;
 }
 
-/** What the connector reports for a start, in order: the desk's three facts. */
+/** What the connector reports for a start, in order: the agent service's three facts. */
 export const START_STAGES = [
   "desk_accepted",
   "session_open",
   "turn_begun",
 ] as const satisfies readonly ProgressStep[];
 
-/** The start's stages as the desk's store has written them so far (`readStartFacts`): each with its time and detail. */
+/** The start's stages as the agent service's store has written them so far (`readStartFacts`): each with its time and detail. */
 function stagesOf(s: ReturnType<typeof readStartFacts>) {
   const { change, session, turn } = s;
   return [
@@ -133,7 +133,7 @@ function stagesOf(s: ReturnType<typeof readStartFacts>) {
   ];
 }
 
-/** Why a start did not happen, from what the desk wrote: its refusal, or the agent it ended before its first turn began. */
+/** Why a start did not happen, from what the agent service wrote: its refusal, or the agent it ended before its first turn began. */
 function startFailure(s: ReturnType<typeof readStartFacts>) {
   if (s.change?.error) {
     return s.change.error;
@@ -165,7 +165,8 @@ function startResult(
     failed: isStarted
       ? null
       : {
-          reason: reason ?? `no answer from the desk in ${limitMs / 1000} s`,
+          reason:
+            reason ?? `no answer from the agent service in ${limitMs / 1000} s`,
           stage: START_STAGES[stages.length] ?? START_STAGES[2],
         },
     model: s?.agent ? modelOf(s.agent).model : (change.model ?? null),
@@ -218,12 +219,12 @@ async function waitForStart(
     ) {
       return startResult(s, isSubjectHeld, stages, line.id, change, limitMs);
     }
-    // biome-ignore lint/performance/noAwaitInLoops: polls the desk's facts
+    // biome-ignore lint/performance/noAwaitInLoops: polls the agent service's facts
     await Bun.sleep(POLL_MS);
   }
 }
 
-/** Any other action: done when the desk applied it, refused with its reason (a throw), or not yet. */
+/** Any other action: done when the agent service applied it, refused with its reason (a throw), or not yet. */
 async function waitForChange(
   line: { id: string },
   change: AgentChange,
@@ -245,7 +246,7 @@ async function waitForChange(
         state: "done",
       };
     }
-    // biome-ignore lint/performance/noAwaitInLoops: polls the desk's answer
+    // biome-ignore lint/performance/noAwaitInLoops: polls the agent service's answer
     await Bun.sleep(POLL_MS);
   }
   return {
@@ -262,7 +263,7 @@ export type AgentChangeSource =
   | { ref: string; via: "ask-life" };
 
 /**
- * Records his word as an ask of the desk, then reports what the desk did with it (JSON): a start's stages, each as its
+ * Records his word as an ask of the agent service, then reports what the agent service did with it (JSON): a start's stages, each as its
  * fact is written (`report`), then `started`, `not_started` or `unconfirmed`; another change `done`, `unconfirmed`, or
  * refused (a throw). On a matter, his words reach the agent verbatim as `said` (its brief), never saved as the matter's
  * goal. Each call is a new ask: a repeated start for a matter its agent already holds answers with that agent.

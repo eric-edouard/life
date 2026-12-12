@@ -8,20 +8,20 @@ import { needsShownOf } from "../asks/needs";
 import { sourceOf } from "../units/sources";
 import type { HisMail } from "./draft-ask";
 import { readHisMailTo } from "./draft-ask";
-import { readDecisionSelfCheck } from "./owner-request-pages";
+import { readRequestSelfCheck } from "./owner-request-pages";
 import { planRoleOf } from "./owner-request-problems";
 import type { Ask, DONE_SEEN_BY, Option } from "./request-submission";
 import { doneSeenByOf } from "./submitted-request-events";
 
-// The decision preview: a decision as his phone shows it, in text, handed to the asking agent before it is asked (any
-// agent's `submit_request_for_owner`, at the door or the connector, his word of 22 Nov 2026: put yourself in his shoes, then ask
+// The request preview: a request as his phone shows it, in text, handed to the asking agent before it is asked (any
+// agent's `submit_request_for_owner`, through the agent tool server or the connector, his word of 22 Nov 2026: put yourself in his shoes, then ask
 // whether that is the lightest way to put it) and returned as `shown` on his own card. It mirrors the iOS app in its order
-// and words (the push, `DecisionNotification.swift`; the card, `AskFullScreenView.swift`, `DraftBlock.swift` and its body,
+// and words (the push, `OwnerRequestNotification.swift`; the card, `AskFullScreenView.swift`, `DraftBlock.swift` and its body,
 // `CardBody.swift` over `CardWords.swift` and `Payment.swift`) without clipping, so the asker reads every word and knows
-// which buttons are hidden or replaced on his phone. `scripts/gates/decision-preview-parity.test.ts` keeps this aligned with Swift.
+// which buttons are hidden or replaced on his phone. `scripts/gates/owner-request-preview-parity.test.ts` keeps this aligned with Swift.
 
-/** The card's preview, refused in place of its ask until the asker repeats it with `digest` (`askCard`). */
-export class DecisionPreview extends Error {
+/** The preview returned before submission. The caller must repeat the request with its digest. */
+export class OwnerRequestPreview extends Error {
   readonly preview: string;
   readonly digest: string;
   constructor(preview: string, digest: string) {
@@ -34,14 +34,14 @@ export class DecisionPreview extends Error {
 /** An agent's card as its asker reads the answer: asked, or its preview (nothing asked) and the digest to repeat it with. */
 export const askedOrPreviewOf = <T>(asking: Promise<T>) =>
   asking.catch((e) => {
-    if (e instanceof DecisionPreview) {
+    if (e instanceof OwnerRequestPreview) {
       return { asked: false as const, preview: e.preview, previewed: e.digest };
     }
     throw e;
   });
 
 /** The digest of a checked card and its draft as Life resolved it (its chat's last messages included), with his own mail to them (`readHisMailTo`). */
-export const decisionDigestOf = (
+export const requestDigestOf = (
   ask: z.infer<typeof Ask>,
   draft: StoredDraft | undefined,
   hisMail: readonly HisMail[] = []
@@ -52,9 +52,9 @@ export const decisionDigestOf = (
     12
   );
 
-/** Put-off option labels hidden on the phone in favor of its built-in Later button (`Decision.swift:isPutOff`). */
+/** Put-off option labels hidden on the phone in favor of its built-in Later button (`RequestForOwner.swift:isPutOff`). */
 const HIDDEN_PUTOFF_LABELS = new Set(["Later", "Not now", "Not yet"]);
-/** Put-off option ids hidden on the phone in favor of its built-in Later button (`Decision.swift:isPutOff`). */
+/** Put-off option ids hidden on the phone in favor of its built-in Later button (`RequestForOwner.swift:isPutOff`). */
 const HIDDEN_PUTOFF_IDS = new Set(["wait", "not-now"]);
 
 /** Why the phone hides `option` when the card opens, or undefined if it is drawn (`AskLook.shows`, `AskFullScreenView.answers`). */
@@ -170,7 +170,7 @@ const channelNameOf = (channel: string) => {
   return channel.charAt(0).toUpperCase() + channel.slice(1);
 };
 
-/** The push's limit for a question, cut at a word with "…" (`DecisionNotification.bodyLimit`, `clipped`). */
+/** The push's limit for a question, cut at a word with "…" (`OwnerRequestNotification.bodyLimit`, `clipped`). */
 const PUSH_BODY_MAX = 110;
 const NEWLINES = /\r?\n/;
 const clippedOf = (text: string, max: number) => {
@@ -183,7 +183,7 @@ const clippedOf = (text: string, max: number) => {
   return `${(cut > 0 ? sliceWellFormedOf(head, cut) : head).trim()}…`;
 };
 
-/** The push's words under its title: a draft's recipient, network and words, its files and reaction; else the question, clipped (`DecisionNotification.drafted`). */
+/** The push's words under its title: a draft's recipient, network and words, its files and reaction; else the question, clipped (`OwnerRequestNotification.drafted`). */
 const pushBodyOf = (ask: z.infer<typeof Ask>, d: StoredDraft | undefined) =>
   d
     ? [
@@ -233,7 +233,7 @@ function needLinesOf(ask: z.infer<typeof Ask>) {
   ].map((n) => n.line);
 }
 
-/** `context`'s paragraphs beyond what the card already says (`Decision.contextBeyond`). */
+/** `context`'s paragraphs beyond what the card already says (`RequestForOwner.contextBeyond`). */
 const contextBeyondOf = (context: string, shown: string[]) => {
   const plain = (t: string) => t.trim().toLowerCase();
   const said = new Set(shown.map(plain));
@@ -245,7 +245,7 @@ const contextBeyondOf = (context: string, shown: string[]) => {
 };
 
 /** The card as his phone renders it, in text, in its order (pure when `doneSeenBy` is supplied). */
-export function decisionShownOf(
+export function requestShownOf(
   ask: z.infer<typeof Ask>,
   draft: StoredDraft | undefined,
   doneSeenBy: (typeof DONE_SEEN_BY)[number] = doneSeenByOf(ask)
@@ -286,13 +286,13 @@ export function previewOrShown(
   now: Date
 ) {
   if (seen === undefined) {
-    return { shown: decisionShownOf(ask, draft) };
+    return { shown: requestShownOf(ask, draft) };
   }
   const hisMail = readHisMailTo(ask.draft, now);
-  const digest = decisionDigestOf(ask, draft, hisMail);
+  const digest = requestDigestOf(ask, draft, hisMail);
   if (digest !== seen) {
-    throw new DecisionPreview(
-      readDecisionPreview(ask, draft, digest, hisMail),
+    throw new OwnerRequestPreview(
+      readOwnerRequestPreview(ask, draft, digest, hisMail),
       digest
     );
   }
@@ -300,7 +300,7 @@ export function previewOrShown(
 }
 
 /** The card in text, in his app's order, then the self-check and how to ask it. */
-export function readDecisionPreview(
+export function readOwnerRequestPreview(
   ask: z.infer<typeof Ask>,
   draft: StoredDraft | undefined,
   digest: string,
@@ -310,8 +310,8 @@ export function readDecisionPreview(
   return [
     ...hisMailLinesOf(hisMail),
     "Here is the card as he will see it. Nothing is asked yet.",
-    decisionShownOf(ask, draft, doneSeenBy),
-    readDecisionSelfCheck(),
+    requestShownOf(ask, draft, doneSeenBy),
+    readRequestSelfCheck(),
     `Ask it as it is: call \`submit_request_for_owner\` again with the same card and \`previewed: "${digest}"\`. Better put another way: change it and call again, and you see it again.`,
   ].join("\n");
 }

@@ -109,7 +109,7 @@ async function placeSignal(now: Date): Promise<Signal | null> {
     : null;
 }
 
-/** When he last asked Life from his phone (the newest thread entry), if within `APP_OPEN_WITHIN` of `now`; the desk off or unread, none. */
+/** When he last asked Life from his phone (the newest thread entry), if within `APP_OPEN_WITHIN` of `now`; the agent service off or unread, none. */
 function appOpenSinceOf(now = clock()) {
   const read = readAgentServiceStore(latestAskedAtOf, null);
   const at = read.state === "ok" ? read.value : null;

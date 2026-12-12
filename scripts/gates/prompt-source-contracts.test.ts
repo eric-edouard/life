@@ -37,7 +37,7 @@ const SCANNED = [
 const SOURCE = [".ts", ".tsx"];
 
 /**
- * Tool descriptions: the files that define a tool (the connector's `host/http/tools/`, the door's `agent-service/registered-agent-tools/`,
+ * Tool descriptions: the files that define a tool (the connector's `host/http/tools/`, the agent tool server's `agent-service/registered-agent-tools/`,
  * `mcp-tool.ts`) may hold long prose that talks to its reader, exactly this many each, so none grows back. They stay
  * short (each tool's whole answer is its `ask/` page).
  */
@@ -286,7 +286,8 @@ test("Q4 changes only approved owner references, retaining the frozen moved-text
     expect(fixture.frozen[`${stage}.v1.md`]).toBe(sha256Hex(old));
     const v2 = approvedOwnerText(old);
     const frozen = fixture.frozen[`${stage}.v2.md`];
-    const current = `${stage}.v${frozen ? 3 : 2}`;
+    const current =
+      stage === "ask-pages" ? "ask-pages.v4" : `${stage}.v${frozen ? 3 : 2}`;
     const next = readFileSync(
       join(LIFE_CODE_DIR, "prompts", `${current}.md`),
       "utf8"
@@ -300,6 +301,7 @@ test("Q4 changes only approved owner references, retaining the frozen moved-text
           .replaceAll("request_decision", "submit_request_for_owner")
           .replace("A tool's whole answer:", "Full help:")
           .replace("What runs:", "Running:")
+          .replace("Mark as done", "Mark step done")
       : v2;
     expect([stage, next]).toEqual([stage, expected]);
     const rendered = briefText(current, [], {

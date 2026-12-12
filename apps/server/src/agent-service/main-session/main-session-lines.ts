@@ -22,10 +22,10 @@ import type { AgentService } from "../store/agent-service-writes";
 // code from the tool and its arguments, and each block once it passed its checks.
 
 /**
- * The asks an `items` block may name: those his phone draws, the open asks `readThread` holds (its items and its
+ * The requests an `items` block may name: those his phone draws, the open requests for the owner `readThread` holds (its items and its
  * opening's), but one his Later holds. Any other ref must be a matter (philosophy.md "Items and asks").
  */
-async function readDrawnAsks() {
+async function readVisibleRequestsForOwner() {
   const t = await readThread();
   const held = "items" in t ? [...t.items, ...(t.opening?.asks ?? [])] : [];
   return new Set(
@@ -123,18 +123,18 @@ async function readBlockCheck(
     keys.add(offer.key);
   }
   const all = blockRefsOf(b);
-  // An `items` ref is an ask his phone draws (`readDrawnAsks`), by the ref `read_pending_owner_requests` gives it, or a matter (never
+  // An `items` ref is a request his phone draws (`readVisibleRequestsForOwner`), by the ref `read_pending_owner_requests` gives it, or a matter (never
   // its thread: his phone draws no row for one). The thread is read only when a ref is no matter.
   const isOther = (r: string) => {
     const ref = parseRef(r);
     return "error" in ref || ref.kind !== "matter" || Boolean(ref.thread);
   };
-  const asks =
+  const requests =
     b.kind === "items" && all.some(isOther)
-      ? await readDrawnAsks()
+      ? await readVisibleRequestsForOwner()
       : new Set<string>();
   const isBad = async (r: string) => {
-    if (asks.has(r)) {
+    if (requests.has(r)) {
       return false;
     }
     const ref = parseRef(r);
@@ -215,7 +215,10 @@ const STEPS = new Map<
       typeof a.name === "string" ? a.name : "your people",
     ],
   ],
-  ["submit_request_for_owner", (): [string, string] => ["Preparing", "an ask"]],
+  [
+    "submit_request_for_owner",
+    (): [string, string] => ["Preparing", "a request for you"],
+  ],
   // Never its query: it may hold an address or a number.
   ["search", (): [string, string] => ["Searching", "your life"]],
   [
@@ -248,7 +251,7 @@ const LIFE_REACTION = /^\s*(👍)\s*/u;
  * done) is Life's reaction to his words, never words; 👀 is code's alone (`eyesOn`, work handed on).
  */
 export function hearAnswer(
-  desk: AgentService,
+  agentService: AgentService,
   entry: number,
   catalog: number | undefined,
   sayLine: (l: MainSessionLine) => void,
@@ -292,7 +295,13 @@ export function hearAnswer(
   const splitter = blockSplitter({
     block: (f, isOpen) =>
       inOrder(async (g) => {
-        const c = await checkedBlockOf(desk.db, f, isOpen, catalog, reads);
+        const c = await checkedBlockOf(
+          agentService.db,
+          f,
+          isOpen,
+          catalog,
+          reads
+        );
         if (g !== generation) {
           return;
         }

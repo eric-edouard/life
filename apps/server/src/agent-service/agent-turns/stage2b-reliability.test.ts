@@ -14,9 +14,9 @@ import { AGENT_SERVICE_ID } from "../../core/life-names";
 import { setSettings } from "../../core/settings";
 import {
   DECISION_ANSWERED,
-  decisionAnswerEventIdOf,
-  decisionCursorOf,
-  pollDecisions,
+  ownerRequestCursorOf,
+  pollOwnerRequests,
+  requestAnswerEventIdOf,
 } from "../../events/events";
 import { ENDS_WORK } from "../../host/http/tools/shared-write";
 import {
@@ -33,13 +33,20 @@ import { askMainSession } from "../main-session/main-session";
 import { tellAgent } from "../main-session/main-session-handed-work";
 import { askLifeRefOf } from "../main-session/main-session-turn-state";
 import { pollAnswers } from "../owner-requests/answer-poll";
-import { askDecision } from "../owner-requests/owner-request-asks";
+import { submitAgentRequest } from "../owner-requests/owner-request-asks";
 import { spendingStopInTurn } from "../owner-requests/spending-stop";
 import { refusalOf } from "../registered-agent-tools/turn-refusal";
 import type { Connection } from "../runtimes/session-runtime";
 import { sessionRuntime } from "../runtimes/session-runtime";
 import { openAgentServiceStore } from "../store/agent-service-writes";
-import { advance, flush, on, seeding, setup } from "../test-support/test-desk";
+import {
+  advance,
+  flush,
+  on,
+  seeding,
+  setup,
+  setupWorker,
+} from "../test-support/test-agent-service";
 import { wakeDue } from "../wakes/wake-due";
 import {
   endLostTurns,
@@ -74,25 +81,25 @@ const spendingCardInput = (title = "Test bakery spending stop") => ({
 
 test("durable askLifeRefOf keys handoffs by durable ask key rather than numeric turn, and Ask Life retries never duplicate handoffs", async () => {
   const t = setup();
-  t.desk.runtimes = { pi: t.fake.runtime };
+  t.agentService.runtimes = { pi: t.fake.runtime };
   setSettings({ desk: { runtimes: {} } });
-  const worker = register(t.desk, {
+  const worker = register(t.agentService, {
     brief: "Test worker for bakery quotes",
     runtime: "pi",
   });
   const ask1 = askMainSession(
-    t.desk,
+    t.agentService,
     { key: "ask-durable-1", words: "Ask the worker to check bakery hours" },
     () => undefined
   );
   await flush();
-  const mainId = t.desk.db
+  const mainId = t.agentService.db
     .query<{ id: string }, []>("select id from agent where role = 'main'")
     .get()?.id;
-  const turn1 = openTurn(t.desk.db, mainId ?? "")?.id;
+  const turn1 = openTurn(t.agentService.db, mainId ?? "")?.id;
   expect(turn1).toBeNumber();
 
-  const refA = askLifeRefOf(t.desk, turn1, "tell_agent", {
+  const refA = askLifeRefOf(t.agentService, turn1, "tell_agent", {
     agent: worker,
     words: "check bakery hours",
   });
@@ -100,13 +107,13 @@ test("durable askLifeRefOf keys handoffs by durable ask key rather than numeric 
   expect(refA).not.toContain(`:${turn1}:`);
 
   const told1 = await tellAgent(
-    t.desk,
+    t.agentService,
     worker,
     "Ask the worker to check bakery hours",
     turn1
   );
   const told2 = await tellAgent(
-    t.desk,
+    t.agentService,
     worker,
     "Ask the worker to check bakery hours",
     turn1
@@ -116,17 +123,18 @@ test("durable askLifeRefOf keys handoffs by durable ask key rather than numeric 
   );
 
   // Even if a second numeric turn ID is linked to the same thread_entry / ask_key, the ref is identical.
-  const refAfter = askLifeRefOf(t.desk, (turn1 ?? 0) + 99, "tell_agent", {
+  const laterTurn = (turn1 ?? 0) + 99;
+  const refAfter = askLifeRefOf(t.agentService, laterTurn, "tell_agent", {
     agent: worker,
     words: "check bakery hours",
   });
   expect(refAfter).toContain(`turn:${(turn1 ?? 0) + 99}`);
-  seeding(t.desk.db).run(
+  seeding(t.agentService.db).run(
     "update thread_entry set turn_id = ? where ask_key = ?",
     [(turn1 ?? 0) + 99, "ask-durable-1"]
   );
   expect(
-    askLifeRefOf(t.desk, (turn1 ?? 0) + 99, "tell_agent", {
+    askLifeRefOf(t.agentService, (turn1 ?? 0) + 99, "tell_agent", {
       agent: worker,
       words: "check bakery hours",
     })
@@ -140,7 +148,7 @@ test("durable askLifeRefOf keys handoffs by durable ask key rather than numeric 
     kind: "reply",
     text: "Handed to the worker.",
   });
-  const restarted = { ...t.desk, db: openAgentServiceStore(t.path) };
+  const restarted = { ...t.agentService, db: openAgentServiceStore(t.path) };
   expect(
     await askMainSession(
       restarted,
@@ -152,20 +160,23 @@ test("durable askLifeRefOf keys handoffs by durable ask key rather than numeric 
 });
 
 test("durable turn-input membership settles exact handed events after restart while leaving late events untouched", async () => {
-  const { desk, path } = setup();
-  const agent = register(desk, { brief: "Test brief", runtime: "fake" });
-  const a = agentOf(desk.db, agent);
-  const s = currentAssignmentOf(desk.db, agent);
+  const { agentService, path } = setup();
+  const agent = register(agentService, {
+    brief: "Test brief",
+    runtime: "fake",
+  });
+  const a = agentOf(agentService.db, agent);
+  const s = currentAssignmentOf(agentService.db, agent);
   if (!(a && s)) {
     throw new Error("Test: missing agent or assignment");
   }
   const nowIso = clock().toISOString();
-  seeding(desk.db).run(
+  seeding(agentService.db).run(
     "insert into event (assignment_id, event_id, name, payload, received_at) values (?, 'evt_handed', 'message.received', '{}', ?)",
     [s.id, nowIso]
   );
-  const selected = selectQueuedEvents(desk.db, s.id);
-  const turn = claimAgentTurn(desk.db, {
+  const selected = selectQueuedEvents(agentService.db, s.id);
+  const turn = claimAgentTurn(agentService.db, {
     agent: a,
     assignmentId: s.id,
     cause: "event",
@@ -174,19 +185,19 @@ test("durable turn-input membership settles exact handed events after restart wh
   if (turn === null) {
     throw new Error("Test: claim failed");
   }
-  expect(markTurnBegun(desk.db, turn)).toBe(true);
+  expect(markTurnBegun(agentService.db, turn)).toBe(true);
   // Late event arrives after turn began.
-  seeding(desk.db).run(
+  seeding(agentService.db).run(
     "insert into event (assignment_id, event_id, name, payload, received_at) values (?, 'evt_late', 'message.received', '{}', ?)",
     [s.id, nowIso]
   );
   // Agent sets wait, then helper restarts before watchTurnRun settles.
-  await setWait(desk, s, {
+  await setWait(agentService, s, {
     events: [],
     reason: "waiting",
     until: new Date(clock().getTime() + HOUR).toISOString(),
   });
-  const restarted = { ...desk, db: openAgentServiceStore(path) };
+  const restarted = { ...agentService, db: openAgentServiceStore(path) };
   await endLostTurns(restarted);
   expect(turnOf(restarted.db, turn)?.outcome).toBe("waited");
   const rows = restarted.db
@@ -230,20 +241,23 @@ test("durable turn-input membership settles exact handed events after restart wh
 });
 
 test("versioned card re-answers: Undo + re-answer before the tick delivers both same-option and different-option re-answers behind the public event ID", async () => {
-  const { desk } = setup();
-  const agent = register(desk, { brief: "Test brief", runtime: "fake" });
-  const s = on(desk, agent);
+  const { agent, agentService } = setupWorker();
+  const s = on(agentService, agent);
   const start = clock();
-  const card = await askDecision(desk, s, spendingCardInput("Pick a bakery"));
+  const card = await submitAgentRequest(
+    agentService,
+    s,
+    spendingCardInput("Pick a bakery")
+  );
   // Prime the decision cursor before the first answer.
-  pollAnswers(desk);
+  pollAnswers(agentService);
 
   // Answer v0 ("keep"), then pollAnswers queues dec_...answered.
   advance(1000);
   await answerSubmittedRequest(card.id, ["keep_going"]);
   advance(1000);
-  pollAnswers(desk);
-  const v0Row = desk.db
+  pollAnswers(agentService);
+  const v0Row = agentService.db
     .query<{ event_id: string; payload: string }, [string]>(
       "select event_id, payload from event where assignment_id = ? and name = 'decision.answered'"
     )
@@ -260,20 +274,20 @@ test("versioned card re-answers: Undo + re-answer before the tick delivers both 
   if (!d1) {
     throw new Error("Test: missing card");
   }
-  expect(decisionAnswerEventIdOf(d1)).toBe(`${card.id}.answered#v1`);
-  // Public MCP pollDecisions still exposes `${card.id}.answered`.
-  const pub = pollDecisions(
+  expect(requestAnswerEventIdOf(d1)).toBe(`${card.id}.answered#v1`);
+  // Public MCP pollOwnerRequests still exposes `${card.id}.answered`.
+  const pub = pollOwnerRequests(
     DECISION_ANSWERED,
-    decisionCursorOf(start),
+    ownerRequestCursorOf(start),
     AGENT_SERVICE_ID
   );
   expect(pub.events.find((e) => e.data.id === card.id)?.eventId).toBe(
     `${card.id}.answered`
   );
 
-  await stopWithdrawn(desk);
-  pollAnswers(desk);
-  const v1Rows = desk.db
+  await stopWithdrawn(agentService);
+  pollAnswers(agentService);
+  const v1Rows = agentService.db
     .query<{ event_id: string; payload: string }, [string]>(
       "select event_id, payload from event where assignment_id = ? and name = 'decision.answered'"
     )
@@ -282,9 +296,9 @@ test("versioned card re-answers: Undo + re-answer before the tick delivers both 
   expect(JSON.parse(v1Rows[0]?.payload ?? "{}").answer.note).toBe(
     "updated note"
   );
-  expect(eventHeard(desk.db, s.id, decisionAnswerEventIdOf(d1)).told).toBe(
-    "queued"
-  );
+  expect(
+    eventHeard(agentService.db, s.id, requestAnswerEventIdOf(d1)).told
+  ).toBe("queued");
 
   // Undo AND re-answer with a DIFFERENT option ("stop") BEFORE the next tick.
   advance(1000);
@@ -292,9 +306,9 @@ test("versioned card re-answers: Undo + re-answer before the tick delivers both 
   advance(1000);
   await answerSubmittedRequest(card.id, ["stop_here"]);
   advance(1000);
-  await stopWithdrawn(desk);
-  pollAnswers(desk);
-  const v2Rows = desk.db
+  await stopWithdrawn(agentService);
+  pollAnswers(agentService);
+  const v2Rows = agentService.db
     .query<{ event_id: string; payload: string }, [string]>(
       "select event_id, payload from event where assignment_id = ? and name = 'decision.answered'"
     )
@@ -306,74 +320,77 @@ test("versioned card re-answers: Undo + re-answer before the tick delivers both 
 });
 
 test("question lifetime: failed unbegun turn retains main_question row for retry, while settled delivery expires it", () => {
-  const { desk } = setup();
-  const agent = register(desk, { brief: "Test brief", runtime: "fake" });
-  const s = on(desk, agent);
-  const asked = askAssignment(desk, s.id, "Did the bakery confirm?");
+  const { agent, agentService } = setupWorker();
+  const s = on(agentService, agent);
+  const asked = askAssignment(agentService, s.id, "Did the bakery confirm?");
   if ("error" in asked) {
     throw new Error(asked.error);
   }
+  const finishRefusal = () =>
+    refusalOf(
+      agentService,
+      ENDS_WORK,
+      {},
+      { cause: "main_question" } as never,
+      null,
+      s
+    );
   const at = clock().toISOString();
   // Failed unbegun turn (begun_at = null, outcome = 'failed'): question MUST survive for retry!
-  seeding(desk.db).run(
+  seeding(agentService.db).run(
     "insert into turn (agent_id, assignment_id, cause, started_at, ended_at, outcome) values (?, ?, 'main_question', ?, ?, 'failed')",
     [agent, s.id, at, at]
   );
-  expect(
-    refusalOf(desk, ENDS_WORK, {}, { cause: "main_question" } as never, null, s)
-      ?.message
-  ).toContain("read it");
-  expect(readQuestion(desk, s, asked.id)).toEqual({
+  expect(finishRefusal()?.message).toContain("read it");
+  expect(readQuestion(agentService, s, asked.id)).toEqual({
     words: "Did the bakery confirm?",
   });
 
   // A second question whose begun turn failed with retries remaining also survives until its event settles.
   advance(1000);
-  const q2 = askAssignment(desk, s.id, "What about delivery?");
+  const q2 = askAssignment(agentService, s.id, "What about delivery?");
   if ("error" in q2) {
     throw new Error(q2.error);
   }
   const at2 = clock().toISOString();
-  seeding(desk.db).run(
+  seeding(agentService.db).run(
     "insert into turn (agent_id, assignment_id, cause, started_at, begun_at, ended_at, outcome) values (?, ?, 'main_question', ?, ?, ?, 'failed')",
     [agent, s.id, at2, at2, at2]
   );
-  expect(
-    refusalOf(desk, ENDS_WORK, {}, { cause: "main_question" } as never, null, s)
-      ?.message
-  ).toContain("read it");
+  expect(finishRefusal()?.message).toContain("read it");
   // Once its event is dropped (retries exhausted), dropExpired removes it.
-  seeding(desk.db).run("update event set dropped_at = ? where event_id = ?", [
-    at2,
-    q2.id,
-  ]);
-  expect(
-    refusalOf(desk, ENDS_WORK, {}, { cause: "main_question" } as never, null, s)
-  ).toBeNull();
-  expect(() => readQuestion(desk, s, q2.id)).toThrow("is no question");
+  seeding(agentService.db).run(
+    "update event set dropped_at = ? where event_id = ?",
+    [at2, q2.id]
+  );
+  expect(finishRefusal()).toBeNull();
+  expect(() => readQuestion(agentService, s, q2.id)).toThrow("is no question");
 });
 
 test("spend-approval wait binding: unpublished, sent-back, declined, or unrelated cards never authorize spend or wedge the assignment", async () => {
-  const { desk, fake } = setup();
+  const { agentService, fake } = setup();
   setSettings({ budget: { monthlyUsd: 100 } });
-  const agent = register(desk, { brief: "Test brief", runtime: "fake" });
-  const s = on(desk, agent);
+  const agent = register(agentService, {
+    brief: "Test brief",
+    runtime: "fake",
+  });
+  const s = on(agentService, agent);
   const at = clock().toISOString();
 
   // 1. Attempted spending-stop turn with NO published card: must NOT wedge the assignment in "waits" or raise the stop.
-  seeding(desk.db).run(
+  seeding(agentService.db).run(
     "insert into turn (agent_id, assignment_id, cause, started_at, begun_at, ended_at, outcome, cost_usd, stopped_spending) values (?, ?, ?, ?, ?, ?, 'failed', 2.5, 1)",
     [agent, s.id, SPENDING_STOP, at, at, at]
   );
   advance(10 * MIN);
-  await wakeDue(desk);
+  await wakeDue(agentService);
   // Assignment was NOT wedged: wakeDue launched a new SPENDING_STOP turn.
-  const open1 = openTurn(desk.db, agent);
+  const open1 = openTurn(agentService.db, agent);
   expect(open1?.cause).toBe(SPENDING_STOP);
 
   // 2. Agent asks a spending-stop card, then gate sends it back: must NOT wedge or authorize spend.
-  const sentBackCard = await askDecision(
-    desk,
+  const sentBackCard = await submitAgentRequest(
+    agentService,
     s,
     spendingCardInput("First stop card")
   );
@@ -386,98 +403,98 @@ test("spend-approval wait binding: unpublished, sent-back, declined, or unrelate
   await flush();
   // Not wedged: spendingStopInTurn on a new turn still sees stop of 2.00 (not 4.00).
   const t2 = Number(
-    seeding(desk.db).run(
+    seeding(agentService.db).run(
       "insert into turn (agent_id, assignment_id, cause, started_at) values (?, ?, 'deadline', ?)",
       [agent, s.id, clock().toISOString()]
     ).lastInsertRowid
   );
-  expect(await spendingStopInTurn(desk, agent, 0.1)).toContain(
+  expect(await spendingStopInTurn(agentService, agent, 0.1)).toContain(
     "past its spending stop of 2.00"
   );
   // Calling spendingStopInTurn again in the same already-stopped turn returns null.
-  expect(await spendingStopInTurn(desk, agent, 0.5)).toBeNull();
+  expect(await spendingStopInTurn(agentService, agent, 0.5)).toBeNull();
 
   // 3. Agent asks a real spending-stop card, owner picks "stop" (decline): must NOT authorize next step!
-  const declinedCard = await askDecision(
-    desk,
+  const declinedCard = await submitAgentRequest(
+    agentService,
     s,
     spendingCardInput("Second stop card")
   );
   recordDelivered(declinedCard.id, { rules: ["test"], verdict: "deliver" });
-  await settleAgentTurn(desk, t2, { ok: false });
+  await settleAgentTurn(agentService, t2, { ok: false });
   // While open and visible, assignment IS waiting (wakeDue does not start a non-answer wake).
   const saidBeforeWait = fake.said.length;
-  await wakeDue(desk);
+  await wakeDue(agentService);
   expect(fake.said.length).toBe(saidBeforeWait);
   // paid-tools-at-open-stop-card: a turn woken meanwhile (his answer to another card) gets the waiting line, so its
-  // runtime refuses every call but the door's; its turn binds no card.
+  // runtime refuses every call but the agent tool server's; its turn binds no card.
   const woken = Number(
-    seeding(desk.db).run(
+    seeding(agentService.db).run(
       "insert into turn (agent_id, assignment_id, cause, started_at) values (?, ?, 'answer', ?)",
       [agent, s.id, clock().toISOString()]
     ).lastInsertRowid
   );
-  expect(await spendingStopInTurn(desk, agent, 0.1)).toContain(
+  expect(await spendingStopInTurn(agentService, agent, 0.1)).toContain(
     "still waiting for"
   );
-  expect(turnOf(desk.db, woken)?.stopped_spending).toBeNull();
-  seeding(desk.db).run("delete from turn where id = ?", [woken]);
+  expect(turnOf(agentService.db, woken)?.stopped_spending).toBeNull();
+  seeding(agentService.db).run("delete from turn where id = ?", [woken]);
 
   // Owner picks "stop" instead of "keep".
   await answerSubmittedRequest(declinedCard.id, ["stop_here"]);
   const t3 = Number(
-    seeding(desk.db).run(
+    seeding(agentService.db).run(
       "insert into turn (agent_id, assignment_id, cause, started_at) values (?, ?, 'answer', ?)",
       [agent, s.id, clock().toISOString()]
     ).lastInsertRowid
   );
-  expect(await spendingStopInTurn(desk, agent, 0.1)).toContain(
+  expect(await spendingStopInTurn(agentService, agent, 0.1)).toContain(
     "past its spending stop of 2.00"
   );
 
   // 4. An unrelated card (asked outside a spending-stop turn) approved by owner does NOT authorize spend.
-  await settleAgentTurn(desk, t3, { ok: false });
+  await settleAgentTurn(agentService, t3, { ok: false });
   const normalTurn = Number(
-    seeding(desk.db).run(
+    seeding(agentService.db).run(
       "insert into turn (agent_id, assignment_id, cause, started_at) values (?, ?, 'event', ?)",
       [agent, s.id, clock().toISOString()]
     ).lastInsertRowid
   );
-  const unrelatedCard = await askDecision(
-    desk,
+  const unrelatedCard = await submitAgentRequest(
+    agentService,
     s,
     spendingCardInput("Unrelated question")
   );
   recordDelivered(unrelatedCard.id, { rules: ["test"], verdict: "deliver" });
   await answerSubmittedRequest(unrelatedCard.id, ["keep_going"]);
-  expect(await spendingStopInTurn(desk, agent, 0.1)).toContain(
+  expect(await spendingStopInTurn(agentService, agent, 0.1)).toContain(
     "past its spending stop of 2.00"
   );
 
   // 5. Approving a real spending-stop card's `approve_option` for this assignment DOES raise the stop one step past the
   // 2.50 spent by then: 4.50.
-  const approvedCard = await askDecision(
-    desk,
+  const approvedCard = await submitAgentRequest(
+    agentService,
     s,
     spendingCardInput("Approved stop card")
   );
   recordDelivered(approvedCard.id, { rules: ["test"], verdict: "deliver" });
-  await settleAgentTurn(desk, normalTurn, { ok: false });
+  await settleAgentTurn(agentService, normalTurn, { ok: false });
   await answerSubmittedRequest(approvedCard.id, ["keep_going"]);
-  seeding(desk.db).run(
+  seeding(agentService.db).run(
     "insert into turn (agent_id, assignment_id, cause, started_at) values (?, ?, 'answer', ?)",
     [agent, s.id, clock().toISOString()]
   );
   // 2.50 + 1.50 = 4.00 < 4.50 → allowed!
-  expect(await spendingStopInTurn(desk, agent, 1.5)).toBeNull();
+  expect(await spendingStopInTurn(agentService, agent, 1.5)).toBeNull();
   // 2.50 + 2.00 = 4.50 >= 4.50 → stops at 4.50!
-  expect(await spendingStopInTurn(desk, agent, 2)).toContain(
+  expect(await spendingStopInTurn(agentService, agent, 2)).toContain(
     "past its spending stop of 4.50"
   );
 });
 
 test("wedged begun-turn recovery: reconciles watched begun turn whose transport died while leaving healthy quiet background turn running", async () => {
-  const { desk } = setup();
+  const { agentService } = setup();
   const exitedA = Promise.withResolvers<void>();
   const endedA = Promise.withResolvers<{ ok: boolean }>();
   const exitedB = Promise.withResolvers<void>();
@@ -511,29 +528,29 @@ test("wedged begun-turn recovery: reconciles watched begun turn whose transport 
       return Promise.resolve(conn);
     }
   );
-  desk.runtimes = { fake: rt };
+  agentService.runtimes = { fake: rt };
 
-  const agentWedged = register(desk, {
+  const agentWedged = register(agentService, {
     brief: "Wedged background agent",
     runtime: "fake",
   });
-  const agentHealthy = register(desk, {
+  const agentHealthy = register(agentService, {
     brief: "Healthy quiet background agent",
     runtime: "fake",
   });
 
-  await wakeDue(desk);
+  await wakeDue(agentService);
   await flush();
 
-  const turnWedged = openTurn(desk.db, agentWedged);
-  const turnHealthy = openTurn(desk.db, agentHealthy);
+  const turnWedged = openTurn(agentService.db, agentWedged);
+  const turnHealthy = openTurn(agentService.db, agentHealthy);
   expect(turnWedged?.begun_at).not.toBeNull();
   expect(turnHealthy?.begun_at).not.toBeNull();
 
   // While both transports are alive, endLostTurns leaves BOTH running.
-  await endLostTurns(desk);
-  expect(openTurn(desk.db, agentWedged)?.id).toBe(turnWedged?.id);
-  expect(openTurn(desk.db, agentHealthy)?.id).toBe(turnHealthy?.id);
+  await endLostTurns(agentService);
+  expect(openTurn(agentService.db, agentWedged)?.id).toBe(turnWedged?.id);
+  expect(openTurn(agentService.db, agentHealthy)?.id).toBe(turnHealthy?.id);
 
   // Agent A loses its transport (process exits) while its `ended` promise remains unresolved.
   exitedA.resolve();
@@ -541,11 +558,11 @@ test("wedged begun-turn recovery: reconciles watched begun turn whose transport 
   expect(await rt.state("sess_wedged")).toBe("idle");
   expect(await rt.state("sess_healthy")).toBe("running");
 
-  await endLostTurns(desk);
+  await endLostTurns(agentService);
   // Wedged turn is reconciled and its assignment freed; healthy quiet turn stays running!
-  expect(openTurn(desk.db, agentWedged)).toBeNull();
-  expect(turnOf(desk.db, turnWedged?.id ?? 0)?.outcome).toBe("failed");
-  expect(openTurn(desk.db, agentHealthy)?.id).toBe(turnHealthy?.id);
+  expect(openTurn(agentService.db, agentWedged)).toBeNull();
+  expect(turnOf(agentService.db, turnWedged?.id ?? 0)?.outcome).toBe("failed");
+  expect(openTurn(agentService.db, agentHealthy)?.id).toBe(turnHealthy?.id);
 
   // Clean up healthy run.
   endedB.resolve({ ok: true });
@@ -554,11 +571,14 @@ test("wedged begun-turn recovery: reconciles watched begun turn whose transport 
 });
 
 test("stopWithdrawn preserves doneSeen (state === 'seen') delivery after a prior Undo", async () => {
-  const { desk } = setup();
-  const agent = register(desk, { brief: "Test brief", runtime: "fake" });
-  const s = on(desk, agent);
-  const card = await askDecision(desk, s, spendingCardInput("Payment check"));
-  pollAnswers(desk);
+  const { agent, agentService } = setupWorker();
+  const s = on(agentService, agent);
+  const card = await submitAgentRequest(
+    agentService,
+    s,
+    spendingCardInput("Payment check")
+  );
+  pollAnswers(agentService);
 
   // Answer v0 then Undo.
   advance(1000);
@@ -569,13 +589,13 @@ test("stopWithdrawn preserves doneSeen (state === 'seen') delivery after a prior
   advance(1000);
   recordDoneSeen(card.id, { state: "seen" });
   advance(1000);
-  await stopWithdrawn(desk);
-  pollAnswers(desk);
+  await stopWithdrawn(agentService);
+  pollAnswers(agentService);
 
   // Subsequent tick's stopWithdrawn must NOT delete the queued #v1 seen event.
   advance(1000);
-  await stopWithdrawn(desk);
-  const rows = desk.db
+  await stopWithdrawn(agentService);
+  const rows = agentService.db
     .query<{ event_id: string }, [string]>(
       "select event_id from event where assignment_id = ? and name = 'decision.answered' and consumed_at is null and dropped_at is null"
     )

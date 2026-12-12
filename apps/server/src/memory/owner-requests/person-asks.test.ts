@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { decisionAskOf, guessQuestionOf } from "./person-asks";
+import { guessQuestionOf, ownerRequestAskOf } from "./person-asks";
 
 test("a guess asks yes or no: is the name they go by who Life thinks", () => {
   expect(
@@ -70,7 +70,7 @@ test("guess-question-readable-words: an address is readable, and no English arti
 });
 
 test("a card names itself", () => {
-  expect(decisionAskOf("Lou", ["+33600000001"])).toEqual({
+  expect(ownerRequestAskOf("Lou", ["+33600000001"])).toEqual({
     contactsCard: { handles: ["+33600000001"], name: "Lou" },
     context: "It is the Contacts card Lou.",
     question: "Whose contact is this?",

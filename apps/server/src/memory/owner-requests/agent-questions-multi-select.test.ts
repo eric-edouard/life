@@ -2,7 +2,7 @@ import { beforeEach, expect, test } from "bun:test";
 import { rmSync } from "node:fs";
 import { DAY } from "../../core/clock";
 import { answerSubmittedRequest } from "./answer-submitted-request";
-import { requestDecision } from "./submit-owner-request";
+import { submitOwnerRequest } from "./submit-owner-request";
 import { DECISIONS } from "./submitted-request-events";
 import { agentQuestionsNow } from "./submitted-requests";
 
@@ -39,19 +39,19 @@ test("a multi-select card takes several picks, its plain no alone; any other car
     question: "Who should I invite?",
     recommended: "kit",
   } as const;
-  const { id } = await requestDecision("planner", ask(pick), NOW);
+  const { id } = await submitOwnerRequest("planner", ask(pick), NOW);
   await expect(
     answerSubmittedRequest(id, ["kit", "drop"], undefined, { now: NOW })
   ).rejects.toThrow("plain no is picked alone");
   await answerSubmittedRequest(id, ["kit", "sam"], undefined, { now: NOW });
   expect(agentQuestionsNow(NOW)[0]?.answer?.options).toEqual(["kit", "sam"]);
 
-  const one = await requestDecision("planner", ask(), NOW);
+  const one = await submitOwnerRequest("planner", ask(), NOW);
   await expect(
     answerSubmittedRequest(one.id, ["yes", "wait"], undefined, { now: NOW })
   ).rejects.toThrow("one pick");
   await expect(
-    requestDecision(
+    submitOwnerRequest(
       "planner",
       ask({
         ...pick,
@@ -66,7 +66,7 @@ test("a multi-select card takes several picks, its plain no alone; any other car
     )
   ).rejects.toThrow("multiSelect");
   await expect(
-    requestDecision(
+    submitOwnerRequest(
       "planner",
       ask({
         ...pick,

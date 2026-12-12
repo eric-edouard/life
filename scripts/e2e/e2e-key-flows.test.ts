@@ -11,7 +11,7 @@ import { extract } from "@life/server/src/memory/observations/extract";
 import { answerSubmittedRequest } from "@life/server/src/memory/owner-requests/answer-submitted-request";
 import { resolveDraft } from "@life/server/src/memory/owner-requests/draft-ask";
 import { sendDraft } from "@life/server/src/memory/owner-requests/draft-send";
-import { requestDecision } from "@life/server/src/memory/owner-requests/submit-owner-request";
+import { submitOwnerRequest } from "@life/server/src/memory/owner-requests/submit-owner-request";
 import { agentQuestionsNow } from "@life/server/src/memory/owner-requests/submitted-requests";
 import { pages } from "@life/server/src/memory/pages/pages";
 import { pagePath } from "@life/server/src/memory/store/memory-paths";
@@ -200,10 +200,10 @@ const capture = async (): Promise<{
     storedUnits: readUnitDays(["2026-10-20"]).map((u) => u.id),
   };
 };
-const askCard = (
+const submitRequestForOwner = (
   net: ReturnType<typeof source>
-): ReturnType<typeof requestDecision> =>
-  requestDecision(
+): ReturnType<typeof submitOwnerRequest> =>
+  submitOwnerRequest(
     "planner",
     {
       title: "Arrange repair",
@@ -238,7 +238,7 @@ const answerCard = async () => {
       return Promise.resolve(["$synthetic-event"]);
     }
   );
-  const { id } = await askCard(net);
+  const { id } = await submitRequestForOwner(net);
   const shown = agentQuestionsNow(NOW).find((card) => card.id === id);
   const deliver: typeof sendDraft = (draft, txn, steps) =>
     sendDraft(draft, txn, steps, [net]);

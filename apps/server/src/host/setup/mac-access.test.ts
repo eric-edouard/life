@@ -17,13 +17,13 @@ import { LIFE_STATE_DIR } from "../../core/paths";
 import { HOME } from "../../core/platform";
 import {
   DECISION_ANSWERED,
-  decisionCursorOf,
-  pollDecisions,
+  ownerRequestCursorOf,
+  pollOwnerRequests,
 } from "../../events/events";
 import type { AccessStatuses } from "../../memory/asks/access";
 import { ACCESS_STATUSES, readAccessStatuses } from "../../memory/asks/access";
 import type { InboxRequestForOwner } from "../../memory/owner-requests/owner-request-model";
-import { requestDecision } from "../../memory/owner-requests/submit-owner-request";
+import { submitOwnerRequest } from "../../memory/owner-requests/submit-owner-request";
 import { DECISIONS } from "../../memory/owner-requests/submitted-request-events";
 import { submittedRequestOf } from "../../memory/owner-requests/submitted-request-summary";
 import { agentQuestionsNow } from "../../memory/owner-requests/submitted-requests";
@@ -66,7 +66,7 @@ const OPTIONS = [
   { id: "drop", label: "Drop it" },
 ];
 const ask = (over = {}) =>
-  requestDecision("planner", {
+  submitOwnerRequest("planner", {
     context: "A made-up project needs your photos.",
     deadline: new Date(Date.now() + 2 * DAY).toISOString(),
     doneSeenBy: "access",
@@ -162,9 +162,9 @@ test("his I'm at my Mac: the missing step's prompt is shown there, his answer vo
   await lookForAccessDone();
   expect(agentQuestionsNow().find((d) => d.id === id)?.state).toBe("seen");
   await Bun.sleep(5);
-  const [told] = pollDecisions(
+  const [told] = pollOwnerRequests(
     DECISION_ANSWERED,
-    decisionCursorOf(from),
+    ownerRequestCursorOf(from),
     "planner"
   ).events;
   expect(told?.data).toMatchObject({

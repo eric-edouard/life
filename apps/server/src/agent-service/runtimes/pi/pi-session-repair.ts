@@ -3,7 +3,7 @@ import { clock } from "../../../core/clock";
 import { readLinesReverse } from "../../../core/file-lines";
 
 // A pi session's repair before it resumes (the v4 plan, bundle C, after Nod's `checkpoint.ts`): a turn killed mid-call
-// (a crash, a desk restart, a stop) leaves its last tool calls with no result in the session file. pi's request would
+// (a crash, an agent service restart, a stop) leaves its last tool calls with no result in the session file. pi's request would
 // answer them "No result provided", which reads as if the call ran and gave nothing; each is closed instead with a
 // result that says what is known: it was interrupted, and whether it ran is unknown. Only the session's trailing calls:
 // a dangling call further back was answered by the talk after it. An answer that ended aborted or failed is left alone:

@@ -90,7 +90,7 @@ without the person answering slower or worse goes.
   amount and a time pass.
 - A thing is said once across title, question and button.
 - The default is never described, unless it costs something at a known time.
-- None of the system's own words in what the person reads: fact, guess, handle, step, turn, desk, episode, card.
+- None of the system's own words in what the person reads: fact, guess, handle, step, turn, agent service, episode, card.
 - A name is four words at most. With no name the question is "Who is this?", and the description is one answer.
 - What opens says what is behind it.
 - A result is one word and one line, and the next thing comes by itself. Only what leaves the device (a send, a

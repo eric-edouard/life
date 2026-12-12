@@ -1,9 +1,9 @@
-// The door's wire: what the desk writes and serves and the Life plugin reads, said once. The desk's door files
+// The agent tool server's wire: what the agent service writes and serves and the Life plugin reads, said once. The agent service's session credential files
 // (`apps/server/src/agent-service/runtimes/session-tool-credentials.ts` writes them, the plugin's hooks read them), its paths
 // (`apps/server/src/agent-service/registered-agent-tools/agent-tool-server.ts` serves them) and the names his Claude app's sidebar files agents under.
 // Imports nothing: Claude Code runs a copy of the plugin's folder.
 
-/** An agent's door, as its door file holds it (`matcher`: the tools its send guard reads): never shown to the model. */
+/** An agent's agent tool server, as its session credential file holds it (`matcher`: the tools its send guard reads): never shown to the model. */
 export interface SessionToolCredentials {
   agent: string;
   key: string;
@@ -11,7 +11,7 @@ export interface SessionToolCredentials {
   url: string;
 }
 
-/** A door file's text as its `Door`, or null when it is not one. */
+/** A session credential file's text as its `SessionToolCredentials`, or null when it is not one. */
 export function parseSessionToolCredentials(
   text: string
 ): SessionToolCredentials | null {
@@ -30,35 +30,35 @@ export function parseSessionToolCredentials(
     : null;
 }
 
-/** Where the door files sit under Life's state folder: one per session of an agent, `<session id>.json`. */
-export const DOORS_SUBDIR = "desk/doors";
+/** Where the session credential files sit under Life's state folder: one per session of an agent, `<session id>.json`. */
+export const SESSION_CREDENTIALS_SUBDIR = "desk/doors";
 
-/** His own Life's door files under `home`: in Life.app's state folder (`DOORS_SUBDIR`). */
-export const doorsDirOf = (home: string) =>
-  `${home}/Library/Application Support/Life/state/${DOORS_SUBDIR}`;
+/** His own Life's session credential files under `home`: in Life.app's state folder (`SESSION_CREDENTIALS_SUBDIR`). */
+export const sessionCredentialsDirOf = (home: string): string =>
+  `${home}/Library/Application Support/Life/state/${SESSION_CREDENTIALS_SUBDIR}`;
 
-/** A session id a door file may be named by: a runtime's session id. */
+/** A session id a session credential file may be named by: a runtime's session id. */
 export const SESSION_ID = /^[\w-]{1,100}$/;
 
-/** The door's paths for one agent (`/<path>/<agt_…>`), as the desk serves them. */
+/** The agent tool server's paths for one agent (`/<path>/<agt_…>`), as the agent service serves them. */
 export const DOOR_PATH =
   /^\/(?<path>mcp|reads|guard|spending)\/(?<agent>agt_[0-9a-f]+)$/u;
 
-/** Agent `agent`'s door URLs on the desk at `origin`: its tools, the connector's reads, the send guard, the spending stop. */
-export const doorUrlsOf = (origin: string, agent: string) => ({
+/** Agent `agent`'s agent tool server URLs on the agent service at `origin`: its tools, the connector's reads, the send guard, the spending stop. */
+export const agentToolUrlsOf = (origin: string, agent: string) => ({
   guard: `${origin}/guard/${agent}`,
   mcp: `${origin}/mcp/${agent}`,
   reads: `${origin}/reads/${agent}`,
   spending: `${origin}/spending/${agent}`,
 });
 
-/** The door URLs beside door URL `url` (any of them: its origin and agent read off it); none when it is not one. */
-export const doorUrlsAt = (
+/** The agent tool server URLs beside agent tool server URL `url` (any of them: its origin and agent read off it); none when it is not one. */
+export const agentToolUrlsAt = (
   url: string
-): ReturnType<typeof doorUrlsOf> | undefined => {
+): ReturnType<typeof agentToolUrlsOf> | undefined => {
   const at = new URL(url);
   const agent = DOOR_PATH.exec(at.pathname)?.groups?.agent;
-  return agent === undefined ? undefined : doorUrlsOf(at.origin, agent);
+  return agent === undefined ? undefined : agentToolUrlsOf(at.origin, agent);
 };
 
 /** A parsed JSON value as an object's fields; none when it is not one. */
@@ -119,18 +119,18 @@ const OK = 200;
 /** An event's `data:` prefix, before its JSON. */
 const DATA = "data:";
 
-/** One JSON-RPC call to the door (stateless MCP over HTTP): its result. Throws on any failure. */
+/** One JSON-RPC call to the agent tool server (stateless MCP over HTTP): its result. Throws on any failure. */
 export const rpc = async (
   fetch: Fetch,
-  door: Pick<SessionToolCredentials, "key" | "url">,
+  agentToolConnection: Pick<SessionToolCredentials, "key" | "url">,
   method: string,
   params: object
 ): Promise<unknown> => {
-  const r = await fetch(door.url, {
+  const r = await fetch(agentToolConnection.url, {
     body: JSON.stringify({ id: 1, jsonrpc: "2.0", method, params }),
     headers: {
       accept: "application/json, text/event-stream",
-      authorization: `Bearer ${door.key}`,
+      authorization: `Bearer ${agentToolConnection.key}`,
       "content-type": "application/json",
     },
     method: "POST",
@@ -143,21 +143,24 @@ export const rpc = async (
     throw new Error(
       typeof error?.message === "string"
         ? error.message
-        : `the door answered ${r.status}`
+        : `the agent tool server answered ${r.status}`
     );
   }
   return body?.result;
 };
 
-/** Calls door tool `name`: its text, and whether the door refused it. */
+/** Calls registered agent tool `name`: its text, and whether the agent tool server refused it. */
 export const callRegisteredAgentTool = async (
   fetch: Fetch,
-  door: Pick<SessionToolCredentials, "key" | "url">,
+  agentToolConnection: Pick<SessionToolCredentials, "key" | "url">,
   name: string,
   args: object
 ): Promise<{ isError: boolean; text: string }> => {
   const r = fieldsOf(
-    await rpc(fetch, door, "tools/call", { arguments: args, name })
+    await rpc(fetch, agentToolConnection, "tools/call", {
+      arguments: args,
+      name,
+    })
   );
   const content = Array.isArray(r?.content) ? r.content : [];
   return {
@@ -197,5 +200,5 @@ export const FILE_TOOLS = new Set([
 /** His Claude app's sidebar section his agents' sessions sit in (`host/agents/claude-app-listing.ts` reads it). */
 export const AGENTS_SECTION = "Life Agents";
 
-/** How the desk titles an agent's session (`settle-agent-turn.ts`): the sidebar files every such session. */
+/** How the agent service titles an agent's session (`settle-agent-turn.ts`): the sidebar files every such session. */
 export const AGENT_TITLE = "Agent: ";

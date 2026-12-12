@@ -23,6 +23,7 @@ import { writeSessionToolCredentialFile } from "../runtimes/session-tool-credent
 import type { AgentService } from "../store/agent-service-writes";
 import {
   recordSession,
+  runAgentServiceTransaction,
   setMatterWorkLease,
   upsertMatterWork,
 } from "../store/agent-service-writes";
@@ -39,7 +40,7 @@ import {
   watchTurnRun,
 } from "./settle-agent-turn";
 
-// The one claim core of every desk turn, by mode (`TurnContext`: a clock wake, his ask, a compaction): claims in one
+// The one claim core of every agent service turn, by mode (`TurnContext`: a clock wake, his ask, a compaction): claims in one
 // transaction (the turn row, the event rows it is handed, an ask's thread entry link), rolls back only on a proven
 // pre-prompt refusal (`SessionLive` or `PrePromptCancelled`), and routes every completion through `settleAgentTurn`.
 
@@ -225,14 +226,14 @@ export type RunAgentTurnResult =
   | { kind: "started"; turn: number }
   | { end: RunEnd; kind: "settled"; turn: number };
 
-/** Records a fresh session (`recordSession`), then writes its door file; a door file that fails is logged like the record. */
+/** Records a fresh session (`recordSession`), then writes its session credential file; a session credential file that fails is logged like the record. */
 function startSession(
-  desk: AgentService,
+  agentService: AgentService,
   agent: RunAgentTurnOptions["agent"],
   turn: number,
   session: { link: string; ref: string }
 ) {
-  if (!recordSession(desk, agent, turn, session)) {
+  if (!recordSession(agentService, agent, turn, session)) {
     return;
   }
   try {
@@ -255,7 +256,7 @@ interface Ending {
 
 /** Settles turn `turn` as `ending` says, writing its ask context's settle-time row in the same transaction. */
 const settleWith = async (
-  desk: AgentService,
+  agentService: AgentService,
   context: TurnContext,
   turn: number,
   { end, isOwnFailure }: Ending
@@ -264,13 +265,13 @@ const settleWith = async (
     context.mode === "ask"
       ? await context.prepareSettleInTx(end, isOwnFailure)
       : undefined;
-  await settleAgentTurn(desk, turn, end, { settleInTx });
+  await settleAgentTurn(agentService, turn, end, { settleInTx });
   return { end, kind: "settled", turn };
 };
 
 /** Finishes a launched run: stops and exits cleanly if cancelled/closed during dispatch, else records any fresh session and watches (a wake) or awaits (an ask) its settlement. */
 async function finishLaunchedTurn(
-  desk: AgentService,
+  agentService: AgentService,
   options: RunAgentTurnOptions,
   turn: number,
   controller: AbortController,
@@ -278,28 +279,28 @@ async function finishLaunchedTurn(
 ): Promise<RunAgentTurnResult> {
   const { context } = options;
   const { isFresh, run, session } = dispatched;
-  const alreadyClosed = Boolean(turnOf(desk.db, turn)?.ended_at);
+  const alreadyClosed = Boolean(turnOf(agentService.db, turn)?.ended_at);
   if (controller.signal.aborted || alreadyClosed) {
     if (dispatched.cancel) {
       await dispatched.cancel();
     } else {
       const ref = session?.ref ?? options.agent.session;
       if (ref) {
-        await runtimeFor(desk, options.agent.runtime)
+        await runtimeFor(agentService, options.agent.runtime)
           ?.stop(ref)
           .catch(() => undefined);
       }
     }
     const end: RunEnd = { ok: false, why: "cancelled" };
     if (alreadyClosed) {
-      unwatchTurn(desk.db, turn);
+      unwatchTurn(agentService.db, turn);
       return { end, kind: "settled", turn };
     }
-    return await settleWith(desk, context, turn, { end });
+    return await settleWith(agentService, context, turn, { end });
   }
   if (dispatched.cancel) {
     const cancelRun = dispatched.cancel;
-    trackActiveTurn(desk.db, turn, {
+    trackActiveTurn(agentService.db, turn, {
       cancel: async () => {
         controller.abort();
         await cancelRun();
@@ -307,14 +308,14 @@ async function finishLaunchedTurn(
     });
   }
   if (isFresh && session) {
-    startSession(desk, options.agent, turn, session);
+    startSession(agentService, options.agent, turn, session);
   }
   if (context.mode === "wake") {
-    watchTurnRun(desk, turn, run);
+    watchTurnRun(agentService, turn, run);
     return { kind: "started", turn };
   }
   context.onDispatched();
-  const begun = hasRunBegun(desk, turn, run);
+  const begun = hasRunBegun(agentService, turn, run);
   const { end, isEndedSettled } = await context.awaitEnd(run, {
     ref: session?.ref,
     signal: controller.signal,
@@ -323,7 +324,7 @@ async function finishLaunchedTurn(
   if (isEndedSettled) {
     await begun;
   }
-  return await settleWith(desk, context, turn, { end });
+  return await settleWith(agentService, context, turn, { end });
 }
 
 /**
@@ -332,10 +333,10 @@ async function finishLaunchedTurn(
  * `PrePromptCancelled`) roll back the unstarted claim atomically; uncertain dispatch errors settle as `failed`.
  */
 export async function runAgentTurn(
-  desk: AgentService,
+  agentService: AgentService,
   options: RunAgentTurnOptions
 ): Promise<RunAgentTurnResult> {
-  const { db } = desk;
+  const { db } = agentService;
   const { context } = options;
   const controller = new AbortController();
   const onExternalAbort = () => controller.abort();
@@ -378,7 +379,7 @@ export async function runAgentTurn(
       turn,
     });
     return await finishLaunchedTurn(
-      desk,
+      agentService,
       options,
       turn,
       controller,
@@ -401,7 +402,7 @@ export async function runAgentTurn(
         what: "wake",
       });
     }
-    return await settleWith(desk, context, turn, {
+    return await settleWith(agentService, context, turn, {
       end: { ok: false, why: errorOf(error).error },
       isOwnFailure: true,
     });
@@ -413,18 +414,18 @@ export async function runAgentTurn(
 /**
  * Runs `compact` (Life's compaction of agent `a`'s session) as a claimed turn on its current assignment: refused while
  * another turn of its is open, ended with what it spent, never begun, reminded or retried; an ask preempts it
- * (`claimAgentTurn`) and a restart cuts it (`endTurnsCutByRestart`). Every desk run's reader skips it (`openTurn`,
- * `DESK_RUN`). False when it could not claim.
+ * (`claimAgentTurn`) and a restart cuts it (`endTurnsCutByRestart`). Every agent service run's reader skips it (`openTurn`,
+ * `AGENT_SERVICE_RUN`). False when it could not claim.
  */
 export const runCompactionTurn = async (
-  desk: AgentService,
+  agentService: AgentService,
   a: ClaimTurnInput["agent"],
   compact: () => Promise<Usage | undefined>
 ): Promise<boolean> => {
-  const s = currentAssignmentOf(desk.db, a.id);
+  const s = currentAssignmentOf(agentService.db, a.id);
   const turn =
     s &&
-    claimAgentTurn(desk.db, {
+    claimAgentTurn(agentService.db, {
       agent: a,
       assignmentId: s.id,
       cause: COMPACTION,
@@ -436,8 +437,10 @@ export const runCompactionTurn = async (
   try {
     usage = await compact();
   } finally {
-    desk.db.transaction(() => endSpendOnlyTurn(desk.db, turn, now(), usage))();
-    unwatchTurn(desk.db, turn);
+    runAgentServiceTransaction(agentService.db, () =>
+      endSpendOnlyTurn(agentService.db, turn, now(), usage)
+    );
+    unwatchTurn(agentService.db, turn);
   }
   return true;
 };

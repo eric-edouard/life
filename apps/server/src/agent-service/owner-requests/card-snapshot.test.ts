@@ -10,7 +10,12 @@ import { TICK_PHASES, tick } from "../agent-service-cycle";
 import { readAgentTurnContext } from "../assignments/agent-packet";
 import { register } from "../assignments/assignment-writes";
 import { writeWait } from "../store/agent-service-writes";
-import { advance, chatSource, on, setup } from "../test-support/test-desk";
+import {
+  advance,
+  chatSource,
+  on,
+  setup,
+} from "../test-support/test-agent-service";
 
 const cards: typeof import("../../memory/owner-requests/submitted-requests") =
   await import("../../memory/owner-requests/submitted-requests");
@@ -47,7 +52,7 @@ const seed = async (
     })}\n`
   );
   writeWait(
-    context.desk.db,
+    context.agentService.db,
     assignment.id,
     {
       events: [{ chat: "Test Ana" }],
@@ -56,7 +61,7 @@ const seed = async (
     },
     false
   );
-  context.desk.sources = [
+  context.agentService.sources = [
     chatSource([
       {
         at: new Date().toISOString(),
@@ -80,8 +85,8 @@ const fixture = async (): Promise<{
   const context = setup();
   await rm(DECISIONS, { force: true });
   const assignment = on(
-    context.desk,
-    register(context.desk, {
+    context.agentService,
+    register(context.agentService, {
       brief: "Test",
       folder: context.dir,
       runtime: "fake",
@@ -100,7 +105,7 @@ const fixture = async (): Promise<{
     for (const phase of phases) {
       phase.mockRestore();
     }
-    context.desk.db.close();
+    context.agentService.db.close();
     await rm(context.dir, { force: true, recursive: true });
   });
   return { context, assignment, read, fold };
@@ -109,21 +114,21 @@ const fixture = async (): Promise<{
 describe("desk-card-snapshot-shared", () => {
   it("folds once for the tick's answer and own-send polls when decisions are unchanged", async () => {
     const { context, read, fold } = await fixture();
-    await tick(context.desk);
+    await tick(context.agentService);
     expect(read.mock.results[0]?.value).toHaveLength(1);
     expect(fold).toHaveBeenCalledTimes(1);
   });
 
   it("reuses unchanged folds across ticks and invalidates on new decisions", async () => {
     const { context, read, fold } = await fixture();
-    await tick(context.desk);
+    await tick(context.agentService);
     const first = read.mock.results[0]?.value;
     advance(1);
-    await tick(context.desk);
+    await tick(context.agentService);
     expect(read.mock.results[1]?.value).toBe(first);
     expect(fold).toHaveBeenCalledTimes(1);
     await appendFile(DECISIONS, "\n");
-    await tick(context.desk);
+    await tick(context.agentService);
     expect(fold).toHaveBeenCalledTimes(2);
   });
 
@@ -136,10 +141,10 @@ describe("desk-card-snapshot-shared", () => {
       situations: [],
     });
     onTestFinished(() => packetMatter.mockRestore());
-    await tick(context.desk);
+    await tick(context.agentService);
     const first = read.mock.results[0]?.value;
     read.mockClear();
-    await readAgentTurnContext(context.desk, assignment, false);
+    await readAgentTurnContext(context.agentService, assignment, false);
     expect(read).toHaveBeenCalledTimes(1);
     expect(read.mock.results[0]?.value).toBe(first);
     expect(fold).toHaveBeenCalledTimes(1);
@@ -150,8 +155,8 @@ describe("desk-card-snapshot-shared: mid-tick sends", () => {
   it("observes a sent line written after answers before polling own messages", async () => {
     const { context, assignment, fold } = await fixture();
     const messages: SourceEvent[] = [];
-    context.desk.sources = [chatSource(messages)];
-    await tick(context.desk);
+    context.agentService.sources = [chatSource(messages)];
+    await tick(context.agentService);
     advance(1);
     messages.push({
       at: clock().toISOString(),
@@ -176,8 +181,10 @@ describe("desk-card-snapshot-shared: mid-tick sends", () => {
         )
       )
     );
-    await tick(context.desk);
-    expect(queuedEvents(context.desk.db, assignment.id)).toHaveLength(0);
+    await tick(context.agentService);
+    expect(queuedEvents(context.agentService.db, assignment.id)).toHaveLength(
+      0
+    );
     expect(fold).toHaveBeenCalledTimes(2);
   });
 });

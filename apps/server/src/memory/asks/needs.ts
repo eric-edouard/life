@@ -143,7 +143,7 @@ const Qr = z
   })
   .strict();
 
-export const Need = z.discriminatedUnion("kind", [
+export const RequestNeed = z.discriminatedUnion("kind", [
   Access,
   Account,
   Amount,
@@ -155,9 +155,9 @@ export const Need = z.discriminatedUnion("kind", [
   Text,
   Qr,
 ]);
-export type Need = z.infer<typeof Need>;
-type Kind = Need["kind"];
-type Of<K extends Kind> = Extract<Need, { kind: K }>;
+export type RequestNeed = z.infer<typeof RequestNeed>;
+type Kind = RequestNeed["kind"];
+type Of<K extends Kind> = Extract<RequestNeed, { kind: K }>;
 
 /** An amount as he reads it: grouped, two decimals only when it has cents, then its currency ("4,500 THB"). */
 export const amountWordsOf = (value: number, currency: string) =>
@@ -228,11 +228,11 @@ const KINDS: {
 };
 
 /** Life's plain words of a need: what a phone that doesn't know its kind draws. */
-export const needLineOf = (n: Need) =>
-  (KINDS[n.kind].line as (x: Need) => string)(n);
+export const needLineOf = (n: RequestNeed) =>
+  (KINDS[n.kind].line as (x: RequestNeed) => string)(n);
 
 /** The app he pays a card's `amount` with (`payWith`): the entry of its currency for its payer, else the one for no payer; none when the card names an app. */
-const payWithNeedOf = (needs: readonly Need[], payWith: PayWith) => {
+const payWithNeedOf = (needs: readonly RequestNeed[], payWith: PayWith) => {
   const amount = amountOf(needs);
   if (!amount || needs.some((n) => n.kind === "app")) {
     return [];
@@ -250,7 +250,7 @@ const payWithNeedOf = (needs: readonly Need[], payWith: PayWith) => {
  * `access` (`readAccessStatuses`).
  */
 export const needsShownOf = (
-  needs: readonly Need[] = [],
+  needs: readonly RequestNeed[] = [],
   access: AccessStatuses = { statuses: {} },
   payWith: PayWith = []
 ) =>
@@ -290,7 +290,7 @@ const qrAsksOf = (
 };
 
 /** Whether the code his phone draws (the first `qr` with its `payload`) asks another amount than the card's: Life then looks for no payment. */
-export const isQrAskingOtherOf = (needs: readonly Need[] = []) => {
+export const isQrAskingOtherOf = (needs: readonly RequestNeed[] = []) => {
   const qr = needs.find((n): n is Of<"qr"> => n.kind === "qr" && !!n.payload);
   return qr ? qrAsksOf(qr, amountOf(needs)).asksOther === true : false;
 };
@@ -349,7 +349,7 @@ const nameWordsOf = (name: string) => {
 };
 
 /** The payee's names, each as its words: the account's `holder` and `holderLocalScript`, else the link's `vendor`, as the bank shows them. */
-export const payeeNamesOf = (needs: readonly Need[] = []) => {
+export const payeeNamesOf = (needs: readonly RequestNeed[] = []) => {
   const account = needs.find((n): n is Of<"account"> => n.kind === "account");
   const names = account
     ? [account.holder, account.holderLocalScript]
@@ -392,23 +392,23 @@ export const isToPayee = (
   });
 
 /** The refs a card's needs name (a QR's message): each must open, like its `context`'s links. */
-export const needRefsOf = (needs: readonly Need[] = []) =>
+export const needRefsOf = (needs: readonly RequestNeed[] = []) =>
   needs.flatMap((n) => (n.kind === "qr" && n.ref ? [n.ref] : []));
 
 /** The run a card's `runs` option starts: its one `apify` need. */
-export const apifyRunOf = (needs: readonly Need[] = []) =>
+export const apifyRunOf = (needs: readonly RequestNeed[] = []) =>
   needs.find((n): n is Of<"apify"> => n.kind === "apify");
 
 /** The event a card's `adds` option writes: its one `event` need. */
-export const eventOf = (needs: readonly Need[] = []) =>
+export const eventOf = (needs: readonly RequestNeed[] = []) =>
   needs.find((n): n is Of<"event"> => n.kind === "event");
 
 /** The steps an access card's look ticks: its one `access` need. */
-export const accessOf = (needs: readonly Need[] = []) =>
+export const accessOf = (needs: readonly RequestNeed[] = []) =>
   needs.find((n): n is Of<"access"> => n.kind === "access");
 
 /** The amount a card's payment is looked for by: its one `amount` need. */
-export const amountOf = (needs: readonly Need[] = []) =>
+export const amountOf = (needs: readonly RequestNeed[] = []) =>
   needs.find((n): n is Of<"amount"> => n.kind === "amount");
 
 /** A currency's symbol, as an amount is written. */

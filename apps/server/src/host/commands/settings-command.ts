@@ -10,7 +10,7 @@ import { openMacStep } from "../setup/mac-steps";
 import type { ExitSlot } from "./cli-output";
 import { addSub, printJson, refusingCommand } from "./cli-output";
 
-// `bun life settings`: his settings from a shell, run by his own sessions on his words (`--said`), never by a desk agent
+// `bun life settings`: his settings from a shell, run by his own sessions on his words (`--said`), never by a registered agent
 // (`host/cli.ts` refuses `set`, `reset` and `mac-step` under `LIFE_DESK_AGENT`, and the send guard does in an agent's
 // shell). Setup (Life.app's window, Windows' page) runs `set` with `--setup`. No verb prints settings.json as it stands.
 

@@ -216,7 +216,7 @@ test("the size a matter is packed at is what the call renders: names and statuse
   expect(rendered.length).toBeLessThan(40_000);
 });
 
-test("an open decision shows as his pending decision, not the draft next step", () => {
+test("an open request shows as his pending decision, not the draft next step", () => {
   const m = matter({
     nextStep: { kind: "do", text: "Send the quote" },
   } as Partial<MatterView>);

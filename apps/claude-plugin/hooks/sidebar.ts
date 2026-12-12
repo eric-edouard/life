@@ -1,4 +1,4 @@
-// Files Life's agent sessions in his Claude app's sidebar: every session titled "Agent: …" (the desk's titles,
+// Files Life's agent sessions in his Claude app's sidebar: every session titled "Agent: …" (the agent service's titles,
 // `agent-service/agent-turns/settle-agent-turn.ts`) goes into the "Life Agents" section, made when it is missing (his ask of 26 Nov 2026). Only the
 // Claude app serves the sidebar's tools (`ccd_sidebar`, `ccd_session_mgmt`); anywhere else the first call fails and
 // nothing happens. The app's tools give no way to order sections, so a new one sits where the app puts it.

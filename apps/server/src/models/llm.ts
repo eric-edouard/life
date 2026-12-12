@@ -122,7 +122,7 @@ export const providerOf = (engine: Engine) => {
   return { integration, label, pricedAs };
 };
 
-/** The provider sharing a desk runtime's sign-in, when its own terms need checking. */
+/** The provider sharing an agent service runtime's sign-in, when its own terms need checking. */
 export const engineOfRuntime = (runtime?: string) =>
   (Object.entries(PROVIDERS) as [Engine, Provider][]).find(
     ([, p]) =>

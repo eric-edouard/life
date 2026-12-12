@@ -36,7 +36,7 @@ const roleOf = ({ company, work }: Contact) =>
 
 /**
  * Each person of his directory and organization of his directory not linked in it (current or past) where one of their
- * Contacts cards (`assignmentDecisionsOf`) names it as its company (`detailRefOf`, the one rule) with a role. A pair his No refused
+ * Contacts cards (`assignmentRequestsOf`) names it as its company (`detailRefOf`, the one rule) with a role. A pair his No refused
  * (`not-at-organization`) is never asked again. ponytail: no role, no card (`OrganizationPerson.role` is required, the
  * phone's too); an address at one of its `domains` asks nothing until a link may lack a role.
  */

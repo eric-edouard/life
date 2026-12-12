@@ -29,11 +29,11 @@ const SOURCE_OWNERS = ["sources/", "memory/units/sources.ts"];
 //   zones or the clock (`IO_CALLS`, in its parameters too): it takes the value read, or is `readX`.
 // - `rowsOf:` `rowsOf` on an append-only file: those are read through `readAppended` (docs/helpers.md).
 // - `sourceOn:` `isSourceOn("<name>")` outside `sources/`: a new step takes a descriptor capability instead.
-// - `doorName:` the door comparing a tool's name as a string: a flag on the tool's definition instead.
+// - `agentToolName:` the agent tool server comparing a tool's name as a string: a flag on the tool's definition instead.
 // - `decisionName:` a decision still called a check in `host/` (LIFE-255); `swift:` the phone's old Ask types.
 // File/rule/name counts are exact: lower or remove a cap when its violation disappears, never raise one.
 const CAPS: Record<string, Record<string, number>> = {
-  "apps/claude-plugin/hooks/door.ts": {
+  "apps/claude-plugin/hooks/session-tools.ts": {
     "async:guardRefusalOf": 1,
   },
   "apps/server/src/core/hash.ts": {
@@ -45,9 +45,6 @@ const CAPS: Record<string, Record<string, number>> = {
   "apps/server/src/agent-service/assignments/role-agents.ts": {
     "async:roleStartBlockOf": 1,
     "async:workerStartBlockOf": 1,
-  },
-  "apps/server/src/agent-service/owner-requests/owner-request-home.ts": {
-    "async:decisionHomeOf": 1,
   },
   "apps/server/src/agent-service/main-session/main-session-lines.ts": {
     "async:checkedTextOf": 1,
@@ -95,10 +92,6 @@ const CAPS: Record<string, Record<string, number>> = {
   },
   "apps/server/src/memory/owner-requests/answer-owner-request.ts": {
     "async:liftLaterOf": 1,
-  },
-  // Kept until B-CARDS renames its caller in `memory/owner-requests/submitted-requests.ts` (#3005).
-  "apps/server/src/memory/reads/find-refs.ts": {
-    "async:decisionRefsProblemOf": 1,
   },
   "apps/server/src/todo-list/backend.ts": {
     "async:sectionsOf": 1,
@@ -304,7 +297,7 @@ function callNamesOf(file: string, nodes: SyntaxNode[]) {
       return [];
     });
 }
-function doorNamesOf(file: string, nodes: SyntaxNode[]) {
+function agentToolNamesOf(file: string, nodes: SyntaxNode[]) {
   if (!file.startsWith(`${ROOT}agent-service/registered-agent-tools/`)) {
     return [];
   }
@@ -321,7 +314,7 @@ function doorNamesOf(file: string, nodes: SyntaxNode[]) {
       ].flatMap(([literal, other]) =>
         (literal as SyntaxNode).type === "StringLiteral" &&
         propertyOf(other as SyntaxNode) === "name"
-          ? [`doorName:${nameOf(literal)}`]
+          ? [`agentToolName:${nameOf(literal)}`]
           : []
       )
     );
@@ -372,7 +365,7 @@ function namesOf(file: string, text: string) {
         ...exportedAsyncNames(nodes),
         ...ioNamesOf(file, nodes),
         ...callNamesOf(file, nodes),
-        ...doorNamesOf(file, nodes),
+        ...agentToolNamesOf(file, nodes),
         ...decisionNamesOf(file, text, nodes),
       ];
   for (const name of names) {
@@ -422,7 +415,7 @@ it("gates-ii-ratchets: name scanner sees aliases and async exports, ignores comm
       `${ROOT}agent-service/registered-agent-tools/example.ts`,
       'tool.name ===\n"read_example"'
     )
-  ).toEqual({ "doorName:read_example": 1 });
+  ).toEqual({ "agentToolName:read_example": 1 });
   expect(
     namesOf(
       "Example.swift",

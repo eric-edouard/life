@@ -1,7 +1,7 @@
 {
-  "codeSha256": "b48cb6ca9e46d90c25a47f520e734c82876c0e6e7a59abc9d77f12317d42b206",
+  "codeSha256": "103855c5db5d3249dc7c3acaa3e547c9f62138ca0d99eb711f10c536fce6a1b3",
   "engine": "codex",
-  "file": "main-session.v3.md",
+  "file": "main-session.v4.md",
   "mode": "live",
   "model": "gpt-6.3-astra",
   "outcomes": [
@@ -10,18 +10,18 @@
       "inputSha256": "785c3876f5b660f1189e7e12c0fea9a8661bd643720f1d34d4e187a84fe3a8b5",
       "outputSha256": "8b1bbd6957696ff65f348b142fba4e8af6816d0ae57d64523720ad72b6f2f8c2",
       "passed": true,
-      "systemSha256": "3f045ed2dd0a4ef509d5f28128c95fb5b9ef52b80290d398b854330b05434578"
+      "systemSha256": "0361fc6e76ca4dfbda5da53333ab2d00fe3cc786233fe91f72bad1af33238e20"
     },
     {
       "id": "B-block-phrase",
       "inputSha256": "0ef18ecd3b0a755a3a1d828c1807e6f999235cc5761cca97abf60994a29beddc",
       "outputSha256": "3adfdb3054c7f2d32c78401d03aaa93b3e41e47505bf9a3f9240be51003745db",
       "passed": true,
-      "systemSha256": "3f045ed2dd0a4ef509d5f28128c95fb5b9ef52b80290d398b854330b05434578"
+      "systemSha256": "0361fc6e76ca4dfbda5da53333ab2d00fe3cc786233fe91f72bad1af33238e20"
     }
   ],
   "outputs": "prompts/rechecks/main-session.calls.json",
-  "outputsSha256": "d8ea077fcecca08bc38d7e45a521ddfc09902a91f2276475dcc56c41783a329a",
-  "promptSha256": "a0083083196817b662304eb336bf3da5f69f717c5a667467c39f20ea03fc238a",
+  "outputsSha256": "5415532fda50304ed9529a0ff8975e5f27fc8fd4997aa963bd1dd3e2758a6fb5",
+  "promptSha256": "fea28777140bf95cd360dbd978e2da3f9bf74130047fccdc71200af58cabaadf",
   "realCalls": 2
 }

@@ -37,7 +37,7 @@ const assignmentMatterOf = (
   find: (steps: readonly string[], prefer?: string) => MatterView | undefined
 ) => (a.matter_id ? find([a.matter_id], a.matter_id) : undefined);
 
-/** Resolves the assignment and matter when `given` is explicitly provided (`decisionHomeOf`). */
+/** Resolves the assignment and matter when `given` is explicitly provided (`readOwnerRequestHome`). */
 function resolveGivenHome(
   db: AgentService["db"],
   s: AssignmentRow,
@@ -81,7 +81,7 @@ function resolveGivenHome(
  * on the subject's matter (its `matter_id`), else, on one it takes (`agentForMatterOf`), its
  * own; none given, `s`, on its matter's id.
  */
-export async function decisionHomeOf(
+export async function readOwnerRequestHome(
   db: AgentService["db"],
   s: AssignmentRow,
   given?: string

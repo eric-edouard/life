@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { optionRoleOf } from "../../wire/answer-icon";
-import { LIFE_DECISIONS } from "./requests-for-owner";
+import { LIFE_OWNER_REQUESTS } from "./requests-for-owner";
 
 // option-role-matches-kit: the roles reproduce the rules his app applied before it read `role` (RequestForOwner.swift at
 // 0f70ec673~1: isPutOff, isLater, isHandOver, organizationOption, a plan's start and decline).
@@ -11,9 +11,9 @@ const rolesOf = (
 
 test("option-role-matches-kit: one fixture per group", () => {
   expect(
-    rolesOf({ group: "your move" }, LIFE_DECISIONS["your move"].options)
+    rolesOf({ group: "your move" }, LIFE_OWNER_REQUESTS["your move"].options)
   ).toEqual(
-    LIFE_DECISIONS["your move"].options.map((o) => [
+    LIFE_OWNER_REQUESTS["your move"].options.map((o) => [
       o.id,
       (
         { later: "later", "not-now": "later", start: "start" } as Record<
@@ -24,13 +24,13 @@ test("option-role-matches-kit: one fixture per group", () => {
     ])
   );
   expect(
-    rolesOf({ group: "new matter" }, LIFE_DECISIONS["new matter"].options)
+    rolesOf({ group: "new matter" }, LIFE_OWNER_REQUESTS["new matter"].options)
   ).toEqual([
     ["start", "start"],
     ["dismiss", null],
   ]);
   expect(
-    rolesOf({ group: "name" }, LIFE_DECISIONS.name.options).find(
+    rolesOf({ group: "name" }, LIFE_OWNER_REQUESTS.name.options).find(
       ([id]) => id === "organization"
     )
   ).toEqual(["organization", "organization"]);

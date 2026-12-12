@@ -162,7 +162,7 @@ export function instructionsNow(now = clock()) {
     );
 }
 
-/** His standing intentions in force now, oldest first: each opens one assignment (`openIntentions`, the desk's hand-out tick). */
+/** His standing intentions in force now, oldest first: each opens one assignment (`openIntentions`, the agent service's hand-out tick). */
 export const intentionsNow = (now = clock()) =>
   instructionsNow(now).filter((i) => i.effect === "intention");
 

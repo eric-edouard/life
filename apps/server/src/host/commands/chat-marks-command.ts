@@ -4,7 +4,7 @@ import type { ExitSlot } from "./cli-output";
 import { printJson, refusingCommand, setExit } from "./cli-output";
 
 // `bun life chat-marks '<change>' --said '…'`: his Life-only chat marks from a shell, run by his own sessions on his
-// words, never by a desk agent (`host/cli.ts` refuses it under `LIFE_DESK_AGENT`, and the send guard does in an agent's
+// words, never by a registered agent (`host/cli.ts` refuses it under `LIFE_DESK_AGENT`, and the send guard does in an agent's
 // shell: `OWNER_WRITES`). The same writer as his tap and Ask Life (`changeChatMarks`), the change as
 // `change_local_chat_state` takes it.
 

@@ -12,9 +12,9 @@ import * as voices from "../../sources/voice-server/voice-server-speakers";
 import { projectSituationPath } from "../pages/situation-parts";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as who from "../people/read-people";
-import { decisionsAndKeyNow } from "./owner-request-model";
+import { ownerRequestsAndKeyNow } from "./owner-request-model";
 import { CHECKS_READ, POLL_SLICE_INPUTS } from "./owner-request-poll-slices";
-import { requestDecision } from "./submit-owner-request";
+import { submitOwnerRequest } from "./submit-owner-request";
 import { DECISIONS } from "./submitted-request-events";
 
 test("h2-decisions-locked-reuse: locked poll reuses within 5s, refreshes past 5s with new #lock- key, and settles unlocked on release", async () => {
@@ -24,19 +24,19 @@ test("h2-decisions-locked-reuse: locked poll reuses within 5s, refreshes past 5s
   let now = 10_000;
   const clockOpts = { isLocked: () => locked, nowMs: () => now };
   try {
-    const first = await decisionsAndKeyNow(null, undefined, clockOpts);
+    const first = await ownerRequestsAndKeyNow(null, undefined, clockOpts);
     expect(first.key).toContain("#lock-");
     peopleSpy.mockClear();
 
     // Within 5 s while still locked: reuse cached list and key without re-reading.
     now = 12_000;
-    const reused = await decisionsAndKeyNow(null, undefined, clockOpts);
+    const reused = await ownerRequestsAndKeyNow(null, undefined, clockOpts);
     expect(reused.key).toBe(first.key);
     expect(peopleSpy).not.toHaveBeenCalled();
 
     // At >= 5 s while still locked: refresh and mint a new #lock- key.
     now = 16_000;
-    const refreshed = await decisionsAndKeyNow(null, undefined, clockOpts);
+    const refreshed = await ownerRequestsAndKeyNow(null, undefined, clockOpts);
     expect(refreshed.key).toContain("#lock-");
     expect(refreshed.key).not.toBe(first.key);
     expect(peopleSpy).toHaveBeenCalledTimes(1);
@@ -44,12 +44,12 @@ test("h2-decisions-locked-reuse: locked poll reuses within 5s, refreshes past 5s
     // Lock released: refresh once and return the deterministic unlocked key, then reuse it.
     locked = false;
     peopleSpy.mockClear();
-    const unlocked = await decisionsAndKeyNow(null, undefined, clockOpts);
+    const unlocked = await ownerRequestsAndKeyNow(null, undefined, clockOpts);
     expect(unlocked.key).not.toContain("#lock-");
     expect(peopleSpy).toHaveBeenCalledTimes(1);
 
     peopleSpy.mockClear();
-    const steady = await decisionsAndKeyNow(null, undefined, clockOpts);
+    const steady = await ownerRequestsAndKeyNow(null, undefined, clockOpts);
     expect(steady.key).toBe(unlocked.key);
     expect(peopleSpy).not.toHaveBeenCalled();
   } finally {
@@ -63,9 +63,9 @@ test("scoped poll slices: a card-only change refreshes inbox without re-running 
   const peopleSpy = spyOn(who, "readPeople");
   try {
     rmSync(DECISIONS, { force: true });
-    await decisionsAndKeyNow(null);
+    await ownerRequestsAndKeyNow(null);
     peopleSpy.mockClear();
-    await requestDecision("planner", {
+    await submitOwnerRequest("planner", {
       context: "Card-only change.",
       deadline: new Date(clock().getTime() + DAY).toISOString(),
       links: [],
@@ -77,7 +77,7 @@ test("scoped poll slices: a card-only change refreshes inbox without re-running 
       question: "Proceed?",
       title: "Scoped card",
     });
-    const res = await decisionsAndKeyNow(null);
+    const res = await ownerRequestsAndKeyNow(null);
     expect(res.checks.some((c) => c.title === "Scoped card")).toBe(true);
     expect(peopleSpy).not.toHaveBeenCalled();
   } finally {
@@ -93,12 +93,12 @@ test("the checks' key moves when a project's situation is written", async () => 
   const queue = spyOn(voices, "readNamingQueue").mockResolvedValue([]);
   const path = projectSituationPath("test-key-project");
   try {
-    const { key } = await decisionsAndKeyNow(null);
+    const { key } = await ownerRequestsAndKeyNow(null);
     writeJson(path, { lines: [] });
-    const written = (await decisionsAndKeyNow(null)).key;
+    const written = (await ownerRequestsAndKeyNow(null)).key;
     expect(written).not.toBe(key);
     writeJson(path, { lines: [{ cites: ["obs_a"], text: "Moved on." }] });
-    expect((await decisionsAndKeyNow(null)).key).not.toBe(written);
+    expect((await ownerRequestsAndKeyNow(null)).key).not.toBe(written);
   } finally {
     rmSync(path, { force: true });
     queue.mockRestore();
@@ -110,16 +110,16 @@ test("the checks' key moves when a project's situation is written", async () => 
 test("preferences-inbox-rereads: the checks' key moves when he changes a preference", async () => {
   const queue = spyOn(voices, "readNamingQueue").mockResolvedValue([]);
   try {
-    const { key } = await decisionsAndKeyNow(null);
+    const { key } = await ownerRequestsAndKeyNow(null);
     setSettings({ preferences: { askWithinDays: 7 } });
-    expect((await decisionsAndKeyNow(null)).key).not.toBe(key);
+    expect((await ownerRequestsAndKeyNow(null)).key).not.toBe(key);
   } finally {
     setSettings({ preferences: null });
     queue.mockRestore();
   }
 });
 
-test("poll key completeness: every data/state path read by decisionsAndKeyNow is covered by declared slice inputs or explicit exemptions", async () => {
+test("poll key completeness: every data/state path read by ownerRequestsAndKeyNow is covered by declared slice inputs or explicit exemptions", async () => {
   const queue = spyOn(voices, "readNamingQueue").mockResolvedValue([]);
   const readPaths = new Set<string>();
   const origReadFile = fs.readFileSync;
@@ -146,7 +146,7 @@ test("poll key completeness: every data/state path read by decisionsAndKeyNow is
   try {
     // Force a cold read by toggling a harmless preference so base + inbox both execute.
     setSettings({ preferences: { askWithinDays: 9 } });
-    await decisionsAndKeyNow(null);
+    await ownerRequestsAndKeyNow(null);
   } finally {
     setSettings({ preferences: null });
     readSpy.mockRestore();

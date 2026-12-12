@@ -13,7 +13,7 @@ import {
   matterOfSteps,
   openStepsOf,
 } from "../matters/matter-steps";
-import { decisionRefsProblemOf, readsOnce } from "../reads/find-refs";
+import { readRequestRefsProblem, readsOnce } from "../reads/find-refs";
 import { resolveDraft } from "./draft-ask";
 import {
   contestOfAskIn,
@@ -24,10 +24,10 @@ import {
 } from "./draft-contest";
 import { previewOrShown } from "./owner-request-preview";
 import {
-  decisionProblemOf,
   endsProblemOf,
   outgoingProblemOf,
   pageHintOf,
+  requestSubmissionProblemOf,
 } from "./owner-request-problems";
 import {
   Ask,
@@ -55,7 +55,7 @@ import {
   sentDraftsNow,
 } from "./submitted-requests";
 
-// A card's writes: his asker's new card (`requestDecision`: checked, its draft's chat resolved, its contest found, then
+// A card's writes: his asker's new card (`submitOwnerRequest`: checked, its draft's chat resolved, its contest found, then
 // written), its keep and withdrawal, and Life's withdrawal of the cards a deletion reaches. Reads are `submitted-requests.ts`.
 
 /** Why Life withdraws a card whose step or words he deleted, as its asker reads it. */
@@ -117,7 +117,7 @@ function keepDraft(asker: string, request: object, now: Date) {
 }
 
 /**
- * Withdraws the open decision `request.withdraw`: by the asker that asked it, or by his own word (`OWNER_ASKER`: his
+ * Withdraws the open request `request.withdraw`: by the asker that asked it, or by his own word (`OWNER_ASKER`: his
  * app, or the main session on his ask), any card in his inbox; its asker hears it like any withdrawal.
  */
 function withdrawRequestForOwner(asker: string, request: object, now: Date) {
@@ -144,12 +144,12 @@ function withdrawRequestForOwner(asker: string, request: object, now: Date) {
 /**
  * Records a decision `asker` (an agent's pairing, or `desk`) asks, or its withdrawal by that same asker, or its keep
  * (`keepDraft`). A draft's chat is resolved now (`readChat`), so his card names it and nothing is sent to a chat he
- * didn't see; into a chat another asker's open card holds, the card waits on it (`waits`). `held`, the desk's for an
+ * didn't see; into a chat another asker's open card holds, the card waits on it (`waits`). `held`, the agent service's for an
  * assignment's card: its `claim`, `prefer` (its matter, taken on a tie) and the `instructions` in force on it.
  */
-export function requestDecision(
+export function submitOwnerRequest(
   asker: string,
-  // An agent's arguments arrive unchecked (`DecisionRequest` is loose where the contract grows); `Ask` checks them here.
+  // An agent's arguments arrive unchecked (`OwnerRequestSubmission` is loose where the contract grows); `Ask` checks them here.
   request: Record<string, unknown>,
   now = clock(),
   readChat = resolveDraft,
@@ -164,7 +164,7 @@ export function requestDecision(
   }
   return request.keep
     ? Promise.try(() => keepDraft(asker, request, now))
-    : askCard(asker, request, now, readChat, held);
+    : submitRequestForOwner(asker, request, now, readChat, held);
 }
 
 interface Held {
@@ -174,7 +174,7 @@ interface Held {
   /** The ids of his instructions in force on the card (`instructionsFor`), kept on its `asked` line. */
   instructions: string[];
   prefer?: string;
-  /** The preview's digest the asker saw (`previewed`), or null for none: given, the card is asked only when it matches, else its preview is refused in its place (`DecisionPreview`). */
+  /** The preview's digest the asker saw (`previewed`), or null for none: given, the card is asked only when it matches, else its preview is refused in its place (`OwnerRequestPreview`). */
   seen?: string | null;
   /** His typed card's `seenUpTo` (`Cursor`), its chat's newest message his phone showed: a new message needs it. */
   seenUpTo: Cursor;
@@ -182,7 +182,7 @@ interface Held {
   typed: true;
 }
 
-/** Whose a card is (the desk's claim): handed the subject Life will store, the matter it files the card under, the card's id, the asker's own card a merge withdraws and the card's write, which it runs at once inside its own writes (whose card it is, its matter's sources' stamp), or refuses by throwing. */
+/** Whose a card is (the agent service's claim): handed the subject Life will store, the matter it files the card under, the card's id, the asker's own card a merge withdraws and the card's write, which it runs at once inside its own writes (whose card it is, its matter's sources' stamp), or refuses by throwing. */
 type Claim = (
   subject: string | undefined,
   matter: string | undefined,
@@ -232,8 +232,8 @@ const askedDraftRefusalOf = (
     ? "Not asked: no `seenUpTo`: a new message names the newest one his phone showed."
     : undefined);
 
-/** A new card (`requestDecision`): checked, its draft's chat resolved and its contest found, then written. */
-async function askCard(
+/** A new card (`submitOwnerRequest`): checked, its draft's chat resolved and its contest found, then written. */
+async function submitRequestForOwner(
   asker: string,
   request: Record<string, unknown>,
   now: Date,
@@ -262,14 +262,14 @@ async function askCard(
   const problem =
     (ask.changed?.includes("edit:hand") &&
       "`edit:hand` is his own edit, never an asker's") ||
-    decisionProblemOf(ask, now);
+    requestSubmissionProblemOf(ask, now);
   if (problem) {
     throw notDone(`${problem}.`);
   }
   // A step no open matter holds would never be listed: refused, so no question goes unseen. A matter's own id rides on
   // its newest step: a step outlives a re-group, a matter id doesn't.
   const reads = readsOnce();
-  const contextProblem = await decisionRefsProblemOf(ask, reads);
+  const contextProblem = await readRequestRefsProblem(ask, reads);
   if (contextProblem !== undefined) {
     throw notDone(`${contextProblem}.`);
   }

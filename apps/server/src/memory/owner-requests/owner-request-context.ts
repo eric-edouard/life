@@ -22,10 +22,10 @@ import type { Quote } from "./owner-request-quotes";
 import type { NameContext, nameGroupsOf } from "./owner-request-sentences";
 import type { RequestVersionAction } from "./owner-request-version";
 import type { BeingFixed, RequestForOwner } from "./requests-for-owner";
-import { LIFE_DECISIONS } from "./requests-for-owner";
+import { LIFE_OWNER_REQUESTS } from "./requests-for-owner";
 import type { SubmittedRequestForOwner } from "./submitted-request-events";
 
-// What every kind of check builder shares (`decisions.ts`): the lookups made once (`Ctx`) and a guess ranked by what rides on it.
+// What every kind of check builder shares (`owner-request-model.ts`): the lookups made once (`Ctx`) and a guess ranked by what rides on it.
 
 /** A kept line as the checks read it. */
 export type Line = Pick<
@@ -54,7 +54,7 @@ export interface RequestInputs {
   askWithinDays?: YourMoveInputs["askWithinDays"];
   /** The people of his directory who may be at an organization of it (`atOrganizationPairsOf`), worked out once by the reader. */
   atOrganizations: readonly AtOrganization[];
-  /** The open decisions (`agentQuestionsNow`), each as asked by the agent holding it now, with its session (`HeldRead.cardHolders`). */
+  /** The open requests (`agentQuestionsNow`), each as asked by the agent holding it now, with its session (`HeldRead.cardHolders`). */
   decisions: readonly (SubmittedRequestForOwner & { session?: string })[];
   /** Every ref he deleted (`deletionsOf`): a card on one never shows again. */
   deleted: ReadonlySet<string>;
@@ -66,11 +66,11 @@ export interface RequestInputs {
   fixes?: readonly Fix[];
   /** His complaints at work with the caretaker, by the cause each names (`causeOf`): that card shows it being fixed. */
   fixing?: ReadonlyMap<string, BeingFixed>;
-  /** Every registered agent's anchors as facts (host's `heldByAgents`), for the hold rule (`isHeldOf`); null while the desk is off or unreadable: then no new matter is offered. */
+  /** Every registered agent's anchors as facts (host's `heldByAgents`), for the hold rule (`isHeldOf`); null while the agent service is off or unreadable: then no new matter is offered. */
   heldByAgents: readonly AgentHold[] | null;
   /** Closing matters with a closing ref surface as ending checks until confirmed or rejected. */
   heldMatter?: readonly MatterNow[];
-  /** Whether the hand-out takes a matter (by its id): the desk is on and it is one of his (`isOneOfHis`); it then gets no Start. */
+  /** Whether the hand-out takes a matter (by its id): the agent service is on and it is one of his (`isOneOfHis`); it then gets no Start. */
   isForHandOut: (matter: string) => boolean;
   /** Whether he holds a matter (by its id, `ownerHeldIdsOf`): not offered until his hand-back, as the hand-out. */
   isOwnerHolding?: (matter: string) => boolean;
@@ -263,7 +263,7 @@ export function ranked(
             at: null,
             clips: fields.clips ?? [],
             contactsCard: fields.contactsCard,
-            context: fields.context ?? LIFE_DECISIONS[group].context,
+            context: fields.context ?? LIFE_OWNER_REQUESTS[group].context,
             deadline: null,
             draft: null,
             goal: null,
@@ -277,14 +277,14 @@ export function ranked(
             notSent: null,
             onMatters: [],
             onSilence: null,
-            options: [...LIFE_DECISIONS[group].options],
+            options: [...LIFE_OWNER_REQUESTS[group].options],
             question: fields.question,
             ref: fields.ref,
             ridesOn: rides,
             said: fields.said ?? null,
             since: fields.since ?? null,
             subject: null,
-            title: LIFE_DECISIONS[group].title,
+            title: LIFE_OWNER_REQUESTS[group].title,
           },
           day: lines.reduce((m, l) => (l.date > m ? l.date : m), ""),
           quote: quote ?? undefined,
@@ -293,7 +293,7 @@ export function ranked(
     : [];
 }
 
-/** A decision's session (`RequestForOwner.session`): a desk agent's card, its holder's now, or none; any other ask, its first link. */
+/** A decision's session (`RequestForOwner.session`): a registered agent's card, its holder's now, or none; any other ask, its first link. */
 export const sessionOf = (
   d: Omit<SubmittedRequestForOwner, "state"> & { session?: string }
 ) => {

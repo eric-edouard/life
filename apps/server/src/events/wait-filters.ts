@@ -2,7 +2,7 @@ import type { EventFilter } from "../records/registered-agent";
 import { hasMessageKeys } from "../records/registered-agent";
 import type { EventChannel } from "./event-channels";
 
-// What a wait's filter may hold, checked once for every listener: the desk's `set_assignment_wake_conditions` and the connector's
+// What a wait's filter may hold, checked once for every listener: the agent service's `set_assignment_wake_conditions` and the connector's
 // `events/poll` (`channel-events-poll.ts`).
 
 /** Why filter `f`'s place cannot be matched, or null: one coordinate alone, a radius alone, or coordinates on channels whose events hold no point. */

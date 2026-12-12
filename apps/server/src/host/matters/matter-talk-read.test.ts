@@ -2,7 +2,7 @@ import { Database } from "bun:sqlite";
 import { afterEach, expect, test as it, spyOn } from "bun:test";
 import { rmSync } from "node:fs";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
-import * as deskRead from "../../agent-service-reads/agent-service-read";
+import * as agentServiceRead from "../../agent-service-reads/agent-service-read";
 import { recordMatterControl } from "../../memory/matters/matter-controls";
 import { MATTER_INDEX } from "../../memory/matters/matter-index";
 import { appendMatterEvent } from "../../memory/matters/matter-writer";
@@ -197,24 +197,25 @@ it("junked-mail-closes-matter: a close because its mail went to junk reads why, 
 it("matter-wire-v2: a matter's work is its matter_work row: agent, lease and last result; idle with no agent when none", () => {
   const id = "matter_00000000aa04";
   storedMatter(id);
-  const desk = new Database(":memory:");
-  // The desk's own table (`matter_work`, `agent-service-reads/agent-service-schema.ts`) as `readAgentServiceStore` hands it: host reads, never imports, the desk.
-  desk.run(
+  const agentService = new Database(":memory:");
+  // The agent service's own table (`matter_work`, `agent-service-reads/agent-service-schema.ts`) as `readAgentServiceStore` hands it: host reads, never imports, the agent service.
+  agentService.run(
     "create table matter_work (matter_id text primary key, agent_id text not null, session text, lease text not null, last_result text, last_turn_at text)"
   );
-  // Only `matter_work` is made: any other read of this desk reads as a desk Life can't read.
-  const read = spyOn(deskRead, "readAgentServiceStore").mockImplementation(
-    (f) => {
-      try {
-        return { state: "ok", value: f(desk) } as never;
-      } catch {
-        return { state: "unreadable" } as never;
-      }
+  // Only `matter_work` is made: any other read of this agent service reads as an agent service Life can't read.
+  const read = spyOn(
+    agentServiceRead,
+    "readAgentServiceStore"
+  ).mockImplementation((f) => {
+    try {
+      return { state: "ok", value: f(agentService) } as never;
+    } catch {
+      return { state: "unreadable" } as never;
     }
-  );
+  });
   try {
     expect(readMatterTalk(id).work).toEqual({ lease: "idle" });
-    desk.run(
+    agentService.run(
       "insert into matter_work (matter_id, agent_id, lease, last_result) values (?, 'agt_000000000001', 'running', 'replied')",
       [id]
     );
@@ -225,7 +226,7 @@ it("matter-wire-v2: a matter's work is its matter_work row: agent, lease and las
     });
   } finally {
     read.mockRestore();
-    desk.close();
+    agentService.close();
   }
 });
 

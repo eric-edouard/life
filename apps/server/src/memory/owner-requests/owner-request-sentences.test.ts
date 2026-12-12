@@ -8,7 +8,7 @@ import {
   line,
   nameRow,
   stepsOf,
-} from "../../test-data/decisions-test-inputs";
+} from "../../test-data/owner-requests-test-inputs";
 import { cutOf } from "../corrections/deletions";
 import { holdsName } from "../identity/unit-names";
 import type { People } from "../people/read-people";

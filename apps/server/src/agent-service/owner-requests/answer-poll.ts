@@ -1,7 +1,7 @@
 import { readCursor } from "../../agent-service-reads/agent-service-read";
 import {
-  decisionAssignmentsOf,
   openAssignmentAgentsOf,
+  requestAssignmentsOf,
 } from "../../agent-service-reads/owner-request-assignment-reads";
 import { AGENT_SERVICE_ID } from "../../core/life-names";
 import {
@@ -10,18 +10,18 @@ import {
   DECISION_REVISION_ASKED,
   DRAFT_CONTESTED,
   DRAFT_KEPT,
-  decisionAnswerEventIdOf,
-  pollDecisions,
+  pollOwnerRequests,
+  requestAnswerEventIdOf,
 } from "../../events/events";
 import {
   CONTEST_WAIT,
-  decisionsHearingOf,
+  ownerRequestsHearingOf,
 } from "../../memory/owner-requests/draft-contest";
 import { answerRevisionOf } from "../../memory/owner-requests/submitted-request-events";
 import { agentQuestionsNow } from "../../memory/owner-requests/submitted-requests";
 import type { AgentService } from "../store/agent-service-writes";
 import {
-  deleteStaleDecisionAnswers,
+  deleteStaleRequestAnswers,
   queue,
   saveCursor,
 } from "../store/agent-service-writes";
@@ -32,7 +32,7 @@ import {
  * Queues his answers to the agents' decisions, their lapses and their withdrawals (for them), for the open assignment
  * that owns each (`assignmentOfOwnerRequest`) and the one whose card it merged (`merges`), whatever its agent's status (a
  * stopped holder, or one a move is leaving, reads it at its next wake), in the transaction that saves each cursor: read
- * through `pollDecisions`, as the desk (every registered agent asks as it). Then each card's contest, facts only:
+ * through `pollOwnerRequests`, as the agent service (every registered agent asks as it). Then each card's contest, facts only:
  * `draft.contested` to the holder of the card a card waits on, `draft.kept` to the waiting card's own (once each,
  * `queue`).
  */
@@ -40,7 +40,7 @@ export function pollAnswers({ db }: AgentService) {
   const all = agentQuestionsNow();
   const reads = DECISION_EVENTS.map((name) => ({
     name,
-    read: pollDecisions(name, readCursor(db, name), AGENT_SERVICE_ID, all),
+    read: pollOwnerRequests(name, readCursor(db, name), AGENT_SERVICE_ID, all),
   }));
   // Read after the polls, so every decision they return is known.
   // Every answer poll uses the same snapshot, including this ownership lookup.
@@ -48,11 +48,14 @@ export function pollAnswers({ db }: AgentService) {
   const waiting = [...cards.values()].filter((d) => d.state === "waiting");
   // A keep is heard even when its card settled before this poll.
   const kept = [...cards.values()].filter((d) => d.kept);
-  const mergedByCard = new Map<string, ReturnType<typeof decisionsHearingOf>>();
+  const mergedByCard = new Map<
+    string,
+    ReturnType<typeof ownerRequestsHearingOf>
+  >();
   const hearingOf = (card: (typeof all)[number]) => {
     let list = mergedByCard.get(card.id);
     if (!list) {
-      list = decisionsHearingOf(card, all);
+      list = ownerRequestsHearingOf(card, all);
       mergedByCard.set(card.id, list);
     }
     return list;
@@ -83,7 +86,7 @@ export function pollAnswers({ db }: AgentService) {
   for (const d of kept) {
     needed.set(d.id, d);
   }
-  const owners = decisionAssignmentsOf(db, [...needed.values()]);
+  const owners = requestAssignmentsOf(db, [...needed.values()]);
   const open = openAssignmentAgentsOf(db, owners.values());
   const wakesOf = (
     ids: (string | undefined)[],
@@ -103,10 +106,10 @@ export function pollAnswers({ db }: AgentService) {
         for (const e of read.events) {
           const card = cards.get(e.data.id);
           if (card && answerRevisionOf(card) > 0) {
-            deleteStaleDecisionAnswers(
+            deleteStaleRequestAnswers(
               db,
               card.id,
-              decisionAnswerEventIdOf(card)
+              requestAnswerEventIdOf(card)
             );
           }
         }
@@ -118,9 +121,9 @@ export function pollAnswers({ db }: AgentService) {
           const card = cards.get(e.data.id);
           const deliveryId =
             name === DECISION_ANSWERED && card
-              ? decisionAnswerEventIdOf(card)
+              ? requestAnswerEventIdOf(card)
               : e.eventId;
-          // His change of a card is for its own agent alone (`pollDecisions`).
+          // His change of a card is for its own agent alone (`pollOwnerRequests`).
           const [, ...merged] =
             card && name !== DECISION_REVISION_ASKED ? hearingOf(card) : [];
           return [

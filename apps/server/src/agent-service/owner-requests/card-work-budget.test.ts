@@ -12,9 +12,9 @@ import {
 } from "../../agent-service-reads/agent-reads";
 import {
   assignmentOf,
-  decisionOwnersOf,
   queuedEvents,
   readCursor,
+  requestOwnersOf,
   selectQueuedEvents,
 } from "../../agent-service-reads/agent-service-read";
 import {
@@ -24,7 +24,7 @@ import {
 import { clock, HOUR, iso } from "../../core/clock";
 import { MESSAGE_RECEIVED } from "../../events/events";
 import { recordDelivered } from "../../memory/owner-requests/owner-request-delivery";
-import { requestDecision } from "../../memory/owner-requests/submit-owner-request";
+import { submitOwnerRequest } from "../../memory/owner-requests/submit-owner-request";
 import { DECISIONS } from "../../memory/owner-requests/submitted-request-events";
 import { agentQuestionsNow } from "../../memory/owner-requests/submitted-requests";
 // biome-ignore lint/performance/noNamespaceImport: test stubs model run
@@ -36,13 +36,13 @@ import {
 import {
   openAgentServiceStore,
   queue,
-  recordDecisionOwner,
+  recordRequestAssignment,
 } from "../store/agent-service-writes";
 import { stopAgent } from "../store/agent-session-writes";
-import { seeding } from "../test-support/test-desk";
+import { seeding } from "../test-support/test-agent-service";
 import { closeOverdueAutomaticAssignments } from "../wakes/assign-next-matters";
 import { pollAnswers } from "./answer-poll";
-import { gateDecisions, SENT_BACK } from "./gate";
+import { checkPendingOwnerRequests, SENT_BACK } from "./gate";
 import { spendingGateOf } from "./spending-stop";
 
 // Regression case: desk-tick-card-work-budget
@@ -88,16 +88,16 @@ const insertWorker = (
   );
 };
 
-interface MadeDesk {
+interface MadeAgentService {
   agent: { id: string };
+  agentService: { db: Database; runtimes: Record<string, never> };
   asg: { id: string };
   db: Database;
-  desk: { db: Database; runtimes: Record<string, never> };
-  /** Closes the desk and removes its folder and the card log. */
+  /** Closes the agent service and removes its folder and the card log. */
   done: () => Promise<void>;
 }
 
-const makeDesk = async (): Promise<MadeDesk> => {
+const makeAgentService = async (): Promise<MadeAgentService> => {
   await rm(DECISIONS, { force: true });
   const dir = await mkdtemp(join(tmpdir(), "life-card-budget-"));
   const db = openAgentServiceStore(join(dir, "d.sqlite"));
@@ -109,7 +109,7 @@ const makeDesk = async (): Promise<MadeDesk> => {
     await rm(dir, { force: true, recursive: true });
     await rm(DECISIONS, { force: true });
   };
-  return { agent, asg, db, desk: { db, runtimes: {} }, done };
+  return { agent, asg, db, agentService: { db, runtimes: {} }, done };
 };
 
 /** A settled card's two lines: asked by `agentId`, then withdrawn. */
@@ -145,7 +145,7 @@ const seedSettledCards = async (
 ): Promise<void> => {
   const lines = Array.from({ length: count }, (_, i) => {
     const id = `dec_${i.toString(HEX).padStart(ID_DIGITS, "0")}`;
-    recordDecisionOwner(db, id, assignmentId);
+    recordRequestAssignment(db, id, assignmentId);
     return settledCardLinesOf(agentId, id, i);
   });
   await appendFile(DECISIONS, lines.map((l) => `${l}\n`).join(""));
@@ -172,8 +172,8 @@ const seedClosedAssignments = (db: Database, count: number): void => {
   }
 };
 
-const pendingCard = (agent: string): ReturnType<typeof requestDecision> =>
-  requestDecision("desk", {
+const pendingCard = (agent: string): ReturnType<typeof submitOwnerRequest> =>
+  submitOwnerRequest("desk", {
     agent,
     ask: "Pending ask",
     context: "A pending card to gate.",
@@ -188,24 +188,24 @@ const pendingCard = (agent: string): ReturnType<typeof requestDecision> =>
 const executionsOf = async (work: () => Promise<void>): Promise<number> =>
   (await explainedOf(work)).reduce((n, q) => n + (q.runs ?? 0), 0);
 
-/** The card work of one tick (answers, gate, hand-out's closes) on a desk with `cards` settled cards and `closed` closed assignments, in statements. */
+/** The card work of one tick (answers, gate, hand-out's closes) on an agent service with `cards` settled cards and `closed` closed assignments, in statements. */
 const cardWorkFor = async (
   cards: number,
   closed: number,
   extra?: (db: Database) => void
 ): Promise<number> => {
-  const { agent, asg, db, desk, done } = await makeDesk();
+  const { agent, asg, db, agentService, done } = await makeAgentService();
   const failingRun = spyOn(run, "begin").mockRejectedValue(
     new Error("stubbed")
   );
   try {
     seedClosedAssignments(db, closed);
     await seedSettledCards(db, agent.id, asg.id, cards);
-    recordDecisionOwner(db, (await pendingCard(agent.id)).id, asg.id);
+    recordRequestAssignment(db, (await pendingCard(agent.id)).id, asg.id);
     return await executionsOf(async () => {
-      pollAnswers(desk);
-      await gateDecisions(desk);
-      await closeOverdueAutomaticAssignments(desk);
+      pollAnswers(agentService);
+      await checkPendingOwnerRequests(agentService);
+      await closeOverdueAutomaticAssignments(agentService);
       extra?.(db);
     });
   } finally {
@@ -276,7 +276,7 @@ const RETAINED_ANSWERS = [
 
 /** A card of `orphan`, an agent with no assignment yet, delivered with a send-back verdict, then a gate pass. */
 const sendBackOrphanCard = async (
-  desk: MadeDesk["desk"],
+  agentService: MadeAgentService["agentService"],
   orphan: string
 ): Promise<string> => {
   const card = await pendingCard(orphan);
@@ -285,7 +285,7 @@ const sendBackOrphanCard = async (
     rules: ["sent back once"],
     verdict: "send_back",
   });
-  await gateDecisions(desk);
+  await checkPendingOwnerRequests(agentService);
   return card.id;
 };
 
@@ -306,7 +306,7 @@ describe("desk-tick-card-work-budget", () => {
   });
 
   it("a repeated spending check with no new turn runs one store query", async () => {
-    const { asg, db, done } = await makeDesk();
+    const { asg, db, done } = await makeAgentService();
     try {
       seedClosedAssignments(db, 1);
       const s = assignmentOf(db, asg.id);
@@ -326,10 +326,10 @@ describe("desk-tick-card-work-budget", () => {
 });
 
 describe("desk-tick-card-work-budget: reads", () => {
-  it("decisionOwnersOf keeps stopped agents' open assignments", async () => {
-    const { agent, asg, db, done } = await makeDesk();
+  it("requestOwnersOf keeps stopped agents' open assignments", async () => {
+    const { agent, asg, db, done } = await makeAgentService();
     try {
-      const card = await requestDecision("desk", {
+      const card = await submitOwnerRequest("desk", {
         agent: agent.id,
         ask: "Stopped agent card",
         context: "Agent stopped while assignment stayed open.",
@@ -342,9 +342,9 @@ describe("desk-tick-card-work-budget: reads", () => {
         recommended: "ok",
         title: "Stopped card",
       });
-      recordDecisionOwner(db, card.id, asg.id);
+      recordRequestAssignment(db, card.id, asg.id);
       stopAgent(db, agent.id, clock().toISOString());
-      const owners = decisionOwnersOf(db, agentQuestionsNow());
+      const owners = requestOwnersOf(db, agentQuestionsNow());
       expect(owners[card.id]).toStrictEqual({
         assignment: asg.id,
         holder: agent.id,
@@ -355,7 +355,7 @@ describe("desk-tick-card-work-budget: reads", () => {
   });
 
   it("retained event history and thread reactions stay indexed with zero table scans", async () => {
-    const { asg, db, done } = await makeDesk();
+    const { asg, db, done } = await makeAgentService();
     try {
       seedRetained(db, asg.id);
       let answers: unknown[] = [];
@@ -379,19 +379,19 @@ const LATE = "asg_00000000000f";
 
 describe("desk-sent-back-cursor-never-skips", () => {
   it("a sent-back card whose owner does not resolve keeps the cursor before it, and is queued once it does", async () => {
-    const { db, desk, done } = await makeDesk();
+    const { db, agentService, done } = await makeAgentService();
     try {
       // An agent with no assignment yet: its card's owner resolves to none.
-      const card = await sendBackOrphanCard(desk, ORPHAN);
+      const card = await sendBackOrphanCard(agentService, ORPHAN);
       expect(readCursor(db, SENT_BACK_CURSOR)).toBeNull();
       // Its assignment comes (its agent's first): the next tick queues the card and only then passes it.
       insertWorker(db, ORPHAN, LATE, "/");
-      await gateDecisions(desk);
+      await checkPendingOwnerRequests(agentService);
       expect({
         hasPassed: readCursor(db, SENT_BACK_CURSOR) !== null,
         queued: queuedEvents(db, LATE).map((e) => e.event_id),
       }).toStrictEqual({ hasPassed: true, queued: [`${card}.${SENT_BACK}`] });
-      await gateDecisions(desk);
+      await checkPendingOwnerRequests(agentService);
       expect(queuedEvents(db, LATE)).toHaveLength(1);
     } finally {
       await done();

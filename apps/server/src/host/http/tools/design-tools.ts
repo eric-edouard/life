@@ -11,8 +11,8 @@ import { sharedWrite, writeAuthorizationOf } from "./shared-write";
 
 export const CHANGE_DESIGN = sharedWrite({
   access: "reversible",
-  door: { fields: { said: z.string().min(1).max(2000) } },
-  doorRoles: ["main"],
+  agentTool: { fields: { said: z.string().min(1).max(2000) } },
+  allowedAgentRoles: ["main"],
   input: z.object({
     change: DesignChange,
     said: z

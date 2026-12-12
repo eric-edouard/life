@@ -1,14 +1,16 @@
 import { expect, test } from "bun:test";
 import { readerOf } from "./mcp-tool";
 
-test("a call's reader: the agent its grant or door proved, else the app by its client", () => {
+test("a call's reader: the agent identified by the grant or agent tool server, else the app by its client", () => {
   const auth = (clientId: string, extra?: Record<string, unknown>) => ({
     clientId,
     scopes: [],
     token: "",
     ...(extra ? { extra } : {}),
   });
-  expect(readerOf(auth("door", { agent: "agt_one" }))).toEqual({
+  expect(
+    readerOf(auth("registered-agent-tools", { agent: "agt_one" }))
+  ).toEqual({
     id: "agt_one",
     kind: "agent",
   });

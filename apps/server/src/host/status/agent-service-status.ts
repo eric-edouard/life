@@ -1,22 +1,22 @@
 import { readAgentServiceStore } from "../../agent-service-reads/agent-service-read";
 import { readJson } from "../../core/files";
 import { holder } from "../../core/lock";
-import { DESK_PARKED } from "../../core/paths";
+import { AGENT_SERVICE_PARKED } from "../../core/paths";
 import { isActiveAgentStatus } from "../../wire/agent-status";
 import { agentsNow } from "../agents/agents-now";
 import type { Card } from "./card";
 import { firstOf } from "./card";
 
-// The status card "Agents": the desk's helper and its registered agents, read from its store read-only (no matter
-// book). Red when the desk is on and a store step failed since its helper started (it parks, for days if nothing starts
-// it again, its reason in `DESK_PARKED`: `agent-service.ts`), its store unreadable or its helper not running; amber when
+// The status card "Agents": the agent service's helper and its registered agents, read from its store read-only (no matter
+// book). Red when the agent service is on and a store step failed since its helper started (it parks, for days if nothing starts
+// it again, its reason in `AGENT_SERVICE_PARKED`: `agent-service.ts`), its store unreadable or its helper not running; amber when
 // an agent shows amber.
 
 /** The card at `now`. */
-export function deskCard(now: number): Card {
+export function agentServiceCard(now: number): Card {
   const read = readAgentServiceStore((db) => agentsNow(db, now), []);
   const helper = holder("desk");
-  const parked = readJson<{ at: string; error: string }>(DESK_PARKED);
+  const parked = readJson<{ at: string; error: string }>(AGENT_SERVICE_PARKED);
   const failed =
     read.state !== "off" &&
     helper !== null &&

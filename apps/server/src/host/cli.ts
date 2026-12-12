@@ -67,7 +67,7 @@ import { gateway } from "./gateway";
 import { macLinkAddress } from "./http/mac-link";
 import { pair } from "./http/oauth";
 import { connect } from "./http/tailscale";
-import { askDesk } from "./http/tools/agent-tools";
+import { askLifeMainSession } from "./http/tools/agent-tools";
 import { duration } from "./outputs/report";
 import { timings } from "./owner-requests/asks";
 import { hostPlatform } from "./platform/host-platform";
@@ -121,7 +121,7 @@ export const isOwnerWriteOf = (command: string, verb?: string): boolean => {
 };
 
 /**
- * Pre-parse owner-write check over raw user args: checks the first two non-dash tokens so desk agents are refused
+ * Pre-parse owner-write check over raw user args: checks the first two non-dash tokens so registered agents are refused
  * before argument parsing or validation (even with `--` or flags before the command/verb). Pure.
  */
 export function isPreParseOwnerWrite(args: readonly string[]): boolean {
@@ -224,7 +224,7 @@ function buildPairCommand(slot: ExitSlot): Command {
   return addPairedAppsSubcommands(cmd, slot);
 }
 
-/** Command builders mounted onto the root `life` CLI from a higher layer (the desk: `agent-service/life-entry.ts`). */
+/** Command builders mounted onto the root `life` CLI from a higher layer (the agent service: `agent-service/life-entry.ts`). */
 export type ExtraCommandBuilder = (slot: ExitSlot) => Command;
 
 /**
@@ -306,7 +306,7 @@ export function buildProgram(
         console.error("usage: bun life ask '<his words>' [--matter <id>]");
         return 2;
       }
-      const answer = await askDesk(
+      const answer = await askLifeMainSession(
         {
           words,
           ...(typeof opts.matter === "string" &&
@@ -595,7 +595,7 @@ export async function runCli(
   userArgs: readonly string[],
   extra: readonly ExtraCommandBuilder[] = []
 ): Promise<number> {
-  // Pre-parse refusal: desk agents are refused before parsing or running any owner-write command.
+  // Pre-parse refusal: registered agents are refused before parsing or running any owner-write command.
   if (process.env.LIFE_DESK_AGENT && isPreParseOwnerWrite(userArgs)) {
     console.error("refused: Life's own agents never write as him");
     return 2;
@@ -616,8 +616,8 @@ export async function runCli(
 }
 
 /**
- * Runs the `life` CLI: host's commands and `extra` from the layer above (the desk's, `agent-service/life-entry.ts`, the one
- * entry: host never imports the desk).
+ * Runs the `life` CLI: host's commands and `extra` from the layer above (the agent service's, `agent-service/life-entry.ts`, the one
+ * entry: host never imports the agent service).
  */
 export async function main(
   extra: readonly ExtraCommandBuilder[] = []

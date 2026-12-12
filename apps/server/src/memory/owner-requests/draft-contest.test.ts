@@ -6,7 +6,7 @@ import { answerSubmittedRequest } from "./answer-submitted-request";
 import { CONTEST_WAIT, openCardsByChat } from "./draft-contest";
 import { deliveredAtOf } from "./owner-request-delivery";
 import { askRevision } from "./owner-request-revision";
-import { requestDecision } from "./submit-owner-request";
+import { submitOwnerRequest } from "./submit-owner-request";
 import { DECISIONS } from "./submitted-request-events";
 import { settledBetween } from "./submitted-request-state";
 import { agentQuestionsNow } from "./submitted-requests";
@@ -44,7 +44,7 @@ const card = (agent: string, over = {}) => ({
   ...over,
 });
 const ask = (agent: string, at = NOW, over = {}) =>
-  requestDecision("desk", card(agent, over), at, readChat);
+  submitOwnerRequest("desk", card(agent, over), at, readChat);
 const of = (id: string, at = NOW) =>
   agentQuestionsNow(at).find((d) => d.id === id);
 
@@ -70,7 +70,7 @@ test("a draft into a chat another agent's open card holds waits on it, out of hi
 test("the holder yields: once its card is withdrawn, the waiting card is asked", async () => {
   const held = await ask(HOLDER);
   const waiting = await ask(ASKER);
-  await requestDecision(
+  await submitOwnerRequest(
     "desk",
     { agent: HOLDER, why: "yours says it", withdraw: held.id },
     later(MIN)
@@ -79,10 +79,10 @@ test("the holder yields: once its card is withdrawn, the waiting card is asked",
   expect(of(waiting.id, later(2 * MIN))?.replaces).toBeUndefined();
 });
 
-test("the holder keeps: the waiting card waits past 10 minutes, until the held card settles (only its holder: the door checks)", async () => {
+test("the holder keeps: the waiting card waits past 10 minutes, until the held card settles (only its holder: the agent tool server checks)", async () => {
   const held = await ask(HOLDER);
   const waiting = await ask(ASKER);
-  await requestDecision(
+  await submitOwnerRequest(
     "desk",
     { agent: HOLDER, keep: waiting.id, why: "mine answers first" },
     later(MIN)
@@ -92,7 +92,7 @@ test("the holder keeps: the waiting card waits past 10 minutes, until the held c
     state: "waiting",
   });
   // Its own asker may still withdraw it.
-  await requestDecision(
+  await submitOwnerRequest(
     "desk",
     { agent: ASKER, why: "fine", withdraw: waiting.id },
     later(2 * MIN)
@@ -254,7 +254,7 @@ test("a redraft replaces only its own asker's card at once; never another's, so 
     ask(HOLDER, later(3 * MIN), { changed: ["edit:tap"] })
   ).rejects.toThrow(`${other.id} already waits to ask`);
   expect(of(held.id, later(4 * MIN))?.state).toBe("open");
-  await requestDecision(
+  await submitOwnerRequest(
     "desk",
     { agent: ASKER, why: "made up", withdraw: other.id },
     later(5 * MIN)
@@ -282,7 +282,7 @@ test("a card waiting on one he asked to change waits on its revision: its holder
   // A second revision: the waiting card follows the chain, it blocks nothing.
   const second = await revise(first.id, later(3 * MIN));
   expect(of(second.id, later(5 * MIN))?.state).toBe("open");
-  await requestDecision(
+  await submitOwnerRequest(
     "desk",
     { agent: HOLDER, keep: waiting.id, why: "mine answers first" },
     later(5 * MIN)

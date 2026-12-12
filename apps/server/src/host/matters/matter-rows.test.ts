@@ -50,7 +50,7 @@ test("a row needs him for his own next step or a check that blocks him, never fo
   ]);
 });
 
-test("the desk's count: an open decision on a matter's step makes its next step his", () => {
+test("the agent service's count: an open request on a matter's step makes its next step his", () => {
   const v = {
     id: "decided",
     nextStep: { kind: "do", text: "Do it" },

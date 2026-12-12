@@ -288,7 +288,7 @@ test("the Checks section lists every row in the order given, after Birthdays, wi
   expect(html.match(/tell Life in a chat or the app/g)).toHaveLength(1);
 });
 
-test("Waiting on you comes first with every open decision; the Checks section holds none", () => {
+test("Waiting on you comes first with every open request; the Checks section holds none", () => {
   const n = night(1);
   expect(successReport("2026-10-15", 1000, n).text).not.toContain(
     "Waiting on you"

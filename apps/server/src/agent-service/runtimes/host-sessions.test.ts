@@ -35,7 +35,7 @@ afterAll(() => {
 });
 
 const a = {
-  door: agentToolConnectionOf("agt_0123456789ab"),
+  agentToolConnection: agentToolConnectionOf("agt_0123456789ab"),
   effort: null,
   folder: tmpdir(),
   id: "agt_0123456789ab",
@@ -57,10 +57,10 @@ test("guardEnv points LIFE_SEND_GUARD at an existing script and includes facts",
   expect(JSON.parse(env.LIFE_SEND_FACTS)).toHaveProperty("ownAddresses");
 });
 
-test("on Claude and Codex the main session and a frozen copy's agents read the connector beside their door, by its key; his other agents and a demo's none", () => {
-  const door = { key: "k", url: "http://127.0.0.1:1/mcp/agt_1" };
+test("on Claude and Codex the main session and a frozen copy's agents read the connector alongside their registered agent tools, by its key; his other agents and a demo's none", () => {
+  const agentToolConnection = { key: "k", url: "http://127.0.0.1:1/mcp/agt_1" };
   const reads = { key: "k", url: "http://127.0.0.1:1/reads/agt_1" };
-  const own = { ...a, door };
+  const own = { ...a, agentToolConnection };
   expect(hostReadsOf({ ...own, isMainSession: true }, true)).toEqual(reads);
   expect(hostReadsOf(own, true)).toBeUndefined();
   expect(hostReadsOf(own, false)).toBeUndefined();

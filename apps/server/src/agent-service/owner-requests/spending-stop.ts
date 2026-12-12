@@ -1,7 +1,9 @@
-import type { AssignmentRow } from "../../agent-service-reads/agent-service-read";
+import type {
+  AssignmentRow,
+  TurnRow,
+} from "../../agent-service-reads/agent-service-read";
 import {
   agentOf,
-  assignmentOf,
   COMPACTION,
   HIS_ASK_CAUSES,
   MAX_ACTIVE,
@@ -12,10 +14,11 @@ import {
   assignmentSpendOf,
   spendStampOf,
 } from "../../agent-service-reads/agent-service-turn-reads";
-import { decisionAssignmentsOf } from "../../agent-service-reads/owner-request-assignment-reads";
+import { requestAssignmentsOf } from "../../agent-service-reads/owner-request-assignment-reads";
 import { BoundedCache } from "../../core/cached";
 import { clock } from "../../core/clock";
 import { log } from "../../core/log";
+import { notDone } from "../../core/refused";
 import {
   budgetOf,
   monthBudgetOf,
@@ -35,7 +38,7 @@ import {
 // a visible approval card for this exact assignment is open, and raises the stop only on his visible approval of that
 // card's `approve_option` since the latest budget instruction.
 
-/** A wake at the spending stop, with what the desk tells the agent. */
+/** A wake at the spending stop, with what the agent service tells the agent. */
 export interface SpendingStop {
   line: string;
 }
@@ -44,26 +47,34 @@ export interface SpendingStop {
 const KEEP_GOING = "keep_going";
 const STOP_HERE = "stop_here";
 
-/**
- * Binds decision `decision` in `spending_stop_decision`, its approve option `KEEP_GOING`, when `agentId`'s open turn on
- * `assignmentId` is at a spending stop (`SPENDING_STOP` or `stopped_spending`); refuses (throws) such a card whose
- * options lack it. Called inside `askDecision`'s card transaction so `spending_stop_decision` has one module owner.
- */
-export function recordSpendingStopDecision(
+/** A stop belongs to the assignment and matter the running turn claimed. */
+export const spendingStopTurnOf = (
   db: AgentService["db"],
-  decision: string,
-  home: { agent_id: string; id: string },
-  ask: { options?: readonly { id: string }[] }
-) {
-  const turn = openTurn(db, home.agent_id);
-  if (
-    !(
-      turn &&
-      turn.assignment_id === home.id &&
-      (turn.cause === SPENDING_STOP || turn.stopped_spending !== null) &&
-      Array.isArray(ask.options)
-    )
-  ) {
+  s: AssignmentRow
+): TurnRow | undefined => {
+  const turn = openTurn(db, s.agent_id);
+  return turn &&
+    turn.assignment_id === s.id &&
+    (turn.cause === SPENDING_STOP || turn.stopped_spending !== null)
+    ? turn
+    : undefined;
+};
+
+/** Recheck the stop after card resolution, inside the card transaction. */
+export function recordSpendingStopRequest(
+  db: AgentService["db"],
+  home: AssignmentRow,
+  ask: { options?: readonly { id: string }[] },
+  {
+    decision,
+    expectedTurn,
+  }: { decision: string; expectedTurn: number | undefined }
+): void {
+  const turn = spendingStopTurnOf(db, home);
+  if (turn?.id !== expectedTurn) {
+    throw notDone("the spending stop changed while asking.");
+  }
+  if (!(turn && Array.isArray(ask.options))) {
     return;
   }
   if (!ask.options.some((o) => o.id === KEEP_GOING)) {
@@ -80,19 +91,22 @@ export function recordSpendingStopDecision(
   });
 }
 
+type SpendScope = Pick<AssignmentRow, "id" | "matter_id">;
+
 interface CachedAssignmentSpend {
+  matter: string | null;
   stamp: string;
   through: number;
   totals: ReturnType<typeof assignmentSpendOf>;
 }
-// One aggregate per active assignment, owned by its desk connection; historical turn rows are never cached.
+// One aggregate per active assignment, owned by its agent service connection; historical turn rows are never cached.
 const spentAssignments = new WeakMap<
   AgentService["db"],
   BoundedCache<string, CachedAssignmentSpend>
 >();
 const readAssignmentSpend = (
   db: AgentService["db"],
-  id: string,
+  { id, matter_id: matter }: SpendScope,
   o: { stamp: string; through?: number }
 ): ReturnType<typeof assignmentSpendOf> => {
   const cache =
@@ -101,26 +115,30 @@ const readAssignmentSpend = (
   spentAssignments.set(db, cache);
   const through = o.through ?? -1;
   const previous = cache.get(id);
-  if (previous?.stamp === o.stamp && previous.through === through) {
+  if (
+    previous?.matter === matter &&
+    previous.stamp === o.stamp &&
+    previous.through === through
+  ) {
     return previous.totals;
   }
-  const totals = assignmentSpendOf(db, id, through);
-  cache.set(id, { stamp: o.stamp, through, totals });
+  const totals = assignmentSpendOf(db, id, through, matter);
+  cache.set(id, { matter, stamp: o.stamp, through, totals });
   return totals;
 };
 
 /**
- * What assignment `id` cost across its turns (billed, else its models' list price), whether it currently awaits his answer on a visible
+ * What assignment `id` cost on this matter (billed, else its models' list price), whether it currently awaits his answer on a visible
  * `spending_stop_decision` owned by `id` (never a sent-back, withdrawn, lapsed, or missing card), and `stoppedAtUsd`:
  * what it had spent through the stopped turn of the latest visible card he approved with its `approve_option` on or
  * after `since` (0 with none; a new budget instruction starts afresh).
  */
-function spentOf(db: AgentService["db"], id: string, since = "") {
-  const { bound, stamp } = spendStampOf(db, id);
+function spentOf(db: AgentService["db"], scope: SpendScope, since?: string) {
+  const { bound, stamp } = spendStampOf(db, scope.id, scope.matter_id);
   if (bound.length === 0) {
     return {
       isWaitingApproval: false,
-      ...readAssignmentSpend(db, id, { stamp }),
+      ...readAssignmentSpend(db, scope, { stamp }),
     };
   }
   const now = clock();
@@ -134,12 +152,16 @@ function spentOf(db: AgentService["db"], id: string, since = "") {
     const d = byId.get(row.decisionId);
     return d ? [d] : [];
   });
-  const owners = decisionAssignmentsOf(db, boundCards);
+  const owners = requestAssignmentsOf(db, boundCards);
   let isWaitingApproval = false;
   let approvedTurn = -1;
   for (const row of bound) {
     const d = byId.get(row.decisionId);
-    if (!d || owners.get(d.id) !== id) {
+    if (
+      !d ||
+      owners.get(d.id) !== scope.id ||
+      (since !== undefined && Date.parse(row.askedAt) < Date.parse(since))
+    ) {
       continue;
     }
     const delivery = deliveryOf(d, now).state;
@@ -151,7 +173,7 @@ function spentOf(db: AgentService["db"], id: string, since = "") {
     } else if (
       d.state === "answered" &&
       d.answer &&
-      d.answer.at >= since &&
+      (since === undefined || Date.parse(d.answer.at) >= Date.parse(since)) &&
       d.answer.options.includes(row.approveOption)
     ) {
       approvedTurn = Math.max(approvedTurn, row.turnId);
@@ -159,7 +181,7 @@ function spentOf(db: AgentService["db"], id: string, since = "") {
   }
   return {
     isWaitingApproval,
-    ...readAssignmentSpend(db, id, { stamp, through: approvedTurn }),
+    ...readAssignmentSpend(db, scope, { stamp, through: approvedTurn }),
   };
 }
 
@@ -172,14 +194,14 @@ function spentOf(db: AgentService["db"], id: string, since = "") {
  */
 function spendingStopNow(
   db: AgentService["db"],
-  s: AssignmentRow,
+  s: SpendScope,
   monthly: number | undefined,
   turnUsd = 0
 ): SpendingStop | "waits" | null {
   // An assignment on a matter since folded works on the matter it went into.
   const matter = readMergedInto()(s.matter_id ?? undefined);
   const instruction = budgetOf(matter);
-  const spent = spentOf(db, s.id, instruction?.at);
+  const spent = spentOf(db, s, instruction?.at);
   const usd = spent.usd + turnUsd;
   if (spent.isWaitingApproval) {
     return "waits";
@@ -233,7 +255,7 @@ export const spendingGateOf = (
 
 /**
  * The spending stop inside agent `agent`'s running turn (pi's extension asks after each tool call: `/spending`), `usd`
- * what the turn was billed so far: the stop's line, which ends the turn (the extension then runs only the door's tools,
+ * what the turn was billed so far: the stop's line, which ends the turn (the extension then runs only the registered agent tools,
  * for its notes and its card), when its assignment reached its stop, or the waiting line while its stop card is open;
  * null otherwise, and for his own words (his asks,
  * `HIS_ASK_CAUSES`, and his answer to the main session: its background turns stop like any agent's), no turn, or a
@@ -246,20 +268,24 @@ export function spendingStopInTurn(
   usd: number
 ) {
   const t = openTurn(db, agent);
-  const s = t && assignmentOf(db, t.assignment_id);
   if (
-    !(t && s) ||
+    !t ||
     t.stopped_spending !== null ||
     HIS_ASK_CAUSES.includes(t.cause) ||
     (t.cause === "answer" && agentOf(db, agent)?.role === "main")
   ) {
     return null;
   }
-  const stop = spendingStopNow(db, s, monthBudgetOf()?.monthly, usd);
+  const stop = spendingStopNow(
+    db,
+    { id: t.assignment_id, matter_id: t.matter_id },
+    monthBudgetOf()?.monthly,
+    usd
+  );
   if (stop === "waits") {
-    // His stop card is still open: a turn woken meanwhile (his answer to another card) does no work here but the
-    // door's until he answers it, and binds no card (no `stopped_spending`).
-    return briefText("spending-stop-waiting.v1");
+    // Until he answers the open spending request, only registered agent tools may run.
+    // A wake for another answer binds no new request (no `stopped_spending`).
+    return spendingStopWaitingMessage();
   }
   if (!stop) {
     return null;
@@ -268,3 +294,6 @@ export function spendingStopInTurn(
   log("desk.turn", { agent, turn: t.id, what: "spending_stop.in_turn" });
   return stop.line;
 }
+
+export const spendingStopWaitingMessage = () =>
+  briefText("spending-stop-waiting.v2");

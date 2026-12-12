@@ -16,7 +16,7 @@ import {
 import type { AgentService } from "../store/agent-service-writes";
 import { writeWait } from "../store/agent-service-writes";
 import type { fakeRuntime } from "./fake-runtime";
-import { ahead, on, seeding } from "./test-desk";
+import { ahead, on, seeding } from "./test-agent-service";
 
 // Where marked words sit in a turn's text (content as data): recorded content inside one data block (`asDataOf`), his
 // own words of the turn outside every one. The markers are made-up strings a test plants in its fixtures; the agents,
@@ -52,19 +52,19 @@ export const placementProblemsOf = (
 
 /** A made-up agent on matter `matter`, its own assignment waiting a day (so the matter's first turn is the one due), its notes `notes`. */
 export const agentOnMatterOf = async (
-  desk: AgentService,
+  agentService: AgentService,
   matter: string,
   { notes, said }: { notes: string; said?: string }
 ): Promise<{ id: string; s: AssignmentRow }> => {
-  const id = register(desk, { brief: "Test brief", runtime: "fake" });
+  const id = register(agentService, { brief: "Test brief", runtime: "fake" });
   const wait = { events: [], reason: "r", until: ahead(DAY) };
-  writeWait(desk.db, on(desk, id).id, wait, false);
-  const opened = openAssignment(desk, id, {
+  writeWait(agentService.db, on(agentService, id).id, wait, false);
+  const opened = openAssignment(agentService, id, {
     matter,
     openedBy: "owner",
     ...(said === undefined ? {} : { said }),
   });
-  const s = assignmentOf(desk.db, opened);
+  const s = assignmentOf(agentService.db, opened);
   if (!s) {
     throw new Error(`no assignment ${opened}`);
   }
@@ -74,27 +74,35 @@ export const agentOnMatterOf = async (
 
 /** Queues a made-up message event `key` holding `payload` on assignment `s`, received now. */
 export const queueMessageOf = (
-  desk: AgentService,
+  agentService: AgentService,
   s: Pick<AssignmentRow, "id">,
   key: string,
   payload: object
 ): void => {
-  seeding(desk.db).run(
+  seeding(agentService.db).run(
     "insert into event (assignment_id, event_id, name, payload, received_at) values (?, ?, 'message.received', ?, ?)",
     [s.id, `ev_${key}`, JSON.stringify(payload), clock().toISOString()]
   );
 };
 
-/** Ends agent `id`'s open turn on assignment `s` on a day's wait, as its door and its runtime would. */
+/** Ends agent `id`'s open turn on assignment `s` on a day's wait, as its agent tool server and its runtime would. */
 export const endOnWaitOf = async (
-  desk: AgentService,
+  agentService: AgentService,
   fake: ReturnType<typeof fakeRuntime>,
   { id, s }: { id: string; s: AssignmentRow }
 ): Promise<void> => {
-  await setWait(desk, s, { events: [], reason: "r", until: ahead(DAY) });
-  const session = fake.sessions.get(agentOf(desk.db, id)?.session ?? "");
+  await setWait(agentService, s, {
+    events: [],
+    reason: "r",
+    until: ahead(DAY),
+  });
+  const session = fake.sessions.get(
+    agentOf(agentService.db, id)?.session ?? ""
+  );
   if (session !== undefined) {
     session.running = false;
   }
-  await settleAgentTurn(desk, openTurn(desk.db, id)?.id ?? 0, { ok: true });
+  await settleAgentTurn(agentService, openTurn(agentService.db, id)?.id ?? 0, {
+    ok: true,
+  });
 };

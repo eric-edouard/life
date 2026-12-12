@@ -50,7 +50,7 @@ import {
   STARTS_PER_TICK,
 } from "./wake-rule";
 
-// The due wakes (the desk spec, section 6): which turns the wake rule (`assignmentWakeOf`) says are due now, and what
+// The due wakes (the agent service spec, section 6): which turns the wake rule (`assignmentWakeOf`) says are due now, and what
 // each one starts: a fresh session's packet, or the message that wakes a resumed one.
 
 /** A deadline wake of an agent's own assignment: since when to sweep (`since`: when its last turn ended); none for another cause or a first turn. A matter's wake carries its record instead (`resumedRecordOf`). */
@@ -69,7 +69,7 @@ const wakeMessageOf = (
   unread: string[]
 ) =>
   [
-    `Woken by the desk: ${cause}.`,
+    `Woken by the agent service: ${cause}.`,
     ...on,
     ...unread,
     ...eventsDataOf(events),
@@ -77,7 +77,7 @@ const wakeMessageOf = (
 
 /**
  * When assignment `s` of agent `a` is next due (`assignmentWakeOf`), or null unless `a` is active and holds `s`, `s` is
- * open and `a` runs no desk turn (its session takes one at a time). The tick's choice (`wakeDue`) and the turn's write
+ * open and `a` runs no agent service turn (its session takes one at a time). The tick's choice (`wakeDue`) and the turn's write
  * (`wake`) both read it.
  */
 function dueOf(
@@ -102,16 +102,16 @@ function dueOf(
 
 /**
  * What his own run of `a`'s session on his Mac spent, once it let go (`readSpentSince`):
- * a spend-only turn of what its file holds after the session's last row, a desk turn's or an earlier spend's, so nothing
+ * a spend-only turn of what its file holds after the session's last row, an agent service turn's or an earlier spend's, so nothing
  * counts twice. ponytail: an opening and its end both while the helper was down are never seen, so never counted.
  */
-function recordSpentOnMac(desk: AgentService, a: AgentRow) {
-  const read = runtimeFor(desk, a.runtime)?.readSpentSince;
+function recordSpentOnMac(agentService: AgentService, a: AgentRow) {
+  const read = runtimeFor(agentService, a.runtime)?.readSpentSince;
   if (!(a.session && read)) {
     return;
   }
-  const since = lastEndOnSession(desk.db, a.id, a.session) ?? "";
-  recordSpendTurn(desk.db, a, read(a.session, since));
+  const since = lastEndOnSession(agentService.db, a.id, a.session) ?? "";
+  recordSpendTurn(agentService.db, a, read(a.session, since));
 }
 
 /**
@@ -119,16 +119,16 @@ function recordSpentOnMac(desk: AgentService, a: AgentRow) {
  * after it). Claim, frozen event selection/revalidation, dispatch, fresh-session recording, and settlement all go
  * through `runAgentTurn`.
  */
-async function wake(desk: AgentService, a: AgentRow, s: AssignmentRow) {
-  const { db } = desk;
-  const runtime = runtimeFor(desk, a.runtime);
+async function wake(agentService: AgentService, a: AgentRow, s: AssignmentRow) {
+  const { db } = agentService;
+  const runtime = runtimeFor(agentService, a.runtime);
   // null: the runtime can't say; the send then tells.
   const state =
     a.session && runtime
       ? await runtime.state(a.session).catch(() => null)
       : "gone";
   if (state === "running") {
-    // A due wake on a session open outside the desk (his app, a terminal) waits until it lets go: said once per opening.
+    // A due wake on a session open outside the agent service (his app, a terminal) waits until it lets go: said once per opening.
     const key = `${a.id} ${a.session}`;
     if (!openSessions.has(key)) {
       openSessions.add(key);
@@ -138,7 +138,7 @@ async function wake(desk: AgentService, a: AgentRow, s: AssignmentRow) {
     return false;
   }
   if (openSessions.delete(`${a.id} ${a.session}`)) {
-    recordSpentOnMac(desk, a);
+    recordSpentOnMac(agentService, a);
   }
   // Read again right before claiming: since the tick listed it, the agent may have finished, set a later wait or been
   // woken (a runtime's start can take 30 s); its session takes one turn at a time.
@@ -149,7 +149,7 @@ async function wake(desk: AgentService, a: AgentRow, s: AssignmentRow) {
   // Read here, not at the tick (a cap or month's amount changed while a runtime was asked counts); his answer landing
   // meanwhile wins the claim (`canClaim`, pinned by stop-loses-to-answer).
   const gate = await Promise.resolve(
-    spendingGateOf(db, s, {
+    spendingGateOf(db, found.s, {
       cause: found.cause,
       isHisAnswer: found.rank === 0,
     })
@@ -160,7 +160,7 @@ async function wake(desk: AgentService, a: AgentRow, s: AssignmentRow) {
   const stop = gate === "exempt" ? undefined : gate;
   const cause = stop ? SPENDING_STOP : found.cause;
   const due = { ...found, cause };
-  const result = await runAgentTurn(desk, {
+  const result = await runAgentTurn(agentService, {
     agent: due.a,
     assignmentId: s.id,
     cause: due.cause,
@@ -169,7 +169,10 @@ async function wake(desk: AgentService, a: AgentRow, s: AssignmentRow) {
       canClaim: () => {
         const again = dueOf(db, a.id, s.id);
         return Boolean(
-          again && again.at <= clock().getTime() && again.rank === found.rank
+          again &&
+            again.at <= clock().getTime() &&
+            again.rank === found.rank &&
+            again.s.matter_id === found.s.matter_id
         );
       },
       mode: "wake",
@@ -177,13 +180,13 @@ async function wake(desk: AgentService, a: AgentRow, s: AssignmentRow) {
     },
     dispatch: async ({ events, signal, turn }) =>
       await dispatchWake(
-        desk,
+        agentService,
         {
           a: due.a,
           cause: due.cause,
           events,
           move: due.move,
-          s,
+          s: due.s,
           said: due.cause === SPENDING_STOP ? stop?.line : undefined,
           signal,
           turn,
@@ -197,7 +200,7 @@ async function wake(desk: AgentService, a: AgentRow, s: AssignmentRow) {
 
 /** Dispatches a wake turn in its runtime using the frozen, revalidated `events`. */
 async function dispatchWake(
-  desk: AgentService,
+  agentService: AgentService,
   {
     a,
     cause,
@@ -213,7 +216,7 @@ async function dispatchWake(
     events: SelectedEvent[];
     move: string | null;
     s: AssignmentRow;
-    /** A line the desk says on this wake (the spending stop's). */
+    /** A line the agent service says on this wake (the spending stop's). */
     said?: string;
     signal: AbortSignal;
     turn: number;
@@ -223,8 +226,8 @@ async function dispatchWake(
   if (signal.aborted) {
     throw new PrePromptCancelled("cancelled");
   }
-  const { db } = desk;
-  const runtime = runtimeFor(desk, a.runtime);
+  const { db } = agentService;
+  const runtime = runtimeFor(agentService, a.runtime);
   if (!runtime) {
     throw new Error(`no runtime ${a.runtime}`);
   }
@@ -242,12 +245,12 @@ async function dispatchWake(
   }
   const isFresh = !session || state === "gone" || isElsewhere;
   const moved = [
-    ...(await movedLinesOf(desk, move, s, a)),
+    ...(await movedLinesOf(agentService, move, s, a)),
     ...(said ? [said] : []),
   ];
   const record = isFresh
     ? null
-    : await resumedRecordOf(desk, a, s, turn, { isOwn, move, session });
+    : await resumedRecordOf(agentService, a, s, turn, { isOwn, move, session });
   if (signal.aborted) {
     throw new PrePromptCancelled("cancelled");
   }
@@ -259,7 +262,7 @@ async function dispatchWake(
   });
   if (isFresh) {
     const packet = [
-      await readAgentTurnContext(desk, s, isOwnLife(), turn, events),
+      await readAgentTurnContext(agentService, s, isOwnLife(), turn, events),
       ...moved,
       ...sinceLineOf(since),
       ...unreadLinesOf(db, s),
@@ -288,26 +291,26 @@ const SLOW_BY = HOUR;
 
 /**
  * Starts the turns due now: his answers and new assignments' first turns first, then the oldest deadline, until 3 have
- * started this tick (an agent whose session runs a turn, of the desk's or his, or whose runtime is blocked, takes no
+ * started this tick (an agent whose session runs a turn, of the agent service's or his, or whose runtime is blocked, takes no
  * place; one with no session yet takes pi first, `applyRuntimeFallbackIfNeeded`). Each is read again as its turn is written.
  */
-export async function wakeDue(desk: AgentService) {
+export async function wakeDue(agentService: AgentService) {
   const t = clock().getTime();
   const month = monthBudgetOf();
   // Past the month's amount, background work slows: his answers still wake at once (recording and answering never stop).
   const slowBy = month?.isPassed ? SLOW_BY : 0;
   const isHeld = readIsHeld();
   const isDirect = readIsDirect();
-  const due = openAssignments(desk.db)
+  const due = openAssignments(agentService.db)
     .flatMap((s) => {
-      const d = dueOf(desk.db, s.agent_id, s.id, isHeld, isDirect);
+      const d = dueOf(agentService.db, s.agent_id, s.id, isHeld, isDirect);
       return d && d.at + (d.rank > 0 ? slowBy : 0) <= t ? [d] : [];
     })
     .toSorted((x, y) => x.rank - y.rank || x.at - y.at);
   // Each runtime asked once a tick, and only when a turn of it is due: a blocked one starts nothing, so no try is spent.
   const blocks = new Map<string, Promise<string | undefined>>();
   const blockOnce = (runtime: string) => {
-    const b = blocks.get(runtime) ?? blockOf(desk, runtime);
+    const b = blocks.get(runtime) ?? blockOf(agentService, runtime);
     blocks.set(runtime, b);
     return b;
   };
@@ -317,15 +320,15 @@ export async function wakeDue(desk: AgentService) {
       break;
     }
     // biome-ignore lint/performance/noAwaitInLoops: whether one started decides whether the next may
-    const a = await applyRuntimeFallbackIfNeeded(desk, d.a, blockOnce);
+    const a = await applyRuntimeFallbackIfNeeded(agentService, d.a, blockOnce);
     // A runtime paused on its failing provider waits too (`Runtime.paused`): only here, never for his own asks.
     if (
       !(
         (await blockOnce(a.runtime)) ||
-        runtimeFor(desk, a.runtime)?.paused?.(modelOf(a).model)
+        runtimeFor(agentService, a.runtime)?.paused?.(modelOf(a).model)
       )
     ) {
-      started += (await wake(desk, a, d.s)) ? 1 : 0;
+      started += (await wake(agentService, a, d.s)) ? 1 : 0;
     }
   }
 }

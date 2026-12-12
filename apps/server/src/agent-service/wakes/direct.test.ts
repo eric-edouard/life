@@ -19,7 +19,7 @@ import { readPeople } from "../../memory/people/read-people";
 import { MATTER_LOG } from "../../memory/store/memory-paths";
 import type { MatterNow } from "../../records/matter-event";
 import { queue } from "../store/agent-service-writes";
-import { advance, on, setup } from "../test-support/test-desk";
+import { advance, on, setup } from "../test-support/test-agent-service";
 import { assignmentWakeOf, DEFAULT_SETTLE_MS, nextWakeOf } from "./wake-rule";
 
 // His decisions of 7 Dec 2026: the settle is 60 s by default, and "answer this person's messages directly" is one
@@ -86,11 +86,11 @@ test("direct-matter-interrupts: direct reads as offer, high impact and interrupt
 });
 
 test("direct-wakes-at-once: a direct person's message wakes its agent at once; others settle; stop puts the settle back", async () => {
-  const { desk, waiting } = setup();
+  const { agentService, waiting } = setup();
   const id = await waiting();
   advance(30 * 60_000);
-  const s = on(desk, id);
-  queue(desk.db, "message.received", [
+  const s = on(agentService, id);
+  queue(agentService.db, "message.received", [
     {
       assignment: s.id,
       eventId: "whatsapp:o1",
@@ -99,15 +99,15 @@ test("direct-wakes-at-once: a direct person's message wakes its agent at once; o
   ]);
   const due = () => {
     const d = assignmentWakeOf(
-      desk.db,
-      on(desk, id),
+      agentService.db,
+      on(agentService, id),
       () => false,
       readIsDirect()
     );
     return d && { cause: d.cause, in: d.at - clock().getTime(), rank: d.rank };
   };
   expect(due()).toMatchObject({ in: DEFAULT_SETTLE_MS });
-  queue(desk.db, "message.received", [
+  queue(agentService.db, "message.received", [
     {
       assignment: s.id,
       eventId: "whatsapp:k1",

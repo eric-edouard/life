@@ -1,1 +1,0 @@
-This work is past its spending stop, and its card about it is still waiting for {{owner}}'s answer. Until {{owner}} answers it, nothing but your door's tools runs here: write what you have in your notes and wait.
