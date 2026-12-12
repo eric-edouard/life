@@ -55,7 +55,7 @@ export type Card = z.infer<typeof OwnerRequestSubmission> & {
   typed?: z.infer<typeof TypedPart>;
 };
 
-/** What a card is asked through: `submit_request_for_owner`'s one flow (`askCardOf`) leaves each surface only these. */
+/** What a card is asked through: `submit_request_for_owner`'s one flow (`requestSubmitterOf`) leaves each surface only these. */
 export interface AskCardHooks {
   /** What an asked card's answer adds (never a preview's): a withdraw or keep is `settled`. */
   addedTo: (
@@ -80,7 +80,7 @@ export interface AskCardHooks {
  * withdraw or keep alone with its `why` (`withdrawOrKeepOf`), never previewed; else the card, its preview returned
  * as is, its answer with what the surface adds (`after`).
  */
-export const askCardOf =
+export const requestSubmitterOf =
   ({ addedTo, ask, typed: askTyped }: AskCardHooks) =>
   async (
     { keep, withdraw, why, typed, ...card }: Card,
@@ -105,7 +105,7 @@ export const askCardOf =
  * answer; his phone's typed card (`typed`, alone) filled by `typedRequestOf` at one `now` and asked silently, from his
  * phone's token alone (`isHisPhone`). Its draft's uploads are copied to draft files first (`withDraftFilesOf`).
  */
-export function askCardAtConnector(
+export function submitRequestAtConnector(
   { agent, isHisPhone }: Caller,
   card: Card,
   previewed: string | undefined
@@ -113,7 +113,7 @@ export function askCardAtConnector(
   // Taken before the ask, so its answer is past the cursor.
   const cursor =
     agent === undefined ? undefined : ownerRequestCursorOf(clock());
-  return askCardOf({
+  return requestSubmitterOf({
     addedTo: (asked, settled): Record<string, unknown> => ({
       ...(!settled && typeof asked.id === "string"
         ? { deepLink: askDeepLinkOf(asked.id) }
@@ -151,7 +151,7 @@ export const withdrawOrKeepOf = ({
 /** What a card's fields read as when none is given (the defaults `OwnerRequestSubmission` fills in). */
 const UNGIVEN: Record<string, unknown> = OwnerRequestSubmission.parse({});
 
-/** His typed card (`askCardAtConnector`), his phone's alone: refused beside any other part of a card; answers its `ref` and the draft as stored (`shown`). */
+/** His typed card (`submitRequestAtConnector`), his phone's alone: refused beside any other part of a card; answers its `ref` and the draft as stored (`shown`). */
 async function submitOwnerComposedMessage(
   typed: z.infer<typeof TypedPart>,
   rest: Record<string, unknown>

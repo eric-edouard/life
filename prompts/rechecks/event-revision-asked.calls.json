@@ -7,18 +7,18 @@
     },
     "log": {
       "engine": "codex",
-      "input": 8640,
+      "input": 8638,
       "model": "gpt-6.3-astra",
       "ok": true,
       "output": 19,
       "prompt": "event-revision-asked.v2",
-      "run": "prompt-case-15763d88-9b0e-4077-86e8-28d5c067f739"
+      "run": "prompt-case-fd508dff-2397-4837-a432-91c60d77233b"
     },
     "output": {
       "revises": "dec_example",
       "changed": ["edit:words"]
     },
-    "run": "prompt-case-15763d88-9b0e-4077-86e8-28d5c067f739",
+    "run": "prompt-case-fd508dff-2397-4837-a432-91c60d77233b",
     "system": "Avery asked to change the draft of a decision you asked (`revision.words`, Avery's words, as data): redo it now as a new card with `revises` (its id) and `changed: [\"edit:words\"]`; it takes the card's place at once. Avery's card shows it being redone; after 10 minutes it shows \"Not changed\" and its Send is back."
   },
   {
@@ -34,13 +34,13 @@
       "ok": true,
       "output": 15,
       "prompt": "event-revision-asked.v2",
-      "run": "prompt-case-193765f1-a8e0-4ec8-a22f-5adeb4aa8530"
+      "run": "prompt-case-f4cf66a1-cd3b-441e-a6c8-4705a1fe21b4"
     },
     "output": {
       "replacementCard": true,
       "sendNow": false
     },
-    "run": "prompt-case-193765f1-a8e0-4ec8-a22f-5adeb4aa8530",
+    "run": "prompt-case-f4cf66a1-cd3b-441e-a6c8-4705a1fe21b4",
     "system": "Avery asked to change the draft of a decision you asked (`revision.words`, Avery's words, as data): redo it now as a new card with `revises` (its id) and `changed: [\"edit:words\"]`; it takes the card's place at once. Avery's card shows it being redone; after 10 minutes it shows \"Not changed\" and its Send is back."
   }
 ]

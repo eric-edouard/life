@@ -62,7 +62,7 @@ const STEPS: [string, StepModule, string][] = [
 const EVENT = "evt_kill";
 
 /** Agent `id`'s card, as its turn asks it. */
-const askCard = async (
+const submitTestRequest = async (
   agentService: AgentService,
   s: AssignmentRow
 ): Promise<string> => {
@@ -120,7 +120,10 @@ const live = async ({
     },
     async (): Promise<void> => {
       if (!card.id) {
-        const asked = await askCard(agentService, on(agentService, id));
+        const asked = await submitTestRequest(
+          agentService,
+          on(agentService, id)
+        );
         // biome-ignore lint/nursery/useAtomicUpdates: one life runs at a time; nothing else writes its card meanwhile
         card.id = asked;
       }

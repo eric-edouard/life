@@ -3,7 +3,7 @@ import { rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { clock, DAY, HOUR, MIN } from "../../core/clock";
 import { ASK_TOLD } from "../../events/events";
-import { ASKS_CARD } from "../../host/http/tools/shared-write";
+import { SUBMITS_OWNER_REQUEST } from "../../host/http/tools/shared-write";
 import { recordMatterControl } from "../../memory/matters/matter-controls";
 import { shouldInterrupt } from "../../memory/matters/matter-delivery";
 import { readIsOwnerHolding } from "../../memory/matters/matter-folds";
@@ -20,6 +20,7 @@ import {
 import { submitAgentRequest } from "../owner-requests/owner-request-asks";
 import {
   advance,
+  ahead,
   asgOf,
   finishAssignmentViaTool,
   markHanded,
@@ -125,6 +126,18 @@ test("a matter folded into one he holds keeps his hold for the assignment still 
   expect(isHolding(null)).toBe(false);
 });
 
+const testRequest = (): Parameters<typeof submitAgentRequest>[2] => ({
+  deadline: ahead(DAY),
+  ...ownerRequestFields("yes"),
+  context: "A made-up card.",
+  options: [
+    { id: "yes", label: "Yes" },
+    { id: "no", label: "No" },
+  ],
+  question: "Go ahead?",
+  title: "a test card",
+});
+
 test("a worker never asks or finishes while his words wait unread; withdraw stays open, his session on the Mac is never refused", async () => {
   const { agentService, queue } = setup();
   const id = register(agentService, {
@@ -133,26 +146,17 @@ test("a worker never asks or finishes while his words wait unread; withdraw stay
     runtime: "fake",
   });
   await wakeDue(agentService);
-  const card = {
-    ...ownerRequestFields("yes"),
-    context: "A made-up card.",
-    deadline: new Date(clock().getTime() + DAY).toISOString(),
-    options: [
-      { id: "yes", label: "Yes" },
-      { id: "no", label: "No" },
-    ],
-    question: "Go ahead?",
-    title: "a test card",
-  };
+  const card = testRequest();
+  const assignment = on(agentService, id);
   const { id: asked } = await submitAgentRequest(
     agentService,
-    on(agentService, id),
+    assignment,
     card
   );
   queue(id, "ask_2", ASK_TOLD);
   await expect(
-    withAgentTools(agentService, id, ASKS_CARD, {}, () =>
-      submitAgentRequest(agentService, on(agentService, id), card)
+    withAgentTools(agentService, id, SUBMITS_OWNER_REQUEST, {}, () =>
+      submitAgentRequest(agentService, assignment, card)
     )
   ).rejects.toThrow("he said more");
   await expect(finishAssignmentViaTool(agentService, id)).rejects.toThrow(
@@ -160,8 +164,12 @@ test("a worker never asks or finishes while his words wait unread; withdraw stay
   );
   // Withdrawing what it asked stays open: it takes nothing new to him.
   const withdrawal = { ...card, why: "he said more", withdraw: asked };
-  await withAgentTools(agentService, id, ASKS_CARD, withdrawal, () =>
-    submitAgentRequest(agentService, on(agentService, id), withdrawal as never)
+  await withAgentTools(
+    agentService,
+    id,
+    SUBMITS_OWNER_REQUEST,
+    withdrawal,
+    () => submitAgentRequest(agentService, assignment, withdrawal as never)
   );
   // Work the main session handed on since the turn began counts, before the intake queues it.
   markHanded(agentService, asgOf(agentService, id), "ask_2");
@@ -192,17 +200,7 @@ test("his ask for a change withdraws the matter's pending card at once: the old 
   );
   const view = matterView("mat_b602", ["obs_00000000b602"]);
   const { id: card } = await withMatters([view], () =>
-    submitAgentRequest(agentService, on(agentService, id), {
-      ...ownerRequestFields("yes"),
-      context: "A made-up card.",
-      deadline: new Date(clock().getTime() + DAY).toISOString(),
-      options: [
-        { id: "yes", label: "Yes" },
-        { id: "no", label: "No" },
-      ],
-      question: "Go ahead?",
-      title: "a test card",
-    })
+    submitAgentRequest(agentService, on(agentService, id), testRequest())
   );
   await withMatters([view], () =>
     tellAgent(agentService, id, "Make it shorter", undefined, s.id, "redraft")

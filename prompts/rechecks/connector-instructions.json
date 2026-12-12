@@ -1,5 +1,5 @@
 {
-  "codeSha256": "905ebe4586cd1062c467c209140b780dc9d90e62bff490fd8632dfbc82c45639",
+  "codeSha256": "8f2e62557fca5e5bf7c13c5b4aec3e921cd72b1b7a74565543b0ef16b488577e",
   "engine": "codex",
   "file": "connector-instructions.v3.md",
   "mode": "live",
@@ -21,7 +21,7 @@
     }
   ],
   "outputs": "prompts/rechecks/connector-instructions.calls.json",
-  "outputsSha256": "669d0b985c0092625f296f33aefaadcfd731aba28451171eaf39780b9fb4e871",
+  "outputsSha256": "758a9ce166de9d5fc904016ab8b2e129a1d627de4a7bd8b8b16a10605ae78b1a",
   "promptSha256": "b999cd68203859a36faea4220143489de9abdc638c814aa99bcd4f5ccb0686eb",
   "realCalls": 2
 }

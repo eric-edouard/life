@@ -190,7 +190,7 @@ test("the agent tool server's submit_request_for_owner shows no `typed`, and its
     {} as Caller
   );
   await expect(
-    caller.askCard({
+    caller.submitRequestForOwner({
       typed: { draft: { channel: "whatsapp", text: "Hi", to: "Mai" } },
     })
   ).rejects.toThrow(TYPED_ONLY_REFUSAL);

@@ -4,7 +4,7 @@ import type { StoredDraft } from "../asks/draft";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its reader
 import * as draftAsk from "./draft-ask";
 import { readHisMailTo } from "./draft-ask";
-import type { DecisionPreview } from "./owner-request-preview";
+import type { OwnerRequestPreview } from "./owner-request-preview";
 import { requestShownOf } from "./owner-request-preview";
 import type { Ask } from "./request-submission";
 import { submitOwnerRequest } from "./submit-owner-request";
@@ -51,7 +51,7 @@ const chatWith = (text: string) => () =>
 const previewOf = (text: string, seen: string | null) =>
   submitOwnerRequest("planner", card, NOW, chatWith(text), { seen }).then(
     () => undefined,
-    (e: DecisionPreview) => e
+    (e: OwnerRequestPreview) => e
   );
 
 beforeEach(() => rmSync(DECISIONS, { force: true }));

@@ -867,10 +867,10 @@
     "ruling": "Owner-approved naming switch, 2026-12-12 (D16–D20)"
   },
   {
-    "after": ["sha256:6e3ce423ce33b0a7"],
+    "after": ["sha256:2f99bf780b215488"],
     "before": ["sha256:c05f37081180ec99"],
     "key": "tool:answer_request_for_owner",
-    "ruling": "B-CARDS Finding 5 (connector-answer-says-names-card-version), Fable-approved plan section 4.5: one clause naming `cardVersion` added (answer_decision's short line: `Pass the card's cardVersion when acting.`, shortened to fit the 15,400-character description budget; both tools' pages: `Pass each card's cardVersion back with an acting answer.`); no other word changes.; Owner-approved naming switch, 2026-12-12 (D16–D20)"
+    "ruling": "Owner-approved naming plan D01 and D02 clarifies request direction in tool help. B-CARDS Finding 5 (connector-answer-says-names-card-version), Fable-approved plan section 4.5: one clause naming `cardVersion` added (answer_decision's short line: `Pass the card's cardVersion when acting.`, shortened to fit the 15,400-character description budget; both tools' pages: `Pass each card's cardVersion back with an acting answer.`); no other word changes.; Owner-approved naming switch, 2026-12-12 (D16–D20)"
   },
   {
     "after": ["sha256:c5ec63f4bc5e62c9"],
@@ -909,10 +909,10 @@
     "ruling": "Owner-approved naming switch, 2026-12-12 (D16–D20)"
   },
   {
-    "after": ["sha256:ccdb5ba4643df82a"],
+    "after": ["sha256:f7cf5f8a1f3072ee"],
     "before": ["sha256:90b9178216403f0a"],
     "key": "tool:read_pending_owner_requests",
-    "ruling": "B-CARDS Finding 5 (connector-answer-says-names-card-version), Fable-approved plan section 4.5: one clause naming `cardVersion` added (answer_decision's short line: `Pass the card's cardVersion when acting.`, shortened to fit the 15,400-character description budget; both tools' pages: `Pass each card's cardVersion back with an acting answer.`); no other word changes.; Owner-approved naming switch, 2026-12-12 (D16–D20)"
+    "ruling": "Owner-approved naming plan D01 and D02 clarifies request direction in tool help. B-CARDS Finding 5 (connector-answer-says-names-card-version), Fable-approved plan section 4.5: one clause naming `cardVersion` added (answer_decision's short line: `Pass the card's cardVersion when acting.`, shortened to fit the 15,400-character description budget; both tools' pages: `Pass each card's cardVersion back with an acting answer.`); no other word changes.; Owner-approved naming switch, 2026-12-12 (D16–D20)"
   },
   {
     "after": ["sha256:e7b169a32f082856"],
@@ -981,10 +981,10 @@
     "ruling": "Owner-approved naming switch, 2026-12-12 (D16–D20)"
   },
   {
-    "after": ["sha256:04ef070452d4d50c"],
+    "after": ["sha256:53a042b44a04f453"],
     "before": ["sha256:ad19158e459a0daa"],
     "key": "tool:submit_request_for_owner",
-    "ruling": "Owner-approved naming switch, 2026-12-12 (D16–D20); Owner-approved service, tool and request terminology (D02, D14); Owner-approved service, tool and request terminology (D02, D14)"
+    "ruling": "Owner-approved naming plan D01 and D02 clarifies request direction in tool help. Owner-approved naming switch, 2026-12-12 (D16–D20); Owner-approved service, tool and request terminology (D02, D14); Owner-approved service, tool and request terminology (D02, D14)"
   },
   {
     "after": ["sha256:a9e1a12ba7b66c65"],

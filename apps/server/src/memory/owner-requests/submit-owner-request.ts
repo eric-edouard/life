@@ -164,7 +164,7 @@ export function submitOwnerRequest(
   }
   return request.keep
     ? Promise.try(() => keepDraft(asker, request, now))
-    : askCard(asker, request, now, readChat, held);
+    : submitRequestForOwner(asker, request, now, readChat, held);
 }
 
 interface Held {
@@ -174,7 +174,7 @@ interface Held {
   /** The ids of his instructions in force on the card (`instructionsFor`), kept on its `asked` line. */
   instructions: string[];
   prefer?: string;
-  /** The preview's digest the asker saw (`previewed`), or null for none: given, the card is asked only when it matches, else its preview is refused in its place (`DecisionPreview`). */
+  /** The preview's digest the asker saw (`previewed`), or null for none: given, the card is asked only when it matches, else its preview is refused in its place (`OwnerRequestPreview`). */
   seen?: string | null;
   /** His typed card's `seenUpTo` (`Cursor`), its chat's newest message his phone showed: a new message needs it. */
   seenUpTo: Cursor;
@@ -233,7 +233,7 @@ const askedDraftRefusalOf = (
     : undefined);
 
 /** A new card (`submitOwnerRequest`): checked, its draft's chat resolved and its contest found, then written. */
-async function askCard(
+async function submitRequestForOwner(
   asker: string,
   request: Record<string, unknown>,
   now: Date,

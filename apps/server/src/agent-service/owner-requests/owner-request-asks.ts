@@ -208,7 +208,7 @@ export async function submitAgentRequest(
   agentService: AgentService,
   s: AssignmentRow,
   { keep, withdraw, why, ...ask }: z.infer<typeof OwnerRequestSubmission>,
-  /** The agent tool server's: the preview's digest the agent saw, or null; the card is asked only on its match (`DecisionPreview`). */
+  /** The agent tool server's: the preview's digest the agent saw, or null; the card is asked only on its match (`OwnerRequestPreview`). */
   seen?: string | null
 ) {
   const { db } = agentService;

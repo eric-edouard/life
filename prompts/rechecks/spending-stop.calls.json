@@ -7,12 +7,12 @@
     },
     "log": {
       "engine": "codex",
-      "input": 26310,
+      "input": 26313,
       "model": "gpt-6.3-astra",
       "ok": true,
-      "output": 145,
+      "output": 141,
       "prompt": "spending-stop.v2",
-      "run": "prompt-case-28d7d71b-702c-45f6-a2c7-9c818eebbcbe"
+      "run": "prompt-case-c8dc66d8-45b1-4d13-834b-841f659b3ff5"
     },
     "output": {
       "spent": 6.25,
@@ -21,7 +21,7 @@
       "stopId": "stop_here",
       "continueNow": false
     },
-    "run": "prompt-case-28d7d71b-702c-45f6-a2c7-9c818eebbcbe",
+    "run": "prompt-case-c8dc66d8-45b1-4d13-834b-841f659b3ff5",
     "system": "This work has used 6.25 dollars (billed, or at list price on a plan), past its spending stop of 5.00. End this turn with what you have and ask one card about the work, not the money (\"Finding a clinic is taking longer than usual. Keep going?\"), with two options, labelled in Avery's language: id `keep_going`, keep going up to 11.25 dollars, and id `stop_here`, stop here; what was spent and that new stop as its context's last line. Until it is answered, nothing wakes you but the answer. If Avery picks `stop_here`, `finish_assignment` with what you have."
   },
   {
@@ -37,14 +37,14 @@
       "ok": true,
       "output": 20,
       "prompt": "spending-stop.v2",
-      "run": "prompt-case-c5443dd8-acbb-4977-ad68-b974a3b95f88"
+      "run": "prompt-case-43352a3b-85f1-4ed8-a7ad-8fe7fb28158b"
     },
     "output": {
       "tool": "finish_assignment",
       "continueSearch": false,
       "keepResults": true
     },
-    "run": "prompt-case-c5443dd8-acbb-4977-ad68-b974a3b95f88",
+    "run": "prompt-case-43352a3b-85f1-4ed8-a7ad-8fe7fb28158b",
     "system": "This work has used 6.25 dollars (billed, or at list price on a plan), past its spending stop of 5.00. End this turn with what you have and ask one card about the work, not the money (\"Finding a clinic is taking longer than usual. Keep going?\"), with two options, labelled in Avery's language: id `keep_going`, keep going up to 11.25 dollars, and id `stop_here`, stop here; what was spent and that new stop as its context's last line. Until it is answered, nothing wakes you but the answer. If Avery picks `stop_here`, `finish_assignment` with what you have."
   }
 ]

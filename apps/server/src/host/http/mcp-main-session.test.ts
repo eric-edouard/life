@@ -4,7 +4,7 @@ import type { MainSessionLine } from "../../wire/main-session-wire";
 import { localKey } from "../connector/local-key";
 import { askLifeMainSession } from "./tools/agent-tools";
 
-// `ask_life`'s relay against a made-up agent service on a port of its own (never the live door): the key it shows, each
+// `ask_life`'s relay against a made-up agent service on a port of its own (never the live agent tool server): the key it shows, each
 // streamed line reported, the answer returned, presence (or Stop, or a reaction) as JSON, an agent service gone or silent answering an error.
 
 const asks: unknown[] = [];

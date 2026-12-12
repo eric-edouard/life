@@ -5,7 +5,7 @@ import type { Caller } from "../../connector/tool-call";
 import type { ChatMarksBy } from "../../messaging/chat-marks";
 import type { ConnectorTool, Tool, ToolDefinition } from "../mcp-tool";
 import type { Card } from "./submit-request-for-owner";
-import { askCardAtConnector } from "./submit-request-for-owner";
+import { submitRequestAtConnector } from "./submit-request-for-owner";
 
 // A shared write: one of the writes both the connector and the agent tool server offer (`correct_memory`, `save_owner_words_to_memory`…), one
 // definition with one `run`. Who calls it, and how his words are found, is its `WriteCaller`, which each surface builds
@@ -15,7 +15,7 @@ import { askCardAtConnector } from "./submit-request-for-owner";
  * Who calls a shared write, as what it may do (never which surface it came through; whose word it acts on is its
  * `can.word`): `hisWords`, his words `said` holds, as he said them (the connector takes them as given; the agent tool server finds them in his
  * turn or complaint, refusing words he never said); `isSpoken`, whether they were spoken to Life; `acted`, the act kept
- * as the main session's answer (nothing elsewhere); `askCard`, a card asked as this caller asks it (`submit_request_for_owner`);
+ * as the main session's answer (nothing elsewhere); `submitRequestForOwner`, a request submitted on behalf of this caller (`submit_request_for_owner`);
  * `askLifeRefOf`, the ask a change is recorded under (the main session's alone); `agentNameOf`, an agent as he reads it;
  * `canContinueOnMac`, it may open an agent on his Mac (his app's alone); `needsTapConfirm`, a revoke waits on his
  * "Are you sure?" tap (the connector's); `byOf`, who a chat mark is by (an app, or his words); `askedVia`, how a to-do
@@ -24,7 +24,6 @@ import { askCardAtConnector } from "./submit-request-for-owner";
 export interface WriteCaller extends Caller {
   acted: (act: MainSessionAct) => void;
   agentNameOf: (agent: string | null | undefined) => string;
-  askCard: (ask: Card, previewed?: string) => Promise<Record<string, unknown>>;
   askedVia: { via: "connector" | "session"; why: string };
   askLifeRefOf: (
     tool: string,
@@ -35,6 +34,10 @@ export interface WriteCaller extends Caller {
   hisWords: (said: string | undefined) => string;
   isSpoken: (said: string) => boolean;
   needsTapConfirm: boolean;
+  submitRequestForOwner: (
+    ask: Card,
+    previewed?: string
+  ) => Promise<Record<string, unknown>>;
 }
 
 /** Only a phone token proves a UI tap. Other callers must carry his words and cannot manufacture a confirmation. */
@@ -92,7 +95,7 @@ export const ENDS_WORK: TurnRules = {
   waitsForQuestion: true,
 };
 /** Asks a card, an act on his words unless it withdraws or keeps one (`submit_request_for_owner`). */
-export const ASKS_CARD: TurnRules = {
+export const SUBMITS_OWNER_REQUEST: TurnRules = {
   isActOf: (args) => !(args.withdraw || args.keep),
 };
 /** The agent's packet: read even while inactive, and noting a call outside an agent service turn (`read_agent_turn_context`). */
@@ -109,7 +112,7 @@ interface SurfaceInput {
 
 /**
  * A shared write: its `input`, every field its `run` reads (one only a surface shows optional there), and what each
- * surface shows of it (`connector`, `door`: `inputAt`); `says`, its one text: the connector shows its line and opens its
+ * surface shows of it (`connector`, `agentTool`: `inputAt`); `says`, its one text: the connector shows its line and opens its
  * tool page, the agent tool server shows its role line then the same (`readsServerOf`, `agent-service/registered-agent-tools/agent-tool-mcp.ts`), or its whole text
  * to an agent with no reads beside its agent tool server; a clause true at one surface alone says so
  * ("Ask Life only", "the connector only"); `access`, the connector's (every tool through the agent tool server but a read is a `write`);
@@ -149,7 +152,8 @@ export const connectorCallerOf = (call: Caller): WriteCaller => ({
   acted: () => undefined,
   // No agent service here to read its name from: its id.
   agentNameOf: (agent) => agent ?? "A new agent",
-  askCard: (ask, previewed) => askCardAtConnector(call, ask, previewed),
+  submitRequestForOwner: (ask, previewed) =>
+    submitRequestAtConnector(call, ask, previewed),
   askedVia: { via: "connector", why: "asked in a chat" },
   askLifeRefOf: () => undefined,
   byOf: () => ({

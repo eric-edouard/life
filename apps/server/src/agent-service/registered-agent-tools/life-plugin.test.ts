@@ -72,16 +72,17 @@ function agentWithSession(ref: string) {
     ref,
     id,
   ]);
-  writeSessionToolCredentialFile(id, ref, doors);
+  writeSessionToolCredentialFile(id, ref, sessionCredentialsDir);
   return id;
 }
 
 /** His home here: the agent tool server files the plugin reads are under it, as Life.app keeps them under his. */
 const home = mkdtempSync(join(tmpdir(), "life-plugin-home-"));
-const doors = sessionCredentialsDirOf(home);
+const sessionCredentialsDir = sessionCredentialsDirOf(home);
 const readText = (path: string) => Bun.file(path).text();
 /** The plugin's lookup of session `ref`, from the agent tool server files. */
-const lookUp = (ref: string) => lookUpSession(readText, doors, ref);
+const lookUp = (ref: string) =>
+  lookUpSession(readText, sessionCredentialsDir, ref);
 
 it("a session is an agent's only by its session credential file: no route answers without a key", async () => {
   const id = agentWithSession("sess-bakery-1");

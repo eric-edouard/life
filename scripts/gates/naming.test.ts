@@ -6,8 +6,9 @@ import { readCode } from "./gate-source.test";
 const RETIRED =
   /\b(?:answerCheck|answer_check|read_checks|request_check)\b|\b(?:ask|request)[-_ ](?:card|decision)[-_ ]for[-_ ]owner\b/giu;
 const RETIRED_SYMBOL =
-  /\b(?:readContestedDecision|TestDesk|DeskRead|DoorRole|LifeDeskConfig|DeskHealthFacts|askDesk|reconcileDesk|isDeskOn|runDeskDaemon|doorRoles|DESK_STORE|DOOR_TOOL|DecisionRequest|DecisionOwnerLookup|askDecision|requestDecision|readDecisionPreview|LIFE_DECISIONS|readPacket|isIntegrationWorking)\b/u;
+  /\b(?:REQUEST_DECISION|DECISION_TOOLS|ASKS_CARD|DecisionPreview|askCard|askCardAtConnector|askCardOf|readContestedDecision|TestDesk|DeskRead|DoorRole|LifeDeskConfig|DeskHealthFacts|askDesk|reconcileDesk|isDeskOn|runDeskDaemon|doorRoles|DESK_STORE|DOOR_TOOL|DecisionRequest|DecisionOwnerLookup|askDecision|requestDecision|readDecisionPreview|LIFE_DECISIONS|readPacket|isIntegrationWorking)\b/u;
 const JOINED = /(?<lower>[a-z])(?<upper>[A-Z])/gu;
+const STALE_LAYER = /`(?:(?:desk|decisions|door)\/|desk-tests)`/u;
 const STALE_SUBSYSTEM = /(?:^|\/)desk-store\//u;
 
 const retiredUses = (path: string, text: string): string[] => {
@@ -27,8 +28,12 @@ const retiredUses = (path: string, text: string): string[] => {
 
 describe("retired request vocabulary", () => {
   it("keeps the service layer current in the architecture and helper guides", (): void => {
-    for (const file of ["docs/architecture.md", "docs/helpers.md"]) {
-      expect(readCode(file)).not.toContain("`desk/`");
+    for (const file of [
+      "docs/architecture.md",
+      "docs/helpers.md",
+      ".claude/rules/agent-service.md",
+    ]) {
+      expect(readCode(file)).not.toMatch(STALE_LAYER);
     }
   });
   it("detects obsolete symbols and paths without banning ordinary words", () => {

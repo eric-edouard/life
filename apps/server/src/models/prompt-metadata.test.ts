@@ -12,9 +12,9 @@ test("q4-import-without-truth / q4-metadata-keeps-owner-slot / q4-owner-name-ref
     import {writeFileSync, rmSync} from "node:fs";
     const request = await import("./apps/server/src/memory/owner-requests/owner-request-pages.ts");
     await import("./apps/server/src/memory/owner-requests/owner-request-preview.ts");
-    const {REQUEST_DECISION} = await import("./apps/server/src/host/http/tools/owner-request-tools.ts");
+    const {SUBMIT_REQUEST_FOR_OWNER} = await import("./apps/server/src/host/http/tools/owner-request-tools.ts");
     const {needPageOf} = await import("./apps/server/src/memory/asks/needs.ts");
-    const metadata = JSON.stringify(REQUEST_DECISION);
+    const metadata = JSON.stringify(SUBMIT_REQUEST_FOR_OWNER);
     assert(metadata.includes("{{owner}}"));
     assert(request.DECISION_RULES.includes("{{owner}}"));
     assert(request.DECISION_SELF_CHECK.includes("{{owner}}"));
@@ -33,14 +33,14 @@ test("q4-import-without-truth / q4-metadata-keeps-owner-slot / q4-owner-name-ref
     assert(request.readRequestRules().includes("Rowan"));
     assert(!request.readRequestRules().includes("Avery"));
     assert(request.readRequestSelfCheck().includes("Rowan"));
-    assert.equal(JSON.stringify(REQUEST_DECISION), metadata);
+    assert.equal(JSON.stringify(SUBMIT_REQUEST_FOR_OWNER), metadata);
     writeFileSync(file, "schemaVersion: 1\\npeople: []\\n");
     assert.throws(() => request.readRequestRules(), /has no "me"/);
     writeFileSync(file, "broken: [");
     assert.throws(() => request.readRequestRules());
     rmSync(file);
     assert.throws(() => request.readRequestSelfCheck(), /ENOENT/);
-    assert.equal(JSON.stringify(REQUEST_DECISION), metadata);
+    assert.equal(JSON.stringify(SUBMIT_REQUEST_FOR_OWNER), metadata);
     console.log("q4 lazy metadata and rendering pass");
   `;
   try {

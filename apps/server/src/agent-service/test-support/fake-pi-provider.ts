@@ -67,7 +67,7 @@ const streamOf = (reply: Exclude<Reply, "hang">) => {
   ]);
 };
 
-/** The made-up door: `read_agent_turn_context` only (pi's own MCP client gets nothing it can connect to). */
+/** The fake agent tool server: `read_agent_turn_context` only (pi's own MCP client gets nothing it can connect to). */
 const agentToolAnswerOf = (rpc: {
   id: number;
   method: string;

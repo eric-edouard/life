@@ -1,5 +1,5 @@
 {
-  "codeSha256": "905ebe4586cd1062c467c209140b780dc9d90e62bff490fd8632dfbc82c45639",
+  "codeSha256": "8f2e62557fca5e5bf7c13c5b4aec3e921cd72b1b7a74565543b0ef16b488577e",
   "engine": "codex",
   "file": "matter-words.v2.md",
   "mode": "live",
@@ -21,7 +21,7 @@
     }
   ],
   "outputs": "prompts/rechecks/matter-words.calls.json",
-  "outputsSha256": "52c80f59d803cc0df3e853eb24ee36cd8090b0a1c45a64baf8e7018c4ed5ae1a",
+  "outputsSha256": "6eb60fbe3ea5070438506c32edcb5011e28fb1325ba7adea42d19bd42c5fbc51",
   "promptSha256": "047183782052b584b5d4dab05ac466cc556f16754fb1d496f2fa2693fd2eb333",
   "realCalls": 2
 }

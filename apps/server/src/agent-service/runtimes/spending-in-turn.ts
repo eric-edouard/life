@@ -36,7 +36,7 @@ async function askSpendingStop(
   return answer?.stop ?? undefined;
 }
 
-/** One turn's spending stop at a time, on the agent tool server `door`; `begin` at each turn. `ask` is the agent service's answer (a test's stub). */
+/** One turn's spending stop at a time, per `agentToolConnection`; `begin` at each turn. `ask` is the agent service's answer (a test's stub). */
 export function inTurnSpendingStop(
   agentToolConnection: { key: string; url: string },
   ask: typeof askSpendingStop = askSpendingStop

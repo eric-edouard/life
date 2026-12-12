@@ -19,7 +19,7 @@ import { MATTER_TOOLS } from "./tools/matter-tools";
 import { MEMORY_READ_TOOLS } from "./tools/memory-read-tools";
 import { MESSAGING_TOOLS } from "./tools/messaging-tools";
 import { MONEY_TOOLS } from "./tools/money-tools";
-import { DECISION_TOOLS } from "./tools/owner-request-tools";
+import { OWNER_REQUEST_AND_CONVERSATION_TOOLS } from "./tools/owner-request-tools";
 import { SETTING_TOOLS } from "./tools/setting-tools";
 import { connectorWriteOf } from "./tools/shared-write";
 import { SHARED_WRITES } from "./tools/shared-writes";
@@ -36,12 +36,12 @@ const ICONS: Record<string, string> = {
   "/icon.svg": "image/svg+xml",
 };
 
-/** Every tool of the connector, by family (`tools/`), then the writes it shares with the door, in the order `tools/list` gives them. */
+/** Every tool of the connector, by family (`tools/`), then the writes it shares with the agent tool server, in the order `tools/list` gives them. */
 export const CONNECTOR_TOOLS = [
   ...MEMORY_READ_TOOLS,
   ...LIFE_STATUS_TOOLS,
   ...MATTER_TOOLS,
-  ...DECISION_TOOLS,
+  ...OWNER_REQUEST_AND_CONVERSATION_TOOLS,
   ...AGENT_TOOLS,
   ...INSTRUCTION_TOOLS,
   ...SETTING_TOOLS,
@@ -65,7 +65,7 @@ const instructions = () => briefText("connector-instructions.v3");
 export function buildServer(
   mode: "connector" | "reads" = "connector"
 ): LifeServer {
-  // At the door (reads only) the connector may be off: no icons.
+  // For registered agents (reads only) the connector may be off: no icons.
   const origin = connectorOrigin();
   const mcp = new McpServer(
     {

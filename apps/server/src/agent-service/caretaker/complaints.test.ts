@@ -51,7 +51,7 @@ import {
 import { wakeDue } from "../wakes/wake-due";
 import { receiveComplaints } from "./complaint-intake";
 
-// His complaint (his words through Ask Life) to the caretaker's door: one ask per key, its row in the complaint record,
+// His complaint (his words through Ask Life) to the caretaker's agent tool server: one ask per key, its row in the complaint record,
 // its receipt on the caretaker's assignment at the agent service's next tick, `reached` saying which. Made-up cards and words.
 
 const fake = fakeRuntime();

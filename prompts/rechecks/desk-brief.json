@@ -1,5 +1,5 @@
 {
-  "codeSha256": "905ebe4586cd1062c467c209140b780dc9d90e62bff490fd8632dfbc82c45639",
+  "codeSha256": "8f2e62557fca5e5bf7c13c5b4aec3e921cd72b1b7a74565543b0ef16b488577e",
   "engine": "codex",
   "file": "desk-brief.v5.md",
   "mode": "live",
@@ -21,7 +21,7 @@
     }
   ],
   "outputs": "prompts/rechecks/desk-brief.calls.json",
-  "outputsSha256": "7551e045ec66956a8a6a083015b280005c2bfcf737a2e54393c215ef25f3903e",
+  "outputsSha256": "774608c9f8996f37f441a2e17d618b25b7c1e33d57d1861ff21cb5300aa7b1dd",
   "promptSha256": "9f8ef666971558fefdbf43bf177dbc66db5d9b747533ac14f0087531722aa5a1",
   "realCalls": 2
 }

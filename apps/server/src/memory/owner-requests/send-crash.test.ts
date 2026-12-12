@@ -39,7 +39,7 @@ const LATER = new Date(NOW.getTime() + HOUR);
 const readChat = (d: MessageDraft) =>
   Promise.resolve({ ...d, chat: d.to, to: "Mai Tran" } as StoredDraft);
 
-const askCard = () =>
+const submitRequestForOwner = () =>
   submitOwnerRequest(
     "planner",
     {
@@ -82,7 +82,7 @@ async function sendAndCrash(
   crash: string | undefined,
   deliver: (onHanded: () => void) => Promise<string[]>
 ) {
-  const { id } = await askCard();
+  const { id } = await submitRequestForOwner();
   let sends = 0;
   const spy = crash ? crashAt(crash) : undefined;
   await answerSubmittedRequest(id, ["send"], undefined, {

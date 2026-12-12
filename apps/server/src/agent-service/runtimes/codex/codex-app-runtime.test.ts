@@ -679,7 +679,7 @@ test("a Codex sign-in check that times out is no block", async () => {
   expect(await readCodexBlock(slow, true, 100)).toBeUndefined();
 });
 
-test("the main session's Codex on his own Life is slim: his MCP servers off (never Life's door or reads), no plugins, apps, project docs or skills; hooks, shell and the web stay; a worker's and a second Life's threads are untouched", () => {
+test("the main session's Codex on his own Life is slim: his MCP servers off (never Life's agent tools or reads), no plugins, apps, project docs or skills; hooks, shell and the web stay; a worker's and a second Life's threads are untouched", () => {
   expect(MAIN_SESSION_CODEX.features).not.toHaveProperty("hooks");
   expect(MAIN_SESSION_CODEX.features).toMatchObject({ plugins: false });
   const mainAgent = { ...agent, isMainSession: true };

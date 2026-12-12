@@ -21,20 +21,20 @@ import { ConnectorDraft } from "../../owner-requests/draft-files";
 import { readInbox } from "../../owner-requests/inbox";
 import { readThread } from "../../owner-requests/life-thread";
 import { connectorTool, IfNot } from "../mcp-tool";
-import { ASKS_CARD, sharedWrite } from "./shared-write";
+import { SUBMITS_OWNER_REQUEST, sharedWrite } from "./shared-write";
 import { TypedPart } from "./submit-request-for-owner";
 
-// The connector's decisions: what waits on his word (`read_pending_owner_requests`), his thread with Life (`read_life_conversation`), a card asked
+// The connector's owner requests and Life conversation: what waits on his word (`read_pending_owner_requests`), his thread with Life (`read_life_conversation`), a card asked
 // of him (`submit_request_for_owner`) and his answer to one (`answer_request_for_owner`: his answer, or his own text for a draft, `edit`).
 
 /**
- * A card asked of him, as its caller asks it (`WriteCaller.askCard`): an agent's previewed first (`previewed`), his own
+ * A request for the owner, submitted by the caller (`WriteCaller.submitRequestForOwner`): an agent's previewed first (`previewed`), his own
  * at once; the main session's only on his words of its turn (`said`, the agent tool server's), as his own.
  */
-export const REQUEST_DECISION = sharedWrite({
+export const SUBMIT_REQUEST_FOR_OWNER = sharedWrite({
   access: "reversible",
   connector: { fields: { draft: ConnectorDraft.optional() }, omit: ["said"] },
-  // His phone's typed card is the connector's alone (`askCardAtConnector`); the agent tool server's `askCard` refuses one forced in.
+  // His phone's typed card is the connector's alone (`submitRequestAtConnector`); the agent tool server's `submitRequestForOwner` refuses one forced in.
   agentTool: { omit: ["typed"] },
   allowedAgentRoles: ["caretaker", "main", "worker"],
   input: OwnerRequestSubmission.extend({
@@ -57,7 +57,7 @@ export const REQUEST_DECISION = sharedWrite({
     if (caller.can.word === "his") {
       caller.hisWords(said);
     }
-    return caller.askCard(ask, previewed);
+    return caller.submitRequestForOwner(ask, previewed);
   },
   says: [
     [
@@ -65,16 +65,16 @@ export const REQUEST_DECISION = sharedWrite({
       "a `cursor` for `read_events_since_cursor`. Held chats, returns: its page.",
     ].join(" "),
     [
-      `Ask the owner one decision (one open at a time per matter). ${DECISION_RULES} Agents get a private preview. Read it, run the self-check, then resubmit unchanged with \`previewed\` to ask, or revise it; his own (his app's, or the main session's, \`said\`) is asked at once, \`shown\` in the response. A worker or the caretaker: the subject may be any matter it holds, or one of its steps (none given: this turn's matter's id,`,
+      `Submit one request for the owner (one open at a time per matter). ${DECISION_RULES} Agents get a private preview. Read it, run the self-check, then resubmit unchanged with \`previewed\` to ask, or revise it; his own (his app's, or the main session's, \`said\`) is asked at once, \`shown\` in the response. A worker or the caretaker: the subject may be any matter it holds, or one of its steps (none given: this turn's matter's id,`,
       `so for \`ends: "step"\` name the open step); a card on another assignment's matter is filed under it, and his answer wakes that one; a matter it does not hold is refused. Or \`withdraw\` (yours; as an agent, this turn's assignment's, or one filed under another, withdrawn from its turn; his word: any) with \`why\`. A draft into a chat another asker's open card holds waits on it (the result's \`waits\`): its holder yields, merges or keeps; silent 10 minutes, yours is asked, replacing that card, and his`,
       "Send withdraws it. Another card waiting on yours: yield (`withdraw` yours), merge (one card for both: `merges` its id; yours is withdrawn and its asker hears his answer too) or keep (`keep` its id, with `why`: it waits until yours settles, and its asker reads why). A registered agent only: `draft.contested` wakes it to read that card first (`read_contested_request`); `draft.kept` (the holder kept its card against yours) wakes it to read why (`read_contested_request` yours), then withdraw yours or let it wait. Returns its id and `shown` (what his phone",
       "actually renders, hidden buttons and footers included); at the connector also `deepLink` (`life://open?…`, opens this card in the Life app) and, to a paired agent, a `cursor`: poll `read_events_since_cursor` from it for `decision.answered` (his answer) and `decision.lapsed` (no answer by the deadline: take `onSilence`). A registered agent's card: his answer wakes it. His card also shows in the nightly report.",
     ].join(" "),
   ],
-  turnRules: ASKS_CARD,
+  turnRules: SUBMITS_OWNER_REQUEST,
 });
 
-export const DECISION_TOOLS = [
+export const OWNER_REQUEST_AND_CONVERSATION_TOOLS = [
   connectorTool({
     access: "read",
     input: z.object({
@@ -91,12 +91,12 @@ export const DECISION_TOOLS = [
     run: ({ after, ifNot, limit = 50, pushId }, { can }) =>
       readInbox(limit, { after, his: can.isHisRead, ifNot, pushId }),
     says: [
-      "What waits on the owner's word (JSON): `decisions`, the first `limit` (default 50) in his order, with `counts`, `total`, `now` (the badge) and `deadlinesToday`. Every open ask is here: his agents' decisions, who someone is, a voice to name, a step Life thinks done, a new matter, his own moves. Put them to him one at a time, always with a way to answer in his own words; record each answer with `answer_request_for_owner`. `pushId`: just that card; `after` pages.",
+      "What waits on the owner's word (JSON): `decisions`, the first `limit` (default 50) in his order, with `counts`, `total`, `now` (the badge) and `deadlinesToday`. Open requests for the owner include agent requests, who someone is, a voice to name, a step Life thinks done, a new matter, his own moves. Put them to him one at a time, always with a way to answer in his own words; record each answer with `answer_request_for_owner`. `pushId`: just that card; `after` pages.",
       [
-        "What waits on the owner's word (JSON): `decisions`, the first `limit` (default 50), in order (what is broken first; then every decision his agents ask; then the rest; in each, deadlines first, soonest first, then important, then the longest waiting; his own steps on matters (`your move`) by their matter's place in `read_matters`' order first; a matter's asks follow its first one; a `your move` card blocks when due within 3 days, unless its matter is quiet: private, uncertain",
-        "or low impact); `counts` by group, `total`, `now` (how many cards are `now`: the badge), `deadlinesToday` (how many are due by the end of his day). Every open ask is here: the decisions his agents ask (`agent question`), who someone is (`guessed person`, a `contacts card` Life cannot place, a `name`, a guess that may be someone going by its whole name (`same person`, its `likelyPeople` that one); someone of his directory whose Contacts card names an organization of his",
+        "What waits on the owner's word (JSON): `decisions`, the first `limit` (default 50), in order (what is broken first; then requests from agents; then the rest; in each, deadlines first, soonest first, then important, then the longest waiting; his own steps on matters (`your move`) by their matter's place in `read_matters`' order first; requests on the same matter follow the first one; a `your move` card blocks when due within 3 days, unless its matter is quiet: private, uncertain",
+        "or low impact); `counts` by group, `total`, `now` (how many cards are `now`: the badge), `deadlinesToday` (how many are due by the end of his day). Open requests for the owner include requests from agents (`agent question`), who someone is (`guessed person`, a `contacts card` Life cannot place, a `name`, a guess that may be someone going by its whole name (`same person`, its `likelyPeople` that one); someone of his directory whose Contacts card names an organization of his",
         "directory (`at organization`, its `likelyPeople` that organization); a voice to name: `voice`, its `clips`, each a span of a recording the app plays from the voice server, its `words` ([start, end, length] in ms from the clip start, `TimedWords`) and `conversation` (the episode it was heard in, null before the night reads it), its `voiceGuesses` (the people the voice naming guessed, each `person` a party with `why`, Life's reason in a few words, null when none was recorded);",
-        "a voice, a name or a Contacts card's `likelyPeople`, who it may be, as parties (as `read_matters`' people); a guessed person's `suggestedPeople`, who it may be instead (the people its matter is with); a person check's `networkIdentity`, who it is as their network shows them, from their newest 1:1 chat (a decision's draft has one too, from the chat it stored, with no message read: its `newest` is null), and a `contacts card`'s own `contactsCard` (`name`, `handles`; null on",
+        "a voice, a name or a Contacts card's `likelyPeople`, who it may be, as parties (as `read_matters`' people); a guessed person's `suggestedPeople`, who it may be instead (the people its matter is with); a person check's `networkIdentity`, who it is as their network shows them, from their newest 1:1 chat (a request's draft has one too, from the chat it stored, with no message read: its `newest` is null), and a `contacts card`'s own `contactsCard` (`name`, `handles`; null on",
         "every other kind): `network`, `handle`, `shownName`, `chat` (as `read_chat_history` takes it), `newest` message (`by`, `at`, `text`) and `openUrl`, the network's own link to the chat (WhatsApp's `wa.me`), else null, and `party`, who Life holds the account to be, absent when no one), a step Life thinks is done (`ending`) and a running matter Life found that an agent could move (`new matter`, with its `goal`: start one on it or dismiss it; also on `read_matter`'s",
         "`decisions`), and a matter's open step that is his (`your move`: one per matter whose step no agent holds, or whose agent waits on him, dormant ones too; his own work done elsewhere or someone else's is on its matter's page only, never a promise, a due day or money; its step as `question` and `subject`, `needs` an `amount` when its step names one (with the `app` he pays with, from his settings; on his own read, the payee's `account` when its message or file gives one IBAN)",
         "and a `place` (`name`, `googleMapsUrl`, `appleMapsUrl`) when an appointment was read from it, its `when` as `deadline`). Each card's `openingPart` is where his opening screen asks it: `now` (waits on him right now: what is broken, a decision, what Life cannot answer at all, his step due within 3 days unless its matter is quiet), `questions` (Life's own questions, for when he has a moment) or `done` (\"Done, or still on?\": what Life reads probably done, then every other step",
@@ -148,7 +148,7 @@ export const DECISION_TOOLS = [
     input: z
       .object({
         ...OwnerAnswerFields,
-        ref: z.string().describe("The decision's `ref`"),
+        ref: z.string().describe("The request's `ref`"),
         ...AFTER_ANSWER,
         edit: z
           .object({
@@ -207,12 +207,12 @@ export const DECISION_TOOLS = [
       return answerWithResult(ref, a, call);
     },
     says: [
-      'Record his answer to a decision `read_pending_owner_requests` lists, as he gave it in this chat: `ref`, `options` (the ids he picked, by their `label`; none when he answered in words), `note`, and what the option `takes`. Life acts at once. His pick of a draft\'s `outgoing` option alone sends it. Alone: `options: ["later"]`, `edit`, `revise`, `rate` or `undo`. Option marks: `fetch("ask/options")`. Pass the card\'s `cardVersion` when acting.',
+      'Record his answer to a request listed by `read_pending_owner_requests`, as he gave it in this chat: `ref`, `options` (the ids he picked, by their `label`; none when he answered in words), `note`, and what the option `takes`. Life acts at once. His pick of a draft\'s `outgoing` option alone sends it. Alone: `options: ["later"]`, `edit`, `revise`, `rate` or `undo`. Option marks: `fetch("ask/options")`. Pass the card\'s `cardVersion` when acting.',
       [
-        "Record the owner's answer to a decision `read_pending_owner_requests` lists, only as he gave it in this chat (pass each card's `cardVersion` back with an acting answer): `ref`, `options` (the ids of the options he picked, matched by their `label`: one for Life's own decisions; an agent question may take several, or none when he answered in his own words, which go to its agent), `note` (his words, verbatim; on a new matter's or a your move's `start`, the goal he saw, so leave it out unless he restated the goal), and what the option `takes`: `person`",
+        "Record the owner's answer to a request listed by `read_pending_owner_requests`, only as he gave it in this chat (pass each card's `cardVersion` back with an acting answer): `ref`, `options` (the ids of the options he picked, matched by their `label`: one for Life's own decisions; an agent question may take several, or none when he answered in his own words, which go to its agent), `note` (his words, verbatim; on a new matter's or a your move's `start`, the goal he saw, so leave it out unless he restated the goal), and what the option `takes`: `person`",
         "(`person:<id>`, or a name Life knows), `name` (a new person's or organization's name), or `note`. Life acts on it at once and returns the lines written. An agent question's asker is told; his pick of a draft's one `outgoing` option alone sends that draft, exactly, into its chat (only on his own answer in this chat); what the other option marks do: `fetch(\"ask/options\")`. Each alone: `options: [\"later\"]`, his Later (with `until`, his own time; without, Life picks; it shows",
         'as `later` in `read_life_conversation`); a draft\'s `edit` (`{"bubbles": [{"i", "text", "translation"?}]}`, each bubble he changed, `i` 0 for one message: a copy replaces the card, files and reply kept;',
-        'returns `kind` `edited` and the new decision\'s `ref`, the one to answer next) or `revise: "<his words>"` (his "Change something…", to its agent; returns `kind` `revising`); on an answered decision, `rate` or `undo` as `read_life_conversation` offers them (`undo` first deletes a sent message for everyone where its chat allows it now: `changed.deleted`).',
+        'returns `kind` `edited` and the new request\'s `ref`, the one to answer next) or `revise: "<his words>"` (his "Change something…", to its agent; returns `kind` `revising`); on an answered decision, `rate` or `undo` as `read_life_conversation` offers them (`undo` first deletes a sent message for everyone where its chat allows it now: `changed.deleted`).',
       ].join(" "),
     ],
     surfaces: ["connector"],

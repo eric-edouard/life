@@ -12,7 +12,7 @@ import { DECISIONS } from "./submitted-request-events";
 
 const NOW = new Date("2026-11-18T09:00:00.000Z");
 
-const askCard = () =>
+const submitRequestForOwner = () =>
   submitOwnerRequest(
     "planner",
     {
@@ -43,7 +43,7 @@ beforeEach(() => {
 afterEach(() => setSystemTime());
 
 test("answer-entry-refuses-moved-card: a version that is not the shown card's is refused before anything is written", async () => {
-  const { id } = await askCard();
+  const { id } = await submitRequestForOwner();
   const before = readFileSync(DECISIONS, "utf8");
   expect(
     await refusalOf(
@@ -71,7 +71,7 @@ test("answer-entry-refuses-moved-card: a version that is not the shown card's is
 });
 
 test("answer-refusal-kind-typed: a card no longer open is refused with its kind, its words as before", async () => {
-  const { id } = await askCard();
+  const { id } = await submitRequestForOwner();
   await answerSubmittedRequest(id, ["yes"], undefined, { now: NOW });
   const again = await refusalOf(
     answerSubmittedRequest(id, ["wait"], undefined, { now: NOW })

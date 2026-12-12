@@ -123,7 +123,7 @@ const DIGEST = /^[0-9a-f]{12}$/;
 const DECISION_ID = /^dec_/;
 
 /** A card asked as an agent asks it: its preview first, then the same card with the preview's digest. */
-async function askCard(id: string, key: string, card: object) {
+async function submitRequestForOwner(id: string, key: string, card: object) {
   const preview = await call(id, key, "submit_request_for_owner", card);
   const { previewed } = JSON.parse(preview.text ?? "{}");
   return call(id, key, "submit_request_for_owner", { ...card, previewed });
@@ -171,6 +171,7 @@ test("the agent tool server closes its request's server when the reader goes bef
 
 test("the agent tool server refuses a wrong key, another agent's key and an unknown agent alike", async () => {
   const id = agent();
+  const { key } = agentToolConnectionOf(id);
   const other = agent();
   const wait = {
     events: [{ text_matches: "blue envelope" }],
@@ -195,27 +196,17 @@ test("the agent tool server refuses a wrong key, another agent's key and an unkn
     (
       await call(
         "agt_000000000000",
-        agentToolConnectionOf(id).key,
+        key,
         "set_assignment_wake_conditions",
         wait
       )
     ).status
   ).toBe(401);
-  await askCard(id, agentToolConnectionOf(id).key, planAsk("Test: plan?"));
-  const ok = await call(
-    id,
-    agentToolConnectionOf(id).key,
-    "set_assignment_wake_conditions",
-    wait
-  );
+  await submitRequestForOwner(id, key, planAsk("Test: plan?"));
+  const ok = await call(id, key, "set_assignment_wake_conditions", wait);
   expect(ok.result?.isError).toBe(false);
   expect(currentAssignmentOf(service.db, id)?.wait_reason).toBe(wait.reason);
-  const packet = await call(
-    id,
-    agentToolConnectionOf(id).key,
-    "read_agent_turn_context",
-    {}
-  );
+  const packet = await call(id, key, "read_agent_turn_context", {});
   const shown = packet.text?.split("Your wait: ")[1]?.split("\n")[0];
   const copy = JSON.parse(shown ?? "null");
   expect(copy).toEqual(wait);
@@ -226,7 +217,7 @@ test("submit_request_for_owner asks as the agent service, stamped with the agent
   const id = agent();
   const other = agent();
   const { key } = agentToolConnectionOf(id);
-  const first = await askCard(id, key, planAsk("Test: bake?"));
+  const first = await submitRequestForOwner(id, key, planAsk("Test: bake?"));
   const dec = JSON.parse(first.text ?? "{}").id as string;
   const asked = agentQuestionsNow().find((d) => d.id === dec);
   expect(asked).toMatchObject({
@@ -234,7 +225,7 @@ test("submit_request_for_owner asks as the agent service, stamped with the agent
     asker: "desk",
     links: [`fake://${id}`],
   });
-  const second = await askCard(id, key, planAsk("Test: again?"));
+  const second = await submitRequestForOwner(id, key, planAsk("Test: again?"));
   expect(second.result?.isError).toBe(false);
   const stolen = await call(
     other,
@@ -284,7 +275,7 @@ test("an agent's card comes back as its preview, asked only when repeated unchan
 
 // Each registered agent tool declares its access and data-ness (`tool()`): its reads alone are read-only (`find_apify_actors`, a store
 // search, is one), and their answers come as data, but `read_agent_turn_context`, Life's own contract with the agent.
-test("a worker's door marks only its reads read-only, and wraps their answers as data but its packet", async () => {
+test("a worker's agent tool server marks only its reads read-only, and wraps their answers as data but its packet", async () => {
   const id = agent();
   const { key } = agentToolConnectionOf(id);
   process.env[APIFY_KEY_ENV] = "test-apify-token";
@@ -298,7 +289,7 @@ test("a worker's door marks only its reads read-only, and wraps their answers as
       t.name.startsWith("read_") || t.name === "find_apify_actors",
     ]);
   }
-  const asked = await askCard(id, key, planAsk("Test: data?"));
+  const asked = await submitRequestForOwner(id, key, planAsk("Test: data?"));
   const decision = JSON.parse(asked.text ?? "{}").id as string;
   const read = await call(id, key, "read_contested_request", { decision });
   expect(read.text).toStartWith('<life-data from="read_contested_request"');
@@ -358,7 +349,7 @@ test("his told words are read through the agent tool server only by the assignme
 test("an agent that finished may read its packet, nothing else", async () => {
   const id = agent();
   const { key } = agentToolConnectionOf(id);
-  await askCard(id, key, planAsk("Test: plan?"));
+  await submitRequestForOwner(id, key, planAsk("Test: plan?"));
   await call(id, key, "finish_assignment", { outcome: "Test: done" });
   const notes = await call(id, key, "replace_matter_work_notes", {
     text: "late",

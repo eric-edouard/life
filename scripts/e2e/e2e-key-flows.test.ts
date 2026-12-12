@@ -200,7 +200,7 @@ const capture = async (): Promise<{
     storedUnits: readUnitDays(["2026-10-20"]).map((u) => u.id),
   };
 };
-const askCard = (
+const submitRequestForOwner = (
   net: ReturnType<typeof source>
 ): ReturnType<typeof submitOwnerRequest> =>
   submitOwnerRequest(
@@ -238,7 +238,7 @@ const answerCard = async () => {
       return Promise.resolve(["$synthetic-event"]);
     }
   );
-  const { id } = await askCard(net);
+  const { id } = await submitRequestForOwner(net);
   const shown = agentQuestionsNow(NOW).find((card) => card.id === id);
   const deliver: typeof sendDraft = (draft, txn, steps) =>
     sendDraft(draft, txn, steps, [net]);

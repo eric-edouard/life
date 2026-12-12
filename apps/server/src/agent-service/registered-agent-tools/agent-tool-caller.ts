@@ -8,7 +8,7 @@ import { shortNameOf } from "../../agent-service-reads/move-read";
 import { OWNER_ASKER } from "../../core/life-names";
 import type { Caller } from "../../host/connector/tool-call";
 import type { WriteCaller } from "../../host/http/tools/shared-write";
-import { askCardOf } from "../../host/http/tools/submit-request-for-owner";
+import { requestSubmitterOf } from "../../host/http/tools/submit-request-for-owner";
 import { askedOrPreviewOf } from "../../memory/owner-requests/owner-request-preview";
 import { submitOwnerRequest } from "../../memory/owner-requests/submit-owner-request";
 import { complaintWordsIn } from "../caretaker/complaint-intake";
@@ -56,7 +56,7 @@ export function agentToolCallerOf(
       return named ? shortNameOf(named) : "A new agent";
     },
     // Every agent's card is previewed first: the agent reads it as he will, then asks it (his word of 22 Nov 2026).
-    askCard: askCardOf({
+    submitRequestForOwner: requestSubmitterOf({
       addedTo: (asked, settled): Record<string, unknown> => {
         if (word === "his" && !settled) {
           acted({ decision: String(asked.id), kind: "decision" });

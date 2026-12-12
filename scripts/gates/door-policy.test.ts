@@ -184,7 +184,7 @@ describe("refusal constants", () => {
         .map((f) => [f, readCode(f)])
     );
     expect(refusalsThrownTwiceOf(codes)).toStrictEqual([]);
-    // Rejecting fixture: the typed-only refusal thrown by both surfaces, as before `askCardOf`.
+    // Rejecting fixture: the typed-only refusal thrown by both surfaces, as before `requestSubmitterOf`.
     const thrown = 'throw new Refused("not_asked", TYPED_ONLY_REFUSAL);';
     expect(
       refusalsThrownTwiceOf({
