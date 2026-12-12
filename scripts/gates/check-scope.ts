@@ -1,6 +1,8 @@
 // What `bun run check` runs for a branch's diff (docs/operations.md, "The check"): a push runs Bun's import-graph
 // selection (`bun test --changed=<base>`) plus the small table of non-import edges below; a landing runs everything.
 
+import staticTests from "./static-tests.json" with { type: "json" };
+
 const BRAND_FILE = /^assets\/brand\/.+\.(?<capture1>css|svg|png|jpe?g|webp)$/u;
 const CODE_FILE = /\.(?:tsx?|jsx?|mjs|cjs|json)$/u;
 // The voice server imports the push relay's wire, so a push-relay change runs voice's tests too.
@@ -222,68 +224,7 @@ export const DESIGN_TESTS = [
 ];
 
 /** Gates every code push runs: fast whole-repo static scanners and the query-plan fixtures. */
-export const STATIC_TESTS = [
-  "./scripts/gates/bounded-caches.test.ts",
-  "./scripts/gates/setup-pages.test.ts",
-  "./scripts/gates/swift-toolchain.test.ts",
-  "./scripts/gates/phone-views-render.test.ts",
-  "./scripts/gates/settings-complete.test.ts",
-  "./scripts/gates/whole-reads.test.ts",
-  "./scripts/gates/query-plans.test.ts",
-  "./scripts/gates/zones-and-cycles.test.ts",
-  "./scripts/gates/migrations.test.ts",
-  "./scripts/gates/source-query-plans.test.ts",
-  "./scripts/gates/copier-tests.test.ts",
-  "./apps/server/src/desk/store/desk-query-plans.test.ts",
-  "./scripts/gates/imports.test.ts",
-  "./scripts/gates/relay-wire.test.ts",
-  "./scripts/gen/prompts-doc.test.ts",
-  "./scripts/gates/prompt-source-contracts.test.ts",
-  "./scripts/gates/real-time-in-tests.test.ts",
-  "./scripts/gates/retiring.test.ts",
-  "./scripts/gates/source-names.test.ts",
-  "./scripts/gates/names.test.ts",
-  "./scripts/gates/tool-names.test.ts",
-  "./scripts/gates/plugin-release.test.ts",
-  "./scripts/gates/processing-steps.test.ts",
-  "./scripts/gates/cli-commands.test.ts",
-  "./scripts/gates/script-helpers.test.ts",
-  "./scripts/gates/test-only-exports.test.ts",
-  "./scripts/gates/surfaces.test.ts",
-  "./scripts/gates/door-policy.test.ts",
-  "./scripts/evals/prompt-versions.test.ts",
-  "./scripts/gates/provider-imports.test.ts",
-  "./scripts/gates/design-system.test.ts",
-  "./scripts/gates/sqlite-assertions.test.ts",
-  "./scripts/gates/shared-helpers.test.ts",
-  "./scripts/gates/layer-homes.test.ts",
-  "./scripts/gates/behaviour-baseline.test.ts",
-  "./scripts/gates/exemptions.test.ts",
-  "./scripts/gates/script-folders.test.ts",
-  "./scripts/gates/baselines.test.ts",
-  "./scripts/e2e/demo.test.ts",
-  "./scripts/gates/thread-covers.test.ts",
-  "./scripts/gates/ask-coverage.test.ts",
-  "./scripts/gates/check-scope.test.ts",
-  "./scripts/evals/question-cases.test.ts",
-  "./scripts/gates/e2e-asks.test.ts",
-  "./scripts/evals/matter-eval.test.ts",
-  "./scripts/gates/answer-taps.test.ts",
-  "./scripts/gates/catalog-gallery.test.ts",
-  "./scripts/gates/voice-zones.test.ts",
-  "./scripts/gates/push-categories.test.ts",
-  "./scripts/gates/line-caps.test.ts",
-  "./scripts/gates/inline-regression-cases.test.ts",
-  "./scripts/release/swap-wait.test.ts",
-  "./scripts/gates/projection-engines.test.ts",
-  "./scripts/gates/refusal-carriers.test.ts",
-  "./scripts/gates/memory-folds.test.ts",
-  "./scripts/gates/memory-index-work.test.ts",
-  "./scripts/gates/memory-writers.test.ts",
-  "./scripts/gates/derived-stores.test.ts",
-  "./scripts/gates/night-cursors.test.ts",
-  "./scripts/gates/model-stage-reruns.test.ts",
-];
+export const STATIC_TESTS: string[] = [...staticTests, ...KEY_FLOW_PROOFS];
 
 export const WIRE_STATIC_TESTS = [
   "./scripts/gates/tool-names.test.ts",
@@ -466,10 +407,6 @@ export const testRootsOf = async (
     return [root];
   });
 };
-
-STATIC_TESTS.push("./scripts/gates/swift-enums.test.ts");
-
-STATIC_TESTS.push(...KEY_FLOW_PROOFS);
 
 /** Every static gate a production change runs. */
 export const PRODUCTION_STATIC_TESTS = [
