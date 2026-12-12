@@ -88,14 +88,14 @@ Use none, evidence, repair, change, add or retire. Require live ID references fo
 change and add, and an explicit retirement for retire. Include the assessed head in the PR section.
 Flag a stale assessment when the head changes. Refresh it with the existing review. The agent proposes edits in the same change. The reviewer checks the reasoning against the diff.
 
-| Effect | Smallest appropriate change |
-| --- | --- |
-| No observable change | Give a reason. Leave the map alone. Automatically explain changes wholly outside M2 scope. |
-| File move or stronger proof | Update evidence only. Preserve dated runs and their original revisions. |
-| Regression repaired | Preserve the promise. Link the regression case. A test file alone proves no run. |
-| Changed behavior | Amend only the affected conditions, platforms or outcomes under existing IDs. |
-| New outcome | Look for an existing goal first. Allocate a fresh ID only for a distinct goal. |
-| Removed outcome | Record the ID, reason and successor if any in a retirement list. Remove live references and never reuse the ID. |
+| Effect                      | Smallest appropriate change                                                                                     |
+| --------------------------- | --------------------------------------------------------------------------------------------------------------- |
+| No observable change        | Give a reason. Leave the map alone. Automatically explain changes wholly outside M2 scope.                      |
+| File move or stronger proof | Update evidence only. Preserve dated runs and their original revisions.                                         |
+| Regression repaired         | Preserve the promise. Link the regression case. A test file alone proves no run.                                |
+| Changed behavior            | Amend only the affected conditions, platforms or outcomes under existing IDs.                                   |
+| New outcome                 | Look for an existing goal first. Allocate a fresh ID only for a distinct goal.                                  |
+| Removed outcome             | Record the ID, reason and successor if any in a retirement list. Remove live references and never reuse the ID. |
 
 Mixed changes may need several rows. If intent is uncertain, flag the specific discrepancy in review.
 Never turn accidental behavior into a requirement. Keep regrouping separate. No owner review queue.
@@ -103,25 +103,25 @@ Never turn accidental behavior into a requirement. Keep regrouping separate. No 
 ### Delivery and proof
 
 - [ ] **M1 · One reader (D03, D08).** Extract the catalog reader from
-  [the generator](../scripts/gen/product-map.mjs). Accept an explicit Git tree or local preview.
-  Use TypeScript for the reader and reporter with the existing script argument and Git helpers.
-  Preserve dependency-light local generation and test it in a fresh checkout.
-  Keep one source of truth in OpenSpec. Validate unique active and retired IDs, exact evidence pairs,
-  scenarios, repository-relative tracked targets, examples and cross-links. Validate dated evidence
-  against its record, not the latest test names. Derive counts in the index or check them for drift.
-  Run strict OpenSpec validation on spec edits during authoring. Keep the hook self-contained.
+      [the generator](../scripts/gen/product-map.mjs). Accept an explicit Git tree or local preview.
+      Use TypeScript for the reader and reporter with the existing script argument and Git helpers.
+      Preserve dependency-light local generation and test it in a fresh checkout.
+      Keep one source of truth in OpenSpec. Validate unique active and retired IDs, exact evidence pairs,
+      scenarios, repository-relative tracked targets, examples and cross-links. Validate dated evidence
+      against its record, not the latest test names. Derive counts in the index or check them for drift.
+      Run strict OpenSpec validation on spec edits during authoring. Keep the hook self-contained.
 - [ ] **M2 · Explain the diff (D04, D09).** Build a local read-only report from base and candidate
-  trees. Compare paths on both sides including deletes and renames. Index source and test references
-  in both catalogs. Report impacted IDs and why, unmatched product paths, actual spec/evidence changes
-  and assessment gaps. Reuse [production scope](../scripts/gates/check-scope.ts) plus catalog,
-  `docs/use/**`, `docs/product.md` and linked paths on either side. Automatically explain diffs
-  wholly outside that scope without a trailer or PR section. An unlinked production path stays in
-  scope. Include a staged preview.
-  Keep reports in command output. No per-change files in the repo.
+      trees. Compare paths on both sides including deletes and renames. Index source and test references
+      in both catalogs. Report impacted IDs and why, unmatched product paths, actual spec/evidence changes
+      and assessment gaps. Reuse [production scope](../scripts/gates/check-scope.ts) plus catalog,
+      `docs/use/**`, `docs/product.md` and linked paths on either side. Automatically explain diffs
+      wholly outside that scope without a trailer or PR section. An unlinked production path stays in
+      scope. Include a staged preview.
+      Keep reports in command output. No per-change files in the repo.
 - [ ] **M3 · Wire both routes (D08, D09, D11).** Put the reviewer rule in [AGENTS.md](../AGENTS.md)
-  and the author step in [the builder guide](../docs/builders.md). Align the direct-to-main list
-  in `.work-on-code.json` with `openspec/**`. Run the report before requesting review. Surface
-  missing or stale assessments early in the existing pre-land check-only run.
+      and the author step in [the builder guide](../docs/builders.md). Align the direct-to-main list
+      in `.work-on-code.json` with `openspec/**`. Run the report before requesting review. Surface
+      missing or stale assessments early in the existing pre-land check-only run.
   - In [pre-push](../.githooks/pre-push), outside the cached check, preserve stdin for tracing.
     Skip tags and deletes. For every new or updated non-main branch, including force-pushed
     rebases, preview the full diff from the merge base of local `origin/main` and the proposed tip.
@@ -134,29 +134,29 @@ Never turn accidental behavior into a requirement. Keep regrouping separate. No 
     rerun on changed heads or bases and preserve existing gates. Never execute candidate code
     to inspect a tree. Warnings explain the next action and do not stop a merge during the trial.
 - [ ] **M4 · Refresh views (D03, D04, D12).** Extend the generator with `--open` to rebuild
-  from local HEAD before opening. Use `--staged` for a distinct preview of the index.
-  Show the revision or preview label and rebuild command in the footer. Standalone HTML is
-  a snapshot. Sync the checkout and reopen through the command for remote changes.
-  Validate all three outputs in temporary storage before publishing a complete generation.
-  Preserve unrelated analyses and the last good generation on failure. Report stale output
-  and recovery steps. Never present a local build as a confirmed push.
+      from local HEAD before opening. Use `--staged` for a distinct preview of the index.
+      Show the revision or preview label and rebuild command in the footer. Standalone HTML is
+      a snapshot. Sync the checkout and reopen through the command for remote changes.
+      Validate all three outputs in temporary storage before publishing a complete generation.
+      Preserve unrelated analyses and the last good generation on failure. Report stale output
+      and recovery steps. Never present a local build as a confirmed push.
 - [ ] **M5 · Prove and roll out (D09).** Use synthetic Git repositories and stub PR input, no live
-  refs or owner data. Replay the cases below. Observe the first ten real changes including both
-  routes, compare warnings with actual diffs and record misses, false alarms and added latency.
-  Target under one second p95 locally. If slow or noisy, keep advisory and fix the cause.
-  Only after review promote reproducible catalog corruption or broken current links to a failure.
-  Keep semantic hints advisory. Revert the hook and door calls independently if needed.
+      refs or owner data. Replay the cases below. Observe the first ten real changes including both
+      routes, compare warnings with actual diffs and record misses, false alarms and added latency.
+      Target under one second p95 locally. If slow or noisy, keep advisory and fix the cause.
+      Only after review promote reproducible catalog corruption or broken current links to a failure.
+      Keep semantic hints advisory. Revert the hook and door calls independently if needed.
 
-| Exercise | Required result |
-| --- | --- |
-| Internal rename, unrelated docs, edit then revert | No promise churn. Move only a referenced path when needed. |
-| New unlinked feature, shared file, changed restriction | Surface unknown paths and all affected IDs. A changed rule appears once in each applicable view. |
-| Regression fix, historical run, removed journey | Preserve the original promise and dated proof. Reject reuse and stale example links. |
-| Two branches add the same ID, stale base, dirty checkout | Detect the collision on the combined tree. Ignore unstaged files. Recheck the new base. |
-| New branch, later fix, force-pushed rebase | Preview the entire PR each time without asking for trailers. Flag stale PR text at check-only. |
-| Routine tooling change, mixed tooling and production diff | Explain the first automatically. Require judgment for the second. |
+| Exercise                                                       | Required result                                                                                   |
+| -------------------------------------------------------------- | ------------------------------------------------------------------------------------------------- |
+| Internal rename, unrelated docs, edit then revert              | No promise churn. Move only a referenced path when needed.                                        |
+| New unlinked feature, shared file, changed restriction         | Surface unknown paths and all affected IDs. A changed rule appears once in each applicable view.  |
+| Regression fix, historical run, removed journey                | Preserve the original promise and dated proof. Reject reuse and stale example links.              |
+| Two branches add the same ID, stale base, dirty checkout       | Detect the collision on the combined tree. Ignore unstaged files. Recheck the new base.           |
+| New branch, later fix, force-pushed rebase                     | Preview the entire PR each time without asking for trailers. Flag stale PR text at check-only.    |
+| Routine tooling change, mixed tooling and production diff      | Explain the first automatically. Require judgment for the second.                                 |
 | Cached check, multi-commit direct push, skipped or failed push | Assess the exact range despite cache. Surface bypass limits. Never claim success before delivery. |
-| Broken link, interrupted build, unrelated graph | Explain the failure, leave prior files intact and demonstrate recovery. |
+| Broken link, interrupted build, unrelated graph                | Explain the failure, leave prior files intact and demonstrate recovery.                           |
 
 ## Open questions
 
