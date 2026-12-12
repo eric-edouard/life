@@ -49,9 +49,9 @@ struct OnboardingFlowView: View {
     @State private var detailsOpen: Set<PhoneAccess> = []
 
     /// Pairing stage state.
-    @State private var inlineScanError: String?
-    @State private var cameraAuth = AVCaptureDevice.authorizationStatus(for: .video)
-    @State private var pairButtonState: ActionPillState = .idle
+    @State var inlineScanError: String?
+    @State var cameraAuth = AVCaptureDevice.authorizationStatus(for: .video)
+    @State var pairButtonState: ActionPillState = .idle
     var pairCardVisible: Bool { flow.isPairVisible }
 
     private var includesPair: Bool {

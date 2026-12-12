@@ -259,7 +259,7 @@ public enum Metrics {
     /// Ask-field attachment tiles.
     public enum Attachment {
         /// Thumbnail size multiplier.
-        public static let thumbMultiplier: CGFloat = 3
+        nonisolated public static let thumbMultiplier: CGFloat = 3
         /// Sent image width multiplier.
         public static let sentImageMultiplier: CGFloat = 1.4
         /// Sent thumb multiplier.

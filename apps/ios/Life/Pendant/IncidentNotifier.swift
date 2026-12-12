@@ -1,5 +1,6 @@
 import Wire
 import CaptureTypes
+import LifeUI
 import LifeWire
 import Capture
 import Foundation
@@ -248,7 +249,7 @@ extension IncidentNotifier: UNUserNotificationCenterDelegate {
     /// banner with sound and badge while Life is open.
     func userNotificationCenter(
         _: UNUserNotificationCenter, willPresent notification: UNNotification
-    ) -> UNNotificationPresentationOptions {
+    ) async -> UNNotificationPresentationOptions {
         switch NotificationRoute(userInfo: notification.request.content.userInfo) {
         case nil, .appointment, .pendant, .suggestion: break
         default: cardArrived?()
