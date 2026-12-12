@@ -183,7 +183,7 @@ const checks: Record<string, () => void> = {
   "full-conversation-both": () => {
     // The card's head opens the chat page; the page's open link and a message's menu open the real app.
     expect(phone("LifeUI/DraftBlock.swift")).toContain(
-      'Button("See full chat"'
+      "Button(PhoneCopy.seeFullChat"
     );
     expect(app("Messaging/MessagingComponents")).toContain(
       "ChatOpenLink(open: open)"
@@ -221,7 +221,7 @@ const checks: Record<string, () => void> = {
       ["OnboardingPairStage", "PairMenuBarInstruction", "PairOtherOptionsSheet"]
         .map((name) => app(`Onboarding/${name}`))
         .join("\n")
-    ).toContain('SheetHeader(title: "Other ways to pair"');
+    ).toContain("SheetHeader(title: PhoneCopy.pairOtherWaysTitle");
   },
   "home-done-or-still-on": () => {
     expect(read("apps/server/src/host/cards/life-thread.ts")).toContain(
@@ -413,7 +413,7 @@ const checks: Record<string, () => void> = {
   "persistent-input-and-zoom-blur": () => {
     const rootView = app("Root/RootView");
     expect(rootView).toContain(
-      ".safeAreaBar(edge: .bottom, spacing: 0) { bottomBar() }"
+      ".safeAreaBar(edge: .bottom, spacing: Metrics.Spacing.zero) { bottomBar() }"
     );
     expect(rootView).toContain("if case .file? = page {} else { askField }");
     expect(rootView).toContain("door.closeOverlays()");
