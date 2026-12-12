@@ -9,22 +9,29 @@
 //   AI to be switched on or for the Mac. Imported recordings wait for nothing.
 // A pass recomputes the conversations the change log touched since the last one, the open ones
 // (phoneQuiet follows the clock), and all of them when a switch, the credits, the Mac or the
-// recording changed; the first pass after a start does all. Rows that change are written and
-// logged.
+// recording changed; the first pass after a start does all. Each pass reads one page of at most
+// `CONVERSATION_FACTS_PAGE` and leaves the rest to the next turn of the event loop. Rows that
+// change are written and logged.
 
 import { clock } from "@life/server/src/core/clock";
 import type { Db } from "@voice/db";
 import type { ConversationState, waitingReasons } from "@voice/db/schema";
+import type { ConversationPosition } from "../store/index";
 import {
+  CONVERSATION_FACTS_PAGE,
   inTransaction,
   latestHeartbeat,
+  latestSeqOf,
+  liveConversationBatch,
   logChange,
+  logged,
   openConversations,
   pendantRecords,
   readConversationFacts,
   switches,
   touchedSince,
   updateConversationState,
+  VOICE_CHANGE_KINDS,
 } from "../store/index";
 
 type Reason = (typeof waitingReasons)[number];
@@ -117,12 +124,79 @@ export interface Inputs {
   macStuckSince: () => Date | null;
 }
 
+// Every live conversation again, newest first, one page per pass: where the last page ended,
+// and the change log as it stood when the sweep began.
+interface Sweep {
+  after?: ConversationPosition;
+  through: number;
+}
+
+// What a pass left for the next turn of the event loop.
+interface Pending {
+  isContinuing: boolean;
+  // The open conversations and those the change log touched, waiting for their page.
+  queued: string[];
+  sweep?: Sweep;
+}
+
 export function conversationStates(db: Db, inputs: Inputs) {
-  // The change log read through; null until the first pass, which does every live conversation.
+  // The change log read through; null until the first sweep ends.
   let cursor: number | null = null;
   // A switch, the credits, the Mac or the recording changed: every conversation again.
   let lastInputs = "";
-  const all = (key: string) => cursor === null || key !== lastInputs;
+  const pending: Pending = { isContinuing: false, queued: [] };
+
+  const sweepPage = (s: Sweep): string[] => {
+    const page = liveConversationBatch(db, s.after, CONVERSATION_FACTS_PAGE);
+    const last = page.at(-1);
+    if (last && page.length === CONVERSATION_FACTS_PAGE) {
+      s.after = { at: last.at, row: last.row };
+    } else {
+      cursor = s.through;
+      pending.sweep = undefined;
+    }
+    return page.map((r) => r.id);
+  };
+
+  const queuedPage = (): string[] => {
+    if (pending.queued.length === 0) {
+      const touched = touchedSince(db, cursor);
+      pending.queued = [
+        ...new Set([
+          ...openConversations(db).map((r) => r.id),
+          ...(touched.ids ?? []),
+        ]),
+      ];
+      cursor = touched.through;
+    }
+    return pending.queued.splice(0, CONVERSATION_FACTS_PAGE);
+  };
+
+  // More is left: the next page runs once the event loop has served what waits.
+  const continueSoon = (): void => {
+    if (pending.isContinuing) {
+      return;
+    }
+    pending.isContinuing = true;
+    setImmediate(() => {
+      pending.isContinuing = false;
+      logged(db, "conversation states", () => pass(clock()));
+    });
+  };
+
+  const nextPage = (key: string): string[] => {
+    const { sweep } = pending;
+    if (sweep ? key !== lastInputs : cursor === null || key !== lastInputs) {
+      pending.sweep = { through: latestSeqOf(db, VOICE_CHANGE_KINDS) };
+      pending.queued = [];
+      lastInputs = key;
+    }
+    const ids = pending.sweep ? sweepPage(pending.sweep) : queuedPage();
+    if (pending.sweep || pending.queued.length > 0) {
+      continueSoon();
+    }
+    return ids;
+  };
 
   function pass(now: Date) {
     const on = switches();
@@ -130,26 +204,17 @@ export function conversationStates(db: Db, inputs: Inputs) {
     const stuck = inputs.macStuckSince();
     const creditsOut = inputs.creditsOut();
     const macAble = inputs.macAble();
-    const key = JSON.stringify([on, recording, stuck, creditsOut, macAble]);
-    const touched = touchedSince(db, all(key) ? null : cursor);
-    const scopedIds = touched.ids
-      ? [
-          ...new Set([
-            ...openConversations(db).map((r) => r.id),
-            ...touched.ids,
-          ]),
-        ]
-      : null;
-    if (scopedIds && scopedIds.length === 0) {
-      cursor = touched.through;
-      lastInputs = key;
+    const ids = nextPage(
+      JSON.stringify([on, recording, stuck, creditsOut, macAble])
+    );
+    if (ids.length === 0) {
       return;
     }
     const rows = readConversationFacts<Record<keyof Facts, unknown>>(
       db,
       now.getTime() - STALLED_MS,
       stuck,
-      scopedIds
+      ids
     );
     const world: World = {
       ai: on.ai,
@@ -190,11 +255,9 @@ export function conversationStates(db: Db, inputs: Inputs) {
         );
       });
     }
-    cursor = touched.through;
-    lastInputs = key;
   }
 
-  // A pass is synchronous: nothing else runs while it does.
+  // A pass is synchronous and reads one bounded page; the rest follows on later turns.
   return { refresh: (now = clock()) => pass(now) };
 }
 

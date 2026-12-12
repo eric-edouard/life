@@ -131,7 +131,7 @@ export function rollingVoices(
     };
     if (touched.ids === null) {
       due.clear();
-      let after: ConversationPosition | null = null;
+      let after: ConversationPosition | undefined;
       for (;;) {
         const batch = liveConversationBatch(db, after, 50);
         if (batch.length === 0) {

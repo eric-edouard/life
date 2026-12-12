@@ -1,9 +1,12 @@
 // The one rule for where a conversation stands and why it waits, on its facts alone.
-import { expect, spyOn, test } from "bun:test";
+import { describe, expect, it, spyOn, test } from "bun:test";
 import { randomUUID } from "node:crypto";
+import { setImmediate } from "node:timers/promises";
+import type { Db } from "@voice/db";
 import { conversations, sources } from "@voice/db/schema";
 import { eq } from "drizzle-orm";
 import { logChange } from "../store/change-log";
+import { CONVERSATION_FACTS_PAGE, readConversationFacts } from "../store/index";
 // biome-ignore lint/performance/noNamespaceImport: spies replace the real module functions.
 import * as runs from "../store/runs";
 import { setSwitches } from "../store/switches";
@@ -133,7 +136,8 @@ test("voice-conversation-states-scoped-due: incremental refresh updates open and
           .sync();
       expect(read(openId)?.waitingReason).toBe("macAway");
       expect(read(settledId)?.waitingReason).toBeNull();
-      expect(scopedCalls).toEqual([null]);
+      // The first pass sweeps every live conversation, newest first.
+      expect(scopedCalls).toEqual([[openId, settledId]]);
 
       // Incremental tick with no new changes: scopes runDue to open conversations only.
       scopedCalls.length = 0;
@@ -170,4 +174,86 @@ test("voice-conversation-states-scoped-due: incremental refresh updates open and
   } finally {
     env.drop();
   }
+});
+
+const SWEEP_START = Date.parse("2026-12-09T10:00:00.000Z");
+const MINUTE_MS = 60_000;
+const DAY_MS = 86_400_000;
+
+// Closed conversations a minute apart, the oldest first.
+const seedClosed = (db: Db, count: number): string[] => {
+  const ids = Array.from({ length: count }, () => randomUUID());
+  db.insert(conversations)
+    .values(
+      ids.map((id, i) => ({
+        captureEndedAt: new Date(SWEEP_START + (i + 1) * MINUTE_MS - 1),
+        captureStartedAt: new Date(SWEEP_START + i * MINUTE_MS),
+        closedAt: new Date(SWEEP_START + DAY_MS),
+        id,
+        sourceId: "sweep-source",
+      }))
+    )
+    .run();
+  return ids;
+};
+
+const macAwayCount = (db: Db): number =>
+  db
+    .select({ id: conversations.id })
+    .from(conversations)
+    .where(eq(conversations.waitingReason, "macAway"))
+    .all().length;
+
+// A test archive with runDue's page sizes recorded, as conversation states read them.
+const sweepFixture = (): {
+  db: Db;
+  done: () => void;
+  pages: number[];
+} => {
+  const env = testDb();
+  const pages: number[] = [];
+  const origRunDue = runs.runDue;
+  const spy = spyOn(runs, "runDue").mockImplementation((db, scoped) => {
+    pages.push(scoped.length);
+    return origRunDue(db, scoped);
+  });
+  const done = (): void => {
+    spy.mockRestore();
+    env.drop();
+  };
+  return { db: env.db, done, pages };
+};
+
+// A stuck Mac holds every conversation: each one's reason changes once its page is read.
+const refreshHeld = (db: Db): void =>
+  conversationStates(db, {
+    creditsOut: () => false,
+    macAble: () => true,
+    macStuckSince: () => new Date(SWEEP_START - 1),
+  }).refresh(new Date(SWEEP_START + DAY_MS));
+
+describe("voice-conversation-states-keyset-sweep", () => {
+  it("a full pass reads one bounded page per turn of the event loop, never every conversation at once", async () => {
+    const t = sweepFixture();
+    try {
+      const ids = seedClosed(t.db, CONVERSATION_FACTS_PAGE + 1);
+      refreshHeld(t.db);
+      expect([...t.pages, macAwayCount(t.db)]).toStrictEqual([
+        CONVERSATION_FACTS_PAGE,
+        CONVERSATION_FACTS_PAGE,
+      ]);
+      // The oldest conversation waits for the next turn.
+      await setImmediate();
+      expect([...t.pages, macAwayCount(t.db)]).toStrictEqual([
+        CONVERSATION_FACTS_PAGE,
+        1,
+        ids.length,
+      ]);
+      expect(() =>
+        readConversationFacts(t.db, 0, new Date(SWEEP_START), ids)
+      ).toThrow(RangeError);
+    } finally {
+      t.done();
+    }
+  });
 });

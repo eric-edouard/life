@@ -30,6 +30,7 @@ import { keepServerSamples } from "../store/samples";
 import { seedConversation, testDb } from "../test-support/testing";
 import { VOICE_MAP_WORKER_URL } from "../worker-urls";
 import { MAP_RETRY_DELAY, queueCache } from "./naming-cache";
+import type { NamingCard } from "./naming-card";
 import { namingQueue } from "./naming-queue";
 
 let env: ReturnType<typeof testDb>;
@@ -322,7 +323,18 @@ for (const retry of ["revision", "backoff", "write during build"] as const) {
   });
 }
 
-test("unrelated change-log writes (mac, switches) do not invalidate cached items or map, and a slow map never blocks items", async () => {
+// A write and a reader during the items build wait for it: no second worker, no second build posted.
+const readDuringBuild = (
+  queue: ReturnType<typeof cache>,
+  workers: unknown[],
+  posts: { mock: { calls: unknown[] } }
+): { started: number[]; waiting: Promise<NamingCard[]> } => {
+  logChange(env.db, "person", "during");
+  const waiting = Promise.resolve(queue.items());
+  return { started: [workers.length, posts.mock.calls.length], waiting };
+};
+
+test("voice-naming-one-build-in-flight: unrelated change-log writes (mac, switches) do not invalidate cached items or map, a slow map never blocks items, and readers during a build start no second one", async () => {
   seed();
   const workers: { kind?: string; worker: Worker }[] = [];
   const originalWorker = globalThis.Worker;
@@ -359,6 +371,9 @@ test("unrelated change-log writes (mac, switches) do not invalidate cached items
     if (!itemsEntry) {
       throw new Error("missing items worker");
     }
+    const post = itemsEntry.worker.postMessage as ReturnType<typeof mock>;
+    const during = readDuringBuild(queue, workers, post);
+    expect(during.started).toStrictEqual([2, 1]);
     const expected = namingQueue(env.db).items();
     itemsEntry.worker.onmessage?.call(
       itemsEntry.worker,
@@ -367,9 +382,9 @@ test("unrelated change-log writes (mac, switches) do not invalidate cached items
       })
     );
     expect(await itemsPromise).toEqual(expected);
+    expect(await during.waiting).toBe(await itemsPromise);
 
     // Unrelated change-log kinds do not trigger a rebuild of items.
-    const post = itemsEntry.worker.postMessage as ReturnType<typeof mock>;
     const beforeCalls = post.mock.calls.length;
     logChange(env.db, "mac", "mac");
     logChange(env.db, "switches", "switches");

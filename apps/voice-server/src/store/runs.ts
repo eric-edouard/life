@@ -47,12 +47,10 @@ export const fingerprints = (db: Db, where: SQL) =>
       words: r.refs !== null,
     }));
 
-export const among = (ids: string[] | null) =>
-  ids
-    ? sql`and c.id in (select value from json_each(${JSON.stringify(ids)}))`
-    : sql``;
+export const among = (ids: string[]) =>
+  sql`and c.id in (select value from json_each(${JSON.stringify(ids)}))`;
 
-export function runDue(db: Db, ids: string[] | null) {
+export function runDue(db: Db, ids: string[]) {
   const changed = fingerprints(
     db,
     sql`c.retired_at is null and c.kind = 'conversation' and c.source_id is not null ${among(ids)}`
@@ -228,7 +226,7 @@ export interface ConversationPosition {
 }
 export function liveConversationBatch(
   db: Db,
-  after: ConversationPosition | null,
+  after: ConversationPosition | undefined,
   limit: number
 ) {
   return db.all<{

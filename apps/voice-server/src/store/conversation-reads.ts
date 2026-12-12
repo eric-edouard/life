@@ -11,6 +11,7 @@ import {
 import type { SQL } from "drizzle-orm";
 import { eq, sql } from "drizzle-orm";
 import { dictationContains } from "./quiet-ranges";
+import { among } from "./runs";
 
 // The jobs whose turns start inside [from, to), by their first turn there, with their maps.
 export const readJobsIn = (db: Db, from: Date, to: Date) =>
@@ -28,7 +29,7 @@ export const readConversation = (db: Db, id: string) =>
 export function conversationFactsSql(
   stalledBefore: number,
   stuck: Date | null,
-  scopedIds: string[] | null,
+  ids: string[],
   due: SQL
 ) {
   const jobIn = (...states: string[]) =>
@@ -56,14 +57,7 @@ export function conversationFactsSql(
         ${due} as due
       from conversations c
       left join sources s on s.id = c.source_id
-      where c.retired_at is null and (${
-        scopedIds
-          ? sql`c.id in (${sql.join(
-              scopedIds.map((id) => sql`${id}`),
-              sql`, `
-            )})`
-          : sql`1`
-      })`;
+      where c.retired_at is null ${among(ids)}`;
 }
 
 export const classifyConversationsSql = (

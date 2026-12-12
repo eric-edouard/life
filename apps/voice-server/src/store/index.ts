@@ -79,6 +79,7 @@ export {
 export { readConversation, readJobsIn } from "./conversation-reads";
 export { storeTurnsFingerprint } from "./conversation-rows";
 export {
+  CONVERSATION_FACTS_PAGE,
   openConversations,
   readConversationFacts,
   updateConversationState,
