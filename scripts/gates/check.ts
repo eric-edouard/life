@@ -1,6 +1,5 @@
 // `bun run check`: the single quality gate. Runs every step concurrently and fails fast.
 import {
-  appendFileSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
@@ -12,10 +11,11 @@ import { rm } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import process from "node:process";
-import { iso, MIN, realTime, SECOND } from "@life/server/src/core/clock";
+import { MIN, SECOND } from "@life/server/src/core/clock";
 import { git, gitOut } from "@life/server/src/core/git";
 import { exec } from "@life/server/src/core/proc";
 import { parseScriptArgs } from "../shared/script-cli";
+import { recordStepOutcome } from "./check-outcome";
 import {
   isNonProductionOnly,
   isPhoneFile,
@@ -214,6 +214,7 @@ if (!fullFlag) {
       const stepStarted = performance.now();
       // biome-ignore lint/performance/noAwaitInLoops: fast non-production steps run sequentially
       const res = await exec(cmd);
+      recordStepOutcome(name, res.code, stepStarted);
       if (res.stdout) {
         process.stdout.write(res.stdout);
       }
@@ -263,8 +264,10 @@ if (!checkEnvironment.LIFE_CHECK_PREFLIGHT_DONE) {
         if (!cmd) {
           continue;
         }
+        const stepStarted = performance.now();
         // biome-ignore lint/performance/noAwaitInLoops: fail fast in order before queueing
         const res = await exec(cmd, { timeout: 120_000 });
+        recordStepOutcome(name, res.code, stepStarted, () => preflightTree);
         if (res.code !== 0) {
           if (res.stdout) {
             process.stdout.write(res.stdout);
@@ -627,14 +630,6 @@ const killAll = (): void => {
   }
 };
 
-// Each step's time, one line a step, so a slow or slowing step shows (derived/check/timings.jsonl).
-const recordTiming = (name: string, code: number, startedAt: number): void => {
-  mkdirSync("derived/check", { recursive: true });
-  appendFileSync(
-    "derived/check/timings.jsonl",
-    `${JSON.stringify({ at: iso(realTime()), code, name, seconds: Number(((performance.now() - startedAt) / SECOND).toFixed(1)) })}\n`
-  );
-};
 // The steps whose failures may be flakes (`confirmFlaky`): the server's tests and voice's.
 const isTestStep = (name: string): boolean =>
   name === "test" || name === "voice test";
@@ -647,7 +642,6 @@ const judge = async ({
   startedAt,
 }: (typeof procs)[number]): Promise<void> => {
   const { code, output } = await result;
-  recordTiming(name, code, startedAt);
   const reportPath = testReports.get(name);
   const report =
     isTestStep(name) && reportPath
@@ -682,29 +676,12 @@ const judge = async ({
       .delete()
       .catch((): undefined => undefined);
   }
-  if (slow && slow.code !== 0) {
-    console.error(`✗ ${name}: slow test files\n${slow.stderr.trim()}`);
-    killAll();
-    process.exit(1);
-  }
-
-  if (code === 0) {
-    console.log(
-      `✓ ${name} (${((performance.now() - started) / SECOND).toFixed(1)} s)`
-    );
-    // A passed attention eval's skips, which its PR must report (docs/operations.md, "Attention eval").
-    for (const line of output.split("\n")) {
-      if (line.startsWith("matter eval skipped")) {
-        console.log(`  ${line}`);
-      }
-    }
-    return;
-  }
   // A test step failing only on files that pass alone twice, none of them the push's, is a flake: logged on #3004 and
   // still failing, until the push deletes it (rule 13). The reruns wait for every other step (#2709), so a real failure
   // in a file the push left alone fails the check only once the rest (Swift included) is done; another step failing
   // meanwhile still stops it at once.
-  if (
+  const isFlaky =
+    code !== 0 &&
     isTestStep(name) &&
     code !== TIMED_OUT &&
     (await confirmFlaky(
@@ -717,18 +694,36 @@ const judge = async ({
           .map((p): Promise<{ code: number; output: string }> => p.result)
       ),
       report
-    ))
-  ) {
+    ));
+
+  const slowFailure = slow?.code === 0 ? undefined : slow;
+  const finalCode = slowFailure ? slowFailure.code : code;
+  recordStepOutcome(name, finalCode, startedAt, () => tree);
+  if (finalCode === 0) {
+    console.log(
+      `✓ ${name} (${((performance.now() - started) / SECOND).toFixed(1)} s)`
+    );
+    // A passed attention eval's skips, which its PR must report (docs/operations.md, "Attention eval").
+    for (const line of output.split("\n")) {
+      if (line.startsWith("matter eval skipped")) {
+        console.log(`  ${line}`);
+      }
+    }
+    return;
+  }
+
+  if (slowFailure) {
+    console.error(`✗ ${name}: slow test files\n${slowFailure.stderr.trim()}`);
+  } else if (isFlaky) {
     console.error(
       `✗ ${name}: its failures are flaky (they pass alone twice): delete those files in this push, their cases re-homed (rule 13, logged on #3004)`
     );
-    killAll();
-    process.exit(1);
+  } else {
+    const log = `derived/check/running/${name}.log`;
+    console.error(
+      `✗ ${name} (full log: ${log})\n${output.trim().split("\n").slice(-20).join("\n")}`
+    );
   }
-  const log = `derived/check/running/${name}.log`;
-  console.error(
-    `✗ ${name} (full log: ${log})\n${output.trim().split("\n").slice(-20).join("\n")}`
-  );
   killAll();
   process.exit(1);
 };
