@@ -16,9 +16,9 @@ import { log } from "../../core/log";
 import { OWNER_DATA_DIR } from "../../core/paths";
 import { ShapeReport, shapeOf } from "../../core/shape-report";
 import type { ExportDoor, JudgedImportPlan } from "../shared/contract";
-import { readAssistantRecords } from "./assistant-records";
 import type { Assistant, Conversation } from "./assistants-parse";
 import { formatOf, kept, parsedExport, pruned } from "./assistants-parse";
+import { readAssistantRecords } from "./assistants-records";
 
 // His assistant exports as copies in his data: where they are kept, read back, and the door a new one comes in by.
 
@@ -190,7 +190,17 @@ function planAssistantExport(
       ([id, v]) => !sameAssistantMessages(before.get(id)?.latest, v.latest)
     )
     .map(([id, v]) => ({ before: before.get(id)?.latest, now: v.latest }));
-  return { after, changed, hash, have: Boolean(have), merged, source };
+  return {
+    after,
+    changed,
+    merged,
+    source,
+    keep(): void {
+      if (have === undefined) {
+        keepCopy(folder, name, hash);
+      }
+    },
+  };
 }
 
 /**
@@ -198,13 +208,22 @@ function planAssistantExport(
  * own beside the older ones, never replacing or merging one; the import's judging (`memory/intake/imports.ts`) runs before.
  */
 export const assistantExportDoor = (name: Assistant): ExportDoor => ({
-  isExport: (folder) => firstFormat(folder) === name,
+  isExport(folder): boolean {
+    try {
+      return firstFormat(folder) === name;
+    } catch (error) {
+      if (error instanceof ShapeReport) {
+        return false;
+      }
+      throw error;
+    }
+  },
   judgeable: {
     isKeptText: kept,
     plan: (folder) => planAssistantExport(name, folder),
   },
-  keep(folder, context) {
-    keepCopy(folder, name, context.exportHash);
+  keep(folder) {
+    keepCopy(folder, name);
     return {};
   },
   paused: (dirs) => unreadableCopiesOf(name, exportsDir(name, dirs.data)),

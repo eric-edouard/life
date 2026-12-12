@@ -4,12 +4,8 @@ import { join } from "node:path";
 import { clock } from "../../core/clock";
 import { cloneFileAtomically } from "../../core/files";
 import { openReadOnly } from "../../core/sqlite";
-import type {
-  BridgedFiles,
-  BridgedVersion,
-  ExportStage,
-} from "../archive/archive-store";
-import { withBridgedArchive, withExportStage } from "../archive/archive-store";
+import type { BridgedFiles, BridgedVersion } from "../archive/archive-store";
+import { withBridgedArchive } from "../archive/archive-store";
 import { ARCHIVE, archiveDb } from "../archive/archived";
 import { portalsOf } from "../bridges/bridged";
 import { asReadOf } from "../bridges/bridged-reads";
@@ -24,6 +20,8 @@ import {
   SAME_CHAT_AT,
   SAME_WITHIN,
 } from "./instagram-export";
+import type { ExportStage } from "./instagram-export-stage";
+import { withExportStage } from "./instagram-export-stage";
 
 /** His name in the export: the one participant of every chat. */
 function ownerNameOf(chats: ExportChat[]) {

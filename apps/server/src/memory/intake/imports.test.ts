@@ -18,13 +18,13 @@ import { OWNER_DATA_DIR } from "../../core/paths";
 import { setSettings, settings } from "../../core/settings";
 import type { AskOnceOptions } from "../../models/model-call";
 import { Imported } from "../../records/imported";
-import { readAssistantRecords } from "../../sources/assistants/assistant-records";
 import { conversationsOf } from "../../sources/assistants/assistants";
 import {
   assistantExportDoor,
   exportsDir,
   readAssistantExport,
 } from "../../sources/assistants/assistants-exports";
+import { readAssistantRecords } from "../../sources/assistants/assistants-records";
 import { IMPORTED } from "../store/memory-paths";
 import {
   dryImportFolder,
@@ -616,6 +616,12 @@ test("import-batches-recheck-spend: reserve reached after a batch preserves its 
 describe("capture-bounded-ingest", () => {
   const block = 65_536;
   const count = 5000;
+  it("declines object roots even when they span multiple blocks", () => {
+    for (const size of [1, block * 2]) {
+      const folder = folderWith({ unexpected: "x".repeat(size) });
+      expect(exportSourceOf(folder)).toBeUndefined();
+    }
+  });
   it("yields the first conversation before reading the tail and preserves UTF-8 across blocks", () => {
     const prefix = '[{"id":0,"text":"';
     const text = `${"a".repeat(block - prefix.length - 1)}🦊 } ] " \\`;
@@ -641,15 +647,14 @@ describe("capture-bounded-ingest", () => {
     const original = exportOf("My first conversation.");
     const folder = folderWith(original);
     const file = join(folder, "conversations.json");
-    const door = assistantExportDoor("claude");
-    const context = { ...ctx, exportHash: readAssistantExport(folder).hash };
+    const plan = assistantExportDoor("claude").judgeable?.plan(folder);
     await writeFile(
       file,
       JSON.stringify(exportOf("My different conversation."))
     );
-    expect(() => door.keep(folder, context)).toThrow("changed since planning");
+    expect(() => plan?.keep()).toThrow("changed since planning");
     await writeFile(file, JSON.stringify(original));
-    door.keep(folder, context);
+    plan?.keep();
     expect(
       await readFile(join(exportsDir("claude"), "conversations.json"), "utf8")
     ).toBe(JSON.stringify(original));

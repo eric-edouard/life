@@ -100,6 +100,15 @@ const recordsIn = function* recordsIn(
   }
 };
 
+const objectKeysOf = (chunk: string): string[] => {
+  try {
+    return shapeKeysOf(JSON.parse(chunk));
+  } catch {
+    // A partial or malformed object is still the wrong root shape.
+    return [];
+  }
+};
+
 const readAssistantRecords = function* readAssistantRecords(
   path: string,
   copy?: (bytes: Buffer) => void
@@ -114,9 +123,7 @@ const readAssistantRecords = function* readAssistantRecords(
   for (const chunk of chunks(path, copy)) {
     // Keep structural diagnostics for an unexpected object without collecting an unbounded invalid export.
     if (frame.state === "start" && chunk.trimStart().startsWith("{")) {
-      throw shapeOf("assistant-export", {
-        keys: shapeKeysOf(JSON.parse(chunk)),
-      });
+      throw shapeOf("assistant-export", { keys: objectKeysOf(chunk) });
     }
     yield* recordsIn(chunk, frame);
   }
