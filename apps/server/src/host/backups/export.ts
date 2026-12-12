@@ -18,6 +18,7 @@ import { basename, join, relative } from "node:path";
 import { notesOutsideOf } from "../../agent-service-reads/agent-service-read";
 import { CHAT_FILES } from "../../core/chat-file-token";
 import { clock } from "../../core/clock";
+import { isThere, writeJson } from "../../core/files";
 import { sha256Of } from "../../core/hash";
 import { pathInside } from "../../core/path-inside";
 import {
@@ -352,7 +353,7 @@ function stageNotes(dir: string) {
   for (const s of existsSync(agentService)
     ? notesOutsideOf(agentService, LIFE_STATE_DIR)
     : []) {
-    if (existsSync(s.notes_path)) {
+    if (isThere(s.notes_path)) {
       mkdirSync(join(dir, "notes"), { recursive: true });
       cpSync(s.notes_path, join(dir, "notes", `${s.id}.md`));
     }
@@ -427,6 +428,17 @@ function stageStores(dir: string, copies: ProjectCopies): void {
   }
 }
 
+// A restore must never restore consent or link two installations.
+const omitConsent = (path: string): void => {
+  if (!isThere(path)) {
+    return;
+  }
+  const { reporting, ...rest } = JSON.parse(readFileSync(path, "utf8"));
+  if (reporting !== undefined) {
+    writeJson(path, rest);
+  }
+};
+
 const stageState = (dir: string): ProjectCopies => {
   const copies: ProjectCopies = {
     stores: new Map(),
@@ -451,6 +463,7 @@ const stageState = (dir: string): ProjectCopies => {
     },
     recursive: true,
   });
+  omitConsent(join(dir, "state", "settings.json"));
   stageStores(dir, copies);
   return copies;
 };

@@ -49,6 +49,7 @@
           "apps/server/src/core/add-ons.ts",
           "apps/server/src/core/agent-acts.ts",
           "apps/server/src/core/chat-file-token.ts",
+          "apps/server/src/core/developer-reporting.ts",
           "apps/server/src/core/embedder.ts",
           "apps/server/src/core/file-access.ts",
           "apps/server/src/core/file-lines.ts",

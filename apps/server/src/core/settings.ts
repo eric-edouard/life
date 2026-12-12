@@ -2,6 +2,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { isAbsolute, join } from "node:path";
 import { z } from "zod";
 import { AgentRole } from "./agent-role";
+import { Reporting } from "./developer-reporting";
 import { Engine } from "./engine";
 import { keptReader } from "./file-read-cache";
 import { writeWhole } from "./files";
@@ -294,6 +295,7 @@ export const Settings = z
       .optional(),
     /** His preferences (`core/preferences.ts`): only those he changed; the rest are `PREFERENCE_DEFAULTS` (`readPreferences`). */
     preferences: Preferences.optional(),
+    reporting: Reporting.optional(),
     /** The folder holding his code repos, `~/` allowed: where a coding step's worktree starts from, in the repo its project names (`readRepoFolder`); never read into memory. */
     reposFolder: z.string().optional(),
     /** The sources he turned on, by name: no other is read, searched or shown. */

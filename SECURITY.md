@@ -230,8 +230,14 @@ Mac only, never through Ask Life or a phone field. The voice server (`apps/voice
   For its quota reserve, Life asks Claude Code's `/usage` command: the program reads subscription usage from
   Anthropic with its own login, with no model call or memory text. Life never reads its sign-in token or keeps the
   command's session analytics. Choosing another engine stops these usage reads.
-- Anonymous diagnostics to Life's developer: proposed, not built (issue #1599, his ask of 28 Nov 2026); nothing leaves
-  until it ships with its fields listed here and a way to turn it off.
+- Optional developer reporting to PostHog EU (`eu.i.posthog.com`, `core/developer-reporting.ts`). Settings → General
+  has two separate switches, both off by default. Share error reports sends the category of a crash, hang, CPU or
+  disk exception, app, server or host failure. Share feature usage sends an event for an answered phone ask or a
+  phone message search. Both include the host release. Each switch has its own random install ID, replaced after turning off and on. Turning off
+  stops new requests immediately. Already sent or in-flight events cannot be recalled. No outbound queue.
+  PostHog sees connection IP and request time. Profiles and GeoIP are disabled. No replay, log lines, stack text,
+  personal content, device identifiers or query text. Local backups omit both consents. With no project token
+  configured in the build neither switch transmits anything.
 - With OpenRouter as his engine, its key alone to OpenRouter's credits API (`creditsNow`, `models/providers/api-engines.ts`), at most once a
   minute while the integrations are read, to show whether his balance is above zero: nothing of his data.
 - A chat's voice note (a chat message's audio; mail's and Notes' audio stay tags) to the voice server's speech service on this Mac; the turns it hears as Thai or another

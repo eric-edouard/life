@@ -44,6 +44,10 @@ GitHub release (`scripts/release/release.ts`).
 - The GitHub repository the releases go to: `LIFE_RELEASES_REPO` (`owner/name`). The app's update feed is its latest
   release's `appcast.xml`.
 
+- Both release jobs embed the public Life EU ingestion token from the GitHub Actions variable
+  `POSTHOG_PROJECT_TOKEN`. For a local release, set it at build time. Omit it for a build that sends
+  nothing to PostHog even with the switches on. Never use a personal API key.
+
 ## Each release
 
 ```sh

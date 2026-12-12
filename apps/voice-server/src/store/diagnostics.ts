@@ -5,6 +5,7 @@
 
 import { z } from "@hono/zod-openapi";
 import { clock, DAY } from "@life/server/src/core/clock";
+import { reportToDeveloper } from "@life/server/src/core/developer-reporting";
 import type { Db } from "@voice/db";
 import { diagnosticKinds, diagnostics, heartbeats } from "@voice/db/schema";
 import { and, desc, eq, gte, lt } from "drizzle-orm";
@@ -224,7 +225,7 @@ export function pruneDeviceReports(db: Db, now = clock()) {
 
 // Returns whether it was stored; a retried upload with the same id changes nothing, except an
 // app or server error, whose repeats within the hour come again with a higher count and replace it.
-export function storeDiagnostic(db: Db, d: DiagnosticUpload) {
+export function storeDiagnostic(db: Db, d: DiagnosticUpload): boolean {
   const signature = signatureOf(d);
   const insert = db.insert(diagnostics).values({
     appBuild: d.build.appBuild,
@@ -234,18 +235,23 @@ export function storeDiagnostic(db: Db, d: DiagnosticUpload) {
     kind: d.kind,
     signature,
   });
-  const stored = (
-    d.kind === "app_error" || d.kind === "server_error"
-      ? insert.onConflictDoUpdate({
-          set: { body: d, signature },
-          target: diagnostics.id,
-        })
-      : insert.onConflictDoNothing()
-  )
+  const inserted = insert
+    .onConflictDoNothing()
     .returning({ id: diagnostics.id })
-    .all();
+    .get();
+  const isRepeat =
+    !inserted && (d.kind === "app_error" || d.kind === "server_error");
+  if (isRepeat) {
+    db.update(diagnostics)
+      .set({ body: d, signature })
+      .where(eq(diagnostics.id, d.id))
+      .run();
+  }
+  if (inserted && d.kind !== "metrics") {
+    reportToDeveloper(Bun.env.LIFE_STATE_DIR, d.kind, Date.parse(d.begin));
+  }
   pruneDeviceReports(db);
-  return stored.length > 0;
+  return inserted !== undefined || isRepeat;
 }
 
 // A failed query's message carries its parameters, which can be transcript text, so they go.

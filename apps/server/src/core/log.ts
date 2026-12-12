@@ -1,5 +1,6 @@
 import { appendFileSync, mkdirSync } from "node:fs";
 import { join } from "node:path";
+import { reportToDeveloper } from "./developer-reporting";
 import { linesOf } from "./file-lines";
 import { filesIn } from "./files";
 import { ROLE_ASKERS } from "./life-names";
@@ -171,6 +172,12 @@ export async function timedLocalModel<T>(
 /** One line of Life's: to the day file of its own instant. */
 export function log(kind: LogKind, fields: Record<string, unknown> = {}) {
   lifeLine(kind, fields);
+  if (kind === "run.error") {
+    reportToDeveloper(
+      LIFE_STATE_DIR,
+      fields.step === "crash" ? "host_crash" : "run_error"
+    );
+  }
 }
 
 /** Whether a connector call came from one of his agents: its grant has an agent claim that is not a role's (`mcp.call`'s `agent`). */
