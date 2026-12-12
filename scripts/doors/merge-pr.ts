@@ -412,7 +412,7 @@ export interface MergeTarget {
   admittedBaseOid: string;
   baseRefName: string;
   cwd?: string;
-  expectedTree?: string;
+  expectedTree: string;
   headRefOid: string;
   label: string;
   number: number;
@@ -423,7 +423,6 @@ export interface MergeTarget {
 export interface MergePullRequestDeps {
   execMerge?: ExecFn;
   execReadPr?: ExecFn;
-  verifySquash?: (target: MergeTarget, squashSha: string) => string[];
 }
 export interface MergePullRequestOutcome {
   exitCode: number;
@@ -439,11 +438,7 @@ const failMerge = (
   detail: string | string[],
   opts: { exitCode?: number; isReconciled: boolean; squashSha?: string }
 ): MergePullRequestOutcome => {
-  const tree = t.passedTree ?? t.expectedTree;
-  const note =
-    tree === undefined
-      ? ""
-      : ` (${t.passedTree === undefined ? "merged" : "tested"} tree ${shortSha(tree)})`;
+  const note = ` (${t.passedTree === undefined ? "merged" : "tested"} tree ${shortSha(t.expectedTree)})`;
   const stop = `Stop publication. Do not blindly retry tools/merge-pr.sh.\nReconcile ${t.label} against origin/${t.baseRefName}: check live PR state, squash SHA, first parent (expected ${shortSha(t.admittedBaseOid)}), tree${note}, and door trailer.`;
   const { isReconciled, squashSha } = opts;
   const head = `Post-merge verification failed for ${t.label} (squash ${shortSha(squashSha ?? "")}):`;
@@ -485,7 +480,7 @@ const checkSquashCommit = (
     .toString()
     .split("\0");
   const s = shortSha(squash);
-  const wantTree = (t.passedTree ?? t.expectedTree)?.toLowerCase();
+  const wantTree = t.expectedTree.toLowerCase();
   const got = [...rest.join("\0").matchAll(TRAILER_LINE)].map(
     (x: RegExpExecArray): string => x[0].trimEnd()
   );
@@ -495,11 +490,11 @@ const checkSquashCommit = (
       ? []
       : [`inspected commit ${shortSha(c.trim())} != reported squash ${s}`]),
     ...checkSquashParent(t.admittedBaseOid, s, p),
-    ...(wantTree !== undefined && tr.trim().toLowerCase() !== wantTree
-      ? [
+    ...(tr.trim().toLowerCase() === wantTree
+      ? []
+      : [
           `squash ${s} tree ${shortSha(tr.trim())} != ${t.passedTree === undefined ? "expected merged tree" : "tested tree"} ${shortSha(wantTree)}`,
-        ]
-      : []),
+        ]),
     ...(subj.trim().endsWith(`(#${t.number})`)
       ? []
       : [`squash ${s} subject "${subj.trim()}" lacks (#${t.number})`]),
@@ -514,7 +509,7 @@ const checkSquashCommit = (
 const fetchRemoteBase = (
   cwd: string,
   baseRef: string
-): string | [string, string] => {
+): string | { oid: string } => {
   const f = runGitProc(cwd, baseFetchOf(baseRef).slice(1));
   if (f.exitCode !== 0) {
     const err = f.stderr.toString().trim();
@@ -523,7 +518,7 @@ const fetchRemoteBase = (
   const ref = `refs/remotes/origin/${baseRef}`;
   const p = runGitProc(cwd, ["rev-parse", "--verify", "--quiet", ref]);
   const oid = p.exitCode === 0 ? p.stdout.toString().trim().toLowerCase() : "";
-  return isFullSha(oid) ? [ref, oid] : `could not resolve ${ref} after merge`;
+  return isFullSha(oid) ? { oid } : `could not resolve ${ref} after merge`;
 };
 
 /** Fetches `origin/<baseRefName>` and verifies remote squash reachability, first parent, tree, subject and trace. */
@@ -535,21 +530,17 @@ export const verifyRemoteSquash = (t: MergeTarget, sha: string): string[] => {
   if (typeof base === "string") {
     return [base];
   }
-  const [ref, remoteBase] = base;
   const squash = sha.toLowerCase();
-  const reach = isBaseInHead(squash, ref, t.cwd ?? ".")
+  const reach = isBaseInHead(squash, base.oid, t.cwd ?? ".")
     ? []
     : [
-        `squash ${shortSha(squash)} is not reachable from origin/${t.baseRefName} (${shortSha(remoteBase)})`,
+        `squash ${shortSha(squash)} is not reachable from origin/${t.baseRefName} (${shortSha(base.oid)})`,
       ];
   const got = checkSquashCommit(t, t.cwd ?? ".", squash);
-  return got === undefined
-    ? reach.concat(
-        reach.length > 0
-          ? []
-          : [`could not inspect remote squash ${shortSha(squash)}`]
-      )
-    : [...reach, ...got];
+  return [
+    ...reach,
+    ...(got ?? [`could not inspect remote squash ${shortSha(squash)}`]),
+  ];
 };
 
 const resolveMergeSquash = (
@@ -577,12 +568,11 @@ const resolveMergeSquash = (
     : `Post-merge verification failed for ${t.label}: PR reports merged=true without valid merge_commit_sha.`;
 };
 
-/** Single-shot REST squash merge (never blindly retried) with remote squash verification on normal and lost-response paths. */
-export const mergeAndVerifyPullRequest = (
-  t: MergeTarget,
-  deps: MergePullRequestDeps = {}
-): MergePullRequestOutcome => {
-  const m = (deps.execMerge ?? runGhOnce)([
+const mergeArgs = (t: MergeTarget): string[] => {
+  if (!isFullSha(t.expectedTree)) {
+    throw new Error("Missing merged tree before publication");
+  }
+  return [
     "api",
     "-X",
     "PUT",
@@ -593,13 +583,21 @@ export const mergeAndVerifyPullRequest = (
       `commit_title=${t.title ?? ""} (#${t.number})`,
       `commit_message=${doorTrailerOf(t.headRefOid, t.passedTree)}`,
     ].flatMap((x: string): string[] => ["-f", x]),
-  ]);
+  ];
+};
+
+/** Single-shot REST squash merge (never blindly retried) with remote squash verification on normal and lost-response paths. */
+export const mergeAndVerifyPullRequest = (
+  t: MergeTarget,
+  deps: MergePullRequestDeps = {}
+): MergePullRequestOutcome => {
+  const m = (deps.execMerge ?? runGhOnce)(mergeArgs(t));
   const res = resolveMergeSquash(t, m, deps);
   if (typeof res === "string") {
     return failMerge(t, m, res, { isReconciled: true });
   }
   const [isReconciled, squashSha] = res;
-  const errs = (deps.verifySquash ?? verifyRemoteSquash)(t, squashSha);
+  const errs = verifyRemoteSquash(t, squashSha);
   if (errs.length > 0) {
     return failMerge(t, m, errs, { exitCode: 1, isReconciled, squashSha });
   }
@@ -674,7 +672,7 @@ const main = (): void => {
     ...readHeadProblems(files, headRefOid, baseOid, baseRefName, ignoreBase)
   );
   let retiringIssues = new Set<number>();
-  let mergedTree: string | undefined;
+  let mergedTree = "";
   try {
     const tree = mergedTreeOf(baseOid, data.headRefOid);
     mergedTree = tree;
