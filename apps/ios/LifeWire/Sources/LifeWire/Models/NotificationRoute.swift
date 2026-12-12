@@ -3,7 +3,7 @@
 /// the spoken asks it heard, answered or could not do, and the phone's own Pendant alerts.
 public enum NotificationRoute: Sendable, Equatable {
     /// A new decision in Life's inbox (`kind` `decision.new`): its `pushId`, beside `aps` (`host/decision-push.ts`),
-    /// and the decision as the service extension kept it (JSON, under `decision`: `DecisionNotification.userInfoKey`)
+    /// and the decision as the service extension kept it (JSON, under `decision`: `OwnerRequestNotification.userInfoKey`)
     /// with the Life it was read from (`decisionLife`, `decisionClient`), so a tap shows it before any read only under
     /// that exact pairing.
     case decision(String, decision: String?, life: String?, client: String? = nil)
@@ -52,24 +52,24 @@ public enum NotificationRoute: Sendable, Equatable {
             self = .appointment(
                 pushId,
                 kept: userInfo[CalendarNotification.appointmentKey] as? String,
-                life: userInfo[DecisionNotification.lifeKey] as? String,
-                client: userInfo[DecisionNotification.pairingKey] as? String)
+                life: userInfo[OwnerRequestNotification.lifeKey] as? String,
+                client: userInfo[OwnerRequestNotification.pairingKey] as? String)
         } else if kind == DraftReadyNotification.suggestionKind, let pushId = userInfo["pushId"] as? String {
             // Before the `pushId` fallback: a suggestion's push is never read as a card.
             self = .suggestion(
                 pushId,
                 kept: userInfo[DraftReadyNotification.keptKey] as? String,
-                life: userInfo[DecisionNotification.lifeKey] as? String,
-                client: userInfo[DecisionNotification.pairingKey] as? String)
+                life: userInfo[OwnerRequestNotification.lifeKey] as? String,
+                client: userInfo[OwnerRequestNotification.pairingKey] as? String)
         } else if kind?.hasPrefix("thread.") == true {
             // A spoken ask heard, answered or not done (one id, so the answer replaces "heard"): Life's thread.
             self = .thread
         } else if let pushId = userInfo["pushId"] as? String {
             self = .decision(
                 pushId,
-                decision: userInfo[DecisionNotification.userInfoKey] as? String,
-                life: userInfo[DecisionNotification.lifeKey] as? String,
-                client: userInfo[DecisionNotification.pairingKey] as? String)
+                decision: userInfo[OwnerRequestNotification.userInfoKey] as? String,
+                life: userInfo[OwnerRequestNotification.lifeKey] as? String,
+                client: userInfo[OwnerRequestNotification.pairingKey] as? String)
         } else {
             return nil
         }

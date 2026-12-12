@@ -51,7 +51,7 @@ public struct PairingStamp: Sendable, Equatable {
     /// holds one (rejecting `unpaired` stamps).
     public func matches(_ target: PairingTarget?) -> Bool {
         guard let target, let life, !life.isEmpty, life == target.origin.absoluteString,
-            client != DecisionNotification.unpairedStamp
+            client != OwnerRequestNotification.unpairedStamp
         else { return false }
         if let clientID = target.clientID, !clientID.isEmpty {
             return client == clientID
@@ -66,7 +66,7 @@ public struct PairingStamp: Sendable, Equatable {
     /// - an absent stamp (both nil/empty) is not mismatched;
     /// - any present stamp that does not `matches(target)` is mismatched.
     public func isMismatched(_ target: PairingTarget?) -> Bool {
-        if client == DecisionNotification.unpairedStamp { return true }
+        if client == OwnerRequestNotification.unpairedStamp { return true }
         let hasLife = life.map { !$0.isEmpty } ?? false
         let hasClient = client.map { !$0.isEmpty } ?? false
         guard hasLife || hasClient else { return false }

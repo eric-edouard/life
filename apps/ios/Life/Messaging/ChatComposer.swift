@@ -42,8 +42,8 @@ struct ChatComposer: View {
     /// The chat a new send goes into: the page's own, or on a merged page the one picked under "via".
     private var into: ChatRef? {
         switch slot.target {
-        case .editMessage(_, let own)?: return own
-        case .reply(let id)?: return page.messages.first { $0.id == id }?.chat
+        case .editMessage(_, let own): return own
+        case .reply(let id): return page.messages.first { $0.id == id }?.chat
         case nil: return target.chatRef ?? via ?? chat?.sendVia?.first
         }
     }
@@ -152,8 +152,8 @@ struct ChatComposer: View {
     private var readySuggestions: QuickSuggestions? {
         let newest = page.messages.last
         let isDraftGoing =
-            switch page.read.value?.draft.map({ life.state(of: .answer(ref: $0.decision)) }) {
-            case .running?, .succeeded?: true
+            switch (page.read.value?.draft.map { life.state(of: .answer(ref: $0.decision)) }) {
+            case .running, .succeeded: true
             default: false
             }
         guard let suggestions = page.suggestions,
@@ -238,14 +238,14 @@ struct ChatComposer: View {
     /// The message his Send replies to or edits, over the field.
     private var messageTarget: FieldBar.Kind? {
         switch slot.target {
-        case .reply(let id)?:
+        case .reply(let id):
             let message = page.messages.first { $0.id == id }
             let words = message.map {
                 $0.text.isEmpty ? $0.files.first.map { ChatPage.word(of: $0.kind) } ?? "" : $0.text
             }
             let who = message.map { $0.fromMe ? GlanceCopy.you : $0.sender?.name ?? chat?.name ?? "" }
             return .replying(to: who ?? "", quote: words ?? "")
-        case .editMessage(let id, _)?:
+        case .editMessage(let id, _):
             return .editingMessage(original: page.messages.first { $0.id == id }?.text ?? "")
         case nil:
             return nil
@@ -281,10 +281,10 @@ struct ChatComposer: View {
     }
 
     /// What Send would ask now; nil while it may not go (nothing, a file still uploading, a bubble translating).
-    private var card: TypedCard? {
+    private var card: OwnerComposedMessage? {
         let files = slot.attachments.compactMap(\.sent)
         guard let into, files.count == slot.attachments.count else { return nil }
-        return slot.typedCard(
+        return slot.ownerComposedMessage(
             into: into, isTranslated: translates && !isTranslationLacking && !isAllInChatLanguage, files: files,
             newest: page.newest(in: into))
     }
@@ -310,7 +310,8 @@ struct ChatComposer: View {
     private func sendDraft(_ submission: DraftEditSubmission) {
         guard submission.isComplete else { return }
         let ref = submission.edit.ref
-        let option = page.read.value?.draft.flatMap { $0.decision == ref ? $0.sendOption : nil } ?? TypedCard.send
+        let option =
+            page.read.value?.draft.flatMap { $0.decision == ref ? $0.sendOption : nil } ?? OwnerComposedMessage.send
         let isChanged =
             if case .byHand(let original) = submission.edit.kind { original != submission.words } else { true }
         if !isChanged { life.cards.cancelDraftEdit(in: target) }

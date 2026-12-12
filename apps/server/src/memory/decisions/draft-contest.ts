@@ -13,7 +13,7 @@ import type {
 import {
   DECISIONS_VERSION,
   eventIdsOf,
-  isTypedCard,
+  isOwnerComposedMessage,
   withdrawnOf,
 } from "./agent-question-lines";
 import { deliveryOf } from "./decision-delivery";
@@ -22,7 +22,7 @@ import { isRedraftOf } from "./decision-request";
 // A draft's contest (his yes of 21 Nov 2026: Life introduces the agents). A card whose draft goes into a chat another
 // asker's open card holds (the held card) waits on it (`contests`, stamped when asked): the holder yields (withdraws
 // its own), merges (`merges`: one card for both) or keeps (a `kept` line); silent `CONTEST_WAIT`, the waiting card is
-// asked, `replaces` the held card, and his Send withdraws that one (`answerAgentQuestion`). Pure: `agent-questions.ts` reads and
+// asked, `replaces` the held card, and his Send withdraws that one (`answerSubmittedRequest`). Pure: `agent-questions.ts` reads and
 // writes the lines, and works out each card's contest here.
 
 /** How long a card waits on the card holding its draft's chat before Life asks it anyway, replacing that one. */
@@ -225,7 +225,7 @@ export function heldChatOf(
   const blocking =
     same.find((d) => d.state === "waiting") ??
     // His sending typed card is never the main session's own (both ask as the owner): it waits on it.
-    same.find((d) => isSameAsker(d, asker) && !isTypedCard(d));
+    same.find((d) => isSameAsker(d, asker) && !isOwnerComposedMessage(d));
   if (blocking) {
     throw notDone(
       `${blocking.id} already ${blocking.state === "waiting" ? "waits to ask" : "asks"} a draft into ${draft?.to}; wait until it is answered or withdrawn, then read the chat again.`
@@ -334,7 +334,7 @@ export function contestOfAskIn(
   now: Date
 ) {
   // His typed card holds its chat only while its send runs (chats-tab spec §5.1): open, it holds nothing.
-  const all = cards.filter((d) => !isTypedCard(d) || isSending(d));
+  const all = cards.filter((d) => !isOwnerComposedMessage(d) || isSending(d));
   const by = { agent: ask.agent, asker };
   if (ask.revises && ask.merges) {
     throw notDone("a revision merges nothing; ask it alone.");

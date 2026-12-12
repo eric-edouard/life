@@ -35,7 +35,7 @@ test("answer_decision streams its plan and steps on a progress token, and a repe
   });
   const listed = spyOn(
     await import("../../memory/decisions/decisions"),
-    "decisionsNow"
+    "readRequestsForOwner"
   ).mockImplementation(async () =>
     agentQuestionsNow()
       .filter((d) => d.state === "open")

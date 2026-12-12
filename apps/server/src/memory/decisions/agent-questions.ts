@@ -5,11 +5,11 @@ import { sentDraftsOf } from "../communication-styles/style-samples";
 import { readMergedInto } from "../matters/matter-index-reads";
 import { CORRECTIONS, MATTER_LOG } from "../store/memory-paths";
 import type { AgentQuestion } from "./agent-question-lines";
-import { DECISIONS, isTypedCard } from "./agent-question-lines";
+import { DECISIONS, isOwnerComposedMessage } from "./agent-question-lines";
 import {
   actEndsAtOf,
   CARD_FOLD,
-  foldDecisionLine,
+  foldSubmittedRequestEvent,
   isSendingOf,
   isSettledOf,
   REVISION_WAIT,
@@ -20,9 +20,9 @@ import {
 } from "./agent-question-state";
 import { deliveryOf, deliveryTransitionsOf } from "./decision-delivery";
 import {
-  readDecisionClosureLines,
-  readDecisionIdsForRefs,
-  readUnsettledDecisionIds,
+  readRequestClosureEvents,
+  readSubmittedRequestIdsForRefs,
+  readUnsettledRequestIds,
 } from "./decision-store";
 import {
   CONTEST_WAIT,
@@ -35,7 +35,7 @@ import {
 // The decisions: a question an agent puts to him, as one card: a title and a question of one line each, the exact
 // draft he approves when there is one, 2 or 3 options (the recommended one first; older lines hold up to 4), its
 // context folded, a deadline. Append-only, one synchronous line each, outside the lock like a correction: `asked`
-// (`requestDecision`), his `answered` (`answerAgentQuestion`, answer-agent-question.ts: the first wins; his own words alone are his "something else"), the asker's
+// (`requestDecision`), his `answered` (`answerSubmittedRequest`, answer-agent-question.ts: the first wins; his own words alone are his "something else"), the asker's
 // `withdrawn` (or Life's: he answered in a draft's chat himself, `withdrawDraftsAnsweredInChat`; a redraft took its
 // place), and the outcome of an answer's act: `sent` or `send-failed` (a draft's outgoing option alone, `draft-send.ts`),
 // `ended` (`ends`, `endByHisWord`), `added` (`adds`) and `ran` (`runs`), each written once. A
@@ -82,7 +82,7 @@ function ownReadOf(
 
 /** The drafts Life sent for him that are not his words, now (`sentDraftsOf`): what no style learns from, nor counts as his writing. */
 export const sentDraftsNow = (now = clock()) =>
-  sentDraftsOf(agentQuestionsNow(now, { withTyped: true }));
+  sentDraftsOf(agentQuestionsNow(now, { includeOwnerComposedMessages: true }));
 
 /** Every clock boundary read by the fold, including held delivery and queued send timeouts. */
 function questionsNextTransitionOf(
@@ -125,8 +125,8 @@ const keptQuestions = new Map<
 /**
  * Every decision with where it stands at `now`: open (past its deadline too: his until he answers), waiting (on another
  * card holding its chat), answered, seen (Life saw its step done, no answer of his), lapsed (a newer card took its place
- * past its deadline: `supersededBy`) or withdrawn. His typed cards (`isTypedCard`: his phone's composer) are left out
- * unless `withTyped`: only the readers of what is true of a chat or a record take them (chats-tab spec §5.1, the
+ * past its deadline: `supersededBy`) or withdrawn. His typed cards (`isOwnerComposedMessage`: his phone's composer) are left out
+ * unless `includeOwnerComposedMessages`: only the readers of what is true of a chat or a record take them (chats-tab spec §5.1, the
  * keepers, pinned by `typed-card-readers.test.ts`), so no agent's poll, matter, Ask Life or push ever reads his composer.
  */
 /** Runs the full cross-card settlement (`sendsAheadEndOf`, `ownReadOf`, `contestedOf`, `withSupersededOf`) over `stored` in asked order. */
@@ -185,16 +185,16 @@ function settleCards(
 function settleSeedsOf(
   seedIds: readonly string[],
   now: Date,
-  withTyped: boolean
+  includeOwnerComposedMessages: boolean
 ) {
   if (seedIds.length === 0) {
     return { settled: [], until: Number.POSITIVE_INFINITY };
   }
   const matterNow = readMergedInto();
-  const { orderedIds, rows } = readDecisionClosureLines(seedIds, CARD_FOLD);
+  const { orderedIds, rows } = readRequestClosureEvents(seedIds, CARD_FOLD);
   const map = new Map<string, Omit<AgentQuestion, "state">>();
   for (const r of rows) {
-    foldDecisionLine(map, r);
+    foldSubmittedRequestEvent(map, r);
   }
   const stored = orderedIds.flatMap((id) => {
     const d = map.get(id);
@@ -202,27 +202,34 @@ function settleSeedsOf(
   });
   const { aheads, settled } = settleCards(stored, matterNow, now);
   return {
-    settled: withTyped ? settled : settled.filter((d) => !isTypedCard(d)),
+    settled: includeOwnerComposedMessages
+      ? settled
+      : settled.filter((d) => !isOwnerComposedMessage(d)),
     until: questionsNextTransitionOf(stored, aheads, now.getTime()),
   };
 }
 
 /** Cards `ids`, each settled with its cross-card neighborhood at `now` (lapsed, waiting, merged, send-ahead). */
-export const readAgentQuestionsByIds = (
+export const readSubmittedRequestsByIds = (
   ids: readonly string[],
   now = clock(),
-  { withTyped = false }: { withTyped?: boolean } = {}
-): AgentQuestion[] => settleSeedsOf(ids, now, withTyped).settled;
+  {
+    includeOwnerComposedMessages = false,
+  }: { includeOwnerComposedMessages?: boolean } = {}
+): AgentQuestion[] =>
+  settleSeedsOf(ids, now, includeOwnerComposedMessages).settled;
 
 /** Single decision card by required `id`, with full cross-card settlement parity (lapsed, waiting, merged, send-ahead). */
-export function readAgentQuestionById(
+export function readSubmittedRequestById(
   id: string,
   now = clock(),
-  { withTyped = false }: { withTyped?: boolean } = {}
+  {
+    includeOwnerComposedMessages = false,
+  }: { includeOwnerComposedMessages?: boolean } = {}
 ): AgentQuestion | undefined {
-  return readAgentQuestionsByIds([id], now, { withTyped }).find(
-    (d) => d.id === id
-  );
+  return readSubmittedRequestsByIds([id], now, {
+    includeOwnerComposedMessages,
+  }).find((d) => d.id === id);
 }
 
 /** The stamp of every file the fold reads: a poll whose stamp and clock window are unchanged does no work. */
@@ -239,23 +246,25 @@ const keptOpen = new Map<
 >();
 
 /** The unsettled cards and their closure, settled at `now`: memoized on the fold's files and its next clock boundary. */
-export function readOpenAgentQuestionsWithClosure(
+export function readOpenSubmittedRequestsWithClosure(
   now = clock(),
-  { withTyped = false }: { withTyped?: boolean } = {}
+  {
+    includeOwnerComposedMessages = false,
+  }: { includeOwnerComposedMessages?: boolean } = {}
 ): { all: AgentQuestion[]; open: AgentQuestion[] } {
   const stamp = foldStampOf();
   const time = now.getTime();
-  const kept = keptOpen.get(withTyped);
+  const kept = keptOpen.get(includeOwnerComposedMessages);
   const all =
     kept && kept.stamp === stamp && time >= kept.at && time < kept.until
       ? kept.all
       : (() => {
           const read = settleSeedsOf(
-            readUnsettledDecisionIds(CARD_FOLD),
+            readUnsettledRequestIds(CARD_FOLD),
             now,
-            withTyped
+            includeOwnerComposedMessages
           );
-          keptOpen.set(withTyped, {
+          keptOpen.set(includeOwnerComposedMessages, {
             ...read,
             all: read.settled,
             at: time,
@@ -267,36 +276,40 @@ export function readOpenAgentQuestionsWithClosure(
 }
 
 /** Currently open decision cards (`state === "open"`), loaded via `decision_cards` open index + closed cross-card neighborhood. */
-export function readOpenAgentQuestions(
+export function readOpenSubmittedRequests(
   now = clock(),
-  opts: { withTyped?: boolean } = {}
+  opts: { includeOwnerComposedMessages?: boolean } = {}
 ): AgentQuestion[] {
-  return readOpenAgentQuestionsWithClosure(now, opts).open;
+  return readOpenSubmittedRequestsWithClosure(now, opts).open;
 }
 
-/** Decision cards matching any ref in `refs` (required: id, subject, or `life:` context link), for deletion cascades. */
-export function readAgentQuestionsForRefs(
+/** RequestForOwner cards matching any ref in `refs` (required: id, subject, or `life:` context link), for deletion cascades. */
+export function readSubmittedRequestsForRefs(
   refs: readonly string[],
   now = clock(),
-  { withTyped = false }: { withTyped?: boolean } = {}
+  {
+    includeOwnerComposedMessages = false,
+  }: { includeOwnerComposedMessages?: boolean } = {}
 ): AgentQuestion[] {
-  const seeds = readDecisionIdsForRefs(refs, CARD_FOLD);
+  const seeds = readSubmittedRequestIdsForRefs(refs, CARD_FOLD);
   if (seeds.length === 0) {
     return [];
   }
   const seedSet = new Set(seeds);
-  return readAgentQuestionsByIds(seeds, now, { withTyped }).filter((d) =>
-    seedSet.has(d.id)
-  );
+  return readSubmittedRequestsByIds(seeds, now, {
+    includeOwnerComposedMessages,
+  }).filter((d) => seedSet.has(d.id));
 }
 
 export function agentQuestionsNow(
   now = clock(),
-  { withTyped = false }: { withTyped?: boolean } = {}
+  {
+    includeOwnerComposedMessages = false,
+  }: { includeOwnerComposedMessages?: boolean } = {}
 ): AgentQuestion[] {
   const stamp = foldStampOf();
   const time = now.getTime();
-  const cached = keptQuestions.get(withTyped);
+  const cached = keptQuestions.get(includeOwnerComposedMessages);
   if (
     cached &&
     cached.stamp === stamp &&
@@ -309,10 +322,10 @@ export function agentQuestionsNow(
   const stored = [...readAll().values()];
   const { aheads, settled } = settleCards(stored, matterNow, now);
   const until = questionsNextTransitionOf(stored, aheads, time);
-  const questions = withTyped
+  const questions = includeOwnerComposedMessages
     ? settled
-    : settled.filter((d) => !isTypedCard(d));
-  keptQuestions.set(withTyped, {
+    : settled.filter((d) => !isOwnerComposedMessage(d));
+  keptQuestions.set(includeOwnerComposedMessages, {
     at: time,
     questions,
     stamp,
@@ -357,7 +370,7 @@ export function withSupersededOf<D extends AgentQuestion>(
     // His typed cards neither lapse nor take another card's place: his composer is no asker's card.
     if (
       d.state !== "open" ||
-      isTypedCard(d) ||
+      isOwnerComposedMessage(d) ||
       Date.parse(d.deadline) > now.getTime()
     ) {
       return d;
@@ -365,7 +378,7 @@ export function withSupersededOf<D extends AgentQuestion>(
     const next = list.findLast(
       (x, j) =>
         j > i &&
-        !isTypedCard(x) &&
+        !isOwnerComposedMessage(x) &&
         isSameAsker(x, d) &&
         x.state !== "waiting" &&
         x.state !== "withdrawn" &&
@@ -378,13 +391,15 @@ export function withSupersededOf<D extends AgentQuestion>(
   });
 }
 
-/** Decision `id` while it is open (`isWaitingToo`: or waiting; `withTyped`: his typed cards too, `agentQuestionsNow`); throws otherwise. */
-export function readOpenDecision(
+/** RequestForOwner `id` while it is open (`isWaitingToo`: or waiting; `includeOwnerComposedMessages`: his typed cards too, `agentQuestionsNow`); throws otherwise. */
+export function readOpenSubmittedRequest(
   id: string,
   now: Date,
-  { isWaitingToo = false, withTyped = false } = {}
+  { isWaitingToo = false, includeOwnerComposedMessages = false } = {}
 ) {
-  const d = agentQuestionsNow(now, { withTyped }).find((x) => x.id === id);
+  const d = agentQuestionsNow(now, { includeOwnerComposedMessages }).find(
+    (x) => x.id === id
+  );
   if (!d) {
     throw notDone(`no decision ${id}.`);
   }

@@ -183,7 +183,9 @@ test("hand-edit-keeps-files: his edit of a draft with a file and a reply keeps b
     bubbles: [{ i: 0, text: "Look at this one" }],
   });
   setSystemTime(at(MIN));
-  const cards = agentQuestionsNow(new Date(), { withTyped: true });
+  const cards = agentQuestionsNow(new Date(), {
+    includeOwnerComposedMessages: true,
+  });
   expect(cards.find((d) => d.id === copy)?.draft).toMatchObject({
     files: [{ path }],
     onMessage: "line:kit/1",

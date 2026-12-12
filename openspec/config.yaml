@@ -1,0 +1,5 @@
+schema: spec-driven
+context: |
+  Describe observable Life behaviour using the vocabulary in docs/glossary.md.
+  Link relevant implementation and tests. Distinguish documented behaviour from a passing test.
+  Use synthetic examples only. Keep owner data, identifiers and secrets out of specs.

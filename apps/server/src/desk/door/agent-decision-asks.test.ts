@@ -5,9 +5,9 @@ import { DESK_AGENT } from "../../core/life-names";
 import type { EventRow } from "../../desk-reads/desk-read";
 import { assignmentOf } from "../../desk-reads/desk-read";
 import { ENDS_WORK, PARKS_TURN } from "../../host/http/tools/shared-write";
-import { decisionOfAgentQuestion } from "../../memory/decisions/agent-question-card";
+import { submittedRequestOf } from "../../memory/decisions/agent-question-card";
 import { agentQuestionsNow } from "../../memory/decisions/agent-questions";
-import { answerAgentQuestion } from "../../memory/decisions/answer-agent-question";
+import { answerSubmittedRequest } from "../../memory/decisions/answer-agent-question";
 import { requestDecision } from "../../memory/decisions/decision-ask";
 import { recordInstruction } from "../../memory/ledger/apply-instruction";
 import { INSTRUCTIONS } from "../../memory/ledger/instructions";
@@ -154,7 +154,7 @@ test("a plan is an optional body of any card: its steps and what they were gathe
     title: "Mend the watch",
   });
   const d = agentQuestionsNow().find((x) => x.id === id);
-  expect(d && decisionOfAgentQuestion(d)).toMatchObject({
+  expect(d && submittedRequestOf(d)).toMatchObject({
     gathered: { text: "From Kit's quote and two others" },
     options: [{ id: "go" }, { id: "no" }],
     plan,
@@ -453,7 +453,7 @@ test("a matter whose card lapsed unanswered is asked again, by any agent, only o
 test("a matter whose card he dropped is asked again, by another agent, only once one of its sources changed: neither his edit nor `changed` is enough", async () => {
   const { ask, first, found, newSource, second } = await depositMatter();
   using _found = found;
-  await answerAgentQuestion((await ask(first)).id, ["no"]);
+  await answerSubmittedRequest((await ask(first)).id, ["no"]);
   for (const changed of [undefined, ["edit:words"], ["deadline"]]) {
     // biome-ignore lint/performance/noAwaitInLoops: `withMatters` holds one view at a time
     await expect(ask(second, { changed })).rejects.toThrow(

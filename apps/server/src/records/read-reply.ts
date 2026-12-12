@@ -221,7 +221,7 @@ export const DayRecordReply = z
     reply: DayRecord,
   })
   .strict();
-export const ReadReply = z.discriminatedUnion("read", [
+export const ModelAnalysisResult = z.discriminatedUnion("read", [
   MoveReply,
   SummaryReply,
   VoiceNamingReply,
@@ -230,4 +230,4 @@ export const ReadReply = z.discriminatedUnion("read", [
   ArrivalAppointmentReply,
   DayRecordReply,
 ]);
-export type ReadReply = z.infer<typeof ReadReply>;
+export type ModelAnalysisResult = z.infer<typeof ModelAnalysisResult>;

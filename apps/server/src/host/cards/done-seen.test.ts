@@ -11,14 +11,14 @@ import {
   pollDecisions,
 } from "../../events/events";
 import { needsShownOf } from "../../memory/asks/needs";
-import { decisionOfAgentQuestion } from "../../memory/decisions/agent-question-card";
+import { submittedRequestOf } from "../../memory/decisions/agent-question-card";
 import {
   DECISIONS,
   doneSeenByOf,
 } from "../../memory/decisions/agent-question-lines";
 import { agentQuestionsNow } from "../../memory/decisions/agent-questions";
 import {
-  answerAgentQuestion,
+  answerSubmittedRequest,
   recordDoneSeen,
 } from "../../memory/decisions/answer-agent-question";
 import { requestDecision } from "../../memory/decisions/decision-ask";
@@ -26,7 +26,7 @@ import {
   readDecisionRules,
   readDecisionSelfCheck,
 } from "../../memory/decisions/decision-pages";
-import type { InboxDecision } from "../../memory/decisions/decisions";
+import type { InboxRequestForOwner } from "../../memory/decisions/decisions";
 import { openById } from "../../memory/reads/open-by-id";
 import { localDate } from "../../memory/time/zone-store";
 import type { Payment } from "../../payments/contract";
@@ -93,7 +93,7 @@ beforeEach(async () => {
   );
   listed = spyOn(
     await import("../../memory/decisions/decisions"),
-    "decisionsNow"
+    "readRequestsForOwner"
   ).mockImplementation(async () =>
     agentQuestionsNow()
       .filter((d) => d.state === "open")
@@ -107,7 +107,7 @@ beforeEach(async () => {
             matter: null,
             pushId: "",
             ref: d.id,
-          }) as unknown as InboxDecision
+          }) as unknown as InboxRequestForOwner
       )
   );
 });
@@ -503,13 +503,13 @@ test("payments off: a tap card, its looks option a plain answer; his words added
   expect(agentQuestionsNow().find((d) => d.id === on.id)?.state).toBe(
     "answered"
   );
-  await expect(answerAgentQuestion(off.id, ["paid"])).rejects.toThrow(
+  await expect(answerSubmittedRequest(off.id, ["paid"])).rejects.toThrow(
     "Life looks for a step done only on his own answer"
   );
   setSettings({ payments: null });
   const card = agentQuestionsNow().find((d) => d.id === off.id);
   expect(card && doneSeenByOf(card)).toBe("tap");
-  await answerAgentQuestion(off.id, ["paid"]);
+  await answerSubmittedRequest(off.id, ["paid"]);
   expect(agentQuestionsNow().find((d) => d.id === off.id)).toMatchObject({
     doneSeen: undefined,
     state: "answered",
@@ -597,7 +597,7 @@ test("a card's parts are checked when asked, each refusal pointing at its page; 
       { id: "other", label: "Paid otherwise", takes: "note" },
     ],
   });
-  await expect(answerAgentQuestion(id, ["other"])).rejects.toThrow(
+  await expect(answerSubmittedRequest(id, ["other"])).rejects.toThrow(
     "other takes his words"
   );
 });
@@ -728,7 +728,7 @@ test("qr-other-amount-not-watched: a PromptPay code asking another amount than t
     payee: "Result of Funds Transfer",
     state: "maybe",
   });
-  expect(decisionOfAgentQuestion(cardOf(other.id)).doneSeen).toBeNull();
+  expect(submittedRequestOf(cardOf(other.id)).doneSeen).toBeNull();
   booked = [payment({ amount: -4800.5 })];
   await lookForPaymentsDone(clock().getTime() + 40 * 60_000);
   expect(cardOf(other.id).state).toBe("open");

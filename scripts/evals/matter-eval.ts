@@ -3,8 +3,8 @@ import { join } from "node:path";
 import { spendGuard } from "@life/server/src/host/outputs/spending";
 import type { MatterBatchItem } from "@life/server/src/memory/matters/matter-candidates";
 import {
-  isActiveMatter,
   isClosingMatter,
+  isEligibleForMatterReview,
   isOpenMatter,
 } from "@life/server/src/memory/matters/matter-events";
 import type { FilterAsk } from "@life/server/src/memory/matters/matter-filter";
@@ -197,7 +197,6 @@ const matchesExp = (m: MatterNow, exp: ExpectedMatter) => {
   );
 };
 
-/** Runs one fixture through Stage 1 filter + Stage 2 v12 observer and scores precision/recall/closures. */
 export async function runMatterFixture(
   fixture: MatterEvalFixture,
   opts: {
@@ -212,8 +211,9 @@ export async function runMatterFixture(
   let rejected = 0;
   for (const batch of fixture.batches) {
     const all = [...byId.values()];
+    const eligible = all.filter(isEligibleForMatterReview);
     // biome-ignore lint/performance/noAwaitInLoops: sequential batch replay
-    const gate = await filterMatterBatch(batch, all.filter(isActiveMatter), {
+    const gate = await filterMatterBatch(batch, eligible, {
       ask: opts.filterAsk,
       engine: opts.engine,
       now,
@@ -236,7 +236,7 @@ export async function runMatterFixture(
   }
   const initialIds = new Set((fixture.initialMatters ?? []).map((m) => m.id));
   const finalAll = [...byId.values()];
-  const active = finalAll.filter(isActiveMatter);
+  const active = finalAll.filter(isEligibleForMatterReview);
   const expected = fixture.expectedMatters ?? [];
   const closures = fixture.expectedClosures ?? [];
   const forbidden = new Set(fixture.forbiddenRefs ?? []);

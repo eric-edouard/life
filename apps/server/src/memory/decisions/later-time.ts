@@ -3,9 +3,9 @@ import type { StoredDraft } from "../asks/draft";
 import { HOME_LATER_FOR, isHomeLaterOf } from "../intake/arrival-home";
 import { decidingOf } from "../ledger/instructions";
 import { dayStart, wall, zoneNow } from "../time/zone-store";
-import { readAgentQuestionById } from "./agent-questions";
+import { readSubmittedRequestById } from "./agent-questions";
 import { decisionInstructionsOf } from "./decision-problems";
-import type { Decision } from "./life-decisions";
+import type { RequestForOwner } from "./life-decisions";
 
 // When his Later on a check ends (`laterOf`): the time his `later` instruction names, read on the same instructions the
 // gate reads (`decisionInstructionsOf`), else Life's own time.
@@ -35,20 +35,20 @@ export function laterTimeOf(text: string) {
 }
 
 /** What his Later's timing reads of a check: its deadline, matter, draft and asking agent's project. */
-export type LaterOn = Pick<Decision, "deadline"> & {
+export type LaterOn = Pick<RequestForOwner, "deadline"> & {
   draft?: StoredDraft | null;
   matter: { id: string } | null;
   project?: string | null;
 };
 
 /** Check `c` as his Later reads it: its matter (a new matter's is its ref), its draft, its decision's agent's project. */
-export const laterOnOf = (c: Decision): LaterOn => ({
+export const laterOnOf = (c: RequestForOwner): LaterOn => ({
   deadline: c.deadline,
   draft: c.draft,
   matter: c.matter ?? (c.group === "new matter" ? { id: c.ref } : null),
   project:
     c.kind === "agent question"
-      ? readAgentQuestionById(c.ref)?.project
+      ? readSubmittedRequestById(c.ref)?.project
       : undefined,
 });
 

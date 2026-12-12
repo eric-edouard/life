@@ -1,8 +1,8 @@
-import type { Decision } from "./life-decisions";
+import type { RequestForOwner } from "./life-decisions";
 
 const BIG = 5;
 /** How many ride on an open matter, and of the rest on one line, two to five, more than five. */
-const spread = (list: Decision[]) => {
+const spread = (list: RequestForOwner[]) => {
   const rest = list.filter((c) => c.ridesOn.matters === 0);
   const lines = (from: number, to: number) =>
     rest.filter(
@@ -12,7 +12,7 @@ const spread = (list: Decision[]) => {
 };
 
 /** `bun life memory decisions`: the count by kind and by what rides, then every row, in his inbox's order (`inboxOrderOf`). */
-export function decisionsText(list: Decision[]) {
+export function decisionsText(list: RequestForOwner[]) {
   const groups = Map.groupBy(list, (c) => c.group);
   return [
     `${list.length} checks: ${[...groups].map(([g, l]) => `${l.length} ${g}`).join(", ") || "none"}.`,

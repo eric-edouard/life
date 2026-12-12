@@ -1,5 +1,5 @@
 import { z } from "zod";
-import type { ReadReply } from "../../records/read-reply";
+import type { ModelAnalysisResult } from "../../records/read-reply";
 import { MENTIONS_READ, MoveReply } from "../../records/read-reply";
 import type { SourceEvent } from "../../records/source";
 import { checkedEntries } from "../runs/run";
@@ -142,7 +142,7 @@ export function checkedMoves(
  * `messages`: the messages of the line that read it, which a move's `line` indexes.
  */
 export function checkedOf(
-  lines: ReadReply[],
+  lines: ModelAnalysisResult[],
   events: Map<string, SourceEvent>
 ) {
   const out = new Map<string, CheckedExchange & { messages: SourceEvent[] }>();

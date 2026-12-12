@@ -563,7 +563,7 @@ public struct ChatPage: Decodable, Sendable, Equatable {
         public let remainderOf: String?
         /// Its answers, drawn under it with no `read_thread` (a cold launch, a remainder card no thread shows); nil
         /// from an older Life.
-        public let options: [Decision.Option]?
+        public let options: [RequestForOwner.Option]?
         /// The matter his words on it go to while he changes it (its worker hears them); nil off a matter.
         public let matter: String?
         /// Its one emoji when it is a reaction, which has no words to change.

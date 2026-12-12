@@ -107,8 +107,12 @@ const readEveryDeskRead = (
     newestChatEventPayloadsOf(db, "assignment", NEWEST_PAYLOADS)
   );
   read("heldByAgents", () => reads.heldByAgents(db));
-  read("handedOutActive", () => reads.handedOutActive(db));
-  read("handOutsSince", () => reads.handOutsSince(db, "2026-12-01"));
+  read("readOpenAutomaticAssignmentsForActiveAgents", () =>
+    reads.readOpenAutomaticAssignmentsForActiveAgents(db)
+  );
+  read("readAutomaticAssignmentsSince", () =>
+    reads.readAutomaticAssignmentsSince(db, "2026-12-01")
+  );
   read("openAssignmentOfMatter", () =>
     reads.openAssignmentOfMatter(db, "matter")
   );
@@ -398,7 +402,7 @@ const OLD = {
   complaintsAtWork:
     "select e.event_id as ask, e.received_at as since, e.assignment, (select count(*) from event x where x.assignment_id = e.assignment and x.name = 'complaint.received') = 1 as alone from (select e.*, s.closed_at, s.id as assignment from event e join assignment s on s.id = e.assignment_id join agent a on a.id = s.agent_id where a.role = 'caretaker' and e.name = 'complaint.received' and s.closed_at is null and e.dropped_at is null) e order by e.received_at, e.event_id",
   estimateOf: `select (julianday(${OLD_HANDED_END}) - julianday(h.handed_at)) * ${DAY_MS} as ms from handed_work h where h.kind = ? order by h.handed_at desc limit 20`,
-  handedOutActive:
+  readOpenAutomaticAssignmentsForActiveAgents:
     "select s.*, (select min(t.begun_at) from turn t where t.assignment_id = s.id and t.id > (select coalesce(max(o.id), 0) from turn o where o.assignment_id = s.id and o.agent_id <> s.agent_id)) as first_begun_at from assignment s join agent a on a.id = s.agent_id where s.opened_by = 'desk' and s.closed_at is null and a.status = 'active'",
   handedWorkOfEntry: `select h.kind, h.handed_at, h.assignment_id, (select s.matter_id from assignment s where s.id = h.assignment_id) as matter, ${OLD_HANDED_END} is null as running from handed_work h where h.entry_id = ? order by h.handed_at`,
   turnInputCleanup:
@@ -428,7 +432,7 @@ const NEW_ESTIMATE = `select (julianday(${turns.HANDED_END}) - julianday(h.hande
 /** Each rewritten read's answer over `db` (`now`) beside the old query's (`old`). */
 const readPairsOf = (db: Database): { now: unknown[]; old: unknown[] } => ({
   now: [
-    byId(reads.handedOutActive(db)),
+    byId(reads.readOpenAutomaticAssignmentsForActiveAgents(db)),
     reads.complaintsAtWork(db),
     ...ESTIMATE_KINDS.map((kind) => sortedMsOf(db, NEW_ESTIMATE, kind)),
     ...Array.from({ length: HANDED_ENTRIES }, (_, entry) =>
@@ -441,9 +445,12 @@ const readPairsOf = (db: Database): { now: unknown[]; old: unknown[] } => ({
   old: [
     byId(
       db
-        .query<ReturnType<typeof reads.handedOutActive>[number], []>(
-          OLD.handedOutActive
-        )
+        .query<
+          ReturnType<
+            typeof reads.readOpenAutomaticAssignmentsForActiveAgents
+          >[number],
+          []
+        >(OLD.readOpenAutomaticAssignmentsForActiveAgents)
         .all()
     ),
     db

@@ -140,7 +140,7 @@ export const isFull = (db: Database) =>
     .get()?.n ?? 0) >= MAX_ACTIVE;
 
 /** The assignments the desk opened itself from `since` on: when each closed, and why its first turn never began. */
-export const handOutsSince = (db: Database, since: string) =>
+export const readAutomaticAssignmentsSince = (db: Database, since: string) =>
   db
     .query<
       Pick<AssignmentRow, "closed_at" | "id" | "matter_id" | "why_not_started">,
@@ -151,7 +151,7 @@ export const handOutsSince = (db: Database, since: string) =>
     .all(since);
 
 /** The open assignments the desk opened itself, of active agents, each with when its holder's first turn on it began (`first_begun_at`: after the last turn another agent ran on it, so a moved one counts from its new holder; null before). Its limit: moved away and back before the other agent ran a turn, it counts from its first holder's old turn again. */
-export const handedOutActive = (db: Database) =>
+export const readOpenAutomaticAssignmentsForActiveAgents = (db: Database) =>
   db
     .query<AssignmentRow & { first_begun_at: string | null }, []>(
       "select s.*, min(case when t.id > coalesce(o.last, 0) then t.begun_at end) as first_begun_at from agent a cross join assignment s on s.agent_id = a.id and s.closed_at is null and +s.opened_by = 'desk' " +

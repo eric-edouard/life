@@ -1,11 +1,13 @@
 // Fails if a regression case (docs/operations.md, "Regression cases") in his data repo is malformed, cites no audit
 // file, or is held by a test that is gone or no longer names it (`bun run check`). Paths in a case are his data
 // repo's, but a test's is this repo's. Skips when his data is absent (CI, other machines).
-import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
-import { join } from "node:path";
+import { existsSync, readFileSync, statSync } from "node:fs";
+import { readdir } from "node:fs/promises";
+import { dirname, join } from "node:path";
 import { readJson } from "@life/server/src/core/files";
 import { OWNER_DATA_DIR } from "@life/server/src/core/paths";
 import { z } from "zod";
+import { hasSwiftCaseMarker } from "./swift-case-marker";
 
 // Synthetic voice cases are code-owned, so CI protects them even without the owner's data repo.
 const voiceCases = z
@@ -63,7 +65,7 @@ const FORMER_QUIET_PATH = /^apps\/mac-(?=quiet\/)/u;
 
 /** A file's text, or null when the path is no file. */
 const textOf = (path: string) =>
-  existsSync(path) && statSync(path).isFile()
+  statSync(path, { throwIfNoEntry: false })?.isFile() === true
     ? readFileSync(path, "utf8")
     : null;
 
@@ -78,7 +80,19 @@ const SERVER_TESTS = () => {
   return serverTests;
 };
 
-const problems = readdirSync(CASES)
+/** A renamed Swift test must still identify its regression in the same test target. */
+const hasMovedSwiftCase = (check: string, id: string): boolean => {
+  const dir = dirname(check);
+  if (!(check.endsWith(".swift") && existsSync(dir))) {
+    return false;
+  }
+  const tests = new Bun.Glob("*Tests.swift").scanSync({ cwd: dir });
+  return [...tests].some((name) =>
+    hasSwiftCaseMarker(textOf(join(dir, name)) ?? "", id)
+  );
+};
+
+const problems = (await readdir(CASES))
   .filter((f) => f.endsWith(".json"))
   .flatMap((file) => {
     const json = readJson<unknown>(join(CASES, file));
@@ -97,16 +111,19 @@ const problems = readdirSync(CASES)
     const check = c.check
       ?.replace("apps/voice/apps/", "apps/")
       .replace(FORMER_QUIET_PATH, "apps/voice-");
-    const named =
-      textOf(join(import.meta.dir, "../..", check ?? ""))?.includes(id) ===
-      true;
+    const path = join(import.meta.dir, "../..", check ?? "");
+    const source = textOf(path);
+    const named = source?.includes(id) === true;
     const isHeld =
       (check?.startsWith("apps/server/src/") === true &&
         (named || SERVER_TESTS().some((t) => t.includes(id)))) ||
       ([KIT_TESTS, LIFE_WIRE_TESTS, MAC_TESTS, VOICE_QUIET_TESTS].some((dir) =>
         check?.startsWith(dir)
       ) &&
-        named);
+        (named ||
+          (source === null &&
+            !check?.split("/").includes("..") &&
+            hasMovedSwiftCase(path, id))));
     return [
       textOf(join(OWNER_DATA_DIR, c.audit)) === null
         ? "its audit file is missing"

@@ -8,8 +8,8 @@ import { promptNameOf } from "../../models/prompt-parts";
 import type { SourceEvent } from "../../records/source";
 import type { Unit } from "../../records/unit";
 import { madeBy, unit as unitFixture } from "../../test-data/record-fixtures";
-import { noMatterDecisionsByPartyOf } from "../decisions/decisions";
-import type { Decision } from "../decisions/life-decisions";
+import { requestsWithoutMatterByPartyOf } from "../decisions/decisions";
+import type { RequestForOwner } from "../decisions/life-decisions";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as kept from "../identity/party";
 import { OWNER } from "../identity/read-truth";
@@ -764,7 +764,7 @@ test("his own situation is checked against the episodes the index holds, by the 
 });
 
 test("a check on no matter is about the people it may be and the person refs its ref and subject name, folded; one on a matter is its matter's", () => {
-  const ask = (ref: string, over: Partial<Decision> = {}) => ({
+  const ask = (ref: string, over: Partial<RequestForOwner> = {}) => ({
     likelyPeople: [],
     matter: null,
     ref,
@@ -778,8 +778,9 @@ test("a check on no matter is about the people it may be and the person refs its
   const same = ask("same:person:inf_kit~person:bo");
   const decided = ask("dec_000000000001", { subject: "project:shop" });
   const held = ask("person:bo", { matter: { id: "matter_1", name: "M" } });
-  const by = noMatterDecisionsByPartyOf([heard, same, decided, held], (r) =>
-    r === "person:old-cy" ? "person:cy" : r
+  const by = requestsWithoutMatterByPartyOf(
+    [heard, same, decided, held],
+    (r) => (r === "person:old-cy" ? "person:cy" : r)
   );
   expect(Object.fromEntries(by)).toEqual({
     "person:bo": [heard, same],

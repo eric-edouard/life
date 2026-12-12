@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import { Person } from "../../records/people-file";
 import { about, inputs } from "../../test-data/decisions-test-inputs";
 import { inferred, said } from "../../test-data/record-fixtures";
-import { decisionsOf } from "../decisions/decisions";
+import { requestsForOwnerOf } from "../decisions/decisions";
 import {
   samePersonAsksOf,
   samePersonPairOf,
@@ -239,7 +239,7 @@ test("a guess and someone going by its whole name are asked once, bound to both,
     lines: ["the plumber, +33600000001", "his cousin"] as [string, string],
     other: "person:dana",
   };
-  const asked = decisionsOf(
+  const asked = requestsForOwnerOf(
     inputs([about("person:inf_a")], { samePersons: [pair] })
   ).filter((x) => x.group === "same person");
   expect(
@@ -255,8 +255,8 @@ test("a guess and someone going by its whole name are asked once, bound to both,
     "Is person:inf_a (the plumber, +33600000001) the same person as Dana (his cousin)?"
   );
   expect(
-    decisionsOf(inputs([about("person:x")], { samePersons: [pair] })).filter(
-      (x) => x.group === "same person"
-    )
+    requestsForOwnerOf(
+      inputs([about("person:x")], { samePersons: [pair] })
+    ).filter((x) => x.group === "same person")
   ).toEqual([]);
 });

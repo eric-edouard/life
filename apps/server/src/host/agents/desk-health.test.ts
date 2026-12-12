@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import type { AgentStatus } from "../../core/agent-lifecycle";
 import type { AgentHold } from "../../memory/matters/held-matters";
-import type { HandOutFacts } from "../../memory/matters/matter-list";
+import type { AutomaticAssignmentFacts } from "../../memory/matters/matter-list";
 import { matterFinderOf } from "../../memory/matters/matter-steps";
 import type { MatterView } from "../../memory/matters/matters";
 import { Organization } from "../../records/organizations";
@@ -123,7 +123,7 @@ test("coverage counts the matters to do and those an active agent holds, then na
     h: hold("agt_1", "h"),
     s: hold("agt_2", "s", { status: "stopped" }),
   };
-  const facts: HandOutFacts = {
+  const facts: AutomaticAssignmentFacts = {
     agentFor: (v) => (v.id === "n" ? undefined : "agt_1"),
     decisions: [],
     dismissed: ids("x"),

@@ -14,7 +14,7 @@ import {
   DoneSeen,
   doneSeenShownOf,
   Ended,
-  isTypedCard,
+  isOwnerComposedMessage,
   Ran,
   SendFailed,
   withdrawnOf,
@@ -27,7 +27,7 @@ import {
   isRevisingOf,
   readAll,
 } from "./agent-question-state";
-import { agentQuestionsNow, readOpenDecision } from "./agent-questions";
+import { agentQuestionsNow, readOpenSubmittedRequest } from "./agent-questions";
 import { takeMattersHeAnswered } from "./answered-himself";
 import { STALE_WORDS } from "./card-version";
 import type { AddEventByHisWord, RunApifyByHisWord } from "./decision-add";
@@ -190,9 +190,9 @@ function preemptChatOf(d: Omit<AgentQuestion, "state">, now: Date) {
   if (!isNewMessageDraft(d.draft)) {
     return;
   }
-  const preempted = agentQuestionsNow(now, { withTyped: true }).filter(
-    (x) => x.id !== d.id && isPending(x) && isSameChat(x, d)
-  );
+  const preempted = agentQuestionsNow(now, {
+    includeOwnerComposedMessages: true,
+  }).filter((x) => x.id !== d.id && isPending(x) && isSameChat(x, d));
   appendWithdrawals(
     preempted.map((x) =>
       withdrawnOf(x.id, now, "he sent a newer draft into its chat instead", {
@@ -201,7 +201,7 @@ function preemptChatOf(d: Omit<AgentQuestion, "state">, now: Date) {
     ),
     "send"
   );
-  if (isTypedCard(d)) {
+  if (isOwnerComposedMessage(d)) {
     takeMattersHeAnswered(
       preempted.map((x) => x.matter),
       now
@@ -228,7 +228,7 @@ export const unstoredVoidOf = (
  * option alone, `end` (host's `endByHisWord`, given only for his own token's `answer_decision`) closes its step or matter
  * once, and the `ended` line records it. `onStep` hears `recorded` and then the act's own steps (an end's: `ended`).
  */
-export async function answerAgentQuestion(
+export async function answerSubmittedRequest(
   id: string,
   options: string[],
   note?: string,
@@ -262,7 +262,9 @@ export async function answerAgentQuestion(
   if (version && version.named !== version.shown) {
     throw cardMoved(STALE_WORDS);
   }
-  const d = readOpenDecision(id, now, { withTyped: true });
+  const d = readOpenSubmittedRequest(id, now, {
+    includeOwnerComposedMessages: true,
+  });
   const problem = answerProblemOf(d, options, note, {
     canAdd: Boolean(add),
     canEnd: Boolean(end),
@@ -363,7 +365,8 @@ async function actOnAnswer(
         deliver,
         freshen,
         onStep,
-        readCards: () => agentQuestionsNow(clock(), { withTyped: true }),
+        readCards: () =>
+          agentQuestionsNow(clock(), { includeOwnerComposedMessages: true }),
       }
     ),
   ];

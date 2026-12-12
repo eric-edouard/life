@@ -2,14 +2,14 @@ import Foundation
 
 /// The matter hold lease: his hand edit of a draft holds its matter (`hold(matter, true)`, Life stops redrafting) and
 /// leaving it hands the matter back (`hold(matter, false)`), one take and one hand-back per matter at a time, a new take
-/// waiting for a hand-back in flight. `ThreadCards` owns the edit itself and says whether a take is still wanted. Not his
+/// waiting for a hand-back in flight. `ThreadRequests` owns the edit itself and says whether a take is still wanted. Not his
 /// hold of a matter (`matter-holder`): only its calls while he edits.
 @MainActor final class MatterHoldLease {
     typealias Take = (token: UUID, pairing: Int, task: Task<Bool, Never>)
 
     /// Who moves next on a matter, he (`true`) or Life: whether Life wrote it (`LifeStore.holdMatter`).
     var hold: (String, Bool) async -> Bool = { _, _ in false }
-    /// The pairing now (`ThreadCards.pairing`): work begun under an earlier one holds nothing.
+    /// The pairing now (`ThreadRequests.pairing`): work begun under an earlier one holds nothing.
     var pairing: @MainActor () -> Int = { 0 }
 
     private var takes: [String: Take] = [:]
@@ -36,13 +36,13 @@ import Foundation
             if hasInFlightHandBack {
                 await self?.waitForHandBack(matter)
                 guard isStillWanted(token) else {
-                    if let self, self.takes[matter]?.token == token { self.takes[matter] = nil }
+                    if let self, takes[matter]?.token == token { takes[matter] = nil }
                     return false
                 }
             }
             guard let self, pairing == self.pairing() else { return false }
-            let held = await self.hold(matter, true)
-            if !held, self.takes[matter]?.token == token { self.takes[matter] = nil }
+            let held = await hold(matter, true)
+            if !held, takes[matter]?.token == token { takes[matter] = nil }
             return held
         }
         takes[matter] = (token, pairing, task)
@@ -56,10 +56,10 @@ import Foundation
         let release = Task { [weak self] in
             guard let self else { return }
             let acquired = await take.task.value
-            if self.releases[matter]?.token == releaseToken { self.releases[matter] = nil }
-            if !isTakenOver(), self.takes[matter]?.token == take.token { self.takes[matter] = nil }
-            guard acquired, !Task.isCancelled, take.pairing == self.pairing(), !isTakenOver() else { return }
-            await self.handBack(matter)
+            if releases[matter]?.token == releaseToken { releases[matter] = nil }
+            if !isTakenOver(), takes[matter]?.token == take.token { takes[matter] = nil }
+            guard acquired, !Task.isCancelled, take.pairing == pairing(), !isTakenOver() else { return }
+            await handBack(matter)
         }
         releases[matter] = (releaseToken, release)
     }

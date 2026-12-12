@@ -4,7 +4,11 @@ import { heldByAgents } from "../../desk-reads/desk-read";
 import { isHeldOf } from "../../memory/matters/held-matters";
 import { FIRST_TURN_WAIT, register } from "../assignments/assignment-writes";
 import { seeding, setup } from "../test-support/test-desk";
-import { DECISION_WITHIN_MS, handOutOf, isDecisionOverdue } from "./hand-out";
+import {
+  FIRST_REQUEST_OR_WAIT_DEADLINE_MS,
+  isFirstRequestOrWaitOverdue,
+  nextMatterAssignmentsOf,
+} from "./hand-out";
 
 // What the desk starts an agent on. Made-up matters, steps and agents.
 
@@ -47,7 +51,7 @@ const pick = (
   } = {}
 ) => {
   const matters = over.matters ?? book;
-  return handOutOf({
+  return nextMatterAssignmentsOf({
     facts: {
       agentFor: () => "agt_000000000001",
       decisions: [],
@@ -97,7 +101,7 @@ test("no matter qualifies: none", () => {
 
 test("a look takes the first matters that qualify, as many as its room", () => {
   const ids = (room: number) =>
-    handOutOf({
+    nextMatterAssignmentsOf({
       facts: {
         decisions: [],
         dismissed: new Set(),
@@ -121,29 +125,39 @@ test("a handed-out agent whose first turn began 2 hours ago is overdue when it n
   const now = clock().getTime();
   const a = {
     closed_at: null as string | null,
-    first_begun_at: new Date(now - DECISION_WITHIN_MS).toISOString(),
+    first_begun_at: new Date(
+      now - FIRST_REQUEST_OR_WAIT_DEADLINE_MS
+    ).toISOString(),
     opened_by: "desk" as const,
     wait_is_default: 1,
     wait_reason: "default wait" as string | null,
   };
-  expect(isDecisionOverdue(a, false, now)).toBe(true);
-  expect(isDecisionOverdue(a, false, now - 1)).toBe(false);
-  expect(isDecisionOverdue(a, true, now)).toBe(false);
+  expect(isFirstRequestOrWaitOverdue(a, false, now)).toBe(true);
+  expect(isFirstRequestOrWaitOverdue(a, false, now - 1)).toBe(false);
+  expect(isFirstRequestOrWaitOverdue(a, true, now)).toBe(false);
   // It works, then waits: its own wait keeps it, even once run out (its next turn is due); the desk's default does not.
   const own = { ...a, wait_is_default: 0, wait_reason: "his quote" };
-  expect(isDecisionOverdue(own, false, now)).toBe(false);
+  expect(isFirstRequestOrWaitOverdue(own, false, now)).toBe(false);
   // The wait it opened with is not its own.
   expect(
-    isDecisionOverdue({ ...own, wait_reason: FIRST_TURN_WAIT }, false, now)
+    isFirstRequestOrWaitOverdue(
+      { ...own, wait_reason: FIRST_TURN_WAIT },
+      false,
+      now
+    )
   ).toBe(true);
-  expect(isDecisionOverdue({ ...a, first_begun_at: null }, false, now)).toBe(
-    false
-  );
   expect(
-    isDecisionOverdue({ ...a, opened_by: "owner" as const }, false, now)
+    isFirstRequestOrWaitOverdue({ ...a, first_begun_at: null }, false, now)
   ).toBe(false);
   expect(
-    isDecisionOverdue(
+    isFirstRequestOrWaitOverdue(
+      { ...a, opened_by: "owner" as const },
+      false,
+      now
+    )
+  ).toBe(false);
+  expect(
+    isFirstRequestOrWaitOverdue(
       { ...a, closed_at: "2026-11-18T09:00:00.000Z" },
       false,
       now

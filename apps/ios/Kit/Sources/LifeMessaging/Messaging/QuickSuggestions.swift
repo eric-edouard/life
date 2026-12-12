@@ -2,7 +2,7 @@ import LifeTransport
 import LifeWire
 import Foundation
 
-extension TypedCard {
+extension OwnerComposedMessage {
     /// The card a suggestion asks: its bubbles (his reading language beside, when translated), into its chat, seen up
     /// to the message it answers.
     public init(_ suggestion: QuickSuggestions.Suggestion, in chat: ChatRef, forMessage: MessageRef?) {
@@ -45,8 +45,8 @@ public enum SuggestionNotificationAnswer {
             return .refused(DraftReadyNotification.changed)
         }
         do {
-            let asked = try await api.requestTypedCard(
-                TypedCard(suggestion, in: chat.ref, forMessage: read.forMessage), for: target)
+            let asked = try await api.submitOwnerComposedMessage(
+                OwnerComposedMessage(suggestion, in: chat.ref, forMessage: read.forMessage), for: target)
             return .card(ref: asked.ref, to: chat.name)
         } catch {
             return .refused(MCPError.of(error).reason)

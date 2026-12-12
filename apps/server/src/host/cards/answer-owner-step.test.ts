@@ -1,7 +1,7 @@
 import { afterAll, beforeEach, expect, spyOn, test } from "bun:test";
 import { rmSync } from "node:fs";
 import { readCorrections } from "../../memory/corrections/corrections";
-import type { InboxDecision } from "../../memory/decisions/decisions";
+import type { InboxRequestForOwner } from "../../memory/decisions/decisions";
 import { LIFE_DECISIONS } from "../../memory/decisions/life-decisions";
 import { CORRECTIONS } from "../../memory/store/memory-paths";
 import { answerWithResult } from "./answer-result";
@@ -27,7 +27,7 @@ const CARD = {
   ref: `move:${STEP.ref}/${STEP.ref}`,
   subject: STEP.ref,
   title: STEP.text,
-} as unknown as InboxDecision;
+} as unknown as InboxRequestForOwner;
 
 beforeEach(() => rmSync(CORRECTIONS, { force: true }));
 afterAll(() => rmSync(CORRECTIONS, { force: true }));
@@ -35,7 +35,7 @@ afterAll(() => rmSync(CORRECTIONS, { force: true }));
 test("owner-step-not-a-matter: Mark as done on an owner step's card ends its step, with no matter to close", async () => {
   const checks = spyOn(
     await import("../../memory/decisions/decisions"),
-    "decisionsNow"
+    "readRequestsForOwner"
   ).mockResolvedValue([CARD]);
   const people = spyOn(
     await import("../../memory/people/read-people"),

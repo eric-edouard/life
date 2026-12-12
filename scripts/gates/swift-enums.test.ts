@@ -286,7 +286,7 @@ describe("swift-enum-parity: computed wire 3", (): void => {
   it("swift-enum-parity: computed wire 3", (): void => {
     expect(
       words(server("memory/asks/needs.ts"), KIND_LITERAL_PATTERN)
-    ).toStrictEqual(client("Decision.Need.Kind"));
+    ).toStrictEqual(client("RequestForOwner.Need.Kind"));
   });
 });
 describe("swift-enum-parity: computed wire 4", (): void => {
@@ -432,7 +432,7 @@ describe("swift parity assertions cannot change without updating the bun port", 
     );
     expect(new Bun.CryptoHasher("sha256").update(source).digest("hex")).toBe(
       // biome-ignore lint/security/noSecrets: fingerprint of the checked-in Swift test, not a credential
-      "ac69fee9154d5803a03c861d10cff90f2d8f10126d79f722f99124b300f4437e"
+      "f8674b45464c59841f71f6f3e40cde4c14bd81ace6672f9531662f12efa41916"
     );
   });
 });

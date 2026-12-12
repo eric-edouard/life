@@ -3,7 +3,7 @@ import { rmSync } from "node:fs";
 import { clock, DAY } from "../../core/clock";
 import { logEvents, logFileOf } from "../../core/log";
 import { DECISIONS } from "./agent-question-lines";
-import { answerAgentQuestion } from "./answer-agent-question";
+import { answerSubmittedRequest } from "./answer-agent-question";
 import { requestDecision } from "./decision-ask";
 
 afterEach(() => rmSync(DECISIONS, { force: true }));
@@ -23,7 +23,7 @@ const ask = () => ({
 
 test("a card asked, answered or withdrawn is one log line each: ids and counts, never its words", async () => {
   const answered = await requestDecision("planner", ask());
-  await answerAgentQuestion(answered.id, ["yes"], "Kit is fine");
+  await answerSubmittedRequest(answered.id, ["yes"], "Kit is fine");
   const withdrawn = await requestDecision("planner", ask());
   await requestDecision("planner", {
     why: "Kit cancelled",

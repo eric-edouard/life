@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import type { Appointment } from "../../records/appointment";
 import { Appointments } from "../../records/appointment";
 import type { Observation } from "../../records/observation";
-import type { ReadReply } from "../../records/read-reply";
+import type { ModelAnalysisResult } from "../../records/read-reply";
 import type { ObservationStatusInputs } from "../corrections/status-folds";
 import { READS } from "../people/read-replies";
 import {
@@ -374,7 +374,7 @@ test("two calls at the same hour in two zones are two arrival appointments; two 
       schemaVersion: 1,
       starts: [0],
       unit: "unit_0000000000aa",
-    }) as ReadReply;
+    }) as ModelAnalysisResult;
   const found = arrivalAppointmentsOf([
     line("Asia/Tokyo", "whatsapp|m1"),
     line("America/New_York", "whatsapp|m2"),

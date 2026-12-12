@@ -3,7 +3,7 @@ import CoreImage.CIFilterBuiltins
 import SwiftUI
 import UIKit
 
-// A card's parts, drawn by its one body (`CardBody`) in the app and the expanded notification: sentences, quoted
+// A card's parts, drawn by its one body (`RequestCard`) in the app and the expanded notification: sentences, quoted
 // messages, need rows, amounts, the payee's QR code, calendar events, paid runs and the plan's sentence. Not Life's
 // answer blocks: those are the app's `DesignSystem/*Block.swift`.
 
@@ -12,12 +12,12 @@ public struct FlowLayout: Layout {
     public var spacing: CGFloat = 0
     public init(spacing: CGFloat = 0) { self.spacing = spacing }
 
-    public func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+    public func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache _: inout ()) -> CGSize {
         let frames = frames(width: proposal.width ?? .infinity, subviews: subviews)
         return CGSize(width: proposal.width ?? frames.map(\.maxX).max() ?? 0, height: frames.map(\.maxY).max() ?? 0)
     }
 
-    public func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+    public func placeSubviews(in bounds: CGRect, proposal _: ProposedViewSize, subviews: Subviews, cache _: inout ()) {
         for (subview, frame) in zip(subviews, frames(width: bounds.width, subviews: subviews)) {
             subview.place(
                 at: CGPoint(x: bounds.minX + frame.minX, y: bounds.minY + frame.minY),

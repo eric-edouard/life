@@ -8,7 +8,7 @@ import type { AskedRead, ReadName } from "../../records/read-reply";
 import {
   ARRIVAL_CONFIRM_READ,
   LeftReply,
-  ReadReply,
+  ModelAnalysisResult,
 } from "../../records/read-reply";
 import { checkedEntries } from "../runs/run";
 import { READ_REPLIES, readReplyPath } from "../store/memory-paths";
@@ -41,9 +41,9 @@ const filesOf = (dir: string) =>
 
 /** A file's stored lines, by `readAppended` (its new lines only). */
 const readReplyFile = (file: string) =>
-  readAppended<ReadReply, ReadReply[]>(
+  readAppended<ModelAnalysisResult, ModelAnalysisResult[]>(
     file,
-    ReadReply,
+    ModelAnalysisResult,
     () => [],
     (all, line) => {
       all.push(line);
@@ -89,7 +89,9 @@ export interface ConfirmedArrival {
  * day's confirmed units unread (an importance-1 reply keeping a promise). Read by extraction's choice of units (every
  * one) and the desk's wake (`wakes`), never decided twice.
  */
-export const confirmedArrivalsOf = (lines: ReadReply[]): ConfirmedArrival[] => [
+export const confirmedArrivalsOf = (
+  lines: ModelAnalysisResult[]
+): ConfirmedArrival[] => [
   ...new Map(
     lines
       .flatMap((l) => {
@@ -127,7 +129,7 @@ export const readConfirmedArrivals = (since: string, where = READ_REPLIES) =>
 interface Held {
   index: number;
   keys: string[];
-  line: ReadReply;
+  line: ModelAnalysisResult;
   omitted: boolean;
 }
 
@@ -155,7 +157,7 @@ const answeredStartsOf = (reply: unknown) => {
 type ReplyIndex = Record<AskedRead, Map<string, Held[]>>;
 const indexes = new Map<
   string,
-  { index: ReplyIndex; lengths: number[]; parts: ReadReply[][] }
+  { index: ReplyIndex; lengths: number[]; parts: ModelAnalysisResult[][] }
 >();
 
 /**

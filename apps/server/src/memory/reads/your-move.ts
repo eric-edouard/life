@@ -14,7 +14,7 @@ import {
   saidOfQuote,
   stepQuoteOf,
 } from "../decisions/decision-sentences";
-import type { Decision } from "../decisions/life-decisions";
+import type { RequestForOwner } from "../decisions/life-decisions";
 import { LIFE_DECISIONS } from "../decisions/life-decisions";
 import type { AgentHold } from "../matters/held-matters";
 import { isHeldOf } from "../matters/held-matters";
@@ -22,7 +22,7 @@ import type { GateMatter } from "../matters/matter-delivery";
 import { OWED_BY_HIM } from "../matters/matter-due";
 import { isOpenMatter } from "../matters/matter-events";
 import type { MatterStepNow } from "../matters/matter-steps";
-import { isRunning } from "../matters/matter-steps";
+import { isOpenAndNotDormant } from "../matters/matter-steps";
 import type { MatterView } from "../matters/matters";
 import { matterGatesOf, nextStepNow } from "../matters/matters";
 import { plain } from "../pages/doubts";
@@ -181,7 +181,7 @@ type Step = Pick<
   | "with"
 >;
 
-/** What the cards are worked out from: a part of the checks' inputs (`DecisionInputs`). */
+/** What the cards are worked out from: a part of the checks' inputs (`RequestInputs`). */
 export interface YourMoveInputs extends MoveGate {
   decisions: readonly { matter?: string; question: string; subject?: string }[];
   /** The ids of the matters he dismissed as new matter offers: no Start on their card either. */
@@ -337,9 +337,9 @@ export function yourMoveDecisionsOf(
       c.heldByAgents !== null &&
       !held &&
       !noStart.has(v.id) &&
-      !(c.isForHandOut(v.id) && isRunning(v));
+      !(c.isForHandOut(v.id) && isOpenAndNotDormant(v));
     const check: Omit<
-      Decision,
+      RequestForOwner,
       "cardVersion" | "confirm" | "lifeLinks" | "matter"
     > = {
       about: [],

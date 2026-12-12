@@ -35,10 +35,10 @@ import { dayNow, localDate } from "../time/zone-store";
 import { agentQuestionCheckOf, doneSeenVersionOf } from "./agent-question-card";
 import type { AgentQuestion } from "./agent-question-lines";
 import { isHiddenByDeletion } from "./agent-question-state";
-import { isOnMatter, readOpenAgentQuestions } from "./agent-questions";
+import { isOnMatter, readOpenSubmittedRequests } from "./agent-questions";
 import { cardVersionOf } from "./card-version";
 import { fixingOf, withComplaintFields } from "./complaint-decisions";
-import type { Ctx, DecisionInputs, MatterId, Ranked } from "./decision-context";
+import type { Ctx, MatterId, Ranked, RequestInputs } from "./decision-context";
 import {
   closingStepsForVersion,
   ctxOf,
@@ -66,11 +66,11 @@ import { withDraftConfirms } from "./draft-ask";
 import type { Fix, MonthBudget } from "./fix-decisions";
 import { fixesNow } from "./fix-decisions";
 import type {
-  Decision,
-  DecisionHolders,
-  DecisionKind,
-  DecisionMatter,
   HeldRead,
+  RequestForOwner,
+  RequestForOwnerKind,
+  RequestHoldersById,
+  RequestMatterSummary,
 } from "./life-decisions";
 import { LIFE_DECISIONS } from "./life-decisions";
 import { decisionAskOf, guessQuestionOf } from "./person-asks";
@@ -78,11 +78,11 @@ import { voiceDecisionsOf } from "./voice-decisions";
 
 // The checks: everything waiting on his word, in one shape, with no limit: a guess of Life's his word would settle,
 // shown with its evidence while something rides on it (Life uses its guess meanwhile), a decision an agent asks, or a
-// new matter Life offers an agent for. Derived when read, never stored: his answer (`answerDecision`) goes to its kind's own
+// new matter Life offers an agent for. Derived when read, never stored: his answer (`answerRequestForOwner`) goes to its kind's own
 // store: a correction, a fact-check answer, the decision's answer, the voice server's naming queue, or the desk (a Start).
 
 /** Each kind of check, from what is stored. A new kind (a voice, a tie, an appointment, a line with a doubt of its own) is one more entry. */
-const BUILDERS: Record<DecisionKind, (c: Ctx) => Ranked[]> = {
+const BUILDERS: Record<RequestForOwnerKind, (c: Ctx) => Ranked[]> = {
   /** Every open decision, but one he deleted what it rests on (`deletionsOf`: its own ref or its step); one on a matter step leaves once the matters holding it have all ended (a step no matter holds now, after a re-group, keeps it). */
   "agent question": (c) => {
     const access = readAccessStatuses();
@@ -372,11 +372,13 @@ const readDismissedChecks = () =>
     )
   );
 
-export const decisionsOf = (inputs: DecisionInputs): Decision[] => {
+export const requestsForOwnerOf = (
+  inputs: RequestInputs
+): RequestForOwner[] => {
   const c = ctxOf(inputs);
   const matterOf = matterFinderOf(inputs.matters);
   const byId = new Map(inputs.matters.map((m) => [m.id, m]));
-  const cardMatterOf = (m?: MatterId): DecisionMatter | undefined =>
+  const cardMatterOf = (m?: MatterId): RequestMatterSummary | undefined =>
     m && { id: m.id, important: m.important || undefined, name: m.name };
   const found = inboxOrderOf(
     Object.values(BUILDERS)
@@ -438,13 +440,16 @@ export const decisionsOf = (inputs: DecisionInputs): Decision[] => {
 };
 
 /** Checks in the order they were asked, the newest last (a matter's thread stacks them so); Life's own guesses, never asked (`at` null), after. */
-export const byAsked = (a: Pick<Decision, "at">, b: Pick<Decision, "at">) =>
+export const byAsked = (
+  a: Pick<RequestForOwner, "at">,
+  b: Pick<RequestForOwner, "at">
+) =>
   Number(a.at === null) - Number(b.at === null) ||
   (a.at && b.at ? Date.parse(a.at) - Date.parse(b.at) : 0);
 
 /** The checks about matter `id`: every kind, open matters they ride on and the one holding their subject (an ending is about a matter that reads probably done). */
-export const decisionsOnMatterOf = <
-  C extends Pick<Decision, "matter" | "ridesOn">,
+export const requestsOnMatterOf = <
+  C extends Pick<RequestForOwner, "matter" | "ridesOn">,
 >(
   list: readonly C[],
   id: string
@@ -453,7 +458,7 @@ export const decisionsOnMatterOf = <
 
 /** The people and organizations a check is about: who it may be (`likelyPeople`, never a guess's `suggestedPeople`), and the person refs its `ref` and
  * `subject` name (a guessed person's own ref, the pair a same person or an at organization card joins, the person a voice is guessed to be). Pure. */
-type CheckParties = Pick<Decision, "likelyPeople" | "ref" | "subject">;
+type CheckParties = Pick<RequestForOwner, "likelyPeople" | "ref" | "subject">;
 const partiesOf = (c: CheckParties) =>
   [
     ...c.likelyPeople.map((p) => p.ref),
@@ -468,8 +473,8 @@ const partiesOf = (c: CheckParties) =>
  * party they are about now (`partiesOf`, folded by `canon`): a person's or an organization's read lists them, and their
  * row's `needsYou` counts them. Pure.
  */
-export function noMatterDecisionsByPartyOf<
-  C extends CheckParties & Pick<Decision, "matter">,
+export function requestsWithoutMatterByPartyOf<
+  C extends CheckParties & Pick<RequestForOwner, "matter">,
 >(list: readonly C[], canon: (ref: string) => string) {
   const by = new Map<string, C[]>();
   for (const c of list.filter((x) => !x.matter)) {
@@ -481,7 +486,7 @@ export function noMatterDecisionsByPartyOf<
 }
 
 /** A check as the inbox lists it: with its `pushId` and its `openingPart`. */
-export type InboxDecision = Decision & {
+export type InboxRequestForOwner = RequestForOwner & {
   openingPart: OpeningPart | null;
   pushId: string;
 };
@@ -492,7 +497,7 @@ let lockedSeq = 0;
 const inboxCache = new BoundedCache<
   string,
   {
-    list: Promise<InboxDecision[]>;
+    list: Promise<InboxRequestForOwner[]>;
     lockedAt?: number;
     lockedKey?: string;
     waitingKey: string;
@@ -501,9 +506,9 @@ const inboxCache = new BoundedCache<
 
 const checksKeyOf = (
   held: HeldRead | null,
-  voices: DecisionInputs["voices"],
+  voices: RequestInputs["voices"],
   decisions: readonly AgentQuestion[],
-  holders: DecisionHolders,
+  holders: RequestHoldersById,
   fixes: readonly Fix[],
   contactStores: readonly string[]
 ) =>
@@ -527,7 +532,7 @@ export async function decisionsAndKeyNow(
   const today = dayNow();
   const fixes = fixesNow(budget, today);
   const voices = await readVoicesScoped(await readNamingQueue());
-  const decisions = readOpenAgentQuestions();
+  const decisions = readOpenSubmittedRequests();
   const holders = held?.cardHolders?.(decisions) ?? {};
   const contactStores = readContactStores();
   const key = checksKeyOf(
@@ -593,7 +598,7 @@ export async function decisionsAndKeyNow(
 }
 
 /** What waits on his word now (`decisionsAndKeyNow`), without its key. */
-export const decisionsNow = async (
+export const readRequestsForOwner = async (
   held: HeldRead | null,
   budget?: MonthBudget
 ) => (await decisionsAndKeyNow(held, budget)).checks;
@@ -602,12 +607,12 @@ async function readChecks(
   base: BaseProjection,
   waiting: ReadonlySet<string>,
   held: HeldRead | null,
-  voices: DecisionInputs["voices"],
-  decisions: DecisionInputs["decisions"],
+  voices: RequestInputs["voices"],
+  decisions: RequestInputs["decisions"],
   openCards: AgentQuestion[],
   fixes: readonly Fix[],
   contactStores: readonly string[]
-): Promise<InboxDecision[]> {
+): Promise<InboxRequestForOwner[]> {
   const {
     ask,
     forHandOut,
@@ -629,7 +634,7 @@ async function readChecks(
     where,
   } = base;
   const key = secretIn("pushIdKey");
-  const checks = decisionsOf({
+  const checks = requestsForOwnerOf({
     ...ask,
     atOrganizations: readContactsScoped(people, contactStores),
     decisions,
@@ -675,15 +680,15 @@ async function readChecks(
     voices,
     where,
   });
-  return inboxDecisionsOf(
+  return inboxRequestsForOwnerOf(
     await withNetworkIdentities(withIconPicks(checks, readIconPicks()), people),
     key
   );
 }
 
 /** The inbox's cards as finally shown (their network identities attached): with their push ids and opening part. */
-export const inboxDecisionsOf = (
-  identified: readonly Decision[],
+export const inboxRequestsForOwnerOf = (
+  identified: readonly RequestForOwner[],
   key: string
 ) =>
   identified.map((c) => ({

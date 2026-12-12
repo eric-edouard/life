@@ -158,14 +158,15 @@ test("only changeTodoItem writes his to-do list: it alone imports the backend, o
 });
 
 // Life sends only a card's draft, on his answer to its outgoing option (.claude/rules/acts-and-sends.md): one path, from his answer to the bridge.
-test("only his answer to a decision sends: answerAgentQuestion alone calls sendDraft, which sends through a source's send path, and only matrixSend, the one Matrix send, is built by the sources", () => {
+test("only his answer to a decision sends: answerSubmittedRequest alone calls sendDraft, which sends through a source's send path, and only matrixSend, the one Matrix send, is built by the sources", () => {
   expect(importers(["sendDraft"], "draft-send")).toEqual([
     "apps/server/src/memory/decisions/answer-agent-question.ts",
   ]);
   // The entry's one production caller hands it the version his answer named and the card's as shown.
   const entryCallers = [...texts()].filter(
     ([f, t]) =>
-      !f.includes("/test-support/") && t.includes("await answerAgentQuestion(")
+      !f.includes("/test-support/") &&
+      t.includes("await answerSubmittedRequest(")
   );
   expect(entryCallers.map(([f]) => f)).toEqual([
     "apps/server/src/memory/decisions/answer-decision.ts",

@@ -40,11 +40,11 @@ public enum SaidWords {
     }
 }
 
-extension Decision.Said {
+extension RequestForOwner.Said {
     /// Who to whom, where and when, as it reads above the words: the speaker, "to <chat>" when the chat is not the speaker's
     /// own name, the channel, the day. A part Life does not know is left out.
     public func line(
-        channelName: (String) -> String = { $0 }, locale: Locale = .current, timeZone: TimeZone = .current
+        channelName: (String) -> String = \.self, locale: Locale = .current, timeZone: TimeZone = .current
     ) -> String {
         let timeZone = self.timeZone.flatMap(TimeZone.init(identifier:)) ?? timeZone
         let when = at.flatMap { SaidWords.parse($0, timeZone: timeZone) }

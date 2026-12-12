@@ -4,12 +4,12 @@ import SwiftUI
 
 /// The expanded notification view for any Life card: its title, lead question (`leadQuestion`), context
 /// (`leadContext`) and draft (`DraftBlock`, its full chat or mail strip), then the card's body as the app draws it
-/// (`CardBody`), less what only the app has (people to pick, a bank app), with no default text
+/// (`RequestCard`), less what only the app has (people to pick, a bank app), with no default text
 /// (`UNNotificationExtensionDefaultContentHidden`).
 /// The whole card scrolls when taller than the expanded viewport so long email drafts and attachments remain fully
 /// readable before Send.
 struct NotificationCardView: View {
-    let decision: Decision?
+    let decision: RequestForOwner?
     /// A draft-ready notification: its title, then every bubble (`fallbackBody`, one per line) dashed, as `DraftBlock`
     /// draws a draft, with no chat strip, picture or "See full chat" row.
     var isDraftReady = false
@@ -41,7 +41,7 @@ struct NotificationCardView: View {
 
     // MARK: Card
 
-    @ViewBuilder private func cardContent(_ decision: Decision) -> some View {
+    @ViewBuilder private func cardContent(_ decision: RequestForOwner) -> some View {
         header(for: decision)
 
         if let question = decision.leadQuestion(beside: decision.title, drawsPeople: false) {
@@ -58,7 +58,7 @@ struct NotificationCardView: View {
         if let draftView = DraftBlock(decision: decision, isBoxed: false) {
             draftView
         }
-        CardBody(decision: decision)
+        RequestCard(decision: decision)
 
         if let deadlineLine = decision.deadlineLine() {
             Text(deadlineLine)
@@ -68,7 +68,7 @@ struct NotificationCardView: View {
         }
     }
 
-    @ViewBuilder private func header(for decision: Decision) -> some View {
+    @ViewBuilder private func header(for decision: RequestForOwner) -> some View {
         let matter = decision.shownMatter
         let lead = matter?.name ?? GlanceCopy.life
         let deadline = decision.deadline.map { DeadlineWords.when($0) }

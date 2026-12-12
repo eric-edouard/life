@@ -12,8 +12,8 @@ import { sourcesOfMatter } from "../../records/matter-event";
 import type { Unit } from "../../records/unit";
 import { backendPrefix } from "../../todo-list/backend";
 import { openTodoItemsOf } from "../../todo-list/todo-items-from-ledger";
-import { readAgentQuestionsForRefs } from "../decisions/agent-questions";
-import { withdrawDeletedDecisions } from "../decisions/decision-ask";
+import { readSubmittedRequestsForRefs } from "../decisions/agent-questions";
+import { withdrawRequestsForDeletedSources } from "../decisions/decision-ask";
 import { readObservationsForRefs } from "../index/memory-reads";
 import { readUnitQuoteDaysIndexed } from "../index/memory-store";
 import { instructionsHolding } from "../ledger/instructions";
@@ -361,7 +361,9 @@ export async function planDeletion(
   const prefix = backendPrefix();
   const layers: DeletionLayers = {
     cards: [
-      ...readAgentQuestionsForRefs(cardRefs, clock(), { withTyped: true }),
+      ...readSubmittedRequestsForRefs(cardRefs, clock(), {
+        includeOwnerComposedMessages: true,
+      }),
     ].map((d) => ({
       id: d.id,
       refs: lifeRefsOf(d.context ?? ""),
@@ -606,7 +608,7 @@ export async function deleteFromMemory(ask: unknown, host: DeletionHostReads) {
       }));
     return {
       deleted: written,
-      withdrawn: withdrawDeletedDecisions(plan.reaches.cards),
+      withdrawn: withdrawRequestsForDeletedSources(plan.reaches.cards),
     };
   });
   // His instructions and thread entries are in no day and no index: deleting only them reads nothing again.

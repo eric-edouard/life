@@ -4,7 +4,7 @@ import type { Descriptor } from "../../sources/shared/contract";
 import type { IntegrationFacts } from "../integrations/integration-health";
 import {
   integrationHealthOf,
-  isIntegrationWorking,
+  isWorkingOrConnecting,
 } from "../integrations/integration-health";
 import type { FactReads } from "../integrations/integrations";
 import { integrationFactsOf } from "../integrations/integrations";
@@ -28,7 +28,7 @@ export const NETWORK_REACH_TABLE =
 /** An integration's facts as a network reach: working or connecting is ok, waiting on him is signed out, else down. */
 export function networkReachOf(f: IntegrationFacts): NetworkReach {
   const h = integrationHealthOf(f);
-  if (isIntegrationWorking(h.state)) {
+  if (isWorkingOrConnecting(h.state)) {
     return { state: "ok" };
   }
   const why = h.why ? { why: h.why } : {};

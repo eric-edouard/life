@@ -1,5 +1,5 @@
 import "./only-in-tests";
-import type { DecisionInputs } from "../memory/decisions/decision-context";
+import type { RequestInputs } from "../memory/decisions/decision-context";
 import type { NameRow } from "../memory/decisions/decision-sentences";
 import { nameGroupsOf } from "../memory/decisions/decision-sentences";
 import { partyOf } from "../memory/identity/party";
@@ -8,7 +8,7 @@ import type { GuessedQueueItem } from "../memory/people/voice-guesses";
 import { guessTestOf, latestInUseOf } from "../memory/refs/ref-kinds";
 import type { Correction } from "../records/correction";
 
-type Input = Partial<Omit<DecisionInputs, "people">> & {
+type Input = Partial<Omit<RequestInputs, "people">> & {
   corrections?: Correction[];
   /** The names Life cannot place (`nameGroupsOf`); each spoke in a unit holding his words unless `hisUnitsOf` says. */
   unresolved?: NameRow[];
@@ -20,7 +20,7 @@ type Input = Partial<Omit<DecisionInputs, "people">> & {
 };
 
 let n = 0;
-export const line = (over: Partial<DecisionInputs["lines"][number]> = {}) => {
+export const line = (over: Partial<RequestInputs["lines"][number]> = {}) => {
   n += 1;
   return {
     about: undefined,
@@ -54,9 +54,9 @@ export const about = (ref: string, over = {}) =>
   line({ subjects: [ref], ...over });
 
 function withoutGroups(
-  lines: DecisionInputs["lines"],
+  lines: RequestInputs["lines"],
   over: Input
-): Omit<DecisionInputs, "nameGroups"> {
+): Omit<RequestInputs, "nameGroups"> {
   const isGuess = guessTestOf(
     over.corrections ?? [],
     latestInUseOf((over.inferred ?? []).map((id) => ({ confidence: 0.7, id })))
@@ -142,9 +142,9 @@ export const stepsOf = (...refs: string[]) =>
   }));
 
 export function inputs(
-  lines: DecisionInputs["lines"],
+  lines: RequestInputs["lines"],
   over: Input = {}
-): DecisionInputs {
+): RequestInputs {
   const base = withoutGroups(lines, over);
   return {
     ...base,

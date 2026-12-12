@@ -153,11 +153,11 @@ test("the phone's reads: read_inbox, read_matters, read_matter, read_registered_
     ...over,
   });
   const spies = [
-    // Every kind of check, as Life's own builders make them over made-up records (`decisionsOf`), never by hand.
+    // Every kind of check, as Life's own builders make them over made-up records (`requestsForOwnerOf`), never by hand.
     spyOn(checks, "decisionsAndKeyNow").mockImplementation(async () => ({
-      // As the inbox shows them (`inboxDecisionsOf`: push ids, urgency), under a made-up key.
-      checks: checks.inboxDecisionsOf(
-        checks.decisionsOf(madeUpInbox).map((c) =>
+      // As the inbox shows them (`inboxRequestsForOwnerOf`: push ids, urgency), under a made-up key.
+      checks: checks.inboxRequestsForOwnerOf(
+        checks.requestsForOwnerOf(madeUpInbox).map((c) =>
           // Kit's guess, as its newest WhatsApp chat shows it (`networkIdentityOf` over a made-up chat-day).
           withNetworkIdentity(c, kitOnWhatsapp, {
             nameOf: () => "Dana",

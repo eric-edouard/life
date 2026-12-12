@@ -8,9 +8,9 @@ import {
   assignmentOf,
   assignmentOfDecision,
   decisionOwnersOf,
-  handOutsSince,
   heldByAgents,
   openAssignments,
+  readAutomaticAssignmentsSince,
   readDesk,
   reportLinesSince,
   standingAgents,
@@ -28,7 +28,7 @@ import { readDirectoryChangesSince } from "../../memory/identity/read-truth";
 import { isHeldOf } from "../../memory/matters/held-matters";
 import {
   agentForMatterOf,
-  readHandOutMatters,
+  readMattersForAutomaticAssignment,
 } from "../../memory/matters/matter-list";
 import { matterFinderOf } from "../../memory/matters/matter-steps";
 import type { MatterView } from "../../memory/matters/matters";
@@ -49,7 +49,7 @@ import { readLiveUnits } from "../../memory/units/read-units";
 import { sourceOf } from "../../memory/units/sources";
 import type { EventFilter } from "../../records/registered-agent";
 import { hasMessageKeys } from "../../records/registered-agent";
-import { openDecisionsNow } from "../cards/inbox";
+import { readOpenRequests } from "../cards/inbox";
 import { matterRowsNowOf } from "../matters/matter-rows";
 import type { Health } from "./agent-health";
 import { deskHealthOf, STANDING_ROLES } from "./agent-health";
@@ -467,7 +467,7 @@ export function tokenRowsOf(
 
 /**
  * The nightly report's Agents section: one row per registered agent, then the report lines posted since `since` (the
- * last report), each with its day, then the hand-outs (`handOutRowsOf`), the tokens of the agents' turns since then
+ * last report), each with its day, then the hand-outs (`automaticAssignmentReportRowsOf`), the tokens of the agents' turns since then
  * (`tokenRowsOf`), and the desk health rows (`healthRowsOf`: oddities, agent coverage, the number of matters that need
  * him, with last night's). Off: none; unreadable: one row saying so. The matter book and the records are read once
  * for all of them; `needsYou` is the number, for the night's `run.end` (undefined while the desk is not readable).
@@ -560,7 +560,7 @@ async function readHealth(
   r: RegisteredAgents,
   lastNeedsYou?: number
 ) {
-  const { facts, matters } = await readHandOutMatters(
+  const { facts, matters } = await readMattersForAutomaticAssignment(
     async () => ({ book: [...read.book], records: read.records }),
     people
   );
@@ -576,7 +576,7 @@ async function readHealth(
       nextStep: nextStepNow(v, facts.decisions),
       status: v.status,
     })),
-    await openDecisionsNow()
+    await readOpenRequests()
   ).filter((row) => row.needsYou).length;
   return {
     needsYou,
@@ -598,7 +598,7 @@ async function readHealth(
 }
 
 /** The hand-outs since the last report as rows, by assignment: how many started and how many have an answered card, then each that never began, or closed having never asked a card (`everAsked`: a card withdrawn at its end still counts, unlike the door's `hasAsked`), by its matter's name. Pure; every row; none when nothing was handed out. */
-export function handOutRowsOf(
+export function automaticAssignmentReportRowsOf(
   handOuts: readonly Pick<
     AssignmentRow,
     "closed_at" | "id" | "why_not_started"
@@ -641,7 +641,7 @@ function readDeskRows(
 ) {
   const read = readDesk((db) => {
     const turns = tokensSince(db, since);
-    const handed = handOutsSince(db, since);
+    const handed = readAutomaticAssignmentsSince(db, since);
     return {
       // Each card by the assignment that asked it (`assignmentOfDecision`).
       cards: all.flatMap((d) => {
@@ -677,7 +677,7 @@ function readDeskRows(
     everAsked: new Set(owned.map((d) => d.assignment)),
   };
   return [
-    ...handOutRowsOf(read.value.handed, cards, matterOf),
+    ...automaticAssignmentReportRowsOf(read.value.handed, cards, matterOf),
     ...tokenRowsOf(read.value.turns, matterOf),
   ];
 }

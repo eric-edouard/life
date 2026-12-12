@@ -19,7 +19,11 @@ import {
 import { MatterId } from "../../wire/matter-id";
 import type { MatterBatchItem } from "./matter-candidates";
 import { isOwedByHim } from "./matter-due";
-import { isActiveMatter, isOpenMatter, stepOfRef } from "./matter-events";
+import {
+  isEligibleForMatterReview,
+  isOpenMatter,
+  stepOfRef,
+} from "./matter-events";
 import type { ObserverReaders } from "./matter-observer-readers";
 import type { ObserverReadResult } from "./matter-reread";
 import {
@@ -289,14 +293,14 @@ function checkReopen(
   sources: readonly RawRef[]
 ) {
   if (a.action === "open") {
-    return existing && !isActiveMatter(existing)
+    return existing && !isEligibleForMatterReview(existing)
       ? reject("reopen_guard", existing.id)
       : undefined;
   }
   if (a.action !== "reopen" || !existing) {
     return;
   }
-  if (isActiveMatter(existing)) {
+  if (isEligibleForMatterReview(existing)) {
     return reject("already_open", existing.id);
   }
   const closedAt = Date.parse(existing.closed?.at ?? existing.lastEventAt);

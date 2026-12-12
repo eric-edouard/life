@@ -27,7 +27,7 @@ import {
   runnableAgentOf,
   runtimeFor,
   startBlockOf,
-  switchRuntime,
+  switchAgentRuntime,
 } from "../runtimes/runtime-fallback";
 import type { Desk } from "../store/desk-writes";
 import { openDesk } from "../store/desk-writes";
@@ -403,7 +403,7 @@ test("old-move-not-fallback: a switch at his word is never told as a trip home; 
     "insert into session (agent_id, runtime, ref, link, started_at) values (?, 'claude', 'ses_claude', '', ?)",
     [id, clock().toISOString()]
   );
-  d.db.transaction(() => switchRuntime(d.db, id, "pi", null))();
+  d.db.transaction(() => switchAgentRuntime(d.db, id, "pi", null))();
   const moved = agentOf(d.db, id);
   const s = currentAssignmentOf(d.db, id);
   if (!(moved && s)) {

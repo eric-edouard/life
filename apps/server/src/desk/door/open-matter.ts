@@ -13,7 +13,7 @@ import {
   askLifeRefOf,
   hisWordsIn,
 } from "../main-session/main-session-turn-state";
-import { readToldAsk } from "../main-session/spoken-and-told-ask-intake";
+import { readForwardedOwnerAsk } from "../main-session/spoken-and-told-ask-intake";
 import type { Desk } from "../store/desk-writes";
 import { doorCapabilitiesOf } from "./door-tool";
 
@@ -61,7 +61,7 @@ function verifiedAskOf(
   if (!o.ask) {
     throw notDone("name `ask`, the `ask.told` event id holding his words.");
   }
-  const { at, entry, words } = readToldAsk(desk, s, o.ask);
+  const { at, entry, words } = readForwardedOwnerAsk(desk, s, o.ask);
   if (
     entry !== undefined &&
     !shownEntryOf(desk.db, entry)?.words?.includes(words)

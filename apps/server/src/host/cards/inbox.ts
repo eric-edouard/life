@@ -15,11 +15,17 @@ import { NO_LONGER_OPEN } from "../../memory/decisions/answer-decision";
 import {
   byAsked,
   decisionsAndKeyNow,
-  decisionsNow,
-  decisionsOnMatterOf,
+  readRequestsForOwner,
+  requestsOnMatterOf,
 } from "../../memory/decisions/decisions";
-import type { Decision, HeldRead } from "../../memory/decisions/life-decisions";
-import { inboxOf, isInboxDecision } from "../../memory/reads/opening-part";
+import type {
+  HeldRead,
+  RequestForOwner,
+} from "../../memory/decisions/life-decisions";
+import {
+  inboxOf,
+  isInboxRequestForOwner,
+} from "../../memory/reads/opening-part";
 import { readObservationSource } from "../../memory/reads/read-appointments";
 import { withPayeeAccountsOf } from "../../memory/reads/your-move";
 import { askDeepLinkOf } from "../../memory/refs/refs";
@@ -27,10 +33,10 @@ import { readEventZone, zoneNow } from "../../memory/time/zone-store";
 import { readMessageById } from "../../memory/units/message-by-id";
 import { readFiles, showFiles } from "../../memory/units/read-files";
 import { monthBudgetOf } from "../outputs/spending";
-import { withDecisionChatFiles } from "./decision-chat-files";
+import { withRequestChatFiles } from "./decision-chat-files";
 
 // The open checks as every reader sees them (the connector, the app's answers, pushes, the nightly report, the status, the CLI):
-// `decisionsNow` over what registered agents hold, read from the desk's store, which memory cannot read: a cheap stamp for
+// `readRequestsForOwner` over what registered agents hold, read from the desk's store, which memory cannot read: a cheap stamp for
 // its key, the facts only when the list is read again; and his complaints the caretaker holds (a few rows, in its key),
 // shown with the caretaker's open card among the decisions the list is read from.
 
@@ -88,20 +94,21 @@ function readHeld(): HeldRead | null {
   };
 }
 
-/** Every open check now (`decisionsNow`), of every kind: his inbox, in its order (`inboxOrderOf`). The status's `left` counts them; the badge, what blocks (`nowCountOf`). */
-export const openDecisionsNow = () => decisionsNow(readHeld(), monthBudgetOf());
+/** Every open check now (`readRequestsForOwner`), of every kind: his inbox, in its order (`inboxOrderOf`). The status's `left` counts them; the badge, what blocks (`nowCountOf`). */
+export const readOpenRequests = () =>
+  readRequestsForOwner(readHeld(), monthBudgetOf());
 
-/** His inbox now: the open checks it shows (`isInboxDecision`: an ending check shows on its matter's page only). The badge, pushes, the status's `left`, the nightly and his phone's inbox read it. */
-export const inboxDecisionsNow = async () =>
-  (await openDecisionsNow()).filter(isInboxDecision);
+/** His inbox now: the open checks it shows (`isInboxRequestForOwner`: an ending check shows on its matter's page only). The badge, pushes, the status's `left`, the nightly and his phone's inbox read it. */
+export const readInboxRequestsForOwner = async () =>
+  (await readOpenRequests()).filter(isInboxRequestForOwner);
 
 /** Every open check now with the key it was read from (`decisionsAndKeyNow`): for the connector's versioned reads. */
-export const openDecisionsAndKeyNow = () =>
+export const readOpenRequestsAndKey = () =>
   decisionsAndKeyNow(readHeld(), monthBudgetOf());
 
 /** The open decision `ref`; throws when none is open. */
-export async function openDecisionOf(ref: string) {
-  const decision = (await openDecisionsNow()).find((c) => c.ref === ref);
+export async function readOpenRequestForOwner(ref: string) {
+  const decision = (await readOpenRequests()).find((c) => c.ref === ref);
   if (!decision) {
     throw new Error(NO_LONGER_OPEN);
   }
@@ -109,12 +116,14 @@ export async function openDecisionOf(ref: string) {
 }
 
 /** Where a clip or quoted message was recorded. Only the read copy is enriched; the draft he approves stays as stamped. */
-export function checkWithEventZones<C extends Partial<Decision>>(c: C): C {
+export function checkWithEventZones<C extends Partial<RequestForOwner>>(
+  c: C
+): C {
   const stamped = <T extends { at: string | null }>(value: T) => {
     const timeZone = readEventZone(value.at);
     return timeZone ? { ...value, timeZone } : value;
   };
-  const draftOf = (draft: NonNullable<Decision["draft"]>) =>
+  const draftOf = (draft: NonNullable<RequestForOwner["draft"]>) =>
     draft.recent ? { ...draft, recent: draft.recent.map(stamped) } : draft;
   return {
     ...c,
@@ -136,8 +145,8 @@ export const unchangedOf = (version: string) => ({
 });
 
 /** Attaches each connector decision card's `deepLink` (`life://open?kind=decision&ref=…`), never on `read_thread`. */
-const withDecisionDeepLink = <C extends Partial<Decision>>(c: C) => {
-  const shown = withDecisionChatFiles(c);
+const withRequestDeepLink = <C extends Partial<RequestForOwner>>(c: C) => {
+  const shown = withRequestChatFiles(c);
   return shown.ref ? { ...shown, deepLink: askDeepLinkOf(shown.ref) } : shown;
 };
 
@@ -151,8 +160,8 @@ export async function readInbox(
   limit: number,
   o: { after?: string; his?: boolean; ifNot?: string; pushId?: string } = {}
 ) {
-  const shown = (await openDecisionsAndKeyNow()).checks
-    .filter(isInboxDecision)
+  const shown = (await readOpenRequestsAndKey()).checks
+    .filter(isInboxRequestForOwner)
     .map(checkWithEventZones);
   const from = o.after ? shown.findIndex((c) => c.ref === o.after) + 1 : 0;
   if (from === 0 && o.after) {
@@ -173,7 +182,7 @@ export async function readInbox(
     ? shown.filter((c) => c.pushId === o.pushId)
     : shown.slice(from, from + limit);
   return {
-    decisions: hisDecisionsOf(page, o.his).map(withDecisionDeepLink),
+    decisions: requestsForReaderOf(page, o.his).map(withRequestDeepLink),
     ...counts,
     version,
   };
@@ -190,7 +199,7 @@ function readStepSourceText(step: string) {
 }
 
 /** Checks as a reader sees them; `his` (his own app's read: `read_inbox`, `read_matter` on his token) adds the payee's IBAN to his payment cards (`withPayeeAccountsOf`). */
-export const hisDecisionsOf = <
+export const requestsForReaderOf = <
   C extends Parameters<typeof withPayeeAccountsOf>[0][number],
 >(
   decisions: readonly C[],
@@ -198,7 +207,14 @@ export const hisDecisionsOf = <
 ) => (his ? withPayeeAccountsOf(decisions, readStepSourceText) : decisions);
 
 /** A matter's open asks as shown to this reader, oldest first. */
-export const matterDecisionsOf = (open: Decision[], id: string, his: boolean) =>
-  hisDecisionsOf(decisionsOnMatterOf(open, id).map(checkWithEventZones), his)
-    .map(withDecisionDeepLink)
+export const matterRequestsForOwnerOf = (
+  open: RequestForOwner[],
+  id: string,
+  his: boolean
+) =>
+  requestsForReaderOf(
+    requestsOnMatterOf(open, id).map(checkWithEventZones),
+    his
+  )
+    .map(withRequestDeepLink)
     .toSorted(byAsked);

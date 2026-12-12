@@ -3,7 +3,7 @@ import Wire
 
 /// `read_inbox`: every open ask, what blocks first then most urgent, with the counts the badge and the tabs show.
 public struct Inbox: Decodable, Sendable, Equatable {
-    public let decisions: [Decision]
+    public let decisions: [RequestForOwner]
     public let counts: [String: Int]
     public let total: Int
     public let deadlinesToday: Int

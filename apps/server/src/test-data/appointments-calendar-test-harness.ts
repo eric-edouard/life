@@ -16,7 +16,7 @@ import {
 } from "../memory/store/memory-paths";
 import type { Appointment } from "../records/appointment";
 import { Observation } from "../records/observation";
-import type { ReadReply } from "../records/read-reply";
+import type { ModelAnalysisResult } from "../records/read-reply";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as sourceCalendar from "../sources/calendar/google-calendar-events";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
@@ -135,7 +135,7 @@ export const agreed = (
       schemaVersion: 1,
       starts: [0],
       unit: "unit_0000000000aa",
-    } as ReadReply,
+    } as ModelAnalysisResult,
     at
   );
 export const writeNightAppointments = (list: Appointment[]) =>

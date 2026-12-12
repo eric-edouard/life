@@ -101,7 +101,7 @@ His decision: exactly as shown, on his answer to its outgoing option, into the o
 - What a chat takes comes from its bridge's room features (`com.beeper.room_features`), never a table of Life's or a
   branch on a network's name; checked when asked and again before the send.
 - It sends only on his pick of that option alone through `answer_decision` with his app's token (never a paired agent, a
-  session's command or the desk), by `answerAgentQuestion` alone. Never on silence, never with his words added, never
+  session's command or the desk), by `answerSubmittedRequest` alone. Never on silence, never with his words added, never
   retried: `not sent:` opens the card again for his new answer; `may have gone:` stays answered.
 - Draft bubbles go one by one, 1 s apart, the chat checked again (its archive freshened first) before each after the
   first (`sendBubbles`, `memory/decisions/draft-send-parts.ts`); each bubble its own send id. Stopped after some went, the card
@@ -122,7 +122,7 @@ His decision: exactly as shown, on his answer to its outgoing option, into the o
 - One draft per card: a batch card is not built (`docs/glossary.md`, "batch send"); a draft may be several bubbles into
   its one chat.
 - One open draft per chat (`memory/decisions/draft-contest.ts`, `docs/tasks.md`). No agent withdraws another's
-  card (his own word does: his app, or the main session on his ask, `withdrawDecision`); a send his answer started holds its chat until it ends.
+  card (his own word does: his app, or the main session on his ask, `withdrawRequestForOwner`); a send his answer started holds its chat until it ends.
 - Agents hold no send tool, and the send guard refuses their own sends (`desk/runtimes/send-guard.ts`). A session in his own app
   sends only this way too: it asks the card as `owner` and answers it once he approved the exact text in that chat,
   never by typing in another app.

@@ -18,7 +18,7 @@ public enum NotifiedDraft: Sendable, Equatable {
     /// A suggestion push's read: its chat, the kept suggestion in the composer while its bubbles are the ones shown
     /// (none otherwise, or when Life made none); gone, its chat with "That draft was already handled"; nil when the
     /// read names no chat.
-    public static func of(_ read: QuickSuggestions, kept: DraftReadyNotification.Kept?) -> NotifiedDraft? {
+    public static func of(_ read: QuickSuggestions, kept: DraftReadyNotification.Kept?) -> Self? {
         guard let chat = read.chat else { return nil }
         if read.state == .gone {
             return .chat(.chat(chat.ref), name: chat.name, composer: nil, notice: DraftReadyNotification.handled)
@@ -33,7 +33,7 @@ public enum NotifiedDraft: Sendable, Equatable {
 
     /// A card read by its push: its chat's page when it is a chat draft (the page draws the draft and its options),
     /// else the card.
-    public static func of(_ decision: Decision) -> NotifiedDraft {
+    public static func of(_ decision: RequestForOwner) -> Self {
         guard let draft = decision.draft, !draft.isMail, let source = draft.channel,
             let key = decision.networkIdentity?.chat
         else { return .card }

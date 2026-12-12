@@ -72,7 +72,7 @@
   {
     "rule": "ts-no-duplicate-card-state-union",
     "bad": "type LocalState = \"answered\" | \"open\" | \"waiting\";",
-    "good": "type LocalState = AgentQuestionState;",
+    "good": "type LocalState = SubmittedRequestState;",
     "path": "apps/server/src/memory/decisions/fixture.ts",
     "message": "Use the canonical card state type"
   },
@@ -116,8 +116,8 @@
     "rule": "ts-canonical-card-state-owner",
     "plugin": "ts-no-duplicate-card-state-union",
     "path": "apps/server/src/memory/decisions/agent-question-lines.ts",
-    "bad": "export type AgentQuestionState = \"answered\" | \"open\" | \"waiting\";",
-    "good": "export type AgentQuestionState = \"answered\" | \"open\" | \"waiting\";",
+    "bad": "export type SubmittedRequestState = \"answered\" | \"open\" | \"waiting\";",
+    "good": "export type SubmittedRequestState = \"answered\" | \"open\" | \"waiting\";",
     "message": null
   },
   {

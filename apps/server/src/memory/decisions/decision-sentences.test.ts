@@ -19,7 +19,7 @@ import * as words from "../units/unit-lines";
 import * as unitWords from "../units/unit-words";
 import type { NameRow } from "./decision-sentences";
 import { nameGroupsOf, readNameContexts } from "./decision-sentences";
-import { decisionsOf } from "./decisions";
+import { requestsForOwnerOf } from "./decisions";
 
 const people = {
   nameOf: (r: string) => r.replace("unknown:", ""),
@@ -200,7 +200,7 @@ test("a name's card shows a line that holds the name, never the newest line when
     unresolved: rows,
   });
   // Without the unit read: the quote of the newest line that holds the name, not the newest line.
-  const [plain] = decisionsOf(base);
+  const [plain] = requestsForOwnerOf(base);
   expect(plain).toMatchObject({
     context: expect.stringContaining("> Bastien said he comes Thursday\n"),
     question: 'Who is "Bastien / bastien"?',
@@ -217,7 +217,7 @@ test("a name's card shows a line that holds the name, never the newest line when
     until: null,
     words: [[0, 300, 7]],
   };
-  const [read] = decisionsOf({
+  const [read] = requestsForOwnerOf({
     ...base,
     nameContexts: new Map([
       [

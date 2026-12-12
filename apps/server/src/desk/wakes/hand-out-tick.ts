@@ -2,9 +2,9 @@ import { clock, MIN } from "../../core/clock";
 import { log } from "../../core/log";
 import { lastActiveWorkerOnMatter } from "../../desk-reads/agent-reads";
 import {
-  handedOutActive,
   heldByAgents,
   readCursor,
+  readOpenAutomaticAssignmentsForActiveAgents,
   standingAgents,
 } from "../../desk-reads/desk-read";
 import { leasedAssignmentOf } from "../../desk-reads/matter-wake-reads";
@@ -14,12 +14,12 @@ import { intentionsNow } from "../../memory/ledger/instructions";
 import { isHeldOf } from "../../memory/matters/held-matters";
 import { readMergedInto } from "../../memory/matters/matter-index-reads";
 import type {
-  HandOutFacts,
-  HandOutMatter,
+  AutomaticAssignmentCandidate,
+  AutomaticAssignmentFacts,
 } from "../../memory/matters/matter-list";
 import {
   agentForMatterOf,
-  readHandOutMatters,
+  readMattersForAutomaticAssignment,
 } from "../../memory/matters/matter-list";
 import { closeAssignment } from "../agent-turns/recover-agent-turns";
 import { openAssignment } from "../assignments/assignment-writes";
@@ -27,24 +27,24 @@ import { askedAssignmentsOf } from "../decisions/decision-asks";
 import type { Desk } from "../store/desk-writes";
 import { saveCursor } from "../store/desk-writes";
 import {
-  handOutOf,
-  isDecisionOverdue,
-  isWorkingOf,
-  NO_DECISION_OUTCOME,
-  WORKING_AT_ONCE,
+  isAutomaticAssignmentWorking,
+  isFirstRequestOrWaitOverdue,
+  MAX_CONCURRENT_AUTOMATIC_ASSIGNMENTS,
+  NO_REQUEST_OR_WAIT_OUTCOME,
+  nextMatterAssignmentsOf,
 } from "./hand-out";
 
 // The hand-out's step of the desk's tick (`hand-out.ts` decides): a look at most every `LOOK_EVERY`, opening as many
-// assignments as `WORKING_AT_ONCE` leaves room for, each gate cheaper than the next, so a look with no room reads no
+// assignments as `MAX_CONCURRENT_AUTOMATIC_ASSIGNMENTS` leaves room for, each gate cheaper than the next, so a look with no room reads no
 // matter book. It starts no agent: it gives each matter to the worker that takes it (`agentForMatterOf`).
 
 const CURSOR = "hand_out";
 const LOOK_EVERY = 10 * MIN;
 
-/** What the pick reads: his ranking of running matters and the facts of the gates (`handOutGateOf`) but the hold and the agent that takes it, which are the desk's. */
+/** What the pick reads: his ranking of running matters and the facts of the gates (`automaticAssignmentBlockOf`) but the hold and the agent that takes it, which are the desk's. */
 interface HandOutBook {
-  facts: Omit<HandOutFacts, "agentFor" | "isHeld">;
-  matters: readonly HandOutMatter[];
+  facts: Omit<AutomaticAssignmentFacts, "agentFor" | "isHeld">;
+  matters: readonly AutomaticAssignmentCandidate[];
 }
 
 /** Each assignment ever anchored on a standing intention (an instruction's id), and whether it is open. */
@@ -93,10 +93,10 @@ export async function openIntentions(desk: Desk) {
   }
 }
 
-/** Gives the top matters that qualify to the agents that take them, while fewer than `WORKING_AT_ONCE` of its own are at work (`isWorkingOf`) and the month's amount is not passed: assignments the desk opened. Returns their ids. */
-export async function handOutNext(
+/** Gives the top matters that qualify to the agents that take them, while fewer than `MAX_CONCURRENT_AUTOMATIC_ASSIGNMENTS` of its own are at work (`isAutomaticAssignmentWorking`) and the month's amount is not passed: assignments the desk opened. Returns their ids. */
+export async function assignNextMatters(
   desk: Desk,
-  read: () => Promise<HandOutBook> = readHandOutMatters
+  read: () => Promise<HandOutBook> = readMattersForAutomaticAssignment
 ) {
   const { db } = desk;
   // Past the month's amount, Life starts no new work by itself (`monthBudgetOf`).
@@ -108,10 +108,13 @@ export async function handOutNext(
     return [];
   }
   saveCursor(db, CURSOR, clock().toISOString());
-  const handed = handedOutActive(db);
+  const handed = readOpenAutomaticAssignmentsForActiveAgents(db);
   const asked = askedAssignmentsOf(db, handed);
-  const working = handed.filter((s) => isWorkingOf(s, asked.has(s.id))).length;
-  const standing = WORKING_AT_ONCE > working ? standingAgents(db) : [];
+  const working = handed.filter((s) =>
+    isAutomaticAssignmentWorking(s, asked.has(s.id))
+  ).length;
+  const standing =
+    MAX_CONCURRENT_AUTOMATIC_ASSIGNMENTS > working ? standingAgents(db) : [];
   if (standing.length === 0) {
     return [];
   }
@@ -121,10 +124,10 @@ export async function handOutNext(
   );
   const isHeld = isHeldOf(heldByAgents(db));
   const matterNow = readMergedInto();
-  return handOutOf({
+  return nextMatterAssignmentsOf({
     facts: { ...facts, agentFor, isHeld },
     matters,
-    room: WORKING_AT_ONCE - working,
+    room: MAX_CONCURRENT_AUTOMATIC_ASSIGNMENTS - working,
   }).flatMap((matter) => {
     const agent = agentFor(matter);
     if (!agent || leasedAssignmentOf(db, matter.id, matterNow)) {
@@ -140,18 +143,18 @@ export async function handOutNext(
 }
 
 /**
- * Closes each assignment the desk opened that neither asked a card nor waits `DECISION_WITHIN_MS` after its first turn's
- * beginning (`isDecisionOverdue`), by `closeAssignment`: its matter stays held until it has a newer step (`isHeldOf`), so no try of
+ * Closes each assignment the desk opened that neither asked a card nor waits `FIRST_REQUEST_OR_WAIT_DEADLINE_MS` after its first turn's
+ * beginning (`isFirstRequestOrWaitOverdue`), by `closeAssignment`: its matter stays held until it has a newer step (`isHeldOf`), so no try of
  * its own is counted.
  */
-export async function endAgentsWithoutDecision(desk: Desk) {
+export async function closeOverdueAutomaticAssignments(desk: Desk) {
   const now = clock().getTime();
-  const handed = handedOutActive(desk.db);
+  const handed = readOpenAutomaticAssignmentsForActiveAgents(desk.db);
   const asked = askedAssignmentsOf(desk.db, handed);
   for (const s of handed) {
-    if (isDecisionOverdue(s, asked.has(s.id), now)) {
+    if (isFirstRequestOrWaitOverdue(s, asked.has(s.id), now)) {
       // biome-ignore lint/performance/noAwaitInLoops: one card withdrawn at a time
-      await closeAssignment(desk, s.id, NO_DECISION_OUTCOME);
+      await closeAssignment(desk, s.id, NO_REQUEST_OR_WAIT_OUTCOME);
     }
   }
 }

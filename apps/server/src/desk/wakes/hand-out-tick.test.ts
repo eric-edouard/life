@@ -18,8 +18,8 @@ import { agentQuestionsNow } from "../../memory/decisions/agent-questions";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as checks from "../../memory/decisions/decisions";
 import {
-  handOutGateOf,
-  readHandOutMatters,
+  automaticAssignmentBlockOf,
+  readMattersForAutomaticAssignment,
 } from "../../memory/matters/matter-list";
 import { appendMatterEvent } from "../../memory/matters/matter-writer";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
@@ -51,8 +51,14 @@ import {
   endAgentsOnOverMatters,
   MATTER_DONE_OUTCOME,
 } from "./close-over-matter-assignments";
-import { NO_DECISION_OUTCOME, WORKING_AT_ONCE } from "./hand-out";
-import { endAgentsWithoutDecision, handOutNext } from "./hand-out-tick";
+import {
+  MAX_CONCURRENT_AUTOMATIC_ASSIGNMENTS,
+  NO_REQUEST_OR_WAIT_OUTCOME,
+} from "./hand-out";
+import {
+  assignNextMatters,
+  closeOverdueAutomaticAssignments,
+} from "./hand-out-tick";
 import { wakeDue } from "./wake-due";
 
 // The hand-out's step of the tick, over a fake runtime and a made-up book of matters.
@@ -67,7 +73,7 @@ beforeEach(() => {
   });
   hidden = new Set();
   // His inbox, made up: the open decisions it shows, as the desk asked them.
-  inbox = spyOn(checks, "decisionsNow").mockImplementation(async () =>
+  inbox = spyOn(checks, "readRequestsForOwner").mockImplementation(async () =>
     agentQuestionsNow()
       .filter((d) => d.state === "open" && !hidden.has(d.id))
       .map(
@@ -157,7 +163,7 @@ const countOf = (desk: ReturnType<typeof deskOf>, table: string) =>
 test("a look gives the top matters to the agent that takes them, as assignments the desk opened, and none again within 10 minutes", async () => {
   const desk = deskOf();
   const { read, reads } = book();
-  const ids = await handOutNext(desk, read);
+  const ids = await assignNextMatters(desk, read);
   expect(handedOf(desk)).toEqual(ids.map((id) => ({ agent_id: worker, id })));
   expect(ids.map((id) => byId(desk, id).matter_id)).toEqual(["mat_a", "mat_b"]);
   expect(
@@ -173,33 +179,33 @@ test("a look gives the top matters to the agent that takes them, as assignments 
     { agent_id: worker, lease: "idle" },
   ]);
   setSystemTime(new Date(clock().getTime() + 9 * MIN));
-  expect(await handOutNext(desk, read)).toEqual([]);
+  expect(await assignNextMatters(desk, read)).toEqual([]);
   expect(reads.n).toBe(1);
 });
 
 // Regression (the agents and matters plan, PR 3): the hand-out only assigns. And the work in flight is its one bound
-// (his yes of 3 Dec 2026: no pace of cards or of his day): `WORKING_AT_ONCE` at work, a look with no room reads no book.
-test("ten matters: a look opens WORKING_AT_ONCE, no agent row and no session; a full look reads nothing; a card frees a slot", async () => {
+// (his yes of 3 Dec 2026: no pace of cards or of his day): `MAX_CONCURRENT_AUTOMATIC_ASSIGNMENTS` at work, a look with no room reads no book.
+test("ten matters: a look opens MAX_CONCURRENT_AUTOMATIC_ASSIGNMENTS, no agent row and no session; a full look reads nothing; a card frees a slot", async () => {
   const desk = deskOf();
   const agents = countOf(desk, "agent");
   MATTERS = Array.from({ length: 10 }, (_, i) => matterOf(`mat_${i}`));
   try {
     const { read, reads } = book();
-    const first = await handOutNext(desk, read);
-    expect(first).toHaveLength(WORKING_AT_ONCE);
+    const first = await assignNextMatters(desk, read);
+    expect(first).toHaveLength(MAX_CONCURRENT_AUTOMATIC_ASSIGNMENTS);
     expect(countOf(desk, "agent")).toBe(agents);
     expect(countOf(desk, "session")).toBe(0);
     setSystemTime(new Date(clock().getTime() + 11 * MIN));
-    expect(await handOutNext(desk, read)).toEqual([]);
+    expect(await assignNextMatters(desk, read)).toEqual([]);
     expect(reads.n).toBe(1);
     // A card asked: that one is done working, so the next look takes one more, however many cards wait for him.
     await ask(desk, first[0] ?? "");
     setSystemTime(new Date(clock().getTime() + 11 * MIN));
-    expect(await handOutNext(desk, read)).toHaveLength(1);
+    expect(await assignNextMatters(desk, read)).toHaveLength(1);
   } finally {
     MATTERS = [matterOf("mat_a"), matterOf("mat_b")];
   }
-  expect(handedOf(desk)).toHaveLength(WORKING_AT_ONCE + 1);
+  expect(handedOf(desk)).toHaveLength(MAX_CONCURRENT_AUTOMATIC_ASSIGNMENTS + 1);
 });
 
 test("with no agent that takes matters nothing is handed out, no book is read, and the look still counts", async () => {
@@ -208,15 +214,15 @@ test("with no agent that takes matters nothing is handed out, no book is read, a
     worker,
   ]);
   const { read, reads } = book();
-  expect(await handOutNext(desk, read)).toEqual([]);
+  expect(await assignNextMatters(desk, read)).toEqual([]);
   expect(reads.n).toBe(0);
   seeding(desk.db).run("update agent set status = 'active' where id = ?", [
     worker,
   ]);
   setSystemTime(new Date(clock().getTime() + 9 * MIN));
-  expect(await handOutNext(desk, read)).toEqual([]);
+  expect(await assignNextMatters(desk, read)).toEqual([]);
   setSystemTime(new Date(clock().getTime() + 2 * MIN));
-  expect(await handOutNext(desk, read)).toHaveLength(2);
+  expect(await assignNextMatters(desk, read)).toHaveLength(2);
 });
 
 /** The made-up matters as the book holds them. */
@@ -245,16 +251,16 @@ const ask = (desk: ReturnType<typeof deskOf>, id: string) =>
 // matter, unchanged, was handed out again and he was asked the same thing twice.
 test("a matter whose hand-out ended is not handed out again a week later without a new step, and is after one", async () => {
   const desk = deskOf();
-  const [first = ""] = await handOutNext(desk, book().read);
+  const [first = ""] = await assignNextMatters(desk, book().read);
   await endAssignment(desk, byId(desk, first), "nothing left for me");
   expect(agentOf(desk.db, worker)?.status).toBe("active");
   MATTERS = [matterOf("mat_a")];
   try {
     setSystemTime(new Date(clock().getTime() + 8 * DAY));
-    expect(await handOutNext(desk, book().read)).toEqual([]);
+    expect(await assignNextMatters(desk, book().read)).toEqual([]);
     MATTERS = [matterOf("mat_a", clock().toISOString())];
     setSystemTime(new Date(clock().getTime() + 11 * MIN));
-    expect(await handOutNext(desk, book().read)).toHaveLength(1);
+    expect(await assignNextMatters(desk, book().read)).toHaveLength(1);
   } finally {
     MATTERS = [matterOf("mat_a"), matterOf("mat_b")];
   }
@@ -262,7 +268,7 @@ test("a matter whose hand-out ended is not handed out again a week later without
 
 test("a handed-out agent's packet says Life handed it the matter, a plain agent's that he gave it; neither asks a plan card", async () => {
   const desk = deskOf();
-  const [handed] = await handOutNext(desk, book().read);
+  const [handed] = await assignNextMatters(desk, book().read);
   const plain = register(desk, {
     brief: "Test brief",
     runtime: "claude",
@@ -282,14 +288,14 @@ test("a handed-out agent's packet says Life handed it the matter, a plain agent'
   expect(byId(desk, handed ?? "").opened_by).toBe("desk");
 });
 
-/** The matters the hand-out may start an agent on (no gate, no hold: `handOutGateOf`), as the real read gives them. */
+/** The matters the hand-out may start an agent on (no gate, no hold: `automaticAssignmentBlockOf`), as the real read gives them. */
 const readToDo = async () => {
-  const { facts, matters } = await readHandOutMatters();
+  const { facts, matters } = await readMattersForAutomaticAssignment();
   return {
     facts,
     matters: matters.filter(
       (m) =>
-        handOutGateOf(m, {
+        automaticAssignmentBlockOf(m, {
           ...facts,
           agentFor: () => "agt_000000000001",
           isHeld: () => undefined,
@@ -325,7 +331,7 @@ test("Done on an `ends: matter` card closes the matter: off the matters to do; i
     { id: matterId, steps: [step] },
     async () => {
       expect((await readToDo()).matters.map((m) => m.id)).toEqual([matterId]);
-      const [handed = ""] = await handOutNext(desk, readToDo);
+      const [handed = ""] = await assignNextMatters(desk, readToDo);
       await wakeDue(desk);
       // The desk reads his answers from here on.
       pollAnswers(desk);
@@ -537,7 +543,7 @@ const begin = async (desk: ReturnType<typeof deskOf>, id: string) => {
 test("a card asked in time keeps the assignment; none at 2 hours closes it with its outcome and stops its run; the agent stays", async () => {
   const t = setup();
   const desk = deskOf(t);
-  const [first = "", second = ""] = await handOutNext(desk, book().read);
+  const [first = "", second = ""] = await assignNextMatters(desk, book().read);
   const asked = await begin(desk, first);
   await ask(desk, asked);
   // Its turn ends with a wait set (none set, it would be reminded): the agent takes one turn at a time.
@@ -551,9 +557,9 @@ test("a card asked in time keeps the assignment; none at 2 hours closes it with 
   // Its first turn began on the agent's session.
   expect(countOf(desk, `turn where assignment_id = '${silent}'`)).toBe(1);
   setSystemTime(new Date(clock().getTime() + 2 * HOUR));
-  await endAgentsWithoutDecision(desk);
+  await closeOverdueAutomaticAssignments(desk);
   expect(byId(desk, asked).closed_at).toBeNull();
-  expect(byId(desk, silent).outcome).toBe(NO_DECISION_OUTCOME);
+  expect(byId(desk, silent).outcome).toBe(NO_REQUEST_OR_WAIT_OUTCOME);
   const a = agentOf(desk.db, worker);
   expect(a?.status).toBe("active");
   expect(t.fake.stopped).toEqual([a?.session ?? ""]);
@@ -569,7 +575,7 @@ test("an agent he started himself is never ended for asking no card", async () =
     id,
   ]);
   setSystemTime(new Date(clock().getTime() + 3 * HOUR));
-  await endAgentsWithoutDecision(desk);
+  await closeOverdueAutomaticAssignments(desk);
   expect(agentOf(desk.db, id)?.status).toBe("active");
 });
 
@@ -577,14 +583,14 @@ test("a hand-out whose first turn never began is not picked again", async () => 
   const desk = deskOf();
   const { read } = book();
   MATTERS = [matterOf("mat_a")];
-  const [first = ""] = await handOutNext(desk, read);
+  const [first = ""] = await assignNextMatters(desk, read);
   seeding(desk.db).run(
     "update assignment set closed_at = ?, why_not_started = 'test' where id = ?",
     [clock().toISOString(), first]
   );
   MATTERS = [matterOf("mat_a"), matterOf("mat_b")];
   setSystemTime(new Date(clock().getTime() + 11 * MIN));
-  const [second = "", ...more] = await handOutNext(desk, read);
+  const [second = "", ...more] = await assignNextMatters(desk, read);
   expect(more).toEqual([]);
   expect(byId(desk, first).matter_id).toBe("mat_a");
   expect(byId(desk, second).matter_id).toBe("mat_b");
@@ -614,7 +620,7 @@ test("c1-reply-owed-default-agent: reply-owed matters hand out to the default re
     },
   ];
   try {
-    const ids = await handOutNext(desk, book().read);
+    const ids = await assignNextMatters(desk, book().read);
     expect(ids).toHaveLength(1);
     expect(byId(desk, ids[0] ?? "")).toMatchObject({
       agent_id: defaultAgent,
@@ -635,7 +641,7 @@ test("c1-reply-owed-default-agent: reply-owed matters hand out to the default re
 
 test("the 2 hours run from the first turn's beginning, not the agent's creation", async () => {
   const desk = deskOf();
-  const [id = ""] = await handOutNext(desk, book().read);
+  const [id = ""] = await assignNextMatters(desk, book().read);
   setSystemTime(new Date(clock().getTime() + HOUR));
   await wakeDue(desk);
   seeding(desk.db).run("update turn set begun_at = ? where assignment_id = ?", [
@@ -643,17 +649,17 @@ test("the 2 hours run from the first turn's beginning, not the agent's creation"
     id,
   ]);
   setSystemTime(new Date(clock().getTime() + HOUR + 30 * MIN));
-  await endAgentsWithoutDecision(desk);
+  await closeOverdueAutomaticAssignments(desk);
   expect(byId(desk, id).closed_at).toBeNull();
   setSystemTime(new Date(clock().getTime() + 31 * MIN));
-  await endAgentsWithoutDecision(desk);
-  expect(byId(desk, id).outcome).toBe(NO_DECISION_OUTCOME);
+  await closeOverdueAutomaticAssignments(desk);
+  expect(byId(desk, id).outcome).toBe(NO_REQUEST_OR_WAIT_OUTCOME);
   expect(agentOf(desk.db, worker)?.status).toBe("active");
 });
 
 test("regression case timed-close-swallows-his-words: no tick close while his words wait, handed or not; it closes once a turn read them", async () => {
   const desk = deskOf();
-  const [id = ""] = await handOutNext(desk, book().read);
+  const [id = ""] = await assignNextMatters(desk, book().read);
   await begin(desk, id);
   // His words told this worker (`tell_agent`): queued, then handed to its open turn.
   queue(desk.db, ASK_TOLD, [
@@ -661,7 +667,7 @@ test("regression case timed-close-swallows-his-words: no tick close while his wo
   ]);
   markAllHanded(desk, id);
   setSystemTime(new Date(clock().getTime() + 3 * HOUR));
-  await endAgentsWithoutDecision(desk);
+  await closeOverdueAutomaticAssignments(desk);
   expect(byId(desk, id).closed_at).toBeNull();
   // A turn read them and ended; then the main session handed it more work, not queued yet.
   seeding(desk.db).run(
@@ -674,7 +680,7 @@ test("regression case timed-close-swallows-his-words: no tick close while his wo
   );
   setSystemTime(new Date(clock().getTime() + MIN));
   recordHandedWork(desk.db, 1, id, "research", clock().toISOString());
-  await endAgentsWithoutDecision(desk);
+  await closeOverdueAutomaticAssignments(desk);
   expect(byId(desk, id).closed_at).toBeNull();
   // A turn after it ended: nothing of his waits, so the close goes.
   setSystemTime(new Date(clock().getTime() + MIN));
@@ -682,13 +688,13 @@ test("regression case timed-close-swallows-his-words: no tick close while his wo
     "insert into turn (agent_id, assignment_id, cause, started_at, ended_at, outcome) values (?1, ?2, 'answer', ?3, ?3, 'waited')",
     [worker, id, clock().toISOString()]
   );
-  await endAgentsWithoutDecision(desk);
-  expect(byId(desk, id).outcome).toBe(NO_DECISION_OUTCOME);
+  await closeOverdueAutomaticAssignments(desk);
+  expect(byId(desk, id).outcome).toBe(NO_REQUEST_OR_WAIT_OUTCOME);
 });
 
 test("a worker whose retries are spent holds no close for his words: the close goes", async () => {
   const desk = deskOf();
-  const [id = ""] = await handOutNext(desk, book().read);
+  const [id = ""] = await assignNextMatters(desk, book().read);
   await begin(desk, id);
   queue(desk.db, ASK_TOLD, [
     { assignment: id, eventId: "ask_2", payload: { ask: "ask_2" } },
@@ -705,6 +711,6 @@ test("a worker whose retries are spent holds no close for his words: the close g
       [worker, id, clock().toISOString()]
     );
   }
-  await endAgentsWithoutDecision(desk);
-  expect(byId(desk, id).outcome).toBe(NO_DECISION_OUTCOME);
+  await closeOverdueAutomaticAssignments(desk);
+  expect(byId(desk, id).outcome).toBe(NO_REQUEST_OR_WAIT_OUTCOME);
 });

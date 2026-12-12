@@ -25,7 +25,7 @@ import {
 import { readBackupTarget } from "../backups/backup";
 import { hasPairedPhone } from "../connector/oauth-store";
 import type { IntegrationState } from "../integrations/integration-health";
-import { isIntegrationWorking } from "../integrations/integration-health";
+import { isWorkingOrConnecting } from "../integrations/integration-health";
 import { integrationsNow } from "../integrations/integrations";
 import { hostPlatform } from "../platform/host-platform";
 import { hasElevenLabsKeyOf } from "../processes/voice";
@@ -56,7 +56,7 @@ export const macStepsOf = (): MacStep[] =>
 export const macStepStatusOf = (
   state: IntegrationState | undefined
 ): MacStepStatus => {
-  if (state && isIntegrationWorking(state)) {
+  if (state && isWorkingOrConnecting(state)) {
     return "done";
   }
   return state === "broken" ? "broken" : "needed";

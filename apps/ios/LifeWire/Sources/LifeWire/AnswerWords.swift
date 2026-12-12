@@ -27,7 +27,9 @@ extension ActionState where Proof == ActionProof {
     /// Headline and detail for a notification banner after answering `decision` with `request`: outgoing sends use
     /// `DraftDelivery` so uncertain sends (`may_have_gone` / `pending`) say "May have gone." and a lost final response
     /// after the `confirmed` step says "Sent.", never "Not done".
-    public func notificationOutcome(for decision: Decision, request: AnswerRequest) -> (word: String, line: String) {
+    public func notificationOutcome(for decision: RequestForOwner, request: AnswerRequest) -> (
+        word: String, line: String
+    ) {
         if decision.options.contains(where: { $0.outgoing == true && request.options.contains($0.id) }) {
             return sendOutcome(to: decision.draft?.to, title: decision.title, channel: decision.draft?.channel)
         }

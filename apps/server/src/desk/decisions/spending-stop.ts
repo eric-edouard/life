@@ -21,7 +21,7 @@ import {
   monthBudgetOf,
   spendingStopOf,
 } from "../../host/outputs/spending";
-import { readAgentQuestionsByIds } from "../../memory/decisions/agent-questions";
+import { readSubmittedRequestsByIds } from "../../memory/decisions/agent-questions";
 import { deliveryOf } from "../../memory/decisions/decision-delivery";
 import { readMergedInto } from "../../memory/matters/matter-index-reads";
 import { briefText } from "../../models/prompt-parts";
@@ -125,7 +125,7 @@ function spentOf(db: Desk["db"], id: string, since = "") {
   }
   const now = clock();
   const byId = new Map(
-    readAgentQuestionsByIds(
+    readSubmittedRequestsByIds(
       bound.map((row) => row.decisionId),
       now
     ).map((d) => [d.id, d])

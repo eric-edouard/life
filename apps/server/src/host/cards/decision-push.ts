@@ -14,7 +14,7 @@ import { DECISIONS } from "../../memory/decisions/agent-question-lines";
 import { agentQuestionsNow } from "../../memory/decisions/agent-questions";
 import { deliveryOf } from "../../memory/decisions/decision-delivery";
 import { decisionInstructionsOf } from "../../memory/decisions/decision-problems";
-import type { InboxDecision } from "../../memory/decisions/decisions";
+import type { InboxRequestForOwner } from "../../memory/decisions/decisions";
 import { effectOf } from "../../memory/ledger/instructions";
 import { readPeople } from "../../memory/people/read-people";
 import { decisionSubjectOf } from "../../memory/people/voice-guesses";
@@ -32,7 +32,7 @@ import {
   readChatMarks,
   readOnceEach,
 } from "../messaging/chat-marks";
-import { inboxDecisionsNow } from "./inbox";
+import { readInboxRequestsForOwner } from "./inbox";
 
 // A push for each agent's card the gate delivers, once, the only push of cards (the v4 plan, bundle E; Life's own checks
 // wait in the list and push nothing, his yes of 25 Nov 2026, question 18): its kind (`decision.new`), its level
@@ -57,7 +57,10 @@ interface Seen {
   seen: Record<string, string>;
 }
 
-type Open = Pick<InboxDecision, "deadline" | "group" | "pushId" | "ref"> & {
+type Open = Pick<
+  InboxRequestForOwner,
+  "deadline" | "group" | "pushId" | "ref"
+> & {
   draft?: StoredDraft | null;
   matter?: { id: string } | null;
 };
@@ -247,15 +250,17 @@ async function pushInOrder(pushes: CardPush[]) {
 }
 
 /** Pushes what is new in his inbox. */
-export async function pushNewDecisions(now = clock()) {
+export async function pushNewRequestsForOwner(now = clock()) {
   // A card the gate has not read yet is neither seen nor pushed: it pushes once delivered.
   const { pending } = gateStatesOf(now);
-  const open = (await inboxDecisionsNow()).filter((c) => !pending.has(c.ref));
+  const open = (await readInboxRequestsForOwner()).filter(
+    (c) => !pending.has(c.ref)
+  );
   await pushNew(open, true, now);
 }
 
-/** Pushes the new open decisions alone, from the decisions' lines: no `decisionsNow`, for while a run holds the memory lock. */
-const pushNewAgentQuestions = () =>
+/** Pushes the new open decisions alone, from the decisions' lines: no `readRequestsForOwner`, for while a run holds the memory lock. */
+const pushNewSubmittedRequests = () =>
   pushNew(
     agentQuestionsNow()
       .filter((d) => d.state === "open" && deliveryOf(d).state !== "pending")
@@ -279,17 +284,17 @@ export const DECISIONS_TRIGGER = {
 };
 
 /**
- * On a new decision line or his correction (`DECISIONS_TRIGGER`) and every minute: `pushNewDecisions`, whose inbox is read again only when what it is read from changed (`decisionsNow`),
+ * On a new decision line or his correction (`DECISIONS_TRIGGER`) and every minute: `pushNewRequestsForOwner`, whose inbox is read again only when what it is read from changed (`readRequestsForOwner`),
  * a run's end, a desk start and a new day included. A run holding the memory lock (a night's writes are half done) is not
  * read: only a new open decision still pushes, from the decisions' lines; the run's end shows as the next full look.
  */
-export async function pushNewDecisionsIfChanged() {
+export async function pushNewRequestsIfChanged() {
   const failed = (e: Error) =>
     log("run.error", { ...errorOf(e), step: "watch.decisions" });
   // Every minute, not only on a new line: a waiting card that opens after `CONTEST_WAIT` writes none.
   if (isLocked()) {
-    await pushNewAgentQuestions().catch(failed);
+    await pushNewSubmittedRequests().catch(failed);
     return;
   }
-  await pushNewDecisions().catch(failed);
+  await pushNewRequestsForOwner().catch(failed);
 }

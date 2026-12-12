@@ -8,9 +8,9 @@ import type { Contact } from "../../sources/shared/normalize";
 import { about, inputs } from "../../test-data/decisions-test-inputs";
 import { said } from "../../test-data/record-fixtures";
 import { readCorrections } from "../corrections/corrections";
-import { answerDecision } from "../decisions/answer-decision";
-import type { InboxDecision } from "../decisions/decisions";
-import { decisionsOf } from "../decisions/decisions";
+import { answerRequestForOwner } from "../decisions/answer-decision";
+import type { InboxRequestForOwner } from "../decisions/decisions";
+import { requestsForOwnerOf } from "../decisions/decisions";
 import { openingPartOf } from "../reads/opening-part";
 import { CORRECTIONS } from "../store/memory-paths";
 import {
@@ -99,7 +99,7 @@ test("the card: asked while the person matters, with the role it writes; one of 
     person: "person:dana",
     role: "Mechanic",
   };
-  const asked = decisionsOf(
+  const asked = requestsForOwnerOf(
     inputs([about("person:dana")], { atOrganizations: [pair] })
   ).filter((x) => x.group === "at organization");
   expect(
@@ -119,7 +119,7 @@ test("the card: asked while the person matters, with the role it writes; one of 
   ]);
   expect(asked[0]?.context).toBe(pair.evidence);
   expect(
-    decisionsOf(
+    requestsForOwnerOf(
       inputs([about("person:x")], { atOrganizations: [pair] })
     ).filter((x) => x.group === "at organization")
   ).toEqual([]);
@@ -137,7 +137,7 @@ const shown = (role: string) =>
       person: "person:me",
       role,
     }),
-  }) as unknown as InboxDecision;
+  }) as unknown as InboxRequestForOwner;
 const asked = shown("Owner");
 beforeEach(() => {
   rmSync(CORRECTIONS, { force: true });
@@ -153,14 +153,14 @@ afterEach(() => rmSync(CORRECTIONS, { force: true }));
 
 test("Yes adds the link through his directory's door, only on his own answer_decision; No is kept, so the pair is never asked again", async () => {
   await expect(
-    answerDecision(
+    answerRequestForOwner(
       asked,
       { cardVersion: asked.cardVersion, options: ["yes"] },
       "session"
     )
   ).rejects.toThrow("only through his own answer_decision");
   const added: string[][] = [];
-  await answerDecision(
+  await answerRequestForOwner(
     asked,
     { cardVersion: asked.cardVersion, options: ["yes"] },
     "connector",
@@ -172,7 +172,7 @@ test("Yes adds the link through his directory's door, only on his own answer_dec
     }
   );
   expect(added).toEqual([["person:test-bakery", "person:me", "Owner"]]);
-  await answerDecision(
+  await answerRequestForOwner(
     asked,
     { cardVersion: asked.cardVersion, options: ["not-at-organization"] },
     "session"
@@ -187,7 +187,7 @@ test("Yes adds the link through his directory's door, only on his own answer_dec
     },
   ]);
   await expect(
-    answerDecision(
+    answerRequestForOwner(
       asked,
       { cardVersion: asked.cardVersion, options: ["not-at-organization"] },
       "session"
@@ -199,7 +199,7 @@ test("a Yes on a role he did not see (the card changed since it was shown) is re
   const added: string[][] = [];
   const other = shown("Baker");
   await expect(
-    answerDecision(
+    answerRequestForOwner(
       other,
       { cardVersion: other.cardVersion, options: ["yes"] },
       "connector",

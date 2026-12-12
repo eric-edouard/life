@@ -4,7 +4,7 @@ import Wire
 /// His own message from a chat page's composer (`request_decision`'s `typed` part, §4.6): the draft, the newest
 /// message the page showed when the words entered the field (`seenUpTo`), and the quick suggestion it started from.
 /// Life fills the card (title, options, a 1 h deadline) and asks it silently; his Send answers it.
-public struct TypedCard: Encodable, Sendable, Equatable {
+public struct OwnerComposedMessage: Encodable, Sendable, Equatable {
     public struct Draft: Encodable, Sendable, Equatable {
         public let channel: String
         /// The chat's key on `channel`.
@@ -133,7 +133,7 @@ public struct TypedCard: Encodable, Sendable, Equatable {
     public var editedMessage: MessageRef? { draft.replacesMessage.map { MessageRef(source: draft.channel, id: $0) } }
 }
 
-extension TypedCard.Draft {
+extension OwnerComposedMessage.Draft {
     /// A draft into `chat` with nothing in it yet: an act fills its one part.
     fileprivate static func empty(in chat: ChatRef) -> Self {
         Self(
@@ -174,7 +174,7 @@ public enum ForwardDigest {
 }
 
 /// `request_decision`'s answer to a typed card: its ref and `cardVersion` (`shown`, the stored draft, is not read).
-public struct TypedCardAsked: Decodable, Sendable, Equatable {
+public struct OwnerMessageSubmission: Decodable, Sendable, Equatable {
     public let ref: String
     public let cardVersion: String
 }

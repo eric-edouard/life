@@ -86,7 +86,6 @@ const CAPS: Record<string, Record<string, number>> = {
     "decisionName:check": 1,
   },
   "apps/server/src/host/cards/inbox.ts": {
-    "async:openDecisionOf": 1,
     "decisionName:checks": 1,
     "decisionName:checkWithEventZones": 4,
   },

@@ -49,7 +49,7 @@ export const matterItemOf = (v: NamedMatter): IconItem => ({
   ...(v.goal ? { goal: v.goal.text } : {}),
 });
 
-/** What an icon pick reads of a check (a `Decision`'s fields): whether it drafts, its group and its words. */
+/** What an icon pick reads of a check (a `RequestForOwner`'s fields): whether it drafts, its group and its words. */
 interface IconCheck {
   draft: unknown;
   group: string;

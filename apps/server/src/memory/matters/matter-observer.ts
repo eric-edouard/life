@@ -15,7 +15,7 @@ import { matterPolicyHash, matterRulesNow } from "../ledger/instructions";
 import { begin, readsOf } from "../runs/run";
 import type { MatterBatchItem, openIndexOfMatters } from "./matter-candidates";
 import { candidatesForLook, inReachOf } from "./matter-candidates";
-import { isActiveMatter, isClosingMatter } from "./matter-events";
+import { isClosingMatter, isEligibleForMatterReview } from "./matter-events";
 import { matterSubjectOf, sourceOfChannel } from "./matter-filter";
 import type {
   BuildContext,
@@ -159,7 +159,8 @@ async function lookUpMatters(
     })
     .toSorted(
       (a, b) =>
-        Number(isActiveMatter(b)) - Number(isActiveMatter(a)) ||
+        Number(isEligibleForMatterReview(b)) -
+          Number(isEligibleForMatterReview(a)) ||
         b.lastEventAt.localeCompare(a.lastEventAt)
     )
     .slice(0, MAX_LOOKED_UP_MATTERS);

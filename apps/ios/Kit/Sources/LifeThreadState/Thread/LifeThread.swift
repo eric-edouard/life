@@ -66,6 +66,7 @@ public struct ThreadEntry: Identifiable, Equatable, Sendable, Codable {
 
 /// What the session is doing for one ask as it streams: the step it is on, and the answer so far. Its own observable
 /// object: a streamed word redraws the row reading it, never every row reading `LifeThread.live`.
+@preconcurrency
 @MainActor @Observable
 public final class LiveAnswer {
     public struct Step: Equatable, Sendable {
@@ -97,6 +98,7 @@ public final class LiveAnswer {
 /// its answer, and the call ends on the answer. An ask sent while another runs waits its turn on the Mac. Nothing here
 /// acts for him: his words are only words, and a reaction starts no turn; a setting Life changed on his words is
 /// reflected by `completedReply`, once, when a live or replayed answer lands.
+@preconcurrency
 @MainActor @Observable
 public final class LifeThread {
     public var scroll = ThreadScroll()
@@ -141,7 +143,7 @@ public final class LifeThread {
     /// The last state seen of each permission: a change is noted only when it differs; never shown.
     private var known: [PhoneChange.Key: PhoneChange.Value]
     /// The newest `read_thread` as Life sent it, and when it was asked: a cold start with no Mac in reach shows its asks
-    /// (`ThreadCards`), and its text is kept as it came, so it reads across wire changes.
+    /// (`ThreadRequests`), and its text is kept as it came, so it reads across wire changes.
     public private(set) var keptRead: (text: String, at: Date)?
     private static let key = "thread"
     private static let kept = 300
@@ -158,6 +160,7 @@ public final class LifeThread {
         var rowIDs: [Int: UUID]?
     }
 
+    @preconcurrency
     public init(
         api: any LifeAPI, cache: ReadCache? = nil, generation: PairingGeneration = PairingGeneration(),
         now: @escaping @Sendable () -> Date = { Date() }
@@ -278,7 +281,7 @@ public final class LifeThread {
     /// ones stay. An ask the phone held that the record now holds is the record's.
     public func adopt(_ read: [ThreadWireEntry], asked: Date? = nil) {
         let from = (asked ?? now()).addingTimeInterval(-Self.window)
-        wire = (wire.filter { w in w.at < from && !read.contains(where: { r in r.id == w.id }) } + read)
+        wire = (wire.filter { w in w.at < from && !read.contains { r in r.id == w.id } } + read)
             .sorted { $0.at < $1.at }
         let numbers = Set(read.map(\.id))
         for e in pending where e.phase == .answered {
@@ -430,7 +433,7 @@ public final class LifeThread {
         guard let running = pending.first(where: { $0.phase == .sending && !stopped.contains($0.id) }) else { return }
         stopped.insert(running.id)
         guard pairing == currentPairing else { return }
-        _ = try? await api.askMainSession(.stop, answerKey: running.key, onProgress: { _ in })
+        _ = try? await api.askMainSession(.stop, answerKey: running.key) { _ in }
     }
 
     /// His reaction to an answer (one emoji; the same again takes it off the screen only, Life keeps its copy).
@@ -441,12 +444,12 @@ public final class LifeThread {
         update(id) { $0.ownerReaction = emoji }
         save()
         guard pairing == currentPairing else { return }
-        _ = try? await api.askMainSession(.react(entry: number, with: emoji), answerKey: nil, onProgress: { _ in })
+        _ = try? await api.askMainSession(.react(entry: number, with: emoji), answerKey: nil) { _ in }
     }
 
     /// His presence on the screen: the session is kept warm, so his first words start at once.
     public func keepWarm() async {
-        _ = try? await api.askMainSession(.present, answerKey: nil, onProgress: { _ in })
+        _ = try? await api.askMainSession(.present, answerKey: nil) { _ in }
     }
 
     private func deliver(_ id: UUID, screen: MainSessionScreen, in pairing: (Int, Int)) async {
@@ -472,7 +475,8 @@ public final class LifeThread {
                 .ask(
                     e.words, files: e.files ?? [], screen: e.screen ?? screen, tap: e.tap == true, wroteAt: e.at,
                     phoneChanges: sent, matter: e.matter),
-                answerKey: e.key, onProgress: { feed.yield($0) })
+                answerKey: e.key
+            ) { feed.yield($0) }
             outcome = .success(MainSessionResult(text))
         } catch {
             outcome = .failure(error)
@@ -553,7 +557,7 @@ extension LifeThread.Kept {
     /// A kept change whose key this build no longer has (a setting removed) is dropped, never the whole cache.
     private struct Known: Decodable {
         let change: PhoneChange?
-        init(from decoder: any Decoder) throws { change = try? PhoneChange(from: decoder) }
+        init(from decoder: any Decoder) { change = try? PhoneChange(from: decoder) }
     }
 
     init(from decoder: any Decoder) throws {
@@ -562,7 +566,7 @@ extension LifeThread.Kept {
         wire = try c.decode([ThreadWireEntry].self, forKey: .wire)
         changes = try c.decodeIfPresent([Known].self, forKey: .changes)?.compactMap(\.change)
         // Last states only: one with a key this build dropped is forgotten whole, and each is noted again.
-        known = (try? c.decodeIfPresent([PhoneChange.Key: PhoneChange.Value].self, forKey: .known)) ?? nil
+        known = (try? c.decodeIfPresent([PhoneChange.Key: PhoneChange.Value].self, forKey: .known))
         read = try c.decodeIfPresent(String.self, forKey: .read)
         readAt = try c.decodeIfPresent(Date.self, forKey: .readAt)
         opening = try c.decodeIfPresent(OpeningScreen.self, forKey: .opening)

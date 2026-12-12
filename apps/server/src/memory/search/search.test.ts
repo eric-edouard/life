@@ -14,7 +14,7 @@ import { appendJsonl } from "../../core/jsonl";
 import { promptNameOf } from "../../models/prompt-parts";
 import { Correction } from "../../records/correction";
 import type { Observation } from "../../records/observation";
-import type { ReadReply } from "../../records/read-reply";
+import type { ModelAnalysisResult } from "../../records/read-reply";
 import { SUMMARY_READ } from "../../records/read-reply";
 import type { Unit } from "../../records/unit";
 import { readSpokenTurns } from "../../sources/voice-server/voice-server-conversations";
@@ -373,7 +373,7 @@ test("search: a conversation summary is found by a word of it and listed with th
     },
     schemaVersion: 1,
     starts: [0],
-  } as ReadReply;
+  } as ModelAnalysisResult;
   storeReply(line, at);
   try {
     mkdirSync(dirname(INDEX), { recursive: true });

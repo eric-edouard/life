@@ -5,7 +5,7 @@ import { DESK_STORE } from "../../core/paths";
 import { setSettings } from "../../core/settings";
 import { tokensSince } from "../../desk-reads/desk-turn-reads";
 import {
-  handOutRowsOf,
+  automaticAssignmentReportRowsOf,
   readAgentSection,
   tokenRowsOf,
 } from "../../host/agents/registered-agents";
@@ -104,9 +104,11 @@ test("the hand-out rows: how many started, how many have an answered card, and e
     { closed_at: "2026-11-20T10:00:00Z", id: "d", why_not_started: null },
   ];
   const none = { answered: new Set<string>(), everAsked: new Set<string>() };
-  expect(handOutRowsOf([], none, () => undefined)).toEqual([]);
+  expect(automaticAssignmentReportRowsOf([], none, () => undefined)).toEqual(
+    []
+  );
   expect(
-    handOutRowsOf(
+    automaticAssignmentReportRowsOf(
       agents,
       { answered: new Set(["a", "d"]), everAsked: new Set(["a", "d"]) },
       (id) => ({ name: `Test matter ${id}` })

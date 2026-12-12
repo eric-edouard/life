@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { HOUR } from "../../core/clock";
 import { stamp } from "../../models/llm";
 import { MAY_KEEP, promptText } from "../../models/prompt-parts";
-import { ReadReply } from "../../records/read-reply";
+import { ModelAnalysisResult } from "../../records/read-reply";
 import type { SourceEvent } from "../../records/source";
 import { eventKey } from "../../records/source";
 import { periodWorld } from "../../test-data/period-world";
@@ -313,7 +313,7 @@ test("a stored line of a retired read (connection, conflict) still parses, and n
     ["conflict", "memory-conflict.v2"],
   ]) {
     storeReply(
-      ReadReply.parse({
+      ModelAnalysisResult.parse({
         at: "2026-11-12T00:00:00.000Z",
         madeBy: { engine: "codex", model: "m", prompt, run: "r" },
         messages: talk.map(eventKey),

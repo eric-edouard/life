@@ -138,7 +138,8 @@ function isHoldingFiles(d: AgentQuestion, now: Date) {
  * cards are read only when one is that old. The watcher's, hourly. Returns how many it removed.
  */
 export function sweepDraftFiles(
-  cards = () => agentQuestionsNow(clock(), { withTyped: true })
+  cards = () =>
+    agentQuestionsNow(clock(), { includeOwnerComposedMessages: true })
 ) {
   if (!existsSync(DRAFT_FILES_DIR)) {
     return 0;

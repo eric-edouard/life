@@ -11,7 +11,7 @@ import { MATTER_OBSERVER_PROMPT } from "../../memory/matters/matter-observer";
 import { readInferred } from "../../memory/people/inferred-people";
 import type { Complaint } from "../../records/ledger-entry";
 import { ask } from "./asks";
-import { openDecisionsNow } from "./inbox";
+import { readOpenRequests } from "./inbox";
 
 // His complaint: his words through Ask Life (the main session's `complain`), one ask of the desk in the ledger per
 // ask key, answered at once: the desk (woken by its ledger line, `tickOnWrites`) writes its complaint record row and its receipt
@@ -66,7 +66,7 @@ export async function complainThroughAskLife(
     throw new Error(`Not done: ${why}`);
   }
   const decision = ref
-    ? ((await openDecisionsNow()).find((c) => c.ref === ref) ?? null)
+    ? ((await readOpenRequests()).find((c) => c.ref === ref) ?? null)
     : null;
   const asked = ask(
     { at: clock().toISOString(), quote: said, ref: `complaint:${key}` },

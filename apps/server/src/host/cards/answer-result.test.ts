@@ -13,8 +13,8 @@ import { DECISIONS } from "../../memory/decisions/agent-question-lines";
 import { agentQuestionsNow } from "../../memory/decisions/agent-questions";
 import { notSentOf } from "../../memory/decisions/decision-after-answer";
 import { requestDecision } from "../../memory/decisions/decision-ask";
-import type { InboxDecision } from "../../memory/decisions/decisions";
-import type { Decision } from "../../memory/decisions/life-decisions";
+import type { InboxRequestForOwner } from "../../memory/decisions/decisions";
+import type { RequestForOwner } from "../../memory/decisions/life-decisions";
 import { LIFE_DECISIONS } from "../../memory/decisions/life-decisions";
 import { voiceDecisionRefOf } from "../../memory/people/voice-guesses";
 import { CORRECTIONS } from "../../memory/store/memory-paths";
@@ -60,16 +60,16 @@ const card = (asker = "planner", agent?: string) =>
     readChat
   );
 
-const asInbox = (c: Partial<Decision>) =>
+const asInbox = (c: Partial<RequestForOwner>) =>
   ({
     about: [],
     cardVersion: "0000000000000000",
     matter: null,
     pushId: "",
     ...c,
-  }) as InboxDecision;
+  }) as InboxRequestForOwner;
 /** The inbox as it is: the open decisions, plus made-up guesses. */
-let guesses: InboxDecision[] = [];
+let guesses: InboxRequestForOwner[] = [];
 let listed: ReturnType<typeof spyOn>;
 let sends: ReturnType<typeof spyOn>;
 beforeEach(async () => {
@@ -78,7 +78,7 @@ beforeEach(async () => {
   guesses = [];
   listed = spyOn(
     await import("../../memory/decisions/decisions"),
-    "decisionsNow"
+    "readRequestsForOwner"
   ).mockImplementation(async () => [
     ...agentQuestionsNow()
       .filter((d) => d.state === "open")

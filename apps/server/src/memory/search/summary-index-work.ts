@@ -1,6 +1,6 @@
 import type { Database } from "bun:sqlite";
 import { join } from "node:path";
-import { ReadReply, SUMMARY_READ } from "../../records/read-reply";
+import { ModelAnalysisResult, SUMMARY_READ } from "../../records/read-reply";
 import type { HeldSummary } from "../people/conversation-summaries";
 import {
   currentSummaries,
@@ -28,7 +28,7 @@ const readSummaryIndexWork = async (
   advance: () => void;
   summaries: HeldSummary[] | undefined;
 }> => {
-  const scan = peekFolder(db, READ_REPLIES, ReadReply, CURSOR);
+  const scan = peekFolder(db, READ_REPLIES, ModelAnalysisResult, CURSOR);
   const stamp = readSummaryValidationStamp();
   const hasChanged = scan.changed.some(
     (f) =>

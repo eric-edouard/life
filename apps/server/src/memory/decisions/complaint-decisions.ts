@@ -2,7 +2,7 @@ import { digest } from "../../core/hash";
 import { LIFE_ASKER } from "../../core/life-names";
 import { complaintOf } from "../../records/ledger-entry";
 import { readLedgerAskById } from "../ledger/ledger-store";
-import type { BeingFixed, Decision } from "./life-decisions";
+import type { BeingFixed, RequestForOwner } from "./life-decisions";
 
 // What his complaints (his words through Ask Life, `host/cards/complaints.ts`) need of the checks: the cause a card rests on,
 // and which cards the caretaker is at work on (`decisions.ts` attaches them).
@@ -14,7 +14,7 @@ import type { BeingFixed, Decision } from "./life-decisions";
  * same ref is another cause.
  */
 export const causeOf = (
-  c: Pick<Decision, "group" | "question" | "ref" | "subject"> & {
+  c: Pick<RequestForOwner, "group" | "question" | "ref" | "subject"> & {
     goal?: string | null;
   },
   basis?: string,
@@ -37,7 +37,7 @@ export const causeOf = (
 /** Card `c` with its "Wrong…" (`misread`) and his complaint at work on its cause (`beingFixed`): on Life's own cards alone, never an agent's (the caretaker's included). */
 export function withComplaintFields<
   C extends Pick<
-    Decision,
+    RequestForOwner,
     "asker" | "goal" | "group" | "question" | "ref" | "subject"
   >,
 >(
@@ -54,7 +54,7 @@ export function withComplaintFields<
   };
 }
 
-/** His complaints the caretaker is at work on (host's `complaintsAtWork`), by the cause each names (`DecisionInputs.fixing`): for a cause named twice, the first received. */
+/** His complaints the caretaker is at work on (host's `complaintsAtWork`), by the cause each names (`RequestInputs.fixing`): for a cause named twice, the first received. */
 export function fixingOf(atWork: readonly BeingFixed[]) {
   const fixing = new Map<string, BeingFixed>();
   for (const w of atWork) {

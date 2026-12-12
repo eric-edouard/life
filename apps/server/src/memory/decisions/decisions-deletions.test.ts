@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { decision, inputs, line } from "../../test-data/decisions-test-inputs";
-import { decisionsOf } from "./decisions";
+import { requestsForOwnerOf } from "./decisions";
 
 // What he deleted never comes back as a card (docs/glossary.md, "deletion"): not the card itself, not one on its step.
 
@@ -11,7 +11,9 @@ test("a card he deleted what it rests on never shows: not its own ref, not its s
     decision("dec_0000000000bb", "2026-11-20T09:00:00.000Z", o.id),
   ];
   const shown = (deleted: string[]) =>
-    decisionsOf(inputs([o], { decisions: cards, deleted: new Set(deleted) }))
+    requestsForOwnerOf(
+      inputs([o], { decisions: cards, deleted: new Set(deleted) })
+    )
       .filter((c) => c.kind === "agent question")
       .map((c) => c.ref);
   expect(shown([])).toEqual(["dec_0000000000aa", "dec_0000000000bb"]);

@@ -1,7 +1,7 @@
 import Foundation
 import Wire
 
-extension Decision {
+extension RequestForOwner {
     /// What he needs in hand to do the step (the card's `needs`, the asks contract): one typed fact, drawn as rows with
     /// their one-press action. Each optional field is read on its own, so one Life sends in a shape this build doesn't know
     /// is nil; a kind it doesn't know is its `line` alone. `line` is always sent (the contract); a need without it fails
@@ -12,7 +12,7 @@ extension Decision {
             case unknown
         }
 
-        /// How an account is paid (`scheme`, the asks contract): his phone picks the bank app by it (`Decision.bankApp`).
+        /// How an account is paid (`scheme`, the asks contract): his phone picks the bank app by it (`RequestForOwner.bankApp`).
         public enum Scheme: String, UnknownTolerant, Sendable {
             case thAccount = "th_account"
             case promptpay, iban, swift, other
@@ -117,7 +117,7 @@ extension Decision {
                     },
                     // The name is his to check against the bank app's, never to paste (the contract).
                     holder.map { NeedRow(glyph: .person, text: $0) },
-                ].compactMap { $0 }
+                ].compactMap(\.self)
             case .amount:
                 rows =
                     value.map {
@@ -158,7 +158,7 @@ extension Decision {
                             NeedRow(
                                 glyph: .note, text: "Reminders: " + $0.map(Self.beforeWords).joined(separator: ", "))
                         },
-                    ].compactMap { $0 }
+                    ].compactMap(\.self)
             case .text:
                 rows =
                     text.map { text in
@@ -179,7 +179,7 @@ extension Decision {
                         }
                     }
                 rows = [NeedRow(glyph: .note, text: line)] + links
-            // The code itself is the card's hero (`Decision.payCode`); without its text, its line.
+            // The code itself is the card's hero (`RequestForOwner.payCode`); without its text, its line.
             // An Apify run (Life's line: what, by which actor, its estimate, cap and input); a code's line without its text;
             // an access card's steps (Life's line: numbered, each with its status) until its own view (life#1558).
             case .access, .apify, .qr, .unknown:

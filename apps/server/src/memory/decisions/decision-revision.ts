@@ -3,7 +3,7 @@ import { appendJsonl } from "../../core/jsonl";
 import { LIFE_ASKER, OWNER_ASKER } from "../../core/life-names";
 import { notDone } from "../../core/refused";
 import { DECISIONS, DECISIONS_VERSION, Line } from "./agent-question-lines";
-import { openAgentQuestionOf } from "./hand-edit";
+import { requireOpenSubmittedRequest } from "./hand-edit";
 
 // His "Change something…" on a draft card (his ruling of 4 Dec 2026): his words go to the agent that asked it, never
 // to Ask Life, and the card stays where it is, being redone, until its asker's card `revises` it in its place
@@ -15,7 +15,7 @@ import { openAgentQuestionOf } from "./hand-edit";
  * or asked by no agent (his own app's, Life's).
  */
 export function askRevision(id: string, words: string, now = clock()) {
-  const d = openAgentQuestionOf(id, now);
+  const d = requireOpenSubmittedRequest(id, now);
   if (!d.draft) {
     throw notDone("only one draft can be changed this way.");
   }

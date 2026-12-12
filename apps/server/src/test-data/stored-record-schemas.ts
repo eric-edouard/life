@@ -36,7 +36,7 @@ import { PeopleFile } from "../records/people-file";
 import { Persona } from "../records/persona";
 import { Project } from "../records/project";
 import { Published } from "../records/publication";
-import { ReadReply } from "../records/read-reply";
+import { ModelAnalysisResult } from "../records/read-reply";
 import { Situation } from "../records/situation";
 import { SourceEvent } from "../records/source";
 import { Supersession } from "../records/supersession";
@@ -412,8 +412,8 @@ export const ROWS: Row[] = [
     "to"
   ),
   row(
-    "ReadReply",
-    ReadReply,
+    "ModelAnalysisResult",
+    ModelAnalysisResult,
     {
       at: AT,
       madeBy,
