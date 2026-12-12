@@ -199,6 +199,11 @@
       "command": "rg -n 'copies.push|appendNew|await prepare|await open' apps/server/src/memory/units/message-files.ts",
       "why": "Check that a copied description still has a visible source and destination at append after asynchronous reads.",
       "from": "https://github.com/eric-edouard/life/pull/3107"
+    },
+    {
+      "command": "rg -n 'A failing account pauses|pause independently' docs/sources.md apps/server/src/sources/mail/gmail-copy.ts",
+      "why": "Check that the Gmail source guide describes which reads continue during a retry pause.",
+      "from": "https://github.com/eric-edouard/life/pull/3112"
     }
   ],
   "exclude": [
