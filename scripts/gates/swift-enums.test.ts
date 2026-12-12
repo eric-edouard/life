@@ -162,7 +162,7 @@ interface EnumParity {
 }
 const CLIENT_TYPE = /client\((?<client>[\w.]+)\.self\)/gu;
 const QUOTED_SOURCE =
-  /quoted\("(?<file>[^"]+)", \/(?<pattern>(?:\\.|[^/])*)\/\)/gu;
+  /quoted\(\s*"(?<file>[^"]+)",\s*\/(?<pattern>(?:\\.|[^/])*)\/\s*\)/gu;
 const SET_CHANGE = /\.(?<operation>union|subtracting)\(\[(?<words>.*?)\]\)/gsu;
 const DOT_ALL = /^\(\?s\)/u;
 
@@ -217,7 +217,13 @@ const readEnumAssertions = (source: string): EnumParity[] => {
 };
 
 describe("swift enum parity", (): void => {
-  for (const parity of readEnumAssertions(swiftAssertions)) {
+  const assertions = readEnumAssertions(swiftAssertions);
+  it("includes the line-wrapped agent service assertion", (): void => {
+    expect(assertions.map((item: EnumParity): string => item.client)).toContain(
+      "RegisteredAgents.AgentServiceState"
+    );
+  });
+  for (const parity of assertions) {
     it(`swift enum: ${parity.client}`, (): void => {
       const actual = client(parity.client);
       expect(
@@ -434,7 +440,7 @@ describe("swift parity assertions cannot change without updating the bun port", 
     );
     expect(new Bun.CryptoHasher("sha256").update(source).digest("hex")).toBe(
       // biome-ignore lint/security/noSecrets: fingerprint of the checked-in Swift test, not a credential
-      "7bf59fe8469c8ce850cb741710caed0a48b6f88daac27efd0c1278c5735091a8"
+      "de8c412c8a4be71f6ffb2ce9d83afc17fc1f59732003500e3090b1b2a376af77"
     );
   });
 });
