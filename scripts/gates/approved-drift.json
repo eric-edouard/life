@@ -298,6 +298,12 @@
     "ruling": "round-1-unaudited: Wave 4 audit"
   },
   {
+    "after": ["30000"],
+    "before": ["10000"],
+    "key": "const:POINT_LOOKUP_MAX",
+    "ruling": "12 Dec 2026 owner-authorized debt burndown (#3106, #2486) includes measuring and tuning this internal lookup cutoff. Warm-cache median at 30k was 321 ms versus 511 ms scanning. Ordered hashes and vector bytes matched. No change to ranking, result limits or stored data."
+  },
+  {
     "after": null,
     "before": [
       "[\"areas\",\"deadline\",\"delivery\",\"evidence\",\"impact\",\"materialChange\",\"matterKey\",\"nextLook\",\"nextStep\",\"policyHash\",\"sources\",\"title\",\"unknowns\"]"

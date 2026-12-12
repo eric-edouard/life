@@ -199,16 +199,12 @@ function pruneVectors(db: Database) {
 
 type Candidate = { id: string; hash: string } | { id: string; text: string };
 
-/**
- * Up to this many unique hashes, primary-key lookup beats scanning all vector partitions. Measured 9 Dec 2026 on a
- * synthetic 400k-row cache (1.7 GB), median of 3, warm / cold page cache: the lookup took 1.1 / 2.6 s at 10k hashes
- * against the scan's 1.7 / 4.8 s, and lost at 20k (4.1 / 5.4 s against 3.9 / 3.8 s). A search with a vector and no
- * day range asks for every unit's hash, so both ends happen.
- */
-const POINT_LOOKUP_MAX = 10_000;
+// Warm-cache medians (#2486): at 30k hashes, lookup took 321 ms vs 511 ms scanning.
+// At 50k scanning won. Leave margin for colder reads and stream the ordered hits.
+const POINT_LOOKUP_MAX = 30_000;
 
 function* matchedRows(
-  rows: readonly { hash: string; vector: Uint8Array }[],
+  rows: Iterable<{ hash: string; vector: Uint8Array }>,
   idsOf: ReadonlyMap<string, [number, string][]>
 ) {
   for (const row of rows) {
@@ -228,7 +224,7 @@ function* scanVectorRows(
       .query<{ hash: string; vector: Uint8Array }, [string]>(
         "select hash, vector from vectors where hash in (select value from json_each(?)) order by rowid"
       )
-      .all(JSON.stringify([...idsOf.keys()]));
+      .iterate(JSON.stringify([...idsOf.keys()]));
     yield* matchedRows(found, idsOf);
     return;
   }

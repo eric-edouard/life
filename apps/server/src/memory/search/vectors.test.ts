@@ -257,7 +257,7 @@ test("one scan ranks each section independently, including shared hashes", async
   });
 });
 
-test("a candidate set past the point lookups' bound is scanned by partition, to the same ranking", async () => {
+test("vector-lookup-boundary: ordered lookups and partition scans rank the same hits", async () => {
   const vectors = [
     [1, 0],
     [0.8, 0.6],
@@ -272,10 +272,13 @@ test("a candidate set past the point lookups' bound is scanned by partition, to 
     { id: "b", text: "1" },
     { id: "a", text: "0" },
   ];
-  const unknown = Array.from({ length: 10_000 }, (_, i) => ({
+  const unknown = Array.from({ length: 29_999 }, (_, i) => ({
     hash: `unknown${i}`,
     id: `u${i}`,
   }));
   expect(readNearest([1, 0], () => found)).toEqual(["a", "b"]);
+  // Two known hashes bring the sets to the lookup limit and one past it.
+  const atLimit = [...unknown.slice(1), ...found];
+  expect(readNearest([1, 0], () => atLimit)).toStrictEqual(["a", "b"]);
   expect(readNearest([1, 0], () => [...unknown, ...found])).toEqual(["a", "b"]);
 });
