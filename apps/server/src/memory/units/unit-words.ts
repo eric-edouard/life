@@ -5,6 +5,7 @@ import {
   readVoiceKinds,
   voiceKey,
 } from "../../sources/voice-server/voice-server-speakers";
+import type { TranscriptTurn } from "../../sources/voice-server/voice-server-transcript";
 import { readTranscript } from "../../sources/voice-server/voice-server-transcript";
 import {
   readStore,
@@ -56,37 +57,35 @@ export async function readEach<T>(
   return out;
 }
 
-/**
- * The transcripts of every recording these turns are in, each turn's words as a deletion leaves them (`deletedWordsOf`,
- * by recording and index): a deleted turn keeps its place but no words, a cut's are blanked. A recording the voice server
- * lost (404) has none, or throws if `isMissingAnError` (the hearing hears it again); any other failure throws.
- */
-export async function transcripts(
-  turns: { jobId: string }[],
-  {
-    isMissingAnError = false,
-    withTiming = false,
-  }: { isMissingAnError?: boolean; withTiming?: boolean } = {}
-) {
+/** Hearing retries a failed recording, including a 404. Keep turn positions even when their words are deleted. */
+export const readRequiredTranscript = async (
+  job: string,
+  hasTiming = false
+): Promise<TranscriptTurn[]> => {
+  const list = await readTranscript(job, hasTiming);
   const deletions = deletionsNow();
-  const jobs = await readEach(
+  for (const [i, turn] of list.entries()) {
+    turn.text = deletedWordsOf(`${job}:${i}`, turn.text, deletions);
+  }
+  return list;
+};
+
+/** Historical reads tolerate a lost recording, but propagate every other failure. */
+export function transcripts(
+  turns: { jobId: string }[],
+  { withTiming = false }: { withTiming?: boolean } = {}
+) {
+  return readEach(
     turns.map((t) => t.jobId),
     (job) =>
-      readTranscript(job, withTiming).catch((e: { status?: number }) => {
-        if (e.status === 404 && !isMissingAnError) {
-          return [];
+      readRequiredTranscript(job, withTiming).catch(
+        (e: { status?: number }) => {
+          if (e.status === 404) {
+            return [];
+          }
+          throw e;
         }
-        throw e;
-      })
-  );
-  return new Map(
-    [...jobs].map(([job, list]) => [
-      job,
-      list.map((turn, i) => ({
-        ...turn,
-        text: deletedWordsOf(`${job}:${i}`, turn.text, deletions),
-      })),
-    ])
+      )
   );
 }
 

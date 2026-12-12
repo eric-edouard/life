@@ -1,6 +1,9 @@
 import { clock } from "../../core/clock";
 import { DESK_AGENT } from "../../core/life-names";
-import { transcripts } from "../../memory/units/unit-words";
+import {
+  readEach,
+  readRequiredTranscript,
+} from "../../memory/units/unit-words";
 import { isSettledAfter } from "../../sources/voice-server/voice-server-speech";
 import type { Store } from "../../sources/voice-server/voice-store";
 import {
@@ -136,9 +139,9 @@ export const hear = async (
 ) => {
   const all = turnsBetween(store, conversation);
   // His words as a deletion leaves them: what he deleted is never heard, never asked on.
-  const words = await transcripts(
-    all.filter((t): boolean => t.at >= from),
-    { isMissingAnError: true }
+  const words = await readEach(
+    all.filter((t): boolean => t.at >= from).map((t) => t.jobId),
+    readRequiredTranscript
   );
   const turns = all.map(
     (t): Turn => ({

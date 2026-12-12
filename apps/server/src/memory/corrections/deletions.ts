@@ -84,10 +84,14 @@ export function deletionsOf(corrections: readonly Correction[]): Deletions {
   const cuts = new Map<string, Cut[]>();
   const deletedAt = new Map<string, string>();
   const hidden = new Map<string, string>();
-  const markAt = (key: string, at: string) => {
-    const prev = deletedAt.get(key) ?? "";
-    if (at > prev) {
-      deletedAt.set(key, at);
+  const markAt = (
+    times: Map<string, string>,
+    key: string,
+    at: string
+  ): void => {
+    const prev = times.get(key);
+    if (prev === undefined || Date.parse(at) > Date.parse(prev)) {
+      times.set(key, at);
     }
   };
   for (const c of corrections) {
@@ -97,7 +101,7 @@ export function deletionsOf(corrections: readonly Correction[]): Deletions {
     for (const ref of c.refs) {
       const key = refKeyOf(ref);
       refs.add(key);
-      markAt(key, c.at);
+      markAt(deletedAt, key, c.at);
     }
     for (const hash of c.oldHashes) {
       oldHashes.add(hash);
@@ -105,10 +109,10 @@ export function deletionsOf(corrections: readonly Correction[]): Deletions {
     for (const cut of c.cuts) {
       const ref = refKeyOf(cut.ref);
       cuts.set(ref, [...(cuts.get(ref) ?? []), cut]);
-      markAt(ref, c.at);
+      markAt(deletedAt, ref, c.at);
     }
     for (const key of c.shown) {
-      hidden.set(key, [hidden.get(key) ?? "", c.at].sort().at(-1) as string);
+      markAt(hidden, key, c.at);
     }
   }
   return { cuts, deletedAt, hidden, oldHashes, refs };
@@ -225,7 +229,7 @@ export const isHiddenUntilRedone = (
   d: Deletions
 ) => {
   const at = d.hidden.get(key);
-  return at !== undefined && built < at;
+  return at !== undefined && Date.parse(built) < Date.parse(at);
 };
 
 /** What a record read from words rests on: its own id, the channel and line it cites, its unit and the unit's hash then. */

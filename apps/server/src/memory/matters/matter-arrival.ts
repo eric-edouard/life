@@ -27,7 +27,7 @@ import { begin, readsOf } from "../runs/run";
 import { MATTER_LOG, READ_REPLIES } from "../store/memory-paths";
 import { dayNow, localDate, time, zoneNow } from "../time/zone-store";
 import type { Evidence } from "../units/gather";
-import { filesDueOnArrival } from "../units/message-files";
+import { dueFileEvents } from "../units/message-files";
 import type { SourceLine } from "../units/quote-check";
 import { readFiles } from "../units/read-files";
 import { messageLine } from "../units/unit-lines";
@@ -168,11 +168,11 @@ function collectChatItems(
 ): { candidates: AppointmentCandidate[]; items: MatterBatchItem[] } {
   const waiting = night
     ? []
-    : filesDueOnArrival(
+    : dueFileEvents(
         evidence.fileEvents,
         evidence.fileLines ?? readFiles(),
         new Set()
-      ).due.map(eventKey);
+      ).map(eventKey);
   const readSet = new Set([...Object.keys(seen), ...waiting]);
   const ownerNames = people.truth ? ownerNamesOf(people.truth) : [];
   const due = arrivalsDue(evidence, { ownerNames, read: readSet }, now, night);

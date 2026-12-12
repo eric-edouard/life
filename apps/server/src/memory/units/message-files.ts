@@ -2,7 +2,7 @@ import { mkdtemp, readdir, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { basename, dirname, extname, join } from "node:path";
 import { z } from "zod";
-import { clock, daysBefore, MIN } from "../../core/clock";
+import { clock, MIN } from "../../core/clock";
 import type { Engine } from "../../core/engine";
 import { digest } from "../../core/hash";
 import { log } from "../../core/log";
@@ -16,15 +16,15 @@ import {
   toOggOpus,
 } from "../../sources/voice-server/voice-notes";
 import { voiceServerMissing } from "../../sources/voice-server/voice-server-call";
+import { deletionsNow } from "../corrections/corrections";
 import { begin, chunks, inBatches, readsOf } from "../runs/run";
-import { runAt } from "../runs/run-ids";
-import { dayNow, localDate } from "../time/zone-store";
+import { dayNow } from "../time/zone-store";
 import {
   fileByteReadersNow,
   isOnHand,
   isReadOnDemand,
 } from "./file-byte-readers";
-import { keptFileLines } from "./read-files";
+import { isFileDeleted, readFiles, readFileView } from "./read-files";
 import { recordFiles } from "./record-files";
 import { dayUnitId } from "./unit-ids";
 
@@ -70,9 +70,13 @@ const isCurrent = (e: FileEntry | undefined): e is FileEntry =>
  * Appends the lines whose ref has no current line yet: one line per ref (any version of the prompt holds it), however many passes (the
  * night, an arrival pass) meet the same file. Read and append are synchronous, so within a process none slips in between.
  */
-function appendNew(entries: FileEntry[]) {
-  const have = keptFileLines();
-  recordFiles(entries.filter((e) => !isCurrent(have.get(e.ref))));
+function appendNew(entries: FileEntry[]): void {
+  const have = readFiles();
+  const d = deletionsNow();
+  const added = entries.filter(
+    (e) => !(isFileDeleted(e.ref, d) || isCurrent(have.get(e.ref)))
+  );
+  recordFiles(added);
 }
 
 /** One content: the file first met with it, by its hash, and every ref it was met under. */
@@ -106,7 +110,11 @@ export const asChatOrNot = (e: SourceEvent, isChat: boolean): SourceEvent =>
  * Whether a file is worth reading: on this Mac or in Gmail, and an image, a PDF, a document or a voice note while the voice server is set up
  * and the note not asked in the last minutes (never a video).
  */
-const readable = (f: SourceFile) =>
+const isReadable = (
+  f: SourceFile,
+  d: ReturnType<typeof deletionsNow>
+): boolean =>
+  !isFileDeleted(f.ref, d) &&
   isOnHand(f) &&
   (f.mime.startsWith("image/") ||
     (isVoiceNote(f) && !voiceServerMissing() && isVoiceDue(f.ref)) ||
@@ -195,7 +203,7 @@ async function prepare(
   base: string
 ): Promise<Read | undefined> {
   const bytes = await bytesOf(f);
-  if (!bytes) {
+  if (!bytes || isFileDeleted(f.ref)) {
     return;
   }
   const src = `${base}${extname(f.name ?? "") || extname(f.path ?? "")}`;
@@ -207,6 +215,7 @@ async function prepare(
     }
     const heard =
       ogg &&
+      !isFileDeleted(f.ref) &&
       (await readVoiceNoteWords(ogg, { at, key: digest("sha256", bytes, 64) }));
     if (!heard) {
       for (const ref of refs) {
@@ -234,28 +243,32 @@ async function prepare(
 }
 
 /**
- * The files of `events` worth reading that the ledger has no current line for (`known`: an older prompt's lines aside),
+ * The files of `events` worth reading that the ledger has no current line for (`known`: all versions of this prompt count),
  * by their bytes (`open`): a copy of one read before (same hash) gets that line under its own ref; each new content is
  * listed once, by hash, with every ref it was met under.
  */
 export async function triage(
   events: SourceEvent[],
-  known: FileEntry[],
+  known: ReadonlyMap<string, FileEntry>,
   open = bytesOf
 ) {
-  const refs = new Set(known.map((e) => e.ref));
-  const byHash = new Map(known.map((e) => [e.hash, e]));
+  const d = deletionsNow();
+  const byHash = new Map(
+    [...known.values()].filter(isCurrent).map((e) => [e.hash, e])
+  );
   const copies: FileEntry[] = [];
   const fresh = new Map<string, Content>();
   const files = events.flatMap((e) =>
-    (e.files ?? []).filter(readable).map((f) => ({ ...f, at: e.at }))
+    (e.files ?? [])
+      .filter((f) => isReadable(f, d))
+      .map((f) => ({ ...f, at: e.at }))
   );
   for (const { at, ...f } of new Map(files.map((x) => [x.ref, x])).values()) {
     // biome-ignore lint/performance/noAwaitInLoops: one file in memory at a time
-    const bytes = refs.has(f.ref) ? undefined : await open(f);
+    const bytes = isCurrent(known.get(f.ref)) ? undefined : await open(f);
     const hash = bytes && digest("sha256", bytes, 16);
     const seen = hash && byHash.get(hash);
-    if (seen) {
+    if (seen && !isFileDeleted(seen.ref)) {
       copies.push({ ...seen, ref: f.ref });
     } else if (hash) {
       const same = fresh.get(hash);
@@ -301,10 +314,7 @@ export async function describeFiles(
     },
     engine
   );
-  const { copies, fresh } = await triage(
-    events,
-    [...keptFileLines().values()].filter(isCurrent)
-  );
+  const { copies, fresh } = await triage(events, readFiles());
   /** The ledger's lines for one content, one per ref it was met under. */
   const lines = (
     { hash, refs }: Content,
@@ -336,8 +346,36 @@ export async function describeFiles(
     const shown = images.slice(0, atMost);
     const madeBy = step.madeBy(MESSAGE_FILE_DESCRIPTION_PROMPT);
     let described = 0;
+    const recordDescriptions = (
+      batch: typeof shown,
+      reply: z.infer<typeof Reply> | undefined
+    ): void => {
+      const entries = (reply?.files ?? []).flatMap((r) => {
+        const b = batch[Number(r.id) - 1];
+        const [description, text] = [
+          oneLineOf(r.description),
+          oneLineOf(r.text ?? "", READ_TEXT_MAX),
+        ];
+        return b
+          ? lines(b, {
+              madeBy,
+              ...(description ? { description } : {}),
+              ...(text ? { text } : {}),
+            })
+          : [];
+      });
+      described += entries.length;
+      appendNew(entries);
+    };
     /** One call on `batch`; a failed call on several files tries each alone, so a bad image leaves only itself a tag. */
-    const describe = async (batch: typeof shown, dir: string) => {
+    const describe = async (
+      pending: typeof shown,
+      dir: string
+    ): Promise<void> => {
+      const batch = pending.filter((b) => !isFileDeleted(b.file.ref));
+      if (batch.length === 0) {
+        return;
+      }
       const reply = await step.attempt(async () =>
         Reply.parse(
           await step.ask({
@@ -368,26 +406,17 @@ export async function describeFiles(
         }
         return;
       }
-      const entries = (reply?.files ?? []).flatMap((r) => {
-        const b = batch[Number(r.id) - 1];
-        const [description, text] = [
-          oneLineOf(r.description),
-          oneLineOf(r.text ?? "", READ_TEXT_MAX),
-        ];
-        return b
-          ? lines(b, {
-              madeBy,
-              ...(description ? { description } : {}),
-              ...(text ? { text } : {}),
-            })
-          : [];
-      });
-      described += entries.length;
-      appendNew(entries);
+      recordDescriptions(batch, reply);
     };
     await inBatches(chunks(shown, PER_CALL), step, describe);
-    const have = keptFileLines();
-    const waiting = new Set(images.slice(shown.length).flatMap((p) => p.refs));
+    const have = readFiles();
+    const d = deletionsNow();
+    const waiting = new Set(
+      images
+        .slice(shown.length)
+        .flatMap((p) => p.refs)
+        .filter((ref) => !isFileDeleted(ref, d))
+    );
     const summary = step.end({
       copied: copies.length,
       described,
@@ -401,7 +430,7 @@ export async function describeFiles(
       // The readable files still with no current line, but those left waiting: failed or unreadable, tried again at night.
       failedRefs: events
         .flatMap((e) => e.files ?? [])
-        .filter(readable)
+        .filter((f) => isReadable(f, d))
         .map((f) => f.ref)
         .filter((r) => !(isCurrent(have.get(r)) || waiting.has(r))),
     };
@@ -411,48 +440,38 @@ export async function describeFiles(
 }
 
 /**
- * How many contents the model described on `day`, by their hash (one content met under several refs counts once). Only
- * lines whose run id starts within a day of `day` reach `localDate` (a zone can shift the day by one), so a long ledger costs a prefix check each.
- * The night's runs count too (a 3am night describing yesterday's files spends today's): the limit is a ceiling on a
- * day's spend, whoever spent it, and the night's leftovers are few.
- */
-const describedOn = (known: ReadonlyMap<string, FileEntry>, day: string) => {
-  const near = new Set([daysBefore(day, 1), day, daysBefore(day, -1)]);
-  return new Set(
-    [...known.values()].flatMap((e) =>
-      e.madeBy &&
-      near.has(e.madeBy.run.slice(0, 10)) &&
-      localDate(runAt(e.madeBy.run)) === day
-        ? [e.hash]
-        : []
-    )
-  ).size;
-};
-
-/**
  * The events whose files arrival describes now, cut to those files: readable, with no current line (`known`) and not
- * among `attempted`; and how many contents may still be model-described on `day` (`FILES_ON_ARRIVAL_A_DAY` less
- * today's, counted from the lines).
+ * among `attempted`.
  */
-export function filesDueOnArrival(
+export const dueFileEvents = (
   events: SourceEvent[],
   known: ReadonlyMap<string, FileEntry>,
-  attempted: ReadonlySet<string>,
-  day = dayNow()
-) {
-  const due = events.flatMap((e) => {
+  attempted: ReadonlySet<string>
+): (SourceEvent & { files: SourceFile[] })[] => {
+  const d = deletionsNow();
+  return events.flatMap((e) => {
     const files = (e.files ?? []).filter(
       (f) =>
-        readable(f) && !isCurrent(known.get(f.ref)) && !attempted.has(f.ref)
+        isReadable(f, d) &&
+        !isCurrent(known.get(f.ref)) &&
+        !attempted.has(f.ref)
     );
     return files.length > 0 ? [{ ...e, files }] : [];
   });
+};
+export function filesDueOnArrival(
+  events: SourceEvent[],
+  view: ReturnType<typeof readFileView>,
+  attempted: ReadonlySet<string>,
+  day = dayNow()
+) {
+  const due = dueFileEvents(events, view.files, attempted);
   // Nothing due: nothing counted (the ledger is not walked every tick).
   return {
     atMost:
       due.length === 0
         ? 0
-        : Math.max(0, FILES_ON_ARRIVAL_A_DAY - describedOn(known, day)),
+        : Math.max(0, FILES_ON_ARRIVAL_A_DAY - view.describedOn(day)),
     due,
   };
 }
@@ -470,7 +489,7 @@ const triedOnArrival = new Set<string>();
 export async function describeFilesOnArrival(events: SourceEvent[]) {
   const { atMost, due } = filesDueOnArrival(
     events,
-    keptFileLines(),
+    readFileView(),
     triedOnArrival
   );
   const online = due.length > 0 && (await isOnline());
@@ -505,10 +524,11 @@ export async function describeFilesOnArrival(events: SourceEvent[]) {
  * a backfill): no model call. Nothing to hear, no run.
  */
 export function hearVoiceNotes(events: SourceEvent[]) {
-  const known = keptFileLines();
+  const known = readFiles();
+  const d = deletionsNow();
   const due = events.flatMap((e) => {
     const files = (e.files ?? []).filter(
-      (f) => readable(f) && isVoiceNote(f) && !isCurrent(known.get(f.ref))
+      (f) => isReadable(f, d) && isVoiceNote(f) && !isCurrent(known.get(f.ref))
     );
     return files.length > 0 ? [{ ...e, files }] : [];
   });
