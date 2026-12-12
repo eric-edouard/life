@@ -751,5 +751,11 @@
     "before": ["sha256:722cb0149061ad11"],
     "key": "const:WHOLE_COMMANDS",
     "ruling": "Owner requested shipping Codex parity (12 Dec 2026). Offer Codex setup and sign-in, sharing the engine choices with Windows setup."
+  },
+  {
+    "after": ["sha256:746add0ea4a9f6b2"],
+    "before": ["sha256:99b306061db37fb5"],
+    "key": "const:RUNTIME_CAPABILITIES",
+    "ruling": "Owner decision on 12 Dec 2026. Keep Codex selected and show the block in Life even before the first session. Only a fresh Claude agent can fall back to pi."
   }
 ]

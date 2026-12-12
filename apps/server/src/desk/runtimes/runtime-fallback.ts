@@ -1,7 +1,7 @@
 import { clock } from "../../core/clock";
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
-import { BUILT_IN_RUNTIME } from "../../core/runtimes";
+import { BUILT_IN_RUNTIME, capabilitiesOf } from "../../core/runtimes";
 import type { AgentRow } from "../../desk-reads/desk-read";
 import { agentOf, openTurn, runtimeOf } from "../../desk-reads/desk-read";
 import type { ParkedSession } from "../../desk-reads/move-read";
@@ -23,7 +23,7 @@ import type { Runtime } from "./contract";
 
 // A Codex choice stays on that account even before its first session.
 const canFallBack = (runtime: string): boolean =>
-  runtime !== BUILT_IN_RUNTIME && runtime !== "codex";
+  capabilitiesOf(runtime)?.fallsBackToBuiltIn === true;
 
 const now = () => clock().toISOString();
 

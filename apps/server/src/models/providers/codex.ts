@@ -166,6 +166,15 @@ const codexQuota = async () =>
     )
   );
 
+/** His CLI uses its own login. A second Life and the bundled memory engine share Life's private home. */
+type LoginEnv = Record<string, string>;
+export const codexLoginEnvOf: (isOwn: boolean, env?: LoginEnv) => LoginEnv = (
+  isOwn,
+  env = cliEnv()
+): LoginEnv => (isOwn ? env : { ...env, CODEX_HOME });
+
+const LOGIN_ERROR_CHARS = 200;
+
 /**
  * Codex's `Runtime.block`: why `<program> login status` fails in the home its sessions run on (his, or Life's own for a
  * second Life), none once signed in. A probe that times out (a loaded Mac) is no sign-out: none, and a Codex that really
@@ -177,12 +186,12 @@ export async function readCodexBlock(
   timeout = 5000
 ) {
   const r = await exec([program, "login", "status"], {
-    env: { ...cliEnv(), ...(isOwn ? {} : { CODEX_HOME }) },
+    env: codexLoginEnvOf(isOwn),
     timeout,
   });
   return r.code === 0 || r.timedOut
     ? undefined
-    : `codex login status: ${(r.stdout + r.stderr).trim().slice(-200) || r.code}`;
+    : `codex login status: ${(r.stdout + r.stderr).trim().slice(-LOGIN_ERROR_CHARS) || r.code}`;
 }
 
 /** Setup checks each distinct login. Codex opens the browser itself. No login output is forwarded. */
@@ -193,7 +202,7 @@ export const signInCodex: () => Promise<0 | 1> = async (): Promise<0 | 1> => {
   }
   await mkdir(CODEX_HOME, { recursive: true, mode: 0o700 });
   const isSignedIn = async (cli: string, isOwn: boolean): Promise<boolean> => {
-    const env = { ...cliEnv(), ...(isOwn ? {} : { CODEX_HOME }) };
+    const env = codexLoginEnvOf(isOwn);
     const status = await exec([cli, "login", "status"], {
       env,
       timeout: 15_000,

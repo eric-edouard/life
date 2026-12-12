@@ -6,8 +6,8 @@ import { isOwnLife } from "../../../core/platform";
 import { readProgram } from "../../../core/proc";
 import {
   CODEX_AGENT_OFF,
-  CODEX_HOME,
   CODEX_OFF,
+  codexLoginEnvOf,
   readCodexBlock,
 } from "../../../models/runtime-auth";
 import { hostReadsOf } from "../connector-reads";
@@ -132,10 +132,12 @@ export async function codexServerSpecOf(
       : []),
   ];
   const env: Record<string, string> = {
-    ...(isOwn ? await loginEnvLess(CODEX_ENGINE_KEYS) : {}),
+    ...codexLoginEnvOf(
+      isOwn,
+      isOwn ? await loginEnvLess(CODEX_ENGINE_KEYS) : {}
+    ),
     ...(isOwn ? guardEnv() : {}),
     NO_BROWSER: "1",
-    ...(isOwn ? {} : { CODEX_HOME }),
     ...configHome,
   };
   return { command, env };

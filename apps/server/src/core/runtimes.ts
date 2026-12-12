@@ -5,7 +5,7 @@ import { z } from "zod";
 /** The runtimes the desk drives (`desk/runtimes/`), by name. */
 export const RuntimeName = z.enum(["claude", "codex", "pi"]);
 export type RuntimeName = z.infer<typeof RuntimeName>;
-/** pi, pinned in Life: every install runs it, so it is the runtime a start falls to when his settings name none, and the one an agent with no session takes when its own can't run (the owner's word of 22 Nov 2026). */
+/** Life ships pi as the default when no runtime is set and the fallback for a fresh Claude agent. */
 export const BUILT_IN_RUNTIME: RuntimeName = "pi";
 
 /**
@@ -17,6 +17,7 @@ export const RUNTIME_CAPABILITIES: Record<
   RuntimeName,
   {
     canListInHisClaudeApp: boolean;
+    fallsBackToBuiltIn: boolean;
     /** Who its turns are spent with (spending's provider): Claude's and Codex's plans, or OpenRouter on Life's key. */
     spentWith: "claude" | "codex" | "openrouter";
     word: string;
@@ -24,11 +25,22 @@ export const RUNTIME_CAPABILITIES: Record<
 > = {
   claude: {
     canListInHisClaudeApp: true,
+    fallsBackToBuiltIn: true,
     spentWith: "claude",
     word: "Claude Code",
   },
-  codex: { canListInHisClaudeApp: false, spentWith: "codex", word: "Codex" },
-  pi: { canListInHisClaudeApp: false, spentWith: "openrouter", word: "pi" },
+  codex: {
+    canListInHisClaudeApp: false,
+    fallsBackToBuiltIn: false,
+    spentWith: "codex",
+    word: "Codex",
+  },
+  pi: {
+    canListInHisClaudeApp: false,
+    fallsBackToBuiltIn: false,
+    spentWith: "openrouter",
+    word: "pi",
+  },
 };
 
 /** Runtime `runtime`'s capabilities (`RUNTIME_CAPABILITIES`), none for a runtime the desk doesn't know (a test's). */
