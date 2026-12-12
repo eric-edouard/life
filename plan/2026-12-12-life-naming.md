@@ -1,4 +1,4 @@
-# Life naming rework [DONE]
+# Life naming rework [IMPLEMENTING]
 
 Created: 2026-12-12
 Updated: 2026-12-13
@@ -606,7 +606,7 @@ One owner for the shared plan. Each batch owns its tests and all affected active
 - [x] PR 8 (D03, D11). Model connectivity, messaging availability, cost types and reports. Preserve old response shapes, verify connecting, fallback, partial costs and independent billing totals. Blocked by: PR 7.
 - [x] Coordinated switch (D16–D20). Switch tools, all clients, guard, agent and plugin help, glossary, fixtures and prompts in one revision. Recheck affected cases on the final inputs. Blocked by: PR 8.
 - [x] PR 9 (D08–D10). App copy, settings, Voice, message controls, instruction labels and client accessibility. Verify labels and consequences with synthetic data, live surfaces and existing device tests. Blocked by: coordinated switch.
-- [x] PR 10 (D04, D11, D14–D15). Shrink exceptions and remove stale references in active sources and checks. Re-run contract and fresh-reader checks, record outstanding legacy readers and completion proof. Fold into PR 9 if no independent code changes. Blocked by: PR 9.
+- [ ] PR 10 (D04, D11, D14–D15). Shrink exceptions and remove stale references in active sources and checks. Re-run contract and fresh-reader checks, record outstanding legacy readers and completion proof. Fold into PR 9 if no independent code changes. Blocked by: PR 9.
 
 ### Rules for every milestone
 

@@ -10,6 +10,7 @@ const RETIRED_SYMBOL =
 const JOINED = /(?<lower>[a-z])(?<upper>[A-Z])/gu;
 const STALE_LAYER = /`(?:(?:desk|decisions|door)\/|desk-tests)`/u;
 // Prose can name the service without referencing a tool. Stored settings, CLI names and case IDs stay stable.
+const STALE_RECEIPT = /\breached["']?\s*:\s*["']desk["']/u;
 const STALE_SERVICE_PROSE =
   /\b(?:the|this|its|life['’]s|whose|running|signed-out|owner['’]s) desk\b(?!-)|\bdesk-(?:polled|opened|started|reads|turn packets)\b|\bdesk (?:helper|store|switch|sends|writes|result|work|crashed|codex login)\b|archive\/watch\/desk\b|phone, desk, or host|`desk\/`/iu;
 const STALE_SUBSYSTEM = /(?:^|\/)desk-store\//u;
@@ -19,6 +20,7 @@ const retiredUses = (path: string, text: string): string[] => {
   for (const [i, line] of text.split("\n").entries()) {
     const words = line.replace(JOINED, "$<lower> $<upper>");
     if (
+      STALE_RECEIPT.test(line) ||
       STALE_SERVICE_PROSE.test(line) ||
       RETIRED_SYMBOL.test(line) ||
       line.match(RETIRED) ||
@@ -46,6 +48,7 @@ describe("retired request vocabulary", () => {
       "TestDesk",
       "Every desk-polled archive reader",
       "Read the desk’s answer",
+      'reached: "desk"',
       "answerCheck()",
       "request_decision_for_owner",
       "type AskCardForOwner = unknown",
@@ -58,6 +61,7 @@ describe("retired request vocabulary", () => {
       `${path}:4`,
       `${path}:5`,
       `${path}:6`,
+      `${path}:7`,
     ]);
     expect(
       retiredUses(

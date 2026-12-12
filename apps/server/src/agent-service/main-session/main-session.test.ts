@@ -525,7 +525,9 @@ test("on his words the main session acts through its agent tool server: each act
     OWNER_ASKER
   );
   // The complaint is answered at once, recorded for the agent service to hand the caretaker, on his words alone: no card.
-  expect(results.report_life_problem).toContain('\\"reached\\":\\"desk\\"');
+  expect(results.report_life_problem).toContain(
+    '\\"reached\\":\\"pending_caretaker_receipt\\"'
+  );
   const complaint = readLedger().find(isComplaint);
   expect(complaint?.instruction?.quote).toBe("The names keep coming out wrong");
   expect(complaintOf(complaint as never)).toMatchObject({

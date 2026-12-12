@@ -76,7 +76,7 @@ export function mainSessionToolsOf(
       }),
       name: "report_life_problem",
       run: async ({ decision, report, said }, _, turn, caller) => {
-        const reached = await complainThroughAskLife(
+        const result = await complainThroughAskLife(
           caller.hisWords(said),
           decision,
           report ?? false,
@@ -85,9 +85,9 @@ export function mainSessionToolsOf(
           })
         );
         caller.acted({ kind: "fix" });
-        return reached;
+        return result;
       },
-      says: "The main session only, on his words (`said`, his own words of this ask, verbatim): Report a memory error to the caretaker for an owner-approved fix. When `delegate_life_change_to_t3` is available, use it instead for code bugs or feature requests. `decision`: the request on his screen the complaint concerns (its `ref`), if any; `report`: he asked for an anonymized report to the developer. One per ask and affected request: a repeat is the first. Returns at once `{ask, reached}`: `caretaker` once it received it, else `desk`: recorded, the agent service hands it on at its next tick.",
+      says: "Main session only. Report a memory error to the caretaker for an owner-approved fix. `said`: his exact words from this ask. For bugs or features use `delegate_life_change_to_t3` when available. `decision`: affected on-screen request ref, if any. `report`: he requested an anonymized developer report. One per ask and request. Repeats return the same ask. Returns `{ask, reached}` immediately: `pending_caretaker_receipt` means recorded, `caretaker` confirms receipt. Neither confirms a fix.",
     }),
     // His Life work threads (`life-work.ts`): offered only while set, on the Life of the one who builds it.
     registeredAgentTool({

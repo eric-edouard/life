@@ -40,7 +40,7 @@ to his agents through the agent service, which starts and wakes them.
   of the agent service with the card on his screen as Life reads it (its own cause) and his `report` tick, one per ask and card.
   Then the agent service writes its complaint record row and receives it for the caretaker (`receiveComplaints`: its `complaint.received` event on the caretaker's assignment, registering the caretaker
   when none is active or stopped). The answer comes at once, never waiting on that (6 Dec 2026): `{ask, reached: "caretaker"}` once
-  all three are written, else `reached: "desk"`, its ledger line waking the agent service's tick to receive it (`tickOnWrites`); a stopped
+  all three are written, otherwise `reached: "pending_caretaker_receipt"`. The ledger entry wakes the agent service (`tickOnWrites`). A stopped
   caretaker is refused at once, named. A full agent service, a runtime that does not answer, or a caretaker whose first turn
   never began since his last complaint, leaves it waiting (his next complaint tries once more). The
   caretaker reads it through its agent tool server (`read_complaint`, only on the assignment that received it; an agent reads his words the main session told it the same way, `read_forwarded_owner_ask`); while it holds it, the
