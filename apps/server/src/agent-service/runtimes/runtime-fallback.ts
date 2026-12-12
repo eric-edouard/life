@@ -35,7 +35,7 @@ const canFallBack = (runtime: string): boolean =>
 
 const now = () => clock().toISOString();
 
-/** The runtime `desk` drives for `name`, if registered: the one lookup every agent service caller uses. */
+/** The runtime `agentService` drives for `name`, if registered: the one lookup every agent service caller uses. */
 export const runtimeFor = (
   agentService: AgentService,
   name: string
