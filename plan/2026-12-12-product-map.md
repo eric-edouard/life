@@ -16,7 +16,7 @@ Use the result to choose pilot release checks without slowing ordinary developme
 
 Resume at **map quality**. Maintenance is paused. The [local inventory](../openspec/README.md) holds 60 journeys
 and 167 scenarios in seven domains. The old 13-area draft at `bfcfede98` remains comparison material.
-The structural view uses source analysis. Journey IDs link it to the domain view and OpenSpec.
+Understand Anything owns both native graphs. OpenSpec holds the complete journey list.
 The maintenance plan has been reviewed. No automatic refresh or PR check exists yet. Start with M1 once implementation is authorized.
 
 Keep product mapping read-only on production code.
@@ -78,11 +78,20 @@ The owner authorized substantial token use for mapping and independent Gemini or
 - **D14 · 2026-12-12 · Owner.** Isolate mapping until the views are satisfactory. Leave the shared branch,
   rename work, hooks and PR process alone. Revisit enforcement separately after map review.
 
+- **D15 · 2026-12-12 · Owner.** Prefer standard tools. Compare native analyses with the earlier
+  projection at `dc34ee556`. Keep only the optional OpenSpec reader for coverage and evidence.
+  The reader may consume native layers but must never write a graph.
+
 ## Map quality
 
 - [x] Verify both tools against their upstream workflows and exercise a disposable change.
 - [x] Replace the evidence-only architecture, add process steps and tours, preserve linked checks.
-- [ ] Review rendered views for discovery, flow clarity, traceability and honesty. Fix and recheck.
+- [x] Review rendered views for discovery, flow clarity, traceability and honesty. Fix and recheck.
+
+- [x] Run independent native domain extraction and scan with tests and docs.
+- [x] Complete 190 native analysis batches, review links and assign layers.
+- [ ] Validate native output, compare the domain views and inspect the dashboard.
+- [x] Remove duplicate graph writers and verify the optional reader in isolation.
 
 ## Automatic maintenance (paused)
 
@@ -151,7 +160,7 @@ Never turn accidental behavior into a requirement. Keep regrouping separate. No 
       from local HEAD before opening. Use `--staged` for a distinct preview of the index.
       Show the revision or preview label and rebuild command in the footer. Standalone HTML is
       a snapshot. Sync the checkout and reopen through the command for remote changes.
-      Validate all three outputs in temporary storage before publishing a complete generation.
+      Keep native analysis independent and opt-in. Validate the reader output separately.
       Preserve unrelated analyses and the last good generation on failure. Report stale output
       and recovery steps. Never present a local build as a confirmed push.
 - [ ] **M5 · Prove and roll out (D09).** Use synthetic Git repositories and stub PR input, no live
@@ -207,12 +216,19 @@ Scheduled drift review, new E2E checks and release policy remain separate milest
 ## Views
 
 OpenSpec holds conditions and outcomes. The path guide gives example actions in order.
-Understand Anything groups the actions by journey. The native domain canvas draws the steps
-as siblings. Use the guide for a linear reading and the matrix for explicit implementation links.
-The source graph uses local parser results, inferred type references and curated service boundaries.
-The guided tour and matrix are starting points for the larger graph.
+The native Domain tab shows examples inferred from code. The standalone scan produced five domains,
+ten flows and thirty source-linked steps. It covered phone pairing, transcription and decision cards.
+Backup recovery and uncertain sends still need the catalog. The optional reader relates explicit
+OpenSpec references to native structural layers by file path.
 
-### Local quality checks
+At `dc34ee556` the standard scan covered 4,107 paths including all 489 files in the earlier
+focused graph. Ten layers have 74 named groups. The tour follows 34 files in 11 steps.
+Swift package imports expand to many files. Treat an import as a dependency, never proof of a
+runtime call. The map did not discover the specific iOS decision request crossing into the server.
+Use the scenario and evidence notes to trace that boundary. The reader worked with no graph
+and left both saved graphs byte-for-byte unchanged in a fixture.
+
+### Earlier prototype checks at `dc34ee556`
 
 The first independent review found illegible overview labels, isolated phone files, vague evidence
 and a story that opened on its last action. The guide now starts stories at capture, highlights the

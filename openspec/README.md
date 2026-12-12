@@ -16,36 +16,36 @@ Capture, Memory and Action connect these goals. A recording catches up after a d
 
 ## Explore locally
 
-Open the guide with `./tools/product-map.command --guide` on a Mac. Try **A reply** and follow it to **Review and send**. Look for the difference between losing an acknowledgement and knowing a message failed. Select **Domains × code** to find the implementation links behind the journey. [Read all example paths](paths.md) without installing anything.
+[Follow an example path](paths.md) or open a goal above. The seven OpenSpec domains cover the
+product inventory. Understand Anything infers its own groups from code and shows selected flows.
+Its categories and counts can change between analyses.
 
-Open the native viewer with `./tools/product-map.command`. Choose **Domain** to explore goals. Choose **Structural → Learn → Start Tour** to follow the code. Search for `LIFE-J001` in the structural graph to find files tied to that journey. Use `--full` for all parsed source files. The overview can be dense. Zoom into one layer or use the guide to start with a question.
+### Native dashboard
 
-### How the views fit together
+Install [Understand Anything](https://github.com/Egonex-AI/Understand-Anything#-multi-platform-installation)
+in your coding agent. In a clean checkout without earlier custom graphs, run these skills in order.
 
-| Question | Where to look | What it establishes |
-| --- | --- | --- |
-| What should happen? | [OpenSpec](https://github.com/Fission-AI/OpenSpec) requirements and scenarios | The agreement for each condition, including exceptions |
-| What does the person do next? | [Example paths](paths.md) and the domain graph | One possible sequence per goal. Numbered steps indicate order even when the viewer draws them side by side |
-| Where does it happen? | [Understand Anything](https://github.com/Egonex-AI/Understand-Anything) structural graph | Declarations, imports, local call candidates and selected service boundaries |
-| What has been checked? | Each domain’s evidence notes | Related checks and any dated runs, with their limits |
+1. `/understand --no-auto-update` builds the structural graph. Keep tests and docs in the scan.
+2. `/understand-domain` uses the structural graph. Add `--full` for an independent sample of entry points.
+3. `/understand-dashboard` opens the viewer. On a Mac, `./tools/product-map.command` also opens
+   the saved analysis. It downloads the official viewer on first use. Opening it runs no analysis.
 
-A stable journey ID joins these views. One requirement can have several scenarios. A step is an action in a path, and a scenario states the expected result under a condition. A single source file may support several journeys. The code graph cannot change the agreement.
+In a linked worktree, set `UNDERSTAND_NO_WORKTREE_REDIRECT=1` in the agent environment before
+starting. Otherwise the skills can redirect output to the main checkout. Keep generated graphs local.
+Refresh explicitly with the first two skills. The first run can take substantial time and model quota.
 
-### Setup and limits
+Choose **Domain** to follow a flow into source files. In **Structural**, choose **Learn → Start Tour**.
+For a complete list of outcomes, exceptions and supporting checks, return to the goals above.
 
-OpenSpec is already initialized here. The installed core skills cover exploration, proposals, implementation, updates, synchronization and archival. The [project configuration](config.yaml) supplies context when preparing a change. No commit hook or background model is needed.
+### Optional OpenSpec reader
 
-The guide and graphs use Bun, Node and the local [Understand Anything installation](https://github.com/Egonex-AI/Understand-Anything#-multi-platform-installation). For a fresh plugin checkout, build its parser once with pnpm from the checkout root.
+On a Mac with Bun, run `./tools/product-map.command --guide`. Try **A reply** and follow it
+to **Review and send**. Compare a lost acknowledgement with a confirmed failure.
 
-```sh
-cd "$(realpath ~/.understand-anything-plugin)/.."
-pnpm --filter @understand-anything/core... install --frozen-lockfile --ignore-scripts
-pnpm --filter @understand-anything/core build
-```
-
-The generator runs the plugin scanner and extractors in this worktree. It caches results under the ignored `.ua/` directory and validates both graphs with the plugin schema. This is a Life-specific projection. It uses manually curated journeys, boundaries and tours in place of the plugin’s multi-agent analysis. Use another checkout for a separate native analysis. The launcher refuses to replace an unrelated graph.
-
-The scan covers tracked TypeScript, JavaScript, Swift, Kotlin and Python under apps, packages and scripts, excluding minified JavaScript. The default view focuses on journey evidence, tour stops, shared dependencies and mobile type references. Type references are name matches within an app, local calls are inferred, and complexity is a size estimate. The matrix counts journeys with explicit implementation links. Switch to related checks to see tests. Select a number for the exact files. The local guide opens files in this checkout. Empty cells indicate missing links, not missing functionality.
+The reader creates only a local HTML file. When a structural graph is available,
+**Domains × code** groups linked implementation files and tests by its layers. A blank cell
+means no link is recorded. Check the graph and checkout revisions in the footer before relying
+on a file assignment.
 
 ## Read the evidence
 

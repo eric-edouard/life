@@ -485,6 +485,8 @@
   const components = "COMPONENT_DATA";
   const layerNames = "LAYER_DATA";
   const rev = "REVISION";
+  const graphRevision = "GRAPH_REVISION";
+  document.querySelector("#structure").hidden = !graphRevision;
   const base =
     location.protocol === "file:"
       ? "../"
@@ -584,7 +586,7 @@
     const [name, purpose, count] = components[i];
     const buttons = related(i, d).map((row) => resultRow(row, name));
     $("results").innerHTML =
-      `<b>${esc(name)} · ${esc(data[d][0])}</b><p>${esc(purpose)} ${count} files in this layer of the graph.</p>${buttons.join("")}`;
+      `<b>${esc(name)} · ${esc(data[d][0])}</b><p>${esc(purpose)} ${count} files in this group.</p>${buttons.join("")}`;
     $("results").firstElementChild.scrollIntoView({ block: "nearest" });
   };
   const q = $("q");
@@ -747,7 +749,8 @@
       render();
     }
   };
-  $("revision").textContent = `Source revision ${rev.slice(0, revDigits)}`;
+  $("revision").textContent =
+    `Checkout ${rev.slice(0, revDigits)} · Graph ${graphRevision.slice(0, revDigits) || "unavailable"}`;
   story(
     Math.max(
       0,

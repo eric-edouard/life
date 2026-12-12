@@ -131,23 +131,15 @@ Then open Life on your phone, and ask it the first thing: **"What did I do this 
 
 ## Product map
 
-[Browse the journeys on GitHub](openspec/README.md) or explore them in Understand Anything on your computer.
+**Capture → Memory → Action.** A recording catches up after a disconnection. You check the
+original words, then turn a promise into a task.
 
-After [local setup](openspec/README.md#setup-and-limits), explore the journey guide and its **Domains × code** view on a Mac.
+[Browse all 60 journeys in OpenSpec](openspec/README.md) or [follow an example path](openspec/paths.md).
 
-```sh
-./tools/product-map.command --guide
-```
-
-For the native graphs, double-click [product-map.command](tools/product-map.command) in Finder or run this from the repository root.
-
-```sh
-./tools/product-map.command
-```
-
-Choose **Domain** in the top bar, then select a card to see its journeys. Switch to **Structural**
-to explore related code and tests. The launcher rebuilds the map, downloads the viewer on first use
-and opens it locally. Keep the terminal open while exploring. Press Ctrl+C to stop.
+For a visual tour, open [Understand Anything](https://github.com/Egonex-AI/Understand-Anything).
+After [local analysis](openspec/README.md#explore-locally), double-click
+[product-map.command](tools/product-map.command) in Finder. Choose **Domain** for selected
+flows or **Structural → Learn → Start Tour** for the code.
 
 ## Learn more
 
