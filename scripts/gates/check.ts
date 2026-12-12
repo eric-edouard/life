@@ -5,17 +5,21 @@ import {
   mkdtempSync,
   readdirSync,
   readFileSync,
-  rmSync,
 } from "node:fs";
 import { rm } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import process from "node:process";
-import { MIN, SECOND } from "@life/server/src/core/clock";
+import { MIN } from "@life/server/src/core/clock";
 import { git, gitOut } from "@life/server/src/core/git";
-import { exec } from "@life/server/src/core/proc";
 import { parseScriptArgs } from "../shared/script-cli";
-import { execAndRecord, recordStepOutcome } from "./check-outcome";
+import { execAndRecord } from "./check-outcome";
+import {
+  createAbortController,
+  createWaveJudge,
+  runNonProductionSteps,
+  workerStallOf,
+} from "./check-runner";
 import {
   isNonProductionOnly,
   isPhoneFile,
@@ -38,9 +42,8 @@ import {
   reusablePreflightOf,
   swiftSkipReason,
 } from "./check-trees";
-import { confirmFlaky } from "./flaky-tests";
 import { inHeavyLane } from "./heavy-lane";
-import { startStep, TIMED_OUT } from "./run-step";
+import { installSpawnGuard, startStep } from "./run-step";
 import { prepareTestTimings } from "./slow-tests";
 import {
   phoneBuildCommand,
@@ -49,6 +52,7 @@ import {
 } from "./swift-check-steps";
 
 const checkEnvironment = process.env;
+installSpawnGuard();
 
 // A landing runs all TS/Python checks and affected Swift; --full forces all. Other pushes use the diff.
 // An already-passed clean tree takes the light lane before queuing.
@@ -71,8 +75,9 @@ const cacheFlags = cacheArgs
   .map((arg: string): string => `'${arg.replaceAll("'", "'\\''")}'`)
   .join(" ");
 
-const STEP_MINUTES = { deferred: 30, test: 5, voice: 6, other: 10 } as const;
-const TEST_WORKERS = { landing: 8, push: 6 };
+const STEP_MINUTES = { deferred: 30, other: 10, test: 5, voice: 6 } as const;
+const TEST_WORKERS = { landing: 8, push: 6, static: 4 };
+const VOICE_WORKERS = { landing: 6, push: 3 };
 const ios = "apps/ios";
 const mac = "apps/voice-quiet";
 const lifeMac = "apps/mac";
@@ -80,21 +85,27 @@ const MATTER_EVAL_READS =
   /^(?<capture1>apps\/server\/src\/memory\/matters\/matter-(?<capture2>observer|observer-actions|filter)\.ts|prompts\/memory-matter-)/u;
 const AFTER_TS: ReadonlySet<string> = new Set([...SWIFT_SERIAL, "periphery"]);
 
-// Notes each test file as it starts, for the stuck report (`run-step.ts`).
+// Notes each test file as it starts (for the stuck report) and guards sync subprocess waits on Bun < 1.4.3 (#1650).
 const noteTestFile = ["--preload", "./scripts/gates/note-test-file.ts"];
-// Default pushes use 6 workers; a sole landing uses 8. A 30 s test timeout tolerates Mac load.
-const testStep = (paths: string[], mode?: "isolated"): string[] => [
-  "bun",
-  "test",
-  mode === "isolated"
-    ? "--isolate"
-    : `--parallel=${landing ? TEST_WORKERS.landing : TEST_WORKERS.push}`,
-  "--timeout",
-  "30000",
-  "--timings=derived/check/test-times.json",
-  ...noteTestFile,
-  ...paths,
-];
+// Default pushes use 6 workers (static tests use 4 beside them); a sole landing uses 8. A 30 s test timeout tolerates Mac load.
+const testStep = (paths: string[], mode?: "isolated" | "static"): string[] => {
+  let concurrency = `--parallel=${landing ? TEST_WORKERS.landing : TEST_WORKERS.push}`;
+  if (mode === "isolated") {
+    concurrency = "--isolate";
+  } else if (mode === "static") {
+    concurrency = `--parallel=${TEST_WORKERS.static}`;
+  }
+  return [
+    "bun",
+    "test",
+    concurrency,
+    "--timeout",
+    "30000",
+    "--timings=derived/check/test-times.json",
+    ...noteTestFile,
+    ...paths,
+  ];
+};
 
 const TEST_ROOTS = [
   "./apps/server/src/",
@@ -107,8 +118,8 @@ const voiceTestStep = (extraArgs: string[] = []): string[] => [
   "bun",
   "test",
   // A fresh global per file, so the preload runs for each (`--parallel` implies `--isolate`).
-  // On landing (sole heavy-lane job), 4 workers cut ~33 s off; default pushes stay sequential so 3 concurrent jobs don't oversubscribe.
-  landing ? "--parallel=4" : "--isolate",
+  // Landing runs voice uncontended at 6 workers (~11 s); default pushes use 3 workers so 3 slots stay within 12 cores.
+  `--parallel=${landing ? VOICE_WORKERS.landing : VOICE_WORKERS.push}`,
   "--timeout",
   "60000",
   ...extraArgs,
@@ -185,52 +196,26 @@ let steps: Record<string, string[]> = {
   "what leaves": testStep(["./scripts/gates/what-leaves.test.ts"]),
 };
 
-// Each run gets its own temp folder, removed when it ends: tests that leak temp folders had grown the shared $TMPDIR to
-// about a million entries, and every mkdtemp in it took seconds, so the desk runtime tests hung past the 5-minute limit
-// (10 Dec 2026). Set before the non-production steps, which run tests too.
 const runTmp = mkdtempSync("/private/tmp/life-check-");
 checkEnvironment.TMPDIR = `${runTmp}/`;
-process.on("exit", (): void =>
-  rmSync(runTmp, { force: true, recursive: true })
-);
+checkEnvironment.LIFE_CHECK_RUN_TMP = runTmp;
+const abort = createAbortController(runTmp);
 
-// Non-production diffs (workflows, merging, gating, docs, rules, hooks, tools, dev scripts) never queue in the heavy
-// lane and never run the apps' checks, even on a landing push (`--full` still runs everything): what they run is
-// check-scope.ts's `nonProductionStepsOf` (scrub, what leaves, baselines; gate code's lint, types and tests).
+// Non-production diffs never queue in the heavy lane and never run the apps' checks, even on a landing push (`--full`
+// still runs everything): what they run is `check-scope.ts`'s `nonProductionStepsOf`.
 if (!fullFlag) {
   const { baseRef: npBase, changed } = readCheckChanges(".");
   const diffFiles = (changed ?? []).filter(Boolean);
   if (isNonProductionOnly(diffFiles)) {
-    const fast = nonProductionStepsOf(steps, diffFiles, {
-      baseRef: npBase,
-      isPresent: existsSync,
-      testStep,
-    });
-    const labels = Object.keys(fast);
-    console.log(
-      labels.length > 0
-        ? `- non-production diff: ${labels.join(", ")} (skipped heavy lane and the apps' checks)`
-        : "- non-production diff: skipped checks"
+    await runNonProductionSteps(
+      nonProductionStepsOf(steps, diffFiles, {
+        baseRef: npBase,
+        isPresent: existsSync,
+        testStep,
+      }),
+      STEP_MINUTES,
+      abort
     );
-    for (const [name, cmd] of Object.entries(fast)) {
-      const stepStarted = performance.now();
-      // biome-ignore lint/performance/noAwaitInLoops: fast non-production steps run sequentially
-      const res = await execAndRecord(name, cmd);
-      if (res.stdout) {
-        process.stdout.write(res.stdout);
-      }
-      if (res.stderr) {
-        process.stderr.write(res.stderr);
-      }
-      if (res.code !== 0) {
-        console.error(`✗ ${name} failed`);
-        process.exit(1);
-      }
-      console.log(
-        `✓ ${name} (${((performance.now() - stepStarted) / SECOND).toFixed(1)} s)`
-      );
-    }
-    process.exit(0);
   }
 }
 
@@ -570,13 +555,6 @@ const limitMinutes = (
   }
   return STEP_MINUTES.other;
 };
-// Busy descendants extend the worker deadline; the worker's own CPU does not hide a synchronous spin (#2820).
-const workerStall = (name: string): { maxMs: number } | undefined => {
-  if (name === "test" || name === "static tests") {
-    return { maxMs: 150_000 };
-  }
-  return name === "voice test" ? { maxMs: 180_000 } : undefined;
-};
 const started = performance.now();
 const testReports = new Map<string, string>();
 const start = ([name, cmd]: [string, string[]]) => {
@@ -585,167 +563,53 @@ const start = ([name, cmd]: [string, string[]]) => {
     testReports.set(name, report);
     cmd = [...cmd, "--reporter=junit", `--reporter-outfile=${report}`];
   }
+  const step = startStep(
+    cmd,
+    limitMinutes(name) * MIN,
+    `${process.cwd()}/derived/check/running/${name}`,
+    undefined,
+    workerStallOf(name),
+    `derived/check/running/${name}.log`
+  );
+  abort.addKill(step.kill);
   return {
+    kill: step.kill,
     name,
+    result: step.result,
     startedAt: performance.now(),
-    ...startStep(
-      cmd,
-      limitMinutes(name) * MIN,
-      `${process.cwd()}/derived/check/running/${name}`,
-      undefined,
-      workerStall(name),
-      `derived/check/running/${name}.log`
-    ),
   };
 };
+// Landing's secondary Bun test wave (`voice test`, `changed tests repeated`) runs after `test` frees the 12 cores.
+const AFTER_MAIN_TESTS: ReadonlySet<string> = full
+  ? new Set(["voice test", "changed tests repeated"])
+  : new Set();
 // Swift follows TS/Python to avoid compiler contention and wasted builds; attention eval stays last.
 const LAST = "attention eval";
 const procs = Object.entries(steps)
   .filter(
     ([name]: [string, string[]]): boolean =>
-      !AFTER_TS.has(name) && name !== LAST
+      !(AFTER_TS.has(name) || AFTER_MAIN_TESTS.has(name) || name === LAST)
   )
   .map(start);
 
-// The test step's reruns of its failing files (flaky-tests.ts), stopped with the steps.
-const reruns: (() => unknown)[] = [];
-
-// A step leads its own process group and its descendants die with it (sh -> xcodebuild), so none is left holding a
-// lock for the next run.
-const killAll = (): void => {
-  for (const kill of [
-    ...procs.map(
-      (
-        p
-      ): ((signal?: NodeJS.Signals) => {
-        cpu: number;
-        cpuMillis: number;
-        group: number;
-        name: string;
-        parent: number;
-        pid: number;
-      }[]) => p.kill
-    ),
-    ...reruns,
-  ]) {
-    kill();
-  }
-};
-
-// The steps whose failures may be flakes (`confirmFlaky`): the server's tests and voice's.
-const isTestStep = (name: string): boolean =>
-  name === "test" || name === "voice test";
-
-let slowChecks: Promise<Awaited<ReturnType<typeof exec>> | undefined> =
-  Promise.resolve(undefined);
-/**
- * A test step's report, and its slow-file failure when it passed: a file over 5 s alone fails the step (rule 13;
- * scripts/gates/slow-tests.ts). Sibling parallel steps finish first so their load doesn't inflate a file's time alone.
- */
-const readTestReport = async (
-  name: string,
-  code: number
-): Promise<{
-  report: string;
-  slowFailure: Awaited<ReturnType<typeof exec>> | undefined;
-}> => {
-  const reportPath = testReports.get(name);
-  const report =
-    isTestStep(name) && reportPath
-      ? await Bun.file(reportPath)
-          .text()
-          .catch((): string => "")
-      : "";
-  let slow: Awaited<ReturnType<typeof exec>> | undefined;
-  if (code === 0 && report.length > 0) {
-    await Promise.allSettled(
-      procs
-        .filter((p): boolean => p.name !== name)
-        .map((p): Promise<{ code: number; output: string }> => p.result)
-    );
-    slowChecks = slowChecks.then(
-      (): Promise<{
-        code: number;
-        killed: number | NodeJS.Signals | null;
-        stderr: string;
-        stdout: string;
-        timedOut: boolean;
-      }> => exec(["bun", "scripts/gates/slow-tests.ts", String(reportPath)])
-    );
-    slow = await slowChecks;
-  }
-  if (reportPath !== undefined && reportPath.length > 0) {
-    await Bun.file(reportPath)
-      .delete()
-      .catch((): undefined => undefined);
-  }
-  return { report, slowFailure: slow?.code === 0 ? undefined : slow };
-};
-const judge = async ({
-  name,
-  result,
-  startedAt,
-}: (typeof procs)[number]): Promise<void> => {
-  const { code, output } = await result;
-  const { report, slowFailure } = await readTestReport(name, code);
-  // A test step failing only on files that pass alone twice, none of them the push's, is a flake: logged on #3004 and
-  // still failing, until the push deletes it (rule 13). The reruns wait for every other step (#2709), so a real failure
-  // in a file the push left alone fails the check only once the rest (Swift included) is done; another step failing
-  // meanwhile still stops it at once.
-  const isFlaky =
-    code !== 0 &&
-    isTestStep(name) &&
-    code !== TIMED_OUT &&
-    (await confirmFlaky(
-      output,
-      new Set(changedTests),
-      (kill: () => unknown): number => reruns.push(kill),
-      Promise.allSettled(
-        procs
-          .filter((p): boolean => p.name !== name)
-          .map((p): Promise<{ code: number; output: string }> => p.result)
-      ),
-      report
-    ));
-
-  const finalCode = slowFailure ? slowFailure.code : code;
-  await recordStepOutcome(name, finalCode, startedAt, () => tree);
-  if (finalCode === 0) {
-    console.log(
-      `✓ ${name} (${((performance.now() - started) / SECOND).toFixed(1)} s)`
-    );
-    // A passed attention eval's skips, which its PR must report (docs/operations.md, "Attention eval").
-    for (const line of output.split("\n")) {
-      if (line.startsWith("matter eval skipped")) {
-        console.log(`  ${line}`);
-      }
-    }
-    return;
-  }
-
-  if (slowFailure) {
-    console.error(`✗ ${name}: slow test files\n${slowFailure.stderr.trim()}`);
-  } else if (isFlaky) {
-    console.error(
-      `✗ ${name}: its failures are flaky (they pass alone twice): delete those files in this push, their cases re-homed (rule 13, logged on #3004)`
-    );
-  } else {
-    const log = `derived/check/running/${name}.log`;
-    console.error(
-      `✗ ${name} (full log: ${log})\n${output.trim().split("\n").slice(-20).join("\n")}`
-    );
-  }
-  killAll();
-  process.exit(1);
-};
-
-// Detached steps no longer get the terminal's Ctrl-C, so pass it on.
-process.on("SIGINT", (): never => {
-  killAll();
-  process.exit(130);
+const judgeInWave = createWaveJudge({
+  abort,
+  changedTests,
+  started,
+  testReports,
+  tree,
 });
 
-await Promise.all(procs.map(judge));
+await Promise.all(procs.map(judgeInWave(procs)));
+// Landing's secondary Bun test wave (`voice test`, `changed tests repeated`) runs once `test` has freed the cores.
+const postTest = Object.entries(steps).filter(
+  ([name]: [string, string[]]): boolean => AFTER_MAIN_TESTS.has(name)
+);
+if (postTest.length > 0) {
+  const postProcs = postTest.map(start);
+  procs.push(...postProcs);
+  await Promise.all(postProcs.map(judgeInWave(postProcs)));
+}
 // The two small Mac packages share eight compiler jobs; all other Swift stages remain serialized.
 const after = Object.entries(steps).filter(
   ([name]: [string, string[]]): boolean => AFTER_TS.has(name)
@@ -761,18 +625,18 @@ for (const entry of after) {
     const macProcs = macEntries.map(start);
     procs.push(...macProcs);
     // biome-ignore lint/performance/noAwaitInLoops: one bounded Swift stage at a time
-    await Promise.all(macProcs.map(judge));
+    await Promise.all(macProcs.map(judgeInWave(macProcs)));
   } else {
     const proc = start(entry);
     procs.push(proc);
-    await judge(proc);
+    await judgeInWave([proc])(proc);
   }
 }
 const last = steps[LAST];
 if (last) {
   const proc = start([LAST, last]);
   procs.push(proc);
-  await judge(proc);
+  await judgeInWave([proc])(proc);
 }
 
 // Recorded only when nothing changed while it ran.

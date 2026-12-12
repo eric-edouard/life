@@ -5,14 +5,21 @@
 // step until the push deletes it (rule 13, owner, 10 Dec 2026: a flaky test is removed in the same push).
 
 import { appendFileSync, mkdirSync, readFileSync } from "node:fs";
+import { mkdtemp, rm } from "node:fs/promises";
 import { homedir, loadavg } from "node:os";
 import { relative } from "node:path";
 import process from "node:process";
 import { iso, MIN, realTime } from "@life/server/src/core/clock";
 import { parseScriptArgs } from "../shared/script-cli";
 import { mapPool } from "../shared/worker-pool";
-import { startStep } from "./run-step";
+import { installSpawnGuard, startStep } from "./run-step";
 import { maskCredentials } from "./scrub-check";
+
+installSpawnGuard();
+
+const VOICE_TEST_FILE = /^(?:apps\/voice-server|packages\/voice-db)\//u;
+const STALL_MS = { other: 150_000, voice: 180_000 };
+const FAILURE_TAIL_LINES = 12;
 
 const IMPORT_PATTERN = /\bimport\s*["']/u;
 const ASYNC_AWAIT_PROMISE_PATTERN =
@@ -161,28 +168,48 @@ const RERUN_LIMIT_MS = RERUN_MINUTES * MIN;
 const GH_LIMIT_MS = 20_000;
 
 /**
- * One run of a test file alone, under the check's per-test limit (the voice server's is longer) and a wall-clock one;
- * `onStart` gets its kill, so a stopped check stops it too.
+ * One run of a test file alone, under the check's per-test limit (voice's is longer), a stall guard, and a wall-clock
+ * limit; `onStart` gets its kill, so a stopped check stops it too. Returns pass status plus captured output.
  */
+const runAlone = async (
+  file: string,
+  onStart: (
+    kill: (signal?: NodeJS.Signals) => unknown
+  ) => void = (): undefined => undefined
+): Promise<{ code: number; ok: boolean; output: string }> => {
+  const isVoice = VOICE_TEST_FILE.test(file);
+  const noteDir = `${process.cwd()}/derived/check/running/rerun-${crypto.randomUUID()}`;
+  try {
+    const { kill, result } = startStep(
+      [
+        "bun",
+        "test",
+        "--isolate",
+        "--timeout",
+        isVoice ? "60000" : "30000",
+        "--preload",
+        "./scripts/gates/note-test-file.ts",
+        `./${file}`,
+      ],
+      RERUN_LIMIT_MS,
+      noteDir,
+      undefined,
+      { maxMs: isVoice ? STALL_MS.voice : STALL_MS.other }
+    );
+    onStart(kill);
+    const { code, output } = await result;
+    return { code, ok: code === 0, output };
+  } finally {
+    await rm(noteDir, { force: true, recursive: true });
+  }
+};
+
 const passesAlone = async (
   file: string,
-  onStart: (kill: () => unknown) => void = (): undefined => undefined
-): Promise<boolean> => {
-  const { kill, result } = startStep(
-    [
-      "bun",
-      "test",
-      "--isolate",
-      "--timeout",
-      file.startsWith("apps/voice-server/") ? "60000" : "30000",
-      `./${file}`,
-    ],
-    RERUN_LIMIT_MS,
-    `${process.cwd()}/derived/check/running/rerun`
-  );
-  onStart(kill);
-  return (await result).code === 0;
-};
+  onStart: (
+    kill: (signal?: NodeJS.Signals) => unknown
+  ) => void = (): undefined => undefined
+): Promise<boolean> => (await runAlone(file, onStart)).ok;
 
 /** `gh`'s output, or null when it fails or outlives GH_LIMIT_MS. */
 const runGh = async (args: string[]): Promise<string | null> => {
@@ -231,7 +258,7 @@ export const flakyCommentOf = (failed: FailedTest[], load: string): string => {
 export const confirmFlaky = async (
   output: string,
   changed: Set<string>,
-  onRerun: (kill: () => unknown) => void,
+  onRerun: (kill: (signal?: NodeJS.Signals) => unknown) => void,
   othersDone: Promise<unknown>,
   report: string
 ): Promise<boolean> => {
@@ -342,6 +369,27 @@ export const isPureSyncTest = (source: string): boolean =>
     (match: RegExpExecArray): boolean => match[1] === "bun:test"
   );
 
+/** Formats a failing file's repeat summary with its exact failure count and first failure's tail output. Pure. */
+export const formatRepeatFailure = (
+  file: string,
+  runs: number,
+  outcomes: { code: number; ok: boolean; output: string }[]
+): string | undefined => {
+  const failed = outcomes.filter((o) => !o.ok);
+  const [sample] = failed;
+  if (sample === undefined) {
+    return undefined;
+  }
+  const tail = sample.output
+    .trim()
+    .split("\n")
+    .slice(-FAILURE_TAIL_LINES)
+    .join("\n");
+  return tail
+    ? `${file}: ${failed.length}/${runs} failed (code ${sample.code}): flaky (inject a clock or a trigger)\n${tail}`
+    : `${file}: ${failed.length}/${runs} failed (code ${sample.code}): flaky (inject a clock or a trigger)`;
+};
+
 /**
  * Each repeat runs in its own process so stateful tests get a fresh data copy (`--rerun-each` in one process keeps
  * files a test wrote across passes); workers take the next run immediately.
@@ -352,29 +400,50 @@ const repeatTests = async (
   const jobs = repeats.flatMap(({ file, runs }): string[] =>
     Array.from({ length: runs }, (): string => file)
   );
-  const passed = await mapPool(
+  const outcomes = await mapPool(
     jobs,
     AT_ONCE,
-    (file: string): Promise<boolean> => passesAlone(file)
+    (file: string): Promise<{ code: number; ok: boolean; output: string }> =>
+      runAlone(file)
   );
-  return repeats.flatMap(({ file, runs }): string[] =>
-    jobs.some(
-      (job: string, index: number): boolean =>
-        job === file && passed[index] !== true
-    )
-      ? [
-          `${file}: failed during ${runs} repeats: flaky (inject a clock or a trigger)`,
-        ]
-      : []
-  );
+  return repeats.flatMap(({ file, runs }): string[] => {
+    const forFile = outcomes.filter(
+      (_outcome, index: number): boolean => jobs[index] === file
+    );
+    const report = formatRepeatFailure(file, runs, forFile);
+    return report ? [report] : [];
+  });
 };
 
 if (import.meta.main) {
-  const flaky = await repeatTests(
-    repeatsOf(process.argv.slice(2), (file: string): string =>
-      readFileSync(file, "utf8")
-    )
-  );
-  console.log(flaky.join("\n"));
-  process.exit(flaky.length > 0 ? 1 : 0);
+  const hasRunTmp =
+    Bun.env.LIFE_CHECK_RUN_TMP !== undefined &&
+    Bun.env.LIFE_CHECK_RUN_TMP.length > 0;
+  const ownTmp = hasRunTmp
+    ? undefined
+    : await mkdtemp("/private/tmp/life-flaky-");
+  if (ownTmp !== undefined) {
+    Bun.env.TMPDIR = `${ownTmp}/`;
+  }
+  let code = 1;
+  try {
+    const flaky = await repeatTests(
+      repeatsOf(process.argv.slice(2), (file: string): string =>
+        readFileSync(file, "utf8")
+      )
+    );
+    if (flaky.length > 0) {
+      process.stderr.write(`${flaky.join("\n\n")}\n`);
+    }
+    code = flaky.length > 0 ? 1 : 0;
+  } catch (error) {
+    process.stderr.write(
+      `${error instanceof Error ? error.message : String(error)}\n`
+    );
+  } finally {
+    if (ownTmp !== undefined) {
+      await rm(ownTmp, { force: true, recursive: true });
+    }
+  }
+  process.exit(code);
 }

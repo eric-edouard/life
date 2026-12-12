@@ -1,4 +1,4 @@
-import { expect, spyOn, test } from "bun:test";
+import { describe, expect, it, spyOn, test } from "bun:test";
 // biome-ignore lint/performance/noNamespaceImport: observe real log writes without a polling clock.
 import * as fs from "node:fs";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
@@ -362,11 +362,10 @@ test("stall-counts-descendant-cpu: orphan progress survives the window; an idle 
     expect(end.output).toContain(
       "worker 700 stalled 1 s running busy-worker.test.ts"
     );
-    expect(ps).toHaveBeenCalledWith([
-      "ps",
-      "-Ao",
-      "pid=,ppid=,pgid=,%cpu=,time=,lstart=,comm=",
-    ]);
+    expect(ps).toHaveBeenCalledWith(
+      ["ps", "-Ao", "pid=,ppid=,pgid=,%cpu=,time=,lstart=,comm="],
+      { timeout: 5000 }
+    );
   } finally {
     exited.resolve(0);
     spawned.mockRestore();
@@ -399,4 +398,67 @@ test("stall-without-ps: a live worker still fails by file age when the sandbox r
     spawn.mockRestore();
     ps.mockRestore();
   }
+});
+
+describe("bun-spawn-sync-guard-prevents-1650", () => {
+  it(
+    "preloaded spawn guard drains FilePolls before sync wait",
+    async () => {
+      const script = `
+      (globalThis as { writers?: unknown[] | null }).writers = [];
+      for (let i = 0; i < 3; i += 1) {
+        const writer = Bun.stderr.writer();
+        writer.write("");
+        writer.flush();
+        (globalThis as { writers: unknown[] }).writers.push(writer);
+      }
+      await Bun.spawn(["true"]).exited;
+      const cmd = ["/bin/echo", "x".repeat(4096)];
+      const opts = { stdout: "pipe" as const, stderr: "pipe" as const };
+      Bun.gc(true);
+      (globalThis as { writers?: unknown[] | null }).writers = null;
+      Bun.spawnSync(cmd, opts);
+      const probe = Bun.spawnSync({
+        cmd: ["sh", "-c", "sleep 0.05; echo polled"],
+        stdout: "pipe",
+        stderr: "pipe",
+        timeout: 1500,
+      });
+      console.log(JSON.stringify({
+        exitedDueToTimeout: probe.exitedDueToTimeout,
+        stdout: probe.stdout.toString().trim(),
+      }));
+    `;
+      const preload = join(import.meta.dir, "note-test-file.ts");
+      const results = await Promise.all(
+        ["10", "25", "35"].map(async (gcEvery) => {
+          const proc = Bun.spawn(
+            [process.execPath, "--preload", preload, "-e", script],
+            {
+              env: Object.fromEntries([
+                ...Object.entries(Bun.env),
+                ["BUN_JSC_slowPathAllocsBetweenGCs", gcEvery],
+              ]),
+              stderr: "pipe",
+              stdout: "pipe",
+            }
+          );
+          const [stdout, code] = await Promise.all([
+            new Response(proc.stdout).text(),
+            proc.exited,
+          ]);
+          const parsed: unknown = JSON.parse(stdout.trim());
+          return { code, parsed };
+        })
+      );
+      for (const item of results) {
+        expect(item.code).toBe(0);
+        expect(item.parsed).toStrictEqual({
+          exitedDueToTimeout: false,
+          stdout: "polled",
+        });
+      }
+    },
+    LIMIT * 2
+  );
 });

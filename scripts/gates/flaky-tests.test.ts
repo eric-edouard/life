@@ -2,6 +2,7 @@ import { describe, expect, it, test } from "bun:test";
 import {
   confirmFlaky,
   flakyCommentOf,
+  formatRepeatFailure,
   isOnlyFlaky,
   isPureSyncTest,
   repeatsOf,
@@ -160,5 +161,23 @@ describe("pure-sync-repeats: unknown imports and every async primitive retain fu
         { file: "b", runs: 10 },
       ]);
     }
+  });
+
+  it("repeat-failure-shows-count-and-output: failing repeats report exact failure ratio and tail output", (): void => {
+    const timedOutCode = 124;
+    expect(
+      formatRepeatFailure("a.test.ts", 3, [
+        { code: 0, ok: true, output: "pass" },
+        { code: 0, ok: true, output: "pass" },
+        { code: 0, ok: true, output: "pass" },
+      ])
+    ).toBeUndefined();
+    const summary = formatRepeatFailure("a.test.ts", 10, [
+      { code: 0, ok: true, output: "" },
+      { code: 1, ok: false, output: "error: expect(1).toBe(2)\n 1 fail\n" },
+      { code: timedOutCode, ok: false, output: "stuck: worker 42 stalled" },
+    ]);
+    expect(summary).toContain("a.test.ts: 2/10 failed (code 1)");
+    expect(summary).toContain("expect(1).toBe(2)");
   });
 });

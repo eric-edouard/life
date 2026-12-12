@@ -13,32 +13,72 @@ import { basename, dirname } from "node:path";
 import process from "node:process";
 import { credentialLines } from "./scrub-check";
 
+const guardedSpawns = new WeakSet<(...args: never[]) => unknown>();
+
+/**
+ * Bun < 1.4.3 on POSIX temporarily points `vm.event_loop_handle` at its reusable `SpawnSyncEventLoop` during
+ * `Bun.spawnSync` (oven-sh/bun#34069, fixed in #44581). If GC finalizes unreachable `FilePoll`s (such as an earlier
+ * `--isolate` test file's `process.stderr` pipe) during `spawnSync`, `SpawnSyncEventLoop.num_polls` drifts down until
+ * a later call spins at 100% CPU forever with an unreaped `<defunct>` child (#1650). Draining GC synchronously on the
+ * thread's real event loop right before `Bun.spawnSync` (which `node:child_process.*Sync` also calls) prevents drift.
+ */
+export const installSpawnGuard = (options?: { force?: boolean }): void => {
+  const shouldGuard =
+    options?.force === true ||
+    (process.platform !== "win32" &&
+      Bun.semver.satisfies(Bun.version, "<1.4.3"));
+  if (!shouldGuard) {
+    return;
+  }
+  const current = Bun.spawnSync;
+  if (!guardedSpawns.has(current)) {
+    const guarded = function guarded(
+      this: unknown,
+      ...args: unknown[]
+    ): unknown {
+      Bun.gc(true);
+      return Reflect.apply(current, this, args);
+    };
+    guardedSpawns.add(guarded);
+    Reflect.set(Bun, "spawnSync", guarded);
+  }
+};
+
+installSpawnGuard();
+
 /** The exit code of a step killed at its limit (coreutils' `timeout`). */
 export const TIMED_OUT = 124;
+const PS_TIMEOUT_MS = 5000;
+const PS_CACHE_MS = 200;
 // pid, parent, group, CPU share, cumulative CPU time, start and executable, as ps prints them.
 const PROCESS =
   /^\s*(\d+)\s+(\d+)\s+(\d+)\s+([\d.]+)\s+([\d:.-]+)\s+(?<started>(?:\S+\s+){4}\S+)\s+(.*)/u;
 const PID_FILE = /^\d+$/u;
 
-/**
- * Every process, by executable name only: an argument can hold his data (scrub's pattern of names), and the report is
- * printed and logged. None when `ps` cannot run.
- */
-function readProcesses() {
-  let table = "";
-  try {
-    const result = Bun.spawnSync([
-      "ps",
-      "-Ao",
-      "pid=,ppid=,pgid=,%cpu=,time=,lstart=,comm=",
-    ]);
-    if (result.exitCode === 0) {
-      table = result.stdout.toString();
-    }
-  } catch {
-    // A sandbox can refuse it; the step's group is still killed.
-  }
-  return table.split("\n").flatMap((line) => {
+interface ProcessRow {
+  cpu: number;
+  cpuMillis: number;
+  group: number;
+  name: string;
+  parent: number;
+  pid: number;
+  started: string | undefined;
+}
+
+let cachedPs:
+  | { at: number; rows: ProcessRow[]; spawn: typeof Bun.spawnSync }
+  | undefined;
+
+const cachedProcessesOf = (now: number): ProcessRow[] | undefined =>
+  cachedPs !== undefined &&
+  cachedPs.spawn === Bun.spawnSync &&
+  now >= cachedPs.at &&
+  now - cachedPs.at < PS_CACHE_MS
+    ? cachedPs.rows
+    : undefined;
+
+const parseProcessTable = (table: string): ProcessRow[] =>
+  table.split("\n").flatMap((line) => {
     const m = line.match(PROCESS);
     return m
       ? [
@@ -47,13 +87,41 @@ function readProcesses() {
             cpuMillis: cpuMillisOf(m[5] ?? "0"),
             group: Number(m[3]),
             name: basename(m[7] ?? ""),
-            started: m.groups?.started,
             parent: Number(m[2]),
             pid: Number(m[1]),
+            started: m.groups?.started,
           },
         ]
       : [];
   });
+
+const runPsTable = (): string => {
+  try {
+    const result = Bun.spawnSync(
+      ["ps", "-Ao", "pid=,ppid=,pgid=,%cpu=,time=,lstart=,comm="],
+      { timeout: PS_TIMEOUT_MS }
+    );
+    return result.exitCode === 0 ? result.stdout.toString() : "";
+  } catch {
+    // A sandbox can refuse it; the step's group is still killed.
+    return "";
+  }
+};
+
+/**
+ * Every process, by executable name only: an argument can hold his data (scrub's pattern of names), and the report is
+ * printed and logged. None when `ps` cannot run. Poll callers may reuse a 200 ms snapshot so concurrent steps share
+ * one `ps` per tick; kill paths always take a fresh snapshot.
+ */
+function readProcesses(isCacheAllowed = false): ProcessRow[] {
+  const now = Date.now();
+  const cached = isCacheAllowed ? cachedProcessesOf(now) : undefined;
+  if (cached !== undefined) {
+    return cached;
+  }
+  const rows = parseProcessTable(runPsTable());
+  cachedPs = { at: now, rows, spawn: Bun.spawnSync };
+  return rows;
 }
 
 /** The roots and all their descendants, including children in separate process groups. */
@@ -135,6 +203,7 @@ function cpuMillisOf(time: string) {
 interface WorkerProgress {
   children: Processes;
   cpu: Map<number, number>;
+  file: string;
   fileAt: number;
   progressAt: number;
   started: string | undefined;
@@ -180,9 +249,13 @@ function findStalledWorker(
       if (!(rows.length ? alive.has(pid) : isAlive(pid))) {
         continue;
       }
+      const file = readTestFile(dir, pid);
       const started = alive.get(pid);
       const previous = workers.get(pid);
-      const sameFile = previous?.fileAt === fileAt ? previous : undefined;
+      const sameFile =
+        previous?.fileAt === fileAt && previous.file === file
+          ? previous
+          : undefined;
       const children = ownedProcesses(
         [pid],
         rows,
@@ -196,12 +269,12 @@ function findStalledWorker(
         0
       );
       const progressAt = progress > 0 ? now : (sameFile?.progressAt ?? fileAt);
-      workers.set(pid, { children, cpu, fileAt, progressAt, started });
+      workers.set(pid, { children, cpu, file, fileAt, progressAt, started });
       const idleMs = now - progressAt;
       if (idleMs >= maxMs) {
         return {
           ageSec: Math.round(idleMs / 1000),
-          file: readTestFile(dir, pid),
+          file,
           pid,
         };
       }
@@ -263,8 +336,8 @@ export function startStep(
   let owned: Processes = [];
   const isRunning = (): boolean =>
     typeof proc.exitCode !== "number" && !proc.signalCode;
-  const sample = (): Processes => {
-    const rows = readProcesses();
+  const sample = (isCacheAllowed = false): Processes => {
+    const rows = readProcesses(isCacheAllowed);
     if (rows.length === 0) {
       return [];
     }
@@ -277,7 +350,7 @@ export function startStep(
     return owned;
   };
   const kill = (signal: NodeJS.Signals = "SIGTERM") =>
-    isOver ? [] : killTree(proc.pid, signal, sample(), isRunning());
+    isOver ? [] : killTree(proc.pid, signal, sample(false), isRunning());
   let timer: Timer | undefined;
   let stallPoll: Timer | undefined;
   const workers = new Map<number, WorkerProgress>();
@@ -302,7 +375,7 @@ export function startStep(
       limitMs
     );
     stallPoll = setInterval(() => {
-      const rows = sample();
+      const rows = sample(true);
       if (workerStall && workerStall.maxMs > 0) {
         const stalled = findStalledWorker(
           testFiles,

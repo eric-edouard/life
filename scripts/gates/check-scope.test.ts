@@ -223,7 +223,7 @@ test("a scoped run keeps what the diff needs; non-production keeps scrub only (p
       baseRef: "abc123",
       live: ["cases", "scrub", "voice eval"],
       testRoots: ["./apps/server/src/", "./scripts/"],
-      testStep: (paths: string[], mode?: "isolated"): string[] => [
+      testStep: (paths: string[], mode?: "isolated" | "static"): string[] => [
         "test",
         mode ?? "parallel",
         ...paths,
@@ -275,7 +275,7 @@ test("a scoped run keeps what the diff needs; non-production keeps scrub only (p
   ]);
   expect(server["static tests"]).toStrictEqual([
     "test",
-    "isolated",
+    "static",
     ...PRODUCTION_STATIC_TESTS,
   ]);
   expect(
@@ -467,6 +467,22 @@ describe("check-scope 7", () => {
       .flat()
       .filter((t: string): boolean => !existsSync(join(LIFE_CODE_DIR, t)));
     expect(missing).toStrictEqual([]);
+    for (const [label, list] of [
+      ["PRODUCTION_STATIC_TESTS", PRODUCTION_STATIC_TESTS],
+      ["DESIGN_TESTS", DESIGN_TESTS],
+      ["WIRE_STATIC_TESTS", WIRE_STATIC_TESTS],
+    ] as const) {
+      expect(
+        list.filter(
+          (t: string): boolean => Bun.file(join(LIFE_CODE_DIR, t)).size === 0
+        ),
+        `${label} missing files`
+      ).toStrictEqual([]);
+      expect(
+        list.filter((t: string, i: number): boolean => list.indexOf(t) !== i),
+        `${label} duplicate files`
+      ).toStrictEqual([]);
+    }
   });
 });
 
