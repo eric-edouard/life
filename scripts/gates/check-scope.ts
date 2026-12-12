@@ -97,7 +97,8 @@ export const NON_IMPORT_EDGES: Record<string, string[]> = {
   ],
   "tools/relay-rollback.sh": ["./scripts/release/relay-rollback.test.ts"],
   "tools/release-main.sh": [
-    "./scripts/release/release-main.test.ts",
+    "./scripts/release/release-eligibility.test.ts",
+    "./scripts/release/release-recovery.test.ts",
     "./scripts/release/release-targets.test.ts",
   ],
   "tools/release-targets.zsh": ["./scripts/release/release-targets.test.ts"],

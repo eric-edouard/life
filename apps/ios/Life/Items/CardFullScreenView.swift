@@ -504,7 +504,7 @@ struct CardFullScreenView: View {
     private func answer(_ id: String, ask: RequestThreadItem) {
         guard let decision = ask.decision ?? keptDecision else { return }
         if id == AnswerPills.later { later(ask, until: nil); return }
-        if id == AskActionsSection.guess {
+        if id == AppPillID.guess {
             guard let guess = AskLook(decision: decision).guess,
                 let request = decision.answer(naming: .person(guess.ref))
             else { return }
@@ -542,7 +542,7 @@ struct CardFullScreenView: View {
         let decision = ask.decision ?? keptDecision
         tap(
             AnswerRequest(ref: ask.ref, options: ids, cardVersion: decision?.cardVersion), on: decision,
-            showing: AskActionsSection.donePicks)
+            showing: AppPillID.donePicks)
     }
 
     /// His Later until `until` (none: Life picks); the ask stays open on its new state with Undo, never closed under him.

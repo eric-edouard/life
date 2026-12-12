@@ -185,7 +185,7 @@ struct VoicesFullScreenContent: View {
             let rest = decision.options.filter {
                 (guess == nil || $0 != decision.filled) && (guess != nil || $0 != decision.namingOption)
             }
-            let quiet = rest.map { ($0.label, $0.id) } + [(UICopy.skip, AnswerPills.skip)]
+            let quiet = rest.map { ($0.label, $0.id) } + [(UICopy.skip, AppPillID.skip)]
             PairsOrStack(spacing: Metrics.Spacing.s, isStacked: size.isAccessibilitySize) {
                 ForEach(quiet, id: \.1) { label, id in
                     pill(label, .quiet, id: id) { answer(decision, id) }
@@ -195,10 +195,10 @@ struct VoicesFullScreenContent: View {
     }
 
     private func answer(_ decision: RequestForOwner, _ id: String) {
-        if id != decision.namingOption?.id, id != AnswerPills.skip { tapped = id }
+        if id != decision.namingOption?.id, id != AppPillID.skip { tapped = id }
         if id == decision.namingOption?.id {
             startNaming(decision)
-        } else if id == AnswerPills.skip {
+        } else if id == AppPillID.skip {
             // The next voice without answering this one: it stays until he says who it is.
             let refs = asks.map(\.ref)
             if let i = refs.firstIndex(of: decision.ref), i + 1 < refs.count {

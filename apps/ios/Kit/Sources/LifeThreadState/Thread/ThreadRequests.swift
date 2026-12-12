@@ -20,8 +20,7 @@ public final class ThreadRequests {
     public private(set) var queued = QueuedAnswers()
     /// What the last flush of `queued` did, said once in the notice that settles: how many went, how many were dropped.
     public var caughtUp: Catchup?
-    /// The key of a tap whose call may have run (its connection failed): the same tap repeats with it, so Life sends
-    /// nothing twice.
+    /// Reuse the tap key after a dropped connection so a retry cannot send twice.
     public var taps = AnswerTaps()
     /// The Ask pages mounted now and what the field may target on each.
     private var openedAsks = OpenedCards()
@@ -143,8 +142,7 @@ public final class ThreadRequests {
     /// reacquires the matter right before commit runs.
     @ObservationIgnored private var committingDraftSessions: Set<UUID> = []
     private var pushedCards = PushedCards()
-    /// The asks he answered, as he left them: Life's own decisions leave its read once answered, and a row keeps its place
-    /// settled, like an agent's card Life still lists.
+    /// Keep answered rows settled in place even after Life drops its own decisions from the read.
     private var answeredAsks: [String: RequestThreadItem] = [:]
     /// Each matter page's checks the thread's read doesn't list, as the page's newest read has them, by matter id: its
     /// ending check and a hidden your-move card. The thread stays the one owner of the decisions it lists. Only
@@ -198,14 +196,12 @@ public final class ThreadRequests {
 
     // MARK: Asks
 
-    /// The ask `ref`: as he left it once Life took his answer (shown at once, before Life's next read says so), else as
-    /// the newest read has it, else a tapped push's.
+    /// Prefer the local answer, then the newest thread read, then the tapped push.
     public func ask(_ ref: String) -> RequestThreadItem? {
         answeredAsks[ref] ?? read.value?.ask(ref) ?? pushedCards.cards.first { $0.ref == ref }
     }
 
-    /// `ask(ref)`, else a check a matter page's newest read holds (`keep(matterChecks:of:)`): for the matter page and
-    /// the Ask page opened from it only. Routing keeps `ask`, so a matter id still opens its matter.
+    /// Only matter pages and their Ask pages fall back to matter checks. Routing still uses `ask`.
     public func askOnAMatter(_ ref: String) -> RequestThreadItem? {
         ask(ref) ?? matterChecks.values.lazy.flatMap(\.self).first { $0.ref == ref }
     }
@@ -282,15 +278,13 @@ public final class ThreadRequests {
         isWithdrawn(ref) || [read.ask(ref), read.ask(latestRef(from: ref))].contains { $0?.isAnswerable == false }
     }
 
-    /// A tapped push's card, held until a read has it. Returns `false` if a newer authoritative thread read already
-    /// confirmed the card is absent.
+    /// Hold the tapped card unless a newer thread read confirmed it absent.
     @discardableResult
     public func hold(_ ask: RequestThreadItem, at: Date) -> Bool {
         pushedCards.hold(ask, at: at)
     }
 
-    /// Whether `ref` (or its latest replacement) was held from a notification and confirmed absent by a subsequent
-    /// thread read.
+    /// Whether a later thread read confirmed the pushed card or its replacement absent.
     public func isWithdrawn(_ ref: String) -> Bool {
         pushedCards.withdrawn.contains(latestRef(from: ref)) || pushedCards.withdrawn.contains(ref)
     }
@@ -323,8 +317,7 @@ public final class ThreadRequests {
 
     // MARK: Answers
 
-    /// Whether his answer `request`, ended as `state`, settled its card: Life took it and nothing leaves it open
-    /// (his side, the card's, or Life's look).
+    /// An answer settles the card only if Life confirmed it and the request leaves nothing open.
     public static func settles(by request: AnswerRequest, as state: ActionState<ActionProof>) -> Bool {
         state.isConfirmed(isSend: false) && !request.leavesOpen
     }
@@ -412,8 +405,7 @@ public final class ThreadRequests {
         naming = decision.ref
     }
 
-    /// His answer naming who `decision` is about went: who it is (`who`; on a voice, for the line above the next one) or
-    /// no one.
+    /// End naming and remember the chosen name above the next voice card, if any.
     public func named(_ decision: RequestForOwner, who: String?) {
         naming = nil
         namingWords = ""
@@ -439,8 +431,7 @@ public final class ThreadRequests {
         return (suggested, others, words.isEmpty || isNamed ? nil : words)
     }
 
-    /// The field's Send while naming: the one person whose name is the words, else a new person by that name; nil when
-    /// nothing is being named.
+    /// While naming, Send picks an exact match or proposes a new person. Otherwise it returns nil.
     public func typedName(among people: PeopleList?) -> (
         decision: RequestForOwner, answer: AnswerRequest?, who: String
     )? {

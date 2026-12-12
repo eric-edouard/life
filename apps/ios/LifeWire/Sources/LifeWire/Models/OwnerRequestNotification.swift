@@ -106,13 +106,6 @@ public struct OwnerRequestNotification: Sendable, Equatable {
     /// The action that holds the card for later: Life picks until when.
     public static let later = "later"
     private static let optionPrefix = "option:"
-    /// Ids of the pills the app adds beside a card's own options (Skip, a guess's Yes, a multi-select's Done): under
-    /// `life.`, so an agent's option with the same plain id ("skip") is never taken for one of them.
-    public enum Pill {
-        public static let skip = "life.skip"
-        public static let guess = "life.guess"
-        public static let donePicks = "life.done-picks"
-    }
     /// Where the service extension keeps the decision in its notification's `userInfo`.
     public static let userInfoKey = "decision"
     /// Where it keeps the origin of the Life the decision was read from.

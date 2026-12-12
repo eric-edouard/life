@@ -1,3 +1,4 @@
+import LifeThreadState
 @testable import LifeWire
 import Testing
 
@@ -33,4 +34,11 @@ private let yes = AnswerRequest(ref: "c1", options: ["yes"])
     let no = AnswerRequest(ref: "c1", options: ["no"])
     #expect(taps.key(for: no, make: make) == "k2")
     #expect(taps.key(for: AnswerRequest(ref: "c1", options: ["no"], note: "later"), make: make) == "k3")
+}
+
+/// Regression case agent-skip-option-answers
+@Test func anAgentsSkipOptionIsNeverTheAppsPill() {
+    #expect(AppPillID.skip == "life.skip")
+    #expect(AppPillID.guess == "life.guess")
+    #expect(AppPillID.donePicks == "life.done-picks")
 }
