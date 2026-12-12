@@ -37,6 +37,7 @@ const runAlone = (phases: Parameters<typeof runPhases>[0]) => {
     runtimes: {},
   };
   return runPhases(phases, desk, {
+    cards: () => [],
     isPollDue: true,
     people: () => Promise.reject(new Error("no people in this test")),
   });

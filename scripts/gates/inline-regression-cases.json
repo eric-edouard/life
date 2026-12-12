@@ -1,5 +1,7 @@
 {
   "active": [
+    "desk-card-snapshot-shared",
+    "pi-session-repair-tail-bounded",
     "action-log-answered-reads-on",
     "action-log-card-acts-tied-instant-no-loss",
     "action-log-tie-across-pages",

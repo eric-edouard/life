@@ -36,13 +36,13 @@ import {
  * `draft.contested` to the holder of the card a card waits on, `draft.kept` to the waiting card's own (once each,
  * `queue`).
  */
-export function pollAnswers({ db }: Desk) {
+export function pollAnswers({ db }: Desk, all = agentQuestionsNow()) {
   const reads = DECISION_EVENTS.map((name) => ({
     name,
-    read: pollDecisions(name, readCursor(db, name), DESK_AGENT),
+    read: pollDecisions(name, readCursor(db, name), DESK_AGENT, all),
   }));
   // Read after the polls, so every decision they return is known.
-  const all = agentQuestionsNow();
+  // Every poll uses the same supplied snapshot, including this ownership lookup.
   const cards = new Map(all.map((d) => [d.id, d]));
   const waiting = [...cards.values()].filter((d) => d.state === "waiting");
   // A keep is heard even when its card settled before this poll.

@@ -88,12 +88,18 @@ export function othersOnProjectsOf(
   db: Desk["db"],
   s: Pick<AssignmentRow, "id">,
   ids: readonly string[],
-  book: readonly MatterView[]
+  {
+    book,
+    cards,
+  }: {
+    book: readonly MatterView[];
+    cards: ReturnType<typeof agentQuestionsNow>;
+  }
 ) {
   if (ids.length === 0) {
     return [];
   }
-  const planned = agentQuestionsNow().filter((d) => Boolean(d.plan));
+  const planned = cards.filter((d) => Boolean(d.plan));
   const planOwners = decisionAssignmentsOf(db, planned);
   return openAssignments(db).flatMap((o) => {
     const line =
@@ -205,11 +211,14 @@ export function hisDraftChangesOf(db: Desk["db"], matter: string, asg: string) {
  * His marks ("How am I doing?") on assignment `s`'s cards since its last turn before `turn` that ran to its end (`lastSweptEnd`), one line each (a
  * mark taken back says so), in one data block: data for its next turn, never his words; none, none.
  */
-export function marksLinesOf(db: Desk["db"], s: AssignmentRow, turn?: number) {
+export function marksLinesOf(
+  db: Desk["db"],
+  s: AssignmentRow,
+  turn?: number,
+  all = agentQuestionsNow()
+) {
   const since = lastSweptEnd(db, s.id, turn) ?? "";
-  const rated = agentQuestionsNow().filter((d) =>
-    Boolean(d.rated && d.rated.at > since)
-  );
+  const rated = all.filter((d) => Boolean(d.rated && d.rated.at > since));
   const owners = decisionAssignmentsOf(db, rated);
   const lines = rated
     .filter((d) => owners.get(d.id) === s.id)

@@ -20,6 +20,7 @@ import {
   queuedEvents,
   readNotes,
 } from "../../desk-reads/desk-read";
+import { agentQuestionsNow } from "../../memory/decisions/agent-questions";
 import { RECIPIENT_RULE } from "../../memory/decisions/decision-pages";
 import type { Truth } from "../../memory/identity/read-truth";
 import {
@@ -204,7 +205,8 @@ export async function readPacket(
   const projects = ids.map((p, i) =>
     projectContextOf(truth, p, situations[i] ?? "")
   );
-  const others = othersOnProjectsOf(db, s, ids, book);
+  const cards = agentQuestionsNow();
+  const others = othersOnProjectsOf(db, s, ids, { book, cards });
   return [
     subjectLineOf(a, matter, steps, intention),
     ...saidLineOf(s, matter?.goal?.text),
@@ -226,10 +228,10 @@ export async function readPacket(
       : []),
     `Events waiting:\n${eventsDataOf(queued)[0] ?? "(none)"}`,
     `Your open decisions: ${
-      pendingDecisionsOf(db, s)
+      pendingDecisionsOf(db, s, cards)
         .map((d) => d.id)
         .join(", ") || "none"
     }`,
-    ...marksLinesOf(db, s, turn),
+    ...marksLinesOf(db, s, turn, cards),
   ].join("\n\n");
 }

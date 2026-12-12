@@ -405,7 +405,8 @@ export const decisionAnswerEventMatchOf = (id: string) => ({
 export function pollDecisions(
   name: string,
   cursor: string | null,
-  agent: string | undefined
+  agent: string | undefined,
+  cards?: AgentQuestion[]
 ) {
   if (!agent) {
     throw new ProtocolError(
@@ -421,7 +422,7 @@ export function pollDecisions(
   );
   const states: readonly AgentQuestion["state"][] =
     DECISION_EVENT_OF[name]?.states ?? [];
-  const all = agentQuestionsNow(now);
+  const all = cards ?? agentQuestionsNow(now);
   // Its own cards, and the cards that merged one of its own: their answer is its too.
   const isRevision = name === DECISION_REVISION_ASKED;
   const settled = decisionsOfEventIn(name, all, from, now).filter(

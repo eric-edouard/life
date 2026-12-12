@@ -53,7 +53,8 @@ export function readPeopleOnce(): ReadPeople {
 /** Sent draft ids (`eventIdsOf`, including multi-part `moreEventIds`) keyed by each open assignment that already hears `decision.answered` for that card, so its own draft send never double-wakes it. */
 function sentByAssignmentOf(
   db: Desk["db"],
-  assignments: { id: string; opened_at: string }[]
+  assignments: { id: string; opened_at: string }[],
+  all: ReturnType<typeof agentQuestionsNow>
 ) {
   const sent = new Set<string>();
   const openIds = new Set(assignments.map((a) => a.id));
@@ -61,7 +62,6 @@ function sentByAssignmentOf(
     (min, a) => (a.opened_at < min ? a.opened_at : min),
     assignments[0]?.opened_at ?? ""
   );
-  const all = agentQuestionsNow();
   const sentCards = all.filter(
     (d) => Boolean(d.send?.eventId) && (d.send?.at ?? "") >= oldestOpenedAt
   );
@@ -97,7 +97,11 @@ function sentByAssignmentOf(
  * none open, nothing is read, and the next read starts at that time. Whether it has caught up (no message left unread):
  * only then does `pollMatterWakes` route matter wakes.
  */
-export async function pollMessages(desk: Desk, readPeopleNow: ReadPeople) {
+export async function pollMessages(
+  desk: Desk,
+  readPeopleNow: ReadPeople,
+  readCards = agentQuestionsNow
+) {
   const { db, sources } = desk;
   const assignments = openAssignments(db);
   if (assignments.length === 0) {
@@ -130,7 +134,7 @@ export async function pollMessages(desk: Desk, readPeopleNow: ReadPeople) {
     sources
   );
   const ownSent = read.items.some((x) => x.fromMe)
-    ? sentByAssignmentOf(db, assignments)
+    ? sentByAssignmentOf(db, assignments, readCards())
     : new Set<string>();
   const sendIdByMessage = new Map(
     read.items.flatMap((x) => (x.sendId ? [[x.m.id, x.sendId]] : []))

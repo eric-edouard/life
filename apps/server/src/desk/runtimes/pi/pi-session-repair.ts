@@ -1,5 +1,6 @@
-import { appendFileSync, readFileSync } from "node:fs";
+import { appendFileSync } from "node:fs";
 import { clock } from "../../../core/clock";
+import { readLinesReverse } from "../../../core/file-lines";
 
 // A pi session's repair before it resumes (the v4 plan, bundle C, after Nod's `checkpoint.ts`): a turn killed mid-call
 // (a crash, a desk restart, a stop) leaves its last tool calls with no result in the session file. pi's request would
@@ -35,24 +36,37 @@ const parsed = (line: string): Entry | undefined => {
   }
 };
 
-/** The branch pi resumes: from the leaf (the last entry but the header) up its parents, root first. */
-function activeBranchOf(all: Entry[]) {
-  const byId = new Map(all.flatMap((e) => (e.id ? [[e.id, e] as const] : [])));
-  const branch: Entry[] = [];
-  let at = all.findLast((e) => e.type !== "session" && e.id);
-  while (at && branch.length <= all.length) {
-    branch.unshift(at);
-    at = at.parentId ? byId.get(at.parentId) : undefined;
+/** The branch pi resumes: from the leaf (the last entry but the header) up its parents; the caller reverses it root first. */
+// Only its trailing calls matter: scan backwards in bounded chunks, following parents
+// past abandoned branches, and stop at the active assistant instead of reading its history.
+function* activeBranchOf(file: string): Generator<Entry> {
+  let previous: Entry | undefined;
+  const lines = readLinesReverse(file, undefined, { withTail: true });
+  for (const line of lines) {
+    const entry = parsed(line);
+    if (
+      entry?.id !== undefined &&
+      entry.id !== "" &&
+      entry.type !== "session" &&
+      (previous === undefined || entry.id === previous.parentId)
+    ) {
+      yield entry;
+      previous = entry;
+    }
+    if (
+      previous !== undefined &&
+      ((previous.parentId ?? "") === "" ||
+        (previous.type === "message" &&
+          previous.message?.role !== "toolResult"))
+    ) {
+      return;
+    }
   }
-  return branch;
 }
 
 /** Closes session file `file`'s trailing tool calls that have no result, appending one result each; how many it closed. */
 export function closeDanglingCalls(file: string, now = clock()) {
-  const text = readFileSync(file, "utf8");
-  const entries = activeBranchOf(
-    text.split("\n").flatMap((l) => parsed(l) ?? [])
-  );
+  const entries = [...activeBranchOf(file)].reverse();
   const at = entries.findLastIndex(
     (e) => e.type === "message" && e.message?.role === "assistant"
   );
@@ -94,7 +108,7 @@ export function closeDanglingCalls(file: string, now = clock()) {
     return `${JSON.stringify(line)}\n`;
   });
   if (lines.length > 0) {
-    appendFileSync(file, (text.endsWith("\n") ? "" : "\n") + lines.join(""));
+    appendFileSync(file, `\n${lines.join("")}`);
   }
   return lines.length;
 }
