@@ -315,16 +315,18 @@ test("styles-due-same-with-cursor: each night's samples and due set through the 
   const night = (day: string) => {
     const now = new Date(`${day}T23:00:00.000Z`);
     world.set(events);
-    const periods = readChangedPeriods(
+    const prepared = prepareChangedPeriods(
       "communication-styles",
-      prepareChangedPeriods("communication-styles", {}, world.deps)
+      {},
+      world.deps
     );
+    const periods = readChangedPeriods("communication-styles", prepared);
     const cursor = readNightStyleSamples(
       periods,
       { paged, resolve, sent },
       world.deps
     );
-    periods.commit(sentKeysOf(sent));
+    prepared.commit(periods.top, sentKeysOf(sent));
     const raw = new Map(
       communicationStyleTargetsOf(
         paged,

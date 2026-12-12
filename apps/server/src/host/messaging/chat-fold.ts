@@ -20,7 +20,7 @@ import {
 import { readPeopleStamp } from "../../memory/people/people-stamp";
 import { readPeople } from "../../memory/people/read-people";
 import { chatRefOf } from "../../memory/refs/refs";
-import { readFiles } from "../../memory/units/message-files";
+import { readFiles } from "../../memory/units/read-files";
 import { enabledSources } from "../../memory/units/sources";
 import type { ChatMarks } from "../../records/chat-mark";
 import type { Person } from "../../records/people-file";

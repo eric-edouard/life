@@ -20,7 +20,8 @@ import {
 } from "../../sources/shared/normalize";
 import { deletionsNow } from "../corrections/corrections";
 import { deletedEventsOf } from "../corrections/deletions";
-import { readFiles, registerFileByteReaders, showFiles } from "./message-files";
+import { registerFileByteReaders } from "./file-byte-readers";
+import { readFiles, showFiles } from "./read-files";
 import {
   REGISTERED_SOURCES as REGISTERED,
   registryProblemsOf,

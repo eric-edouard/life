@@ -27,11 +27,8 @@ import { readPeople } from "../memory/people/read-people";
 import type { Source } from "../memory/reads/changes";
 import { feedPage, parseCursor } from "../memory/reads/changes";
 import { decode, encode, MAX_PAGE, PAGE } from "../memory/store/page-cursor";
-import {
-  hearVoiceNotes,
-  readFiles,
-  showFiles,
-} from "../memory/units/message-files";
+import { hearVoiceNotes } from "../memory/units/message-files";
+import { readFiles, showFiles } from "../memory/units/read-files";
 import {
   deletedReadOf,
   enabledSources,

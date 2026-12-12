@@ -14,13 +14,15 @@ const runSpokenConversations = (now: Date) =>
 
 describe("night voice naming", (): void => {
   it("nightly-voice-naming-without-lifelog, spoken-conversations-skip-when-not-listening: a voice naming that cannot read lifelog's voices is logged once under its step and the night goes on", async (): Promise<void> => {
-    const [summaries, naming, who, logs, sources] = await Promise.all([
-      import("../../memory/people/conversation-summaries"),
-      import("../../memory/people/voice-naming"),
-      import("../../memory/people/read-people"),
-      import("../../core/log"),
-      import("../../memory/units/sources"),
-    ]);
+    const [summaries, summaryWriter, naming, who, logs, sources] =
+      await Promise.all([
+        import("../../memory/people/conversation-summaries"),
+        import("../../memory/people/conversation-summaries-writer"),
+        import("../../memory/people/voice-naming"),
+        import("../../memory/people/read-people"),
+        import("../../core/log"),
+        import("../../memory/units/sources"),
+      ]);
     const listening = spyOn(sources, "listening").mockReturnValue(false);
     const spies = [
       listening,
@@ -29,7 +31,7 @@ describe("night voice naming", (): void => {
         counts: { conversations: 0, parts: 0 },
         parts: [],
       } as never),
-      spyOn(summaries, "conversationSummaries").mockResolvedValue(
+      spyOn(summaryWriter, "conversationSummaries").mockResolvedValue(
         undefined as never
       ),
       spyOn(naming, "readVoiceNamingWork").mockRejectedValue(

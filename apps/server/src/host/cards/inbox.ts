@@ -25,7 +25,7 @@ import { withPayeeAccountsOf } from "../../memory/reads/your-move";
 import { askDeepLinkOf } from "../../memory/refs/refs";
 import { readEventZone, zoneNow } from "../../memory/time/zone-store";
 import { findMessage } from "../../memory/units/message-by-id";
-import { readFiles, showFiles } from "../../memory/units/message-files";
+import { readFiles, showFiles } from "../../memory/units/read-files";
 import { monthBudgetOf } from "../outputs/spending";
 import { withDecisionChatFiles } from "./decision-chat-files";
 

@@ -164,10 +164,8 @@ export async function communicationStyles(
     prompt: COMMUNICATION_STYLE_PROMPT,
   });
   const people = await readPeople();
-  const periods = readChangedPeriods(
-    "communication-styles",
-    prepareChangedPeriods("communication-styles", {}, deps)
-  );
+  const prepared = prepareChangedPeriods("communication-styles", {}, deps);
+  const periods = readChangedPeriods("communication-styles", prepared);
   const sent = sentDrafts();
   const read =
     periods.failed.length > 0
@@ -181,7 +179,7 @@ export async function communicationStyles(
   if (read.failed.length > 0) {
     return step.end({ unread: read.failed, written: 0 });
   }
-  periods.commit(sentKeysOf(sent));
+  prepared.commit(periods.top, sentKeysOf(sent));
   const { due, targets } = dueStylesOf(
     read.samples,
     people.nameOf,

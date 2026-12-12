@@ -30,7 +30,7 @@ import {
   messageSourceOf,
   noMessagesIn,
 } from "../units/message-by-id";
-import { readFiles } from "../units/message-files";
+import { readFiles } from "../units/read-files";
 import { readUnit } from "../units/read-units";
 import type { Tables } from "../units/sources";
 import {

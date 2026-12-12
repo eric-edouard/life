@@ -9,7 +9,7 @@ import {
 } from "../../test-data/store-fixtures";
 import { dayStart, localDate } from "../time/zone-store";
 import { messageUnits } from "./build-units";
-import { showFiles } from "./message-files";
+import { showFiles } from "./read-files";
 import { applyRules } from "./unit-rules";
 import { chatLines } from "./unit-words";
 

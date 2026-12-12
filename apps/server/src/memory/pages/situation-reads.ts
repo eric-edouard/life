@@ -2,8 +2,11 @@ import { readdir } from "node:fs/promises";
 import { shownKeyOf } from "../corrections/deletions";
 import { OWNER } from "../identity/read-truth";
 import { SITUATIONS, situationPath } from "../store/memory-paths";
-import { readSituation, situationPartsNow } from "./situation-parts";
-import { SITUATION_PROMPT } from "./situations";
+import {
+  readSituation,
+  SITUATION_PROMPT,
+  situationPartsNow,
+} from "./situation-parts";
 
 /** The episodes there are, as a reader holds them: their ids and people. */
 type StandingEpisodes = readonly {

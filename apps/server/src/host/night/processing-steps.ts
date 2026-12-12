@@ -29,22 +29,23 @@ import { extract } from "../../memory/observations/extract";
 import { pages } from "../../memory/pages/pages";
 import { projectSituations } from "../../memory/pages/project-situations";
 import { situations } from "../../memory/pages/situations";
-import { closeness, readWithPeople } from "../../memory/people/closeness";
-import { writeContactPeople } from "../../memory/people/contact-people";
+import { readWithPeople } from "../../memory/people/closeness";
+import { closeness } from "../../memory/people/closeness-writer";
+import { writeContactPeople } from "../../memory/people/contact-people-writer";
 import type { ConversationSummaryWork } from "../../memory/people/conversation-summaries";
 import {
-  conversationSummaries,
   NIGHT_CALLS,
   readConversationSummaryWork,
 } from "../../memory/people/conversation-summaries";
-import { writeExchangeCounts } from "../../memory/people/exchange-counts";
+import { conversationSummaries } from "../../memory/people/conversation-summaries-writer";
+import { writeExchangeCounts } from "../../memory/people/exchange-counts-writer";
 import type { ExchangeReadWork } from "../../memory/people/exchange-reads";
 import {
   EXCHANGE_READ_SLACK,
   exchangeReads,
   readExchangeReadWork,
 } from "../../memory/people/exchange-reads";
-import { writeMentions } from "../../memory/people/mentions";
+import { writeMentions } from "../../memory/people/mentions-writer";
 import { readPeople } from "../../memory/people/read-people";
 import {
   readVoiceNamingWork,
@@ -62,7 +63,7 @@ import type { Evidence } from "../../memory/units/gather";
 import { DAYS, gather, hearChatVoiceNotes } from "../../memory/units/gather";
 import { rebuildPassages } from "../../memory/units/passage-rebuild";
 import { refreshPeriodDirectory } from "../../memory/units/period-writer";
-import { writeRecordedDays } from "../../memory/units/recorded-days";
+import { writeRecordedDays } from "../../memory/units/recorded-days-writer";
 import { listening } from "../../memory/units/sources";
 import { publishUnits } from "../../memory/units/unit-writer";
 import type { AddOnStepContext } from "../../personal/personal-add-ons";

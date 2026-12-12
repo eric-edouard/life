@@ -192,7 +192,7 @@ processes: `inTurn`, `oneAtATimeAcross`). One Life per Mac: the archive, the wat
 
 ## Reading
 
-- `passages.ts` and memory `read-*.ts` modules never write. `passage-writer.ts` publishes passages; `period-writer.ts` prepares or refreshes the directory before `readChangedPeriods` or `readChatDirectory`, with consumer cursors advanced only by the explicit commit. `state:` rows above name rebuildable stores in the state folder, never the append-only memory repo.
+- `passages.ts`, `changed-periods.ts` and memory `read-*.ts` modules never write, take no value from a writer module (a named writer's above, or one taking a value from it), and hand back no write (`memory-read-purity.test.ts`). `passage-writer.ts` publishes passages; `period-writer.ts` prepares or refreshes the directory before `readChangedPeriods` or `readChatDirectory`, which return data only: the consumer advances its cursor with its prepared directory's `commit(periods.top, state)`, after its output is stored. A night step that writes beside a read lives in its own `*-writer.ts` (`closeness-writer.ts`, `mentions-writer.ts`, `exchange-counts-writer.ts`, `conversation-summaries-writer.ts`, `contact-people-writer.ts`, `recorded-days-writer.ts`), and `message-files.ts` (the describer) beside `read-files.ts`. `state:` rows above name rebuildable stores in the state folder, never the append-only memory repo.
 
 - Facts are read by episode (`episodes.ts`, then `extract.ts` over its unread units); a grown chat for its new lines
   (`Extracted.lines`), earlier facts a reading to correct, never evidence.

@@ -561,10 +561,8 @@ export async function personas(
   if (timeEligible.length === 0) {
     return await pruneOnly();
   }
-  const periods = readChangedPeriods(
-    "personas",
-    prepareChangedPeriods("personas", {}, deps)
-  );
+  const prepared = prepareChangedPeriods("personas", {}, deps);
+  const periods = readChangedPeriods("personas", prepared);
   const unread = [...periods.failed];
   if (unread.length > 0) {
     return step.end({ unread, written: 0 });
@@ -781,6 +779,6 @@ export async function personas(
   );
   // A persona whose person lost their page, or with whom nothing was written or said, goes.
   const counts = await writer.prune(PERSONAS, keepPaths);
-  periods.commit({ ownerReadAt, stamp });
+  prepared.commit(periods.top, { ownerReadAt, stamp });
   return step.end({ ...counts, personas: keepPaths.size });
 }

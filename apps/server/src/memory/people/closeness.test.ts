@@ -23,7 +23,6 @@ import { localDate } from "../time/zone-store";
 import { LIFE_MAIL } from "../units/email";
 import {
   bucket,
-  closeness,
   closenessTally,
   contextPeopleBy,
   directChats,
@@ -34,11 +33,11 @@ import {
   pagedNow,
   parseLevels,
   personallyClose,
-  readClosenessDays,
   readWithPeople,
   voiceDays,
   YEARS,
 } from "./closeness";
+import { closeness, readClosenessDays } from "./closeness-writer";
 import { foldsOf } from "./who";
 
 const msg = (

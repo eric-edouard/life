@@ -3,8 +3,8 @@ schemaVersion: 1
 organizations:
   - id: test-bakery
     name: Test Bakery
-    aliases: [The Bakery]
+    aliases: [ The Bakery ]
     relation: where Test Ana works
-    domains: [bakery.example]
-    handles: { email: [hello@bakery.example] }
-    people: [{ id: test-ana, role: baker }]
+    domains: [ bakery.example ]
+    handles: { email: [ hello@bakery.example ] }
+    people: [ { id: test-ana, role: baker } ]

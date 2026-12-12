@@ -61,7 +61,7 @@ import * as memoryPathsModule from "../store/memory-paths";
 import * as readIndexModule from "../store/read-index";
 import { findMessageIn } from "../units/message-by-id";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
-import * as messageFiles from "../units/message-files";
+import * as readFilesModule from "../units/read-files";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as readUnitsModule from "../units/read-units";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
@@ -195,7 +195,7 @@ it("an observation by its index row, a unit, a file's line", async () => {
   spyOn(readUnitsModule, "readUnit").mockImplementation((id) =>
     Promise.resolve(id === "unit_000000000001" ? unit() : undefined)
   );
-  spyOn(messageFiles, "readFiles").mockReturnValue(
+  spyOn(readFilesModule, "readFiles").mockReturnValue(
     new Map([
       [
         "whatsapp:120@g.us/S1",

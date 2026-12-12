@@ -21,7 +21,7 @@ import type { readMatterBook } from "../matters/matters";
 import type { People } from "../people/read-people";
 import { readIndex } from "../store/read-index";
 import { zoneNow } from "../time/zone-store";
-import { messageWordsOf } from "../units/message-files";
+import { messageWordsOf } from "../units/read-files";
 import { clip, speakerOf } from "../units/units";
 
 // One appointment as the phone's event sheet shows it (the designer's ruling of 21 Nov 2026): `read_appointments` by

@@ -4,11 +4,8 @@ import { clock, DAY, iso } from "../../core/clock";
 // biome-ignore lint/performance/noNamespaceImport: test spies on voiceServerMissing
 import * as voiceServerCall from "../../sources/voice-server/voice-server-call";
 import { RECORDED_DAYS } from "../store/memory-paths";
-import {
-  readRecordedDays,
-  recordedDaysOf,
-  writeRecordedDays,
-} from "./recorded-days";
+import { readRecordedDays, recordedDaysOf } from "./read-recorded-days";
+import { writeRecordedDays } from "./recorded-days-writer";
 
 test("the recorded days are the local days the stretches touch: one over midnight gives both, each day once", () => {
   expect(

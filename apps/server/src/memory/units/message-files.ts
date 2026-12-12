@@ -4,33 +4,32 @@ import { basename, dirname, extname, join } from "node:path";
 import { z } from "zod";
 import { clock, daysBefore, MIN } from "../../core/clock";
 import type { Engine } from "../../core/engine";
-import { isSameStamp, readFileStamp } from "../../core/file-stamp";
 import { digest } from "../../core/hash";
 import { log } from "../../core/log";
 import { exec } from "../../core/proc";
 import { isOnline } from "../../models/llm";
 import { isPromptFamily } from "../../models/prompt-parts";
-import { FileEntry } from "../../records/file-entry";
+import type { FileEntry } from "../../records/file-entry";
 import type { SourceEvent, SourceFile } from "../../records/source";
-import type { FileBytesReader } from "../../sources/shared/contract";
 import {
   readVoiceNoteWords,
   toOggOpus,
 } from "../../sources/voice-server/voice-notes";
 import { voiceServerMissing } from "../../sources/voice-server/voice-server-call";
-import { deletionsNow } from "../corrections/corrections";
-import type { Deletions } from "../corrections/deletions";
-import { fileRefOf, isGone } from "../corrections/deletions";
 import { begin, chunks, inBatches, readsOf } from "../runs/run";
 import { runAt } from "../runs/run-ids";
-import { readAppendedLatest } from "../store/appended-reads";
-import { FILES } from "../store/memory-paths";
 import { dayNow, localDate } from "../time/zone-store";
+import {
+  fileByteReadersNow,
+  isOnHand,
+  isReadOnDemand,
+} from "./file-byte-readers";
+import { keptFileLines } from "./read-files";
 import { recordFiles } from "./record-files";
 import { dayUnitId } from "./unit-ids";
 
 // A message's files: each read once into memory/files.jsonl, when its message arrives (`describeFilesOnArrival`, from
-// the watcher) or at night (`describeFiles`, from `gather`), then shown as a line of its message (`showFiles`) with
+// the watcher) or at night (`describeFiles`, from `gather`), then shown as a line of its message (`showFiles`, read-files.ts) with
 // what was read off it, so every step, search and the connector see it with no path of their own. A voice note (a
 // message's audio) is heard by the voice server's speech pipeline, its words kept like a PDF's text. Video and a file never
 // read on this Mac stay a tag.
@@ -57,87 +56,9 @@ const PDF_DPI = 130;
 const IMAGE_PX = 1600;
 /** What textutil reads as text: Word, RTF, OpenDocument text, plain text. */
 const DOCUMENT = /msword|rtf$|opendocument\.text|wordprocessingml|^text\/plain/;
-/** What Messages leaves in a message's text where a file was: U+FFFC. */
-const PLACEHOLDER = String.fromCharCode(0xff_fc);
-const KINDS: [string, string][] = [
-  ["image/", "photo"],
-  ["video/", "video"],
-  ["audio/", "audio"],
-  ["application/pdf", "pdf"],
-];
 const SPACE = /\s+/g;
 /** `pdftoppm`'s page number in a file it made: `<base>-<n>.jpg`. */
 const PAGE = /-(\d+)\.jpg$/;
-
-/** What a file is, by its mime: photo, video, audio, pdf, else document. */
-export const fileKindOf = (mime: string) =>
-  KINDS.find(([prefix]) => mime.startsWith(prefix))?.[1] ?? "document";
-
-/** A message's own words: its text less the U+FFFC a file leaves in it. */
-export const messageWordsOf = (text: string) =>
-  text.replaceAll(PLACEHOLDER, "").trim();
-
-/** A file as a line of its message: `[photo IMG_2910.HEIC, described by Life: … | text: …]`, `[video …, not on this Mac]`. */
-function fileLine(f: SourceFile, e: FileEntry | undefined) {
-  const kind = fileKindOf(f.mime);
-  const read = `${e?.description ? `, described by Life: ${e.description}` : ""}${e?.text ? ` | text: ${e.text}` : ""}`;
-  return `[${kind}${f.name ? ` ${f.name}` : ""}${read || (isOnHand(f) ? "" : ", not on this Mac")}]`;
-}
-
-/**
- * Events with their files as lines of their text, in place of the U+FFFC a file leaves in it; an event with neither
- * text nor file is left out, but a phone call, whose line its readers write (`textOf`). Every reader of chats and
- * mail goes through it.
- */
-export const showFiles = (
-  events: SourceEvent[],
-  known: ReadonlyMap<string, FileEntry>
-) =>
-  events.flatMap(({ files = [], ...e }) => {
-    const text = [
-      messageWordsOf(e.text),
-      ...files.map((f) => fileLine(f, known.get(f.ref))),
-    ]
-      .filter(Boolean)
-      .join("\n");
-    return text || e.phoneCall || e.reaction ? [{ ...e, text }] : [];
-  });
-
-/** Every line the ledger read, the latest for each ref winning: what the description paths ask, so a file he deleted is never read again. */
-export const keptFileLines = (): ReadonlyMap<string, FileEntry> =>
-  readAppendedLatest(FILES, FileEntry, (e) => e.ref);
-
-let shownFiles:
-  | {
-      all: ReadonlyMap<string, FileEntry>;
-      d: Deletions;
-      files: ReadonlyMap<string, FileEntry>;
-      stamp: ReturnType<typeof readFileStamp>;
-    }
-  | undefined;
-
-/**
- * What Life read off each file a message carried (`keptFileLines`), a file he deleted left out: what every reader shows.
- * Kept while both reads it joins are unchanged (`isSameStamp` on `FILES`, `deletionsNow`); shared.
- */
-export const readFiles = () => {
-  const stamp = readFileStamp(FILES);
-  const all = keptFileLines();
-  const d = deletionsNow();
-  if (
-    !shownFiles ||
-    shownFiles.all !== all ||
-    shownFiles.d !== d ||
-    !isSameStamp(shownFiles.stamp, stamp)
-  ) {
-    const files =
-      d.refs.size === 0
-        ? all
-        : new Map([...all].filter(([ref]) => !isGone(fileRefOf(ref), d)));
-    shownFiles = { all, d, files, stamp };
-  }
-  return shownFiles.files;
-};
 
 /** Whether a ledger line holds for its file: code's own reading (no prompt), or any version of the prompt (`isPromptFamily`: a bump describes new files only). */
 const isCurrent = (e: FileEntry | undefined): e is FileEntry =>
@@ -181,19 +102,6 @@ export const asChatOrNot = (e: SourceEvent, isChat: boolean): SourceEvent =>
     ? e
     : { ...e, files: e.files.filter((f) => !isVoiceNote(f)) };
 
-let fileByteReaders: readonly FileBytesReader[] = [];
-
-/** Registers source-provided file byte readers (`Descriptor.readFileBytes`), called once by `memory/units/sources.ts`. */
-export const registerFileByteReaders = (
-  readers: readonly FileBytesReader[]
-) => {
-  fileByteReaders = readers;
-};
-
-/** Whether Life can get a file's bytes: on this Mac, or via a source's on-demand `readFileBytes`. */
-const isOnHand = (f: SourceFile) =>
-  !!f.path || fileByteReaders.some((r) => r.canRead?.(f));
-
 /**
  * Whether a file is worth reading: on this Mac or in Gmail, and an image, a PDF, a document or a voice note while the voice server is set up
  * and the note not asked in the last minutes (never a video).
@@ -211,7 +119,7 @@ const readable = (f: SourceFile) =>
  */
 const bytesOf = (file: SourceFile): Promise<Buffer | undefined> =>
   (async () => {
-    for (const reader of fileByteReaders) {
+    for (const reader of fileByteReadersNow()) {
       // biome-ignore lint/performance/noAwaitInLoops: at most 2 source file readers (mail, gmail)
       const got = await reader.read(file);
       if (got) {
@@ -571,11 +479,7 @@ export async function describeFilesOnArrival(events: SourceEvent[]) {
     ? due
     : due.flatMap((e) => {
         const files = e.files.filter(
-          (f) =>
-            !(
-              f.mime.startsWith("image/") ||
-              fileByteReaders.some((r) => r.canRead?.(f))
-            )
+          (f) => !(f.mime.startsWith("image/") || isReadOnDemand(f))
         );
         return files.length > 0 ? [{ ...e, files }] : [];
       });

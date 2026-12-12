@@ -13,7 +13,7 @@ import {
   screenDayStints,
 } from "./activity-days";
 import { storedCallLine } from "./call-line";
-import { readFiles, showFiles } from "./message-files";
+import { readFiles, showFiles } from "./read-files";
 import type { Readable } from "./sources";
 import {
   deletedReadOf,

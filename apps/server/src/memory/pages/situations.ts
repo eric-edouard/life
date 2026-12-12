@@ -26,6 +26,7 @@ import { daysOf } from "../time/zone-time";
 import {
   promptNameNow,
   readSituation,
+  SITUATION_PROMPT,
   situationPartsOf,
 } from "./situation-parts";
 
@@ -36,8 +37,6 @@ import {
 // from its last version, and only when what it was shown changed (`situationInputOf`): its episodes, the page, the
 // persona and the prompt's variant, never the story (another summary) or today's date (.claude/rules/memory.md, "A summary is redone only when…"). One
 // with nothing new costs no call, ever. Nothing is sent.
-
-export const SITUATION_PROMPT = "memory-situation.v5";
 
 /** Days of episodes a situation reads, ending at the newest; older ones live on in the page and the story. */
 const DAYS = 30;

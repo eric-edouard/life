@@ -231,7 +231,7 @@ could not place is no longer asked about (the episodes call asks about the day's
 ## people-contacts.jsonl
 
 Who his Contacts name among the handles his messages hold, written by the night (`writeContactPeople`,
-`memory/people/contact-people.ts`; by hand `bun life memory contact-people`), by code, append-only:
+`memory/people/contact-people-writer.ts`; by hand `bun life memory contact-people`), by code, append-only:
 `{schemaVersion: 1, card, name, birthday?, handles, at}`. `card` is the Contacts card's own id; the person's id is `con_` and a
 digest of it (`contactIdOf`), never a name (truth ids never start with `con_`). A card's latest line gives its name,
 its birthday (`--MM-DD` or `YYYY-MM-DD`, when Contacts held one: a line without it is a card whose birthday Life did not hold, and the next night appends one that has it) and its handles (phones and emails, as written) only grow; a card deleted from Contacts appends nothing and keeps its

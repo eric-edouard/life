@@ -3,6 +3,6 @@ schemaVersion: 1
 people:
   - id: me
     name: Test Owner
-    handles: { email: [owner@example.com] }
+    handles: { email: [ owner@example.com ] }
   - id: test-ana
     name: Test Ana
