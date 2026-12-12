@@ -636,12 +636,17 @@ const isTestStep = (name: string): boolean =>
 
 let slowChecks: Promise<Awaited<ReturnType<typeof exec>> | undefined> =
   Promise.resolve(undefined);
-const judge = async ({
-  name,
-  result,
-  startedAt,
-}: (typeof procs)[number]): Promise<void> => {
-  const { code, output } = await result;
+/**
+ * A test step's report, and its slow-file failure when it passed: a file over 5 s alone fails the step (rule 13;
+ * scripts/gates/slow-tests.ts). Sibling parallel steps finish first so their load doesn't inflate a file's time alone.
+ */
+const readTestReport = async (
+  name: string,
+  code: number
+): Promise<{
+  report: string;
+  slowFailure: Awaited<ReturnType<typeof exec>> | undefined;
+}> => {
   const reportPath = testReports.get(name);
   const report =
     isTestStep(name) && reportPath
@@ -649,17 +654,13 @@ const judge = async ({
           .text()
           .catch((): string => "")
       : "";
-  // Per-file times, and a file over 5 s alone fails the step (rule 13; scripts/gates/slow-tests.ts).
-  // Wait for sibling parallel steps before timing any file "alone" so CPU load from voice test / fallow doesn't inflate it.
-  if (code === 0 && report) {
+  let slow: Awaited<ReturnType<typeof exec>> | undefined;
+  if (code === 0 && report.length > 0) {
     await Promise.allSettled(
       procs
         .filter((p): boolean => p.name !== name)
         .map((p): Promise<{ code: number; output: string }> => p.result)
     );
-  }
-  let slow: Awaited<ReturnType<typeof exec>> | undefined;
-  if (code === 0 && report.length > 0) {
     slowChecks = slowChecks.then(
       (): Promise<{
         code: number;
@@ -676,6 +677,15 @@ const judge = async ({
       .delete()
       .catch((): undefined => undefined);
   }
+  return { report, slowFailure: slow?.code === 0 ? undefined : slow };
+};
+const judge = async ({
+  name,
+  result,
+  startedAt,
+}: (typeof procs)[number]): Promise<void> => {
+  const { code, output } = await result;
+  const { report, slowFailure } = await readTestReport(name, code);
   // A test step failing only on files that pass alone twice, none of them the push's, is a flake: logged on #3004 and
   // still failing, until the push deletes it (rule 13). The reruns wait for every other step (#2709), so a real failure
   // in a file the push left alone fails the check only once the rest (Swift included) is done; another step failing
@@ -696,7 +706,6 @@ const judge = async ({
       report
     ));
 
-  const slowFailure = slow?.code === 0 ? undefined : slow;
   const finalCode = slowFailure ? slowFailure.code : code;
   recordStepOutcome(name, finalCode, startedAt, () => tree);
   if (finalCode === 0) {
