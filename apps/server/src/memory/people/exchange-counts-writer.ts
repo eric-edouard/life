@@ -33,14 +33,15 @@ function monthsMovedOf(
   isCounted: boolean
 ) {
   const tokens = readPersonMonthTokens(db, resolve);
-  const stored = new Map(
-    db
-      .query<{ digest: string; month: string; ref: string }, []>(
-        "select * from exchange_months"
-      )
-      .all()
-      .map((r) => [`${r.ref}|${r.month}`, r.digest])
-  );
+  const stored = new Map<string, string>();
+  const rows = db
+    .query<{ digest: string; key: string }, []>(
+      "select ref || '|' || month as key, digest from exchange_months"
+    )
+    .all();
+  for (const r of rows) {
+    stored.set(r.key, r.digest);
+  }
   return [...new Set([...tokens.keys(), ...stored.keys()])].flatMap((key) => {
     const list = tokens.get(key);
     const digest = list ? Bun.hash(list.sort().join("\n")).toString(16) : "";

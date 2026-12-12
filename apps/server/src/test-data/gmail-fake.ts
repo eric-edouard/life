@@ -1,3 +1,5 @@
+import "./only-in-tests";
+
 // A made-up Gmail for the copier's tests: messages as `gog gmail get` answers them, and a gog that answers searches by page.
 
 interface Answer {
