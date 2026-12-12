@@ -24,7 +24,7 @@ export const SETUP_PAGES = [
   "backup",
   "langs",
   "messaging",
-  "phone",
+  "pair",
   "sources",
 ] as const;
 export type SetupPage = (typeof SETUP_PAGES)[number];
@@ -39,7 +39,7 @@ const SETUP_ORDER = [
   "messaging",
   "far",
   "backup",
-  "phone",
+  "pair",
   "address",
 ] as const satisfies readonly string[];
 
@@ -136,7 +136,7 @@ export const FIXED_MAC_STEPS: readonly MacStep[] = [
   stepOf("ai", "ai", { page: "ai" }),
   stepOf("elevenlabs", "pendant", { page: "langs" }),
   stepOf("google", "sources", { page: "sources" }),
-  stepOf("pair", "devicesAndPairing", { page: "phone" }),
+  stepOf("pair", "devicesAndPairing", { page: "pair" }),
   stepOf("reach", "devicesAndPairing", { page: "address" }),
   stepOf("backup", "mac", { page: "backup" }),
   ...PERMISSION_STEPS.map((p) =>

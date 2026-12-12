@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// A numbered line of the phone step (the design's `.num`): its number in a small circle, and what to do.
+/// A numbered line of the pairing step (the design's `.num`): its number in a small circle, and what to do.
 struct NumberedStep: View {
     let n: Int
     let words: String

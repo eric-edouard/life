@@ -39,7 +39,7 @@ struct SetupView: View {
             case .messaging: MessagingStep(setup: setup)
             case .far: FarStep(setup: setup)
             case .backup: BackupStep(setup: setup)
-            case .phone: PhoneStep(setup: setup)
+            case .pair: PairStep(setup: setup)
             case .address: AddressStep(setup: setup)
             }
         }

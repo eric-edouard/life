@@ -10,6 +10,7 @@ import {
   aiIntegration,
   creditsDone,
   ELEVEN_KEYS,
+  enterPair,
   FAR,
   hasEnabledSources,
   integrationWithId,
@@ -21,7 +22,10 @@ import {
   picked,
   provider,
   S,
+  STEPS,
+  savedStepOf,
   sources,
+  started,
   stepAt,
   stepNow,
 } from "./setup-state.js";
@@ -67,18 +71,17 @@ async function readState() {
   if (integrations) {
     S.ints = integrations;
   }
-  watchPhone();
 }
 
 function go(by) {
   const all = live();
   const at = Math.max(0, Math.min(all.length - 1, stepAt() + by));
-  S.current = all[at] ?? "phone";
+  S.current = all[at] ?? "pair";
   S.explicitStep = "";
   sessionStorage.removeItem("explicitStep");
   sessionStorage.setItem("step", S.current);
-  if (S.current === "phone") {
-    enterPhone();
+  if (S.current === "pair") {
+    enterPair();
   }
   if (S.current === "backup") {
     readFolders();
@@ -88,9 +91,10 @@ function go(by) {
 
 // MARK: - Drawing
 
-const STEPS_UI = createStepsUI({
+const stepContext = {
   AI_PICKS,
   aiIntegration,
+  FAR,
   hasEnabledSources,
   integrationWithId,
   LANGS,
@@ -99,17 +103,10 @@ const STEPS_UI = createStepsUI({
   provider,
   S,
   sources,
-});
+};
+const STEPS_UI = createStepsUI(stepContext);
 /** The one cream answer at the foot, or none while the step has nothing to answer. */
-const answer = () =>
-  stepAnswerOf(stepNow(), {
-    aiIntegration,
-    FAR,
-    hasEnabledSources,
-    picked,
-    S,
-    sources,
-  });
+const answer = () => stepAnswerOf(stepNow(), stepContext);
 /** What the page shows: the step, Back, the dots and the one answer. */
 function draw() {
   const now = snapshot();
@@ -139,7 +136,7 @@ function draw() {
     drawnMark.innerHTML = S.markSvg;
   }
   wire();
-  if (stepNow() === "phone" && S.link && !phoneOriginProblem()) {
+  if (stepNow() === "pair" && S.link && !phoneOriginProblem()) {
     showQR();
   }
 }
@@ -297,6 +294,9 @@ async function answered() {
       return;
     case "langs":
       await startVoice();
+      return;
+    case "pair":
+      go(-stepAt());
       return;
     case "sources": {
       const fresh = sources().filter(
@@ -673,18 +673,11 @@ async function saveOrigin() {
   draw();
 }
 
-function enterPhone() {
-  S.pairedAtEntry = S.app?.phonePaired === true;
-  S.paired = false;
-  S.link = "";
-  S.code = "";
-  S.saveWhy = "";
-  S.originWhy = "";
-  S.origin = S.settings?.connector?.origin ?? "";
-  draw();
-}
 /** A fresh pairing link (`pair --link`) on his tap: its QR, the code in it, and gone after its 5 minutes. */
 async function showCode() {
+  if (!started()) {
+    return;
+  }
   const problem = phoneOriginProblem();
   if (problem) {
     S.saveWhy = problem;
@@ -726,9 +719,9 @@ async function showQR() {
     box.innerHTML = await reply.text();
   }
 }
-/** The phone step ends the setup: the page says it is done, and tries to close itself. */
+/** The pairing step ends the setup: the page says it is done, and tries to close itself. */
 function watchPhone() {
-  if (stepNow() !== "phone" || S.pairedAtEntry || S.paired) {
+  if (stepNow() !== "pair" || S.pairedAtEntry || S.paired) {
     return;
   }
   if (S.app?.phonePaired === true) {
@@ -761,8 +754,8 @@ async function start() {
   if (stepNow() === "backup") {
     await readFolders();
   }
-  if (stepNow() === "phone") {
-    enterPhone();
+  if (stepNow() === "pair") {
+    enterPair();
   }
   draw();
   poll();
@@ -770,10 +763,11 @@ async function start() {
 /** The state again, one read after another, so a slow read never stacks up behind another. */
 async function poll() {
   await readState();
+  watchPhone();
   draw();
   setTimeout(poll, 3000);
 }
-/** The key and the step from the page's own address (`/#<key>&step=phone`), then neither in the address bar. */
+/** The key and the step from the page's own address (`/#<key>&step=pair`), then neither in the address bar. */
 function takeAddress() {
   const parts = location.hash.slice(1).split("&").filter(Boolean);
   const key = parts[0]?.includes("=") ? "" : (parts[0] ?? "");
@@ -782,7 +776,7 @@ function takeAddress() {
     sessionStorage.removeItem("explicitStep");
     sessionStorage.setItem("key", key);
   }
-  if (step) {
+  if (step && STEPS.includes(step)) {
     sessionStorage.setItem("explicitStep", step);
     sessionStorage.setItem("step", step);
   }
@@ -793,7 +787,7 @@ function takeAddress() {
 
 takeAddress();
 S.key = sessionStorage.getItem("key") ?? "";
-S.current = sessionStorage.getItem("step") ?? "computer";
-S.explicitStep = sessionStorage.getItem("explicitStep") ?? "";
+S.current = savedStepOf(sessionStorage.getItem("step")) ?? "computer";
+S.explicitStep = savedStepOf(sessionStorage.getItem("explicitStep")) ?? "";
 S.langs[memoryLanguage()] = true;
 start();

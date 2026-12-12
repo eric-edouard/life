@@ -71,7 +71,7 @@ const MARK = readFileSync(mark, "utf8").replace(
 const CATALOG_JS = `export default ${JSON.stringify(setupCatalogOf())};\n`;
 
 /** The page's server: its address (with the key in its fragment), opening it at a step, and its stop. */
-export interface SetupServer {
+interface SetupServer {
   /** Closes the server: the supervisor quitting. */
   close: () => void;
   /** Setup's page, its key in the fragment, and at `step` when the page should start on one. */

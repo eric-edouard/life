@@ -55,7 +55,7 @@ public final class Setup {
     public internal(set) var backupKey: String?
     public internal(set) var backupWhy: String?
     public internal(set) var hasBackup = false
-    // Step 9: his phone.
+    // Step 9: pairing.
     public internal(set) var qr: CGImage?
     public internal(set) var pairingCode = ""
     public internal(set) var loadingCode = false
@@ -64,7 +64,7 @@ public final class Setup {
     var codeShown: Task<Void, Never>?
     public internal(set) var paired = false
     public internal(set) var pairedAtEntry = false
-    var phoneEntered = false
+    var pairEntered = false
     // Every flow's lines, by the flow's name ("ai", "voice"): the steps that tick themselves.
     public var flows: [String: Flow] = [:]
     // Step 6: iMessage automation (`imessage-automation`), what is proven and his check.
@@ -88,8 +88,8 @@ public final class Setup {
         explicit = step
         pendingPageID = pageID
         address = WebAddressPicker(supervisor: supervisor, gateway: gateway)
-        current =
-            step ?? host.defaults.string(forKey: Self.keptStep).flatMap(SetupStep.init(rawValue:)) ?? .computer
+        let saved = host.defaults.string(forKey: Self.keptStep)
+        current = step ?? (saved == "phone" ? .pair : saved.flatMap(SetupStep.init(rawValue:)) ?? .computer)
         seedLanguages()
     }
 
@@ -259,7 +259,7 @@ public final class Setup {
         return at > 0
     }
 
-    /// The window opened at a step by id (the menu's phone step): Back and the dots follow from there.
+    /// The window opened at a step by id (the menu's pairing step): Back and the dots follow from there.
     public func jump(to step: SetupStep?) {
         explicit = step
         if let step { keep(step) }
@@ -291,7 +291,7 @@ public final class Setup {
         case .far: return aiIntegration?.howFarBack?.picked != nil
         case .backup: return hasBackup && backupKey == nil
         case .address: return address.shown == nil
-        case .computer, .langs, .sources, .messaging, .phone: return false
+        case .computer, .langs, .sources, .messaging, .pair: return false
         }
     }
 

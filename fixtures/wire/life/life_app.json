@@ -104,7 +104,7 @@
       "backup",
       "langs",
       "messaging",
-      "phone",
+      "pair",
       "sources"
     ],
     "pages": [
@@ -116,7 +116,7 @@
       "messaging",
       "far",
       "backup",
-      "phone",
+      "pair",
       "address"
     ]
   },

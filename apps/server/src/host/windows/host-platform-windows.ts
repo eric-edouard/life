@@ -9,7 +9,7 @@ import { openInBrowser, setupPageUrlOf } from "./children";
 import { readComputerOnWindows } from "./computer-windows";
 
 /** Pages implemented by the Windows setup application. */
-const WINDOWS_PAGES = new Set(["ai", "langs", "sources", "backup", "phone"]);
+const WINDOWS_PAGES = new Set(["ai", "langs", "sources", "backup", "pair"]);
 const NO_BRIDGES_ON_WINDOWS = "messaging bridges don't run on Windows yet";
 export const WINDOWS_HOST: HostPlatform = {
   bridgeProblem: {

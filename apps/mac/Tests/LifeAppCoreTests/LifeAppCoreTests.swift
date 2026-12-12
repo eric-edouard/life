@@ -234,10 +234,10 @@ private actor Gateway {
     let all = SetupStep.ordered(try setupCatalog())
     #expect(SetupStep.shown(reached: .ai, order: all, live: all) == .ai)
     #expect(SetupStep.shown(reached: .ai, order: all, live: all.filter { $0 != .ai }) == .langs)
-    #expect(SetupStep.shown(reached: .phone, order: all, live: [.computer, .sources]) == .computer)
-    #expect(SetupStep.shown(reached: .you, order: all, live: []) == .phone)
+    #expect(SetupStep.shown(reached: .pair, order: all, live: [.computer, .sources]) == .computer)
+    #expect(SetupStep.shown(reached: .you, order: all, live: []) == .pair)
     // The catalog decides which steps a link opens: setup's first two never do.
-    #expect(SetupStep.opened("phone", try setupCatalog()) == .phone)
+    #expect(SetupStep.opened("pair", try setupCatalog()) == .pair)
     #expect(SetupStep.opened("computer", try setupCatalog()) == nil)
     #expect(SetupStep.opened(nil, try setupCatalog()) == nil)
 }

@@ -21,7 +21,6 @@ import {
 } from "./children";
 import { supervisorJob } from "./job-object";
 import { removeRunKey, writeRunKey } from "./launch-at-login";
-import type { SetupServer } from "./setup-server";
 import { serveSetup } from "./setup-server";
 import type { TrayClick, TrayMenu } from "./tray";
 import { clickOf, trayMenuOf, trayMessageOf } from "./tray";
@@ -321,12 +320,9 @@ function writeTrayFiles() {
   }
 }
 
-/** The page this supervisor serves: setup's window, until it is quit (`serveSetup`). */
-let page: SetupServer | undefined;
-
-/** Shows setup's page at `step` in his browser; which step it lands on is the page's own business when none is asked. */
-function openSetup(step?: string) {
-  page?.open(step);
+/** Pairing has its own destination even before setup finishes. */
+export function trayStepOf(click: Exclude<TrayClick, "quit">) {
+  return click === "pair-an-app" ? "pair" : undefined;
 }
 
 /** The tray's clicks, one JSON line each on its stdout, handed to `onClick`. */
@@ -365,7 +361,7 @@ export async function superviseCommand(): Promise<number> {
   mkdirSync(APP_MACHINE_DIR, { recursive: true });
   let reconcileOnMutate = () => undefined;
   // Setup's page, on a port of the system's choosing, its key in the address's fragment.
-  page = serveSetup(runHelper, () => reconcileOnMutate());
+  const page = serveSetup(runHelper, () => reconcileOnMutate());
   writeFileSync(SETUP_PAGE_FILE, page.url);
 
   const supervisor = supervisorOf({
@@ -421,7 +417,7 @@ export async function superviseCommand(): Promise<number> {
       tray.kill();
     },
     release: () => {
-      page?.close();
+      page.close();
       rmSync(SETUP_PAGE_FILE, { force: true });
     },
     stopChildren: () => supervisor.stop(),
@@ -431,15 +427,14 @@ export async function superviseCommand(): Promise<number> {
     if (click === "quit") {
       quit();
     } else {
-      // The phone step only once Life is started: before it, the page's own step is the right one.
-      openSetup(supervisor.latestAnswer().started ? "phone" : undefined);
+      page.open(trayStepOf(click));
     }
   });
 
   // Setup's page by itself while Life isn't set up or no phone is paired, as the Mac's window opens.
   const first = await supervisor.reconcile();
   if (!(first.started && first.phonePaired)) {
-    openSetup(first.started ? "phone" : undefined);
+    page.open(first.started ? "pair" : undefined);
   }
   tell(await supervisor.menu());
   supervisor.nightly();

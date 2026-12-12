@@ -641,7 +641,7 @@ h3.grp small {
   border-radius: var(--block-radius);
 }
 
-/* the phone step: two numbered moves, the code and its QR */
+/* the pairing step: two numbered moves, the code and its QR */
 .two-up {
   display: grid;
   grid-template-columns: 1fr 1fr;

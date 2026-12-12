@@ -4,10 +4,10 @@ import SwiftUI
 
 /// Step 9, pairing: on first setup, the invite and QR to pair his phone (closing once it pairs); reopened from
 /// `Pair an app…`, the QR and pairing code for a phone or any app he connects.
-struct PhoneStep: View {
+struct PairStep: View {
     let setup: Setup
 
-    private var mode: Setup.PhoneMode { setup.phoneMode }
+    private var mode: Setup.PairMode { setup.pairMode }
 
     var body: some View {
         SetupPage(setup: setup, answer: nil, act: {}) {
@@ -25,7 +25,7 @@ struct PhoneStep: View {
                 }
             }
         }
-        .onAppear { setup.enterPhone() }
+        .onAppear { setup.enterPair() }
         .onDisappear { setup.hideCode() }
     }
 
@@ -100,7 +100,7 @@ struct PhoneStep: View {
     }
 }
 
-private extension Setup.PhoneMode {
+private extension Setup.PairMode {
     var title: String {
         switch self {
         case .firstPhone: "Now your iPhone"

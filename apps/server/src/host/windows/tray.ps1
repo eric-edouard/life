@@ -2,7 +2,7 @@ param([string]$Icon, [string]$BrokenIcon)
 
 # Life's tray: the Windows supervisor's menu (the Mac's menu bar here). It reads the supervisor's menu on its stdin, one
 # JSON line ("rows" of text, dot and line, and whether anything is broken), draws it, and writes its clicks on stdout, one
-# JSON line each: {"click":"pair-an-app"} or {"click":"quit"}. Run by the supervisor, never by hand.
+# JSON line each: {"click":"set-up-life"}, {"click":"pair-an-app"} or {"click":"quit"}. Run by the supervisor, never by hand.
 
 Add-Type -AssemblyName System.Windows.Forms, System.Drawing
 
@@ -60,6 +60,9 @@ function Show($line) {
     }
   }
   [void]$menu.Items.Add((New-Object System.Windows.Forms.ToolStripSeparator))
+  $setup = New-Object System.Windows.Forms.ToolStripMenuItem("Set up Life" + [char]0x2026)
+  $setup.add_Click({ Click "set-up-life" })
+  [void]$menu.Items.Add($setup)
   $pair = New-Object System.Windows.Forms.ToolStripMenuItem("Pair an app" + [char]0x2026)
   $pair.add_Click({ Click "pair-an-app" })
   [void]$menu.Items.Add($pair)

@@ -13,7 +13,7 @@ enum SetupWindow {
     @MainActor private static var window: NSWindow?
     @MainActor private static var setup: Setup?
 
-    /// Setup, at the step he last reached or at `step`'s id (the menu's phone step), and reading again while it is open.
+    /// Setup, at the step he last reached or at `step`'s id (the menu's pairing step), and reading again while it is open.
     @MainActor
     static func show(supervisor: Supervisor, step: String? = nil) {
         if let window, let setup {

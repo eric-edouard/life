@@ -66,9 +66,21 @@ export function sourcesAnswerOf(list, picked) {
   return broken > 0 ? `Continue, fix ${broken} later` : "Continue";
 }
 
+const farAnswerOf = ({ FAR, aiIntegration, hasEnabledSources, picked }) => {
+  if (!hasEnabledSources()) {
+    return "Continue";
+  }
+  const choices = aiIntegration()?.howFarBack?.choices ?? [];
+  const at = choices.findIndex((c) => c.from === picked()?.from);
+  return at >= 0 ? FAR[at] : null;
+};
+
 /** The one cream answer at the foot for `id`, or null while the step has nothing to answer. */
 export function stepAnswerOf(id, ctx) {
-  const { FAR, S, aiIntegration, hasEnabledSources, picked, sources } = ctx;
+  const { S, sources } = ctx;
+  if (id === "pair" && S.app?.started !== true) {
+    return "Set up Life…";
+  }
   switch (id) {
     case "ai":
       return S.flows.ai?.done === true ? "Continue" : null;
@@ -79,14 +91,8 @@ export function stepAnswerOf(id, ctx) {
       return S.folders.length === 0 ? "Skip for now" : "Back up here";
     case "computer":
       return "Start";
-    case "far": {
-      if (!hasEnabledSources()) {
-        return "Continue";
-      }
-      const choices = aiIntegration()?.howFarBack?.choices ?? [];
-      const at = choices.findIndex((c) => c.from === picked()?.from);
-      return at >= 0 ? FAR[at] : null;
-    }
+    case "far":
+      return farAnswerOf(ctx);
     case "langs":
       return S.voiceKeySet ? "Continue" : null;
     case "sources":
@@ -269,7 +275,10 @@ export function createStepsUI(ctx) {
           : `<div class="chips"><button type="button" class="chip" data-eleven>Set up ElevenLabs</button><button type="button" class="chip" data-skip>Skip for now</button></div>`;
       return `${mark()}<h2 class="q">Which languages are spoken around you?</h2><p class="lead">So Life hears your day right. Tick every one, even the occasional.</p><div class="vals">${pills}</div><div class="tile"><div class="say">ElevenLabs hears your voice for this PC.</div><div class="kv"><span>Paid to ElevenLabs</span><b>$0.20 an hour heard</b></div>${key}<div class="priv">Only your recordings go to ElevenLabs, on your account. A few hours a month are free.</div></div>${whyLine(S.saveWhy)}`;
     },
-    phone() {
+    pair() {
+      if (S.app?.started !== true) {
+        return `${mark()}<h2 class="q">Pair an app</h2>`;
+      }
       const { paired, pairedAtEntry } = S;
       if (paired) {
         return `${mark()}<h2 class="q">Your phone is in</h2><p class="lead">Life goes on from there. This tab can be closed.</p><div class="two-up"><div class="num"><i>1</i>Open the invite we emailed to ${esc(S.email || "your address")}</div><div><div class="say ok">✓ Paired with your phone</div></div></div>`;
