@@ -1,4 +1,4 @@
-# Retire legacy Life states [REVIEWING]
+# Retire legacy Life states [IMPLEMENTING]
 
 Created: 2026-12-13
 Updated: 2026-12-13
@@ -16,8 +16,8 @@ never trigger a new send, dispatch or notification. Require proof for each remai
 ## Current state
 
 Naming landed. Baseline 5c88ab2e8. Independent review required two changes, incorporated below. No live conversion.
-The coordinator owns this plan. Hold M1 until the independent Gemini audit of the revised plan is resolved. Each later batch
-requires its predecessor on main and reviewed conversion details before changing a stored shape.
+Gemini cleared M1 and required changes to M2–M7. D05 incorporates those findings.
+Only M1 is released to build. Review exact conversion details and obtain approval before stored changes.
 Limit each PR to about 1,500 handwritten changed lines and 100 changed test files.
 Split by store or producer/consumer with each intermediate head safe. Keep gates with their change.
 
@@ -33,6 +33,14 @@ Split by store or producer/consumer with each intermediate head safe. Keep gates
 - D04 · 2026-12-13 · Owner. Use the fewest cohesive PRs separated by data owner. Group same-owner
   changes within the size limits. Treat milestones as acceptance checks, not a required PR count.
   Keep the completed Astra review and request a separate Gemini audit before Gemini builds.
+- D05 · 2026-12-13 · Agent after Gemini audit. Target five PRs. PR 1 owns M1. Run M2 read-only
+  alongside PR 1 and settle common fixture contracts before parallel builds. PR 2 owns M3 and the
+  startup coordinator, PR 3 owns M4 memory adapters and replay fixtures, PR 4 owns M5–M6 phone and
+  voice backup, naming and restore fixtures. Use disjoint worktrees and tests. Only PR 2 edits startup,
+  settings, agent service and handed-work wire parity. PR 5 owns M7 integration and retirement.
+  Serialize heavy checks and landings. Split only for size or unsafe intermediate states.
+  M2–M6 are additive only. Keep existing parsers, queries, endpoints and gate allowances until M7 proof.
+  Each store owner supplies synthetic conversion and parity tests before enabling anything.
 
 ## Open questions
 
@@ -41,7 +49,7 @@ missing recording, unknown source version or unsupported mixed-version rollout. 
 
 ## Milestones
 
-- [ ] M1 Closure proof · D01 D02 D04. Blocked by: Gemini audit. Trace all writers, persisted caches,
+- [ ] M1 Closure proof · D01 D02 D04. Blocked by: none. Trace all writers, persisted caches,
   exports, fixtures and supported server/phone combinations for Matter.Closed.Proof. Server authority
   records/matter-event.ts:52,100 permits owner, code and model. Remove the fourth case in LifeWire
   Models/Matter.swift:209 and the promise in host/http/tools/matter-tools.ts:100 together only if safe.
@@ -53,7 +61,7 @@ missing recording, unknown source version or unsupported mixed-version rollout. 
   Check MatterProof and MatterFullScreenView for unchanged attribution and references. If payloads lose
   meaning, stop before narrowing and move conversion ahead of removal. Check generated help and fixtures, shrink
   the matching scripts/gates/retiring.json allowance to zero, run the retirement test. No unrelated renames.
-- [ ] M2 Inventory and conversion proof · D01 D03. Blocked by: M1 assessment. Trace every positive retirement
+- [ ] M2 Inventory and conversion proof · D01 D03. Blocked by: none for inventory, M1 assessment for final scope. Trace every positive retirement
   allowance and search beyond names across server, clients, plugins, voice, prompts, config and restore.
   Follow optional fields, default branches, version switches, SQL and dormant writers to consumers. Classify
   each as remove, convert or retain with proof and test. Check projectMatterLog in store-step and history
@@ -65,17 +73,28 @@ missing recording, unknown source version or unsupported mixed-version rollout. 
   evidence and verify the destination survives in the new log. Refuse before live writes if unresolved.
   Repeat after interruption. Assert no accidental close, cut, reassignment or dispatch. M3 and M7 must
   pass this fixture and retain the older restore step in agent-service/store/store-step.ts:43–61,100–116.
+  Repeat after cutover restoring a pre-anchor backup. Before starting the service, pass the matching verified
+  matter-log.pre-rebuild.jsonl to the staged anchor step. Refuse before closeUnmapped if evidence is absent,
+  mismatched or incomplete. Cover this in store-step.test.ts, including a running turn after restart.
 - [ ] M3 Settings and agent service · D03. Blocked by: M2. Map raw connector false to explicit off before
   strict validation, including restore. Test absent and configured values. In agent-service/store/store-step.ts
   freeze existing ownership precedence before moves, preserve pins, distinguish unresolved and newly opened
   requests. Preserve original provider when uniquely known, unknown model and usage, historical matter cap
   attribution across reassignment and original project end time. Compare answer destinations, turn totals,
-  spending stops and open/closed work in agent-service-reads and service tests before removing fallback joins.
-- [ ] M4 Memory and replay · D03. Blocked by: M3. Separate retired read-reply formats from active models.
+  spending stops and open/closed work in agent-service-reads and service tests.
+  Propose versioned store steps plus fresh schema parity for turn.runtime (unique session evidence only,
+  never default unknown to Claude), turn.cap_matter_id (freeze effective cap including null independently
+  of direct matter_id, preserve old cursor semantics) and handed_work.ended_at (assignment closure for
+  projects, first qualifying turn otherwise). Test new writes, reassignments and still-open projects through
+  closure. Keep project until every open row has a proven completion path. Coordinate Handed.Kind,
+  RequestThreadItem and LifesEnumsTests at retirement. Retain joins until exact mappings pass.
+  Implement the missing host/final-migration.ts startup and restore coordinator behind the existing lock,
+  disabled until approval. Require quiescent writers before staging and fail before starting helpers.
+- [ ] M4 Memory and replay · D03. Blocked by: M2. Separate retired read-reply formats from active models.
   Preserve confirmations selected by memory/people/read-replies.ts and observations/extract.ts across
   month boundaries, repeats, low priority and isActionable versus left. Preserve CLI ask timing, quotes,
   correction deletions and pending send outcomes. Exercise replay and restore before retiring parse branches.
-- [ ] M5 Audio and backup · D03. Blocked by: M4. Trace TimelineStore, TimelineScanner, Uploader+Backup,
+- [ ] M5 Audio and backup · D03. Blocked by: M2. Trace TimelineStore, TimelineScanner, Uploader+Backup,
   BackupStore, SyncStore and voice-server backup/jobs. Account for completed unsent imported and pendant
   jobs by identity, hash, source map and receipt. Preserve recoverable pending work and deduplication across
   restart, partial upload and pairing changes. Require byte-equivalent restore and no stranded jobs before
@@ -84,8 +103,8 @@ missing recording, unknown source version or unsupported mixed-version rollout. 
   preserve old speaker evidence, unknown transcript state, sample ordering and readable backups. Compare
   candidate IDs and timestamps, ensure no rebilling. Distinguish current pending jobs, external format IDs
   and device protocols from obsolete paths. Keep proven external contracts with compatibility tests.
-- [ ] M7 Cutover and verification · D01 D03. Blocked by: M6 and exact owner approvals. Use the existing
-  app-owned locked conversion, or implement missing pieces before enabling new readers. No destructive
+- [ ] M7 Cutover and verification · D01 D03. Blocked by: M1, M3, M4, M6 and exact owner approvals.
+  Verify the M3 coordinator on upgrade and restore before enabling new readers. No destructive
   switch in M2–M6. Require verified backups, quiescent writers, staged validation, rollback rehearsal,
   second run with zero changes, parity across fresh/upgrade/restore, and no unsolicited effects.
   Retire remaining runtime fallbacks only after proof. Ratchet each removed pattern to zero. Document
