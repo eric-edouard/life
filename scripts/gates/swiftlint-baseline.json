@@ -31,7 +31,7 @@
   "function_default_parameter_at_end": 36,
   "function_parameter_count": 5,
   "identifier_name": 782,
-  "implicit_optional_initialization": 18,
+  "implicit_optional_initialization": 17,
   "implicit_return": 15,
   "implicitly_unwrapped_optional": 2,
   "incompatible_concurrency_annotation": 98,
