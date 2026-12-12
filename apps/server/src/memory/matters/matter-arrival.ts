@@ -8,7 +8,7 @@ import { errorOf } from "../../core/log-line";
 import { isOn } from "../../core/outputs";
 import { LIFE_STATE_DIR } from "../../core/paths";
 import { isOnline } from "../../models/llm";
-import type { MatterNow } from "../../records/matter-event";
+
 import { ARRIVAL_APPOINTMENT_READ } from "../../records/read-reply";
 import { eventKey } from "../../records/source";
 import type { VoiceTurn } from "../../sources/voice-server/voice-turns";
@@ -34,12 +34,12 @@ import { messageLine } from "../units/unit-lines";
 import { chatLines, turnLines } from "../units/unit-words";
 import type { Built, Resolve } from "../units/units";
 import type { MatterBatchItem } from "./matter-candidates";
-import { openIndexOfMatters } from "./matter-candidates";
+import { CANDIDATE_LIMIT, openIndexOfMatters } from "./matter-candidates";
 import type { FilterAsk } from "./matter-filter";
 import { filterMatterBatch, relevantMattersOf } from "./matter-filter";
 import {
   readArrivalMatters,
-  readOpenMatters,
+  readArrivalPrefix,
   resolveMatterPeople,
 } from "./matter-index-reads";
 import type { ObserverAsk } from "./matter-observer";
@@ -302,16 +302,19 @@ async function runAppointmentReads(
 }
 
 /** Characters a chunk's words may take (`MAX_CHUNK_CHARS` less openIndex + rules, at least `MIN_CHUNK_CHARS`). */
-export const chunkCharsOfMatters = (
-  all: readonly MatterNow[],
-  rules: ReturnType<typeof matterRulesNow>
-) =>
-  Math.max(
+export const readChunkChars = (
+  file: string,
+  rules: ReturnType<typeof matterRulesNow>,
+  index?: string
+): number => {
+  const all = readArrivalPrefix(CANDIDATE_LIMIT, deletionsNow(), file, index);
+  return Math.max(
     MIN_CHUNK_CHARS,
     MAX_CHUNK_CHARS -
       JSON.stringify(openIndexOfMatters(all)).length -
       JSON.stringify(rules.map((r) => [r.effect, r.scope, r.text])).length
   );
+};
 
 /** Cuts `items` in order into chunks of at most `MAX_CHUNK_ITEMS` items and `chars` characters. */
 export function chunksOf(
@@ -541,10 +544,8 @@ export async function runMatterArrival(
     const merged = { ...readSeen(seenPath, now, print).kept, ...nextSeen };
     writeWhole(seenPath, `${JSON.stringify(merged, null, 2)}\n`);
   };
-  const chars = chunkCharsOfMatters(
-    readOpenMatters(deletionsNow(), file),
-    rules
-  );
+  const chars =
+    items.length > 0 ? readChunkChars(file, rules) : MAX_CHUNK_CHARS;
   const { applied, reviewed } = await screenChunks(
     chunksOf(items, chars).slice(0, MAX_CHUNKS_PER_TICK),
     (chunk) =>

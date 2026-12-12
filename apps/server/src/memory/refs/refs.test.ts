@@ -62,6 +62,16 @@ test("a matter's thread: a matter's or a step's id, then /thread, `before` a day
     kind: "matter",
     thread: { matter: "obs_0123456789ab" },
   });
+  // matters-bounded-passes: a moment exposes its episode id, but only matter, ledger and observation ids open threads.
+  expect(parseRef("ep_0123456789ab")).toMatchObject({ kind: "episode" });
+  expect(parseRef("ep_0123456789ab/thread")).toStrictEqual({
+    error:
+      '"ep_0123456789ab" in "ep_0123456789ab/thread" is not a matter\'s id',
+  });
+  expect(parseRef("entry_0123456789ab/thread")).toMatchObject({
+    kind: "matter",
+    thread: { matter: "entry_0123456789ab" },
+  });
   expect(parseRef("unit_0123456789ab/thread")).toEqual({
     error:
       '"unit_0123456789ab" in "unit_0123456789ab/thread" is not a matter\'s id',

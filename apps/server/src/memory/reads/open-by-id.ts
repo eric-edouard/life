@@ -2,7 +2,6 @@ import { redact } from "../../core/redact";
 import { noAskPageOf } from "../decisions/decision-pages";
 import { readPaymentSlip } from "../decisions/payment-slip";
 import { OWNER } from "../identity/read-truth";
-import { readMatterThread } from "../matters/matter-thread";
 import type { Ref } from "../refs/refs";
 import { parseRef } from "../refs/refs";
 import { episodeLine } from "../search/index-rows";
@@ -12,6 +11,7 @@ import { asData } from "../units/unit-lines";
 import { textOf } from "../units/units";
 import type { Hit } from "./find-refs";
 import { findRef, readsOnce } from "./find-refs";
+import { readMatterThread } from "./matter-thread";
 import { readPaymentDays } from "./payments-read";
 import { readChatsPage, readFetch } from "./words";
 

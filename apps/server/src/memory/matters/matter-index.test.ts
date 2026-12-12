@@ -1,5 +1,5 @@
 import { Database } from "bun:sqlite";
-import { afterEach, expect, test as it, spyOn } from "bun:test";
+import { afterEach, describe, expect, test as it, spyOn } from "bun:test";
 import {
   appendFileSync,
   existsSync,
@@ -15,9 +15,12 @@ import { appendJsonl } from "../../core/jsonl";
 import { releasePath, takeOwned } from "../../core/lock";
 import { MatterEvent } from "../../records/matter-event";
 import { NO_DELETIONS } from "../corrections/deletions";
+import { CANDIDATE_LIMIT, openIndexOfMatters } from "./matter-candidates";
 import { projectMatterLog } from "./matter-events";
 import { indexFileOf } from "./matter-index";
 import {
+  ARRIVAL_PREFIX,
+  readArrivalPrefix,
   readMatterById,
   readMatterByKey,
   readMattersSince,
@@ -757,4 +760,39 @@ it("undo-reads-log-event-ids: indexed citations survive warm reads and rebuilds;
   expect(read()).toEqual(accepted);
   const d = { ...NO_DELETIONS, refs: new Set([anchor]) };
   expect(read(d)?.some((e) => e.id === anchor)).toBe(false);
+});
+
+describe("matters-bounded-passes", () => {
+  it("sizing merges active status ranges in log order and stops at the candidate limit", () => {
+    const s = setup();
+    for (let i = 0; i <= CANDIDATE_LIMIT * 2; i += 1) {
+      s.open(`matter_${String(i).padStart(A.length - "matter_".length, "0")}`);
+    }
+    s.owner({
+      ending: "done",
+      kind: "closed",
+      matterId: "matter_000000000001",
+      refs: [],
+    });
+    const prefix = readArrivalPrefix(CANDIDATE_LIMIT, NO_DELETIONS, s.file);
+    expect(prefix).toHaveLength(CANDIDATE_LIMIT);
+    expect(openIndexOfMatters(prefix)).toStrictEqual(
+      openIndexOfMatters(s.read())
+    );
+  });
+  it("uses both status ranges without sorting or scanning the table", () => {
+    const s = setup();
+    s.open(A);
+    const plan = s.queryDb((db) =>
+      db
+        .query<{ detail: string }, [number]>(
+          `explain query plan ${ARRIVAL_PREFIX}`
+        )
+        .all(CANDIDATE_LIMIT)
+        .map((r) => r.detail)
+    );
+    expect(plan.filter((x) => x.includes("matters_by_status"))).toHaveLength(2);
+    expect(plan.join(" ")).not.toContain("TEMP B-TREE");
+    expect(plan.join(" ")).not.toContain("SCAN matters");
+  });
 });

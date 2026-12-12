@@ -90,8 +90,7 @@
         "name": "memory-allow-matters",
         "patterns": [
           "apps/server/src/memory/matters/matter-list.ts",
-          "apps/server/src/memory/matters/matter-reread.ts",
-          "apps/server/src/memory/matters/matter-thread.ts"
+          "apps/server/src/memory/matters/matter-reread.ts"
         ]
       },
       {

@@ -489,6 +489,28 @@ const emptyHydratedObservations = <S extends Observation>(
     people
   );
 
+/** Step records and every reading of their source lines, so succession sees the same siblings as the book. */
+export const readStepObservations = <S extends Observation>(
+  refs: readonly string[],
+  people: PeopleReads<S>,
+  indexPath = INDEX_PATH
+): ReturnType<typeof readHydratedObservations<S>> => {
+  const keys = JSON.stringify(refs);
+  return readHydratedObservations(people, indexPath, (db, collect) => {
+    collect(
+      readObservationRows(
+        db,
+        `source_ref in (
+      select source_ref from observation_lines where id ${IN}
+      union select source_ref from observation_lines where unit ${IN}
+    )`,
+        keys,
+        keys
+      )
+    );
+  });
+};
+
 /** Observations by `ids` as `observationsNow(people)` shows them filtered to those ids, in its shape (C2). */
 export function readObservationsByIds<S extends Observation>(
   ids: readonly string[],

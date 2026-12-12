@@ -1,5 +1,12 @@
 {
   "repo": "life",
+  "inbox": [
+    {
+      "command": "bun test --isolate apps/server/src/memory/refs/refs.test.ts apps/server/src/memory/matters/matters.test.ts",
+      "why": "Check the public thread grammar before judging which step ids need indexed resolution. Episode ids are exposed on moments but cannot open threads.",
+      "from": "https://github.com/eric-edouard/life/pull/3093"
+    }
+  ],
   "exclude": [
     "apps/android/**",
     "apps/design/**",

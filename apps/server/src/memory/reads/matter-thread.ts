@@ -1,3 +1,4 @@
+import { daysBefore } from "../../core/clock";
 import { newestDays } from "../../core/lists";
 import { redact } from "../../core/redact";
 import { SourceName } from "../../core/source-name";
@@ -8,9 +9,12 @@ import type { SourceEvent } from "../../records/source";
 import { eventKey } from "../../records/source";
 import { readAppointments } from "../appointments/appointments";
 import type { Party } from "../identity/party";
+import { readEpisodesOverlapping } from "../index/memory-reads";
+import type { MatterStepNow } from "../matters/matter-steps";
+import { episodeAt, matterOfSteps } from "../matters/matter-steps";
+import { readThreadBook } from "../matters/matters";
 import type { People } from "../people/read-people";
 import { readPeople } from "../people/read-people";
-import { paymentWordsOf, placedOn } from "../reads/payments";
 import { dayNow } from "../time/zone-store";
 import { callSpanOf } from "../units/call-line";
 import { readMessageById } from "../units/message-by-id";
@@ -18,16 +22,14 @@ import { readFiles, showFiles } from "../units/read-files";
 import { chatOpenUrlOf, kindOf, sourceOf } from "../units/sources";
 import { asData } from "../units/unit-lines";
 import { speakerOf, textOf } from "../units/units";
-import type { MatterStepNow } from "./matter-steps";
-import { episodeAt, matterOfSteps } from "./matter-steps";
-import { readMatterBookAndRecords } from "./matters";
+import { paymentWordsOf, placedOn } from "./payments";
 
 // A matter's thread (`<matter id>/thread`, a read part `fetch` opens, as data): its steps as the lines they cite, in
 // time order, a page of whole days at a time. A message belongs to a matter only when one of its facts cites it
 // (`Observation.source`): a chat-day's other lines are not the matter's. Read when asked, never stored.
 
 /** One line of a thread: when (`at`, `day`), what (`kind`, `text`), who (`speaker`), where (`channel`), and what opens it: `ref` for `fetch`, `open` the source's app, `facts` the observations citing it; a moment, a to-do item and Life's step carry their matter step's id (`step`), which `fetch` does not open yet. */
-export type ThreadLine = {
+type ThreadLine = {
   at: string;
   day: string;
   text: string;
@@ -68,28 +70,56 @@ const THREAD_LINES = 30;
 /** A message is cut here: the whole one is its `ref`'s. */
 const LINE_CHARS = 1000;
 /** In time order, whatever zone an instant was written in. */
-const byAt = (a: { at: string }, b: { at: string }) =>
+const byAt = (a: { at: string }, b: { at: string }): number =>
   Date.parse(a.at) - Date.parse(b.at);
 
 /** A step that is no observation as its line: an episode as a moment, a to-do item, a ledger line as Life's step. */
-function stepLineOf(
+const stepLineOf = (
   s: MatterStepNow,
   episodeOf: (id: string) => Episode | undefined
-): Planned[] {
+): Planned[] => {
   if (s.kind === "ledger" || s.kind === "todo_item") {
     const kind = s.kind === "ledger" ? "life" : "todo_item";
     return [{ at: s.at, day: s.day, kind, ref: s.ref, text: s.text }];
   }
   const episode = episodeOf(s.ref);
   return episode ? [{ at: s.at, day: s.day, episode, kind: "moment" }] : [];
-}
+};
+
+const syntheticCitesOf = (s: MatterStepNow): Cites | undefined => {
+  if (s.ref.startsWith("msg:")) {
+    const raw = s.ref.slice("msg:".length);
+    const bar = raw.indexOf("|");
+    const channel =
+      bar > 0 ? SourceName.safeParse(raw.slice(0, bar)).data : undefined;
+    if (channel) {
+      return {
+        at: s.at,
+        date: s.day,
+        quote: s.quote,
+        source: { channel, ref: raw.slice(bar + 1) },
+        speaker: s.with ?? "person:owner",
+      };
+    }
+  }
+  if (s.ref.includes(":") && s.ref.includes("@")) {
+    return {
+      at: s.at,
+      date: s.day,
+      quote: s.quote,
+      source: { channel: "voice", ref: s.ref },
+      speaker: s.with ?? "person:owner",
+    };
+  }
+  return undefined;
+};
 
 /**
  * A matter's steps as the lines they stand for, in time order: an observation as the line it cites (facts citing one
  * line make one), an episode as a moment, a to-do item, a ledger line (Life's step), and an appointment read from its
  * facts, at the newest of them. Pure.
  */
-export function threadPlanOf(
+const threadPlanOf = (
   steps: readonly MatterStepNow[],
   observationOf: (id: string) => Cites | undefined,
   episodeOf: (id: string) => Episode | undefined,
@@ -97,36 +127,9 @@ export function threadPlanOf(
     Appointment,
     "id" | "observations" | "start" | "title"
   >[]
-): Planned[] {
-  const isRecord = (s: MatterStepNow) =>
+): Planned[] => {
+  const isRecord = (s: MatterStepNow): boolean =>
     ["episode", "ledger", "todo_item"].includes(s.kind);
-  const syntheticCitesOf = (s: MatterStepNow): Cites | undefined => {
-    if (s.ref.startsWith("msg:")) {
-      const raw = s.ref.slice(4);
-      const bar = raw.indexOf("|");
-      const channel =
-        bar > 0 ? SourceName.safeParse(raw.slice(0, bar)).data : undefined;
-      if (channel) {
-        return {
-          at: s.at,
-          date: s.day,
-          quote: s.quote,
-          source: { channel, ref: raw.slice(bar + 1) },
-          speaker: s.with ?? "person:owner",
-        };
-      }
-    }
-    if (s.ref.includes(":") && s.ref.includes("@")) {
-      return {
-        at: s.at,
-        date: s.day,
-        quote: s.quote,
-        source: { channel: "voice", ref: s.ref },
-        speaker: s.with ?? "person:owner",
-      };
-    }
-    return undefined;
-  };
   const facts = steps.flatMap((s) => {
     if (isRecord(s)) {
       return [];
@@ -136,9 +139,12 @@ export function threadPlanOf(
   });
   const cited = [
     ...Map.groupBy(facts, (f) => `${f.o.source.channel}|${f.o.source.ref}`),
-  ].map(([, group]) => {
-    // A group holds one fact at least.
-    const { o } = group[0] as (typeof group)[number];
+  ].flatMap(([, group]) => {
+    const [first] = group;
+    if (!first) {
+      return [];
+    }
+    const { o } = first;
     return {
       at: o.at,
       cites: o,
@@ -164,19 +170,19 @@ export function threadPlanOf(
     ...steps.flatMap((s) => (isRecord(s) ? stepLineOf(s, episodeOf) : [])),
     ...events,
   ].toSorted(byAt);
-}
+};
 
 /** The cited line as its source shows it: the message (or call) its facts cite, opened by its id; a recording's turn, or a line Life cannot open now, as the facts quote it. */
-function citedLineOf(
+const citedLineOf = (
   p: Planned & { kind: "cited" },
   people: People
-): ThreadLine {
+): ThreadLine => {
   const { channel, ref } = p.cites.source;
   const base = { at: p.at, channel, day: p.day, facts: p.facts };
   const quoted = (kind: "quote" | "voice"): ThreadLine => ({
     ...base,
     kind,
-    ref: kind === "voice" ? ref : (p.facts[0] as string),
+    ref: kind === "voice" ? ref : (p.facts[0] ?? ref),
     speaker: people.partyOf(p.cites.speaker),
     text: p.cites.quote,
   });
@@ -188,14 +194,14 @@ function citedLineOf(
     return quoted("quote");
   }
   return messageLineOf(found.event, base, people);
-}
+};
 
 /** A message as a line: its words (its files as lines, a call as its call line and span), who wrote it, its `msg:` ref and the link into its app. */
-function messageLineOf(
+const messageLineOf = (
   e: SourceEvent,
   base: { at: string; channel: string; day: string; facts: string[] },
   people: People
-): ThreadLine {
+): ThreadLine => {
   const source = sourceOf(e.source);
   const open = chatOpenUrlOf(e.source, [
     source.handleOf?.(e.chat),
@@ -210,19 +216,19 @@ function messageLineOf(
     ...base,
     at: e.at,
     kind: e.phoneCall ? "call" : "message",
-    ...(open ? { open } : {}),
+    ...(open !== undefined && open !== "" ? { open } : {}),
     ref: `msg:${eventKey(e)}`,
     speaker: people.partyOf(speakerOf(e.source, e, people.resolve)),
     ...(span ? { span } : {}),
     text: redact(words).slice(0, LINE_CHARS),
   };
-}
+};
 
 /** The payments of a page's moments, in one read over their days: each placed in its smallest episode (`placedOn`), kept when that is one of the moments; none while payments are off or unreadable. */
-async function paymentLinesOf(
+const paymentLinesOf = async (
   moments: readonly Episode[],
-  episodes: Episode[]
-): Promise<ThreadLine[]> {
+  people: People
+): Promise<ThreadLine[]> => {
   const days = moments
     .flatMap((m) => [m.start ?? m.day, m.end ?? m.start ?? m.day])
     .map((d) => d.slice(0, 10))
@@ -233,26 +239,34 @@ async function paymentLinesOf(
     return [];
   }
   const ids = new Set(moments.map((m) => m.id));
+  const episodes = readEpisodesOverlapping(
+    { from: daysBefore(from, 1), to: daysBefore(to, -1) },
+    people.corrections
+  );
   const { list } = await placedOn(from, to, episodes, () =>
     Promise.resolve([])
   );
-  return list
-    .filter((p) => p.episode && ids.has(p.episode.id))
-    .map(({ day, episode, payment: p }) => ({
-      amount: p.amount,
-      at: p.paidAt ?? episodeAt(episode as Episode),
-      category: paymentWordsOf(p).category,
-      currency: p.currency,
-      day,
-      episode: (episode as Episode).id,
-      kind: "payment",
-      payment: p.id,
-      text: paymentWordsOf(p).merchant,
-    }));
-}
+  return list.flatMap(({ day, episode, payment: p }): ThreadLine[] =>
+    episode && ids.has(episode.id)
+      ? [
+          {
+            amount: p.amount,
+            at: p.paidAt ?? episodeAt(episode),
+            category: paymentWordsOf(p).category,
+            currency: p.currency,
+            day,
+            episode: episode.id,
+            kind: "payment",
+            payment: p.id,
+            text: paymentWordsOf(p).merchant,
+          },
+        ]
+      : []
+  );
+};
 
 /** A planned line as the thread shows it; a cited one opened from its source. */
-function lineOf(p: Planned, people: People): ThreadLine {
+const lineOf = (p: Planned, people: People): ThreadLine => {
   switch (p.kind) {
     case "cited":
       return citedLineOf(p, people);
@@ -276,7 +290,7 @@ function lineOf(p: Planned, people: People): ThreadLine {
     default:
       return { at: p.at, day: p.day, kind: p.kind, step: p.ref, text: p.text };
   }
-}
+};
 
 /**
  * A matter's thread, by its id or a step's (`matterOfSteps`): the newest `THREAD_LINES` lines by whole days, `before`
@@ -284,13 +298,20 @@ function lineOf(p: Planned, people: People): ThreadLine {
  * their ids, and only its moments' days' payments read: never a chat or a source whole. Its open asks are
  * `read_matter`'s `decisions`.
  */
-export async function readMatterThread(id: string, before?: string) {
+const readMatterThread = async (
+  id: string,
+  before?: string
+): Promise<
+  | ReturnType<typeof asData>
+  | { matter: string; nextBefore?: string; thread: ThreadLine[] }
+> => {
   const people = await readPeople();
-  const { book, records } = await readMatterBookAndRecords(people, dayNow());
-  const matter = matterOfSteps(book, [id]);
-  if (!matter) {
+  const found = await readThreadBook(id, people, dayNow());
+  const matter = found && matterOfSteps(found.book, [id]);
+  if (!(found && matter)) {
     return asData([`(no matter ${id})`]);
   }
+  const { records } = found;
   const observations = new Map(records.observations.map((o) => [o.id, o]));
   const episodes = new Map(records.episodes.map((e) => [e.id, e]));
   const plan = threadPlanOf(
@@ -308,11 +329,13 @@ export async function readMatterThread(id: string, before?: string) {
   const page = taken.toReversed();
   const payments = await paymentLinesOf(
     page.flatMap((p) => (p.kind === "moment" ? [p.episode] : [])),
-    records.episodes
+    people
   );
   return {
     matter: matter.id,
-    ...(next ? { nextBefore: next } : {}),
+    ...(next === undefined ? {} : { nextBefore: next }),
     thread: [...page.map((p) => lineOf(p, people)), ...payments].toSorted(byAt),
   };
-}
+};
+
+export { readMatterThread, threadPlanOf };
