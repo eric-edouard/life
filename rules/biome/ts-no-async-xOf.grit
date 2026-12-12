@@ -1,6 +1,9 @@
 language js
 
-`async function $name($args) { $body }` where {
+or {
+  `async function $name($args) { $body }`,
+  `async function $name($args): $ret { $body }`
+} where {
   $name <: r".*Of$",
   register_diagnostic(span=$name, message="An xOf function is pure and synchronous")
 }

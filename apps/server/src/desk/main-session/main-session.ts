@@ -22,7 +22,10 @@ import { sessionAgentFor } from "../assignments/session-agent";
 import { movedLinesOf } from "../moves/moved-lines";
 import type { RunEnd, Runtime } from "../runtimes/contract";
 import { PrePromptCancelled } from "../runtimes/contract";
-import { runnableAgentOf, runtimeFor } from "../runtimes/runtime-fallback";
+import {
+  applyRuntimeFallbackIfNeeded,
+  runtimeFor,
+} from "../runtimes/runtime-fallback";
 import { updateAgentProfile } from "../store/agent-session-writes";
 import type { Desk } from "../store/desk-writes";
 import {
@@ -381,7 +384,7 @@ const steerOf =
  * How a main-session turn that ended `end` answers entry `entry`: its answer, and the write that stores it with the
  * turn's settlement. A reaction alone is an answer: an act done with nothing to add.
  */
-async function settleAnswerOf(
+async function settleMainSessionAnswer(
   end: RunEnd,
   heard: ReturnType<typeof hearAnswer>,
   state: TurnState,
@@ -465,7 +468,7 @@ async function answerNow(
       : failOnOwnReason(main.why);
   }
   const { s } = main;
-  const a = await runnableAgentOf(desk, main.a);
+  const a = await applyRuntimeFallbackIfNeeded(desk, main.a);
   // His switch of its runtime: this turn is its first there, told the old session's delta, as a worker's (`movedLinesOf`).
   const m = moveOn(db, s);
   const move = m?.moved_at ? m.ask : null;
@@ -506,7 +509,7 @@ async function answerNow(
           }
         },
         prepareSettleInTx: async (end, isOwnFailure) => {
-          const settled = await settleAnswerOf(
+          const settled = await settleMainSessionAnswer(
             end,
             heard,
             state,

@@ -93,7 +93,7 @@ export const codingRepoOf = (a: Pick<AgentRow, "folder" | "role">) =>
   isCodingAgent(a) ? repoOf(a.folder) : undefined;
 
 /** Local repo path for matter `matterId`, if one of its projects in `truth/` names a repo cloned on this Mac. */
-export async function matterCodingRepoOf(
+export async function readMatterCodingRepo(
   matterId: string | null | undefined
 ): Promise<string | undefined> {
   if (!matterId) {

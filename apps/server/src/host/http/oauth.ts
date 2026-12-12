@@ -253,7 +253,7 @@ const DOC_BYTES = 64 * 1024;
  * A client: one paired before, one registered and not paired yet (`pending`, in memory only), or
  * one that names itself by a metadata document on ChatGPT's or Claude's hosts (fetched with no redirect followed).
  */
-async function clientOf(
+async function readOauthClient(
   id: string,
   {
     fetchDoc,
@@ -424,7 +424,10 @@ export function createIssuer(
     if (!a.success || a.data.resource !== resource) {
       return text("This sign-in request is not one Life can answer.", 400);
     }
-    const client = await clientOf(a.data.client_id, { fetchDoc, pending });
+    const client = await readOauthClient(a.data.client_id, {
+      fetchDoc,
+      pending,
+    });
     if (!(client && returnsTo(client.redirects, a.data.redirect_uri))) {
       return text("Unknown app or return address.", 400);
     }

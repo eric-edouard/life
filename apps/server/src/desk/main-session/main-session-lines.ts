@@ -95,13 +95,13 @@ export function logBlockCheck(entry: number, kind: string, c: BlockCheck) {
  * keeps the refs that open and names the `dropped` ones, failing only when none is left.
  */
 export const checkedBlockOf = (
-  ...args: Parameters<typeof checkOf>
+  ...args: Parameters<typeof readBlockCheck>
 ): Promise<BlockCheck> =>
-  checkOf(...args).catch((e: unknown) => ({
+  readBlockCheck(...args).catch((e: unknown) => ({
     why: `check: ${errorOf(e).error}`,
   }));
 
-async function checkOf(
+async function readBlockCheck(
   db: Desk["db"],
   f: FencedBlock,
   isOpen: boolean | undefined,

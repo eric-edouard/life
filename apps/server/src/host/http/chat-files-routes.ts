@@ -284,7 +284,7 @@ async function readLottie(
 }
 
 /** One served form of the file, as a path and its type; none when it can't be made. */
-async function formOf(
+async function readServedChatFileForm(
   deps: ChatFilesDeps,
   named: ChatFileNamed,
   f: ChatFile,
@@ -327,7 +327,7 @@ export function chatFileRoutes(deps: ChatFilesDeps = chatFilesDepsNow) {
     if (!(file.path && existsSync(file.path))) {
       return notFound();
     }
-    const served = await formOf(
+    const served = await readServedChatFileForm(
       deps,
       named,
       file,

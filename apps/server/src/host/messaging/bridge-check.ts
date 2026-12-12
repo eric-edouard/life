@@ -33,7 +33,7 @@ export async function readBridgeCheck(
   if (n.readByItsApp && !matrixService.isBridgeAdded(n.name)) {
     return;
   }
-  const check = await bridgeStateOf(n);
+  const check = await readLiveBridgeCheck(n);
   if (n.readByItsApp && check.neverLinked) {
     return;
   }
@@ -41,7 +41,7 @@ export async function readBridgeCheck(
 }
 
 /** What a network's bridge says now; the CLI's words go to `command`, alone. */
-async function bridgeStateOf(n: Network): Promise<BridgeCheck> {
+async function readLiveBridgeCheck(n: Network): Promise<BridgeCheck> {
   if (!matrixService.isBridgeAdded(n.name)) {
     return {
       command: `bun life bridge add ${n.name}`,

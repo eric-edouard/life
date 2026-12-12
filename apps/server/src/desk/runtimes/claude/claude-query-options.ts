@@ -200,7 +200,7 @@ function claudeMcpServersOf(
   };
 }
 
-async function claudeEnvOf(
+async function readClaudeSessionEnv(
   a: Agent,
   isOwn: boolean
 ): Promise<Record<string, string | undefined>> {
@@ -232,7 +232,7 @@ async function claudeEnvOf(
 }
 
 /** Builds the SDK `Options` for one Claude session (`open`). Pure aside from login env / version lookup. */
-export async function claudeQueryOptionsOf(
+export async function readClaudeQueryOptions(
   a: Agent,
   opts: {
     isAsk?: boolean;
@@ -262,7 +262,7 @@ export async function claudeQueryOptionsOf(
   pruneResults(CLAUDE_RESULTS, clock().getTime());
   return {
     cwd: a.folder,
-    env: await claudeEnvOf(a, isOwn),
+    env: await readClaudeSessionEnv(a, isOwn),
     extraArgs: {
       name: a.title,
       // His words never run a command; only Life's own compaction prompts `/compact`.

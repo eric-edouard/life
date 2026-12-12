@@ -304,7 +304,7 @@ const archiveOnlyOf = (send: SendPath): SendPath => ({
  * Life never sends it (`isSendable`). Anything but text needs the bridge: refused, a forward (its digest unchecked
  * here) and an edit (it would be stored as a new message) included.
  */
-async function draftToCopyOf(
+async function readStoredDraftCopy(
   draft: MessageDraft,
   s: Sending,
   send: SendPath,
@@ -425,7 +425,7 @@ export async function resolveDraft(
     : asked;
   const block = await s.send.block();
   if (block) {
-    return draftToCopyOf(draft, s, s.send, block, now);
+    return readStoredDraftCopy(draft, s, s.send, block, now);
   }
   const { chat, name, quoted, recent, since } = await readWhere(
     draft,

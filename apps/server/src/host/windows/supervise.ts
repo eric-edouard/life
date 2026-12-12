@@ -128,7 +128,7 @@ export function supervisorOf(machine: SupervisorMachine) {
     return next !== undefined && prev !== undefined && next !== prev;
   };
 
-  async function fingerprintsOf(
+  async function readSupervisorFingerprints(
     next: SupervisorAnswer
   ): Promise<Partial<Record<string, string>>> {
     return {
@@ -140,7 +140,7 @@ export function supervisorOf(machine: SupervisorMachine) {
   /** The set of children as `life app` answers it now: what went is stopped, what changed config is restarted, what came is started. */
   async function reconcileNow(): Promise<SupervisorAnswer> {
     const next = await machine.app();
-    const nextFingerprints = await fingerprintsOf(next);
+    const nextFingerprints = await readSupervisorFingerprints(next);
     // A read that was under way when Quit began: what it answers is no longer wanted.
     if (isQuitting) {
       return answer;

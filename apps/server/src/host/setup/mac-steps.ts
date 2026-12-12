@@ -80,7 +80,7 @@ const readAccess = async (): Promise<AccessStatuses> => {
 };
 
 /** The backup's step: set with a password Life reads (done), set without one (broken), or not set. */
-async function backupStatusOf(current: Settings): Promise<MacStepStatus> {
+async function readMacBackupStatus(current: Settings): Promise<MacStepStatus> {
   if (!current.backup) {
     return "needed";
   }
@@ -113,7 +113,7 @@ export async function readMacStepStatuses(
       ? readAccess()
       : undefined,
     needs((s): boolean => s.id === "backup")
-      ? backupStatusOf(currentSettings)
+      ? readMacBackupStatus(currentSettings)
       : ("needed" as const),
   ]);
   const stateOf = (id: string) =>

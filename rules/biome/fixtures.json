@@ -35,6 +35,13 @@
     "message": "An xOf function is pure and synchronous"
   },
   {
+    "rule": "ts-no-async-xOf",
+    "bad": "async function stateOf(item): Promise<string> { return \"\"; }",
+    "good": "function stateOf(item): string { return \"\"; }",
+    "path": "apps/fixture/fixture-typed.ts",
+    "message": "An xOf function is pure and synchronous"
+  },
+  {
     "rule": "ts-no-raw-pragma-user-version",
     "bad": "db.query(\"PRAGMA user_version\");",
     "good": "db.query(\"SELECT 1\");",

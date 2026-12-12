@@ -55,9 +55,6 @@ const CAPS: Record<string, Record<string, number>> = {
   "apps/server/src/desk/moves/moved-lines.ts": {
     "async:movedLinesOf": 1,
   },
-  "apps/server/src/desk/runtimes/claude/claude-query-options.ts": {
-    "async:claudeQueryOptionsOf": 1,
-  },
   "apps/server/src/desk/runtimes/codex/codex-app-runtime.ts": {
     "async:codexServerSpecOf": 1,
   },
@@ -66,17 +63,10 @@ const CAPS: Record<string, Record<string, number>> = {
   },
   "apps/server/src/desk/runtimes/runtime-fallback.ts": {
     "async:blockOf": 1,
-    "async:runnableAgentOf": 1,
     "async:startBlockOf": 1,
-  },
-  "apps/server/src/desk/assignments/coding-worktree.ts": {
-    "async:matterCodingRepoOf": 1,
   },
   "apps/server/src/desk/t3/t3-thread.ts": {
     "async:readT3ThreadOf": 1,
-  },
-  "apps/server/src/events/ended-calls.ts": {
-    "async:heardCallsOf": 1,
   },
   "apps/server/src/host/cards/answer-result.ts": {
     "decisionName:agentQuestionCheckOf": 3,
@@ -192,13 +182,13 @@ function exportedAsyncNames(nodes: SyntaxNode[]) {
     nodes
       .filter(
         (node) =>
-          (node.type === "FunctionDeclaration" && node.async) ||
+          (node.type === "FunctionDeclaration" && node.async === true) ||
           (node.type === "VariableDeclarator" &&
             (node.init as SyntaxNode | null)?.async)
       )
       .map((node) => nameOf(node.id))
   );
-  return nodes
+  const exported = nodes
     .filter((node) => node.type === "ExportNamedDeclaration")
     .flatMap((node) => {
       const specifiers = (node.specifiers as SyntaxNode[])
@@ -218,6 +208,17 @@ function exportedAsyncNames(nodes: SyntaxNode[]) {
         .filter((name) => PURE_SUFFIX.test(name ?? ""))
         .map((name) => `async:${name}`);
     });
+  // Grit skips generic declarations. Check these on the already parsed tree, including locals.
+  const typed = nodes
+    .filter(
+      (node) =>
+        node.type === "FunctionDeclaration" &&
+        node.async === true &&
+        node.typeParameters !== undefined &&
+        nameOf(node.id)?.endsWith("Of") === true
+    )
+    .map((node) => `typedAsync:${nameOf(node.id)}`);
+  return [...exported, ...typed];
 }
 /** Where an exported sync `xOf` must be pure: memory (but decisions' and matters', B-CARDS' and B-MATTERS') and the add-ons. */
 const isPureScope = (file: string) =>
@@ -390,6 +391,9 @@ it("gates-ii-ratchets: name scanner sees aliases and async exports, ignores comm
     import { rowsOf as rows, isSourceOn as on } from "../memory/sources";
     import { CORRECTIONS as log } from "../memory/memory-files";
     export async function valueOf() {};
+    async function genericOf<T>(arg: T): Promise<T> { return arg; }
+    function pureOf<T>(arg: T): T { return arg; }
+    async function readGeneric<T>(arg: T): Promise<T> { return arg; }
     const aliased = async () => {}; export { aliased as aliasOf };
     rows(log); on("gmail");
     // rowsOf(CORRECTIONS)
@@ -400,6 +404,7 @@ it("gates-ii-ratchets: name scanner sees aliases and async exports, ignores comm
     "async:valueOf": 1,
     "rowsOf:CORRECTIONS": 1,
     "sourceOn:gmail": 1,
+    "typedAsync:genericOf": 1,
   });
   expect(
     namesOf(
@@ -429,7 +434,7 @@ it("gates-ii-ratchets: name scanner sees aliases and async exports, ignores comm
 it("names and source vocabulary stay at their exact shrinking caps", () => {
   const files = repoFiles(
     LIFE_CODE_DIR,
-    ["apps"],
+    ["apps", "packages"],
     [".ts", ".tsx", ".swift"]
   ).filter((file) => !TEST_FILE.test(file));
   const found = Object.fromEntries(

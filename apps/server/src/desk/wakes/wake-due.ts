@@ -27,7 +27,7 @@ import { readPacket } from "../assignments/agent-packet";
 import {
   codingFolderOf,
   isSessionElsewhere,
-  matterCodingRepoOf,
+  readMatterCodingRepo,
 } from "../assignments/coding-worktree";
 import { resumedRecordOf } from "../assignments/packet-records";
 import { sessionAgentFor } from "../assignments/session-agent";
@@ -36,8 +36,8 @@ import { openSessions, takeBackIfLeft } from "../moves/continue-on-mac";
 import { movedLinesOf } from "../moves/moved-lines";
 import { PrePromptCancelled } from "../runtimes/contract";
 import {
+  applyRuntimeFallbackIfNeeded,
   blockOf,
-  runnableAgentOf,
   runtimeFor,
 } from "../runtimes/runtime-fallback";
 import type { Desk } from "../store/desk-writes";
@@ -232,7 +232,7 @@ async function dispatchWake(
   const since =
     isOwn && cause === "deadline" ? lastSweptEnd(db, s.id, turn) : undefined;
   const { session } = a;
-  const repoPath = await matterCodingRepoOf(s.matter_id);
+  const repoPath = await readMatterCodingRepo(s.matter_id);
   const matterWork = { matterId: s.matter_id, repoPath };
   const workFolder = codingFolderOf(a, undefined, matterWork);
   const isElsewhere =
@@ -289,7 +289,7 @@ const SLOW_BY = HOUR;
 /**
  * Starts the turns due now: his answers and new assignments' first turns first, then the oldest deadline, until 3 have
  * started this tick (an agent whose session runs a turn, of the desk's or his, or whose runtime is blocked, takes no
- * place; one with no session yet takes pi first, `runnableAgentOf`). Each is read again as its turn is written.
+ * place; one with no session yet takes pi first, `applyRuntimeFallbackIfNeeded`). Each is read again as its turn is written.
  */
 export async function wakeDue(desk: Desk) {
   const t = clock().getTime();
@@ -317,7 +317,7 @@ export async function wakeDue(desk: Desk) {
       break;
     }
     // biome-ignore lint/performance/noAwaitInLoops: whether one started decides whether the next may
-    const a = await runnableAgentOf(desk, d.a, blockOnce);
+    const a = await applyRuntimeFallbackIfNeeded(desk, d.a, blockOnce);
     // A runtime paused on its failing provider waits too (`Runtime.paused`): only here, never for his own asks.
     if (
       !(

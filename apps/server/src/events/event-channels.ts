@@ -333,7 +333,7 @@ const keepOnly = (wordsRead: WordsRead, closed: Closed[]) => {
 };
 
 /** A closed conversation as an event: its first turn's ref is its id, so a regrouped conversation keeps it. */
-async function recordedOf(
+async function readRecordedChannelEvent(
   c: Closed,
   people: People | undefined,
   texted: EventFilter[],
@@ -409,7 +409,7 @@ export const voiceChannelOf = (
       const events: ChannelEvent[] = [];
       for (const c of closed) {
         // biome-ignore lint/performance/noAwaitInLoops: one conversation's words at a time, each fetched once
-        const e = await recordedOf(c, people, texted, (x) =>
+        const e = await readRecordedChannelEvent(c, people, texted, (x) =>
           wordsOf(x, readWords, wordsRead, hiddenOf)
         );
         events.push(e);

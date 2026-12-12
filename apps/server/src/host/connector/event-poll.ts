@@ -148,7 +148,7 @@ export async function pollEventsHeld(
   }
   heldPolls += 1;
   try {
-    return await heldPollOf(p, p.wait, agent, reader, abort);
+    return await readHeldPoll(p, p.wait, agent, reader, abort);
   } finally {
     heldPolls -= 1;
   }
@@ -159,7 +159,7 @@ const MAX_HELD_POLLS = 32;
 let heldPolls = 0;
 
 /** `pollEventsHeld`'s hold of `wait` ms. */
-async function heldPollOf(
+async function readHeldPoll(
   p: z.infer<typeof PollParams>,
   wait: number,
   agent: string | undefined,

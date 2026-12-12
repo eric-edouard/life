@@ -126,11 +126,11 @@ async function post<T>(
   } catch (error) {
     return { error: "identity_unavailable", message: String(error) };
   }
-  return answerOf(res, schema);
+  return parseSpeechServiceAnswer(res, schema);
 }
 
 // What the service's response means.
-async function answerOf<T>(
+async function parseSpeechServiceAnswer<T>(
   res: Response,
   schema: z.ZodType<T>
 ): Promise<{ answer: T } | Unanswered> {
