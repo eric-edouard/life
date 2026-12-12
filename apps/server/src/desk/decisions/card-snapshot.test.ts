@@ -1,7 +1,7 @@
 import type { Mock } from "bun:test";
 import { describe, expect, it, onTestFinished, spyOn } from "bun:test";
 import { appendFile, rm } from "node:fs/promises";
-import { HOUR } from "../../core/clock";
+import { clock, HOUR } from "../../core/clock";
 import type { AssignmentRow } from "../../desk-reads/desk-read";
 import { DECISIONS } from "../../memory/decisions/agent-question-lines";
 import { readPacket } from "../assignments/agent-packet";
@@ -35,7 +35,7 @@ const seed = async (
       question: "Test question?",
       ask: "Test pick",
       context: "Test context.",
-      deadline: new Date(Date.now() + HOUR).toISOString(),
+      deadline: new Date(clock().getTime() + HOUR).toISOString(),
       options: [
         { id: "yes", label: "Yes" },
         { id: "no", label: "No" },
@@ -50,7 +50,7 @@ const seed = async (
     {
       events: [{ chat: "Test Ana" }],
       reason: "Test",
-      until: new Date(Date.now() + HOUR).toISOString(),
+      until: new Date(clock().getTime() + HOUR).toISOString(),
     },
     false
   );

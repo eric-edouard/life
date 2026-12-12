@@ -137,7 +137,8 @@ const BASELINE: Record<string, Record<string, number>> = {
     "apps/server/src/desk/agent-turns/recover-agent-turns.ts": 1,
   },
   "apps/server/src/desk/assignments:agentQuestionsNow": {
-    "apps/server/src/desk/assignments/packet-records.ts": 3,
+    "apps/server/src/desk/assignments/agent-packet.ts": 1,
+    "apps/server/src/desk/assignments/packet-records.ts": 2,
   },
   "apps/server/src/desk/caretaker:readLedger": {
     "apps/server/src/desk/caretaker/complaint-intake.ts": 1,
@@ -153,8 +154,8 @@ const BASELINE: Record<string, Record<string, number>> = {
   "apps/server/src/desk/moves:agentQuestionsNow": {
     "apps/server/src/desk/moves/agent-moves.ts": 2,
   },
-  "apps/server/src/desk/wakes:agentQuestionsNow": {
-    "apps/server/src/desk/wakes/desk-polls.ts": 1,
+  "apps/server/src/desk:agentQuestionsNow": {
+    "apps/server/src/desk/desk-tick.ts": 1,
   },
   "apps/server/src/events:agentQuestionsNow": {
     "apps/server/src/events/events.ts": 1,
