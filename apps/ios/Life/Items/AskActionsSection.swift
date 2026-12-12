@@ -131,10 +131,11 @@ struct AskActionsSection: View {
     }
 
     private func pickLater(_ choice: LaterChoice?) {
-        if let choice {
-            later(choice.until)
+        let now = life.now()
+        if let current = choice?.atTap(now: now, calendar: .current) {
+            later(current.until)
         } else {
-            laterPick = life.now().addingTimeInterval(3600)
+            laterPick = now.addingTimeInterval(3600)
             isPickingLater = true
         }
     }
@@ -204,7 +205,9 @@ struct AskActionsSection: View {
                 }
                 answer(id)
             },
-            laterChoices: LaterChoice.choices(now: life.now(), calendar: .current, isOnMatter: decision.matter != nil),
+            laterChoices: LaterChoice.choices(
+                now: life.now(), calendar: .current,
+                canWaitForChange: decision.matter != nil && decision.deadline == nil),
             pickLater: pickLater
         )
         if isPickingLater {
@@ -212,6 +215,7 @@ struct AskActionsSection: View {
                 DatePicker(UICopy.pickTime, selection: $laterPick, in: life.now()...)
                     .labelsHidden()
                 Button(UICopy.later) {
+                    guard laterPick > life.now() else { return pickLater(nil) }
                     isPickingLater = false
                     later(laterPick)
                 }

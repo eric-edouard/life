@@ -58,16 +58,13 @@ public final class ThreadRequests {
     }
 
     private func isClosedCard(_ ref: String) -> Bool {
-        if isWithdrawn(ref) { return true }
-        if let current = ask(latestRef(from: ref)), !current.isAnswerable { return true }
-        return false
+        isWithdrawn(ref) || ask(latestRef(from: ref))?.isAnswerable == false
     }
 
     /// Whether the mounted overlay `id` has settled ("Already handled") or its card was withdrawn or closed.
     public func isOpenedAskSettled(id: UUID) -> Bool {
         guard let page = openedAsks[id] else { return false }
-        if page.isSettled { return true }
-        return page.isCard && (page.ref.map(isClosedCard) ?? false)
+        return page.isSettled || (page.isCard && (page.ref.map(isClosedCard) ?? false))
     }
     /// Visible rows, newest last. Distinct row IDs allow repeated refs. Only outgoing context uses this scroll state.
     @ObservationIgnored private var shownRows: [(ref: String, row: UUID)] = []
@@ -363,7 +360,8 @@ public final class ThreadRequests {
     /// Flush in order with original tap keys. Drop missing or changed pairings and stale requests.
     /// Retain failures with no effect for the next flush. Report delivery and drops once.
     public func flush(
-        origin: URL, clientID: String, send: (QueuedAnswers.Entry) async -> ActionState<ActionProof>
+        origin: URL, clientID: String, now: () -> Date = Date.init,
+        send: (QueuedAnswers.Entry) async -> ActionState<ActionProof>
     ) async {
         guard !isFlushing, !queued.entries.isEmpty else { return }
         isFlushing = true
@@ -372,7 +370,9 @@ public final class ThreadRequests {
         let pairing = pairing
         for entry in queued.entries {
             let ref = entry.request.ref
-            guard entry.origin == origin, let entryClient = entry.clientID, !entryClient.isEmpty,
+            let deadline: Date? = entry.request.until.flatMap(Date.init(wire:))
+            let expired: Bool = entry.request.until != nil && (deadline.map { $0 <= now() } ?? true)
+            guard !expired, entry.origin == origin, let entryClient = entry.clientID, !entryClient.isEmpty,
                 entryClient == clientID
             else {
                 queued.remove(ref)

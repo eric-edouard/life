@@ -225,7 +225,8 @@ private func cache() -> ReadCache {
 
     let afterCrash = ThreadRequests(cache: roundTripCache)
     var replayed: [AnswerRequest] = []
-    await afterCrash.flush(origin: loopback, clientID: "client-b") { entry in
+    let clock: () -> Date = { at }
+    await afterCrash.flush(origin: loopback, clientID: "client-b", now: clock) { entry in
         replayed.append(entry.request)
         return .succeeded(.recorded, steps: [])
     }

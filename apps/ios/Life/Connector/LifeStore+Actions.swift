@@ -217,7 +217,7 @@ extension LifeStore {
             !cards.queued.entries.isEmpty
         else { return }
         let generation = parties.generation
-        await cards.flush(origin: origin, clientID: clientID) { entry in
+        await cards.flush(origin: origin, clientID: clientID, now: now) { entry in
             let key = ActionKey.answer(ref: entry.request.ref)
             // Never overwrite an already-running answer's ownership token; return `.running` so `flush` retains it.
             if state(of: key).isRunning { return state(of: key) }
