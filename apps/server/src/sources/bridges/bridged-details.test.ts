@@ -1,8 +1,9 @@
 import { Database } from "bun:sqlite";
-import { expect, test } from "bun:test";
+import { describe, expect, test as it } from "bun:test";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { StoreShapeError } from "../../core/sqlite";
 import {
   ANA,
   BOT,
@@ -79,7 +80,7 @@ function setUp() {
   };
 }
 
-test("a chat reaction is its own row, never a message: added, removed by its redaction, changed as redact then add", () => {
+it("a chat reaction is its own row, never a message: added, removed by its redaction, changed as redact then add", () => {
   const { all, copy, count, event, shownReactions } = setUp();
   const hi = event("m.room.message", ANA, {
     body: "dinner?",
@@ -113,7 +114,7 @@ test("a chat reaction is its own row, never a message: added, removed by its red
   expect(copy()).toEqual({ chatRows: 0, messages: 0 });
 });
 
-test("a sticker goes to stickers, never messages, and its redaction removes it", () => {
+it("a sticker goes to stickers, never messages, and its redaction removes it", () => {
   const { all, copy, count, event } = setUp();
   const sticker = event("m.sticker", ANA, {
     body: "😺",
@@ -148,7 +149,7 @@ test("a sticker goes to stickers, never messages, and its redaction removes it",
   expect(count("messages")).toBe(0);
 });
 
-test("details: a reply, a link preview, a GIF, a voice note and a thumbnail; a plain message has none", () => {
+it("details: a reply, a link preview, a GIF, a voice note and a thumbnail; a plain message has none", () => {
   const { copy, count, detailsOf, all, event } = setUp();
   const hi = event("m.room.message", ANA, { body: "hi", msgtype: "m.text" });
   const reply = event("m.room.message", ME, {
@@ -212,7 +213,7 @@ test("details: a reply, a link preview, a GIF, a voice note and a thumbnail; a p
   expect(count("message_details")).toBe(4);
 });
 
-test("every edit writes a details row with its own stream and editedAt; an edit with a new preview keeps the reply", () => {
+it("every edit writes a details row with its own stream and editedAt; an edit with a new preview keeps the reply", () => {
   const { all, copy, count, detailsOf, event } = setUp();
   const hi = event("m.room.message", ANA, { body: "hi", msgtype: "m.text" });
   const m = event("m.room.message", ME, {
@@ -267,7 +268,7 @@ test("every edit writes a details row with its own stream and editedAt; an edit 
   expect(count("message_details")).toBe(3);
 });
 
-test("backfill: fills the chat rows of events copied before they existed, on its own cursor, and adds nothing twice", () => {
+it("backfill: fills the chat rows of events copied before they existed, on its own cursor, and adds nothing twice", () => {
   const { all, archive, beforeChatRows, copy, count, event, shownReactions } =
     setUp();
   const hi = event("m.room.message", ANA, {
@@ -313,7 +314,7 @@ test("backfill: fills the chat rows of events copied before they existed, on its
 });
 
 // backfill-after-live-keeps-order: the backfill writes old versions with higher rowids than the live copier's newer ones.
-test("backfill-after-live-keeps-order: the live copier wrote the newer version first; the reads still take each field right", () => {
+it("backfill-after-live-keeps-order: the live copier wrote the newer version first; the reads still take each field right", () => {
   const { all, beforeChatRows, copy, detailsOf, event, shownReactions } =
     setUp();
   const x = event("m.room.message", ANA, { body: "x", msgtype: "m.text" });
@@ -376,4 +377,17 @@ test("backfill-after-live-keeps-order: the live copier wrote the newer version f
       "select count(*) as n from stickers s where removed = 0 and not exists (select 1 from stickers r where r.eventId = s.eventId and r.removed = 1)"
     )
   ).toEqual([{ n: 0 }]);
+});
+
+describe("bridged Synapse copy", () => {
+  it("source-shape-drift: a homeserver without current_state_events is named drift before any read; with it the copy runs", () => {
+    const s = setUp();
+    s.event("m.room.message", ANA, { body: "hi", msgtype: "m.text" });
+    s.hs.run("alter table current_state_events rename to drifted");
+    expect(s.copy).toThrow(
+      new StoreShapeError("synapse:line", "missing table current_state_events")
+    );
+    s.hs.run("alter table drifted rename to current_state_events");
+    expect(s.copy().messages).toBe(1);
+  });
 });

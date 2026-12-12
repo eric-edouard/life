@@ -13,6 +13,9 @@ import {
 
 // Apple Mail's store found and read by message: where it lives, its mailboxes' names, one mail by its id. Read-only.
 
+const GLOBAL_DATA = "message_global_data";
+const LOOKUP = { [GLOBAL_DATA]: ["ROWID", "message_id_header"] };
+const MESSAGE_KEYS = ["deleted", "global_message_id"];
 const MAIL = join(HOME, "Library", "Mail");
 const VERSION_DIR = /^V\d+$/;
 const MAILBOX_URL = /^\w+:\/\/([^/]+)\/(.*)$/;
@@ -39,9 +42,14 @@ export const MAIL_INDEX_SHAPE: StoreShape = {
   mailboxes: ["ROWID", "url"],
   messages: ["ROWID", "date_received", "mailbox"],
 };
+export const MAIL_AT_SHAPE: StoreShape = {
+  ...LOOKUP,
+  messages: [...MESSAGE_KEYS, "date_received"],
+};
 export const MAIL_SKIPPED_SHAPE: StoreShape = {
+  ...LOOKUP,
   mailboxes: ["ROWID", "url"],
-  messages: ["deleted", "global_message_id", "mailbox"],
+  messages: [...MESSAGE_KEYS, "mailbox"],
 };
 
 export const mailIndexFileOf = (root: string) =>
@@ -71,12 +79,12 @@ export function readMailAt(
   if (!header) {
     return;
   }
-  const db = openNativeStore(mailIndexFileOf(root), "mail", MAIL_SKIPPED_SHAPE);
+  const db = openNativeStore(mailIndexFileOf(root), "mail", MAIL_AT_SHAPE);
   try {
     const row = db
       .query<{ received: number }, [string, string, string]>(
         `select min(m.date_received) as received from messages m
-           left join message_global_data g on g.ROWID = m.global_message_id
+           left join ${GLOBAL_DATA} g on g.ROWID = m.global_message_id
           where m.deleted = 0 and (g.message_id_header in (?, ?) or m.global_message_id = ?)`
       )
       .get(header, `<${header}>`, header);
@@ -115,7 +123,7 @@ export function readSkippedMail(ids: readonly string[], root = mailRoot()) {
     const rows = db
       .query<{ global: number; header: string | null }, [string]>(
         `select g.message_id_header as header, m.global_message_id as global
-           from messages m left join message_global_data g on g.ROWID = m.global_message_id
+           from messages m left join ${GLOBAL_DATA} g on g.ROWID = m.global_message_id
           where m.deleted = 0 and m.mailbox in (select value from json_each(?1))`
       )
       .all(JSON.stringify(boxes));

@@ -12,7 +12,7 @@ import { findTurn } from "../reads/find-refs";
 import { deletionRefusalOf, parseRef, parseThreadEntryRef } from "../refs/refs";
 import { readIndex } from "../store/read-index";
 import { localDate } from "../time/zone-store";
-import { findMessage } from "../units/message-by-id";
+import { readMessageById } from "../units/message-by-id";
 import { readFiles } from "../units/read-files";
 import { readUnit } from "../units/read-units";
 import { dayUnitId, voiceUnitId } from "../units/unit-ids";
@@ -42,9 +42,9 @@ export interface ResolvedTarget {
 /** A message as a deletion names it, its day and day unit: refused unless still present. */
 function resolvedMessage(
   id: string,
-  ref: Parameters<typeof findMessage>[0]
+  ref: Parameters<typeof readMessageById>[0]
 ): ResolvedTarget {
-  const found = findMessage(ref);
+  const found = readMessageById(ref);
   if (!found.found) {
     throw new Error(`Not done: ${found.why}.`);
   }
@@ -257,7 +257,7 @@ function matterTitleOf(id: string) {
 export async function readLineText(ref: string): Promise<string> {
   const parsed = parseRef(ref);
   if (!("error" in parsed) && parsed.kind === "message") {
-    const found = findMessage(parsed);
+    const found = readMessageById(parsed);
     if (found.found) {
       return found.event.text;
     }

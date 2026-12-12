@@ -35,6 +35,7 @@ import {
 
 // Bridged network archive copier: copies events from Synapse into each network's archive store.
 
+const ROOM_STATE = "current_state_events";
 const EVENTS = `select e.stream_ordering as stream, e.event_id as id, e.room_id as room, e.type, e.sender,
     e.origin_server_ts as ts, j.json
   from events e join event_json j on j.event_id = e.event_id`;
@@ -71,6 +72,7 @@ export function bridgeContextOf(bridge: string) {
 
 /** A room's name: its own (`m.room.name`), else its other joined members' names, his and the bot's left out. */
 export const SYNAPSE_COPY_SHAPE: StoreShape = {
+  [ROOM_STATE]: ["room_id", "type", "event_id"],
   event_json: ["event_id", "json"],
   events: [
     "stream_ordering",
@@ -101,7 +103,7 @@ function roomNamer(
     if (!names.has(room)) {
       const named = hs
         .query<{ json: string }, [string]>(
-          `select j.json from current_state_events c join event_json j on j.event_id = c.event_id
+          `select j.json from ${ROOM_STATE} c join event_json j on j.event_id = c.event_id
             where c.room_id = ? and c.type = 'm.room.name'`
         )
         .get(room);

@@ -26,9 +26,9 @@ import { readIndex } from "../store/read-index";
 import { dayNow } from "../time/zone-store";
 import {
   cantOpenById,
-  findMessage,
   messageSourceOf,
   noMessagesIn,
+  readMessageById,
 } from "../units/message-by-id";
 import { readFiles } from "../units/read-files";
 import { readUnit } from "../units/read-units";
@@ -250,7 +250,7 @@ export async function findRef(
     case "episode":
       return findEpisode(ref.id);
     case "message":
-      return findMessage(ref);
+      return readMessageById(ref);
     case "appointment":
       return await findAppointment(ref.id, reads);
     case "payments":
@@ -319,7 +319,7 @@ function messageSourceProblemOf(source: string) {
     : cantOpenById(d.label);
 }
 
-/** An appointment as its event sheet shows it (`read_appointments`, `fetch`), its message opened by `findMessage`. */
+/** An appointment as its event sheet shows it (`read_appointments`, `fetch`), its message opened by `readMessageById`. */
 export const openAppointment = (
   q: { appointment?: string; pushId?: string },
   reads: SharedReads
@@ -329,7 +329,7 @@ export const openAppointment = (
     message: (key) => {
       const ref = parseRef(`msg:${key}`);
       const found =
-        "error" in ref || ref.kind !== "message" ? null : findMessage(ref);
+        "error" in ref || ref.kind !== "message" ? null : readMessageById(ref);
       return found?.found ? found.event : null;
     },
   });

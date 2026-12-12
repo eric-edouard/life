@@ -35,7 +35,7 @@ struct TextAndSpacingPage: View {
             ToolbarItem(placement: .topBarTrailing) {
                 Menu {
                     Button(GlanceCopy.undo) { write(.undo) }
-                    Button("Reset all", role: .destructive, action: confirmResetAll)
+                    Button(GlanceCopy.resetAll, role: .destructive, action: confirmResetAll)
                 } label: {
                     Glyph(.undo).accessibilityLabel(GlanceCopy.undo)
                 }
@@ -83,7 +83,7 @@ struct TextAndSpacingPage: View {
                 .init(
                     title: "Reset text and spacing?",
                     message: "Puts every text and spacing setting back to its default.",
-                    action: "Reset all", isDestructive: true
+                    action: GlanceCopy.resetAll, isDestructive: true
                 ) {
                     write(.resetAll)
                 }))

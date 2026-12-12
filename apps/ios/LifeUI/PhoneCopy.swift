@@ -5,7 +5,6 @@ import LifeWire
 nonisolated public enum PhoneCopy {
     public static let scanAgain = "Scan again"
     public static let cancel = "Cancel"
-    public static let done = "Done"
     public static let tryAgain = "Try again"
     public static let backToChat = "Back to chat"
     // Pairing this phone with Life, as each pairing screen says it.
@@ -87,6 +86,10 @@ nonisolated public enum PhoneCopy {
     public static let showHiddenDetail: String = "What you deleted for yourself, dimmed in place"
     /// Chat info: bridging still works.
     public static let everythingBelowWorks: String = "Everything below still works here"
+    /// A chat file the Mac never received.
+    public static let notOnYourComputer: String = "Not on your computer"
+    /// Replace the paired pendant.
+    public static let replace: String = "Replace"
 
     /// How long a mute lasts, as its choice says it.
     public static func mute(_ mute: ChatMarkTap.Mute) -> String {

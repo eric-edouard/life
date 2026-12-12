@@ -96,7 +96,7 @@ struct AskActionsSection: View {
         if let answered = ask.closed?.answer?.options, !ask.isAnswerable { return Set(answered) }
         // The recommended one comes ticked only when it is a row he can untick (never the plain no or a hidden one).
         let rows = AskLook(decision: decision).answers.filter { $0.plainNo != true }.map(\.id)
-        return ticked ?? Set([decision.recommended].compactMap { $0 }.filter(rows.contains))
+        return ticked ?? Set([decision.recommended].compactMap(\.self).filter(rows.contains))
     }
 
     /// A multi-select card's options, each ticked or not by his tap, one to a line, before Done.
@@ -130,18 +130,28 @@ struct AskActionsSection: View {
         return failure.mayHaveHappened ? GlanceCopy.mayHaveGone : GlanceCopy.notSent
     }
 
+    private func pickLater(_ choice: LaterChoice?) {
+        if let choice {
+            later(choice.until)
+        } else {
+            laterPick = life.now().addingTimeInterval(3600)
+            isPickingLater = true
+        }
+    }
+
     @ViewBuilder private func pills(_ decision: Decision) -> some View {
         let look = AskLook(decision: decision)
         if decision.isMultiSelect { toggles(decision, look: look) }
         let options = decision.isMultiSelect ? look.answers.filter { $0.plainNo == true } : look.answers
-        let multi = decision.isMultiSelect ? [AnswerPills.Answer(id: Self.donePicks, label: PhoneCopy.done)] : []
+        let multi = decision.isMultiSelect ? [AnswerPills.Answer(id: Self.donePicks, label: GlanceCopy.done)] : []
         let hasGuess = look.guess != nil
         let pick =
             decision.isMultiSelect
             // With two or more answers Life recommends the first; its put-off option, drawn as Later, is one of them.
             ? Self.donePicks
             : decision.recommended
-                ?? (options.count + (decision.options.contains { $0.isPutOff } ? 1 : 0) > 1 ? options.first?.id : nil)
+                ?? (options.count + (decision.options.contains(where: \.isPutOff) ? 1 : 0) > 1
+                    ? options.first?.id : nil)
         let handedPassed = action.steps.contains { $0.kind == .handed && $0.passedAt != nil }
         let blocked = !isConfirmed && isOnce && failure?.canTryAgain == false ? tapped : nil
         // Never a second send, event or run Life refuses (`mayHaveHappened` or `retry == .no`); any other answer stays
@@ -173,13 +183,13 @@ struct AskActionsSection: View {
             busy: action.isRunning ? tappedPill : nil,
             busyLabel: isSend && action.isRunning ? (handedPassed ? GlanceCopy.confirming : UICopy.sending) : nil,
             confirmed: (isConfirmed && tappedPill != AnswerPills.later ? tappedPill : picked).map { id in
-                if id == Self.donePicks { return (id: id, label: PhoneCopy.done) }
+                if id == Self.donePicks { return (id: id, label: GlanceCopy.done) }
                 let option = decision.options.first { $0.id == id }
                 // A send Life never saw go keeps its own words, never "Sent".
                 let isUnsent = id == picked && option?.outgoing == true && ask.closed?.sent == nil
                 return (
                     id: id,
-                    label: isUnsent ? option.map(look.label) ?? PhoneCopy.done : option?.doneLabel ?? PhoneCopy.done
+                    label: isUnsent ? option.map(look.label) ?? GlanceCopy.done : option?.doneLabel ?? GlanceCopy.done
                 )
             },
             disabled: disabled,
@@ -195,14 +205,7 @@ struct AskActionsSection: View {
                 answer(id)
             },
             laterChoices: LaterChoice.choices(now: life.now(), calendar: .current, isOnMatter: decision.matter != nil),
-            pickLater: { choice in
-                if let choice {
-                    later(choice.until)
-                } else {
-                    laterPick = life.now().addingTimeInterval(3600)
-                    isPickingLater = true
-                }
-            }
+            pickLater: pickLater
         )
         if isPickingLater {
             HStack(spacing: Metrics.Spacing.s) {

@@ -103,7 +103,7 @@ struct PairPendantSheet: View {
         case .pairing:
             Button(PhoneCopy.pairing) {}.buttonStyle(.pill(.filled, isBusy: true))
         case .paired:
-            Button(PhoneCopy.done) { dismiss() }.buttonStyle(.pill(.filled)).accessibilityIdentifier(
+            Button(GlanceCopy.done) { dismiss() }.buttonStyle(.pill(.filled)).accessibilityIdentifier(
                 "pendant.pair.done")
         case .failed:
             Button(connection == .scanTimedOut ? PhoneCopy.scanAgain : PhoneCopy.tryAgain) { Task { await start() } }

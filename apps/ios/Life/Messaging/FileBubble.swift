@@ -40,7 +40,7 @@ struct FileBubble: View {
                 if kind == .photo || kind == .video {
                     media
                 } else if !isPresent {
-                    bubble { CouldntShow(text: "Not on your computer", open: open) }
+                    bubble { CouldntShow(text: PhoneCopy.notOnYourComputer, open: open) }
                 } else {
                     bubble { row }
                 }
@@ -70,7 +70,7 @@ struct FileBubble: View {
             } else if hasFailed || !isPresent {
                 let text =
                     !isPresent
-                    ? "Not on your computer"
+                    ? PhoneCopy.notOnYourComputer
                     : failedWords ?? (kind == .video ? "Couldn’t load this video" : "Couldn’t load this photo")
                 if isCaptioned {
                     CouldntShow(text: text, open: open).padding(Metrics.Spacing.s)

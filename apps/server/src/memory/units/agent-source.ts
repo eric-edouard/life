@@ -37,7 +37,7 @@ export const readAgentHolding = (): Holding => {
 };
 
 /** The status snapshot's card: when the agent last closed a task done. */
-export const newestAgent = (): Newest => ({
+export const readNewestAgent = (): Newest => ({
   at:
     done()
       .map(({ last }) => last.at)
@@ -84,7 +84,7 @@ export const agentSource: Descriptor = {
   kind: "agent",
   label: "Agents",
   name: AGENT_WORD,
-  newest: newestAgent,
+  newest: readNewestAgent,
   read: readAgent,
   silentAfter: Number.POSITIVE_INFINITY,
 };
