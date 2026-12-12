@@ -2,7 +2,7 @@
 
 Created: 2026-12-13
 Updated: 2026-12-13
-Branch: t3/remove-legacy-architecture
+Branch: t3/legacy-retirement-inventory
 Thread: 0295dc10-f950-4997-8f1e-133dbf51a301
 Worktree: t3-6c559316-637a235900185d00
 PRs: [#3126](https://github.com/eric-edouard/life/pull/3126)
@@ -17,7 +17,7 @@ never trigger a new send, dispatch or notification. Require proof for each remai
 
 Naming landed. Baseline 5c88ab2e8. Independent review required two changes, incorporated below. No live conversion.
 Gemini cleared M1 and required changes to M2–M7. D05 incorporates those findings.
-Only M1 is released to build. Review exact conversion details and obtain approval before stored changes.
+M1 merged in #3126. M2 inventory is next. Review exact conversion details and obtain approval before stored changes.
 Limit each PR to about 1,500 handwritten changed lines and 100 changed test files.
 Split by store or producer/consumer with each intermediate head safe. Keep gates with their change.
 
@@ -49,7 +49,7 @@ missing recording, unknown source version or unsupported mixed-version rollout. 
 
 ## Milestones
 
-- [ ] M1 Closure proof · D01 D02 D04. Blocked by: none. Trace all writers, persisted caches,
+- [x] M1 Closure proof · D01 D02 D04. Blocked by: none. Trace all writers, persisted caches,
       exports, fixtures and supported server/phone combinations for Matter.Closed.Proof. Server authority
       records/matter-event.ts:52,100 permits owner, code and model. Remove the fourth case in LifeWire
       Models/Matter.swift:209 and the promise in host/http/tools/matter-tools.ts:100 together only if safe.
@@ -112,7 +112,7 @@ missing recording, unknown source version or unsupported mixed-version rollout. 
 
 ## Outcome
 
-Pending. No migration or release approved. Report each PR, remaining exceptions and proof separately.
+M1 verified on main at 1c4da04be. Server, Swift and retirement checks passed. No migration or release approved. Report each PR, remaining exceptions and proof separately.
 
 ## Debt plan
 
