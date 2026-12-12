@@ -11,7 +11,7 @@ describe("pre-commit hook and shrinkBaselineOf", () => {
     expect(body).toContain("xargs -0");
     expect(body).toContain("biome format --write");
     expect(body).toContain("swift format --in-place");
-    expect(body).toContain("swiftlint lint --fix");
+    expect(body).not.toContain("--fix");
   });
 
   it("shrinkBaselineOf lowers stale counts, drops zeroed entries, preserves zeros, and never raises or adds", (): void => {

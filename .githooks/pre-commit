@@ -1,5 +1,5 @@
 #!/bin/sh
-# Fast staged-files-only auto-fix: formatting, import order, `import type`, and Swift safe fixes.
+# Fast staged-files-only auto-fix: formatting, import order, `import type`, and Swift formatting.
 # Skips files with unstaged working-tree edits so partial staging or disk deletions are never clobbered.
 # Set LIFE_NO_AUTOFIX=1 to skip.
 [ "${LIFE_NO_AUTOFIX:-0}" = "1" ] && exit 0
@@ -21,8 +21,6 @@ if [ -n "$swift_files" ]; then
   if command -v swift >/dev/null 2>&1; then
     printf '%s\n' "$swift_files" | tr '\n' '\0' | xargs -0 swift format --in-place >/dev/null 2>&1 || true
   fi
-  if command -v swiftlint >/dev/null 2>&1; then
-    printf '%s\n' "$swift_files" | tr '\n' '\0' | xargs -0 swiftlint lint --fix --quiet >/dev/null 2>&1 || true
-  fi
+  # File-local SwiftLint fixes can seal a base class or hide members used by other files. Lint in the gate.
   printf '%s\n' "$swift_files" | tr '\n' '\0' | xargs -0 git add --
 fi
