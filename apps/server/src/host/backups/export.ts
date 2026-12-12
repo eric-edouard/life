@@ -227,7 +227,7 @@ export async function inventory(dir: string) {
     lines: linesIn(join(dir, "data")),
     rows: Object.fromEntries(
       filesUnder(dir)
-        .filter((p) => isStagedStore(dir, p))
+        .filter((p) => isDb(join(dir, p)) && !hasUploadCompanion(dir, p))
         .map((p) => [p, rowsIn(join(dir, p))])
     ),
   };
@@ -288,34 +288,40 @@ export function stateInDataOf(data: string, state: string) {
 }
 
 // SQLite side files were excluded during staging. Any companion left belongs to an opaque upload.
-const isStagedStore = (dir: string, path: string): boolean => {
-  const file = join(dir, path);
-  return (
-    isDb(file) &&
-    !(
-      path.startsWith(`state/${PROJECTS_IN_STATE}/`) &&
-      DB_SIDE_FILES.some((e) => existsSync(file + e))
-    )
-  );
+const hasUploadCompanion = (dir: string, path: string): boolean =>
+  path.startsWith(`state/${PROJECTS_IN_STATE}/`) &&
+  DB_SIDE_FILES.some((e) => existsSync(join(dir, path) + e));
+
+const shouldSnapshot = (dir: string, p: string): boolean => {
+  const from = join(LIFE_STATE_DIR, p);
+  const live =
+    !isInProject(p) ||
+    isProjectJournal(`${from}-wal`) ||
+    isProjectJournal(`${from}-journal`);
+  if (live && hasUploadCompanion(dir, `state/${p}`)) {
+    throw new Error("A project file conflicts with a live store's journal");
+  }
+  return live;
+};
+
+const snapshotStore = (from: string, staged: string): void => {
+  rmSync(staged);
+  copyDb(from, staged);
 };
 
 /** Snapshot live databases, preserving standalone project files byte for byte. */
 const copyStagedStore = (
-  staged: string,
+  dir: string,
   p: string,
   projectFilesLeftOut: string[]
 ): void => {
-  const from = join(LIFE_STATE_DIR, p);
+  const staged = join(dir, "state", p);
   try {
-    if (
-      !isInProject(p) ||
-      isProjectJournal(`${from}-wal`) ||
-      isProjectJournal(`${from}-journal`)
-    ) {
-      rmSync(staged);
-      copyDb(from, staged);
+    if (shouldSnapshot(dir, p)) {
+      snapshotStore(join(LIFE_STATE_DIR, p), staged);
+    } else if (hasUploadCompanion(dir, `state/${p}`)) {
+      return;
     }
-    // Counted now, as `inventory` will: a store needing a module bun lacks would stop the whole export there.
     rowsIn(staged);
   } catch (e) {
     // A project's store that won't copy or count (corrupt, locked, an unknown module) is left out and named; Life's own stops the export.
@@ -330,8 +336,8 @@ const copyStagedStore = (
 function stageStores(dir: string, projectFilesLeftOut: string[]): void {
   // A kept-out store there was copied under the lock (`underLock`), as it stays.
   for (const p of filesUnder(join(dir, "state")).filter((f) => !isKeptOut(f))) {
-    if (isStagedStore(dir, `state/${p}`)) {
-      copyStagedStore(join(dir, "state", p), p, projectFilesLeftOut);
+    if (isDb(join(dir, "state", p))) {
+      copyStagedStore(dir, p, projectFilesLeftOut);
     }
   }
 }
