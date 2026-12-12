@@ -88,7 +88,7 @@ describe("bounded voice queues", () => {
 });
 
 describe("naming changes", () => {
-  it("rebuilds in pages rather than dropping changes beyond the first page", () => {
+  it("streams every change beyond the first page", () => {
     const env = fixture();
     try {
       const since = latestSeq(env.db);
@@ -97,9 +97,9 @@ describe("naming changes", () => {
         "conversation",
         [...liveNamingConversations(env.db)].map((row) => row.id)
       );
-      expect(
-        readNamingChanges(env.db, since, latestSeq(env.db), false)
-      ).toBeUndefined();
+      expect([
+        ...readNamingChanges(env.db, since, latestSeq(env.db), false),
+      ]).toHaveLength(sample.count);
     } finally {
       env.drop();
     }
@@ -108,7 +108,7 @@ describe("naming changes", () => {
     const env = fixture();
     try {
       const { since, through } = retireOne(env.db);
-      const rows = readNamingChanges(env.db, since, through, false) ?? [];
+      const rows = [...readNamingChanges(env.db, since, through, false)];
       expect(rows.map((row) => row.id)).toStrictEqual(["0001", "0002"]);
       expect(rows[0]?.started).toBe(sample.start);
       expect(rows[1]?.started).toBeNull();

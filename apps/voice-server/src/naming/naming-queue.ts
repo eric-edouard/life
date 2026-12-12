@@ -9,7 +9,7 @@
 //   content, never a command, and a name is shown with the turns it was heard in.
 
 import { randomUUID } from "node:crypto";
-import type { Db } from "@voice/db";
+import type { connect, Db } from "@voice/db";
 import type {
   Suggestion,
   speakerAssignments,
@@ -480,7 +480,7 @@ const orderedVoices = (rows: Map<string, ConversationVoices>): Voice[] =>
     .flatMap(([, row]) => row.voices);
 
 const changedVoices = (
-  db: Db,
+  db: ReturnType<typeof connect>,
   owner: string,
   { through, evidenceSeen }: { through: number; evidenceSeen: number },
   last: {
@@ -489,16 +489,15 @@ const changedVoices = (
     voices: Map<string, ConversationVoices>;
   } | null
 ): Map<string, ConversationVoices> => {
-  const changes = last
+  const rows = last
     ? readNamingChanges(
         db,
         last.seen,
         through,
         evidenceSeen !== last.evidenceSeen
       )
-    : undefined;
-  const current = new Map(changes ? last?.voices : undefined);
-  const rows = changes ?? liveNamingConversations(db);
+    : liveNamingConversations(db);
+  const current = new Map(last?.voices);
   for (const { id, started } of rows) {
     const voices = started === null ? [] : voicesIn(db, id, owner);
     if (voices.length > 0) {
@@ -512,7 +511,7 @@ const changedVoices = (
 
 // One queue per read-only worker. Cold reads page through the live set. On a change, only affected
 // conversations are read again. Rebuild changed groups and invalidate all rankings on profile changes.
-export function namingQueue(db: Db) {
+export function namingQueue(db: ReturnType<typeof connect>) {
   let kept: {
     items: ReturnType<typeof cardsOf>;
     reader: ReturnType<typeof readSpeakerProfiles>;

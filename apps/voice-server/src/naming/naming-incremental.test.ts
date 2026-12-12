@@ -1,5 +1,10 @@
 import { describe, expect, it, spyOn, test } from "bun:test";
-import { people, speakerAssignments, voiceSamples } from "@voice/db/schema";
+import {
+  conversations,
+  people,
+  speakerAssignments,
+  voiceSamples,
+} from "@voice/db/schema";
 import { expireVoiceSamples } from "../store/assignments";
 import { latestSeq, logChange } from "../store/change-log";
 import {
@@ -219,6 +224,49 @@ describe("voice-queue-progress", () => {
         one: cardsForJobs(cards, [ids[2] ?? ""]).length,
       }).toStrictEqual({ total: sample.groups, one: 1 });
     } finally {
+      env.drop();
+    }
+  });
+});
+
+const growth = { total: 259, changed: 129, start: 1000, end: 2000 };
+const warmQueue = (
+  db: ReturnType<typeof testDb>["db"]
+): { queue: ReturnType<typeof namingQueue>; changed: string[] } => {
+  db.insert(people).values({ isOwner: true, name: "Owner" }).run();
+  const ids = Array.from({ length: growth.total }, (_, i) => String(i));
+  db.transaction((tx) => {
+    for (const id of ids) {
+      tx.insert(conversations)
+        .values({
+          id,
+          captureStartedAt: new Date(growth.start),
+          captureEndedAt: new Date(growth.end),
+        })
+        .run();
+    }
+  });
+  const queue = namingQueue(db);
+  queue.items();
+  const changed = ids.slice(0, growth.changed);
+  logChange(db, "conversation", changed);
+  return { queue, changed };
+};
+describe("voice-queue-progress: large changes", () => {
+  it("reads only the changed conversations past the first page", async () => {
+    const env = testDb();
+    const turns = await import("../transcribe/transcript");
+    const { queue, changed } = warmQueue(env.db);
+    const read = spyOn(turns, "loadTurns");
+    try {
+      queue.items();
+      expect(
+        read.mock.calls
+          .map(([, id]) => id)
+          .toSorted((a, b) => a.localeCompare(b))
+      ).toStrictEqual(changed.toSorted((a, b) => a.localeCompare(b)));
+    } finally {
+      read.mockRestore();
       env.drop();
     }
   });

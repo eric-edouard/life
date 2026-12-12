@@ -1,8 +1,14 @@
-import type { Db } from "@voice/db";
+import type { connect, Db } from "@voice/db";
 import { conversations, live } from "@voice/db/schema";
 import type { SQL } from "drizzle-orm";
 import { and, sql } from "drizzle-orm";
+import { SQLiteSyncDialect } from "drizzle-orm/sqlite-core";
 import { latestSeqOf, touchedSinceSql, VOICE_CHANGE_KINDS } from "./change-log";
+
+interface NamingChange {
+  id: string;
+  started: number | null;
+}
 
 const PAGE = 128;
 
@@ -57,17 +63,27 @@ export const namingChangesSql = (
     ${hasEvidenceChange ? sql`union select id from (${touchedSinceSql(since, through)})` : sql``}
   )
   select changed.id, c.capture_started_at as started
-  from changed left join conversations c on c.id = changed.id and c.retired_at is null limit ${PAGE + 1}`;
+  from changed left join conversations c on c.id = changed.id and c.retired_at is null`;
 
-export const readNamingChanges = (
-  db: Db,
+// Step a single SQLite cursor in the worker's snapshot, even when one answer touches many pages.
+export const readNamingChanges = function* readNamingChanges(
+  db: ReturnType<typeof connect>,
   since: number,
   through: number,
   hasEvidenceChange: boolean
-): { id: string; started: number | null }[] | undefined => {
-  const rows = db.all<{ id: string; started: number | null }>(
+): Generator<NamingChange> {
+  const query = new SQLiteSyncDialect().sqlToQuery(
     namingChangesSql(since, through, hasEvidenceChange)
   );
-  // Overflow asks the worker to rebuild in bounded pages. Never publish a truncated change set.
-  return rows.length > PAGE ? undefined : rows;
+  const { params } = query;
+  if (params.every((value) => typeof value === "number")) {
+    const statement = db.$client.prepare<NamingChange, number[]>(query.sql);
+    try {
+      yield* statement.iterate(...params);
+    } finally {
+      statement.finalize();
+    }
+    return;
+  }
+  throw new Error("Expected sequence numbers for naming changes");
 };
