@@ -621,7 +621,7 @@ public actor DrainCoordinator {
     }
 
     /// Fails only the request it was set for; a newer request has its own deadline.
-    private func confirmationDeadline(for request: RecordingState, _ generation: UInt64) {
+    private func confirmationDeadline(for request: RecordingState, _ generation: UInt64) async {
         guard session?.generation == generation, recording.state == request else { return }
         applyRecordingState(recording.handle(.confirmationTimedOut(at: now())))
     }

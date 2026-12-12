@@ -250,7 +250,7 @@ public actor SourceStore: PageSink {
             )
             """, band
         ) { $0.isNull(0) ? nil : UInt64($0.int(0)) }
-        return newest.first
+        return newest.first ?? nil
     }
 
     /// The end of the contiguous run of stored or gapped indices (`held`: and the rows it adds) from `oldest`,
@@ -273,7 +273,7 @@ public actor SourceStore: PageSink {
             """,
             try Self.values(PageKey(deviceID: deviceID, index: oldest))
         ) { $0.isNull(0) ? nil : UInt64($0.int(0)) }
-        return end.first
+        return end.first ?? nil
     }
 
     /// A later sync recorded at the same first page replaces the earlier one: it governs the pages that follow.
