@@ -709,6 +709,7 @@ const config = {
     "https://raw.githubusercontent.com/fallow-rs/fallow/main/schema.json",
   entry: [
     "scripts/**/*.ts",
+    "scripts/gen/product-map.mjs",
     "assets/**/*.js",
     "assets/**/*.css",
     "apps/web-relay/relay.ts",
