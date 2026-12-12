@@ -246,7 +246,7 @@ extension AgentHealth {
 }
 
 extension RegisteredAgents {
-    /// The desk's and its agents' health as one mark (Settings and Diagnostics); nil from a Life that sends none.
+    /// The agent service's and its agents' health as one mark (Settings and Diagnostics); nil from a Life that sends none.
     var healthMark: StateMark? {
         health.map { AgentHealth.mark(of: [$0] + agents.compactMap(\.health)) }
     }

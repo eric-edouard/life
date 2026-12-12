@@ -86,7 +86,7 @@ Capability: Delegation
 #### Scenario: The owner starts or redirects work
 
 - **WHEN** the owner starts or redirects work
-- **THEN** Life will record the request and distinguish it from the desk’s outcome.
+- **THEN** Life will record the request and distinguish it from the agent service’s outcome.
 
 #### Scenario: The owner chooses Stop on the phone
 

@@ -209,7 +209,7 @@ test("an answered decision asked the same answer again under a new key: its firs
 });
 
 // A registered agent's agent service that never queues: the answer once waited 5 s for it.
-test("an asker whose desk never queues is not waited for: the result comes at the proof", async () => {
+test("an asker whose agent service never queues is not waited for: the result comes at the proof", async () => {
   const { id } = await card("desk", "agt_0123456789ab");
   const started = performance.now();
   const { result, steps } = call(id, ["wait"], "tap-w");

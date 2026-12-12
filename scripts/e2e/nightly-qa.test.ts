@@ -14,7 +14,7 @@ import {
 } from "./nightly-qa";
 
 describe("nightly-qa 1", () => {
-  it("e2e:demo runs on first nightly or when phone, desk, or host code changed since last green demo", () => {
+  it("e2e:demo runs on first nightly or when phone, agent service, or host code changed since last green demo", () => {
     expect(shouldRunDemo(null, [])).toBe(true);
     expect(
       shouldRunDemo("abc123", [

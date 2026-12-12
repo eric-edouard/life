@@ -57,7 +57,7 @@ extension LifeStore {
         await write({ try await $0.changeDirectoryEntry(change) }) { await self.refreshSettings() }
     }
 
-    /// His tap on an agent's page: its status, runtime or model. Returns the decoded desk result (including a
+    /// His tap on an agent's page: its status, runtime or model. Returns the decoded agent service result (including a
     /// `hand_over` ask receipt id) or Life's refusal reason.
     func changeRegisteredAgent(_ change: AgentSettingChange) async -> (result: AgentChangeResult?, failure: String?) {
         if let why = whyOutOfReach { return (nil, why) }

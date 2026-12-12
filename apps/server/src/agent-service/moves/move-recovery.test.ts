@@ -168,7 +168,7 @@ test("the old holder's cards on a matter moved away are refused, though its agen
 
 // Verdict (decision 78, PR A): a card whose step Life saw done before the move still counted as asked, and an assignment
 // the agent service opened, once he moved it, could not ask a plan.
-test("after a move, a card seen done before it does not count as asked, and a desk-opened assignment opens with a plan", async () => {
+test("after a move, a card seen done before it does not count as asked, and an assignment opened by the agent service starts with a plan", async () => {
   await withBook([toDo(STEP, "I'll fix the boiler")], MATTER, async () => {
     const { assignment, agentService, old } = await holding();
     seeding(agentService.db).run(

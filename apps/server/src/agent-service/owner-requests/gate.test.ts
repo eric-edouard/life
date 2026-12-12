@@ -733,7 +733,7 @@ test("desk-gate-send-back-crash: top-of-tick reconcile queues SENT_BACK once fro
       recommended: "yes",
       title: "Send a note",
     });
-    // Crash state on disk: delivered(send_back) is persisted in DECISIONS, but no SENT_BACK row exists in desk.db.
+    // Crash state on disk: delivered(send_back) is persisted in DECISIONS, but no SENT_BACK row exists in the agent service store.
     recordDelivered(
       card.id,
       { note: "Add the source.", rules: ["send back"], verdict: "send_back" },

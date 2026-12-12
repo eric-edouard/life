@@ -31,7 +31,7 @@ function deskWith(txt?: Txt, onNewName?: (name: NewName) => void) {
   const { caa, dns } = fakeDns(txt);
   const store = openStore(":memory:");
   let root = "";
-  // A clock stopped a minute after the desk's start, moved on by `later`: the made-up certificates, made in that
+  // A clock stopped a minute after the signup service's start, moved on by `later`: the made-up certificates, made in that
   // minute to the second, are valid from then.
   const start = new Date();
   let ahead = 60_000;

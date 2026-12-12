@@ -11,7 +11,7 @@ The targets and their child credential names are declared in `tools/release-targ
 one clean, fast-forwarded commit. It runs the two made-up-data headless flows first; the latest completed nightly
 failure on that exact SHA vetoes it, while missing nightly results never delay a release.
 
-The Mac swap verifies the installed bundle version, archive/watch/desk helpers and the first 90 seconds of crashes;
+The Mac swap verifies the installed bundle version, archive, watch and agent service helpers and the first 90 seconds of crashes;
 a failure restores and checks the previous app. Each relay captures its running image and that image commit’s
 `fly.toml` before deployment, restores both on a deploy or health failure, then probes recovery. The phone feed
 stages its IPA, manifest and build metadata together, keeps the prior set, and restores and verifies that download on

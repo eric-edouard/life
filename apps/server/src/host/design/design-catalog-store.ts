@@ -26,7 +26,7 @@ import {
 // | copy      | file                                        | writer                                  |
 // | draft     | `<state>/design/draft.json`                 | `life design save <file>`               |
 // | history   | `<state>/design/publications.jsonl`, one whole revision a line | `life design publish` |
-// | basics    | `<state>/design-history.jsonl`, one whole set, resetAll or undo a line         | `change_design` (desk)  |
+// | basics    | `<state>/design-history.jsonl`, one whole set, resetAll or undo a line         | `change_design` (agent service)  |
 //
 // Live is the latest publication; each logical append is written whole, so a read or a backup sees a
 // complete revision, and a backup carries the publication history (it copies Life's state, `host/backups/export.ts`).

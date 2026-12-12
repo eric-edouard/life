@@ -9,7 +9,7 @@ where the pass gave only a range; check the file before relying on one.
 
 Nod runs pi in process through its SDK (pi 1.5.2 with two patches) and hangs most of its mechanisms on SDK hooks.
 Life runs pi 1.6.0 as an RPC process with an extension loaded into it (`agent-service/runtimes/pi/pi-extension.ts`). Almost
-everything below that Life wants can live in that extension or in the desk, so nothing here argues for the SDK.
+everything below that Life wants can live in that extension or in the agent service, so nothing here argues for the SDK.
 Nod's strongest idea is a split: a model proposes structured fields, and code decides. Its weakest parts, from
 the owner's seat, are its dials: settings pages, free-text rules with no scope or end, and status lines that show
 its insides.
@@ -37,7 +37,7 @@ One file is GPL-3.0-or-later and must not be touched: `src/providers/local-speec
 | A dangling tool call closed as "interrupted, outcome unknown" (code) | `src/providers/pi/checkpoint.ts` | Run on a session file before it is resumed; it matters most for the main session, which lives longest | C |
 | Compaction numbers from the model's window | `src/providers/pi/context.ts` | Replaces the fixed 400k (`PI_COMPACT_AT`) | C |
 | A rate limit is not an overflow | `patches/` (pi-ai) | Checked against pi 1.6.0; fixed in the extension if still true | C |
-| Background work pauses on a failing provider, the owner's asks still try; a silent model times out | `src/server/models.ts` (`failureWindow`), `src/providers/pi/models.ts` | In the desk's wake: a growing delay per provider; 30 seconds of silence is a retry | C |
+| Background work pauses on a failing provider, the owner's asks still try; a silent model times out | `src/server/models.ts` (`failureWindow`), `src/providers/pi/models.ts` | In the agent service's wake: a growing delay per provider; 30 seconds of silence is a retry | C |
 | A turn stops after five failed calls of one tool | `src/runtime/index.ts` (`toolProgress`) | In the pi extension | C |
 | The guard around every tool, not a filter by name | `src/runtime/index.ts` (`guard`, near 470-700) | The extension's `tool_call` hook already sees every call; the `GUARDED` filter goes. This is what lets tool search come back | C |
 | Queue a message that arrives mid-turn, with its wrapper sentence | `src/runtime/prompt.ts` (`steeredInstruction`), `src/server/thread.ts` | Ask Life's queue through pi's `follow_up` | C |
@@ -89,7 +89,7 @@ git is in the v4 plan's `positions.md` (git history), "Memory in git".
 
 | What | Why |
 |---|---|
-| pi's SDK in process | The extension reaches the same hooks, and a separate process keeps the guard and a crash apart from the desk |
+| pi's SDK in process | The extension reaches the same hooks, and a separate process keeps the guard and a crash apart from the agent service |
 | CodeMode | The guard must read every call; Nod patches pi to make that hold, and Life gains little from it |
 | The Jev classifier and its 300 trees (`trust-jev*.ts`) | A vendor's model tuned to Nod's policy |
 | The Docker sandbox and its network rules | Life's agents are the owner's own sessions on the owner's Mac. Another person's Life is the security plan's question |

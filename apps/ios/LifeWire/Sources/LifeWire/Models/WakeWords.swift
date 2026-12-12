@@ -194,7 +194,7 @@ extension RegisteredAgent {
         }
     }
 
-    /// While its session is open outside the desk: where, and since when ("Paused: open in your Claude app since 09:12"). Its wakes
+    /// While its session is open outside the agent service: where, and since when ("Paused: open in your Claude app since 09:12"). Its wakes
     /// wait until that lets go.
     public func sessionOpenLine(locale: Locale = .current, timeZone: TimeZone = .current) -> String? {
         guard let sessionOpenIn else { return nil }
@@ -210,7 +210,7 @@ extension RegisteredAgent {
 
     /// The line under the agent's name on its row: waiting, the first two people or chats it listens for, "+N" for every
     /// other line that can fire, then its deadline ("Idris, Camille +5, or Fri 18:00"); working, since when; stopped,
-    /// "Stopped"; not started, why; open outside the desk, where. Finished and the rest have none.
+    /// "Stopped"; not started, why; open outside the agent service, where. Finished and the rest have none.
     public func rowLine(locale: Locale = .current, timeZone: TimeZone = .current) -> String? {
         if let notStarted { return "\(AgentWords.notStarted): \(notStarted)" }
         switch status {

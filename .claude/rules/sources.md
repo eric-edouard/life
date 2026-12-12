@@ -34,9 +34,9 @@ Moved from the root `AGENTS.md`.
 - The voice server is read through its REST API; the zod shapes accept every null and absent field its contract allows
   (`voice-server/voice-server-contract.test.ts` checks them against `apps/voice-server/openapi.json`).
 
-- **Every desk-polled archive reader must bound `m.at`:** never pass `new Date(0)` or scan unindexed `messages` without a lower time bound (e.g. `CALL_CONTEXT` or a bounded max call age).
+- **Every archive reader polled by the agent service must bound `m.at`:** never pass `new Date(0)` or scan unindexed `messages` without a lower time bound (e.g. `CALL_CONTEXT` or a bounded max call age).
   One exemption: the gateway's Messaging reads over the `(chat, at)` index (the chat fold's cold `chatList`, a chat
-  page's calls range, `host/messaging/chat-fold.ts`, `host/messaging/chat-page.ts`). A desk-polled reader is never exempt.
+  page's calls range, `host/messaging/chat-fold.ts`, `host/messaging/chat-page.ts`). A reader polled by the agent service is never exempt.
 
 - **Stores another app holds open are read by stat, never a watch:** chat.db and ChatStorage (`inPlaceFiles`, the
   `-wal` beside each) change in place while imagent and WhatsApp keep them open, so a watch never hears them;

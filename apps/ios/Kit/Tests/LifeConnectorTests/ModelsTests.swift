@@ -33,7 +33,7 @@ private func decoded<V: Decodable>(_ type: V.Type, _ text: String) throws -> V {
 }
 
 /// Decision 75: his words on a card go to whoever hears them, named by the card's holder (its standing role, as the
-/// desk sends it), never "Send"; Life's own question, or one he asked through his own app, is told to Life.
+/// agent service sends it), never "Send"; Life's own question, or one he asked through his own app, is told to Life.
 @Test func aCardsAnswerNamesWhoHearsHisWords() throws {
     let inbox = try decoded(
         Inbox.self,

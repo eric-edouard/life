@@ -3,14 +3,14 @@ import LifeUI
 import SwiftUI
 
 /// One registered agent in Settings: its status, runtime, model and effort, each pick one `change_registered_agent`
-/// (`stop` / `resume`, `hand_over` to another runtime, `change_model`), the desk's answer read again after. Stopping
-/// any agent asks for confirmation first; runtime switches derive progress and failure from the desk's `switch` read.
+/// (`stop` / `resume`, `hand_over` to another runtime, `change_model`), the agent service's answer read again after. Stopping
+/// any agent asks for confirmation first; runtime switches derive progress and failure from the agent service's `switch` read.
 struct AgentPage: View {
     let id: String
     @Environment(LifeStore.self) private var life
     @Environment(OutsideThreadDoor.self) private var door: OutsideThreadDoor?
     @State private var failure: String?
-    /// Accepted `hand_over` ask receipt id bridging the tick before the desk records its `move` row; never a local runtime copy.
+    /// Accepted `hand_over` ask receipt id bridging the tick before the agent service records its `move` row; never a local runtime copy.
     @State private var pendingSwitchAsk: String?
 
     static let active = "Active"
@@ -21,13 +21,13 @@ struct AgentPage: View {
 
     private var agent: RegisteredAgent? { life.agents.value?.agents.first { $0.id == id } }
 
-    /// Whether the desk store is readable and its helper is running (a stopped helper cannot advance a switch).
+    /// Whether the agent service store is readable and its helper is running (a stopped helper cannot advance a switch).
     private var isAgentServiceAvailable: Bool {
         guard let read = life.agents.value else { return true }
         return read.agentServiceState == .ok && read.helper != .notRunning
     }
 
-    /// The switch ask id this page should refresh while moving (accepted receipt or an already-starting desk switch).
+    /// The switch ask id this page should refresh while moving (accepted receipt or an runtime switch already in progress).
     private var watchAsk: String? {
         guard isAgentServiceAvailable else { return nil }
         return pendingSwitchAsk ?? (agent?.runtimeSwitch?.phase == .starting ? agent?.runtimeSwitch?.ask : nil)

@@ -75,7 +75,7 @@ Life: `agent-service/runtimes/`, `agent-service/moves/agent-moves.ts`, `agent-se
 ## 6. Never repeating an action; stopping runaway work (Nod, Cindy)
 
 Nod: `src/server/thread.ts`, `tasks.ts`, `trust.ts` (`outside_action_at`, `fence_token`, leases). Cindy: `loop-guard.ts`,
-`tool-loop-review.ts`, `session.ts` (stall), `schemaMigrationBootIdentity.ts`. Life: `desk/` (`agent-service-cycle.ts`, `wakes/wake-due.ts`,
+`tool-loop-review.ts`, `session.ts` (stall), `schemaMigrationBootIdentity.ts`. Life: `agent-service/` (`agent-service-cycle.ts`, `wakes/wake-due.ts`,
 `assignments/assignment-writes.ts`, `agent-turns/settle-agent-turn.ts`, `agent-turns/recover-agent-turns.ts`, `agent-tool-mcp.ts`), `core/lock.ts`.
 
 1. Turn fencing: a stale run's late calls are refused.

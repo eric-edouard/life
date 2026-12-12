@@ -144,12 +144,14 @@ test("gates-ii-ratchets: public surfaces see type imports, re-exports, aliases a
     "pi-terminal",
   ]);
   expect(
-    directRuntimeLookupsOf(nodesOf("const r = desk.runtimes[a.runtime];"))
-      .length
+    directRuntimeLookupsOf(
+      nodesOf("const r = agentService.runtimes[a.runtime];")
+    ).length
   ).toBe(1);
   expect(
-    directRuntimeLookupsOf(nodesOf("const r = runtimeFor(desk, a.runtime);"))
-      .length
+    directRuntimeLookupsOf(
+      nodesOf("const r = runtimeFor(agentService, a.runtime);")
+    ).length
   ).toBe(0);
   expect(
     layerOf(`${ROOT}agent-service/test-support/example.ts`)
