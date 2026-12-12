@@ -1,7 +1,13 @@
 import { describe, expect, test as it } from "bun:test";
+import { readFileSync } from "node:fs";
 import { gitOut } from "@life/server/src/core/git";
 import { sha256Hex } from "@life/server/src/core/hash";
 import map from "../../docs/health/map.json" with { type: "json" };
+
+const activeCriteriaDigest = readFileSync(
+  "scripts/gates/health-map-active-criteria.sha256",
+  "utf8"
+).trim();
 
 const matches = (patterns: string[]): ((path: string) => boolean) => {
   const globs = patterns.map((pattern) => new Bun.Glob(pattern));
@@ -37,10 +43,7 @@ describe("health map", () => {
     expect(map.linkedTests).toBe(false);
     expect(deferred.size).toBe(parkedCount);
     expect(active).toHaveLength(activeCount);
-    expect(sha256Hex(active.join("\n"))).toBe(
-      // biome-ignore lint/security/noSecrets: SHA-256 of the sorted public criterion IDs.
-      "768f961500133a1aa114e6e88dee845da6a578213f865f2915c9a3a87de82809"
-    );
+    expect(sha256Hex(active.join("\n"))).toBe(activeCriteriaDigest);
   });
 
   it("criteria have tracked evidence after exclusions and explicit rules across chunks", () => {
