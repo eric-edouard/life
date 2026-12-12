@@ -16,7 +16,7 @@ export const OWED_BY_HIM: MatterStepNow["kind"][] = [
 export const isOwedByHim = (kind: string) =>
   (OWED_BY_HIM as readonly string[]).includes(kind);
 
-/** Private recheck after the latest event: spread deterministically over 14 days, or 30/90 for quiet matters. Owner-owed steps stay within 14 days; this never interrupts him. */
+/** Private recheck after the latest event: spread deterministically over 14 days, or 30/90 for quiet matters. Owner-owed steps stay within 14 days; this never interrupts him (`quiet-step-never-looked-at`). */
 export function matterRecheckOf(m: {
   id: string;
   lastEventAt: string;

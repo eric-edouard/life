@@ -326,7 +326,7 @@ export async function openMatters(
   };
 }
 
-/** His matter involves someone `isKnownToHim` knows or an open step he said himself. Unknown senders and inferred-only matters need his Start. */
+/** By his word of 20 Nov 2026, his matter involves someone `isKnownToHim` knows or an open step he said himself. Unknown senders and inferred-only matters need his Start. */
 export const isOneOfHis = (
   v: Pick<MatterView, "hasOwnOpenStep" | "owedTo" | "waitingOn" | "with">,
   people: Pick<People, "isKnownToHim">

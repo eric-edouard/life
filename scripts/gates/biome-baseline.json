@@ -166,7 +166,7 @@
   "lint/nursery/useConsistentBooleanName": 714,
   "lint/nursery/useConsistentBooleanProps": 4,
   "lint/nursery/useConsistentExistenceIndexCheck": 47,
-  "lint/nursery/useConsistentFunctionStyle": 4508,
+  "lint/nursery/useConsistentFunctionStyle": 4507,
   "lint/nursery/useConsistentIndexedObjectStyle": 1,
   "lint/nursery/useControlLabel": 1,
   "lint/nursery/useCustomErrorDefinition": 34,
