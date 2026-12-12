@@ -7,7 +7,7 @@ import {
   readFileSync,
 } from "node:fs";
 import { rm } from "node:fs/promises";
-import { homedir } from "node:os";
+import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import process from "node:process";
 import { MIN } from "@life/server/src/core/clock";
@@ -198,7 +198,7 @@ let steps: Record<string, string[]> = {
   "what leaves": testStep(["./scripts/gates/what-leaves.test.ts"]),
 };
 
-const runTmp = mkdtempSync("/private/tmp/life-check-");
+const runTmp = mkdtempSync(join(tmpdir(), "life-check-"));
 checkEnvironment.TMPDIR = `${runTmp}/`;
 checkEnvironment.LIFE_CHECK_RUN_TMP = runTmp;
 const abort = createAbortController(runTmp);
@@ -255,7 +255,7 @@ if (!checkEnvironment.LIFE_CHECK_PREFLIGHT_DONE) {
         const res = await execAndRecord(
           name,
           cmd,
-          { timeout: 120_000 },
+          { env: { ...checkEnvironment }, timeout: 120_000 },
           () => preflightTree
         );
         if (res.code !== 0) {
@@ -278,7 +278,7 @@ if (!checkEnvironment.LIFE_CHECK_PREFLIGHT_DONE) {
   }
   checkEnvironment.LIFE_CHECK_PREFLIGHT_DONE = "1";
 }
-if (!checkEnvironment.HEAVY_HELD) {
+if (process.platform === "darwin" && !checkEnvironment.HEAVY_HELD) {
   // Keep landing coverage when an already-passed tree queues in light, even if it changes while waiting.
   checkEnvironment.LIFE_CHECK_LANDING = landing ? "1" : "";
   await inHeavyLane(lane);

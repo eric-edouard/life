@@ -158,9 +158,31 @@ installSpawnGuard();
 export const TIMED_OUT = 124;
 const PS_TIMEOUT_MS = 5000;
 const PS_CACHE_MS = 200;
-// pid, parent, group, CPU share, cumulative CPU time, start and executable, as ps prints them.
+// Separate `-o` flags with empty headers avoid GNU procps-ng treating commas after `=` as header text.
+export const PS_COMMAND = [
+  "ps",
+  "-A",
+  "-ww",
+  "-o",
+  "pid=",
+  "-o",
+  "ppid=",
+  "-o",
+  "pgid=",
+  "-o",
+  "pcpu=",
+  "-o",
+  "time=",
+  "-o",
+  "lstart=",
+  "-o",
+  "comm=",
+] as const;
+const LINE_BREAK = /\r?\n/u;
+const WHITESPACE = /\s+/gu;
+// pid, parent, group, CPU share, cumulative CPU time, C-locale start time, and executable, as BSD/GNU ps print them.
 const PROCESS =
-  /^\s*(\d+)\s+(\d+)\s+(\d+)\s+([\d.]+)\s+([\d:.-]+)\s+(?<started>(?:\S+\s+){4}\S+)\s+(.*)/u;
+  /^\s*(?<pid>\d+)\s+(?<ppid>\d+)\s+(?<pgid>\d+)\s+(?<cpu>\d+(?:\.\d+)?)\s+(?<time>(?:\d+-)?\d+:\d{2}(?::\d{2})?(?:\.\d+)?)\s+(?<started>[A-Z][a-z]{2}\s+[A-Z][a-z]{2}\s+\d{1,2}\s+\d{2}:\d{2}:\d{2}\s+\d{4})\s+(?<comm>.+?)\s*$/u;
 const PID_FILE = /^\d+$/u;
 
 interface ProcessRow {
@@ -170,7 +192,7 @@ interface ProcessRow {
   name: string;
   parent: number;
   pid: number;
-  started: string | undefined;
+  started: string;
 }
 
 let cachedPs:
@@ -185,30 +207,44 @@ const cachedProcessesOf = (now: number): ProcessRow[] | undefined =>
     ? cachedPs.rows
     : undefined;
 
-const parseProcessTable = (table: string): ProcessRow[] =>
-  table.split("\n").flatMap((line) => {
-    const m = line.match(PROCESS);
-    return m
-      ? [
-          {
-            cpu: Number(m[4]),
-            cpuMillis: cpuMillisOf(m[5] ?? "0"),
-            group: Number(m[3]),
-            name: basename(m[7] ?? ""),
-            parent: Number(m[2]),
-            pid: Number(m[1]),
-            started: m.groups?.started,
-          },
-        ]
-      : [];
+/** Parses BSD (macOS) and GNU (procps-ng) `ps` rows into normalized process identities. Pure. */
+export const parseProcessTable = (table: string): ProcessRow[] =>
+  table.split(LINE_BREAK).flatMap((line): ProcessRow[] => {
+    const match = PROCESS.exec(line);
+    const groups = match?.groups;
+    if (
+      groups?.pid === undefined ||
+      groups.ppid === undefined ||
+      groups.pgid === undefined ||
+      groups.cpu === undefined ||
+      groups.time === undefined ||
+      groups.started === undefined ||
+      groups.comm === undefined
+    ) {
+      return [];
+    }
+    return [
+      {
+        cpu: Number(groups.cpu),
+        cpuMillis: cpuMillisOf(groups.time),
+        group: Number(groups.pgid),
+        name: basename(groups.comm.trim()),
+        parent: Number(groups.ppid),
+        pid: Number(groups.pid),
+        started: groups.started.replace(WHITESPACE, " "),
+      },
+    ];
   });
 
 const runPsTable = (): string => {
   try {
-    const result = Bun.spawnSync(
-      ["ps", "-Ao", "pid=,ppid=,pgid=,%cpu=,time=,lstart=,comm="],
-      { timeout: PS_TIMEOUT_MS }
-    );
+    const result = Bun.spawnSync([...PS_COMMAND], {
+      env: Object.fromEntries([
+        ...Object.entries(stripForcedColorEnv(Bun.env)),
+        ["LC_ALL", "C"],
+      ]),
+      timeout: PS_TIMEOUT_MS,
+    });
     return result.exitCode === 0 ? result.stdout.toString() : "";
   } catch {
     // A sandbox can refuse it; the step's group is still killed.
@@ -257,14 +293,15 @@ const ownedProcesses = (
   rows: Processes,
   previous: Processes
 ): Processes => {
+  const allRoots = [...roots];
   const known = new Map(previous.map((r) => [r.pid, r]));
   for (const row of rows) {
     const prior = known.get(row.pid);
     if (prior && prior.started === row.started && prior.group === row.group) {
-      roots.push(row.pid);
+      allRoots.push(row.pid);
     }
   }
-  const tree = processTreeOf(roots, rows);
+  const tree = processTreeOf(allRoots, rows);
   return rows.filter((r) => tree.has(r.pid));
 };
 
@@ -286,7 +323,7 @@ function killTree(
       // Already gone.
     }
   }
-  return rows.sort((a, b) => b.cpu - a.cpu);
+  return rows.toSorted((a, b) => b.cpu - a.cpu);
 }
 
 /** The test file a `bun test` process noted it was running (`note-test-file.ts`). */
@@ -305,7 +342,7 @@ function cpuMillisOf(time: string) {
     .split(":")
     .map(Number)
     .reduce((total, part) => total * 60 + part, 0);
-  return (Number(days) * 86_400 + seconds) * 1000;
+  return Math.round((Number(days) * 86_400 + seconds) * 1000);
 }
 
 interface WorkerProgress {
@@ -452,12 +489,15 @@ export function startStep(
     if (rows.length === 0) {
       return [];
     }
+    const running = isRunning();
     const leader = rows.find((r) => r.pid === proc.pid);
-    const isRecycled = !isRunning() && leader !== undefined;
+    const isRecycled = !running && leader !== undefined;
+    // Once proc exits, any ps row reusing proc.pid is an unrelated process, even within the same 1 s lstart tick.
+    const candidates = running ? rows : rows.filter((r) => r.pid !== proc.pid);
     const roots = isRecycled
       ? []
-      : rows.filter((r) => r.group === proc.pid).map((r) => r.pid);
-    owned = ownedProcesses(roots, rows, owned);
+      : candidates.filter((r) => r.group === proc.pid).map((r) => r.pid);
+    owned = ownedProcesses(roots, candidates, owned);
     return owned;
   };
   const kill = (signal: NodeJS.Signals = "SIGTERM") =>

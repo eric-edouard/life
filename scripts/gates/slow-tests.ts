@@ -12,6 +12,7 @@ import {
   rm,
   writeFile,
 } from "node:fs/promises";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import process from "node:process";
 import { iso, MIN, realTime, SECOND } from "@life/server/src/core/clock";
@@ -378,7 +379,7 @@ if (import.meta.main) {
   }
   const ownTmp = Bun.env.LIFE_CHECK_RUN_TMP
     ? undefined
-    : await mkdtemp("/private/tmp/life-slow-");
+    : await mkdtemp(join(tmpdir(), "life-slow-"));
   if (ownTmp !== undefined) {
     Bun.env.TMPDIR = `${ownTmp}/`;
   }

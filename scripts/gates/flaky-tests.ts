@@ -6,8 +6,8 @@
 
 import { appendFileSync, mkdirSync, readFileSync } from "node:fs";
 import { mkdtemp, rm } from "node:fs/promises";
-import { homedir, loadavg } from "node:os";
-import { relative } from "node:path";
+import { homedir, loadavg, tmpdir } from "node:os";
+import { join, relative } from "node:path";
 import process from "node:process";
 import { iso, MIN, realTime } from "@life/server/src/core/clock";
 import { parseScriptArgs } from "../shared/script-cli";
@@ -422,7 +422,7 @@ if (import.meta.main) {
     Bun.env.LIFE_CHECK_RUN_TMP.length > 0;
   const ownTmp = hasRunTmp
     ? undefined
-    : await mkdtemp("/private/tmp/life-flaky-");
+    : await mkdtemp(join(tmpdir(), "life-flaky-"));
   if (ownTmp !== undefined) {
     Bun.env.TMPDIR = `${ownTmp}/`;
   }

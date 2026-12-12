@@ -1,5 +1,16 @@
 import { describe, expect, it, test } from "bun:test";
 import {
+  mkdir,
+  mkdtemp,
+  readdir,
+  readFile,
+  rm,
+  writeFile,
+} from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import process from "node:process";
+import {
   fileTimesOf,
   pruneTimingMap,
   slowCandidatesOf,
@@ -87,4 +98,89 @@ describe("junit-nested-describes-keep-file-total", (): void => {
       )
     ).toStrictEqual({ "a.test.ts": 9250 });
   });
+});
+
+const STANDALONE_TIMEOUT_MS = 15_000;
+const LOADED_SAMPLE_SECONDS = 9;
+
+const runStandaloneSlowCheck = async (
+  root: string
+): Promise<{
+  childTmp: string;
+  code: number;
+  customTmp: string;
+  remaining: string[];
+  stderr: string;
+}> => {
+  const cwd = join(root, "work");
+  const customTmp = join(root, "tmp");
+  const marker = join(root, "tmpdir.txt");
+  const reportPath = join(root, "report.xml");
+  await Promise.all([
+    mkdir(join(cwd, "scripts/gates"), { recursive: true }),
+    mkdir(customTmp, { recursive: true }),
+  ]);
+  await Promise.all([
+    writeFile(join(cwd, "scripts/gates/note-test-file.ts"), ""),
+    writeFile(
+      join(cwd, "sample.test.ts"),
+      `import { expect, test } from "bun:test";
+import { writeFileSync } from "node:fs";
+test("records tmpdir", () => {
+  writeFileSync(${JSON.stringify(marker)}, Bun.env.TMPDIR ?? "");
+  expect(true).toBe(true);
+});\n`
+    ),
+    writeFile(reportPath, report([["sample.test.ts", LOADED_SAMPLE_SECONDS]])),
+  ]);
+  const proc = Bun.spawn(
+    [
+      process.execPath,
+      "--no-env-file",
+      join(import.meta.dir, "slow-tests.ts"),
+      reportPath,
+    ],
+    {
+      cwd,
+      env: Object.fromEntries([
+        ...Object.entries(Bun.env).filter(([key]) => key !== "NODE_ENV"),
+        ["LIFE_CHECK_RUN_TMP", ""],
+        ["TMPDIR", customTmp],
+      ]),
+      stderr: "pipe",
+      stdout: "ignore",
+      timeout: STANDALONE_TIMEOUT_MS,
+    }
+  );
+  const [code, stderr] = await Promise.all([
+    proc.exited,
+    new Response(proc.stderr).text(),
+  ]);
+  return {
+    childTmp: (await readFile(marker, "utf8")).trim(),
+    code,
+    customTmp,
+    remaining: await readdir(customTmp),
+    stderr,
+  };
+};
+
+describe("slow-tests portable temp directory", (): void => {
+  it(
+    "creates and cleans its standalone run temp dir inside OS TMPDIR",
+    async (): Promise<void> => {
+      const root = await mkdtemp(join(tmpdir(), "life-slow-portable-"));
+      try {
+        const result = await runStandaloneSlowCheck(root);
+        expect(result.code, result.stderr).toBe(0);
+        expect(
+          result.childTmp.startsWith(join(result.customTmp, "life-slow-"))
+        ).toBe(true);
+        expect(result.remaining).toStrictEqual([]);
+      } finally {
+        await rm(root, { force: true, recursive: true });
+      }
+    },
+    STANDALONE_TIMEOUT_MS
+  );
 });

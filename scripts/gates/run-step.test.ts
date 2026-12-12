@@ -7,7 +7,12 @@ import { basename, join } from "node:path";
 import process from "node:process";
 import { untilAnswers } from "@life/server/src/core/proc";
 import { testWorkspace } from "../shared/test-workspace";
-import { startStep, TIMED_OUT } from "./run-step";
+import {
+  PS_COMMAND,
+  parseProcessTable,
+  startStep,
+  TIMED_OUT,
+} from "./run-step";
 
 const STUCK_WORKER = /(\d+) [\d.]+% CPU running .*stuck\.test\.ts/;
 
@@ -289,91 +294,171 @@ test("check-streams-step-output-before-exit", async () => {
   }
 });
 
-// Scripted ps ticks keep this regression independent of OS scheduling and CPU time rounding.
-test("stall-counts-descendant-cpu: orphan progress survives the window; an idle whole tree is killed", async () => {
-  using dir = testWorkspace();
-  writeFileSync(join(dir.path, "700"), "busy-worker.test.ts");
+const isPsCommand = (cmd: unknown): boolean =>
+  Array.isArray(cmd) &&
+  cmd.length === PS_COMMAND.length &&
+  cmd.every((part, index) => part === PS_COMMAND[index]);
+
+const SYNTHETIC_LEADER_PID = 699;
+const SYNTHETIC_WORKER_PID = 700;
+const SYNTHETIC_ORPHAN_PID = 702;
+const SYNTHETIC_STEP_LIMIT_MS = 600_000;
+const SYNTHETIC_STALL_MS = 1000;
+const SYNTHETIC_POLL_T1_MS = 2000;
+const SYNTHETIC_POLL_T2_MS = 2500;
+const SYNTHETIC_POLL_T3_MS = 3500;
+const SYNTHETIC_RECYCLE_MS = 500;
+const SYNTHETIC_LONG_STALL_MS = 60_000;
+const PS_TIMEOUT_MS = 5000;
+
+interface SyntheticPsHarness {
+  exited: PromiseWithResolvers<number>;
+  ps: ReturnType<typeof spyOn<typeof Bun, "spawnSync">>;
+  restore: () => void;
+  signal: ReturnType<typeof spyOn<typeof process, "kill">>;
+  state: {
+    exitCode: number | undefined;
+    now: number;
+    poll: () => undefined;
+    sample: string;
+  };
+}
+
+const createSyntheticPsHarness = (
+  initialSample: string
+): SyntheticPsHarness => {
   const exited = Promise.withResolvers<number>();
-  let now = 0;
-  let sample =
-    "699 1 699 0.0 00:00:00 bun\n700 699 700 0.0 0:00.00 bun\n701 700 701 0.0 0:00.00 bun\n704 700 704 0.0 0:01.00 bun\n702 701 702 30.0 1-00:00:00.40 bun\n";
-  let poll = () => undefined;
-  const clock = spyOn(Date, "now").mockImplementation(() => now);
+  const state = {
+    exitCode: undefined as number | undefined,
+    now: 0,
+    poll: (): undefined => undefined,
+    sample: initialSample,
+  };
+  const fakeProc = {
+    get exitCode(): number | undefined {
+      return state.exitCode;
+    },
+    exited: exited.promise,
+    pid: SYNTHETIC_LEADER_PID,
+    stderr: new Blob([]).stream(),
+    stdout: new Blob([]).stream(),
+  };
+  const clock = spyOn(Date, "now").mockImplementation(() => state.now);
   const ps = spyOn(Bun, "spawnSync").mockImplementation(
     (cmd) =>
       ({
         exitCode: 0,
-        stdout: Buffer.from(
-          Array.isArray(cmd) &&
-            cmd[2] === "pid=,ppid=,pgid=,%cpu=,time=,lstart=,comm="
-            ? sample.replaceAll(" bun", " Sat Dec 12 10:00:00 2026 bun")
-            : ""
-        ),
+        stdout: Buffer.from(isPsCommand(cmd) ? state.sample : ""),
       }) as ReturnType<typeof Bun.spawnSync>
   );
   const signal = spyOn(process, "kill").mockReturnValue(true);
   const interval = spyOn(globalThis, "setInterval").mockImplementation(
     (...args: unknown[]) => {
-      poll = args[0] as () => undefined;
+      state.poll = args[0] as () => undefined;
       return undefined as never;
     }
   );
-  const spawned = spyOn(Bun, "spawn").mockReturnValue({
-    exited: exited.promise,
-    pid: 699,
-    stderr: new Blob([]).stream(),
-    stdout: new Blob([]).stream(),
-  } as unknown as ReturnType<typeof Bun.spawn>);
-  try {
-    const { result } = startStep(
-      ["synthetic"],
-      600_000,
-      dir.path,
-      () => undefined,
-      { maxMs: 1000 }
-    );
-    poll();
-    now = 2000;
-    sample =
-      "699 1 699 1.0 00:00:10 bun\n700 699 700 0.0 0:00.00 bun\n702 1 702 30.0 1-00:00:00.80 bun\n704 700 704 0.0 0:01.00 bun\n";
-    poll();
-    expect(signal).not.toHaveBeenCalled();
-    // A child exiting cannot cancel a new descendant's progress in the tree's sum.
-    now = 2500;
-    sample =
-      "699 1 699 1.0 00:00:20 bun\n700 699 700 0.0 0:00.00 bun\n702 1 702 30.0 1-00:00:00.80 bun\n703 700 703 0.0 0:00.10 bun\n799 1 799 0.0 0:00.00 bun\n";
-    poll();
-    expect(signal).not.toHaveBeenCalled();
-    now = 3500;
-    // Same pid and group, different start time. Its CPU must not keep the worker alive.
-    sample = sample.replace(
-      "703 700 703 0.0 0:00.10 bun",
-      "703 1 703 0.0 0:10.10 Sat Dec 12 10:00:01 2026 other"
-    );
-    sample = sample.replace(
-      "700 699 700 0.0 0:00.00",
-      "700 699 700 100.0 0:30.00"
-    );
-    poll();
-    const targets = signal.mock.calls.map(([pid]) => pid).join(",");
-    expect(targets).toBe("-699,699,700,702");
-    const end = await result;
-    expect(end.code).toBe(TIMED_OUT);
-    expect(end.output).toContain(
-      "worker 700 stalled 1 s running busy-worker.test.ts"
-    );
-    expect(ps).toHaveBeenCalledWith(
-      ["ps", "-Ao", "pid=,ppid=,pgid=,%cpu=,time=,lstart=,comm="],
-      { timeout: 5000 }
-    );
-  } finally {
+  const spawned = spyOn(Bun, "spawn").mockReturnValue(
+    fakeProc as ReturnType<typeof Bun.spawn>
+  );
+  const restore = (): void => {
     exited.resolve(0);
     spawned.mockRestore();
     interval.mockRestore();
     signal.mockRestore();
     ps.mockRestore();
     clock.mockRestore();
+  };
+  return { exited, ps, restore, signal, state };
+};
+
+const STALL_TICK_TIMES = [
+  0,
+  SYNTHETIC_POLL_T1_MS,
+  SYNTHETIC_POLL_T2_MS,
+  SYNTHETIC_POLL_T3_MS,
+] as const;
+
+const runScriptedStallTicks = (
+  harness: SyntheticPsHarness,
+  snapshots: readonly [string, string, string, string]
+): number => {
+  let earlySignals = 0;
+  for (const [index, time] of STALL_TICK_TIMES.entries()) {
+    harness.state.now = time;
+    harness.state.sample = snapshots[index] ?? "";
+    harness.state.poll();
+    if (index < STALL_TICK_TIMES.length - 1) {
+      earlySignals += harness.signal.mock.calls.length;
+    }
   }
+  return earlySignals;
+};
+
+const runStallScenario = async (
+  workerFile: string,
+  snapshots: readonly [string, string, string, string]
+): Promise<{
+  earlySignals: number;
+  end: { code: number; output: string };
+  psCalls: unknown[][];
+  targets: number[];
+}> => {
+  using dir = testWorkspace();
+  await Bun.write(join(dir.path, String(SYNTHETIC_WORKER_PID)), workerFile);
+  const harness = createSyntheticPsHarness(snapshots[0]);
+  try {
+    const { result } = startStep(
+      ["synthetic"],
+      SYNTHETIC_STEP_LIMIT_MS,
+      dir.path,
+      () => undefined,
+      { maxMs: SYNTHETIC_STALL_MS }
+    );
+    const earlySignals = runScriptedStallTicks(harness, snapshots);
+    const targets = harness.signal.mock.calls.map(([pid]) => pid);
+    const end = await result;
+    return { earlySignals, end, psCalls: harness.ps.mock.calls, targets };
+  } finally {
+    harness.restore();
+  }
+};
+
+const BSD_STALL_SNAPSHOTS: readonly [string, string, string, string] = [
+  "699 1 699 0.0 00:00:00 bun\n700 699 700 0.0 0:00.00 bun\n701 700 701 0.0 0:00.00 bun\n704 700 704 0.0 0:01.00 bun\n702 701 702 30.0 1-00:00:00.40 bun\n".replaceAll(
+    " bun",
+    " Sat Dec 12 10:00:00 2026 bun"
+  ),
+  "699 1 699 1.0 00:00:10 bun\n700 699 700 0.0 0:00.00 bun\n702 1 702 30.0 1-00:00:00.80 bun\n704 700 704 0.0 0:01.00 bun\n".replaceAll(
+    " bun",
+    " Sat Dec 12 10:00:00 2026 bun"
+  ),
+  "699 1 699 1.0 00:00:20 bun\n700 699 700 0.0 0:00.00 bun\n702 1 702 30.0 1-00:00:00.80 bun\n703 700 703 0.0 0:00.10 bun\n799 1 799 0.0 0:00.00 bun\n".replaceAll(
+    " bun",
+    " Sat Dec 12 10:00:00 2026 bun"
+  ),
+  "699 1 699 1.0 00:00:20 Sat Dec 12 10:00:00 2026 bun\n700 699 700 100.0 0:30.00 Sat Dec 12 10:00:00 2026 bun\n702 1 702 30.0 1-00:00:00.80 Sat Dec 12 10:00:00 2026 bun\n703 1 703 0.0 0:10.10 Sat Dec 12 10:00:01 2026 other\n799 1 799 0.0 0:00.00 Sat Dec 12 10:00:00 2026 bun\n",
+];
+
+// Scripted ps ticks keep this regression independent of OS scheduling and CPU time rounding.
+test("stall-counts-descendant-cpu: orphan progress survives the window; an idle whole tree is killed", async () => {
+  const { earlySignals, end, psCalls, targets } = await runStallScenario(
+    "busy-worker.test.ts",
+    BSD_STALL_SNAPSHOTS
+  );
+  expect(earlySignals).toBe(0);
+  expect(targets.join(",")).toBe("-699,699,700,702");
+  expect(end.code).toBe(TIMED_OUT);
+  expect(end.output).toContain(
+    "worker 700 stalled 1 s running busy-worker.test.ts"
+  );
+  expect(psCalls[0]).toStrictEqual([
+    [...PS_COMMAND],
+    expect.objectContaining({
+      env: expect.objectContaining(Object.fromEntries([["LC_ALL", "C"]])),
+      timeout: PS_TIMEOUT_MS,
+    }),
+  ]);
 });
 
 test("stall-without-ps: a live worker still fails by file age when the sandbox refuses ps", async () => {
@@ -525,5 +610,206 @@ describe("parallel-force-color-guard", () => {
       expect(code, output).toBe(0);
     },
     LIMIT * 2
+  );
+});
+
+const EXPECTED_PS_SPECS = [
+  "pid=",
+  "ppid=",
+  "pgid=",
+  "pcpu=",
+  "time=",
+  "lstart=",
+  "comm=",
+];
+
+const BSD_FIXTURE_TABLE = [
+  "    1     0     1   0.3 235:31.83 Tue Dec  1 23:38:01 2026     /sbin/launchd",
+  "  496     1   496   0.0   0:06.74 Sat Dec 12 22:52:28 2026     /Applications/Test Tool.app/Contents/MacOS/Test Tool",
+  "  702   701   702  30.0 1-00:00:00.40 Sat Dec 12 10:00:00 2026 /usr/local/bin/bun",
+  "  805   700   700   0.0   0:00.01 Sat Dec 12 10:00:00 2026 (sleep)",
+].join("\n");
+
+const GNU_FIXTURE_TABLE = [
+  "1234567   700 1234567  0.0 00:00:00 Sat Dec 12 10:00:00 2026 bun",
+  "    701   700     700 12.5 00:01:23 Tue Dec  1 09:05:04 2026 sleep   ",
+  "    702     1     702 30.0 1-04:00:00 Sat Dec 12 10:00:00 2026 bun worker",
+  ",ppid=,pgid=,%cpu=,time=,lstart=,comm=",
+  "    999",
+].join("\r\n");
+
+const GNU_STALL_SNAPSHOTS: readonly [string, string, string, string] = [
+  [
+    "    699     1     699  0.0 00:00:00 Tue Dec  1 09:05:04 2026 bun",
+    "    700   699     700  0.0 00:00:00 Tue Dec  1 09:05:04 2026 bun",
+    "    701   700     701  0.0 00:00:00 Tue Dec  1 09:05:04 2026 sh",
+    "    702   701     702 25.0 1-04:00:00 Tue Dec  1 09:05:04 2026 sleep   ",
+  ].join("\n"),
+  [
+    "    699     1     699  1.0 00:00:01 Tue Dec  1 09:05:04 2026 bun",
+    "    700   699     700  0.0 00:00:00 Tue Dec  1 09:05:04 2026 bun",
+    "    702     1     702 25.0 1-04:00:01 Tue Dec  1 09:05:04 2026 sleep   ",
+  ].join("\n"),
+  [
+    "    699     1     699  1.0 00:00:02 Tue Dec  1 09:05:04 2026 bun",
+    "    700   699     700  0.0 00:00:00 Tue Dec  1 09:05:04 2026 bun",
+    "    702     1     702 25.0 1-04:00:01 Tue Dec  1 09:05:04 2026 sleep   ",
+    "    703   700     703  2.0 00:00:01 Tue Dec  1 09:05:04 2026 node",
+    "    799     1     799  0.0 00:00:00 Tue Dec  1 09:05:04 2026 sshd",
+  ].join("\n"),
+  [
+    "    699     1     699  1.0 00:00:02 Tue Dec  1 09:05:04 2026 bun",
+    "    700   699     700 99.9 00:00:30 Tue Dec  1 09:05:04 2026 bun",
+    "    702     1     702 25.0 1-04:00:01 Tue Dec  1 09:05:04 2026 sleep   ",
+    "    703     1     703 10.0 00:00:10 Tue Dec  1 09:05:05 2026 other",
+    "    799     1     799  0.0 00:00:00 Tue Dec  1 09:05:04 2026 sshd",
+  ].join("\n"),
+];
+
+const RECYCLED_LEADER_FIXTURES: readonly [string, string, string][] = [
+  [
+    "GNU",
+    "    699     1     699  0.0 00:00:00 Tue Dec  1 09:05:04 2026 bun\n    702   699     702  5.0 00:00:01 Tue Dec  1 09:05:04 2026 sleep",
+    "    699     1     699  0.0 00:00:00 Tue Dec  1 09:05:04 2026 unrelated\n    800   699     699  0.0 00:00:00 Tue Dec  1 09:05:04 2026 child\n    702     1     702  5.0 00:00:01 Tue Dec  1 09:05:04 2026 sleep",
+  ],
+  [
+    "BSD",
+    "    699     1     699  0.0   0:00.00 Tue Dec  1 09:05:04 2026 /usr/local/bin/bun\n    702   699     702  5.0   0:01.00 Tue Dec  1 09:05:04 2026 /bin/sleep",
+    "    699     1     699  0.0   0:00.00 Tue Dec  1 09:05:04 2026 /usr/bin/unrelated\n    800   699     699  0.0   0:00.00 Tue Dec  1 09:05:04 2026 /usr/bin/child\n    702     1     702  5.0   0:01.00 Tue Dec  1 09:05:04 2026 /bin/sleep",
+  ],
+];
+
+const summarizeParsedRows = (
+  table: string
+): { cpuMillis: string; name: string; pid: string; started: string }[] =>
+  parseProcessTable(table).map((row) => ({
+    cpuMillis: String(row.cpuMillis),
+    name: row.name,
+    pid: String(row.pid),
+    started: row.started,
+  }));
+
+const runRecycledLeaderScenario = async (
+  initialTable: string,
+  recycledTable: string
+): Promise<{
+  killedPids: number[];
+  signalCalls: unknown[][];
+}> => {
+  using dir = testWorkspace();
+  const harness = createSyntheticPsHarness(initialTable);
+  try {
+    const { kill, result } = startStep(
+      ["synthetic"],
+      SYNTHETIC_STEP_LIMIT_MS,
+      dir.path,
+      () => undefined,
+      { maxMs: SYNTHETIC_LONG_STALL_MS }
+    );
+    harness.state.poll();
+    harness.state.now = SYNTHETIC_RECYCLE_MS;
+    harness.state.exitCode = 0;
+    harness.state.sample = recycledTable;
+    const killedPids = kill("SIGKILL").map((row) => row.pid);
+    const signalCalls = harness.signal.mock.calls;
+    harness.exited.resolve(0);
+    await result;
+    return { killedPids, signalCalls };
+  } finally {
+    harness.restore();
+  }
+};
+
+describe("portable GNU and BSD ps parsing", () => {
+  it("uses POSIX separate -o flags with -ww and parses BSD and GNU ps fixtures consistently", () => {
+    expect(PS_COMMAND).toContain("-A");
+    expect(PS_COMMAND).toContain("-ww");
+    const formatSpecs = PS_COMMAND.filter(
+      (_part, index) => PS_COMMAND[index - 1] === "-o"
+    );
+    expect(formatSpecs).toStrictEqual(EXPECTED_PS_SPECS);
+    expect(formatSpecs.some((spec) => spec.includes(","))).toBe(false);
+    expect(summarizeParsedRows(BSD_FIXTURE_TABLE)).toStrictEqual([
+      {
+        cpuMillis: "14131830",
+        name: "launchd",
+        pid: "1",
+        started: "Tue Dec 1 23:38:01 2026",
+      },
+      {
+        cpuMillis: "6740",
+        name: "Test Tool",
+        pid: "496",
+        started: "Sat Dec 12 22:52:28 2026",
+      },
+      {
+        cpuMillis: "86400400",
+        name: "bun",
+        pid: "702",
+        started: "Sat Dec 12 10:00:00 2026",
+      },
+      {
+        cpuMillis: "10",
+        name: "(sleep)",
+        pid: "805",
+        started: "Sat Dec 12 10:00:00 2026",
+      },
+    ]);
+    expect(summarizeParsedRows(GNU_FIXTURE_TABLE)).toStrictEqual([
+      {
+        cpuMillis: "0",
+        name: "bun",
+        pid: "1234567",
+        started: "Sat Dec 12 10:00:00 2026",
+      },
+      {
+        cpuMillis: "83000",
+        name: "sleep",
+        pid: "701",
+        started: "Tue Dec 1 09:05:04 2026",
+      },
+      {
+        cpuMillis: "100800000",
+        name: "bun worker",
+        pid: "702",
+        started: "Sat Dec 12 10:00:00 2026",
+      },
+    ]);
+  });
+});
+
+describe("portable GNU ps stall tracking and cleanup", () => {
+  it("tracks GNU ps descendant CPU, rejects reused child PIDs, and cleans up only owned processes", async () => {
+    const { earlySignals, end, targets } = await runStallScenario(
+      "gnu-worker.test.ts",
+      GNU_STALL_SNAPSHOTS
+    );
+    expect(earlySignals).toBe(0);
+    expect(targets).toStrictEqual([
+      -SYNTHETIC_LEADER_PID,
+      SYNTHETIC_LEADER_PID,
+      SYNTHETIC_WORKER_PID,
+      SYNTHETIC_ORPHAN_PID,
+    ]);
+    expect(end.code).toBe(TIMED_OUT);
+    expect(end.output).toContain(
+      "worker 700 stalled 1 s running gnu-worker.test.ts"
+    );
+    expect(end.output).toContain("702 25% CPU: sleep");
+    expect(end.output).not.toContain("703 ");
+  });
+});
+
+describe("recycled leader PID cleanup safety", () => {
+  it.each(RECYCLED_LEADER_FIXTURES)(
+    "never kills a recycled leader PID or its children after leader exit under %s ps fixtures",
+    async (_label, initialTable, recycledTable) => {
+      const { killedPids, signalCalls } = await runRecycledLeaderScenario(
+        initialTable,
+        recycledTable
+      );
+      expect(killedPids).toStrictEqual([SYNTHETIC_ORPHAN_PID]);
+      expect(signalCalls).toStrictEqual([[SYNTHETIC_ORPHAN_PID, "SIGKILL"]]);
+    }
   );
 });

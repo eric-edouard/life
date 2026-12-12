@@ -23,7 +23,13 @@ const tree = "d".repeat(SHA1_LENGTH);
 
 const fakeGit = `#!/bin/sh
 case "$3" in
-  merge-base|rev-parse) echo '${tree}' ;;
+  merge-base) echo '${tree}' ;;
+  rev-parse)
+    case "$*" in
+      *--git-common-dir*) echo "\${GIT_COMMON_DIR:-${tree}}" ;;
+      *) echo '${tree}' ;;
+    esac
+    ;;
   status) ;;
   diff)
     case "$*" in
@@ -36,6 +42,10 @@ exit 0
 `;
 
 const fakeBun = `#!/bin/sh
+if [ "$MODE" = portable-pass ]; then
+  printf '%s\\t%s\\t%s\\n' "$*" "$TMPDIR" "\${HEAVY_HELD:-}" >> "$MARKER_DIR/steps.log"
+  exit 0
+fi
 case "$MODE:$*" in
   sibling-fail:scripts/gates/baselines.ts) exit 6 ;;
   sibling-fail:scripts/gates/slow-tests.ts*)
@@ -79,9 +89,12 @@ exit 0
 interface Fixture {
   bin: string;
   cwd: string;
+  gitCommon: string;
   home: string;
   marker: string;
   root: string;
+  state: string;
+  tmp: string;
 }
 
 const hasPath = async (path: string): Promise<boolean> => {
@@ -95,33 +108,60 @@ const hasPath = async (path: string): Promise<boolean> => {
 
 const setupFixture = async (): Promise<Fixture> => {
   const root = await mkdtemp(join(tmpdir(), "life-check-runner-"));
-  const cwd = join(root, "repo");
-  const bin = join(root, "bin");
-  const home = join(root, "home");
-  const marker = join(root, "marker");
+  const f: Fixture = {
+    bin: join(root, "bin"),
+    cwd: join(root, "repo"),
+    gitCommon: join(root, "git-common"),
+    home: join(root, "home"),
+    marker: join(root, "marker"),
+    root,
+    state: join(root, "tools-state"),
+    tmp: join(root, "tmp"),
+  };
   await Promise.all([
-    mkdir(join(cwd, ".claude/skills"), { recursive: true }),
-    mkdir(join(cwd, "apps/server/src"), { recursive: true }),
-    mkdir(bin),
-    mkdir(home),
-    mkdir(marker),
+    mkdir(join(f.cwd, ".claude/skills"), { recursive: true }),
+    mkdir(join(f.cwd, "apps/server/src"), { recursive: true }),
+    mkdir(f.bin),
+    mkdir(f.gitCommon),
+    mkdir(f.home),
+    mkdir(f.marker),
+    mkdir(f.state),
+    mkdir(f.tmp),
   ]);
   await Promise.all([
-    writeFile(join(cwd, "apps/server/src/fixture.ts"), ""),
-    writeFile(join(bin, "bun"), fakeBun, { mode: EXEC_MODE }),
-    writeFile(join(bin, "git"), fakeGit, { mode: EXEC_MODE }),
-    writeFile(join(bin, "gh"), "#!/bin/sh\nexit 0\n", { mode: EXEC_MODE }),
+    writeFile(join(f.cwd, "apps/server/src/fixture.ts"), ""),
+    writeFile(join(f.bin, "bun"), fakeBun, { mode: EXEC_MODE }),
+    writeFile(join(f.bin, "git"), fakeGit, { mode: EXEC_MODE }),
+    writeFile(join(f.bin, "gh"), "#!/bin/sh\nexit 0\n", { mode: EXEC_MODE }),
+    writeFile(
+      join(f.bin, "memory_pressure"),
+      "#!/bin/sh\necho 'System-wide memory free percentage: 80%'\n",
+      { mode: EXEC_MODE }
+    ),
+    writeFile(
+      join(f.bin, "sysctl"),
+      "#!/bin/sh\necho 'total = 2048.00M  used = 0.00M  free = 2048.00M'\n",
+      { mode: EXEC_MODE }
+    ),
   ]);
-  return { bin, cwd, home, marker, root };
+  return f;
 };
 
-const fixtureEnv = (f: Fixture, mode: string): Record<string, string> =>
+const fixtureEnv = (
+  f: Fixture,
+  mode: string,
+  extra: [string, string][] = []
+): Record<string, string> =>
   Object.fromEntries([
+    ["GIT_COMMON_DIR", f.gitCommon],
     ["HEAVY_HELD", "1"],
     ["HOME", f.home],
+    ["LIFE_TOOLS_STATE", f.state],
     ["MARKER_DIR", f.marker],
     ["MODE", mode],
     ["PATH", `${f.bin}:/usr/bin:/bin`],
+    ["TMPDIR", f.tmp],
+    ...extra,
   ]);
 
 const isAlive = (pid: number): boolean => {
@@ -156,6 +196,7 @@ const runSigtermCleanup = async (
   hasTmpBefore: boolean;
   isAliveBefore: boolean;
   isKilledAfter: boolean;
+  runTmp: string;
   runningEntries: number;
 }> => {
   const proc = Bun.spawn([process.execPath, "--no-env-file", check], {
@@ -183,6 +224,7 @@ const runSigtermCleanup = async (
     hasTmpBefore,
     isAliveBefore,
     isKilledAfter,
+    runTmp,
     runningEntries: (await readdir(join(f.cwd, "derived/check/running")))
       .length,
   };
@@ -221,11 +263,20 @@ describe("check runner failure visibility and cleanup", () => {
       const f = await setupFixture();
       try {
         const result = await runSigtermCleanup(f);
-        expect(result.isAliveBefore).toBe(true);
-        expect(result.hasTmpBefore).toBe(true);
+        expect({
+          hasTmpAfter: result.hasTmpAfter,
+          hasTmpBefore: result.hasTmpBefore,
+          isAliveBefore: result.isAliveBefore,
+          isKilledAfter: result.isKilledAfter,
+          usesOsTmp: result.runTmp.startsWith(join(f.tmp, "life-check-")),
+        }).toStrictEqual({
+          hasTmpAfter: false,
+          hasTmpBefore: true,
+          isAliveBefore: true,
+          isKilledAfter: true,
+          usesOsTmp: true,
+        });
         expect(result.code).not.toBe(0);
-        expect(result.isKilledAfter).toBe(true);
-        expect(result.hasTmpAfter).toBe(false);
         expect(result.runningEntries).toBeGreaterThan(0);
       } finally {
         await rm(f.root, { force: true, recursive: true });
@@ -244,6 +295,7 @@ describe("check runner slow-tests abort cleanup", () => {
         const result = await runSigtermCleanup(f, "slow-sigterm");
         expect(result.isAliveBefore).toBe(true);
         expect(result.hasTmpBefore).toBe(true);
+        expect(result.runTmp.startsWith(join(f.tmp, "life-check-"))).toBe(true);
         expect(result.code).not.toBe(0);
         expect(result.isKilledAfter).toBe(true);
         expect(result.hasTmpAfter).toBe(false);
@@ -252,5 +304,136 @@ describe("check runner slow-tests abort cleanup", () => {
       }
     },
     SIGTERM_TIMEOUT_MS
+  );
+});
+
+const LIVE_STEP_MARKERS = [
+  "scripts/gates/baselines.ts",
+  "scripts/gates/cases-check.ts",
+  "scripts/gates/scrub-check.ts",
+  "apps/voice-server/scripts/eval-voices.ts",
+] as const;
+
+const readRecordedSteps = async (marker: string): Promise<string[][]> =>
+  (await readFile(join(marker, "steps.log"), "utf8"))
+    .split("\n")
+    .filter(Boolean)
+    .map((line) => line.split("\t"));
+
+const runPortableCheck = async (
+  f: Fixture,
+  preload?: string
+): Promise<{ code: number; stderr: string; stepLines: string[][] }> => {
+  const args =
+    preload === undefined
+      ? [process.execPath, "--no-env-file", check]
+      : [process.execPath, "--no-env-file", "--preload", preload, check];
+  const proc = Bun.spawn(args, {
+    cwd: f.cwd,
+    env: fixtureEnv(f, "portable-pass", [["HEAVY_HELD", ""]]),
+    stderr: "pipe",
+    stdout: "ignore",
+    timeout: TIMEOUT_MS,
+  });
+  const [code, stderr] = await Promise.all([
+    proc.exited,
+    new Response(proc.stderr).text(),
+  ]);
+  return { code, stderr, stepLines: await readRecordedSteps(f.marker) };
+};
+
+const hasAllLiveSteps = (stepLines: string[][]): boolean => {
+  const commands = stepLines.map(([cmd]) => cmd ?? "");
+  return LIVE_STEP_MARKERS.every((marker) =>
+    commands.some((cmd) => cmd.includes(marker))
+  );
+};
+
+const runLinuxPortableScenario = async (
+  f: Fixture
+): Promise<{
+  code: number;
+  passed: string;
+  stateEntries: string[];
+  stderr: string;
+  stepLines: string[][];
+  tmpEntries: string[];
+}> => {
+  const preload = join(f.root, "linux-platform.ts");
+  await writeFile(
+    preload,
+    'Object.defineProperty(process, "platform", { value: "linux" });\n'
+  );
+  const { code, stderr, stepLines } = await runPortableCheck(f, preload);
+  const [stateEntries, tmpEntries, passed] = await Promise.all([
+    readdir(f.state),
+    readdir(f.tmp),
+    readFile(join(f.gitCommon, "life-check-passed"), "utf8"),
+  ]);
+  return {
+    code,
+    passed: passed.trim(),
+    stateEntries,
+    stderr,
+    stepLines,
+    tmpEntries,
+  };
+};
+
+describe("check runner portability off Darwin", () => {
+  it(
+    "skips Mac heavy scheduler off Darwin, uses OS TMPDIR, keeps live steps intact, and records platform=linux",
+    async () => {
+      const f = await setupFixture();
+      try {
+        const res = await runLinuxPortableScenario(f);
+        expect(res.code, res.stderr).toBe(0);
+        expect({
+          hasLiveSteps: hasAllLiveSteps(res.stepLines),
+          passed: res.passed,
+          stateEntries: res.stateEntries,
+          tmpEntries: res.tmpEntries,
+          usesOsTmpWithoutHeavy:
+            res.stepLines.length > 0 &&
+            res.stepLines.every(
+              ([, stepTmp, heavyHeld]) =>
+                stepTmp?.startsWith(join(f.tmp, "life-check-")) &&
+                heavyHeld === ""
+            ),
+        }).toStrictEqual({
+          hasLiveSteps: true,
+          passed: `${tree} full=0 platform=linux swift=0`,
+          stateEntries: [],
+          tmpEntries: [],
+          usesOsTmpWithoutHeavy: true,
+        });
+      } finally {
+        await rm(f.root, { force: true, recursive: true });
+      }
+    },
+    TIMEOUT_MS
+  );
+});
+
+describe("check runner Mac heavy scheduler policy", () => {
+  it(
+    "preserves Mac heavy scheduler queueing on Darwin when HEAVY_HELD is unset",
+    async () => {
+      const f = await setupFixture();
+      try {
+        const { code, stderr, stepLines } = await runPortableCheck(f);
+        const isDarwin = process.platform === "darwin";
+        expect(code, stderr).toBe(0);
+        expect(await hasPath(join(f.state, "queue"))).toBe(isDarwin);
+        expect(await readdir(f.tmp)).toStrictEqual([]);
+        const liveStep = stepLines.find(([cmd]) =>
+          (cmd ?? "").includes("scripts/gates/baselines.ts")
+        );
+        expect(liveStep?.[2]).toBe(isDarwin ? "1" : "");
+      } finally {
+        await rm(f.root, { force: true, recursive: true });
+      }
+    },
+    TIMEOUT_MS
   );
 });
