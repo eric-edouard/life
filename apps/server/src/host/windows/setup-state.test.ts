@@ -1,9 +1,50 @@
-import { afterEach, expect, test } from "bun:test";
+import { afterEach, describe, expect, it, test } from "bun:test";
 import { readFileSync } from "node:fs";
-import { LANGS, live, S, stepNow } from "./setup/setup-state.js";
+import {
+  LANGS,
+  live,
+  phoneOriginProblem,
+  S,
+  savedStepOf,
+  stepNow,
+} from "./setup/setup-state.js";
+import { createStepsUI, stepAnswerOf } from "./setup/setup-steps.js";
 
 const before = structuredClone(S);
 afterEach(() => Object.assign(S, structuredClone(before)));
+describe("windows-tray-pair", () => {
+  const setupState: Record<string, unknown> = { phoneOriginProblem, S };
+  const ui = createStepsUI(setupState);
+  it("resumes a saved pairing page and requires setup before showing codes", () => {
+    S.current = savedStepOf("phone");
+    expect(stepNow()).toBe("pair");
+    expect(savedStepOf("backup")).toBe("backup");
+    S.app = { started: false };
+    expect(ui.pair()).toContain("Pair an app");
+    expect(ui.pair()).not.toContain("data-code");
+    expect(stepAnswerOf("pair", setupState)).toBe("Set up Life…");
+  });
+  it("keeps pairing selected while startup status loads", () => {
+    S.current = "pair";
+    expect(S.app).toBeNull();
+    expect(stepAnswerOf(stepNow(), setupState)).toBeNull();
+    expect(ui.pair()).not.toContain("data-code");
+    S.app = { started: true };
+    expect(stepNow()).toBe("pair");
+    expect(stepAnswerOf(stepNow(), setupState)).toBeNull();
+    expect(ui.pair()).toContain("data-code");
+  });
+  it("requires a reachable address even after startup", () => {
+    S.app = { phonePairProblem: "HTTPS required", started: true };
+    expect(stepAnswerOf("pair", setupState)).toBeNull();
+    expect(ui.pair()).toContain("HTTPS required");
+    expect(ui.pair()).not.toContain("data-code");
+    S.pairedAtEntry = true;
+    S.app = { started: true };
+    expect(ui.pair()).toContain("data-code");
+  });
+});
+
 test("setup-explicit-known-step: an explicit done or broken step opens exactly there", () => {
   S.app = { started: true };
   S.hasBackup = true;

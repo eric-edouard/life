@@ -96,6 +96,20 @@ private struct Gateway: WebAddressGateway {
 }
 
 @MainActor @Suite struct SetupFlowTests {
+    @Test("setup-pair-resume: read the old place without rewriting it or accepting it as a link")
+    func resumePair() async throws {
+        let replay = try Replay()
+        defer { replay.supervisor.stop() }
+        await replay.supervisor.refresh()
+        replay.defaults.set("phone", forKey: Setup.keptStep)
+        let setup = replay.setup()
+        #expect(setup.step == .pair)
+        #expect(replay.defaults.string(forKey: Setup.keptStep) == "phone")
+        #expect(SetupStep.opened("phone", try setupCatalog()) == nil)
+        setup.openPage("pair")
+        #expect(replay.defaults.string(forKey: Setup.keptStep) == "pair")
+    }
+
     @Test("setup-flow-order: steps come in the catalog's order, an answered one skipped, and the place is kept")
     func stepsInOrderSkippedAndKept() async throws {
         let replay = try Replay()
@@ -104,7 +118,7 @@ private struct Gateway: WebAddressGateway {
         await replay.supervisor.refresh()
         await setup.address.read()
         // Started: "you" is answered. Not answered yet: the AI (not working), far (no pick), the copy (none).
-        #expect(setup.live == [.computer, .ai, .langs, .sources, .messaging, .far, .backup, .phone, .address])
+        #expect(setup.live == [.computer, .ai, .langs, .sources, .messaging, .far, .backup, .pair, .address])
         #expect(setup.step == .computer && !setup.canGoBack)
         setup.advance()
         #expect(setup.step == .ai && setup.canGoBack)
@@ -131,14 +145,15 @@ private struct Gateway: WebAddressGateway {
         #expect(!setup.live.contains(.you))
     }
 
-    @Test("setup-phone-pairs: pairing on the phone step goes to the address, or ends setup when there is none to pick")
+    @Test(
+        "setup-phone-pairs: pairing on the pairing step goes to the address, or ends setup when there is none to pick")
     func phonePairingGoesToAddressOrFinishes() async throws {
         for hasName in [true, false] {
             let replay = try Replay()
             replay.replies["pair --link"] = (0, "https://example.test/pair?code=ABC123\n", "")
-            let setup = replay.setup(step: .phone, gateway: Gateway(name: hasName ? "k3f9q2m7xa.hostedbyme.app" : nil))
+            let setup = replay.setup(step: .pair, gateway: Gateway(name: hasName ? "k3f9q2m7xa.hostedbyme.app" : nil))
             await replay.supervisor.refresh()
-            setup.enterPhone()
+            setup.enterPair()
             try await eventually { setup.pairingCode == "ABC123" }
             #expect(setup.qr != nil && !setup.pairedAtEntry)
             replay.info = try answer(paired: true, wanted: [])
@@ -157,9 +172,9 @@ private struct Gateway: WebAddressGateway {
     @Test("setup-phone-paired-at-entry: a phone already paired when he comes never closes the window")
     func aPhonePairedBeforeNeverCloses() async throws {
         let replay = try Replay(paired: true)
-        let setup = replay.setup(step: .phone)
+        let setup = replay.setup(step: .pair)
         await replay.supervisor.refresh()
-        setup.enterPhone()
+        setup.enterPair()
         await setup.refresh()
         #expect(setup.pairedAtEntry && !setup.paired && replay.closed == 0)
     }
@@ -255,7 +270,7 @@ func farKeepsCapturedNextStep() async throws {
         #expect(flow.step == .backup)
         #expect(replay.defaults.string(forKey: Setup.keptStep) == "backup")
         flow.advance()
-        #expect(flow.step == .phone)
+        #expect(flow.step == .pair)
         flow.jump(to: .far)
         replay.afterWrite = nil
         let refused = ["settings", "set", "backfillFrom", try HelperRead.json("2026-02-01"), "--setup"].joined(
@@ -266,7 +281,7 @@ func farKeepsCapturedNextStep() async throws {
         replay.replies["backup check"] = (0, "{\"ready\":true}", "")
         await flow.readSettings()
         await flow.read(from: "2026-03-01")
-        #expect(flow.step == .phone)
+        #expect(flow.step == .pair)
     }
 }
 
@@ -362,8 +377,8 @@ func replayEverySetupPage() async throws {
     await setup.submitFar()
     #expect(setup.step == .backup)
     await setup.submitBackup()
-    #expect(setup.step == .phone)
-    setup.enterPhone()
+    #expect(setup.step == .pair)
+    setup.enterPair()
     try await eventually { setup.pairingCode == "fixture-code" }
     replay.info = try answer(paired: true, wanted: [])
     await setup.refresh()

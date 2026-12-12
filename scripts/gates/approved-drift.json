@@ -42,6 +42,14 @@
     "ruling": "B-BASE exact mechanical hunk granted by orchestrator, recorded in acommon.md (10 Dec 2026, standing Wave-2B authorization): Provider.basis replaces the private model-provider list; billed/equivalent behavior unchanged."
   },
   {
+    "after": [
+      "\"/^\\\\{\\\"click\\\":\\\"(pair-an-app|quit|set-up-life)\\\"\\\\}$/\""
+    ],
+    "before": ["\"/^\\\\{\\\"click\\\":\\\"(pair-an-app|quit)\\\"\\\\}$/\""],
+    "key": "const:CLICK",
+    "ruling": "12 Dec 2026 owner instruction to ship the debt backlog (#3106). #2878 adds a separate Set up Life action to the Windows tray. Pair an app and Quit remain available."
+  },
+  {
     "after": null,
     "before": ["{\"done\":\"strong\",\"ending_unconfirmed\":\"uncertain\"}"],
     "key": "const:CLOSING_EVIDENCE",
@@ -339,6 +347,16 @@
     "ruling": "W1-ENGINE brief (owner Wave 0 yes): prefix regexes and string refusal tables replaced by typed Refused kinds (core/refused.ts); refusal words byte-identical"
   },
   {
+    "after": [
+      "[\"address\",\"ai\",\"backup\",\"langs\",\"messaging\",\"pair\",\"sources\"]"
+    ],
+    "before": [
+      "[\"address\",\"ai\",\"backup\",\"langs\",\"messaging\",\"phone\",\"sources\"]"
+    ],
+    "key": "const:SETUP_PAGES",
+    "ruling": "12 Dec 2026 owner instruction to ship the debt backlog (#3106). #2879 renames the pairing page from phone to pair across Mac and Windows. Previously saved steps are interpreted on read."
+  },
+  {
     "after": null,
     "before": ["\"/[\\\\s().-]/g\""],
     "key": "const:SPACING",
@@ -414,6 +432,12 @@
     "before": ["sha256:ea6be79330829a28"],
     "key": "const:VOICE_SERVER_READS",
     "ruling": "round-1-unaudited: Wave 4 audit"
+  },
+  {
+    "after": ["[\"ai\",\"langs\",\"sources\",\"backup\",\"pair\"]"],
+    "before": ["[\"ai\",\"langs\",\"sources\",\"backup\",\"phone\"]"],
+    "key": "const:WINDOWS_PAGES",
+    "ruling": "12 Dec 2026 owner instruction to ship the debt backlog (#3106). #2879 renames the pairing page from phone to pair across Mac and Windows. Previously saved steps are interpreted on read."
   },
   {
     "after": ["\"/[\\\\p{L}\\\\p{M}\\\\p{N}']+/gu\"", "\"/\\\\s+/\""],

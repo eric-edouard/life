@@ -12,7 +12,7 @@ public enum SetupStep: String, Sendable {
     case messaging
     case far
     case backup
-    case phone
+    case pair
     case address
 
     /// The steps in the order he meets them.
@@ -34,8 +34,8 @@ public enum SetupStep: String, Sendable {
     /// The step shown: the one he reached, or, once its answer is known, the next one still unanswered (`live` holds the
     /// steps whose answer he still has to give, in order).
     public static func shown(reached: SetupStep, order: [SetupStep], live: [SetupStep]) -> SetupStep {
-        guard let at = order.firstIndex(of: reached) else { return live.first ?? .phone }
-        return order[at...].first { live.contains($0) } ?? live.first ?? .phone
+        guard let at = order.firstIndex(of: reached) else { return live.first ?? .pair }
+        return order[at...].first { live.contains($0) } ?? live.first ?? .pair
     }
 
     /// The live step `by` steps from `step`, held to the first and last; nil when `step` isn't live.

@@ -9,6 +9,7 @@ import {
   QUIT_WAITS_FOR_NIGHTLY_MS,
   quitOf,
   supervisorOf,
+  trayStepOf,
 } from "./supervise";
 
 /** A child a test starts: it stops only when the test says so. */
@@ -393,6 +394,11 @@ test("settings-open-at-login-live: every changed known login value is applied on
 });
 
 describe("hygiene regressions", () => {
+  it("windows-tray-pair: setup resumes and pairing always targets its own page, even before start", () => {
+    expect(trayStepOf("set-up-life")).toBeUndefined();
+    expect(trayStepOf("pair-an-app")).toBe("pair");
+  });
+
   it("supervisor-failure-visible: reconciliation propagates failure and the next read recovers", async () => {
     const { machine } = fakeMachine(answerOf({}));
     const read = machine.app;

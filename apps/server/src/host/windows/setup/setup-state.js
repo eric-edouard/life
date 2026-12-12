@@ -63,7 +63,7 @@ export const integrationWithId = (id) => S.ints.find((x) => x.id === id);
 /** The AI's integration: what "How far back" prices, and where DeepSeek's first word shows. */
 export const aiIntegration = () => integrationWithId("ai");
 
-const started = () => S.app?.started === true;
+export const started = () => S.app?.started === true;
 
 /** Where his words go, and what each costs: the AI's three picks. */
 export const AI_PICKS = SETUP_CATALOG.aiPicks;
@@ -94,6 +94,9 @@ export function isKnown(id) {
   }
 }
 
+/** Older tabs kept the pairing page under its former name. */
+export const savedStepOf = (id) => (id === "phone" ? "pair" : id);
+
 export const live = () =>
   STEPS.filter((id) => id === S.explicitStep || !isKnown(id));
 
@@ -101,7 +104,7 @@ export const live = () =>
 export function stepNow() {
   const all = live();
   const at = all.indexOf(S.current);
-  return at >= 0 ? S.current : (all[0] ?? "phone");
+  return at >= 0 ? S.current : (all[0] ?? "pair");
 }
 
 /** The step's place among the ones he still has to answer. */
@@ -165,4 +168,14 @@ export const creditsDone = () =>
 /** Why Windows cannot show a phone pairing QR yet, as computed by the setup server (`phonePairProblemOf`). */
 export function phoneOriginProblem() {
   return S.app?.phonePairProblem ?? "";
+}
+
+export function enterPair() {
+  S.pairedAtEntry = S.app?.phonePaired === true;
+  S.paired = false;
+  S.link = "";
+  S.code = "";
+  S.saveWhy = "";
+  S.originWhy = "";
+  S.origin = S.settings?.connector?.origin ?? "";
 }
