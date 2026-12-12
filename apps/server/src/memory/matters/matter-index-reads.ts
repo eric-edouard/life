@@ -1,10 +1,13 @@
 import type { SQLQueryBindings } from "bun:sqlite";
 import { DAY } from "../../core/clock";
+import { PREFERENCE_DEFAULTS } from "../../core/preferences";
 import type { MatterNow } from "../../records/matter-event";
 import { deletionsNow } from "../corrections/corrections";
 import type { Deletions } from "../corrections/deletions";
 import { MATTER_LOG } from "../store/memory-paths";
 import { rawRowsOf } from "../store/projection";
+import type { MatterBatchItem } from "./matter-candidates";
+import { POLICY_LOOKBACK_DAYS } from "./matter-due";
 import type { AcceptedMatterEvent } from "./matter-events";
 import type { HiddenClosure } from "./matter-index";
 import {
@@ -14,14 +17,11 @@ import {
   syncAndRead,
 } from "./matter-index";
 import { MARKED_WHERE } from "./matter-index-schema";
+import { arrivalMatchKeysOf } from "./matter-match-keys";
 
 const byOpenedThenId = (a: MatterNow, b: MatterNow) =>
   (a.openedAt ?? "").localeCompare(b.openedAt ?? "") ||
   a.id.localeCompare(b.id);
-
-const IN_REACH: string =
-  "status in ('open', 'closing') or (status = 'closed' and changed_at >= ?)";
-const ARRIVAL_REACH = `${IN_REACH} or (status = 'closed' and ${MARKED_WHERE})`;
 
 /** The index's matters matching `where`, by position; null when the log is unavailable or the index holds none. */
 const queryMatters = (
@@ -49,6 +49,15 @@ const readMattersWhere = (
   ...query: Parameters<typeof queryMatters>
 ): MatterNow[] => queryMatters(...query) ?? [];
 
+export const SWEEP_CANDIDATES = `id in (
+ select id from matters indexed by matters_by_sweep where status in ('open', 'closing') and sweep_at <= $now
+ union select id from matters indexed by matters_by_ask_due where status in ('open', 'closing') and ask_due_at <= $ask
+ union select id from matters indexed by matters_by_changed where status = 'open' and changed_at >= $changed
+ union select id from matters indexed by matters_by_quiet where status = 'open' and quiet_at <= $now
+)`;
+export const HAND_OUT_CANDIDATES =
+  "status = 'open' and iif(json_valid(matter_json), json_extract(matter_json, '$.nextStep.kind'), null) = 'do'";
+
 /** How long a closed matter stays in reach: an arrival may reopen it, the sweep still reads it. */
 export const REOPEN_WINDOW_MS = 30 * DAY;
 
@@ -68,21 +77,72 @@ export const readUnmergedMatters = (
   index = indexFileOf(file)
 ): MatterNow[] => readMattersWhere("status != 'merged'", d, file, [], index);
 
-/** The sweep's matters: open and closing, and those whose last event is within the reopen window of `now`. */
+/** Indexed superset of due, owed, quiet and policy-changed candidates; precise gates remain shared pure rules. */
 export const readSweepMatters = (
   now: Date,
   d: Deletions = deletionsNow(),
-  file = MATTER_LOG
+  file = MATTER_LOG,
+  askWithinDays = PREFERENCE_DEFAULTS.askWithinDays
 ): MatterNow[] =>
-  readMattersWhere(IN_REACH, d, file, [now.getTime() - REOPEN_WINDOW_MS]);
+  syncAndRead(d, file, indexFileOf(file), (db) =>
+    rawRowsOf<MatterNow>(
+      db,
+      `select matter_json as raw_json from matters where ${SWEEP_CANDIDATES} order by position`,
+      {
+        $now: now.getTime(),
+        $ask: now.getTime() + (askWithinDays + 1) * DAY,
+        $changed: now.getTime() - POLICY_LOOKBACK_DAYS * DAY,
+      }
+    )
+  ) ?? [];
 
-/** What an arrival can touch (`relevantMattersOf`'s): the sweep's and those he marked, never the closed history. */
-export const readArrivalMatters = (
-  now: Date,
+/** Only open matters with a do direction can pass the hand-out gate. */
+export const readHandOutCandidates = (
   d: Deletions = deletionsNow(),
   file = MATTER_LOG
 ): MatterNow[] =>
-  readMattersWhere(ARRIVAL_REACH, d, file, [now.getTime() - REOPEN_WINDOW_MS]);
+  syncAndRead(d, file, indexFileOf(file), (db) =>
+    rawRowsOf<MatterNow>(
+      db,
+      `select matter_json as raw_json from matters indexed by matters_by_do where ${HAND_OUT_CANDIDATES} order by position`
+    )
+  ) ?? [];
+
+/** Arrival matches from search keys; closed matches must also be recent or explicitly marked by him. */
+export const readArrivalMatters = (
+  now: Date,
+  d: Deletions,
+  file: string,
+  {
+    items,
+    refOf = (r) => r,
+  }: { items: readonly MatterBatchItem[]; refOf?: (ref: string) => string }
+): MatterNow[] =>
+  syncAndRead(d, file, indexFileOf(file), (db) => {
+    const keys = new Set(arrivalMatchKeysOf(items));
+    const people = new Set(items.flatMap((i) => i.people.map(refOf)));
+    // Aliases stay owner-controlled at read time; search only person keys, never decoded matter rows.
+    for (const row of db
+      .query<{ key: string }, []>(
+        "select distinct key from matter_matches where key >= 'person:' and key < 'person;' "
+      )
+      .all()) {
+      if (people.has(refOf(row.key.slice("person:".length)))) {
+        keys.add(row.key);
+      }
+    }
+    if (keys.size === 0) {
+      return [];
+    }
+    return rawRowsOf<MatterNow>(
+      db,
+      `select matter_json as raw_json from matters where id in
+    (select id from matter_matches where key in (select value from json_each(?)))
+    and (status in ('open', 'closing') or (status = 'closed' and (changed_at >= ? or ${MARKED_WHERE}))) order by position`,
+      JSON.stringify([...keys]),
+      now.getTime() - REOPEN_WINDOW_MS
+    );
+  }) ?? [];
 
 /** Matters citing records at or after `from`, so extraction decodes only those that can confirm its input window. */
 export const readMattersSince = (

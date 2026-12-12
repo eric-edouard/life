@@ -20,14 +20,14 @@ import {
   readMatterCandidates,
   touchOf,
 } from "./matter-candidates";
+import { POLICY_LOOKBACK_DAYS } from "./matter-due";
 import { isActiveMatter, isOpenMatter } from "./matter-events";
 import { REOPEN_WINDOW_MS } from "./matter-index-reads";
 
 // Stage 1 matter filter and subject/chat helpers directly over `MatterNow`.
 
 export const MATTER_FILTER_PROMPT = "memory-matter-filter.v1";
-/** Maximum lookback window (in days) for re-evaluating matters on a policyHash change. */
-export const POLICY_LOOKBACK_DAYS = 14;
+
 /** Matters one call sees at most: the safety net, not the rule (owner's choice of 3 Dec 2026). */
 export const MAX_MATTERS_PER_CALL = 60;
 const WORD = /[\p{L}\p{N}]{4,}/gu;

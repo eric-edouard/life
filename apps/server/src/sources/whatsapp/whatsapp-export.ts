@@ -1,10 +1,21 @@
 import type { Database } from "bun:sqlite";
-import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
+import {
+  closeSync,
+  existsSync,
+  openSync,
+  readdirSync,
+  readFileSync,
+  statSync,
+} from "node:fs";
 import { join } from "node:path";
 import { clock } from "../../core/clock";
+import { readBytes, readLinesAt } from "../../core/file-lines";
 import { ShapeReport, shapeOf } from "../../core/shape-report";
 import { openReadOnly } from "../../core/sqlite";
-import type { WhatsappExportMessage } from "../archive/archive-store";
+import type {
+  WhatsappArchive,
+  WhatsappExportMessage,
+} from "../archive/archive-store";
 import { withWhatsappArchive } from "../archive/archive-store";
 import { ARCHIVE, archiveDb } from "../archive/archived";
 import { isInstagramExport, SAME_WITHIN } from "../instagram/instagram-export";
@@ -53,10 +64,10 @@ export interface WhatsappExport {
 export const EXPORT_SLICE = 8;
 
 /** The lines as WhatsApp writes them: without its invisible marks, its BOM and its narrow no-break spaces. */
-const BOM = /\ufeff/g;
+const BOM = /\ufeff/gu;
 const NARROW = /[\u202f\u00a0]/g;
 const LINES = /\r?\n/;
-const linesOf = (text: string) =>
+const linesOf = (text: string): string[] =>
   stripDirectionMarks(text)
     .replaceAll(BOM, "")
     .replaceAll(NARROW, " ")
@@ -95,8 +106,8 @@ function stampedOf(line: string) {
   };
 }
 
-const two = (n: number) => `${n}`.padStart(2, "0");
-const sameName = (a: string, b: string) =>
+const two = (n: number): string => `${n}`.padStart(2, "0");
+const sameName = (a: string, b: string): boolean =>
   a.trim().toLowerCase() === b.trim().toLowerCase();
 
 /**
@@ -108,84 +119,144 @@ export function parseWhatsappExport(
   text: string,
   o: { atWall: AtWall; name?: string; ownerNames: string[] }
 ): WhatsappExport {
-  const lines = linesOf(text);
-  // WhatsApp ends its file with a line break: the empty line after the last message is no part of it.
-  if (lines.at(-1) === "") {
-    lines.pop();
-  }
-  const stamped: NonNullable<ReturnType<typeof stampedOf>>[] = [];
-  for (const line of lines) {
+  const messages: ExportedMessage[] = [];
+  const header = scanExport(
+    (line) => {
+      const lines = linesOf(text);
+      if (lines.at(-1) === "") {
+        lines.pop();
+      }
+      for (const value of lines) {
+        line(value);
+      }
+    },
+    o,
+    (m) => {
+      messages.push(m);
+    }
+  );
+  return { ...header, messages };
+}
+
+type ScanLines = (line: (text: string) => void) => void;
+interface ExportOptions {
+  atWall: AtWall;
+  name?: string;
+  ownerNames: string[];
+}
+
+/** One pending message at a time, including its continuation lines. */
+const scanStamps = (
+  scan: ScanLines,
+  visit: (s: NonNullable<ReturnType<typeof stampedOf>>) => void
+): void => {
+  let pending: ReturnType<typeof stampedOf>;
+  let count = 0;
+  let isInvalid = false;
+  scan((raw) => {
+    count += 1;
+    const line = stripDirectionMarks(raw)
+      .replaceAll(BOM, "")
+      .replaceAll(NARROW, " ");
     const stamp = stampedOf(line);
     if (stamp) {
-      stamped.push(stamp);
-      continue;
-    }
-    const last = stamped.at(-1);
-    if (!last) {
-      if (line.trim()) {
-        throw shapeOf("whatsapp-txt", { counts: { lines: lines.length } });
+      if (pending) {
+        visit(pending);
       }
-      continue;
+      pending = stamp;
+    } else if (pending) {
+      pending.rest += `\n${line}`;
+    } else if (line.trim()) {
+      isInvalid = true;
     }
-    // A line with no stamp continues the message above it (its own blank lines too).
-    last.rest += `\n${line}`;
+  });
+  if (!pending || isInvalid) {
+    throw shapeOf("whatsapp-txt", { counts: { lines: count } });
   }
-  if (stamped.length === 0) {
-    throw shapeOf("whatsapp-txt", { counts: { lines: lines.length } });
-  }
-  const dayFirst =
-    stamped.some((s) => s.a > 12) || !stamped.some((s) => s.b > 12);
-  const at = (s: (typeof stamped)[number]) => {
+  visit(pending);
+};
+
+/** Metadata passes preserve whole-export date/owner inference; the final pass emits rows without retaining them. */
+const scanExport = (
+  scan: ScanLines,
+  o: ExportOptions,
+  visit: (m: ExportedMessage, chatName: string | null, n: number) => void
+): Omit<WhatsappExport, "messages"> => {
+  let hasDay = false;
+  let hasMonth = false;
+  scanStamps(scan, (s) => {
+    hasDay ||= s.a > 12;
+    hasMonth ||= s.b > 12;
+  });
+  const dayFirst = hasDay || !hasMonth;
+  const at = (s: NonNullable<ReturnType<typeof stampedOf>>) => {
     const [day, month] = dayFirst ? [s.a, s.b] : [s.b, s.a];
     if (month < 1 || month > 12 || day < 1 || day > 31) {
       return;
     }
     const hour = s.ampm ? (s.hh % 12) + (PM.test(s.ampm) ? 12 : 0) : s.hh;
     const year = s.year < 100 ? (s.year < 70 ? 2000 : 1900) + s.year : s.year;
-    // The seconds the export writes too: two messages of one minute keep their order.
     const start = Date.parse(
       o.atWall(`${year}-${two(month)}-${two(day)}`, `${two(hour)}:${two(s.mm)}`)
     );
     return new Date(start + s.ss * 1000).toISOString();
   };
-  const said = stamped.flatMap((s) => {
-    const when = at(s);
-    const spoken = SPOKEN.exec(s.rest);
-    return when && spoken
-      ? [
-          {
-            at: when,
-            name: (spoken[1] as string).trim(),
-            text: spoken[2] ?? "",
-          },
-        ]
-      : [];
-  });
   const count = new Map<string, number>();
-  for (const s of said) {
-    count.set(s.name, (count.get(s.name) ?? 0) + 1);
-  }
+  scanStamps(scan, (s) => {
+    const spoken = SPOKEN.exec(s.rest);
+    if (at(s) && spoken) {
+      const name = (spoken[1] as string).trim();
+      count.set(name, (count.get(name) ?? 0) + 1);
+    }
+  });
   const senders = [...count].sort((a, b) => b[1] - a[1]).map(([name]) => name);
-  // ponytail: with no name of his in the export (another phone's, or truth renamed since), the commonest sender is
-  // read as him, and a chat whose file gave no name takes its commonest other member's; a system line of a locale that
-  // puts a colon in it reads as a message. Each shows in the chat and a correction keeps the row.
   const owner =
     senders.find((s) => o.ownerNames.some((name) => sameName(name, s))) ??
     senders[0] ??
     null;
-  const others = senders.filter((s) => s !== owner);
-  return {
-    chatName: o.name ?? others[0] ?? null,
-    messages: said.map((s) => ({
-      at: s.at,
-      fromMe: s.name === owner,
-      sender: s.name === owner ? "me" : s.name,
-      senderName: s.name,
-      text: s.text,
-    })),
-    owner,
+  const chatName = o.name ?? senders.find((s) => s !== owner) ?? null;
+  let n = 0;
+  scanStamps(scan, (s) => {
+    const when = at(s);
+    const spoken = SPOKEN.exec(s.rest);
+    if (!(when && spoken)) {
+      return;
+    }
+    const name = (spoken[1] as string).trim();
+    visit(
+      {
+        at: when,
+        fromMe: name === owner,
+        sender: name === owner ? "me" : name,
+        senderName: name,
+        text: spoken[2] ?? "",
+      },
+      chatName,
+      n
+    );
+    n += 1;
+  });
+  return { chatName, owner };
+};
+
+/** Immutable export files may have an unended final line; readLinesAt bounds the rest in byte chunks. */
+const CR = /\r$/u;
+const scanFile =
+  (path: string): ScanLines =>
+  (visit) => {
+    const fd = openSync(path, "r");
+    try {
+      const { size } = statSync(path);
+      const end = readLinesAt(fd, 0, size, (_, bytes) =>
+        visit(bytes.toString("utf8").replace(CR, ""))
+      );
+      if (end < size) {
+        visit(readBytes(fd, end, size).toString("utf8").replace(CR, ""));
+      }
+    } finally {
+      closeSync(fd);
+    }
   };
-}
 
 /** An export read from its file (or from the folder holding its chat text), its chat's name as the file gives it. */
 export const readWhatsappExport = (
@@ -308,45 +379,68 @@ export interface WhatsappImport {
   failed: ShapeReport[];
 }
 
-/** A chat's dedupe key across re-exports: its normalized chat name when known, else its own export chat id. */
-const chatKeyOf = (chatName: string | null, chat: string) => {
-  const named = chatName?.trim().toLowerCase();
-  return named ? `name:${named}` : `chat:${chat}`;
+/** A committed batch holds at most this many messages or text bytes (one larger message stays intact). */
+export const EXPORT_BATCH_MESSAGES = 256;
+export const EXPORT_BATCH_BYTES = 1_048_576;
+
+const appendExportCopy = (
+  db: WhatsappArchive,
+  copy: { id: string; path: string },
+  o: ExportOptions & { cut?: string; seenAt: string }
+): number => {
+  const chat = `export:${copy.id}`;
+  let rows: WhatsappExportMessage[] = [];
+  let bytes = 0;
+  let added = 0;
+  const flush = (): void => {
+    if (rows.length === 0) {
+      return;
+    }
+    added += db.appendExportMessages(rows);
+    rows = [];
+    bytes = 0;
+  };
+  scanExport(scanFile(copy.path), o, (m, chatName, n) => {
+    const ms = Date.parse(m.at);
+    if (
+      (o.cut && ms >= Date.parse(o.cut)) ||
+      db.hasExportSaying(
+        { ...m, chat, chatName, fromMe: m.fromMe ? 1 : 0 },
+        SAME_WITHIN
+      )
+    ) {
+      return;
+    }
+    const size = Buffer.byteLength(m.text);
+    if (
+      rows.length >= EXPORT_BATCH_MESSAGES ||
+      (rows.length > 0 && bytes + size > EXPORT_BATCH_BYTES)
+    ) {
+      flush();
+    }
+    rows.push({
+      ...m,
+      chat,
+      chatName,
+      fromMe: m.fromMe ? 1 : 0,
+      id: `export:${copy.id}/${ms}/${n + 1}`,
+      media: "",
+      seenAt: o.seenAt,
+      type: 0,
+    });
+    bytes += size;
+  });
+  flush();
+  return added;
 };
-
-/** A message as two exports of one chat both say it: its chat, its side, its sender and its words. */
-const sayingOf = (m: {
-  chat: string;
-  chatName: string | null;
-  fromMe: boolean | number;
-  senderName: string;
-  text: string;
-}) =>
-  `${chatKeyOf(m.chatName, m.chat)}\u0000${m.fromMe ? 1 : 0}\u0000${m.senderName}\u0000${m.text}`;
-
-/**
- * Reads each copy in `imports/whatsapp/` not in `tried` and with no rows in the WhatsApp archive yet, and writes its
- * messages as export rows (`export:<hex>/<ms>/<n>`, chat `export:<hex>`): only those before the archive's earliest
- * copied message (`ponytail:` one cut for the whole archive, no per-message match; no copied message yet, all of them),
- * and none another export already holds (the same side, sender and words within `SAME_WITHIN`: a later export of the
- * same chat adds only what is new). Each copy's wall times are read in the zone of when it was copied (`atWallOf`).
- * Insert only, one transaction. `tried` takes each copy either way, so a failure waits for a new process (an update);
- * it keeps only copies still on disk, so it never outgrows the folder. At most `slice` copies a pass: the rest the next.
- */
-export function importWhatsappExports(
+const freshCopiesOf = (
   tried: Set<string>,
-  o: {
-    archive?: string;
-    atWallOf: (copiedAt: string) => AtWall;
-    copies?: string;
-    ownerNames: string[];
-  },
-  slice = EXPORT_SLICE
-): WhatsappImport {
-  const copies = o.copies ?? whatsappCopiesDir();
+  copies: string,
+  slice: number
+): { id: string; name?: string; path: string }[] => {
   if (!existsSync(copies)) {
     tried.clear();
-    return { added: 0, failed: [] };
+    return [];
   }
   const onDisk = readdirSync(copies).flatMap((f) => {
     const copy = whatsappCopyOf(f);
@@ -358,76 +452,55 @@ export function importWhatsappExports(
       tried.delete(id);
     }
   }
-  const fresh = onDisk
+  return onDisk
     .filter((c) => !tried.has(c.id))
     .sort((a, b) => a.id.localeCompare(b.id))
     .slice(0, slice);
+};
+/**
+ * Reads each copy in `imports/whatsapp/` not in `tried` and writes its
+ * messages as export rows (`export:<hex>/<ms>/<n>`, chat `export:<hex>`): only those before the archive's earliest
+ * copied message (`ponytail:` one cut for the whole archive, no per-message match; no copied message yet, all of them),
+ * and none another export already holds (the same side, sender and words within `SAME_WITHIN`: a later export of the
+ * same chat adds only what is new). Each copy's wall times are read in the zone of when it was copied (`atWallOf`).
+ * Insert only, bounded committed batches; row ids make partial retries idempotent. Only completion or a recorded shape refusal enters `tried`;
+ * it keeps only copies still on disk, so it never outgrows the folder. At most `slice` copies a pass: the rest the next.
+ */
+export const importWhatsappExports = (
+  tried: Set<string>,
+  o: {
+    archive?: string;
+    atWallOf: (copiedAt: string) => AtWall;
+    copies?: string;
+    ownerNames: string[];
+  },
+  slice = EXPORT_SLICE
+): WhatsappImport => {
+  const fresh = freshCopiesOf(tried, o.copies ?? whatsappCopiesDir(), slice);
   if (fresh.length === 0) {
     return { added: 0, failed: [] };
   }
   const seenAt = clock().toISOString();
   return withWhatsappArchive(o.archive ?? ARCHIVE, (db) => {
     const failed: ShapeReport[] = [];
-    const rows: WhatsappExportMessage[] = [];
-    const cut = db.nativeSpan().first;
-    // What the exports already hold, by saying: the instants each was said at.
-    const held = new Map<string, number[]>();
-    const hold = (saying: string, ms: number) =>
-      held.set(saying, [...(held.get(saying) ?? []), ms]);
-    for (const h of db.exportSayings()) {
-      hold(sayingOf(h), Date.parse(h.at));
-    }
+    let added = 0;
     for (const copy of fresh) {
-      tried.add(copy.id);
-      const chat = `export:${copy.id}`;
-      if (db.hasChat(chat)) {
-        continue;
-      }
-      let read: WhatsappExport;
       try {
-        read = parseWhatsappExport(readFileSync(copy.path, "utf8"), {
+        added += appendExportCopy(db, copy, {
           atWall: o.atWallOf(statSync(copy.path).mtime.toISOString()),
           name: copy.name,
           ownerNames: o.ownerNames,
+          cut: db.nativeSpan().first,
+          seenAt,
         });
       } catch (error) {
         if (!(error instanceof ShapeReport)) {
           throw error;
         }
         failed.push(error);
-        continue;
       }
-      read.messages.forEach((m, n) => {
-        const ms = Date.parse(m.at);
-        const saying = sayingOf({ ...m, chat, chatName: read.chatName });
-        if (
-          (cut && m.at >= cut) ||
-          held.get(saying)?.some((at) => Math.abs(at - ms) <= SAME_WITHIN)
-        ) {
-          return;
-        }
-        rows.push({
-          at: m.at,
-          chat,
-          chatName: read.chatName,
-          fromMe: m.fromMe ? 1 : 0,
-          id: `export:${copy.id}/${ms}/${n + 1}`,
-          media: "",
-          seenAt,
-          sender: m.sender,
-          senderName: m.senderName,
-          text: m.text,
-          type: 0,
-        });
-      });
-      // Held for the copies after it, never for itself: a chat may say "ok" twice in a minute.
-      for (const m of read.messages) {
-        hold(
-          sayingOf({ ...m, chat, chatName: read.chatName }),
-          Date.parse(m.at)
-        );
-      }
+      tried.add(copy.id);
     }
-    return { added: db.appendExportMessages(rows), failed };
+    return { added, failed };
   });
-}
+};

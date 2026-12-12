@@ -2,7 +2,7 @@
 import { describe, expect, it } from "bun:test";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
-import { execSyncResult } from "../shared/script-cli";
+import { exec } from "../../apps/server/src/core/proc";
 import { testWorkspace } from "../shared/test-workspace";
 import { suppressionFindingsOf } from "./ts-static";
 
@@ -42,19 +42,22 @@ const put = async (root: string, path: string, text: string): Promise<void> => {
   await writeFile(join(root, path), text);
 };
 
-const fallowOf = (
+// Await child exit while draining its output; a synchronous wait can strand an exited child in a parallel Bun worker.
+const fallowOf = async (
   root: string,
   command: string[]
-): ReturnType<typeof JSON.parse> =>
+): Promise<ReturnType<typeof JSON.parse>> =>
   JSON.parse(
-    execSyncResult([
-      resolve("node_modules/.bin/fallow"),
-      ...command,
-      "--format",
-      "json",
-      "--root",
-      root,
-    ]).stdout
+    (
+      await exec([
+        resolve("node_modules/.bin/fallow"),
+        ...command,
+        "--format",
+        "json",
+        "--root",
+        root,
+      ])
+    ).stdout
   );
 
 const readReport = async (): Promise<Report> => {
@@ -76,14 +79,17 @@ const readReport = async (): Promise<Report> => {
       ),
     }).map(([path, text]) => put(ws.path, path, text))
   );
+  const [complex, suppressed, policy] = await Promise.all([
+    fallowOf(ws.path, ["health", "--complexity"]),
+    fallowOf(ws.path, ["suppressions"]),
+    fallowOf(ws.path, ["dead-code"]),
+  ]);
   return {
-    complex: fallowOf(ws.path, ["health", "--complexity"]).findings.map(
-      (f: { name: string }): string => f.name
+    complex: complex.findings.map((f: { name: string }): string => f.name),
+    suppressed: suppressionFindingsOf(suppressed.files).map(
+      (f): string => f.key
     ),
-    suppressed: suppressionFindingsOf(
-      fallowOf(ws.path, ["suppressions"]).files
-    ).map((f): string => f.key),
-    violations: fallowOf(ws.path, ["dead-code"]).policy_violations,
+    violations: policy.policy_violations,
   };
 };
 

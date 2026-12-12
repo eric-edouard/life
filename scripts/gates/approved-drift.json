@@ -144,10 +144,10 @@
     "ruling": "round-1-unaudited: Wave 4 audit"
   },
   {
-    "after": ["17", "2"],
+    "after": ["18", "2"],
     "before": ["10"],
     "key": "const:INDEX_VERSION",
-    "ruling": "approved Round-1 change 6: matters delete-first rebuild (#2993); W1-ENGINE brief (owner Wave 0 yes, data changes w1-engine.md): derived stores rebuilt on first open; error classes moved into memory/store/projection.ts; B-MATTERS (owner standing Wave-2B A-everywhere rebuild authorization): matter index 14 -> 15 for the no-op refusal fold, a derived store rebuilt on first open; W2A (owner standing Wave-2 A-everywhere rebuild authorization): matter index 16 adds the derived `changed_at` column and its index (rebuilt on first open), so the sweep reads recently closed matters by index; W3-D1 (same standing authorization): matter index 17 refolds the same-watch `since` fix and adds the partial feedback index, rebuilt on first open"
+    "ruling": "approved Round-1 change 6: matters delete-first rebuild (#2993); W1-ENGINE brief (owner Wave 0 yes, data changes w1-engine.md): derived stores rebuilt on first open; error classes moved into memory/store/projection.ts; B-MATTERS (owner standing Wave-2B A-everywhere rebuild authorization): matter index 14 -> 15 for the no-op refusal fold, a derived store rebuilt on first open; W2A (owner standing Wave-2 A-everywhere rebuild authorization): matter index 16 adds the derived `changed_at` column and its index (rebuilt on first open), so the sweep reads recently closed matters by index; W3-D1 (same standing authorization): matter index 17 refolds the same-watch `since` fix and adds the partial feedback index, rebuilt on first open; Wave 2-A capture/matters scale brief (12 Dec 2026, same standing rebuild authorization): derived matter index 18 adds due/ask/quiet bounds and arrival match keys for the explicitly requested indexed candidate reads; rebuilt on first open, no authoritative memory or archive schema change"
   },
   {
     "after": null,
@@ -540,7 +540,7 @@
   {
     "after": [
       "\"create table if not exists vectors (hash text primary key, vector blob not null, partition integer not null)\"",
-      "sha256:031b92d96c825e87",
+      "sha256:6fa7a8268d199845",
       "sha256:7628e576a300e947",
       "sha256:a1471035450eaf69",
       "sha256:c26672a650fba42f",
@@ -553,7 +553,7 @@
       "sha256:9239aac97283bc8a"
     ],
     "key": "const:SCHEMA",
-    "ruling": "round-1-unaudited: Wave 4 audit; W1-ENGINE brief (owner Wave 0 yes, data changes w1-engine.md): derived stores rebuilt on first open; error classes moved into memory/store/projection.ts; B-MEMORY plan (Fable review): index store version 4 adds answered_checks, ending_checks, correction_refs, person_digests, index_dirty; period-cursors store gains closeness_days, style_targets, persona_inputs, exchange_months, history_months (derived, rebuilt on open); B-DESK plan S2 (Fable review): the desk store's step 3 indexes (data changes b-desk.md) and B-DESK tick work's thread_entry_settings_offer and assignment_by_closed_matter (same step 3); W2A (owner standing Wave-2 A-everywhere rebuild authorization): matter index 16 adds the derived `changed_at` column and its index (rebuilt on first open), so the sweep reads recently closed matters by index; W3-D1 (same standing authorization): matter index 17 adds the partial `matters_by_feedback` index over `MARKED_WHERE` (rebuilt on first open)"
+    "ruling": "round-1-unaudited: Wave 4 audit; W1-ENGINE brief (owner Wave 0 yes, data changes w1-engine.md): derived stores rebuilt on first open; error classes moved into memory/store/projection.ts; B-MEMORY plan (Fable review): index store version 4 adds answered_checks, ending_checks, correction_refs, person_digests, index_dirty; period-cursors store gains closeness_days, style_targets, persona_inputs, exchange_months, history_months (derived, rebuilt on open); B-DESK plan S2 (Fable review): the desk store's step 3 indexes (data changes b-desk.md) and B-DESK tick work's thread_entry_settings_offer and assignment_by_closed_matter (same step 3); W2A (owner standing Wave-2 A-everywhere rebuild authorization): matter index 16 adds the derived `changed_at` column and its index (rebuilt on first open), so the sweep reads recently closed matters by index; W3-D1 (same standing authorization): matter index 17 adds the partial `matters_by_feedback` index over `MARKED_WHERE` (rebuilt on first open); Wave 2-A capture/matters scale brief (12 Dec 2026, same standing rebuild authorization): derived matter index 18 adds due/ask/quiet bounds and arrival match keys for the explicitly requested indexed candidate reads; rebuilt on first open, no authoritative memory or archive schema change"
   },
   {
     "after": ["\"/^# Me\\\\n\\\\n((?!#)[^\\\\n]+(?:\\\\n(?!#)[^\\\\n]+)*)/\""],

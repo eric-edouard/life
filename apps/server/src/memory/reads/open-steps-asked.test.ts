@@ -3,12 +3,9 @@ import type { Observation } from "../../records/observation";
 import { holdOn, inputs } from "../../test-data/decisions-test-inputs";
 import { decisionsOf } from "../decisions/decisions";
 import { OWNER } from "../identity/read-truth";
+import { OWED_BY_HIM } from "../matters/matter-due";
 import type { MatterRecords } from "../matters/matter-steps";
-import {
-  matterReadingsOf,
-  OWED_BY_HIM,
-  ownerStepsOf,
-} from "../matters/matter-steps";
+import { matterReadingsOf, ownerStepsOf } from "../matters/matter-steps";
 import { inheritEndings, succeedsOf } from "../observations/re-read-succession";
 import { HOW_ASKED } from "./opening-part";
 

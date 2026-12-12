@@ -143,10 +143,7 @@ export function inReachOf(
   return { byId, openIndex };
 }
 
-/**
- * How a batch touches a matter: `ref` when the matter's sources or steps cite an item or its unit, `person` when
- * they share someone (folded through `refOf`), else undefined.
- */
+/** An arrival touches by cited record/unit ref or matter-key words first, then by folded person; otherwise undefined. */
 export function touchOf(
   items: readonly MatterBatchItem[],
   refOf: (ref: string) => string = (r) => r

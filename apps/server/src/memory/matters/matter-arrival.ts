@@ -366,9 +366,10 @@ export async function screenChunk(
   }
 ): Promise<{ applied: number; isSeen: boolean; reviewed: boolean }> {
   const d = deletionsNow();
-  const all = readArrivalMatters(opts.now, d, file).map((m) =>
-    resolveMatterPeople(m, refOf)
-  );
+  const all = readArrivalMatters(opts.now, d, file, {
+    items: chunk,
+    refOf,
+  }).map((m) => resolveMatterPeople(m, refOf));
   const filter = await filterMatterBatch(chunk, all, {
     ask: opts.filterAsk,
     now: opts.now,

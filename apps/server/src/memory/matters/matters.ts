@@ -175,10 +175,7 @@ export const offerEndOf = (v: { steps: readonly { day: string }[] }) => {
   return first && daysBefore(first.day, 1 - NEW_MATTER_DAYS);
 };
 
-/**
- * `v`'s next step as it reads now: waiting on his decision while one he has not answered is about one of its steps
- * (`wait_decision`, never stored), else its `nextStep`. Pure.
- */
+/** Read the next step, substituting a derived `wait_decision` while an unanswered decision names one of its steps. */
 export function nextStepNow(
   v: Pick<MatterView, "nextStep"> & { steps: readonly { ref: string }[] },
   openDecisions: readonly { question: string; subject?: string }[]
@@ -420,10 +417,7 @@ function projectMatter(
   };
 }
 
-/**
- * The one matter book: `storedMatters` read through their records (`matterReadingsOf`), with `overrides` applied to
- * impact for `important`. The newest step first. Pure.
- */
+/** Project stored matters through their records and impact overrides, newest step first. */
 export function matterBookOf(
   storedMatters: readonly MatterNow[],
   rec: MatterRecords,

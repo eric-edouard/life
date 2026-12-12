@@ -14,9 +14,9 @@ import {
 import { readPeople } from "../people/read-people";
 import { MATTER_LOG } from "../store/memory-paths";
 import { localDate } from "../time/zone-store";
-import { matterRecheckOf } from "./matter-attention";
 import type { AskPreferences, GateMatter } from "./matter-delivery";
 import { askLookOf, readGateMatters } from "./matter-delivery";
+import { matterRecheckOf } from "./matter-due";
 import {
   isActionableStepKind,
   isActiveMatter,
@@ -52,10 +52,7 @@ export const dueAtOf = (m: GateMatter, prefs?: AskPreferences) =>
     askLookOf(m, prefs) ?? Number.POSITIVE_INFINITY
   );
 
-/**
- * Selects due active matters: owed tonight first (`askLookOf` or overdue `SWEEP_NIGHTS - 1` days),
- * open before closing, due `nextLook` oldest first, then policy-stale; dynamic cap drains queue within `SWEEP_NIGHTS`.
- */
+/** Due active matters: owed tonight first, open before closing, oldest due before policy-stale; the dynamic cap drains within `SWEEP_NIGHTS`. */
 export function dueMatters(
   matters: readonly GateMatter[],
   opts: {
@@ -110,10 +107,7 @@ export function dueMatters(
     .map((x) => x.m);
 }
 
-/**
- * Step-less open matters that have been quiet for more than `QUIET_DAYS` (7 days) past their newest source/event
- * and deadline (with no active watch or owner step): auto-close as `done` (`why: "quiet"`). Pure.
- */
+/** Close stepless open matters quiet past their newest source/event and deadline for `QUIET_DAYS`, excluding watches and owner-held matters. */
 export function quietSteplessClosuresOf(
   matters: readonly MatterNow[],
   now: Date
@@ -242,9 +236,9 @@ async function lookAtOneMatter(
     if (advanced) {
       ctx.commitDrafts([advanced], undefined, expectedOf([advanced]));
     }
-  } catch (e) {
+  } catch (error) {
     ctx.failed.push(m.id);
-    log("run.error", { ...errorOf(e), matter: m.id, step: "matter.sweep" });
+    log("run.error", { ...errorOf(error), matter: m.id, step: "matter.sweep" });
     const backedOff = inspectedDraftOf(
       lookedAt,
       m.policyHash,
@@ -276,21 +270,20 @@ export async function sweepMatters(
   const file = opts.file ?? MATTER_LOG;
   const refOf = opts.refOf ?? (await readPeople()).refOf;
   const d = deletionsNow();
-  const gateById = new Map(
-    readGateMatters(d, refOf, file).map((g) => [g.id, g])
-  );
-  // Open and closing matters, and those closed within the reopen window: never the whole history.
-  const rawMatters = readSweepMatters(now, d, file).map((m) => {
-    const resolved = resolveMatterPeople(m, refOf);
-    return {
-      ...resolved,
-      delivered: gateById.get(m.id)?.delivered,
-    } as GateMatter;
-  });
   const rules = matterRulesNow(now);
   const policyHashFor = (m: MatterNow) =>
     matterPolicyHash(matterSubjectOf(m), rules);
   const prefs = { ...readPreferences(), overrides: matterOverridesNow(now) };
+  const candidates = opts.only
+    ? opts.only.flatMap((id) => {
+        const m = readMatterById(id, d, file);
+        return m ? [m] : [];
+      })
+    : readSweepMatters(now, d, file, prefs.askWithinDays);
+  const rawMatters = readGateMatters(d, refOf, file, {
+    now,
+    storedMatters: candidates,
+  });
   const applied: MatterNow[] = [];
   const failed: string[] = [];
   const inspected = new Set<string>();
@@ -316,14 +309,15 @@ export async function sweepMatters(
       pool.set(id, { ...resolved, delivered: pool.get(id)?.delivered });
     }
     for (const r of res.refused) {
-      if (r.reason === "stale") {
-        const live = readMatterById(r.draft.matterId, d, file);
-        if (live) {
-          pool.set(live.id, {
-            ...resolveMatterPeople(live, refOf),
-            delivered: pool.get(live.id)?.delivered,
-          });
-        }
+      if (r.reason !== "stale") {
+        continue;
+      }
+      const live = readMatterById(r.draft.matterId, d, file);
+      if (live) {
+        pool.set(live.id, {
+          ...resolveMatterPeople(live, refOf),
+          delivered: pool.get(live.id)?.delivered,
+        });
       }
     }
   };

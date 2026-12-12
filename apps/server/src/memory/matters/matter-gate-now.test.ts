@@ -225,7 +225,9 @@ test("missing-marks-file-baselines-now: missing marks file baselines open matter
   s.open(A);
   s.open(B);
   expect(readMatterDeliveries(s.file)).toBeUndefined();
-  const gated = readGateMatters(NO_DELETIONS, undefined, s.file, new Date(NOW));
+  const gated = readGateMatters(NO_DELETIONS, undefined, s.file, {
+    now: new Date(NOW),
+  });
   expect(gated.every((m) => !shouldInterrupt(m, new Date(NOW)))).toBe(true);
   expect(recordInboxDelivered(new Date(NOW), s.file)).toBe(0);
   expect(Object.keys(readMatterDeliveries(s.file) ?? {}).toSorted()).toEqual([

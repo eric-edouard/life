@@ -7,13 +7,13 @@ import {
   readGateMatters,
   shouldInterrupt,
 } from "../../memory/matters/matter-delivery";
+import { isOwedByHim } from "../../memory/matters/matter-due";
 import { isOpenMatter } from "../../memory/matters/matter-events";
 import {
   readMatterById,
   readOpenMatters,
 } from "../../memory/matters/matter-index-reads";
 import type { ObserverReaders } from "../../memory/matters/matter-observer-readers";
-import { isOwedByHim } from "../../memory/matters/matter-steps";
 import { sweepMatters } from "../../memory/matters/matter-sweep";
 
 // The memory CLI's matter looks (`bun life memory look-at`, `sweep-matters`): the sweep run by hand, on his Mac or a
