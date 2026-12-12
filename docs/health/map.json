@@ -397,7 +397,15 @@
         "scripts/gates/night-cursors.test.ts",
         "apps/server/src/memory/pages/page-format*.ts",
         "apps/server/src/memory/pages/situations*.ts",
-        "apps/server/src/memory/pages/status-inputs*.ts"
+        "apps/server/src/memory/pages/status-inputs*.ts",
+        "apps/server/src/core/add-ons.ts",
+        "apps/server/src/host/commands/memory-command.ts",
+        "apps/server/src/host/http/tools/memory-read-tools.ts",
+        "apps/server/src/memory/pages/situation-reads.ts",
+        "apps/server/src/host/matters/observer-readers.ts",
+        "apps/server/src/host/matters/matter-rows.ts",
+        "apps/server/src/host/search/search-worker.ts",
+        "apps/server/src/memory/reads/read-person-page.ts"
       ],
       "owns": ["personas/", "histories/"]
     },
@@ -556,7 +564,9 @@
         "package.json",
         "scripts/gates/check*.ts",
         "scripts/gates/relay-wire.test.ts",
-        "scripts/gates/imports.test.ts"
+        "scripts/gates/imports.test.ts",
+        "tools/relay-rollback.sh",
+        "tools/release-main.sh"
       ],
       "owns": ["the relay's name registry"]
     },
@@ -5815,7 +5825,14 @@
           "apps/claude-plugin/door-wire.ts",
           "apps/server/src/host/http/mcp-tool.ts",
           "apps/server/src/host/connector/event-stream.ts",
-          "apps/server/src/desk/door/door-mcp.ts"
+          "apps/server/src/desk/door/door-mcp.ts",
+          "apps/claude-plugin/hooks/*.ts",
+          "apps/server/src/core/refused.ts",
+          "apps/server/src/core/collection-page.ts",
+          "apps/server/src/memory/reads/instructions-view.ts",
+          "apps/server/src/todo-list/backend.ts",
+          "apps/server/src/todo-list/google.ts",
+          "apps/server/src/todo-list/remctl.ts"
         ],
         "exclude": ["**/*.test.ts"]
       }
@@ -6017,7 +6034,14 @@
           "apps/claude-plugin/door-wire.ts",
           "apps/server/src/host/http/mcp-tool.ts",
           "apps/server/src/host/connector/event-stream.ts",
-          "apps/server/src/desk/door/door-mcp.ts"
+          "apps/server/src/desk/door/door-mcp.ts",
+          "apps/claude-plugin/hooks/*.ts",
+          "apps/server/src/core/refused.ts",
+          "apps/server/src/core/collection-page.ts",
+          "apps/server/src/memory/reads/instructions-view.ts",
+          "apps/server/src/todo-list/backend.ts",
+          "apps/server/src/todo-list/google.ts",
+          "apps/server/src/todo-list/remctl.ts"
         ],
         "exclude": ["**/*.test.ts"]
       }
@@ -6081,7 +6105,14 @@
           "apps/claude-plugin/door-wire.ts",
           "apps/server/src/host/http/mcp-tool.ts",
           "apps/server/src/host/connector/event-stream.ts",
-          "apps/server/src/desk/door/door-mcp.ts"
+          "apps/server/src/desk/door/door-mcp.ts",
+          "apps/claude-plugin/hooks/*.ts",
+          "apps/server/src/core/refused.ts",
+          "apps/server/src/core/collection-page.ts",
+          "apps/server/src/memory/reads/instructions-view.ts",
+          "apps/server/src/todo-list/backend.ts",
+          "apps/server/src/todo-list/google.ts",
+          "apps/server/src/todo-list/remctl.ts"
         ],
         "exclude": ["**/*.test.ts"]
       }
@@ -6194,7 +6225,13 @@
           "apps/server/src/host/http/mcp.ts",
           "apps/server/src/desk/door/desk-door.ts",
           "apps/claude-plugin/door-wire.ts",
-          ".claude/rules/acts-and-sends.md"
+          ".claude/rules/acts-and-sends.md",
+          "apps/server/src/host/http/server.ts",
+          "apps/server/src/host/http/auth.ts",
+          "apps/server/src/host/http/status-reads.ts",
+          "apps/server/src/host/connector/local-key.ts",
+          "package.json",
+          "scripts/gates/check.ts"
         ]
       }
     },
@@ -6362,7 +6399,14 @@
           "apps/claude-plugin/door-wire.ts",
           "apps/server/src/host/http/mcp-tool.ts",
           "apps/server/src/host/connector/event-stream.ts",
-          "apps/server/src/desk/door/door-mcp.ts"
+          "apps/server/src/desk/door/door-mcp.ts",
+          "apps/claude-plugin/hooks/*.ts",
+          "apps/server/src/core/refused.ts",
+          "apps/server/src/core/collection-page.ts",
+          "apps/server/src/memory/reads/instructions-view.ts",
+          "apps/server/src/todo-list/backend.ts",
+          "apps/server/src/todo-list/google.ts",
+          "apps/server/src/todo-list/remctl.ts"
         ],
         "exclude": ["**/*.test.ts"]
       }
@@ -8431,7 +8475,11 @@
           "scripts/gates/wire-fixtures.test.ts",
           "apps/server/src/host/commands/settings-command.ts",
           "apps/server/src/host/settings/*.ts",
-          "apps/server/src/host/processes/supervised.ts"
+          "apps/server/src/host/processes/supervised.ts",
+          "apps/voice-quiet/Tests/QuietCoreTests/HelperTests.swift",
+          "apps/ios/LifeWire/Sources/Wire/*.swift",
+          "apps/server/src/core/settings.ts",
+          "apps/server/src/host/setup/init.ts"
         ]
       }
     },
@@ -8502,7 +8550,11 @@
           "scripts/gates/wire-fixtures.test.ts",
           "apps/server/src/host/commands/settings-command.ts",
           "apps/server/src/host/settings/*.ts",
-          "apps/server/src/host/processes/supervised.ts"
+          "apps/server/src/host/processes/supervised.ts",
+          "apps/voice-quiet/Tests/QuietCoreTests/HelperTests.swift",
+          "apps/ios/LifeWire/Sources/Wire/*.swift",
+          "apps/server/src/core/settings.ts",
+          "apps/server/src/host/setup/init.ts"
         ]
       }
     },
@@ -8558,7 +8610,11 @@
           "scripts/gates/wire-fixtures.test.ts",
           "apps/server/src/host/commands/settings-command.ts",
           "apps/server/src/host/settings/*.ts",
-          "apps/server/src/host/processes/supervised.ts"
+          "apps/server/src/host/processes/supervised.ts",
+          "apps/voice-quiet/Tests/QuietCoreTests/HelperTests.swift",
+          "apps/ios/LifeWire/Sources/Wire/*.swift",
+          "apps/server/src/core/settings.ts",
+          "apps/server/src/host/setup/init.ts"
         ]
       }
     },
@@ -8716,7 +8772,11 @@
           "scripts/gates/wire-fixtures.test.ts",
           "apps/server/src/host/commands/settings-command.ts",
           "apps/server/src/host/settings/*.ts",
-          "apps/server/src/host/processes/supervised.ts"
+          "apps/server/src/host/processes/supervised.ts",
+          "apps/voice-quiet/Tests/QuietCoreTests/HelperTests.swift",
+          "apps/ios/LifeWire/Sources/Wire/*.swift",
+          "apps/server/src/core/settings.ts",
+          "apps/server/src/host/setup/init.ts"
         ]
       }
     },
