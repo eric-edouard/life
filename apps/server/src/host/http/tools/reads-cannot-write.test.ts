@@ -32,20 +32,23 @@ const HASH_LENGTH = 32;
 /** An input for each read whose input `{}` does not parse: the run the gate makes. */
 const EXAMPLES = new Map<string, Record<string, unknown>>([
   ["fetch", { id: "obs_000000000001" }],
-  ["read_area_page", { name: "Health" }],
+  ["read_area_page_by_area_or_project", { name: "Health" }],
   ["read_day", { date: "2026-12-01" }],
   ["read_matter", { id: "mtr_madeup" }],
-  ["read_new_events", { event: "decision.answered" }],
+  ["read_events_since_cursor", { event: "decision.answered" }],
   ["read_observation", { id: "obs_000000000001" }],
   ["read_payments", { from: "2026-11-01" }],
-  ["read_person_pictures", { ids: ["0".repeat(HASH_LENGTH)] }],
+  ["read_people_and_organization_pictures", { ids: ["0".repeat(HASH_LENGTH)] }],
   ["search", { query: "dinner" }],
 ]);
 
 /** Messaging reads run through their own made-up sources (`callTool`); the chat page opened with its lease. */
 const MESSAGING = new Map<string, Record<string, unknown>>([
   ...Object.entries(ARGS),
-  ["read_chat_page", { chat: chatRefOf("whatsapp", BEN), watch: true }],
+  [
+    "read_messaging_chat_page",
+    { chat: chatRefOf("whatsapp", BEN), watch: true },
+  ],
 ]);
 
 /** One file as its size, mtime and digest. */
@@ -148,7 +151,7 @@ describe("reads cannot write", () => {
 
   it("reads-cannot-write rejects a read that writes outside its effects", () => {
     const leases = join(LIFE_STATE_DIR, "chat-leases.json");
-    // `read_chat_page` with its `effects` emptied: its lease is a stray change.
+    // `read_messaging_chat_page` with its `effects` emptied: its lease is a stray change.
     expect(
       strayChangesOf(new Map(), new Map([[leases, "2"]]), DERIVED)
     ).toStrictEqual([leases]);

@@ -1,8 +1,8 @@
 import { describe, expect, it, test } from "bun:test";
 import { join } from "node:path";
+import { SCHEMA } from "@life/server/src/agent-service-reads/agent-service-schema";
 import { repoFiles } from "@life/server/src/core/git";
 import { LIFE_CODE_DIR } from "@life/server/src/core/paths";
-import { SCHEMA } from "@life/server/src/desk-reads/desk-schema";
 import {
   codeNameOf,
   importedFileOf,
@@ -277,8 +277,8 @@ test("voice-zones-routes-thin: declared production voice zones form an acyclic o
   );
 });
 
-// 8 Dec 2026 audit: every read of the desk's store lives in its zone, `desk-reads/`, beside the schema it depends on; host,
-// events and scripts call its readers. Every write is the store's (`desk/store/`, through `writing`); the one other is the
+// 8 Dec 2026 audit: every read of the desk's store lives in its zone, `agent-service-reads/`, beside the schema it depends on; host,
+// events and scripts call its readers. Every write is the store's (`agent-service/store/`, through `writing`); the one other is the
 // restore's staged copy (`rehomeRestoredDeskNotes`), never the live store. Only a store step or the schema changes a table.
 const DESK_TABLES = [
   ...SCHEMA.matchAll(/create table if not exists (?<table>\w+) \(/giu),
@@ -300,15 +300,17 @@ const DESK_DDL = new RegExp(
 );
 const DESK_DB_WRITE = /\bdb\.(?:run|exec)\(/u;
 const QUERY_ONLY = "query_only";
-const QUERY_ONLY_FILE = "apps/server/src/desk/store/desk-writes.ts";
+const QUERY_ONLY_FILE =
+  "apps/server/src/agent-service/store/agent-service-writes.ts";
 const DESK_STORE_OR_SUPPORT =
-  /^apps\/server\/src\/desk\/(?:store|test-support)\//u;
-const DESK_READ_ZONE = /^apps\/server\/src\/(?:desk|desk-reads)\//u;
+  /^apps\/server\/src\/agent-service\/(?:store|test-support)\//u;
+const DESK_READ_ZONE =
+  /^apps\/server\/src\/(?:agent-service|agent-service-reads)\//u;
 const DESK_DDL_FILES = new Set([
-  "apps/server/src/desk-reads/desk-schema.ts",
-  "apps/server/src/desk/store/store-step.ts",
+  "apps/server/src/agent-service-reads/agent-service-schema.ts",
+  "apps/server/src/agent-service/store/store-step.ts",
 ]);
-const RESTORE_COPY = "apps/server/src/desk-reads/store-copies.ts";
+const RESTORE_COPY = "apps/server/src/agent-service-reads/store-copies.ts";
 const RESTORE_WRITER =
   /export function rehomeRestoredDeskNotes\([\s\S]*?\n\}\n/u;
 
@@ -316,14 +318,15 @@ const literalsOf = (text: string): string[] => text.match(STRING_LITERAL) ?? [];
 const hasLiteral = (text: string, sql: RegExp): boolean =>
   literalsOf(text).some((s: string): boolean => sql.test(s));
 
-/** Whether file `f` writes the desk store where it may not: outside `desk/store/`, the restore's one writer aside. */
+/** Whether file `f` writes the desk store where it may not: outside `agent-service/store/`, the restore's one writer aside. */
 const isStrayWrite = (f: string, text: string): boolean =>
   !DESK_STORE_OR_SUPPORT.test(f) &&
   (hasLiteral(
     f === RESTORE_COPY ? text.replace(RESTORE_WRITER, "") : text,
     DESK_WRITE_SQL
   ) ||
-    (f.startsWith("apps/server/src/desk/") && DESK_DB_WRITE.test(text)));
+    (f.startsWith("apps/server/src/agent-service/") &&
+      DESK_DB_WRITE.test(text)));
 
 /** What file `f` holds that breaks the desk store's ownership: a write, DDL, `query_only` or a read where it may not. */
 const deskSqlBreaksOf = (f: string, text: string): string[] =>
@@ -352,16 +355,16 @@ const codeNow = async (): Promise<[string, string][]> =>
 const FIXTURES: [string, string][] = [
   ["apps/server/src/host/x.ts", 'db.run("update agent set status = ?")'],
   [
-    "apps/server/src/desk/x.ts",
+    "apps/server/src/agent-service/x.ts",
     'db.prepare("insert into turn (id) values (?)").run(1)',
   ],
   ["scripts/x.ts", 'db.query("delete from event where 1 returning id").all()'],
   [
-    "apps/server/src/desk/wakes/x.ts",
+    "apps/server/src/agent-service/wakes/x.ts",
     'db.run("alter table agent add column x text")',
   ],
   [
-    "apps/server/src/desk/store/turn-writes.ts",
+    "apps/server/src/agent-service/store/turn-writes.ts",
     'db.run("create index if not exists turn_by_agent on turn (agent_id, id)")',
   ],
   ["apps/server/src/host/x.ts", 'db.run("pragma query_only = 0")'],
@@ -370,12 +373,18 @@ const FIXTURES: [string, string][] = [
     RESTORE_COPY,
     'export function other() { db.run("update assignment set said = 1"); }',
   ],
-  ["apps/server/src/desk-reads/x.ts", 'db.query("select id from agent").all()'],
-  ["apps/server/src/desk/store/x.ts", 'db.run("update agent set status = ?")'],
+  [
+    "apps/server/src/agent-service-reads/x.ts",
+    'db.query("select id from agent").all()',
+  ],
+  [
+    "apps/server/src/agent-service/store/x.ts",
+    'db.run("update agent set status = ?")',
+  ],
 ];
 
 // The store's writers are transitions named by what happens (`claimTurn`, `closeOpenAssignment`), never a row operation.
-const DESK_STORE_DIR = "apps/server/src/desk/store/";
+const DESK_STORE_DIR = "apps/server/src/agent-service/store/";
 const ROW_EXPORT = /export (?:async )?(?:const|function) (?<name>\w+Rows?)\b/gu;
 const rowWritersOf = (files: [string, string][]): string[] =>
   files.flatMap(([f, text]: [string, string]): string[] =>
@@ -385,7 +394,7 @@ const rowWritersOf = (files: [string, string][]): string[] =>
   );
 
 describe("the desk store's SQL", () => {
-  it("case desk-store-sql-ownership: desk SQL outside its zones is refused: a write outside desk/store/, DDL outside a step, query_only outside desk-writes.ts, a read outside desk/ and desk-reads/", async () => {
+  it("case desk-store-sql-ownership: desk SQL outside its zones is refused: a write outside agent-service/store/, DDL outside a step, query_only outside agent-service-writes.ts, a read outside agent-service/ and agent-service-reads/", async () => {
     expect([
       DESK_TABLES.includes("thread_entry"),
       DESK_TABLES.includes("t"),
@@ -397,12 +406,12 @@ describe("the desk store's SQL", () => {
     ).toStrictEqual([
       "apps/server/src/host/x.ts: write",
       "apps/server/src/host/x.ts: read",
-      "apps/server/src/desk/x.ts: write",
+      "apps/server/src/agent-service/x.ts: write",
       "scripts/x.ts: write",
       "scripts/x.ts: read",
-      "apps/server/src/desk/wakes/x.ts: write",
-      "apps/server/src/desk/wakes/x.ts: ddl",
-      "apps/server/src/desk/store/turn-writes.ts: ddl",
+      "apps/server/src/agent-service/wakes/x.ts: write",
+      "apps/server/src/agent-service/wakes/x.ts: ddl",
+      "apps/server/src/agent-service/store/turn-writes.ts: ddl",
       "apps/server/src/host/x.ts: query_only",
       "apps/server/src/host/x.ts: read",
       `${RESTORE_COPY}: write`,

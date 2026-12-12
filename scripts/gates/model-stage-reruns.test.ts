@@ -166,7 +166,7 @@ const MODEL_STAGES: readonly Stage[] = [
 const UNPROVEN = ["appointments", "histories"];
 
 const SERVER = join(LIFE_CODE_DIR, "apps/server/src");
-const OUTSIDE = ["memory/matters/", "memory/decisions/"];
+const OUTSIDE = ["memory/matters/", "memory/owner-requests/"];
 const STARTS_A_RUN = /\bawait begin\(/;
 
 /** The production files of memory/ and personal/ that start a model run, as `apps/server/src`-relative paths. */

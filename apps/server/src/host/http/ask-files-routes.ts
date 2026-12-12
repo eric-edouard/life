@@ -1,26 +1,26 @@
 import { Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
+import { readAgentServiceStore } from "../../agent-service-reads/agent-service-read";
 import {
   liveAskFileOf,
   MAX_ASK_FILE_BYTES,
   storeAskFile,
-} from "../../desk-reads/ask-files";
-import { readDesk } from "../../desk-reads/desk-read";
+} from "../../agent-service-reads/ask-files";
 import { MAX_FILES } from "../../memory/asks/draft";
 import { deletionsNow } from "../../memory/corrections/corrections";
+import { readVerifiedFile } from "../../memory/owner-requests/draft-send-parts";
 import {
   isHiddenByDeletion,
   readAll,
-} from "../../memory/decisions/agent-question-state";
-import { readVerifiedFile } from "../../memory/decisions/draft-send-parts";
+} from "../../memory/owner-requests/submitted-request-state";
 import { SubmittedRequestId } from "../../memory/refs/ref-kinds";
-import { isGoneOf } from "../cards/life-thread";
 import { text } from "../connector/connector-http";
+import { isGoneOf } from "../owner-requests/life-thread";
 import type { Admitted } from "./auth";
 
 // Ask Life's files on the connector (his ask of 5 Dec 2026), his app's token only, never a paired agent's: `POST /files`
 // keeps the body's bytes (up to 25 MiB, its own cap before Life's 256 KiB one) and answers `{id, size}`, which his
-// next `ask_main_session` names in `files`; `GET /files/<id>` gives back the bytes of a file an entry of his thread
+// next `ask_life` names in `files`; `GET /files/<id>` gives back the bytes of a file an entry of his thread
 // still shows, as a download; `GET /files/<card>/<n>` the bytes of a card's draft's file `n` (his ask of 8 Dec 2026),
 // only as stamped when asked and while his deletion hides neither the card nor its step. With `/chat-files`
 // (`chat-files-routes.ts`), the only routes beside `/mcp` that take his token (.claude/rules/acts-and-sends.md, "Life
@@ -49,7 +49,7 @@ export function askFileRoutes() {
       const id = c.req.param("id");
       const gone = deletionsNow().refs;
       const read = ID.test(id)
-        ? readDesk(
+        ? readAgentServiceStore(
             (db) => liveAskFileOf(db, id, (e) => isGoneOf(gone, e)),
             undefined
           )

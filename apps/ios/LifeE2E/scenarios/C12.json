@@ -6,7 +6,7 @@
   "steps": [
     {
       "reads": {
-        "read_thread": "e2e/opening/person.json"
+        "read_life_conversation": "e2e/opening/person.json"
       }
     }
   ],
@@ -16,7 +16,7 @@
       "options": [
         "who"
       ],
-      "then": "wire/life/answer_decision_sent.json"
+      "then": "wire/life/answer_request_for_owner_sent.json"
     }
   ],
   "items": [

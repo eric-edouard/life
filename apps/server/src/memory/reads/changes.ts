@@ -540,7 +540,7 @@ export async function changeFeed(f: ChangeFilter = {}) {
 
 /**
  * One observation with everything that says how far to trust it: the observation and its lifecycle, the source (channel,
- * ref, time, speaker, quote), the unit to read it in (`fetch`, `read_chats`), who it is about as filed and as resolved now
+ * ref, time, speaker, quote), the unit to read it in (`fetch`, `read_chat_history`), who it is about as filed and as resolved now
  * (inferred people marked, with their confidence), the owner's corrections, supersessions, the pages that cite it and
  * whether the index still holds it. Every version of the observation in the ledger is listed.
  */
@@ -599,7 +599,14 @@ export async function readObservation(id: string) {
       ? [
           { id: unit.id, tool: "fetch" },
           ...(chat
-            ? [{ chat: unit.key, from: o.date, to: o.date, tool: "read_chats" }]
+            ? [
+                {
+                  chat: unit.key,
+                  from: o.date,
+                  to: o.date,
+                  tool: "read_chat_history",
+                },
+              ]
             : []),
         ]
       : [],

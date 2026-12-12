@@ -8,9 +8,9 @@ import type { Contact } from "../../sources/shared/normalize";
 import { about, inputs } from "../../test-data/decisions-test-inputs";
 import { said } from "../../test-data/record-fixtures";
 import { readCorrections } from "../corrections/corrections";
-import { answerRequestForOwner } from "../decisions/answer-decision";
-import type { InboxRequestForOwner } from "../decisions/decisions";
-import { requestsForOwnerOf } from "../decisions/decisions";
+import { answerRequestForOwner } from "../owner-requests/answer-owner-request";
+import type { InboxRequestForOwner } from "../owner-requests/owner-request-model";
+import { requestsForOwnerOf } from "../owner-requests/owner-request-model";
 import { openingPartOf } from "../reads/opening-part";
 import { CORRECTIONS } from "../store/memory-paths";
 import {
@@ -151,14 +151,14 @@ beforeEach(() => {
 });
 afterEach(() => rmSync(CORRECTIONS, { force: true }));
 
-test("Yes adds the link through his directory's door, only on his own answer_decision; No is kept, so the pair is never asked again", async () => {
+test("Yes adds the link through his directory's door, only on his own answer_request_for_owner; No is kept, so the pair is never asked again", async () => {
   await expect(
     answerRequestForOwner(
       asked,
       { cardVersion: asked.cardVersion, options: ["yes"] },
       "session"
     )
-  ).rejects.toThrow("only through his own answer_decision");
+  ).rejects.toThrow("only through his own answer_request_for_owner");
   const added: string[][] = [];
   await answerRequestForOwner(
     asked,

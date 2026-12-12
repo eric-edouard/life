@@ -15,8 +15,8 @@ import {
   readReplyPath,
 } from "../memory/store/memory-paths";
 import type { Appointment } from "../records/appointment";
+import type { ModelAnalysisResult } from "../records/model-analysis-result";
 import { Observation } from "../records/observation";
-import type { ModelAnalysisResult } from "../records/read-reply";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as sourceCalendar from "../sources/calendar/google-calendar-events";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions

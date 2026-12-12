@@ -1,10 +1,10 @@
-import { readDesk } from "../../desk-reads/desk-read";
+import { readAgentServiceStore } from "../../agent-service-reads/agent-service-read";
 import type {
   MatterWorkLease,
   MatterWorkRow,
-} from "../../desk-reads/move-read";
-import { matterWorkOf } from "../../desk-reads/move-read";
-import { toldOnMatterOf } from "../../desk-reads/thread-reads";
+} from "../../agent-service-reads/move-read";
+import { matterWorkOf } from "../../agent-service-reads/move-read";
+import { toldOnMatterOf } from "../../agent-service-reads/thread-reads";
 import { instructionsFor, modeOf } from "../../memory/ledger/instructions";
 import { matterSubjectOf } from "../../memory/matters/matter-filter";
 import { readMatterById } from "../../memory/matters/matter-index-reads";
@@ -22,11 +22,14 @@ import { sourcesOfMatter } from "../../records/matter-event";
  */
 export function readMatterTalk(id: string) {
   const now = readMatterById(id);
-  const read = readDesk(
+  const read = readAgentServiceStore(
     (db) => toldOnMatterOf(db, id),
     [] as ReturnType<typeof toldOnMatterOf>
   );
-  const work = readDesk((db) => workOf(matterWorkOf(db, id)), IDLE);
+  const work = readAgentServiceStore(
+    (db) => workOf(matterWorkOf(db, id)),
+    IDLE
+  );
   const sources = now ? sourcesOfMatter(now) : [];
   return {
     ...(now &&

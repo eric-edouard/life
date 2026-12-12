@@ -15,6 +15,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { basename, join, relative } from "node:path";
+import { notesOutsideOf } from "../../agent-service-reads/agent-service-read";
 import { CHAT_FILES } from "../../core/chat-file-token";
 import { clock } from "../../core/clock";
 import { sha256Of } from "../../core/hash";
@@ -36,7 +37,6 @@ import { slashed } from "../../core/platform";
 import { execOk } from "../../core/proc";
 import { SECRET_DIRS, SECRETS } from "../../core/secret";
 import { copyDb, openReadOnly } from "../../core/sqlite";
-import { notesOutsideOf } from "../../desk-reads/desk-read";
 import { DERIVED_STORES } from "../../memory/store/derived-stores";
 import { LOCK, locked } from "../../memory/store/memory-lock";
 import { ARCHIVED } from "../../memory/units/sources";

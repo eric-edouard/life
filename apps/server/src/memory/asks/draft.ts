@@ -25,7 +25,7 @@ const SHA256 = /^[0-9a-f]{64}$/;
  * The exact message he approves, shown in full on his card (`resolveDraft`). Chat: `to`, then `text` (or `bubbles`),
  * `files`, or a `reaction` (an emoji on `onMessage`, nothing else); `onMessage` alone is a reply; each `mentions` name
  * is an `@name` of the first bubble, in its order; `forwards` and `replacesMessage` are his typed card's alone
- * (`decision-request.ts`). Mail only: `from`, `subject`, `cc` (`to` then holds addresses).
+ * (`request-submission.ts`). Mail only: `from`, `subject`, `cc` (`to` then holds addresses).
  */
 export const MessageDraft = z
   .object({
@@ -54,20 +54,20 @@ export const MessageDraft = z
         z
           .object({
             name: oneLine(80),
-            /** A message's sender in the chat, as `read_chats` gives it. */
+            /** A message's sender in the chat, as `read_chat_history` gives it. */
             sender: oneLine(200),
           })
           .strict()
       )
       .max(10)
       .optional(),
-    /** A message of the chat, by its id in `read_chats`: replied to, or reacted to. */
+    /** A message of the chat, by its id in `read_chat_history`: replied to, or reacted to. */
     onMessage: oneLine(300).optional(),
     /** One emoji (a joined one counts as one): Life sends only it. A refine, not a pattern: a tool's JSON schema can't carry the `v` flag. */
     reaction: z.string().refine(isOneEmoji, "one emoji").optional(),
     /** An edit: the id of one of his own sent messages of the chat whose text `text` replaces. Not the card's `edits` (quick changes). */
     replacesMessage: oneLine(300).optional(),
-    /** The `styleDigest` of the communication style it is written in, as `read_chats` (a chat) or `read_people_and_organizations` (a mail's first `to`) gives it: an agent's draft must name the current one (`draftStyleRefusalOf`); his typed card has none. */
+    /** The `styleDigest` of the communication style it is written in, as `read_chat_history` (a chat) or `read_people_and_organizations` (a mail's first `to`) gives it: an agent's draft must name the current one (`draftStyleRefusalOf`); his typed card has none. */
     styleDigest: z.string().min(1).max(40).optional(),
     subject: oneLine(200).optional(),
     text: z.string().min(1).max(4000).optional(),

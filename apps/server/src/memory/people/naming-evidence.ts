@@ -1,4 +1,4 @@
-import { NamedVoice } from "../../records/read-reply";
+import { NamedVoice } from "../../records/model-analysis-result";
 import type { SourceEvent } from "../../records/source";
 import { WEB } from "../../sources/shared/contract";
 import type {

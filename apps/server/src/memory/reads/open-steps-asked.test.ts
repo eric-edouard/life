@@ -1,12 +1,12 @@
 import { expect, test } from "bun:test";
 import type { Observation } from "../../records/observation";
 import { holdOn, inputs } from "../../test-data/decisions-test-inputs";
-import { requestsForOwnerOf } from "../decisions/decisions";
 import { OWNER } from "../identity/read-truth";
 import { OWED_BY_HIM } from "../matters/matter-due";
 import type { MatterRecords } from "../matters/matter-steps";
 import { matterReadingsOf, ownerStepsOf } from "../matters/matter-steps";
 import { inheritEndings, succeedsOf } from "../observations/re-read-succession";
+import { requestsForOwnerOf } from "../owner-requests/owner-request-model";
 import { HOW_ASKED } from "./opening-part";
 
 // The rule (his words of 27 and 28 Nov 2026): an open step of his stays asked until there is evidence it ended, or his

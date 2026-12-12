@@ -23,8 +23,8 @@ class ThreadModelTest {
 
     @After fun stop() = life.close()
 
-    /** The answer keys `answer_decision` was sent with, in order. */
-    private fun answerKeys() = life.bodies.indices.filter { "\"answer_decision\"" in life.bodies[it] }
+    /** The answer keys `answer_request_for_owner` was sent with, in order. */
+    private fun answerKeys() = life.bodies.indices.filter { "\"answer_request_for_owner\"" in life.bodies[it] }
         .map { life.meta(it)["life/answerKey"]!!.jsonPrimitive.content }
 
     @Test fun aRetryAfterTheScreenWasMadeAgainIsTheSameTap() {
@@ -32,7 +32,7 @@ class ThreadModelTest {
         runBlocking { ThreadModel(api, store, this).answer("dec_000000000001", "send") }
         // The activity is made again (a rotation, a restart): a new model, the keys kept where they were.
         life.mcp = null
-        life.answer = { tool -> fixture(if (tool == "answer_decision") "answer_decision_sent.json" else "read_thread.json") }
+        life.answer = { tool -> fixture(if (tool == "answer_request_for_owner") "answer_request_for_owner_sent.json" else "read_life_conversation.json") }
         runBlocking { ThreadModel(api, store, this).answer("dec_000000000001", "send") }
         val (first, retry) = answerKeys()
         assertEquals(first, retry)
@@ -44,14 +44,14 @@ class ThreadModelTest {
         lateinit var model: ThreadModel
         runBlocking {
             model = ThreadModel(api, store, this)
-            life.answer = { fixture("read_thread_draft.json") }
+            life.answer = { fixture("read_life_conversation_draft.json") }
             model.refresh()
             assertNotNull(model.page)
             // He pairs again while the old pairing's answer is on its way, and Life says it was not sent.
             val new = life.pair()
             life.answer = { tool ->
-                if (tool == "answer_decision") store.save(new)
-                fixture(if (tool == "answer_decision") "answer_decision_not_sent.json" else "read_thread_draft.json")
+                if (tool == "answer_request_for_owner") store.save(new)
+                fixture(if (tool == "answer_request_for_owner") "answer_request_for_owner_not_sent.json" else "read_life_conversation_draft.json")
             }
             model.answer("dec_000000000001", "send")
         }
@@ -62,7 +62,7 @@ class ThreadModelTest {
         val newer = life.pair()
         life.answer = { tool ->
             store.save(newer)
-            fixture("read_thread_draft.json")
+            fixture("read_life_conversation_draft.json")
         }
         runBlocking { model.refresh() }
         assertNull(model.page)

@@ -1,8 +1,8 @@
-// The two lists of what writes as him, mirrored by the send guard (`desk/runtimes/send-guard.ts`), which is bundled alone: no imports.
+// The two lists of what writes as him, mirrored by the send guard (`agent-service/runtimes/send-guard.ts`), which is bundled alone: no imports.
 
 /**
  * The commands that write as him, by the verbs that do (`true`: the command itself): refused under the desk
- * (`LIFE_DESK_AGENT`, set on every desk agent's tools), as their twin in the send guard (`desk/runtimes/send-guard.ts`)
+ * (`LIFE_DESK_AGENT`, set on every desk agent's tools), as their twin in the send guard (`agent-service/runtimes/send-guard.ts`)
  * refuses them in an agent's shell (`send-guard.test.ts` checks each). Life's own agents never write as him.
  */
 export const OWNER_WRITES: Record<string, true | readonly string[]> = {
@@ -37,10 +37,10 @@ export const OWNER_WRITES: Record<string, true | readonly string[]> = {
  */
 export const CONNECTOR_WRITES = [
   "act_in_chat",
-  "answer_decision",
-  "ask_main_session",
-  "change_appointment",
-  "change_chat_marks",
+  "answer_request_for_owner",
+  "ask_life",
+  "remove_or_restore_life_appointment",
+  "change_local_chat_state",
   "change_design",
   "change_directory_entry",
   "change_registered_agent",
@@ -48,9 +48,9 @@ export const CONNECTOR_WRITES = [
   "change_todo_item",
   "correct_memory",
   "delete_from_memory",
-  "open_mac_step",
-  "record_instruction",
-  "request_decision",
+  "open_mac_setup_step",
+  "apply_owner_instruction",
+  "submit_request_for_owner",
   "revoke_paired_app",
-  "tell_life",
+  "save_owner_words_to_memory",
 ];

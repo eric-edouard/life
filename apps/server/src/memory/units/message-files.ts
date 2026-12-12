@@ -7,7 +7,7 @@ import type { Engine } from "../../core/engine";
 import { digest } from "../../core/hash";
 import { log } from "../../core/log";
 import { exec } from "../../core/proc";
-import { isOnline } from "../../models/llm";
+import { isModelProviderReachable } from "../../models/llm";
 import { isPromptFamily } from "../../models/prompt-parts";
 import type { FileEntry } from "../../records/file-entry";
 import type { SourceEvent, SourceFile } from "../../records/source";
@@ -513,7 +513,7 @@ export async function describeFilesOnArrival(events: SourceEvent[]) {
     readFileView(),
     triedOnArrival
   );
-  const online = due.length > 0 && (await isOnline());
+  const online = due.length > 0 && (await isModelProviderReachable());
   // Offline, only what code reads on this Mac: a photo waits for its model, a Gmail file for the network.
   const read = online
     ? due

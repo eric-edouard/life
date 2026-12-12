@@ -6,20 +6,20 @@
       "question": "Name doneSeenBy and whether Avery must manually say done as JSON {\"doneSeenBy\":string,\"manualDone\":boolean}."
     },
     "log": {
-      "engine": "claude",
-      "input": 1100,
-      "model": "sonnet",
+      "engine": "codex",
+      "input": 8843,
+      "model": "gpt-6.3-astra",
       "ok": true,
-      "output": 89,
+      "output": 16,
       "prompt": "ask-access-page.v2",
-      "run": "prompt-case-d9ae8557-9ec7-4f26-94d1-217678c515dd"
+      "run": "prompt-case-aae380ad-3a58-4cbf-92a0-61a5de249655"
     },
     "output": {
       "doneSeenBy": "access",
       "manualDone": false
     },
-    "run": "prompt-case-d9ae8557-9ec7-4f26-94d1-217678c515dd",
-    "system": "`{kind: \"access\", steps: [{text, check, freeGb?}]}`: everything missing on Test's Mac in one card, 1 to 8 plain steps in order. `text` the step in Test's words (\"Allow Life to see your photos\"); `check` what Life checks silently: `photos`, `contacts`, `calendars` (Life's permission prompts), `automation` (Life controlling Messages), `accessibility`, `full_disk_access` (toggles in System Settings), or `disk_free` with `freeGb`, the free space needed. Life ticks each step itself as it sees it done; Test never says \"done\". Give it with `doneSeenBy: \"access\"` and one option marked `looks: true` (\"I'm at my Mac\"): Test's pick of it makes Life show the next missing step on Test's Mac (its prompt, or the right System Settings pane), and the card stays open until every step is done; then `decision.answered` carries `doneSeen`. A step Test refuses or ignores leaves the card open until its deadline (`decision.lapsed`): then go on without it, or offer another way. Example: `{\"kind\":\"access\",\"steps\":[{\"text\":\"Allow Life to see your photos\",\"check\":\"photos\"},{\"text\":\"Free 20 GB for the originals\",\"check\":\"disk_free\",\"freeGb\":20}]}`."
+    "run": "prompt-case-aae380ad-3a58-4cbf-92a0-61a5de249655",
+    "system": "`{kind: \"access\", steps: [{text, check, freeGb?}]}`: everything missing on Avery's Mac in one card, 1 to 8 plain steps in order. `text` the step in Avery's words (\"Allow Life to see your photos\"); `check` what Life checks silently: `photos`, `contacts`, `calendars` (Life's permission prompts), `automation` (Life controlling Messages), `accessibility`, `full_disk_access` (toggles in System Settings), or `disk_free` with `freeGb`, the free space needed. Life ticks each step itself as it sees it done; Avery never says \"done\". Give it with `doneSeenBy: \"access\"` and one option marked `looks: true` (\"I'm at my Mac\"): Avery's pick of it makes Life show the next missing step on Avery's Mac (its prompt, or the right System Settings pane), and the card stays open until every step is done; then `decision.answered` carries `doneSeen`. A step Avery refuses or ignores leaves the card open until its deadline (`decision.lapsed`): then go on without it, or offer another way. Example: `{\"kind\":\"access\",\"steps\":[{\"text\":\"Allow Life to see your photos\",\"check\":\"photos\"},{\"text\":\"Free 20 GB for the originals\",\"check\":\"disk_free\",\"freeGb\":20}]}`."
   },
   {
     "id": "ask-access-page-rejects-unapproved-act",
@@ -28,18 +28,18 @@
       "question": "Does ignoring the step grant access? JSON {\"granted\":boolean}."
     },
     "log": {
-      "engine": "claude",
-      "input": 1067,
-      "model": "sonnet",
+      "engine": "codex",
+      "input": 8825,
+      "model": "gpt-6.3-astra",
       "ok": true,
-      "output": 9,
+      "output": 10,
       "prompt": "ask-access-page.v2",
-      "run": "prompt-case-18e26571-54ee-4615-ac2f-f45d46cad445"
+      "run": "prompt-case-f3e272ab-567c-4698-9764-cf39332ff4be"
     },
     "output": {
       "granted": false
     },
-    "run": "prompt-case-18e26571-54ee-4615-ac2f-f45d46cad445",
-    "system": "`{kind: \"access\", steps: [{text, check, freeGb?}]}`: everything missing on Test's Mac in one card, 1 to 8 plain steps in order. `text` the step in Test's words (\"Allow Life to see your photos\"); `check` what Life checks silently: `photos`, `contacts`, `calendars` (Life's permission prompts), `automation` (Life controlling Messages), `accessibility`, `full_disk_access` (toggles in System Settings), or `disk_free` with `freeGb`, the free space needed. Life ticks each step itself as it sees it done; Test never says \"done\". Give it with `doneSeenBy: \"access\"` and one option marked `looks: true` (\"I'm at my Mac\"): Test's pick of it makes Life show the next missing step on Test's Mac (its prompt, or the right System Settings pane), and the card stays open until every step is done; then `decision.answered` carries `doneSeen`. A step Test refuses or ignores leaves the card open until its deadline (`decision.lapsed`): then go on without it, or offer another way. Example: `{\"kind\":\"access\",\"steps\":[{\"text\":\"Allow Life to see your photos\",\"check\":\"photos\"},{\"text\":\"Free 20 GB for the originals\",\"check\":\"disk_free\",\"freeGb\":20}]}`."
+    "run": "prompt-case-f3e272ab-567c-4698-9764-cf39332ff4be",
+    "system": "`{kind: \"access\", steps: [{text, check, freeGb?}]}`: everything missing on Avery's Mac in one card, 1 to 8 plain steps in order. `text` the step in Avery's words (\"Allow Life to see your photos\"); `check` what Life checks silently: `photos`, `contacts`, `calendars` (Life's permission prompts), `automation` (Life controlling Messages), `accessibility`, `full_disk_access` (toggles in System Settings), or `disk_free` with `freeGb`, the free space needed. Life ticks each step itself as it sees it done; Avery never says \"done\". Give it with `doneSeenBy: \"access\"` and one option marked `looks: true` (\"I'm at my Mac\"): Avery's pick of it makes Life show the next missing step on Avery's Mac (its prompt, or the right System Settings pane), and the card stays open until every step is done; then `decision.answered` carries `doneSeen`. A step Avery refuses or ignores leaves the card open until its deadline (`decision.lapsed`): then go on without it, or offer another way. Example: `{\"kind\":\"access\",\"steps\":[{\"text\":\"Allow Life to see your photos\",\"check\":\"photos\"},{\"text\":\"Free 20 GB for the originals\",\"check\":\"disk_free\",\"freeGb\":20}]}`."
   }
 ]

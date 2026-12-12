@@ -1,12 +1,15 @@
 import type { z } from "zod";
+import type { ActTurn } from "../../agent-service-reads/agent-reads";
+import {
+  actTurnsOf,
+  agentChangesOf,
+} from "../../agent-service-reads/agent-reads";
+import { readAgentServiceStore } from "../../agent-service-reads/agent-service-read";
 import { AgentAct } from "../../core/agent-acts";
 import { MIN } from "../../core/clock";
 import { readLinesReverse } from "../../core/file-lines";
 import { parseJsonlLine } from "../../core/jsonl";
 import { AGENT_ACTS } from "../../core/paths";
-import type { ActTurn } from "../../desk-reads/agent-reads";
-import { actTurnsOf, agentChangesOf } from "../../desk-reads/agent-reads";
-import { readDesk } from "../../desk-reads/desk-read";
 import { readAppointments } from "../../memory/appointments/appointments";
 import { bubblesOf, shownRecipientOf } from "../../memory/asks/draft";
 import {
@@ -16,13 +19,13 @@ import {
 } from "../../memory/corrections/corrections";
 import type { Deletions } from "../../memory/corrections/deletions";
 import { isCut, isGone } from "../../memory/corrections/deletions";
-import { readCardActs } from "../../memory/decisions/card-acts";
-import type { CardActRow } from "../../memory/decisions/decision-store";
 import { readAnsweredCorrectionsPage } from "../../memory/index/answered-checks";
 import {
   INSTRUCTIONS,
   OwnerInstruction,
 } from "../../memory/ledger/instructions";
+import { readCardActs } from "../../memory/owner-requests/owner-request-actions";
+import type { CardActRow } from "../../memory/owner-requests/owner-request-store";
 import {
   APPOINTMENT_EVENTS,
   CORRECTIONS,
@@ -195,7 +198,10 @@ function withAgentChangeOutcomes(
   if (asks.length === 0) {
     return acts;
   }
-  const read = readDesk((db) => agentChangesOf(db, asks), new Map());
+  const read = readAgentServiceStore(
+    (db) => agentChangesOf(db, asks),
+    new Map()
+  );
   const desk = read.state === "ok" ? read.value : new Map();
   return acts.map((a) => {
     const change = pendingChanges.get(a);
@@ -271,7 +277,7 @@ function* agentActsGen(
       if (batch.length === 0) {
         return;
       }
-      const read = readDesk(
+      const read = readAgentServiceStore(
         (db) => actTurnsOf(db, batch),
         [] as (ActTurn | null)[]
       );

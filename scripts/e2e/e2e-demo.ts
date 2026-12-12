@@ -10,8 +10,8 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { endedTurnsCount } from "@life/server/src/agent-service-reads/agent-service-turn-reads";
 import { exec, execOk, untilAnswers } from "@life/server/src/core/proc";
-import { endedTurnsCount } from "@life/server/src/desk-reads/desk-turn-reads";
 import { cliEnv } from "../../apps/server/src/core/cli-env";
 import { removeClaudeTranscriptsOf } from "../evals/claude-transcripts";
 import { inHeavyLane } from "../gates/heavy-lane";
@@ -169,6 +169,7 @@ if (!steps) {
   process.exit(2);
 }
 const REPO = join(import.meta.dir, "../..");
+const lifeEntry = join(REPO, "apps/server/src/agent-service/life-entry.ts");
 /** The demo's public port (its local and door ports follow); the demo's own `portOf` checks it. */
 const PORT = Number(process.env.LIFE_E2E_PORT ?? 46_500);
 // Its real path: Life and Claude name folders by it.
@@ -189,7 +190,7 @@ const env = {
 const session = `life-e2e-${process.pid}`;
 const door = `127.0.0.1:${PORT + 2}/mcp`;
 const life = (args: string[]) =>
-  execOk(["bun", join(REPO, "apps/server/src/desk/life-entry.ts"), ...args], {
+  execOk(["bun", lifeEntry, ...args], {
     env,
   });
 const device = (args: string[], timeout = 120_000) =>
@@ -204,15 +205,15 @@ async function setUp() {
   }
   await execOk(["bun", join(REPO, "scripts/e2e/demo.ts"), demo], { env });
   // A matter's Start goes to the agent that takes it: the demo's worker stands first, its own first turn waiting.
-  const src = join(REPO, "apps/server/src/desk");
+  const src = join(REPO, "apps/server/src/agent-service");
   await execOk(
     [
       "bun",
       "-e",
       `import { register } from "${src}/assignments/assignment-writes";
-import { filtersOf, openAssignmentsOf } from "${src}-store/desk-read";
-import { openDesk, writeWait } from "${src}/store/desk-writes";
-const db = openDesk();
+import { filtersOf, openAssignmentsOf } from "${src}-reads/agent-service-read";
+import { openAgentServiceStore, writeWait } from "${src}/store/agent-service-writes";
+const db = openAgentServiceStore();
 const id = register({ db, runtimes: {} }, { brief: "Demo: a worker", name: "Errands", runtime: "${process.env.LIFE_DEMO_RUNTIME ?? "claude"}" });
 for (const s of openAssignmentsOf(db, id)) writeWait(db, s.id, { events: filtersOf(s), reason: s.wait_reason ?? "start", until: "2099-01-01T00:00:00.000Z" }, s.wait_is_default === 1);`,
     ],
@@ -221,10 +222,11 @@ for (const s of openAssignmentsOf(db, id)) writeWait(db, s.id, { events: filters
   for (const service of ["gateway", "watch", "desk"]) {
     const log = openSync(join(root, `${service}.log`), "w");
     services.push(
-      startScriptProcess(
-        ["bun", join(REPO, "apps/server/src/desk/life-entry.ts"), service],
-        { env, stderr: log, stdout: log }
-      )
+      startScriptProcess(["bun", lifeEntry, service], {
+        env,
+        stderr: log,
+        stdout: log,
+      })
     );
   }
   await untilAnswers(

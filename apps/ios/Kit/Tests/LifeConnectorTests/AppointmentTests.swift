@@ -22,13 +22,15 @@ private func dinner(swapping swap: (String, String)? = nil) throws -> Appointmen
 }
 
 @Test func theEventSheetsReadDecodesAsLifeWroteIt() throws {
-    let added = try decoded(Appointment.self, wireText("life/read_appointments.json"))
+    let added = try decoded(Appointment.self, wireText("life/read_life_calendar_appointment.json"))
     #expect(added.title == "Coffee with Kit" && added.link == "https://meet.example.com/kit-lou")
     #expect(!added.isRemoved && added.from == nil && added.start != nil)
-    let removed = try decoded(Appointment.self, wireText("life/read_appointments_removed.json"))
+    let removed = try decoded(Appointment.self, wireText("life/read_life_calendar_appointment_removed.json"))
     #expect(removed.isRemoved && removed.appointment == added.appointment)
-    #expect(try decoded(AppointmentChange.self, wireText("life/change_appointment_removed.json")).result == .removed)
-    let failed = try decoded(AppointmentChange.self, wireText("life/change_appointment_failed.json"))
+    #expect(
+        try decoded(AppointmentChange.self, wireText("life/remove_or_restore_life_appointment_removed.json")).result
+            == .removed)
+    let failed = try decoded(AppointmentChange.self, wireText("life/remove_or_restore_life_appointment_failed.json"))
     #expect(failed.result == .failed && failed.reason != nil)
     // The message it came from, with its sender as a party.
     let quoted = try dinner().from
@@ -66,12 +68,12 @@ private func dinner(swapping swap: (String, String)? = nil) throws -> Appointmen
 
 @Test func removeFromItsNotificationSaysHowItWent() throws {
     let line = try dinner().line(in: .gmt)
-    let removed = try wireText("life/change_appointment_removed.json")
+    let removed = try wireText("life/remove_or_restore_life_appointment_removed.json")
     #expect(throws: Never.self) { try AppointmentChange.checked(removed, isOn: false) }
     #expect(CalendarNotification.afterRemove(isRemoved: true, line: line) == ("Removed from your calendar", line))
     // Life's refusal, or an answer that is not his act's: failed, with Life's reason; nothing changed.
     #expect(throws: MCPError.failed("gog calendar delete: offline")) {
-        try AppointmentChange.checked(try wireText("life/change_appointment_failed.json"), isOn: false)
+        try AppointmentChange.checked(try wireText("life/remove_or_restore_life_appointment_failed.json"), isOn: false)
     }
     #expect(throws: MCPError.self) { try AppointmentChange.checked(removed, isOn: true) }
     #expect(

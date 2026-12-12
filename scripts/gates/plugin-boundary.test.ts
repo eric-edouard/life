@@ -3,7 +3,7 @@ import { repoFiles } from "@life/server/src/core/git";
 import { LIFE_CODE_DIR } from "@life/server/src/core/paths";
 import { readCode, TEST_FILE } from "./gate-source.test";
 
-// The plugin and Life's runtimes share the door's contract (`apps/claude-plugin/door-wire.ts`) and nothing else
+// The plugin and Life's runtimes share the door's contract (`apps/claude-plugin/agent-tool-wire.ts`) and nothing else
 // (`connector.modularity.door-wire`): no server file imports the plugin's hooks, the plugin imports nothing of the server,
 // and the desk builds a door URL only with `doorUrlsOf`.
 
@@ -42,7 +42,7 @@ describe("the plugin's boundary", () => {
     // Rejecting fixtures: a server file importing a hook; a door URL by hand; the plugin importing the server.
     expect(
       breachesOf(
-        'import { callDoor } from "../../claude-plugin/hooks/door";',
+        'import { callRegisteredAgentTool } from "../../claude-plugin/hooks/door";',
         "server"
       )
     ).toStrictEqual(["imports the plugin's hooks"]);

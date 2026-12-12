@@ -26,13 +26,13 @@
       "id": "send-door",
       "kind": "banned-import",
       "specifiers": [
-        "./decision-send",
-        "../decisions/decision-send",
-        "../../memory/decisions/decision-send",
-        "../memory/decisions/decision-send",
-        "./decisions/decision-send",
-        "../../../memory/decisions/decision-send",
-        "@life/server/src/memory/decisions/decision-send"
+        "./owner-request-send",
+        "../owner-requests/owner-request-send",
+        "../../memory/owner-requests/owner-request-send",
+        "../memory/owner-requests/owner-request-send",
+        "./owner-requests/owner-request-send",
+        "../../../memory/owner-requests/owner-request-send",
+        "@life/server/src/memory/owner-requests/owner-request-send"
       ],
       "allowNames": [
         "ACT_GRACE",
@@ -44,7 +44,7 @@
       "files": ["apps/server/src/**"],
       "exclude": [
         "**/*.test.ts",
-        "apps/server/src/memory/decisions/answer-agent-question.ts"
+        "apps/server/src/memory/owner-requests/answer-submitted-request.ts"
       ],
       "message": "Only the answer handler imports the answered-send operation; other callers may read its pure state helpers."
     },

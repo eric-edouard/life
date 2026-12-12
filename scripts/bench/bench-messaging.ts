@@ -301,8 +301,8 @@ const chat = group ?? rows.find((r) => r.ref);
 if (chat) {
   // Owner, 10 Dec 2026 acceptance: "2 ms chat page is OK".
   const page = await timed(
-    "read_chat_page, 50 messages",
-    () => call("read_chat_page", { chat: chat.ref, limit: 50 }),
+    "read_messaging_chat_page, 50 messages",
+    () => call("read_messaging_chat_page", { chat: chat.ref, limit: 50 }),
     2,
     40
   );
@@ -314,7 +314,7 @@ const person = (
 if (person) {
   await timed(
     "merged person page",
-    () => call("read_chat_page", { limit: 50, person }),
+    () => call("read_messaging_chat_page", { limit: 50, person }),
     40,
     100
   );

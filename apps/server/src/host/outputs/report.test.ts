@@ -3,7 +3,7 @@ import { clock, MIN } from "../../core/clock";
 import { writeJson } from "../../core/files";
 import { AGENT_WORD } from "../../core/life-names";
 import { notifyArgs, WINDOWS } from "../../core/platform";
-import type { RequestForOwner } from "../../memory/decisions/life-decisions";
+import type { RequestForOwner } from "../../memory/owner-requests/requests-for-owner";
 import { entryLine, LedgerEntry } from "../../records/ledger-entry";
 import { action, madeBy } from "../../test-data/record-fixtures";
 import { WATCHER_HEALTH } from "../watcher/watcher-health";

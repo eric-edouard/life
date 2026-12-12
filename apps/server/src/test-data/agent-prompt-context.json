@@ -1,0 +1,8 @@
+{
+  "worker": { "id": "fixture-worker", "brief": "", "role": null },
+  "assignment": {
+    "id": "fixture-assignment",
+    "matter_id": null
+  },
+  "spending": { "usd": 6.25, "stop": 5, "step": 5 }
+}

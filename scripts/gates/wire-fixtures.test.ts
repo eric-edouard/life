@@ -71,39 +71,39 @@ test("wire-producer-comments-and-skips: commented calls never cover a fixture, a
 // Client call inventory is exhaustive. Wave 2B's producer fixture checks use this same list after its strict schemas land.
 const APPLE_CLIENT_TOOLS = [
   "act_in_chat",
-  "answer_decision",
-  "ask_main_session",
-  "change_appointment",
-  "change_chat_marks",
+  "adapt_message_to_chat_language",
+  "answer_request_for_owner",
+  "apply_owner_instruction",
+  "ask_life",
   "change_design",
   "change_directory_entry",
+  "change_local_chat_state",
   "change_registered_agent",
   "change_setting",
   "correct_memory",
   "delete_from_memory",
   "fetch",
-  "open_mac_step",
-  "read_appointments",
+  "open_mac_setup_step",
   "read_chat_list",
-  "read_chat_page",
   "read_design_catalog",
-  "read_inbox",
   "read_instructions",
   "read_integrations",
+  "read_life_calendar_appointment",
+  "read_life_conversation",
   "read_matter",
   "read_message_versions",
+  "read_messaging_chat_page",
+  "read_pending_owner_requests",
+  "read_people_and_organization_pictures",
   "read_people_and_organizations",
-  "read_person_pictures",
   "read_quick_suggestions",
   "read_registered_agents",
   "read_settings",
-  "read_thread",
-  "read_voice_note_words",
-  "record_instruction",
-  "request_decision",
+  "read_voice_note_transcript",
+  "remove_or_restore_life_appointment",
   "revoke_paired_app",
   "search_chat_messages",
-  "translate_text",
+  "submit_request_for_owner",
 ];
 const appleToolsOf = (text: string) =>
   [
@@ -124,7 +124,10 @@ test("Swift client calls are exhaustively inventoried and every call names a reg
   expect(appleToolsOf(api)).toEqual(APPLE_CLIENT_TOOLS);
   expect(unknownAppleTools(api, registered)).toEqual([]);
   expect(
-    unknownAppleTools('client.call("read_unknown")', new Set(["read_thread"]))
+    unknownAppleTools(
+      'client.call("read_unknown")',
+      new Set(["read_life_conversation"])
+    )
   ).toEqual(["read_unknown"]);
   expect(
     appleToolsOf('readPages("read_people_and_organizations", field: "people")')
@@ -150,15 +153,18 @@ test("client-calls-have-producers: every tool and HTTP path his apps call has a 
   ).toEqual([]);
   expect(
     unfixturedOf(
-      ["read_thread", "read_settings", "files"],
+      ["read_life_conversation", "read_settings", "files"],
       new Set([
-        "read_thread_answered.json",
+        "read_life_conversation_answered.json",
         "read_settings_x.json",
         "files.json",
       ])
     )
   ).toEqual([]);
   expect(
-    unfixturedOf(["read_thread", "read_mat"], new Set(["read_matter.json"]))
-  ).toEqual(["read_thread", "read_mat"]);
+    unfixturedOf(
+      ["read_life_conversation", "read_mat"],
+      new Set(["read_matter.json"])
+    )
+  ).toEqual(["read_life_conversation", "read_mat"]);
 });

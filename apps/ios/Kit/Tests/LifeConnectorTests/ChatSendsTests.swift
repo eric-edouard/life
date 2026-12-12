@@ -29,7 +29,7 @@ private func result(_ fixture: String) throws -> AnswerResult {
 }
 
 private func sent() throws -> ActionState<ActionProof> {
-    .succeeded(.answered(try result("answer_decision_sent")), steps: [])
+    .succeeded(.answered(try result("answer_request_for_owner_sent")), steps: [])
 }
 
 private func notSent(_ why: String = "Not sent: WhatsApp is down", wrote: String? = nil, steps: [ActionStep] = [])
@@ -325,7 +325,7 @@ private typealias Flag = Box<Bool>
     let first = Task { await sends.send(card("One", "Two", "Three")) }
     while entry.asked.isEmpty { await Task.yield() }
     var failure = ActionFailure(reason: "1 of 3 sent. Not sent: Mai wrote since", retry: .allowed)
-    failure.stopped = try result("answer_decision_stopped").stopped
+    failure.stopped = try result("answer_request_for_owner_stopped").stopped
     let remainder = try #require(failure.stopped?.remainder)
     await entry.end(.answered(ref: "dec_1", .failed(failure, steps: [])))
     await first.value
@@ -403,7 +403,7 @@ private typealias Flag = Box<Bool>
 }
 
 /// Regression case `offline-send-never-queued`: out of reach (Life, or the chat's network), nothing is asked; Life gone
-/// right after `request_decision` answered, the `answer` closure (and with it `LifeActions`' tries) is never called; an
+/// right after `submit_request_for_owner` answered, the `answer` closure (and with it `LifeActions`' tries) is never called; an
 /// agent draft he changed: out of reach, its edit is never committed.
 @Test @MainActor func outOfReachAsksNothingAndNeverAnswers() async throws {
     let life = FakeLife()
@@ -431,7 +431,7 @@ private typealias Flag = Box<Bool>
     outOfReach.value = false
     life.typedAnswer = { _ in
         outOfReach.value = true
-        return try wireText("life/request_decision_typed.json")
+        return try wireText("life/submit_request_for_owner_typed.json")
     }
     #expect(await store.answerSend(.typed(card("Hi")), in: page) == .outOfReach)
     #expect(answers.value == 0)
@@ -441,7 +441,7 @@ private typealias Flag = Box<Bool>
 /// reach; Send waits; Life out of reach mutes both.
 @Test @MainActor func aNetworkDownMutesOnlyTheAnswersThatSend() async throws {
     let life = FakeLife()
-    let down = try wireText("life/read_chat_page.json").replacingOccurrences(
+    let down = try wireText("life/read_messaging_chat_page.json").replacingOccurrences(
         of: #""state": "ok""#, with: #""state": "down""#)
     life.paged = { _ in down }
     let outOfReach = Flag(false)
@@ -473,7 +473,7 @@ private typealias Flag = Box<Bool>
     let end = await store.answerSend(.typed(card("Hi")), in: page) { ref, _ in told = ref }
     #expect(told == "dec_000000000001")
     let askedCard = try JSONDecoder.wire.decode(
-        OwnerMessageSubmission.self, from: Data(wireText("life/request_decision_typed.json").utf8))
+        OwnerMessageSubmission.self, from: Data(wireText("life/submit_request_for_owner_typed.json").utf8))
     #expect(
         answered.value == [
             AnswerRequest(ref: "dec_000000000001", options: ["send"], cardVersion: askedCard.cardVersion)
@@ -685,8 +685,8 @@ private typealias Flag = Box<Bool>
     #expect(ready.forMessage == MessageRef("msg:whatsapp|whatsapp:33600000001@s.whatsapp.net/3"))
     #expect(try decoded(QuickSuggestions.self, "read_quick_suggestions_none").why == "No reply needed")
     #expect(try decoded(QuickSuggestions.self, "read_quick_suggestions_gone").state == .gone)
-    #expect(try decoded(TranslatedText.self, "translate_text").text == "ส่งให้แล้วนะครับ")
-    #expect(try decoded(OwnerMessageSubmission.self, "request_decision_typed").ref == "dec_000000000001")
+    #expect(try decoded(TranslatedText.self, "adapt_message_to_chat_language").text == "ส่งให้แล้วนะครับ")
+    #expect(try decoded(OwnerMessageSubmission.self, "submit_request_for_owner_typed").ref == "dec_000000000001")
     #expect(try decoded(ChatActAnswer.self, "act_in_chat_done").done == true)
     #expect(try decoded(ChatActAnswer.self, "act_in_chat_skipped").skipped != nil)
     #expect(try decoded(ChatActAnswer.self, "act_in_chat_unsure").unsure != nil)

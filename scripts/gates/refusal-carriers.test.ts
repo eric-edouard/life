@@ -21,7 +21,7 @@ const REWRAP =
 const SWEPT = [
   "apps/server/src/core/replay.ts",
   "apps/server/src/host/matters/correct-matter.ts",
-  "apps/server/src/memory/decisions/",
+  "apps/server/src/memory/owner-requests/",
   "apps/server/src/memory/matters/",
   "apps/server/src/sources/shared/contract.ts",
   "apps/server/src/sources/mail/gmail-send.ts",
@@ -43,25 +43,25 @@ const PREFIX_PARSE_BASELINE: Record<string, number> = {
 };
 /** Refusals thrown by hand outside the swept paths at W1-ENGINE: a count may only go down. */
 const HAND_THROW_BASELINE: Record<string, number> = {
-  "apps/server/src/desk/assignments/assignment-writes.ts": 1,
-  "apps/server/src/desk/caretaker/complaint-intake.ts": 2,
-  "apps/server/src/desk/decisions/decision-asks.ts": 12,
-  "apps/server/src/desk/decisions/decision-home.ts": 2,
-  "apps/server/src/desk/decisions/spending-stop.ts": 2,
-  "apps/server/src/desk/main-session/life-work-live.ts": 2,
-  "apps/server/src/desk/main-session/main-questions.ts": 1,
-  "apps/server/src/desk/main-session/main-session-turn-state.ts": 4,
-  "apps/server/src/desk/t3/life-work.ts": 1,
-  "apps/server/src/desk/t3/t3-thread.ts": 7,
+  "apps/server/src/agent-service/assignments/assignment-writes.ts": 1,
+  "apps/server/src/agent-service/caretaker/complaint-intake.ts": 2,
+  "apps/server/src/agent-service/owner-requests/owner-request-asks.ts": 12,
+  "apps/server/src/agent-service/owner-requests/owner-request-home.ts": 2,
+  "apps/server/src/agent-service/owner-requests/spending-stop.ts": 2,
+  "apps/server/src/agent-service/main-session/life-work-live.ts": 2,
+  "apps/server/src/agent-service/main-session/main-questions.ts": 1,
+  "apps/server/src/agent-service/main-session/main-session-turn-state.ts": 4,
+  "apps/server/src/agent-service/t3/life-work.ts": 1,
+  "apps/server/src/agent-service/t3/t3-thread.ts": 7,
   "apps/server/src/host/acts/change-directory-entry.ts": 1,
   "apps/server/src/host/acts/change-todo-item.ts": 4,
   "apps/server/src/host/agents/agent-post-repos.ts": 3,
   "apps/server/src/host/agents/change-registered-agent.ts": 3,
-  "apps/server/src/host/cards/answer-result.ts": 1,
-  "apps/server/src/host/cards/answer-undo.ts": 2,
-  "apps/server/src/host/cards/complaints.ts": 5,
-  "apps/server/src/host/cards/decision-event-calendar.ts": 1,
-  "apps/server/src/host/cards/draft-files.ts": 3,
+  "apps/server/src/host/owner-requests/answer-result.ts": 1,
+  "apps/server/src/host/owner-requests/answer-undo.ts": 2,
+  "apps/server/src/host/owner-requests/complaints.ts": 5,
+  "apps/server/src/host/owner-requests/owner-request-event-calendar.ts": 1,
+  "apps/server/src/host/owner-requests/draft-files.ts": 3,
   "apps/server/src/host/commands/instructions-command.ts": 1,
   "apps/server/src/host/commands/settings-command.ts": 2,
   "apps/server/src/host/messaging/bridges.ts": 4,
@@ -141,7 +141,7 @@ it("refusal-prefix-parse-refused: rejects a prefix read, a hand throw, a rewrap 
       },
       { file: swept, source: "throw new Error(`not sent: x`);" },
       {
-        file: "apps/server/src/memory/decisions/z.ts",
+        file: "apps/server/src/memory/owner-requests/z.ts",
         source:
           'throw Object.assign(new Error(w), { canRetry });\nthrow new Error(e.message.replace(NOT_DELETED, ""));',
       },
@@ -151,7 +151,7 @@ it("refusal-prefix-parse-refused: rejects a prefix read, a hand throw, a rewrap 
     handThrows: { [other]: 12 },
     prefixParses: { "apps/server/src/x.ts": 1, "apps/server/src/y.ts": 1 },
     swept: { [swept]: 1 },
-    sweptRewraps: { "apps/server/src/memory/decisions/z.ts": 2 },
+    sweptRewraps: { "apps/server/src/memory/owner-requests/z.ts": 2 },
   });
   expect(
     breachesOf([

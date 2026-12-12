@@ -12,7 +12,7 @@ public struct ChatCursor: Decodable, Sendable, Equatable {
     public let id: MessageRef
 }
 
-/// A chat's or a person's picture: its own (`id`, read through `read_person_pictures`), else a group's members stacked
+/// A chat's or a person's picture: its own (`id`, read through `read_people_and_organization_pictures`), else a group's members stacked
 /// (at most 3, then how many more).
 public enum ChatPicture: Decodable, Sendable, Equatable {
     case one(String)
@@ -500,7 +500,7 @@ public struct ChatMessage: Decodable, Sendable, Equatable, RunItem {
     }
 
     /// A voice note's transcript: `pending` until Life heard it, `unavailable` when the note isn't on the Mac. Its word
-    /// times come on play (`read_voice_note_words`).
+    /// times come on play (`read_voice_note_transcript`).
     public struct Voice: Decodable, Sendable, Equatable {
         public enum State: String, UnknownTolerant, Sendable {
             case pending, ready, unavailable
@@ -546,7 +546,7 @@ public struct ReadThrough: Decodable, Sendable, Equatable {
     public let delivered: MessageRef?
 }
 
-/// `read_chat_page`: one chat's messages, or a person's chats merged, newest first.
+/// `read_messaging_chat_page`: one chat's messages, or a person's chats merged, newest first.
 public struct ChatPage: Decodable, Sendable, Equatable {
     /// A chat's open card, as its page draws it.
     public struct Draft: Decodable, Sendable, Equatable {
@@ -561,7 +561,7 @@ public struct ChatPage: Decodable, Sendable, Equatable {
         public let notSent: String?
         /// The card whose stopped bubbles this one holds.
         public let remainderOf: String?
-        /// Its answers, drawn under it with no `read_thread` (a cold launch, a remainder card no thread shows); nil
+        /// Its answers, drawn under it with no `read_life_conversation` (a cold launch, a remainder card no thread shows); nil
         /// from an older Life.
         public let options: [RequestForOwner.Option]?
         /// The matter his words on it go to while he changes it (its worker hears them); nil off a matter.

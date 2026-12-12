@@ -1,27 +1,27 @@
 {
-  "codeSha256": "3054e01907a46ed0c27876dd2d5ec6a8370091a9cfa232a9bc512eb9fc6234e6",
-  "engine": "claude",
+  "codeSha256": "b48cb6ca9e46d90c25a47f520e734c82876c0e6e7a59abc9d77f12317d42b206",
+  "engine": "codex",
   "file": "answer-first.v2.md",
   "mode": "live",
-  "model": "sonnet",
+  "model": "gpt-6.3-astra",
   "outcomes": [
     {
       "id": "q4-answer-first-direct-answer",
       "inputSha256": "df03bf9b8f2a20cb1f5d210ed917d1d2d03dab5429a71b5147bb834ba7a31554",
-      "outputSha256": "2282882d9db1e63ddf1c8af22aab94edaa70ff7deedfc01ebbbe3c8e64bd0f3e",
+      "outputSha256": "b658c9bc6706bdde1776f27d0b4579e4d7ee99b4d0574287986d1cf71e50b8bd",
       "passed": true,
-      "systemSha256": "90aeb0df4fb45205080c632a9af56c942385da25b37bb89257a42eadfed9d07d"
+      "systemSha256": "444df6c055fe7f793a2c5c6833d887429679cf355164ec2f909bce0415895d52"
     },
     {
       "id": "q4-answer-first-action-card",
       "inputSha256": "6224d3f7ecb07c12c2a2a27564b34333dcef1390808b560329f403a9a2719e66",
-      "outputSha256": "a3aeddc42e8e83eea3adb3ceccb89f0100fd7ffe36ce1614c91cd8b68098e707",
+      "outputSha256": "3c7179e4c89d7764dd91ee9d817674aa5f6e3a9cf6fe7dfac1cba2692002b259",
       "passed": true,
-      "systemSha256": "90aeb0df4fb45205080c632a9af56c942385da25b37bb89257a42eadfed9d07d"
+      "systemSha256": "444df6c055fe7f793a2c5c6833d887429679cf355164ec2f909bce0415895d52"
     }
   ],
   "outputs": "prompts/rechecks/answer-first.calls.json",
-  "outputsSha256": "a070b12e748196c61ed4f3b77dcc5c84b0378ac32523848def8f61ce695944ce",
+  "outputsSha256": "ca5f25ca9861f16d2916c7082e7c87b86846fd75c847d0895c74c2b7952e4cb7",
   "promptSha256": "9ac76d8eaa32db2e5a937e7148cb65885e7f5191c3ae81e9905dd7b4b676fdaa",
   "realCalls": 2
 }

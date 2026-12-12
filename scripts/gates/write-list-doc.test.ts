@@ -39,16 +39,18 @@ describe("the connector's writes", () => {
   it("write-list-doc: the registry's writes are the documented list", async () => {
     const named = namedOf(await Bun.file(DOC).text());
     expect(driftOf(CONNECTOR_TOOLS, named)).toStrictEqual([]);
-    // Rejecting fixtures: a write added with no doc line; a doc list missing `tell_life`.
+    // Rejecting fixtures: a write added with no doc line; a doc list missing `save_owner_words_to_memory`.
     expect(
       driftOf(
         [...CONNECTOR_TOOLS, { access: "write", name: "change_x" }],
         named
       )
     ).toStrictEqual(["undocumented write: change_x"]);
-    const short = new Set([...named].filter((n) => n !== "tell_life"));
+    const short = new Set(
+      [...named].filter((n) => n !== "save_owner_words_to_memory")
+    );
     expect(driftOf(CONNECTOR_TOOLS, short)).toStrictEqual([
-      "undocumented write: tell_life",
+      "undocumented write: save_owner_words_to_memory",
     ]);
   });
 });

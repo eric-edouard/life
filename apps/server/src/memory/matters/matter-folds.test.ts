@@ -9,7 +9,10 @@ import type { MatterSeed } from "../../test-data/test-matters";
 import { seedMatterEvents } from "../../test-data/test-matters";
 import { deletionsOf, NO_DELETIONS } from "../corrections/deletions";
 import { recordCorrection } from "../corrections/record-corrections";
-import { laterMatterOf, laterUntilOf } from "../decisions/card-later";
+import {
+  laterMatterOf,
+  laterUntilOf,
+} from "../owner-requests/defer-owner-request";
 import { CORRECTIONS, MATTER_LOG } from "../store/memory-paths";
 import { matterConfirmedUnitIds } from "../units/matter-confirmed-units";
 import type { Built } from "../units/units";

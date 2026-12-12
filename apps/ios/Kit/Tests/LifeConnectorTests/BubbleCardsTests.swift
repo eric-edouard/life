@@ -11,7 +11,8 @@ import Wire
 private let at = Date(timeIntervalSince1970: 1_800_000_000)
 
 private func inboxCard(_ ref: String) throws -> RequestForOwner {
-    let inbox = try JSONDecoder.wire.decode(Inbox.self, from: Data(wireText("life/read_inbox.json").utf8))
+    let inbox = try JSONDecoder.wire.decode(
+        Inbox.self, from: Data(wireText("life/read_pending_owner_requests.json").utf8))
     return try #require(inbox.decisions.first { $0.ref == ref })
 }
 
@@ -72,7 +73,7 @@ private func inboxCard(_ ref: String) throws -> RequestForOwner {
 /// The edit's answer names the new card, the one Send answers next.
 @Test func anEditedAnswerNamesItsNewCard() throws {
     let result = try JSONDecoder.wire.decode(
-        AnswerResult.self, from: Data(wireText("life/answer_decision_edited.json").utf8))
+        AnswerResult.self, from: Data(wireText("life/answer_request_for_owner_edited.json").utf8))
     #expect(result.editedRef == result.ref && result.kind == "edited")
 }
 

@@ -1,7 +1,7 @@
 import { z } from "zod";
 import type { AgentRole } from "../core/agent-role";
 
-// The desk's shapes (apps/server/src/desk/, docs/glossary.md): a registered agent's wait and what its turns report.
+// The desk's shapes (apps/server/src/agent-service/, docs/glossary.md): a registered agent's wait and what its turns report.
 
 /** Whether a client's `text_matches` compiles. */
 const isPattern = (source: string) => {
@@ -11,6 +11,10 @@ const isPattern = (source: string) => {
     return false;
   }
 };
+
+const optionalText = z.string().optional();
+const optionalFlag = z.boolean().optional();
+const optionalNumber = z.number().optional();
 
 /**
  * Which events an agent waits for: one filter for the connector's poll and a registered agent's wait, matched in one
@@ -25,10 +29,9 @@ const isPattern = (source: string) => {
  */
 export const EventFilter = z
   .object({
-    above: z
-      .number()
-      .optional()
-      .describe("With `quantity`: only when it is more than this"),
+    above: optionalNumber.describe(
+      "With `quantity`: only when it is more than this"
+    ),
     account: z
       .string()
       .max(320)
@@ -44,30 +47,22 @@ export const EventFilter = z
       .datetime()
       .optional()
       .describe("Only events begun before this instant (ISO)"),
-    below: z
-      .number()
-      .optional()
-      .describe("With `quantity`: only when it is less than this"),
+    below: optionalNumber.describe(
+      "With `quantity`: only when it is less than this"
+    ),
     channels: z
       .array(z.string())
       .optional()
       .describe("Only these apps; every one by default"),
-    chat: z
-      .string()
-      .optional()
-      .describe("Only this chat: its key, as `read_chats` gives it"),
-    from_me: z
-      .boolean()
-      .optional()
-      .describe(
-        "Only his own messages (true) or only others' (false); omit for both"
-      ),
-    is_group: z
-      .boolean()
-      .optional()
-      .describe(
-        "Only group chats (true) or only 1:1 chats (false); mail and the apps that can't tell (LINE, Instagram, Messenger, LinkedIn, Telegram) match neither"
-      ),
+    chat: optionalText.describe(
+      "Only this chat: its key, as `read_chat_history` gives it"
+    ),
+    from_me: optionalFlag.describe(
+      "Only his own messages (true) or only others' (false); omit for both"
+    ),
+    is_group: optionalFlag.describe(
+      "Only group chats (true) or only 1:1 chats (false); mail and the apps that can't tell (LINE, Instagram, Messenger, LinkedIn, Telegram) match neither"
+    ),
     latitude: z
       .number()
       .min(-90)
@@ -80,18 +75,12 @@ export const EventFilter = z
       .max(180)
       .optional()
       .describe("With `latitude`: only events within `radius_m` of here"),
-    person: z
-      .string()
-      .optional()
-      .describe(
-        "Who: a name, handle or person id. Matches who wrote it; on his own messages, the other side of a 1:1 chat or a mail's recipients"
-      ),
-    quantity: z
-      .string()
-      .optional()
-      .describe(
-        "The name of a quantity the event holds, compared with `above` and `below`"
-      ),
+    person: optionalText.describe(
+      "Who: a name, handle or person id. Matches who wrote it; on his own messages, the other side of a 1:1 chat or a mail's recipients"
+    ),
+    quantity: optionalText.describe(
+      "The name of a quantity the event holds, compared with `above` and `below`"
+    ),
     radius_m: z
       .number()
       .positive()
@@ -122,7 +111,7 @@ export const hasMessageKeys = (f: EventFilter) =>
 /**
  * A filter of a registered agent's wait (never the connector's poll or a matter's watch): an `EventFilter` with how long
  * its events must be quiet before they wake (`settle_seconds`, else his `wakeSettleSeconds`) and whether it stands
- * (`standing`: kept by every later `set_wait` until `end_standing` or the work's end).
+ * (`standing`: kept by every later `set_assignment_wake_conditions` until `end_standing` or the work's end).
  */
 export const WaitFilter = EventFilter.extend({
   settle_seconds: z
@@ -162,10 +151,10 @@ export type AgentWait = z.infer<typeof AgentWait>;
 
 /** A link in a line he reads: a web address or a Life ref, bare or as Markdown. */
 const LINK = /https?:\/\/|www\.|life:|\]\(/i;
-/** A tool's name in a line he reads: a `snake_case` word (`set_wait`, `mcp__life__fetch`). */
+/** A tool's name in a line he reads: a `snake_case` word (`set_assignment_wake_conditions`, `mcp__life__fetch`). */
 const TOOL_NAME = /\b[a-z][a-z0-9]*_[a-z0-9_]+\b/i;
 
-/** An assignment's quiet line (docs/glossary.md): what its agent does now and when it expects the work done, given on `set_wait` or `write_notes`; `doing` given replaces both. */
+/** An assignment's quiet line (docs/glossary.md): what its agent does now and when it expects the work done, given on `set_assignment_wake_conditions` or `replace_matter_work_notes`; `doing` given replaces both. */
 export const QuietLine = z.object({
   doing: z
     .string()
@@ -217,7 +206,7 @@ export type TurnOutcome =
  * start one (on a matter's `steps`, its anchors, which go to the worker that takes the matter, `selectWorkerOf`; with
  * none, a new worker), stop, resume, re-point (onto a matter's `steps`), rename (`name`), change its
  * model, move (`hand_over`: a matter's `steps` to a new agent on a `runtime` or to the `agent` he names; or an `agent`
- * to a `runtime`), or open its session on his Mac (`continue_on_mac`, his token only). The desk applies it once (`desk/moves/agent-changes.ts`, a move in `desk/moves/agent-moves.ts`).
+ * to a `runtime`), or open its session on his Mac (`continue_on_mac`, his token only). The desk applies it once (`agent-service/moves/agent-changes.ts`, a move in `agent-service/moves/agent-moves.ts`).
  */
 export const AgentChange = z
   .object({

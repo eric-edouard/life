@@ -134,7 +134,7 @@ function pass(
   };
   const outside: Partial<Outside> = {
     callsToday: () => Promise.resolve(today),
-    isOnline: () => Promise.resolve(true),
+    isModelProviderReachable: () => Promise.resolve(true),
     queue: (jobs?: Set<string>): Promise<NamingQueueItem[]> => {
       made.requested.push(...(jobs ?? []));
       return Promise.resolve([itemOf([["job-1", "speaker_1"]])]);
@@ -197,7 +197,7 @@ test("an open conversation whose work returns no calls (already sure) is marked 
   const voice = voiceRead(false);
   const outside: Partial<Outside> = {
     callsToday: () => Promise.resolve(0),
-    isOnline: () => Promise.resolve(true),
+    isModelProviderReachable: () => Promise.resolve(true),
     queue: () => Promise.resolve([itemOf([["job-1", "speaker_1"]])]),
     spoken: () =>
       Promise.resolve([

@@ -37,7 +37,7 @@ private func cache() -> ReadCache {
 /// Another Life, or none: nothing of the last one's cards or answers stays, and an edit's hold under way is let go.
 @MainActor @Test func startingOverForgetsEveryAskAndAnswer() throws {
     let cards = ThreadRequests(cache: cache())
-    let read = try ThreadRead.parsed(wireText("life/read_thread.json"))
+    let read = try ThreadRead.parsed(wireText("life/read_life_conversation.json"))
     cards.read.apply(.succeeded(read, at))
     cards.queue(AnswerRequest(ref: "a", options: ["done"]), origin: lifeA, clientID: "client-a", at: at)
     let page = UUID()

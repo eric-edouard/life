@@ -6,8 +6,6 @@ import { errorOf } from "../../core/log-line";
 import { isOn } from "../../core/outputs";
 import { LIFE_CODE_DIR } from "../../core/paths";
 import { settings } from "../../core/settings";
-import { withdrawDraftsAnsweredInChat } from "../../memory/decisions/answered-himself";
-import { shownClipsOf } from "../../memory/decisions/voice-decisions";
 import type { Truth } from "../../memory/identity/read-truth";
 import type { RecentVoice } from "../../memory/intake/arrival-intake";
 import { readRecentVoice } from "../../memory/intake/arrival-intake";
@@ -21,6 +19,8 @@ import {
   matterBookStampOf,
   readMatterBook,
 } from "../../memory/matters/matters";
+import { withdrawDraftsAnsweredInChat } from "../../memory/owner-requests/answered-himself";
+import { shownClipsOf } from "../../memory/owner-requests/voice-owner-requests";
 import type { readPeople } from "../../memory/people/read-people";
 import { isLocked } from "../../memory/store/memory-lock";
 import { dayNow } from "../../memory/time/zone-store";
@@ -31,12 +31,12 @@ import type { SourceEvent } from "../../records/source";
 import { MESSAGES_ARRIVED } from "../../sources/archive/archived";
 import { poll } from "../../sources/voice-server/voice-server-feed";
 import { openStore } from "../../sources/voice-server/voice-store";
+import { hostObserverReaders } from "../matters/observer-readers";
+import { readOpenRequests } from "../owner-requests/inbox";
 import {
   DECISIONS_TRIGGER,
   pushNewRequestsIfChanged,
-} from "../cards/decision-push";
-import { readOpenRequests } from "../cards/inbox";
-import { hostObserverReaders } from "../matters/observer-readers";
+} from "../owner-requests/owner-request-push";
 import { readRunning, untilNewCode } from "../processes/running-code";
 import { hear, speechIn } from "./hear-wake-words";
 import type { Speech } from "./hearing-queue";

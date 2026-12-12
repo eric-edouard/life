@@ -55,7 +55,7 @@ public struct InstructionsView: Decodable, Sendable, Equatable, ParsedRead, Name
 }
 
 /// One of his two defaults on Everything (`mode`, `loudness`): Life's words, its choices (one `effect` nil, its
-/// default: no line) and his pick now, drawn as a settings row of pills and written with `record_instruction`.
+/// default: no line) and his pick now, drawn as a settings row of pills and written with `apply_owner_instruction`.
 public struct DefaultRow: Decodable, Hashable, Sendable, Identifiable {
     public struct Choice: Decodable, Hashable, Sendable {
         public let effect: String?
@@ -82,7 +82,7 @@ public struct DefaultRow: Decodable, Hashable, Sendable, Identifiable {
             value: effect.map(SettingValue.string) ?? .null, info: info)
     }
 
-    /// His pick of `value` as `record_instruction` on Everything: an effect replaces the line; the default ends it on
+    /// His pick of `value` as `apply_owner_instruction` on Everything: an effect replaces the line; the default ends it on
     /// Life's clock (nil when there is none to end).
     public func pick(_ value: SettingValue) -> InstructionRequest? {
         let picked = value.text
@@ -158,7 +158,7 @@ public struct Instruction: Decodable, Hashable, Sendable, Identifiable {
     }
 }
 
-/// `record_instruction`'s arguments for his tap: `said` is his typed words (or the line's own), `via` `tap`.
+/// `apply_owner_instruction`'s arguments for his tap: `said` is his typed words (or the line's own), `via` `tap`.
 public struct InstructionRequest: Encodable, Sendable {
     public let scope: String
     public let text: String

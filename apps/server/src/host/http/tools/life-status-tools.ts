@@ -8,18 +8,17 @@ import { integrationsNow } from "../../integrations/integrations";
 import { lifeStatus } from "../../status/life";
 import { connectorTool } from "../mcp-tool";
 
+const optionalFilter = z.string().optional();
+
 // The connector's reads of Life itself: its status, its runs and memory changes, what it did on his word
 // (`read_action_log`, `host/agents/action-log.ts`, each act with the words of his that allowed it), and the design catalog;
 // and, his token only, his Mac's setup (`read_integrations`, `host/integrations/integrations.ts`, the same read Life.app's menu and
-// setup and `bun life bridge` use) and what loads it (`read_resource_samples`). Nothing stored.
+// setup and `bun life bridge` use) and what loads it (`read_system_resource_samples`). Nothing stored.
 
 const page = {
-  cursor: z
-    .string()
-    .optional()
-    .describe(
-      "The `cursor` of the previous page; follow it until it is null or `remaining` is 0"
-    ),
+  cursor: optionalFilter.describe(
+    "The `cursor` of the previous page; follow it until it is null or `remaining` is 0"
+  ),
   limit: z.int().min(1).max(MAX_PAGE).optional().describe("Default 50"),
 };
 
@@ -43,14 +42,11 @@ export const LIFE_STATUS_TOOLS = [
   connectorTool({
     access: "read",
     input: z.object({
-      about: z
-        .string()
-        .optional()
-        .describe(
-          "person:<id>, area:<id>, project:<id> or task:<id> (one ask and, before 2 Nov 2026, its agent's updates and replies)"
-        ),
-      run: z.string().optional().describe("A run id"),
-      since: z.string().optional().describe("Recorded at or after (ISO)"),
+      about: optionalFilter.describe(
+        "person:<id>, area:<id>, project:<id> or task:<id> (one ask and, before 2 Nov 2026, its agent's updates and replies)"
+      ),
+      run: optionalFilter.describe("A run id"),
+      since: optionalFilter.describe("Recorded at or after (ISO)"),
       types: z
         .array(z.string())
         .optional()
@@ -102,7 +98,7 @@ export const LIFE_STATUS_TOOLS = [
     access: "read",
     input: z.object({}),
     isHisOnly: true,
-    name: "read_resource_samples",
+    name: "read_system_resource_samples",
     run: async () => readResourceSamples(),
     says: [
       "What loads his Mac, for his app, not questions about his life (JSON): the last hour's samples, one a minute, and `latest`: CPU and memory per group of Life's processes, load, free memory, swap, disk, battery, power, thermal; null where its tool failed.",

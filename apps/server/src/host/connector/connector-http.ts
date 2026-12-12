@@ -142,7 +142,7 @@ export function connector() {
 }
 /** The Mac app's local routes (`/status/integrations` and `/network/sign-in`), by its local key: no tunnel ever points here. */
 export const LOCAL_PORT = PUBLIC_PORT + 1;
-/** The desk's door (`desk/door/desk-door.ts`): its registered agents' MCP, on loopback only, one key per agent. */
+/** The desk's door (`agent-service/registered-agent-tools/agent-tool-server.ts`): its registered agents' MCP, on loopback only, one key per agent. */
 export const DOOR_PORT = PUBLIC_PORT + 2;
 /** The web address's TLS end (`web-address.ts`): the public port's routes behind its certificate, for the web relay's streams. */
 export const WEB_PORT = PUBLIC_PORT + 3;

@@ -6,7 +6,7 @@
   "steps": [
     {
       "reads": {
-        "read_thread": "e2e/opening.json"
+        "read_life_conversation": "e2e/opening.json"
       }
     }
   ],

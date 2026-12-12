@@ -6,14 +6,14 @@ and the 1 Dec comparison of Life, Nod and Cindy (summarized in `docs/research/20
 
 ## 1. When to tell the owner something (Nod)
 
-1. A model gives readings, code decides delivery: `$NOD/src/server/proactivity.ts` (the gate), `src/shared/proactivity.ts` → `desk/decisions/gate.ts`, `prompts/desk-gate.v1.md`.
-2. Hold at a bad moment unless the deadline comes first: `preferences.ts`, `proactivity.ts due()` → `host/cards/owner-state.ts`, the gate's hold.
-3. Ask again only on a real change: matter key, notified versions → `memory/decisions/decision-problems.ts` (`changed`), `memory/matters/matter-delivery.ts`.
-4. A failed read is never a change: `schedules.ts` (`schedule_record_observation`) → `memory/decisions/fix-decisions.ts`.
-5. A spending check per task, in two strikes: `ledger.ts checkIn`, `runtime/index.ts` → `host/spending*.ts`, `desk/decisions/spending-stop.ts`.
+1. A model gives readings, code decides delivery: `$NOD/src/server/proactivity.ts` (the gate), `src/shared/proactivity.ts` → `agent-service/owner-requests/gate.ts`, `prompts/desk-gate.v1.md`.
+2. Hold at a bad moment unless the deadline comes first: `preferences.ts`, `proactivity.ts due()` → `host/owner-requests/owner-state.ts`, the gate's hold.
+3. Ask again only on a real change: matter key, notified versions → `memory/owner-requests/owner-request-problems.ts` (`changed`), `memory/matters/matter-delivery.ts`.
+4. A failed read is never a change: `schedules.ts` (`schedule_record_observation`) → `memory/owner-requests/fix-owner-requests.ts`.
+5. A spending check per task, in two strikes: `ledger.ts checkIn`, `runtime/index.ts` → `host/spending*.ts`, `agent-service/owner-requests/spending-stop.ts`.
 6. No background model work at a bad moment: `proactivity.ts due()`.
 
-## 2. How agents run (Nod), across pi, Claude SDK and Codex app-server (`desk/runtimes/`)
+## 2. How agents run (Nod), across pi, Claude SDK and Codex app-server (`agent-service/runtimes/`)
 
 1. Large tool results kept outside the context, with a head-and-tail preview and a size cap from the model's window: `src/providers/pi/context-output.ts`, `context.ts`.
 2. Tool results wrapped as untrusted data, with the delimiter neutralised and a notice saying what the wrapper means: `src/shared/untrusted.ts`, `src/runtime/untrusted.ts`.
@@ -29,17 +29,17 @@ and the 1 Dec comparison of Life, Nod and Cindy (summarized in `docs/research/20
 
 ## 3. How agents behave toward the owner (Nod)
 
-1. A refusal beats a grant, and a later correction changes only what it addresses: `src/server/owner-instructions.ts` → `memory/ledger/instructions.ts`, and every reader of instructions (`desk/decisions/gate.ts`, `host/cards/decision-push.ts`, `memory/decisions/decision-problems.ts`).
+1. A refusal beats a grant, and a later correction changes only what it addresses: `src/server/owner-instructions.ts` → `memory/ledger/instructions.ts`, and every reader of instructions (`agent-service/owner-requests/gate.ts`, `host/owner-requests/owner-request-push.ts`, `memory/owner-requests/owner-request-problems.ts`).
 2. Helpers lose parent-only tools, on every runtime: `src/runtime/tools.ts parentTools`.
-3. `finish` refused while the owner's update is unread: `src/server/tasks.ts` (`revision`) → `desk/door/turn-refusal.ts`.
-4. Working-line rules, in code, for every line the owner sees: `src/server/activity.ts`, `src/shared/task-ack.ts` → `desk/main-session/main-session-lines.ts`, the agents' `doing` line.
-5. Reactions both ways, read back as feedback: `src/server/agent-reactions.ts` → `desk/main-session/thread-entries.ts`.
+3. `finish_assignment` refused while the owner's update is unread: `src/server/tasks.ts` (`revision`) → `agent-service/registered-agent-tools/turn-refusal.ts`.
+4. Working-line rules, in code, for every line the owner sees: `src/server/activity.ts`, `src/shared/task-ack.ts` → `agent-service/main-session/main-session-lines.ts`, the agents' `doing` line.
+5. Reactions both ways, read back as feedback: `src/server/agent-reactions.ts` → `agent-service/main-session/thread-entries.ts`.
 6. Already Life's (verify they still hold): idempotent wakes, a stranded turn never replayed, approval bound to the exact content and used once, the owner's words as the only authority (`hisWordsIn`).
 7. An action log: each act with the owner's words that allowed it (`usage_get`).
 
 ## 4. The attention system (Nod's proactivity)
 
-Life: `memory/attention-*.ts`, `desk/wakes/arrival-route.ts`, the attention prompts, `scripts/eval-matters.ts`. Nod:
+Life: `memory/attention-*.ts`, `agent-service/wakes/arrival-route.ts`, the attention prompts, `scripts/eval-matters.ts`. Nod:
 `src/server/proactivity.ts`, `src/shared/proactivity.ts`, `src/server/preferences.ts`, `evals/src/proactivity.ts`.
 
 1. Screening, bounded input, re-screen when the owner's rules change.
@@ -57,7 +57,7 @@ Also check the live log counts: items per run, matters per run, run time, runs t
 
 ## 5. Switching between runtimes (Cindy)
 
-Life: `desk/runtimes/`, `desk/moves/agent-moves.ts`, `desk-reads/move-read.ts`. Cindy: `packages/maker-core/src/agents/`,
+Life: `agent-service/runtimes/`, `agent-service/moves/agent-moves.ts`, `agent-service-reads/move-read.ts`. Cindy: `packages/maker-core/src/agents/`,
 `sessionAgentSwitchHandler.ts`, `agentHandoff.ts`, `codex/app-server/client.ts`, `maker-ipc/agent-input-coordinator.ts`.
 
 1. Native Claude SDK adapter.
@@ -75,8 +75,8 @@ Life: `desk/runtimes/`, `desk/moves/agent-moves.ts`, `desk-reads/move-read.ts`. 
 ## 6. Never repeating an action; stopping runaway work (Nod, Cindy)
 
 Nod: `src/server/thread.ts`, `tasks.ts`, `trust.ts` (`outside_action_at`, `fence_token`, leases). Cindy: `loop-guard.ts`,
-`tool-loop-review.ts`, `session.ts` (stall), `schemaMigrationBootIdentity.ts`. Life: `desk/` (`desk-tick.ts`, `wakes/wake-due.ts`,
-`assignments/assignment-writes.ts`, `agent-turns/settle-agent-turn.ts`, `agent-turns/recover-agent-turns.ts`, `door-mcp.ts`), `core/lock.ts`.
+`tool-loop-review.ts`, `session.ts` (stall), `schemaMigrationBootIdentity.ts`. Life: `desk/` (`agent-service-cycle.ts`, `wakes/wake-due.ts`,
+`assignments/assignment-writes.ts`, `agent-turns/settle-agent-turn.ts`, `agent-turns/recover-agent-turns.ts`, `agent-tool-mcp.ts`), `core/lock.ts`.
 
 1. Turn fencing: a stale run's late calls are refused.
 2. A turn that acted outside is marked uncertain and never retried blind.
@@ -91,7 +91,7 @@ Trace concretely: can one yes from the owner drive two payments? Can an agent lo
 
 ## 7. Security and memory (Nod, Cindy)
 
-1. The isolated trust check: `$NOD/src/server/trust.ts`, `trust-basis.ts`; `$CINDY/packages/maker-core/src/agents/shared/auto-review.ts` → `desk/runtimes/send-guard.ts`.
+1. The isolated trust check: `$NOD/src/server/trust.ts`, `trust-basis.ts`; `$CINDY/packages/maker-core/src/agents/shared/auto-review.ts` → `agent-service/runtimes/send-guard.ts`.
 2. Login codes, magic links and password resets withheld from agents and connector reads: `src/server/mail-check.ts` → `core/redact.ts`.
 3. The owner-started gate: content-woken turns get weaker powers: `src/server/owner-started.ts`.
 4. Prompt-injection evals: WhisperBench, pass/fail.

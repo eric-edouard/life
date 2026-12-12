@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { clock } from "../../core/clock";
-import { requestsOnMatterOf } from "../decisions/decisions";
+import { requestsOnMatterOf } from "../owner-requests/owner-request-model";
 import {
   askOfStep,
   HOW_ASKED,

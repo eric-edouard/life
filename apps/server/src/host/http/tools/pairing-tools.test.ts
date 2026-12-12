@@ -79,7 +79,7 @@ test('his tap revokes a paired app only after his "Are you sure?"; an agent\'s t
   });
   const agentCalls = [
     ["revoke_paired_app", { client: "old-phone", confirmed: true }],
-    ["open_mac_step", { step: "ai" }],
+    ["open_mac_setup_step", { step: "ai" }],
     ["change_design", { change: { kind: "undo" } }],
     ["change_design", { change: { kind: "resetAll" } }],
   ] as const;
@@ -114,7 +114,9 @@ test('his tap revokes a paired app only after his "Are you sure?"; an agent\'s t
 });
 
 test("a Mac step off the list is refused naming the steps; a design basic is set by his tap", async () => {
-  const off = await call(await his(), "open_mac_step", { step: "password" });
+  const off = await call(await his(), "open_mac_setup_step", {
+    step: "password",
+  });
   expect(off).toMatchObject({
     isError: true,
     text: expect.stringContaining("no Mac step `password`"),
@@ -235,7 +237,7 @@ test("settings-non-phone-cannot-confirm: external owner tokens cannot spoof revo
     ],
     ["revoke_paired_app", { client: "old-phone", said: "revoke it" }],
     ["change_design", { change: { kind: "undo" } }],
-    ["open_mac_step", { step: "pair" }],
+    ["open_mac_setup_step", { step: "pair" }],
   ] as const) {
     // biome-ignore lint/performance/noAwaitInLoops: rejected writes share the same grants and design store
     expect((await call(external, name, args)).isError).toBe(true);

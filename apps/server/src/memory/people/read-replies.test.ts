@@ -2,7 +2,7 @@ import { afterAll, beforeAll, expect, test } from "bun:test";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { ModelAnalysisResult } from "../../records/read-reply";
+import type { ModelAnalysisResult } from "../../records/model-analysis-result";
 import {
   READS,
   readConfirmedArrivals,

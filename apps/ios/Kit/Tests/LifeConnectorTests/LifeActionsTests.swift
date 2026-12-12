@@ -13,10 +13,10 @@ final class FakeLife: LifeAPI, @unchecked Sendable {
     var answers: [@Sendable (@Sendable (Data) -> Void) throws -> String] = []
     let keys = Mutex<[String]>([])
     let requests = Mutex<[AnswerRequest]>([])
-    /// The ids each `read_person_pictures` asked; while `picturesDown`, it fails.
+    /// The ids each `read_people_and_organization_pictures` asked; while `picturesDown`, it fails.
     let pictureCalls = Mutex<[[String]]>([])
     let picturesDown = Mutex(false)
-    /// Awaited before each `read_person_pictures` answers: a test holds a call there.
+    /// Awaited before each `read_people_and_organization_pictures` answers: a test holds a call there.
     var picturesHeld: @Sendable () async -> Void = {}
 
     func readInbox(pushId _: String, for _: PairingTarget) -> String { "{}" }
@@ -37,7 +37,8 @@ final class FakeLife: LifeAPI, @unchecked Sendable {
         pictureCalls.withLock { $0.append(ids) }
         await picturesHeld()
         if picturesDown.withLock({ $0 }) { throw MCPError.unreachable }
-        return try await decodeWire(try wireText("life/read_person_pictures.json"), as: PersonPictures.self)
+        return try await decodeWire(
+            try wireText("life/read_people_and_organization_pictures.json"), as: PersonPictures.self)
     }
     func readPeople(ifNot _: String?) async throws -> ReadReply<PeopleList> {
         try await ReadReply.decoded(try wireText("life/read_people_and_organizations.json"), parse: PeopleList.parsed)
@@ -68,7 +69,7 @@ final class FakeLife: LifeAPI, @unchecked Sendable {
         return try wireText("life/read_matter.json")
     }
     func changeAppointment(_: String, isOn _: Bool, for _: PairingTarget) throws -> String {
-        try wireText("life/change_appointment_removed.json")
+        try wireText("life/remove_or_restore_life_appointment_removed.json")
     }
 
     /// What Ask Life's call does: its lines to `onProgress`, then its answer; the key each call came with is kept.
@@ -115,9 +116,11 @@ final class FakeLife: LifeAPI, @unchecked Sendable {
 
         return try await ReadReply.decoded(try await listed(ask), parse: ChatList.parsed)
     }
-    /// Each `read_chat_page` asked, and what it answers (the fixture by default).
+    /// Each `read_messaging_chat_page` asked, and what it answers (the fixture by default).
     let pageAsks = Mutex<[ChatPageAsk]>([])
-    var paged: @Sendable (ChatPageAsk) async throws -> String = { _ in try wireText("life/read_chat_page.json") }
+    var paged: @Sendable (ChatPageAsk) async throws -> String = { _ in
+        try wireText("life/read_messaging_chat_page.json")
+    }
     func readChatPage(_ target: ChatPageTarget, before: String?, after: String?, around: MessageRef?, limit: Int?)
         async throws -> ChatPage
     {
@@ -140,14 +143,14 @@ final class FakeLife: LifeAPI, @unchecked Sendable {
         try await ReadReply.decoded(
             try wireText("life/read_message_versions.json"), parse: MessageVersions.parsed)
     }
-    /// Each `change_chat_marks` asked, and what it answers: by default as Life does, a notify pick its scopes' notify as
-    /// now kept (`change_chat_marks_source`'s shape), any other chats' change the fixture.
+    /// Each `change_local_chat_state` asked, and what it answers: by default as Life does, a notify pick its scopes' notify as
+    /// now kept (`change_local_chat_state_source`'s shape), any other chats' change the fixture.
     let markChanges = Mutex<[ChatMarksChange]>([])
     var marksChanged: @Sendable (ChatMarksChange) async throws -> String = { change in
         let scopes: [String]
         switch change.scope {
         case .chats(let chats):
-            guard change.notify != nil else { return try wireText("life/change_chat_marks.json") }
+            guard change.notify != nil else { return try wireText("life/change_local_chat_state.json") }
             scopes = chats.map(\.chat.description)
         case .person(let person): scopes = [person]
         case .source(let source): scopes = [source]
@@ -187,7 +190,7 @@ final class FakeLife: LifeAPI, @unchecked Sendable {
     /// Each typed card asked, and what it answers (the fixture by default).
     let typedAsks = Mutex<[OwnerComposedMessage]>([])
     var typedAnswer: @Sendable (OwnerComposedMessage) async throws -> String = { _ in
-        try wireText("life/request_decision_typed.json")
+        try wireText("life/submit_request_for_owner_typed.json")
     }
     /// Each chat act asked, and what it answers (done by default).
     let chatActs = Mutex<[ChatAct]>([])
@@ -197,13 +200,13 @@ final class FakeLife: LifeAPI, @unchecked Sendable {
         return try await actAnswer(act)
     }
     func readVoiceNoteWords(message _: MessageRef) async throws -> VoiceNoteWords {
-        try await decodeWire(try wireText("life/read_voice_note_words.json"), as: VoiceNoteWords.self)
+        try await decodeWire(try wireText("life/read_voice_note_transcript.json"), as: VoiceNoteWords.self)
     }
     let translations = Mutex<[(text: String, into: String)]>([])
     func translateText(_ text: String, into: String, chat _: ChatRef) async throws -> TranslatedText {
         translations.withLock { $0.append((text, into)) }
 
-        return try await decodeWire(try wireText("life/translate_text.json"), as: TranslatedText.self)
+        return try await decodeWire(try wireText("life/adapt_message_to_chat_language.json"), as: TranslatedText.self)
     }
     let chatFileCacheClears = Mutex(0)
     func clearChatFileCache() { chatFileCacheClears.withLock { $0 += 1 } }
@@ -237,7 +240,7 @@ final class FakeLife: LifeAPI, @unchecked Sendable {
     }
 }
 
-/// One `read_chat_page` as asked.
+/// One `read_messaging_chat_page` as asked.
 struct ChatPageAsk: Sendable, Equatable {
     var target: ChatPageTarget
     var before: String?
@@ -270,7 +273,7 @@ private let request = AnswerRequest(ref: "dec_000000000001", options: ["send"])
 
 @Test func aSentAnswerSucceedsWithItsStepsAsTheyStreamed() async throws {
     let life = FakeLife()
-    let sent = try wireText("life/answer_decision_sent.json")
+    let sent = try wireText("life/answer_request_for_owner_sent.json")
     life.answers = [
         { report in
             report(progress(#"{"plan":["recorded","handed","confirmed"],"limitSeconds":45}"#))
@@ -310,7 +313,7 @@ private let request = AnswerRequest(ref: "dec_000000000001", options: ["send"])
 
 @Test func aNotSentAnswerFailsAndItsNextTapIsAFreshOne() async throws {
     let life = FakeLife()
-    let text = try wireText("life/answer_decision_not_sent.json")
+    let text = try wireText("life/answer_request_for_owner_not_sent.json")
     life.answers = [{ _ in text }]
     let state = await run {
         await LifeActions(api: life).answer(
@@ -329,7 +332,7 @@ private let request = AnswerRequest(ref: "dec_000000000001", options: ["send"])
 
 @Test func aNotSentBecauseSomeoneWroteCarriesTheMessageLifeNamed() async throws {
     let life = FakeLife()
-    let text = try wireText("life/answer_decision_not_sent.json").replacingOccurrences(
+    let text = try wireText("life/answer_request_for_owner_not_sent.json").replacingOccurrences(
         of: #""wrote": null"#,
         with: #""wrote": {"at": "2026-11-18T09:52:00.000Z", "by": "Kit Moreau", "text": "Can you post it instead?"}"#)
     life.answers = [{ _ in text }]
@@ -347,7 +350,7 @@ private let request = AnswerRequest(ref: "dec_000000000001", options: ["send"])
 
 @Test func aSendThatMayHaveGoneIsNeverRetried() async throws {
     let life = FakeLife()
-    let text = try wireText("life/answer_decision_sent.json")
+    let text = try wireText("life/answer_request_for_owner_sent.json")
         .replacingOccurrences(of: #""state": "sent""#, with: #""state": "may_have_gone""#)
     life.answers = [{ _ in text }]
     let state = await run {
@@ -363,7 +366,7 @@ private let request = AnswerRequest(ref: "dec_000000000001", options: ["send"])
 
 @Test func aSendStateThisAppDoesNotKnowIsNeverShownAsSuccess() async throws {
     let life = FakeLife()
-    let text = try wireText("life/answer_decision_sent.json")
+    let text = try wireText("life/answer_request_for_owner_sent.json")
         .replacingOccurrences(of: #""state": "sent""#, with: #""state": "a_new_state""#)
     life.answers = [{ _ in text }]
     let state = await run {
@@ -378,7 +381,7 @@ private let request = AnswerRequest(ref: "dec_000000000001", options: ["send"])
 
 @Test func aDroppedStreamIsRepeatedWithTheSameKeyAndSucceeds() async throws {
     let life = FakeLife()
-    let sent = try wireText("life/answer_decision_sent.json")
+    let sent = try wireText("life/answer_request_for_owner_sent.json")
     life.answers = [{ _ in throw MCPError.streamDropped }, { _ in throw MCPError.unreachable }, { _ in sent }]
     let state = await run {
         await LifeActions(api: life, pause: noPause).answer(
@@ -394,7 +397,7 @@ private let request = AnswerRequest(ref: "dec_000000000001", options: ["send"])
 // 19 Nov 2026: a send went out, the phone showed it failed, and the second tap was refused.
 @Test func aRepeatOfAnAnsweredCardGetsItsStoredSentResultAsASuccess() async throws {
     let life = FakeLife()
-    let sent = try wireText("life/answer_decision_sent.json")
+    let sent = try wireText("life/answer_request_for_owner_sent.json")
     life.answers = [{ _ in throw MCPError.streamDropped }, { _ in sent }]
     let state = await run {
         await LifeActions(api: life, pause: noPause).answer(
@@ -409,7 +412,7 @@ private let request = AnswerRequest(ref: "dec_000000000001", options: ["send"])
 
 @Test func aDroppedStreamThenSuccessShowsAConnectionRetryStepAndKeepsTheKey() async throws {
     let life = FakeLife()
-    let sent = try wireText("life/answer_decision_sent.json")
+    let sent = try wireText("life/answer_request_for_owner_sent.json")
     life.answers = [{ _ in throw MCPError.streamDropped }, { _ in sent }]
     let state = await run {
         await LifeActions(api: life, pause: noPause).answer(
@@ -614,7 +617,7 @@ private func repairedDuringTheCall() -> (actions: LifeActions, a: URL, reachedB:
 }
 
 @Test func theThreadReadKeepsItsAsksAndItsVersionAndSkipsWhatItDoesNotKnow() throws {
-    let fixture = try ThreadRead.parsed(wireText("life/read_thread.json"))
+    let fixture = try ThreadRead.parsed(wireText("life/read_life_conversation.json"))
     #expect(fixture.version != nil && fixture.cards.isEmpty)
     let page = try ThreadRead.parsed(
         #"""
@@ -650,7 +653,7 @@ private func repairedDuringTheCall() -> (actions: LifeActions, a: URL, reachedB:
 /// Not sent, and Try again answers the remainder alone; with no remainder it may have gone and nothing is offered again.
 @Test func bubbleRunStopRetriesRemainder() async throws {
     let life = FakeLife()
-    let text = try wireText("life/answer_decision_stopped.json")
+    let text = try wireText("life/answer_request_for_owner_stopped.json")
     life.answers = [{ _ in text }]
     let state = await run {
         await LifeActions(api: life).answer(request, key: "k", for: PairedLife(origin: lifeA, generation: 0), emit: $0)

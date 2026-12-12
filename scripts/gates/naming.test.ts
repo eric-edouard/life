@@ -20,6 +20,11 @@ const retiredUses = (path: string, text: string): string[] => {
 };
 
 describe("retired request vocabulary", () => {
+  it("keeps the service layer current in the architecture and helper guides", (): void => {
+    for (const file of ["docs/architecture.md", "docs/helpers.md"]) {
+      expect(readCode(file)).not.toContain("`desk/`");
+    }
+  });
   it("detects obsolete symbols and paths without banning ordinary words", () => {
     const path = "desk-store/db.ts";
     const text = [

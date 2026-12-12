@@ -3,7 +3,7 @@ import type { ChatTakes, Outgoing } from "./contract";
 
 // What a chat takes besides text (files, mentions, a reaction, a reply), as its send path knows it: a bridge's room
 // features (`chatTakesOf`, matrix-content.ts), else the app's own limits. One rule refuses a draft by it
-// (`takesProblemOf`, in every send path's `refusal`) and `read_chats` shows it to the agent drafting: they never disagree.
+// (`takesProblemOf`, in every send path's `refusal`) and `read_chat_history` shows it to the agent drafting: they never disagree.
 
 /** A chat that takes no act on a message once sent: no edit, no unsend, neither typing nor read receipts. */
 export const NO_MESSAGE_ACTS = {
@@ -31,7 +31,7 @@ export function takesProblemOf(d: Outgoing, t: ChatTakes) {
   return d.files && !t.file ? "this chat takes no files" : undefined;
 }
 
-/** What a chat takes, in words for the agent drafting into it (`read_chats` with its chat). */
+/** What a chat takes, in words for the agent drafting into it (`read_chat_history` with its chat). */
 export const takesWordsOf = (t: ChatTakes) =>
   `a draft into this chat takes text${t.file ? ", files" : ""}${t.reply ? ", a reply (`onMessage`)" : ""}${t.reaction ? `, a reaction (an emoji on \`onMessage\`${Array.isArray(t.reaction) ? `: only ${t.reaction.join(" ")}` : ""})` : ""}${t.mentions ? ", mentions" : ""}; nothing else`;
 

@@ -9,8 +9,8 @@ import { LOG_DIR } from "../../core/log";
 import { OWNER_DATA_DIR } from "../../core/paths";
 import { setSettings, settings } from "../../core/settings";
 import { CONNECTOR_WRITES } from "../../core/write-allowlists";
-import { DECISIONS } from "../../memory/decisions/agent-question-lines";
-import { agentQuestionsNow } from "../../memory/decisions/agent-questions";
+import { DECISIONS } from "../../memory/owner-requests/submitted-request-events";
+import { agentQuestionsNow } from "../../memory/owner-requests/submitted-requests";
 import { readPlacesVisited } from "../../memory/people/places";
 import { readToldLife, TOLD_LIFE } from "../../memory/units/told-life";
 import { apply } from "../../sources/voice-server/voice-server-feed";
@@ -33,16 +33,16 @@ import {
   turnFixture,
   voiceStore,
 } from "../../test-data/store-fixtures";
-import { requestsForReaderOf } from "../cards/inbox";
+import { requestsForReaderOf } from "../owner-requests/inbox";
 import { buildServer } from "./mcp";
 import { capabilitiesAtConnector, notHis, withinBudgetOf } from "./mcp-tool";
 
 const CHALLENGE = `Bearer resource_metadata="${metadata}", scope="life:read offline_access"`;
 const HIS_ONLY = [
   "read_integrations",
-  "read_resource_samples",
-  "read_spending",
-  "read_thread",
+  "read_system_resource_samples",
+  "read_model_spending",
+  "read_life_conversation",
 ];
 
 test("no token: 401 with the challenge that names the metadata", async () => {
@@ -107,7 +107,7 @@ test("a token signed with a key the issuer lacks is the token's fault", async ()
   );
 });
 
-test("tools/list: the read-only tools; `correct_memory`, `answer_decision`, `change_registered_agent` and `revoke_paired_app` ask for approval, `change_directory_entry`, `change_todo_item`, `tell_life` and `ask_main_session` write but are not destructive", async () => {
+test("tools/list: the read-only tools; `correct_memory`, `answer_request_for_owner`, `change_registered_agent` and `revoke_paired_app` ask for approval, `change_directory_entry`, `change_todo_item`, `save_owner_words_to_memory` and `ask_life` write but are not destructive", async () => {
   const { json } = await rpc(await token(), "tools/list");
   const tools: {
     annotations: Record<string, boolean>;
@@ -149,7 +149,7 @@ test("tools/list: the read-only tools; `correct_memory`, `answer_decision`, `cha
       destructiveHint: [
         "act_in_chat",
         "correct_memory",
-        "answer_decision",
+        "answer_request_for_owner",
         "change_registered_agent",
         "delete_from_memory",
         "revoke_paired_app",
@@ -178,14 +178,14 @@ test("the status reads: refused without the owner's token, JSON with it", async 
   expect(bad.json.result).toMatchObject({ isError: true });
 });
 
-test("Events: `events/poll` and `read_new_events` are one poll; an unknown event is refused", async () => {
+test("Events: `events/poll` and `read_events_since_cursor` are one poll; an unknown event is refused", async () => {
   const bearer = await token();
   const poll = (await rpc(bearer, "events/poll", { name: "message.received" }))
     .json.result;
   expect(poll).toMatchObject({ events: [], hasMore: false });
   const tool = await rpc(bearer, "tools/call", {
     arguments: { cursor: poll.cursor, event: "message.received" },
-    name: "read_new_events",
+    name: "read_events_since_cursor",
   });
   expect(JSON.parse(tool.json.result.content[0].text)).toMatchObject({
     cursor: poll.cursor,
@@ -193,12 +193,12 @@ test("Events: `events/poll` and `read_new_events` are one poll; an unknown event
   });
   const unknown = await rpc(bearer, "tools/call", {
     arguments: { event: "no.such.event" },
-    name: "read_new_events",
+    name: "read_events_since_cursor",
   });
   expect(unknown.json.result).toMatchObject({ isError: true });
 });
 
-// 21 Nov 2026: the log promised metadata only, yet kept a call's arguments (his words in `tell_life`, a card's draft)
+// 21 Nov 2026: the log promised metadata only, yet kept a call's arguments (his words in `save_owner_words_to_memory`, a card's draft)
 // and a refusal's text (which can quote them).
 test("a call logs who asked, its arguments' names, and what surfaced without its text", async () => {
   const logged = async (name: string, args: object) => {
@@ -223,12 +223,15 @@ test("a call logs who asked, its arguments' names, and what surfaced without its
     tool: "read_observation",
   });
   const words = "Tell Mia I'm at Lyon station at 6";
-  const told = await logged("tell_life", { asked: "x", said: words });
+  const told = await logged("save_owner_words_to_memory", {
+    asked: "x",
+    said: words,
+  });
   expect(told).toMatchObject({ args: ["asked", "said"], refused: "not_done" });
   expect(JSON.stringify(told)).not.toContain("Lyon");
 });
 
-test("his token only: an agent's read of read_resource_samples or read_spending is refused", async () => {
+test("his token only: an agent's read of read_system_resource_samples or read_model_spending is refused", async () => {
   const call = async (over: Record<string, unknown>, name: string) =>
     (await rpc(await token(over), "tools/call", { arguments: {}, name })).json
       .result;
@@ -240,8 +243,8 @@ test("his token only: an agent's read of read_resource_samples or read_spending 
   }
   expect(
     JSON.parse(
-      (await call({ agent: undefined }, "read_resource_samples")).content[0]
-        .text
+      (await call({ agent: undefined }, "read_system_resource_samples"))
+        .content[0].text
     )
   ).toMatchObject({ hour: [] });
 });
@@ -452,7 +455,7 @@ test("with the to-do list off, the connector offers no Reminders tool", async ()
     const names = json.result.tools.map((t: { name: string }) => t.name);
     expect(names).not.toContain("change_todo_item");
     expect(names).not.toContain("read_open_todo_items");
-    expect(names).toContain("read_inbox");
+    expect(names).toContain("read_pending_owner_requests");
   } finally {
     setSettings({ todoList: on });
   }
@@ -460,7 +463,7 @@ test("with the to-do list off, the connector offers no Reminders tool", async ()
 
 // Regression case paired-agent-card-previewed: a paired agent's card was asked at once, with no preview, no self-check
 // and no check of his own mail to its recipients, while a desk agent's was previewed (his word of 22 Nov 2026).
-test("a paired agent's card is previewed before it is asked; only he answers it, through answer_decision; the agent is told by its own event, another agent is not", async () => {
+test("a paired agent's card is previewed before it is asked; only he answers it, through answer_request_for_owner; the agent is told by its own event, another agent is not", async () => {
   rmSync(DECISIONS, { force: true });
   const call = async (name: string, args: object, over = {}) =>
     (await rpc(await token(over), "tools/call", { arguments: args, name })).json
@@ -475,7 +478,7 @@ test("a paired agent's card is previewed before it is asked; only he answers it,
     question: "Send Kit the signed quote?",
     title: "He asked for it by Friday.",
   };
-  const first = await call("request_decision", decision);
+  const first = await call("submit_request_for_owner", decision);
   expect(first.isError).toBe(false);
   const {
     asked: isAsked,
@@ -485,20 +488,24 @@ test("a paired agent's card is previewed before it is asked; only he answers it,
   expect(isAsked).toBe(false);
   expect(preview).toContain("Hidden on phone: [Not now]");
   expect(agentQuestionsNow()).toEqual([]);
-  const changed = await call("request_decision", {
+  const changed = await call("submit_request_for_owner", {
     ...decision,
     previewed: "not its digest",
   });
   expect(JSON.parse(changed.content[0].text).asked).toBe(false);
   expect(agentQuestionsNow()).toEqual([]);
-  const asked = await call("request_decision", { ...decision, previewed });
+  const asked = await call("submit_request_for_owner", {
+    ...decision,
+    previewed,
+  });
   expect(asked.isError).toBe(false);
   const { cursor, deepLink, id } = JSON.parse(asked.content[0].text);
   expect(deepLink).toBe(`life://open?kind=decision&ref=${id}`);
   expect(cursor).toBeString();
   const his = { agent: undefined };
   const inbox = async () =>
-    JSON.parse((await call("read_inbox", {})).content[0].text).decisions;
+    JSON.parse((await call("read_pending_owner_requests", {})).content[0].text)
+      .decisions;
   const [listed] = await inbox();
   expect(listed).toMatchObject({
     asker: "Orbit",
@@ -507,21 +514,23 @@ test("a paired agent's card is previewed before it is asked; only he answers it,
     ref: id,
   });
   const yes = { cardVersion: listed.cardVersion, options: ["yes"], ref: id };
-  expect(await call("answer_decision", yes)).toMatchObject({ isError: true });
+  expect(await call("answer_request_for_owner", yes)).toMatchObject({
+    isError: true,
+  });
   // His edit or change comes alone, never beside a pick; an unknown argument (the parked `value`) is refused, never dropped.
   const refuse = (over: object) =>
-    call("answer_decision", { ...yes, ...over }, his);
+    call("answer_request_for_owner", { ...yes, ...over }, his);
   expect(await refuse({ revise: "Hi" })).toMatchObject({ isError: true });
   expect(await refuse({ value: "go" })).toMatchObject({ isError: true });
   // His edit alone answers with the new card's ref and cardVersion, the shape his phone decodes.
-  const answerResult = await import("../cards/answer-result");
+  const answerResult = await import("../owner-requests/answer-result");
   using _edit = spyOn(answerResult, "editDraftWithVersion").mockResolvedValue({
     cardVersion: "0000000000000000",
     kind: "edited",
     ref: "dec_new",
   });
   const edited = await call(
-    "answer_decision",
+    "answer_request_for_owner",
     {
       cardVersion: listed.cardVersion,
       edit: { bubbles: [{ i: 0, text: "Hi" }] },
@@ -533,18 +542,18 @@ test("a paired agent's card is previewed before it is asked; only he answers it,
     '{"cardVersion":"0000000000000000","kind":"edited","ref":"dec_new"}'
   );
   expect(
-    await call("answer_decision", { ...yes, note: "go" }, his)
+    await call("answer_request_for_owner", { ...yes, note: "go" }, his)
   ).toMatchObject({ isError: false });
   expect(logged().at(-1)).toMatchObject({
     steps: [{ step: "plan" }, { step: "recorded" }],
-    tool: "answer_decision",
+    tool: "answer_request_for_owner",
   });
   expect(await inbox()).toEqual([]);
   const poll = async (over = {}) =>
     JSON.parse(
       (
         await call(
-          "read_new_events",
+          "read_events_since_cursor",
           { cursor, event: "decision.answered" },
           over
         )
@@ -569,7 +578,7 @@ test("his own app asks a decision as the owner, with no cursor, and answers it i
         name,
       })
     ).json.result;
-  const asked = await call("request_decision", {
+  const asked = await call("submit_request_for_owner", {
     context: "A made-up reason to ask.",
     deadline: new Date(Date.now() + DAY).toISOString(),
     options: [
@@ -584,15 +593,15 @@ test("his own app asks a decision as the owner, with no cursor, and answers it i
   expect(reply.cursor).toBeUndefined();
   expect(reply.shown).toContain("Hidden on phone: [Not now]");
   const [listed] = JSON.parse(
-    (await call("read_inbox", {})).content[0].text
+    (await call("read_pending_owner_requests", {})).content[0].text
   ).decisions;
   expect(listed).toMatchObject({ asker: "owner", ref: reply.id });
   const withdrawn = await rpc(await token(), "tools/call", {
     arguments: { why: "mine", withdraw: reply.id },
-    name: "request_decision",
+    name: "submit_request_for_owner",
   });
   expect(withdrawn.json.result).toMatchObject({ isError: true });
-  const answered = await call("answer_decision", {
+  const answered = await call("answer_request_for_owner", {
     cardVersion: listed.cardVersion,
     options: ["yes"],
     ref: reply.id,
@@ -604,7 +613,7 @@ test("his own app asks a decision as the owner, with no cursor, and answers it i
   rmSync(DECISIONS, { force: true });
 });
 
-test("tell_life keeps his words verbatim, marked, the question as the assistant's line; an agent's call is refused", async () => {
+test("save_owner_words_to_memory keeps his words verbatim, marked, the question as the assistant's line; an agent's call is refused", async () => {
   rmSync(TOLD_LIFE, { force: true });
   const tell = async (over: Record<string, unknown>) =>
     (
@@ -613,7 +622,7 @@ test("tell_life keeps his words verbatim, marked, the question as the assistant'
           asked: "Where did you grow up?",
           said: "In Lyon, until 12.",
         },
-        name: "tell_life",
+        name: "save_owner_words_to_memory",
       })
     ).json.result;
   expect(await tell({})).toMatchObject({ isError: true });
@@ -631,10 +640,10 @@ test("tell_life keeps his words verbatim, marked, the question as the assistant'
   });
 });
 
-test("ask_main_session refuses an agent's token before anything reaches the desk", async () => {
+test("ask_life refuses an agent's token before anything reaches the desk", async () => {
   const { json } = await rpc(await token({}), "tools/call", {
     arguments: { words: "Hello" },
-    name: "ask_main_session",
+    name: "ask_life",
   });
   expect(json.result).toMatchObject({
     content: [{ text: notHis().message }],

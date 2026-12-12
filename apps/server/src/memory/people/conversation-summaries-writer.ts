@@ -1,6 +1,6 @@
 import type { Engine } from "../../core/engine";
 import { newestWithin } from "../../core/lists";
-import { SUMMARY_READ } from "../../records/read-reply";
+import { SUMMARY_READ } from "../../records/model-analysis-result";
 import { readStore } from "../../sources/voice-server/voice-store";
 import type { Step } from "../runs/run";
 import { begin, readsOf } from "../runs/run";

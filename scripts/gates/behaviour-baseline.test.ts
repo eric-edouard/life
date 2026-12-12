@@ -10,6 +10,7 @@ import { join } from "node:path";
 import { git, gitOut } from "@life/server/src/core/git";
 import { sha256Hex } from "@life/server/src/core/hash";
 import { LIFE_CODE_DIR } from "@life/server/src/core/paths";
+import namesByOldKey from "./behaviour-renames.json" with { type: "json" };
 import { isProductionFile } from "./check-scope";
 import type { SyntaxNode } from "./gate-source.test";
 import { isNode, nameOf, nodesOf, TEST_FILE } from "./gate-source.test";
@@ -18,7 +19,7 @@ const BASELINE = join(LIFE_CODE_DIR, "scripts/gates/behaviour-baseline.json");
 const APPROVED = join(LIFE_CODE_DIR, "scripts/gates/approved-drift.json");
 const TS = /\.tsx?$/;
 const SCREAMING = /^[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)+$|^[A-Z]{2,}[A-Z0-9]*$/;
-const TOOL_NAME = /^[a-z]+(?:_[a-z]+)+$/;
+const TOOL_NAME = /^[a-z]+(?:_[a-z0-9]+)+$/;
 const REFUSAL = /^Not (?:done|asked): /;
 const REFUSAL_HELPERS: Record<string, string> = {
   answeredAlready: "Not done: ",
@@ -399,6 +400,26 @@ if (writeRef) {
   );
 }
 
+const renamedBaseline = (before: Baseline, head: Baseline): Baseline => {
+  // Follow each frozen value to its named successor. A rename never approves a value change.
+  const names: Record<string, string> = namesByOldKey;
+  for (const [old, current] of Object.entries(names)) {
+    if (
+      !(Object.hasOwn(before, old) && Object.hasOwn(head, current)) ||
+      Object.hasOwn(head, old)
+    ) {
+      throw new Error(`Invalid behaviour rename: ${old} to ${current}`);
+    }
+  }
+  const currentNames = Object.fromEntries(
+    Object.entries(before).map(([key, values]) => [names[key] ?? key, values])
+  );
+  if (Object.keys(currentNames).length !== Object.keys(before).length) {
+    throw new Error("Behaviour rename collision");
+  }
+  return currentNames;
+};
+
 test("behaviour-baseline-unapproved-drift-fails: HEAD keeps 0d69a96ff's behaviour, or approved-drift.json lists the change", () => {
   const before = JSON.parse(readFileSync(BASELINE, "utf8")) as Baseline;
   const approved = JSON.parse(
@@ -407,15 +428,7 @@ test("behaviour-baseline-unapproved-drift-fails: HEAD keeps 0d69a96ff's behaviou
   const head = baselineOf(trackedFiles(), (f) =>
     readFileSync(join(LIFE_CODE_DIR, f), "utf8")
   );
-  // Compare the historical concurrency cap under its current name without changing the frozen snapshot.
-  const currentNames = Object.fromEntries(
-    Object.entries(before).map(([key, values]) => [
-      key === "const:WORKING_AT_ONCE"
-        ? "const:MAX_CONCURRENT_AUTOMATIC_ASSIGNMENTS"
-        : key,
-      values,
-    ])
-  );
+  const currentNames = renamedBaseline(before, head);
   expect(driftErrorsOf(currentNames, head, approved)).toEqual([]);
 });
 
@@ -426,13 +439,13 @@ test("behaviour-baseline-unapproved-drift-fails: a changed or removed key fails,
     [file],
     read({
       [file]:
-        'export const MAX_CHUNKS = 4;\nconst X = { name: "read_inbox", says: "Pass `cardVersion`." };\nconst r = "Not done: no card";',
+        'export const MAX_CHUNKS = 4;\nconst X = { name: "read_pending_owner_requests", says: "Pass `cardVersion`." };\nconst r = "Not done: no card";',
     })
   );
   expect(was).toEqual({
     "const:MAX_CHUNKS": ["4"],
     "refusal:Not done: no card": ["1"],
-    "tool:read_inbox": ["Pass `cardVersion`."],
+    "tool:read_pending_owner_requests": ["Pass `cardVersion`."],
   });
   const now = baselineOf(
     [file],
@@ -452,7 +465,7 @@ test("behaviour-baseline-unapproved-drift-fails: a changed or removed key fails,
     {
       after: null,
       before: ["Pass `cardVersion`."],
-      key: "tool:read_inbox",
+      key: "tool:read_pending_owner_requests",
       ruling: "fixture",
     },
   ];

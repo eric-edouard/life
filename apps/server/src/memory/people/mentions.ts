@@ -4,7 +4,7 @@ import { readJson } from "../../core/files";
 import { isPromptFamily } from "../../models/prompt-parts";
 import type { Episode } from "../../records/episode";
 import { isoDateTime } from "../../records/fields";
-import type { ModelAnalysisResult } from "../../records/read-reply";
+import type { ModelAnalysisResult } from "../../records/model-analysis-result";
 import type { SourceEvent } from "../../records/source";
 import { OWNER } from "../identity/read-truth";
 import { MENTIONS, mentionsPath } from "../store/memory-paths";

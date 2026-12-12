@@ -11,13 +11,13 @@ import {
   rmSync,
 } from "node:fs";
 import { basename, dirname, join } from "node:path";
+import { notesOutsideOf } from "../../agent-service-reads/agent-service-read";
+import { rehomeRestoredDeskNotes } from "../../agent-service-reads/store-copies";
 import { readJson } from "../../core/files";
 import { sha256Hasher, sha256Of } from "../../core/hash";
 import { DESK_STORE, LIFE_STATE_DIR, OWNER_DATA_DIR } from "../../core/paths";
 import { expand, SETTINGS } from "../../core/settings";
 import { openReadOnly } from "../../core/sqlite";
-import { notesOutsideOf } from "../../desk-reads/desk-read";
-import { rehomeRestoredDeskNotes } from "../../desk-reads/store-copies";
 import { ARCHIVED } from "../../memory/units/sources";
 import { ARCHIVE, archiveDb } from "../../sources/archive/archived";
 import { storeFiles } from "../../sources/voice-server/voice-store";

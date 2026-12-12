@@ -328,7 +328,7 @@ func messaging(_ life: FakeLife, clock: FakeClock = FakeClock(), generation: Pai
     #expect(list.rowsBy == .person)
     #expect(life.listAsks.withLock { $0.last } == ChatListAsk(ifNot: nil, merged: true))
     let row = try #require(list.rows.first)
-    #expect(row.target == .person("person:ben"))  // its tap reads `read_chat_page {person}`
+    #expect(row.target == .person("person:ben"))  // its tap reads `read_messaging_chat_page {person}`
     #expect(list.unread(of: row) == 3)
     list.readHere(try #require(ChatRef("chat:telegram|4400000001")))
     #expect(list.unread(of: row) == 1)  // only that chat's count

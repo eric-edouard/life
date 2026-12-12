@@ -18,11 +18,11 @@ import { recordIntent } from "../../core/replay";
 import type { Reader } from "../../memory/corrections/visibility";
 import { dayNow } from "../../memory/time/zone-store";
 import { clip } from "../../memory/units/units";
-import { answerVersionOf, unchangedOf } from "../cards/inbox";
 import type { Caller, CallerCapabilities } from "../connector/tool-call";
+import { answerVersionOf, unchangedOf } from "../owner-requests/inbox";
 
 // How an MCP tool of Life's is registered: its arguments checked, its answer as text, every call logged (`mcp.call`).
-// The connector (`mcp.ts`) and the desk's door (`desk/door/door-mcp.ts`) both register theirs through `tool()`.
+// The connector (`mcp.ts`) and the desk's door (`agent-service/registered-agent-tools/agent-tool-mcp.ts`) both register theirs through `tool()`.
 
 // How a tool's access shows to clients (MCP's annotations). `correct_memory`, `change_directory_entry` and `change_todo_item`
 // stay on the `life:read` token: one owner, checked by `sub`. A `write` is destructive (a merge of two people is hard to
@@ -40,7 +40,7 @@ const ANNOTATIONS = {
   write: WRITES,
 };
 
-/** What an agent's token may not write: his own words (`tell_life`), his answer to a check, his Remove of an appointment. */
+/** What an agent's token may not write: his own words (`save_owner_words_to_memory`), his answer to a check, his Remove of an appointment. */
 export const notHis = () =>
   notDone("this app was paired as an agent, and an agent's words are not his.");
 
@@ -408,7 +408,7 @@ export const compiledToolOf = <S extends z.ZodObject>({
  * A server of Life's tools and its `mode`: `connector`, his apps' and paired agents'; `reads`, the connector's reads
  * alone, for his own Life's main session and agents on pi and a frozen copy's (`buildServer("reads")`,
  * `isSecondLifeReading`): a tool that is not a `read` is never theirs, and a read stays within `READ_BUDGET`; `door`, a
- * desk agent's (`desk/door/door-mcp.ts`): in a replayed copy its writes are its agents' own state (a card, a wait, a
+ * desk agent's (`agent-service/registered-agent-tools/agent-tool-mcp.ts`): in a replayed copy its writes are its agents' own state (a card, a wait, a
  * note), so they run there as well as being kept as intents; a write at the connector is only kept, never done.
  * `pages`: each tool's tool page, its full answer and argument rules, opened with `fetch("ask/<tool>")`: kept out of
  * its description, so a client loads it only for a tool it uses.

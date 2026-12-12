@@ -4,7 +4,7 @@ import { join } from "node:path";
 
 // Each Life work ask's last PR adds its id; only a revert takes one out (#2546): an id lost by a PR replacing the
 // previous one instead of adding leaves an earlier ask's "tell me when it's live" unanswered.
-const FILE = "apps/server/src/desk/t3/life-work-shipped.json";
+const FILE = "apps/server/src/agent-service/t3/life-work-shipped.json";
 const git = (...args: string[]) => {
   const r = Bun.spawnSync(["git", ...args], { cwd: import.meta.dir });
   return r.success ? r.stdout.toString().trim() : null;

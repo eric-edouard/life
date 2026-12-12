@@ -37,15 +37,15 @@ const SCANNED = [
 const SOURCE = [".ts", ".tsx"];
 
 /**
- * Tool descriptions: the files that define a tool (the connector's `host/http/tools/`, the door's `desk/door/`,
+ * Tool descriptions: the files that define a tool (the connector's `host/http/tools/`, the door's `agent-service/registered-agent-tools/`,
  * `mcp-tool.ts`) may hold long prose that talks to its reader, exactly this many each, so none grows back. They stay
  * short (each tool's whole answer is its `ask/` page).
  */
 const TOOL_DESCRIPTIONS_IN_CODE: Record<string, number> = {
-  "apps/server/src/desk/door/main-session-tools.ts": 2,
-  "apps/server/src/desk/door/outside-work-tools.ts": 2,
-  "apps/server/src/desk/door/work-tools.ts": 1,
-  "apps/server/src/host/http/tools/decision-tools.ts": 2,
+  "apps/server/src/agent-service/registered-agent-tools/main-session-tools.ts": 2,
+  "apps/server/src/agent-service/registered-agent-tools/outside-work-tools.ts": 2,
+  "apps/server/src/agent-service/registered-agent-tools/work-tools.ts": 1,
+  "apps/server/src/host/http/tools/owner-request-tools.ts": 2,
   "apps/server/src/host/http/tools/event-tools.ts": 2,
   "apps/server/src/host/http/tools/life-status-tools.ts": 1,
   "apps/server/src/host/http/tools/matter-tools.ts": 2,
@@ -53,7 +53,7 @@ const TOOL_DESCRIPTIONS_IN_CODE: Record<string, number> = {
   "apps/server/src/host/http/tools/setting-tools.ts": 2,
 };
 const IS_TOOL_FILE =
-  /^apps\/server\/src\/(?:host\/http\/tools\/|desk\/door\/|host\/http\/mcp-tool\.ts$)/;
+  /^apps\/server\/src\/(?:host\/http\/tools\/|agent-service\/registered-agent-tools\/|host\/http\/mcp-tool\.ts$)/;
 
 /**
  * Instructions to a model, anywhere else: none may be added, and these remain, each a long string a tool's schema or a
@@ -284,12 +284,25 @@ test("Q4 changes only approved owner references, retaining the frozen moved-text
     }
     const old = fixture.previousText;
     expect(fixture.frozen[`${stage}.v1.md`]).toBe(sha256Hex(old));
+    const v2 = approvedOwnerText(old);
+    const frozen = fixture.frozen[`${stage}.v2.md`];
+    const current = `${stage}.v${frozen ? 3 : 2}`;
     const next = readFileSync(
-      join(LIFE_CODE_DIR, "prompts", `${stage}.v2.md`),
+      join(LIFE_CODE_DIR, "prompts", `${current}.md`),
       "utf8"
     );
-    expect([stage, next]).toEqual([stage, approvedOwnerText(old)]);
-    const rendered = briefText(`${stage}.v2`, [], {
+    expect(sha256Hex(v2)).toBe(frozen ?? sha256Hex(next));
+    const expected = frozen
+      ? v2
+          .replaceAll("read_chats", "read_chat_history")
+          .replaceAll("set_wait", "set_assignment_wake_conditions")
+          .replaceAll("read_new_events", "read_events_since_cursor")
+          .replaceAll("request_decision", "submit_request_for_owner")
+          .replace("A tool's whole answer:", "Full help:")
+          .replace("What runs:", "Running:")
+      : v2;
+    expect([stage, next]).toEqual([stage, expected]);
+    const rendered = briefText(current, [], {
       answerIcons: "yes",
       apifyRunMaxUsd: String(APIFY_RUN_MAX_USD),
       changes: "changes",

@@ -159,7 +159,7 @@ export interface SendPath {
     txn: string,
     onHanded?: () => void
   ) => Promise<string[]>;
-  /** What a chat takes besides text: the one source of `refusal`'s reply, reaction, mention and file rules, and what `read_chats` tells an agent. Synchronous: one local read, never a network call. */
+  /** What a chat takes besides text: the one source of `refusal`'s reply, reaction, mention and file rules, and what `read_chat_history` tells an agent. Synchronous: one local read, never a network call. */
   takes: (chat: string) => ChatTakes;
   /** Shows (`on`, lapsing after 15 s unless renewed) or clears his typing in `chat` (a chat act). Throws `not done: …`; never confirmed. */
   typing?: (chat: string, on: boolean) => Promise<void>;
@@ -427,7 +427,7 @@ export type Descriptor = {
     active: string[];
     allOwnAddresses: string[];
   };
-  /** Single implementer (Photos): exposes photo description queue and payment slip lookup (`host/watcher/describe-photos.ts`, `memory/decisions/payment-slip.ts`). */
+  /** Single implementer (Photos): exposes photo description queue and payment slip lookup (`host/watcher/describe-photos.ts`, `memory/owner-requests/payment-slip.ts`). */
   photos?: {
     descriptionPrompt: string;
     descriptionsPath: string;
@@ -454,7 +454,7 @@ export type Descriptor = {
   zoneSamples?: (since: Date, before: Date) => ZoneSample[];
   /** Single implementer (Screen Time): its bounded stints in `[since, before)` (glossary "stint"), read for the nightly's line, the calendar's screen blocks and the voice naming. */
   stints?: (since: Date, before?: Date) => SourceEvent[];
-  /** Single implementer (Told Life): its words are what he told Life, so `tell_life` is offered only while it is on (`host/http/tools/instruction-tools.ts`). */
+  /** Single implementer (Told Life): its words are what he told Life, so `save_owner_words_to_memory` is offered only while it is on (`host/http/tools/instruction-tools.ts`). */
   toldLife?: true;
   /** Whether a chat is a group, told by its id: then every other chat is 1:1, whatever handles one person wrote from. */
   group?: (chat: string) => boolean;
@@ -506,7 +506,7 @@ export type Descriptor = {
   pictures?: () => Picture[];
   /** No longer offered to new installs (kept only to read existing archives/units when already turned on): nothing new comes, so never an arrival nor a wait. */
   retired?: true;
-  /** How a card's draft goes into one of its chats (`memory/decisions/draft-send.ts`); a source without it sends nothing. */
+  /** How a card's draft goes into one of its chats (`memory/owner-requests/draft-send.ts`); a source without it sends nothing. */
   send?: SendPath;
   /** What turns it on instead of its own row in setup: his Google sign-in (Gmail), the phone's app (Apple Health). */
   setupBy?: "google" | "phone";

@@ -3,7 +3,7 @@ import { appendFileSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { setSettings, settings } from "../../core/settings";
-import type { ModelAnalysisResult } from "../../records/read-reply";
+import type { ModelAnalysisResult } from "../../records/model-analysis-result";
 import { apply } from "../../sources/voice-server/voice-server-feed";
 import type { NamingQueueItem } from "../../sources/voice-server/voice-server-speakers";
 import { readConversations } from "../../sources/voice-server/voice-turns";

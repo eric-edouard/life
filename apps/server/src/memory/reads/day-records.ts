@@ -1,6 +1,9 @@
 import { daysBefore } from "../../core/clock";
 import type { Episode } from "../../records/episode";
-import { DAY_RECORD_READ, DayRecord } from "../../records/read-reply";
+import {
+  DAY_RECORD_READ,
+  DayRecord,
+} from "../../records/model-analysis-result";
 import type { MatterView } from "../matters/matters";
 import {
   isMatterRecordsCurrent,

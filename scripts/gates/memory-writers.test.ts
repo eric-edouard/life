@@ -96,7 +96,7 @@ const FUNCTION_INIT = new Set(
 );
 const FUNCTION_DECL = new Set(["FunctionDeclaration", "ClassDeclaration"]);
 const G2_SCOPE =
-  /^apps\/server\/src\/(?:memory\/(?!decisions\/|matters\/)|personal\/)/;
+  /^apps\/server\/src\/(?:memory\/(?!owner-requests\/|matters\/)|personal\/)/;
 
 const kid = (n: SyntaxNode, key: string) => n[key] as SyntaxNode | undefined;
 const list = (n: SyntaxNode | undefined, key: string) =>

@@ -1,7 +1,7 @@
 import { join } from "node:path";
 import { z } from "zod";
 import { appendJsonl } from "../../core/jsonl";
-import { isOnline } from "../../models/llm";
+import { isModelProviderReachable } from "../../models/llm";
 import { IconPick } from "../../records/icon-pick";
 import { LifeIconKey } from "../../wire/life-icons";
 import { begin, checkedEntries, chunks, inBatches, readsOf } from "../runs/run";
@@ -148,7 +148,7 @@ export async function pickIconsOnArrival(
     seenAllPicked = key;
     return;
   }
-  if (!(await isOnline())) {
+  if (!(await isModelProviderReachable())) {
     return;
   }
   await pickIcons(items, 1);

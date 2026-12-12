@@ -333,7 +333,7 @@
     "why": "The design data has no holder, move or switch yet (the designer's to write in read_matter.json and read_registered_agents.json), so the fixture draws no move: built from the frame, reviewed by hand."
   },
   "DuoFoldMovedCard": {
-    "why": "A card's pill follows its holder already (read_inbox's agent is the holder); the design data has no moved matter to show it on."
+    "why": "A card's pill follows its holder already (read_pending_owner_requests's agent is the holder); the design data has no moved matter to show it on."
   },
   "DuoFoldMoves": {
     "args": ["-fixtureLife", "ok", "-fixtureFilter", "moves"]
@@ -661,7 +661,7 @@
     "args": ["-fixtureLife", "ok", "-fixtureCard", "dec_pay_qr"]
   },
   "DuoFoldStackPlan": {
-    "why": "Its card (the kitchen’s plan, its steps) is not in the design data: the read_inbox.json the designer writes holds no plan of steps yet."
+    "why": "Its card (the kitchen’s plan, its steps) is not in the design data: the read_pending_owner_requests.json the designer writes holds no plan of steps yet."
   },
   "DuoFoldStart": {
     "args": [

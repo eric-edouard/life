@@ -7,7 +7,7 @@ import Synchronization
 import Testing
 import Wire
 
-// His Life-only marks (§10.2, §10.3): one `change_chat_marks` per tap, on every chat of its row, out of reach never.
+// His Life-only marks (§10.2, §10.3): one `change_local_chat_state` per tap, on every chat of its row, out of reach never.
 
 private let telegram = ChatRef(source: "telegram", key: "4400000001")
 private let whatsapp = ChatRef(source: "whatsapp", key: "33600000001@s.whatsapp.net")
@@ -84,7 +84,7 @@ private func whatsappIs(_ state: String) throws -> String {
 
     // Read on open of the merged page: each member through its own newest (the year-old one too), markedUnread off, in
     // one call; the dot and the badge clear.
-    life.marksChanged = { _ in try wireText("life/change_chat_marks.json") }
+    life.marksChanged = { _ in try wireText("life/change_local_chat_state.json") }
     life.listed = { _ in try benMerged(unreadChats: 0) }
     let through = try [
         ChatMarksChange.Chat(telegram, readInLifeThrough: msg("msg:telegram|telegram:4400000001/7")),
@@ -141,7 +141,8 @@ private func whatsappIs(_ state: String) throws -> String {
     store.isOutOfReach = { isOut }
     await store.list.refresh()
     let row = try #require(store.list.rows.first)
-    let page = try JSONDecoder.wire.decode(ChatPage.self, from: Data(wireText("life/read_chat_page.json").utf8))
+    let page = try JSONDecoder.wire.decode(
+        ChatPage.self, from: Data(wireText("life/read_messaging_chat_page.json").utf8))
     let message = try #require(page.messages.first)
 
     let marks: [ChatMarkTap] = [.pin, .unpin, .mute(.hour), .unmute, .archive, .unarchive, .unread, .read]
@@ -199,7 +200,8 @@ private func whatsappIs(_ state: String) throws -> String {
     await store.list.refresh()
     #expect(store.list.read.value?.networkReach.first?.reach.state == .signedOut)
     let row = try #require(store.list.rows.first)
-    let page = try JSONDecoder.wire.decode(ChatPage.self, from: Data(wireText("life/read_chat_page.json").utf8))
+    let page = try JSONDecoder.wire.decode(
+        ChatPage.self, from: Data(wireText("life/read_messaging_chat_page.json").utf8))
     let message = try #require(page.messages.first)
 
     for mark: ChatMarkTap in [.pin, .mute(.week), .archive, .unarchive, .read, .unread] {
@@ -207,7 +209,7 @@ private func whatsappIs(_ state: String) throws -> String {
     }
     #expect(await store.list.hide(message))
     #expect(await store.list.hide(message, isHidden: false))
-    // Every write was a Life-only `change_chat_marks`: Kit has no `act_in_chat` (PR B), so nothing reached a network.
+    // Every write was a Life-only `change_local_chat_state`: Kit has no `act_in_chat` (PR B), so nothing reached a network.
     #expect(life.markChanges.withLock { $0.count } == 8)
     #expect(
         life.markChanges.withLock { $0.suffix(2) } == [
@@ -330,7 +332,7 @@ private func noRows(archived: Bool) throws -> String {
     #expect(await page.mark(.pin))
     #expect(page.marks?.pinned == 1)
 
-    life.paged = { _ in try wireText("life/read_chat_page_person.json") }
+    life.paged = { _ in try wireText("life/read_messaging_chat_page_person.json") }
     let merged = store.page(ben)
     await merged.open()
     #expect(await merged.mark(.mute(.always)))

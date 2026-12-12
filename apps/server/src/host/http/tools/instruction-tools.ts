@@ -12,7 +12,7 @@ import { sharedWrite, writeAuthorizationOf } from "./shared-write";
 
 // His instructions (`memory/ledger/instructions.ts`): how he wants Life to behave, read grouped by scope
 // (`read_instructions`, the connector's and the main session's), and written by his word through `applyInstruction`
-// (`record_instruction`: his token, his tap on the screen included, or the main session on his words). Deleting one is
+// (`apply_owner_instruction`: his token, his tap on the screen included, or the main session on his words). Deleting one is
 // `delete_from_memory` on its `ins_…` id.
 
 export const READ_INSTRUCTIONS = connectorTool({
@@ -36,7 +36,7 @@ export const READ_INSTRUCTIONS = connectorTool({
     "How he told Life to behave, in force now, grouped by scope (JSON); `history` adds the lines replaced or ended.",
     "How he told Life to behave, in force now (JSON `groups`: Everything, People and organizations, Projects, Matters, Chats, an empty one left out). Each line: `id`, `scope` and its `name`, `label` (its effect as he reads it; none: Life follows his words), `text`, `said` (his words), `at`, `until`, `via` (`tap`: set on his screen), `deciding` (it holds on its scope), `overriddenFor` (narrower scopes where a later line holds instead). `history`: the lines replaced (`replacedBy`) or ended. " +
       "`effects`: every effect he can pick, each `{effect, label}`. `defaults`: his two defaults on Everything as Settings draws them, each `{family, section (Settings' section that leads with it), label, caption, info, choices: [{effect, label}] (one `effect: null`, its default: no line), effect (his pick now; null: the default), line (its id)}`; " +
-      "a pick writes `record_instruction` on `all` replacing `line`, the null one ends `line` (`until` now). Change one with `record_instruction`; delete one with `delete_from_memory` on its id.",
+      "a pick writes `apply_owner_instruction` on `all` replacing `line`, the null one ends `line` (`until` now). Change one with `apply_owner_instruction`; delete one with `delete_from_memory` on its id.",
   ],
   surfaces: ["connector", "reads"],
   versioned: true,
@@ -50,7 +50,7 @@ export const RECORD_INSTRUCTION = sharedWrite({
   doorRoles: ["main"],
   input: InstructionRequest,
   isHisOnly: true,
-  name: "record_instruction",
+  name: "apply_owner_instruction",
   run: async ({ said, ...r }, caller) => {
     if (r.via === "tap") {
       writeAuthorizationOf(caller);
@@ -82,7 +82,7 @@ export const TELL_LIFE = sharedWrite({
   input: TellLife,
   isHisOnly: true,
   isOffered: () => enabledSources().some((s) => s.toldLife),
-  name: "tell_life",
+  name: "save_owner_words_to_memory",
   run: ({ asked, said }, caller) => {
     recordToldLife(caller.hisWords(said), asked);
     caller.acted({ kind: "done" });

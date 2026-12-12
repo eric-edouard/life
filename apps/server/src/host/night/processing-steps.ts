@@ -7,8 +7,6 @@ import { settings } from "../../core/settings";
 import { appointments } from "../../memory/appointments/build-appointments";
 import { communicationStyles } from "../../memory/communication-styles/communication-styles";
 import { recordCorrections } from "../../memory/corrections/record-corrections";
-import { sentDraftsNow } from "../../memory/decisions/agent-questions";
-import { shownClipsOf } from "../../memory/decisions/voice-decisions";
 import { episodes, episodesStep } from "../../memory/episodes/episodes";
 import { collectHistorical } from "../../memory/historical-collection";
 import { askItemsOf, matterItemOf } from "../../memory/ledger/icon-picks";
@@ -26,6 +24,8 @@ import {
   readMatterRecords,
 } from "../../memory/matters/matters";
 import { extract } from "../../memory/observations/extract";
+import { sentDraftsNow } from "../../memory/owner-requests/submitted-requests";
+import { shownClipsOf } from "../../memory/owner-requests/voice-owner-requests";
 import { pages } from "../../memory/pages/pages";
 import { projectSituations } from "../../memory/pages/project-situations";
 import { situations } from "../../memory/pages/situations";

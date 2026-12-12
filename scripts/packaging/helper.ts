@@ -24,9 +24,9 @@ export const COMPILE_FLAGS = [
 const PI = join("node_modules", "@earendil-works", "pi-coding-agent");
 /** Life's own bundles the helper runs as separate processes: the send guard's hook, its pi extension and its Terminal launcher. */
 export const BUNDLES = [
-  "desk/runtimes/send-guard-hook",
-  "desk/runtimes/pi/pi-extension",
-  "desk/runtimes/pi/pi-terminal",
+  "agent-service/runtimes/send-guard-hook",
+  "agent-service/runtimes/pi/pi-extension",
+  "agent-service/runtimes/pi/pi-terminal",
 ];
 
 /**
@@ -91,7 +91,7 @@ export const buildHelper = async (
         "bun",
         "build",
         ...COMPILE_FLAGS,
-        join(SRC, "desk", "life-entry.ts"),
+        join(SRC, "agent-service", "life-entry.ts"),
         join(SRC, "host", "search", "search-worker.ts"),
         "--outfile",
         binaryOut,

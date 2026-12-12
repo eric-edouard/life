@@ -172,7 +172,7 @@ const unlistedRoutesOf = (
  * The public port's one admission layer, in front of every route of `routes`: each row of `table` not public verifies
  * the Bearer token before its routes and puts its `AuthInfo` (with the token) on the context; a refused one is answered
  * 401 or 403 (with the OAuth challenge on `token` rows); `his-app` rows refuse an agent's token too. Throws at start on a
- * route no row covers. `apps/server/src/desk/door/route-admission.test.ts` proves no route answers without it.
+ * route no row covers. `apps/server/src/agent-service/registered-agent-tools/route-admission.test.ts` proves no route answers without it.
  */
 export const admittedPort = (
   routes: Hono<Admitted>,

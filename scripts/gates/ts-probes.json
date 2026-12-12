@@ -196,7 +196,7 @@
       "rg",
       "-n",
       "user_version|STORE_STEPS|applied|completed",
-      "apps/server/src/desk/store",
+      "apps/server/src/agent-service/store",
       "apps/server/src/host",
       "--glob",
       "!*.test.ts"
@@ -210,7 +210,7 @@
       "rg",
       "-n",
       "export (async )?function run.*(Step|Migrat)|hold\\(",
-      "apps/server/src/desk/store",
+      "apps/server/src/agent-service/store",
       "apps/server/src/host",
       "--glob",
       "!*.test.ts"
@@ -226,7 +226,7 @@
       "-i",
       "user_version|schemaColumns|STORE_STEPS|runStoreSteps|migrat",
       "apps/server/src/desk-reads",
-      "apps/server/src/desk/store",
+      "apps/server/src/agent-service/store",
       "apps/server/src/host",
       "--glob",
       "!*.test.ts"
@@ -241,7 +241,7 @@
       "-n",
       "db\\.query|pragma|transaction",
       "apps/server/src/desk-reads",
-      "apps/server/src/desk/store",
+      "apps/server/src/agent-service/store",
       "--glob",
       "!*.test.ts"
     ]
@@ -254,7 +254,7 @@
       "rg",
       "-n",
       "transaction\\(|for \\(.*step",
-      "apps/server/src/desk/store",
+      "apps/server/src/agent-service/store",
       "apps/server/src/host",
       "--glob",
       "!*.test.ts"
@@ -553,7 +553,7 @@
       "-n",
       "WriteCaller|isHisPhone|isBudgeted|doorRoles",
       "apps/server/src/host/http",
-      "apps/server/src/desk/door",
+      "apps/server/src/agent-service/door",
       "--glob",
       "!*.test.ts"
     ]
@@ -567,7 +567,7 @@
       "-n",
       "tool\\(",
       "apps/server/src/host/http",
-      "apps/server/src/desk/door",
+      "apps/server/src/agent-service/door",
       "--glob",
       "!*.test.ts"
     ]
@@ -581,7 +581,7 @@
       "-n",
       "createMcpHandler|servedOnce|\\.close\\(",
       "apps/server/src/host/http",
-      "apps/server/src/desk/door",
+      "apps/server/src/agent-service/door",
       "--glob",
       "!*.test.ts"
     ]
@@ -593,7 +593,7 @@
     "command": [
       "rg",
       "-n",
-      "read_resource_samples|read_spending|read_chat_page",
+      "read_system_resource_samples|read_model_spending|read_messaging_chat_page",
       "apps/ios",
       "apps/mac",
       "apps/server/src"
@@ -607,7 +607,7 @@
       "rg",
       "-n",
       "usage|spend|interrupt|stop|exit",
-      "apps/server/src/desk/runtimes",
+      "apps/server/src/agent-service/runtimes",
       "--glob",
       "!*.test.ts"
     ]
@@ -620,7 +620,7 @@
       "rg",
       "-n",
       "readDecisions|readRequestsForOwner|openCards",
-      "apps/server/src/desk",
+      "apps/server/src/agent-service",
       "--glob",
       "!*.test.ts"
     ]
@@ -634,7 +634,7 @@
       "-n",
       "desk_meta|STORE_STEPS|user_version|CREATE TABLE",
       "apps/server/src/desk-reads",
-      "apps/server/src/desk/store",
+      "apps/server/src/agent-service/store",
       "--glob",
       "!*.test.ts"
     ]
@@ -816,7 +816,7 @@
       "-n",
       "isHis|isMain|\\.role|\\.phone|server.mode|agentIn",
       "apps/server/src/host/http",
-      "apps/server/src/desk/door",
+      "apps/server/src/agent-service/door",
       "--glob",
       "!*.test.ts"
     ]
@@ -829,7 +829,7 @@
       "rg",
       "-n",
       "MAIN_ASK|MAIN_QUESTION|\\.cause",
-      "apps/server/src/desk",
+      "apps/server/src/agent-service",
       "--glob",
       "!*.test.ts"
     ]

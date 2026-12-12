@@ -1,28 +1,29 @@
+import type {
+  AssignmentRow,
+  DeskRead,
+} from "../../agent-service-reads/agent-service-read";
+import {
+  assignmentOf,
+  assignmentOfOwnerRequest,
+  decisionOwnersOf,
+  heldByAgents,
+  openAssignments,
+  readAgentServiceStore,
+  readAutomaticAssignmentsSince,
+  reportLinesSince,
+  standingAgents,
+} from "../../agent-service-reads/agent-service-read";
+import type { TurnTokens } from "../../agent-service-reads/agent-service-turn-reads";
+import { tokensSince } from "../../agent-service-reads/agent-service-turn-reads";
+import { liveMatterWorks } from "../../agent-service-reads/move-read";
 import { clock } from "../../core/clock";
 import { DEFAULT_RADIUS_M } from "../../core/distance";
 import { holder } from "../../core/lock";
 import { capabilitiesOf } from "../../core/runtimes";
 import type { SourceName } from "../../core/source-name";
-import type { AssignmentRow, DeskRead } from "../../desk-reads/desk-read";
-import {
-  assignmentOf,
-  assignmentOfDecision,
-  decisionOwnersOf,
-  heldByAgents,
-  openAssignments,
-  readAutomaticAssignmentsSince,
-  readDesk,
-  reportLinesSince,
-  standingAgents,
-} from "../../desk-reads/desk-read";
-import type { TurnTokens } from "../../desk-reads/desk-turn-reads";
-import { tokensSince } from "../../desk-reads/desk-turn-reads";
-import { liveMatterWorks } from "../../desk-reads/move-read";
 import { callFilterOf } from "../../events/ended-calls";
 import type { EventChannel } from "../../events/event-channels";
 import { EVENT_CHANNELS } from "../../events/event-channels";
-import { agentQuestionsNow } from "../../memory/decisions/agent-questions";
-import { decisionsHearingOf } from "../../memory/decisions/draft-contest";
 import type { Party } from "../../memory/identity/party";
 import { readDirectoryChangesSince } from "../../memory/identity/read-truth";
 import { isHeldOf } from "../../memory/matters/held-matters";
@@ -37,6 +38,8 @@ import {
   readMatterBook,
   readMatterBookAndRecords,
 } from "../../memory/matters/matters";
+import { decisionsHearingOf } from "../../memory/owner-requests/draft-contest";
+import { agentQuestionsNow } from "../../memory/owner-requests/submitted-requests";
 import {
   lastExchangeAtOf,
   readExchangeCounts,
@@ -49,14 +52,14 @@ import { readLiveUnits } from "../../memory/units/read-units";
 import { sourceOf } from "../../memory/units/sources";
 import type { EventFilter } from "../../records/registered-agent";
 import { hasMessageKeys } from "../../records/registered-agent";
-import { readOpenRequests } from "../cards/inbox";
 import { matterRowsNowOf } from "../matters/matter-rows";
+import { readOpenRequests } from "../owner-requests/inbox";
 import type { Health } from "./agent-health";
 import { deskHealthOf, STANDING_ROLES } from "./agent-health";
+import { healthRowsOf, peopleRowsOf } from "./agent-service-health";
 import type { AgentNow, AgentRead } from "./agents-now";
 import { agentsNow, agentsOnMatter } from "./agents-now";
 import { readIsLifePluginOn } from "./claude-app-listing";
-import { healthRowsOf, peopleRowsOf } from "./desk-health";
 
 // "What are my agents doing?": every registered agent as read now, as one typed answer (`readRegisteredAgents`) that
 // the connector (`read_registered_agents`), the nightly report and his apps (through the connector) share; and the Agents
@@ -307,7 +310,7 @@ export async function readRegisteredAgents(
 ): Promise<RegisteredAgents> {
   const decisions = given?.decisions ?? agentQuestionsNow();
   const openDecisions = openCardsHeardOf(decisions);
-  const read = readDesk(
+  const read = readAgentServiceStore(
     (db) => ({
       agents: agentsNow(db, now.getTime(), true),
       owners: decisionOwnersOf(db, openDecisions),
@@ -406,7 +409,7 @@ export const agentLine = (a: Parameters<typeof partsOf>[0]) => {
 export function readAgentsOnMatter(matter: string, people: People) {
   const decisions = agentQuestionsNow();
   const openDecisions = openCardsHeardOf(decisions);
-  const read = readDesk(
+  const read = readAgentServiceStore(
     (db) => ({
       agents: agentsOnMatter(db, matter, clock().getTime(), true),
       owners: decisionOwnersOf(db, openDecisions),
@@ -423,7 +426,7 @@ export function readAgentsOnMatter(matter: string, people: People) {
 
 /** The active agent holding a matter, by its id (`matter_work`, else an open assignment's `matter_id`), for `read_matters`: the desk read once with a `stamp`. */
 export function readActiveAgentOf() {
-  const read = readDesk(
+  const read = readAgentServiceStore(
     (db) => [
       ...liveMatterWorks(db).map((w) => [w.matter_id, w.agent_id] as const),
       ...openAssignments(db).flatMap((s) =>
@@ -474,7 +477,7 @@ export function tokenRowsOf(
  */
 export async function readAgentSection(since: string, lastNeedsYou?: number) {
   // The desk first: off, nothing is read; unreadable, one row says so.
-  const desk = readDesk((db) => heldByAgents(db), []);
+  const desk = readAgentServiceStore((db) => heldByAgents(db), []);
   if (desk.state !== "ok") {
     return {
       needsYou: undefined,
@@ -492,7 +495,7 @@ export async function readAgentSection(since: string, lastNeedsYou?: number) {
   const book = read?.book ?? [];
   const decisions = agentQuestionsNow();
   const r = await readRegisteredAgents(clock(), { book, decisions, people });
-  const lines = readDesk((db) => reportLinesSince(db, since), []);
+  const lines = readAgentServiceStore((db) => reportLinesSince(db, since), []);
   const tokens = readDeskRows(since, book, decisions);
   const health = read
     ? await readHealth(read, people, r, lastNeedsYou)
@@ -564,7 +567,7 @@ async function readHealth(
     async () => ({ book: [...read.book], records: read.records }),
     people
   );
-  const desk = readDesk(
+  const desk = readAgentServiceStore(
     (db) => ({ holds: heldByAgents(db), standing: standingAgents(db) }),
     { holds: [], standing: [] }
   );
@@ -639,13 +642,13 @@ function readDeskRows(
   book: readonly MatterView[],
   all: ReturnType<typeof agentQuestionsNow>
 ) {
-  const read = readDesk((db) => {
+  const read = readAgentServiceStore((db) => {
     const turns = tokensSince(db, since);
     const handed = readAutomaticAssignmentsSince(db, since);
     return {
-      // Each card by the assignment that asked it (`assignmentOfDecision`).
+      // Each card by the assignment that asked it (`assignmentOfOwnerRequest`).
       cards: all.flatMap((d) => {
-        const s = assignmentOfDecision(db, d);
+        const s = assignmentOfOwnerRequest(db, d);
         return s ? [{ assignment: s, state: d.state }] : [];
       }),
       handed,

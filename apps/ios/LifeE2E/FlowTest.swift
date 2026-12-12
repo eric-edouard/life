@@ -162,7 +162,7 @@ class FlowTest: XCTestCase {
         }
     }
 
-    func answers() -> [[String: Any]] { calls().filter { $0["tool"] as? String == "answer_decision" } }
+    func answers() -> [[String: Any]] { calls().filter { $0["tool"] as? String == "answer_request_for_owner" } }
     func undos() -> [[String: Any]] { answers().filter { $0["undo"] as? Bool == true } }
 
     /// The answers Life took as new (never a repeat of one it had, never one it refused): the sends.

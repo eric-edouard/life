@@ -53,7 +53,7 @@ that safe.
    should decide more.
 6. Ask well, so as to ask less. One decision per card: what, why, and what each answer does. The likely answer
    ready to tap. Never ask what Life can read, never ask twice what was answered, and never remind someone of what they
-   already know. Code holds the card's part of this (`DECISION_SELF_CHECK`, `memory/decisions/decision-request.ts`).
+   already know. Code holds the card's part of this (`DECISION_SELF_CHECK`, `memory/owner-requests/request-submission.ts`).
    But an open step of the person's stays asked until it ended or their word, never hidden by its age, date, sender
    or a stopped agent (his rule of 27 Nov 2026; `open-steps-asked.test.ts` walks every path). Only their own words
    ("don't ask me about code work"), or its being someone else's or their own work done elsewhere, move it to its
@@ -173,7 +173,7 @@ The dated picks behind each line are in [`design/philosophy.md`](design/philosop
 ## Money
 
 Life's paid services run under one monthly amount the person sets. It is a soft cap (the owner's choice of 23 Nov
-2026): Life projects the month from its spending (`read_spending`) and, before passing the amount, asks once whether to
+2026): Life projects the month from its spending (`read_model_spending`) and, before passing the amount, asks once whether to
 raise it or slow down. Past it, Life first slows what can wait (handing matters out, backfills, background models) and
 never stops recording or answering. A prepaid balance about to run out is asked the same way. Whether fixed
 subscriptions count toward the amount is open. Not built yet: [the chat-first plan](https://github.com/eric-edouard/life/blob/ea855cf85add842c68dd7b85737e858619877d18/docs/plans/2026-11-23-chat-first-app.md).

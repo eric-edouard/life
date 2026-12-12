@@ -7,9 +7,9 @@ import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
 import { isOn } from "../../core/outputs";
 import { LIFE_STATE_DIR } from "../../core/paths";
-import { isOnline } from "../../models/llm";
+import { isModelProviderReachable } from "../../models/llm";
 
-import { ARRIVAL_APPOINTMENT_READ } from "../../records/read-reply";
+import { ARRIVAL_APPOINTMENT_READ } from "../../records/model-analysis-result";
 import { eventKey } from "../../records/source";
 import type { VoiceTurn } from "../../sources/voice-server/voice-turns";
 import { checkedAppointmentReply } from "../appointments/arrival-appointments";
@@ -47,7 +47,7 @@ import { observeMatter } from "./matter-observer";
 import type { ObserverReaders } from "./matter-observer-readers";
 import { appendMatterEvents } from "./matter-writer";
 
-// Real-time arrival entry point for `host/watcher/watch.ts`, `host/night/nightly.ts`, and `desk/replay-desk.ts`:
+// Real-time arrival entry point for `host/watcher/watch.ts`, `host/night/nightly.ts`, and `agent-service/replay-agent-service.ts`:
 // collects quiet-window-ready chat/mail & voice arrivals, runs `runAppointmentReads`, and screens
 // chunks through Stage 1 (`filterMatterBatch`) + Stage 2 (`observeMatter`) directly onto `MatterNow`.
 
@@ -499,7 +499,7 @@ export async function runMatterArrival(
     night?: boolean;
     now?: Date;
     observerAsk?: ObserverAsk;
-    online?: typeof isOnline;
+    online?: typeof isModelProviderReachable;
     readers?: ObserverReaders;
     seenPath?: string;
     spoken?: (
@@ -510,7 +510,7 @@ export async function runMatterArrival(
   } = {}
 ): Promise<ArrivalMatterResult> {
   const now = opts.now ?? clock();
-  const online = opts.online ?? isOnline;
+  const online = opts.online ?? isModelProviderReachable;
   if (!(await online())) {
     return { applied: 0, appointmentReads: 0, items: 0, reviewed: false };
   }

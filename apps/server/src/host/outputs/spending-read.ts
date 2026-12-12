@@ -1,11 +1,14 @@
-import { clock, daysBefore } from "../../core/clock";
-import type { DeskRead } from "../../desk-reads/desk-read";
-import { assignmentOf, readDesk } from "../../desk-reads/desk-read";
+import type { DeskRead } from "../../agent-service-reads/agent-service-read";
+import {
+  assignmentOf,
+  readAgentServiceStore,
+} from "../../agent-service-reads/agent-service-read";
 import {
   matterDirectTurnsOf,
   sessionTurnsOf,
   turnsEndedIn,
-} from "../../desk-reads/desk-turn-reads";
+} from "../../agent-service-reads/agent-service-turn-reads";
+import { clock, daysBefore } from "../../core/clock";
 import { readMatterBook } from "../../memory/matters/matters";
 import { readPeople } from "../../memory/people/read-people";
 import type {
@@ -25,7 +28,7 @@ import {
   spendingOf,
 } from "./spending";
 
-// `read_spending` and the `spending` of an agent's and a matter's reads (decision 83's wire, canvas v126): billed
+// `read_model_spending` and the `spending` of an agent's and a matter's reads (decision 83's wire, canvas v126): billed
 // dollars and his plans' tokens at list price (`equivalent`) are two bases, never summed. Agents and matters: their
 // tokens, their plans' equivalent, and what OpenRouter billed for those on pi (`billed`, when any).
 
@@ -40,7 +43,7 @@ const amountOf = <B extends Basis>(usd: number, basis: B): Amount<B> => ({
   basis,
   currency: "USD",
 });
-/** How many agents and matters `read_spending` ranks, by tokens. */
+/** How many agents and matters `read_model_spending` ranks, by tokens. */
 const TOP = 5;
 
 /** A local day's spending: its file, else read live from its records (today, or a closed day the night has not rolled up). A live read that fails throws: never a day shown as $0. */
@@ -140,7 +143,7 @@ function topOf(
 /** The month's matters by their turns' tokens, by id, named last: a turn's matter is its assignment's (`matter_id`). The book is read only when one has a matter. */
 async function readTops(from: string, to: string) {
   const { matters, turns } = deskValueOf(
-    readDesk(
+    readAgentServiceStore(
       (db) => {
         const ended = turnsEndedIn(db, from, to);
         return {
@@ -179,7 +182,7 @@ async function readTops(from: string, to: string) {
   };
 }
 
-/** `read_spending`: his month (default the current one), each day held, today always; billed and equivalent apart. A read that fails throws. */
+/** `read_model_spending`: his month (default the current one), each day held, today always; billed and equivalent apart. A read that fails throws. */
 export async function readSpending(month = dayNow().slice(0, 7)) {
   const today = dayNow();
   const isCurrent = month === today.slice(0, 7);
@@ -244,7 +247,7 @@ export async function readSpending(month = dayNow().slice(0, 7)) {
 
 /** `read_registered_agents` with each agent's `spending` in its current session (since, tokens, equivalent, reported, provider); none when the desk can't be read. */
 export function withAgentSpending(read: RegisteredAgents) {
-  const desk = readDesk(
+  const desk = readAgentServiceStore(
     (db) =>
       sessionTurnsOf(
         db,
@@ -272,6 +275,10 @@ export function withAgentSpending(read: RegisteredAgents) {
 
 /** A matter's spending (`read_matter`): the turns of its assignments (`matter_id`), read even while the desk is off; none when the desk can't be read. */
 export function readMatterSpending(id: string) {
-  const desk = readDesk((db) => matterDirectTurnsOf(db, id), [], true);
+  const desk = readAgentServiceStore(
+    (db) => matterDirectTurnsOf(db, id),
+    [],
+    true
+  );
   return desk.state === "ok" ? turnSpendingOf(desk.value) : undefined;
 }

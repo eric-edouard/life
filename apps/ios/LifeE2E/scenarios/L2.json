@@ -6,12 +6,12 @@
   "steps": [
     {
       "reads": {
-        "read_thread": "e2e/lab/adds.json"
+        "read_life_conversation": "e2e/lab/adds.json"
       }
     },
     {
       "reads": {
-        "read_thread": "e2e/lab/adds_settled.json"
+        "read_life_conversation": "e2e/lab/adds_settled.json"
       }
     }
   ],
@@ -24,7 +24,7 @@
       "progress": [
         "Working"
       ],
-      "then": "wire/life/answer_decision_added.json",
+      "then": "wire/life/answer_request_for_owner_added.json",
       "advance": true
     }
   ],

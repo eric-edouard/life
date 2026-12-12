@@ -10,23 +10,23 @@ import {
 } from "bun:test";
 import { mkdirSync, rmSync } from "node:fs";
 import { dirname } from "node:path";
+import { SCHEMA } from "../../agent-service-reads/agent-service-schema";
 import { AgentAct } from "../../core/agent-acts";
 import { clock, DAY } from "../../core/clock";
 import { appendJsonl } from "../../core/jsonl";
 import { AGENT_ACTS, DESK_STORE } from "../../core/paths";
 import { setSettings } from "../../core/settings";
-import { SCHEMA } from "../../desk-reads/desk-schema";
 import { readCorrections } from "../../memory/corrections/corrections";
 import { cutOf, deletionsOf } from "../../memory/corrections/deletions";
+import { recordInstruction } from "../../memory/ledger/apply-instruction";
+import { INSTRUCTIONS } from "../../memory/ledger/instructions";
+import { answerSubmittedRequest } from "../../memory/owner-requests/answer-submitted-request";
+import { requestDecision } from "../../memory/owner-requests/submit-owner-request";
 import {
   DECISIONS,
   DECISIONS_VERSION,
   Ran,
-} from "../../memory/decisions/agent-question-lines";
-import { answerSubmittedRequest } from "../../memory/decisions/answer-agent-question";
-import { requestDecision } from "../../memory/decisions/decision-ask";
-import { recordInstruction } from "../../memory/ledger/apply-instruction";
-import { INSTRUCTIONS } from "../../memory/ledger/instructions";
+} from "../../memory/owner-requests/submitted-request-events";
 import {
   APPOINTMENT_EVENTS,
   CORRECTIONS,
@@ -404,7 +404,7 @@ const answeredPageOf = (q: {
 
 const actionReaderSpies = async () => {
   const [cards, checks] = await Promise.all([
-    import("../../memory/decisions/card-acts"),
+    import("../../memory/owner-requests/owner-request-actions"),
     import("../../memory/index/answered-checks"),
   ]);
   return {

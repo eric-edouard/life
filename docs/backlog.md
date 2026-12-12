@@ -39,4 +39,4 @@ Ideas, parked features, long-term research, and deferred cleanups moved out of G
 ## Deferred internal cleanups & renames
 
 - **Naming** — Rename desk to dispatcher (`#655`), finish `identity` → `speech` rename (`#218`), readable voice conversation IDs (`#1378`), owner-by-name labels under digest/hash (`#558`).
-- **Voice internals** — Single `/status` source for phone zone (`#257`), shared Mac socket wire fixture (`#226`), `events` table used as state (`#227`), single shown-turn renderer in `feed.ts` (`#230`), `read_spending` agents `reported` flag (`#927`).
+- **Voice internals** — Single `/status` source for phone zone (`#257`), shared Mac socket wire fixture (`#226`), `events` table used as state (`#227`), single shown-turn renderer in `feed.ts` (`#230`), `read_model_spending` agents `reported` flag (`#927`).

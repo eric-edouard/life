@@ -216,7 +216,8 @@ private let drafted = requestForOwnerJSON(
 @Test func theExtensionStampsTheOriginItsReadWentTo() async throws {
     let (a, b) = (newHost(), newHost())
     let wire = try #require(
-        JSONSerialization.jsonObject(with: Data(wireText("life/read_inbox.json").utf8)) as? [String: Any])
+        JSONSerialization.jsonObject(with: Data(wireText("life/read_pending_owner_requests.json").utf8))
+            as? [String: Any])
     let first = try #require((wire["decisions"] as? [[String: Any]])?.first)
     let body = wire.merging(["decisions": [first.merging(["pushId": "push-1"]) { $1 }], "total": 1]) { $1 }
     let inbox = String(decoding: try JSONSerialization.data(withJSONObject: body), as: UTF8.self)
@@ -634,7 +635,7 @@ private let drafted = requestForOwnerJSON(
     // Appointment evidence decodes with `Appointment.parsed` (title, formatted time, location, and removed status),
     // never raw JSON.
     let appointmentRead = try LifeLinkRead(
-        wireText("life/read_appointments.json"), ref: "apt_0123456789ab", timeZone: .gmt)
+        wireText("life/read_life_calendar_appointment.json"), ref: "apt_0123456789ab", timeZone: .gmt)
     if case .entries(let entries, _, _) = appointmentRead {
         let entry = try #require(entries.first)
         #expect(entry.heading?.isEmpty == false)
@@ -644,7 +645,7 @@ private let drafted = requestForOwnerJSON(
         Issue.record("Expected structured appointment entry, got \(appointmentRead)")
     }
     let removedAppointment = try LifeLinkRead(
-        wireText("life/read_appointments_removed.json"), ref: "apt_0123456789ac", timeZone: .gmt)
+        wireText("life/read_life_calendar_appointment_removed.json"), ref: "apt_0123456789ac", timeZone: .gmt)
     if case .entries(let entries, _, _) = removedAppointment {
         let entry = try #require(entries.first)
         #expect(entry.body.contains("Removed from your calendar"))

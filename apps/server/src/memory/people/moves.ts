@@ -1,6 +1,6 @@
 import { z } from "zod";
-import type { ModelAnalysisResult } from "../../records/read-reply";
-import { MENTIONS_READ, MoveReply } from "../../records/read-reply";
+import type { ModelAnalysisResult } from "../../records/model-analysis-result";
+import { MENTIONS_READ, MoveReply } from "../../records/model-analysis-result";
 import type { SourceEvent } from "../../records/source";
 import { checkedEntries } from "../runs/run";
 import { folded, locate } from "../units/quote-check";

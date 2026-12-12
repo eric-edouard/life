@@ -13,7 +13,7 @@ import XCTest
         appears(field, "the thread")
         let steps = calls().compactMap { ($0["authorize"] ?? $0["token"] ?? $0["tool"]) as? String }
         // Signed in, the thread is the first read (the catalog's and integrations' follow it).
-        XCTAssertEqual(Array(steps.prefix(3)), ["approved", "issued", "read_thread"])
+        XCTAssertEqual(Array(steps.prefix(3)), ["approved", "issued", "read_life_conversation"])
     }
 }
 
@@ -30,7 +30,7 @@ import XCTest
         vanishes(app.navigationBars.firstMatch, "Settings, closed")
         openTheAsk()
         XCTAssertTrue(
-            calls().contains { $0["origin"] as? String == "a" && $0["tool"] as? String == "ask_main_session" })
+            calls().contains { $0["origin"] as? String == "a" && $0["tool"] as? String == "ask_life" })
         XCTAssertFalse(calls().contains { $0["origin"] as? String == "b" && $0["tool"] != nil })
     }
 }
@@ -72,7 +72,7 @@ import XCTest
     }
 }
 
-/// MS3: Messaging over the chat wire, from the server tests' reads (`read_chat_list_merged`, `read_chat_page`): the list's
+/// MS3: Messaging over the chat wire, from the server tests' reads (`read_chat_list_merged`, `read_messaging_chat_page`): the list's
 /// rows and the tab's badge; a `chat:` link in an answer, in a card's quote (its `kind` a conversation) and in a deep link
 /// each land on the chat page in Messaging (spec §9.1, case `chat-ref-in-answer-opens-page`'s flows).
 @MainActor final class MS3ChatWireTests: FlowTest {
@@ -81,7 +81,7 @@ import XCTest
     /// The chat page is up in Messaging, read once, its photo asked of `/chat-files/`; the held poll runs quiet.
     private func landsOnTheChatPage() {
         appears(element(AID.chatPage), "the chat page")
-        poll("the chat read") { self.calls().contains { $0["tool"] as? String == "read_chat_page" } }
+        poll("the chat read") { self.calls().contains { $0["tool"] as? String == "read_messaging_chat_page" } }
         poll("its photo asked") { self.calls().contains { $0["chatFile"] != nil } }
         poll("the held poll") { self.calls().contains { $0["poll"] != nil } }
         XCTAssertFalse(calls().contains { $0["tool"] as? String == "fetch" }, "never read as evidence")
@@ -168,7 +168,9 @@ import XCTest
         tap(AID.messagingTab)
         poll("the chat's words kept") { (chatField.value as? String) == "See you at 8" }
         XCTAssertFalse(
-            calls().contains { ["ask_main_session", "tell_life", "request_decision"].contains($0["tool"] as? String) },
+            calls().contains { call in
+                ["ask_life", "save_owner_words_to_memory", "submit_request_for_owner"].contains(call["tool"] as? String)
+            },
             "nothing sent")
     }
 }
@@ -183,25 +185,27 @@ import XCTest
         appears(autoAdd, "Auto-add's switch")
         autoAdd.tap()
         poll("one change_setting") { self.calls().filter { $0["tool"] as? String == "change_setting" }.count == 1 }
-        // General leads with his defaults on Everything: a pick is one record_instruction.
+        // General leads with his defaults on Everything: a pick is one apply_owner_instruction.
         app.navigationBars.buttons.element(boundBy: 0).tap()
         tap(AID.settingsSection("general"))
         let alerts = element(AID.settingsRow("instruction.loudness")).buttons["Interrupt me"]
         appears(alerts, "Card alerts' Interrupt me")
         alerts.tap()
-        poll("one record_instruction") {
-            self.calls().filter { $0["tool"] as? String == "record_instruction" }.count == 1
+        poll("one apply_owner_instruction") {
+            self.calls().filter { $0["tool"] as? String == "apply_owner_instruction" }.count == 1
         }
     }
 }
 
 /// SE2: a link to a setting opens its section on a cold cache once the first read lands (#2827); its Mac step's "On
-/// your Mac" is one `open_mac_step`; a paired app's Revoke, after "Are you sure?", is one `revoke_paired_app`.
+/// your Mac" is one `open_mac_setup_step`; a paired app's Revoke, after "Are you sure?", is one `revoke_paired_app`.
 @MainActor final class SE2SettingsMacStepAndPairedAppTests: FlowTest {
     func testSettingsMacStepAndPairedApp() {
         launch("SE2", open: "life://open?screen=settings/connector.origin")
         tap(AID.macStep("reach"))
-        poll("one open_mac_step") { self.calls().filter { $0["tool"] as? String == "open_mac_step" }.count == 1 }
+        poll("one open_mac_setup_step") {
+            self.calls().filter { $0["tool"] as? String == "open_mac_setup_step" }.count == 1
+        }
         tap(AID.pairedAppRevoke("client-desk"))
         tap("confirm.act")
         poll("one revoke_paired_app") {
@@ -346,7 +350,7 @@ import XCTest
     }
 
     private func asks() -> [String] {
-        calls().filter { $0["tool"] as? String == "ask_main_session" }.compactMap { $0["words"] as? String }
+        calls().filter { $0["tool"] as? String == "ask_life" }.compactMap { $0["words"] as? String }
     }
 }
 
@@ -510,7 +514,7 @@ import XCTest
         tap(AID.pairConfirm)
         tap(AID.pairDone)
         poll("Life B read") {
-            calls().contains { $0["origin"] as? String == "b" && $0["tool"] as? String == "read_thread" }
+            calls().contains { $0["origin"] as? String == "b" && $0["tool"] as? String == "read_life_conversation" }
         }
         // Life A, back at step 2, may take its own answer on the relaunch's read; Life B never gets it.
         XCTAssertFalse(answers().contains { $0["origin"] as? String == "b" })
@@ -566,7 +570,7 @@ import XCTest
         appears(app.staticTexts["Current draft"], "its ask's draft")
         let tools = calls().compactMap { $0["tool"] as? String }
         XCTAssertEqual(tools.filter { $0 == "read_matter" }.count, 1)
-        XCTAssertEqual(tools.filter { $0 == "ask_main_session" }.count, 1)
+        XCTAssertEqual(tools.filter { $0 == "ask_life" }.count, 1)
     }
 }
 

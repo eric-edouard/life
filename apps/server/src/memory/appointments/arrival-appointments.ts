@@ -4,11 +4,11 @@ import { digest } from "../../core/hash";
 import { isTimeZone } from "../../core/time-zone";
 import { isPromptFamily } from "../../models/prompt-parts";
 import type { Appointment } from "../../records/appointment";
-import type { ModelAnalysisResult } from "../../records/read-reply";
+import type { ModelAnalysisResult } from "../../records/model-analysis-result";
 import {
   ARRIVAL_APPOINTMENT_READ,
   ArrivalAppointmentReply,
-} from "../../records/read-reply";
+} from "../../records/model-analysis-result";
 import type { CalendarEvent } from "../../sources/calendar/google-calendar-events";
 import { READS, readRepliesSince } from "../people/read-replies";
 import { READ_REPLIES } from "../store/memory-paths";

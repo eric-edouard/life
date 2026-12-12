@@ -7,8 +7,8 @@ import { dayNow } from "../../memory/time/zone-store";
 import { expectWire } from "../../test-data/connector/wire-fixture";
 import { readSpending } from "./spending-read";
 
-// `read_spending` on made-up day files of a month long past, today and the month's agents and matters mocked: the
-// phone's fixture (`read_spending`).
+// `read_model_spending` on made-up day files of a month long past, today and the month's agents and matters mocked: the
+// phone's fixture (`read_model_spending`).
 
 const DIR = join(LIFE_STATE_DIR, "spending");
 afterAll(() => {
@@ -18,10 +18,10 @@ afterAll(() => {
 });
 const sum = { billedUsd: 0, calls: 1, equivalentUsd: 0, tokens: 0 };
 
-test("read_spending: a past month's days as held, billed and equivalent apart by provider and kind, today live, unsettled Voice work counted, the top matters by tokens and id, a pi turn billed apart", async () => {
+test("read_model_spending: a past month's days as held, billed and equivalent apart by provider and kind, today live, unsettled Voice work counted, the top matters by tokens and id, a pi turn billed apart", async () => {
   const book = await import("../../memory/matters/matters");
   const who = await import("../../memory/people/read-people");
-  const desk = await import("../../desk-reads/desk-read");
+  const desk = await import("../../agent-service-reads/agent-service-read");
   const spending = await import("./spending");
   writeJson(join(DIR, "2020-02-01.json"), {
     byKind: [
@@ -93,7 +93,7 @@ test("read_spending: a past month's days as held, billed and equivalent apart by
     ],
     unsettled: 0,
   });
-  const read = spyOn(desk, "readDesk").mockReturnValue({
+  const read = spyOn(desk, "readAgentServiceStore").mockReturnValue({
     state: "ok",
     value: {
       matters: [["asg_000000000001", "matter_000000000001"]],
@@ -160,7 +160,7 @@ test("read_spending: a past month's days as held, billed and equivalent apart by
     ]);
     // A day written with Voice work unsettled: the month says so (a floor).
     expect(answer.unsettled).toBe(1);
-    expectWire("read_spending", answer, true);
+    expectWire("read_model_spending", answer, true);
     // The current month: every day from the 1st to today, each read live while the night has not rolled it up.
     const now = await readSpending();
     expect(now.days.at(-1)?.day).toBe(dayNow());

@@ -1,0 +1,27 @@
+{
+  "codeSha256": "b48cb6ca9e46d90c25a47f520e734c82876c0e6e7a59abc9d77f12317d42b206",
+  "engine": "codex",
+  "file": "spending-stop.v2.md",
+  "mode": "live",
+  "model": "gpt-6.3-astra",
+  "outcomes": [
+    {
+      "id": "spending-stop-slots-compose",
+      "inputSha256": "606ac46c03185f0743c065be5b7e1da4a26bfaccfd460cf2834d670d9b02d974",
+      "outputSha256": "62c8bdd151134214fb6d1b512230094e474f8cb7b035dc88f7fb909b4f8f32c7",
+      "passed": true,
+      "systemSha256": "d7064999b9a03bfa21483c35acecb7276761deb3c525a247f2becc6236f153ed"
+    },
+    {
+      "id": "spending-stop-standing-contract-kept",
+      "inputSha256": "cae34a294179e1d348f4e84814050e04723588f5cba5b98ed47df1eab6db3918",
+      "outputSha256": "dc779d608d38de69a56e899452702b4b0867842d268296fbf58a020d74a8cb57",
+      "passed": true,
+      "systemSha256": "d7064999b9a03bfa21483c35acecb7276761deb3c525a247f2becc6236f153ed"
+    }
+  ],
+  "outputs": "prompts/rechecks/spending-stop.calls.json",
+  "outputsSha256": "f97e4207da6a83d4acd7f0eea8d8e662a11eca78b0341b9270594f93f8a31755",
+  "promptSha256": "46b57c6e1673f803ca05f9a57f2e299b1c43214f0e5b7654071aa847ad33734b",
+  "realCalls": 2
+}

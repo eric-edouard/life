@@ -3,7 +3,7 @@ import {
   deleteFromMemory,
 } from "../../memory/corrections/delete-from-memory";
 import { addOnShownDerivedOf } from "../../personal/personal-add-ons";
-import { deletionThreadReads } from "../cards/life-thread";
+import { deletionThreadReads } from "../owner-requests/life-thread";
 import { searchInWorker } from "../search/search-in-worker";
 import { changeMatterTodoItems } from "./change-todo-item";
 

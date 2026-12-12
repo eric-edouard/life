@@ -227,7 +227,7 @@ struct ChatPageSends: View {
         return "Sending \(min(handed + 1, count)) of \(count)…"
     }
 
-    /// Every option of its card, from the page's own draft (no `read_thread` needed), the one that sends filled, then
+    /// Every option of its card, from the page's own draft (no `read_life_conversation` needed), the one that sends filled, then
     /// "See card". Only the one that sends waits on the chat's network (`canSend`); the others on Life alone.
     private func options(of draft: LifeWire.ChatPage.Draft, canSend: Bool, isMuted: Bool) -> some View {
         EditChips(edits: []) {

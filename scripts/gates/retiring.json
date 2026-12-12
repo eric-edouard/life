@@ -137,7 +137,7 @@
       ":!**/memory/matters/matter-index.ts",
       ":!**/memory/matters/matter-writer.ts",
       ":!**/memory/matters/matter-events.ts",
-      ":!**/desk/store/store-step.ts",
+      ":!**/agent-service/store/store-step.ts",
       ":!*.test.ts"
     ],
     "due": "2026-12-31",
@@ -323,7 +323,7 @@
   {
     "args": [
       "left join \\(select ref, min\\(runtime\\) as runtime from session group by ref\\) legacy",
-      "apps/server/src/desk-reads/desk-turn-reads.ts"
+      "apps/server/src/agent-service-reads/agent-service-turn-reads.ts"
     ],
     "due": "2026-12-24",
     "issue": 2872,
@@ -444,7 +444,7 @@
   {
     "args": [
       "\\b(attachLegacyRuntimes|legacyRefs)\\b",
-      "apps/server/src/desk-reads"
+      "apps/server/src/agent-service-reads"
     ],
     "due": "2026-12-24",
     "issue": 2872,
@@ -604,10 +604,10 @@
   {
     "args": [
       "\\bMAIN_ASK\\b",
-      "apps/server/src/desk/agent-turns/run-agent-turn.ts",
-      "apps/server/src/desk/agent-turns/settle-agent-turn.ts",
-      "apps/server/src/desk/agent-turns/recover-agent-turns.ts",
-      "apps/server/src/desk/store/turn-writes.ts"
+      "apps/server/src/agent-service/agent-turns/run-agent-turn.ts",
+      "apps/server/src/agent-service/agent-turns/settle-agent-turn.ts",
+      "apps/server/src/agent-service/agent-turns/recover-agent-turns.ts",
+      "apps/server/src/agent-service/store/turn-writes.ts"
     ],
     "due": "2026-12-31",
     "issue": 3005,
@@ -615,7 +615,7 @@
     "until": "his ask's settle and recovery rules live in one row of turn-modes.ts; the shared turn code never tests for it"
   },
   {
-    "args": ["kind: \"skipped\"", "apps/server/src/desk"],
+    "args": ["kind: \"skipped\"", "apps/server/src/agent-service"],
     "due": "2026-12-31",
     "issue": 3005,
     "max": 0,

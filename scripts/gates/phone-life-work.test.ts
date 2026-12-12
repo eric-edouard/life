@@ -9,7 +9,7 @@ import { phoneLifeWorkIn } from "../release/dsyms";
 const treeWith = (shipped: Record<string, string[]> | null) => {
   const tree = mkdtempSync(join(tmpdir(), "tree-"));
   if (shipped) {
-    const dir = join(tree, "apps/server/src/desk/t3");
+    const dir = join(tree, "apps/server/src/agent-service/t3");
     mkdirSync(dir, { recursive: true });
     writeFileSync(join(dir, "life-work-shipped.json"), JSON.stringify(shipped));
   }

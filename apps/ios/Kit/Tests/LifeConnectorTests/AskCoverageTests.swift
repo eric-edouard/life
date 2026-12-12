@@ -37,7 +37,9 @@ private let notFields: Set<String> = ["via", "schemaVersion", "seenAt", "estimat
     let namedKeys = Set(source.matches(of: /\b[A-Za-z_][A-Za-z_0-9]*\b/).map { String($0.output) })
     let names = try FileManager.default.contentsOfDirectory(atPath: lifeFixtures.path)
     var dropped: [String] = []
-    for name in names where name.hasPrefix("ask_") || name.hasPrefix("read_thread") || name.hasPrefix("answer_decision")
+    for name in names
+    where name.hasPrefix("ask_") || name.hasPrefix("read_life_conversation")
+        || name.hasPrefix("answer_request_for_owner")
     {
         let object = try JSONSerialization.jsonObject(with: Data(wireText("life/\(name)").utf8))
         for key in keys(in: object).subtracting(notFields)
@@ -63,14 +65,14 @@ private let notFields: Set<String> = ["via", "schemaVersion", "seenAt", "estimat
 
 /// An `adds` answer wrote one calendar event: the result says which, so it is never written twice.
 @Test func anAddsAnswerCarriesItsEvent() throws {
-    let result = try decoded(AnswerResult.self, "answer_decision_added")
+    let result = try decoded(AnswerResult.self, "answer_request_for_owner_added")
     #expect(result.changed?.added?.eventId == "evt_made_up")
     #expect(result.done?.contains { $0.kind == "added" } == true)
 }
 
 /// A `runs` answer started one Apify run, once.
 @Test func aRunsAnswerCarriesItsRun() throws {
-    let result = try decoded(AnswerResult.self, "answer_decision_ran")
+    let result = try decoded(AnswerResult.self, "answer_request_for_owner_ran")
     #expect(result.changed?.ran?.runId != nil)
     #expect(result.done?.contains { $0.kind == "ran" } == true)
 }
@@ -79,13 +81,13 @@ private let notFields: Set<String> = ["via", "schemaVersion", "seenAt", "estimat
 @Test func aRatingIsSentAndRecorded() throws {
     let body = try JSONSerialization.jsonObject(with: JSONEncoder().encode(AnswerRequest.rating("dec_1", .good)))
     #expect((body as? [String: Any])?["rate"] as? String == "good")
-    let result = try decoded(AnswerResult.self, "answer_decision_rated")
+    let result = try decoded(AnswerResult.self, "answer_request_for_owner_rated")
     #expect(result.done?.contains { $0.kind == "rated" } == true)
 }
 
 /// A thread entry carries what was handed on from it, with the estimate, and its reactions.
 @Test func aThreadEntryCarriesItsHandedWorkAndReactions() throws {
-    let read = try decoded(ThreadRead.self, "read_thread_handed")
+    let read = try decoded(ThreadRead.self, "read_life_conversation_handed")
     let handed = read.entries.flatMap(\.handed)
     #expect(!handed.isEmpty && handed.contains { $0.estimateMs != nil })
     // Its row says what is being done and opens the matter its work is on.
@@ -143,7 +145,7 @@ private let notFields: Set<String> = ["via", "schemaVersion", "seenAt", "estimat
 
 /// An answered draft card stays the card he was asked: its draft and chat beside his answer and what came of it.
 @Test func anAnsweredCardKeepsTheCardHeWasAsked() throws {
-    let ask = try #require(decoded(ThreadRead.self, "read_thread_settled_imessage").cards.first)
+    let ask = try #require(decoded(ThreadRead.self, "read_life_conversation_settled_imessage").cards.first)
     #expect(ask.decision == nil)
     #expect(ask.closed?.sent != nil)
     #expect(ask.asked?.draft?.text == "Can you come Friday?")
@@ -154,7 +156,7 @@ private let notFields: Set<String> = ["via", "schemaVersion", "seenAt", "estimat
 /// phone's `AnswerResult` (a plain sentence in `done` failed the whole answer): started, his tap is done and the card
 /// goes; Accessibility asked on his Mac, the card stays open with Life's words, as an access card's look.
 @Test func theMessagesFixAtMyMacAnswerReads() throws {
-    let started = try decoded(AnswerResult.self, "answer_decision_fix_checking")
+    let started = try decoded(AnswerResult.self, "answer_request_for_owner_fix_checking")
     #expect(started.done?.map(\.kind) == ["messages-check"] && !started.leavesOpen)
     let option = try JSONDecoder.wire.decode(
         RequestForOwner.Option.self, from: Data(#"{"id":"mac","label":"At my Mac","looks":true}"#.utf8))
@@ -163,7 +165,7 @@ private let notFields: Set<String> = ["via", "schemaVersion", "seenAt", "estimat
     #expect(
         AnswerOutcome.of(.succeeded(.answered(started), steps: []), option: option, needs: nil, doneSeenBy: .access)
             == nil)
-    let asked = try decoded(AnswerResult.self, "answer_decision_fix_asked_on_mac")
+    let asked = try decoded(AnswerResult.self, "answer_request_for_owner_fix_asked_on_mac")
     #expect(asked.leavesOpen)
     let outcome = AnswerOutcome.of(
         .succeeded(.answered(asked), steps: []), option: option, needs: nil, doneSeenBy: .access)
@@ -174,18 +176,18 @@ private let notFields: Set<String> = ["via", "schemaVersion", "seenAt", "estimat
 /// Regression closed-card-keeps-outcome: a closed card's calendar add and paid run were drawn only from the live answer,
 /// so a reopened page lost them; Life's read now keeps them on the closed card.
 @Test func closedCardKeepsOutcome() throws {
-    let ask = try #require(decoded(ThreadRead.self, "read_thread_closed_outcomes").cards.first)
+    let ask = try #require(decoded(ThreadRead.self, "read_life_conversation_closed_outcomes").cards.first)
     #expect(ask.closed?.added?.eventId == "ev-made-up")
     #expect(ask.closed?.ran?.runId == "run-made-up")
     #expect(AnswerOutcome.of(closed: ask.closed, asked: ask.asked)?.state == .settled)
-    let outdated = try #require(decoded(ThreadRead.self, "read_thread_outdated").cards.first)
+    let outdated = try #require(decoded(ThreadRead.self, "read_life_conversation_outdated").cards.first)
     #expect(outdated.closed?.added == nil && AnswerOutcome.of(closed: outdated.closed, asked: outdated.asked) == nil)
 }
 
 /// Regression settled-apify-run-not-running (#2762): a card whose paid run was started read "Running" forever, the
 /// stored run winning over Life's read that its turn on the answer had ended.
 @Test func settledApifyRunNotRunning() throws {
-    let text = try wireText("life/read_thread_closed_outcomes.json").replacing(
+    let text = try wireText("life/read_life_conversation_closed_outcomes.json").replacing(
         /"added": \{[^}]*\},/, with: "")
     func ask(_ state: String) throws -> RequestThreadItem {
         let json = text.replacingOccurrences(of: #""state": "settled""#, with: #""state": "\#(state)""#)
@@ -200,7 +202,7 @@ private let notFields: Set<String> = ["via", "schemaVersion", "seenAt", "estimat
 /// Regression closed-card-ignores-stale-done-seen: a withdrawn card kept the not_found or maybe it had when it was
 /// withdrawn, so its page read "Not seen yet. I look again" instead of why it was withdrawn.
 @Test func closedCardIgnoresStaleDoneSeen() throws {
-    let text = try wireText("life/read_thread_outdated.json")
+    let text = try wireText("life/read_life_conversation_outdated.json")
     func outcome(_ state: String, withdrawn: Bool = true) throws -> AnswerOutcome? {
         var json = text.replacingOccurrences(
             of: #""doneSeen": null"#, with: #""doneSeen": {"state": "\#(state)", "line": "Paid on Tue"}"#)

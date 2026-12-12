@@ -1,17 +1,17 @@
 import { CHANGE_REGISTERED_AGENT } from "./agent-tools";
 import { CHANGE_APPOINTMENT } from "./appointment-tools";
-import { REQUEST_DECISION } from "./decision-tools";
 import { CHANGE_DESIGN } from "./design-tools";
 import { CHANGE_DIRECTORY_ENTRY } from "./directory-tools";
 import { RECORD_INSTRUCTION, TELL_LIFE } from "./instruction-tools";
 import { CORRECT_MEMORY, DELETE_FROM_MEMORY } from "./memory-correction-tools";
 import { CHANGE_CHAT_MARKS } from "./messaging-tools";
+import { REQUEST_DECISION } from "./owner-request-tools";
 import { REVOKE_PAIRED_APP } from "./pairing-tools";
 import { CHANGE_SETTING, OPEN_MAC_STEP } from "./setting-tools";
 import { CHANGE_TODO_ITEM } from "./todo-list-tools";
 
 // The one list of the writes the connector and the desk's door share (`SharedWrite`): the connector registers each
-// (`mcp.ts`, `connectorWriteOf`), the door lists those of an agent's role (`desk/door/door-mcp.ts`), in this order.
+// (`mcp.ts`, `connectorWriteOf`), the door lists those of an agent's role (`agent-service/registered-agent-tools/agent-tool-mcp.ts`), in this order.
 
 /** Every shared write, in the order the door and the connector list them. */
 export const SHARED_WRITES = [

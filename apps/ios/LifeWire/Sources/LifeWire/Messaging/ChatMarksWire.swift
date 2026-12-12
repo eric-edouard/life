@@ -1,7 +1,7 @@
 import Foundation
 import Wire
 
-// The Messaging tab's writes and change polls on the wire (`change_chat_marks`, `host/chat-changes.ts`), beside
+// The Messaging tab's writes and change polls on the wire (`change_local_chat_state`, `host/chat-changes.ts`), beside
 // `ChatWire.swift`'s reads.
 
 /// How a chat, a person or a network notifies of a draft ready: as usual, quietly, or not at all.
@@ -10,7 +10,7 @@ public enum ChatNotify: String, UnknownTolerant, Encodable, Sendable {
     case unknown
 }
 
-/// One change of chat marks (`change_chat_marks`, `ChatMarksChange` in `records/chat-mark.ts`): exactly one scope, and
+/// One change of chat marks (`change_local_chat_state`, `ChatMarksChange` in `records/chat-mark.ts`): exactly one scope, and
 /// each field absent while untouched. Each applies to every chat listed but `readInLifeThrough`, which each chat carries;
 /// `hide` and `unhide` take exactly one chat; a person or a network takes `notify` alone.
 public struct ChatMarksChange: Encodable, Sendable, Equatable {
@@ -89,7 +89,7 @@ public struct ChatMarksChange: Encodable, Sendable, Equatable {
     }
 }
 
-/// `change_chat_marks`' answer: each scope's Life-only marks as they now stand, each absent while unset.
+/// `change_local_chat_state`' answer: each scope's Life-only marks as they now stand, each absent while unset.
 public struct ChatMarksResult: Decodable, Sendable, Equatable {
     public struct Scope: Decodable, Sendable, Equatable {
         /// A `chat:`, `person:` or source name.

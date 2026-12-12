@@ -10,7 +10,7 @@ import { CHAT_CHANGES, CHAT_CHANGES_WRITTEN } from "../../core/paths";
 import { openWritable } from "../../core/sqlite";
 import { deletionsNow } from "../../memory/corrections/corrections";
 import { messageRefOf } from "../../memory/corrections/deletions";
-import { FRESHEN_MS } from "../../memory/decisions/draft-send-parts";
+import { FRESHEN_MS } from "../../memory/owner-requests/draft-send-parts";
 import { chatRefOf } from "../../memory/refs/refs";
 import type { IndexedSource } from "../../memory/search/chat-search-index";
 import { indexChatsOnce } from "../../memory/search/chat-search-index";
@@ -247,7 +247,7 @@ export function chatOfRoom(
   return undefined;
 }
 
-/** A chat's read points as `chat.changed` carries them: message refs, as `read_chat_page` gives them. */
+/** A chat's read points as `chat.changed` carries them: message refs, as `read_messaging_chat_page` gives them. */
 const readThroughFactOf = (source: string, t: ReadThrough | undefined) => ({
   delivered: t?.delivered ? messageRefOf(source, t.delivered) : null,
   theirs: t?.theirs ? messageRefOf(source, t.theirs) : null,

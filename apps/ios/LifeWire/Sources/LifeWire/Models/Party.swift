@@ -8,7 +8,7 @@ public struct Party: Decodable, Sendable, Equatable {
         case unknown
     }
 
-    /// A picture they show, fetched by its id (`read_person_pictures`).
+    /// A picture they show, fetched by its id (`read_people_and_organization_pictures`).
     public struct Picture: Decodable, Sendable, Equatable {
         public let id: String
     }
@@ -48,7 +48,7 @@ extension ParsedRead where Self: Decodable {
     }
 }
 
-/// A read Life versions (`read_thread`): asked again with `ifNot` its
+/// A read Life versions (`read_life_conversation`): asked again with `ifNot` its
 /// `version` (nil in a read kept before Life sent one), Life answers only `{version, unchanged: true}` while nothing
 /// changed.
 public protocol VersionedRead {

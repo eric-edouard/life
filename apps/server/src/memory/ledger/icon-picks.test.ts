@@ -121,7 +121,9 @@ test("the watcher skips a locked memory and the daily cap, asks open matters, th
     await import("../runs/run-log"),
     "readCallsToday"
   ).mockResolvedValue(ICON_CALLS_A_DAY);
-  const online = spyOn(models, "isOnline").mockResolvedValue(true);
+  const online = spyOn(models, "isModelProviderReachable").mockResolvedValue(
+    true
+  );
   const ask = fakeModel();
   try {
     await pickIconsOnArrival([], bookAt("before"));

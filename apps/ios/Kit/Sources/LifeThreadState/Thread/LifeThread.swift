@@ -6,7 +6,7 @@ import Foundation
 import Observation
 
 /// One exchange of the thread: his words and Life's answer to them, with a reaction each way. Life's own record of it
-/// (`read_thread`'s entries) is the source; the phone holds an entry itself only until a read holds it: his ask under way,
+/// (`read_life_conversation`'s entries) is the source; the phone holds an entry itself only until a read holds it: his ask under way,
 /// waiting to go, failed or stopped, and an answer taken before the next read.
 public struct ThreadEntry: Identifiable, Equatable, Sendable, Codable {
     public enum Phase: String, Sendable, Codable {
@@ -94,7 +94,7 @@ public final class LiveAnswer {
     public init() {}
 }
 
-/// His one conversation with Life's main session (`ask_main_session`). He sends words; the session streams its steps and
+/// His one conversation with Life's main session (`ask_life`). He sends words; the session streams its steps and
 /// its answer, and the call ends on the answer. An ask sent while another runs waits its turn on the Mac. Nothing here
 /// acts for him: his words are only words, and a reaction starts no turn; a setting Life changed on his words is
 /// reflected by `completedReply`, once, when a live or replayed answer lands.
@@ -142,7 +142,7 @@ public final class LifeThread {
     private var changes: [PhoneChange]
     /// The last state seen of each permission: a change is noted only when it differs; never shown.
     private var known: [PhoneChange.Key: PhoneChange.Value]
-    /// The newest `read_thread` as Life sent it, and when it was asked: a cold start with no Mac in reach shows its asks
+    /// The newest `read_life_conversation` as Life sent it, and when it was asked: a cold start with no Mac in reach shows its asks
     /// (`ThreadRequests`), and its text is kept as it came, so it reads across wire changes.
     public private(set) var keptRead: (text: String, at: Date)?
     private static let key = "thread"
@@ -295,7 +295,7 @@ public final class LifeThread {
         save()
     }
 
-    /// Keeps `read_thread`'s text as Life sent it, asked at `at`.
+    /// Keeps `read_life_conversation`'s text as Life sent it, asked at `at`.
     public func keep(read text: String, at: Date) {
         keptRead = (text, at)
         save()

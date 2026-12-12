@@ -158,7 +158,11 @@ test("life ai initializes the desk once; later engine choices preserve its runti
   const state = join(install, "state");
   const run = (args: string[]) =>
     Bun.spawnSync(
-      ["bun", join(import.meta.dir, "../../desk/life-entry.ts"), ...args],
+      [
+        "bun",
+        join(import.meta.dir, "../../agent-service/life-entry.ts"),
+        ...args,
+      ],
       {
         env: {
           ...process.env,

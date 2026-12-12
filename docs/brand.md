@@ -9,13 +9,13 @@ One source: [`assets/brand/tokens.css`](../assets/brand/tokens.css), its fonts' 
 inlines or links it first gets them. Pages inline it or link it (first, before any rule of their own); the surfaces
 that can't read CSS variables copy its values, and `scripts/gates/brand.test.ts` fails when a copy drifts:
 
-| Surface | How it takes the tokens |
-| --- | --- |
-| The pairing page | `TOKENS` (`apps/server/src/host/connector/connector-http.ts`) inlined in its styles (`oauth.ts`) |
-| What the agent makes for the owner | `<origin>/docs/brand.md` and `<origin>/assets/brand/tokens.css`, served open (`apps/server/src/host/http/server.ts`) |
-| Every email (the nightly, the reports, the alerts) | `C`, `RADIUS` and `SANS` in `apps/server/src/memory/units/email.ts`, copied (mail takes no variables), light only |
-| The Mac app (parked) | `Brand` and `Tone.color` in `apps/mac/Sources/LifeApp/Brand.swift`: its colours copied; its fonts are still the old ones |
-| The iPhone app, widgets and Watch | `Palette` in `apps/ios/Shared/Palette.swift`: the thirteen colours, dark and light, copied, `tint`, `glass`, `wash` and the face hues (`faceHues`); the app follows his Appearance setting: Auto, Dark or Light |
+| Surface                                            | How it takes the tokens                                                                                                                                                                                         |
+| -------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| The pairing page                                   | `TOKENS` (`apps/server/src/host/connector/connector-http.ts`) inlined in its styles (`oauth.ts`)                                                                                                                |
+| What the agent makes for the owner                 | `<origin>/docs/brand.md` and `<origin>/assets/brand/tokens.css`, served open (`apps/server/src/host/http/server.ts`)                                                                                            |
+| Every email (the nightly, the reports, the alerts) | `C`, `RADIUS` and `SANS` in `apps/server/src/memory/units/email.ts`, copied (mail takes no variables), light only                                                                                               |
+| The Mac app (parked)                               | `Brand` and `Tone.color` in `apps/mac/Sources/LifeApp/Brand.swift`: its colours copied; its fonts are still the old ones                                                                                        |
+| The iPhone app, widgets and Watch                  | `Palette` in `apps/ios/Shared/Palette.swift`: the thirteen colours, dark and light, copied, `tint`, `glass`, `wash` and the face hues (`faceHues`); the app follows his Appearance setting: Auto, Dark or Light |
 
 No other file writes a colour: the test also fails on a hex colour anywhere else in `apps/server/src`, `assets`, `apps/mac/Sources` or the iPhone app's `Shared`.
 
@@ -80,7 +80,7 @@ without the person answering slower or worse goes.
   (an agent).
 - The interface says "you": never the person's own name. Life may say "I" in its sentences ("I'm on it"); a button
   never does (owner, 26 Nov 2026). One exception, his ruling of 26 Nov 2026: the opening screen's greeting, "Hi" and
-  the first name Life holds for him (`read_thread`'s `owner`).
+  the first name Life holds for him (`read_life_conversation`'s `owner`).
 - A button is the answer, in three words at most, and one word has one meaning everywhere ("Yes", "No", "Someone
   else…", "Skip", "Undo"). Words go on an ask's and a question's answers, a confirm's two choices, draft quick-edit chips (Warmer, Shorter, In French),
   Later, Tell Life and permission Allow/Why?; keep destination words ("Maps", "Open app") where they clarify the action.

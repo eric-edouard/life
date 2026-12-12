@@ -144,7 +144,7 @@ export const MEMORY_FOLDERS = [
   "appointments",
   "search",
   "matters",
-  "decisions",
+  "owner-requests",
   "reads",
 ];
 const MEMORY_ROOT = ["historical-collection.ts"];
@@ -176,7 +176,7 @@ test("docs/architecture.md's memory/ row names every stage folder, in zone order
   const row =
     readFileSync("docs/architecture.md", "utf8")
       .split("\n")
-      .find((line) => line.startsWith("| `memory/` |")) ?? "";
+      .find((line) => line.startsWith("| `memory/` ")) ?? "";
   expect(namedInOrder(row, MEMORY_FOLDERS)).toBe(true);
   expect(namedInOrder(row, [...MEMORY_FOLDERS, "made-up"])).toBe(false);
 });
@@ -187,7 +187,7 @@ interface FallowBoundaries {
 }
 const ZONES = "fallow-memory-zones";
 const ZONE_PREFIX = /^memory-(?:allow-)?/u;
-const CARD_FOLDERS = /\/(?:decisions|matters)\//u;
+const CARD_FOLDERS = /\/(?:owner-requests|matters)\//u;
 const CONSTANT = /^[A-Z][A-Z_]*$/u;
 const EXPORTED = /^export (?:const|function|async function) (\w+)/gmu;
 const folderOfZone = (zone: string) => zone.replace(ZONE_PREFIX, "");
@@ -335,7 +335,7 @@ export const exportCountOf = (text: string) =>
     return sum + declared + (node.specifiers as unknown[]).length;
   }, 0);
 
-// Each memory/ file has one job its name states (decisions/ and matters/ are their batches'; memory-paths.ts is the
+// Each memory/ file has one job its name states (owner-requests/ and matters/ are their batches'; memory-paths.ts is the
 // list of paths, pinned below). Only ever lowered.
 const MAX_EXPORTS = 38;
 const MEMORY_PATHS = `${MEMORY}store/memory-paths.ts`;
@@ -418,7 +418,7 @@ const STORED_IN: Record<string, string> = {
   "persona.ts": "memory/personas/",
   "project.ts": "truth/projects/",
   "publication.ts": "memory/publications.jsonl",
-  "read-reply.ts": "memory/read-replies/",
+  "model-analysis-result.ts": "memory/read-replies/",
   "registered-agent.ts": "desk.sqlite (agents, waits, quiet lines)",
   "situation.ts": "memory/situations/",
   "source.ts": "the archive and imports' source events",
@@ -510,7 +510,7 @@ const HOST_FOLDERS = [
   "acts",
   "agents",
   "backups",
-  "cards",
+  "owner-requests",
   "commands",
   "connector",
   "design",
@@ -539,7 +539,7 @@ test("host/: every file sits in a job folder; the root holds only cli.ts and gat
   const row =
     readFileSync("docs/architecture.md", "utf8")
       .split("\n")
-      .find((line) => line.startsWith("| `host/` |")) ?? "";
+      .find((line) => line.startsWith("| `host/` ")) ?? "";
   expect(HOST_FOLDERS.filter((f) => !row.includes(`\`${f}/\``))).toStrictEqual(
     []
   );

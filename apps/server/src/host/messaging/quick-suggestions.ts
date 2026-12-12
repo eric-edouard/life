@@ -20,20 +20,23 @@ import {
 } from "../../memory/communication-styles/style-targets";
 import { chatMessagesShownOf } from "../../memory/corrections/chat-deletions";
 import { messageRefOf } from "../../memory/corrections/deletions";
-import type { AgentQuestion } from "../../memory/decisions/agent-question-lines";
-import { isOwnerComposedMessage } from "../../memory/decisions/agent-question-lines";
-import { isSendingOf } from "../../memory/decisions/agent-question-state";
-import {
-  agentQuestionsNow,
-  sentDraftsNow,
-} from "../../memory/decisions/agent-questions";
-import { chatKeyOf, isPending } from "../../memory/decisions/draft-contest";
 import {
   isTranslated,
   readOwnerLanguages,
   readTranslateInto,
 } from "../../memory/identity/languages";
 import { readOwnerEntry } from "../../memory/identity/read-truth";
+import {
+  chatKeyOf,
+  isPending,
+} from "../../memory/owner-requests/draft-contest";
+import type { SubmittedRequestForOwner } from "../../memory/owner-requests/submitted-request-events";
+import { isOwnerComposedMessage } from "../../memory/owner-requests/submitted-request-events";
+import { isSendingOf } from "../../memory/owner-requests/submitted-request-state";
+import {
+  agentQuestionsNow,
+  sentDraftsNow,
+} from "../../memory/owner-requests/submitted-requests";
 import type { People } from "../../memory/people/read-people";
 import { readPeople } from "../../memory/people/read-people";
 import { chatRefOf } from "../../memory/refs/refs";
@@ -152,8 +155,8 @@ const isForHim = (c: SuggestionChat, m: ChatMessage) =>
  * agent may still redraft: within `REDRAFT_MS` of the block, or once a card revising it came within them.
  */
 function isHolding(
-  d: AgentQuestion,
-  cards: readonly AgentQuestion[],
+  d: SubmittedRequestForOwner,
+  cards: readonly SubmittedRequestForOwner[],
   newest: string,
   now: Date
 ) {
@@ -181,7 +184,7 @@ function isHolding(
  */
 export function suggestionNeedOf(
   c: SuggestionChat,
-  cards: readonly AgentQuestion[],
+  cards: readonly SubmittedRequestForOwner[],
   key: string,
   now: Date,
   onArrival = false
@@ -317,7 +320,7 @@ export interface SuggestionDeps {
     input: ReturnType<typeof suggestionInputOf>,
     chat: string
   ) => Promise<unknown>;
-  cards: () => readonly AgentQuestion[];
+  cards: () => readonly SubmittedRequestForOwner[];
   /** The chat now, and its `chatKeyOf`; none when no source reads it. */
   chat: (
     ref: string
@@ -561,8 +564,8 @@ export async function readSuggestionChat(
 }
 
 /**
- * One call of `prompt` on his provider as its own run (`begin`: its spend in `read_spending` as `memory.<step>`), shown
- * chat `chat`'s messages at instants `at`: the quick suggestions' and `translate_text`'s.
+ * One call of `prompt` on his provider as its own run (`begin`: its spend in `read_model_spending` as `memory.<step>`), shown
+ * chat `chat`'s messages at instants `at`: the quick suggestions' and `adapt_message_to_chat_language`'s.
  */
 export async function askInChat(
   step: string,

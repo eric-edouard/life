@@ -23,11 +23,11 @@ import {
 } from "../../test-data/index-history";
 import { countReads } from "../../test-data/read-counter";
 import { madeBy, unit, verdict } from "../../test-data/record-fixtures";
-import { DECISIONS } from "../decisions/agent-question-lines";
 import { TRUTH } from "../identity/read-truth";
 import { readObservationById } from "../index/memory-reads";
 import { readUnitQuoteDaysIndexed } from "../index/memory-store";
 import { ICON_PICKS } from "../ledger/icon-picks";
+import { DECISIONS } from "../owner-requests/submitted-request-events";
 import {
   APPOINTMENTS,
   CORRECTIONS,

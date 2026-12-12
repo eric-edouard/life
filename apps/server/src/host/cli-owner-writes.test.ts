@@ -78,7 +78,7 @@ test("settings-setup-cli-owner-gates: desk CLI refuses owner writes before parsi
   const child = Bun.spawn(
     [
       process.execPath,
-      join(LIFE_CODE_DIR, "apps/server/src/desk/life-entry.ts"),
+      join(LIFE_CODE_DIR, "apps/server/src/agent-service/life-entry.ts"),
       "change-directory-entry",
       "{}",
     ],

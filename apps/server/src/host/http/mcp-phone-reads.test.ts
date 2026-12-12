@@ -30,8 +30,10 @@ import type { WakeLine } from "../agents/registered-agents";
 
 // The phone's reads, as real answers (`wire-fixture.ts`).
 
-test("the phone's reads: read_inbox, read_matters, read_matter, read_registered_agents and read_person_pictures answer what Kit's models decode", async () => {
-  const checks = await import("../../memory/decisions/decisions");
+test("the phone's reads: read_pending_owner_requests, read_matters, read_matter, read_registered_agents and read_people_and_organization_pictures answer what Kit's models decode", async () => {
+  const checks = await import(
+    "../../memory/owner-requests/owner-request-model"
+  );
   const who = await import("../../memory/people/read-people");
   const book = await import("../../memory/matters/matters");
   const icons = await import("../../memory/ledger/icon-picks");
@@ -375,15 +377,17 @@ test("the phone's reads: read_inbox, read_matters, read_matter, read_registered_
       expect(json.result.isError, JSON.stringify(json.result)).toBe(false);
       return json.result.content[0].text as string;
     };
-    const inbox = await read("read_inbox");
-    expectWire("read_inbox", inbox);
+    const inbox = await read("read_pending_owner_requests");
+    expectWire("read_pending_owner_requests", inbox);
     const zone = spyOn(
       await import("../../memory/time/zone-store"),
       "readEventZone"
     ).mockReturnValue("Asia/Bangkok");
     try {
       const refreshed = JSON.parse(
-        await read("read_inbox", { ifNot: JSON.parse(inbox).version })
+        await read("read_pending_owner_requests", {
+          ifNot: JSON.parse(inbox).version,
+        })
       );
       expect(refreshed.version).not.toBe(JSON.parse(inbox).version);
       expect(
@@ -575,8 +579,8 @@ test("the phone's reads: read_inbox, read_matters, read_matter, read_registered_
       new Uint8Array([0xff, 0xd8, 0xff, 0xd9])
     );
     expectWire(
-      "read_person_pictures",
-      await read("read_person_pictures", {
+      "read_people_and_organization_pictures",
+      await read("read_people_and_organization_pictures", {
         ids: [GRAN_PICTURE, ROBIN_PICTURE],
       })
     );

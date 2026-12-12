@@ -121,16 +121,16 @@ export const Settings = z
      */
     describePhotos: z.object({ from: z.iso.date() }).strict().optional(),
     /**
-     * The desk (`apps/server/src/desk/`): Life starts and wakes his registered agents. Absent means off: the app starts
+     * The desk (`apps/server/src/agent-service/`): Life starts and wakes his registered agents. Absent means off: the app starts
      * no desk helper and no desk code runs. `runtimes`: per runtime, the model (and effort) a registered agent runs
      * with when it names none; none given, the runtime's own default. `defaultRuntime`: a start that names none; left
      * out, the engine's own runtime (`runtimeOfEngine`: Claude's or Codex's sign-in, else pi, which every install has).
      * `roleRuntimes`: per standing role (`AgentRole`), the runtime its agent starts on when the start names none; a role
      * left out, and every worker, takes `defaultRuntime` (the owner's word of 22 Nov 2026). A runtime named here
-     * that can't run falls to pi (`desk/runtimes/runtime-fallback.ts`). Changing either switches the standing agent it
+     * that can't run falls to pi (`agent-service/runtimes/runtime-fallback.ts`). Changing either switches the standing agent it
      * names a new runtime for, as his `hand_over` would (`followRuntimeSettings`, his word of 9 Dec 2026).
      * `agentPostRepos`: the GitHub repos (`owner/name`) where an agent of his own Life may comment, open an issue or review
-     * by itself, each post ending with `AGENT_POST_SIGNATURE` (`desk/runtimes/send-guard.ts`); absent means none.
+     * by itself, each post ending with `AGENT_POST_SIGNATURE` (`agent-service/runtimes/send-guard.ts`); absent means none.
      * `agentsRepo`: his agents' git repo (an absolute path): each assignment's notes file, under `assignments/`, and each
      * agent's home, committed by the desk after each turn; absent, the notes files live under the desk's own folders and
      * nothing is committed.
@@ -144,12 +144,12 @@ export const Settings = z
      * `webSearch`: the providers `web_search` asks, in order, for an agent of his own Life on pi (`web-search/`); one
      * whose key his environment lacks is skipped. Left out, Life's chain (`WEB_SEARCH_CHAIN`, the owner's word of 22 Nov
      * 2026).
-     * `t3Seat`: his own T3 Code install as the seat of a matter's coding step (plan step 7, #2040; `desk/t3/t3-thread.ts`):
+     * `t3Seat`: his own T3 Code install as the seat of a matter's coding step (plan step 7, #2040; `agent-service/t3/t3-thread.ts`):
      * the T3 provider instance, model and model options its threads run on. Left out, no T3 code runs: pi codes in
-     * its own worktree (`desk/t3/coding-worktree.ts`).
+     * its own worktree (`agent-service/t3/coding-worktree.ts`).
      * `lifeWork`: on the Life of the one who builds it (his word of 5 Dec 2026), his two T3 threads working on Life's
      * code, by id: a bug he reports or a feature he asks of Life in Ask Life goes to `ui` when only its look or screens
-     * change, else to `core` (`desk/t3/life-work.ts`). Left out, the main session hands a bug to the caretaker.
+     * change, else to `core` (`agent-service/t3/life-work.ts`). Left out, the main session hands a bug to the caretaker.
      */
     desk: z
       .object({

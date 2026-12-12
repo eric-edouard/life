@@ -16,13 +16,13 @@ import type { MatterNow } from "../../records/matter-event";
 import { MatterEvent } from "../../records/matter-event";
 import { inputs } from "../../test-data/decisions-test-inputs";
 import { NO_DELETIONS } from "../corrections/deletions";
+import { recordInstruction } from "../ledger/apply-instruction";
+import { INSTRUCTIONS } from "../ledger/instructions";
+import { requestsForOwnerOf } from "../owner-requests/owner-request-model";
 import {
   agentDecisionOf,
   decisionInstructionsOf,
-} from "../decisions/decision-problems";
-import { requestsForOwnerOf } from "../decisions/decisions";
-import { recordInstruction } from "../ledger/apply-instruction";
-import { INSTRUCTIONS } from "../ledger/instructions";
+} from "../owner-requests/owner-request-problems";
 import { MATTER_LOG } from "../store/memory-paths";
 import { recordMatterControl } from "./matter-controls";
 import type { GateMatter } from "./matter-delivery";

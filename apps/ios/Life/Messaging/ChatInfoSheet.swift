@@ -5,7 +5,7 @@ import SwiftUI
 
 /// A chat's info (`.chatInfo`), a sheet over its page from a tap on the head: `ChatInfoContent` over the page's chat
 /// and its marks (`ChatPageStore.marks`, from the page's own read, so they show however the chat was opened), each
-/// mark one chat mark tap (`ChatPageStore.mark`), its person's notify pick one `change_chat_marks {person, notify}`
+/// mark one chat mark tap (`ChatPageStore.mark`), its person's notify pick one `change_local_chat_state {person, notify}`
 /// (`ChatListStore.notify(_:for:)`), and "Show hidden messages" the page's own
 /// (`ChatPageStore.showsHidden`). Out of reach, the mark heads it and the marks are off.
 struct ChatInfoSheet: View {

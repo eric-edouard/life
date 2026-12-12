@@ -7,7 +7,7 @@ import {
 import { rowsOf } from "../../core/jsonl";
 import { setSettings } from "../../core/settings";
 import type { StoredDraft } from "../../memory/asks/draft";
-import { unsendDraft } from "../../memory/decisions/draft-unsend";
+import { unsendDraft } from "../../memory/owner-requests/draft-unsend";
 import { chatRefOf } from "../../memory/refs/refs";
 import { OwnerChange } from "../../records/owner-change";
 import {

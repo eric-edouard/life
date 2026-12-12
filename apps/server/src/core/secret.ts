@@ -24,7 +24,7 @@ export const SECRETS = {
   backupKey: join(LIFE_STATE_DIR, "backup.key"),
   /** The key a chat file token is sealed with (`chatFileTokenOf`, `core/chat-file-token.ts`); it never leaves the Mac. */
   chatFileKey: join(LIFE_STATE_DIR, "chat-file.key"),
-  /** The desk's key: each registered agent's door key is derived from it (`desk/door/desk-door.ts`). */
+  /** The desk's key: each registered agent's door key is derived from it (`agent-service/registered-agent-tools/agent-tool-server.ts`). */
   deskKey: join(LIFE_STATE_DIR, "desk", "desk.key"),
   /**
    * The homeserver's double-puppet registration (`host/messaging/bridges.ts`, `doublePuppetTokenOf`): its `as_token` sends as him on
@@ -50,7 +50,7 @@ export const SECRETS = {
   networkForms: join(MACHINE_DIR, "bridges", "sign-in-forms.json"),
   /** Life's own sign-in: its key, the apps and their tokens. */
   oauth: join(LIFE_STATE_DIR, "oauth", "state.json"),
-  /** A pi session's launch in Terminal (`continue_on_mac`): Life's part of its environment, deleted by the launcher as it reads it (`desk/runtimes/pi/pi-terminal.ts`). */
+  /** A pi session's launch in Terminal (`continue_on_mac`): Life's part of its environment, deleted by the launcher as it reads it (`agent-service/runtimes/pi/pi-terminal.ts`). */
   piTerminalLaunch: join(LIFE_STATE_DIR, "desk", "pi", "terminal-launch.json"),
   /** The key a card's push id is made with (`pushIdOf`, `core/push-id.ts`); it never leaves the Mac. */
   pushIdKey: join(LIFE_STATE_DIR, "push-id.key"),
@@ -71,7 +71,7 @@ type Secret = keyof typeof SECRETS;
 
 /** Every folder of secret files, each written only by `writePrivate` and left out of an export like `SECRETS`. */
 export const SECRET_DIRS = {
-  /** The door files, each agent session's door key (`desk/runtimes/door-keys.ts`): the door rewrites them at its start. */
+  /** The door files, each agent session's door key (`agent-service/runtimes/session-tool-credentials.ts`): the door rewrites them at its start. */
   deskDoors: join(LIFE_STATE_DIR, "desk", "doors"),
   /**
    * The web address (`host/http/web-address.ts`): its ACME account key, its TLS key, its certificate and its state. It

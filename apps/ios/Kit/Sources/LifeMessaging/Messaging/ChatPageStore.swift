@@ -32,7 +32,7 @@ extension ChatMessage {
     }
 }
 
-/// One chat page (`read_chat_page`), a chat or a person's chats merged: its pages from the newest or around a message,
+/// One chat page (`read_messaging_chat_page`), a chat or a person's chats merged: its pages from the newest or around a message,
 /// earlier and later pages as he scrolls, kept with no cap while open and all but the newest dropped on close; read on
 /// open, the one quiet write; the "Unread" divider; others' ticks and typing as the held poll moves them; his hidden
 /// messages; its Life-only marks, tapped on its info sheet. It sends nothing.

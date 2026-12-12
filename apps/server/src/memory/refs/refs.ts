@@ -1,5 +1,5 @@
 import { DAY } from "../../core/clock";
-import type { RequestForOwnerGroup } from "../../core/decision-group";
+import type { RequestForOwnerGroup } from "../../core/request-for-owner-group";
 import { SourceName } from "../../core/source-name";
 import { AppointmentId } from "../../records/appointment";
 import {

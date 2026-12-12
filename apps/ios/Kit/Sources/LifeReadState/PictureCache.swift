@@ -4,7 +4,7 @@ import ImageIO
 import LifeWire
 import Observation
 
-/// The pictures people and organizations show (`read_person_pictures`), on disk by id in the app group's caches, where
+/// The pictures people and organizations show (`read_people_and_organization_pictures`), on disk by id in the app group's caches, where
 /// they have always been kept. An id names one picture's bytes, so a kept file is never stale
 /// and is kept for good (the system may clear caches; a picture then comes again). Only the app fetches (`api`).
 /// With no `directory`, pictures are held in memory only: a group chat's own picture never reaches the phone's disk (S1).

@@ -1,6 +1,6 @@
 import { daysBefore } from "../../core/clock";
-import type { RequestForOwnerGroup } from "../../core/decision-group";
 import { PREFERENCE_DEFAULTS } from "../../core/preferences";
+import type { RequestForOwnerGroup } from "../../core/request-for-owner-group";
 import { wall } from "../time/zone-store";
 
 /**

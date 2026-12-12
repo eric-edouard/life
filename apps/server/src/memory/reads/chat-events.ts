@@ -21,9 +21,9 @@ import { inRanges } from "../time/zone-time";
 import type { Tables } from "../units/sources";
 import { isLifeOutput, UNKNOWN } from "../units/units";
 
-// Reading chat messages from their sources for `read_chats` (`readChatsPage`, words.ts): a range of days, or one person's.
+// Reading chat messages from their sources for `read_chat_history` (`readChatsPage`, words.ts): a range of days, or one person's.
 
-/** How many messages a page of `read_chats` holds. */
+/** How many messages a page of `read_chat_history` holds. */
 export const PAGE = 200;
 
 /** The messages from `start` to `end` (exclusive), Life's own output left out, oldest first. */

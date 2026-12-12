@@ -461,7 +461,7 @@ type Changed =
 const failed = (reason: string): Changed => ({ reason, result: "failed" });
 
 /**
- * His Remove (his token only, `change_appointment`): Google deletes the event (already gone counts), then his no is
+ * His Remove (his token only, `remove_or_restore_life_appointment`): Google deletes the event (already gone counts), then his no is
  * recorded (`refused`), so it is never written again; a failed delete records nothing.
  */
 export const removeAppointment = (id: string, now = clock()) =>

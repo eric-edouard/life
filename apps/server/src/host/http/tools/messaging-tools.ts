@@ -62,7 +62,7 @@ import { connectorTool, IfNot } from "../mcp-tool";
 import { sharedWrite } from "./shared-write";
 
 // Messaging's reads, his chat marks and his chat acts (the Messaging tab), his token only: any of his apps, never a paired agent
-// (`isHisOnly`; agents keep `read_chats`). Offered while a messaging source is on, but `read_chat_list`, always there so
+// (`isHisOnly`; agents keep `read_chat_history`). Offered while a messaging source is on, but `read_chat_list`, always there so
 // his phone's first read answers "no chats yet" rather than an unknown tool. A page's files go out as chat file tokens
 // (`core/chat-file-token.ts`), never a Mac path; `/chat-files` serves them. One fold kept per process, read by the list,
 // the pages and search (`chatFoldReader`).
@@ -129,7 +129,7 @@ const changeChatMarksOf = (
     }),
     isHisOnly: true,
     isOffered,
-    name: "change_chat_marks",
+    name: "change_local_chat_state",
     run: async ({ said, ...change }, caller) => {
       const done = await changeChatMarks(
         change,
@@ -218,7 +218,7 @@ export function messagingToolsOf(
       effects: [CHAT_LEASES],
       isHisOnly: true,
       isOffered,
-      name: "read_chat_page",
+      name: "read_messaging_chat_page",
       run: async ({ watch, ...a }) => {
         const page = await readPage(a);
         // The page is open on his phone: its lease drives what only an open chat gets (iMessage typing).
@@ -326,7 +326,7 @@ export function messagingToolsOf(
       input: TranslateRequest,
       isHisOnly: true,
       isOffered,
-      name: "translate_text",
+      name: "adapt_message_to_chat_language",
       run: (a) => translateText(a, model.translate),
       says: [
         "His words in a chat's language, as he writes there.",
@@ -339,7 +339,7 @@ export function messagingToolsOf(
       input: z.object({ message: MessageRef }),
       isHisOnly: true,
       isOffered,
-      name: "read_voice_note_words",
+      name: "read_voice_note_transcript",
       run: async ({ message }) => {
         const { id, source } = messageOf(message);
         const reads = messagingOf(source);

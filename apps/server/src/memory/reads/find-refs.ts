@@ -11,11 +11,17 @@ import type { Need } from "../asks/needs";
 import { needRefsOf } from "../asks/needs";
 import { deletionsNow } from "../corrections/corrections";
 import { isDeleted } from "../corrections/deletions";
-import { isPaidDecisionOf, readAll } from "../decisions/agent-question-state";
-import { noAskPageOf, readAskPage } from "../decisions/decision-pages";
 import { readEpisode } from "../episodes/person-episodes";
 import { matterOfSteps } from "../matters/matter-steps";
 import { readMatterBook } from "../matters/matters";
+import {
+  noAskPageOf,
+  readAskPage,
+} from "../owner-requests/owner-request-pages";
+import {
+  isPaidDecisionOf,
+  readAll,
+} from "../owner-requests/submitted-request-state";
 import type { People } from "../people/read-people";
 import { meant, personFor, readPeople } from "../people/read-people";
 import type { ReadPartRef } from "../refs/read-part";
@@ -280,7 +286,7 @@ async function findEpisode(id: string) {
   return episode ? hit({ episode, kind: "episode" }) : miss(`no episode ${id}`);
 }
 
-/** An appointment, as `read_appointments` shows it. */
+/** An appointment, as `read_life_calendar_appointment` shows it. */
 async function findAppointment(id: string, reads: SharedReads) {
   const appointment = await openAppointment({ appointment: id }, reads);
   return appointment
@@ -319,7 +325,7 @@ function messageSourceProblemOf(source: string) {
     : cantOpenById(d.label);
 }
 
-/** An appointment as its event sheet shows it (`read_appointments`, `fetch`), its message opened by `readMessageById`. */
+/** An appointment as its event sheet shows it (`read_life_calendar_appointment`, `fetch`), its message opened by `readMessageById`. */
 export const openAppointment = (
   q: { appointment?: string; pushId?: string },
   reads: SharedReads

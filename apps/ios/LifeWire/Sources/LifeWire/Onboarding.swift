@@ -312,7 +312,7 @@ public struct Onboarding: Codable, Equatable, Sendable {
     public static let key = "onboarding"
 
     /// The screen tab the phone sends while Life's setup question shows: mirror of `SETUP_INTERVIEW`
-    /// (`apps/server/src/desk/main-session/main-session.ts`, the source). Words sent with it answer the setup interview.
+    /// (`apps/server/src/agent-service/main-session/main-session.ts`, the source). Words sent with it answer the setup interview.
     public static let setupInterviewTab = "setup interview"
 
     /// `screen` as the step asking now takes it: on its own tab while the setup interview asks and the opening screen

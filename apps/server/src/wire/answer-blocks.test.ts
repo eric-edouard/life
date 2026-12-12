@@ -149,7 +149,7 @@ test("settings-phone-backup-route: the settings block names settings' keys or hi
   ]);
 });
 
-test("an items block of bare refs, as read_inbox gives them, is drawn as life: refs (the 26 Nov block.miss shape)", () => {
+test("an items block of bare refs, as read_pending_owner_requests gives them, is drawn as life: refs (the 26 Nov block.miss shape)", () => {
   const json = '["fix:signed-out/line","fix:signed-out/messenger"]';
   expect(parseBlock({ json, kind: "items" })).toEqual({
     body: ["life:fix:signed-out/line", "life:fix:signed-out/messenger"],

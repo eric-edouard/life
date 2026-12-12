@@ -135,7 +135,7 @@
     ],
     "before": ["[\"agents\",\"notifications\",\"aura\"]"],
     "key": "const:GONE",
-    "ruling": "\u00a74.5 rows 3 and 9 (B-MIGRATION counts the deleted host/migrate.ts rewrites)"
+    "ruling": "§4.5 rows 3 and 9 (B-MIGRATION counts the deleted host/migrate.ts rewrites)"
   },
   {
     "after": ["\"/^[@+_\\\\d]|@/\""],
@@ -262,19 +262,19 @@
     "after": null,
     "before": ["\"\\\"file\\\":{\\\"mime\\\"\""],
     "key": "const:OLD_FILE",
-    "ruling": "\u00a74.5 rows 3 and 9 (B-MIGRATION counts the deleted host/migrate.ts rewrites)"
+    "ruling": "§4.5 rows 3 and 9 (B-MIGRATION counts the deleted host/migrate.ts rewrites)"
   },
   {
     "after": null,
     "before": ["\"attention:\""],
     "key": "const:OLD_KEY",
-    "ruling": "\u00a74.5 rows 3 and 9 (B-MIGRATION counts the deleted host/migrate.ts rewrites)"
+    "ruling": "§4.5 rows 3 and 9 (B-MIGRATION counts the deleted host/migrate.ts rewrites)"
   },
   {
     "after": null,
     "before": ["\"\\\"not-worth-naming\\\"\""],
     "key": "const:OLD_KIND",
-    "ruling": "\u00a74.5 rows 3 and 9 (B-MIGRATION counts the deleted host/migrate.ts rewrites)"
+    "ruling": "§4.5 rows 3 and 9 (B-MIGRATION counts the deleted host/migrate.ts rewrites)"
   },
   {
     "after": null,
@@ -395,7 +395,7 @@
   {
     "after": null,
     "before": [
-      "\"usage: bun life chat-marks '<change as change_chat_marks takes it, JSON>' --said '\u2026'\"",
+      "\"usage: bun life chat-marks '<change as change_chat_marks takes it, JSON>' --said '…'\"",
       "\"usage: bun life chat-sync [join-proof [<room>] [--pass | --fail <why>] | double-puppet <network> [--remove]]\"",
       "\"usage: bun life web-address status | check <name> | pick [<name>] | own-domain <domain>\"",
       "sha256:406d81e36563cf42"
@@ -443,12 +443,6 @@
     "after": null,
     "before": ["sha256:b2f89654409d2753"],
     "key": "prompt:prompts/messaging-quick-suggestions.v1.md",
-    "ruling": "round-1-unaudited: Wave 4 audit"
-  },
-  {
-    "after": ["sha256:dcb89ece34c60f6d"],
-    "before": ["sha256:f434193b30d825f6"],
-    "key": "tool:read_matters",
     "ruling": "round-1-unaudited: Wave 4 audit"
   },
   {
@@ -538,24 +532,6 @@
     "ruling": "2026-12-11 B-VOICE A-polish owner authorization: retire unused capability discovery route and regenerate OpenAPI; per-route token enforcement stays."
   },
   {
-    "after": [
-      "\"create table if not exists vectors (hash text primary key, vector blob not null, partition integer not null)\"",
-      "sha256:6fa7a8268d199845",
-      "sha256:7628e576a300e947",
-      "sha256:a1471035450eaf69",
-      "sha256:c26672a650fba42f",
-      "sha256:c493a52ca47eb540",
-      "sha256:d3347f579133daa8"
-    ],
-    "before": [
-      "\"create table if not exists quotes (\\n  ref text, unit text, date text, primary key(ref, unit));\\ncreate index if not exists quotes_date on quotes(date);\"",
-      "sha256:863a33d17147413a",
-      "sha256:9239aac97283bc8a"
-    ],
-    "key": "const:SCHEMA",
-    "ruling": "round-1-unaudited: Wave 4 audit; W1-ENGINE brief (owner Wave 0 yes, data changes w1-engine.md): derived stores rebuilt on first open; error classes moved into memory/store/projection.ts; B-MEMORY plan (Fable review): index store version 4 adds answered_checks, ending_checks, correction_refs, person_digests, index_dirty; period-cursors store gains closeness_days, style_targets, persona_inputs, exchange_months, history_months (derived, rebuilt on open); B-DESK plan S2 (Fable review): the desk store's step 3 indexes (data changes b-desk.md) and B-DESK tick work's thread_entry_settings_offer and assignment_by_closed_matter (same step 3); W2A (owner standing Wave-2 A-everywhere rebuild authorization): matter index 16 adds the derived `changed_at` column and its index (rebuilt on first open), so the sweep reads recently closed matters by index; W3-D1 (same standing authorization): matter index 17 adds the partial `matters_by_feedback` index over `MARKED_WHERE` (rebuilt on first open); Wave 2-A capture/matters scale brief (12 Dec 2026, same standing rebuild authorization): derived matter index 18 adds due/ask/quiet bounds and arrival match keys for the explicitly requested indexed candidate reads; rebuilt on first open, no authoritative memory or archive schema change"
-  },
-  {
     "after": ["\"/^# Me\\\\n\\\\n((?!#)[^\\\\n]+(?:\\\\n(?!#)[^\\\\n]+)*)/\""],
     "before": [
       "[\"at\",\"cuts\",\"kind\",\"note\",\"oldHashes\",\"said\",\"schemaVersion\",\"shown\",\"withSources\"]"
@@ -582,18 +558,6 @@
     "before": ["\"/^\\\\/(mcp|reads|guard|spending)\\\\/(agt_[0-9a-f]+)$/\""],
     "key": "const:DOOR_PATH",
     "ruling": "B-CARDS M7, Fable-approved plan criterion 20 (connector.modularity.door-wire): the same paths, now with named groups and the u flag as the strict lint asks, read through doorUrlsAt in door-wire.ts; behaviour unchanged."
-  },
-  {
-    "after": ["sha256:6ecc8deb0eb333d4"],
-    "before": ["sha256:c05f37081180ec99"],
-    "key": "tool:answer_decision",
-    "ruling": "B-CARDS Finding 5 (connector-answer-says-names-card-version), Fable-approved plan section 4.5: one clause naming `cardVersion` added (answer_decision's short line: `Pass the card's cardVersion when acting.`, shortened to fit the 15,400-character description budget; both tools' pages: `Pass each card's cardVersion back with an acting answer.`); no other word changes."
-  },
-  {
-    "after": ["sha256:ff74ae2b094f0c9f"],
-    "before": ["sha256:90b9178216403f0a"],
-    "key": "tool:read_inbox",
-    "ruling": "B-CARDS Finding 5 (connector-answer-says-names-card-version), Fable-approved plan section 4.5: one clause naming `cardVersion` added (answer_decision's short line: `Pass the card's cardVersion when acting.`, shortened to fit the 15,400-character description budget; both tools' pages: `Pass each card's cardVersion back with an acting answer.`); no other word changes."
   },
   {
     "after": null,
@@ -638,7 +602,7 @@
   },
   {
     "after": null,
-    "before": ["\"/[\u2019'`-]/g\""],
+    "before": ["\"/[’'`-]/g\""],
     "key": "const:JOINERS",
     "ruling": "Owner-approved Ponytail P2 scope 1: delete the parked scripts/bench/stt-bench workspace; its research constants have no live pipeline callers."
   },
@@ -652,7 +616,7 @@
   },
   {
     "after": null,
-    "before": ["\"/[A-Za-z\u00c0-\u00d6\u00d8-\u00f6\u00f8-\u00ff]/\""],
+    "before": ["\"/[A-Za-zÀ-ÖØ-öø-ÿ]/\""],
     "key": "const:LATIN",
     "ruling": "Owner-approved Ponytail P2 scope 1: delete the parked scripts/bench/stt-bench workspace; its research constants have no live pipeline callers."
   },
@@ -695,15 +659,13 @@
     "ruling": "Owner-approved Ponytail P2 scope 1: delete the parked scripts/bench/stt-bench workspace; its research constants have no live pipeline callers."
   },
   {
-    "after": [
-      "{\"$\":\"USD\",\"\u00a3\":\"GBP\",\"\u0e3f\":\"THB\",\"\u20ac\":\"EUR\"}"
-    ],
+    "after": ["{\"$\":\"USD\",\"£\":\"GBP\",\"฿\":\"THB\",\"€\":\"EUR\"}"],
     "before": ["\"/[^\\\\p{L}\\\\p{M}\\\\p{N}\\\\s]/gu\""],
     "key": "const:SYMBOLS",
     "ruling": "Owner-approved Ponytail P2 scope 1: delete the parked scripts/bench/stt-bench workspace; its research constants have no live pipeline callers."
   },
   {
-    "after": ["\"/[\u0e00-\u0e7f]/\""],
+    "after": ["\"/[฀-๿]/\""],
     "before": ["\"/[\\\\u0E00-\\\\u0E7F]/\""],
     "key": "const:THAI",
     "ruling": "Owner-approved Ponytail P2 scope 1: delete the parked scripts/bench/stt-bench workspace; its research constants have no live pipeline callers."
@@ -757,5 +719,244 @@
     "before": ["sha256:99b306061db37fb5"],
     "key": "const:RUNTIME_CAPABILITIES",
     "ruling": "Owner decision on 12 Dec 2026. Keep Codex selected and show the block in Life even before the first session. Only a fresh Claude agent can fall back to pi."
+  },
+  {
+    "after": [
+      "[\"agent-service/runtimes/send-guard-hook\",\"agent-service/runtimes/pi/pi-extension\",\"agent-service/runtimes/pi/pi-terminal\"]"
+    ],
+    "before": [
+      "[\"desk/runtimes/send-guard-hook\",\"desk/runtimes/pi/pi-extension\",\"desk/runtimes/pi/pi-terminal\"]"
+    ],
+    "key": "const:BUNDLES",
+    "ruling": "Owner-approved naming switch, 2026-12-12 (D16–D20)"
+  },
+  {
+    "after": [
+      "\"/\\\\b(?:\\\\d[ -]?){13,19}\\\\b/g\"",
+      "\"Ask him with a card instead (`submit_request_for_owner` with the message as its draft): Life sends it on his yes.\""
+    ],
+    "before": [
+      "\"Ask him with a card instead (`request_decision` with the message as its draft): Life sends it on his yes.\""
+    ],
+    "key": "const:CARD",
+    "ruling": "Owner-approved naming switch, 2026-12-12 (D16–D20)"
+  },
+  {
+    "after": ["sha256:3363ca4945ce2d1c"],
+    "before": ["sha256:88bc5c0f596c069f"],
+    "key": "const:CONNECTOR_WRITES",
+    "ruling": "Owner-approved naming switch, 2026-12-12 (D16–D20)"
+  },
+  {
+    "after": [
+      "\"/\\\\b((obs|unit|matter|dec|agt|asg|apt)_[0-9a-f]{6,}|personal agent|main session|submit_request_for_owner|life's connector)\\\\b/i\""
+    ],
+    "before": [
+      "\"/\\\\b((obs|unit|matter|dec|agt|asg|apt)_[0-9a-f]{6,}|personal agent|main session|request_decision|life's connector)\\\\b/i\""
+    ],
+    "key": "const:INTERNAL",
+    "ruling": "Owner-approved naming switch, 2026-12-12 (D16–D20)"
+  },
+  {
+    "after": ["sha256:af435e2b835bf0d3"],
+    "before": ["sha256:eb12b3e813f95250"],
+    "key": "const:RECIPIENT_RULE",
+    "ruling": "Owner-approved naming switch, 2026-12-12 (D16–D20)"
+  },
+  {
+    "after": [
+      "\"Before you stop, call `set_assignment_wake_conditions` (what you wait for, until when) or `finish_assignment`.\""
+    ],
+    "before": [
+      "\"Before you stop, call `set_wait` (what you wait for, until when) or `finish`.\""
+    ],
+    "key": "const:REMINDER",
+    "ruling": "Owner-approved naming switch, 2026-12-12 (D16–D20)"
+  },
+  {
+    "after": [
+      "\"create table if not exists vectors (hash text primary key, vector blob not null, partition integer not null)\"",
+      "sha256:57766b83d5ee595a",
+      "sha256:6fa7a8268d199845",
+      "sha256:7628e576a300e947",
+      "sha256:a1471035450eaf69",
+      "sha256:c493a52ca47eb540",
+      "sha256:d3347f579133daa8"
+    ],
+    "before": [
+      "\"create table if not exists quotes (\\n  ref text, unit text, date text, primary key(ref, unit));\\ncreate index if not exists quotes_date on quotes(date);\"",
+      "sha256:863a33d17147413a",
+      "sha256:9239aac97283bc8a"
+    ],
+    "key": "const:SCHEMA",
+    "ruling": "round-1-unaudited: Wave 4 audit; W1-ENGINE brief (owner Wave 0 yes, data changes w1-engine.md): derived stores rebuilt on first open; error classes moved into memory/store/projection.ts; B-MEMORY plan (Fable review): index store version 4 adds answered_checks, ending_checks, correction_refs, person_digests, index_dirty; period-cursors store gains closeness_days, style_targets, persona_inputs, exchange_months, history_months (derived, rebuilt on open); B-DESK plan S2 (Fable review): the desk store's step 3 indexes (data changes b-desk.md) and B-DESK tick work's thread_entry_settings_offer and assignment_by_closed_matter (same step 3); W2A (owner standing Wave-2 A-everywhere rebuild authorization): matter index 16 adds the derived `changed_at` column and its index (rebuilt on first open), so the sweep reads recently closed matters by index; W3-D1 (same standing authorization): matter index 17 adds the partial `matters_by_feedback` index over `MARKED_WHERE` (rebuilt on first open); Wave 2-A capture/matters scale brief (12 Dec 2026, same standing rebuild authorization): derived matter index 18 adds due/ask/quiet bounds and arrival match keys for the explicitly requested indexed candidate reads; rebuilt on first open, no authoritative memory or archive schema change; Owner-approved naming switch, 2026-12-12 (D16–D20)"
+  },
+  {
+    "after": ["sha256:21aeae9a102f063a"],
+    "before": ["sha256:c4727732f4aad7f5"],
+    "key": "prompt:prompts/caretaker-brief.v2.md",
+    "ruling": "Owner-approved naming switch, 2026-12-12 (D16–D20)"
+  },
+  {
+    "after": ["sha256:9ddb18cfce3e53de"],
+    "before": ["sha256:a9d2940c4aec06c0"],
+    "key": "prompt:prompts/desk-brief.v4.md",
+    "ruling": "Owner-approved naming switch, 2026-12-12 (D16–D20)"
+  },
+  {
+    "after": ["sha256:0f4871ba1615a3c4"],
+    "before": ["sha256:5f249cf877ab464a"],
+    "key": "prompt:prompts/first-turn.v3.md",
+    "ruling": "Owner-approved naming switch, 2026-12-12 (D16–D20)"
+  },
+  {
+    "after": ["sha256:a0083083196817b6"],
+    "before": ["sha256:eedde19733cc509b"],
+    "key": "prompt:prompts/main-session.v3.md",
+    "ruling": "Owner-approved naming switch, 2026-12-12 (D16–D20)"
+  },
+  {
+    "after": ["sha256:efd49cc40baa9a60"],
+    "before": ["sha256:f14a43cb10d6d08d"],
+    "key": "prompt:prompts/setup-interview.v2.md",
+    "ruling": "Owner-approved naming switch, 2026-12-12 (D16–D20)"
+  },
+  {
+    "after": ["sha256:46b57c6e1673f803"],
+    "before": ["sha256:b17db9279e136f7d"],
+    "key": "prompt:prompts/spending-stop.v2.md",
+    "ruling": "Owner-approved naming switch, 2026-12-12 (D16–D20)"
+  },
+  {
+    "after": ["sha256:6e3ce423ce33b0a7"],
+    "before": ["sha256:c05f37081180ec99"],
+    "key": "tool:answer_request_for_owner",
+    "ruling": "B-CARDS Finding 5 (connector-answer-says-names-card-version), Fable-approved plan section 4.5: one clause naming `cardVersion` added (answer_decision's short line: `Pass the card's cardVersion when acting.`, shortened to fit the 15,400-character description budget; both tools' pages: `Pass each card's cardVersion back with an acting answer.`); no other word changes.; Owner-approved naming switch, 2026-12-12 (D16–D20)"
+  },
+  {
+    "after": ["sha256:c5ec63f4bc5e62c9"],
+    "before": ["sha256:d9e811998921de10"],
+    "key": "tool:answer_assignment_question",
+    "ruling": "Owner-approved naming switch, 2026-12-12 (D16–D20)"
+  },
+  {
+    "after": ["sha256:cc8f19e787f72932"],
+    "before": ["sha256:ea5da7dc0a50872c"],
+    "key": "tool:change_setting",
+    "ruling": "Owner-approved naming switch, 2026-12-12 (D16–D20)"
+  },
+  {
+    "after": ["sha256:ee3ab2ed6c497fd8"],
+    "before": ["sha256:553ddeba6a96924f"],
+    "key": "tool:correct_memory",
+    "ruling": "Owner-approved naming switch, 2026-12-12 (D16–D20)"
+  },
+  {
+    "after": ["sha256:8a02346255489625"],
+    "before": ["sha256:90d816a89eb0080b"],
+    "key": "tool:notify_when_life_change_is_live",
+    "ruling": "Owner-approved naming switch, 2026-12-12 (D16–D20)"
+  },
+  {
+    "after": ["sha256:9d6e4905114ee398"],
+    "before": ["sha256:0e1cd987c6cace94"],
+    "key": "tool:delegate_life_change_to_t3",
+    "ruling": "Owner-approved naming switch, 2026-12-12 (D16–D20)"
+  },
+  {
+    "after": ["sha256:677902656db03e23"],
+    "before": ["sha256:7c5bfbd0b9cf5b9b"],
+    "key": "tool:read_assignment",
+    "ruling": "Owner-approved naming switch, 2026-12-12 (D16–D20)"
+  },
+  {
+    "after": ["sha256:ccdb5ba4643df82a"],
+    "before": ["sha256:90b9178216403f0a"],
+    "key": "tool:read_pending_owner_requests",
+    "ruling": "B-CARDS Finding 5 (connector-answer-says-names-card-version), Fable-approved plan section 4.5: one clause naming `cardVersion` added (answer_decision's short line: `Pass the card's cardVersion when acting.`, shortened to fit the 15,400-character description budget; both tools' pages: `Pass each card's cardVersion back with an acting answer.`); no other word changes.; Owner-approved naming switch, 2026-12-12 (D16–D20)"
+  },
+  {
+    "after": ["sha256:e7b169a32f082856"],
+    "before": ["sha256:d317b64fa64b8c2f"],
+    "key": "tool:read_instructions",
+    "ruling": "Owner-approved naming switch, 2026-12-12 (D16–D20)"
+  },
+  {
+    "after": ["sha256:8fdab1bd1e2bc2d2"],
+    "before": ["sha256:23ab59a65427799d"],
+    "key": "tool:read_matter",
+    "ruling": "Owner-approved naming switch, 2026-12-12 (D16–D20)"
+  },
+  {
+    "after": ["sha256:755609b0bf800007"],
+    "before": ["sha256:f434193b30d825f6"],
+    "key": "tool:read_matters",
+    "ruling": "round-1-unaudited: Wave 4 audit; Owner-approved naming switch, 2026-12-12 (D16–D20)"
+  },
+  {
+    "after": ["sha256:dc702e91c61ded9d"],
+    "before": ["sha256:3aa2c835ab21b216"],
+    "key": "tool:read_events_since_cursor",
+    "ruling": "Owner-approved naming switch, 2026-12-12 (D16–D20)"
+  },
+  {
+    "after": ["sha256:55e5075c79dd9bed"],
+    "before": ["sha256:795d205f717952e9"],
+    "key": "tool:read_observation",
+    "ruling": "Owner-approved naming switch, 2026-12-12 (D16–D20)"
+  },
+  {
+    "after": ["sha256:d1eb1b2d60523c0c"],
+    "before": ["sha256:c1f8f8b0b179a8d1"],
+    "key": "tool:read_people_and_organizations",
+    "ruling": "Owner-approved naming switch, 2026-12-12 (D16–D20)"
+  },
+  {
+    "after": ["sha256:3314b0ce7cf957f9"],
+    "before": ["sha256:8f12bb54e0d29b1f"],
+    "key": "tool:read_people_and_organization_pictures",
+    "ruling": "Owner-approved naming switch, 2026-12-12 (D16–D20)"
+  },
+  {
+    "after": ["sha256:8359f8292758415b"],
+    "before": ["sha256:7f15bafada14a556"],
+    "key": "tool:read_assignment_question",
+    "ruling": "Owner-approved naming switch, 2026-12-12 (D16–D20)"
+  },
+  {
+    "after": ["sha256:26f3dce433fc09a2"],
+    "before": ["sha256:22f14a88b87fc0c4"],
+    "key": "tool:read_registered_agents",
+    "ruling": "Owner-approved naming switch, 2026-12-12 (D16–D20)"
+  },
+  {
+    "after": ["sha256:2f22a3803b1caa68"],
+    "before": ["sha256:e0fc1d6ab3763b06"],
+    "key": "tool:read_settings",
+    "ruling": "Owner-approved naming switch, 2026-12-12 (D16–D20)"
+  },
+  {
+    "after": ["sha256:6a9bb98270df0af9"],
+    "before": ["sha256:66c7447d44e9cc5e"],
+    "key": "tool:read_life_conversation",
+    "ruling": "Owner-approved naming switch, 2026-12-12 (D16–D20)"
+  },
+  {
+    "after": ["sha256:19be93a5b78349da"],
+    "before": ["sha256:ad19158e459a0daa"],
+    "key": "tool:submit_request_for_owner",
+    "ruling": "Owner-approved naming switch, 2026-12-12 (D16–D20)"
+  },
+  {
+    "after": ["sha256:a9e1a12ba7b66c65"],
+    "before": ["sha256:2433b13b82f6158c"],
+    "key": "tool:forward_owner_ask_to_agent",
+    "ruling": "Owner-approved naming switch, 2026-12-12 (D16–D20)"
+  },
+  {
+    "after": ["sha256:4fd12789da8ac6b6"],
+    "before": ["sha256:c11f50cff8538574"],
+    "key": "prompt:prompts/life-work-opening.v2.md",
+    "ruling": "Owner-approved naming switch, 2026-12-12 (D16–D20)"
   }
 ]

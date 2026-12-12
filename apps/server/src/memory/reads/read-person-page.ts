@@ -10,7 +10,6 @@ import {
   isBeingMade,
   styleForChat,
 } from "../communication-styles/communication-style-read";
-import { requestsWithoutMatterByPartyOf } from "../decisions/decisions";
 import { episodeTitlesOf } from "../episodes/person-episode-titles";
 import {
   readEpisodesWith,
@@ -19,6 +18,7 @@ import {
 import { directoryPartiesOf, OWNER } from "../identity/read-truth";
 import { slugOf } from "../identity/slugs";
 import { nameKey } from "../identity/unit-names";
+import { requestsWithoutMatterByPartyOf } from "../owner-requests/owner-request-model";
 import { readSituationNow } from "../pages/situation-reads";
 import { levelsWith, pagedNow } from "../people/closeness";
 import { conversationSummaryPart } from "../people/conversation-summaries";

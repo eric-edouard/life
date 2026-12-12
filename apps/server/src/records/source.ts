@@ -63,7 +63,7 @@ export const SourceEvent = z
     id: z.string(),
     // A chat reaction, kept in units in its structured form; never an arrival or "someone wrote since".
     isReaction: z.literal(true).optional(),
-    // His words to Life, to keep (a mark): mail he sent only to himself, a `tell_life` line. Set by its reader; a
+    // His words to Life, to keep (a mark): mail he sent only to himself, a `save_owner_words_to_memory` line. Set by its reader; a
     // self-chat's messages are marked by `chatDay` (units.ts), which knows whose a chat is.
     marked: z.literal(true).optional(),
     // A phone call event of its chat (including call-only chats): its length once it ended (0: not picked up),

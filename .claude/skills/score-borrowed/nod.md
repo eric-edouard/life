@@ -8,7 +8,7 @@ where the pass gave only a range; check the file before relying on one.
 ## What Nod is, next to Life
 
 Nod runs pi in process through its SDK (pi 1.5.2 with two patches) and hangs most of its mechanisms on SDK hooks.
-Life runs pi 1.6.0 as an RPC process with an extension loaded into it (`desk/runtimes/pi/pi-extension.ts`). Almost
+Life runs pi 1.6.0 as an RPC process with an extension loaded into it (`agent-service/runtimes/pi/pi-extension.ts`). Almost
 everything below that Life wants can live in that extension or in the desk, so nothing here argues for the SDK.
 Nod's strongest idea is a split: a model proposes structured fields, and code decides. Its weakest parts, from
 the owner's seat, are its dials: settings pages, free-text rules with no scope or end, and status lines that show
@@ -42,14 +42,14 @@ One file is GPL-3.0-or-later and must not be touched: `src/providers/local-speec
 | The guard around every tool, not a filter by name | `src/runtime/index.ts` (`guard`, near 470-700) | The extension's `tool_call` hook already sees every call; the `GUARDED` filter goes. This is what lets tool search come back | C |
 | Queue a message that arrives mid-turn, with its wrapper sentence | `src/runtime/prompt.ts` (`steeredInstruction`), `src/server/thread.ts` | Ask Life's queue through pi's `follow_up` | C |
 | Helpers lose the tools only the parent may use | `src/runtime/tools.ts` (`parentTools`) | Subagents already have no door; the list is checked and written down | A |
-| `finish` refused while the owner's update is unread | `src/server/tasks.ts` (`revision`, `applied_revision`) | The door's `finish` and `set_wait` | A |
+| `finish_assignment` refused while the owner's update is unread | `src/server/tasks.ts` (`revision`, `applied_revision`) | The door's `finish_assignment` and `set_assignment_wake_conditions` | A |
 | A spend check per task, enforced in two strikes | `src/server/ledger.ts` (`checkIn`), `src/runtime/index.ts:282-300` | The spending stop on a piece of work, a share of the monthly amount scaled by importance. Life's monthly amount stays soft; Nod's is a hard stop | E |
 | The working line's rules: short, present tense, no tool names, nothing for a greeting, never repeating the answer | `src/server/activity.ts:11-33`, `src/shared/task-ack.ts` | Life's steps are written by code from the tool and its arguments, under the same rules | B |
 | Suggested asks written as the owner's own request, hidden once sent, never on a sensitive subject | `src/server/schedule-ideas.ts:45-70` | The rules for a card's `follow` | A |
 | A reaction in place of a reply | `src/server/agent-reactions.ts` | Reactions both ways: Life's on the owner's bubble, the owner's on Life's lines | B |
 | What must hold on every turn is added to every request, outside compaction | `src/providers/pi/index.ts` (the `nod-owner-context` message, near 190-300) | Life's voice and the `style` and `sensitive` instructions, through `inForceOf` | A, C |
 
-Already Life's, so nothing to take: idempotent wakes (`unique (assignment_id, event_id)`, `desk-reads/desk-schema.ts`),
+Already Life's, so nothing to take: idempotent wakes (`unique (assignment_id, event_id)`, `agent-service-reads/agent-service-schema.ts`),
 a stranded turn never replayed (`endLostTurns`, "may have gone"), an approval bound to the exact content and used
 once (a card's stored draft), the owner's words as the only authority (`hisWordsIn`), a cheap sieve before the
 model (the arrival reader), one endless thread, drafts in the owner's voice (communication styles).

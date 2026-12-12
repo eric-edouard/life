@@ -2,13 +2,13 @@
 /// notifications go. One mapping for every kind Life sends (`apps/push-relay/push.ts`): its cards, the appointments it added, and
 /// the spoken asks it heard, answered or could not do, and the phone's own Pendant alerts.
 public enum NotificationRoute: Sendable, Equatable {
-    /// A new decision in Life's inbox (`kind` `decision.new`): its `pushId`, beside `aps` (`host/decision-push.ts`),
+    /// A new decision in Life's inbox (`kind` `decision.new`): its `pushId`, beside `aps` (`host/owner-request-push.ts`),
     /// and the decision as the service extension kept it (JSON, under `decision`: `OwnerRequestNotification.userInfoKey`)
     /// with the Life it was read from (`decisionLife`, `decisionClient`), so a tap shows it before any read only under
     /// that exact pairing.
     case decision(String, decision: String?, life: String?, client: String? = nil)
     /// An appointment Life added to his calendar (`kind` `calendar.added`, category `life.calendar`): its `pushId`,
-    /// which `read_appointments` takes, and the appointment as the service extension kept it (JSON, under
+    /// which `read_life_calendar_appointment` takes, and the appointment as the service extension kept it (JSON, under
     /// `CalendarNotification.appointmentKey`) with its issuing pairing (`decisionLife`, `decisionClient`); a tap opens
     /// Calendar on it only under that exact pairing, or the thread otherwise.
     case appointment(String, kept: String?, life: String? = nil, client: String? = nil)

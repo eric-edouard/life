@@ -156,7 +156,7 @@
       "from": "https://github.com/eric-edouard/life/pull/3095"
     },
     {
-      "command": "rg -n '\"codex\"' apps/server/src/desk/runtimes/runtime-fallback.ts",
+      "command": "rg -n '\"codex\"' apps/server/src/agent-service/runtimes/runtime-fallback.ts",
       "why": "Check that fallback eligibility comes from runtime capabilities.",
       "from": "https://github.com/eric-edouard/life/pull/3094"
     },
@@ -201,7 +201,7 @@
       "from": "https://github.com/eric-edouard/life/pull/3104"
     },
     {
-      "command": "rg -n 'assignNextMatters|isFirstRequestOrWaitOverdue' apps/server/src/desk/desk-tick.ts docs/tasks.md apps/server/src/desk/wakes",
+      "command": "rg -n 'assignNextMatters|isFirstRequestOrWaitOverdue' apps/server/src/agent-service/agent-service-cycle.ts docs/tasks.md apps/server/src/agent-service/wakes",
       "why": "Check that assignment capacity, agent starts and deliberate waits match the documented timeout.",
       "from": "https://github.com/eric-edouard/life/pull/3105"
     },
@@ -272,7 +272,7 @@
         "apps/server/src/host/watcher/todo-list-changes.ts",
         "apps/server/src/memory/appointments/appointments.ts",
         "apps/server/src/memory/corrections/corrections.ts",
-        "apps/server/src/memory/decisions/card-later.ts",
+        "apps/server/src/memory/owner-requests/defer-owner-request.ts",
         "apps/server/src/memory/ledger/complaint-record.ts",
         "apps/server/src/memory/ledger/icon-picks.ts",
         "apps/server/src/memory/ledger/instructions.ts",
@@ -426,9 +426,9 @@
       "kinds": ["server"],
       "grows": true,
       "scope": [
-        "apps/server/src/memory/decisions/**",
+        "apps/server/src/memory/owner-requests/**",
         ".claude/rules/acts-and-sends.md",
-        "apps/server/src/host/cards/**",
+        "apps/server/src/host/owner-requests/**",
         "scripts/gates/answer-taps.test.ts",
         "scripts/gates/decision*.ts",
         "scripts/gates/imports.test.ts"
@@ -479,21 +479,21 @@
       "kinds": ["agent", "server"],
       "grows": true,
       "scope": [
-        "apps/server/src/desk/*.ts",
-        "apps/server/src/desk/agent-turns/**",
-        "apps/server/src/desk/assignments/**",
-        "apps/server/src/desk/caretaker/**",
-        "apps/server/src/desk/decisions/**",
-        "apps/server/src/desk/main-session/**",
-        "apps/server/src/desk/moves/**",
-        "apps/server/src/desk/runtimes/**",
-        "apps/server/src/desk/store/**",
-        "apps/server/src/desk/t3/**",
-        "apps/server/src/desk/test-support/**",
-        "apps/server/src/desk/wakes/**",
-        "apps/server/src/desk-reads/**",
+        "apps/server/src/agent-service/*.ts",
+        "apps/server/src/agent-service/agent-turns/**",
+        "apps/server/src/agent-service/assignments/**",
+        "apps/server/src/agent-service/caretaker/**",
+        "apps/server/src/agent-service/owner-requests/**",
+        "apps/server/src/agent-service/main-session/**",
+        "apps/server/src/agent-service/moves/**",
+        "apps/server/src/agent-service/runtimes/**",
+        "apps/server/src/agent-service/store/**",
+        "apps/server/src/agent-service/t3/**",
+        "apps/server/src/agent-service/test-support/**",
+        "apps/server/src/agent-service/wakes/**",
+        "apps/server/src/agent-service-reads/**",
         "apps/server/src/events/**",
-        "apps/server/src/desk/wakes/wake-rule.ts",
+        "apps/server/src/agent-service/wakes/wake-rule.ts",
         ".claude/rules/desk.md",
         "apps/server/src/core/session-exchanges*.ts",
         "apps/server/src/core/jsonl.ts",
@@ -513,7 +513,7 @@
       "grows": true,
       "scope": [
         "apps/server/src/host/http/**",
-        "apps/server/src/desk/door/**",
+        "apps/server/src/agent-service/registered-agent-tools/**",
         "apps/claude-plugin/**",
         "SECURITY.md",
         ".claude/rules/acts-and-sends.md",
@@ -538,7 +538,7 @@
         "apps/server/src/host/acts/**",
         "apps/server/src/host/agents/**",
         "apps/server/src/host/backups/**",
-        "apps/server/src/host/cards/**",
+        "apps/server/src/host/owner-requests/**",
         "apps/server/src/host/commands/**",
         "apps/server/src/host/connector/**",
         "apps/server/src/host/design/**",
@@ -555,7 +555,7 @@
         "apps/server/src/host/watcher/**",
         "AGENTS.md",
         "docs/operations.md",
-        "apps/server/src/desk/life-entry.ts",
+        "apps/server/src/agent-service/life-entry.ts",
         "scripts/gates/imports.test.ts",
         "scripts/gates/zones-and-cycles.test.ts",
         "scripts/gates/cli-commands.test.ts"
@@ -4080,8 +4080,8 @@
             "scripts/gates/wire-fixtures.test.ts",
             "apps/ios/Kit/Tests/LifeConnectorTests/*Answer*.swift",
             "apps/ios/LifeWire/Sources/LifeWire/Answer*.swift",
-            "apps/server/src/memory/decisions/*answer*.test.ts",
-            "apps/server/src/host/cards/answer*.test.ts"
+            "apps/server/src/memory/owner-requests/*answer*.test.ts",
+            "apps/server/src/host/owner-requests/answer*.test.ts"
           ]
         }
       ]
@@ -5688,10 +5688,10 @@
           },
           "mode": "global",
           "sources": [
-            "apps/server/src/desk/store/store-step*.ts",
-            "apps/server/src/desk/store/desk-writes.ts",
-            "apps/server/src/desk/test-support/desk-store-v2.sql",
-            "apps/server/src/desk/desk-helper.ts"
+            "apps/server/src/agent-service/store/store-step*.ts",
+            "apps/server/src/agent-service/store/agent-service-writes.ts",
+            "apps/server/src/agent-service/test-support/desk-store-v2.sql",
+            "apps/server/src/agent-service/agent-service.ts"
           ]
         }
       ]
@@ -5891,12 +5891,12 @@
         "include": [
           "apps/server/src/host/http/**/*.ts",
           "apps/server/src/host/connector/*.ts",
-          "apps/server/src/desk/door/*.ts",
+          "apps/server/src/agent-service/registered-agent-tools/*.ts",
           "apps/server/src/events/*.ts",
-          "apps/claude-plugin/door-wire.ts",
+          "apps/claude-plugin/agent-tool-wire.ts",
           "apps/server/src/host/http/mcp-tool.ts",
           "apps/server/src/host/connector/event-stream.ts",
-          "apps/server/src/desk/door/door-mcp.ts",
+          "apps/server/src/agent-service/registered-agent-tools/agent-tool-mcp.ts",
           "apps/claude-plugin/hooks/*.ts",
           "apps/server/src/core/refused.ts",
           "apps/server/src/core/collection-page.ts",
@@ -6100,12 +6100,12 @@
         "include": [
           "apps/server/src/host/http/**/*.ts",
           "apps/server/src/host/connector/*.ts",
-          "apps/server/src/desk/door/*.ts",
+          "apps/server/src/agent-service/registered-agent-tools/*.ts",
           "apps/server/src/events/*.ts",
-          "apps/claude-plugin/door-wire.ts",
+          "apps/claude-plugin/agent-tool-wire.ts",
           "apps/server/src/host/http/mcp-tool.ts",
           "apps/server/src/host/connector/event-stream.ts",
-          "apps/server/src/desk/door/door-mcp.ts",
+          "apps/server/src/agent-service/registered-agent-tools/agent-tool-mcp.ts",
           "apps/claude-plugin/hooks/*.ts",
           "apps/server/src/core/refused.ts",
           "apps/server/src/core/collection-page.ts",
@@ -6171,12 +6171,12 @@
         "include": [
           "apps/server/src/host/http/**/*.ts",
           "apps/server/src/host/connector/*.ts",
-          "apps/server/src/desk/door/*.ts",
+          "apps/server/src/agent-service/registered-agent-tools/*.ts",
           "apps/server/src/events/*.ts",
-          "apps/claude-plugin/door-wire.ts",
+          "apps/claude-plugin/agent-tool-wire.ts",
           "apps/server/src/host/http/mcp-tool.ts",
           "apps/server/src/host/connector/event-stream.ts",
-          "apps/server/src/desk/door/door-mcp.ts",
+          "apps/server/src/agent-service/registered-agent-tools/agent-tool-mcp.ts",
           "apps/claude-plugin/hooks/*.ts",
           "apps/server/src/core/refused.ts",
           "apps/server/src/core/collection-page.ts",
@@ -6287,15 +6287,15 @@
         "include": [
           "scripts/gates/write-list-doc.test.ts",
           "scripts/gates/door-policy.test.ts",
-          "apps/server/src/desk/door/route-admission.test.ts",
-          "apps/server/src/desk/door/door-contract.test.ts",
-          "apps/server/src/desk/door/desk-door.test.ts",
+          "apps/server/src/agent-service/registered-agent-tools/route-admission.test.ts",
+          "apps/server/src/agent-service/registered-agent-tools/door-contract.test.ts",
+          "apps/server/src/agent-service/registered-agent-tools/agent-tool-server.test.ts",
           "apps/server/src/host/http/server.test.ts",
           "apps/server/src/host/http/mcp.test.ts",
           "apps/server/src/host/http/tools/reads-cannot-write.test.ts",
           "apps/server/src/host/http/mcp.ts",
-          "apps/server/src/desk/door/desk-door.ts",
-          "apps/claude-plugin/door-wire.ts",
+          "apps/server/src/agent-service/registered-agent-tools/agent-tool-server.ts",
+          "apps/claude-plugin/agent-tool-wire.ts",
           ".claude/rules/acts-and-sends.md",
           "apps/server/src/host/http/server.ts",
           "apps/server/src/host/http/auth.ts",
@@ -6465,12 +6465,12 @@
         "include": [
           "apps/server/src/host/http/**/*.ts",
           "apps/server/src/host/connector/*.ts",
-          "apps/server/src/desk/door/*.ts",
+          "apps/server/src/agent-service/registered-agent-tools/*.ts",
           "apps/server/src/events/*.ts",
-          "apps/claude-plugin/door-wire.ts",
+          "apps/claude-plugin/agent-tool-wire.ts",
           "apps/server/src/host/http/mcp-tool.ts",
           "apps/server/src/host/connector/event-stream.ts",
-          "apps/server/src/desk/door/door-mcp.ts",
+          "apps/server/src/agent-service/registered-agent-tools/agent-tool-mcp.ts",
           "apps/claude-plugin/hooks/*.ts",
           "apps/server/src/core/refused.ts",
           "apps/server/src/core/collection-page.ts",

@@ -1,7 +1,7 @@
 import { redact } from "../../core/redact";
-import { noAskPageOf } from "../decisions/decision-pages";
-import { readPaymentSlip } from "../decisions/payment-slip";
 import { OWNER } from "../identity/read-truth";
+import { noAskPageOf } from "../owner-requests/owner-request-pages";
+import { readPaymentSlip } from "../owner-requests/payment-slip";
 import type { Ref } from "../refs/refs";
 import { parseRef } from "../refs/refs";
 import { episodeLine } from "../search/index-rows";
@@ -168,11 +168,11 @@ function matterShownOf({ matter }: Extract<Hit, { kind: "matter" }>) {
 
 /**
  * A chat (`chat:<source>|<chat>`, a `life:` link in Life's own words) as agents read chats: its name and source, then
- * `read_chats`' own answer for it (`readChatsPage`: redacted, its newest page). Never a Messaging read (no reactions,
- * receipts or file tokens): his app opens a chat with `read_chat_page`.
+ * `read_chat_history`' own answer for it (`readChatsPage`: redacted, its newest page). Never a Messaging read (no reactions,
+ * receipts or file tokens): his app opens a chat with `read_messaging_chat_page`.
  */
 export async function readChatShown(hit: Extract<Hit, { kind: "chat" }>) {
-  // `read_chats`' own lines, under its heading's place: the chat's name first.
+  // `read_chat_history`' own lines, under its heading's place: the chat's name first.
   const read = String(
     (await readChatsPage({ chat: hit.chat }, { [hit.source]: hit.table })) ?? ""
   );

@@ -9,9 +9,9 @@ import {
   replyShownOf,
 } from "../../memory/corrections/chat-deletions";
 import { messageRefOf } from "../../memory/corrections/deletions";
-import { agentQuestionVersionOf } from "../../memory/decisions/agent-question-card";
-import { closingStepsForVersion } from "../../memory/decisions/decision-context";
 import { readMatterBookAndRecords } from "../../memory/matters/matters";
+import { closingStepsForVersion } from "../../memory/owner-requests/owner-request-context";
+import { agentQuestionVersionOf } from "../../memory/owner-requests/submitted-request-summary";
 import { readPeople } from "../../memory/people/read-people";
 import { chatRefOf } from "../../memory/refs/refs";
 import { decode, encode } from "../../memory/store/page-cursor";
@@ -33,7 +33,7 @@ import {
 } from "./chat-list";
 import { chatOf, foldedMarksOf, isPast, readIdOf } from "./chat-marks";
 
-// A chat page (glossary, `read_chat_page`): one chat's history, or one person's 1:1 chats merged (a merged chat), newest
+// A chat page (glossary, `read_messaging_chat_page`): one chat's history, or one person's 1:1 chats merged (a merged chat), newest
 // first, paged by `(at, id)` keysets. A 1:1 chat's Phone & FaceTime calls (a source's `callsWith`, never its name) merge
 // in by `at` as a second ordered stream over the same range, so one cursor bounds both. What he deleted is applied here
 // (`chatMessagesShownOf`), after the cursors are taken from the rows as read, so a dropped message never breaks paging.
@@ -46,7 +46,7 @@ const EPOCH = new Date(0);
 /** A source whose calls merge into 1:1 chat pages (glossary "calls with"). */
 export type CallSource = Pick<Descriptor, "callsWith" | "name">;
 
-/** What `read_chat_page` asks: exactly one of `chat` or `person`, at most one of `before`, `after` or `around`. */
+/** What `read_messaging_chat_page` asks: exactly one of `chat` or `person`, at most one of `before`, `after` or `around`. */
 export interface ChatPageRequest {
   after?: string | null;
   around?: string | null;
@@ -366,7 +366,7 @@ function senderOf(fold: ChatFoldNow, m: ChatMessage, source: SourceName) {
  * A voice message's note as its page shows it: its transcript (what Life heard, `memory/files.jsonl`), `pending` until
  * heard, `unavailable` when the note is not on this Mac; no transcript once he cut the message (`isCut`'s rule); none
  * for any other message. Its word times come on play
- * (`read_voice_note_words`). Its duration was kept when heard; older notes have none.
+ * (`read_voice_note_transcript`). Its duration was kept when heard; older notes have none.
  */
 function voiceOf(
   shown: ChatMessage,
@@ -510,7 +510,7 @@ async function pageDraftOf(fold: ChatFoldNow, members: Member[]) {
     // A remainder card: the answered card whose bubbles stopped, and why the rest was not sent.
     notSent: card.stoppedWhy ?? null,
     onMessage: card.draft?.onMessage ?? null,
-    // Its answers, drawn under it with no `read_thread` (a cold launch, a remainder card no thread shows).
+    // Its answers, drawn under it with no `read_life_conversation` (a cold launch, a remainder card no thread shows).
     options: card.options.map((o) => ({
       id: o.id,
       label: o.label,
@@ -695,7 +695,7 @@ const membersOf = (fold: ChatFoldNow, request: ChatPageRequest) =>
         .map((e) => memberOf(fold, e.ref));
 
 /**
- * A chat page (`read_chat_page`), over the fold `readFold` keeps and each source in `callSources` with calls: one chat
+ * A chat page (`read_messaging_chat_page`), over the fold `readFold` keeps and each source in `callSources` with calls: one chat
  * (`chat`) or one person's 1:1 chats merged (`person`), before, after or around a message, at most 60.
  */
 export function chatPageReader(

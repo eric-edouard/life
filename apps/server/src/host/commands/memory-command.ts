@@ -1,14 +1,14 @@
 import { Command } from "commander";
 import { isMeasuredCopy } from "../../core/clock";
-import { isOwnerComposedMessage } from "../../memory/decisions/agent-question-lines";
-import { readAll } from "../../memory/decisions/agent-question-state";
-import { answerRequestForOwner } from "../../memory/decisions/answer-decision";
-import { OwnerAnswerInput } from "../../memory/decisions/card-version";
-import { TYPED_ANSWER_REFUSAL } from "../../memory/decisions/decision-request";
-import { decisionsText } from "../../memory/decisions/decisions-text";
 import { OwnerInstruction } from "../../memory/ledger/instructions";
 import { applyRuleToOpenMatters } from "../../memory/ledger/rule-matches";
 import { matterOpsOf } from "../../memory/matters/matter-catch";
+import { answerRequestForOwner } from "../../memory/owner-requests/answer-owner-request";
+import { decisionsText } from "../../memory/owner-requests/owner-request-text";
+import { OwnerAnswerInput } from "../../memory/owner-requests/owner-request-version";
+import { TYPED_ANSWER_REFUSAL } from "../../memory/owner-requests/request-submission";
+import { isOwnerComposedMessage } from "../../memory/owner-requests/submitted-request-events";
+import { readAll } from "../../memory/owner-requests/submitted-request-state";
 import { readPlacesVisited } from "../../memory/people/places";
 import { changeFeed, readObservation } from "../../memory/reads/changes";
 import { readsOnce } from "../../memory/reads/find-refs";
@@ -22,7 +22,6 @@ import { locked } from "../../memory/store/memory-lock";
 import { isDay } from "../../memory/time/zone-time";
 import { DAYS } from "../../memory/units/gather";
 import { deleteFromMemoryAndTodoItems } from "../acts/deletion-door";
-import { readOpenRequestForOwner, readOpenRequests } from "../cards/inbox";
 import { recordHisCorrection } from "../matters/correct-matter";
 import { readPeopleAndOrganizations } from "../matters/matter-rows";
 import { hostObserverReaders } from "../matters/observer-readers";
@@ -34,6 +33,10 @@ import type {
 import { PROCESSING_STEPS, stepContext } from "../night/processing-steps";
 import { readPublishedMeeting } from "../outputs/appointments-calendar";
 import { spendGuard } from "../outputs/spending";
+import {
+  readOpenRequestForOwner,
+  readOpenRequests,
+} from "../owner-requests/inbox";
 import { searchFor } from "../search/search-worker";
 import { changeSetting } from "../settings/settings-gate";
 import type { ExitSlot } from "./cli-output";

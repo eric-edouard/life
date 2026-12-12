@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import type { Tool } from "@modelcontextprotocol/server";
 import { setSettings, settings } from "../../core/settings";
-import { readAskPage } from "../../memory/decisions/decision-pages";
+import { readAskPage } from "../../memory/owner-requests/owner-request-pages";
 import { rpc, token } from "../../test-data/connector/mcp-test-harness";
 import { buildServer, CONNECTOR_TOOLS } from "./mcp";
 import { saysOf } from "./mcp-tool";
@@ -13,7 +13,7 @@ test("read_people_and_organizations' page tells only of the parts whose add-on i
     setSettings({ personal: null });
     const off = peopleAndOrganizationsPage();
     expect(off).toContain("communicationStyle");
-    for (const word of ["persona", "story", "get along", "together or not"]) {
+    for (const word of ["persona", "`story`", "get along", "together or not"]) {
       expect(off).not.toContain(word);
     }
     setSettings({
@@ -57,7 +57,7 @@ test("each tool's description stays within 600 characters, all within 15,400, an
   expect(missed.flat()).toEqual([]);
   // A reads-only server holds only its reads' pages.
   const reads = buildServer("reads");
-  expect(reads.pages.get("read_inbox")).toBeTruthy();
+  expect(reads.pages.get("read_pending_owner_requests")).toBeTruthy();
   expect(reads.pages.get("correct_memory")).toBeUndefined();
 });
 

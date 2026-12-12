@@ -40,6 +40,6 @@ describe("model and runtime boundaries", () => {
       (await code())
         .filter(([, text]) => WEB_FETCH.test(text))
         .map(([file]) => file)
-    ).toStrictEqual(["apps/server/src/desk/runtimes/web-fetch.ts"]);
+    ).toStrictEqual(["apps/server/src/agent-service/runtimes/web-fetch.ts"]);
   });
 });

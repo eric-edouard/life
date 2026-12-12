@@ -6,7 +6,7 @@ import { clock } from "./clock";
 // Agents' acts (`AGENT_ACTS`, `core/paths.ts`): what an agent of his did on his Mac beyond reading, one short line per
 // call: a shell's programs, the files it wrote, an outside tool it called. Never a command's arguments, a file's contents
 // or a tool's input. Written beside the send guard on each runtime, which sees every call (`agentActOf`,
-// `desk/runtimes/send-guard.ts`): Claude's `PostToolUse`, the guard's hook run again on Codex's `PostToolUse`, pi's `tool_result`: once the call ran;
+// `agent-service/runtimes/send-guard.ts`): Claude's `PostToolUse`, the guard's hook run again on Codex's `PostToolUse`, pi's `tool_result`: once the call ran;
 // read by the action log, which finds the call's assignment by its session and instant. This file stays off
 // `core/paths.ts` and `core/files.ts`: pi's loader can't load them, so the file is named by the caller or `AGENT_ACTS_ENV`.
 

@@ -114,10 +114,10 @@ const intent = (
 test("only a draft, a to-do item done or a closed matter earns credit; an offer or a reminder does not", () => {
   expect(
     [
-      intent("2026-03-02T00:00:00.000Z", "request_decision", {
+      intent("2026-03-02T00:00:00.000Z", "submit_request_for_owner", {
         draft: { text: "x" },
       }),
-      intent("2026-03-02T00:00:00.000Z", "request_decision", {
+      intent("2026-03-02T00:00:00.000Z", "submit_request_for_owner", {
         question: "Start?",
       }),
       intent("2026-03-02T00:00:00.000Z", "change_todo_item", {
@@ -140,10 +140,10 @@ test("only a draft, a to-do item done or a closed matter earns credit; an offer 
 
 test("each agent's first useful result on a row, against his first step by hand", () => {
   const [orbit, other] = scoresOf(cases.rows, [
-    intent("2026-03-02T09:00:00.000Z", "request_decision", {
+    intent("2026-03-02T09:00:00.000Z", "submit_request_for_owner", {
       question: "obs_aaaaaaaaaaaa",
     }),
-    intent("2026-03-03T09:00:00.000Z", "request_decision", {
+    intent("2026-03-03T09:00:00.000Z", "submit_request_for_owner", {
       draft: { text: "Hi" },
       sources: ["matter_bbbbbbbbbbbb"],
     }),
@@ -229,7 +229,7 @@ test("a Life card's preview is not an intent; its ask and an outside agent's car
     agent,
     args: { question: "Send it?", ...(previewed ? { previewed } : {}) },
     at: "2026-03-02T08:00:00.000Z",
-    tool: "request_decision",
+    tool: "submit_request_for_owner",
   });
   expect(
     [card("agt_aaaaaaaaaaaa"), card("agt_aaaaaaaaaaaa", true), card("hermes")]
@@ -313,33 +313,33 @@ test("the handle report: each handle row's best result, and cards given up for a
   const [column] = handleReportOf(
     cases.rows,
     [
-      life("2026-03-02T09:00:00.000Z", "set_wait", {
+      life("2026-03-02T09:00:00.000Z", "set_assignment_wake_conditions", {
         reason: "the plumber's quote on matter_bbbbbbbbbbbb",
       }),
       // Its preview, then the card asked as seen.
-      life("2026-03-03T08:59:00.000Z", "request_decision", {
+      life("2026-03-03T08:59:00.000Z", "submit_request_for_owner", {
         question: "matter_bbbbbbbbbbbb",
       }),
-      life("2026-03-03T09:00:00.000Z", "request_decision", {
+      life("2026-03-03T09:00:00.000Z", "submit_request_for_owner", {
         draft: { text: "Hi" },
         previewed: "abc",
         subject: "matter_bbbbbbbbbbbb",
       }),
-      life("2026-03-03T10:00:00.000Z", "request_decision", {
+      life("2026-03-03T10:00:00.000Z", "submit_request_for_owner", {
         why: "the bill goes first",
         withdraw: "dec_aaaaaaaaaaaa",
       }),
-      life("2026-03-03T10:00:05.000Z", "request_decision", {
+      life("2026-03-03T10:00:05.000Z", "submit_request_for_owner", {
         previewed: "def",
         question: "Pay the bill?",
       }),
       // A withdrawal with no card after it gives up nothing for another.
-      life("2026-03-03T12:00:00.000Z", "request_decision", {
+      life("2026-03-03T12:00:00.000Z", "submit_request_for_owner", {
         why: "done",
         withdraw: "dec_bbbbbbbbbbbb",
       }),
       // The gift row is not labelled handle: never counted.
-      life("2026-03-04T09:00:00.000Z", "finish", {
+      life("2026-03-04T09:00:00.000Z", "finish_assignment", {
         outcome: "obs_cccccccccccc",
       }),
     ].filter(isAsked)

@@ -4,7 +4,7 @@ import { byInstant, clock } from "../../core/clock";
 import { CHAT_CHANGES } from "../../core/paths";
 import { withReadOnlyDb } from "../../core/sqlite";
 import type { Reader } from "../../memory/corrections/visibility";
-import { agentQuestionsNow } from "../../memory/decisions/agent-questions";
+import { agentQuestionsNow } from "../../memory/owner-requests/submitted-requests";
 import { chatRefOf } from "../../memory/refs/refs";
 import { decode, encode } from "../../memory/store/page-cursor";
 import { enabledSources } from "../../memory/units/sources";

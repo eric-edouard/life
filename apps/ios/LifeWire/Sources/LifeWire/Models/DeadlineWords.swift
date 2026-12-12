@@ -63,7 +63,7 @@ extension RequestForOwner {
             || needs?.contains { [.amount, .account, .qr].contains($0.kind) } == true
     }
 
-    /// The network a sign-in fix names (`fix:signed-out/<network>`, `fix:not-linked/<network>`, `memory/decisions/fix-decisions.ts`):
+    /// The network a sign-in fix names (`fix:signed-out/<network>`, `fix:not-linked/<network>`, `memory/owner-requests/fix-owner-requests.ts`):
     /// its row shows that network's mark.
     public var signInNetwork: String? {
         ["fix:signed-out/", "fix:not-linked/"].first { ref.hasPrefix($0) }.map { String(ref.dropFirst($0.count)) }

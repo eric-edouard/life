@@ -24,7 +24,7 @@ import { zoneNow } from "../time/zone-store";
 import { messageWordsOf } from "../units/read-files";
 import { clip, speakerOf } from "../units/units";
 
-// One appointment as the phone's event sheet shows it (the designer's ruling of 21 Nov 2026): `read_appointments` by
+// One appointment as the phone's event sheet shows it (the designer's ruling of 21 Nov 2026): `read_life_calendar_appointment` by
 // its push's id or its own, and `fetch` of its `apt_` ref. Worked out when read from the night's appointments, the
 // arrival's (`memory/appointments/arrival-appointments.ts`) and the calendar sync's lines; nothing is stored for it.
 

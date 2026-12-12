@@ -1,7 +1,7 @@
 import Foundation
 import Wire
 
-/// What `answer_decision` returns (`host/answer-result.ts`): the proof that his answer was written, what a send did and
+/// What `answer_request_for_owner` returns (`host/answer-result.ts`): the proof that his answer was written, what a send did and
 /// whether the asker was told. A field Life adds is ignored; the inbox is read again after every answer.
 public struct AnswerResult: Decodable, Sendable, Equatable {
     public enum SendState: String, UnknownTolerant, Sendable {
@@ -17,7 +17,7 @@ public struct AnswerResult: Decodable, Sendable, Equatable {
         public let reason: String?
         /// A `not sent` the same tap may be tried again after; `mayHaveGone` never is.
         public let canRetry: Bool?
-        /// A `not sent` because someone wrote in the chat since the card was asked: the message that refused it (`agent-questions.ts`'s `notSentOf`).
+        /// A `not sent` because someone wrote in the chat since the card was asked: the message that refused it (`submitted-requests.ts`'s `notSentOf`).
         public let wrote: ActionFailure.Wrote?
         public let channel: String?
         public let to: String?
@@ -53,7 +53,7 @@ public struct AnswerResult: Decodable, Sendable, Equatable {
         }
     }
 
-    /// What an `adds` or `runs` answer did (`added`, `ran`, `memory/decisions/agent-question-lines.ts`): written once, never retried.
+    /// What an `adds` or `runs` answer did (`added`, `ran`, `memory/owner-requests/submitted-request-events.ts`): written once, never retried.
     public struct Outcome: Decodable, Sendable, Equatable {
         public let at: Date?
         public let error: String?

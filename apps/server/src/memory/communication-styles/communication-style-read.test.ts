@@ -9,12 +9,12 @@ import type { Descriptor, MessagingReads } from "../../sources/shared/contract";
 import type { ChatMessage, ChatSummary } from "../../wire/chat-message";
 import type { MessageDraft, StoredDraft } from "../asks/draft";
 import { bubbleDigestsOf, cursorAt } from "../asks/draft";
-import type { AgentQuestion } from "../decisions/agent-question-lines";
-import { DECISIONS } from "../decisions/agent-question-lines";
+import { typedRequestOf } from "../owner-requests/request-submission";
+import { requestDecision } from "../owner-requests/submit-owner-request";
+import type { SubmittedRequestForOwner } from "../owner-requests/submitted-request-events";
+import { DECISIONS } from "../owner-requests/submitted-request-events";
 // biome-ignore lint/performance/noNamespaceImport: a test stands in for the drafts Life sent
-import * as agentQuestions from "../decisions/agent-questions";
-import { requestDecision } from "../decisions/decision-ask";
-import { typedRequestOf } from "../decisions/decision-request";
+import * as agentQuestions from "../owner-requests/submitted-requests";
 import { chatRefOf } from "../refs/refs";
 import { COMMUNICATION_STYLES } from "../store/memory-paths";
 // biome-ignore lint/performance/noNamespaceImport: a test stands in for the sources Life reads
@@ -162,7 +162,7 @@ test("drafts-always-styled: a group and an unpaged 1:1 take a chat style, a page
   const ask = (over: Partial<MessageDraft> = {}) =>
     requestDecision("planner", cardWith(over), NOW, intoChat(GROUP));
   await expect(ask()).rejects.toThrow(
-    "Not asked: the chat's communication style changed or was not read: read it with `read_chats` (`chat`)"
+    "Not asked: the chat's communication style changed or was not read: read it with `read_chat_history` (`chat`)"
   );
   const asked = await ask({ styleDigest: "none" });
   await requestDecision("planner", { why: "test", withdraw: asked.id }, NOW);
@@ -173,7 +173,7 @@ test("drafts-always-styled: a group and an unpaged 1:1 take a chat style, a page
   for (const _ of [1, 2]) {
     // biome-ignore lint/performance/noAwaitInLoops: two asks one after the other
     await expect(ask({ styleDigest: "none" })).rejects.toThrow(
-      "Not asked: this chat's communication style is being made: read it with `read_chats` again in a minute."
+      "Not asked: this chat's communication style is being made: read it with `read_chat_history` again in a minute."
     );
   }
   expect(readStyleWants().map((w) => w.ref)).toEqual([
@@ -202,7 +202,9 @@ test("drafts-always-styled: a group and an unpaged 1:1 take a chat style, a page
     `(styleDigest: ${style.digest}: a draft here carries it)`
   );
   const refused = ask({ styleDigest: "none" });
-  await expect(refused).rejects.toThrow("read it with `read_chats` (`chat`)");
+  await expect(refused).rejects.toThrow(
+    "read it with `read_chat_history` (`chat`)"
+  );
   await refused.catch((e: Error) =>
     expect(e.message).not.toContain(style.digest)
   );
@@ -405,13 +407,15 @@ test("mail-draft-carries-style: an agent's mail draft names its first recipient'
 });
 
 /** A sent card as read, with what its send went into. */
-const sentCard = (over: Partial<AgentQuestion>): AgentQuestion =>
+const sentCard = (
+  over: Partial<SubmittedRequestForOwner>
+): SubmittedRequestForOwner =>
   ({
     id: `dec_${"0".repeat(11)}${Math.random().toString(16).slice(2, 3)}`,
     send: { eventId: "$e" },
     state: "answered",
     ...over,
-  }) as unknown as AgentQuestion;
+  }) as unknown as SubmittedRequestForOwner;
 const stored = (over: object) => ({
   channel: "whatsapp",
   chat: ONE,

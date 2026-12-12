@@ -1,6 +1,6 @@
 {
   "apps/server/src/core:shallow-directory": 1,
-  "apps/server/src/desk-reads:shallow-directory": 1,
+  "apps/server/src/agent-service-reads:shallow-directory": 1,
   "apps/server/src/host/connector:shallow-directory": 1,
   "apps/server/src/memory/asks:shallow-directory": 1,
   "apps/server/src/memory/corrections:shallow-directory": 1,

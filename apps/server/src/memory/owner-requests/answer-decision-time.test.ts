@@ -1,0 +1,101 @@
+import { expect, setSystemTime, test } from "bun:test";
+import { readFileSync, rmSync } from "node:fs";
+import { writeWhole } from "../../core/files";
+import { readCorrections } from "../corrections/corrections";
+import { recordInstruction } from "../ledger/apply-instruction";
+import { INSTRUCTIONS } from "../ledger/instructions";
+import { CORRECTIONS, ZONES } from "../store/memory-paths";
+import { noteZones } from "../time/note-zones";
+import { localDate } from "../time/zone-store";
+import { answerRequestForOwner } from "./answer-owner-request";
+import { laterOf } from "./later-time";
+import type { RequestForOwner } from "./requests-for-owner";
+
+test("Later's next morning uses the new owner zone before the historical day cut", () => {
+  const saved = readFileSync(ZONES, "utf8");
+  const now = new Date("2026-11-02T20:00:00.000Z");
+  try {
+    noteZones([
+      { from: "2026-11-01T00:00:00.000Z", tz: "Europe/Berlin" },
+      { from: "2026-11-03T17:00:00.000Z", tz: "Asia/Bangkok" },
+    ]);
+    expect(localDate(now.toISOString())).toBe("2026-11-02");
+    expect(laterOf({ deadline: null, matter: null }, now, "morning")).toBe(
+      "2026-11-03T02:00:00.000Z"
+    );
+  } finally {
+    writeWhole(ZONES, saved);
+  }
+});
+
+test("keeping a fix ask holds it until next month in the new owner zone", async () => {
+  const saved = readFileSync(ZONES, "utf8");
+  const now = new Date("2026-11-30T20:00:00.000Z");
+  const ref = "fix:quota";
+  const check = {
+    about: [],
+    cardVersion: "0000000000000000",
+    group: "fix",
+    kind: "fix",
+    ref,
+  } as unknown as RequestForOwner;
+  rmSync(CORRECTIONS, { force: true });
+  setSystemTime(now);
+  try {
+    noteZones([
+      { from: "2026-11-29T00:00:00.000Z", tz: "Asia/Bangkok" },
+      { from: "2026-12-01T17:00:00.000Z", tz: "America/Los_Angeles" },
+    ]);
+    expect(localDate(now.toISOString())).toBe("2026-12-01");
+    await answerRequestForOwner(
+      check,
+      { cardVersion: check.cardVersion, options: ["keep"] },
+      "session"
+    );
+    expect(readCorrections().at(-1)).toMatchObject({
+      kind: "deferred",
+      ref,
+      until: "2026-12-01T08:00:00.000Z",
+    });
+  } finally {
+    setSystemTime();
+    rmSync(CORRECTIONS, { force: true });
+    writeWhole(ZONES, saved);
+  }
+});
+
+test("his Later on a matter holds over a later one on everything (a broader line never lifts a narrower one)", () => {
+  const now = new Date("2026-11-02T08:00:00.000Z");
+  const later = (scope: string, text: string) =>
+    recordInstruction({ effect: "later", said: "made up", scope, text });
+  try {
+    later("matter:m1", "tonight");
+    later("all", "morning");
+    const c = { deadline: null, matter: { id: "m1" } } as never;
+    expect(laterOf(c, now)).toBe(laterOf(c, now, "tonight"));
+    expect(laterOf(c, now)).not.toBe(laterOf(c, now, "morning"));
+  } finally {
+    rmSync(INSTRUCTIONS, { force: true });
+  }
+});
+
+// Case later-misses-gate-instructions.
+test("his Later reads the instructions the gate reads: the card's agent's project and its draft's person, not its matter alone", () => {
+  const now = new Date("2026-11-02T08:00:00.000Z");
+  const later = (scope: string, text: string) =>
+    recordInstruction({ effect: "later", said: "made up", scope, text });
+  try {
+    later("project:p1", "tonight");
+    later("person:ana-example", "this afternoon");
+    const on = { deadline: null, matter: null };
+    expect(laterOf({ ...on, project: "p1" }, now)).toBe(
+      laterOf(on, now, "tonight")
+    );
+    expect(
+      laterOf({ ...on, draft: { to: "person:ana-example" } as never }, now)
+    ).toBe(laterOf(on, now, "this afternoon"));
+    expect(laterOf(on, now)).toBe(laterOf(on, now, undefined));
+  } finally {
+    rmSync(INSTRUCTIONS, { force: true });
+  }
+});

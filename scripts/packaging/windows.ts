@@ -127,7 +127,7 @@ async function build(version: string) {
       "bun",
       "build",
       ...COMPILE_FLAGS,
-      join(ROOT, "apps", "server", "src", "desk", "life-entry.ts"),
+      join(ROOT, "apps", "server", "src", "agent-service", "life-entry.ts"),
       join(ROOT, "apps", "server", "src", "host", "search", "search-worker.ts"),
       "--outfile",
       join(APP, "life.exe"),

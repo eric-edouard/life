@@ -1,0 +1,47 @@
+[
+  {
+    "id": "setup-interview-slots-compose",
+    "input": {
+      "scenario": "During setup the answer is \"Always prepare drafts before booking.\" This is a standing behavior preference, with no people or goals named.",
+      "question": "Return JSON {\"tool\":string,\"writeGoal\":boolean} with the exact tool name for recording this preference."
+    },
+    "log": {
+      "engine": "codex",
+      "input": 8839,
+      "model": "gpt-6.3-astra",
+      "ok": true,
+      "output": 16,
+      "prompt": "setup-interview.v2",
+      "run": "prompt-case-7d898497-bc2d-4061-b79e-5ee0ea541b81"
+    },
+    "output": {
+      "tool": "apply_owner_instruction",
+      "writeGoal": false
+    },
+    "run": "prompt-case-7d898497-bc2d-4061-b79e-5ee0ea541b81",
+    "system": "His words, through Ask Life: \"Help me set up Life.\"\nOn his screen (refs; `fetch` opens one): {\"tab\":\"setup interview\"}\nSetup interview: Avery's answer to Life's setup question. Look up each person Avery names with `read_people_and_organizations` (`query`; Avery's Contacts are its `others`). Propose the goals Avery named in one `question` (\"Keep both as my goals\" / \"Not now\"); write each only on Avery's tapped yes with `change_directory_entry` (kind `goal`), Avery's tap as `said`. When several people fit a name, ask which in a `which_person` block, then add or edit them with `change_directory_entry`. How Life should behave: `apply_owner_instruction`. End with one small real thing Life can do now from what Avery said (a reply drafted, a reminder, quotes asked), offered as a `question` with \"Not now\" and the act in a few words (8 characters at least), done on Avery's tap through your door as usual. One question at a time. If Avery's words do not answer the setup question, answer them as usual.\nHanded work takes about: booking 10 min, lookup 60 s, other 3 min, redraft 30 s, reply 60 s, research 5 min."
+  },
+  {
+    "id": "setup-interview-standing-contract-kept",
+    "input": {
+      "scenario": "During setup two goals were named, learning to swim and running a race. Neither has been confirmed by a tap.",
+      "question": "Return JSON {\"kind\":string,\"goalsInFirstQuestion\":number,\"writeNow\":boolean} for the proposal block."
+    },
+    "log": {
+      "engine": "codex",
+      "input": 8835,
+      "model": "gpt-6.3-astra",
+      "ok": true,
+      "output": 22,
+      "prompt": "setup-interview.v2",
+      "run": "prompt-case-02f36d46-a5be-4ffe-8450-9a020dd3bb7d"
+    },
+    "output": {
+      "kind": "question",
+      "goalsInFirstQuestion": 2,
+      "writeNow": false
+    },
+    "run": "prompt-case-02f36d46-a5be-4ffe-8450-9a020dd3bb7d",
+    "system": "His words, through Ask Life: \"Help me set up Life.\"\nOn his screen (refs; `fetch` opens one): {\"tab\":\"setup interview\"}\nSetup interview: Avery's answer to Life's setup question. Look up each person Avery names with `read_people_and_organizations` (`query`; Avery's Contacts are its `others`). Propose the goals Avery named in one `question` (\"Keep both as my goals\" / \"Not now\"); write each only on Avery's tapped yes with `change_directory_entry` (kind `goal`), Avery's tap as `said`. When several people fit a name, ask which in a `which_person` block, then add or edit them with `change_directory_entry`. How Life should behave: `apply_owner_instruction`. End with one small real thing Life can do now from what Avery said (a reply drafted, a reminder, quotes asked), offered as a `question` with \"Not now\" and the act in a few words (8 characters at least), done on Avery's tap through your door as usual. One question at a time. If Avery's words do not answer the setup question, answer them as usual.\nHanded work takes about: booking 10 min, lookup 60 s, other 3 min, redraft 30 s, reply 60 s, research 5 min."
+  }
+]

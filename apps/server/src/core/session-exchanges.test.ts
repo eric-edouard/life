@@ -194,7 +194,7 @@ test("a tool call's changed files and command, read the same way from each runti
 });
 
 // delta-command-outcomes (#2167): a handoff carries each command's outcome and failing test paths, Codex's
-// `local_shell_call` included; a tool is known by its runtime's own name for it, so the door's `write_notes` and a
+// `local_shell_call` included; a tool is known by its runtime's own name for it, so the door's `replace_matter_work_notes` and a
 // `execute_sql` change no file and run no command.
 test("delta-command-outcomes: each runtime's command result read as its outcome, with failing test paths", () => {
   const outcomes = (xs: Exchange[]) =>
@@ -225,7 +225,7 @@ test("delta-command-outcomes: each runtime's command result read as its outcome,
           {
             id: "t3",
             input: { text: "Kit" },
-            name: "mcp__desk__write_notes",
+            name: "mcp__desk__replace_matter_work_notes",
             type: "tool_use",
           },
         ],
@@ -372,14 +372,17 @@ test("replay-reason-of-its-turn: a session's turns cut at each message it was to
     turnsOf([
       { at: AT, kind: "said", text: "Left from the turn before." },
       { at: AT, kind: "told", text: "Woken: the plumber." },
-      { at: AT, kind: "did", text: 'write_notes {"text":"Kit"}' },
+      { at: AT, kind: "did", text: 'replace_matter_work_notes {"text":"Kit"}' },
       { at: AT, kind: "said", text: "Waiting on Kit." },
       { at: AT, kind: "told", text: "Woken: the gift." },
       { at: AT, kind: "said", text: "The gift is bought." },
     ])
   ).toEqual([
     { calls: [], said: "Left from the turn before." },
-    { calls: ['write_notes {"text":"Kit"}'], said: "Waiting on Kit." },
+    {
+      calls: ['replace_matter_work_notes {"text":"Kit"}'],
+      said: "Waiting on Kit.",
+    },
     { calls: [], said: "The gift is bought." },
   ]);
 });
@@ -431,7 +434,7 @@ test("codex-code-mode-delta: an exec script's commands, patches and outcomes rea
     output("e4", "Script failed", "TypeError"),
     exec(
       "e5",
-      "// check what's done (it's quick)\n/* tools.fake(1) */await tools.mcp__desk__finish({said:\"cmd: 'no'\"})"
+      "// check what's done (it's quick)\n/* tools.fake(1) */await tools.mcp__desk__finish_assignment({said:\"cmd: 'no'\"})"
     ),
     exec("e6", "text(ALL_TOOLS.length)"),
   ]);
@@ -484,7 +487,7 @@ test("codex-code-mode-delta: an exec script's commands, patches and outcomes rea
       failing: undefined,
       files: undefined,
       outcome: undefined,
-      text: "mcp__desk__finish",
+      text: "mcp__desk__finish_assignment",
     },
     {
       command: undefined,

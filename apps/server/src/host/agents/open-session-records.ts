@@ -7,7 +7,7 @@ import { deskClaudeHome } from "../../core/settings";
 
 // The record of each live process holding an agent's session outside the desk's runs: Claude's own (`<pid>.json` in
 // `~/.claude/sessions`: his app's, a terminal's; the desk's own runs under its login's, `deskClaudeHome`) and Life's, of a pi session he continues in
-// Terminal (`desk/runtimes/pi/pi-terminal.ts`, the same shape, `entrypoint` `life-terminal`). Each is gone, or its pid dead,
+// Terminal (`agent-service/runtimes/pi/pi-terminal.ts`, the same shape, `entrypoint` `life-terminal`). Each is gone, or its pid dead,
 // once its process ends. One reader for the desk (whether a session is open, `isSessionOpen`) and the agents' read
 // (where it is open, `sessionOpenInOf`).
 

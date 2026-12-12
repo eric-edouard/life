@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { HOUR } from "../../core/clock";
 import { stamp } from "../../models/llm";
 import { MAY_KEEP, promptText } from "../../models/prompt-parts";
-import { ModelAnalysisResult } from "../../records/read-reply";
+import { ModelAnalysisResult } from "../../records/model-analysis-result";
 import type { SourceEvent } from "../../records/source";
 import { eventKey } from "../../records/source";
 import { periodWorld } from "../../test-data/period-world";

@@ -1,15 +1,11 @@
 import { clock } from "../../core/clock";
-import type { RequestForOwnerGroup } from "../../core/decision-group";
 import { notDone } from "../../core/refused";
+import type { RequestForOwnerGroup } from "../../core/request-for-owner-group";
 import {
   deletionsNow,
   readCorrections,
 } from "../../memory/corrections/corrections";
 import { recordCorrection } from "../../memory/corrections/record-corrections";
-import {
-  answerRequestForOwner,
-  LATER,
-} from "../../memory/decisions/answer-decision";
 import { readLedger } from "../../memory/ledger/read-ledger";
 import {
   endMatterSteps,
@@ -28,6 +24,10 @@ import {
   itemsToReopenOf,
   moveEndToUndoOf,
 } from "../../memory/matters/move-ended";
+import {
+  answerRequestForOwner,
+  LATER,
+} from "../../memory/owner-requests/answer-owner-request";
 import { readPeople } from "../../memory/people/read-people";
 import { dayNow } from "../../memory/time/zone-store";
 import {
@@ -39,8 +39,8 @@ import type { MatterControl, MatterNow } from "../../records/matter-event";
 import { backendPrefix, canRestoreTodoItems } from "../../todo-list/backend";
 import { todoItemsOf } from "../../todo-list/todo-items-from-ledger";
 import { changeMatterTodoItems, TICK_LIMIT_MS } from "../acts/change-todo-item";
-import { readOpenRequestForOwner } from "../cards/inbox";
 import type { ToolCall } from "../connector/tool-call";
+import { readOpenRequestForOwner } from "../owner-requests/inbox";
 
 // His word on a whole matter, by its id (`correct_memory` with `matter`): Life reads which of its steps he means as
 // the matter stands now (`matterOf`), so his app never decides what is open or what a goal is pinned to.

@@ -48,4 +48,4 @@ description: >
 | Answer blocks | `apps/server/src/wire/answer-blocks.ts` → `BLOCKS`, `Thread/BlockViews.swift` |
 | Messaging tab | `Life/Messaging/`, `Messaging/MessagingComponents.swift`, `Messaging/ChatInfoContent.swift`, `Messaging/ChatMedia.swift`, `LifeUI/MessageBubble.swift` |
 | Conversation shell & field | `Thread/ThreadView.swift`, `Field/AskField.swift`, `Field/SendFlight.swift`, `Root/OutsideThread.swift` |
-| Cards, drafts & rules | `apps/server/src/memory/decisions/decision-request.ts` → `Ask`, `LifeUI/DraftBlock.swift`, `.claude/rules/acts-and-sends.md` |
+| Cards, drafts & rules | `apps/server/src/memory/owner-requests/request-submission.ts` → `Ask`, `LifeUI/DraftBlock.swift`, `.claude/rules/acts-and-sends.md` |

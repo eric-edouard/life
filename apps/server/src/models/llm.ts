@@ -153,7 +153,7 @@ export const callCharsOf = (llm: Llm) =>
  * Whether Life is online: `engine`'s provider (his main engine's, unless said) answers at all (any HTTP status) within
  * 5 s. Offline (travelling, a VPN down) nothing Life schedules can work. The request carries no key and no text.
  */
-export const isOnline = (engine = llmFor("main").engine) =>
+export const isModelProviderReachable = (engine = llmFor("main").engine) =>
   fetch(`https://${PROVIDERS[engine].host}`, {
     method: "HEAD",
     signal: AbortSignal.timeout(5000),
@@ -180,7 +180,7 @@ export async function readEngineCheck(engine = readEngine()) {
       ...k,
       set: Boolean(process.env[k.name]),
     })),
-    online: await isOnline(engine),
+    online: await isModelProviderReachable(engine),
     signedIn: met?.signedIn ?? true,
   };
 }

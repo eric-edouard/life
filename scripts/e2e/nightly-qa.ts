@@ -50,7 +50,7 @@ export const shouldRunDemo = (
   changedSinceLastDemo.some(
     (f) =>
       isPhoneFile(f) ||
-      f.startsWith("apps/server/src/desk/") ||
+      f.startsWith("apps/server/src/agent-service/") ||
       f.startsWith("apps/server/src/host/")
   );
 

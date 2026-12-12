@@ -1,0 +1,256 @@
+import { expect, setSystemTime, test } from "bun:test";
+import { mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { appendJsonl } from "../../core/jsonl";
+import { recordDelivered } from "../../memory/owner-requests/owner-request-delivery";
+import { requestDecision } from "../../memory/owner-requests/submit-owner-request";
+import { CORRECTIONS } from "../../memory/store/memory-paths";
+import { Correction } from "../../records/correction";
+import { openAgentServiceStore } from "../store/agent-service-writes";
+import { seeding } from "../test-support/test-desk";
+import { messageOf, steeredOf } from "./main-session-prompt";
+import { react, recordTold } from "./thread-entries";
+
+// Made-up thread entries.
+
+/** The paragraph of `text` that starts with `start`, through the end of its data block. */
+const blockOf = (text: string, start: string): string => {
+  const from = text.indexOf(start);
+  return from === -1
+    ? ""
+    : text.slice(
+        from,
+        text.indexOf("</life-data>", from) + "</life-data>".length
+      );
+};
+
+test("his reactions put since his ask before this one reach the next turn as data; older ones and Life's own don't", () => {
+  const db = openAgentServiceStore(
+    join(mkdtempSync(join(tmpdir(), "life-prompt-")), "d.sqlite")
+  );
+  const entry = (
+    words: string | null,
+    at: string,
+    answer: string,
+    reactions: unknown[]
+  ) =>
+    seeding(db).run(
+      "insert into thread_entry (asked_at, words, answer, reactions) values (?, ?, ?, ?)",
+      [at, words, answer, JSON.stringify(reactions)]
+    );
+  entry("Old ask", "2026-12-01T08:00:00.000Z", "Old answer.", [
+    { at: "2026-12-01T08:05:00.000Z", by: "owner", with: "😐" },
+  ]);
+  entry(
+    "Previous ask",
+    "2026-12-02T08:00:00.000Z",
+    "The plumber comes Tuesday.",
+    [
+      { at: "2026-12-02T08:01:00.000Z", by: "life", with: "👍" },
+      { at: "2026-12-02T09:00:00.000Z", by: "owner", with: "❤️" },
+    ]
+  );
+  entry(null, "2026-12-02T10:00:00.000Z", "A late reply from an agent.", [
+    { at: "2026-12-02T10:30:00.000Z", by: "owner", with: "👎" },
+  ]);
+  entry("This ask", "2026-12-03T08:00:00.000Z", "", []);
+  const line = blockOf(
+    messageOf(db, { words: "This ask" }, 4).text,
+    "His reactions"
+  );
+  expect(line).toContain('❤️ on entry 2 ("The plumber comes Tuesday.")');
+  expect(line).toContain('👎 on entry 3 ("A late reply from an agent.")');
+  expect(line).not.toContain("😐");
+  expect(line).not.toContain("👍");
+});
+
+test("a reaction is one per person: a new one replaces it, null takes it off, Life's stays; a missing entry says so", () => {
+  const db = openAgentServiceStore(
+    join(mkdtempSync(join(tmpdir(), "life-react-")), "d.sqlite")
+  );
+  seeding(db).run(
+    "insert into thread_entry (asked_at, words, answer) values ('2026-12-03T08:00:00.000Z', 'Hi', 'Hello.')"
+  );
+  const marks = () =>
+    (
+      JSON.parse(
+        db
+          .query<{ reactions: string }, []>(
+            "select reactions from thread_entry where id = 1"
+          )
+          .get()?.reactions ?? "[]"
+      ) as { by: string; with: string }[]
+    ).map((r) => `${r.by} ${r.with}`);
+  expect(react(db, 1, "life", "👀")).toBe("changed");
+  expect(react(db, 1, "owner", "❤️")).toBe("changed");
+  expect(react(db, 1, "owner", "❤️")).toBe("unchanged");
+  expect(react(db, 1, "owner", "👍")).toBe("changed");
+  expect(marks()).toEqual(["life 👀", "owner 👍"]);
+  expect(react(db, 1, "owner", null)).toBe("changed");
+  expect(react(db, 1, "owner", null)).toBe("unchanged");
+  expect(marks()).toEqual(["life 👀"]);
+  expect(react(db, 99, "owner", null)).toBe("missing");
+});
+
+test("thread-card-above-ask: what Life posted since his last ask reaches his next one, as it reached him, newest last; none from before, none hidden from his thread", async () => {
+  const db = openAgentServiceStore(
+    join(mkdtempSync(join(tmpdir(), "life-prompt-")), "d.sqlite")
+  );
+  const card = async (at: string, title: string, deliveredAt = at) => {
+    setSystemTime(new Date(at));
+    const { id } = await requestDecision("planner", {
+      context: "A made-up nudge.",
+      deadline: new Date(Date.parse(at) + 86_400_000).toISOString(),
+      onSilence: "wait",
+      options: [
+        { id: "ok", label: "Nudge them" },
+        { id: "wait", label: "Wait" },
+      ],
+      question: `${title}?`,
+      title,
+    });
+    recordDelivered(
+      id,
+      { rules: ["test"], verdict: "deliver" },
+      new Date(deliveredAt)
+    );
+    return id;
+  };
+  const entry = (
+    words: string | null,
+    at: string,
+    answer: string,
+    refs: string[] = []
+  ) =>
+    seeding(db).run(
+      "insert into thread_entry (asked_at, words, answer, reactions, refs) values (?, ?, ?, '[]', ?)",
+      [at, words, answer, JSON.stringify(refs)]
+    );
+  try {
+    const old = await card(
+      "2026-12-02T07:00:00.000Z",
+      "Pay the made-up florist"
+    );
+    // Asked before his last ask, held by the gate, delivered after it: new to him.
+    const held = await card(
+      "2026-12-02T07:55:00.000Z",
+      "Renew the test library card",
+      "2026-12-02T08:20:00.000Z"
+    );
+    entry(
+      "What else is on my list?",
+      "2026-12-02T08:00:00.000Z",
+      "Two things."
+    );
+    // Its own prompt was told the card from before it.
+    recordTold(db, 1, [old]);
+    // Asked before the reply, held until after it: it reached him after the reply.
+    const above = await card(
+      "2026-12-02T08:05:00.000Z",
+      "Water the test plants",
+      "2026-12-02T08:35:00.000Z"
+    );
+    entry(null, "2026-12-02T08:30:00.000Z", "A late reply from an agent.");
+    // A reply citing what he deleted is hidden from his thread, so from his next ask too.
+    entry(null, "2026-12-02T08:40:00.000Z", "Quoting the gone note.", [
+      "unit_test_gone",
+    ]);
+    seeding(db).run(
+      "update thread_entry set reactions = ? where answer = 'Quoting the gone note.'",
+      [
+        JSON.stringify([
+          { at: "2026-12-02T08:50:00.000Z", by: "owner", with: "👍" },
+        ]),
+      ]
+    );
+    appendJsonl(CORRECTIONS, Correction, [
+      {
+        at: "2026-12-02T08:45:00.000Z",
+        cuts: [],
+        kind: "deleted",
+        oldHashes: [],
+        refs: ["unit_test_gone"],
+        said: "0123456789abcdef",
+        schemaVersion: 1,
+        shown: [],
+        withSources: false,
+      },
+    ]);
+    const nudge = await card(
+      "2026-12-02T09:00:00.000Z",
+      "Get the test bakery to confirm"
+    );
+    entry("Remind me tomorrow", "2026-12-02T09:05:00.000Z", "");
+    setSystemTime(new Date("2026-12-02T09:05:00.000Z"));
+    const message = messageOf(db, { words: "Remind me tomorrow" }, 4).text;
+    const posted = blockOf(message, "Life posted");
+    expect(posted).toContain(nudge);
+    expect(posted).toContain("Get the test bakery to confirm");
+    expect(posted).toContain("A late reply from an agent.");
+    expect(posted).toContain(held);
+    expect(posted).not.toContain(old);
+    expect(posted).not.toContain("gone note");
+    // As each reached him: the held card after the reply, the nudge last.
+    expect(posted.indexOf("late reply")).toBeGreaterThan(-1);
+    expect(posted.indexOf(above)).toBeGreaterThan(posted.indexOf("late reply"));
+    expect(posted.indexOf(nudge)).toBeGreaterThan(posted.indexOf(above));
+    // Words he sends while a turn runs get the same, from their own entry.
+    const steered = steeredOf(db, { words: "Remind me tomorrow" }, 4).text;
+    expect(steered).toContain(posted);
+    // His reaction on a reply his thread hides quotes nothing of it, asked or steered.
+    for (const text of [message, steered]) {
+      expect(text).not.toContain("gone note");
+    }
+    expect(message.indexOf(posted)).toBeLessThan(message.indexOf("His words"));
+  } finally {
+    setSystemTime();
+  }
+});
+
+test("ask-told-cards-once: a card stamped before an ask but written after its prompt is told on the next ask, once", async () => {
+  const db = openAgentServiceStore(
+    join(mkdtempSync(join(tmpdir(), "life-told-")), "d.sqlite")
+  );
+  const ask = (words: string, at: string) => {
+    setSystemTime(new Date(at));
+    const id = Number(
+      seeding(db).run(
+        "insert into thread_entry (asked_at, words, reactions) values (?, ?, '[]')",
+        [at, words]
+      ).lastInsertRowid
+    );
+    const { text, told } = messageOf(db, { words }, id);
+    recordTold(db, id, told);
+    return text;
+  };
+  try {
+    ask("First ask", "2026-12-04T08:00:00.000Z");
+    const a = ask("Ask A", "2026-12-04T09:00:00.000Z");
+    // Stamped a minute before ask A, but written after its prompt was built.
+    setSystemTime(new Date("2026-12-04T09:00:01.000Z"));
+    const { id } = await requestDecision("planner", {
+      context: "A made-up nudge.",
+      deadline: "2026-12-05T09:00:00.000Z",
+      onSilence: "wait",
+      options: [
+        { id: "ok", label: "Nudge them" },
+        { id: "wait", label: "Wait" },
+      ],
+      question: "Call the made-up garage?",
+      title: "Call the made-up garage",
+    });
+    recordDelivered(
+      id,
+      { rules: ["test"], verdict: "deliver" },
+      new Date("2026-12-04T08:59:00.000Z")
+    );
+    const b = ask("Ask B", "2026-12-04T10:00:00.000Z");
+    const c = ask("Ask C", "2026-12-04T11:00:00.000Z");
+    expect(a).not.toContain(id);
+    expect(b).toContain(id);
+    expect(c).not.toContain(id);
+  } finally {
+    setSystemTime();
+  }
+});

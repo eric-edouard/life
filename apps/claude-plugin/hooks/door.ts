@@ -2,18 +2,17 @@
 // handler), and the door files it reads (the module's `$.fs.read`). The desk decides everything: which session is an agent's, what its door does, what the send guard refuses.
 // Nothing here holds a rule of Life's but which turns are his.
 
+import type { Fetch, SessionToolCredentials } from "../agent-tool-wire";
 import {
-  type Door,
   doorUrlsOf,
-  type Fetch,
-  parseDoor,
   parseGuardAnswer,
+  parseSessionToolCredentials,
   rpc,
   SESSION_ID,
-} from "../door-wire";
+} from "../agent-tool-wire";
 
 /** One of the door's tools, as its `tools/list` gives it. */
-export interface DoorTool {
+export interface RegisteredAgentTool {
   description?: string;
   inputSchema?: Record<string, unknown>;
   name: string;
@@ -46,7 +45,7 @@ export async function lookUpSession(
   if (text === null) {
     return null;
   }
-  const door = parseDoor(text);
+  const door = parseSessionToolCredentials(text);
   if (!door) {
     throw new Error(`${session}.json is not a door file`);
   }
@@ -54,14 +53,18 @@ export async function lookUpSession(
 }
 
 /** The door's tools, as the desk lists them. */
-export const doorTools = async (fetch: Fetch, door: Door) =>
-  ((await rpc(fetch, door, "tools/list", {})) as { tools: DoorTool[] }).tools;
+export const doorTools = async (fetch: Fetch, door: SessionToolCredentials) =>
+  (
+    (await rpc(fetch, door, "tools/list", {})) as {
+      tools: RegisteredAgentTool[];
+    }
+  ).tools;
 
 /** Why the desk's send guard refuses tool call `tool` with `input`, or null when it may run; any failure refuses it. It asks the
  * door the door file names (`door.url`), so a Life on another port is reached too. */
 export async function guardRefusalOf(
   fetch: Fetch,
-  door: Door,
+  door: SessionToolCredentials,
   tool: string,
   input: object
 ) {

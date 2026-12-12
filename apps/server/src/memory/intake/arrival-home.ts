@@ -5,7 +5,7 @@ import { OUT } from "../store/memory-paths";
 
 // His Later "when I'm home" (v4.1, bundle H): a `later` instruction naming home holds a check 24 hours (`laterOf`), and
 // his next arrival home ends it sooner, worked out when read (`laterUntilOf`) from the last arrival home the desk saw
-// (kept by the desk's `later_home` step, `desk/decisions/later-home.ts`).
+// (kept by the desk's `later_home` step, `agent-service/owner-requests/later-home.ts`).
 
 /** A `later` instruction that waits for home, as written ("when I'm home", "once I get back home", "at home"), never a negated one. */
 const HOME =

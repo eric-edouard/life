@@ -5,9 +5,9 @@ import { HOUR, MIN, SECOND } from "../../core/clock";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as fileTrigger from "../../core/file-trigger";
 import { setSettings, settings } from "../../core/settings";
-// biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
-import * as answeredHimself from "../../memory/decisions/answered-himself";
 import { readTasks } from "../../memory/ledger/read-ledger";
+// biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
+import * as answeredHimself from "../../memory/owner-requests/answered-himself";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as who from "../../memory/people/read-people";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions

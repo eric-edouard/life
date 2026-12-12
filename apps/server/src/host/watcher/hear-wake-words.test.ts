@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { rmSync } from "node:fs";
 import { SECOND } from "../../core/clock";
-import { DESK_AGENT } from "../../core/life-names";
+import { AGENT_SERVICE_ID } from "../../core/life-names";
 import { readTasks } from "../../memory/ledger/read-ledger";
 import { LEDGER } from "../../memory/store/memory-paths";
 import { apply } from "../../sources/voice-server/voice-server-feed";
@@ -357,7 +357,7 @@ test('"hey Life" heard is one ask of the desk, from the conversation it was said
     await hear(store, "c1", "", Date.parse("2026-10-19T10:05:00Z"));
     expect(
       readTasks().map((t) => [t.ask.after.agent, t.ask.after.conversation])
-    ).toStrictEqual([[DESK_AGENT, "c1"]]);
+    ).toStrictEqual([[AGENT_SERVICE_ID, "c1"]]);
   } finally {
     server.close();
     rmSync(LEDGER, { force: true });

@@ -9,15 +9,17 @@ import {
   readActiveAgentOf,
   readAgentsOnMatter,
 } from "../../agents/registered-agents";
+import { matterRowsNowOf, readMatterRowsNow } from "../../matters/matter-rows";
+import { readMatterTalk } from "../../matters/matter-talk-read";
+import { readMatterSpending } from "../../outputs/spending-read";
 import {
   matterRequestsForOwnerOf,
   readOpenRequests,
   unchangedOf,
-} from "../../cards/inbox";
-import { matterRowsNowOf, readMatterRowsNow } from "../../matters/matter-rows";
-import { readMatterTalk } from "../../matters/matter-talk-read";
-import { readMatterSpending } from "../../outputs/spending-read";
+} from "../../owner-requests/inbox";
 import { connectorTool, IfNot } from "../mcp-tool";
+
+const optionalFilter = z.string().optional();
 
 // The connector's matters: the running ones (`read_matters`) and one whole (`read_matter`).
 
@@ -25,11 +27,10 @@ export const MATTER_TOOLS = [
   connectorTool({
     access: "read",
     input: z.object({
-      area: z.string().optional().describe("Area id or name"),
-      before: z
-        .string()
-        .optional()
-        .describe("Closed only: the last page's nextBefore, or an instant"),
+      area: optionalFilter.describe("Area id or name"),
+      before: optionalFilter.describe(
+        "Closed only: the last page's nextBefore, or an instant"
+      ),
       ifNot: IfNot,
       noProject: z
         .boolean()
@@ -37,8 +38,8 @@ export const MATTER_TOOLS = [
         .describe(
           "Only the matters that sit in no project (an area chip's list)"
         ),
-      person: z.string().optional().describe("Name, alias or id"),
-      project: z.string().optional().describe("Project id or name"),
+      person: optionalFilter.describe("Name, alias or id"),
+      project: optionalFilter.describe("Project id or name"),
       state: z
         .enum(MATTER_STATES)
         .optional()
@@ -54,7 +55,7 @@ export const MATTER_TOOLS = [
       [
         `For what is open in his life as running things (an errand for someone, a purchase, a repair, a trip being arranged): the running matters (open, not dormant), most pressing first (JSON, \`matters\`). \`state\` \`open\` adds the quiet ones (status dormant), after the running ones, parked last; \`state\` \`closed\` lists the ended ones instead, newest ended first, ${CLOSED_PAGE} a page (\`nextBefore\`: pass it as \`before\` for the next). Each: \`id\`, \`name\`, matter`,
         "`status` (waiting_on_someone, moving, stuck; dormant; done, closing), `nowDecisions` (how many open decisions about it are in his inbox's `now` part; `read_matter` lists every one), `needsYou` (whether it needs him: its next step is his decision or something only he does, unless it is stuck, or `nowDecisions` is above 0), `goal` and `nextStep` (`kind` `do`, or a wait: `wait_event`, `wait_owner`, `wait_decision`; `waitsOn`; `by` is always `life`),",
-        "`people` by role (`owedTo`, `waitingOn`, `with`: parties, each `ref`, `name`, `kind` person or organization, `line` (what they are to him) and `picture` (`id`, for `read_person_pictures`), from its open steps), `areas` and `projects` (names), `icon` (`key`, one of Life's icon set; `by` is always `life`; absent: none, show the area's), `newestOpenStep`, `openedAt` (its first step's instant),",
+        "`people` by role (`owedTo`, `waitingOn`, `with`: parties, each `ref`, `name`, `kind` person or organization, `line` (what they are to him) and `picture` (`id`, for `read_people_and_organization_pictures`), from its open steps), `areas` and `projects` (names), `icon` (`key`, one of Life's icon set; `by` is always `life`; absent: none, show the area's), `newestOpenStep`, `openedAt` (its first step's instant),",
         "`dueOn` (the earliest date of its open steps, a day), `lastStepAt`, a closed one's `endedAt` and `outcome` (done; dropped: it won't be done (his Drop, or the item removed from his list); closing: Life reads it over until his word), `agent`, the registered agent working on it or on its project, `control` (life or owner), and `heldSince` (when he holds it; absent while Life does). Optionally of one person, project or area (`noProject`: only those that sit in no project,",
         `with an area); of one project, \`project\` also carries \`situation\`: where it stands now, Markdown parts written to him as "you" (\`markdown\`), each citing the matter steps it rests on (\`cites\`; Life's reading of its matters, empty until it is made).`,
       ].join(" "),
@@ -92,7 +93,7 @@ export const MATTER_TOOLS = [
     says: [
       "One matter, by its id or a step's (JSON): its `read_matters` fields, then its open checks, Life's `situation`, every step in time order, its agents and what wakes them, how he writes with its people (a draft to them follows it), its spending, and his words told to its worker. Its thread: `fetch(\"<id>/thread\")`.",
       [
-        "One matter, by the id `read_matters` or `read_day` gives (JSON): its fields as `read_matters` gives them (`nowDecisions` included; `nextStep` also has `context`, Markdown with `life:<ref>` links, when his word or Life's draft gave one), then `decisions` (every open decision about it, each as `read_inbox` gives it: a new matter's offer to work on it included; in the order they were asked, the newest last, Life's own guesses after), `situation` (Life's reading of what it is and",
+        "One matter, by the id `read_matters` or `read_day` gives (JSON): its fields as `read_matters` gives them (`nowDecisions` included; `nextStep` also has `context`, Markdown with `life:<ref>` links, when his word or Life's draft gave one), then `decisions` (every open decision about it, each as `read_pending_owner_requests` gives it: a new matter's offer to work on it included; in the order they were asked, the newest last, Life's own guesses after), `situation` (Life's reading of what it is and",
         'where it stands, Markdown parts written to him as "you", each with the refs it `cites`; empty until the night makes it, for a matter of two steps or more), `steps`, every step in time order (the episodes, observations and to-do items that belong to it: `ref`, `day`, `kind`, `text`, `quote`, `when`, `with` (a party), and `ending` once it ended: `by` record (retired, `why`), ticked, or link (probably done, `quote`: the later words, until his word); its thread, the messages,',
         "calls and lines its facts cite: `fetch` `<id>/thread`), and `agents`: the registered agents working on it now and before (status, what each waits for and until when, last turn, link). Each agent has `wakesOn`: what will wake it, exhaustively (each message or call it listens for, by person, chat, app or words; a payment; his answer to its open card; anything near its matter), and `statusSince`; then `communicationStyles`: how he writes with each of its people he knows (lines;",
         "none when none has one): a draft to them follows it. `spending`: its agents' turns (an assignment's by its anchors), `tokens`, `equivalent` (his plans' turns at list price, never billed), `billed` (dollars OpenRouter billed for turns on pi; only when any) and `reported` (false: one turn without a price, cost or usage, a floor); none when the desk can't be read. `told`: his words in its conversation, oldest first, as its worker was handed them (`at`, `words`, `kind`:",

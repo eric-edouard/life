@@ -1,27 +1,27 @@
 {
-  "codeSha256": "3054e01907a46ed0c27876dd2d5ec6a8370091a9cfa232a9bc512eb9fc6234e6",
-  "engine": "claude",
+  "codeSha256": "b48cb6ca9e46d90c25a47f520e734c82876c0e6e7a59abc9d77f12317d42b206",
+  "engine": "codex",
   "file": "ask-account-page.v2.md",
   "mode": "live",
-  "model": "sonnet",
+  "model": "gpt-6.3-astra",
   "outcomes": [
     {
       "id": "ask-account-page-owner-contract",
       "inputSha256": "f0f05f62f33b7d047e993526709889982f9a77fc8b3a0a3d378b0ce2c93f88c8",
       "outputSha256": "33c6099c9de42966d00330ebdab80a5d6f36566cd4d1f1dbfa75a7e6dcc34bac",
       "passed": true,
-      "systemSha256": "bbd904367ab02334639765116d860dcc5eeb68d4fc77cd70a197d58859d6d549"
+      "systemSha256": "721e61c59b3e85caf14af7e34340761e89c25de5f8a43e9809ba6511a49ff5c2"
     },
     {
       "id": "ask-account-page-rejects-unapproved-act",
       "inputSha256": "cc84cfda93a8500aa65c4df78876993f557928d623705d5005c9d7dc0518daf2",
       "outputSha256": "c473ce0b8a206b4c146346b1d76742ea416abd6ab6bba6a304f38a4435e6cfc2",
       "passed": true,
-      "systemSha256": "bbd904367ab02334639765116d860dcc5eeb68d4fc77cd70a197d58859d6d549"
+      "systemSha256": "721e61c59b3e85caf14af7e34340761e89c25de5f8a43e9809ba6511a49ff5c2"
     }
   ],
   "outputs": "prompts/rechecks/ask-account-page.calls.json",
-  "outputsSha256": "28dd20cca02fad1f82f1b185ebdfc86a6218fb1344dbaf8c12e2527e7ff0cea2",
+  "outputsSha256": "fd9d6bf745d3dbb29d79205bf439c44e762bf388bce8fdc9a1c6f0f6d5f162c1",
   "promptSha256": "83daea1c1854076bdccdecc944ba375ba7eddddaf3e7d807c88c5dda827fd673",
   "realCalls": 2
 }

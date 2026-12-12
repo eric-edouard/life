@@ -39,7 +39,7 @@
     "fix": "bun x --bun ultracite fix && swift format --in-place --recursive apps/ios apps/voice-quiet apps/mac",
     "install:phone": "bun scripts/release/install-phone.ts",
     "ios:project": "cd apps/ios && xcodegen generate --quiet",
-    "life": "bun apps/server/src/desk/life-entry.ts",
+    "life": "bun apps/server/src/agent-service/life-entry.ts",
     "prepare": "git config core.hooksPath .githooks",
     "symbolicate": "bun scripts/voice/symbolicate.ts"
   },

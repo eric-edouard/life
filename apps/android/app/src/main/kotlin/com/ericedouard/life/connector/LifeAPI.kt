@@ -24,15 +24,15 @@ import java.time.Instant
  */
 class LifeAPI(private val client: MCPClient, val pairingId: String) {
     /** The newest page of his thread. */
-    suspend fun readThread(): ThreadPage = parseThread(client.call(pairingId, "read_thread"))
+    suspend fun readThread(): ThreadPage = parseThread(client.call(pairingId, "read_life_conversation"))
 
-    /** Ask Life (`ask_main_session`): his words; each line it streams goes to `onLine`, the call ends on its answer. */
+    /** Ask Life (`ask_life`): his words; each line it streams goes to `onLine`, the call ends on its answer. */
     suspend fun askMainSession(words: String, answerKey: String, onLine: (MainSessionLine) -> Unit): AskResult {
         val arguments = buildJsonObject {
             put("words", words)
             put("wroteAt", Instant.now().toString())
         }
-        val text = client.call(pairingId, "ask_main_session", arguments, answerKey) { line ->
+        val text = client.call(pairingId, "ask_life", arguments, answerKey) { line ->
             MainSessionLine.parse(line)?.let(onLine)
         }
         return AskResult.parse(text)
@@ -44,7 +44,7 @@ class LifeAPI(private val client: MCPClient, val pairingId: String) {
             put("ref", ref)
             put("options", buildJsonArray { add(JsonPrimitive(option)) })
         }
-        val text = client.call(pairingId, "answer_decision", arguments, answerKey) {}
+        val text = client.call(pairingId, "answer_request_for_owner", arguments, answerKey) {}
         return failingAsLifeError { json.decodeFromString(text) }
     }
 
@@ -201,7 +201,7 @@ data class Draft(
     val isOneTap: Boolean get() = takes == null || takes is JsonNull
 }
 
-/** `answer_decision`'s answer, as far as the phone says it: whether a send failed, and why. */
+/** `answer_request_for_owner`'s answer, as far as the phone says it: whether a send failed, and why. */
 @Serializable data class AnswerResult(val ref: String, val send: Send? = null) {
     @Serializable data class Send(val state: String, val reason: String? = null)
 

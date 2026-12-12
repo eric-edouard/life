@@ -127,10 +127,10 @@ import Wire
         struct Page: Decodable { let chat: ChatPageChat }
         return try JSONDecoder.wire.decode(Page.self, from: Data(try wireText(file).utf8)).chat
     }
-    let one = try #require(try chat("life/read_chat_page.json").instructionSubject)
+    let one = try #require(try chat("life/read_messaging_chat_page.json").instructionSubject)
     #expect(one.own == ["channel:33600000001@s.whatsapp.net"])
     #expect(one.reaching == ["channel:whatsapp", "person:ben"])
-    let merged = try #require(try chat("life/read_chat_page_person.json").instructionSubject)
+    let merged = try #require(try chat("life/read_messaging_chat_page_person.json").instructionSubject)
     #expect(merged.own == ["person:ben"] && merged.reaching.contains("channel:telegram"))
 }
 

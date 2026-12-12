@@ -1,5 +1,5 @@
 {
-  "base": "wire/life/read_thread_draft.json",
+  "base": "wire/life/read_life_conversation_draft.json",
   "items": [
     {
       "at": "2026-11-18T10:00:00.000Z",

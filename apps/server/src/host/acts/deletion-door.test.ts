@@ -7,8 +7,8 @@ import { cursorAt } from "../../memory/asks/draft";
 import { readCorrections } from "../../memory/corrections/corrections";
 import { deletionsOf, isDeleted } from "../../memory/corrections/deletions";
 import { observationStatusOf } from "../../memory/corrections/status-folds";
-import { wroteSince } from "../../memory/decisions/draft-send";
 import { readObservationStatusInputs } from "../../memory/observations/observation-status";
+import { wroteSince } from "../../memory/owner-requests/draft-send";
 import { readChats } from "../../memory/reads/chat-events";
 import { readFetch } from "../../memory/reads/words";
 import { chatHits } from "../../memory/search/chat-hits";
@@ -357,7 +357,7 @@ test("a voice turn's words cut, then a message gone: gone from every read, the s
     ]);
     const readNow = deletedReadOf("whatsapp", source.read);
     expect(readNow(new Date(0)).map((e) => e.id)).toEqual(["S2"]);
-    // Every reader of the sources' tables sees the message gone, `read_chats` among them: the table's read is guarded.
+    // Every reader of the sources' tables sees the message gone, `read_chat_history` among them: the table's read is guarded.
     const chatSource = {
       chatDays: 1,
       kind: "chat",

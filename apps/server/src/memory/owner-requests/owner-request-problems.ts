@@ -1,0 +1,584 @@
+import type { z } from "zod";
+import { apifyToken } from "../../apify/backend";
+import { clock, DAY, HOUR } from "../../core/clock";
+import { isOn } from "../../core/outputs";
+import { permissionsHelperPath } from "../../core/platform";
+import type { MatterNow } from "../../records/matter-event";
+import { sourcesOfMatter } from "../../records/matter-event";
+import { isLifeActIcon } from "../../wire/answer-icon";
+import type { StoredDraft } from "../asks/draft";
+import { accessOf, eventOf, NEED_KINDS, payeeNamesOf } from "../asks/needs";
+import { effectOf, instructionsFor, modeOf } from "../ledger/instructions";
+import { sourceVersionsOfMatter } from "../matters/matter-delivery";
+import { matterSubjectOf } from "../matters/matter-filter";
+import { readMatterById, readMergedInto } from "../matters/matter-index-reads";
+import type { MatterStepNow } from "../matters/matter-steps";
+import { openStepsOf } from "../matters/matter-steps";
+import { lifeRefsOf } from "../refs/refs";
+import type { Ask, Option } from "./request-submission";
+import { DROP_ICONS, isRedraftOf } from "./request-submission";
+import type { SubmittedRequestForOwner } from "./submitted-request-events";
+import { isDroppedOf, isPlainNoOf } from "./submitted-request-state";
+
+// What breaks a card's rules beyond its shape (`requestDecision`), in words the asking agent can fix, each naming the
+// ask page that explains it (`fetch("ask/<name>")`, `request-submission.ts`).
+
+const WHITESPACE = /\s+/;
+/** Parts whose rules are a page of their own, by the field that holds them. */
+const PAGE_OF_FIELD: Record<string, string> = {
+  doneSeenBy: "payment",
+  draft: "draft",
+  gathered: "plan",
+  options: "options",
+  plan: "plan",
+};
+
+/** Where to read about the first field `error` refused: its ask page (`fetch("ask/<name>")`), a need's by its kind. */
+export function pageHintOf(request: { needs?: unknown }, error: z.ZodError) {
+  const [field, i] = error.issues[0]?.path ?? [];
+  const kind =
+    field === "needs" && Array.isArray(request.needs)
+      ? request.needs[Number(i)]?.kind
+      : undefined;
+  const page = NEED_KINDS.includes(kind) ? kind : PAGE_OF_FIELD[String(field)];
+  return page ? ` Read fetch("ask/${page}").` : "";
+}
+
+/** What breaks a card's draft rules: `edits` only with a `draft`. */
+const draftRulesProblemOf = (ask: z.infer<typeof Ask>) =>
+  ask.edits &&
+  !ask.draft &&
+  "`edits` go only with a `draft`: quick changes to its message";
+
+/**
+ * What breaks the one option that sends a card's draft, once Life resolved it (`resolveDraft`): a draft it can send
+ * needs exactly one `outgoing` option; a draft it can't send now (`sendBlocked`) is his to copy, with none. False when
+ * nothing does.
+ */
+export function outgoingProblemOf(
+  options: readonly { outgoing?: true }[],
+  draft: StoredDraft | undefined
+) {
+  const outgoing = options.filter((o) => o.outgoing).length;
+  if (!draft?.sendBlocked) {
+    return (
+      draft !== undefined &&
+      outgoing !== 1 &&
+      "a `draft` needs the one option that sends it marked `outgoing`"
+    );
+  }
+  return (
+    outgoing > 0 &&
+    `Life can't send into ${draft.to} now (${draft.sendBlocked}): the draft is his to copy and send himself, so no option is \`outgoing\`; mark the one for when he sent it \`ends\``
+  );
+}
+
+/** What breaks the card's rules beyond its shape, in words the agent can fix; false when nothing does. */
+export function decisionProblemOf(ask: z.infer<typeof Ask>, now: Date) {
+  const ids = ask.options.map((o) => o.id);
+  const ahead = Date.parse(ask.deadline) - now.getTime();
+  const silence = ask.options.find((o) => o.id === ask.onSilence);
+  return (
+    (new Set(ids).size !== ids.length && "option ids repeat") ||
+    draftRulesProblemOf(ask) ||
+    silenceProblemOf(ask, silence) ||
+    lookProblemOf(ask, silence) ||
+    optionNeedProblemOf(ask, silence, "adds", "event", "is added") ||
+    eventProblemOf(ask) ||
+    optionNeedProblemOf(ask, silence, "runs", "apify", "runs") ||
+    apifyProblemOf(ask) ||
+    planProblemOf(ask) ||
+    (!ask.question.trim().endsWith("?") && "`question` must end in a ?") ||
+    ((ahead < HOUR || ahead > 14 * DAY) &&
+      "the deadline must be 1 hour to 14 days ahead") ||
+    answersProblemOf(ask) ||
+    loadProblemOf(ask)
+  );
+}
+
+/** A Markdown link's target, a quote line (someone else's words) and code: none of them his card's own words. */
+const NOT_OWN_WORDS = [
+  /\]\([^)]*\)/g,
+  /^ {0,3}>.*$/gm,
+  /```[\s\S]*?```/g,
+  /`[^`\n]*`/g,
+];
+/** What he reads of a card's text, as it asks: its own words, less links' targets, quotes and code. */
+const ownWordsOf = (text: string) =>
+  NOT_OWN_WORDS.reduce((t, re) => t.replace(re, ""), text);
+/** An asker that says it did not check what it asks on (its own "I didn't…", or a "Couldn't verify" heading; never someone else's). ponytail: English words only. */
+const HEDGE =
+  /\bnot verified|^[\s*#-]*could ?n[o'’]t verify|\b(i|we) (could ?n[o'’]t|can ?n[o'’]t|was unable to|am unable to|have ?n[o'’]t|did ?n[o'’]t|did not|have not) (yet )?(verif|check|confirm|open|read|look)\w*|\bi'?m unable to (verif|check|confirm)\w*/im;
+/** What he never reads on a card: a stored ref, or a name of Life's roles and plumbing (the technology disappears, his word of 22 Nov 2026). */
+const INTERNAL =
+  /\b((obs|unit|matter|dec|agt|asg|apt)_[0-9a-f]{6,}|personal agent|main session|submit_request_for_owner|life's connector)\b/i;
+/** The most of `context` he reads, as `ownWordsOf` counts it (most cards hold under 1,100). */
+const CONTEXT_CHARS = 1200;
+
+/** What code can see of the self-check (`CARD_SELF_CHECK`): a card that says it left something unchecked, shows an id or a role's name, or holds more than he needs to read; false when nothing does. */
+function loadProblemOf(ask: z.infer<typeof Ask>) {
+  const context = ownWordsOf(ask.context);
+  const read = [
+    ask.title,
+    ask.question,
+    context,
+    ask.gathered?.text ?? "",
+    ...ask.options.map((o) => o.label),
+    ...(ask.plan ?? []).flatMap((p) => [p.text, p.when ?? ""]),
+  ].join("\n");
+  const hedge = HEDGE.exec([ask.title, ask.question, context].join("\n"));
+  const internal = INTERNAL.exec(read);
+  return (
+    (hedge &&
+      `"${hedge[0]}": check it with your tools before asking; a fact no tool reaches that decides the card is its question, asked plainly, never a note of what you did not check`) ||
+    (internal &&
+      `"${internal[0]}" is Life's inside: he reads no ids and no names of agents or roles; link Life's things as \`[words](life:<ref>)\``) ||
+    (context.length > CONTEXT_CHARS &&
+      `\`context\` holds ${context.length} characters as he reads them (${CONTEXT_CHARS} at most): keep only what he needs to decide`)
+  );
+}
+
+/** His own words, the last answer of every agent's card (the phone's), which no option repeats. */
+const TELL = /^tell the agent\b/i;
+/** An option that names the agent's own controls: those are his agent sheet's, and a pick of it only says the word. ponytail: English words only; a label in another language gets through. */
+const AGENT_CONTROL = /\b(stop|pause|restart|resume|kill)\b.*\bagent\b/i;
+/** A label after the first shares its row with two others: a third of the phone's row at its size. */
+const SHARED_ROW_CHARS = 14;
+
+/** What breaks the one rule of a card's answers (`fetch("ask/options")`): 2 or 3 options (4 on a multi-select card), short labels, no label twice, none repeating his own words or controlling the agent, and no icon of Life's acts; false when nothing does. */
+function answersProblemOf(ask: z.infer<typeof Ask>) {
+  const labels = ask.options.map((o) => o.label.trim().toLowerCase());
+  const most = ask.multiSelect ? 4 : 3;
+  return (
+    multiSelectProblemOf(ask) ||
+    (ask.options.length > most &&
+      `at most ${most} options: his own words, "Tell the agent…", are always the card's last answer (fetch("ask/options"))`) ||
+    (new Set(labels).size !== labels.length && "option labels repeat") ||
+    (ask.options.some((o) => TELL.test(o.label.trim())) &&
+      'no option is "Tell the agent…": his own words are always the card\'s last answer (fetch("ask/options"))') ||
+    (ask.options.some((o) => AGENT_CONTROL.test(o.label.trim())) &&
+      "no option controls the agent (stop, pause, restart): that is his agent sheet's, and a pick of it only says the word") ||
+    labelLengthProblemOf(ask) ||
+    (ask.options.some((o) => o.icon && isLifeActIcon(o.icon)) &&
+      'the icons send, add_to_calendar, done and agent are Life\'s: it draws them on the options it acts on (fetch("ask/options"))') ||
+    (ask.options.some(
+      (o) => o.ends && o.icon && !DROP_ICONS.includes(o.icon)
+    ) &&
+      'an `ends` option closes the step or matter: no icon (Life draws done), or `drop` or `no` (fetch("ask/options"))') ||
+    (ask.options.some((o) => o.icon && (o.outgoing || o.adds || o.looks)) &&
+      'an `outgoing`, `adds` or `looks` option has no `icon`: Life draws its own (fetch("ask/options"))')
+  );
+}
+
+/** Labels that fit their pill: the recommended one (each, on a multi-select card's rows) at most five words, the others short enough to share a row. */
+function labelLengthProblemOf(ask: z.infer<typeof Ask>) {
+  const isWordy = (o: { label: string }) =>
+    o.label.trim().split(WHITESPACE).length > 5;
+  if (ask.multiSelect) {
+    return (
+      ask.options.some(isWordy) && "each option's `label` is at most five words"
+    );
+  }
+  const first = ask.options.find(
+    (o) => o.id === (ask.recommended ?? ask.options[0]?.id)
+  );
+  return (
+    (first &&
+      isWordy(first) &&
+      "the recommended option's `label` is at most five words") ||
+    (ask.options.some(
+      (o) => o !== first && o.label.trim().length > SHARED_ROW_CHARS
+    ) &&
+      `an option other than the recommended one is at most ${SHARED_ROW_CHARS} characters: they share the row below it`)
+  );
+}
+
+/** A multi-select card is a choice among things: no draft, plan or option Life acts on (each is one pick's act). */
+function multiSelectProblemOf(ask: z.infer<typeof Ask>) {
+  return (
+    ask.multiSelect &&
+    (ask.options.some((o) => o.id === ask.recommended && isPlainNoOf(o)) ||
+      ask.draft !== undefined ||
+      ask.plan !== undefined ||
+      ask.options.some(
+        (o) => o.outgoing || o.ends || o.looks || o.adds || o.runs || o.takes
+      )) &&
+    'a `multiSelect` card has no `draft`, no `plan` and no option mark, and its `recommended` is never its plain no: ask those on a card of their own (fetch("ask/options"))'
+  );
+}
+
+/** What is wrong with the option `onSilence` names; false when nothing is. */
+function silenceProblemOf(
+  ask: z.infer<typeof Ask>,
+  silence: z.infer<typeof Option> | undefined
+) {
+  return (
+    (ask.onSilence !== null &&
+      !silence &&
+      "`onSilence` must be an option id") ||
+    (silence?.outgoing &&
+      "`onSilence` never takes an `outgoing` option: on silence nothing goes out")
+  );
+}
+
+/** What breaks the rules of an `event` need's times and his calendar; false when nothing does. */
+function eventProblemOf(ask: z.infer<typeof Ask>) {
+  const event = eventOf(ask.needs);
+  return (
+    (event &&
+      !(
+        Date.parse(event.end) > Date.parse(event.start) &&
+        Date.parse(event.start) > Date.parse(ask.deadline)
+      ) &&
+      'an `event` starts after the card\'s `deadline` and ends after it starts (fetch("ask/event"))') ||
+    (event &&
+      !isOn("appointmentsCalendar") &&
+      "an `event` card needs his calendar set up: it is off in his settings")
+  );
+}
+
+/** How many action marks an option carries (`adds`, `ends`, `looks`, `outgoing`, `runs`, `takes`). */
+const markCountOf = (o: z.infer<typeof Option>) =>
+  [o.adds, o.ends, o.looks, o.outgoing, o.runs, o.takes].filter(Boolean).length;
+
+/** Shared rule for a 1:1 option mark (`adds`/`runs`) paired with one need (`event`/`apify`). */
+function optionNeedProblemOf(
+  ask: z.infer<typeof Ask>,
+  silence: z.infer<typeof Option> | undefined,
+  mark: "adds" | "runs",
+  need: "apify" | "event",
+  onSilenceNothing: string
+) {
+  const a = mark === "adds" ? "an" : "a";
+  const marked = ask.options.filter((o) => o[mark]);
+  const needs = ask.needs?.filter((n) => n.kind === need) ?? [];
+  return (
+    (marked.length !== (needs.length > 0 ? 1 : 0) &&
+      `one \`${need}\` need goes with exactly one \`${mark}\` option, and neither without the other (fetch("ask/${need}"))`) ||
+    (needs.length > 1 && `at most one \`${need}\` need`) ||
+    (silence?.[mark] &&
+      `\`onSilence\` never takes ${a} \`${mark}\` option: on silence nothing ${onSilenceNothing}`) ||
+    (marked.some((o) => markCountOf(o) > 1) &&
+      `${a} \`${mark}\` option has no other mark (fetch("ask/${need}"))`) ||
+    (ask.draft !== undefined &&
+      marked.length > 0 &&
+      `${a} \`${mark}\` card has no \`draft\``)
+  );
+}
+
+/** What breaks the rules of an `apify` need's cap and token; false when nothing does. */
+function apifyProblemOf(ask: z.infer<typeof Ask>) {
+  const apify = ask.needs?.filter((n) => n.kind === "apify") ?? [];
+  return (
+    (apify.some((n) => n.estimateUsd > n.maxUsd) &&
+      "an `apify` need's `estimateUsd` is at most its `maxUsd`") ||
+    (apify.length > 0 &&
+      !apifyToken() &&
+      "Apify is not connected: he has no token in Life")
+  );
+}
+
+/** What breaks the rules of a `looks` or `takes` option and of `doneSeenBy`, in words the agent can fix; false when nothing does. */
+function lookProblemOf(
+  ask: z.infer<typeof Ask>,
+  silence?: z.infer<typeof Option>
+) {
+  const looks = ask.options.filter((o) => o.looks);
+  return (
+    ((silence?.looks || silence?.takes) &&
+      "`onSilence` never takes a `looks` or `takes` option: on silence he did nothing and said nothing") ||
+    (ask.options.some((o) => (o.looks || o.takes) && markCountOf(o) > 1) &&
+      'an option that `looks` or `takes` his words has no other mark (fetch("ask/options"))') ||
+    (looks.length > 1 && "at most one option `looks`") ||
+    (looks.length > 0 &&
+      ask.doneSeenBy !== "payment" &&
+      ask.doneSeenBy !== "access" &&
+      'a `looks` option needs `doneSeenBy: "payment"` (fetch("ask/payment")) or `"access"` (fetch("ask/access"))') ||
+    accessProblemOf(ask, looks.length) ||
+    paymentProblemOf(ask)
+  );
+}
+
+/** What breaks a payment card's rules (`doneSeenBy: "payment"`, `fetch("ask/payment")`); false when nothing does. */
+function paymentProblemOf(ask: z.infer<typeof Ask>) {
+  return (
+    (ask.doneSeenBy === "payment" &&
+      ask.needs?.filter((n) => n.kind === "amount").length !== 1 &&
+      '`doneSeenBy: "payment"` needs one `amount` need (fetch("ask/payment"))') ||
+    (ask.needs?.some(
+      (n) => n.kind === "account" && n.holderLocalScript && !n.holder
+    ) &&
+      'an `account`\'s `holderLocalScript` goes with its `holder`, the name his card shows (fetch("ask/account"))') ||
+    (ask.doneSeenBy === "payment" &&
+      payeeNamesOf(ask.needs).length === 0 &&
+      '`doneSeenBy: "payment"` needs the payee\'s name as the bank shows it: the `account`\'s `holder` or the `link`\'s `vendor` (fetch("ask/payment"))')
+  );
+}
+
+/** What breaks an access card's rules (`doneSeenBy: "access"`, `fetch("ask/access")`); false when nothing does. */
+function accessProblemOf(ask: z.infer<typeof Ask>, looks: number) {
+  if ((ask.doneSeenBy === "access") !== (accessOf(ask.needs) !== undefined)) {
+    return '`doneSeenBy: "access"` goes with one `access` need, and an `access` need with it (fetch("ask/access"))';
+  }
+  return (
+    ask.doneSeenBy === "access" &&
+    (((ask.needs?.filter((n) => n.kind === "access").length !== 1 ||
+      looks !== 1) &&
+      '`doneSeenBy: "access"` needs one `access` need and one `looks` option, "I\'m at my Mac" (fetch("ask/access"))') ||
+      (!permissionsHelperPath() &&
+        "Life can't check or ask anything on this Mac (no permissions helper: Life.app is not running Life)"))
+  );
+}
+
+/** An old plan card's option `id` as his app's role of it, `start` or `decline` (plan cards asked before 25 Nov 2026 may still be open); none for another id. */
+export const planRoleOf = (id: string) =>
+  (["start", "decline"] as const).find((r) => r === id);
+
+/** A Markdown numbered-list line, outside quotes and code: a plan's step written as text. */
+const NUMBERED_LINE = /^ {0,3}\d{1,2}[.)]\s/;
+const CODE_BLOCK = /```[\s\S]*?```/g;
+
+/** Whether `context` writes steps as a numbered list (two lines or more, quotes and code aside): a plan as text, which drew a wall of text on his phone (22 Nov 2026). */
+const isNumberedListOf = (context: string) =>
+  context
+    .replace(CODE_BLOCK, "")
+    .split("\n")
+    .filter((l) => NUMBERED_LINE.test(l)).length >= 2;
+
+/** What breaks the rules of a card's plan (`fetch("ask/plan")`): steps go in `plan`, never as a numbered list in `context` (his word of 22 Nov 2026), and `gathered` goes with `plan`; false when nothing does. */
+const planProblemOf = (ask: z.infer<typeof Ask>) =>
+  (isNumberedListOf(ask.context) &&
+    'a numbered list in `context` is a plan as text: give its steps as `plan` and keep `context` to what you found, as bullets (fetch("ask/plan")); a list that is not steps goes as bullets') ||
+  (ask.gathered &&
+    !ask.plan &&
+    '`gathered` goes with `plan`, its steps (fetch("ask/plan"))');
+
+/** What breaks the rules of the fields every agent's card writes (`ask`, `recommended`; the desk's door asks it); false when nothing does. */
+function askFieldsProblemOf(ask: {
+  ask?: string;
+  options?: readonly { id: string }[];
+  recommended?: string;
+}) {
+  const missing = (["ask", "recommended"] as const).filter(
+    (k) => ask[k] === undefined
+  );
+  return (
+    (missing.length > 0 &&
+      `a card writes ${missing.map((k) => `\`${k}\``).join(", ")}: \`ask\` what he does in one short imperative line, \`recommended\` the id of the option you recommend`) ||
+    (!ask.options?.some((o) => o.id === ask.recommended) &&
+      "`recommended` is one of the options' ids")
+  );
+}
+
+/**
+ * What refuses a card on the subject of an earlier card he never answered (it lapsed or was withdrawn) or dropped
+ * (`isDroppedOf`, case drop-answer-refuses-reask), whoever asked it (`earlier`: the cards the desk counts): the same
+ * subject is asked again only on a real change, or, unanswered, redrafted on his edit (`isRedraftOf`: no redraft gets
+ * past his Drop). On a matter (`sources`, its cited sources now), one of its sources changed since that card
+ * (`sourceVersionsOf` against the card's stamp; a card before the stamp: a source newer than it), whatever the new card
+ * says; off a matter, the new card says what `changed`. `matter`: the matter the new one rides on. False when nothing
+ * does.
+ */
+function repeatProblemOf(
+  ask: Pick<z.infer<typeof Ask>, "changed" | "subject">,
+  earlier: readonly Pick<
+    SubmittedRequestForOwner,
+    | "answer"
+    | "at"
+    | "matter"
+    | "options"
+    | "sourceVersions"
+    | "state"
+    | "subject"
+    | "withdrawn"
+  >[],
+  matter?: string,
+  matterNow?: MatterNow
+) {
+  const isSame = (d: Pick<SubmittedRequestForOwner, "matter" | "subject">) =>
+    (ask.subject !== undefined &&
+      (d.subject === ask.subject || d.matter === ask.subject)) ||
+    (matter !== undefined && d.matter === matter);
+  const sources = matterNow && sourcesOfMatter(matterNow);
+  const versions = matterNow && sourceVersionsOfMatter(matterNow);
+  // After his Drop, his edit is no change: only what the agent says changed besides it.
+  const isUnchanged = (
+    d: Pick<SubmittedRequestForOwner, "at" | "sourceVersions">,
+    isDropped = false
+  ) => {
+    if (!sources) {
+      return !ask.changed?.some((c) => !(isDropped && isRedraftOf([c])));
+    }
+    return d.sourceVersions === undefined
+      ? !sources.some((s) => Date.parse(s.at) > Date.parse(d.at))
+      : d.sourceVersions === versions;
+  };
+  // A card replaced by a newer one, or withdrawn because he wrote in its chat, is not his silence.
+  const isSilence = (d: (typeof earlier)[number]) =>
+    d.state === "lapsed" ||
+    (d.state === "withdrawn" &&
+      !(d.withdrawn?.replacedBy || d.withdrawn?.answeredInChatAt));
+  if (
+    earlier.some((d) => isDroppedOf(d) && isSame(d) && isUnchanged(d, true))
+  ) {
+    return sources
+      ? "he dropped a card on this matter and none of its sources changed since: ask again only once one does (a new message, a new reading)"
+      : "he dropped a card on this subject: ask again only with `changed`, what changed (a deadline, a condition, an option, the message)";
+  }
+  return (
+    !isRedraftOf(ask.changed) &&
+    earlier.some((d) => isSilence(d) && isSame(d) && isUnchanged(d)) &&
+    (sources
+      ? "he never answered a card on this matter and none of its sources changed since: ask again only once one does (a new message, a new reading), or as the redraft he asked for (`changed`: `edit:words`)"
+      : "you asked on this subject before and he never answered: ask again only with `changed`, what changed (a deadline, a condition, an option, the message, an edit)")
+  );
+}
+
+/**
+ * What breaks the rules of an `ends` option, in words the agent can fix; false when nothing does. `matter`: the open
+ * matter the subject is or rides on. A step's card closes its subject, which must be one of the matter's open steps
+ * (`openStepsOf`); a matter's needs one open (nothing else closes a matter by his word).
+ */
+export function endsProblemOf(
+  ask: z.infer<typeof Ask>,
+  matter?: { id: string; steps: readonly MatterStepNow[] }
+) {
+  const ends = ask.options.filter((o) => o.ends);
+  if (ends.length === 0) {
+    return false;
+  }
+  return (
+    (ends.some((o) => o.outgoing) &&
+      "an option acts outside Life (`outgoing`) or closes in Life (`ends`), never both") ||
+    (ends.some((o) => o.id === ask.onSilence) &&
+      "`onSilence` never takes an `ends` option: only his pick closes anything") ||
+    (!matter &&
+      "`ends` needs a `subject` on an open matter (its id or a step's)") ||
+    (ends.some((o) => o.ends === "step") &&
+      (matter?.id === ask.subject ||
+        openStepsOf(matter ?? { steps: [] }, ask.subject).length === 0) &&
+      "`ends: \"step\"` needs `subject` to be one of the matter's open steps (a to-do, promise, wait or to-do item), not the matter's id") ||
+    (openStepsOf(matter ?? { steps: [] }).length === 0 &&
+      '`ends: "matter"` needs an open to-do, promise, wait or to-do item on the matter') ||
+    unshownStepsProblemOf(ask, matter)
+  );
+}
+
+/**
+ * A done option that ends a whole matter closes every open step (`openStepsOf`), so the card must show each one with what
+ * shows it done, item by item: every open step a `life:` link in its `context` (life#2087: a birthday's dinner payments
+ * closed the rental he had promised). A drop (`DROP_ICONS`) says it won't be done and needs none. False when all are shown.
+ */
+function unshownStepsProblemOf(
+  ask: z.infer<typeof Ask>,
+  matter?: { steps: readonly MatterStepNow[] }
+) {
+  if (
+    !ask.options.some(
+      (o) => o.ends === "matter" && !DROP_ICONS.includes(o.icon ?? "")
+    )
+  ) {
+    return false;
+  }
+  const shown = new Set(lifeRefsOf(ask.context));
+  const unshown = openStepsOf(matter ?? { steps: [] }).filter(
+    (s) => !shown.has(s.ref)
+  );
+  return (
+    unshown.length > 0 &&
+    `\`ends: "matter"\` closes every open step, and the card shows no evidence for ${unshown.map((s) => `"${s.text.slice(0, 80)}" (${s.ref})`).join(", ")}: link each one in \`context\` beside what shows it done, or close only the steps your evidence covers (\`ends: "step"\`) and ask about the rest`
+  );
+}
+
+/** What refuses a card's draft where his instructions in force (`inForce`, `instructionsFor`) say Life drafts no replies (`no-drafts` over `drafts`, `effectOf`); false when nothing does. */
+const draftsProblemOf = (
+  ask: Pick<z.infer<typeof Ask>, "draft">,
+  inForce: Parameters<typeof effectOf>[0]
+) =>
+  ask.draft !== undefined &&
+  effectOf(inForce, "drafts", "no-drafts") === false &&
+  "he asked Life to draft no replies here: ask what you need without a `draft`, or leave the reply to him";
+
+/**
+ * What refuses a card where his mode on it (`modeOf`) says Life does less: under `out` any card he did not ask for
+ * (`isAsked`: his Start, his words), under `tell` a draft; false otherwise.
+ */
+const modeProblemOf = (
+  ask: Pick<z.infer<typeof Ask>, "draft">,
+  inForce: Parameters<typeof modeOf>[0],
+  isAsked: boolean
+) => {
+  const mode = modeOf(inForce);
+  return (
+    (mode === "out" &&
+      !isAsked &&
+      "his mode here is out: Life does nothing unasked, so `finish_assignment` without a card") ||
+    (mode === "tell" &&
+      ask.draft !== undefined &&
+      "his mode here is tell: tell him what he asked, without a `draft`")
+  );
+};
+
+/**
+ * His instructions in force on a card, the one reader the card door, the gate and the push share: its matter as every
+ * reader sees it (`subjectOfMatter`: its people, projects and channels), its draft's chat, channel and person, its
+ * agent's project when known, and everything's.
+ */
+export function decisionInstructionsOf(
+  c: {
+    draft?: Partial<Pick<StoredDraft, "channel" | "chat" | "to">> | null;
+    matter?: string | null;
+    project?: string | null;
+  },
+  now = clock()
+) {
+  const m = c.matter ? readMatterById(readMergedInto()(c.matter)) : undefined;
+  const of = m ? matterSubjectOf(m) : { matter: c.matter ?? undefined };
+  return instructionsFor(
+    {
+      ...of,
+      channels: [
+        ...(of.channels ?? []),
+        ...[c.draft?.channel, c.draft?.chat, c.draft?.to].filter(
+          (x): x is string => Boolean(x)
+        ),
+      ],
+      people: [
+        ...(of.people ?? []),
+        ...(c.draft?.to?.startsWith("person:") ? [c.draft.to] : []),
+      ],
+      projects: [...(of.projects ?? []), ...(c.project ? [c.project] : [])],
+    },
+    now
+  );
+}
+
+/**
+ * What refuses an agent's card at the desk's door beyond `decisionProblemOf`, and the ids of his instructions in force on it
+ * (`instructionsFor`: its matter, its draft's channel, chat and person), kept on its line: a field
+ * every agent's card writes missing, a draft he refused, a subject asked again unanswered with no real change (`earlier`:
+ * any agent's lapsed cards and the assignment's own withdrawn ones), and the stamp of its matter's sources (`sourceVersions`) its line keeps.
+ */
+export function agentDecisionOf(
+  ask: Parameters<typeof askFieldsProblemOf>[0] &
+    Pick<z.infer<typeof Ask>, "changed" | "draft" | "subject">,
+  earlier: Parameters<typeof repeatProblemOf>[1],
+  on: { isAsked?: boolean; matter?: string }
+) {
+  const matter = on.matter
+    ? readMatterById(readMergedInto()(on.matter))
+    : undefined;
+  const inForce = decisionInstructionsOf({
+    draft: ask.draft,
+    matter: on.matter,
+  });
+  return {
+    instructions: inForce.map((i) => i.id),
+    problem:
+      askFieldsProblemOf(ask) ||
+      draftsProblemOf(ask, inForce) ||
+      modeProblemOf(ask, inForce, Boolean(on.isAsked)) ||
+      repeatProblemOf(ask, earlier, on.matter, matter ?? undefined),
+    sourceVersions: matter ? sourceVersionsOfMatter(matter) : undefined,
+  };
+}

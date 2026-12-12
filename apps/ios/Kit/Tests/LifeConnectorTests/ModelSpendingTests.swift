@@ -10,11 +10,11 @@ private func decoded<V: Decodable>(_ type: V.Type, _ text: String) throws -> V {
 
 private let britain = Locale(identifier: "en_GB")
 
-/// `read_spending` as the page lists it: billed by provider with its share, his plans apart in tokens, the kinds in the
+/// `read_model_spending` as the page lists it: billed by provider with its share, his plans apart in tokens, the kinds in the
 /// page's order (the agents in tokens, never dollars), the matters Life worked on most opening their page. Never an
 /// agent's own row (his correction, 22 Nov): the page is what Life costs.
 @Test func theSpendingPageListsBilledAndPlansApart() throws {
-    let spending = try decoded(ModelSpending.self, wireText("life/read_spending.json"))
+    let spending = try decoded(ModelSpending.self, wireText("life/read_model_spending.json"))
     #expect(spending.monthName(locale: britain) == "February")
     #expect(spending.dayLabel("2020-02-03", locale: britain) == "3 Feb")
     let sections = spending.sections
@@ -40,7 +40,7 @@ private let britain = Locale(identifier: "en_GB")
 /// The page names no agent anywhere (his correction, 22 Nov): no section for them, no row opening one, and the tools his
 /// agents use are billed rows like any provider.
 @Test func theSpendingPageNeverNamesAgents() throws {
-    let spending = try decoded(ModelSpending.self, wireText("life/read_spending.json"))
+    let spending = try decoded(ModelSpending.self, wireText("life/read_model_spending.json"))
     let sections = spending.sections
     #expect(sections.count == 4)
     #expect(sections.map(\.label).allSatisfy { !$0.contains("gent") })

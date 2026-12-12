@@ -133,28 +133,28 @@ function wholeReadsOf(source: string, file = "code.ts") {
 }
 
 const BASELINE: Record<string, Record<string, number>> = {
-  "apps/server/src/desk/agent-turns:agentQuestionsNow": {
-    "apps/server/src/desk/agent-turns/recover-agent-turns.ts": 1,
+  "apps/server/src/agent-service/agent-turns:agentQuestionsNow": {
+    "apps/server/src/agent-service/agent-turns/recover-agent-turns.ts": 1,
   },
-  "apps/server/src/desk/assignments:agentQuestionsNow": {
-    "apps/server/src/desk/assignments/packet-records.ts": 3,
+  "apps/server/src/agent-service/assignments:agentQuestionsNow": {
+    "apps/server/src/agent-service/assignments/packet-records.ts": 3,
   },
-  "apps/server/src/desk/caretaker:readLedger": {
-    "apps/server/src/desk/caretaker/complaint-intake.ts": 1,
+  "apps/server/src/agent-service/caretaker:readLedger": {
+    "apps/server/src/agent-service/caretaker/complaint-intake.ts": 1,
   },
-  "apps/server/src/desk/decisions:agentQuestionsNow": {
-    "apps/server/src/desk/decisions/answer-poll.ts": 1,
-    "apps/server/src/desk/decisions/decision-asks.ts": 8,
+  "apps/server/src/agent-service/owner-requests:agentQuestionsNow": {
+    "apps/server/src/agent-service/owner-requests/answer-poll.ts": 1,
+    "apps/server/src/agent-service/owner-requests/owner-request-asks.ts": 8,
   },
-  "apps/server/src/desk/door:agentQuestionsNow": {
-    "apps/server/src/desk/door/apify-reads.ts": 1,
-    "apps/server/src/desk/door/turn-refusal.ts": 1,
+  "apps/server/src/agent-service/registered-agent-tools:agentQuestionsNow": {
+    "apps/server/src/agent-service/registered-agent-tools/apify-reads.ts": 1,
+    "apps/server/src/agent-service/registered-agent-tools/turn-refusal.ts": 1,
   },
-  "apps/server/src/desk/moves:agentQuestionsNow": {
-    "apps/server/src/desk/moves/agent-moves.ts": 2,
+  "apps/server/src/agent-service/moves:agentQuestionsNow": {
+    "apps/server/src/agent-service/moves/agent-moves.ts": 2,
   },
-  "apps/server/src/desk/wakes:agentQuestionsNow": {
-    "apps/server/src/desk/wakes/desk-polls.ts": 1,
+  "apps/server/src/agent-service/wakes:agentQuestionsNow": {
+    "apps/server/src/agent-service/wakes/agent-service-polls.ts": 1,
   },
   "apps/server/src/events:agentQuestionsNow": {
     "apps/server/src/events/events.ts": 1,
@@ -165,13 +165,13 @@ const BASELINE: Record<string, Record<string, number>> = {
   "apps/server/src/host/agents:agentQuestionsNow": {
     "apps/server/src/host/agents/registered-agents.ts": 3,
   },
-  "apps/server/src/host/cards:agentQuestionsNow": {
-    "apps/server/src/host/cards/answer-result.ts": 1,
-    "apps/server/src/host/cards/answer-undo.ts": 1,
-    "apps/server/src/host/cards/decision-push.ts": 2,
-    "apps/server/src/host/cards/done-seen.ts": 4,
-    "apps/server/src/host/cards/draft-files.ts": 1,
-    "apps/server/src/host/cards/life-thread.ts": 1,
+  "apps/server/src/host/owner-requests:agentQuestionsNow": {
+    "apps/server/src/host/owner-requests/answer-result.ts": 1,
+    "apps/server/src/host/owner-requests/answer-undo.ts": 1,
+    "apps/server/src/host/owner-requests/owner-request-push.ts": 2,
+    "apps/server/src/host/owner-requests/done-seen.ts": 4,
+    "apps/server/src/host/owner-requests/draft-files.ts": 1,
+    "apps/server/src/host/owner-requests/life-thread.ts": 1,
   },
   "apps/server/src/host/matters:readLedger": {
     "apps/server/src/host/matters/correct-matter.ts": 1,
@@ -196,10 +196,10 @@ const BASELINE: Record<string, Record<string, number>> = {
   "apps/server/src/host/watcher:agentQuestionsNow": {
     "apps/server/src/host/watcher/style-refresh.ts": 1,
   },
-  "apps/server/src/memory/decisions:agentQuestionsNow": {
-    "apps/server/src/memory/decisions/agent-questions.ts": 2,
-    "apps/server/src/memory/decisions/answer-agent-question.ts": 2,
-    "apps/server/src/memory/decisions/decision-ask.ts": 3,
+  "apps/server/src/memory/owner-requests:agentQuestionsNow": {
+    "apps/server/src/memory/owner-requests/submitted-requests.ts": 2,
+    "apps/server/src/memory/owner-requests/answer-submitted-request.ts": 2,
+    "apps/server/src/memory/owner-requests/submit-owner-request.ts": 3,
   },
   "apps/server/src/memory/episodes:readEpisodes": {
     "apps/server/src/memory/episodes/read-episodes.ts": 1,

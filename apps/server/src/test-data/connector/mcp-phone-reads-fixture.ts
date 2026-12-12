@@ -1,7 +1,7 @@
 import "../only-in-tests";
-import type { RequestInputs } from "../../memory/decisions/decision-context";
-import { nameGroupsOf } from "../../memory/decisions/decision-sentences";
 import { partyOf } from "../../memory/identity/party";
+import type { RequestInputs } from "../../memory/owner-requests/owner-request-context";
+import { nameGroupsOf } from "../../memory/owner-requests/owner-request-sentences";
 import { networkIdentityOf } from "../../memory/people/network-identity";
 import { nameRow } from "../decisions-test-inputs";
 

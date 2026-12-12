@@ -4,12 +4,12 @@ import Foundation
 import MacLink
 import UserNotifications
 
-/// Rewrites a card's push ("Life needs your answer" and its `pushId`, `host/decision-push.ts`) with the card's own words, read
-/// from Life (`read_inbox`) with the app's pairing (`LifeToken`), and sets the app's badge from that same read (no push
+/// Rewrites a card's push ("Life needs your answer" and its `pushId`, `host/owner-request-push.ts`) with the card's own words, read
+/// from Life (`read_pending_owner_requests`) with the app's pairing (`LifeToken`), and sets the app's badge from that same read (no push
 /// carries a count any more, `apps/push-relay/push.ts`). Anything else, or any failure (offline, the Mac asleep, the card answered
 /// meanwhile, the time iOS gives running out), shows the push as it came: it still opens its card (`NotificationRoute`,
 /// which reads the same `pushId`). An appointment Life added (`life.calendar`) is written the same way from
-/// `read_appointments`, and a quick suggestion (`life.suggestion`) from `read_quick_suggestions`.
+/// `read_life_calendar_appointment`, and a quick suggestion (`life.suggestion`) from `read_quick_suggestions`.
 /// The extension is called on SDK threads; pending is accessed only under lock and taken before delivery.
 nonisolated final class NotificationService: UNNotificationServiceExtension, @unchecked Sendable {
     /// One session for the process: several pushes at once make one refresh.

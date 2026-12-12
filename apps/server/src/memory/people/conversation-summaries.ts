@@ -4,8 +4,8 @@ import { readChangeStamp } from "../../core/file-stamp";
 import { CONVERSATION_ENDS_AFTER } from "../../core/quiet";
 import { redact } from "../../core/redact";
 import { isPromptFamily } from "../../models/prompt-parts";
-import type { ModelAnalysisResult } from "../../records/read-reply";
-import { SUMMARY_READ } from "../../records/read-reply";
+import type { ModelAnalysisResult } from "../../records/model-analysis-result";
+import { SUMMARY_READ } from "../../records/model-analysis-result";
 import { readSpokenTurns } from "../../sources/voice-server/voice-server-conversations";
 import {
   openStore,

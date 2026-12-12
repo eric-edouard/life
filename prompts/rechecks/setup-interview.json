@@ -1,0 +1,27 @@
+{
+  "codeSha256": "b48cb6ca9e46d90c25a47f520e734c82876c0e6e7a59abc9d77f12317d42b206",
+  "engine": "codex",
+  "file": "setup-interview.v2.md",
+  "mode": "live",
+  "model": "gpt-6.3-astra",
+  "outcomes": [
+    {
+      "id": "setup-interview-slots-compose",
+      "inputSha256": "5124534c07fa253dc7943449c4194131a8c4b337d27ab77989f92f07bad69e7b",
+      "outputSha256": "d1eff6da8efc66338519d769da3d68bd2c920655c804f9b0e27d118aa020e96a",
+      "passed": true,
+      "systemSha256": "ccd7eb6c89e6de52b0caf629d28b9028e159e05a80a865c713ab39170c22b8af"
+    },
+    {
+      "id": "setup-interview-standing-contract-kept",
+      "inputSha256": "9f60108521960a7352f4a7a72561014a46e53117592cb1eb04ee20a6dc997f0d",
+      "outputSha256": "56b770810f6713d5702d0903f7792b0d79a83ce2ec4350585676c0087b1a9ff6",
+      "passed": true,
+      "systemSha256": "ccd7eb6c89e6de52b0caf629d28b9028e159e05a80a865c713ab39170c22b8af"
+    }
+  ],
+  "outputs": "prompts/rechecks/setup-interview.calls.json",
+  "outputsSha256": "a865941a37e13ac4af5cbaf76d47bc39d5c59e133a896eb1fea119efb3c2fe7d",
+  "promptSha256": "efd49cc40baa9a601bd7fc644206cf8b3ca367b72b69682f4da52a26be478db8",
+  "realCalls": 2
+}

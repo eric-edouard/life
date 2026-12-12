@@ -100,7 +100,7 @@ export async function readVoiceNoteWords(
 
 /**
  * A chat message's voice note's words with their times, heard from a copy of its file (ffmpeg writes beside its input,
- * never beside the network's own file): what the phone lights as it plays (`read_voice_note_words`). Not audio: no
+ * never beside the network's own file): what the phone lights as it plays (`read_voice_note_transcript`). Not audio: no
  * words; busy or down: none.
  */
 export async function readChatVoiceNoteWords(

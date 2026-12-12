@@ -6,9 +6,9 @@ import { z } from "zod";
 import { clock, DAY } from "../../core/clock";
 import { linesOf } from "../../core/file-lines";
 import { LOG_DIR, logFileOf } from "../../core/log";
-import { DECISIONS } from "../../memory/decisions/agent-question-lines";
-import { agentQuestionsNow } from "../../memory/decisions/agent-questions";
-import { requestDecision } from "../../memory/decisions/decision-ask";
+import { requestDecision } from "../../memory/owner-requests/submit-owner-request";
+import { DECISIONS } from "../../memory/owner-requests/submitted-request-events";
+import { agentQuestionsNow } from "../../memory/owner-requests/submitted-requests";
 import type { ToolCall } from "../connector/tool-call";
 import { buildServer } from "./mcp";
 import { lifeServerOf, tool } from "./mcp-tool";
@@ -21,7 +21,7 @@ const META = {
   "io.modelcontextprotocol/protocolVersion": "2026-07-28",
 };
 
-test("answer_decision streams its plan and steps on a progress token, and a repeat of the tap (its answer key) writes nothing", async () => {
+test("answer_request_for_owner streams its plan and steps on a progress token, and a repeat of the tap (its answer key) writes nothing", async () => {
   rmSync(DECISIONS, { force: true });
   const { id } = await requestDecision("planner", {
     context: "A made-up reason to ask.",
@@ -34,7 +34,7 @@ test("answer_decision streams its plan and steps on a progress token, and a repe
     title: "Boiler",
   });
   const listed = spyOn(
-    await import("../../memory/decisions/decisions"),
+    await import("../../memory/owner-requests/owner-request-model"),
     "readRequestsForOwner"
   ).mockImplementation(async () =>
     agentQuestionsNow()
@@ -65,14 +65,14 @@ test("answer_decision streams its plan and steps on a progress token, and a repe
               options: ["yes"],
               ref: id,
             },
-            name: "answer_decision",
+            name: "answer_request_for_owner",
           },
         }),
         headers: {
           accept: "application/json, text/event-stream",
           "content-type": "application/json",
           "mcp-method": "tools/call",
-          "mcp-name": "answer_decision",
+          "mcp-name": "answer_request_for_owner",
           "mcp-protocol-version": "2026-07-28",
         },
         method: "POST",

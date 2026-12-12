@@ -15,9 +15,10 @@ const branches = Array.from(
 // Spelled apart: the real-time-in-tests gate reads this file's text.
 const NOW = ["Date", "now()"].join(".");
 const files: Record<string, string> = {
-  [`${SERVER}desk/moves/sql-bad.ts`]:
+  [`${SERVER}agent-service/moves/sql-bad.ts`]:
     'import { Database } from "bun:sqlite"; declare const db: any; db.select(); new Database("x");',
-  [`${SERVER}desk/store/sql-good.ts`]: "declare const db: any; db.select();",
+  [`${SERVER}agent-service/store/sql-good.ts`]:
+    "declare const db: any; db.select();",
   [`${VOICE}cut/sql-bad.ts`]: "declare const db: any; db.transaction(() => 1);",
   [`${VOICE}store/sql-good.ts`]:
     "declare const db: any; db.transaction(() => 1);",
@@ -110,14 +111,15 @@ const rulesOn = async (path: string): Promise<string[]> => {
 
 describe("fallow policy", (): void => {
   it("fallow-store-sql: SQL and its driver outside a store are rejected, inside one allowed", async (): Promise<void> => {
-    expect(await rulesOn(`${SERVER}desk/moves/sql-bad.ts`)).toStrictEqual([
-      "desk-sql",
-      "store-driver",
-    ]);
+    expect(
+      await rulesOn(`${SERVER}agent-service/moves/sql-bad.ts`)
+    ).toStrictEqual(["desk-sql", "store-driver"]);
     expect(await rulesOn(`${VOICE}cut/sql-bad.ts`)).toStrictEqual([
       "voice-sql",
     ]);
-    expect(await rulesOn(`${SERVER}desk/store/sql-good.ts`)).toStrictEqual([]);
+    expect(
+      await rulesOn(`${SERVER}agent-service/store/sql-good.ts`)
+    ).toStrictEqual([]);
     expect(await rulesOn(`${VOICE}store/sql-good.ts`)).toStrictEqual([]);
   });
 

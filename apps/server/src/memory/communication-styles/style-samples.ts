@@ -39,7 +39,7 @@ const MAIL_SINCE = 3 * 365 * DAY;
  */
 export type ReadSentDrafts = (now?: Date) => ReadonlySet<string>;
 
-/** A card as `sentDraftsOf` reads it (the decisions' `AgentQuestion`): its draft, how it was sent and edited. */
+/** A card as `sentDraftsOf` reads it (the decisions' `SubmittedRequestForOwner`): its draft, how it was sent and edited. */
 export interface SentCard {
   changed?: readonly string[];
   draft?: StoredDraft;

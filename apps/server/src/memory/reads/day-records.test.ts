@@ -7,8 +7,11 @@ import { appendJsonl } from "../../core/jsonl";
 import { stamp } from "../../models/llm";
 import { Correction } from "../../records/correction";
 import { Episode } from "../../records/episode";
-import type { ModelAnalysisResult } from "../../records/read-reply";
-import { DAY_RECORD_READ, DayRecord } from "../../records/read-reply";
+import type { ModelAnalysisResult } from "../../records/model-analysis-result";
+import {
+  DAY_RECORD_READ,
+  DayRecord,
+} from "../../records/model-analysis-result";
 import { buildIndex } from "../../test-data/build-index";
 import { madeBy } from "../../test-data/record-fixtures";
 import { PERSON_PICTURES_INDEX } from "../identity/party";

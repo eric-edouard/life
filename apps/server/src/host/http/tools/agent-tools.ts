@@ -1,9 +1,9 @@
 import { z } from "zod";
+import { hasAskFiles } from "../../../agent-service-reads/ask-files";
 import { linesFrom } from "../../../core/line-stream";
 import { errorOf } from "../../../core/log-line";
 import { off } from "../../../core/outputs";
 import { notDone } from "../../../core/refused";
-import { hasAskFiles } from "../../../desk-reads/ask-files";
 import { BLOCKS } from "../../../wire/answer-blocks";
 import type {
   MainSessionAnswer,
@@ -24,7 +24,7 @@ import { connectorTool } from "../mcp-tool";
 import { sharedWrite } from "./shared-write";
 
 // The connector's agents: what his agents are doing (`read_registered_agents`) and his ask of the desk
-// (`change_registered_agent`). And Ask Life (his decisions of 21 Nov 2026): `ask_main_session`, his app's token only. It hands his words
+// (`change_registered_agent`). And Ask Life (his decisions of 21 Nov 2026): `ask_life`, his app's token only. It hands his words
 // and his screen's refs to the desk's main session over the door's loopback path, by the local key, and relays what the
 // session streams as progress notifications; the call ends on its answer. Nothing is kept here: the desk keeps the
 // turn, and a retry under the tap's key (`life/answerKey`) asks once.
@@ -88,7 +88,7 @@ export async function askDesk(
   return error("Life's desk ended with no answer.", "desk_unreachable");
 }
 
-/** The blocks Life's components are, as the page of `ask_main_session` lists them. */
+/** The blocks Life's components are, as the page of `ask_life` lists them. */
 const BLOCK_KINDS = Object.keys(BLOCKS)
   .map((kind) => `\`${kind}\``)
   .join(", ");
@@ -147,13 +147,13 @@ export const AGENT_TOOLS = [
     name: "read_registered_agents",
     run: async () => withAgentSpending(await readRegisteredAgents()),
     says: [
-      "What his agents are doing (JSON): every agent the desk keeps (active, stopped, ended in the last 7 days): its work, status, runtime and model, what it waits for, last turn, link, spending, what wakes it, and its `health`; `refused`, his changes the desk refused in the last day; `desk` and `helper`, whether the desk runs. What waits on him: `read_inbox`.",
+      "What his agents are doing (JSON): every agent the desk keeps (active, stopped, ended in the last 7 days): its work, status, runtime and model, what it waits for, last turn, link, spending, what wakes it, and its `health`; `refused`, his changes the desk refused in the last day; `desk` and `helper`, whether the desk runs. What waits on him: `read_pending_owner_requests`.",
       [
         "What his agents are doing (JSON): every registered agent the desk keeps (active, stopped, and those ended in the last 7 days): what it works on (its matter, or a project), status (running, waiting, stopped, ended), its runtime and model, what it waits for and until when, its last turn, its notes' first line, its link (opens its session) and what shows amber; `sessionOpenIn` (`claude_app`, `claude_code`, `terminal`: pi continued on his Mac), `sessionOpenSince` and `queued` (what waits for it, oldest first, at most 10, in words) while its",
         "session is open outside the desk, so its wakes wait until that lets go; `spending`, its current session's: `since`, `tokens`, `equivalent` (an amount at list price, basis `equivalent`, never billed), `billed` (on pi: what OpenRouter billed, basis `billed`), `reported` and `provider` (claude, codex, openrouter: an agent on pi). `wakesOn`: what will wake it, exhaustively (each message or call it listens for, by person, chat, app or words; a payment; his answer to its open card;",
         "anything near its matter), `statusSince`, and `switch` (its latest runtime switch while under way or within an hour of settling: `ask`, `to`, `phase` `starting`/`waiting`/`done`/`failed`, `reason`, `at`). `refused`: his changes (`change_registered_agent`) the desk refused in the last day, and why.",
         "`health` on each agent and on the answer (the desk's own): `verdict` `fine`, `attention` or `broken`, and `why`, plain lines, broken first: its runtime can't run, it never started, failed turns, held open outside the desk with its wakes waiting, not listening (events unheard), listed in his Claude app but not in its Life Agents group; for",
-        "the desk: off, its helper down, the main session or the caretaker missing, the Life plugin off. `desk` says whether the desk is on and readable, `helper` whether it runs. What waits on him: `read_inbox`.",
+        "the desk: off, its helper down, the main session or the caretaker missing, the Life plugin off. `desk` says whether the desk is on and readable, `helper` whether it runs. What waits on him: `read_pending_owner_requests`.",
       ].join(" "),
     ],
     surfaces: ["connector", "reads"],
@@ -163,7 +163,7 @@ export const AGENT_TOOLS = [
     access: "reversible",
     input: MainSessionAskFields.omit({ key: true }),
     isHisOnly: true,
-    name: "ask_main_session",
+    name: "ask_life",
     run: async (ask, call) => {
       // Each line is a step of the call's log, named by its kind, never its words.
       return await askDesk({ ...ask, key: call.answerKey }, (line) =>

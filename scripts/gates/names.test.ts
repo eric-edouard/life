@@ -39,47 +39,44 @@ const CAPS: Record<string, Record<string, number>> = {
   "apps/server/src/core/hash.ts": {
     "async:sha256Of": 1,
   },
-  "apps/server/src/desk/assignments/packet-records.ts": {
+  "apps/server/src/agent-service/assignments/packet-records.ts": {
     "async:resumedRecordOf": 1,
   },
-  "apps/server/src/desk/assignments/role-agents.ts": {
+  "apps/server/src/agent-service/assignments/role-agents.ts": {
     "async:roleStartBlockOf": 1,
     "async:workerStartBlockOf": 1,
   },
-  "apps/server/src/desk/decisions/decision-home.ts": {
+  "apps/server/src/agent-service/owner-requests/owner-request-home.ts": {
     "async:decisionHomeOf": 1,
   },
-  "apps/server/src/desk/main-session/main-session-lines.ts": {
+  "apps/server/src/agent-service/main-session/main-session-lines.ts": {
     "async:checkedTextOf": 1,
   },
-  "apps/server/src/desk/moves/moved-lines.ts": {
+  "apps/server/src/agent-service/moves/moved-lines.ts": {
     "async:movedLinesOf": 1,
   },
-  "apps/server/src/desk/runtimes/codex/codex-app-runtime.ts": {
+  "apps/server/src/agent-service/runtimes/codex/codex-app-runtime.ts": {
     "async:codexServerSpecOf": 1,
   },
-  "apps/server/src/desk/runtimes/pi/web-tools.ts": {
+  "apps/server/src/agent-service/runtimes/pi/web-tools.ts": {
     "async:searchAnswerOf": 1,
   },
-  "apps/server/src/desk/runtimes/runtime-fallback.ts": {
+  "apps/server/src/agent-service/runtimes/runtime-fallback.ts": {
     "async:blockOf": 1,
     "async:startBlockOf": 1,
   },
-  "apps/server/src/desk/t3/t3-thread.ts": {
+  "apps/server/src/agent-service/t3/t3-thread.ts": {
     "async:readT3ThreadOf": 1,
   },
-  "apps/server/src/host/cards/answer-result.ts": {
+  "apps/server/src/host/owner-requests/answer-result.ts": {
     "decisionName:agentQuestionCheckOf": 3,
     "decisionName:check": 5,
   },
-  "apps/server/src/host/cards/done-seen.ts": {
-    "decisionName:check": 1,
-  },
-  "apps/server/src/host/cards/inbox.ts": {
+  "apps/server/src/host/owner-requests/inbox.ts": {
     "decisionName:checks": 1,
     "decisionName:checkWithEventZones": 4,
   },
-  "apps/server/src/host/cards/life-thread.ts": {
+  "apps/server/src/host/owner-requests/life-thread.ts": {
     "decisionName:agentQuestionCheckOf": 3,
     "decisionName:checkWithEventZones": 5,
   },
@@ -92,14 +89,14 @@ const CAPS: Record<string, Record<string, number>> = {
     "decisionName:checkWithEventZones": 3,
     "decisionName:readRowsAndChecksNow": 4,
   },
-  // Kept until B-CARDS splits `memory/decisions/agent-questions.ts`, its one caller, and renames it there (#3005).
+  // Kept until B-CARDS splits `memory/owner-requests/submitted-requests.ts`, its one caller, and renames it there (#3005).
   "apps/server/src/memory/communication-styles/record-style-wants.ts": {
     "async:draftStyleRefusalOf": 1,
   },
-  "apps/server/src/memory/decisions/answer-decision.ts": {
+  "apps/server/src/memory/owner-requests/answer-owner-request.ts": {
     "async:liftLaterOf": 1,
   },
-  // Kept until B-CARDS renames its caller in `memory/decisions/agent-questions.ts` (#3005).
+  // Kept until B-CARDS renames its caller in `memory/owner-requests/submitted-requests.ts` (#3005).
   "apps/server/src/memory/reads/find-refs.ts": {
     "async:decisionRefsProblemOf": 1,
   },
@@ -223,7 +220,7 @@ function exportedAsyncNames(nodes: SyntaxNode[]) {
 /** Where an exported sync `xOf` must be pure: memory (but decisions' and matters', B-CARDS' and B-MATTERS') and the add-ons. */
 const isPureScope = (file: string) =>
   (file.startsWith(`${ROOT}memory/`) &&
-    !file.startsWith(`${ROOT}memory/decisions/`) &&
+    !file.startsWith(`${ROOT}memory/owner-requests/`) &&
     !file.startsWith(`${ROOT}memory/matters/`)) ||
   file.startsWith(`${ROOT}personal/`);
 /** Calls that read disk, settings, zones or the clock: an `xOf` making one is `readX`, or takes the value read. */
@@ -308,7 +305,7 @@ function callNamesOf(file: string, nodes: SyntaxNode[]) {
     });
 }
 function doorNamesOf(file: string, nodes: SyntaxNode[]) {
-  if (!file.startsWith(`${ROOT}desk/door/`)) {
+  if (!file.startsWith(`${ROOT}agent-service/registered-agent-tools/`)) {
     return [];
   }
   return nodes
@@ -421,7 +418,10 @@ it("gates-ii-ratchets: name scanner sees aliases and async exports, ignores comm
     namesOf(`${ROOT}host/example.ts`, "export const fooOf = () => clock();")
   ).toEqual({});
   expect(
-    namesOf(`${ROOT}desk/door/example.ts`, 'tool.name ===\n"read_example"')
+    namesOf(
+      `${ROOT}agent-service/registered-agent-tools/example.ts`,
+      'tool.name ===\n"read_example"'
+    )
   ).toEqual({ "doorName:read_example": 1 });
   expect(
     namesOf(

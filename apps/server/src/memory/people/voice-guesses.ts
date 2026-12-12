@@ -5,8 +5,8 @@ import type { Episode } from "../../records/episode";
 import type {
   ModelAnalysisResult,
   VoiceGroupConsensus,
-} from "../../records/read-reply";
-import { NamedVoice } from "../../records/read-reply";
+} from "../../records/model-analysis-result";
+import { NamedVoice } from "../../records/model-analysis-result";
 import type { NamingQueueItem } from "../../sources/voice-server/voice-server-speakers";
 import {
   readJobMonths,

@@ -4,7 +4,7 @@ import { MatterId } from "./matter-id";
 
 // The main session's wire (Ask Life, his decisions of 21 Nov 2026; Life v4): what his app sends it, the lines it streams
 // back and the answer it ends on: Markdown with Life's own blocks (`answer-blocks.ts`). Read by the desk
-// (`desk/main-session/main-session.ts`) and the connector alike.
+// (`agent-service/main-session/main-session.ts`) and the connector alike.
 
 /**
  * What is on his screen, as refs (never pixels): the tab, the thing open, up to 20 refs in view, and the open thing's

@@ -1,5 +1,5 @@
 // ItemsBlock (Items/ItemsBlock.swift): things that wait, as rows. Props: the `items` block, its `life:` refs; a ref
-// resolved to its thread item (as `read_thread` sends it) is drawn as that item's row. `rows` draws a list an answer
+// resolved to its thread item (as `read_life_conversation` sends it) is drawn as that item's row. `rows` draws a list an answer
 // itself carries instead (each `face` as HTML, `title`, `line`, and `person` for a face that opens a profile).
 import { esc } from "../parts.js";
 import { render as itemRow } from "./ItemRow.js";

@@ -1,7 +1,7 @@
 import { startScriptProcess } from "../shared/script-cli";
 // `bun scripts/evals/replay-life.ts`: Life's own agents on his matters replay (docs/operations.md, "The replay"), the command
 // `scripts/evals/replay.ts --run --agent life=…` runs per event. It runs Life's desk in the copy on the event
-// (`desk/replay-desk.ts`: the watcher's today, then the desk's ticks as production runs them), on its pi route with the
+// (`agent-service/replay-agent-service.ts`: the watcher's today, then the desk's ticks as production runs them), on its pi route with the
 // outside agents' key (`KEY_ITEM`), its door on a port of its own. Then a pointer per turn the desk started
 // (`wakes.jsonl` in the copy: pi's own session file and its lines before the turn, cost off the key's usage), or one
 // empty pointer for an arrival no turn was started on: Life saw it and stayed quiet. Read back by the decision log.
@@ -9,9 +9,9 @@ import { startScriptProcess } from "../shared/script-cli";
 import { Database } from "bun:sqlite";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import { turnsAfterTurn } from "@life/server/src/agent-service-reads/agent-service-turn-reads";
 import { DESK_STORE, LIFE_CODE_DIR, PI_DIR } from "@life/server/src/core/paths";
 import { execOk } from "@life/server/src/core/proc";
-import { turnsAfterTurn } from "@life/server/src/desk-reads/desk-turn-reads";
 import { appendJsonl } from "../../apps/server/src/core/jsonl";
 import { WakePointer } from "../../apps/server/src/core/replay-wake";
 import type { ReplayEvent } from "./replay";
@@ -70,7 +70,13 @@ if (import.meta.main) {
   const lastTurn = turnsAfter(0).at(-1)?.id ?? 0;
   const linesBefore = sessionsNow();
   const child = startScriptProcess(
-    ["bun", join(LIFE_CODE_DIR, "apps/server/src/desk/replay-desk.ts")],
+    [
+      "bun",
+      join(
+        LIFE_CODE_DIR,
+        "apps/server/src/agent-service/replay-agent-service.ts"
+      ),
+    ],
     {
       env: { ...env, LIFE_PORT: REPLAY_PORT, OPENROUTER_API_KEY: key },
       stderr: "inherit",

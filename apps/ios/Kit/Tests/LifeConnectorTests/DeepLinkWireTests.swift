@@ -17,7 +17,8 @@ import Testing
         return LifeRefPage(ref, kind: kind, hasHeldAsk: false)
     }
 
-    let inbox = try JSONDecoder().decode(InboxWire.self, from: Data(wireText("life/read_inbox.json").utf8))
+    let inbox = try JSONDecoder().decode(
+        InboxWire.self, from: Data(wireText("life/read_pending_owner_requests.json").utf8))
     #expect(!inbox.decisions.isEmpty)
     for card in inbox.decisions {
         #expect(route(of: card.deepLink) == .ask, "Inbox card link misrouted: \(card.deepLink)")
@@ -37,6 +38,6 @@ import Testing
     }
 
     let appointment = try JSONDecoder().decode(
-        LinkHolder.self, from: Data(wireText("life/read_appointments.json").utf8))
+        LinkHolder.self, from: Data(wireText("life/read_life_calendar_appointment.json").utf8))
     #expect(route(of: appointment.deepLink) == .evidence)
 }

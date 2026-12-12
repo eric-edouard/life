@@ -13,7 +13,7 @@ import type { StyleMade } from "../../memory/communication-styles/communication-
 import { styleOrWant } from "../../memory/communication-styles/record-style-wants";
 import type { StyleWant } from "../../memory/communication-styles/style-wants";
 import { readStyleWants } from "../../memory/communication-styles/style-wants";
-import { Line } from "../../memory/decisions/agent-question-lines";
+import { SubmittedRequestEvent } from "../../memory/owner-requests/submitted-request-events";
 import { chatRefOf } from "../../memory/refs/refs";
 import { COMMUNICATION_STYLES } from "../../memory/store/memory-paths";
 import type { MessagingReads } from "../../sources/shared/contract";
@@ -153,7 +153,7 @@ const decisionLine = (line: {
           question: "Send the made-up words?",
           title: "A made-up draft",
         };
-  const stored = Line.parse({
+  const stored = SubmittedRequestEvent.parse({
     at: new Date(now).toISOString(),
     schemaVersion: 3,
     ...fields,
@@ -325,7 +325,7 @@ test("style-refresh-cursor-reset: replacing decisions.jsonl takes EOF and trigge
     },
   ];
   const pass = styleRefresher(deps());
-  const sent = Line.parse({
+  const sent = SubmittedRequestEvent.parse({
     at: new Date(now).toISOString(),
     eventId: "made-up-message",
     id: "dec_0123456789ab",

@@ -8,12 +8,12 @@
       "reads": {
         "change_design": "wire/life/read_design_catalog.json",
         "change_directory_entry": "e2e/read_settings_paired.json",
-        "open_mac_step": "e2e/read_settings_paired.json",
+        "open_mac_setup_step": "e2e/read_settings_paired.json",
         "read_design_catalog": "wire/life/read_design_catalog.json",
         "read_instructions": "wire/life/read_instructions.json",
         "read_registered_agents": "wire/life/read_registered_agents.json",
         "read_settings": "e2e/read_settings_paired.json",
-        "read_thread": "wire/life/read_thread.json",
+        "read_life_conversation": "wire/life/read_life_conversation.json",
         "revoke_paired_app": "e2e/read_settings_paired.json"
       }
     }

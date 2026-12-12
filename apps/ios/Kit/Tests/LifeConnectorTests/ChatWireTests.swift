@@ -45,7 +45,7 @@ private let ben = ChatRef(source: "whatsapp", key: "33600000001@s.whatsapp.net")
 }
 
 @Test func chatPagesDecodeOneChatAPersonAndAroundAMessage() throws {
-    let page = try read(ChatPage.self, "read_chat_page")
+    let page = try read(ChatPage.self, "read_messaging_chat_page")
     #expect(page.chat.ref == ben && page.chat.networkReach.state == .ok && page.isStart)
     #expect(page.messages.map(\.kind) == [.sticker, .photo, .text, .voice])
     let photo = page.messages[1]
@@ -53,10 +53,10 @@ private let ben = ChatRef(source: "whatsapp", key: "33600000001@s.whatsapp.net")
     #expect(photo.files.map(\.kind) == [.photo] && photo.sender?.ref == "person:ben")
     #expect(page.messages[2].fromMe && page.messages[2].sender == nil)
 
-    let https = try read(ChatPage.self, "read_chat_page_https_open")
+    let https = try read(ChatPage.self, "read_messaging_chat_page_https_open")
     #expect(https.chat.open?.fallback != nil)
 
-    let person = try read(ChatPage.self, "read_chat_page_person")
+    let person = try read(ChatPage.self, "read_messaging_chat_page_person")
     #expect(person.chat.ref == nil && person.chat.person == "person:ben")
     #expect(
         person.chat.merged?.map(\.mine?.description) == [
@@ -66,13 +66,13 @@ private let ben = ChatRef(source: "whatsapp", key: "33600000001@s.whatsapp.net")
     #expect(Set(person.messages.map(\.chat.source)) == ["telegram", "whatsapp"])
     #expect(person.readThrough == ReadThrough(mine: nil, theirs: nil, delivered: nil))
 
-    let around = try read(ChatPage.self, "read_chat_page_around")
+    let around = try read(ChatPage.self, "read_messaging_chat_page_around")
     #expect(around.earlier != nil && around.later != nil && !around.isStart)
     #expect(around.messages.map { $0.id.id.split(separator: "/").last } == ["4", "3", "2"])
 }
 
 @Test func aChatPageHoldsEveryKindOfMessage() throws {
-    let page = try read(ChatPage.self, "read_chat_page_kinds")
+    let page = try read(ChatPage.self, "read_messaging_chat_page_kinds")
     func message(_ n: String) throws -> ChatMessage {
         try #require(page.messages.first { $0.id.id.hasSuffix("/\(n)") })
     }
@@ -101,14 +101,14 @@ private let ben = ChatRef(source: "whatsapp", key: "33600000001@s.whatsapp.net")
     #expect(names.chats.map(\.name) == ["Dinner club"] && names.chats.first?.ref.source == "whatsapp")
     let versions = try read(MessageVersions.self, "read_message_versions")
     #expect(versions.versions.map(\.text) == ["See you at 8", "See you at dinner at 8"])
-    let marks = try read(ChatMarksResult.self, "change_chat_marks")
+    let marks = try read(ChatMarksResult.self, "change_local_chat_state")
     #expect(marks.marks.first?.scope == ben.description && marks.marks.first?.hidden?.count == 1)
     let signals = try read(ChatSignalsResult.self, "change_setting")
     #expect(signals.isOn(.readReceipts, source: "whatsapp") == true && signals.isOn(.typing, source: "whatsapp") == nil)
 }
 
 @Test func aPageDecodesWhatItsChatTakesAndItsOpenCard() throws {
-    let page = try read(ChatPage.self, "read_chat_page_draft")
+    let page = try read(ChatPage.self, "read_messaging_chat_page_draft")
     #expect(
         page.chat.takes
             == ChatTakes(
@@ -116,10 +116,10 @@ private let ben = ChatRef(source: "whatsapp", key: "33600000001@s.whatsapp.net")
                 readReceipts: false))
     #expect(page.draft?.bubbles == ["Perfect, see you there"] && page.draft?.by == .agent)
     #expect(page.draft?.onMessage == "whatsapp:33600000001@s.whatsapp.net/2")
-    // Its answers and matter come with it: drawn with no `read_thread` (a cold launch, a remainder card).
+    // Its answers and matter come with it: drawn with no `read_life_conversation` (a cold launch, a remainder card).
     #expect(page.draft?.options?.map(\.label) == ["Send", "Don't send"] && page.draft?.sendOption == "send")
     #expect(page.draft?.matter == "mat_000000000001" && page.draft?.canHandEdit == true)
-    let remainder = try read(ChatPage.Draft.self, "read_chat_page_remainder")
+    let remainder = try read(ChatPage.Draft.self, "read_messaging_chat_page_remainder")
     #expect(remainder.options?.map(\.id) == ["send", "later"] && remainder.remainderOf == "dec_00000000000a")
 }
 

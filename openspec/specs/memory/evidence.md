@@ -74,7 +74,7 @@ Identify a person, skip the question or dismiss it permanently
 
 Evidence: [AskActionsSection.swift](../../../apps/ios/Life/Items/AskActionsSection.swift), [memory-correction-tools.ts](../../../apps/server/src/host/http/tools/memory-correction-tools.ts)
 
-Related tests: [decisions-dismissed.test.ts](../../../apps/server/src/memory/decisions/decisions-dismissed.test.ts), [Flows.swift](../../../apps/ios/LifeE2E/Flows.swift)
+Related tests: [decisions-dismissed.test.ts](../../../apps/server/src/memory/owner-requests/decisions-dismissed.test.ts), [Flows.swift](../../../apps/ios/LifeE2E/Flows.swift)
 
 Case notes: [Reconciliation](../../../docs/research/2026-12-12-product-discovery/reconciliation.md#life-j004).
 

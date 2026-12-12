@@ -1,0 +1,578 @@
+import "../../test-data/only-in-tests";
+import type { Changes, Database, SQLQueryBindings } from "bun:sqlite";
+import { expect, onTestFinished, setSystemTime, spyOn } from "bun:test";
+import { appendFileSync, mkdirSync, mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import {
+  agentOf,
+  currentAssignmentOf,
+  handedCountOf,
+  openTurn,
+} from "../../agent-service-reads/agent-service-read";
+import { clock, DAY, HOUR, iso } from "../../core/clock";
+import type { ListenedSource } from "../../events/events";
+import type { TurnRules } from "../../host/http/tools/shared-write";
+import { ENDS_WORK } from "../../host/http/tools/shared-write";
+import { OWNER } from "../../memory/identity/read-truth";
+import { answerSubmittedRequest } from "../../memory/owner-requests/answer-submitted-request";
+import {
+  CORRECTIONS,
+  MATTER_LOG,
+  OBSERVATIONS,
+} from "../../memory/store/memory-paths";
+import { dayNow } from "../../memory/time/zone-store";
+// biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
+import * as readUnitsModule from "../../memory/units/read-units";
+import type { Observation } from "../../records/observation";
+import type { SourceEvent } from "../../records/source";
+import { TOP_AT } from "../../records/unit";
+import { seedMatterEvents } from "../../test-data/test-matters";
+import type {
+  MainSessionAsk,
+  MainSessionLine,
+} from "../../wire/main-session-wire";
+import { settleAgentTurn } from "../agent-turns/settle-agent-turn";
+import {
+  endAssignment,
+  register,
+  setWait,
+} from "../assignments/assignment-writes";
+import { askMainSession } from "../main-session/main-session";
+import { askDecision } from "../owner-requests/owner-request-asks";
+import { agentToolRequestHandler } from "../registered-agent-tools/agent-tool-server";
+import { refuseAgentToolCall } from "../registered-agent-tools/turn-refusal";
+import { agentToolConnectionOf } from "../runtimes/session-tool-credentials";
+import type { AgentService } from "../store/agent-service-writes";
+import { openAgentServiceStore, runWrite } from "../store/agent-service-writes";
+import { wakeDue } from "../wakes/wake-due";
+import { fakeRuntime } from "./fake-runtime";
+
+export type TestDesk = ReturnType<typeof setup>;
+
+// The desk's tests' helpers: a fake runtime, the clock faked, a made-up chat (`wait-contract.test.ts`), a made-up book.
+
+/** `db` written through the store's `writing`, for a test's made-up rows: `seeding(desk.db).run(…)` as `db.run(…)`. */
+export const seeding = (
+  db: Database
+): { run: (sql: string, ...bindings: SQLQueryBindings[][]) => Changes } => ({
+  run: (sql: string, ...bindings: SQLQueryBindings[][]): Changes =>
+    runWrite(db, sql, ...bindings),
+});
+
+export const T0 = Date.UTC(2026, 10, 18, 9, 0);
+export const ANA = { chat: "Test Ana", from_me: false };
+
+/** The event loop's next turn: what is pending in memory has run by then, with no real time. */
+const nextTurn = (): Promise<void> =>
+  new Promise<void>((resolve) => {
+    setImmediate(resolve);
+  });
+
+/** Lets every pending promise of the in-memory desk run: a few turns of the event loop. */
+export const flush = async (): Promise<void> => {
+  for (let i = 0; i < 10; i += 1) {
+    // biome-ignore lint/performance/noAwaitInLoops: turns of the loop, one after the other
+    await nextTurn();
+  }
+};
+
+/** Whether `promise` settled, either way, within a few turns of the event loop: "at once", with no wall clock. */
+export const isSettledAtOnce = async (
+  promise: Promise<unknown>
+): Promise<boolean> => {
+  let isSettled = false;
+  const mark = (): void => {
+    isSettled = true;
+  };
+  promise.then(mark, mark);
+  await flush();
+  return isSettled;
+};
+
+/** Turns the event loop until `isDone`, with no sleep: a test that never gets there ends at its timeout. */
+export const turnsUntil = async (isDone: () => boolean): Promise<void> => {
+  while (!isDone()) {
+    // biome-ignore lint/performance/noAwaitInLoops: one turn after the other
+    await nextTurn();
+  }
+};
+
+export const advance = (ms: number) =>
+  setSystemTime(new Date(clock().getTime() + ms));
+export const ahead = (ms: number) => iso(clock().getTime() + ms);
+
+export function waitAssignments(desk: AgentService, ...ids: string[]) {
+  const until = ahead(DAY);
+  for (const id of ids) {
+    seeding(desk.db).run("update assignment set wait_until = ? where id = ?", [
+      until,
+      id,
+    ]);
+  }
+}
+
+/** The fields every agent's card writes (`ask`, `recommended`: its best option's id). */
+export const decisionFields = (recommended: string) => ({
+  ask: "Decide it",
+  recommended,
+});
+
+/** A chat store whose messages are `list`, row by row, as `incoming` and `read` see it. */
+export const chatSource = (list: SourceEvent[]) =>
+  ({
+    incoming: (from: number) => ({
+      end: list.length + 1,
+      rows: list
+        .map((e, i) => ({ at: e.at, id: e.id, row: i + 1 }))
+        .filter((r) => r.row >= from),
+    }),
+    kind: "chat",
+    label: "WhatsApp",
+    name: "whatsapp",
+    read: (since: Date) => list.filter((e) => e.at >= since.toISOString()),
+    silentAfter: 0,
+  }) as ListenedSource;
+
+/** A test's desk, its clock faked from `T0` until the test ends (call it in a test or `beforeEach`, never a file's top). */
+export function setup() {
+  setSystemTime(new Date(T0));
+  // The real clock back after each test: a faked one left set broke the next file's tests in one `bun test` (#2093).
+  onTestFinished(() => setSystemTime());
+  const dir = mkdtempSync(join(tmpdir(), "life-desk-"));
+  const fake = fakeRuntime();
+  const messages: SourceEvent[] = [];
+  const path = join(dir, "desk.sqlite");
+  const desk: AgentService = {
+    db: openAgentServiceStore(path),
+    runtimes: { fake: fake.runtime },
+    sources: [chatSource(messages)],
+  };
+  /** A message in a made-up chat, now. */
+  const write = (chat = "Test Ana") => {
+    const id = `whatsapp:m${messages.length + 1}`;
+    messages.push({
+      at: clock().toISOString(),
+      chat,
+      fromMe: false,
+      id,
+      sender: chat,
+      source: "whatsapp",
+      text: "hello",
+    });
+    return id;
+  };
+  /** The agent's turn ends, as its runtime reports it. */
+  const end = async (id: string, failed = false) => {
+    const s = fake.sessions.get(agentOf(desk.db, id)?.session ?? "");
+    if (s) {
+      s.running = false;
+    }
+    await settleAgentTurn(desk, openTurn(desk.db, id)?.id ?? 0, {
+      ok: !failed,
+    });
+  };
+  /** A registered agent after its first turn: waiting for Ana's messages until `until`. */
+  const waiting = async (until = HOUR) => {
+    const id = register(desk, {
+      brief: "Test brief: follow up with Ana",
+      folder: dir,
+      runtime: "fake",
+    });
+    await wakeDue(desk);
+    await setWait(desk, on(desk, id), {
+      events: [ANA],
+      reason: "Ana's reply",
+      until: ahead(until),
+    });
+    await end(id);
+    return id;
+  };
+  const turns = (id: string) =>
+    desk.db
+      .query<{ cause: string; outcome: string | null }, [string]>(
+        "select cause, outcome from turn where agent_id = ? order by id"
+      )
+      .all(id);
+  const queue = (id: string, eventId: string, name = "message.received") =>
+    seeding(desk.db).run(
+      "insert into event (assignment_id, event_id, name, payload, received_at) values (?, ?, ?, '{}', ?)",
+      [asgOf(desk, id), eventId, name, clock().toISOString()]
+    );
+  const eventRow = (id: string, eventId: string) =>
+    desk.db
+      .query<
+        {
+          consumed_at: string | null;
+          dropped_at: string | null;
+          handed: number;
+        },
+        [string, string]
+      >(
+        `select ${handedCountOf("event")} as handed, consumed_at, dropped_at from event where assignment_id = ? and event_id = ?`
+      )
+      .get(asgOf(desk, id), eventId);
+  return {
+    desk,
+    dir,
+    end,
+    eventRow,
+    fake,
+    path,
+    queue,
+    seed: seeding(desk.db),
+    turns,
+    waiting,
+    write,
+  };
+}
+
+/** A tool of rules `rules` (`args`) of agent `id`, as its door calls it: refused first as the door refuses (`refuseAgentToolCall`), then `act`. */
+export async function atDoor<T>(
+  desk: AgentService,
+  id: string,
+  rules: TurnRules,
+  args: { keep?: unknown; withdraw?: unknown },
+  act: () => T | Promise<T>
+) {
+  refuseAgentToolCall(
+    desk,
+    rules,
+    args,
+    openTurn(desk.db, id),
+    agentOf(desk.db, id),
+    on(desk, id)
+  );
+  return await act();
+}
+
+/** `finish_assignment` with "done", as agent `id`'s door calls it (`atDoor`). */
+export const finishAtDoor = (desk: AgentService, id: string) =>
+  atDoor(desk, id, ENDS_WORK, {}, () =>
+    endAssignment(desk, on(desk, id), "done")
+  );
+
+/** Marks event `eventId` of assignment `assignment` handed to `times` made-up ended turns (`turn_input`), older than any real one. */
+export function markHanded(
+  desk: AgentService,
+  assignment: string,
+  eventId: string,
+  times = 1
+) {
+  const at = clock().toISOString();
+  for (let i = 0; i < times; i += 1) {
+    const turn = seeding(desk.db).run(
+      "insert into turn (id, agent_id, assignment_id, cause, started_at, begun_at, ended_at, outcome) values ((select min(0, coalesce(min(id), 0)) - 1 from turn), 'agt_test', ?1, 'event', ?2, ?2, ?2, 'waited')",
+      [assignment, at]
+    ).lastInsertRowid;
+    seeding(desk.db).run(
+      "insert into turn_input (turn_id, source, ref, handed_at, applied_at) select ?1, 'event', event_id || '@' || received_at, ?2, ?2 from event where assignment_id = ?3 and event_id = ?4",
+      [turn, at, assignment, eventId]
+    );
+  }
+}
+
+/** Marks every queued event handed once (`markHanded`), or only assignment `assignment`'s. */
+export function markAllHanded(desk: AgentService, assignment?: string) {
+  for (const e of desk.db
+    .query<{ assignment_id: string; event_id: string }, [string | null]>(
+      "select assignment_id, event_id from event where ?1 is null or assignment_id = ?1"
+    )
+    .all(assignment ?? null)) {
+    markHanded(desk, e.assignment_id, e.event_id);
+  }
+}
+
+/** The assignment row agent `id` works on (each test agent has one): what the door's tools take. */
+export function on(desk: AgentService, id: string) {
+  const s = currentAssignmentOf(desk.db, id);
+  if (!s) {
+    throw new Error(`${id} holds no assignment`);
+  }
+  return s;
+}
+
+/** The assignment agent `id` works on (each test agent has one). */
+export const asgOf = (desk: AgentService, id: string) =>
+  currentAssignmentOf(desk.db, id)?.id ?? "";
+
+/** Assignment `s` past a first card, asked and answered yes, so a test's own card is a later one; returns its id. Call it outside `withMatters`: the card rides on a made-up matter holding the assignment's anchors. */
+export async function pastFirstDecision(
+  desk: AgentService,
+  s: ReturnType<typeof on>
+) {
+  const steps = desk.db
+    .query<{ step: string }, [string]>(
+      "select step from anchor where assignment_id = ?"
+    )
+    .all(s.id)
+    .map((a) => a.step);
+  let mockMatters: ReturnType<typeof matterView>[] = [];
+  if (s.matter_id) {
+    mockMatters = [
+      matterView(s.matter_id, steps.length ? steps : [`obs_${s.matter_id}`]),
+    ];
+  } else if (steps.length > 0) {
+    mockMatters = [matterView(`mat_first_${s.id}`, steps)];
+  }
+  const { id } = await withMatters(mockMatters, () =>
+    askDecision(desk, s, {
+      ...decisionFields("yes"),
+      context: "A made-up first card.",
+      deadline: ahead(24 * HOUR),
+      options: [
+        { id: "yes", label: "Yes" },
+        { id: "no", label: "No" },
+      ],
+      question: "Go ahead?",
+      title: "a test card",
+    })
+  );
+  await answerSubmittedRequest(id, ["yes"]);
+  return id;
+}
+
+/** A new agent on a made-up matter, its first turn launched. */
+export async function started(desk: AgentService, step: string) {
+  const id = register(desk, {
+    brief: "Test brief: watch the repair",
+    folder: tmpdir(),
+    matter: step,
+    runtime: "fake",
+  });
+  await wakeDue(desk);
+  return id;
+}
+
+/** A made-up open matter holding `steps` (each a to-do at `at`), as the matter book gives it. */
+export const matterView = (
+  id: string,
+  steps: string[],
+  at = "2026-11-18T08:00:00.000Z"
+) => ({
+  areas: [],
+  goal: { at, by: "life", text: `Goal of ${id}` },
+  hasOwnOpenStep: true,
+  id,
+  important: false,
+  lifecycle: "open",
+  lone: false,
+  name: `Matter ${id}`,
+  nextStep: { at, by: "life", kind: "do", text: `Next step of ${id}` },
+  openSteps: [],
+  owedTo: [],
+  projects: [],
+  status: "moving",
+  steps: steps.map((ref) => ({
+    at,
+    day: at.slice(0, 10),
+    kind: "to_do",
+    quote: "",
+    ref,
+    text: `Step ${ref}`,
+  })),
+  waitingOn: [],
+  with: [],
+});
+
+/** Runs `f` while the matter book holds `views` (`readMatterBook`). */
+export async function withMatters<T>(views: unknown[], f: () => Promise<T>) {
+  const matters = await import("../../memory/matters/matters");
+  const book = spyOn(matters, "readMatterBook").mockResolvedValue(
+    views as never
+  );
+  try {
+    return await f();
+  } finally {
+    book.mockRestore();
+  }
+}
+
+/** His own to-do `id`, said today: a made-up observation. */
+export const toDo = (id: string, quote: string): Observation =>
+  ({
+    area: null,
+    at: clock().toISOString(),
+    confidence: 0.9,
+    date: dayNow(),
+    id,
+    importance: TOP_AT,
+    madeBy: {
+      engine: "claude",
+      model: "test",
+      prompt: "test",
+      run: "test",
+      unitHash: "h",
+    },
+    quote,
+    schemaVersion: 1,
+    source: { channel: "whatsapp", ref: `m-${id}` },
+    speaker: OWNER,
+    subjects: [],
+    text: quote,
+    type: "to_do",
+    tz: "UTC",
+    unit: `unit_${id.slice(4)}`,
+    validFrom: null,
+    validTo: null,
+    when: null,
+  }) as Observation;
+
+interface BookLine {
+  id: string;
+  projects?: string[];
+  steps: string[];
+}
+
+/**
+ * Runs `f` over the real matter book made of `observations` and, when given, matter lines each holding `steps` (its id
+ * `id`); the observations written to the test's memory, only the live units' read faked. Cleans every file it wrote.
+ */
+export async function withBook(
+  observations: Observation[],
+  lines: BookLine | BookLine[] | null,
+  f: () => Promise<void>
+) {
+  const at = clock().toISOString();
+  seedMatterEvents(
+    [lines ?? []].flat().map((line) => ({
+      at,
+      delivery: "offer",
+      evidence: "strong",
+      goal: "The plumber is paid",
+      id: line.id,
+      impact: "medium",
+      matterKey: "pay-the-plumber",
+      nextStep: { kind: "do", text: "Pay the plumber" },
+      primary: { at, ref: "msg:whatsapp|plumber" },
+      projects: line.projects ?? [],
+      steps: line.steps.map((ref) => ({ kind: "to_do" as const, ref })),
+      title: "Pay the plumber",
+    }))
+  );
+  mkdirSync(OBSERVATIONS, { recursive: true });
+  for (const o of observations) {
+    appendFileSync(
+      join(OBSERVATIONS, `${o.date.slice(0, 7)}.jsonl`),
+      `${JSON.stringify(o)}\n`
+    );
+  }
+  const live = spyOn(readUnitsModule, "readLiveUnits").mockResolvedValue(
+    new Set(observations.map((o) => o.unit))
+  );
+  try {
+    await f();
+  } finally {
+    live.mockRestore();
+    rmSync(OBSERVATIONS, { force: true, recursive: true });
+    rmSync(MATTER_LOG, { force: true });
+    rmSync(CORRECTIONS, { force: true });
+  }
+}
+
+/** On desk `t`, asks the main session `words` (or a whole ask), then plays the session: `play` (its updates) and its run's end. */
+export async function askedOf(
+  t: ReturnType<typeof setup>,
+  words: string | MainSessionAsk,
+  play: (ref: string) => unknown,
+  key?: string
+) {
+  const lines: MainSessionLine[] = [];
+  const answer = askMainSession(
+    t.desk,
+    typeof words === "string" ? { key, words } : words,
+    (l) => lines.push(l)
+  );
+  // Let the ask reach the runtime.
+  for (let i = 0; i < 20 && !t.fake.said.length; i += 1) {
+    // biome-ignore lint/performance/noAwaitInLoops: a poll
+    await Bun.sleep(5);
+  }
+  const ref = t.fake.said.at(-1)?.ref ?? "";
+  await play(ref);
+  t.fake.exit(ref, true, {
+    usage: {
+      billedUsd: 0.002,
+      contextFirst: 10,
+      contextLast: 20,
+      tokensCached: 1,
+      tokensIn: 2,
+      tokensOut: 3,
+    },
+  });
+  return { answer: await answer, lines, ref };
+}
+
+/** On `desk`, agent `id` sends one MCP request (`rpc`, its method and params) to its door's `path`; the response text. */
+export async function doorRpcOf(
+  desk: AgentService,
+  path: "mcp" | "reads",
+  id: string,
+  rpc: { method: string; params?: object }
+) {
+  const res = await agentToolRequestHandler(desk)(
+    new Request(`http://127.0.0.1/${path}/${id}`, {
+      body: JSON.stringify({ id: 1, jsonrpc: "2.0", ...rpc }),
+      headers: {
+        accept: "application/json, text/event-stream",
+        authorization: `Bearer ${agentToolConnectionOf(id).key}`,
+        "content-type": "application/json",
+      },
+      method: "POST",
+    })
+  );
+  return await res.text();
+}
+
+/** The result of an MCP response's `data:` line. */
+const resultOf = (text: string) =>
+  JSON.parse(
+    text
+      .split("\n")
+      .find((l) => l.startsWith("data:"))
+      ?.slice(5) ?? "{}"
+  ).result;
+
+/** On desk `t`, agent `id` calls door tool `name` with `args`; the call's response text. */
+export const callDoorOf = (
+  t: ReturnType<typeof setup>,
+  id: string,
+  name: string,
+  args: unknown
+) =>
+  doorRpcOf(t.desk, "mcp", id, {
+    method: "tools/call",
+    params: { arguments: args, name },
+  });
+
+/** What agent `id`'s `fetch(ref)` answers on the reads beside its door (`/reads/<agt_…>`). */
+export const fetchAtReadsOf = async (
+  desk: AgentService,
+  id: string,
+  ref: string
+) =>
+  resultOf(
+    await doorRpcOf(desk, "reads", id, {
+      method: "tools/call",
+      params: { arguments: { id: ref }, name: "fetch" },
+    })
+  ).content[0].text as string;
+
+/** What agent `id`'s door lists (`tools/list`): the tools of its role, each as a client reads it. */
+export const doorToolsOf = async (desk: AgentService, id: string) =>
+  resultOf(await doorRpcOf(desk, "mcp", id, { method: "tools/list" }))
+    .tools as {
+    annotations: { readOnlyHint: boolean };
+    description: string;
+    name: string;
+  }[];
+
+/** A reply as the phone gets it: its Markdown, no acts or refs unless given. */
+export const reply = (text: string, more: Record<string, unknown> = {}) => ({
+  acts: [],
+  entry: expect.any(Number),
+  kind: "reply" as const,
+  refs: [],
+  text,
+  ...more,
+});
