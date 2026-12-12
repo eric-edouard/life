@@ -101,13 +101,12 @@ for (const { slug, spec, side, specText, notesText } of catalogs) {
     }
     requireMap(sources.length, `${id} has no source`);
     const methods =
-      note.match(/^iOS examples: (?<names>.+)$/mu)?.[1].match(/test\w+/gu) ??
-      [];
+      /^iOS examples: (?<names>.+)$/mu.exec(note)?.[1].match(/test\w+/gu) ?? [];
     requireMap(cases.length, id);
     for (const path of [...sources, ...tests]) {
       files.add(path);
     }
-    const history = note.match(/^Historical run: .+$/mu)?.[0];
+    const history = /^Historical run: .+$/mu.exec(note)?.[0];
     rows.push([
       Number(id.slice("LIFE-J".length)),
       capability,
