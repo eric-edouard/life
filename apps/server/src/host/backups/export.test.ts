@@ -10,7 +10,7 @@ import {
   symlinkSync,
   writeFileSync,
 } from "node:fs";
-import { writeFile } from "node:fs/promises";
+import { mkdtemp, readFile, writeFile } from "node:fs/promises";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { basename, dirname, join, relative } from "node:path";
@@ -287,18 +287,32 @@ test("an export whose state is its data folder is refused before anything is sta
   expect(stateInDataOf("/test/life", "/test/state")).toBeNull();
 });
 
+const spillPages = `begin immediate;
+  update t set value = randomblob(500)`;
 const copiedChanges = async (db: Database): Promise<number | undefined> => {
   const fs = await import("node:fs");
   const copy = fs.cpSync;
   const spy = spyOn(fs, "cpSync").mockImplementation((from, to, options) => {
-    copy(from, to, options);
-    if (from === LIFE_STATE_DIR) {
-      db.run("rollback");
+    const filter = options?.filter;
+    if (from !== LIFE_STATE_DIR || !filter) {
+      copy(from, to, options);
+      return;
     }
+    copy(from, to, {
+      ...options,
+      filter: (file, dest) => {
+        const keep = filter(file, dest);
+        if (keep && file === db.filename && !db.inTransaction) {
+          db.exec(spillPages);
+        }
+        return keep;
+      },
+    });
+    db.run("rollback");
   });
   try {
-    const dir = join(mkdtempSync(join(tmpdir(), "life-export-")), "out");
-    await stage(dir, mkdtempSync(join(tmpdir(), "life-archive-")));
+    const dir = join(await mkdtemp(join(tmpdir(), "life-export-")), "out");
+    await stage(dir, await mkdtemp(join(tmpdir(), "life-archive-")));
     using restored = new Database(join(dir, "state/projects/rollback/store"), {
       readonly: true,
     });
@@ -312,19 +326,29 @@ const copiedChanges = async (db: Database): Promise<number | undefined> => {
   }
 };
 
+const rollbackFixture = (project: string): Database => {
+  mkdirSync(project, { recursive: true });
+  const db = new Database(join(project, "store"));
+  db.exec(`pragma journal_mode=delete; pragma cache_size=5; pragma cache_spill=on;
+    create table t (value blob);
+    with recursive n(x) as (values(1) union all select x+1 from n where x<5000)
+      insert into t select zeroblob(500) from n;`);
+  return db;
+};
+
 describe("project snapshots", () => {
   it("restore-project-exclusive: rollback after the state copy never publishes uncommitted pages", async () => {
     const project = join(PROJECT_WORK_FOLDERS, "rollback");
-    mkdirSync(project, { recursive: true });
-    using db = new Database(join(project, "store"));
-    db.exec(`pragma journal_mode=delete; pragma cache_size=5; pragma cache_spill=on;
-    create table t (value blob);
-    with recursive n(x) as (values(1) union all select x+1 from n where x<5000)
-      insert into t select zeroblob(500) from n;
-    begin immediate; update t set value=randomblob(500)`);
+    using db = rollbackFixture(project);
     try {
       expect(await copiedChanges(db)).toBe(0);
-      expect(db.inTransaction).toBe(false);
+      db.exec(spillPages);
+      expect(await copiedChanges(db)).toBe(0);
+      db.exec("begin immediate; update t set value = x'01' where rowid = 1");
+      expect((await readFile(`${db.filename}-journal`)).readBigUInt64BE()).toBe(
+        0n
+      );
+      expect(await copiedChanges(db)).toBe(0);
     } finally {
       rmSync(project, { recursive: true, force: true });
     }

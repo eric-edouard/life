@@ -86,10 +86,10 @@ const DB_SIDE_FILES = ["-wal", "-shm", "-journal"];
 const WAL_MAGIC: readonly number[] = [0x37_7f_06_82, 0x37_7f_06_83];
 const JOURNAL_MAGIC = 0xd9_d5_05_f9_20_a1_63_d7n;
 const HEADER_SIZE = 16;
-const readHeader = (file: string): Buffer => {
+const readHeader = (file: string, size = HEADER_SIZE): Buffer => {
   const fd = openSync(file, "r");
   try {
-    const head = Buffer.alloc(HEADER_SIZE);
+    const head = Buffer.alloc(size);
     readSync(fd, head, 0, head.length, 0);
     return head;
   } finally {
@@ -97,27 +97,67 @@ const readHeader = (file: string): Buffer => {
   }
 };
 const isProjectJournal = (file: string): boolean => {
-  if (!lstatSync(file, { throwIfNoEntry: false })?.isFile()) {
+  const stat = lstatSync(file, { throwIfNoEntry: false });
+  if (!stat?.isFile()) {
     return false;
   }
-  const head = readHeader(file);
-  // A rollback journal's magic is zero until the first sync.
-  return file.endsWith("-wal")
-    ? WAL_MAGIC.includes(head.readUInt32BE())
-    : head.readBigUInt64BE() === JOURNAL_MAGIC || head.readBigUInt64BE() === 0n;
+  accessSync(file, constants.R_OK);
+  if (file.endsWith("-wal")) {
+    return (
+      stat.size >= WAL_HEADER &&
+      WAL_MAGIC.includes(readHeader(file).readUInt32BE())
+    );
+  }
+  return isRollbackJournal(file, stat.size);
 };
 
-// A rollback or checkpoint can remove the journal between the raw copy and the snapshot.
-const observeStore = (base: string, stores: Set<string>): void => {
+const WAL_HEADER = 32;
+const JOURNAL_HEADER = 28;
+const SECTOR_OFFSET = 20;
+const PAGE_OFFSET = 24;
+const MIN_BLOCK = 512;
+const MAX_BLOCK = 65_536;
+const isRollbackJournal = (file: string, size: number): boolean => {
+  if (size < JOURNAL_HEADER) {
+    return size === 0;
+  }
+  const head = readHeader(file, JOURNAL_HEADER);
+  const magic = head.readBigUInt64BE();
+  // Before sync SQLite zeros the magic but writes sector and page sizes.
+  return (
+    (magic === JOURNAL_MAGIC || magic === 0n) &&
+    isBlockSize(head.readUInt32BE(SECTOR_OFFSET)) &&
+    isBlockSize(head.readUInt32BE(PAGE_OFFSET))
+  );
+};
+
+const isBlockSize = (size: number): boolean =>
+  size >= MIN_BLOCK && size <= MAX_BLOCK && Number.isInteger(Math.log2(size));
+
+// A transaction can start and roll back entirely during cpSync. Only an
+// unchanged upload with no journal observations can keep its raw bytes.
+const LIVE_STORE = "live";
+type ProjectStores = Map<string, string>;
+const readFileStamp = (path: string): string => {
+  const f = lstatSync(path, { bigint: true });
+  if (!f.isFile()) {
+    throw new Error("Project store replaced during backup");
+  }
+  return [f.dev, f.ino, f.size, f.mtimeNs, f.ctimeNs].join("/");
+};
+
+const observeStore = (base: string, stores: ProjectStores): void => {
   if (isProjectJournal(`${base}-wal`) || isProjectJournal(`${base}-journal`)) {
-    stores.add(base);
+    stores.set(base, LIVE_STORE);
+  } else if (!stores.has(base)) {
+    stores.set(base, readFileStamp(base));
   }
 };
 
 const isDbSideFile = (
   from: string,
   isProject: boolean,
-  stores: Set<string>
+  stores: ProjectStores
 ): boolean =>
   DB_SIDE_FILES.some((e) => {
     if (!from.endsWith(e)) {
@@ -132,7 +172,7 @@ const isDbSideFile = (
       isDb(base) &&
       isProjectJournal(e === "-shm" ? `${base}-wal` : from)
     ) {
-      stores.add(base);
+      stores.set(base, LIVE_STORE);
       return true;
     }
     return !isProject;
@@ -145,7 +185,7 @@ const isDb = (file: string): boolean =>
 /** Whether the state file `p` (inside Life's state) is in a one-off project's work folder. */
 export const isInProject = (p: string) => p.startsWith(`${PROJECTS_IN_STATE}/`);
 
-const isReadable = (from: string) => {
+const isReadable = (from: string): boolean => {
   try {
     accessSync(from, constants.R_OK);
     return true;
@@ -157,7 +197,7 @@ const isReadable = (from: string) => {
 const stageFile = (
   from: string,
   isProject: boolean,
-  stores: Set<string>
+  stores: ProjectStores
 ): "skip" | "copy" => {
   if (
     isDbSideFile(from, isProject, stores) ||
@@ -177,7 +217,7 @@ const stageFile = (
  * a link or a file gone meanwhile skipped (a link could carry a secret file out), anything else (a socket, a pipe, an
  * unreadable file, which would stop the whole backup) left out and named (`name`).
  */
-function readStaging(p: string, from: string, stores: Set<string>) {
+function readStaging(p: string, from: string, stores: ProjectStores) {
   const isProject = isInProject(p);
   if (
     isKeptOut(p) ||
@@ -323,7 +363,7 @@ export function stateInDataOf(data: string, state: string) {
 interface ProjectCopies {
   omitted: string[];
   rows: Map<string, ReturnType<typeof rowsIn>>;
-  stores: Set<string>;
+  stores: ProjectStores;
 }
 
 const snapshotProject = (from: string, staged: string): void => {
@@ -341,8 +381,12 @@ const stageProjectStore = (
 ): void => {
   const path = `state/${pathIn(LIFE_STATE_DIR, from)}`;
   try {
+    const before = copies.stores.get(from);
     observeStore(from, copies.stores);
-    if (!copies.stores.has(from)) {
+    if (
+      before === readFileStamp(from) &&
+      copies.stores.get(from) !== LIVE_STORE
+    ) {
       return;
     }
     snapshotProject(from, staged);
@@ -372,7 +416,7 @@ function stageStores(dir: string, copies: ProjectCopies): void {
 
 const stageState = (dir: string): ProjectCopies => {
   const copies: ProjectCopies = {
-    stores: new Set(),
+    stores: new Map(),
     omitted: [],
     rows: new Map(),
   };

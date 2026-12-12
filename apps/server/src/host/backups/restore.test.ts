@@ -283,6 +283,13 @@ test("restore-project-exclusive: project files survive races and SQLite attachme
   db.close();
   const original = await readFile(source);
   await writeFile(`${source}-journal`, "metadata");
+  const magicBytes = 8;
+  const binary = Buffer.concat([
+    Buffer.alloc(magicBytes),
+    Buffer.from("metadata"),
+  ]);
+  await writeFile(join(project, "binary"), original);
+  await writeFile(join(project, "binary-journal"), binary);
   await writeFile(join(project, "standalone.sqlite"), original);
   await writeFile(join(project, "PLAN.md"), "plan");
   const dir = await exported();
@@ -310,6 +317,10 @@ test("restore-project-exclusive: project files survive races and SQLite attachme
   await writeFile(join(dirname(at), "PLAN.md"), "plan");
   await restore(dir, to);
   expect(await readFile(at)).toStrictEqual(original);
+  expect(await readFile(join(dirname(at), "binary"))).toStrictEqual(original);
+  expect(await readFile(join(dirname(at), "binary-journal"))).toStrictEqual(
+    binary
+  );
   expect(await readFile(join(dirname(at), "standalone.sqlite"))).toStrictEqual(
     original
   );
