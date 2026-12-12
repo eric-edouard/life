@@ -1,4 +1,4 @@
-import { expect, test } from "bun:test";
+import { describe, expect, it, test } from "bun:test";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -8,6 +8,7 @@ import { checkPrForMerge } from "../doors/merge-pr";
 import {
   fixture,
   HEAD,
+  isDoorMerge,
   makeCommandHarness,
   verdict,
 } from "./door-hardening-fixture.test";
@@ -334,4 +335,30 @@ test("door-fetch-keeps-base: the doors' base fetch keeps and updates origin/<bas
     rmSync(dir, { force: true, recursive: true });
     remote.cleanup();
   }
+});
+
+const MERGE_TIMEOUT_MS = 30_000;
+
+describe("post-merge lost-response CLI reconciliation", (): void => {
+  it(
+    "reconciles a lost response without blind retries even after main advances",
+    async (): Promise<void> => {
+      const f = commandFixture();
+      try {
+        Object.assign(f.config, {
+          advanceMainAfterMerge: true,
+          mergeExit: 1,
+          mergeLanded: true,
+          mergeStderr: "HTTP 429 Too Many Requests",
+        });
+        const result = await f.run("merge-pr.ts", ["7"]);
+        expect(result.exitCode).toBe(0);
+        expect(result.stdout).toContain("Verified remote squash");
+        expect(f.calls().filter(isDoorMerge)).toHaveLength(1);
+      } finally {
+        f.cleanup();
+      }
+    },
+    MERGE_TIMEOUT_MS
+  );
 });

@@ -70,17 +70,54 @@ export function makeCommandHarness() {
   writeFileSync(
     commandPreload,
     `
-import { appendFileSync, readFileSync } from "node:fs";
+import { appendFileSync, existsSync, readFileSync, writeFileSync } from "node:fs";
 const spawn = Bun.spawnSync.bind(Bun);
+const gitIn = (cwd, gitArgs) => {
+  const res = spawn(["git", ...gitArgs], { cwd, stderr: "pipe", stdout: "pipe" });
+  if (res.exitCode !== 0) throw new Error(res.stderr.toString());
+  return res.stdout.toString().trim();
+};
+const fieldVal = (args, key) => {
+  const prefix = key + "=";
+  for (let i = 1; i < args.length; i += 1) {
+    if (args[i - 1] === "-f" && args[i].startsWith(prefix)) return args[i].slice(prefix.length);
+  }
+  return "";
+};
 Bun.spawnSync = (cmd, options) => {
   const directory = process.env.LIFE_DOOR_TEST_DIR;
   appendFileSync(directory + "/calls.jsonl", JSON.stringify(cmd) + "\\n");
   if (cmd[0] !== "gh") return spawn(cmd, { ...options, cwd: options?.cwd ?? directory });
   const args = cmd.slice(1);
   const c = JSON.parse(readFileSync(directory + "/config.json", "utf8"));
-  let output = "", exitCode = 0;
+  let output = "", stderr = "", exitCode = 0;
   if (args[0] === "pr" && args[1] === "view") output = JSON.stringify(c.pr);
-  else if (args[0] === "api" && args[1] === "-X" && args[2] === "PUT") exitCode = c.mergeExit;
+  else if (args[0] === "api" && args[1] === "-X" && args[2] === "PUT") {
+    exitCode = c.mergeExit;
+    stderr = c.mergeStderr ?? "";
+    const shouldLand = c.mergeExit === 0 || c.mergeLanded === true;
+    if (shouldLand) {
+      const baseRef = c.pr?.baseRefName || "main";
+      const sha = fieldVal(args, "sha");
+      const parent = c.mergeParentOid || gitIn(directory, ["rev-parse", "refs/heads/" + baseRef]);
+      const tree = c.mergeTreeOid || gitIn(directory, ["merge-tree", "--write-tree", parent, sha]);
+      const subject = c.mergeSubject ?? fieldVal(args, "commit_title");
+      const body = c.mergeBody ?? fieldVal(args, "commit_message");
+      const parents = c.mergeSecondParent ? ["-p", parent, "-p", c.mergeSecondParent] : ["-p", parent];
+      const msgFlags = body ? ["-m", subject, "-m", body] : ["-m", subject];
+      const squashSha = gitIn(directory, ["-c", "user.name=Test", "-c", "user.email=test@example.invalid", "-c", "commit.gpgsign=false", "commit-tree", tree, ...parents, ...msgFlags]);
+      if (c.mergeSkipRefUpdate !== true) {
+        let tip = squashSha;
+        if (c.advanceMainAfterMerge === true) {
+          tip = gitIn(directory, ["-c", "user.name=Test", "-c", "user.email=test@example.invalid", "-c", "commit.gpgsign=false", "commit-tree", tree, "-p", squashSha, "-m", "later commit"]);
+        }
+        gitIn(directory, ["update-ref", "refs/heads/" + baseRef, tip]);
+      }
+      writeFileSync(directory + "/pr-state.json", JSON.stringify({ merge_commit_sha: squashSha, merged: true, state: "closed" }));
+      if (c.mergeExit === 0) output = c.mergeStdout ?? JSON.stringify({ merged: true, message: "Pull Request successfully merged", sha: squashSha });
+      else output = c.mergeStdout ?? "";
+    } else output = c.mergeStdout ?? "";
+  }
   else if (args[0] === "repo") output = "example/repo";
   else if (args[0] === "issue" && args[1] === "view") output = JSON.stringify(c.issue);
   else if (args[0] === "issue" && args[1] === "close") output = "done";
@@ -88,14 +125,24 @@ Bun.spawnSync = (cmd, options) => {
   else if (args[0] === "api" && args.some(a => a.endsWith("/files"))) output = c.files.join("\\n");
   else if (args[0] === "api" && c.evidence[args[1]]) output = JSON.stringify(c.evidence[args[1]]);
   else if (args[0] === "api" && args.some(a => a.includes("/issues/"))) output = JSON.stringify(c.issue);
-  else if (args[0] === "api" && args.some(a => a.includes("/pulls/")) && args.includes(".merged")) output = "false";
+  else if (args[0] === "api" && /\\/pulls\\/\\d+$/.test(args[1] ?? "")) {
+    if (c.prGetExit) { exitCode = c.prGetExit; stderr = c.prGetStderr ?? "HTTP 500"; }
+    else {
+      const stateFile = directory + "/pr-state.json";
+      const rawState = existsSync(stateFile) ? readFileSync(stateFile, "utf8").trim() : "";
+      const state = rawState ? JSON.parse(rawState) : (c.prState ?? { merge_commit_sha: null, merged: false, state: "open" });
+      output = args.includes(".merged") ? String(Boolean(state.merged)) : JSON.stringify(state);
+    }
+  }
   // An unknown call exits 97, never 1, so it can never pass for a door's expected refusal.
   else return { exitCode: 97, stdout: Buffer.alloc(0), stderr: Buffer.from("unhandled gh: " + args.join(" ")) };
-  return { exitCode, stdout: Buffer.from(output), stderr: Buffer.alloc(0) };
+  return { exitCode, stdout: Buffer.from(output), stderr: Buffer.from(stderr) };
 };
 `
   );
-  let commandRepo: (ReturnType<typeof fixture> & { head: string }) | undefined;
+  let commandRepo:
+    | (ReturnType<typeof fixture> & { base: string; head: string })
+    | undefined;
   afterAll(() => {
     commandRepo?.cleanup();
     rmSync(commandCache, { force: true, recursive: true });
@@ -106,20 +153,49 @@ Bun.spawnSync = (cmd, options) => {
       const repo = fixture();
       repo.write("scripts/gates/retiring.json", "[]");
       repo.write("apps/a.ts", "base\n");
-      repo.commit();
+      const base = repo.commit();
       repo.git("checkout", "-qb", "topic");
       repo.write("apps/a.ts", "head\n");
-      commandRepo = { ...repo, head: repo.commit() };
+      commandRepo = { ...repo, base, head: repo.commit() };
       repo.git("remote", "add", "origin", repo.dir);
       recordPassed(repo.dir, repo.git("rev-parse", "HEAD^{tree}"), true);
     }
     const f = commandRepo;
-    const { head } = f;
+    const { base, head } = f;
     f.git("checkout", "-f", "main");
+    f.git("reset", "--hard", base);
     f.git("branch", "-f", "topic", head);
     f.git("update-ref", "refs/pull/7/head", head);
+    f.write("pr-state.json", "");
     f.write("calls.jsonl", "");
-    const config = {
+    const config: {
+      advanceMainAfterMerge?: boolean;
+      baseOid: string;
+      evidence: Record<string, unknown>;
+      files: string[];
+      issue: { body: string; stateReason: string; url: string };
+      mergeBody?: string;
+      mergeExit: number;
+      mergeLanded?: boolean;
+      mergeParentOid?: string;
+      mergeSecondParent?: string;
+      mergeSkipRefUpdate?: boolean;
+      mergeStderr?: string;
+      mergeStdout?: string;
+      mergeSubject?: string;
+      mergeTreeOid?: string;
+      pr: {
+        baseRefName: string;
+        body: string;
+        headRefOid: string;
+        number: number;
+        title: string;
+        url: string;
+      };
+      prGetExit?: number;
+      prGetStderr?: string;
+      prState?: Record<string, unknown>;
+    } = {
       baseOid: f.git("rev-parse", "main"),
       evidence: {
         "repos/example/repo/issues/7001": {
@@ -127,7 +203,7 @@ Bun.spawnSync = (cmd, options) => {
           state: "closed",
           state_reason: "completed",
         },
-      } as Record<string, unknown>,
+      },
       files: ["apps/a.ts"],
       issue: {
         body: "- [x] finished #7001",
@@ -184,7 +260,11 @@ Bun.spawnSync = (cmd, options) => {
     return {
       ...f,
       calls,
-      cleanup: () => f.git("checkout", "-f", "main"),
+      cleanup: () => {
+        f.git("checkout", "-f", "main");
+        f.git("reset", "--hard", base);
+        f.write("pr-state.json", "");
+      },
       config,
       head,
       run,

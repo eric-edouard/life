@@ -71,8 +71,13 @@ const DEFERRAL_HEADING = new RegExp(
   "i"
 );
 
+interface TextLine {
+  line: number;
+  text: string;
+}
+
 const checkIssueRefs = (
-  { line, text }: { line: number; text: string },
+  { line, text }: TextLine,
   parents: Set<string>,
   isOpenIssue: (id: string) => boolean,
   allowParent = false,
@@ -104,17 +109,15 @@ const checkIssueRefs = (
 
 const checkVerdict = (
   hasVerdict: boolean,
-  verdict: { line: number; text: string }[],
-  lines: { line: number; text: string }[],
+  verdict: TextLine[],
+  lines: TextLine[],
   parents: Set<string>,
   input: PrMergeInput
 ): string[] => {
   if (!hasVerdict) {
     return ["missing ## Debt verdict section in PR body"];
   }
-  const section = verdict
-    .map((l: { line: number; text: string }): string => l.text)
-    .join("\n");
+  const section = verdict.map((l: TextLine): string => l.text).join("\n");
   const errors = VERDICT_FIELDS.filter(
     ([re]: [RegExp, string]): boolean => !re.test(section)
   ).map(
@@ -147,7 +150,7 @@ const checkVerdict = (
       "non-empty Fix now requires a substantive `Fixes after review:` answer"
     );
   }
-  const tracked = verdict.filter((l: { line: number; text: string }): boolean =>
+  const tracked = verdict.filter((l: TextLine): boolean =>
     TRACKED.test(l.text)
   );
   if (needsTracked && tracked.length === 0) {
@@ -189,7 +192,7 @@ const checkClosingRefs = (refs: Set<string>, input: PrMergeInput): string[] =>
   });
 
 const checkDeferrals = (
-  lines: { line: number; text: string }[],
+  lines: TextLine[],
   parents: Set<string>,
   input: PrMergeInput
 ): string[] => {
@@ -229,9 +232,7 @@ const checkDeferrals = (
 export const checkPrForMerge = (input: PrMergeInput): string[] => {
   const lines = unfencedLines(input.body);
   const flat = lines
-    .map((l: { line: number; text: string }): string =>
-      l.text.replace(INLINE_CODE, "")
-    )
+    .map((l: TextLine): string => l.text.replace(INLINE_CODE, ""))
     .join("\n");
   const closingRefs = new Set([
     ...[...`${input.title ?? ""}\n${flat}`.matchAll(CLOSING_REF)].map(
@@ -256,28 +257,35 @@ export const checkPrForMerge = (input: PrMergeInput): string[] => {
   return errors;
 };
 
-const parseIssueJson = (
-  raw: string
-): { body: string | null; isOpen: boolean } => {
+const parseJson = (raw: string): Record<string, unknown> | undefined => {
   try {
-    const d = JSON.parse(raw) as {
-      body?: string | null;
-      html_url?: string;
-      pull_request?: unknown;
-      state?: string;
-      url?: string;
-    };
-    const isPr =
-      Boolean(d.pull_request) ||
-      (typeof d.url === "string" && d.url.includes("/pull/")) ||
-      (typeof d.html_url === "string" && d.html_url.includes("/pull/"));
-    return {
-      body: d.body ?? null,
-      isOpen: d.state?.toLowerCase() === "open" && !isPr,
-    };
+    const v: unknown = JSON.parse(raw);
+    return v instanceof Object && !Array.isArray(v)
+      ? Object.fromEntries(Object.entries(v))
+      : undefined;
   } catch {
+    return undefined;
+  }
+};
+
+interface IssueEntry {
+  body: string | null;
+  isOpen: boolean;
+}
+
+const parseIssueJson = (raw: string): IssueEntry => {
+  const d = parseJson(raw);
+  if (d === undefined) {
     return { body: null, isOpen: false };
   }
+  const hasPull = (v: unknown): boolean =>
+    typeof v === "string" && v.includes("/pull/");
+  const isPr = Boolean(d.pull_request) || hasPull(d.url) || hasPull(d.html_url);
+  const state = typeof d.state === "string" ? d.state.toLowerCase() : "";
+  return {
+    body: typeof d.body === "string" ? d.body : null,
+    isOpen: state === "open" && !isPr,
+  };
 };
 
 export const isOpenIssueJson = (raw: string): boolean =>
@@ -285,11 +293,9 @@ export const isOpenIssueJson = (raw: string): boolean =>
 
 const gh = (...args: string[]): string => runGhOrExit(args);
 
-const issueReaderOf = (
-  repository: string
-): ((id: string) => { body: string | null; isOpen: boolean }) => {
-  const cache = new Map<string, { body: string | null; isOpen: boolean }>();
-  return (id: string): { body: string | null; isOpen: boolean } => {
+const issueReaderOf = (repository: string): ((id: string) => IssueEntry) => {
+  const cache = new Map<string, IssueEntry>();
+  return (id: string): IssueEntry => {
     const hit = cache.get(id);
     if (hit) {
       return hit;
@@ -384,48 +390,231 @@ const readHeadProblems = (
   return problems;
 };
 
-/**
- * Squash-merges over REST on the checked head, the message carrying the door's trailer (`merge-trace.ts`): a squash
- * without it came in some other way. `tree` is the head's passed tree, or null when no landing check applies.
- */
-const mergePullRequest = (
-  repository: string,
-  data: { headRefOid: string; number: number; title?: string },
-  tree: string | null
-): never => {
-  const merge = execGhWithRetry([
+const FULL_SHA = /^[0-9a-f]{40}$/u;
+const WHITESPACE = /\s+/u;
+const TRAILER_LINE = /^Merged-through-door:[^\r\n]*/gmu;
+const SHORT_SHA_LEN = 12;
+const SQUASH_FMT = `--format=${["%H", "%T", "%P", "%s", "%b"].join("%x00")}`;
+const isFullSha = (v: unknown): v is string =>
+  typeof v === "string" && FULL_SHA.test(v.toLowerCase());
+const shortSha = (sha: string): string => sha.slice(0, SHORT_SHA_LEN);
+const doorTrailerOf = (head: string, tree?: string): string =>
+  doorMergeMessageOf(head.toLowerCase(), tree?.toLowerCase() ?? null);
+type ExecFn = (a: string[]) => { code: number; stderr: string; stdout: string };
+const runGhOnce: ExecFn = (a: string[]) => execSyncResult(["gh", ...a]);
+const runGhRead: ExecFn = (a: string[]) => execGhWithRetry(a);
+interface RetiringRow {
+  args: string[];
+  issue: number;
+  max: number;
+}
+export interface MergeTarget {
+  admittedBaseOid: string;
+  baseRefName: string;
+  cwd?: string;
+  expectedTree?: string;
+  headRefOid: string;
+  label: string;
+  number: number;
+  passedTree?: string;
+  repository: string;
+  title?: string;
+}
+export interface MergePullRequestDeps {
+  execMerge?: ExecFn;
+  execReadPr?: ExecFn;
+  verifySquash?: (target: MergeTarget, squashSha: string) => string[];
+}
+export interface MergePullRequestOutcome {
+  exitCode: number;
+  isReconciled: boolean;
+  squashSha?: string;
+  stderr: string;
+  stdout: string;
+}
+
+const failMerge = (
+  t: MergeTarget,
+  m: ReturnType<ExecFn>,
+  detail: string | string[],
+  opts: { exitCode?: number; isReconciled: boolean; squashSha?: string }
+): MergePullRequestOutcome => {
+  const tree = t.passedTree ?? t.expectedTree;
+  const note =
+    tree === undefined
+      ? ""
+      : ` (${t.passedTree === undefined ? "merged" : "tested"} tree ${shortSha(tree)})`;
+  const stop = `Stop publication. Do not blindly retry tools/merge-pr.sh.\nReconcile ${t.label} against origin/${t.baseRefName}: check live PR state, squash SHA, first parent (expected ${shortSha(t.admittedBaseOid)}), tree${note}, and door trailer.`;
+  const { isReconciled, squashSha } = opts;
+  const head = `Post-merge verification failed for ${t.label} (squash ${shortSha(squashSha ?? "")}):`;
+  const body = Array.isArray(detail)
+    ? [head, ...detail.map((e: string): string => `  - ${e}`)].join("\n")
+    : detail;
+  const stderr = `${[m.stderr.trim(), m.code === 0 ? "" : m.stdout.trim(), body, stop].filter(Boolean).join("\n")}\n`;
+  const failOut = opts.exitCode ?? (m.code === 0 ? 1 : m.code);
+  return { exitCode: failOut, isReconciled, squashSha, stderr, stdout: "" };
+};
+
+const checkSquashParent = (base: string, s: string, raw: string): string[] => {
+  const ps = raw.toLowerCase().trim().split(WHITESPACE).filter(Boolean);
+  const want = base.toLowerCase();
+  const [first = ""] = ps;
+  if (ps.length !== 1) {
+    const listed = ps.length > 0 ? ps.map(shortSha).join(", ") : "none";
+    return [
+      `squash ${s} has ${ps.length} parents (${listed}); expected single first parent ${shortSha(want)}`,
+    ];
+  }
+  return first === want
+    ? []
+    : [
+        `squash ${s} first parent ${shortSha(first)} != admitted base ${shortSha(want)}`,
+      ];
+};
+
+const checkSquashCommit = (
+  t: MergeTarget,
+  cwd: string,
+  squash: string
+): string[] | undefined => {
+  const r = runGitProc(cwd, ["show", "-s", SQUASH_FMT, `${squash}^{commit}`]);
+  if (r.exitCode !== 0) {
+    return undefined;
+  }
+  const [c = "", tr = "", p = "", subj = "", ...rest] = r.stdout
+    .toString()
+    .split("\0");
+  const s = shortSha(squash);
+  const wantTree = (t.passedTree ?? t.expectedTree)?.toLowerCase();
+  const got = [...rest.join("\0").matchAll(TRAILER_LINE)].map(
+    (x: RegExpExecArray): string => x[0].trimEnd()
+  );
+  const want = doorTrailerOf(t.headRefOid, t.passedTree);
+  return [
+    ...(c.trim().toLowerCase() === squash
+      ? []
+      : [`inspected commit ${shortSha(c.trim())} != reported squash ${s}`]),
+    ...checkSquashParent(t.admittedBaseOid, s, p),
+    ...(wantTree !== undefined && tr.trim().toLowerCase() !== wantTree
+      ? [
+          `squash ${s} tree ${shortSha(tr.trim())} != ${t.passedTree === undefined ? "expected merged tree" : "tested tree"} ${shortSha(wantTree)}`,
+        ]
+      : []),
+    ...(subj.trim().endsWith(`(#${t.number})`)
+      ? []
+      : [`squash ${s} subject "${subj.trim()}" lacks (#${t.number})`]),
+    ...(got.length === 1 && got[0] === want
+      ? []
+      : [
+          `squash ${s} trace trailer mismatch: expected "${want}", found ${got.length === 0 ? "none" : JSON.stringify(got.join("; "))}`,
+        ]),
+  ];
+};
+
+const fetchRemoteBase = (
+  cwd: string,
+  baseRef: string
+): string | [string, string] => {
+  const f = runGitProc(cwd, baseFetchOf(baseRef).slice(1));
+  if (f.exitCode !== 0) {
+    const err = f.stderr.toString().trim();
+    return `failed to fetch origin/${baseRef} after merge: ${err.length > 0 ? err : String(f.exitCode)}`;
+  }
+  const ref = `refs/remotes/origin/${baseRef}`;
+  const p = runGitProc(cwd, ["rev-parse", "--verify", "--quiet", ref]);
+  const oid = p.exitCode === 0 ? p.stdout.toString().trim().toLowerCase() : "";
+  return isFullSha(oid) ? [ref, oid] : `could not resolve ${ref} after merge`;
+};
+
+/** Fetches `origin/<baseRefName>` and verifies remote squash reachability, first parent, tree, subject and trace. */
+export const verifyRemoteSquash = (t: MergeTarget, sha: string): string[] => {
+  if (!isFullSha(sha)) {
+    return [`remote squash SHA "${sha}" is not a 40-hex SHA`];
+  }
+  const base = fetchRemoteBase(t.cwd ?? ".", t.baseRefName);
+  if (typeof base === "string") {
+    return [base];
+  }
+  const [ref, remoteBase] = base;
+  const squash = sha.toLowerCase();
+  const reach = isBaseInHead(squash, ref, t.cwd ?? ".")
+    ? []
+    : [
+        `squash ${shortSha(squash)} is not reachable from origin/${t.baseRefName} (${shortSha(remoteBase)})`,
+      ];
+  const got = checkSquashCommit(t, t.cwd ?? ".", squash);
+  return got === undefined
+    ? reach.concat(
+        reach.length > 0
+          ? []
+          : [`could not inspect remote squash ${shortSha(squash)}`]
+      )
+    : [...reach, ...got];
+};
+
+const resolveMergeSquash = (
+  t: MergeTarget,
+  m: ReturnType<ExecFn>,
+  deps: MergePullRequestDeps
+): [boolean, string] | string => {
+  const put = m.code === 0 ? parseJson(m.stdout) : undefined;
+  if (m.code === 0 && put?.merged === true && isFullSha(put.sha)) {
+    return [false, put.sha];
+  }
+  const pr = (deps.execReadPr ?? runGhRead)([
+    "api",
+    `repos/${t.repository}/pulls/${t.number}`,
+  ]);
+  const obj = pr.code === 0 ? parseJson(pr.stdout) : undefined;
+  if (typeof obj?.merged !== "boolean") {
+    return `Unresolved post-merge state for ${t.label}: merge exit ${m.code} and PR state unreadable (${pr.stderr.trim().length > 0 ? pr.stderr.trim() : String(pr.code)}).`;
+  }
+  if (!obj.merged) {
+    return `Merge of ${t.label} did not land (PR state: ${typeof obj.state === "string" ? obj.state : "unknown"}, merged: false).`;
+  }
+  return isFullSha(obj.merge_commit_sha)
+    ? [true, obj.merge_commit_sha]
+    : `Post-merge verification failed for ${t.label}: PR reports merged=true without valid merge_commit_sha.`;
+};
+
+/** Single-shot REST squash merge (never blindly retried) with remote squash verification on normal and lost-response paths. */
+export const mergeAndVerifyPullRequest = (
+  t: MergeTarget,
+  deps: MergePullRequestDeps = {}
+): MergePullRequestOutcome => {
+  const m = (deps.execMerge ?? runGhOnce)([
     "api",
     "-X",
     "PUT",
-    `repos/${repository}/pulls/${data.number}/merge`,
-    "-f",
-    "merge_method=squash",
-    "-f",
-    `sha=${data.headRefOid}`,
-    "-f",
-    `commit_title=${data.title ?? ""} (#${data.number})`,
-    "-f",
-    `commit_message=${doorMergeMessageOf(data.headRefOid, tree)}`,
+    `repos/${t.repository}/pulls/${t.number}/merge`,
+    ...[
+      "merge_method=squash",
+      `sha=${t.headRefOid}`,
+      `commit_title=${t.title ?? ""} (#${t.number})`,
+      `commit_message=${doorTrailerOf(t.headRefOid, t.passedTree)}`,
+    ].flatMap((x: string): string[] => ["-f", x]),
   ]);
-  if (merge.code !== 0) {
-    // A retry after a lost response can return 405 / already merged: confirm merged state before failing.
-    const state = execGhWithRetry([
-      "api",
-      `repos/${repository}/pulls/${data.number}`,
-      "--jq",
-      ".merged",
-    ]);
-    if (state.code === 0 && state.stdout.trim() === "true") {
-      process.exit(0);
-    }
+  const res = resolveMergeSquash(t, m, deps);
+  if (typeof res === "string") {
+    return failMerge(t, m, res, { isReconciled: true });
   }
-  if (merge.stdout) {
-    process.stdout.write(merge.stdout);
+  const [isReconciled, squashSha] = res;
+  const errs = (deps.verifySquash ?? verifyRemoteSquash)(t, squashSha);
+  if (errs.length > 0) {
+    return failMerge(t, m, errs, { exitCode: 1, isReconciled, squashSha });
   }
-  if (merge.stderr) {
-    process.stderr.write(merge.stderr);
-  }
-  process.exit(merge.code);
+  const stdout =
+    m.code === 0 && m.stdout.length > 0
+      ? m.stdout
+      : `Verified remote squash ${squashSha} on origin/${t.baseRefName} for ${t.label}\n`;
+  return { exitCode: 0, isReconciled, squashSha, stderr: "", stdout };
+};
+
+const mergePullRequest = (target: MergeTarget): never => {
+  const { exitCode, stderr, stdout } = mergeAndVerifyPullRequest(target);
+  process.stdout.write(stdout);
+  process.stderr.write(stderr);
+  process.exit(exitCode);
 };
 
 const main = (): void => {
@@ -450,15 +639,9 @@ const main = (): void => {
     console.error("--ignore-base is only allowed with --check-only");
     process.exit(2);
   }
-  const data = JSON.parse(
-    gh(
-      "pr",
-      "view",
-      pr,
-      "--json",
-      "baseRefName,body,closingIssuesReferences,headRefOid,number,title,url"
-    )
-  ) as {
+  const prFields =
+    "baseRefName,body,closingIssuesReferences,headRefOid,number,title,url";
+  const data = JSON.parse(gh("pr", "view", pr, "--json", prFields)) as {
     baseRefName?: string;
     body?: string;
     closingIssuesReferences?: { number: number }[];
@@ -480,11 +663,8 @@ const main = (): void => {
   const baseRefName = data.baseRefName || "main";
   runOrExit(baseFetchOf(baseRefName, `refs/pull/${data.number}/head`));
   // FETCH_HEAD has one line per fetch: resolve the base explicitly, never depend on its order.
-  const baseOid = runOrExit([
-    "git",
-    "rev-parse",
-    `origin/${baseRefName}`,
-  ]).trim();
+  const baseRef = `origin/${baseRefName}`;
+  const baseOid = runOrExit(["git", "rev-parse", baseRef]).trim();
   const readIssue = issueReaderOf(repository);
   const { headRefOid } = data;
   const errors: string[] = [];
@@ -494,8 +674,10 @@ const main = (): void => {
     ...readHeadProblems(files, headRefOid, baseOid, baseRefName, ignoreBase)
   );
   let retiringIssues = new Set<number>();
+  let mergedTree: string | undefined;
   try {
     const tree = mergedTreeOf(baseOid, data.headRefOid);
+    mergedTree = tree;
     const readRetiringSide = (ref: string): string => {
       const moved = runGitProc(".", [
         "show",
@@ -509,50 +691,27 @@ const main = (): void => {
     const headRaw = readRetiringSide(tree);
     let normBaseRaw = baseRaw;
     try {
-      const headList = JSON.parse(headRaw) as {
-        issue: number;
-        args: string[];
-        max: number;
-      }[];
-      const baseList = JSON.parse(baseRaw) as {
-        issue: number;
-        args: string[];
-        max: number;
-      }[];
+      const headList = JSON.parse(headRaw) as RetiringRow[];
+      const baseList = JSON.parse(baseRaw) as RetiringRow[];
       const headKeys = new Set(
-        headList.map(
-          (e: { issue: number; args: string[]; max: number }): string =>
-            JSON.stringify([e.issue, e.args])
+        headList.map((e: RetiringRow): string =>
+          JSON.stringify([e.issue, e.args])
         )
       );
       const headByPat = new Map(
-        headList.map(
-          (e: {
-            issue: number;
-            args: string[];
-            max: number;
-          }): [string, { issue: number; args: string[]; max: number }] => [
-            `${e.issue}\0${e.args[0]}`,
-            e,
-          ]
-        )
+        headList.map((e: RetiringRow): [string, RetiringRow] => [
+          `${e.issue}\0${e.args[0]}`,
+          e,
+        ])
       );
       normBaseRaw = JSON.stringify(
-        baseList.map(
-          (e: {
-            issue: number;
-            args: string[];
-            max: number;
-          }): { issue: number; args: string[]; max: number } => {
-            if (headKeys.has(JSON.stringify([e.issue, e.args]))) {
-              return e;
-            }
-            const moved = headByPat.get(`${e.issue}\0${e.args[0]}`);
-            return moved && moved.max === e.max
-              ? { ...e, args: moved.args }
-              : e;
+        baseList.map((e: RetiringRow): RetiringRow => {
+          if (headKeys.has(JSON.stringify([e.issue, e.args]))) {
+            return e;
           }
-        )
+          const moved = headByPat.get(`${e.issue}\0${e.args[0]}`);
+          return moved && moved.max === e.max ? { ...e, args: moved.args } : e;
+        })
       );
     } catch {
       normBaseRaw = baseRaw;
@@ -612,30 +771,30 @@ const main = (): void => {
   if (reportDoorResult("merge", data.url || pr, errors, checkOnly)) {
     return;
   }
-  const currentBase = gh(
-    "api",
-    `repos/${repository}/git/ref/heads/${baseRefName}`,
-    "--jq",
-    ".object.sha"
-  ).trim();
+  const refApi = `repos/${repository}/git/ref/heads/${baseRefName}`;
+  const currentBase = gh("api", refApi, "--jq", ".object.sha").trim();
+  const moved =
+    "base moved after retirement checks; check the new merged tree before merging";
   reportDoorResult(
     "merge",
     data.url || pr,
-    currentBase === baseOid
-      ? []
-      : [
-          "base moved after retirement checks; check the new merged tree before merging",
-        ],
+    currentBase === baseOid ? [] : [moved],
     false
   );
   const passedTree = isNonProductionOnly(files)
-    ? null
+    ? undefined
     : runOrExit(["git", "rev-parse", `${data.headRefOid}^{tree}`]).trim();
-  mergePullRequest(
+  mergePullRequest({
+    admittedBaseOid: baseOid,
+    baseRefName,
+    expectedTree: passedTree ?? mergedTree,
+    headRefOid: data.headRefOid,
+    label: data.url ?? pr,
+    number: data.number,
+    passedTree,
     repository,
-    { headRefOid: data.headRefOid, number: data.number, title: data.title },
-    passedTree
-  );
+    title: data.title,
+  });
 };
 
 if (import.meta.main) {
