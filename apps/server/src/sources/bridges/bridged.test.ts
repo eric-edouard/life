@@ -675,25 +675,27 @@ test("bridged edits that revert (A -> B -> A, ping-pong, delete, empty caption) 
   // Direct idempotency: re-inserting the current latest row adds nothing.
   expect(
     withBridgedArchive("line", archive, (a) =>
-      a.appendVersions(
-        [],
-        [
-          {
-            at: "2027-01-15T08:00:01.000Z",
-            chat: ROOM,
-            chatName: "Ana",
-            deleted: 0,
-            eventId: first,
-            fromMe: 0,
-            id: 1,
-            seenAt: "2027-01-15T08:00:10.000Z",
-            sender: "u1",
-            senderName: "Ana",
-            text: "A",
-            type: "m.text",
-          },
-        ]
-      )
+      a.appendVersions([
+        {
+          files: [],
+          versions: [
+            {
+              at: "2027-01-15T08:00:01.000Z",
+              chat: ROOM,
+              chatName: "Ana",
+              deleted: 0,
+              eventId: first,
+              fromMe: 0,
+              id: 1,
+              seenAt: "2027-01-15T08:00:10.000Z",
+              sender: "u1",
+              senderName: "Ana",
+              text: "A",
+              type: "m.text",
+            },
+          ],
+        },
+      ])
     )
   ).toBe(0);
 });

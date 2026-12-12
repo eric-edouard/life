@@ -1,6 +1,6 @@
-import { readFileSync, statSync } from "node:fs";
 import type { SourceEvent } from "../../records/source";
 import type { Descriptor, Holding, Newest } from "../shared/contract";
+import { readAssistantRecords } from "./assistant-records";
 import type { Copy } from "./assistants-exports";
 import {
   assistantExportDoor,
@@ -90,8 +90,7 @@ export const conversationsOf = (source: Assistant, dir = exportsDir(source)) =>
 
 let lastRead: {
   conversation: Conversation;
-  key: string;
-  mtime: number;
+  latest: Conversation;
 } | null = null;
 /**
  * One conversation whole, every turn of its latest version (`<source>:<id>`, as search cites it), or none. Parsed on
@@ -109,14 +108,11 @@ export function readImportedConversation(key: string, dir?: string) {
   if (!(source && found)) {
     return;
   }
-  const { mtimeMs } = statSync(found.path);
-  if (lastRead?.key !== found.path + key || lastRead.mtime !== mtimeMs) {
-    const conversation = FORMATS[source]
-      .parse(JSON.parse(readFileSync(found.path, "utf8")))
-      .find((c) => c.id === found.latest.id);
-    lastRead = conversation
-      ? { conversation, key: found.path + key, mtime: mtimeMs }
-      : null;
+  if (lastRead?.latest !== found.latest) {
+    const conversation = readAssistantRecords(found.path)
+      .map((record) => FORMATS[source].parse([record])[0])
+      .find((c) => c?.id === found.latest.id);
+    lastRead = conversation ? { conversation, latest: found.latest } : null;
   }
   return lastRead?.conversation;
 }

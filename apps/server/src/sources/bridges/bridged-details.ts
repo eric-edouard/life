@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { parseJsonWith } from "../../core/json";
-import type { BridgedChatRows, MessageDetail } from "../archive/archive-store";
+import type { MessageDetail } from "../archive/archive-message-rows";
+import type { BridgedChatRows } from "../archive/archive-store";
 import { OWNER } from "../matrix/matrix-homeserver";
 
 // What a bridged archive keeps beside its messages (docs/SCHEMA.md): chat reactions, stickers (an `m.sticker` is no

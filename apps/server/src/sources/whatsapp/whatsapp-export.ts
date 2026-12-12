@@ -15,7 +15,7 @@ import { openReadOnly } from "../../core/sqlite";
 import type {
   WhatsappArchive,
   WhatsappExportMessage,
-} from "../archive/archive-store";
+} from "../archive/archive-message-rows";
 import { withWhatsappArchive } from "../archive/archive-store";
 import { ARCHIVE, archiveDb } from "../archive/archived";
 import { isInstagramExport, SAME_WITHIN } from "../instagram/instagram-export";

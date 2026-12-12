@@ -213,7 +213,10 @@ async function importJudged(
   const engine = readBackfillEngine();
   await guard(engine);
   if (!plan.have) {
-    sourceOf(source).exports?.keep(folder, exportContext);
+    sourceOf(source).exports?.keep(folder, {
+      ...exportContext,
+      exportHash: plan.hash,
+    });
   }
   const step = await begin(
     "import",

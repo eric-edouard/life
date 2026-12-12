@@ -91,7 +91,7 @@ export interface ChatMessage {
 }
 export interface ExportChat {
   id: string;
-  messages: ChatMessage[];
+
   participants: string[];
   title: string;
 }
@@ -166,58 +166,67 @@ function messageOf(
     : undefined;
 }
 
-/** The export's chats, each with its messages oldest first: every `message_N.json` of every chat folder the listing holds. */
-export function readExportChats(folder: string): ExportChat[] {
-  const chats = ["inbox", "message_requests"].flatMap((box) => {
+const chatFolder = (
+  dir: string
+): { dir: string; parts: string[] } | undefined => {
+  const parts = lstatSync(dir).isDirectory()
+    ? filesIn(dir).filter((f) => MESSAGE_FILE.test(f))
+    : [];
+  return parts.length > 0 ? { dir, parts } : undefined;
+};
+
+/** Select each chat once, from the first box holding its message parts. */
+const chatFolders = (
+  folder: string
+): Map<string, { dir: string; parts: string[] }> => {
+  const chats = new Map<string, { dir: string; parts: string[] }>();
+  for (const box of ["inbox", "message_requests"]) {
     const root = join(folder, MESSAGES, box);
-    if (!existsSync(root)) {
-      return [];
-    }
-    return readdirSync(root).flatMap((name): ExportChat[] => {
+    const names = existsSync(root) ? readdirSync(root) : [];
+    for (const name of names) {
       const id = CHAT_DIR.exec(name)?.groups?.id;
-      const dir = join(root, name);
-      if (!(id && lstatSync(dir).isDirectory())) {
-        return [];
+      const chat =
+        id && !chats.has(id) ? chatFolder(join(root, name)) : undefined;
+      if (id && chat) {
+        chats.set(id, chat);
       }
-      const held = new Map<string, Set<string>>(
-        KINDS.map(([, kind]) => [kind, new Set(filesIn(join(dir, kind)))])
-      );
-      const parts = filesIn(dir)
-        .filter((f) => MESSAGE_FILE.test(f))
-        .map((f) => {
-          const path = join(dir, f);
-          if (lstatSync(path).size > MAX_JSON) {
-            throw new Error(`${name}/${f} is too large to be a chat`);
-          }
-          return Chat.parse(JSON.parse(readFileSync(path, "utf8")));
-        });
-      const [first] = parts;
-      if (!first) {
-        return [];
+    }
+  }
+  return chats;
+};
+
+/** Only one size-checked part is parsed at a time. The first part supplies the chat metadata. */
+const readExportChats = function* readExportChats(
+  folder: string
+): Generator<ExportChat & { messages: ChatMessage[] }> {
+  for (const [id, { dir, parts }] of chatFolders(folder)) {
+    const held = new Map<string, Set<string>>(
+      KINDS.map(([, kind]) => [kind, new Set(filesIn(join(dir, kind)))])
+    );
+    for (const file of parts) {
+      const path = join(dir, file);
+      if (lstatSync(path).size > MAX_JSON) {
+        throw new Error(`${basename(dir)}/${file} is too large to be a chat`);
       }
-      return [
-        {
-          id,
-          messages: parts
-            .flatMap((p) => p.messages)
-            .flatMap((m) => {
-              const message = messageOf(m, (kind, file) =>
-                held.get(kind)?.has(file) ? join(dir, kind, file) : undefined
-              );
-              return message ? [message] : [];
-            })
-            .sort((a, b) => a.ms - b.ms),
-          participants: first.participants.map((p) => decoded(p.name)),
-          title: decoded(first.title),
-        },
-      ];
-    });
-  });
-  // A chat is read once, from the first box that holds it.
-  return [
-    ...new Map(chats.toReversed().map((c) => [c.id, c])).values(),
-  ].toReversed();
-}
+      const part = Chat.parse(JSON.parse(readFileSync(path, "utf8")));
+      yield {
+        id,
+        participants: part.participants.map((p) => decoded(p.name)),
+        title: decoded(part.title),
+        messages: part.messages
+          .flatMap(
+            (m) =>
+              messageOf(m, (kind, name) =>
+                held.get(kind)?.has(name) ? join(dir, kind, name) : undefined
+              ) ?? []
+          )
+          .sort((a, b) => a.ms - b.ms),
+      };
+    }
+  }
+};
+
+export { readExportChats };
 
 /** The messages whose files an export brought, written from `since` on: what an import describes. */
 export const readExportFileEvents = (since: Date) =>

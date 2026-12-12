@@ -1,0 +1,128 @@
+import { closeSync, fstatSync, openSync } from "node:fs";
+import { readBytes } from "../../core/file-lines";
+import { shapeKeysOf, shapeOf } from "../../core/shape-report";
+
+// Only frame the outer array. JSON.parse still validates each complete conversation, including nested arrays.
+const BLOCK = 65_536;
+const SPACE = /^[\t\n\r ]*$/u;
+const invalid = (): never => {
+  throw shapeOf("assistant-export");
+};
+
+const chunks = function* chunks(
+  path: string,
+  copy?: (bytes: Buffer) => void
+): Generator<string> {
+  const fd = openSync(path, "r");
+  try {
+    const { size } = fstatSync(fd);
+    const decoder = new TextDecoder("utf-8", { fatal: true });
+    for (let at = 0; at < size; at += BLOCK) {
+      const bytes = readBytes(fd, at, Math.min(size, at + BLOCK));
+      copy?.(bytes);
+      yield decoder.decode(bytes, { stream: true });
+    }
+    yield decoder.decode();
+  } finally {
+    closeSync(fd);
+  }
+};
+
+interface Frame {
+  depth: number;
+  escaped: boolean;
+  parts: string[];
+  quoted: boolean;
+  state: State;
+}
+
+const advance = (frame: Frame, char: string): void => {
+  if (frame.escaped) {
+    frame.escaped = false;
+  } else if (frame.quoted && char === "\\") {
+    frame.escaped = true;
+  } else if (char === '"') {
+    frame.quoted = !frame.quoted;
+  } else if (!frame.quoted) {
+    if (char === "{") {
+      frame.depth += 1;
+    } else if (char === "}") {
+      frame.depth -= 1;
+    }
+  }
+};
+
+type State = "start" | "first" | "next" | "separator" | "done";
+const outside = (state: State, char: string): State => {
+  if (SPACE.test(char)) {
+    return state;
+  }
+  switch (char) {
+    case "[":
+      return state === "start" ? "first" : invalid();
+    case ",":
+      return state === "separator" ? "next" : invalid();
+    case "]":
+      return state === "first" || state === "separator" ? "done" : invalid();
+    case "{":
+      return state === "first" || state === "next" ? "separator" : invalid();
+    default:
+      return invalid();
+  }
+};
+
+const isRecordEnd = (frame: Frame, char: string): boolean => {
+  if (frame.depth === 0) {
+    frame.state = outside(frame.state, char);
+    if (char !== "{") {
+      return false;
+    }
+  }
+  advance(frame, char);
+  return frame.depth === 0;
+};
+
+const recordsIn = function* recordsIn(
+  chunk: string,
+  frame: Frame
+): Generator<unknown> {
+  let start = 0;
+  for (let i = 0; i < chunk.length; i += 1) {
+    const char = chunk.charAt(i);
+    if (isRecordEnd(frame, char)) {
+      frame.parts.push(chunk.slice(start, i + 1));
+      yield JSON.parse(frame.parts.splice(0).join(""));
+    }
+    start = frame.depth === 0 ? i + 1 : start;
+  }
+  if (frame.depth > 0) {
+    frame.parts.push(chunk.slice(start));
+  }
+};
+
+const readAssistantRecords = function* readAssistantRecords(
+  path: string,
+  copy?: (bytes: Buffer) => void
+): Generator<unknown> {
+  const frame: Frame = {
+    depth: 0,
+    escaped: false,
+    quoted: false,
+    parts: [],
+    state: "start",
+  };
+  for (const chunk of chunks(path, copy)) {
+    // Keep structural diagnostics for an unexpected object without collecting an unbounded invalid export.
+    if (frame.state === "start" && chunk.trimStart().startsWith("{")) {
+      throw shapeOf("assistant-export", {
+        keys: shapeKeysOf(JSON.parse(chunk)),
+      });
+    }
+    yield* recordsIn(chunk, frame);
+  }
+  if (frame.state !== "done") {
+    invalid();
+  }
+};
+
+export { readAssistantRecords };

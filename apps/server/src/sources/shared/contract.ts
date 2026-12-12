@@ -273,6 +273,7 @@ export interface MessageAt {
 /** What reading an export takes from memory (a source reads none): his names in truth/ (his own side), and the instant a wall clock reads as now. */
 export interface ExportContext {
   atWall: (day: string, hm: string) => string;
+  exportHash?: string;
   ownerNames: string[];
 }
 
@@ -303,6 +304,7 @@ export interface ExportConversation {
 export interface JudgedImportPlan {
   after: Map<string, { first: ExportConversation; latest: ExportConversation }>;
   changed: { before?: ExportConversation; now: ExportConversation }[];
+  hash: string;
   have: boolean;
   merged: ExportConversation[];
   source: SourceName;

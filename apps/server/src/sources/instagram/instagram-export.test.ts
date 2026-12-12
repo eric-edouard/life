@@ -113,7 +113,7 @@ test("an export's chats are read as what each message is worth: words decoded, r
   // Words that were written right (bytes that are no UTF-8) are kept as they are.
   expect(decoded("caf\u00e9")).toBe("caf\u00e9");
   expect(isInstagramExport(root)).toBe(true);
-  const chats = readExportChats(root);
+  const chats = [...readExportChats(root)];
   expect(chats.map((c) => [c.id, c.title])).toStrictEqual([
     ["10001", "Ana López"],
     ["10002", "Ben Ito"],
@@ -355,5 +355,43 @@ describe("capture-bounded-ingest import matching", () => {
         .flatMap((q) => q.plan)
         .some((step) => step.includes("messages_by_chat_at"))
     ).toBe(true);
+  });
+});
+
+describe("capture-bounded-ingest Instagram replay", () => {
+  const many = INSTAGRAM_HELD_PAGE * 2 + 1;
+  const growthExport = (): string =>
+    exportOf(
+      Object.fromEntries([
+        [
+          "ana_10001",
+          {
+            other: "Ana",
+            messages: Array.from({ length: many }, (_, i) =>
+              said("Ana", T + i, { content: String(i) })
+            ),
+          },
+        ],
+        [
+          "ben_10002",
+          { other: "Ben", messages: [said("Ben", T, { content: "Ben" })] },
+        ],
+      ])
+    );
+  it("rolls back the first batch when a later one fails and retries all rows exactly once", () => {
+    const options = dirs();
+    const folder = growthExport();
+    const db = openBridged("instagram", options.archive);
+    db.run(
+      `create trigger interrupt_import before insert on messages when new.id=${T + INSTAGRAM_HELD_PAGE} begin select raise(abort,'later batch'); end`
+    );
+    expect(() => copyInstagramExport(folder, options)).toThrow("later batch");
+    expect(db.query("select count(*) as n from messages").get()).toStrictEqual({
+      n: 0,
+    });
+    db.run("drop trigger interrupt_import");
+    db.close();
+    expect(copyInstagramExport(folder, options).added).toBe(many + 1);
+    expect(copyInstagramExport(folder, options).added).toBe(0);
   });
 });

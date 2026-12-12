@@ -1,17 +1,22 @@
+import { randomUUID } from "node:crypto";
 import {
+  closeSync,
   existsSync,
+  linkSync,
   mkdirSync,
+  openSync,
   readdirSync,
-  readFileSync,
+  rmSync,
   statSync,
+  writeFileSync,
 } from "node:fs";
 import { join } from "node:path";
-import { writeWhole } from "../../core/files";
-import { digest } from "../../core/hash";
+import { sha256Hasher } from "../../core/hash";
 import { log } from "../../core/log";
 import { OWNER_DATA_DIR } from "../../core/paths";
 import { ShapeReport, shapeOf } from "../../core/shape-report";
 import type { ExportDoor, JudgedImportPlan } from "../shared/contract";
+import { readAssistantRecords } from "./assistant-records";
 import type { Assistant, Conversation } from "./assistants-parse";
 import { formatOf, kept, parsedExport, pruned } from "./assistants-parse";
 
@@ -44,27 +49,116 @@ function exportFilesOf(folder: string) {
     .sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
 }
 
-/** An export folder's conversations as JSON, and the one file kept of them (`copy`): its `conversations.json`, or its parts joined. */
-function exportJsonOf(folder: string, files = exportFilesOf(folder)) {
-  if (files[0] === "conversations.json") {
-    const copy = readFileSync(join(folder, files[0]));
-    return { copy, json: JSON.parse(copy.toString("utf8")) as unknown };
+const firstFormat = (folder: string): Assistant | undefined => {
+  for (const file of exportFilesOf(folder)) {
+    const records = readAssistantRecords(join(folder, file));
+    for (const record of records) {
+      return formatOf([record]);
+    }
   }
-  const json = files.flatMap((f): unknown =>
-    JSON.parse(readFileSync(join(folder, f), "utf8"))
-  );
-  return { copy: Buffer.from(JSON.stringify(json)), json };
+  return undefined;
+};
+
+interface ReadExport {
+  conversations: Conversation[];
+  hash: string;
+  source: Assistant;
 }
 
-/** An export folder's conversations: which assistant's they are, his messages only, and the one file kept of them (`copy`). */
-export function readAssistantExport(folder: string) {
-  const { copy, json } = exportJsonOf(folder);
-  const source = formatOf(json);
+const exportRecords = function* exportRecords(
+  paths: string[],
+  write: (part: Buffer | string) => void
+): Generator<unknown> {
+  write("[");
+  let separator = "";
+  for (const path of paths) {
+    const records = readAssistantRecords(path);
+    for (const record of records) {
+      write(separator + JSON.stringify(record));
+      separator = ",";
+      yield record;
+    }
+  }
+  write("]");
+};
+
+/** A single file keeps its exact bytes. Numbered parts keep the canonical JSON of the joined array. */
+const readExport = (
+  paths: string[],
+  source: Assistant,
+  isJoined: boolean,
+  fd?: number
+): ReadExport => {
+  const hash = sha256Hasher();
+  const write = (part: Buffer | string): void => {
+    hash.update(part);
+    if (fd !== undefined) {
+      writeFileSync(fd, part);
+    }
+  };
+  const conversations: Conversation[] = [];
+  const [first] = paths;
+  const records =
+    isJoined || !first
+      ? exportRecords(paths, write)
+      : readAssistantRecords(first, write);
+  for (const record of records) {
+    const parsed = parsedExport(source, [record]);
+    if (fd === undefined) {
+      conversations.push(...parsed);
+    }
+  }
+  return { conversations, hash: hash.digest("hex"), source };
+};
+
+export const readAssistantExport = (
+  folder: string,
+  fd?: number
+): ReadExport => {
+  const source = firstFormat(folder);
   if (!source) {
     throw new Error(`${folder} is neither a claude.ai nor a ChatGPT export`);
   }
-  return { conversations: parsedExport(source, json), copy, source };
-}
+  const files = exportFilesOf(folder);
+  return readExport(
+    files.map((f) => join(folder, f)),
+    source,
+    files[0] !== "conversations.json",
+    fd
+  );
+};
+
+const HASH_LENGTH = 12;
+const PRIVATE_MODE = 0o600;
+const checkedHash = (
+  folder: string,
+  fd: number,
+  name: Assistant,
+  expected?: string
+): string => {
+  const { hash, source } = readAssistantExport(folder, fd);
+  if (source !== name || (expected !== undefined && hash !== expected)) {
+    throw new Error("Assistant export changed since planning");
+  }
+  return hash;
+};
+const keepCopy = (folder: string, name: Assistant, expected?: string): void => {
+  const dir = exportsDir(name);
+  mkdirSync(dir, { recursive: true });
+  const temp = join(dir, `.${randomUUID()}.tmp`);
+  const fd = openSync(temp, "wx", PRIVATE_MODE);
+  try {
+    const hash = checkedHash(folder, fd, name, expected);
+    const file = hasExportCopy(name, dir)
+      ? `conversations.${hash.slice(0, HASH_LENGTH)}.json`
+      : "conversations.json";
+    // A collision or concurrent import must never replace an existing copy.
+    linkSync(temp, join(dir, file));
+  } finally {
+    closeSync(fd);
+    rmSync(temp, { force: true });
+  }
+};
 
 const sameAssistantMessages = (a: Conversation | undefined, b: Conversation) =>
   a?.messages.length === b.messages.length &&
@@ -77,21 +171,18 @@ function planAssistantExport(
   name: Assistant,
   folder: string
 ): JudgedImportPlan {
-  const { conversations, copy, source } = readAssistantExport(folder);
+  const { conversations, hash, source } = readAssistantExport(folder);
   if (source !== name) {
     throw new Error(`${folder} is a ${source} export, not ${name}`);
   }
   const copies = exportCopiesOf(source);
-  const have = copies.find(
-    (c) =>
-      statSync(c.path).size === copy.length && readFileSync(c.path).equals(copy)
-  );
+  const have = copies.find((c) => c.hash === hash);
   // Without the copy holding these bytes, so a rerun after a crash plans the same changes again.
   const others = copies.filter((c) => c !== have);
   const before = latestVersions(others);
   const after = latestVersions([
     ...others,
-    exportCopyOf(have?.path ?? "", conversations),
+    exportCopyOf(have?.path ?? "", conversations, hash),
   ]);
   const merged = pruned([...after.values()].map((v) => v.latest));
   const changed = [...after]
@@ -99,33 +190,21 @@ function planAssistantExport(
       ([id, v]) => !sameAssistantMessages(before.get(id)?.latest, v.latest)
     )
     .map(([id, v]) => ({ before: before.get(id)?.latest, now: v.latest }));
-  return { after, changed, have: Boolean(have), merged, source };
+  return { after, changed, hash, have: Boolean(have), merged, source };
 }
 
 /**
  * An assistant's export through `import`: a folder holding its conversations in its own format. Kept as a copy of its
  * own beside the older ones, never replacing or merging one; the import's judging (`memory/intake/imports.ts`) runs before.
- * ponytail: each check parses the export again (a one-off command); keep one parse if a large export is slow.
  */
 export const assistantExportDoor = (name: Assistant): ExportDoor => ({
-  isExport(folder) {
-    const files = exportFilesOf(folder);
-    return (
-      files.length > 0 && formatOf(exportJsonOf(folder, files).json) === name
-    );
-  },
+  isExport: (folder) => firstFormat(folder) === name,
   judgeable: {
     isKeptText: kept,
     plan: (folder) => planAssistantExport(name, folder),
   },
-  keep(folder) {
-    const { copy } = exportJsonOf(folder);
-    const dir = exportsDir(name);
-    mkdirSync(dir, { recursive: true });
-    const file = hasExportCopy(name, dir)
-      ? `conversations.${digest("sha256", copy, 12)}.json`
-      : "conversations.json";
-    writeWhole(join(dir, file), copy);
+  keep(folder, context) {
+    keepCopy(folder, name, context.exportHash);
     return {};
   },
   paused: (dirs) => unreadableCopiesOf(name, exportsDir(name, dirs.data)),
@@ -133,6 +212,7 @@ export const assistantExportDoor = (name: Assistant): ExportDoor => ({
 
 export interface Copy {
   conversations: Conversation[];
+  hash: string;
   path: string;
   updatedAt: string;
 }
@@ -140,8 +220,10 @@ export interface Copy {
 /** An export copy from its conversations: its update time is the newest any holds, which is where copy order starts. */
 export const exportCopyOf = (
   path: string,
-  conversations: Conversation[]
+  conversations: Conversation[],
+  hash: string
 ): Copy => ({
+  hash,
   conversations,
   path,
   updatedAt:
@@ -215,11 +297,9 @@ export function exportCopiesOf(source: Assistant, dir = exportsDir(source)) {
           return [];
         }
         try {
+          const { conversations, hash } = readExport([path], source, false);
           const copy = {
-            ...exportCopyOf(
-              path,
-              parsedExport(source, JSON.parse(readFileSync(path, "utf8")))
-            ),
+            ...exportCopyOf(path, conversations, hash),
             mtime: mtimeMs,
           };
           memo.set(path, copy);

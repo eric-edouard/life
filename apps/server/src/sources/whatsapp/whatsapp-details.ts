@@ -1,7 +1,10 @@
 import type { Database, SQLQueryBindings } from "bun:sqlite";
 import { readJson } from "../../core/files";
 import { backfilledTo, backfillRangeOf } from "../archive/archive-checkpoints";
-import type { MessageDetail, WhatsappArchive } from "../archive/archive-store";
+import type {
+  MessageDetail,
+  WhatsappArchive,
+} from "../archive/archive-message-rows";
 import { archiveCheckpointPath } from "../archive/archived";
 import { fieldsOf } from "../formats/protobuf";
 

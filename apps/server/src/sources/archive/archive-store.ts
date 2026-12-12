@@ -1,6 +1,11 @@
 import type { Database } from "bun:sqlite";
 import { mkdirSync } from "node:fs";
 import { openWritable } from "../../core/sqlite";
+import type {
+  MessageDetail,
+  WhatsappArchive,
+  WhatsappExportSaying,
+} from "./archive-message-rows";
 import { ARCHIVE, archiveDb } from "./archived";
 
 // Single persistence layer for every archive SQLite store (`archive/<source>.sqlite`): schemas, openers, and
@@ -87,18 +92,6 @@ export const messageDetailsOf = (
     thumbnail text, seenAt text not null);
   create index if not exists details_by_message on message_details (chat, ${key}, stream)`;
 
-/** One `message_details` row: a message version's details, `key` its message (a bridged `eventId`, WhatsApp's `id`). */
-export interface MessageDetail {
-  chat: string | null;
-  editedAt: string | null;
-  key: string;
-  kind: string | null;
-  preview: string | null;
-  replyTo: string | null;
-  seenAt: string;
-  stream: number;
-  thumbnail: string | null;
-}
 /**
  * Adds message details unless the same message already has a row of the same `stream` and fields (`is`: null-safe, a
  * chat too), so a re-read window or a backfill overlap adds none. How many were new.
@@ -160,64 +153,6 @@ export const WHATSAPP_SCHEMA = `create table if not exists messages (
 /** The WhatsApp archive in `dir`, its tables and its `deleted` view made: what `copyWhatsapp` and an export's import write. */
 export const openWhatsapp = (dir: string) =>
   openArchive(dir, "whatsapp", WHATSAPP_SCHEMA);
-
-/** One version of a WhatsApp message (`shared`: its key names two of the store's rows, an old version never re-added). */
-export interface WhatsappMessageVersion {
-  at: string;
-  chat: string | null;
-  chatName: string | null;
-  fromMe: number;
-  id: string;
-  media: string;
-  seenAt: string;
-  sender: string | null;
-  senderName: string | null;
-  shared: number;
-  text: string;
-  type: number;
-}
-
-/** One version of a WhatsApp call's details (its length lands only once it ends). */
-export interface WhatsappCallVersion {
-  chat: string | null;
-  details: Uint8Array;
-  id: string;
-  seenAt: string;
-}
-
-/** An export's message row (`export:<hex>/<ms>/<n>`, chat `export:<hex>`). */
-export type WhatsappExportMessage = Omit<WhatsappMessageVersion, "shared">;
-
-/** What an export's import compares with: one held export row's saying (an export row always names its chat and sender). */
-export interface WhatsappExportSaying {
-  at: string;
-  chat: string;
-  chatName: string | null;
-  fromMe: number;
-  senderName: string;
-  text: string;
-}
-
-/** The WhatsApp archive's writes and the reads its copier and export import compare with. */
-export interface WhatsappArchive {
-  appendCalls: (
-    calls: readonly WhatsappCallVersion[],
-    isFull: boolean
-  ) => number;
-  appendDetails: (details: readonly MessageDetail[]) => number;
-  appendExportMessages: (messages: readonly WhatsappExportMessage[]) => number;
-  /** A routine pass adds a version unless it repeats its message's latest (#1928); an older store (`isFull`) fills gaps only. */
-  appendMessages: (
-    versions: readonly WhatsappMessageVersion[],
-    isFull: boolean
-  ) => number;
-  /** The archive rowid of a message's first version (`message_details.stream`). */
-  firstVersionStream: (chat: string | null, id: string) => number | undefined;
-  hasCalls: () => boolean;
-  hasExportSaying: (message: WhatsappExportSaying, within: number) => boolean;
-  /** The earliest and newest copied (not exported) message's instant. */
-  nativeSpan: () => { first?: string; last?: string };
-}
 
 /** Runs `use` on the WhatsApp archive in `dir`, closed after. */
 export function withWhatsappArchive<T>(
@@ -386,6 +321,72 @@ export interface BridgedChatRows {
   stickers: BridgedSticker[];
 }
 
+interface BridgedBatch {
+  files: readonly BridgedFiles[];
+  versions: readonly BridgedVersion[];
+}
+
+export interface ExportStage {
+  clone: (path: string) => number;
+  insert: (chat: string, ms: number, message: string) => void;
+  match: (ms: number, chat: string) => void;
+  matchingChats: (chat: string, minimum: number) => string[];
+  messages: (chat: string) => Iterable<{ message: string }>;
+  span: () => { first: number | null; last: number | null } | null;
+}
+
+/** The import's private temporary tables spill to disk and disappear on close. No archive is opened here. */
+export const withExportStage = <T>(use: (stage: ExportStage) => T): T => {
+  const db = openWritable(":memory:");
+  try {
+    db.exec(`pragma temp_store=file;
+    create temp table staged(chat text, ms integer, message text);
+    create index temp.by_time on staged(ms);
+    create index temp.by_chat on staged(chat,ms);
+    create temp table matches(ms integer, chat text, unique(ms,chat));
+    create temp table clones(path text primary key);`);
+    const insert = db.prepare("insert into staged values (?,?,?)");
+    const match = db.prepare(
+      "insert or ignore into matches select ?1,?2 where exists(select 1 from staged where ms=?1)"
+    );
+    const clone = db.prepare("insert or ignore into clones values (?)");
+    return db.transaction(() =>
+      use({
+        insert: (chat, ms, message): void => {
+          insert.run(chat, ms, message);
+        },
+        match: (ms, chat): void => {
+          match.run(ms, chat);
+        },
+        clone: (path): number => clone.run(path).changes,
+        matchingChats: (chat, minimum): string[] =>
+          db
+            .query<{ chat: string }, [string, number]>(`
+        select h.chat from staged s join matches h on s.ms=h.ms where s.chat=?
+        group by h.chat having count(*)>=?
+        order by count(*) desc,min(printf('%020d:%020d',s.ms,h.rowid))
+      `)
+            .all(chat, minimum)
+            .map((r) => r.chat),
+        messages: (chat): Iterable<{ message: string }> =>
+          db
+            .query<{ message: string }, [string]>(
+              "select message from staged where chat=? order by ms,rowid"
+            )
+            .iterate(chat),
+        span: (): ReturnType<ExportStage["span"]> =>
+          db
+            .query<{ first: number | null; last: number | null }, []>(
+              "select min(ms) as first,max(ms) as last from staged"
+            )
+            .get(),
+      })
+    )();
+  } finally {
+    db.close();
+  }
+};
+
 /** A bridged archive's writes, and the copier's cursor. */
 export interface BridgedArchive {
   /** Chat rows alone, in one transaction (a backfill's): reactions and stickers by their unique keys, details deduped. */
@@ -395,17 +396,10 @@ export interface BridgedArchive {
    * earlier versions), so an `A -> B -> A` edit revert appends a new row, while a repeat of the current state or of a
    * deletion stays idempotent.
    */
-  appendVersions: (
-    files: readonly BridgedFiles[],
-    versions: readonly BridgedVersion[]
-  ) => number;
+  appendVersions: (batches: Iterable<BridgedBatch>) => number;
   /** One live pass, atomically: its versions, chat rows and the `copied` event number they reach. */
   commitPass: (
-    pass: {
-      chat: BridgedChatRows;
-      files: readonly BridgedFiles[];
-      versions: readonly BridgedVersion[];
-    },
+    pass: BridgedBatch & { chat: BridgedChatRows },
     lastStream: number | undefined
   ) => { chatRows: number; messages: number };
   /** The homeserver event number the live copy reached. */
@@ -446,23 +440,25 @@ export function withBridgedArchive<T>(
        values ($id, $eventId, $chat, $chatName, $sender, $senderName, $fromMe, $at, $type, $text, $deleted, $seenAt)`
     );
     // Each version is compared after the ones before it in the batch landed: a repeat inside one pass adds nothing.
-    const appendVersions: BridgedArchive["appendVersions"] = (
-      files,
-      versions
-    ) =>
-      db.transaction(() => {
-        let added = insertRecords(
-          db,
-          "insert or ignore into files (chat, eventId, files) values ($chat, $eventId, $files)",
-          files
-        );
-        for (const v of versions) {
-          if (!isDuplicate(v)) {
-            added += insertVersion.run(boundOf(v)).changes;
+    const appendVersions: BridgedArchive["appendVersions"] = db.transaction(
+      (batches: Iterable<BridgedBatch>): number => {
+        let total = 0;
+        for (const { files, versions } of batches) {
+          let added = insertRecords(
+            db,
+            "insert or ignore into files (chat, eventId, files) values ($chat, $eventId, $files)",
+            files
+          );
+          for (const v of versions) {
+            if (!isDuplicate(v)) {
+              added += insertVersion.run(boundOf(v)).changes;
+            }
           }
+          total += added;
         }
-        return added;
-      })();
+        return total;
+      }
+    );
     const appendChatRows: BridgedArchive["appendChatRows"] = (rows) =>
       db.transaction(
         () =>
@@ -485,7 +481,7 @@ export function withBridgedArchive<T>(
       appendVersions,
       commitPass: (pass, lastStream) =>
         db.transaction(() => {
-          const messages = appendVersions(pass.files, pass.versions);
+          const messages = appendVersions([pass]);
           const chatRows = appendChatRows(pass.chat);
           if (lastStream) {
             db.run("delete from copied");
