@@ -536,9 +536,11 @@ async function decisionActOf(
   };
 }
 
-/** Whether an answer to `c` is the decision's own (its proof is the decision's), not his Later on it. */
-const isNonDeferredAnswer = (c: RequestForOwner, a: OwnerAnswer) =>
-  c.group === "agent question" && a.options[0] !== LATER;
+/** Only a submitted request answered without Later has a stored result to look up. */
+const isNonDeferredSubmittedRequestAnswer = (
+  c: RequestForOwner,
+  a: OwnerAnswer
+) => c.group === "agent question" && a.options[0] !== LATER;
 
 /** What an answer says, to tell a repeat of it from another answer. */
 const saidOf = (a: OwnerAnswer) =>
@@ -692,7 +694,7 @@ async function answer(ref: string, a: OwnerAnswer, call: AnswerCall) {
     run: runApifyByHisWord,
     startAgent,
   });
-  if (isNonDeferredAnswer(check, asRead)) {
+  if (isNonDeferredSubmittedRequestAnswer(check, asRead)) {
     return decisionResult(ref, answerKey);
   }
   const result = {
@@ -740,10 +742,7 @@ const running = new Map<
   { result: Promise<Record<string, unknown>>; said: string }
 >();
 
-/**
- * One answer or Undo on card `ref` at a time: a second call while one runs gets that one's result when it says the same
- * (`said`); another is refused.
- */
+/** Share the in-flight result for identical answers or Undos on one request. Refuse conflicting taps. */
 export function oneAnswerAtATime(
   ref: string,
   said: string,

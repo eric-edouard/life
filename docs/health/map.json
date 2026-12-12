@@ -40,6 +40,11 @@
       "command": "wc -l apps/server/src/sources/archive/archive-store.ts && rg -n \"withExportStage\" apps/server/src",
       "why": "Keep temporary staging with its importer and permanent archive writes with the archive store.",
       "from": "https://github.com/eric-edouard/life/pull/3095"
+    },
+    {
+      "command": "rg -nw 'Decision' docs/glossary.md",
+      "why": "Check for obsolete server request types and fields while preserving references to the Swift model.",
+      "from": "https://github.com/eric-edouard/life/pull/3103"
     }
   ],
   "exclude": [
