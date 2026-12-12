@@ -13,14 +13,18 @@ Use the result to choose pilot release checks without slowing ordinary developme
 
 ## Current state and restart point
 
-Resume at **reconciliation** using the [first discovery pass](../docs/research/2026-12-12-product-discovery/index.md) at `2672d3eda`. Continue from the [first reconciled cases](../docs/research/2026-12-12-product-discovery/reconciliation.md). Next check notifications after re-pairing and taking over a matter during a running turn. Compare any newer changes separately. Read this plan before
-[the provisional inventory](../openspec/README.md). The 13 areas and 64 journeys at
+Resume at **agree on grouping**. Review the [proposed hierarchy](../docs/research/2026-12-12-product-discovery/index.md)
+and [journey list](../docs/research/2026-12-12-product-discovery/journeys.md). The owner has not approved the seven
+groups or final wording. Keep the LIFE-J identifiers stable when changing groups. Review the boundary
+between decisions and delivery first. Check newer product changes against the pinned revision before publication.
+
+Compare with [the provisional inventory](../openspec/README.md). The 13 areas and 64 journeys at
 `bfcfede98` mix platforms, UI components and goals. They are comparison material only.
 OpenSpec validated their structure. The local Understand Anything graphs came from that same
 draft and are neither independent evidence nor a full semantic scan. The lightweight scanner
 missed Kotlin. No automatic refresh or PR check exists yet.
 
-The next deliverable is an evidence-backed inventory, gaps and a proposed hierarchy for discussion.
+The evidence-backed inventory, gaps and proposed hierarchy are ready for discussion.
 Keep discovery read-only on production code. Leave the existing specs in place until classification.
 The owner authorized substantial token use for mapping and requested no subagents. Work in the
 current session, including when a tool normally delegates. Use code and synthetic fixtures only.
@@ -58,7 +62,7 @@ current session, including when a tool normally delegates. Use code and syntheti
       background work. Trace controls, gestures, deep links, notifications, voice commands, settings,
       scheduled work and integrations to outcomes. Record the actor, trigger, prerequisites,
       success, refusal, offline and recovery paths, code references and tests. Save progress by area.
-- [ ] **Reconcile (D02–D03).** Compare implementation against guides, decisions, tests and
+- [x] **Reconcile (D02–D03).** Compare implementation against guides, decisions, tests and
       observed behaviour on synthetic data. Account for each discovered entry point with a journey,
       an explicit exclusion or an open gap. Flag unreachable, inferred and contradictory behaviour.
       Report denominators and unknowns per surface. Never infer completeness from the journey count.
@@ -87,4 +91,8 @@ questions once populated? Decide after discovery, before building another interf
 
 ## Outcome
 
-The first discovery pass recorded 111 observations and separate source, settings, connector and test registers. Reachability, completeness and grouping remain open. No automation or pilot checks changed.
+Discovery and reconciliation are complete for the documented scope at `118a861c3`. The 111 observations
+and 64 provisional requirements have primary assignments in a proposal with 60 journeys. See
+[the comparison](../docs/research/2026-12-12-product-discovery/comparison.md) and
+[verification gaps](../docs/research/2026-12-12-product-discovery/guides.md). Grouping, device verification,
+publication, automation and pilot checks remain open.

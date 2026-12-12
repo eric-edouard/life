@@ -1,4 +1,4 @@
-# First reconciliation · 12 December 2026
+# Reconciled cases · 12 December 2026
 
 [Discovery](index.md) · [Mapping decisions](../../../plan/2026-12-12-product-map.md)
 
@@ -37,8 +37,26 @@ The draft retains [decisions.gating.send-path-pins](https://github.com/eric-edou
 
 No audit link needed here. Check the wording of spoken requests separately, since the word “skip” alone could mean either outcome.
 
-## Evidence and next checks
+## LIFE-J005
+
+**Act on a notification after pairing again.** The phone resolves a decision against the current Life and client. An explicit mismatch stops before any cached content or network read. The [same-origin test](https://github.com/eric-edouard/life/blob/118a861c3ea659a7d6d77cdaeb43423b39b86498/apps/ios/Kit/Tests/LifeConnectorTests/DecisionNotificationPairingTests.swift#L244) passed on macOS, including its check for zero reads when two clients share a URL and push ID. The [lookup](https://github.com/eric-edouard/life/blob/118a861c3ea659a7d6d77cdaeb43423b39b86498/apps/ios/Kit/Sources/LifeTransport/DecisionNotification+Read.swift#L11) can use a matching stored card. It does not always fetch a new one.
+
+Keep the following outcomes separate.
+
+- A decision containing a changed chat draft cannot send the old proposal. The [notification handler](https://github.com/eric-edouard/life/blob/118a861c3ea659a7d6d77cdaeb43423b39b86498/apps/ios/Life/Pendant/IncidentNotifier.swift#L308) compares the outgoing draft. A suggestion uses its own path.
+- A possible payment match must be reviewed in the app. The [Swift check](https://github.com/eric-edouard/life/blob/118a861c3ea659a7d6d77cdaeb43423b39b86498/apps/ios/Kit/Tests/LifeConnectorTests/DecisionNotificationTests.swift#L404) covers offered actions and dispatch. The permission check to confirm presence at the computer is still eligible.
+- Opening a calendar item and removing it are separate actions. [Removal](https://github.com/eric-edouard/life/blob/118a861c3ea659a7d6d77cdaeb43423b39b86498/apps/ios/Life/Pendant/IncidentNotifier.swift#L278) needs a stored appointment and passes its issuing pairing for validation.
+
+The shared code ran. A real push arriving during an account switch and the resulting lock-screen presentation still need device evidence.
+
+## LIFE-J006
+
+**Take over while a worker is already active.** In a synthetic running turn, taking control left the turn open. A chat arrival waited. The owner's words reached that same turn. After hand-back, two steering passes handed the pending chat over exactly once. The [probe recipe](verification.md#running-agent-during-takeover) records the observations. See the [active-turn selection](https://github.com/eric-edouard/life/blob/118a861c3ea659a7d6d77cdaeb43423b39b86498/apps/server/src/desk/wakes/steer-running-turns.ts#L57), [event filter](https://github.com/eric-edouard/life/blob/118a861c3ea659a7d6d77cdaeb43423b39b86498/apps/server/src/desk/wakes/wake-rule.ts#L232) and [waiting-worker test](https://github.com/eric-edouard/life/blob/118a861c3ea659a7d6d77cdaeb43423b39b86498/apps/server/src/desk/wakes/owner-holds.test.ts#L91).
+
+The [status strip](https://github.com/eric-edouard/life/blob/118a861c3ea659a7d6d77cdaeb43423b39b86498/apps/ios/Life/Items/MatterCodingStrip.swift#L21) says “Paused while you’re handling it”. The observed guarantee is narrower. Life holds back automatic events for this matter. Taking over does not itself cancel the current turn. The test used a fake worker and did not establish whether a real runtime pauses external work. Keep a separate scenario for explicitly stopping an agent.
+
+## Earlier verification
 
 At [Life c0c500192](https://github.com/eric-edouard/life/tree/c0c5001923ede3f88574d4a79c716b1102a5a2b3), two isolated Bun runs passed 44 tests with 181 assertions. The first ran [dismissals](https://github.com/eric-edouard/life/blob/c0c5001923ede3f88574d4a79c716b1102a5a2b3/apps/server/src/memory/decisions/decisions-dismissed.test.ts), [send crashes](https://github.com/eric-edouard/life/blob/c0c5001923ede3f88574d4a79c716b1102a5a2b3/apps/server/src/memory/decisions/send-crash.test.ts), [answers](https://github.com/eric-edouard/life/blob/c0c5001923ede3f88574d4a79c716b1102a5a2b3/apps/server/src/memory/decisions/answer-decision.test.ts) and [inbox changes](https://github.com/eric-edouard/life/blob/c0c5001923ede3f88574d4a79c716b1102a5a2b3/apps/server/src/desk/main-session/main-session-inbox.test.ts). The second ran [stale revisions](https://github.com/eric-edouard/life/blob/c0c5001923ede3f88574d4a79c716b1102a5a2b3/apps/server/src/host/cards/answer-stale-revision.test.ts) and [speaker samples](https://github.com/eric-edouard/life/blob/c0c5001923ede3f88574d4a79c716b1102a5a2b3/apps/voice-server/src/naming/excerpts.test.ts). No simulator, real send, audit scoring or model evaluation ran.
 
-Next check an old notification after pairing with a different Life and a matter taken over while an agent is already running. When a linked criterion changes, inspect only the affected scenarios. Record a new result only after exercising the behavior on an identified build.
+[Later verification](verification.md) covers the two follow-up cases and shared client logic. No audit score or device run is inferred from it.

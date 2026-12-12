@@ -1,8 +1,32 @@
 # What can someone do with Life?
 
-Discovery snapshot of [main at 2672d3eda](https://github.com/eric-edouard/life/tree/2672d3eda1ff2d31fba29c585d0760f7570e1153), 12 December 2026. [Mapping plan](../../../plan/2026-12-12-product-map.md)
+**[Explore the 60 proposed journeys](journeys.md)** · [Review the evidence](verification.md) · [See where the guides differ](guides.md)
 
-[First reconciliation and audit links](reconciliation.md) · Follow-up evidence for sends, outdated cards, speaker identification and dismissal.
+Discovery and reconciliation, 12 December 2026. The [mapping plan](../../../plan/2026-12-12-product-map.md) is ready for a decision on grouping. The product revision examined was [118a861c3](https://github.com/eric-edouard/life/tree/118a861c3ea659a7d6d77cdaeb43423b39b86498). The intervening changes through b09a98ce5 touched test and documentation material and development checks, with no production behavior changes.
+
+## Proposed hierarchy
+
+| What the person wants | Examples | Journeys |
+|---|---|---:|
+| [Set up and control access](journeys.md#set-up-and-control-access) | Pair a phone, revoke an app, change a rule | 8 |
+| [Record and bring in history](journeys.md#record-and-bring-in-history) | Recover recordings, identify voices, import old chats | 12 |
+| [Remember and verify](journeys.md#remember-and-verify) | Check evidence, correct a claim, recover a day | 9 |
+| [Ask Life and make decisions](journeys.md#ask-life-and-make-decisions) | Ask aloud, steer an answer, respond offline | 9 |
+| [Conversations and sending](journeys.md#conversations-and-sending) | Find a chat, translate a reply, check uncertain delivery | 9 |
+| [Commitments and agent work](journeys.md#commitments-and-agent-work) | Manage appointments, take over work, resume on an event | 8 |
+| [Protect and recover](journeys.md#protect-and-recover) | Control costs, restore data, move computers | 5 |
+
+Use **Capture → Memory → Action** to explain how these fit together. A person mentions a promise, Life preserves the source and the person asks for a task. The same task can start from a typed request. Both paths belong to one task journey.
+
+The main boundary to review is between **deciding** and **sending**. Put answering a question under decisions. Put the consequences of a send, including uncertain delivery, under conversations. Link across instead of duplicating the outcome. Likewise, keep taking over a matter separate from stopping an agent.
+
+## What changed after checking the evidence
+
+All 111 [original observations](phone.md) across phone, [devices](devices.md) and [background work](background.md) have one primary home in 51 journeys. Nine additional journeys came from the second pass. The [comparison](comparison.md) assigns all 64 earlier requirements to 41 primary journeys. The remaining 19 have no primary match in that list. These figures describe grouping, not a count of newly built features.
+
+The [entry point register](coverage.md) accounts for 52 connector declarations, 63 shared settings, 21 source names and 49 named jobs and steps. Two source names are retired. The [native scan](controls.md) links 155 candidate files to journeys and excludes 32 as independent outcomes. The inventory has no denominator for all possible app states.
+
+[Six worked cases](reconciliation.md) show how the user promise, audit evidence and observed result can differ. [Verification](verification.md) records 527 Bun tests, 734 Swift tests on macOS, 48 Android unit tests and one separate takeover experiment. All passed. No phone UI scenarios, live accounts, hardware, real sends or model evaluations ran. The original [first-pass test log](tests.md) is kept separately.
 
 ## Start with a real situation
 
@@ -14,25 +38,6 @@ Discovery snapshot of [main at 2672d3eda](https://github.com/eric-edouard/life/t
 
 **“Please forget that.”** Hiding a message in Life, unsending it on a network and [removing words from memory](background.md#recall-and-control) have different effects. The memory preview shows what the deletion would affect. Raw source copies can remain.
 
-## Evidence collected
+## Next decision
 
-| Follow the evidence                      | Scope at this revision                                                                           | Still unknown                                                                 |
-| ---------------------------------------- | ------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------- |
-| [Phone interactions](phone.md)           | 51 observations across iPhone and Android                                                        | Every gesture, permission state, offline path and deep link on shipped builds |
-| [Devices and recovery](devices.md)       | 32 observations across the recorder, iPhone, Android, Watch, widgets, Shortcuts, Mac and Windows | Firmware, background policies, operating system prompts and real restores     |
-| [Background work](background.md)         | 28 observations across sources, memory, tasks, calendar and agents                               | Provider differences and which combinations run on a given installation       |
-| [Connector](connector.md)                | All 52 runtime declarations, including 23 on the reads surface. 35 read, 11 reversible, 6 write  | Effective grants and which clients actually invoke each operation             |
-| [Settings](settings.md)                  | All 63 rows in the shared catalog                                                                | Local controls outside the catalog, platform availability and propagation     |
-| [Source and job registers](registers.md) | 21 registered source names, 16 periodic job names, 5 watcher names and 28 processing step names  | Dynamic jobs, activation rules and work with no user-visible effect           |
-| [Tests](tests.md)                        | 200 passing tests across 22 files. 43 iPhone test methods located separately                     | No device, simulator, production account, external send or live model run     |
-
-The first three lists contain 111 observations. A single goal can appear in several places. The remaining lists are separate ways to look for omissions. Adding them together would double count the product. There is no measured percentage of product coverage.
-
-## How to continue
-
-1. Compare entry points against these notes, starting with [iPhone routes](https://github.com/eric-edouard/life/blob/2672d3eda1ff2d31fba29c585d0760f7570e1153/apps/ios/Life/Root/OutsideThread.swift), notification extensions, Android sheets and desktop menus. Record the route to each outcome, an explicit exclusion or an open gap. Check release reachability before counting test gallery controls.
-2. Check the distinction between Skip on an identity card and permanent dismissal through the connector. Trace a lost reply after send approval, an old notification after re-pairing and a matter held while an agent is already working. Use synthetic fixtures. Keep unresolved behavior visible.
-3. Compare the source and job registers with user guides and runtime enablement. In particular, check imported versus continuous sources, network-specific messaging, device permissions, backup contents and disabled integrations. Count reachable entries separately for each platform.
-4. Compare the result with the provisional inventory. Group by the outcome someone wants, keeping entry points as alternative paths. For discussion, try “Manage a commitment → Control who handles it → Take over a matter → A matching event arrives while held”. Keep Capture, Memory and Action as an optional explanation above that detail.
-
-Source and test links are pinned to the revision inspected. Rows summarize implementation or test intent and identify open questions. Test execution is recorded separately. No capabilities were inferred from the earlier generated graph. This checkpoint does not change the agreed behavior, build checks or release policy.
+Review the seven proposed groups and the boundary between decisions and delivery. After agreement, carry the stable journey IDs into OpenSpec, derive the implementation view and select pilot checks. The earlier specs and graphs remain provisional. No product code, automatic checks or release rules changed.
