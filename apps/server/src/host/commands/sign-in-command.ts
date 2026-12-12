@@ -1,4 +1,5 @@
 import { Command } from "commander";
+import { signInCodex } from "../../models/runtime-auth";
 import type { SignInResult } from "../messaging/sign-in";
 import {
   installClaude,
@@ -10,7 +11,7 @@ import { setExit } from "./cli-output";
 
 export function buildSignInCommand(slot: ExitSlot): Command {
   const cmd = new Command("sign-in").description(
-    "Sign in to OpenRouter or Claude in his browser"
+    "Sign in to OpenRouter, Codex or Claude in his browser"
   );
   cmd
     .command("openrouter")
@@ -20,6 +21,10 @@ export function buildSignInCommand(slot: ExitSlot): Command {
         resultCode(await signInOpenRouter((url) => console.log(`open: ${url}`)))
       )
     );
+  cmd
+    .command("codex")
+    .description("Sign in to Codex")
+    .action(setExit(slot, signInCodex));
   const claude = cmd.command("claude").description("Sign in or install Claude");
   claude
     .command("login", { hidden: true, isDefault: true })

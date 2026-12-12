@@ -55,7 +55,7 @@ const AUTOMATION_ACT_WORDS: Record<AutomationAct, string> = {
 
 /** The one setup catalog, read by Life.app (in `life app`'s answer) and Windows' setup page (`setup-catalog.js`): the
  * pages in order and those a Mac step opens, the languages offered (with the code a computer reports for each), the
- * three answers of "How far back" by the range's place, the AI's three picks (`init --engine`'s names) with their
+ * three answers of "How far back" by the range's place, the AI's picks (`init --engine`'s names) with their
  * words, the web address's suffix, and the acts iMessage automation's test proves. */
 export const SETUP_CATALOG = {
   addressSuffix: ".hostedbyme.app",
@@ -77,7 +77,13 @@ export const SETUP_CATALOG = {
       fig: "",
       id: "both",
       line: "Your memory on DeepSeek, Life's agents on Claude. Your words go to both.",
-      name: "Both",
+      name: "Claude and DeepSeek",
+    },
+    {
+      fig: "in your plan",
+      id: "codex",
+      line: "Your words go to OpenAI. Life uses your ChatGPT plan for memory and agents.",
+      name: "Codex",
     },
   ],
   automationActs: AUTOMATION_ACTS.map((id) => ({

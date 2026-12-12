@@ -1,8 +1,9 @@
 import Foundation
 import Observation
 
-/// Step 3's three answers (`init --engine`'s own names); their words are the setup catalog's (`SetupCatalog.aiPicks`).
+/// Step 3's answers (`init --engine`'s own names); their words are the setup catalog's (`SetupCatalog.aiPicks`).
 public enum AIPick: String {
+    case codexCLI = "codex"
     case claude
     case openrouter
     case both

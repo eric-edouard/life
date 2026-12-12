@@ -8,15 +8,18 @@ import {
   utimesSync,
   writeFileSync,
 } from "node:fs";
+import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { CODEX_HOME } from "../../../models/runtime-auth";
 import { SEND_GUARD_HOOK } from "../send-guard";
 import { OUTSIDE_NOTICE } from "../tool-results";
+
 import {
   CODEX_GUARD_KEY,
   codexSpentSinceOf,
   isRolloutTurnOpen,
+  mainCodexHome,
   readCodexHooksTrust,
   readCodexSessionState,
 } from "./codex-sessions";
@@ -138,16 +141,20 @@ test("isRolloutTurnOpen reads the last turn event in Codex rollout lines", () =>
     isRolloutTurnOpen([JSON.stringify({ payload: { type: "task_started" } })])
   ).toBe(true);
   expect(
-    isRolloutTurnOpen([
-      JSON.stringify({ payload: { type: "task_started" } }),
-      JSON.stringify({ payload: { type: "task_complete" } }),
-    ])
+    isRolloutTurnOpen(
+      [
+        JSON.stringify({ payload: { type: "task_started" } }),
+        JSON.stringify({ payload: { type: "task_complete" } }),
+      ].reverse()
+    )
   ).toBe(false);
   expect(
-    isRolloutTurnOpen([
-      JSON.stringify({ payload: { type: "task_started" } }),
-      JSON.stringify({ payload: { type: "turn_aborted" } }),
-    ])
+    isRolloutTurnOpen(
+      [
+        JSON.stringify({ payload: { type: "task_started" } }),
+        JSON.stringify({ payload: { type: "turn_aborted" } }),
+      ].reverse()
+    )
   ).toBe(false);
   expect(isRolloutTurnOpen(["not-json"])).toBe(false);
 });
@@ -195,7 +202,7 @@ describe("codexSpentSinceOf", () => {
       '{"total_token_usage":{"input_tokens":2500,"cached_input_tokens":1900,"output_tokens":120}}'
     ),
     "not json",
-  ];
+  ].reverse();
 
   it("is the thread's last total less its total at `since`", () => {
     // Input includes cached reads: 1500 in, 1100 of them cached, 70 out since 10:00.
@@ -206,5 +213,48 @@ describe("codexSpentSinceOf", () => {
     });
     expect(codexSpentSinceOf(lines, "")).toMatchObject({ tokensOut: 120 });
     expect(codexSpentSinceOf(lines, "2026-12-02T00:00:00Z")).toBeUndefined();
+  });
+});
+
+describe("codex parity", () => {
+  it("the main home shares refreshed auth and excludes personal instructions", async () => {
+    const home = join(fakeDir, "codex-home");
+
+    const own = join(fakeDir, "personal");
+    await mkdir(join(own, "sessions"), { recursive: true });
+    await Promise.all(
+      ["auth.json", "AGENTS.md", "config.toml"].map((name) =>
+        writeFile(join(own, name), "fake login")
+      )
+    );
+    await mainCodexHome(own, home);
+    expect(await readFile(join(home, "auth.json"), "utf8")).toBe("fake login");
+    await writeFile(join(own, "replacement"), "refreshed");
+    await rename(join(own, "replacement"), join(own, "auth.json"));
+    expect(
+      await readFile(join(await mainCodexHome(own, home), "auth.json"), "utf8")
+    ).toBe("refreshed");
+    expect(
+      await Promise.all(
+        ["AGENTS.md", "config.toml"].map((name) =>
+          Bun.file(join(home, name)).exists()
+        )
+      )
+    ).toStrictEqual([false, false]);
+  });
+
+  it("codex-recovery-tail: recent state and spend stop before older history", () => {
+    const recent: () => Generator<string> =
+      function* recent(): Generator<string> {
+        yield "not json";
+        yield '{"payload":{"type":"task_complete"}}';
+        yield '{"timestamp":"2026-12-01T12:00:00Z","payload":{"info":{"total_token_usage":{"output_tokens":9}}}}';
+        yield '{"timestamp":"2026-12-01T11:00:00Z","payload":{"info":{"total_token_usage":{"output_tokens":2}}}}';
+        throw new Error("read past the boundary");
+      };
+    expect(isRolloutTurnOpen(recent())).toBe(false);
+    expect(codexSpentSinceOf(recent(), "2026-12-01T11:00:00Z")).toMatchObject({
+      tokensOut: 7,
+    });
   });
 });

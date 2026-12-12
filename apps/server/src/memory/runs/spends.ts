@@ -1,5 +1,5 @@
 import type { Engine } from "../../core/engine";
-import { HOUR_PRICES, listUsdOf, priceOn } from "../../core/prices";
+import { HOUR_PRICES, isPricedOn, listUsdOf, priceOn } from "../../core/prices";
 import { capabilitiesOf } from "../../core/runtimes";
 import { billingBasisOf } from "../../models/llm";
 import type { ReadCounts, Tokens } from "../../models/model-call";
@@ -46,7 +46,7 @@ export interface Spend {
   provider: SpendProvider;
   /** Units read, by source (a model call's `reads`): what `source-use` splits by. */
   reads?: ReadCounts;
-  /** False for a billed spend that came without its cost, or an equivalent one with no price: it adds nothing. */
+  /** False for a billed spend that came without its cost, or an unpriced model. A desk turn keeps its conservative estimate for the spending stop. */
   reported: boolean;
   /** The run it was made in (a model call's). */
   run?: string;
@@ -183,7 +183,10 @@ const turnCostOf = (
       : { reported: true, usd: t.cost_usd };
   }
   return t.model && tokens
-    ? equivalentOf(t.model, t.ended_at, tokens)
+    ? {
+        ...equivalentOf(t.model, t.ended_at, tokens),
+        reported: isPricedOn(t.model, t.ended_at.slice(0, 10)),
+      }
     : { reported: false };
 };
 

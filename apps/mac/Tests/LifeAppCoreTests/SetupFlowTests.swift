@@ -34,6 +34,7 @@ private struct Gateway: WebAddressGateway {
 @MainActor private final class Replay {
     var info: Info
     var ran: [[String]] = []
+    var streamed: [[String]] = []
     var closed = 0
     var replies: [String: SetupHost.Ran] = [:]
     var computerResult: Result<Computer, HelperReadFailure> = .failure(.unreachable)
@@ -71,7 +72,9 @@ private struct Gateway: WebAddressGateway {
                     if args.first == "settings", args.count > 1 { self.afterWrite?() }
                     return self.replies[args.joined(separator: " ")] ?? (0, "", "")
                 },
-                stream: { _, _ in 0 }, computer: { self.computerResult },
+                stream: { args, _ in
+                    self.streamed.append(args); return 0
+                }, computer: { self.computerResult },
                 languageMode: { names, capable in
                     if let read = self.languageReader { return await read(names, capable) }
                     return self.languageResult
@@ -528,4 +531,16 @@ internal func refusedSourcesWriteIsShownAndHolds() async throws {
     await setup.submitLangs()
     #expect(replay.ran.contains { $0.first == "setup-languages" })
     #expect(setup.step == .langs && setup.languageWhy?.contains("Could not save") == true)
+}
+
+@MainActor @Test("codex-setup-installed: Codex needs only its own sign-in")
+internal func codexSetup() async throws {
+    let replay: Replay = try Replay(started: true)
+    let setup: Setup = replay.setup(step: .ai)
+    defer { replay.supervisor.stop(); setup.pause() }
+    await setup.refresh()
+    await setup.pick(.codexCLI)
+    #expect(replay.streamed == [["sign-in", "codex"]])
+    #expect(replay.ran.contains(["ai", "codex"]))
+    #expect(setup.aiAnswer == "Continue")
 }

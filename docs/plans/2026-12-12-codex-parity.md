@@ -17,6 +17,32 @@ the model engine bundled with Life. The audit passed 29 Codex tests and 32 share
 A real CLI against synthetic model and MCP responses blocked a forbidden send before the
 tool ran. These checks leave unattended work with a real provider unproven.
 
+## Runtime verification
+
+A fresh Codex selection stays on Codex when unavailable. Surface the reason in Life and
+keep the work on that provider. Existing Claude fallback and default choices stay as they are.
+
+On authenticated Codex with synthetic data, Ask Life read a test value once. A new
+process resumed the same session and recalled it in 5.7 seconds without a second read.
+An immediate resume while the old process still held the writer failed. The desk must
+retain that wake until the writer releases it. Four concurrent prompts for caretaker,
+coding, schedule and card scenarios finished in 11.2 to 15.1 seconds, with four calls
+to a local test tool in total. Each used 2,624 to 2,660 uncached input tokens, 33,536
+cached tokens and 100 to 111 output tokens.
+
+These runs exercised the runtime with a synthetic door. Keep end-to-end certification
+open until the desk itself dispatches each scenario with the same cases on all three
+providers, including a real restart and an answered synthetic card. No default change.
+
+## Separate scale work
+
+- The first settings offer per desk handle scans historical answers in
+  `main-session-lines.ts`. Preserve every prior offer across restarts while bounding
+  the read. A persisted index would need migration approval.
+- The connector pages the people list after `readPeopleAndOrganizations` builds it.
+  Pass the page through to the reader and verify that all pages together still return
+  the complete ordered set, including search results.
+
 ## Implementation order
 
 1. Run the same fixtures against Claude, Pi and Codex using the

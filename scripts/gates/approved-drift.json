@@ -725,5 +725,31 @@
     "before": ["120"],
     "key": "const:WINDOW",
     "ruling": "Owner-approved Ponytail P2 scope 1: delete the parked scripts/bench/stt-bench workspace; its research constants have no live pipeline callers."
+  },
+  {
+    "after": null,
+    "before": ["[\"both\",\"claude\",\"openrouter\"]"],
+    "key": "const:ENGINES",
+    "ruling": "Owner requested shipping Codex parity (12 Dec 2026). Offer Codex setup and sign-in, sharing the engine choices with Windows setup."
+  },
+  {
+    "after": ["[\"claude\",\"codex\",\"openrouter\",\"both\"]"],
+    "before": ["[\"claude\",\"openrouter\",\"both\"]"],
+    "key": "const:ENGINE_CHOICES",
+    "ruling": "Owner requested shipping Codex parity (12 Dec 2026). Offer Codex setup and sign-in, sharing the engine choices with Windows setup."
+  },
+  {
+    "after": ["sha256:bf35cfa4daa46991"],
+    "before": [
+      "{\"claude\":\"Sign in to Claude.\",\"google\":\"Sign in with Google.\",\"network\":\"Sign in in Life on your Mac.\"}"
+    ],
+    "key": "const:SIGN_IN_WHY",
+    "ruling": "Owner requested shipping Codex parity (12 Dec 2026). Offer Codex setup and sign-in, sharing the engine choices with Windows setup."
+  },
+  {
+    "after": null,
+    "before": ["sha256:722cb0149061ad11"],
+    "key": "const:WHOLE_COMMANDS",
+    "ruling": "Owner requested shipping Codex parity (12 Dec 2026). Offer Codex setup and sign-in, sharing the engine choices with Windows setup."
   }
 ]

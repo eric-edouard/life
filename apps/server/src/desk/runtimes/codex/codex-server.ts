@@ -1,8 +1,13 @@
 import { tmpdir } from "node:os";
 import { clock, HOUR } from "../../../core/clock";
-import { openingOf, spawnFor, withinLaunch } from "../session-runtime";
+import {
+  EXIT_WITHIN_MS,
+  openingOf,
+  spawnFor,
+  withinLaunch,
+} from "../session-runtime";
 
-// One `codex app-server` per Codex runtime, shared by every agent's thread (3 Dec 2026, after Nod's one warm
+// One `codex app-server` per config home, shared by its threads (3 Dec 2026, after Nod's one warm
 // app-server): requests multiplexed by id, notifications routed by their thread, approvals answered by the runtime's
 // own rule. A thread's connection ends with `thread/unsubscribe` (`release`), never the server's end. The server exits
 // once no thread is subscribed for `keepWarm`; one older than `FRESH_FOR_MS` takes no new thread and exits once its own
@@ -22,7 +27,8 @@ export interface CodexServer {
   release: (id: string) => void;
   request: (
     method: string,
-    params?: Record<string, unknown>
+    params?: Record<string, unknown>,
+    budget?: number
   ) => Promise<Record<string, unknown>>;
   /** Hears thread `id`'s notifications until `release` or the server's end. */
   subscribe: (id: string, ear: ThreadEar) => void;
@@ -64,6 +70,7 @@ export function codexServerOf(
       {
         reject: (e: Error) => void;
         resolve: (r: Record<string, unknown>) => void;
+        deadline: Timer;
       }
     >();
     const threads = new Map<string, ThreadEar>();
@@ -94,7 +101,7 @@ export function codexServerOf(
         );
         whenIdle();
       },
-      request: (method, params) =>
+      request: (method, params, budget = launchWithin) =>
         new Promise((resolve, reject) => {
           if (isClosed) {
             reject(new Error("codex app-server exited"));
@@ -104,11 +111,26 @@ export function codexServerOf(
           clearTimeout(timer);
           const id = nextId;
           nextId += 1;
-          pending.set(id, { reject, resolve });
+          const within =
+            method === "turn/interrupt" || method === "thread/unsubscribe"
+              ? Math.min(EXIT_WITHIN_MS, budget)
+              : budget;
+          const deadline = setTimeout(() => {
+            s.retire();
+            replied(id, {
+              error: {
+                message: `codex app-server ${method} did not answer within ${within} ms`,
+              },
+            });
+          }, within);
+          pending.set(id, { deadline, reject, resolve });
           write({ id, method, ...(params ? { params } : {}) });
         }),
       retire() {
         isRetired = true;
+        if (current === s) {
+          current = undefined;
+        }
         whenIdle();
       },
       subscribe(id, ear) {
@@ -119,7 +141,7 @@ export function codexServerOf(
 
     /** With no thread left and no request waiting: a retired server ends now, the current one after `keepWarm`. */
     const whenIdle = () => {
-      if (threads.size > 0 || pending.size > 0) {
+      if (isClosed || threads.size > 0 || pending.size > 0) {
         return;
       }
       clearTimeout(timer);
@@ -129,14 +151,18 @@ export function codexServerOf(
     /** The server's reply to request `id`. */
     const replied = (id: number, msg: RpcLine) => {
       const wait = pending.get(id);
+      if (!wait) {
+        return;
+      }
+      clearTimeout(wait.deadline);
       pending.delete(id);
       whenIdle();
       if (msg.error) {
-        wait?.reject(
+        wait.reject(
           new Error(msg.error.message ?? `RPC error ${msg.error.code}`)
         );
       } else {
-        wait?.resolve(msg.result ?? {});
+        wait.resolve(msg.result ?? {});
       }
     };
 
@@ -194,11 +220,12 @@ export function codexServerOf(
         if (current === s) {
           current = undefined;
         }
-        for (const [, wait] of pending) {
-          wait.reject(new Error(`codex app-server exited (${whyOf(e)})`));
+        for (const id of pending.keys()) {
+          replied(id, {
+            error: { message: `codex app-server exited (${whyOf(e)})` },
+          });
         }
-        pending.clear();
-        for (const [, ear] of threads) {
+        for (const ear of threads.values()) {
           ear.onExit();
         }
         threads.clear();

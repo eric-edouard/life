@@ -18,10 +18,13 @@ export type AccessCheck = (typeof ACCESS_CHECKS)[number];
 /** What an integration takes, in the order the user meets it; whether each is done is worked out when read, never stored. Not a card's need (`memory/asks/needs.ts`). */
 export type Requirement =
   | { kind: "permission"; check: "full_disk_access" }
-  | { kind: "sign_in"; with: "google" | "network" | "claude" }
+  | {
+      kind: "sign_in";
+      with: "google" | "network" | "claude" | "codex" | "codexDesk";
+    }
   | { kind: "key"; name: string; opens: string; optional?: true }
   | { kind: "credits"; with: "openrouter" }
-  | { kind: "install"; what: "claude_code" }
+  | { kind: "install"; what: "claude_code" | "codex" }
   | { kind: "device"; what: "pendant" | "phone" };
 
 /** An integration's static terms, on its registry entry (a source's `Descriptor`, a `NETWORKS` entry, a `PROVIDERS` entry): what it is good for, what leaves the computer, and what it takes that no other field of the entry already says. */
