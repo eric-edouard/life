@@ -5,7 +5,7 @@ Updated: 2026-12-13
 Branch: t3/remove-legacy-architecture
 Thread: 0295dc10-f950-4997-8f1e-133dbf51a301
 Worktree: t3-6c559316-637a235900185d00
-PRs: none
+PRs: [#3126](https://github.com/eric-edouard/life/pull/3126)
 
 ## Objective
 
@@ -53,10 +53,10 @@ missing recording, unknown source version or unsupported mixed-version rollout. 
       exports, fixtures and supported server/phone combinations for Matter.Closed.Proof. Server authority
       records/matter-event.ts:52,100 permits owner, code and model. Remove the fourth case in LifeWire
       Models/Matter.swift:209 and the promise in host/http/tools/matter-tools.ts:100 together only if safe.
-      Remove the explicit union with legacy in Kit/Tests/LifeConnectorTests/LifesEnumsTests.swift:156.
+      Remove the extra Swift proof exception in Kit/Tests/LifeConnectorTests/LifesEnumsTests.swift:156.
       Run this parity test. Exercise owner, code and model through the event parser, fold and wire closed.proof.
-      Reject legacy at the server event by field. Do not create a second validator for MatterNow.
-      Keep Swift UnknownTolerant. Decode legacy and future strings to unknown without losing the record or
+      Reject the retired proof at the server event's `by` field. Do not create a second validator for MatterNow.
+      Keep Swift UnknownTolerant. Decode retired and future strings to unknown without losing the record or
       attributing closure to the owner. Test all three known proofs and both unknowns, preserve open cases.
       Check MatterProof and MatterFullScreenView for unchanged attribution and references. If payloads lose
       meaning, stop before narrowing and move conversion ahead of removal. Check generated help and fixtures, shrink
@@ -119,7 +119,7 @@ Pending. No migration or release approved. Report each PR, remaining exceptions 
 Size: big
 Risk: strict (connector, migrations, backups, memory and spending)
 Signed: codex/gpt-6.3-astra (effort: medium), thread: Remove Legacy Architecture Debt (0295dc10-f950-4997-8f1e-133dbf51a301)
-Inventory: rg 'legacy|oldJobs|speakerKinds|firstAssignmentsOf|isActionable ===|HandedKind =' apps scripts/gates.
+Inventory: rg 'MatterEventBy|oldJobs|speakerKinds|firstAssignmentsOf|isActionable ===|HandedKind =' apps scripts/gates.
 M1 locations above, including the parity exception. core/settings.ts:112, agent-service-reads/owner-request-assignment-reads.ts:64,
 agent-service-turn-reads.ts:25,136,230, memory/people/read-replies.ts:102,
 Uploader+Backup.swift:94,181, voice-server/src/naming/naming-queue.ts:153.

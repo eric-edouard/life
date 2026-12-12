@@ -43,7 +43,6 @@ afterEach(() => {
   }
 });
 
-/** A fresh memory folder: its legacy store's path (never written) and the log beside it. */
 const store = () => {
   const dir = mkdtempSync(join(tmpdir(), "life-matter-log-reads-"));
   dirs.push(dir);
@@ -125,7 +124,7 @@ function openDeposit(log: string) {
   write({ action: "take", at: at(13), by: "owner", kind: "control" });
 }
 
-it("matter-readers-on-log: readUnmergedMatters serves the whole matter from the log, with no legacy store", () => {
+it("matter-readers-on-log: readUnmergedMatters serves the whole matter from the event log without a snapshot file", () => {
   const { file, log } = store();
   openDeposit(log);
   const [m] = readUnmergedMatters(NO_DELETIONS, log);

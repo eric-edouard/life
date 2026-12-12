@@ -640,7 +640,7 @@ describe("matter-closure-proof-parity", () => {
     ]);
   });
 
-  it("rejects legacy at the server event by field", () => {
+  it("rejects a retired closure proof at the event by field", () => {
     const rejected = MatterEvent.safeParse({
       at: "2026-12-05T09:00:00Z",
       by: "legacy",
