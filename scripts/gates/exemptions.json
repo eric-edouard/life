@@ -15,20 +15,6 @@
     "reason": "#2881 owns the matters inventory until its close (B-MATTERS removes the skip)"
   },
   {
-    "due": "2026-12-24",
-    "gate": "slow-tests",
-    "issue": 3004,
-    "path": "apps/server/src/agent-service/runtimes/claude/claude-sdk-runtime.test.ts",
-    "reason": "6.3 s alone (W1-GATES M0, 10 Dec): its owning batch deletes or splits it, case re-homed (rule 13)"
-  },
-  {
-    "due": "2026-12-24",
-    "gate": "slow-tests",
-    "issue": 3004,
-    "path": "apps/server/src/agent-service/main-session/start-stages.test.ts",
-    "reason": "5.8 s alone (W1-GATES M0, 10 Dec): its owning batch deletes or splits it, case re-homed (rule 13)"
-  },
-  {
     "due": "2026-12-31",
     "gate": "fallow-memory-zones",
     "issue": 3005,
@@ -99,13 +85,6 @@
     "match": "\"../reads/opening-part\"",
     "path": "apps/server/src/memory/owner-requests/requests-for-owner.ts",
     "reason": "wrong-way import from memory/owner-requests/ into memory/reads/ (zone memory-allow-owner-requests); B-CARDS retires it"
-  },
-  {
-    "due": "2026-12-24",
-    "gate": "slow-tests",
-    "issue": 3004,
-    "path": "apps/server/src/agent-service/wakes/wait-contract.test.ts",
-    "reason": "14.1 s alone (pre-existing desk test, 10 Dec): B-DESK deletes or splits it, case re-homed (rule 13)"
   },
   {
     "due": "2026-12-31",
@@ -394,13 +373,6 @@
     "match": "voice-tests->voice-workers",
     "path": ".fallowrc.json",
     "reason": "B-VOICE review fix: root wiring and tests inject worker URLs; stages no longer import worker entry wiring"
-  },
-  {
-    "due": "2026-12-24",
-    "gate": "slow-tests",
-    "issue": 3004,
-    "path": "apps/server/src/agent-service/runtimes/pi/pi-runtime-talk.test.ts",
-    "reason": "6.2 s alone: B-DESK splits/speeds it up, case re-homed (rule 13)"
   },
   {
     "due": "2026-12-31",

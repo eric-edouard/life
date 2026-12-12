@@ -14,6 +14,7 @@ import { changeRegisteredAgent } from "../../host/agents/change-registered-agent
 import { readCorrections } from "../../memory/corrections/corrections";
 import { CORRECTIONS } from "../../memory/store/memory-paths";
 import { expectWire } from "../../test-data/connector/wire-fixture";
+import { tick } from "../agent-service-cycle";
 import { settleAgentTurn } from "../agent-turns/settle-agent-turn";
 import { register } from "../assignments/assignment-writes";
 import type { AgentService } from "../store/agent-service-writes";
@@ -105,10 +106,15 @@ afterAll(() => {
 
 // Its asks go through `changeRegisteredAgent`, so they carry the connector's own ref (`connector:<ms>`, set by production).
 // The ask id is that ref's alone, so another file's ask in the same millisecond (or this file's, on a frozen clock) shares it.
-/** A start on matter `n`, the desk ticking `after` ms later; the steps it reports, in order. */
-async function start(n: number, said: string, limitMs = 5000, after = 300) {
+/** A start on matter `n`, the desk ticking on a timer unless the test drives it; the steps it reports, in order. */
+async function start(
+  n: number,
+  said: string,
+  limitMs = 5000,
+  isAutomatic = true
+) {
   const steps: Record<string, unknown>[] = [];
-  const stop = ticking(desk, after);
+  const stop = isAutomatic ? ticking(desk) : undefined;
   const result = await changeRegisteredAgent(
     {
       action: "start",
@@ -122,7 +128,7 @@ async function start(n: number, said: string, limitMs = 5000, after = 300) {
     },
     limitMs
   );
-  await stop();
+  await stop?.();
   // Its turn ends: the worker runs one turn at a time, and the next start's first turn must begin.
   for (const session of fake.sessions.values()) {
     session.running = false;
@@ -173,11 +179,13 @@ test("start-words-brief-not-goal: a start on a matter reports its stages, passes
 });
 
 test("a repeat of the same start answers with the same agent's stages and starts nothing", async () => {
+  using poll = spyOn(Bun, "sleep");
+  poll.mockImplementation(() => tick(desk, false));
   const before = fake.sessions.size;
-  const first = await start(1, "Test: watch matter 1");
+  const first = await start(1, "Test: watch matter 1", undefined, false);
   expect(first.result).toMatchObject({ state: "started" });
   expect(fake.sessions.size).toBe(before);
-  const again = await start(1, "Test: watch matter 1");
+  const again = await start(1, "Test: watch matter 1", undefined, false);
   expect((again.result as { agent: string }).agent).toBe(
     (first.result as { agent: string }).agent
   );
@@ -255,7 +263,9 @@ test("a first turn that never begins is not_started at turn_begun: its assignmen
 });
 
 test("a desk that does not act within the limit is unconfirmed, at the stage reached", async () => {
-  const { result } = await start(4, "Test: watch matter 4", 1000, 60_000);
+  using poll = spyOn(Bun, "sleep");
+  poll.mockResolvedValue(undefined);
+  const { result } = await start(4, "Test: watch matter 4", 1000, false);
   expect(result).toMatchObject({
     failed: {
       reason: "no answer from the desk in 1 s",
@@ -294,12 +304,12 @@ test("stop answers done, with no stages", async () => {
   const id = (await start(1, "Test: watch matter 1")).result as {
     agent: string;
   };
-  const stop = ticking(desk);
+  using poll = spyOn(Bun, "sleep");
+  poll.mockImplementation(() => tick(desk, false));
   const stopped = await changeRegisteredAgent({
     action: "stop",
     agent: id.agent as never,
     said: "Test: stop it",
   });
-  await stop();
   expect(stopped).toEqual({ action: "stop", agent: id.agent, state: "done" });
 });
