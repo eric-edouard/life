@@ -606,7 +606,7 @@ public actor DrainCoordinator {
                 let timeout = configuration.replyTimeout
                 Task {
                     try? await clock.sleep(for: timeout)
-                    await self.confirmationDeadline(for: request, generation)
+                    self.confirmationDeadline(for: request, generation)
                 }
             case .refreshStatus:
                 await query(.refresh, generation)
@@ -621,7 +621,7 @@ public actor DrainCoordinator {
     }
 
     /// Fails only the request it was set for; a newer request has its own deadline.
-    private func confirmationDeadline(for request: RecordingState, _ generation: UInt64) async {
+    private func confirmationDeadline(for request: RecordingState, _ generation: UInt64) {
         guard session?.generation == generation, recording.state == request else { return }
         applyRecordingState(recording.handle(.confirmationTimedOut(at: now())))
     }
