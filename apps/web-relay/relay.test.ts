@@ -536,7 +536,7 @@ function requestStream(body: string) {
   };
 }
 
-test("relay-signup-not-json: a request that isn't JSON, or one the desk fails on, is answered refused", async () => {
+test("relay-signup-not-json: a request that isn't JSON, or one the signup service fails on, is answered refused", async () => {
   const { arrive } = signupsOn(() => Promise.reject(new Error("boom")));
   const mac1 = fakeConnection(mac);
   arrive(mac1);

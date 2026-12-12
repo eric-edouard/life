@@ -744,7 +744,7 @@ test("merged-aliases-keep-one-assignment: null after a proposed duplicate discar
   expect(leasedAssignmentOf(agentService.db, ALIAS_B)).toBeDefined();
 });
 
-test("matterEndOutcomeOf: closed ends any, closing only desk-opened, open neither, missing closes with explicit outcome", () => {
+test("matterEndOutcomeOf: closed ends any, closing only assignments opened by the agent service, open neither, missing closes with explicit outcome", () => {
   const of = (m: Pick<MatterNow, "lifecycle" | "mergedInto"> | undefined) =>
     (["owner", "desk"] as const).map((openedBy) =>
       matterEndOutcomeOf(openedBy, m as MatterNow | undefined)

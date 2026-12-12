@@ -36,7 +36,7 @@ async function runInProcess(args: readonly string[], agent?: string) {
   }
 }
 
-test("settings-setup-cli-owner-gates: desk CLI refuses owner writes before parsing or running them", async () => {
+test("settings-setup-cli-owner-gates: the CLI refuses owner writes by agents before parsing or running them", async () => {
   const cases = [
     ["change-directory-entry", "{}"],
     ["ai", "claude"],

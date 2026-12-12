@@ -123,7 +123,7 @@ test(
       later += HOUR;
       const red = redCards(await snapshot()).find((c) => c.id === "crashes");
       expect(red).toMatchObject({
-        headline: "desk crashed 5 times in 30 min",
+        headline: "Agent service crashed 5 times in 30 min",
         word: "looping",
       });
     } finally {
@@ -148,7 +148,7 @@ test("a crash loop that fell between two ticks is still in the alert", () => {
   const later = crashCard(crashes, at("11:00"));
   expect(later).toMatchObject({
     at: crashes[4]?.at,
-    headline: "desk crashed 5 times in 30 min",
+    headline: "Agent service crashed 5 times in 30 min",
     tone: "warn",
     word: "looped",
   });

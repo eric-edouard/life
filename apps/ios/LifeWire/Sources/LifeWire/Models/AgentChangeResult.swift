@@ -27,7 +27,7 @@ public struct AgentChangeResult: Decodable, Sendable, Equatable {
     public let agent: String?
     /// The `hand_over` ask id returned when `state == .asked`, matched against `RegisteredAgent.runtimeSwitch?.ask`.
     public let move: String?
-    /// The runtime the desk took for a start: the one he picked, else its default.
+    /// The runtime the agent service took for a start: the one he picked, else its default.
     public let runtime: String?
     public let stages: [Stage]?
     public let failed: Failure?

@@ -64,7 +64,7 @@ const RUNTIME_PROMPT = /\bruntime\??\.(?:start|send|talk|compact|steer)\(/u;
 const COMPACT_PROMPT = /\bcompact\(sessionAgentFor/u;
 const UNDER_RUNTIMES = /^(?:runtimes|test-support)\//u;
 
-/** Each prompt call in `text` (a file under `desk/`), by the top-level function it sits in. */
+/** Each prompt call in `text` (a file under `agent-service/`), by the top-level function it sits in. */
 const promptCallsOf = (file: string, text: string): string[] => {
   let holder = "";
   return text.split("\n").flatMap((line) => {
@@ -357,7 +357,7 @@ describe("runtime prompts", () => {
     expect(
       promptCallsOf(
         "agent-service-cycle.ts",
-        "async function nudge(desk) {\n  await runtime.send(agent, ref, 'hi');\n}"
+        "async function nudge(agentService) {\n  await runtime.send(agent, ref, 'hi');\n}"
       )
     ).toStrictEqual(["agent-service-cycle.ts nudge"]);
   });

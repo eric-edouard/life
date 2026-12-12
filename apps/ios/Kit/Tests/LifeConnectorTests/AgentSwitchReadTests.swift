@@ -4,7 +4,7 @@ import Wire
 @testable import LifeWire
 
 /// #2920: `hand_over` returns `{state:"asked",move:askId}`, and `RegisteredAgent.switchStatus` derives progress or
-/// failure solely from the desk's `switch` read and the accepted ask receipt (ignoring stale moves).
+/// failure solely from the agent service's `switch` read and the accepted ask receipt (ignoring stale moves).
 @Test func agentRuntimeMoveWaitsForRead() throws {
     let receipt = try #require(
         AgentChangeResult.parsed(#"{"action":"hand_over","agent":"agt_1","move":"ask_new","state":"asked"}"#))
@@ -19,7 +19,7 @@ import Wire
         return try #require(JSONDecoder.wire.decode(RegisteredAgents.self, from: Data(text.utf8)).agents.first)
     }
 
-    // Pending ask before desk writes move -> moving, keeps pending.
+    // Pending ask before the agent service records the move -> moving, keeps pending.
     let noSwitch = try agent(withSwitch: nil)
     #expect(noSwitch.switchStatus(pendingAsk: "ask_new") == (.moving, false))
     #expect(noSwitch.switchStatus(pendingAsk: nil) == (.idle, false))
@@ -56,7 +56,7 @@ import Wire
     ])
     #expect(failed.switchStatus(pendingAsk: "ask_new") == (.failed("Codex can't run on your Mac right now."), true))
 
-    // Stopped desk helper never leaves a `starting` or pending switch spinning forever.
+    // A stopped agent service helper never leaves a `starting` or pending switch spinning forever.
     #expect(
         starting.switchStatus(pendingAsk: nil, isAgentServiceAvailable: false) == (
             .failed("Life isn’t running your agents."), false

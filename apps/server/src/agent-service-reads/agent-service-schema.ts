@@ -204,7 +204,7 @@ create table if not exists quiet_line (
   at text not null,
   rev text not null
 );
--- Per-matter desk work (#2443): live worker state bound directly by \`matter_id\`.
+-- Per-matter agent service work (#2443): live worker state bound directly by \`matter_id\`.
 create table if not exists matter_work (
   matter_id text primary key,
   agent_id text not null,

@@ -232,7 +232,7 @@ someone else is capped at 0.6 confidence.
 The server's code (`apps/server/src`) is in layers, and dependencies point one way:
 
 ```
-core  ←  wire  ←  records  ←  models, sources, todo-list, payments, web-search, apify  ←  memory  ←  personal, events  ←  desk-reads  ←  host  ←  agent service
+core  ←  wire  ←  records  ←  models, sources, todo-list, payments, web-search, apify  ←  memory  ←  personal, events  ←  agent-service-reads  ←  host  ←  agent service
 ```
 
 | Folder                 | What it holds                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |

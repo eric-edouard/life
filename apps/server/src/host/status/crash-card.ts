@@ -51,7 +51,13 @@ export function crashCard(errors: ErrorLine[], now: number): Card {
   const crashes = errors.filter(isCrash);
   const recent = crashes.filter((e) => now - Date.parse(e.at) < CRASH_LOOP_MS);
   const loop = recent.length >= CRASH_LOOP_AT ? recent : latestLoopOf(crashes);
-  const commands = [...new Set(loop.map((e) => String(e.command)))].join(", ");
+  const commands = [
+    ...new Set(
+      loop.map(({ command }) =>
+        command === "desk" ? "Agent service" : String(command)
+      )
+    ),
+  ].join(", ");
   const last = crashes.at(-1);
   return {
     ...firstOf(

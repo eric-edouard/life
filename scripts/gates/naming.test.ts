@@ -9,6 +9,9 @@ const RETIRED_SYMBOL =
   /\b(?:REQUEST_DECISION|DECISION_TOOLS|ASKS_CARD|DecisionPreview|askCard|askCardAtConnector|askCardOf|readContestedDecision|TestDesk|DeskRead|DoorRole|LifeDeskConfig|DeskHealthFacts|askDesk|reconcileDesk|isDeskOn|runDeskDaemon|doorRoles|DESK_STORE|DOOR_TOOL|DecisionRequest|DecisionOwnerLookup|askDecision|requestDecision|readDecisionPreview|LIFE_DECISIONS|readPacket|isIntegrationWorking)\b/u;
 const JOINED = /(?<lower>[a-z])(?<upper>[A-Z])/gu;
 const STALE_LAYER = /`(?:(?:desk|decisions|door)\/|desk-tests)`/u;
+// Prose can name the service without referencing a tool. Stored settings, CLI names and case IDs stay stable.
+const STALE_SERVICE_PROSE =
+  /\b(?:the|this|its|life['’]s|whose|running|signed-out|owner['’]s) desk\b(?!-)|\bdesk-(?:polled|opened|started|reads|turn packets)\b|\bdesk (?:helper|store|switch|sends|writes|result|work|crashed|codex login)\b|archive\/watch\/desk\b|phone, desk, or host|`desk\/`/iu;
 const STALE_SUBSYSTEM = /(?:^|\/)desk-store\//u;
 
 const retiredUses = (path: string, text: string): string[] => {
@@ -16,6 +19,7 @@ const retiredUses = (path: string, text: string): string[] => {
   for (const [i, line] of text.split("\n").entries()) {
     const words = line.replace(JOINED, "$<lower> $<upper>");
     if (
+      STALE_SERVICE_PROSE.test(line) ||
       RETIRED_SYMBOL.test(line) ||
       line.match(RETIRED) ||
       words.match(RETIRED)
@@ -36,10 +40,12 @@ describe("retired request vocabulary", () => {
       expect(readCode(file)).not.toMatch(STALE_LAYER);
     }
   });
-  it("detects obsolete symbols and paths without banning ordinary words", () => {
+  it("agent-service-prose-retirement: detects obsolete symbols and paths without banning ordinary words", () => {
     const path = "desk-store/db.ts";
     const text = [
       "TestDesk",
+      "Every desk-polled archive reader",
+      "Read the desk’s answer",
       "answerCheck()",
       "request_decision_for_owner",
       "type AskCardForOwner = unknown",
@@ -50,29 +56,38 @@ describe("retired request vocabulary", () => {
       `${path}:2`,
       `${path}:3`,
       `${path}:4`,
+      `${path}:5`,
+      `${path}:6`,
     ]);
     expect(
       retiredUses(
         "payments.ts",
-        "Check a payment card. Ask Life for a fact check."
+        "Check a payment card. Ask Life for a fact check. Keep `desk.sqlite`, `desk` and life desk report-line."
       )
     ).toStrictEqual([]);
   });
+});
 
+describe("active naming guidance", (): void => {
   it("rejects every retired request name in active sources, tests and agent instructions", () => {
     const paths = repoFiles(
       LIFE_CODE_DIR,
       [
         "AGENTS.md",
         ".claude/rules",
+        ".claude/skills",
+        ":(glob)docs/*.md",
+        "docs/use",
+        "scripts/e2e",
+        "SECURITY.md",
         "openspec/specs",
         "apps",
         "prompts",
-        "docs/glossary.md",
       ],
       [".md", ".swift", ".kt", ".ts", ".js"]
     );
     expect(paths).toContain("docs/glossary.md");
+    expect(paths).toContain(".claude/rules/sources.md");
     expect(
       paths.flatMap((path) => retiredUses(path, readCode(path)))
     ).toStrictEqual([]);

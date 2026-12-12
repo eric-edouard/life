@@ -269,7 +269,7 @@ test("destructiveSettingChangesConfirm: service-disable settings including conne
   }
   const agentService = settingDefinitionOf("desk");
   if (!agentService) {
-    throw new Error("Missing desk setting");
+    throw new Error("Missing agent service setting");
   }
   expect(changeRulesOf(agentService, false, true).has("confirm")).toBe(false);
   expect(changeRulesOf(agentService, true, null).has("confirm")).toBe(true);
