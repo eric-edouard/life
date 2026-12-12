@@ -303,7 +303,7 @@ export interface ExportConversation {
 export interface JudgedImportPlan {
   after: Map<string, { first: ExportConversation; latest: ExportConversation }>;
   changed: { before?: ExportConversation; now: ExportConversation }[];
-  have: boolean;
+  keep: () => void;
   merged: ExportConversation[];
   source: SourceName;
 }

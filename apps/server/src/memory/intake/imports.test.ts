@@ -1,4 +1,4 @@
-import { beforeEach, expect, spyOn, test } from "bun:test";
+import { beforeEach, describe, expect, it, spyOn, test } from "bun:test";
 import {
   existsSync,
   mkdirSync,
@@ -8,8 +8,10 @@ import {
   rmSync,
   writeFileSync,
 } from "node:fs";
+import { readdir, readFile, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { sha256Hex } from "../../core/hash";
 import { appendJsonl } from "../../core/jsonl";
 import { holder } from "../../core/lock";
 import { OWNER_DATA_DIR } from "../../core/paths";
@@ -18,9 +20,11 @@ import type { AskOnceOptions } from "../../models/model-call";
 import { Imported } from "../../records/imported";
 import { conversationsOf } from "../../sources/assistants/assistants";
 import {
+  assistantExportDoor,
   exportsDir,
   readAssistantExport,
 } from "../../sources/assistants/assistants-exports";
+import { readAssistantRecords } from "../../sources/assistants/assistants-records";
 import { IMPORTED } from "../store/memory-paths";
 import {
   dryImportFolder,
@@ -217,24 +221,27 @@ const chatgptConversation = (id: string, text: string) => ({
   title: id,
 });
 
-test("a ChatGPT export split into numbered files is one export, in the files' order", () => {
+test("a ChatGPT export split into numbered files is one export, in the files' order", async () => {
   const dir = mkdtempSync(join(tmpdir(), "export-"));
   const [first, second] = [
     chatgptConversation("c1", "My sister Ada moves to Lyon in May."),
     chatgptConversation("c2", "I will visit Ada after her move."),
   ];
   // Written out of order, beside the export's other files; 1000 comes after 999, by number and not by letters.
-  writeFileSync(join(dir, "conversations-1000.json"), JSON.stringify([second]));
-  writeFileSync(join(dir, "conversations-999.json"), JSON.stringify([first]));
-  writeFileSync(join(dir, "conversation_asset_file_names.json"), "{}");
+  await writeFile(
+    join(dir, "conversations-1000.json"),
+    JSON.stringify([second])
+  );
+  await writeFile(join(dir, "conversations-999.json"), JSON.stringify([first]));
+  await writeFile(join(dir, "conversation_asset_file_names.json"), "{}");
   const read = readAssistantExport(dir);
   expect([read.source, read.conversations.map((c) => c.id)]).toEqual([
     "chatgpt",
     ["c1", "c2"],
   ]);
   // What Life keeps is the two as one file, the same bytes on every read: a repeated import is not another export.
-  expect(JSON.parse(read.copy.toString())).toEqual([first, second]);
-  expect(readAssistantExport(dir).copy.equals(read.copy)).toBe(true);
+  expect(read.hash).toBe(sha256Hex(JSON.stringify([first, second])));
+  expect(readAssistantExport(dir).hash).toBe(read.hash);
 });
 
 test("a judging reply is checked: one line per conversation asked about", () => {
@@ -604,4 +611,60 @@ test("import-batches-recheck-spend: reserve reached after a batch preserves its 
     ask.mockRestore();
     rmSync(folder, { force: true, recursive: true });
   }
+});
+
+describe("capture-bounded-ingest", () => {
+  const block = 65_536;
+  const count = 5000;
+  it("declines object roots even when they span multiple blocks", () => {
+    for (const size of [1, block * 2]) {
+      const folder = folderWith({ unexpected: "x".repeat(size) });
+      expect(exportSourceOf(folder)).toBeUndefined();
+    }
+  });
+  it("yields the first conversation before reading the tail and preserves UTF-8 across blocks", () => {
+    const prefix = '[{"id":0,"text":"';
+    const text = `${"a".repeat(block - prefix.length - 1)}🦊 } ] " \\`;
+    const folder = folderWith(
+      Array.from({ length: count }, (_, i) => ({
+        id: i,
+        text: i === 0 ? text : "sample words",
+      }))
+    );
+    let bytes = 0;
+    const rows = readAssistantRecords(
+      join(folder, "conversations.json"),
+      (chunk) => {
+        bytes += chunk.length;
+      }
+    );
+    expect(rows.next().value).toStrictEqual({ id: 0, text });
+    expect(bytes).toBe(block * 2);
+    expect(rows.reduce<number>((n) => n + 1, 0)).toBe(count - 1);
+    expect(bytes).toBeGreaterThan(block * 2);
+  });
+  it("rejects a changed export after planning and publishes only the originally validated bytes", async () => {
+    const original = exportOf("My first conversation.");
+    const folder = folderWith(original);
+    const file = join(folder, "conversations.json");
+    const plan = assistantExportDoor("claude").judgeable?.plan(folder);
+    await writeFile(
+      file,
+      JSON.stringify(exportOf("My different conversation."))
+    );
+    expect(() => plan?.keep()).toThrow("changed since planning");
+    await writeFile(file, JSON.stringify(original));
+    plan?.keep();
+    expect(
+      await readFile(join(exportsDir("claude"), "conversations.json"), "utf8")
+    ).toBe(JSON.stringify(original));
+  });
+  it("rejects malformed tails without retaining a partial copy", async () => {
+    const folder = folderWith(exportOf("A valid beginning."));
+    const file = join(folder, "conversations.json");
+    const door = assistantExportDoor("claude");
+    await writeFile(file, `${JSON.stringify(exportOf("One")).slice(0, -1)},]`);
+    expect(() => door.keep(folder, ctx)).toThrow();
+    expect(await readdir(exportsDir("claude"))).toStrictEqual([]);
+  });
 });

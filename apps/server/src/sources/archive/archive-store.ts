@@ -99,6 +99,7 @@ export interface MessageDetail {
   stream: number;
   thumbnail: string | null;
 }
+
 /**
  * Adds message details unless the same message already has a row of the same `stream` and fields (`is`: null-safe, a
  * chat too), so a re-read window or a backfill overlap adds none. How many were new.
@@ -161,24 +162,27 @@ export const WHATSAPP_SCHEMA = `create table if not exists messages (
 export const openWhatsapp = (dir: string) =>
   openArchive(dir, "whatsapp", WHATSAPP_SCHEMA);
 
-/** One version of a WhatsApp message (`shared`: its key names two of the store's rows, an old version never re-added). */
-export interface WhatsappMessageVersion {
+interface WhatsappSaying {
   at: string;
   chat: string | null;
   chatName: string | null;
   fromMe: number;
+  senderName: string | null;
+  text: string;
+}
+
+/** One version of a WhatsApp message (`shared`: its key names two of the store's rows, an old version never re-added). */
+interface WhatsappMessageVersion extends WhatsappSaying {
   id: string;
   media: string;
   seenAt: string;
   sender: string | null;
-  senderName: string | null;
   shared: number;
-  text: string;
   type: number;
 }
 
 /** One version of a WhatsApp call's details (its length lands only once it ends). */
-export interface WhatsappCallVersion {
+interface WhatsappCallVersion {
   chat: string | null;
   details: Uint8Array;
   id: string;
@@ -189,13 +193,9 @@ export interface WhatsappCallVersion {
 export type WhatsappExportMessage = Omit<WhatsappMessageVersion, "shared">;
 
 /** What an export's import compares with: one held export row's saying (an export row always names its chat and sender). */
-export interface WhatsappExportSaying {
-  at: string;
+export interface WhatsappExportSaying extends WhatsappSaying {
   chat: string;
-  chatName: string | null;
-  fromMe: number;
   senderName: string;
-  text: string;
 }
 
 /** The WhatsApp archive's writes and the reads its copier and export import compare with. */
@@ -386,6 +386,11 @@ export interface BridgedChatRows {
   stickers: BridgedSticker[];
 }
 
+interface BridgedBatch {
+  files: readonly BridgedFiles[];
+  versions: readonly BridgedVersion[];
+}
+
 /** A bridged archive's writes, and the copier's cursor. */
 export interface BridgedArchive {
   /** Chat rows alone, in one transaction (a backfill's): reactions and stickers by their unique keys, details deduped. */
@@ -395,17 +400,10 @@ export interface BridgedArchive {
    * earlier versions), so an `A -> B -> A` edit revert appends a new row, while a repeat of the current state or of a
    * deletion stays idempotent.
    */
-  appendVersions: (
-    files: readonly BridgedFiles[],
-    versions: readonly BridgedVersion[]
-  ) => number;
+  appendVersions: (batches: Iterable<BridgedBatch>) => number;
   /** One live pass, atomically: its versions, chat rows and the `copied` event number they reach. */
   commitPass: (
-    pass: {
-      chat: BridgedChatRows;
-      files: readonly BridgedFiles[];
-      versions: readonly BridgedVersion[];
-    },
+    pass: BridgedBatch & { chat: BridgedChatRows },
     lastStream: number | undefined
   ) => { chatRows: number; messages: number };
   /** The homeserver event number the live copy reached. */
@@ -446,23 +444,25 @@ export function withBridgedArchive<T>(
        values ($id, $eventId, $chat, $chatName, $sender, $senderName, $fromMe, $at, $type, $text, $deleted, $seenAt)`
     );
     // Each version is compared after the ones before it in the batch landed: a repeat inside one pass adds nothing.
-    const appendVersions: BridgedArchive["appendVersions"] = (
-      files,
-      versions
-    ) =>
-      db.transaction(() => {
-        let added = insertRecords(
-          db,
-          "insert or ignore into files (chat, eventId, files) values ($chat, $eventId, $files)",
-          files
-        );
-        for (const v of versions) {
-          if (!isDuplicate(v)) {
-            added += insertVersion.run(boundOf(v)).changes;
+    const appendVersions: BridgedArchive["appendVersions"] = db.transaction(
+      (batches: Iterable<BridgedBatch>): number => {
+        let total = 0;
+        for (const { files, versions } of batches) {
+          let added = insertRecords(
+            db,
+            "insert or ignore into files (chat, eventId, files) values ($chat, $eventId, $files)",
+            files
+          );
+          for (const v of versions) {
+            if (!isDuplicate(v)) {
+              added += insertVersion.run(boundOf(v)).changes;
+            }
           }
+          total += added;
         }
-        return added;
-      })();
+        return total;
+      }
+    );
     const appendChatRows: BridgedArchive["appendChatRows"] = (rows) =>
       db.transaction(
         () =>
@@ -485,7 +485,7 @@ export function withBridgedArchive<T>(
       appendVersions,
       commitPass: (pass, lastStream) =>
         db.transaction(() => {
-          const messages = appendVersions(pass.files, pass.versions);
+          const messages = appendVersions([pass]);
           const chatRows = appendChatRows(pass.chat);
           if (lastStream) {
             db.run("delete from copied");

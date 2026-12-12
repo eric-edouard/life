@@ -2,6 +2,11 @@
   "repo": "life",
   "inbox": [
     {
+      "command": "rg -n \"readExportChats\" apps/server/src",
+      "why": "Check that the Instagram reader names the file part it yields. A chat can span multiple parts.",
+      "from": "https://github.com/eric-edouard/life/pull/3095"
+    },
+    {
       "command": "rg -n '\"codex\"' apps/server/src/desk/runtimes/runtime-fallback.ts",
       "why": "Check that fallback eligibility comes from runtime capabilities.",
       "from": "https://github.com/eric-edouard/life/pull/3094"
@@ -15,6 +20,21 @@
       "command": "bun test --isolate apps/server/src/memory/refs/refs.test.ts apps/server/src/memory/matters/matters.test.ts",
       "why": "Check the public thread grammar before judging which step ids need indexed resolution. Episode ids are exposed on moments but cannot open threads.",
       "from": "https://github.com/eric-edouard/life/pull/3093"
+    },
+    {
+      "command": "bun -e 'import {assistantExportDoor as d} from \"./apps/server/src/sources/assistants/assistants-exports\"; console.log(d(\"claude\").isExport(process.argv[1]))' <folder with object conversations.json>",
+      "why": "Check object roots above and below the block size across detection and diagnostic reads.",
+      "from": "https://github.com/eric-edouard/life/pull/3095"
+    },
+    {
+      "command": "rg -n \"exportHash\" apps/server/src",
+      "why": "A planned export's hash belongs to the plan that validates and publishes its copy.",
+      "from": "https://github.com/eric-edouard/life/pull/3095"
+    },
+    {
+      "command": "wc -l apps/server/src/sources/archive/archive-store.ts && rg -n \"withExportStage\" apps/server/src",
+      "why": "Keep temporary staging with its importer and permanent archive writes with the archive store.",
+      "from": "https://github.com/eric-edouard/life/pull/3095"
     }
   ],
   "exclude": [

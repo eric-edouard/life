@@ -15,11 +15,13 @@ import type { ChatMessage, ExportChat } from "./instagram-export";
 import {
   isInstagramExport,
   NETWORK,
-  readExportChats,
+  readExportChatParts,
   readExportFileEvents,
   SAME_CHAT_AT,
   SAME_WITHIN,
 } from "./instagram-export";
+import type { ExportStage } from "./instagram-export-stage";
+import { withExportStage } from "./instagram-export-stage";
 
 /** His name in the export: the one participant of every chat. */
 function ownerNameOf(chats: ExportChat[]) {
@@ -114,45 +116,61 @@ const readHeld = function* readHeld(
   }
 };
 
-/** Only the export's message instants, matched to chats in one archive pass per import. */
-const readChatsAt = (
-  chats: ExportChat[],
-  dir: string
-): Map<number, Set<string>> => {
-  const times = new Set(chats.flatMap((c) => c.messages.map((m) => m.ms)));
-  const chatsAt = new Map<number, Set<string>>();
+// Private, file-backed SQLite scratch space. It disappears when this connection closes, including on interruption.
+const stageExport = (
+  { insert }: ExportStage,
+  folder: string
+): { chats: ExportChat[]; otherNames: number } => {
+  const chats = new Map<string, ExportChat>();
+
+  let otherNames = 0;
+  for (const { messages, ...part } of readExportChatParts(folder)) {
+    const chat = chats.get(part.id) ?? part;
+    chats.set(chat.id, chat);
+    for (const m of messages) {
+      insert(chat.id, m.ms, JSON.stringify(m));
+    }
+    otherNames += messages.filter(
+      (m) =>
+        chat.participants.length === 2 &&
+        !chat.participants.includes(m.senderName)
+    ).length;
+  }
+  return { chats: [...chats.values()], otherNames };
+};
+
+/** One archive pass. A shared instant counts once per archive chat, in first-seen order on ties. */
+const matchInstants = ({ match }: ExportStage, dir: string): void => {
   for (const h of readHeld(dir)) {
-    if (times.has(h.ms)) {
-      chatsAt.set(h.ms, (chatsAt.get(h.ms) ?? new Set()).add(h.chat));
-    }
+    match(h.ms, h.chat);
   }
-  return chatsAt;
 };
-const matchingChats = (
-  c: ExportChat,
-  chatsAt: Map<number, Set<string>>
-): string[] => {
-  const shared = new Map<string, number>();
-  for (const m of c.messages) {
-    const at = chatsAt.get(m.ms) ?? [];
-    for (const chat of at) {
-      shared.set(chat, (shared.get(chat) ?? 0) + 1);
+const messageBatches = function* messageBatches(
+  stage: ExportStage,
+  id: string
+): Generator<ChatMessage[]> {
+  const rows = stage.messages(id);
+  const batch: ChatMessage[] = [];
+  for (const row of rows) {
+    if (batch.length === INSTAGRAM_HELD_PAGE) {
+      yield batch.splice(0);
     }
+    batch.push(JSON.parse(row.message));
   }
-  return [...shared]
-    .filter(([, n]) => n >= SAME_CHAT_AT)
-    .sort((a, b) => b[1] - a[1])
-    .map(([chat]) => chat);
+  if (batch.length > 0) {
+    yield batch;
+  }
 };
+
 function placeOf(
   c: ExportChat,
   o: {
     dir: string;
-    chatsAt: Map<number, Set<string>>;
+    stage: ExportStage;
     portal: { other: string | null; room: string } | undefined;
   }
 ) {
-  const same = matchingChats(c, o.chatsAt);
+  const same = o.stage.matchingChats(c.id, SAME_CHAT_AT);
   const landing = o.portal?.room ?? same[0] ?? c.id;
   const others = new Set<string>();
   const landingRows = readHeld(o.dir, { chat: landing });
@@ -212,22 +230,6 @@ const readHeldBatch = (
   return held;
 };
 
-/** Compare each export batch only with candidate chats in its time window. */
-function freshMessages(
-  c: ExportChat,
-  dir: string,
-  chats: string[],
-  owner: string
-) {
-  const fresh: ChatMessage[] = [];
-  for (let start = 0; start < c.messages.length; start += INSTAGRAM_HELD_PAGE) {
-    const batch = c.messages.slice(start, start + INSTAGRAM_HELD_PAGE);
-    const held = readHeldBatch(dir, batch, chats, owner);
-    fresh.push(...batch.filter((m) => !held.has(m)));
-  }
-  return fresh;
-}
-
 /** A message's files as its archive row says them, and those the export holds with where each clone goes. */
 function keptFiles(m: ChatMessage, chat: string, mediaDir: string) {
   const clones: [to: string, from: string][] = [];
@@ -250,21 +252,17 @@ function keptFiles(m: ChatMessage, chat: string, mediaDir: string) {
 /** One export chat as the archive's new rows: its messages the archive does not hold, their files, and the clones to make. */
 function chatRows(
   c: ExportChat,
-  o: {
-    dir: string;
-    chatsAt: Map<number, Set<string>>;
-    owner: string;
-    portal: { other: string | null; room: string } | undefined;
-    seenAt: string;
-  }
+  batch: ChatMessage[],
+  { chats, landing, other }: ReturnType<typeof placeOf>,
+  o: { dir: string; owner: string; seenAt: string }
 ) {
-  const { chats, landing, other } = placeOf(c, o);
   const mediaDir = join(o.dir, "media", NETWORK, "export", c.id);
-  const fresh = freshMessages(c, o.dir, chats, o.owner);
+  const held = readHeldBatch(o.dir, batch, chats, o.owner);
+  const fresh = batch.filter((m) => !held.has(m));
   const kept = fresh.map((m) => keptFiles(m, c.id, mediaDir));
   return {
     clones: kept.flatMap((k) => k.clones),
-    duplicates: c.messages.length - fresh.length,
+    duplicates: batch.length - fresh.length,
     files: fresh.flatMap((m, i): BridgedFiles[] =>
       kept[i]?.row.length
         ? [
@@ -280,7 +278,7 @@ function chatRows(
     photos: kept
       .flatMap((k) => k.row)
       .filter((f) => f.path && f.mimeType.startsWith("image/")).length,
-    rows: fresh.map((m): BridgedVersion => {
+    versions: fresh.map((m): BridgedVersion => {
       const fromMe = m.senderName === o.owner ? 1 : 0;
       return {
         at: new Date(m.ms).toISOString(),
@@ -300,7 +298,70 @@ function chatRows(
   };
 }
 
-const sum = (list: number[]) => list.reduce((a, b) => a + b, 0);
+const countsOf = (chats: number, otherNames: number) => ({
+  added: 0,
+  chats,
+  duplicates: 0,
+  files: { kept: 0, missing: 0 },
+  otherNames,
+  photos: 0,
+});
+
+interface ImportPass {
+  counts: ReturnType<typeof countsOf>;
+  dir: string;
+  dry: boolean;
+  owner: string;
+  portals: ReturnType<typeof portalsOf>;
+  seenAt: string;
+  stage: ExportStage;
+}
+
+const countBatch = (
+  pass: ImportPass,
+  made: ReturnType<typeof chatRows>
+): void => {
+  const {
+    counts,
+    stage: { clone },
+    dry,
+  } = pass;
+  counts.added += made.versions.length;
+  counts.duplicates += made.duplicates;
+
+  counts.files.missing += made.missing;
+  counts.photos += made.photos;
+
+  for (const [to, from] of made.clones) {
+    counts.files.kept += clone(to);
+    if (!(dry || existsSync(to))) {
+      cloneFileAtomically(from, to);
+    }
+  }
+};
+
+const exportBatches = function* exportBatches(
+  chats: ExportChat[],
+  pass: ImportPass
+): Generator<ReturnType<typeof chatRows>> {
+  for (const c of chats) {
+    const place = placeOf(c, {
+      stage: pass.stage,
+      dir: pass.dir,
+      portal: pass.portals.get(c.id),
+    });
+    for (const batch of messageBatches(pass.stage, c.id)) {
+      yield chatRows(c, batch, place, pass);
+    }
+  }
+};
+
+const spanOf = (stage: ExportStage): { first?: string; last?: string } => {
+  const span = stage.span();
+  const at = (ms?: number | null): string | undefined =>
+    typeof ms === "number" ? new Date(ms).toISOString() : undefined;
+  return { first: at(span?.first), last: at(span?.last) };
+};
 
 /**
  * Brings an Instagram export into the Instagram archive (`dry`: only counts). A chat lands in the bridge's room for
@@ -317,66 +378,46 @@ export function copyInstagramExport(
   o: { archive?: string; bridges?: string; dry?: boolean; now?: number } = {}
 ) {
   const dir = o.archive ?? ARCHIVE;
-  const chats = readExportChats(folder);
-  const owner = ownerNameOf(chats);
-  const portals = portalsOf(NETWORK, o.bridges ?? BRIDGES);
-  {
-    // In a chat of two, a message under a third name is his or theirs under an older name: nobody can say whose.
-    const otherNames = sum(
-      chats
-        .filter((c) => c.participants.length === 2)
-        .map(
-          (c) =>
-            c.messages.filter((m) => !c.participants.includes(m.senderName))
-              .length
-        )
-    );
+  return withExportStage((stage) => {
+    const { chats, otherNames } = stageExport(stage, folder);
+    const owner = ownerNameOf(chats);
     if (otherNames > 0 && !o.dry) {
       throw new Error(
         `${otherNames} messages of one-to-one chats are under a name that is neither person's: whose they are can't be told`
       );
     }
-    const chatsAt = readChatsAt(chats, dir);
-    const seenAt = new Date(o.now ?? clock().getTime()).toISOString();
-    const made = chats.map((c) =>
-      chatRows(c, { dir, chatsAt, owner, portal: portals.get(c.id), seenAt })
-    );
-    const rows = made.flatMap((m) => m.rows);
-    const clones = new Map(made.flatMap((m) => m.clones));
-    if (!o.dry) {
-      for (const [to, from] of clones) {
-        if (!existsSync(to)) {
-          cloneFileAtomically(from, to);
-        }
+    matchInstants(stage, dir);
+    const counts = countsOf(chats.length, otherNames);
+    const pass: ImportPass = {
+      counts,
+      stage,
+      dir,
+      dry: o.dry ?? false,
+      owner,
+      portals: portalsOf(NETWORK, o.bridges ?? BRIDGES),
+      seenAt: new Date(o.now ?? clock().getTime()).toISOString(),
+    };
+    const batches = exportBatches(chats, pass);
+    if (o.dry) {
+      for (const batch of batches) {
+        countBatch(pass, batch);
       }
-    }
-    if (!o.dry) {
+    } else {
       withBridgedArchive(NETWORK, dir, (archive) =>
         archive.appendVersions(
-          made.flatMap((m) => m.files),
-          rows
+          batches.map((batch) => {
+            countBatch(pass, batch);
+            return batch;
+          })
         )
       );
     }
-    // The export's own span, whatever this run added: a second run describes and collects what a first left undone.
-    const times = chats
-      .flatMap((c) => c.messages.map((m) => m.ms))
-      .sort((a, b) => a - b);
-    const at = (ms: number | undefined) =>
-      ms === undefined ? undefined : new Date(ms).toISOString();
     return {
-      // What the archive did not hold: a second import of the same export adds none.
-      added: rows.length,
-      chats: chats.length,
-      duplicates: sum(made.map((m) => m.duplicates)),
-      files: { kept: clones.size, missing: sum(made.map((m) => m.missing)) },
-      first: at(times[0]),
-      last: at(times.at(-1)),
-      messages: sum(chats.map((c) => c.messages.length)),
-      otherNames,
-      photos: sum(made.map((m) => m.photos)),
+      ...counts,
+      messages: counts.added + counts.duplicates,
+      ...spanOf(stage),
     };
-  }
+  });
 }
 
 /** Instagram's export through `import`: its messages written into the Instagram archive (with Life quit, the archive having one writer), then the photos it kept described. */

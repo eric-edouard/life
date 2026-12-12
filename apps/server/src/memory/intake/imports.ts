@@ -24,7 +24,7 @@ import { spareQuota } from "../runs/schedule";
 import { localDate, wall, wallClockAt } from "../time/zone-store";
 import { describeFiles } from "../units/message-files";
 import { readJudgments, readKeptConversations } from "../units/read-units";
-import { SOURCES, sourceOf } from "../units/sources";
+import { SOURCES } from "../units/sources";
 import { clip } from "../units/units";
 import { ownerNamesOf } from "./arrival-intake";
 import { recordImported } from "./record-imported";
@@ -203,18 +203,12 @@ const utcDaysOf = (
  * Keeps the export as a copy of its own (unless these very bytes are kept already) and judges each conversation due.
  * Collection covers the days of the conversations it changed or judged again.
  */
-async function importJudged(
-  folder: string,
-  exportContext: ExportContext,
-  guard: SpendGuard
-) {
+async function importJudged(folder: string, guard: SpendGuard) {
   const plan = planOf(folder);
   const { isKept, label, source } = plan;
   const engine = readBackfillEngine();
   await guard(engine);
-  if (!plan.have) {
-    sourceOf(source).exports?.keep(folder, exportContext);
-  }
+  plan.keep();
   const step = await begin(
     "import",
     "fast",
@@ -363,10 +357,10 @@ export async function importFolder(
   if (!source) {
     throw new Error(NOT_AN_EXPORT);
   }
-  const ctx = await exportContextNow();
   if (source.imported) {
-    return importJudged(path, ctx, guard);
+    return importJudged(path, guard);
   }
+  const ctx = await exportContextNow();
   const engine = readBackfillEngine();
   await guard(engine);
   const done = await keepExport(path, source, ctx);

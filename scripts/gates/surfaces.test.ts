@@ -380,8 +380,9 @@ const NON_ARCHIVE_SQLITE_SOURCES = new Set([
   `${ROOT}sources/shared/chat-reads.ts`,
   `${ROOT}sources/photos/photos-descriptions.ts`,
 ]);
+// An explicit SQLite temp schema cannot target the archive. Check every statement in a batch.
 const ARCHIVE_DDL_OR_DML =
-  /\b(?:create\s+(?:table|view|index)|insert\s+(?:or\s+(?:ignore|replace)\s+)?into|delete\s+from)\b/i;
+  /\b(?:create\s+(?:table|view|(?:unique\s+)?index)|insert\s+(?:or\s+(?:ignore|replace)\s+)?into|delete\s+from)\b(?!\s+temp\.)/iu;
 const ARCHIVE_OPEN_OR_INSERT =
   /^(?:open(?:Archive|Bridged|Gmail|Notes|Phone|Screen|Whatsapp)|insertDetails|insertRecords)$/;
 const archiveWriteViolationsOf = (nodes: SyntaxNode[]) =>
@@ -416,6 +417,18 @@ test("capture-archive-store-ownership: only archive-store.ts owns archive DDL an
   expect(
     archiveWriteViolationsOf(
       nodesOf('import { openWhatsapp } from "./archive-store";')
+    ).length
+  ).toBeGreaterThan(0);
+  expect(
+    archiveWriteViolationsOf(
+      nodesOf('db.run("insert into temp.staged values (?)");')
+    )
+  ).toStrictEqual([]);
+  expect(
+    archiveWriteViolationsOf(
+      nodesOf(
+        'db.exec("insert into temp.staged values (?); insert into main.messages values (?)");'
+      )
     ).length
   ).toBeGreaterThan(0);
   const found = sources
