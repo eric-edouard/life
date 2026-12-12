@@ -1,0 +1,492 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" /><meta
+    name="viewport"
+    content="width=device-width,initial-scale=1"
+  /><title>Life · Product map</title
+  ><style>
+    :root {
+      color-scheme: light dark;
+    }
+    .info a {
+      display: block;
+      overflow-wrap: anywhere;
+      font-size: 13px;
+      color: var(--blue);
+      margin: 6px 0;
+    }
+    body {
+      max-width: 850px;
+      margin-inline: auto !important;
+    }
+    :root {
+      --ink: var(--foreground, light-dark(#202227, #ececef));
+      --dim: var(--muted-foreground, light-dark(#606570, #bdbdc4));
+      --wash: color-mix(
+        in srgb,
+        var(--foreground, light-dark(#202227, #ececef)) 6%,
+        transparent
+      );
+      --blue: var(--chart-1, light-dark(#165d87, #82cfff));
+      font: 15px/1.45 var(--font-sans, system-ui);
+    }
+    * {
+      box-sizing: border-box;
+    }
+    body {
+      margin: 0;
+      color: var(--ink);
+    }
+    button,
+    input {
+      font: inherit;
+      color: inherit;
+      border: 0;
+      background: none;
+    }
+    button,
+    summary {
+      cursor: pointer;
+    }
+    button {
+      padding: 0;
+    }
+    button:focus-visible,
+    summary:focus-visible,
+    input:focus-visible {
+      outline: 2px solid var(--ring);
+      outline-offset: 2px;
+    }
+    button:hover,
+    summary:hover {
+      color: var(--blue);
+    }
+    header,
+    .row,
+    summary {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    header {
+      justify-content: space-between;
+      margin: 0 0 12px;
+    }
+    small,
+    .meta {
+      color: var(--dim);
+      font-size: 13px;
+    }
+    .switch {
+      display: flex;
+      gap: 4px;
+      flex-wrap: wrap;
+    }
+    .switch button {
+      font-weight: 500;
+      min-height: 44px;
+      padding: 0 13px;
+      border-radius: 24px;
+      font-size: 14px;
+    }
+    .switch button[aria-pressed="true"] {
+      background: var(--ink);
+      color: var(--background);
+    }
+    #path {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      padding: 16px;
+      background: var(--wash);
+      border-radius: var(--radius, 16px);
+      gap: 12px;
+      margin-bottom: 18px;
+    }
+    #path button {
+      display: flex;
+      flex-direction: column;
+      text-align: left;
+      gap: 7px;
+      line-height: 1.35;
+      font-weight: 550;
+    }
+    #path small {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      width: 100%;
+      font-weight: 500;
+    }
+    #path small:before {
+      content: "";
+      background: var(--blue);
+      border-radius: 10px;
+      width: 8px;
+      height: 8px;
+    }
+    #path button:not(:last-child) small:after {
+      content: "⟶";
+      flex: 1;
+      text-align: right;
+      font-size: 15px;
+    }
+    input {
+      width: 100%;
+      min-width: 0;
+      background: var(--wash);
+      border-radius: 24px;
+      padding: 12px 16px;
+      font-size: 16px;
+    }
+    .row {
+      margin-bottom: 9px;
+    }
+    .row button {
+      white-space: nowrap;
+      min-height: 44px;
+      font-size: 14px;
+      padding: 0 8px;
+    }
+    .row span {
+      white-space: nowrap;
+      font-variant-numeric: tabular-nums;
+    }
+    summary {
+      list-style: none;
+      min-height: 49px;
+      font-size: 17px;
+      letter-spacing: -0.4px;
+      font-weight: 560;
+    }
+    summary::-webkit-details-marker {
+      display: none;
+    }
+    summary:after {
+      content: "›";
+      font-size: 22px;
+      font-weight: 400;
+      color: var(--dim);
+      line-height: 1;
+    }
+    details[open] > summary:after {
+      transform: rotate(90deg);
+    }
+    summary small {
+      margin-left: auto;
+      font-weight: 400;
+      letter-spacing: 0;
+      font-variant-numeric: tabular-nums;
+    }
+    .group {
+      padding-left: 24px;
+    }
+    .group summary {
+      font-size: 15px;
+      letter-spacing: 0;
+      font-weight: 450;
+      min-height: 44px;
+      justify-content: space-between;
+    }
+    .group details[open] > summary {
+      color: var(--blue);
+      font-weight: 600;
+    }
+    h3 {
+      font-size: 13px;
+      color: var(--dim);
+      font-weight: 550;
+      margin: 13px 0 2px;
+    }
+    .info {
+      padding: 16px;
+      background: var(--wash);
+      border-radius: var(--radius, 16px);
+      margin: 4px 0 10px;
+      font-size: 14px;
+    }
+    .info p {
+      margin: 3px 0;
+    }
+    .info p + p {
+      color: var(--dim);
+    }
+    .info article + article {
+      margin-top: 14px;
+    }
+    .info small {
+      display: block;
+      margin-bottom: 8px;
+    }
+    footer {
+      font-size: 12px;
+      color: var(--dim);
+      margin: 16px 0 4px;
+    }
+    #groups {
+      max-height: 540px;
+      overflow: auto;
+      scrollbar-width: thin;
+      padding: 3px;
+    }
+    svg {
+      width: 20px;
+      height: 20px;
+      flex-shrink: 0;
+      fill: none;
+      stroke: currentColor;
+      stroke-width: 1.65;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+    }
+    @media (max-width: 530px) {
+      header {
+        display: block;
+      }
+      header > small {
+        display: none;
+      }
+      .switch button {
+        padding: 0 10px;
+        font-size: 13px;
+      }
+      #path {
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+        padding: 12px;
+      }
+      #path button {
+        display: grid;
+        grid-template-columns: 87px auto;
+        align-items: center;
+        min-height: 44px;
+        font-size: 14px;
+      }
+      #path button small:after {
+        display: none;
+      }
+      summary {
+        font-size: 15px;
+      }
+      .group {
+        padding-left: 12px;
+      }
+      summary small {
+        font-size: 12px;
+      }
+      .row {
+        gap: 4px;
+      }
+      .row button {
+        font-size: 13px;
+      }
+      input {
+        padding: 11px 12px;
+      }
+    }
+  </style>
+  <header>
+    <div class="switch" id="stories"></div>
+    <small>Select a step to explore</small>
+  </header>
+  <section id="path"></section>
+  <div class="row">
+    <input
+      type="search"
+      placeholder="Find a journey"
+      aria-label="Search journeys and examples"
+      id="q"
+    /><span class="meta" aria-live="polite" id="count"></span
+    ><button id="reset">Reset</button>
+  </div>
+  <main id="groups"></main>
+  <footer>
+    Scenarios describe expected behavior. Linked checks don’t certify this
+    build.
+  </footer>
+  <script>
+    const data = "PRODUCT_DATA";
+    const base = "https://github.com/eric-edouard/life/blob/REVISION/";
+    const total = data.reduce((n, [, rows]) => n + rows.length, 0);
+    function link(path, title) {
+      return (
+        '<a target="_blank" rel="noopener" href="' +
+        base +
+        encodeURI(path).replaceAll('"', "%22") +
+        '">' +
+        esc(title) +
+        "</a>"
+      );
+    }
+    function evidence(sources, tests, history, side) {
+      return (
+        "<h3>Implementation</h3>" +
+        sources.map((p) => link(p, p)).join("") +
+        "<h3>Related checks</h3>" +
+        (tests.map((p) => link(p, p)).join("") || "None linked.") +
+        "<p>" +
+        esc(history || "No historical run linked.") +
+        "</p>" +
+        link(side, "View evidence notes ↗")
+      );
+    }
+    const stories = [
+      [
+        "A promise",
+        [18, "Catch up on audio"],
+        [25, "Check the exact words"],
+        [46, "Add a task"],
+      ],
+      [
+        "A reply",
+        [22, "Choose chat history"],
+        [38, "Find the conversation"],
+        [1, "Review and send"],
+      ],
+      [
+        "A meeting",
+        [33, "Ask Life aloud"],
+        [26, "Review who’s involved"],
+        [47, "Track the appointment"],
+      ],
+    ];
+    const icons = [
+      "M4 10V6l8-3 8 3v5q0 6-8 10-8-4-8-10z M9 12l2 2 4-5",
+      "M3 10v4m4-8v12m5-15v18m5-15v12m4-8v4",
+      "M3 5q5-2 9 1 4-3 9-1v14q-5-2-9 1-4-3-9-1z M12 6v14",
+      "M5 4h14q2 0 2 2v9q0 2-2 2h-8l-6 4v-4q-2 0-2-2V6q0-2 2-2z M9 9a3 3 0 1 1 4 3l-1 1m0 2v.1",
+      "M3 10l18-7-6 18-4-8z M11 13L21 3",
+      "M20 12a9 9 0 1 1-6-8 M8 11l4 4 9-10",
+      "M4 10a8 8 0 1 1 2 8 M4 4v6h6 M12 8v5l3 2",
+    ];
+    const $ = (id) => document.getElementById(id),
+      q = $("q"),
+      groups = $("groups"),
+      esc = (s) => s.replaceAll("&", "&amp;").replaceAll("<", "&lt;"),
+      code = (i) => "J" + String(i).padStart(3, "0");
+    function render(pick = 0) {
+      let n = 0,
+        terms = q.value.toLowerCase().trim().split(/\s+/);
+      groups.innerHTML =
+        data
+          .map(([d, rows], k) => {
+            let r = rows.filter(([i, c, t, o, rule, sources, tests]) =>
+              terms.every((w) =>
+                [
+                  d,
+                  c,
+                  t,
+                  rule,
+                  ...sources,
+                  ...tests,
+                  o.flat().join(" "),
+                  "LIFE-" + code(i),
+                ]
+                  .join(" ")
+                  .toLowerCase()
+                  .includes(w),
+              ),
+            );
+            if (!r.length) return "";
+            n += r.length;
+            return (
+              "<details " +
+              (q.value.trim() || r.some((a) => a[0] === pick) ? "open" : "") +
+              '><summary><svg viewBox="0 0 24 24"><path d="' +
+              icons[k] +
+              '"/></svg>' +
+              esc(d) +
+              "<small>" +
+              r.length +
+              '</small></summary><div class="group">' +
+              [...new Set(r.map((a) => a[1]))]
+                .map(
+                  (c) =>
+                    "<h3>" +
+                    esc(c) +
+                    "</h3>" +
+                    r
+                      .filter((a) => a[1] === c)
+                      .map(
+                        ([i, _, t, o, rule, sources, tests, history, side]) =>
+                          '<details id="' +
+                          code(i) +
+                          '" ' +
+                          (pick === i ? "open" : "") +
+                          "><summary>" +
+                          esc(t) +
+                          '</summary><div class="info"><small>' +
+                          code(i) +
+                          "</small><p>" +
+                          esc(rule.replace(" SHALL ", " will ")) +
+                          "</p>" +
+                          o
+                            .map(
+                              ([a, b]) =>
+                                "<article><strong>" +
+                                esc(a) +
+                                "</strong><p>" +
+                                esc(b) +
+                                (/[.!?]$/.test(b) ? "" : ".") +
+                                "</p></article>",
+                            )
+                            .join("") +
+                          evidence(sources, tests, history, side) +
+                          "</div></details>",
+                      )
+                      .join(""),
+                )
+                .join("") +
+              "</div></details>"
+            );
+          })
+          .join("") || "<p>No matches. Try “voice”, “reply” or “backup”.</p>";
+      $("count").textContent = n + " of " + total;
+      groups.scrollTop = 0;
+      if (pick && $(code(pick))) {
+        let e = $(code(pick));
+        groups.scrollTop +=
+          e.getBoundingClientRect().top -
+          groups.getBoundingClientRect().top -
+          90;
+      }
+    }
+    function story(k) {
+      $("stories").innerHTML = stories
+        .map(
+          ([t], i) =>
+            '<button aria-pressed="' +
+            (k === i) +
+            '" onclick="story(' +
+            i +
+            ')">' +
+            t +
+            "</button>",
+        )
+        .join("");
+      $("path").innerHTML = stories[k]
+        .slice(1)
+        .map(
+          ([id, t], i) =>
+            "<button onclick=\"q.value='';render(" +
+            id +
+            ')" title="Open ' +
+            code(id) +
+            '"><small>' +
+            ["Capture", "Memory", "Action"][i] +
+            "</small>" +
+            t +
+            "</button>",
+        )
+        .join("");
+    }
+    q.oninput = () => render();
+    $("reset").onclick = () => {
+      q.value = "";
+      render();
+      story(0);
+    };
+    story(0);
+    render();
+  </script>
+</html>

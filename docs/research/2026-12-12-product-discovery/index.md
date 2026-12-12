@@ -38,6 +38,6 @@ The [entry point register](coverage.md) accounts for 52 connector declarations, 
 
 **“Please forget that.”** Hiding a message in Life, unsending it on a network and [removing words from memory](background.md#recall-and-control) have different effects. The memory preview shows what the deletion would affect. Raw source copies can remain.
 
-## Next step
+## Published map
 
-The seven domains organize the product map. Capture, Memory and Action explain how journeys connect across domains. Next, carry the stable journey IDs into OpenSpec, derive the implementation view and select pilot checks. The earlier specs and graphs remain provisional. No product code, automatic checks or release rules changed.
+The [seven OpenSpec domains](../../../openspec/README.md) preserve the 60 journey IDs. Capture, Memory and Action explain how journeys connect across domains. Next, assess how product changes affect the map and select pilot checks. No product code, automatic checks or release rules changed.

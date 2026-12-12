@@ -13,15 +13,10 @@ Use the result to choose pilot release checks without slowing ordinary developme
 
 ## Current state and restart point
 
-Resume at **publication**. Use the [seven approved domains](../docs/research/2026-12-12-product-discovery/index.md)
-and [60 journey IDs](../docs/research/2026-12-12-product-discovery/journeys.md). Check newer product changes
-against the pinned revision and reconcile open behavior questions before turning observations into requirements.
-
-Compare with [the provisional inventory](../openspec/README.md). The 13 areas and 64 journeys at
-`bfcfede98` mix platforms, UI components and goals. They are comparison material only.
-OpenSpec validated their structure. The local Understand Anything graphs came from that same
-draft and are neither independent evidence nor a full semantic scan. The lightweight scanner
-missed Kotlin. No automatic refresh or PR check exists yet.
+Resume at **maintenance**. The [published inventory](../openspec/README.md) holds 60 journeys
+and 161 scenarios in seven domains. The old 13-area draft at `bfcfede98` remains comparison material.
+Both Understand Anything graphs and the local search page derive from the specs and evidence.
+No automatic refresh or PR check exists yet.
 
 Keep product mapping read-only on production code.
 The owner authorized substantial token use for mapping and requested no subagents. Work in the
@@ -69,7 +64,7 @@ current session, including when a tool normally delegates. Use code and syntheti
       an explicit exclusion or an open gap. Flag unreachable, inferred and contradictory behaviour.
       Report denominators and unknowns per surface. Never infer completeness from the journey count.
 - [x] **Agree on grouping (D01–D02, D07).** Use seven domains for navigation and three concepts for explanation.
-- [ ] **Publish (D03).** Replace the provisional inventory with agreed OpenSpec scenarios.
+- [x] **Publish (D03).** Replace the provisional inventory with agreed OpenSpec scenarios.
       Link stable identifiers to source and test evidence. Rebuild the graphs from a clean checkout
       and check that a person can find a capability, its paths, restrictions and verification status.
 - [ ] **Maintain (D04).** Assess each PR and direct change against affected journeys.
@@ -85,10 +80,11 @@ current session, including when a tool normally delegates. Use code and syntheti
       nightly Mac job and release gate. The initial inspection found no loaded nightly job and
       no requirement for a passing phone run on the release commit.
 
-## Open questions
+## Views
 
-Can the built-in domain view present the seven domains and preserve links between journeys?
-Check this during publication before building another interface.
+Understand Anything groups journeys by domain and orders cases within each journey.
+The local search page adds cross-domain examples, evidence links and historical run details.
+A scenario is an alternative condition, not a mandatory next step.
 
 ## Outcome
 
@@ -96,4 +92,4 @@ Discovery and reconciliation are complete for the documented scope at `118a861c3
 and 64 provisional requirements have primary assignments in the map of 60 journeys. See
 [the comparison](../docs/research/2026-12-12-product-discovery/comparison.md) and
 [verification gaps](../docs/research/2026-12-12-product-discovery/guides.md). Device verification,
-publication, automation and pilot checks remain open.
+automation and pilot checks remain open.
