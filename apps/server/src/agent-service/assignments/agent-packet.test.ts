@@ -109,12 +109,15 @@ test("read_agent_turn_context includes the agent's rules (for sessions outside t
       runtime: "fake",
     })
   );
-  expect(await readAgentTurnContext(agentService, s, true)).toContain(
+  const initial = await readAgentTurnContext(agentService, s, true);
+  const contract = "a registered agent working for Test";
+  expect(initial).toContain(contract);
+  expect(initial).toContain(
     "Test brief\n\nTest is the person whose memory this is: `me` in lines, `person:me` in refs. You are agt_"
   );
   const text = await readAgentTurnContext(agentService, s, true, 1);
   expect(text).not.toContain("Test brief");
-  expect(text).not.toContain("a registered agent of the owner's desk");
+  expect(text).not.toContain(contract);
 });
 
 test("an agent on a project's matter gets the project's line, his notes clipped and where its matters are read, never a list of them; a project gone from his directory gives nothing", async () => {

@@ -640,7 +640,7 @@ export async function integrationsNow(now = clock()): Promise<Integration[]> {
         )
       : Promise.resolve(undefined),
     shouldCheckCodex
-      ? cached("desk codex login", MIN, () =>
+      ? cached("agent service codex login", MIN, () =>
           readCodexBlock(readProgram("codex"), isOwnLife())
         )
       : Promise.resolve(undefined),

@@ -146,7 +146,7 @@ test("default recovery queues a 26-hour WhatsApp call once when both stores veri
   const history = new Database(historyFile);
   try {
     setSettings({ sources: ["whatsapp"] });
-    agentService.sources = undefined; // The same enabled source registry and end reader as a running desk.
+    agentService.sources = undefined; // The same enabled source registry and end reader as the running agent service.
     writeWait(
       agentService.db,
       asgOf(agentService, agent),

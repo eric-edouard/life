@@ -280,7 +280,7 @@ test("payments go red once no bank sync worked for 12 hours, as when the watcher
 });
 
 describe("codex parity", () => {
-  it("codex-setup-installed: a signed-in memory engine cannot hide a signed-out desk", () => {
+  it("codex-setup-installed: a signed-in memory engine cannot hide a signed-out agent service", () => {
     expect(
       integrationHealthOf({
         kind: "ai",

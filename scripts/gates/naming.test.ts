@@ -11,7 +11,7 @@ const JOINED = /(?<lower>[a-z])(?<upper>[A-Z])/gu;
 const STALE_LAYER = /`(?:(?:desk|decisions|door)\/|desk-tests)`/u;
 // Prose can name the service without referencing a tool. Stored settings, CLI names and case IDs stay stable.
 const STALE_SERVICE_PROSE =
-  /\b(?:the|this|its|life['’]s|whose) desk\b(?!-)|\bdesk-(?:polled|opened|started|reads|turn packets)\b|\bdesk (?:helper|store|switch|sends|writes|result|work)\b|archive\/watch\/desk\b|phone, desk, or host|`desk\/`/iu;
+  /\b(?:the|this|its|life['’]s|whose|running|signed-out|owner['’]s) desk\b(?!-)|\bdesk-(?:polled|opened|started|reads|turn packets)\b|\bdesk (?:helper|store|switch|sends|writes|result|work|crashed|codex login)\b|archive\/watch\/desk\b|phone, desk, or host|`desk\/`/iu;
 const STALE_SUBSYSTEM = /(?:^|\/)desk-store\//u;
 
 const retiredUses = (path: string, text: string): string[] => {
