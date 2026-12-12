@@ -401,8 +401,9 @@ struct CardFullScreenView: View {
                     answer: { id in answer(id, ask: ask) },
                     answerPicks: { ids in answerPicks(ids, ask: ask) },
                     later: { until in later(ask, until: until) },
-                    skip: goOn
-                )                    { undoTapped(ask) }
+                    skip: goOn,
+                    undo: { undoTapped(ask) }
+                )
                 .id(ask.ref)
             }
 
