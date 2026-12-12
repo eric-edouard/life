@@ -1,6 +1,7 @@
 import type { Database } from "bun:sqlite";
 import { accessSync, constants, existsSync } from "node:fs";
 import { join } from "node:path";
+import { DAY } from "../../core/clock";
 import { readFileStamp } from "../../core/file-stamp";
 import { digest } from "../../core/hash";
 import { SyncLockTimeout, withSyncLock } from "../../core/lock";
@@ -25,6 +26,7 @@ import {
   syncFile,
   writeProjectionStamp,
 } from "../store/projection";
+import { isOwedByHim, matterRecheckOf } from "./matter-due";
 import type {
   AcceptedMatterEvent,
   InstantOf,
@@ -34,6 +36,7 @@ import {
   emptyMatterFold,
   eventRefsOf,
   foldMatterEvents,
+  isActionableStepKind,
   isClosingMatter,
   isEventDeleted,
   isOpenMatter,
@@ -41,15 +44,17 @@ import {
   recordInstantsNow,
 } from "./matter-events";
 import { INDEX_VERSION, SCHEMA } from "./matter-index-schema";
-// One disposable SQLite projection of the matter log (`memory/store/projection.ts`) for open, due, by-id, merge and
-// extraction-window reads: grow and full rebuild each run in the engine's one `BEGIN IMMEDIATE`. `log_refs` scopes
-// deletion rebuilds to refs cited by the log; the deletions stamp they produce is the store's `deletions` stamp.
+import { matterMatchKeysOf } from "./matter-match-keys";
+// Disposable log projection: synchronize under one transaction, then query candidate, ID, merge or extraction windows.
+// log_refs scopes deletion rebuilds; due bounds and arrival keys decode candidates only.
 export const MATTER_INDEX = join(OUT, "matter-index.sqlite");
 export const indexFileOf = (file: string) =>
   file === MATTER_LOG ? MATTER_INDEX : `${file}.sqlite`;
 
 const EMPTY_DELETIONS_STAMP = digest("sha256", "[[],[]]", 16);
 export const DEFAULT_BUSY_MS = 10_000;
+// Local-day closure is checked precisely after this conservative instant bound.
+const QUIET_CANDIDATE_DAYS = 6;
 type MatterRowStatus = "open" | "closing" | "closed" | "merged";
 const statusOf = (m: MatterNow): MatterRowStatus => {
   if (m.mergedInto) {
@@ -104,8 +109,8 @@ function upsertFoldMatters(
   );
   const upsert = db.query(
     `insert or replace into matters
-      (id, position, status, merged_into, primary_ref, latest_ref_at, changed_at, matter_json, holds_json, accepted_json)
-     values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+      (id, position, status, merged_into, primary_ref, latest_ref_at, changed_at, matter_json, holds_json, accepted_json, sweep_at, ask_due_at, quiet_at)
+     values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, case when ? then ? end)`
   );
   for (const m of fold.byId.values()) {
     const accepted = fold.accepted.get(m.id) ?? [];
@@ -119,8 +124,37 @@ function upsertFoldMatters(
       Date.parse(m.lastEventAt),
       JSON.stringify(m),
       JSON.stringify(holdsByMatter.get(m.id) ?? []),
-      JSON.stringify(accepted)
+      JSON.stringify(accepted),
+      Math.min(
+        Date.parse(m.nextLook ?? matterRecheckOf(m)),
+        Date.parse(m.watch?.until ?? "") || Number.POSITIVE_INFINITY
+      ),
+      Math.min(
+        ...m.steps.flatMap((step) =>
+          step.due && !step.ending && isOwedByHim(step.kind ?? "to_do")
+            ? [Date.parse(step.due)]
+            : []
+        )
+      ),
+      !m.watch &&
+        m.control !== "owner" &&
+        !m.steps.some(
+          (step) => !step.ending && isActionableStepKind(step.kind)
+        ),
+      Math.max(
+        Date.parse(m.lastEventAt),
+        latestRefAtOf(m) ?? 0,
+        Date.parse(m.deadline ?? "") || 0
+      ) +
+        QUIET_CANDIDATE_DAYS * DAY
     );
+    db.query("delete from matter_matches where id = ?").run(m.id);
+    const match = db.query(
+      "insert or ignore into matter_matches (key, id) values (?, ?)"
+    );
+    for (const key of matterMatchKeysOf(m)) {
+      match.run(key, m.id);
+    }
   }
 }
 
@@ -147,7 +181,7 @@ function rebuildInTx(
   d: Deletions
 ) {
   db.run(
-    "delete from matters; delete from log_refs; delete from hidden_closures"
+    "delete from matters; delete from matter_matches; delete from log_refs; delete from hidden_closures"
   );
   recordLogRefs(db, events);
   const instants = recordInstantsNow();

@@ -517,9 +517,21 @@ describe("matters-arrival-bounded-reads", () => {
           now: NOW,
         }
       );
-      expect(bounded).toHaveBeenCalledWith(NOW, expect.anything(), file);
+      expect(bounded).toHaveBeenCalledWith(
+        NOW,
+        expect.anything(),
+        file,
+        expect.objectContaining({
+          items: expect.any(Array),
+          refOf: expect.any(Function),
+        })
+      );
       expect(
-        matterReads.readArrivalMatters(NOW, NO_DELETIONS, file).map((m) => m.id)
+        matterReads
+          .readArrivalMatters(NOW, NO_DELETIONS, file, {
+            items: [{ ...askItem, people: ["person:p-two"] }],
+          })
+          .map((m) => m.id)
       ).toStrictEqual([
         "matter_00000000000a",
         "matter_00000000000b",

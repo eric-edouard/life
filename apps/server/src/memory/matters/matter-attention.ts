@@ -1,5 +1,4 @@
-import { DAY, iso } from "../../core/clock";
-import { digest } from "../../core/hash";
+import { DAY } from "../../core/clock";
 import type { Preferences } from "../../core/preferences";
 import { PREFERENCE_DEFAULTS } from "../../core/preferences";
 import type { MatterNow } from "../../records/matter-event";
@@ -9,7 +8,7 @@ import type {
   OwnerInstruction,
 } from "../ledger/instructions";
 import { effectOf, instructionsOn } from "../ledger/instructions";
-import { isOwedByHim } from "./matter-steps";
+import { matterRecheckOf } from "./matter-due";
 
 export type MatterOverrides = readonly Pick<
   OwnerInstruction,
@@ -105,32 +104,6 @@ export const askLookAtOf = (
     .filter((look) => look > Date.parse(at) && !isHiddenAt(new Date(look)));
   return looks.length ? Math.min(...looks) : undefined;
 };
-
-/**
- * The private recheck of a matter given no check of its own: 1 to 14 days after its latest event, 30 once nothing new
- * came for 30 days, 90 for 90 (fewer looks a night as quiet matters add up), the day fixed by its id so they spread
- * over the nights. A matter with an open step he owes stays within 14 days however quiet: its card is on his home, and
- * the quietest are the likeliest done or past (case quiet-step-never-looked-at). Never itself a reason to interrupt. Pure.
- */
-export function matterRecheckOf(m: {
-  id: string;
-  lastEventAt: string;
-  sources?: readonly { at: string }[];
-  steps: readonly { ending?: string; kind?: string }[];
-}): string {
-  const atMs = Date.parse(m.lastEventAt);
-  const quietMs =
-    atMs - Math.max(...(m.sources ?? []).map((s) => Date.parse(s.at)), 0);
-  const isHisStepOpen = m.steps.some(
-    (s) => isOwedByHim(s.kind ?? "to_do") && !s.ending
-  );
-  const spread =
-    (isHisStepOpen
-      ? undefined
-      : [90, 30].find((days) => quietMs >= days * DAY)) ?? 14;
-  const offset = 1 + (Number.parseInt(digest("sha256", m.id, 8), 16) % spread);
-  return iso(atMs + offset * DAY);
-}
 
 /** Current matter's private next look, sharing the one recheck calculation and primary-first sources. */
 export const nextLookOfMatter = (m: MatterNow) =>

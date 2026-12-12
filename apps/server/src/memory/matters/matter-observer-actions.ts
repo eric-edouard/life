@@ -18,6 +18,7 @@ import {
 } from "../../records/matter-event";
 import { MatterId } from "../../wire/matter-id";
 import type { MatterBatchItem } from "./matter-candidates";
+import { isOwedByHim } from "./matter-due";
 import { isActiveMatter, isOpenMatter, stepOfRef } from "./matter-events";
 import type { ObserverReaders } from "./matter-observer-readers";
 import type { ObserverReadResult } from "./matter-reread";
@@ -26,7 +27,6 @@ import {
   rereadCitedRefs,
   withoutLifeQuotesOn,
 } from "./matter-reread";
-import { isOwedByHim } from "./matter-steps";
 import type { FreshRead } from "./matter-support";
 import { isQuoteFound, isRawReadOf, unsupportedOf } from "./matter-support";
 import type { MatterEventDraft } from "./matter-writer";

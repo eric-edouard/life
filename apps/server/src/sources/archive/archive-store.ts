@@ -15,7 +15,6 @@ export function openArchive(dir: string, name: string, schema: string) {
   db.transaction(() => db.run(schema)).immediate();
   return db;
 }
-
 /** A record's fields as named bindings (`$field`). */
 const boundOf = (record: object) =>
   Object.fromEntries(
@@ -35,7 +34,6 @@ function insertRecords(db: Database, sql: string, records: readonly object[]) {
   })();
   return added;
 }
-
 /**
  * A Matrix-shaped chat archive (each bridge's, `sources/bridges/bridged.ts`): one row per version a message was
  * seen in (the original, each edit, the deleted state with its text wiped), the same for its files, which a delete
@@ -101,7 +99,6 @@ export interface MessageDetail {
   stream: number;
   thumbnail: string | null;
 }
-
 /**
  * Adds message details unless the same message already has a row of the same `stream` and fields (`is`: null-safe, a
  * chat too), so a re-read window or a backfill overlap adds none. How many were new.
@@ -122,7 +119,6 @@ function insertDetails(
     details
   );
 }
-
 /**
  * Index-only DDL on the live archive (the owner's A1 yes, 10 Dec 2026; `.claude/rules/sources.md`): each store's
  * `(at)` (and notes' `(seenAt)`) index, so every routine read seeks its window. The one list: the openers below append
@@ -215,11 +211,10 @@ export interface WhatsappArchive {
     versions: readonly WhatsappMessageVersion[],
     isFull: boolean
   ) => number;
-  exportSayings: () => WhatsappExportSaying[];
   /** The archive rowid of a message's first version (`message_details.stream`). */
   firstVersionStream: (chat: string | null, id: string) => number | undefined;
   hasCalls: () => boolean;
-  hasChat: (chat: string) => boolean;
+  hasExportSaying: (message: WhatsappExportSaying, within: number) => boolean;
   /** The earliest and newest copied (not exported) message's instant. */
   nativeSpan: () => { first?: string; last?: string };
 }
@@ -250,7 +245,8 @@ export function withWhatsappArchive<T>(
           db,
           `insert or ignore into messages
             (id, chat, chatName, sender, senderName, fromMe, at, type, text, media, seenAt)
-            values ($id, $chat, $chatName, $sender, $senderName, $fromMe, $at, $type, $text, $media, $seenAt)`,
+            select $id, $chat, $chatName, $sender, $senderName, $fromMe, $at, $type, $text, $media, $seenAt
+            where not exists (select 1 from messages where chat = $chat and id = $id)`,
           messages
         ),
       appendMessages: (versions, isFull) =>
@@ -270,20 +266,37 @@ export function withWhatsappArchive<T>(
            })`,
           versions
         ),
-      exportSayings: () =>
-        db
-          .query<WhatsappExportSaying, []>(
-            "select at, chat, chatName, fromMe, senderName, text from messages where id like 'export:%'"
-          )
-          .all(),
+      hasExportSaying: (m, within) => {
+        const key = m.chatName?.trim().toLowerCase();
+        if (!key) {
+          return false;
+        }
+        const matches = db
+          .query<
+            Pick<WhatsappExportSaying, "chatName">,
+            [string, number, string, string, string, string]
+          >(`select chatName from messages
+          where id like 'export:%' and chat != ? and fromMe = ? and senderName = ? and text = ?
+          and at between ? and ?`)
+          .iterate(
+            m.chat,
+            m.fromMe,
+            m.senderName,
+            m.text,
+            new Date(Date.parse(m.at) - within).toISOString(),
+            new Date(Date.parse(m.at) + within).toISOString()
+          );
+        let isHeld = false;
+        // Drain the cached statement before reuse; each row is discarded immediately.
+        for (const row of matches) {
+          isHeld ||= row.chatName?.trim().toLowerCase() === key;
+        }
+        return isHeld;
+      },
       firstVersionStream: (chat, id) =>
         first.get(chat, id)?.stream ?? undefined,
       hasCalls: () =>
         Boolean(db.query("select 1 from phone_calls limit 1").get()),
-      hasChat: (chat) =>
-        Boolean(
-          db.query("select 1 from messages where chat = ? limit 1").get(chat)
-        ),
       nativeSpan: () => {
         const span = db
           .query<{ first: string | null; last: string | null }, []>(

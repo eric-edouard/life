@@ -9,13 +9,10 @@ import {
   matterOverridesNow,
 } from "../ledger/instructions";
 import { CORRECTIONS, MATTER_LOG } from "../store/memory-paths";
-import {
-  askLookAtOf,
-  matterRecheckOf,
-  nextLookOfMatter,
-} from "./matter-attention";
+import { askLookAtOf, nextLookOfMatter } from "./matter-attention";
 import type { GateMatter, MatterOverrides } from "./matter-delivery";
 import { matterGateOf, shouldInterrupt } from "./matter-delivery";
+import { matterRecheckOf } from "./matter-due";
 import { isOutOf } from "./matter-list";
 
 const NOW = new Date("2026-12-07T10:00:00.000Z");

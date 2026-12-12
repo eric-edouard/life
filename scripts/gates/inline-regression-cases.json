@@ -424,5 +424,6 @@
     "matter-event-legacy-reopen-opens-what-reads-closed": "Owner approved 10 Dec 2026 (#2978): legacy snapshot reopen path deleted.",
     "matter-log-carry": "Owner approved 10 Dec 2026 (#2978): snapshot-to-event carry layer deleted.",
     "stale-next-step-old-prompt-dormant": "Owner approved 10 Dec 2026 (#2978): v11/legacy prompt dormancy path deleted."
-  }
+  },
+  "cases": []
 }

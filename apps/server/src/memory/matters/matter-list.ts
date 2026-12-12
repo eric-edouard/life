@@ -15,6 +15,7 @@ import {
   instructionsNow,
   instructionsOn,
   isLiveOf,
+  matterOverridesNow,
   modeOf,
   readInstructions,
 } from "../ledger/instructions";
@@ -42,9 +43,10 @@ import { isOpenMatter } from "./matter-events";
 import { matterSubjectOf, readChatsOfMatters } from "./matter-filter";
 import { isOwnerHoldingOf, readOpenMatterHolders } from "./matter-folds";
 import {
-  readDismissedMatterIds,
+  readHandOutCandidates,
   readMergedInto,
   readOpenMatters,
+  resolveMatterPeople,
 } from "./matter-index-reads";
 import {
   isRunning,
@@ -55,10 +57,11 @@ import {
 } from "./matter-steps";
 import type { MatterView } from "./matters";
 import {
+  matterBookOf,
   nextStepNow,
   offerEndOf,
   readMatterBook,
-  readMatterBookAndRecords,
+  readMatterRecords,
 } from "./matters";
 import { moveEndToUndoOf } from "./move-ended";
 
@@ -78,11 +81,7 @@ export const namedIdOf = (
 type Role = "owedTo" | "waitingOn" | "with";
 const ROLES: readonly Role[] = ["owedTo", "waitingOn", "with"];
 
-/**
- * A matter as the readers give it (`read_matters`, `read_matter`; data, the same for his app and the models): where it
- * stands, its goal (`by`: Life's draft or his word) and next step as they read now, its people by role, areas and
- * projects (by name: the filters `read_matters` takes), and the instant of its last step. A field with nothing in it is left out: a list of matters stays small for a model.
- */
+/** The shared matter row for the app and connector; omit empty fields. */
 export interface MatterRow {
   areas?: string[];
   /** The earliest date among its open steps (a day); left out when none has one. */
@@ -178,12 +177,7 @@ function rowOf(
   };
 }
 
-/**
- * Whether a matter needs him: its next step is his decision or something only he does (`wait_decision`, `wait_owner`; a
- * stuck matter is stuck whatever its next step says), a check about it is in his `now` part (`nowDecisions`), or it holds his
- * step (`isYourMove`: its your move card is open). The one rule,
- * for the row's flag dot and the Needs you filter on his phone, and for the night's count. Pure.
- */
+/** Whether he must act: an owner/decision wait, a stuck matter, a now decision or an open your-move card. Shared by list flags, filters and night counts. */
 export const needsYouOf = (
   m: { nextStep?: { kind: string }; status: string },
   nowDecisions: number,
@@ -196,10 +190,7 @@ export const needsYouOf = (
   isYourMove;
 
 /** A matter's steps' ids: what an agent working on it is anchored on. */
-/**
- * Whether a matter is in a scope: of an area and of a project when given, or in no project (`noProject`: the project it
- * shows under, `projectOf`, is none). The one rule of the matters list.
- */
+/** The list scope: area, project, or no displayed project (`projectOf`). */
 export const isInScope = (
   truth: Pick<People["truth"], "projects">,
   s: { area?: string; noProject?: boolean; project?: string }
@@ -230,12 +221,7 @@ const closedKeyOf = (at: string | number, id = "") =>
 const sunkOf = (isParked: (v: MatterView) => boolean) => (v: MatterView) =>
   (isParked(v) ? 2 : 0) + (isRunning(v) ? 0 : 1);
 
-/**
- * The matters of the book `read` gives in a `state` (running when not given; `MATTER_STATES`), of one `person`, `project`
- * or `area` when given, or of an area in no project. Open ones ranked as `read_day`'s Due (`rankedMattersOf`), quiet and
- * parked ones last; closed ones newest ended first (`matterEndOf`), a page of `CLOSED_PAGE` before `before` (the last
- * page's `nextBefore`, or an instant), with `nextBefore` when more are left. With what rows are read from and what `read` gave. Throws when a name goes by no one known.
- */
+/** Filter the supplied book by state and scope, then rank open matters or page closed matters newest first. Unknown names throw; `nextBefore` continues a closed page. */
 export async function rankedMatters<R extends { book: MatterView[] }>(
   q: {
     area?: string;
@@ -299,12 +285,7 @@ export async function rankedMatters<R extends { book: MatterView[] }>(
   };
 }
 
-/**
- * The matters in a state (`rankedMatters`: running when not given), of one `person`, `project` or `area` when given: each
- * as `MatterRow`, with `agentOf`'s registered agent on it (from host: the one holding the matter). Throws when a person, project or area named goes by no name known.
- * Of one project, its page's head too (`project`): its name, status as stored and the first of his goals naming it; a
- * matter is parked by the project its row shows under (`projectOf`), not by this one.
- */
+/** Matter rows with their holding agents and optional project header. Project parking follows `projectOf`; unknown scope names throw. */
 export async function openMatters(
   q: Parameters<typeof rankedMatters>[0],
   agentOf: (matter: string) => string | undefined = () => undefined
@@ -345,11 +326,7 @@ export async function openMatters(
   };
 }
 
-/**
- * Whether a matter is one of his (his word of 20 Nov 2026): it involves someone he knows (`isKnownToHim`: his directory,
- * a person or an organization, his Contacts, or one Life inferred that his word named; never an `unknown:` ref) or holds an open step he said himself. One
- * made only of an unknown sender's words, or of Life's guesses alone, waits for his own Start.
- */
+/** His matter involves someone `isKnownToHim` knows or an open step he said himself. Unknown senders and inferred-only matters need his Start. */
 export const isOneOfHis = (
   v: Pick<MatterView, "hasOwnOpenStep" | "owedTo" | "waitingOn" | "with">,
   people: Pick<People, "isKnownToHim">
@@ -409,14 +386,7 @@ export interface HandOutFacts {
   isWaiting?: (id: string) => boolean;
 }
 
-/**
- * The first gate a running matter fails for the hand-out, or null when it passes every one: its next step is not `do`
- * as it reads now (`nextStepNow`), its project is parked, his mode on it is `out` (`modeOf`), its your move card is
- * hidden (`isMoveHiddenOf`), its direction is due (news may have overtaken it), he
- * dismissed it, an agent holds it, he holds it, it waits on its expected fact until its next look, it is not one of his (`isOneOfHis`, so a stranger's matter reads "not his"), no
- * agent takes it (`agentFor`: no worker stands). The one rule of the hand-out, the new
- * matter check and the report's agent coverage. Pure.
- */
+/** The first failing hand-out gate, shared with Start and coverage. The ordered checks below are authoritative; null means every gate passed. */
 export function handOutGateOf(
   v: HandOutMatter,
   f: HandOutFacts
@@ -454,12 +424,7 @@ export function handOutGateOf(
 const hasChannelOut = (live: ReturnType<typeof instructionsNow>) =>
   live.some((i) => i.effect === "out" && i.scope.startsWith("channel:"));
 
-/**
- * Whether his mode on matter `v` is `out` among `live` (`modeOf`): Life does nothing there unasked. Its subject is its
- * matter's (in `stored`, by id) with its projects as the book reads them and the
- * book's people added, else the book's own; `chats`, the chat keys at hand (an arrival's: `matter-catch.ts` scopes a
- * chat so), added to its channels. The one reader of `out` for the hand-out and the desk's wakes. Pure.
- */
+/** His out mode on the stored subject plus the displayed projects, people and supplied chat keys. Shared by hand-out and wakes. */
 export const isOutOf =
   (
     live: ReturnType<typeof instructionsNow>,
@@ -479,12 +444,7 @@ export const isOutOf =
     return modeOf(instructionsOn(live, subject)) === "out";
   };
 
-/**
- * Whether he holds a matter now (`isOwnerHoldingOf`) and whether his `out` mode holds on an open one (`isOutOf`), from
- * one read of the matter index and of `readMergedInto` (a merged id answers for the matter it went into), never
- * the whole log twice. A closed or unknown matter is neither; with no `out` line in force, `isOut` is false at the
- * cost of reading the instruction file (as `readIsDirect`).
- */
+/** Open-matter owner/out holds from one indexed snapshot; merged aliases resolve first. Unknown and closed matters hold neither. */
 export function readMatterHolds(file = MATTER_LOG, indexFile?: string) {
   const d = deletionsNow();
   const indexed = readOpenMatters(d, file, indexFile);
@@ -528,11 +488,7 @@ function isOutMatterOf(
   };
 }
 
-/**
- * Which worker takes matter `v`, by id, among `standing` (`selectWorkerOf`): a coding-capable one when the project it
- * shows under (`projectOf`) has a repo, since code work needs that folder and its rules; preferring `lastWorker` (when
- * given) within that pool so a matter stays with the worker that already worked on it. Pure.
- */
+/** Select a worker for the displayed project: coding-capable when it has a repo, preferring its previous worker within that pool. */
 export const agentForMatterOf = (
   standing: readonly StandingAgent[],
   truth: Pick<People["truth"], "projects">,
@@ -547,16 +503,19 @@ export const agentForMatterOf = (
     })?.id;
 };
 
-/**
- * The running matters in his ranking (parked ones last), with the facts `handOutGateOf` needs but the hold (the desk's):
- * what the desk may hand to an agent is the first with no gate. `read` gives the book and records, so a report that
- * read them already passes them.
- */
+/** Rank indexed hand-out candidates and compute the shared gates; assignment holds remain the desk's. A caller may supply an already-read book. */
 export async function readHandOutMatters(
   read: (
     people: People,
     today: string
-  ) => Promise<{ book: MatterView[] }> = readMatterBookAndRecords,
+  ) => Promise<{ book: MatterView[] }> = async (people, today) => ({
+    book: matterBookOf(
+      readHandOutCandidates().map((m) => resolveMatterPeople(m, people.refOf)),
+      await readMatterRecords(people),
+      today,
+      matterOverridesNow(clock())
+    ),
+  }),
   /** The people, when the caller read them already. */
   given?: People
 ) {
@@ -564,7 +523,9 @@ export async function readHandOutMatters(
   const isParked = isParkedMatterOf(people.truth);
   const his = ids(ranked.filter((v) => isOneOfHis(v, people)));
   const parked = ids(ranked.filter(isParked));
-  const stored = readGateMatters(deletionsNow(), people.refOf);
+  const stored = readGateMatters(deletionsNow(), people.refOf, MATTER_LOG, {
+    storedMatters: readHandOutCandidates(),
+  });
   const byId = new Map(stored.map((m) => [m.id, m]));
   const live = instructionsNow();
   const isOut = isOutOf(live, byId);
@@ -582,7 +543,7 @@ export async function readHandOutMatters(
   return {
     facts: {
       decisions,
-      dismissed: readDismissedMatterIds(),
+      dismissed: new Set(stored.filter((m) => m.dismissedAt).map((m) => m.id)),
       isHis: (id: string) => his.has(id),
       isMoveHidden: (id: string) => hidden.has(id),
       isOut: (id: string) => outIds.has(id),
@@ -606,10 +567,7 @@ export const readMatterProjectIds = async (
     prefer
   )?.projects ?? [];
 
-/**
- * What a packet reads of the matters, from one book: the matter `refs` find (`oneMatter`, `prefer` the matter it was
- * given), the ids of its projects, and each one's situation text (`readProjectSituationsNow`), in order; and the book.
- */
+/** The packet's matched matter, project IDs and situations from one book; `prefer` resolves a tie. */
 export async function readPacketMatter(
   refs: readonly string[],
   truth: Pick<People["truth"], "projects">,
@@ -625,12 +583,7 @@ export async function readPacketMatter(
   };
 }
 
-/**
- * One matter, found by `refs` (its id, or its steps' ids: the matter holding the most of them, `matterOfSteps`, so an
- * agent anchored on records finds its matter again after a re-group; `prefer`, the matter it was given, settles a tie): its `MatterRow`, its steps in time order (each
- * with its day, words, quote, who it was with as a party and `ending`: none while open), then `agentsOf`'s agents on it now and before (from host), then the communication styles of its people he knows (`communicationStylesOf`: a draft to them follows his).
- * Undefined when no matter holds them.
- */
+/** Find a matter by ID or held step refs, preferring the most matches then `prefer`. Return its row, chronological steps, agents and known people's styles; undefined if absent. */
 export async function oneMatter<A, S = undefined>(
   refs: readonly string[],
   {
@@ -694,13 +647,7 @@ function stepsWithUndoOf(v: MatterView, people: People) {
   }));
 }
 
-/**
- * Each running matter he has not answered "Start an agent on this?" for, by id, with its next step and the offer's last
- * day: one that began in the last `NEW_MATTER_DAYS` (its first step's day), with an open step, not stuck, a goal and a
- * next step to hand over (the hand-out's gates, `handOutGateOf`), its your move card not hidden (`isMoveHiddenOf`), held
- * by no agent (`isHeldOf`), not dismissed, and, while the hand-out is on, not one of his own (`isOneOfHis`); none while
- * the desk is off or unreadable. Pure.
- */
+/** Unanswered Start offers inside `NEW_MATTER_DAYS`, with actionable steps and all hand-out gates passed. None when Desk is unavailable; own matters use hand-out instead. */
 /** Watches not yet due, including the existing look before his next owed step asks. */
 export const waitingIdsOf = (stored: readonly GateMatter[], now: Date) =>
   new Set(

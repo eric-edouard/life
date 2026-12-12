@@ -20,6 +20,7 @@ import {
   interruptsOf,
   withAttentionInstructions,
 } from "./matter-attention";
+import { isOwedByHim } from "./matter-due";
 import { isOpenMatter } from "./matter-events";
 import { matterSubjectOf } from "./matter-filter";
 import {
@@ -27,7 +28,6 @@ import {
   readOpenMatters,
   resolveMatterPeople,
 } from "./matter-index-reads";
-import { isOwedByHim } from "./matter-steps";
 
 export type { MatterOverrides } from "./matter-attention";
 
@@ -82,12 +82,7 @@ export function readMatterDeliveries(
   return readJson<Partial<Record<string, DeliveryMark>>>(path) ?? {};
 }
 
-/**
- * Marks `matters` shown to him at `at`, each with its deadline and sources now: the marks file's one writer. When the
- * file is missing, baselines all currently open matters at `at` first so a wiped `derived/` never pushes en masse. Only
- * open matters keep a mark (a reopen makes an older one count as none), so one he closed since it was read gets none.
- * Returns how many of `matters` it marked.
- */
+/** Mark open matters delivered, baselining missing state first to avoid mass re-offers. Reopens invalidate older marks; closed matters receive none. Returns the count marked. */
 export function recordMatterDelivered(
   matters: readonly MatterNow[],
   at: string,
@@ -127,11 +122,7 @@ export function recordMatterDelivered(
   });
 }
 
-/**
- * `m`'s holds against its delivery mark. Pure. `shown`: the mark, unless older than his last reopen. His Later
- * (`deferredAt`) holds until a mark newer than it; an ended snooze (`snoozedUntil`) brings it back until a mark not
- * older than its end.
- */
+/** Delivery holds: a reopen invalidates older marks; Later and snooze last until a mark reaches their end. */
 export function deliveredHoldsOf(
   m: Pick<MatterNow, "deferredAt" | "reopenedAt" | "snoozedUntil">,
   mark: DeliveryMark | undefined
@@ -229,7 +220,10 @@ export function readGateMatters(
   d: Deletions = deletionsNow(),
   refOf?: (ref: string) => string,
   file = MATTER_LOG,
-  now: Date = clock()
+  {
+    now = clock(),
+    storedMatters = readOpenMatters(d, file),
+  }: { now?: Date; storedMatters?: readonly MatterNow[] } = {}
 ): GateMatter[] {
   const resolve = (people: readonly string[]) => [
     ...new Set(people.map((p) => (refOf ? refOf(p) : p))),
@@ -239,7 +233,7 @@ export function readGateMatters(
     people: resolve(c.people),
   }));
   const marks = readMatterDeliveries(file);
-  return readOpenMatters(d, file).map((stored) => {
+  return storedMatters.map((stored) => {
     const resolved = refOf ? resolveMatterPeople(stored, refOf) : stored;
     const m: GateMatter = {
       ...resolved,
@@ -278,7 +272,8 @@ export function recordInboxDelivered(
   if (matters === undefined && !existsSync(deliveriesFileOf(file))) {
     return recordMatterDelivered([], now.toISOString(), file);
   }
-  const live = matters ?? readGateMatters(deletionsNow(), undefined, file, now);
+  const live =
+    matters ?? readGateMatters(deletionsNow(), undefined, file, { now });
   const { minInterruptImpact } = readPreferences();
   const overrides = matterOverridesNow(now);
   return recordMatterDelivered(
