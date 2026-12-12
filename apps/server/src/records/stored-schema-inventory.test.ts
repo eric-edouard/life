@@ -169,25 +169,43 @@ const packedRecordsOf = (roots: string[]) => {
     .map(([file]) => file);
 };
 
-test("persisted record roots have one canonical home; two unrelated records packed in one file are rejected", () => {
+const missingRecordRowsOf = (roots: string[]) =>
+  roots.filter(
+    (root) =>
+      root.startsWith(`${ROOT}records/`) &&
+      ROWS.every((row) => row.name !== root.split("#")[1])
+  );
+
+test("stored-root-coverage-3000: persisted roots need separate homes and rows, even for nested schemas", () => {
   const files = repoFiles(".", [ROOT, "scripts"], [".ts"]).filter(
     (f) => !TEST_FILE.test(f)
   );
-  expect(
-    packedRecordsOf(
-      storedRootsOf(
-        new Map(files.map((file) => [file, readFileSync(file, "utf8")]))
-      )
-    )
-  ).toEqual([]);
+  const roots = storedRootsOf(
+    new Map(files.map((file) => [file, readFileSync(file, "utf8")]))
+  );
+  expect(packedRecordsOf(roots)).toEqual([]);
+  // A nested schema can also be persisted independently. It then needs its own fixtures.
+  expect(missingRecordRowsOf(roots)).toStrictEqual([]);
   const packed = `${ROOT}records/packed.ts`;
+  const fields = `${ROOT}records/fields.ts`;
   const fixture = new Map([
+    [fields, readFileSync(fields, "utf8")],
+    [
+      `${ROOT}memory/new-log.ts`,
+      'import { FoundQuote as Quote } from "../records/fields"; appendJsonl(path, Quote, []);',
+    ],
     [
       packed,
       "const One = z.object({one:z.string()}); const Two = z.object({two:z.string()}); appendJsonl(a,One,[]); appendJsonl(b,Two,[]);",
     ],
   ]);
-  expect(packedRecordsOf(storedRootsOf(fixture))).toEqual([packed]);
+  const added = storedRootsOf(fixture);
+  expect(packedRecordsOf(added)).toEqual([packed]);
+  expect(missingRecordRowsOf(added)).toStrictEqual([
+    `${fields}#FoundQuote`,
+    `${packed}#One`,
+    `${packed}#Two`,
+  ]);
 });
 
 test("every schema persisted outside records/ is covered, including imported aliases and private told-life lines", () => {
