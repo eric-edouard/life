@@ -26,6 +26,7 @@ import {
   EXCHANGE_COUNTS,
   MENTIONS,
 } from "../memory/store/memory-paths";
+import type { AskOnceOptions } from "../models/model-call";
 import type { SourceEvent } from "../records/source";
 import { periodWorld } from "../test-data/period-world";
 import { personaPath, personas } from "./personas";
@@ -60,7 +61,9 @@ test("night-cold-cursor-zero-calls: an unchanged night reads no source; a cold c
   );
   const models = await import("../models/llm");
   let calls = 0;
-  const askSpy = spyOn(models, "askOnce").mockImplementation((opts) => {
+  const textCalls: { askOnce: (opts: AskOnceOptions) => Promise<unknown> } =
+    models;
+  const askSpy = spyOn(textCalls, "askOnce").mockImplementation((opts) => {
     calls += 1;
     const input = opts.input as {
       days?: { lines: string[] }[];

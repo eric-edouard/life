@@ -14,6 +14,7 @@ import { appendJsonl } from "../../core/jsonl";
 import { holder } from "../../core/lock";
 import { OWNER_DATA_DIR } from "../../core/paths";
 import { setSettings, settings } from "../../core/settings";
+import type { AskOnceOptions } from "../../models/model-call";
 import { Imported } from "../../records/imported";
 import { conversationsOf } from "../../sources/assistants/assistants";
 import {
@@ -452,7 +453,9 @@ test("a newer export lands beside the older and only what changed is asked, read
   const schedule = await import("../runs/schedule");
   const models = await import("../../models/llm");
   const quota = spyOn(schedule, "spareQuota").mockResolvedValue();
-  const ask = spyOn(models, "askOnce").mockImplementation(async (opts) => ({
+  const textCalls: { askOnce: (opts: AskOnceOptions) => Promise<unknown> } =
+    models;
+  const ask = spyOn(textCalls, "askOnce").mockImplementation(async (opts) => ({
     conversations: (
       opts.input as { conversations: { id: string }[] }
     ).conversations.map((c) => ({
@@ -559,7 +562,9 @@ test("import-batches-recheck-spend: reserve reached after a batch preserves its 
       uuid: `quota-import-${i}`,
     }))
   );
-  const ask = spyOn(models, "askOnce").mockImplementation(async (opts) => ({
+  const textCalls: { askOnce: (opts: AskOnceOptions) => Promise<unknown> } =
+    models;
+  const ask = spyOn(textCalls, "askOnce").mockImplementation(async (opts) => ({
     conversations: (
       opts.input as { conversations: { id: string }[] }
     ).conversations.map((c) => ({

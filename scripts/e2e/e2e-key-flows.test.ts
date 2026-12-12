@@ -18,6 +18,7 @@ import { pagePath } from "@life/server/src/memory/store/memory-paths";
 import { gather } from "@life/server/src/memory/units/gather";
 import { readUnitDays } from "@life/server/src/memory/units/read-units";
 import { sourceUnitsOf } from "@life/server/src/memory/units/unit-rules";
+import type { AskOnceOptions } from "@life/server/src/models/model-call";
 import { ana, source } from "@life/server/src/test-data/draft-sources";
 import { unit, verdict } from "@life/server/src/test-data/record-fixtures";
 import { z } from "zod";
@@ -134,7 +135,9 @@ const installModel = async (): Promise<void> => {
   );
   const llm = await import("@life/server/src/models/llm");
   spyOn(llm, "hasQuota").mockReturnValue(false);
-  spyOn(llm, "askOnce").mockImplementation(({ input }) =>
+  const textCalls: { askOnce: (opts: AskOnceOptions) => Promise<unknown> } =
+    llm;
+  spyOn(textCalls, "askOnce").mockImplementation(({ input }) =>
     Promise.resolve(modelReply(ModelInput.parse(input)))
   );
 };

@@ -4,7 +4,7 @@
 // whose value changed or that is gone fails unless `approved-drift.json` lists it (`{key, before, after, ruling}`);
 // added keys pass. An approved line HEAD no longer matches fails too, so each batch deletes its line as its fix lands.
 // Written once: `LIFE_WRITE_BEHAVIOUR_BASELINE=0d69a96ff bun test scripts/gates/behaviour-baseline.test.ts`.
-import { expect, test } from "bun:test";
+import { describe, expect, it, test } from "bun:test";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { git, gitOut } from "@life/server/src/core/git";
@@ -321,7 +321,9 @@ export function baselineOf(files: string[], read: (file: string) => string) {
       TS.test(file) &&
       !TEST_FILE.test(file) &&
       !NOT_SCANNED.test(file) &&
-      (isProductionFile(file) || file.startsWith("scripts/voice/"))
+      (isProductionFile(file) ||
+        file.startsWith("scripts/voice/") ||
+        file === "scripts/evals/matter-eval.ts")
     ) {
       scanTs(file, read(file), add);
     }
@@ -447,4 +449,22 @@ test("behaviour-baseline-unapproved-drift-fails: a changed or removed key fails,
   ];
   expect(driftErrorsOf(was, now, approved)).toEqual([]);
   expect(driftErrorsOf(was, was, approved)).toHaveLength(2);
+});
+
+describe("matter eval baseline", () => {
+  it("tooling-matter-eval-baseline-sync: changing an eval threshold is detected", () => {
+    const files = ["scripts/evals/matter-eval.ts"];
+    const before = baselineOf(
+      files,
+      () => "export const MATTER_EVAL_BAR = { recall: 0.85 } as const;"
+    );
+    const after = baselineOf(
+      files,
+      () => "export const MATTER_EVAL_BAR = { recall: 0.75 } as const;"
+    );
+    expect(before).toStrictEqual({
+      "const:MATTER_EVAL_BAR": ['{"recall":0.85}'],
+    });
+    expect(driftErrorsOf(before, after, [])).toHaveLength(1);
+  });
 });

@@ -30,7 +30,7 @@ Moved from the root `AGENTS.md`. `apps/server/src/models/prompt-parts.test.ts` c
 
 - **Model calls go through the provider the owner chose**: his subscriptions, or with his keys allmodels.io (his decision) and OpenRouter, only on hosts it lists as keeping no data (his decision); never another provider. The bench uses the same providers, on a copy of the data.
   (`docs/operations.md`, "Model engines"). One model runs on the Mac instead of a provider: photo descriptions, Qwen3.5-9B
-  under llama.cpp (`models/describer.ts`), his decision. The image never leaves the Mac; the description
+  under llama.cpp (`models/describer.ts`, through `askOnce` and `models/providers/local-photo.ts`), his decision. The image never leaves the Mac; the description
   then reaches his provider inside the photo lines like the rest of the line. Real-time arrivals (mail, chat, voice)
   go through the two-stage matter pipeline (`memory/matters/matter-filter.ts` -> `memory/matters/matter-observer.ts`) on his
   chosen provider.
