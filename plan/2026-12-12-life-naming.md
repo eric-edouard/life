@@ -607,6 +607,8 @@ N4 chat-changes.sqlite network_reach.state ok→unknown (never ready), preserve 
 
 - D34 · Build split. M17 Gemini owns retirement inventory, two comments and gate tests. M18 Gemini store builder owns naming-store-step.ts and its tests. M18 Gemini adapter builder owns naming-migration.ts, sibling naming conversion helpers outside store, their tests and conversion note. Store and adapter are integrated before publication. Keep experimental code off main until required types are available. M19 contracts use D28 disjoint worktrees after inventory.
 
+- D35 · Restore evidence. The same pre-anchor open turn survived with the historical log and was cut with an empty replacement log. Retirement must prove the mapping and surviving destination before preparing a v5 snapshot. N2 converts only verified v5 to v6, validates v6 on repeat and refuses older, mixed or unresolved input unchanged. Never replay historical steps against the ambient log. Prove refusal preserves the turn and assignment. Preserve lifelog vendor bytes, backup format IDs and the jobs/ audio namespace.
+
 ## Open questions
 
 No outstanding vocabulary decisions. Preserve existing behavior and permissions. Confirm the exact list of any stored migration before running it. Prompt changes beyond terminology require separate approval.
