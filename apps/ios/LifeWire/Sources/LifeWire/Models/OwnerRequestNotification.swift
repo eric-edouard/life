@@ -2,8 +2,8 @@ import Foundation
 import Wire
 import UserNotifications
 
-/// A card's notification, written on the phone from the card Life sent (`read_inbox`): Life's own words, clipped (a
-/// draft never: what he sends is what he read), never words of the phone's. The push carried none (`host/decision-push.ts`): only the card's `pushId`.
+/// A card's notification, written on the phone from the card Life sent (`read_pending_owner_requests`): Life's own words, clipped (a
+/// draft never: what he sends is what he read), never words of the phone's. The push carried none (`host/owner-request-push.ts`): only the card's `pushId`.
 public struct OwnerRequestNotification: Sendable, Equatable {
     /// The card's `title`.
     public let title: String
@@ -32,7 +32,7 @@ public struct OwnerRequestNotification: Sendable, Equatable {
     static let subtitleLimit = 40
     static let bodyLimit = 110
 
-    /// The card `pushId` names in a `read_inbox` reply, as its notification; nil when it is not open (or unreadable).
+    /// The card `pushId` names in a `read_pending_owner_requests` reply, as its notification; nil when it is not open (or unreadable).
     public static func of(pushId: String, inbox: String) -> Self? {
         if case .found(let decision, let card) = find(pushId: pushId, in: inbox) {
             return of(decision, card: card)

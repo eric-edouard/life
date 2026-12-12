@@ -4,14 +4,14 @@ import { SETTING_DEFINITIONS } from "./settings/setting-definitions";
 
 // The main session's answer (Life v4): its Markdown, with Life's own components as fenced blocks, ```life:<kind>
 // around the component's JSON. One catalog, one splitter, one check of written values: the desk checks each block when
-// its fence closes (`desk/main-session/main-session.ts`) and the phone draws only those that pass. Refs are `life:<ref>`, the one ref
+// its fence closes (`agent-service/main-session/main-session.ts`) and the phone draws only those that pass. Refs are `life:<ref>`, the one ref
 // grammar (`parseRef`). No style, and nothing in a block acts but Life's own items.
 
 /** The catalog's version: the phone says which it draws (`MainSessionAsk.catalog`); a kind newer than that is dropped. */
 const CATALOG = 2;
 
 const LIFE = "life:";
-/** A ref written `life:<ref>`; one written bare, as `read_inbox` gives an ask's `ref`, is taken as the same ref. */
+/** A ref written `life:<ref>`; one written bare, as `read_pending_owner_requests` gives an ask's `ref`, is taken as the same ref. */
 const LifeRef = z
   .string()
   .trim()
@@ -23,7 +23,7 @@ const Cell = z.union([z.string().trim().min(1).max(200), z.number()]);
 /**
  * Each component's body, by kind, with the catalog version it came in, and the main session's guide to it (when to
  * write it, its fields and limits) with one `example` its checks pass: the brief is written from these
- * (`desk/main-session/main-session.ts`). A block names a kind of content (a place, a
+ * (`agent-service/main-session/main-session.ts`). A block names a kind of content (a place, a
  * paper, values in rows, things that wait), never a look; how it looks is the app's. A new need first extends an
  * existing block or a new ref type that `items` draws; a new block only when no existing kind fits. The question cases'
  * `block` checks the main session picks the right one (docs/operations.md, "Measuring").
@@ -70,7 +70,7 @@ export const BLOCKS = {
     body: z.array(LifeRef).min(1).max(8),
     example: ["life:move:matter_0a1b2c3d4e5f/obs_0a1b2c3d4e5f"],
     guide:
-      "what waits on him (what he must answer, decide or do), drawn live with their answers: 1 to 8 refs, the most pressing first, each ask's `ref` exactly as `read_inbox` gives it (its order is already the most pressing first: a small `limit` is enough), an ask (a step by its `move:` ref) or a matter; an ask his Later holds, a closed card, a unit or a message is never drawn. Each row shows its title, question and date: never list them again in words",
+      "what waits on him (what he must answer, decide or do), drawn live with their answers: 1 to 8 refs, the most pressing first, each ask's `ref` exactly as `read_pending_owner_requests` gives it (its order is already the most pressing first: a small `limit` is enough), an ask (a step by its `move:` ref) or a matter; an ask his Later holds, a closed card, a unit or a message is never drawn. Each row shows its title, question and date: never list them again in words",
     since: 1,
   },
   /** Words for someone in front of him, in their language (`lang`), with his own (`mine`). */
@@ -134,7 +134,7 @@ export const BLOCKS = {
    * Life's settings, drawn by the phone (`keys`: only those, each a setting's key or a page the phone holds itself,
    * `PHONE_PAGES`; none: a row to Settings); `offer`, one setting offered at the moment it
    * helps, drawn as a single switch: `key` the setting, `label` the question ("Keep Sam quiet until Monday?"), sent as
-   * his words on a tap. Each setting is offered once (`desk/main-session/main-session.ts`).
+   * his words on a tap. Each setting is offered once (`agent-service/main-session/main-session.ts`).
    */
   settings: {
     body: z

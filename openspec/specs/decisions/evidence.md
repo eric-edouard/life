@@ -36,9 +36,9 @@ iOS examples: `testPhraseFillsItsTurn`.
 
 Change direction during an answer or rate it afterwards
 
-Evidence: [AskActionsSection.swift](../../../apps/ios/Life/Items/AskActionsSection.swift), [steer-running-turns.ts](../../../apps/server/src/desk/wakes/steer-running-turns.ts)
+Evidence: [AskActionsSection.swift](../../../apps/ios/Life/Items/AskActionsSection.swift), [steer-running-turns.ts](../../../apps/server/src/agent-service/wakes/steer-running-turns.ts)
 
-Related tests: [worker-steer.test.ts](../../../apps/server/src/desk/wakes/worker-steer.test.ts), [Flows.swift](../../../apps/ios/LifeE2E/Flows.swift)
+Related tests: [worker-steer.test.ts](../../../apps/server/src/agent-service/wakes/worker-steer.test.ts), [Flows.swift](../../../apps/ios/LifeE2E/Flows.swift)
 
 Historical run: [Related files on 118a861c3](../../../docs/research/2026-12-12-product-discovery/verification.md) · `worker-steer.test.ts`.
 
@@ -60,9 +60,9 @@ Case notes: [Reconciliation](../../../docs/research/2026-12-12-product-discovery
 
 Answer a current question and reject a superseded one
 
-Evidence: [answer-decision.ts](../../../apps/server/src/memory/decisions/answer-decision.ts), [ThreadScreen.kt](../../../apps/android/app/src/main/kotlin/com/ericedouard/life/ThreadScreen.kt), [LifeAPI.kt](../../../apps/android/app/src/main/kotlin/com/ericedouard/life/connector/LifeAPI.kt), [decision-tools.ts](../../../apps/server/src/host/http/tools/decision-tools.ts), [LifeAPI.swift](../../../apps/ios/Kit/Sources/LifeTransport/LifeAPI.swift)
+Evidence: [answer-owner-request.ts](../../../apps/server/src/memory/owner-requests/answer-owner-request.ts), [ThreadScreen.kt](../../../apps/android/app/src/main/kotlin/com/ericedouard/life/ThreadScreen.kt), [LifeAPI.kt](../../../apps/android/app/src/main/kotlin/com/ericedouard/life/connector/LifeAPI.kt), [owner-request-tools.ts](../../../apps/server/src/host/http/tools/owner-request-tools.ts), [LifeAPI.swift](../../../apps/ios/Kit/Sources/LifeTransport/LifeAPI.swift)
 
-Related tests: [answer-stale-revision.test.ts](../../../apps/server/src/host/cards/answer-stale-revision.test.ts), [Flows.swift](../../../apps/ios/LifeE2E/Flows.swift), [decision-tools.test.ts](../../../apps/server/src/host/http/tools/decision-tools.test.ts), [e2e-key-flows.test.ts](../../../scripts/e2e/e2e-key-flows.test.ts)
+Related tests: [answer-stale-revision.test.ts](../../../apps/server/src/host/owner-requests/answer-stale-revision.test.ts), [Flows.swift](../../../apps/ios/LifeE2E/Flows.swift), [owner-request-tools.test.ts](../../../apps/server/src/host/http/tools/owner-request-tools.test.ts), [e2e-key-flows.test.ts](../../../scripts/e2e/e2e-key-flows.test.ts)
 
 Case notes: [Reconciliation](../../../docs/research/2026-12-12-product-discovery/reconciliation.md#life-j002).
 
@@ -84,14 +84,14 @@ iOS examples: `testAnswerOffline`, `testFlushOnce`, `testFlushAfterOutdated`, `t
 
 Put off a card or a matter
 
-Evidence: [answer-decision.ts](../../../apps/server/src/memory/decisions/answer-decision.ts), [memory-correction-tools.ts](../../../apps/server/src/host/http/tools/memory-correction-tools.ts)
+Evidence: [answer-owner-request.ts](../../../apps/server/src/memory/owner-requests/answer-owner-request.ts), [memory-correction-tools.ts](../../../apps/server/src/host/http/tools/memory-correction-tools.ts)
 
-Related tests: [answer-decision-defer.test.ts](../../../apps/server/src/memory/decisions/answer-decision-defer.test.ts)
+Related tests: [answer-decision-defer.test.ts](../../../apps/server/src/memory/owner-requests/answer-decision-defer.test.ts)
 
 ## LIFE-J037
 
 Approve a specific paid agent run
 
-Evidence: [decision-apify-run.ts](../../../apps/server/src/host/cards/decision-apify-run.ts)
+Evidence: [owner-request-apify-run.ts](../../../apps/server/src/host/owner-requests/owner-request-apify-run.ts)
 
-Related tests: [answer-result-doing.test.ts](../../../apps/server/src/host/cards/answer-result-doing.test.ts)
+Related tests: [answer-result-doing.test.ts](../../../apps/server/src/host/owner-requests/answer-result-doing.test.ts)

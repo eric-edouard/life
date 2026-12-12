@@ -14,7 +14,7 @@ import {
 } from "./gate-source.test";
 
 const TOOL_MENTION = /\btools?(?:\s+(?:called|named))?\s*:?\s*$/i;
-const BACKTICKED_NAME = /`([a-z][a-z_]*)(?:\([^`]*\))?`/g;
+const BACKTICKED_NAME = /`([a-z][a-z0-9_]*)(?:\([^`]*\))?`/g;
 const PHONE_ID_COMPARE = /(?:\b(\w+)|\$0)\.id\s*(?:==|!=)\s*"([a-z][a-z_-]*)"/g;
 const STEP_NAME = /step/i;
 const STEP_COLLECTION = /steps\.(?:first|contains)\s*\{\s*$/;
@@ -25,21 +25,21 @@ const ANSWER_ID = /(?:options\s*[:=]=?\s*\[|option\s*:\s*)"([a-z][a-z_-]*)"/g;
 const SERVER_TEST_FILE = /\.test\.ts$|\/test-data\//;
 const TOOL_PROSE = /\bsays\s*:|\bdescription\s*:|\binstructions\s*=/;
 const SWIFT_TEST_FILE = /\/Tests\/|\/Fixtures\//;
-// A tool the phone calls by name (`client.call("read_inbox", …)`, `readPages("read_instructions", …)`).
-const SWIFT_TOOL_CALL = /\b(?:call|readPages)\(\s*"(?<tool>[a-z][a-z_]*)"/gu;
-// A door tool a plugin hook calls (`callDoor(fetch, door, "read_packet", …)`).
+// A tool the phone calls by name (`client.call("read_pending_owner_requests", …)`, `readPages("read_instructions", …)`).
+const SWIFT_TOOL_CALL = /\b(?:call|readPages)\(\s*"(?<tool>[a-z][a-z0-9_]*)"/gu;
+// A door tool a plugin hook calls (`callRegisteredAgentTool(fetch, door, "read_agent_turn_context", …)`).
 const HOOK_TOOL_CALL =
-  /\bcallDoor\(\s*[^,]+,\s*[^,]+,\s*"(?<tool>[a-z][a-z_]*)"/gu;
+  /\bcallRegisteredAgentTool\(\s*[^,]+,\s*[^,]+,\s*"(?<tool>[a-z][a-z0-9_]*)"/gu;
 
 // These registries are parsed, never imported: scripts may not reach into desk/.
 const DOOR = [
-  "desk/door/work-tools.ts",
-  "desk/door/main-session-tools.ts",
-  "desk/door/outside-work-tools.ts",
-  "desk/runtimes/pi/web-tools.ts",
+  "agent-service/registered-agent-tools/work-tools.ts",
+  "agent-service/registered-agent-tools/main-session-tools.ts",
+  "agent-service/registered-agent-tools/outside-work-tools.ts",
+  "agent-service/runtimes/pi/web-tools.ts",
 ];
 const TOOL_VERB =
-  /^(?:read|change|correct|request|answer|write|tell|open|find|follow|hand|ask|continue|end|move|mark|record|add|remove|rename|split|download|set|finish|complain|search|fetch|web|code|stop|cancel|delete|send|wait|list|get|update|create|run)_[a-z][a-z_]*$/;
+  /^(?:read|change|correct|request|answer|write|tell|open|find|follow|hand|ask|continue|end|move|mark|record|add|remove|rename|split|download|set|finish|report|adapt|save|forward|apply|replace|submit|delegate|notify|search|fetch|web|code|stop|cancel|delete|send|wait|list|get|update|create|run)_[a-z][a-z0-9_]*$/;
 // Values of action/move/status fields and borrowed media vocabulary, not callable tools.
 const VALUES = new Set([
   "change_model",
@@ -216,7 +216,7 @@ test("tool names in shipped skills, descriptions, MCP instructions, prompts and 
     ...CONNECTOR_TOOLS.map((tool) => tool.name),
     ...DOOR.flatMap((file) => toolDefinitionsOf(readCode(ROOT + file))),
   ]);
-  expect(registered.has("read_packet")).toBe(true);
+  expect(registered.has("read_agent_turn_context")).toBe(true);
   expect(registered.has("web_search")).toBe(true);
   const prose = new Map<string, string[]>();
   for (const file of repoFiles(
@@ -257,8 +257,10 @@ test("phone option ids have server-written fixtures and action steps have server
     )
   );
   const steps = new Set([
-    ...stringsInDefinition("memory/decisions/draft-send-parts.ts", ["STEP"]),
-    ...stringsInDefinition("host/cards/answer-result.ts", ["planOf"]),
+    ...stringsInDefinition("memory/owner-requests/draft-send-parts.ts", [
+      "STEP",
+    ]),
+    ...stringsInDefinition("host/owner-requests/answer-result.ts", ["planOf"]),
     ...stringsInDefinition("host/agents/change-registered-agent.ts", [
       "START_STAGES",
     ]),
@@ -333,18 +335,18 @@ describe("shipped calls", () => {
     ).toStrictEqual(["read_inbx"]);
     expect(
       unregisteredCallsOf(
-        'await callDoor(fetchOf($), s, "read_pakcet", {});',
+        'callRegisteredAgentTool(f, s, "read_typo", {});',
         HOOK_TOOL_CALL,
         registered
       )
-    ).toStrictEqual(["read_pakcet"]);
+    ).toStrictEqual(["read_typo"]);
     // The live calls are read at all: the phone's inbox, the hook's packet.
     expect(
       unregisteredCallsOf(
-        'client.call("read_inbox", [:])',
+        'client.call("read_pending_owner_requests", [:])',
         SWIFT_TOOL_CALL,
         new Set()
       )
-    ).toStrictEqual(["read_inbox"]);
+    ).toStrictEqual(["read_pending_owner_requests"]);
   });
 });

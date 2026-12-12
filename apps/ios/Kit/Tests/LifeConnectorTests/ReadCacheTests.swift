@@ -27,16 +27,16 @@ private struct BlockingRead: ParsedRead, Equatable {
 
 @Test func theCacheKeepsEachReadsLastTextAndWhen() throws {
     let cache = ReadCache(directory: FileManager.default.temporaryDirectory.appending(path: "reads-\(UUID())"))
-    #expect(cache.load("read_inbox") == nil)
-    cache.store(#"{"total":1}"#, key: "read_inbox")
-    cache.store(#"{"total":2}"#, key: "read_inbox")
+    #expect(cache.load("read_pending_owner_requests") == nil)
+    cache.store(#"{"total":1}"#, key: "read_pending_owner_requests")
+    cache.store(#"{"total":2}"#, key: "read_pending_owner_requests")
     cache.store("matter", key: "read_matter/../x")
-    let kept = try #require(cache.load("read_inbox"))
+    let kept = try #require(cache.load("read_pending_owner_requests"))
     #expect(kept.text == #"{"total":2}"#)
     #expect(abs(kept.at.timeIntervalSinceNow) < 60)
     #expect(cache.load("read_matter/../x")?.text == "matter")
     cache.clear()
-    #expect(cache.load("read_inbox") == nil)
+    #expect(cache.load("read_pending_owner_requests") == nil)
 }
 
 /// `LifeStore.load`'s path: decoded under the pairing its read began in, then kept only on a value.
@@ -44,7 +44,7 @@ private struct BlockingRead: ParsedRead, Equatable {
     _ text: String, in cache: ReadCache, asked: Date, generation: PairingGeneration, pairing: Int
 ) async throws -> BlockingRead? {
     guard let value = try await generation.decoded(text, since: pairing, parse: BlockingRead.parsed) else { return nil }
-    cache.store(text, key: "read_thread", asked: asked)
+    cache.store(text, key: "read_life_conversation", asked: asked)
     return value
 }
 
@@ -58,7 +58,7 @@ private struct BlockingRead: ParsedRead, Equatable {
     // Same-generation decode writes and returns cleanly.
     let ok = try await decodeAndKeep("fresh-a", in: cache, asked: t0, generation: generation, pairing: pairingA)
     #expect(ok == BlockingRead(value: "fresh-a"))
-    #expect(cache.load("read_thread")?.text == "fresh-a")
+    #expect(cache.load("read_life_conversation")?.text == "fresh-a")
 
     // Start a slow off-main-actor decode under pairing A, then switch to pairing B before decode finishes.
     let (startedStream, startedCont) = AsyncStream<Void>.makeStream()
@@ -82,7 +82,7 @@ private struct BlockingRead: ParsedRead, Equatable {
     BlockingRead.gate.signal()
     let staleResult = try await inFlightA.value
     #expect(staleResult == nil)
-    #expect(cache.load("read_thread")?.text == "fresh-b")
+    #expect(cache.load("read_life_conversation")?.text == "fresh-b")
 }
 
 /// Regression case `stale-decode-throws-nil`: a decode that fails after another pairing began is nil, never its error.
@@ -166,7 +166,7 @@ private struct BlockingRead: ParsedRead, Equatable {
         #expect(cache.load("page-one") == nil)
     }
     cache.store("private list text", key: "page-one")
-    let page = try ChatPage.parsed(wireText("life/read_chat_page.json"))
+    let page = try ChatPage.parsed(wireText("life/read_messaging_chat_page.json"))
     #expect(await store.list.hide(try #require(page.messages.first)))
     #expect(cache.load("page-one") == nil)
 }

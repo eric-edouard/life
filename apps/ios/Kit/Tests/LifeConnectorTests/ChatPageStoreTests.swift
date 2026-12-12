@@ -30,7 +30,7 @@ private func pageText(
     theirs: Int? = nil, isGroup: Bool = false, receipts: Bool = false,
     change: (Int, inout [String: Any]) -> Void = { _, _ in }
 ) throws -> String {
-    try edited("read_chat_page") { page in
+    try edited("read_messaging_chat_page") { page in
         let template = try #require((page["messages"] as? [[String: Any]])?.last)
         page["messages"] = ids.sorted(by: >).map { n in
             var m = template
@@ -95,7 +95,7 @@ private func fact(_ changes: String, chat: ChatRef = ben, extra: String = "") th
     #expect(page.hasEarlier)
 
     // Opened around an older message, nothing stays: the newest page was never held.
-    life.paged = { _ in try wireText("life/read_chat_page_around.json") }
+    life.paged = { _ in try wireText("life/read_messaging_chat_page_around.json") }
     await page.open(around: msg(3))
     #expect(page.hasLater)
     page.close()
@@ -148,7 +148,9 @@ private func fact(_ changes: String, chat: ChatRef = ben, extra: String = "") th
         }
     }
     let newest = Mutex(try pageText([1, 2, 3], fromMe: [1], readMine: 1))
-    life.paged = { ask in ask.around == nil ? newest.withLock { $0 } : try wireText("life/read_chat_page_around.json") }
+    life.paged = { ask in
+        ask.around == nil ? newest.withLock { $0 } : try wireText("life/read_messaging_chat_page_around.json")
+    }
     let store = quietMessaging(life, clock: clock)
     store.follow(isActive: true, tab: .messaging)
     await store.list.refresh()
@@ -165,13 +167,13 @@ private func fact(_ changes: String, chat: ChatRef = ben, extra: String = "") th
     try await until { held.waiting == 1 }
     #expect(store.list.unread(of: row) == 0)  // before any re-read
     #expect(store.list.markRuns[.row(.chat(ben))] == nil)  // no ActionState
-    held.give(.success(try wireText("life/change_chat_marks.json")))
+    held.give(.success(try wireText("life/change_local_chat_state.json")))
     await shows.value
     let read3 = ChatMarksChange(.chats([.init(ben, readInLifeThrough: msg(3))]), markedUnread: false)
     #expect(life.markChanges.withLock { $0 } == [read3])
     // The divider stays where it was captured, after the call.
     #expect(page.unreadDividers == [msg(2)])
-    life.marksChanged = { _ in try wireText("life/change_chat_marks.json") }
+    life.marksChanged = { _ in try wireText("life/change_local_chat_state.json") }
 
     // A burst of 3 arrivals at the bottom: one call, once the window ends.
     for n in 4...6 {
@@ -216,7 +218,7 @@ private func fact(_ changes: String, chat: ChatRef = ben, extra: String = "") th
     let life = FakeLife()
     let newest = Mutex(try pageText([1, 2, 3]))
     life.paged = { _ in newest.withLock { $0 } }
-    life.marksChanged = { _ in try wireText("life/change_chat_marks.json") }
+    life.marksChanged = { _ in try wireText("life/change_local_chat_state.json") }
     let clock = FakeClock()
     let store = quietMessaging(life, clock: clock)
     store.follow(isActive: true, tab: .messaging)
@@ -317,7 +319,7 @@ private func fact(_ changes: String, chat: ChatRef = ben, extra: String = "") th
 /// A merged page reads every member through its own newest in one write, and draws a divider after each one's `mine`.
 @Test @MainActor func aMergedPageReadsEveryMemberInOneWrite() async throws {
     let life = FakeLife()
-    life.paged = { _ in try wireText("life/read_chat_page_person.json") }
+    life.paged = { _ in try wireText("life/read_messaging_chat_page_person.json") }
     let store = quietMessaging(life)
     store.follow(isActive: true, tab: .messaging)
     let page = store.page(.person("person:ben"))
@@ -336,10 +338,11 @@ private func fact(_ changes: String, chat: ChatRef = ben, extra: String = "") th
 }
 
 /// Case `read-receipt-only-when-switched-on`: with his switch off (`signals.readReceipts` false), read on open, the Read
-/// swipe and "Mark read" record their `change_chat_marks` and nothing else: no `act_in_chat`.
+/// swipe and "Mark read" record their `change_local_chat_state` and nothing else: no `act_in_chat`.
 @Test @MainActor func readReceiptOnlyWhenSwitchedOn() async throws {
     let page = try #require(
-        try JSONSerialization.jsonObject(with: Data(wireText("life/read_chat_page.json").utf8)) as? [String: Any])
+        try JSONSerialization.jsonObject(with: Data(wireText("life/read_messaging_chat_page.json").utf8))
+            as? [String: Any])
     #expect(((page["chat"] as? [String: Any])?["signals"] as? [String: Any])?["readReceipts"] as? Bool == false)
 
     let life = FakeLife()
@@ -394,7 +397,7 @@ private func fact(_ changes: String, chat: ChatRef = ben, extra: String = "") th
     // A merged page: Telegram's chat takes no receipt, so WhatsApp's alone goes.
     life.chatActs.withLock { $0 = [] }
     life.paged = { _ in
-        try edited("read_chat_page_person") { page in
+        try edited("read_messaging_chat_page_person") { page in
             var chat = try #require(page["chat"] as? [String: Any])
             var members = try #require(chat["merged"] as? [[String: Any]])
             for i in members.indices { members[i]["signals"] = ["readReceipts": true, "typing": false] }
@@ -435,7 +438,7 @@ private func fact(_ changes: String, chat: ChatRef = ben, extra: String = "") th
 @Test @MainActor func aMergedPagesReceiptStaysInItsChat() async throws {
     let life = FakeLife()
     life.paged = { _ in
-        try edited("read_chat_page_person") { page in
+        try edited("read_messaging_chat_page_person") { page in
             var messages = try #require(page["messages"] as? [[String: Any]])
             (messages[0]["fromMe"], messages[0]["sender"]) = (true, NSNull())  // his Telegram message, the newest
             page["messages"] = messages
@@ -507,7 +510,7 @@ private func fact(_ changes: String, chat: ChatRef = ben, extra: String = "") th
     let life = FakeLife()
     life.listed = { _ in try wireText("life/read_chat_list.json") }
     life.paged = { _ in try pageText([1, 2, 3]) }
-    life.marksChanged = { _ in try wireText("life/change_chat_marks.json") }
+    life.marksChanged = { _ in try wireText("life/change_local_chat_state.json") }
     let store = quietMessaging(life)
     store.follow(isActive: true, tab: .messaging)
     await store.list.refresh()
@@ -555,7 +558,7 @@ private func fact(_ changes: String, chat: ChatRef = ben, extra: String = "") th
 /// Case `hidden-message-unhide`.
 @Test @MainActor func hiddenMessageUnhide() async throws {
     let life = FakeLife()
-    life.paged = { _ in try wireText("life/read_chat_page_kinds.json") }
+    life.paged = { _ in try wireText("life/read_messaging_chat_page_kinds.json") }
     let store = quietMessaging(life)
     let page = store.page(.chat(ben))
     await page.open()
@@ -588,7 +591,7 @@ private func fact(_ changes: String, chat: ChatRef = ben, extra: String = "") th
 
 /// Case `deleted-by-others-shown-muted`.
 @Test func deletedByOthersShownMuted() throws {
-    let page = try ChatPage.parsed(wireText("life/read_chat_page_kinds.json"))
+    let page = try ChatPage.parsed(wireText("life/read_messaging_chat_page_kinds.json"))
     let deleted = try #require(page.messages.first { $0.deleted != nil })
     #expect(deleted.look(showsHidden: false) == .init(body: .deletedByOthers, isEdited: false))
     #expect(!deleted.text.isEmpty)  // its text kept
@@ -642,7 +645,7 @@ private func fact(_ changes: String, chat: ChatRef = ben, extra: String = "") th
     try await until { held.waiting == 1 }
     await store.apply(try fact(#""marks""#))
     #expect(page.marks?.pinned == 1)
-    held.give(.success(try wireText("life/change_chat_marks.json")))
+    held.give(.success(try wireText("life/change_local_chat_state.json")))
     #expect(await pin.value)
 }
 

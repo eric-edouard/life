@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import { repoFiles } from "@life/server/src/core/git";
 import { LIFE_CODE_DIR } from "@life/server/src/core/paths";
-import inbox from "../../fixtures/design/read_inbox.json";
+import inbox from "../../fixtures/design/read_pending_owner_requests.json";
 
 interface ControlException {
   detail: string;

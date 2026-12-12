@@ -3,7 +3,7 @@ import { runCli } from "../cli";
 import { runCommander } from "./cli-output";
 import { buildMemoryCommand } from "./memory-command";
 
-// In-process (rule 13, #3004): the spawned `bun desk/life-entry.ts` stalled the check's parallel workers (a zombie child
+// In-process (rule 13, #3004): the spawned `bun agent-service/life-entry.ts` stalled the check's parallel workers (a zombie child
 // spawnSync never reaped); `runCli` is the same command line `main` runs, minus process.exit.
 it("unknown command or flag exits 2 with help", async (): Promise<void> => {
   const said: string[] = [];

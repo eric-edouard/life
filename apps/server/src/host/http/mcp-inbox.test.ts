@@ -3,10 +3,12 @@ import { clock } from "../../core/clock";
 import { pushIdOf } from "../../core/push-id";
 import { rpc, token } from "../../test-data/connector/mcp-test-harness";
 
-// `read_inbox` over made-up checks: its counts, its pages, its version and a push's one card.
+// `read_pending_owner_requests` over made-up checks: its counts, its pages, its version and a push's one card.
 
-test("read_inbox: every open ask; counts by group, those that block, those due by the end of his day and the total", async () => {
-  const checks = await import("../../memory/decisions/decisions");
+test("read_pending_owner_requests: every open ask; counts by group, those that block, those due by the end of his day and the total", async () => {
+  const checks = await import(
+    "../../memory/owner-requests/owner-request-model"
+  );
   const check = (
     ref: string,
     group: string,
@@ -31,7 +33,7 @@ test("read_inbox: every open ask; counts by group, those that block, those due b
     (
       await rpc(await token(), "tools/call", {
         arguments: arguments_,
-        name: "read_inbox",
+        name: "read_pending_owner_requests",
       })
     ).json.result;
   try {
@@ -74,8 +76,10 @@ test("read_inbox: every open ask; counts by group, those that block, those due b
   }
 });
 
-test("read_inbox with a pushId: that one card or none, the whole inbox's counts; a malformed id is refused", async () => {
-  const checks = await import("../../memory/decisions/decisions");
+test("read_pending_owner_requests with a pushId: that one card or none, the whole inbox's counts; a malformed id is refused", async () => {
+  const checks = await import(
+    "../../memory/owner-requests/owner-request-model"
+  );
   const card = (ref: string, group: string) => ({
     deadline: null,
     group,
@@ -92,7 +96,7 @@ test("read_inbox with a pushId: that one card or none, the whole inbox's counts;
     (
       await rpc(await token(), "tools/call", {
         arguments: arguments_,
-        name: "read_inbox",
+        name: "read_pending_owner_requests",
       })
     ).json.result;
   try {
@@ -121,8 +125,10 @@ test("read_inbox with a pushId: that one card or none, the whole inbox's counts;
 
 // life#779: while a run holds the memory lock a card can change under the same files' stamp, so the version is the
 // list's own: a version read before the change never answers "unchanged" after it.
-test("read_inbox's version is its list's: a card changed under the same key gets a new version", async () => {
-  const checks = await import("../../memory/decisions/decisions");
+test("read_pending_owner_requests's version is its list's: a card changed under the same key gets a new version", async () => {
+  const checks = await import(
+    "../../memory/owner-requests/owner-request-model"
+  );
   const card = (text: string) => ({
     deadline: null,
     group: "name",
@@ -138,7 +144,7 @@ test("read_inbox's version is its list's: a card changed under the same key gets
       (
         await rpc(await token(), "tools/call", {
           arguments: arguments_,
-          name: "read_inbox",
+          name: "read_pending_owner_requests",
         })
       ).json.result.content[0].text
     );

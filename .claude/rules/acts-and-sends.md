@@ -1,6 +1,6 @@
 ---
 paths:
-  - "apps/server/src/memory/decisions/**"
+  - "apps/server/src/memory/owner-requests/**"
   - "apps/server/src/sources/**"
   - "apps/server/src/host/**"
   - "apps/server/src/todo-list/**"
@@ -19,7 +19,7 @@ first, one change at a time across processes (`oneAtATimeAcross`). Its doors:
 
 - the connector's `change_directory_entry`, his app's taps included (a project's status, a picture: `said` is the
   tap's words or the line he tapped)
-- his token's `answer_decision`: a new person or organization he names answering a decision, when no one holds that name
+- his token's `answer_request_for_owner`: a new person or organization he names answering a decision, when no one holds that name
   (`addDirectoryEntryByHisWord`, life#721), and his Yes on an at organization card
   (`addOrganizationPersonByHisWord`, life#874)
 - the main session's `change_directory_entry`, `said` found in his words of that ask (`hisWordsIn`)
@@ -32,27 +32,27 @@ Models return JSON that zod validates; every quote is checked against its source
 
 - One to-do list backend per install (the `todoList` setting), changed through `changeTodoItem` alone, on his clear
   request or the auto-add permission. A missing feature is a capability (`can`), never a branch on the backend's name.
-- Asks are his words handed to the agent, never acted on by Life. The desk is the one agent built in (`DESK_AGENT`):
+- Asks are his words handed to the agent, never acted on by Life. The desk is the one agent built in (`AGENT_SERVICE_ID`):
   it applies his asks that name a change (`after.agentChange`) in code (`docs/tasks.md`).
 - His calendar: Life's own events only, the Past calendar and the appointments it reads
   (`docs/tasks.md`, "Appointments"). They are its reading, never an action on anyone's words: nothing is sent,
-  accepted or booked; never guests or mail. One he deletes, or removes with `change_appointment` (his token, or the
+  accepted or booked; never guests or mail. One he deletes, or removes with `remove_or_restore_life_appointment` (his token, or the
   main session on his words), is never written again until his Undo. Its push carries an opaque id only.
 - An agent's calendar event: a card's one `event` need, written once when he picks its `adds` option
-  alone (`answer_decision`, his token only: `addEventByHisWord`, `host/cards/decision-event-calendar.ts`), never retried, marked
+  alone (`answer_request_for_owner`, his token only: `addEventByHisWord`, `host/owner-requests/owner-request-event-calendar.ts`), never retried, marked
   `lifeOutput=decision` so no sync rewrites it. His Undo of that answer (his token only) removes it from the calendar its
   `added` line names, and nothing else (`removeEventByHisWord`). Only Life's own reading may add unasked (its sureness);
   an agent's event always asks.
 - An agent's Apify run: a card's one `apify` need, started once when he picks its `runs` option alone
-  (his token only: `runApifyByHisWord`, `host/cards/decision-apify-run.ts`), never retried, pay-per-event actors only, under the
+  (his token only: `runApifyByHisWord`, `host/owner-requests/owner-request-apify-run.ts`), never retried, pay-per-event actors only, under the
   card's dollar cap. Agents get reads only (`find_apify_actors`, `read_apify_run`); `APIFY_TOKEN` never reaches them
   (`GATED_KEYS`).
 - An access card's "I'm at my Mac": his pick of its `looks` option (his token only: `lookAtMac`,
-  `host/cards/done-seen.ts`) shows the next step not done on his own Mac, its permission prompt or its System Settings pane,
+  `host/owner-requests/done-seen.ts`) shows the next step not done on his own Mac, its permission prompt or its System Settings pane,
   through the permissions helper; nothing leaves the Mac.
 - His Undo of a sent draft (`undoAnswer`, his token only) deletes it only where the chat itself allows a
   delete for everyone (`deleteLineOf`, never a table of Life's).
-- His chat marks (`change_chat_marks`, his token only): Life-only state of a chat, person or network, written by
+- His chat marks (`change_local_chat_state`, his token only): Life-only state of a chat, person or network, written by
   `changeChatMarks` alone, never the network's own marks and never memory. Its three doors: his tap in his app (the
   connector), his words at Ask Life (the main session's door, `said`) and `bun life chat-marks '<change>' --said '…'`
   (`host/commands/chat-marks-command.ts`, one of `OWNER_WRITES`: never a desk agent); each mark one action-log line naming the
@@ -100,14 +100,14 @@ His decision: exactly as shown, on his answer to its outgoing option, into the o
   card has no outgoing option (`outgoingProblemOf`). He copies it and sends it himself.
 - What a chat takes comes from its bridge's room features (`com.beeper.room_features`), never a table of Life's or a
   branch on a network's name; checked when asked and again before the send.
-- It sends only on his pick of that option alone through `answer_decision` with his app's token (never a paired agent, a
+- It sends only on his pick of that option alone through `answer_request_for_owner` with his app's token (never a paired agent, a
   session's command or the desk), by `answerSubmittedRequest` alone. Never on silence, never with his words added, never
   retried: `not sent:` opens the card again for his new answer; `may have gone:` stays answered.
 - Draft bubbles go one by one, 1 s apart, the chat checked again (its archive freshened first) before each after the
-  first (`sendBubbles`, `memory/decisions/draft-send-parts.ts`); each bubble its own send id. Stopped after some went, the card
+  first (`sendBubbles`, `memory/owner-requests/draft-send-parts.ts`); each bubble its own send id. Stopped after some went, the card
   stays answered (`may have gone:`) and, when the rest surely did not go, `sendOnAnswer` asks a remainder card
   holding only the unsent bubbles; none when the next may have gone.
-- His notification's Send (phone or Watch) is the same `answer_decision`; a card that asks who its recipient is has none.
+- His notification's Send (phone or Watch) is the same `answer_request_for_owner`; a card that asks who its recipient is has none.
 - Nothing is sent when anyone wrote in the chat since the card was asked or his last failed attempt; his own message
   there withdraws the card (life#731). Only his typed reaction or edit skips it (`isChatCheckedOf`); a reaction or edit, typed or an agent's, withdraws no
   other card and holds no chat (`isNewMessageDraft`).
@@ -121,9 +121,9 @@ His decision: exactly as shown, on his answer to its outgoing option, into the o
   message into another chat of his (`forwards`, its text and files copied and stamped at ask) are typed cards' drafts.
 - One draft per card: a batch card is not built (`docs/glossary.md`, "batch send"); a draft may be several bubbles into
   its one chat.
-- One open draft per chat (`memory/decisions/draft-contest.ts`, `docs/tasks.md`). No agent withdraws another's
+- One open draft per chat (`memory/owner-requests/draft-contest.ts`, `docs/tasks.md`). No agent withdraws another's
   card (his own word does: his app, or the main session on his ask, `withdrawRequestForOwner`); a send his answer started holds its chat until it ends.
-- Agents hold no send tool, and the send guard refuses their own sends (`desk/runtimes/send-guard.ts`). A session in his own app
+- Agents hold no send tool, and the send guard refuses their own sends (`agent-service/runtimes/send-guard.ts`). A session in his own app
   sends only this way too: it asks the card as `owner` and answers it once he approved the exact text in that chat,
   never by typing in another app.
 - iMessage automation's live test (`proveAutomation`) sends only on his tap (the Mac's setup step, or the fix ask's
@@ -136,9 +136,9 @@ His decision: exactly as shown, on his answer to its outgoing option, into the o
 
 Never add a tool that sends or edits anything beyond this list (`docs/tasks.md`, "The connector"):
 
-- reads; his corrections and fact-check answers; `tell_life`; `request_decision` (a paired agent's card previewed first,
+- reads; his corrections and fact-check answers; `save_owner_words_to_memory`; `submit_request_for_owner` (a paired agent's card previewed first,
   asked only when repeated with `previewed`, as at the door; his own at once)
-- `answer_decision`, his token only, through each kind's own writer: a draft's send, Start on a new matter (asks the
+- `answer_request_for_owner`, his token only, through each kind's own writer: a draft's send, Start on a new matter (asks the
   desk), `adds` (`addEventByHisWord`), `runs` (`runApifyByHisWord`), an access card's `looks` (`lookAtMac`), `ends` and his Mark as done or Drop on a your move
   card (`endByHisWord`) and his Undo of it (`undoMoveEnd`: exactly what its `move-ended` line closed, while nothing moved since), a new directory entry, his hand edit of a draft (`editDraftByHand`: the card's copy with his
   words, every bubble he changed in one call, sent only on his later pick), his "Change something…" on a draft card (`askRevision`: his words to its asker,
@@ -146,25 +146,25 @@ Never add a tool that sends or edits anything beyond this list (`docs/tasks.md`,
 - `change_registered_agent`: his word, as an ask of the desk
 - `change_todo_item`; `correct_memory` with `matter`, his token only: `correctMatter` ticks its to-do items, removes
   them on Drop, unticks them on `matter-reopened`
-- `change_appointment` (his token: Remove, Undo); `change_setting` (any setting on `SETTING_DEFINITIONS`, through
+- `remove_or_restore_life_appointment` (his token: Remove, Undo); `change_setting` (any setting on `SETTING_DEFINITIONS`, through
   the gate's one writer, `changeSetting` (`host/settings/settings-gate.ts`), which refuses a key off the list, a `typed` one on
   spoken words and a `confirm` one without his "Are you sure?"; his token or the main session; his phone's own
   settings (`phone.*`) the same way, carried out by his phone from its next read). No phone setting gates a send
-- `ask_main_session` (his token, over the door's loopback, keeping nothing but the files he attached, uploaded first by `POST /files`; with `matter`, his words told by code to
+- `ask_life` (his token, over the door's loopback, keeping nothing but the files he attached, uploaded first by `POST /files`; with `matter`, his words told by code to
   that matter's worker); his complaint reaches the caretaker only this way
 - `change_directory_entry`; `delete_from_memory` (his token, or the main session at the door on his words; preview,
   then the write on its digest; an instruction by its `ins_…`)
-- `record_instruction` (his token, his screen's tap included, `via: "tap"`; or the main session at the door on his
+- `apply_owner_instruction` (his token, his screen's tap included, `via: "tap"`; or the main session at the door on his
   words), through `applyInstruction` alone, the one way in for every door (`bun life instructions` too)
-- Messaging's reads, `read_chat_list`, `read_chat_page`, `read_message_versions`, `search_chat_messages`,
-  `read_quick_suggestions`, `translate_text` and `read_voice_note_words` (his token:
+- Messaging's reads, `read_chat_list`, `read_messaging_chat_page`, `read_message_versions`, `search_chat_messages`,
+  `read_quick_suggestions`, `adapt_message_to_chat_language` and `read_voice_note_transcript` (his token:
   any of his apps, a model's connector included, never an agent; `SECURITY.md`, "What leaves the Mac"), and
-  `change_chat_marks`, a write of Life-only state (`changeChatMarks`, `host/messaging/chat-marks.ts`), his token or the main
+  `change_local_chat_state`, a write of Life-only state (`changeChatMarks`, `host/messaging/chat-marks.ts`), his token or the main
   session at the door on his words (`bun life chat-marks` too), never a network; each mark one line in the action log
   naming the app that set it or his words
 - `act_in_chat` (his chat acts, above) and `change_setting`'s `messaging.readReceipts` and `messaging.typing` (his receipts and typing
   switches, the gate's `phone` rule), his phone's app only (the `phone` claim)
-- `open_mac_step` (his token, or the main session at the door on his words): opens one Mac step's pane on his Mac
+- `open_mac_setup_step` (his token, or the main session at the door on his words): opens one Mac step's pane on his Mac
   (`openMacStep`, `host/setup/mac-steps.ts`) and changes nothing itself; `revoke_paired_app` (his token after his "Are you
   sure?" tap, or the main session on his typed words): one paired app's tokens end at once (`revokePairedApp`,
   `host/http/oauth.ts`); `change_design` (his token, or the main session on his words): a thread design basic
@@ -182,7 +182,7 @@ Life, the connector or an agent (`OWNER_WRITES` and the send guard refuse it).
 
 ## Life serves no page
 
-Only `/mcp`, its OAuth, Ask Life's files (`/files`, his app's token only, never an agent's: an upload up to 25 MiB (also a typed card's files, stamped into `draft-files/` by `host/cards/draft-files.ts`), a download of a file his thread still shows, and of a card's draft file as stamped when asked, while his deletion hides neither; `http/ask-files-routes.ts`), a chat message's files (`/chat-files/<token>`, his app's token only, a sealed chat file token the only key; `http/chat-files-routes.ts`), the phone's web address proof (`POST /web-address/proof`, his app's token only: the relay's challenge out, the App Attest proof in; `http/web-address.ts`), the voice server's routes under `/voice` (forwarded as they came, their own tokens the only auth, never its map page;
+Only `/mcp`, its OAuth, Ask Life's files (`/files`, his app's token only, never an agent's: an upload up to 25 MiB (also a typed card's files, stamped into `draft-files/` by `host/owner-requests/draft-files.ts`), a download of a file his thread still shows, and of a card's draft file as stamped when asked, while his deletion hides neither; `http/ask-files-routes.ts`), a chat message's files (`/chat-files/<token>`, his app's token only, a sealed chat file token the only key; `http/chat-files-routes.ts`), the phone's web address proof (`POST /web-address/proof`, his app's token only: the relay's challenge out, the App Attest proof in; `http/web-address.ts`), the voice server's routes under `/voice` (forwarded as they came, their own tokens the only auth, never its map page;
 `voice-forward.ts`), the status reads, local messaging sign-in (`POST /network/sign-in`) and setup's web address asks (`/web-address`) behind the local key (loopback `Host`, no `Origin`), and the desk's door on loopback (one key per agent;
 `/guard`, `/spending` by its agent's key; `/main-session` behind the local key). Never take the
 local key on the public port (`docs/architecture.md`, "Pages").

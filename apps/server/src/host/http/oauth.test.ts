@@ -698,8 +698,10 @@ test("phone-link-oauth-taps: native link redemption authorizes Windows iPhone an
         change: { kind: "resetAll" },
       });
       expectWire(
-        "open_mac_step",
-        await invoke(signed.access_token, "open_mac_step", { step: "pair" })
+        "open_mac_setup_step",
+        await invoke(signed.access_token, "open_mac_setup_step", {
+          step: "pair",
+        })
       );
       const old = await registered("Old app");
       await signIn(old, pair());

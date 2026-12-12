@@ -298,13 +298,13 @@ test("the decision log: per case, his steps and arrivals, then each agent's deci
           title: "Reply to Kit",
         },
         at: "2026-03-02T11:00:00.000Z",
-        tool: "request_decision",
+        tool: "submit_request_for_owner",
       },
       {
         agent: "agt_aaaaaaaaaaaa",
         args: { reason: "waits on Kit", sources: ["obs_aaaaaaaaaaaa"] },
         at: "2026-03-02T08:00:00.000Z",
-        tool: "set_wait",
+        tool: "set_assignment_wake_conditions",
       },
     ],
     rows: [
@@ -374,7 +374,9 @@ test("the decision log: per case, his steps and arrivals, then each agent's deci
     "2026-03-02T14:00:00.000Z: saw its arrival, stayed quiet\n  - why: [SILENT]"
   );
   // Life's column: its desk agents' intents (claims `agt_…`) and its wakes, a quiet one with no session.
-  expect(plumber).toContain("### life\n\n- 2026-03-02T08:00:00.000Z: set_wait");
+  expect(plumber).toContain(
+    "### life\n\n- 2026-03-02T08:00:00.000Z: set_assignment_wake_conditions"
+  );
   expect(gift).toContain(
     "### life\n\n- 2026-03-02T09:00:00.000Z: saw its arrival, stayed quiet\n"
   );
@@ -398,10 +400,10 @@ test("replay-reason-of-its-turn: an intent's reason is the last words of the tur
     path,
     [
       told("Woken: the plumber's card is due."),
-      did("mcp__desk__write_notes", { text: "Kit quoted 400" }),
+      did("mcp__desk__replace_matter_work_notes", { text: "Kit quoted 400" }),
       said("Waiting on Kit's date."),
       told("Woken: the gift's deadline."),
-      did("mcp__desk__write_notes", { text: "Gift bought" }),
+      did("mcp__desk__replace_matter_work_notes", { text: "Gift bought" }),
       said("The gift is bought."),
       told("Woken: a message from Kit."),
       said("Kit can come Friday."),
@@ -432,7 +434,7 @@ test("replay-reason-of-its-turn: an intent's reason is the last words of the tur
     agent: "agt_aaaaaaaaaaaa",
     args: { text },
     at: "2026-03-02T08:00:00.000Z",
-    tool: "write_notes",
+    tool: "replace_matter_work_notes",
   });
   expect(whyOf(intent("Kit quoted 400"), wakes)).toBe("Waiting on Kit's date.");
   expect(whyOf(intent("Gift bought"), wakes)).toBe("The gift is bought.");
@@ -445,7 +447,7 @@ test("replay-reason-of-its-turn: an intent's reason is the last words of the tur
       calls: [
         {
           args: '{"text":"Boiler"}',
-          tool: "write_notes",
+          tool: "replace_matter_work_notes",
           why: "Asked about the boiler.",
         },
       ],

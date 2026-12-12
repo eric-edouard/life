@@ -11,7 +11,6 @@ import type { LifeServer } from "./mcp-tool";
 import { lifeServerOf, tool } from "./mcp-tool";
 import { AGENT_TOOLS } from "./tools/agent-tools";
 import { APPOINTMENT_TOOLS } from "./tools/appointment-tools";
-import { DECISION_TOOLS } from "./tools/decision-tools";
 import { DESIGN_TOOLS } from "./tools/design-tools";
 import { EVENT_TOOLS, registerEvents } from "./tools/event-tools";
 import { INSTRUCTION_TOOLS } from "./tools/instruction-tools";
@@ -20,6 +19,7 @@ import { MATTER_TOOLS } from "./tools/matter-tools";
 import { MEMORY_READ_TOOLS } from "./tools/memory-read-tools";
 import { MESSAGING_TOOLS } from "./tools/messaging-tools";
 import { MONEY_TOOLS } from "./tools/money-tools";
+import { DECISION_TOOLS } from "./tools/owner-request-tools";
 import { SETTING_TOOLS } from "./tools/setting-tools";
 import { connectorWriteOf } from "./tools/shared-write";
 import { SHARED_WRITES } from "./tools/shared-writes";
@@ -55,7 +55,7 @@ export const CONNECTOR_TOOLS = [
 ];
 
 // At most 512 characters (OpenAI's guidance; a test checks it): the rules every tool shares, said once.
-const instructions = () => briefText("connector-instructions.v2");
+const instructions = () => briefText("connector-instructions.v3");
 
 /**
  * The connector's tools, without its transport or auth: `createMcp` serves it over HTTP; `reads`: only the

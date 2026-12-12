@@ -1,27 +1,27 @@
 {
-  "codeSha256": "3054e01907a46ed0c27876dd2d5ec6a8370091a9cfa232a9bc512eb9fc6234e6",
-  "engine": "claude",
+  "codeSha256": "b48cb6ca9e46d90c25a47f520e734c82876c0e6e7a59abc9d77f12317d42b206",
+  "engine": "codex",
   "file": "decision-rules.v2.md",
   "mode": "live",
-  "model": "sonnet",
+  "model": "gpt-6.3-astra",
   "outcomes": [
     {
       "id": "q4-decision-rules-required-fields",
       "inputSha256": "2dcebd74f1ff4fe885045b1b196bd8630303904908d9cda5f7490ebada789917",
-      "outputSha256": "c02a8b814668cc01faffcc9f989623039f3cf8d85765f604548d3d74801c4586",
+      "outputSha256": "26f322b6ca2ac464d300f4261aa9f5ddf58cbe8acf0ee2029ebd53939c3de839",
       "passed": true,
-      "systemSha256": "2f9b67cbe723a07e16c044eade0cff28caaf9a85b250b91aa72772a32e84d890"
+      "systemSha256": "1ead025feb83adb297591ead4198710b4cbb2870983fd2e4549982d641e66ed5"
     },
     {
       "id": "q4-decision-rules-no-silence-act",
       "inputSha256": "258313d00f133888d606ff4ae4da3f6a66ed24fee41f15764853f6653926b770",
       "outputSha256": "3a60061947d350e063c1e5f3255de367587628dcd0a355766ec128b5b36c4d14",
       "passed": true,
-      "systemSha256": "2f9b67cbe723a07e16c044eade0cff28caaf9a85b250b91aa72772a32e84d890"
+      "systemSha256": "1ead025feb83adb297591ead4198710b4cbb2870983fd2e4549982d641e66ed5"
     }
   ],
   "outputs": "prompts/rechecks/decision-rules.calls.json",
-  "outputsSha256": "030f442a741b65e58763972e5c728eab124d6aae7d652d5bc558d069853b3cab",
+  "outputsSha256": "83a2fa121354afdec46e2bfc8c77b688fab46a56e02f190cde79ce306a14800c",
   "promptSha256": "e21c5f5c48a46f3bd97c4d2e467764f77f0c7e0b4ad4acb6cc0eb9696a4373a3",
   "realCalls": 2
 }

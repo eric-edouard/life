@@ -6,7 +6,7 @@
   "steps": [
     {
       "reads": {
-        "read_thread": "fixtures/e2e/opening.json",
+        "read_life_conversation": "fixtures/e2e/opening.json",
         "fetch": "fixtures/wire/life/read_people_and_organizations_now.json",
         "read_matter": "fixtures/wire/life/read_matter.json"
       }

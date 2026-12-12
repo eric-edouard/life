@@ -4,8 +4,8 @@ paths:
   - "apps/server/src/personal/**"
   - "apps/server/src/records/**"
   - "apps/server/src/host/**"
-  - "apps/server/src/desk-reads/**"
-  - "apps/server/src/desk/store/store-step*.ts"
+  - "apps/server/src/agent-service-reads/**"
+  - "apps/server/src/agent-service/store/store-step*.ts"
   - "prompts/**"
 ---
 
@@ -26,7 +26,7 @@ it (G1), and that a module exporting a writer exports no read, nor a read module
 | `communication-styles/*` | `memory/communication-styles/communication-styles.ts:writeStyle` | always |
 | `complaints.jsonl` | `memory/ledger/complaint-record.ts:mendTail`, `memory/ledger/complaint-record.ts:recordComplaints` | single synchronous append calls |
 | `corrections.jsonl` | `memory/corrections/record-corrections.ts:recordCorrections` | single synchronous append calls |
-| `decisions.jsonl` | `memory/decisions/answer-agent-question.ts:answerSubmittedRequest`, `memory/decisions/answer-agent-question.ts:recordDoneSeen`, `memory/decisions/answer-agent-question.ts:settleOnAnswer`, `memory/decisions/decision-after-answer.ts:rateSubmittedRequest`, `memory/decisions/decision-after-answer.ts:withdrawAnswer`, `memory/decisions/decision-ask.ts:appendWithdrawals`, `memory/decisions/decision-ask.ts:askCard`, `memory/decisions/decision-ask.ts:keepDraft`, `memory/decisions/decision-delivery.ts:recordDelivered`, `memory/decisions/decision-revision.ts:askRevision`, `memory/decisions/decision-send.ts:appendOutcome`, `memory/decisions/decision-send.ts:sendInTurn`, `memory/decisions/hand-edit.ts:editDraftByHand` | single synchronous append calls |
+| `decisions.jsonl` | `memory/owner-requests/answer-submitted-request.ts:answerSubmittedRequest`, `memory/owner-requests/answer-submitted-request.ts:recordDoneSeen`, `memory/owner-requests/answer-submitted-request.ts:settleOnAnswer`, `memory/owner-requests/owner-request-after-answer.ts:rateSubmittedRequest`, `memory/owner-requests/owner-request-after-answer.ts:withdrawAnswer`, `memory/owner-requests/submit-owner-request.ts:appendWithdrawals`, `memory/owner-requests/submit-owner-request.ts:askCard`, `memory/owner-requests/submit-owner-request.ts:keepDraft`, `memory/owner-requests/owner-request-delivery.ts:recordDelivered`, `memory/owner-requests/owner-request-revision.ts:askRevision`, `memory/owner-requests/owner-request-send.ts:appendOutcome`, `memory/owner-requests/owner-request-send.ts:sendInTurn`, `memory/owner-requests/hand-edit.ts:editDraftByHand` | single synchronous append calls |
 | `episodes/*` | `memory/episodes/episodes.ts:writeDay` | always |
 | `extracted.jsonl` | `memory/observations/record-reading.ts:recordReading` | always |
 | `files.jsonl` | `memory/units/record-files.ts:recordFiles` | single synchronous append calls |
@@ -34,7 +34,7 @@ it (G1), and that a module exporting a writer exports no read, nor a read module
 | `icon-picks.jsonl` | `memory/ledger/pick-icons.ts:pickIcons` | single synchronous append calls |
 | `imported.jsonl` | `memory/intake/record-imported.ts:recordImported` | always |
 | `instructions.jsonl` | `memory/ledger/apply-instruction.ts:recordInstruction` | single synchronous append calls |
-| `ledger.jsonl` | `host/acts/change-todo-item.ts:attempt`, `host/acts/change-todo-item.ts:changeTodoItem`, `host/acts/change-todo-item.ts:setAutoAdd`, `host/cards/asks.ts:ask`, `host/watcher/todo-list-read.ts:readTodoList` | single synchronous append calls |
+| `ledger.jsonl` | `host/acts/change-todo-item.ts:attempt`, `host/acts/change-todo-item.ts:changeTodoItem`, `host/acts/change-todo-item.ts:setAutoAdd`, `host/owner-requests/asks.ts:ask`, `host/watcher/todo-list-read.ts:readTodoList` | single synchronous append calls |
 | `matter-log.jsonl` | `memory/matters/matter-writer.ts:appendMatterEvents` | single synchronous append calls |
 | `matter-situations/*` | `memory/matters/matter-situations.ts:matterSituations` | always |
 | `observations/*` | `memory/observations/record-reading.ts:recordReading` | always |
@@ -93,9 +93,9 @@ What each writer is for, and a line is never rewritten:
 - `read-replies/`: only through `storeReply` (`memory/people/store-reply.ts`), by the night's reads and, by day, voice naming
   on arrival and appointment extraction.
 - `observations-restored` corrections lift outdated facts after Reopen/Undo; historical `matter-reopened` lines stay readable for observations but WritableCorrection refuses them at correction writes.
-- `decisions.jsonl`: `answerSubmittedRequest` and `recordDoneSeen` (`memory/decisions/answer-agent-question.ts`; sends: `sendOnAnswer`, `memory/decisions/decision-send.ts`, its `send-started` and outcome lines, and a remainder card's `asked` and `delivered` lines),
-  `withdrawDraftsAnsweredInChat` (`memory/decisions/answered-himself.ts`), `editDraftByHand` (`memory/decisions/hand-edit.ts`), `askRevision` (`memory/decisions/decision-revision.ts`), `withdrawRequestsForDeletedSources`, the gate's `recordDelivered`,
-  `withdrawAnswer` and `rateSubmittedRequest` (`memory/decisions/decision-after-answer.ts`), `requestDecision` and the withdrawals (`memory/decisions/decision-ask.ts`). Older schema
+- `decisions.jsonl`: `answerSubmittedRequest` and `recordDoneSeen` (`memory/owner-requests/answer-submitted-request.ts`; sends: `sendOnAnswer`, `memory/owner-requests/owner-request-send.ts`, its `send-started` and outcome lines, and a remainder card's `asked` and `delivered` lines),
+  `withdrawDraftsAnsweredInChat` (`memory/owner-requests/answered-himself.ts`), `editDraftByHand` (`memory/owner-requests/hand-edit.ts`), `askRevision` (`memory/owner-requests/owner-request-revision.ts`), `withdrawRequestsForDeletedSources`, the gate's `recordDelivered`,
+  `withdrawAnswer` and `rateSubmittedRequest` (`memory/owner-requests/owner-request-after-answer.ts`), `requestDecision` and the withdrawals (`memory/owner-requests/submit-owner-request.ts`). Older schema
   versions' lines stay, skipped. His typed card's `asked` line carries `origin: typed` (written only from the
   connector's flag, never from a request's body) with its silent `delivered` line in the same append; a remainder card's
   `asked` line its `remainderOf` and `since`, in the same append as its silent `delivered`; a hand-edit copy its `since`;
@@ -129,7 +129,7 @@ and `histories/` never remove a file.
   at read (`isGone`, `instructionsNow`), its line never rewritten and nothing cut from other layers; it reads no day
   again and rebuilds no index.
 - Copies outside `memory/` are hidden at read: his instructions (`instructionsFor`) and the Life thread's entries
-  (listed in the delete preview but outside its digest; `readThread`, blanked by `desk/main-session/thread-deletions.ts`; an answer never writes back onto one), and an agent's quiet line quoting them (`quiet:<assignment>@<rev>`: that line only, found with the desk off too;
+  (listed in the delete preview but outside its digest; `readThread`, blanked by `agent-service/main-session/thread-deletions.ts`; an answer never writes back onto one), and an agent's quiet line quoting them (`quiet:<assignment>@<rev>`: that line only, found with the desk off too;
   hidden by `quietLineOf` and the thread, deleted by the desk's tick).
 - The words stay in their sources, backups and git history; no code purges them (`SECURITY.md`).
 
@@ -149,12 +149,12 @@ goes only with its conversation (`frozenUnits`, `units.ts`).
 - Not a rename: a new recipe for new units only. A migration may drop lines of a day's episode file.
 - No migration: an optional field old lines truly lack, on a latest-line-wins file or where lacking it is true.
 - The desk's store (`desk.sqlite`) changes shape only by a numbered step appended to `STORE_STEPS`
-  (`desk/store/store-step.ts`; step n stamps `pragma user_version` n, `STORE_VERSION` raised with it), the same change
+  (`agent-service/store/store-step.ts`; step n stamps `pragma user_version` n, `STORE_VERSION` raised with it), the same change
   made in `SCHEMA`, run in order by `runStoreSteps` at the helper's start, each behind a dated copy, in one transaction,
-  never on the app's state from a checkout (`isAppState`); steps are kept forever. `openDesk` never migrates: it makes a
+  never on the app's state from a checkout (`isAppState`); steps are kept forever. `openAgentServiceStore` never migrates: it makes a
   fresh store from `SCHEMA` and refuses one below `STORE_VERSION` or of another shape (`isOldShape`,
-  `desk-reads/desk-shape.ts`). `store-step.test.ts` steps every version to a fresh store's shape. Its handle is
-  query-only: every write goes through `writing` (`desk/store/desk-writes.ts`). A failed step parks the helper and turns
+  `agent-service-reads/agent-service-shape.ts`). `store-step.test.ts` steps every version to a fresh store's shape. Its handle is
+  query-only: every write goes through `writing` (`agent-service/store/agent-service-writes.ts`). A failed step parks the helper and turns
   the Agents card red.
 - A store step that spreads old state over turns writes nothing on an open turn (it may still end, fail or be cut);
   its test's fixture has an open turn and asserts it got only its own rows.
@@ -171,7 +171,7 @@ processes: `inTurn`, `oneAtATimeAcross`). One Life per Mac: the archive, the wat
 ## Decisions and what blocks him
 
 - What the memory holds, in words, is `memoryLinesNow` (`doubts.ts`); a line is doubtful only by `guessedOf`, never
-  stored. What he is asked comes only from `readRequestsForOwner` (`decisions.ts`), never stored: one decision per guess, no limit.
+  stored. What he is asked comes only from `readRequestsForOwner` (`requests-for-owner.ts`), never stored: one decision per guess, no limit.
 - An unplaced name is asked only while the person matters, never a description (`nameGroupsOf`, life#724). His "I
   don't care", tapped or said, is one `decision-dismissed` on that question's ref, never on a name. A sure guess (`INFERRED_SURE_AT`) or an organization (`isSettledGuess`) is never asked;
   another guessed person only while an open matter rides on it (his choice), else Life goes by its guess.
@@ -181,7 +181,7 @@ processes: `inTurn`, `oneAtATimeAcross`). One Life per Mac: the archive, the wat
   (private, uncertain, below his `minInterruptImpact`: `matterGateOf`) comes last, never blocking, in `inboxOrderOf`'s order; the badge counts the `now` part (a your move card only when `askOfStep`
   says so). `askOfStep` is the one rule for his steps: it blocks when
   due within his `askWithinDays` (3 by default).
-- An agent's card pushes once, when the gate delivers it (`desk/decisions/gate.ts`); Life's own decisions push nothing. Time-sensitive only within his `urgentWithinHours` (3 by default) of its deadline, else per his `interrupt` or `quiet` instruction
+- An agent's card pushes once, when the gate delivers it (`agent-service/owner-requests/gate.ts`); Life's own decisions push nothing. Time-sensitive only within his `urgentWithinHours` (3 by default) of its deadline, else per his `interrupt` or `quiet` instruction
   (`pushLevelOf`, by the one precedence `effectOf`: by time, a later narrower line replacing a broader one, a
   refusal beating a grant), never for a sensitive subject; low importance or weak evidence only under
   his `interrupt`. A card into a chat whose notifications are `off` (`chatNotifyOf`: chat over person over network, a

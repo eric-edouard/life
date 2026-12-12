@@ -1,6 +1,6 @@
 import { iso } from "../../core/clock";
 import { newestWithin } from "../../core/lists";
-import { VOICE_NAMING_READ } from "../../records/read-reply";
+import { VOICE_NAMING_READ } from "../../records/model-analysis-result";
 import type { SourceEvent } from "../../records/source";
 import type {
   NamingQueueItem,

@@ -98,7 +98,7 @@ import LifeTransport
             /// With `up`: the origins that don't answer fail as the phone having no internet, not as the Mac not answering.
             var offline: Bool?
             var reads: [String: String]?
-            /// A write tool Life refuses from this step on, with its error text (`change_setting`, `change_chat_marks`).
+            /// A write tool Life refuses from this step on, with its error text (`change_setting`, `change_local_chat_state`).
             var refuses: [String: String]?
         }
         struct Answer: Decodable, Sendable {
@@ -344,13 +344,14 @@ import LifeTransport
         }
 
         /// A Settings → Messaging or info sheet write (`change_setting` of `messaging.<signal>`, a notify pick's
-        /// `change_chat_marks`, a chat's, a person's or a network's): the step's refusal, else kept, answered in its
+        /// `change_local_chat_state`, a chat's, a person's or a network's): the step's refusal, else kept, answered in its
         /// recorded fixture's shape with what Life now keeps. Nil: another call.
         private func settingWrite(
             _ tool: String, _ arguments: [String: Any], held: Held, steps: [E2EScenario.Step]
         ) -> (text: String, isError: Bool)? {
             let messaging = tool == "change_setting" ? Self.signalChanges(arguments) : nil
-            let scopes = tool == "change_chat_marks" && arguments.keys.contains("notify") ? Self.scopes(arguments) : nil
+            let scopes =
+                tool == "change_local_chat_state" && arguments.keys.contains("notify") ? Self.scopes(arguments) : nil
             let source = arguments["source"] as? String
             guard messaging != nil || scopes != nil else { return nil }
             if let refusal = steps.reversed().compactMap({ $0.refuses?[tool] }).first { return (refusal, true) }
@@ -366,7 +367,7 @@ import LifeTransport
                     ["default": [String: Bool](), "key": "messaging.\($0)", "value": signals[$0] ?? [:]]
                 }
             } else {
-                var marks = Self.object(fixture("wire/life/change_chat_marks_source.json", in: held)) ?? [:]
+                var marks = Self.object(fixture("wire/life/change_local_chat_state_source.json", in: held)) ?? [:]
                 marks["marks"] = (scopes ?? []).map { ["scope": $0, "notify": level.map { $0 as Any } ?? NSNull()] }
                 answer = marks
             }
@@ -375,7 +376,7 @@ import LifeTransport
             )
         }
 
-        /// A `change_chat_marks`' scopes as its answer names them: its network, its person, or each of its chats.
+        /// A `change_local_chat_state`' scopes as its answer names them: its network, its person, or each of its chats.
         private static func scopes(_ arguments: [String: Any]) -> [String] {
             if let scope = (arguments["source"] ?? arguments["person"]) as? String { return [scope] }
             return (arguments["chats"] as? [[String: Any]] ?? []).compactMap { $0["chat"] as? String }
@@ -471,7 +472,7 @@ import LifeTransport
                 return ended(write.text, isError: write.isError)
             }
             switch tool {
-            case "answer_decision":
+            case "answer_request_for_owner":
                 let ref = arguments["ref"] as? String ?? ""
                 let options = arguments["options"] as? [String] ?? []
                 let reply: (text: String, isError: Bool, lines: [Any], drop: Bool, outcome: String, advances: Bool)? =
@@ -521,7 +522,7 @@ import LifeTransport
                     return Self.stream(reply.lines.map { Self.progress(token, $0) }, then: .networkConnectionLost)
                 }
                 return ended(reply.text, isError: reply.isError, lines: reply.lines)
-            case "ask_main_session":
+            case "ask_life":
                 guard let words = arguments["words"] as? String else {
                     return ended(#"{"kind":"reply","entry":0,"text":"","refs":[],"acts":[]}"#)
                 }

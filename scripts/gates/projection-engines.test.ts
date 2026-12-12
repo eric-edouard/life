@@ -15,7 +15,7 @@ const WHOLE_MATTER_LOG =
   /\b(readMatterLog|projectMatterLog|matterEventsReachedOf)\(|\bfoldMatterEvents\(\s*emptyMatterFold\(\)/g;
 /** Whole-matter-log calls per file at W1-ENGINE: a count may only go down. */
 const WHOLE_MATTER_LOG_BASELINE: Record<string, number> = {
-  "apps/server/src/desk/store/store-step.ts": 1,
+  "apps/server/src/agent-service/store/store-step.ts": 1,
   "apps/server/src/memory/corrections/delete-from-memory.ts": 1,
   "apps/server/src/memory/matters/matter-events.ts": 5,
   "apps/server/src/memory/matters/matter-index.ts": 6,

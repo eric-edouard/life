@@ -5,7 +5,7 @@ import SwiftUI
 
 /// Settings → Messaging's networks (§8.3), under the section's own rows from `read_settings` ("Show chats by",
 /// `phone.messagingRows`, carried out by `PhoneSettings`): each network Life reads (the chat list's `networkReach`):
-/// its draft notifications (On, Quiet, Off: `change_chat_marks {source, notify}`) and his two signals, "Send read
+/// its draft notifications (On, Quiet, Off: `change_local_chat_state {source, notify}`) and his two signals, "Send read
 /// receipts" and "Show when you’re typing" (`change_setting` of `messaging.<signal>`, rule `phone`), each drawn only
 /// where the network carries it. Every network row acts at once, its tick only once Life saved the value shown, and goes back
 /// with "Not saved" under it if Life refuses; out of reach Messaging's out-of-reach notice heads the screen and the

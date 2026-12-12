@@ -59,7 +59,7 @@
     "rule": "ts-no-ttl-projection-expiry",
     "bad": "setTimeout(expire, 1000);",
     "good": "invalidate(change);",
-    "path": "apps/server/src/memory/decisions/fixture",
+    "path": "apps/server/src/memory/owner-requests/fixture",
     "message": "Invalidate projections on source changes"
   },
   {
@@ -73,14 +73,14 @@
     "rule": "ts-send-door-signature",
     "bad": "export async function sendText(text: string) {}",
     "good": "export async function sendText(card: AnsweredSend) {}",
-    "path": "apps/server/src/memory/decisions/fixture.ts",
+    "path": "apps/server/src/memory/owner-requests/fixture.ts",
     "message": "Export sends only with an AnsweredSend parameter"
   },
   {
     "rule": "ts-no-duplicate-card-state-union",
     "bad": "type LocalState = \"answered\" | \"open\" | \"waiting\";",
     "good": "type LocalState = SubmittedRequestState;",
-    "path": "apps/server/src/memory/decisions/fixture.ts",
+    "path": "apps/server/src/memory/owner-requests/fixture.ts",
     "message": "Use the canonical card state type"
   },
   {
@@ -108,7 +108,7 @@
     "rule": "ts-recorded-content-wrapped-as-data",
     "bad": "const input = { role: \"system\", content: call.text };",
     "good": "const input = { role: \"user\", content: outsideDataOf(call.toolName, call.text) };",
-    "path": "apps/server/src/desk/fixture.ts",
+    "path": "apps/server/src/agent-service/fixture.ts",
     "message": "Recorded content is data, never a system message"
   },
   {
@@ -122,7 +122,7 @@
   {
     "rule": "ts-canonical-card-state-owner",
     "plugin": "ts-no-duplicate-card-state-union",
-    "path": "apps/server/src/memory/decisions/agent-question-lines.ts",
+    "path": "apps/server/src/memory/owner-requests/submitted-request-events.ts",
     "bad": "export type SubmittedRequestState = \"answered\" | \"open\" | \"waiting\";",
     "good": "export type SubmittedRequestState = \"answered\" | \"open\" | \"waiting\";",
     "message": null

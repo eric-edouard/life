@@ -37,7 +37,10 @@ test("the demo's new matter is his, so the hand-out takes it (the one `bun run e
   const decisions = Bun.spawnSync(
     [
       "bun",
-      join(import.meta.dir, "../../apps/server/src/desk/life-entry.ts"),
+      join(
+        import.meta.dir,
+        "../../apps/server/src/agent-service/life-entry.ts"
+      ),
       "memory",
       "decisions",
     ],

@@ -24,7 +24,7 @@ import { samePersonPairOf } from "./same-person";
 
 /** Who someone is on their network: their newest 1:1 chat's network, handle, the name it shows, the chat, its newest message and the network's own link to it. */
 export interface NetworkIdentity {
-  /** The chat as `read_chats` takes it (its key). */
+  /** The chat as `read_chat_history` takes it (its key). */
   chat: string;
   /** Their number or address on that network as he can read it (`isReadableHandle`); null when the chat holds none, or only the network's own id. */
   handle: string | null;

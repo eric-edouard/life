@@ -17,7 +17,7 @@ extension OwnerComposedMessage {
 
 /// Send from a quick suggestion's notification, the app in the background (`IncidentNotifier`'s `answerSuggestion`):
 /// the suggestion read again in memory from the Life the notification was stamped with, refused unless its bubbles are
-/// the ones shown, then asked as his typed card. The app answers the card it gives (`answer_decision` Send, never queued).
+/// the ones shown, then asked as his typed card. The app answers the card it gives (`answer_request_for_owner` Send, never queued).
 public enum SuggestionNotificationAnswer {
     public enum Asked: Sendable, Equatable {
         /// The typed card to answer Send on, and whom it goes to.
@@ -65,5 +65,5 @@ public enum SuggestionNotificationAnswer {
     /// No suggestion kept, or kept from another pairing: nothing answers from here.
     static let openIt = "Open the chat to send it."
 
-    /// `request_decision`'s answer to a typed card: its ref (the draft as stored, `shown`, is not read here).
+    /// `submit_request_for_owner`'s answer to a typed card: its ref (the draft as stored, `shown`, is not read here).
 }

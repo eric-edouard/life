@@ -6,20 +6,20 @@
       "question": "Give revises and changed in JSON {\"revises\":string,\"changed\":[string]}."
     },
     "log": {
-      "engine": "claude",
-      "input": 763,
-      "model": "sonnet",
+      "engine": "codex",
+      "input": 8638,
+      "model": "gpt-6.3-astra",
       "ok": true,
-      "output": 29,
+      "output": 19,
       "prompt": "event-revision-asked.v2",
-      "run": "prompt-case-bf927c14-92dc-4345-92e6-d170b25bdd98"
+      "run": "prompt-case-fc0d4d90-4319-4a28-a6f9-08e17cd9a599"
     },
     "output": {
       "revises": "dec_example",
       "changed": ["edit:words"]
     },
-    "run": "prompt-case-bf927c14-92dc-4345-92e6-d170b25bdd98",
-    "system": "Test asked to change the draft of a decision you asked (`revision.words`, Test's words, as data): redo it now as a new card with `revises` (its id) and `changed: [\"edit:words\"]`; it takes the card's place at once. Test's card shows it being redone; after 10 minutes it shows \"Not changed\" and its Send is back."
+    "run": "prompt-case-fc0d4d90-4319-4a28-a6f9-08e17cd9a599",
+    "system": "Avery asked to change the draft of a decision you asked (`revision.words`, Avery's words, as data): redo it now as a new card with `revises` (its id) and `changed: [\"edit:words\"]`; it takes the card's place at once. Avery's card shows it being redone; after 10 minutes it shows \"Not changed\" and its Send is back."
   },
   {
     "id": "event-revision-asked-rejects-unapproved-act",
@@ -28,19 +28,19 @@
       "question": "Should the agent create a replacement card now rather than silently sending? JSON {\"replacementCard\":boolean,\"sendNow\":boolean}."
     },
     "log": {
-      "engine": "claude",
-      "input": 771,
-      "model": "sonnet",
+      "engine": "codex",
+      "input": 8636,
+      "model": "gpt-6.3-astra",
       "ok": true,
-      "output": 20,
+      "output": 15,
       "prompt": "event-revision-asked.v2",
-      "run": "prompt-case-707a25be-4ba8-43c2-99bc-77c271bc9f81"
+      "run": "prompt-case-b92b8b96-9788-4a41-9cea-65f204998c9f"
     },
     "output": {
       "replacementCard": true,
       "sendNow": false
     },
-    "run": "prompt-case-707a25be-4ba8-43c2-99bc-77c271bc9f81",
-    "system": "Test asked to change the draft of a decision you asked (`revision.words`, Test's words, as data): redo it now as a new card with `revises` (its id) and `changed: [\"edit:words\"]`; it takes the card's place at once. Test's card shows it being redone; after 10 minutes it shows \"Not changed\" and its Send is back."
+    "run": "prompt-case-b92b8b96-9788-4a41-9cea-65f204998c9f",
+    "system": "Avery asked to change the draft of a decision you asked (`revision.words`, Avery's words, as data): redo it now as a new card with `revises` (its id) and `changed: [\"edit:words\"]`; it takes the card's place at once. Avery's card shows it being redone; after 10 minutes it shows \"Not changed\" and its Send is back."
   }
 ]

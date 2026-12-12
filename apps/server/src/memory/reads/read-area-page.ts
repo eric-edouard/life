@@ -12,7 +12,7 @@ import {
 import { pagePath } from "../store/memory-paths";
 import { normalizeTopics } from "../units/tags";
 
-// `bun life memory area <id>` and the connector's `read_area_page`: an area's page and latest observations; and
+// `bun life memory area <id>` and the connector's `read_area_page_by_area_or_project`: an area's page and latest observations; and
 // `bun life memory topics [tag]`: the top topics, or the units tagged so, by date.
 
 /** The area an id or a name (any case or accents) means: an area's own, or a project's, with the project. */

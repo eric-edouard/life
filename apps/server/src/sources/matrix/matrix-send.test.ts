@@ -277,7 +277,7 @@ test("a room takes what its features say, and text when they say nothing: a refu
     "!full": FULL,
     "!noreply": { reaction: 1, reply: 0 },
   });
-  // What it takes, as read_chats tells the agent drafting, is the same rule.
+  // What it takes, as read_chat_history tells the agent drafting, is the same rule.
   expect(path.takes("!full")).toEqual({
     edit: false,
     file: true,

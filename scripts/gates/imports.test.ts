@@ -41,7 +41,7 @@ const SWIFT_ISO_INSTANT =
   /ISO8601(?:FormatStyle|DateFormatter)\b(?!.*\.day\(\))/;
 const KIT_SOURCES = "apps/ios/Kit/Sources";
 const LINE_BREAK = /\r?\n/;
-const DESK_IMPORT = /from "[^"]*\/desk\//;
+const DESK_IMPORT = /from "[^"]*\/agent-service\//;
 // `export function x` or `export const x = (…) =>`, async or generic included.
 const EXPORTED_FUNCTION =
   /^export (?:async )?function (\w+)|^export const (\w+)\s*=\s*(?:async\s*)?(?:<[^>]*>\s*)?\(/gm;
@@ -69,10 +69,10 @@ const READS_LITERAL = new RegExp(
 );
 // Every file that calls a model (a spawn or a router's endpoint), in one list: the desk's runtimes may change shape.
 const MODEL_CALL_FILES = [
-  "apps/server/src/desk/runtimes/claude/claude-sdk-runtime.ts",
-  "apps/server/src/desk/runtimes/codex/codex-app-runtime.ts",
-  "apps/server/src/desk/runtimes/codex/codex-sessions.ts",
-  "apps/server/src/desk/runtimes/pi/pi-runtime.ts",
+  "apps/server/src/agent-service/runtimes/claude/claude-sdk-runtime.ts",
+  "apps/server/src/agent-service/runtimes/codex/codex-app-runtime.ts",
+  "apps/server/src/agent-service/runtimes/codex/codex-sessions.ts",
+  "apps/server/src/agent-service/runtimes/pi/pi-runtime.ts",
   "apps/server/src/models/providers/api-routes.ts",
   "apps/server/src/models/providers/claude.ts",
   "apps/server/src/models/providers/codex.ts",
@@ -160,7 +160,7 @@ test("only changeTodoItem writes his to-do list: it alone imports the backend, o
 // Life sends only a card's draft, on his answer to its outgoing option (.claude/rules/acts-and-sends.md): one path, from his answer to the bridge.
 test("only his answer to a decision sends: answerSubmittedRequest alone calls sendDraft, which sends through a source's send path, and only matrixSend, the one Matrix send, is built by the sources", () => {
   expect(importers(["sendDraft"], "draft-send")).toEqual([
-    "apps/server/src/memory/decisions/answer-agent-question.ts",
+    "apps/server/src/memory/owner-requests/answer-submitted-request.ts",
   ]);
   // The entry's one production caller hands it the version his answer named and the card's as shown.
   const entryCallers = [...texts()].filter(
@@ -169,7 +169,7 @@ test("only his answer to a decision sends: answerSubmittedRequest alone calls se
       t.includes("await answerSubmittedRequest(")
   );
   expect(entryCallers.map(([f]) => f)).toEqual([
-    "apps/server/src/memory/decisions/answer-decision.ts",
+    "apps/server/src/memory/owner-requests/answer-owner-request.ts",
   ]);
   expect(entryCallers[0]?.[1]).toContain(
     "version: { named: a.cardVersion, shown: check.cardVersion }"
@@ -183,7 +183,7 @@ test("only his answer to a decision sends: answerSubmittedRequest alone calls se
   ]);
   // A source's send is read only by the bubble loop: holding `enabledSources()` reaches no send.
   expect(running(PATH_SEND)).toEqual([
-    "apps/server/src/memory/decisions/draft-send-parts.ts",
+    "apps/server/src/memory/owner-requests/draft-send-parts.ts",
   ]);
   for (const reach of [
     "const got = await s.send.send(draft, txn);",
@@ -240,7 +240,7 @@ test("only his answer to a decision sends: answerSubmittedRequest alone calls se
 // by his Undo or his chat act. The to-do list's backend has its own `edit`.
 test("a send path's edit, unreact, markRead, typing and unsend have only their known callers", () => {
   expect(running(PATH_EDIT).toSorted()).toEqual([
-    "apps/server/src/memory/decisions/draft-send-parts.ts",
+    "apps/server/src/memory/owner-requests/draft-send-parts.ts",
     "apps/server/src/todo-list/backend.ts",
   ]);
   expect(running(CHAT_ACT_CALLS)).toEqual([
@@ -248,7 +248,7 @@ test("a send path's edit, unreact, markRead, typing and unsend have only their k
   ]);
   expect(running(PATH_UNSEND).toSorted()).toEqual([
     "apps/server/src/host/messaging/chat-acts.ts",
-    "apps/server/src/memory/decisions/draft-unsend.ts",
+    "apps/server/src/memory/owner-requests/draft-unsend.ts",
   ]);
 });
 
@@ -271,7 +271,7 @@ test("only the payments backend imports money, and only money.ts runs the money 
 // file that reads or makes guesses (`voice-naming.ts`, `naming-context.ts`, `voice-guesses.ts`) can never be one of them:
 // only the connector forwards a correction to the voice server, and only his word (the command, through
 // `recordHisCorrection`; `correct_memory`, the connector's and the door's one definition, through `correctByHisWord`;
-// both check a next step's context), his answer to a check (`answer-decision.ts`) and a start's goal
+// both check a next step's context), his answer to a check (`answer-owner-request.ts`) and a start's goal
 // (`change-registered-agent.ts`) record one.
 // Every write to the voice server goes through writeVoiceServer (logged, refused in a copy, VOICE_SERVER_WRITES):
 // a new caller is a new write path and must be named here; the settings gate writes voice's settings.
@@ -292,7 +292,7 @@ test("forward and recordCorrection have only their known importers", () => {
   expect(importers(["recordCorrection"], "record-corrections")).toEqual([
     "apps/server/src/host/matters/correct-matter.ts",
     "apps/server/src/memory/corrections/delete-from-memory.ts",
-    "apps/server/src/memory/decisions/answer-decision.ts",
+    "apps/server/src/memory/owner-requests/answer-owner-request.ts",
   ]);
   expect(importers(["recordHisCorrection"], "correct-matter")).toEqual([
     "apps/server/src/host/commands/memory-command.ts",
@@ -303,7 +303,7 @@ test("forward and recordCorrection have only their known importers", () => {
 });
 
 // His instructions come in one way (`applyInstruction`), so a mode or a `suppress` reaches the open matters from any
-// door: the connector's and the main session's `record_instruction` (one definition) and `bun life instructions`.
+// door: the connector's and the main session's `apply_owner_instruction` (one definition) and `bun life instructions`.
 test("case instruction-out-reaches-open-matters-from-every-door: recordInstruction stays inside applyInstruction, which every door calls", () => {
   expect(importers(["recordInstruction"], "apply-instruction")).toEqual([]);
   expect(importers(["applyInstruction"], "apply-instruction")).toEqual([
@@ -330,11 +330,11 @@ test("his settings have one writer: setSettings is imported by the gate and the 
     "apps/server/src/host/watcher/watch-jobs.ts",
   ]);
   expect(importers(["changeSetting"], "settings-gate").toSorted()).toEqual([
-    "apps/server/src/host/cards/answer-result.ts",
     "apps/server/src/host/cli.ts",
     "apps/server/src/host/commands/memory-command.ts",
     "apps/server/src/host/commands/settings-command.ts",
     "apps/server/src/host/http/tools/setting-tools.ts",
+    "apps/server/src/host/owner-requests/answer-result.ts",
     "apps/server/src/host/setup/connect-google.ts",
     "apps/server/src/host/setup/setup-languages.ts",
   ]);
@@ -540,13 +540,13 @@ test("no line over 600 characters: LONG_LINES holds each older file's exact coun
   expect(long).toEqual(LONG_LINES);
 });
 // The desk is the top layer (.claude/rules/one-way.md): nothing of Life imports it, so the night, the watcher and the connector run the same with it stopped (the desk spec's W19). Fallow's zones cover the server; this covers the scripts too.
-const DESK = "desk";
+const DESK = "agent-service";
 const outsideDeskImportersOf = (files: Iterable<[string, string]>) =>
   [...files]
     .filter(
       ([f, text]) =>
         (f.startsWith("apps/server/src/") || f.startsWith("scripts/")) &&
-        !f.startsWith("apps/server/src/desk/") &&
+        !f.startsWith("apps/server/src/agent-service/") &&
         DESK_IMPORT.test(text)
     )
     .map(([f]) => f);
@@ -555,47 +555,47 @@ test("nothing outside the desk imports it", () => {
   expect(
     outsideDeskImportersOf([
       [
-        "apps/server/src/desk-reads/x.ts",
-        `import { openDesk } from "../${DESK}/store/desk-writes";`,
+        "apps/server/src/agent-service-reads/x.ts",
+        `import { openAgentServiceStore } from "../${DESK}/store/agent-service-writes";`,
       ],
       [
-        "apps/server/src/desk/wakes/x.ts",
-        'import { readCursor } from "../../desk-reads/desk-read";',
+        "apps/server/src/agent-service/wakes/x.ts",
+        'import { readCursor } from "../../agent-service-reads/agent-service-read";',
       ],
     ])
-  ).toEqual(["apps/server/src/desk-reads/x.ts"]);
+  ).toEqual(["apps/server/src/agent-service-reads/x.ts"]);
   expect(outsideDeskImportersOf(codeOf())).toEqual([]);
 });
 
-// One runtime choice for a start (`desk/runtimes/runtime-fallback.ts`: `startBlockOf`, `applyRuntimeFallbackIfNeeded`): the rest of
+// One runtime choice for a start (`agent-service/runtimes/runtime-fallback.ts`: `startBlockOf`, `applyRuntimeFallbackIfNeeded`): the rest of
 // the desk asks it, never naming the built-in runtime itself. `core/runtimes.ts` and `models/llm.ts` sit outside the desk.
 const builtInRuntimeImportersOf = (
   among: Iterable<[string, string]>
 ): string[] =>
   importers(["BUILT_IN_RUNTIME"], "core/runtimes", new Map(among)).filter(
     (f) =>
-      f.startsWith("apps/server/src/desk/") &&
-      !f.startsWith("apps/server/src/desk/runtimes/")
+      f.startsWith("apps/server/src/agent-service/") &&
+      !f.startsWith("apps/server/src/agent-service/runtimes/")
   );
 describe("the desk's runtime choice", () => {
-  it("desk-runtime-for-start: BUILT_IN_RUNTIME is imported in the desk only under desk/runtimes/", () => {
+  it("desk-runtime-for-start: BUILT_IN_RUNTIME is imported in the desk only under agent-service/runtimes/", () => {
     const named = 'import { BUILT_IN_RUNTIME } from "../../core/runtimes";';
     expect(
       builtInRuntimeImportersOf([
-        ["apps/server/src/desk/wakes/x.ts", named],
-        ["apps/server/src/desk/runtimes/x.ts", named],
+        ["apps/server/src/agent-service/wakes/x.ts", named],
+        ["apps/server/src/agent-service/runtimes/x.ts", named],
         [
           "apps/server/src/models/x.ts",
           'import { BUILT_IN_RUNTIME } from "../core/runtimes";',
         ],
       ])
-    ).toStrictEqual(["apps/server/src/desk/wakes/x.ts"]);
+    ).toStrictEqual(["apps/server/src/agent-service/wakes/x.ts"]);
     expect(builtInRuntimeImportersOf(texts())).toStrictEqual([]);
   });
 });
 
 // Claude Code runs a copy of the plugin (`~/.claude/plugins/cache/life/life/<version>/`), so it imports nothing outside its
-// folder but Claude Code's own types; the server reads only its wire contract, door-wire.ts (its tests drive the hooks too).
+// folder but Claude Code's own types; the server reads only its wire contract, agent-tool-wire.ts (its tests drive the hooks too).
 test("the Claude plugin is self-contained, and the server imports only its door wire", () => {
   const Plugin = "apps/claude-plugin";
   const outside = repoFiles(LIFE_CODE_DIR, [Plugin], [".ts"]).flatMap((f) =>
@@ -612,16 +612,17 @@ test("the Claude plugin is self-contained, and the server imports only its door 
       [...text.matchAll(FROM)].map(([, spec = ""]) => join(dirname(f), spec))
     )
     .filter((to) => to.startsWith(`${Plugin}/`));
-  expect(new Set(intoPlugin)).toEqual(new Set([`${Plugin}/door-wire`]));
+  expect(new Set(intoPlugin)).toEqual(new Set([`${Plugin}/agent-tool-wire`]));
 });
 
 // Test code never sits in a production folder (8 Dec 2026 architecture audit, theme 7): fixtures, fakes and harnesses
-// live in test-data/, the desk's own fakes in desk/test-support/, and no production file imports either.
+// live in test-data/, the desk's own fakes in agent-service/test-support/, and no production file imports either.
 const TEST_CODE_NAME =
   /^(?:test|fake)-|-(?:test|fake)-|-(?:fixtures?|harness)\.ts$/;
-const TEST_CODE_DIR = /^apps\/server\/src\/(?:test-data|desk\/test-support)\//;
+const TEST_CODE_DIR =
+  /^apps\/server\/src\/(?:test-data|agent-service\/test-support)\//;
 const TEST_CODE_IMPORT = /from\s+"[^"]*\/(?:test-data|test-support)\//;
-test("test fixtures, fakes and harnesses live in test-data/ or desk/test-support/, and no production file imports them", () => {
+test("test fixtures, fakes and harnesses live in test-data/ or agent-service/test-support/, and no production file imports them", () => {
   const production = [...texts()].filter(([f]) => !TEST_CODE_DIR.test(f));
   expect(
     production

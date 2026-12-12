@@ -35,7 +35,7 @@ export const EVENT_TOOLS = [
         ),
       limit: z.int().min(1).max(MAX_PAGE).optional().describe("Default 50"),
     }),
-    name: "read_new_events",
+    name: "read_events_since_cursor",
     run: (
       { arguments: args = {}, cursor = null, event, limit },
       { agent, reader }
@@ -46,13 +46,13 @@ export const EVENT_TOOLS = [
         reader
       ),
     says: [
-      `To be woken when something happens, when your client can't send MCP's \`events/poll\` (the same poll): what you watch past your \`cursor\` (none: now), facts only, never words. \`event\`: \`message.received\`, \`call.ended\`, \`payment.booked\`, \`stay.arrived\`, \`conversation.recorded\`, or, as a paired agent, \`${DECISION_ANSWERED}\` and \`${DECISION_LAPSED}\` from \`request_decision\`'s cursor. Poll again while \`hasMore\`, else after \`nextPollMs\`.`,
+      `To be woken when something happens, when your client can't send MCP's \`events/poll\` (the same poll): what you watch past your \`cursor\` (none: now), facts only, never words. \`event\`: \`message.received\`, \`call.ended\`, \`payment.booked\`, \`stay.arrived\`, \`conversation.recorded\`, or, as a paired agent, \`${DECISION_ANSWERED}\` and \`${DECISION_LAPSED}\` from \`submit_request_for_owner\`'s cursor. Poll again while \`hasMore\`, else after \`nextPollMs\`.`,
       [
         "To be woken when something happens (a reply you wait on), when your client can't send MCP's `events/poll`: what happened past your cursor that you watch (JSON), the same poll. No cursor starts at now. `event`: `message.received`, a message in a chat app or mail, who wrote it, where and when, never its text (`fetch` it). Its `arguments`, each optional: `person` (a name, handle or person id: who wrote it; on his own, the 1:1 chat's person or a mail's recipients),",
         "`channels` (apps), `chat` (a chat key), `from_me` (omit for both his own and others'; `true` for only his, `false` for only others'), `account` (one of his mail addresses: mail that reached that account; an unknown one is refused with his accounts), `is_group` (group chats or 1:1 only), `text_matches` (a regular expression, any case), `after`/`before` (ISO: only events overlapping that window; every event takes them). Or `call.ended` (a call of his that",
         "ended, once its words are recorded, or with no `recordings` once the voice server is past it unrecorded: the chat, who was on it, its span and its turn refs; `fetch` a turn ref with `at` and `until` set to the span for what was said; `arguments` `person`, `channels`, `chat`, `is_group`), `payment.booked` (`text_matches` on the merchant, category and note, `quantity` `eur_out` or `eur_in` with `above`/`below`) and `stay.arrived` (`latitude`,",
         `\`longitude\`, \`radius_m\`, or \`text_matches\` on \`arrived <place>\`) and \`conversation.recorded\` (a recorded conversation once the voice server closes it: its id, span, people and first turn's ref, never words; name \`person\`, \`text_matches\` on its words or a window, a bare filter is refused): facts only. A past call or conversation is a read, not a wait (\`fetch\` with \`at\`/\`until\`, \`read_day\`). Or, as a paired agent, \`${DECISION_ANSWERED}\` (his answer to a`,
-        `decision you asked) and \`${DECISION_LAPSED}\` (one that lapsed unanswered), from the cursor \`request_decision\` returned. Poll again from the returned \`cursor\` while \`hasMore\`, else after \`nextPollMs\`.`,
+        `decision you asked) and \`${DECISION_LAPSED}\` (one that lapsed unanswered), from the cursor \`submit_request_for_owner\` returned. Poll again from the returned \`cursor\` while \`hasMore\`, else after \`nextPollMs\`.`,
       ].join(" "),
     ],
     surfaces: ["connector", "reads"],

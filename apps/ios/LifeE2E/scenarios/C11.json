@@ -6,17 +6,17 @@
   "steps": [
     {
       "reads": {
-        "read_thread": "e2e/opening.json"
+        "read_life_conversation": "e2e/opening.json"
       }
     },
     {
       "reads": {
-        "read_thread": "e2e/opening/draft_whatsapp.json"
+        "read_life_conversation": "e2e/opening/draft_whatsapp.json"
       }
     },
     {
       "reads": {
-        "read_thread": "e2e/opening/undo_whatsapp.json"
+        "read_life_conversation": "e2e/opening/undo_whatsapp.json"
       }
     }
   ],
@@ -30,7 +30,7 @@
         "Checking the chat",
         "Sending"
       ],
-      "then": "wire/life/answer_decision_sent.json",
+      "then": "wire/life/answer_request_for_owner_sent.json",
       "advance": true
     }
   ],

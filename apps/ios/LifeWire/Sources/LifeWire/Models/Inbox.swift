@@ -1,7 +1,7 @@
 import Foundation
 import Wire
 
-/// `read_inbox`: every open ask, what blocks first then most urgent, with the counts the badge and the tabs show.
+/// `read_pending_owner_requests`: every open ask, what blocks first then most urgent, with the counts the badge and the tabs show.
 public struct Inbox: Decodable, Sendable, Equatable {
     public let decisions: [RequestForOwner]
     public let counts: [String: Int]
@@ -15,7 +15,7 @@ public struct Inbox: Decodable, Sendable, Equatable {
     public var isWhole: Bool { decisions.count >= total }
     public let version: String?
 
-    /// The badge a `read_inbox` reply gives (`badge`), for the reads that keep only one card of it: the service
+    /// The badge a `read_pending_owner_requests` reply gives (`badge`), for the reads that keep only one card of it: the service
     /// extension sets the app's badge from the same answer it writes a notification with. Nil when it does not decode.
     public static func badge(in inbox: String) -> Int? {
         (try? JSONDecoder.wire.decode(Self.self, from: Data(inbox.utf8)))?.badge

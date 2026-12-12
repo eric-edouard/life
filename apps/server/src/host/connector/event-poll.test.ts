@@ -14,13 +14,13 @@ import * as channels from "../../events/channel-events-poll";
 import * as events from "../../events/events";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as visibility from "../../memory/corrections/visibility";
+import { answerSubmittedRequest } from "../../memory/owner-requests/answer-submitted-request";
+import { recordDelivered } from "../../memory/owner-requests/owner-request-delivery";
 import {
   DECISIONS,
   DECISIONS_VERSION,
-  Line,
-} from "../../memory/decisions/agent-question-lines";
-import { answerSubmittedRequest } from "../../memory/decisions/answer-agent-question";
-import { recordDelivered } from "../../memory/decisions/decision-delivery";
+  SubmittedRequestEvent,
+} from "../../memory/owner-requests/submitted-request-events";
 import { MESSAGES_ARRIVED } from "../../sources/archive/archived";
 import { CHAT_MARKS } from "../messaging/chat-marks";
 import { openChatChanges, recordChatChanges } from "../messaging/chat-sync";
@@ -118,7 +118,7 @@ test(
   async () => {
     const id = "dec_0000000000d1";
     const at = new Date(Date.now() - 60_000);
-    appendJsonl(DECISIONS, Line, [
+    appendJsonl(DECISIONS, SubmittedRequestEvent, [
       {
         asker: "t3-test",
         at: at.toISOString(),

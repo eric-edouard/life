@@ -47,21 +47,14 @@
     "!apps/design/**"
   ],
   "strict": [
-    "apps/server/src/desk/**",
     "apps/server/src/agent-service/**",
     "apps/server/src/host/http/**",
-    "apps/server/src/desk-reads/desk-shape.ts",
-    "apps/server/src/agent-service-reads/desk-shape.ts",
-    "apps/server/src/host/cards/draft-files.ts",
+    "apps/server/src/agent-service-reads/agent-service-shape.ts",
     "apps/server/src/host/owner-requests/draft-files.ts",
-    "apps/server/src/memory/decisions/draft-send.ts",
-    "apps/server/src/memory/decisions/draft-send-parts.ts",
-    "apps/server/src/memory/decisions/answer-agent-question.ts",
-    "apps/server/src/memory/decisions/agent-questions.ts",
     "apps/server/src/memory/owner-requests/draft-send.ts",
     "apps/server/src/memory/owner-requests/draft-send-parts.ts",
-    "apps/server/src/memory/owner-requests/answer-agent-question.ts",
-    "apps/server/src/memory/owner-requests/agent-questions.ts",
+    "apps/server/src/memory/owner-requests/answer-submitted-request.ts",
+    "apps/server/src/memory/owner-requests/submitted-requests.ts",
     "prompts/**"
   ]
 }

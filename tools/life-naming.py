@@ -89,7 +89,7 @@ def scan(pairs, paths):
         if path.endswith("-tools.ts") and path.startswith("apps/server/src/"):
             definitions.update(REGISTRATION.findall(text))
             if path.endswith("/pi/web-tools.ts") and "name: WEB_SEARCH," in text:
-                definitions.update(re.findall(r'const WEB_SEARCH = "([a-z_]+)"', text))
+                definitions.update(re.findall(r'const WEB_SEARCH = "([a-z_]+)"', text) * text.count("name: WEB_SEARCH,"))
         if not pattern.search(text):
             continue
         hits, output = [], []
@@ -103,6 +103,73 @@ def scan(pairs, paths):
         if text != "".join(output):
             changes[path] = (text.splitlines(keepends=True), output)
     return files, skipped, changes, definitions
+
+
+# Exact matching lines only. A new hit in a plan, a gate or a test must fail.
+# Digest the multiset, so moving lines in a document is harmless, copying one is not.
+EVIDENCE = {
+    "history": "ad1f27dc685d210598bd063c4cba63b8ab23c60e77d3d0724f6687112656c17c",
+    "verification fixtures": "7b08d824f76908ba91f90b547c785bb5cda09279c652996fb1733e47da29573f",
+    "persistent identity": "9c17a924dd6ef9eb347b9d591368b889dcbd92fac8baf288353b11004349144b",
+    "unrelated literal": "a06de2bc8f7b328f5c5dc8d84f2c883b40950ce8453c2efec8a8b9be2801912f",
+}
+
+
+def signature(records):
+    return hashlib.sha256(json.dumps(sorted(records)).encode()).hexdigest()
+
+
+def evidence(path, line, match):
+    if path == "apps/server/src/test-data/model-stage-fixtures.json" and line.lstrip().startswith('"previousText":'):
+        return "history"  # Each original text is also tested against its frozen v1 digest.
+    if path.startswith(HISTORY) or path in {
+        "scripts/gates/behaviour-renames.json", "prompts/rechecks/cli-only-digest-change.json",
+        "scripts/gates/approved-drift.json", "scripts/gates/behaviour-baseline.json",
+    }:
+        return "history"
+    if path in CHECKS or path in {"scripts/gates/naming.test.ts", "scripts/gates/prompt-source-contracts.test.ts"}:
+        return "verification fixtures"
+    before, after = line[:match.start()], line[match.end():]
+    if before.endswith('"') and after.startswith('"') and re.search(r'\b(?:askLifeRefOf|hisAskRefOf)\([^;"{}]*"$', before):
+        return "persistent identity"
+    if "_" in match[0] or before.endswith("__"):
+        return "active"
+    if other_finish(path, line) or path == "apps/voice-server/src/voices/plotly-4.0.0.min.js":
+        return "unrelated literal"
+    if (before.endswith(('"', "'", "`")) and after.lstrip("\\").startswith(before[-1]) or
+            re.search(r"\b(?:tool|call|invoke|nor|refuses?|both)\s+$", before, re.I) and not after.startswith("()") or
+            re.match(r"\s+(?:calls?\b|refused\b|ends the agent)", after) or
+            match[0] == "complain" and (before.endswith(".") or after.startswith(":"))):
+        return "active"
+    return "unrelated verb"
+
+
+def retirement(pairs, paths, skipped):
+    # Include names embedded in longer fixture identifiers and qualified calls.
+    # The canonical area reader contains the old reader as a prefix.
+    multi = "|".join(name for name in pairs if "_" in name)
+    verbs = "|".join(name for name in pairs if "_" not in name)
+    targets = "|".join(pairs.values())
+    pattern = re.compile(r"(?<![A-Za-z0-9])(?!(?:" + targets + r")(?![A-Za-z0-9]))(?:" +
+                         multi + r"(?![A-Za-z0-9])|(?:(?<!_)|(?<=__))(?:" + verbs + r")(?![A-Za-z0-9_]))")
+    records = {category: [] for category in EVIDENCE}
+    hits = collections.defaultdict(list)
+    for path in paths:
+        for m in pattern.finditer(path):
+            hits["active"].append((path, 0, m.start()+1, m[0]))
+        if path in skipped:
+            continue
+        text = Path(path).read_text()
+        if not pattern.search(text):
+            continue
+        for number, line in enumerate(text.splitlines(), 1):
+            for m in pattern.finditer(line):
+                category = evidence(path, line, m)
+                hits[category].append((path, number, m.start()+1, m[0]))
+                if category in records:
+                    records[category].append((path, line))
+    changed = {k: signature(v) for k, v in records.items() if signature(v) != EVIDENCE[k]}
+    return dict(changedEvidence=changed, unresolved=hits.pop("active", []), classified=hits)
 
 
 def main():
@@ -131,22 +198,9 @@ def main():
             for line in difflib.unified_diff(before, after, "a/"+path, "b/"+path):
                 sys.stdout.write(line if line.endswith("\n") else line+"\n\\ No newline at end of file\n")
     elif args.verify:
-        # Independently inspect all tracked text, including filenames and embedded prefixes.
-        old = set(pairs)
-        unresolved = []
-        for path in paths:
-            if path.startswith(HISTORY) or path in skipped or path in CHECKS:
-                continue
-            for index, line in enumerate([path, *Path(path).read_text().splitlines()]):
-                for token in re.findall(r"[A-Za-z0-9_]+", line):
-                    name = token.split("__")[-1]
-                    if name == token == "finish" and other_finish(path, line):
-                        continue
-                    if name in old and (name not in ("finish", "complain") or
-                            token != name or "Tool finish not found" in line or re.search(r'["\x27`]' + name + r'["\x27`]', line)):
-                        unresolved.append((path, index, name))
-        print(json.dumps(dict(missing=missing, unexpected=unexpected, duplicates=duplicates, unresolved=unresolved), indent=2))
-        return bool(missing or unexpected or duplicates or unresolved)
+        result = retirement(pairs, paths, set(skipped))
+        print(json.dumps(dict(missing=missing, unexpected=unexpected, duplicates=duplicates, **result), indent=2))
+        return bool(missing or unexpected or duplicates or result["unresolved"] or result["changedEvidence"])
     else:
         print(json.dumps(report, indent=2))
     return False

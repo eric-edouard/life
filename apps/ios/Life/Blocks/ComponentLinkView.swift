@@ -58,7 +58,7 @@ import Wire
             link.props.flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] }?[key] as? String
         }
 
-        /// An item from its props (a `read_thread` ask), else an ask around a card: the props, or the catalog's draft.
+        /// An item from its props (a `read_life_conversation` ask), else an ask around a card: the props, or the catalog's draft.
         private var ask: RequestThreadItem? {
             let isItem = link.list == "item state"
             let card =

@@ -1,5 +1,5 @@
 import { z } from "zod";
-import type { RequestForOwnerGroup } from "../core/decision-group";
+import type { RequestForOwnerGroup } from "../core/request-for-owner-group";
 
 // An answer icon (docs/glossary.md): the icon on one answer of a card, one key of this fixed set; the phone maps a key
 // to its symbol and draws nothing for a key it doesn't know. An agent picks one for an option (`Option.icon`), never

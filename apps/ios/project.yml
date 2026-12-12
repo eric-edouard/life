@@ -188,7 +188,7 @@ targets:
         com.apple.security.application-groups: [group.$(PHONE_BUNDLE_ID)]
         # The server's silent push. Builds are development-signed, so APNs is the sandbox (APNS_ENVIRONMENT).
         aps-environment: development
-        # Life's pushes at the level urgent (`levelOf`, decision-push.ts): without it iOS lowers them to active.
+        # Life's pushes at the level urgent (`levelOf`, owner-request-push.ts): without it iOS lowers them to active.
         com.apple.developer.usernotifications.time-sensitive: true
         com.apple.developer.healthkit: true
         # App Attest proves the install for the web address (`LifeStore.proveWebAddress`). Ad hoc builds use it as

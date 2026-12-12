@@ -435,7 +435,9 @@ test.skipIf(!Bun.which("sips"))(
         })),
       });
     }) as never);
-    const online = spyOn(models, "isOnline").mockResolvedValue(false);
+    const online = spyOn(models, "isModelProviderReachable").mockResolvedValue(
+      false
+    );
     const log = spyOn(logs, "log");
     const runs = () =>
       log.mock.calls.filter((c) => c[0] === "run.start").length;
@@ -515,7 +517,9 @@ test.skipIf(!(Bun.which("sips") && Bun.which("textutil")))(
       ).join("\n")}\n`
     );
     const ask = spyOn(models, "askOnce");
-    const online = spyOn(models, "isOnline").mockResolvedValue(true);
+    const online = spyOn(models, "isModelProviderReachable").mockResolvedValue(
+      true
+    );
     try {
       const r = await describeFilesOnArrival([
         event(
@@ -575,7 +579,9 @@ test("voice-note-duration-before-play: a voice note is heard by lifelog, offline
       answers.get(key)?.clone() ?? new Response("", { status: 503 })
     );
   }) as typeof globalThis.fetch);
-  const online = spyOn(models, "isOnline").mockResolvedValue(false);
+  const online = spyOn(models, "isModelProviderReachable").mockResolvedValue(
+    false
+  );
   try {
     await describeFilesOnArrival([event(...files)]);
     const known = readFiles();
@@ -627,7 +633,9 @@ test("only a chat's audio is heard: mail's keeps no audio file to read, a chat k
 test("offline, a Gmail file waits for the network: nothing read, nothing marked tried", async () => {
   const gmail = await import("../../sources/mail/gmail-archive");
   const fetch = spyOn(gmail, "readGmailFileBytes");
-  const online = spyOn(models, "isOnline").mockResolvedValue(false);
+  const online = spyOn(models, "isModelProviderReachable").mockResolvedValue(
+    false
+  );
   const pdf: SourceFile = {
     mime: "application/pdf",
     name: "Valuation.pdf",
@@ -672,7 +680,9 @@ test.skipIf(
       files: [{ description: "A valuation.", id: "1" }],
     });
   }) as never);
-  const online = spyOn(models, "isOnline").mockResolvedValue(true);
+  const online = spyOn(models, "isModelProviderReachable").mockResolvedValue(
+    true
+  );
   const pdf: SourceFile = {
     mime: "application/pdf",
     name: "Valuation.pdf",

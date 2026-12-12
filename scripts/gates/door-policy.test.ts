@@ -14,11 +14,18 @@ import {
 // on its definition (`TurnRules`), a caller's powers on its `WriteCaller`, a refusal's kind on its `Refused`
 // (`core/refused.ts`). Read from the parsed source (`@babel/parser`), so a comment never trips it.
 
-const POLICY = ["apps/server/src/desk/door", "apps/server/src/host/http/tools"];
-const BOUNDARY = ["apps/server/src/desk/door", "apps/server/src/host/http"];
+const POLICY = [
+  "apps/server/src/agent-service/door",
+  "apps/server/src/host/http/tools",
+];
+const BOUNDARY = [
+  "apps/server/src/agent-service/door",
+  "apps/server/src/host/http",
+];
 
 /** The door's role policy (`capabilitiesOfRole`): the one file of the door and the connector that reads a role. */
-const ROLE_TABLE = "apps/server/src/desk/door/door-tool.ts";
+const ROLE_TABLE =
+  "apps/server/src/agent-service/registered-agent-tools/registered-agent-tool.ts";
 
 const TOOL_NAME = /^[a-z]+(?:_[a-z]+)+$/;
 const REFUSAL = /^Not (?:done|asked): /;
@@ -34,7 +41,7 @@ const nameRead = (n: Node | undefined): string | undefined => {
   return undefined;
 };
 
-/** A tool's name compared by hand (`name === "finish"`): its policy is declared, never read off its name. */
+/** A tool's name compared by hand (`name === "finish_assignment"`): its policy is declared, never read off its name. */
 function nameComparedOf(n: Node) {
   if (
     n.type !== "BinaryExpression" ||
@@ -54,7 +61,7 @@ function nameComparedOf(n: Node) {
 
 /**
  * A caller's surface, a server's mode, an agent's role or a caller's word read in a run: a caller declares what it may
- * do instead (`Caller.can`), and only the door's role table (`door-tool.ts`) reads a role.
+ * do instead (`Caller.can`), and only the door's role table (`registered-agent-tool.ts`) reads a role.
  */
 function surfaceReadOf(n: Node, isRoleTable = false) {
   if (
@@ -179,8 +186,8 @@ describe("refusal constants", () => {
     const thrown = 'throw new Refused("not_asked", TYPED_ONLY_REFUSAL);';
     expect(
       refusalsThrownTwiceOf({
-        "desk/door/door-caller.ts": thrown,
-        "host/http/tools/request-decision.ts": thrown,
+        "agent-service/registered-agent-tools/agent-tool-caller.ts": thrown,
+        "host/http/tools/submit-request-for-owner.ts": thrown,
       })
     ).toStrictEqual(["TYPED_ONLY_REFUSAL"]);
   });
@@ -188,8 +195,8 @@ describe("refusal constants", () => {
 
 test("the policy gate rejects each breach", () => {
   const fixture = [
-    'if (def.name === "read_packet") {}',
-    'if (name !== "set_wait") {}',
+    'if (def.name === "read_agent_turn_context") {}',
+    'if (name !== "set_assignment_wake_conditions") {}',
     'if (caller.surface === "door") {}',
     'if (caller.server.mode !== "reads") {}',
     "const w = def as unknown as Thing;",
@@ -203,8 +210,8 @@ test("the policy gate rejects each breach", () => {
     'if (caller.can.word === "his") {}',
   ].join("\n");
   expect(breachesOf(fixture, true)).toEqual([
-    "tool name compared: read_packet",
-    "tool name compared: set_wait",
+    "tool name compared: read_agent_turn_context",
+    "tool name compared: set_assignment_wake_conditions",
     "a caller's surface read",
     "a server's mode read",
     "as unknown as",

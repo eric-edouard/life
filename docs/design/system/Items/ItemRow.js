@@ -1,5 +1,5 @@
 // ItemRow (Items/ItemRow.swift): one ask of his thread, folded as a row (its face, title and line), unfolded with its
-// card under it. Props: a thread item as `read_thread` sends it (`{ref, state, later, card}`, `state` one of
+// card under it. Props: a thread item as `read_life_conversation` sends it (`{ref, state, later, card}`, `state` one of
 // ITEM_STATES, or the phone's own `queued`), plus `isOpen`, and `progress` (0 to 1) while under way. A page that has its
 // own way of drawing a face or a line passes them instead: `mark` (the face's HTML), `title`, `line`, and `attrs` for its
 // own hooks on the row.

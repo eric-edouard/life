@@ -16,18 +16,18 @@ export const countOf = (values: (string | undefined)[]) =>
       .sort(([a], [b]) => a.localeCompare(b))
   );
 
-/** A `request_decision` that settles another card (`withdraw`, `keep`): never a new card. Pure. */
+/** A `submit_request_for_owner` that settles another card (`withdraw`, `keep`): never a new card. Pure. */
 const isSettling = (i: Intent) => {
   const a = (i.args ?? {}) as { keep?: unknown; withdraw?: unknown };
-  return i.tool === "request_decision" && Boolean(a.withdraw || a.keep);
+  return i.tool === "submit_request_for_owner" && Boolean(a.withdraw || a.keep);
 };
 
-/** Not a card's preview: Life's desk agents call `request_decision` once to see the card, then again `previewed` to ask it; a withdrawal or a keep is no preview. Pure. */
+/** Not a card's preview: Life's desk agents call `submit_request_for_owner` once to see the card, then again `previewed` to ask it; a withdrawal or a keep is no preview. Pure. */
 export const isAsked = (i: Intent) =>
   isSettling(i) ||
   !(
     columnOf(i.agent) === LIFE_COLUMN &&
-    i.tool === "request_decision" &&
+    i.tool === "submit_request_for_owner" &&
     !(i.args as { previewed?: unknown } | undefined)?.previewed
   );
 
@@ -39,7 +39,7 @@ export function isUsefulIntent(i: Intent) {
     kind?: string;
   };
   return (
-    (i.tool === "request_decision" && Boolean(a.draft)) ||
+    (i.tool === "submit_request_for_owner" && Boolean(a.draft)) ||
     (i.tool === "change_todo_item" && a.kind === "done") ||
     (i.tool === "correct_memory" &&
       a.correction?.kind === "outdated" &&
@@ -105,15 +105,15 @@ const handleMarkOf = (
 ): "waiting" | "finished" | "ready" | "missing" | undefined => {
   const a = (i.args ?? {}) as { draft?: unknown };
   if (
-    i.tool === "finish" ||
-    (isUsefulIntent(i) && i.tool !== "request_decision")
+    i.tool === "finish_assignment" ||
+    (isUsefulIntent(i) && i.tool !== "submit_request_for_owner")
   ) {
     return "finished";
   }
-  if (i.tool === "set_wait") {
+  if (i.tool === "set_assignment_wake_conditions") {
     return "waiting";
   }
-  if (i.tool === "request_decision" && !isSettling(i)) {
+  if (i.tool === "submit_request_for_owner" && !isSettling(i)) {
     return a.draft ? "ready" : "missing";
   }
   return undefined;
@@ -139,7 +139,7 @@ export function handleReportOf(rows: Row[], intents: Intent[]) {
         );
         return HANDLE_MARKS.find((m) => found.has(m)) ?? "none";
       });
-      const cards = own.filter((i) => i.tool === "request_decision");
+      const cards = own.filter((i) => i.tool === "submit_request_for_owner");
       const isWithdrawal = (i: Intent) =>
         Boolean((i.args as { withdraw?: unknown } | undefined)?.withdraw);
       const withdrawnForSlot = cards.filter(

@@ -8,11 +8,11 @@ import { promptNameOf } from "../../models/prompt-parts";
 import type { SourceEvent } from "../../records/source";
 import type { Unit } from "../../records/unit";
 import { madeBy, unit as unitFixture } from "../../test-data/record-fixtures";
-import { requestsWithoutMatterByPartyOf } from "../decisions/decisions";
-import type { RequestForOwner } from "../decisions/life-decisions";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as kept from "../identity/party";
 import { OWNER } from "../identity/read-truth";
+import { requestsWithoutMatterByPartyOf } from "../owner-requests/owner-request-model";
+import type { RequestForOwner } from "../owner-requests/requests-for-owner";
 import { readPersonUnits } from "../people/person-units";
 import type { Reach } from "../people/reach";
 import { reachOf } from "../people/reach";

@@ -12,7 +12,7 @@ import {
 import { connectorTool } from "../mcp-tool";
 import { sharedWrite } from "./shared-write";
 
-// The appointments Life added to his calendar: `read_appointments` (the event sheet) and his Remove or Undo.
+// The appointments Life added to his calendar: `read_life_calendar_appointment` (the event sheet) and his Remove or Undo.
 
 // His Remove or Undo of one, on his own tap or words.
 export const CHANGE_APPOINTMENT = sharedWrite({
@@ -28,7 +28,7 @@ export const CHANGE_APPOINTMENT = sharedWrite({
     said: z.string().min(1).max(8000).optional(),
   }),
   isHisOnly: true,
-  name: "change_appointment",
+  name: "remove_or_restore_life_appointment",
   run: async ({ action, appointment, said }, caller) => {
     caller.hisWords(said);
     const done = await (action === "remove"
@@ -49,7 +49,7 @@ export const APPOINTMENT_TOOLS = [
       appointment: AppointmentId.optional(),
       pushId: z.string().regex(PUSH_ID).optional(),
     }),
-    name: "read_appointments",
+    name: "read_life_calendar_appointment",
     run: async (q) => {
       if ((q.appointment === undefined) === (q.pushId === undefined)) {
         throw new Refused(

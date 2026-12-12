@@ -47,7 +47,7 @@ async function dwarfsIn(dir: string, pattern: string) {
 // The Life work a build of the checkout `tree` carries on the phone: read from that tree, the one built, never the
 // installer's own (`life-work-shipped.json`, absent before it existed).
 export function phoneLifeWorkIn(tree: string) {
-  const file = `${tree}/apps/server/src/desk/t3/life-work-shipped.json`;
+  const file = `${tree}/apps/server/src/agent-service/t3/life-work-shipped.json`;
   const shipped: Record<string, string[]> = existsSync(file)
     ? JSON.parse(readFileSync(file, "utf8"))
     : {};

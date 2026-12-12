@@ -271,7 +271,9 @@ const constant = (file: string, pattern: RegExp): string => {
 describe("swift-enum-parity: computed wire 1", (): void => {
   it("swift-enum-parity: computed wire 1", (): void => {
     expect(
-      states("host/cards/answer-result.ts").difference(new Set(["open"]))
+      states("host/owner-requests/answer-result.ts").difference(
+        new Set(["open"])
+      )
     ).toStrictEqual(client("AnswerResult.SendState"));
   });
 });
@@ -393,7 +395,7 @@ describe("swift-enum-parity: computed wire 15", (): void => {
   it("swift-enum-parity: computed wire 15", (): void => {
     expect(
       SETUP_INTERVIEW_PATTERN.exec(
-        server("desk/main-session/main-session-prompt.ts")
+        server("agent-service/main-session/main-session-prompt.ts")
       )?.[1]
     ).toBe(
       constant(
@@ -432,7 +434,7 @@ describe("swift parity assertions cannot change without updating the bun port", 
     );
     expect(new Bun.CryptoHasher("sha256").update(source).digest("hex")).toBe(
       // biome-ignore lint/security/noSecrets: fingerprint of the checked-in Swift test, not a credential
-      "f8674b45464c59841f71f6f3e40cde4c14bd81ace6672f9531662f12efa41916"
+      "494727dc59f83230e129f013a67a5292c5bf61392d04d4c3903a61f3d28db8a9"
     );
   });
 });

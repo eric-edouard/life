@@ -3,9 +3,9 @@ import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { writeJson } from "../../core/files";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
-import * as checks from "../../memory/decisions/decisions";
-// biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as party from "../../memory/identity/party";
+// biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
+import * as checks from "../../memory/owner-requests/owner-request-model";
 import { promptNameNow } from "../../memory/pages/situation-parts";
 import { readPeople } from "../../memory/people/read-people";
 import { reindex } from "../../memory/search/index-writer";

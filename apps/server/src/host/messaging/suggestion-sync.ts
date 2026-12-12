@@ -6,6 +6,12 @@ import { rmSync, statSync } from "node:fs";
 import { basename, join } from "node:path";
 import type { Push } from "@life/push-relay/push";
 import type { z } from "zod";
+import {
+  agentWakesSince,
+  isChatWatchedByAgent,
+} from "../../agent-service-reads/agent-reads";
+import type { DeskRead } from "../../agent-service-reads/agent-service-read";
+import { readAgentServiceStore } from "../../agent-service-reads/agent-service-read";
 import { DAY, HOUR, MIN } from "../../core/clock";
 import { fileAt, onFileChange } from "../../core/file-trigger";
 import { isThere, writeJson } from "../../core/files";
@@ -14,27 +20,21 @@ import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
 import { QUICK_SUGGESTIONS, SUGGESTION_PUSHES } from "../../core/paths";
 import { readPreferences } from "../../core/settings";
-import {
-  agentWakesSince,
-  isChatWatchedByAgent,
-} from "../../desk-reads/agent-reads";
-import type { DeskRead } from "../../desk-reads/desk-read";
-import { readDesk } from "../../desk-reads/desk-read";
 import type { ArrivalFacts } from "../../events/events";
 import { messageRefOf } from "../../memory/corrections/deletions";
-import type { AgentQuestion } from "../../memory/decisions/agent-question-lines";
+import type { SubmittedRequestForOwner } from "../../memory/owner-requests/submitted-request-events";
 import {
   DECISIONS,
   isOwnerComposedMessage,
-} from "../../memory/decisions/agent-question-lines";
+} from "../../memory/owner-requests/submitted-request-events";
 import { readPeople } from "../../memory/people/read-people";
 import { chatRefOf, parseRef } from "../../memory/refs/refs";
 import { idPartsOfSource } from "../../memory/units/sources";
 import type { ChatNotify } from "../../records/chat-mark";
 import { notifyPhone } from "../../sources/voice-server/voice-server-push";
-import { ownerMomentNow } from "../cards/owner-state";
 import type { MatterWake } from "../matters/matter-waits";
 import { isWatchedByMatter, MATTER_WOKE } from "../matters/matter-waits";
+import { ownerMomentNow } from "../owner-requests/owner-state";
 import type { MessagingOf } from "./chat-marks";
 import { chatOf, foldedRefOf, messagingNow, readOnceEach } from "./chat-marks";
 import type {
@@ -263,7 +263,7 @@ export function startQuickSuggestions(deps: SuggestionSyncDeps) {
 }
 
 /** A card's block by a new message, once per block: its id and the instant of its `not sent:` line; none when unblocked. */
-const blockKeyOf = (d: AgentQuestion) =>
+const blockKeyOf = (d: SubmittedRequestForOwner) =>
   d.notSent?.wrote ? `${d.id} ${d.notSent.at}` : undefined;
 
 /** Drops the stored suggestions and pushes older than `SUGGESTION_DAYS` (the pre-check's limit): `chat-sync`'s sweep. */
@@ -391,7 +391,10 @@ export const suggestionSyncDepsNow = (): SuggestionSyncDeps => ({
     return (
       isWatchedByMatter(probe, people) ||
       deskValueOf(
-        readDesk((db) => isChatWatchedByAgent(db, probe, people), false),
+        readAgentServiceStore(
+          (db) => isChatWatchedByAgent(db, probe, people),
+          false
+        ),
         false
       )
     );
@@ -400,7 +403,10 @@ export const suggestionSyncDepsNow = (): SuggestionSyncDeps => ({
     const messagingOf = readOnceEach(messagingNow);
     const chat = foldedRefOf(ref, messagingOf);
     return deskValueOf(
-      readDesk((db) => agentWakesSince(db, since.toISOString()), []),
+      readAgentServiceStore(
+        (db) => agentWakesSince(db, since.toISOString()),
+        []
+      ),
       []
     ).some((w) => isWakeFor(chat, w, messagingOf));
   },

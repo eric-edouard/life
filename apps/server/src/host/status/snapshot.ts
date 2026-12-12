@@ -15,7 +15,6 @@ import { isBookkeeping, TODO_CHANGE_KINDS } from "../../records/ledger-entry";
 import { readContacts } from "../../sources/contacts/contacts";
 import type { Descriptor } from "../../sources/shared/contract";
 import { checks } from "../../todo-list/backend";
-import { readInboxRequestsForOwner } from "../cards/inbox";
 import type { IntegrationHealth } from "../integrations/integration-health";
 import { integrationHealthOf } from "../integrations/integration-health";
 import {
@@ -24,12 +23,13 @@ import {
   readPayments,
 } from "../integrations/integrations";
 import { EMAIL_STEP, mailedTo } from "../outputs/report";
+import { readInboxRequestsForOwner } from "../owner-requests/inbox";
 import { readFullDiskAccess } from "../setup/mac-access";
 import { readWatcherHealth } from "../watcher/watcher-health";
+import { deskCard } from "./agent-service-status";
 import type { Card } from "./card";
 import { firstOf } from "./card";
 import { crashCard } from "./crash-card";
-import { deskCard } from "./desk-card";
 import { jobCards } from "./job-cards";
 import { lifeStatus } from "./life";
 import { macState } from "./mac";

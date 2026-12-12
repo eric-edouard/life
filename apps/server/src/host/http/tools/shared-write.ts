@@ -4,18 +4,18 @@ import type { MainSessionAct } from "../../../wire/main-session-wire";
 import type { Caller } from "../../connector/tool-call";
 import type { ChatMarksBy } from "../../messaging/chat-marks";
 import type { ConnectorTool, Tool, ToolDefinition } from "../mcp-tool";
-import type { Card } from "./request-decision";
-import { askCardAtConnector } from "./request-decision";
+import type { Card } from "./submit-request-for-owner";
+import { askCardAtConnector } from "./submit-request-for-owner";
 
-// A shared write: one of the writes both the connector and the desk's door offer (`correct_memory`, `tell_life`…), one
+// A shared write: one of the writes both the connector and the desk's door offer (`correct_memory`, `save_owner_words_to_memory`…), one
 // definition with one `run`. Who calls it, and how his words are found, is its `WriteCaller`, which each surface builds
-// once per call: the connector here (`connectorCallerOf`), the door in `desk/door/door-caller.ts`.
+// once per call: the connector here (`connectorCallerOf`), the door in `agent-service/registered-agent-tools/agent-tool-caller.ts`.
 
 /**
  * Who calls a shared write, as what it may do (never which surface it came through; whose word it acts on is its
  * `can.word`): `hisWords`, his words `said` holds, as he said them (the connector takes them as given; the door finds them in his
  * turn or complaint, refusing words he never said); `isSpoken`, whether they were spoken to Life; `acted`, the act kept
- * as the main session's answer (nothing elsewhere); `askCard`, a card asked as this caller asks it (`request_decision`);
+ * as the main session's answer (nothing elsewhere); `askCard`, a card asked as this caller asks it (`submit_request_for_owner`);
  * `askLifeRefOf`, the ask a change is recorded under (the main session's alone); `agentNameOf`, an agent as he reads it;
  * `canContinueOnMac`, it may open an agent on his Mac (his app's alone); `needsTapConfirm`, a revoke waits on his
  * "Are you sure?" tap (the connector's); `byOf`, who a chat mark is by (an app, or his words); `askedVia`, how a to-do
@@ -71,9 +71,9 @@ export type DoorRole = "caretaker" | "main" | "worker";
 
 /**
  * What a door tool is to its agent's turn (`refusalOf` reads it, never a tool's name): `isActOf`, its call is an act
- * that waits on his words (`finish`; a card asked, not a withdrawal or a keep); `waitsForQuestion`, it ends or parks the
- * turn, so it waits until his question to it is read (`set_wait`, `finish`); `whileInactive`, it answers an agent that
- * is not active; `notesOffTurn`, outside a desk turn its answer opens with that fact (`read_packet`'s both).
+ * that waits on his words (`finish_assignment`; a card asked, not a withdrawal or a keep); `waitsForQuestion`, it ends or parks the
+ * turn, so it waits until his question to it is read (`set_assignment_wake_conditions`, `finish_assignment`); `whileInactive`, it answers an agent that
+ * is not active; `notesOffTurn`, outside a desk turn its answer opens with that fact (`read_agent_turn_context`'s both).
  */
 export interface TurnRules {
   isActOf?: (args: { keep?: unknown; withdraw?: unknown }) => boolean;
@@ -84,18 +84,18 @@ export interface TurnRules {
 
 /** No turn rule: the main session's turn check alone. */
 export const ANY_TURN: TurnRules = {};
-/** Parks the turn (`set_wait`). */
+/** Parks the turn (`set_assignment_wake_conditions`). */
 export const PARKS_TURN: TurnRules = { waitsForQuestion: true };
-/** Ends the work, an act on his words (`finish`). */
+/** Ends the work, an act on his words (`finish_assignment`). */
 export const ENDS_WORK: TurnRules = {
   isActOf: () => true,
   waitsForQuestion: true,
 };
-/** Asks a card, an act on his words unless it withdraws or keeps one (`request_decision`). */
+/** Asks a card, an act on his words unless it withdraws or keeps one (`submit_request_for_owner`). */
 export const ASKS_CARD: TurnRules = {
   isActOf: (args) => !(args.withdraw || args.keep),
 };
-/** The agent's packet: read even while inactive, and noting a call outside a desk turn (`read_packet`). */
+/** The agent's packet: read even while inactive, and noting a call outside a desk turn (`read_agent_turn_context`). */
 export const READS_PACKET: TurnRules = {
   notesOffTurn: true,
   whileInactive: true,
@@ -110,7 +110,7 @@ interface SurfaceInput {
 /**
  * A shared write: its `input`, every field its `run` reads (one only a surface shows optional there), and what each
  * surface shows of it (`connector`, `door`: `inputAt`); `says`, its one text: the connector shows its line and opens its
- * tool page, the door shows its role line then the same (`readsServerOf`, `desk/door/door-mcp.ts`), or its whole text
+ * tool page, the door shows its role line then the same (`readsServerOf`, `agent-service/registered-agent-tools/agent-tool-mcp.ts`), or its whole text
  * to an agent with no reads beside its door; a clause true at one surface alone says so
  * ("Ask Life only", "the connector only"); `access`, the connector's (every tool at the door but a read is a `write`);
  * `doorRoles`, the agents whose door lists it; `turnRules`, what it is to a door agent's turn (`TurnRules`).

@@ -1,28 +1,28 @@
 import { z } from "zod";
-import { clock } from "../../core/clock";
-import { DESK_AGENT } from "../../core/life-names";
-import { off } from "../../core/outputs";
 import {
   agentChangeOf,
   modelOf,
-  readDesk,
+  readAgentServiceStore,
   readStartFacts,
   runtimeOf,
   standingAgents,
-} from "../../desk-reads/desk-read";
-import { holderOfMatter } from "../../desk-reads/move-read";
+} from "../../agent-service-reads/agent-service-read";
+import { holderOfMatter } from "../../agent-service-reads/move-read";
+import { clock } from "../../core/clock";
+import { AGENT_SERVICE_ID } from "../../core/life-names";
+import { off } from "../../core/outputs";
 import { matterOfSteps } from "../../memory/matters/matter-steps";
 import { readMatterBook } from "../../memory/matters/matters";
 import { readPeople } from "../../memory/people/read-people";
 import { dayNow } from "../../memory/time/zone-store";
 import { AgentChange } from "../../records/registered-agent";
 import { requested } from "../acts/change-todo-item";
-import { ask } from "../cards/asks";
 import type { ProgressStep, ToolCall } from "../connector/tool-call";
+import { ask } from "../owner-requests/asks";
 
-// His word about a registered agent, from a chat (`change_registered_agent`): one ask of the desk (`DESK_AGENT`) in
+// His word about a registered agent, from a chat (`change_registered_agent`): one ask of the desk (`AGENT_SERVICE_ID`) in
 // the ledger, with the change it names (`after.agentChange`). The connector starts nothing: the desk applies it within a
-// tick (`desk/moves/agent-changes.ts`), and this waits a few seconds for what it did. Only Life-side facts are checked here
+// tick (`agent-service/moves/agent-changes.ts`), and this waits a few seconds for what it did. Only Life-side facts are checked here
 // (his subject's matter); which agent, its status, the runtime and the folder are the desk's.
 
 /** What the connector takes: the change, with a matter named by any of its ids (`step`), and his words. */
@@ -195,7 +195,7 @@ async function waitForStart(
 ) {
   let reported = 0;
   for (let waited = 0; ; waited += POLL_MS) {
-    const read = readDesk(
+    const read = readAgentServiceStore(
       (db) => ({
         isSubjectHeld: isSubjectHeldOf(db, change),
         s: readStartFacts(db, line.id, change),
@@ -230,7 +230,10 @@ async function waitForChange(
   limitMs: number
 ) {
   for (let waited = 0; waited < limitMs; waited += POLL_MS) {
-    const read = readDesk((db) => agentChangeOf(db, line.id), null);
+    const read = readAgentServiceStore(
+      (db) => agentChangeOf(db, line.id),
+      null
+    );
     const done = read.state === "ok" ? read.value : null;
     if (done?.error) {
       throw new Error(`Not done: ${done.error}.`);
@@ -306,7 +309,7 @@ export async function changeRegisteredAgent(
         };
   const line = ask(
     askSpec.instruction,
-    { agent: DESK_AGENT, agentChange: change, confidence: "high" },
+    { agent: AGENT_SERVICE_ID, agentChange: change, confidence: "high" },
     askSpec.via,
     askSpec.why
   );

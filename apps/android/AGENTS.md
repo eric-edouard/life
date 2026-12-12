@@ -24,8 +24,8 @@ The SDK is found through `ANDROID_HOME`, else `~/Library/Android/sdk`; the gate 
   link reaches is refused with why, never tried.
 - `connector/` is Life's connector client, ported from the iPhone's `LifeConnector`: `LifeOAuth` (discovery,
   registration, PKCE, the pairing code as the approval, refresh), `MCPClient` (JSON-RPC `tools/call` over POST, JSON
-  or SSE, one retry after a 401, refreshes one at a time), `LifeAPI` (the one place tool names appear: `read_thread`,
-  `ask_main_session`, `answer_decision`, `read_settings`, `change_setting`). `LifeWireTest` decodes Life's real answers in `fixtures/wire/life/`;
+  or SSE, one retry after a 401, refreshes one at a time), `LifeAPI` (the one place tool names appear: `read_life_conversation`,
+  `ask_life`, `answer_request_for_owner`, `read_settings`, `change_setting`). `LifeWireTest` decodes Life's real answers in `fixtures/wire/life/`;
   `ConnectorTest` runs the sign-in and calls against a made-up Life on the loopback.
 - A card's tap carries an answer key made once per tap and kept on disk until Life answers (`Store.keyOf`): a retry,
   even after a rotation or a restart, is the same tap, which Life answers once.

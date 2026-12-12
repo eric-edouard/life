@@ -42,7 +42,7 @@ public struct PhoneChange: Codable, Sendable, Equatable {
     }
 }
 
-/// One call to `ask_main_session`: his words, or his Stop, or his reaction to one of Life's entries, or (none of them)
+/// One call to `ask_life`: his words, or his Stop, or his reaction to one of Life's entries, or (none of them)
 /// his presence on the screen.
 public struct MainSessionRequest: Encodable, Sendable, Equatable {
     public struct Reaction: Encodable, Sendable, Equatable {

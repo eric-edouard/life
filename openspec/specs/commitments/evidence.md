@@ -24,7 +24,7 @@ Related tests: [appointments-calendar.test.ts](../../../apps/server/src/host/out
 
 Review payments and check a possible match
 
-Evidence: [payment-slip.ts](../../../apps/server/src/memory/decisions/payment-slip.ts), [payments-read.ts](../../../apps/server/src/memory/reads/payments-read.ts), [OwnerRequestNotification.swift](../../../apps/ios/LifeWire/Sources/LifeWire/Models/OwnerRequestNotification.swift)
+Evidence: [payment-slip.ts](../../../apps/server/src/memory/owner-requests/payment-slip.ts), [payments-read.ts](../../../apps/server/src/memory/reads/payments-read.ts), [OwnerRequestNotification.swift](../../../apps/ios/LifeWire/Sources/LifeWire/Models/OwnerRequestNotification.swift)
 
 Related tests: [payments-read.test.ts](../../../apps/server/src/memory/reads/payments-read.test.ts), [payments.test.ts](../../../apps/server/src/memory/reads/payments.test.ts), [OwnerRequestNotificationTests.swift](../../../apps/ios/Kit/Tests/LifeConnectorTests/OwnerRequestNotificationTests.swift)
 
@@ -34,19 +34,19 @@ Historical run: [Related files on 118a861c3](../../../docs/research/2026-12-12-p
 
 Start, stop or redirect work and inspect an agent’s permissions
 
-Evidence: [registered-agent.ts](../../../apps/server/src/records/registered-agent.ts), [change-registered-agent.ts](../../../apps/server/src/host/agents/change-registered-agent.ts), [AgentPostRepos.swift](../../../apps/ios/Life/Settings/AgentPostRepos.swift), [AgentPage.swift](../../../apps/ios/Life/Settings/AgentPage.swift), [agent-tools.ts](../../../apps/server/src/host/http/tools/agent-tools.ts), [hand-out.ts](../../../apps/server/src/desk/wakes/hand-out.ts)
+Evidence: [registered-agent.ts](../../../apps/server/src/records/registered-agent.ts), [change-registered-agent.ts](../../../apps/server/src/host/agents/change-registered-agent.ts), [AgentPostRepos.swift](../../../apps/ios/Life/Settings/AgentPostRepos.swift), [AgentPage.swift](../../../apps/ios/Life/Settings/AgentPage.swift), [agent-tools.ts](../../../apps/server/src/host/http/tools/agent-tools.ts), [automatic-matter-assignment.ts](../../../apps/server/src/agent-service/wakes/automatic-matter-assignment.ts)
 
-Related tests: [hand-out.test.ts](../../../apps/server/src/desk/wakes/hand-out.test.ts), [agent-post-repos.test.ts](../../../apps/server/src/host/agents/agent-post-repos.test.ts)
+Related tests: [automatic-matter-assignment.test.ts](../../../apps/server/src/agent-service/wakes/automatic-matter-assignment.test.ts), [agent-post-repos.test.ts](../../../apps/server/src/host/agents/agent-post-repos.test.ts)
 
-Historical run: [Related files on 118a861c3](../../../docs/research/2026-12-12-product-discovery/verification.md) · `hand-out.test.ts`, `agent-post-repos.test.ts`.
+Historical run: [Related files on 118a861c3](../../../docs/research/2026-12-12-product-discovery/verification.md) · `automatic-matter-assignment.test.ts`, `agent-post-repos.test.ts`.
 
 ## LIFE-J006
 
 Take over a matter and hand it back
 
-Evidence: [steer-running-turns.ts](../../../apps/server/src/desk/wakes/steer-running-turns.ts), [MatterControlBar.swift](../../../apps/ios/Life/Items/MatterControlBar.swift), [hand-back.ts](../../../apps/server/src/desk/wakes/hand-back.ts), [arrival-route.ts](../../../apps/server/src/desk/wakes/arrival-route.ts)
+Evidence: [steer-running-turns.ts](../../../apps/server/src/agent-service/wakes/steer-running-turns.ts), [MatterControlBar.swift](../../../apps/ios/Life/Items/MatterControlBar.swift), [hand-back.ts](../../../apps/server/src/agent-service/wakes/hand-back.ts), [arrival-route.ts](../../../apps/server/src/agent-service/wakes/arrival-route.ts)
 
-Related tests: [owner-holds.test.ts](../../../apps/server/src/desk/wakes/owner-holds.test.ts), [arrival-route.test.ts](../../../apps/server/src/desk/wakes/arrival-route.test.ts)
+Related tests: [owner-holds.test.ts](../../../apps/server/src/agent-service/wakes/owner-holds.test.ts), [arrival-route.test.ts](../../../apps/server/src/agent-service/wakes/arrival-route.test.ts)
 
 Historical run: [Related files on 118a861c3](../../../docs/research/2026-12-12-product-discovery/verification.md) · `owner-holds.test.ts`, `arrival-route.test.ts`.
 
@@ -56,9 +56,9 @@ Case notes: [Reconciliation](../../../docs/research/2026-12-12-product-discovery
 
 Continue an agent session on the computer and release it
 
-Evidence: [agent-tools.ts](../../../apps/server/src/host/http/tools/agent-tools.ts), [continue-on-mac.ts](../../../apps/server/src/desk/moves/continue-on-mac.ts)
+Evidence: [agent-tools.ts](../../../apps/server/src/host/http/tools/agent-tools.ts), [continue-on-mac.ts](../../../apps/server/src/agent-service/moves/continue-on-mac.ts)
 
-Related tests: [continue-on-mac.test.ts](../../../apps/server/src/desk/moves/continue-on-mac.test.ts)
+Related tests: [continue-on-mac.test.ts](../../../apps/server/src/agent-service/moves/continue-on-mac.test.ts)
 
 Historical run: [Related files on 118a861c3](../../../docs/research/2026-12-12-product-discovery/verification.md) · `continue-on-mac.test.ts`.
 
@@ -66,9 +66,9 @@ Historical run: [Related files on 118a861c3](../../../docs/research/2026-12-12-p
 
 Resume work on a reply, a visit or a payment
 
-Evidence: [wake-rule.ts](../../../apps/server/src/desk/wakes/wake-rule.ts)
+Evidence: [wake-rule.ts](../../../apps/server/src/agent-service/wakes/wake-rule.ts)
 
-Related tests: [wait-on-words.test.ts](../../../apps/server/src/desk/wakes/wait-on-words.test.ts), [content-is-data.test.ts](../../../apps/server/src/desk/wakes/content-is-data.test.ts), [wait-on-places.test.ts](../../../apps/server/src/desk/wakes/wait-on-places.test.ts), [wait-on-payments.test.ts](../../../apps/server/src/desk/wakes/wait-on-payments.test.ts)
+Related tests: [wait-on-words.test.ts](../../../apps/server/src/agent-service/wakes/wait-on-words.test.ts), [content-is-data.test.ts](../../../apps/server/src/agent-service/wakes/content-is-data.test.ts), [wait-on-places.test.ts](../../../apps/server/src/agent-service/wakes/wait-on-places.test.ts), [wait-on-payments.test.ts](../../../apps/server/src/agent-service/wakes/wait-on-payments.test.ts)
 
 ## LIFE-J051
 

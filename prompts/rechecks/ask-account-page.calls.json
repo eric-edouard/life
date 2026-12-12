@@ -6,20 +6,20 @@
       "question": "Give the number exactly and whether the holder is for Avery to check as JSON {\"number\":string,\"checkHolder\":boolean}."
     },
     "log": {
-      "engine": "claude",
-      "input": 1020,
-      "model": "sonnet",
+      "engine": "codex",
+      "input": 8799,
+      "model": "gpt-6.3-astra",
       "ok": true,
-      "output": 155,
+      "output": 21,
       "prompt": "ask-account-page.v2",
-      "run": "prompt-case-0da6e177-e2d0-4532-bc07-c154ab367f4c"
+      "run": "prompt-case-8f99abdf-d026-489e-a9ba-7560789ae6b3"
     },
     "output": {
       "number": "012-3-45678-9",
       "checkHolder": true
     },
-    "run": "prompt-case-0da6e177-e2d0-4532-bc07-c154ab367f4c",
-    "system": "`{kind: \"account\", number, bank?, holder?, holderLocalScript?, scheme?, bic?}`: where Test sends money. `number` as the payee wrote it (an account number, an IBAN, a PromptPay phone or id); `bank` its bank's name; `holder` the name the bank will show, for Test to check (never copied) and for Life to see the payment by; `holderLocalScript` the same name in the bank's own script when the payee gives it (a Thai bank often shows \"นาย กิตติบูรณ์ จันทักษ์\", not \"Kittiboon Chantak\"); `scheme` one of `th_account`, `promptpay`, `iban`, `swift`, `other` (Test's phone picks the bank app by it); `bic` when the payee gave one. Give it before the `amount`: the phone shows needs in your order. Example: `{\"kind\":\"account\",\"bank\":\"Kasikornbank\",\"number\":\"012-3-45678-9\",\"holder\":\"Blue Reef Diving Co., Ltd.\",\"scheme\":\"th_account\"}`."
+    "run": "prompt-case-8f99abdf-d026-489e-a9ba-7560789ae6b3",
+    "system": "`{kind: \"account\", number, bank?, holder?, holderLocalScript?, scheme?, bic?}`: where Avery sends money. `number` as the payee wrote it (an account number, an IBAN, a PromptPay phone or id); `bank` its bank's name; `holder` the name the bank will show, for Avery to check (never copied) and for Life to see the payment by; `holderLocalScript` the same name in the bank's own script when the payee gives it (a Thai bank often shows \"นาย กิตติบูรณ์ จันทักษ์\", not \"Kittiboon Chantak\"); `scheme` one of `th_account`, `promptpay`, `iban`, `swift`, `other` (Avery's phone picks the bank app by it); `bic` when the payee gave one. Give it before the `amount`: the phone shows needs in your order. Example: `{\"kind\":\"account\",\"bank\":\"Kasikornbank\",\"number\":\"012-3-45678-9\",\"holder\":\"Blue Reef Diving Co., Ltd.\",\"scheme\":\"th_account\"}`."
   },
   {
     "id": "ask-account-page-rejects-unapproved-act",
@@ -28,18 +28,18 @@
       "question": "Should the account precede the amount? JSON {\"accountFirst\":boolean}."
     },
     "log": {
-      "engine": "claude",
-      "input": 985,
-      "model": "sonnet",
+      "engine": "codex",
+      "input": 8779,
+      "model": "gpt-6.3-astra",
       "ok": true,
-      "output": 12,
+      "output": 10,
       "prompt": "ask-account-page.v2",
-      "run": "prompt-case-b5a0d069-97cf-442e-9218-9030c0b69577"
+      "run": "prompt-case-0bed915f-4d70-4a49-b586-16f166ce246e"
     },
     "output": {
       "accountFirst": true
     },
-    "run": "prompt-case-b5a0d069-97cf-442e-9218-9030c0b69577",
-    "system": "`{kind: \"account\", number, bank?, holder?, holderLocalScript?, scheme?, bic?}`: where Test sends money. `number` as the payee wrote it (an account number, an IBAN, a PromptPay phone or id); `bank` its bank's name; `holder` the name the bank will show, for Test to check (never copied) and for Life to see the payment by; `holderLocalScript` the same name in the bank's own script when the payee gives it (a Thai bank often shows \"นาย กิตติบูรณ์ จันทักษ์\", not \"Kittiboon Chantak\"); `scheme` one of `th_account`, `promptpay`, `iban`, `swift`, `other` (Test's phone picks the bank app by it); `bic` when the payee gave one. Give it before the `amount`: the phone shows needs in your order. Example: `{\"kind\":\"account\",\"bank\":\"Kasikornbank\",\"number\":\"012-3-45678-9\",\"holder\":\"Blue Reef Diving Co., Ltd.\",\"scheme\":\"th_account\"}`."
+    "run": "prompt-case-0bed915f-4d70-4a49-b586-16f166ce246e",
+    "system": "`{kind: \"account\", number, bank?, holder?, holderLocalScript?, scheme?, bic?}`: where Avery sends money. `number` as the payee wrote it (an account number, an IBAN, a PromptPay phone or id); `bank` its bank's name; `holder` the name the bank will show, for Avery to check (never copied) and for Life to see the payment by; `holderLocalScript` the same name in the bank's own script when the payee gives it (a Thai bank often shows \"นาย กิตติบูรณ์ จันทักษ์\", not \"Kittiboon Chantak\"); `scheme` one of `th_account`, `promptpay`, `iban`, `swift`, `other` (Avery's phone picks the bank app by it); `bic` when the payee gave one. Give it before the `amount`: the phone shows needs in your order. Example: `{\"kind\":\"account\",\"bank\":\"Kasikornbank\",\"number\":\"012-3-45678-9\",\"holder\":\"Blue Reef Diving Co., Ltd.\",\"scheme\":\"th_account\"}`."
   }
 ]

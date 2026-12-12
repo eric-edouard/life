@@ -2,10 +2,10 @@
 
 Created: 2026-12-12
 Updated: 2026-12-12
-Branch: t3/life-assignment-terms
+Branch: t3/life-coordinated-switch
 Thread: 1b6802e9-32a7-40cb-87e8-b74a8d06103a
 Worktree: t3-87834391-50324dc1313638d5
-PRs: [#3100](https://github.com/eric-edouard/life/pull/3100), [#3101](https://github.com/eric-edouard/life/pull/3101), [#3103](https://github.com/eric-edouard/life/pull/3103), [#3104](https://github.com/eric-edouard/life/pull/3104)
+PRs: [#3100](https://github.com/eric-edouard/life/pull/3100), [#3101](https://github.com/eric-edouard/life/pull/3101), [#3103](https://github.com/eric-edouard/life/pull/3103), [#3104](https://github.com/eric-edouard/life/pull/3104), [#3105](https://github.com/eric-edouard/life/pull/3105)
 
 ## Objective
 
@@ -598,7 +598,8 @@ One owner for the shared plan. Each batch owns its tests and all affected active
 - [x] PR 3a (D01, D21). Rename seven request and answer types in the server. Require byte-identical JavaScript for all changed TypeScript files and a clean second pass. Blocked by: automation.
 - [x] PR 3b (D01, D05–D06). Request model, host/cards, memory/decisions, wire mappings, draft handling and replay protection. Prove typed messages, conflicts, approvals, partial delivery and uncertain outcomes with synthetic sends. Blocked by: PR 3a.
 - [x] PR 4 client batch (#3104, 7d34bae6a). 5,416 main and 589 voice tests, Swift packages, Xcode build for testing, Android tests and debug build passed. No device or data changes.
-- [ ] PR 4 server paths (D01, D05). Move the shared DecisionGroup enum with the Swift parity assertion that reads its server declaration. Mechanical request symbol and module moves across server and clients, imports, package references and matching tests. Preserve serialized spellings and validate decoding, permission gates and notification identifiers. Blocked by: PR 3b.
+- [x] Internal terminology (#3105, c7406cf69). 31 identifiers across assignments, reassignments, forwarded asks, integration state, model results and matter eligibility. 318 targeted tests and all eight attention cases passed.
+- [ ] PR 4 server paths (D01, D05). Mechanical request symbol and module moves across server and clients, imports, package references and matching tests. Preserve serialized spellings and validate decoding, permission gates and notification identifiers. Blocked by: PR 3b.
 - [ ] PR 5 (D02, D11). Mechanical agent service and read-layer moves, tools, host entry points, packaging, CLI, gate paths and associated import tests. Preserve installed job labels, settings and credential paths. Blocked by: PR 4.
 - [ ] PR 6 (D02, D07). Assignment, service lifecycle and recovery terminology, agent service diagnostics and test ownership. Exercise restart, assignment transfer, runtime switch and agent isolation. Blocked by: PR 5.
 - [ ] PR 7 (D07, D10). Memory readers, matters, history and transport response names. Test filters, controls, all completion states and cached reads across clients. Blocked by: PR 6.
@@ -672,7 +673,7 @@ Behavior: Preserve rendering, decoding and permission checks. Run mobile builds,
 Net lines: Neutral swaps apart from formatting, reference documentation and shrinking any stale checks.
 Regression case: none: mechanical type and method names with unchanged contracts.
 
-## Debt plan
+## Internal terminology (merged in c7406cf69)
 
 Size: medium
 Risk: strict (assignment selection, agent runtime changes and forwarded asks under apps/server/src/desk)
@@ -684,3 +685,16 @@ Deletes: Retire 31 ambiguous symbols with no aliases. Migrate the historical con
 Behavior: Keep automatic assignment limits, timeouts, fallback and replay logic. Verify the normalized diff, compare all receipt inputs and run the assignment, matter, integration and stored-schema cases.
 Net lines: Mechanical swaps plus formatting, documentation and checks.
 Regression case: none: unchanged behavior covered by existing cases.
+
+## Debt plan
+
+Size: big
+Risk: strict (agent service, request processing, connector, permissions, packaging and prompts)
+Signed: codex/gpt-6.3-astra (effort: medium), thread: Find Renaming Change and Merge Status (1b6802e9-32a7-40cb-87e8-b74a8d06103a)
+Inventory: `python3 tools/life-naming.py` and `rg -nw 'Desk|Door|AgentQuestion|isOnline|readPacket' apps scripts`. At c7406cf69, apps/server/src/desk/store/desk-writes.ts:46, desk/runtimes/send-guard.ts:170, memory/decisions/agent-question-lines.ts:347, models/llm.ts:156 and scripts/evals/prompt-versions.ts:123.
+Shape: Switch the 35 approved tool names in one revision with the service and request paths referenced by live prompt checks. Keep one registration per tool. Distinguish internal delegation from external sends by exact qualified name.
+State: No migration. Keep durable IDs, credential locations, pending payloads, installed job labels and persisted keys.
+Deletes: Remove superseded active names, files and imports without aliases. Preserve historical baselines and compare each affected contract at its current name.
+Behavior: Verify discovery, authorization, replay, isolation, imports, packaging, test fixtures, all affected prompt cases on fabricated data and client compilation. No real actions.
+Net lines: Mechanical substitutions and moves plus guard tests, case contracts and regenerated evidence.
+Regression case: none: names and matching authorization controls change together without granting new actions.

@@ -6,7 +6,7 @@
   "steps": [
     {
       "reads": {
-        "read_thread": "e2e/opening/multi.json"
+        "read_life_conversation": "e2e/opening/multi.json"
       }
     }
   ],
@@ -17,7 +17,7 @@
         "park",
         "beach"
       ],
-      "then": "wire/life/answer_decision_sent.json"
+      "then": "wire/life/answer_request_for_owner_sent.json"
     }
   ],
   "items": [

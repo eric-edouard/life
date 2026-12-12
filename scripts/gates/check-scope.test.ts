@@ -244,8 +244,8 @@ test("a scoped run keeps what the diff needs; non-production keeps scrub only (p
     scrub: ["scrub"],
   });
   const server = run([
-    "apps/server/src/desk/a.ts",
-    "apps/server/src/desk/gone.ts",
+    "apps/server/src/agent-service/a.ts",
+    "apps/server/src/agent-service/gone.ts",
   ]);
   expect(Object.keys(server).sort()).toStrictEqual([
     "biome",
@@ -259,8 +259,8 @@ test("a scoped run keeps what the diff needs; non-production keeps scrub only (p
   ]);
   expect(server.biome).toStrictEqual([
     "biome",
-    "apps/server/src/desk/a.ts",
-    "apps/server/src/desk/gone.ts",
+    "apps/server/src/agent-service/a.ts",
+    "apps/server/src/agent-service/gone.ts",
   ]);
   expect(server.test).toStrictEqual([
     "test",
@@ -273,7 +273,9 @@ test("a scoped run keeps what the diff needs; non-production keeps scrub only (p
     ...PRODUCTION_STATIC_TESTS,
   ]);
   expect(
-    run(["apps/server/src/desk/a.ts", "apps/design/src/a.tsx"])["design types"]
+    run(["apps/server/src/agent-service/a.ts", "apps/design/src/a.tsx"])[
+      "design types"
+    ]
   ).toStrictEqual(["design types"]);
   const voice = run(["apps/voice-server/src/a.ts"]);
   expect(voice["voice test"]).toStrictEqual(["voice", "--changed=abc123"]);
@@ -498,7 +500,7 @@ describe("check-scope 10", () => {
     const reads = await readSwiftTestReads();
     const { targets, isSwiftRead } = swiftTargetsOf();
     for (const file of [
-      "core/decision-group.ts",
+      "core/request-for-owner-group.ts",
       "core/agent-role.ts",
       "core/agent-lifecycle.ts",
       "core/engine.ts",
@@ -541,7 +543,7 @@ describe("production-test-roots: door, lane and design tests follow their inputs
   it("gate baseline JSON edits do not pull door-hardening or design suites", async (): Promise<void> => {
     const roots = ["./scripts/", "./apps/design/", "./apps/server/src/"];
     const baselineOnly = await testRootsOf(roots, [
-      "apps/server/src/desk/a.ts",
+      "apps/server/src/agent-service/a.ts",
       "scripts/gates/biome-baseline.json",
       "scripts/gates/retiring.json",
     ]);

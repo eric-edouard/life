@@ -36,7 +36,7 @@ import { notHis } from "../mcp-tool";
 
 useMessagingToolsSetup();
 
-test("voice-note-words-timed: read_voice_note_words gives the voice server's words and times as they are, his token only; a note he deleted or cut calls nothing", async () => {
+test("voice-note-words-timed: read_voice_note_transcript gives the voice server's words and times as they are, his token only; a note he deleted or cut calls nothing", async () => {
   const dir = mkdtempSync(join(tmpdir(), "voice-note-"));
   const path = join(dir, "note.ogg");
   writeFileSync(path, "OggS made-up");
@@ -81,23 +81,23 @@ test("voice-note-words-timed: read_voice_note_words gives the voice server's wor
   }) as typeof globalThis.fetch);
   try {
     const args = { message: `msg:whatsapp|${id("5")}` };
-    const agent = await callTool("read_voice_note_words", args, AGENT);
+    const agent = await callTool("read_voice_note_transcript", args, AGENT);
     expect(agent.content[0].text).toBe(notHis().message);
-    const words = await toolAnswerOf("read_voice_note_words", args);
+    const words = await toolAnswerOf("read_voice_note_transcript", args);
     expect(words).toEqual(heard);
     expect(asked).toEqual([digest("sha256", "OggS made-up", 64)]);
-    expectWire("read_voice_note_words", words);
+    expectWire("read_voice_note_transcript", words);
     const ref = `msg:whatsapp|${id("5")}`;
     set.deletions({
       ...NO_DELETIONS,
       cuts: new Map([[ref, [cutOf(ref, "Bonjour Ben", 8, 11)]]]),
     });
-    expect(await toolAnswerOf("read_voice_note_words", args)).toEqual({
+    expect(await toolAnswerOf("read_voice_note_transcript", args)).toEqual({
       text: "",
       words: [],
     });
     set.deletions({ ...NO_DELETIONS, refs: new Set([ref]) });
-    expect(await toolAnswerOf("read_voice_note_words", args)).toEqual({
+    expect(await toolAnswerOf("read_voice_note_transcript", args)).toEqual({
       text: "",
       words: [],
     });
@@ -110,7 +110,7 @@ test("voice-note-words-timed: read_voice_note_words gives the voice server's wor
   }
 });
 
-test("read_voice_note_words resolves an iMessage voice note's chat from its guid", async () => {
+test("read_voice_note_transcript resolves an iMessage voice note's chat from its guid", async () => {
   const dir = mkdtempSync(join(tmpdir(), "imessage-voice-note-"));
   const notePath = join(dir, "note.ogg");
   writeFileSync(notePath, "OggS imessage made-up");
@@ -167,12 +167,12 @@ test("read_voice_note_words resolves an iMessage voice note's chat from its guid
     )) as unknown as typeof globalThis.fetch);
   try {
     expect(
-      await toolAnswerOf("read_voice_note_words", {
+      await toolAnswerOf("read_voice_note_transcript", {
         message: "msg:imessage|imessage:v1",
       })
     ).toEqual(heard);
     expect(
-      await toolAnswerOf("read_voice_note_words", {
+      await toolAnswerOf("read_voice_note_transcript", {
         message: "msg:imessage|imessage:missing",
       })
     ).toEqual({ text: "", words: [] });
@@ -231,10 +231,10 @@ test("read_quick_suggestions answers a chat's suggestions, or its notification's
   );
 });
 
-test("translate_text writes his words in the chat's language from its style and last messages, storing nothing", async () => {
+test("adapt_message_to_chat_language writes his words in the chat's language from its style and last messages, storing nothing", async () => {
   const answer = await toolAnswerOf(
-    "translate_text",
-    ARGS.translate_text as never
+    "adapt_message_to_chat_language",
+    ARGS.adapt_message_to_chat_language as never
   );
   expect(translated).toHaveLength(1);
   expect(translated[0]).toMatchObject({
@@ -242,5 +242,5 @@ test("translate_text writes his words in the chat's language from its style and 
     style: { lines: [SHORT] },
     text: "I sent it",
   });
-  expectWire("translate_text", answer);
+  expectWire("adapt_message_to_chat_language", answer);
 });

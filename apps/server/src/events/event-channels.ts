@@ -49,7 +49,7 @@ export interface ChannelEvent {
   day: string;
   eventId: string;
   matchable: Matchable;
-  /** A payment's payee as the bank names it, whole: read on the Mac to see a card paid (`host/cards/done-seen.ts`), never handed to an agent. */
+  /** A payment's payee as the bank names it, whole: read on the Mac to see a card paid (`host/owner-requests/done-seen.ts`), never handed to an agent. */
   payee?: string;
   payload: Record<string, unknown>;
 }
@@ -122,7 +122,7 @@ const payeeOf = (merchant: string) => {
 
 /**
  * A payment as an event: money out or in by its sign, as `<currency>_out` or `_in` in its own currency (`thb_out`, what a
- * card's look matches, `host/cards/done-seen.ts`) and in EUR (`eur_out`, what a wait may name), its words to match, its facts
+ * card's look matches, `host/owner-requests/done-seen.ts`) and in EUR (`eur_out`, what a wait may name), its words to match, its facts
  * (never the merchant or note).
  */
 function paymentEventOf(p: Payment): ChannelEvent {

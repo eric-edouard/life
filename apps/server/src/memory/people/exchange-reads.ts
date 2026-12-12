@@ -1,5 +1,5 @@
 import { DAY } from "../../core/clock";
-import { MENTIONS_READ } from "../../records/read-reply";
+import { MENTIONS_READ } from "../../records/model-analysis-result";
 import type { SourceEvent } from "../../records/source";
 import { chatGroups, eventKey } from "../../records/source";
 import { directoryPartiesOf } from "../identity/read-truth";

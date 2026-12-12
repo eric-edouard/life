@@ -218,7 +218,7 @@ const KINDS: {
   qr: {
     about: "a payee's QR code (source)",
     line: (n) => `QR code from ${n.source}${n.payload ? `: ${n.payload}` : ""}`,
-    page: briefText("ask-qr-page.v2", [], { owner: "{{owner}}" }),
+    page: briefText("ask-qr-page.v3", [], { owner: "{{owner}}" }),
   },
   text: {
     about: "a reference or code",

@@ -209,7 +209,7 @@ async function indexedFrom(events: SourceEvent[]) {
   await reindex();
 }
 
-/** Lines of a `read_chats` answer that are messages. */
+/** Lines of a `read_chat_history` answer that are messages. */
 const messagesIn = (text: string | null) =>
   (text ?? "").split("\n").filter((l) => l.includes("[id "));
 

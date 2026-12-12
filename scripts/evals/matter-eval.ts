@@ -18,7 +18,7 @@ import type { ObserverReaders } from "@life/server/src/memory/matters/matter-obs
 import type { ReadRequest } from "@life/server/src/memory/matters/matter-reread";
 import { unavailable } from "@life/server/src/memory/matters/matter-reread";
 import type { FreshRead } from "@life/server/src/memory/matters/matter-support";
-import { isOnline } from "@life/server/src/models/llm";
+import { isModelProviderReachable } from "@life/server/src/models/llm";
 import type { MatterNow } from "@life/server/src/records/matter-event";
 import {
   matterKeyOf,
@@ -438,7 +438,7 @@ if (import.meta.main) {
         .map((f) => join(target, f));
 
   await spendGuard(engine);
-  if (check && !(await isOnline(engine))) {
+  if (check && !(await isModelProviderReachable(engine))) {
     console.log("matter eval skipped: the model provider can't be reached");
     process.exit(0);
   }

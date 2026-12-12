@@ -4,7 +4,7 @@ import {
 } from "../../acts/change-directory-entry";
 import { sharedWrite } from "./shared-write";
 
-// His directory, by his words: always on (it needs no source), his token only like `tell_life`.
+// His directory, by his words: always on (it needs no source), his token only like `save_owner_words_to_memory`.
 export const CHANGE_DIRECTORY_ENTRY = sharedWrite({
   access: "reversible",
   doorRoles: ["main"],

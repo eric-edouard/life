@@ -11,9 +11,9 @@ import {
   takesProblemOf,
 } from "../../sources/shared/chat-takes";
 import type { Descriptor, SendPath } from "../../sources/shared/contract";
-import { DECISIONS } from "../decisions/agent-question-lines";
-import { requestDecision } from "../decisions/decision-ask";
-import { resolveDraft } from "../decisions/draft-ask";
+import { resolveDraft } from "../owner-requests/draft-ask";
+import { requestDecision } from "../owner-requests/submit-owner-request";
+import { DECISIONS } from "../owner-requests/submitted-request-events";
 import { CORRECTIONS } from "../store/memory-paths";
 import type { MessageDraft } from "./draft";
 import { forwardDigestOf } from "./draft";

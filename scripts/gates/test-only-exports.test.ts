@@ -13,7 +13,7 @@ interface UnusedExport {
 
 const TEST_SUPPORT = [
   "apps/server/src/test-data/",
-  "apps/server/src/desk/test-support/",
+  "apps/server/src/agent-service/test-support/",
   "apps/voice-server/src/test-support/testing.ts",
 ];
 
@@ -72,7 +72,7 @@ test("test-only-exports gate rejects a new test-only wrapper and ignores test-su
       },
       {
         export_name: "fakeRuntime",
-        path: "apps/server/src/desk/test-support/fake-runtime.ts",
+        path: "apps/server/src/agent-service/test-support/fake-runtime.ts",
       },
       {
         export_name: "whatsappFixture",

@@ -6,9 +6,9 @@
   "steps": [
     {
       "reads": {
-        "read_thread": "e2e/opening/chat-quote.json",
+        "read_life_conversation": "e2e/opening/chat-quote.json",
         "read_chat_list": "wire/life/read_chat_list_merged.json",
-        "read_chat_page": "wire/life/read_chat_page.json"
+        "read_messaging_chat_page": "wire/life/read_messaging_chat_page.json"
       }
     }
   ],

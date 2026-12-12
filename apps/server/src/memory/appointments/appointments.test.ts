@@ -1,8 +1,8 @@
 import { expect, test } from "bun:test";
 import type { Appointment } from "../../records/appointment";
 import { Appointments } from "../../records/appointment";
+import type { ModelAnalysisResult } from "../../records/model-analysis-result";
 import type { Observation } from "../../records/observation";
-import type { ModelAnalysisResult } from "../../records/read-reply";
 import type { ObservationStatusInputs } from "../corrections/status-folds";
 import { READS } from "../people/read-replies";
 import {

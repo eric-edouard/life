@@ -16,7 +16,7 @@ import {
   turnFixture,
   voiceServer,
 } from "../../test-data/store-fixtures";
-import { shownClipsOf } from "../decisions/voice-decisions";
+import { shownClipsOf } from "../owner-requests/voice-owner-requests";
 import type { Step } from "../runs/run";
 import { unnamedTurnKey } from "../units/voice-units";
 import { readConversationSummaryWork } from "./conversation-summaries";

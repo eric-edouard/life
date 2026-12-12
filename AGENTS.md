@@ -43,7 +43,7 @@ bun test --isolate <files…>                     # several: each file its own d
 bun run fix                      # format and lint fixes (whole repo); .githooks/pre-commit auto-fixes staged TS/Swift files
 bun scripts/gates/shrink-baselines.ts  # shrink stale gate baselines downward only (never raises a count)
 bun run design                   # the designs app (apps/design) over docs/design
-bun life <command>               # the CLI (apps/server/src/desk/life-entry.ts, host/cli.ts); `bun life memory …` for the pipeline and reads
+bun life <command>               # the CLI (apps/server/src/agent-service/life-entry.ts, host/cli.ts); `bun life memory …` for the pipeline and reads
 bun life validate                # check truth/ (from the live checkout only, never a worktree)
 bun scripts/packaging/app.ts [out]         # build Life.app (LIFE_SIGN_IDENTITY to sign, else ad hoc)
 ```
@@ -109,7 +109,7 @@ doc named.
 - **Content never runs Life's code**, and Life's own output never re-enters memory. Model calls see no tools and no
   instruction files; words only choose a wake as `desk.md` lists, never become an instruction.
 - **Life starts and wakes his registered agents, and nothing else of Life does.** The desk is the one dispatcher; an
-  agent's only limit from Life is the send guard (`desk/runtimes/send-guard.ts`). Every spoken ask ends with something he sees.
+  agent's only limit from Life is the send guard (`agent-service/runtimes/send-guard.ts`). Every spoken ask ends with something he sees.
   `desk.md`, `SECURITY.md` "Agents".
 - **Life acts in one place**: his one to-do list backend through `changeTodoItem`, his calendar's Life events, and a
   card's event or Apify run on his pick; Life-only chat marks (`changeChatMarks`); his account's joins to bridged rooms,
@@ -214,9 +214,9 @@ message or another agent quoting him.
 - The thread running an epic never reviews its PRs or closes it; a fresh reviewer from another model family checks the close.
 - Tests never read `origin/` refs or live remote state.
 - Open `debt` issues stay at 80 or fewer; above that, the next round is a burndown before any new feature (`tools/sweep.sh` prints the count).
-- **Strict paths** (never fast, always plan review): `apps/server/src/desk/` (also `agent-service/` after the move) and the corresponding renamed files below (see `.work-on-code.json`),
-  `apps/server/src/host/http/`, the send paths (`memory/decisions/draft-send.ts`, `memory/decisions/draft-send-parts.ts`, `memory/decisions/answer-agent-question.ts`, `memory/decisions/agent-questions.ts`, each source's `send`,
-  `host/outputs/report.ts`), writers of `memory/` and the ledger, `host/messaging/chat-marks.ts`, `host/messaging/chat-sync.ts`, `host/commands/chat-sync-command.ts` (join his account to portals), `sources/imessage/imessage-automation-proof.ts` (runs the live proof), `host/messaging/bridges.ts`'s `bridgeConfigOf` (double puppeting), `host/messaging/chat-acts.ts`, `host/cards/draft-files.ts`, `host/messaging/quick-suggestions.ts`, `host/watcher/style-refresh.ts` (a `memory/` writer), migrations and store steps (`desk-reads/desk-shape.ts`, `desk/store/store-step.ts`), `prompts/`.
+- **Strict paths** (never fast, always plan review): `apps/server/src/agent-service/` (also `agent-service/` after the move) and the corresponding renamed files below (see `.work-on-code.json`),
+  `apps/server/src/host/http/`, the send paths (`memory/owner-requests/draft-send.ts`, `memory/owner-requests/draft-send-parts.ts`, `memory/owner-requests/answer-submitted-request.ts`, `memory/owner-requests/submitted-requests.ts`, each source's `send`,
+  `host/outputs/report.ts`), writers of `memory/` and the ledger, `host/messaging/chat-marks.ts`, `host/messaging/chat-sync.ts`, `host/commands/chat-sync-command.ts` (join his account to portals), `sources/imessage/imessage-automation-proof.ts` (runs the live proof), `host/messaging/bridges.ts`'s `bridgeConfigOf` (double puppeting), `host/messaging/chat-acts.ts`, `host/owner-requests/draft-files.ts`, `host/messaging/quick-suggestions.ts`, `host/watcher/style-refresh.ts` (a `memory/` writer), migrations and store steps (`agent-service-reads/agent-service-shape.ts`, `agent-service/store/store-step.ts`), `prompts/`.
 - **Pairing from a worktree:** always pass `LIFE_STATE_DIR="$HOME/Library/Application Support/Life/state"` when running `bun life pair` so it never creates stray `mac-link.key` files in a worktree's `derived/` folder.
 - A bug fix merges with its regression case (`docs/operations.md`, "Regression cases"). Every PR's `## Debt plan` ends
   with `Regression case: <id>` (its test names it) or `Regression case: none: <why>`; the debt verdict's reviewer

@@ -85,7 +85,7 @@ export function wakeTextOf(w: Wake) {
   );
   return [
     `It is ${w.at}. You are the owner's assistant, working through Life, his memory (the life tools): read what you need there, and act only through its tools.`,
-    "Your job: move his matters forward. Draft what he would send for his tap (request_decision with the draft), mark to-do items done, close matters that are finished (correct_memory, outdated, with the matter). Cite the ids you rely on.",
+    "Your job: move his matters forward. Draft what he would send for his tap (submit_request_for_owner with the draft), mark to-do items done, close matters that are finished (correct_memory, outdated, with the matter). Cite the ids you rely on.",
     lines.length
       ? `New in his Life since your last look:\n${lines.join("\n")}`
       : "Nothing new arrived since your last look.",

@@ -6,12 +6,12 @@
   "steps": [
     {
       "reads": {
-        "read_thread": "e2e/opening/chat-quote.json",
+        "read_life_conversation": "e2e/opening/chat-quote.json",
         "read_chat_list": "wire/life/read_chat_list_merged.json"
       },
       "refuses": {
         "change_setting": "your computer refused it",
-        "change_chat_marks": "your computer refused it"
+        "change_local_chat_state": "your computer refused it"
       }
     }
   ],

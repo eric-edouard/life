@@ -2,16 +2,24 @@ import { Database } from "bun:sqlite";
 import { afterEach, beforeEach, expect, spyOn, test } from "bun:test";
 import { mkdirSync, rmSync } from "node:fs";
 import { dirname } from "node:path";
+import { SCHEMA } from "../../agent-service-reads/agent-service-schema";
 import { AgentAct } from "../../core/agent-acts";
 import { clock, DAY, SECOND } from "../../core/clock";
 import { appendJsonl, rowsOf } from "../../core/jsonl";
 import { AGENT_ACTS, DESK_STORE } from "../../core/paths";
 import { setSettings } from "../../core/settings";
-import { SCHEMA } from "../../desk-reads/desk-schema";
 import { bubblesOf, shownRecipientOf } from "../../memory/asks/draft";
 import { readCorrections } from "../../memory/corrections/corrections";
 import type { Deletions } from "../../memory/corrections/deletions";
 import { deletionsOf, isCut, isGone } from "../../memory/corrections/deletions";
+import {
+  INSTRUCTIONS,
+  OwnerInstruction,
+  readInstructions,
+} from "../../memory/ledger/instructions";
+import { readLedger } from "../../memory/ledger/read-ledger";
+import { answerSubmittedRequest } from "../../memory/owner-requests/answer-submitted-request";
+import { requestDecision } from "../../memory/owner-requests/submit-owner-request";
 import {
   Added,
   AnswerWithdrawn,
@@ -19,16 +27,8 @@ import {
   DECISIONS_VERSION,
   Ran,
   Sent,
-} from "../../memory/decisions/agent-question-lines";
-import { agentQuestionsNow } from "../../memory/decisions/agent-questions";
-import { answerSubmittedRequest } from "../../memory/decisions/answer-agent-question";
-import { requestDecision } from "../../memory/decisions/decision-ask";
-import {
-  INSTRUCTIONS,
-  OwnerInstruction,
-  readInstructions,
-} from "../../memory/ledger/instructions";
-import { readLedger } from "../../memory/ledger/read-ledger";
+} from "../../memory/owner-requests/submitted-request-events";
+import { agentQuestionsNow } from "../../memory/owner-requests/submitted-requests";
 import {
   APPOINTMENT_EVENTS,
   CORRECTIONS,

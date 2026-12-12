@@ -2,18 +2,18 @@ import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { Push } from "@life/push-relay/push";
 import { isObject } from "@life/server/src/core/settings";
-import { ITEM_STATES } from "@life/server/src/host/cards/life-thread";
+import { ITEM_STATES } from "@life/server/src/host/owner-requests/life-thread";
 import { MessageDraft } from "@life/server/src/memory/asks/draft";
 import { NEED_KINDS, Need } from "@life/server/src/memory/asks/needs";
 import {
-  LINE_KINDS,
-  Line,
-  MARKS,
-} from "@life/server/src/memory/decisions/agent-question-lines";
-import {
   CHANGES,
   Option,
-} from "@life/server/src/memory/decisions/decision-request";
+} from "@life/server/src/memory/owner-requests/request-submission";
+import {
+  LINE_KINDS,
+  MARKS,
+  SubmittedRequestEvent,
+} from "@life/server/src/memory/owner-requests/submitted-request-events";
 import { BLOCKS } from "@life/server/src/wire/answer-blocks";
 import {
   MAIN_SESSION_ACT_KINDS,
@@ -26,7 +26,7 @@ import {
 } from "@life/server/src/wire/settings/setting-definitions";
 import { z } from "zod";
 import type { ShownKindEntry, ShownKinds } from "../../apps/design/src/catalog";
-import { RequestForOwnerGroup } from "../../apps/server/src/core/decision-group";
+import { RequestForOwnerGroup } from "../../apps/server/src/core/request-for-owner-group";
 import shownKindsFile from "../../docs/design/shown-kinds.json";
 
 // The shown kinds (docs/glossary.md): everything Life's host or agent can make the phone show, from the server's and the
@@ -197,7 +197,8 @@ const SCHEMA_OF: Record<string, (kind: string) => z.ZodType | undefined> = {
     ])
   ),
   "answer block": (k) => BLOCKS[k as keyof typeof BLOCKS]?.body,
-  "decision line": (k) => Line.options.find((o) => kindOf(o) === k),
+  "decision line": (k) =>
+    SubmittedRequestEvent.options.find((o) => kindOf(o) === k),
   "need kind": (k) => Need.options.find((o) => kindOf(o) === k),
   "push kind": (k) => Push.options.find((o) => kindOf(o) === k),
   "setting change": (k) => settingDefinitionOf(k)?.value,

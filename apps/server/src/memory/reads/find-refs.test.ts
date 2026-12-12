@@ -47,11 +47,11 @@ import {
   readResolvedTarget,
 } from "../corrections/deletion-targets";
 import { messageRefOf, NO_DELETIONS } from "../corrections/deletions";
-import { DECISIONS } from "../decisions/agent-question-lines";
-import { requestDecision } from "../decisions/decision-ask";
 import { readEpisode } from "../episodes/person-episodes";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as readEpisodesModule from "../episodes/read-episodes";
+import { requestDecision } from "../owner-requests/submit-owner-request";
+import { DECISIONS } from "../owner-requests/submitted-request-events";
 import type { Ref } from "../refs/refs";
 import { parseRef } from "../refs/refs";
 import { reindex } from "../search/index-writer";

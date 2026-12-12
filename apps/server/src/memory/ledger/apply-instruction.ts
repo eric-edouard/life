@@ -11,7 +11,7 @@ import {
 import { applyRuleToOpenMatters } from "./rule-matches";
 
 // The one way an instruction of his comes in, whatever the door (the connector's and the main session's
-// `record_instruction`, `bun life instructions`): the line kept, then what it does to the open work at once. Its own file:
+// `apply_owner_instruction`, `bun life instructions`): the line kept, then what it does to the open work at once. Its own file:
 // `instructions.ts` importing the rule's readers would close an import cycle. What it does to matters is passed in
 // (`matterOpsOf`): matters sit above the ledger.
 

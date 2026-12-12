@@ -38,19 +38,19 @@
     "locked": "single-line",
     "stored": "decisions.jsonl",
     "writers": [
-      "memory/decisions/answer-agent-question.ts:answerSubmittedRequest",
-      "memory/decisions/answer-agent-question.ts:recordDoneSeen",
-      "memory/decisions/answer-agent-question.ts:settleOnAnswer",
-      "memory/decisions/decision-after-answer.ts:rateSubmittedRequest",
-      "memory/decisions/decision-after-answer.ts:withdrawAnswer",
-      "memory/decisions/decision-ask.ts:appendWithdrawals",
-      "memory/decisions/decision-ask.ts:askCard",
-      "memory/decisions/decision-ask.ts:keepDraft",
-      "memory/decisions/decision-delivery.ts:recordDelivered",
-      "memory/decisions/decision-revision.ts:askRevision",
-      "memory/decisions/decision-send.ts:appendOutcome",
-      "memory/decisions/decision-send.ts:sendInTurn",
-      "memory/decisions/hand-edit.ts:editDraftByHand"
+      "memory/owner-requests/answer-submitted-request.ts:answerSubmittedRequest",
+      "memory/owner-requests/answer-submitted-request.ts:recordDoneSeen",
+      "memory/owner-requests/answer-submitted-request.ts:settleOnAnswer",
+      "memory/owner-requests/owner-request-after-answer.ts:rateSubmittedRequest",
+      "memory/owner-requests/owner-request-after-answer.ts:withdrawAnswer",
+      "memory/owner-requests/submit-owner-request.ts:appendWithdrawals",
+      "memory/owner-requests/submit-owner-request.ts:askCard",
+      "memory/owner-requests/submit-owner-request.ts:keepDraft",
+      "memory/owner-requests/owner-request-delivery.ts:recordDelivered",
+      "memory/owner-requests/owner-request-revision.ts:askRevision",
+      "memory/owner-requests/owner-request-send.ts:appendOutcome",
+      "memory/owner-requests/owner-request-send.ts:sendInTurn",
+      "memory/owner-requests/hand-edit.ts:editDraftByHand"
     ]
   },
   {
@@ -95,7 +95,7 @@
       "host/acts/change-todo-item.ts:attempt",
       "host/acts/change-todo-item.ts:changeTodoItem",
       "host/acts/change-todo-item.ts:setAutoAdd",
-      "host/cards/asks.ts:ask",
+      "host/owner-requests/asks.ts:ask",
       "host/watcher/todo-list-read.ts:readTodoList"
     ]
   },

@@ -45,8 +45,8 @@ const chatRef = (id: string) => {
   return r;
 };
 
-// fetch-chat-is-agents-view: a `chat:` ref opens as agents read chats (`read_chats`, redacted), never a Messaging read.
-test("fetch-chat-is-agents-view: a chat ref opens its name, source and read_chats' own lines; an unknown one says so", async () => {
+// fetch-chat-is-agents-view: a `chat:` ref opens as agents read chats (`read_chat_history`, redacted), never a Messaging read.
+test("fetch-chat-is-agents-view: a chat ref opens its name, source and read_chat_history' own lines; an unknown one says so", async () => {
   const ref = `chat:line|${CHAT}`;
   const found = findChat(chatRef(ref), sources, chats);
   if (!found.found) {

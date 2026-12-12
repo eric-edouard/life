@@ -22,7 +22,7 @@ import { clientNameOf } from "../connector/oauth-store";
 import { recordOwnerChange } from "../settings/owner-changes";
 
 /**
- * One change of chat marks (`change_chat_marks`): exactly one scope, `chats`, `person` or `source`. Each field applies to
+ * One change of chat marks (`change_local_chat_state`): exactly one scope, `chats`, `person` or `source`. Each field applies to
  * every chat listed but `readInLifeThrough` (a `msg:` ref), which each chat carries; `null` clears a pin, a mute or a
  * notify (back to the default: a chat's person's, then its network's, then `on`).
  */
@@ -503,7 +503,7 @@ function writeMarks(after: ChatMarksFile, c: ChatMarksChange, by: ChatMarksBy) {
 }
 
 /**
- * Changes chat marks (`change_chat_marks`), the one writer of `chat-marks.json` and `chat-read-through.json`: the whole
+ * Changes chat marks (`change_local_chat_state`), the one writer of `chat-marks.json` and `chat-read-through.json`: the whole
  * change lands at once on every scope listed, or nothing does. `by`, his tap in an app or his words (`ChatMarksBy`),
  * named in each owner change. Its doors: the connector (his tap), Ask Life (his words) and `bun life chat-marks`.
  * Answers each listed scope's marks now.

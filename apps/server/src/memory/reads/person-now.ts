@@ -5,10 +5,10 @@ import type { CommunicationStyleLine } from "../../records/communication-style";
 import type { SituationPart } from "../../records/situation";
 import type { Unit } from "../../records/unit";
 import { contactKeyOf } from "../../sources/contacts/contacts";
-import type { InboxRequestForOwner } from "../decisions/decisions";
 import type { Party, PictureIndex } from "../identity/party";
 import { OWNER } from "../identity/read-truth";
 import type { MatterRow } from "../matters/matter-list";
+import type { InboxRequestForOwner } from "../owner-requests/owner-request-model";
 import { closerOf } from "../people/closeness";
 import type { DetailLine } from "../people/details";
 import { nextBirthday } from "../people/details";
@@ -34,7 +34,7 @@ export type MatterRowNow = MatterRow & {
   needsYou: boolean;
 };
 
-/** What a person read is handed, read now by host: the matter rows and his open checks as `read_inbox` gives them, each read once. */
+/** What a person read is handed, read now by host: the matter rows and his open checks as `read_pending_owner_requests` gives them, each read once. */
 export interface OpenNow {
   decisions: InboxRequestForOwner[];
   matters: MatterRowNow[];
@@ -195,7 +195,7 @@ export interface NowInputs {
   communicationStyle: CommunicationStyleLine[];
   /** The style's digest a draft to them carries (`styleDigest`), or that it is being made; none read, none shown. */
   communicationStyleState?: { digest: string } | { state: "being made" };
-  /** His open checks about them on no matter (`requestsWithoutMatterByPartyOf`), as `read_inbox` gives them, in its order. */
+  /** His open checks about them on no matter (`requestsWithoutMatterByPartyOf`), as `read_pending_owner_requests` gives them, in its order. */
   decisions: InboxRequestForOwner[];
   details: DetailLine[];
   episodes: { month: string; titles: string[] }[];
@@ -213,7 +213,7 @@ export interface NowInputs {
 
 /**
  * `now`'s lists in the order they keep their room: what doesn't fit is cut from each one's end (episodes the oldest
- * months, matters the least pressing), and `more` counts what each lost (`decisions`: `read_inbox`; `open`: `read_matters`
+ * months, matters the least pressing), and `more` counts what each lost (`decisions`: `read_pending_owner_requests`; `open`: `read_matters`
  * with them; `episodes`: the `evidence` part). Reach is not among them: it keeps to its own room (`reachWithin`), the accounts it
  * has no room for given in `details`.
  */
@@ -360,7 +360,7 @@ export interface LatestHeard {
 const LATEST = 5;
 /** How many of their units one round reads from the index. */
 const LATEST_ROUND = 20;
-/** A line of `latest` is cut here: the whole message is in `read_chats`. */
+/** A line of `latest` is cut here: the whole message is in `read_chat_history`. */
 const LATEST_LINE = 500;
 
 /**

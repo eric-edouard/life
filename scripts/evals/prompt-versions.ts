@@ -6,6 +6,9 @@ import { sha256Hex } from "@life/server/src/core/hash";
 import { LIFE_CODE_DIR } from "@life/server/src/core/paths";
 import { askOnce, llmFor } from "@life/server/src/models/llm";
 import { z } from "zod";
+import context from "../../apps/server/src/test-data/agent-prompt-context.json" with {
+  type: "json",
+};
 import stageData from "../../apps/server/src/test-data/model-stage-fixtures.json";
 import { parseScriptArgs } from "../shared/script-cli";
 
@@ -122,16 +125,22 @@ export function casePasses(fixture: StageCase, output: unknown) {
 
 const RECEIPT_CODE = [
   "scripts/evals/prompt-versions.ts",
+  "apps/server/src/test-data/agent-prompt-context.json",
   "apps/server/src/test-data/model-stage-fixtures.json",
   "apps/server/src/models/llm.ts",
   "apps/server/src/models/prompt-parts.ts",
-  "apps/server/src/memory/decisions/decision-request.ts",
-  "apps/server/src/memory/decisions/decision-pages.ts",
-  "apps/server/src/memory/decisions/decision-preview.ts",
-  "apps/server/src/desk/assignments/agent-packet.ts",
-  "apps/server/src/desk/main-session/main-session-prompt.ts",
+  "apps/server/src/memory/owner-requests/request-submission.ts",
+  "apps/server/src/memory/owner-requests/owner-request-pages.ts",
+  "apps/server/src/memory/owner-requests/owner-request-preview.ts",
+  "apps/server/src/agent-service/assignments/agent-packet.ts",
+  "apps/server/src/agent-service/assignments/first-turns.ts",
+  "apps/server/src/agent-service/assignments/role-agents.ts",
+  "apps/server/src/agent-service/owner-requests/spending-stop.ts",
+  "apps/server/src/wire/answer-blocks.ts",
+  "apps/server/src/agent-service/main-session/main-session-prompt.ts",
   "apps/server/src/memory/asks/needs.ts",
   "apps/server/src/events/events.ts",
+  "apps/server/src/agent-service/t3/life-work.ts",
 ];
 const readCode = (file: string) =>
   readFileSync(join(LIFE_CODE_DIR, file), "utf8");
@@ -292,16 +301,92 @@ export const versionProblemsOf = (
 
 const MD_END = /\.md$/;
 const SLOT = /\{\{(\w+)\}\}/g;
+const readAssignmentMessage = async (
+  stage: "first-turn" | "spending-stop"
+): Promise<string> => {
+  if (stage === "first-turn") {
+    const { firstTurnOf } = await import(
+      "@life/server/src/agent-service/assignments/first-turns"
+    );
+    return firstTurnOf(context.worker, {
+      ...context.assignment,
+      opened_by: "owner",
+    });
+  }
+
+  const { spendingStopMessageOf } = await import(
+    "@life/server/src/agent-service/owner-requests/spending-stop"
+  );
+  const { usd, stop, step } = context.spending;
+  return spendingStopMessageOf(usd, stop, step).line;
+};
+const readAgentStageSystem = async (
+  stage: string
+): Promise<string | undefined> => {
+  if (stage === "caretaker-brief") {
+    const { caretakerBriefOf } = await import(
+      "@life/server/src/agent-service/assignments/role-agents"
+    );
+    return caretakerBriefOf({ core: "fixture-core", ui: "fixture-ui" });
+  }
+  if (
+    stage === "desk-brief" ||
+    stage === "answer-first" ||
+    stage === "main-session"
+  ) {
+    const { readMainBrief, rulesOf } = await import(
+      "@life/server/src/agent-service/assignments/agent-packet"
+    );
+    return stage === "desk-brief"
+      ? rulesOf(context.worker, false)
+      : readMainBrief();
+  }
+  if (stage === "first-turn" || stage === "spending-stop") {
+    return readAssignmentMessage(stage);
+  }
+  return stage === "matter-words" || stage === "setup-interview"
+    ? readSessionMessage(stage)
+    : undefined;
+};
+const readSessionMessage = async (stage: string): Promise<string> => {
+  const { messageOf, SETUP_INTERVIEW } = await import(
+    "@life/server/src/agent-service/main-session/main-session-prompt"
+  );
+  const { openAgentServiceStore } = await import(
+    "@life/server/src/agent-service/store/agent-service-writes"
+  );
+  const { LIFE_STATE_DIR } = await import("@life/server/src/core/paths");
+  const db = openAgentServiceStore(join(LIFE_STATE_DIR, "prompt-cases.sqlite"));
+  try {
+    if (stage === "setup-interview") {
+      return messageOf(db, {
+        screen: { tab: SETUP_INTERVIEW },
+        words: "Help me set up Life.",
+      }).text;
+    }
+    return messageOf(db, {
+      matter: "matter_example",
+      words: "What should happen on this matter?",
+    }).text;
+  } finally {
+    db.close();
+  }
+};
+
 /** Render changed fragments through their real consumers; no model gets executable tools. */
 export async function readStageSystem(stage: string, file: string) {
   const { briefText, promptText } = await import(
     "@life/server/src/models/prompt-parts"
   );
-  if (stage === "answer-first") {
-    const { readMainBrief } = await import(
-      "@life/server/src/desk/assignments/agent-packet"
+  if (stage === "life-work-opening") {
+    const { lifeWorkOpeningOf } = await import(
+      "@life/server/src/agent-service/t3/life-work"
     );
-    return readMainBrief();
+    return lifeWorkOpeningOf("lw_1234567890");
+  }
+  const agentText = await readAgentStageSystem(stage);
+  if (agentText !== undefined) {
+    return agentText;
   }
   if (
     stage === "decision-rules" ||
@@ -309,7 +394,7 @@ export async function readStageSystem(stage: string, file: string) {
     stage.startsWith("ask-")
   ) {
     const { readAskPage } = await import(
-      "@life/server/src/memory/decisions/decision-pages"
+      "@life/server/src/memory/owner-requests/owner-request-pages"
     );
     if (stage === "decision-rules") {
       return readAskPage("ask/decision") ?? "";
@@ -323,10 +408,10 @@ export async function readStageSystem(stage: string, file: string) {
   }
   if (stage === "decision-self-check") {
     const { readDecisionPreview } = await import(
-      "@life/server/src/memory/decisions/decision-preview"
+      "@life/server/src/memory/owner-requests/owner-request-preview"
     );
     const { Ask } = await import(
-      "@life/server/src/memory/decisions/decision-request"
+      "@life/server/src/memory/owner-requests/request-submission"
     );
     return readDecisionPreview(
       Ask.parse({
@@ -345,24 +430,6 @@ export async function readStageSystem(stage: string, file: string) {
       undefined,
       "fabricated-preview"
     );
-  }
-  if (stage === "matter-words") {
-    const { messageOf } = await import(
-      "@life/server/src/desk/main-session/main-session-prompt"
-    );
-    const { openDesk } = await import(
-      "@life/server/src/desk/store/desk-writes"
-    );
-    const { LIFE_STATE_DIR } = await import("@life/server/src/core/paths");
-    const db = openDesk(join(LIFE_STATE_DIR, "prompt-cases.sqlite"));
-    try {
-      return messageOf(db, {
-        matter: "matter_example",
-        words: "What should happen on this matter?",
-      }).text;
-    } finally {
-      db.close();
-    }
   }
   if (stage.startsWith("event-")) {
     // Evaluate the exact lazy description bytes, without eventTypes' unrelated live-account discovery.

@@ -431,7 +431,7 @@ test("his Remove deletes the event and is never written over; his Undo writes it
   );
   const failed = await removeAppointment(id, NOW);
   expect(failed).toMatchObject({ result: "failed" });
-  expectWire("change_appointment_failed", failed);
+  expectWire("remove_or_restore_life_appointment_failed", failed);
   expect(lastOp(id)).toBe("created");
   failure.mockRestore();
   // Still listed by Google a moment after his Remove: the sync's delete never writes over his no.
@@ -534,20 +534,22 @@ test("a night-only appointment he confirmed comes back confirmed after his Remov
   });
 });
 
-test("change_appointment is his token's only; read_appointments finds one by its push's id", async () => {
+test("remove_or_restore_life_appointment is his token's only; read_life_calendar_appointment finds one by its push's id", async () => {
   agreed("2031-03-12 10:00", ["whatsapp|m1"]);
   await syncAppointments(NOW);
   const id = [...events.values()][0]?.props.lifeAppointment ?? "";
   const call = async (name: string, args: object, over = {}) =>
     (await rpc(await token(over), "tools/call", { arguments: args, name })).json
       .result;
-  const byAgent = await call("change_appointment", {
+  const byAgent = await call("remove_or_restore_life_appointment", {
     action: "remove",
     appointment: id,
   });
   expect(byAgent.isError).toBe(true);
   expect(lastOp(id)).toBe("created");
-  const read = await call("read_appointments", { pushId: pushIdOf(id) });
+  const read = await call("read_life_calendar_appointment", {
+    pushId: pushIdOf(id),
+  });
   expect(JSON.parse(read.content[0].text)).toMatchObject({
     appointment: id,
     link: "https://meet.example.com/kit-lou",
@@ -559,26 +561,35 @@ test("change_appointment is his token's only; read_appointments finds one by its
     ...JSON.parse(text),
     pushId: "0123456789abcdef",
   });
-  expectWire("read_appointments", steadyPush(read.content[0].text), true);
+  expectWire(
+    "read_life_calendar_appointment",
+    steadyPush(read.content[0].text),
+    true
+  );
   expect(
     (
-      await call("read_appointments", {
+      await call("read_life_calendar_appointment", {
         appointment: id,
         pushId: "0".repeat(16),
       })
     ).isError
   ).toBe(true);
   const mine = await call(
-    "change_appointment",
+    "remove_or_restore_life_appointment",
     { action: "remove", appointment: id },
     { agent: undefined }
   );
   expect(JSON.parse(mine.content[0].text)).toEqual({ result: "removed" });
-  expectWire("change_appointment_removed", mine.content[0].text);
-  // Removed from the push: its sheet opens as removed.
-  const removed = await call("read_appointments", { appointment: id });
   expectWire(
-    "read_appointments_removed",
+    "remove_or_restore_life_appointment_removed",
+    mine.content[0].text
+  );
+  // Removed from the push: its sheet opens as removed.
+  const removed = await call("read_life_calendar_appointment", {
+    appointment: id,
+  });
+  expectWire(
+    "read_life_calendar_appointment_removed",
     steadyPush(removed.content[0].text),
     true
   );

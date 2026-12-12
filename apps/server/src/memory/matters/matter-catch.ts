@@ -1,7 +1,7 @@
 import { clock, DAY } from "../../core/clock";
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
-import { isOnline } from "../../models/llm";
+import { isModelProviderReachable } from "../../models/llm";
 import type { Unit } from "../../records/unit";
 import { deletionsNow } from "../corrections/corrections";
 import type { Truth } from "../identity/read-truth";
@@ -148,7 +148,7 @@ export const matterOpsOf = (
   readOpen: () => readOpenMatters(deletionsNow(), file).filter(isOpenMatter),
   startCatchUp: async (line) => {
     try {
-      if (line.effect !== "catch" || !(await isOnline())) {
+      if (line.effect !== "catch" || !(await isModelProviderReachable())) {
         return;
       }
       const now = clock();

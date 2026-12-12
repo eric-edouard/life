@@ -1,4 +1,4 @@
-import { RequestForOwnerGroup } from "../../core/decision-group";
+import { RequestForOwnerGroup } from "../../core/request-for-owner-group";
 import type { InferredPerson } from "../../records/inferred-person";
 
 // Where a complaint about one of Life's cards points (`stageOf`): frozen into his complaint's ask when made, then
@@ -11,7 +11,7 @@ const STAGES: Record<RequestForOwnerGroup, string> = {
   "at organization": "organizations",
   "contacts card": "contacts",
   ending: "matter-observer",
-  // Written by code from a fixed list (`fix-decisions.ts`), no model.
+  // Written by code from a fixed list (`fix-owner-requests.ts`), no model.
   fix: "fixes",
   // Its prompt is the guess's own (`guessPromptOf`), never the episodes prompt now.
   "guessed person": "episodes",

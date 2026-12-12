@@ -96,7 +96,7 @@ const revOrEmpty = (spec: string) => {
 const key = [
   gitOut(tree, ["rev-parse", "HEAD:apps/ios"]),
   revOrEmpty("HEAD:assets/fonts"),
-  revOrEmpty("HEAD:apps/server/src/desk/t3/life-work-shipped.json"),
+  revOrEmpty("HEAD:apps/server/src/agent-service/t3/life-work-shipped.json"),
   phone,
   watchUdid,
   (await execOk(["xcodebuild", "-version"])).trim(),

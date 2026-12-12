@@ -38,7 +38,7 @@ private func decoded<V: Decodable>(_ type: V.Type, _ text: String) throws -> V {
     let inbox = try decoded(
         Inbox.self,
         withOptionRoles(
-            wireText("life/read_inbox.json"),
+            wireText("life/read_pending_owner_requests.json"),
             ["start": .start, "organization": .organization, "later": .later, "not-now": .putOff]))
     let agents = try decoded(RegisteredAgents.self, wireText("life/read_registered_agents.json")).agents
     #expect(agents.map(\.role) == [nil, nil])
@@ -55,7 +55,7 @@ private func decoded<V: Decodable>(_ type: V.Type, _ text: String) throws -> V {
         JSONSerialization.jsonObject(
             with: Data(
                 withOptionRoles(
-                    wireText("life/read_inbox.json"),
+                    wireText("life/read_pending_owner_requests.json"),
                     ["start": .start, "organization": .organization, "later": .later, "not-now": .putOff]
                 ).utf8)) as? [String: Any])
     var first = try #require((fields["decisions"] as? [[String: Any]])?.first)
@@ -72,7 +72,7 @@ private func decoded<V: Decodable>(_ type: V.Type, _ text: String) throws -> V {
         JSONSerialization.jsonObject(
             with: Data(
                 withOptionRoles(
-                    wireText("life/read_inbox.json"),
+                    wireText("life/read_pending_owner_requests.json"),
                     ["start": .start, "organization": .organization, "later": .later, "not-now": .putOff]
                 ).utf8)) as? [String: Any])
     var first = try #require((fields["decisions"] as? [[String: Any]])?.first)
@@ -92,7 +92,7 @@ private func decoded<V: Decodable>(_ type: V.Type, _ text: String) throws -> V {
     let inbox = try decoded(
         Inbox.self,
         withOptionRoles(
-            wireText("life/read_inbox.json"),
+            wireText("life/read_pending_owner_requests.json"),
             ["start": .start, "organization": .organization, "later": .later, "not-now": .putOff]))
     let card = try #require(inbox.decisions.first { $0.options.contains { $0.takes == .note } })
     let note = try #require(card.options.first { $0.takes == .note })
@@ -144,19 +144,19 @@ private func decoded<V: Decodable>(_ type: V.Type, _ text: String) throws -> V {
 }
 
 @Test func theActionsResultsDecode() throws {
-    let sent = try decoded(AnswerResult.self, wireText("life/answer_decision_sent.json"))
+    let sent = try decoded(AnswerResult.self, wireText("life/answer_request_for_owner_sent.json"))
     #expect(sent.send?.state == .sent)
     #expect(sent.send?.to == "Kit Moreau")
     #expect(sent.asker?.told == "on_its_next_poll")
-    let notSent = try decoded(AnswerResult.self, wireText("life/answer_decision_not_sent.json"))
+    let notSent = try decoded(AnswerResult.self, wireText("life/answer_request_for_owner_not_sent.json"))
     #expect(notSent.send?.state == .notSent)
     #expect(notSent.send?.canRetry == true)
-    let found = try decoded(AnswerResult.self, wireText("life/answer_decision_new_matter_started.json"))
+    let found = try decoded(AnswerResult.self, wireText("life/answer_request_for_owner_new_matter_started.json"))
     #expect(found.start?.state == .started)
     #expect(found.start?.stages?.count == 3)
     // "I've paid": Life's look, seen or not found yet, beside the answer.
     let looks: [(String, RequestForOwner.DoneSeen.State)] = [
-        ("answer_decision_done_seen", .seen), ("answer_decision_not_found", .notFound),
+        ("answer_request_for_owner_done_seen", .seen), ("answer_request_for_owner_not_found", .notFound),
     ]
     for (file, state) in looks {
         let text = try wireText("life/\(file).json")
@@ -224,14 +224,14 @@ private func everyKindOfCheck() throws -> [RequestForOwner] {
     try decoded(
         Inbox.self,
         withOptionRoles(
-            wireText("life/read_inbox.json"),
+            wireText("life/read_pending_owner_requests.json"),
             ["start": .start, "organization": .organization, "later": .later, "not-now": .putOff])
     ).decisions
         + decoded(Matter.self, withOptionRoles(wireText("life/read_matter_found.json"), ["start": .start])).decisions
         + decoded(Matter.self, wireText("life/read_matter.json")).decisions.filter { $0.group == .ending }
 }
 
-/// Every kind Life sends answers with its own options, as `answer_decision` takes them: one tap for an option that takes
+/// Every kind Life sends answers with its own options, as `answer_request_for_owner` takes them: one tap for an option that takes
 /// nothing more, the person or the name for one that names someone, his words for one that takes a note, and his own
 /// words only where an agent reads them (a decision). Read from the server's own inbox, never a hand-made one.
 @Test func everyKindOfCardAnswersAsLifeTakesIt() throws {
@@ -397,7 +397,7 @@ private func everyKindOfCheck() throws -> [RequestForOwner] {
     ).agents
     let inbox = try decoder.decode(
         Inbox.self,
-        from: edited("life/read_inbox.json") { json in
+        from: edited("life/read_pending_owner_requests.json") { json in
             var decisions = json["decisions"] as? [[String: Any]] ?? []
             let at = decisions.firstIndex { $0["group"] as? String == "agent question" } ?? 0
             decisions[at]["agent"] = "agt_over"
@@ -410,7 +410,7 @@ private func everyKindOfCheck() throws -> [RequestForOwner] {
         decoded(
             Inbox.self,
             withOptionRoles(
-                wireText("life/read_inbox.json"),
+                wireText("life/read_pending_owner_requests.json"),
                 ["start": .start, "organization": .organization, "later": .later, "not-now": .putOff])
         ).decisions.first { $0.group == .agentQuestion })
     #expect(unnamed.agent == nil && unnamed.askingRuntime(among: agents) == nil)
@@ -428,7 +428,7 @@ private func asks(
         JSONSerialization.jsonObject(
             with: Data(
                 withOptionRoles(
-                    wireText("life/read_inbox.json"),
+                    wireText("life/read_pending_owner_requests.json"),
                     ["start": .start, "organization": .organization, "later": .later, "not-now": .putOff]
                 ).utf8)) as? [String: Any])
     let first = try #require((wire["decisions"] as? [[String: Any]])?.first)
@@ -454,7 +454,7 @@ private func asks(
         try JSONSerialization.jsonObject(
             with: Data(
                 withOptionRoles(
-                    wireText("life/read_inbox.json"),
+                    wireText("life/read_pending_owner_requests.json"),
                     ["start": .start, "organization": .organization, "later": .later, "not-now": .putOff]
                 ).utf8)) as? [String: Any]
     var name = try #require((inbox?["decisions"] as? [[String: Any]])?.first { $0["group"] as? String == "name" })
@@ -470,7 +470,7 @@ private func asks(
     let decisions = try decoded(
         Inbox.self,
         withOptionRoles(
-            wireText("life/read_inbox.json"),
+            wireText("life/read_pending_owner_requests.json"),
             ["start": .start, "organization": .organization, "later": .later, "not-now": .putOff])
     ).decisions
     #expect(decisions.allSatisfy { ($0.misread != nil) == ($0.asker == "life") })
@@ -495,7 +495,7 @@ private func asks(
         JSONSerialization.jsonObject(
             with: Data(
                 withOptionRoles(
-                    wireText("life/read_inbox.json"),
+                    wireText("life/read_pending_owner_requests.json"),
                     ["start": .start, "organization": .organization, "later": .later, "not-now": .putOff]
                 ).utf8)) as? [String: Any])
     func card(context: Any) throws -> RequestForOwner {
@@ -540,7 +540,7 @@ private func asks(
         JSONSerialization.jsonObject(
             with: Data(
                 withOptionRoles(
-                    wireText("life/read_inbox.json"),
+                    wireText("life/read_pending_owner_requests.json"),
                     ["start": .start, "organization": .organization, "later": .later, "not-now": .putOff]
                 ).utf8)) as? [String: Any])
     let first = try #require((wire["decisions"] as? [[String: Any]])?.first)
@@ -572,7 +572,7 @@ private func asks(
         JSONSerialization.jsonObject(
             with: Data(
                 withOptionRoles(
-                    wireText("life/read_inbox.json"),
+                    wireText("life/read_pending_owner_requests.json"),
                     ["start": .start, "organization": .organization, "later": .later, "not-now": .putOff]
                 ).utf8)) as? [String: Any])
     let first = try #require((wire["decisions"] as? [[String: Any]])?.first)

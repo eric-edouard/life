@@ -4,12 +4,12 @@ import { DAY, iso } from "../../core/clock";
 import { digest } from "../../core/hash";
 import { readAppended } from "../../core/jsonl";
 import { isPromptFamily } from "../../models/prompt-parts";
-import type { AskedRead, ReadName } from "../../records/read-reply";
+import type { AskedRead, ReadName } from "../../records/model-analysis-result";
 import {
   ARRIVAL_CONFIRM_READ,
   LeftReply,
   ModelAnalysisResult,
-} from "../../records/read-reply";
+} from "../../records/model-analysis-result";
 import { checkedEntries } from "../runs/run";
 import { READ_REPLIES, readReplyPath } from "../store/memory-paths";
 import { ExchangeEntry } from "./moves";

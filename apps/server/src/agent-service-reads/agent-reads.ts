@@ -1,0 +1,281 @@
+import type { Database } from "bun:sqlite";
+import type { Matchable } from "../events/event-match";
+import { matcherOf } from "../events/event-match";
+import { CALL_ENDED, MESSAGE_RECEIVED } from "../events/events";
+import type { People } from "../memory/people/read-people";
+import type { AgentRow, TurnRow } from "./agent-service-read";
+import {
+  agentOf,
+  agentWaitOf,
+  DESK_RUN,
+  handedCountOf,
+  openAssignments,
+} from "./agent-service-read";
+
+// The desk store's reads behind an agent as read now (`host/agents/agents-now.ts`), the agents on a matter
+// (`host/agents/registered-agents.ts`), the action log's acts and his Undo of an answer. Raw rows only;
+// the shaping stays with their callers.
+
+/** The payloads of the newest `limit` messages and ended calls the desk queued for assignment `id`, newest first. */
+export const newestChatEventPayloadsOf = (
+  db: Database,
+  id: string,
+  limit: number
+) =>
+  db
+    .query<{ payload: string }, [string, number]>(
+      `select payload from event where assignment_id = ? and name in ('${MESSAGE_RECEIVED}', '${CALL_ENDED}') order by rowid desc limit ?`
+    )
+    .all(id, limit);
+
+/** The cards sent back to assignments `ids` (their `name` events' `payload.id`), each with the assignment that heard it (`event_by_assignment_name`). */
+export const sentBackCardIdsOf = (
+  db: Database,
+  ids: readonly string[],
+  name: string
+): { assignment: string; id: string }[] =>
+  ids.length === 0
+    ? []
+    : db
+        .query<{ assignment: string; id: string }, [string, string]>(
+          "select assignment_id as assignment, json_extract(payload, '$.id') as id from event where assignment_id in (select value from json_each(?1)) and name = ?2"
+        )
+        .all(JSON.stringify([...new Set(ids)]), name);
+
+/** How many of assignment `id`'s events were dropped since `since`. */
+export const droppedEventsSince = (db: Database, id: string, since: string) =>
+  db
+    .query<{ n: number }, [string, string]>(
+      "select count(*) as n from event where assignment_id = ? and dropped_at >= ?"
+    )
+    .get(id, since)?.n ?? 0;
+
+/** Whether `agentId` already has `eventId` queued on any open assignment (one wake per message, #2060). */
+export const agentHasEventId = (
+  db: Database,
+  agentId: string,
+  eventId: string
+) =>
+  db
+    .query<{ ok: number }, [string, string]>(
+      "select 1 as ok from event e join assignment s on s.id = e.assignment_id where s.agent_id = ? and s.closed_at is null and e.event_id = ? limit 1"
+    )
+    .get(agentId, eventId) !== null;
+
+/** How many of agent `id`'s last turns failed in a row (3 at most: `agentHealthOf`'s broken). */
+export const failedInARowOf = (db: Database, id: string) => {
+  const outcomes = db
+    .query<{ outcome: string | null }, [string]>(
+      `select outcome from turn where agent_id = ? and ended_at is not null and ${DESK_RUN} order by id desc limit 3`
+    )
+    .all(id);
+  const i = outcomes.findIndex((t) => t.outcome !== "failed");
+  return i === -1 ? outcomes.length : i;
+};
+
+/** When agent `id`'s oldest event not yet handed to a turn came, on any of its open assignments. */
+export const waitingSinceOf = (db: Database, id: string) =>
+  db
+    .query<{ at: string | null }, [string]>(
+      `select min(e.received_at) as at from event e join assignment s on s.id = e.assignment_id where s.agent_id = ? and s.closed_at is null and ${handedCountOf("e")} = 0 and e.consumed_at is null and e.dropped_at is null`
+    )
+    .get(id)?.at ?? null;
+
+/** When the last turn row of agent `id` on session `session` ended, a spend-only turn's too; none before one. */
+export const lastEndOnSession = (db: Database, id: string, session: string) =>
+  db
+    .query<{ at: string | null }, [string, string]>(
+      "select max(ended_at) as at from turn where agent_id = ? and session = ?"
+    )
+    .get(id, session)?.at ?? undefined;
+
+/** Agent `id`'s last turn, open or not. */
+export const latestTurnOfAgent = (db: Database, id: string) =>
+  db
+    .query<TurnRow, [string]>(
+      `select * from turn where agent_id = ? and ${DESK_RUN} order by id desc limit 1`
+    )
+    .get(id) ?? undefined;
+
+/** The newest `limit` stopped agents. */
+export const stoppedAgents = (db: Database, limit: number) =>
+  db
+    .query<AgentRow, [number]>(
+      "select * from agent where status = 'stopped' order by created_at desc limit ?"
+    )
+    .all(limit);
+
+/** The agents ended since `since`, newest first, `limit` at most. */
+export const agentsEndedSince = (db: Database, since: string, limit: number) =>
+  db
+    .query<AgentRow, [string, number]>(
+      "select * from agent where status = 'ended' and ended_at >= ? order by ended_at desc limit ?"
+    )
+    .all(since, limit);
+
+/** The agents ever on matter `matter` (`assignment.matter_id`; not those handed over), each with its assignment on it (`on_assignment`), active first, an open assignment first, newest assignment first. */
+export const agentRowsOnMatter = (db: Database, matter: string) =>
+  db
+    .query<AgentRow & { on_assignment: string }, [string]>(
+      "select s.id as on_assignment, a.* from assignment s join agent a on a.id = s.agent_id where a.status <> 'handed_over' and s.matter_id = ? order by a.status = 'active' desc, s.closed_at is null desc, s.opened_at desc, a.created_at desc"
+    )
+    .all(matter);
+
+/** The most recent active worker that already worked on `matter`, or undefined when none. */
+export const lastActiveWorkerOnMatter = (db: Database, matter: string) =>
+  agentRowsOnMatter(db, matter).find((a) => a.status === "active")?.id;
+
+/** The assignment an act's session was working on at its instant: its agent, and his words or its matter. */
+export interface ActTurn {
+  agent: string;
+  assignment: string;
+  matter: string | null;
+  name: string | null;
+  said: string | null;
+}
+
+/** For each act, the turn of its session that began last at or before its instant, as `ActTurn`; null when none. One batched join over `turn_by_session`. */
+export function actTurnsOf(
+  db: Database,
+  acts: readonly { at: string; session: string }[]
+): (ActTurn | null)[] {
+  if (acts.length === 0) {
+    return [];
+  }
+  const rows = db
+    .query<ActTurn & { idx: number }, [string]>(
+      `with input(idx, session, at) as (
+         select key, json_extract(value, '$.session'), json_extract(value, '$.at')
+         from json_each(?)
+       ),
+       matched as (
+         select i.idx, max(t.id) as turn_id
+         from input i
+         join turn t on t.session = i.session and t.started_at <= i.at and ${DESK_RUN}
+         group by i.idx
+       )
+       select m.idx, t.agent_id as agent, t.assignment_id as assignment, s.matter_id as matter, g.name, s.said
+       from matched m
+       join turn t on t.id = m.turn_id
+       join assignment s on s.id = t.assignment_id
+       join agent g on g.id = t.agent_id`
+    )
+    .all(JSON.stringify(acts.map(({ at, session }) => ({ at, session }))));
+  const out: (ActTurn | null)[] = Array.from(
+    { length: acts.length },
+    () => null
+  );
+  for (const { idx, ...turn } of rows) {
+    out[idx] = turn;
+  }
+  return out;
+}
+
+/** What the desk did with each of `asks` (`agent_change`), by ask id, in one query. */
+export function agentChangesOf(db: Database, asks: readonly string[]) {
+  const out = new Map<
+    string,
+    { agent_id: string | null; applied_at: string; error: string | null }
+  >();
+  if (asks.length === 0) {
+    return out;
+  }
+  const rows = db
+    .query<
+      {
+        agent_id: string | null;
+        applied_at: string;
+        ask: string;
+        error: string | null;
+      },
+      [string]
+    >(
+      "select ask, agent_id, applied_at, error from agent_change where ask in (select value from json_each(?))"
+    )
+    .all(JSON.stringify(asks));
+  for (const { ask, ...row } of rows) {
+    out.set(ask, row);
+  }
+  return out;
+}
+
+/** Whether the queued event `eventId` was handed to a turn: settled (only a turn it was handed to settles it), or handed to one still open. */
+export function isEventHandedToTurn(db: Database, eventId: string) {
+  const rows = db
+    .query<
+      {
+        assignment_id: string;
+        consumed_at: string | null;
+        dropped_at: string | null;
+        received_at: string;
+      },
+      [string]
+    >(
+      "select assignment_id, received_at, consumed_at, dropped_at from event where event_id = ?"
+    )
+    .all(eventId);
+  if (rows.length === 0) {
+    return false;
+  }
+  if (rows.some((r) => r.consumed_at !== null || r.dropped_at !== null)) {
+    return true;
+  }
+  const check = db.query<{ n: number }, [string, string]>(
+    "select 1 as n from turn_input i join turn t on t.id = i.turn_id where i.source = 'event' and i.ref = ? and t.assignment_id = ? limit 1"
+  );
+  return rows.some(
+    (r) => check.get(`${eventId}@${r.received_at}`, r.assignment_id) !== null
+  );
+}
+
+/**
+ * Whether an agent will wake for `probe`, a message arriving in a chat: an active agent's standing wait has a filter
+ * that matches it, through the one matcher (`matcherOf`). Life's quick suggestions skip such a chat: its agent drafts.
+ */
+export const isChatWatchedByAgent = (
+  db: Database,
+  probe: Matchable,
+  people?: People
+) =>
+  openAssignments(db).some((s) => {
+    const a = agentOf(db, s.agent_id);
+    return Boolean(
+      a && agentWaitOf(a, s)?.events.some((f) => matcherOf(f, people)?.(probe))
+    );
+  });
+
+/** The event ids from `eventIds` already recorded in `event`, using `event_by_event_id`. */
+export function seenEventIdsOf(db: Database, eventIds: readonly string[]) {
+  if (eventIds.length === 0) {
+    return new Set<string>();
+  }
+  return new Set(
+    db
+      .query<{ event_id: string }, [string]>(
+        "select event_id from event where event_id in (select value from json_each(?1))"
+      )
+      .all(JSON.stringify(eventIds))
+      .map((r) => r.event_id)
+  );
+}
+
+/** Whether `eventId` was already queued for any assignment of `assignmentId`'s agent, using `event_by_event_id`. */
+export const isEventHandedToAssignment = (
+  db: Database,
+  eventId: string,
+  assignmentId: string
+) =>
+  db
+    .query<{ n: number }, [string, string]>(
+      "select 1 as n from event e join assignment s on s.id = e.assignment_id where e.event_id = ?1 and s.agent_id = (select agent_id from assignment where id = ?2)"
+    )
+    .get(eventId, assignmentId) !== null;
+
+/** The agent wakes since `since`, each name and payload: the messages a registered agent's standing wait queued, and the matters' wakes. */
+export const agentWakesSince = (db: Database, since: string) =>
+  db
+    .query<{ name: string; payload: string }, [string, string]>(
+      // `MATTER_WOKE` (host/matters/matter-waits.ts, which the desk store may not import).
+      "select name, payload from event where name in (?, 'matter.woke') and received_at >= ?"
+    )
+    .all(MESSAGE_RECEIVED, since);

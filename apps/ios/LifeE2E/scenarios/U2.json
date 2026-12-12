@@ -6,12 +6,12 @@
   "steps": [
     {
       "reads": {
-        "read_thread": "e2e/opening.json"
+        "read_life_conversation": "e2e/opening.json"
       }
     },
     {
       "reads": {
-        "read_thread": "e2e/opening/draft_file.json"
+        "read_life_conversation": "e2e/opening/draft_file.json"
       }
     }
   ],

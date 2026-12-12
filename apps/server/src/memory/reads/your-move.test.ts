@@ -3,11 +3,13 @@ import { readFileSync } from "node:fs";
 import { clock, daysBefore } from "../../core/clock";
 import { writeWhole } from "../../core/files";
 import { holdOn, inputs, line } from "../../test-data/decisions-test-inputs";
-import { Need, needsShownOf, parseAmount } from "../asks/needs";
-import type { RequestInputs } from "../decisions/decision-context";
-import { requestsForOwnerOf, requestsOnMatterOf } from "../decisions/decisions";
-import type { RequestForOwner } from "../decisions/life-decisions";
 import { OWNER } from "../identity/read-truth";
+import type { RequestInputs } from "../owner-requests/owner-request-context";
+import {
+  requestsForOwnerOf,
+  requestsOnMatterOf,
+} from "../owner-requests/owner-request-model";
+import type { RequestForOwner } from "../owner-requests/requests-for-owner";
 import { ZONES } from "../store/memory-paths";
 import { noteZones } from "../time/note-zones";
 import { wall, zoneNow } from "../time/zone-store";
@@ -516,33 +518,6 @@ test("a card's due day and the inbox count use the new zone before the historica
   }
 });
 
-test("a place need takes only https links, and its line names it with its address", () => {
-  const place = { kind: "place", name: "Paint shop" };
-  expect(Need.safeParse({ ...place, boltUrl: "http://x.test" }).success).toBe(
-    false
-  );
-  expect(
-    needsShownOf([
-      Need.parse({
-        ...place,
-        address: "1 Main Rd",
-        boltUrl: "https://ride.example.com/r",
-      }),
-    ])[0]?.line
-  ).toBe("Paint shop, 1 Main Rd");
-});
-
-test("an app need takes an https link only, and its line names the app", () => {
-  expect(
-    Need.safeParse({ kind: "app", name: "Grab", url: "grab://x" }).success
-  ).toBe(false);
-  expect(
-    needsShownOf([
-      Need.parse({ kind: "app", name: "Grab", url: "https://g.example.com/a" }),
-    ])[0]?.line
-  ).toBe("In Grab");
-});
-
 test("your move takes its place among every ask by deadline, then importance, then the longest waiting, after every agent's ask; the badge counts it when it blocks", () => {
   setSystemTime(new Date("2026-11-28T05:00:00.000Z"));
   const card = (
@@ -732,18 +707,6 @@ test("a project's payment gets the project's pay-with app; a step with two amoun
     });
     expect(none?.needs).toEqual([]);
   }
-});
-
-test("an amount is read only when one is written with its currency", () => {
-  const read = (t: string) => parseAmount(t)?.value;
-  expect(read("Pay the glazier €132")).toBe(132);
-  expect(read("1 250,50 € due")).toBe(1250.5);
-  expect(read("1.250 THB")).toBe(1250);
-  expect(read("12.5 EUR")).toBe(12.5);
-  expect(parseAmount("$5")).toMatchObject({ currency: "USD", value: 5 });
-  expect(read("invoice 12, 88 EUR, paid 88 EUR")).toBe(88);
-  expect(read("40 EUR or 50 EUR")).toBeUndefined();
-  expect(read("100 PDF pages")).toBeUndefined();
 });
 
 test("your-move-quote-names-its-message (#2532): a step made from a message quotes its sender, channel and day, opening that message; a read line names its speaker too", () => {

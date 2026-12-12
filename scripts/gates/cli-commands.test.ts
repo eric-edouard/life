@@ -121,7 +121,7 @@ test("cli-exit-override: the production runner converts subcommand usage errors 
   ).resolves.toBe(2);
 });
 
-test("cli-no-hand-parsed-argv-in-host: host/ and desk-helper.ts never hand-parse process.argv or parseArgs", () => {
+test("cli-no-hand-parsed-argv-in-host: host/ and agent-service.ts never hand-parse process.argv or parseArgs", () => {
   const files: [string, string][] = [
     ...repoFiles(LIFE_CODE_DIR, ["apps/server/src/host"], [".ts"])
       .filter((f) => !f.endsWith(".test.ts"))
@@ -130,9 +130,9 @@ test("cli-no-hand-parsed-argv-in-host: host/ and desk-helper.ts never hand-parse
         readFileSync(join(LIFE_CODE_DIR, f), "utf8"),
       ]),
     [
-      "apps/server/src/desk/desk-helper.ts",
+      "apps/server/src/agent-service/agent-service.ts",
       readFileSync(
-        join(LIFE_CODE_DIR, "apps/server/src/desk/desk-helper.ts"),
+        join(LIFE_CODE_DIR, "apps/server/src/agent-service/agent-service.ts"),
         "utf8"
       ),
     ],

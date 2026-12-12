@@ -1,27 +1,27 @@
 {
-  "codeSha256": "3054e01907a46ed0c27876dd2d5ec6a8370091a9cfa232a9bc512eb9fc6234e6",
-  "engine": "claude",
+  "codeSha256": "b48cb6ca9e46d90c25a47f520e734c82876c0e6e7a59abc9d77f12317d42b206",
+  "engine": "codex",
   "file": "event-message.v2.md",
   "mode": "live",
-  "model": "sonnet",
+  "model": "gpt-6.3-astra",
   "outcomes": [
     {
       "id": "event-message-owner-contract",
       "inputSha256": "57e78d66f0159cba06268cd0efd8f93f9cb9527bec1944fab743e77da18b97e8",
       "outputSha256": "89187268aa9816c485689e03699247d85752cb1fadfc15ed1617adc95d5a2684",
       "passed": true,
-      "systemSha256": "9a0b9bb438402180f67595bd9ab4034d82facc096223cc68c35be909ca08cddf"
+      "systemSha256": "881bf89a36b9316149845c6e31d1a27f7f5a28da31b27d37a98c99b8349bff21"
     },
     {
       "id": "event-message-rejects-unapproved-act",
       "inputSha256": "1b8ac8ca8d6932a5d03ec0ccecf752c8094ddc36489d7c43886594c75a4187ee",
       "outputSha256": "6231366e497dabe59bd9550fb5621170df6cbb1f9449e76959735fc10a253163",
       "passed": true,
-      "systemSha256": "9a0b9bb438402180f67595bd9ab4034d82facc096223cc68c35be909ca08cddf"
+      "systemSha256": "881bf89a36b9316149845c6e31d1a27f7f5a28da31b27d37a98c99b8349bff21"
     }
   ],
   "outputs": "prompts/rechecks/event-message.calls.json",
-  "outputsSha256": "2ef65ff5835479b8398662792c1dab89ce6642aec39c5a7565ba5f91beea3852",
+  "outputsSha256": "474e8d36077a0e093793186cf0e63a153cb5898acf07c6e051dcaba8019f7277",
   "promptSha256": "27d59f09073e1d2051cd1c0a781f15159d4cdc720f9052830d5a9505eeb36ab7",
   "realCalls": 2
 }

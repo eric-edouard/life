@@ -1,6 +1,6 @@
 // CardNotification (new: the phone's notification is the system's, CardNotification in Kit only reads it): a card's
 // push as the lock screen shows it, its title, who asks and when, the draft whole or the question, then its answers:
-// the recommended one first, and Later. Props: the card as `read_inbox` sends it.
+// the recommended one first, and Later. Props: the card as `read_pending_owner_requests` sends it.
 import { uiCopy } from "../ui-copy.js";
 import { dayOf, esc, whoOf } from "../parts.js";
 

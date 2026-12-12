@@ -4,7 +4,7 @@ import { rm } from "node:fs/promises";
 import { clock } from "../../core/clock";
 import type { SourceEvent } from "../../records/source";
 import { periodWorld } from "../../test-data/period-world";
-import type { AgentQuestion } from "../decisions/agent-question-lines";
+import type { SubmittedRequestForOwner } from "../owner-requests/submitted-request-events";
 import { directChats } from "../people/closeness";
 import { readChangedPeriods } from "../units/changed-periods";
 import { prepareChangedPeriods } from "../units/period-writer";
@@ -86,7 +86,7 @@ test("a draft Life sent for him is his message but never a sample: the same word
         to: "Ana",
       },
       send: { eventId: "$e" },
-    } as unknown as AgentQuestion,
+    } as unknown as SubmittedRequestForOwner,
   ]);
   const { chat } = styleSampleOf(
     [

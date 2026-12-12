@@ -1,13 +1,13 @@
 import Foundation
 import Wire
 
-/// His mark on how Life did (`MARKS`, `memory/decisions/agent-question-lines.ts`).
+/// His mark on how Life did (`MARKS`, `memory/owner-requests/submitted-request-events.ts`).
 public enum RatingMark: String, UnknownTolerant, Encodable, Sendable {
     case bad, okay, good
     case unknown
 }
 
-/// His answer to one decision (`answer_decision`'s arguments).
+/// His answer to one decision (`answer_request_for_owner`'s arguments).
 public struct AnswerRequest: Codable, Sendable, Equatable {
     public var ref: String
     public var options: [String]
@@ -16,7 +16,7 @@ public struct AnswerRequest: Codable, Sendable, Equatable {
     public var note: String?
     public var person: String?
     public var name: String?
-    /// His Undo of an answer he gave (`answer_decision`'s `undo`): no options.
+    /// His Undo of an answer he gave (`answer_request_for_owner`'s `undo`): no options.
     public var undo: Bool?
     /// His mark on how Life did on an answered card ("How am I doing?"): one `rated` line, no options.
     public var rate: RatingMark?
@@ -27,7 +27,7 @@ public struct AnswerRequest: Codable, Sendable, Equatable {
     /// His "Change something…": what to change in the card's draft, its agent redoes it in place.
     public var revise: String?
 
-    /// His hand edit (`answer_decision`'s `edit`): every bubble he changed, by its index (a one-text draft's is 0).
+    /// His hand edit (`answer_request_for_owner`'s `edit`): every bubble he changed, by its index (a one-text draft's is 0).
     public struct Edit: Codable, Sendable, Equatable {
         public struct Bubble: Codable, Sendable, Equatable {
             public let i: Int

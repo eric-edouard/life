@@ -172,7 +172,7 @@ extension LifeStore {
         await answer(.later(ref, until: until), for: target, delivery: .queueIfOutOfReach)
     }
 
-    /// His Undo of an answer or a send (`answer_decision`'s `undo`): an attempt; the ask says how it went.
+    /// His Undo of an answer or a send (`answer_request_for_owner`'s `undo`): an attempt; the ask says how it went.
     func undo(_ ref: String, for target: PairedLife? = nil) async {
         await answer(.undoing(ref), for: target, delivery: .sendNow)
     }

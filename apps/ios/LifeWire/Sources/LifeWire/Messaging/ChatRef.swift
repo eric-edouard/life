@@ -63,7 +63,7 @@ public struct MessageRef: Hashable, Sendable, Codable, CustomStringConvertible {
     }
 }
 
-/// What a chat page shows: one chat, or one person's 1:1 chats merged (`read_chat_page`'s `chat` or `person`).
+/// What a chat page shows: one chat, or one person's 1:1 chats merged (`read_messaging_chat_page`'s `chat` or `person`).
 public enum ChatPageTarget: Hashable, Sendable {
     case chat(ChatRef)
     /// A `person:` ref.
@@ -81,7 +81,7 @@ public enum ChatPageTarget: Hashable, Sendable {
     }
 
     /// Where a message of `chat` opens around (a reply's quote, a search hit): nil, this page, when it is that chat;
-    /// else the chat's own page, since `read_chat_page` reads around one chat only and a merged page is several.
+    /// else the chat's own page, since `read_messaging_chat_page` reads around one chat only and a merged page is several.
     public func pageAround(in chat: ChatRef) -> ChatPageTarget? { self == .chat(chat) ? nil : .chat(chat) }
 
     /// Its one chat; nil for a person's merged chats.

@@ -9,8 +9,8 @@
         "change_setting": "design/read_settings.json",
         "read_instructions": "wire/life/read_instructions.json",
         "read_settings": "design/read_settings.json",
-        "read_thread": "wire/life/read_thread.json",
-        "record_instruction": "wire/life/read_instructions.json"
+        "read_life_conversation": "wire/life/read_life_conversation.json",
+        "apply_owner_instruction": "wire/life/read_instructions.json"
       }
     }
   ],

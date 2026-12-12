@@ -161,7 +161,7 @@ public struct SpendSection: Sendable, Equatable {
     public let lines: [SpendLine]
 }
 
-/// `read_spending`: his current month, billed and his plans' tokens apart.
+/// `read_model_spending`: his current month, billed and his plans' tokens apart.
 public struct ModelSpending: Decodable, Sendable, Equatable, ParsedRead, NamesParties {
     public struct Day: Decodable, Sendable, Equatable {
         /// `2026-11-01`, his local day.

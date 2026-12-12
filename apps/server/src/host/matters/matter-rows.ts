@@ -1,8 +1,8 @@
 import { readMailStyleNow } from "../../memory/communication-styles/record-style-wants";
-import { sentDraftsNow } from "../../memory/decisions/agent-questions";
-import { requestsOnMatterOf } from "../../memory/decisions/decisions";
-import type { RequestForOwner } from "../../memory/decisions/life-decisions";
 import { needsYouOf, openMatters } from "../../memory/matters/matter-list";
+import { requestsOnMatterOf } from "../../memory/owner-requests/owner-request-model";
+import type { RequestForOwner } from "../../memory/owner-requests/requests-for-owner";
+import { sentDraftsNow } from "../../memory/owner-requests/submitted-requests";
 import {
   HOW_ASKED,
   isInboxRequestForOwner,
@@ -14,7 +14,7 @@ import {
   answerVersionOf,
   checkWithEventZones,
   readOpenRequestsAndKey,
-} from "../cards/inbox";
+} from "../owner-requests/inbox";
 
 // A matter row as every reader gives it (`read_matters`, `read_matter`, the desk's count, a person's read): the row with
 // how many of its open checks are in his `now` part and whether it needs him, over his open checks read once (`readOpenRequests`).
@@ -97,7 +97,7 @@ async function readRowsAndChecksNow(
 
 /**
  * `read_people_and_organizations` and `bun life memory person`: the person read (`readPerson`) with the matter rows and
- * his open checks read now (the same list `read_inbox` reads). A mail address no paged person has carries the style a
+ * his open checks read now (the same list `read_pending_owner_requests` reads). A mail address no paged person has carries the style a
  * mail to it takes (`readMailStyleNow`): in its person's `now` when someone goes by it, else as the whole answer.
  */
 export async function readPeopleAndOrganizations(

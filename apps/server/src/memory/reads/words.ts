@@ -17,9 +17,9 @@ import {
 } from "../../sources/voice-server/voice-turns";
 import { readChatsStyleLines } from "../communication-styles/record-style-wants";
 import { deletionsNow } from "../corrections/corrections";
-import { sentDraftsNow } from "../decisions/agent-questions";
-import { chatTakesLinesOf } from "../decisions/draft-ask";
 import { OWNER } from "../identity/read-truth";
+import { chatTakesLinesOf } from "../owner-requests/draft-ask";
+import { sentDraftsNow } from "../owner-requests/submitted-requests";
 import type { People } from "../people/read-people";
 import { meant, nameRefusalOf, readPeople } from "../people/read-people";
 import { withGuessesShown } from "../people/voice-guesses";

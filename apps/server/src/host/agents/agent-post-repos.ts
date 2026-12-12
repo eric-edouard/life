@@ -3,7 +3,7 @@ import { setSettings, settings } from "../../core/settings";
 import type { OwnerChangeFrom } from "../../records/owner-change";
 import { recordOwnerChange } from "../settings/owner-changes";
 
-// The repos his agents may post to (`desk.agentPostRepos`), part of the send guard (`desk/runtimes/send-guard.ts`), so
+// The repos his agents may post to (`desk.agentPostRepos`), part of the send guard (`agent-service/runtimes/send-guard.ts`), so
 // never a setting of the gate: changed only here, from the terminal (`bun life send-guard repos`), never
 // by Ask Life or an agent (`OWNER_WRITES` refuses the command under the desk and in an agent's shell).
 

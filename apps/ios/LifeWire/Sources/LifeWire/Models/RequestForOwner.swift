@@ -1,7 +1,7 @@
 import Foundation
 import Wire
 
-/// What a decision is, for counting and for the card's look (`RequestForOwnerGroup`, `core/decision-group.ts`).
+/// What a decision is, for counting and for the card's look (`RequestForOwnerGroup`, `core/request-for-owner-group.ts`).
 public enum RequestForOwnerGroup: String, UnknownTolerant, Sendable {
     case ending, name, voice, fix
     case agentQuestion = "agent question"
@@ -23,10 +23,10 @@ public enum OpeningPart: String, UnknownTolerant, Encodable, Sendable {
     case unknown
 }
 
-/// The fields used to show and answer a request (`memory/decisions/life-decisions.ts`). Fixtures detect missing fields.
+/// The fields used to show and answer a request (`memory/owner-requests/requests-for-owner.ts`). Fixtures detect missing fields.
 public struct RequestForOwner: Decodable, Sendable, Equatable, Identifiable {
     public struct Option: Decodable, Sendable, Equatable {
-        /// What his answer must carry besides the option (`CheckOption.takes`, `memory/decisions/life-decisions.ts`).
+        /// What his answer must carry besides the option (`CheckOption.takes`, `memory/owner-requests/requests-for-owner.ts`).
         public enum Takes: String, UnknownTolerant, Sendable {
             case person, note
             case personOrName = "person or name"
@@ -130,7 +130,7 @@ public struct RequestForOwner: Decodable, Sendable, Equatable, Identifiable {
         public let name: String
         /// His mark on the matter: its pill carries a small flag.
         public let important: Bool?
-        /// Its icon's key (his pick, else Life's), sent by `read_thread`: the ask row's face when no one is behind it.
+        /// Its icon's key (his pick, else Life's), sent by `read_life_conversation`: the ask row's face when no one is behind it.
         public let icon: String?
     }
 
@@ -201,7 +201,7 @@ public struct RequestForOwner: Decodable, Sendable, Equatable, Identifiable {
         }
     }
 
-    /// A Contacts card as Life holds it (`contactsCard`, `memory/decisions/person-asks.ts`): never a network identity, a card has no chat.
+    /// A Contacts card as Life holds it (`contactsCard`, `memory/owner-requests/person-asks.ts`): never a network identity, a card has no chat.
     public struct ContactsCard: Decodable, Sendable, Equatable {
         public let name: String
         public let handles: [String]
@@ -220,7 +220,7 @@ public struct RequestForOwner: Decodable, Sendable, Equatable, Identifiable {
         public let handle: String?
         /// The name the network shows for the contact or chat.
         public let shownName: String?
-        /// The chat, as `read_chats` takes it.
+        /// The chat, as `read_chat_history` takes it.
         public let chat: String?
         public let newest: Newest?
         /// The network's own link that opens the chat (`wa.me` for WhatsApp); nil when it has none.
@@ -296,7 +296,7 @@ public struct RequestForOwner: Decodable, Sendable, Equatable, Identifiable {
     /// A plan card's one line on what its plan rests on: the source chip that opens `context`.
     public let gathered: Gathered?
 
-    /// One step of a plan (`PlanStep`, `memory/decisions/decision-request.ts`): who does it, its words, when (a muted second line),
+    /// One step of a plan (`PlanStep`, `memory/owner-requests/request-submission.ts`): who does it, its words, when (a muted second line),
     /// and where it happens: a source as a draft's `channel`, or `payment`, `place`, `file`.
     public struct PlanStep: Decodable, Sendable, Equatable {
         public enum By: String, UnknownTolerant, Sendable {
@@ -380,7 +380,7 @@ public struct RequestForOwner: Decodable, Sendable, Equatable, Identifiable {
         case unknown
     }
 
-    /// His "Change something…" being answered (`answer_decision` `revise`): his words and where it stands; nil when none.
+    /// His "Change something…" being answered (`answer_request_for_owner` `revise`): his words and where it stands; nil when none.
     public let revision: Revision?
     /// On the new card that answered his change: his words; nil on any other.
     public let revised: Revised?
@@ -418,7 +418,7 @@ public struct RequestForOwner: Decodable, Sendable, Equatable, Identifiable {
         return revised.map { DraftChange(words: $0.words, state: .changed) }
     }
 
-    /// Whether he can ask for this card's draft redone (`answer_decision` `revise`): an agent's card with a draft, not
+    /// Whether he can ask for this card's draft redone (`answer_request_for_owner` `revise`): an agent's card with a draft, not
     /// while it is being redone.
     public var canRevise: Bool { draft != nil && !isLifesOwn && revision?.state != .redoing }
     /// While its draft is redone, Send waits (Life refuses it too).
@@ -428,7 +428,7 @@ public struct RequestForOwner: Decodable, Sendable, Equatable, Identifiable {
     public let misread: Misread?
     /// His complaint about this card that the caretaker is at work on: it no longer blocks.
     public let beingFixed: BeingFixed?
-    /// The ask this card belongs to (`read_thread`'s `ask`), and the option Life suggests (its id).
+    /// The ask this card belongs to (`read_life_conversation`'s `ask`), and the option Life suggests (its id).
     public let ask: String?
     public let recommended: String?
     /// He may tick several options and send them together with Done (`multiSelect`); its plain no stays one tap.
@@ -441,7 +441,7 @@ public struct RequestForOwner: Decodable, Sendable, Equatable, Identifiable {
     /// What a card that replaces an earlier one on its subject says changed; a redraft says how he asked it.
     public let changed: [Change]?
 
-    /// What changed on a replacing card (`CHANGES`, `memory/decisions/decision-request.ts`): `edit:tap` and `edit:words` mark a redraft,
+    /// What changed on a replacing card (`CHANGES`, `memory/owner-requests/request-submission.ts`): `edit:tap` and `edit:words` mark a redraft,
     /// `edit:hand` his own text in the draft.
     public enum Change: String, UnknownTolerant, Sendable {
         case deadline, condition, option, message
@@ -451,12 +451,12 @@ public struct RequestForOwner: Decodable, Sendable, Equatable, Identifiable {
         case unknown
     }
 
-    /// What a card of Life's rests on (`causeOf`, `memory/decisions/complaint-decisions.ts`).
+    /// What a card of Life's rests on (`causeOf`, `memory/owner-requests/complaint-owner-requests.ts`).
     public struct Misread: Decodable, Sendable, Equatable {
         public let cause: String
     }
 
-    /// His complaint at work (`BeingFixed`, `memory/decisions/life-decisions.ts`): the caretaker's open card on it, its question
+    /// His complaint at work (`BeingFixed`, `memory/owner-requests/requests-for-owner.ts`): the caretaker's open card on it, its question
     /// (`line`) and its Markdown (`context`, with `life:` links); both nil when it has none, or holds more than one complaint.
     public struct BeingFixed: Decodable, Sendable, Equatable {
         public let ask: String
@@ -491,7 +491,7 @@ extension RequestForOwner {
         agent == nil && ["life", "owner"].contains { asker.caseInsensitiveCompare($0) == .orderedSame }
     }
 
-    /// Whether he can write its draft's words himself (`answer_decision` `edit`): any draft with words, its files and
+    /// Whether he can write its draft's words himself (`answer_request_for_owner` `edit`): any draft with words, its files and
     /// reply kept; never a reaction, which has none.
     public var canHandEdit: Bool { draft.map { !$0.bubbleWords.isEmpty && $0.reaction == nil } ?? false }
 
@@ -630,7 +630,7 @@ extension RequestForOwner {
     /// A name card with no one to suggest: its answer is "Create <name>", which opens the create sheet.
     public var createsByName: Bool { createsBySheet && likelyPeople.isEmpty && askedName != nil }
 
-    /// The option that says the name is an organization (`organization`, `memory/decisions/life-decisions.ts`), on a name card.
+    /// The option that says the name is an organization (`organization`, `memory/owner-requests/requests-for-owner.ts`), on a name card.
     public var organizationOption: Option? { group == .name ? options.first { $0.role == .organization } : nil }
     /// Whether his tap on `option` opens the create sheet set to an organization instead of answering: "Organization" on a
     /// card that creates by sheet, so its name and what it is are his to see first. It takes nothing more on the wire.

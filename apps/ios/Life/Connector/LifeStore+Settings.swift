@@ -1,7 +1,7 @@
 import LifeTransport
 import LifeWire
 
-// His taps on Settings: a setting through `change_setting`, an instruction through `record_instruction` or
+// His taps on Settings: a setting through `change_setting`, an instruction through `apply_owner_instruction` or
 // `delete_from_memory`, a Mac step, a paired app, a thread basic, his directory, his agents. Each read again after, so
 // the screen shows what Life holds; a failure is Life's reason in words.
 extension LifeStore {

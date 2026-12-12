@@ -13,7 +13,7 @@ private let cleo = ChatRef(source: "telegram", key: "4400000002")
 private let sentAt = Date(timeIntervalSince1970: 1_796_000_000)
 
 /// The fixture's page: Ben's sticker (3), his photo with words (2), his own "Dinner on friday?" (1), his voice note (0).
-private func fixturePage() throws -> ChatPage { try ChatPage.parsed(wireText("life/read_chat_page.json")) }
+private func fixturePage() throws -> ChatPage { try ChatPage.parsed(wireText("life/read_messaging_chat_page.json")) }
 
 private func message(_ n: Int) throws -> ChatMessage {
     try #require(try fixturePage().messages.first { $0.id.description.hasSuffix("/\(n)") })
@@ -39,7 +39,7 @@ private final class Box<T>: @unchecked Sendable {
 
 /// merged-page-acts-own-chat: capabilities and typed cards stay with the message's member chat.
 @Test func mergedPageActsOwnChat() throws {
-    let head = try ChatPage.parsed(wireText("life/read_chat_page_person.json")).chat
+    let head = try ChatPage.parsed(wireText("life/read_messaging_chat_page_person.json")).chat
     let mine = try message(1)
     let ownTakes = try #require(head.takes(in: mine.chat))
     #expect(ownTakes.reaction == .any && ownTakes.reply)
@@ -97,7 +97,7 @@ private final class Box<T>: @unchecked Sendable {
     #expect(card.chat == ben)
     #expect(card.draft.text == nil && card.draft.bubbles == nil && card.seenUpTo == nil)
     let askedCard = try JSONDecoder.wire.decode(
-        OwnerMessageSubmission.self, from: Data(wireText("life/request_decision_typed.json").utf8))
+        OwnerMessageSubmission.self, from: Data(wireText("life/submit_request_for_owner_typed.json").utf8))
     #expect(
         answered.value == [
             AnswerRequest(
@@ -215,7 +215,8 @@ private final class Box<T>: @unchecked Sendable {
     let life = FakeLife()
     // Ben's photo (2) stamped in the same second as his sticker (3), the newest.
     life.paged = { _ in
-        try wireText("life/read_chat_page.json").replacingOccurrences(of: "09:12:00.000Z", with: "09:13:00.400Z")
+        try wireText("life/read_messaging_chat_page.json").replacingOccurrences(
+            of: "09:12:00.000Z", with: "09:13:00.400Z")
     }
     // Ben's page never opened: only the list says WhatsApp is ok.
     let store = MessagingStore(api: life, generation: PairingGeneration()) { Date(timeIntervalSince1970: 0) }
@@ -247,7 +248,7 @@ private final class Box<T>: @unchecked Sendable {
 @Test @MainActor func nothingGoesToAChatWhoseNetworkIsDown() async throws {
     let life = FakeLife()
     life.paged = { _ in
-        try wireText("life/read_chat_page.json").replacingOccurrences(
+        try wireText("life/read_messaging_chat_page.json").replacingOccurrences(
             of: "\"state\": \"ok\"", with: "\"state\": \"down\"")
     }
     let store = await messaging(life)
@@ -280,7 +281,7 @@ private final class Box<T>: @unchecked Sendable {
     #expect(slot.isEmpty)
 }
 
-/// A voice note's timings come from `read_voice_note_words`; none out of reach.
+/// A voice note's timings come from `read_voice_note_transcript`; none out of reach.
 @Test @MainActor func aVoiceNotesWordsAreReadOnPlay() async throws {
     let life = FakeLife()
     let outOfReach = Box(false)

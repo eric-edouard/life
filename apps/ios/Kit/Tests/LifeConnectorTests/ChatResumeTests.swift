@@ -17,7 +17,7 @@ import Testing
             default: break
             }
         }
-        return try edited("read_chat_page") { $0["resume"] = "opaque:newest/+==" }
+        return try edited("read_messaging_chat_page") { $0["resume"] = "opaque:newest/+==" }
     }
     let store = messaging(life)
     let page = store.page(.chat(chat))

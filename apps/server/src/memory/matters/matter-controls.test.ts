@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, spyOn, test } from "bun:test";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { readLaterUntil } from "../decisions/card-later";
+import { readLaterUntil } from "../owner-requests/defer-owner-request";
 import { nextLookOfMatter } from "./matter-attention";
 import {
   endMatterSteps,

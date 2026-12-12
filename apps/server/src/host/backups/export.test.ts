@@ -265,7 +265,12 @@ test("an export whose state is its data folder is refused before anything is sta
   writeFileSync(join(root, ".env"), "TEST_SECRET=made-up\n");
   try {
     const run = Bun.spawnSync(
-      ["bun", join(import.meta.dir, "../../desk/life-entry.ts"), "export", out],
+      [
+        "bun",
+        join(import.meta.dir, "../../agent-service/life-entry.ts"),
+        "export",
+        out,
+      ],
       {
         env: {
           ...process.env,

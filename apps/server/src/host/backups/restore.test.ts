@@ -630,7 +630,11 @@ exit 0
     })
   );
   const nextBackup = Bun.spawnSync(
-    ["bun", join(import.meta.dir, "../../desk/life-entry.ts"), "backup"],
+    [
+      "bun",
+      join(import.meta.dir, "../../agent-service/life-entry.ts"),
+      "backup",
+    ],
     {
       env: {
         ...process.env,

@@ -22,10 +22,10 @@ Everything over the thread (pushed Asks/Matters/Profiles, Settings and a setting
 
 Sending in `AskField` while an Ask, Matter or Profile is open goes through `LifeThread.tell` (that matter's worker when
 it has one, else Ask Life with the item), then `door.closeOverlays()`. A draft's Edit and "Change something…" chips use the same field, the app's
-one text input (`ThreadRequests.draftEdit`: `answer_decision` `edit`, or `revise` under "What do you want to change?"). Its words and keys are `AskComposer` (`Life/Field/AskComposer.swift`); which
+one text input (`ThreadRequests.draftEdit`: `answer_request_for_owner` `edit`, or `revise` under "What do you want to change?"). Its words and keys are `AskComposer` (`Life/Field/AskComposer.swift`); which
 key shows and when the words take their own row are Kit's (`Composer`). Each attachment uploads to Life's `POST /files`
 the moment he picks it (`AskAttachment`: photos as JPEG 0.8, long edge at most 3072 px); the phone's copy
-(`LifeStore.keptFile`) goes once no entry of `read_thread` shows it.
+(`LifeStore.keptFile`) goes once no entry of `read_life_conversation` shows it.
 
 A pill answers by its option's id, never its words (`AnswerPills.Answer`). A failure shows Kit's line as is
 (`ActionFailure.line(sends:checking:)`); what an answer did reads from Kit's `AnswerOutcome`. Life's own checks answered stay
@@ -102,7 +102,7 @@ The design data (`fixtures/design/`, one JSON file per connector read, wire shap
   by Life's server tests alone, through `wire-fixture.ts` (`WRITE_WIRE=1` with the tests that import it;
   `scripts/gates/wire-fixtures.test.ts` fails on a file none writes); the E2E
   flows' hand-made reads are in `fixtures/e2e/` (`scripts/gates/e2e-asks.test.ts` checks their asks); a flow's chat reads are
-  always the server's (`read_chat_list*`, `read_chat_page*`), and the fake Life answers the held poll with no news after
+  always the server's (`read_chat_list*`, `read_messaging_chat_page*`), and the fake Life answers the held poll with no news after
   a short hold, never an error.
 - Every action on Life (an answer, a start, stop, resume, model, his edit of a matter) runs in `LifeActions` and shows
   as an `ActionState` in `LifeStore.runs` (Kit's `ActionRuns` over an `ActionBook`, one pairing's: a new pairing empties it, and a late event of
@@ -113,7 +113,7 @@ The design data (`fixtures/design/`, one JSON file per connector read, wire shap
   phone"); Kit decides each (`RequestForOwner.answer`, `RequestForOwner.contextLinkTitle`, `ContextMarkdown`, `RequestForOwner.shownNeedRows`,
   `RequestForOwner.payCode`, `RequestForOwner.bankApp`); the phone decides nothing Life decides (what is open, a goal's steps): a matter's edits and Mark
   as done go by its id. A card's push is rewritten with the card's words by the notification extension (`NotificationService/`, `OwnerRequestNotification`), which reads Life at the pairing's origin and no other and stamps the card with that origin (`OwnerRequestNotification.read`); a draft's card takes the send category, so Send shows on the Watch too (`OwnerRequestNotification.sendCategory`); expanded, it shows the draft as its chat strip (`DraftBlock`), the card's one-tap answers and Send (`NotificationContent/`), which the app answers in the background through `LifeStore.answer` (`IncidentNotifier`), on the card as the Life paired now has it (`LifeStore.notifiedCard`, `OwnerRequestNotification.card`: the kept card only under the pairing it was read from, else Life's read of its `pushId`), never the kept card as it is; every answer goes to the Life it was decided for (`PairedLife`, captured at the tap, a row's when its answer was sent): each try and retry at that origin with that Life's bearer (`MCPClient.call(at:)`), and none once another pairing began; a tapped push routes by `pushId` with the card the extension kept (`NotificationRoute.decision`) and opens that card at once, from the cached inbox or the kept card, while one whole read checks it (`PushedCard`, the pager's spinner); with neither, the card-shaped skeleton waits for Life's read of its `pushId`, beside the whole read; a push while
-  the app is in front reads the thread's asks again (`LifeStore.refreshItems`). The asks are one read, `read_thread` (`ThreadRead`, only its `ask` items; entries are `LifeThread`'s): Life gives each ask its state, the phone adds only `queued`, an answer taken while Life is out of reach (`QueuedAnswers`, kept in the read cache, sent in order with its own tap key once Life answers again, never Undo). Later is `answer_decision` with `options:["later"]` and, from its when-menu, `until` (`LaterChoice`), Undo `undo:true`; items and pictures blocks draw live rows from `Life/Items/`, a `life:` link is a profile turn (`Life/Profile/`), unfolds its ask, or unfolds in place. The heartbeat carries `focus` and `onCall`, beside `phone` (Focus asks one permission).
+  the app is in front reads the thread's asks again (`LifeStore.refreshItems`). The asks are one read, `read_life_conversation` (`ThreadRead`, only its `ask` items; entries are `LifeThread`'s): Life gives each ask its state, the phone adds only `queued`, an answer taken while Life is out of reach (`QueuedAnswers`, kept in the read cache, sent in order with its own tap key once Life answers again, never Undo). Later is `answer_request_for_owner` with `options:["later"]` and, from its when-menu, `until` (`LaterChoice`), Undo `undo:true`; items and pictures blocks draw live rows from `Life/Items/`, a `life:` link is a profile turn (`Life/Profile/`), unfolds its ask, or unfolds in place. The heartbeat carries `focus` and `onCall`, beside `phone` (Focus asks one permission).
 - A server enum decodes unknown values as `unknown` (`UnknownTolerant`, Kit's `Wire`) and belongs in a mirror list:
   voice's against its `openapi.json` in `ContractTests.swift` (`mirroredEnumsMatchTheSpec`, which also checks every
   path the client calls), Life's against `apps/voice-server/src` in `LifesEnumsTests.swift` (`lifesEnumsAreTheServers`).

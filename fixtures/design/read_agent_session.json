@@ -28,14 +28,14 @@
       "at": "2026-11-19T14:01:40.000Z",
       "kind": "tool",
       "text": "{\"question\":\"Sign the lease and send it back to Hélène?\"}",
-      "tool": "mcp__desk__request_decision"
+      "tool": "mcp__desk__submit_request_for_owner"
     },
     {
       "at": "2026-11-19T14:01:42.000Z",
       "isError": false,
       "kind": "result",
       "text": "Asked: dec_lease.",
-      "tool": "mcp__desk__request_decision"
+      "tool": "mcp__desk__submit_request_for_owner"
     },
     {
       "at": "2026-11-19T14:02:00.000Z",

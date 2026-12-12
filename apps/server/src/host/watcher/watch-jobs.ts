@@ -3,21 +3,24 @@ import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
 import { isOwnLife } from "../../core/platform";
 import { setSettings, settings } from "../../core/settings";
-import { recordSignIns } from "../../memory/decisions/fix-decisions";
+import { recordSignIns } from "../../memory/owner-requests/fix-owner-requests";
 import { writePersonPictures } from "../../memory/people/person-pictures";
 import { readSearchedTexts } from "../../memory/search/index-writer";
 import { embedderNow, embedNew } from "../../memory/search/vectors";
 import { processingSince } from "../../memory/store/memory-lock";
 import { readySources, SOURCES } from "../../memory/units/sources";
-import { isOnline } from "../../models/llm";
+import { isModelProviderReachable } from "../../models/llm";
 import { matrixService } from "../../sources/matrix/matrix-service";
 import { voiceServerMissing } from "../../sources/voice-server/voice-server-call";
-import { lookForAccessDone, lookForPaymentsDone } from "../cards/done-seen";
-import { sweepDraftFiles } from "../cards/draft-files";
 import { lookForMatterWaits } from "../matters/matter-waits";
 import { afterLinked } from "../messaging/bridges";
 import { syncAppointments } from "../outputs/appointments-calendar";
 import { lockReport, sendReport } from "../outputs/report";
+import {
+  lookForAccessDone,
+  lookForPaymentsDone,
+} from "../owner-requests/done-seen";
+import { sweepDraftFiles } from "../owner-requests/draft-files";
 import { rotateProcessLogs } from "../processes/process-logs";
 import { describePhotos } from "./describe-photos";
 import { supervisedJob } from "./job-status";
@@ -137,7 +140,7 @@ export async function mailStuckLock() {
   if (
     held &&
     clock().getTime() - held.getTime() > STUCK_MS &&
-    (await isOnline())
+    (await isModelProviderReachable())
   ) {
     await sendReport(
       `lock/${held.toISOString()}`,

@@ -227,7 +227,7 @@ export function intentLineOf(i: Intent) {
     title?: string;
   };
   const d = a.draft;
-  if (i.tool === "request_decision") {
+  if (i.tool === "submit_request_for_owner") {
     const card = `card "${a.title ?? ""}": ${a.question ?? ""}`;
     return d
       ? `${card}\n  - draft (${d.channel ?? "?"} to ${JSON.stringify(d.to)}):\n\n    > ${(d.text ?? "").replaceAll("\n", "\n    > ")}`

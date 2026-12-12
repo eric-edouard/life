@@ -10,13 +10,13 @@ import type {
 } from "../../sources/shared/contract";
 import { MEMORY } from "../store/memory-paths";
 
-// What he told Life in a chat with ChatGPT or Claude (`tell_life`, the connector): his words, verbatim, and the question
+// What he told Life in a chat with ChatGPT or Claude (`save_owner_words_to_memory`, the connector): his words, verbatim, and the question
 // he answered, if any. Append-only, one synchronous line each, outside the lock like a correction. Read back as the
 // source `told-life`: his lines marked (kept, never weighed), a question as the assistant's line, never his.
 
 export const TOLD_LIFE = join(MEMORY, "told-life.jsonl");
 
-/** `tell_life`'s arguments, the connector's and the main session's: his words, and the question he answered, if any. */
+/** `save_owner_words_to_memory`'s arguments, the connector's and the main session's: his words, and the question he answered, if any. */
 export const TellLife = z.object({
   asked: z.string().min(1).max(2000).optional(),
   said: z.string().min(1).max(8000),
@@ -95,7 +95,7 @@ export function readToldLife(since: Date, before?: Date): SourceEvent[] {
   });
 }
 
-// What he told Life in a chat with ChatGPT or Claude (`tell_life`): his words marked, a question as the assistant's.
+// What he told Life in a chat with ChatGPT or Claude (`save_owner_words_to_memory`): his words marked, a question as the assistant's.
 export const toldLifeSource: Descriptor = {
   defaultOn: true,
   holding: readToldLifeHolding,

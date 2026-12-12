@@ -1,9 +1,4 @@
 import type { Database } from "bun:sqlite";
-import type { AgentRole } from "../../core/agent-role";
-import { DAY, HOUR, MIN } from "../../core/clock";
-import { isOwnLife } from "../../core/platform";
-import { capabilitiesOf } from "../../core/runtimes";
-import { isDeskInHisClaudeApp } from "../../core/settings";
 import {
   agentRowsOnMatter,
   agentsEndedSince,
@@ -13,13 +8,13 @@ import {
   newestChatEventPayloadsOf,
   stoppedAgents,
   waitingSinceOf,
-} from "../../desk-reads/agent-reads";
+} from "../../agent-service-reads/agent-reads";
 import type {
   AgentRow,
   AssignmentRow,
   EventRow,
   TurnRow,
-} from "../../desk-reads/desk-read";
+} from "../../agent-service-reads/agent-service-read";
 import {
   activeAgents,
   agentWaitOf,
@@ -30,15 +25,20 @@ import {
   modelOf,
   queuedEvents,
   readNotes,
-} from "../../desk-reads/desk-read";
+} from "../../agent-service-reads/agent-service-read";
 import {
   isWaitingSwitch,
   latestMoveOf,
   movePhaseOf,
   runtimeBlocksOf,
   runtimeFallbackOf,
-} from "../../desk-reads/move-read";
-import { quietLineOf } from "../../desk-reads/thread-reads";
+} from "../../agent-service-reads/move-read";
+import { quietLineOf } from "../../agent-service-reads/thread-reads";
+import type { AgentRole } from "../../core/agent-role";
+import { DAY, HOUR, MIN } from "../../core/clock";
+import { isOwnLife } from "../../core/platform";
+import { capabilitiesOf } from "../../core/runtimes";
+import { isDeskInHisClaudeApp } from "../../core/settings";
 import {
   CONVERSATION_RECORDED,
   PAYMENT_BOOKED,
@@ -76,7 +76,7 @@ import {
 
 // A registered agent as read now (`AgentNow`), from the desk's store: what it works on, where it stands, what it waits
 // for, its last turn and what shows amber; for every reader of agents (the connector, the report, the status). Bounded
-// as `desk-read.ts`'s reads are.
+// as `agent-service-read.ts`'s reads are.
 
 const LATE_AFTER = 10 * MIN;
 const SILENT_AFTER = HOUR;

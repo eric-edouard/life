@@ -7,7 +7,6 @@ import { isUnderway } from "../../records/project";
 import type { LifeIconKey } from "../../wire/life-icons";
 import { communicationStylesOf } from "../communication-styles/communication-style-read";
 import { deletionsNow, readCorrections } from "../corrections/corrections";
-import { agentQuestionsNow } from "../decisions/agent-questions";
 import type { Party } from "../identity/party";
 import { nameKey } from "../identity/unit-names";
 import { iconNow, readIconPicks } from "../ledger/icon-picks";
@@ -19,6 +18,7 @@ import {
   modeOf,
   readInstructions,
 } from "../ledger/instructions";
+import { agentQuestionsNow } from "../owner-requests/submitted-requests";
 import {
   projectOf,
   projectStepRefsOf,

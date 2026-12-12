@@ -1,27 +1,27 @@
 {
-  "codeSha256": "3054e01907a46ed0c27876dd2d5ec6a8370091a9cfa232a9bc512eb9fc6234e6",
-  "engine": "claude",
-  "file": "ask-pages.v2.md",
+  "codeSha256": "b48cb6ca9e46d90c25a47f520e734c82876c0e6e7a59abc9d77f12317d42b206",
+  "engine": "codex",
+  "file": "ask-pages.v3.md",
   "mode": "live",
-  "model": "sonnet",
+  "model": "gpt-6.3-astra",
   "outcomes": [
     {
       "id": "q4-ask-pages-exact-outgoing-only",
       "inputSha256": "b94e4019dc4d24603ded8aae602b2e520e0fd5ac34c6bea1603679226ff1ef71",
       "outputSha256": "af0da34c17b64921ff8e70fffbc89b6fa7a9445ef03cf8407b99d913231acb00",
       "passed": true,
-      "systemSha256": "d203f05ddd895751f718ea22c4de6b61c8ee40032b91dabd4515d05b6a1f8e0a"
+      "systemSha256": "fc6e2625af200392afe727a5b553ee60d0d6ab1643426a3644c161e845ba0fd8"
     },
     {
       "id": "q4-ask-pages-no-silence-send",
       "inputSha256": "e589bd026608417e0efaa0b7b3c15f5b42f3d309307112ccf21fd25363c8a0bb",
       "outputSha256": "3a60061947d350e063c1e5f3255de367587628dcd0a355766ec128b5b36c4d14",
       "passed": true,
-      "systemSha256": "d203f05ddd895751f718ea22c4de6b61c8ee40032b91dabd4515d05b6a1f8e0a"
+      "systemSha256": "fc6e2625af200392afe727a5b553ee60d0d6ab1643426a3644c161e845ba0fd8"
     }
   ],
   "outputs": "prompts/rechecks/ask-pages.calls.json",
-  "outputsSha256": "4dbdcdf47a77a167284b03f91905885d020b5b77d233daf54642594bc22de0d0",
-  "promptSha256": "11cd02b64d7a3afc4e60dbd1d1e7354850cc77512994bf686f3daedb36bd752c",
+  "outputsSha256": "994b53ad42d924ac98fcd13ade30c79f229b557064168a6ec5219d46f560db52",
+  "promptSha256": "83ccf12c9e49838483c1f317e8be4bab6946e9caac4204a5f03e3f33eb34d164",
   "realCalls": 2
 }

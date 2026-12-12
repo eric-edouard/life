@@ -135,7 +135,7 @@ public struct Matter: Decodable, Sendable, Equatable {
     public let situation: [SituationPart]
     public let steps: [MatterStep]
     public let agents: [RegisteredAgent]
-    /// Every open check about it, of every kind (`checksOnMatterOf`, `memory/decisions/decisions.ts`).
+    /// Every open check about it, of every kind (`checksOnMatterOf`, `memory/owner-requests/owner-request-model.ts`).
     public let decisions: [RequestForOwner]
     /// What its agents' turns spent of his plans; nil when the desk can't be read.
     public let spending: TokenSpending?
@@ -229,7 +229,7 @@ public struct Matter: Decodable, Sendable, Equatable {
         public let until: Date?
     }
 
-    /// Its worker as the desk leases it (`MatterWorkLease`, `desk-reads/move-read.ts`); no `agent`: none holds it.
+    /// Its worker as the desk leases it (`MatterWorkLease`, `agent-service-reads/move-read.ts`); no `agent`: none holds it.
     public struct Work: Decodable, Sendable, Equatable {
         public enum Lease: String, UnknownTolerant, Sendable {
             case running, parked, idle

@@ -43,12 +43,12 @@ import {
 } from "../../memory/time/zone-store";
 import type { Window } from "../../memory/time/zone-time";
 import { enabledSources, keptStores } from "../../memory/units/sources";
-import { hasQuota, isOnline, quota } from "../../models/llm";
+import { hasQuota, isModelProviderReachable, quota } from "../../models/llm";
 import type { Quota } from "../../models/model-call";
 import type { LedgerEntry } from "../../records/ledger-entry";
 import { isListed } from "../../records/ledger-entry";
 import { checks } from "../../todo-list/backend";
-import { lastNeedsYouOf } from "../agents/desk-health";
+import { lastNeedsYouOf } from "../agents/agent-service-health";
 import { readAgentSection } from "../agents/registered-agents";
 import { backup, backupLine } from "../backups/backup";
 import { healBridges } from "../messaging/bridges";
@@ -203,8 +203,8 @@ async function runNightly(
     emit({ kind: "other-install", note: live?.note });
     return { failed: 0 };
   }
-  // Offline (`isOnline`): the tick runs nothing, so it spends no try and alerts nothing.
-  if (!(force || (await isOnline()))) {
+  // Offline (`isModelProviderReachable`): the tick runs nothing, so it spends no try and alerts nothing.
+  if (!(force || (await isModelProviderReachable()))) {
     log("offline");
     emit({ kind: "offline" });
     return { failed: 0 };
@@ -276,7 +276,7 @@ async function runNightly(
 
 /** A failure while offline is the network's, not the run's: it spends no try and mails nothing; the next online tick runs it again. */
 const isOfflineFailure = async (failure: unknown) =>
-  Boolean(failure) && !(await isOnline());
+  Boolean(failure) && !(await isModelProviderReachable());
 
 /**
  * What the model calls of the last 24 h spent, oldest first: a line per run, a processing run's steps each under it (every row,

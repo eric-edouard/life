@@ -10,7 +10,7 @@ import { clock } from "@life/server/src/core/clock";
 import { pathInside } from "@life/server/src/core/path-inside";
 import { OWNER_DATA_DIR, real } from "@life/server/src/core/paths";
 import { spendGuard } from "@life/server/src/host/outputs/spending";
-import { shownClipsOf } from "@life/server/src/memory/decisions/voice-decisions";
+import { shownClipsOf } from "@life/server/src/memory/owner-requests/voice-owner-requests";
 import { readConversationSummaryWork } from "@life/server/src/memory/people/conversation-summaries";
 import { readPeople } from "@life/server/src/memory/people/read-people";
 import {
@@ -33,7 +33,7 @@ import { transcripts } from "@life/server/src/memory/units/unit-words";
 import { turnRefOf } from "@life/server/src/memory/units/voice-units";
 import { llmFor } from "@life/server/src/models/llm";
 import { isPromptVersion } from "@life/server/src/models/prompt-parts";
-import type { ModelAnalysisResult } from "@life/server/src/records/read-reply";
+import type { ModelAnalysisResult } from "@life/server/src/records/model-analysis-result";
 import type { VoiceRow } from "@life/server/src/sources/voice-server/voice-server-speakers";
 import {
   isTurnNamed,

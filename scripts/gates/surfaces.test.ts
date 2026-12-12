@@ -53,9 +53,9 @@ const CORE_REASONS: Record<string, { layer: string; reason: string }> = {
       "Process bootstrap for core/paths and core/platform, host compiled-worker selection and the voice development build; it must run before path constants, below every caller.",
   },
   "apps/server/src/core/session-exchanges": {
-    layer: "desk",
+    layer: "agent-service",
     reason:
-      "The desk records agent exchanges; scripts/replay-log reads them back, and scripts may not import the desk.",
+      "The agent service records agent exchanges; scripts/replay-log reads them back, and scripts may not import the agent service.",
   },
   "apps/server/src/core/json": {
     layer: "sources",
@@ -151,7 +151,9 @@ test("gates-ii-ratchets: public surfaces see type imports, re-exports, aliases a
     directRuntimeLookupsOf(nodesOf("const r = runtimeFor(desk, a.runtime);"))
       .length
   ).toBe(0);
-  expect(layerOf(`${ROOT}desk/test-support/example.ts`)).toBeUndefined();
+  expect(
+    layerOf(`${ROOT}agent-service/test-support/example.ts`)
+  ).toBeUndefined();
   expect(layerOf("scripts/example.ts")).toBeUndefined();
 });
 
@@ -167,8 +169,8 @@ test("source internals, runtime details and Swift stores stay behind their publi
     // The helper composes the runtimes; the source registry composes the sources.
     if (
       file.startsWith(`${ROOT}desk/`) &&
-      !file.startsWith(`${ROOT}desk/runtimes/`) &&
-      file !== `${ROOT}desk/desk-helper.ts`
+      !file.startsWith(`${ROOT}agent-service/runtimes/`) &&
+      file !== `${ROOT}agent-service/agent-service.ts`
     ) {
       for (const name of runtimeNamesOf(nodes)) {
         add(`${file}:runtime:${name}`);
@@ -187,7 +189,7 @@ test("source internals, runtime details and Swift stores stay behind their publi
   expect(found).toEqual(CAPS);
   const directLookups = sources.flatMap(({ file, nodes }) =>
     file.startsWith(`${ROOT}desk/`) &&
-    file !== `${ROOT}desk/runtimes/runtime-fallback.ts` &&
+    file !== `${ROOT}agent-service/runtimes/runtime-fallback.ts` &&
     directRuntimeLookupsOf(nodes).length > 0
       ? [file]
       : []

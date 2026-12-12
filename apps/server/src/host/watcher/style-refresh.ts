@@ -24,15 +24,15 @@ import {
   STYLE_WANTS,
   WANT_KEPT,
 } from "../../memory/communication-styles/style-wants";
-import type { AgentQuestion } from "../../memory/decisions/agent-question-lines";
+import type { SubmittedRequestForOwner } from "../../memory/owner-requests/submitted-request-events";
 import {
   DECISIONS,
   Stored as RawSubmittedRequestEvent,
-} from "../../memory/decisions/agent-question-lines";
+} from "../../memory/owner-requests/submitted-request-events";
 import {
   agentQuestionsNow,
   sentDraftsNow,
-} from "../../memory/decisions/agent-questions";
+} from "../../memory/owner-requests/submitted-requests";
 import { chatRefOf } from "../../memory/refs/refs";
 import { isLocked, locked } from "../../memory/store/memory-lock";
 import type { MessagingReads } from "../../sources/shared/contract";
@@ -68,7 +68,10 @@ const TRIES = 3;
 
 /** What a pass reads and does, each injectable for tests. */
 export interface StyleRefreshDeps {
-  cards: () => readonly Pick<AgentQuestion, "draft" | "id" | "origin">[];
+  cards: () => readonly Pick<
+    SubmittedRequestForOwner,
+    "draft" | "id" | "origin"
+  >[];
   changesPath: string;
   decisionsPath: string;
   /** Runs `run` under the memory lock, or gives null without running while a run holds it. */

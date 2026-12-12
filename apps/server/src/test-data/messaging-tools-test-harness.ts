@@ -341,17 +341,17 @@ export const steadyTokens = (a: unknown) =>
   JSON.parse(JSON.stringify(a).replace(/cf_[\w-]+/g, "cf_token"));
 
 export const ARGS: Record<string, Record<string, unknown>> = {
-  change_chat_marks: {
+  change_local_chat_state: {
     chats: [{ chat: chatRefOf("whatsapp", BEN) }],
     pinned: 1,
   },
   read_chat_list: {},
-  read_chat_page: { chat: chatRefOf("whatsapp", BEN) },
+  read_messaging_chat_page: { chat: chatRefOf("whatsapp", BEN) },
   read_message_versions: { message: `msg:whatsapp|${id("2")}` },
   read_quick_suggestions: { chat: chatRefOf("whatsapp", BEN) },
-  read_voice_note_words: { message: `msg:whatsapp|${id("1")}` },
+  read_voice_note_transcript: { message: `msg:whatsapp|${id("1")}` },
   search_chat_messages: { q: "dinner" },
-  translate_text: {
+  adapt_message_to_chat_language: {
     chat: chatRefOf("whatsapp", BEN),
     into: "th",
     text: "I sent it",

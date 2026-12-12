@@ -1,4 +1,6 @@
 import { join } from "node:path";
+import { readAgentServiceStore } from "../../agent-service-reads/agent-service-read";
+import { turnsEndedIn } from "../../agent-service-reads/agent-service-turn-reads";
 import { readRun } from "../../apify/backend";
 import { clock, daysBefore } from "../../core/clock";
 import type { Engine } from "../../core/engine";
@@ -8,10 +10,8 @@ import { log, logDays, logEvents } from "../../core/log";
 import { errorOf } from "../../core/log-line";
 import { LIFE_STATE_DIR } from "../../core/paths";
 import { readMonthlyUsd, settings } from "../../core/settings";
-import { readDesk } from "../../desk-reads/desk-read";
-import { turnsEndedIn } from "../../desk-reads/desk-turn-reads";
-import { agentQuestionsNow } from "../../memory/decisions/agent-questions";
 import { decidingOf, instructionsFor } from "../../memory/ledger/instructions";
+import { agentQuestionsNow } from "../../memory/owner-requests/submitted-requests";
 import { assembleRuns } from "../../memory/runs/run-log";
 import { spareQuota } from "../../memory/runs/schedule";
 import type {
@@ -172,7 +172,11 @@ export async function readDaySpends(
   const chunks = await Promise.all(
     dayRanges(day, day).map(async ({ from = day, to }) => {
       const { lines, runs } = linesIn(logs, from, to);
-      const desk = readDesk((db) => turnsEndedIn(db, from, to), [], true);
+      const desk = readAgentServiceStore(
+        (db) => turnsEndedIn(db, from, to),
+        [],
+        true
+      );
       if (desk.state === "unreadable") {
         throw new Error(`desk: ${desk.why}`);
       }

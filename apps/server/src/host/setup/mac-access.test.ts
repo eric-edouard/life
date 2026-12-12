@@ -22,16 +22,16 @@ import {
 } from "../../events/events";
 import type { AccessStatuses } from "../../memory/asks/access";
 import { ACCESS_STATUSES, readAccessStatuses } from "../../memory/asks/access";
-import { submittedRequestOf } from "../../memory/decisions/agent-question-card";
-import { DECISIONS } from "../../memory/decisions/agent-question-lines";
-import { agentQuestionsNow } from "../../memory/decisions/agent-questions";
-import { requestDecision } from "../../memory/decisions/decision-ask";
-import type { InboxRequestForOwner } from "../../memory/decisions/decisions";
+import type { InboxRequestForOwner } from "../../memory/owner-requests/owner-request-model";
+import { requestDecision } from "../../memory/owner-requests/submit-owner-request";
+import { DECISIONS } from "../../memory/owner-requests/submitted-request-events";
+import { submittedRequestOf } from "../../memory/owner-requests/submitted-request-summary";
+import { agentQuestionsNow } from "../../memory/owner-requests/submitted-requests";
 import { expectWire } from "../../test-data/connector/wire-fixture";
-import { answerWithResult } from "../cards/answer-result";
-import { lookAtMac, lookForAccessDone } from "../cards/done-seen";
 import { runCommander } from "../commands/cli-output";
 import { buildImessageAutomationCommand } from "../commands/imessage-automation-command";
+import { answerWithResult } from "../owner-requests/answer-result";
+import { lookAtMac, lookForAccessDone } from "../owner-requests/done-seen";
 import {
   automationCheckAnswerOf,
   automationReadOf,
@@ -96,7 +96,7 @@ beforeEach(async () => {
   chmodSync(FAKE, 0o755);
   process.env.LIFE_EVENTKIT = FAKE;
   listed = spyOn(
-    await import("../../memory/decisions/decisions"),
+    await import("../../memory/owner-requests/owner-request-model"),
     "readRequestsForOwner"
   ).mockImplementation(async () =>
     agentQuestionsNow()

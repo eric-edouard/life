@@ -22,7 +22,7 @@ describe("nightly-qa 1", () => {
     ).toBe(false);
     expect(shouldRunDemo("abc123", ["apps/ios/Life/App.swift"])).toBe(true);
     expect(
-      shouldRunDemo("abc123", ["apps/server/src/desk/life-entry.ts"])
+      shouldRunDemo("abc123", ["apps/server/src/agent-service/life-entry.ts"])
     ).toBe(true);
     expect(
       shouldRunDemo("abc123", ["apps/server/src/host/http/server.ts"])

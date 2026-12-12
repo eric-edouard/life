@@ -1,6 +1,9 @@
 import type { Database } from "bun:sqlite";
 import { join } from "node:path";
-import { ModelAnalysisResult, SUMMARY_READ } from "../../records/read-reply";
+import {
+  ModelAnalysisResult,
+  SUMMARY_READ,
+} from "../../records/model-analysis-result";
 import type { HeldSummary } from "../people/conversation-summaries";
 import {
   currentSummaries,

@@ -522,7 +522,7 @@ private func wireEntry(
             == [["at": "1970-01-01T00:00:00Z", "key": "location", "value": "off"]])
 }
 
-/// A rating answer (`answer_decision`) carries `rate` with the mark's wire word and no option, for each of the app's three
+/// A rating answer (`answer_request_for_owner`) carries `rate` with the mark's wire word and no option, for each of the app's three
 /// marks (`RatingMark.of`: 👎 bad, 👍 okay, 🤩 good).
 @Test func aRatingAnswerEncodesItsMarkOnTheWire() throws {
     for (mark, word) in [(RatingMark.bad, "bad"), (.okay, "okay"), (.good, "good")] {

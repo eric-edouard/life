@@ -149,7 +149,7 @@ export interface Provider {
   /** Tokens one call can hold, the smallest of its models and routes (fallback included). */
   contextTokens: number;
   effort?: Record<Tier, string>;
-  /** Where its calls go first: `isOnline` asks it. */
+  /** Where its calls go first: `isModelProviderReachable` asks it. */
   host: string;
   /** Its terms as an integration (`wire/integration.ts`): what leaves the computer and what it takes. */
   integration: IntegrationTerms;

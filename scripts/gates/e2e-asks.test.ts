@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { Glob } from "bun";
 
 // The phone E2E's hand-made reads (`fixtures/e2e/`): every ask carries `isOpen`, agreeing with its `state`
-// as the server works it out (`itemStateOf`, `apps/server/src/host/cards/life-thread.ts`: open is `needs_you` or `later`).
+// as the server works it out (`itemStateOf`, `apps/server/src/host/owner-requests/life-thread.ts`: open is `needs_you` or `later`).
 const FIXTURES = join(import.meta.dir, "../../fixtures");
 const E2E = join(FIXTURES, "e2e");
 const SCENARIOS = join(import.meta.dir, "../../apps/ios/LifeE2E/scenarios");
@@ -111,14 +111,14 @@ test("e2e-matter-asks-in-thread (#2694): every ask a scenario's person or matter
     const scenario: { steps?: { reads?: Record<string, string> }[] } =
       JSON.parse(readFileSync(join(SCENARIOS, file), "utf8"));
     for (const { reads = {} } of scenario.steps ?? []) {
-      const inThread = threadAsksOf(reads.read_thread);
+      const inThread = threadAsksOf(reads.read_life_conversation);
       missing.push(
         ...Object.entries(reads).flatMap(([tool, path]) =>
           pageAsksOf(path, tool)
             .filter((ref) => !inThread.has(ref))
             .map(
               (ref) =>
-                `${file}: ${path} names ${ref}, not in ${reads.read_thread}`
+                `${file}: ${path} names ${ref}, not in ${reads.read_life_conversation}`
             )
         )
       );

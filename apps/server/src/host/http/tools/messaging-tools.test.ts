@@ -83,10 +83,10 @@ test("chat-list-offered-with-no-source: with no messaging source only read_chat_
   expectWire("read_chat_list_no_source", answer);
 });
 
-test("read_chat_page gives every file, link image and sticker as a sealed token naming its message and part, never a Mac path", async () => {
+test("read_messaging_chat_page gives every file, link image and sticker as a sealed token naming its message and part, never a Mac path", async () => {
   const page = await toolAnswerOf(
-    "read_chat_page",
-    ARGS.read_chat_page as never
+    "read_messaging_chat_page",
+    ARGS.read_messaging_chat_page as never
   );
   const text = JSON.stringify(page);
   expect(text).not.toContain("/made/up");
@@ -106,7 +106,7 @@ test("read_chat_page gives every file, link image and sticker as a sealed token 
   expect(
     parseChatFileToken(photo.files[0].token, "44".repeat(32))
   ).toBeUndefined();
-  expectWire("read_chat_page", steadyTokens(page));
+  expectWire("read_messaging_chat_page", steadyTokens(page));
   expectWire("read_chat_list", await toolAnswerOf("read_chat_list", {}));
 });
 
@@ -130,8 +130,8 @@ test("chat-file-part-after-deleted-sibling: a file's token names its stored file
   });
   set.deletions({ ...NO_DELETIONS, refs: new Set([`file:${id("4")}#1`]) });
   const page = await toolAnswerOf(
-    "read_chat_page",
-    ARGS.read_chat_page as never
+    "read_messaging_chat_page",
+    ARGS.read_messaging_chat_page as never
   );
   const shown = page.messages.find(
     (m: { id: string }) => m.id === `msg:whatsapp|${id("4")}`
@@ -169,7 +169,7 @@ test("read_message_versions gives an edited message's texts oldest first, none o
   ).toEqual({ versions: [] });
 });
 
-test("search_chat_messages never answers his hidden messages; change_chat_marks answers the marks now", async () => {
+test("search_chat_messages never answers his hidden messages; change_local_chat_state answers the marks now", async () => {
   indexChatsOnce(sources, NO_DELETIONS);
   const found = await toolAnswerOf("search_chat_messages", { q: "dinner" });
   expect(
@@ -180,11 +180,11 @@ test("search_chat_messages never answers his hidden messages; change_chat_marks 
     ref: chatRefOf("whatsapp", BEN),
   });
   expectWire("search_chat_messages", found);
-  const marks = await toolAnswerOf("change_chat_marks", {
+  const marks = await toolAnswerOf("change_local_chat_state", {
     chats: [{ chat: chatRefOf("whatsapp", BEN) }],
     hide: [`msg:whatsapp|${id("2")}`],
   });
-  expectWire("change_chat_marks", marks);
+  expectWire("change_local_chat_state", marks);
   const after = await toolAnswerOf("search_chat_messages", { q: "dinner" });
   expect(
     after.hits.map((h: { message: { id: string } }) => h.message.id)
@@ -267,7 +267,7 @@ test("the chat list's wire: merged rows (one per person, a group never merged), 
   ]);
   expect(merged.chats[0].merged).toHaveLength(2);
   expectWire("read_chat_list_merged", merged);
-  await toolAnswerOf("change_chat_marks", {
+  await toolAnswerOf("change_local_chat_state", {
     archived: true,
     chats: [{ chat: chatRefOf("whatsapp", GROUP) }],
     mutedUntil: MUTED,
@@ -284,33 +284,33 @@ test("a chat page's head carries its Life-only marks, whether or not a list row 
   setSystemTime(new Date("2026-12-09T12:00:00.000Z"));
   try {
     addOtherChats();
-    await toolAnswerOf("change_chat_marks", {
+    await toolAnswerOf("change_local_chat_state", {
       archived: true,
       chats: [{ chat: chatRefOf("whatsapp", BEN) }],
       mutedUntil: MUTED,
       pinned: 1,
     });
-    await toolAnswerOf("change_chat_marks", {
+    await toolAnswerOf("change_local_chat_state", {
       chats: [{ chat: chatRefOf("telegram", BEN_TG) }],
       markedUnread: true,
     });
-    await toolAnswerOf("change_chat_marks", {
+    await toolAnswerOf("change_local_chat_state", {
       chats: [{ chat: chatRefOf("whatsapp", BEN) }],
       notify: "quiet",
     });
-    await toolAnswerOf("change_chat_marks", {
+    await toolAnswerOf("change_local_chat_state", {
       notify: "off",
       person: "person:ben",
     });
     // A network's pick answers its scope's marks as they now stand: the phone's proof it was kept.
     expectWire(
-      "change_chat_marks_source",
-      await toolAnswerOf("change_chat_marks", {
+      "change_local_chat_state_source",
+      await toolAnswerOf("change_local_chat_state", {
         notify: "quiet",
         source: "whatsapp",
       })
     );
-    const chat = await toolAnswerOf("read_chat_page", {
+    const chat = await toolAnswerOf("read_messaging_chat_page", {
       chat: chatRefOf("whatsapp", BEN),
     });
     expect(chat.chat.marks).toEqual({
@@ -325,7 +325,7 @@ test("a chat page's head carries its Life-only marks, whether or not a list row 
       notify: "off",
       person: "person:ben",
     });
-    const person = await toolAnswerOf("read_chat_page", {
+    const person = await toolAnswerOf("read_messaging_chat_page", {
       person: "person:ben",
     });
     expect(person.chat.marks).toEqual({
@@ -346,7 +346,9 @@ test("a chat page's head carries its Life-only marks, whether or not a list row 
 
 test("the chat page's wire: a person's chats merged, and a page around one message with both cursors", async () => {
   addOtherChats();
-  const person = await toolAnswerOf("read_chat_page", { person: "person:ben" });
+  const person = await toolAnswerOf("read_messaging_chat_page", {
+    person: "person:ben",
+  });
   expect(
     person.chat.merged.map((m: { mine: string | null; ref: string }) => [
       m.ref,
@@ -374,7 +376,7 @@ test("the chat page's wire: a person's chats merged, and a page around one messa
       m.ref.startsWith("chat:telegram|")
     )?.takes
   ).toBeNull();
-  expectWire("read_chat_page_person", steadyTokens(person));
+  expectWire("read_messaging_chat_page_person", steadyTokens(person));
   for (const n of ["4", "5", "6"]) {
     wa.add(BEN, {
       at: `2026-12-09T09:1${n}:00.000Z`,
@@ -383,14 +385,14 @@ test("the chat page's wire: a person's chats merged, and a page around one messa
       text: `Message ${n}`,
     });
   }
-  const around = await toolAnswerOf("read_chat_page", {
+  const around = await toolAnswerOf("read_messaging_chat_page", {
     around: `msg:whatsapp|${id("3")}`,
     chat: chatRefOf("whatsapp", BEN),
     limit: 3,
   });
   expect(around.earlier).not.toBeNull();
   expect(around.later).not.toBeNull();
-  expectWire("read_chat_page_around", steadyTokens(around));
+  expectWire("read_messaging_chat_page_around", steadyTokens(around));
 });
 
 test("the chat page's wire holds every kind: files, stickers of each format, a call, deleted, edited, hidden, reactions, a reply, a voice note", async () => {
@@ -455,11 +457,11 @@ test("the chat page's wire holds every kind: files, stickers of each format, a c
     ],
     kind: "voice",
   });
-  await toolAnswerOf("change_chat_marks", {
+  await toolAnswerOf("change_local_chat_state", {
     chats: [{ chat: chatRefOf("whatsapp", BEN) }],
     hide: [`msg:whatsapp|${id("19")}`],
   });
-  const page = await toolAnswerOf("read_chat_page", {
+  const page = await toolAnswerOf("read_messaging_chat_page", {
     chat: chatRefOf("whatsapp", BEN),
   });
   const byId = (n: string) =>
@@ -476,7 +478,7 @@ test("the chat page's wire holds every kind: files, stickers of each format, a c
     senderName: "You",
   });
   expect(byId("19").hidden).toBe(true);
-  expectWire("read_chat_page_kinds", steadyTokens(page));
+  expectWire("read_messaging_chat_page_kinds", steadyTokens(page));
 });
 
 test("search's wire names the chats called like the words", async () => {
@@ -523,8 +525,8 @@ test("the chat page's wire: what a chat takes from its send path, and its open c
     } as unknown as (typeof cards)[number],
   ]);
   const page = await toolAnswerOf(
-    "read_chat_page",
-    ARGS.read_chat_page as never
+    "read_messaging_chat_page",
+    ARGS.read_messaging_chat_page as never
   );
   expect(page.chat.takes).toEqual(takes);
   expect(page.draft).toEqual({
@@ -543,7 +545,7 @@ test("the chat page's wire: what a chat takes from its send path, and its open c
     remainderOf: null,
     translations: null,
   });
-  expectWire("read_chat_page_draft", steadyTokens(page));
+  expectWire("read_messaging_chat_page_draft", steadyTokens(page));
 });
 
 test("multi-bubble-remainder-never-resends: the page's draft names a remainder card's original (`remainderOf`) and why its bubbles stopped (`notSent`), so a phone that lost the answer still draws its Not sent bubbles", async () => {
@@ -578,21 +580,21 @@ test("multi-bubble-remainder-never-resends: the page's draft names a remainder c
   deps.decisionsStamp = () => "d-remainder";
   try {
     const page = await toolAnswerOf(
-      "read_chat_page",
-      ARGS.read_chat_page as never
+      "read_messaging_chat_page",
+      ARGS.read_messaging_chat_page as never
     );
     expect(page.draft).toMatchObject({
       bubbles: ["On my way", "5 min"],
       decision: "dec_00000000000b",
       notSent: "Ben wrote since",
-      // A remainder card is in no `read_thread`: its answers come with it.
+      // A remainder card is in no `read_life_conversation`: its answers come with it.
       options: [
         { id: "send", label: "Send", outgoing: true },
         { id: "later", label: "Later", outgoing: null },
       ],
       remainderOf: "dec_00000000000a",
     });
-    expectWire("read_chat_page_remainder", page.draft);
+    expectWire("read_messaging_chat_page_remainder", page.draft);
   } finally {
     deps.cards = was.cards;
     deps.decisionsStamp = was.stamp;
@@ -612,7 +614,7 @@ test("chat-open-link-https-wire: a read page carries the exact HTTPS link and it
       name: "instagram",
     },
   ]);
-  const page = await toolAnswerOf("read_chat_page", {
+  const page = await toolAnswerOf("read_messaging_chat_page", {
     chat: chatRefOf("instagram", chat),
   });
   expect(page.chat.open).toEqual({
@@ -620,5 +622,5 @@ test("chat-open-link-https-wire: a read page carries the exact HTTPS link and it
     label: "Open in Instagram",
     url: "https://www.instagram.com/direct/t/123/",
   });
-  expectWire("read_chat_page_https_open", page);
+  expectWire("read_messaging_chat_page_https_open", page);
 });

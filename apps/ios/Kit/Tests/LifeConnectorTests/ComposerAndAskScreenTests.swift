@@ -94,7 +94,7 @@ private func ask(_ state: String, card: String = "{}", at: String? = nil, later:
     let now = Date(timeIntervalSince1970: 1_800_000_000)
     let decoder = JSONDecoder()
     decoder.dateDecodingStrategy = .iso8601
-    let inbox = try decoder.decode(Inbox.self, from: Data(wireText("life/read_inbox.json").utf8))
+    let inbox = try decoder.decode(Inbox.self, from: Data(wireText("life/read_pending_owner_requests.json").utf8))
     let step = RequestThreadItem(decision: try #require(inbox.decisions.first { $0.group == .yourMove }))
     let line = { (pick: String) in
         step.answered(AnswerRequest(ref: step.ref, options: [pick]), at: now.addingTimeInterval(-60))

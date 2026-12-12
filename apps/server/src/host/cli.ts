@@ -31,7 +31,6 @@ import { AskedChange, changeAskedTodoItem } from "./acts/change-todo-item";
 import { stage } from "./backups/export";
 import { importData } from "./backups/import-data";
 import { restore } from "./backups/restore";
-import { timings } from "./cards/asks";
 import { buildArchiveCommand } from "./commands/archive-command";
 import { buildBackupCommand } from "./commands/backup-command";
 import { buildBridgeCommand } from "./commands/bridge-command";
@@ -70,6 +69,7 @@ import { pair } from "./http/oauth";
 import { connect } from "./http/tailscale";
 import { askDesk } from "./http/tools/agent-tools";
 import { duration } from "./outputs/report";
+import { timings } from "./owner-requests/asks";
 import { hostPlatform } from "./platform/host-platform";
 import {
   pairLinkOf,
@@ -224,7 +224,7 @@ function buildPairCommand(slot: ExitSlot): Command {
   return addPairedAppsSubcommands(cmd, slot);
 }
 
-/** Command builders mounted onto the root `life` CLI from a higher layer (the desk: `desk/life-entry.ts`). */
+/** Command builders mounted onto the root `life` CLI from a higher layer (the desk: `agent-service/life-entry.ts`). */
 export type ExtraCommandBuilder = (slot: ExitSlot) => Command;
 
 /**
@@ -616,7 +616,7 @@ export async function runCli(
 }
 
 /**
- * Runs the `life` CLI: host's commands and `extra` from the layer above (the desk's, `desk/life-entry.ts`, the one
+ * Runs the `life` CLI: host's commands and `extra` from the layer above (the desk's, `agent-service/life-entry.ts`, the one
  * entry: host never imports the desk).
  */
 export async function main(

@@ -19,7 +19,7 @@
     "due": "2026-12-31",
     "gate": "test-only-exports",
     "issue": 3005,
-    "path": "apps/server/src/memory/decisions/card-acts.ts",
+    "path": "apps/server/src/memory/owner-requests/owner-request-actions.ts",
     "reason": "readCardActs is B-HOST's action-log reader (lands after B-CARDS); B-HOST removes this row when action-log.ts calls it"
   },
   {
@@ -40,21 +40,21 @@
     "due": "2026-12-24",
     "gate": "slow-tests",
     "issue": 3004,
-    "path": "apps/server/src/desk/runtimes/claude/claude-sdk-runtime.test.ts",
+    "path": "apps/server/src/agent-service/runtimes/claude/claude-sdk-runtime.test.ts",
     "reason": "6.3 s alone (W1-GATES M0, 10 Dec): its owning batch deletes or splits it, case re-homed (rule 13)"
   },
   {
     "due": "2026-12-24",
     "gate": "slow-tests",
     "issue": 3004,
-    "path": "apps/server/src/desk/main-session/start-stages.test.ts",
+    "path": "apps/server/src/agent-service/main-session/start-stages.test.ts",
     "reason": "5.8 s alone (W1-GATES M0, 10 Dec): its owning batch deletes or splits it, case re-homed (rule 13)"
   },
   {
     "due": "2026-12-24",
     "gate": "slow-tests",
     "issue": 3004,
-    "path": "apps/server/src/desk/runtimes/codex/codex-turn-watch.test.ts",
+    "path": "apps/server/src/agent-service/runtimes/codex/codex-turn-watch.test.ts",
     "reason": "5.3 s alone (W1-GATES M0, 10 Dec): its owning batch deletes or splits it, case re-homed (rule 13)"
   },
   {
@@ -69,9 +69,9 @@
     "due": "2026-12-31",
     "gate": "fallow-memory-zones",
     "issue": 3005,
-    "match": "\"../decisions/agent-questions\"",
+    "match": "\"../owner-requests/submitted-requests\"",
     "path": "apps/server/src/memory/matters/matter-list.ts",
-    "reason": "wrong-way import from memory/matters/ into memory/decisions/, memory/reads/ (zone memory-allow-matters); B-MATTERS retires it"
+    "reason": "wrong-way import from memory/matters/ into memory/owner-requests/, memory/reads/ (zone memory-allow-matters); B-MATTERS retires it"
   },
   {
     "due": "2026-12-31",
@@ -86,54 +86,54 @@
     "gate": "fallow-memory-zones",
     "issue": 3005,
     "match": "\"../reads/find-refs\"",
-    "path": "apps/server/src/memory/decisions/decision-ask.ts",
-    "reason": "wrong-way import from memory/decisions/ into memory/reads/ (zone memory-allow-decisions); B-CARDS retires it"
+    "path": "apps/server/src/memory/owner-requests/submit-owner-request.ts",
+    "reason": "wrong-way import from memory/owner-requests/ into memory/reads/ (zone memory-allow-owner-requests); B-CARDS retires it"
   },
   {
     "due": "2026-12-31",
     "gate": "fallow-memory-zones",
     "issue": 3005,
     "match": "\"../reads/your-move\"",
-    "path": "apps/server/src/memory/decisions/decision-context.ts",
-    "reason": "wrong-way import from memory/decisions/ into memory/reads/ (zone memory-allow-decisions); B-CARDS retires it"
+    "path": "apps/server/src/memory/owner-requests/owner-request-context.ts",
+    "reason": "wrong-way import from memory/owner-requests/ into memory/reads/ (zone memory-allow-owner-requests); B-CARDS retires it"
   },
   {
     "due": "2026-12-31",
     "gate": "fallow-memory-zones",
     "issue": 3005,
     "match": "\"../reads/your-move\"",
-    "path": "apps/server/src/memory/decisions/decision-poll-slices.ts",
-    "reason": "wrong-way import from memory/decisions/ into memory/reads/ (zone memory-allow-decisions); B-CARDS retires it"
+    "path": "apps/server/src/memory/owner-requests/owner-request-poll-slices.ts",
+    "reason": "wrong-way import from memory/owner-requests/ into memory/reads/ (zone memory-allow-owner-requests); B-CARDS retires it"
   },
   {
     "due": "2026-12-31",
     "gate": "fallow-memory-zones",
     "issue": 3005,
     "match": "\"../reads/find-refs\"",
-    "path": "apps/server/src/memory/decisions/decision-quotes.ts",
-    "reason": "wrong-way import from memory/decisions/ into memory/reads/ (zone memory-allow-decisions); B-CARDS retires it"
+    "path": "apps/server/src/memory/owner-requests/owner-request-quotes.ts",
+    "reason": "wrong-way import from memory/owner-requests/ into memory/reads/ (zone memory-allow-owner-requests); B-CARDS retires it"
   },
   {
     "due": "2026-12-31",
     "gate": "fallow-memory-zones",
     "issue": 3005,
     "match": "\"../reads/opening-part\"",
-    "path": "apps/server/src/memory/decisions/decisions.ts",
-    "reason": "wrong-way import from memory/decisions/ into memory/reads/ (zone memory-allow-decisions); B-CARDS retires it"
+    "path": "apps/server/src/memory/owner-requests/owner-request-model.ts",
+    "reason": "wrong-way import from memory/owner-requests/ into memory/reads/ (zone memory-allow-owner-requests); B-CARDS retires it"
   },
   {
     "due": "2026-12-31",
     "gate": "fallow-memory-zones",
     "issue": 3005,
     "match": "\"../reads/opening-part\"",
-    "path": "apps/server/src/memory/decisions/life-decisions.ts",
-    "reason": "wrong-way import from memory/decisions/ into memory/reads/ (zone memory-allow-decisions); B-CARDS retires it"
+    "path": "apps/server/src/memory/owner-requests/requests-for-owner.ts",
+    "reason": "wrong-way import from memory/owner-requests/ into memory/reads/ (zone memory-allow-owner-requests); B-CARDS retires it"
   },
   {
     "due": "2026-12-24",
     "gate": "slow-tests",
     "issue": 3004,
-    "path": "apps/server/src/desk/wakes/wait-contract.test.ts",
+    "path": "apps/server/src/agent-service/wakes/wait-contract.test.ts",
     "reason": "14.1 s alone (pre-existing desk test, 10 Dec): B-DESK deletes or splits it, case re-homed (rule 13)"
   },
   {
@@ -456,7 +456,7 @@
     "due": "2026-12-24",
     "gate": "slow-tests",
     "issue": 3004,
-    "path": "apps/server/src/desk/runtimes/pi/pi-runtime-talk.test.ts",
+    "path": "apps/server/src/agent-service/runtimes/pi/pi-runtime-talk.test.ts",
     "reason": "6.2 s alone: B-DESK splits/speeds it up, case re-homed (rule 13)"
   },
   {

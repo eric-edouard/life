@@ -19,7 +19,7 @@ import { execOk, untilAnswers } from "../../core/proc";
 import { SECRETS, writePrivate, writeSecret } from "../../core/secret";
 import { setSettings } from "../../core/settings";
 import type { SourceName } from "../../core/source-name";
-import { forgetSignIn } from "../../memory/decisions/fix-decisions";
+import { forgetSignIn } from "../../memory/owner-requests/fix-owner-requests";
 import { dayNow } from "../../memory/time/zone-store";
 import { matrixService } from "../../sources/matrix/matrix-service";
 import type { Network } from "../../sources/shared/networks";

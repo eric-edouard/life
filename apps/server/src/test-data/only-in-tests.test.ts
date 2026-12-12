@@ -11,7 +11,7 @@ test("fixture-outside-tests-refused: a live-writing fixture refuses to load outs
       "matrix-homeserver-fixture.ts",
       "store-fixtures.ts",
       "test-matters.ts",
-      "../desk/test-support/test-desk.ts",
+      "../agent-service/test-support/test-desk.ts",
     ]) {
       const run = Bun.spawnSync(
         [

@@ -74,7 +74,7 @@ export const CATALOG: Record<string, Entry> = {
   "answer-first": {
     frame: "brief",
     subgroup: "Briefs",
-    when: "The main session's brief opens with it how an answer to his ask begins, as its `answerFirst` fill (`readMainBrief`, `desk/main-session/main-session-prompt.ts`).",
+    when: "The main session's brief opens with it how an answer to his ask begins, as its `answerFirst` fill (`readMainBrief`, `agent-service/main-session/main-session-prompt.ts`).",
   },
   "ask-access-page": {
     frame: "brief",
@@ -97,7 +97,7 @@ export const CATALOG: Record<string, Entry> = {
     input:
       "One page for each heading: `draft`, `options`, `payment`, `plan`. Fills: the `recipientRule`, the `answerIcons`, the `lifeActIcons`.",
     subgroup: "Cards",
-    when: 'An agent opens a page of the ask contract with `fetch("ask/<name>")` (`readAskPage`, `memory/decisions/decision-pages.ts`).',
+    when: 'An agent opens a page of the ask contract with `fetch("ask/<name>")` (`readAskPage`, `memory/owner-requests/owner-request-pages.ts`).',
   },
   "ask-qr-page": {
     frame: "brief",
@@ -109,12 +109,12 @@ export const CATALOG: Record<string, Entry> = {
     input:
       "Parts on: `lifeWork` on his own Life with Life work threads, else `audit`. Fill: Life's developer contact (`developerContact`).",
     subgroup: "Briefs",
-    when: "The caretaker's brief, read fresh for each session (`caretakerBriefOf`, `desk/assignments/role-agents.ts`; `rulesOf`).",
+    when: "The caretaker's brief, read fresh for each session (`caretakerBriefOf`, `agent-service/assignments/role-agents.ts`; `rulesOf`).",
   },
   "caretaker-first-turn": {
     frame: "brief",
     subgroup: "Briefs",
-    when: "The caretaker's first turn on an assignment (`firstTurnOf`, `desk/assignments/first-turns.ts`).",
+    when: "The caretaker's first turn on an assignment (`firstTurnOf`, `agent-service/assignments/first-turns.ts`).",
   },
   "connector-instructions": {
     frame: "brief",
@@ -126,25 +126,25 @@ export const CATALOG: Record<string, Entry> = {
     input:
       "Fills: the self-check (`selfCheck`), the `changes`, the kinds of need (`needKinds`) and `doneSeenBy`.",
     subgroup: "Cards",
-    when: "Every tool that asks a card shows it: the connector's and the door's `request_decision`, and `fetch(\"ask/decision\")` (`DECISION_RULES`, `memory/decisions/decision-pages.ts`).",
+    when: "Every tool that asks a card shows it: the connector's and the door's `submit_request_for_owner`, and `fetch(\"ask/decision\")` (`DECISION_RULES`, `memory/owner-requests/owner-request-pages.ts`).",
   },
   "decision-self-check": {
     frame: "brief",
     subgroup: "Cards",
-    when: "First in the card's rules, and in the preview of a card an agent asks (`DECISION_SELF_CHECK`, `memory/decisions/decision-pages.ts`; `memory/decisions/decision-preview.ts`).",
+    when: "First in the card's rules, and in the preview of a card an agent asks (`DECISION_SELF_CHECK`, `memory/owner-requests/owner-request-pages.ts`; `memory/owner-requests/owner-request-preview.ts`).",
   },
   "desk-brief": {
     frame: "brief",
     input:
       "Parts on: own Life or a second one (`ownLife`, `otherLife`), its reads (`secondLifeReading`), repos it may post on (`agentPostRepos`), Apify (`apify`). Fills: its `id`, Life's voice (`lifeVoice`), the `recipientRule`, the `repos`, the `signature`. Before it, the agent's own brief.",
     subgroup: "Briefs",
-    when: "Every session of a registered agent, after its own brief (`contractOf`, `rulesOf`, `desk/assignments/agent-packet.ts`).",
+    when: "Every session of a registered agent, after its own brief (`contractOf`, `rulesOf`, `agent-service/assignments/agent-packet.ts`).",
   },
   "desk-gate": {
     input:
       "Input: the `card` (`title`, `question`, `draft`, `options`, `recommended`, `deadline`, `context`), the owner's `instructions`, `now`, its `state` and `waiting`.",
     subgroup: "Cards",
-    when: "On the desk's tick, for each card an agent left pending, before it reaches the owner (`gateDecisions`, `desk/desk-tick.ts`).",
+    when: "On the desk's tick, for each card an agent left pending, before it reaches the owner (`gateDecisions`, `agent-service/agent-service-cycle.ts`).",
   },
   "eval-judge": {
     input:
@@ -167,7 +167,7 @@ export const CATALOG: Record<string, Entry> = {
     input:
       "Parts on: who gave it (`desk` or `owner`) and his mode on the matter (`out`, `prepare`, `tell`).",
     subgroup: "Briefs",
-    when: "An assignment's first turn, in its packet (`firstTurnOf`, `desk/assignments/first-turns.ts`).",
+    when: "An assignment's first turn, in its packet (`firstTurnOf`, `agent-service/assignments/first-turns.ts`).",
   },
   "import-keep": {
     input:
@@ -184,30 +184,30 @@ export const CATALOG: Record<string, Entry> = {
     frame: "brief",
     input: "After it, the sender's brief.",
     subgroup: "Briefs",
-    when: "Each message Life sends one of his Life work threads in T3 (`handLifeWork`, `desk/t3/life-work.ts`).",
+    when: "Each message Life sends one of his Life work threads in T3 (`handLifeWork`, `agent-service/t3/life-work.ts`).",
   },
   "main-session": {
     frame: "brief",
     subgroup: "Briefs",
-    when: "The main session's rules (Ask Life), read at each open and dispatch (`readMainBrief`, `desk/assignments/agent-packet.ts`).",
+    when: "The main session's rules (Ask Life), read at each open and dispatch (`readMainBrief`, `agent-service/assignments/agent-packet.ts`).",
   },
   "main-session-carried": {
     frame: "brief",
     input:
       "Fill: his last exchanges before this session (`exchanges`), each as JSON with `answered`, `asked` and `files` when it had some.",
     subgroup: "Briefs",
-    when: "A fresh main session's first message, before his ask (`carriedOf`, `desk/main-session/main-session-fresh.ts`).",
+    when: "A fresh main session's first message, before his ask (`carriedOf`, `agent-service/main-session/main-session-fresh.ts`).",
   },
   "main-session-steer": {
     frame: "brief",
     input: "After it, his new message.",
     subgroup: "Briefs",
-    when: "His words that come while the main session's turn runs, steered into it (`steeredOf`, `desk/main-session/main-session-prompt.ts`).",
+    when: "His words that come while the main session's turn runs, steered into it (`steeredOf`, `agent-service/main-session/main-session-prompt.ts`).",
   },
   "matter-words": {
     frame: "brief",
     subgroup: "Briefs",
-    when: "His words in a matter's conversation while no agent works on the matter, after the line saying so (`tellMatter`; `desk/main-session/main-session-prompt.ts`).",
+    when: "His words in a matter's conversation while no agent works on the matter, after the line saying so (`tellMatter`; `agent-service/main-session/main-session-prompt.ts`).",
   },
   "memory-appointments": {
     input:
@@ -327,7 +327,7 @@ export const CATALOG: Record<string, Entry> = {
     input:
       "Input: the open `matters` and the new `rule` (`said`, `scope`, `text`).",
     subgroup: "Matters",
-    when: "When the owner records a rule (`record_instruction` or the terminal → `applyInstruction` → `applyRuleToOpenMatters`, `memory/ledger/apply-instruction.ts`); also `life memory rule-matches` on a copy.",
+    when: "When the owner records a rule (`apply_owner_instruction` or the terminal → `applyInstruction` → `applyRuleToOpenMatters`, `memory/ledger/apply-instruction.ts`); also `life memory rule-matches` on a copy.",
   },
   "memory-situation": {
     input:
@@ -357,14 +357,14 @@ export const CATALOG: Record<string, Entry> = {
     input:
       "Input: his text, the target language, the chat's communication style and its last 10 messages oldest first.",
     subgroup: "Replies",
-    when: "On his tap of Better wording in a chat's composer (`translate_text`, `host/messaging/translate-text.ts`).",
+    when: "On his tap of Better wording in a chat's composer (`adapt_message_to_chat_language`, `host/messaging/translate-text.ts`).",
   },
   "move-lines": {
     frame: "brief",
     input:
       "Parts on: one of `moved` (a matter moved to it, `movedLink` with its old session), `runtimeSwitched` or `backHome` (`lastSession` with its old session), `movedBrief` (a new holder's brief) or `workspaceFirst` (every move's last line). Fills: `from`, `runtime`, `link`, `name`.",
     subgroup: "Briefs",
-    when: "An agent's first turn after a move or a return from a fallback, and a new holder's brief (`movedLinesOf`, `desk/moves/moved-lines.ts`).",
+    when: "An agent's first turn after a move or a return from a fallback, and a new holder's brief (`movedLinesOf`, `agent-service/moves/moved-lines.ts`).",
   },
   "owner-rule": {
     frame: "brief",
@@ -381,29 +381,29 @@ export const CATALOG: Record<string, Entry> = {
   "setup-interview": {
     frame: "brief",
     subgroup: "Briefs",
-    when: "Added to his ask's message while his phone shows Life's setup question (`setupInterviewLineOf`, `desk/main-session/main-session-prompt.ts`).",
+    when: "Added to his ask's message while his phone shows Life's setup question (`setupInterviewLineOf`, `agent-service/main-session/main-session-prompt.ts`).",
   },
   "spending-stop": {
     frame: "brief",
     input:
       "Fills: what the work spent (`usd`), its `stop`, the `next` stop, the two option ids (`keepGoing`, `stopHere`).",
     subgroup: "Briefs",
-    when: "Inside a turn that reached its assignment's spending stop (`desk/decisions/spending-stop.ts`).",
+    when: "Inside a turn that reached its assignment's spending stop (`agent-service/owner-requests/spending-stop.ts`).",
   },
   "spending-stop-waiting": {
     frame: "brief",
     subgroup: "Briefs",
-    when: "Inside a turn whose assignment's spending stop card is still open (`spendingStopInTurn`, `desk/decisions/spending-stop.ts`): every call but the door's is refused with it.",
+    when: "Inside a turn whose assignment's spending stop card is still open (`spendingStopInTurn`, `agent-service/owner-requests/spending-stop.ts`): every call but the door's is refused with it.",
   },
   "t3-thread-opening": {
     frame: "brief",
     input: "After it, the agent's brief for the coding step.",
     subgroup: "Briefs",
-    when: "Each T3 thread Life opens for a coding step (`desk/t3/t3-thread.ts`).",
+    when: "Each T3 thread Life opens for a coding step (`agent-service/t3/t3-thread.ts`).",
   },
   "worker-brief": {
     frame: "brief",
     subgroup: "Briefs",
-    when: "When the desk registers a worker itself, for his words to an agent that ended while none stands (`readWorkerBrief`, `desk/assignments/role-agents.ts`).",
+    when: "When the desk registers a worker itself, for his words to an agent that ended while none stands (`readWorkerBrief`, `agent-service/assignments/role-agents.ts`).",
   },
 };

@@ -1,6 +1,6 @@
 // AskCard (DesignSystem/AskCard.swift): an ask unfolded, alone. Its header is the row's face, title and line,
 // larger (a draft's header is its chat's head instead); then why Life asks, what he needs in hand, the plan, and its
-// answers: the recommended one wide and cream, the rest and Later small under it. Props: the card as `read_inbox`
+// answers: the recommended one wide and cream, the rest and Later small under it. Props: the card as `read_pending_owner_requests`
 // sends it, plus `state`: `ask` (default), `answered`, `skipped` (folded back to its row) or `later`; or, for a page that
 // composes a card itself, its `mark`, `title`, `line`, `body`, `answers` and `attrs` (see `pageOf`).
 import { uiCopy } from "../ui-copy.js";

@@ -190,7 +190,7 @@ import Testing
     let (waitForeground, releaseForeground) = gate()
     let foregroundEntered = Mutex(false)
     let foregroundPass = Task {
-        await readFlights.runChecked("read_thread") {
+        await readFlights.runChecked("read_life_conversation") {
             foregroundEntered.withLock { $0 = true }
             await waitForeground()
             return .succeeded
@@ -206,7 +206,7 @@ import Testing
             pairing: { asks.pairing },
             hasAsk: { _ in false },
             refresh: {
-                await readFlights.runChecked("read_thread") { .unreachable }
+                await readFlights.runChecked("read_life_conversation") { .unreachable }
             },
             fetch: { _ in true }
         )
@@ -385,7 +385,7 @@ import Testing
     } else {
         Issue.record("Expected .unreadableCard for undecodable matching card, got \(undecodableCard)")
     }
-    // An unreadable open card in `read_thread` still preserves `openPushId` so notification cleanup does not remove
+    // An unreadable open card in `read_life_conversation` still preserves `openPushId` so notification cleanup does not remove
     // its delivered notification from Notification Center, and notification resolution reports unreadable rather than
     // "Already handled" even when the targeted lookup failed.
     let unreadableThread = try ThreadRead.parsed(
@@ -553,7 +553,7 @@ import Testing
     }
     #expect(releasedMatters.withLock { $0 } == ["m_edit:true", "m_edit:false"])
 
-    // A card retained in `read_thread` as closed (`isOpen: false`) also cancels an active draft edit, hands its
+    // A card retained in `read_life_conversation` as closed (`isOpen: false`) also cancels an active draft edit, hands its
     // matter back to Life, and clears the composer target (`openedAsk(for:) == nil`) while preserving the closed row
     // in `ask(ref)` for Undo.
     let closedAsks = ThreadRequests(cache: nil)

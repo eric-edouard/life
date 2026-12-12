@@ -35,6 +35,6 @@ import Testing
     let voice = ServerClient(
         server: { testURL("https://\(host)/voice") }, session: session, token: { "t" }, macLink: { voiceMac })
     _ = try await voice.send(voice.request("switches"))
-    _ = try await life.call("read_inbox")
+    _ = try await life.call("read_pending_owner_requests")
     #expect(seen.withLock { $0 } == [voiceMac, lifeMac, lifeMac])
 }

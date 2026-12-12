@@ -41,6 +41,37 @@ class ToolNaming(unittest.TestCase):
             match = re.search(r'finish|read_\w+', text)
             self.assertEqual(script["disposition"](path, text, match), action)
 
+    def test_retirement(self):
+        reader, area, verb = (next(old for old, target in pairs.items() if target == name)
+                              for name in ("read_life_conversation", "read_area_page_by_area_or_project", "finish_assignment"))
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / (reader + "_fixture.json")
+            path.write_text(f'{reader}_draft mcp__a__{reader}__suffix {pairs[area]}\n'
+                            f'call("{verb}") stream.{verb}() Tool {verb} not found\n'
+                            f'askLifeRefOf(desk, turn, "{reader}", {{}}); call("{reader}")\n')
+            result = script["retirement"](pairs, [str(path)], set())
+            self.assertEqual([(line, name) for _, line, _, name in result["unresolved"]],
+                             [(0, reader), (1, reader), (1, reader), (2, verb), (2, verb), (3, reader)])
+            self.assertIn("persistent identity", result["changedEvidence"])
+            self.assertEqual(len(result["classified"]["unrelated verb"]), 1)
+            self.assertEqual(len(script["retirement"](pairs, [str(path)], {str(path)})["unresolved"]), 1)
+
+    def test_registration_count(self):
+        from unittest.mock import patch
+        root = "apps/server/src/agent-service/registered-agent-tools/"
+        names = list(pairs.values())
+        source = "".join(f'  name: "{name}",\n' for name in names[:-1] + [names[0]])
+        with patch.object(Path, "is_file", return_value=True), patch.object(Path, "read_bytes", return_value=source.encode()):
+            counts = script["scan"](pairs, [root + "work-tools.ts"])[3]
+        self.assertEqual(set(names) - counts.keys(), {names[-1]})
+        self.assertEqual([name for name, count in counts.items() if count > 1], [names[0]])
+
+    def test_evidence_cannot_expand(self):
+        sig = script["signature"]
+        row = ("docs/plans/a.md", next(iter(pairs)))
+        self.assertNotEqual(sig([row]), sig([row, row]))
+        self.assertNotEqual(sig([row]), sig([(row[0], "call " + row[1])]))
+
 
 if __name__ == "__main__":
     unittest.main()

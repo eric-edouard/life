@@ -13,7 +13,7 @@ class LifeWireTest {
     private fun fixture(name: String) = File("../../../fixtures/wire/life/$name").readText()
 
     @Test fun readsEveryThreadFixture() {
-        val names = File("../../../fixtures/wire/life").list()!!.filter { it.startsWith("read_thread") }
+        val names = File("../../../fixtures/wire/life").list()!!.filter { it.startsWith("read_life_conversation") }
         assertTrue(names.size >= 8)
         for (name in names) {
             val page = LifeAPI.parseThread(fixture(name))
@@ -23,12 +23,12 @@ class LifeWireTest {
     }
 
     @Test fun readsAnEntry() {
-        val entry = LifeAPI.parseThread(fixture("read_thread.json")).items.single() as ThreadItem.Entry
+        val entry = LifeAPI.parseThread(fixture("read_life_conversation.json")).items.single() as ThreadItem.Entry
         assertEquals(ThreadItem.Entry(2, "2026-11-18T10:00:00.000Z", "When is the dentist?", "An answer.", null), entry)
     }
 
     @Test fun readsADraftCard() {
-        val ask = LifeAPI.parseThread(fixture("read_thread_draft.json")).items.single() as ThreadItem.OwnerRequest
+        val ask = LifeAPI.parseThread(fixture("read_life_conversation_draft.json")).items.single() as ThreadItem.OwnerRequest
         assertTrue(ask.isAnswerable)
         val card = ask.card!!
         assertEquals("Ask Kit", card.title)
@@ -41,7 +41,7 @@ class LifeWireTest {
     }
 
     @Test fun anAskLaterOrOutdatedIsNotAnswerable() {
-        for (name in listOf("read_thread_later.json", "read_thread_outdated.json", "read_thread_answered.json")) {
+        for (name in listOf("read_life_conversation_later.json", "read_life_conversation_outdated.json", "read_life_conversation_answered.json")) {
             val ask = LifeAPI.parseThread(fixture(name)).items.single() as ThreadItem.OwnerRequest
             assertTrue(name, !ask.isAnswerable)
         }
@@ -53,18 +53,18 @@ class LifeWireTest {
     }
 
     @Test fun readsEveryAnswer() {
-        val names = File("../../../fixtures/wire/life").list()!!.filter { it.startsWith("answer_decision") }
+        val names = File("../../../fixtures/wire/life").list()!!.filter { it.startsWith("answer_request_for_owner") }
         assertTrue(names.isNotEmpty())
         for (name in names) assertTrue(name, LifeAPI.json.decodeFromString<AnswerResult>(fixture(name)).ref.isNotEmpty())
-        assertNull(LifeAPI.json.decodeFromString<AnswerResult>(fixture("answer_decision_sent.json")).failure)
+        assertNull(LifeAPI.json.decodeFromString<AnswerResult>(fixture("answer_request_for_owner_sent.json")).failure)
         assertEquals(
             "not sent: someone wrote in Kit Moreau since this card was asked",
-            LifeAPI.json.decodeFromString<AnswerResult>(fixture("answer_decision_not_sent.json")).failure,
+            LifeAPI.json.decodeFromString<AnswerResult>(fixture("answer_request_for_owner_not_sent.json")).failure,
         )
     }
 
     @Test fun readsTheAskLines() {
-        val lines = Json.parseToJsonElement(fixture("ask_main_session.json")).jsonArray.map { MainSessionLine.parse(it.toString()) }
+        val lines = Json.parseToJsonElement(fixture("ask_life.json")).jsonArray.map { MainSessionLine.parse(it.toString()) }
         assertEquals(MainSessionLine.Status("queued"), lines[0])
         assertEquals(MainSessionLine.Thinking, lines[1])
         assertEquals(MainSessionLine.Step("Opening", "the matter"), lines[2])
@@ -79,7 +79,7 @@ class LifeWireTest {
         assertEquals(AskResult.Error("Desk is off"), AskResult.parse("""{"kind":"error","what":"Desk is off","code":"desk_off"}"""))
     }
 
-    /** The card of `read_thread_draft.json` with its draft's fields replaced by `fields`. */
+    /** The card of `read_life_conversation_draft.json` with its draft's fields replaced by `fields`. */
     private fun cardWith(fields: String): RequestForOwner {
         val base = """"channel":"whatsapp","to":"Kit Moreau","chat":"155@s.whatsapp.net""""
         return LifeAPI.json.decodeFromString(

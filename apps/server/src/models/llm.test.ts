@@ -548,8 +548,8 @@ test("only Life's providers, the desk's runtimes and voice start the model CLIs"
           STARTS_MODEL.some((p) => p.test(texts[i] ?? "")))
     )
   ).toEqual([
-    "apps/server/src/desk/runtimes/claude/claude-sdk-runtime.ts",
-    "apps/server/src/desk/runtimes/pi/pi-runtime.ts",
+    "apps/server/src/agent-service/runtimes/claude/claude-sdk-runtime.ts",
+    "apps/server/src/agent-service/runtimes/pi/pi-runtime.ts",
     "apps/server/src/host/messaging/sign-in.ts",
     "apps/server/src/host/processes/voice.ts",
     "apps/server/src/models/providers/claude.ts",

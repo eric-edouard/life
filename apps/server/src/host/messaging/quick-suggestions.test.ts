@@ -24,9 +24,9 @@ import {
   messageRefOf,
   NO_DELETIONS,
 } from "../../memory/corrections/deletions";
-import type { AgentQuestion } from "../../memory/decisions/agent-question-lines";
-import { DECISIONS_VERSION } from "../../memory/decisions/agent-question-lines";
-import { chatKeyOf } from "../../memory/decisions/draft-contest";
+import { chatKeyOf } from "../../memory/owner-requests/draft-contest";
+import type { SubmittedRequestForOwner } from "../../memory/owner-requests/submitted-request-events";
+import { DECISIONS_VERSION } from "../../memory/owner-requests/submitted-request-events";
 import { expectWire } from "../../test-data/connector/wire-fixture";
 import { chatMessage, fakeMessaging } from "../../test-data/messaging-fake";
 import type {
@@ -81,14 +81,14 @@ const chatWith = (more: Partial<SuggestionChat> = {}): SuggestionChat => ({
   ...more,
 });
 
-const card = (more: Partial<AgentQuestion>) =>
+const card = (more: Partial<SubmittedRequestForOwner>) =>
   ({
     at: ago(5 * MIN),
     draft: { channel: "whatsapp", chat: CHAT },
     id: "q_1",
     state: "open",
     ...more,
-  }) as AgentQuestion;
+  }) as SubmittedRequestForOwner;
 
 const blockedAt = (at: string) => ({
   at,
@@ -98,8 +98,11 @@ const blockedAt = (at: string) => ({
 });
 
 test("suggestions-only-when-needed: the pre-check holds before any model call", () => {
-  const need = (c: SuggestionChat, cards: AgentQuestion[] = [], now = NOW) =>
-    suggestionNeedOf(c, cards, KEY, now);
+  const need = (
+    c: SuggestionChat,
+    cards: SubmittedRequestForOwner[] = [],
+    now = NOW
+  ) => suggestionNeedOf(c, cards, KEY, now);
   const group = (text: string) =>
     chatWith({
       isGroup: true,
@@ -146,11 +149,14 @@ test("suggestions-only-when-needed: the pre-check holds before any model call", 
 });
 
 describe("answered-without-send-holds-nothing", () => {
-  const options: AgentQuestion["options"] = [
+  const options: SubmittedRequestForOwner["options"] = [
     { id: "send", label: "Send", outgoing: true },
     { id: "dont", label: "Don't send" },
   ];
-  const answered = (picked: string[], note?: string): AgentQuestion =>
+  const answered = (
+    picked: string[],
+    note?: string
+  ): SubmittedRequestForOwner =>
     card({
       answer: {
         at: ago(MIN),
@@ -164,7 +170,7 @@ describe("answered-without-send-holds-nothing", () => {
       options,
       state: "answered",
     });
-  const need = (d: AgentQuestion): string | undefined =>
+  const need = (d: SubmittedRequestForOwner): string | undefined =>
     suggestionNeedOf(chatWith(), [d], KEY, NOW);
 
   it("only a card whose send is running holds the chat; one he answered without sending never does", () => {
@@ -359,7 +365,7 @@ test("suggestions-only-when-needed: an arrival waits past any agent's wake, once
 });
 
 test("fresh-draft-after-block: his typed card's block suggests at once, an agent's after its redraft time", async () => {
-  const cards: AgentQuestion[] = [
+  const cards: SubmittedRequestForOwner[] = [
     // A block already written at start is history.
     card({ id: "q_0", notSent: blockedAt(ago(DAY)) as never }),
   ];
@@ -688,7 +694,7 @@ test("chat-read-applies-deletions (suggestions, translate): a deleted newest mes
   expect(JSON.stringify(translated)).not.toContain("Joe");
 });
 
-test("drafts-always-styled: suggestions and translate_text read the chat's stored style, and wait while it is made", async () => {
+test("drafts-always-styled: suggestions and adapt_message_to_chat_language read the chat's stored style, and wait while it is made", async () => {
   const ref = readCanonicalChatRef(REF);
   const lines = [WARM];
   await Bun.write(

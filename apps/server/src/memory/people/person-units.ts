@@ -12,7 +12,7 @@ import { lifeChat, oneToOnePersonOf, UNKNOWN } from "../units/units";
 import type { People } from "./read-people";
 
 // A person's units, as the index files them: the one way a reader finds what someone said, wrote or was heard in (the
-// network identity, a person's `latest`, `read_chats` with `who`). One query of the index, never a scan of a source.
+// network identity, a person's `latest`, `read_chat_history` with `who`). One query of the index, never a scan of a source.
 
 /** A unit as the index lists it: what picks the units to read before any unit file is. */
 export interface IndexedUnit {
@@ -73,7 +73,7 @@ const isWithOnly = (
 /**
  * `readPersonUnits`' units read from their files (by the days the index gave), each with whether it is with `refs`
  * alone: the index's people say so and its key is no group's. The one test of "their 1:1 chat-day or thread" for
- * `latest`, reach and `read_chats` with `who`; a mail's senders no one knows the index leaves out, so `latest` checks
+ * `latest`, reach and `read_chat_history` with `who`; a mail's senders no one knows the index leaves out, so `latest` checks
  * a thread's senders too.
  */
 export function readPersonUnitFiles(
@@ -136,7 +136,7 @@ export const chatHeldOf = (list: readonly SourceEvent[]) => {
  * (`oneToOnePersonOf`, never a mail's subject: a thread a stranger wrote in is not theirs, nor a room they and a stranger
  * wrote in); on a day only he wrote, it is theirs by
  * `onlyHisWithOf`. `latest` checks the index by it (which leaves out a mail's senders no one knows), today's
- * `read_chats` with `who` applies it before cutting to the range asked.
+ * `read_chat_history` with `who` applies it before cutting to the range asked.
  */
 export function isWithThemAlone(
   o: ChatHeld & { senders: readonly string[] },
@@ -201,7 +201,7 @@ const REBUILDING =
 
 /**
  * The newest `TITLED` chats of `sources` (those readable now), less Life's own and, when given, all but `chat`, whose
- * newest title holds `title` as a whole word run (`holdsName`), each as its source and key: the fallback of `read_chats`
+ * newest title holds `title` as a whole word run (`holdsName`), each as its source and key: the fallback of `read_chat_history`
  * with a `who` no unit of anyone holds. One query of the index, a chat once however many days or names it has, two
  * rooms of one title two chats; all those filters come before the cap. An index from before `units.chat` throws `REBUILDING`.
  */

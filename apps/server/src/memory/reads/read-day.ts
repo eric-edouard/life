@@ -3,8 +3,11 @@ import { isPromptFamily, readOwnerName } from "../../models/prompt-parts";
 import type { Episode } from "../../records/episode";
 import type { LedgerEntry } from "../../records/ledger-entry";
 import { entryLine, isListed } from "../../records/ledger-entry";
-import type { DayRecord, ModelAnalysisResult } from "../../records/read-reply";
-import { DAY_RECORD_READ } from "../../records/read-reply";
+import type {
+  DayRecord,
+  ModelAnalysisResult,
+} from "../../records/model-analysis-result";
+import { DAY_RECORD_READ } from "../../records/model-analysis-result";
 import { KEEP_AT, SEARCHABLE_AT } from "../../records/unit";
 import { voiceServerMissing } from "../../sources/voice-server/voice-server-call";
 import { deletionsNow, readCorrections } from "../corrections/corrections";

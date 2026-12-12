@@ -21,7 +21,7 @@ import { isOwnerWriteOf } from "../../cli";
 import { runCommander } from "../../commands/cli-output";
 import { buildInstructionsCommand } from "../../commands/instructions-command";
 
-// His instructions through the connector (`read_instructions`, `record_instruction`) and the terminal
+// His instructions through the connector (`read_instructions`, `apply_owner_instruction`) and the terminal
 // (`bun life instructions`). Made-up people and words; scopes no open matter falls under, so no model is asked.
 
 afterEach(() => {
@@ -66,7 +66,7 @@ async function cli(...args: string[]) {
 }
 
 test("his tap records a line through the connector, an agent's token is refused, and the read groups and labels it", async () => {
-  const tapped = await call(await his(), "record_instruction", {
+  const tapped = await call(await his(), "apply_owner_instruction", {
     effect: "interrupt",
     said: "Test Ana: interrupt me",
     scope: "person:test-ana",
@@ -74,13 +74,13 @@ test("his tap records a line through the connector, an agent's token is refused,
     via: "tap",
   });
   expect(tapped.isError).toBe(false);
-  const refused = await call(await token(), "record_instruction", {
+  const refused = await call(await token(), "apply_owner_instruction", {
     said: "x",
     scope: "all",
     text: "x",
   });
   expect(refused.isError).toBe(true);
-  await call(await his(), "record_instruction", {
+  await call(await his(), "apply_owner_instruction", {
     effect: "quiet",
     said: "Keep quiet this week",
     scope: "all",
@@ -125,7 +125,7 @@ test("the read lists his two defaults on Everything; a pick replaces the line, t
     ["mode", null, ["Handle it"]],
     ["loudness", null, ["Normal"]],
   ]);
-  await call(await his(), "record_instruction", {
+  await call(await his(), "apply_owner_instruction", {
     effect: "quiet",
     said: "Keep quiet",
     scope: "all",
@@ -349,14 +349,14 @@ test("the terminal's owner writes are refused under the desk, its reads are not"
 });
 
 test("instruction-until-now: until 'now' stamps Life's clock, stores an ISO instant, skips rule matching, and ends the instruction immediately", async () => {
-  const added = await call(await his(), "record_instruction", {
+  const added = await call(await his(), "apply_owner_instruction", {
     effect: "quiet",
     said: "Keep quiet",
     scope: "all",
     text: "Keep quiet",
     via: "tap",
   });
-  expectWire("record_instruction", JSON.parse(added.text), true);
+  expectWire("apply_owner_instruction", JSON.parse(added.text), true);
   const liveId = JSON.parse(added.text).line.id as string;
   let asked = 0;
   const ended = await applyInstruction(
@@ -381,8 +381,8 @@ test("instruction-until-now: until 'now' stamps Life's clock, stores an ISO inst
   expect(ended.line.until).not.toBe("now");
   expect(asked).toBe(0);
   expect(instructionsNow()).toEqual([]);
-  // Also accepted directly over the connector's `record_instruction`.
-  const viaConnector = await call(await his(), "record_instruction", {
+  // Also accepted directly over the connector's `apply_owner_instruction`.
+  const viaConnector = await call(await his(), "apply_owner_instruction", {
     effect: "quiet",
     said: "Stop quiet",
     scope: "all",
@@ -404,12 +404,14 @@ test("instruction-tap-requires-phone: an external owner token cannot claim a scr
     text: "Keep quiet",
     via: "tap",
   };
-  expect(await call(external, "record_instruction", request)).toMatchObject({
+  expect(
+    await call(external, "apply_owner_instruction", request)
+  ).toMatchObject({
     isError: true,
     text: expect.stringContaining("only his phone"),
   });
   expect(instructionsNow().length).toBe(0);
-  expect((await call(await his(), "record_instruction", request)).isError).toBe(
-    false
-  );
+  expect(
+    (await call(await his(), "apply_owner_instruction", request)).isError
+  ).toBe(false);
 });

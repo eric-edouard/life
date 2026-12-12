@@ -55,7 +55,7 @@ export const Unit = z
     // The conversation, chat or mail thread the unit belongs to.
     key: z.string(),
     // The refs of the lines he gave Life to keep (marks: a "hey Life" or an ask's span, a message to himself, a
-    // `tell_life` line); absent when none.
+    // `save_owner_words_to_memory` line); absent when none.
     marked: z.array(z.string()).optional(),
     // As the source names them, unresolved (unknown:<name or sender>, person:me): readers map them (`unitNow`, who.ts).
     people: z.array(z.string()),

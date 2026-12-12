@@ -1,6 +1,6 @@
 import { CONVERSATION_ENDS_AFTER } from "../../core/quiet";
-import { isOnline } from "../../models/llm";
-import { VOICE_NAMING_READ } from "../../records/read-reply";
+import { isModelProviderReachable } from "../../models/llm";
+import { VOICE_NAMING_READ } from "../../records/model-analysis-result";
 import type { NamingQueueItem } from "../../sources/voice-server/voice-server-speakers";
 import {
   readNamingQueue,
@@ -91,7 +91,7 @@ export function isGroupDue(
 /** What the pass reads and calls outside memory, one place so a test injects each (the watcher passes none). */
 const OUTSIDE = {
   callsToday: readCallsToday,
-  isOnline,
+  isModelProviderReachable,
   queue: readNamingQueue,
   spoken: readSpokenParts,
   voiceNaming,
@@ -163,7 +163,7 @@ export async function nameVoicesOnArrival(
     return finish(0);
   }
   const left = NAMINGS_A_DAY - (await o.callsToday([PROMPT]));
-  if (left <= 0 || !(await o.isOnline())) {
+  if (left <= 0 || !(await o.isModelProviderReachable())) {
     return 0;
   }
   const work = await o.work({ parts: due }, people, { shownClipsOf }, where);

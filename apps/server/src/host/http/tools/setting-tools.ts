@@ -36,7 +36,7 @@ export const READ_SETTINGS = connectorTool({
       "His settings as they stand now (JSON): `sections`, in the screen's order (`id`, `title`); `settings`, each with `key`, `label`, `caption`, `section`, `choices` (each `{label, value}`), `control` (how his screen draws it: `kind` pills, switch, stepper or number with `min` and `max`, text, date, list, multi with `options`, or page with an `editor` tree (object fields, map, list, union or scalar choices)),",
       "`unit` (a number's word, `word`, shown before it when `isBefore`), `default`, `value`, `isChanged` (it differs from its default), `isUnavailable` (the voice server did not answer; do not draw Off or Reset),",
       '`rules` (`typed`: never on spoken words; `confirm`: only after his "Are you sure?"; `disable`: confirmed when turning off; `leaves`: typed, and confirmed when it widens what leaves the Mac; `phone`: only from the app on his phone; `developer`) and `info` (`title`, `what`, `effect`, `default`, `note`: what to tell him about it; omitted on the reads surface unless `key` is given).',
-      "`macStep` (`{id, status}`): the Mac step that sets it up. Also `macSteps` (each `{id, section, label, caption, status, canOpen}`, status `done`, `needed`, `waiting` or `broken`; open one with `open_mac_step`; completed setup-page steps stay reopenable when `canOpen`) with `macStepWords`, the words their rows share,",
+      "`macStep` (`{id, status}`): the Mac step that sets it up. Also `macSteps` (each `{id, section, label, caption, status, canOpen}`, status `done`, `needed`, `waiting` or `broken`; open one with `open_mac_setup_step`; completed setup-page steps stay reopenable when `canOpen`) with `macStepWords`, the words their rows share,",
       "`agentPostRepos` (with Agents, read-only; changed via `bun life send-guard repos`), `profile` (with Profile: `{called, about, mayKeep, goals: [{number, text, projects}], languages}` from `truth/`; on the reads surface only when `section` is `profile`), and `pairedApps` (each `{client, name, agent, isPhone}`; `revoke_paired_app`). `section` or `key` narrows it. Change one with `change_setting`.",
     ].join(" "),
   ],
@@ -100,7 +100,7 @@ export const CHANGE_SETTING = sharedWrite({
     () =>
       [
         'Change his settings: `changes`, each `{key, value}` of a setting `read_settings` lists, `value` as its `value` reads there (`null` puts its default back; say the new value and its default). A key not listed or a value that does not fit is refused, changing nothing. `typed` settings never change on spoken words; `confirm` ones (and a `leaves` one widening what leaves the Mac or a path Life runs) only after his "Are you sure?": his tap in his app (`confirmed`) or `--yes` in the terminal.',
-        'His phone\'s own settings (`phone.*`) change the same way; his phone carries one out when the answer reaches it. His mode (`prepare`, `tell`, `out`) or how loud every push is (`quiet`, `interrupt`) is `record_instruction` with `scope: "all"`, never this.',
+        'His phone\'s own settings (`phone.*`) change the same way; his phone carries one out when the answer reaches it. His mode (`prepare`, `tell`, `out`) or how loud every push is (`quiet`, `interrupt`) is `apply_owner_instruction` with `scope: "all"`, never this.',
         "The send guard, a send only as the exact draft he tapped, what leaves the Mac and his keys are never settings. Returns each setting changed as it now stands, with its default.",
       ].join(" "),
   ],
@@ -131,7 +131,7 @@ export const OPEN_MAC_STEP = sharedWrite({
       .describe("A Mac step's `id`, as `read_settings`' `macSteps` give it"),
   }),
   isHisOnly: true,
-  name: "open_mac_step",
+  name: "open_mac_setup_step",
   run: async ({ said, step }, caller) => {
     writeAuthorizationOf(caller, said);
     const opened = await openMacStep(step);

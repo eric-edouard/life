@@ -15,7 +15,7 @@ import type { Built } from "../../memory/units/units";
 import type { Extracted } from "../../records/extracted";
 import type { Observation } from "../../records/observation";
 import { TOP_AT } from "../../records/unit";
-import { readInboxRequestsForOwner } from "../cards/inbox";
+import { readInboxRequestsForOwner } from "../owner-requests/inbox";
 
 export const readRequestsForNightReport = async (
   rec: Pick<RunRecorder, "error">

@@ -6,7 +6,7 @@
   "steps": [
     {
       "reads": {
-        "read_thread": "wire/life/read_thread_draft.json"
+        "read_life_conversation": "wire/life/read_life_conversation_draft.json"
       }
     },
     {
@@ -24,7 +24,7 @@
       "options": [
         "send"
       ],
-      "then": "wire/life/answer_decision_sent.json"
+      "then": "wire/life/answer_request_for_owner_sent.json"
     }
   ],
   "items": [

@@ -1,7 +1,7 @@
 import Foundation
 import Wire
 
-// The thread's asks as `read_thread` gives them (`host/life-thread.ts`). Life works out each one's state; the phone
+// The thread's asks as `read_life_conversation` gives them (`host/life-thread.ts`). Life works out each one's state; the phone
 // stores none and adds only `queued`, the answer it holds for when Life is back.
 
 /// An ask in the thread: an open card, or one closed (answered, sent, withdrawn) that his Undo may still reach.
@@ -191,7 +191,7 @@ public struct ThreadWireEntry: Codable, Sendable, Equatable, Identifiable {
     /// Work handed on from it: what kind, since when, how long that kind takes (a median of the last, ms), its agent's
     /// quiet line and the matter it works on.
     public struct Handed: Codable, Sendable, Equatable {
-        /// `HandedKind` (`desk-reads/desk-turn-reads.ts`): `HANDED_KINDS` and `project`.
+        /// `HandedKind` (`agent-service-reads/agent-service-turn-reads.ts`): `HANDED_KINDS` and `project`.
         public enum Kind: String, UnknownTolerant, Codable, Sendable {
             case booking, lookup, other, project, redraft, reply, research
             case unknown
@@ -236,7 +236,7 @@ public struct ThreadWireEntry: Codable, Sendable, Equatable, Identifiable {
     public var files: [ThreadFile]?
 }
 
-/// One page of `read_thread`: its asks and its entries.
+/// One page of `read_life_conversation`: its asks and its entries.
 public struct ThreadRead: Decodable, Sendable, Equatable, ParsedRead, NamesParties, VersionedRead {
     /// His opening screen as Life says it (`openingOf`, `host/life-thread.ts`): the greeting, then each part with its line
     /// and its cards' refs, in his inbox's order, an empty part left out. Only on the first page.

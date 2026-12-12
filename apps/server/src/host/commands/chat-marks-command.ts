@@ -6,13 +6,13 @@ import { printJson, refusingCommand, setExit } from "./cli-output";
 // `bun life chat-marks '<change>' --said '…'`: his Life-only chat marks from a shell, run by his own sessions on his
 // words, never by a desk agent (`host/cli.ts` refuses it under `LIFE_DESK_AGENT`, and the send guard does in an agent's
 // shell: `OWNER_WRITES`). The same writer as his tap and Ask Life (`changeChatMarks`), the change as
-// `change_chat_marks` takes it.
+// `change_local_chat_state` takes it.
 
 /** Builds the `chat-marks` Commander leaf command. */
 export function buildChatMarksCommand(slot: ExitSlot): Command {
   return new Command("chat-marks")
     .description("Change Life-only chat marks on his words")
-    .argument("<change>", "JSON matching change_chat_marks")
+    .argument("<change>", "JSON matching change_local_chat_state")
     .requiredOption("--said <words>", "his words")
     .action(
       setExit(slot, (json: string, opts: { said: string }) =>

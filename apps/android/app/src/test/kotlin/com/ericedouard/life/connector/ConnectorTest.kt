@@ -31,9 +31,9 @@ class ConnectorTest {
         // Each pairing is its own.
         assertNotEquals(credentials.pairingId, life.pair().pairingId)
         val client = MCPClient(FakeLife.Memory(credentials))
-        assertEquals("""{"ok":true}""", client.call(credentials.pairingId, "read_thread"))
+        assertEquals("""{"ok":true}""", client.call(credentials.pairingId, "read_life_conversation"))
         val lines = mutableListOf<String>()
-        assertEquals("""{"ok":true}""", client.call(credentials.pairingId, "ask_main_session", answerKey = "tap-1") { lines += it })
+        assertEquals("""{"ok":true}""", client.call(credentials.pairingId, "ask_life", answerKey = "tap-1") { lines += it })
         assertEquals(listOf("""{"kind":"thinking"}"""), lines)
         assertEquals("tap-1", life.meta(1)["life/answerKey"]!!.jsonPrimitive.content)
     }
@@ -74,7 +74,7 @@ class ConnectorTest {
     @Test fun refreshesOnceAfterA401() = runBlocking {
         val store = FakeLife.Memory(life.pair())
         life.accessToken = "access-2"
-        assertEquals("""{"ok":true}""", MCPClient(store).call(store.held!!.pairingId, "read_thread"))
+        assertEquals("""{"ok":true}""", MCPClient(store).call(store.held!!.pairingId, "read_life_conversation"))
         assertEquals(1, life.refreshes)
         assertEquals("refresh-2", store.held!!.tokens.refresh)
     }
@@ -82,7 +82,7 @@ class ConnectorTest {
     @Test fun aRefusedRefreshEndsThePairing() {
         val held = life.pair()
         val store = FakeLife.Memory(held.copy(tokens = held.tokens.copy(refresh = "spent", expiresAt = 0)))
-        assertEquals(LifeError.NotPaired, failure { MCPClient(store).call(held.pairingId, "read_thread") })
+        assertEquals(LifeError.NotPaired, failure { MCPClient(store).call(held.pairingId, "read_life_conversation") })
         assertEquals(null, store.held)
     }
 
@@ -97,7 +97,7 @@ class ConnectorTest {
             store.save(new)
             exchange.answer(400, """{"error":"invalid_grant"}""")
         }
-        assertEquals(LifeError.NotPaired, failure { MCPClient(store).call(old.pairingId, "read_thread") })
+        assertEquals(LifeError.NotPaired, failure { MCPClient(store).call(old.pairingId, "read_life_conversation") })
         assertEquals(new, store.held)
     }
 
@@ -109,14 +109,14 @@ class ConnectorTest {
             store.save(new)
             exchange.answer(200, """{"access_token":"access-9","refresh_token":"refresh-9","expires_in":3600}""")
         }
-        assertEquals(LifeError.NotPaired, failure { MCPClient(store).call(old.pairingId, "read_thread") })
+        assertEquals(LifeError.NotPaired, failure { MCPClient(store).call(old.pairingId, "read_life_conversation") })
         assertEquals(new, store.held)
         assertTrue(life.bodies.isEmpty())
     }
 
     @Test fun aCallOfAnotherPairingIsNeverSent() {
         val store = FakeLife.Memory(life.pair())
-        assertEquals(LifeError.NotPaired, failure { MCPClient(store).call("an-earlier-pairing", "read_thread") })
+        assertEquals(LifeError.NotPaired, failure { MCPClient(store).call("an-earlier-pairing", "read_life_conversation") })
         assertTrue(life.bodies.isEmpty())
     }
 
@@ -125,13 +125,13 @@ class ConnectorTest {
     @Test fun aBodyCutOffIsDropped() {
         val credentials = life.pair()
         life.mcp = { exchange, _ -> exchange.cutOff(500, """{"jsonrpc":"2.0","id":1,"res""") }
-        assertEquals(LifeError.StreamDropped, failure { MCPClient(FakeLife.Memory(credentials)).call(credentials.pairingId, "read_thread") })
+        assertEquals(LifeError.StreamDropped, failure { MCPClient(FakeLife.Memory(credentials)).call(credentials.pairingId, "read_life_conversation") })
     }
 
     @Test fun aStreamCutOffBeforeItsResultIsDropped() {
         val credentials = life.pair()
         life.mcp = { exchange, _ -> exchange.cutOff(5000, ": hi\n\ndata: {\"jsonrpc\"", "text/event-stream") }
-        val error = failure { MCPClient(FakeLife.Memory(credentials)).call(credentials.pairingId, "ask_main_session") {} }
+        val error = failure { MCPClient(FakeLife.Memory(credentials)).call(credentials.pairingId, "ask_life") {} }
         assertEquals(LifeError.StreamDropped, error)
     }
 
@@ -140,7 +140,7 @@ class ConnectorTest {
         val client = MCPClient(FakeLife.Memory(credentials))
         for (body in listOf("<html>", """{"jsonrpc":"2.0","id":1,"result":{"content":{"text":1}}}""", """{"id":"x","result":[]}""")) {
             life.mcp = { exchange, _ -> exchange.answer(200, body) }
-            assertTrue(body, failure { client.call(credentials.pairingId, "read_thread") } is LifeError.Failed)
+            assertTrue(body, failure { client.call(credentials.pairingId, "read_life_conversation") } is LifeError.Failed)
         }
         // A tool's text that isn't the thread: a LifeError from the API too.
         life.mcp = null
@@ -160,7 +160,7 @@ class ConnectorTest {
     @Test fun aServerGoneIsUnreachable() {
         val credentials = life.pair()
         life.close()
-        assertTrue(failure { MCPClient(FakeLife.Memory(credentials)).call(credentials.pairingId, "read_thread") } is LifeError.Unreachable)
+        assertTrue(failure { MCPClient(FakeLife.Memory(credentials)).call(credentials.pairingId, "read_life_conversation") } is LifeError.Unreachable)
     }
 
     /** S256 (RFC 7636): base64url of the verifier's SHA-256, unpadded (the value from Python's `hashlib`). */

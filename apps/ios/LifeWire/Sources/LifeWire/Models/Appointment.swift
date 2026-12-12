@@ -2,10 +2,10 @@ import Foundation
 import Wire
 import UserNotifications
 
-/// An appointment Life added to his calendar, as its event sheet shows it (`read_appointments`,
+/// An appointment Life added to his calendar, as its event sheet shows it (`read_life_calendar_appointment`,
 /// `memory/read-appointments.ts`): only one the calendar sync wrote, by its push's `pushId` or its own id.
 public struct Appointment: Decodable, Sendable, Equatable, Identifiable, ParsedRead, NamesParties {
-    /// The message it was read from, quoted on the sheet: its chat as `read_chats` takes it and its `msg:` ref.
+    /// The message it was read from, quoted on the sheet: its chat as `read_chat_history` takes it and its `msg:` ref.
     public struct Source: Decodable, Sendable, Equatable {
         public let at: Date?
         public let chat: String
@@ -82,7 +82,7 @@ public struct Appointment: Decodable, Sendable, Equatable, Identifiable, ParsedR
     }
 }
 
-/// What `change_appointment` returns: removed, restored, or failed with Life's reason (then nothing changed).
+/// What `remove_or_restore_life_appointment` returns: removed, restored, or failed with Life's reason (then nothing changed).
 public struct AppointmentChange: Decodable, Sendable, Equatable {
     public enum Result: String, UnknownTolerant, Sendable {
         case removed, restored, failed
@@ -102,7 +102,7 @@ public struct AppointmentChange: Decodable, Sendable, Equatable {
 }
 
 /// The notification of an appointment Life added (`calendar.added`, category `life.calendar`), its words written on the
-/// phone from `read_appointments` (the push itself carries only Life's word and the `pushId`), and its two actions.
+/// phone from `read_life_calendar_appointment` (the push itself carries only Life's word and the `pushId`), and its two actions.
 public enum CalendarNotification {
     public static let category = "life.calendar"
     /// Remove, in the background with no app open: his own act, like the sheet's.

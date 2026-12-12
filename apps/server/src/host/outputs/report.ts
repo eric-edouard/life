@@ -10,9 +10,9 @@ import { execOk } from "../../core/proc";
 import { refuseOutwardInCopy } from "../../core/replay";
 import { settings } from "../../core/settings";
 import { draftWords } from "../../memory/asks/draft";
-import type { RequestForOwner } from "../../memory/decisions/life-decisions";
 import type { episodes } from "../../memory/episodes/episodes";
 import type { extract } from "../../memory/observations/extract";
+import type { RequestForOwner } from "../../memory/owner-requests/requests-for-owner";
 import type { pages } from "../../memory/pages/pages";
 import {
   dayNow,

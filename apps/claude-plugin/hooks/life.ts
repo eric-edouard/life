@@ -1,11 +1,10 @@
 import type { EngineInterface, Register } from "claude-code";
+import type { Fetch, SessionToolCredentials } from "../agent-tool-wire";
 import {
-  callDoor,
-  type Door,
+  callRegisteredAgentTool,
   doorsDirOf,
-  type Fetch,
   FILE_TOOLS,
-} from "../door-wire";
+} from "../agent-tool-wire";
 import {
   doorTools,
   guardRefusalOf,
@@ -29,7 +28,7 @@ import { fileAgentSessions } from "./sidebar";
  * A session's answer: its agent's door; none (no agent's); or `down` (an agent's whose door file can't be read now: the
  * guard's matcher it last gave), read again after `RETRY_MS`.
  */
-type Seen = Door | null | { down: string };
+type Seen = SessionToolCredentials | null | { down: string };
 
 /** How long a failed lookup stands before the door file is read again. */
 const RETRY_MS = 30_000;
@@ -56,7 +55,8 @@ function keepRecent<V>(map: Map<string, V>) {
 }
 
 const isDown = (s: Seen): s is { down: string } => s !== null && "down" in s;
-const isDoor = (s: Seen): s is Door => s !== null && "key" in s;
+const isDoor = (s: Seen): s is SessionToolCredentials =>
+  s !== null && "key" in s;
 
 /** Whether the desk started this run: its agent id environment variable is set (`session-runtime.ts`, `claude-query-options.ts`). */
 const isDeskRunOf = async ($: EngineInterface) =>
@@ -111,7 +111,7 @@ async function seenOf($: EngineInterface) {
 }
 
 /** Registers the door's tools as the door lists them, each answered at `tool.call` by the door itself. */
-async function registerDoor($: EngineInterface, door: Door) {
+async function registerDoor($: EngineInterface, door: SessionToolCredentials) {
   const listed = await doorTools(fetchOf($), door);
   await Promise.all(
     listed.map((t) =>
@@ -163,7 +163,12 @@ export const register: Register = (on) => {
       return next(e);
     }
     // The desk's own words: with several assignments open, the list of them in place of a packet.
-    const packet = await callDoor(fetchOf($), s, "read_packet", {});
+    const packet = await callRegisteredAgentTool(
+      fetchOf($),
+      s,
+      "read_agent_turn_context",
+      {}
+    );
     return next({ ...e, context: [...(e.context ?? []), packet.text] });
     // A context hook: on any failure his prompt goes on without the packet.
   }).catch((_$, e, next) => next(e));
@@ -198,7 +203,7 @@ export const register: Register = (on) => {
     // Its own door tools are answered by the door, whose rules hold; every other guarded call asks the guard.
     const own = registered.get(id)?.get(tool);
     if (own) {
-      const r = await callDoor(fetchOf($), s, own, inputOf(e));
+      const r = await callRegisteredAgentTool(fetchOf($), s, own, inputOf(e));
       return r.isError ? { deny: r.text } : { result: r.text };
     }
     // A file tool's call is never refused by the guard (`FILE_TOOLS`): asking it would hold him back while Life is down.

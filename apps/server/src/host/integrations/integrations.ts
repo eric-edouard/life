@@ -5,6 +5,7 @@
 // `integrationHealthOf`'s. Nothing is stored here: every read is cached in process, and each holds what the snapshot
 // reads hold under the same keys.
 
+import { runtimeOf } from "../../agent-service-reads/agent-service-read";
 import { cached } from "../../core/cached";
 import { clock, daysBefore, MIN } from "../../core/clock";
 import type { Engine } from "../../core/engine";
@@ -16,7 +17,6 @@ import {
 import { isOwnLife, systemZone } from "../../core/platform";
 import { readProgram } from "../../core/proc";
 import { settings } from "../../core/settings";
-import { runtimeOf } from "../../desk-reads/desk-read";
 import { localDate } from "../../memory/time/zone-store";
 import {
   appHere,

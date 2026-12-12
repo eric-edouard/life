@@ -1,8 +1,8 @@
 import { expect, test } from "bun:test";
 import { existsSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { Episode } from "../../records/episode";
+import { ModelAnalysisResult } from "../../records/model-analysis-result";
 import { Person } from "../../records/people-file";
-import { ModelAnalysisResult } from "../../records/read-reply";
 import type { SourceEvent } from "../../records/source";
 import { eventKey } from "../../records/source";
 import { periodWorld } from "../../test-data/period-world";

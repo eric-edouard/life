@@ -29,7 +29,7 @@ export const MONEY_TOOLS = [
     access: "read",
     input: z.object({ month: z.string().regex(MONTH).optional() }),
     isHisOnly: true,
-    name: "read_spending",
+    name: "read_model_spending",
     run: ({ month }) => readSpending(month),
     says: [
       "What Life costs, for his app, not questions about his life (JSON), in one `month` (default his current one): `billed` dollars and `equivalent` plan tokens at list price, two bases never added; by day, provider, kind and top matters. Fails when a day or the desk can't be read.",

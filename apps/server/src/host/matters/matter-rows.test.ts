@@ -7,7 +7,7 @@ import { nextStepNow } from "../../memory/matters/matters";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as personParts from "../../personal/person-parts";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
-import * as inbox from "../cards/inbox";
+import * as inbox from "../owner-requests/inbox";
 import {
   matterRowsNowOf,
   readMatterRowsNow,

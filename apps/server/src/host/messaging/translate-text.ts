@@ -5,7 +5,7 @@ import type { ChatMessage } from "../../wire/chat-message";
 import type { SuggestionDeps } from "./quick-suggestions";
 import { askInChat, suggestionDepsNow } from "./quick-suggestions";
 
-// `translate_text` (spec §6.3, "Better wording"): his words in a chat's language, as he writes there, on his provider, on
+// `adapt_message_to_chat_language` (spec §6.3, "Better wording"): his words in a chat's language, as he writes there, on his provider, on
 // his one tap. Translation is otherwise on his phone; nothing is stored.
 
 export const TRANSLATE_PROMPT = "messaging-translate.v1";

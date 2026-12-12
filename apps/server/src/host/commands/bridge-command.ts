@@ -2,7 +2,7 @@ import { existsSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { Command } from "commander";
 import { forgetCached } from "../../core/cached";
-import { forgetSignIn } from "../../memory/decisions/fix-decisions";
+import { forgetSignIn } from "../../memory/owner-requests/fix-owner-requests";
 import type {
   MatrixCookieStep as CookieStep,
   MatrixLoginStep as LoginStep,

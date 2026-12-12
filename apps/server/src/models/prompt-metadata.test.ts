@@ -10,9 +10,9 @@ test("q4-import-without-truth / q4-metadata-keeps-owner-slot / q4-owner-name-ref
   const code = `
     import assert from "node:assert/strict";
     import {writeFileSync, rmSync} from "node:fs";
-    const request = await import("./apps/server/src/memory/decisions/decision-pages.ts");
-    await import("./apps/server/src/memory/decisions/decision-preview.ts");
-    const {REQUEST_DECISION} = await import("./apps/server/src/host/http/tools/decision-tools.ts");
+    const request = await import("./apps/server/src/memory/owner-requests/owner-request-pages.ts");
+    await import("./apps/server/src/memory/owner-requests/owner-request-preview.ts");
+    const {REQUEST_DECISION} = await import("./apps/server/src/host/http/tools/owner-request-tools.ts");
     const {needPageOf} = await import("./apps/server/src/memory/asks/needs.ts");
     const metadata = JSON.stringify(REQUEST_DECISION);
     assert(metadata.includes("{{owner}}"));

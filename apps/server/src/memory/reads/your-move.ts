@@ -8,14 +8,6 @@ import { readAppointments } from "../appointments/appointments";
 import { locationOf, mapUrlsOf } from "../appointments/calendar-events";
 import type { Need } from "../asks/needs";
 import { amountOf, needsShownOf, parseAmount } from "../asks/needs";
-import { literalOf } from "../decisions/decision-quotes";
-import {
-  saidOfLine,
-  saidOfQuote,
-  stepQuoteOf,
-} from "../decisions/decision-sentences";
-import type { RequestForOwner } from "../decisions/life-decisions";
-import { LIFE_DECISIONS } from "../decisions/life-decisions";
 import type { AgentHold } from "../matters/held-matters";
 import { isHeldOf } from "../matters/held-matters";
 import type { GateMatter } from "../matters/matter-delivery";
@@ -25,6 +17,14 @@ import type { MatterStepNow } from "../matters/matter-steps";
 import { isOpenAndNotDormant } from "../matters/matter-steps";
 import type { MatterView } from "../matters/matters";
 import { matterGatesOf, nextStepNow } from "../matters/matters";
+import { literalOf } from "../owner-requests/owner-request-quotes";
+import {
+  saidOfLine,
+  saidOfQuote,
+  stepQuoteOf,
+} from "../owner-requests/owner-request-sentences";
+import type { RequestForOwner } from "../owner-requests/requests-for-owner";
+import { LIFE_DECISIONS } from "../owner-requests/requests-for-owner";
 import { plain } from "../pages/doubts";
 import type { People } from "../people/read-people";
 import { dayStart, zoneNow } from "../time/zone-store";
@@ -420,7 +420,7 @@ export function yourMoveDecisionsOf(
 /**
  * Life's own payment cards as his app reads them (his yes of 28 Nov 2026, SECURITY.md): a your move card with an
  * `amount` gets the payee's IBAN, exactly as written in its step's source (`sourceTextOf`, the message
- * and its files' lines, unredacted), when that holds exactly one (`parseIban`). Only on his app's reads (`read_inbox`,
+ * and its files' lines, unredacted), when that holds exactly one (`parseIban`). Only on his app's reads (`read_pending_owner_requests`,
  * `read_matter`): never in the checks every other reader shares. Pure.
  */
 export function withPayeeAccountsOf<

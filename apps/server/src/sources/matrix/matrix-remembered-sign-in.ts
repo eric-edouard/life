@@ -18,7 +18,7 @@ import {
 // A network that remembers its sign-in form (`remembersForm`, LINE's email and password): Life keeps his answers to it
 // in a secret file and, once the bridge signs him out, the watcher alone starts the sign-in again (`signBackIn`); he
 // only confirms the PIN the network shows, which every process reads from one file (`readPin`) for the fix ask
-// (`memory/decisions/fix-decisions.ts`). Nothing but the bridge on loopback sees the form.
+// (`memory/owner-requests/fix-owner-requests.ts`). Nothing but the bridge on loopback sees the form.
 
 type Forms = Record<string, Record<string, string>>;
 

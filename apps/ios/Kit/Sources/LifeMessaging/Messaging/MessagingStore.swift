@@ -228,7 +228,7 @@ public final class MessagingStore {
         await answerSend(.typed(.reaction(key, on: message)), in: target)
     }
 
-    /// The messages of `chat`'s newest second now, newest first (`read_chat_page`): a forward's preview's last line,
+    /// The messages of `chat`'s newest second now, newest first (`read_messaging_chat_page`): a forward's preview's last line,
     /// and what it is seen up to; empty when the chat has none, nil when another pairing began.
     public func newestSecond(in chat: ChatRef) async -> Result<[ChatMessage], MCPError>? {
         let outcome = await forwardReads.read(
@@ -268,7 +268,7 @@ public final class MessagingStore {
         return await answerSend(.typed(card), in: .chat(chat))
     }
 
-    /// A voice note's word timings (`read_voice_note_words`), nil when it has none or can't be heard now.
+    /// A voice note's word timings (`read_voice_note_transcript`), nil when it has none or can't be heard now.
     public func voiceNoteWords(of message: MessageRef) async -> [[Int64]]? {
         guard !isOutOfReach(), let heard = try? await api.readVoiceNoteWords(message: message), !heard.words.isEmpty
         else { return nil }

@@ -54,7 +54,7 @@ private func progress(_ token: String, _ message: String) -> String {
         sent.withLock { $0 = request }
         return .json(resultMessage("ok"))
     }
-    _ = try await mcp.call("answer_decision", ["ref": "dec_1"], answerKey: "tap-key") { _ in }
+    _ = try await mcp.call("answer_request_for_owner", ["ref": "dec_1"], answerKey: "tap-key") { _ in }
     let params = try #require(sent.withLock { $0 }?.json["params"] as? [String: Any])
     let meta = try #require(params["_meta"] as? [String: Any])
     #expect(meta["life/answerKey"] as? String == "tap-key")
@@ -81,26 +81,30 @@ private func progress(_ token: String, _ message: String) -> String {
 @Test func aStreamThatEndsWithNoResultIsDropped() async throws {
     let host = newHost()
     let mcp = client(host: host) { _ in .stream(progress("x", "one")) }
-    await #expect(throws: MCPError.streamDropped) { try await mcp.call("answer_decision") { _ in } }
+    await #expect(throws: MCPError.streamDropped) { try await mcp.call("answer_request_for_owner") { _ in } }
     // Cut mid-event, or by the connection.
     let cut = client(host: newHost()) { _ in .stream("data: {\"jsonrpc\"", failure: .networkConnectionLost) }
-    await #expect(throws: MCPError.streamDropped) { try await cut.call("answer_decision") { _ in } }
+    await #expect(throws: MCPError.streamDropped) { try await cut.call("answer_request_for_owner") { _ in } }
 }
 
 @Test func aResultFlaggedAsAnErrorIsRefusedWithItsText() async throws {
     let mcp = client(host: newHost()) { _ in .json(resultMessage("not sent: no chat", isError: true)) }
-    await #expect(throws: MCPError.refused("not sent: no chat")) { try await mcp.call("answer_decision") }
+    await #expect(throws: MCPError.refused("not sent: no chat")) { try await mcp.call("answer_request_for_owner") }
 }
 
 @Test func aServerErrorOrAJSONRPCErrorFails() async throws {
     let broken = client(host: newHost()) { _ in Reply(status: 500) }
-    await #expect(throws: MCPError.failed("Life answered 500.")) { try await broken.call("read_inbox") }
+    await #expect(throws: MCPError.failed("Life answered 500.")) {
+        try await broken.call("read_pending_owner_requests")
+    }
     let rpc = client(host: newHost()) { _ in
         .json(#"{"jsonrpc":"2.0","id":1,"error":{"code":-32602,"message":"Invalid arguments"}}"#)
     }
-    await #expect(throws: MCPError.failed("Invalid arguments")) { try await rpc.call("read_inbox") }
+    await #expect(throws: MCPError.failed("Invalid arguments")) { try await rpc.call("read_pending_owner_requests") }
     let garbage = client(host: newHost()) { _ in .json("<html>") }
-    await #expect(throws: MCPError.failed("Life’s answer is not JSON-RPC.")) { try await garbage.call("read_inbox") }
+    await #expect(throws: MCPError.failed("Life’s answer is not JSON-RPC.")) {
+        try await garbage.call("read_pending_owner_requests")
+    }
 }
 
 @Test(arguments: [
@@ -109,7 +113,7 @@ private func progress(_ token: String, _ message: String) -> String {
 ])
 func aMacOutOfReachIsUnreachable(code: URLError.Code) async throws {
     let mcp = client(host: newHost()) { _ in Reply(failure: code) }
-    await #expect(throws: MCPError.unreachable) { try await mcp.call("read_inbox") }
+    await #expect(throws: MCPError.unreachable) { try await mcp.call("read_pending_owner_requests") }
 }
 
 @Test func a401IsRetriedOnceWithAFreshToken() async throws {
@@ -121,13 +125,13 @@ func aMacOutOfReachIsUnreachable(code: URLError.Code) async throws {
         seenBearers.withLock { $0.append(bearer) }
         return bearer == "Bearer access-2" ? .json(resultMessage("ok")) : Reply(status: 401)
     }
-    #expect(try await mcp.call("read_inbox") == "ok")
+    #expect(try await mcp.call("read_pending_owner_requests") == "ok")
     #expect(seenBearers.withLock { $0 } == ["Bearer access-1", "Bearer access-2"])
     // Refused again with the new token: the pairing is gone.
     let refused = client(host: newHost()) { request in
         request.url.path.hasSuffix("/token") ? tokenReply(access: "access-2") : Reply(status: 401)
     }
-    await #expect(throws: MCPError.notPaired) { try await refused.call("read_inbox") }
+    await #expect(throws: MCPError.notPaired) { try await refused.call("read_pending_owner_requests") }
 }
 
 @Test func anUnpairedPhoneCallsNothing() async throws {
@@ -135,7 +139,7 @@ func aMacOutOfReachIsUnreachable(code: URLError.Code) async throws {
     let session = Stub.session(host: host) { _ in Reply(status: 500) }
     let mcp = MCPClient(
         session: LifeSession(store: MemoryStore(), oauth: LifeOAuth(session: session)), urlSession: session)
-    await #expect(throws: MCPError.notPaired) { try await mcp.call("read_inbox") }
+    await #expect(throws: MCPError.notPaired) { try await mcp.call("read_pending_owner_requests") }
     #expect(!Stub.requested(host))
 }
 
@@ -152,7 +156,7 @@ func aMacOutOfReachIsUnreachable(code: URLError.Code) async throws {
         Reply(headers: ["content-type": "application/json"], chunks: chunks.map { Data($0) })
     }
     let started = ContinuousClock.now
-    let read = try await mcp.call("read_inbox")
+    let read = try await mcp.call("read_pending_owner_requests")
     let took = ContinuousClock.now - started
     print("inbox of \(body.count) bytes read in \(took)")
     #expect(read == text)
@@ -183,7 +187,7 @@ func aMacOutOfReachIsUnreachable(code: URLError.Code) async throws {
 
 @Test func noInternetIsOfflineNotUnreachable() async throws {
     let mcp = client(host: newHost()) { _ in Reply(failure: .notConnectedToInternet) }
-    await #expect(throws: MCPError.offline) { _ = try await mcp.call("read_inbox") }
+    await #expect(throws: MCPError.offline) { _ = try await mcp.call("read_pending_owner_requests") }
 }
 
 @Test func everyRequestIsBoundedEvenTheTokenRefresh() async throws {
@@ -196,8 +200,8 @@ func aMacOutOfReachIsUnreachable(code: URLError.Code) async throws {
     let store = MemoryStore(credentials(host: host, expiresIn: 30))
     let life = LifeSession(store: store, oauth: LifeOAuth(session: session, now: { epoch }), now: { epoch })
     let mcp = MCPClient(session: life, urlSession: session)
-    _ = try await mcp.call("read_inbox")
-    _ = try await mcp.call("answer_decision", ["ref": "dec_1"], answerKey: "k") { _ in }
+    _ = try await mcp.call("read_pending_owner_requests")
+    _ = try await mcp.call("answer_request_for_owner", ["ref": "dec_1"], answerKey: "k") { _ in }
     #expect(seen.withLock { $0["/auth/oauth2/token"] } == MCPClient.readTimeoutSeconds)
     #expect(seen.withLock { $0["/mcp"] } == MCPClient.actionIdleTimeoutSeconds)
 }
@@ -222,7 +226,7 @@ func aMacOutOfReachIsUnreachable(code: URLError.Code) async throws {
     }
     let life = LifeSession(store: store, oauth: LifeOAuth(session: session, now: { epoch }), now: { epoch })
     await #expect(throws: MCPError.notPaired) {
-        try await MCPClient(session: life, urlSession: session).call("read_inbox")
+        try await MCPClient(session: life, urlSession: session).call("read_pending_owner_requests")
     }
     #expect(bearers.withLock { $0 } == ["Bearer access-1"])
     #expect(store.load()?.tokens.access == "access-new")

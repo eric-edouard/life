@@ -230,7 +230,7 @@ test("a REST read is replayed by its method, path and query, its content type ke
 });
 
 const LIFE_TOOLS = [
-  { name: "mcp__desk__set_wait" },
+  { name: "mcp__desk__set_assignment_wake_conditions" },
   { name: "mcp__life_connector__search" },
 ];
 test("Life's servers' instructions count in a fingerprint, in the system text or a reminder; the rest of Claude Code's text does not", () => {

@@ -87,7 +87,7 @@ extension ChatRow.Member {
     }
 }
 
-/// His marks use one `change_chat_marks` for the row's chats; Read uses each enabled receipt act instead of marking
+/// His marks use one `change_local_chat_state` for the row's chats; Read uses each enabled receipt act instead of marking
 /// that chat twice. `LifeActions` under `markRuns` records the tap. The row shows it at once and goes back if Life
 /// refuses; out of reach, nothing is called.
 extension ChatListStore {
@@ -283,7 +283,7 @@ extension ChatListStore {
         guard marks.allSatisfy({ $0.notify == notify }) else { throw MCPError.failed(notKept) }
     }
 
-    /// His pick of how a person or a network notifies (nil: back to the default): one `change_chat_marks` naming only
+    /// His pick of how a person or a network notifies (nil: back to the default): one `change_local_chat_state` naming only
     /// that scope, shown at once and put back if Life refuses or answers without it. True once Life recorded it.
     @discardableResult
     public func notify(_ notify: ChatNotify?, for scope: NotifyScope) async -> Bool {

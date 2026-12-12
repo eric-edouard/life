@@ -9,10 +9,10 @@ import {
   DECISION_WITHDRAWN,
 } from "../../events/events";
 import type { Reader } from "../../memory/corrections/visibility";
-import { DECISIONS } from "../../memory/decisions/agent-question-lines";
-import { answerSubmittedRequest } from "../../memory/decisions/answer-agent-question";
-import { withdrawDraftsAnsweredInChat } from "../../memory/decisions/answered-himself";
-import { requestDecision } from "../../memory/decisions/decision-ask";
+import { answerSubmittedRequest } from "../../memory/owner-requests/answer-submitted-request";
+import { withdrawDraftsAnsweredInChat } from "../../memory/owner-requests/answered-himself";
+import { requestDecision } from "../../memory/owner-requests/submit-owner-request";
+import { DECISIONS } from "../../memory/owner-requests/submitted-request-events";
 import type { SourceEvent } from "../../records/source";
 import { pollEvents } from "./event-poll";
 

@@ -2,7 +2,7 @@ import { clock } from "../../core/clock";
 import { readJson, writeJson } from "../../core/files";
 import { CHAT_LEASES } from "../../core/paths";
 
-// A chat's `watch` lease: his phone has its page open (`read_chat_page {watch: true}`, renewed every 45 s while in
+// A chat's `watch` lease: his phone has its page open (`read_messaging_chat_page {watch: true}`, renewed every 45 s while in
 // front). The gateway writes it, `chat-sync` reads it (iMessage typing). Lapsed leases are dropped at each write.
 
 /** How long one `watch` lasts unless renewed. */

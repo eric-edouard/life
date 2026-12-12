@@ -1,7 +1,7 @@
 import Foundation
 import Wire
 
-/// His own message from a chat page's composer (`request_decision`'s `typed` part, §4.6): the draft, the newest
+/// His own message from a chat page's composer (`submit_request_for_owner`'s `typed` part, §4.6): the draft, the newest
 /// message the page showed when the words entered the field (`seenUpTo`), and the quick suggestion it started from.
 /// Life fills the card (title, options, a 1 h deadline) and asks it silently; his Send answers it.
 public struct OwnerComposedMessage: Encodable, Sendable, Equatable {
@@ -15,7 +15,7 @@ public struct OwnerComposedMessage: Encodable, Sendable, Equatable {
         /// 2 to 6 bubbles, in order.
         public let bubbles: [String]?
         public let translations: [String]?
-        /// The message it replies to, by its bare read id (`MessageRef.id`): Life matches it as `read_chats` gives it.
+        /// The message it replies to, by its bare read id (`MessageRef.id`): Life matches it as `read_chat_history` gives it.
         public let onMessage: String?
         /// His photos and files, each already up on Life's Mac (`POST /files`), going with the first bubble.
         public let files: [File]?
@@ -173,7 +173,7 @@ public enum ForwardDigest {
     }
 }
 
-/// `request_decision`'s answer to a typed card: its ref and `cardVersion` (`shown`, the stored draft, is not read).
+/// `submit_request_for_owner`'s answer to a typed card: its ref and `cardVersion` (`shown`, the stored draft, is not read).
 public struct OwnerMessageSubmission: Decodable, Sendable, Equatable {
     public let ref: String
     public let cardVersion: String
@@ -230,13 +230,13 @@ public enum ChatActEnd: Equatable, Sendable {
     case outOfReach
 }
 
-/// `read_voice_note_words`: a chat voice note's words with their times (contract `TimedWords`).
+/// `read_voice_note_transcript`: a chat voice note's words with their times (contract `TimedWords`).
 public struct VoiceNoteWords: Decodable, Sendable, Equatable {
     public let text: String
     public let words: [[Int64]]
 }
 
-/// `translate_text`'s answer: his words in the chat's language, as he writes there.
+/// `adapt_message_to_chat_language`'s answer: his words in the chat's language, as he writes there.
 public struct TranslatedText: Decodable, Sendable, Equatable {
     public let text: String
 }

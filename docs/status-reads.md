@@ -78,7 +78,7 @@ processing run writes nothing itself: open its `children`.
 
 ## resource samples
 
-`read_resource_samples`, his token only (an agent's is refused; the tokenless server has none): what loads his Mac,
+`read_system_resource_samples`, his token only (an agent's is refused; the tokenless server has none): what loads his Mac,
 `{hour, latest, observedAt}`. `hour` is the last hour's samples, one a minute, oldest first; `latest` the newest. Each
 is the watcher's `resource.sample` line (`sampleResources`, `host/watcher/resource-sample.ts`), his own Life only:
 
@@ -99,7 +99,7 @@ whether the model ran for every request: Apple's from its replies, a refusal cou
 
 ## model spending
 
-`read_spending {month?}`, his token only (an agent's is refused; the tokenless server has none): what Life costs in one
+`read_model_spending {month?}`, his token only (an agent's is refused; the tokenless server has none): what Life costs in one
 month (default his current one), decision 83's wire. Two bases, never added: `billed` (a provider's dollars; the Mac's
 models at $0) and `equivalent` (his Claude and Codex plans' tokens at list price, `core/prices.ts`). An amount is
 `{amount, currency: "USD", basis}`. `today` and `month` are billed; `days` each day held (the current month: the 1st to

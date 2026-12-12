@@ -49,9 +49,9 @@ const checks: Record<string, () => void> = {
     expect(linkRow).toContain("ItemDisc(face: face, bare: faceSize)");
     expect(linkRow).not.toContain("Circle()");
     expect(app("Items/ItemRow")).toContain("face: face");
-    expect(read("apps/server/src/host/cards/life-thread.ts")).toContain(
-      'greeting: parts.length ? "Hi"'
-    );
+    expect(
+      read("apps/server/src/host/owner-requests/life-thread.ts")
+    ).toContain('greeting: parts.length ? "Hi"');
   },
   "brief-authority": () => {
     const brief = read(".claude/skills/life-design/SKILL.md");
@@ -224,9 +224,9 @@ const checks: Record<string, () => void> = {
     ).toContain("SheetHeader(title: PhoneCopy.pairOtherWaysTitle");
   },
   "home-done-or-still-on": () => {
-    expect(read("apps/server/src/host/cards/life-thread.ts")).toContain(
-      'says: "Done, or still on?"'
-    );
+    expect(
+      read("apps/server/src/host/owner-requests/life-thread.ts")
+    ).toContain('says: "Done, or still on?"');
     expect(read("apps/server/src/memory/reads/opening-part.ts")).toContain(
       'return c[HOW_ASKED]?.isBlocking ? "now" : "done";'
     );

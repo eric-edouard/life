@@ -1,5 +1,5 @@
 import { clock } from "../../core/clock";
-import { DESK_AGENT } from "../../core/life-names";
+import { AGENT_SERVICE_ID } from "../../core/life-names";
 import {
   readEach,
   readRequiredTranscript,
@@ -12,11 +12,11 @@ import {
   whose,
   writeMarks,
 } from "../../sources/voice-server/voice-turns";
-import { ask } from "../cards/asks";
+import { ask } from "../owner-requests/asks";
 
 // Hears "hey Life" in his recorded speech: his turns that follow are a span. Every span is recorded in the store as a
 // mark (`writeMarks`): Life keeps what he says to it. Every span is also an ask of the desk (`ask`), which routes it to
-// one agent (`desk/main-session/spoken-and-told-ask-intake.ts`). No model call: the two words wake it, and the agent judges the rest.
+// one agent (`agent-service/main-session/spoken-and-told-ask-intake.ts`). No model call: the two words wake it, and the agent judges the rest.
 
 const SPACES = /\s+/u;
 const NON_WORD = /\W+/g;
@@ -162,7 +162,7 @@ export const hear = async (
     ask(
       { at: a.at, quote: a.quote, ref: a.ref },
       {
-        agent: DESK_AGENT,
+        agent: AGENT_SERVICE_ID,
         confidence: a.confidence,
         conversation,
         turns: a.turns,

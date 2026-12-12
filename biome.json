@@ -828,8 +828,8 @@
         "!apps/server/src/host/commands/**",
         "!apps/server/src/core/lock.ts",
         "!apps/server/src/core/log.ts",
-        "!apps/server/src/desk/desk-helper.ts",
-        "!apps/server/src/desk/runtimes/send-guard-hook.ts",
+        "!apps/server/src/agent-service/agent-service.ts",
+        "!apps/server/src/agent-service/runtimes/send-guard-hook.ts",
         "!apps/server/src/host/http/mac-link.ts",
         "!apps/server/src/host/http/server.ts",
         "!apps/server/src/host/http/tools/messaging-tools.ts",
@@ -892,7 +892,7 @@
       "path": "./rules/biome/ts-no-raw-pragma-user-version.grit",
       "includes": [
         "apps/server/src/**",
-        "!apps/server/src/desk/store/store-step.ts",
+        "!apps/server/src/agent-service/store/store-step.ts",
         "!**/*.test.ts"
       ]
     },
@@ -908,7 +908,7 @@
     {
       "path": "./rules/biome/ts-no-ttl-projection-expiry.grit",
       "includes": [
-        "apps/server/src/memory/decisions/**",
+        "apps/server/src/memory/owner-requests/**",
         "apps/server/src/memory/reads/**",
         "!**/*.test.ts"
       ]
@@ -919,13 +919,13 @@
     },
     {
       "path": "./rules/biome/ts-send-door-signature.grit",
-      "includes": ["apps/server/src/memory/decisions/**", "!**/*.test.ts"]
+      "includes": ["apps/server/src/memory/owner-requests/**", "!**/*.test.ts"]
     },
     {
       "path": "./rules/biome/ts-no-duplicate-card-state-union.grit",
       "includes": [
-        "apps/server/src/memory/decisions/**",
-        "!apps/server/src/memory/decisions/agent-question-lines.ts",
+        "apps/server/src/memory/owner-requests/**",
+        "!apps/server/src/memory/owner-requests/submitted-request-events.ts",
         "!**/*.test.ts"
       ]
     },
@@ -941,7 +941,7 @@
       "path": "./rules/biome/ts-mcp-tool-via-registrar.grit",
       "includes": [
         "apps/server/src/host/http/**",
-        "apps/server/src/desk/door/**",
+        "apps/server/src/agent-service/registered-agent-tools/**",
         "!apps/server/src/host/http/mcp-tool.ts",
         "!**/*.test.ts"
       ]
@@ -950,13 +950,13 @@
       "path": "./rules/biome/ts-mcp-tool-zod-boundary.grit",
       "includes": [
         "apps/server/src/host/http/**",
-        "apps/server/src/desk/door/**",
+        "apps/server/src/agent-service/registered-agent-tools/**",
         "!**/*.test.ts"
       ]
     },
     {
       "path": "./rules/biome/ts-recorded-content-wrapped-as-data.grit",
-      "includes": ["apps/server/src/desk/**", "!**/*.test.ts"]
+      "includes": ["apps/server/src/agent-service/**", "!**/*.test.ts"]
     },
     {
       "path": "./rules/biome/ts-no-ellipsis-slice.grit",

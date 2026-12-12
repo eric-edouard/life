@@ -184,7 +184,7 @@ it("the night skips publishUnits when a source failed and publishes before episo
       undefined as never
     ),
     spyOn(mods.recorded, "writeRecordedDays").mockRejectedValue(stopped),
-    spyOn(mods.models, "isOnline").mockResolvedValue(false),
+    spyOn(mods.models, "isModelProviderReachable").mockResolvedValue(false),
   ];
   const records = spyOn(mods.matters, "readMatterRecords").mockResolvedValue(
     {} as never
@@ -215,7 +215,7 @@ it("the night skips publishUnits when a source failed and publishes before episo
 });
 
 it("checks that cannot be read are logged and the report has none: the night is not failed", async (): Promise<void> => {
-  const mods = await import("../../memory/decisions/decisions");
+  const mods = await import("../../memory/owner-requests/owner-request-model");
   const broke = spyOn(mods, "readRequestsForOwner").mockRejectedValue(
     new Error("boom")
   );
@@ -235,7 +235,7 @@ it("checks that cannot be read are logged and the report has none: the night is 
 
 // His word of 16 Nov 2026: "is this done?" is load. The email never asks an ending check; every other check stays.
 it("the report's checks leave out the ending checks, keep every other one", async (): Promise<void> => {
-  const mods = await import("../../memory/decisions/decisions");
+  const mods = await import("../../memory/owner-requests/owner-request-model");
   const of = (kind: "ending" | "person", ref: string) =>
     ({ group: kind, guess: ref, kind, ref }) as never;
   const listed = spyOn(mods, "readRequestsForOwner").mockResolvedValue([
@@ -272,7 +272,7 @@ it("a night with no source runs clean", (): void => {
     PATH: `${join(folder, "bin")}:${process.env.PATH}`,
   };
   try {
-    const entry = join(import.meta.dir, "../../desk/life-entry.ts");
+    const entry = join(import.meta.dir, "../../agent-service/life-entry.ts");
     const init = Bun.spawnSync(
       ["bun", entry, "init", "--name", "Ada Example", "--engine", "openrouter"],
       // Bounded: a synchronous spawn holds the test's own timeout off until it returns.
@@ -379,7 +379,7 @@ it("case night-order, look-2-lone-step-never-read: held arrivals and the sweep r
     spyOn(mods.recorded, "writeRecordedDays").mockRejectedValue(
       new Error("stopped after the matters")
     ),
-    spyOn(mods.models, "isOnline").mockResolvedValue(false),
+    spyOn(mods.models, "isModelProviderReachable").mockResolvedValue(false),
   ];
   try {
     const tick = scheduleAt(new Date("2026-11-05T03:00:00Z"), "UTC");

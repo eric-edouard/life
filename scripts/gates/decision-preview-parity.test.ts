@@ -4,10 +4,10 @@ import {
   ASK_DETAIL_PAGES,
   readAskPage,
   readDecisionRules,
-} from "../../apps/server/src/memory/decisions/decision-pages";
-import { decisionShownOf } from "../../apps/server/src/memory/decisions/decision-preview";
+} from "../../apps/server/src/memory/owner-requests/owner-request-pages";
+import { decisionShownOf } from "../../apps/server/src/memory/owner-requests/owner-request-preview";
 
-// Keeps decision-card docs (`decision-request.ts`) and phone preview (`decision-preview.ts`)
+// Keeps decision-card docs (`request-submission.ts`) and phone preview (`owner-request-preview.ts`)
 // aligned with the iOS UI (`AskLook.swift`, the card's body `RequestCard.swift` over `CardWords.swift`,
 // `Payment.swift`), so agents never tell the owner to tap a hidden button or miss a card capability.
 

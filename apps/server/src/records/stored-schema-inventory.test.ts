@@ -24,7 +24,7 @@ const RECORD_PROJECTION = /^([A-Z]\w*)\.(?:pick|omit)\(/;
 const PERSISTED_CALL = /appendJsonl|readAppended|readLogSince|rowsOf/;
 const TEST_FILE = /\.test\.ts$|\/test-data\//;
 const ROOT = "apps/server/src/";
-const DECISIONS = `${ROOT}memory/decisions/agent-question-lines.ts`;
+const DECISIONS = `${ROOT}memory/owner-requests/submitted-request-events.ts`;
 
 /** Exact symbols outside records/: decision members are exercised through every Line discriminant; ToldLife through its real reader. */
 const COVERED = [
@@ -34,7 +34,7 @@ const COVERED = [
   ...[
     "Withdrawn",
     "Kept",
-    "Line",
+    "SubmittedRequestEvent",
     "Stored",
     "DoneSeen",
     "Answered",

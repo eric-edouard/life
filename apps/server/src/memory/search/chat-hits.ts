@@ -140,7 +140,7 @@ export function namedSenderOf(e: SourceEvent, { names, resolve }: People) {
 }
 
 /**
- * Where to read more of messages `read_chats` does not read: an imported conversation whole by its id, a note's versions
+ * Where to read more of messages `read_chat_history` does not read: an imported conversation whole by its id, a note's versions
  * by the units memory has (`units`) of their days.
  */
 export function noteUnits(list: SourceEvent[], units: Set<string>) {
