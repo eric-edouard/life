@@ -30,7 +30,7 @@ import {
 
 /** How often the copier asks Gmail: a new mail is there a minute later, well under its quota. */
 const POLL_MS = MIN;
-/** A failing account is asked again after a pause that doubles up to this. */
+/** A failing live read or backfill is tried again after a pause that doubles up to this. */
 const PAUSE_MAX = 15 * MIN;
 /** How long one gog call is given: a page of ids, or one message with its body. */
 export const GMAIL_CALL_MS = MIN;
@@ -207,6 +207,10 @@ interface NewerWalk {
   /** When the walk began: its completed checkpoint once its last page is copied. */
   startedAt: string;
 }
+interface LivePage {
+  added: number;
+  done: boolean;
+}
 interface GmailCheckpoint {
   completedAt?: string;
   firstPassDone: boolean;
@@ -252,7 +256,7 @@ function writeAccountCheckpoint(
 
 /**
  * Stores each of `ids` the archive doesn't hold yet for `account` (`get` reads one message): how many were new. A
- * gone or malformed message is logged and skipped; other failures throw, so a revoked token pauses the account
+ * gone or malformed message is logged and skipped; other failures throw, so a revoked token pauses that walk
  * before its checkpoint or backfill cursor moves past mail it never stored. `isExport` writes them as export
  * rows. Each message and its file rows commit in a single SQLite transaction.
  */
@@ -302,7 +306,7 @@ interface Options {
  * The copier of Gmail into the archive (`AppStore.copy`): at most one pass a minute. Each account's newer mail first,
  * at most `LIVE_PAGES` pages a pass (a long gap resumes where it stopped, so every account's new mail lands each pass),
  * then one page further back through its mailbox until that cursor is done (Gmail searches newest first and its page
- * token walks back), so an old mailbox fills in without flooding. A failing account pauses on its own, a minute
+ * token walks back), so an old mailbox fills in without flooding. Live and backfill reads pause independently per account, a minute
  * doubling to 15, and its error is thrown on each pass of that pause, so a revoked token never stops the other
  * accounts and the archive's incident stays open.
  * ponytail: one get per message; batch gets if the backfill is too slow.
@@ -314,10 +318,15 @@ export function gmailCopier({
   run,
 }: Options = {}) {
   let next = 0;
-  /** Per account: when it may be asked again, how long its pause is, and the error its passes throw meanwhile. */
-  const states = new Map<string, { at: number; error?: Error; wait: number }>();
+  interface Pause {
+    at: number;
+    error: Error;
+    wait: number;
+  }
+  const live = new Map<string, Pause>();
+  const backfill = new Map<string, Pause>();
   /** gog's answer to a Gmail read, never a write (`--readonly`). */
-  const read = <T = Page>(account: string, args: string[]) =>
+  const read = <T = Page>(account: string, args: string[]): Promise<T> =>
     gogJson<T>("gmail", account, [...args, "--readonly"], run, GMAIL_CALL_MS);
   /** One page of a search's ids: `page` the token to start from (none: the first). */
   const searchIds = async (
@@ -325,7 +334,7 @@ export function gmailCopier({
     query: string,
     max: number,
     page: string
-  ) => {
+  ): Promise<{ ids: string[]; next: string }> => {
     const r = GmailPageSchema.parse(
       await read(account, [
         "messages",
@@ -353,7 +362,7 @@ export function gmailCopier({
     isExport: boolean,
     walk: NewerWalk,
     keep: (walk: NewerWalk) => void
-  ) => {
+  ): Promise<LivePage> => {
     let added = 0;
     let { page } = walk;
     const seen = new Set<string>();
@@ -374,10 +383,11 @@ export function gmailCopier({
     }
     return { added, done: false };
   };
-  /** One account's newer mail, then, once that walk is done, its next page of backfill: how many messages were new. */
-  const copyAccount = async (db: GmailArchive, account: string) => {
-    const get = async (id: string) =>
-      GmailMessageSchema.parse(await read<unknown>(account, ["get", id]));
+  const copyLive = async (
+    db: GmailArchive,
+    account: string,
+    get: (id: string) => Promise<GmailMessage>
+  ): Promise<LivePage> => {
     const checkpoint = readAccountCheckpoint(db, account, checkpointPath);
     const walk = checkpoint.newer ?? {
       page: "",
@@ -397,90 +407,105 @@ export function gmailCopier({
           newer: resume,
         })
     );
-    let { added } = newer;
-    if (!newer.done) {
-      return added;
+    if (newer.done) {
+      writeAccountCheckpoint(checkpointPath, account, {
+        completedAt: walk.startedAt,
+        firstPassDone: true,
+      });
     }
-    writeAccountCheckpoint(checkpointPath, account, {
-      completedAt: walk.startedAt,
-      firstPassDone: true,
-    });
+    return newer;
+  };
+  const copyBackfill = async (
+    db: GmailArchive,
+    account: string,
+    get: (id: string) => Promise<GmailMessage>
+  ): Promise<number> => {
     const cursor = db.readCursor(account);
     if (cursor?.done) {
-      return added;
+      return 0;
     }
     const page = cursor?.page ?? "";
     const back = await searchIds(account, BACKFILL_QUERY, BACKFILL_MAX, page);
-    added += await insertNew(db, account, back.ids, get, true);
+    const added = await insertNew(db, account, back.ids, get, true);
     const token = back.next;
     // A page token that doesn't move would walk the same page forever: the mailbox is done.
     const done = !token || token === page ? 1 : 0;
     db.saveCursor(account, token, done);
     return added;
   };
-  /**
-   * One account this pass: its new mail, or, while its pause holds, the error kept for the pass's end (and none: it
-   * waits). A failure doubles its own pause; the others are asked all the same.
-   */
-  const copyInTurn = async (
-    db: GmailArchive,
+  // A bad backfill token must never hold up newer mail.
+  const copyInTurn = async <T>(
+    pauses: Map<string, Pause>,
     account: string,
     now: number,
-    failures: Error[]
-  ) => {
-    const state = states.get(account) ?? { at: 0, wait: 0 };
-    states.set(account, state);
-    if (now < state.at) {
-      if (state.error) {
-        failures.push(state.error);
-      }
-      return 0;
+    copy: () => Promise<T>
+  ): Promise<T | undefined> => {
+    const paused = pauses.get(account);
+    if (paused && now < paused.at) {
+      return undefined;
     }
     try {
-      const added = await copyAccount(db, account);
-      state.wait = 0;
-      state.error = undefined;
-      state.at = 0;
-      return added;
-    } catch (e) {
-      state.wait = Math.min(state.wait ? state.wait * 2 : POLL_MS, PAUSE_MAX);
-      state.error = e as Error;
-      state.at = now + state.wait;
-      failures.push(state.error);
-      return 0;
+      const result = await copy();
+      pauses.delete(account);
+      return result;
+    } catch (error) {
+      const wait = Math.min(paused ? paused.wait * 2 : POLL_MS, PAUSE_MAX);
+      pauses.set(account, { at: now + wait, error: error as Error, wait });
+      return undefined;
     }
   };
-  return async () => {
+  const copyAccount = async (
+    db: GmailArchive,
+    account: string,
+    now: number
+  ): Promise<number> => {
+    const get = async (id: string): Promise<GmailMessage> =>
+      GmailMessageSchema.parse(await read<unknown>(account, ["get", id]));
+    const newer = await copyInTurn(live, account, now, () =>
+      copyLive(db, account, get)
+    );
+    if (newer?.done !== true) {
+      return newer?.added ?? 0;
+    }
+    const older = await copyInTurn(backfill, account, now, () =>
+      copyBackfill(db, account, get)
+    );
+    return newer.added + (older ?? 0);
+  };
+  const reportFailure = (): void => {
+    const failure =
+      live.values().next().value ?? backfill.values().next().value;
+    if (failure) {
+      throw failure.error;
+    }
+  };
+  return async (): Promise<number> => {
     const now = clock().getTime();
     if (now < next) {
-      // A paused account's failure stays the archive's incident until it heals (as GitHub's).
-      const error = [...states.values()].find((s) => s.error)?.error;
-      if (error) {
-        throw error;
-      }
+      reportFailure();
       return 0;
     }
     next = now + POLL_MS;
     const list = await accounts();
     // An account no longer listed (signed out, its token revoked) keeps no pause nor error: its incident ends.
-    for (const account of states.keys()) {
-      if (!list.includes(account)) {
-        states.delete(account);
-      }
+    const paused = new Set([...live.keys(), ...backfill.keys()]);
+    for (const account of list) {
+      paused.delete(account);
+    }
+    for (const account of paused) {
+      live.delete(account);
+      backfill.delete(account);
     }
     // Made before any account is: the reads find a store, empty until someone signs in.
-    const failures: Error[] = [];
     const added = await withGmailArchive(archive, async (db) => {
       let n = 0;
       for (const account of list) {
         // biome-ignore lint/performance/noAwaitInLoops: one account after another, one gog at a time
-        n += await copyInTurn(db, account, now, failures);
+        n += await copyAccount(db, account, now);
       }
       return n;
     });
-    if (failures.length) {
-      throw failures[0];
-    }
+    reportFailure();
     return added;
   };
 }

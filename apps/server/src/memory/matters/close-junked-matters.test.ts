@@ -1,4 +1,4 @@
-import { afterEach, expect, test } from "bun:test";
+import { afterEach, expect, test as it } from "bun:test";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -76,10 +76,19 @@ const junk = (ids: string[]) =>
 const matters = (file: string) =>
   projectMatterLog(NO_DELETIONS, undefined, file).matters;
 
-test("junked-mail-closes-matter: a matter resting only on mail moved to junk closes, why junked", () => {
+it("junked-mail-closes-matter: a matter resting only on mail moved to junk closes, why junked", () => {
+  const mixed = "matter_00000000a006";
   const file = logWith({
     matter_00000000a001: [SCAM],
     matter_00000000a002: [SCAM, CHAT],
+    [mixed]: [
+      SCAM,
+      {
+        ...SCAM,
+        channel: "gmail",
+        ref: "msg:gmail|gmail:t/redeliver@parcel.test",
+      },
+    ],
   });
   const run = () =>
     closeJunkedMatters(matters(file), junk, {
@@ -95,6 +104,7 @@ test("junked-mail-closes-matter: a matter resting only on mail moved to junk clo
     why: "junked",
   });
   expect(open?.lifecycle).toBe("open");
+  expect(matters(file).find((m) => m.id === mixed)?.lifecycle).toBe("open");
   expect(run()).toEqual([]);
   expect(
     closeJunkedMatters(matters(file), () => new Set(), {
@@ -105,7 +115,7 @@ test("junked-mail-closes-matter: a matter resting only on mail moved to junk clo
   ).toEqual([]);
 });
 
-test("junked-mail-closes-matter: his reopen stays final", () => {
+it("junked-mail-closes-matter: his reopen stays final", () => {
   const file = logWith({ matter_00000000a003: [SCAM] });
   const at = "2026-12-03T05:00:00.000Z";
   expect(
@@ -132,7 +142,7 @@ test("junked-mail-closes-matter: his reopen stays final", () => {
   expect(matters(file)[0]?.lifecycle).toBe("open");
 });
 
-test("junked-mail-closes-matter: a later reading's source counts, and one mail still in the inbox keeps it open", () => {
+it("junked-mail-closes-matter: a later reading's source counts, and one mail still in the inbox keeps it open", () => {
   const file = logWith({
     matter_00000000a004: [SCAM],
     matter_00000000a005: [SCAM, QUOTE],
