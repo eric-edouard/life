@@ -15,8 +15,9 @@ import { credentialLines } from "./scrub-check";
 
 /** The exit code of a step killed at its limit (coreutils' `timeout`). */
 export const TIMED_OUT = 124;
-// pid, parent, group, CPU share, cumulative CPU time and executable, as ps prints them.
-const PROCESS = /^\s*(\d+)\s+(\d+)\s+(\d+)\s+([\d.]+)\s+([\d:.-]+)\s+(.*)/u;
+// pid, parent, group, CPU share, cumulative CPU time, start and executable, as ps prints them.
+const PROCESS =
+  /^\s*(\d+)\s+(\d+)\s+(\d+)\s+([\d.]+)\s+([\d:.-]+)\s+(?<started>(?:\S+\s+){4}\S+)\s+(.*)/u;
 const PID_FILE = /^\d+$/u;
 
 /**
@@ -29,7 +30,7 @@ function readProcesses() {
     const result = Bun.spawnSync([
       "ps",
       "-Ao",
-      "pid=,ppid=,pgid=,%cpu=,time=,comm=",
+      "pid=,ppid=,pgid=,%cpu=,time=,lstart=,comm=",
     ]);
     if (result.exitCode === 0) {
       table = result.stdout.toString();
@@ -45,7 +46,8 @@ function readProcesses() {
             cpu: Number(m[4]),
             cpuMillis: cpuMillisOf(m[5] ?? "0"),
             group: Number(m[3]),
-            name: basename(m[6] ?? ""),
+            name: basename(m[7] ?? ""),
+            started: m.groups?.started,
             parent: Number(m[2]),
             pid: Number(m[1]),
           },
@@ -70,22 +72,45 @@ function processTreeOf(
   return tree;
 }
 
-/** Kills the step's group and every descendant; returns their executable names, busiest first. */
-function killTree(group: number, signal: NodeJS.Signals) {
-  const rows = readProcesses();
-  const tree = processTreeOf(
-    rows.filter((r) => r.group === group).map((r) => r.pid),
-    rows
-  );
-  // The group first, by its id: it needs no `ps`.
-  for (const pid of [-group, ...tree]) {
+type Processes = ReturnType<typeof readProcesses>;
+
+// A detached child can outlive its parent. Retain only previously witnessed
+// identities, never a detached group number alone (it can be reused).
+const ownedProcesses = (
+  roots: number[],
+  rows: Processes,
+  previous: Processes
+): Processes => {
+  const known = new Map(previous.map((r) => [r.pid, r]));
+  for (const row of rows) {
+    const prior = known.get(row.pid);
+    if (prior && prior.started === row.started && prior.group === row.group) {
+      roots.push(row.pid);
+    }
+  }
+  const tree = processTreeOf(roots, rows);
+  return rows.filter((r) => tree.has(r.pid));
+};
+
+function killTree(
+  group: number,
+  signal: NodeJS.Signals,
+  rows: Processes,
+  isRunning: boolean
+): Processes {
+  // Once the leader exits, signal only identified members, never a recycled group.
+  const targets = rows.map((r) => r.pid);
+  if (isRunning) {
+    targets.unshift(-group);
+  }
+  for (const pid of targets) {
     try {
       process.kill(pid, signal);
     } catch {
       // Already gone.
     }
   }
-  return rows.filter((r) => tree.has(r.pid)).sort((a, b) => b.cpu - a.cpu);
+  return rows.sort((a, b) => b.cpu - a.cpu);
 }
 
 /** The test file a `bun test` process noted it was running (`note-test-file.ts`). */
@@ -108,9 +133,11 @@ function cpuMillisOf(time: string) {
 }
 
 interface WorkerProgress {
+  children: Processes;
   cpu: Map<number, number>;
   fileAt: number;
   progressAt: number;
+  started: string | undefined;
 }
 
 /** The fallback's liveness check when ps cannot supply a process snapshot. */
@@ -127,15 +154,12 @@ function isAlive(pid: number) {
 function findStalledWorker(
   dir: string,
   maxMs: number,
+  rows: Processes,
   workers: Map<number, WorkerProgress>
 ): { ageSec: number; file: string; pid: number } | undefined {
-  const rows = readProcesses();
-  if (!rows.length) {
-    workers.clear();
-  }
-  const alive = new Set(rows.map((r) => r.pid));
-  workers.forEach((_, pid) => {
-    if (!alive.has(pid)) {
+  const alive = new Map(rows.map((r) => [r.pid, r.started]));
+  workers.forEach((worker, pid) => {
+    if (!alive.has(pid) || alive.get(pid) !== worker.started) {
       workers.delete(pid);
     }
   });
@@ -156,13 +180,15 @@ function findStalledWorker(
       if (!(rows.length ? alive.has(pid) : isAlive(pid))) {
         continue;
       }
-      const tree = processTreeOf([pid], rows);
-      tree.delete(pid);
-      const cpu = new Map(
-        rows.filter((r) => tree.has(r.pid)).map((r) => [r.pid, r.cpuMillis])
-      );
+      const started = alive.get(pid);
       const previous = workers.get(pid);
       const sameFile = previous?.fileAt === fileAt ? previous : undefined;
+      const children = ownedProcesses(
+        [pid],
+        rows,
+        sameFile?.children ?? []
+      ).filter((r) => r.pid !== pid);
+      const cpu = new Map(children.map((r) => [r.pid, r.cpuMillis]));
       // An exited child must not cancel another descendant's CPU progress.
       const progress = [...cpu].reduce(
         (total, [id, used]) =>
@@ -170,7 +196,7 @@ function findStalledWorker(
         0
       );
       const progressAt = progress > 0 ? now : (sameFile?.progressAt ?? fileAt);
-      workers.set(pid, { cpu, fileAt, progressAt });
+      workers.set(pid, { children, cpu, fileAt, progressAt, started });
       const idleMs = now - progressAt;
       if (idleMs >= maxMs) {
         return {
@@ -234,8 +260,24 @@ export function startStep(
   const output = () => parts.map((p) => p.part.text).join("");
   // A step that ended is left alone: its pid may be another process's by now.
   let isOver = false;
+  let owned: Processes = [];
+  const isRunning = (): boolean =>
+    typeof proc.exitCode !== "number" && !proc.signalCode;
+  const sample = (): Processes => {
+    const rows = readProcesses();
+    if (rows.length === 0) {
+      return [];
+    }
+    const leader = rows.find((r) => r.pid === proc.pid);
+    const isRecycled = !isRunning() && leader !== undefined;
+    const roots = isRecycled
+      ? []
+      : rows.filter((r) => r.group === proc.pid).map((r) => r.pid);
+    owned = ownedProcesses(roots, rows, owned);
+    return owned;
+  };
   const kill = (signal: NodeJS.Signals = "SIGTERM") =>
-    isOver ? [] : killTree(proc.pid, signal);
+    isOver ? [] : killTree(proc.pid, signal, sample(), isRunning());
   let timer: Timer | undefined;
   let stallPoll: Timer | undefined;
   const workers = new Map<number, WorkerProgress>();
@@ -259,11 +301,13 @@ export function startStep(
         failStuck(`stuck: killed after ${limitMs / 1000} s, still running:`),
       limitMs
     );
-    if (workerStall && workerStall.maxMs > 0) {
-      stallPoll = setInterval(() => {
+    stallPoll = setInterval(() => {
+      const rows = sample();
+      if (workerStall && workerStall.maxMs > 0) {
         const stalled = findStalledWorker(
           testFiles,
           workerStall.maxMs,
+          rows,
           workers
         );
         if (stalled) {
@@ -271,8 +315,8 @@ export function startStep(
             `stuck: worker ${stalled.pid} stalled ${stalled.ageSec} s${stalled.file} (limit ${workerStall.maxMs / 1000} s), still running:`
           );
         }
-      }, workerStall.pollMs ?? 10_000);
-    }
+      }
+    }, workerStall?.pollMs ?? 10_000);
   });
   // The output's end is under the limit too: a process the step left behind can hold its pipe open for good.
   const ended = Promise.all([proc.exited, ...parts.map((p) => p.drained)]).then(

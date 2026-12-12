@@ -290,13 +290,13 @@ test("check-streams-step-output-before-exit", async () => {
 });
 
 // Scripted ps ticks keep this regression independent of OS scheduling and CPU time rounding.
-test("stall-counts-descendant-cpu: child progress survives the window; an idle whole tree is killed", async () => {
+test("stall-counts-descendant-cpu: orphan progress survives the window; an idle whole tree is killed", async () => {
   using dir = testWorkspace();
   writeFileSync(join(dir.path, "700"), "busy-worker.test.ts");
   const exited = Promise.withResolvers<number>();
   let now = 0;
   let sample =
-    "699 1 699 0.0 00:00:00 bun\n700 699 700 0.0 0:00.00 bun\n701 700 701 0.0 0:00.00 bun\n702 701 702 30.0 1-00:00:00.40 bun\n";
+    "699 1 699 0.0 00:00:00 bun\n700 699 700 0.0 0:00.00 bun\n701 700 701 0.0 0:00.00 bun\n704 700 704 0.0 0:01.00 bun\n702 701 702 30.0 1-00:00:00.40 bun\n";
   let poll = () => undefined;
   const clock = spyOn(Date, "now").mockImplementation(() => now);
   const ps = spyOn(Bun, "spawnSync").mockImplementation(
@@ -304,8 +304,9 @@ test("stall-counts-descendant-cpu: child progress survives the window; an idle w
       ({
         exitCode: 0,
         stdout: Buffer.from(
-          Array.isArray(cmd) && cmd[2] === "pid=,ppid=,pgid=,%cpu=,time=,comm="
-            ? sample
+          Array.isArray(cmd) &&
+            cmd[2] === "pid=,ppid=,pgid=,%cpu=,time=,lstart=,comm="
+            ? sample.replaceAll(" bun", " Sat Dec 12 10:00:00 2026 bun")
             : ""
         ),
       }) as ReturnType<typeof Bun.spawnSync>
@@ -334,22 +335,28 @@ test("stall-counts-descendant-cpu: child progress survives the window; an idle w
     poll();
     now = 2000;
     sample =
-      "699 1 699 1.0 00:00:10 bun\n700 699 700 0.0 0:00.00 bun\n701 700 701 0.0 0:00.00 bun\n702 701 702 30.0 1-00:00:00.80 bun\n";
+      "699 1 699 1.0 00:00:10 bun\n700 699 700 0.0 0:00.00 bun\n702 1 702 30.0 1-00:00:00.80 bun\n704 700 704 0.0 0:01.00 bun\n";
     poll();
     expect(signal).not.toHaveBeenCalled();
     // A child exiting cannot cancel a new descendant's progress in the tree's sum.
     now = 2500;
     sample =
-      "699 1 699 1.0 00:00:20 bun\n700 699 700 0.0 0:00.00 bun\n701 700 701 0.0 0:00.00 bun\n703 701 703 0.0 0:00.10 bun\n";
+      "699 1 699 1.0 00:00:20 bun\n700 699 700 0.0 0:00.00 bun\n702 1 702 30.0 1-00:00:00.80 bun\n703 700 703 0.0 0:00.10 bun\n799 1 799 0.0 0:00.00 bun\n";
     poll();
     expect(signal).not.toHaveBeenCalled();
     now = 3500;
+    // Same pid and group, different start time. Its CPU must not keep the worker alive.
+    sample = sample.replace(
+      "703 700 703 0.0 0:00.10 bun",
+      "703 1 703 0.0 0:10.10 Sat Dec 12 10:00:01 2026 other"
+    );
     sample = sample.replace(
       "700 699 700 0.0 0:00.00",
       "700 699 700 100.0 0:30.00"
     );
     poll();
-    expect(signal).toHaveBeenCalled();
+    const targets = signal.mock.calls.map(([pid]) => pid).join(",");
+    expect(targets).toBe("-699,699,700,702");
     const end = await result;
     expect(end.code).toBe(TIMED_OUT);
     expect(end.output).toContain(
@@ -358,7 +365,7 @@ test("stall-counts-descendant-cpu: child progress survives the window; an idle w
     expect(ps).toHaveBeenCalledWith([
       "ps",
       "-Ao",
-      "pid=,ppid=,pgid=,%cpu=,time=,comm=",
+      "pid=,ppid=,pgid=,%cpu=,time=,lstart=,comm=",
     ]);
   } finally {
     exited.resolve(0);

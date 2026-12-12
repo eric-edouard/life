@@ -2,13 +2,13 @@
 
 Created: 2026-12-12
 Updated: 2026-12-12
-Branch: t3/triage-debt-burndown
+Branch: t3/debt-tooling-batch
 Thread: 9a5c91ef-d0c0-48fb-91bd-44ad9fac2f24
 Worktree: t3-d971031a-0a4265531b60cc0c
 
 ## Objective and current state
 
-Ship the 71 issues indexed in #3106 against 879d58ee0. Each issue body and follow-up sets its acceptance tests. Only verified outcomes count. Review amended. Merged #3107, #3108, #3112 and #3109. 69 open, two net closures since triage (#2998 and #3070), no new issues in the recount. Prioritize landing reviewed work, with the next batch prepared locally. D1 has 46 focused tests passing locally. Prioritize safety and December deadlines concurrently. At each group recount open, closed, new and outstanding proof against the initial 71.
+Ship the 71 issues indexed in #3106 against 879d58ee0. Each issue body and follow-up sets its acceptance tests. Only verified outcomes count. Review amended. Merged #3107, #3108, #3112, #3109 and #3111. 68 open, three net closures since triage (#2998, #3070 and #1603), no new issues in the recount. Prioritize landing reviewed work, with the next batch prepared locally. D1 has 46 focused tests passing locally. Prioritize safety and December deadlines concurrently. At each group recount open, closed, new and outstanding proof against the initial 71.
 
 ## Decisions
 
@@ -28,14 +28,14 @@ D06 · 2026-12-12 · Agent. Limit new work to one landing and one review once th
 D07 · Agent. #3107 took 38m46s from PR to merge. Five landing attempts consumed 250s running and 164s waiting. Two passing trees went stale. #3108 landed on the first run in 201s without queueing. Main changed twice during the earlier landings. Protect the short interval between final fetch and merge. A priority flag cannot freeze main.
 
 - Keep one landing, one independently reviewed candidate or review in progress and one local batch. Open no more until there is room. A blocked review yields its place. No unrelated main pushes from this effort during a landing.
-- Recheck the rejected backup verdict on #3111 before landing. Hold overlapping changes until the coordinated naming and client cost changes land. Check prompt receipts before resuming D1 (#2789), D (#2985, #2847, #2848) and the first runtime tests (#2963, #2728, #2991). Clear the 12 Dec 24 exemptions in their owning batches alongside them.
+- #2932 has 11 passing runner tests and waits for the switch to avoid a shared baseline conflict. Hold overlapping changes until the coordinated naming and client cost changes land. Check prompt receipts before resuming D1 (#2789), D (#2985, #2847, #2848) and the first runtime tests (#2963, #2728, #2991). Clear the 12 Dec 24 exemptions in their owning batches alongside them.
 - Before review confirm which acceptance criteria the PR can finish. Keep broad remaining proof visible. Prefer several complete fixes sharing a test suite over partial changes across features. Measure net open issues, new issues, removed exemptions and safety proofs separately from PRs.
 - Check review formatting with the merge door before occupying the lane. At handoff fetch main, resolve overlaps, check only affected fixtures and stale baselines, run the required landing gate once on the final tree and merge immediately through the door. Do not repeat a passed gate for an unchanged tree. Return recurring gate failures to their owner once.
 - Reuse each builder for fixes. Use mechanical models for edits with deterministic proof. Keep review briefs and return messages to scope, findings, evidence and head. Reforecast after three more merges. The initial 15 to 20 PR estimate is not a delivery commitment.
 
 ## Milestones
 
-- [ ] R Restore integrity · #3111 needs fresh review. Reproduced a rollback confined to the copy and a short zero-prefixed companion. Verify file stability across the copy and validate journal headers. D01 D02 D03 #1603 host/backups/{export,restore}.ts and export.test.ts. Reuse exclusive placement for project files, accept identical bytes, preserve competitors on races and roll back only own additions. Use one project-store rule across side files, inventory and staging. Preserve standalone SQLite uploads and unrelated companions as bytes while maintaining consistent WAL snapshots, journal handling and corrupt-store reporting. Test competing creation, identical retry, byte equality and active WAL. Blocked by: none.
+- [x] R Restore integrity · #3111 merged at 635676e6c. #1603 closed after 60 independent tests and 5,991 landing tests. Reproduced a rollback confined to the copy and a short zero-prefixed companion. Verify file stability across the copy and validate journal headers. D01 D02 D03 #1603 host/backups/{export,restore}.ts and export.test.ts. Reuse exclusive placement for project files, accept identical bytes, preserve competitors on races and roll back only own additions. Use one project-store rule across side files, inventory and staging. Preserve standalone SQLite uploads and unrelated companions as bytes while maintaining consistent WAL snapshots, journal handling and corrupt-store reporting. Test competing creation, identical retry, byte equality and active WAL. Blocked by: none.
 - [x] M Deleted files · Landed #3107 at a31e64ed3. 71 open, no net change. #1375 remains for broader read simplification and conservative clip handling. D01 D02 D03 #1375 memory/units/{read-files,message-files}, corrections and downstream reads. One deletion-aware view, never send a deleted file for description even after version drift. Test prior descriptions, missing recordings, filtered outputs and redo rules. Blocked by: none.
 - [ ] S Source reads · #3112 merged at b912b95ce and closed #2998. Keep #1642 and #2588 open for unresolved account and label behavior. D01 D02 D03 #2998 #1642 #2588 sources/mail, Gmail archive and junk closures. Reuse BoundedCache with eviction tests. Pin account refresh, quoted recipients, identity and label changes on fixtures before changing archive reads. Blocked by: none for cache, split archive shape changes pending approval.
 - [ ] A Apple contracts · D01 D02 D03 #2786 #2784 #2798 #2888 Mac SetupComponents, LifeAppWire tests, HTTP web-address fixtures, iOS DraftBlock and option tap tests. Decode real check/status/pick lines, bind visible normalized name, verify Skip and large type on device. Blocked by: none, split platforms at size cap.
