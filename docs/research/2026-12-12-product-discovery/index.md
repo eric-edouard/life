@@ -16,15 +16,15 @@ Discovery snapshot of [main at 2672d3eda](https://github.com/eric-edouard/life/t
 
 ## Evidence collected
 
-| Follow the evidence | Scope at this revision | Still unknown |
-|---|---|---|
-| [Phone interactions](phone.md) | 51 observations across iPhone and Android | Every gesture, permission state, offline path and deep link on shipped builds |
-| [Devices and recovery](devices.md) | 32 observations across the recorder, iPhone, Android, Watch, widgets, Shortcuts, Mac and Windows | Firmware, background policies, operating system prompts and real restores |
-| [Background work](background.md) | 28 observations across sources, memory, tasks, calendar and agents | Provider differences and which combinations run on a given installation |
-| [Connector](connector.md) | All 52 runtime declarations, including 23 on the reads surface. 35 read, 11 reversible, 6 write | Effective grants and which clients actually invoke each operation |
-| [Settings](settings.md) | All 63 rows in the shared catalog | Local controls outside the catalog, platform availability and propagation |
-| [Source and job registers](registers.md) | 21 registered source names, 16 periodic job names, 5 watcher names and 28 processing step names | Dynamic jobs, activation rules and work with no user-visible effect |
-| [Tests](tests.md) | 200 passing tests across 22 files. 43 iPhone test methods located separately | No device, simulator, production account, external send or live model run |
+| Follow the evidence                      | Scope at this revision                                                                           | Still unknown                                                                 |
+| ---------------------------------------- | ------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------- |
+| [Phone interactions](phone.md)           | 51 observations across iPhone and Android                                                        | Every gesture, permission state, offline path and deep link on shipped builds |
+| [Devices and recovery](devices.md)       | 32 observations across the recorder, iPhone, Android, Watch, widgets, Shortcuts, Mac and Windows | Firmware, background policies, operating system prompts and real restores     |
+| [Background work](background.md)         | 28 observations across sources, memory, tasks, calendar and agents                               | Provider differences and which combinations run on a given installation       |
+| [Connector](connector.md)                | All 52 runtime declarations, including 23 on the reads surface. 35 read, 11 reversible, 6 write  | Effective grants and which clients actually invoke each operation             |
+| [Settings](settings.md)                  | All 63 rows in the shared catalog                                                                | Local controls outside the catalog, platform availability and propagation     |
+| [Source and job registers](registers.md) | 21 registered source names, 16 periodic job names, 5 watcher names and 28 processing step names  | Dynamic jobs, activation rules and work with no user-visible effect           |
+| [Tests](tests.md)                        | 200 passing tests across 22 files. 43 iPhone test methods located separately                     | No device, simulator, production account, external send or live model run     |
 
 The first three lists contain 111 observations. A single goal can appear in several places. The remaining lists are separate ways to look for omissions. Adding them together would double count the product. There is no measured percentage of product coverage.
 

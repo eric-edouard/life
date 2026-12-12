@@ -55,30 +55,30 @@ current session, including when a tool normally delegates. Use code and syntheti
 ## Milestones
 
 - [x] **Discover (D01–D03).** Inventory iPhone, Watch, Android, Mac, Windows, connectors and
-  background work. Trace controls, gestures, deep links, notifications, voice commands, settings,
-  scheduled work and integrations to outcomes. Record the actor, trigger, prerequisites,
-  success, refusal, offline and recovery paths, code references and tests. Save progress by area.
+      background work. Trace controls, gestures, deep links, notifications, voice commands, settings,
+      scheduled work and integrations to outcomes. Record the actor, trigger, prerequisites,
+      success, refusal, offline and recovery paths, code references and tests. Save progress by area.
 - [ ] **Reconcile (D02–D03).** Compare implementation against guides, decisions, tests and
-  observed behaviour on synthetic data. Account for each discovered entry point with a journey,
-  an explicit exclusion or an open gap. Flag unreachable, inferred and contradictory behaviour.
-  Report denominators and unknowns per surface. Never infer completeness from the journey count.
+      observed behaviour on synthetic data. Account for each discovered entry point with a journey,
+      an explicit exclusion or an open gap. Flag unreachable, inferred and contradictory behaviour.
+      Report denominators and unknowns per surface. Never infer completeness from the journey count.
 - [ ] **Agree on grouping (D01–D02).** Show the owner a proposed hierarchy, overlaps and
-  representative journeys spanning several areas. Resolve the top-level wording and boundaries.
+      representative journeys spanning several areas. Resolve the top-level wording and boundaries.
 - [ ] **Publish (D03).** Replace the provisional inventory with agreed OpenSpec scenarios.
-  Link stable identifiers to source and test evidence. Rebuild the graphs from a clean checkout
-  and check that a person can find a capability, its paths, restrictions and verification status.
+      Link stable identifiers to source and test evidence. Rebuild the graphs from a clean checkout
+      and check that a person can find a capability, its paths, restrictions and verification status.
 - [ ] **Maintain (D04).** Assess each PR and direct change against affected journeys.
-  A refactor can move evidence alone. A bug fix restores the existing promise and adds a
-  regression case. A changed promise updates the smallest affected scenario. Add a journey
-  only for a distinct outcome. Record removals explicitly. Review the assessment with the diff.
-  Validate identifiers, references and specs locally. Check that a no-impact change produces
-  no catalog edits and a changed rule reaches every affected view without duplicate journeys.
+      A refactor can move evidence alone. A bug fix restores the existing promise and adds a
+      regression case. A changed promise updates the smallest affected scenario. Add a journey
+      only for a distinct outcome. Record removals explicitly. Review the assessment with the diff.
+      Validate identifiers, references and specs locally. Check that a no-impact change produces
+      no catalog edits and a changed rule reaches every affected view without duplicate journeys.
 - [ ] **Check drift (D04–D05).** Trial nightly review of changed areas and weekly deeper
-  reconciliation. Report discrepancies with evidence. Never let a periodic job reorganize the map.
+      reconciliation. Report discrepancies with evidence. Never let a periodic job reorganize the map.
 - [ ] **Choose pilot checks (D05).** Prioritize high-consequence and common journeys.
-  Measure duration and first-attempt failures before requiring a release pass. Recheck the
-  nightly Mac job and release gate. The initial inspection found no loaded nightly job and
-  no requirement for a passing phone run on the release commit.
+      Measure duration and first-attempt failures before requiring a release pass. Recheck the
+      nightly Mac job and release gate. The initial inspection found no loaded nightly job and
+      no requirement for a passing phone run on the release commit.
 
 ## Open questions
 
