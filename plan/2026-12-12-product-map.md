@@ -1,7 +1,7 @@
 # Life product map and journey coverage [IMPLEMENTING]
 
 Created: 2026-12-12
-Updated: 2026-12-12
+Updated: 2026-12-13
 Branch: t3/mobile-e2e-testing-evaluation
 Thread: b1b6e7a5-e3a4-425c-a3a4-1ee4536ed866
 Worktree: t3-79b2d73f-307c008f5e67d889
@@ -14,14 +14,8 @@ Use the result to choose pilot release checks without slowing ordinary developme
 
 ## Current state and restart point
 
-Resume at **map quality**. Maintenance is paused. The [local inventory](../openspec/README.md) holds 60 journeys
-and 167 scenarios in seven domains. The old 13-area draft at `bfcfede98` remains comparison material.
-Understand Anything owns both native graphs. OpenSpec holds the complete journey list.
-The maintenance plan has been reviewed. No automatic refresh or PR check exists yet. Start with M1 once implementation is authorized.
-
-Keep product mapping read-only on production code.
-The owner authorized substantial token use for mapping and independent Gemini or Astra reviews. Keep builds in this thread. Use code and synthetic fixtures only.
-
+Ship the advisory pilot. The original discovery, reconciliation and publication remain in place.
+Inspect a frozen main revision, keep outputs private and review results before any enforcement.
 ## Decisions
 
 - **D01 · 2026-12-12 · Owner.** Capture, Memory and Action explain Life above the domains.
@@ -93,7 +87,33 @@ The owner authorized substantial token use for mapping and independent Gemini or
 - [ ] Validate native output, compare the domain views and inspect the dashboard.
 - [x] Remove duplicate graph writers and verify the optional reader in isolation.
 
-## Automatic maintenance (paused)
+## Advisory pilot · 2026-12-13
+
+**D16 · Owner approved.** Supersedes the proposed hook and trailer rollout below.
+Ship a silent pilot covering 30–50 landed changes including PRs and direct pushes.
+No hooks, required PR text, merge changes, automatic spec writes or CI. Review the plan with Gemini.
+
+**D17 · Agent.** Keep the existing reader and native graphs. A local Bun report walks first-parent
+commits in order, compares each to its first parent, indexes evidence at both ends and retains
+unlinked paths. A path hit only suggests a journey. The agent checks actual changes against
+the intended outcomes, including no-hit diffs. Test rename, deletion, unseen behavior, mixed
+changes, reverts, empty ranges, invalid history and a real replay. Check OpenSpec and guide separately.
+
+**D18 · Agent.** Run a fresh nightly T3 assessment off the merge path with a durable local
+cursor and per-revision findings. Start with 32 recent changes. Check missed journeys, needless
+edits, duration and model usage where available. Propose minimal amendments, including no change.
+Use a dedicated local checkout for native refresh, preserve the last good graphs, run the official
+incremental skill and refresh domain after relevant changes. Batch full rebuilds separately.
+Never advance a graph revision by hand. Keep failed work retryable. Show how to inspect and stop.
+Only consider enforcement after reviewing measured results separately.
+
+**D19 · Owner · 2026-12-13.** Use OpenSpec list/show, strict validation and native
+proposal, verification and archive workflows for intentional behavior changes. Use
+Understand Anything’s understand-diff for focused impact, understand for incremental
+or full analysis and understand-domain for flows. No custom graph writer, classifier
+or spec merger. Life only joins evidence links to changed paths and records review progress.
+
+## Earlier enforcement proposal (deferred, not pilot instructions)
 
 **Success.** Every supported PR and direct push to main gets an assessment of its net effect.
 An internal change can land with zero catalog edits. A user-visible change reaches the smallest
@@ -200,13 +220,13 @@ Scheduled drift review, new E2E checks and release policy remain separate milest
 - [x] **Publish (D03).** Replace the provisional inventory with agreed OpenSpec scenarios.
       Link stable identifiers to source and test evidence. Rebuild the graphs from a clean checkout
       and check that a person can find a capability, its paths, restrictions and verification status.
-- [ ] **Maintain (D04).** Assess each PR and direct change against affected journeys.
+- [ ] **Maintain (D16–D17).** Assess each PR and direct change against affected journeys.
       A refactor can move evidence alone. A bug fix restores the existing promise and adds a
       regression case. A changed promise updates the smallest affected scenario. Add a journey
       only for a distinct outcome. Record removals explicitly. Review the assessment with the diff.
       Validate identifiers, references and specs locally. Check that a no-impact change produces
       no catalog edits and a changed rule reaches every affected view without duplicate journeys.
-- [ ] **Check drift (D04–D05).** Trial nightly review of changed areas and weekly deeper
+- [ ] **Check drift (D18).** Trial nightly review of changed areas and weekly deeper
       reconciliation. Report discrepancies with evidence. Never let a periodic job reorganize the map.
 - [ ] **Choose pilot checks (D05).** Prioritize high-consequence and common journeys.
       Measure duration and first-attempt failures before requiring a release pass. Recheck the
