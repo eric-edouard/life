@@ -206,7 +206,7 @@ public struct Matter: Decodable, Sendable, Equatable {
         }
 
         public enum Proof: String, UnknownTolerant, Sendable {
-            case code, model, owner, legacy
+            case code, model, owner
             case unknown
         }
 

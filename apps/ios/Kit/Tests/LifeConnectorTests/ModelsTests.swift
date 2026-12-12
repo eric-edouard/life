@@ -709,6 +709,26 @@ private func asks(
     #expect(closed.closed?.proof == .model && closed.closed?.refs.map(\.ref) == ["msg:wa|2"])
 }
 
+/// Regression case: matter-closure-proof-parity
+/// Known proofs decode directly; retired and future proofs map to `.unknown` without losing the record or owner attribution.
+@Test internal func closedMatterProofDecodesKnownAndToleratesUnknowns() throws {
+    let base: String = #"""
+        {"id":"matter_1","name":"Watch repair","status":"done","steps":[],"agents":[],"decisions":[],
+        "lifecycle":"closed","control":"life","mode":"prepare","work":{"lease":"idle"},"told":[],
+        "closed":{"at":"2026-12-04T10:00:00Z","ending":"done","proof":"PROOF","refs":[{"at":"2026-12-04T09:58:00Z","ref":"msg:wa|2"}]}}
+        """#
+    let cases: [(String, Matter.Closed.Proof)] = [
+        ("owner", .owner), ("code", .code), ("model", .model), ("legacy", .unknown), ("future_proof", .unknown),
+    ]
+    for (raw, expected) in cases {
+        let matter: Matter = try decoded(Matter.self, base.replacingOccurrences(of: "PROOF", with: raw))
+        #expect(matter.whoMovesNext == .closed && !matter.canChangeResponsibility)
+        #expect(matter.closed?.ending == .done && matter.closed?.refs.map(\.ref) == ["msg:wa|2"])
+        #expect(matter.closed?.proof == expected)
+        #expect((matter.closed?.proof == .owner) == (raw == "owner"))
+    }
+}
+
 /// Life's wire read of one matter carries the v2 fields.
 @Test func theWireMatterReadsItsWatchAndWork() throws {
     let matter = try decoded(Matter.self, wireText("life/read_matter.json"))

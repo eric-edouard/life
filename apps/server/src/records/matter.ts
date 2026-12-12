@@ -1,8 +1,7 @@
 import { z } from "zod";
 import { ContextMarkdown } from "./fields";
 
-// A matter's id and its direction's parts (the matters themselves: `records/matter-event.ts`; legacy snapshots:
-// `records/matter-event.ts`).
+// A matter's id and direction. Events and their projection live in records/matter-event.ts.
 
 /** A matter's goal in words: one line, where it is going (Life's draft or his word). */
 export const GoalText = z.string().trim().min(1).max(200);

@@ -467,9 +467,8 @@ afterEach(() => {
   rmSync(MATTER_LOG, { force: true });
 });
 
-// Regression case: owner-pin-lines-ignored (#2905): legacy matter-direction/matter-important corrections and
-// legacy owner pin:goal log events still parse cleanly but leave MatterNow and the book unchanged.
-test("owner-pin-lines-ignored: legacy pin corrections and pin:goal log events parse and are ignored at read", () => {
+// Regression case: owner-pin-lines-ignored (#2905)
+test("owner-pin-lines-ignored: retired direction and importance corrections parse without changing the matter or book", () => {
   const id = "matter_aaaaaaaaaaaa";
   const obs = {
     area: null,
