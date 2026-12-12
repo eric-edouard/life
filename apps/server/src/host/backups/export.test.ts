@@ -1,5 +1,5 @@
 import { Database } from "bun:sqlite";
-import { expect, test } from "bun:test";
+import { describe, expect, it, spyOn, test } from "bun:test";
 import { once } from "node:events";
 import {
   existsSync,
@@ -287,6 +287,50 @@ test("an export whose state is its data folder is refused before anything is sta
   expect(stateInDataOf("/test/life", "/test/state")).toBeNull();
 });
 
+const copiedChanges = async (db: Database): Promise<number | undefined> => {
+  const fs = await import("node:fs");
+  const copy = fs.cpSync;
+  const spy = spyOn(fs, "cpSync").mockImplementation((from, to, options) => {
+    copy(from, to, options);
+    if (from === LIFE_STATE_DIR) {
+      db.run("rollback");
+    }
+  });
+  try {
+    const dir = join(mkdtempSync(join(tmpdir(), "life-export-")), "out");
+    await stage(dir, mkdtempSync(join(tmpdir(), "life-archive-")));
+    using restored = new Database(join(dir, "state/projects/rollback/store"), {
+      readonly: true,
+    });
+    return restored
+      .query<{ n: number }, []>(
+        "select count(*) as n from t where value != zeroblob(500)"
+      )
+      .get()?.n;
+  } finally {
+    spy.mockRestore();
+  }
+};
+
+describe("project snapshots", () => {
+  it("restore-project-exclusive: rollback after the state copy never publishes uncommitted pages", async () => {
+    const project = join(PROJECT_WORK_FOLDERS, "rollback");
+    mkdirSync(project, { recursive: true });
+    using db = new Database(join(project, "store"));
+    db.exec(`pragma journal_mode=delete; pragma cache_size=5; pragma cache_spill=on;
+    create table t (value blob);
+    with recursive n(x) as (values(1) union all select x+1 from n where x<5000)
+      insert into t select zeroblob(500) from n;
+    begin immediate; update t set value=randomblob(500)`);
+    try {
+      expect(await copiedChanges(db)).toBe(0);
+      expect(db.inTransaction).toBe(false);
+    } finally {
+      rmSync(project, { recursive: true, force: true });
+    }
+  });
+});
+
 const conflictingStore = async (project: string): Promise<Database> => {
   const conflict = new Database(join(project, "conflict.db"));
   conflict.run("pragma journal_mode = wal");
@@ -305,6 +349,20 @@ const rollbackStore = async (project: string): Promise<void> => {
   await writeFile(join(project, "shop.sqlite-journal"), "");
 };
 
+const journalFixtures = async (project: string): Promise<void> => {
+  // A table named with a quote is counted, never a stopped export.
+  const quoted = new Database(join(project, "quoted.sqlite"));
+  quoted.run('create table "say ""hi""" (a)');
+  quoted.close();
+  await writeFile(join(project, "quoted.sqlite-journal"), "");
+  await writeFile(join(project, "broken.db-journal"), "");
+  await writeFile(
+    join(project, "unreadable"),
+    readFileSync(join(project, "quoted.sqlite"))
+  );
+  await writeFile(join(project, "unreadable-journal"), "metadata", { mode: 0 });
+};
+
 test("a project's store mid-write comes whole, without its rollback journal; a file that won't copy is left out and named", async () => {
   const project = join(PROJECT_WORK_FOLDERS, "bakery-page");
   mkdirSync(project, { recursive: true });
@@ -313,10 +371,7 @@ test("a project's store mid-write comes whole, without its rollback journal; a f
   mkdirSync(join(PROJECT_WORK_FOLDERS, "travel-journal"));
   await writeFile(join(PROJECT_WORK_FOLDERS, "travel-journal", "PLAN.md"), "x");
   await writeFile(join(project, "broken.db"), "SQLite format 3\0 then nothing");
-  // A table named with a quote is counted, never a stopped export.
-  const quoted = new Database(join(project, "quoted.sqlite"));
-  quoted.run('create table "say ""hi""" (a)');
-  quoted.close();
+  await journalFixtures(project);
   // Named like a side file with no store beside it: the project's own file, kept.
   await writeFile(join(project, "notes-journal"), "x");
   // Beside a plain file of its base name (not a store): still the project's own, kept.
@@ -348,6 +403,8 @@ test("a project's store mid-write comes whole, without its rollback journal; a f
       "state/projects/bakery-page/app.sock",
       "state/projects/bakery-page/broken.db",
       "state/projects/bakery-page/conflict.db",
+      "state/projects/bakery-page/unreadable",
+      "state/projects/bakery-page/unreadable-journal",
     ]);
   } finally {
     conflict.close();

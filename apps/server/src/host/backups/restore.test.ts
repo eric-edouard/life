@@ -1,5 +1,5 @@
 import { Database } from "bun:sqlite";
-import { expect, spyOn, test } from "bun:test";
+import { describe, expect, it, spyOn, test } from "bun:test";
 import {
   appendFileSync,
   copyFileSync,
@@ -246,6 +246,32 @@ test("a failed note placement takes back only the notes it made that still hold 
   expect(readFileSync(note("asg_3"), "utf8")).toBe(
     "Test notes: another writer's"
   );
+});
+
+const checkpointedUpload = async (): Promise<Buffer<ArrayBuffer>> => {
+  const file = join(temp("upload"), "example");
+  const db = new Database(file);
+  db.exec(
+    "pragma journal_mode=wal; create table t (a); insert into t values (1); pragma wal_checkpoint(truncate)"
+  );
+  db.close();
+  return await readFile(file);
+};
+
+describe("project uploads", () => {
+  it("restore-project-exclusive: a checkpointed WAL upload needs no SQLite reader", async () => {
+    const project = join(PROJECT_WORK_FOLDERS, "upload");
+    await mkdir(project, { recursive: true });
+    const bytes = await checkpointedUpload();
+    await writeFile(join(project, "example"), bytes);
+    const dir = await exported();
+    const to = install();
+    await restore(dir, to);
+    expect(
+      await readFile(join(to.state, "projects/upload/example"))
+    ).toStrictEqual(bytes);
+    await rm(project, { recursive: true });
+  });
 });
 
 test("restore-project-exclusive: project files survive races and SQLite attachments retain their bytes", async () => {

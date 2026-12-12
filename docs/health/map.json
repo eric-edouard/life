@@ -116,6 +116,11 @@
   "repo": "life",
   "inbox": [
     {
+      "command": "rg -n 'change-directory-entry\\.test\\.ts' openspec",
+      "why": "Check evidence links after moving or splitting regression suites.",
+      "from": "https://github.com/eric-edouard/life/pull/3111"
+    },
+    {
       "command": "rg -n 'source-registry|shared/contract|invalidSources' scripts/gates/health-map.test.ts docs/health/map.json",
       "why": "Verify required capture files cannot disappear behind a broader glob.",
       "from": "https://github.com/eric-edouard/life/pull/3102"

@@ -86,4 +86,4 @@ Maintain people, projects and areas in the directory
 
 Evidence: [change-directory-entry.ts](../../../apps/server/src/host/acts/change-directory-entry.ts), [directory-tools.ts](../../../apps/server/src/host/http/tools/directory-tools.ts)
 
-Related tests: [change-directory-entry.test.ts](../../../apps/server/src/host/acts/change-directory-entry.test.ts)
+Related tests: [directory-owner.test.ts](../../../apps/server/src/host/acts/directory-owner.test.ts), [directory-people.test.ts](../../../apps/server/src/host/acts/directory-people.test.ts), [directory-projects.test.ts](../../../apps/server/src/host/acts/directory-projects.test.ts)
