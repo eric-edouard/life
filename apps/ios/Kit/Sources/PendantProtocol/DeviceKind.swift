@@ -12,6 +12,8 @@ public enum DeviceKind: String, Sendable, Codable, CaseIterable {
 
     /// One Opus packet (a Limitless chunk's, an Omi record's frame) plays this long: 16 kHz mono, 320 samples.
     public static let packetMillis: Int64 = 20
+    /// Epoch milliseconds per whole-second Omi stamp.
+    static let millisPerClockSecond: UInt64 = 1_000
 
     /// The service a scan finds it by: an Omi advertises its audio service.
     public var advertisedService: String { traits.advertisedService }
@@ -43,7 +45,7 @@ public enum DeviceKind: String, Sendable, Codable, CaseIterable {
             // Frames back to back from the record's stamp, a whole second. An uptime stamp is the Omi's clock while
             // unset: far below any plausible time, so it stores like any record and the timeline gives it no instant.
             return DecodedPage(
-                timestampMillis: UInt64(record.clockSeconds) * 1000, boot: 0, uptimeMillis: nil,
+                timestampMillis: UInt64(record.clockSeconds) * Self.millisPerClockSecond, boot: 0, uptimeMillis: nil,
                 packets: record.frames.enumerated().map {
                     (offsetMillis: Int64($0.offset) * Self.packetMillis, data: $0.element)
                 },

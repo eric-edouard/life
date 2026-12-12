@@ -111,7 +111,7 @@ struct VoiceNoteBubble: View {
                         .foregroundStyle(isMine ? look.sent : AnyShapeStyle(Palette.on))
                 }
             }
-            .frame(width: Self.disc, height: Self.disc)
+            .frame(width: Metrics.VoiceNote.playDisc, height: Metrics.VoiceNote.playDisc)
             .background(look.ink(isMine ? .sent : .theirs), in: .circle)
             .frame(minWidth: Metrics.tapTarget, minHeight: Metrics.tapTarget)
         }
@@ -138,8 +138,6 @@ struct VoiceNoteBubble: View {
     }
 
     /// The play disc: lighter than a file's, next to the waveform (UI review, 9 Dec).
-    private static let disc: CGFloat = 36
-
     /// Plays from `at` seconds in (a seek when it already plays), and loads the word timings once, beside it.
     private func begin(at seconds: Double) {
         guard !isFetching else { return }
@@ -166,12 +164,17 @@ private struct NoteWaveform: View {
     let heard: Double
 
     var body: some View {
-        let count = min(max(Int(seconds * 2), 12), 28)
+        let count = min(
+            max(Int(seconds * Double(Metrics.VoiceNote.barsPerSecond)), Metrics.VoiceNote.minBars),
+            Metrics.VoiceNote.maxBars)
         HStack(alignment: .center, spacing: Metrics.Spacing.xs / 2) {
             ForEach(0..<count, id: \.self) { index in
                 Capsule()
                     .fill(Double(index) < heard * Double(count) ? AnyShapeStyle(.primary) : AnyShapeStyle(.secondary))
-                    .frame(width: 3, height: Metrics.Spacing.s + 18 * Self.level(index, seed: seconds))
+                    .frame(
+                        width: Metrics.VoiceNote.waveformBar,
+                        height: Metrics.Spacing.s + Metrics.VoiceNote.waveformAmplitude
+                            * Self.level(index, seed: seconds))
             }
         }
         .frame(height: Metrics.Spacing.xl)

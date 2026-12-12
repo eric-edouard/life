@@ -186,7 +186,7 @@ struct CardFullScreenView: View {
                     await resolveIfNeeded()
                 }
                 .onChange(of: life.isOutOfReach) { wasOut, isOut in
-                    if wasOut && !isOut && (fetchedLink.isUnreachable || resolution.phase == .unreachable) {
+                    if wasOut, !isOut, fetchedLink.isUnreachable || resolution.phase == .unreachable {
                         resolveCard()
                     }
                 }
@@ -206,8 +206,8 @@ struct CardFullScreenView: View {
     private var settledNotice: some View {
         VStack(alignment: .leading, spacing: Metrics.Spacing.l) {
             NoticeBlock(
-                title: "Already handled",
-                message: "This ask is no longer waiting on you.",
+                title: PhoneCopy.alreadyHandled,
+                message: PhoneCopy.askNoLongerWaiting,
                 isSettled: true,
                 mark: .tick
             )
@@ -401,9 +401,8 @@ struct CardFullScreenView: View {
                     answer: { id in answer(id, ask: ask) },
                     answerPicks: { ids in answerPicks(ids, ask: ask) },
                     later: { until in later(ask, until: until) },
-                    skip: goOn,
-                    undo: { undoTapped(ask) }
-                )
+                    skip: goOn
+                )                    { undoTapped(ask) }
                 .id(ask.ref)
             }
 
@@ -461,9 +460,8 @@ struct CardFullScreenView: View {
         // His words for an answer that takes a note, sent by the field's own Send.
         if let wordsOption = (look ?? AskLook(decision: decision)).answers.first(where: { $0.takes == .note }) {
             Field(
-                prompt: GlanceCopy.yourWords, text: $words,
-                send: { if !words.trimmingCharacters(in: .whitespaces).isEmpty { answer(wordsOption.id, ask: ask) } }
-            )
+                prompt: GlanceCopy.yourWords, text: $words
+            )                { if !words.trimmingCharacters(in: .whitespaces).isEmpty { answer(wordsOption.id, ask: ask) } }
             .appears(Motion.fade)
         }
     }

@@ -51,6 +51,22 @@ public enum Metrics {
         public static let pending = 0.6
         /// A draft's fill before it is sent, and the open-the-app link's.
         public static let wash = 0.14
+        /// A lit state dot at the dimmest point of its breath.
+        public static let breathDim = 0.45
+    }
+
+    /// Drop shadows beside marks and dots.
+    public enum Shadow {
+        public static let stateDot: CGFloat = 4
+    }
+
+    /// Stroke widths and quote rules.
+    public enum Stroke {
+        public static let quoteBar: CGFloat = 3
+        /// The live QR reticle while the camera runs.
+        public static let reticleLive: CGFloat = 2
+        /// The idle QR reticle before camera access.
+        public static let reticleIdle: CGFloat = 1.6
     }
 
     /// Messaging's sizes: a chat row's face and its network badge, a group's stacked faces, the chat page's head, a
@@ -153,4 +169,76 @@ public enum Metrics {
     public static let messagePreviewLines: Int = 3
     /// Live dictation stays a two-line preview at accessibility sizes, keeping the newest words.
     public static let liveWordsLines: Int = 2
+    /// A settings row outside a grouped list: one line or two, at least this tall.
+    public static let settingsRow: CGFloat = 52
+
+    /// Life's compact tab bar under the field.
+    public enum CompactTab {
+        public static let pill: CGFloat = 72
+        public static let icon: CGFloat = 24
+    }
+
+    /// Onboarding-only sizes from the pairing flow mockups.
+    public enum Onboarding {
+        public static let viewfinder: CGFloat = 224
+        public static let reticleArm: CGFloat = 24
+        public static let reticleCorner: CGFloat = 12
+        public static let reticleShapeCorner: CGFloat = 14
+        public static let menuBarChipRadius: CGFloat = 6
+        public static let menuBarGlyph: CGFloat = 13
+        public static let ambientGlowStart: CGFloat = 12
+        public static let ambientGlowEnd: CGFloat = 340
+    }
+
+    /// A chat voice note bubble.
+    public enum VoiceNote {
+        public static let playDisc: CGFloat = 36
+        public static let waveformBar: CGFloat = 3
+        public static let waveformAmplitude: CGFloat = 18
+        public static let barsPerSecond = 2
+        public static let minBars = 12
+        public static let maxBars = 28
+    }
+
+    /// The dictation level bars in the microphone disc.
+    public enum VoiceMark {
+        public static let bar: CGFloat = 2.6
+        public static let spacingDivisor: CGFloat = 4.8
+    }
+
+    /// The dictation microphone control.
+    public enum Dictation {
+        public static let cardDiscMin: CGFloat = 38
+        public static let cardStopGlyph: CGFloat = 15
+        public static let cardMicGlyph: CGFloat = 21
+        public static let fieldMicGlyph: CGFloat = 18
+        public static let holdScale: CGFloat = 1.12
+        public static let goneScale: CGFloat = 0.6
+        public static let sendFlightExtra: CGFloat = 24
+        public static let holdHintLift: CGFloat = 18
+    }
+
+    /// Pictures block face sizes.
+    public enum Pictures {
+        public static let leadFace: CGFloat = 72
+        public static let face: CGFloat = 56
+    }
+
+    /// Ask-field attachment tiles.
+    public enum Attachment {
+        public static let thumbMultiplier: CGFloat = 3
+        public static let sentImageMultiplier: CGFloat = 1.4
+        public static let sentThumbMultiplier: CGFloat = 4
+        public static let sentFileMaxMultiplier: CGFloat = 2.5
+        public static let fileGlyph: CGFloat = 20
+    }
+
+    /// The thinking dots beside "Thinking…".
+    public enum Thinking {
+        public static let dot: CGFloat = 4
+        public static let spacingScale: CGFloat = 0.8
+    }
+
+    /// An unknown host's mark on a link card.
+    public static let linkHostMarkRadius: CGFloat = disc / 4
 }

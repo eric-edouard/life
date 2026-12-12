@@ -7,7 +7,7 @@ struct OnboardingPairStage<LivePreview: View>: View {
     let errorMessage: String?
     @ViewBuilder var livePreview: LivePreview
 
-    private let viewfinderSize: CGFloat = 224
+    private let viewfinderSize = Metrics.Onboarding.viewfinder
 
     var body: some View {
         VStack(spacing: Metrics.Spacing.xl) {
@@ -24,20 +24,20 @@ struct OnboardingPairStage<LivePreview: View>: View {
             case .live:
                 livePreview
                     .clipShape(shape)
-                ReticleCorners(armLength: 24, cornerRadius: 12)
+                ReticleCorners(armLength: Metrics.Onboarding.reticleArm, cornerRadius: Metrics.Onboarding.reticleCorner)
                     .stroke(
                         Color.white.opacity(1 - Metrics.Opacity.wash),
-                        style: StrokeStyle(lineWidth: 2.0, lineCap: .round)
+                        style: StrokeStyle(lineWidth: Metrics.Stroke.reticleLive, lineCap: .round)
                     )
                     .padding(Metrics.Spacing.l)
                     .allowsHitTesting(false)
 
             case .notAsked:
                 shape.fill(Palette.card)
-                ReticleCorners(armLength: 24, cornerRadius: 12)
+                ReticleCorners(armLength: Metrics.Onboarding.reticleArm, cornerRadius: Metrics.Onboarding.reticleCorner)
                     .stroke(
                         Palette.muted.opacity(Metrics.Opacity.pending / 2),
-                        style: StrokeStyle(lineWidth: 1.6, lineCap: .round)
+                        style: StrokeStyle(lineWidth: Metrics.Stroke.reticleIdle, lineCap: .round)
                     )
                     .padding(Metrics.Spacing.l)
                 Glyph(.camera, size: 34)
@@ -78,15 +78,15 @@ struct OnboardingPairStage<LivePreview: View>: View {
                 .font(.line)
                 .foregroundStyle(Palette.muted)
                 .multilineTextAlignment(.center)
-                .lineSpacing(3)
+                .lineSpacing(Metrics.Spacing.tight)
                 .fixedSize(horizontal: false, vertical: true)
         }
     }
 }
 
 nonisolated private struct ReticleCorners: Shape {
-    var armLength: CGFloat = 24
-    var cornerRadius: CGFloat = 14
+    var armLength: CGFloat = Metrics.Onboarding.reticleArm
+    var cornerRadius: CGFloat = Metrics.Onboarding.reticleShapeCorner
 
     func path(in rect: CGRect) -> Path {
         var path = Path()

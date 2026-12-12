@@ -67,7 +67,6 @@ const RULES: Record<string, RegExp> = {
 const CAPS: Record<string, Record<string, number>> = {
   "Dictation/VoiceMark.swift": {
     capsule: 1,
-    width: 1,
   },
   "E2E/E2ELife.swift": {
     sleep: 1,
@@ -107,19 +106,12 @@ const CAPS: Record<string, Record<string, number>> = {
   },
   "Messaging/VoiceNoteBubble.swift": {
     capsule: 1,
-    width: 1,
   },
   "NotificationService/NotificationService.swift": {
     sleep: 1,
   },
-  "Onboarding/OnboardingPairStage.swift": {
-    radius: 2,
-  },
   "Onboarding/OnboardingProgressIndicator.swift": {
     capsule: 1,
-  },
-  "Onboarding/PairMenuBarInstruction.swift": {
-    radius: 1,
   },
   "Pendant/CaptureStore.swift": {
     sleep: 2,
@@ -180,9 +172,6 @@ const SYSTEM_CAPS: Record<string, Record<string, number>> = {
   },
   "LifeUI/CardSurface.swift": {
     capsule: 1,
-  },
-  "LifeUI/DraftBlock.swift": {
-    width: 1,
   },
   "LifeUI/Face.swift": {
     font: 1,

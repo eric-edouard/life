@@ -67,7 +67,7 @@ struct ChatInfoContent: View {
             identity
             if let open { ChatOpenLink(open: open) }
             if let networkTrouble {
-                NoticeBlock(title: networkTrouble, message: "Everything below still works here", mark: .alert)
+                NoticeBlock(title: networkTrouble, message: PhoneCopy.everythingBelowWorks, mark: .alert)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .transition(Motion.appears)
             }
@@ -76,8 +76,8 @@ struct ChatInfoContent: View {
             }
             // His view of this page, not a mark: it works out of reach, so it stands apart from the marks.
             RowGroup(surface: .sheet) {
-                Row(title: "Show hidden messages", detail: "What you deleted for yourself, dimmed in place") {
-                    RowSwitch(title: "Show hidden messages", isOn: showsHidden, set: showHidden)
+                Row(title: PhoneCopy.showHiddenMessages, detail: PhoneCopy.showHiddenDetail) {
+                    RowSwitch(title: PhoneCopy.showHiddenMessages, isOn: showsHidden, set: showHidden)
                 }
             }
         }
@@ -110,7 +110,7 @@ struct ChatInfoContent: View {
             Row(title: "Notifications for this chat", detail: "When a draft is ready", state: state(.notify)) {
                 RowMenu(
                     title: "Notifications for this chat", choices: Self.notifyChoices(chatDefault),
-                    selection: marks.notify, set: { tap(.notify($0)) })
+                    selection: marks.notify) { tap(.notify($0)) }
             }
             if let person {
                 // The first name: the sheet's title says the whole one, and one line keeps the value beside it.

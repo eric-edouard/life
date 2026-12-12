@@ -35,7 +35,7 @@ struct TableBlock: View {
                             .gridCellColumns(columns.count - 1)
                         Text(total).font(.rowTitle).monospacedDigit()
                     } else {
-                        Text("Total \(total)").font(.rowTitle).monospacedDigit()
+                        Text("\(UICopy.total) \(total)").font(.rowTitle).monospacedDigit()
                     }
                 }
                 .padding(.top, Metrics.Spacing.xs)

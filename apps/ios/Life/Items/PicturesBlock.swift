@@ -13,7 +13,7 @@ struct PicturesBlock: View {
         var sampleParties: [String: Party]?
 
         static var catalogSample: some View {
-            var sample = PicturesBlock(refs: [Party.owner.ref])
+            var sample = Self(refs: [Party.owner.ref])
             sample.sampleParties = [Party.owner.ref: .owner]
             return sample.disabled(true)
         }
@@ -37,7 +37,8 @@ struct PicturesBlock: View {
                                 zoomFrom: zoomID(zoomScope, ref))
                         } label: {
                             VStack(spacing: Metrics.Spacing.xs) {
-                                Face(party: party, size: index == 0 ? 72 : 56)
+                                Face(
+                                    party: party, size: index == 0 ? Metrics.Pictures.leadFace : Metrics.Pictures.face)
                                 Text(party.name).font(.line).foregroundStyle(Palette.muted).accessibleLineLimit()
                             }
                             .frame(minWidth: Metrics.tapTarget)

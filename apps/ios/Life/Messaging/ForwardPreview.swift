@@ -27,7 +27,7 @@ struct ForwardPreview: View {
         VStack(alignment: .leading, spacing: Metrics.Spacing.xl) {
             HStack(spacing: Metrics.Spacing.s) {
                 NetworkMark(network: network, size: Metrics.Chat.headFace)
-                Text("Forward to \(chatName)").font(.header).accessibleLineLimit()
+                Text(PhoneCopy.forwardTo(chatName)).font(.header).accessibleLineLimit()
             }
             .accessibilityElement(children: .combine)
             Group {
@@ -35,7 +35,7 @@ struct ForwardPreview: View {
                     Text(lastLine).font(.line).foregroundStyle(Palette.muted).lineLimit(2)
                         .accessibilityLabel("Last in this chat: \(lastLine)")
                 } else {
-                    ShimmerText(text: Text("Reading \(chatName)'s newest…")).font(.line)
+                    ShimmerText(text: Text(PhoneCopy.readingNewest(chatName))).font(.line)
                 }
             }
             .faces(lastLine)
@@ -55,13 +55,13 @@ struct ForwardPreview: View {
                 }
             }
             .accessibilityElement(children: .combine)
-            .accessibilityLabel("Goes as: \(([words].compactMap { $0 } + files).joined(separator: ", "))")
+            .accessibilityLabel("Goes as: \(([words].compactMap(\.self) + files).joined(separator: ", "))")
             VStack(spacing: Metrics.Spacing.s) {
                 if let refusal {
                     Text(refusal).font(.meta).foregroundStyle(Palette.flag)
                         .frame(maxWidth: .infinity, alignment: .leading).appears()
                 }
-                Button("Send", action: send)
+                Button(GlanceCopy.send, action: send)
                     .buttonStyle(PillStyle(kind: .filled, isBusy: isSending))
                     .disabled(!canSend || isSending || lastLine == nil)
             }

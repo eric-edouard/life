@@ -14,6 +14,6 @@ struct DeliveryTicks: View {
         }
         .foregroundStyle(isRead ? AnyShapeStyle(Palette.ai) : AnyShapeStyle(.foreground))
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(isRead ? GlanceCopy.read : delivery == .delivered ? "Delivered" : GlanceCopy.sent)
+        .accessibilityLabel(isRead ? GlanceCopy.read : delivery == .delivered ? PhoneCopy.delivered : GlanceCopy.sent)
     }
 }

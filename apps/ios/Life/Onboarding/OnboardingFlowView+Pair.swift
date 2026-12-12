@@ -30,7 +30,7 @@ extension OnboardingFlowView {
                             .font(.onboardingLead)
                             .foregroundStyle(Palette.muted)
                             .multilineTextAlignment(.center)
-                            .lineSpacing(3)
+                            .lineSpacing(Metrics.Spacing.tight)
                             .fixedSize(horizontal: false, vertical: true)
                     }
                 }

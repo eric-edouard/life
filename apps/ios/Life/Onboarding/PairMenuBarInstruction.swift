@@ -4,13 +4,13 @@ import SwiftUI
 struct PairMenuBarInstruction: View {
     var body: some View {
         VStack(spacing: Metrics.Spacing.xs / 2) {
-            HStack(spacing: Metrics.Spacing.xs + 1) {
+            HStack(spacing: Metrics.Spacing.xs + Metrics.Spacing.hairlineGap) {
                 Text("Click")
                 ZStack {
-                    RoundedRectangle(cornerRadius: 6)
+                    RoundedRectangle(cornerRadius: Metrics.Onboarding.menuBarChipRadius)
                         .fill(Palette.tint)
                         .frame(width: Metrics.Spacing.xl, height: Metrics.Radius.sheet)
-                    Glyph(.life, size: 13)
+                    Glyph(.life, size: Metrics.Onboarding.menuBarGlyph)
                         .foregroundStyle(Palette.fg)
                 }
                 .accessibilityLabel(GlanceCopy.life)

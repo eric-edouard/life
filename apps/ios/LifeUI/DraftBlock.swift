@@ -52,11 +52,11 @@ public struct DraftBlock: View {
                 .bottom, Metrics.Spacing.s)
             if decision.replaces != nil {
                 // ponytail: the plain muted line until the final design pass draws it.
-                Text("Replaces an older draft").font(.line).foregroundStyle(Palette.muted)
+                Text(PhoneCopy.replacesOlderDraft).font(.line).foregroundStyle(Palette.muted)
             }
             if decision.changed?.contains(.editHand) == true {
                 // His hand edit: the words below are his, sent exactly so.
-                Text("Your own words").font(.line).foregroundStyle(Palette.muted)
+                Text(PhoneCopy.yourOwnWords).font(.line).foregroundStyle(Palette.muted)
             }
             if draft.isMail {
                 mail
@@ -73,7 +73,7 @@ public struct DraftBlock: View {
             deliveryLine
             if !translations.isEmpty {
                 VStack(alignment: .leading, spacing: Metrics.Spacing.xs) {
-                    Text("Translation")
+                    Text(PhoneCopy.translation)
                         .font(.metaStrong)
                         .foregroundStyle(Palette.muted)
                     // One paragraph per bubble, as they go.
@@ -101,7 +101,7 @@ public struct DraftBlock: View {
         VStack(alignment: .leading, spacing: Metrics.Spacing.xs) {
             if let openChat, !draft.isMail {
                 // The whole chat, above the last messages the card stamped (P5).
-                Button("See full chat", action: openChat)
+                Button(PhoneCopy.seeFullChat, action: openChat)
                     .font(.line).foregroundStyle(look.accent).frame(maxWidth: .infinity)
                     .frame(minHeight: Metrics.tapTarget)
             }
@@ -225,7 +225,7 @@ public struct DraftBlock: View {
     }
 
     @ViewBuilder private func receivedFile(_ file: Decision.Draft.Recent.File) -> some View {
-        if let token = file.token, let opening = opening, let open = opening.openChat {
+        if let token = file.token, let opening, let open = opening.openChat {
             let id = "\(zoomScope)/\(token)"
             Button {
                 open(token, file.name, id)
@@ -283,7 +283,7 @@ public struct DraftBlock: View {
             maxWidth: .infinity, alignment: .leading
         )
         .background(look.quoteTint, in: .rect(cornerRadius: Metrics.Radius.control))
-        .overlay(alignment: .leading) { if look.hasQuoteBar { accent.frame(width: 3) } }
+        .overlay(alignment: .leading) { if look.hasQuoteBar { accent.frame(width: Metrics.Stroke.quoteBar) } }
         .clipShape(.rect(cornerRadius: Metrics.Radius.control))
     }
 
@@ -301,7 +301,7 @@ public struct DraftBlock: View {
     @ViewBuilder private func copyable(
         _ bubble: some View, _ words: String?, beside edge: HorizontalEdge = .leading
     ) -> some View {
-        let mark = words.map { CopyButton(text: $0, label: "Copy the message") }
+        let mark = words.map { CopyButton(text: $0, label: PhoneCopy.copyTheMessage) }
         switch (edge, draft.sendBlocked != nil ? mark : nil) {
         case (.leading, let mark?):
             bubble.frame(minHeight: Metrics.tapTarget)
@@ -444,7 +444,7 @@ private struct ChatHead: View {
                 Menu {
                     Button(action: openChat) {
                         Label {
-                            Text("See full chat")
+                            Text(PhoneCopy.seeFullChat)
                         } icon: {
                             Glyph.image(.bubble)
                         }
@@ -547,6 +547,7 @@ public enum OnDeviceTranslation {
 extension View {
     /// Once `pair` is set, the system's own prompt asks him to download its languages for Translation (nothing when
     /// they are there); then `done`, downloaded or not. The one door to a download.
+    @preconcurrency
     public func downloadsTranslation(
         _ pair: TranslationSession.Configuration?, then done: @escaping @MainActor @Sendable () async -> Void
     ) -> some View {

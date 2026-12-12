@@ -13,7 +13,7 @@ struct PeopleRow: View {
         let open = refs.filter { life.cards.ask($0)?.isAnswerable == true }
         if !open.isEmpty {
             ChatLinkRow(
-                title: open.count == 1 ? "Confirm one person" : "Confirm \(open.count) people",
+                title: PhoneCopy.confirmPeople(open.count),
                 marker: .bullet, face: .mark(.person), accessibilityID: AID.peopleRow
             ) {
                 door?.open(.ask(.people(open)), zoomFrom: zoomID(zoomScope))

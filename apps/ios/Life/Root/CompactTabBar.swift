@@ -51,7 +51,7 @@ struct CompactTabBar: View {
                 .foregroundStyle(isOn ? Palette.fg : Palette.muted)
                 .overlay(alignment: .topTrailing) { if tab == .messaging { badge } }
                 .frame(width: Self.pill, height: Metrics.tapTarget)
-                .background { if reduceMotion && isOn { Self.glassPill.appears(Motion.fade) } }
+                .background { if reduceMotion, isOn { Self.glassPill.appears(Motion.fade) } }
                 .contentShape(.capsule)
                 .matchedGeometryEffect(id: tab, in: pill)
         }
@@ -70,8 +70,8 @@ struct CompactTabBar: View {
     }
 
     /// The chosen tab's pill, ChatGPT's proportions: wider than tall.
-    private static let pill: CGFloat = 72
-    private static let icon: CGFloat = 24
+    private static let pill = Metrics.CompactTab.pill
+    private static let icon = Metrics.CompactTab.icon
 }
 
 extension EnvironmentValues {

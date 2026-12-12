@@ -92,6 +92,8 @@ public actor DrainCoordinator {
     /// actor (`lastBeat`) to notice when no task runs here at all.
     nonisolated private let beat = Mutex(Date.distantPast)
     static let beatInterval: Duration = .seconds(30)
+    /// Low Power Mode: live status polls at the beat interval, not `liveRefresh` (saves radio time).
+    static let lowPowerLiveRefresh: Duration = beatInterval
     nonisolated public var lastBeat: Date { beat.withLock { $0 } }
     private func stampBeat() { beat.withLock { $0 = now() } }
     /// The transport event the run loop is handling (`nil` between events) and the writes not yet answered by the
@@ -107,9 +109,10 @@ public actor DrainCoordinator {
 
     /// `deviceID` is each kind of pendant's slot in the source store. Within it, receipts belong to a flash life chosen
     /// from the Pendant's serial and flash generation (`DeviceInfo`), so one life's receipts never vouch for another's.
+    @preconcurrency
     public init(
         transport: any PendantTransport, sink: any PageSink,
-        deviceID: @escaping @Sendable (DeviceKind) -> String = { $0.deviceID },
+        deviceID: @escaping @Sendable (DeviceKind) -> String = \.deviceID,
         configuration: CaptureConfiguration = CaptureConfiguration(), now: @escaping @Sendable () -> Date = Date.init,
         clock: any Clock<Duration> = ContinuousClock(),
         isLowPowerModeEnabled: @escaping @Sendable () -> Bool = { ProcessInfo.processInfo.isLowPowerModeEnabled },
@@ -188,7 +191,9 @@ public actor DrainCoordinator {
         isWatchingLive = true
         defer { isWatchingLive = false }
         await syncNow()
-        while (try? await clock.sleep(for: isLowPowerModeEnabled() ? .seconds(30) : Self.liveRefresh)) != nil {
+        while (try? await clock.sleep(for: isLowPowerModeEnabled() ? Self.lowPowerLiveRefresh : Self.liveRefresh))
+            != nil
+        {
             await refreshStatus()
         }
     }
@@ -493,7 +498,7 @@ public actor DrainCoordinator {
         // A ring's numbers never fall: a write number at or below the newest this life holds is a new ring, so its
         // records get a flash life of their own before any is read.
         if purpose == .drain, kind.restartsNumbersWhenCleared,
-            let newest = (try? await sink.newestIndex(deviceID: deviceID, in: life)) ?? nil,
+            let newest = (try? await sink.newestIndex(deviceID: deviceID, in: life)),
             storage.newestPage + 1 <= Int64(newest - base)
         {
             let write = storage.newestPage + 1
@@ -505,7 +510,7 @@ public actor DrainCoordinator {
             await recordClockSync(set, after: storage, base: base)
         }
         let savedThrough = try? await sink.savedIndex(deviceID: deviceID, startingAt: base + storage.oldestPage)
-        let unsaved = updateBacklog(storage, savedThrough: savedThrough ?? nil, base: base, at: at)
+        let unsaved = updateBacklog(storage, savedThrough: savedThrough, base: base, at: at)
         // Any other status (a push after a state change, a refresh, a confirmation) is a Pendant event.
         if purpose == .resumeDownload { return }
         if purpose == .drain {
@@ -553,7 +558,9 @@ public actor DrainCoordinator {
     /// prefers it); otherwise from `soc` here. ponytail: `soc` as a 0–100 percentage is UNVERIFIED on hardware, so
     /// anything outside that range is ignored.
     private func updateBattery(_ battery: BatteryStatus) {
-        if session?.hasBatteryLevel == false, let soc = battery.stateOfCharge, (0...100).contains(soc) {
+        if session?.hasBatteryLevel == false, let soc = battery.stateOfCharge,
+            PendantBattery.stateOfChargeRange.contains(soc)
+        {
             status.batteryPercent = Observed(Int(soc), at: now())
         }
         guard let state = battery.chargeState else { return }
@@ -611,7 +618,7 @@ public actor DrainCoordinator {
     }
 
     /// Fails only the request it was set for; a newer request has its own deadline.
-    private func confirmationDeadline(for request: RecordingState, _ generation: UInt64) async {
+    private func confirmationDeadline(for request: RecordingState, _ generation: UInt64) {
         guard session?.generation == generation, recording.state == request else { return }
         applyRecordingState(recording.handle(.confirmationTimedOut(at: now())))
     }

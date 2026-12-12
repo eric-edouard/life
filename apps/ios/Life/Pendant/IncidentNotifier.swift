@@ -134,10 +134,10 @@ final class IncidentNotifier: NSObject {
         switch change {
         case .down:
             content.title = GlanceCopy.yourComputerIsnTAnswering
-            content.body = "Life can’t reach it right now. Everything waits safely on this iPhone until it’s back."
+            content.body = PhoneCopy.IncidentNotification.macUnreachableBody
         case .back:
-            content.title = "Your computer is back"
-            content.body = "Life can reach it again."
+            content.title = PhoneCopy.IncidentNotification.macBackTitle
+            content.body = PhoneCopy.IncidentNotification.macBackBody
         }
         Task {
             guard await add(UNNotificationRequest(identifier: Self.macReachKey, content: content, trigger: nil)) else {
@@ -171,9 +171,9 @@ final class IncidentNotifier: NSObject {
                 let content = content(.pendantReconnected)
                 content.body =
                     switch pages {
-                    case 0?: "Everything it recorded is already on this iPhone."
-                    case let pages?: "Catching up \(pages) pages."
-                    case nil: "Catching up on what it recorded meanwhile."
+                    case 0: PhoneCopy.IncidentNotification.catchUpAlreadyOnPhone
+                    case let pages?: PhoneCopy.IncidentNotification.catchUpPages(pages)
+                    case nil: PhoneCopy.IncidentNotification.catchUpMeanwhile
                     }
                 let id = IncidentAlert.pendantReconnected.rawValue
                 await add(UNNotificationRequest(identifier: id, content: content, trigger: nil))
@@ -201,43 +201,42 @@ final class IncidentNotifier: NSObject {
         let content = UNMutableNotificationContent()
         switch alert {
         case .recordingStopped:
-            content.title = "Pendant stopped recording"
-            content.body = "It reported it isn’t recording, and you didn’t pause it."
+            content.title = PhoneCopy.IncidentNotification.recordingStoppedTitle
+            content.body = PhoneCopy.IncidentNotification.recordingStoppedBody
         case .recordingControlFailed:
-            content.title = "Pause or resume didn’t take effect"
-            content.body = "The Pendant didn’t confirm the change. Open Life to check what it’s doing."
+            content.title = PhoneCopy.IncidentNotification.recordingControlFailedTitle
+            content.body = PhoneCopy.IncidentNotification.recordingControlFailedBody
         case .storageWriteFailed:
-            content.title = "Can’t save recordings on this iPhone"
-            content.body = "Nothing is deleted from the Pendant until they’re saved. Open Life for details."
+            content.title = PhoneCopy.IncidentNotification.storageWriteFailedTitle
+            content.body = PhoneCopy.IncidentNotification.storageWriteFailedBody
         case .integrity:
-            content.title = "Some Pendant pages need a look"
-            content.body = "Life kept them on the Pendant and stopped clearing past them."
+            content.title = PhoneCopy.IncidentNotification.integrityTitle
+            content.body = PhoneCopy.IncidentNotification.integrityBody
         case .pendantStorageLow:
-            content.title = "Pendant storage almost full"
-            content.body = "It stops recording when full. Keep it near your iPhone so it can sync."
+            content.title = PhoneCopy.IncidentNotification.pendantStorageLowTitle
+            content.body = PhoneCopy.IncidentNotification.pendantStorageLowBody
         case .phoneStorageLow:
-            content.title = "iPhone storage almost full"
-            content.body = "Life needs space to save new recordings."
+            content.title = PhoneCopy.IncidentNotification.phoneStorageLowTitle
+            content.body = PhoneCopy.IncidentNotification.phoneStorageLowBody
         case .noContact:
-            content.title = "No sync with your Pendant for a day"
-            content.body = "Recordings stay on the Pendant until it syncs. Open Life near your Pendant."
+            content.title = PhoneCopy.IncidentNotification.noContactTitle
+            content.body = PhoneCopy.IncidentNotification.noContactBody
         case .batteryLow:
-            content.title = "Pendant battery low"
-            content.body = "Charge it soon. It stops recording when the battery runs out."
+            content.title = PhoneCopy.IncidentNotification.batteryLowTitle
+            content.body = PhoneCopy.IncidentNotification.batteryLowBody
         case .recordingPausedOnPendant:
-            content.title = "Recording paused on your Pendant"
-            content.body = "It reported it isn’t recording. Hold its button about 2 s to resume."
+            content.title = PhoneCopy.IncidentNotification.recordingPausedTitle
+            content.body = PhoneCopy.IncidentNotification.recordingPausedBody
         case .recordingResumedOnPendant:
-            content.title = "Recording resumed on your Pendant"
-            content.body = "It reported it’s recording again."
+            content.title = PhoneCopy.IncidentNotification.recordingResumedTitle
+            content.body = PhoneCopy.IncidentNotification.recordingResumedBody
         case .pendantDisconnected:
             // Its Bluetooth can stop advertising until restarted (docs/pendant.md, Button and lights). A restart keeps
             // every page; purple is a factory reset.
-            content.title = "Pendant not answering"
-            content.body =
-                "Away from your phone, it keeps recording. With you, restart it (never through purple): hold until red, release, hold until off, press. It keeps every recording."
+            content.title = PhoneCopy.IncidentNotification.pendantDisconnectedTitle
+            content.body = PhoneCopy.IncidentNotification.pendantDisconnectedBody
         case .pendantReconnected:
-            content.title = "Pendant reconnected"
+            content.title = PhoneCopy.IncidentNotification.pendantReconnectedTitle
         }
         content.userInfo["route"] = NotificationRoute.pendantRoute
         return content
@@ -248,10 +247,10 @@ extension IncidentNotifier: UNUserNotificationCenterDelegate {
     /// On the main actor, as `didReceive`: a card's push also has the inbox read again, and still presents as a native
     /// banner with sound and badge while Life is open.
     func userNotificationCenter(
-        _ center: UNUserNotificationCenter, willPresent notification: UNNotification
-    ) async -> UNNotificationPresentationOptions {
+        _: UNUserNotificationCenter, willPresent notification: UNNotification
+    ) -> UNNotificationPresentationOptions {
         switch NotificationRoute(userInfo: notification.request.content.userInfo) {
-        case nil, .appointment?, .pendant?, .suggestion?: break
+        case nil, .appointment, .pendant, .suggestion: break
         default: cardArrived?()
         }
         return [.banner, .list, .sound, .badge]
@@ -260,7 +259,7 @@ extension IncidentNotifier: UNUserNotificationCenterDelegate {
     /// On the main actor: iOS calls this method's completion when it returns, and UIKit throws (a crash) when that
     /// happens off the main thread.
     func userNotificationCenter(
-        _ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse
+        _: UNUserNotificationCenter, didReceive response: UNNotificationResponse
     ) async {
         let request = response.notification.request
         switch response.actionIdentifier {
@@ -332,7 +331,9 @@ extension IncidentNotifier: UNUserNotificationCenterDelegate {
         {
             result = await answer(decision, answering, found.life)
         } else {
-            result = ("Open it to answer.", "This answer can’t be given from the notification.")
+            result = (
+                PhoneCopy.IncidentNotification.openToAnswer, PhoneCopy.IncidentNotification.answerFromNotification
+            )
         }
         await replace(request, with: result, subtitle: decision?.title ?? "")
     }
@@ -350,7 +351,9 @@ extension IncidentNotifier: UNUserNotificationCenterDelegate {
         let result =
             if response.actionIdentifier == DecisionNotification.send, let answerSuggestion {
                 await answerSuggestion(pushId, kept, life, client)
-            } else { ("Open it to answer.", "This answer can’t be given from the notification.") }
+            } else {
+                (PhoneCopy.IncidentNotification.openToAnswer, PhoneCopy.IncidentNotification.answerFromNotification)
+            }
         await replace(request, with: result, subtitle: "")
     }
 

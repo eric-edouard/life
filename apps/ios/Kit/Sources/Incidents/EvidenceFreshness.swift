@@ -15,8 +15,9 @@ public enum EvidenceFreshness: Sendable, Equatable {
     public static let freshFor = CaptureConfiguration.stallTimeout
     /// While the Pendant screen is shown it asks for a status every `DrainCoordinator.liveRefresh` (5 s), but replies
     /// can queue behind a long download, so a report is "now" there for a reply timeout past two 30 s asks.
-    /// ponytail: kept from the old 30 s cadence; tighten once replies during downloads are timed on hardware.
-    public static let onScreenFor: Duration = .seconds(75)
+    /// Two 30 s status asks can queue behind a long download (ponytail: kept from the old cadence).
+    public static let onScreenStalenessSeconds: Int64 = 75
+    public static let onScreenFor: Duration = .seconds(onScreenStalenessSeconds)
 
     /// The one rule for a fact the Pendant reports: current only from a connected Pendant within `freshFor`.
     public static func isCurrent(_ observedAt: Date, connected: Bool, now: Date) -> Bool {

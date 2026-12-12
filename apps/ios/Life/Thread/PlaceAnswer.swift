@@ -20,7 +20,7 @@ struct PlaceAnswer: View {
         PlaceBlock(name: place.name, address: place.address, opens: opens)
             .contextMenu {
                 ForEach(opens) { open in Button("Open in \(open.name)", action: open.run) }
-                copy([place.name, place.address], title: "Copy address")
+                copy([place.name, place.address], title: PhoneCopy.copyAddress)
             }
     }
 }
