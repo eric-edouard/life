@@ -177,7 +177,7 @@ export async function runPhases(
  * 2. the standing main session and caretaker (`standUp`), the main session taken back from his Mac, and compacted;
  * 3. his complaints and paused imports for the caretaker, and his spoken asks for the main session (before the
  *    hand-out may take the last place);
- * 4. his intentions (`openIntentions`), then the hand-out (`assignNextMatters`: at most one start, a look every 10 minutes);
+ * 4. his intentions (`openIntentions`), then `assignNextMatters` fills available assignment slots every 10 minutes without starting agents;
  * 5. his deleted thread entries blanked, and, when the poll is due, the ask files swept;
  * 6. his Undo (`stopWithdrawn`, a guard: what he took back is never queued nor woken), his answers (`pollAnswers`)
  *    and hand-backs (`pollHandBacks`), the turns that never began (`endUnbegunTurns`), and what came for the running

@@ -55,6 +55,11 @@
       "command": "rg -n 'RequestForOwner [0-9]|pressed RequestForOwner' apps/ios",
       "why": "Check that identifier renames preserve design decision numbers and the actual labels of controls.",
       "from": "https://github.com/eric-edouard/life/pull/3104"
+    },
+    {
+      "command": "rg -n 'assignNextMatters|isFirstRequestOrWaitOverdue' apps/server/src/desk/desk-tick.ts docs/tasks.md apps/server/src/desk/wakes",
+      "why": "Check that assignment capacity, agent starts and deliberate waits match the documented timeout.",
+      "from": "https://github.com/eric-edouard/life/pull/3105"
     }
   ],
   "exclude": [
