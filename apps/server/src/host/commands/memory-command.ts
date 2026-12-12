@@ -1,9 +1,9 @@
 import { Command } from "commander";
 import { isMeasuredCopy } from "../../core/clock";
-import { isTypedCard } from "../../memory/decisions/agent-question-lines";
+import { isOwnerComposedMessage } from "../../memory/decisions/agent-question-lines";
 import { readAll } from "../../memory/decisions/agent-question-state";
-import { answerDecision } from "../../memory/decisions/answer-decision";
-import { AnswerDecisionInput } from "../../memory/decisions/card-version";
+import { answerRequestForOwner } from "../../memory/decisions/answer-decision";
+import { OwnerAnswerInput } from "../../memory/decisions/card-version";
 import { TYPED_ANSWER_REFUSAL } from "../../memory/decisions/decision-request";
 import { decisionsText } from "../../memory/decisions/decisions-text";
 import { OwnerInstruction } from "../../memory/ledger/instructions";
@@ -22,7 +22,7 @@ import { locked } from "../../memory/store/memory-lock";
 import { isDay } from "../../memory/time/zone-time";
 import { DAYS } from "../../memory/units/gather";
 import { deleteFromMemoryAndTodoItems } from "../acts/deletion-door";
-import { openDecisionOf, openDecisionsNow } from "../cards/inbox";
+import { readOpenRequestForOwner, readOpenRequests } from "../cards/inbox";
 import { recordHisCorrection } from "../matters/correct-matter";
 import { readPeopleAndOrganizations } from "../matters/matter-rows";
 import { hostObserverReaders } from "../matters/observer-readers";
@@ -210,7 +210,7 @@ function buildMemoryCommand(slot: ExitSlot): Command {
     ) =>
       json(
         Promise.try(() => {
-          const parsed = AnswerDecisionInput.parse({
+          const parsed = OwnerAnswerInput.parse({
             ...(opts.version === undefined
               ? {}
               : { cardVersion: opts.version }),
@@ -219,13 +219,16 @@ function buildMemoryCommand(slot: ExitSlot): Command {
             ...(opts.person === undefined ? {} : { person: opts.person }),
           });
           const stored = readAll().get(ref);
-          if (stored && isTypedCard(stored)) {
+          if (stored && isOwnerComposedMessage(stored)) {
             throw new Error(TYPED_ANSWER_REFUSAL);
           }
-          return openDecisionOf(ref).then((decision) => ({ decision, parsed }));
+          return readOpenRequestForOwner(ref).then((decision) => ({
+            decision,
+            parsed,
+          }));
         })
           .then(({ decision, parsed }) =>
-            answerDecision(decision, parsed, "session", {
+            answerRequestForOwner(decision, parsed, "session", {
               changeSetting: (changes, allowedBy) =>
                 changeSetting(changes, allowedBy, "card", { by: "card" }),
             })
@@ -296,7 +299,7 @@ function buildMemoryCommand(slot: ExitSlot): Command {
   );
 
   addSub(m, "decisions", slot, async () => {
-    console.log(decisionsText(await openDecisionsNow()));
+    console.log(decisionsText(await readOpenRequests()));
     return 0;
   });
 

@@ -21,15 +21,15 @@ public struct Party: Decodable, Sendable, Equatable {
     public let picture: Picture?
 
     /// The same party showing another of their pictures (none: their initials), as his picture sheet draws each.
-    public func showing(_ pictureID: String?) -> Party {
-        Party(ref: ref, name: name, kind: kind, line: line, picture: pictureID.map(Picture.init))
+    public func showing(_ pictureID: String?) -> Self {
+        Self(ref: ref, name: name, kind: kind, line: line, picture: pictureID.map(Picture.init))
     }
 
     /// The owner himself, as every read names him (`OWNER`, `memory/read-truth.ts`).
     public var isOwner: Bool { ref == Self.owner.ref }
 
     /// Him, as an answer naming him ("It's me" on a voice card): his ref is all Life reads.
-    public static let owner = Party(ref: "person:me", name: "Me", kind: .person, line: nil, picture: nil)
+    public static let owner = Self(ref: "person:me", name: "Me", kind: .person, line: nil, picture: nil)
 }
 
 /// A read that names parties: the phone keeps each by its ref (`LifeStore.parties`) and fetches their pictures.
@@ -77,7 +77,7 @@ extension RegisteredAgents: ParsedRead {}
 extension PeopleList: ParsedRead {}
 extension PersonNow: ParsedRead {}
 
-extension Decision: NamesParties {
+extension RequestForOwner: NamesParties {
     public var parties: [Party] {
         namingSuggestions + [networkIdentity?.party].compactMap(\.self) + (confirm ?? []).flatMap(\.parties)
     }

@@ -3,7 +3,7 @@ import { rmSync } from "node:fs";
 import { DAY } from "../../core/clock";
 import { DECISIONS } from "./agent-question-lines";
 import { agentQuestionsNow } from "./agent-questions";
-import { answerAgentQuestion } from "./answer-agent-question";
+import { answerSubmittedRequest } from "./answer-agent-question";
 import { requestDecision } from "./decision-ask";
 
 const NOW = new Date("2026-11-18T09:00:00.000Z");
@@ -41,14 +41,14 @@ test("a multi-select card takes several picks, its plain no alone; any other car
   } as const;
   const { id } = await requestDecision("planner", ask(pick), NOW);
   await expect(
-    answerAgentQuestion(id, ["kit", "drop"], undefined, { now: NOW })
+    answerSubmittedRequest(id, ["kit", "drop"], undefined, { now: NOW })
   ).rejects.toThrow("plain no is picked alone");
-  await answerAgentQuestion(id, ["kit", "sam"], undefined, { now: NOW });
+  await answerSubmittedRequest(id, ["kit", "sam"], undefined, { now: NOW });
   expect(agentQuestionsNow(NOW)[0]?.answer?.options).toEqual(["kit", "sam"]);
 
   const one = await requestDecision("planner", ask(), NOW);
   await expect(
-    answerAgentQuestion(one.id, ["yes", "wait"], undefined, { now: NOW })
+    answerSubmittedRequest(one.id, ["yes", "wait"], undefined, { now: NOW })
   ).rejects.toThrow("one pick");
   await expect(
     requestDecision(

@@ -15,11 +15,13 @@ import type { Built } from "../../memory/units/units";
 import type { Extracted } from "../../records/extracted";
 import type { Observation } from "../../records/observation";
 import { TOP_AT } from "../../records/unit";
-import { inboxDecisionsNow } from "../cards/inbox";
+import { readInboxRequestsForOwner } from "../cards/inbox";
 
-export const readDecisionsFor = async (rec: Pick<RunRecorder, "error">) => {
+export const readRequestsForNightReport = async (
+  rec: Pick<RunRecorder, "error">
+) => {
   try {
-    return await inboxDecisionsNow();
+    return await readInboxRequestsForOwner();
   } catch (e) {
     rec.error(e, { step: "memory.nightly.checks" });
     return [];

@@ -37,7 +37,11 @@ import type { Observation } from "../../records/observation";
 import { newSince } from "../../test-data/new-since-oracle";
 import { madeBy, unit } from "../../test-data/record-fixtures";
 import { runNightlyCommand } from "../commands/nightly-command";
-import { markedSince, readDecisionsFor, whatIsNew } from "./night-reads";
+import {
+  markedSince,
+  readRequestsForNightReport,
+  whatIsNew,
+} from "./night-reads";
 import { dropOld, runNight } from "./nightly";
 
 // Quota is a provider boundary; these tests exercise the night without invoking an installed CLI.
@@ -212,12 +216,12 @@ it("the night skips publishUnits when a source failed and publishes before episo
 
 it("checks that cannot be read are logged and the report has none: the night is not failed", async (): Promise<void> => {
   const mods = await import("../../memory/decisions/decisions");
-  const broke = spyOn(mods, "decisionsNow").mockRejectedValue(
+  const broke = spyOn(mods, "readRequestsForOwner").mockRejectedValue(
     new Error("boom")
   );
   const errors: [string, unknown][] = [];
   try {
-    const list = await readDecisionsFor({
+    const list = await readRequestsForNightReport({
       error: (e: Error, extra?: unknown) => {
         errors.push([e.message, extra]);
       },
@@ -234,12 +238,12 @@ it("the report's checks leave out the ending checks, keep every other one", asyn
   const mods = await import("../../memory/decisions/decisions");
   const of = (kind: "ending" | "person", ref: string) =>
     ({ group: kind, guess: ref, kind, ref }) as never;
-  const listed = spyOn(mods, "decisionsNow").mockResolvedValue([
+  const listed = spyOn(mods, "readRequestsForOwner").mockResolvedValue([
     of("ending", "obs_000000000001"),
     of("person", "person:zed"),
   ]);
   try {
-    const list = await readDecisionsFor({
+    const list = await readRequestsForNightReport({
       error: () => undefined,
     } as never);
     expect(list.map((c) => c.ref)).toStrictEqual(["person:zed"]);

@@ -22,7 +22,7 @@ import { ENDS_WORK } from "../../host/http/tools/shared-write";
 import { DECISIONS } from "../../memory/decisions/agent-question-lines";
 import { agentQuestionsNow } from "../../memory/decisions/agent-questions";
 import {
-  answerAgentQuestion,
+  answerSubmittedRequest,
   recordDoneSeen,
 } from "../../memory/decisions/answer-agent-question";
 import { withdrawAnswer } from "../../memory/decisions/decision-after-answer";
@@ -240,7 +240,7 @@ test("versioned card re-answers: Undo + re-answer before the tick delivers both 
 
   // Answer v0 ("keep"), then pollAnswers queues dec_...answered.
   advance(1000);
-  await answerAgentQuestion(card.id, ["keep_going"]);
+  await answerSubmittedRequest(card.id, ["keep_going"]);
   advance(1000);
   pollAnswers(desk);
   const v0Row = desk.db
@@ -254,7 +254,7 @@ test("versioned card re-answers: Undo + re-answer before the tick delivers both 
   advance(1000);
   withdrawAnswer(card.id);
   advance(1000);
-  await answerAgentQuestion(card.id, ["keep_going"], "updated note");
+  await answerSubmittedRequest(card.id, ["keep_going"], "updated note");
   advance(1000);
   const d1 = agentQuestionsNow().find((d) => d.id === card.id);
   if (!d1) {
@@ -290,7 +290,7 @@ test("versioned card re-answers: Undo + re-answer before the tick delivers both 
   advance(1000);
   withdrawAnswer(card.id);
   advance(1000);
-  await answerAgentQuestion(card.id, ["stop_here"]);
+  await answerSubmittedRequest(card.id, ["stop_here"]);
   advance(1000);
   await stopWithdrawn(desk);
   pollAnswers(desk);
@@ -424,7 +424,7 @@ test("spend-approval wait binding: unpublished, sent-back, declined, or unrelate
   seeding(desk.db).run("delete from turn where id = ?", [woken]);
 
   // Owner picks "stop" instead of "keep".
-  await answerAgentQuestion(declinedCard.id, ["stop_here"]);
+  await answerSubmittedRequest(declinedCard.id, ["stop_here"]);
   const t3 = Number(
     seeding(desk.db).run(
       "insert into turn (agent_id, assignment_id, cause, started_at) values (?, ?, 'answer', ?)",
@@ -449,7 +449,7 @@ test("spend-approval wait binding: unpublished, sent-back, declined, or unrelate
     spendingCardInput("Unrelated question")
   );
   recordDelivered(unrelatedCard.id, { rules: ["test"], verdict: "deliver" });
-  await answerAgentQuestion(unrelatedCard.id, ["keep_going"]);
+  await answerSubmittedRequest(unrelatedCard.id, ["keep_going"]);
   expect(await spendingStopInTurn(desk, agent, 0.1)).toContain(
     "past its spending stop of 2.00"
   );
@@ -463,7 +463,7 @@ test("spend-approval wait binding: unpublished, sent-back, declined, or unrelate
   );
   recordDelivered(approvedCard.id, { rules: ["test"], verdict: "deliver" });
   await settleAgentTurn(desk, normalTurn, { ok: false });
-  await answerAgentQuestion(approvedCard.id, ["keep_going"]);
+  await answerSubmittedRequest(approvedCard.id, ["keep_going"]);
   seeding(desk.db).run(
     "insert into turn (agent_id, assignment_id, cause, started_at) values (?, ?, 'answer', ?)",
     [agent, s.id, clock().toISOString()]
@@ -562,7 +562,7 @@ test("stopWithdrawn preserves doneSeen (state === 'seen') delivery after a prior
 
   // Answer v0 then Undo.
   advance(1000);
-  await answerAgentQuestion(card.id, ["keep_going"]);
+  await answerSubmittedRequest(card.id, ["keep_going"]);
   advance(1000);
   withdrawAnswer(card.id);
   // Life later sees the step done itself (state === "seen", answer === undefined, voided has undone).

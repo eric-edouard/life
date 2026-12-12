@@ -12,6 +12,7 @@ import Wire
 /// them live while Messaging is in front. The one thing `LifeStore` builds and empties. It reaches the app's one `LifeConnection` only
 /// through the two closures `LifeStore` injects (the reach seam): its reads note how they ended (`noteRead`), and every
 /// write asks `isOutOfReach` first. `readChatFile` is the one read never noted: a slow file is not a sleeping Mac.
+@preconcurrency
 @MainActor @Observable
 public final class MessagingStore {
     public let list: ChatListStore
@@ -41,7 +42,7 @@ public final class MessagingStore {
         {
             _ in nil
         }
-    /// Hands a matter back to Life (`ThreadCards.handBackMatter`): a changed draft a new message stopped.
+    /// Hands a matter back to Life (`ThreadRequests.handBackMatter`): a changed draft a new message stopped.
     @ObservationIgnored public var handBackMatter: @MainActor (String) async -> Void = { _ in }
 
     @ObservationIgnored private let event: @Sendable (String, [String: String]) -> Void
@@ -70,6 +71,7 @@ public final class MessagingStore {
     /// How often the tab badge is read while Life is selected.
     static let badgeEvery: Duration = .seconds(60)
 
+    @preconcurrency
     public init(
         api: any LifeAPI, generation: PairingGeneration, rows: MessagingRows = .chat, cache: ReadCache? = nil,
         now: @escaping @Sendable () -> Date = { Date() }, calendar: Calendar = .autoupdatingCurrent,
@@ -123,8 +125,8 @@ public final class MessagingStore {
         touch(target)
         if let page = pages[target] { return page }
         let page = ChatPageStore(
-            target: target, list: list, archived: archived, api: api, reads: reads, calendar: calendar, sleep: sleep,
-            isInFront: { [weak self] in self.map { $0.front == (true, .messaging) } ?? false })
+            target: target, list: list, archived: archived, api: api, reads: reads, calendar: calendar, sleep: sleep
+        ) { [weak self] in self?.front.isActive == true && self?.front.tab == .messaging }
         pages[target] = page
         return page
     }
@@ -162,6 +164,7 @@ public final class MessagingStore {
     /// sends nothing) are asked before each call, and out
     /// of reach nothing more is called (no queue, no repeat), so the words go back to the composer. A typed card is
     /// asked seen up to the messages of its second the page shows (`sameSecond`), and `asked` told its ref at once.
+    @preconcurrency
     public func answerSend(
         _ answer: ChatAnswer, in target: ChatPageTarget, asked: @MainActor (String, String) -> Void = { _, _ in }
     ) async -> ChatAnswerEnd {
@@ -185,9 +188,10 @@ public final class MessagingStore {
                 card.sameSecond
                 ?? card.seenUpTo.flatMap { pages[target]?.sameSecond(as: $0) }.flatMap { $0.isEmpty ? nil : $0 }
             do {
-                let typed = try await api.requestTypedCard(card, for: paired.target)
+                let typed = try await api.submitOwnerComposedMessage(card, for: paired.target)
                 asked(typed.ref, typed.cardVersion)
-                request = AnswerRequest(ref: typed.ref, options: [TypedCard.send], cardVersion: typed.cardVersion)
+                request = AnswerRequest(
+                    ref: typed.ref, options: [OwnerComposedMessage.send], cardVersion: typed.cardVersion)
             } catch {
                 return isReachable() ? .notAsked(MCPError.of(error).reason) : .outOfReach
             }
@@ -259,7 +263,7 @@ public final class MessagingStore {
             }
         }
         let digest = ForwardDigest.of(text: message.text, files: bytes)
-        var card = TypedCard.forward(message.id, digest: digest, into: chat, seenUpTo: seen.first?.id)
+        var card = OwnerComposedMessage.forward(message.id, digest: digest, into: chat, seenUpTo: seen.first?.id)
         card.sameSecond = seen.count > 1 ? seen.dropFirst().map(\.id.description) : nil
         return await answerSend(.typed(card), in: .chat(chat))
     }

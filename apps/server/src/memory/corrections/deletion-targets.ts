@@ -1,7 +1,7 @@
 import { clock } from "../../core/clock";
 import { titleOfMatter } from "../../records/matter-event";
 import type { Unit } from "../../records/unit";
-import { readAgentQuestionById } from "../decisions/agent-questions";
+import { readSubmittedRequestById } from "../decisions/agent-questions";
 import {
   readEpisodeLineById,
   readObservationById,
@@ -229,7 +229,9 @@ export async function readResolvedTarget(
     case "matter":
       return named("matter", matterTitleOf(id));
     case "decision": {
-      const card = readAgentQuestionById(id, clock(), { withTyped: true });
+      const card = readSubmittedRequestById(id, clock(), {
+        includeOwnerComposedMessages: true,
+      });
       if (!card) {
         throw new Error(`Not done: no decision ${id}.`);
       }

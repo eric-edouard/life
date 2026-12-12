@@ -1,12 +1,15 @@
 import { clock } from "../../core/clock";
-import type { DecisionGroup } from "../../core/decision-group";
+import type { RequestForOwnerGroup } from "../../core/decision-group";
 import { notDone } from "../../core/refused";
 import {
   deletionsNow,
   readCorrections,
 } from "../../memory/corrections/corrections";
 import { recordCorrection } from "../../memory/corrections/record-corrections";
-import { answerDecision, LATER } from "../../memory/decisions/answer-decision";
+import {
+  answerRequestForOwner,
+  LATER,
+} from "../../memory/decisions/answer-decision";
 import { readLedger } from "../../memory/ledger/read-ledger";
 import {
   endMatterSteps,
@@ -36,7 +39,7 @@ import type { MatterControl, MatterNow } from "../../records/matter-event";
 import { backendPrefix, canRestoreTodoItems } from "../../todo-list/backend";
 import { todoItemsOf } from "../../todo-list/todo-items-from-ledger";
 import { changeMatterTodoItems, TICK_LIMIT_MS } from "../acts/change-todo-item";
-import { openDecisionOf } from "../cards/inbox";
+import { readOpenRequestForOwner } from "../cards/inbox";
 import type { ToolCall } from "../connector/tool-call";
 
 // His word on a whole matter, by its id (`correct_memory` with `matter`): Life reads which of its steps he means as
@@ -63,7 +66,7 @@ export const isHisOnly = (correction: Record<string, unknown>) =>
 
 /**
  * His Later on the open card or question `ref` by his words through Ask Life (`deferred` at the main session's door: "I
- * don't care", "never mind"): the same Later his tap writes (`answerDecision`), its matter held with it, `note` his words.
+ * don't care", "never mind"): the same Later his tap writes (`answerRequestForOwner`), its matter held with it, `note` his words.
  * Returns the lines written.
  */
 export async function checkLaterByHisWord(
@@ -77,8 +80,8 @@ export async function checkLaterByHisWord(
   if (until !== undefined && !isoDateTime.safeParse(until).success) {
     throw notDone("`until` is a time to come (ISO), or left out.");
   }
-  const { done } = await answerDecision(
-    await openDecisionOf(ref),
+  const { done } = await answerRequestForOwner(
+    await readOpenRequestForOwner(ref),
     {
       note,
       options: [LATER],
@@ -90,7 +93,7 @@ export async function checkLaterByHisWord(
 }
 
 /** Life's own questions about who someone is: the checks his word may dismiss for good. Cards with answers of their own never are. */
-const DISMISSABLE_DECISIONS: ReadonlySet<DecisionGroup> = new Set([
+const DISMISSABLE_DECISIONS: ReadonlySet<RequestForOwnerGroup> = new Set([
   "at organization",
   "contacts card",
   "guessed person",
@@ -111,7 +114,7 @@ export async function dismissDecisionByHisWord(
   if (typeof ref !== "string") {
     throw notDone("give the question's `ref`.");
   }
-  const check = await openDecisionOf(ref);
+  const check = await readOpenRequestForOwner(ref);
   if (!DISMISSABLE_DECISIONS.has(check.group)) {
     throw notDone(
       `a ${check.group} decision is answered with its own options; his Later (\`deferred\`) puts it off.`

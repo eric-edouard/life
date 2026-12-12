@@ -38,10 +38,10 @@
     "locked": "single-line",
     "stored": "decisions.jsonl",
     "writers": [
-      "memory/decisions/answer-agent-question.ts:answerAgentQuestion",
+      "memory/decisions/answer-agent-question.ts:answerSubmittedRequest",
       "memory/decisions/answer-agent-question.ts:recordDoneSeen",
       "memory/decisions/answer-agent-question.ts:settleOnAnswer",
-      "memory/decisions/decision-after-answer.ts:rateDecision",
+      "memory/decisions/decision-after-answer.ts:rateSubmittedRequest",
       "memory/decisions/decision-after-answer.ts:withdrawAnswer",
       "memory/decisions/decision-ask.ts:appendWithdrawals",
       "memory/decisions/decision-ask.ts:askCard",

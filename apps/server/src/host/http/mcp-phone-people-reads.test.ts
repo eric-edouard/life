@@ -66,7 +66,7 @@ test("the phone's people reads: the list, a person's now and latest, an organiza
     source: "whatsapp",
     text,
   });
-  // An open ask about her on no matter, made by Life's own builder (`decisionsOf`) over a made-up kept line.
+  // An open ask about her on no matter, made by Life's own builder (`requestsForOwnerOf`) over a made-up kept line.
   const directory = await readPeople();
   const atBakery = {
     ...madeUpInbox,
@@ -111,8 +111,10 @@ test("the phone's people reads: the list, a person's now and latest, an organiza
       ],
     }),
     spyOn(checks, "decisionsAndKeyNow").mockImplementation(async () => ({
-      checks: checks.inboxDecisionsOf(
-        checks.decisionsOf(atBakery).filter((c) => c.ref.startsWith("at:")),
+      checks: checks.inboxRequestsForOwnerOf(
+        checks
+          .requestsForOwnerOf(atBakery)
+          .filter((c) => c.ref.startsWith("at:")),
         "0".repeat(64)
       ),
       key: "the phone's people reads",

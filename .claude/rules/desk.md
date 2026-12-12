@@ -96,7 +96,7 @@ His yes. The desk (`apps/server/src/desk/`, off until his `desk` setting) is the
   `desk/wakes/hand-out.ts`), while fewer than `WORKING_AT_ONCE` handed-out assignments still work and within
   the month's amount; no pace setting (#2038). His own new matter gets no Start card; another's waits for
   his Start. A matter waiting on its expected fact (its `wait`, before its next look) is not handed out.
-- Who moves next (plan step 6): a matter he holds (`ownerHoldsSince`: his "I'm handling it", `matter-holder`
+- Who moves next (plan step 6): a matter he holds (`heldSince`: his "I'm handling it", `matter-holder`
   on `correct_memory`, or his own send) is never handed out, offered or interrupted about, and its agent wakes only on
   his own words or answer, handed them alone; the rest waits. Under his `out` mode on a matter, an assignment Life handed out waits the same way (`readIsHeld`, #2302); one he started keeps working. Only his hand-back returns it: never idle time or
   `takeBackIfLeft`, which frees only a session's process. His hand-back wakes the matter's agent at once

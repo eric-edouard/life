@@ -21,7 +21,7 @@
   "CallLine": "Messaging/CallLine.swift",
   "Caps": "DesignSystem/Caps.swift",
   "CaptureDump": "Settings/DiagnosticsView.swift",
-  "CardBody": "LifeUI/CardBody.swift",
+  "RequestCard": "LifeUI/RequestCard.swift",
   "CardFullScreenView": "Items/CardFullScreenView.swift",
   "CardList": "Items/CardList.swift",
   "ChatComposer": "Messaging/ChatComposer.swift",

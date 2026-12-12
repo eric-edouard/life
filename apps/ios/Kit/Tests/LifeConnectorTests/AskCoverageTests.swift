@@ -50,7 +50,7 @@ private let notFields: Set<String> = ["via", "schemaVersion", "seenAt", "estimat
 
 /// A card's parts (flags, edits, changed) all decode from what the server wrote.
 @Test func aCardWithEveryPartDecodes() throws {
-    let cards = try decoded([Decision].self, "ask_decision_parts")
+    let cards = try decoded([RequestForOwner].self, "ask_decision_parts")
     let options = cards.flatMap(\.options)
     #expect(options.contains { $0.adds == true } && options.contains { $0.runs == true })
     #expect(options.contains { $0.looks == true })
@@ -97,7 +97,7 @@ private let notFields: Set<String> = ["via", "schemaVersion", "seenAt", "estimat
 /// An ask missing `isOpen` is read as open, never dropped (5 Dec 2026: a build that required it showed his thread
 /// empty). Every thread fixture of `fixtures/` (the server's `wire/life/`, the E2E's `e2e/`), its opening's asks
 /// included: `ThreadRead` drops an item it can't read.
-@Test func everyThreadCardDecodesWithOrWithoutIsOpen() throws {
+@Test func everyRequestThreadItemDecodesWithOrWithoutIsOpen() throws {
     let root = lifeFixtures.deletingLastPathComponent().deletingLastPathComponent()
     let paths = try ["wire/life", "e2e"].flatMap { dir in
         try FileManager.default.subpathsOfDirectory(atPath: root.appending(path: dir).path())
@@ -157,7 +157,7 @@ private let notFields: Set<String> = ["via", "schemaVersion", "seenAt", "estimat
     let started = try decoded(AnswerResult.self, "answer_decision_fix_checking")
     #expect(started.done?.map(\.kind) == ["messages-check"] && !started.leavesOpen)
     let option = try JSONDecoder.wire.decode(
-        Decision.Option.self, from: Data(#"{"id":"mac","label":"At my Mac","looks":true}"#.utf8))
+        RequestForOwner.Option.self, from: Data(#"{"id":"mac","label":"At my Mac","looks":true}"#.utf8))
     let running = AnswerOutcome.of(.running(steps: [], limit: nil), option: option, needs: nil, doneSeenBy: .access)
     #expect(running?.line == "Checking your computer…")
     #expect(
@@ -187,7 +187,7 @@ private let notFields: Set<String> = ["via", "schemaVersion", "seenAt", "estimat
 @Test func settledApifyRunNotRunning() throws {
     let text = try wireText("life/read_thread_closed_outcomes.json").replacing(
         /"added": \{[^}]*\},/, with: "")
-    func ask(_ state: String) throws -> ThreadCard {
+    func ask(_ state: String) throws -> RequestThreadItem {
         let json = text.replacingOccurrences(of: #""state": "settled""#, with: #""state": "\#(state)""#)
         return try #require(JSONDecoder.wire.decode(ThreadRead.self, from: Data(json.utf8)).cards.first)
     }

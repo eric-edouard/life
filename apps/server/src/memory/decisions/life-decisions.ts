@@ -3,7 +3,7 @@
 // (`answer_decision`, `host/http/tools/decision-tools.ts`) picks an option by its label.
 
 import type { z } from "zod";
-import type { DecisionGroup } from "../../core/decision-group";
+import type { RequestForOwnerGroup } from "../../core/decision-group";
 import type { AnswerIcon, OptionRole } from "../../wire/answer-icon";
 import type { LifeIconKey } from "../../wire/life-icons";
 import type { StoredDraft } from "../asks/draft";
@@ -22,10 +22,10 @@ import type { PlanStep } from "./decision-request";
  * `person` (`person:<id>`), someone known as `person` or a new person's `name` (a voice's, or someone he adds to his
  * directory), his words as `note`; null: nothing.
  */
-export interface DecisionOption {
+export interface OwnerAnswerOption {
   adds?: true;
   ends?: "matter" | "step";
-  /** Its answer icon, as `answerIconOf` works it out on the way out (`decisionsOf`); on Life's own cards, Life's pick where no mark decides it. */
+  /** Its answer icon, as `answerIconOf` works it out on the way out (`requestsForOwnerOf`); on Life's own cards, Life's pick where no mark decides it. */
   icon?: AnswerIcon;
   id: string;
   label: string;
@@ -46,7 +46,7 @@ export interface Said {
   to: string | null;
 }
 
-/** Each kind of Life's guesses: what it is trying to do (its title), why it asks (its context), and what he can answer, its guess first (`answerDecision` writes it). */
+/** Each kind of Life's guesses: what it is trying to do (its title), why it asks (its context), and what he can answer, its guess first (`answerRequestForOwner` writes it). */
 export const LIFE_DECISIONS = {
   // His Yes adds the person to the organization in his directory, with the role the question shows; his No is never asked again.
   "at organization": {
@@ -179,11 +179,11 @@ export const LIFE_DECISIONS = {
     title: "Your move",
   },
 } as const satisfies Record<
-  Exclude<DecisionGroup, "agent question">,
-  { context: string | null; options: DecisionOption[]; title: string }
+  Exclude<RequestForOwnerGroup, "agent question">,
+  { context: string | null; options: OwnerAnswerOption[]; title: string }
 >;
 
-export type DecisionKind =
+export type RequestForOwnerKind =
   | "agent question"
   | "ending"
   | "fix"
@@ -192,7 +192,7 @@ export type DecisionKind =
   | "voice"
   | "your move";
 /** A matter as a card names it: its id, its name, and `important` when he marked it. */
-export interface DecisionMatter {
+export interface RequestMatterSummary {
   id: string;
   important?: true;
   name: string;
@@ -203,7 +203,7 @@ export interface DecisionMatter {
  * a kind has nothing for is null or empty. Only open checks exist: his answer and what came of it are kept by each
  * kind's own store (`agentQuestionsNow`, the fact-check answers, the corrections).
  */
-export interface Decision {
+export interface RequestForOwner {
   /** The names and handles the question is about, as his answer takes them (`nameOrHandle`); none but a person's. */
   about: string[];
   /** The registered agent that asked a decision (the desk's `agt_…`, `AgentQuestion.agent`), which tells apart the agents asking as `desk`; null for every other check. */
@@ -228,10 +228,10 @@ export interface Decision {
     words: number[][];
   }[];
   /** The guess about who a decision's draft goes to, when Life only guesses who that is: asked beside it, answered on its own; none for every other check. */
-  confirm: Decision[];
+  confirm: RequestForOwner[];
   /** A Contacts card's own name and handles, from the one `ContactNow`; null for every other kind. Never a network identity (a card has no chat). */
   contactsCard?: { handles: string[]; name: string } | null;
-  /** Why it asks, what was tried, what it rests on: folded on his card, in Markdown. An agent's words, or Life's own for its guesses, with the words a guess rests on quoted (`decisionsOf`). */
+  /** Why it asks, what was tried, what it rests on: folded on his card, in Markdown. An agent's words, or Life's own for its guesses, with the words a guess rests on quoted (`requestsForOwnerOf`). */
   context: string | null;
   /** A voice's: in how many conversations the voice server heard it ("Heard Tue at 14:20 · 3 times"); absent on every other kind. */
   conversations?: number;
@@ -247,7 +247,7 @@ export interface Decision {
   gathered?: { text: string } | null;
   /** A new matter's goal, the one his Start hands the agent (the question words it too); null for every other kind. */
   goal: string | null;
-  group: DecisionGroup;
+  group: RequestForOwnerGroup;
   /** A draft card's chat as his card heads it (`draftHeadOf`): its network and its name; absent on every other check. */
   head?: { name: string; network: string } | null;
   /** Its own icon's key (Life's pick, `withIconPicks`): what it is about at a glance, before its matter's. */
@@ -256,7 +256,7 @@ export interface Decision {
   importance?: "high";
   /** Whether a decision is a plan card: it gives `plan`, its steps; absent on every other kind. */
   isPlan?: boolean;
-  kind: DecisionKind;
+  kind: RequestForOwnerKind;
   /** The `life:` links of its `context`, each with its kind (`lifeLinksOf`): worked out when read, never stored. */
   lifeLinks: { kind: RefKind; ref: string }[];
   /** Who it may be, as parties (`partyOf`): a voice's likely people, a Contacts card's candidates, the people who go by a name; none for other kinds. The card is about each of them (`partiesOf`). */
@@ -264,7 +264,7 @@ export interface Decision {
   /** Where to look, as asked (a registered agent's: the session it asked from first; what "Open in" opens is `session`). */
   links: string[];
   /** The matter it belongs to: the one holding its `subject`, else its `ref` (`matterFinderOf`), closed ones too (an ending check is about a matter that reads probably done), `important` when he marked it; null: none. */
-  matter: DecisionMatter | null;
+  matter: RequestMatterSummary | null;
   /** On Life's own cards only (none of an agent's, the caretaker's included): `cause`, what its guess rests on (`causeOf`), which shows his "Wrong…" (to Ask Life) and marks it being fixed; null on an agent's. */
   misread?: { cause: string } | null;
   /** What he needs in hand to do a decision's step (or a fix's: a sign-in's PIN), each with Life's `line` of it, in the order to show them; absent on every other kind. */
@@ -278,11 +278,11 @@ export interface Decision {
     wrote: { at: string; by: string; text: string } | null;
   } | null;
   /** Every open matter it rides on, by name and id (`ridesOn.matterIds`). */
-  onMatters: DecisionMatter[];
+  onMatters: RequestMatterSummary[];
   /** The option the agent takes when he does not answer; null: none is taken (Life keeps using its guess, never writing it). */
   onSilence: string | null;
-  /** What he can answer (`DecisionOption`: his button's label and what his answer takes); with two or more, the first is the one recommended (Life: its guess). Besides them he can always answer in his own words (a decision's `note`; on Life's own cards, his complaint, `misread`). */
-  options: DecisionOption[];
+  /** What he can answer (`OwnerAnswerOption`: his button's label and what his answer takes); with two or more, the first is the one recommended (Life: its guess). Besides them he can always answer in his own words (a decision's `note`; on Life's own cards, his complaint, `misread`). */
+  options: OwnerAnswerOption[];
   /** A plan card's steps, in order (`PlanStep`); null on a decision with none (an older plan card: its plan is in `context`); absent on every other kind. */
   plan?: z.infer<typeof PlanStep>[] | null;
   /** What he decides, in one sentence (a guess's worded by a template, no model). */
@@ -293,7 +293,7 @@ export interface Decision {
   replaces?: string | null;
   /** What uses it today, counted from what is stored. */
   ridesOn: {
-    /** The ids of those matters (`matters` counts them): `decisionsOnMatterOf` finds a matter's checks by them. */
+    /** The ids of those matters (`matters` counts them): `requestsOnMatterOf` finds a matter's checks by them. */
     matterIds: string[];
     // ponytail: remove `matters` once the phone build that reads `matterIds` ships; installed builds need it to decode.
     matters: number;
@@ -318,7 +318,7 @@ export interface Decision {
   [HOW_ASKED]?: HowAsked;
 }
 
-/** A card whose cause his complaint is at work on (`Decision.beingFixed`). */
+/** A card whose cause his complaint is at work on (`RequestForOwner.beingFixed`). */
 export interface BeingFixed {
   ask: string;
   /** The caretaker's open card's `context`, beside its question (`line`); null with no card. */
@@ -329,14 +329,14 @@ export interface BeingFixed {
 }
 
 /** Open cards by id, each as its holder's: the agent and its session now, if any. */
-export type DecisionHolders = Readonly<
+export type RequestHoldersById = Readonly<
   Record<string, { agent: string; session?: string }>
 >;
 
 /** What registered agents hold, as the inbox reads it from the desk: a cheap stamp for the key (host's `heldStampOf`), and the facts (`heldByAgents`), read only when the list is read again; null facts when the desk can't be read then. And his complaints the caretaker holds (host's `complaintsAtWork`: a few rows, in the stamp), as cards show them over the decisions read (host's `beingFixedOf`). */
 export interface HeldRead {
   /** Each of the open `decisions` a registered agent asked, as its holder's, with that agent's session now (host's `decisionHoldersOf`): given the one list the inbox reads, so a card asked meanwhile is never shown without it. */
-  cardHolders?: (decisions: readonly AgentQuestion[]) => DecisionHolders;
+  cardHolders?: (decisions: readonly AgentQuestion[]) => RequestHoldersById;
   complaints?: (decisions: readonly AgentQuestion[]) => readonly BeingFixed[];
   read: () => readonly AgentHold[] | null;
   stamp: string;

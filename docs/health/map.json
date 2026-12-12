@@ -154,6 +154,21 @@
       "command": "wc -l apps/server/src/sources/archive/archive-store.ts && rg -n \"withExportStage\" apps/server/src",
       "why": "Keep temporary staging with its importer and permanent archive writes with the archive store.",
       "from": "https://github.com/eric-edouard/life/pull/3095"
+    },
+    {
+      "command": "git ls-files 'apps/server/src/sources/shared/**' 'apps/server/src/memory/units/source-registry*.ts'",
+      "why": "Check that capture evidence names each required contract, registry and rejection fixture explicitly.",
+      "from": "https://github.com/eric-edouard/life/pull/3098"
+    },
+    {
+      "command": "rg -nw 'Decision' docs/glossary.md",
+      "why": "Check for obsolete server request types and fields while preserving references to the Swift model.",
+      "from": "https://github.com/eric-edouard/life/pull/3103"
+    },
+    {
+      "command": "rg -n 'RequestForOwner [0-9]|pressed RequestForOwner' apps/ios",
+      "why": "Check that identifier renames preserve design decision numbers and the actual labels of controls.",
+      "from": "https://github.com/eric-edouard/life/pull/3104"
     }
   ],
   "exclude": [
@@ -1531,7 +1546,9 @@
             "scripts/gates/imports.test.ts",
             "scripts/gates/source-names.test.ts",
             "apps/server/src/sources/shared/**",
-            "apps/server/src/memory/units/source-registry*.ts",
+            "apps/server/src/sources/shared/contract.ts",
+            "apps/server/src/memory/units/source-registry.ts",
+            "apps/server/src/memory/units/source-registry.test.ts",
             "apps/server/src/records/source.ts",
             "docs/sources.md"
           ]
@@ -1956,7 +1973,9 @@
             "scripts/gates/imports.test.ts",
             "scripts/gates/source-names.test.ts",
             "apps/server/src/sources/shared/**",
-            "apps/server/src/memory/units/source-registry*.ts",
+            "apps/server/src/sources/shared/contract.ts",
+            "apps/server/src/memory/units/source-registry.ts",
+            "apps/server/src/memory/units/source-registry.test.ts",
             "apps/server/src/records/source.ts",
             "docs/sources.md"
           ]

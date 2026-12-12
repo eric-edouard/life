@@ -19,7 +19,7 @@ import { unitLines } from "../units/unit-lines";
 import { readEach, spokenLines } from "../units/unit-words";
 import { isFrozen } from "../units/units";
 import type { Quote } from "./decision-quotes";
-import type { Decision, Said } from "./life-decisions";
+import type { RequestForOwner, Said } from "./life-decisions";
 
 // What a name check shows of its sentence: the line of the unit that holds the name, verbatim, with who said it, to
 // whom, when; for a spoken one, its clip and the voice server's word timings. One unit read per
@@ -28,7 +28,7 @@ import type { Decision, Said } from "./life-decisions";
 
 /** What a name check carries of its sentence. */
 export interface NameContext {
-  clips: Decision["clips"];
+  clips: RequestForOwner["clips"];
   said: Said;
 }
 
@@ -222,7 +222,7 @@ export type NameRow = Pick<
  * while the person matters (his word of 20 Nov 2026, life#724): it was seen on `NAME_ASKED_AFTER_DAYS` days or more (any
  * row), or he exchanged with them (they spoke in a unit holding his words too: `hisUnitsOf`, asked once for the names
  * still in doubt); never a description unless its sender wrote it (this rule decides: the extraction prompt only keeps new rows clean).
- * His "I don't care" on a name's question is a dismissed check (`decision-dismissed`, `decisionsOf`). A card needs a row with an observation; a name not asked stays as
+ * His "I don't care" on a name's question is a dismissed check (`decision-dismissed`, `requestsForOwnerOf`). A card needs a row with an observation; a name not asked stays as
  * written, and is asked again when it returns.
  */
 export function nameGroupsOf<L extends NameLine>(c: {
@@ -326,7 +326,7 @@ export async function readSentences(c: {
     titles: new Map(
       units.flatMap((u) => (u.title === u.key ? [] : [[u.id, u.title]]))
     ),
-    /** Where each unit read was said: what a card's quote links (`DecisionInputs.where`). */
+    /** Where each unit read was said: what a card's quote links (`RequestInputs.where`). */
     where: new Map(
       units.map((u) => [
         u.id,

@@ -7,9 +7,9 @@ import { INSTRUCTIONS } from "../ledger/instructions";
 import { CORRECTIONS, ZONES } from "../store/memory-paths";
 import { noteZones } from "../time/note-zones";
 import { localDate } from "../time/zone-store";
-import { answerDecision } from "./answer-decision";
+import { answerRequestForOwner } from "./answer-decision";
 import { laterOf } from "./later-time";
-import type { Decision } from "./life-decisions";
+import type { RequestForOwner } from "./life-decisions";
 
 test("Later's next morning uses the new owner zone before the historical day cut", () => {
   const saved = readFileSync(ZONES, "utf8");
@@ -38,7 +38,7 @@ test("keeping a fix ask holds it until next month in the new owner zone", async 
     group: "fix",
     kind: "fix",
     ref,
-  } as unknown as Decision;
+  } as unknown as RequestForOwner;
   rmSync(CORRECTIONS, { force: true });
   setSystemTime(now);
   try {
@@ -47,7 +47,7 @@ test("keeping a fix ask holds it until next month in the new owner zone", async 
       { from: "2026-12-01T17:00:00.000Z", tz: "America/Los_Angeles" },
     ]);
     expect(localDate(now.toISOString())).toBe("2026-12-01");
-    await answerDecision(
+    await answerRequestForOwner(
       check,
       { cardVersion: check.cardVersion, options: ["keep"] },
       "session"

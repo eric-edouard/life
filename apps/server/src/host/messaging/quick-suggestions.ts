@@ -21,7 +21,7 @@ import {
 import { chatMessagesShownOf } from "../../memory/corrections/chat-deletions";
 import { messageRefOf } from "../../memory/corrections/deletions";
 import type { AgentQuestion } from "../../memory/decisions/agent-question-lines";
-import { isTypedCard } from "../../memory/decisions/agent-question-lines";
+import { isOwnerComposedMessage } from "../../memory/decisions/agent-question-lines";
 import { isSendingOf } from "../../memory/decisions/agent-question-state";
 import {
   agentQuestionsNow,
@@ -157,7 +157,7 @@ function isHolding(
   newest: string,
   now: Date
 ) {
-  if (isTypedCard(d)) {
+  if (isOwnerComposedMessage(d)) {
     return isSendingOf(d);
   }
   if (!(isPending(d) || isSendingOf(d))) {
@@ -628,7 +628,8 @@ export const suggestionDepsNow: SuggestionDeps = {
       at: input.messages.map((m) => m.at),
       chat,
     }),
-  cards: () => agentQuestionsNow(clock(), { withTyped: true }),
+  cards: () =>
+    agentQuestionsNow(clock(), { includeOwnerComposedMessages: true }),
   chat: (ref) => readSuggestionChat(ref),
   dir: QUICK_SUGGESTIONS,
   now: clock,

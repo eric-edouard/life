@@ -3,7 +3,7 @@ import LifeUI
 import SwiftUI
 
 struct NetworkIdentityRow: View {
-    let identity: Decision.NetworkIdentity
+    let identity: RequestForOwner.NetworkIdentity
 
     @Environment(\.openURL) private var openURL
     /// The system took no app for the chat's link: said under the row.

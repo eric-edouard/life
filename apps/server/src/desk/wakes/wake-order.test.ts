@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { DAY, HOUR, MIN } from "../../core/clock";
 import { agentOf } from "../../desk-reads/desk-read";
 import { DECISION_ANSWERED, DRAFT_CONTESTED } from "../../events/events";
-import { answerAgentQuestion } from "../../memory/decisions/answer-agent-question";
+import { answerSubmittedRequest } from "../../memory/decisions/answer-agent-question";
 import { requestDecision } from "../../memory/decisions/decision-ask";
 import { register } from "../assignments/assignment-writes";
 import { pollAnswers } from "../decisions/answer-poll";
@@ -112,7 +112,7 @@ test("his answer while its agent is stopped is queued once, and wakes it when he
     id,
   ]);
   advance(1000);
-  await answerAgentQuestion(dec, ["yes"]);
+  await answerSubmittedRequest(dec, ["yes"]);
   advance(1000);
   pollAnswers(desk);
   pollAnswers(desk);

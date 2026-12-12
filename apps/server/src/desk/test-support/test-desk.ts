@@ -14,7 +14,7 @@ import {
 import type { ListenedSource } from "../../events/events";
 import type { TurnRules } from "../../host/http/tools/shared-write";
 import { ENDS_WORK } from "../../host/http/tools/shared-write";
-import { answerAgentQuestion } from "../../memory/decisions/answer-agent-question";
+import { answerSubmittedRequest } from "../../memory/decisions/answer-agent-question";
 import { OWNER } from "../../memory/identity/read-truth";
 import {
   CORRECTIONS,
@@ -325,7 +325,7 @@ export async function pastFirstDecision(desk: Desk, s: ReturnType<typeof on>) {
       title: "a test card",
     })
   );
-  await answerAgentQuestion(id, ["yes"]);
+  await answerSubmittedRequest(id, ["yes"]);
   return id;
 }
 

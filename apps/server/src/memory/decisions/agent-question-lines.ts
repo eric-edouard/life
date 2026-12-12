@@ -5,7 +5,7 @@ import { InstructionId, isoDateTime } from "../../records/fields";
 import { Cursor, StoredDraft } from "../asks/draft";
 import type { Need } from "../asks/needs";
 import { accessOf, amountOf, isQrAskingOtherOf } from "../asks/needs";
-import { AgentQuestionId } from "../refs/ref-kinds";
+import { SubmittedRequestId } from "../refs/ref-kinds";
 import { time, wall } from "../time/zone-store";
 import { isDay, when } from "../time/zone-time";
 import type { DONE_SEEN_BY } from "./decision-request";
@@ -19,13 +19,14 @@ export { DECISIONS } from "../store/memory-paths";
 
 /** The version decision lines are written at; earlier lines (the old decisions page's, the cards before titles) are skipped. */
 export const DECISIONS_VERSION = 3;
+const optionalNonemptyText = z.string().min(1).optional();
 export const Asked = Ask.extend({
   asker: z.string().min(1),
   /** The desk's assignment that asked it (`askDecision`), which owns it when the desk's own row of it is missing; cards before it have none. */
-  assignment: z.string().min(1).optional(),
+  assignment: optionalNonemptyText,
   at: isoDateTime,
   /** The open card of another asker that held the draft's chat when this one was asked: this one waits on it (`contestOf`). */
-  contests: AgentQuestionId.optional(),
+  contests: SubmittedRequestId.optional(),
   /** The draft as Life stored it when asked (`resolveDraft`): `to` the chat's name, `chat` and the stamps; a card asked before Life could send has none, and sends nothing. */
   draft: StoredDraft.optional(),
   /** Suggested next asks, written by cards before 3 Dec 2026 and never shown: kept so those lines parse, never read. */
@@ -35,34 +36,34 @@ export const Asked = Ask.extend({
     .object({ digest: z.string().min(1), id: z.string().min(1) })
     .strict()
     .optional(),
-  id: AgentQuestionId,
+  id: SubmittedRequestId,
   /** The ids of his instructions in force on it when asked (`instructionsFor`), the desk's; cards before it, or with none, have none. */
   instructions: z.array(InstructionId).optional(),
   kind: z.literal("asked"),
   /** The matter it was asked on, as the ask resolved it: the finder's pick (`prefer`) among the matters its `subject` step rides on; cards before it, or off a matter, have none. */
-  matter: z.string().min(1).optional(),
+  matter: optionalNonemptyText,
   /** `typed`: his own card from his phone's composer (a typed card), written only from the connector's `typed` flag for his phone's token (`requestDecision`'s `typed`), never from an asker's words. */
   origin: z.literal("typed").optional(),
   /** The asking agent's project, on cards from 4 to 8 Dec 2026 only (no new card carries it): his instructions on it still hold on them at the gate and the push (`decisionInstructionsOf`). */
-  project: z.string().min(1).optional(),
+  project: optionalNonemptyText,
   /** A remainder card's: the answered card whose draft bubbles stopped, this one holding the unsent ones (`sendOnAnswer`). */
-  remainderOf: AgentQuestionId.optional(),
+  remainderOf: SubmittedRequestId.optional(),
   schemaVersion: z.literal(DECISIONS_VERSION),
   /** His typed card's: the newest message his phone showed when he started typing, and those shown in its second (`Cursor`): "someone wrote since" counts from it (`sinceOf`). */
   seenUpTo: Cursor.optional(),
   /** An agent ask's seen chat cursor, or a hand-edit copy's or remainder's original cursor: where "someone wrote since" had reached, carried whole (`sinceOf`). */
   since: Cursor.optional(),
   /** The fingerprint of its matter's cited sources when asked (`sourceVersionsOf`), the desk's: a card on the same matter is asked again unanswered only once it changed (`repeatProblemOf`). Cards before 3 Dec 2026, or off a matter, have none. */
-  sourceVersions: z.string().min(1).optional(),
+  sourceVersions: optionalNonemptyText,
 }).strict();
 export const Answered = z
   .object({
     /** One tap's key, made by his app and kept on every repeat of that tap: a repeat finds this line and sends nothing. Lines before it have none. */
     answerKey: z.string().min(1).max(100).optional(),
     at: isoDateTime,
-    id: AgentQuestionId,
+    id: SubmittedRequestId,
     kind: z.literal("answered"),
-    note: z.string().min(1).optional(),
+    note: optionalNonemptyText,
     /** The option ids he picked; none when he answered in words. */
     options: z.array(z.string()),
     schemaVersion: z.literal(DECISIONS_VERSION),
@@ -77,10 +78,10 @@ export const Withdrawn = z
     at: isoDateTime,
     /** He withdrew another asker's card by his own word (his app, or the main session on his ask): its asker hears it. */
     byOwner: z.literal(true).optional(),
-    id: AgentQuestionId,
+    id: SubmittedRequestId,
     kind: z.literal("withdrawn"),
     /** The card that took its place: the newer card his Send sent (Life's withdrawal), or, worked out, the holder's combined card (`merges`). */
-    replacedBy: AgentQuestionId.optional(),
+    replacedBy: SubmittedRequestId.optional(),
     schemaVersion: z.literal(DECISIONS_VERSION),
     why: z.string().min(1),
   })
@@ -97,15 +98,16 @@ export const Sent = z
   .object({
     at: isoDateTime,
     eventId: z.string().min(1),
-    id: AgentQuestionId,
+    id: SubmittedRequestId,
     kind: z.literal("sent"),
     /** The ids of the draft's later parts, in order, when it went as several messages (its next files): absent for one. */
     moreEventIds: z.array(z.string().min(1)).min(1).optional(),
     schemaVersion: z.literal(DECISIONS_VERSION),
   })
   .strict();
-/** Whether `d` is his typed card (`origin: "typed"`): `agentQuestionsNow` leaves it out unless `withTyped`. */
-export const isTypedCard = (d: { origin?: string }) => d.origin === "typed";
+/** Whether `d` is his typed card (`origin: "typed"`): `agentQuestionsNow` leaves it out unless `includeOwnerComposedMessages`. */
+export const isOwnerComposedMessage = (d: { origin?: string }) =>
+  d.origin === "typed";
 /** Which of his answers to card `d` is the current one: 0 for his first, one more for each a `not sent:`, `not_found` or Undo voided. */
 export const answerRevisionOf = (d: Pick<AgentQuestion, "voided">) =>
   d.voided?.length ?? 0;
@@ -153,7 +155,7 @@ export const SendFailed = Sent.omit({ kind: true })
 export const SendStarted = z
   .object({
     at: isoDateTime,
-    id: AgentQuestionId,
+    id: SubmittedRequestId,
     kind: z.literal("send-started"),
     schemaVersion: z.literal(DECISIONS_VERSION),
   })
@@ -161,12 +163,12 @@ export const SendStarted = z
 /** What his answer's `adds` option did (`addEventByHisWord`): the calendar event written (`eventId`, in `calendar` of `account`, where his Undo removes it), or `error` when it failed or never finished. Written once, never retried. */
 export const Added = z
   .object({
-    account: z.string().min(1).optional(),
+    account: optionalNonemptyText,
     at: isoDateTime,
-    calendar: z.string().min(1).optional(),
-    error: z.string().min(1).optional(),
-    eventId: z.string().min(1).optional(),
-    id: AgentQuestionId,
+    calendar: optionalNonemptyText,
+    error: optionalNonemptyText,
+    eventId: optionalNonemptyText,
+    id: SubmittedRequestId,
     kind: z.literal("added"),
     schemaVersion: z.literal(DECISIONS_VERSION),
   })
@@ -175,10 +177,10 @@ export const Added = z
 export const Ran = z
   .object({
     at: isoDateTime,
-    error: z.string().min(1).optional(),
-    id: AgentQuestionId,
+    error: optionalNonemptyText,
+    id: SubmittedRequestId,
     kind: z.literal("ran"),
-    runId: z.string().min(1).optional(),
+    runId: optionalNonemptyText,
     schemaVersion: z.literal(DECISIONS_VERSION),
   })
   .strict();
@@ -186,8 +188,8 @@ export const Ran = z
 export const Ended = z
   .object({
     at: isoDateTime,
-    error: z.string().min(1).optional(),
-    id: AgentQuestionId,
+    error: optionalNonemptyText,
+    id: SubmittedRequestId,
     kind: z.literal("ended"),
     schemaVersion: z.literal(DECISIONS_VERSION),
   })
@@ -201,12 +203,12 @@ export const Ended = z
 export const DoneSeen = z
   .object({
     at: isoDateTime,
-    error: z.string().min(1).optional(),
-    eventId: z.string().min(1).optional(),
-    id: AgentQuestionId,
+    error: optionalNonemptyText,
+    eventId: optionalNonemptyText,
+    id: SubmittedRequestId,
     kind: z.literal("done-seen"),
-    paidAt: z.string().min(1).optional(),
-    payee: z.string().min(1).optional(),
+    paidAt: optionalNonemptyText,
+    payee: optionalNonemptyText,
     schemaVersion: z.literal(DECISIONS_VERSION),
     state: z.enum(["seen", "not_found", "maybe"]),
   })
@@ -221,7 +223,7 @@ export const DELIVERED_NOTE_MAX = 500;
 export const Delivered = z
   .object({
     at: isoDateTime,
-    id: AgentQuestionId,
+    id: SubmittedRequestId,
     kind: z.literal("delivered"),
     note: z.string().min(1).max(DELIVERED_NOTE_MAX).optional(),
     readings: z.looseObject({}).optional(),
@@ -236,11 +238,11 @@ export const Delivered = z
 export const AnswerWithdrawn = z
   .object({
     at: isoDateTime,
-    id: AgentQuestionId,
+    id: SubmittedRequestId,
     kind: z.literal("answer-withdrawn"),
-    removed: z.string().min(1).optional(),
+    removed: optionalNonemptyText,
     schemaVersion: z.literal(DECISIONS_VERSION),
-    unsent: z.string().min(1).optional(),
+    unsent: optionalNonemptyText,
   })
   .strict();
 /**
@@ -250,7 +252,7 @@ export const AnswerWithdrawn = z
 export const RevisionAsked = z
   .object({
     at: isoDateTime,
-    id: AgentQuestionId,
+    id: SubmittedRequestId,
     kind: z.literal("revision-asked"),
     schemaVersion: z.literal(DECISIONS_VERSION),
     words: z.string().trim().min(1).max(2000),
@@ -261,7 +263,7 @@ export const MARKS = ["bad", "okay", "good"] as const;
 export const Rated = z
   .object({
     at: isoDateTime,
-    id: AgentQuestionId,
+    id: SubmittedRequestId,
     kind: z.literal("rated"),
     mark: z.enum(MARKS).nullable(),
     schemaVersion: z.literal(DECISIONS_VERSION),
@@ -333,7 +335,7 @@ export type DoneSeen = z.infer<typeof DoneSeen>;
 export type Delivered = z.infer<typeof Delivered>;
 export type AnswerWithdrawn = z.infer<typeof AnswerWithdrawn>;
 
-export type AgentQuestionState =
+export type SubmittedRequestState =
   | "answered"
   | "held"
   | "lapsed"
@@ -369,7 +371,7 @@ export type AgentQuestion = Asked & {
   send?: Send;
   /** His standing answer's send began: its turn in its chat came (`send-started`). */
   sendStarted?: z.infer<typeof SendStarted>;
-  state: AgentQuestionState;
+  state: SubmittedRequestState;
   /** Every answer a `not sent:` or `not_found` outcome voided, with that outcome, oldest first: a repeat of any of those taps (its `answerKey`) finds its own here. */
   voided?: {
     answer: Answered;

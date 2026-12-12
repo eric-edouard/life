@@ -5,8 +5,8 @@ import Testing
 private let utc = TimeZone(identifier: "UTC")!
 private let english = Locale(identifier: "en_GB")
 
-private func said(_ json: String) throws -> Decision.Said {
-    try JSONDecoder().decode(Decision.Said.self, from: Data(json.utf8))
+private func said(_ json: String) throws -> RequestForOwner.Said {
+    try JSONDecoder().decode(RequestForOwner.Said.self, from: Data(json.utf8))
 }
 
 @Test func aSentenceSaysWhoToWhomWhereAndWhen() throws {
@@ -40,7 +40,7 @@ private func said(_ json: String) throws -> Decision.Said {
     #expect(SaidWords.initials("+66 81 234 5678").isEmpty)
 }
 
-@Test func aNameIsFoundAsAWholeWordWhateverItsCase() throws {
+@Test func aNameIsFoundAsAWholeWordWhateverItsCase() {
     let text = "Marc passe, et marcus aussi. Dis à MARC, puis à anne marie."
     #expect(text.ranges(ofNames: ["Marc"]).map { String(text[$0]) } == ["Marc", "MARC"])
     #expect(text.ranges(ofNames: ["Anne Marie"]).map { String(text[$0]) } == ["anne marie"])

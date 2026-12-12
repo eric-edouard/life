@@ -41,7 +41,7 @@ import {
 } from "../store/memory-paths";
 import { readUnitsWithHisWords } from "../units/read-units";
 import { DECISIONS } from "./agent-question-lines";
-import type { DecisionInputs, Where } from "./decision-context";
+import type { RequestInputs, Where } from "./decision-context";
 import {
   nameGroupsOf,
   readSentences,
@@ -68,7 +68,7 @@ export const CHECKS_READ = [
 
 export type BaseProjection = Awaited<ReturnType<typeof buildBaseProjection>>;
 
-const voicesCache = new BoundedCache<string, Promise<DecisionInputs["voices"]>>(
+const voicesCache = new BoundedCache<string, Promise<RequestInputs["voices"]>>(
   8
 );
 const baseCache = new BoundedCache<string, Promise<BaseProjection>>(4);
@@ -89,7 +89,7 @@ export function readVoicesScoped(
   queue: Awaited<ReturnType<typeof readNamingQueue>>
 ) {
   if (queue.length === 0) {
-    return Promise.resolve([] as DecisionInputs["voices"]);
+    return Promise.resolve([] as RequestInputs["voices"]);
   }
   const key = voicesKeyOf(queue);
   const hit = voicesCache.get(key);

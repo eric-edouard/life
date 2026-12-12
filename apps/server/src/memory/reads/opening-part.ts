@@ -1,5 +1,5 @@
 import { daysBefore } from "../../core/clock";
-import type { DecisionGroup } from "../../core/decision-group";
+import type { RequestForOwnerGroup } from "../../core/decision-group";
 import { PREFERENCE_DEFAULTS } from "../../core/preferences";
 import { wall } from "../time/zone-store";
 
@@ -20,13 +20,13 @@ interface Rankable {
   /** His complaint on it at work with the caretaker: it then leaves his opening screen. */
   beingFixed?: unknown;
   deadline: string | null;
-  group: DecisionGroup;
+  group: RequestForOwnerGroup;
   /** A your move card's: whether it is due (`now`) and whether it is on its matter's page only (`askOfStep`). */
   [HOW_ASKED]?: HowAsked;
 }
 
 /** What waits on him right now: something broken (`fix`), an agent's decision, what Life cannot answer at all (a name with no person, an ambiguous Contacts card). */
-const NOW = new Set<DecisionGroup>([
+const NOW = new Set<RequestForOwnerGroup>([
   "fix",
   "agent question",
   "name",
@@ -75,7 +75,7 @@ export const askOfStep = (
 export type HowAsked = ReturnType<typeof askOfStep> & { isQuiet?: boolean };
 
 /** Whether a check shows in his inbox: every kind but an ending check, which his opening screen (`done`) and its matter's page ask (the cognitive-load rule of 22 Nov 2026), nor a your move card the matter gate hides (on its matter's page only). */
-export const isInboxDecision = (
+export const isInboxRequestForOwner = (
   c: Pick<Rankable, "group" | typeof HOW_ASKED>
 ) => c.group !== "ending" && !c[HOW_ASKED]?.isMoveHidden;
 

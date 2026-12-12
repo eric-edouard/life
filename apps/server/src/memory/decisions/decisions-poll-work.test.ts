@@ -14,10 +14,13 @@ import { countReads, rowsFrom } from "../../test-data/read-counter";
 import { DECISIONS, DECISIONS_VERSION } from "./agent-question-lines";
 import { CARD_FOLD } from "./agent-question-state";
 import {
-  readAgentQuestionsByIds,
-  readOpenAgentQuestions,
+  readOpenSubmittedRequests,
+  readSubmittedRequestsByIds,
 } from "./agent-questions";
-import { requestDecision, withdrawDeletedDecisions } from "./decision-ask";
+import {
+  requestDecision,
+  withdrawRequestsForDeletedSources,
+} from "./decision-ask";
 // biome-ignore lint/performance/noNamespaceImport: the test counts the index reads
 import * as store from "./decision-store";
 
@@ -26,7 +29,7 @@ import * as store from "./decision-store";
 
 const NOW = new Date("2026-11-18T09:00:00.000Z");
 const later = (ms: number) => new Date(NOW.getTime() + ms);
-const reads = spyOn(store, "readDecisionClosureLines");
+const reads = spyOn(store, "readRequestClosureEvents");
 
 const ask = (n: number) => ({
   context: `Quote ${n} came in.`,
@@ -48,16 +51,18 @@ test("decisions-poll-work: unchanged polls read the closure once; a line or a cl
   const { id } = await requestDecision("planner", ask(1), NOW);
   reads.mockClear();
   for (let i = 0; i < 50; i += 1) {
-    expect(readOpenAgentQuestions(later(MIN)).map((d) => d.id)).toEqual([id]);
+    expect(readOpenSubmittedRequests(later(MIN)).map((d) => d.id)).toEqual([
+      id,
+    ]);
   }
   expect(reads).toHaveBeenCalledTimes(1);
   // Past its deadline: the next clock boundary, read again once.
-  readOpenAgentQuestions(later(3 * HOUR));
-  readOpenAgentQuestions(later(3 * HOUR));
+  readOpenSubmittedRequests(later(3 * HOUR));
+  readOpenSubmittedRequests(later(3 * HOUR));
   expect(reads).toHaveBeenCalledTimes(2);
   // A line written: read again (nothing unsettled is left, so no closure to read).
-  withdrawDeletedDecisions([id], later(3 * HOUR));
-  expect(readOpenAgentQuestions(later(3 * HOUR))).toEqual([]);
+  withdrawRequestsForDeletedSources([id], later(3 * HOUR));
+  expect(readOpenSubmittedRequests(later(3 * HOUR))).toEqual([]);
   expect(reads).toHaveBeenCalledTimes(2);
 });
 
@@ -94,10 +99,10 @@ describe("card-poll-read-budget", () => {
     });
     await appendFile(DECISIONS, `${old.join("")}${asked(openId)}`);
     // The index caught up first: what is counted is the poll's read, not the mirror's catch-up.
-    store.readUnsettledDecisionIds(CARD_FOLD);
+    store.readUnsettledRequestIds(CARD_FOLD);
     let read: string[] = [];
     const count = await countReads(() => {
-      read = readAgentQuestionsByIds([openId], later(MIN)).map((d) => d.id);
+      read = readSubmittedRequestsByIds([openId], later(MIN)).map((d) => d.id);
     });
     return [read.length, rowsFrom(count, "decision_cards"), count.decoded];
   };

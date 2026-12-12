@@ -15,7 +15,7 @@ const PLIST_EXT_BLOCK =
 const PLIST_STRING = /<string>([^<]+)<\/string>/g;
 
 // Systemic gate: every APNs notification category emitted by the push relay (`apns-request.ts`) or defined in Kit
-// (`DecisionNotification`, `DraftReadyNotification`, `Appointment`) must be registered in `IncidentNotifier.swift`,
+// (`OwnerRequestNotification`, `DraftReadyNotification`, `Appointment`) must be registered in `IncidentNotifier.swift`,
 // and `project.yml` + `NotificationContent/Info.plist` must declare the exact same set of expandable categories
 // covering every `life.decision*` and `life.suggestion*` category defined in Kit.
 test("every push notification category is registered in IncidentNotifier and rich categories match Info.plist", () => {
@@ -26,8 +26,8 @@ test("every push notification category is registered in IncidentNotifier and ric
 
   const kitFiles: [string, string][] = [
     [
-      "DecisionNotification",
-      "apps/ios/LifeWire/Sources/LifeWire/Models/DecisionNotification.swift",
+      "OwnerRequestNotification",
+      "apps/ios/LifeWire/Sources/LifeWire/Models/OwnerRequestNotification.swift",
     ],
     [
       "DraftReadyNotification",

@@ -12,7 +12,7 @@ import { readProjectionStamp } from "../store/projection";
 
 // Incremental decisions store inside `derived/memory/index.sqlite` (`decision_lines`, `decision_cards`,
 // `decision_refs`, `decision_acts`): raw lines stored as stored; each card's own state is the one card fold's result
-// (`DecisionFold.cardOf`), stored, never a second rule; cross-card settlement and deletions run in JS.
+// (`SubmittedRequestFold.cardOf`), stored, never a second rule; cross-card settlement and deletions run in JS.
 
 /** One act his answer did outside Life, as the card fold reads it. */
 export interface CardAct {
@@ -21,7 +21,7 @@ export interface CardAct {
 }
 
 /** How the index reads the log: its line schema and version, and the one card fold over a card's own lines. */
-export interface DecisionFold<T> {
+export interface SubmittedRequestFold<T> {
   /** One card's lines, in order, folded: whether it is settled on its own lines, and its acts outside Life. */
   cardOf: (rows: readonly T[]) => { acts: CardAct[]; isSettled: boolean };
   /** A chat's canonical key (`chatKeyOf`): applied at read, so a mapping learned later still joins the closure. */
@@ -31,21 +31,25 @@ export interface DecisionFold<T> {
 }
 
 /** Raw shape read from `decisions.jsonl` for structural indexing (full `Stored` validation runs in `agent-question-state`). */
-interface RawDecisionLine {
-  contests?: string;
-  context?: string;
+type RawSubmittedRequestEvent = Partial<
+  Record<
+    | "contests"
+    | "context"
+    | "id"
+    | "kind"
+    | "matter"
+    | "merges"
+    | "origin"
+    | "subject",
+    string
+  >
+> & {
   draft?: { channel?: string; chat?: string; source?: string };
-  id?: string;
-  kind?: string;
-  matter?: string;
-  merges?: string;
-  origin?: string;
   schemaVersion?: number;
-  subject?: string;
-}
+};
 
 function indexAskedCard(
-  row: RawDecisionLine,
+  row: RawSubmittedRequestEvent,
   seq: number,
   putCard: ReturnType<Database["prepare"]>,
   insRef: ReturnType<Database["prepare"]>
@@ -74,10 +78,10 @@ function indexAskedCard(
   }
 }
 
-function applyDecisionRows<T>(
+function applySubmittedRequestRows<T>(
   db: Database,
   rows: readonly T[],
-  fold: DecisionFold<T>
+  fold: SubmittedRequestFold<T>
 ) {
   const insLine = db.prepare(
     "insert into decision_lines (id, kind, raw_json) values (?, ?, ?) returning seq"
@@ -91,7 +95,7 @@ function applyDecisionRows<T>(
   // Each touched card's lines in this batch, whole when it was asked in it (a rebuild re-parses nothing).
   const touched = new Map<string, { isWhole: boolean; rows: T[] }>();
   for (const raw of rows) {
-    const row = raw as unknown as RawDecisionLine;
+    const row = raw as unknown as RawSubmittedRequestEvent;
     if (row.schemaVersion !== fold.version || !row.id || !row.kind) {
       continue;
     }
@@ -115,7 +119,7 @@ function applyDecisionRows<T>(
 function refoldCards<T>(
   db: Database,
   touched: ReadonlyMap<string, { isWhole: boolean; rows: T[] }>,
-  fold: DecisionFold<T>
+  fold: SubmittedRequestFold<T>
 ) {
   const linesOf = db.prepare<{ raw_json: string }, [string]>(
     "select raw_json from decision_lines where id = ? order by seq"
@@ -139,9 +143,9 @@ function refoldCards<T>(
   }
 }
 
-function syncDecisionsInDb<T>(
+function syncSubmittedRequestsInDb<T>(
   db: Database,
-  fold: DecisionFold<T>,
+  fold: SubmittedRequestFold<T>,
   file: string
 ): boolean {
   return syncLogInDb(db, file, fold.schema, {
@@ -151,7 +155,7 @@ function syncDecisionsInDb<T>(
         "delete from decision_lines; delete from decision_cards; delete from decision_refs; delete from decision_acts;"
       );
     },
-    onRows: (rows) => applyDecisionRows(db, rows, fold),
+    onRows: (rows) => applySubmittedRequestRows(db, rows, fold),
   });
 }
 
@@ -213,7 +217,7 @@ function expandByColumn(
  */
 function expandBySameChat<T>(
   db: Database,
-  fold: DecisionFold<T>,
+  fold: SubmittedRequestFold<T>,
   seen: Set<string>,
   byId: Map<string, CardMeta>
 ): boolean {
@@ -250,9 +254,9 @@ function expandBySameChat<T>(
   return grew;
 }
 
-function expandDecisionClosure<T>(
+function expandSubmittedRequestClosure<T>(
   db: Database,
-  fold: DecisionFold<T>,
+  fold: SubmittedRequestFold<T>,
   byId: Map<string, CardMeta>,
   mergedMattersFor?: (matter: string) => readonly string[]
 ) {
@@ -299,9 +303,9 @@ function expandDecisionClosure<T>(
  * (same-chat send-ahead & contest, `contests`/`merges` chains, and later same-matter/subject/chat supersession),
  * then returns all `decision_lines` for those cards in `seq` order.
  */
-export function readDecisionClosureLines<T>(
+export function readRequestClosureEvents<T>(
   seedIds: readonly string[],
-  fold: DecisionFold<T>,
+  fold: SubmittedRequestFold<T>,
   mergedMattersFor?: (matter: string) => readonly string[],
   file = DECISIONS,
   indexPath = INDEX_PATH
@@ -310,7 +314,7 @@ export function readDecisionClosureLines<T>(
     return { orderedIds: [], rows: [] };
   }
   return withMemoryStore((db) => {
-    syncDecisionsInDb(db, fold, file);
+    syncSubmittedRequestsInDb(db, fold, file);
     const byId = new Map<string, CardMeta>();
     expandByColumn(db, "id", seedIds, new Set<string>(), byId);
     if (byId.size === 0) {
@@ -320,7 +324,7 @@ export function readDecisionClosureLines<T>(
       (c) => c.is_settled === 0 || c.contests !== null
     );
     if (needClosure) {
-      expandDecisionClosure(db, fold, byId, mergedMattersFor);
+      expandSubmittedRequestClosure(db, fold, byId, mergedMattersFor);
     }
     const orderedIds = [...byId.values()]
       .sort((a, b) => a.first_seq - b.first_seq)
@@ -336,13 +340,13 @@ export function readDecisionClosureLines<T>(
 }
 
 /** Returns IDs of unsettled (potentially open/waiting/in-flight) decision cards from `index.sqlite`. */
-export function readUnsettledDecisionIds<T>(
-  fold: DecisionFold<T>,
+export function readUnsettledRequestIds<T>(
+  fold: SubmittedRequestFold<T>,
   file = DECISIONS,
   indexPath = INDEX_PATH
 ): string[] {
   return withMemoryStore((db) => {
-    syncDecisionsInDb(db, fold, file);
+    syncSubmittedRequestsInDb(db, fold, file);
     return db
       .query<{ id: string }, []>(
         "select id from decision_cards where is_settled = 0 order by first_seq"
@@ -353,9 +357,9 @@ export function readUnsettledDecisionIds<T>(
 }
 
 /** Returns IDs of decision cards matching any ref in `refs` (by id, subject, or `decision_refs` context links). */
-export function readDecisionIdsForRefs<T>(
+export function readSubmittedRequestIdsForRefs<T>(
   refs: readonly string[],
-  fold: DecisionFold<T>,
+  fold: SubmittedRequestFold<T>,
   file = DECISIONS,
   indexPath = INDEX_PATH
 ): string[] {
@@ -363,7 +367,7 @@ export function readDecisionIdsForRefs<T>(
     return [];
   }
   return withMemoryStore((db) => {
-    syncDecisionsInDb(db, fold, file);
+    syncSubmittedRequestsInDb(db, fold, file);
     const keys = [...new Set(refs.map(refKeyOf))];
     const rawJson = JSON.stringify([...new Set(refs)]);
     const keyJson = JSON.stringify(keys);
@@ -393,15 +397,15 @@ export function readDecisionIdsForRefs<T>(
 }
 
 /** Reads `decision_lines` strictly past `afterSeq` (`seq > afterSeq`) for incremental in-process folds (1 append parses 1 row). */
-export function readDecisionLinesSinceSeq<T>(
+export function readSubmittedRequestEventsSinceSeq<T>(
   afterSeq: number,
   expectedEpoch: string,
-  fold: DecisionFold<T>,
+  fold: SubmittedRequestFold<T>,
   file = DECISIONS,
   indexPath = INDEX_PATH
 ): { epoch: string; lastSeq: number; reset: boolean; rows: T[] } {
   return withMemoryStore((db) => {
-    syncDecisionsInDb(db, fold, file);
+    syncSubmittedRequestsInDb(db, fold, file);
     const epoch = `${readProjectionStamp(db, "db_id") ?? "0"}:${readProjectionStamp(db, "decisions_epoch") ?? "0"}`;
     const reset = epoch !== expectedEpoch;
     const fromSeq = reset ? 0 : afterSeq;
@@ -433,12 +437,12 @@ export function readCardActRows<T>(
     before?: string;
     limit: number;
   },
-  fold: DecisionFold<T>,
+  fold: SubmittedRequestFold<T>,
   file = DECISIONS,
   indexPath = INDEX_PATH
 ): CardActRow[] {
   return withMemoryStore((db) => {
-    syncDecisionsInDb(db, fold, file);
+    syncSubmittedRequestsInDb(db, fold, file);
     const cols = "select card, act, at from decision_acts";
     const order = "order by at desc, card desc, act desc limit ?";
     if (q.after) {

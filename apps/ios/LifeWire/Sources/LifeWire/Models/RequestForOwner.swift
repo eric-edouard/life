@@ -1,8 +1,8 @@
 import Foundation
 import Wire
 
-/// What a decision is, for counting and for the card's look (`DecisionGroup`, `core/decision-group.ts`).
-public enum DecisionGroup: String, UnknownTolerant, Sendable {
+/// What a decision is, for counting and for the card's look (`RequestForOwnerGroup`, `core/decision-group.ts`).
+public enum RequestForOwnerGroup: String, UnknownTolerant, Sendable {
     case ending, name, voice, fix
     case agentQuestion = "agent question"
     case contactsCard = "contacts card"
@@ -23,10 +23,8 @@ public enum OpeningPart: String, UnknownTolerant, Encodable, Sendable {
     case unknown
 }
 
-/// One thing waiting on the owner's word, the same shape for every kind (`Decision`, `memory/decisions/decisions.ts`). Only what a
-/// screen draws or answers with is read; a field Life adds is ignored, one it takes away that is listed here is a
-/// failing fixture test.
-public struct Decision: Decodable, Sendable, Equatable, Identifiable {
+/// The fields used to show and answer a request (`memory/decisions/life-decisions.ts`). Fixtures detect missing fields.
+public struct RequestForOwner: Decodable, Sendable, Equatable, Identifiable {
     public struct Option: Decodable, Sendable, Equatable {
         /// What his answer must carry besides the option (`CheckOption.takes`, `memory/decisions/life-decisions.ts`).
         public enum Takes: String, UnknownTolerant, Sendable {
@@ -98,21 +96,21 @@ public struct Decision: Decodable, Sendable, Equatable, Identifiable {
 
         /// The clip cut to about `limit` UTF-16 characters of whole words, playing only to the last kept word's end; it
         /// stays whole without word timings or when it already fits.
-        public func trimmed(to limit: Int = 90) -> Clip {
+        public func trimmed(to limit: Int = 90) -> Self {
             guard text.utf16.count > limit else { return self }
             guard let words, let ranges = words.ranges(in: text), !ranges.isEmpty else {
                 let cut =
                     text.prefix(limit).lastIndex(of: " ").map { String(text[..<$0]) } ?? String(text.prefix(limit))
-                return Clip(at: at, timeZone: timeZone, until: until, text: cut, audio: audio, words: nil)
+                return Self(at: at, timeZone: timeZone, until: until, text: cut, audio: audio, words: nil)
             }
             let kept = max(1, ranges.prefix { $0.location + $0.length <= limit }.count)
             let end = ranges[kept - 1].location + ranges[kept - 1].length
             let shorter = audio.map {
                 Audio(jobId: $0.jobId, start: $0.start, end: $0.start + Double(words[kept - 1][1]) / 1000)
             }
-            return Clip(
+            return Self(
                 at: at, timeZone: timeZone, until: until, text: (text as NSString).substring(to: end), audio: shorter,
-                words: words.prefix(kept).map { $0 })
+                words: words.prefix(kept).map(\.self))
         }
     }
 
@@ -268,7 +266,7 @@ public struct Decision: Decodable, Sendable, Equatable, Identifiable {
     public let cardVersion: String
     /// An opaque id of this card that a push carries (never its `ref`).
     public let pushId: String?
-    public let group: DecisionGroup
+    public let group: RequestForOwnerGroup
     /// Nil when it is on no part of his opening screen (a step not due yet, a card being fixed), in a fixture, or a read
     /// kept before Life sent it.
     public let openingPart: OpeningPart?
@@ -367,8 +365,8 @@ public struct Decision: Decodable, Sendable, Equatable, Identifiable {
     public let networkIdentity: NetworkIdentity?
     /// A Contacts card's own name and handles; nil for every other kind, or from a Life that predates it.
     public let contactsCard: ContactsCard?
-    /// A decision whose draft goes to someone Life only guesses: that guess, asked beside it. A decision holding one is a Decision itself, so it is an array.
-    public let confirm: [Decision]?
+    /// A decision whose draft goes to someone Life only guesses: that guess, asked beside it. A decision holding one is a RequestForOwner itself, so it is an array.
+    public let confirm: [Self]?
     /// What he needs in hand to do the step, each drawn as rows (`Need`); nil from a Life that predates it.
     public let needs: [Need]?
     /// Life's outcome when it sees the step done itself (a payment it looks for); nil when it does not.
@@ -481,7 +479,7 @@ public struct Decision: Decodable, Sendable, Equatable, Identifiable {
     }
 }
 
-extension Decision {
+extension RequestForOwner {
     /// The agent that asks, in his words: its runtime, else the asker's own name; nil when Life asks itself.
     public func agentName(runtime: RuntimeName?) -> String? {
         if let runtime { return runtime.name }
@@ -505,10 +503,8 @@ extension Decision {
     /// its standing role, any other agent "the agent"; Life on Life's own question.
     public func hearer(among agents: [RegisteredAgent]) -> String {
         if isLifesOwn { return "Life" }
-        switch agents.first(where: { $0.id == agent })?.role {
-        case .caretaker?: return "the caretaker"
-        default: return "the agent"
-        }
+        let role: RegisteredAgent.Role? = agents.first { $0.id == agent }?.role
+        return role == .caretaker ? "the caretaker" : "the agent"
     }
 
     /// The words of what opens his own words on it: "Tell the agent…", or "Ask Life…" on Life's own question.
@@ -725,7 +721,7 @@ extension String {
             {
                 let before = range.lowerBound > startIndex ? self[index(before: range.lowerBound)] : nil
                 let after = range.upperBound < endIndex ? self[range.upperBound] : nil
-                if !(before?.isLetter ?? false) && !(after?.isLetter ?? false) { found.append(range) }
+                if !(before?.isLetter ?? false), !(after?.isLetter ?? false) { found.append(range) }
                 from = range.upperBound
             }
             return found

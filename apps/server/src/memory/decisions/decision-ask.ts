@@ -27,7 +27,7 @@ import { isSendingOf } from "./agent-question-state";
 import {
   agentQuestionsNow,
   isOnMatter,
-  readOpenDecision,
+  readOpenSubmittedRequest,
   sentDraftsNow,
 } from "./agent-questions";
 import { previewOrShown } from "./decision-preview";
@@ -57,13 +57,13 @@ const STEP_DELETED = "he deleted what it rests on";
  * Withdraws the open cards a deletion reaches (`dependentsOf`: their step, or the words they rest on, are gone), by Life's
  * word: nothing is asked from what he deleted. Returns the ids withdrawn.
  */
-export function withdrawDeletedDecisions(
+export function withdrawRequestsForDeletedSources(
   ids: readonly string[],
   now = clock()
 ) {
   const open = new Set(
-    agentQuestionsNow(now, { withTyped: true }).flatMap((d) =>
-      d.state === "open" ? [d.id] : []
+    agentQuestionsNow(now, { includeOwnerComposedMessages: true }).flatMap(
+      (d) => (d.state === "open" ? [d.id] : [])
     )
   );
   const lines = ids
@@ -112,12 +112,14 @@ function keepDraft(asker: string, request: object, now: Date) {
  * Withdraws the open decision `request.withdraw`: by the asker that asked it, or by his own word (`OWNER_ASKER`: his
  * app, or the main session on his ask), any card in his inbox; its asker hears it like any withdrawal.
  */
-function withdrawDecision(asker: string, request: object, now: Date) {
+function withdrawRequestForOwner(asker: string, request: object, now: Date) {
   const w = Withdrawal.safeParse(request);
   if (!w.success) {
     throw notDone(`${z.prettifyError(w.error)}`);
   }
-  const d = readOpenDecision(w.data.withdraw, now, { isWaitingToo: true });
+  const d = readOpenSubmittedRequest(w.data.withdraw, now, {
+    isWaitingToo: true,
+  });
   const isHis = asker === OWNER_ASKER;
   // Every registered agent asks as `desk`: its own `agent` tells them apart.
   if (!isHis && (d.asker !== asker || d.agent !== w.data.agent)) {
@@ -150,7 +152,7 @@ export function requestDecision(
   waits?: { on: string; until: string; why: string };
 }> {
   if (request.withdraw) {
-    return Promise.try(() => withdrawDecision(asker, request, now));
+    return Promise.try(() => withdrawRequestForOwner(asker, request, now));
   }
   return request.keep
     ? Promise.try(() => keepDraft(asker, request, now))
@@ -317,7 +319,7 @@ async function askCard(
         ...(fromSuggestion ? { fromSuggestion } : {}),
         asker,
         at,
-        // In UTC, so deadlines sort as strings (`decisionsOf`).
+        // In UTC, so deadlines sort as strings (`requestsForOwnerOf`).
         deadline: new Date(ask.deadline).toISOString(),
         id,
         kind: "asked",
@@ -334,7 +336,7 @@ async function askCard(
   return { id, ...shown, ...waitsOf(contests, draft, now) };
 }
 
-/** A new card's contest (`contestOfAskIn`); his typed card holds and waits on nothing when asked: it preempts only at his Send (`answerAgentQuestion`). */
+/** A new card's contest (`contestOfAskIn`); his typed card holds and waits on nothing when asked: it preempts only at his Send (`answerSubmittedRequest`). */
 const askContestOf = (
   ask: z.infer<typeof Ask>,
   asker: string,
@@ -352,7 +354,7 @@ const askContestOf = (
         revised: undefined,
       }
     : contestOfAskIn(
-        agentQuestionsNow(now, { withTyped: true }),
+        agentQuestionsNow(now, { includeOwnerComposedMessages: true }),
         ask,
         asker,
         draft,

@@ -61,7 +61,7 @@ const FEEDBACK_OF_MARK = {
  * (`rateOffersOf`). On a card asked on a matter it is also his feedback on that matter: bad is not useful, okay or good
  * useful, null none, read by the observer and the gate.
  */
-export function rateDecision(
+export function rateSubmittedRequest(
   id: string,
   mark: (typeof MARKS)[number] | null,
   now = clock()

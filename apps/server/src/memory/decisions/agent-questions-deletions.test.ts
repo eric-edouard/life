@@ -3,7 +3,10 @@ import { rmSync } from "node:fs";
 import { HOUR } from "../../core/clock";
 import { DECISIONS } from "./agent-question-lines";
 import { agentQuestionsNow } from "./agent-questions";
-import { requestDecision, withdrawDeletedDecisions } from "./decision-ask";
+import {
+  requestDecision,
+  withdrawRequestsForDeletedSources,
+} from "./decision-ask";
 
 // A card a deletion reaches is withdrawn by Life (docs/glossary.md, "deletion"): nothing is asked from what he deleted.
 
@@ -31,8 +34,10 @@ afterEach(() => setSystemTime());
 
 test("a card a deletion reaches is withdrawn by Life, once: nothing is asked from what he deleted", async () => {
   const { id } = await requestDecision("planner", ask(), NOW);
-  expect(withdrawDeletedDecisions([id, "dec_0000000000ff"], NOW)).toEqual([id]);
+  expect(
+    withdrawRequestsForDeletedSources([id, "dec_0000000000ff"], NOW)
+  ).toEqual([id]);
   expect(stateOf(id)).toBe("withdrawn");
   // Nothing left open: a second deletion of the same step writes no line.
-  expect(withdrawDeletedDecisions([id], later(HOUR))).toEqual([]);
+  expect(withdrawRequestsForDeletedSources([id], later(HOUR))).toEqual([]);
 });

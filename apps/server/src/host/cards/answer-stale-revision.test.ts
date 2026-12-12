@@ -4,15 +4,18 @@ import { readMonthlyUsd, setSettings, settings } from "../../core/settings";
 import { readCorrections } from "../../memory/corrections/corrections";
 import { DECISIONS } from "../../memory/decisions/agent-question-lines";
 import { readAll } from "../../memory/decisions/agent-question-state";
-import { answerDecision, LATER } from "../../memory/decisions/answer-decision";
 import {
-  AnswerDecisionInput,
+  answerRequestForOwner,
+  LATER,
+} from "../../memory/decisions/answer-decision";
+import {
   CARD_VERSION,
   cardVersionOf,
+  OwnerAnswerInput,
   STALE_DECISION,
 } from "../../memory/decisions/card-version";
 import { requestDecision } from "../../memory/decisions/decision-ask";
-import type { Decision } from "../../memory/decisions/life-decisions";
+import type { RequestForOwner } from "../../memory/decisions/life-decisions";
 import { CORRECTIONS } from "../../memory/store/memory-paths";
 import { runCommander } from "../commands/cli-output";
 import { buildMemoryCommand } from "../commands/memory-command";
@@ -29,7 +32,9 @@ afterEach(() => {
   rmSync(CORRECTIONS, { force: true });
 });
 
-const baseDecision = (over: Partial<Decision> = {}): Decision => ({
+const baseDecision = (
+  over: Partial<RequestForOwner> = {}
+): RequestForOwner => ({
   about: [],
   asker: "life",
   at: null,
@@ -170,12 +175,12 @@ test("answer-stale-revision: stale or missing cardVersion refuses with STALE_DEC
     title: "Life's spending this month",
   });
   const staleBudgetVersion = cardVersionOf(budgetBase, { budgetMonthly: 25 });
-  const currentBudgetCard: Decision = {
+  const currentBudgetCard: RequestForOwner = {
     ...budgetBase,
     cardVersion: cardVersionOf(budgetBase, { budgetMonthly: 50 }),
   };
   await expect(
-    answerDecision(
+    answerRequestForOwner(
       currentBudgetCard,
       { cardVersion: staleBudgetVersion, options: ["raise"] },
       "connector",
@@ -189,15 +194,20 @@ test("answer-stale-revision: stale or missing cardVersion refuses with STALE_DEC
 
   // Missing cardVersion also refuses.
   await expect(
-    answerDecision(currentBudgetCard, { options: ["raise"] }, "connector", {
-      changeSetting: (changes, allowedBy) =>
-        changeSetting(changes, allowedBy, "card", { by: "card" }),
-    })
+    answerRequestForOwner(
+      currentBudgetCard,
+      { options: ["raise"] },
+      "connector",
+      {
+        changeSetting: (changes, allowedBy) =>
+          changeSetting(changes, allowedBy, "card", { by: "card" }),
+      }
+    )
   ).rejects.toThrow(STALE_DECISION);
   expect(readMonthlyUsd()).toBe(50);
 
   // Matching cardVersion doubles budget and returns non-empty done (no post-mutation throw).
-  const raised = await answerDecision(
+  const raised = await answerRequestForOwner(
     currentBudgetCard,
     { cardVersion: currentBudgetCard.cardVersion, options: ["raise"] },
     "connector",
@@ -211,12 +221,12 @@ test("answer-stale-revision: stale or missing cardVersion refuses with STALE_DEC
 
   // 2. guessed person — stale version writes zero corrections; Later passes without cardVersion.
   const guessBase = baseDecision({ about: ["+33600000001"] });
-  const guessCard: Decision = {
+  const guessCard: RequestForOwner = {
     ...guessBase,
     cardVersion: cardVersionOf(guessBase),
   };
   await expect(
-    answerDecision(
+    answerRequestForOwner(
       guessCard,
       { cardVersion: "ffffffffffffffff", options: ["this-is"] },
       "connector"
@@ -224,7 +234,7 @@ test("answer-stale-revision: stale or missing cardVersion refuses with STALE_DEC
   ).rejects.toThrow(STALE_DECISION);
   expect(readCorrections()).toEqual([]);
 
-  const deferred = await answerDecision(
+  const deferred = await answerRequestForOwner(
     guessCard,
     { options: [LATER] },
     "connector"
@@ -243,13 +253,13 @@ test("answer-stale-revision: stale or missing cardVersion refuses with STALE_DEC
     subject: "obs_1",
     title: "Pay invoice",
   });
-  const moveCard: Decision = {
+  const moveCard: RequestForOwner = {
     ...moveBase,
     cardVersion: cardVersionOf(moveBase, { closingSteps: ["obs_1"] }),
   };
   let endedCalled = false;
   await expect(
-    answerDecision(
+    answerRequestForOwner(
       moveCard,
       { cardVersion: "0000000000000000", options: ["done"] },
       "connector",
@@ -263,7 +273,7 @@ test("answer-stale-revision: stale or missing cardVersion refuses with STALE_DEC
   ).rejects.toThrow(STALE_DECISION);
   expect(endedCalled).toBe(false);
 
-  const notNow = await answerDecision(
+  const notNow = await answerRequestForOwner(
     moveCard,
     { options: ["not-now"] },
     "connector"
@@ -279,13 +289,13 @@ test("answer-stale-revision: stale or missing cardVersion refuses with STALE_DEC
     ref: "matter_99",
     title: "Life found a new matter",
   });
-  const newMatterCard: Decision = {
+  const newMatterCard: RequestForOwner = {
     ...newMatterBase,
     cardVersion: cardVersionOf(newMatterBase),
   };
   let started = false;
   await expect(
-    answerDecision(
+    answerRequestForOwner(
       newMatterCard,
       { cardVersion: "aaaaaaaaaaaaaaaa", options: ["start"] },
       "connector",
@@ -344,18 +354,16 @@ test("answer-stale-revision: stale or missing cardVersion refuses with STALE_DEC
   expect(readAll().get(asked.id)?.withdrawn).toBeUndefined();
 });
 
-test("answer-stale-revision: CLI answer-decision validates --version format via AnswerDecisionInput and enforces presence at runtime", async () => {
+test("answer-stale-revision: CLI answer-decision validates --version format via OwnerAnswerInput and enforces presence at runtime", async () => {
   expect(
-    AnswerDecisionInput.safeParse({
+    OwnerAnswerInput.safeParse({
       cardVersion: "not-hex",
       options: ["yes"],
     }).success
   ).toBe(false);
-  expect(AnswerDecisionInput.safeParse({ options: [LATER] }).success).toBe(
-    true
-  );
+  expect(OwnerAnswerInput.safeParse({ options: [LATER] }).success).toBe(true);
   expect(
-    AnswerDecisionInput.safeParse({
+    OwnerAnswerInput.safeParse({
       cardVersion: "0123456789abcdef",
       options: ["yes"],
     }).success

@@ -2,7 +2,7 @@
 /// and whether it is a matter's thread. Held to the server by its fixture (`ref_kinds.json`, `RefKindsTests`). Lenient
 /// where the server refuses: a malformed ref reads as its nearest kind, and `fetch` says what is wrong with it.
 public struct LifeRef: Sendable, Equatable {
-    public typealias Kind = Decision.LifeLink.Kind
+    public typealias Kind = RequestForOwner.LifeLink.Kind
 
     public let kind: Kind
     /// A person's, project's or area's read part (`now`, `latest`, `reach`…); nil for the whole record or another kind.

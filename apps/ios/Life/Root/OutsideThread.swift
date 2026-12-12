@@ -103,7 +103,7 @@ extension OutsideThread: TabbedPage {
     /// words, attachments and draft edit.
     var isFieldPage: Bool { if case .file = self { false } else { true } }
 
-    /// An Ask page's id: `ThreadCards` reads the top one's ask from them (`openRef(onTop:)`).
+    /// An Ask page's id: `ThreadRequests` reads the top one's ask from them (`openRef(onTop:)`).
     var askID: UUID? { if case .ask(let page) = self { page.id } else { nil } }
 
     /// A chat page: its composer at the bottom, the tabs hide (in regular width the page hides the system's itself,
@@ -290,10 +290,10 @@ private struct ModalLevel: ViewModifier {
             .fullScreenCover(
                 item: Binding(get: { fullScreen }, set: { if $0 == nil { door.closeModal(from: level) } })
             ) { shown in
-                AnyView(sheetPage(shown.what).modifier(ModalLevel(level: level + 1)))
+                AnyView(sheetPage(shown.what).modifier(Self(level: level + 1)))
             }
             .sheet(item: Binding(get: { sheet }, set: { if $0 == nil { door.closeModal(from: level) } })) { shown in
-                AnyView(sheetPage(shown.what).modifier(ModalLevel(level: level + 1)))
+                AnyView(sheetPage(shown.what).modifier(Self(level: level + 1)))
             }
             .alert(confirmation?.title ?? "", isPresented: isShown(confirmation != nil), presenting: confirmation) {
                 c in
@@ -371,7 +371,7 @@ private struct CameraPicker: UIViewControllerRepresentable {
         return picker
     }
 
-    func updateUIViewController(_ picker: UIImagePickerController, context: Context) {}
+    func updateUIViewController(_: UIImagePickerController, context _: Context) {}
 
     func makeCoordinator() -> Coordinator { Coordinator(taken: taken) }
 
@@ -380,12 +380,12 @@ private struct CameraPicker: UIViewControllerRepresentable {
         init(taken: @escaping (UIImage?) -> Void) { self.taken = taken }
 
         func imagePickerController(
-            _ picker: UIImagePickerController,
+            _: UIImagePickerController,
             didFinishPickingMediaWithInfo info: [UIImagePickerController.InfoKey: Any]
         ) {
             taken(info[.originalImage] as? UIImage)
         }
 
-        func imagePickerControllerDidCancel(_ picker: UIImagePickerController) { taken(nil) }
+        func imagePickerControllerDidCancel(_: UIImagePickerController) { taken(nil) }
     }
 }

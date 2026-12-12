@@ -10,8 +10,8 @@ import {
   readAgentsOnMatter,
 } from "../../agents/registered-agents";
 import {
-  matterDecisionsOf,
-  openDecisionsNow,
+  matterRequestsForOwnerOf,
+  readOpenRequests,
   unchangedOf,
 } from "../../cards/inbox";
 import { matterRowsNowOf, readMatterRowsNow } from "../../matters/matter-rows";
@@ -80,12 +80,12 @@ export const MATTER_TOOLS = [
       if (!matter) {
         throw new Refused("not_done", `No matter ${id}.`);
       }
-      const open = await openDecisionsNow();
+      const open = await readOpenRequests();
       const [row] = matterRowsNowOf([matter], open);
       return {
         ...row,
         ...readMatterTalk(matter.id),
-        decisions: matterDecisionsOf(open, matter.id, can.isHisRead),
+        decisions: matterRequestsForOwnerOf(open, matter.id, can.isHisRead),
         spending: matter.spending,
       };
     },

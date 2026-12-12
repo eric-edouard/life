@@ -4,7 +4,7 @@ import { amountOf } from "../asks/needs";
 import { enabledSources } from "../units/sources";
 import type { AgentQuestion } from "./agent-question-lines";
 import { isPaidDecisionOf, settledAtOf } from "./agent-question-state";
-import { readAgentQuestionById } from "./agent-questions";
+import { readSubmittedRequestById } from "./agent-questions";
 
 // A payment card's slip (`payment-slip:<dec_id>`, `fetch`): the images in his Photos library that may be its bank's
 // slip, for the asker to put on a draft to whoever asked for proof. Read when fetched, never stored.
@@ -23,7 +23,7 @@ export function readPaymentSlip(
 ): { slips: PaymentSlipCandidate[]; why?: string } | { refused: string } {
   const d = decisions
     ? decisions.find((x) => x.id === card)
-    : readAgentQuestionById(card);
+    : readSubmittedRequestById(card);
   const amount = d && amountOf(d.needs);
   const paidAt = d && isPaidDecisionOf(d) && settledAtOf(d);
   if (!(amount && paidAt)) {

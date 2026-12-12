@@ -5,7 +5,7 @@ import { needsShownOf } from "../asks/needs";
 import type { AgentQuestion } from "./agent-question-lines";
 import { doneSeenByOf, doneSeenShownOf } from "./agent-question-lines";
 import { isPlainNoOf, isRevisingOf, readAll } from "./agent-question-state";
-import type { CardVersionAct } from "./card-version";
+import type { RequestVersionAction } from "./card-version";
 import { cardVersionOf } from "./card-version";
 import { notSentOf } from "./decision-after-answer";
 import type { MatterId } from "./decision-context";
@@ -16,7 +16,7 @@ import { NO_SAID, ridingOf, sessionOf } from "./decision-context";
 /** What a decision's card holds beyond every check's shape (`decisions.ts`): its `ask` line, its `recommended` option, a draft's quick `edits`, what a replacing card `changed`, its needs with their lines (an access need's steps with their status, from `access`, the Mac's statuses read once per inbox), how and whether Life saw it done, its plan's steps and what they were gathered from, its options with what each takes, its last send that did not go, the older card it replaces ("Replaces an older draft"), his change asked of its draft
  * (`revision`: being redone, or not changed once `REVISION_WAIT` passed) and, on the card that made it, his words it
  * answered (`revised`). */
-export const decisionOfAgentQuestion = (
+export const submittedRequestOf = (
   d: Omit<AgentQuestion, "state">,
   access: AccessStatuses = { statuses: {} },
   payWith: PayWith = []
@@ -54,10 +54,10 @@ export const decisionOfAgentQuestion = (
     : null,
 });
 
-/** Act-relevant `doneSeen` fields for `cardVersionOf` (mirrors `decisionOfAgentQuestion`'s payment suppression). */
+/** Act-relevant `doneSeen` fields for `cardVersionOf` (mirrors `submittedRequestOf`'s payment suppression). */
 export function doneSeenVersionOf(
   d: Omit<AgentQuestion, "state">
-): CardVersionAct["doneSeen"] {
+): RequestVersionAction["doneSeen"] {
   if (
     !d.doneSeen ||
     (d.doneSeen.state === "maybe" && doneSeenByOf(d) === "tap")
@@ -124,7 +124,7 @@ export const agentQuestionCheckOf = (
   ...sessionOf(d),
   onMatters: [],
   onSilence: d.onSilence,
-  ...decisionOfAgentQuestion(d, access, payWith),
+  ...submittedRequestOf(d, access, payWith),
   question: d.question,
   ref: d.id,
   ridesOn: { ...ridingOf(riding), observations: 0, pages: 0 },

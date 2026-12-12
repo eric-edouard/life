@@ -89,7 +89,7 @@ extension LifeStore {
     /// Instant synchronous lookup for a notification card (cached inbox, held push, or notification payload).
     func cachedNotifiedAsk(
         pushId: String, kept: String?, origin: String?, client: String? = nil, clearNaming: Bool = true
-    ) -> ThreadCard? {
+    ) -> RequestThreadItem? {
         cards.notifiedAsk(
             pushId: pushId, kept: kept, origin: origin, client: client,
             pairedWith: pairedTarget, at: now(), clearNaming: clearNaming)
@@ -109,13 +109,13 @@ extension LifeStore {
         let startPairing = cards.pairing
         // The card's own read (one card) and the whole thread's go side by side: the card shows as soon as its read lands.
         let whole = Task { await refreshItemsChecked() }
-        let targeted: DecisionNotification.Lookup
+        let targeted: OwnerRequestNotification.Lookup
         if let paired = pairedLife {
-            targeted = await DecisionNotification.lookup(
+            targeted = await OwnerRequestNotification.lookup(
                 pushId: pushId, kept: kept, life: origin, client: client,
                 pairedWith: paired.target, readPush: readNotifiedPush(pushId))
             if case .found(let decision) = targeted, paired.generation == parties.generation.current {
-                return cards.hold(ThreadCard(decision: decision), at: at) ? .ask(decision.ref) : .notFound
+                return cards.hold(RequestThreadItem(decision: decision), at: at) ? .ask(decision.ref) : .notFound
             }
         } else {
             targeted = .notFound
@@ -132,13 +132,13 @@ extension LifeStore {
 
     // MARK: Notifications
 
-    /// The card a notification names, as the Life paired now has it (`DecisionNotification.card`): every answer from a
+    /// The card a notification names, as the Life paired now has it (`OwnerRequestNotification.card`): every answer from a
     /// notification's button cards it first, so none reaches another Life's card.
     func notifiedCard(
         pushId: String, kept: String?, life: String?, client: String? = nil
-    ) async -> (decision: Decision, life: PairedLife)? {
+    ) async -> (decision: RequestForOwner, life: PairedLife)? {
         guard let paired = pairedLife,
-            let decision = await DecisionNotification.card(
+            let decision = await OwnerRequestNotification.card(
                 pushId: pushId, kept: kept, life: life, client: client,
                 pairedWith: paired.target, readPush: readNotifiedPush(pushId))
         else { return nil }
@@ -147,9 +147,9 @@ extension LifeStore {
 
     /// A draft-ready card tap's read (`DraftLandingPage`): `notifiedCard`'s lookup with its miss kept, so a Mac out of
     /// reach waits for reach rather than opening the card.
-    func lookUpNotifiedCard(pushId: String, life: String?, client: String?) async -> DecisionNotification.Lookup {
+    func lookUpNotifiedCard(pushId: String, life: String?, client: String?) async -> OwnerRequestNotification.Lookup {
         guard let paired = pairedLife else { return .notFound }
-        return await DecisionNotification.lookup(
+        return await OwnerRequestNotification.lookup(
             pushId: pushId, kept: nil, life: life, client: client,
             pairedWith: paired.target, readPush: readNotifiedPush(pushId))
     }

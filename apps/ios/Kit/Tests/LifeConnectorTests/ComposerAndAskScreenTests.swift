@@ -53,10 +53,13 @@ import Testing
     walk = try #require(walk.next(isOpen: open.contains))
     #expect(walk.ref == "dec_d" && walk.counter == "4 of 4")
     #expect(walk.next(isOpen: open.contains) == nil)
-    #expect(PeopleWalk(refs, isOpen: { _ in false }) == nil)
+    let noOpenRequests: PeopleWalk? = PeopleWalk(refs) { _ in false }
+    #expect(noOpenRequests == nil)
 }
 
-private func ask(_ state: String, card: String = "{}", at: String? = nil, later: String? = nil) throws -> ThreadCard {
+private func ask(_ state: String, card: String = "{}", at: String? = nil, later: String? = nil) throws
+    -> RequestThreadItem
+{
     var fields: [String: Any] = [
         "ref": "dec_a", "state": state, "isOpen": false,
         "decision": try JSONSerialization.jsonObject(with: Data(card.utf8)),
@@ -65,13 +68,13 @@ private func ask(_ state: String, card: String = "{}", at: String? = nil, later:
     fields["later"] = later
     let decoder = JSONDecoder()
     decoder.dateDecodingStrategy = .iso8601
-    return try decoder.decode(ThreadCard.self, from: JSONSerialization.data(withJSONObject: fields))
+    return try decoder.decode(RequestThreadItem.self, from: JSONSerialization.data(withJSONObject: fields))
 }
 
 /// Where an ask stands is said from Life's state for it, never decided on the phone.
 @Test func theAskScreenSaysWhereTheAskStandsFromLifesState() throws {
     let now = Date(timeIntervalSince1970: 1_800_000_000)
-    let line = { (a: ThreadCard) in a.standingLine(now: now, recipient: "Kit", waitingOn: nil) }
+    let line = { (a: RequestThreadItem) in a.standingLine(now: now, recipient: "Kit", waitingOn: nil) }
     #expect(line(try ask("needs_you")) == nil)
     #expect(line(try ask("settled")) == "Done")
     #expect(line(try ask("settled", card: #"{"sent":{}}"#)) == "Sent to Kit")
@@ -92,7 +95,7 @@ private func ask(_ state: String, card: String = "{}", at: String? = nil, later:
     let decoder = JSONDecoder()
     decoder.dateDecodingStrategy = .iso8601
     let inbox = try decoder.decode(Inbox.self, from: Data(wireText("life/read_inbox.json").utf8))
-    let step = ThreadCard(decision: try #require(inbox.decisions.first { $0.group == .yourMove }))
+    let step = RequestThreadItem(decision: try #require(inbox.decisions.first { $0.group == .yourMove }))
     let line = { (pick: String) in
         step.answered(AnswerRequest(ref: step.ref, options: [pick]), at: now.addingTimeInterval(-60))
             .standingLine(now: now, recipient: nil, waitingOn: nil) ?? ""
@@ -115,7 +118,7 @@ private func ask(_ state: String, card: String = "{}", at: String? = nil, later:
             #"{"title":"Call the bank","question":"Confirm your new card","context":"Call the bank\n\n> Can you call before Friday?\n\n*Ben, 17 Nov*","answer":{"options":["done"]}}"#
     )
     #expect(
-        Decision.context(withWhy.closed?.context, beyond: [withWhy.title, withWhy.question])
+        RequestForOwner.context(withWhy.closed?.context, beyond: [withWhy.title, withWhy.question])
             == "> Can you call before Friday?\n\n*Ben, 17 Nov*")
     #expect(
         step.answered(AnswerRequest(ref: step.ref, options: ["done"]), at: now).closed?.context
@@ -123,14 +126,14 @@ private func ask(_ state: String, card: String = "{}", at: String? = nil, later:
 }
 
 @Test func aCardsContextLeavesOutWhatTheScreenAlreadySays() throws {
-    func decision(context: String) throws -> Decision {
+    func decision(context: String) throws -> RequestForOwner {
         let fields: [String: Any] = [
             "ref": "dec_1", "cardVersion": "0000000000000000", "group": "agent question", "title": "Book the movers",
             "question": "Book them?",
             "asker": "a",
             "options": [], "clips": [], "likelyPeople": [], "links": [], "context": context,
         ]
-        return try JSONDecoder().decode(Decision.self, from: JSONSerialization.data(withJSONObject: fields))
+        return try JSONDecoder().decode(RequestForOwner.self, from: JSONSerialization.data(withJSONObject: fields))
     }
     let shown = ["Book the movers", "Book them?"]
     let context = try decision(context: "\n Book the movers \n\nThey quoted 300.\n\nbook them?")

@@ -15,9 +15,9 @@ struct AnswerPills: View {
     }
 
     /// The Later pill's id.
-    static let later = DecisionNotification.later
+    static let later = OwnerRequestNotification.later
     /// Skip's id: no answer, the next card (a card about who someone is has it in Later's place).
-    static let skip = DecisionNotification.Pill.skip
+    static let skip = OwnerRequestNotification.Pill.skip
 
     let answers: [Answer]
     var recommended: String?
@@ -42,7 +42,7 @@ struct AnswerPills: View {
     @Environment(\.dynamicTypeSize) private var size
 
     var body: some View {
-        let recommended = answers.first { $0.id == self.recommended }
+        let recommended = answers.first { $0.id == recommended }
         let rest =
             (hasLater && recommended?.id != Self.later ? [Answer(id: Self.later, label: UICopy.later)] : [])
             + answers.filter { $0.id != recommended?.id && !(hasLater && $0.id == Self.later) }

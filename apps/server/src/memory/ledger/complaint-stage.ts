@@ -1,11 +1,11 @@
-import { DecisionGroup } from "../../core/decision-group";
+import { RequestForOwnerGroup } from "../../core/decision-group";
 import type { InferredPerson } from "../../records/inferred-person";
 
 // Where a complaint about one of Life's cards points (`stageOf`): frozen into his complaint's ask when made, then
 // recorded by `complaint-record.ts`.
 
 /** The stage that makes each kind of Life's card: where a complaint about it points. Its prompt, when a model's, comes from the caller (`stageOf`). */
-const STAGES: Record<DecisionGroup, string> = {
+const STAGES: Record<RequestForOwnerGroup, string> = {
   // An agent question takes no complaint; a row of one would be a bug's.
   "agent question": "unknown",
   "at organization": "organizations",
@@ -39,7 +39,7 @@ export interface StageInputs {
 /** Card `card`'s kind, the stage that made it and the prompt it was made with: frozen into his complaint when made. */
 export function stageOf(card: unknown, { inferred, prompts }: StageInputs) {
   const c = card as { group?: unknown; ref?: unknown } | null;
-  const group = DecisionGroup.safeParse(c?.group);
+  const group = RequestForOwnerGroup.safeParse(c?.group);
   if (!group.success) {
     return { kind: "unknown" as const, prompt: null, stage: "unknown" };
   }

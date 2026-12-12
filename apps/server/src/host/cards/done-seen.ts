@@ -26,7 +26,7 @@ import { readAccessNow, showAccessStepOnMac } from "../setup/mac-access";
 
 // Life seeing a card's step done itself (`doneSeenBy`, the asks contract): the card's filter, built from its needs, is
 // tested by the one matcher (`matcherOf`) over the payments channel's events, never a second matcher (amendment 1). Two
-// callers: his pick of the card's `looks` option (`lookForDone`, given to `answerAgentQuestion`) and the watcher's look
+// callers: his pick of the card's `looks` option (`lookForDone`, given to `answerSubmittedRequest`) and the watcher's look
 // while a card is open (`lookForPaymentsDone`), which writes `seen` (or takes back a stale `maybe`): a statement imported days late still ends it.
 // An access card is seen on the Mac instead (`lookAtMac`, `lookForAccessDone`): its steps all done.
 

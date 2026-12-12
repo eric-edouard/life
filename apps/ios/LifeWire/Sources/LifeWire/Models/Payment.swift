@@ -24,7 +24,7 @@ public struct PayCode: Sendable, Equatable {
     }
 }
 
-/// The bank app a transfer card opens, by its account's `scheme` (`Decision.bankApp`).
+/// The bank app a transfer card opens, by its account's `scheme` (`RequestForOwner.bankApp`).
 public enum BankApp: String, CaseIterable, Sendable {
     case kplus, revolut
 
@@ -41,7 +41,7 @@ public enum BankApp: String, CaseIterable, Sendable {
     }
 }
 
-extension Decision {
+extension RequestForOwner {
     private var accountIndex: Int? { needs?.firstIndex { $0.kind == .account } }
     private var invoiceIndex: Int? { needs?.firstIndex { $0.kind == .amount && $0.value != nil } }
     /// The QR the card draws: the first with its text.
@@ -55,8 +55,8 @@ extension Decision {
     public var bankApp: BankApp? {
         guard filled?.role != .start else { return nil }
         return switch account?.scheme {
-        case .thAccount?, .promptpay?: .kplus
-        case .iban?, .swift?: .revolut
+        case .thAccount, .promptpay: .kplus
+        case .iban, .swift: .revolut
         default: nil
         }
     }
@@ -74,7 +74,7 @@ extension Decision {
 
     /// The rows under the question: every need's, less the one QR, account and amount the code's hero shows.
     public var shownNeedRows: [NeedRow] {
-        let shown = payCode == nil ? [] : Set([drawnQRIndex, accountIndex, invoiceIndex].compactMap { $0 })
+        let shown = payCode == nil ? [] : Set([drawnQRIndex, accountIndex, invoiceIndex].compactMap(\.self))
         return (needs ?? []).enumerated().filter { !shown.contains($0.offset) }.flatMap(\.element.rows)
     }
 

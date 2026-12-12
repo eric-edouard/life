@@ -72,7 +72,7 @@ import {
   situationReadingsNow,
 } from "../../personal/personal-add-ons";
 import { openMattersForIcons, runNightlyMatterSweep } from "./matter-night";
-import { readDecisionsFor, whatIsNew } from "./night-reads";
+import { readRequestsForNightReport, whatIsNew } from "./night-reads";
 
 // One declarative inventory of Life's processing steps (`docs/glossary.md`, "processing step"), ordered in night
 // order and read by the nightly (`host/night/nightly.ts`), the memory CLI (`host/commands/memory-command.ts`), and the backfill
@@ -373,7 +373,7 @@ const PROCESSING_STEPS: readonly ProcessingStep[] = [
         return [];
       });
       const asks = askItemsOf(
-        await readDecisionsFor({
+        await readRequestsForNightReport({
           error: (error, extra) =>
             log("run.error", { ...errorOf(error), ...extra }),
         })

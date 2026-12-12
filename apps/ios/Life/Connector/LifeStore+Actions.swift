@@ -99,7 +99,7 @@ extension LifeStore {
         let outcome: ActionState<ActionProof> = target.generation == runs.pairing ? state(of: key) : .idle
         awake.end()
         // The button shows its done for a moment; then, as the card closes, its row is settled at once, before Life's read.
-        if let shown, ThreadCards.settles(by: request, as: outcome) {
+        if let shown, ThreadRequests.settles(by: request, as: outcome) {
             if shouldQueue { try? await Task.sleep(for: .seconds(1)) }
             cards.keepAnswered(shown, by: request, at: now(), pairing: pairing)
         }
@@ -110,7 +110,9 @@ extension LifeStore {
     /// A screen's answer, his send tap (`SendTap`): a chat draft's answer out of reach is never queued, nothing is
     /// called and the out-of-reach notice stands. False when nothing was called.
     @discardableResult
-    func answerTapped(_ request: AnswerRequest, on decision: Decision?, for target: PairedLife? = nil) async -> Bool {
+    func answerTapped(_ request: AnswerRequest, on decision: RequestForOwner?, for target: PairedLife? = nil) async
+        -> Bool
+    {
         let delivery = SendTap.delivery(on: decision)
         if delivery == .sendNow, isOutOfReach { return false }
         let request = request.retried(after: state(of: .answer(ref: request.ref)))
@@ -119,7 +121,9 @@ extension LifeStore {
     }
 
     /// His answer naming who an ask is about: who it is (`who`) or no one (`who` nil).
-    func answerNaming(_ decision: Decision, _ request: AnswerRequest?, who: String?, for target: PairedLife? = nil)
+    func answerNaming(
+        _ decision: RequestForOwner, _ request: AnswerRequest?, who: String?, for target: PairedLife? = nil
+    )
         async
     {
         guard let request else { return }
@@ -130,7 +134,7 @@ extension LifeStore {
     }
 
     /// Starts naming who `decision` is about: his directory is read for the Ask Life field's search.
-    func startNaming(_ decision: Decision) {
+    func startNaming(_ decision: RequestForOwner) {
         cards.startNaming(decision)
         Task { await refreshPeople() }
     }
@@ -207,7 +211,7 @@ extension LifeStore {
 
     // MARK: Offline
 
-    /// Back in reach, his answers taken meanwhile go (`ThreadCards.flush`), then the cards are read again.
+    /// Back in reach, his answers taken meanwhile go (`ThreadRequests.flush`), then the cards are read again.
     func flushQueued() async {
         guard !isOutOfReach, let origin = pairedOrigin, let clientID = pairedClientID, !clientID.isEmpty,
             !cards.queued.entries.isEmpty

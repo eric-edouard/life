@@ -18,8 +18,7 @@ import { OWNER } from "../identity/read-truth";
 import { readPeople } from "../people/read-people";
 import { enabledSources } from "../units/sources";
 import { oneLineOf } from "../units/units";
-import type { OnStep } from "./draft-send-parts";
-import type { ChatSource, Freshen } from "./draft-send-parts";
+import type { ChatSource, Freshen, OnStep } from "./draft-send-parts";
 import {
   isChat,
   isSending,
@@ -31,7 +30,7 @@ import {
   sendBubbles,
 } from "./draft-send-parts";
 
-// A card's draft, sent, on his answer to its outgoing option (`answerAgentQuestion`, the only caller of `sendDraft`):
+// A card's draft, sent, on his answer to its outgoing option (`answerSubmittedRequest`, the only caller of `sendDraft`):
 // "someone wrote since" checked first (`wroteSince`). A source sends through its send path (`Descriptor.send`). What a
 // draft names and holds is resolved when its card is asked (draft-ask.ts).
 

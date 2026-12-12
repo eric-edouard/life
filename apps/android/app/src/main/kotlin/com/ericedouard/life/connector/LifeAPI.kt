@@ -39,7 +39,7 @@ class LifeAPI(private val client: MCPClient, val pairingId: String) {
     }
 
     /** His answer to one card: the option he tapped, under the key of that one tap. */
-    suspend fun answerDecision(ref: String, option: String, answerKey: String): AnswerResult {
+    suspend fun answerRequestForOwner(ref: String, option: String, answerKey: String): AnswerResult {
         val arguments = buildJsonObject {
             put("ref", ref)
             put("options", buildJsonArray { add(JsonPrimitive(option)) })
@@ -75,7 +75,7 @@ class LifeAPI(private val client: MCPClient, val pairingId: String) {
                 runCatching {
                     when (item["kind"]?.jsonPrimitive?.contentOrNull) {
                         "entry" -> json.decodeFromJsonElement<ThreadItem.Entry>(item)
-                        "ask" -> json.decodeFromJsonElement<ThreadItem.Ask>(item)
+                        "ask" -> json.decodeFromJsonElement<ThreadItem.OwnerRequest>(item)
                         else -> null
                     }
                 }.getOrNull()
@@ -103,30 +103,30 @@ sealed interface ThreadItem {
     ) : ThreadItem
 
     /** A card Life asks him: answerable while `state` is `needs_you` and it still holds a card. */
-    @Serializable data class Ask(
+    @Serializable data class OwnerRequest(
         val ref: String,
         override val at: String,
         val state: String,
         val isOpen: Boolean? = null,
-        @SerialName("decision") val card: Card? = null,
+        @SerialName("decision") val card: RequestForOwner? = null,
     ) : ThreadItem {
         val isAnswerable: Boolean get() = state == "needs_you" && isOpen != false && card != null
     }
 }
 
-@Serializable data class Card(
+@Serializable data class RequestForOwner(
     val title: String? = null,
     val question: String? = null,
     val context: String? = null,
     @SerialName("draft") private val draftFields: JsonObject? = null,
-    val options: List<CardOption> = emptyList(),
+    val options: List<OwnerAnswerOption> = emptyList(),
     val recommended: String? = null,
 ) {
     val draft: Draft? get() = draftFields?.let(Draft::of)
 
     /** The answers he can give here with one tap. An outgoing one (it sends the draft) only when this phone shows the
      * draft whole: Life sends only a draft exactly as he saw it. */
-    val oneTapOptions: List<CardOption>
+    val oneTapOptions: List<OwnerAnswerOption>
         get() = options.filter { it.isOneTap && (!it.outgoing || draft?.isShownWhole != false) }
 }
 
@@ -192,7 +192,7 @@ data class Draft(
 }
 
 /** One answer of a card; one that `takes` more (a time, a name) is answered on the iPhone or the Mac for now. */
-@Serializable data class CardOption(
+@Serializable data class OwnerAnswerOption(
     val id: String,
     val label: String,
     val outgoing: Boolean = false,

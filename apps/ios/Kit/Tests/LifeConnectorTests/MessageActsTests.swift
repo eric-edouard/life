@@ -30,7 +30,7 @@ private final class Box<T>: @unchecked Sendable {
 }
 
 @MainActor private func messaging(_ life: FakeLife, outOfReach: Box<Bool> = Box(false)) async -> MessagingStore {
-    let store = MessagingStore(api: life, generation: PairingGeneration(), now: { Date(timeIntervalSince1970: 0) })
+    let store = MessagingStore(api: life, generation: PairingGeneration()) { Date(timeIntervalSince1970: 0) }
     store.pairedLife = { PairedLife(origin: lifeA, generation: 0) }
     store.isOutOfReach = { outOfReach.value }
     await store.page(.chat(ben)).open()
@@ -48,7 +48,7 @@ private final class Box<T>: @unchecked Sendable {
     let other = try #require(head.merged?.first { $0.ref != mine.chat })
     #expect(head.takes(in: other.ref) == nil)
     #expect(head.signals(in: mine.chat)?.typing == false)
-    let reaction = TypedCard.reaction("👍", on: mine)
+    let reaction = OwnerComposedMessage.reaction("👍", on: mine)
     #expect(reaction.draft.channel == mine.chat.source && reaction.draft.to == mine.chat.key)
 }
 
@@ -79,7 +79,7 @@ private final class Box<T>: @unchecked Sendable {
 /// Regression case `reaction-card-silent-two-calls`: a pick asks one typed card (a `reaction` on the message, in the
 /// message's own chat, even on a merged page sending through another network), then answers it once, never through
 /// the page's held Sends; a tap on his own reaction takes it back with `act_in_chat {unreact, key}`.
-@Test @MainActor func aReactionIsOneTypedCardAnsweredAtOnce() async throws {
+@Test @MainActor func aReactionIsOneOwnerMessageAnsweredAtOnce() async throws {
     let life = FakeLife()
     let store = await messaging(life)
     let answered = Box<[AnswerRequest]>([])
@@ -97,10 +97,11 @@ private final class Box<T>: @unchecked Sendable {
     #expect(card.chat == ben)
     #expect(card.draft.text == nil && card.draft.bubbles == nil && card.seenUpTo == nil)
     let askedCard = try JSONDecoder.wire.decode(
-        TypedCardAsked.self, from: Data(wireText("life/request_decision_typed.json").utf8))
+        OwnerMessageSubmission.self, from: Data(wireText("life/request_decision_typed.json").utf8))
     #expect(
         answered.value == [
-            AnswerRequest(ref: "dec_000000000001", options: [TypedCard.send], cardVersion: askedCard.cardVersion)
+            AnswerRequest(
+                ref: "dec_000000000001", options: [OwnerComposedMessage.send], cardVersion: askedCard.cardVersion)
         ])
     guard case .answered(let ref, _) = end else {
         Issue.record("\(end)")
@@ -141,7 +142,7 @@ private final class Box<T>: @unchecked Sendable {
     var slot = ComposerStore<String>.Slot()
     slot.target = .editMessage(MessageRef("msg:telegram|telegram:4400000002/7")!, cleo)
     slot.text = "Dinner on Saturday?"
-    let card = try #require(slot.typedCard(into: ben, isTranslated: false, files: [], newest: nil))
+    let card = try #require(slot.ownerComposedMessage(into: ben, isTranslated: false, files: [], newest: nil))
     #expect(card.draft.replacesMessage == "telegram:4400000002/7")
     #expect(
         String(decoding: try JSONEncoder().encode(card), as: UTF8.self).contains(
@@ -152,10 +153,10 @@ private final class Box<T>: @unchecked Sendable {
     #expect(card.returned.target == slot.target)
     #expect(card.returned.bubbles.map(\.words) == ["Dinner on Saturday?"])
     #expect(
-        slot.typedCard(
+        slot.ownerComposedMessage(
             into: ben, isTranslated: false, files: [ThreadFile(id: "up_1", name: "a", type: "b")], newest: nil) == nil)
     slot.bubbles.insert(ComposerBubble(words: "Hi"), at: 0)
-    #expect(slot.typedCard(into: ben, isTranslated: false, files: [], newest: nil) == nil)
+    #expect(slot.ownerComposedMessage(into: ben, isTranslated: false, files: [], newest: nil) == nil)
 }
 
 /// Regression case `forward-sent-as-previewed` (Kit's half): the digest is the Mac's `forwardDigestOf` over the words
@@ -217,7 +218,7 @@ private final class Box<T>: @unchecked Sendable {
         try wireText("life/read_chat_page.json").replacingOccurrences(of: "09:12:00.000Z", with: "09:13:00.400Z")
     }
     // Ben's page never opened: only the list says WhatsApp is ok.
-    let store = MessagingStore(api: life, generation: PairingGeneration(), now: { Date(timeIntervalSince1970: 0) })
+    let store = MessagingStore(api: life, generation: PairingGeneration()) { Date(timeIntervalSince1970: 0) }
     store.pairedLife = { PairedLife(origin: lifeA, generation: 0) }
     store.isOutOfReach = { false }
     store.answer = { _ in .idle }

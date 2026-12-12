@@ -12,13 +12,13 @@ import { draftWords, shownRecipientOf } from "../../memory/asks/draft";
 import type { AgentQuestion } from "../../memory/decisions/agent-question-lines";
 import { DELIVERED_NOTE_MAX } from "../../memory/decisions/agent-question-lines";
 import { CARD_FOLD } from "../../memory/decisions/agent-question-state";
-import { readAgentQuestionsByIds } from "../../memory/decisions/agent-questions";
+import { readSubmittedRequestsByIds } from "../../memory/decisions/agent-questions";
 import {
   deliveryOf,
   recordDelivered,
 } from "../../memory/decisions/decision-delivery";
 import { decisionInstructionsOf } from "../../memory/decisions/decision-problems";
-import { readDecisionLinesSinceSeq } from "../../memory/decisions/decision-store";
+import { readSubmittedRequestEventsSinceSeq } from "../../memory/decisions/decision-store";
 import { OWNER } from "../../memory/identity/read-truth";
 import type { instructionsFor } from "../../memory/ledger/instructions";
 import { decidingOf, effectOf } from "../../memory/ledger/instructions";
@@ -416,7 +416,11 @@ export const queueSentBacks = ({ db }: Desk, cards: TickCards): void => {
   const [epoch = "", seq = "0"] = (
     readCursor(db, SENT_BACK_CURSOR) ?? ""
   ).split(" ");
-  const read = readDecisionLinesSinceSeq(Number(seq), epoch, CARD_FOLD);
+  const read = readSubmittedRequestEventsSinceSeq(
+    Number(seq),
+    epoch,
+    CARD_FOLD
+  );
   const sentBack = new Set(
     read.rows.flatMap((l) =>
       l.kind === "delivered" && l.verdict === "send_back" ? [l.id] : []
@@ -463,7 +467,7 @@ const sentBackKeysOf = (
     SENT_BACK
   ).filter((r) => !unsettledIds.has(r.id));
   const read = new Map(
-    readAgentQuestionsByIds(
+    readSubmittedRequestsByIds(
       heard.map((r) => r.id),
       now
     ).map((d) => [d.id, d] as const)

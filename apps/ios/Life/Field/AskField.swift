@@ -52,7 +52,7 @@ struct AskField: View {
     var contextPrompt: String?
     /// Active hand-edit of a draft in the same persistent field.
     var draftEdit: DraftEdit?
-    /// A hand edit's bubbles before the field's own text (`ThreadCards.draftEditRows`), one row each above it.
+    /// A hand edit's bubbles before the field's own text (`ThreadRequests.draftEditRows`), one row each above it.
     var draftRows: Binding<[String]> = .constant([])
     let send: () -> Void
     let stop: () -> Void

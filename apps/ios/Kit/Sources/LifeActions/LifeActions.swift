@@ -52,7 +52,7 @@ public struct LifeActions: Sendable {
             }
             guard await isPaired() else { emit(.failed(ActionFailure(.notPaired))); return }
             do {
-                let text = try await api.answerDecision(
+                let text = try await api.answerRequestForOwner(
                     request, answerKey: key, for: target.target, onProgress: progress(emit))
                 guard let result = decode(AnswerResult.self, text) else {
                     emit(.failed(Self.unreadable)); return

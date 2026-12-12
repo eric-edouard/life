@@ -8,23 +8,23 @@ import {
 import { decisionShownOf } from "../../apps/server/src/memory/decisions/decision-preview";
 
 // Keeps decision-card docs (`decision-request.ts`) and phone preview (`decision-preview.ts`)
-// aligned with the iOS UI (`AskLook.swift`, the card's body `CardBody.swift` over `CardWords.swift`,
+// aligned with the iOS UI (`AskLook.swift`, the card's body `RequestCard.swift` over `CardWords.swift`,
 // `Payment.swift`), so agents never tell the owner to tap a hidden button or miss a card capability.
 
 const askLook = readFileSync("apps/ios/Life/Items/AskLook.swift", "utf8");
 const decisionSwift = readFileSync(
-  "apps/ios/LifeWire/Sources/LifeWire/Models/Decision.swift",
+  "apps/ios/LifeWire/Sources/LifeWire/Models/RequestForOwner.swift",
   "utf8"
 );
 const ios = "apps/ios";
-const cardBody = readFileSync(`${ios}/LifeUI/CardBody.swift`, "utf8");
+const cardBody = readFileSync(`${ios}/LifeUI/RequestCard.swift`, "utf8");
 const cardBlocks = readFileSync(`${ios}/LifeUI/PlanSentence.swift`, "utf8");
 const cardWords = readFileSync(
   `${ios}/LifeWire/Sources/LifeWire/Models/CardWords.swift`,
   "utf8"
 );
 const notification = readFileSync(
-  `${ios}/LifeWire/Sources/LifeWire/Models/DecisionNotification.swift`,
+  `${ios}/LifeWire/Sources/LifeWire/Models/OwnerRequestNotification.swift`,
   "utf8"
 );
 const paymentSwift = readFileSync(
@@ -115,8 +115,8 @@ test("decisionShownOf stays aligned with iOS option hiding, footers, and bank ap
   expect(paymentSwift).toContain(
     "guard filled?.role != .start else { return nil }"
   );
-  expect(paymentSwift).toContain("case .thAccount?, .promptpay?: .kplus");
-  expect(paymentSwift).toContain("case .iban?, .swift?: .revolut");
+  expect(paymentSwift).toContain("case .thAccount, .promptpay: .kplus");
+  expect(paymentSwift).toContain("case .iban, .swift: .revolut");
   for (const [scheme, app] of [
     ["th_account", "K PLUS"],
     ["promptpay", "K PLUS"],
@@ -137,7 +137,7 @@ test("decisionShownOf stays aligned with iOS option hiding, footers, and bank ap
 });
 
 test("the preview's order and words are the phone's: its body, its needs, its plan, its push", () => {
-  // The body's order (`CardBody`): people, words, needs, bank app, footer, plan.
+  // The body's order (`RequestCard`): people, words, needs, bank app, footer, plan.
   const order = [
     "people",
     "decision.cardWords",

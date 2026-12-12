@@ -11,7 +11,7 @@ public enum RatingMark: String, UnknownTolerant, Encodable, Sendable {
 public struct AnswerRequest: Codable, Sendable, Equatable {
     public var ref: String
     public var options: [String]
-    /// Digest of the card's act-read fields (`Decision.cardVersion`), sent on acting answers and `edit`; nil on `later`, `revise`, `undo`, `rate`.
+    /// Digest of the card's act-read fields (`RequestForOwner.cardVersion`), sent on acting answers and `edit`; nil on `later`, `revise`, `undo`, `rate`.
     public var cardVersion: String?
     public var note: String?
     public var person: String?

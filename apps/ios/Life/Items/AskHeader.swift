@@ -4,16 +4,16 @@ import SwiftUI
 
 /// The Ask screen's head: its matter's link, whom it is about, its title, and where it stands.
 struct AskHeader: View {
-    let decision: Decision?
+    let decision: RequestForOwner?
     /// The card as last open, once Life's read no longer holds it.
-    let keptDecision: Decision?
+    let keptDecision: RequestForOwner?
     let look: AskLook?
     let title: String
     let state: ItemState
     /// Where it stands (`CardFullScreenView.stateBadgeLine`); nil: nothing under the title.
     let line: String?
-    /// A step he ended (`ThreadCard.ended`): drawn as its own settled block in place of `line`.
-    var ended: ThreadCard.Ended?
+    /// A step he ended (`RequestThreadItem.ended`): drawn as its own settled block in place of `line`.
+    var ended: RequestThreadItem.Ended?
     @Environment(OutsideThreadDoor.self) private var door: OutsideThreadDoor?
     @Environment(LifeStore.self) private var life
     @State private var zoomScope = UUID()

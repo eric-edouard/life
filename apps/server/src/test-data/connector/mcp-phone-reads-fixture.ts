@@ -1,5 +1,5 @@
 import "../only-in-tests";
-import type { DecisionInputs } from "../../memory/decisions/decision-context";
+import type { RequestInputs } from "../../memory/decisions/decision-context";
 import { nameGroupsOf } from "../../memory/decisions/decision-sentences";
 import { partyOf } from "../../memory/identity/party";
 import { networkIdentityOf } from "../../memory/people/network-identity";
@@ -105,7 +105,7 @@ export const kitOnWhatsapp = new Map([
   ],
 ]);
 /** One check of every kind: a decision with a draft to a guessed person, an ending, a new matter, a guessed person, a Contacts card, a name, a voice, a same person. */
-export const madeUpBase: Omit<DecisionInputs, "nameGroups"> = {
+export const madeUpBase: Omit<RequestInputs, "nameGroups"> = {
   atOrganizations: [
     {
       evidence: "Their Contacts card says “Owner, Test Bakery”.",
@@ -533,7 +533,7 @@ export const madeUpBase: Omit<DecisionInputs, "nameGroups"> = {
     ],
   ]),
 };
-export const madeUpInbox: DecisionInputs = {
+export const madeUpInbox: RequestInputs = {
   ...madeUpBase,
   nameGroups: nameGroupsOf({
     ...madeUpBase,

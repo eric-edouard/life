@@ -4,9 +4,9 @@ import { clock, daysBefore } from "../../core/clock";
 import { writeWhole } from "../../core/files";
 import { holdOn, inputs, line } from "../../test-data/decisions-test-inputs";
 import { Need, needsShownOf, parseAmount } from "../asks/needs";
-import type { DecisionInputs } from "../decisions/decision-context";
-import { decisionsOf, decisionsOnMatterOf } from "../decisions/decisions";
-import type { Decision } from "../decisions/life-decisions";
+import type { RequestInputs } from "../decisions/decision-context";
+import { requestsForOwnerOf, requestsOnMatterOf } from "../decisions/decisions";
+import type { RequestForOwner } from "../decisions/life-decisions";
 import { OWNER } from "../identity/read-truth";
 import { ZONES } from "../store/memory-paths";
 import { noteZones } from "../time/note-zones";
@@ -15,7 +15,7 @@ import {
   HOW_ASKED,
   inboxOf,
   inboxOrderOf,
-  isInboxDecision,
+  isInboxRequestForOwner,
   nowCountOf,
   openingPartOf,
 } from "./opening-part";
@@ -25,8 +25,7 @@ import {
   withPayeeAccountsOf,
 } from "./your-move";
 
-// Your move cards: a matter's step that is his stays in his inbox, dormant or not, until he does it, hands it to an
-// agent, or says Not now. Made-up matters only.
+// An owner step stays in the inbox until completed, reassigned or deferred.
 
 const OWN = {
   at: "2026-10-20T09:00:00.000Z",
@@ -63,16 +62,17 @@ const MATTER = {
   openSteps: [OWN, WAIT],
   owedTo: [],
   projects: [] as string[],
-  // Quiet for a month: dormant, and no list of running matters shows it.
   status: "dormant" as const,
   steps: [OWN, WAIT],
   waitingOn: [],
   with: [],
 };
 const base = inputs([], { matters: [MATTER] });
-const moves = (over: Partial<DecisionInputs> = {}) =>
-  decisionsOf({ ...base, ...over }).filter((c) => c.group === "your move");
-const idsOf = (c?: Decision) => c?.options.map((o) => o.id);
+const moves = (over: Partial<RequestInputs> = {}) =>
+  requestsForOwnerOf({ ...base, ...over }).filter(
+    (c) => c.group === "your move"
+  );
+const idsOf = (c?: RequestForOwner) => c?.options.map((o) => o.id);
 
 test("a dormant matter whose open step is his shows one your move card: his step, Done, Hand over, Not now, Drop", () => {
   const [card, ...more] = moves();
@@ -109,12 +109,12 @@ test("a dormant matter whose open step is his shows one your move card: his step
   // One card per matter: while it is offered as a new matter, that card asks first; once the offer ends, his move.
   const running = { matters: [{ ...MATTER, status: "moving" as const }] };
   expect(
-    decisionsOf({ ...base, ...running, today: "2026-10-22" }).map(
+    requestsForOwnerOf({ ...base, ...running, today: "2026-10-22" }).map(
       (c) => c.group
     )
   ).toEqual(["new matter"]);
   expect(
-    decisionsOf({ ...base, ...running, today: "2026-10-30" }).map(
+    requestsForOwnerOf({ ...base, ...running, today: "2026-10-30" }).map(
       (c) => c.group
     )
   ).toEqual(["your move"]);
@@ -137,7 +137,7 @@ test("a pure wait on someone, a closed matter, a parked project or an open decis
           links: [],
           options: [],
           subject: OWN.ref,
-        } as unknown as DecisionInputs["decisions"][number],
+        } as unknown as RequestInputs["decisions"][number],
       ],
     }),
   ]) {
@@ -145,9 +145,7 @@ test("a pure wait on someone, a closed matter, a parked project or an open decis
   }
 });
 
-// wait-shown-as-his-move: matters waiting on someone else (a notary's valuation, a refund an agent watches, a bank's
-// reply) asked him in his now part as if the move were his. A matter whose next step waits on an event keeps its card
-// on its page only; his own wait (`wait_owner`) and a plain `do` still ask.
+// wait-shown-as-his-move: waiting on others hides the inbox request. Waiting on the owner keeps it visible.
 test("wait-shown-as-his-move: a matter waiting on an event never asks him; its card stays on its page", () => {
   const today = "2026-10-20";
   // Due tomorrow: without the wait it would block, in his now part.
@@ -171,7 +169,7 @@ test("wait-shown-as-his-move: a matter waiting on an event never asks him; its c
     isBlocking: false,
     isMoveHidden: true,
   });
-  expect(waiting.filter(isInboxDecision)).toEqual([]);
+  expect(waiting.filter(isInboxRequestForOwner)).toEqual([]);
   expect(waiting.map(openingPartOf)).toEqual([null]);
   // The hand-out reads the same rule: no Start offered on a card that is not asked.
   expect(
@@ -397,8 +395,9 @@ test("card sort: a matter-hidden matter is on its matter's page only, with no St
   expect(card?.[HOW_ASKED]?.isMoveHidden).toBe(true);
   // Never on the wire: `openingPart` says where it stands.
   expect(JSON.stringify(card)).not.toContain("isMoveHidden");
-  expect(isInboxDecision(card as Decision)).toBe(false);
-  expect(decisionsOnMatterOf([card as Decision], MATTER.id)).toHaveLength(1);
+  const request = card as RequestForOwner;
+  expect(isInboxRequestForOwner(request)).toBe(false);
+  expect(requestsOnMatterOf([request], MATTER.id)).toHaveLength(1);
   expect(idsOf(card)).toEqual(["done", "not-now", "drop"]);
   // Not hidden: asked as before.
   expect(moves(solo)[0]?.[HOW_ASKED]?.isMoveHidden).toBe(false);
@@ -416,7 +415,7 @@ test("preferences-ask-within-days: his step blocks from his `askWithinDays` befo
     ],
     today: "2026-11-28",
   });
-  const blocks = (over: Partial<DecisionInputs>) =>
+  const blocks = (over: Partial<RequestInputs>) =>
     moves(over)[0]?.[HOW_ASKED]?.isBlocking;
   expect(blocks(dueIn(5))).toBe(false);
   expect(blocks({ ...dueIn(5), askWithinDays: 5 })).toBe(true);
@@ -433,16 +432,16 @@ test("private-matter-never-in-inbox: a quiet matter's card is in his inbox, afte
   };
   const [quiet] = moves({ ...solo, matterGateOf: () => "quiet" });
   const [loud] = moves(solo);
-  expect(isInboxDecision(quiet as Decision)).toBe(true);
+  expect(isInboxRequestForOwner(quiet as RequestForOwner)).toBe(true);
   // Due tomorrow, yet never in his `now` part nor the badge: done or still on.
-  expect(openingPartOf(quiet as Decision)).toBe("done");
-  expect(openingPartOf(loud as Decision)).toBe("now");
+  expect(openingPartOf(quiet as RequestForOwner)).toBe("done");
+  expect(openingPartOf(loud as RequestForOwner)).toBe("now");
   expect(idsOf(quiet)).toEqual(["done", "not-now", "drop"]);
   // After every other card, however long it waited.
   const order = inboxOrderOf(
     [
-      { ...(quiet as Decision), day: "2026-01-01", ref: "quiet" },
-      { ...(loud as Decision), day: "2026-11-01", ref: "loud" },
+      { ...(quiet as RequestForOwner), day: "2026-01-01", ref: "quiet" },
+      { ...(loud as RequestForOwner), day: "2026-11-01", ref: "loud" },
     ],
     new Date("2026-11-01")
   );
@@ -490,7 +489,7 @@ test("a card due today counts in deadlinesToday on its day", () => {
     const [card] = moves({
       matters: [{ ...MATTER, openSteps: [{ ...OWN, when: "2026-11-18" }] }],
     });
-    const counts = inboxOf([card as Decision], clock(), zoneNow());
+    const counts = inboxOf([card as RequestForOwner], clock(), zoneNow());
     expect(counts.deadlinesToday).toBe(1);
   } finally {
     setSystemTime();
@@ -510,7 +509,8 @@ test("a card's due day and the inbox count use the new zone before the historica
       today: "2026-11-30",
     });
     expect(card?.deadline).toBe("2026-12-01T07:59:59.999Z");
-    expect(inboxOf([card as Decision], now, zoneNow()).deadlinesToday).toBe(1);
+    const counts = inboxOf([card as RequestForOwner], now, zoneNow());
+    expect(counts.deadlinesToday).toBe(1);
   } finally {
     writeWhole(ZONES, saved);
   }
@@ -547,7 +547,7 @@ test("your move takes its place among every ask by deadline, then importance, th
   setSystemTime(new Date("2026-11-28T05:00:00.000Z"));
   const card = (
     ref: string,
-    group: Decision["group"],
+    group: RequestForOwner["group"],
     over: {
       day?: string;
       deadline?: string | null;
@@ -667,7 +667,7 @@ const PAY = {
 };
 const INVOICE_LINE =
   "Invoice attached\n[pdf invoice-12.pdf, described by Life: an invoice from Acme Glass | text: Total 88,00 EUR. Pay to IBAN FR76 3000 6000 0112 3456 7890 189 by 1 Dec]";
-const payMoves = (over: Partial<DecisionInputs> = {}) =>
+const payMoves = (over: Partial<RequestInputs> = {}) =>
   moves({
     matters: [{ ...MATTER, openSteps: [PAY], steps: [PAY] }],
     payWith: [

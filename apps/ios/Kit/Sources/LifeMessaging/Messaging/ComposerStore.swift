@@ -7,6 +7,7 @@ import Observation
 /// copy: a chat's field, `MessagingStore` and RootView read it, so a chat's words survive tabs, other chats, sheets and
 /// the page being popped. A slot is dropped once empty, and all of them on a pairing change. Generic over the
 /// attachment so Kit never sees UIKit (the app's is `AskAttachment`). Life's own field keeps its own state.
+@preconcurrency
 @MainActor @Observable
 public final class ComposerStore<Attachment: Equatable> {
     private var slots: [ChatPageTarget: Slot] = [:]
@@ -17,11 +18,13 @@ public final class ComposerStore<Attachment: Equatable> {
     public private(set) var rewording: Set<ChatPageTarget> = []
     public enum TranslationIssue: Equatable, Sendable { case missing(from: String, to: String) }
 
+    @preconcurrency
     public init(sleep: @escaping @Sendable (Duration) async throws -> Void = { try await Task.sleep(for: $0) }) {
         self.sleep = sleep
     }
 
     /// One translation per composer, superseded by its next words or pairing. The platform translator is injected.
+    @preconcurrency
     public func translate(
         in chat: ChatPageTarget, into language: String, his: String,
         using translate: @escaping @MainActor (String, String, String) async throws -> String
@@ -41,7 +44,8 @@ public final class ComposerStore<Attachment: Equatable> {
                         $0.translated = bubble.words; $0.translatedFrom = bubble.words; $0.isReworded = false
                     }
                     continue
-                } else if bubble.translatedFrom != bubble.words {
+                }
+                if bubble.translatedFrom != bubble.words {
                     (from, to, text, isBack) = (source ?? his, language, bubble.words, false)
                 } else if bubble.isReworded, bubble.backTranslation == nil, let translated = bubble.translated {
                     (from, to, text, isBack) = (language, his, translated, true)
@@ -72,6 +76,7 @@ public final class ComposerStore<Attachment: Equatable> {
     }
 
     /// Better wording shares the composer's lifetime and never writes over words changed during the request.
+    @preconcurrency
     public func betterWording(
         in chat: ChatPageTarget,
         using reword: @escaping @MainActor (String) async -> Result<String, MCPError>
@@ -115,12 +120,12 @@ public final class ComposerStore<Attachment: Equatable> {
         /// The newest message on the page when the words entered the field (his first keystroke, a suggestion's
         /// `forMessage`), so a send after the thread moved is stopped (D16). Nil: the newest at Send.
         public var seenUpTo: MessageRef?
-        /// The quick suggestion (`sug_…`) its bubbles started from: his Send's typed card names it (`TypedCard`), so
+        /// The quick suggestion (`sug_…`) its bubbles started from: his Send's typed card names it (`OwnerComposedMessage`), so
         /// the bubbles he sends unchanged never teach his style.
         public var fromSuggestion: String?
         /// While he edits one of his messages, what he had here before (at most one): back once the edit goes or he
         /// leaves it (§10.5 "his words stay in the field").
-        private var beforeEdit: [Slot] = []
+        private var beforeEdit: [Self] = []
 
         public init() {}
 
@@ -172,14 +177,12 @@ public final class ComposerStore<Attachment: Equatable> {
             return going
         }
 
-        /// His typed card for `chat` (§4.6): every bubble as shown, his `files` (each already on Life's Mac) and the
-        /// message he replies to, seen up to `newest` when no entry set it; editing his message, its new words alone, in
-        /// its own chat. Nil while Send is muted: nothing to send, a bubble still translating, more bubbles than a card
-        /// takes, or an edit of more than one bubble or with files.
-        public func typedCard(
+        /// Build the exact bubbles, uploaded files, reply and read position for this chat. Edits replace one message's words.
+        /// Return nil for empty, translating or oversized drafts, or edits with files or multiple bubbles.
+        public func ownerComposedMessage(
             into chat: ChatRef, isTranslated: Bool, files: [ThreadFile], newest: MessageRef?
-        ) -> TypedCard? {
-            guard let going = outgoing(isTranslated: isTranslated), going.count <= TypedCard.mostBubbles,
+        ) -> OwnerComposedMessage? {
+            guard let going = outgoing(isTranslated: isTranslated), going.count <= OwnerComposedMessage.mostBubbles,
                 !going.isEmpty || !files.isEmpty
             else { return nil }
             if case .editMessage(let message, let own) = target {
@@ -188,7 +191,7 @@ public final class ComposerStore<Attachment: Equatable> {
                     message, in: own, to: going[0].text, translation: going[0].translation, composed: withWords)
             }
             let replyTo: MessageRef? = if case .reply(let message) = target { message } else { nil }
-            return TypedCard(
+            return OwnerComposedMessage(
                 chat: chat, bubbles: going, composed: withWords,
                 files: files, replyTo: replyTo, seenUpTo: seenUpTo ?? newest, fromSuggestion: fromSuggestion)
         }
@@ -196,12 +199,12 @@ public final class ComposerStore<Attachment: Equatable> {
         /// Edit his `message` in `chat`: its `words` alone in the field, what he had here kept until the edit ends.
         public mutating func edit(_ message: MessageRef, in chat: ChatRef, words: String) {
             let before = beforeEdit.first ?? self
-            self = Slot()
+            self = Self()
             (target, bubbles, beforeEdit) = (.editMessage(message, chat), [ComposerBubble(words: words)], [before])
         }
 
         /// Its words went, or he left an edit: the field empties, or holds again what he had before the edit.
-        public mutating func clear() { self = beforeEdit.first ?? Slot() }
+        public mutating func clear() { self = beforeEdit.first ?? Self() }
 
         /// Sends given back, in order, before what he has here: their bubbles as he composed them (translations kept),
         /// their files (`file` makes each a tray attachment again) and, when he replies to nothing, the first one's

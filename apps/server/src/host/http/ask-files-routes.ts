@@ -13,7 +13,7 @@ import {
   readAll,
 } from "../../memory/decisions/agent-question-state";
 import { readVerifiedFile } from "../../memory/decisions/draft-send-parts";
-import { AgentQuestionId } from "../../memory/refs/ref-kinds";
+import { SubmittedRequestId } from "../../memory/refs/ref-kinds";
 import { isGoneOf } from "../cards/life-thread";
 import { text } from "../connector/connector-http";
 import type { Admitted } from "./auth";
@@ -64,7 +64,7 @@ export function askFileRoutes() {
       const card = c.req.param("card");
       const n = Number(c.req.param("n"));
       const stored =
-        AgentQuestionId.safeParse(card).success &&
+        SubmittedRequestId.safeParse(card).success &&
         Number.isInteger(n) &&
         n >= 0 &&
         n < MAX_FILES

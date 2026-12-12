@@ -17,7 +17,7 @@ import * as sourcesModule from "../units/sources";
 import { DECISIONS } from "./agent-question-lines";
 import { isSendingOf } from "./agent-question-state";
 import { agentQuestionsNow } from "./agent-questions";
-import { answerAgentQuestion } from "./answer-agent-question";
+import { answerSubmittedRequest } from "./answer-agent-question";
 import { withdrawDraftsAnsweredInChat } from "./answered-himself";
 import { requestDecision } from "./decision-ask";
 import { typedRequestOf } from "./decision-request";
@@ -159,12 +159,14 @@ const agentCard = (
 
 /** His Send of card `id`: its outcome line. */
 const send = async (id: string) =>
-  (await answerAgentQuestion(id, ["send"], undefined, { via: "connector" })).at(
-    -1
-  ) as { error?: string; kind: string };
+  (
+    await answerSubmittedRequest(id, ["send"], undefined, { via: "connector" })
+  ).at(-1) as { error?: string; kind: string };
 
 const of = (id: string) =>
-  agentQuestionsNow(new Date(), { withTyped: true }).find((d) => d.id === id);
+  agentQuestionsNow(new Date(), { includeOwnerComposedMessages: true }).find(
+    (d) => d.id === id
+  );
 
 test("a cursor counts a later second, and in its own second only what it never saw", () => {
   const c: Cursor = { at: at(500), id: "a", sameSecond: ["b"] };

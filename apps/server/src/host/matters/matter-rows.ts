@@ -1,11 +1,11 @@
 import { readMailStyleNow } from "../../memory/communication-styles/record-style-wants";
 import { sentDraftsNow } from "../../memory/decisions/agent-questions";
-import { decisionsOnMatterOf } from "../../memory/decisions/decisions";
-import type { Decision } from "../../memory/decisions/life-decisions";
+import { requestsOnMatterOf } from "../../memory/decisions/decisions";
+import type { RequestForOwner } from "../../memory/decisions/life-decisions";
 import { needsYouOf, openMatters } from "../../memory/matters/matter-list";
 import {
   HOW_ASKED,
-  isInboxDecision,
+  isInboxRequestForOwner,
   nowCountOf,
 } from "../../memory/reads/opening-part";
 import { deepLinkOf } from "../../memory/refs/refs";
@@ -13,24 +13,24 @@ import { readPerson } from "../../personal/person-parts";
 import {
   answerVersionOf,
   checkWithEventZones,
-  openDecisionsAndKeyNow,
+  readOpenRequestsAndKey,
 } from "../cards/inbox";
 
 // A matter row as every reader gives it (`read_matters`, `read_matter`, the desk's count, a person's read): the row with
-// how many of its open checks are in his `now` part and whether it needs him, over his open checks read once (`openDecisionsNow`).
+// how many of its open checks are in his `now` part and whether it needs him, over his open checks read once (`readOpenRequests`).
 
-/** Each row with `nowDecisions` (its inbox checks in the `now` part, `decisionsOnMatterOf`) and `needsYou` (`needsYouOf`, the one rule): a check on its page only (`isInboxDecision`) counts in neither. Pure. */
+/** Each row with `nowDecisions` (its inbox checks in the `now` part, `requestsOnMatterOf`) and `needsYou` (`needsYouOf`, the one rule): a check on its page only (`isInboxRequestForOwner`) counts in neither. Pure. */
 export const matterRowsNowOf = <
   R extends { id: string; nextStep?: { kind: string }; status: string },
 >(
   rows: readonly R[],
   open: readonly Pick<
-    Decision,
+    RequestForOwner,
     "deadline" | "group" | typeof HOW_ASKED | "matter" | "ridesOn" | "subject"
   >[]
 ) =>
   rows.map((m) => {
-    const on = decisionsOnMatterOf(open.filter(isInboxDecision), m.id);
+    const on = requestsOnMatterOf(open.filter(isInboxRequestForOwner), m.id);
     const nowDecisions = nowCountOf(on);
     const isYourMove = on.some(
       (c) => c.group === "your move" && !c[HOW_ASKED]?.isQuiet
@@ -79,7 +79,7 @@ async function readRowsAndChecksNow(
   q: Parameters<typeof openMatters>[0] = {},
   agentOf?: NonNullable<Parameters<typeof openMatters>[1]> & { stamp: string }
 ) {
-  const { checks: open, key } = await openDecisionsAndKeyNow();
+  const { checks: open, key } = await readOpenRequestsAndKey();
   const keptFor = key;
   const rest = JSON.stringify([q, agentOf?.stamp ?? null]);
   if (kept?.keptFor !== keptFor) {
