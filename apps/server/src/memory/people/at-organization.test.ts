@@ -9,7 +9,7 @@ import { about, inputs } from "../../test-data/decisions-test-inputs";
 import { said } from "../../test-data/record-fixtures";
 import { readCorrections } from "../corrections/corrections";
 import { answerDecision } from "../decisions/answer-decision";
-import type { InboxDecision } from "../decisions/decisions";
+import type { InboxRequestForOwner } from "../decisions/decisions";
 import { decisionsOf } from "../decisions/decisions";
 import { openingPartOf } from "../reads/opening-part";
 import { CORRECTIONS } from "../store/memory-paths";
@@ -137,7 +137,7 @@ const shown = (role: string) =>
       person: "person:me",
       role,
     }),
-  }) as unknown as InboxDecision;
+  }) as unknown as InboxRequestForOwner;
 const asked = shown("Owner");
 beforeEach(() => {
   rmSync(CORRECTIONS, { force: true });

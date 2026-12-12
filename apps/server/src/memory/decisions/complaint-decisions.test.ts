@@ -7,7 +7,7 @@ import {
 } from "../../test-data/decisions-test-inputs";
 import { openingPartOf } from "../reads/opening-part";
 import { causeOf } from "./complaint-decisions";
-import type { DecisionInputs } from "./decision-context";
+import type { RequestInputs } from "./decision-context";
 import { decisionsOf } from "./decisions";
 import type { Decision } from "./life-decisions";
 
@@ -34,7 +34,7 @@ const DECISION = {
 test("“Wrong…” is on Life's own cards alone; its cause holds through a count, not another guess; his complaint at work on it makes the card stop blocking and go after what blocks", () => {
   const n = line();
   const guessed = about(REF);
-  const of = (over: Partial<DecisionInputs> = {}, lines = [n, guessed]) => ({
+  const of = (over: Partial<RequestInputs> = {}, lines = [n, guessed]) => ({
     ...inputs(lines, {
       decisions: [DECISION],
       inferred: [ID],

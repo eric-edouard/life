@@ -54,7 +54,7 @@ export function withComplaintFields<
   };
 }
 
-/** His complaints the caretaker is at work on (host's `complaintsAtWork`), by the cause each names (`DecisionInputs.fixing`): for a cause named twice, the first received. */
+/** His complaints the caretaker is at work on (host's `complaintsAtWork`), by the cause each names (`RequestInputs.fixing`): for a cause named twice, the first received. */
 export function fixingOf(atWork: readonly BeingFixed[]) {
   const fixing = new Map<string, BeingFixed>();
   for (const w of atWork) {

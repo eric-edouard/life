@@ -326,7 +326,7 @@ export async function readSentences(c: {
     titles: new Map(
       units.flatMap((u) => (u.title === u.key ? [] : [[u.id, u.title]]))
     ),
-    /** Where each unit read was said: what a card's quote links (`DecisionInputs.where`). */
+    /** Where each unit read was said: what a card's quote links (`RequestInputs.where`). */
     where: new Map(
       units.map((u) => [
         u.id,

@@ -36,7 +36,7 @@ import {
 import { agentQuestionsNow } from "../../memory/decisions/agent-questions";
 import type { EndByHisWord } from "../../memory/decisions/answer-agent-question";
 import type {
-  DecisionAnswer,
+  OwnerAnswer,
   StartAgent,
 } from "../../memory/decisions/answer-decision";
 import { answerDecision, LATER } from "../../memory/decisions/answer-decision";
@@ -305,7 +305,7 @@ const VOICE_ANSWER: Record<string, string> = {
 };
 
 /** What each kind of check changed, from the check and his answer. */
-function changedOf(c: Decision, a: DecisionAnswer, done: unknown[]) {
+function changedOf(c: Decision, a: OwnerAnswer, done: unknown[]) {
   if (a.options[0] === LATER || a.options[0] === "not-now") {
     return {
       answer: LATER,
@@ -491,7 +491,7 @@ const moveClosingOf = (c: Decision, option: string | undefined) =>
  */
 async function decisionActOf(
   known: AgentQuestion | undefined,
-  a: DecisionAnswer,
+  a: OwnerAnswer,
   report: ToolCall["report"]
 ) {
   const act =
@@ -532,11 +532,11 @@ async function decisionActOf(
 }
 
 /** Whether an answer to `c` is the decision's own (its proof is the decision's), not his Later on it. */
-const isDecisionAct = (c: Decision, a: DecisionAnswer) =>
+const isDecisionAct = (c: Decision, a: OwnerAnswer) =>
   c.group === "agent question" && a.options[0] !== LATER;
 
 /** What an answer says, to tell a repeat of it from another answer. */
-const saidOf = (a: DecisionAnswer) =>
+const saidOf = (a: OwnerAnswer) =>
   JSON.stringify([
     a.options,
     a.note || null,
@@ -560,7 +560,7 @@ const openCardOf = (ref: string, known?: AgentQuestion) =>
 function repeatOf(
   known: AgentQuestion | undefined,
   ref: string,
-  a: DecisionAnswer,
+  a: OwnerAnswer,
   answerKey?: string
 ) {
   if (known?.answer && saidOf(known.answer) === saidOf(a)) {
@@ -572,7 +572,7 @@ function repeatOf(
     : undefined;
 }
 
-async function answer(ref: string, a: DecisionAnswer, call: AnswerCall) {
+async function answer(ref: string, a: OwnerAnswer, call: AnswerCall) {
   const { answerKey, report } = call;
   const known = questionOf(ref);
   const repeated = repeatOf(known, ref, a, answerKey);
@@ -767,7 +767,7 @@ export function oneAnswerAtATime(
  */
 export const answerWithResult = (
   ref: string,
-  a: DecisionAnswer,
+  a: OwnerAnswer,
   call: AnswerCall
 ) => oneAnswerAtATime(ref, saidOf(a), () => answer(ref, a, call));
 

@@ -12,12 +12,12 @@ import { voiceDecisionRefOf } from "../people/voice-guesses";
 import { CORRECTIONS, MATTER_LOG } from "../store/memory-paths";
 import { DECISIONS } from "./agent-question-lines";
 import { agentQuestionsNow } from "./agent-questions";
-import type { DecisionAnswer } from "./answer-decision";
+import type { OwnerAnswer } from "./answer-decision";
 import { answerDecision as answerWith, LATER } from "./answer-decision";
 import { laterUntilOf } from "./card-later";
 import { isLaterOptions } from "./card-version";
 import { requestDecision } from "./decision-ask";
-import type { InboxDecision } from "./decisions";
+import type { InboxRequestForOwner } from "./decisions";
 import type { Decision } from "./life-decisions";
 
 const voiceSpeakers: typeof import("../../sources/voice-server/voice-server-speakers") =
@@ -31,7 +31,7 @@ const requestOf = (ref: string, group: DecisionGroup, about: string[] = []) =>
     group,
     kind: group,
     ref,
-  }) as unknown as InboxDecision;
+  }) as unknown as InboxRequestForOwner;
 const guess = requestOf("person:inf_kit", "guessed person", [
   "Kit",
   "+33600000001",
@@ -41,9 +41,9 @@ const card = requestOf("person:con_kit", "contacts card");
 const ending = requestOf("obs_000000000001", "ending");
 /** The goals a new matter's Start asked the desk to start on. */
 let started: string[] = [];
-const withVer = (c: Decision, a: DecisionAnswer) =>
+const withVer = (c: Decision, a: OwnerAnswer) =>
   isLaterOptions(a.options, c.group) ? a : { cardVersion: VER, ...a };
-const answerRequest = (c: Decision, a: DecisionAnswer) =>
+const answerRequest = (c: Decision, a: OwnerAnswer) =>
   answerWith(c, withVer(c, a), "session", {
     startAgent: (_c, goal) => {
       started.push(goal);
@@ -217,7 +217,7 @@ test("Organization on a name check adds it to his directory by his name for it (
     readingNow: (n: string) => readings[n] ?? null,
   } as never);
   const added: unknown[] = [];
-  const answer = (a: Omit<DecisionAnswer, "options">) =>
+  const answer = (a: Omit<OwnerAnswer, "options">) =>
     answerWith(
       name,
       { cardVersion: VER, ...a, options: ["organization"] },
@@ -649,7 +649,7 @@ test("your move: Mark as done ends its matter through host, Not now is his Later
     matter: { id: "matter_000000000081", name: "Garden fence" },
     options: [{ id: "done" }, { id: "start" }, { id: "not-now" }],
     subject: steps[0],
-  } as unknown as InboxDecision;
+  } as unknown as InboxRequestForOwner;
   const people = spyOn(readPeopleModule, "readPeople").mockResolvedValue(
     {} as never
   );

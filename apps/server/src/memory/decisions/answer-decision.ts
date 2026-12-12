@@ -57,7 +57,7 @@ import type { Decision, LIFE_DECISIONS } from "./life-decisions";
 // the answers that act through host: it hands them in (`startAgent`, `end`, `addDirectoryEntry`), since only host reaches the
 // desk, the to-do list and his directory.
 
-export interface DecisionAnswer {
+export interface OwnerAnswer {
   /** The `cardVersion` the client read (required on acting answers and `edit`; omitted on `later` / `your move` `not-now`). */
   cardVersion?: string;
   /** A new person's name: a voice's, or someone he adds to his directory (`namedIn`); an organization's, his name for it. */
@@ -125,12 +125,12 @@ interface WriterExtras {
 
 type Writer = (
   c: Decision,
-  a: DecisionAnswer,
+  a: OwnerAnswer,
   x: WriterExtras
 ) => Promise<unknown[]>;
 
 /** `person`, checked: the options that name someone need it (`person:<id>`; a typed name is read first, `typedPersonOf`). */
-function personIn(a: DecisionAnswer) {
+function personIn(a: OwnerAnswer) {
   const ref = PersonRef.safeParse(a.person);
   if (!ref.success) {
     throw notDone(
@@ -145,7 +145,7 @@ function personIn(a: DecisionAnswer) {
  * by his own word, his truth/ or his Contacts, and only a name no two of them share. Gives the answer with that person's
  * ref and their name, to show what was recorded; a `person:<id>`, or no person, passes as it is.
  */
-async function typedPersonOf(a: DecisionAnswer, read?: People) {
+async function typedPersonOf(a: OwnerAnswer, read?: People) {
   if (!a.person || PersonRef.safeParse(a.person).success) {
     return { a, recordedAs: undefined };
   }
@@ -160,7 +160,7 @@ async function typedPersonOf(a: DecisionAnswer, read?: People) {
 }
 
 /** Who an answer that takes "person or name" names: its `person`, else his new person's `name` (`partyNamed`), his `note` as who they are. */
-const namedIn = (a: DecisionAnswer, x: WriterExtras) =>
+const namedIn = (a: OwnerAnswer, x: WriterExtras) =>
   a.name ? partyNamed(a.name, "person", x, a.note) : personIn(a);
 
 /**
@@ -192,7 +192,7 @@ async function partyNamed(
   return x.addDirectoryEntry(kind, name, relation ? { relation } : {});
 }
 
-const correct = (said: object[], a: DecisionAnswer) =>
+const correct = (said: object[], a: OwnerAnswer) =>
   Promise.all(
     said.map((s) =>
       recordCorrection({ ...s, ...(a.note ? { note: a.note } : {}) })
@@ -200,7 +200,7 @@ const correct = (said: object[], a: DecisionAnswer) =>
   );
 
 /** His "I don't care" on one of Life's own questions: that question (`ref`) is never asked again (`decision-dismissed`), as his words through Ask Life dismiss it. */
-const dismissedOf = (c: Pick<Decision, "ref">, a: DecisionAnswer) =>
+const dismissedOf = (c: Pick<Decision, "ref">, a: OwnerAnswer) =>
   correct([{ kind: "decision-dismissed", ref: c.ref }], a);
 
 /** His answer's refusal when the ask he saw is gone (answered, or changed since it was shown), in words his app shows as they are. */
@@ -274,7 +274,7 @@ async function answerVoice(
  * Who a voice's answer names: a new person by `name`, him by the voice server's owner id, else the voice server id of Life's `person`
  * (`voiceIdOf`: the card's own, else the one id the voice server gives one of their names), else that person by their name.
  */
-async function thisIs({ item, people }: Voice, c: Decision, a: DecisionAnswer) {
+async function thisIs({ item, people }: Voice, c: Decision, a: OwnerAnswer) {
   if (a.name) {
     return { kind: "confirm", name: a.name } as const;
   }
@@ -348,7 +348,7 @@ const monthEndOf = (now = clock()) => {
  * check waits for the matter's private recheck instead of tomorrow 9:00.
  */
 /** Refuses his own Later time unless it is to come and goes with `later` or `not-now` alone. */
-const checkUntilOf = ({ options, until }: DecisionAnswer) => {
+const checkUntilOf = ({ options, until }: OwnerAnswer) => {
   if (!until) {
     return;
   }
@@ -384,7 +384,7 @@ function deferInLog(
   return { until, written: deferred?.now ?? snoozed?.now };
 }
 
-const deferOf = (c: Decision, a: DecisionAnswer) => {
+const deferOf = (c: Decision, a: OwnerAnswer) => {
   const on = laterOnOf(c);
   const instruction = laterInstructionOf(on);
   const isHome = Boolean(instruction && isHomeLaterOf(instruction));
@@ -662,7 +662,7 @@ const WRITERS: {
  */
 export async function answerDecision(
   check: Decision,
-  a: DecisionAnswer,
+  a: OwnerAnswer,
   via: "connector" | "session",
   {
     addDirectoryEntry,

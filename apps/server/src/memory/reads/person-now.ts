@@ -5,7 +5,7 @@ import type { CommunicationStyleLine } from "../../records/communication-style";
 import type { SituationPart } from "../../records/situation";
 import type { Unit } from "../../records/unit";
 import { contactKeyOf } from "../../sources/contacts/contacts";
-import type { InboxDecision } from "../decisions/decisions";
+import type { InboxRequestForOwner } from "../decisions/decisions";
 import type { Party, PictureIndex } from "../identity/party";
 import { OWNER } from "../identity/read-truth";
 import type { MatterRow } from "../matters/matter-list";
@@ -36,7 +36,7 @@ export type MatterRowNow = MatterRow & {
 
 /** What a person read is handed, read now by host: the matter rows and his open checks as `read_inbox` gives them, each read once. */
 export interface OpenNow {
-  decisions: InboxDecision[];
+  decisions: InboxRequestForOwner[];
   matters: MatterRowNow[];
 }
 
@@ -196,7 +196,7 @@ export interface NowInputs {
   /** The style's digest a draft to them carries (`styleDigest`), or that it is being made; none read, none shown. */
   communicationStyleState?: { digest: string } | { state: "being made" };
   /** His open checks about them on no matter (`noMatterDecisionsByPartyOf`), as `read_inbox` gives them, in its order. */
-  decisions: InboxDecision[];
+  decisions: InboxRequestForOwner[];
   details: DetailLine[];
   episodes: { month: string; titles: string[] }[];
   knows: KnownPart[];

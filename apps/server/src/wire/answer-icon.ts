@@ -38,7 +38,7 @@ export type AnswerIcon = z.infer<typeof AnswerIcon>;
 export const isLifeActIcon = (icon: string) =>
   (LIFE_ACT_ICONS as readonly string[]).includes(icon);
 
-/** An option's marks, as far as its icon goes (a decision's `Option`, Life's own `DecisionOption`). */
+/** An option's marks, as far as its icon goes (a decision's `Option`, Life's own `OwnerAnswerOption`). */
 interface Marked {
   adds?: true;
   ends?: "matter" | "step";

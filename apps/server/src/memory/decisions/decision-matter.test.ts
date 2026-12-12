@@ -6,7 +6,7 @@ import {
   stepsOf,
 } from "../../test-data/decisions-test-inputs";
 import { decisionsOf } from "./decisions";
-import type { DecisionMatter } from "./life-decisions";
+import type { RequestMatterSummary } from "./life-decisions";
 
 const matterOf = (o: { id: string }, id: string, important?: true) => ({
   id,
@@ -37,7 +37,7 @@ test("a card's matter carries his important mark, in `matter` and `onMatters`; a
   });
   const byRef = new Map(decisionsOf(base).map((c) => [c.subject, c]));
   const card = byRef.get(marked.id);
-  const shown: DecisionMatter = {
+  const shown: RequestMatterSummary = {
     id: "matter_aaaaaaaaaaaa",
     important: true,
     name: "Matter a",

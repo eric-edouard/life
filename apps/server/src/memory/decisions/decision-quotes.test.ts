@@ -10,7 +10,7 @@ import type { People } from "../people/read-people";
 import * as files from "../units/read-units";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as words from "../units/unit-lines";
-import type { DecisionInputs } from "./decision-context";
+import type { RequestInputs } from "./decision-context";
 import { readSentences } from "./decision-sentences";
 import { decisionsOf } from "./decisions";
 
@@ -50,7 +50,7 @@ test("a guess has no context, its message whole in `said`; a quote links only th
   expect(guess?.context).toBeNull();
   expect(guess?.lifeLinks).toEqual([]);
   const held = line({ quote: recorded, unit: "unit_000000000001" });
-  const linksOf = (w: DecisionInputs["where"]) => {
+  const linksOf = (w: RequestInputs["where"]) => {
     const [name] = decisionsOf({
       ...inputs([held], { unresolved: [nameRow("Dre", held.id)] }),
       where: w,

@@ -14,7 +14,7 @@ import { DECISIONS } from "../../memory/decisions/agent-question-lines";
 import { agentQuestionsNow } from "../../memory/decisions/agent-questions";
 import { deliveryOf } from "../../memory/decisions/decision-delivery";
 import { decisionInstructionsOf } from "../../memory/decisions/decision-problems";
-import type { InboxDecision } from "../../memory/decisions/decisions";
+import type { InboxRequestForOwner } from "../../memory/decisions/decisions";
 import { effectOf } from "../../memory/ledger/instructions";
 import { readPeople } from "../../memory/people/read-people";
 import { decisionSubjectOf } from "../../memory/people/voice-guesses";
@@ -57,7 +57,10 @@ interface Seen {
   seen: Record<string, string>;
 }
 
-type Open = Pick<InboxDecision, "deadline" | "group" | "pushId" | "ref"> & {
+type Open = Pick<
+  InboxRequestForOwner,
+  "deadline" | "group" | "pushId" | "ref"
+> & {
   draft?: StoredDraft | null;
   matter?: { id: string } | null;
 };

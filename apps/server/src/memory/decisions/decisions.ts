@@ -38,7 +38,7 @@ import { isHiddenByDeletion } from "./agent-question-state";
 import { isOnMatter, readOpenAgentQuestions } from "./agent-questions";
 import { cardVersionOf } from "./card-version";
 import { fixingOf, withComplaintFields } from "./complaint-decisions";
-import type { Ctx, DecisionInputs, MatterId, Ranked } from "./decision-context";
+import type { Ctx, MatterId, Ranked, RequestInputs } from "./decision-context";
 import {
   closingStepsForVersion,
   ctxOf,
@@ -67,10 +67,10 @@ import type { Fix, MonthBudget } from "./fix-decisions";
 import { fixesNow } from "./fix-decisions";
 import type {
   Decision,
-  DecisionHolders,
-  DecisionKind,
-  DecisionMatter,
   HeldRead,
+  RequestForOwnerKind,
+  RequestHoldersById,
+  RequestMatterSummary,
 } from "./life-decisions";
 import { LIFE_DECISIONS } from "./life-decisions";
 import { decisionAskOf, guessQuestionOf } from "./person-asks";
@@ -82,7 +82,7 @@ import { voiceDecisionsOf } from "./voice-decisions";
 // store: a correction, a fact-check answer, the decision's answer, the voice server's naming queue, or the desk (a Start).
 
 /** Each kind of check, from what is stored. A new kind (a voice, a tie, an appointment, a line with a doubt of its own) is one more entry. */
-const BUILDERS: Record<DecisionKind, (c: Ctx) => Ranked[]> = {
+const BUILDERS: Record<RequestForOwnerKind, (c: Ctx) => Ranked[]> = {
   /** Every open decision, but one he deleted what it rests on (`deletionsOf`: its own ref or its step); one on a matter step leaves once the matters holding it have all ended (a step no matter holds now, after a re-group, keeps it). */
   "agent question": (c) => {
     const access = readAccessStatuses();
@@ -372,11 +372,11 @@ const readDismissedChecks = () =>
     )
   );
 
-export const decisionsOf = (inputs: DecisionInputs): Decision[] => {
+export const decisionsOf = (inputs: RequestInputs): Decision[] => {
   const c = ctxOf(inputs);
   const matterOf = matterFinderOf(inputs.matters);
   const byId = new Map(inputs.matters.map((m) => [m.id, m]));
-  const cardMatterOf = (m?: MatterId): DecisionMatter | undefined =>
+  const cardMatterOf = (m?: MatterId): RequestMatterSummary | undefined =>
     m && { id: m.id, important: m.important || undefined, name: m.name };
   const found = inboxOrderOf(
     Object.values(BUILDERS)
@@ -481,7 +481,7 @@ export function noMatterDecisionsByPartyOf<
 }
 
 /** A check as the inbox lists it: with its `pushId` and its `openingPart`. */
-export type InboxDecision = Decision & {
+export type InboxRequestForOwner = Decision & {
   openingPart: OpeningPart | null;
   pushId: string;
 };
@@ -492,7 +492,7 @@ let lockedSeq = 0;
 const inboxCache = new BoundedCache<
   string,
   {
-    list: Promise<InboxDecision[]>;
+    list: Promise<InboxRequestForOwner[]>;
     lockedAt?: number;
     lockedKey?: string;
     waitingKey: string;
@@ -501,9 +501,9 @@ const inboxCache = new BoundedCache<
 
 const checksKeyOf = (
   held: HeldRead | null,
-  voices: DecisionInputs["voices"],
+  voices: RequestInputs["voices"],
   decisions: readonly AgentQuestion[],
-  holders: DecisionHolders,
+  holders: RequestHoldersById,
   fixes: readonly Fix[],
   contactStores: readonly string[]
 ) =>
@@ -602,12 +602,12 @@ async function readChecks(
   base: BaseProjection,
   waiting: ReadonlySet<string>,
   held: HeldRead | null,
-  voices: DecisionInputs["voices"],
-  decisions: DecisionInputs["decisions"],
+  voices: RequestInputs["voices"],
+  decisions: RequestInputs["decisions"],
   openCards: AgentQuestion[],
   fixes: readonly Fix[],
   contactStores: readonly string[]
-): Promise<InboxDecision[]> {
+): Promise<InboxRequestForOwner[]> {
   const {
     ask,
     forHandOut,

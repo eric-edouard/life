@@ -48,7 +48,7 @@ const card = (
     ref: `dec_${n}`,
     subject: null,
     title: "It is due.",
-  }) as checks.InboxDecision;
+  }) as checks.InboxRequestForOwner;
 const cards = (
   n: number,
   kind?: "agent question" | "voice" | "person" | "name"
@@ -279,7 +279,7 @@ test("while a run holds the lock a new decision still pushes, from its own lines
       kind: "agent question",
       pushId: pushIdOf(id),
     },
-  ] as checks.InboxDecision[];
+  ] as checks.InboxRequestForOwner[];
   held.mockReturnValue(false);
   await pushNewDecisionsIfChanged();
   expect(push).toHaveBeenCalledTimes(1);
@@ -400,7 +400,7 @@ test("an agent's card pushes once the gate delivered it, never before, and never
       ...card(9),
       pushId: pushIdOf(id),
       ref: id,
-    }) as checks.InboxDecision;
+    }) as checks.InboxRequestForOwner;
   open = [...cards(1), shown(a.id), shown(b.id)];
   await pushNewDecisions();
   expect(push).not.toHaveBeenCalled();
@@ -438,7 +438,7 @@ test('a project\'s "never push" reaches the push of a card on a matter of that p
     {
       ...card(7),
       matter: { id: "matter_00000000c701" },
-    } as checks.InboxDecision,
+    } as checks.InboxRequestForOwner,
   ];
   await pushNewDecisions();
   expect(push.mock.calls.map(([p]) => p)).toEqual([
@@ -556,7 +556,7 @@ for (const lock of ["free", "held"] as const) {
             },
             pushId: pushIdOf(id),
             ref: id,
-          }) as checks.InboxDecision
+          }) as checks.InboxRequestForOwner
       ),
     ];
     try {

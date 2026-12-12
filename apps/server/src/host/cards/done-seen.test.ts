@@ -26,7 +26,7 @@ import {
   readDecisionRules,
   readDecisionSelfCheck,
 } from "../../memory/decisions/decision-pages";
-import type { InboxDecision } from "../../memory/decisions/decisions";
+import type { InboxRequestForOwner } from "../../memory/decisions/decisions";
 import { openById } from "../../memory/reads/open-by-id";
 import { localDate } from "../../memory/time/zone-store";
 import type { Payment } from "../../payments/contract";
@@ -107,7 +107,7 @@ beforeEach(async () => {
             matter: null,
             pushId: "",
             ref: d.id,
-          }) as unknown as InboxDecision
+          }) as unknown as InboxRequestForOwner
       )
   );
 });
