@@ -28,7 +28,10 @@ private func record(_ id: Int, words: String, answer: String) throws -> ThreadWi
         try await Task.sleep(for: .milliseconds(1))
     }
     try #require(thread.entries.first?.phase == .answered)
+    let rows: [String] = thread.timeline(calendar: .current).lines.map(\.id)
+    #expect(rows.contains(id.uuidString))
     thread.adopt([try record(4, words: "Hello", answer: "Done.")])
+    #expect(thread.timeline(calendar: .current).lines.map(\.id) == rows)
     #expect(thread.entries.map(\.id) == [id])
     #expect(thread.scroll.target == .follow(id))
     #expect(LifeThread(api: life, cache: cache).entries.map(\.id) == [id])
