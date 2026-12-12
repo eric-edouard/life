@@ -1,4 +1,4 @@
-import { expect, spyOn, test } from "bun:test";
+import { describe, expect, it, spyOn, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import {
   explainedOf,
@@ -9,6 +9,7 @@ import { searchFor } from "../../apps/voice-server/src/search/search";
 import { readSplitAssignments } from "../../apps/voice-server/src/store/assignments";
 import { memoryAudioStore } from "../../apps/voice-server/src/store/audio-store";
 import { recordedOn } from "../../apps/voice-server/src/store/events";
+import { readConversationFacts } from "../../apps/voice-server/src/store/index";
 import { claimDueJobs } from "../../apps/voice-server/src/store/job-claim";
 import { jobPipeline } from "../../apps/voice-server/src/store/job-status";
 import {
@@ -361,12 +362,39 @@ test("voice-a-polish-status-index: completed history does not enter the pending 
   }
 });
 
+// A conversation-state page reads its conversations by id: a scan of `conversations` is the old whole-archive pass.
+const CONVERSATION_SCAN = /^SCAN c(?: |$)/u;
+const BY_ID = "SEARCH c USING INDEX sqlite_autoindex_conversations_1";
+const conversationScansOf = (queries: { plan: string[] }[]): string[] =>
+  queries.flatMap((q) => q.plan.filter((line) => CONVERSATION_SCAN.test(line)));
+const seeksById = (queries: { plan: string[] }[]): boolean[] =>
+  queries.map((q) => q.plan.some((line) => line.startsWith(BY_ID)));
+
+describe("voice-conversation-states-keyset-sweep", () => {
+  it("a state page's fingerprint and facts reads seek conversations by id", () => {
+    const db = connect(":memory:");
+    migrateDb(db);
+    try {
+      const page = explainedOf(() => {
+        readConversationFacts(db, 0, new Date(0), ["fixture-a", "fixture-b"]);
+      }, "conversationStates.page");
+      expect(seeksById(page)).toStrictEqual([true, true]);
+      expect(conversationScansOf(page)).toStrictEqual([]);
+      expect(
+        conversationScansOf([{ plan: ["SCAN c", "SEARCH s USING INDEX x"] }])
+      ).toStrictEqual(["SCAN c"]);
+    } finally {
+      db.$client.close(true);
+    }
+  });
+});
+
 test("voice-a-polish-status-index: live conversation batching rejects loss of its partial index", () => {
   const db = connect(":memory:");
   migrateDb(db);
   const indexed = () =>
     explainedOf(() => {
-      liveConversationBatch(db, null, 50);
+      liveConversationBatch(db, undefined, 50);
     }, "live").some((q) =>
       q.plan.some((line) => line.includes("conversations_live_started"))
     );

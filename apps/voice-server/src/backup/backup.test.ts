@@ -1,13 +1,29 @@
 import { Database } from "bun:sqlite";
-import { afterAll, beforeAll, beforeEach, expect, test } from "bun:test";
+import {
+  afterAll,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  test,
+} from "bun:test";
 import { randomUUID } from "node:crypto";
+import { rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { sha256Hex } from "@life/server/src/core/hash";
 import { countRows } from "@voice/db";
-import { backupFiles, transcriptionJobs } from "@voice/db/schema";
+import {
+  backupFiles,
+  searchPassages,
+  transcriptionJobs,
+} from "@voice/db/schema";
 import { Glob } from "bun";
 import { eq } from "drizzle-orm";
 import { createApp } from "../app";
 import { services } from "../services";
+import { archiveFile, rowsIn } from "../store/archive";
 import { memoryAudioStore } from "../store/audio-store";
 import {
   OWNER_TOKEN,
@@ -16,6 +32,7 @@ import {
   testDb,
 } from "../test-support/testing";
 import { ARCHIVE_COPY_WORKER_URL } from "../worker-urls";
+import { copyArchive } from "./archive-copy";
 import { backupStatus, snapshotArchive } from "./backup";
 
 let env: Awaited<ReturnType<typeof testDb>>;
@@ -289,6 +306,100 @@ test("the server's archive is copied once a day, whole and readable, and the las
   expect(
     [...app.audioStore.objects.keys()].filter((k) => k.startsWith("archive/"))
   ).toHaveLength(7);
+});
+
+const PASSAGES = 500;
+
+const seedPassages = (): void => {
+  env.db
+    .insert(searchPassages)
+    .values(
+      Array.from({ length: PASSAGES }, (_, n) => ({
+        capturedFrom: new Date(n + 1),
+        conversationId: "fixture-conversation",
+        embedding: [1, 0],
+        firstTurn: 0,
+        id: `passage-${n}`,
+        jobId: "fixture-job",
+        languageCode: "en",
+        lastTurn: 0,
+        model: "fixture",
+        personIds: [],
+        speakers: [],
+        text: `words ${n}`,
+        textHash: `hash-${n}`,
+      }))
+    )
+    .run();
+};
+
+// The timer callbacks that ran while the archive was copied to `to`.
+const ticksDuringCopy = async (to: string): Promise<number> => {
+  const fired = { ticks: 0 };
+  const timer = setInterval(() => {
+    fired.ticks += 1;
+  }, 0);
+  try {
+    await copyArchive(env.db, to, ARCHIVE_COPY_WORKER_URL);
+    return fired.ticks;
+  } finally {
+    clearInterval(timer);
+  }
+};
+
+const integrityOf = (file: string): string => {
+  const copy = new Database(file, { readonly: true });
+  try {
+    return copy.query("pragma integrity_check").values().flat().join();
+  } finally {
+    copy.close();
+  }
+};
+
+// The server files that name the synchronous copy, besides its own.
+const copyCallers = async (): Promise<string[]> => {
+  const files = (
+    await Array.fromAsync(new Glob("**/*.ts").scan(`${import.meta.dir}/..`))
+  ).filter((f) => !(f.endsWith(".test.ts") || f === "store/archive.ts"));
+  const texts = await Promise.all(
+    files.map((f) => Bun.file(`${import.meta.dir}/../${f}`).text())
+  );
+  return files.filter((_, i) => texts[i]?.includes("copyArchiveFile"));
+};
+
+// The archive copied while timers run: the timer callbacks that fired, and the copy's integrity and row counts.
+const copiedWhileTimersRun = async (): Promise<{
+  counts: Record<string, number>;
+  integrity: string;
+  ticks: number;
+}> => {
+  const to = join(tmpdir(), `voice-copy-${randomUUID()}.sqlite`);
+  try {
+    const ticks = await ticksDuringCopy(to);
+    return { counts: rowsIn(to), integrity: integrityOf(to), ticks };
+  } finally {
+    await rm(to, { force: true });
+  }
+};
+
+describe("voice-archive-copy-off-event-loop", () => {
+  it("the snapshot and its search cleanup run in a worker while the server's timers fire", async () => {
+    seedPassages();
+    const kept = rowsIn(archiveFile(env.db) ?? "");
+    const copy = await copiedWhileTimersRun();
+    // A copy on this thread would resolve before any timer could run.
+    expect(copy.ticks).toBeGreaterThan(0);
+    expect(copy.integrity).toBe("ok");
+    expect(Object.keys(copy.counts)).toStrictEqual(Object.keys(kept));
+    expect([kept.search_passages, copy.counts.search_passages]).toStrictEqual([
+      PASSAGES,
+      0,
+    ]);
+    // Only the worker runs the synchronous copy.
+    expect(await copyCallers()).toStrictEqual([
+      "backup/archive-copy-worker.ts",
+    ]);
+  });
 });
 
 // The archive copy and export stream files: a whole read of the archive or of a recording would hold it in memory.

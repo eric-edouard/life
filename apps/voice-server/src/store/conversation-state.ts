@@ -22,13 +22,21 @@ export function updateConversationState(
     .run();
 }
 
+// The most conversations one facts read fingerprints and answers.
+export const CONVERSATION_FACTS_PAGE = 200;
+
 export function readConversationFacts<T extends object>(
   db: Db,
   stalledBefore: number,
   stuck: Date | null,
-  scopedIds: string[] | null
+  ids: string[]
 ) {
+  if (ids.length > CONVERSATION_FACTS_PAGE) {
+    throw new RangeError(
+      `readConversationFacts reads at most ${CONVERSATION_FACTS_PAGE} conversations`
+    );
+  }
   return db.all<T>(
-    conversationFactsSql(stalledBefore, stuck, scopedIds, runDue(db, scopedIds))
+    conversationFactsSql(stalledBefore, stuck, ids, runDue(db, ids))
   );
 }
