@@ -41,7 +41,7 @@ describe("retired request vocabulary", () => {
     ).toStrictEqual([]);
   });
 
-  it("keeps the remaining references confined to the two tests awaiting conversion", () => {
+  it("rejects every retired request name in active sources, tests and agent instructions", () => {
     const paths = repoFiles(
       LIFE_CODE_DIR,
       [
@@ -55,16 +55,8 @@ describe("retired request vocabulary", () => {
       [".md", ".swift", ".kt", ".ts", ".js"]
     );
     expect(paths).toContain("docs/glossary.md");
-    const remaining = new Map<string, number>();
-    for (const path of paths) {
-      const hits = retiredUses(path, readCode(path));
-      if (hits.length > 0) {
-        remaining.set(path, hits.length);
-      }
-    }
-    expect(Object.fromEntries(remaining)).toStrictEqual({
-      "apps/ios/Kit/Tests/LifeConnectorTests/DecisionNotificationPairingTests.swift": 1,
-      "apps/server/src/memory/decisions/answer-decision.test.ts": 44,
-    });
+    expect(
+      paths.flatMap((path) => retiredUses(path, readCode(path)))
+    ).toStrictEqual([]);
   });
 });
