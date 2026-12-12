@@ -40,9 +40,11 @@ test("every records/ file is named in docs/SCHEMA.md", (): void => {
 const CORE_USED_BY_VOICE = [
   "cached",
   "clock",
+  "developer-reporting",
   "distance",
   "embedder",
   "file-access",
+  "files",
   "fusion",
   "hash",
   "log-line",

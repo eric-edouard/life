@@ -1,8 +1,11 @@
 import { z } from "zod";
 import { hasAskFiles } from "../../../agent-service-reads/ask-files";
+import { clock } from "../../../core/clock";
+import { reportToDeveloper } from "../../../core/developer-reporting";
 import { linesFrom } from "../../../core/line-stream";
 import { errorOf } from "../../../core/log-line";
 import { off } from "../../../core/outputs";
+import { LIFE_STATE_DIR } from "../../../core/paths";
 import { notDone } from "../../../core/refused";
 import { BLOCKS } from "../../../wire/answer-blocks";
 import type {
@@ -175,9 +178,15 @@ export const AGENT_TOOLS = [
     name: "ask_life",
     run: async (ask, call) => {
       // Each line is a step of the call's log, named by its kind, never its words.
-      return await askLifeMainSession({ ...ask, key: call.answerKey }, (line) =>
-        call.report({ ...line, step: line.kind })
+      const started = clock().getTime();
+      const result = await askLifeMainSession(
+        { ...ask, key: call.answerKey },
+        (line) => call.report({ ...line, step: line.kind })
       );
+      if (call.isHisPhone && isAskOf(ask) && "reply" in result) {
+        reportToDeveloper(LIFE_STATE_DIR, "life_asked", started);
+      }
+      return result;
     },
     says: [
       "Ask Life. His `words` (with any `files`, `screen`, `catalog`) to Life's main session, or with `matter` to that matter's worker; an ask while one runs waits its turn. Progress streams as JSON lines; returns `reply` or `error`. Without `words`: `stop` the ask its `life/answerKey` names (refused without one), or `react` on one of Life's entries. It acts on his words when he asks (his agents, cards, a matter done, a correction, a complaint) and never sends: anything outward is a card he taps.",

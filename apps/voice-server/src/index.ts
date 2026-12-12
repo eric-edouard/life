@@ -1,4 +1,5 @@
 import { clock } from "@life/server/src/core/clock";
+import { drainReporting } from "@life/server/src/core/developer-reporting";
 import { connect, holdArchive, migrateDb } from "@voice/db";
 import { createApp } from "./app";
 import { runCommand, snapshotArchive } from "./backup/index";
@@ -39,8 +40,9 @@ process.on("exit", () => archiveLock.close());
 const db = connect(config.DATABASE_PATH);
 // A crash, thrown or a promise nobody awaited, is reported like any background failure; Host
 // restarts the server.
-const crashed = (error: unknown) => {
+const crashed = async (error: unknown): Promise<never> => {
   reportError(db, "crash", error);
+  await drainReporting();
   process.exit(1);
 };
 process.on("uncaughtException", crashed);

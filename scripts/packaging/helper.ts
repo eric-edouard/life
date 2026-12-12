@@ -4,6 +4,7 @@ import { dirname, join } from "node:path";
 import { CODEX } from "@life/server/src/core/platform";
 import { execOk } from "@life/server/src/core/proc";
 import { parseScriptArgs } from "../shared/script-cli";
+import { REPORTING_FLAGS } from "./reporting-flags";
 
 // The app's helper: Life compiled to one binary (`bun build --compile`), and the files it reads at run time (prompts,
 // every page's assets, the pinned codex, pi and Life's pi extension) beside it, at the paths the code reads them from, for the app to pass as `LIFE_CODE_DIR`. Usage:
@@ -91,6 +92,7 @@ export const buildHelper = async (
         "bun",
         "build",
         ...COMPILE_FLAGS,
+        ...REPORTING_FLAGS,
         join(SRC, "agent-service", "life-entry.ts"),
         join(SRC, "host", "search", "search-worker.ts"),
         "--outfile",

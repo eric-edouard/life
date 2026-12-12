@@ -19,6 +19,7 @@ import {
 import { buildServer } from "../../apps/voice-server/scripts/build-server";
 import { parseScriptArgs } from "../shared/script-cli";
 import { buildResources, COMPILE_FLAGS } from "./helper";
+import { REPORTING_FLAGS } from "./reporting-flags";
 
 // The Windows package, built from the Mac or Linux (packaging bundle W): `life.exe` (the supervisor, the helper commands
 // and the agent service in one Bun binary), the resources it reads beside it, its tools (`tools\bin`, MinGit's `tools\git\cmd`) and
@@ -127,6 +128,7 @@ async function build(version: string) {
       "bun",
       "build",
       ...COMPILE_FLAGS,
+      ...REPORTING_FLAGS,
       join(ROOT, "apps", "server", "src", "agent-service", "life-entry.ts"),
       join(ROOT, "apps", "server", "src", "host", "search", "search-worker.ts"),
       "--outfile",

@@ -20,6 +20,12 @@ import {
   OWNER_DATA_DIR,
   PROJECT_WORK_FOLDERS,
 } from "../../core/paths";
+import {
+  readSettings,
+  SETTINGS,
+  setSettings,
+  writeSettings,
+} from "../../core/settings";
 import { designCatalogAt } from "../design/design-catalog-store";
 import { isSetUp } from "../setup/init";
 import { linesIn, rowsIn, stage } from "./export";
@@ -664,3 +670,23 @@ exit 0
   expect(calls[3]).toBe("tag --add complete rehearse1234");
   rmSync(root, { force: true, recursive: true });
 }, 60_000);
+
+describe("developer reporting", (): void => {
+  it("a restore cannot reinstate reporting or reuse install IDs", async (): Promise<void> => {
+    const previous = readSettings();
+    setSettings({
+      reporting: {
+        analytics: [crypto.randomUUID(), 0],
+        diagnostics: [crypto.randomUUID(), 0],
+      },
+    });
+    const dir = await exported();
+    expect(readSettings().reporting).toBeDefined();
+    writeSettings(SETTINGS, previous);
+    const to = install();
+    await restore(dir, to);
+    expect(
+      readSettings(join(to.state, "settings.json")).reporting
+    ).toBeUndefined();
+  });
+});

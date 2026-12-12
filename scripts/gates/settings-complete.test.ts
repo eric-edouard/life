@@ -60,6 +60,8 @@ const NOT_SETTING_ENV: Record<string, string> = {
 
 /** Settings that change a host named in SECURITY.md "What leaves the Mac", or a path Life runs: each must be `leaves`. */
 const MUST_LEAVE = [
+  "reporting.analytics",
+  "reporting.diagnostics",
   "appointmentsCalendar",
   "backfillEngine",
   "connector.origin",

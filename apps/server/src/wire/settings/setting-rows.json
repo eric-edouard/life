@@ -1,5 +1,37 @@
 [
   {
+    "key": "reporting.diagnostics",
+    "label": "Share error reports",
+    "caption": "Send error categories to PostHog EU",
+    "section": "general",
+    "rules": ["leaves"],
+    "kept": {
+      "consent": true
+    },
+    "info": {
+      "title": "Share error reports",
+      "what": "Life sends the kind of crash or error to its developer. Messages, recordings, error text and call stacks stay private.",
+      "effect": "PostHog sees your connection address and a random ID for this switch. Turn it off to stop future reports and forget the ID.",
+      "default": "Off. You can turn this on independently."
+    }
+  },
+  {
+    "key": "reporting.analytics",
+    "label": "Share feature usage",
+    "caption": "Send feature counts to PostHog EU",
+    "section": "general",
+    "rules": ["leaves"],
+    "kept": {
+      "consent": true
+    },
+    "info": {
+      "title": "Share feature usage",
+      "what": "Life tells its developer when you ask Life a question or search messages. Your words and results stay private.",
+      "effect": "PostHog sees your connection address and a random ID for this switch. Turn it off to stop future reports and forget the ID.",
+      "default": "Off. You can turn this on independently."
+    }
+  },
+  {
     "key": "preferences.askWithinDays",
     "label": "Ask ahead",
     "caption": "Days before a step is due",
