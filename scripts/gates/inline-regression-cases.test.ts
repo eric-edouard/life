@@ -1,8 +1,9 @@
-import { expect, test } from "bun:test";
+import { describe, expect, it, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { Glob } from "bun";
 import { LIFE_CODE_DIR } from "../../apps/server/src/core/paths";
+import { hasSwiftCaseMarker } from "./swift-case-marker";
 
 interface InlineCaseLedger {
   active: string[];
@@ -37,4 +38,36 @@ test("inline-regression-cases: every active inline case id stays named in a test
     .map(([id]) => id);
   expect(missing).toEqual([]);
   expect(badRetired).toEqual([]);
+});
+
+describe("renamed Swift tests", () => {
+  it("only exact IDs in the test comment count across attribute and comment variants", () => {
+    const id = "sample-case";
+    const markers = [
+      "/// Regression case: sample-case",
+      "// Regression case sample-case",
+      "/// Regression case `sample-case`: explanation",
+      "/// Regression case sample-case:",
+    ];
+    const attributes = [
+      "@Test",
+      "@MainActor @Test",
+      '@Test("ok")',
+      "@MainActor\n@Test",
+    ];
+    for (const marker of markers) {
+      for (const attribute of attributes) {
+        const source = `${marker}\n/// Details\n${attribute} func example() {}`;
+        expect(hasSwiftCaseMarker(source, id)).toBe(true);
+        expect(hasSwiftCaseMarker(source, "sample")).toBe(false);
+      }
+    }
+    expect(hasSwiftCaseMarker("@Test func example() {}", id)).toBe(false);
+    expect(
+      hasSwiftCaseMarker(
+        "// Regression case sample-case\nfunc helper() {}\n@Test func example() {}",
+        id
+      )
+    ).toBe(false);
+  });
 });

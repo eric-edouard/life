@@ -7,6 +7,7 @@ import { dirname, join } from "node:path";
 import { readJson } from "@life/server/src/core/files";
 import { OWNER_DATA_DIR } from "@life/server/src/core/paths";
 import { z } from "zod";
+import { hasSwiftCaseMarker } from "./swift-case-marker";
 
 // Synthetic voice cases are code-owned, so CI protects them even without the owner's data repo.
 const voiceCases = z
@@ -79,32 +80,16 @@ const SERVER_TESTS = () => {
   return serverTests;
 };
 
-const hasSwiftCaseMarker = (name: string, id: string): boolean => {
-  const lines = textOf(name)?.split("\n") ?? [];
-  let marked = false;
-  for (const line of lines) {
-    const value = line.trimStart();
-    if (marked && value.startsWith("@Test ")) {
-      return true;
-    }
-    marked =
-      value.startsWith("///") &&
-      (marked ||
-        value.includes(`Regression case ${id}:`) ||
-        value.includes(`Regression case \`${id}\``));
-  }
-  return false;
-};
-
 /** A renamed Swift test must still identify its regression in the same test target. */
 const hasMovedSwiftCase = (check: string, id: string): boolean => {
-  if (!(check.endsWith(".swift") && existsSync(dirname(check)))) {
+  const dir = dirname(check);
+  if (!(check.endsWith(".swift") && existsSync(dir))) {
     return false;
   }
-  const tests = new Bun.Glob(join(dirname(check), "*Tests.swift")).scanSync(
-    "/"
+  const tests = new Bun.Glob("*Tests.swift").scanSync({ cwd: dir });
+  return [...tests].some((name) =>
+    hasSwiftCaseMarker(textOf(join(dir, name)) ?? "", id)
   );
-  return [...tests].some((name) => hasSwiftCaseMarker(name, id));
 };
 
 const problems = (await readdir(CASES))
