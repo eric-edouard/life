@@ -8,7 +8,7 @@ import { KEEP_AT } from "../../records/unit";
 import { action } from "../../test-data/record-fixtures";
 import { importanceOf } from "../episodes/episode-reply";
 import { LEDGER } from "../store/memory-paths";
-import { readAgent, readNewestAgent } from "./agent-source";
+import { newestAgent, readAgent } from "./agent-source";
 import { messageUnits } from "./build-units";
 import { chatLines } from "./unit-words";
 
@@ -69,7 +69,7 @@ test("a task Orbit closed done is one event: its outcome with his ask's words, O
       via: "todo_list",
     },
   ]);
-  expect(readNewestAgent().at).toBe("2026-10-20T14:55:00.000Z");
+  expect(newestAgent().at).toBe("2026-10-20T14:55:00.000Z");
   const events = readAgent(new Date("2026-10-14T00:00:00.000Z"));
   expect(events.map((e) => [e.id, e.at, e.sender, e.fromMe])).toEqual([
     [
