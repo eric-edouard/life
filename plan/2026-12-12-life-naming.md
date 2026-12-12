@@ -2,7 +2,7 @@
 
 Created: 2026-12-12
 Updated: 2026-12-12
-Branch: t3/check-merged-renaming-work
+Branch: t3/life-naming-zero
 Thread: 1b6802e9-32a7-40cb-87e8-b74a8d06103a
 Worktree: t3-87834391-50324dc1313638d5
 PRs: None
@@ -15,7 +15,7 @@ A first-time reader should be able to tell who is asking, what will change, who 
 
 ## Current state
 
-Owner approved end-to-end delivery. Plan review returned reshape. D16–D19 resolve the findings. Next land foundation. Main bfcfede98 added OpenSpec journeys to include in active documentation checks. The coordinating thread owns each dependency through verification and records the next action here.
+The foundation landed in 3b2628153 and f795d356e. The second change cleared the remaining 12 matching lines of obsolete matter terminology and set the existing gate to zero. PR 1 clears the 45 test lines and removes both temporary counts. D20 supersedes the staged compatibility strategy.
 
 Baseline [5c23216c3](https://github.com/eric-edouard/life/tree/5c23216c3f744597557e23f3d6200cd4ee86bb54). The inventory covered 4,200 paths, 4,099 text files, 57 current prompt documents, 636 glossary rows and 72 static tool definitions. The tool and glossary lists overlap. Automated string and declaration matches locate possible callers. They do not establish meaning or runtime behavior. An old spelling in historical evidence is often correct.
 
@@ -49,27 +49,28 @@ Owner approved these recommendations together on 2026-12-12. They preserve the c
 - **D08 · Messaging.** Name a reversible local hide explicitly. Keep network unsend and local hiding distinct. Explain read receipts where enabled, including merged chats. Preserve every tap and setting.
 - **D09 · Instructions.** State when a mode closes matching open matters. Preserve the current effect of stopping work, suppressing a topic and limiting interruptions. Pausing instead of closing would be a separate product change.
 - **D10 · Voice and memory.** Keep Voice for the subsystem. Use recordings, dictation, speaker identity, voice message or writing style for the specific activity. Retain matter, episode, observation, assignment, session, runtime and agent. Allow ordinary English verbs like ask and check.
-- **D11 · Compatibility.** Use the new vocabulary for active contracts and the old spelling only at verified compatibility boundaries. Preserve every live reader, stored identity and permission. Name exceptions and their retirement evidence. Avoid a permanent second vocabulary.
+- **D11 · Contracts.** Use the new names across all active surfaces. Preserve identity, permissions and pending actions. See D20 for upgrades.
 
-- **D12 · 2026-12-12 · Owner.** Ship all sections in the fewest cohesive PRs, isolating mechanical changes. Use routed Gemini Neon plan review and Claude Overflow Opus 5.5 PR reviews. Naming-only prompt version changes and required rechecks approved. No stored migrations.
-- **D13 · 2026-12-12 · Agent.** Keep old tool spellings callable on their original surfaces. Advertise only the canonical names on current discovery. Bind aliases to the same authorization, schema, versioning, replay and execution functions, including the registered agent server. Use read-only capability discovery before selecting a name for older servers. Never retry a write under an alternative name. Test old and new discovery, unknown tools, roles, phone proof, resumed sessions, cached lists and interrupted sends. Version the exact prompt matches with their callers, catalog, hashes and evidence. Ordinary decisions and payment cards stay untouched.
+- **D12 · 2026-12-12 · Owner.** Ship all sections in the fewest cohesive PRs, isolating mechanical changes. Use routed Gemini Neon plan review and Claude Overflow Opus 5.5 PR reviews. Naming-only prompt version changes and required rechecks approved. See D20 for migration scope.
+- **D13 · Superseded by D20.** The initial proposal kept aliases and selected names by server capability. That implementation was stopped before publication.
 - **D14 · 2026-12-12 · Owner.** Execute from a precise specification using deterministic scripts. Reserve model work for ambiguous contexts, design boundaries and review. Verify each batch and every final mapping again on merged main. Completion requires zero unexplained retired uses.
-- **D15 · 2026-12-12 · Agent.** Reconcile the retirement requirement with D11 by measuring active vocabulary and compatibility separately. Show every remaining old spelling with evidence. Any surviving old contract is explicitly outstanding for literal removal. Preserve history and installed clients. No deletion or migration is authorized.
+- **D15 · Evidence.** Report every retired spelling, including immutable history and negative fixtures, separately from active uses. Require zero active uses. A count alone cannot identify a substitution.
 
 ### Plan review corrections · 2026-12-12 · Agent
 
-- **D16 · Guard coverage.** Match both generations of connector writes including shortened names. Only the two exact fully qualified registered-agent operations for forwarding an owner ask and handing coding work to T3 may pass the generic send-name check. Test helper denial, foreign servers, nested prefixes, truncation and genuine sends. Keep all other guards.
-- **D17 · Dispatch.** PR 1 accepts both spellings before changing discovery. Translate only known tools/call names and the matching mcp-name header at the connector, reads and registered-agent transport boundaries. Reject conflicting headers, preserve auth, body limits and cancellation, and resolve both spellings for help pages. One registration and handler per operation. Retain old discovery until the prompt switch. Pin the 35 pairs in tests. Test tool prose, write documentation, plugin hooks, role lists and wire fixtures against the actually available names in each phase. No broad gate exception. Track exact aliases and removal proof here and in the naming check.
-- **D18 · Client selection.** Per-pairing read-only tools/list discovery on normal foreground connection, in memory only, reset on reconnect, credential or pairing change. Default to known legacy names if evidence is missing, partial, stale or unavailable. No extra call in notification or send paths. Pin one spelling for each call, including token refresh. No write retry under a second name. Keep spending keys and network_reach storage unchanged. Use new cost names internally. Only add optional readiness detail when current integration evidence is available. Never infer ready from ok alone.
+- **D16 · Guard coverage.** Guard all canonical connector writes, including shortened names. Only the two exact fully qualified internal handoffs may pass the generic send-name check. Test helper denial, foreign servers, nested prefixes, truncation and genuine sends.
+- **D17 · Dispatch.** Switch each registration together with every client, help page, plugin hook, permission check, fixture and prompt. Prove the 35 old names are absent from discovery and refused on calls. Preserve transport validation and test each role.
+- **D18 · Client selection.** Upgrade the Mac and paired apps together. Use one tool name for every invocation, including token refresh. Never retry under an alternative name. Report readiness only from current evidence.
 - **D19 · Receipt order.** Twelve current live receipts already depend on the eleven inputs in scripts/evals/prompt-versions.ts. Keep those inputs stable until a single coordinated switch after PR 8. Isolate mechanical changes outside the digest first. At the switch move the remaining source files and imports, update digest paths without weakening validation, activate canonical discovery and synchronized glossary, prompts, generated docs, plugin, fixtures and tool gates together. Run all required existing and changed live cases on the final input digest, once per required case. Re-run affected evidence if inputs subsequently change. Do not replace live receipts with frozen entries.
+- **D20 · 2026-12-12 · Owner.** Life has one user and is still in development. Prefer one coordinated upgrade. Remove alternate tool names and client negotiation from scope. A full data migration is acceptable when needed. Inventory stored fields and queued work, prove the conversion on a copy, and run only the approved list under the app lock. Preserve the archive and history. Require zero active retired uses, including tests.
 
 ## Rename and verification workflow
 
 1. **Compile the approved mappings.** Use tables A–E as input. Give each change one ID and record the original meaning, target, layer, recognized spellings, allowed contexts, ownership and proof. Fail on duplicate targets in one namespace, missing rows, conflicting mappings, accidental chains or a missing definition. Qualify by location and meaning where terms overlap. Keep source, tool and UI targets distinct. Track split and merged concepts explicitly.
 2. **Inventory a clean revision.** Record the commit, file set and input hashes. Find path segments, imports, identifiers, string keys, tool registrations, client calls, help text, templates, active prompts, fixture expectations, settings, packaging and generated references. Include case, separators, plurals, compound identifiers and references assembled at runtime. Report unscanned inputs and classify binary or generated assets by their producing source. Do not send whole files to a model for routine substitutions.
 3. **Dry run.** Assign each hit exactly one disposition. Rewrite, regenerate, preserve a proven unrelated meaning, preserve an exact legacy boundary, or investigate. Show totals by rule and path, unexpected contexts, collisions and the proposed diff. For example, finish as an assignment tool is distinct from the English verb and the end of a local animation. Never replace it globally. Investigate unknowns before applying that rule.
-4. **Apply from the same revision.** Use symbol-aware renames for code, exact context matches for tool strings and structured edits for manifests. Reject changed inputs and existing destinations. Change references simultaneously to prevent cascading substitutions. Use native generators for derived outputs. Keep mechanical patches separate from handwritten compatibility work. Re-running the same operation must produce an empty diff.
-5. **Verify independently.** Scan the complete resulting tracked tree and filenames with a separate search independent of the edit list. Check both missing old names and expected new targets at definitions and every applicable caller. Compare old and new tool inventories by role, schemas, permissions, operations and effects. Inspect rendered prompts, discovery, app copy and actual replies. Exercise synthetic older client and record fixtures. Include negative tests that plant an old identifier, path, tool name and prompt reference, a missing target, and a legitimate unrelated word.
+4. **Apply from the same revision.** Use symbol-aware renames for code, exact context matches for tool strings and structured edits for manifests. Reject changed inputs and existing destinations. Change references simultaneously to prevent cascading substitutions. Use native generators for derived outputs. Keep mechanical patches separate from handwritten changes. Re-running the same operation must produce an empty diff.
+5. **Verify independently.** Scan the complete resulting tracked tree and filenames with a separate search independent of the edit list. Check both missing old names and expected new targets at definitions and every applicable caller. Compare old and new tool inventories by role, schemas, permissions, operations and effects. Inspect rendered prompts, discovery, app copy and actual replies. Exercise synthetic upgrades and pending records. Include negative tests that plant an old identifier, path, tool name and prompt reference, a missing target, and a legitimate unrelated word.
 6. **Fix and repeat.** Fail on any unknown hit, duplicate, broken reference, stale exception, missing target or changed effect. Fix the mapping or source of generation, repeat the affected checks, then repeat the full vocabulary scan. Before each merge require zero unexplained uses in the completed scope and no regressions elsewhere. Final acceptance requires a fresh scan of the merged main commit across the entire scope.
 7. **Publish the evidence in the plan.** Record revision, per-rule before and after counts, exact remaining paths, verification commands, runtime checks and results. Separate current usage, unrelated ordinary meanings, immutable history, guard fixtures and required compatibility. Every compatibility entry needs an exact location, reason, consumer, owning module, removal condition and test. No directory-wide suppression, hidden baseline, obfuscation or acceptance based on lower counts alone. Keep a regression check on future changes. Report incomplete if any active old meaning survives.
 
@@ -79,161 +80,159 @@ The first group is explicitly approved. The second applies the original plan. Th
 
 ### Approved tool changes (15)
 
-| Current | Target | Effect or boundary | Definition |
-|---|---|---|---|
-| `ask_main_session` | `ask_life` | Distinguish the owner's conversation from agent dispatch. | [agent-tools.ts L166](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/apps/server/src/host/http/tools/agent-tools.ts#L166) |
-| `finish` | `finish_assignment` | Ends work permanently and withdraws its open request. | [work-tools.ts L92](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/apps/server/src/desk/door/work-tools.ts#L92) |
-| `open_matter` | `create_matter` | Creates durable work without starting an agent. | [work-tools.ts L145](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/apps/server/src/desk/door/work-tools.ts#L145) |
-| `read_chat_page` | `read_messaging_chat_page` | Optional watch renews the open-chat lease. | [messaging-tools.ts L221](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/apps/server/src/host/http/tools/messaging-tools.ts#L221) |
-| `read_chats` | `read_chat_history` | Historical messages including deletions. Keep distinct from the Messaging screen. | [memory-read-tools.ts L182](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/apps/server/src/host/http/tools/memory-read-tools.ts#L182) |
-| `read_handed_conversation` | `read_assignment_origin_conversation` | Bounded conversation around the originating entry. | [work-tools.ts L157](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/apps/server/src/desk/door/work-tools.ts#L157) |
-| `read_inbox` | `read_pending_owner_requests` | The requests awaiting the owner, with existing ordering, pagination and badge counts. | [decision-tools.ts L90](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/apps/server/src/host/http/tools/decision-tools.ts#L90) |
-| `read_packet` | `read_agent_turn_context` | Includes matter, instructions, notes, wait, events and open requests. | [work-tools.ts L166](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/apps/server/src/desk/door/work-tools.ts#L166) |
-| `read_thread` | `read_life_conversation` | The owner’s conversation with Life, including requests and answers. | [decision-tools.ts L132](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/apps/server/src/host/http/tools/decision-tools.ts#L132) |
-| `read_told_ask` | `read_forwarded_owner_ask` | Original words, time and screen references. | [work-tools.ts L191](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/apps/server/src/desk/door/work-tools.ts#L191) |
-| `record_instruction` | `apply_owner_instruction` | Records and applies a scoped instruction. Can close matters or trigger a retrospective read. | [instruction-tools.ts L53](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/apps/server/src/host/http/tools/instruction-tools.ts#L53) |
-| `set_wait` | `set_assignment_wake_conditions` | A time or matching event can resume work. | [work-tools.ts L65](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/apps/server/src/desk/door/work-tools.ts#L65) |
-| `tell_agent` | `forward_owner_ask_to_agent` | Verbatim words, including a question. Preserve routing and deduplication. | [main-session-tools.ts L39](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/apps/server/src/desk/door/main-session-tools.ts#L39) |
-| `tell_life` | `save_owner_words_to_memory` | Saves verbatim for later processing, without starting work. | [instruction-tools.ts L85](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/apps/server/src/host/http/tools/instruction-tools.ts#L85) |
-| `write_notes` | `replace_matter_work_notes` | Replaces the notes, including what the agent will see on its next run. | [work-tools.ts L104](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/apps/server/src/desk/door/work-tools.ts#L104) |
+| Current                    | Target                                | Effect or boundary                                                                           | Definition                                                                                                                                                                |
+| -------------------------- | ------------------------------------- | -------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `ask_main_session`         | `ask_life`                            | Distinguish the owner's conversation from agent dispatch.                                    | [agent-tools.ts L166](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/apps/server/src/host/http/tools/agent-tools.ts#L166)             |
+| `finish`                   | `finish_assignment`                   | Ends work permanently and withdraws its open request.                                        | [work-tools.ts L92](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/apps/server/src/desk/door/work-tools.ts#L92)                       |
+| `open_matter`              | `create_matter`                       | Creates durable work without starting an agent.                                              | [work-tools.ts L145](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/apps/server/src/desk/door/work-tools.ts#L145)                     |
+| `read_chat_page`           | `read_messaging_chat_page`            | Optional watch renews the open-chat lease.                                                   | [messaging-tools.ts L221](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/apps/server/src/host/http/tools/messaging-tools.ts#L221)     |
+| `read_chats`               | `read_chat_history`                   | Historical messages including deletions. Keep distinct from the Messaging screen.            | [memory-read-tools.ts L182](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/apps/server/src/host/http/tools/memory-read-tools.ts#L182) |
+| `read_handed_conversation` | `read_assignment_origin_conversation` | Bounded conversation around the originating entry.                                           | [work-tools.ts L157](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/apps/server/src/desk/door/work-tools.ts#L157)                     |
+| `read_inbox`               | `read_pending_owner_requests`         | The requests awaiting the owner, with existing ordering, pagination and badge counts.        | [decision-tools.ts L90](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/apps/server/src/host/http/tools/decision-tools.ts#L90)         |
+| `read_packet`              | `read_agent_turn_context`             | Includes matter, instructions, notes, wait, events and open requests.                        | [work-tools.ts L166](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/apps/server/src/desk/door/work-tools.ts#L166)                     |
+| `read_thread`              | `read_life_conversation`              | The owner’s conversation with Life, including requests and answers.                          | [decision-tools.ts L132](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/apps/server/src/host/http/tools/decision-tools.ts#L132)       |
+| `read_told_ask`            | `read_forwarded_owner_ask`            | Original words, time and screen references.                                                  | [work-tools.ts L191](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/apps/server/src/desk/door/work-tools.ts#L191)                     |
+| `record_instruction`       | `apply_owner_instruction`             | Records and applies a scoped instruction. Can close matters or trigger a retrospective read. | [instruction-tools.ts L53](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/apps/server/src/host/http/tools/instruction-tools.ts#L53)   |
+| `set_wait`                 | `set_assignment_wake_conditions`      | A time or matching event can resume work.                                                    | [work-tools.ts L65](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/apps/server/src/desk/door/work-tools.ts#L65)                       |
+| `tell_agent`               | `forward_owner_ask_to_agent`          | Verbatim words, including a question. Preserve routing and deduplication.                    | [main-session-tools.ts L39](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/apps/server/src/desk/door/main-session-tools.ts#L39)       |
+| `tell_life`                | `save_owner_words_to_memory`          | Saves verbatim for later processing, without starting work.                                  | [instruction-tools.ts L85](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/apps/server/src/host/http/tools/instruction-tools.ts#L85)   |
+| `write_notes`              | `replace_matter_work_notes`           | Replaces the notes, including what the agent will see on its next run.                       | [work-tools.ts L104](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/apps/server/src/desk/door/work-tools.ts#L104)                     |
 
 ### Original request vocabulary (5)
 
-| Current | Target | Effect or boundary | Definition |
-|---|---|---|---|
-| `answer_decision` | `answer_request_for_owner` | Preserve edits, revisions, ratings, undo and replay protection. An answer alone does not prove execution. | [decision-tools.ts L175](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/apps/server/src/host/http/tools/decision-tools.ts#L175) |
-| `answer_question` | `answer_assignment_question` | Reply within that assignment. | [work-tools.ts L130](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/apps/server/src/desk/door/work-tools.ts#L130) |
-| `read_decision` | `read_contested_request` | Only the competing draft or held request. | [work-tools.ts L175](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/apps/server/src/desk/door/work-tools.ts#L175) |
-| `read_question` | `read_assignment_question` | A question from the main session to an agent. | [work-tools.ts L119](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/apps/server/src/desk/door/work-tools.ts#L119) |
-| `request_decision` | `submit_request_for_owner` | Also handles previews, typed drafts, keeping and withdrawing. Preserve every operation and caller restriction. See D06. | [decision-tools.ts L55](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/apps/server/src/host/http/tools/decision-tools.ts#L55) |
+| Current            | Target                       | Effect or boundary                                                                                                      | Definition                                                                                                                                                          |
+| ------------------ | ---------------------------- | ----------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `answer_decision`  | `answer_request_for_owner`   | Preserve edits, revisions, ratings, undo and replay protection. An answer alone does not prove execution.               | [decision-tools.ts L175](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/apps/server/src/host/http/tools/decision-tools.ts#L175) |
+| `answer_question`  | `answer_assignment_question` | Reply within that assignment.                                                                                           | [work-tools.ts L130](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/apps/server/src/desk/door/work-tools.ts#L130)               |
+| `read_decision`    | `read_contested_request`     | Only the competing draft or held request.                                                                               | [work-tools.ts L175](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/apps/server/src/desk/door/work-tools.ts#L175)               |
+| `read_question`    | `read_assignment_question`   | A question from the main session to an agent.                                                                           | [work-tools.ts L119](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/apps/server/src/desk/door/work-tools.ts#L119)               |
+| `request_decision` | `submit_request_for_owner`   | Also handles previews, typed drafts, keeping and withdrawing. Preserve every operation and caller restriction. See D06. | [decision-tools.ts L55](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/apps/server/src/host/http/tools/decision-tools.ts#L55)   |
 
 ### Additional proposed tool changes (15)
 
-| Current | Target | Effect or boundary | Definition |
-|---|---|---|---|
-| `change_appointment` | `remove_or_restore_life_appointment` | Limited to Life-created calendar entries. | [appointment-tools.ts L31](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/apps/server/src/host/http/tools/appointment-tools.ts#L31) |
-| `change_chat_marks` | `change_local_chat_state` | Local pins, mute, archive, unread and hidden messages. Include hidden state in description. See D08. | [messaging-tools.ts L132](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/apps/server/src/host/http/tools/messaging-tools.ts#L132) |
-| `code_in_t3` | `send_coding_brief_to_t3` | Starts or continues the assignment's coding thread. | [outside-work-tools.ts L28](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/apps/server/src/desk/door/outside-work-tools.ts#L28) |
-| `complain` | `report_life_problem` | Routes the owner's report for investigation. | [main-session-tools.ts L68](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/apps/server/src/desk/door/main-session-tools.ts#L68) |
-| `follow_life_work` | `notify_when_life_change_is_live` | Registers the requested follow-up. | [main-session-tools.ts L117](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/apps/server/src/desk/door/main-session-tools.ts#L117) |
-| `hand_life_work` | `delegate_life_change_to_t3` | Starts Life development work on the owner's words. | [main-session-tools.ts L91](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/apps/server/src/desk/door/main-session-tools.ts#L91) |
-| `open_mac_step` | `open_mac_setup_step` | Opens setup or a permission pane. Does not grant permission. | [setting-tools.ts L134](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/apps/server/src/host/http/tools/setting-tools.ts#L134) |
-| `read_appointments` | `read_life_calendar_appointment` | One Life-created appointment by id or push. | [appointment-tools.ts L52](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/apps/server/src/host/http/tools/appointment-tools.ts#L52) |
-| `read_area_page` | `read_area_page_by_area_or_project` | A project lookup returns its project line and area. Keep area in the description. | [memory-read-tools.ts L166](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/apps/server/src/host/http/tools/memory-read-tools.ts#L166) |
-| `read_new_events` | `read_events_since_cursor` | Cursor-based event stream, separate from calendar appointments. | [event-tools.ts L38](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/apps/server/src/host/http/tools/event-tools.ts#L38) |
-| `read_person_pictures` | `read_people_and_organization_pictures` | Covers both kinds of party. | [memory-read-tools.ts L220](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/apps/server/src/host/http/tools/memory-read-tools.ts#L220) |
-| `read_resource_samples` | `read_system_resource_samples` | Distinguish from speaker samples. | [life-status-tools.ts L105](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/apps/server/src/host/http/tools/life-status-tools.ts#L105) |
-| `read_spending` | `read_model_spending` | Distinct from personal payments. | [money-tools.ts L32](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/apps/server/src/host/http/tools/money-tools.ts#L32) |
-| `read_voice_note_words` | `read_voice_note_transcript` | Audio attached to a chat message. | [messaging-tools.ts L342](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/apps/server/src/host/http/tools/messaging-tools.ts#L342) |
-| `translate_text` | `adapt_message_to_chat_language` | Uses the conversation and writing style, beyond a literal translation. | [messaging-tools.ts L329](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/apps/server/src/host/http/tools/messaging-tools.ts#L329) |
+| Current                 | Target                                  | Effect or boundary                                                                                   | Definition                                                                                                                                                                |
+| ----------------------- | --------------------------------------- | ---------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `change_appointment`    | `remove_or_restore_life_appointment`    | Limited to Life-created calendar entries.                                                            | [appointment-tools.ts L31](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/apps/server/src/host/http/tools/appointment-tools.ts#L31)   |
+| `change_chat_marks`     | `change_local_chat_state`               | Local pins, mute, archive, unread and hidden messages. Include hidden state in description. See D08. | [messaging-tools.ts L132](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/apps/server/src/host/http/tools/messaging-tools.ts#L132)     |
+| `code_in_t3`            | `send_coding_brief_to_t3`               | Starts or continues the assignment's coding thread.                                                  | [outside-work-tools.ts L28](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/apps/server/src/desk/door/outside-work-tools.ts#L28)       |
+| `complain`              | `report_life_problem`                   | Routes the owner's report for investigation.                                                         | [main-session-tools.ts L68](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/apps/server/src/desk/door/main-session-tools.ts#L68)       |
+| `follow_life_work`      | `notify_when_life_change_is_live`       | Registers the requested follow-up.                                                                   | [main-session-tools.ts L117](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/apps/server/src/desk/door/main-session-tools.ts#L117)     |
+| `hand_life_work`        | `delegate_life_change_to_t3`            | Starts Life development work on the owner's words.                                                   | [main-session-tools.ts L91](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/apps/server/src/desk/door/main-session-tools.ts#L91)       |
+| `open_mac_step`         | `open_mac_setup_step`                   | Opens setup or a permission pane. Does not grant permission.                                         | [setting-tools.ts L134](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/apps/server/src/host/http/tools/setting-tools.ts#L134)         |
+| `read_appointments`     | `read_life_calendar_appointment`        | One Life-created appointment by id or push.                                                          | [appointment-tools.ts L52](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/apps/server/src/host/http/tools/appointment-tools.ts#L52)   |
+| `read_area_page`        | `read_area_page_by_area_or_project`     | A project lookup returns its project line and area. Keep area in the description.                    | [memory-read-tools.ts L166](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/apps/server/src/host/http/tools/memory-read-tools.ts#L166) |
+| `read_new_events`       | `read_events_since_cursor`              | Cursor-based event stream, separate from calendar appointments.                                      | [event-tools.ts L38](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/apps/server/src/host/http/tools/event-tools.ts#L38)               |
+| `read_person_pictures`  | `read_people_and_organization_pictures` | Covers both kinds of party.                                                                          | [memory-read-tools.ts L220](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/apps/server/src/host/http/tools/memory-read-tools.ts#L220) |
+| `read_resource_samples` | `read_system_resource_samples`          | Distinguish from speaker samples.                                                                    | [life-status-tools.ts L105](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/apps/server/src/host/http/tools/life-status-tools.ts#L105) |
+| `read_spending`         | `read_model_spending`                   | Distinct from personal payments.                                                                     | [money-tools.ts L32](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/apps/server/src/host/http/tools/money-tools.ts#L32)               |
+| `read_voice_note_words` | `read_voice_note_transcript`            | Audio attached to a chat message.                                                                    | [messaging-tools.ts L342](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/apps/server/src/host/http/tools/messaging-tools.ts#L342)     |
+| `translate_text`        | `adapt_message_to_chat_language`        | Uses the conversation and writing style, beyond a literal translation.                               | [messaging-tools.ts L329](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/apps/server/src/host/http/tools/messaging-tools.ts#L329)     |
 
 ### Keep these names (37)
 
-| Tool | Scope clarification | Definition |
-|---|---|---|
-| `act_in_chat` | Describe each effect separately. A local read position and a receipt sent to the network differ. | [messaging-tools.ts L466](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/apps/server/src/host/http/tools/messaging-tools.ts#L466) |
-| `change_design` | Keep existing behavior. | [design-tools.ts L28](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/apps/server/src/host/http/tools/design-tools.ts#L28) |
-| `change_directory_entry` | Keep existing behavior. | [directory-tools.ts L13](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/apps/server/src/host/http/tools/directory-tools.ts#L13) |
-| `change_registered_agent` | Distinguish moving a matter from switching an agent runtime in parameters and examples. | [agent-tools.ts L106](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/apps/server/src/host/http/tools/agent-tools.ts#L106) |
-| `change_setting` | Keep existing behavior. | [setting-tools.ts L79](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/apps/server/src/host/http/tools/setting-tools.ts#L79) |
-| `change_todo_item` | Keep existing behavior. | [todo-list-tools.ts L43](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/apps/server/src/host/http/tools/todo-list-tools.ts#L43) |
-| `correct_memory` | Keep existing behavior. | [memory-correction-tools.ts L50](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/apps/server/src/host/http/tools/memory-correction-tools.ts#L50) |
-| `delete_from_memory` | Keep existing behavior. | [memory-correction-tools.ts L99](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/apps/server/src/host/http/tools/memory-correction-tools.ts#L99) |
-| `fetch` | Standard reference retrieval. State what may be fetched. | [memory-read-tools.ts L113](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/apps/server/src/host/http/tools/memory-read-tools.ts#L113) |
-| `find_apify_actors` | Keep existing behavior. | [outside-work-tools.ts L58](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/apps/server/src/desk/door/outside-work-tools.ts#L58) |
-| `read_action_log` | Keep existing behavior. | [life-status-tools.ts L73](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/apps/server/src/host/http/tools/life-status-tools.ts#L73) |
-| `read_apify_run` | Keep existing behavior. | [outside-work-tools.ts L67](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/apps/server/src/desk/door/outside-work-tools.ts#L67) |
-| `read_assignment` | Reads the assignment record before asking its agent. | [main-session-tools.ts L132](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/apps/server/src/desk/door/main-session-tools.ts#L132) |
-| `read_chat_list` | Keep existing behavior. | [messaging-tools.ts L198](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/apps/server/src/host/http/tools/messaging-tools.ts#L198) |
-| `read_complaint` | Keep existing behavior. | [work-tools.ts L183](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/apps/server/src/desk/door/work-tools.ts#L183) |
-| `read_day` | Keep existing behavior. | [memory-read-tools.ts L132](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/apps/server/src/host/http/tools/memory-read-tools.ts#L132) |
-| `read_design_catalog` | Keep existing behavior. | [design-tools.ts L52](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/apps/server/src/host/http/tools/design-tools.ts#L52) |
-| `read_instructions` | Keep existing behavior. | [instruction-tools.ts L31](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/apps/server/src/host/http/tools/instruction-tools.ts#L31) |
-| `read_integrations` | Keep existing behavior. | [life-status-tools.ts L89](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/apps/server/src/host/http/tools/life-status-tools.ts#L89) |
-| `read_life_status` | Keep existing behavior. | [life-status-tools.ts L30](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/apps/server/src/host/http/tools/life-status-tools.ts#L30) |
-| `read_matter` | Keep existing behavior. | [matter-tools.ts L74](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/apps/server/src/host/http/tools/matter-tools.ts#L74) |
-| `read_matters` | Keep existing behavior. | [matter-tools.ts L47](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/apps/server/src/host/http/tools/matter-tools.ts#L47) |
-| `read_memory_changes` | Keep existing behavior. | [life-status-tools.ts L62](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/apps/server/src/host/http/tools/life-status-tools.ts#L62) |
-| `read_message_versions` | Keep existing behavior. | [messaging-tools.ts L250](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/apps/server/src/host/http/tools/messaging-tools.ts#L250) |
-| `read_observation` | Keep existing behavior. | [memory-read-tools.ts L205](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/apps/server/src/host/http/tools/memory-read-tools.ts#L205) |
-| `read_open_todo_items` | Keep existing behavior. | [todo-list-tools.ts L86](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/apps/server/src/host/http/tools/todo-list-tools.ts#L86) |
-| `read_payments` | Keep existing behavior. | [money-tools.ts L23](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/apps/server/src/host/http/tools/money-tools.ts#L23) |
-| `read_people_and_organizations` | Keep existing behavior. | [memory-read-tools.ts L150](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/apps/server/src/host/http/tools/memory-read-tools.ts#L150) |
-| `read_places_visited` | Keep existing behavior. | [memory-read-tools.ts L197](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/apps/server/src/host/http/tools/memory-read-tools.ts#L197) |
-| `read_processing_runs` | Keep existing behavior. | [life-status-tools.ts L38](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/apps/server/src/host/http/tools/life-status-tools.ts#L38) |
-| `read_quick_suggestions` | Keep existing behavior. | [messaging-tools.ts L280](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/apps/server/src/host/http/tools/messaging-tools.ts#L280) |
-| `read_registered_agents` | Keep existing behavior. | [agent-tools.ts L147](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/apps/server/src/host/http/tools/agent-tools.ts#L147) |
-| `read_settings` | Keep existing behavior. | [setting-tools.ts L20](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/apps/server/src/host/http/tools/setting-tools.ts#L20) |
-| `read_t3_thread` | Keep existing behavior. | [outside-work-tools.ts L49](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/apps/server/src/desk/door/outside-work-tools.ts#L49) |
-| `revoke_paired_app` | Keep existing behavior. | [pairing-tools.ts L37](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/apps/server/src/host/http/tools/pairing-tools.ts#L37) |
-| `search` | Standard connector search. Name searchable sources in help. | [memory-read-tools.ts L105](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/apps/server/src/host/http/tools/memory-read-tools.ts#L105) |
-| `search_chat_messages` | Keep existing behavior. | [messaging-tools.ts L398](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/apps/server/src/host/http/tools/messaging-tools.ts#L398) |
-
+| Tool                            | Scope clarification                                                                              | Definition                                                                                                                                                                          |
+| ------------------------------- | ------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `act_in_chat`                   | Describe each effect separately. A local read position and a receipt sent to the network differ. | [messaging-tools.ts L466](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/apps/server/src/host/http/tools/messaging-tools.ts#L466)               |
+| `change_design`                 | Keep existing behavior.                                                                          | [design-tools.ts L28](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/apps/server/src/host/http/tools/design-tools.ts#L28)                       |
+| `change_directory_entry`        | Keep existing behavior.                                                                          | [directory-tools.ts L13](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/apps/server/src/host/http/tools/directory-tools.ts#L13)                 |
+| `change_registered_agent`       | Distinguish moving a matter from switching an agent runtime in parameters and examples.          | [agent-tools.ts L106](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/apps/server/src/host/http/tools/agent-tools.ts#L106)                       |
+| `change_setting`                | Keep existing behavior.                                                                          | [setting-tools.ts L79](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/apps/server/src/host/http/tools/setting-tools.ts#L79)                     |
+| `change_todo_item`              | Keep existing behavior.                                                                          | [todo-list-tools.ts L43](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/apps/server/src/host/http/tools/todo-list-tools.ts#L43)                 |
+| `correct_memory`                | Keep existing behavior.                                                                          | [memory-correction-tools.ts L50](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/apps/server/src/host/http/tools/memory-correction-tools.ts#L50) |
+| `delete_from_memory`            | Keep existing behavior.                                                                          | [memory-correction-tools.ts L99](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/apps/server/src/host/http/tools/memory-correction-tools.ts#L99) |
+| `fetch`                         | Standard reference retrieval. State what may be fetched.                                         | [memory-read-tools.ts L113](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/apps/server/src/host/http/tools/memory-read-tools.ts#L113)           |
+| `find_apify_actors`             | Keep existing behavior.                                                                          | [outside-work-tools.ts L58](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/apps/server/src/desk/door/outside-work-tools.ts#L58)                 |
+| `read_action_log`               | Keep existing behavior.                                                                          | [life-status-tools.ts L73](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/apps/server/src/host/http/tools/life-status-tools.ts#L73)             |
+| `read_apify_run`                | Keep existing behavior.                                                                          | [outside-work-tools.ts L67](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/apps/server/src/desk/door/outside-work-tools.ts#L67)                 |
+| `read_assignment`               | Reads the assignment record before asking its agent.                                             | [main-session-tools.ts L132](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/apps/server/src/desk/door/main-session-tools.ts#L132)               |
+| `read_chat_list`                | Keep existing behavior.                                                                          | [messaging-tools.ts L198](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/apps/server/src/host/http/tools/messaging-tools.ts#L198)               |
+| `read_complaint`                | Keep existing behavior.                                                                          | [work-tools.ts L183](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/apps/server/src/desk/door/work-tools.ts#L183)                               |
+| `read_day`                      | Keep existing behavior.                                                                          | [memory-read-tools.ts L132](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/apps/server/src/host/http/tools/memory-read-tools.ts#L132)           |
+| `read_design_catalog`           | Keep existing behavior.                                                                          | [design-tools.ts L52](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/apps/server/src/host/http/tools/design-tools.ts#L52)                       |
+| `read_instructions`             | Keep existing behavior.                                                                          | [instruction-tools.ts L31](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/apps/server/src/host/http/tools/instruction-tools.ts#L31)             |
+| `read_integrations`             | Keep existing behavior.                                                                          | [life-status-tools.ts L89](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/apps/server/src/host/http/tools/life-status-tools.ts#L89)             |
+| `read_life_status`              | Keep existing behavior.                                                                          | [life-status-tools.ts L30](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/apps/server/src/host/http/tools/life-status-tools.ts#L30)             |
+| `read_matter`                   | Keep existing behavior.                                                                          | [matter-tools.ts L74](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/apps/server/src/host/http/tools/matter-tools.ts#L74)                       |
+| `read_matters`                  | Keep existing behavior.                                                                          | [matter-tools.ts L47](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/apps/server/src/host/http/tools/matter-tools.ts#L47)                       |
+| `read_memory_changes`           | Keep existing behavior.                                                                          | [life-status-tools.ts L62](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/apps/server/src/host/http/tools/life-status-tools.ts#L62)             |
+| `read_message_versions`         | Keep existing behavior.                                                                          | [messaging-tools.ts L250](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/apps/server/src/host/http/tools/messaging-tools.ts#L250)               |
+| `read_observation`              | Keep existing behavior.                                                                          | [memory-read-tools.ts L205](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/apps/server/src/host/http/tools/memory-read-tools.ts#L205)           |
+| `read_open_todo_items`          | Keep existing behavior.                                                                          | [todo-list-tools.ts L86](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/apps/server/src/host/http/tools/todo-list-tools.ts#L86)                 |
+| `read_payments`                 | Keep existing behavior.                                                                          | [money-tools.ts L23](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/apps/server/src/host/http/tools/money-tools.ts#L23)                         |
+| `read_people_and_organizations` | Keep existing behavior.                                                                          | [memory-read-tools.ts L150](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/apps/server/src/host/http/tools/memory-read-tools.ts#L150)           |
+| `read_places_visited`           | Keep existing behavior.                                                                          | [memory-read-tools.ts L197](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/apps/server/src/host/http/tools/memory-read-tools.ts#L197)           |
+| `read_processing_runs`          | Keep existing behavior.                                                                          | [life-status-tools.ts L38](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/apps/server/src/host/http/tools/life-status-tools.ts#L38)             |
+| `read_quick_suggestions`        | Keep existing behavior.                                                                          | [messaging-tools.ts L280](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/apps/server/src/host/http/tools/messaging-tools.ts#L280)               |
+| `read_registered_agents`        | Keep existing behavior.                                                                          | [agent-tools.ts L147](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/apps/server/src/host/http/tools/agent-tools.ts#L147)                       |
+| `read_settings`                 | Keep existing behavior.                                                                          | [setting-tools.ts L20](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/apps/server/src/host/http/tools/setting-tools.ts#L20)                     |
+| `read_t3_thread`                | Keep existing behavior.                                                                          | [outside-work-tools.ts L49](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/apps/server/src/desk/door/outside-work-tools.ts#L49)                 |
+| `revoke_paired_app`             | Keep existing behavior.                                                                          | [pairing-tools.ts L37](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/apps/server/src/host/http/tools/pairing-tools.ts#L37)                     |
+| `search`                        | Standard connector search. Name searchable sources in help.                                      | [memory-read-tools.ts L105](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/apps/server/src/host/http/tools/memory-read-tools.ts#L105)           |
+| `search_chat_messages`          | Keep existing behavior.                                                                          | [messaging-tools.ts L398](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/apps/server/src/host/http/tools/messaging-tools.ts#L398)               |
 
 ## B. Evidence, readiness and cost
 
-| Today | Target | What the reader can conclude |
-|---|---|---|
-| `isOnline` | `isModelProviderReachable` | The host responded within the timeout. Any HTTP status qualifies. Credentials and model execution remain unverified. |
-| `isIntegrationWorking` | `isWorkingOrConnecting` | Existing acceptance predicate. Preserve its callers’ behavior. |
-| Network `ok` | Display Connecting or Ready from the underlying integration state | Preserve legacy decoding. An older response containing only ok cannot prove readiness. Use a neutral fallback. Keep read-only availability separate from sending. |
-| `reported` | `hasCompleteCostData` | False means cost data is incomplete. Show known amounts as a lower bound where applicable. |
-| `equivalent` | `estimatedListPriceCost` | Subscription usage at list price, for comparison only. |
-| `billed` | `meteredUsageCost` | Actual metered usage cost. Never add the comparison estimate. Keep personal payments separate. |
+| Today                  | Target                                                            | What the reader can conclude                                                                                                                                      |
+| ---------------------- | ----------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `isOnline`             | `isModelProviderReachable`                                        | The host responded within the timeout. Any HTTP status qualifies. Credentials and model execution remain unverified.                                              |
+| `isIntegrationWorking` | `isWorkingOrConnecting`                                           | Existing acceptance predicate. Preserve its callers’ behavior.                                                                                                    |
+| Network `ok`           | Display Connecting or Ready from the underlying integration state | Preserve legacy decoding. An older response containing only ok cannot prove readiness. Use a neutral fallback. Keep read-only availability separate from sending. |
+| `reported`             | `hasCompleteCostData`                                             | False means cost data is incomplete. Show known amounts as a lower bound where applicable.                                                                        |
+| `equivalent`           | `estimatedListPriceCost`                                          | Subscription usage at list price, for comparison only.                                                                                                            |
+| `billed`               | `meteredUsageCost`                                                | Actual metered usage cost. Never add the comparison estimate. Keep personal payments separate.                                                                    |
 
 Evidence in [the host probe](../apps/server/src/models/llm.ts#L152), [integration predicate](../apps/server/src/host/integrations/integration-health.ts#L67), [network mapping](../apps/server/src/host/messaging/network-reach.ts#L29) and [cost contract](../apps/server/src/host/http/tools/money-tools.ts#L34).
 
 ## C. Domain names and code ownership
 
-| Today | Target | Boundary |
-|---|---|---|
-| Decision, check, ask or card as a common parent | `RequestForOwner` | Unified read model for things awaiting a response. Keep each variant’s specific reason. |
-| Stored agent question | `SubmittedRequestForOwner`, `SubmittedRequestEvent` | Only submitted requests have this event history. Preserve computed requests. |
-| Owner’s words to Life | `OwnerAsk`, `SpokenAsk`, `ForwardedOwnerAsk` | Preserve the original words and distinguish how they arrived. |
-| Inference checks | `PersonConfirmation`, `VoiceConfirmation`, `EndingConfirmation` | Use “Who’s speaking?” or similar contextual language on screen. |
-| New matter check, your move card, access card | `NewMatterSuggestion`, `OwnerStepRequest`, `RepairRequest` | Distinguish suggestion, obligation and repair. |
-| Need, spending stop link | `RequestNeed`, `SpendingStopRequestLink` | Separate supporting information from request state. |
-| Held draft request | Held state on the existing request | Preserve one open draft per chat. |
-| Answer and result | `OwnerAnswer` and action-specific outcomes | Preserve exact answer keys and uncertainty. A partial send covers only confirmed messages. |
-| Card, ThreadCards, decision in thread | `RequestCard`, `ThreadRequests`, `RequestThreadItem`, `ThreadRequestState` | Reserve card for UI. Keep Inbox and ThreadItem when unambiguous. |
-| `host/cards`, `memory/decisions` | `host/owner-requests`, `memory/owner-requests` | Move domain logic by role. Separate genuine decisions, owner asks and message delivery first. Never move live data directories as part of source moves. |
-| `desk/`, desk-helper, desk-tick | `agent-service/`, `agent-service.ts`, `agent-service-cycle.ts` | Service implementation, entry point and operating cycle. Account for build, CLI, process and recovery references. |
-| `desk-reads/`, `desk/store/` | `agent-service-reads/`, `agent-service/store/` | The earlier desk-store proposal is stale. Keep read-only code separate from the one writer. |
-| Door, desk-door, door file | `registered-agent-tools/`, `agent-tool-server.ts`, `SessionToolCredentials` | Keep local authorization and credential locations intact. Distinguish app navigation and import uses of door. |
-| hand-out, handOutOf | `automatic-matter-assignment.ts`, `assignNextMatter` for a command, `nextMatterAssignmentOf` for a pure choice | Preserve side-effect boundaries. |
-| DESK_AGENT, desk setting | `AGENT_SERVICE_ID`, `agentService` | Distinguish the service from a registered agent. Keep existing serialized values at the boundary. |
-| Agent move | `reassignMatter` or `switchAgentRuntime` | One changes a matter’s worker, the other keeps the agent and changes its runtime. |
-| isOpen on phone, isOpenMatter and isActiveMatter on server | `canChangeResponsibility`, `isOpenMatter`, `isEligibleForMatterReview` | The latter includes closing. Check every caller before assigning a narrower predicate name. |
-| isRunning for matters | `isOpenAndNotDormant` | Preserve the list rule. This is independent of whether an agent is executing. |
-| ReadReply | `ModelAnalysisResult` in memory, `VersionedReadResponse` in the app | Separate model output and cached API response. |
-| words.ts, open-items.ts, read-open-items.ts | Reference lookup, chat history, replies owed, open-item ranking and assembly | Name files by exported job when touching these readers. Retain a single implementation per job. |
-| opening-part, screen-blocks, past-events drafts | Inbox section, screen time calendar blocks, Past calendar event drafts | Keep calendar drafting distinct from messaging. |
+| Today                                                      | Target                                                                                                         | Boundary                                                                                                                                                |
+| ---------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Decision, check, ask or card as a common parent            | `RequestForOwner`                                                                                              | Unified read model for things awaiting a response. Keep each variant’s specific reason.                                                                 |
+| Stored agent question                                      | `SubmittedRequestForOwner`, `SubmittedRequestEvent`                                                            | Only submitted requests have this event history. Preserve computed requests.                                                                            |
+| Owner’s words to Life                                      | `OwnerAsk`, `SpokenAsk`, `ForwardedOwnerAsk`                                                                   | Preserve the original words and distinguish how they arrived.                                                                                           |
+| Inference checks                                           | `PersonConfirmation`, `VoiceConfirmation`, `EndingConfirmation`                                                | Use “Who’s speaking?” or similar contextual language on screen.                                                                                         |
+| New matter check, your move card, access card              | `NewMatterSuggestion`, `OwnerStepRequest`, `RepairRequest`                                                     | Distinguish suggestion, obligation and repair.                                                                                                          |
+| Need, spending stop link                                   | `RequestNeed`, `SpendingStopRequestLink`                                                                       | Separate supporting information from request state.                                                                                                     |
+| Held draft request                                         | Held state on the existing request                                                                             | Preserve one open draft per chat.                                                                                                                       |
+| Answer and result                                          | `OwnerAnswer` and action-specific outcomes                                                                     | Preserve exact answer keys and uncertainty. A partial send covers only confirmed messages.                                                              |
+| Card, ThreadCards, decision in thread                      | `RequestCard`, `ThreadRequests`, `RequestThreadItem`, `ThreadRequestState`                                     | Reserve card for UI. Keep Inbox and ThreadItem when unambiguous.                                                                                        |
+| `host/cards`, `memory/decisions`                           | `host/owner-requests`, `memory/owner-requests`                                                                 | Move domain logic by role. Separate genuine decisions, owner asks and message delivery first. Never move live data directories as part of source moves. |
+| `desk/`, desk-helper, desk-tick                            | `agent-service/`, `agent-service.ts`, `agent-service-cycle.ts`                                                 | Service implementation, entry point and operating cycle. Account for build, CLI, process and recovery references.                                       |
+| `desk-reads/`, `desk/store/`                               | `agent-service-reads/`, `agent-service/store/`                                                                 | The earlier desk-store proposal is stale. Keep read-only code separate from the one writer.                                                             |
+| Door, desk-door, door file                                 | `registered-agent-tools/`, `agent-tool-server.ts`, `SessionToolCredentials`                                    | Keep local authorization and credential locations intact. Distinguish app navigation and import uses of door.                                           |
+| hand-out, handOutOf                                        | `automatic-matter-assignment.ts`, `assignNextMatter` for a command, `nextMatterAssignmentOf` for a pure choice | Preserve side-effect boundaries.                                                                                                                        |
+| DESK_AGENT, desk setting                                   | `AGENT_SERVICE_ID`, `agentService`                                                                             | Distinguish the service from a registered agent. Keep existing serialized values at the boundary.                                                       |
+| Agent move                                                 | `reassignMatter` or `switchAgentRuntime`                                                                       | One changes a matter’s worker, the other keeps the agent and changes its runtime.                                                                       |
+| isOpen on phone, isOpenMatter and isActiveMatter on server | `canChangeResponsibility`, `isOpenMatter`, `isEligibleForMatterReview`                                         | The latter includes closing. Check every caller before assigning a narrower predicate name.                                                             |
+| isRunning for matters                                      | `isOpenAndNotDormant`                                                                                          | Preserve the list rule. This is independent of whether an agent is executing.                                                                           |
+| ReadReply                                                  | `ModelAnalysisResult` in memory, `VersionedReadResponse` in the app                                            | Separate model output and cached API response.                                                                                                          |
+| words.ts, open-items.ts, read-open-items.ts                | Reference lookup, chat history, replies owed, open-item ranking and assembly                                   | Name files by exported job when touching these readers. Retain a single implementation per job.                                                         |
+| opening-part, screen-blocks, past-events drafts            | Inbox section, screen time calendar blocks, Past calendar event drafts                                         | Keep calendar drafting distinct from messaging.                                                                                                         |
 
 For agent service tests, keep ownership with the component under test. Cover assignment selection, agent recovery, runtime switching, role authorization and read-only projections separately. Move a misplaced test with its implementation only after tracing imports. Verify layer rules, strict path lists, packaging, test discovery and gate coverage under both old and new paths before retiring old entries.
 
 ## D. Words people see
 
-| Current | Proposed wording | Condition |
-|---|---|---|
-| Your move | Action needed from you | Owner step heading. Preserve the underlying distinction from a standalone obligation. |
-| Hand back | Let Life handle it | Owner returns responsibility. Keep “I’m handling it” for the other direction. |
-| Mark as done | Mark step done | Individual step. Keep Mark matter done and Drop matter for the whole matter. |
-| Running | Active matters | Explain that quiet matters are omitted. Show agent activity separately. |
-| Closing | Looks done | Keep the current iPhone phrase and preserve verification. |
-| Delete for me / Unhide | Hide in Life / Show in Life again | Local only. Match icon, accessibility label, confirmation and unavailable-state help. |
-| Delete for both / Unsend | Unsend for everyone | Only where the network supports that audience. Keep actual outcome and deadlines explicit. |
-| Marks wait… | Chat changes will sync when connected | Only for changes actually queued. Describe failures separately. |
-| Mark as read | Mark as read | Explain enabled receipts on affected networks. Local position alone never proves a receipt went out. |
-| Do nothing | Stop handling these matters | Explain that matching open matters close immediately. |
-| Ignore this topic | Stop tracking this topic | Explain existing closures and future suppression before confirmation. |
-| Keep quiet | Limit interruptions | Changes interruption policy only. |
-| Handle directly | Start work on new messages immediately | Sending still requires approval. |
-| End this rule? | End this instruction? | Keep the history explanation separate from deletion. |
-| Starting voice… | Starting speech processing… | Mac setup. |
-| Import an export… | Import recordings from an export… | The importer consumes an export. Calling it a backup would imply unsupported recovery behavior. |
-| Hand-outs | Automatic matter assignments | Diagnostics and reports. |
-| The desk | Agents / Run agents / Life runs your agents | Use the noun, control or explanation appropriate to the surface. |
-
+| Current                  | Proposed wording                            | Condition                                                                                            |
+| ------------------------ | ------------------------------------------- | ---------------------------------------------------------------------------------------------------- |
+| Your move                | Action needed from you                      | Owner step heading. Preserve the underlying distinction from a standalone obligation.                |
+| Hand back                | Let Life handle it                          | Owner returns responsibility. Keep “I’m handling it” for the other direction.                        |
+| Mark as done             | Mark step done                              | Individual step. Keep Mark matter done and Drop matter for the whole matter.                         |
+| Running                  | Active matters                              | Explain that quiet matters are omitted. Show agent activity separately.                              |
+| Closing                  | Looks done                                  | Keep the current iPhone phrase and preserve verification.                                            |
+| Delete for me / Unhide   | Hide in Life / Show in Life again           | Local only. Match icon, accessibility label, confirmation and unavailable-state help.                |
+| Delete for both / Unsend | Unsend for everyone                         | Only where the network supports that audience. Keep actual outcome and deadlines explicit.           |
+| Marks wait…              | Chat changes will sync when connected       | Only for changes actually queued. Describe failures separately.                                      |
+| Mark as read             | Mark as read                                | Explain enabled receipts on affected networks. Local position alone never proves a receipt went out. |
+| Do nothing               | Stop handling these matters                 | Explain that matching open matters close immediately.                                                |
+| Ignore this topic        | Stop tracking this topic                    | Explain existing closures and future suppression before confirmation.                                |
+| Keep quiet               | Limit interruptions                         | Changes interruption policy only.                                                                    |
+| Handle directly          | Start work on new messages immediately      | Sending still requires approval.                                                                     |
+| End this rule?           | End this instruction?                       | Keep the history explanation separate from deletion.                                                 |
+| Starting voice…          | Starting speech processing…                 | Mac setup.                                                                                           |
+| Import an export…        | Import recordings from an export…           | The importer consumes an export. Calling it a backup would imply unsupported recovery behavior.      |
+| Hand-outs                | Automatic matter assignments                | Diagnostics and reports.                                                                             |
+| The desk                 | Agents / Run agents / Life runs your agents | Use the noun, control or explanation appropriate to the surface.                                     |
 
 ## E. Complete glossary disposition
 
@@ -241,18 +240,18 @@ The first column links to each entry’s original definition. The target describ
 
 ### People
 
-| Current term | Recommended wording or scope |
-|---|---|
-| [memory language](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L15) | Memory writing language |
-| [his languages](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L16) | Languages the owner reads without help |
-| [quick suggestion](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L18) | Suggested reply |
-| [action log](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L21) | Owner-authorized action history |
-| [agent act](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L22) | Agent action on the computer |
-| [phone claim](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L25) | Verified phone authorization |
-| [speaker](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L26) | Recorded speaker |
-| [A stranger](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L28) | I don’t know this person. Distinct from declining to name them. |
-| [not relevant](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L29) | Don’t ask me about this voice again. Do not treat a skipped voice as a stranger. |
-| [recheck](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L30) | Speaker identity recheck |
+| Current term                                                                                                                | Recommended wording or scope                                                     |
+| --------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------- |
+| [memory language](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L15)  | Memory writing language                                                          |
+| [his languages](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L16)    | Languages the owner reads without help                                           |
+| [quick suggestion](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L18) | Suggested reply                                                                  |
+| [action log](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L21)       | Owner-authorized action history                                                  |
+| [agent act](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L22)        | Agent action on the computer                                                     |
+| [phone claim](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L25)      | Verified phone authorization                                                     |
+| [speaker](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L26)          | Recorded speaker                                                                 |
+| [A stranger](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L28)       | I don’t know this person. Distinct from declining to name them.                  |
+| [not relevant](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L29)     | Don’t ask me about this voice again. Do not treat a skipped voice as a stranger. |
+| [recheck](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L30)          | Speaker identity recheck                                                         |
 
 **Keep**
 
@@ -261,18 +260,18 @@ The first column links to each entry’s original definition. The target describ
 
 ### The agent's work
 
-| Current term | Recommended wording or scope |
-|---|---|
-| [agent mark](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L46) | Agent runtime logo |
-| [push](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L47) | Push notification |
-| [push level](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L50) | Notification interruption level |
-| [ask](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L53) | Owner ask |
-| [mark](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L64) | Explicit memory input |
-| [spoken ask](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L65) | Spoken owner ask |
-| [told ask, `ask.told`](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L66) | Forwarded owner ask |
-| [told-life, `tell_life`](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L67) | Owner-provided memory |
-| [integration working](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L70) | Working or connecting |
-| [integration switched on](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L71) | Integration enabled |
+| Current term                                                                                                                       | Recommended wording or scope    |
+| ---------------------------------------------------------------------------------------------------------------------------------- | ------------------------------- |
+| [agent mark](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L46)              | Agent runtime logo              |
+| [push](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L47)                    | Push notification               |
+| [push level](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L50)              | Notification interruption level |
+| [ask](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L53)                     | Owner ask                       |
+| [mark](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L64)                    | Explicit memory input           |
+| [spoken ask](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L65)              | Spoken owner ask                |
+| [told ask, `ask.told`](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L66)    | Forwarded owner ask             |
+| [told-life, `tell_life`](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L67)  | Owner-provided memory           |
+| [integration working](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L70)     | Working or connecting           |
+| [integration switched on](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L71) | Integration enabled             |
 
 **Keep**
 
@@ -282,65 +281,65 @@ The first column links to each entry’s original definition. The target describ
 
 ### The desk
 
-| Current term | Recommended wording or scope |
-|---|---|
-| [desk](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L81) | Agent service |
-| [agent post](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L85) | Agent GitHub post |
-| [matter of his own](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L86) | Matter involving a known person or organization |
-| [hand-out](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L87) | Automatic matter assignment |
-| [carrying assignment](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L90) | Assignment retained after a merge |
-| [assignment fold](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L91) | Historical assignment consolidation. Retired. |
-| [holder](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L93) | Assigned agent. Qualify the resource held. |
-| [agent move](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L94) | Matter reassignment or runtime switch |
-| [assignment subject](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L100) | Keep assignment subject. Distinguish it from the assignment ID. |
-| [anchor](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L101) | Assignment intention ID |
-| [agent change](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L102) | Registered agent management command |
-| [desk's Claude login](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L108) | Agent service Claude account |
-| [trigger](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L114) | File change trigger |
-| [held poll](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L115) | Long poll for events |
-| [copy ask](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L120) | Source copy request marker |
-| [read through](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L127) | Network read and delivery status |
-| [told life (capability)](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L132) | Owner-provided memory capability |
-| [chat mark](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L138) | Life-only chat state |
-| [chat mark tap](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L139) | Chat preference action |
-| [chat signals](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L141) | Read receipts and typing indicators |
-| [chat act](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L143) | Chat action. Distinguish local updates from actions on the network. |
-| [watch lease](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L146) | Open chat subscription |
-| [read in Life through](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L147) | Last message read in Life |
-| [network reach](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L148) | Messaging network availability. Report connecting, reading and sending separately. |
-| [chat changes stamp](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L158) | Chat change notification file |
-| [agent wait](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L165) | Assignment wake conditions |
-| [matter record](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L168) | Matter context on resume |
-| [packet](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L171) | Agent turn context |
-| [agent's window](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L172) | Agent context window |
-| [agent's rules](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L173) | Agent operating instructions |
-| [turn-input ledger](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L179) | Agent turn input log |
-| [thread entry](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L183) | Life conversation entry |
-| [handed work](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L184) | Delegated work |
-| [thread turn](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L186) | Life conversation turn |
-| [thread timeline](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L187) | Life conversation timeline |
-| [thread asks](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L188) | Requests in the Life conversation |
-| [matter wait](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L197) | Expected evidence for a matter |
-| [owner hold](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L202) | Owner takes responsibility |
-| [hand back](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L203) | Let Life handle it |
-| [T3 seat](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L205) | T3 coding access |
-| [Life work](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L206) | Life development task |
-| [hand edit](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L208) | Owner draft edit |
-| [matter hold lease](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L209) | Draft editing hold |
-| [delivery](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L212) | Request delivery status |
-| [instant tier](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L213) | Low-latency model tier |
-| [gate](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L214) | Request delivery assessment |
-| [owner state](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L215) | Current interruption context |
-| [bad moment](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L216) | Poor time to interrupt |
-| [spending stop](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L218) | Assignment paused at spending threshold |
-| [spending stop card](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L219) | Spending limit request |
-| [invalid-call stop](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L220) | Agent turn stopped after repeated invalid tool calls |
-| [quiet line](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L223) | Agent progress update |
-| [held Send](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L228) | Send queued behind the previous message |
-| [people walk](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L229) | Sequential identity confirmations |
-| [ask file](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L230) | Owner ask attachment |
-| [door](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L233) | Registered agent tools |
-| [door file](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L236) | Session tool credentials |
+| Current term                                                                                                                       | Recommended wording or scope                                                       |
+| ---------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------- |
+| [desk](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L81)                    | Agent service                                                                      |
+| [agent post](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L85)              | Agent GitHub post                                                                  |
+| [matter of his own](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L86)       | Matter involving a known person or organization                                    |
+| [hand-out](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L87)                | Automatic matter assignment                                                        |
+| [carrying assignment](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L90)     | Assignment retained after a merge                                                  |
+| [assignment fold](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L91)         | Historical assignment consolidation. Retired.                                      |
+| [holder](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L93)                  | Assigned agent. Qualify the resource held.                                         |
+| [agent move](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L94)              | Matter reassignment or runtime switch                                              |
+| [assignment subject](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L100)     | Keep assignment subject. Distinguish it from the assignment ID.                    |
+| [anchor](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L101)                 | Assignment intention ID                                                            |
+| [agent change](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L102)           | Registered agent management command                                                |
+| [desk's Claude login](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L108)    | Agent service Claude account                                                       |
+| [trigger](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L114)                | File change trigger                                                                |
+| [held poll](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L115)              | Long poll for events                                                               |
+| [copy ask](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L120)               | Source copy request marker                                                         |
+| [read through](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L127)           | Network read and delivery status                                                   |
+| [told life (capability)](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L132) | Owner-provided memory capability                                                   |
+| [chat mark](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L138)              | Life-only chat state                                                               |
+| [chat mark tap](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L139)          | Chat preference action                                                             |
+| [chat signals](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L141)           | Read receipts and typing indicators                                                |
+| [chat act](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L143)               | Chat action. Distinguish local updates from actions on the network.                |
+| [watch lease](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L146)            | Open chat subscription                                                             |
+| [read in Life through](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L147)   | Last message read in Life                                                          |
+| [network reach](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L148)          | Messaging network availability. Report connecting, reading and sending separately. |
+| [chat changes stamp](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L158)     | Chat change notification file                                                      |
+| [agent wait](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L165)             | Assignment wake conditions                                                         |
+| [matter record](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L168)          | Matter context on resume                                                           |
+| [packet](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L171)                 | Agent turn context                                                                 |
+| [agent's window](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L172)         | Agent context window                                                               |
+| [agent's rules](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L173)          | Agent operating instructions                                                       |
+| [turn-input ledger](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L179)      | Agent turn input log                                                               |
+| [thread entry](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L183)           | Life conversation entry                                                            |
+| [handed work](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L184)            | Delegated work                                                                     |
+| [thread turn](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L186)            | Life conversation turn                                                             |
+| [thread timeline](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L187)        | Life conversation timeline                                                         |
+| [thread asks](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L188)            | Requests in the Life conversation                                                  |
+| [matter wait](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L197)            | Expected evidence for a matter                                                     |
+| [owner hold](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L202)             | Owner takes responsibility                                                         |
+| [hand back](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L203)              | Let Life handle it                                                                 |
+| [T3 seat](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L205)                | T3 coding access                                                                   |
+| [Life work](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L206)              | Life development task                                                              |
+| [hand edit](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L208)              | Owner draft edit                                                                   |
+| [matter hold lease](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L209)      | Draft editing hold                                                                 |
+| [delivery](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L212)               | Request delivery status                                                            |
+| [instant tier](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L213)           | Low-latency model tier                                                             |
+| [gate](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L214)                   | Request delivery assessment                                                        |
+| [owner state](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L215)            | Current interruption context                                                       |
+| [bad moment](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L216)             | Poor time to interrupt                                                             |
+| [spending stop](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L218)          | Assignment paused at spending threshold                                            |
+| [spending stop card](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L219)     | Spending limit request                                                             |
+| [invalid-call stop](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L220)      | Agent turn stopped after repeated invalid tool calls                               |
+| [quiet line](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L223)             | Agent progress update                                                              |
+| [held Send](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L228)              | Send queued behind the previous message                                            |
+| [people walk](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L229)            | Sequential identity confirmations                                                  |
+| [ask file](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L230)               | Owner ask attachment                                                               |
+| [door](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L233)                   | Registered agent tools                                                             |
+| [door file](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L236)              | Session tool credentials                                                           |
 
 **Keep**
 
@@ -367,27 +366,27 @@ The first column links to each entry’s original definition. The target describ
 
 ### Sources
 
-| Current term | Recommended wording or scope |
-|---|---|
-| [export door](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L264) | Source export importer |
-| [stint](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L267) | App or website usage session |
-| [physical](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L271) | Body measurement source |
-| [Voice](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L280) | Recordings in source-specific copy. Voice remains the subsystem name. |
-| [quiet range](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L282) | Excluded audio interval |
-| [quiet dictation](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L284) | Mac dictation excluded from recording analysis |
-| [turn ref](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L286) | Recorded speech reference |
-| [field dictation](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L287) | Phone text field dictation |
-| [voice-note words](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L292) | Voice message transcript with timestamps |
-| [voice naming](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L297) | Proposed speaker identities |
-| [naming card](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L298) | Speaker identification request |
-| [voice guess](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L299) | Suggested speaker identity |
-| [voice group](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L300) | Speaker cluster across recordings |
-| [turn](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L308) | Speaker turn |
-| [phone source](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L313) | Phone and FaceTime call history |
-| [heard as](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L316) | Speech source classification |
-| [pay-with app](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L319) | Payment app |
-| [paid](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L320) | Net amount paid after refunds |
-| [shape report](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L324) | Export format diagnostic |
+| Current term                                                                                                                 | Recommended wording or scope                                          |
+| ---------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------- |
+| [export door](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L264)      | Source export importer                                                |
+| [stint](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L267)            | App or website usage session                                          |
+| [physical](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L271)         | Body measurement source                                               |
+| [Voice](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L280)            | Recordings in source-specific copy. Voice remains the subsystem name. |
+| [quiet range](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L282)      | Excluded audio interval                                               |
+| [quiet dictation](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L284)  | Mac dictation excluded from recording analysis                        |
+| [turn ref](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L286)         | Recorded speech reference                                             |
+| [field dictation](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L287)  | Phone text field dictation                                            |
+| [voice-note words](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L292) | Voice message transcript with timestamps                              |
+| [voice naming](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L297)     | Proposed speaker identities                                           |
+| [naming card](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L298)      | Speaker identification request                                        |
+| [voice guess](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L299)      | Suggested speaker identity                                            |
+| [voice group](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L300)      | Speaker cluster across recordings                                     |
+| [turn](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L308)             | Speaker turn                                                          |
+| [phone source](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L313)     | Phone and FaceTime call history                                       |
+| [heard as](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L316)         | Speech source classification                                          |
+| [pay-with app](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L319)     | Payment app                                                           |
+| [paid](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L320)             | Net amount paid after refunds                                         |
+| [shape report](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L324)     | Export format diagnostic                                              |
 
 **Keep**
 
@@ -401,82 +400,82 @@ The first column links to each entry’s original definition. The target describ
 
 ### The memory
 
-| Current term | Recommended wording or scope |
-|---|---|
-| [unit](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L334) | Source unit |
-| [arrival gate](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L338) | Incoming source selection. Deterministic, separate from the model assessment. |
-| [arrival attention](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L339) | Matter review on new evidence |
-| [read subject](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L344) | Memory subject |
-| [read part](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L345) | Paged memory section |
-| [read part ref](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L346) | Memory section reference |
-| [what](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L348) | Episode account |
-| [within](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L349) | Parent episode |
-| [ask line](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L368) | Owner step request title |
-| [party](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L371) | Person or organization. Keep Party in a narrowly scoped type. |
-| [reader](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L377) | Memory access recipient. This is about visibility, not analysis. |
-| [memory line](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L380) | Displayed memory excerpt |
-| [person fold](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L381) | Person identity resolution |
-| [matter fold](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L382) | Historical matter consolidation. Retired, keep old records readable. |
-| [decision](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L383) | Request for owner when a response is needed. Keep decision for actual choices. |
-| [card](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L384) | Visual request card in the UI, request for owner in domain language. |
-| [decision home](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L385) | Assignment responsible for the request |
-| [contested decision](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L386) | Contested request |
-| [decision context](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L387) | Request context |
-| [decision preview](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L389) | Request preview |
-| [decision self-check](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L390) | Request self-review |
-| [card notification](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L391) | Request notification |
-| [answer key](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L393) | Answer replay protection key |
-| [agent question](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L395) | Submitted request for owner when addressed to the owner. Assignment question between agents. |
-| [not built (asks contract)](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L397) | Unsupported request features |
-| [mode](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L399) | Matter handling mode |
-| [Life's voice](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L400) | Life’s writing style |
-| [main question](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L401) | Assignment question |
-| [cut turn](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L402) | Agent turn interrupted by restart |
-| [gathered](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L404) | Plan evidence summary |
-| [remainder card](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L409) | Request for the unsent part of a draft |
-| [typed card](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L410) | Owner-composed outgoing message. Preserve the existing protected send path. |
-| [recent](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L416) | Recent messages included with a draft |
-| [chat head](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L417) | Draft destination name and network |
-| [chat strip](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L418) | Draft conversation preview |
-| [what a chat takes](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L421) | Supported chat features |
-| [access card](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L423) | Repair request |
-| [need](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L429) | Request need where attached to a request |
-| [done seen](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L430) | Completion verification result |
-| [runs option](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L431) | Option authorizing a paid Apify run |
-| [adds option](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L432) | Option authorizing a calendar event |
-| [looks option](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L433) | Option requesting a check for completion |
-| [ask page](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L434) | Request authoring guidance |
-| [ends option](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L436) | Option ending a step or matter. Name the exact scope. |
-| [opening part](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L443) | Inbox section |
-| [decision answer](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L444) | Owner answer. Record execution separately. |
-| [decision kind](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L447) | Request kind |
-| [your move card](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L448) | Owner step request. Display “Action needed from you”. |
-| [new matter check](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L449) | New matter suggestion |
-| [person check](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L451) | Person confirmation |
-| [name check's sentence](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L453) | Identity confirmation evidence sentence |
-| [voice check](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L454) | Voice confirmation |
-| [settled](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L458) | Identity suggestion exempt from confirmation. Owner confirmation is a separate fact. |
-| [inferred](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L459) | Inferred identity |
-| [owner step](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L463) | Standalone owner step outside a matter. Include qualifying waits. |
-| [matter work](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L477) | Matter assignment and worker lease |
-| [open_matter](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L478) | create_matter |
-| [hidden closure](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L479) | Closure metadata retained after deletion hides a matter |
-| [ending unconfirmed](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L480) | Pending completion verification. Stale name, check stored compatibility. |
-| [catch re-check](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L482) | Retrospective review after a tracking instruction |
-| [look before asking](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L484) | Review before requesting owner action |
-| [matter thread](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L491) | Matter history |
-| [matter direction](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L492) | Matter goal and next step |
-| [desk health](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L497) | Agent service health |
-| [newest open step](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L500) | Most recent unresolved step. Keep separate from the recommended next step. |
-| [matter status](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L501) | Matter progress status |
-| [matter phase](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L502) | Retire the stale definition. Describe lifecycle and progress separately. |
-| [matter state](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L503) | Matter list filter (running, open, closed) |
-| [ending](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L505) | Step completion or dismissal evidence |
-| [desk brief](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L508) | Standing agent instructions |
-| [frozen section](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L511) | Preserved page section |
-| [picture pick](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L520) | Profile picture source |
-| [gist](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L525) | Persona summary |
-| [backing](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L526) | Strength and recency of supporting evidence |
+| Current term                                                                                                                          | Recommended wording or scope                                                                 |
+| ------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------- |
+| [unit](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L334)                      | Source unit                                                                                  |
+| [arrival gate](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L338)              | Incoming source selection. Deterministic, separate from the model assessment.                |
+| [arrival attention](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L339)         | Matter review on new evidence                                                                |
+| [read subject](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L344)              | Memory subject                                                                               |
+| [read part](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L345)                 | Paged memory section                                                                         |
+| [read part ref](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L346)             | Memory section reference                                                                     |
+| [what](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L348)                      | Episode account                                                                              |
+| [within](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L349)                    | Parent episode                                                                               |
+| [ask line](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L368)                  | Owner step request title                                                                     |
+| [party](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L371)                     | Person or organization. Keep Party in a narrowly scoped type.                                |
+| [reader](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L377)                    | Memory access recipient. This is about visibility, not analysis.                             |
+| [memory line](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L380)               | Displayed memory excerpt                                                                     |
+| [person fold](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L381)               | Person identity resolution                                                                   |
+| [matter fold](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L382)               | Historical matter consolidation. Retired, keep old records readable.                         |
+| [decision](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L383)                  | Request for owner when a response is needed. Keep decision for actual choices.               |
+| [card](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L384)                      | Visual request card in the UI, request for owner in domain language.                         |
+| [decision home](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L385)             | Assignment responsible for the request                                                       |
+| [contested decision](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L386)        | Contested request                                                                            |
+| [decision context](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L387)          | Request context                                                                              |
+| [decision preview](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L389)          | Request preview                                                                              |
+| [decision self-check](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L390)       | Request self-review                                                                          |
+| [card notification](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L391)         | Request notification                                                                         |
+| [answer key](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L393)                | Answer replay protection key                                                                 |
+| [agent question](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L395)            | Submitted request for owner when addressed to the owner. Assignment question between agents. |
+| [not built (asks contract)](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L397) | Unsupported request features                                                                 |
+| [mode](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L399)                      | Matter handling mode                                                                         |
+| [Life's voice](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L400)              | Life’s writing style                                                                         |
+| [main question](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L401)             | Assignment question                                                                          |
+| [cut turn](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L402)                  | Agent turn interrupted by restart                                                            |
+| [gathered](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L404)                  | Plan evidence summary                                                                        |
+| [remainder card](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L409)            | Request for the unsent part of a draft                                                       |
+| [typed card](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L410)                | Owner-composed outgoing message. Preserve the existing protected send path.                  |
+| [recent](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L416)                    | Recent messages included with a draft                                                        |
+| [chat head](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L417)                 | Draft destination name and network                                                           |
+| [chat strip](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L418)                | Draft conversation preview                                                                   |
+| [what a chat takes](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L421)         | Supported chat features                                                                      |
+| [access card](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L423)               | Repair request                                                                               |
+| [need](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L429)                      | Request need where attached to a request                                                     |
+| [done seen](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L430)                 | Completion verification result                                                               |
+| [runs option](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L431)               | Option authorizing a paid Apify run                                                          |
+| [adds option](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L432)               | Option authorizing a calendar event                                                          |
+| [looks option](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L433)              | Option requesting a check for completion                                                     |
+| [ask page](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L434)                  | Request authoring guidance                                                                   |
+| [ends option](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L436)               | Option ending a step or matter. Name the exact scope.                                        |
+| [opening part](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L443)              | Inbox section                                                                                |
+| [decision answer](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L444)           | Owner answer. Record execution separately.                                                   |
+| [decision kind](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L447)             | Request kind                                                                                 |
+| [your move card](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L448)            | Owner step request. Display “Action needed from you”.                                        |
+| [new matter check](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L449)          | New matter suggestion                                                                        |
+| [person check](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L451)              | Person confirmation                                                                          |
+| [name check's sentence](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L453)     | Identity confirmation evidence sentence                                                      |
+| [voice check](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L454)               | Voice confirmation                                                                           |
+| [settled](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L458)                   | Identity suggestion exempt from confirmation. Owner confirmation is a separate fact.         |
+| [inferred](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L459)                  | Inferred identity                                                                            |
+| [owner step](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L463)                | Standalone owner step outside a matter. Include qualifying waits.                            |
+| [matter work](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L477)               | Matter assignment and worker lease                                                           |
+| [open_matter](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L478)               | create_matter                                                                                |
+| [hidden closure](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L479)            | Closure metadata retained after deletion hides a matter                                      |
+| [ending unconfirmed](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L480)        | Pending completion verification. Stale name, check stored compatibility.                     |
+| [catch re-check](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L482)            | Retrospective review after a tracking instruction                                            |
+| [look before asking](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L484)        | Review before requesting owner action                                                        |
+| [matter thread](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L491)             | Matter history                                                                               |
+| [matter direction](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L492)          | Matter goal and next step                                                                    |
+| [desk health](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L497)               | Agent service health                                                                         |
+| [newest open step](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L500)          | Most recent unresolved step. Keep separate from the recommended next step.                   |
+| [matter status](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L501)             | Matter progress status                                                                       |
+| [matter phase](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L502)              | Retire the stale definition. Describe lifecycle and progress separately.                     |
+| [matter state](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L503)              | Matter list filter (running, open, closed)                                                   |
+| [ending](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L505)                    | Step completion or dismissal evidence                                                        |
+| [desk brief](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L508)                | Standing agent instructions                                                                  |
+| [frozen section](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L511)            | Preserved page section                                                                       |
+| [picture pick](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L520)              | Profile picture source                                                                       |
+| [gist](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L525)                      | Persona summary                                                                              |
+| [backing](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L526)                   | Strength and recency of supporting evidence                                                  |
 
 **Keep**
 
@@ -499,26 +498,26 @@ The first column links to each entry’s original definition. The target describ
 
 ### Running
 
-| Current term | Recommended wording or scope |
-|---|---|
-| [call reads](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L551) | Source units shown to the model |
-| [spend](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L552) | Metered usage event |
-| [spending day](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L554) | Daily model usage and cost |
-| [billed](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L555) | Metered usage cost |
-| [equivalent](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L556) | Estimated list-price cost |
-| [reported](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L557) | Complete cost data available |
-| [watcher](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L560) | Background ingestion and sync service |
-| [watcher health](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L561) | Background sync health |
-| [tick](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L562) | Background processing cycle |
-| [desk tick](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L563) | Agent service cycle |
-| [online](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L564) | Model provider reachable |
-| [backup key](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L574) | Backup repository password |
-| [relay](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L578) | Mac connection relay |
-| [web address](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L579) | Public connector address |
-| [exchange move](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L590) | Interpersonal action |
-| [read (of exchanges)](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L591) | Exchange analysis pass |
-| [read reply](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L592) | Model analysis result |
-| [decision log](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L603) | Replay case decision history |
+| Current term                                                                                                                    | Recommended wording or scope          |
+| ------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------- |
+| [call reads](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L551)          | Source units shown to the model       |
+| [spend](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L552)               | Metered usage event                   |
+| [spending day](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L554)        | Daily model usage and cost            |
+| [billed](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L555)              | Metered usage cost                    |
+| [equivalent](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L556)          | Estimated list-price cost             |
+| [reported](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L557)            | Complete cost data available          |
+| [watcher](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L560)             | Background ingestion and sync service |
+| [watcher health](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L561)      | Background sync health                |
+| [tick](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L562)                | Background processing cycle           |
+| [desk tick](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L563)           | Agent service cycle                   |
+| [online](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L564)              | Model provider reachable              |
+| [backup key](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L574)          | Backup repository password            |
+| [relay](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L578)               | Mac connection relay                  |
+| [web address](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L579)         | Public connector address              |
+| [exchange move](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L590)       | Interpersonal action                  |
+| [read (of exchanges)](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L591) | Exchange analysis pass                |
+| [read reply](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L592)          | Model analysis result                 |
+| [decision log](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L603)        | Replay case decision history          |
 
 **Keep**
 
@@ -532,15 +531,15 @@ The first column links to each entry’s original definition. The target describ
 
 ### The phone
 
-| Current term | Recommended wording or scope |
-|---|---|
-| [read state](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L618) | App data loading state |
-| [read flights](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L619) | In-flight app reads |
-| [answered cards](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L623) | Answered requests |
-| [read version](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L624) | Response version |
-| [pushed card](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L625) | Request opened from a notification |
-| [held ask](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L652) | Held request |
-| [fix ask](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L654) | Repair request |
+| Current term                                                                                                               | Recommended wording or scope       |
+| -------------------------------------------------------------------------------------------------------------------------- | ---------------------------------- |
+| [read state](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L618)     | App data loading state             |
+| [read flights](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L619)   | In-flight app reads                |
+| [answered cards](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L623) | Answered requests                  |
+| [read version](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L624)   | Response version                   |
+| [pushed card](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L625)    | Request opened from a notification |
+| [held ask](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L652)       | Held request                       |
+| [fix ask](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L654)        | Repair request                     |
 
 **Keep**
 
@@ -560,53 +559,52 @@ The first column links to each entry’s original definition. The target describ
 
 ### Kit and phone client boundaries
 
-| Current term | Recommended wording or scope |
-|---|---|
-| [card marker](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L690) | Request card indicator. UI only |
-| [opened card](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L691) | Opened request |
-| [read store](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L693) | App data cache and loading state |
-| [read reply](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L694) | Versioned API response |
-| [delivery mode](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L696) | Answer delivery policy |
+| Current term                                                                                                              | Recommended wording or scope     |
+| ------------------------------------------------------------------------------------------------------------------------- | -------------------------------- |
+| [card marker](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L690)   | Request card indicator. UI only  |
+| [opened card](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L691)   | Opened request                   |
+| [read store](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L693)    | App data cache and loading state |
+| [read reply](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L694)    | Versioned API response           |
+| [delivery mode](https://github.com/eric-edouard/life/blob/5c23216c3f744597557e23f3d6200cd4ee86bb54/docs/glossary.md#L696) | Answer delivery policy           |
 
 **Keep**
 
 - network name, storage incident, capture condition, background budget.
 
-
 ## Open questions
 
-No outstanding vocabulary decisions. This proposal excludes changes to the closed list, existing instruction behavior, send permissions, stored data and live client eligibility. Any requested behavior change needs its own acceptance case. A stored migration requires a separately approved list, and prompt changes beyond the naming-only approval remain separate.
+No outstanding vocabulary decisions. Preserve existing behavior and permissions. Confirm the exact list of any stored migration before running it. Prompt changes beyond terminology require separate approval.
 
 ## Milestones
 
 One owner for the shared plan. Each batch owns its tests and all affected active documentation. Split at module boundaries if a measured diff exceeds the size limit. Mechanical PRs include their reproducible script. After each merge record the URL, verified revision and next action here.
 
 - [x] Inventory and approval (D01–D12). Main 5c23216c3, original source 20ba8da5d. Blocked by: none.
-- [ ] Foundation (D01–D04, D14–D15). Rules, glossary direction without changing registered names, and scripts/gates terminology checks with positive and negative cases. Protect both generations of strict paths in .work-on-code.json and gates. Non-production direct landing. Blocked by: independent plan review.
-- [ ] PR 1 (D03, D06, D11, D13). Connector host/http and desk/door registrations, capability mapping and shared write authorization. Add synthetic old and new tool discovery, caller parity and single execution tests for every table A entry. Blocked by: foundation.
-- [ ] PR 2 (D03, D06, D11, D13). Prepare Kit/LifeTransport, Android connector and extensions with per-connection selection. Test stale clients, reconnection and extension timeouts. Keep current discovery per D17–D19. Blocked by: PR 1.
+- [x] Foundation (D01–D04, D14–D15). Rules, glossary direction without changing registered names, and scripts/gates terminology checks with positive and negative cases. Protect both generations of strict paths in .work-on-code.json and gates. Non-production direct landing. Blocked by: independent plan review.
+- [ ] PR 1 (D01, D14, D20). Remove retired test names and require zero in the naming gate. Blocked by: foundation.
+- [ ] PR 2 (D11, D20). Inventory stored keys and queued actions, build the deterministic rename script and classify the dry run. Fold into the corresponding mechanical changes. Blocked by: PR 1.
 - [ ] PR 3 (D01, D05–D06). Request model, host/cards, memory/decisions, wire mappings, draft handling and replay protection. Prove typed messages, conflicts, approvals, partial delivery and uncertain outcomes with synthetic sends. Blocked by: PR 2.
 - [ ] PR 4 (D01, D05). Mechanical request symbol and module moves across server and clients, imports, package references and matching tests. Preserve serialized spellings and validate decoding, permission gates and notification identifiers. Blocked by: PR 3.
 - [ ] PR 5 (D02, D11). Mechanical agent service and read-layer moves, tools, host entry points, packaging, CLI, gate paths and associated import tests. Preserve installed job labels, settings and credential paths. Blocked by: PR 4.
 - [ ] PR 6 (D02, D07). Assignment, service lifecycle and recovery terminology, agent service diagnostics and test ownership. Exercise restart, assignment transfer, runtime switch and agent isolation. Blocked by: PR 5.
 - [ ] PR 7 (D07, D10). Memory readers, matters, history and transport response names. Test filters, controls, all completion states and cached reads across clients. Blocked by: PR 6.
 - [ ] PR 8 (D03, D11). Model connectivity, messaging availability, cost types and reports. Preserve old response shapes, verify connecting, fallback, partial costs and independent billing totals. Blocked by: PR 7.
-- [ ] Coordinated switch (D13, D16–D19). Own all receipt inputs deferred from PRs 2–8, effective registrations, synced clients, agent and plugin help, wire fixtures and prompt rechecks per D19. Blocked by: PR 8.
+- [ ] Coordinated switch (D16–D20). Switch tools, all clients, guard, agent and plugin help, glossary, fixtures and prompts in one revision. Recheck affected cases on the final inputs. Blocked by: PR 8.
 - [ ] PR 9 (D08–D10). App copy, settings, Voice, message controls, instruction labels and client accessibility. Verify labels and consequences with synthetic data, live surfaces and existing device tests. Blocked by: coordinated switch.
 - [ ] PR 10 (D04, D11, D14–D15). Shrink exceptions and remove stale references in active sources and checks. Re-run contract and fresh-reader checks, record outstanding legacy readers and completion proof. Fold into PR 9 if no independent code changes. Blocked by: PR 9.
 
 ### Rules for every milestone
 
 1. Refresh the source and caller inventory. Include the 57 current prompts, recheck fixtures, plugin, agent guidance, examples, notifications, app extensions, server CLI, desktop setup, relay schemas, tests, gate configuration and generated docs. Preserve historical records. Update each affected teaching surface alongside its implementation.
-2. At the coordinated switch publish one canonical description per tool to eligible clients. Preserve exact permissions and operation sets for older clients through version-aware registration or translation to the same handler. Verify discovery, help, validation, logs and error messages. If safe negotiation is unavailable, retain the old external spelling until compatibility has proof. Do not advertise duplicate write tools.
+2. Publish one name and one description for each operation. Compare permissions, schemas and results across the change. Test that removed tool calls cannot act.
 3. Preserve existing IDs, decision refs, push kinds, event literals, token claims, credential locations, database and JSONL names, settings keys and pending actions behind explicit readers. Keep id-only pushes. Never rewrite owner history or perform a migration from a worktree.
-4. Verify old client with new server, new client with supported old server, and both current. Check paginated reads, cache versions, retries of the same tap, partial delivery, restart and recovery. A failure must never cause a second send. Use synthetic fixtures and no real external action.
+4. Verify a coordinated upgrade on synthetic data, including pending actions, pagination, restart, partial delivery and recovery. No test may cause a real send.
 5. Run targeted checks for each changed area, the repository gate and independent debt verdict on each production change. Recheck versioned prompts with their cases when approved. Keep one shared review of this plan before implementation. Use the repository merge door. Stop a rollout on a contract regression and restore the previous registration or release without rolling back owner data.
 6. Have an unfamiliar reviewer choose tools for saving a fact, changing future behavior, delegating work, ending an assignment and approving a message using tool help alone. Require the right tool and predicted effect in all five cases. Any ambiguity goes back to its definition.
 
 ## Outcome
 
-This checkpoint delivers the proposal alone. No production changes, prompt edits, stored migrations, UI trials or merge are claimed. Resume from this file and the latest owner corrections before acting. Do not use the parked December 9 staging order.
+Foundation landed. The matter retirement search on f795d356e returned zero matches. No prompt changes or stored migrations have run.
 
 ## Debt plan
 
@@ -614,9 +612,9 @@ Size: big
 Risk: strict (agent dispatch, connector authority, messages, prompts, memory and stored compatibility)
 Signed: Codex/gpt-6.3-astra (effort: medium), thread: Find Renaming Change and Merge Status (1b6802e9-32a7-40cb-87e8-b74a8d06103a)
 Inventory: apps/server/src/desk/door/work-tools.ts:92, apps/server/src/host/http/tools/decision-tools.ts:90, apps/server/src/memory/matters/matter-events.ts:491, apps/server/src/models/llm.ts:156, apps/server/src/host/integrations/integration-health.ts:67. Ran `rg -n 'isOnline =|isIntegrationWorking =|name: "(read_thread|read_inbox|finish|write_notes)"|isOpenMatter =|isRunning =|hasCompleteCostData|estimatedListPriceCost|meteredUsageCost' apps/server/src -g '!*.test.ts'`. Tables A–E record the broader inventory.
-Shape: Current glossary owns meanings. Each tool keeps one handler and one permission check. Source names, app descriptions and compatibility translations refer to that definition.
+Shape: Current glossary owns meanings. Each tool keeps one handler and one permission check. Source names, app descriptions and agent instructions refer to that definition.
 State: None proposed. Any later stored change has its own migration and approval.
-Deletes: Retire overlapping domain aliases, obsolete phase definitions, duplicated agent vocabulary and ambiguous operation names. Keep legacy readers until their removal is proved safe.
+Deletes: Retire overlapping domain aliases, obsolete phase definitions, duplicated agent vocabulary and ambiguous operation names. Remove obsolete readers after the upgrade is proved safe.
 Behavior: Preserve send authorization, action results, state membership, thresholds and access. Distinguish connecting from ready in reporting. Do not change scheduling or silently close additional matters.
 Net lines: Estimate +950 / −750 handwritten lines across the rollout including tests. Mechanical moves should be neutral. Recheck each batch before building.
-Regression case: none: planning checkpoint only. Each production batch must identify its own regression cases before implementation.
+Regression case: none: mechanical test vocabulary and stricter zero-match enforcement, with existing positive and negative gate fixtures.

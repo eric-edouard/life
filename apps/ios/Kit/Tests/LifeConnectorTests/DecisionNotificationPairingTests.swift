@@ -231,7 +231,7 @@ import Testing
     let store = MemoryStore(credentials(host: hostA))
     _ = Stub.session(host: hostB) { _ in .json(resultMessage("wrong life")) }
     let session = Stub.session(host: hostA) { _ in .json(resultMessage("right life")) }
-    let lifeSession = LifeSession(store: store, oauth: LifeOAuth(session: session, now: { epoch }), now: { epoch })
+    let lifeSession = LifeSession(store: store, oauth: LifeOAuth(session: session) { epoch }) { epoch }
     let mcpAPI = MCPLifeAPI(client: MCPClient(session: lifeSession, urlSession: session))
     let targetA = PairingTarget(origin: testURL("https://\(hostA)"))
     store.save(credentials(host: hostB, access: "access-b"))
@@ -257,11 +257,11 @@ import Testing
     let readCountOnMismatch = Mutex(0)
     let mismatchedAnswer = await DecisionNotification.card(
         pushId: "push-shared", kept: keptCard, life: sharedOrigin.absoluteString, client: "client-a",
-        pairedWith: sharedClientB,
-        readPush: { _ in
-            readCountOnMismatch.withLock { $0 += 1 }
-            return inbox([keptCard])
-        })
+        pairedWith: sharedClientB
+    ) { _ in
+        readCountOnMismatch.withLock { $0 += 1 }
+        return inbox([keptCard])
+    }
     #expect(mismatchedAnswer == nil && readCountOnMismatch.withLock { $0 } == 0)
 
     // Pre-upgrade origin-only notification (`decisionLife` present without `decisionClient`) is rejected before any read when
@@ -269,11 +269,11 @@ import Testing
     let readCountOnPartialStamp = Mutex(0)
     let partialStampAnswer = await DecisionNotification.card(
         pushId: "push-shared", kept: keptCard, life: sharedOrigin.absoluteString, client: nil,
-        pairedWith: sharedClientB,
-        readPush: { _ in
-            readCountOnPartialStamp.withLock { $0 += 1 }
-            return inbox([keptCard])
-        })
+        pairedWith: sharedClientB
+    ) { _ in
+        readCountOnPartialStamp.withLock { $0 += 1 }
+        return inbox([keptCard])
+    }
     #expect(partialStampAnswer == nil && readCountOnPartialStamp.withLock { $0 } == 0)
 
     // Offline or timed-out fallback notification stamped at receipt time (`kept == nil`, `life` + `client` set) is
@@ -281,11 +281,11 @@ import Testing
     let readCountOnFallbackMismatch = Mutex(0)
     let fallbackAnswer = await DecisionNotification.card(
         pushId: "push-shared", kept: nil, life: sharedOrigin.absoluteString, client: "client-a",
-        pairedWith: sharedClientB,
-        readPush: { _ in
-            readCountOnFallbackMismatch.withLock { $0 += 1 }
-            return inbox([keptCard])
-        })
+        pairedWith: sharedClientB
+    ) { _ in
+        readCountOnFallbackMismatch.withLock { $0 += 1 }
+        return inbox([keptCard])
+    }
     #expect(fallbackAnswer == nil && readCountOnFallbackMismatch.withLock { $0 } == 0)
 
     // Push received while unpaired (`decisionClient == DecisionNotification.unpairedStamp`) is rejected before any read after
@@ -293,18 +293,18 @@ import Testing
     let readCountOnUnpaired = Mutex(0)
     let unpairedAnswer = await DecisionNotification.card(
         pushId: "push-shared", kept: nil, life: nil, client: DecisionNotification.unpairedStamp,
-        pairedWith: sharedClientB,
-        readPush: { _ in
-            readCountOnUnpaired.withLock { $0 += 1 }
-            return inbox([keptCard])
-        })
+        pairedWith: sharedClientB
+    ) { _ in
+        readCountOnUnpaired.withLock { $0 += 1 }
+        return inbox([keptCard])
+    }
     #expect(unpairedAnswer == nil && readCountOnUnpaired.withLock { $0 } == 0)
 
     // Unstamped notification (extension timed out: nil life/client) still resolves `pushId` against the current Mac.
     let unstampedDecision = await DecisionNotification.card(
         pushId: "push-shared", kept: nil, life: nil, client: nil,
-        pairedWith: sharedClientB,
-        readPush: { _ in inbox([keptCard]) })
+        pairedWith: sharedClientB
+    ) { _ in inbox([keptCard]) }
     #expect(unstampedDecision?.pushId == "push-shared")
 
     let sharedStore = MemoryStore(
@@ -316,7 +316,8 @@ import Testing
             tokens: LifeTokens(access: "access-a", refresh: "refresh-a", expiresAt: epoch.addingTimeInterval(3600))))
     let sharedSession = Stub.session(host: sharedHost) { _ in .json(resultMessage("wrong client")) }
     let sharedLife = LifeSession(
-        store: sharedStore, oauth: LifeOAuth(session: sharedSession, now: { epoch }), now: { epoch })
+        store: sharedStore, oauth: LifeOAuth(session: sharedSession) { epoch }
+    ) { epoch }
     let sharedAPI = MCPLifeAPI(client: MCPClient(session: sharedLife, urlSession: sharedSession))
     sharedStore.save(
         LifeCredentials(
@@ -336,9 +337,9 @@ import Testing
     await #expect(throws: MCPError.notPaired) {
         _ = try await sharedAPI.readMatter("matter_lease", for: sharedClientA)
     }
-    // Same-origin client switch right before `answer_check` transport selection refuses with `.notPaired` and sends
+    // Same-origin client switch right before selecting the transport for an answer refuses with `.notPaired` and sends
     // zero answer requests to the new client.
-    let runner = LifeActions(api: sharedAPI, now: { epoch })
+    let runner = LifeActions(api: sharedAPI) { epoch }
     let answerState = Mutex<ActionState<ActionProof>>(.idle)
     await runner.answer(
         AnswerRequest(ref: "dec_1", options: ["yes"]), key: "tap-1", for: sharedLifeA,
@@ -361,8 +362,8 @@ import Testing
             == .failed("Refused"))
     let offlineLookup = await DecisionNotification.lookup(
         pushId: "push-offline", kept: nil, life: nil, client: nil,
-        pairedWith: sharedClientB,
-        readPush: { _ in throw MCPError.offline })
+        pairedWith: sharedClientB
+    ) { _ in throw MCPError.offline }
     #expect(offlineLookup == .unreachable)
     #expect(LifeLinkRead.combineNotificationMiss(targeted: offlineLookup, thread: .unreachable) == .unreachable)
 
@@ -371,8 +372,8 @@ import Testing
     // that undecodable card.
     let undecodableCard = await DecisionNotification.lookup(
         pushId: "push-future", kept: nil, life: nil, client: nil,
-        pairedWith: sharedClientB,
-        readPush: { _ in #"{"decisions":[{"pushId":"push-future","unexpected":true}]}"# })
+        pairedWith: sharedClientB
+    ) { _ in #"{"decisions":[{"pushId":"push-future","unexpected":true}]}"# }
     if case .unreadableCard = undecodableCard {
         #expect(
             LifeLinkRead.combineNotificationMiss(targeted: undecodableCard, thread: .failed("Thread failed"))
@@ -398,8 +399,8 @@ import Testing
             == .failed("Couldn’t read this card."))
     let malformedInbox = await DecisionNotification.lookup(
         pushId: "push-future", kept: nil, life: nil, client: nil,
-        pairedWith: sharedClientB,
-        readPush: { _ in "not-json" })
+        pairedWith: sharedClientB
+    ) { _ in "not-json" }
     if case .failed = malformedInbox {
         #expect(
             LifeLinkRead.combineNotificationMiss(targeted: malformedInbox, thread: .unreachable) == .unreachable)
@@ -408,8 +409,8 @@ import Testing
     }
     let emptyInbox = await DecisionNotification.lookup(
         pushId: "push-gone", kept: nil, life: nil, client: nil,
-        pairedWith: sharedClientB,
-        readPush: { _ in #"{"decisions":[]}"# })
+        pairedWith: sharedClientB
+    ) { _ in #"{"decisions":[]}"# }
     #expect(emptyInbox == .notFound)
 
     // Opening a kept notification for a card already withdrawn on the Mac: once the parallel thread read reconciles
@@ -703,15 +704,6 @@ import Testing
     namingAsks.changeOpenedAsk(id: obsOverlayID, .evidence("obs_1"))
     #expect(namingAsks.openedAsk(for: obsOverlayID) == "obs_1" && !namingAsks.isOpenedAskSettled(id: obsOverlayID))
 
-    // Server `openById` missing-message reply (`(no message with id ...)`) is detected as `isMissing`, whereas a real
-    // message reply is not, so missing evidence clears the overlay target instead of attaching a deleted ref to Send.
-    let missingMsg = LifeLinkRead(
-        "\(LifeLinkRead.heading)\n\n(no message with id msg:deleted)", ref: "msg:deleted")
-    #expect(missingMsg.isMissing)
-    let foundMsg = LifeLinkRead(
-        "\(LifeLinkRead.heading)\n\nMessage msg:1 in Family\n2026-12-06 Sender: See you at 8", ref: "msg:1")
-    #expect(!foundMsg.isMissing)
-
     // Capturing `PairedLife` synchronously at tap time and re-pairing to another client at the same origin before the
     // scheduled task executes refuses the answer with `.notPaired` and sends zero requests to the new Mac.
     let gen = PairingGeneration()
@@ -728,4 +720,15 @@ import Testing
         Issue.record("Expected .failed(.notPaired) when re-paired between tap and task execution")
     }
     #expect(!Stub.requested(sharedHost))
+}
+
+@MainActor @Test internal func missingMessageEvidence() {
+    // Server `openById` missing-message reply (`(no message with id ...)`) is detected as `isMissing`, whereas a real
+    // message reply is not, so missing evidence clears the overlay target instead of attaching a deleted ref to Send.
+    let missingMsg = LifeLinkRead(
+        "\(LifeLinkRead.heading)\n\n(no message with id msg:deleted)", ref: "msg:deleted")
+    #expect(missingMsg.isMissing)
+    let foundMsg = LifeLinkRead(
+        "\(LifeLinkRead.heading)\n\nMessage msg:1 in Family\n2026-12-06 Sender: See you at 8", ref: "msg:1")
+    #expect(!foundMsg.isMissing)
 }

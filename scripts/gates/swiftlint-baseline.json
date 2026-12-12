@@ -76,7 +76,7 @@
   "test_case_accessibility": 24,
   "tests/force_try": 15,
   "tests/force_unwrapping": 56,
-  "trailing_closure": 171,
+  "trailing_closure": 157,
   "type_body_length": 29,
   "type_contents_order": 2911,
   "type_name": 4,
