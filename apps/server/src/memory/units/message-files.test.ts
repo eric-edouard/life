@@ -1,5 +1,6 @@
-import { expect, setSystemTime, spyOn, test } from "bun:test";
+import { describe, expect, it, setSystemTime, spyOn, test } from "bun:test";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { HOUR, MIN } from "../../core/clock";
@@ -24,6 +25,7 @@ import { NO_DELETIONS } from "../corrections/deletions";
 import { CORRECTIONS, FILES } from "../store/memory-paths";
 import {
   asChatOrNot,
+  describeFiles,
   describeFilesOnArrival,
   FILES_ON_ARRIVAL_A_DAY,
   filesDueOnArrival,
@@ -154,6 +156,48 @@ test.each([
   }
 );
 
+describe("deleted-file-visibility", (): void => {
+  it("deleting a copy source during a later read leaves the destination due", async (): Promise<void> => {
+    const gmail = await import("../../sources/mail/gmail-archive");
+    const copy = photo("gmail:copy#1");
+    const bytes = spyOn(gmail, "readGmailFileBytes").mockImplementation(
+      (ref: string): Promise<Buffer | undefined> => {
+        if (ref === copy.ref) {
+          return Promise.resolve(Buffer.from("id-card"));
+        }
+        deleteFixtureFiles();
+        return Promise.resolve(undefined);
+      }
+    );
+    try {
+      await Bun.write(FILES, `${JSON.stringify(id)}\n`);
+      const result = await describeFiles(
+        [event(copy, photo("gmail:later#1"))],
+        {
+          atMost: 0,
+        }
+      );
+      expect({
+        copied: result.copied,
+        waiting: result.waiting,
+        lines: lineCount(copy.ref),
+        failed: result.failedRefs,
+        visible: readFiles().has(copy.ref),
+      }).toStrictEqual({
+        copied: 0,
+        waiting: 1,
+        lines: 0,
+        failed: ["gmail:later#1"],
+        visible: false,
+      });
+    } finally {
+      bytes.mockRestore();
+      await rm(FILES, { force: true });
+      await rm(CORRECTIONS, { force: true });
+    }
+  });
+});
+
 test("triage: a known ref is not opened, a known hash is copied under its new ref, a new content is listed once", async () => {
   const bytes: Record<string, string> = {
     "/a.heic": "id-card",
@@ -179,7 +223,9 @@ test("triage: a known ref is not opened, a known hash is copied under its new re
     }
   );
   expect(opened).toEqual(["/a.heic", "/b.heic", "/c.heic"]);
-  expect(copies).toEqual([{ ...id, ref: "whatsapp:chat/forwarded" }]);
+  expect(copies).toStrictEqual([
+    { source: id, ref: "whatsapp:chat/forwarded" },
+  ]);
   expect([...fresh.values()].map((c) => [c.hash, c.refs])).toEqual([
     [hashOf("beach"), ["whatsapp:chat/b", "line:c"]],
   ]);

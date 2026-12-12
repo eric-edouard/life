@@ -66,17 +66,37 @@ const isCurrent = (e: FileEntry | undefined): e is FileEntry =>
   (!e.madeBy ||
     isPromptFamily(e.madeBy.prompt, MESSAGE_FILE_DESCRIPTION_PROMPT));
 
+interface FileCopy {
+  ref: string;
+  source: FileEntry;
+}
+
 /**
  * Appends the lines whose ref has no current line yet: one line per ref (any version of the prompt holds it), however many passes (the
  * night, an arrival pass) meet the same file. Read and append are synchronous, so within a process none slips in between.
  */
-function appendNew(entries: FileEntry[]): void {
+function appendNew(
+  entries: FileEntry[],
+  copies: FileCopy[] = []
+): { copied: number; deferred: string[] } {
   const have = readFiles();
   const d = deletionsNow();
-  const added = entries.filter(
-    (e) => !(isFileDeleted(e.ref, d) || isCurrent(have.get(e.ref)))
-  );
-  recordFiles(added);
+  const isDue = (ref: string): boolean =>
+    !(isFileDeleted(ref, d) || isCurrent(have.get(ref)));
+  const added = entries.filter((e) => isDue(e.ref));
+  // A source may have been deleted while a later file was opening or being prepared.
+  const deferred: string[] = [];
+  const copied = copies
+    .filter(({ ref }) => isDue(ref))
+    .flatMap(({ ref, source }): FileEntry[] => {
+      if (isFileDeleted(source.ref, d)) {
+        deferred.push(ref);
+        return [];
+      }
+      return [{ ...source, ref }];
+    });
+  recordFiles([...copied, ...added]);
+  return { copied: copied.length, deferred };
 }
 
 /** One content: the file first met with it, by its hash, and every ref it was met under. */
@@ -256,7 +276,7 @@ export async function triage(
   const byHash = new Map(
     [...known.values()].filter(isCurrent).map((e) => [e.hash, e])
   );
-  const copies: FileEntry[] = [];
+  const copies: FileCopy[] = [];
   const fresh = new Map<string, Content>();
   const files = events.flatMap((e) =>
     (e.files ?? [])
@@ -269,7 +289,7 @@ export async function triage(
     const hash = bytes && digest("sha256", bytes, 16);
     const seen = hash && byHash.get(hash);
     if (seen && !isFileDeleted(seen.ref)) {
-      copies.push({ ...seen, ref: f.ref });
+      copies.push({ ref: f.ref, source: seen });
     } else if (hash) {
       const same = fresh.get(hash);
       fresh.set(hash, {
@@ -341,7 +361,7 @@ export async function describeFiles(
           })
         : []
     );
-    appendNew([...copies, ...read]);
+    const { copied, deferred } = appendNew(read, copies);
     const images = prepared.filter((p) => "images" in p);
     const shown = images.slice(0, atMost);
     const madeBy = step.madeBy(MESSAGE_FILE_DESCRIPTION_PROMPT);
@@ -415,10 +435,11 @@ export async function describeFiles(
       images
         .slice(shown.length)
         .flatMap((p) => p.refs)
+        .concat(deferred)
         .filter((ref) => !isFileDeleted(ref, d))
     );
     const summary = step.end({
-      copied: copies.length,
+      copied,
       described,
       // Without them a PDF or a photo is not read (checked here, not in `checks`: they have nothing to do with acting).
       missing: ["ffmpeg", "pdftotext", "sips"].filter((b) => !Bun.which(b)),
