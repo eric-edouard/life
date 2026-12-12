@@ -97,3 +97,43 @@ describe("health evidence", () => {
     }
   });
 });
+
+describe("required witnesses", () => {
+  const sources = (criterion: string, clause: string): string[] => {
+    const row = map.criteria.find((c) => c.id === criterion);
+    const checks: { id: string; sources?: string[] }[] = row?.checks ?? [];
+    const check = checks.find((q) => q.id === clause);
+    if (check === undefined) {
+      return [];
+    }
+    return check.sources ?? row?.reviewSources?.include ?? [];
+  };
+
+  it("requires the comparison and its gate for both OpenAPI claims", () => {
+    for (const id of ["snapshot", "pinned"]) {
+      expect(sources("voice.gating.process-contract", id)).toStrictEqual(
+        expect.arrayContaining([
+          "apps/voice-server/scripts/openapi.ts",
+          "scripts/gates/check.ts",
+          "scripts/gates/check-scope.ts",
+        ])
+      );
+    }
+  });
+
+  it("requires exact capture witnesses even when another shared file matches", () => {
+    for (const [id, clause] of [
+      ["capture.modularity.source-contract", "contract"],
+      ["capture.modularity.source-contract", "one-edit"],
+      ["capture.gating.contract-surface", "rejects"],
+    ] as const) {
+      expect(sources(id, clause)).toStrictEqual(
+        expect.arrayContaining([
+          "apps/server/src/sources/shared/contract.ts",
+          "apps/server/src/memory/units/source-registry.ts",
+          "apps/server/src/memory/units/source-registry.test.ts",
+        ])
+      );
+    }
+  });
+});

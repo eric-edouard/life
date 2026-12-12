@@ -116,6 +116,16 @@
   "repo": "life",
   "inbox": [
     {
+      "command": "rg -n 'source-registry|shared/contract|invalidSources' scripts/gates/health-map.test.ts docs/health/map.json",
+      "why": "Verify required capture files cannot disappear behind a broader glob.",
+      "from": "https://github.com/eric-edouard/life/pull/3102"
+    },
+    {
+      "command": "rg -n 'openapi' scripts/gates/check{,-scope}.ts apps/voice-server/scripts/openapi.ts docs/health/map.json",
+      "why": "Verify generated OpenAPI equality and the gate that runs it.",
+      "from": "https://github.com/eric-edouard/life/pull/3102"
+    },
+    {
       "command": "rg -n 'deferred|linkedTests|map.criteria|version 1' scripts/gates/health-map.test.ts docs/health/gates.md",
       "why": "Verify versioned selection by active IDs and test policy before comparing runs.",
       "from": "https://github.com/eric-edouard/life/pull/3099"
@@ -2654,7 +2664,10 @@
           "apps/voice-server/src/reads/feed-contract.test.ts",
           "apps/voice-server/openapi.json",
           ".fallowrc.json",
-          "package.json"
+          "package.json",
+          "apps/voice-server/scripts/openapi.ts",
+          "scripts/gates/check.ts",
+          "scripts/gates/check-scope.ts"
         ]
       }
     },
