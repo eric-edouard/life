@@ -1,5 +1,5 @@
 // Nightly full regression and E2E sweep (`bun scripts/e2e/nightly-qa.ts [run|status|install|release-check <sha>]`):
-// Runs `bun run check --full`, `bun run e2e:phone`, and (when phone, desk, or host code changed since the last green
+// Runs `bun run check --full`, `bun run e2e:phone`, and (when phone, agent service, or host code changed since the last green
 // demo) `bun run e2e:demo`, both its scenarios, in a clean temporary worktree of `origin/main`. Logs each run to
 // `derived/check/nightly-qa.jsonl` and delivers a failure report through Life's `sendReport` only on failure.
 
@@ -189,7 +189,7 @@ const readWorktreeTestTimingSummary = async (
   };
 };
 
-/** Whether `e2e:demo` should run: true when no prior demo SHA exists or phone, desk, or host files changed since it. */
+/** Whether `e2e:demo` should run: true when no prior demo SHA exists or phone, agent service, or host files changed since it. */
 export const shouldRunDemo = (
   lastDemoSha: string | null,
   changedSinceLastDemo: string[]

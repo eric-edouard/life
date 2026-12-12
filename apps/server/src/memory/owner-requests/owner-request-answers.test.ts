@@ -2,7 +2,7 @@ import { beforeEach, expect, test } from "bun:test";
 import { rmSync } from "node:fs";
 import { DAY } from "../../core/clock";
 import { answerIconOf } from "../../wire/answer-icon";
-import { requestDecision } from "./submit-owner-request";
+import { submitOwnerRequest } from "./submit-owner-request";
 import { DECISIONS } from "./submitted-request-events";
 import { agentQuestionsNow } from "./submitted-requests";
 
@@ -28,7 +28,7 @@ beforeEach(() => rmSync(DECISIONS, { force: true }));
 test("a card's answers follow one rule: 2 or 3 options, the later ones short, no repeat, no second Tell, no agent control, no icon of Life's acts", async () => {
   const refused = (options: object[], why: string) =>
     expect(
-      requestDecision("planner", ask({ onSilence: null, options }), NOW)
+      submitOwnerRequest("planner", ask({ onSilence: null, options }), NOW)
     ).rejects.toThrow(why);
   const book = { id: "yes", label: "Book Kit" };
   await refused(
@@ -72,7 +72,7 @@ test("a card's answers follow one rule: 2 or 3 options, the later ones short, no
     "an `ends` option closes"
   );
   // A fair label that starts with "Tell" and an agent's own icon pass.
-  const { id } = await requestDecision(
+  const { id } = await submitOwnerRequest(
     "planner",
     ask({
       onSilence: null,

@@ -105,7 +105,7 @@ test("the tail is mended by bytes, behind rows that hold: after non-ASCII text a
   }
 });
 
-// Regression (case complaint-record-old-kind): a row of a renamed kind made the desk's complaints fail every tick.
+// Regression (case complaint-record-old-kind): a row of a renamed kind made the agent service's complaints fail every tick.
 test("a row it cannot read holds only a complaint to record, named by its file and line; with none, nothing is read", () => {
   rmSync(COMPLAINTS, { force: true });
   try {

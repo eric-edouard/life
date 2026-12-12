@@ -5,6 +5,8 @@ import { readCode } from "./gate-source.test";
 
 const RETIRED =
   /\b(?:answerCheck|answer_check|read_checks|request_check)\b|\b(?:ask|request)[-_ ](?:card|decision)[-_ ]for[-_ ]owner\b/giu;
+const RETIRED_SYMBOL =
+  /\b(?:TestDesk|DeskRead|DoorRole|LifeDeskConfig|DeskHealthFacts|askDesk|reconcileDesk|isDeskOn|runDeskDaemon|doorRoles|DESK_STORE|DOOR_TOOL|DecisionRequest|DecisionOwnerLookup|askDecision|requestDecision|readDecisionPreview|LIFE_DECISIONS|readPacket|isIntegrationWorking)\b/u;
 const JOINED = /(?<lower>[a-z])(?<upper>[A-Z])/gu;
 const STALE_SUBSYSTEM = /(?:^|\/)desk-store\//u;
 
@@ -12,7 +14,11 @@ const retiredUses = (path: string, text: string): string[] => {
   const result = STALE_SUBSYSTEM.test(path) ? [path] : [];
   for (const [i, line] of text.split("\n").entries()) {
     const words = line.replace(JOINED, "$<lower> $<upper>");
-    if (line.match(RETIRED) || words.match(RETIRED)) {
+    if (
+      RETIRED_SYMBOL.test(line) ||
+      line.match(RETIRED) ||
+      words.match(RETIRED)
+    ) {
       result.push(`${path}:${i + 1}`);
     }
   }
@@ -28,6 +34,7 @@ describe("retired request vocabulary", () => {
   it("detects obsolete symbols and paths without banning ordinary words", () => {
     const path = "desk-store/db.ts";
     const text = [
+      "TestDesk",
       "answerCheck()",
       "request_decision_for_owner",
       "type AskCardForOwner = unknown",
@@ -37,6 +44,7 @@ describe("retired request vocabulary", () => {
       `${path}:1`,
       `${path}:2`,
       `${path}:3`,
+      `${path}:4`,
     ]);
     expect(
       retiredUses(

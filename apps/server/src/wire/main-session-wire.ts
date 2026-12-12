@@ -3,7 +3,7 @@ import type { BlockKind } from "./answer-blocks";
 import { MatterId } from "./matter-id";
 
 // The main session's wire (Ask Life, his decisions of 21 Nov 2026; Life v4): what his app sends it, the lines it streams
-// back and the answer it ends on: Markdown with Life's own blocks (`answer-blocks.ts`). Read by the desk
+// back and the answer it ends on: Markdown with Life's own blocks (`answer-blocks.ts`). Read by the agent service
 // (`agent-service/main-session/main-session.ts`) and the connector alike.
 
 /**
@@ -183,7 +183,7 @@ export const MAIN_SESSION_ACT_KINDS = Object.keys(
 /**
  * The answer: `reply`, its thread entry (`entry`), its Markdown (`text`, the blocks that passed their checks left in,
  * any other gone), the refs it cites, its acts in order, and Life's reaction to his words, if any; or `error` (what
- * failed; his words are kept on the phone), with its `code` when the phone says it in its own words: Life's desk is off
+ * failed; his words are kept on the phone), with its `code` when the phone says it in its own words: Life's agent service is off
  * (`desk_off`) or did not answer (`desk_unreachable`).
  */
 export type MainSessionAnswer =

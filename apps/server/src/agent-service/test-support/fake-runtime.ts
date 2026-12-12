@@ -3,7 +3,7 @@ import type { Exchange } from "../../core/session-exchanges";
 import type { Run, RunEnd, Runtime, Update } from "../runtimes/contract";
 import { PrePromptCancelled, SessionLive } from "../runtimes/contract";
 
-// A runtime for tests: sessions in memory. The test plays the agent (its door calls and its turn's end) and sets what
+// A runtime for tests: sessions in memory. The test plays the agent (its agent tool server calls and its turn's end) and sets what
 // the runtime does: fail, forget a session, run a turn of his, end a run (with the usage it reports).
 
 export function fakeRuntime() {
@@ -47,7 +47,7 @@ export function fakeRuntime() {
     compacted: [] as string[],
     /** The sessions opened on his Mac (`continueOnMac`), in order: each then runs until the test closes it. */
     continued: [] as string[],
-    /** Runs inside `send` before it answers: a turn that calls the door before its runtime's CLI returns. */
+    /** Runs inside `send` before it answers: a turn that calls the agent tool server before its runtime's CLI returns. */
     duringSend: undefined as (() => Promise<void>) | undefined,
     /** Runs inside `steer` before it answers: a steer on its way. */
     duringSteer: undefined as (() => Promise<void>) | undefined,

@@ -8,7 +8,7 @@ import {
 } from "node:fs";
 import { join } from "node:path";
 import { APP_DATA } from "../../core/platform";
-import { deskClaudeHome } from "../../core/settings";
+import { agentServiceClaudeHome } from "../../core/settings";
 import { AGENTS_SECTION } from "../../wire/agents-section";
 
 // Which Claude Code sessions his Claude app lists, and which sit in its "Life Agents" group: read from the app's own
@@ -118,11 +118,11 @@ export function readClaudeAppListing(): ((ref: string) => AppListing) | null {
   }
 }
 
-/** Whether the Life plugin is on in the desk's Claude Code login (`enabledPlugins` in its `settings.json`, `deskClaudeHome`); unreadable: not said. */
+/** Whether the Life plugin is on in the agent service's Claude Code login (`enabledPlugins` in its `settings.json`, `agentServiceClaudeHome`); unreadable: not said. */
 export function readIsLifePluginOn(): boolean | undefined {
   try {
     const s = JSON.parse(
-      readFileSync(join(deskClaudeHome(), "settings.json"), "utf8")
+      readFileSync(join(agentServiceClaudeHome(), "settings.json"), "utf8")
     );
     return s?.enabledPlugins?.["life@life"] === true;
   } catch {

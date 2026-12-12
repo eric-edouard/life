@@ -29,11 +29,11 @@ import type { MatterSeed } from "../../test-data/test-matters";
 import { seedMatterEvents } from "../../test-data/test-matters";
 import { register, setWait } from "../assignments/assignment-writes";
 import { queue } from "../store/agent-service-writes";
-import { ahead, on, seeding, setup } from "../test-support/test-desk";
+import { ahead, on, seeding, setup } from "../test-support/test-agent-service";
 import { wakeDue } from "./wake-due";
 
 // What holds a quick suggestion back (host/messaging/suggestion-sync.ts): an agent's wait or a matter watching the chat, an agent
-// woken for it. Here because it reads a real desk, which only the desk's own tests build.
+// woken for it. Here because it reads a real agent service, which only the agent service's own tests build.
 
 const NOW = new Date(Date.UTC(2026, 11, 9, 12));
 const CHAT = "33600000009@s.whatsapp.net";
@@ -82,7 +82,7 @@ afterEach(() => {
   rmSync(MATTER_INDEX, { force: true });
 });
 
-// Regression case suggestions-never-race-agent: the real `watched` and `wokenSince` pieces, over a desk and a matter log.
+// Regression case suggestions-never-race-agent: the real `watched` and `wokenSince` pieces, over an agent service and a matter log.
 test("suggestions-only-when-needed: a chat an agent's wait or a matter watches is watched, by the newest writer in a group too", async () => {
   const people = await readPeople();
   const GROUP = "120363000000000002@g.us";
@@ -120,24 +120,24 @@ test("suggestions-only-when-needed: a chat an agent's wait or a matter watches i
     people: real.people,
   });
 
-  const { desk, dir: folder } = setup();
-  const id = register(desk, {
+  const { agentService, dir: folder } = setup();
+  const id = register(agentService, {
     brief: "Test brief: answer Ana",
     folder,
     runtime: "fake",
   });
-  await wakeDue(desk);
-  expect(isChatWatchedByAgent(desk.db, probe, people)).toBe(false);
-  await setWait(desk, on(desk, id), {
+  await wakeDue(agentService);
+  expect(isChatWatchedByAgent(agentService.db, probe, people)).toBe(false);
+  await setWait(agentService, on(agentService, id), {
     events: [{ person: "test-ana" }],
     reason: "Ana's answer",
     until: ahead(HOUR),
   });
-  expect(isChatWatchedByAgent(desk.db, probe, people)).toBe(true);
+  expect(isChatWatchedByAgent(agentService.db, probe, people)).toBe(true);
   // Another writer in that group wakes no one: the suggestion goes on.
   expect(
     isChatWatchedByAgent(
-      desk.db,
+      agentService.db,
       probeOf(
         { ...group, messages: [{ ...fromAna, sender: "+33600000077" }] },
         GROUP,
@@ -165,7 +165,7 @@ test("suggestions-only-when-needed: a chat an agent's wait or a matter watches i
 });
 
 test("suggestions-only-when-needed: an agent woken for the chat since its first arrival (standing wait, matter) makes none; an earlier wake or another chat does", async () => {
-  const { desk, waiting } = setup();
+  const { agentService, waiting } = setup();
   const id = await waiting();
   const since = clock();
   const LID = "900000000000001@lid";
@@ -183,13 +183,13 @@ test("suggestions-only-when-needed: an agent woken for the chat since its first 
     },
   };
   const woken = (ref = REF) =>
-    agentWakesSince(desk.db, since.toISOString()).some((w) =>
+    agentWakesSince(agentService.db, since.toISOString()).some((w) =>
       isWakeFor(ref, w, (source) => reads[source])
     );
   const message = (eventId: string, chat: string, at = clock()) => {
-    queue(desk.db, MESSAGE_RECEIVED, [
+    queue(agentService.db, MESSAGE_RECEIVED, [
       {
-        assignment: on(desk, id).id,
+        assignment: on(agentService, id).id,
         eventId,
         payload: {
           at: at.toISOString(),
@@ -200,7 +200,7 @@ test("suggestions-only-when-needed: an agent woken for the chat since its first 
         },
       },
     ]);
-    seeding(desk.db).run(
+    seeding(agentService.db).run(
       "update event set received_at = ? where event_id = ?",
       [at.toISOString(), eventId]
     );
@@ -211,11 +211,11 @@ test("suggestions-only-when-needed: an agent woken for the chat since its first 
 
   message("m2", LID);
   expect(woken()).toBe(true);
-  seeding(desk.db).run("delete from event");
+  seeding(agentService.db).run("delete from event");
 
-  queue(desk.db, MATTER_WOKE, [
+  queue(agentService.db, MATTER_WOKE, [
     {
-      assignment: on(desk, id).id,
+      assignment: on(agentService, id).id,
       eventId: "w1",
       payload: {
         at: since.toISOString(),
@@ -230,12 +230,12 @@ test("suggestions-only-when-needed: an agent woken for the chat since its first 
     },
   ]);
   expect(woken()).toBe(true);
-  seeding(desk.db).run("delete from event");
+  seeding(agentService.db).run("delete from event");
 
   const imessageWake = (eventId: string, guid: string) =>
-    queue(desk.db, MATTER_WOKE, [
+    queue(agentService.db, MATTER_WOKE, [
       {
-        assignment: on(desk, id).id,
+        assignment: on(agentService, id).id,
         eventId,
         payload: {
           at: since.toISOString(),

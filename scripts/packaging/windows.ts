@@ -21,7 +21,7 @@ import { parseScriptArgs } from "../shared/script-cli";
 import { buildResources, COMPILE_FLAGS } from "./helper";
 
 // The Windows package, built from the Mac or Linux (packaging bundle W): `life.exe` (the supervisor, the helper commands
-// and the desk in one Bun binary), the resources it reads beside it, its tools (`tools\bin`, MinGit's `tools\git\cmd`) and
+// and the agent service in one Bun binary), the resources it reads beside it, its tools (`tools\bin`, MinGit's `tools\git\cmd`) and
 // voice's server, packed by Velopack's `vpk` into `dist/windows/releases`: Setup.exe, the full package and the feed
 // `life.exe` updates from. It builds on the Mac, Linux or a Windows runner. Usage: `bun scripts/packaging/windows.ts [version]`
 // (default `LIFE_VERSION`, else `DEFAULT_VERSION`). The orchestrator runs it; `vpk` comes from `dotnet tool install -g vpk`.

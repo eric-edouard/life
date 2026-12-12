@@ -110,7 +110,7 @@ test("the phone's people reads: the list, a person's now and latest, an organiza
         { id: "00000000000000000000000000000a02", source: "whatsapp" },
       ],
     }),
-    spyOn(checks, "decisionsAndKeyNow").mockImplementation(async () => ({
+    spyOn(checks, "ownerRequestsAndKeyNow").mockImplementation(async () => ({
       checks: checks.inboxRequestsForOwnerOf(
         checks
           .requestsForOwnerOf(atBakery)

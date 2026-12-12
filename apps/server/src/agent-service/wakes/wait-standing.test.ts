@@ -5,7 +5,13 @@ import { setSettings, settings } from "../../core/settings";
 import { matterWatchOf } from "../../records/matter-event";
 import { setWait } from "../assignments/assignment-writes";
 import { queue } from "../store/agent-service-writes";
-import { ANA, advance, ahead, on, setup } from "../test-support/test-desk";
+import {
+  ANA,
+  advance,
+  ahead,
+  on,
+  setup,
+} from "../test-support/test-agent-service";
 import {
   assignmentWakeOf,
   DEFAULT_SETTLE_MS,
@@ -38,18 +44,18 @@ test("burst-settle: events wake once quiet for his wakeSettleSeconds; a filter's
   expect(dueAt(chatty, 0, 5 * MIN)).toBe(t0 + 20 * MIN);
 });
 
-test("burst-settle: his wakeSettleSeconds reaches the desk's wake rule", async () => {
-  const { desk, waiting } = setup();
+test("burst-settle: his wakeSettleSeconds reaches the agent service's wake rule", async () => {
+  const { agentService, waiting } = setup();
   const id = await waiting();
   advance(30 * MIN);
-  const s = on(desk, id);
-  queue(desk.db, "message.received", [
+  const s = on(agentService, id);
+  queue(agentService.db, "message.received", [
     { assignment: s.id, eventId: "whatsapp:m1", payload: {} },
   ]);
   const dueIn = () =>
     (assignmentWakeOf(
-      desk.db,
-      on(desk, id),
+      agentService.db,
+      on(agentService, id),
       () => false,
       () => false
     )?.at ?? 0) - clock().getTime();
@@ -64,33 +70,33 @@ test("burst-settle: his wakeSettleSeconds reaches the desk's wake rule", async (
 });
 
 test("standing-watch: a standing filter stays through later waits until end_standing, and a matter's watch still takes it", async () => {
-  const { desk, waiting } = setup();
+  const { agentService, waiting } = setup();
   const id = await waiting();
   const whole = { chat: "Test Ana", standing: true as const };
   const keyword = { ...ANA, text_matches: "quote" };
   expect(
-    await setWait(desk, on(desk, id), {
+    await setWait(agentService, on(agentService, id), {
       events: [whole],
       reason: "he asked to watch this whole chat",
       until: ahead(HOUR),
     })
   ).toHaveProperty("wait");
   // A later wait that forgets it keeps it, once.
-  await setWait(desk, on(desk, id), {
+  await setWait(agentService, on(agentService, id), {
     events: [keyword],
     reason: "the quote",
     until: ahead(HOUR),
   });
   // Named again without the flag, it still stands.
-  await setWait(desk, on(desk, id), {
+  await setWait(agentService, on(agentService, id), {
     events: [keyword, { chat: "Test Ana" }],
     reason: "the quote, again",
     until: ahead(HOUR),
   });
-  const filters = () => filtersOf(on(desk, id));
+  const filters = () => filtersOf(on(agentService, id));
   expect(filters()).toEqual([keyword, whole]);
   // He lifts it.
-  await setWait(desk, on(desk, id), {
+  await setWait(agentService, on(agentService, id), {
     end_standing: true,
     events: [keyword],
     reason: "he said stop watching",
@@ -98,7 +104,7 @@ test("standing-watch: a standing filter stays through later waits until end_stan
   });
   expect(filters()).toEqual([keyword]);
   // Past 20 filters with its standing ones kept, the wait is refused and the old one stands.
-  await setWait(desk, on(desk, id), {
+  await setWait(agentService, on(agentService, id), {
     events: [whole],
     reason: "he asked again",
     until: ahead(HOUR),
@@ -108,7 +114,7 @@ test("standing-watch: a standing filter stays through later waits until end_stan
     text_matches: `word${i}`,
   }));
   expect(
-    await setWait(desk, on(desk, id), {
+    await setWait(agentService, on(agentService, id), {
       events: many,
       reason: "too many",
       until: ahead(HOUR),
@@ -116,19 +122,23 @@ test("standing-watch: a standing filter stays through later waits until end_stan
   ).toHaveProperty("error");
   expect(filters()).toEqual([whole]);
   // A filter's settle_seconds reaches the wake rule through set_assignment_wake_conditions.
-  await setWait(desk, on(desk, id), {
+  await setWait(agentService, on(agentService, id), {
     events: [{ ...ANA, settle_seconds: 600 }],
     reason: "a chatty chat",
     until: ahead(DAY),
   });
   advance(30 * MIN);
-  queue(desk.db, "message.received", [
-    { assignment: on(desk, id).id, eventId: "whatsapp:m2", payload: {} },
+  queue(agentService.db, "message.received", [
+    {
+      assignment: on(agentService, id).id,
+      eventId: "whatsapp:m2",
+      payload: {},
+    },
   ]);
   expect(
     (assignmentWakeOf(
-      desk.db,
-      on(desk, id),
+      agentService.db,
+      on(agentService, id),
       () => false,
       () => false
     )?.at ?? 0) - clock().getTime()

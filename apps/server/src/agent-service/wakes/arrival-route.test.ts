@@ -35,7 +35,12 @@ import { insertAgent, openAssignment } from "../assignments/assignment-writes";
 import { readWorkerBrief } from "../assignments/role-agents";
 import type { AgentService } from "../store/agent-service-writes";
 import { parkAgentMatterWork, queue } from "../store/agent-service-writes";
-import { advance, asgOf, seeding, setup } from "../test-support/test-desk";
+import {
+  advance,
+  asgOf,
+  seeding,
+  setup,
+} from "../test-support/test-agent-service";
 import { readPeopleOnce } from "./agent-service-polls";
 import {
   hasAnsweredOf,
@@ -47,7 +52,7 @@ import {
 import { pollHandBacks } from "./hand-back";
 import { assignmentWakeOf, readIsHeld } from "./wake-rule";
 
-/** Every agent of desk `d`, oldest first: what a wake must never add to. */
+/** Every agent of agent service `d`, oldest first: what a wake must never add to. */
 const agentIdsOf = (d: AgentService) =>
   d.db
     .query<{ id: string }, []>("select id from agent order by created_at")
@@ -142,7 +147,7 @@ const unitOf = (): Unit =>
     title: "Ana",
   }) as Unit;
 
-test("an arrival of two people resolves each by its ref alone (regression: map's index reached refOf as `from`, crashing the desk)", () => {
+test("an arrival of two people resolves each by its ref alone (regression: map's index reached refOf as `from`, crashing the agent service)", () => {
   const refOf = (ref: string, ...rest: unknown[]) => {
     if (rest.length > 0) {
       throw new Error(`refOf got extra arguments: ${rest.join(",")}`);
@@ -158,27 +163,27 @@ test("an arrival of two people resolves each by its ref alone (regression: map's
 });
 
 // Regression case: one-watch-facts-only-wake
-test("one-watch-facts-only-wake: a leased matter's until routes facts-only matter.woke to its worker, its watch match is the desk poll's; unleased or parked matters spawn no agent", async () => {
+test("one-watch-facts-only-wake: a leased matter's until routes facts-only matter.woke to its worker, its watch match is the agent service poll's; unleased or parked matters spawn no agent", async () => {
   const s = setup();
   const worker = await s.waiting();
   const leasedId = "matter_00000000a101";
   const unleasedId = "matter_00000000a102";
   const parkedId = "matter_00000000a103";
 
-  const leasedAsg = openAssignment(s.desk, worker, {
+  const leasedAsg = openAssignment(s.agentService, worker, {
     matter: leasedId,
     openedBy: "desk",
   });
   const parkedWorker = await s.waiting();
-  openAssignment(s.desk, parkedWorker, {
+  openAssignment(s.agentService, parkedWorker, {
     matter: parkedId,
     openedBy: "desk",
   });
-  parkAgentMatterWork(s.desk.db, parkedWorker);
+  parkAgentMatterWork(s.agentService.db, parkedWorker);
 
-  expect(leasedAssignmentOf(s.desk.db, leasedId)?.id).toBe(leasedAsg);
-  expect(leasedAssignmentOf(s.desk.db, unleasedId)).toBeUndefined();
-  expect(leasedAssignmentOf(s.desk.db, parkedId)).toBeUndefined();
+  expect(leasedAssignmentOf(s.agentService.db, leasedId)?.id).toBe(leasedAsg);
+  expect(leasedAssignmentOf(s.agentService.db, unleasedId)).toBeUndefined();
+  expect(leasedAssignmentOf(s.agentService.db, parkedId)).toBeUndefined();
 
   const at = clock().toISOString();
   const wakes: MatterWake[] = [
@@ -211,7 +216,7 @@ test("one-watch-facts-only-wake: a leased matter's until routes facts-only matte
       why: "watch",
     },
   ];
-  const res = routeMatterWakes(s.desk, wakes, {
+  const res = routeMatterWakes(s.agentService, wakes, {
     isOwnerHolding: () => false,
     matterNow: (id) => id,
   });
@@ -221,9 +226,9 @@ test("one-watch-facts-only-wake: a leased matter's until routes facts-only matte
     `${leasedId}:until:${at}`,
   ]);
   expect(res.unleased.map((w) => w.matter)).toEqual([unleasedId, parkedId]);
-  expect(agentIdsOf(s.desk)).toEqual([worker, parkedWorker]);
+  expect(agentIdsOf(s.agentService)).toEqual([worker, parkedWorker]);
 
-  const queued = queuedEvents(s.desk.db, leasedAsg);
+  const queued = queuedEvents(s.agentService.db, leasedAsg);
   expect(queued.map((e) => [e.name, e.event_id])).toEqual([
     [MATTER_WOKE, `${leasedId}:watch:msg:whatsapp|m1`],
     [MATTER_WOKE, `${leasedId}:until:${at}`],
@@ -241,7 +246,7 @@ test("one-watch-owner-hold-until-hand-back: heldSince / control:owner blocks aut
   const s = setup();
   const worker = await s.waiting();
   const matterId = "matter_00000000b101";
-  const asg = openAssignment(s.desk, worker, {
+  const asg = openAssignment(s.agentService, worker, {
     matter: matterId,
     openedBy: "desk",
   });
@@ -266,8 +271,8 @@ test("one-watch-owner-hold-until-hand-back: heldSince / control:owner blocks aut
   });
 
   // Record initial held state in pollHandBacks.
-  pollHandBacks(s.desk, readOpenMatterHolders());
-  expect(queuedEvents(s.desk.db, asg)).toEqual([]);
+  pollHandBacks(s.agentService, readOpenMatterHolders());
+  expect(queuedEvents(s.agentService.db, asg)).toEqual([]);
 
   // While owner holds the matter, autonomous watch wake is blocked.
   const wake: MatterWake = {
@@ -277,12 +282,12 @@ test("one-watch-owner-hold-until-hand-back: heldSince / control:owner blocks aut
     source: { at: t0, channel: "whatsapp", sourceRef: "msg:whatsapp|m-held" },
     why: "watch",
   };
-  await pollMatterWakes(s.desk, readPeopleOnce(), {
+  await pollMatterWakes(s.agentService, readPeopleOnce(), {
     matterFile: ARRIVAL_FILE,
     storedMatters: [],
     wakes: [wake],
   });
-  expect(queuedEvents(s.desk.db, asg)).toEqual([]);
+  expect(queuedEvents(s.agentService.db, asg)).toEqual([]);
 
   // Owner hands the matter back -> pollHandBacks queues `matter.handed_back` at once.
   advance(MIN);
@@ -293,8 +298,8 @@ test("one-watch-owner-hold-until-hand-back: heldSince / control:owner blocks aut
     kind: "control",
     matterId,
   });
-  pollHandBacks(s.desk, readOpenMatterHolders());
-  expect(queuedEvents(s.desk.db, asg).map((e) => e.name)).toEqual([
+  pollHandBacks(s.agentService, readOpenMatterHolders());
+  expect(queuedEvents(s.agentService.db, asg).map((e) => e.name)).toEqual([
     MATTER_HANDED_BACK,
   ]);
 });
@@ -304,7 +309,7 @@ test("observer news wakes the leased worker with facts-only matter.woke; unlease
   const worker = await s.waiting();
   const leasedId = "matter_00000000c301";
   const unleasedId = "matter_00000000c302";
-  const leasedAsg = openAssignment(s.desk, worker, {
+  const leasedAsg = openAssignment(s.agentService, worker, {
     matter: leasedId,
     openedBy: "desk",
   });
@@ -316,13 +321,13 @@ test("observer news wakes the leased worker with facts-only matter.woke; unlease
     ],
     [unitOf()]
   );
-  await pollMatterWakes(s.desk, readPeopleOnce(), {
+  await pollMatterWakes(s.agentService, readPeopleOnce(), {
     ...arrivals,
     storedMatters: seedMatterEvents(arrivals.storedMatters, ARRIVAL_FILE).map(
       (m) => ({ ...m, delivered: undefined })
     ),
   });
-  const woken = queuedEvents(s.desk.db, leasedAsg);
+  const woken = queuedEvents(s.agentService.db, leasedAsg);
   expect(woken.map((e) => [e.name, e.event_id])).toEqual([
     [MATTER_WOKE, `${leasedId}:news:whatsapp:1`],
   ]);
@@ -336,7 +341,7 @@ test("observer news wakes the leased worker with facts-only matter.woke; unlease
     },
     why: "news",
   });
-  expect(agentIdsOf(s.desk)).toEqual([worker]);
+  expect(agentIdsOf(s.agentService)).toEqual([worker]);
   expect(
     Object.keys(readMatterDeliveries(ARRIVAL_FILE) ?? {}).toSorted()
   ).toEqual([leasedId, unleasedId].toSorted());
@@ -358,13 +363,17 @@ test("a mark of a matter he moved since the poll read it is dropped: his Dismiss
     ...arrivals,
     storedMatters: [{ ...m, delivered: undefined }],
   };
-  queue(s.desk.db, "message.received", [
-    { assignment: asgOf(s.desk, agent), eventId: "whatsapp:9", payload: {} },
+  queue(s.agentService.db, "message.received", [
+    {
+      assignment: asgOf(s.agentService, agent),
+      eventId: "whatsapp:9",
+      payload: {},
+    },
   ]);
-  await pollMatterWakes(s.desk, readPeopleOnce(), seeded);
+  await pollMatterWakes(s.agentService, readPeopleOnce(), seeded);
   expect(readMatterDeliveries(ARRIVAL_FILE)?.[m.id]).toBeDefined();
   recordMatterControl(m.id, { kind: "dismiss" }, { file: ARRIVAL_FILE });
-  await pollMatterWakes(s.desk, readPeopleOnce(), seeded);
+  await pollMatterWakes(s.agentService, readPeopleOnce(), seeded);
   expect(readOpenMatters(NO_DELETIONS, ARRIVAL_FILE)).toEqual([]);
   expect(readMatterDeliveries(ARRIVAL_FILE)?.[m.id]).toBeUndefined();
 });
@@ -373,7 +382,7 @@ test("an arrival about someone under his out mode wakes no worker and is marked 
   const s = setup();
   const worker = await s.waiting();
   const kitId = "matter_00000000c401";
-  const kitAsg = openAssignment(s.desk, worker, {
+  const kitAsg = openAssignment(s.agentService, worker, {
     matter: kitId,
     openedBy: "desk",
   });
@@ -389,13 +398,13 @@ test("an arrival about someone under his out mode wakes no worker and is marked 
     [["whatsapp|whatsapp:11", ["person:test-kit"], at, kitId]],
     [unitOf()]
   );
-  await pollMatterWakes(s.desk, readPeopleOnce(), {
+  await pollMatterWakes(s.agentService, readPeopleOnce(), {
     ...arrivals,
     storedMatters: seedMatterEvents(arrivals.storedMatters, ARRIVAL_FILE).map(
       (m) => ({ ...m, delivered: undefined })
     ),
   });
-  expect(queuedEvents(s.desk.db, kitAsg)).toEqual([]);
+  expect(queuedEvents(s.agentService.db, kitAsg)).toEqual([]);
   expect(readMatterDeliveries(ARRIVAL_FILE)?.[kitId]).toBeDefined();
 });
 
@@ -405,7 +414,10 @@ test("out-mode-arrival-chat-key: an arrival in a chat under his out mode wakes n
   const s = setup();
   const worker = await s.waiting();
   const id = "matter_00000000c402";
-  const asg = openAssignment(s.desk, worker, { matter: id, openedBy: "desk" });
+  const asg = openAssignment(s.agentService, worker, {
+    matter: id,
+    openedBy: "desk",
+  });
   advance(5 * MIN);
   recordInstruction({
     effect: "out",
@@ -417,13 +429,13 @@ test("out-mode-arrival-chat-key: an arrival in a chat under his out mode wakes n
     [["whatsapp|whatsapp:12", ["person:ana"], clock().toISOString(), id]],
     [{ ...unitOf(), key: "ana-chat" }]
   );
-  await pollMatterWakes(s.desk, readPeopleOnce(), {
+  await pollMatterWakes(s.agentService, readPeopleOnce(), {
     ...arrivals,
     storedMatters: seedMatterEvents(arrivals.storedMatters, ARRIVAL_FILE).map(
       (m) => ({ ...m, delivered: undefined })
     ),
   });
-  expect(queuedEvents(s.desk.db, asg)).toEqual([]);
+  expect(queuedEvents(s.agentService.db, asg)).toEqual([]);
   expect(readMatterDeliveries(ARRIVAL_FILE)?.[id]).toBeDefined();
 });
 
@@ -433,7 +445,10 @@ test("arrival-out-on-his-project-pin: an arrival on a matter whose project is un
   const s = setup();
   const worker = await s.waiting();
   const id = "matter_00000000c403";
-  const asg = openAssignment(s.desk, worker, { matter: id, openedBy: "desk" });
+  const asg = openAssignment(s.agentService, worker, {
+    matter: id,
+    openedBy: "desk",
+  });
   advance(5 * MIN);
   recordInstruction({
     effect: "out",
@@ -451,11 +466,11 @@ test("arrival-out-on-his-project-pin: an arrival on a matter whose project is un
     ),
     ARRIVAL_FILE
   );
-  await pollMatterWakes(s.desk, readPeopleOnce(), {
+  await pollMatterWakes(s.agentService, readPeopleOnce(), {
     ...arrivals,
     storedMatters: undefined,
   });
-  expect(queuedEvents(s.desk.db, asg)).toEqual([]);
+  expect(queuedEvents(s.agentService.db, asg)).toEqual([]);
   expect(readMatterDeliveries(ARRIVAL_FILE)?.[id]).toBeDefined();
 });
 
@@ -506,16 +521,16 @@ test("out-mode-pauses-handed-out-wakes: under his out mode a handed-out assignme
       kitId
     ),
   ]);
-  const handed = openAssignment(s.desk, "agt_handed", {
+  const handed = openAssignment(s.agentService, "agt_handed", {
     matter: kitId,
     openedBy: "desk",
   });
-  const started = openAssignment(s.desk, "agt_started", {
+  const started = openAssignment(s.agentService, "agt_started", {
     matter: kitId,
     openedBy: "owner",
   });
   const rowOf = (id: string) => {
-    const row = s.desk.db
+    const row = s.agentService.db
       .query<AssignmentRow, [string]>("select * from assignment where id = ?")
       .get(id);
     if (!row) {
@@ -524,7 +539,12 @@ test("out-mode-pauses-handed-out-wakes: under his out mode a handed-out assignme
     return row;
   };
   const wakes = (id: string) =>
-    assignmentWakeOf(s.desk.db, rowOf(id), readIsHeld(), () => false) !== null;
+    assignmentWakeOf(
+      s.agentService.db,
+      rowOf(id),
+      readIsHeld(),
+      () => false
+    ) !== null;
   // Each first turn is due.
   expect([wakes(handed), wakes(started)]).toEqual([true, true]);
   recordInstruction({
@@ -558,7 +578,7 @@ test("he answered after an arrival's newest line: no worker wakes; a line of his
   const s = setup();
   const worker = await s.waiting();
   const matterId = "matter_00000000c501";
-  const asg = openAssignment(s.desk, worker, {
+  const asg = openAssignment(s.agentService, worker, {
     matter: matterId,
     openedBy: "desk",
   });
@@ -579,7 +599,7 @@ test("he answered after an arrival's newest line: no worker wakes; a line of his
     read: () => [event("whatsapp:1", false, 3), event("whatsapp:2", true, 1)],
     silentAfter: 1,
   } as unknown as Descriptor;
-  await pollMatterWakes(s.desk, readPeopleOnce(), {
+  await pollMatterWakes(s.agentService, readPeopleOnce(), {
     ...(() => {
       const a = arrivalsOf(
         [["whatsapp|whatsapp:1", ["person:ana"], now.toISOString(), matterId]],
@@ -595,7 +615,7 @@ test("he answered after an arrival's newest line: no worker wakes; a line of his
     })(),
     sources: [chat],
   });
-  expect(queuedEvents(s.desk.db, asg)).toEqual([]);
+  expect(queuedEvents(s.agentService.db, asg)).toEqual([]);
 });
 
 test("matterArrivalFactsOf resolves unit people via refOf and leaves non-chat sources with empty chat", () => {
@@ -670,14 +690,15 @@ test("an arrival's id is the message's own SourceEvent id, the one `message.rece
 // offered, left for the hand-out.
 test("a stopped agent holds no news: unleased news queues nothing, its matter offered", async () => {
   const s = setup();
-  s.desk.runtimes.claude = s.fake.runtime;
-  const { id: stopped } = insertAgent(s.desk.db, {
+  s.agentService.runtimes.claude = s.fake.runtime;
+  const { id: stopped } = insertAgent(s.agentService.db, {
     brief: readWorkerBrief(),
     runtime: "claude",
   });
-  seeding(s.desk.db).run("update agent set status = 'stopped' where id = ?", [
-    stopped,
-  ]);
+  seeding(s.agentService.db).run(
+    "update agent set status = 'stopped' where id = ?",
+    [stopped]
+  );
   const arrivals = arrivalsOf(
     [["whatsapp|whatsapp:21", ["person:ana"], clock().toISOString()]],
     [unitOf()]
@@ -688,9 +709,9 @@ test("a stopped agent holds no news: unleased news queues nothing, its matter of
     ...arrivals,
     storedMatters: seededMatters.map((m) => ({ ...m, delivered: undefined })),
   };
-  await pollMatterWakes(s.desk, readPeopleOnce(), seeded);
-  await pollMatterWakes(s.desk, readPeopleOnce(), seeded);
-  expect(s.desk.db.query("select 1 from event").all()).toEqual([]);
+  await pollMatterWakes(s.agentService, readPeopleOnce(), seeded);
+  await pollMatterWakes(s.agentService, readPeopleOnce(), seeded);
+  expect(s.agentService.db.query("select 1 from event").all()).toEqual([]);
   expect(
     readMatterDeliveries(ARRIVAL_FILE)?.[seededMatters[0]?.id ?? ""]
   ).toBeDefined();

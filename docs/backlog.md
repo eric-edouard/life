@@ -14,7 +14,7 @@ Ideas, parked features, long-term research, and deferred cleanups moved out of G
 - **Mini projects** — Artifact system (previews, done page, live results), public pages through the relay's Mac side, phone access card (`need` kind `access`), and live trials (`#1664`, `#1665`, `#1666`, `#1558`).
 - **Semantic waits on-device** — Judge semantic waits with Apple's on-device model (`#983`).
 - **Instinct-style closed loop** — First end-to-end loop: book a flight talked about (`#982`).
-- **Fresh wakes & agent gating** — Check the owner isn't already on it, delay wakes on own promises, and revisit door gating (`#785`, `#784`).
+- **Fresh wakes & agent gating** — Check the owner isn't already on it, delay wakes on own promises, and revisit agent tool server gating (`#785`, `#784`).
 - **One-tool retrieval** — Single tool that answers a question with Life doing retrieval inside (`#468`).
 - **Act on person readings** — Predicted reactions and goal-serving reply drafts (`#397`).
 - **Person months & group mentions** — A person's months from all evidence in two sizes; read group chats/recordings for who mentions whom (`#1013`, `#995`).
@@ -38,5 +38,5 @@ Ideas, parked features, long-term research, and deferred cleanups moved out of G
 
 ## Deferred internal cleanups & renames
 
-- **Naming** — Rename desk to dispatcher (`#655`), finish `identity` → `speech` rename (`#218`), readable voice conversation IDs (`#1378`), owner-by-name labels under digest/hash (`#558`).
+- **Naming** — Rename agent service to dispatcher (`#655`), finish `identity` → `speech` rename (`#218`), readable voice conversation IDs (`#1378`), owner-by-name labels under digest/hash (`#558`).
 - **Voice internals** — Single `/status` source for phone zone (`#257`), shared Mac socket wire fixture (`#226`), `events` table used as state (`#227`), single shown-turn renderer in `feed.ts` (`#230`), `read_model_spending` agents `reported` flag (`#927`).

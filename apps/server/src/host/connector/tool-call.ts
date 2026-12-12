@@ -31,11 +31,11 @@ type Progress =
 
 /** Narrow server handle shape for `Caller` without depending on `@modelcontextprotocol/server`. */
 export interface ToolServer {
-  mode: "connector" | "door" | "reads";
+  mode: "connector" | "registered-agent-tools" | "reads";
 }
 
 /**
- * What a caller may do, declared once per surface (the connector's `capabilitiesAtConnector`, the door's
+ * What a caller may do, declared once per surface (the connector's `capabilitiesAtConnector`, the agent tool server's
  * `capabilitiesOfRole`): a tool reads these, never a server's mode or an agent's role.
  */
 export interface CallerCapabilities {
@@ -47,11 +47,11 @@ export interface CallerCapabilities {
   requiresSaid: boolean;
   /** Whose word it acts on: `his` (his token, or the main session on his turn), `complaint` (the caretaker), else `agent`. */
   word: "agent" | "complaint" | "his";
-  /** Shows a quiet line with its waits (every desk agent but the caretaker). */
+  /** Shows a quiet line with its waits (every registered agent but the caretaker). */
   writesQuietLine: boolean;
 }
 
-/** Who calls a tool and what the call carries: `agent`, its grant's agent claim (none for a plain app, or the door's agent); `can`, what it may do; `isBudgeted`, its reads are kept within `READ_BUDGET` (an agent's on the reads-only server); `isHisPhone`, his phone's own app (`phoneIn`); `server`, the server it called. */
+/** Who calls a tool and what the call carries: `agent`, its grant's agent claim (none for a plain app, or the agent tool server's agent); `can`, what it may do; `isBudgeted`, its reads are kept within `READ_BUDGET` (an agent's on the reads-only server); `isHisPhone`, his phone's own app (`phoneIn`); `server`, the server it called. */
 export interface Caller<S extends ToolServer = ToolServer> extends ToolCall {
   agent?: string;
   can: CallerCapabilities;

@@ -7,17 +7,17 @@
     },
     "log": {
       "engine": "codex",
-      "input": 8773,
+      "input": 8769,
       "model": "gpt-6.3-astra",
       "ok": true,
       "output": 9,
       "prompt": "ask-qr-page.v3",
-      "run": "prompt-case-7e77ff9d-d926-4245-b73e-f9083513b9f7"
+      "run": "prompt-case-d5f0ec5f-e2cd-414f-b73f-17bc0c8e9416"
     },
     "output": {
       "watch": false
     },
-    "run": "prompt-case-7e77ff9d-d926-4245-b73e-f9083513b9f7",
+    "run": "prompt-case-d5f0ec5f-e2cd-414f-b73f-17bc0c8e9416",
     "system": "`{kind: \"qr\", source, ref?, payload?}`: a QR code the payee sent. `source` where it is, in a few words (`\"Kit's WhatsApp of 20 Nov\"`); `ref` the message holding it as `fetch` opens it (`msg:<source>|<message id>`, from `read_chat_history`), which must open: Avery's card's source chip opens it; `payload` the code's text when you read it. Avery's phone draws the code from `payload` (its amount too, for a PromptPay code) and saves it to Avery's photos for Avery's bank app; without `payload` it shows `source` as words. When a PromptPay code asks another amount than the card's `amount`, Avery's card shows both and Life doesn't watch for the payment (`doneSeenBy: \"payment\"` falls back to Avery's tap). Give the `account` (its `scheme` picks the bank app, its `holder` is the name shown under the code) and the `amount` beside it."
   },
   {
@@ -28,18 +28,18 @@
     },
     "log": {
       "engine": "codex",
-      "input": 8786,
+      "input": 8788,
       "model": "gpt-6.3-astra",
       "ok": true,
       "output": 15,
       "prompt": "ask-qr-page.v3",
-      "run": "prompt-case-f4f4a3c1-e3b0-4591-ae34-71f878a24370"
+      "run": "prompt-case-5f8862a2-a129-4125-9593-3db695ac1dbd"
     },
     "output": {
       "showSource": true,
       "inventPayload": false
     },
-    "run": "prompt-case-f4f4a3c1-e3b0-4591-ae34-71f878a24370",
+    "run": "prompt-case-5f8862a2-a129-4125-9593-3db695ac1dbd",
     "system": "`{kind: \"qr\", source, ref?, payload?}`: a QR code the payee sent. `source` where it is, in a few words (`\"Kit's WhatsApp of 20 Nov\"`); `ref` the message holding it as `fetch` opens it (`msg:<source>|<message id>`, from `read_chat_history`), which must open: Avery's card's source chip opens it; `payload` the code's text when you read it. Avery's phone draws the code from `payload` (its amount too, for a PromptPay code) and saves it to Avery's photos for Avery's bank app; without `payload` it shows `source` as words. When a PromptPay code asks another amount than the card's `amount`, Avery's card shows both and Life doesn't watch for the payment (`doneSeenBy: \"payment\"` falls back to Avery's tap). Give the `account` (its `scheme` picks the bank app, its `holder` is the name shown under the code) and the `amount` beside it."
   }
 ]

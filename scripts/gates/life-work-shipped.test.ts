@@ -14,7 +14,7 @@ test("the shipped Life work ids only grow, but by a revert", () => {
   // From where this branch left the default branch, so ids it added since never count as lost here.
   const base = git("merge-base", "origin/main", "HEAD");
   const before = base && git("show", `${base}:${FILE}`);
-  // Read as a file: nothing outside the desk imports it.
+  // Read as a file: nothing outside the agent service imports it.
   const shipped = JSON.parse(
     readFileSync(join(import.meta.dir, "../..", FILE), "utf8")
   ) as Record<string, string[]>;

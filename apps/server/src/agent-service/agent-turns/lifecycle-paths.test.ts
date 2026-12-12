@@ -11,15 +11,18 @@ import { endAssignment, register } from "../assignments/assignment-writes";
 import type { AgentService } from "../store/agent-service-writes";
 import { writeWait, writing } from "../store/agent-service-writes";
 import { stopAgent } from "../store/agent-session-writes";
-import { setup } from "../test-support/test-desk";
-import { endTurnsCutByRestart, reconcileDesk } from "./recover-agent-turns";
+import { setup } from "../test-support/test-agent-service";
+import {
+  endTurnsCutByRestart,
+  reconcileAgentService,
+} from "./recover-agent-turns";
 import { claimAgentTurn } from "./run-agent-turn";
 import { markTurnBegun, settleAgentTurn } from "./settle-agent-turn";
 
-// Every lifecycle transition of the desk from each start state it may meet: from a legal one it moves, from any other
+// Every lifecycle transition of the agent service from each start state it may meet: from a legal one it moves, from any other
 // it refuses and changes no row of the store. Made-up agents.
 
-const DESK_TABLES: readonly string[] = [
+const AGENT_SERVICE_TABLES: readonly string[] = [
   "agent",
   "assignment",
   "event",
@@ -29,36 +32,39 @@ const DESK_TABLES: readonly string[] = [
   "thread_entry",
 ];
 
-/** Every row of the desk's lifecycle tables, to prove a refused transition changed none. */
-const rowsOf = (desk: AgentService): string =>
+/** Every row of the agent service's lifecycle tables, to prove a refused transition changed none. */
+const rowsOf = (agentService: AgentService): string =>
   JSON.stringify(
-    DESK_TABLES.map((t: string): unknown[] =>
-      desk.db.query(`select * from ${t} order by rowid`).all()
+    AGENT_SERVICE_TABLES.map((t: string): unknown[] =>
+      agentService.db.query(`select * from ${t} order by rowid`).all()
     )
   );
 
-/** A desk, a made-up agent and its assignment, and the turn a start state claimed (0: none). */
+/** An agent service, a made-up agent and its assignment, and the turn a start state claimed (0: none). */
 interface At {
   a: AgentRow;
-  desk: AgentService;
+  agentService: AgentService;
   s: AssignmentRow;
   turn: number;
 }
 
 const anAgent = (): At => {
-  const { desk } = setup();
-  const id = register(desk, { brief: "Test lifecycle", runtime: "fake" });
-  const a = agentOf(desk.db, id);
-  const s = currentAssignmentOf(desk.db, id);
+  const { agentService } = setup();
+  const id = register(agentService, {
+    brief: "Test lifecycle",
+    runtime: "fake",
+  });
+  const a = agentOf(agentService.db, id);
+  const s = currentAssignmentOf(agentService.db, id);
   if (!(a && s)) {
     throw new Error("Test: missing agent");
   }
-  return { a, desk, s, turn: 0 };
+  return { a, agentService, s, turn: 0 };
 };
 
 /** Claims a turn of `at`'s agent on its assignment: its id, or 0 when refused. */
-const claimOn = ({ a, desk, s }: At): number =>
-  claimAgentTurn(desk.db, {
+const claimOn = ({ a, agentService, s }: At): number =>
+  claimAgentTurn(agentService.db, {
     agent: a,
     assignmentId: s.id,
     cause: "event",
@@ -67,46 +73,50 @@ const claimOn = ({ a, desk, s }: At): number =>
 
 const START: Record<string, (at: At) => Promise<number> | number> = {
   "agent ended": async (at: At): Promise<number> => {
-    await endAssignment(at.desk, at.s, "done");
+    await endAssignment(at.agentService, at.s, "done");
     return 0;
   },
   "agent stopped": (at: At): number => {
-    writing(at.desk.db, (): number =>
-      stopAgent(at.desk.db, at.a.id, "2026-12-01T00:00:00Z")
+    writing(at.agentService.db, (): number =>
+      stopAgent(at.agentService.db, at.a.id, "2026-12-01T00:00:00Z")
     );
     return 0;
   },
   "assignment closed": async (at: At): Promise<number> => {
-    await endAssignment(at.desk, at.s, "done");
+    await endAssignment(at.agentService, at.s, "done");
     return 0;
   },
   "turn open": claimOn,
   "turn settled": async (at: At): Promise<number> => {
     const turn = claimOn(at);
-    await settleAgentTurn(at.desk, turn, { ok: false, why: "Test: ended" });
+    await settleAgentTurn(at.agentService, turn, {
+      ok: false,
+      why: "Test: ended",
+    });
     return turn;
   },
 };
 
 /** Each transition: true when it moved, false when it refused. */
 const TRANSITIONS: Record<string, (at: At) => Promise<boolean> | boolean> = {
-  begin: (at: At): boolean => markTurnBegun(at.desk.db, at.turn),
+  begin: (at: At): boolean => markTurnBegun(at.agentService.db, at.turn),
   claim: (at: At): boolean => claimOn(at) > 0,
   settle: async (at: At): Promise<boolean> => {
-    await settleAgentTurn(at.desk, at.turn, { ok: true });
+    await settleAgentTurn(at.agentService, at.turn, { ok: true });
     return false;
   },
   stop: (at: At): boolean =>
     writing(
-      at.desk.db,
-      (): boolean => stopAgent(at.desk.db, at.a.id, "2026-12-02T00:00:00Z") > 0
+      at.agentService.db,
+      (): boolean =>
+        stopAgent(at.agentService.db, at.a.id, "2026-12-02T00:00:00Z") > 0
     ),
   wait: (at: At): boolean =>
     writing(
-      at.desk.db,
+      at.agentService.db,
       (): boolean =>
         writeWait(
-          at.desk.db,
+          at.agentService.db,
           at.s.id,
           { events: [], reason: "Test", until: "2026-12-09T00:00:00Z" },
           false
@@ -130,17 +140,17 @@ const tryFrom = async (
 ): Promise<{ isUnchanged: boolean; moved: boolean | undefined }> => {
   const at = anAgent();
   at.turn = (await START[start]?.(at)) ?? 0;
-  const before = rowsOf(at.desk);
+  const before = rowsOf(at.agentService);
   const moved = await TRANSITIONS[name]?.(at);
-  return { isUnchanged: rowsOf(at.desk) === before, moved };
+  return { isUnchanged: rowsOf(at.agentService) === before, moved };
 };
 
 /** Runs recovery, the helper's reconciliation and the end of `at`'s assignment, as a restart and its tick would. */
 const recoverAndEnd = async (at: At): Promise<string> => {
-  endTurnsCutByRestart(at.desk);
-  await reconcileDesk(at.desk);
-  await endAssignment(at.desk, at.s, "done");
-  return rowsOf(at.desk);
+  endTurnsCutByRestart(at.agentService);
+  await reconcileAgentService(at.agentService);
+  await endAssignment(at.agentService, at.s, "done");
+  return rowsOf(at.agentService);
 };
 
 describe("desk-lifecycle-matrix", () => {
@@ -164,12 +174,10 @@ describe("desk-lifecycle-matrix", () => {
     );
     const at = anAgent();
     at.turn = claimOn(at);
-    expect([...moved, markTurnBegun(at.desk.db, at.turn)]).toStrictEqual([
-      true,
-      true,
-      true,
-      true,
-    ]);
+    expect([
+      ...moved,
+      markTurnBegun(at.agentService.db, at.turn),
+    ]).toStrictEqual([true, true, true, true]);
   });
 
   it("desk-lifecycle-matrix: recovery and ending run twice change nothing the second time", async () => {
@@ -181,15 +189,15 @@ describe("desk-lifecycle-matrix", () => {
 
   it("rejecting fixture: a transition that writes from a refused start is caught by the row comparison", async () => {
     const at = anAgent();
-    await endAssignment(at.desk, at.s, "done");
-    const before = rowsOf(at.desk);
+    await endAssignment(at.agentService, at.s, "done");
+    const before = rowsOf(at.agentService);
     // A wait written with no guard on the closed assignment: the shape of the bug the matrix refuses.
-    writing(at.desk.db, (): unknown =>
-      at.desk.db.run(
+    writing(at.agentService.db, (): unknown =>
+      at.agentService.db.run(
         "update assignment set wait_reason = 'stray' where id = ?",
         [at.s.id]
       )
     );
-    expect(rowsOf(at.desk)).not.toBe(before);
+    expect(rowsOf(at.agentService)).not.toBe(before);
   });
 });

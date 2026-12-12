@@ -112,7 +112,7 @@ test("a turn is its runtime's tokens at its model's list price, its cache reads 
     tokens_in: 1_000_000,
     tokens_out: null,
   };
-  // The desk keeps cache reads apart: 100 in and 1,000 read are 1,100 in, at $2 and $0.10 a million.
+  // The agent service keeps cache reads apart: 100 in and 1,000 read are 1,100 in, at $2 and $0.10 a million.
   expect(
     spendOfTurn({ ...turn, tokens_cached: 1000, tokens_in: 100 }).equivalentUsd
   ).toBeCloseTo(0.0003);

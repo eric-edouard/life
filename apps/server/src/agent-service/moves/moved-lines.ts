@@ -119,14 +119,14 @@ const turnWindowsOf = (db: AgentService["db"], s: string, ref: string) =>
 const EXCHANGE_PAGE_LINES = 2000;
 
 async function deltaOf(
-  desk: AgentService,
+  agentService: AgentService,
   from: { agent: string; isMatter: boolean; ref: string; runtime: string },
   s: AssignmentRow,
   to: AgentRow
 ) {
   const read = async (r: string, session: string | null) =>
     session
-      ? ((await runtimeFor(desk, r)
+      ? ((await runtimeFor(agentService, r)
           ?.readExchanges(session, { limit: EXCHANGE_PAGE_LINES })
           .catch(() => [])) ?? [])
       : [];
@@ -139,10 +139,12 @@ async function deltaOf(
     ? notesWrittenAt(s)
     : Math.min(
         notesWrittenAt(s),
-        ...openAssignmentsOf(desk.db, from.agent).map(notesWrittenAt)
+        ...openAssignmentsOf(agentService.db, from.agent).map(notesWrittenAt)
       );
   const since = Math.max(notesAt, heard ? Date.parse(heard) : 0);
-  const windows = from.isMatter ? turnWindowsOf(desk.db, s.id, from.ref) : null;
+  const windows = from.isMatter
+    ? turnWindowsOf(agentService.db, s.id, from.ref)
+    : null;
   const exchanges = (await read(from.runtime, from.ref)).filter((e) => {
     const at = Date.parse(e.at);
     return (
@@ -162,17 +164,17 @@ async function deltaOf(
 
 /** Move `m`'s delta for assignment `s` (`deltaOf`): a matter move's from the old agent's session, a switch's from the session it parked. */
 function moveDeltaOf(
-  desk: AgentService,
+  agentService: AgentService,
   m: MoveRow,
   s: AssignmentRow,
   to: AgentRow
 ) {
-  const from = agentOf(desk.db, m.agent_id);
+  const from = agentOf(agentService.db, m.agent_id);
   const runtime = m.assignment_id ? from?.runtime : m.from_runtime;
   const ref = m.assignment_id ? from?.session : m.from_session;
   return ref && runtime
     ? deltaOf(
-        desk,
+        agentService,
         { agent: m.agent_id, isMatter: Boolean(m.assignment_id), ref, runtime },
         s,
         to
@@ -202,11 +204,11 @@ const moveLineOf = (
  * (`deltaOf`); none on any other turn.
  */
 async function returnedLinesOf(
-  desk: AgentService,
+  agentService: AgentService,
   s: AssignmentRow,
   to: AgentRow
 ) {
-  const parked = to.session ? null : parkedBeforeOf(desk.db, to.id);
+  const parked = to.session ? null : parkedBeforeOf(agentService.db, to.id);
   if (!parked) {
     return [];
   }
@@ -225,7 +227,7 @@ async function returnedLinesOf(
           ),
         ]),
     ...(await deltaOf(
-      desk,
+      agentService,
       {
         agent: to.id,
         isMatter: false,
@@ -241,14 +243,14 @@ async function returnedLinesOf(
 
 /** What holder `to`'s turn on assignment `s` is told of a move or a return: move `ask`'s handover (`moveDeltaOf`) while its first turn hasn't begun, else the first turn back from the fallback (`returnedLinesOf`). */
 export async function movedLinesOf(
-  desk: AgentService,
+  agentService: AgentService,
   ask: string | null,
   s: AssignmentRow,
   to: AgentRow
 ) {
-  const { db } = desk;
+  const { db } = agentService;
   if (!ask) {
-    return await returnedLinesOf(desk, s, to);
+    return await returnedLinesOf(agentService, s, to);
   }
   const m = unfinishedMoves(db).find((x) => x.ask === ask);
   const from = m && agentOf(db, m.agent_id);
@@ -272,7 +274,7 @@ export async function movedLinesOf(
       );
   return [
     line,
-    ...(await moveDeltaOf(desk, m, s, to)),
+    ...(await moveDeltaOf(agentService, m, s, to)),
     moveLineOf("workspaceFirst", {}),
   ];
 }

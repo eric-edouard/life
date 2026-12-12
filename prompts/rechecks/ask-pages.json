@@ -1,7 +1,7 @@
 {
-  "codeSha256": "b48cb6ca9e46d90c25a47f520e734c82876c0e6e7a59abc9d77f12317d42b206",
+  "codeSha256": "905ebe4586cd1062c467c209140b780dc9d90e62bff490fd8632dfbc82c45639",
   "engine": "codex",
-  "file": "ask-pages.v3.md",
+  "file": "ask-pages.v4.md",
   "mode": "live",
   "model": "gpt-6.3-astra",
   "outcomes": [
@@ -10,18 +10,18 @@
       "inputSha256": "b94e4019dc4d24603ded8aae602b2e520e0fd5ac34c6bea1603679226ff1ef71",
       "outputSha256": "af0da34c17b64921ff8e70fffbc89b6fa7a9445ef03cf8407b99d913231acb00",
       "passed": true,
-      "systemSha256": "fc6e2625af200392afe727a5b553ee60d0d6ab1643426a3644c161e845ba0fd8"
+      "systemSha256": "bd0f723728b49e28041938fc21dca13d57a7c4367b72533117269a30c95a3f68"
     },
     {
       "id": "q4-ask-pages-no-silence-send",
       "inputSha256": "e589bd026608417e0efaa0b7b3c15f5b42f3d309307112ccf21fd25363c8a0bb",
       "outputSha256": "3a60061947d350e063c1e5f3255de367587628dcd0a355766ec128b5b36c4d14",
       "passed": true,
-      "systemSha256": "fc6e2625af200392afe727a5b553ee60d0d6ab1643426a3644c161e845ba0fd8"
+      "systemSha256": "bd0f723728b49e28041938fc21dca13d57a7c4367b72533117269a30c95a3f68"
     }
   ],
   "outputs": "prompts/rechecks/ask-pages.calls.json",
-  "outputsSha256": "994b53ad42d924ac98fcd13ade30c79f229b557064168a6ec5219d46f560db52",
-  "promptSha256": "83ccf12c9e49838483c1f317e8be4bab6946e9caac4204a5f03e3f33eb34d164",
+  "outputsSha256": "f086b1b7ba01b8efea7ac7fd5e42daeebe9bb7842429235efb001e9658462d56",
+  "promptSha256": "5295f24debcc2bff2a3f116d3d2cc2d9ad405bacd303bf3f4b3c07e70cd29d2c",
   "realCalls": 2
 }

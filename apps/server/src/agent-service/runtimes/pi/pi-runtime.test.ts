@@ -111,7 +111,7 @@ test("a rate limit, a quota or a server error is never read as a context overflo
   );
 });
 
-test("every desk agent works in 300k of context; a smaller model keeps its own window", () => {
+test("every registered agent works in 300k of context; a smaller model keeps its own window", () => {
   expect(AGENT_CONTEXT_TOKENS).toBe(300_000);
   expect(agentWindowOf(1_000_000)).toBe(300_000);
   expect(agentWindowOf(200_000)).toBe(200_000);

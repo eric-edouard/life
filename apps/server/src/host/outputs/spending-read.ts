@@ -1,8 +1,5 @@
-import type { DeskRead } from "../../agent-service-reads/agent-service-read";
-import {
-  assignmentOf,
-  readAgentServiceStore,
-} from "../../agent-service-reads/agent-service-read";
+import type { AgentServiceRead } from "../../agent-service-reads/agent-service-read";
+import { readAgentServiceStore } from "../../agent-service-reads/agent-service-read";
 import {
   matterDirectTurnsOf,
   sessionTurnsOf,
@@ -60,7 +57,7 @@ async function readSpendingDayLive(
 }
 
 /** Agent service history, read even while the agent service is off; unreadable throws (never zero tokens). */
-function agentServiceValueOf<T>(read: DeskRead<T>, empty: T) {
+function agentServiceValueOf<T>(read: AgentServiceRead<T>, empty: T) {
   if (read.state === "unreadable") {
     throw new Error(`desk: ${read.why}`);
   }
@@ -120,15 +117,15 @@ const turnSpendingOf = (turns: TurnSpent[]) => {
   };
 };
 
-/** Turns grouped by `keyOf`, ranked by tokens, the first `TOP`. */
+/** Turns grouped by known matter, ranked by tokens, the first `TOP`. */
 function topOf(
-  turns: TurnSpent[],
-  keyOf: (t: TurnSpent) => string | undefined
+  turns: ReturnType<typeof turnsEndedIn>,
+  names: ReadonlyMap<string, string>
 ) {
   const by = new Map<string, TurnSpent[]>();
   for (const t of turns) {
-    const key = keyOf(t);
-    if (key) {
+    const key = t.matter_id;
+    if (key !== null && names.has(key)) {
       const list = by.get(key);
       if (list) {
         list.push(t);
@@ -143,45 +140,21 @@ function topOf(
     .slice(0, TOP);
 }
 
-/** The month's matters by their turns' tokens, by id, named last: a turn's matter is its assignment's (`matter_id`). The book is read only when one has a matter. */
+/** The month's matters by their turns' tokens. Unknown historical matters contribute only to overall totals. */
 async function readTops(from: string, to: string) {
-  const { matters, turns } = agentServiceValueOf(
-    readAgentServiceStore(
-      (db) => {
-        const ended = turnsEndedIn(db, from, to);
-        return {
-          matters: [...new Set(ended.map((t) => t.assignment_id))].flatMap(
-            (id) => {
-              const matter = assignmentOf(db, id)?.matter_id;
-              return matter ? [[id, matter] as const] : [];
-            }
-          ),
-          turns: ended,
-        };
-      },
-      { matters: [], turns: [] },
-      true
-    ),
-    { matters: [], turns: [] }
+  const turns = agentServiceValueOf(
+    readAgentServiceStore((db) => turnsEndedIn(db, from, to), [], true),
+    []
   );
-  const book =
-    matters.length > 0
-      ? await readMatterBook(await readPeople(), dayNow())
-      : [];
-  const byId = new Map(book.map((v) => [v.id, v]));
-  const matterOf = new Map(
-    matters.flatMap(([asg, id]) => {
-      const m = byId.get(id);
-      return m ? [[asg, m] as const] : [];
-    })
-  );
+  const book = turns.some((t) => t.matter_id)
+    ? await readMatterBook(await readPeople(), dayNow())
+    : [];
+  const names = new Map(book.map((m) => [m.id, m.name]));
   return {
-    topMatters: topOf(turns, (t) => matterOf.get(t.assignment_id)?.id).map(
-      (t) => ({
-        matter: [...matterOf.values()].find((m) => m.id === t.id)?.name ?? t.id,
-        ...t,
-      })
-    ),
+    topMatters: topOf(turns, names).map((t) => ({
+      matter: names.get(t.id) ?? t.id,
+      ...t,
+    })),
   };
 }
 
@@ -276,7 +249,7 @@ export function withAgentSpending(read: RegisteredAgents) {
   };
 }
 
-/** A matter's spending (`read_matter`): the turns of its assignments (`matter_id`), read even while the agent service is off; none when the agent service can't be read. */
+/** A matter's spending (`read_matter`): its turns at claim, read even while the agent service is off; none when the agent service can't be read. */
 export function readMatterSpending(id: string) {
   const service = readAgentServiceStore(
     (db) => matterDirectTurnsOf(db, id),

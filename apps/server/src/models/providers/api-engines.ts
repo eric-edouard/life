@@ -144,7 +144,7 @@ export type RouteSpeed = "cheap" | "fast";
 const CHAT_COMPLETIONS = /\/chat\/completions$/;
 
 /**
- * What the desk's pi agents run on (the owner's decisions of 22 Nov 2026, `docs/plans/pi-runtime.md`, and #1931): the
+ * What the agent service's pi agents run on (the owner's decisions of 22 Nov 2026, `docs/plans/pi-runtime.md`, and #1931): the
  * memory's main-tier OpenRouter model and effort, on its zero-retention hosts — `fast` (priority hosts, falling back
  * to cheap) for interactive sessions and their follow-throughs, `cheap` for background sessions.
  */

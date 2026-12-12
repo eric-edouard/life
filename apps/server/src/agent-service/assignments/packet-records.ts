@@ -12,7 +12,7 @@ import {
   readNotes,
   resolveNotesPath,
 } from "../../agent-service-reads/agent-service-read";
-import { decisionAssignmentsOf } from "../../agent-service-reads/owner-request-assignment-reads";
+import { requestAssignmentsOf } from "../../agent-service-reads/owner-request-assignment-reads";
 import { toldOnMatterOf } from "../../agent-service-reads/thread-reads";
 import { clock } from "../../core/clock";
 import { asDataOf } from "../../core/data-tag";
@@ -23,7 +23,7 @@ import type { MatterView } from "../../memory/matters/matters";
 import { isPending } from "../../memory/owner-requests/draft-contest";
 import { agentQuestionsNow } from "../../memory/owner-requests/submitted-requests";
 import { clip } from "../../memory/units/units";
-import { pendingDecisionsOf } from "../owner-requests/owner-request-asks";
+import { pendingOwnerRequestsOf } from "../owner-requests/owner-request-asks";
 import type { AgentService } from "../store/agent-service-writes";
 import { recordShownStepInputs } from "../store/turn-writes";
 import { firstTurnOf } from "./first-turns";
@@ -104,7 +104,7 @@ function othersOnProjectsOf(
     return [];
   }
   const planned = cards.filter((d) => Boolean(d.plan));
-  const planOwners = decisionAssignmentsOf(db, planned);
+  const planOwners = requestAssignmentsOf(db, planned);
   return openAssignments(db).flatMap((o) => {
     const line =
       o.id === s.id
@@ -206,7 +206,7 @@ export function hisDraftChangesOf(
   const editedCandidates = agentQuestionsNow().filter(
     (d) => isPending(d) && d.changed?.includes("edit:hand")
   );
-  const owners = decisionAssignmentsOf(db, editedCandidates);
+  const owners = requestAssignmentsOf(db, editedCandidates);
   const edited = editedCandidates.find((d) => owners.get(d.id) === asg);
   return [
     ...(changes.length > 0
@@ -235,7 +235,7 @@ export function marksLinesOf(
 ) {
   const since = lastSweptEnd(db, s.id, turn) ?? "";
   const rated = all.filter((d) => Boolean(d.rated && d.rated.at > since));
-  const owners = decisionAssignmentsOf(db, rated);
+  const owners = requestAssignmentsOf(db, rated);
   const lines = rated
     .filter((d) => owners.get(d.id) === s.id)
     .map(
@@ -247,7 +247,7 @@ export function marksLinesOf(
 
 /** What a resumed session opens with: a matter's record (plus its first-turn line if first), or `NOTES.md` on an own wake after a runtime switch / session change; then his marks on its cards since its last turn (`marksLinesOf`); null when none of these. */
 export async function resumedRecordOf(
-  desk: AgentService,
+  agentService: AgentService,
   a: AgentRow,
   s: AssignmentRow,
   turn: number,
@@ -257,8 +257,8 @@ export async function resumedRecordOf(
     session,
   }: { isOwn: boolean; move: string | null; session: string }
 ) {
-  const prevTurns = lastTurns(desk.db, s.id).filter((t) => t.id < turn);
-  const marks = marksLinesOf(desk.db, s, turn);
+  const prevTurns = lastTurns(agentService.db, s.id).filter((t) => t.id < turn);
+  const marks = marksLinesOf(agentService.db, s, turn);
   if (isOwn) {
     const prevBegun = prevTurns.find((t) => t.begun_at !== null);
     const lines = [
@@ -268,7 +268,7 @@ export async function resumedRecordOf(
     return lines.length > 0 ? lines.join("\n") : null;
   }
   return [
-    await matterRecordOf(desk, s, turn),
+    await matterRecordOf(agentService, s, turn),
     ...(prevTurns.length > 0 ? [] : [firstTurnOf(a, s).trim()]),
     ...marks,
   ].join("\n");
@@ -290,12 +290,12 @@ export const readPacketRecords = (
 ): {
   marks: string[];
   others: string[];
-  pending: ReturnType<typeof pendingDecisionsOf>;
+  pending: ReturnType<typeof pendingOwnerRequestsOf>;
 } => {
   const cards = agentQuestionsNow();
   return {
     marks: marksLinesOf(db, s, turn, cards),
     others: othersOnProjectsOf(db, s, ids, { book, cards }),
-    pending: pendingDecisionsOf(db, s, cards),
+    pending: pendingOwnerRequestsOf(db, s, cards),
   };
 };

@@ -7,8 +7,8 @@ import type {
 import { automaticAssignmentBlockOf } from "../../memory/matters/matter-list";
 import { FIRST_TURN_WAIT } from "../assignments/assignment-writes";
 
-// The hand-out: what the desk gives an agent by itself, on every matter of his that needs work (his word of 20 Nov
-// 2026, and of 3 Dec 2026: Life starts on his matters without his Start, within the spending stop; the desk on is the
+// The hand-out: what the agent service gives an agent by itself, on every matter of his that needs work (his word of 20 Nov
+// 2026, and of 3 Dec 2026: Life starts on his matters without his Start, within the spending stop; the agent service on is the
 // hand-out on). Code picks the matters from his ranking and the worker that takes each (`agentForMatterOf`); the agent reads
 // the matter as data. Pure, as `wake-rule.ts`'s wait contract is: the tick (`assign-next-matters.ts`) reads and assigns.
 
@@ -36,8 +36,8 @@ export const FIRST_REQUEST_OR_WAIT_DEADLINE_MS = 2 * HOUR;
 export const NO_REQUEST_OR_WAIT_OUTCOME = `no card and no wait within ${FIRST_REQUEST_OR_WAIT_DEADLINE_MS / HOUR} hours`;
 
 /**
- * Whether an assignment the desk opened is still at work: open, no card asked (`hasAsked`) and no wait of its agent's
- * own, even one run out (one that works, then waits, is done working: a turn that ends with neither leaves the desk's
+ * Whether an assignment the agent service opened is still at work: open, no card asked (`hasAsked`) and no wait of its agent's
+ * own, even one run out (one that works, then waits, is done working: a turn that ends with neither leaves the agent service's
  * default wait). One he opened never counts.
  */
 export const isAutomaticAssignmentWorking = (
@@ -52,7 +52,7 @@ export const isAutomaticAssignmentWorking = (
   !hasAsked &&
   !(a.wait_is_default === 0 && a.wait_reason !== FIRST_TURN_WAIT);
 
-/** Whether an assignment the desk opened is over its time: still at work (`isAutomaticAssignmentWorking`), its own first turn began (`first_begun_at`) `FIRST_REQUEST_OR_WAIT_DEADLINE_MS` ago or more. */
+/** Whether an assignment the agent service opened is over its time: still at work (`isAutomaticAssignmentWorking`), its own first turn began (`first_begun_at`) `FIRST_REQUEST_OR_WAIT_DEADLINE_MS` ago or more. */
 export const isFirstRequestOrWaitOverdue = (
   a: Parameters<typeof isAutomaticAssignmentWorking>[0] & {
     first_begun_at: string | null;

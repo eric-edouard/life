@@ -26,7 +26,7 @@ test("a cancel ends what a talk runs and keeps its session open", async () => {
   );
   await pi.cancel(one.ref);
   expect(await hung.ended).toMatchObject({ ok: false, why: "cancelled" });
-  // Kept, idle: a desk turn may use the warm process.
+  // Kept, idle: an agent service turn may use the warm process.
   expect(await pi.state(one.ref)).toBe("idle");
   await pi.stop(one.ref);
 });

@@ -4,7 +4,7 @@ import { Push } from "@life/push-relay/push";
 import { isObject } from "@life/server/src/core/settings";
 import { ITEM_STATES } from "@life/server/src/host/owner-requests/life-thread";
 import { MessageDraft } from "@life/server/src/memory/asks/draft";
-import { NEED_KINDS, Need } from "@life/server/src/memory/asks/needs";
+import { NEED_KINDS, RequestNeed } from "@life/server/src/memory/asks/needs";
 import {
   CHANGES,
   Option,
@@ -199,7 +199,7 @@ const SCHEMA_OF: Record<string, (kind: string) => z.ZodType | undefined> = {
   "answer block": (k) => BLOCKS[k as keyof typeof BLOCKS]?.body,
   "decision line": (k) =>
     SubmittedRequestEvent.options.find((o) => kindOf(o) === k),
-  "need kind": (k) => Need.options.find((o) => kindOf(o) === k),
+  "need kind": (k) => RequestNeed.options.find((o) => kindOf(o) === k),
   "push kind": (k) => Push.options.find((o) => kindOf(o) === k),
   "setting change": (k) => settingDefinitionOf(k)?.value,
 };

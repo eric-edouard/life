@@ -74,7 +74,7 @@ import Wire
 @Test func aFailedAskSaysItsReasonInPlainWords() {
     var entry = ThreadEntry(id: UUID(), at: Date(), words: "Hi", key: "", phase: .failed)
     #expect(entry.failure == "I couldn’t answer that.")
-    (entry.why, entry.code) = ("Run agents is off (settings: desk)", .deskOff)
+    (entry.why, entry.code) = ("Run agents is off (settings: desk)", .agentServiceOff)
     #expect(entry.failure == "Life’s agents are off, so nothing can answer yet.")
     (entry.why, entry.code) = ("The Mac is asleep.", nil)
     #expect(entry.failure == "The Mac is asleep.")

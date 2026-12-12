@@ -13,7 +13,7 @@ import type { ExitSlot } from "./cli-output";
 import { addSub, printJson, refusingCommand } from "./cli-output";
 
 // His grants from a shell (`bun life agents`, `bun life pair list|revoke`, `bun life send-guard repos`),
-// run on his words (`--said`), never by a desk agent (`OWNER_WRITES`).
+// run on his words (`--said`), never by a registered agent (`OWNER_WRITES`).
 
 /** Builds `bun life agents` (`list` | `change`). Zero options on `agents` itself. */
 export function buildAgentsCommand(slot: ExitSlot): Command {

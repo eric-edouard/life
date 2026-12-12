@@ -7,10 +7,10 @@ import { DAY } from "../../core/clock";
 import { asDataOf } from "../../core/data-tag";
 import { answerSubmittedRequest } from "../../memory/owner-requests/answer-submitted-request";
 import { rateSubmittedRequest } from "../../memory/owner-requests/owner-request-after-answer";
-import { requestDecision } from "../../memory/owner-requests/submit-owner-request";
+import { submitOwnerRequest } from "../../memory/owner-requests/submit-owner-request";
 import { DECISIONS } from "../../memory/owner-requests/submitted-request-events";
 import { openAgentServiceStore } from "../store/agent-service-writes";
-import { seeding } from "../test-support/test-desk";
+import { seeding } from "../test-support/test-agent-service";
 import { marksLinesOf } from "./packet-records";
 
 // His marks on an agent's cards reach its next turn. Made-up card and agent.
@@ -28,7 +28,7 @@ test("his mark on an assignment's card reaches its next turn once, and a mark ta
     "insert into assignment (id, agent_id, opened_at, opened_by, notes_path, wait_until) values ('asg_a', 'agt_0123456789ab', ?, 'owner', '', ?)",
     [NOW.toISOString(), at(48).toISOString()]
   );
-  const { id } = await requestDecision(
+  const { id } = await submitOwnerRequest(
     "desk",
     {
       agent: "agt_0123456789ab",

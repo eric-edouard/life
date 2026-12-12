@@ -7,7 +7,7 @@ import type { RouterSpent } from "../../models/runtime-auth";
 import type { VoiceSpending } from "../../sources/voice-server/voice-server-spending";
 
 // Model spending (decision 83): each record that used a paid or metered resource read as one spend, where it is
-// logged. A `model.run` line (every model call), a `model.local` line (the describer, Apple's model), a desk turn (an
+// logged. A `model.run` line (every model call), a `model.local` line (the describer, Apple's model), an agent service turn (an
 // agent's models, and its web searches apart), an Apify run, Voice's rows. Pure; the one reading rule. A spend has one basis, never added to the other:
 // `billed`, dollars a provider charges (the local models at $0); `equivalent`, his plans' tokens priced at list.
 
@@ -22,7 +22,7 @@ const SPEND_PROVIDERS = [
 export type SpendProvider = Engine | (typeof SPEND_PROVIDERS)[number];
 export type Basis = "billed" | "equivalent";
 
-/** Who an agent's turns are spent with, by its runtime (`RUNTIME_CAPABILITIES`' `spentWith`); Claude for one the desk doesn't know (a test's). */
+/** Who an agent's turns are spent with, by its runtime (`RUNTIME_CAPABILITIES`' `spentWith`); Claude for one the agent service doesn't know (a test's). */
 export const providerOfRuntime = (runtime: string | null): SpendProvider =>
   capabilitiesOf(runtime ?? "")?.spentWith ?? "claude";
 export type SpendKind =
@@ -46,7 +46,7 @@ export interface Spend {
   provider: SpendProvider;
   /** Units read, by source (a model call's `reads`): what `source-use` splits by. */
   reads?: ReadCounts;
-  /** False for a billed spend that came without its cost, or an unpriced model. A desk turn keeps its conservative estimate for the spending stop. */
+  /** False for a billed spend that came without its cost, or an unpriced model. An agent service turn keeps its conservative estimate for the spending stop. */
   reported: boolean;
   /** The run it was made in (a model call's). */
   run?: string;
@@ -152,14 +152,14 @@ export function spendsOfLine(
   }));
 }
 
-/** A desk turn as a spend reads it (the desk's `turn` row, ended). */
+/** An agent service turn as a spend reads it (the agent service's `turn` row, ended). */
 export interface TurnSpent {
   agent_id: string;
   assignment_id: string;
   /** What its provider billed for its models (pi on OpenRouter); null on a plan's runtime, or a run that came without it. */
   cost_usd: number | null;
   ended_at: string;
-  /** Its desk id: turns of one assignment in the order they started. */
+  /** Its agent service id: turns of one assignment in the order they started. */
   id: number;
   model: string | null;
   /** Its session's runtime: who ran a turn from before `turn.model`. */
@@ -191,7 +191,7 @@ const turnCostOf = (
 };
 
 /**
- * An agent's turn: its runtime's tokens (the desk keeps cache reads apart from `tokens_in`: input counts them here),
+ * An agent's turn: its runtime's tokens (the agent service keeps cache reads apart from `tokens_in`: input counts them here),
  * billed when its provider is (pi on OpenRouter: its dollars, or not reported without them), else equivalent at its
  * model's list price; one with no model, or no usage, has none.
  */
@@ -311,7 +311,7 @@ export function spendsOfVoice(v: VoiceSpending): Spend[] {
 
 /**
  * A window's spends: its lines' (`model.run`, `model.local`), each call's kind by the run it was made in (`runs`,
- * assembled from the same lines: `night` when it sits in a processing run, the one rule `nest` keeps), and the desk's
+ * assembled from the same lines: `night` when it sits in a processing run, the one rule `nest` keeps), and the agent service's
  * turns ended in it (`agents`).
  */
 export function spendsOf(

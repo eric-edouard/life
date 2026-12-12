@@ -1,7 +1,7 @@
 import { beforeEach, expect, test } from "bun:test";
 import { rmSync } from "node:fs";
 import { DAY, MIN } from "../../core/clock";
-import { requestDecision } from "./submit-owner-request";
+import { submitOwnerRequest } from "./submit-owner-request";
 import { DECISIONS } from "./submitted-request-events";
 import { agentQuestionsNow } from "./submitted-requests";
 
@@ -20,13 +20,13 @@ test("decision-memo-clock-and-ledger: unchanged reads reuse the fold until a bou
     question: "Book a plumber?",
     title: "Fix boiler",
   };
-  await requestDecision("planner", ask, now);
+  await submitOwnerRequest("planner", ask, now);
   const first = agentQuestionsNow(now);
   expect(agentQuestionsNow(later(MIN))).toBe(first);
   const expired = agentQuestionsNow(later(2 * DAY));
   expect(expired).not.toBe(first);
   expect(agentQuestionsNow(now)).not.toBe(expired);
-  await requestDecision(
+  await submitOwnerRequest(
     "planner",
     { ...ask, title: "Another choice" },
     later(MIN)

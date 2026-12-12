@@ -74,7 +74,7 @@ export const isAppArchive = (archive: string) =>
 /**
  * Is `data` his own Life, not a second Life beside it (a demo, a copy to experiment on, a test's): the app's data folder,
  * or `~/Life` (a checkout's default). What only a second Life may take (`LIFE_LLM`, `LIFE_MACHINE_DIR`, `LIFE_PORT`)
- * or must not have (a desk agent's run as he set Claude up) asks this.
+ * or must not have (a registered agent's run as he set Claude up) asks this.
  */
 export const isOwnLife = (data = OWNER_DATA_DIR) =>
   [APP_FOLDERS.data, join(homedir(), "Life")].some(

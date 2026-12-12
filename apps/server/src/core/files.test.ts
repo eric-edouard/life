@@ -383,7 +383,7 @@ test("concurrent appendJsonl racers on a torn tail preserve all committed rows a
   expect(existsSync(`${path}.repair.lock`)).toBe(false);
 });
 
-// Regression (3 Dec 2026): the attention migration's check read the corrections as a list, then the desk's matter pins
+// Regression (3 Dec 2026): the attention migration's check read the corrections as a list, then the agent service's matter pins
 // got that list back from the cache and crashed on `reopened` every tick.
 test("two readers folding the same file differently each get their own fold", () => {
   const path = tempFile();

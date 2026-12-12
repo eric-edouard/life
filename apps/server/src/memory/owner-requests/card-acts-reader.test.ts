@@ -4,7 +4,7 @@ import { HOUR, MIN } from "../../core/clock";
 import { appendJsonl } from "../../core/jsonl";
 import type { Deletions } from "../corrections/deletions";
 import { readCardActs } from "./owner-request-actions";
-import { requestDecision } from "./submit-owner-request";
+import { submitOwnerRequest } from "./submit-owner-request";
 import {
   DECISIONS,
   DECISIONS_VERSION,
@@ -38,7 +38,7 @@ async function sentCards(n: number, sentAt: (i: number) => string) {
   const ids: string[] = [];
   for (let i = 0; i < n; i += 1) {
     // biome-ignore lint/performance/noAwaitInLoops: one card after another, as asked
-    const { id } = await requestDecision("planner", ask(i), NOW);
+    const { id } = await submitOwnerRequest("planner", ask(i), NOW);
     const line = {
       id,
       schemaVersion: DECISIONS_VERSION as typeof DECISIONS_VERSION,

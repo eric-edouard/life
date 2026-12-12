@@ -23,11 +23,11 @@ import {
 } from "../store/agent-service-writes";
 import {
   asgOf,
-  callDoorOf,
+  callAgentToolOf,
   flush,
   seeding,
   setup,
-} from "../test-support/test-desk";
+} from "../test-support/test-agent-service";
 import {
   askMainSession,
   COULD_NOT_START,
@@ -70,19 +70,19 @@ const spoken = (
   ).id;
 };
 
-/** A desk whose spoken-ask cursor starts past the ledger as it is (other tests' asks), the main session on the fake runtime. */
-function deskOf() {
+/** An agent service whose spoken-ask cursor starts past the ledger as it is (other tests' asks), the main session on the fake runtime. */
+function agentServiceOf() {
   const s = setup();
-  s.desk.runtimes = { pi: s.fake.runtime };
+  s.agentService.runtimes = { pi: s.fake.runtime };
   setSettings({ desk: { runtimes: {} } });
   const lines = existsSync(LEDGER)
     ? readFileSync(LEDGER, "utf8").split("\n").length - 1
     : 0;
-  saveSpokenAndForwardedOwnerAsksCursor(s.desk.db, {
+  saveSpokenAndForwardedOwnerAsksCursor(s.agentService.db, {
     line: lines,
     waiting: [],
   });
-  const receive = () => receiveSpokenAndForwardedOwnerAsks(s.desk);
+  const receive = () => receiveSpokenAndForwardedOwnerAsks(s.agentService);
   /** Waits until the main session was given `count` messages; the last one's session. */
   const toldMain = async (count: number) => {
     for (let i = 0; i < 40 && s.fake.said.length < count; i += 1) {
@@ -92,7 +92,7 @@ function deskOf() {
     return s.fake.said.at(-1)?.ref ?? "";
   };
   const entryOf = (id: string) =>
-    s.desk.db
+    s.agentService.db
       .query<
         {
           answer: string | null;
@@ -117,7 +117,7 @@ const settle = async () => {
   }
 };
 
-test("a spoken ask is the desk's, never pulled as a change", () => {
+test("a spoken ask is the agent service's, never pulled as a change", () => {
   const id = spoken();
   expect(
     asksFor(AGENT_SERVICE_ID, undefined, 10_000).asks.map((a) => a.id)
@@ -125,7 +125,7 @@ test("a spoken ask is the desk's, never pulled as a change", () => {
 });
 
 test("a spoken ask is one ask of the main session: his words in his thread with no mark on them, one push, then its answer; asked once", async () => {
-  const d = deskOf();
+  const d = agentServiceOf();
   const pushes = spyOn(push, "notifyPhone").mockResolvedValue(true);
   try {
     const id = spoken();
@@ -143,8 +143,8 @@ test("a spoken ask is one ask of the main session: his words in his thread with 
     const pushId = expect.stringMatching(PUSH_ID);
     expect(pushes.mock.calls).toEqual([[{ kind: "thread.heard", pushId }]]);
     // A tick while it runs (and a lost cursor) asks nothing again.
-    saveSpokenAndForwardedOwnerAsksCursor(d.s.desk.db, {
-      ...readSpokenAndForwardedOwnerAsksCursor(d.s.desk.db),
+    saveSpokenAndForwardedOwnerAsksCursor(d.s.agentService.db, {
+      ...readSpokenAndForwardedOwnerAsksCursor(d.s.agentService.db),
       waiting: [id],
     });
     await d.receive();
@@ -153,9 +153,9 @@ test("a spoken ask is one ask of the main session: his words in his thread with 
     await settle();
     expect(d.entryOf(id)).toMatchObject({ answer: "Added test milk." });
     await d.receive();
-    expect(readSpokenAndForwardedOwnerAsksCursor(d.s.desk.db).waiting).toEqual(
-      []
-    );
+    expect(
+      readSpokenAndForwardedOwnerAsksCursor(d.s.agentService.db).waiting
+    ).toEqual([]);
     expect(d.s.fake.said).toHaveLength(1);
     // Its answer replaces the heard push: the same id, still no words.
     expect(pushes.mock.calls).toEqual([
@@ -167,7 +167,7 @@ test("a spoken ask is one ask of the main session: his words in his thread with 
     );
     expect(ids[1]).toBe(ids[0]);
     // No agent was woken for it.
-    expect(defaultWorkerOf(d.s.desk.db)).toBeUndefined();
+    expect(defaultWorkerOf(d.s.agentService.db)).toBeUndefined();
   } finally {
     pushes.mockRestore();
   }
@@ -175,7 +175,7 @@ test("a spoken ask is one ask of the main session: his words in his thread with 
 
 // The guard (his "Yes, always reply" of 27 Nov 2026): every spoken ask ends with a line he sees, whatever its turn did.
 test("every spoken ask ends with an answer or an error in his thread: a reply, no answer, a failed run, a session that won't talk, a restart", async () => {
-  const d = deskOf();
+  const d = agentServiceOf();
   const pushes = spyOn(push, "notifyPhone").mockResolvedValue(true);
   try {
     const ends: ((ref: string) => void)[] = [
@@ -201,7 +201,7 @@ test("every spoken ask ends with an answer or an error in his thread: a reply, n
     // A turn cut by a restart: begun, held by no process. It ends with a line and its outcome push, never asked again.
     const cut = spoken("cut");
     ids.push(cut);
-    seeding(d.s.desk.db).run(
+    seeding(d.s.agentService.db).run(
       "insert into thread_entry (ask_key, asked_at, words, turn_id) values (?, ?, ?, 1)",
       [cut, new Date().toISOString(), `hey Life, cut ${n}`]
     );
@@ -223,16 +223,16 @@ test("every spoken ask ends with an answer or an error in his thread: a reply, n
       expect(e?.answer ?? e?.error).toBeString();
     }
     await d.receive();
-    expect(readSpokenAndForwardedOwnerAsksCursor(d.s.desk.db).waiting).toEqual(
-      []
-    );
+    expect(
+      readSpokenAndForwardedOwnerAsksCursor(d.s.agentService.db).waiting
+    ).toEqual([]);
   } finally {
     pushes.mockRestore();
   }
 });
 
 test("words heard with low confidence run no turn: they end with a line asking him to say it again", async () => {
-  const d = deskOf();
+  const d = agentServiceOf();
   const pushes = spyOn(push, "notifyPhone").mockResolvedValue(true);
   try {
     const id = spoken("forget test Sam", "low");
@@ -250,7 +250,7 @@ test("words heard with low confidence run no turn: they end with a line asking h
 });
 
 test("spoken asks received while the first runs are each steered into it once, never a turn of their own; none is taken for cut", async () => {
-  const d = deskOf();
+  const d = agentServiceOf();
   const pushes = spyOn(push, "notifyPhone").mockResolvedValue(true);
   try {
     const ids = Array.from({ length: 22 }, () => spoken());
@@ -274,7 +274,7 @@ test("spoken asks received while the first runs are each steered into it once, n
 });
 
 test("a spoken ask from over an hour ago never starts a turn: it ends with a line", async () => {
-  const d = deskOf();
+  const d = agentServiceOf();
   const pushes = spyOn(push, "notifyPhone").mockResolvedValue(true);
   try {
     const old = spoken(
@@ -296,18 +296,18 @@ test("a spoken ask from over an hour ago never starts a turn: it ends with a lin
 
 // life#1103: his words told to an agent that then ended waited for good; they go to a worker, registered with no role
 // on the worker brief while none is active.
-test("his words told to one agent go there; its agent ended, to a worker the desk registers, with no role", async () => {
-  const d = deskOf();
-  d.s.desk.runtimes.claude = d.s.fake.runtime;
+test("his words told to one agent go there; its agent ended, to a worker the agent service registers, with no role", async () => {
+  const d = agentServiceOf();
+  d.s.agentService.runtimes.claude = d.s.fake.runtime;
   setSettings({ desk: { defaultRuntime: "claude", runtimes: {} } });
   const events = () =>
-    d.s.desk.db
+    d.s.agentService.db
       .query<{ assignment_id: string; event_id: string; payload: string }, []>(
         `select assignment_id, event_id, payload from event where name = '${ASK_TOLD}' order by rowid`
       )
       .all()
       .map((e) => [e.assignment_id, e.event_id, JSON.parse(e.payload).by]);
-  const to = asgOf(d.s.desk, await d.s.waiting());
+  const to = asgOf(d.s.agentService, await d.s.waiting());
   const told = (quote: string) =>
     ask(
       { at: new Date().toISOString(), quote, ref: `tell-life:${quote}` },
@@ -319,34 +319,36 @@ test("his words told to one agent go there; its agent ended, to a worker the des
   await d.receive();
   expect(events()).toEqual([[to, kept, { to, why: "told" }]]);
   // Its agent ends: the unhanded ask is given back, and both it and a later one go to the new worker.
-  closeOpenAssignment(d.s.desk.db, to, { outcome: "done" });
+  closeOpenAssignment(d.s.agentService.db, to, { outcome: "done" });
   const late = told("move the test appointment");
   await d.receive();
-  const worker = defaultWorkerOf(d.s.desk.db);
+  const worker = defaultWorkerOf(d.s.agentService.db);
   expect(worker?.role).toBeNull();
-  expect(agentOf(d.s.desk.db, worker?.id ?? "")?.brief).toBe(readWorkerBrief());
-  const on = asgOf(d.s.desk, worker?.id ?? "");
+  expect(agentOf(d.s.agentService.db, worker?.id ?? "")?.brief).toBe(
+    readWorkerBrief()
+  );
+  const on = asgOf(d.s.agentService, worker?.id ?? "");
   expect(events()).toEqual([
     [on, kept, { to, why: "told" }],
     [on, late, { to, why: "told" }],
   ]);
-  expect(readSpokenAndForwardedOwnerAsksCursor(d.s.desk.db).waiting).toEqual(
-    []
-  );
+  expect(
+    readSpokenAndForwardedOwnerAsksCursor(d.s.agentService.db).waiting
+  ).toEqual([]);
   // No thread entry: the main session wrote his.
   expect(d.entryOf(kept)).toBeNull();
 });
 
 test("his phone's own settings are typed: never set on spoken words", async () => {
-  const d = deskOf();
+  const d = agentServiceOf();
   const pushes = spyOn(push, "notifyPhone").mockResolvedValue(true);
   try {
     spoken("switch to dark view");
     await d.receive();
     const ref = await d.toldMain(1);
-    const main = agentInRole(d.s.desk.db, "main")?.id ?? "";
+    const main = agentInRole(d.s.agentService.db, "main")?.id ?? "";
     expect(
-      await callDoorOf(d.s, main, "change_setting", {
+      await callAgentToolOf(d.s, main, "change_setting", {
         changes: [{ key: "phone.appearance", value: "dark" }],
         said: "switch to dark view",
       })
@@ -359,15 +361,15 @@ test("his phone's own settings are typed: never set on spoken words", async () =
 });
 
 test("a paired app is never revoked on spoken words", async () => {
-  const d = deskOf();
+  const d = agentServiceOf();
   const pushes = spyOn(push, "notifyPhone").mockResolvedValue(true);
   try {
     spoken("revoke test chat app");
     await d.receive();
     const ref = await d.toldMain(1);
-    const main = agentInRole(d.s.desk.db, "main")?.id ?? "";
+    const main = agentInRole(d.s.agentService.db, "main")?.id ?? "";
     expect(
-      await callDoorOf(d.s, main, "revoke_paired_app", {
+      await callAgentToolOf(d.s, main, "revoke_paired_app", {
         client: "chat-app",
         said: "revoke test chat app",
       })
@@ -380,8 +382,8 @@ test("a paired app is never revoked on spoken words", async () => {
 });
 
 test("plain-failure-line: an ask Life fails on for a reason of its own ends with a plain line; the reason goes to the log", async () => {
-  const d = deskOf();
-  d.s.desk.runtimes = {};
+  const d = agentServiceOf();
+  d.s.agentService.runtimes = {};
   const pushes = spyOn(push, "notifyPhone").mockResolvedValue(true);
   const logged = spyOn(lifeLog, "log");
   try {
@@ -397,13 +399,13 @@ test("plain-failure-line: an ask Life fails on for a reason of its own ends with
     });
     // A typed ask the same: his line, the entry left open for a retry under its key.
     const typed = await askMainSession(
-      d.s.desk,
+      d.s.agentService,
       { key: "typed-plain-1", words: "add test eggs" },
       () => undefined
     );
     expect(typed).toMatchObject({ kind: "error", what: COULD_NOT_START });
     expect(
-      d.s.desk.db
+      d.s.agentService.db
         .query<{ error: string | null }, [string]>(
           "select error from thread_entry where ask_key = ?"
         )
@@ -423,7 +425,7 @@ test("plain-failure-line: an ask Life fails on for a reason of its own ends with
 });
 
 test("plain-failure-line: a launch that throws ends with the plain line; the raw reason goes only to the log", async () => {
-  const d = deskOf();
+  const d = agentServiceOf();
   const pushes = spyOn(push, "notifyPhone").mockResolvedValue(true);
   const talk = spyOn(d.s.fake.runtime, "talk").mockRejectedValue(
     new Error("spawn pi ENOENT /made/up/path")
@@ -453,21 +455,21 @@ test("plain-failure-line: a launch that throws ends with the plain line; the raw
 });
 
 test("deleted-while-running: a spoken ask he deletes while its turn runs leaves waiting, gets one outcome push and never a second turn", async () => {
-  const d = deskOf();
+  const d = agentServiceOf();
   const pushes = spyOn(push, "notifyPhone").mockResolvedValue(true);
   try {
     const id = spoken();
     await d.receive();
     const ref = await d.toldMain(1);
-    // His deletion, as the desk blanks it (`blankDeletedThreadEntries`).
-    seeding(d.s.desk.db).run(
+    // His deletion, as the agent service blanks it (`blankDeletedThreadEntries`).
+    seeding(d.s.agentService.db).run(
       "update thread_entry set words = '', answer = '', deleted_at = ? where ask_key = ?",
       [new Date().toISOString(), id]
     );
     await d.receive();
-    expect(readSpokenAndForwardedOwnerAsksCursor(d.s.desk.db).waiting).toEqual(
-      []
-    );
+    expect(
+      readSpokenAndForwardedOwnerAsksCursor(d.s.agentService.db).waiting
+    ).toEqual([]);
     d.s.fake.hear(ref, { kind: "words", text: "Added test milk." });
     d.s.fake.exit(ref, true);
     await settle();

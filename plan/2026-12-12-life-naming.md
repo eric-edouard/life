@@ -602,10 +602,10 @@ One owner for the shared plan. Each batch owns its tests and all affected active
 - [x] PR 4 server paths (D01, D05). Mechanical request symbol and module moves across server and clients, imports, package references and matching tests. Preserve serialized spellings and validate decoding, permission gates and notification identifiers. Blocked by: PR 3b.
 - [x] PR 5 (D02, D11). Mechanical agent service and read-layer moves, tools, host entry points, packaging, CLI, gate paths and associated import tests. Preserve installed job labels, settings and credential paths. Blocked by: PR 4.
 - [ ] PR 6 (D02, D07). Assignment, service lifecycle and recovery terminology, agent service diagnostics and test ownership. Exercise restart, assignment transfer, runtime switch and agent isolation. Blocked by: PR 5.
-- [ ] PR 7 (D07, D10). Memory readers, matters, history and transport response names. Test filters, controls, all completion states and cached reads across clients. Blocked by: PR 6.
-- [ ] PR 8 (D03, D11). Model connectivity, messaging availability, cost types and reports. Preserve old response shapes, verify connecting, fallback, partial costs and independent billing totals. Blocked by: PR 7.
+- [x] PR 7 (D07, D10). Memory readers, matters, history and transport response names. Test filters, controls, all completion states and cached reads across clients. Blocked by: PR 6.
+- [x] PR 8 (D03, D11). Model connectivity, messaging availability, cost types and reports. Preserve old response shapes, verify connecting, fallback, partial costs and independent billing totals. Blocked by: PR 7.
 - [x] Coordinated switch (D16–D20). Switch tools, all clients, guard, agent and plugin help, glossary, fixtures and prompts in one revision. Recheck affected cases on the final inputs. Blocked by: PR 8.
-- [ ] PR 9 (D08–D10). App copy, settings, Voice, message controls, instruction labels and client accessibility. Verify labels and consequences with synthetic data, live surfaces and existing device tests. Blocked by: coordinated switch.
+- [x] PR 9 (D08–D10). App copy, settings, Voice, message controls, instruction labels and client accessibility. Verify labels and consequences with synthetic data, live surfaces and existing device tests. Blocked by: coordinated switch.
 - [ ] PR 10 (D04, D11, D14–D15). Shrink exceptions and remove stale references in active sources and checks. Re-run contract and fresh-reader checks, record outstanding legacy readers and completion proof. Fold into PR 9 if no independent code changes. Blocked by: PR 9.
 
 ### Rules for every milestone
@@ -701,7 +701,9 @@ Behavior: Verify discovery, authorization, replay, isolation, imports, packaging
 Net lines: Mechanical substitutions and moves plus guard tests, case contracts and regenerated evidence.
 Regression case: none: names and matching authorization controls change together without granting new actions.
 
-## Debt plan
+## Client language (merged in 6f3298bff)
+
+Milestones 7–9 shipped across #3105, #3113 and #3115. The last revision passed 5,449 main tests, 589 voice tests and Apple builds. Synthetic messaging screens verified in both appearances. The re-review caught missing charge information. Session, matter and category totals now preserve that uncertainty.
 
 Size: big
 Risk: strict (owner requests, messaging actions, cost reporting and agent controls)
@@ -713,3 +715,22 @@ Deletes: Replace ambiguous active wording and response types without aliases. Sh
 Behavior: Verify synthetic ready, connecting, disconnected and legacy states, partial spend, local hiding versus remote unsend, cached reads, receipt eligibility, instructions and assignment control. Check native builds and visible surfaces on fabricated data.
 Net lines: Mechanical swaps plus typed decoding, clearer shared formatting and tests.
 Regression case: network-readiness-evidence
+
+## Debt plan
+
+Size: big
+Risk: strict (agent lifecycle, tool permissions, requests and prompt wording)
+Signed: codex/gpt-6.3-astra (effort: medium), thread: Find Renaming Change and Merge Status (1b6802e9-32a7-40cb-87e8-b74a8d06103a)
+Inventory: At 6f3298bff, apps/server/src/agent-service/test-support/test-desk.ts:146, apps/server/src/host/http/tools/agent-tools.ts:141, prompts/desk-brief.v4.md:1 and apps/server/src/memory/asks/needs.ts. Scan active sources and teaching material alongside the 35 tool contracts.
+Shape: Finish service, registered agent tool and request terminology together. Name internal identifiers by their jobs. Keep distinct names for step and matter completion. Check actual tool selection with an unfamiliar reader.
+State: Preserve persisted settings, database paths, session credentials, MCP identity, wire keys, event names and stored prompt stage identities. No migration for terminology. The owner separately approved #2789, adding nullable turn.matter_id under the store lock. Capture it on both turn paths. Keep old costs in overall totals, preserve the existing cap at upgrade without guessing a matter or transferring approvals.
+Deletes: Retire misleading names without aliases. Keep history and negative examples separate from active references.
+Behavior: Check typed callers, role restrictions, assignment lifecycle, synthetic prompt cases, client compilation and the merged tree retirement scan.
+Net lines: Mostly mechanical substitutions, changed prompt evidence and regression checks.
+Regression case: desk-turn-matter
+
+### Final integration · 2026-12-13
+
+- The approved D1 change from the debt burndown (#2789) shares the spending prompt input. Run the cases once on the combined revision. See [store step 5](../docs/plans/2026-12-10-rebuild-data-changes/2026-12-12-desk-turn-matter.md). No live data operation.
+- The five revised prompts cover step completion, worker and main session guidance, setup and waiting on a spending request. All 40 synthetic cases across 20 stages passed on Astra. A fresh reader chose the correct tools in all five scenarios from descriptions alone. Clarified owner approval of a message and when to report a memory problem versus delegating a code change.
+- Keep Swift's scoped RequestForOwner.Need and use RequestNeed for the unscoped server schema. Request kinds sharing one representation remain variants of the same type. Preserve existing prompt stage names, persisted key values and stable ask identity inputs. No negotiating client or legacy tool aliases.

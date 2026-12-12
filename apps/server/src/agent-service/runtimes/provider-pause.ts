@@ -7,7 +7,7 @@ import { LIFE_STATE_DIR } from "../../core/paths";
 // its provider's error (`isProviderFailure`, each runtime reads its own error shape) opens a window, doubling from
 // `PAUSE_FIRST_MS` up to `PAUSE_MOST_MS`; a failure while a window is open changes nothing (runs that started before it
 // all fail together); a run that ends well closes it. Any other failure (a request too large, a turn's own limits)
-// leaves it as it is. The pause is the runtime's `paused`, which only the desk's wake of a due turn reads, so a paused
+// leaves it as it is. The pause is the runtime's `paused`, which only the agent service's wake of a due turn reads, so a paused
 // turn spends no try; his asks, starts and moves never read it. His own asks never open it (their failure is his to
 // see); one that ends well closes it. Kept on disk (`PAUSE_FILE`), so a restart keeps it; it runs on real time
 // (`realTime`), a frozen copy's too.

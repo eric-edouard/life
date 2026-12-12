@@ -6,7 +6,7 @@ import { dirname, join } from "node:path";
 import { agentChangeOf } from "../../agent-service-reads/agent-service-read";
 import { clock } from "../../core/clock";
 import { AGENT_SERVICE_ID } from "../../core/life-names";
-import { DESK_STORE } from "../../core/paths";
+import { AGENT_SERVICE_STORE } from "../../core/paths";
 import { setSettings } from "../../core/settings";
 import { requested } from "../../host/acts/change-todo-item";
 import { ask, asksFor } from "../../host/owner-requests/asks";
@@ -22,7 +22,7 @@ import { fakeRuntime } from "./fake-runtime";
 
 export function setupOversight() {
   const folder = mkdtempSync(join(tmpdir(), "life-oversight-"));
-  rmSync(dirname(DESK_STORE), { force: true, recursive: true });
+  rmSync(dirname(AGENT_SERVICE_STORE), { force: true, recursive: true });
   setSettings({
     desk: {
       defaultRuntime: "claude",
@@ -30,29 +30,29 @@ export function setupOversight() {
     },
   });
   const fake = fakeRuntime();
-  const desk: AgentService = {
+  const agentService: AgentService = {
     db: openAgentServiceStore(),
     runtimes: { claude: fake.runtime },
   };
-  // The ledger is shared by every test file of the run: this desk reads only the asks made from here on (another file's
+  // The ledger is shared by every test file of the run: this agent service reads only the asks made from here on (another file's
   // start of an agent would be applied here first).
   let page = asksFor(AGENT_SERVICE_ID);
   while (page.asks.length > 0) {
     page = asksFor(AGENT_SERVICE_ID, page.cursor);
   }
-  saveCursor(desk.db, "asks", page.cursor);
+  saveCursor(agentService.db, "asks", page.cursor);
 
   afterAll(() => {
     setSystemTime();
     rmSync(folder, { force: true, recursive: true });
-    rmSync(dirname(DESK_STORE), { force: true, recursive: true });
+    rmSync(dirname(AGENT_SERVICE_STORE), { force: true, recursive: true });
     // A start on a matter saves its goal.
     rmSync(CORRECTIONS, { force: true });
     setSettings({ desk: null });
   });
 
   /**
-   * His word, recorded as the connector records it (an ask of the desk), `ago` ms before now; its ask id (its ref's,
+   * His word, recorded as the connector records it (an ask of the agent service), `ago` ms before now; its ask id (its ref's,
    * `via:instant`). Each has its own `via`, by its number: a ref of time alone met another file's ask, or an earlier one a
    * whole number of seconds before (21 Nov), and the ask then answered as that one. Asks through `changeRegisteredAgent`
    * keep the connector's own ref: two files' asks there in the same millisecond share one id (the residual risk).
@@ -77,15 +77,15 @@ export function setupOversight() {
     ).id;
   };
 
-  /** Records his word, lets the desk apply it, and returns what it did. */
+  /** Records his word, lets the agent service apply it, and returns what it did. */
   async function applied(change: AgentChange | null, ago = 0) {
     const id = said(change, ago);
-    await applyAgentChanges(desk);
-    return agentChangeOf(desk.db, id);
+    await applyAgentChanges(agentService);
+    return agentChangeOf(agentService.db, id);
   }
   return {
     applied,
-    desk,
+    agentService,
     fake,
     folder,
     nextWords: () => `Test: change ${n + 1}`,

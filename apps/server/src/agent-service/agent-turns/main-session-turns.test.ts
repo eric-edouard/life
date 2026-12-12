@@ -10,7 +10,7 @@ import { setSettings } from "../../core/settings";
 import { MAIN_SESSION_PATH } from "../../host/connector/connector-http";
 import { localKey } from "../../host/connector/local-key";
 import { recordDelivered } from "../../memory/owner-requests/owner-request-delivery";
-import { requestDecision } from "../../memory/owner-requests/submit-owner-request";
+import { submitOwnerRequest } from "../../memory/owner-requests/submit-owner-request";
 import { register } from "../assignments/assignment-writes";
 import {
   askMainSession,
@@ -28,7 +28,12 @@ import {
 import { agentToolRequestHandler } from "../registered-agent-tools/agent-tool-server";
 import { sessionRuntime } from "../runtimes/session-runtime";
 import { openAgentServiceStore } from "../store/agent-service-writes";
-import { advance, flush, seeding, setup } from "../test-support/test-desk";
+import {
+  advance,
+  flush,
+  seeding,
+  setup,
+} from "../test-support/test-agent-service";
 import { BEGIN_WITHIN_MS } from "../wakes/wake-rule";
 import {
   endLostTurns,
@@ -46,56 +51,56 @@ afterEach(() => {
 });
 
 test("atomic claim + link and SessionLive rollback: clears thread_entry.turn_id so numeric turn ID reuse never attaches a dangling link", () => {
-  const { desk } = setup();
-  const mainId = register(desk, {
+  const { agentService } = setup();
+  const mainId = register(agentService, {
     brief: "Main",
     role: "main",
     runtime: "fake",
   });
-  const a = agentOf(desk.db, mainId);
-  const s = currentAssignmentOf(desk.db, mainId);
+  const a = agentOf(agentService.db, mainId);
+  const s = currentAssignmentOf(agentService.db, mainId);
   if (!(a && s)) {
     throw new Error("Test: missing main agent");
   }
-  const entryA = openEntry(desk.db, { key: "ask-a", words: "First" });
-  const turn1 = claimAgentTurn(desk.db, {
+  const entryA = openEntry(agentService.db, { key: "ask-a", words: "First" });
+  const turn1 = claimAgentTurn(agentService.db, {
     agent: a,
     assignmentId: s.id,
     cause: MAIN_ASK,
     threadEntryId: entryA,
   });
   expect(turn1).not.toBeNull();
-  expect(askEntryOf(desk.db, "ask-a")?.turn_id).toBe(turn1);
+  expect(askEntryOf(agentService.db, "ask-a")?.turn_id).toBe(turn1);
 
-  expect(rollbackUnstartedTurn(desk.db, turn1 ?? 0)).toBe(true);
-  expect(turnOf(desk.db, turn1 ?? 0)).toBeNull();
-  expect(askEntryOf(desk.db, "ask-a")?.turn_id).toBeNull();
+  expect(rollbackUnstartedTurn(agentService.db, turn1 ?? 0)).toBe(true);
+  expect(turnOf(agentService.db, turn1 ?? 0)).toBeNull();
+  expect(askEntryOf(agentService.db, "ask-a")?.turn_id).toBeNull();
 
-  const entryB = openEntry(desk.db, { key: "ask-b", words: "Second" });
-  const turn2 = claimAgentTurn(desk.db, {
+  const entryB = openEntry(agentService.db, { key: "ask-b", words: "Second" });
+  const turn2 = claimAgentTurn(agentService.db, {
     agent: a,
     assignmentId: s.id,
     cause: MAIN_ASK,
     threadEntryId: entryB,
   });
   expect(turn2).toBe(turn1);
-  expect(askEntryOf(desk.db, "ask-a")?.turn_id).toBeNull();
-  expect(askEntryOf(desk.db, "ask-b")?.turn_id).toBe(turn2);
+  expect(askEntryOf(agentService.db, "ask-a")?.turn_id).toBeNull();
+  expect(askEntryOf(agentService.db, "ask-b")?.turn_id).toBe(turn2);
 });
 
 test("post-dispatch restart: cut main_ask turn leaves turn_id intact so retry refuses auto-replay and endLostTurns settles unwatched main_ask as failed", async () => {
   const t = setup();
-  t.desk.runtimes = { pi: t.fake.runtime };
+  t.agentService.runtimes = { pi: t.fake.runtime };
   setSettings({ desk: { runtimes: {} } });
   const inFlight = askMainSession(
-    t.desk,
+    t.agentService,
     { key: "k-cut", words: "Book the flight" },
     () => undefined
   );
   await flush();
   expect(t.fake.said).toHaveLength(1);
 
-  const restarted = { ...t.desk, db: openAgentServiceStore(t.path) };
+  const restarted = { ...t.agentService, db: openAgentServiceStore(t.path) };
   endTurnsCutByRestart(restarted);
   const entry = askEntryOf(restarted.db, "k-cut");
   expect(entry?.turn_id).not.toBeNull();
@@ -114,43 +119,43 @@ test("post-dispatch restart: cut main_ask turn leaves turn_id intact so retry re
   await inFlight;
 
   const t2 = setup();
-  const mainId = register(t2.desk, {
+  const mainId = register(t2.agentService, {
     brief: "Main",
     role: "main",
     runtime: "fake",
   });
-  const s = currentAssignmentOf(t2.desk.db, mainId);
+  const s = currentAssignmentOf(t2.agentService.db, mainId);
   const tid = Number(
-    seeding(t2.desk.db).run(
+    seeding(t2.agentService.db).run(
       "insert into turn (agent_id, assignment_id, cause, started_at, outcome) values (?, ?, ?, ?, 'replied')",
       [mainId, s?.id ?? "", MAIN_ASK, clock().toISOString()]
     ).lastInsertRowid
   );
-  await endLostTurns(t2.desk);
-  expect(turnOf(t2.desk.db, tid)?.outcome).toBe("failed");
+  await endLostTurns(t2.agentService);
+  expect(turnOf(t2.agentService.db, tid)?.outcome).toBe("failed");
 });
 
 test("keyed Stop: cancels queued ask immediately, cancels opening ask before prompt starts, leaves next ask alone on stale key, and refuses a Stop without its key", async () => {
   const t = setup();
-  t.desk.runtimes = { pi: t.fake.runtime };
+  t.agentService.runtimes = { pi: t.fake.runtime };
   setSettings({ desk: { runtimes: {} } });
   // The queue's Stop: a runtime that can't steer, so the second ask waits its turn.
   t.fake.isSteerless = true;
 
   const ask1 = askMainSession(
-    t.desk,
+    t.agentService,
     { key: "k-1", words: "First" },
     () => undefined
   );
   await flush();
   const ref = t.fake.said[0]?.ref ?? "";
   const ask2 = askMainSession(
-    t.desk,
+    t.agentService,
     { key: "k-2", words: "Second" },
     () => undefined
   );
-  expect(isAsking(t.desk, "k-2")).toBe(true);
-  expect(await stopMainSession(t.desk, "k-2")).toBeUndefined();
+  expect(isAsking(t.agentService, "k-2")).toBe(true);
+  expect(await stopMainSession(t.agentService, "k-2")).toBeUndefined();
   expect(await ask2).toMatchObject({ kind: "error", what: STOPPED });
   t.fake.hear(ref, { kind: "words", text: "Done 1." });
   t.fake.exit(ref);
@@ -158,12 +163,12 @@ test("keyed Stop: cancels queued ask immediately, cancels opening ask before pro
   expect(t.fake.said).toHaveLength(1);
 
   const ask3 = askMainSession(
-    t.desk,
+    t.agentService,
     { key: "k-3", words: "Third" },
     () => undefined
   );
   await flush();
-  expect(await stopMainSession(t.desk, "k-1")).toBe(
+  expect(await stopMainSession(t.agentService, "k-1")).toBe(
     "Life is not answering anything now."
   );
   t.fake.hear(ref, { kind: "words", text: "Done 3." });
@@ -175,26 +180,26 @@ test("keyed Stop: cancels queued ask immediately, cancels opening ask before pro
     await openingGate.promise;
   };
   const ask4 = askMainSession(
-    t.desk,
+    t.agentService,
     { key: "k-4", words: "Fourth" },
     () => undefined
   );
   await flush();
   const saidBefore = t.fake.said.length;
-  expect(await stopMainSession(t.desk, "k-4")).toBeUndefined();
+  expect(await stopMainSession(t.agentService, "k-4")).toBeUndefined();
   openingGate.resolve();
   expect(await ask4).toMatchObject({ kind: "error", what: STOPPED });
   expect(t.fake.said.length).toBe(saidBefore);
-  expect(askEntryOf(t.desk.db, "k-4")?.turn_id).toBeNull();
+  expect(askEntryOf(t.agentService.db, "k-4")?.turn_id).toBeNull();
   t.fake.duringTalk = undefined;
 
   const ask5 = askMainSession(
-    t.desk,
+    t.agentService,
     { key: "k-5", words: "Fifth" },
     () => undefined
   );
   await flush();
-  const res = await agentToolRequestHandler(t.desk)(
+  const res = await agentToolRequestHandler(t.agentService)(
     new Request(`http://127.0.0.1${MAIN_SESSION_PATH}`, {
       body: JSON.stringify({ key: "k-5", stop: true }),
       headers: {
@@ -208,7 +213,7 @@ test("keyed Stop: cancels queued ask immediately, cancels opening ask before pro
   expect(await ask5).toMatchObject({ kind: "error", what: STOPPED });
 
   // A Stop without its ask's key is refused: it never guesses which ask he meant.
-  const keyless = await agentToolRequestHandler(t.desk)(
+  const keyless = await agentToolRequestHandler(t.agentService)(
     new Request(`http://127.0.0.1${MAIN_SESSION_PATH}`, {
       body: JSON.stringify({ stop: true }),
       headers: {
@@ -259,7 +264,7 @@ test("sessionRuntime.talk aborts during open when signal fires and never prompts
   const ac = new AbortController();
   const talking = rt.talk(
     {
-      door: { key: "k", url: "http://127.0.0.1" },
+      agentToolConnection: { key: "k", url: "http://127.0.0.1" },
       effort: null,
       folder: "/tmp",
       id: "agt_1",
@@ -280,42 +285,44 @@ test("sessionRuntime.talk aborts during open when signal fires and never prompts
 
 test("endUnbegunTurns leaves watched MAIN_ASK turns to main-session's own limit so thread_entry settles atomically", async () => {
   const t = setup();
-  t.desk.runtimes = { pi: t.fake.runtime };
+  t.agentService.runtimes = { pi: t.fake.runtime };
   setSettings({ desk: { runtimes: {} } });
   t.fake.holdBegun();
   const pending = askMainSession(
-    t.desk,
+    t.agentService,
     { key: "k-unbegun", words: "Still thinking" },
     () => undefined
   );
   await flush();
   const ref = t.fake.said[0]?.ref ?? "";
   advance(BEGIN_WITHIN_MS + MIN);
-  await endUnbegunTurns(t.desk);
-  const entry = askEntryOf(t.desk.db, "k-unbegun");
-  expect(turnOf(t.desk.db, entry?.turn_id ?? 0)?.ended_at).toBeNull();
+  await endUnbegunTurns(t.agentService);
+  const entry = askEntryOf(t.agentService.db, "k-unbegun");
+  expect(turnOf(t.agentService.db, entry?.turn_id ?? 0)?.ended_at).toBeNull();
   t.fake.begin(ref);
   t.fake.hear(ref, { kind: "words", text: "Here it is." });
   t.fake.exit(ref);
   expect(await pending).toMatchObject({ kind: "reply", text: "Here it is." });
-  expect(askEntryOf(t.desk.db, "k-unbegun")?.answer).toBe("Here it is.");
+  expect(askEntryOf(t.agentService.db, "k-unbegun")?.answer).toBe(
+    "Here it is."
+  );
 });
 
 test("desk-rollback-untells-cards: an ask whose turn is rolled back hides none of the cards its prompt was told from the next ask", async () => {
-  const { desk } = setup();
-  const mainId = register(desk, {
+  const { agentService } = setup();
+  const mainId = register(agentService, {
     brief: "Main",
     role: "main",
     runtime: "fake",
   });
-  const a = agentOf(desk.db, mainId);
-  const s = currentAssignmentOf(desk.db, mainId);
+  const a = agentOf(agentService.db, mainId);
+  const s = currentAssignmentOf(agentService.db, mainId);
   if (!(a && s)) {
     throw new Error("Test: missing main agent");
   }
-  openEntry(desk.db, { key: "ask-first", words: "First" });
+  openEntry(agentService.db, { key: "ask-first", words: "First" });
   advance(10 * MIN);
-  const { id: card } = await requestDecision("planner", {
+  const { id: card } = await submitOwnerRequest("planner", {
     context: "A made-up nudge.",
     deadline: new Date(clock().getTime() + DAY).toISOString(),
     onSilence: "wait",
@@ -328,19 +335,21 @@ test("desk-rollback-untells-cards: an ask whose turn is rolled back hides none o
   });
   recordDelivered(card, { rules: ["test"], verdict: "deliver" }, clock());
   advance(10 * MIN);
-  const entryA = openEntry(desk.db, { key: "ask-a", words: "Ask A" });
-  const turn = claimAgentTurn(desk.db, {
+  const entryA = openEntry(agentService.db, { key: "ask-a", words: "Ask A" });
+  const turn = claimAgentTurn(agentService.db, {
     agent: a,
     assignmentId: s.id,
     cause: MAIN_ASK,
     threadEntryId: entryA,
   });
-  const promptA = messageOf(desk.db, { words: "Ask A" }, entryA);
+  const promptA = messageOf(agentService.db, { words: "Ask A" }, entryA);
   expect(promptA.told).toEqual([card]);
-  recordTold(desk.db, entryA, promptA.told);
-  expect(rollbackUnstartedTurn(desk.db, turn ?? 0)).toBe(true);
+  recordTold(agentService.db, entryA, promptA.told);
+  expect(rollbackUnstartedTurn(agentService.db, turn ?? 0)).toBe(true);
 
   advance(10 * MIN);
-  const entryB = openEntry(desk.db, { key: "ask-b", words: "Ask B" });
-  expect(messageOf(desk.db, { words: "Ask B" }, entryB).told).toEqual([card]);
+  const entryB = openEntry(agentService.db, { key: "ask-b", words: "Ask B" });
+  expect(messageOf(agentService.db, { words: "Ask B" }, entryB).told).toEqual([
+    card,
+  ]);
 });

@@ -19,7 +19,7 @@ import { MEMORY } from "../store/memory-paths";
 // The complaint record (`memory/complaints.jsonl`): one row per complaint (his words through Ask Life, an ask in the ledger), what
 // the caretaker's later work and the developer's counts start from. It holds no words of his and no card: the ask's id,
 // the kind of card, the stage that made it and that stage's prompt, as his complaint froze them in the ask. Appended only
-// here, by the desk as it receives a complaint (`agent-service/caretaker/complaint-intake.ts`): one process (one desk per Mac), each tick
+// here, by the agent service as it receives a complaint (`agent-service/caretaker/complaint-intake.ts`): one process (one agent service per Mac), each tick
 // one at a time, only for the complaints it is receiving, so its recording and its recovery after a crash are the same
 // pass, before the receipt.
 

@@ -28,7 +28,7 @@ export function claimTurn(
   const id = Number(
     runWrite(
       db,
-      "insert into turn (agent_id, assignment_id, session, cause, started_at, model, move) values (?, ?, ?, ?, ?, ?, ?)",
+      "insert into turn (agent_id, assignment_id, session, cause, started_at, model, move, matter_id) values (?, ?, ?, ?, ?, ?, ?, (select matter_id from assignment where id = ?2))",
       [
         t.agentId,
         t.assignmentId,
@@ -166,13 +166,7 @@ export function recordSpendOnlyTurn(
     usage: Usage;
   }
 ) {
-  const id = Number(
-    runWrite(
-      db,
-      "insert into turn (agent_id, assignment_id, session, cause, started_at, model) values (?, ?, ?, ?, ?, ?)",
-      [t.agentId, t.assignmentId, t.session, t.cause, t.at, t.model]
-    ).lastInsertRowid
-  );
+  const id = claimTurn(db, { ...t, move: null, startedAt: t.at });
   endSpendOnlyTurn(db, id, t.at, t.usage);
   return id;
 }

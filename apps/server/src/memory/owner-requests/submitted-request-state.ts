@@ -94,7 +94,7 @@ const isLookAnswerOf = (
   d.options.some((o) => o.id === d.answer?.options[0] && o.looks);
 
 /** Whether `d` is a payment card he paid: Life saw the payment, or (payments off) he answered with its `looks` option alone. */
-export const isPaidDecisionOf = (d: Omit<SubmittedRequestForOwner, "state">) =>
+export const isPaidRequestOf = (d: Omit<SubmittedRequestForOwner, "state">) =>
   d.doneSeenBy === "payment" &&
   (d.answer ? isLookAnswerOf(d) : d.doneSeen?.state === "seen");
 

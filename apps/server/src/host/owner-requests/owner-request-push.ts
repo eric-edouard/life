@@ -13,7 +13,7 @@ import type { StoredDraft } from "../../memory/asks/draft";
 import { effectOf } from "../../memory/ledger/instructions";
 import { deliveryOf } from "../../memory/owner-requests/owner-request-delivery";
 import type { InboxRequestForOwner } from "../../memory/owner-requests/owner-request-model";
-import { decisionInstructionsOf } from "../../memory/owner-requests/owner-request-problems";
+import { requestInstructionsOf } from "../../memory/owner-requests/owner-request-problems";
 import { DECISIONS } from "../../memory/owner-requests/submitted-request-events";
 import { agentQuestionsNow } from "../../memory/owner-requests/submitted-requests";
 import { readPeople } from "../../memory/people/read-people";
@@ -191,7 +191,7 @@ async function pushNew(
             kind: "decision.new" as const,
             level: pushLevelOf(
               { deadline: c.deadline, notify: chat },
-              decisionInstructionsOf({
+              requestInstructionsOf({
                 draft: c.draft,
                 matter: c.matter?.id,
                 project: projects.get(c.ref),
@@ -285,7 +285,7 @@ export const DECISIONS_TRIGGER = {
 
 /**
  * On a new decision line or his correction (`DECISIONS_TRIGGER`) and every minute: `pushNewRequestsForOwner`, whose inbox is read again only when what it is read from changed (`readRequestsForOwner`),
- * a run's end, a desk start and a new day included. A run holding the memory lock (a night's writes are half done) is not
+ * a run's end, an agent service start and a new day included. A run holding the memory lock (a night's writes are half done) is not
  * read: only a new open decision still pushes, from the decisions' lines; the run's end shows as the next full look.
  */
 export async function pushNewRequestsIfChanged() {

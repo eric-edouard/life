@@ -1,7 +1,7 @@
 import type { Database } from "bun:sqlite";
 import {
+  AGENT_SERVICE_RUN,
   currentAssignmentOf,
-  DESK_RUN,
 } from "../../agent-service-reads/agent-service-read";
 import type { MoveFailure, MoveRow } from "../../agent-service-reads/move-read";
 import { markAssignmentDueNow, runWrite } from "./agent-service-writes";
@@ -88,7 +88,7 @@ export function rollbackRuntimeMove(
   });
   runWrite(
     db,
-    `update session set ended_at = ?, why_ended = case when started_at < ? or exists (select 1 from turn where agent_id = session.agent_id and session = session.ref and (move is null or move <> ?) and ${DESK_RUN}) then 'runtime' else 'rolled back' end where agent_id = ? and ended_at is null`,
+    `update session set ended_at = ?, why_ended = case when started_at < ? or exists (select 1 from turn where agent_id = session.agent_id and session = session.ref and (move is null or move <> ?) and ${AGENT_SERVICE_RUN}) then 'runtime' else 'rolled back' end where agent_id = ? and ended_at is null`,
     [at, m.moved_at, m.ask, m.agent_id]
   );
   runWrite(

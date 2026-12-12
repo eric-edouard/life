@@ -23,7 +23,7 @@ import { nameKey } from "../identity/unit-names";
 import { LEDGER, UNRESOLVED } from "../store/memory-paths";
 import { readPeopleStamp } from "./people-stamp";
 import { meant } from "./read-people";
-import { decisionSubjectOf, voiceDecisionRefOf } from "./voice-guesses";
+import { decisionSubjectOf, voiceConfirmationRefOf } from "./voice-guesses";
 import {
   chatHandles,
   foldsOf,
@@ -415,7 +415,7 @@ test("a lifelog person id is who the id resolves to, else who the name lifelog g
 test("a voice card's subject is its ref up to the first ~, whatever suggestion it carries", () => {
   const no = { names: new Map(), refOf: (r: string) => r, resolve: () => null };
   const item = { id: "g1", voices: [{ jobId: "j1", speakerLabel: "A" }] };
-  const ref = voiceDecisionRefOf(no as never, item as never);
+  const ref = voiceConfirmationRefOf(no as never, item as never);
   expect(decisionSubjectOf(ref)).toBe("voice:g1");
   expect(ref.startsWith(`${decisionSubjectOf(ref)}~`)).toBe(true);
   expect(decisionSubjectOf("dec_1")).toBe("dec_1");

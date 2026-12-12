@@ -1,16 +1,20 @@
 import type { Database } from "bun:sqlite";
 import { existsSync } from "node:fs";
 import { eventRefOf } from "../../agent-service-reads/agent-service-read";
-import { SCHEMA } from "../../agent-service-reads/agent-service-schema";
 import {
+  SCHEMA_BEFORE_TURN_INDEX,
+  SPENDING_MATTER_AT_UPGRADE_PREFIX,
+  TURN_MATTER_INDEX,
+} from "../../agent-service-reads/agent-service-schema";
+import {
+  isBeforeAgentServiceAnchors,
   isBeforeAskTold,
-  isBeforeDeskAnchors,
   storeVersionOf,
 } from "../../agent-service-reads/agent-service-shape";
 import { clock } from "../../core/clock";
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
-import { DESK_STORE, LIFE_STATE_DIR } from "../../core/paths";
+import { AGENT_SERVICE_STORE, LIFE_STATE_DIR } from "../../core/paths";
 import { isAppState } from "../../core/platform";
 import { backUpDb, openWritable } from "../../core/sqlite";
 import { projectMatterLog } from "../../memory/matters/matter-events";
@@ -20,11 +24,11 @@ import {
   writing,
 } from "./agent-service-writes";
 
-// The desk's store steps (.claude/rules/memory.md, "A rename or a new field backfills"): only the desk helper runs them,
+// The agent service's store steps (.claude/rules/memory.md, "A rename or a new field backfills"): only the agent service helper runs them,
 // at its start, in order; `openAgentServiceStore` never migrates. Step n is `STORE_STEPS[n - 1]`; a store at version n
 // (`pragma user_version`) has run steps 1..n. Every change to `SCHEMA` is one step appended here, `STORE_VERSION` raised
 // with it, the same change made by both; steps are kept forever, so a restored older copy runs the ones it misses.
-// Written baseline: version 0 is the store's shape before the 9 Dec 2026 steps (`isBeforeDeskAnchors`'); an unstamped
+// Written baseline: version 0 is the store's shape before the 9 Dec 2026 steps (`isBeforeAgentServiceAnchors`'); an unstamped
 // store runs only the steps its `isBefore` probes say it needs, then is stamped. A copy older than version 0 (its columns
 // match no version) is refused by `openAgentServiceStore` and the readers (`NOT_MIGRATED`), never misread.
 
@@ -128,7 +132,7 @@ function closeUnmapped(db: Database) {
  * goes. The retired `personal` role becomes none; `agent.project`, its index, the empty `project_handoff` table, the
  * unread `answerer_event` table and the unused `assignment.plan_done`, `plan_total` and `plan_now` go. A thread entry gains `told`. The turn-input rows of settled events go.
  */
-export const deskAnchorsStep = (matterLog?: string): StoreStep => ({
+export const agentServiceAnchorsStep = (matterLog?: string): StoreStep => ({
   change: (db) => {
     bindMappedAnchors(db, matterLog);
     closeUnmapped(db);
@@ -171,7 +175,7 @@ export const deskAnchorsStep = (matterLog?: string): StoreStep => ({
     );
   },
   id: "2026-12-09-desk-anchors",
-  isBefore: isBeforeDeskAnchors,
+  isBefore: isBeforeAgentServiceAnchors,
 });
 
 /**
@@ -185,7 +189,7 @@ export const askToldStep: StoreStep = {
   isBefore: isBeforeAskTold,
 };
 
-/** Step 3's indexes, each made once (`if not exists`): the tick's and the ask's reads (`desk-query-plans.test.ts`). */
+/** Step 3's indexes, each made once (`if not exists`): the tick's and the ask's reads (`agent-service-query-plans.test.ts`). */
 const STORE_INDEXES = [
   "event_by_assignment_name on event (assignment_id, name)",
   "turn_by_session_ended on turn (session, ended_at)",
@@ -221,7 +225,7 @@ export const storeIndexesStep: StoreStep = {
 
 /** Every table and index `SCHEMA` names. */
 const SCHEMA_NAMES = [
-  ...SCHEMA.matchAll(
+  ...SCHEMA_BEFORE_TURN_INDEX.matchAll(
     /create (?:unique )?(?:table|index) if not exists (?<name>\w+)/gu
   ),
 ].map((m) => m.groups?.name ?? "");
@@ -232,7 +236,7 @@ const SCHEMA_NAMES = [
  */
 export const schemaCompleteStep: StoreStep = {
   change: (db: Database): void => {
-    db.run(SCHEMA);
+    db.run(SCHEMA_BEFORE_TURN_INDEX);
   },
   id: "2026-12-11-schema-complete",
   isBefore: (db: Database): boolean =>
@@ -243,12 +247,42 @@ export const schemaCompleteStep: StoreStep = {
     ),
 };
 
+/** Old assignments may have changed matters. Preserve their cap at upgrade without attributing any old turn or approval. */
+const isBeforeTurnMatter = (db: Database): boolean =>
+  db
+    .query("select 1 from pragma_table_info('turn') where name = 'matter_id'")
+    .get() === null;
+
+export const turnMatterStep: StoreStep = {
+  change(db: Database): void {
+    if (isBeforeTurnMatter(db)) {
+      db.run("alter table turn add column matter_id text");
+      db.run(
+        `insert into cursor (name, value)
+        select ? || id, matter_id from assignment where matter_id is not null
+        and exists (select 1 from turn where assignment_id = assignment.id)`,
+        [SPENDING_MATTER_AT_UPGRADE_PREFIX]
+      );
+    }
+    db.run(TURN_MATTER_INDEX);
+  },
+  id: "2026-12-12-turn-matter",
+  isBefore: (db: Database): boolean =>
+    isBeforeTurnMatter(db) ||
+    db
+      .query(
+        "select 1 from sqlite_master where type = 'index' and name = 'turn_by_matter'"
+      )
+      .get() === null,
+};
+
 /** Every store step, in order: step n is the n-th. Append only, never delete; its length is `STORE_VERSION`. */
 export const STORE_STEPS: readonly StoreStep[] = [
-  deskAnchorsStep(),
+  agentServiceAnchorsStep(),
   askToldStep,
   storeIndexesStep,
   schemaCompleteStep,
+  turnMatterStep,
 ];
 
 /**
@@ -258,7 +292,7 @@ export const STORE_STEPS: readonly StoreStep[] = [
  * naming its id, before any later step runs.
  */
 export function runStoreSteps(
-  path = DESK_STORE,
+  path = AGENT_SERVICE_STORE,
   state = LIFE_STATE_DIR,
   steps = STORE_STEPS
 ) {

@@ -5,9 +5,9 @@ import type { PiProvider } from "../runtimes/pi/pi-extension";
 // is kept (`asked`, with its key) and answered by the test's `reply`, as one streamed assistant message: its words, its
 // shell calls, or nothing until the request is aborted (`hang`), each billed $0.001 as OpenRouter bills; a text reply may
 // claim a context of `tokens`. `providerOf` is Life's pi provider pointed at it, under a path naming openrouter.ai: pi
-// reads a billed cost only from such a base URL. Its `/door` answers a door's `read_agent_turn_context` with `RECORD`.
+// reads a billed cost only from such a base URL. Its `/door` answers an agent tool server's `read_agent_turn_context` with `RECORD`.
 
-/** What the made-up door's `read_agent_turn_context` answers. */
+/** What the made-up agent tool server's `read_agent_turn_context` answers. */
 export const RECORD = "Your notes:\nMade-up notes on the made-up matter.";
 
 /** One request the provider got: its `Authorization` and its body. */
@@ -68,7 +68,7 @@ const streamOf = (reply: Exclude<Reply, "hang">) => {
 };
 
 /** The made-up door: `read_agent_turn_context` only (pi's own MCP client gets nothing it can connect to). */
-const doorAnswerOf = (rpc: {
+const agentToolAnswerOf = (rpc: {
   id: number;
   method: string;
   params?: { name?: string };
@@ -87,7 +87,7 @@ export function fakePiProvider(reply: (n: number, a: Asked) => Reply) {
     async fetch(req) {
       const path = new URL(req.url).pathname;
       if (path === "/door" && req.method === "POST") {
-        return doorAnswerOf(await req.json());
+        return agentToolAnswerOf(await req.json());
       }
       if (!path.startsWith(BASE_PATH)) {
         return new Response("not found", { status: 404 });

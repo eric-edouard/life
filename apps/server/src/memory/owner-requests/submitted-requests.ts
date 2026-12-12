@@ -35,7 +35,7 @@ import {
 // The decisions: a question an agent puts to him, as one card: a title and a question of one line each, the exact
 // draft he approves when there is one, 2 or 3 options (the recommended one first; older lines hold up to 4), its
 // context folded, a deadline. Append-only, one synchronous line each, outside the lock like a correction: `asked`
-// (`requestDecision`), his `answered` (`answerSubmittedRequest`, answer-submitted-request.ts: the first wins; his own words alone are his "something else"), the asker's
+// (`submitOwnerRequest`), his `answered` (`answerSubmittedRequest`, answer-submitted-request.ts: the first wins; his own words alone are his "something else"), the asker's
 // `withdrawn` (or Life's: he answered in a draft's chat himself, `withdrawDraftsAnsweredInChat`; a redraft took its
 // place), and the outcome of an answer's act: `sent` or `send-failed` (a draft's outgoing option alone, `draft-send.ts`),
 // `ended` (`ends`, `endByHisWord`), `added` (`adds`) and `ran` (`runs`), each written once. A

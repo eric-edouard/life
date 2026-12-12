@@ -2,7 +2,7 @@ import { afterAll, afterEach, beforeEach, expect, spyOn, test } from "bun:test";
 import { rmSync } from "node:fs";
 import { DAY } from "../../core/clock";
 import { setSettings } from "../../core/settings";
-import { requestDecision } from "../../memory/owner-requests/submit-owner-request";
+import { submitOwnerRequest } from "../../memory/owner-requests/submit-owner-request";
 import { DECISIONS } from "../../memory/owner-requests/submitted-request-events";
 import { agentQuestionsNow } from "../../memory/owner-requests/submitted-requests";
 import { CORRECTIONS } from "../../memory/store/memory-paths";
@@ -54,7 +54,7 @@ const call = (ref: string, options: string[], answerKey: string) =>
 
 /** A card whose one option does something beyond his answer (`adds`, `runs`): the proof holds its outcome line. */
 const doing = (flag: "adds" | "runs", need: object) =>
-  requestDecision("planner", {
+  submitOwnerRequest("planner", {
     context: "A made-up reason to ask.",
     deadline: new Date(Date.now() + 2 * DAY).toISOString(),
     needs: [need as never],
@@ -117,7 +117,7 @@ test("his `runs` pick starts the run once: the proof holds the ran line", async 
 });
 
 test("his mark on an answered card is one rated line", async () => {
-  const { id } = await requestDecision("planner", {
+  const { id } = await submitOwnerRequest("planner", {
     context: "A made-up reason to ask.",
     deadline: new Date(Date.now() + 2 * DAY).toISOString(),
     onSilence: null,

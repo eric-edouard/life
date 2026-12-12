@@ -11,7 +11,7 @@ import { extract } from "@life/server/src/memory/observations/extract";
 import { answerSubmittedRequest } from "@life/server/src/memory/owner-requests/answer-submitted-request";
 import { resolveDraft } from "@life/server/src/memory/owner-requests/draft-ask";
 import { sendDraft } from "@life/server/src/memory/owner-requests/draft-send";
-import { requestDecision } from "@life/server/src/memory/owner-requests/submit-owner-request";
+import { submitOwnerRequest } from "@life/server/src/memory/owner-requests/submit-owner-request";
 import { agentQuestionsNow } from "@life/server/src/memory/owner-requests/submitted-requests";
 import { pages } from "@life/server/src/memory/pages/pages";
 import { pagePath } from "@life/server/src/memory/store/memory-paths";
@@ -202,8 +202,8 @@ const capture = async (): Promise<{
 };
 const askCard = (
   net: ReturnType<typeof source>
-): ReturnType<typeof requestDecision> =>
-  requestDecision(
+): ReturnType<typeof submitOwnerRequest> =>
+  submitOwnerRequest(
     "planner",
     {
       title: "Arrange repair",

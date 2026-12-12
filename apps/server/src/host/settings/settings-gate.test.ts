@@ -6,9 +6,9 @@ import { rowsOf } from "../../core/jsonl";
 import { PREFERENCE_DEFAULTS } from "../../core/preferences";
 import type { Settings } from "../../core/settings";
 import {
+  isAgentServiceOn,
   isBackupOn,
   isConnectorOn,
-  isDeskOn,
   readPreferences,
   readSettings,
   SETTINGS,
@@ -125,12 +125,12 @@ test("a `confirm` setting needs his yes; a `leaves` one is typed only, and needs
   ).rejects.toThrow('"Are you sure?"');
 });
 
-test("a switch keeps its part: the desk off and on again, the connector off keeps its address, an add-on's part goes with it", async (): Promise<void> => {
+test("a switch keeps its part: the agent service off and on again, the connector off keeps its address, an add-on's part goes with it", async (): Promise<void> => {
   await set("desk", true);
   expect(readSettings().desk).toStrictEqual({ runtimes: {} });
   await set("desk.defaultRuntime", "codex");
   await set("desk.defaultRuntime", null);
-  // The desk stays on with nothing else set.
+  // The agent service stays on with nothing else set.
   expect(readSettings().desk).toStrictEqual({ runtimes: {} });
   await set("desk", false);
   expect(readSettings().desk).toMatchObject({ off: true });
@@ -267,12 +267,12 @@ test("destructiveSettingChangesConfirm: service-disable settings including conne
       `${key} already off`
     ).toBe(def.rules.includes("confirm"));
   }
-  const desk = settingDefinitionOf("desk");
-  if (!desk) {
+  const agentService = settingDefinitionOf("desk");
+  if (!agentService) {
     throw new Error("Missing desk setting");
   }
-  expect(changeRulesOf(desk, false, true).has("confirm")).toBe(false);
-  expect(changeRulesOf(desk, true, null).has("confirm")).toBe(true);
+  expect(changeRulesOf(agentService, false, true).has("confirm")).toBe(false);
+  expect(changeRulesOf(agentService, true, null).has("confirm")).toBe(true);
   const speakers = settingDefinitionOf("voice.speakers");
   if (!speakers) {
     throw new Error("Missing speakers setting");
@@ -621,7 +621,7 @@ test("settings-unreachable-voice-is-unavailable-not-changed", async (): Promise<
 });
 
 test("settings-switches-preserve-config: pause/resume retains every configured service field and legacy input", async (): Promise<void> => {
-  const { desk } = SettingsSchema.parse({
+  const { desk: agentService } = SettingsSchema.parse({
     desk: {
       agentPostRepos: ["sample/repo"],
       agentsRepo: "/tmp/agents",
@@ -642,7 +642,7 @@ test("settings-switches-preserve-config: pause/resume retains every configured s
   setSettings({
     backup: { password: "printf test", repository: "/tmp/restic" },
     connector: { origin: "https://kept.example.test" },
-    desk,
+    desk: agentService,
   });
   const configured = readSettings();
   async function cycle(key: "desk" | "backup" | "connector") {
@@ -650,9 +650,9 @@ test("settings-switches-preserve-config: pause/resume retains every configured s
     const paused = readSettings();
     expect(paused[key]).toStrictEqual({ ...configured[key], off: true });
     expect(
-      { backup: isBackupOn, connector: isConnectorOn, desk: isDeskOn }[key](
-        paused
-      )
+      { backup: isBackupOn, connector: isConnectorOn, desk: isAgentServiceOn }[
+        key
+      ](paused)
     ).toBe(false);
     expect(
       (await readSettingsView({ key }, async () => new Map())).settings[0]

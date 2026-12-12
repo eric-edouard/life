@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { LIFE_CODE_DIR } from "../../core/paths";
 import { rpc, token } from "../../test-data/connector/mcp-test-harness";
 import { insertAgent } from "../assignments/assignment-writes";
-import { doorRpcOf, setup } from "../test-support/test-desk";
+import { agentToolRpcOf, setup } from "../test-support/test-agent-service";
 
 const plan: string = await Bun.file(
   join(LIFE_CODE_DIR, "plan/2026-12-12-life-naming.md")
@@ -38,8 +38,8 @@ describe("retired tool dispatch", (): void => {
 
   for (const role of ["main", "caretaker", undefined] as const) {
     it(`refuses retired names on both ${role ?? "worker"} endpoints`, async (): Promise<void> => {
-      const { desk } = setup();
-      const { id } = insertAgent(desk.db, {
+      const { agentService } = setup();
+      const { id } = insertAgent(agentService.db, {
         brief: "Synthetic role",
         role,
         runtime: "fake",
@@ -52,17 +52,22 @@ describe("retired tool dispatch", (): void => {
         await Promise.all(
           retired.flatMap((name: string) =>
             (["mcp", "reads"] as const).map(async (path): Promise<void> => {
-              const reply: string = await doorRpcOf(desk, path, id, {
-                method: "tools/call",
-                params: { arguments: {}, name },
-              });
+              const reply: string = await agentToolRpcOf(
+                agentService,
+                path,
+                id,
+                {
+                  method: "tools/call",
+                  params: { arguments: {}, name },
+                }
+              );
               expect(reply).toContain(`Tool ${name} not found`);
             })
           )
         );
       } finally {
         frozen.mockRestore();
-        desk.db.close();
+        agentService.db.close();
       }
     });
   }

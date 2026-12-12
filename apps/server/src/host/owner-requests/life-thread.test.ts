@@ -8,13 +8,13 @@ import { estimateOf } from "../../agent-service-reads/agent-service-turn-reads";
 import { parseChatFileToken } from "../../core/chat-file-token";
 import { clock, DAY, SECOND } from "../../core/clock";
 import { appendJsonl } from "../../core/jsonl";
-import { DESK_STORE } from "../../core/paths";
+import { AGENT_SERVICE_STORE } from "../../core/paths";
 import { setSettings } from "../../core/settings";
 import { StoredDraft } from "../../memory/asks/draft";
 import { answerSubmittedRequest } from "../../memory/owner-requests/answer-submitted-request";
 import { rateSubmittedRequest } from "../../memory/owner-requests/owner-request-after-answer";
 import { recordDelivered } from "../../memory/owner-requests/owner-request-delivery";
-import { requestDecision } from "../../memory/owner-requests/submit-owner-request";
+import { submitOwnerRequest } from "../../memory/owner-requests/submit-owner-request";
 import { DECISIONS } from "../../memory/owner-requests/submitted-request-events";
 import { agentQuestionCheckOf } from "../../memory/owner-requests/submitted-request-summary";
 import { agentQuestionsNow } from "../../memory/owner-requests/submitted-requests";
@@ -37,9 +37,9 @@ let db: Database;
 beforeEach(async () => {
   rmSync(DECISIONS, { force: true });
   setSettings({ desk: { defaultRuntime: "claude", runtimes: { claude: {} } } });
-  rmSync(dirname(DESK_STORE), { force: true, recursive: true });
-  mkdirSync(dirname(DESK_STORE), { recursive: true });
-  db = new Database(DESK_STORE, { create: true, strict: true });
+  rmSync(dirname(AGENT_SERVICE_STORE), { force: true, recursive: true });
+  mkdirSync(dirname(AGENT_SERVICE_STORE), { recursive: true });
+  db = new Database(AGENT_SERVICE_STORE, { create: true, strict: true });
   db.run(SCHEMA);
   db.run(
     "insert into assignment (id, agent_id, opened_at, opened_by, notes_path, wait_until) values ('asg_a', 'agt_a', '', 'owner', '', ''), ('asg_b', 'agt_b', '', 'owner', '', ''), ('asg_p', 'agt_p', '', 'owner', '', '')"
@@ -64,7 +64,7 @@ afterEach(() => {
     s.mockRestore();
   }
   setSettings({ desk: null });
-  rmSync(dirname(DESK_STORE), { force: true, recursive: true });
+  rmSync(dirname(AGENT_SERVICE_STORE), { force: true, recursive: true });
   rmSync(DECISIONS, { force: true });
 });
 
@@ -375,7 +375,7 @@ test("a project's handed work runs until its assignment closes, and shows its ag
   expect((await handed())?.running).toBe(false);
 });
 
-test("an entry his deletion names is hidden at read, before the desk blanks it", async () => {
+test("an entry his deletion names is hidden at read, before the agent service blanks it", async () => {
   entry("Where is the spare key?", []);
   appendJsonl(CORRECTIONS, Correction, [
     {
@@ -400,7 +400,7 @@ test("an entry his deletion names is hidden at read, before the desk blanks it",
 
 test("How am I doing? shows on the first card he answered in the app that day, with his mark", async () => {
   const now = new Date(Date.now() - 3_600_000);
-  const { id } = await requestDecision(
+  const { id } = await submitOwnerRequest(
     "desk",
     {
       agent: "agt_0123456789ab",
@@ -444,7 +444,7 @@ test("How am I doing? shows on the first card he answered in the app that day, w
 
 test("a closed card on the page: a second poll with nothing changed reads no people (#2569)", async () => {
   const now = new Date(Date.now() - 3_600_000);
-  const { id } = await requestDecision(
+  const { id } = await submitOwnerRequest(
     "desk",
     {
       agent: "agt_0123456789ab",
@@ -477,7 +477,7 @@ test("a closed card on the page: a second poll with nothing changed reads no peo
 
 test("an old open card shows only on the first page; after it closes it belongs to its dated page", async () => {
   const asked = new Date(Date.now() - 10 * 86_400_000);
-  const { id } = await requestDecision(
+  const { id } = await submitOwnerRequest(
     "desk",
     {
       context: "A made-up reason to ask.",
@@ -601,7 +601,7 @@ test("a card carries its matters' icons for the row's face; a matter with none s
 test("other-message-files-open: read_life_conversation mints recent and quoted chat-file tokens after version checks, for open and closed cards", async () => {
   const now = new Date(clock().getTime() - SECOND);
   const file = { kind: "photo", name: "picture.jpg" };
-  const { id } = await requestDecision(
+  const { id } = await submitOwnerRequest(
     "desk",
     {
       context: "A made-up reply with a photo.",

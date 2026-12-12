@@ -17,29 +17,29 @@ import { agentQuestionsNow } from "../../memory/owner-requests/submitted-request
 import { MATTER_LOG } from "../../memory/store/memory-paths";
 import { register } from "../assignments/assignment-writes";
 import {
-  askDecision,
-  withdrawOrphanedDecisions,
+  submitAgentRequest,
+  withdrawOrphanedRequests,
 } from "../owner-requests/owner-request-asks";
 import { SessionLive } from "../runtimes/contract";
 import type { AgentService } from "../store/agent-service-writes";
 import { closeOpenAssignment, queue } from "../store/agent-service-writes";
 import {
   ahead,
-  decisionFields,
+  ownerRequestFields,
   setup,
   withMatters,
-} from "../test-support/test-desk";
+} from "../test-support/test-agent-service";
 import {
   endTurnsCutByRestart,
   fenceOpenTurn,
-  reconcileDesk,
+  reconcileAgentService,
 } from "./recover-agent-turns";
 import type { Launched, WakeTurn } from "./run-agent-turn";
 import { claimAgentTurn, runAgentTurn } from "./run-agent-turn";
 import { markTurnBegun } from "./settle-agent-turn";
 
 // The turn spine across its zones: one claim core by mode (`TurnContext`), the events a turn is handed written in its
-// claim, the helper's one reconciliation at its start (`reconcileDesk`), and where a runtime may be prompted. Made-up
+// claim, the helper's one reconciliation at its start (`reconcileAgentService`), and where a runtime may be prompted. Made-up
 // agents, cards and matters.
 
 /** A clock wake handed no events, always claimable. */
@@ -74,14 +74,14 @@ const promptCallsOf = (file: string, text: string): string[] => {
   });
 };
 
-/** A made-up agent on the test desk, with its one assignment. */
+/** A made-up agent on the test agent service, with its one assignment. */
 const anAgent = (
-  desk: AgentService,
+  agentService: AgentService,
   brief: string
 ): { a: AgentRow; id: string; s: AssignmentRow } => {
-  const id = register(desk, { brief, runtime: "fake" });
-  const a = agentOf(desk.db, id);
-  const s = currentAssignmentOf(desk.db, id);
+  const id = register(agentService, { brief, runtime: "fake" });
+  const a = agentOf(agentService.db, id);
+  const s = currentAssignmentOf(agentService.db, id);
   if (!(a && s)) {
     throw new Error("Test: missing agent");
   }
@@ -90,12 +90,12 @@ const anAgent = (
 
 /** A wake turn of `a` whose dispatch launches `launched` only once `gate` opens. */
 const gatedTurn = (
-  desk: AgentService,
+  agentService: AgentService,
   { a, s }: { a: AgentRow; s: AssignmentRow },
   gate: Promise<void>,
   launched: Launched
 ): ReturnType<typeof runAgentTurn> =>
-  runAgentTurn(desk, {
+  runAgentTurn(agentService, {
     agent: a,
     assignmentId: s.id,
     cause: "deadline",
@@ -114,12 +114,12 @@ const aHangingRun = (): Launched["run"] => ({
 
 /** A made-up card of assignment `s`, asked and pending; its id. */
 const aPendingCard = async (
-  desk: AgentService,
+  agentService: AgentService,
   s: AssignmentRow
 ): Promise<string> => {
   const { id } = await withMatters([], () =>
-    askDecision(desk, s, {
-      ...decisionFields("yes"),
+    submitAgentRequest(agentService, s, {
+      ...ownerRequestFields("yes"),
       context: "A made-up card.",
       deadline: ahead(DAY),
       options: [
@@ -134,8 +134,8 @@ const aPendingCard = async (
 };
 
 /** How many event rows were handed to any turn (`turn_input`). */
-const handedCountOf = (desk: AgentService): number =>
-  desk.db
+const handedCountOf = (agentService: AgentService): number =>
+  agentService.db
     .query<{ n: number }, []>(
       "select count(*) as n from turn_input where source = 'event'"
     )
@@ -186,9 +186,9 @@ describe("turn modes", () => {
 
 describe("rollback", () => {
   it("runAgentTurn rolls back unstarted claim on SessionLive and settles uncertain dispatch as failed", async () => {
-    const { desk } = setup();
-    const { a, s } = anAgent(desk, "Test");
-    const refused = await runAgentTurn(desk, {
+    const { agentService } = setup();
+    const { a, s } = anAgent(agentService, "Test");
+    const refused = await runAgentTurn(agentService, {
       agent: a,
       assignmentId: s.id,
       cause: "deadline",
@@ -196,8 +196,8 @@ describe("rollback", () => {
       dispatch: () => Promise.reject(new SessionLive("busy")),
     });
     expect(refused).toMatchObject({ kind: "refused", reason: "session_live" });
-    expect(lastTurns(desk.db, s.id)).toHaveLength(0);
-    const failed = await runAgentTurn(desk, {
+    expect(lastTurns(agentService.db, s.id)).toHaveLength(0);
+    const failed = await runAgentTurn(agentService, {
       agent: a,
       assignmentId: s.id,
       cause: "deadline",
@@ -205,17 +205,17 @@ describe("rollback", () => {
       dispatch: () => Promise.reject(new Error("transport dropped")),
     });
     expect(failed).toMatchObject({ kind: "settled" });
-    expect(lastTurns(desk.db, s.id)[0]?.outcome).toBe("failed");
+    expect(lastTurns(agentService.db, s.id)[0]?.outcome).toBe("failed");
   });
 });
 
 describe("fenced dispatch", () => {
   it("a run fenced during its dispatch is cancelled by its own cancel, and no session is recorded", async () => {
-    const { desk, fake } = setup();
-    const agent = anAgent(desk, "Test");
+    const { agentService, fake } = setup();
+    const agent = anAgent(agentService, "Test");
     const gate = Promise.withResolvers<void>();
     let isCancelled = false;
-    const running = gatedTurn(desk, agent, gate.promise, {
+    const running = gatedTurn(agentService, agent, gate.promise, {
       cancel: () => {
         isCancelled = true;
       },
@@ -223,68 +223,78 @@ describe("fenced dispatch", () => {
       run: aHangingRun(),
       session: { link: "fake://ses_late", ref: "ses_late" },
     });
-    await fenceOpenTurn(desk, agent.id, () => true, "fenced before launch");
+    await fenceOpenTurn(
+      agentService,
+      agent.id,
+      () => true,
+      "fenced before launch"
+    );
     gate.resolve();
     await running;
     expect(isCancelled).toBe(true);
-    expect(agentOf(desk.db, agent.id)?.session).toBeNull();
+    expect(agentOf(agentService.db, agent.id)?.session).toBeNull();
     expect(fake.stopped).toStrictEqual([]);
   });
 });
 
 describe("fenced dispatch without cancel", () => {
   it("a run fenced during its dispatch with no cancel of its own is stopped by its runtime (as `wake-due.ts`)", async () => {
-    const { desk, fake } = setup();
-    const agent = anAgent(desk, "Test 2");
+    const { agentService, fake } = setup();
+    const agent = anAgent(agentService, "Test 2");
     const gate = Promise.withResolvers<void>();
-    const running = gatedTurn(desk, agent, gate.promise, {
+    const running = gatedTurn(agentService, agent, gate.promise, {
       isFresh: true,
       run: aHangingRun(),
       session: { link: "fake://ses_stop_me", ref: "ses_stop_me" },
     });
-    await fenceOpenTurn(desk, agent.id, () => true, "fenced before launch");
+    await fenceOpenTurn(
+      agentService,
+      agent.id,
+      () => true,
+      "fenced before launch"
+    );
     gate.resolve();
     await running;
     expect(fake.stopped).toContain("ses_stop_me");
-    expect(agentOf(desk.db, agent.id)?.session).toBeNull();
+    expect(agentOf(agentService.db, agent.id)?.session).toBeNull();
   });
 });
 
-/** A test desk with one agent and one queued event, and a claim of its turn on that event. */
+/** A test agent service with one agent and one queued event, and a claim of its turn on that event. */
 const aClaimable = (): {
   claim: () => ReturnType<typeof claimAgentTurn>;
-  desk: AgentService;
+  agentService: AgentService;
   s: AssignmentRow;
 } => {
-  const { desk } = setup();
-  const { a, s } = anAgent(desk, "Test");
-  queue(desk.db, "message.received", [
+  const { agentService } = setup();
+  const { a, s } = anAgent(agentService, "Test");
+  queue(agentService.db, "message.received", [
     { assignment: s.id, eventId: "evt_test_1", payload: {} },
   ]);
   const claim = (): ReturnType<typeof claimAgentTurn> =>
-    claimAgentTurn(desk.db, {
+    claimAgentTurn(agentService.db, {
       agent: a,
       assignmentId: s.id,
       cause: "event",
-      selectedEvents: selectQueuedEvents(desk.db, s.id),
+      selectedEvents: selectQueuedEvents(agentService.db, s.id),
     });
-  return { claim, desk, s };
+  return { claim, agentService, s };
 };
 
-/** A test desk whose one assignment ended in a crash before what follows it ran: its pending card and a watched matter. */
+/** A test agent service whose one assignment ended in a crash before what follows it ran: its pending card and a watched matter. */
 const aCrashedEnd = async (): Promise<{
   card: string;
-  desk: AgentService;
+  agentService: AgentService;
   matter: string;
 }> => {
-  const { desk } = setup();
-  const { s } = anAgent(desk, "Test");
-  const card = await aPendingCard(desk, s);
+  const { agentService } = setup();
+  const { s } = anAgent(agentService, "Test");
+  const card = await aPendingCard(agentService, s);
   const matter = aWatchedMatter();
-  desk.db.transaction(() =>
-    closeOpenAssignment(desk.db, s.id, { outcome: "done" })
+  agentService.db.transaction(() =>
+    closeOpenAssignment(agentService.db, s.id, { outcome: "done" })
   )();
-  return { card, desk, matter };
+  return { card, agentService, matter };
 };
 
 const isPendingCard = (card: string): boolean =>
@@ -292,38 +302,38 @@ const isPendingCard = (card: string): boolean =>
 
 describe("claim hands events (desk-claim-hands-events)", () => {
   it("a claim hands its turn the events in the same transaction, before any runtime runs", () => {
-    const { claim, desk } = aClaimable();
+    const { claim, agentService } = aClaimable();
     claim();
-    expect(handedCountOf(desk)).toBe(1);
+    expect(handedCountOf(agentService)).toBe(1);
   });
 
   it("a turn a restart cut before it began counts none as handed; one that began keeps them", () => {
-    const { claim, desk, s } = aClaimable();
+    const { claim, agentService, s } = aClaimable();
     const cut = claim();
-    endTurnsCutByRestart(desk);
-    expect(lastTurns(desk.db, s.id)[0]?.id).toBe(cut ?? -1);
-    expect(handedCountOf(desk)).toBe(0);
-    expect(markTurnBegun(desk.db, claim() ?? -1)).toBe(true);
-    expect(handedCountOf(desk)).toBe(1);
+    endTurnsCutByRestart(agentService);
+    expect(lastTurns(agentService.db, s.id)[0]?.id).toBe(cut ?? -1);
+    expect(handedCountOf(agentService)).toBe(0);
+    expect(markTurnBegun(agentService.db, claim() ?? -1)).toBe(true);
+    expect(handedCountOf(agentService)).toBe(1);
   });
 });
 
 describe("reconciliation (desk-reconcile-once)", () => {
   it("what a crash left after an assignment ended is done at the helper's start: its card withdrawn; no watch swept, the observer's on an unworked matter kept", async () => {
-    const { card, desk } = await aCrashedEnd();
+    const { card, agentService } = await aCrashedEnd();
     const unworked = aWatchedMatter("model");
     expect(isPendingCard(card)).toBe(true);
-    await reconcileDesk(desk);
+    await reconcileAgentService(agentService);
     expect(isPendingCard(card)).toBe(false);
     expect(readMatterById(unworked)?.watch).toBeTruthy();
   });
 
   it("a second reconciliation writes nothing", async () => {
-    const { desk } = await aCrashedEnd();
-    await reconcileDesk(desk);
+    const { agentService } = await aCrashedEnd();
+    await reconcileAgentService(agentService);
     const log = await Bun.file(MATTER_LOG).text();
-    await reconcileDesk(desk);
-    expect(await withdrawOrphanedDecisions(desk.db)).toStrictEqual([]);
+    await reconcileAgentService(agentService);
+    expect(await withdrawOrphanedRequests(agentService.db)).toStrictEqual([]);
     expect(await Bun.file(MATTER_LOG).text()).toBe(log);
   });
 });

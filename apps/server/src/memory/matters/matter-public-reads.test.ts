@@ -4,7 +4,7 @@ import { Glob } from "bun";
 
 // Matters' public reads: outside `memory/matters/` (and test support), production code reads matters through their
 // domain reads, never the index, its schema or the fold: only the index's path (`MATTER_INDEX`, the derived stores' list).
-// The desk's store step reads `projectMatterLog`: migration code.
+// The agent service's store step reads `projectMatterLog`: migration code.
 const SERVER = join(import.meta.dir, "../..");
 const IMPORT =
   /import\s*(?:type\s*)?\{(?<names>[^}]*)\}\s*from\s*"(?<from>[^"]+)"/gu;

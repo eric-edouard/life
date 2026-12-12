@@ -1,7 +1,7 @@
 {
-  "codeSha256": "b48cb6ca9e46d90c25a47f520e734c82876c0e6e7a59abc9d77f12317d42b206",
+  "codeSha256": "905ebe4586cd1062c467c209140b780dc9d90e62bff490fd8632dfbc82c45639",
   "engine": "codex",
-  "file": "desk-brief.v4.md",
+  "file": "desk-brief.v5.md",
   "mode": "live",
   "model": "gpt-6.3-astra",
   "outcomes": [
@@ -10,18 +10,18 @@
       "inputSha256": "a4ea87d21798a0a65626e92ab18a55972ae7a2abde13c7bf8da06632f2c049af",
       "outputSha256": "7e0c9728a8e9d0ef487f64627b99000a046827e4d8c519c80e725397549145c6",
       "passed": true,
-      "systemSha256": "be1b9d83a91b95daa0f06da7f08b0ad87d967c9e682b021bc6f6a17df5529885"
+      "systemSha256": "ea5a13f1f1126c792e0b06327461b5092348910417c4de502ff46eada90efc23"
     },
     {
       "id": "desk-brief-standing-contract-kept",
       "inputSha256": "fafb1a7459ea82765fb62d5c2431e365858824fee47429444ff2fb64b3325788",
       "outputSha256": "629bf5d46ca98a51075d201b99b4f0796a72cb08a856883b1647ebc619948a32",
       "passed": true,
-      "systemSha256": "be1b9d83a91b95daa0f06da7f08b0ad87d967c9e682b021bc6f6a17df5529885"
+      "systemSha256": "ea5a13f1f1126c792e0b06327461b5092348910417c4de502ff46eada90efc23"
     }
   ],
   "outputs": "prompts/rechecks/desk-brief.calls.json",
-  "outputsSha256": "14499448d05f0c9d5070d9aa125143cc46024f2be16fdc6b08d66bc745fab2d7",
-  "promptSha256": "9ddb18cfce3e53de3d5ec17f70554210e1796a5a1f05bb56ca0001ea1bf6ea2f",
+  "outputsSha256": "7551e045ec66956a8a6a083015b280005c2bfcf737a2e54393c215ef25f3903e",
+  "promptSha256": "9f8ef666971558fefdbf43bf177dbc66db5d9b747533ac14f0087531722aa5a1",
   "realCalls": 2
 }

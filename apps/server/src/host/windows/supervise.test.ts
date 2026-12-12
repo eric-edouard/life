@@ -92,7 +92,7 @@ test("the set follows the answer: a command no longer named is stopped, a new on
   const { machine, started, stopped } = fakeMachine(answer);
   const supervisor = supervisorOf(machine);
   await supervisor.reconcile();
-  // The desk turned on and voice's server added: the answer is read again every minute.
+  // The agent service turned on and voice's server added: the answer is read again every minute.
   answer.supervised = [
     ["archive"],
     ["watch"],
@@ -109,7 +109,7 @@ test("the set follows the answer: a command no longer named is stopped, a new on
   expect(stopped).toEqual([]);
   answer.supervised = [["archive"]];
   await supervisor.reconcile();
-  // The watcher, the desk and voice's server stop; the archive keeps the child it had.
+  // The watcher, the agent service and voice's server stop; the archive keeps the child it had.
   expect(stopped).toEqual([2, 3, 4]);
   expect(started.length).toBe(4);
 });

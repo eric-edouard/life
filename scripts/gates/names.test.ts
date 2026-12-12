@@ -33,7 +33,7 @@ const SOURCE_OWNERS = ["sources/", "memory/units/sources.ts"];
 // - `decisionName:` a decision still called a check in `host/` (LIFE-255); `swift:` the phone's old Ask types.
 // File/rule/name counts are exact: lower or remove a cap when its violation disappears, never raise one.
 const CAPS: Record<string, Record<string, number>> = {
-  "apps/claude-plugin/hooks/door.ts": {
+  "apps/claude-plugin/hooks/session-tools.ts": {
     "async:guardRefusalOf": 1,
   },
   "apps/server/src/core/hash.ts": {
@@ -45,9 +45,6 @@ const CAPS: Record<string, Record<string, number>> = {
   "apps/server/src/agent-service/assignments/role-agents.ts": {
     "async:roleStartBlockOf": 1,
     "async:workerStartBlockOf": 1,
-  },
-  "apps/server/src/agent-service/owner-requests/owner-request-home.ts": {
-    "async:decisionHomeOf": 1,
   },
   "apps/server/src/agent-service/main-session/main-session-lines.ts": {
     "async:checkedTextOf": 1,
@@ -95,10 +92,6 @@ const CAPS: Record<string, Record<string, number>> = {
   },
   "apps/server/src/memory/owner-requests/answer-owner-request.ts": {
     "async:liftLaterOf": 1,
-  },
-  // Kept until B-CARDS renames its caller in `memory/owner-requests/submitted-requests.ts` (#3005).
-  "apps/server/src/memory/reads/find-refs.ts": {
-    "async:decisionRefsProblemOf": 1,
   },
   "apps/server/src/todo-list/backend.ts": {
     "async:sectionsOf": 1,

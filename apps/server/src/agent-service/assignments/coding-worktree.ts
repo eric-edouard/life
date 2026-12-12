@@ -3,7 +3,11 @@ import { basename, dirname, join } from "node:path";
 import type { AgentRow } from "../../agent-service-reads/agent-service-read";
 import { git, gitOut } from "../../core/git";
 import { pathInside } from "../../core/path-inside";
-import { DESK_WORKTREES, LIFE_STATE_DIR, real } from "../../core/paths";
+import {
+  AGENT_SERVICE_WORKTREES,
+  LIFE_STATE_DIR,
+  real,
+} from "../../core/paths";
 import { expand, settings } from "../../core/settings";
 import type { Truth } from "../../memory/identity/read-truth";
 import { loadTruth } from "../../memory/identity/read-truth";
@@ -122,7 +126,7 @@ export async function readMatterCodingRepo(
  */
 export function codingFolderOf(
   a: Pick<AgentRow, "folder" | "id" | "role">,
-  root = DESK_WORKTREES,
+  root = AGENT_SERVICE_WORKTREES,
   work?: { matterId?: string | null; repoPath?: string }
 ) {
   const isMatterCoding = Boolean(work?.repoPath && !a.role);

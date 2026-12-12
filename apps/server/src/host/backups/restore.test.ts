@@ -15,7 +15,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { sha256Of } from "../../core/hash";
 import {
-  DESK_STORE,
+  AGENT_SERVICE_STORE,
   LIFE_STATE_DIR,
   OWNER_DATA_DIR,
   PROJECT_WORK_FOLDERS,
@@ -136,15 +136,15 @@ test("an import that stopped while moving in runs again: its own state files lef
   await expect(restore(dir, other)).rejects.toThrow("holds another file");
 });
 
-/** An export holding one desk assignment's notes, kept in a test agents folder outside Life's state, and their path. */
+/** An export holding one agent service assignment's notes, kept in a test agents folder outside Life's state, and their path. */
 async function exportedWithNotes() {
   const agents = temp("agents");
   const notes = join(agents, "assignments", "asg_000000000001", "NOTES.md");
   mkdirSync(dirname(notes), { recursive: true });
   writeFileSync(notes, "Test notes: waiting on Ana");
-  mkdirSync(dirname(DESK_STORE), { recursive: true });
-  const db = new Database(DESK_STORE, { create: true });
-  // Only the columns the export reads of the desk's store.
+  mkdirSync(dirname(AGENT_SERVICE_STORE), { recursive: true });
+  const db = new Database(AGENT_SERVICE_STORE, { create: true });
+  // Only the columns the export reads of the agent service's store.
   db.run("create table assignment (id text, notes_path text)");
   db.run("insert into assignment values ('asg_000000000001', ?)", [notes]);
   db.close();
@@ -152,12 +152,12 @@ async function exportedWithNotes() {
   try {
     dir = await exported();
   } finally {
-    rmSync(dirname(DESK_STORE), { force: true, recursive: true });
+    rmSync(dirname(AGENT_SERVICE_STORE), { force: true, recursive: true });
   }
   return { agents, dir, notes };
 }
 
-test("a desk assignment's notes kept outside Life's state travel with the export and come back where its store says, the agents folder gone", async () => {
+test("an agent service assignment's notes kept outside Life's state travel with the export and come back where its store says, the agents folder gone", async () => {
   const { agents, dir, notes } = await exportedWithNotes();
   rmSync(agents, { force: true, recursive: true });
   await restore(dir, install());
@@ -538,18 +538,22 @@ test("disposable restore rehearsal: export -> restore to new root -> rehomed not
   writeFileSync(stateNote, "State-internal assignment notes");
   writeFileSync(extNote, "External agentsRepo assignment notes");
 
-  mkdirSync(dirname(DESK_STORE), { recursive: true });
-  const desk = new Database(DESK_STORE, { create: true });
-  desk.run("create table assignment (id text, notes_path text)");
-  desk.run("insert into assignment values ('asg_state_0001', ?)", [stateNote]);
-  desk.run("insert into assignment values ('asg_ext_0001', ?)", [extNote]);
-  desk.close();
+  mkdirSync(dirname(AGENT_SERVICE_STORE), { recursive: true });
+  const agentService = new Database(AGENT_SERVICE_STORE, { create: true });
+  agentService.run("create table assignment (id text, notes_path text)");
+  agentService.run("insert into assignment values ('asg_state_0001', ?)", [
+    stateNote,
+  ]);
+  agentService.run("insert into assignment values ('asg_ext_0001', ?)", [
+    extNote,
+  ]);
+  agentService.close();
 
   let exportDir = "";
   try {
     exportDir = await exportedWithMedia();
   } finally {
-    rmSync(dirname(DESK_STORE), { force: true, recursive: true });
+    rmSync(dirname(AGENT_SERVICE_STORE), { force: true, recursive: true });
     rmSync(oldAgents, { force: true, recursive: true });
   }
 
@@ -586,12 +590,15 @@ test("disposable restore rehearsal: export -> restore to new root -> rehomed not
   );
 
   // Verify desk.sqlite stored paths were rehomed to the new root (no old-root paths remain).
-  const restoredDesk = new Database(join(to.state, "desk", "desk.sqlite"), {
-    readonly: true,
-  });
+  const restoredAgentService = new Database(
+    join(to.state, "desk", "desk.sqlite"),
+    {
+      readonly: true,
+    }
+  );
   try {
     expect(
-      restoredDesk
+      restoredAgentService
         .query<{ id: string; notes_path: string }, []>(
           "select id, notes_path from assignment order by id"
         )
@@ -601,7 +608,7 @@ test("disposable restore rehearsal: export -> restore to new root -> rehomed not
       { id: "asg_state_0001", notes_path: expectedStateNote },
     ]);
   } finally {
-    restoredDesk.close();
+    restoredAgentService.close();
   }
 
   // Re-attach backup key + repo in the restored install and run `bun life backup` cleanly.

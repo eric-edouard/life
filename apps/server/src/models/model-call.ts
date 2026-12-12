@@ -161,7 +161,7 @@ export interface Provider {
   /** The price row (`core/prices.ts`) an estimate of its spend is priced at; absent on a subscription. */
   pricedAs?: string;
   quota?: () => Promise<Quota | undefined>;
-  /** The desk runtime sharing this provider's sign-in. */
+  /** The agent service runtime sharing this provider's sign-in. */
   runtime?: RuntimeName;
 }
 

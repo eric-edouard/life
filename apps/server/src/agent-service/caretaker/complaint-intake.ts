@@ -28,13 +28,13 @@ import {
   saveCursor,
 } from "../store/agent-service-writes";
 
-// The desk's intake of his complaints (his words through Ask Life, asks of the desk in the ledger,
+// The agent service's intake of his complaints (his words through Ask Life, asks of the agent service in the ledger,
 // `host/owner-requests/complaints.ts`), each tick before the hand-out, so a start of its own never takes the caretaker's last place.
 // From its own cursor over the ledger's lines (at most `ROWS_PER_TICK` a tick), each complaint is received once for the
 // caretaker: queued as an event of its assignment, in one transaction with the cursor. That event row is its receipt
 // (`complaintReceiptOf`), looked for across every caretaker it ever had, so a complaint received by one that has since
-// finished is never received twice. A caretaker active takes it on its current assignment; none, the desk registers one
-// (his complaint opened it); a stopped caretaker, a full desk, a runtime that does not answer, or a last caretaker that
+// finished is never received twice. A caretaker active takes it on its current assignment; none, the agent service registers one
+// (his complaint opened it); a stopped caretaker, a full agent service, a runtime that does not answer, or a last caretaker that
 // never started with no complaint since (`roleStartBlockOf`), leaves it, and the complaints after it, for a later tick. No
 // age limit: a complaint waits for the caretaker however long. Its complaint record row is written first
 // (`recordComplaints`, for the pending ones only, which also recovers any a crash left out), so a receipt always has its
@@ -73,8 +73,8 @@ const readNewestComplaint = () => readLedger().findLast(isComplaint)?.at ?? "";
  * Receives his new complaints for the caretaker: each once, in ledger order; what it could not, left for a later tick.
  * A complaint record that cannot be written holds them all (their receipts and the cursor), logged, and the tick goes on.
  */
-export async function receiveComplaints(desk: AgentService) {
-  const { db } = desk;
+export async function receiveComplaints(agentService: AgentService) {
+  const { db } = agentService;
   const from = Number(readCursor(db, COMPLAINTS_CURSOR) ?? 0);
   // Its page's lines only (`readLines`): a tick parses no more of the ledger than it reads.
   const rows = Array.from(
@@ -95,12 +95,17 @@ export async function receiveComplaints(desk: AgentService) {
   // A runtime is asked only when a caretaker must be registered (a process, never inside the transaction).
   const blocked =
     pending.length > 0
-      ? await roleStartBlockOf(desk, "caretaker", readNewestComplaint)
+      ? await roleStartBlockOf(agentService, "caretaker", readNewestComplaint)
       : undefined;
   const received = db.transaction(() => {
     const to =
       pending.length > 0
-        ? roleAssignmentOf(desk, "caretaker", caretakerBriefOf(), blocked)
+        ? roleAssignmentOf(
+            agentService,
+            "caretaker",
+            caretakerBriefOf(),
+            blocked
+          )
         : null;
     if (to && "why" in to) {
       saveCursor(db, COMPLAINTS_CURSOR, String(pending[0]?.n ?? from));
@@ -131,10 +136,10 @@ const pausedEventIdOf = (digest: string) => `import-paused:${digest}`;
 /**
  * Receives the export copies Life cannot read yet for the caretaker: each once, ever, its event id `import-paused:<digest>`
  * and its payload the source and the shape report alone (facts, never words). Blocked as a complaint is: a stopped
- * caretaker, a full desk, or a last caretaker that never started leaves it for a later tick.
+ * caretaker, a full agent service, or a last caretaker that never started leaves it for a later tick.
  */
-export async function receivePausedImports(desk: AgentService) {
-  const { db } = desk;
+export async function receivePausedImports(agentService: AgentService) {
+  const { db } = agentService;
   const pending = (await pausedImportsNow()).filter(
     (p) => !caretakerReceiptOf(db, IMPORT_PAUSED, pausedEventIdOf(p.digest))
   );
@@ -147,9 +152,18 @@ export async function receivePausedImports(desk: AgentService) {
       .map((p) => p.at)
       .sort()
       .at(-1) ?? "";
-  const blocked = await roleStartBlockOf(desk, "caretaker", () => newest);
+  const blocked = await roleStartBlockOf(
+    agentService,
+    "caretaker",
+    () => newest
+  );
   const received = db.transaction(() => {
-    const to = roleAssignmentOf(desk, "caretaker", caretakerBriefOf(), blocked);
+    const to = roleAssignmentOf(
+      agentService,
+      "caretaker",
+      caretakerBriefOf(),
+      blocked
+    );
     if ("why" in to) {
       return null;
     }
@@ -169,7 +183,7 @@ export async function receivePausedImports(desk: AgentService) {
   }
 }
 
-/** Complaint `ask` as its caretaker reads it through its door (`read_complaint`): only one received on assignment `s`. */
+/** Complaint `ask` as its caretaker reads it through its agent tool server (`read_complaint`): only one received on assignment `s`. */
 export function readComplaint(
   { db }: AgentService,
   s: Pick<AssignmentRow, "id">,

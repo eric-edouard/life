@@ -10,7 +10,7 @@ const WAIT = readFileSync(join(LIFE_CODE_DIR, "tools/swap-wait.sql"), "utf8");
 const ago = (ms: number) => new Date(Date.now() - ms).toISOString();
 
 test("a swap waits on a turn running, never on one ended, not begun, of a stopped agent or long gone", () => {
-  // Only the columns the query reads, as the desk's store has them.
+  // Only the columns the query reads, as the agent service's store has them.
   const db = new Database(":memory:");
   db.run("create table agent (id text primary key, status text)");
   db.run(

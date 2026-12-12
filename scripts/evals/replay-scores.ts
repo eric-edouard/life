@@ -22,7 +22,7 @@ const isSettling = (i: Intent) => {
   return i.tool === "submit_request_for_owner" && Boolean(a.withdraw || a.keep);
 };
 
-/** Not a card's preview: Life's desk agents call `submit_request_for_owner` once to see the card, then again `previewed` to ask it; a withdrawal or a keep is no preview. Pure. */
+/** Not a card's preview: Life's registered agents call `submit_request_for_owner` once to see the card, then again `previewed` to ask it; a withdrawal or a keep is no preview. Pure. */
 export const isAsked = (i: Intent) =>
   isSettling(i) ||
   !(

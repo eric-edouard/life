@@ -5,8 +5,7 @@ import { cliEnv } from "../../core/cli-env";
 import { clock, DAY } from "../../core/clock";
 import { exec, readProgram } from "../../core/proc";
 import { settings } from "../../core/settings";
-import type { Quota } from "../model-call";
-import type { ModelCall, Provider, Tier, Tokens } from "../model-call";
+import type { ModelCall, Provider, Quota, Tier, Tokens } from "../model-call";
 import { AI_VALUE, imageBlock } from "../model-call";
 import { CLI_CALLS_AT_ONCE, runModelCli, tokenCountOf } from "./cli-engines";
 
@@ -79,7 +78,7 @@ const claudeEnvOf = (configDir?: string): Record<string, string> => ({
   ...(configDir === undefined ? {} : { CLAUDE_CONFIG_DIR: configDir }),
 });
 
-/** The login Life's own claude calls run on: the desk's (`desk.claudeLogin`), else Claude Code's default. */
+/** The login Life's own claude calls run on: the agent service's (`desk.claudeLogin`), else Claude Code's default. */
 const readClaudeLoginDir = (): string | undefined =>
   settings().desk?.claudeLogin?.configDir;
 

@@ -14,13 +14,18 @@ import { BLOCKS, blockGuideOf } from "../../wire/answer-blocks";
 import { readMainBrief } from "../assignments/agent-packet";
 import { openAssignment, register } from "../assignments/assignment-writes";
 import { ownAssignmentOf } from "../assignments/role-agents";
-import type { TestDesk } from "../test-support/test-desk";
-import { askedOf, callDoorOf, flush, setup } from "../test-support/test-desk";
+import type { TestAgentService } from "../test-support/test-agent-service";
+import {
+  askedOf,
+  callAgentToolOf,
+  flush,
+  setup,
+} from "../test-support/test-agent-service";
 
 // Ask Life's answers: Markdown with Life's blocks, each checked before his phone draws it; and an ask through an act
 // already there. Made-up matters, receipts and words.
 
-let t: TestDesk;
+let t: TestAgentService;
 
 /** His thread's read holding `asks` (open, no Later, unless said), the asks an `items` block may name. */
 const threadHolding = (
@@ -40,7 +45,7 @@ const threadHolding = (
   } as never);
 beforeEach(() => {
   t = setup();
-  t.desk.runtimes = { claude: t.fake.runtime };
+  t.agentService.runtimes = { claude: t.fake.runtime };
   setSettings({ desk: { defaultRuntime: "claude", runtimes: {} } });
 });
 afterAll(() => setSettings({ desk: null }));
@@ -51,11 +56,11 @@ test("the main session receives the gallery's exact text for every answer block"
   }
 });
 
-const main = () => agentInRole(t.desk.db, "main");
+const main = () => agentInRole(t.agentService.db, "main");
 const asked = (words: string, play: (ref: string) => unknown) =>
   askedOf(t, words, play);
 const callRegisteredAgentTool = (id: string, name: string, args: unknown) =>
-  callDoorOf(t, id, name, args);
+  callAgentToolOf(t, id, name, args);
 
 /** A made-up running matter with one open promise, as the matter book gives it. */
 const lawyer = {
@@ -277,15 +282,15 @@ test("items-asks-the-phone-holds: an items block keeps the asks his thread holds
 
 // An agent's reply enters the main session as data: an act still takes `said` from his words of this ask alone.
 test("a question to an agent returns its reply as data; an act refuses `said` taken from that reply", async () => {
-  const plumber = register(t.desk, {
+  const plumber = register(t.agentService, {
     brief: "Test plumber agent",
     folder: t.dir,
     runtime: "claude",
   });
-  if (!ownAssignmentOf(t.desk.db, plumber)) {
-    openAssignment(t.desk, plumber, { openedBy: "owner" });
+  if (!ownAssignmentOf(t.agentService.db, plumber)) {
+    openAssignment(t.agentService, plumber, { openedBy: "owner" });
   }
-  const place = ownAssignmentOf(t.desk.db, plumber) ?? "";
+  const place = ownAssignmentOf(t.agentService.db, plumber) ?? "";
   await asked("Where are we with the plumber?", async (r) => {
     const id = main()?.id ?? "";
     const asking = callRegisteredAgentTool(id, "forward_owner_ask_to_agent", {
@@ -295,7 +300,7 @@ test("a question to an agent returns its reply as data; an act refuses `said` ta
     });
     await flush();
     const question =
-      t.desk.db
+      t.agentService.db
         .query<{ event_id: string }, [string]>(
           "select event_id from event where assignment_id = ? and name = 'main_question'"
         )
@@ -329,7 +334,7 @@ test("a leading 👀 in the session's text stays words: 👀 is code's alone, fo
 });
 
 // Regression main-session-direct-answer (8 Dec 2026): "what time is checkout today?" was answered "most likely noon, ask
-// the front desk" from one unit, with no source. A one-fact answer leads as a heading, is looked for on the web before any
+// the front agent service" from one unit, with no source. A one-fact answer leads as a heading, is looked for on the web before any
 // hedge, and links its source.
 test("a question with one short answer: the answer alone as a heading, then why, then its source; the web before a hedge", () => {
   const brief = readMainBrief();

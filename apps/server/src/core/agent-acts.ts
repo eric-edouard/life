@@ -10,14 +10,14 @@ import { clock } from "./clock";
 // read by the action log, which finds the call's assignment by its session and instant. This file stays off
 // `core/paths.ts` and `core/files.ts`: pi's loader can't load them, so the file is named by the caller or `AGENT_ACTS_ENV`.
 
-/** The environment variable naming the acts' file to the guard outside the desk's process (the Codex hook, pi). */
+/** The environment variable naming the acts' file to the guard outside the agent service's process (the Codex hook, pi). */
 export const AGENT_ACTS_ENV = "LIFE_AGENT_ACTS";
 
 export const AgentAct = z
   .object({
     at: z.iso.datetime({ offset: true }),
     schemaVersion: z.literal(1),
-    /** The runtime's session the call ran in (the desk's `session.ref`). */
+    /** The runtime's session the call ran in (the agent service's `session.ref`). */
     session: z.string().min(1),
     /** What it acted on: the programs a shell ran, the files written; none for an outside tool. */
     target: z.string(),

@@ -27,7 +27,7 @@ import { readPeople } from "../people/read-people";
 import { samePersonPairOf } from "../people/same-person";
 import type { GuessedQueueItem } from "../people/voice-guesses";
 import {
-  voiceDecisionRefOf,
+  voiceConfirmationRefOf,
   voiceIdOf,
   withVoiceGuesses,
 } from "../people/voice-guesses";
@@ -49,13 +49,16 @@ import {
 } from "./later-time";
 import type { AddEventByHisWord, RunApifyByHisWord } from "./owner-request-add";
 import { isLaterOptions, STALE_WORDS } from "./owner-request-version";
-import type { LIFE_DECISIONS, RequestForOwner } from "./requests-for-owner";
+import type {
+  LIFE_OWNER_REQUESTS,
+  RequestForOwner,
+} from "./requests-for-owner";
 
 // His answer to a check (`answer_request_for_owner`, `bun life memory answer-decision`): one call for every kind. Each option goes to
 // the writer its kind already has, and the line written names the check it settled (the decision's id, the fact
 // check's ref, the person, card or name, the matter's steps). A new matter's Start and a decision's `ends` option are
 // the answers that act through host: it hands them in (`startAgent`, `end`, `addDirectoryEntry`), since only host reaches the
-// desk, the to-do list and his directory.
+// agent service, the to-do list and his directory.
 
 export interface OwnerAnswer {
   /** The `cardVersion` the client read (required on acting answers and `edit`; omitted on `later` / `your move` `not-now`). */
@@ -72,7 +75,7 @@ export interface OwnerAnswer {
   until?: string;
 }
 
-/** Asks the desk to start an agent on the new matter `c` with the goal he saw as its brief (host: `changeRegisteredAgent`); gives the ask's ledger line id. */
+/** Asks the agent service to start an agent on the new matter `c` with the goal he saw as its brief (host: `changeRegisteredAgent`); gives the ask's ledger line id. */
 export type StartAgent = (
   c: RequestForOwner,
   goal: string
@@ -111,7 +114,7 @@ export type ChangeSettingByCard = (
   allowedBy: string
 ) => Promise<unknown>;
 
-/** What a writer is given besides the check and his answer: a voice's queue item with the people it was read with, the steps to report, the desk's start, a your move's end, the settings gate and the Messages automation check (his phone's own `answer_request_for_owner` only). */
+/** What a writer is given besides the check and his answer: a voice's queue item with the people it was read with, the steps to report, the agent service's start, a your move's end, the settings gate and the Messages automation check (his phone's own `answer_request_for_owner` only). */
 interface WriterExtras {
   addDirectoryEntry?: AddDirectoryEntry;
   addOrganizationPerson?: AddOrganizationPerson;
@@ -215,7 +218,7 @@ interface Voice {
 
 /**
  * The voice the voice server still asks him to name for the open check `c`, as the voice server gives it now (never a kept list), and
- * only while it is the card he saw: one he can be asked about, suggesting the same person (its ref, `voiceDecisionRefOf`).
+ * only while it is the card he saw: one he can be asked about, suggesting the same person (its ref, `voiceConfirmationRefOf`).
  */
 async function readVoice(c: Pick<RequestForOwner, "ref">): Promise<Voice> {
   const people = await readPeople();
@@ -231,7 +234,7 @@ async function readVoice(c: Pick<RequestForOwner, "ref">): Promise<Voice> {
     );
   });
   const item = queue.find(
-    (i) => i.kind !== "several" && voiceDecisionRefOf(people, i) === c.ref
+    (i) => i.kind !== "several" && voiceConfirmationRefOf(people, i) === c.ref
   );
   if (!item) {
     throw new Error(NO_LONGER_OPEN);
@@ -463,10 +466,10 @@ function endYourMoveOf(x: WriterExtras) {
   return x.endYourMove();
 }
 
-/** What each option of Life's guesses writes, by group; typed by `LIFE_DECISIONS`, so every option has its writer. */
+/** What each option of Life's guesses writes, by group; typed by `LIFE_OWNER_REQUESTS`, so every option has its writer. */
 const WRITERS: {
-  [G in keyof typeof LIFE_DECISIONS]: Record<
-    | (typeof LIFE_DECISIONS)[G]["options"][number]["id"]
+  [G in keyof typeof LIFE_OWNER_REQUESTS]: Record<
+    | (typeof LIFE_OWNER_REQUESTS)[G]["options"][number]["id"]
     // Still accepted from installed builds, no longer offered.
     | (G extends "voice" ? "not-anyone-i-know" : never),
     Writer

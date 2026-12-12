@@ -49,7 +49,7 @@ import {
 import { DECISIONS } from "./submitted-request-events";
 
 /**
- * Declared input paths per poll slice (verified by the key-completeness test in `decisions-key.test.ts`).
+ * Declared input paths per poll slice (verified by the key-completeness test in `owner-requests-key.test.ts`).
  * Exemption (`units/`): `memory/units/` is intentionally excluded from poll keys because the watcher rewrites today's
  * units every few minutes; checks read units only for inferred-person evidence / sentences, which refresh on any
  * observation, episode, people, or day change.

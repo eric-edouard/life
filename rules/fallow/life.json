@@ -78,8 +78,8 @@
         "memory-refs",
         "memory-asks",
         "memory-reads",
-        "desk-wakes",
-        "desk-moves"
+        "agent-service-wakes",
+        "agent-service-moves"
       ],
       "exclude": ["**/*.test.ts"],
       "message": "Keep subprocesses in their owning adapter."
@@ -87,21 +87,21 @@
     {
       "id": "desk-sql",
       "kind": "banned-call",
-      "callees": ["db.*", "tx.*", "desk.db.*", "d.db.*"],
+      "callees": ["db.*", "tx.*", "agentService.db.*", "d.db.*"],
       "exclude": ["**/*.test.ts", "**/fixtures/**", "**/test-support/**"],
       "message": "Stores own SQL: call a function of the owning store.",
       "zones": [
-        "desk-runtimes",
-        "desk-t3",
-        "desk-decisions",
-        "desk-assignments",
-        "desk-agent-turns",
-        "desk-moves",
-        "desk-wakes",
-        "desk-caretaker",
-        "desk-main-session",
-        "desk-door",
-        "desk",
+        "agent-service-runtimes",
+        "agent-service-t3",
+        "agent-service-owner-requests",
+        "agent-service-assignments",
+        "agent-service-agent-turns",
+        "agent-service-moves",
+        "agent-service-wakes",
+        "agent-service-caretaker",
+        "agent-service-main-session",
+        "agent-service-registered-agent-tools",
+        "agent-service",
         "wake-rule",
         "runtime-contract"
       ]
@@ -109,7 +109,7 @@
     {
       "id": "voice-sql",
       "kind": "banned-call",
-      "callees": ["db.*", "tx.*", "desk.db.*", "d.db.*"],
+      "callees": ["db.*", "tx.*", "agentService.db.*", "d.db.*"],
       "exclude": ["**/*.test.ts", "**/fixtures/**", "**/test-support/**"],
       "message": "Stores own SQL: call a function of the owning store.",
       "zones": [
@@ -139,17 +139,17 @@
       "specifiers": ["bun:sqlite", "drizzle-orm"],
       "ignoreTypeOnly": true,
       "zones": [
-        "desk-runtimes",
-        "desk-t3",
-        "desk-decisions",
-        "desk-assignments",
-        "desk-agent-turns",
-        "desk-moves",
-        "desk-wakes",
-        "desk-caretaker",
-        "desk-main-session",
-        "desk-door",
-        "desk",
+        "agent-service-runtimes",
+        "agent-service-t3",
+        "agent-service-owner-requests",
+        "agent-service-assignments",
+        "agent-service-agent-turns",
+        "agent-service-moves",
+        "agent-service-wakes",
+        "agent-service-caretaker",
+        "agent-service-main-session",
+        "agent-service-registered-agent-tools",
+        "agent-service",
         "wake-rule",
         "runtime-contract",
         "voice-shared",
@@ -184,8 +184,8 @@
         "memory-refs",
         "memory-asks",
         "memory-reads",
-        "desk-wakes",
-        "desk-moves"
+        "agent-service-wakes",
+        "agent-service-moves"
       ],
       "exclude": ["**/*.test.ts"],
       "message": "Folds and reads stay pure; perform effects through an owning I/O layer."

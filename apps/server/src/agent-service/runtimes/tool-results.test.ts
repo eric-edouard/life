@@ -48,7 +48,7 @@ test("shell and web results are outside on pi and on Claude", () => {
   }
 });
 
-test("the door's answers stay as they are, even long; a short own result too", () => {
+test("the agent tool server's answers stay as they are, even long; a short own result too", () => {
   expect(
     resultTextOf(
       call("mcp__desk__set_assignment_wake_conditions", "x".repeat(30_000)),

@@ -7,7 +7,7 @@ import { isDeepStrictEqual } from "node:util";
 import { z } from "zod";
 import { clock } from "../../../core/clock";
 import { OWNER_ASKER } from "../../../core/life-names";
-import { decisionCursorOf } from "../../../events/events";
+import { ownerRequestCursorOf } from "../../../events/events";
 import type {
   Cursor,
   MessageDraft,
@@ -17,11 +17,11 @@ import { resolveDraft } from "../../../memory/owner-requests/draft-ask";
 import { chatKeyOf } from "../../../memory/owner-requests/draft-contest";
 import { askedOrPreviewOf } from "../../../memory/owner-requests/owner-request-preview";
 import {
-  DecisionRequest,
+  OwnerRequestSubmission,
   TYPED_ONLY_REFUSAL,
   typedRequestOf,
 } from "../../../memory/owner-requests/request-submission";
-import { requestDecision } from "../../../memory/owner-requests/submit-owner-request";
+import { submitOwnerRequest } from "../../../memory/owner-requests/submit-owner-request";
 import { readAll } from "../../../memory/owner-requests/submitted-request-state";
 import { agentQuestionVersionOf } from "../../../memory/owner-requests/submitted-request-summary";
 import { askDeepLinkOf, parseRef } from "../../../memory/refs/refs";
@@ -51,7 +51,7 @@ export const TypedPart = z
   );
 
 /** A card as `submit_request_for_owner` takes it: an asker's, or his phone's typed card (`typed`, the connector's alone). */
-export type Card = z.infer<typeof DecisionRequest> & {
+export type Card = z.infer<typeof OwnerRequestSubmission> & {
   typed?: z.infer<typeof TypedPart>;
 };
 
@@ -64,7 +64,7 @@ export interface AskCardHooks {
   ) => Record<string, unknown>;
   /** Asks the card, or the withdraw or keep alone (`settled`), answering it asked or its preview. */
   ask: (
-    card: z.infer<typeof DecisionRequest>,
+    card: z.infer<typeof OwnerRequestSubmission>,
     previewed: string | undefined,
     settled: boolean
   ) => Promise<Record<string, unknown>>;
@@ -111,7 +111,8 @@ export function askCardAtConnector(
   previewed: string | undefined
 ): Promise<Record<string, unknown>> {
   // Taken before the ask, so its answer is past the cursor.
-  const cursor = agent === undefined ? undefined : decisionCursorOf(clock());
+  const cursor =
+    agent === undefined ? undefined : ownerRequestCursorOf(clock());
   return askCardOf({
     addedTo: (asked, settled): Record<string, unknown> => ({
       ...(!settled && typeof asked.id === "string"
@@ -122,7 +123,7 @@ export function askCardAtConnector(
     ask: (ask, seen): Promise<Record<string, unknown>> => {
       const files = withDraftFilesOf(ask.draft, agent);
       return askedOrPreviewOf(
-        requestDecision(
+        submitOwnerRequest(
           agent ?? OWNER_ASKER,
           files ? { ...ask, draft: files } : ask,
           undefined,
@@ -135,7 +136,7 @@ export function askCardAtConnector(
   })(card, previewed);
 }
 
-/** A withdraw or keep alone with its `why`, as `requestDecision` takes it (`Withdrawal`, `Keep` are strict); none for a card to ask. */
+/** A withdraw or keep alone with its `why`, as `submitOwnerRequest` takes it (`Withdrawal`, `Keep` are strict); none for a card to ask. */
 export const withdrawOrKeepOf = ({
   keep,
   why,
@@ -147,8 +148,8 @@ export const withdrawOrKeepOf = ({
   return withdraw ? { why, withdraw } : undefined;
 };
 
-/** What a card's fields read as when none is given (the defaults `DecisionRequest` fills in). */
-const UNGIVEN: Record<string, unknown> = DecisionRequest.parse({});
+/** What a card's fields read as when none is given (the defaults `OwnerRequestSubmission` fills in). */
+const UNGIVEN: Record<string, unknown> = OwnerRequestSubmission.parse({});
 
 /** His typed card (`askCardAtConnector`), his phone's alone: refused beside any other part of a card; answers its `ref` and the draft as stored (`shown`). */
 async function submitOwnerComposedMessage(
@@ -166,12 +167,12 @@ async function submitOwnerComposedMessage(
   if (typed.fromSuggestion && !picked) {
     throw notAsked("that suggestion is gone; read suggestions again.");
   }
-  // One instant: the deadline is an hour from the same `now` `requestDecision` checks it against.
+  // One instant: the deadline is an hour from the same `now` `submitOwnerRequest` checks it against.
   const now = clock();
   const draft = withDraftFilesOf(typed.draft, undefined) as MessageDraft;
   // The chat resolved first, so the card names it as he knows it ("To Mai"), never the phone's chat key; read once.
   const stored = await resolveDraft(draft, now);
-  const { id } = await requestDecision(
+  const { id } = await submitOwnerRequest(
     OWNER_ASKER,
     typedRequestOf({ draft, name: stored.to }, now),
     now,

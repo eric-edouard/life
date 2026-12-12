@@ -35,7 +35,10 @@ import type { SourceEvent } from "../../records/source";
 import type { Unit } from "../../records/unit";
 import type { Descriptor } from "../../sources/shared/contract";
 import type { AgentService } from "../store/agent-service-writes";
-import { queue } from "../store/agent-service-writes";
+import {
+  queue,
+  runAgentServiceTransaction,
+} from "../store/agent-service-writes";
 import type { ReadPeople } from "./event-queue";
 
 // Unified matter wake router (#2443, C2): routes facts-only `matter.woke` wakes from the single watch loop
@@ -77,7 +80,7 @@ export const isOwnPromiseWaitingOf = (
   events.find((e) => e.id === f.id)?.fromMe === true &&
   now.getTime() < Date.parse(f.at) + waitHours * HOUR;
 
-/** Facts-only arrival projection from a `Matter` (never passes message words into Desk wakes). */
+/** Facts-only arrival projection from a `Matter` (never passes message words into Agent service wakes). */
 export function matterArrivalFactsOf(
   m: MatterNow,
   units: readonly Unit[],
@@ -107,7 +110,7 @@ const rawWatchEventIdOf = (w: MatterWake) => {
 };
 
 export function routeMatterWakes(
-  desk: AgentService,
+  agentService: AgentService,
   wakes: readonly MatterWake[],
   opts: {
     isOwnerHolding?: (id: string | null | undefined) => boolean;
@@ -118,7 +121,7 @@ export function routeMatterWakes(
   const matterNow = opts.matterNow ?? readMergedInto();
   const queued: MatterWake[] = [];
   const unleased: MatterWake[] = [];
-  desk.db.transaction(() => {
+  runAgentServiceTransaction(agentService.db, () => {
     const toQueue: {
       assignment: string;
       eventId: string;
@@ -128,21 +131,21 @@ export function routeMatterWakes(
       if (isOwnerHolding(w.matter)) {
         continue;
       }
-      const s = leasedAssignmentOf(desk.db, w.matter, matterNow);
+      const s = leasedAssignmentOf(agentService.db, w.matter, matterNow);
       if (!s) {
         unleased.push(w);
         continue;
       }
       const rawId = rawWatchEventIdOf(w);
-      if (rawId && agentHasEventId(desk.db, s.agent_id, rawId)) {
+      if (rawId && agentHasEventId(agentService.db, s.agent_id, rawId)) {
         continue;
       }
       const { eventId, ...payload } = w;
       toQueue.push({ assignment: s.id, eventId, payload });
       queued.push(w);
     }
-    queue(desk.db, MATTER_WOKE, toQueue);
-  })();
+    queue(agentService.db, MATTER_WOKE, toQueue);
+  });
   return { queued, unleased };
 }
 
@@ -233,7 +236,7 @@ function loadArrivalNews(
 
 /** Splits unqueued observer news into leased `matter.woke` wakes and matters to mark offered. */
 function classifyArrivalNews(
-  desk: AgentService,
+  agentService: AgentService,
   fresh: readonly { facts: ArrivalFacts; matter: MatterNow }[],
   wrote: Pick<SourceEvent, "at" | "fromMe" | "id">[][],
   opts: {
@@ -259,7 +262,7 @@ function classifyArrivalNews(
       continue;
     }
     toMarkOffered.push(m);
-    if (leasedAssignmentOf(desk.db, m.id, opts.matterNow)) {
+    if (leasedAssignmentOf(agentService.db, m.id, opts.matterNow)) {
       newsWakes.push({
         at: f.at,
         eventId: `${m.id}:news:${f.id}`,
@@ -277,7 +280,7 @@ function classifyArrivalNews(
 }
 
 /**
- * The desk's single wake poll (`matter.woke`):
+ * The agent service's single wake poll (`matter.woke`):
  * 1. Routes watch wakes (`watch` matches and `until` expiries from `host/matters/matter-waits.ts`) to each matter's leased
  *    worker (`matter_work`).
  * 2. Routes observer-attached news to leased workers as facts-only `matter.woke` (`why: "news"`), respecting
@@ -286,7 +289,7 @@ function classifyArrivalNews(
  * `assignNextMatters` (`MAX_CONCURRENT_AUTOMATIC_ASSIGNMENTS`).
  */
 export async function pollMatterWakes(
-  desk: AgentService,
+  agentService: AgentService,
   readPeopleNow: ReadPeople,
   o: {
     isOwnerHolding?: (id: string | null | undefined) => boolean;
@@ -307,7 +310,7 @@ export async function pollMatterWakes(
   const matterNow = o.matterNow ?? readMergedInto();
   const watchWakes = o.wakes ?? readMatterWakes(o.waitsCursorFile, now);
   if (watchWakes.length > 0) {
-    routeMatterWakes(desk, watchWakes, { isOwnerHolding, matterNow });
+    routeMatterWakes(agentService, watchWakes, { isOwnerHolding, matterNow });
   }
 
   const since = new Date(now.getTime() - LOOK_BACK).toISOString();
@@ -316,7 +319,7 @@ export async function pollMatterWakes(
   const shown = [...out];
   if (items.length > 0) {
     shown.push(
-      ...routeArrivalNews(desk, items, o.sources, now, {
+      ...routeArrivalNews(agentService, items, o.sources, now, {
         isOwnerHolding,
         matterNow,
       })
@@ -327,7 +330,7 @@ export async function pollMatterWakes(
 
 /** Routes fresh arrival news to leased workers; the matters it showed him, to mark delivered. */
 function routeArrivalNews(
-  desk: AgentService,
+  agentService: AgentService,
   items: readonly { facts: ArrivalFacts; matter: MatterNow }[],
   sources: Descriptor[] | undefined,
   now: Date,
@@ -337,7 +340,7 @@ function routeArrivalNews(
   }
 ) {
   const alreadySeen = seenEventIdsOf(
-    desk.db,
+    agentService.db,
     items.map((x) => x.facts.id)
   );
   const seen = items.filter((item) => alreadySeen.has(item.facts.id));
@@ -349,12 +352,17 @@ function routeArrivalNews(
     fresh.map((x) => x.facts),
     sources
   );
-  const { newsWakes, toMarkOffered } = classifyArrivalNews(desk, fresh, wrote, {
-    ...route,
-    now,
-  });
+  const { newsWakes, toMarkOffered } = classifyArrivalNews(
+    agentService,
+    fresh,
+    wrote,
+    {
+      ...route,
+      now,
+    }
+  );
   if (newsWakes.length > 0) {
-    routeMatterWakes(desk, newsWakes, route);
+    routeMatterWakes(agentService, newsWakes, route);
   }
   return [...seen.map((item) => item.matter), ...toMarkOffered];
 }

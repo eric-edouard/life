@@ -541,7 +541,7 @@ export type Descriptor = {
        * reads (`git`): its stored units stay, and their text is what the unit kept (`units.ts` `readBuiltFor`).
        */
       read?: (since: Date, before?: Date) => SourceEvent[];
-      /** Optional hangup-indexed call reader for desk recovery when a call's start predates its end window. */
+      /** Optional hangup-indexed call reader for agent service recovery when a call's start predates its end window. */
       readEnded?: (since: Date, through: Date) => SourceEvent[];
       /** Mail only: his own mail since `since`, from any of his accounts, to any of `addresses` (a draft's check, `readHisMailTo`). */
       readSentTo?: (addresses: readonly string[], since: Date) => SentMail[];

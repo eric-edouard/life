@@ -75,7 +75,7 @@ const nonProductionPaths = [
   ".fallowrc.json",
   ".githooks/pre-push",
   ".github/workflows/release.yml",
-  ".claude/rules/desk.md",
+  ".claude/rules/agent-service.md",
   ".claude/skills/life-design/SKILL.md",
   ".claude/agents/ios-builder.md",
   ".claude/workflows/life-architecture-audit.js",
@@ -160,7 +160,7 @@ test("non-production scopes stay empty; Swift, fixtures and global configs keep 
     "tools/heavy.sh",
     ".githooks/pre-push",
     ".github/workflows/release.yml",
-    ".claude/rules/desk.md",
+    ".claude/rules/agent-service.md",
     ".claude/skills/life-design/SKILL.md",
     ".work-on-code.json",
     "biome.json",
@@ -241,7 +241,7 @@ test("a scoped run keeps what the diff needs; non-production keeps scrub only (p
       "tools/merge-pr.sh",
       "scripts/doors/merge-pr.ts",
       ".githooks/pre-push",
-      ".claude/rules/desk.md",
+      ".claude/rules/agent-service.md",
       "apps/design/src/a.tsx",
     ])
   ).toStrictEqual({

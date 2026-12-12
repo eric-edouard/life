@@ -25,7 +25,7 @@ import {
 } from "../../test-support/test-launch";
 import { connectorReadsOf } from "../connector-reads";
 import type { Agent, Update } from "../contract";
-import { DOOR_KEY_ENV, READS_SERVER } from "../contract";
+import { AGENT_TOOL_KEY_ENV, READS_SERVER } from "../contract";
 import { EXIT_WITHIN_MS } from "../session-runtime";
 import { agentToolConnectionOf } from "../session-tool-credentials";
 import {
@@ -45,7 +45,7 @@ import { claudeSdkRuntime } from "./claude-sdk-runtime";
 import { continueInClaudeApp, transcriptOf } from "./claude-sessions";
 
 const agent: Agent = {
-  door: agentToolConnectionOf("agt_0123456789ab"),
+  agentToolConnection: agentToolConnectionOf("agt_0123456789ab"),
   effort: "low",
   folder: tmpdir(),
   id: "agt_0123456789ab",
@@ -54,7 +54,7 @@ const agent: Agent = {
   title: "Agent: Test",
 };
 
-test("Claude Code older than 2.1.261 is refused, by its block and at open: its door key would sit in the agent's environment", async () => {
+test("Claude Code older than 2.1.261 is refused, by its block and at open: its agent tool server key would sit in the agent's environment", async () => {
   expect(isClaudeNewEnough("2.1.260 (Claude Code)")).toBe(false);
   expect(isClaudeNewEnough("2.1.261 (Claude Code)")).toBe(true);
   expect(isClaudeNewEnough("2.1.333 (Claude Code)")).toBe(true);
@@ -77,7 +77,7 @@ test("Claude Code older than 2.1.261 is refused, by its block and at open: its d
 });
 
 test(
-  "the desk's Claude login (desk.claudeLogin) runs every session under its folder and refuses the wrong account or none",
+  "the agent service's Claude login (desk.claudeLogin) runs every session under its folder and refuses the wrong account or none",
   async () => {
     // 26 Nov 2026: agents ran for hours on the wrong account ("monthly spend limit").
     const dir = mkdtempSync(join(tmpdir(), "life-login-claude-"));
@@ -93,12 +93,12 @@ cat "$CLAUDE_CONFIG_DIR/status.json"
     const configDir = join(dir, "overflow");
     mkdirSync(join(configDir, "projects", "-tmp"), { recursive: true });
     writeFileSync(join(configDir, "projects", "-tmp", "sess-9.jsonl"), "");
-    const { desk } = readSettings();
+    const { desk: agentService } = readSettings();
     setSettings({
       desk: {
-        ...desk,
+        ...agentService,
         claudeLogin: { configDir, email: "sam@example.com" },
-        runtimes: desk?.runtimes ?? {},
+        runtimes: agentService?.runtimes ?? {},
       },
     });
 
@@ -123,7 +123,7 @@ cat "$CLAUDE_CONFIG_DIR/status.json"
       );
       statusAs({ email: "Sam@Example.com", loggedIn: true });
       expect(await readClaudeBlock(program)).toBeUndefined();
-      // A live record of the desk's login is read beside his default login's.
+      // A live record of the agent service's login is read beside his default login's.
       mkdirSync(join(configDir, "sessions"));
       writeFileSync(
         join(configDir, "sessions", `${process.pid}.json`),
@@ -144,13 +144,13 @@ cat "$CLAUDE_CONFIG_DIR/status.json"
         join(configDir, "projects", "-tmp", "sess-9.jsonl")
       );
     } finally {
-      setSettings({ desk: desk ?? null });
+      setSettings({ desk: agentService ?? null });
     }
   },
   TEST_RUNTIME_TIMEOUT_MS
 );
 
-test("claude-login-app-link: on the desk's own Claude login his app sees none of its sessions: no link, no opening, the plugin read from that login", async () => {
+test("claude-login-app-link: on the agent service's own Claude login his app sees none of its sessions: no link, no opening, the plugin read from that login", async () => {
   const dir = mkdtempSync(join(tmpdir(), "life-login-link-"));
   writeFileSync(
     join(dir, "settings.json"),
@@ -161,12 +161,12 @@ test("claude-login-app-link: on the desk's own Claude login his app sees none of
     readBlock: async () => undefined,
     readProgram: () => "/usr/local/bin/claude",
   });
-  const { desk } = readSettings();
+  const { desk: agentService } = readSettings();
   setSettings({
     desk: {
-      ...desk,
+      ...agentService,
       claudeLogin: { configDir: dir, email: "sam@example.com" },
-      runtimes: desk?.runtimes ?? {},
+      runtimes: agentService?.runtimes ?? {},
     },
   });
 
@@ -179,7 +179,7 @@ test("claude-login-app-link: on the desk's own Claude login his app sees none of
     );
     expect(readIsLifePluginOn()).toBe(true);
   } finally {
-    setSettings({ desk: desk ?? null });
+    setSettings({ desk: agentService ?? null });
   }
   // Read at call time: back on his default login, the same runtime links his app.
   const run = await rt.start(agent, "brief");
@@ -235,13 +235,13 @@ test(
     // An agent's session compacts past 300k, in a turn and idle (`AGENT_CONTEXT_TOKENS`).
     expect(bg.env?.CLAUDE_CODE_AUTO_COMPACT_WINDOW).toBe("300000");
     expect(bg.env?.CLAUDE_CODE_IDLE_COMPACT_MIN_TOKENS).toBe("300000");
-    // The door key goes at `initialize`, never in Claude's arguments or environment.
+    // The agent tool server key goes at `initialize`, never in Claude's arguments or environment.
     expect(bg.mcpServersDelivery).toBe("initialize");
-    expect(bg.env?.[DOOR_KEY_ENV]).toBeUndefined();
+    expect(bg.env?.[AGENT_TOOL_KEY_ENV]).toBeUndefined();
     expect(bg.mcpServers?.desk).toEqual({
-      headers: { Authorization: `Bearer ${agent.door.key}` },
+      headers: { Authorization: `Bearer ${agent.agentToolConnection.key}` },
       type: "http",
-      url: agent.door.url,
+      url: agent.agentToolConnection.url,
     });
     // Background turn keeps prompt caching (no snapshot: false) and preserves RULES_HEADING.
     expect(bg.systemPrompt).toEqual({
@@ -269,8 +269,8 @@ test(
       snapshot: false,
       type: "preset",
     });
-    expect(ask.env?.[DOOR_KEY_ENV]).toBeUndefined();
-    // Main session isolation: strictMcpConfig, MAIN_SESSION_TOOLS, disable-slash-commands, no CLAUDE.md, the reads at the door.
+    expect(ask.env?.[AGENT_TOOL_KEY_ENV]).toBeUndefined();
+    // Main session isolation: strictMcpConfig, MAIN_SESSION_TOOLS, disable-slash-commands, no CLAUDE.md, the reads through the agent tool server.
     expect(ask.strictMcpConfig).toBe(true);
     expect(ask.tools).toEqual(MAIN_SESSION_TOOLS);
     // Regression main-session-direct-answer: a public fact he asks (a hotel's checkout) is looked up on the web.
@@ -282,7 +282,7 @@ test(
     expect(ask.settingSources).toEqual([]);
     expect(bg.settingSources).toBeUndefined();
     expect(ask.mcpServers?.[READS_SERVER]).toEqual({
-      headers: { Authorization: `Bearer ${agent.door.key}` },
+      headers: { Authorization: `Bearer ${agent.agentToolConnection.key}` },
       type: "http",
       url: connectorReadsOf(agent).url,
     });
@@ -395,7 +395,7 @@ test("readClaudeQueryOptions isolates a second Life and forwards loopback replay
     expect(opts.tools).toEqual([]);
     expect(opts.allowedTools).toEqual(["mcp__desk", `mcp__${READS_SERVER}`]);
     expect(opts.mcpServers?.[READS_SERVER]).toEqual({
-      headers: { Authorization: `Bearer ${agent.door.key}` },
+      headers: { Authorization: `Bearer ${agent.agentToolConnection.key}` },
       type: "http",
       url: connectorReadsOf(agent).url,
     });
@@ -435,8 +435,8 @@ test("sendGuardHookOf denies sends under bypassPermissions, fails closed on erro
       { signal: sig }
     );
 
-  // A helper's (a subagent's: `agent_id`) call to the door is refused; the agent's own goes through.
-  const helperDoor = await ownHook(
+  // A helper's (a subagent's: `agent_id`) call to the agent tool server is refused; the agent's own goes through.
+  const helperToolServer = await ownHook(
     {
       agent_id: "sub1",
       cwd: tmpdir(),
@@ -450,7 +450,9 @@ test("sendGuardHookOf denies sends under bypassPermissions, fails closed on erro
     "t1",
     { signal: sig }
   );
-  expect(JSON.stringify(helperDoor)).toContain("a helper at the door");
+  expect(JSON.stringify(helperToolServer)).toContain(
+    "a helper through the agent tool server"
+  );
   expect(await call(ownHook, "mcp__desk__finish_assignment", {})).toEqual({});
 
   // Refuses send command even under bypassPermissions.
@@ -619,7 +621,7 @@ test("Claude: five wrong calls of one tool interrupt the turn, which ends failed
   expect(stats.interrupts).toBe(1);
 });
 
-test("Claude's shell, web and MCP results are rewritten in each tool's own shape; the door's and an image stay", async () => {
+test("Claude's shell, web and MCP results are rewritten in each tool's own shape; the agent tool server's and an image stay", async () => {
   const wrap = (t: string) => `[${t}]`;
   expect(
     claudeOutputOf(

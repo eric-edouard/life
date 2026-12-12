@@ -1,29 +1,47 @@
-import { describe, expect, it } from "bun:test";
+import { describe, expect, it, onTestFinished } from "bun:test";
+import { rm } from "node:fs/promises";
 import {
   COMPACTION,
   MAIN_ASK,
   openTurn,
   SPENDING_STOP,
 } from "../../agent-service-reads/agent-service-read";
+import {
+  assignmentSpendOf,
+  matterDirectTurnsOf,
+} from "../../agent-service-reads/agent-service-turn-reads";
 import { clock, HOUR } from "../../core/clock";
 import { setSettings } from "../../core/settings";
 import { MAIN_QUESTION } from "../../events/events";
+import { recordInstruction } from "../../memory/ledger/apply-instruction";
+import { INSTRUCTIONS } from "../../memory/ledger/instructions";
+import { answerSubmittedRequest } from "../../memory/owner-requests/answer-submitted-request";
 import { recordDelivered } from "../../memory/owner-requests/owner-request-delivery";
+import { agentQuestionsNow } from "../../memory/owner-requests/submitted-requests";
 import { register, setWait } from "../assignments/assignment-writes";
 import type { AgentService } from "../store/agent-service-writes";
-import type { TestDesk } from "../test-support/test-desk";
+import { openAgentServiceStore } from "../store/agent-service-writes";
+import { repointAssignmentToMatter } from "../store/agent-session-writes";
+import {
+  claimTurn,
+  endSpendOnlyTurn,
+  recordSpendOnlyTurn,
+} from "../store/turn-writes";
+import type { TestAgentService } from "../test-support/test-agent-service";
 import {
   ANA,
   advance,
   ahead,
+  matterView,
   on,
   seeding,
   setup,
-} from "../test-support/test-desk";
+  withMatters,
+} from "../test-support/test-agent-service";
 import { wakeDue } from "../wakes/wake-due";
-import { askDecision } from "./owner-request-asks";
+import { submitAgentRequest } from "./owner-request-asks";
 import type { GatedTurn } from "./spending-stop";
-import { spendingGateOf } from "./spending-stop";
+import { spendingGateOf, spendingStopInTurn } from "./spending-stop";
 
 // The spending stop before a turn starts (`spendingGateOf`): one table over every kind of turn, and the stop's turn
 // repeated until its card is asked, then none until he answers it.
@@ -42,21 +60,23 @@ const KINDS: GatedTurn[] = [
 ];
 
 /** Agent `agent`'s work past its stop of 2.00 (2% of 100): an ended turn that cost 2.50. */
-const passItsStop = (desk: AgentService, agent: string): void => {
+const passItsStop = (agentService: AgentService, agent: string): void => {
   setSettings({ budget: { monthlyUsd: 100 } });
+  onTestFinished(() => setSettings({ budget: null }));
   const at = clock().toISOString();
-  seeding(desk.db).run(
+  seeding(agentService.db).run(
     "insert into turn (agent_id, assignment_id, cause, started_at, begun_at, ended_at, outcome, cost_usd) values (?, ?, 'first', ?, ?, ?, 'failed', 2.5)",
-    [agent, on(desk, agent).id, at, at, at]
+    [agent, on(agentService, agent).id, at, at, at]
   );
 };
 
 /** Agent `agent`'s spending card at its stop, asked and shown. */
 const askStopCard = async (
-  desk: AgentService,
-  agent: string
-): Promise<void> => {
-  const card = await askDecision(desk, on(desk, agent), {
+  agentService: AgentService,
+  agent: string,
+  subject?: string
+): Promise<string> => {
+  const card = await submitAgentRequest(agentService, on(agentService, agent), {
     ask: "Keep working on the made-up search?",
     context: "Spent 2.50 of 2.00; next stop 4.00.",
     deadline: ahead(HOUR),
@@ -66,15 +86,17 @@ const askStopCard = async (
     ],
     question: "Keep working on the made-up search?",
     recommended: "keep_going",
+    subject,
     title: "Made-up spending stop",
   });
   recordDelivered(card.id, { rules: ["test"], verdict: "deliver" });
+  return card.id;
 };
 
 /** The gate's answer for each of `KINDS` on agent `agent`'s work: a stop reads `stop`, a turn that runs as it is `runs`. */
-const gatesOf = (desk: AgentService, agent: string): string[] =>
+const gatesOf = (agentService: AgentService, agent: string): string[] =>
   KINDS.map((k) => {
-    const g = spendingGateOf(desk.db, on(desk, agent), k);
+    const g = spendingGateOf(agentService.db, on(agentService, agent), k);
     if (typeof g === "string") {
       return g;
     }
@@ -85,14 +107,14 @@ const gatesOf = (desk: AgentService, agent: string): string[] =>
 const HIS = ["exempt", "exempt", "exempt", "exempt"];
 
 /** The tick an hour on: its due wakes start. */
-const tickAnHourOn = async (desk: AgentService): Promise<void> => {
+const tickAnHourOn = async (agentService: AgentService): Promise<void> => {
   advance(HOUR);
-  await wakeDue(desk);
+  await wakeDue(agentService);
 };
 
 /** Agent `agent`'s turn ends on a wait whose deadline then passes: its next wake is due. */
-const endOnWait = async (t: TestDesk, agent: string): Promise<void> => {
-  await setWait(t.desk, on(t.desk, agent), {
+const endOnWait = async (t: TestAgentService, agent: string): Promise<void> => {
+  await setWait(t.agentService, on(t.agentService, agent), {
     events: [ANA],
     reason: "Ana's reply",
     until: ahead(HOUR),
@@ -103,32 +125,38 @@ const endOnWait = async (t: TestDesk, agent: string): Promise<void> => {
 
 /** The cause of the turn agent `agent` runs once the tick an hour on started its due wakes; none when it runs none. */
 const causeAfterTick = async (
-  t: TestDesk,
+  t: TestAgentService,
   agent: string
 ): Promise<string | undefined> => {
-  await tickAnHourOn(t.desk);
-  return openTurn(t.desk.db, agent)?.cause;
+  await tickAnHourOn(t.agentService);
+  return openTurn(t.agentService.db, agent)?.cause;
 };
 
 /** A stop's turn ended with no card, then one that asked its card: the cause of each turn the next tick starts after them. */
 const turnsAfterStops = async (): Promise<(string | undefined)[]> => {
   const t = setup();
-  const agent = register(t.desk, { brief: "Test brief", runtime: "fake" });
-  passItsStop(t.desk, agent);
+  const agent = register(t.agentService, {
+    brief: "Test brief",
+    runtime: "fake",
+  });
+  passItsStop(t.agentService, agent);
   const first = await causeAfterTick(t, agent);
   await endOnWait(t, agent);
   const second = await causeAfterTick(t, agent);
-  await askStopCard(t.desk, agent);
+  await askStopCard(t.agentService, agent);
   await endOnWait(t, agent);
   return [first, second, await causeAfterTick(t, agent)];
 };
 
 describe("the spending gate before a turn", () => {
   it("desk-spend-gate-every-turn-kind: his words and compaction are exempt; any other turn runs, stops at the stop, waits on its card", async () => {
-    const { desk } = setup();
-    const agent = register(desk, { brief: "Test brief", runtime: "fake" });
+    const { agentService } = setup();
+    const agent = register(agentService, {
+      brief: "Test brief",
+      runtime: "fake",
+    });
     // No monthly amount: no stop.
-    expect(gatesOf(desk, agent)).toStrictEqual([
+    expect(gatesOf(agentService, agent)).toStrictEqual([
       ...HIS,
       "runs",
       "runs",
@@ -136,8 +164,8 @@ describe("the spending gate before a turn", () => {
       "runs",
       "runs",
     ]);
-    passItsStop(desk, agent);
-    expect(gatesOf(desk, agent)).toStrictEqual([
+    passItsStop(agentService, agent);
+    expect(gatesOf(agentService, agent)).toStrictEqual([
       ...HIS,
       "stop",
       "stop",
@@ -146,9 +174,9 @@ describe("the spending gate before a turn", () => {
       "stop",
     ]);
     // Its stop's turn asks the card: every turn but his words' and compaction's waits on his answer.
-    await tickAnHourOn(desk);
-    await askStopCard(desk, agent);
-    expect(gatesOf(desk, agent)).toStrictEqual([
+    await tickAnHourOn(agentService);
+    await askStopCard(agentService, agent);
+    expect(gatesOf(agentService, agent)).toStrictEqual([
       ...HIS,
       "waits",
       "waits",
@@ -156,7 +184,6 @@ describe("the spending gate before a turn", () => {
       "waits",
       "waits",
     ]);
-    setSettings({ budget: null });
   });
 });
 
@@ -169,6 +196,147 @@ describe("the spending stop's turn", () => {
       SPENDING_STOP,
       undefined,
     ]);
-    setSettings({ budget: null });
+  });
+});
+
+const a = "matter_000000000001";
+const b = "matter_000000000002";
+const usage = {
+  billedUsd: 2.5,
+  contextFirst: 1,
+  contextLast: 1,
+  tokensIn: 1,
+  tokensOut: 1,
+  tokensCached: 0,
+};
+const budget = (matter: string, text: string): void => {
+  recordInstruction({
+    effect: "budget",
+    scope: `matter:${matter}`,
+    text,
+    said: "made-up budget",
+  });
+};
+const setupWork = (): TestAgentService & { agent: string; id: string } => {
+  const t = setup();
+  const agent = register(t.agentService, {
+    brief: "Test brief",
+    runtime: "fake",
+  });
+  const { id } = on(t.agentService, agent);
+  return { ...t, agent, id };
+};
+type Work = ReturnType<typeof setupWork>;
+const spendOnMac = (
+  { agentService, agent, id }: Work,
+  billedUsd: number
+): void => {
+  repointAssignmentToMatter(agentService.db, id, b);
+  recordSpendOnlyTurn(agentService.db, {
+    agentId: agent,
+    assignmentId: id,
+    model: "pi:flash",
+    session: "session",
+    at: clock().toISOString(),
+    cause: "continued_on_mac",
+    usage: { ...usage, billedUsd },
+  });
+};
+const claimOnA = ({ agentService, agent, id }: Work): number => {
+  const { db } = agentService;
+  repointAssignmentToMatter(db, id, a);
+  const first = claimTurn(db, {
+    agentId: agent,
+    assignmentId: id,
+    model: "pi:flash",
+    session: "session",
+    cause: "event",
+    startedAt: clock().toISOString(),
+    move: null,
+  });
+  repointAssignmentToMatter(db, id, b);
+  return first;
+};
+const views = [
+  matterView(a, ["obs_000000000001"]),
+  matterView(b, ["obs_000000000002"]),
+];
+const stoppedWork = (): Work & { first: number } => {
+  const t = setupWork();
+  onTestFinished(() => rm(INSTRUCTIONS, { force: true }));
+  budget(a, "$2");
+  budget(b, "$3");
+  spendOnMac(t, 1);
+  const first = claimOnA(t);
+  spendingStopInTurn(t.agentService, t.agent, usage.billedUsd);
+  return { ...t, first };
+};
+const askedWork = async (): Promise<Work & { card: string }> => {
+  const t = stoppedWork();
+  const card = await withMatters(views, () =>
+    askStopCard(t.agentService, t.agent)
+  );
+  endSpendOnlyTurn(t.agentService.db, t.first, clock().toISOString(), usage);
+  return { ...t, card };
+};
+const gate = ({
+  agentService,
+  agent,
+}: Work): ReturnType<typeof spendingGateOf> =>
+  spendingGateOf(agentService.db, on(agentService, agent), {
+    cause: "event",
+    isHisAnswer: false,
+  });
+describe("desk-turn-matter", () => {
+  it("rejects a spending card for a different matter after a mid-turn switch", async () => {
+    const { agentService, agent } = stoppedWork();
+    await withMatters(views, async () => {
+      await expect(askStopCard(agentService, agent, b)).rejects.toThrow(
+        "stopped turn"
+      );
+    });
+  });
+  it("the visible card and wait stay on the original matter", async () => {
+    const t = await askedWork();
+    expect(agentQuestionsNow().find((d) => d.id === t.card)?.matter).toBe(a);
+    expect(assignmentSpendOf(t.agentService.db, t.id).usd).toBe(1);
+    expect(gate(t)).toBeNull();
+    repointAssignmentToMatter(t.agentService.db, t.id, a);
+    expect(gate(t)).toBe("waits");
+  });
+  it("approval cannot raise the new matter's cap or override a later budget", async () => {
+    const t = await askedWork();
+    spendOnMac(t, 2);
+    await answerSubmittedRequest(t.card, ["keep_going"]);
+    expect(gate(t)).toMatchObject({ line: expect.stringContaining("3.00") });
+    repointAssignmentToMatter(t.agentService.db, t.id, a);
+    expect(gate(t)).toBeNull();
+    advance(HOUR);
+    budget(a, "$1");
+    expect(gate(t)).toMatchObject({ line: expect.stringContaining("1.00") });
+  });
+  it("an answer to an older card cannot override a budget set while it was open", async () => {
+    const t = await askedWork();
+    repointAssignmentToMatter(t.agentService.db, t.id, a);
+    advance(HOUR / 2);
+    budget(a, "$1");
+    await answerSubmittedRequest(t.card, ["keep_going"]);
+    expect(gate(t)).toMatchObject({ line: expect.stringContaining("1.00") });
+  });
+});
+describe("desk-turn-matter persistence", () => {
+  it("keeps spend-only turns on their original matter after restart and switching back", () => {
+    const t = setupWork();
+    spendOnMac(t, 2);
+    repointAssignmentToMatter(t.agentService.db, t.id, a);
+    t.agentService.db.close();
+    const db = openAgentServiceStore(t.path);
+    expect(assignmentSpendOf(db, t.id).usd).toBe(0);
+    expect(
+      matterDirectTurnsOf(db, b).map((turn) => turn.cost_usd)
+    ).toStrictEqual([2]);
+    repointAssignmentToMatter(db, t.id, b);
+    expect(assignmentSpendOf(db, t.id).usd).toBe(2);
+    db.close();
   });
 });

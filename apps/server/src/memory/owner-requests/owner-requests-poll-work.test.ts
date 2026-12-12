@@ -14,7 +14,7 @@ import { countReads, rowsFrom } from "../../test-data/read-counter";
 // biome-ignore lint/performance/noNamespaceImport: the test counts the index reads
 import * as store from "./owner-request-store";
 import {
-  requestDecision,
+  submitOwnerRequest,
   withdrawRequestsForDeletedSources,
 } from "./submit-owner-request";
 import { DECISIONS, DECISIONS_VERSION } from "./submitted-request-events";
@@ -48,7 +48,7 @@ beforeEach(() => rmSync(DECISIONS, { force: true }));
 afterAll(() => reads.mockRestore());
 
 test("decisions-poll-work: unchanged polls read the closure once; a line or a clock boundary reads it again", async () => {
-  const { id } = await requestDecision("planner", ask(1), NOW);
+  const { id } = await submitOwnerRequest("planner", ask(1), NOW);
   reads.mockClear();
   for (let i = 0; i < 50; i += 1) {
     expect(readOpenSubmittedRequests(later(MIN)).map((d) => d.id)).toEqual([

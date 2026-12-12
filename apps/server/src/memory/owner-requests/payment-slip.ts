@@ -3,7 +3,7 @@ import type { PaymentSlipCandidate } from "../../sources/shared/contract";
 import { amountOf } from "../asks/needs";
 import { enabledSources } from "../units/sources";
 import type { SubmittedRequestForOwner } from "./submitted-request-events";
-import { isPaidDecisionOf, settledAtOf } from "./submitted-request-state";
+import { isPaidRequestOf, settledAtOf } from "./submitted-request-state";
 import { readSubmittedRequestById } from "./submitted-requests";
 
 // A payment card's slip (`payment-slip:<dec_id>`, `fetch`): the images in his Photos library that may be its bank's
@@ -25,7 +25,7 @@ export function readPaymentSlip(
     ? decisions.find((x) => x.id === card)
     : readSubmittedRequestById(card);
   const amount = d && amountOf(d.needs);
-  const paidAt = d && isPaidDecisionOf(d) && settledAtOf(d);
+  const paidAt = d && isPaidRequestOf(d) && settledAtOf(d);
   if (!(amount && paidAt)) {
     return { refused: `${card} is not a paid payment card` };
   }

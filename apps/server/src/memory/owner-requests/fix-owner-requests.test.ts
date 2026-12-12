@@ -8,7 +8,7 @@ import {
 } from "node:fs";
 import { join } from "node:path";
 import { BRIDGES } from "../../sources/matrix/matrix-homeserver";
-import { inputs } from "../../test-data/decisions-test-inputs";
+import { inputs } from "../../test-data/owner-requests-test-inputs";
 import { answerRequestForOwner } from "./answer-owner-request";
 import {
   fixesNow,

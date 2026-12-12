@@ -10,7 +10,7 @@ import {
   agentWakesSince,
   isChatWatchedByAgent,
 } from "../../agent-service-reads/agent-reads";
-import type { DeskRead } from "../../agent-service-reads/agent-service-read";
+import type { AgentServiceRead } from "../../agent-service-reads/agent-service-read";
 import { readAgentServiceStore } from "../../agent-service-reads/agent-service-read";
 import { DAY, HOUR, MIN } from "../../core/clock";
 import { fileAt, onFileChange } from "../../core/file-trigger";
@@ -324,7 +324,7 @@ export const recordSuggestionPush = (
   }));
 
 /**
- * Whether a desk wake (`agentWakesSince`) was for chat `ref` (folded): a standing wait's message in it, or a matter's
+ * Whether an agent service wake (`agentWakesSince`) was for chat `ref` (folded): a standing wait's message in it, or a matter's
  * wake by one of its messages; the wake's chat folded as its source names it now (`foldedRefOf`), so a WhatsApp `@lid`
  * meets its phone JID.
  */
@@ -340,7 +340,7 @@ export function isWakeFor(
 }
 
 /**
- * The chat a desk wake was in: its payload's `{source, chat}`, or a matter wake's message `sourceRef` (its id's chat
+ * The chat an agent service wake was in: its payload's `{source, chat}`, or a matter wake's message `sourceRef` (its id's chat
  * part, else its source's `chatOfMessage`, as iMessage ids carry none); none for another.
  */
 function wakeChatOf(
@@ -363,10 +363,10 @@ function wakeChatOf(
   return chat ? { chat, source: r.source } : undefined;
 }
 
-const deskValueOf = <T>(read: DeskRead<T>, empty: T) =>
+const agentServiceValueOf = <T>(read: AgentServiceRead<T>, empty: T) =>
   read.state === "ok" ? read.value : empty;
 
-/** `chat-sync`'s suggestions: timers, the decisions file, the desk's waits and wakes, the matters' watches. */
+/** `chat-sync`'s suggestions: timers, the decisions file, the agent service's waits and wakes, the matters' watches. */
 export const suggestionSyncDepsNow = (): SuggestionSyncDeps => ({
   ...suggestionDepsNow,
   isBadMoment: async () => (await ownerMomentNow()).badUntil !== undefined,
@@ -390,7 +390,7 @@ export const suggestionSyncDepsNow = (): SuggestionSyncDeps => ({
     const probe = probeOf(c, chatOf(c.ref).chat, people);
     return (
       isWatchedByMatter(probe, people) ||
-      deskValueOf(
+      agentServiceValueOf(
         readAgentServiceStore(
           (db) => isChatWatchedByAgent(db, probe, people),
           false
@@ -402,7 +402,7 @@ export const suggestionSyncDepsNow = (): SuggestionSyncDeps => ({
   wokenSince: (ref, since) => {
     const messagingOf = readOnceEach(messagingNow);
     const chat = foldedRefOf(ref, messagingOf);
-    return deskValueOf(
+    return agentServiceValueOf(
       readAgentServiceStore(
         (db) => agentWakesSince(db, since.toISOString()),
         []

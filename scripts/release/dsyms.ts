@@ -1,7 +1,7 @@
 // The dSYM store: every build installed on the phone or the Watch keeps its dSYMs here, outside any
 // worktree, as <STORE>/<binary UUID>/<name>.dSYM beside a build.json (commit, date, UUIDs, and the Life work it carries
 // on the phone: `life-work-live.ts` tells him once the phone runs it). install-phone.ts and the OTA build fill it;
-// symbolicate.ts and Life's desk read it.
+// symbolicate.ts and Life's agent service read it.
 
 import { existsSync, readFileSync } from "node:fs";
 import { cp, mkdir } from "node:fs/promises";

@@ -16,7 +16,7 @@ import {
   readOpenRequestsAndKey,
 } from "../owner-requests/inbox";
 
-// A matter row as every reader gives it (`read_matters`, `read_matter`, the desk's count, a person's read): the row with
+// A matter row as every reader gives it (`read_matters`, `read_matter`, the agent service's count, a person's read): the row with
 // how many of its open checks are in his `now` part and whether it needs him, over his open checks read once (`readOpenRequests`).
 
 /** Each row with `nowDecisions` (its inbox checks in the `now` part, `requestsOnMatterOf`) and `needsYou` (`needsYouOf`, the one rule): a check on its page only (`isInboxRequestForOwner`) counts in neither. Pure. */
@@ -67,7 +67,7 @@ let kept:
  * The matters as rows now (`openMatters`: running, or open or closed as asked, of one person, project or area when given), over his open checks read
  * once; each with its icon (`iconNow`) and `agentOf`'s agent: `read_matters` and a person's
  * read alike. Of one project, its page's head too (`project`). Read again only when its key changed: the checks' key
- * (`decisionsAndKeyNow`: it covers the matter book's files and his day), the query, and the agents' stamp. `version` is the answer's own digest
+ * (`ownerRequestsAndKeyNow`: it covers the matter book's files and his day), the query, and the agents' stamp. `version` is the answer's own digest
  * (`answerVersionOf`): two processes giving the same version give the same rows.
  */
 export const readMatterRowsNow = async (

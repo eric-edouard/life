@@ -9,7 +9,13 @@ import type { EventFilter } from "../../records/registered-agent";
 import type { Stay } from "../../sources/voice-server/voice-server-places";
 import { PAYMENTS_FIXTURE } from "../../test-data/payments-fixture";
 import { register, setWait } from "../assignments/assignment-writes";
-import { advance, ahead, asgOf, on, setup } from "../test-support/test-desk";
+import {
+  advance,
+  ahead,
+  asgOf,
+  on,
+  setup,
+} from "../test-support/test-agent-service";
 import { pollChannels, readPeopleOnce } from "./agent-service-polls";
 import { wakeDue } from "./wake-due";
 
@@ -36,12 +42,12 @@ const stay = (north = 0, over: Partial<Stay> = {}): Stay => ({
   ...over,
 });
 
-/** A desk whose voice server holds `list` (failing with `lifelog.why`), and an agent after its first turn waiting on `filters`. */
+/** An agent service whose voice server holds `list` (failing with `lifelog.why`), and an agent after its first turn waiting on `filters`. */
 async function waitingOn(...filters: Partial<EventFilter>[]) {
   const s = setup();
   const list: Stay[] = [];
   const voiceServer: { why: string } = { why: "" };
-  s.desk.channels = [
+  s.agentService.channels = [
     placesChannelOf(() =>
       voiceServer.why
         ? Promise.reject(new Error(voiceServer.why))
@@ -52,14 +58,14 @@ async function waitingOn(...filters: Partial<EventFilter>[]) {
       between: () => Promise.resolve([]),
     })),
   ];
-  const id = register(s.desk, {
+  const id = register(s.agentService, {
     brief: "Test brief: start when he reaches the site",
     folder: s.dir,
     runtime: "fake",
   });
-  await wakeDue(s.desk);
+  await wakeDue(s.agentService);
   const rewait = (...events: Partial<EventFilter>[]) =>
-    setWait(s.desk, on(s.desk, id), {
+    setWait(s.agentService, on(s.agentService, id), {
       events,
       reason: "an arrival",
       until: ahead(HOUR),
@@ -69,9 +75,10 @@ async function waitingOn(...filters: Partial<EventFilter>[]) {
   advance(MIN);
   const poll = async () => {
     advance(MIN);
-    await pollChannels(s.desk, readPeopleOnce());
+    await pollChannels(s.agentService, readPeopleOnce());
   };
-  const queued = () => queuedEvents(s.desk.db, asgOf(s.desk, id));
+  const queued = () =>
+    queuedEvents(s.agentService.db, asgOf(s.agentService, id));
   return { ...s, id, list, poll, queued, rewait, set, voiceServer };
 }
 
@@ -163,19 +170,20 @@ test("a wait refuses coordinates alone, a radius alone, and coordinates on a cha
 });
 
 test("a failing read queues nothing and the next wake says so", async () => {
-  const { desk, fake, voiceServer, list, poll, queued } = await waitingOn({
-    channels: ["places"],
-  });
+  const { agentService, fake, voiceServer, list, poll, queued } =
+    await waitingOn({
+      channels: ["places"],
+    });
   voiceServer.why = "lifelog: down";
   list.push(stay(0));
   await poll();
   expect(queued()).toEqual([]);
   advance(HOUR);
-  await wakeDue(desk);
+  await wakeDue(agentService);
   expect(fake.said.at(-1)?.message).toMatch(UNREAD);
 });
 
-test("a read of stays gives up after 10 seconds, so a hanging lifelog never holds the desk's tick for long", async () => {
+test("a read of stays gives up after 10 seconds, so a hanging lifelog never holds the agent service's tick for long", async () => {
   const asked: unknown[] = [];
   await placesChannelOf((...args: unknown[]) => {
     asked.push(args[1]);

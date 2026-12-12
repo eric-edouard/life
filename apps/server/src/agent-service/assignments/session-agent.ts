@@ -1,8 +1,8 @@
 import { AGENT_TITLE } from "../../../../claude-plugin/agent-tool-wire";
 import type { AgentRow } from "../../agent-service-reads/agent-service-read";
 import {
+  AGENT_SERVICE_RUN,
   assignmentOf,
-  DESK_RUN,
   modelOf,
 } from "../../agent-service-reads/agent-service-read";
 import type { AgentRole } from "../../core/agent-role";
@@ -16,7 +16,7 @@ import type { AgentService } from "../store/agent-service-writes";
 import { rulesOf } from "./agent-packet";
 import { codingFolderOf } from "./coding-worktree";
 
-// Single session-agent builder for every desk runtime call (`wakeDue`, `tryRemind`, `continueOnMac`, `main-session`):
+// Single session-agent builder for every agent service runtime call (`wakeDue`, `tryRemind`, `continueOnMac`, `main-session`):
 // resolves sticky routing speed, standing rules (`rulesOf`, including `main`), and matter coding worktrees in one place.
 
 const now = () => clock().toISOString();
@@ -27,7 +27,7 @@ const ROLE_NAMES: Record<AgentRole, string> = {
   main: "Ask Life",
 };
 
-/** The main session's effort when neither he nor the desk's settings set one: every runtime takes `low`. */
+/** The main session's effort when neither he nor the agent service's settings set one: every runtime takes `low`. */
 const MAIN_EFFORT = "low";
 
 /** Whether a session started by this turn is interactive (Ask Life, user-initiated agent/matter, card answer, main question, or work handed from Ask Life). */
@@ -80,7 +80,7 @@ export function sessionSpeedOf(
         { assignment_id: string; cause: string; started_at: string },
         [string, string]
       >(
-        `select assignment_id, cause, started_at from turn where agent_id = ? and session = ? and ${DESK_RUN} order by id limit 1`
+        `select assignment_id, cause, started_at from turn where agent_id = ? and session = ? and ${AGENT_SERVICE_RUN} order by id limit 1`
       )
       .get(a.id, start.session);
     if (first) {
@@ -106,7 +106,7 @@ export function sessionSpeedOf(
 }
 
 /**
- * Builds the runtime `SessionAgent` for `a`: its door, working folder (`codingFolderOf`, with per-matter coding
+ * Builds the runtime `SessionAgent` for `a`: its agent tool server, working folder (`codingFolderOf`, with per-matter coding
  * worktree only when `start.matterWork` is provided by `wakeDue`), title, model/effort, sticky routing speed
  * (`sessionSpeedOf`), standing rules (`rulesOf`, including `main`), and `readInForce`, read fresh.
  */
@@ -133,7 +133,7 @@ export function sessionAgentFor(
           routeSpeed: "fast" as const,
         }
       : {}),
-    door: agentToolConnectionOf(a.id),
+    agentToolConnection: agentToolConnectionOf(a.id),
     folder,
     id: a.id,
     inForce: readInForce(),

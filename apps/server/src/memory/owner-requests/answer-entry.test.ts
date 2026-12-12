@@ -4,7 +4,7 @@ import { DAY } from "../../core/clock";
 import { refusalKindOf } from "../../core/refused";
 import { answerSubmittedRequest } from "./answer-submitted-request";
 import { STALE_DECISION } from "./owner-request-version";
-import { requestDecision } from "./submit-owner-request";
+import { submitOwnerRequest } from "./submit-owner-request";
 import { DECISIONS } from "./submitted-request-events";
 
 // The answer entry (`answerSubmittedRequest`) checks the card's version his answer names against the card as shown,
@@ -13,7 +13,7 @@ import { DECISIONS } from "./submitted-request-events";
 const NOW = new Date("2026-11-18T09:00:00.000Z");
 
 const askCard = () =>
-  requestDecision(
+  submitOwnerRequest(
     "planner",
     {
       context: "A made-up reason to ask.",

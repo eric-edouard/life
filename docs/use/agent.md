@@ -3,7 +3,7 @@
 How-to: hand your requests to agents that act on them. This is optional. Without them, Life still answers every
 question; it just never hands work to anyone.
 
-Your agents run on this Mac, started by Life's desk (setup's AI step turns it on). When you say "hey Life, book a
+Your agents run on this Mac, started by Life's agent service (setup's AI step turns it on). When you say "hey Life, book a
 table for Friday" near your phone (with [voice](voice.md) on), Life takes your words as if you had typed them in Ask Life:
 your phone says "Life heard you", your words show in the thread, and the answer follows there, or a line saying what
 Life couldn't do and why. Longer work goes on to an agent. Anything it would send in your name comes to you first as a

@@ -14,14 +14,14 @@ import { appendJsonl } from "../../core/jsonl";
 import { releasePath, takeOwned } from "../../core/lock";
 import type { MatterNow } from "../../records/matter-event";
 import { MatterEvent } from "../../records/matter-event";
-import { inputs } from "../../test-data/decisions-test-inputs";
+import { inputs } from "../../test-data/owner-requests-test-inputs";
 import { NO_DELETIONS } from "../corrections/deletions";
 import { recordInstruction } from "../ledger/apply-instruction";
 import { INSTRUCTIONS } from "../ledger/instructions";
 import { requestsForOwnerOf } from "../owner-requests/owner-request-model";
 import {
-  agentDecisionOf,
-  decisionInstructionsOf,
+  agentRequestOf,
+  requestInstructionsOf,
 } from "../owner-requests/owner-request-problems";
 import { MATTER_LOG } from "../store/memory-paths";
 import { recordMatterControl } from "./matter-controls";
@@ -304,7 +304,7 @@ test("matter-gate-source-hash-stable: indexed card scopes and repeat refusal pre
       text: "Keep this quiet",
     });
     expect(
-      decisionInstructionsOf({ matter: A }).some((i) => i.effect === "quiet")
+      requestInstructionsOf({ matter: A }).some((i) => i.effect === "quiet")
     ).toBe(true);
     const ask = {
       ask: "Decide it",
@@ -318,8 +318,8 @@ test("matter-gate-source-hash-stable: indexed card scopes and repeat refusal pre
     const sourceVersions = sourceVersionsOfMatter(s.current());
     const earlier = [
       { ...ask, at: AT, matter: A, sourceVersions, state: "lapsed" },
-    ] as Parameters<typeof agentDecisionOf>[1];
-    const result = agentDecisionOf(ask, earlier, { matter: A });
+    ] as Parameters<typeof agentRequestOf>[1];
+    const result = agentRequestOf(ask, earlier, { matter: A });
     expect(result.sourceVersions).toBe(sourceVersions);
     expect(result.problem).toContain("none of its sources changed");
   } finally {

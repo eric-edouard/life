@@ -3,7 +3,7 @@ import { rmSync } from "node:fs";
 import { dirname } from "node:path";
 import { quietLineOf } from "../../agent-service-reads/thread-reads";
 import { appendJsonl } from "../../core/jsonl";
-import { DESK_STORE } from "../../core/paths";
+import { AGENT_SERVICE_STORE } from "../../core/paths";
 import { setSettings } from "../../core/settings";
 import { deleteFromMemoryAndTodoItems } from "../../host/acts/deletion-door";
 import { readCorrections } from "../../memory/corrections/corrections";
@@ -23,14 +23,19 @@ import {
   turnFixture,
   voiceServer,
 } from "../../test-data/store-fixtures";
-import { register } from "../assignments/assignment-writes";
 import { openAgentServiceStore } from "../store/agent-service-writes";
-import { askedOf, on, seeding, setup } from "../test-support/test-desk";
+import {
+  askedOf,
+  on,
+  seeding,
+  setup,
+  setupWorker,
+} from "../test-support/test-agent-service";
 import { applyThreadDeletions, askAssignment } from "./main-questions";
 import { blankDeletedThreadEntries } from "./thread-deletions";
 
 // His deletion reaches the Life thread's entries, agents' quiet lines and his instructions (v4.1, bundle J): the preview lists them, the
-// record names them, the desk blanks the entries on its tick and an answer never writes back onto one. Made-up words.
+// record names them, the agent service blanks the entries on its tick and an answer never writes back onto one. Made-up words.
 
 const AT = "2026-10-14T09:00:00.000Z";
 const JOB = "job-1";
@@ -41,17 +46,17 @@ beforeEach(() => {
     desk: { defaultRuntime: "claude", runtimes: { claude: {} } },
     sources: ["voice"],
   });
-  rmSync(dirname(DESK_STORE), { force: true, recursive: true });
+  rmSync(dirname(AGENT_SERVICE_STORE), { force: true, recursive: true });
 });
 afterEach(() => {
   setSettings({ desk: null, sources: [] });
-  rmSync(dirname(DESK_STORE), { force: true, recursive: true });
+  rmSync(dirname(AGENT_SERVICE_STORE), { force: true, recursive: true });
   rmSync(CORRECTIONS, { force: true });
   rmSync(INSTRUCTIONS, { force: true });
   rmSync(WATCH, { force: true, recursive: true });
 });
 
-/** A record naming `refs`, as the door writes it. */
+/** A record naming `refs`, as the agent tool server writes it. */
 const deleted = (refs: string[]) =>
   appendJsonl(CORRECTIONS, Correction, [
     {
@@ -67,7 +72,7 @@ const deleted = (refs: string[]) =>
     },
   ]);
 
-test("the door: the preview lists the entries and instructions holding the words; an answer quoting them after the preview leaves the digest as it was; the record names them; the desk's tick blanks the entries", async () => {
+test("the agent tool server: the preview lists the entries and instructions holding the words; an answer quoting them after the preview leaves the digest as it was; the record names them; the agent service's tick blanks the entries", async () => {
   const server = voiceServer({
     [`/transcription-jobs/${JOB}/transcript`]: () => ({
       turns: [
@@ -84,10 +89,10 @@ test("the door: the preview lists the entries and instructions holding the words
     })
   );
   store.db.close();
-  const desk = openAgentServiceStore(DESK_STORE);
+  const agentService = openAgentServiceStore(AGENT_SERVICE_STORE);
   try {
     const entry = (words: string, answer: string, refs: string[] = []) =>
-      seeding(desk).run(
+      seeding(agentService).run(
         "insert into thread_entry (asked_at, words, answer, refs, screen) values (?, ?, ?, ?, '{}')",
         [AT, words, answer, JSON.stringify(refs)]
       );
@@ -96,7 +101,7 @@ test("the door: the preview lists the entries and instructions holding the words
     entry("Any news?", "Nothing new today.");
     // An agent's quiet line quoting the words (its `doing`), and one that does not.
     const quiet = (id: string, doing: string, rev = "r1") =>
-      seeding(desk).run(
+      seeding(agentService).run(
         "insert or replace into quiet_line (assignment_id, doing, eta, at, rev) values (?, ?, null, ?, ?)",
         [id, doing, AT, rev]
       );
@@ -118,7 +123,7 @@ test("the door: the preview lists the entries and instructions holding the words
       refs: [],
       said: "that goes",
     };
-    // The desk off: its copies are found all the same.
+    // The agent service off: its copies are found all the same.
     setSettings({ desk: null });
     const preview = await deleteFromMemoryAndTodoItems(ask);
     expect("askAgain" in preview && preview.copies).toEqual([
@@ -141,28 +146,30 @@ test("the door: the preview lists the entries and instructions holding the words
       quoting.id,
     ]);
     // The quiet line is hidden at read at once, then deleted by the tick.
-    expect(quietLineOf(desk, "asg_quoting")).toBeUndefined();
-    expect(quietLineOf(desk, "asg_other")?.doing).toBe("Sorting the photos");
+    expect(quietLineOf(agentService, "asg_quoting")).toBeUndefined();
+    expect(quietLineOf(agentService, "asg_other")?.doing).toBe(
+      "Sorting the photos"
+    );
     // The instruction quoting them is gone at read, its file never rewritten.
     expect(instructionsFor({}).map((i) => i.id)).toEqual([other.id]);
 
     // The tick blanks them in place, once; the unrelated one stands.
-    expect(blankDeletedThreadEntries(desk)).toBe(3);
-    expect(blankDeletedThreadEntries(desk)).toBe(0);
-    expect(desk.query("select assignment_id from quiet_line").all()).toEqual([
-      { assignment_id: "asg_other" },
-    ]);
+    expect(blankDeletedThreadEntries(agentService)).toBe(3);
+    expect(blankDeletedThreadEntries(agentService)).toBe(0);
+    expect(
+      agentService.query("select assignment_id from quiet_line").all()
+    ).toEqual([{ assignment_id: "asg_other" }]);
     // A later line on the same work is another line: it shows, and the tick leaves it.
     quiet("asg_quoting", "Sorting the drawings", "r2");
-    expect(quietLineOf(desk, "asg_quoting")?.doing).toBe(
+    expect(quietLineOf(agentService, "asg_quoting")?.doing).toBe(
       "Sorting the drawings"
     );
-    blankDeletedThreadEntries(desk);
-    expect(quietLineOf(desk, "asg_quoting")?.doing).toBe(
+    blankDeletedThreadEntries(agentService);
+    expect(quietLineOf(agentService, "asg_quoting")?.doing).toBe(
       "Sorting the drawings"
     );
     expect(
-      desk
+      agentService
         .query(
           "select id, words, answer, screen, deleted_at is not null as gone from thread_entry order by id"
         )
@@ -180,14 +187,14 @@ test("the door: the preview lists the entries and instructions holding the words
       { answer: "", gone: 1, id: 4, screen: null, words: "" },
     ]);
   } finally {
-    desk.close();
+    agentService.close();
     server.close();
   }
 });
 
 test("an answer arriving after its entry was deleted writes nothing onto it", async () => {
   const t = setup();
-  t.desk.runtimes = { pi: t.fake.runtime };
+  t.agentService.runtimes = { pi: t.fake.runtime };
   setSettings({ desk: { runtimes: {} } });
   const { answer } = await askedOf(
     t,
@@ -203,7 +210,7 @@ test("an answer arriving after its entry was deleted writes nothing onto it", as
   );
   expect(answer).toMatchObject({ kind: "reply" });
   expect(
-    t.desk.db
+    t.agentService.db
       .query(
         "select words, answer, deleted_at is not null as gone from thread_entry"
       )
@@ -212,11 +219,10 @@ test("an answer arriving after its entry was deleted writes nothing onto it", as
 });
 
 test("desk-deleted-question-waiter: his deletion of the ask a question came from resolves the main session's wait at once", async () => {
-  const { desk } = setup();
-  const agent = register(desk, { brief: "Test brief", runtime: "fake" });
+  const { agent, agentService } = setupWorker();
   const asked = askAssignment(
-    desk,
-    on(desk, agent).id,
+    agentService,
+    on(agentService, agent).id,
     "Where are we with the plumber?",
     7
   );
@@ -224,21 +230,21 @@ test("desk-deleted-question-waiter: his deletion of the ask a question came from
     throw new Error(asked.error);
   }
   deleted(["thread:7"]);
-  applyThreadDeletions(desk.db);
+  applyThreadDeletions(agentService.db);
   expect(await asked.reply).toBeNull();
 });
 
 test("delete-one-thread-ask: thread:<id> previews his ask by its words, writes it alone, and the tick blanks it and its files' names", async () => {
-  const desk = openAgentServiceStore(DESK_STORE);
+  const agentService = openAgentServiceStore(AGENT_SERVICE_STORE);
   try {
     const entry = (words: string) =>
-      seeding(desk).run(
+      seeding(agentService).run(
         "insert into thread_entry (asked_at, words, answer, refs) values (?, ?, 'Noted.', '[]')",
         [AT, words]
       );
     entry("Remind me about the green folder");
     entry("Any news?");
-    seeding(desk).run(
+    seeding(agentService).run(
       "insert into thread_entry_file (entry_id, position, file_id, name, type) values (1, 0, 'file_a', 'folder-scan.pdf', 'application/pdf')"
     );
     const ask = { refs: ["thread:1"], said: "delete that ask" };
@@ -261,16 +267,16 @@ test("delete-one-thread-ask: thread:<id> previews his ask by its words, writes i
     await deleteFromMemoryAndTodoItems({ ...ask, confirm: preview.confirm });
     const line = readCorrections().at(-1);
     expect(line?.kind === "deleted" && line.refs).toEqual(["thread:1"]);
-    expect(blankDeletedThreadEntries(desk)).toBe(1);
+    expect(blankDeletedThreadEntries(agentService)).toBe(1);
     expect(
-      desk
+      agentService
         .query("select words from thread_entry order by id")
         .all()
         .map((r) => (r as { words: string }).words)
     ).toEqual(["", "Any news?"]);
-    expect(desk.query("select name from thread_entry_file").all()).toEqual([
-      { name: "" },
-    ]);
+    expect(
+      agentService.query("select name from thread_entry_file").all()
+    ).toEqual([{ name: "" }]);
     // Gone already, or never there: refused.
     await expect(deleteFromMemoryAndTodoItems(ask)).rejects.toThrow(
       "no thread entry thread:1"
@@ -279,6 +285,6 @@ test("delete-one-thread-ask: thread:<id> previews his ask by its words, writes i
       deleteFromMemoryAndTodoItems({ refs: ["thread:9"], said: "x" })
     ).rejects.toThrow("no thread entry");
   } finally {
-    desk.close();
+    agentService.close();
   }
 });

@@ -2,7 +2,7 @@ import { afterAll, beforeEach, expect, spyOn, test } from "bun:test";
 import { rmSync } from "node:fs";
 import { readCorrections } from "../../memory/corrections/corrections";
 import type { InboxRequestForOwner } from "../../memory/owner-requests/owner-request-model";
-import { LIFE_DECISIONS } from "../../memory/owner-requests/requests-for-owner";
+import { LIFE_OWNER_REQUESTS } from "../../memory/owner-requests/requests-for-owner";
 import { CORRECTIONS } from "../../memory/store/memory-paths";
 import { answerWithResult } from "./answer-result";
 
@@ -22,7 +22,7 @@ const CARD = {
   cardVersion: "0000000000000000",
   group: "your move",
   matter: null,
-  options: LIFE_DECISIONS["your move"].options,
+  options: LIFE_OWNER_REQUESTS["your move"].options,
   pushId: "",
   ref: `move:${STEP.ref}/${STEP.ref}`,
   subject: STEP.ref,

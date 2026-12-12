@@ -15,7 +15,7 @@ import { projectMatterLog } from "../matters/matter-events";
 import { MATTER_INDEX } from "../matters/matter-index";
 import { readMatterById, readOpenMatters } from "../matters/matter-index-reads";
 import { appendMatterEvent } from "../matters/matter-writer";
-import { requestDecision } from "../owner-requests/submit-owner-request";
+import { submitOwnerRequest } from "../owner-requests/submit-owner-request";
 import { DECISIONS } from "../owner-requests/submitted-request-events";
 import { agentQuestionsNow } from "../owner-requests/submitted-requests";
 import {
@@ -334,7 +334,7 @@ it("deleting a middle chat message resolves its unit/facts/cards without collidi
     const now = new Date();
     const deadline = new Date(now.getTime() + 2 * 3_600_000).toISOString();
     // Each card rests on its message by a link: a fact no matter holds is his owner step, no card's subject (case owner-step-not-a-matter).
-    const waCard = await requestDecision(
+    const waCard = await submitOwnerRequest(
       "agent-a",
       {
         context: "Decision [message](life:msg:whatsapp|m2).",
@@ -349,7 +349,7 @@ it("deleting a middle chat message resolves its unit/facts/cards without collidi
       },
       now
     );
-    const imCard = await requestDecision(
+    const imCard = await submitOwnerRequest(
       "agent-a",
       {
         context: "Decision [message](life:msg:imessage|m2).",

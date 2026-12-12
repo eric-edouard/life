@@ -7,8 +7,8 @@ import { EVENT_CHANNELS } from "../../events/event-channels";
 import { matcherOf } from "../../events/event-match";
 import {
   DECISION_ANSWERED,
-  decisionCursorOf,
-  pollDecisions,
+  ownerRequestCursorOf,
+  pollOwnerRequests,
 } from "../../events/events";
 import { needsShownOf } from "../../memory/asks/needs";
 import {
@@ -17,10 +17,10 @@ import {
 } from "../../memory/owner-requests/answer-submitted-request";
 import type { InboxRequestForOwner } from "../../memory/owner-requests/owner-request-model";
 import {
-  readDecisionRules,
-  readDecisionSelfCheck,
+  readRequestRules,
+  readRequestSelfCheck,
 } from "../../memory/owner-requests/owner-request-pages";
-import { requestDecision } from "../../memory/owner-requests/submit-owner-request";
+import { submitOwnerRequest } from "../../memory/owner-requests/submit-owner-request";
 import {
   DECISIONS,
   doneSeenByOf,
@@ -54,7 +54,7 @@ const OPTIONS = [
   { id: "drop", label: "Drop it" },
 ];
 const transfer = (over = {}) =>
-  requestDecision("planner", {
+  submitOwnerRequest("planner", {
     context: "A made-up reason to ask.",
     deadline: new Date(Date.now() + 2 * DAY).toISOString(),
     doneSeenBy: "payment",
@@ -135,8 +135,11 @@ const answer = async (ref: string, options: string[], note?: string) => {
 /** What the asker's poll from `from` hears: past the half-open window's end, so a line written this instant is in. */
 const eventsOf = async (from: Date) => {
   await Bun.sleep(5);
-  return pollDecisions(DECISION_ANSWERED, decisionCursorOf(from), "planner")
-    .events;
+  return pollOwnerRequests(
+    DECISION_ANSWERED,
+    ownerRequestCursorOf(from),
+    "planner"
+  ).events;
 };
 
 test("his I've paid finds the payment: Life looks, the card ends, the asker hears doneSeen", async () => {
@@ -604,9 +607,9 @@ test("a card's parts are checked when asked, each refusal pointing at its page; 
 
 test("the card's rules are short and each part's are a fetch away", async () => {
   expect(
-    readDecisionRules().length - readDecisionSelfCheck().length
+    readRequestRules().length - readRequestSelfCheck().length
   ).toBeLessThan(1650);
-  expect(readDecisionSelfCheck().length).toBeLessThan(1000);
+  expect(readRequestSelfCheck().length).toBeLessThan(1000);
   const page = await openById("ask/payment", undefined, undefined, () =>
     Promise.resolve("")
   );

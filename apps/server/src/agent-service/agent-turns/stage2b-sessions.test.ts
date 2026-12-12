@@ -11,7 +11,7 @@ import { register } from "../assignments/assignment-writes";
 import { spendingStopInTurn } from "../owner-requests/spending-stop";
 import type { Connection } from "../runtimes/session-runtime";
 import { sessionRuntime } from "../runtimes/session-runtime";
-import { flush, on, seeding, setup } from "../test-support/test-desk";
+import { flush, on, seeding, setup } from "../test-support/test-agent-service";
 import { wakeDue } from "../wakes/wake-due";
 import { trackActiveTurn } from "./active-turns";
 import {
@@ -27,7 +27,7 @@ import { markTurnBegun } from "./settle-agent-turn";
 // spend-approval wait binding, and wedged begun-turn recovery. Made-up fixtures only.
 
 test("a new session whose process is gone before its run ended is listed in his app, and its turn settles with real usage", async () => {
-  const { desk } = setup();
+  const { agentService } = setup();
   const exited = Promise.withResolvers<void>();
   const done = Promise.withResolvers<{
     ok: boolean;
@@ -80,12 +80,15 @@ test("a new session whose process is gone before its run ended is listed in his 
         stop: () => Promise.resolve(),
       } satisfies Connection)
   );
-  desk.runtimes = { fake: rt };
+  agentService.runtimes = { fake: rt };
 
-  const agent = register(desk, { brief: "Start race agent", runtime: "fake" });
-  await wakeDue(desk);
+  const agent = register(agentService, {
+    brief: "Start race agent",
+    runtime: "fake",
+  });
+  await wakeDue(agentService);
   await flush();
-  const turn = openTurn(desk.db, agent);
+  const turn = openTurn(agentService.db, agent);
   expect(turn?.begun_at).not.toBeNull();
   // Process exit drives the 2-hop run.ended chain.
   exited.resolve();
@@ -94,44 +97,47 @@ test("a new session whose process is gone before its run ended is listed in his 
   listGate.resolve();
   await flush();
   expect(await rt.state("sess_list_race")).toBe("idle");
-  expect(turnOf(desk.db, turn?.id ?? 0)?.outcome).toBe("default_wait");
+  expect(turnOf(agentService.db, turn?.id ?? 0)?.outcome).toBe("default_wait");
 });
 
 test("closeAssignment cancels an opening turn without a session and settles it as finished; stopAndSettleOpenTurn closes a stalled turn as failed", async () => {
-  const { desk } = setup();
-  const agentA = register(desk, { brief: "Opening agent", runtime: "fake" });
-  const aA = agentOf(desk.db, agentA);
-  const sA = on(desk, agentA);
+  const { agentService } = setup();
+  const agentA = register(agentService, {
+    brief: "Opening agent",
+    runtime: "fake",
+  });
+  const aA = agentOf(agentService.db, agentA);
+  const sA = on(agentService, agentA);
   if (!aA) {
     throw new Error("Test: missing agentA");
   }
   const nowIso = clock().toISOString();
-  seeding(desk.db).run(
+  seeding(agentService.db).run(
     "insert into event (assignment_id, event_id, name, payload, received_at) values (?, 'evt_close', 'message.received', '{}', ?)",
     [sA.id, nowIso]
   );
-  const turnA = claimAgentTurn(desk.db, {
+  const turnA = claimAgentTurn(agentService.db, {
     agent: aA,
     assignmentId: sA.id,
     cause: "event",
-    selectedEvents: selectQueuedEvents(desk.db, sA.id),
+    selectedEvents: selectQueuedEvents(agentService.db, sA.id),
   });
   if (turnA === null) {
     throw new Error("Test: claim failed");
   }
-  expect(markTurnBegun(desk.db, turnA)).toBe(true);
+  expect(markTurnBegun(agentService.db, turnA)).toBe(true);
   let cancelledA = false;
-  trackActiveTurn(desk.db, turnA, {
+  trackActiveTurn(agentService.db, turnA, {
     cancel: () => {
       cancelledA = true;
     },
   });
   // No session recorded on turnA yet, yet closeAssignment cancels its in-process handle and settles as finished.
-  await closeAssignment(desk, sA.id, "done by test");
+  await closeAssignment(agentService, sA.id, "done by test");
   expect(cancelledA).toBe(true);
-  expect(turnOf(desk.db, turnA)?.outcome).toBe("finished");
+  expect(turnOf(agentService.db, turnA)?.outcome).toBe("finished");
   expect(
-    desk.db
+    agentService.db
       .query<{ consumed_at: string | null }, [string]>(
         "select consumed_at from event where assignment_id = ? and event_id = 'evt_close'"
       )
@@ -139,13 +145,16 @@ test("closeAssignment cancels an opening turn without a session and settles it a
   ).not.toBeNull();
 
   // stopAndSettleOpenTurn (used by agent-changes.ts stop) cancels and closes a stalled turn as failed directly.
-  const agentB = register(desk, { brief: "Stalled agent", runtime: "fake" });
-  const aB = agentOf(desk.db, agentB);
-  const sB = on(desk, agentB);
+  const agentB = register(agentService, {
+    brief: "Stalled agent",
+    runtime: "fake",
+  });
+  const aB = agentOf(agentService.db, agentB);
+  const sB = on(agentService, agentB);
   if (!aB) {
     throw new Error("Test: missing agentB");
   }
-  const turnB = claimAgentTurn(desk.db, {
+  const turnB = claimAgentTurn(agentService.db, {
     agent: aB,
     assignmentId: sB.id,
     cause: "deadline",
@@ -154,63 +163,68 @@ test("closeAssignment cancels an opening turn without a session and settles it a
     throw new Error("Test: claimB failed");
   }
   let cancelledB = false;
-  trackActiveTurn(desk.db, turnB, {
+  trackActiveTurn(agentService.db, turnB, {
     cancel: () => {
       cancelledB = true;
     },
   });
-  await stopAndSettleOpenTurn(desk, agentB, {
+  await stopAndSettleOpenTurn(agentService, agentB, {
     ok: false,
     why: "he stopped its agent",
   });
   expect(cancelledB).toBe(true);
-  expect(turnOf(desk.db, turnB)?.outcome).toBe("failed");
+  expect(turnOf(agentService.db, turnB)?.outcome).toBe("failed");
 
   // Live watchTurnRun with a recorded session: closeAssignment settles as "finished" and consumes handed events
   // before stopOpenRun triggers run.ended({ ok: false }), and fenceOpenTurn preserves its `why`.
-  const agentC = register(desk, {
+  const agentC = register(agentService, {
     brief: "Live watched agent",
     runtime: "fake",
   });
-  const sC = on(desk, agentC);
-  seeding(desk.db).run(
+  const sC = on(agentService, agentC);
+  seeding(agentService.db).run(
     "insert into event (assignment_id, event_id, name, payload, received_at) values (?, 'evt_live_close', 'message.received', '{}', ?)",
     [sC.id, nowIso]
   );
-  await wakeDue(desk);
+  await wakeDue(agentService);
   await flush();
-  const liveTurnC = openTurn(desk.db, agentC);
+  const liveTurnC = openTurn(agentService.db, agentC);
   expect(liveTurnC?.session).not.toBeNull();
   expect(liveTurnC?.begun_at).not.toBeNull();
-  await closeAssignment(desk, sC.id, "done while live");
+  await closeAssignment(agentService, sC.id, "done while live");
   await flush();
-  expect(turnOf(desk.db, liveTurnC?.id ?? 0)?.outcome).toBe("finished");
+  expect(turnOf(agentService.db, liveTurnC?.id ?? 0)?.outcome).toBe("finished");
   expect(
-    desk.db
+    agentService.db
       .query<{ consumed_at: string | null }, [string]>(
         "select consumed_at from event where assignment_id = ? and event_id = 'evt_live_close'"
       )
       .get(sC.id)?.consumed_at
   ).not.toBeNull();
 
-  const agentD = register(desk, {
+  const agentD = register(agentService, {
     brief: "Live unbegun agent",
     runtime: "fake",
   });
-  const sD = on(desk, agentD);
+  const sD = on(agentService, agentD);
   const { fake } = setup();
   fake.holdBegun();
-  desk.runtimes = { fake: fake.runtime };
-  await wakeDue(desk);
+  agentService.runtimes = { fake: fake.runtime };
+  await wakeDue(agentService);
   await flush();
-  const liveTurnD = openTurn(desk.db, agentD);
+  const liveTurnD = openTurn(agentService.db, agentD);
   expect(liveTurnD?.session).not.toBeNull();
   expect(liveTurnD?.begun_at).toBeNull();
-  await fenceOpenTurn(desk, agentD, (id) => id === sD.id, "moved to codex");
+  await fenceOpenTurn(
+    agentService,
+    agentD,
+    (id) => id === sD.id,
+    "moved to codex"
+  );
   await flush();
-  expect(turnOf(desk.db, liveTurnD?.id ?? 0)?.outcome).toBe("failed");
+  expect(turnOf(agentService.db, liveTurnD?.id ?? 0)?.outcome).toBe("failed");
   expect(
-    desk.db
+    agentService.db
       .query<{ why_not_started: string | null }, [string]>(
         "select why_not_started from assignment where id = ?"
       )
@@ -219,21 +233,24 @@ test("closeAssignment cancels an opening turn without a session and settles it a
 });
 
 test("a plan runtime's turns count toward the spending stop at their model's list price (R2)", async () => {
-  const { desk } = setup();
+  const { agentService } = setup();
   setSettings({ budget: { monthlyUsd: 100 } });
-  const agent = register(desk, { brief: "Test brief", runtime: "fake" });
-  const s = on(desk, agent);
+  const agent = register(agentService, {
+    brief: "Test brief",
+    runtime: "fake",
+  });
+  const s = on(agentService, agent);
   const at = clock().toISOString();
   // A Claude turn on his plan: no bill (`cost_usd` null), a million output tokens of Opus.
-  seeding(desk.db).run(
+  seeding(agentService.db).run(
     "insert into turn (agent_id, assignment_id, cause, started_at, begun_at, ended_at, outcome, model, tokens_in, tokens_cached, tokens_out) values (?, ?, 'deadline', ?, ?, ?, 'finished', 'claude:opus', 0, 0, 1000000)",
     [agent, s.id, at, at, at]
   );
-  seeding(desk.db).run(
+  seeding(agentService.db).run(
     "insert into turn (agent_id, assignment_id, cause, started_at) values (?, ?, 'deadline', ?)",
     [agent, s.id, clock().toISOString()]
   );
-  expect(await spendingStopInTurn(desk, agent, 0)).toContain(
+  expect(await spendingStopInTurn(agentService, agent, 0)).toContain(
     "past its spending stop"
   );
 });

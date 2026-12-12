@@ -13,7 +13,7 @@ import {
   readCutSpend,
   readRecordedSpend,
 } from "../../test-support/spend-checks";
-import { setup } from "../../test-support/test-desk";
+import { setup } from "../../test-support/test-agent-service";
 import { TEST_LAUNCH_WITHIN_MS } from "../../test-support/test-launch";
 import { wakeDue } from "../../wakes/wake-due";
 import type { Agent, RunEnd, Runtime } from "../contract";
@@ -29,7 +29,7 @@ import { SUBAGENT } from "./pi-subagent";
 const dir = join(tmpdir(), `life-pi-spend-${crypto.randomUUID()}`);
 
 const agent: Agent = {
-  door: agentToolConnectionOf("agt_made"),
+  agentToolConnection: agentToolConnectionOf("agt_made"),
   effort: "low",
   folder: tmpdir(),
   id: "agt_made",
@@ -121,7 +121,7 @@ const SUBAGENT_HEARD: { ctx: unknown; event: unknown } = {
 };
 
 /**
- * Agent `id`'s in-turn spending stop as pi's extension runs it (`stopAtSpendingStop`), its door answered in-process:
+ * Agent `id`'s in-turn spending stop as pi's extension runs it (`stopAtSpendingStop`), its agent tool server answered in-process:
  * the subagent's result heard, what the extension answers its next call.
  */
 const nextCallAfterSubagent = async (id: string): Promise<unknown> => {
@@ -177,19 +177,19 @@ describe("the pi runtime's spend per turn", () => {
 
 describe("the pi runtime's spending stop inside a turn", () => {
   it("desk-spend-every-end-per-runtime: a pi subagent whose calls cross the spending stop stops the turn inside it", async () => {
-    const { desk } = setup();
+    const { agentService } = setup();
     // A stop at 2.00: 2% of 100; the turn's own call alone (0.10) is far under it.
     setSettings({ budget: { monthlyUsd: 100 } });
-    const id = register(desk, { brief: "Test brief", runtime: "fake" });
-    await wakeDue(desk);
-    // The extension's call to its door, answered by the desk's door in-process.
-    const door = spyOn(globalThis, "fetch").mockImplementation(
+    const id = register(agentService, { brief: "Test brief", runtime: "fake" });
+    await wakeDue(agentService);
+    // The extension's call to its agent tool server, answered by the agent tool server in-process.
+    const agentToolConnection = spyOn(globalThis, "fetch").mockImplementation(
       Object.assign(
         (
           input: string | URL | Request,
           init?: RequestInit
         ): Promise<Response> =>
-          agentToolRequestHandler(desk)(new Request(input, init)),
+          agentToolRequestHandler(agentService)(new Request(input, init)),
         // \`fetch\` also carries \`preconnect\`; this mock never opens a connection.
         { preconnect: globalThis.fetch.preconnect }
       )
@@ -199,9 +199,9 @@ describe("the pi runtime's spending stop inside a turn", () => {
         block: true,
         reason: expect.stringContaining("This work has used 2.50 dollars"),
       });
-      expect(openTurn(desk.db, id)?.stopped_spending).toBe(1);
+      expect(openTurn(agentService.db, id)?.stopped_spending).toBe(1);
     } finally {
-      door.mockRestore();
+      agentToolConnection.mockRestore();
       setSettings({ budget: null });
     }
   });

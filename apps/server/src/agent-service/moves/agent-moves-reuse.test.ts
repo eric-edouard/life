@@ -31,7 +31,7 @@ import {
   setup,
   toDo,
   withBook,
-} from "../test-support/test-desk";
+} from "../test-support/test-agent-service";
 import { wakeDue } from "../wakes/wake-due";
 import {
   advanceReassignmentsAndRuntimeSwitches,
@@ -47,16 +47,20 @@ afterEach(() => {
 
 const STEP = "obs_00000000a078";
 
-/** His `hand_over` as the desk applies it (`applyAgentChanges`): the change and its `agent_change` row, in one transaction. */
-function move(desk: AgentService, c: Omit<AgentChange, "action">, ask: string) {
-  return desk.db.transaction(() => {
+/** His `hand_over` as the agent service applies it (`applyAgentChanges`): the change and its `agent_change` row, in one transaction. */
+function move(
+  agentService: AgentService,
+  c: Omit<AgentChange, "action">,
+  ask: string
+) {
+  return agentService.db.transaction(() => {
     const r = recordReassignmentOrRuntimeSwitch(
-      desk,
+      agentService,
       ask,
       { action: "hand_over", ...c },
       {}
     );
-    seeding(desk.db).run(
+    seeding(agentService.db).run(
       "insert into agent_change (ask, agent_id, error, applied_at) values (?, ?, ?, ?)",
       [
         ask,
@@ -69,48 +73,50 @@ function move(desk: AgentService, c: Omit<AgentChange, "action">, ask: string) {
   })();
 }
 
-/** Ends `id`'s open turn on `rt` deterministically (as `test-desk.ts`'s `end` does for `fake`). */
+/** Ends `id`'s open turn on `rt` deterministically (as `test-agent-service.ts`'s `end` does for `fake`). */
 async function endOn(
-  desk: AgentService,
+  agentService: AgentService,
   rt: ReturnType<typeof fakeRuntime>,
   id: string
 ) {
-  const s = rt.sessions.get(agentOf(desk.db, id)?.session ?? "");
+  const s = rt.sessions.get(agentOf(agentService.db, id)?.session ?? "");
   if (s) {
     s.running = false;
   }
-  await settleAgentTurn(desk, openTurn(desk.db, id)?.id ?? 0, { ok: true });
+  await settleAgentTurn(agentService, openTurn(agentService.db, id)?.id ?? 0, {
+    ok: true,
+  });
 }
 
 /** Runs a runtime switch for `id` to `to` through its commit, optionally writing `notes` just before it. */
 async function commitRuntimeSwitch(
-  desk: AgentService,
+  agentService: AgentService,
   id: string,
   to: string,
   ask: string,
   notes?: string
 ) {
   if (notes) {
-    writeNotes(desk, on(desk, id), notes);
+    writeNotes(agentService, on(agentService, id), notes);
   }
-  expect(move(desk, { agent: id, runtime: to }, ask)).toEqual({ id });
-  await advanceReassignmentsAndRuntimeSwitches(desk);
+  expect(move(agentService, { agent: id, runtime: to }, ask)).toEqual({ id });
+  await advanceReassignmentsAndRuntimeSwitches(agentService);
 }
 
-/** A desk with `fake` and `other` runtimes, and an agent holding a matter, waiting after its first turn. */
+/** An agent service with `fake` and `other` runtimes, and an agent holding a matter, waiting after its first turn. */
 async function holding() {
   const t = setup();
-  t.desk.embedder = null;
+  t.agentService.embedder = null;
   const other = fakeRuntime();
-  t.desk.runtimes.other = other.runtime;
-  const old = register(t.desk, {
+  t.agentService.runtimes.other = other.runtime;
+  const old = register(t.agentService, {
     brief: "Test brief: the boiler",
     folder: t.dir,
     matter: "matter_00000000a078",
     runtime: "fake",
   });
-  await wakeDue(t.desk);
-  await setWait(t.desk, on(t.desk, old), {
+  await wakeDue(t.agentService);
+  await setWait(t.agentService, on(t.agentService, old), {
     events: [ANA],
     reason: "Ana's reply",
     until: ahead(DAY),
@@ -120,41 +126,41 @@ async function holding() {
 }
 
 test("switching A -> B -> A resumes A's prior idle session with fresh NOTES.md on an isOwn agent", async () => {
-  const { desk, dir, fake } = setup();
-  desk.embedder = null;
+  const { agentService, dir, fake } = setup();
+  agentService.embedder = null;
   const other = fakeRuntime();
-  desk.runtimes.other = other.runtime;
-  const id = register(desk, {
+  agentService.runtimes.other = other.runtime;
+  const id = register(agentService, {
     brief: "Test brief: own subject",
     folder: dir,
     runtime: "fake",
   });
-  await wakeDue(desk);
-  await setWait(desk, on(desk, id), {
+  await wakeDue(agentService);
+  await setWait(agentService, on(agentService, id), {
     events: [ANA],
     reason: "waiting",
     until: ahead(DAY),
   });
-  await endOn(desk, fake, id);
-  const first = agentOf(desk.db, id);
+  await endOn(agentService, fake, id);
+  const first = agentOf(agentService.db, id);
   expect(first?.session).toBeTruthy();
 
   // Switch fake -> other (no prior session on other: starts fresh).
-  await commitRuntimeSwitch(desk, id, "other", "ask_to_other");
-  expect(agentOf(desk.db, id)).toMatchObject({
+  await commitRuntimeSwitch(agentService, id, "other", "ask_to_other");
+  expect(agentOf(agentService.db, id)).toMatchObject({
     runtime: "other",
     session: null,
   });
   // The old runtime's kept process for that session is closed at the commit, not left warm.
   expect(fake.stopped).toEqual([String(first?.session)]);
-  await wakeDue(desk);
-  await setWait(desk, on(desk, id), {
+  await wakeDue(agentService);
+  await setWait(agentService, on(agentService, id), {
     events: [ANA],
     reason: "waiting on other",
     until: ahead(DAY),
   });
-  await endOn(desk, other, id);
-  const otherSession = agentOf(desk.db, id)?.session;
+  await endOn(agentService, other, id);
+  const otherSession = agentOf(agentService.db, id)?.session;
   expect(otherSession).toBeTruthy();
 
   // What the parked fake session last said, and other's session before and after it: the delta starts there.
@@ -168,22 +174,22 @@ test("switching A -> B -> A resumes A's prior idle session with fresh NOTES.md o
   ]);
   // Switch other -> fake: prior fake session is idle, so it is reopened and resumed with fresh NOTES.md.
   await commitRuntimeSwitch(
-    desk,
+    agentService,
     id,
     "fake",
     "ask_back_to_fake",
     "Test notes: latest handoff from other"
   );
   // Notes written before both: the parked session's last word is the later watermark.
-  const notes = resolveNotesPath(on(desk, id).notes_path) ?? "";
+  const notes = resolveNotesPath(on(agentService, id).notes_path) ?? "";
   utimesSync(notes, new Date(ago(5)), new Date(ago(5)));
-  expect(agentOf(desk.db, id)).toMatchObject({
+  expect(agentOf(agentService.db, id)).toMatchObject({
     link: first?.link,
     runtime: "fake",
     session: first?.session,
   });
   expect(
-    desk.db
+    agentService.db
       .query<
         {
           ended_at: string | null;
@@ -211,7 +217,7 @@ test("switching A -> B -> A resumes A's prior idle session with fresh NOTES.md o
     },
   ]);
 
-  await wakeDue(desk);
+  await wakeDue(agentService);
   const resumed = fake.said.at(-1);
   expect(resumed?.ref).toBe(first?.session ?? "");
   expect(resumed?.message).toContain("Test notes: latest handoff from other");
@@ -223,16 +229,16 @@ test("switching A -> B -> A resumes A's prior idle session with fresh NOTES.md o
 test.each(["gone", "running"] as const)(
   "switching back falls back cleanly to a fresh session when the prior session is %s",
   async (state) => {
-    const { desk, fake, old, other } = await holding();
-    const firstSession = agentOf(desk.db, old)?.session ?? "";
-    await commitRuntimeSwitch(desk, old, "other", `ask_1_${state}`);
-    await wakeDue(desk);
-    await setWait(desk, on(desk, old), {
+    const { agentService, fake, old, other } = await holding();
+    const firstSession = agentOf(agentService.db, old)?.session ?? "";
+    await commitRuntimeSwitch(agentService, old, "other", `ask_1_${state}`);
+    await wakeDue(agentService);
+    await setWait(agentService, on(agentService, old), {
       events: [ANA],
       reason: "waiting on other",
       until: ahead(DAY),
     });
-    await endOn(desk, other, old);
+    await endOn(agentService, other, old);
 
     if (state === "gone") {
       fake.sessions.delete(firstSession);
@@ -240,57 +246,57 @@ test.each(["gone", "running"] as const)(
       fake.sessions.set(firstSession, { running: true });
     }
 
-    await commitRuntimeSwitch(desk, old, "fake", `ask_2_${state}`);
-    expect(agentOf(desk.db, old)).toMatchObject({
+    await commitRuntimeSwitch(agentService, old, "fake", `ask_2_${state}`);
+    expect(agentOf(agentService.db, old)).toMatchObject({
       runtime: "fake",
       session: null,
     });
-    await wakeDue(desk);
-    const freshSession = agentOf(desk.db, old)?.session;
+    await wakeDue(agentService);
+    const freshSession = agentOf(agentService.db, old)?.session;
     expect(freshSession).toBeTruthy();
     expect(freshSession).not.toBe(firstSession);
   }
 );
 
 test("a switch whose reopened session fails to resume starts fresh; only a fresh one failing rolls back, the old session kept", async () => {
-  const { desk, fake, old, other } = await holding();
-  const firstSession = agentOf(desk.db, old)?.session ?? "";
+  const { agentService, fake, old, other } = await holding();
+  const firstSession = agentOf(agentService.db, old)?.session ?? "";
   advance(MIN);
-  await commitRuntimeSwitch(desk, old, "other", "ask_to_other");
-  await wakeDue(desk);
-  const otherSession = agentOf(desk.db, old)?.session ?? "";
-  await setWait(desk, on(desk, old), {
+  await commitRuntimeSwitch(agentService, old, "other", "ask_to_other");
+  await wakeDue(agentService);
+  const otherSession = agentOf(agentService.db, old)?.session ?? "";
+  await setWait(agentService, on(agentService, old), {
     events: [ANA],
     reason: "waiting on other",
     until: ahead(DAY),
   });
-  await endOn(desk, other, old);
+  await endOn(agentService, other, old);
 
   // Switch back to fake, reopening firstSession, whose resume fails: the switch goes on with a fresh session.
-  await commitRuntimeSwitch(desk, old, "fake", "ask_back_fail");
-  expect(agentOf(desk.db, old)?.session).toBe(firstSession);
+  await commitRuntimeSwitch(agentService, old, "fake", "ask_back_fail");
+  expect(agentOf(agentService.db, old)?.session).toBe(firstSession);
   fake.isFailing = true;
-  await wakeDue(desk);
-  await advanceReassignmentsAndRuntimeSwitches(desk);
-  expect(agentOf(desk.db, old)).toMatchObject({
+  await wakeDue(agentService);
+  await advanceReassignmentsAndRuntimeSwitches(agentService);
+  expect(agentOf(agentService.db, old)).toMatchObject({
     runtime: "fake",
     session: null,
   });
-  expect(parkedSessionOf(desk.db, old, "fake")).toBeNull();
+  expect(parkedSessionOf(agentService.db, old, "fake")).toBeNull();
   // The failed resume is not the move's latest turn: the switch waits for the fresh one, never rolled back on it.
-  await advanceReassignmentsAndRuntimeSwitches(desk);
-  expect(agentOf(desk.db, old)?.runtime).toBe("fake");
+  await advanceReassignmentsAndRuntimeSwitches(agentService);
+  expect(agentOf(agentService.db, old)?.runtime).toBe("fake");
 
   // The fresh one fails too (after the failed turn's retry gap): the switch rolls back to other's session.
   advance(6 * MIN);
-  await wakeDue(desk);
-  await advanceReassignmentsAndRuntimeSwitches(desk);
-  expect(agentOf(desk.db, old)).toMatchObject({
+  await wakeDue(agentService);
+  await advanceReassignmentsAndRuntimeSwitches(agentService);
+  expect(agentOf(agentService.db, old)).toMatchObject({
     runtime: "other",
     session: otherSession,
   });
   expect(
-    desk.db
+    agentService.db
       .query<{ ref: string; why_ended: string | null }, [string]>(
         "select ref, why_ended from session where agent_id = ? and runtime = 'fake' order by rowid limit 1"
       )
@@ -299,47 +305,47 @@ test("a switch whose reopened session fails to resume starts fresh; only a fresh
 
   // Once fake runs again, a switch back starts fresh there and is done when its turn begins.
   fake.isFailing = false;
-  await commitRuntimeSwitch(desk, old, "fake", "ask_back_ok");
+  await commitRuntimeSwitch(agentService, old, "fake", "ask_back_ok");
   // After the failed turns' retry gap.
   advance(HOUR);
-  await wakeDue(desk);
-  const fresh = agentOf(desk.db, old)?.session;
+  await wakeDue(agentService);
+  const fresh = agentOf(agentService.db, old)?.session;
   expect(fresh).toBeTruthy();
   expect(fresh).not.toBe(firstSession);
 });
 
 test("a switch whose reopened session fails to resume goes on fresh and is done when the fresh turn begins", async () => {
-  const { desk, fake, old, other } = await holding();
-  const firstSession = agentOf(desk.db, old)?.session ?? "";
+  const { agentService, fake, old, other } = await holding();
+  const firstSession = agentOf(agentService.db, old)?.session ?? "";
   advance(MIN);
-  await commitRuntimeSwitch(desk, old, "other", "ask_to_other");
-  await wakeDue(desk);
-  await setWait(desk, on(desk, old), {
+  await commitRuntimeSwitch(agentService, old, "other", "ask_to_other");
+  await wakeDue(agentService);
+  await setWait(agentService, on(agentService, old), {
     events: [ANA],
     reason: "waiting on other",
     until: ahead(DAY),
   });
-  await endOn(desk, other, old);
-  await commitRuntimeSwitch(desk, old, "fake", "ask_back");
+  await endOn(agentService, other, old);
+  await commitRuntimeSwitch(agentService, old, "fake", "ask_back");
   fake.isFailing = true;
-  await wakeDue(desk);
-  await advanceReassignmentsAndRuntimeSwitches(desk);
-  await advanceReassignmentsAndRuntimeSwitches(desk);
-  expect(agentOf(desk.db, old)).toMatchObject({
+  await wakeDue(agentService);
+  await advanceReassignmentsAndRuntimeSwitches(agentService);
+  await advanceReassignmentsAndRuntimeSwitches(agentService);
+  expect(agentOf(agentService.db, old)).toMatchObject({
     runtime: "fake",
     session: null,
   });
 
   fake.isFailing = false;
   advance(6 * MIN);
-  await wakeDue(desk);
-  await advanceReassignmentsAndRuntimeSwitches(desk);
-  const fresh = agentOf(desk.db, old)?.session;
-  expect(agentOf(desk.db, old)?.runtime).toBe("fake");
+  await wakeDue(agentService);
+  await advanceReassignmentsAndRuntimeSwitches(agentService);
+  const fresh = agentOf(agentService.db, old)?.session;
+  expect(agentOf(agentService.db, old)?.runtime).toBe("fake");
   expect(fresh).toBeTruthy();
   expect(fresh).not.toBe(firstSession);
   expect(
-    desk.db
+    agentService.db
       .query<{ failed: string | null }, [string]>(
         "select failed from move where ask = ?"
       )
@@ -348,32 +354,35 @@ test("a switch whose reopened session fails to resume goes on fresh and is done 
 });
 
 test("a parked session comes back with the model and effort it ran on, and only within a day of its end", async () => {
-  const { desk, old, other } = await holding();
-  seeding(desk.db).run(
+  const { agentService, old, other } = await holding();
+  seeding(agentService.db).run(
     "update agent set model = 'made-up-model', effort = 'high' where id = ?",
     [old]
   );
-  const firstSession = agentOf(desk.db, old)?.session ?? "";
-  await commitRuntimeSwitch(desk, old, "other", "ask_to_other");
-  expect(agentOf(desk.db, old)).toMatchObject({ effort: null, model: null });
-  expect(parkedSessionOf(desk.db, old, "fake")).toEqual({
+  const firstSession = agentOf(agentService.db, old)?.session ?? "";
+  await commitRuntimeSwitch(agentService, old, "other", "ask_to_other");
+  expect(agentOf(agentService.db, old)).toMatchObject({
+    effort: null,
+    model: null,
+  });
+  expect(parkedSessionOf(agentService.db, old, "fake")).toEqual({
     effort: "high",
     link: expect.any(String),
     model: "made-up-model",
     ref: firstSession,
   });
-  await wakeDue(desk);
-  await setWait(desk, on(desk, old), {
+  await wakeDue(agentService);
+  await setWait(agentService, on(agentService, old), {
     events: [ANA],
     reason: "waiting on other",
     until: ahead(DAY),
   });
-  await endOn(desk, other, old);
+  await endOn(agentService, other, old);
   // A day and more later, the parked session has gone stale: the switch back starts fresh (within it, see below).
   advance(PARKED_FOR + MIN);
-  expect(parkedSessionOf(desk.db, old, "fake")).toBeNull();
-  await commitRuntimeSwitch(desk, old, "fake", "ask_back_late");
-  expect(agentOf(desk.db, old)).toMatchObject({
+  expect(parkedSessionOf(agentService.db, old, "fake")).toBeNull();
+  await commitRuntimeSwitch(agentService, old, "fake", "ask_back_late");
+  expect(agentOf(agentService.db, old)).toMatchObject({
     effort: null,
     model: null,
     runtime: "fake",
@@ -382,22 +391,22 @@ test("a parked session comes back with the model and effort it ran on, and only 
 });
 
 test("a switch back within a day reopens the parked session on the model and effort it ran on", async () => {
-  const { desk, old, other } = await holding();
-  seeding(desk.db).run(
+  const { agentService, old, other } = await holding();
+  seeding(agentService.db).run(
     "update agent set model = 'made-up-model', effort = 'high' where id = ?",
     [old]
   );
-  const firstSession = agentOf(desk.db, old)?.session ?? "";
-  await commitRuntimeSwitch(desk, old, "other", "ask_to_other");
-  await wakeDue(desk);
-  await setWait(desk, on(desk, old), {
+  const firstSession = agentOf(agentService.db, old)?.session ?? "";
+  await commitRuntimeSwitch(agentService, old, "other", "ask_to_other");
+  await wakeDue(agentService);
+  await setWait(agentService, on(agentService, old), {
     events: [ANA],
     reason: "waiting on other",
     until: ahead(DAY),
   });
-  await endOn(desk, other, old);
-  await commitRuntimeSwitch(desk, old, "fake", "ask_back");
-  expect(agentOf(desk.db, old)).toMatchObject({
+  await endOn(agentService, other, old);
+  await commitRuntimeSwitch(agentService, old, "fake", "ask_back");
+  expect(agentOf(agentService.db, old)).toMatchObject({
     effort: "high",
     model: "made-up-model",
     runtime: "fake",
@@ -408,31 +417,36 @@ test("a switch back within a day reopens the parked session on the model and eff
 test("switching a matter holder back to its prior idle session forgets the steps it was shown and includes fresh NOTES.md without repeating firstTurnOf", async () => {
   const matter = { id: "matter_00000000a078", steps: [STEP] };
   await withBook([toDo(STEP, "I'll fix the boiler")], matter, async () => {
-    const { desk, fake, old, other } = await holding();
-    const firstSession = agentOf(desk.db, old)?.session ?? "";
-    const asg = on(desk, old);
+    const { agentService, fake, old, other } = await holding();
+    const firstSession = agentOf(agentService.db, old)?.session ?? "";
+    const asg = on(agentService, old);
 
-    await commitRuntimeSwitch(desk, old, "other", "ask_matter_to_other");
-    await wakeDue(desk);
-    await setWait(desk, asg, {
+    await commitRuntimeSwitch(
+      agentService,
+      old,
+      "other",
+      "ask_matter_to_other"
+    );
+    await wakeDue(agentService);
+    await setWait(agentService, asg, {
       events: [ANA],
       reason: "waiting on other",
       until: ahead(DAY),
     });
-    await endOn(desk, other, old);
-    expect([...handedSteps(desk.db, asg.id)]).toEqual([STEP]);
+    await endOn(agentService, other, old);
+    expect([...handedSteps(agentService.db, asg.id)]).toEqual([STEP]);
 
     await commitRuntimeSwitch(
-      desk,
+      agentService,
       old,
       "fake",
       "ask_matter_back",
       "Test notes: plumber confirmed Friday"
     );
-    expect(agentOf(desk.db, old)?.session).toBe(firstSession);
-    expect([...handedSteps(desk.db, asg.id)]).toEqual([]);
+    expect(agentOf(agentService.db, old)?.session).toBe(firstSession);
+    expect([...handedSteps(agentService.db, asg.id)]).toEqual([]);
 
-    await wakeDue(desk);
+    await wakeDue(agentService);
     const resumed = fake.said.at(-1);
     expect(resumed?.ref).toBe(firstSession);
     expect(resumed?.message).toContain("Test notes: plumber confirmed Friday");
@@ -443,8 +457,8 @@ test("switching a matter holder back to its prior idle session forgets the steps
 });
 
 test("a secondary isOwn assignment waking after move clears still receives NOTES.md when its previous turn ran on another session", async () => {
-  const { desk, fake, old, other } = await holding();
-  const firstSession = agentOf(desk.db, old)?.session ?? "";
+  const { agentService, fake, old, other } = await holding();
+  const firstSession = agentOf(agentService.db, old)?.session ?? "";
   // Give `other` a distinct session ref sequence from `fake` (real runtimes never share session ids).
   const baseStart = other.runtime.start;
   other.runtime.start = async (agent, brief) => {
@@ -457,72 +471,72 @@ test("a secondary isOwn assignment waking after move clears still receives NOTES
     }
     return { ...started, link: `other://${ref}`, ref };
   };
-  const ownId = openAssignment(desk, old, { openedBy: "owner" });
-  const own = assignmentOf(desk.db, ownId);
+  const ownId = openAssignment(agentService, old, { openedBy: "owner" });
+  const own = assignmentOf(agentService.db, ownId);
   if (!own) {
     throw new Error("missing own assignment");
   }
-  await setWait(desk, own, {
+  await setWait(agentService, own, {
     events: [ANA],
     reason: "own wait",
     until: ahead(HOUR),
   });
 
   // Switch to other.
-  await commitRuntimeSwitch(desk, old, "other", "ask_sec_to_other");
-  await wakeDue(desk);
-  await setWait(desk, on(desk, old), {
+  await commitRuntimeSwitch(agentService, old, "other", "ask_sec_to_other");
+  await wakeDue(agentService);
+  await setWait(agentService, on(agentService, old), {
     events: [ANA],
     reason: "matter wait",
     until: ahead(DAY),
   });
-  await endOn(desk, other, old);
+  await endOn(agentService, other, old);
   // Own's next turn runs on other's session.
   advance(HOUR + MIN);
-  await wakeDue(desk);
-  expect(openTurn(desk.db, old)?.assignment_id).toBe(ownId);
-  await setWait(desk, own, {
+  await wakeDue(agentService);
+  expect(openTurn(agentService.db, old)?.assignment_id).toBe(ownId);
+  await setWait(agentService, own, {
     events: [ANA],
     reason: "own wait",
     until: ahead(2 * DAY),
   });
-  await endOn(desk, other, old);
-  writeNotes(desk, own, "Test notes: own assignment update from other");
+  await endOn(agentService, other, old);
+  writeNotes(agentService, own, "Test notes: own assignment update from other");
 
   // Switch back to fake (reusing firstSession): own's last turn ran on other's distinct session.
-  await commitRuntimeSwitch(desk, old, "fake", "ask_sec_back");
-  expect(agentOf(desk.db, old)?.session).toBe(firstSession);
-  await wakeDue(desk);
-  await setWait(desk, on(desk, old), {
+  await commitRuntimeSwitch(agentService, old, "fake", "ask_sec_back");
+  expect(agentOf(agentService.db, old)?.session).toBe(firstSession);
+  await wakeDue(agentService);
+  await setWait(agentService, on(agentService, old), {
     events: [ANA],
     reason: "matter done",
     until: ahead(5 * DAY),
   });
-  await endOn(desk, fake, old);
+  await endOn(agentService, fake, old);
 
   // Now own wakes with move === null, but prevTurn.session !== firstSession.
   // Even if that first wake fails before beginning (`begun_at === null`), its retry must still receive NOTES.md.
   advance(2 * DAY + MIN);
   fake.isFailing = true;
-  await wakeDue(desk);
+  await wakeDue(agentService);
   fake.isFailing = false;
   advance(15 * MIN);
-  await wakeDue(desk);
+  await wakeDue(agentService);
   const ownResumed = fake.said.at(-1);
   expect(ownResumed?.ref).toBe(firstSession);
   expect(ownResumed?.message).toContain(
     "Test notes: own assignment update from other"
   );
-  await setWait(desk, own, {
+  await setWait(agentService, own, {
     events: [ANA],
     reason: "own next",
     until: ahead(DAY),
   });
-  await endOn(desk, fake, old);
+  await endOn(agentService, fake, old);
 
   // Next normal wake on the same session (move === null and prevTurn.session === firstSession) omits NOTES.md.
   advance(DAY + MIN);
-  await wakeDue(desk);
+  await wakeDue(agentService);
   expect(fake.said.at(-1)?.message).not.toContain(
     "Test notes: own assignment update from other"
   );

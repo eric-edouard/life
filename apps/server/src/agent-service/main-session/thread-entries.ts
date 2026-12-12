@@ -14,7 +14,7 @@ import {
   updateThreadEntryReactions,
 } from "../store/thread-writes";
 
-// The thread entries of his asks (`thread_entry`, the desk's store: `agent-service-reads/agent-service-schema.ts`): the one place that opens one,
+// The thread entries of his asks (`thread_entry`, the agent service's store: `agent-service-reads/agent-service-schema.ts`): the one place that opens one,
 // reads one by its key, writes the main session's answer onto one, ends one with a line, records the cards its prompt
 // was told of, writes one that follows his ask (an agent's late reply, Life work going live) and puts a reaction on one
 // (his, on an agent's late reply, also to that agent). Its turn link (`turn_id`) is set and cleared by the turn's claim
@@ -39,8 +39,8 @@ export const openEntry = (db: AgentService["db"], ask: MainSessionAsk) =>
 
 /**
  * An entry with no words of his that follows his ask `entry` while it stands (not deleted): `checked`, its words and
- * the refs it cites, already checked (`checkedTextOf`); `assignment`, the agent whose running desk turn wrote it (his
- * reaction on it reaches that assignment), none for one no desk turn wrote. Its id, or null when not written.
+ * the refs it cites, already checked (`checkedTextOf`); `assignment`, the agent whose running agent service turn wrote it (his
+ * reaction on it reaches that assignment), none for one no agent service turn wrote. Its id, or null when not written.
  */
 export const followEntry = (
   db: AgentService["db"],
@@ -108,7 +108,7 @@ export const recordTold = (
 
 /**
  * Puts reaction `r` by `by` on entry `entry`'s words (Life's) or answer (his): one each, a new one replacing it, null
- * taking it off. His, on an agent's late reply its desk turn wrote, also reaches that assignment as `reply.reacted`,
+ * taking it off. His, on an agent's late reply its agent service turn wrote, also reaches that assignment as `reply.reacted`,
  * which wakes its next turn (the main session hears his reactions at his next ask). Whether it changed it, or `missing`
  * when there is no such entry.
  */

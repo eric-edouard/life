@@ -80,7 +80,7 @@ export async function execOk(
 }
 
 /**
- * The program the desk launches for a CLI: found on the PATH as it is now (`cliEnv`), less any `node_modules/.bin` (where
+ * The program the agent service launches for a CLI: found on the PATH as it is now (`cliEnv`), less any `node_modules/.bin` (where
  * `bun run` puts Life's own pinned Codex, which is not his); the bare name when none is found.
  */
 export function readProgram(name: string) {

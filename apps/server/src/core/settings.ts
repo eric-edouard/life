@@ -121,8 +121,8 @@ export const Settings = z
      */
     describePhotos: z.object({ from: z.iso.date() }).strict().optional(),
     /**
-     * The desk (`apps/server/src/agent-service/`): Life starts and wakes his registered agents. Absent means off: the app starts
-     * no desk helper and no desk code runs. `runtimes`: per runtime, the model (and effort) a registered agent runs
+     * The agent service (`apps/server/src/agent-service/`): Life starts and wakes his registered agents. Absent means off: the app starts
+     * no agent service helper and no agent service code runs. `runtimes`: per runtime, the model (and effort) a registered agent runs
      * with when it names none; none given, the runtime's own default. `defaultRuntime`: a start that names none; left
      * out, the engine's own runtime (`runtimeOfEngine`: Claude's or Codex's sign-in, else pi, which every install has).
      * `roleRuntimes`: per standing role (`AgentRole`), the runtime its agent starts on when the start names none; a role
@@ -132,14 +132,14 @@ export const Settings = z
      * `agentPostRepos`: the GitHub repos (`owner/name`) where an agent of his own Life may comment, open an issue or review
      * by itself, each post ending with `AGENT_POST_SIGNATURE` (`agent-service/runtimes/send-guard.ts`); absent means none.
      * `agentsRepo`: his agents' git repo (an absolute path): each assignment's notes file, under `assignments/`, and each
-     * agent's home, committed by the desk after each turn; absent, the notes files live under the desk's own folders and
+     * agent's home, committed by the agent service after each turn; absent, the notes files live under the agent service's own folders and
      * nothing is committed.
      * `claudeApp`: the Claude app (an absolute path to its `.app`) his "Continue on your Mac" opens a Claude agent's session in; left out,
      * `/Applications/Claude.app`. Two Claude apps share one bundle id, so it is named by path (22 Nov 2026).
      * `claudeLogin`: the Claude Code login his own agents' Claude sessions, and Life's own claude engine calls (pipeline,
      * quota, evals: `models/providers/claude.ts`), run on (`CLAUDE_CONFIG_DIR`, as T3's provider instances point theirs),
      * and the account it must be signed in as: on another, or signed out, no Claude session
-     * starts (`readClaudeBlock`); his Claude app then neither lists nor opens them (`isDeskInHisClaudeApp`). Left out,
+     * starts (`readClaudeBlock`); his Claude app then neither lists nor opens them (`isUsingOwnerClaudeLogin`). Left out,
      * Claude Code's default login (`~/.claude`).
      * `webSearch`: the providers `web_search` asks, in order, for an agent of his own Life on pi (`web-search/`); one
      * whose key his environment lacks is skipped. Left out, Life's chain (`WEB_SEARCH_CHAIN`, the owner's word of 22 Nov
@@ -376,7 +376,7 @@ export const SERVICE_DEFAULTS = {
   connector: true,
   desk: false,
 } as const;
-export const isDeskOn = (s: Pick<Settings, "desk">) =>
+export const isAgentServiceOn = (s: Pick<Settings, "desk">) =>
   isServiceOn(s.desk, SERVICE_DEFAULTS.desk);
 export const isBackupOn = (s: Pick<Settings, "backup">) =>
   isServiceOn(s.backup, SERVICE_DEFAULTS.backup);
@@ -384,11 +384,11 @@ export const isConnectorOn = (s: Pick<Settings, "connector">) =>
   isServiceOn(s.connector, SERVICE_DEFAULTS.connector);
 
 /** The Claude Code folder his own agents' Claude sessions live in (`desk.claudeLogin`), else Claude Code's default. */
-export const deskClaudeHome = () =>
+export const agentServiceClaudeHome = () =>
   settings().desk?.claudeLogin?.configDir ?? CLAUDE_HOME;
 
-/** Whether his Claude app sees the desk's Claude sessions: only on Claude Code's default login (no `desk.claudeLogin`), the one it reads. */
-export const isDeskInHisClaudeApp = () => !settings().desk?.claudeLogin;
+/** Whether his Claude app sees the agent service's Claude sessions: only on Claude Code's default login (no `desk.claudeLogin`), the one it reads. */
+export const isUsingOwnerClaudeLogin = () => !settings().desk?.claudeLogin;
 
 type SettingsInput = z.input<typeof Settings>;
 type SettingsParts = {
@@ -425,7 +425,7 @@ export const readPreferences = (): Required<Preferences> => ({
   ...settings().preferences,
 });
 
-/** His monthly amount as the file holds it now, read afresh: his `change_setting` reaches the desk without a restart. */
+/** His monthly amount as the file holds it now, read afresh: his `change_setting` reaches the agent service without a restart. */
 export const readMonthlyUsd = () => settings().budget?.monthlyUsd;
 
 /** Whether his read receipts and his typing go out into `source`'s chats, read afresh: off unless he turned it on. */

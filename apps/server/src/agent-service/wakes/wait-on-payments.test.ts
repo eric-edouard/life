@@ -19,7 +19,7 @@ import {
   chatSource,
   on,
   setup,
-} from "../test-support/test-desk";
+} from "../test-support/test-agent-service";
 import { pollChannels, readPeopleOnce } from "./agent-service-polls";
 import { wakeDue } from "./wake-due";
 
@@ -49,7 +49,7 @@ const payment = (over: Partial<Payment>): Payment => ({
 });
 
 /**
- * A desk whose money app holds `list` (off when `money.isOn` is false, failing with `money.why`), and an agent after
+ * An agent service whose money app holds `list` (off when `money.isOn` is false, failing with `money.why`), and an agent after
  * its first turn waiting on `filters`.
  */
 async function waitingOn(...filters: Partial<EventFilter>[]) {
@@ -63,17 +63,17 @@ async function waitingOn(...filters: Partial<EventFilter>[]) {
         ? Promise.reject(new Error(money.why))
         : Promise.resolve(list.filter((p) => p.date >= from && p.date <= to)),
   };
-  s.desk.channels = [
+  s.agentService.channels = [
     paymentsChannelOf(() => (money.isOn ? backend : undefined)),
   ];
-  const id = register(s.desk, {
+  const id = register(s.agentService, {
     brief: "Test brief: watch the trip's costs",
     folder: s.dir,
     runtime: "fake",
   });
-  await wakeDue(s.desk);
+  await wakeDue(s.agentService);
   const rewait = (...events: Partial<EventFilter>[]) =>
-    setWait(s.desk, on(s.desk, id), {
+    setWait(s.agentService, on(s.agentService, id), {
       events,
       reason: "a payment",
       until: ahead(HOUR),
@@ -83,9 +83,10 @@ async function waitingOn(...filters: Partial<EventFilter>[]) {
   advance(MIN);
   const poll = async () => {
     advance(5 * MIN);
-    await pollChannels(s.desk, readPeopleOnce());
+    await pollChannels(s.agentService, readPeopleOnce());
   };
-  const queued = () => queuedEvents(s.desk.db, asgOf(s.desk, id));
+  const queued = () =>
+    queuedEvents(s.agentService.db, asgOf(s.agentService, id));
   return { ...s, id, list, money, poll, queued, rewait, set };
 }
 
@@ -184,7 +185,7 @@ test("a payment with only its day wakes when it is not before the agent's day", 
 });
 
 test("a failing read queues nothing and the next wake says so", async () => {
-  const { desk, fake, list, money, poll, queued } = await waitingOn({
+  const { agentService, fake, list, money, poll, queued } = await waitingOn({
     channels: ["payments"],
   });
   money.why = "money tx: timed out";
@@ -192,13 +193,17 @@ test("a failing read queues nothing and the next wake says so", async () => {
   await poll();
   expect(queued()).toEqual([]);
   advance(HOUR);
-  await wakeDue(desk);
+  await wakeDue(agentService);
   expect(fake.said.at(-1)?.message).toMatch(UNREAD);
 });
 
 test("a wait refuses payments off, an unknown or off channel, and keys its channels cannot answer", async () => {
-  const { desk, money, rewait } = await waitingOn({ channels: ["payments"] });
-  desk.sources = [{ ...chatSource([]), name: "phone" } as ListenedSource];
+  const { agentService, money, rewait } = await waitingOn({
+    channels: ["payments"],
+  });
+  agentService.sources = [
+    { ...chatSource([]), name: "phone" } as ListenedSource,
+  ];
   const refusals = async (...filters: Partial<EventFilter>[]) =>
     (await Promise.all(filters.map((f) => rewait(f)))).map((r) =>
       "error" in r ? r.error : null
@@ -247,13 +252,13 @@ test("a payment the agent's own wait and its matter's both want wakes the matter
     from_me: false,
     quantity: "eur_out",
   };
-  const { desk, id, list, poll, queued } = await waitingOn(filter);
-  const matter = openAssignment(desk, id, {
+  const { agentService, id, list, poll, queued } = await waitingOn(filter);
+  const matter = openAssignment(agentService, id, {
     matter: "obs_test_trip",
     openedBy: "owner",
   });
   writeWait(
-    desk.db,
+    agentService.db,
     matter,
     { events: [filter], reason: "r", until: ahead(HOUR) },
     false
@@ -263,7 +268,7 @@ test("a payment the agent's own wait and its matter's both want wakes the matter
   await poll();
   await poll();
   expect(queued()).toEqual([]);
-  expect(queuedEvents(desk.db, matter).map((e) => e.event_id)).toEqual([
+  expect(queuedEvents(agentService.db, matter).map((e) => e.event_id)).toEqual([
     "payments:t1",
   ]);
 });

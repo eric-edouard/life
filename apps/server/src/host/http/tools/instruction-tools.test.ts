@@ -236,7 +236,7 @@ test("a later narrower line overrides a broader one for its scope, and History k
     { name: "Test Ana", scope: "person:test-ana" },
   ]);
   await cli("end", direct.json.line.id, "--said", "Stop that");
-  // The verb comes first, where the desk's refusal and the send guard read it: flags before it write nothing.
+  // The verb comes first, where the agent service's refusal and the send guard read it: flags before it write nothing.
   expect(
     (await cli("--said", "x", "--scope", "all", "--text", "x", "add")).code
   ).toBe(2);
@@ -337,7 +337,7 @@ test("case instruction-delete-by-ref: deleting a rule leaves the matters it clos
   ).toBe("dropped");
 });
 
-test("the terminal's owner writes are refused under the desk, its reads are not", () => {
+test("the terminal's owner writes are refused under the agent service, its reads are not", () => {
   expect(isOwnerWriteOf("ask")).toBe(true);
   expect(
     ["add", "replace", "end", "delete"].every((v) =>

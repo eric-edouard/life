@@ -49,9 +49,9 @@ export interface SettingInfo {
 }
 
 /**
- * A switch over a part of settings.json whose presence is the setting (the desk, an add-on, mail): `isOn` reads it,
+ * A switch over a part of settings.json whose presence is the setting (the agent service, an add-on, mail): `isOn` reads it,
  * `of` gives what is stored for `on` given what is stored now (undefined: the part goes). `keepsEmpty`: the part stays
- * when its last child setting is reset (the desk on, with nothing else set).
+ * when its last child setting is reset (the agent service on, with nothing else set).
  */
 export interface Kept {
   isOn: (stored: unknown) => boolean;

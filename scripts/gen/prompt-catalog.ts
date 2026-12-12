@@ -144,7 +144,7 @@ export const CATALOG: Record<string, Entry> = {
     input:
       "Input: the `card` (`title`, `question`, `draft`, `options`, `recommended`, `deadline`, `context`), the owner's `instructions`, `now`, its `state` and `waiting`.",
     subgroup: "Cards",
-    when: "On the desk's tick, for each card an agent left pending, before it reaches the owner (`gateDecisions`, `agent-service/agent-service-cycle.ts`).",
+    when: "Before the owner sees a pending request from an agent (`checkPendingOwnerRequests`, `agent-service/owner-requests/gate.ts`).",
   },
   "eval-judge": {
     input:
@@ -178,7 +178,7 @@ export const CATALOG: Record<string, Entry> = {
   "life-voice": {
     frame: "voice",
     subgroup: "Briefs",
-    when: "Every agent request: in the desk agent's standing brief and first in what holds on each request (`lifeVoice`, `inForceOf`).",
+    when: "Every agent request: in the registered agent's standing brief and first in what holds on each request (`lifeVoice`, `inForceOf`).",
   },
   "life-work-opening": {
     frame: "brief",
@@ -404,6 +404,6 @@ export const CATALOG: Record<string, Entry> = {
   "worker-brief": {
     frame: "brief",
     subgroup: "Briefs",
-    when: "When the desk registers a worker itself, for his words to an agent that ended while none stands (`readWorkerBrief`, `agent-service/assignments/role-agents.ts`).",
+    when: "When the agent service registers a worker itself, for his words to an agent that ended while none stands (`readWorkerBrief`, `agent-service/assignments/role-agents.ts`).",
   },
 };

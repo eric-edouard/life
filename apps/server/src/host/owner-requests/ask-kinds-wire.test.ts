@@ -12,11 +12,11 @@ import { rmSync } from "node:fs";
 import { DAY } from "../../core/clock";
 import { setSettings } from "../../core/settings";
 import type { MessageDraft, StoredDraft } from "../../memory/asks/draft";
-import type { Need } from "../../memory/asks/needs";
+import type { RequestNeed } from "../../memory/asks/needs";
 import { NEED_KINDS, needsShownOf } from "../../memory/asks/needs";
 import { editDraftByHand } from "../../memory/owner-requests/hand-edit";
 import { askRevision } from "../../memory/owner-requests/owner-request-revision";
-import { requestDecision } from "../../memory/owner-requests/submit-owner-request";
+import { submitOwnerRequest } from "../../memory/owner-requests/submit-owner-request";
 import { DECISIONS } from "../../memory/owner-requests/submitted-request-events";
 import {
   agentQuestionCheckOf,
@@ -45,7 +45,7 @@ afterEach(() => {
   setSettings({ appointmentsCalendar: null });
 });
 
-const NEEDS: Record<(typeof NEED_KINDS)[number], Need> = {
+const NEEDS: Record<(typeof NEED_KINDS)[number], RequestNeed> = {
   access: {
     kind: "access",
     steps: [
@@ -128,7 +128,7 @@ beforeAll(() => setSystemTime(new Date("2026-11-20T00:00:00Z")));
 afterAll(() => setSystemTime());
 
 const ask = (title: string, more: object, chat = read) =>
-  requestDecision(
+  submitOwnerRequest(
     "planner",
     {
       ask: "Pick one",

@@ -156,7 +156,7 @@ test("the phone's reads: read_pending_owner_requests, read_matters, read_matter,
   });
   const spies = [
     // Every kind of check, as Life's own builders make them over made-up records (`requestsForOwnerOf`), never by hand.
-    spyOn(checks, "decisionsAndKeyNow").mockImplementation(async () => ({
+    spyOn(checks, "ownerRequestsAndKeyNow").mockImplementation(async () => ({
       // As the inbox shows them (`inboxRequestsForOwnerOf`: push ids, urgency), under a made-up key.
       checks: checks.inboxRequestsForOwnerOf(
         checks.requestsForOwnerOf(madeUpInbox).map((c) =>

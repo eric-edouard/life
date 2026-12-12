@@ -8,7 +8,7 @@ import { readMatterLog } from "../matters/matter-events";
 import { readDismissedMatterIds } from "../matters/matter-index-reads";
 import { appendMatterEvent } from "../matters/matter-writer";
 import { samePersonRefOf } from "../people/same-person";
-import { voiceDecisionRefOf } from "../people/voice-guesses";
+import { voiceConfirmationRefOf } from "../people/voice-guesses";
 import { CORRECTIONS, MATTER_LOG } from "../store/memory-paths";
 import type { OwnerAnswer } from "./answer-owner-request";
 import {
@@ -19,12 +19,13 @@ import { laterUntilOf } from "./defer-owner-request";
 import type { InboxRequestForOwner } from "./owner-request-model";
 import { isLaterOptions } from "./owner-request-version";
 import type { RequestForOwner } from "./requests-for-owner";
-import { requestDecision } from "./submit-owner-request";
+import { submitOwnerRequest } from "./submit-owner-request";
 import { DECISIONS } from "./submitted-request-events";
 import { agentQuestionsNow } from "./submitted-requests";
 
-const voiceSpeakers: typeof import("../../sources/voice-server/voice-server-speakers") =
-  await import("../../sources/voice-server/voice-server-speakers");
+const speakers = await import(
+  "../../sources/voice-server/voice-server-speakers"
+);
 const readPeopleModule = await import("../people/read-people");
 const VER = "0000000000000000";
 const requestOf = (
@@ -46,7 +47,6 @@ const guess = requestOf("person:inf_kit", "guessed person", [
 const name = requestOf("name:kit", "name", ["Kit", "kit"]);
 const card = requestOf("person:con_kit", "contacts card");
 const ending = requestOf("obs_000000000001", "ending");
-/** The goals a new matter's Start asked the desk to start on. */
 let started: string[] = [];
 const withVer = (c: RequestForOwner, a: OwnerAnswer) =>
   isLaterOptions(a.options, c.group) ? a : { cardVersion: VER, ...a };
@@ -330,7 +330,7 @@ test("one option offered by the request; an unknown option or a second option is
 
 test("a decision goes to answerSubmittedRequest", async () => {
   rmSync(DECISIONS, { force: true });
-  const { id } = await requestDecision("planner", {
+  const { id } = await submitOwnerRequest("planner", {
     context: "A made-up reason to ask.",
     deadline: new Date(Date.now() + DAY).toISOString(),
     options: [
@@ -348,6 +348,8 @@ test("a decision goes to answerSubmittedRequest", async () => {
 });
 
 const DANA_ID = "00000000-0000-4000-8000-000000000001";
+const resolveDana = (s: string): string | null =>
+  s === DANA_ID ? "person:dana" : null;
 const item: NamingQueueItem = {
   clips: [],
   conversations: 1,
@@ -362,13 +364,15 @@ const item: NamingQueueItem = {
   words: 9,
 };
 
-/** The people a voice card's ref is read with, of a made-up `resolve`. */
 const whoOf = (resolve: (s: string) => string | null) => ({
   names: new Map([["person:dana", "Dana"]]),
   refOf: (r: string) => r,
   resolve,
   truth: { people: [] },
 });
+
+const voiceRequest = (lookup = resolveDana) =>
+  requestOf(voiceConfirmationRefOf(whoOf(lookup), item), "voice");
 
 // Voice answers released together (the phone's held answers): each reads the voice server's queue after the one before it
 // landed, so all land, and one that fails does not stop the next.
@@ -381,7 +385,7 @@ test("voice answers given at once are read and answered one at a time, and all l
   }));
   let open = [...items];
   const seen: string[] = [];
-  const queue = spyOn(voiceSpeakers, "readNamingQueueNow").mockImplementation(
+  const queue = spyOn(speakers, "readNamingQueueNow").mockImplementation(
     async () => {
       const now = open;
       await Bun.sleep(1);
@@ -392,7 +396,7 @@ test("voice answers given at once are read and answered one at a time, and all l
   const people = spyOn(readPeopleModule, "readPeople").mockResolvedValue({
     ...whoOf(resolve),
   } as never);
-  const send = spyOn(voiceSpeakers, "answerNamingQueue").mockImplementation(
+  const send = spyOn(speakers, "answerNamingQueue").mockImplementation(
     async ([v]) => {
       // The first answer is slow and fails: the next still waits for it, then lands.
       if (v?.jobId === "job-0") {
@@ -409,7 +413,7 @@ test("voice answers given at once are read and answered one at a time, and all l
     const answers = await Promise.allSettled(
       items.map((i) =>
         answerRequest(
-          requestOf(voiceDecisionRefOf(whoOf(resolve), i), "voice"),
+          requestOf(voiceConfirmationRefOf(whoOf(resolve), i), "voice"),
           {
             options: ["not-relevant"],
           }
@@ -438,20 +442,17 @@ test("voice answers given at once are read and answered one at a time, and all l
 
 // life#765: a typed name is resolved with the people the voice answer already read: one read, not two.
 test("a voice answer naming someone by a typed name reads his people once", async () => {
-  const resolve = (s: string) => (s === DANA_ID ? "person:dana" : null);
-  const voice = requestOf(voiceDecisionRefOf(whoOf(resolve), item), "voice");
-  const queue = spyOn(voiceSpeakers, "readNamingQueueNow").mockResolvedValue([
-    item,
-  ]);
+  const voice = voiceRequest();
+  const queue = spyOn(speakers, "readNamingQueueNow").mockResolvedValue([item]);
   const people = spyOn(readPeopleModule, "readPeople").mockResolvedValue({
     nameOf: () => "Dana",
     readingNow: (typed: string) =>
       typed === "Dana"
         ? { by: "his word", isShared: false, ref: "person:dana" }
         : undefined,
-    ...whoOf(resolve),
+    ...whoOf(resolveDana),
   } as never);
-  const send = spyOn(voiceSpeakers, "answerNamingQueue").mockResolvedValue({
+  const send = spyOn(speakers, "answerNamingQueue").mockResolvedValue({
     personId: "p",
   });
   try {
@@ -471,16 +472,13 @@ test("a voice answer naming someone by a typed name reads his people once", asyn
 });
 
 test("a voice's answer goes to lifelog for every turn of it: a known person is assigned, an unknown one confirmed by name, nothing is written", async () => {
-  const resolve = (s: string) => (s === DANA_ID ? "person:dana" : null);
-  const voice = requestOf(voiceDecisionRefOf(whoOf(resolve), item), "voice");
-  const queue = spyOn(voiceSpeakers, "readNamingQueueNow").mockResolvedValue([
-    item,
-  ]);
+  const voice = voiceRequest();
+  const queue = spyOn(speakers, "readNamingQueueNow").mockResolvedValue([item]);
   const people = spyOn(readPeopleModule, "readPeople").mockResolvedValue({
     nameOf: (r: string) => (r === "person:dana" ? "Dana" : "Kofi"),
-    ...whoOf(resolve),
+    ...whoOf(resolveDana),
   } as never);
-  const send = spyOn(voiceSpeakers, "answerNamingQueue").mockResolvedValue({
+  const send = spyOn(speakers, "answerNamingQueue").mockResolvedValue({
     personId: "p",
   });
   // The voice naming guessed Dana for the voices the voice server calls Dana: the card asks "Is this Dana?".
@@ -525,7 +523,7 @@ test("a voice's answer goes to lifelog for every turn of it: a known person is a
     queue.mockResolvedValueOnce([known]);
     const dana = {
       ...voice,
-      ref: voiceDecisionRefOf(whoOf(resolve), known),
+      ref: voiceConfirmationRefOf(whoOf(resolveDana), known),
       subject: "person:dana",
     };
     // "Yes" names the person on the card only: a typed name goes with "Someone else…".
@@ -585,7 +583,7 @@ test("a voice's answer goes to lifelog for every turn of it: a known person is a
   }
 });
 
-test("a new matter: Dismiss writes control: dismissed in the log, Start asks the desk with his words and writes nothing itself", async () => {
+test("a new matter: Dismiss writes control: dismissed in the log, Start asks the agent service with his words and writes nothing itself", async () => {
   const steps = ["obs_000000000071", "unit_000000000072"];
   const matter = requestOf("matter_000000000007", "new matter");
   const view = (text: string) => ({
@@ -716,18 +714,16 @@ test("someone else, named as a person lifelog knows by an id the card does not l
   const KOFI_ID = "00000000-0000-4000-8000-000000000002";
   const resolve = (s: string) =>
     ({ [DANA_ID]: "person:dana", Kofi: "person:kofi" })[s] ?? null;
-  const voice = requestOf(voiceDecisionRefOf(whoOf(resolve), item), "voice");
-  const queue = spyOn(voiceSpeakers, "readNamingQueueNow").mockResolvedValue([
-    item,
-  ]);
-  const names = spyOn(voiceSpeakers, "readVoiceNames").mockResolvedValue({
+  const voice = voiceRequest(resolve);
+  const queue = spyOn(speakers, "readNamingQueueNow").mockResolvedValue([item]);
+  const names = spyOn(speakers, "readVoiceNames").mockResolvedValue({
     [KOFI_ID]: "Kofi",
   });
   const people = spyOn(readPeopleModule, "readPeople").mockResolvedValue({
     nameOf: () => "Kofi",
     ...whoOf(resolve),
   } as never);
-  const send = spyOn(voiceSpeakers, "answerNamingQueue").mockResolvedValue({
+  const send = spyOn(speakers, "answerNamingQueue").mockResolvedValue({
     personId: "p",
   });
   try {
@@ -749,19 +745,16 @@ test("someone else, named as a person lifelog knows by an id the card does not l
 // His report of 22 Nov: a voice that was his own could not be named him. Naming him assigns the voice server's owner id, never
 // a new person by his directory name.
 test("a voice named him is assigned to lifelog's owner, and refused before lifelog has heard him", async () => {
-  const resolve = (s: string) => (s === DANA_ID ? "person:dana" : null);
-  const voice = requestOf(voiceDecisionRefOf(whoOf(resolve), item), "voice");
-  const queue = spyOn(voiceSpeakers, "readNamingQueueNow").mockResolvedValue([
-    item,
-  ]);
-  const owner = spyOn(voiceSpeakers, "readOwnerVoiceId").mockResolvedValue(
+  const voice = voiceRequest();
+  const queue = spyOn(speakers, "readNamingQueueNow").mockResolvedValue([item]);
+  const owner = spyOn(speakers, "readOwnerVoiceId").mockResolvedValue(
     "owner-id"
   );
   const people = spyOn(readPeopleModule, "readPeople").mockResolvedValue({
     nameOf: () => "Test Owner",
-    ...whoOf(resolve),
+    ...whoOf(resolveDana),
   } as never);
-  const send = spyOn(voiceSpeakers, "answerNamingQueue").mockResolvedValue({
+  const send = spyOn(speakers, "answerNamingQueue").mockResolvedValue({
     personId: "owner-id",
   });
   try {

@@ -36,7 +36,7 @@ import { readVoiceSpending } from "../../sources/voice-server/voice-server-spend
 
 // Model spending rolled up by his local day (decision 83): `LIFE_STATE_DIR/spending/<day>.json`, written whole by the
 // night for closed days that have none, never edited, so ten years of spending outlive the log's year. A day is read
-// from its records where they are (`spendsOf`): its log lines, the desk's turns ended in it, Voice's `GET /spending`.
+// from its records where they are (`spendsOf`): its log lines, the agent service's turns ended in it, Voice's `GET /spending`.
 
 const SPENDING_DIR = join(LIFE_STATE_DIR, "spending");
 /** Days written a night, newest first: a Mac off for weeks catches up a week a night. */
@@ -172,13 +172,13 @@ export async function readDaySpends(
   const chunks = await Promise.all(
     dayRanges(day, day).map(async ({ from = day, to }) => {
       const { lines, runs } = linesIn(logs, from, to);
-      const desk = readAgentServiceStore(
+      const agentService = readAgentServiceStore(
         (db) => turnsEndedIn(db, from, to),
         [],
         true
       );
-      if (desk.state === "unreadable") {
-        throw new Error(`desk: ${desk.why}`);
+      if (agentService.state === "unreadable") {
+        throw new Error(`desk: ${agentService.why}`);
       }
       const [voice, apify] = await Promise.all([
         readVoice(from, to),
@@ -186,7 +186,11 @@ export async function readDaySpends(
       ]);
       return {
         spends: [
-          ...spendsOf(lines, runs, desk.state === "ok" ? desk.value : []),
+          ...spendsOf(
+            lines,
+            runs,
+            agentService.state === "ok" ? agentService.value : []
+          ),
           ...spendsOfVoice(voice),
           ...apify.spends,
         ],
@@ -209,7 +213,7 @@ export const readSpendingDay = (day: string) =>
 /**
  * The night's step: each closed local day of the log's year with no day file, newest first, that the log holds whole
  * (its first UTC file still kept) and holds anything of; at most `DAYS_A_NIGHT` read, each on its own (one failing is
- * logged and tried the next night). A day still holding unsettled Voice work waits, up to `SETTLE_DAYS`. The desk is
+ * logged and tried the next night). A day still holding unsettled Voice work waits, up to `SETTLE_DAYS`. The agent service is
  * read even while off, and Voice set up without its token is a failed read. What it wrote.
  */
 export async function writeSpendingDays(

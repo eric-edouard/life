@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { decision, inputs } from "../../test-data/decisions-test-inputs";
+import { decision, inputs } from "../../test-data/owner-requests-test-inputs";
 import type { RequestInputs } from "./owner-request-context";
 import { requestsForOwnerOf } from "./owner-request-model";
 

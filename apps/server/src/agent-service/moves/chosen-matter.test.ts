@@ -7,7 +7,7 @@ import {
 } from "../../agent-service-reads/agent-service-read";
 import { matterWorkOf } from "../../agent-service-reads/move-read";
 import { AGENT_SERVICE_ID } from "../../core/life-names";
-import { DESK_STORE } from "../../core/paths";
+import { AGENT_SERVICE_STORE } from "../../core/paths";
 import { setSettings } from "../../core/settings";
 import { changeRegisteredAgent } from "../../host/agents/change-registered-agent";
 import { readRegisteredAgents } from "../../host/agents/registered-agents";
@@ -25,34 +25,34 @@ import {
   on,
   waitAssignments,
   withMatters,
-} from "../test-support/test-desk";
+} from "../test-support/test-agent-service";
 import { ticking } from "../test-support/test-ticker";
 import { startOnHisWords } from "./agent-changes";
 
-// The matter he chose (life#826), kept on its assignment (`matter_id`): a made-up store at the desk's own path, where
+// The matter he chose (life#826), kept on its assignment (`matter_id`): a made-up store at the agent service's own path, where
 // the connector reads it, and two made-up matters sharing one step.
 
-rmSync(dirname(DESK_STORE), { force: true, recursive: true });
+rmSync(dirname(AGENT_SERVICE_STORE), { force: true, recursive: true });
 setSettings({
   desk: {
     defaultRuntime: "claude",
     runtimes: { claude: { model: "test-model" } },
   },
 });
-const desk: AgentService = {
+const agentService: AgentService = {
   db: openAgentServiceStore(),
   embedder: null,
   runtimes: { claude: fakeRuntime().runtime },
 };
-// The ledger is shared by every test file of the run: this desk reads only the asks made from here on.
+// The ledger is shared by every test file of the run: this agent service reads only the asks made from here on.
 let page = asksFor(AGENT_SERVICE_ID);
 while (page.asks.length > 0) {
   page = asksFor(AGENT_SERVICE_ID, page.cursor);
 }
-saveCursor(desk.db, "asks", page.cursor);
+saveCursor(agentService.db, "asks", page.cursor);
 
 afterAll(() => {
-  rmSync(dirname(DESK_STORE), { force: true, recursive: true });
+  rmSync(dirname(AGENT_SERVICE_STORE), { force: true, recursive: true });
   // A start on a matter saves its goal.
   rmSync(CORRECTIONS, { force: true });
   setSettings({ desk: null });
@@ -81,18 +81,22 @@ test("a Start on a matter sharing its step with another binds directly by matter
       projectOf("test-bakery", "Test bakery"),
     ],
   } as never);
-  const first = register(desk, {
+  const first = register(agentService, {
     brief: "Test brief: first worker",
     name: "First",
     runtime: "claude",
   });
-  const second = register(desk, {
+  const second = register(agentService, {
     brief: "Test brief: second worker",
     name: "Second",
     runtime: "claude",
   });
   // Both runtime profiles are idle on their own assignments. Only the requested matter needs a turn.
-  waitAssignments(desk, on(desk, first).id, on(desk, second).id);
+  waitAssignments(
+    agentService,
+    on(agentService, first).id,
+    on(agentService, second).id
+  );
   const shared = "obs_00000000b826";
   const views = [
     {
@@ -106,7 +110,7 @@ test("a Start on a matter sharing its step with another binds directly by matter
   ];
   try {
     await withMatters(views, async () => {
-      const stopTicking = ticking(desk);
+      const stopTicking = ticking(agentService);
       const done = await changeRegisteredAgent({
         action: "start",
         agent: second,
@@ -114,11 +118,11 @@ test("a Start on a matter sharing its step with another binds directly by matter
         step: "matter_00000000b826",
       }).finally(stopTicking);
       expect(done).toMatchObject({ agent: second, state: "started" });
-      const s = openAssignmentOfMatter(desk.db, "matter_00000000b826");
+      const s = openAssignmentOfMatter(agentService.db, "matter_00000000b826");
       expect(s?.agent_id).toBe(second);
-      expect(matterWorkOf(desk.db, "matter_00000000b826")?.agent_id).toBe(
-        second
-      );
+      expect(
+        matterWorkOf(agentService.db, "matter_00000000b826")?.agent_id
+      ).toBe(second);
       // His agent list shows the matter he chose, not the other matter sharing its step.
       expect(
         (await readRegisteredAgents()).agents.find((a) => a.id === second)
@@ -126,19 +130,19 @@ test("a Start on a matter sharing its step with another binds directly by matter
       ).toBe("matter_00000000b826");
 
       expect(s?.said).toBe("Test: the bakery's oven");
-      expect(agentOf(desk.db, first)?.status).toBe("active");
+      expect(agentOf(agentService.db, first)?.status).toBe("active");
       // Holding is by matter_id: a Start on the other matter sharing `shared` goes to `first` cleanly, never colliding.
       expect(
         startOnHisWords(
-          desk,
+          agentService,
           { action: "start", matter: "matter_00000000a826", steps: [shared] },
           "Test: the garden's hedge",
           { taker: first }
         )
       ).toEqual({ id: first });
-      expect(matterWorkOf(desk.db, "matter_00000000a826")?.agent_id).toBe(
-        first
-      );
+      expect(
+        matterWorkOf(agentService.db, "matter_00000000a826")?.agent_id
+      ).toBe(first);
     });
   } finally {
     truth.mockRestore();

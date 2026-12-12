@@ -6,8 +6,8 @@ import {
 import { setSettings } from "../../core/settings";
 import type { MainSessionLine } from "../../wire/main-session-wire";
 import { openAgentServiceStore } from "../store/agent-service-writes";
-import type { TestDesk } from "../test-support/test-desk";
-import { flush, reply, setup } from "../test-support/test-desk";
+import type { TestAgentService } from "../test-support/test-agent-service";
+import { flush, reply, setup } from "../test-support/test-agent-service";
 import {
   askMainSession,
   stopMainSession,
@@ -24,10 +24,10 @@ import { askEntryOf } from "./thread-entries";
 // Steering (Nod's, 3 Dec 2026; every ask, his ruling of 4 Dec 2026): his ask while the main session's turn opens or runs
 // goes into that turn; only a runtime that refuses it makes it wait. Made-up words.
 
-let t: TestDesk;
+let t: TestAgentService;
 beforeEach(() => {
   t = setup();
-  t.desk.runtimes = { pi: t.fake.runtime };
+  t.agentService.runtimes = { pi: t.fake.runtime };
   setSettings({ desk: { runtimes: {} } });
 });
 afterAll(() => setSettings({ desk: null }));
@@ -38,15 +38,17 @@ const STEERED =
 
 test("an ask while one runs goes into its turn (steered, his words of it now the turn's), no mark on it; it ends with that turn, answered there", async () => {
   const first = askMainSession(
-    t.desk,
+    t.agentService,
     { words: "Book the plumber" },
     () => undefined
   );
   await flush();
   const ref = t.fake.said[0]?.ref ?? "";
   const queued: MainSessionLine[] = [];
-  const second = askMainSession(t.desk, { words: "Tuesday, not Monday" }, (l) =>
-    queued.push(l)
+  const second = askMainSession(
+    t.agentService,
+    { words: "Tuesday, not Monday" },
+    (l) => queued.push(l)
   );
   await flush();
   expect(queued).toEqual([
@@ -70,24 +72,24 @@ test("an ask while one runs goes into its turn (steered, his words of it now the
 
 test("every ask while a turn opens or runs steers it: one sent while it opens, a spoken one, a third in line; spoken words never set his phone", async () => {
   const first = askMainSession(
-    t.desk,
+    t.agentService,
     { words: "Book the plumber" },
     () => undefined
   );
   // Sent before the turn's runtime has it: waits for the launch, then steers.
   const opening = askMainSession(
-    t.desk,
+    t.agentService,
     { words: "Tuesday, not Monday" },
     () => undefined
   );
   await flush();
   const spoken = askMainSession(
-    t.desk,
+    t.agentService,
     { spoken: {}, words: "Make it the morning" },
     () => undefined
   );
   const third = askMainSession(
-    t.desk,
+    t.agentService,
     { words: "And ask for a quote" },
     () => undefined
   );
@@ -99,11 +101,13 @@ test("every ask while a turn opens or runs steers it: one sent while it opens, a
     expect.stringContaining("And ask for a quote"),
   ]);
   const turn = openTurn(
-    t.desk.db,
-    agentInRole(t.desk.db, "main")?.id ?? ""
+    t.agentService.db,
+    agentInRole(t.agentService.db, "main")?.id ?? ""
   )?.id;
-  expect(isSpokenWords(t.desk, turn, "Make it the morning")).toBe(true);
-  expect(isSpokenWords(t.desk, turn, "And ask for a quote")).toBe(false);
+  expect(isSpokenWords(t.agentService, turn, "Make it the morning")).toBe(true);
+  expect(isSpokenWords(t.agentService, turn, "And ask for a quote")).toBe(
+    false
+  );
   const ref = t.fake.said[0]?.ref ?? "";
   t.fake.hear(ref, { kind: "words", text: "Booked." });
   t.fake.exit(ref);
@@ -115,7 +119,7 @@ test("every ask while a turn opens or runs steers it: one sent while it opens, a
 
 test("a steered ask's words are the turn's `said` while it runs; Stop under its key, even while the steer is on its way, stops that turn", async () => {
   const first = askMainSession(
-    t.desk,
+    t.agentService,
     { words: "Book the plumber" },
     () => undefined
   );
@@ -123,27 +127,33 @@ test("a steered ask's words are the turn's `said` while it runs; Stop under its 
   const onItsWay = Promise.withResolvers<void>();
   t.fake.duringSteer = () => onItsWay.promise;
   const turn = openTurn(
-    t.desk.db,
-    agentInRole(t.desk.db, "main")?.id ?? ""
+    t.agentService.db,
+    agentInRole(t.agentService.db, "main")?.id ?? ""
   )?.id;
   const second = askMainSession(
-    t.desk,
+    t.agentService,
     { key: "k-2", words: "Tuesday, not Monday" },
     () => undefined
   );
   await flush();
   // Its words count from before the steer lands; Stop comes while it is on its way.
-  expect(hisWordsIn(t.desk, turn, "Tuesday, not Monday")).toBe(
+  expect(hisWordsIn(t.agentService, turn, "Tuesday, not Monday")).toBe(
     "Tuesday, not Monday"
   );
-  expect(hisWordsIn(t.desk, turn, "Book the plumber")).toBe("Book the plumber");
+  expect(hisWordsIn(t.agentService, turn, "Book the plumber")).toBe(
+    "Book the plumber"
+  );
   // Each one's own entry (an act on the steered ask, like a yes to be told when work is live, is kept under it).
-  const steeredEntry = hisWordsEntryOf(t.desk, turn, "Tuesday, not Monday");
-  expect(steeredEntry).toBe(askEntryOf(t.desk.db, "k-2")?.id);
-  expect(hisWordsEntryOf(t.desk, turn, "Book the plumber")).not.toBe(
+  const steeredEntry = hisWordsEntryOf(
+    t.agentService,
+    turn,
+    "Tuesday, not Monday"
+  );
+  expect(steeredEntry).toBe(askEntryOf(t.agentService.db, "k-2")?.id);
+  expect(hisWordsEntryOf(t.agentService, turn, "Book the plumber")).not.toBe(
     steeredEntry
   );
-  expect(await stopMainSession(t.desk, "k-2")).toBeUndefined();
+  expect(await stopMainSession(t.agentService, "k-2")).toBeUndefined();
   onItsWay.resolve();
   expect(await first).toMatchObject({ kind: "error" });
   expect(await second).toMatchObject({ kind: "error" });
@@ -152,14 +162,16 @@ test("a steered ask's words are the turn's `said` while it runs; Stop under its 
 test("an ask while one runs on a runtime that can't steer waits its turn with no mark on it; a retry under its key replays its lines and ends with the same answer, asking once", async () => {
   t.fake.isSteerless = true;
   const lines: MainSessionLine[] = [];
-  const first = askMainSession(t.desk, { key: "k1", words: "One" }, (l) =>
-    lines.push(l)
+  const first = askMainSession(
+    t.agentService,
+    { key: "k1", words: "One" },
+    (l) => lines.push(l)
   );
   await flush();
   const ref = t.fake.said[0]?.ref ?? "";
   t.fake.hear(ref, { kind: "words", text: "Yes." });
   const queued: MainSessionLine[] = [];
-  const second = askMainSession(t.desk, { words: "Two" }, (l) =>
+  const second = askMainSession(t.agentService, { words: "Two" }, (l) =>
     queued.push(l)
   );
   await flush();
@@ -169,8 +181,10 @@ test("an ask while one runs on a runtime that can't steer waits its turn with no
     { kind: "status", state: "queued" },
   ]);
   const replayed: MainSessionLine[] = [];
-  const retry = askMainSession(t.desk, { key: "k1", words: "One" }, (l) =>
-    replayed.push(l)
+  const retry = askMainSession(
+    t.agentService,
+    { key: "k1", words: "One" },
+    (l) => replayed.push(l)
   );
   t.fake.hear(ref, { kind: "words", text: " Done." });
   t.fake.exit(ref);
@@ -180,8 +194,8 @@ test("an ask while one runs on a runtime that can't steer waits its turn with no
   // After a restart (a new handle on the store: nothing kept in memory), the key gets its stored answer, never asked
   // again; other words under it are refused.
   const restarted = {
-    ...t.desk,
-    db: openAgentServiceStore(t.desk.db.filename),
+    ...t.agentService,
+    db: openAgentServiceStore(t.agentService.db.filename),
   };
   expect(
     await askMainSession(
@@ -207,7 +221,7 @@ test("an ask while one runs on a runtime that can't steer waits its turn with no
   t.fake.exit(ref);
   expect(await second).toEqual(reply("Two it is."));
   expect(
-    t.desk.db
+    t.agentService.db
       .query<{ answer: string; reactions: string; words: string }, []>(
         "select words, answer, reactions from thread_entry order by id"
       )
@@ -228,29 +242,29 @@ test("an ask while one runs on a runtime that can't steer waits its turn with no
 // from one ask onto another. Each act binds to one ask: asks worded the same are one request (the oldest), never two.
 test("an act binds to one ask of the turn: the same words twice are one request, a part of two asks is refused", async () => {
   const first = askMainSession(
-    t.desk,
+    t.agentService,
     { key: "k-1", words: "Fix the export button" },
     () => undefined
   );
   await flush();
   const turn = openTurn(
-    t.desk.db,
-    agentInRole(t.desk.db, "main")?.id ?? ""
+    t.agentService.db,
+    agentInRole(t.agentService.db, "main")?.id ?? ""
   )?.id;
   const ref = t.fake.said[0]?.ref ?? "";
   const second = askMainSession(
-    t.desk,
+    t.agentService,
     { key: "k-2", words: "Fix the export button" },
     () => undefined
   );
   await flush();
   const third = askMainSession(
-    t.desk,
+    t.agentService,
     { key: "k-3", words: "Don't fix the export button yet" },
     () => undefined
   );
   await flush();
-  const refOf = (said: string) => hisAskRefOf(t.desk, turn, said, "x");
+  const refOf = (said: string) => hisAskRefOf(t.agentService, turn, said, "x");
   // His whole words of the two alike asks: the oldest, every time; never the third, which holds them too.
   expect(refOf("Fix the export button")).toBe("tell-life:ask:k-1:x");
   expect(refOf("Fix the export button")).toBe("tell-life:ask:k-1:x");
@@ -266,18 +280,18 @@ test("an act binds to one ask of the turn: the same words twice are one request,
 // after a restart his phone's retry ran it again as a new ask, and its act (a Life work handoff) went out twice.
 test("an ask steered into a running turn is that turn's: a retry after a restart is refused, never run again", async () => {
   const first = askMainSession(
-    t.desk,
+    t.agentService,
     { key: "k-1", words: "Fix the export button" },
     () => undefined
   );
   await flush();
   const turn = openTurn(
-    t.desk.db,
-    agentInRole(t.desk.db, "main")?.id ?? ""
+    t.agentService.db,
+    agentInRole(t.agentService.db, "main")?.id ?? ""
   )?.id;
   const ref = t.fake.said[0]?.ref ?? "";
   const second = askMainSession(
-    t.desk,
+    t.agentService,
     { key: "k-2", words: "Fix the export button" },
     () => undefined
   );
@@ -304,32 +318,32 @@ test("an ask steered into a running turn is that turn's: a retry after a restart
 // refused, never guessed; about the same screen, one request.
 test("the same words about two different things on his screen are refused, never taken for one ask", async () => {
   const first = askMainSession(
-    t.desk,
+    t.agentService,
     { key: "k-1", screen: { open: "card:a" }, words: "Fix this" },
     () => undefined
   );
   await flush();
   const turn = openTurn(
-    t.desk.db,
-    agentInRole(t.desk.db, "main")?.id ?? ""
+    t.agentService.db,
+    agentInRole(t.agentService.db, "main")?.id ?? ""
   )?.id;
   const ref = t.fake.said[0]?.ref ?? "";
   const again = askMainSession(
-    t.desk,
+    t.agentService,
     { key: "k-2", screen: { open: "card:a" }, words: "Fix this" },
     () => undefined
   );
   await flush();
-  expect(hisAskRefOf(t.desk, turn, "Fix this", "x")).toBe(
+  expect(hisAskRefOf(t.agentService, turn, "Fix this", "x")).toBe(
     "tell-life:ask:k-1:x"
   );
   const other = askMainSession(
-    t.desk,
+    t.agentService,
     { key: "k-3", screen: { open: "card:b" }, words: "Fix this" },
     () => undefined
   );
   await flush();
-  expect(() => hisAskRefOf(t.desk, turn, "Fix this", "x")).toThrow(
+  expect(() => hisAskRefOf(t.agentService, turn, "Fix this", "x")).toThrow(
     "different things on his screen"
   );
   t.fake.hear(ref, { kind: "words", text: "Done." });

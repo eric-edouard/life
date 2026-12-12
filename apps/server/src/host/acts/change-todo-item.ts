@@ -344,7 +344,7 @@ export function autoAddRefusal(g: {
     : undefined;
 }
 
-/** Turns the auto-add permission on (his words in a Claude session) or off (his "stop", also through the agent: off only takes authority away), his `autoAdd` setting through the gate (`changeSetting`, never the desk agent: `OWNER_WRITES`): one ledger line, the latest standing. */
+/** Turns the auto-add permission on (his words in a Claude session) or off (his "stop", also through the agent: off only takes authority away), his `autoAdd` setting through the gate (`changeSetting`, never the registered agent: `OWNER_WRITES`): one ledger line, the latest standing. */
 export async function setAutoAdd(on: boolean, said: string) {
   const instruction = requested("session", said);
   const line: LedgerEntry = {

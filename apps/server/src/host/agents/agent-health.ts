@@ -10,7 +10,7 @@ import type { SessionOpenIn } from "./open-session-records";
 import { OPEN_IN_WORDS } from "./open-session-records";
 
 // The agents' health (his word of 22 Nov 2026: "an extensive health check of the agents ... that they're really
-// listening ... visible on the app for Claude Code"): a verdict per agent and one for the desk, in plain words, worked out
+// listening ... visible on the app for Claude Code"): a verdict per agent and one for the agent service, in plain words, worked out
 // when read from what the agents' read already holds (`AgentNow`, its amber), never stored. Pure: the reads are the callers'.
 
 /** Fine; needs attention (it works, something is off); broken (it can't do its job until something changes). */
@@ -35,11 +35,11 @@ export interface HealthFacts {
   /** Where his Claude app lists its session (a Claude agent of his own Life with a session); null: not judged. */
   app: AppListing | null;
   failedInARow: number;
-  /** Why it runs on pi, not its home runtime (`runtimeOf`): its home's block at the desk's last look; null: it runs at home, or its home runs. */
+  /** Why it runs on pi, not its home runtime (`runtimeOf`): its home's block at the agent service's last look; null: it runs at home, or its home runs. */
   fellBack: string | null;
   notStarted: string | null;
   runtime: string;
-  /** Why its runtime can't run at the desk's last look (`runtime_block`); null or absent: it ran. */
+  /** Why its runtime can't run at the agent service's last look (`runtime_block`); null or absent: it ran. */
   runtimeBlock: string | null | undefined;
   sessionOpenIn: SessionOpenIn | null;
   sessionOpenSince: string | null;
@@ -132,8 +132,8 @@ function hearingOf(f: HealthFacts, now: number) {
     : null;
 }
 
-/** What the desk's health reads: whether it is on and readable, its helper, the standing roles, the Life plugin. */
-export interface DeskHealthFacts {
+/** What the agent service's health reads: whether it is on and readable, its helper, the standing roles, the Life plugin. */
+export interface AgentServiceHealthFacts {
   desk: "ok" | "off" | "unreadable";
   helper: "running" | "not running";
   /** Whether the Life plugin is on in Claude Code: none when no agent runs on Claude (not judged). */
@@ -142,7 +142,7 @@ export interface DeskHealthFacts {
   missingRoles: readonly string[];
 }
 
-/** The roles the desk keeps standing from its start (`standUp`). */
+/** The roles the agent service keeps standing from its start (`standUp`). */
 export const STANDING_ROLES = ["main", "caretaker"] as const;
 
 const ROLE_WORDS: Record<string, string> = {
@@ -150,8 +150,8 @@ const ROLE_WORDS: Record<string, string> = {
   main: "No main session: Ask Life can't answer.",
 };
 
-/** The desk's own health, beside each agent's: off, unreadable, its helper down, a standing role missing, the plugin off. */
-export function deskHealthOf(f: DeskHealthFacts): Health {
+/** The agent service's own health, beside each agent's: off, unreadable, its helper down, a standing role missing, the plugin off. */
+export function agentServiceHealthOf(f: AgentServiceHealthFacts): Health {
   if (f.desk === "off") {
     return { verdict: "broken", why: ["Run agents is off."] };
   }

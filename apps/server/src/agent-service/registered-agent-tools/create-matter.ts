@@ -20,7 +20,7 @@ import { readForwardedOwnerAsk } from "../main-session/spoken-and-told-ask-intak
 import type { AgentService } from "../store/agent-service-writes";
 import { agentToolCapabilitiesOf } from "./registered-agent-tool";
 
-// `create_matter` on the desk door (#2443): replaces `promote` and one-off projects with strictly less power.
+// `create_matter` on the agent tool server (#2443): replaces `promote` and one-off projects with strictly less power.
 // Opens a matter directly from the owner's verbatim words (via `said` on a main-session turn, or a received
 // `ask.told` event for a worker). Never writes `truth/` and never starts or registers an agent.
 
@@ -39,7 +39,7 @@ export interface OpenMatterInput {
 
 /** Verifies the owner's verbatim words and raw source ref for `create_matter`. */
 function verifiedAskOf(
-  desk: AgentService,
+  agentService: AgentService,
   s: AssignmentRow,
   turn: TurnRow | null | undefined,
   o: OpenMatterInput
@@ -49,25 +49,27 @@ function verifiedAskOf(
   sourceRef: string;
   words: string;
 } {
-  if (agentToolCapabilitiesOf(agentOf(desk.db, s.agent_id)).requiresSaid) {
+  if (
+    agentToolCapabilitiesOf(agentOf(agentService.db, s.agent_id)).requiresSaid
+  ) {
     if (!o.said) {
       throw notDone("the main session must pass `said` (his verbatim words).");
     }
-    const words = hisWordsIn(desk, turn?.id, o.said);
+    const words = hisWordsIn(agentService, turn?.id, o.said);
     return {
       at: clock().toISOString(),
       origin: "ask",
-      sourceRef: askLifeRefOf(desk, turn?.id, "open_matter", { words }),
+      sourceRef: askLifeRefOf(agentService, turn?.id, "open_matter", { words }),
       words,
     };
   }
   if (!o.ask) {
     throw notDone("name `ask`, the `ask.told` event id holding his words.");
   }
-  const { at, entry, words } = readForwardedOwnerAsk(desk, s, o.ask);
+  const { at, entry, words } = readForwardedOwnerAsk(agentService, s, o.ask);
   if (
     entry !== undefined &&
-    !shownEntryOf(desk.db, entry)?.words?.includes(words)
+    !shownEntryOf(agentService.db, entry)?.words?.includes(words)
   ) {
     throw notDone(`his words of ask ${o.ask} are no longer kept.`);
   }
@@ -80,12 +82,17 @@ function verifiedAskOf(
  * existing open matter. Never writes `truth/` and never starts or registers an agent.
  */
 export async function openMatter(
-  desk: AgentService,
+  agentService: AgentService,
   s: AssignmentRow,
   turn: TurnRow | null | undefined,
   o: OpenMatterInput
 ) {
-  const { at, origin, sourceRef, words } = verifiedAskOf(desk, s, turn, o);
+  const { at, origin, sourceRef, words } = verifiedAskOf(
+    agentService,
+    s,
+    turn,
+    o
+  );
   const trimmed = words.trim();
   const goal = GoalText.parse(trimmed.slice(0, 200));
   const existing = readMatterByKey(sourceRef);

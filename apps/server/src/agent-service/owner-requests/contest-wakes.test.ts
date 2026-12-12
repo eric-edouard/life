@@ -7,36 +7,39 @@ import {
   test,
 } from "bun:test";
 import { rmSync } from "node:fs";
-// biome-ignore lint/performance/noNamespaceImport: a test reads the registered agents from its own desk
-import * as deskRead from "../../agent-service-reads/agent-service-read";
+// biome-ignore lint/performance/noNamespaceImport: a test reads the registered agents from its own agent service
+import * as agentServiceRead from "../../agent-service-reads/agent-service-read";
 import { clock, DAY, MIN } from "../../core/clock";
 import {
   DECISION_ANSWERED,
   DRAFT_CONTESTED,
   DRAFT_KEPT,
-  decisionCursorOf,
-  pollDecisions,
+  ownerRequestCursorOf,
+  pollOwnerRequests,
 } from "../../events/events";
 import { readRegisteredAgents } from "../../host/agents/registered-agents";
 import { answerSubmittedRequest } from "../../memory/owner-requests/answer-submitted-request";
 // biome-ignore lint/performance/noNamespaceImport: a test stands in for Life's reading of a draft's chat
 import * as draftAsk from "../../memory/owner-requests/draft-ask";
 import { CONTEST_WAIT } from "../../memory/owner-requests/draft-contest";
-import { requestDecision } from "../../memory/owner-requests/submit-owner-request";
+import { submitOwnerRequest } from "../../memory/owner-requests/submit-owner-request";
 import { DECISIONS } from "../../memory/owner-requests/submitted-request-events";
 import {
   advance,
   ahead,
   asgOf,
   on,
-  pastFirstDecision,
+  pastFirstRequest,
   setup,
-} from "../test-support/test-desk";
+} from "../test-support/test-agent-service";
 import { nextWakeOf } from "../wakes/wake-rule";
 import { pollAnswers } from "./answer-poll";
-import { askDecision, readContestedDecision } from "./owner-request-asks";
+import {
+  readContestedDecision,
+  submitAgentRequest,
+} from "./owner-request-asks";
 
-// The desk's side of a draft's contest, made up: two agents each draft into Noa's group chat.
+// The agent service's side of a draft's contest, made up: two agents each draft into Noa's group chat.
 
 beforeEach(() => rmSync(DECISIONS, { force: true }));
 afterEach(() => {
@@ -71,25 +74,28 @@ const card = (agent: string, over = {}) => ({
   ...over,
 });
 const ask = (agent: string, over = {}) =>
-  requestDecision("desk", card(agent, over), undefined, readChat);
-const eventsOf = (desk: ReturnType<typeof setup>["desk"], agent: string) =>
-  desk.db
+  submitOwnerRequest("desk", card(agent, over), undefined, readChat);
+const eventsOf = (
+  agentService: ReturnType<typeof setup>["agentService"],
+  agent: string
+) =>
+  agentService.db
     .query<{ event_id: string; name: string; payload: string }, [string]>(
       "select event_id, name, payload from event where assignment_id = ? order by rowid"
     )
-    .all(asgOf(desk, agent));
+    .all(asgOf(agentService, agent));
 
-test("a waiting card wakes its holder once, at once, with facts only; the holder reads it at its door, and its keep wakes the asker", async () => {
-  const { desk, waiting } = setup();
+test("a waiting card wakes its holder once, at once, with facts only; the holder reads it at its agent tool server, and its keep wakes the asker", async () => {
+  const { agentService, waiting } = setup();
   const holder = await waiting(DAY);
   const asker = await waiting(DAY);
-  pollAnswers(desk);
+  pollAnswers(agentService);
   const held = await ask(holder);
   const w = await ask(asker);
-  pollAnswers(desk);
-  pollAnswers(desk);
-  const [contested] = eventsOf(desk, holder);
-  expect(eventsOf(desk, holder)).toHaveLength(1);
+  pollAnswers(agentService);
+  pollAnswers(agentService);
+  const [contested] = eventsOf(agentService, holder);
+  expect(eventsOf(agentService, holder)).toHaveLength(1);
   expect(contested?.name).toBe(DRAFT_CONTESTED);
   expect(JSON.parse(contested?.payload ?? "")).toEqual({
     asker,
@@ -101,7 +107,7 @@ test("a waiting card wakes its holder once, at once, with facts only; the holder
   });
   expect(
     nextWakeOf(
-      on(desk, holder),
+      on(agentService, holder),
       [],
       [{ ...contested, received_at: ahead(0) } as never]
     )
@@ -109,12 +115,14 @@ test("a waiting card wakes its holder once, at once, with facts only; the holder
     cause: "answer",
   });
   // The holder reads it, as data; a card in no contest with its own is refused.
-  expect(readContestedDecision(desk, on(desk, holder), w.id)).toMatchObject({
+  expect(
+    readContestedDecision(agentService, on(agentService, holder), w.id)
+  ).toMatchObject({
     asker,
     draft: { text: "See you at seven", to: "Climbing group" },
     kept: null,
   });
-  const other = await requestDecision(
+  const other = await submitOwnerRequest(
     "desk",
     card(asker, {
       draft: undefined,
@@ -124,43 +132,51 @@ test("a waiting card wakes its holder once, at once, with facts only; the holder
       ],
     })
   );
-  expect(() => readContestedDecision(desk, on(desk, holder), other.id)).toThrow(
-    "in no contest"
-  );
-  // A keep is the holder's alone, through its own door.
+  expect(() =>
+    readContestedDecision(agentService, on(agentService, holder), other.id)
+  ).toThrow("in no contest");
+  // A keep is the holder's alone, through its own agent tool server.
   await expect(
-    askDecision(desk, on(desk, asker), { keep: w.id, why: "mine" })
+    submitAgentRequest(agentService, on(agentService, asker), {
+      keep: w.id,
+      why: "mine",
+    })
   ).rejects.toThrow("waits on no decision of");
   advance(MIN);
-  await askDecision(desk, on(desk, holder), {
+  await submitAgentRequest(agentService, on(agentService, holder), {
     keep: w.id,
     why: "mine answers first",
   });
-  pollAnswers(desk);
+  pollAnswers(agentService);
   expect(
-    eventsOf(desk, asker).map((e) => [e.name, JSON.parse(e.payload)])
+    eventsOf(agentService, asker).map((e) => [e.name, JSON.parse(e.payload)])
   ).toEqual([[DRAFT_KEPT, { held: held.id, id: w.id }]]);
-  expect(readContestedDecision(desk, on(desk, asker), w.id).kept).toBe(
-    "mine answers first"
-  );
+  expect(
+    readContestedDecision(agentService, on(agentService, asker), w.id).kept
+  ).toBe("mine answers first");
 });
 
 test("a merged card's answer wakes both agents", async () => {
   const resolved = spyOn(draftAsk, "resolveDraft").mockImplementation(
     readChat as never
   );
-  const { desk, waiting } = setup();
+  const { agentService, waiting } = setup();
   const holder = await waiting(DAY);
   const asker = await waiting(DAY);
-  await pastFirstDecision(desk, on(desk, holder));
-  pollAnswers(desk);
-  await askDecision(desk, on(desk, holder), card(holder) as never);
+  await pastFirstRequest(agentService, on(agentService, holder));
+  pollAnswers(agentService);
+  const held = on(agentService, holder);
+  await submitAgentRequest(agentService, held, card(holder) as never);
   const w = await ask(asker);
   advance(MIN);
-  const merged = await askDecision(desk, on(desk, holder), {
-    ...card(holder),
-    merges: w.id,
-  } as never);
+  const merged = await submitAgentRequest(
+    agentService,
+    on(agentService, holder),
+    {
+      ...card(holder),
+      merges: w.id,
+    } as never
+  );
   advance(MIN);
   // The merged card's agent waits on the combined card, and on a card of its own asked since, each shown once.
   const later = await ask(asker, {
@@ -170,8 +186,11 @@ test("a merged card's answer wakes both agents", async () => {
       { id: "b", label: "B" },
     ],
   });
-  const read = spyOn(deskRead, "readAgentServiceStore").mockImplementation(
-    (r) => ({ state: "ok", value: r(desk.db) }) as never
+  const read = spyOn(
+    agentServiceRead,
+    "readAgentServiceStore"
+  ).mockImplementation(
+    (r) => ({ state: "ok", value: r(agentService.db) }) as never
   );
   const { agents } = await readRegisteredAgents();
   read.mockRestore();
@@ -182,11 +201,13 @@ test("a merged card's answer wakes both agents", async () => {
   ).toEqual([merged.id, later.id]);
   await answerSubmittedRequest(merged.id, ["skip"]);
   advance(MIN);
-  pollAnswers(desk);
+  pollAnswers(agentService);
   const answered = `${merged.id}.answered`;
-  expect(eventsOf(desk, holder).map((e) => e.event_id)).toContain(answered);
+  expect(eventsOf(agentService, holder).map((e) => e.event_id)).toContain(
+    answered
+  );
   expect(
-    eventsOf(desk, asker)
+    eventsOf(agentService, asker)
       .filter((e) => e.name === DECISION_ANSWERED)
       .map((e) => e.event_id)
   ).toEqual([answered]);
@@ -197,30 +218,40 @@ test("a merged card's answer wakes both agents", async () => {
 const PAIRED = "planner";
 const askPaired = (over = {}) => {
   const { agent: _, ...paired } = card("");
-  return requestDecision(PAIRED, { ...paired, ...over }, undefined, readChat);
+  return submitOwnerRequest(
+    PAIRED,
+    { ...paired, ...over },
+    undefined,
+    readChat
+  );
 };
 /** The answers a paired agent's poll from `from` hears, with their words. */
 const pairedHears = (from: Date) =>
-  pollDecisions(DECISION_ANSWERED, decisionCursorOf(from), PAIRED).events.map(
-    (e) => [
-      e.eventId,
-      e.data.question,
-      e.data.onSilence,
-      e.data.answer?.options,
-    ]
-  );
-const answersOf = (desk: ReturnType<typeof setup>["desk"], agent: string) =>
-  eventsOf(desk, agent)
+  pollOwnerRequests(
+    DECISION_ANSWERED,
+    ownerRequestCursorOf(from),
+    PAIRED
+  ).events.map((e) => [
+    e.eventId,
+    e.data.question,
+    e.data.onSilence,
+    e.data.answer?.options,
+  ]);
+const answersOf = (
+  agentService: ReturnType<typeof setup>["agentService"],
+  agent: string
+) =>
+  eventsOf(agentService, agent)
     .filter((e) => e.name === DECISION_ANSWERED)
     .map((e) => {
       const p = JSON.parse(e.payload);
       return [e.event_id, p.question, p.onSilence, p.answer?.options];
     });
 
-test("a paired holder's merge: his answer wakes the desk agent whose card it merged, once, and the holder hears it", async () => {
-  const { desk, waiting } = setup();
+test("a paired holder's merge: his answer wakes the registered agent whose card it merged, once, and the holder hears it", async () => {
+  const { agentService, waiting } = setup();
   const asker = await waiting(DAY);
-  pollAnswers(desk);
+  pollAnswers(agentService);
   const from = clock();
   await askPaired();
   const w = await ask(asker);
@@ -229,10 +260,10 @@ test("a paired holder's merge: his answer wakes the desk agent whose card it mer
   advance(MIN);
   await answerSubmittedRequest(merged.id, ["skip"]);
   advance(MIN);
-  pollAnswers(desk);
-  pollAnswers(desk);
+  pollAnswers(agentService);
+  pollAnswers(agentService);
   const answered = `${merged.id}.answered`;
-  expect(answersOf(desk, asker)).toEqual([
+  expect(answersOf(agentService, asker)).toEqual([
     [answered, undefined, null, ["skip"]],
   ]);
   expect(pairedHears(from)).toEqual([
@@ -240,32 +271,37 @@ test("a paired holder's merge: his answer wakes the desk agent whose card it mer
   ]);
 });
 
-test("a desk holder's merge: the paired agent whose card it merged hears his answer, without the holder's words", async () => {
+test("an agent service holder's merge: the paired agent whose card it merged hears his answer, without the holder's words", async () => {
   const resolved = spyOn(draftAsk, "resolveDraft").mockImplementation(
     readChat as never
   );
-  const { desk, waiting } = setup();
+  const { agentService, waiting } = setup();
   const holder = await waiting(DAY);
-  const plan = await pastFirstDecision(desk, on(desk, holder));
-  pollAnswers(desk);
+  const plan = await pastFirstRequest(agentService, on(agentService, holder));
+  pollAnswers(agentService);
   const from = clock();
-  await askDecision(desk, on(desk, holder), card(holder) as never);
+  const held = on(agentService, holder);
+  await submitAgentRequest(agentService, held, card(holder) as never);
   const w = await askPaired();
   advance(MIN);
-  const merged = await askDecision(desk, on(desk, holder), {
-    ...card(holder),
-    merges: w.id,
-    onSilence: "skip",
-  } as never);
+  const merged = await submitAgentRequest(
+    agentService,
+    on(agentService, holder),
+    {
+      ...card(holder),
+      merges: w.id,
+      onSilence: "skip",
+    } as never
+  );
   advance(MIN);
   await answerSubmittedRequest(merged.id, ["skip"]);
   advance(MIN);
-  pollAnswers(desk);
+  pollAnswers(agentService);
   const answered = `${merged.id}.answered`;
   expect(pairedHears(from)).toEqual([[answered, undefined, null, ["skip"]]]);
   // The plan's own answer is the holder's too, queued before this test's cards.
   expect(
-    answersOf(desk, holder).filter((a) => a[0] !== `${plan}.answered`)
+    answersOf(agentService, holder).filter((a) => a[0] !== `${plan}.answered`)
   ).toEqual([[answered, "Send this to the group?", "skip", ["skip"]]]);
   resolved.mockRestore();
 });

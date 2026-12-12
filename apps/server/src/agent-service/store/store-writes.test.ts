@@ -26,14 +26,14 @@ import {
 } from "./agent-session-writes";
 import { claimTurn, rollbackUnbegunTurn } from "./turn-writes";
 
-const openMemoryDesk = () => {
+const openMemoryAgentService = () => {
   const db = new Database(":memory:");
   db.run(SCHEMA);
   return db;
 };
 
 test("case desk-store-sql-ownership-core: switchAgentSession keeps agent, session and matter_work.session in sync", () => {
-  const db = openMemoryDesk();
+  const db = openMemoryAgentService();
   try {
     const at = "2026-12-10T01:00:00.000Z";
     addAgent(db, {
@@ -119,7 +119,7 @@ test("case desk-store-sql-ownership-core: switchAgentSession keeps agent, sessio
 });
 
 test("case desk-store-sql-ownership-core: markAssignmentDueNow preserves wait_events and rollbackUnbegunTurn cleans up atomically", () => {
-  const db = openMemoryDesk();
+  const db = openMemoryAgentService();
   try {
     const at = "2026-12-10T01:00:00.000Z";
     addAgent(db, {
@@ -219,7 +219,7 @@ const refusedTransitions = (db: Database): string[] => [
   ),
 ];
 
-describe("the desk store's handle", () => {
+describe("the agent service store's handle", () => {
   it("case desk-store-query-only-outside-writes: the opened store refuses a write outside the store's writes; its transitions write, in a caller's transaction too", async () => {
     const dir = await mkdtemp(join(tmpdir(), "life-store-writes-"));
     const db = openAgentServiceStore(join(dir, "desk.sqlite"));

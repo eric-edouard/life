@@ -11,18 +11,26 @@ import {
   STORE_VERSION,
   storeVersionOf,
 } from "../../agent-service-reads/agent-service-shape";
+import {
+  assignmentSpendOf,
+  matterDirectTurnsOf,
+  spendStampOf,
+  turnsEndedIn,
+} from "../../agent-service-reads/agent-service-turn-reads";
 import { openWritable } from "../../core/sqlite";
 import { appendMatterEvent } from "../../memory/matters/matter-writer";
 import { endLostTurns } from "../agent-turns/recover-agent-turns";
 import { openAgentServiceStore, queue, writing } from "./agent-service-writes";
+import { repointAssignmentToMatter } from "./agent-session-writes";
 import type { StoreStep } from "./store-step";
 import {
+  agentServiceAnchorsStep,
   askToldStep,
-  deskAnchorsStep,
   runStoreSteps,
   STORE_STEPS,
   schemaCompleteStep,
   storeIndexesStep,
+  turnMatterStep,
   UNMAPPED_OUTCOME,
 } from "./store-step";
 
@@ -222,7 +230,7 @@ test("the desk-anchors step binds a mapped assignment, closes an unmapped one, k
   );
   expect(isOldShape(db)).toBe(true);
   db.close();
-  const steps = [deskAnchorsStep(log), askToldStep, storeIndexesStep];
+  const steps = [agentServiceAnchorsStep(log), askToldStep, storeIndexesStep];
   runStoreSteps(path, dir, steps);
   runStoreSteps(path, dir, steps);
   expect(
@@ -327,7 +335,7 @@ test("the desk-anchors step binds a mapped assignment, closes an unmapped one, k
 
 test("ask-told-store-step: a stored ask.spoken event is old-shape until the step names it ask.told, payload and all kept", () => {
   const { dir, path } = freshAt(1);
-  const steps = [deskAnchorsStep(join(dir, "none.jsonl")), askToldStep];
+  const steps = [agentServiceAnchorsStep(join(dir, "none.jsonl")), askToldStep];
   const db = openWritable(path, 5000, { strict: true });
   for (const [id, name] of [
     ["ask_t1", "ask.spoken"],
@@ -422,10 +430,11 @@ interface VersionedStore {
 
 /** The steps as `STORE_STEPS` holds them, the first reading a matter log in `dir` that is not there. */
 const stepsIn = (dir: string): StoreStep[] => [
-  deskAnchorsStep(join(dir, "no-matters.jsonl")),
+  agentServiceAnchorsStep(join(dir, "no-matters.jsonl")),
   askToldStep,
   storeIndexesStep,
   schemaCompleteStep,
+  turnMatterStep,
 ];
 
 const stamp = (path: string, version: number): void => {
@@ -574,8 +583,62 @@ const restoredFrom = async (
   return { refused, shape, version: now };
 };
 
+const LAST_UNSCOPED_VERSION = 4;
+const OLD_SPEND = 2.5;
+const upgradeWithSpend = async (): Promise<{ dir: string; path: string }> => {
+  const { dir, path } = await storeAt(LAST_UNSCOPED_VERSION, true);
+  const before = openWritable(path, WAIT_MS, { strict: true });
+  before.run(`update assignment set matter_id = 'a' where id = 'asg_v';
+    insert into turn (id, agent_id, assignment_id, cause, started_at, ended_at, cost_usd, search_usd)
+    values (1, 'agt_v', 'asg_v', 'event', '${AT}', '${AT}', 2, 0.5);
+    insert into spending_stop_decision (assignment_id, decision_id, turn_id, approve_option, asked_at)
+    values ('asg_v', 'old', 1, 'keep_going', '${AT}')`);
+  before.close();
+  runStoreSteps(path, dir);
+  return { dir, path };
+};
+
+describe("desk-turn-matter", () => {
+  it("backs up the unscoped history before adding the matter column", async () => {
+    const { dir } = await upgradeWithSpend();
+    const copies = (await copiesIn(dir)).filter((name) =>
+      name.startsWith(`desk-before-${turnMatterStep.id}-`)
+    );
+    expect(copies).toHaveLength(1);
+    const backup = new Database(join(dir, copies[0] ?? ""), { readonly: true });
+    expect(storeVersionOf(backup)).toBe(LAST_UNSCOPED_VERSION);
+    expect(backup.query("select cost_usd from turn").values()).toStrictEqual([
+      [2],
+    ]);
+    backup.close();
+  });
+
+  it("keeps the old cap without guessing a matter or granting approval", async () => {
+    const { path } = await upgradeWithSpend();
+    const db = openAgentServiceStore(path);
+    expect(assignmentSpendOf(db, "asg_v").usd).toBe(OLD_SPEND);
+    expect(spendStampOf(db, "asg_v").bound).toStrictEqual([]);
+    expect(matterDirectTurnsOf(db, "a")).toStrictEqual([]);
+    const [turn] = turnsEndedIn(db, AT, "2026-12-02");
+    expect(turn?.matter_id).toBeNull();
+    expect(turn?.cost_usd).toBe(2);
+    db.close();
+  });
+  it("keeps the upgrade cap on its original assignment matter after another start", async () => {
+    const { dir, path } = await upgradeWithSpend();
+    const db = openAgentServiceStore(path);
+    repointAssignmentToMatter(db, "asg_v", "b");
+    db.close();
+    runStoreSteps(path, dir);
+    const reopened = openAgentServiceStore(path);
+    expect(assignmentSpendOf(reopened, "asg_v").usd).toBe(0);
+    repointAssignmentToMatter(reopened, "asg_v", "a");
+    expect(assignmentSpendOf(reopened, "asg_v").usd).toBe(OLD_SPEND);
+    reopened.close();
+  });
+});
 describe("desk store versions", () => {
-  it("case desk-store-steps-from-every-version: a store at any version 0..4 (v0 without #2981's indexes or role_runtime_seen), stamped or not, steps to the fresh shape, its rows mapped once", async () => {
+  it("case desk-store-steps-from-every-version: a store at any version 0..5 (v0 without #2981's indexes or role_runtime_seen), stamped or not, steps to the fresh shape, its rows mapped once", async () => {
     expect(STORE_STEPS.map((s: StoreStep): string => s.id)).toStrictEqual(
       stepsIn("").map((s: StoreStep): string => s.id)
     );

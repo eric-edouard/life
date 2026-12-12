@@ -39,7 +39,7 @@ import {
 } from "./moves/agent-moves";
 import { takeBackMainIfLeft } from "./moves/continue-on-mac";
 import { pollAnswers } from "./owner-requests/answer-poll";
-import { gateDecisions } from "./owner-requests/gate";
+import { checkPendingOwnerRequests } from "./owner-requests/gate";
 import { recordArrivalHome } from "./owner-requests/later-home";
 import type { AgentService } from "./store/agent-service-writes";
 import { pollT3Threads } from "./t3/t3-thread";
@@ -61,16 +61,16 @@ import { pollHandBacks } from "./wakes/hand-back";
 import { steerRunningTurns } from "./wakes/steer-running-turns";
 import { wakeDue } from "./wakes/wake-due";
 
-// The desk's tick (the desk spec, sections 6 and 7) and what runs it: one tick polls his answers and the messages its
+// The agent service's tick (the agent service spec, sections 6 and 7) and what runs it: one tick polls his answers and the messages its
 // agents wait for into their queues, then starts the turns that are due; each turn ends when its run does
 // (`Run.ended`). Everything is read from the store each time, so a sleep or a restart loses nothing.
 
 /**
- * The files the desk's tick finds new work in, all in `memory/` (their writers: the gateway, the watcher, the night,
- * the CLI, the door); every other input of the tick (paused imports, session records, spending, the home arrival)
+ * The files the agent service's tick finds new work in, all in `memory/` (their writers: the gateway, the watcher, the night,
+ * the CLI, the agent tool server); every other input of the tick (paused imports, session records, spending, the home arrival)
  * waits for the fallback.
  */
-const DESK_INPUTS = new Set(
+const AGENT_SERVICE_INPUTS = new Set(
   [MATTER_LOG, CORRECTIONS, DECISIONS, INSTRUCTIONS, LEDGER].map((p) =>
     basename(p)
   )
@@ -80,7 +80,7 @@ const DESK_INPUTS = new Set(
 export const EVERY = { poll: 30 * SECOND, settle: 250, tick: 5 * SECOND };
 
 /**
- * The desk's ticks (a trigger, `onFileChange`): one when a write to one of its inputs settles (his answer, an ask, a
+ * The agent service's ticks (a trigger, `onFileChange`): one when a write to one of its inputs settles (his answer, an ask, a
  * correction…, by any process), one every 5 s anyway (the fallback, counting what the trigger missed), one at start;
  * never two at once. `isPollDue` once 30 s passed since the last poll tick, whatever woke it (monotonic time, `now`).
  * Returns its stop.
@@ -97,7 +97,7 @@ export function tickOnWrites(
     dir,
     fallbackMs: every.tick,
     job: "desk",
-    named: (n) => DESK_INPUTS.has(n),
+    named: (n) => AGENT_SERVICE_INPUTS.has(n),
     run: () => {
       const at = now();
       const isPollDue = at - lastPoll >= every.poll;
@@ -124,7 +124,7 @@ interface TickPhase {
   readonly isGuard?: true;
   readonly isPoll?: true;
   readonly name: string;
-  readonly run: (desk: AgentService, inputs: TickInputs) => unknown;
+  readonly run: (agentService: AgentService, inputs: TickInputs) => unknown;
 }
 
 /**
@@ -141,14 +141,14 @@ const failing = new Map<string, string>();
  */
 export async function runPhases(
   phases: readonly TickPhase[],
-  desk: AgentService,
+  agentService: AgentService,
   inputs: TickInputs
 ) {
   const due = phases.filter((p) => !p.isPoll || inputs.isPollDue);
   for (const { name, run, isGuard } of due) {
     try {
       // biome-ignore lint/performance/noAwaitInLoops: the tick's phases run in order
-      await run(desk, inputs);
+      await run(agentService, inputs);
       if (failing.delete(name)) {
         log("desk.step_recovered", { step: `${TICK_STEP}${name}` });
       }
@@ -171,7 +171,7 @@ export async function runPhases(
 }
 
 /**
- * The desk's tick, its phases in order (`runPhases`: a failing phase is logged and the rest run):
+ * The agent service's tick, its phases in order (`runPhases`: a failing phase is logged and the rest run):
  * 1. his word about his agents (`applyAgentChanges`, a guard: his Stop before any wake), a changed runtime setting of a
  *    standing role (`followRuntimeSettings`), and each move one step on (`advanceReassignmentsAndRuntimeSwitches`);
  * 2. the standing main session and caretaker (`standUp`), the main session taken back from his Mac, and compacted;
@@ -205,9 +205,9 @@ export const TICK_PHASES: readonly TickPhase[] = [
   {
     after: ["agent_changes"],
     name: "stand_up",
-    run: (desk) => {
-      standUp(desk, "main", readMainBrief());
-      standUp(desk, "caretaker", caretakerBriefOf());
+    run: (agentService) => {
+      standUp(agentService, "main", readMainBrief());
+      standUp(agentService, "caretaker", caretakerBriefOf());
     },
   },
   // Ask Life may come at any moment: the main session is taken back from his Mac whenever he left it, no wake needed.
@@ -216,7 +216,7 @@ export const TICK_PHASES: readonly TickPhase[] = [
   {
     after: ["take_back_main"],
     name: "compact_main",
-    run: (desk) => compactMainSession(desk),
+    run: (agentService) => compactMainSession(agentService),
   },
   { after: ["stand_up"], name: "complaints", run: receiveComplaints },
   { after: ["stand_up"], name: "paused_imports", run: receivePausedImports },
@@ -229,25 +229,25 @@ export const TICK_PHASES: readonly TickPhase[] = [
   {
     after: ["complaints", "paused_imports", "spoken_asks", "intentions"],
     name: "hand_out",
-    run: (desk) => assignNextMatters(desk),
+    run: (agentService) => assignNextMatters(agentService),
   },
   {
     after: [],
     name: "thread_deletions",
-    run: (desk) => applyThreadDeletions(desk.db),
+    run: (agentService) => applyThreadDeletions(agentService.db),
   },
   {
     after: [],
     isPoll: true,
     name: "ask_files",
-    run: (desk) => sweepAskFiles(desk.db),
+    run: (agentService) => sweepAskFiles(agentService.db),
   },
   // His Undo (or Undo + rapid re-answer) stops any unbegun turn on the superseded answer before new answers queue.
   {
     after: ["agent_changes"],
     isGuard: true,
     name: "withdrawn",
-    run: (desk) => stopWithdrawn(desk),
+    run: (agentService) => stopWithdrawn(agentService),
   },
   {
     after: ["withdrawn"],
@@ -257,7 +257,7 @@ export const TICK_PHASES: readonly TickPhase[] = [
   {
     after: ["withdrawn"],
     name: "hand_backs",
-    run: (desk) => pollHandBacks(desk),
+    run: (agentService) => pollHandBacks(agentService),
   },
   { after: ["withdrawn"], name: "unbegun_turns", run: endUnbegunTurns },
   // What came for a running worker turn reaches it now, not at its next wake.
@@ -272,7 +272,7 @@ export const TICK_PHASES: readonly TickPhase[] = [
   {
     after: ["wake_due", "later_home"],
     name: "gate",
-    run: (desk) => gateDecisions(desk),
+    run: (agentService) => checkPendingOwnerRequests(agentService),
   },
   { after: [], isPoll: true, name: "runtime_blocks", run: writeRuntimeBlocks },
   // The messages are queued before news wakes route: their `alreadySeen` reads what was queued.
@@ -280,9 +280,9 @@ export const TICK_PHASES: readonly TickPhase[] = [
     after: [],
     isPoll: true,
     name: "messages",
-    run: async (desk, { people }) => {
-      if (await pollMessages(desk, people)) {
-        await pollMatterWakes(desk, people);
+    run: async (agentService, { people }) => {
+      if (await pollMessages(agentService, people)) {
+        await pollMatterWakes(agentService, people);
       }
     },
   },
@@ -290,20 +290,25 @@ export const TICK_PHASES: readonly TickPhase[] = [
     after: ["messages"],
     isPoll: true,
     name: "calls",
-    run: (desk, { people }) => pollCalls(desk, people),
+    run: (agentService, { people }) => pollCalls(agentService, people),
   },
   {
     after: [],
     isPoll: true,
     name: "channels",
-    run: (desk, { people }) => pollChannels(desk, people),
+    run: (agentService, { people }) => pollChannels(agentService, people),
   },
-  { after: [], isPoll: true, name: "t3", run: (desk) => pollT3Threads(desk) },
+  {
+    after: [],
+    isPoll: true,
+    name: "t3",
+    run: (agentService) => pollT3Threads(agentService),
+  },
   {
     after: [],
     isPoll: true,
     name: "life_work",
-    run: (desk) => tellLiveLifeWork(desk),
+    run: (agentService) => tellLiveLifeWork(agentService),
   },
   {
     after: [],
@@ -327,13 +332,16 @@ export const TICK_PHASES: readonly TickPhase[] = [
   },
 ];
 
-export function tick(desk: AgentService, isPollDue = true) {
+export function tick(agentService: AgentService, isPollDue = true) {
   // Read after his agent changes and Undo; the message poll reads again after turns may send.
   // agentQuestionsNow reuses the fold until its files or clock window change.
-  return runPhases(TICK_PHASES, desk, { isPollDue, people: readPeopleOnce() });
+  return runPhases(TICK_PHASES, agentService, {
+    isPollDue,
+    people: readPeopleOnce(),
+  });
 }
 
 /** The live helper respects pause; replay and isolated ticks still run their explicit work. */
-export function tickIfOn(desk: AgentService, isPollDue = true) {
-  return isOn("desk") ? tick(desk, isPollDue) : Promise.resolve();
+export function tickIfOn(agentService: AgentService, isPollDue = true) {
+  return isOn("desk") ? tick(agentService, isPollDue) : Promise.resolve();
 }

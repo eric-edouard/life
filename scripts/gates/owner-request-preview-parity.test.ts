@@ -3,9 +3,9 @@ import { readFileSync } from "node:fs";
 import {
   ASK_DETAIL_PAGES,
   readAskPage,
-  readDecisionRules,
+  readRequestRules,
 } from "../../apps/server/src/memory/owner-requests/owner-request-pages";
-import { decisionShownOf } from "../../apps/server/src/memory/owner-requests/owner-request-preview";
+import { requestShownOf } from "../../apps/server/src/memory/owner-requests/owner-request-preview";
 
 // Keeps decision-card docs (`request-submission.ts`) and phone preview (`owner-request-preview.ts`)
 // aligned with the iOS UI (`AskLook.swift`, the card's body `RequestCard.swift` over `CardWords.swift`,
@@ -35,7 +35,7 @@ const paymentSwift = readFileSync(
 test("ask/decision resolves with CARD and every detail page resolves", () => {
   const cardPage = readAskPage("ask/decision");
   expect(cardPage).toBeDefined();
-  expect(cardPage).toContain(readDecisionRules());
+  expect(cardPage).toContain(readRequestRules());
   for (const page of ASK_DETAIL_PAGES) {
     expect(readAskPage(page)).toBeDefined();
     expect(cardPage).toContain(page);
@@ -43,7 +43,7 @@ test("ask/decision resolves with CARD and every detail page resolves", () => {
   expect(cardPage).not.toContain("Pages: ask/decision");
 });
 
-test("decisionShownOf stays aligned with iOS option hiding, footers, and bank apps", () => {
+test("requestShownOf stays aligned with iOS option hiding, footers, and bank apps", () => {
   // Swift consumes canonical roles. Wave 2B annotates the legacy producer cases below with those roles.
   expect(decisionSwift).toContain("role == .later || role == .putOff");
   expect(askLook).toContain("if option.isPutOff { return false }");
@@ -66,7 +66,7 @@ test("decisionShownOf stays aligned with iOS option hiding, footers, and bank ap
     { id: "not-now", label: "Skip" },
     { icon: "later" as const, id: "c", label: "Soon" },
   ]) {
-    const shown = decisionShownOf(
+    const shown = requestShownOf(
       { ...base, options: [{ id: "go", label: "Go" }, opt] },
       undefined,
       "tap"
@@ -74,11 +74,11 @@ test("decisionShownOf stays aligned with iOS option hiding, footers, and bank ap
     expect(shown).toContain(`Hidden on phone: [${opt.label}]`);
   }
 
-  // Footers in `AskLook.swift` match `decisionShownOf`.
+  // Footers in `AskLook.swift` match `requestShownOf`.
   const footers: [
     string,
-    Parameters<typeof decisionShownOf>[0],
-    Parameters<typeof decisionShownOf>[2],
+    Parameters<typeof requestShownOf>[0],
+    Parameters<typeof requestShownOf>[2],
   ][] = [
     [
       "Add: it goes in your calendar with these reminders.",
@@ -106,12 +106,12 @@ test("decisionShownOf stays aligned with iOS option hiding, footers, and bank ap
   expect(cardBody).toContain("decision.needsFoot");
   for (const [line, ask, doneSeenBy] of footers) {
     expect(decisionSwift).toContain(line);
-    expect(decisionShownOf(ask, undefined, doneSeenBy)).toContain(
+    expect(requestShownOf(ask, undefined, doneSeenBy)).toContain(
       `Footer: ${line}`
     );
   }
 
-  // Bank app scheme mapping and gating guard in `Payment.swift` match `decisionShownOf`.
+  // Bank app scheme mapping and gating guard in `Payment.swift` match `requestShownOf`.
   expect(paymentSwift).toContain(
     "guard filled?.role != .start else { return nil }"
   );
@@ -123,7 +123,7 @@ test("decisionShownOf stays aligned with iOS option hiding, footers, and bank ap
     ["iban", "Revolut"],
     ["swift", "Revolut"],
   ] as const) {
-    const shown = decisionShownOf(
+    const shown = requestShownOf(
       {
         ...base,
         needs: [{ kind: "account", number: "123", scheme }],
@@ -163,7 +163,7 @@ test("the preview's order and words are the phone's: its body, its needs, its pl
   // The code's amount is the server's reading: the phone parses no EMV code.
   expect(paymentSwift).toContain("qr.asks");
   expect(paymentSwift).not.toContain("emvFields");
-  const shown = decisionShownOf(
+  const shown = requestShownOf(
     {
       context: "Details.",
       deadline: "2026-12-10T09:00:00.000Z",

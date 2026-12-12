@@ -6,7 +6,7 @@ import { SCHEMA } from "../../agent-service-reads/agent-service-schema";
 import { AgentAct } from "../../core/agent-acts";
 import { clock, DAY, SECOND } from "../../core/clock";
 import { appendJsonl, rowsOf } from "../../core/jsonl";
-import { AGENT_ACTS, DESK_STORE } from "../../core/paths";
+import { AGENT_ACTS, AGENT_SERVICE_STORE as storePath } from "../../core/paths";
 import { setSettings } from "../../core/settings";
 import { bubblesOf, shownRecipientOf } from "../../memory/asks/draft";
 import { readCorrections } from "../../memory/corrections/corrections";
@@ -19,7 +19,7 @@ import {
 } from "../../memory/ledger/instructions";
 import { readLedger } from "../../memory/ledger/read-ledger";
 import { answerSubmittedRequest } from "../../memory/owner-requests/answer-submitted-request";
-import { requestDecision } from "../../memory/owner-requests/submit-owner-request";
+import { submitOwnerRequest } from "../../memory/owner-requests/submit-owner-request";
 import {
   Added,
   AnswerWithdrawn,
@@ -96,7 +96,7 @@ const clear = (): void => {
   ]) {
     rmSync(f, { force: true });
   }
-  rmSync(dirname(DESK_STORE), { force: true, recursive: true });
+  rmSync(dirname(storePath), { force: true, recursive: true });
 };
 beforeEach(clear);
 afterEach(clear);
@@ -141,7 +141,7 @@ function referenceActionLog(
   q: { before?: string; limit?: number },
   deleted: Deletions
 ): { acts: Act[]; more: boolean } {
-  const db = new Database(DESK_STORE, { readonly: true, strict: true });
+  const db = new Database(storePath, { readonly: true, strict: true });
   try {
     const ledger = readLedger()
       .filter(
@@ -363,11 +363,16 @@ function referenceActionLog(
   }
 }
 
+const openTestStore = () => {
+  mkdirSync(dirname(storePath), { recursive: true });
+  const db = new Database(storePath, { create: true, strict: true });
+  db.run(SCHEMA);
+  return db;
+};
+
 test("paginated readActionLog matches the whole-history oracle across all 7 sources, ties, overrides and deletions", async (): Promise<void> => {
   setSettings({ desk: { defaultRuntime: "claude", runtimes: { claude: {} } } });
-  mkdirSync(dirname(DESK_STORE), { recursive: true });
-  const db = new Database(DESK_STORE, { create: true, strict: true });
-  db.run(SCHEMA);
+  const db = openTestStore();
   db.run(
     "insert into agent (id, name, brief, runtime, folder, status, created_at) values ('agt_0a', 'Garden', '', 'claude', '', 'active', ''), ('agt_0b', null, '', 'claude', '', 'active', '')"
   );
@@ -531,7 +536,7 @@ test("paginated readActionLog matches the whole-history oracle across all 7 sour
     agentActRow("2026-12-01T00:16:00.000Z", "missing", "Bash", "x"),
   ]);
 
-  const card1 = await requestDecision("planner", {
+  const card1 = await submitOwnerRequest("planner", {
     ...cardOpts("yes", "Run it"),
     question: "Run scraper?",
     title: "Scraper",
@@ -546,7 +551,7 @@ test("paginated readActionLog matches the whole-history oracle across all 7 sour
       schemaVersion: DECISIONS_VERSION,
     },
   ]);
-  const card2 = await requestDecision("planner", {
+  const card2 = await submitOwnerRequest("planner", {
     ...cardOpts("add", "Add"),
     question: "Add event?",
     title: "Lunch",
@@ -562,7 +567,7 @@ test("paginated readActionLog matches the whole-history oracle across all 7 sour
     },
   ]);
   // Undone card must produce no act.
-  const card3 = await requestDecision("planner", {
+  const card3 = await submitOwnerRequest("planner", {
     ...cardOpts("send", "Send"),
     question: "Send?",
     title: "Undone",
@@ -629,9 +634,7 @@ test("action-log-bounded-cursor-and-turn-join: readActionLog({ limit: 50 }) keep
 
   const seedAndMeasure = async (perSource: number) => {
     clear();
-    mkdirSync(dirname(DESK_STORE), { recursive: true });
-    const db = new Database(DESK_STORE, { create: true, strict: true });
-    db.run(SCHEMA);
+    const db = openTestStore();
     db.run(
       "insert into agent (id, name, brief, runtime, folder, status, created_at) values ('agt_0a', 'Garden', '', 'claude', '', 'active', '')"
     );
@@ -720,7 +723,7 @@ test("action-log-bounded-cursor-and-turn-join: readActionLog({ limit: 50 }) keep
     appendJsonl(AGENT_ACTS, AgentAct, agentActRows);
 
     // Seed fixed-size state folds (cards + fact-check answers) so all 7 sources are active.
-    const card = await requestDecision("planner", {
+    const card = await submitOwnerRequest("planner", {
       ...cardOpts("run", "Run"),
       question: "Run?",
       title: "Job",

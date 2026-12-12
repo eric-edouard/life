@@ -225,7 +225,7 @@
       "-n",
       "-i",
       "user_version|schemaColumns|STORE_STEPS|runStoreSteps|migrat",
-      "apps/server/src/desk-reads",
+      "apps/server/src/agent-service-reads",
       "apps/server/src/agent-service/store",
       "apps/server/src/host",
       "--glob",
@@ -240,7 +240,7 @@
       "rg",
       "-n",
       "db\\.query|pragma|transaction",
-      "apps/server/src/desk-reads",
+      "apps/server/src/agent-service-reads",
       "apps/server/src/agent-service/store",
       "--glob",
       "!*.test.ts"
@@ -268,7 +268,7 @@
       "rg",
       "-n",
       "schemaColumns|user_version|db\\.query|isOldShape",
-      "apps/server/src/desk-reads",
+      "apps/server/src/agent-service-reads",
       "--glob",
       "!*.test.ts"
     ]
@@ -551,9 +551,9 @@
     "command": [
       "rg",
       "-n",
-      "WriteCaller|isHisPhone|isBudgeted|doorRoles",
+      "WriteCaller|isHisPhone|isBudgeted|allowedAgentRoles",
       "apps/server/src/host/http",
-      "apps/server/src/agent-service/door",
+      "apps/server/src/agent-service/registered-agent-tools",
       "--glob",
       "!*.test.ts"
     ]
@@ -567,7 +567,7 @@
       "-n",
       "tool\\(",
       "apps/server/src/host/http",
-      "apps/server/src/agent-service/door",
+      "apps/server/src/agent-service/registered-agent-tools",
       "--glob",
       "!*.test.ts"
     ]
@@ -581,7 +581,7 @@
       "-n",
       "createMcpHandler|servedOnce|\\.close\\(",
       "apps/server/src/host/http",
-      "apps/server/src/agent-service/door",
+      "apps/server/src/agent-service/registered-agent-tools",
       "--glob",
       "!*.test.ts"
     ]
@@ -633,7 +633,7 @@
       "rg",
       "-n",
       "desk_meta|STORE_STEPS|user_version|CREATE TABLE",
-      "apps/server/src/desk-reads",
+      "apps/server/src/agent-service-reads",
       "apps/server/src/agent-service/store",
       "--glob",
       "!*.test.ts"
@@ -816,7 +816,7 @@
       "-n",
       "isHis|isMain|\\.role|\\.phone|server.mode|agentIn",
       "apps/server/src/host/http",
-      "apps/server/src/agent-service/door",
+      "apps/server/src/agent-service/registered-agent-tools",
       "--glob",
       "!*.test.ts"
     ]

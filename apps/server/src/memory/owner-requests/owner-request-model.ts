@@ -28,7 +28,7 @@ import { decisionSubjectOf } from "../people/voice-guesses";
 import type { OpeningPart } from "../reads/opening-part";
 import { inboxOrderOf, openingPartOf } from "../reads/opening-part";
 import { rankContextOf, rankedMattersOf } from "../reads/read-open-items";
-import { yourMoveDecisionsOf } from "../reads/your-move";
+import { ownerStepRequestsOf } from "../reads/your-move";
 import { shownCardOf } from "../refs/refs";
 import { isLocked } from "../store/memory-lock";
 import { dayNow, localDate } from "../time/zone-store";
@@ -66,7 +66,7 @@ import {
   stepQuoteOf,
 } from "./owner-request-sentences";
 import { cardVersionOf } from "./owner-request-version";
-import { decisionAskOf, guessQuestionOf } from "./person-asks";
+import { guessQuestionOf, ownerRequestAskOf } from "./person-asks";
 import type {
   HeldRead,
   RequestForOwner,
@@ -74,7 +74,7 @@ import type {
   RequestHoldersById,
   RequestMatterSummary,
 } from "./requests-for-owner";
-import { LIFE_DECISIONS } from "./requests-for-owner";
+import { LIFE_OWNER_REQUESTS } from "./requests-for-owner";
 import type { SubmittedRequestForOwner } from "./submitted-request-events";
 import { isHiddenByDeletion } from "./submitted-request-state";
 import {
@@ -82,12 +82,12 @@ import {
   doneSeenVersionOf,
 } from "./submitted-request-summary";
 import { isOnMatter, readOpenSubmittedRequests } from "./submitted-requests";
-import { voiceDecisionsOf } from "./voice-owner-requests";
+import { voiceConfirmationsOf } from "./voice-owner-requests";
 
 // The checks: everything waiting on his word, in one shape, with no limit: a guess of Life's his word would settle,
 // shown with its evidence while something rides on it (Life uses its guess meanwhile), a decision an agent asks, or a
 // new matter Life offers an agent for. Derived when read, never stored: his answer (`answerRequestForOwner`) goes to its kind's own
-// store: a correction, a fact-check answer, the decision's answer, the voice server's naming queue, or the desk (a Start).
+// store: a correction, a fact-check answer, the decision's answer, the voice server's naming queue, or the agent service (a Start).
 
 /** Each kind of check, from what is stored. A new kind (a voice, a tie, an appointment, a line with a doubt of its own) is one more entry. */
 const BUILDERS: Record<RequestForOwnerKind, (c: Ctx) => Ranked[]> = {
@@ -136,7 +136,7 @@ const BUILDERS: Record<RequestForOwnerKind, (c: Ctx) => Ranked[]> = {
             asker: LIFE_ASKER,
             at: closingSource?.at ?? m.lastEventAt,
             clips: [],
-            context: LIFE_DECISIONS.ending.context,
+            context: LIFE_OWNER_REQUESTS.ending.context,
             deadline: null,
             draft: null,
             goal: null,
@@ -147,7 +147,7 @@ const BUILDERS: Record<RequestForOwnerKind, (c: Ctx) => Ranked[]> = {
             notSent: null,
             onMatters: [],
             onSilence: null,
-            options: [...LIFE_DECISIONS.ending.options],
+            options: [...LIFE_OWNER_REQUESTS.ending.options],
             question: "Is this done?",
             ref: m.id,
             ridesOn: {
@@ -202,7 +202,7 @@ const BUILDERS: Record<RequestForOwnerKind, (c: Ctx) => Ranked[]> = {
         notSent: null,
         onMatters: [],
         onSilence: null,
-        options: LIFE_DECISIONS.fix.options.filter((o) =>
+        options: LIFE_OWNER_REQUESTS.fix.options.filter((o) =>
           (f.options as readonly string[]).includes(o.id)
         ),
         question: f.question,
@@ -231,7 +231,7 @@ const BUILDERS: Record<RequestForOwnerKind, (c: Ctx) => Ranked[]> = {
                 asker: LIFE_ASKER,
                 at: null,
                 clips: [],
-                context: `${LIFE_DECISIONS["new matter"].context} Next step: ${literalOf(next.text)}. Asked until ${plain(lastDay)}.`,
+                context: `${LIFE_OWNER_REQUESTS["new matter"].context} Next step: ${literalOf(next.text)}. Asked until ${plain(lastDay)}.`,
                 deadline: null,
                 draft: null,
                 goal: v.goal.text,
@@ -243,7 +243,7 @@ const BUILDERS: Record<RequestForOwnerKind, (c: Ctx) => Ranked[]> = {
                 onMatters: [],
                 // Nothing starts on silence: no option is taken.
                 onSilence: null,
-                options: [...LIFE_DECISIONS["new matter"].options],
+                options: [...LIFE_OWNER_REQUESTS["new matter"].options],
                 question: "Start an agent on this?",
                 ref: v.id,
                 ridesOn: { ...ridingOf([v]), observations: 0, pages: 0 },
@@ -251,7 +251,7 @@ const BUILDERS: Record<RequestForOwnerKind, (c: Ctx) => Ranked[]> = {
                   ? saidOfLine(firstLine, c.people, c.titles)
                   : saidOfQuote(first.quote, first.day),
                 subject: null,
-                title: `${LIFE_DECISIONS["new matter"].title}: ${v.name}`,
+                title: `${LIFE_OWNER_REQUESTS["new matter"].title}: ${v.name}`,
               },
               day: first.day,
               quote: stepQuoteOf(
@@ -330,7 +330,7 @@ const BUILDERS: Record<RequestForOwnerKind, (c: Ctx) => Ranked[]> = {
         {
           about: handles,
           likelyPeople: a.people.map(people.partyOf),
-          ...decisionAskOf(people.nameOf(a.card), handles),
+          ...ownerRequestAskOf(people.nameOf(a.card), handles),
           ref: a.card,
         },
         byRef.get(a.card) ?? [],
@@ -368,8 +368,8 @@ const BUILDERS: Record<RequestForOwnerKind, (c: Ctx) => Ranked[]> = {
     );
     return [...guessed, ...cards, ...same, ...at, ...named];
   },
-  voice: (c) => voiceDecisionsOf(c.people, c.voices),
-  "your move": (c) => yourMoveDecisionsOf(c, c.offered),
+  voice: (c) => voiceConfirmationsOf(c.people, c.voices),
+  "your move": (c) => ownerStepRequestsOf(c, c.offered),
 };
 
 /** The subjects (`decisionSubjectOf`) of Life's own questions he said are not worth asking (`decision-dismissed`): never asked again, a voice group's after a new recording too. */
@@ -532,7 +532,7 @@ const checksKeyOf = (
   ]);
 
 /** What waits on his word now, over scoped projections (`voices`, `base`, `contacts`, `inbox`), and its deterministic `key` (while locked, refreshed every `LOCKED_READ_MS` under a monotonic `#lock-` key). */
-export async function decisionsAndKeyNow(
+export async function ownerRequestsAndKeyNow(
   held: HeldRead | null,
   budget?: MonthBudget,
   clockOpts?: { isLocked?: () => boolean; nowMs?: () => number }
@@ -605,11 +605,11 @@ export async function decisionsAndKeyNow(
   return { checks: await list, key: baseKey };
 }
 
-/** What waits on his word now (`decisionsAndKeyNow`), without its key. */
+/** What waits on his word now (`ownerRequestsAndKeyNow`), without its key. */
 export const readRequestsForOwner = async (
   held: HeldRead | null,
   budget?: MonthBudget
-) => (await decisionsAndKeyNow(held, budget)).checks;
+) => (await ownerRequestsAndKeyNow(held, budget)).checks;
 
 async function readChecks(
   base: BaseProjection,

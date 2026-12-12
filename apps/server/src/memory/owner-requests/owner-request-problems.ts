@@ -20,7 +20,7 @@ import { DROP_ICONS, isRedraftOf } from "./request-submission";
 import type { SubmittedRequestForOwner } from "./submitted-request-events";
 import { isDroppedOf, isPlainNoOf } from "./submitted-request-state";
 
-// What breaks a card's rules beyond its shape (`requestDecision`), in words the asking agent can fix, each naming the
+// What breaks a card's rules beyond its shape (`submitOwnerRequest`), in words the asking agent can fix, each naming the
 // ask page that explains it (`fetch("ask/<name>")`, `request-submission.ts`).
 
 const WHITESPACE = /\s+/;
@@ -74,7 +74,10 @@ export function outgoingProblemOf(
 }
 
 /** What breaks the card's rules beyond its shape, in words the agent can fix; false when nothing does. */
-export function decisionProblemOf(ask: z.infer<typeof Ask>, now: Date) {
+export function requestSubmissionProblemOf(
+  ask: z.infer<typeof Ask>,
+  now: Date
+) {
   const ids = ask.options.map((o) => o.id);
   const ahead = Date.parse(ask.deadline) - now.getTime();
   const silence = ask.options.find((o) => o.id === ask.onSilence);
@@ -353,7 +356,7 @@ const planProblemOf = (ask: z.infer<typeof Ask>) =>
     !ask.plan &&
     '`gathered` goes with `plan`, its steps (fetch("ask/plan"))');
 
-/** What breaks the rules of the fields every agent's card writes (`ask`, `recommended`; the desk's door asks it); false when nothing does. */
+/** What breaks the rules of the fields every agent's card writes (`ask`, `recommended`; the agent tool server asks it); false when nothing does. */
 function askFieldsProblemOf(ask: {
   ask?: string;
   options?: readonly { id: string }[];
@@ -372,7 +375,7 @@ function askFieldsProblemOf(ask: {
 
 /**
  * What refuses a card on the subject of an earlier card he never answered (it lapsed or was withdrawn) or dropped
- * (`isDroppedOf`, case drop-answer-refuses-reask), whoever asked it (`earlier`: the cards the desk counts): the same
+ * (`isDroppedOf`, case drop-answer-refuses-reask), whoever asked it (`earlier`: the cards the agent service counts): the same
  * subject is asked again only on a real change, or, unanswered, redrafted on his edit (`isRedraftOf`: no redraft gets
  * past his Drop). On a matter (`sources`, its cited sources now), one of its sources changed since that card
  * (`sourceVersionsOf` against the card's stamp; a card before the stamp: a source newer than it), whatever the new card
@@ -520,11 +523,11 @@ const modeProblemOf = (
 };
 
 /**
- * His instructions in force on a card, the one reader the card door, the gate and the push share: its matter as every
+ * His instructions in force on a card, the one reader the card agent tool server, the gate and the push share: its matter as every
  * reader sees it (`subjectOfMatter`: its people, projects and channels), its draft's chat, channel and person, its
  * agent's project when known, and everything's.
  */
-export function decisionInstructionsOf(
+export function requestInstructionsOf(
   c: {
     draft?: Partial<Pick<StoredDraft, "channel" | "chat" | "to">> | null;
     matter?: string | null;
@@ -554,12 +557,12 @@ export function decisionInstructionsOf(
 }
 
 /**
- * What refuses an agent's card at the desk's door beyond `decisionProblemOf`, and the ids of his instructions in force on it
+ * What refuses an agent's card at the agent tool server beyond `requestSubmissionProblemOf`, and the ids of his instructions in force on it
  * (`instructionsFor`: its matter, its draft's channel, chat and person), kept on its line: a field
  * every agent's card writes missing, a draft he refused, a subject asked again unanswered with no real change (`earlier`:
  * any agent's lapsed cards and the assignment's own withdrawn ones), and the stamp of its matter's sources (`sourceVersions`) its line keeps.
  */
-export function agentDecisionOf(
+export function agentRequestOf(
   ask: Parameters<typeof askFieldsProblemOf>[0] &
     Pick<z.infer<typeof Ask>, "changed" | "draft" | "subject">,
   earlier: Parameters<typeof repeatProblemOf>[1],
@@ -568,7 +571,7 @@ export function agentDecisionOf(
   const matter = on.matter
     ? readMatterById(readMergedInto()(on.matter))
     : undefined;
-  const inForce = decisionInstructionsOf({
+  const inForce = requestInstructionsOf({
     draft: ask.draft,
     matter: on.matter,
   });

@@ -158,7 +158,8 @@ private let apps = URL(filePath: #filePath).deletingLastPathComponent().deleting
     #expect(
         try quoted("agent-service-reads/move-read.ts", /MatterWorkLease = ([^;]*);/) == client(Matter.Work.Lease.self))
     #expect(
-        try quoted("agent-service-reads/agent-service-read.ts", /(?s)export type DeskRead<T> =(.*?value: T \});/)
+        try quoted(
+            "agent-service-reads/agent-service-read.ts", /(?s)export type AgentServiceRead<T> =(.*?value: T \});/)
             == client(RegisteredAgents.AgentServiceState.self))
     #expect(try quoted("host/agents/registered-agents.ts", /helper: ([^;]*);/) == client(RegisteredAgents.Helper.self))
     #expect(

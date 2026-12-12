@@ -6,7 +6,7 @@ import { readPreferences } from "../../core/settings";
 import { isoDate } from "../../records/fields";
 import { readAppointments } from "../appointments/appointments";
 import { locationOf, mapUrlsOf } from "../appointments/calendar-events";
-import type { Need } from "../asks/needs";
+import type { RequestNeed } from "../asks/needs";
 import { amountOf, needsShownOf, parseAmount } from "../asks/needs";
 import type { AgentHold } from "../matters/held-matters";
 import { isHeldOf } from "../matters/held-matters";
@@ -24,7 +24,7 @@ import {
   stepQuoteOf,
 } from "../owner-requests/owner-request-sentences";
 import type { RequestForOwner } from "../owner-requests/requests-for-owner";
-import { LIFE_DECISIONS } from "../owner-requests/requests-for-owner";
+import { LIFE_OWNER_REQUESTS } from "../owner-requests/requests-for-owner";
 import { plain } from "../pages/doubts";
 import type { People } from "../people/read-people";
 import { dayStart, zoneNow } from "../time/zone-store";
@@ -214,7 +214,7 @@ export interface YourMoveInputs extends MoveGate {
 /**
  * Each open matter whose step is his, by id: it has one (`yourMoveOf`), no open decision is on it (an agent's card
  * already asks him), its project is not parked (his own word), and no active agent's open assignment holds it (one that
- * can work on it now: a stopped agent's, or any while the desk is off, holds nothing here), or its agent waits on him
+ * can work on it now: a stopped agent's, or any while the agent service is off, holds nothing here), or its agent waits on him
  * (`wait_owner`). A matter waiting on an event (`wait_event`) keeps its card on its page only. A closed try holds nothing here (`isHeldOf`'s rule for the hand-out stays its own).
  * `held`: any open assignment holds it (then no Start); `isMoveHidden` and `isBlocking`: how its step is asked
  * (`askOfStep`, worked out here once per card). Pure.
@@ -255,7 +255,7 @@ function contextOf(
   last: string | null
 ) {
   return [
-    LIFE_DECISIONS["your move"].context,
+    LIFE_OWNER_REQUESTS["your move"].context,
     next?.waitsOn && `Also waiting on: ${literalOf(next.waitsOn)}.`,
     last,
   ]
@@ -288,7 +288,7 @@ type SaidLine = Parameters<typeof saidOfLine>[0];
 const amountNeedOf = (
   step: Pick<Step, "quote" | "text">,
   payer: string | undefined
-): Need[] => {
+): RequestNeed[] => {
   const amount = parseAmount(step.text) ?? parseAmount(step.quote);
   return amount ? [{ ...amount, ...(payer && { payer }) }] : [];
 };
@@ -299,10 +299,10 @@ const amountNeedOf = (
  * its matter's page only, a quiet one (`isQuiet`) at his inbox's bottom, neither with a Start; its step
  * as the question and `subject`, the matter's next step and what it waits on in its context, a `place` need from an
  * appointment read from its step, its `when` as the deadline; Mark step done closes the matter only after its last open step, Hand over starts one
- * on the matter (only while the desk is readable, no agent holds it, he did not dismiss its offer and the hand-out does
+ * on the matter (only while the agent service is readable, no agent holds it, he did not dismiss its offer and the hand-out does
  * not take it), Not now hides it. Ranked by the matter's place in his ranking (`matterRank`), then `since`. Pure.
  */
-export function yourMoveDecisionsOf(
+export function ownerStepRequestsOf(
   c: YourMoveInputs & {
     byId: ReadonlyMap<string, SaidLine>;
     people: Pick<People, "nameOf">;
@@ -386,7 +386,7 @@ export function yourMoveDecisionsOf(
       notSent: null,
       onMatters: [],
       onSilence: null,
-      options: LIFE_DECISIONS["your move"].options.filter(
+      options: LIFE_OWNER_REQUESTS["your move"].options.filter(
         (o) => o.id !== "start" || canStart
       ),
       question: step.text,

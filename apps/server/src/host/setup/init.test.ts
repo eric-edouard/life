@@ -98,15 +98,15 @@ test("init seeds where he is by the phone's zone first", async () => {
   expect(JSON.parse(line ?? "{}").tz).toBe("Asia/Jakarta");
 }, 20_000);
 
-test("each engine choice is its own changes: memory on Claude, on OpenRouter, or OpenRouter with the desk on Claude", () => {
-  const desk = { key: "desk", value: true };
+test("each engine choice is its own changes: memory on Claude, on OpenRouter, or OpenRouter with the agent service on Claude", () => {
+  const agentService = { key: "desk", value: true };
   expect(engineChangesOf("codex")).toStrictEqual(
     engineChangesOf("claude").map((row) =>
       row.key === "engine" ? { key: row.key, value: "codex" } : row
     )
   );
   expect(engineChangesOf("claude")).toEqual([
-    desk,
+    agentService,
     { key: "engine", value: "claude" },
     { key: "desk.defaultRuntime", value: null },
   ]);
@@ -115,7 +115,7 @@ test("each engine choice is its own changes: memory on Claude, on OpenRouter, or
     value: DEFAULT_OPENROUTER_BUDGET_USD,
   };
   expect(engineChangesOf("both")).toEqual([
-    desk,
+    agentService,
     { key: "engine", value: "openrouter" },
     { key: "desk.defaultRuntime", value: "claude" },
     cap,
@@ -128,7 +128,7 @@ test("each engine choice is its own changes: memory on Claude, on OpenRouter, or
       "French"
     )
   ).toEqual([
-    desk,
+    agentService,
     { key: "engine", value: "openrouter" },
     { key: "desk.defaultRuntime", value: null },
     { key: "memoryLanguage", value: "French" },
@@ -153,7 +153,7 @@ test("readOwner reads the owner's persisted name, email and phone synchronously 
   });
 }, 20_000);
 
-test("life ai initializes the desk once; later engine choices preserve its runtime", () => {
+test("life ai initializes the agent service once; later engine choices preserve its runtime", () => {
   const install = mkdtempSync(join(tmpdir(), "life-engine-"));
   const state = join(install, "state");
   const run = (args: string[]) =>
@@ -175,14 +175,14 @@ test("life ai initializes the desk once; later engine choices preserve its runti
       }
     ).exitCode;
   const saved = () => {
-    const { desk, engine } = JSON.parse(
+    const { desk: agentService, engine } = JSON.parse(
       readFileSync(join(state, "settings.json"), "utf8")
     );
-    return { engine, runtime: desk?.defaultRuntime };
+    return { engine, runtime: agentService?.defaultRuntime };
   };
   expect(run(["init", "--name", "Ada Example", "--engine", "claude"])).toBe(0);
   expect(run(["ai", "openrouter"])).toBe(0);
-  // OpenRouter alone: the desk's runtime is left out, following the engine (pi).
+  // OpenRouter alone: the agent service's runtime is left out, following the engine (pi).
   expect(saved()).toEqual({ engine: "openrouter", runtime: undefined });
   expect(run(["ai", "both"])).toBe(0);
   expect(saved()).toEqual({ engine: "openrouter", runtime: "claude" });
@@ -225,19 +225,19 @@ test("life ai initializes the desk once; later engine choices preserve its runti
 test("ai-preserves-configured-desk: choosing an engine again keeps paused agents and their runtime", async () => {
   const before = readSettings();
   try {
-    const desk = {
+    const agentService = {
       defaultRuntime: "codex" as const,
       off: true,
       runtimes: { codex: { model: "sample" } },
     };
-    setSettings({ budget: { monthlyUsd: 40 }, desk });
+    setSettings({ budget: { monthlyUsd: 40 }, desk: agentService });
     await changeSetting(
       engineChangesOf("claude", readSettings()),
       "setup AI",
       "setup",
       { by: "tap" }
     );
-    expect(readSettings().desk).toEqual(desk);
+    expect(readSettings().desk).toEqual(agentService);
     expect(readSettings().engine).toBe("claude");
     expect(readSettings().budget).toEqual({ monthlyUsd: 40 });
     expect(engineChangesOf("both", { desk: { runtimes: {} } })).toContainEqual({
@@ -247,11 +247,11 @@ test("ai-preserves-configured-desk: choosing an engine again keeps paused agents
     expect(
       engineChangesOf("both", { desk: { off: true, runtimes: {} } })
     ).not.toContainEqual({ key: "desk.defaultRuntime", value: "claude" });
-    expect(engineChangesOf("both", { desk })).not.toContainEqual({
+    expect(engineChangesOf("both", { desk: agentService })).not.toContainEqual({
       key: "desk.defaultRuntime",
       value: "claude",
     });
-    expect(engineChangesOf("openrouter", { desk })).toEqual([
+    expect(engineChangesOf("openrouter", { desk: agentService })).toEqual([
       { key: "engine", value: "openrouter" },
       { key: "budget.monthlyUsd", value: DEFAULT_OPENROUTER_BUDGET_USD },
     ]);

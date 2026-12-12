@@ -99,7 +99,7 @@ test(
   MIN
 );
 
-// 20 Nov 2026: the desk crashed once every 7 s for 67 minutes, and only "Agents not running" was mailed.
+// 20 Nov 2026: the agent service crashed once every 7 s for 67 minutes, and only "Agents not running" was mailed.
 test(
   "a crash loop is red, so the tick mails it, naming the helper; a crash alone is amber",
   async () => {

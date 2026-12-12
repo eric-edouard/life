@@ -3,7 +3,7 @@ import { withoutMarks } from "../core/fold-text";
 import { SETTING_DEFINITIONS } from "./settings/setting-definitions";
 
 // The main session's answer (Life v4): its Markdown, with Life's own components as fenced blocks, ```life:<kind>
-// around the component's JSON. One catalog, one splitter, one check of written values: the desk checks each block when
+// around the component's JSON. One catalog, one splitter, one check of written values: the agent service checks each block when
 // its fence closes (`agent-service/main-session/main-session.ts`) and the phone draws only those that pass. Refs are `life:<ref>`, the one ref
 // grammar (`parseRef`). No style, and nothing in a block acts but Life's own items.
 

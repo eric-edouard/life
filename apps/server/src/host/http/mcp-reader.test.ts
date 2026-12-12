@@ -8,7 +8,9 @@ test("a call's reader: the agent its grant or door proved, else the app by its c
     token: "",
     ...(extra ? { extra } : {}),
   });
-  expect(readerOf(auth("door", { agent: "agt_one" }))).toEqual({
+  expect(
+    readerOf(auth("registered-agent-tools", { agent: "agt_one" }))
+  ).toEqual({
     id: "agt_one",
     kind: "agent",
   });

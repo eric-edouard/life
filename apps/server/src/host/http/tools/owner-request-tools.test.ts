@@ -28,7 +28,7 @@ import {
   TYPED_ONLY_REFUSAL,
   typedRequestOf,
 } from "../../../memory/owner-requests/request-submission";
-import { requestDecision } from "../../../memory/owner-requests/submit-owner-request";
+import { submitOwnerRequest } from "../../../memory/owner-requests/submit-owner-request";
 import {
   DECISIONS,
   DECISIONS_VERSION,
@@ -105,7 +105,7 @@ afterEach(() => {
   rmSync(DECISIONS, { force: true });
 });
 
-test("typed-card-only-from-his-app: asked only by his phone's token, never by an agent, another app on his token or a forged origin (the door: `shared-writes.test.ts`)", async () => {
+test("typed-card-only-from-his-app: asked only by his phone's token, never by an agent, another app on his token or a forged origin (the agent tool server: `shared-writes.test.ts`)", async () => {
   for (const over of [AGENT, PLAIN]) {
     // biome-ignore lint/performance/noAwaitInLoops: one caller at a time
     const r = await askTyped(over);
@@ -259,7 +259,7 @@ test("typed-card-only-from-his-app: his open typed card is answered from his pho
 });
 
 test("typed-preempts-at-answer: his typed card asked leaves an agent's open draft in the chat open; his Send withdraws it with today's reason", async () => {
-  const agentCard = await requestDecision("planner", {
+  const agentCard = await submitOwnerRequest("planner", {
     context: "A made-up reason to ask.",
     deadline: new Date(clocks.clock().getTime() + DAY).toISOString(),
     draft: {
@@ -303,7 +303,7 @@ test("typed-preempts-at-answer: his typed card asked leaves an agent's open draf
 for (const asker of ["planner", OWNER_ASKER]) {
   test(`typed-preempts-at-answer: a card of ${asker}'s asked while his typed card's send runs in the chat waits on it, never throws`, async () => {
     const now = new Date();
-    const typed = await requestDecision(
+    const typed = await submitOwnerRequest(
       OWNER_ASKER,
       typedRequestOf({ draft: typedDraft, name: "Mai Tran" }, now),
       now,
@@ -315,7 +315,7 @@ for (const asker of ["planner", OWNER_ASKER]) {
       DECISIONS,
       `${JSON.stringify({ at: now.toISOString(), id: typed.id, kind: "answered", options: ["send"], schemaVersion: DECISIONS_VERSION, via: "connector" })}\n`
     );
-    const card = await requestDecision(
+    const card = await submitOwnerRequest(
       asker,
       {
         context: "A made-up reason to ask.",
@@ -346,7 +346,7 @@ for (const asker of ["planner", OWNER_ASKER]) {
 test("his typed card never takes the place of the main session's card past its deadline, nor lapses for one", async () => {
   const base = clocks.clock();
   const past = new Date(base.getTime() + 2 * HOUR);
-  const main = await requestDecision(
+  const main = await submitOwnerRequest(
     OWNER_ASKER,
     {
       context: "A made-up reason to ask.",
@@ -367,7 +367,7 @@ test("his typed card never takes the place of the main session's card past its d
     base
   );
   const now = new Date(base.getTime() + 90 * 60_000);
-  const typed = await requestDecision(
+  const typed = await submitOwnerRequest(
     OWNER_ASKER,
     typedRequestOf({ draft: typedDraft, name: "Mai Tran" }, now),
     now,
@@ -422,7 +422,7 @@ test("hand-edit-one-call: his phone's `edit: {bubbles}` changing several bubbles
 });
 
 test("bubbles-card-shown-whole: an agent's card with bubbles is asked, every bubble kept and no `text`", async () => {
-  const card = await requestDecision("planner", {
+  const card = await submitOwnerRequest("planner", {
     context: "A made-up reason to ask.",
     deadline: new Date(clocks.clock().getTime() + DAY).toISOString(),
     draft: { ...bubblesDraft, translations: ["Hi Mai", "On my way", "5 min"] },

@@ -46,7 +46,7 @@ const CONTEXT_WINDOW = 3;
  * call overlaps when its span does; one with no end seen, or picked up on another device (its end unknown here), when it
  * starts inside; one not picked up never. `people`
  * are the person refs on them (a one-to-one chat's person, else the senders of the calls), `lines` how a model is shown
- * them, in time order, at most `CALLS_CHARS` characters. A desk wake checks its own call within the supplied chat context.
+ * them, in time order, at most `CALLS_CHARS` characters. An agent service wake checks its own call within the supplied chat context.
  */
 export function overlappingPhoneCallsOf(
   events: SourceEvent[],

@@ -5,9 +5,9 @@ import type { StoredDraft } from "../asks/draft";
 import * as draftAsk from "./draft-ask";
 import { readHisMailTo } from "./draft-ask";
 import type { DecisionPreview } from "./owner-request-preview";
-import { decisionShownOf } from "./owner-request-preview";
+import { requestShownOf } from "./owner-request-preview";
 import type { Ask } from "./request-submission";
-import { requestDecision } from "./submit-owner-request";
+import { submitOwnerRequest } from "./submit-owner-request";
 import { DECISIONS } from "./submitted-request-events";
 import { agentQuestionsNow } from "./submitted-requests";
 
@@ -49,14 +49,14 @@ const chatWith = (text: string) => () =>
   });
 /** The preview the card comes back as, given the digest the asker saw; none once it is asked. */
 const previewOf = (text: string, seen: string | null) =>
-  requestDecision("planner", card, NOW, chatWith(text), { seen }).then(
+  submitOwnerRequest("planner", card, NOW, chatWith(text), { seen }).then(
     () => undefined,
     (e: DecisionPreview) => e
   );
 
 beforeEach(() => rmSync(DECISIONS, { force: true }));
 
-// His load (22 Nov 2026): a card the door previews shows its draft with the chat's last messages, and a new message
+// His load (22 Nov 2026): a card the agent tool server previews shows its draft with the chat's last messages, and a new message
 // in that chat previews it again, nothing asked meanwhile.
 test("a previewed draft card shows its chat and draft; a new message in the chat previews it again", async () => {
   const first = await previewOf("Friday works?", null);
@@ -201,7 +201,7 @@ test("payment card preview shows looks option, auto-watch footer, and bank app w
     ],
     recommended: "paid",
   });
-  const watched = decisionShownOf(payment, undefined, "payment");
+  const watched = requestShownOf(payment, undefined, "payment");
   expect(watched).toContain(
     "Footer: I watch your bank and close this when the transfer shows."
   );
@@ -212,14 +212,14 @@ test("payment card preview shows looks option, auto-watch footer, and bank app w
   expect(watched).not.toContain("Hidden on phone:");
 
   // When payments are off (`doneSeenBy === "tap"`), no auto-watch footer is shown.
-  const unwatched = decisionShownOf(payment, undefined, "tap");
+  const unwatched = requestShownOf(payment, undefined, "tap");
   expect(unwatched).toContain(
     "Answers: [I've paid] [Later] [Drop it] [Tell the agent…]"
   );
   expect(unwatched).not.toContain("Footer:");
 });
 
-test("decisionShownOf mirrors phone hiding of put-off options, recommended ordering, draft files/translations/edits, and footers", () => {
+test("requestShownOf mirrors phone hiding of put-off options, recommended ordering, draft files/translations/edits, and footers", () => {
   const putOff = baseAsk({
     options: [
       { id: "drop", label: "Drop it" },
@@ -228,7 +228,7 @@ test("decisionShownOf mirrors phone hiding of put-off options, recommended order
     ],
     recommended: "send",
   });
-  const rendered = decisionShownOf(putOff, undefined, "tap");
+  const rendered = requestShownOf(putOff, undefined, "tap");
   expect(rendered).toContain(
     "Answers: [Send now] [Later] [Drop it] [Tell the agent…]"
   );
@@ -256,7 +256,7 @@ test("decisionShownOf mirrors phone hiding of put-off options, recommended order
     to: "kit@example.test",
     translation: "Hello",
   };
-  const withDraft = decisionShownOf(
+  const withDraft = requestShownOf(
     baseAsk({ edits: ["Shorter", "Warmer"] }),
     fileDraft,
     "tap"
@@ -283,7 +283,7 @@ test("decisionShownOf mirrors phone hiding of put-off options, recommended order
     styleDigest: "none",
     to: "Kit",
   };
-  const shownFileOnly = decisionShownOf(baseAsk(), fileOnly, "tap");
+  const shownFileOnly = requestShownOf(baseAsk(), fileOnly, "tap");
   expect(shownFileOnly).toContain(
     "Push: Test card / To Kit on WhatsApp / File lease.pdf (2.5 MB)"
   );
@@ -299,27 +299,27 @@ test("decisionShownOf mirrors phone hiding of put-off options, recommended order
     ],
     plan: [{ by: "agent", text: "Send the transfer details" }],
   });
-  expect(decisionShownOf(planWithAccount, undefined, "tap")).not.toContain(
+  expect(requestShownOf(planWithAccount, undefined, "tap")).not.toContain(
     "Bank app:"
   );
   const planWithoutStart = baseAsk({
     needs: [{ kind: "account", number: "FR76...", scheme: "iban" }],
     plan: [{ by: "agent", text: "Send the transfer details" }],
   });
-  expect(decisionShownOf(planWithoutStart, undefined, "tap")).toContain(
+  expect(requestShownOf(planWithoutStart, undefined, "tap")).toContain(
     "Bank app: Revolut"
   );
 
   // `adds` and `runs` footers.
   expect(
-    decisionShownOf(
+    requestShownOf(
       baseAsk({ options: [{ adds: true, id: "add", label: "Add" }] }),
       undefined,
       "tap"
     )
   ).toContain("Footer: Add: it goes in your calendar with these reminders.");
   expect(
-    decisionShownOf(
+    requestShownOf(
       baseAsk({ options: [{ id: "run", label: "Run", runs: true }] }),
       undefined,
       "tap"
@@ -327,8 +327,8 @@ test("decisionShownOf mirrors phone hiding of put-off options, recommended order
   ).toContain("Footer: I search once and stop at the limit.");
 });
 
-test("requestDecision without previewed returns shown matching decisionShownOf", async () => {
-  const asked = await requestDecision(
+test("submitOwnerRequest without previewed returns shown matching requestShownOf", async () => {
+  const asked = await submitOwnerRequest(
     "planner",
     card,
     NOW,
@@ -341,7 +341,7 @@ test("requestDecision without previewed returns shown matching decisionShownOf",
 });
 
 test("qr-other-amount-not-watched: the preview reads in the phone's order and words: title, question, context, needs as drawn, plan last", () => {
-  const shown = decisionShownOf(
+  const shown = requestShownOf(
     baseAsk({
       context: "Proceed?\n\nBlue Reef sent the code on Tuesday.",
       needs: [
@@ -382,7 +382,7 @@ test("qr-other-amount-not-watched: the preview reads in the phone's order and wo
   );
   expect(shown).not.toContain("Why?");
   // Without a code: links, events and paid runs, then amounts, then the rest.
-  const plain = decisionShownOf(
+  const plain = requestShownOf(
     baseAsk({
       needs: [
         { copy: true, kind: "text", label: "Reference", text: "DEP-12" },

@@ -13,7 +13,7 @@ import { parseScriptArgs } from "../shared/script-cli";
 const ROOT = join(import.meta.dir, "../..");
 /**
  * How Life is compiled, the Mac's helper and Windows' `life.exe` alike: the binary reads no `.env` or `bunfig.toml`
- * from the folder it starts in (an agent's, where the desk's sessions and hooks run it), only Life's own settings.
+ * from the folder it starts in (an agent's, where the agent service's sessions and hooks run it), only Life's own settings.
  */
 export const COMPILE_FLAGS = [
   "--compile",

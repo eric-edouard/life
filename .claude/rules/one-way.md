@@ -10,7 +10,7 @@ Before adding a helper, use the one that exists: search `docs/helpers.md` (the h
 
 - **Setup UIs only call helper verbs; defaults live in the verb.** Never duplicate post-connect `settings.json` defaults in Mac SwiftUI or Windows setup JS.
 
-- **Dependencies point one way** between `apps/server/src`'s layers: nothing imports the desk. Order and enforcement (`.fallowrc.json`, `scripts/gates/imports.test.ts`): `docs/architecture.md`, "The code".
+- **Dependencies point one way** between `apps/server/src`'s layers: nothing imports the agent service. Order and enforcement (`.fallowrc.json`, `scripts/gates/imports.test.ts`): `docs/architecture.md`, "The code".
 
 - **Stored instants compare as numbers** (`Date.parse`), never as strings: `isoDateTime` takes an offset (`+07:00`).
 

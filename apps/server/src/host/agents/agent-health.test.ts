@@ -1,7 +1,7 @@
 import { afterAll, expect, setSystemTime, test } from "bun:test";
 import { HOUR, MIN } from "../../core/clock";
 import type { HealthFacts } from "./agent-health";
-import { agentHealthOf, deskHealthOf } from "./agent-health";
+import { agentHealthOf, agentServiceHealthOf } from "./agent-health";
 
 // The agents' health on made-up facts: the 22 Nov 2026 case (a session held open in a second Claude app for hours while
 // its wakes queued) is broken, said in plain words; a quiet agent is fine.
@@ -90,12 +90,13 @@ test("an agent that fell back to pi works, and says why once in its health: atte
   });
 });
 
-test("the desk: off, a standing role missing, the plugin off", () => {
+test("the agent service: off, a standing role missing, the plugin off", () => {
   expect(
-    deskHealthOf({ desk: "off", helper: "running", missingRoles: [] }).verdict
+    agentServiceHealthOf({ desk: "off", helper: "running", missingRoles: [] })
+      .verdict
   ).toBe("broken");
   expect(
-    deskHealthOf({
+    agentServiceHealthOf({
       desk: "ok",
       helper: "running",
       isPluginOn: false,
@@ -109,7 +110,7 @@ test("the desk: off, a standing role missing, the plugin off", () => {
     ],
   });
   expect(
-    deskHealthOf({ desk: "ok", helper: "running", missingRoles: [] })
+    agentServiceHealthOf({ desk: "ok", helper: "running", missingRoles: [] })
   ).toEqual({ verdict: "fine", why: [] });
 });
 

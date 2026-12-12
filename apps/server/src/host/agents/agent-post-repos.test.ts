@@ -42,12 +42,12 @@ test("his repos for agents' posts change only through their own writer: added on
       "terminal"
     )
   ).toEqual([]);
-  // The desk stays on, nothing listed.
+  // The agent service stays on, nothing listed.
   expect(readSettings().desk?.agentPostRepos).toBeUndefined();
   expect(() =>
     changeAgentPostRepos({ action: "add", repo: "not a repo" }, "x", "terminal")
   ).toThrow("owner/name");
-  // Never a setting of the gate: Ask Life's and the screen's settings door refuse it.
+  // Never a setting of the gate: Ask Life's and the screen's settings agent tool server refuse it.
   await expect(
     changeSetting(
       [{ key: "desk.agentPostRepos", value: ["acme/site"] }],

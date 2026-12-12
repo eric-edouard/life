@@ -15,7 +15,7 @@ import { recordDelivered } from "../../memory/owner-requests/owner-request-deliv
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as checks from "../../memory/owner-requests/owner-request-model";
 import { typedRequestOf } from "../../memory/owner-requests/request-submission";
-import { requestDecision } from "../../memory/owner-requests/submit-owner-request";
+import { submitOwnerRequest } from "../../memory/owner-requests/submit-owner-request";
 import { DECISIONS } from "../../memory/owner-requests/submitted-request-events";
 import { agentQuestionsNow } from "../../memory/owner-requests/submitted-requests";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
@@ -219,7 +219,7 @@ test("what goes out holds no ref, title or question", async () => {
 });
 
 const ask = () =>
-  requestDecision("planner", {
+  submitOwnerRequest("planner", {
     context: "A made-up reason to ask.",
     deadline: later(2).toISOString(),
     options: [
@@ -295,7 +295,7 @@ test("typed-card-never-pushes: his typed card is asked and silently delivered in
   using append = spyOn(jsonl, "appendJsonl");
   const now = clock();
   const draft = { channel: "whatsapp", text: "On my way", to: "Mai" };
-  const { id } = await requestDecision(
+  const { id } = await submitOwnerRequest(
     OWNER_ASKER,
     typedRequestOf({ draft, name: "Mai Tran" }, now),
     now,
@@ -356,7 +356,7 @@ test("a new decision line pushes at once through its trigger, once", async () =>
     await Bun.sleep(150);
     push.mockClear();
     open = cards(2);
-    await requestDecision("owner", {
+    await submitOwnerRequest("owner", {
       context: "A made-up reason to ask.",
       deadline: later(1).toISOString(),
       options: [
@@ -383,7 +383,7 @@ test("an agent's card pushes once the gate delivered it, never before, and never
   open = cards(1);
   await pushNewRequestsForOwner();
   const asked = (n: number) =>
-    requestDecision("desk", {
+    submitOwnerRequest("desk", {
       agent: "agt_1",
       ask: `Pay invoice ${n}`,
       context: "A made-up reason to ask.",
@@ -481,7 +481,7 @@ test("his correction that settles a card removes it from his phone at once, thro
 }, 40_000);
 
 const chatCard = (chat: string) =>
-  requestDecision(
+  submitOwnerRequest(
     "desk",
     {
       agent: "agt_0123456789ab",

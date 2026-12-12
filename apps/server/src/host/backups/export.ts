@@ -21,10 +21,10 @@ import { clock } from "../../core/clock";
 import { sha256Of } from "../../core/hash";
 import { pathInside } from "../../core/path-inside";
 import {
+  AGENT_SERVICE_STORE,
   CHAT_CHANGES,
   CHAT_CHANGES_WRITTEN,
   CHAT_LEASES,
-  DESK_STORE,
   IMESSAGE_CLI_DIR,
   LIFE_CODE_DIR,
   LIFE_STATE_DIR,
@@ -46,7 +46,7 @@ import { isEmpty } from "../setup/init";
 
 // A whole copy of what Life holds, as a folder (`stage`): `bun life export <dir>`, the app's Export…, and the folder
 // the nightly backup snapshots. `data/` his data repo, `state/` Life's state, `archive/` the archive's stores and
-// media, `notes/` each desk assignment's notes file kept outside Life's state (`<asg>.md`), and `manifest.json`: every file's size and sha256, and what each part holds (`inventory`). Secrets are never
+// media, `notes/` each agent service assignment's notes file kept outside Life's state (`<asg>.md`), and `manifest.json`: every file's size and sha256, and what each part holds (`inventory`). Secrets are never
 // in it, only named (`leftOut`): what to give a new install by hand.
 
 export const FORMAT = 1;
@@ -333,11 +333,15 @@ function givenByHand() {
   };
 }
 
-/** The desk's notes kept in his agents repo, as `notes/<asg>.md`: the staged store names them, so a restore puts them back where it says. */
+/** The agent service's notes kept in his agents repo, as `notes/<asg>.md`: the staged store names them, so a restore puts them back where it says. */
 function stageNotes(dir: string) {
-  const desk = join(dir, "state", relative(LIFE_STATE_DIR, DESK_STORE));
-  for (const s of existsSync(desk)
-    ? notesOutsideOf(desk, LIFE_STATE_DIR)
+  const agentService = join(
+    dir,
+    "state",
+    relative(LIFE_STATE_DIR, AGENT_SERVICE_STORE)
+  );
+  for (const s of existsSync(agentService)
+    ? notesOutsideOf(agentService, LIFE_STATE_DIR)
     : []) {
     if (existsSync(s.notes_path)) {
       mkdirSync(join(dir, "notes"), { recursive: true });

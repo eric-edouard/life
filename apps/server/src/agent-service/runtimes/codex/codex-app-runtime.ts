@@ -51,7 +51,7 @@ import {
 // Codex native runtime over `codex app-server` (JSON-RPC 2.0 over stdio NDJSON): every agent's thread on one shared
 // server (`codex-server.ts`), kept warm across its runs (`session-runtime.ts`). Passes Life's send guard + trust via the
 // server's startup `-c hooks=...` so `CODEX_GUARD_KEY` matches; per thread, `a.rules` via native
-// `developerInstructions`, `mcp_servers` (its own door key) on both `thread/start` and `thread/resume`, and its agent on
+// `developerInstructions`, `mcp_servers` (its own agent tool server key) on both `thread/start` and `thread/resume`, and its agent on
 // its tools' environment (`LIFE_DESK_AGENT`).
 
 const CODEX_ENGINE_KEYS = ["CODEX_API_KEY", "OPENAI_API_KEY"];
@@ -143,14 +143,14 @@ export async function codexServerSpecOf(
   return { command, env };
 }
 
-/** Agent `a`'s thread params on the shared server: its door, model, folder, rules, and its tools' agent. */
+/** Agent `a`'s thread params on the shared server: its agent tool server, model, folder, rules, and its tools' agent. */
 export function codexThreadParamsOf(a: Agent, isOwn: boolean) {
   const reads = hostReadsOf(a, isOwn);
   const isSlim = isOwn && a.isMainSession;
   const mcpServers: Record<string, unknown> = {
     desk: {
-      http_headers: { Authorization: `Bearer ${a.door.key}` },
-      url: a.door.url,
+      http_headers: { Authorization: `Bearer ${a.agentToolConnection.key}` },
+      url: a.agentToolConnection.url,
     },
     ...(reads
       ? {
@@ -418,7 +418,7 @@ const openOf =
     const helperTotals = new Map<string, TokenBreakdown>();
     let ref = resume ?? "";
     let inForce = "";
-    const spending = inTurnSpendingStop(a.door);
+    const spending = inTurnSpendingStop(a.agentToolConnection);
     const onNotified = watchTurnOf(
       a,
       () => ref,

@@ -4,7 +4,7 @@ import {
   inputs,
   line,
   nameRow,
-} from "../../test-data/decisions-test-inputs";
+} from "../../test-data/owner-requests-test-inputs";
 import { openingPartOf } from "../reads/opening-part";
 import { causeOf } from "./complaint-owner-requests";
 import type { RequestInputs } from "./owner-request-context";

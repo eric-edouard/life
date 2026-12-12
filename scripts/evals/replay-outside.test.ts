@@ -373,7 +373,7 @@ test("the decision log: per case, his steps and arrivals, then each agent's deci
   expect(gift).toContain(
     "2026-03-02T14:00:00.000Z: saw its arrival, stayed quiet\n  - why: [SILENT]"
   );
-  // Life's column: its desk agents' intents (claims `agt_…`) and its wakes, a quiet one with no session.
+  // Life's column: its registered agents' intents (claims `agt_…`) and its wakes, a quiet one with no session.
   expect(plumber).toContain(
     "### life\n\n- 2026-03-02T08:00:00.000Z: set_assignment_wake_conditions"
   );

@@ -338,7 +338,7 @@ test("his ask heard in a conversation is also marked, its whole span; heard agai
   }
 });
 
-test('"hey Life" heard is one ask of the desk, from the conversation it was said in', async (): Promise<void> => {
+test('"hey Life" heard is one ask of the agent service, from the conversation it was said in', async (): Promise<void> => {
   const server = voiceServer({
     "/transcription-jobs/job-1/transcript": () => ({
       turns: [{ speakerId: null, text: "hey Life, book the test dentist" }],

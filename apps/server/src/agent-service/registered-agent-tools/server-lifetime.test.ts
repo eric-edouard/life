@@ -70,17 +70,16 @@ describe("server-lifetime", () => {
     expect(remadeOf(() => buildServer("reads"))).toStrictEqual([[], true]);
   });
 
-  it("compiles each door tool once across per-request servers", async () => {
+  it("compiles each registered agent tool once across per-request servers", async () => {
     const dir = await mkdtemp(join(tmpdir(), "life-lifetime-"));
-    const desk = {
+    const agentService = {
       db: openAgentServiceStore(join(dir, "desk.sqlite")),
       runtimes: { fake: fakeRuntime().runtime },
     };
-    const id = register(desk, { brief: "Test brief", runtime: "fake" });
-    expect(remadeOf(() => registeredAgentToolServer(desk, id))).toStrictEqual([
-      [],
-      true,
-    ]);
+    const id = register(agentService, { brief: "Test brief", runtime: "fake" });
+    expect(
+      remadeOf(() => registeredAgentToolServer(agentService, id))
+    ).toStrictEqual([[], true]);
   });
 
   it("lists a compiled schema's JSON made once", () => {

@@ -323,6 +323,12 @@ const readAssignmentMessage = async (
 const readAgentStageSystem = async (
   stage: string
 ): Promise<string | undefined> => {
+  if (stage === "spending-stop-waiting") {
+    const { spendingStopWaitingMessage } = await import(
+      "@life/server/src/agent-service/owner-requests/spending-stop"
+    );
+    return spendingStopWaitingMessage();
+  }
   if (stage === "caretaker-brief") {
     const { caretakerBriefOf } = await import(
       "@life/server/src/agent-service/assignments/role-agents"
@@ -407,13 +413,13 @@ export async function readStageSystem(stage: string, file: string) {
     return readAskPage(`ask/${stage.slice(4, -5)}`) ?? "";
   }
   if (stage === "decision-self-check") {
-    const { readDecisionPreview } = await import(
+    const { readOwnerRequestPreview } = await import(
       "@life/server/src/memory/owner-requests/owner-request-preview"
     );
     const { Ask } = await import(
       "@life/server/src/memory/owner-requests/request-submission"
     );
-    return readDecisionPreview(
+    return readOwnerRequestPreview(
       Ask.parse({
         ask: "Approve the appointment",
         context: "The appointment is available.",

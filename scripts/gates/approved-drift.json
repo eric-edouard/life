@@ -596,6 +596,16 @@
     "ruling": "owner 11 Dec 2026 folder cleanup: dsyms.ts moved unchanged from scripts/voice/ to scripts/release/, outside the baseline's scope"
   },
   {
+    "after": [
+      "\"Life can't read this registered agent's session credentials: Life's send guard refuses every shell and MCP call until it can.\""
+    ],
+    "before": [
+      "\"Life's door for this registered agent's session can't be read: Life's send guard refuses every shell and MCP call until it can.\""
+    ],
+    "key": "const:DOWN",
+    "ruling": "Owner-approved naming plan D02. Name the missing session credentials. The send guard still refuses every shell and MCP call."
+  },
+  {
     "after": null,
     "before": ["[\"en\",\"fr\",\"fr+en\"]"],
     "key": "const:DRIFT",
@@ -806,7 +816,6 @@
   {
     "after": [
       "\"create table if not exists vectors (hash text primary key, vector blob not null, partition integer not null)\"",
-      "sha256:57766b83d5ee595a",
       "sha256:6fa7a8268d199845",
       "sha256:7628e576a300e947",
       "sha256:a1471035450eaf69",
@@ -819,7 +828,7 @@
       "sha256:9239aac97283bc8a"
     ],
     "key": "const:SCHEMA",
-    "ruling": "round-1-unaudited: Wave 4 audit; W1-ENGINE brief (owner Wave 0 yes, data changes w1-engine.md): derived stores rebuilt on first open; error classes moved into memory/store/projection.ts; B-MEMORY plan (Fable review): index store version 4 adds answered_checks, ending_checks, correction_refs, person_digests, index_dirty; period-cursors store gains closeness_days, style_targets, persona_inputs, exchange_months, history_months (derived, rebuilt on open); B-DESK plan S2 (Fable review): the desk store's step 3 indexes (data changes b-desk.md) and B-DESK tick work's thread_entry_settings_offer and assignment_by_closed_matter (same step 3); W2A (owner standing Wave-2 A-everywhere rebuild authorization): matter index 16 adds the derived `changed_at` column and its index (rebuilt on first open), so the sweep reads recently closed matters by index; W3-D1 (same standing authorization): matter index 17 adds the partial `matters_by_feedback` index over `MARKED_WHERE` (rebuilt on first open); Wave 2-A capture/matters scale brief (12 Dec 2026, same standing rebuild authorization): derived matter index 18 adds due/ask/quiet bounds and arrival match keys for the explicitly requested indexed candidate reads; rebuilt on first open, no authoritative memory or archive schema change; Owner-approved naming switch, 2026-12-12 (D16–D20)"
+    "ruling": "round-1-unaudited: Wave 4 audit; W1-ENGINE brief (owner Wave 0 yes, data changes w1-engine.md): derived stores rebuilt on first open; error classes moved into memory/store/projection.ts; B-MEMORY plan (Fable review): index store version 4 adds answered_checks, ending_checks, correction_refs, person_digests, index_dirty; period-cursors store gains closeness_days, style_targets, persona_inputs, exchange_months, history_months (derived, rebuilt on open); B-DESK plan S2 (Fable review): the desk store's step 3 indexes (data changes b-desk.md) and B-DESK tick work's thread_entry_settings_offer and assignment_by_closed_matter (same step 3); W2A (owner standing Wave-2 A-everywhere rebuild authorization): matter index 16 adds the derived `changed_at` column and its index (rebuilt on first open), so the sweep reads recently closed matters by index; W3-D1 (same standing authorization): matter index 17 adds the partial `matters_by_feedback` index over `MARKED_WHERE` (rebuilt on first open); Wave 2-A capture/matters scale brief (12 Dec 2026, same standing rebuild authorization): derived matter index 18 adds due/ask/quiet bounds and arrival match keys for the explicitly requested indexed candidate reads; rebuilt on first open, no authoritative memory or archive schema change; Owner-approved naming switch, 2026-12-12 (D16–D20); Owner-approved matter at turn start and spending attribution (#2789)"
   },
   {
     "after": ["sha256:21aeae9a102f063a"],
@@ -828,10 +837,10 @@
     "ruling": "Owner-approved naming switch, 2026-12-12 (D16–D20)"
   },
   {
-    "after": ["sha256:9ddb18cfce3e53de"],
+    "after": ["sha256:9f8ef666971558fe"],
     "before": ["sha256:a9d2940c4aec06c0"],
-    "key": "prompt:prompts/desk-brief.v4.md",
-    "ruling": "Owner-approved naming switch, 2026-12-12 (D16–D20)"
+    "key": "prompt:prompts/desk-brief.v5.md",
+    "ruling": "Owner-approved agent service and registered tool terminology, 2026-12-12, D02 and D14"
   },
   {
     "after": ["sha256:0f4871ba1615a3c4"],
@@ -840,16 +849,16 @@
     "ruling": "Owner-approved naming switch, 2026-12-12 (D16–D20)"
   },
   {
-    "after": ["sha256:a0083083196817b6"],
+    "after": ["sha256:fea28777140bf95c"],
     "before": ["sha256:eedde19733cc509b"],
-    "key": "prompt:prompts/main-session.v3.md",
-    "ruling": "Owner-approved naming switch, 2026-12-12 (D16–D20)"
+    "key": "prompt:prompts/main-session.v4.md",
+    "ruling": "Owner-approved agent service and registered tool terminology, 2026-12-12, D02 and D14"
   },
   {
-    "after": ["sha256:efd49cc40baa9a60"],
+    "after": ["sha256:4c15a2a78e11e695"],
     "before": ["sha256:f14a43cb10d6d08d"],
-    "key": "prompt:prompts/setup-interview.v2.md",
-    "ruling": "Owner-approved naming switch, 2026-12-12 (D16–D20)"
+    "key": "prompt:prompts/setup-interview.v3.md",
+    "ruling": "Owner-approved agent service and registered tool terminology, 2026-12-12, D02 and D14"
   },
   {
     "after": ["sha256:46b57c6e1673f803"],
@@ -912,10 +921,10 @@
     "ruling": "Owner-approved naming switch, 2026-12-12 (D16–D20)"
   },
   {
-    "after": ["sha256:8fdab1bd1e2bc2d2"],
+    "after": ["sha256:4b26177a4daa8ec7"],
     "before": ["sha256:23ab59a65427799d"],
     "key": "tool:read_matter",
-    "ruling": "Owner-approved naming switch, 2026-12-12 (D16–D20)"
+    "ruling": "Owner-approved naming switch, 2026-12-12 (D16–D20); Owner-approved matter at turn start and spending attribution (#2789)"
   },
   {
     "after": ["sha256:755609b0bf800007"],
@@ -954,10 +963,10 @@
     "ruling": "Owner-approved naming switch, 2026-12-12 (D16–D20)"
   },
   {
-    "after": ["sha256:26f3dce433fc09a2"],
+    "after": ["sha256:3152200751e82c53"],
     "before": ["sha256:22f14a88b87fc0c4"],
     "key": "tool:read_registered_agents",
-    "ruling": "Owner-approved naming switch, 2026-12-12 (D16–D20)"
+    "ruling": "Owner-approved naming switch, 2026-12-12 (D16–D20); Owner-approved service, tool and request terminology (D02, D14)"
   },
   {
     "after": ["sha256:2f22a3803b1caa68"],
@@ -972,10 +981,10 @@
     "ruling": "Owner-approved naming switch, 2026-12-12 (D16–D20)"
   },
   {
-    "after": ["sha256:19be93a5b78349da"],
+    "after": ["sha256:04ef070452d4d50c"],
     "before": ["sha256:ad19158e459a0daa"],
     "key": "tool:submit_request_for_owner",
-    "ruling": "Owner-approved naming switch, 2026-12-12 (D16–D20)"
+    "ruling": "Owner-approved naming switch, 2026-12-12 (D16–D20); Owner-approved service, tool and request terminology (D02, D14); Owner-approved service, tool and request terminology (D02, D14)"
   },
   {
     "after": ["sha256:a9e1a12ba7b66c65"],
@@ -996,12 +1005,6 @@
     "ruling": "Owner-approved naming plan 2026-12-12 D09 instruction effects"
   },
   {
-    "after": ["sha256:c52eed0da6d3b235"],
-    "before": ["sha256:fb5db671a1c8b417"],
-    "key": "const:LIFE_DECISIONS",
-    "ruling": "Owner-approved naming plan 2026-12-12 D07 owner step and action labels"
-  },
-  {
     "after": ["Unsend for everyone"],
     "before": ["Delete for both"],
     "key": "copy:UICopy.unsendForEveryone",
@@ -1012,5 +1015,75 @@
     "before": ["Deleted for both of you"],
     "key": "copy:UICopy.deleted",
     "ruling": "Owner-approved naming plan 2026-12-12 D08 network unsend"
+  },
+  {
+    "before": ["sha256:8365ee97e06ba14b"],
+    "key": "prompt:prompts/spending-stop-waiting.v2.md",
+    "after": ["sha256:889028a485223482"],
+    "ruling": "Owner-approved agent service and registered tool terminology, 2026-12-12, D02 and D14"
+  },
+  {
+    "after": ["sha256:c52eed0da6d3b235"],
+    "before": ["sha256:fb5db671a1c8b417"],
+    "key": "const:LIFE_OWNER_REQUESTS",
+    "ruling": "Owner-approved naming plan 2026-12-12 D07 owner step and action labels"
+  },
+  {
+    "after": [
+      "\"not migrated: the agent service helper's store step has not run on it (its log says why)\""
+    ],
+    "before": [
+      "\"not migrated: the desk helper's store step has not run on it (its log says why)\""
+    ],
+    "key": "const:NOT_MIGRATED",
+    "ruling": "Owner-approved service, tool and request terminology (D02, D14)"
+  },
+  {
+    "after": ["sha256:a00c29c4ba262561"],
+    "before": ["sha256:848eadd3ad540bef"],
+    "key": "const:NO_TURN",
+    "ruling": "Owner-approved service, tool and request terminology (D02, D14)"
+  },
+  {
+    "after": ["sha256:a983c2e230017e14"],
+    "before": ["sha256:16526c6fa4de4faf"],
+    "key": "tool:ask_life",
+    "ruling": "Owner-approved service, tool and request terminology (D02, D14)"
+  },
+  {
+    "after": ["sha256:60321e695170d432"],
+    "before": ["sha256:8c3c2ce42044775d"],
+    "key": "tool:change_registered_agent",
+    "ruling": "Owner-approved service, tool and request terminology (D02, D14)"
+  },
+  {
+    "after": ["sha256:472b737b006b20cc"],
+    "before": ["sha256:55b2a322b26fb57c"],
+    "key": "tool:read_action_log",
+    "ruling": "Owner-approved service, tool and request terminology (D02, D14)"
+  },
+  {
+    "after": ["sha256:af1e21cd61148b4e"],
+    "before": ["sha256:76576be0497a90dc"],
+    "key": "tool:read_contested_request",
+    "ruling": "Owner-approved service, tool and request terminology (D02, D14)"
+  },
+  {
+    "after": ["sha256:4100ccc2b14b224b"],
+    "before": ["sha256:9c7d9410809f5ecf"],
+    "key": "tool:read_agent_turn_context",
+    "ruling": "Owner-approved service, tool and request terminology (D02, D14)"
+  },
+  {
+    "after": ["sha256:bb638b3397613c4b"],
+    "before": ["sha256:c5fa73f92ef21853"],
+    "key": "tool:read_model_spending",
+    "ruling": "Owner-approved matter at turn start and spending attribution (#2789)"
+  },
+  {
+    "after": ["sha256:045b72b4608d6702"],
+    "before": ["sha256:6ceb8cd99c7ec341"],
+    "key": "tool:set_assignment_wake_conditions",
+    "ruling": "Owner-approved service, tool and request terminology (D02, D14)"
   }
 ]

@@ -1,17 +1,17 @@
-// What the Life plugin asks the desk, as plain functions over a fetch passed in (the module's `$.http.fetch`, or a test's
-// handler), and the door files it reads (the module's `$.fs.read`). The desk decides everything: which session is an agent's, what its door does, what the send guard refuses.
+// What the Life plugin asks the agent service, as plain functions over a fetch passed in (the module's `$.http.fetch`, or a test's
+// handler), and the agent tool server files it reads (the module's `$.fs.read`). The agent service decides everything: which session is an agent's, what its agent tool server does, what the send guard refuses.
 // Nothing here holds a rule of Life's but which turns are his.
 
 import type { Fetch, SessionToolCredentials } from "../agent-tool-wire";
 import {
-  doorUrlsOf,
+  agentToolUrlsOf,
   parseGuardAnswer,
   parseSessionToolCredentials,
   rpc,
   SESSION_ID,
 } from "../agent-tool-wire";
 
-/** One of the door's tools, as its `tools/list` gives it. */
+/** One of the registered agent tools, as its `tools/list` gives it. */
 export interface RegisteredAgentTool {
   description?: string;
   inputSchema?: Record<string, unknown>;
@@ -22,7 +22,7 @@ export interface RegisteredAgentTool {
 export const isHisTurn = (kind: string) =>
   kind === "composer" || kind === "bridge";
 
-/** Whether a call goes through the send guard: the tools the desk's matcher names (`SEND_GUARD_HOOK.matcher`). */
+/** Whether a call goes through the send guard: the tools the agent service's matcher names (`SEND_GUARD_HOOK.matcher`). */
 export const isGuarded = (matcher: string, tool: string) =>
   new RegExp(`^(?:${matcher})$`).test(tool);
 
@@ -30,7 +30,7 @@ export const isGuarded = (matcher: string, tool: string) =>
 export type ReadFile = (path: string) => Promise<string>;
 
 /**
- * The door of the agent whose session `session` is, from that session's door file in `dir` (the desk writes one for each
+ * The agent tool server of the agent whose session `session` is, from that session's session credential file in `dir` (the agent service writes one for each
  * session of an agent), or null when it has none: no agent's.
  */
 export async function lookUpSession(
@@ -45,47 +45,53 @@ export async function lookUpSession(
   if (text === null) {
     return null;
   }
-  const door = parseSessionToolCredentials(text);
-  if (!door) {
-    throw new Error(`${session}.json is not a door file`);
+  const agentToolConnection = parseSessionToolCredentials(text);
+  if (!agentToolConnection) {
+    throw new Error(`${session}.json is not a session credential file`);
   }
-  return door;
+  return agentToolConnection;
 }
 
-/** The door's tools, as the desk lists them. */
-export const doorTools = async (fetch: Fetch, door: SessionToolCredentials) =>
+/** The registered agent tools, as the agent service lists them. */
+export const registeredAgentTools = async (
+  fetch: Fetch,
+  agentToolConnection: SessionToolCredentials
+) =>
   (
-    (await rpc(fetch, door, "tools/list", {})) as {
+    (await rpc(fetch, agentToolConnection, "tools/list", {})) as {
       tools: RegisteredAgentTool[];
     }
   ).tools;
 
-/** Why the desk's send guard refuses tool call `tool` with `input`, or null when it may run; any failure refuses it. It asks the
- * door the door file names (`door.url`), so a Life on another port is reached too. */
+/** Why the agent service's send guard refuses tool call `tool` with `input`, or null when it may run; any failure refuses it. It asks the
+ * agent tool server the session credential file names (`agentToolConnection.url`), so a Life on another port is reached too. */
 export async function guardRefusalOf(
   fetch: Fetch,
-  door: SessionToolCredentials,
+  agentToolConnection: SessionToolCredentials,
   tool: string,
   input: object
 ) {
   try {
     const r = await fetch(
-      doorUrlsOf(new URL(door.url).origin, door.agent).guard,
+      agentToolUrlsOf(
+        new URL(agentToolConnection.url).origin,
+        agentToolConnection.agent
+      ).guard,
       {
         body: JSON.stringify({ tool_input: input, tool_name: tool }),
         headers: {
-          authorization: `Bearer ${door.key}`,
+          authorization: `Bearer ${agentToolConnection.key}`,
           "content-type": "application/json",
         },
         method: "POST",
       }
     );
     if (r.status !== 200) {
-      throw new Error(`the desk answered ${r.status}`);
+      throw new Error(`the agent service answered ${r.status}`);
     }
     const answer = parseGuardAnswer(JSON.parse(r.text));
     if (answer === undefined) {
-      throw new Error("the desk answered no refusal");
+      throw new Error("the agent service answered no refusal");
     }
     return answer.refusal;
   } catch (e) {

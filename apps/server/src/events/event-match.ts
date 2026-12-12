@@ -6,7 +6,7 @@ import type { EventFilter } from "../records/registered-agent";
 import { accountOf, accountsLineOf } from "../sources/shared/normalize";
 
 // What a wait's filter matches: one shape for every event (`Matchable`) and one matcher (`matcherOf`), shared by the
-// connector's polls, the desk's waits, the matter waits and the cards' done-seen look.
+// connector's polls, the agent service's waits, the matter waits and the cards' done-seen look.
 
 /**
  * An event as a filter sees it: a message, a call or a channel's event, each adapted where it is read. Its rules,
@@ -59,7 +59,7 @@ export function unknownInFilterOf(
 }
 
 /**
- * Whether an event is one `filter` wants, decided here only (the connector's polls and the desk's agent waits), by the
+ * Whether an event is one `filter` wants, decided here only (the connector's polls and the agent service's agent waits), by the
  * rules of `Matchable`: by app or channel, chat, his account it reached, group or 1:1, his own or others', who (a message's writer, or who was on a call,
  * whoever placed it), a pattern on its text, a quantity's range, a window (`after`/`before`), and a place: the event's own point within `radius_m`
  * weighs each fix's accuracy). Null when its person is no one Life knows, or its account no account of his (`unknownInFilterOf`).
@@ -88,7 +88,7 @@ export function matcherOf(
     (filter.from_me === undefined || (x.fromMe ?? false) === filter.from_me) &&
     isWhere(x, filter, account) &&
     (!wanted || (x.people ?? []).includes(`person:${wanted}`)) &&
-    // ponytail: a backtracking pattern stalls the desk's message poll for every agent (200 characters and a compile check bound its size, not its match time; the author is his own agent or paired app). A linear-time engine at this one call if it ever bites.
+    // ponytail: a backtracking pattern stalls the agent service's message poll for every agent (200 characters and a compile check bound its size, not its match time; the author is his own agent or paired app). A linear-time engine at this one call if it ever bites.
     (!text || (x.text !== undefined && text.test(x.text))) &&
     (!quantity || isInRange(x.quantities?.[quantity], above, below)) &&
     isInWindow(x, filter) &&

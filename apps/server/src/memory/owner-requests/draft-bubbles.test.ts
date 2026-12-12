@@ -15,7 +15,7 @@ import { sendDraft } from "./draft-send";
 import { FRESHEN_MS, sendLimitMs } from "./draft-send-parts";
 import { editDraftByHand } from "./hand-edit";
 import { typedRequestOf } from "./request-submission";
-import { requestDecision } from "./submit-owner-request";
+import { submitOwnerRequest } from "./submit-owner-request";
 import { DECISIONS } from "./submitted-request-events";
 import { readAll } from "./submitted-request-state";
 import { agentQuestionsNow } from "./submitted-requests";
@@ -119,7 +119,7 @@ const seenNow = (now: Date) => ({
 });
 
 const typedBubbles = (bubbles = BUBBLES, now = new Date()) =>
-  requestDecision(
+  submitOwnerRequest(
     OWNER_ASKER,
     typedRequestOf(
       { draft: { bubbles, channel: "whatsapp", to: CHAT }, name: "Mai Tran" },
@@ -289,7 +289,7 @@ test("multi-bubble-remainder-never-resends: answering the remainder sends only t
 });
 
 test("hand-edit-one-call: three changed bubbles are one withdrawn line and one copy, each changed bubble's translation set; a copy made after a block on a second shared by two messages is refused by neither", async () => {
-  const card = await requestDecision(
+  const card = await submitOwnerRequest(
     OWNER_ASKER,
     typedRequestOf(
       {

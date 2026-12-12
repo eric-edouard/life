@@ -3,17 +3,17 @@ import {
   agentOf,
   beingFixedOf,
   complaintsAtWork,
-  decisionOwnersOf,
   heldByAgents,
   heldStampOf,
   readAgentServiceStore,
+  requestOwnersOf,
 } from "../../agent-service-reads/agent-service-read";
 import { clock } from "../../core/clock";
 import { digest } from "../../core/hash";
 import { NO_LONGER_OPEN } from "../../memory/owner-requests/answer-owner-request";
 import {
   byAsked,
-  decisionsAndKeyNow,
+  ownerRequestsAndKeyNow,
   readRequestsForOwner,
   requestsOnMatterOf,
 } from "../../memory/owner-requests/owner-request-model";
@@ -36,16 +36,16 @@ import { monthBudgetOf } from "../outputs/spending";
 import { withRequestChatFiles } from "./owner-request-chat-files";
 
 // The open checks as every reader sees them (the connector, the app's answers, pushes, the nightly report, the status, the CLI):
-// `readRequestsForOwner` over what registered agents hold, read from the desk's store, which memory cannot read: a cheap stamp for
+// `readRequestsForOwner` over what registered agents hold, read from the agent service's store, which memory cannot read: a cheap stamp for
 // its key, the facts only when the list is read again; and his complaints the caretaker holds (a few rows, in its key),
 // shown with the caretaker's open card among the decisions the list is read from.
 
-/** Each desk agent's open card as its holder's (its assignment's agent, else its asker): who, and that agent's session now, if any (never a link the card was asked with). */
-export const decisionHoldersOf = (
+/** Each registered agent's open card as its holder's (its assignment's agent, else its asker): who, and that agent's session now, if any (never a link the card was asked with). */
+export const requestHoldersOf = (
   db: Database,
   open: readonly Pick<SubmittedRequestForOwner, "agent" | "id">[]
 ) => {
-  const owners = decisionOwnersOf(db, open);
+  const owners = requestOwnersOf(db, open);
   return open.flatMap((d) => {
     const holder = owners[d.id]?.holder ?? d.agent;
     const agent = holder ? agentOf(db, holder) : null;
@@ -60,7 +60,7 @@ export const decisionHoldersOf = (
   });
 };
 
-/** What agents hold (`HeldRead`); null while the desk is off or unreadable (then no new matter is offered). */
+/** What agents hold (`HeldRead`); null while the agent service is off or unreadable (then no new matter is offered). */
 function readHeld(): HeldRead | null {
   const stamp = readAgentServiceStore(heldStampOf, "");
   if (stamp.state !== "ok") {
@@ -70,10 +70,10 @@ function readHeld(): HeldRead | null {
   const atWork = complaints.state === "ok" ? complaints.value : [];
   return {
     cardHolders: (open) => {
-      const r = readAgentServiceStore((db) => decisionHoldersOf(db, open), []);
+      const r = readAgentServiceStore((db) => requestHoldersOf(db, open), []);
       return Object.fromEntries(r.state === "ok" ? r.value : []);
     },
-    // Over the decisions the list is read from, so a card answered since never shows; the desk unreadable then, the
+    // Over the decisions the list is read from, so a card answered since never shows; the agent service unreadable then, the
     // complaints still show as being fixed, without the card (they never block again on a failed read).
     complaints: (decisions) => {
       const r = readAgentServiceStore((db) => beingFixedOf(db, decisions), []);
@@ -102,9 +102,9 @@ export const readOpenRequests = () =>
 export const readInboxRequestsForOwner = async () =>
   (await readOpenRequests()).filter(isInboxRequestForOwner);
 
-/** Every open check now with the key it was read from (`decisionsAndKeyNow`): for the connector's versioned reads. */
+/** Every open check now with the key it was read from (`ownerRequestsAndKeyNow`): for the connector's versioned reads. */
 export const readOpenRequestsAndKey = () =>
-  decisionsAndKeyNow(readHeld(), monthBudgetOf());
+  ownerRequestsAndKeyNow(readHeld(), monthBudgetOf());
 
 /** The open decision `ref`; throws when none is open. */
 export async function readOpenRequestForOwner(ref: string) {

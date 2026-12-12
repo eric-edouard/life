@@ -1,17 +1,17 @@
 import { describe, expect, it, jest, onTestFinished, test } from "bun:test";
-import { flush } from "../../test-support/test-desk";
+import { flush } from "../../test-support/test-agent-service";
 import type { Agent } from "../contract";
 import { invalidCallsOf } from "../invalid-calls";
 import { EXIT_WITHIN_MS } from "../session-runtime";
 import { inTurnSpendingStop } from "../spending-in-turn";
 import { turnUsageOf, watchTurnOf } from "./codex-turn-watch";
 
-/** The desk's answer in memory, not over a socket (#2422). */
-const askDesk = (_door: unknown, usd: number) =>
+/** The agent service's answer in memory, not over a socket (#2422). */
+const askLifeMainSession = (_agentToolConnection: unknown, usd: number) =>
   Promise.resolve(usd > 1 ? "Past the spending stop." : undefined);
 
 const agent = {
-  door: { key: "k", url: "http://127.0.0.1:1/mcp/agt_x" },
+  agentToolConnection: { key: "k", url: "http://127.0.0.1:1/mcp/agt_x" },
   model: "gpt-6.1-sol",
 } as Agent;
 
@@ -38,7 +38,7 @@ const watchOf = (sent: string[], silentWithin?: number) =>
     agent,
     () => "thr_1",
     () => "",
-    inTurnSpendingStop(agent.door, askDesk),
+    inTurnSpendingStop(agent.agentToolConnection, askLifeMainSession),
     (method) => {
       sent.push(method);
       return Promise.resolve({});
@@ -128,14 +128,14 @@ test("Codex: a turn that hears nothing with no item open is stopped as its provi
   ]);
 }, 10_000);
 
-test("Codex: the spending stop's line is steered in once, the 5th tool past it (the door's never) interrupts; his context is steered in every 20 tools of its own thread (R2)", async () => {
+test("Codex: the spending stop's line is steered in once, the 5th tool past it (the agent tool server's never) interrupts; his context is steered in every 20 tools of its own thread (R2)", async () => {
   const sent: [string, Record<string, unknown>][] = [];
   const turn = turnOf();
   const hear = watchTurnOf(
     agent,
     () => "thr_1",
     () => "His rules.",
-    inTurnSpendingStop(agent.door, askDesk),
+    inTurnSpendingStop(agent.agentToolConnection, askLifeMainSession),
     (method, params) => {
       sent.push([method, params]);
       return Promise.resolve({});

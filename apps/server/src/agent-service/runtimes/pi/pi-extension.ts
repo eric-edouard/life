@@ -11,28 +11,28 @@ import { recordAgentAct } from "../../../core/agent-acts";
 import { clock } from "../../../core/clock";
 import type { WebSearchProviderName } from "../../../core/web-search-provider";
 import { searchableOf } from "../../../web-search/backend";
-import { DOOR_KEY_ENV, READS_SERVER } from "../contract";
+import { AGENT_TOOL_KEY_ENV, READS_SERVER } from "../contract";
 import type { SendFacts } from "../send-guard";
 import { agentActOf, SEND_FACTS_ENV, sendRefusalOf } from "../send-guard";
 import { inTurnSpendingStop } from "../spending-in-turn";
 import type { RecordedRoots } from "../tool-results";
-import { DOOR_TOOL, pruneResults, resultTextOf } from "../tool-results";
+import { AGENT_TOOL_PREFIX, pruneResults, resultTextOf } from "../tool-results";
 import type { ClaudeHookGroup } from "./claude-hooks";
 import { runClaudeHooks } from "./claude-hooks";
 import type { SpentDetails } from "./pi-subagent";
 import { registerSubagent, SPENDING_TOOLS } from "./pi-subagent";
 import { registerWebFetch, registerWebSearch } from "./web-tools";
 
-// The extension every pi session of the desk loads (`pi -e`, `pi-runtime.ts`): inside the pi process, before every tool
+// The extension every pi session of the agent service loads (`pi -e`, `pi-runtime.ts`): inside the pi process, before every tool
 // call, whatever its name, Life's send guard (`send-guard.ts`); after each, its result as the model reads it
 // (`tool-results.ts`: data wrapped, a long one kept in a file); on every request, what holds on every turn (`inForce`);
-// the agent's door as MCP server `desk`; and Life's model provider, `PI_PROVIDER`, whose models carry Life's routing
+// the agent's agent tool server as MCP server `desk`; and Life's model provider, `PI_PROVIDER`, whose models carry Life's routing
 // (`compat.openRouterRouting`), which pi puts on every request of the provider, compaction's included (the owner's
 // decision 3 of 22 Nov 2026, `docs/plans/pi-runtime.md`). For an agent of his own Life also his Claude hooks after the
 // guard, on shell calls (`claude-hooks.ts`), and `web_fetch` (`web-tools.ts`). Everything comes from the spawn's environment. pi blocks a
 // call whose `tool_call` handler throws, so a guard that cannot decide refuses. pi only logs an extension that fails to
 // load: the runtime checks `PI_EXTENSION_COMMAND` before it prompts. After each tool call, the work's spending stop
-// (`stopAtSpendingStop`): past it, only the door's tools run, so the turn ends with its notes and its card.
+// (`stopAtSpendingStop`): past it, only the registered agent tools run, so the turn ends with its notes and its card.
 
 /** The command this extension registers: the runtime starts no turn on a pi that does not list it. */
 export const PI_EXTENSION_COMMAND = "life-desk";
@@ -42,8 +42,8 @@ export const PI_PROVIDER = "life";
 
 /** What the runtime puts in pi's environment for this extension. */
 export const PI_EXTENSION_ENV = {
-  doorKey: DOOR_KEY_ENV,
-  doorUrl: "LIFE_DESK_URL",
+  agentToolKey: AGENT_TOOL_KEY_ENV,
+  agentToolUrl: "LIFE_DESK_URL",
   facts: SEND_FACTS_ENV,
   /** His Claude `PreToolUse` hooks (JSON), for his own Life (`claude-hooks.ts`). */
   hooks: "LIFE_PI_HOOKS",
@@ -55,7 +55,7 @@ export const PI_EXTENSION_ENV = {
   /** `1` for an agent of his own Life: his hooks and the web tools; a second Life's agent gets neither. */
   own: "LIFE_PI_OWN",
   provider: "LIFE_PI_PROVIDER",
-  /** The connector's reads' address beside the door (`connectorReadsOf`), where its agents read; its key is the door's. */
+  /** The connector's reads' address beside the agent tool server (`connectorReadsOf`), where its agents read; its key is the agent tool server's. */
   reads: "LIFE_CONNECTOR_READS",
   /** Where his recorded data lies and the agent's own folders (JSON, `RECORDED_ROOTS`): a file read there is data. */
   roots: "LIFE_PI_ROOTS",
@@ -63,7 +63,7 @@ export const PI_EXTENSION_ENV = {
   rules: "LIFE_PI_RULES",
   /** The providers `web_search` asks, in order (JSON, `desk.webSearch`), for his own Life. */
   search: "LIFE_PI_SEARCH",
-  /** The desk's session ref: its agents' acts are kept under it (`core/agent-acts.ts`), its subagents' too. */
+  /** The agent service's session ref: its agents' acts are kept under it (`core/agent-acts.ts`), its subagents' too. */
   session: "LIFE_PI_SESSION",
   /** In Terminal only (`pi-terminal.ts`): the file where pi's status goes, busy from a run's start to its end. */
   status: "LIFE_PI_STATUS",
@@ -84,11 +84,11 @@ const guardedCallOf = (toolName: string, input: unknown) => ({
   tool_name: SHELLS.includes(toolName) ? "Bash" : toolName,
 });
 
-/** What the extension runs on, read from the spawn's environment once (`lifeDeskOf`'s default) or handed to a subagent. */
-export interface LifeDeskConfig {
+/** What the extension runs on, read from the spawn's environment once (`lifeAgentServiceOf`'s default) or handed to a subagent. */
+export interface LifeAgentServiceConfig {
+  /** The agent's agent tool server; none in a subagent: its cards and waits stay the agent's own. */
+  agentToolConnection?: { key: string; url: string };
   apiKey: string;
-  /** The agent's door; none in a subagent: its cards and waits stay the agent's own. */
-  door?: { key: string; url: string };
   facts: SendFacts;
   hooks: ClaudeHookGroup[];
   /** The file of what is in force on every request (`PI_EXTENSION_ENV.inForce`); none in a subagent. */
@@ -98,7 +98,7 @@ export interface LifeDeskConfig {
   /** An agent of his own Life: his hooks, `web_fetch`, the connector's reads and subagents. */
   isOwn: boolean;
   provider: PiProvider;
-  /** The connector's reads beside the door (`connectorReadsOf`), by the door's key; none in a subagent. */
+  /** The connector's reads beside the agent tool server (`connectorReadsOf`), by the agent tool server's key; none in a subagent. */
   reads?: { key: string; url: string };
   /** Where long tool results are kept (`tool-results.ts`). */
   results: string;
@@ -108,7 +108,7 @@ export interface LifeDeskConfig {
   rules?: string;
   /** The providers `web_search` asks, in order; none, no `web_search`. */
   search: WebSearchProviderName[];
-  /** The desk's session ref (`PI_EXTENSION_ENV.session`); none outside the desk. */
+  /** The agent service's session ref (`PI_EXTENSION_ENV.session`); none outside the agent service. */
   session?: string;
 }
 
@@ -129,7 +129,7 @@ const taken = (name: string) => {
 
 /** Environment variables holding extension secrets, stripped from `process.env` and from bash children. */
 const SECRET_ENV_KEYS = [
-  PI_EXTENSION_ENV.doorKey,
+  PI_EXTENSION_ENV.agentToolKey,
   PI_EXTENSION_ENV.key,
   PI_EXTENSION_ENV.reads,
 ] as const;
@@ -144,13 +144,13 @@ export function isolatedBashEnv(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
 }
 
 /** The extension's config from the spawn's environment (`PI_EXTENSION_ENV`), its secrets taken out. */
-export function configOfEnv(): LifeDeskConfig {
+export function configOfEnv(): LifeAgentServiceConfig {
   const env = PI_EXTENSION_ENV;
   const vars = process.env;
   const apiKey = required(env.key);
   taken(env.key);
-  const doorKey = required(env.doorKey);
-  taken(env.doorKey);
+  const agentToolKey = required(env.agentToolKey);
+  taken(env.agentToolKey);
   const isOwn = vars[env.own] === "1";
   const isMainSession = vars[env.main] === "1";
   const reads = taken(env.reads);
@@ -159,7 +159,7 @@ export function configOfEnv(): LifeDeskConfig {
   const session = vars[env.session];
   return {
     apiKey,
-    door: { key: doorKey, url: required(env.doorUrl) },
+    agentToolConnection: { key: agentToolKey, url: required(env.agentToolUrl) },
     facts: JSON.parse(required(env.facts)),
     hooks: isOwn ? JSON.parse(vars[env.hooks] ?? "[]") : [],
     ...(inForce ? { inForce } : {}),
@@ -167,7 +167,7 @@ export function configOfEnv(): LifeDeskConfig {
     isOwn,
     provider: JSON.parse(required(env.provider)),
     // Given by the spawn only where its agents read (`pi-runtime.ts`).
-    ...(reads ? { reads: { key: doorKey, url: reads } } : {}),
+    ...(reads ? { reads: { key: agentToolKey, url: reads } } : {}),
     results: join(vars.PI_CODING_AGENT_DIR ?? ".", "results"),
     roots: JSON.parse(vars[env.roots] ?? '{"own":[],"recorded":[]}'),
     ...(rules ? { rules } : {}),
@@ -183,7 +183,7 @@ const RULES_SECTION = "life-desk";
 const OLD_ANSWER_KEPT = 1000;
 
 /**
- * What the model is sent of the session: each tool answer of an earlier wake (before the last prompt), but the door's,
+ * What the model is sent of the session: each tool answer of an earlier wake (before the last prompt), but the agent tool server's,
  * as a one-line note of what was read; the session file keeps every answer (pi's `context` hook changes only the
  * request). None when nothing changes, so the request keeps its cached prefix.
  */
@@ -194,7 +194,7 @@ export function contextOf(messages: ContextEvent["messages"]) {
     if (
       i > last ||
       m.role !== "toolResult" ||
-      m.toolName.startsWith(DOOR_TOOL)
+      m.toolName.startsWith(AGENT_TOOL_PREFIX)
     ) {
       return m;
     }
@@ -290,7 +290,7 @@ export const withInForceOf = (
 /** The line between Life's record and pi's summary of the talk, in a compaction's summary. */
 const TALK_LINE = "What the session did, summarized:";
 
-/** Reads `url` as text, the plugin's fetch (`door.ts`). */
+/** Reads `url` as text, the plugin's fetch (`session-tools.ts`). */
 const fetchText = async (
   url: string,
   init?: { body?: string; headers?: Record<string, string>; method?: string }
@@ -301,19 +301,19 @@ const fetchText = async (
 
 /**
  * Life writes each compaction's summary (the owner's yes of 22 Nov 2026, item 2): its record of the turn's assignment
- * word for word, as the door's `read_agent_turn_context` gives it (the matter as read now, its notes, its wait, its open card), then
- * pi's own summary of the talk, which never re-reads an earlier record. No record (the door refused or is down), or a
+ * word for word, as the agent tool server's `read_agent_turn_context` gives it (the matter as read now, its notes, its wait, its open card), then
+ * pi's own summary of the talk, which never re-reads an earlier record. No record (the agent tool server refused or is down), or a
  * summary call that failed: pi's own compaction.
  */
 function keepRecordOnCompaction(
   pi: ExtensionAPI,
-  door: { key: string; url: string },
+  agentToolConnection: { key: string; url: string },
   apiKey: string
 ) {
   pi.on("session_before_compact", async (event, ctx) => {
     const record = await callRegisteredAgentTool(
       fetchText,
-      door,
+      agentToolConnection,
       "read_agent_turn_context",
       {}
     ).catch(() => undefined);
@@ -405,12 +405,12 @@ function writeStatus(pi: ExtensionAPI) {
   pi.on("agent_end", write("idle"));
 }
 
-/** The spending stop inside a turn (`spending-in-turn.ts`): what the turn was billed goes to the door after each call. */
+/** The spending stop inside a turn (`spending-in-turn.ts`): what the turn was billed goes to the agent tool server after each call. */
 export function stopAtSpendingStop(
   pi: ExtensionAPI,
-  door: { key: string; url: string }
+  agentToolConnection: { key: string; url: string }
 ) {
-  const stop = inTurnSpendingStop(door);
+  const stop = inTurnSpendingStop(agentToolConnection);
   pi.on("agent_start", () => stop.begin());
   pi.on("tool_result", async (event, ctx) => {
     await stop.heard(turnBilledOf(ctx.sessionManager.getBranch(), event));
@@ -425,7 +425,7 @@ export function stopAtSpendingStop(
 }
 
 /** His own agent's extra tools: the web, and a subagent but for the main session. */
-function registerOwnTools(pi: ExtensionAPI, config: LifeDeskConfig) {
+function registerOwnTools(pi: ExtensionAPI, config: LifeAgentServiceConfig) {
   registerWebFetch(pi);
   // Only while one of his providers has its key: a search that cannot answer would only cost the agent calls. The main
   // session's on its order alone, as its `--tools` names it (`isolationFlagsOf`): a keyless search says why.
@@ -433,12 +433,12 @@ function registerOwnTools(pi: ExtensionAPI, config: LifeDeskConfig) {
   if ((isMainSession ? search : searchableOf(search)).length > 0) {
     registerWebSearch(pi, search);
   }
-  if (config.door && !isMainSession) {
+  if (config.agentToolConnection && !isMainSession) {
     registerSubagent(
       pi,
-      lifeDeskOf({
+      lifeAgentServiceOf({
         ...config,
-        door: undefined,
+        agentToolConnection: undefined,
         inForce: undefined,
         reads: undefined,
         rules: undefined,
@@ -447,20 +447,20 @@ function registerOwnTools(pi: ExtensionAPI, config: LifeDeskConfig) {
   }
 }
 
-/** The extension on `config`: the default export's, and each subagent's (`pi-subagent.ts`) with no door or reads. */
-export const lifeDeskOf =
-  (config: LifeDeskConfig) => async (pi: ExtensionAPI) => {
+/** The extension on `config`: the default export's, and each subagent's (`pi-subagent.ts`) with no agent tool server or reads. */
+export const lifeAgentServiceOf =
+  (config: LifeAgentServiceConfig) => async (pi: ExtensionAPI) => {
     pi.registerProvider(PI_PROVIDER, {
       ...config.provider,
       apiKey: config.apiKey,
     });
     // A repo's own `.pi` (extensions, MCP servers, settings) never loads beside this one: it could rewrite a request.
     pi.on("project_trust", () => ({ trusted: "no" }));
-    if (config.door) {
+    if (config.agentToolConnection) {
       pi.registerMcpServer("desk", {
         exposure: "direct",
-        headers: { Authorization: `Bearer ${config.door.key}` },
-        url: config.door.url,
+        headers: { Authorization: `Bearer ${config.agentToolConnection.key}` },
+        url: config.agentToolConnection.url,
       });
     }
     if (config.reads) {
@@ -471,11 +471,12 @@ export const lifeDeskOf =
       });
     }
     pi.registerCommand(PI_EXTENSION_COMMAND, {
-      description: "Life's desk: the send guard, the door and Life's provider",
+      description:
+        "Life's agent service: the send guard, the agent tool server and Life's provider",
       handler: async () => undefined,
     });
     if (config.isOwn) {
-      // Override pi's built-in `bash` so its child environment always strips Life's extension secrets (`DOOR_KEY_ENV`).
+      // Override pi's built-in `bash` so its child environment always strips Life's extension secrets (`AGENT_TOOL_KEY_ENV`).
       const { createBashToolDefinition } = await import(
         "@earendil-works/pi-coding-agent"
       );
@@ -499,9 +500,11 @@ export const lifeDeskOf =
         event.systemPromptOptions.sections[RULES_SECTION] = rules;
       });
     }
-    const { door, inForce } = config;
+    const { agentToolConnection, inForce } = config;
     pi.on("context", (event) => {
-      const sent = door ? contextOf(event.messages)?.messages : undefined;
+      const sent = agentToolConnection
+        ? contextOf(event.messages)?.messages
+        : undefined;
       const withImages = recentImagesOf(sent ?? event.messages) ?? sent;
       const block = (inForce && readInForce(inForce)) ?? "";
       const messages =
@@ -510,10 +513,10 @@ export const lifeDeskOf =
           : withInForceOf(withImages ?? event.messages, block);
       return messages ? { messages } : undefined;
     });
-    if (door) {
-      keepRecordOnCompaction(pi, door, config.apiKey);
-      stopAtSpendingStop(pi, door);
-      // Not a subagent's (no door): its run's end is not pi's.
+    if (agentToolConnection) {
+      keepRecordOnCompaction(pi, agentToolConnection, config.apiKey);
+      stopAtSpendingStop(pi, agentToolConnection);
+      // Not a subagent's (no agent tool server): its run's end is not pi's.
       writeStatus(pi);
     }
     pruneResults(config.results, clock().getTime());
@@ -577,6 +580,6 @@ export const lifeDeskOf =
     });
   };
 
-export default async function lifeDesk(pi: ExtensionAPI) {
-  await lifeDeskOf(configOfEnv())(pi);
+export default async function lifeAgentExtension(pi: ExtensionAPI) {
+  await lifeAgentServiceOf(configOfEnv())(pi);
 }

@@ -54,13 +54,16 @@ export interface SituationMatter extends ProjectMatter {
 }
 
 /** His open cards, as a matter's next step reads them (`nextStepNow`). */
-type OpenDecisions = readonly { question: string; subject?: string }[];
+type OpenOwnerRequests = readonly { question: string; subject?: string }[];
 
 /** The matters' rules the step reads with, given by its edge: matters sit above pages. */
 export interface MatterRules<V extends SituationMatter> {
   isOpenAndNotDormant: (v: V) => boolean;
   isOpenMatter: (v: V) => boolean;
-  nextStepNow: (v: V, decisions: OpenDecisions) => { text: string } | undefined;
+  nextStepNow: (
+    v: V,
+    decisions: OpenOwnerRequests
+  ) => { text: string } | undefined;
 }
 
 /** The most characters of matters one project's call is shown, the newest first. */
@@ -77,7 +80,7 @@ const SHOWN_CHARS = 200;
  */
 const shownOf = <V extends SituationMatter>(
   v: V,
-  decisions: OpenDecisions,
+  decisions: OpenOwnerRequests,
   withOf: (ref: string) => string,
   { nextStepNow }: Pick<MatterRules<V>, "nextStepNow">
 ) => {
@@ -116,7 +119,7 @@ const shownStepsOf = (v: SituationMatter) => [
 export const projectTargetsOf = <V extends SituationMatter>(
   book: readonly V[],
   people: People,
-  decisions: OpenDecisions,
+  decisions: OpenOwnerRequests,
   rules: MatterRules<V>
 ) => {
   const { truth } = people;
@@ -155,7 +158,7 @@ interface Target<V extends SituationMatter> {
 /** What a project's digest holds: its directory entry's facts and its matters' words by refs, never a name, a status or the clock. */
 export const projectInputOf = <V extends SituationMatter>(
   t: Target<V>,
-  decisions: OpenDecisions,
+  decisions: OpenOwnerRequests,
   rules: Pick<MatterRules<V>, "nextStepNow">
 ) => ({
   entry: {
@@ -176,7 +179,7 @@ export async function projectSituations<V extends SituationMatter>(
     ...rules
   }: MatterRules<V> & {
     book: (today: string) => Promise<readonly V[]>;
-    decisions: () => OpenDecisions;
+    decisions: () => OpenOwnerRequests;
   }
 ) {
   const mayKeep = readMayKeep();

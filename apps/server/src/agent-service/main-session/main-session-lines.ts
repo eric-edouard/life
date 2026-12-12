@@ -248,7 +248,7 @@ const LIFE_REACTION = /^\s*(👍)\s*/u;
  * done) is Life's reaction to his words, never words; 👀 is code's alone (`eyesOn`, work handed on).
  */
 export function hearAnswer(
-  desk: AgentService,
+  agentService: AgentService,
   entry: number,
   catalog: number | undefined,
   sayLine: (l: MainSessionLine) => void,
@@ -292,7 +292,13 @@ export function hearAnswer(
   const splitter = blockSplitter({
     block: (f, isOpen) =>
       inOrder(async (g) => {
-        const c = await checkedBlockOf(desk.db, f, isOpen, catalog, reads);
+        const c = await checkedBlockOf(
+          agentService.db,
+          f,
+          isOpen,
+          catalog,
+          reads
+        );
         if (g !== generation) {
           return;
         }

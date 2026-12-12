@@ -3,17 +3,19 @@ import { join } from "node:path";
 import { MIN } from "../../core/clock";
 import { LIFE_STATE_DIR } from "../../core/paths";
 import { CLAUDE_HOME } from "../../core/platform";
-import { deskClaudeHome } from "../../core/settings";
+import { agentServiceClaudeHome } from "../../core/settings";
 
-// The record of each live process holding an agent's session outside the desk's runs: Claude's own (`<pid>.json` in
-// `~/.claude/sessions`: his app's, a terminal's; the desk's own runs under its login's, `deskClaudeHome`) and Life's, of a pi session he continues in
+// The record of each live process holding an agent's session outside the agent service's runs: Claude's own (`<pid>.json` in
+// `~/.claude/sessions`: his app's, a terminal's; the agent service's own runs under its login's, `agentServiceClaudeHome`) and Life's, of a pi session he continues in
 // Terminal (`agent-service/runtimes/pi/pi-terminal.ts`, the same shape, `entrypoint` `life-terminal`). Each is gone, or its pid dead,
-// once its process ends. One reader for the desk (whether a session is open, `isSessionOpen`) and the agents' read
+// once its process ends. One reader for the agent service (whether a session is open, `isSessionOpen`) and the agents' read
 // (where it is open, `sessionOpenInOf`).
 
-/** Claude's record folders: his default login's and the desk's own (`desk.claudeLogin`), once when they are one. */
+/** Claude's record folders: his default login's and the agent service's own (`desk.claudeLogin`), once when they are one. */
 const claudeSessionsDirs = () =>
-  [...new Set([CLAUDE_HOME, deskClaudeHome()])].map((h) => join(h, "sessions"));
+  [...new Set([CLAUDE_HOME, agentServiceClaudeHome()])].map((h) =>
+    join(h, "sessions")
+  );
 /** Where Life's Terminal launcher writes its record while pi runs there. */
 export const TERMINAL_SESSIONS = join(LIFE_STATE_DIR, "desk", "open-sessions");
 /** The `entrypoint` of Life's Terminal launcher's records. */
@@ -98,10 +100,10 @@ export function readOpenSessionRecords(
   return live;
 }
 
-/** Where a session the desk does not run is open: his Claude app, Claude Code elsewhere (a terminal, an editor), or pi in Terminal on his Mac. */
+/** Where a session the agent service does not run is open: his Claude app, Claude Code elsewhere (a terminal, an editor), or pi in Terminal on his Mac. */
 export type SessionOpenIn = "claude_app" | "claude_code" | "terminal";
 
-/** Where a session is open outside the desk, in words. */
+/** Where a session is open outside the agent service, in words. */
 export const OPEN_IN_WORDS: Record<SessionOpenIn, string> = {
   claude_app: "your Claude app",
   claude_code: "Claude Code",
@@ -109,9 +111,9 @@ export const OPEN_IN_WORDS: Record<SessionOpenIn, string> = {
 };
 
 /**
- * Where record `r` holds its session open, or null for the desk's own runs (the agent SDK's `sdk-*`, kept between his
- * asks too). ponytail: an orphaned desk run is `sdk-*` too, and a `claude --resume` with no record is found only by the
- * desk's `pgrep`; either shows nothing here though the desk waits on it (its `desk.session_open` line still says so).
+ * Where record `r` holds its session open, or null for the agent service's own runs (the agent SDK's `sdk-*`, kept between his
+ * asks too). ponytail: an orphaned agent service run is `sdk-*` too, and a `claude --resume` with no record is found only by the
+ * agent service's `pgrep`; either shows nothing here though the agent service waits on it (its `desk.session_open` line still says so).
  */
 export const sessionOpenInOf = (
   r: Pick<OpenSessionRecord, "entrypoint">

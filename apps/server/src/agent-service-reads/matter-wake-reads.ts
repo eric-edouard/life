@@ -23,7 +23,7 @@ export function leasedAssignmentOf(
   return work?.lease === "parked" ? undefined : carrier;
 }
 
-/** The carrying assignment: owner-started before desk, direct before alias, then oldest; active agents only. */
+/** The carrying assignment: owner-started before agent service, direct before alias, then oldest; active agents only. */
 export function canonicalAssignmentOf(
   db: Database,
   canonical: string,

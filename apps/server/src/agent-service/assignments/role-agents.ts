@@ -18,11 +18,11 @@ import type { AgentService } from "../store/agent-service-writes";
 import { readLifeWork } from "../t3/life-work";
 import { insertAgent, openAssignment, register } from "./assignment-writes";
 
-// The desk's standing roles (the main session, the caretaker): the one place their agent is found, or registered by the
-// desk itself from its start (`standUp`, his word of 22 Nov 2026: "we should create a main agent, and then we should also
+// The agent service's standing roles (the main session, the caretaker): the one place their agent is found, or registered by the
+// agent service itself from its start (`standUp`, his word of 22 Nov 2026: "we should create a main agent, and then we should also
 // create the caretaker"); one at most of each, never a second while one is active or stopped.
 
-/** A worker's brief when the desk registers one itself (`prompts/worker-brief.v1.md`): his words come in its events. */
+/** A worker's brief when the agent service registers one itself (`prompts/worker-brief.v1.md`): his words come in its events. */
 export const readWorkerBrief = () => briefText("worker-brief.v1");
 
 /**
@@ -47,10 +47,14 @@ export function standingAgentOf(db: AgentService["db"], role: AgentRole) {
 /**
  * Registers `role`'s agent on `brief` when none stands, each tick (his word of 22 Nov 2026): with no assignment, so it runs
  * no turn until his words or a complaint come (`roleAssignmentOf` opens one then). None while its last agent's first turn
- * never began (what comes next for it tries again: `roleStartBlockOf`), or on a full desk.
+ * never began (what comes next for it tries again: `roleStartBlockOf`), or on a full agent service.
  */
-export function standUp(desk: AgentService, role: AgentRole, brief: string) {
-  const { db } = desk;
+export function standUp(
+  agentService: AgentService,
+  role: AgentRole,
+  brief: string
+) {
+  const { db } = agentService;
   db.transaction(() => {
     if (
       !(
@@ -70,16 +74,19 @@ export function standUp(desk: AgentService, role: AgentRole, brief: string) {
  * waits, or his newest word); or neither its runtime nor pi runs (`startBlockOf`). None when one stands (nothing to register).
  */
 export async function roleStartBlockOf(
-  desk: AgentService,
+  agentService: AgentService,
   role: AgentRole,
   newestAt: () => string
 ) {
-  if (standingAgentOf(desk.db, role)) {
+  if (standingAgentOf(agentService.db, role)) {
     return;
   }
   return (
-    notStartedOf(agentInRole(desk.db, role), newestAt, `the ${role} agent`) ??
-    (await startBlockOf(desk, { role }))
+    notStartedOf(
+      agentInRole(agentService.db, role),
+      newestAt,
+      `the ${role} agent`
+    ) ?? (await startBlockOf(agentService, { role }))
   );
 }
 
@@ -96,72 +103,80 @@ function notStartedOf(
     : undefined;
 }
 
-/** `roleStartBlockOf` for a worker the desk registers itself (`workerAssignmentOf`): none while one is active. */
+/** `roleStartBlockOf` for a worker the agent service registers itself (`workerAssignmentOf`): none while one is active. */
 export async function workerStartBlockOf(
-  desk: AgentService,
+  agentService: AgentService,
   newestAt: () => string
 ) {
-  if (defaultWorkerOf(desk.db)) {
+  if (defaultWorkerOf(agentService.db)) {
     return;
   }
   return (
     notStartedOf(
-      newestWorkerOn(desk.db, readWorkerBrief()),
+      newestWorkerOn(agentService.db, readWorkerBrief()),
       newestAt,
       "the worker"
-    ) ?? (await startBlockOf(desk, {}))
+    ) ?? (await startBlockOf(agentService, {}))
   );
 }
 
 /**
  * Where his words go when the agent they were told to ended (in the caller's transaction): the default worker's own
  * open assignment, or one opened for it, or a new worker registered on the worker brief (`blocked`, from
- * `workerStartBlockOf`, or a full desk, stops that).
+ * `workerStartBlockOf`, or a full agent service, stops that).
  */
 export function workerAssignmentOf(
-  desk: AgentService,
+  agentService: AgentService,
   blocked: string | undefined
 ): { assignment: string } | { why: string } {
-  const { db } = desk;
+  const { db } = agentService;
   const a = defaultWorkerOf(db);
   if (!a && (blocked || isFull(db))) {
-    return { why: blocked ?? "the desk keeps 50 agents active at most" };
+    return {
+      why: blocked ?? "the agent service keeps 50 agents active at most",
+    };
   }
   const id =
     a?.id ??
-    register(desk, { brief: readWorkerBrief(), runtime: runtimeOf({}) });
+    register(agentService, {
+      brief: readWorkerBrief(),
+      runtime: runtimeOf({}),
+    });
   return {
     assignment:
       ownAssignmentOf(db, id) ??
-      openAssignment(desk, id, { openedBy: "owner" }),
+      openAssignment(agentService, id, { openedBy: "owner" }),
   };
 }
 
 /**
  * Where work for `role` goes now (in the caller's transaction): its agent's own open assignment (no anchors), one opened
  * for an active agent that holds none, or a new agent registered on `brief` (`blocked`, from `roleStartBlockOf`, or a
- * full desk, stops that); a stopped agent holds it back until he resumes or replaces it.
+ * full agent service, stops that); a stopped agent holds it back until he resumes or replaces it.
  */
 export function roleAssignmentOf(
-  desk: AgentService,
+  agentService: AgentService,
   role: AgentRole,
   brief: string,
   blocked: string | undefined
 ): { assignment: string } | { why: string } {
-  const { db } = desk;
+  const { db } = agentService;
   const a = standingAgentOf(db, role);
   if (a?.status === "stopped") {
     return { why: `the ${role} agent ${a.id} is stopped` };
   }
   if (!a && (blocked || isFull(db))) {
-    return { why: blocked ?? "the desk keeps 50 agents active at most" };
+    return {
+      why: blocked ?? "the agent service keeps 50 agents active at most",
+    };
   }
   const id =
-    a?.id ?? register(desk, { brief, role, runtime: runtimeOf({ role }) });
+    a?.id ??
+    register(agentService, { brief, role, runtime: runtimeOf({ role }) });
   return {
     assignment:
       ownAssignmentOf(db, id) ??
-      openAssignment(desk, id, { openedBy: "owner" }),
+      openAssignment(agentService, id, { openedBy: "owner" }),
   };
 }
 

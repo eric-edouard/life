@@ -12,7 +12,7 @@ import type { MatterMode, MatterNow } from "../../records/matter-event";
 import { sourcesOfMatter } from "../../records/matter-event";
 
 // What a matter's conversation adds to `read_matter` (plan step 6, "The matter and its seat"): his words told to its
-// workers, read from the desk by the matter's id, never a scan of the ledger; and the matter as `MatterNow` reads it
+// workers, read from the agent service by the matter's id, never a scan of the ledger; and the matter as `MatterNow` reads it
 // (#2443, wire v2), read from the matter index.
 
 /**
@@ -54,7 +54,7 @@ interface MatterWork {
 
 const IDLE: MatterWork = { lease: "idle" };
 
-/** The desk's `matter_work` row as `MatterWork`; idle with no agent when no worker holds it. Pure. */
+/** The agent service's `matter_work` row as `MatterWork`; idle with no agent when no worker holds it. Pure. */
 const workOf = (row: MatterWorkRow | null): MatterWork =>
   row
     ? {

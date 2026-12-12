@@ -50,7 +50,7 @@ export interface Said {
 }
 
 /** Each kind of Life's guesses: what it is trying to do (its title), why it asks (its context), and what he can answer, its guess first (`answerRequestForOwner` writes it). */
-export const LIFE_DECISIONS = {
+export const LIFE_OWNER_REQUESTS = {
   // His Yes adds the person to the organization in his directory, with the role the question shows; his No is never asked again.
   "at organization": {
     context: null,
@@ -209,7 +209,7 @@ export interface RequestMatterSummary {
 export interface RequestForOwner {
   /** The names and handles the question is about, as his answer takes them (`nameOrHandle`); none but a person's. */
   about: string[];
-  /** The registered agent that asked a decision (the desk's `agt_…`, `SubmittedRequestForOwner.agent`), which tells apart the agents asking as `desk`; null for every other check. */
+  /** The registered agent that asked a decision (the agent service's `agt_…`, `SubmittedRequestForOwner.agent`), which tells apart the agents asking as `desk`; null for every other check. */
   agent?: string | null;
   /** Who asks: `life` for Life's own guesses, else the agent's pairing or `desk`. */
   asker: string;
@@ -305,7 +305,7 @@ export interface RequestForOwner {
   };
   /** The sentence the ask is about, as said: a name's own line (verbatim), a guessed person's message its guess rests on, the open step of an ending, the step a new matter began with; null for every other kind. */
   said: Said | null;
-  /** A decision's session, what its "Open in" opens: a registered agent's card, its holder's session now (host's `decisionHoldersOf`), never a link it was asked with; any other ask, its first link; absent when none, and on every other kind. */
+  /** A decision's session, what its "Open in" opens: a registered agent's card, its holder's session now (host's `requestHoldersOf`), never a link it was asked with; any other ask, its first link; absent when none, and on every other kind. */
   session?: string;
   /** What follows the open step an ending check asks about, "since then": what makes Life think it is done, with who said it and when; null for every other kind. */
   since: Said | null;
@@ -336,9 +336,9 @@ export type RequestHoldersById = Readonly<
   Record<string, { agent: string; session?: string }>
 >;
 
-/** What registered agents hold, as the inbox reads it from the desk: a cheap stamp for the key (host's `heldStampOf`), and the facts (`heldByAgents`), read only when the list is read again; null facts when the desk can't be read then. And his complaints the caretaker holds (host's `complaintsAtWork`: a few rows, in the stamp), as cards show them over the decisions read (host's `beingFixedOf`). */
+/** What registered agents hold, as the inbox reads it from the agent service: a cheap stamp for the key (host's `heldStampOf`), and the facts (`heldByAgents`), read only when the list is read again; null facts when the agent service can't be read then. And his complaints the caretaker holds (host's `complaintsAtWork`: a few rows, in the stamp), as cards show them over the decisions read (host's `beingFixedOf`). */
 export interface HeldRead {
-  /** Each of the open `decisions` a registered agent asked, as its holder's, with that agent's session now (host's `decisionHoldersOf`): given the one list the inbox reads, so a card asked meanwhile is never shown without it. */
+  /** Each of the open `decisions` a registered agent asked, as its holder's, with that agent's session now (host's `requestHoldersOf`): given the one list the inbox reads, so a card asked meanwhile is never shown without it. */
   cardHolders?: (
     decisions: readonly SubmittedRequestForOwner[]
   ) => RequestHoldersById;

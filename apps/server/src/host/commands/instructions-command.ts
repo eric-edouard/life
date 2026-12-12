@@ -10,7 +10,7 @@ import type { ExitSlot } from "./cli-output";
 import { addSub, printJson, refusingCommand } from "./cli-output";
 
 // `bun life instructions`: his instructions from a shell, run by his own sessions on his words (`--said`), never by a
-// desk agent (`host/cli.ts` refuses the writes under `LIFE_DESK_AGENT`).
+// registered agent (`host/cli.ts` refuses the writes under `LIFE_DESK_AGENT`).
 
 type Effect = (typeof EFFECTS)[number];
 

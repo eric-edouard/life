@@ -22,13 +22,13 @@ import { runtimeFor } from "../runtimes/runtime-fallback";
 import type { AgentService } from "../store/agent-service-writes";
 
 // His word to continue an agent's session on his Mac (`continue_on_mac`, his app's tap; his decision of 22 Nov 2026):
-// the desk opens it there through its runtime (`Runtime.continueOnMac`: pi in Terminal, Claude in his Claude app). While
-// it is open there its runtime says `running`, so the desk's wakes wait (`wake`, `wakes/wake-due.ts`) and resume on their own
+// the agent service opens it there through its runtime (`Runtime.continueOnMac`: pi in Terminal, Claude in his Claude app). While
+// it is open there its runtime says `running`, so the agent service's wakes wait (`wake`, `wakes/wake-due.ts`) and resume on their own
 // once he leaves it: closed, or quiet when a wake is due (`takeBackIfLeft`). No button takes it back.
 
 /**
- * The sessions open outside the desk, by agent and session: each opened here, or found open by a due wake (logged once),
- * until a wake finds it free and counts what it spent there (`wake-due.ts`). ponytail: per process, so a desk restart
+ * The sessions open outside the agent service, by agent and session: each opened here, or found open by a due wake (logged once),
+ * until a wake finds it free and counts what it spent there (`wake-due.ts`). ponytail: per process, so an agent service restart
  * forgets an opening and logs a hold once more.
  */
 export const openSessions = new Set<string>();
@@ -38,14 +38,14 @@ export const BUSY = "Busy. Try in a moment";
 
 /**
  * Opens agent `id`'s session on his Mac, before his ask's row is written (`applyAgentChanges`, which applies its result):
- * why not, or the agent once it opened. Refused while a desk turn runs, while the session is open elsewhere, before it has
+ * why not, or the agent once it opened. Refused while an agent service turn runs, while the session is open elsewhere, before it has
  * a session, and on a runtime that can't (Codex); a stopped agent opens too (nothing wakes it).
  */
 export async function continueOnMac(
-  desk: AgentService,
+  agentService: AgentService,
   id: string | undefined
 ): Promise<{ error: string } | { id: string }> {
-  const a = id ? agentOf(desk.db, id) : null;
+  const a = id ? agentOf(agentService.db, id) : null;
   if (!a) {
     return { error: `no registered agent ${id ?? "named"}` };
   }
@@ -53,14 +53,14 @@ export async function continueOnMac(
     return { error: `${a.id} is ${a.status}` };
   }
   if (a.role === "main") {
-    // Ask Life is its door: it sits in his app's sidebar (`listInApp`), and his hold there is taken back once he left it.
+    // Ask Life is its agent tool server: it sits in his app's sidebar (`listInApp`), and his hold there is taken back once he left it.
     return { error: "the main session stays in Ask Life" };
   }
-  const runtime = runtimeFor(desk, a.runtime);
+  const runtime = runtimeFor(agentService, a.runtime);
   if (!runtime?.continueOnMac) {
     return { error: `not for ${a.runtime} yet` };
   }
-  if (openTurn(desk.db, a.id)) {
+  if (openTurn(agentService.db, a.id)) {
     return { error: BUSY };
   }
   if (!a.session) {
@@ -71,7 +71,7 @@ export async function continueOnMac(
   }
   try {
     await runtime.continueOnMac(
-      sessionAgentFor(desk.db, a, { session: a.session }),
+      sessionAgentFor(agentService.db, a, { session: a.session }),
       a.session
     );
     openSessions.add(`${a.id} ${a.session}`);
@@ -87,7 +87,7 @@ const takenBack = new Set<number>();
 /**
  * Takes agent `a`'s session back from his Mac once he left it (`hasLeftOf`, his ruling of 22 Nov 2026: no button, Life
  * takes control back by itself): its holder (Life's Terminal launcher, or his Claude app's process for it, checked by
- * `isSessionHolder`) is ended with SIGTERM, logged once, and the next tick wakes it. Never the desk's own runs (`sdk-*`).
+ * `isSessionHolder`) is ended with SIGTERM, logged once, and the next tick wakes it. Never the agent service's own runs (`sdk-*`).
  */
 export async function takeBackIfLeft(a: AgentRow) {
   const r = a.session ? readOpenSessionRecords().get(a.session) : undefined;
@@ -114,8 +114,8 @@ export async function takeBackIfLeft(a: AgentRow) {
 }
 
 /** `takeBackIfLeft` for the main session, which has no due wake: his app never holds Ask Life past `LEFT_AFTER_MS` quiet. */
-export async function takeBackMainIfLeft(desk: AgentService) {
-  const main = agentInRole(desk.db, "main");
+export async function takeBackMainIfLeft(agentService: AgentService) {
+  const main = agentInRole(agentService.db, "main");
   if (main?.status === "active") {
     await takeBackIfLeft(main);
   }

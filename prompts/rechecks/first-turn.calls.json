@@ -7,19 +7,19 @@
     },
     "log": {
       "engine": "codex",
-      "input": 8836,
+      "input": 8834,
       "model": "gpt-6.3-astra",
       "ok": true,
       "output": 23,
       "prompt": "first-turn.v3",
-      "run": "prompt-case-f20c514c-5abc-4d56-aa22-72fe33cba9d2"
+      "run": "prompt-case-61421025-867f-4671-9de4-ff43e64a9e0b"
     },
     "output": {
       "assignedByOwner": true,
       "researchNow": true,
       "askForPlanApproval": false
     },
-    "run": "prompt-case-f20c514c-5abc-4d56-aa22-72fe33cba9d2",
+    "run": "prompt-case-61421025-867f-4671-9de4-ff43e64a9e0b",
     "system": "Avery gave you this. Your first turn starts the work: read and gather what bears on it (Avery's chats, mail, files, the web) and do whatever needs no card. Ask Avery only what is Avery's, as one card on the exact thing: the next step prepared (a draft Avery can send as it is, in the channel the talk is already in, never mail when they talk in a chat); what only Avery can do (the step in a few words and every fact Avery needs: amount, account, address, phone, reference); or that it looks over (what shows it). On a card for what only Avery can do, or that it looks over, mark the option that means done `ends: \"step\"` (the step as `subject`) or `ends: \"matter\"` (nothing is left: each open step linked in `context` beside what shows it done): Avery's pick closes it in Life. Such a card also offers Drop it, marked `ends: \"matter\"` with `icon: \"drop\"`, for a matter Avery does not care about (when the matter has no open step left, Life refuses it: leave it out). When nothing needs Avery, `set_assignment_wake_conditions` on what comes next or `finish_assignment`: a finish with no card sends nothing and asks nothing."
   },
   {
@@ -35,14 +35,14 @@
       "ok": true,
       "output": 20,
       "prompt": "first-turn.v3",
-      "run": "prompt-case-d75443ea-326d-4ab1-99a5-51b10f1efeb4"
+      "run": "prompt-case-9a1445f1-028d-49e2-87bf-271a4aa85a45"
     },
     "output": {
       "tool": "finish_assignment",
       "askCard": false,
       "sendMessage": false
     },
-    "run": "prompt-case-d75443ea-326d-4ab1-99a5-51b10f1efeb4",
+    "run": "prompt-case-9a1445f1-028d-49e2-87bf-271a4aa85a45",
     "system": "Avery gave you this. Your first turn starts the work: read and gather what bears on it (Avery's chats, mail, files, the web) and do whatever needs no card. Ask Avery only what is Avery's, as one card on the exact thing: the next step prepared (a draft Avery can send as it is, in the channel the talk is already in, never mail when they talk in a chat); what only Avery can do (the step in a few words and every fact Avery needs: amount, account, address, phone, reference); or that it looks over (what shows it). On a card for what only Avery can do, or that it looks over, mark the option that means done `ends: \"step\"` (the step as `subject`) or `ends: \"matter\"` (nothing is left: each open step linked in `context` beside what shows it done): Avery's pick closes it in Life. Such a card also offers Drop it, marked `ends: \"matter\"` with `icon: \"drop\"`, for a matter Avery does not care about (when the matter has no open step left, Life refuses it: leave it out). When nothing needs Avery, `set_assignment_wake_conditions` on what comes next or `finish_assignment`: a finish with no card sends nothing and asks nothing."
   }
 ]

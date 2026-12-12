@@ -61,7 +61,7 @@ test("his own agent reads his Claude instructions, imports followed from the fil
   expect(readClaudeHooks(dir)).toEqual([]);
 });
 
-test("his own agent's spawn carries his instructions, hooks, own mark and the connector's reads; a demo's none, its door's tools alone; a frozen copy's the reads over its own data", async () => {
+test("his own agent's spawn carries his instructions, hooks, own mark and the connector's reads; a demo's none, its registered agent tools alone; a frozen copy's the reads over its own data", async () => {
   const claude = mkdtempSync(join(tmpdir(), "life-pi-claude-"));
   writeFileSync(join(claude, "CLAUDE.md"), "His rules");
   const place = {
@@ -85,7 +85,7 @@ test("his own agent's spawn carries his instructions, hooks, own mark and the co
   expect(second.env[PI_EXTENSION_ENV.search]).toBeUndefined();
   expect(second.env[PI_EXTENSION_ENV.session]).toBeUndefined();
   expect(second.env[AGENT_ACTS_ENV]).toBeUndefined();
-  // Its door's tools alone: no built-in tool, no `web_fetch` or `subagent`.
+  // Its registered agent tools alone: no built-in tool, no `web_fetch` or `subagent`.
   expect(second.command.join(" ")).toContain("--tools mcp__desk__*");
   const copy = await asFrozenCopy(() =>
     piRowOf(false, place).spawn(agent, "ref-copy", true)
@@ -100,16 +100,16 @@ test("his own agent's spawn carries his instructions, hooks, own mark and the co
   ).toBe(false);
 });
 
-test("every role's agent on pi gets the same powers: its door, the connector's reads, web_search, subagents and the send guard in Life's extension, no tool cut", async () => {
-  // A runtime's agent carries no role (`Agent`): what differs by role is the door's, the same on every runtime.
+test("every role's agent on pi gets the same powers: its agent tool server, the connector's reads, web_search, subagents and the send guard in Life's extension, no tool cut", async () => {
+  // A runtime's agent carries no role (`Agent`): what differs by role is the agent tool server's, the same on every runtime.
   const place = {
     claude: mkdtempSync(join(tmpdir(), "life-pi-claude-")),
     dir: mkdtempSync(join(tmpdir(), "life-pi-roles-")),
     provider: provider.providerOf(routingOf(["host/fp8"])),
   };
   const keys = [
-    PI_EXTENSION_ENV.doorKey,
-    PI_EXTENSION_ENV.doorUrl,
+    PI_EXTENSION_ENV.agentToolKey,
+    PI_EXTENSION_ENV.agentToolUrl,
     PI_EXTENSION_ENV.own,
     PI_EXTENSION_ENV.reads,
     PI_EXTENSION_ENV.search,

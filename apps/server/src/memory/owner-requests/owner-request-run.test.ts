@@ -2,9 +2,9 @@ import { afterEach, beforeEach, expect, test } from "bun:test";
 import { rmSync } from "node:fs";
 import { actorPriceOf, capOf } from "../../apify/backend";
 import { DAY, HOUR, MIN } from "../../core/clock";
-import { Need } from "../asks/needs";
+import { RequestNeed } from "../asks/needs";
 import { answerSubmittedRequest } from "./answer-submitted-request";
-import { requestDecision } from "./submit-owner-request";
+import { submitOwnerRequest } from "./submit-owner-request";
 import { DECISIONS } from "./submitted-request-events";
 import { agentQuestionsNow } from "./submitted-requests";
 
@@ -42,7 +42,7 @@ afterEach(() => {
 
 test("an `apify` card is checked when asked: one run with one `runs` option, under its cap, never on silence, only while Apify is connected", async () => {
   const refused = (over: object, why: string) =>
-    expect(requestDecision("planner", card(over), NOW)).rejects.toThrow(why);
+    expect(submitOwnerRequest("planner", card(over), NOW)).rejects.toThrow(why);
   await refused(
     { options: [{ id: "x", label: "X" }, card().options[1]] },
     "exactly one `runs`"
@@ -58,12 +58,14 @@ test("an `apify` card is checked when asked: one run with one `runs` option, und
     },
     "no other mark"
   );
-  expect(Need.safeParse({ ...RUN, maxUsd: 21 }).success).toBe(false);
-  expect(Need.safeParse({ ...RUN, actor: "no-slash" }).success).toBe(false);
+  expect(RequestNeed.safeParse({ ...RUN, maxUsd: 21 }).success).toBe(false);
+  expect(RequestNeed.safeParse({ ...RUN, actor: "no-slash" }).success).toBe(
+    false
+  );
   delete process.env.APIFY_TOKEN;
   await refused({}, "not connected");
   process.env.APIFY_TOKEN = "made-up-token";
-  await requestDecision("planner", card(), NOW);
+  await submitOwnerRequest("planner", card(), NOW);
 });
 
 test("his pick of the `runs` option alone starts the run once; his words, a session or a second answer start nothing", async () => {
@@ -73,7 +75,7 @@ test("his pick of the `runs` option alone starts the run once; his words, a sess
     return Promise.resolve("run-1");
   };
   const at = new Date(NOW.getTime() + HOUR);
-  const { id } = await requestDecision("planner", card(), NOW);
+  const { id } = await submitOwnerRequest("planner", card(), NOW);
   await expect(
     answerSubmittedRequest(id, ["run"], undefined, { now: at })
   ).rejects.toThrow("only on his own answer");
@@ -91,7 +93,7 @@ test("his pick of the `runs` option alone starts the run once; his words, a sess
       via: "connector",
     })
   ).rejects.toThrow("answered");
-  const other = await requestDecision("planner", card({ title: "B" }), NOW);
+  const other = await submitOwnerRequest("planner", card({ title: "B" }), NOW);
   await answerSubmittedRequest(other.id, ["run"], "Only 5", {
     now: at,
     run,
@@ -104,7 +106,7 @@ test("his pick of the `runs` option alone starts the run once; his words, a sess
 });
 
 test("a start that never ended reads as an error after its limit and is never retried", async () => {
-  const { id } = await requestDecision("planner", card(), NOW);
+  const { id } = await submitOwnerRequest("planner", card(), NOW);
   const hang = Promise.withResolvers<string>();
   const pending = answerSubmittedRequest(id, ["run"], undefined, {
     now: new Date(NOW.getTime() + HOUR),

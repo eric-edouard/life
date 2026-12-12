@@ -3,14 +3,14 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { clock, DAY } from "../../core/clock";
-import { DESK_STORE } from "../../core/paths";
+import { AGENT_SERVICE_STORE } from "../../core/paths";
 import { setSettings } from "../../core/settings";
 import { agentsNow } from "../../host/agents/agents-now";
 import {
   readAgentsOnMatter,
   readRegisteredAgents,
 } from "../../host/agents/registered-agents";
-import { requestDecision } from "../../memory/owner-requests/submit-owner-request";
+import { submitOwnerRequest } from "../../memory/owner-requests/submit-owner-request";
 import { DECISIONS } from "../../memory/owner-requests/submitted-request-events";
 import { readPeople } from "../../memory/people/read-people";
 import type { EventFilter } from "../../records/registered-agent";
@@ -18,9 +18,9 @@ import { register } from "../assignments/assignment-writes";
 import type { AgentService } from "../store/agent-service-writes";
 import { openAgentServiceStore } from "../store/agent-service-writes";
 import { fakeRuntime } from "../test-support/fake-runtime";
-import { asgOf, seeding } from "../test-support/test-desk";
+import { asgOf, seeding } from "../test-support/test-agent-service";
 
-// What `readRegisteredAgents` adds from the desk's store: `wakesOn` while an agent waits, `statusSince` by status, the
+// What `readRegisteredAgents` adds from the agent service's store: `wakesOn` while an agent waits, `statusSince` by status, the
 // chat names of the agent's own events, its open card and its wide net. Made-up agents, chats and a card.
 
 const DM = "33600000001@s.whatsapp.net";
@@ -29,37 +29,37 @@ const filter = (f: Partial<EventFilter>): EventFilter => ({
   ...f,
 });
 
-// Through the desk's store: statuses, the chat names of the agent's own events, the open card, the wide net.
+// Through the agent service's store: statuses, the chat names of the agent's own events, the open card, the wide net.
 
 const folder = mkdtempSync(join(tmpdir(), "life-wakes-on-"));
-rmSync(dirname(DESK_STORE), { force: true, recursive: true });
+rmSync(dirname(AGENT_SERVICE_STORE), { force: true, recursive: true });
 setSettings({ desk: { defaultRuntime: "claude", runtimes: {} } });
 afterAll(() => {
-  rmSync(dirname(DESK_STORE), { force: true, recursive: true });
+  rmSync(dirname(AGENT_SERVICE_STORE), { force: true, recursive: true });
   rmSync(DECISIONS, { force: true });
   setSettings({ desk: null });
 });
 
 test("an agent's read: wakesOn while it waits, [] otherwise, and statusSince by status", async () => {
-  const desk: AgentService = {
+  const agentService: AgentService = {
     db: openAgentServiceStore(),
     runtimes: { claude: fakeRuntime().runtime },
   };
   const on = (id: string, filters: EventFilter[]) =>
-    seeding(desk.db).run(
+    seeding(agentService.db).run(
       "update assignment set wait_events = ?, wait_until = ? where agent_id = ?",
       [JSON.stringify(filters), "2026-11-25T09:00:00.000Z", id]
     );
   const turn = (id: string, endedAt: string | null) =>
-    seeding(desk.db).run(
+    seeding(agentService.db).run(
       "insert into turn (agent_id, assignment_id, cause, started_at, ended_at, outcome) values (?, ?, 'start', '2026-11-20T08:00:00.000Z', ?, ?)",
-      [id, asgOf(desk, id), endedAt, endedAt ? "waited" : null]
+      [id, asgOf(agentService, id), endedAt, endedAt ? "waited" : null]
     );
   const event = (id: string, chatName: string) =>
-    seeding(desk.db).run(
+    seeding(agentService.db).run(
       "insert into event (assignment_id, event_id, name, payload, received_at) values (?, 'whatsapp:e1', 'message.received', ?, '2026-11-20T08:30:00.000Z')",
       [
-        asgOf(desk, id),
+        asgOf(agentService, id),
         JSON.stringify({
           at: "2026-11-20T08:30:00.000Z",
           chat: DM,
@@ -70,7 +70,7 @@ test("an agent's read: wakesOn while it waits, [] otherwise, and statusSince by 
         }),
       ]
     );
-  const onMatter = register(desk, {
+  const onMatter = register(agentService, {
     brief: "Test brief",
     folder,
     matter: "matter_00000000c001",
@@ -86,41 +86,42 @@ test("an agent's read: wakesOn while it waits, [] otherwise, and statusSince by 
       steps: [{ ref: "obs_00000000c001" }],
     },
   ] as never);
-  const lost = register(desk, {
+  const lost = register(agentService, {
     brief: "Test brief",
     folder,
     runtime: "claude",
   });
-  seeding(desk.db).run("update assignment set matter_id = ? where id = ?", [
-    "matter_00000000c002",
-    asgOf(desk, lost),
-  ]);
-  const onItsOwn = register(desk, {
+  seeding(agentService.db).run(
+    "update assignment set matter_id = ? where id = ?",
+    ["matter_00000000c002", asgOf(agentService, lost)]
+  );
+  const onItsOwn = register(agentService, {
     brief: "Test brief",
     folder,
     runtime: "claude",
   });
-  const running = register(desk, {
+  const running = register(agentService, {
     brief: "Test brief",
     folder,
     runtime: "claude",
   });
-  const stopped = register(desk, {
+  const stopped = register(agentService, {
     brief: "Test brief",
     folder,
     runtime: "claude",
   });
-  seeding(desk.db).run("update agent set status = 'stopped' where id = ?", [
-    stopped,
-  ]);
-  const ended = register(desk, {
+  seeding(agentService.db).run(
+    "update agent set status = 'stopped' where id = ?",
+    [stopped]
+  );
+  const ended = register(agentService, {
     brief: "Test brief",
     folder,
     runtime: "claude",
   });
   // Ended a day ago by the clock, so the test never ages out of the read's window.
   const agentEndedAt = new Date(clock().getTime() - DAY).toISOString();
-  seeding(desk.db).run(
+  seeding(agentService.db).run(
     "update agent set status = 'ended', ended_at = ? where id = ?",
     [agentEndedAt, ended]
   );
@@ -135,7 +136,7 @@ test("an agent's read: wakesOn while it waits, [] otherwise, and statusSince by 
   // Only the matter's agent has heard from that chat: another's name for it is not shown to this one.
   event(onMatter, "Test Ben");
   const deadline = new Date(clock().getTime() + 2 * DAY).toISOString();
-  const card = await requestDecision("planner", {
+  const card = await submitOwnerRequest("planner", {
     agent: onMatter,
     context: "A made-up reason to ask.",
     deadline,
@@ -202,19 +203,21 @@ test("an agent's read: wakesOn while it waits, [] otherwise, and statusSince by 
   // The status snapshot's rows never look at the chats an agent heard from; the wake reads do, in its newest 200 events.
   const t = clock().getTime();
   expect(
-    agentsNow(desk.db, t).find((a) => a.id === onMatter)?.chatsSeen
+    agentsNow(agentService.db, t).find((a) => a.id === onMatter)?.chatsSeen
   ).toEqual({});
   expect(
-    agentsNow(desk.db, t, true).find((a) => a.id === onMatter)?.chatsSeen
+    agentsNow(agentService.db, t, true).find((a) => a.id === onMatter)
+      ?.chatsSeen
   ).toEqual({ [DM]: { name: "Test Ben", source: "whatsapp" } });
   for (let i = 0; i < 200; i += 1) {
-    seeding(desk.db).run(
+    seeding(agentService.db).run(
       "insert into event (assignment_id, event_id, name, payload, received_at) values (?, ?, 'message.received', '{\"chat\":\"other\"}', '2026-11-20T09:00:00.000Z')",
-      [asgOf(desk, onMatter), `whatsapp:o${i}`]
+      [asgOf(agentService, onMatter), `whatsapp:o${i}`]
     );
   }
   expect(
-    agentsNow(desk.db, t, true).find((a) => a.id === onMatter)?.chatsSeen
+    agentsNow(agentService.db, t, true).find((a) => a.id === onMatter)
+      ?.chatsSeen
   ).toEqual({});
   book.mockRestore();
 });

@@ -14,8 +14,8 @@ import { sharedWrite } from "./shared-write";
 // His corrections to his memory, on his word (`correct_memory`), and his deletions from it (`delete_from_memory`,
 // `memory/corrections/delete-from-memory.ts`, a preview first).
 
-/** His words of this ask, verbatim, as the door takes them. */
-const SAID_AT_DOOR = z.string().min(1).max(8000);
+/** His words of this ask, verbatim, as the agent tool server takes them. */
+const OWNER_WORDS_AT_AGENT_TOOL = z.string().min(1).max(8000);
 
 /** What on a matter is his word alone, never the caretaker's fix: the correction kind and what it decides. */
 const HIS_WORD_ALONE: Record<string, string> = {
@@ -35,17 +35,17 @@ const CORRECTION_KINDS = z.enum(["memory", ...FORWARD_KINDS]);
 export const CORRECT_MEMORY = sharedWrite({
   access: "write",
   connector: { fields: { kind: CORRECTION_KINDS }, omit: ["said"] },
-  door: {
-    fields: { correction: MEMORY_CORRECTION, said: SAID_AT_DOOR },
+  agentTool: {
+    fields: { correction: MEMORY_CORRECTION, said: OWNER_WORDS_AT_AGENT_TOOL },
     omit: [...Object.keys(Fix.shape), "kind"],
   },
-  doorRoles: ["caretaker", "main"],
+  allowedAgentRoles: ["caretaker", "main"],
   input: Fix.extend({
     correction: MEMORY_CORRECTION.optional().describe(
       "memory: a Life correction as `bun life memory correct` takes it, e.g. {kind:'wrong', observations:['<obs_ or ep_ id>']}; on a whole matter, `matter` (its id) instead of `observations` or `steps`"
     ),
     kind: CORRECTION_KINDS.optional(),
-    said: SAID_AT_DOOR.optional(),
+    said: OWNER_WORDS_AT_AGENT_TOOL.optional(),
   }),
   name: "correct_memory",
   run: async (a, caller) => {
@@ -93,7 +93,7 @@ export const CORRECT_MEMORY = sharedWrite({
 
 export const DELETE_FROM_MEMORY = sharedWrite({
   access: "write",
-  doorRoles: ["main"],
+  allowedAgentRoles: ["main"],
   input: DeletionRequest,
   isHisOnly: true,
   name: "delete_from_memory",

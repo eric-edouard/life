@@ -5,7 +5,7 @@ import { DECISION_RULES } from "../../../memory/owner-requests/owner-request-pag
 import { askRevision } from "../../../memory/owner-requests/owner-request-revision";
 import { OwnerAnswerFields } from "../../../memory/owner-requests/owner-request-version";
 import {
-  DecisionRequest,
+  OwnerRequestSubmission,
   TYPED_ANSWER_REFUSAL,
 } from "../../../memory/owner-requests/request-submission";
 import { isOwnerComposedMessage } from "../../../memory/owner-requests/submitted-request-events";
@@ -29,20 +29,20 @@ import { TypedPart } from "./submit-request-for-owner";
 
 /**
  * A card asked of him, as its caller asks it (`WriteCaller.askCard`): an agent's previewed first (`previewed`), his own
- * at once; the main session's only on his words of its turn (`said`, the door's), as his own.
+ * at once; the main session's only on his words of its turn (`said`, the agent tool server's), as his own.
  */
 export const REQUEST_DECISION = sharedWrite({
   access: "reversible",
   connector: { fields: { draft: ConnectorDraft.optional() }, omit: ["said"] },
-  // His phone's typed card is the connector's alone (`askCardAtConnector`); the door's `askCard` refuses one forced in.
-  door: { omit: ["typed"] },
-  doorRoles: ["caretaker", "main", "worker"],
-  input: DecisionRequest.extend({
+  // His phone's typed card is the connector's alone (`askCardAtConnector`); the agent tool server's `askCard` refuses one forced in.
+  agentTool: { omit: ["typed"] },
+  allowedAgentRoles: ["caretaker", "main", "worker"],
+  input: OwnerRequestSubmission.extend({
     previewed: z
       .string()
       .optional()
       .describe(
-        "An agent only (a desk agent, or a paired agent's token), never his own card. The digest of the card's preview you read: a card is asked only when you repeat it unchanged with it. Without it, or changed, you get its preview (as his phone shows it) and nothing is asked."
+        "An agent only (a registered agent, or a paired agent's token), never his own card. The digest of the card's preview you read: a card is asked only when you repeat it unchanged with it. Without it, or changed, you get its preview (as his phone shows it) and nothing is asked."
       ),
     said: z
       .string()
@@ -65,10 +65,10 @@ export const REQUEST_DECISION = sharedWrite({
       "a `cursor` for `read_events_since_cursor`. Held chats, returns: its page.",
     ].join(" "),
     [
-      `Ask the owner one decision (one open at a time per matter). ${DECISION_RULES} Agents first get a phone preview, without asking the owner: read it as he will, run the self-check, then repeat it unchanged with \`previewed\` to ask it, or change it; his own (his app's, or the main session's, \`said\`) is asked at once, \`shown\` in the response. A desk worker or the caretaker: the subject may be any matter it holds, or one of its steps (none given: this turn's matter's id,`,
-      `so for \`ends: "step"\` name the open step); a card on another assignment's matter is filed under it, and his answer wakes that one; a matter it does not hold is refused. Or \`withdraw\` (yours; at the door, this turn's assignment's, or one filed under another, withdrawn from its turn; his word: any) with \`why\`. A draft into a chat another asker's open card holds waits on it (the result's \`waits\`): its holder yields, merges or keeps; silent 10 minutes, yours is asked, replacing that card, and his`,
-      "Send withdraws it. Another card waiting on yours: yield (`withdraw` yours), merge (one card for both: `merges` its id; yours is withdrawn and its asker hears his answer too) or keep (`keep` its id, with `why`: it waits until yours settles, and its asker reads why). A desk agent only: `draft.contested` wakes it to read that card first (`read_contested_request`); `draft.kept` (the holder kept its card against yours) wakes it to read why (`read_contested_request` yours), then withdraw yours or let it wait. Returns its id and `shown` (what his phone",
-      "actually renders, hidden buttons and footers included); at the connector also `deepLink` (`life://open?…`, opens this card in the Life app) and, to a paired agent, a `cursor`: poll `read_events_since_cursor` from it for `decision.answered` (his answer) and `decision.lapsed` (no answer by the deadline: take `onSilence`). A desk agent's card: his answer wakes it. His card also shows in the nightly report.",
+      `Ask the owner one decision (one open at a time per matter). ${DECISION_RULES} Agents get a private preview. Read it, run the self-check, then resubmit unchanged with \`previewed\` to ask, or revise it; his own (his app's, or the main session's, \`said\`) is asked at once, \`shown\` in the response. A worker or the caretaker: the subject may be any matter it holds, or one of its steps (none given: this turn's matter's id,`,
+      `so for \`ends: "step"\` name the open step); a card on another assignment's matter is filed under it, and his answer wakes that one; a matter it does not hold is refused. Or \`withdraw\` (yours; as an agent, this turn's assignment's, or one filed under another, withdrawn from its turn; his word: any) with \`why\`. A draft into a chat another asker's open card holds waits on it (the result's \`waits\`): its holder yields, merges or keeps; silent 10 minutes, yours is asked, replacing that card, and his`,
+      "Send withdraws it. Another card waiting on yours: yield (`withdraw` yours), merge (one card for both: `merges` its id; yours is withdrawn and its asker hears his answer too) or keep (`keep` its id, with `why`: it waits until yours settles, and its asker reads why). A registered agent only: `draft.contested` wakes it to read that card first (`read_contested_request`); `draft.kept` (the holder kept its card against yours) wakes it to read why (`read_contested_request` yours), then withdraw yours or let it wait. Returns its id and `shown` (what his phone",
+      "actually renders, hidden buttons and footers included); at the connector also `deepLink` (`life://open?…`, opens this card in the Life app) and, to a paired agent, a `cursor`: poll `read_events_since_cursor` from it for `decision.answered` (his answer) and `decision.lapsed` (no answer by the deadline: take `onSilence`). A registered agent's card: his answer wakes it. His card also shows in the nightly report.",
     ].join(" "),
   ],
   turnRules: ASKS_CARD,

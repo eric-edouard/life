@@ -72,7 +72,7 @@ const BRIDGES = new Set<string>(
       | "linkedin" => n.name
   )
 );
-/** A desk agent's runtime and its tools (`LIFE_DESK_AGENT`, set at spawn, inherited): taken only under the desk. */
+/** A registered agent's runtime and its tools (`LIFE_DESK_AGENT`, set at spawn, inherited): taken only under the agent service. */
 const AGENT = /\bLIFE_DESK_AGENT=(agt_[0-9a-f]{12})\b/;
 
 /** Each read process's command line then its environment (`ps -E`), by pid: only those `envTargetsOf` names. */
@@ -103,7 +103,7 @@ const ruleOf = (p: Proc, envs: Envs): string | undefined => {
 
 /**
  * Each process's group: the nearest of itself and its ancestors that a rule names, so a helper's children add to it;
- * the desk's child whose environment names an agent, and all under it, are that agent's. One with no environment read
+ * the agent service's child whose environment names an agent, and all under it, are that agent's. One with no environment read
  * (it exited between the two reads) is never an agent's: it counts under its ancestor for that sample.
  */
 function groupsOf(procs: Proc[], envs: Envs) {
@@ -116,7 +116,7 @@ function groupsOf(procs: Proc[], envs: Envs) {
     const p = byPid.get(pid);
     const above =
       p && p.ppid > 1 && depth < 64 ? groupOf(p.ppid, depth + 1) : undefined;
-    // An agent's runtime is the desk's child that names it; everything under it is that agent's, whatever it says.
+    // An agent's runtime is the agent service's child that names it; everything under it is that agent's, whatever it says.
     const agent =
       above === "life.desk" && p && envOf(p, envs)?.match(AGENT)?.[1];
     const group = above?.startsWith("agent.")
@@ -134,7 +134,7 @@ function groupsOf(procs: Proc[], envs: Envs) {
 }
 
 /**
- * The processes whose environment a sample reads (`readEnvs`), so it never reads the whole Mac's: the desk's tree (an
+ * The processes whose environment a sample reads (`readEnvs`), so it never reads the whole Mac's: the agent service's tree (an
  * agent's runtime, Codex's shared server's thread tools) and the bridges.
  */
 export function envTargetsOf(procs: Proc[]) {

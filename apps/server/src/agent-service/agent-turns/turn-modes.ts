@@ -16,8 +16,8 @@ const RULES: Record<string, TurnRule> = {
 
 export interface TurnRule {
   /**
-   * Its run ending well is this outcome, whatever the door wrote, and nothing else ever counts as done: a lost turn of
-   * it fails and a restart cuts it (his ask is `replied`). None: the door's outcome, else a reminder, then the default wait.
+   * Its run ending well is this outcome, whatever the agent tool server wrote, and nothing else ever counts as done: a lost turn of
+   * it fails and a restart cuts it (his ask is `replied`). None: the agent tool server's outcome, else a reminder, then the default wait.
    */
   endsAs?: TurnOutcome;
   /** While this process drives it, its caller's own limit ends it: recovery leaves it be (his ask's `MAIN_TURN_LIMIT`, a compaction's). */

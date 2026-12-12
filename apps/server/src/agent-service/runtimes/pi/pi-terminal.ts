@@ -12,12 +12,12 @@ import { clock } from "../../../core/clock";
 // Life's launcher of a pi session he continues on his Mac (`continue_on_mac`), run in Terminal by the helper as bun
 // (`pi-runtime.ts`'s `continueOnMac`): reads and deletes its launch file (Life's part of the run's environment, a
 // secret), runs pi's own interface on the session with Life's extension (the send guard) in his Terminal's environment,
-// and keeps a record (`open-session-records.ts`) while pi runs, so the desk shows it open and holds its wakes; its status
+// and keeps a record (`open-session-records.ts`) while pi runs, so the agent service shows it open and holds its wakes; its status
 // is what Life's extension last wrote (busy while pi works, `status`) and its quiet the latest of that and the
-// session file's last write, so the desk takes it back (SIGTERM, passed to pi) once he left it, never mid-run. The app
+// session file's last write, so the agent service takes it back (SIGTERM, passed to pi) once he left it, never mid-run. The app
 // bundles it alone (`scripts/packaging/helper.ts`): it imports only Life's clock.
 
-/** What the desk hands the launcher (`pi-runtime.ts`). */
+/** What the agent service hands the launcher (`pi-runtime.ts`). */
 export interface PiTerminalLaunch {
   command: string[];
   /** His Terminal's variables pi must not see (the engine's key: Life's own is in `env`). */
@@ -92,13 +92,13 @@ if (import.meta.main) {
     env,
     stdio: "inherit",
   });
-  // The desk takes it back once he left it (SIGTERM): pi ends, said in his window. His window closed (SIGHUP): pi ends. Before the record, which says the launcher can be signalled: a signal in between would kill it with its record left.
+  // The agent service takes it back once he left it (SIGTERM): pi ends, said in his window. His window closed (SIGHUP): pi ends. Before the record, which says the launcher can be signalled: a signal in between would kill it with its record left.
   process.on("SIGTERM", () => {
     process.stdout.write("\nLife took it back: it continues there.\n");
     pi.kill("SIGTERM");
   });
   process.on("SIGHUP", () => pi.kill("SIGHUP"));
-  // Written once pi runs, so the desk's `pgrep` already sees it when the record says "open"; again each 15 s with the
+  // Written once pi runs, so the agent service's `pgrep` already sees it when the record says "open"; again each 15 s with the
   // session's last write as its quiet.
   const record = join(launch.records, `${process.pid}.json`);
   const write = () =>

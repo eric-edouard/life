@@ -17,7 +17,7 @@ import type { MessageDraft, StoredDraft } from "../asks/draft";
 import * as sourcesModule from "../units/sources";
 import { answerSubmittedRequest } from "./answer-submitted-request";
 import type { AnsweredSend } from "./owner-request-send";
-import { requestDecision } from "./submit-owner-request";
+import { submitOwnerRequest } from "./submit-owner-request";
 import type {
   Answered,
   SubmittedRequestForOwner,
@@ -40,7 +40,7 @@ const readChat = (d: MessageDraft) =>
   Promise.resolve({ ...d, chat: d.to, to: "Mai Tran" } as StoredDraft);
 
 const askCard = () =>
-  requestDecision(
+  submitOwnerRequest(
     "planner",
     {
       context: "A made-up reason to ask.",

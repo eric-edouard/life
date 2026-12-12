@@ -7,15 +7,16 @@ import {
 } from "../../agent-service-reads/agent-service-read";
 import { countsAsAskedOf } from "../../agent-service-reads/move-read";
 import {
-  decisionAssignmentsOf,
-  ownedDecisionsOf,
+  ownedRequestsOf,
+  requestAssignmentsOf,
 } from "../../agent-service-reads/owner-request-assignment-reads";
 import { clock } from "../../core/clock";
 import { AGENT_SERVICE_ID } from "../../core/life-names";
+import { notDone } from "../../core/refused";
 import { isPending } from "../../memory/owner-requests/draft-contest";
-import { agentDecisionOf } from "../../memory/owner-requests/owner-request-problems";
-import type { DecisionRequest } from "../../memory/owner-requests/request-submission";
-import { requestDecision } from "../../memory/owner-requests/submit-owner-request";
+import { agentRequestOf } from "../../memory/owner-requests/owner-request-problems";
+import type { OwnerRequestSubmission } from "../../memory/owner-requests/request-submission";
+import { submitOwnerRequest } from "../../memory/owner-requests/submit-owner-request";
 import type { SubmittedRequestForOwner } from "../../memory/owner-requests/submitted-request-events";
 import {
   askerStateOf,
@@ -29,10 +30,10 @@ import {
 import type { AgentService } from "../store/agent-service-writes";
 import {
   markTurnHeard,
-  recordDecisionOwner,
+  recordRequestAssignment,
 } from "../store/agent-service-writes";
-import { decisionHomeOf } from "./owner-request-home";
-import { recordSpendingStopDecision } from "./spending-stop";
+import { readOwnerRequestHome } from "./owner-request-home";
+import { recordSpendingStopRequest, spendingStopTurnOf } from "./spending-stop";
 
 // An assignment's cards: which are its, asking one (`submit_request_for_owner`), reading one in a contest with its own
 // (`read_contested_request`), and withdrawing them when it closes.
@@ -51,7 +52,7 @@ const ownedCardsOf = (
   cards: TickCards
 ): Map<string, string> => {
   const owned = new Map(
-    ownedDecisionsOf(db, [...ids]).map((r) => [r.decisionId, r.assignmentId])
+    ownedRequestsOf(db, [...ids]).map((r) => [r.decisionId, r.assignmentId])
   );
   for (const [card, assignment] of cards.owners) {
     if (ids.has(assignment) && !owned.has(card)) {
@@ -61,8 +62,8 @@ const ownedCardsOf = (
   return owned;
 };
 
-/** The cards of assignment `s.id`, else of every assignment agent `s.agent_id` holds (`decisionAssignmentsOf`): a card folded with its assignment is its new agent's. */
-export function assignmentDecisionsOf(
+/** The cards of assignment `s.id`, else of every assignment agent `s.agent_id` holds (`requestAssignmentsOf`): a card folded with its assignment is its new agent's. */
+export function assignmentRequestsOf(
   db: AgentService["db"],
   s: { agent_id: string; id?: string },
   list: ReturnType<typeof agentQuestionsNow>
@@ -83,16 +84,16 @@ export function assignmentDecisionsOf(
   if (mine.size === 0) {
     return [];
   }
-  const owners = decisionAssignmentsOf(db, list);
+  const owners = requestAssignmentsOf(db, list);
   return list.filter((d) => mine.has(owners.get(d.id) ?? ""));
 }
 
 /** Assignment `s`'s cards open or waiting on another (`isPending`): one at a time per matter, any number besides. */
-export const pendingDecisionsOf = (
+export const pendingOwnerRequestsOf = (
   db: AgentService["db"],
   s: Pick<AssignmentRow, "agent_id" | "id">,
   list = agentQuestionsNow()
-) => assignmentDecisionsOf(db, s, list.filter(isPending));
+) => assignmentRequestsOf(db, s, list.filter(isPending));
 
 /** The tick's cards: every unsettled card with its cross-card closure (the card index's read, never the whole fold), and each one's owning assignment. */
 export interface TickCards {
@@ -110,7 +111,7 @@ export const tickCardsOf = (
   if (kept?.all === all) {
     return kept;
   }
-  const cards = { all, owners: decisionAssignmentsOf(db, all) };
+  const cards = { all, owners: requestAssignmentsOf(db, all) };
   if (all.every((d) => !d.agent || cards.owners.has(d.id))) {
     keptTickCards.set(db, cards);
   }
@@ -147,17 +148,17 @@ export const askedAssignmentsOf = (
   );
 };
 
-/** Withdraws the open cards of assignment `s`, or of every assignment of its agent when `s` names none (the desk asked them, as `desk`): it closed or its agent stopped, so no answer could reach them. */
-export async function withdrawOpenDecisions(
+/** Withdraws the open cards of assignment `s`, or of every assignment of its agent when `s` names none (the agent service asked them, as `desk`): it closed or its agent stopped, so no answer could reach them. */
+export async function withdrawOpenRequests(
   db: AgentService["db"],
   s: { agent_id: string; id?: string },
   why: string
 ) {
   const pending = agentQuestionsNow().filter(isPending);
-  for (const d of assignmentDecisionsOf(db, s, pending)) {
-    // As the agent that asked it, a folded card's included: the desk checked it is this assignment's.
+  for (const d of assignmentRequestsOf(db, s, pending)) {
+    // As the agent that asked it, a folded card's included: the agent service checked it is this assignment's.
     // biome-ignore lint/performance/noAwaitInLoops: one append at a time
-    await requestDecision(AGENT_SERVICE_ID, {
+    await submitOwnerRequest(AGENT_SERVICE_ID, {
       agent: d.agent,
       why,
       withdraw: d.id,
@@ -166,15 +167,15 @@ export async function withdrawOpenDecisions(
 }
 
 /**
- * What a crash left after an assignment closed or an agent stopped (`reconcileDesk`): each of his pending cards
+ * What a crash left after an assignment closed or an agent stopped (`reconcileAgentService`): each of his pending cards
  * whose owning assignment is closed, or whose agent is stopped, withdrawn as the live path would have; a card
  * withdrawn is pending no more, so a second run writes nothing. Bounded by his pending cards. The cards it reached.
  */
-export const withdrawOrphanedDecisions = async (
+export const withdrawOrphanedRequests = async (
   db: AgentService["db"]
 ): Promise<string[]> => {
   const pending = agentQuestionsNow().filter(isPending);
-  const owners = decisionAssignmentsOf(db, pending);
+  const owners = requestAssignmentsOf(db, pending);
   const orphans = pending.flatMap((d) => {
     const s = assignmentOf(db, owners.get(d.id) ?? "");
     const isStopped = agentOf(db, s?.agent_id ?? "")?.status === "stopped";
@@ -185,7 +186,7 @@ export const withdrawOrphanedDecisions = async (
   });
   for (const { d, why } of orphans) {
     // biome-ignore lint/performance/noAwaitInLoops: one append at a time
-    await requestDecision(AGENT_SERVICE_ID, {
+    await submitOwnerRequest(AGENT_SERVICE_ID, {
       agent: d.agent,
       why,
       withdraw: d.id,
@@ -195,32 +196,32 @@ export const withdrawOrphanedDecisions = async (
 };
 
 /**
- * `submit_request_for_owner`: asks him as the desk, stamped with the agent's id and its session's link first, one open card
- * per matter (cards on other matters, or on none, never wait on it), filed under the assignment holding its subject's matter (`decisionHomeOf`, the woken one or another of its
+ * `submit_request_for_owner`: asks him as the agent service, stamped with the agent's id and its session's link first, one open card
+ * per matter (cards on other matters, or on none, never wait on it), filed under the assignment holding its subject's matter (`readOwnerRequestHome`, the woken one or another of its
  * agent's) and never on a step another assignment of its agent is anchored on (`siblingOn`); or withdraws one of this
- * assignment's own cards. `requestDecision` checks the rest, then hands the card's write to the desk's claim, which
+ * assignment's own cards. `submitOwnerRequest` checks the rest, then hands the card's write to the agent service's claim, which
  * writes it in one transaction with the row saying it is that assignment's (`card`, read by `assignmentOfOwnerRequest`): all
  * or, when any fails, none. The line names its assignment and matter, so a stop between the line and the commit leaves
  * the card its owner.
  */
-export async function askDecision(
-  desk: AgentService,
+export async function submitAgentRequest(
+  agentService: AgentService,
   s: AssignmentRow,
-  { keep, withdraw, why, ...ask }: z.infer<typeof DecisionRequest>,
-  /** The door's: the preview's digest the agent saw, or null; the card is asked only on its match (`DecisionPreview`). */
+  { keep, withdraw, why, ...ask }: z.infer<typeof OwnerRequestSubmission>,
+  /** The agent tool server's: the preview's digest the agent saw, or null; the card is asked only on its match (`DecisionPreview`). */
   seen?: string | null
 ) {
-  const { db } = desk;
+  const { db } = agentService;
   const id = s.agent_id;
   markTurnHeard(db, s);
   const isMine = (card?: string, of = s, list = agentQuestionsNow()) => {
     const found = card ? list.find((d) => d.id === card) : undefined;
-    return found ? assignmentDecisionsOf(db, of, [found]).length > 0 : false;
+    return found ? assignmentRequestsOf(db, of, [found]).length > 0 : false;
   };
   if (withdraw) {
     const found = agentQuestionsNow().find((d) => d.id === withdraw);
     const card =
-      found && assignmentDecisionsOf(db, s, [found]).length > 0
+      found && assignmentRequestsOf(db, s, [found]).length > 0
         ? found
         : undefined;
     if (!card) {
@@ -228,7 +229,7 @@ export async function askDecision(
         `Not done: ${withdraw} is not a card of this turn's assignment (${s.id}).`
       );
     }
-    return requestDecision(AGENT_SERVICE_ID, {
+    return submitOwnerRequest(AGENT_SERVICE_ID, {
       agent: card.agent,
       why,
       withdraw,
@@ -240,15 +241,18 @@ export async function askDecision(
     if (!isMine(held, s, all)) {
       throw new Error(`Not done: ${keep} waits on no decision of ${s.id}.`);
     }
-    return requestDecision(AGENT_SERVICE_ID, { agent: id, keep, why });
+    return submitOwnerRequest(AGENT_SERVICE_ID, { agent: id, keep, why });
   }
-  const { home, matter, subject } = await decisionHomeOf(db, s, ask.subject);
+  const stop = "options" in ask ? spendingStopTurnOf(db, s) : undefined;
+  const { home, matter, subject } = stop
+    ? await readOwnerRequestHome(db, { ...s, matter_id: stop.matter_id })
+    : await readOwnerRequestHome(db, s, ask.subject);
   const link = agentOf(db, id)?.link;
   // He never answered: any agent's card that lapsed, and this assignment's own it withdrew (one Life withdrew is not his
   // silence); or he dropped it, whoever asked (`isDroppedOf`).
   const all = agentQuestionsNow();
-  const own = new Set(assignmentDecisionsOf(db, home, all).map((d) => d.id));
-  const { instructions, problem, sourceVersions } = agentDecisionOf(
+  const own = new Set(assignmentRequestsOf(db, home, all).map((d) => d.id));
+  const { instructions, problem, sourceVersions } = agentRequestOf(
     ask,
     all
       .map((d) => ({ ...d, state: askerStateOf(d, clock()) }))
@@ -265,6 +269,9 @@ export async function askDecision(
     merging: string | undefined,
     write: (stamps: { assignment: string; sourceVersions?: string }) => void
   ) => {
+    if (stop && onMatter !== matter) {
+      throw notDone("the approval must be on the stopped turn's matter.");
+    }
     if (merging && !isMine(merging, home)) {
       throw new Error(`Not done: ${merging} is no decision of ${home.id}.`);
     }
@@ -277,7 +284,7 @@ export async function askDecision(
     }
     const open =
       onMatter &&
-      pendingDecisionsOf(db, home).find(
+      pendingOwnerRequestsOf(db, home).find(
         // One past its deadline frees the slot: a new card on its matter takes its place (`supersededBy`).
         (d) =>
           d.matter === onMatter &&
@@ -296,20 +303,23 @@ export async function askDecision(
       );
     }
     db.transaction(() => {
-      recordDecisionOwner(db, decision, home.id);
+      recordRequestAssignment(db, decision, home.id);
       if ("options" in ask) {
-        recordSpendingStopDecision(db, decision, home, ask);
+        recordSpendingStopRequest(db, home, ask, {
+          decision,
+          expectedTurn: stop?.id,
+        });
       }
       write({ assignment: home.id, sourceVersions });
     })();
   };
-  return requestDecision(
+  return submitOwnerRequest(
     AGENT_SERVICE_ID,
     {
       ...ask,
       agent: id,
       links: [...(link ? [link] : []), ...(ask.links ?? [])],
-      ...(subject ? { subject } : {}),
+      ...(subject ? { subject: ask.subject ?? subject } : {}),
     },
     undefined,
     undefined,
@@ -332,7 +342,7 @@ export function readContestedDecision(
   const checked = [d, held].filter((x): x is NonNullable<typeof x> =>
     Boolean(x)
   );
-  const mine = new Set(assignmentDecisionsOf(db, s, checked).map((x) => x.id));
+  const mine = new Set(assignmentRequestsOf(db, s, checked).map((x) => x.id));
   if (!(d && (mine.has(d.id) || mine.has(d.contests ?? "")))) {
     throw new Error(
       `Not done: ${id} is in no contest with a decision of ${s.id}.`

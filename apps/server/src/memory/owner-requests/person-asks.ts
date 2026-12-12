@@ -38,7 +38,7 @@ export const guessQuestionOf = (
 };
 
 /** A Contacts card's ask: "Whose contact is this?", its context (which card) and the card's own name and handles; the people it may be are the options. */
-export const decisionAskOf = (name: string, handles: string[]) => ({
+export const ownerRequestAskOf = (name: string, handles: string[]) => ({
   contactsCard: { handles, name },
   context: `It is the Contacts card ${literalOf(name)}.`,
   question: "Whose contact is this?",

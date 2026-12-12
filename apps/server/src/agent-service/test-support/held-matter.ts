@@ -15,48 +15,48 @@ import { recordReassignmentOrRuntimeSwitch } from "../moves/agent-moves";
 import type { AgentService } from "../store/agent-service-writes";
 import { wakeDue } from "../wakes/wake-due";
 import { fakeRuntime } from "./fake-runtime";
-import { ANA, ahead, on, seeding, setup } from "./test-desk";
+import { ANA, ahead, on, seeding, setup } from "./test-agent-service";
 export const STEP = "obs_00000000a078";
 export const MATTER = { id: "matter_00000000a078", steps: [STEP] };
 
-/** A made-up desk with a second runtime (`other`), and an agent holding the matter, waiting after its first turn. */
+/** A made-up agent service with a second runtime (`other`), and an agent holding the matter, waiting after its first turn. */
 export async function holding() {
   const t = setup();
-  t.desk.embedder = null;
+  t.agentService.embedder = null;
   const other = fakeRuntime();
-  t.desk.runtimes.other = other.runtime;
-  const old = register(t.desk, {
+  t.agentService.runtimes.other = other.runtime;
+  const old = register(t.agentService, {
     brief: "Test brief: the boiler",
     folder: t.dir,
     matter: MATTER.id,
     runtime: "fake",
   });
-  await wakeDue(t.desk);
-  await setWait(t.desk, on(t.desk, old), {
+  await wakeDue(t.agentService);
+  await setWait(t.agentService, on(t.agentService, old), {
     events: [ANA],
     reason: "Ana's reply",
     until: ahead(DAY),
   });
   await t.end(old);
-  return { ...t, assignment: on(t.desk, old).id, old, other };
+  return { ...t, assignment: on(t.agentService, old).id, old, other };
 }
 
-/** His `hand_over` as the desk applies it (`applyAgentChanges`): the change and its `agent_change` row, in one transaction. */
+/** His `hand_over` as the agent service applies it (`applyAgentChanges`): the change and its `agent_change` row, in one transaction. */
 export function move(
-  desk: AgentService,
+  agentService: AgentService,
   c: Omit<AgentChange, "action">,
   ask = "entry_test_move",
   blocked?: string,
   matter: string | undefined = MATTER.id
 ) {
-  return desk.db.transaction(() => {
+  return agentService.db.transaction(() => {
     const r = recordReassignmentOrRuntimeSwitch(
-      desk,
+      agentService,
       ask,
       { action: "hand_over", ...c },
       { blocked, matter }
     );
-    seeding(desk.db).run(
+    seeding(agentService.db).run(
       "insert into agent_change (ask, agent_id, error, applied_at) values (?, ?, ?, ?)",
       [
         ask,
@@ -69,17 +69,17 @@ export function move(
   })();
 }
 
-/** Who holds the matter now (with who he moved it from) and where its newest move stands, from the desk's rows. */
-export function phaseOf(desk: AgentService) {
-  const s = openAssignmentOfMatter(desk.db, MATTER.id);
-  const holder = s && agentOf(desk.db, s.agent_id);
-  const m = s && latestMoveOf(desk.db, { assignment: s.id });
+/** Who holds the matter now (with who he moved it from) and where its newest move stands, from the agent service's rows. */
+export function phaseOf(agentService: AgentService) {
+  const s = openAssignmentOfMatter(agentService.db, MATTER.id);
+  const holder = s && agentOf(agentService.db, s.agent_id);
+  const m = s && latestMoveOf(agentService.db, { assignment: s.id });
   return {
     holder: holder && {
       id: holder.id,
-      movedFrom: s && movedInOf(desk.db, s)?.from,
+      movedFrom: s && movedInOf(agentService.db, s)?.from,
       runtime: holder.runtime,
     },
-    move: m ? movePhaseOf(desk.db, m) : undefined,
+    move: m ? movePhaseOf(agentService.db, m) : undefined,
   };
 }

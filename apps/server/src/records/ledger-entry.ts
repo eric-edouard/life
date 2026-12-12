@@ -21,9 +21,9 @@ export const TODO_CHANGE_KINDS = [
  * One thing Life did outside itself on the owner's clear request (memory/ledger.jsonl): the only history of its
  * writes. `ref` is where his words are; `before` and `after` the to-do item's fields; `target` what was touched. An ask
  * (`kind` ask, `target` `AGENT_WORD`) has `after` {agent, confidence, conversation?, turns?, title?, parent?}; its agent is
- * the desk (`AGENT_SERVICE_ID`; another agent's name on asks until 21 Nov 2026): his spoken ask has `conversation`
- * (`isSpokenOrForwardedOwnerAsk`); one from `change_registered_agent` has `agentChange` (`AgentChange`), which the desk applies.
- * His complaint (`isComplaint`) is one for the desk with `complaint` instead: the desk hands it to the caretaker.
+ * the agent service (`AGENT_SERVICE_ID`; another agent's name on asks until 21 Nov 2026): his spoken ask has `conversation`
+ * (`isSpokenOrForwardedOwnerAsk`); one from `change_registered_agent` has `agentChange` (`AgentChange`), which the agent service applies.
+ * His complaint (`isComplaint`) is one for the agent service with `complaint` instead: the agent service hands it to the caretaker.
  * `TASK_LINES` have no `instruction` and its id as `target`: the agent's updates and replies until 2 Nov 2026, Life's nudges and his steers until 20 Oct; they only parse now.
  * A reply (`after` {text}) is what the agent told him; one on no task targets `chat`.
  */
@@ -99,8 +99,8 @@ export const isBookkeeping = (a: LedgerEntry) =>
   a.result === "intent" || a.kind === "import";
 
 /**
- * His complaint: his words through Ask Life on what Life got wrong (`complainThroughAskLife`), an ask of the desk with
- * `after.complaint` (the card on his screen: its ref and cause, the card as Life read it then; his `report` tick), which the desk hands to the caretaker.
+ * His complaint: his words through Ask Life on what Life got wrong (`complainThroughAskLife`), an ask of the agent service with
+ * `after.complaint` (the card on his screen: its ref and cause, the card as Life read it then; his `report` tick), which the agent service hands to the caretaker.
  * The one rule of its visibility: never listed (`isListed`: a day, the nightly, a matter's steps), fed (the change feed)
  * or pulled (`asksFor`); his words and the card reach the caretaker alone, through its door.
  */
@@ -108,9 +108,9 @@ export const isComplaint = (a: LedgerEntry) =>
   a.kind === "ask" && a.after.complaint !== undefined;
 
 /**
- * His spoken or told ask: a "hey Life" span the hearing recorded (`host/watcher/hear.ts`), an ask of the desk with the `conversation` it
- * was said in, which the desk routes to one agent (`agent-service/main-session/spoken-and-told-ask-intake.ts`); or his words through Ask Life that the
- * main session handed to one agent (`forward_owner_ask_to_agent`), with the assignment they go `to`. Never pulled (`asksFor`): the desk
+ * His spoken or told ask: a "hey Life" span the hearing recorded (`host/watcher/hear.ts`), an ask of the agent service with the `conversation` it
+ * was said in, which the agent service routes to one agent (`agent-service/main-session/spoken-and-told-ask-intake.ts`); or his words through Ask Life that the
+ * main session handed to one agent (`forward_owner_ask_to_agent`), with the assignment they go `to`. Never pulled (`asksFor`): the agent service
  * reads it itself, as it does his complaints.
  */
 export const isSpokenOrForwardedOwnerAsk = (a: LedgerEntry) =>

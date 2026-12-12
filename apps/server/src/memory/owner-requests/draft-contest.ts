@@ -44,7 +44,7 @@ export const isAsked = (
  * it merged (`merges`, or the card it `revises` merged), whose asker hears it too, never its words. The one rule for the
  * polls and `wakesOn`.
  */
-export const decisionsHearingOf = (
+export const ownerRequestsHearingOf = (
   d: SubmittedRequestForOwner,
   list: readonly SubmittedRequestForOwner[]
 ) => {
@@ -295,7 +295,7 @@ export function heldNowOf(
 
 /**
  * The card a revision (`revises`) by `asker` takes the place of: its own open card he asked to change (`revision`; the
- * desk's door checks the assignment, `askDecision`), the new one saying it (`edit:words`). Throws otherwise.
+ * agent service's agent tool server checks the assignment, `submitAgentRequest`), the new one saying it (`edit:words`). Throws otherwise.
  */
 function revisedOf(
   list: SubmittedRequestForOwner[],
@@ -410,7 +410,7 @@ export function waitingOnOf(
   const waiting = list.find((d) => d.id === id && d.state === "waiting");
   const held =
     waiting && heldNowOf(new Map(list.map((d) => [d.id, d])), waiting.contests);
-  // The desk checks its agents' cards at its door (an assignment's, folds included): its agents ask as `desk`.
+  // The agent service checks its agents' cards at its agent tool server (an assignment's, folds included): its agents ask as `desk`.
   const isHolder =
     held &&
     (asker.asker === AGENT_SERVICE_ID

@@ -11,11 +11,14 @@ import {
 import { notDone, Refused } from "../../core/refused";
 import { buildServer } from "../../host/http/mcp";
 import { lifeServerOf, saysOf, tool } from "../../host/http/mcp-tool";
-import type { DoorRole, SharedWrite } from "../../host/http/tools/shared-write";
+import type {
+  AgentToolRole,
+  SharedWrite,
+} from "../../host/http/tools/shared-write";
 import { ANY_TURN, inputAt } from "../../host/http/tools/shared-write";
 import { SHARED_WRITES } from "../../host/http/tools/shared-writes";
-import { pendingDecisionsOf } from "../owner-requests/owner-request-asks";
-import { isReadingAtDoor } from "../runtimes/connector-reads";
+import { pendingOwnerRequestsOf } from "../owner-requests/owner-request-asks";
+import { isReadingViaAgentTools } from "../runtimes/connector-reads";
 import type { AgentService } from "../store/agent-service-writes";
 import { agentToolCallerOf } from "./agent-tool-caller";
 import { mainSessionToolsOf } from "./main-session-tools";
@@ -25,20 +28,20 @@ import { agentToolRoleOf } from "./registered-agent-tool";
 import { refuseAgentToolCall } from "./turn-refusal";
 import { workToolsOf } from "./work-tools";
 
-// The door's MCP tool surface (`agent-tool-server.ts` serves it on `/mcp/<agt_…>`): an agent's own work (`work-tools.ts`), the
+// The agent tool server's MCP tool surface (`agent-tool-server.ts` serves it on `/mcp/<agt_…>`): an agent's own work (`work-tools.ts`), the
 // main session's (`main-session-tools.ts`), outside work (`outside-work-tools.ts`), and the writes the connector shares
-// (`SHARED_WRITES`), each shown as its role line then the connector's line, its tool page served beside the door
-// (`readsServerOf`), or then its whole text to an agent with no reads there (`sharedAtDoor`). Each agent's door lists
-// only the tools of its role (`doorRoles`, `agentToolRoleOf`); each tool's run gets its caller (`agentToolCallerOf`).
+// (`SHARED_WRITES`), each shown as its role line then the connector's line, its tool page served beside the agent tool server
+// (`readsServerOf`), or then its whole text to an agent with no reads there (`sharedWithAgentTools`). Each agent's tool server lists
+// only the tools of its role (`allowedAgentRoles`, `agentToolRoleOf`); each tool's run gets its caller (`agentToolCallerOf`).
 
-/** His words, as the door finds them in his ask: the main session's `said`. */
+/** His words, as the agent tool server finds them in his ask: the main session's `said`. */
 const HIS_WORDS = "on his words (`said`, his own words of this ask, verbatim)";
 
 /**
- * A shared write's first line at the door, by the roles whose door lists it (`doorRoles`): who may call it, on whose
+ * A shared write's first line through the agent tool server, by the roles whose agent tool server lists it (`allowedAgentRoles`): who may call it, on whose
  * words; none for one a worker may call too (`submit_request_for_owner`).
  */
-function roleLineOf(roles: readonly DoorRole[]) {
+function roleLineOf(roles: readonly AgentToolRole[]) {
   if (roles.includes("worker") || !roles.includes("main")) {
     return "";
   }
@@ -48,14 +51,14 @@ function roleLineOf(roles: readonly DoorRole[]) {
 }
 
 /**
- * The connector's reads agent `id` gets beside its door (`/reads/<agt_…>`): `buildServer("reads")`, with the tool
- * pages of the shared writes its role holds, which its door points to (`sharedAtDoor`).
+ * The connector's reads agent `id` gets beside its agent tool server (`/reads/<agt_…>`): `buildServer("reads")`, with the tool
+ * pages of the shared writes its role holds, which its agent tool server points to (`sharedWithAgentTools`).
  */
-export function readsServerOf(desk: AgentService, id: string) {
+export function readsServerOf(agentService: AgentService, id: string) {
   const server = buildServer("reads");
-  const role = agentToolRoleOf(agentOf(desk.db, id));
+  const role = agentToolRoleOf(agentOf(agentService.db, id));
   for (const w of SHARED_WRITES) {
-    if (!w.doorRoles.includes(role) || w.isOffered?.() === false) {
+    if (!w.allowedAgentRoles.includes(role) || w.isOffered?.() === false) {
       continue;
     }
     const [, page] = saysOf(w.says);
@@ -67,36 +70,40 @@ export function readsServerOf(desk: AgentService, id: string) {
 }
 
 const NO_TURN =
-  "No desk turn of yours is running: he wrote in your session himself (the Life plugin serves your door there, its tools named `mcp__life__<tool>`). Your tools act on the assignment you name with `assignment`, or on your one open assignment.";
+  "The agent service is not running your turn: he wrote in your session himself (the Life plugin provides your tools there, its tools named `mcp__life__<tool>`). Your tools act on the assignment you name with `assignment`, or on your one open assignment.";
 
 /** One open assignment as a line: its id, its matter, its wait and its open card. */
-const assignmentLineOf = (desk: AgentService, s: AssignmentRow) =>
+const assignmentLineOf = (agentService: AgentService, s: AssignmentRow) =>
   `- \`${s.id}\`: ${s.matter_id ? `matter ${s.matter_id}` : "your own"}; waits until ${s.wait_until ?? "nothing"} (${s.wait_reason ?? "no reason"}); open cards: ${
-    pendingDecisionsOf(desk.db, s)
+    pendingOwnerRequestsOf(agentService.db, s)
       .map((d) => d.id)
       .join(", ") || "none"
   }`;
 
 /**
- * The assignment a call acts on: its desk turn's (a name that is not it refused); outside one (he wrote in the agent's
+ * The assignment a call acts on: its agent service turn's (a name that is not it refused); outside one (he wrote in the agent's
  * session himself), the open one it names (`assignment`), else its one open assignment, else, with none open, its
  * newest; several open and none named is refused with their list.
  */
-function assignmentOfCall(desk: AgentService, id: string, named?: string) {
-  const turn = openTurn(desk.db, id);
+function assignmentOfCall(
+  agentService: AgentService,
+  id: string,
+  named?: string
+) {
+  const turn = openTurn(agentService.db, id);
   if (turn) {
-    const s = assignmentOf(desk.db, turn.assignment_id);
+    const s = assignmentOf(agentService.db, turn.assignment_id);
     if (!s || (named && named !== s.id)) {
-      throw notDone(`this desk turn is on ${turn.assignment_id}.`);
+      throw notDone(`this agent service turn is on ${turn.assignment_id}.`);
     }
     return { s, turn };
   }
-  const open = openAssignmentsOf(desk.db, id);
+  const open = openAssignmentsOf(agentService.db, id);
   let s: AssignmentRow | null | undefined;
   if (named) {
     s = open.find((x) => x.id === named);
   } else if (open.length <= 1) {
-    s = open[0] ?? currentAssignmentOf(desk.db, id);
+    s = open[0] ?? currentAssignmentOf(agentService.db, id);
   }
   if (!s) {
     const why = named
@@ -104,13 +111,13 @@ function assignmentOfCall(desk: AgentService, id: string, named?: string) {
       : "You hold several: name one";
     throw new Refused(
       "not_done",
-      `${NO_TURN} ${why}:\n${open.map((x) => assignmentLineOf(desk, x)).join("\n")}`
+      `${NO_TURN} ${why}:\n${open.map((x) => assignmentLineOf(agentService, x)).join("\n")}`
     );
   }
   return { s, turn: undefined };
 }
 
-/** A desk act's answer, or its refusal (`{ error }`) thrown as the door's: its words unchanged. */
+/** An agent service act's answer, or its refusal (`{ error }`) thrown as the agent tool server's: its words unchanged. */
 const refusedOrAnswerOf = <T>(r: T): T => {
   if (typeof r === "object" && r !== null && "error" in r) {
     const why = r.error;
@@ -126,59 +133,62 @@ const ASSIGNMENT = z
   .string()
   .optional()
   .describe(
-    "Only outside a desk turn (he wrote in your session himself): which of your open assignments this is on; with one open, leave it out."
+    "Only outside an agent service turn (he wrote in your session himself): which of your open assignments this is on; with one open, leave it out."
   );
-const DOOR_INPUTS = new Map<string, z.ZodObject>();
+const AGENT_TOOL_INPUTS = new Map<string, z.ZodObject>();
 
 /**
- * Door tool `name`'s input with `assignment`, made on its first server and reused (`compiledToolOf` then compiles it
- * once): the door's definitions are made per request, but a name's input never changes (ponytail: keyed by name, as
- * each door tool's input is fixed by its definition; a per-agent input would need its own key).
+ * Registered agent tool `name`'s input with `assignment`, made on its first server and reused (`compiledToolOf` then compiles it
+ * once): the agent tool server's definitions are made per request, but a name's input never changes (ponytail: keyed by name, as
+ * each registered agent tool's input is fixed by its definition; a per-agent input would need its own key).
  */
-const doorInputOf = (name: string, input: z.ZodObject): z.ZodObject => {
+const agentToolInputOf = (name: string, input: z.ZodObject): z.ZodObject => {
   const known =
-    DOOR_INPUTS.get(name) ?? input.extend({ assignment: ASSIGNMENT });
-  DOOR_INPUTS.set(name, known);
+    AGENT_TOOL_INPUTS.get(name) ?? input.extend({ assignment: ASSIGNMENT });
+  AGENT_TOOL_INPUTS.set(name, known);
   return known;
 };
 
 /**
- * Agent `id`'s door: the tools of its role (`agentToolRoleOf`), registered as the connector's are (`tool()`), each refused
+ * Agent `id`'s tool server: the tools of its role (`agentToolRoleOf`), registered as the connector's are (`tool()`), each refused
  * unless the agent is active (`read_agent_turn_context` aside), and each acting on the assignment its call is on
- * (`assignmentOfCall`): its desk turn's, or, outside one, the one named.
+ * (`assignmentOfCall`): its agent service turn's, or, outside one, the one named.
  */
-export function registeredAgentToolServer(desk: AgentService, id: string) {
+export function registeredAgentToolServer(
+  agentService: AgentService,
+  id: string
+) {
   const server = lifeServerOf(
-    "door",
+    "registered-agent-tools",
     new McpServer({ name: "desk", version: "1" })
   );
-  const role = agentToolRoleOf(agentOf(desk.db, id));
-  const door = ({
-    doorRoles,
+  const role = agentToolRoleOf(agentOf(agentService.db, id));
+  const agentTool = ({
+    allowedAgentRoles,
     run,
     turnRules = ANY_TURN,
     ...def
   }: RegisteredAgentTool<z.ZodObject>) =>
-    doorRoles.includes(role) &&
+    allowedAgentRoles.includes(role) &&
     tool(server, {
       ...def,
-      input: doorInputOf(def.name, def.input),
+      input: agentToolInputOf(def.name, def.input),
       run: async ({ assignment, ...args }, call) => {
-        const a = agentOf(desk.db, id);
+        const a = agentOf(agentService.db, id);
         if (!turnRules.whileInactive && a?.status !== "active") {
           throw notDone(`${id} is not active.`);
         }
         const at = assignmentOfCall(
-          desk,
+          agentService,
           id,
           typeof assignment === "string" ? assignment : undefined
         );
-        refuseAgentToolCall(desk, turnRules, args, at.turn, a, at.s);
+        refuseAgentToolCall(agentService, turnRules, args, at.turn, a, at.s);
         const r = await run(
           args,
           at.s,
           at.turn,
-          agentToolCallerOf(desk, a, at.s, at.turn, call)
+          agentToolCallerOf(agentService, a, at.s, at.turn, call)
         );
         const done = refusedOrAnswerOf(r) ?? "Done.";
         return turnRules.notesOffTurn && !at.turn
@@ -186,19 +196,19 @@ export function registeredAgentToolServer(desk: AgentService, id: string) {
           : done;
       },
     });
-  const hasReads = isReadingAtDoor(role === "main");
+  const hasReads = isReadingViaAgentTools(role === "main");
   /**
    * A write the connector shares (`SharedWrite`), a `write` as every tool here but a read: its role line, then the
-   * connector's line and its tool page (opened from the reads beside the door, `readsServerOf`), or, to an agent
+   * connector's line and its tool page (opened from the reads beside the agent tool server, `readsServerOf`), or, to an agent
    * with no reads there, its whole text.
    */
-  const sharedAtDoor = (w: SharedWrite<z.ZodObject>) => {
-    const roleLine = roleLineOf(w.doorRoles);
+  const sharedWithAgentTools = (w: SharedWrite<z.ZodObject>) => {
+    const roleLine = roleLineOf(w.allowedAgentRoles);
     const [line, page] = saysOf(w.says);
-    return door({
+    return agentTool({
       access: "write",
-      doorRoles: w.doorRoles,
-      input: inputAt(w.input, w.door),
+      allowedAgentRoles: w.allowedAgentRoles,
+      input: inputAt(w.input, w.agentTool),
       isOffered: w.isOffered,
       name: w.name,
       run: (args, _s, _turn, caller) => w.run(args, caller),
@@ -210,14 +220,14 @@ export function registeredAgentToolServer(desk: AgentService, id: string) {
     });
   };
   for (const t of [
-    ...workToolsOf(desk, id),
-    ...mainSessionToolsOf(desk),
-    ...outsideWorkToolsOf(desk, id),
+    ...workToolsOf(agentService, id),
+    ...mainSessionToolsOf(agentService),
+    ...outsideWorkToolsOf(agentService, id),
   ]) {
-    door(t);
+    agentTool(t);
   }
   for (const w of SHARED_WRITES) {
-    sharedAtDoor(w);
+    sharedWithAgentTools(w);
   }
   return server;
 }

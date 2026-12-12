@@ -6,7 +6,7 @@ import { parseThreadEntryRef } from "../../memory/refs/refs";
 import { blankThreadEntries } from "../store/thread-writes";
 
 // His deletion on the Life thread: an entry a `deleted` correction names (`thread:<id>`, `deleteFromMemory`) is blanked
-// in place by the desk, the only writer of its store: words, answer, screen and its files' names emptied, `deleted_at` set, the row and its
+// in place by the agent service, the only writer of its store: words, answer, screen and its files' names emptied, `deleted_at` set, the row and its
 // time kept. The thread hides it at read meanwhile (`readThread`). A quiet line a deletion names (`quiet:<assignment>@<rev>`)
 // is deleted the same way, hidden at read meanwhile (`quietLineOf`).
 

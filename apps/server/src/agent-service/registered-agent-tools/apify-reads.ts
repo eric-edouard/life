@@ -2,10 +2,10 @@ import type { AssignmentRow } from "../../agent-service-reads/agent-service-read
 import { readRun } from "../../apify/backend";
 import { notDone } from "../../core/refused";
 import { agentQuestionsNow } from "../../memory/owner-requests/submitted-requests";
-import { assignmentDecisionsOf } from "../owner-requests/owner-request-asks";
+import { assignmentRequestsOf } from "../owner-requests/owner-request-asks";
 import type { AgentService } from "../store/agent-service-writes";
 
-// The door's Apify read (his word of 22 Nov 2026), free: a run his yes started on one of the agent's own cards. No door tool starts a run: only his pick of a card's `runs` option does
+// The agent tool server's Apify read (his word of 22 Nov 2026), free: a run his yes started on one of the agent's own cards. No registered agent tool starts a run: only his pick of a card's `runs` option does
 // (`runApifyByHisWord`), so his credits are never spent without him.
 
 /** The run his answer to `card` started, as Apify holds it now: its status, what it cost so far, its first items. Only a card of the agent's own. */
@@ -14,7 +14,7 @@ export async function readApifyRun(
   s: Pick<AssignmentRow, "agent_id">,
   card: string
 ) {
-  const d = assignmentDecisionsOf(db, s, agentQuestionsNow()).find(
+  const d = assignmentRequestsOf(db, s, agentQuestionsNow()).find(
     (x) => x.id === card
   );
   if (!d) {

@@ -10,20 +10,20 @@ import {
   textOf,
 } from "./gate-source.test";
 
-// The connector's and the door's policy is declared, never read back from names or words: a tool's turn rules live
+// The connector's and the agent tool server's policy is declared, never read back from names or words: a tool's turn rules live
 // on its definition (`TurnRules`), a caller's powers on its `WriteCaller`, a refusal's kind on its `Refused`
 // (`core/refused.ts`). Read from the parsed source (`@babel/parser`), so a comment never trips it.
 
 const POLICY = [
-  "apps/server/src/agent-service/door",
+  "apps/server/src/agent-service/registered-agent-tools",
   "apps/server/src/host/http/tools",
 ];
 const BOUNDARY = [
-  "apps/server/src/agent-service/door",
+  "apps/server/src/agent-service/registered-agent-tools",
   "apps/server/src/host/http",
 ];
 
-/** The door's role policy (`capabilitiesOfRole`): the one file of the door and the connector that reads a role. */
+/** The agent tool server's role policy (`capabilitiesOfRole`): the one file of the agent tool server and the connector that reads a role. */
 const ROLE_TABLE =
   "apps/server/src/agent-service/registered-agent-tools/registered-agent-tool.ts";
 
@@ -61,7 +61,7 @@ function nameComparedOf(n: Node) {
 
 /**
  * A caller's surface, a server's mode, an agent's role or a caller's word read in a run: a caller declares what it may
- * do instead (`Caller.can`), and only the door's role table (`registered-agent-tool.ts`) reads a role.
+ * do instead (`Caller.can`), and only the agent tool server's role table (`registered-agent-tool.ts`) reads a role.
  */
 function surfaceReadOf(n: Node, isRoleTable = false) {
   if (
@@ -136,7 +136,7 @@ const isErasingCast = (n: Node) =>
   (n.expression as Node).type === "TSAsExpression" &&
   ((n.expression as Node).typeAnnotation as Node).type === "TSUnknownKeyword";
 
-/** What `code` breaks of the door's and connector's policy (`policy`: a tool family's file) or of its boundary. */
+/** What `code` breaks of the agent tool server's and connector's policy (`policy`: a tool family's file) or of its boundary. */
 export function breachesOf(code: string, policy: boolean, isRoleTable = false) {
   return nodesOf(code).flatMap((n) => {
     const text = textOf(n);
@@ -156,9 +156,11 @@ export function breachesOf(code: string, policy: boolean, isRoleTable = false) {
   });
 }
 
-test("the door and the connector declare their policy: no tool name compared, no surface read, no erasing cast, no refusal by hand or untyped", () => {
+test("the agent tool server and the connector declare their policy: no tool name compared, no surface read, no erasing cast, no refusal by hand or untyped", () => {
   const found: Record<string, string[]> = {};
-  for (const file of repoFiles(LIFE_CODE_DIR, BOUNDARY, [".ts"])) {
+  const files = repoFiles(LIFE_CODE_DIR, BOUNDARY, [".ts"]);
+  expect(files).toContain(ROLE_TABLE);
+  for (const file of files) {
     if (TEST_FILE.test(file)) {
       continue;
     }

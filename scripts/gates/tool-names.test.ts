@@ -27,11 +27,11 @@ const TOOL_PROSE = /\bsays\s*:|\bdescription\s*:|\binstructions\s*=/;
 const SWIFT_TEST_FILE = /\/Tests\/|\/Fixtures\//;
 // A tool the phone calls by name (`client.call("read_pending_owner_requests", …)`, `readPages("read_instructions", …)`).
 const SWIFT_TOOL_CALL = /\b(?:call|readPages)\(\s*"(?<tool>[a-z][a-z0-9_]*)"/gu;
-// A door tool a plugin hook calls (`callRegisteredAgentTool(fetch, door, "read_agent_turn_context", …)`).
+// A registered agent tool a plugin hook calls (`callRegisteredAgentTool(fetch, agentToolConnection, "read_agent_turn_context", …)`).
 const HOOK_TOOL_CALL =
   /\bcallRegisteredAgentTool\(\s*[^,]+,\s*[^,]+,\s*"(?<tool>[a-z][a-z0-9_]*)"/gu;
 
-// These registries are parsed, never imported: scripts may not reach into desk/.
+// These registries are parsed, never imported: scripts may not reach into agent-service/.
 const DOOR = [
   "agent-service/registered-agent-tools/work-tools.ts",
   "agent-service/registered-agent-tools/main-session-tools.ts",
@@ -325,7 +325,7 @@ describe("shipped calls", () => {
         )
       );
     expect([...swift, ...hooks]).toStrictEqual([]);
-    // Rejecting fixtures: a misspelled read the phone calls; a misspelled door tool a hook calls.
+    // Rejecting fixtures: a misspelled read the phone calls; a misspelled registered agent tool a hook calls.
     expect(
       unregisteredCallsOf(
         'try await client.call("read_inbx", [:])',

@@ -32,7 +32,7 @@ export interface T3 {
   store: string;
 }
 
-/** His T3 seat (`desk.t3Seat`), read afresh: set or unset without a restart of the desk's polls. Never a second Life's: his T3 is his. */
+/** His T3 seat (`desk.t3Seat`), read afresh: set or unset without a restart of the agent service's polls. Never a second Life's: his T3 is his. */
 export const readT3Seat = (isOwn = isOwnLife()) =>
   isOwn ? settings().desk?.t3Seat : undefined;
 

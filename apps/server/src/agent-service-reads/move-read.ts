@@ -12,9 +12,9 @@ import {
 } from "./agent-service-read";
 import { hasTable } from "./agent-service-shape";
 
-// A move's reads of the desk's store (decision 78; its transitions are `agent-service/moves/agent-moves.ts`'s): its row, where it
+// A move's reads of the agent service's store (decision 78; its transitions are `agent-service/moves/agent-moves.ts`'s): its row, where it
 // stands (`movePhaseOf`, worked out, never stored), its turns, the sentences the phone shows, and what the fold leaves.
-// A part of host's desk reads, as `agent-service-read.ts`'s.
+// A part of host's agent service reads, as `agent-service-read.ts`'s.
 
 /**
  * A move (decision 78, `agent-service/moves/agent-moves.ts`): his `hand_over` ask, the agent it moves from (a matter move) or switches
@@ -39,7 +39,7 @@ export interface MoveRow {
   to_runtime: string | null;
 }
 
-/** Why a move failed after apply: its first turn never began, his next switch replaced it before any, its holder was stopped, the matter closed, the agent he named ended, the runtime could not run, the desk was full. */
+/** Why a move failed after apply: its first turn never began, his next switch replaced it before any, its holder was stopped, the matter closed, the agent he named ended, the runtime could not run, the agent service was full. */
 export type MoveFailure =
   | "not_started"
   | "replaced"
@@ -53,11 +53,11 @@ export type MoveFailure =
 export const shortNameOf = (a: Pick<AgentRow, "brief" | "name">) =>
   a.name ?? (a.brief.trim().split("\n")[0] ?? "").slice(0, 60);
 
-/** A runtime as he reads it (`RUNTIME_CAPABILITIES`' `word`), or its name when the desk drives another. */
+/** A runtime as he reads it (`RUNTIME_CAPABILITIES`' `word`), or its name when the agent service drives another. */
 export const runtimeWordOf = (runtime: string) =>
   capabilitiesOf(runtime)?.word ?? runtime;
 
-/** A move's sentences, the phone shows them verbatim: the desk's refusals at apply and its failures after (`MoveFailure`). */
+/** A move's sentences, the phone shows them verbatim: the agent service's refusals at apply and its failures after (`MoveFailure`). */
 export const MOVE_REASONS = {
   agentEnded: (name: string) => `The ${name} agent has ended.`,
   already: (runtime: string) => `It is already on ${runtimeWordOf(runtime)}.`,
@@ -172,7 +172,7 @@ export const latestMoveOf = (
         .get(on.agent);
 
 /**
- * Since when the desk itself could run agent `id`'s first turn after move `m`: from its commit or, when later, from when
+ * Since when the agent service itself could run agent `id`'s first turn after move `m`: from its commit or, when later, from when
  * its oldest open assignment opened. Null while it can't: the main session (his words alone start it) or an agent with
  * nothing open, which starts only on his words or an event, however late, that turn carrying the move.
  */
@@ -184,7 +184,7 @@ export function startableSinceOf(db: Database, id: string, m: MoveRow) {
     : null;
 }
 
-/** Whether committed switch `x` of agent `id` still waits for a first turn the desk can't run (`startableSinceOf`), no turn claimed on it: his next switch replaces it. */
+/** Whether committed switch `x` of agent `id` still waits for a first turn the agent service can't run (`startableSinceOf`), no turn claimed on it: his next switch replaces it. */
 export const isWaitingSwitch = (db: Database, x: MoveRow, id: string) =>
   !(x.assignment_id || x.to_agent) &&
   x.agent_id === id &&
@@ -251,7 +251,7 @@ export function parkedBeforeOf(db: Database, agentId: string) {
 
 /** The runtime agent `agentId` fell back to pi from (`runtime_fallback`, `agent-service/runtimes/runtime-fallback.ts`), if it did and is not back yet. */
 export const runtimeFallbackOf = (db: Database, agentId: string) =>
-  // A store the desk hasn't opened since the table came has none yet.
+  // A store the agent service hasn't opened since the table came has none yet.
   hasTable(db, "runtime_fallback")
     ? (db
         .query<{ from_runtime: string }, [string]>(
@@ -277,7 +277,7 @@ export const movedInOf = (
 /**
  * Which of assignment `s`'s cards count as asked (`isAsked`): for a holder that got it by his move (`movedInOf`), only a
  * card still open at the move or asked after, so its first card is the open one it inherited, else its own plan. The one
- * rule for the door's `hasAsked`.
+ * rule for the agent tool server's `hasAsked`.
  */
 export function countsAsAskedOf(
   db: Database,
@@ -306,7 +306,7 @@ export const pinnedAssignmentsOf = (db: Database) =>
       .map((r) => r.id)
   );
 
-/** Why each runtime could not run at the desk's last look (`runtime_block`, null: it ran), by name; none it never looked at. */
+/** Why each runtime could not run at the agent service's last look (`runtime_block`, null: it ran), by name; none it never looked at. */
 export const runtimeBlocksOf = (db: Database): Record<string, string | null> =>
   Object.fromEntries(
     db
@@ -320,7 +320,7 @@ export const runtimeBlocksOf = (db: Database): Record<string, string | null> =>
 /** A `matter_work` lease state (#2443): `running` during a turn, `idle` waiting between turns, `parked` when stopped. */
 export type MatterWorkLease = "idle" | "parked" | "running";
 
-/** One matter's live desk work binding (`matter_work` table, keyed by `matter_id`). */
+/** One matter's live agent service work binding (`matter_work` table, keyed by `matter_id`). */
 export interface MatterWorkRow {
   agent_id: string;
   last_result: string | null;

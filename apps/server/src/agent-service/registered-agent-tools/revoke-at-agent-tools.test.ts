@@ -4,8 +4,12 @@ import { agentInRole } from "../../agent-service-reads/agent-service-read";
 import { SECRETS, writeSecret } from "../../core/secret";
 import { setSettings } from "../../core/settings";
 import { readPairedApps } from "../../host/connector/oauth-store";
-import type { TestDesk } from "../test-support/test-desk";
-import { askedOf, callDoorOf, setup } from "../test-support/test-desk";
+import type { TestAgentService } from "../test-support/test-agent-service";
+import {
+  askedOf,
+  callAgentToolOf,
+  setup,
+} from "../test-support/test-agent-service";
 
 // Ask Life revokes a paired app only on his typed words of that ask: words he never said, or words spoken to Life, are
 // refused, changing nothing. Made-up apps and words.
@@ -13,10 +17,10 @@ import { askedOf, callDoorOf, setup } from "../test-support/test-desk";
 const kept = existsSync(SECRETS.oauth)
   ? readFileSync(SECRETS.oauth, "utf8")
   : null;
-let t: TestDesk;
+let t: TestAgentService;
 beforeEach(() => {
   t = setup();
-  t.desk.runtimes = { pi: t.fake.runtime };
+  t.agentService.runtimes = { pi: t.fake.runtime };
   setSettings({ desk: { runtimes: {} } });
   writeSecret(
     "oauth",
@@ -34,19 +38,19 @@ afterEach(() =>
 afterAll(() => setSettings({ desk: null }));
 
 test("the main session revokes an app on his typed words, never on words he did not say", async () => {
-  const main = () => agentInRole(t.desk.db, "main")?.id ?? "";
+  const main = () => agentInRole(t.agentService.db, "main")?.id ?? "";
   const words = "Revoke Test Chat";
   const results: string[] = [];
   await askedOf(t, words, async (r) => {
     results.push(
-      await callDoorOf(t, main(), "revoke_paired_app", {
+      await callAgentToolOf(t, main(), "revoke_paired_app", {
         client: "chat-app",
         said: "Revoke every app",
       })
     );
     expect(readPairedApps().map((a) => a.client)).toEqual(["chat-app"]);
     results.push(
-      await callDoorOf(t, main(), "revoke_paired_app", {
+      await callAgentToolOf(t, main(), "revoke_paired_app", {
         client: "chat-app",
         said: words,
       })

@@ -12,19 +12,19 @@ import {
 import { dirname, join } from "node:path";
 import { clock, DAY } from "../core/clock";
 import { sha256Hex } from "../core/hash";
-import { DESK_STORE } from "../core/paths";
+import { AGENT_SERVICE_STORE } from "../core/paths";
 import type { AskFile } from "../wire/main-session-wire";
 
-// The files he attaches to his asks (Ask Life's photos and files): their bytes, one file per sha256, beside the desk's
-// store; which ask carries which, in order with the name and type he gave, is the desk's `thread_entry_file`. The
+// The files he attaches to his asks (Ask Life's photos and files): their bytes, one file per sha256, beside the agent service's
+// store; which ask carries which, in order with the name and type he gave, is the agent service's `thread_entry_file`. The
 // connector's upload writes the bytes (`storeAskFile`); only a live entry's file is read back (`liveAskFileOf`); bytes no
-// entry holds are removed a day after their upload, or at the desk's next tick once his deletion blanked every entry
+// entry holds are removed a day after their upload, or at the agent service's next tick once his deletion blanked every entry
 // holding them (`sweepAskFiles`).
 // Privacy: they stay on this Mac, and go with his ask to the main session's model provider; SECURITY.md, "What leaves
 // the Mac".
 
 /** Where the bytes are: `<sha256>`, nothing else. */
-export const ASK_FILES_DIR = join(dirname(DESK_STORE), "ask-files");
+export const ASK_FILES_DIR = join(dirname(AGENT_SERVICE_STORE), "ask-files");
 
 /** The largest file the upload takes. */
 export const MAX_ASK_FILE_BYTES = 25 * 1024 * 1024;
@@ -82,7 +82,7 @@ export const shownAskFilesOf = (db: Database, entry: number) =>
 
 /**
  * File `id` as an entry not deleted holds it (the newest such entry's name and type), with its path and size; none when
- * no live entry holds it or its bytes are gone. `isGone` names entries his deletion hid before the desk blanked them.
+ * no live entry holds it or its bytes are gone. `isGone` names entries his deletion hid before the agent service blanked them.
  */
 export function liveAskFileOf(
   db: Database,

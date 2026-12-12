@@ -31,7 +31,7 @@ import {
 
 // The demo's stress test, `bun run e2e:demo [scenario]`: a made-up Life (`scripts/e2e/demo.ts`) runs as a second Life on this
 // Mac (its own ports and machine folder), the phone app is built and paired in a fresh simulator, and a scenario's steps
-// are driven with agent-device, a real Claude agent at the desk. Each step leaves a numbered screenshot and a PASS or
+// are driven with agent-device, a real Claude agent at the agent service. Each step leaves a numbered screenshot and a PASS or
 // FAIL line in the folder printed at the end; everything started is stopped and removed, on failure too. Out of
 // `bun run check`: it takes minutes, the simulator and a real agent's turns (docs/operations.md, "Demo stress tests").
 
@@ -61,10 +61,10 @@ interface Step {
   waitS?: number;
 }
 
-/** The new matter the demo holds, found to closed: the hand-out gives it to an agent (no Start since 4 Dec 2026), its work, Mark as done. */
+/** The new matter the demo holds, found to closed: Life assigns it to an agent (no Start since 4 Dec 2026), its work, Mark matter done. */
 const FOUND_TO_CLOSED: Step[] = [
   {
-    name: "the hand-out's agent ends its first turn",
+    name: "the automatically assigned agent ends its first turn",
     turnsEnded: 1,
     waitS: 900,
   },
@@ -77,9 +77,14 @@ const FOUND_TO_CLOSED: Step[] = [
   {
     name: "the matter's page",
     open: "The leaking kitchen tap",
-    until: "Mark as done",
+    until: "Mark matter done",
   },
-  { name: "Mark as done", tap: "Mark as done", until: "Marked as done" },
+  {
+    name: "Mark matter done",
+    tap: "Mark matter done",
+    until: "Every open step ends as done",
+  },
+  { name: "Confirm completion", tap: "Mark done", until: "Done" },
   {
     back: true,
     gone: "The leaking kitchen tap",
@@ -170,7 +175,7 @@ if (!steps) {
 }
 const REPO = join(import.meta.dir, "../..");
 const lifeEntry = join(REPO, "apps/server/src/agent-service/life-entry.ts");
-/** The demo's public port (its local and door ports follow); the demo's own `portOf` checks it. */
+/** The demo's public port (its local and agent tool server ports follow); the demo's own `portOf` checks it. */
 const PORT = Number(process.env.LIFE_E2E_PORT ?? 46_500);
 // Its real path: Life and Claude name folders by it.
 const root = realpathSync(mkdtempSync(join(tmpdir(), "life-e2e-")));
@@ -262,7 +267,7 @@ for (const s of openAssignmentsOf(db, id)) writeWait(db, s.id, { events: filters
   await device(["press", 'label="Done"']);
 }
 
-/** The desk's turns that ended, from its store. */
+/** The agent service's turns that ended, from its store. */
 function turnsEnded() {
   const path = join(env.LIFE_STATE_DIR, "desk/desk.sqlite");
   if (!existsSync(path)) {
@@ -335,7 +340,7 @@ async function run(step: Step) {
 }
 
 /**
- * Stops and removes everything the run started, once: the services first (so the desk starts no new turn), then the
+ * Stops and removes everything the run started, once: the services first (so the agent service starts no new turn), then the
  * agent, the simulator, the demo and its transcripts.
  */
 let down: Promise<void> | undefined;

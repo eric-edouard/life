@@ -263,7 +263,7 @@ export function readGateMatters(
   });
 }
 
-/** Marks the matters that would interrupt him shown when Desk is off, so the inbox never re-offers them; how many. */
+/** Marks the matters that would interrupt him shown when Agent service is off, so the inbox never re-offers them; how many. */
 export function recordInboxDelivered(
   now: Date = clock(),
   file = MATTER_LOG,

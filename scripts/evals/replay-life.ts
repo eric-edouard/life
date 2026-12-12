@@ -1,8 +1,8 @@
 import { startScriptProcess } from "../shared/script-cli";
 // `bun scripts/evals/replay-life.ts`: Life's own agents on his matters replay (docs/operations.md, "The replay"), the command
-// `scripts/evals/replay.ts --run --agent life=…` runs per event. It runs Life's desk in the copy on the event
-// (`agent-service/replay-agent-service.ts`: the watcher's today, then the desk's ticks as production runs them), on its pi route with the
-// outside agents' key (`KEY_ITEM`), its door on a port of its own. Then a pointer per turn the desk started
+// `scripts/evals/replay.ts --run --agent life=…` runs per event. It runs Life's agent service in the copy on the event
+// (`agent-service/replay-agent-service.ts`: the watcher's today, then the agent service's ticks as production runs them), on its pi route with the
+// outside agents' key (`KEY_ITEM`), its door on a port of its own. Then a pointer per turn the agent service started
 // (`wakes.jsonl` in the copy: pi's own session file and its lines before the turn, cost off the key's usage), or one
 // empty pointer for an arrival no turn was started on: Life saw it and stayed quiet. Read back by the decision log.
 
@@ -10,7 +10,11 @@ import { Database } from "bun:sqlite";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { turnsAfterTurn } from "@life/server/src/agent-service-reads/agent-service-turn-reads";
-import { DESK_STORE, LIFE_CODE_DIR, PI_DIR } from "@life/server/src/core/paths";
+import {
+  AGENT_SERVICE_STORE,
+  LIFE_CODE_DIR,
+  PI_DIR,
+} from "@life/server/src/core/paths";
 import { execOk } from "@life/server/src/core/proc";
 import { appendJsonl } from "../../apps/server/src/core/jsonl";
 import { WakePointer } from "../../apps/server/src/core/replay-wake";
@@ -23,12 +27,12 @@ const REPLAY_PORT = "46720";
 /** A pi session file's name: `<time>_<ref>.jsonl`. */
 const SESSION_FILE = /_(.+)\.jsonl$/u;
 
-/** The desk's turns after turn `after`: each with its session ref, once it has one. */
+/** The agent service's turns after turn `after`: each with its session ref, once it has one. */
 const turnsAfter = (after: number) => {
-  if (!existsSync(DESK_STORE)) {
+  if (!existsSync(AGENT_SERVICE_STORE)) {
     return [];
   }
-  const db = new Database(DESK_STORE, { readonly: true });
+  const db = new Database(AGENT_SERVICE_STORE, { readonly: true });
   try {
     return turnsAfterTurn(db, after);
   } finally {
@@ -84,7 +88,7 @@ if (import.meta.main) {
     }
   );
   if ((await child.exited) !== 0) {
-    throw new Error(`Life's desk failed on ${event.at}`);
+    throw new Error(`Life's agent service failed on ${event.at}`);
   }
   const dollars = (await spentOf(key)) - before;
   const sessions = sessionsNow();

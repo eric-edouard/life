@@ -4,7 +4,7 @@ import { DAY } from "../../core/clock";
 import { appendJsonl } from "../../core/jsonl";
 import { setSettings } from "../../core/settings";
 import { recordDelivered } from "../../memory/owner-requests/owner-request-delivery";
-import { requestDecision } from "../../memory/owner-requests/submit-owner-request";
+import { submitOwnerRequest } from "../../memory/owner-requests/submit-owner-request";
 import {
   Added,
   AnswerWithdrawn,
@@ -33,7 +33,7 @@ const OPTIONS = [
 ];
 const card = async (channel: string, title: string) => {
   const draft = { channel, text: "Can you come Friday?", to: "Kit" };
-  const { id } = await requestDecision(
+  const { id } = await submitOwnerRequest(
     "planner",
     {
       context: "A made-up reason to ask.",

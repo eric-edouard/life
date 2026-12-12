@@ -44,7 +44,7 @@ const siblingLinesOf = (
   wakes: readonly { lines: string[]; s: AssignmentRow }[]
 ) =>
   [
-    "Due meanwhile on your other assignments. Your door acts stay on this assignment; each of those gets its own turn next.",
+    "Due meanwhile on your other assignments. Your agent tool server acts stay on this assignment; each of those gets its own turn next.",
     ...wakes.flatMap(({ lines, s }) =>
       lines.map(
         (l) =>
@@ -130,8 +130,8 @@ const isSteerableTurn = (db: AgentService["db"], id: number) => {
  *   handed, so that assignment's own turn still acts on them, and kept on the turn (`steeredFacts`) so each goes once.
  * Refused, all of it waits for the next wake.
  */
-export async function steerRunningTurns(desk: AgentService) {
-  const { db } = desk;
+export async function steerRunningTurns(agentService: AgentService) {
+  const { db } = agentService;
   const running = db
     .query<Pick<TurnRow, "agent_id" | "assignment_id" | "id">, []>(
       "select id, agent_id, assignment_id from turn where begun_at is not null and ended_at is null"
@@ -149,7 +149,7 @@ export async function steerRunningTurns(desk: AgentService) {
   );
   for (const t of running) {
     // biome-ignore lint/performance/noAwaitInLoops: one turn's steer at a time, each handed in its own transaction
-    await steerTurn(desk, t, assignments, isHeld, isDirect, (e) =>
+    await steerTurn(agentService, t, assignments, isHeld, isDirect, (e) =>
       Boolean(handed.get(t.id, `${e.eventId}@${e.receivedAt}`))
     );
   }
@@ -157,16 +157,16 @@ export async function steerRunningTurns(desk: AgentService) {
 
 /** `steerRunningTurns` for one running turn `t`: what woke its agent's assignments since, in one steer. */
 async function steerTurn(
-  desk: AgentService,
+  agentService: AgentService,
   t: Pick<TurnRow, "agent_id" | "assignment_id" | "id">,
   assignments: readonly AssignmentRow[],
   isHeld: IsHeld,
   isDirect: IsDirect,
   isHandedBefore: (e: SelectedEvent) => boolean
 ) {
-  const { db } = desk;
+  const { db } = agentService;
   const a = agentOf(db, t.agent_id);
-  const runtime = a && runtimeFor(desk, a.runtime);
+  const runtime = a && runtimeFor(agentService, a.runtime);
   const active = activeTurnOf(db, t.id);
   if (
     !(a?.session && a.status === "active" && runtime && active) ||

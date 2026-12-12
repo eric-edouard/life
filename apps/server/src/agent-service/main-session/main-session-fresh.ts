@@ -1,4 +1,4 @@
-import { DESK_RUN } from "../../agent-service-reads/agent-service-read";
+import { AGENT_SERVICE_RUN } from "../../agent-service-reads/agent-service-read";
 import { isAskSqlOf } from "../../agent-service-reads/ask-files";
 import { clock, HOUR, MIN } from "../../core/clock";
 import { asDataOf } from "../../core/data-tag";
@@ -31,8 +31,8 @@ const CARRIED = 3;
 const CARRIED_CHARS = 600;
 
 /**
- * Each desk's compactions of its main session in this process: the session being compacted, the last one tried (when
- * it began, whether it compacted), and when his presence last warmed it (`keptAt`). ponytail: in memory, owned by the desk helper's process (the one that runs Ask Life's
+ * Each agent service's compactions of its main session in this process: the session being compacted, the last one tried (when
+ * it began, whether it compacted), and when his presence last warmed it (`keptAt`). ponytail: in memory, owned by the agent service helper's process (the one that runs Ask Life's
  * turns); a restart forgets them, and a big session quiet past `MAIN_QUIET_MAX` starts fresh as before. A store column
  * when that bites.
  */
@@ -57,7 +57,7 @@ function lastTurnOf(db: AgentService["db"], agent: string, session: string) {
       { context_used: number | null; ended_at: string | null; open: number },
       [string, string]
     >(
-      `select (select context_used from turn where agent_id = ?1 and session = ?2 and context_used is not null order by id desc limit 1) as context_used, (select max(ended_at) from turn where agent_id = ?1 and session = ?2 and ${DESK_RUN}) as ended_at, exists (select 1 from turn where agent_id = ?1 and ended_at is null) as open`
+      `select (select context_used from turn where agent_id = ?1 and session = ?2 and context_used is not null order by id desc limit 1) as context_used, (select max(ended_at) from turn where agent_id = ?1 and session = ?2 and ${AGENT_SERVICE_RUN}) as ended_at, exists (select 1 from turn where agent_id = ?1 and ended_at is null) as open`
     )
     .get(agent, session);
   return {
@@ -136,16 +136,16 @@ export const keptNow = (db: AgentService["db"]) => {
  * now finds it `compacting` (`freshenSession`).
  */
 export async function compactSession(
-  desk: AgentService,
+  agentService: AgentService,
   compact: () => Promise<Usage | undefined>,
   a: Parameters<typeof runCompactionTurn>[1] & { session: string }
 ) {
   const { session } = a;
-  const c = compactionsOf(desk.db);
+  const c = compactionsOf(agentService.db);
   c.compacting = session;
   const at = clock().getTime();
   try {
-    if (await runCompactionTurn(desk, a, compact)) {
+    if (await runCompactionTurn(agentService, a, compact)) {
       c.last = { at, isCompacted: true, session };
     }
   } catch (error) {

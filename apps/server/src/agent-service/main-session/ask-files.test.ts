@@ -19,7 +19,7 @@ import {
 import { clock, DAY } from "../../core/clock";
 import { digest } from "../../core/hash";
 import { appendJsonl } from "../../core/jsonl";
-import { DESK_STORE } from "../../core/paths";
+import { AGENT_SERVICE_STORE } from "../../core/paths";
 import { setSettings } from "../../core/settings";
 import { askFileRoutes } from "../../host/http/ask-files-routes";
 import { admittedPort } from "../../host/http/auth";
@@ -34,7 +34,7 @@ import { token, verify } from "../../test-data/connector/mcp-test-harness";
 import { expectWire } from "../../test-data/connector/wire-fixture";
 import { MainSessionAsk } from "../../wire/main-session-wire";
 import { openAgentServiceStore } from "../store/agent-service-writes";
-import { seeding } from "../test-support/test-desk";
+import { seeding } from "../test-support/test-agent-service";
 import { carriedOf } from "./main-session-fresh";
 import { messageOf } from "./main-session-prompt";
 import { blankDeletedThreadEntries } from "./thread-deletions";
@@ -47,7 +47,7 @@ const FILE_ID = /^file_[0-9a-f]{64}$/;
 let db: Database;
 beforeEach(() => {
   setSettings({ desk: { defaultRuntime: "claude", runtimes: { claude: {} } } });
-  rmSync(dirname(DESK_STORE), { force: true, recursive: true });
+  rmSync(dirname(AGENT_SERVICE_STORE), { force: true, recursive: true });
   db = openAgentServiceStore();
 });
 afterEach(() => {
@@ -56,7 +56,7 @@ afterEach(() => {
   rmSync(CORRECTIONS, { force: true });
   rmSync(DECISIONS, { force: true });
   setSettings({ desk: null });
-  rmSync(dirname(DESK_STORE), { force: true, recursive: true });
+  rmSync(dirname(AGENT_SERVICE_STORE), { force: true, recursive: true });
 });
 
 const his = async () => `Bearer ${await token({ agent: undefined })}`;
@@ -109,7 +109,7 @@ test("a file is downloaded only while an entry of his thread shows it; a deletio
   expect(await got.text()).toBe("made-up pdf");
   expect(got.headers.get("content-type")).toBe("application/pdf");
   expect(got.headers.get("content-disposition")).toStartWith("attachment");
-  // His deletion: the desk blanks the entry and its file's name, the sweep removes the bytes at once.
+  // His deletion: the agent service blanks the entry and its file's name, the sweep removes the bytes at once.
   appendJsonl(CORRECTIONS, Correction, [
     {
       at: new Date().toISOString(),

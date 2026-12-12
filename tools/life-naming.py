@@ -110,7 +110,7 @@ def scan(pairs, paths):
 EVIDENCE = {
     "history": "4488e841340fa7db69407f6c5c27302d698bf42849ef8ea93f1ddd4816406386",
     "verification fixtures": "7b08d824f76908ba91f90b547c785bb5cda09279c652996fb1733e47da29573f",
-    "persistent identity": "9c17a924dd6ef9eb347b9d591368b889dcbd92fac8baf288353b11004349144b",
+    "persistent identity": "cdcfff520aaa0c1ad2aa28aed1499b2de9b0d7fda0f6518e8e912d13f3b00f4b",
     "unrelated literal": "a06de2bc8f7b328f5c5dc8d84f2c883b40950ce8453c2efec8a8b9be2801912f",
 }
 

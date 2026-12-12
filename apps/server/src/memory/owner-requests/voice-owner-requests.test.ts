@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { cutOf, NO_DELETIONS } from "../corrections/deletions";
 import type { GuessedQueueItem } from "../people/voice-guesses";
-import { shownClipsOf, voiceDecisionsOf } from "./voice-owner-requests";
+import { shownClipsOf, voiceConfirmationsOf } from "./voice-owner-requests";
 
 // Made-up people. His ask of 22 Nov: each guess on a voice card shows why it was guessed.
 const NAMES = new Map([
@@ -14,7 +14,7 @@ const people = {
   partyOf: (r: string) => ({ name: NAMES.get(r) ?? r, ref: r }),
   refOf: (r: string) => r,
   resolve: () => null,
-} as unknown as Parameters<typeof voiceDecisionsOf>[0];
+} as unknown as Parameters<typeof voiceConfirmationsOf>[0];
 
 test("a voice card lists each guess known today with its why, null for a guess made before whys", () => {
   const item = {
@@ -32,7 +32,7 @@ test("a voice card lists each guess known today with its why, null for a guess m
     whys: { "person:dana": "Instagram, 22:40: on my way" },
     words: 40,
   } as unknown as GuessedQueueItem;
-  const [card] = voiceDecisionsOf(people, [item]);
+  const [card] = voiceConfirmationsOf(people, [item]);
   expect(card?.check.voiceGuesses).toEqual([
     {
       person: { name: "Dana", ref: "person:dana" },

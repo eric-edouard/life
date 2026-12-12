@@ -13,7 +13,7 @@ import {
   STALE_DECISION,
 } from "../../memory/owner-requests/owner-request-version";
 import type { RequestForOwner } from "../../memory/owner-requests/requests-for-owner";
-import { requestDecision } from "../../memory/owner-requests/submit-owner-request";
+import { submitOwnerRequest } from "../../memory/owner-requests/submit-owner-request";
 import { DECISIONS } from "../../memory/owner-requests/submitted-request-events";
 import { readAll } from "../../memory/owner-requests/submitted-request-state";
 import { CORRECTIONS } from "../../memory/store/memory-paths";
@@ -32,7 +32,7 @@ afterEach(() => {
   rmSync(CORRECTIONS, { force: true });
 });
 
-const baseDecision = (
+const baseOwnerRequest = (
   over: Partial<RequestForOwner> = {}
 ): RequestForOwner => ({
   about: [],
@@ -84,7 +84,7 @@ test("answer-stale-revision: unchanged card read at two times gives one cardVers
     text: "See you at 8",
     to: "Kit",
   };
-  const first = baseDecision({
+  const first = baseOwnerRequest({
     about: ["+33600000001"],
     context: "Context at T1",
     draft,
@@ -113,7 +113,7 @@ test("answer-stale-revision: unchanged card read at two times gives one cardVers
 
   // Advance clock and mutate EVERY read-time / display-only field: cardVersion must not change.
   setSystemTime(new Date("2026-11-19T15:30:00.000Z"));
-  const second = baseDecision({
+  const second = baseOwnerRequest({
     ...first,
     context: "Reworded context at T2",
     draft: {
@@ -163,7 +163,7 @@ test("answer-stale-revision: stale or missing cardVersion refuses with STALE_DEC
   setSettings({ budget: { monthlyUsd: 50 } });
 
   // 1. fix:budget — stale version refuses without touching settings; matching version doubles budget cleanly (no throw from empty done[]).
-  const budgetBase = baseDecision({
+  const budgetBase = baseOwnerRequest({
     group: "fix",
     kind: "fix",
     options: [
@@ -220,7 +220,7 @@ test("answer-stale-revision: stale or missing cardVersion refuses with STALE_DEC
   expect(readMonthlyUsd()).toBe(100);
 
   // 2. guessed person — stale version writes zero corrections; Later passes without cardVersion.
-  const guessBase = baseDecision({ about: ["+33600000001"] });
+  const guessBase = baseOwnerRequest({ about: ["+33600000001"] });
   const guessCard: RequestForOwner = {
     ...guessBase,
     cardVersion: cardVersionOf(guessBase),
@@ -242,7 +242,7 @@ test("answer-stale-revision: stale or missing cardVersion refuses with STALE_DEC
   expect(deferred.done).toHaveLength(1);
 
   // 3. your move `not-now` passes without cardVersion; `done` refuses without matching cardVersion.
-  const moveBase = baseDecision({
+  const moveBase = baseOwnerRequest({
     group: "your move",
     kind: "your move",
     options: [
@@ -281,7 +281,7 @@ test("answer-stale-revision: stale or missing cardVersion refuses with STALE_DEC
   expect(notNow.done).toHaveLength(1);
 
   // 4. new matter — stale version does not start an agent.
-  const newMatterBase = baseDecision({
+  const newMatterBase = baseOwnerRequest({
     goal: "Book the plumber",
     group: "new matter",
     kind: "new matter",
@@ -310,7 +310,7 @@ test("answer-stale-revision: stale or missing cardVersion refuses with STALE_DEC
   expect(started).toBe(false);
 
   // 5. editDraftWithVersion — stale or missing cardVersion withdraws nothing and creates no copy.
-  const asked = await requestDecision(
+  const asked = await submitOwnerRequest(
     "owner",
     {
       ask: "Send?",

@@ -15,7 +15,7 @@ import {
 
 /**
  * His words `words` asking card `id`'s asker to change its draft: one `revision-asked` line; its asker hears
- * `decision.revision_asked` (a paired agent's poll, the desk's wake). Refused on a card not open, with no draft,
+ * `decision.revision_asked` (a paired agent's poll, the agent service's wake). Refused on a card not open, with no draft,
  * or asked by no agent (his own app's, Life's).
  */
 export function askRevision(id: string, words: string, now = clock()) {

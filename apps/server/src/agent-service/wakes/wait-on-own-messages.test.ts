@@ -9,7 +9,7 @@ import { appendJsonl } from "../../core/jsonl";
 import { AGENT_SERVICE_ID } from "../../core/life-names";
 import type { ListenedSource } from "../../events/events";
 import { answerSubmittedRequest } from "../../memory/owner-requests/answer-submitted-request";
-import { requestDecision } from "../../memory/owner-requests/submit-owner-request";
+import { submitOwnerRequest } from "../../memory/owner-requests/submit-owner-request";
 import {
   DECISIONS,
   DECISIONS_VERSION,
@@ -26,7 +26,7 @@ import {
   on,
   seeding,
   setup,
-} from "../test-support/test-desk";
+} from "../test-support/test-agent-service";
 import { pollMessages, readPeopleOnce } from "./agent-service-polls";
 
 afterEach(() => {
@@ -53,22 +53,22 @@ const sourceOf = (
   }) as ListenedSource;
 
 test("a wait omitting `from_me` wakes on the owner's own message; `from_me: false` does not", async () => {
-  const { desk, waiting } = setup();
+  const { agentService, waiting } = setup();
   const list: SourceEvent[] = [];
-  desk.sources = [sourceOf("whatsapp", "chat", list)];
+  agentService.sources = [sourceOf("whatsapp", "chat", list)];
   const both = await waiting();
   const incomingOnly = await waiting();
-  await setWait(desk, on(desk, both), {
+  await setWait(agentService, on(agentService, both), {
     events: [{ chat: "Test Ana" }],
     reason: "follow Ana chat",
     until: ahead(HOUR),
   });
-  await setWait(desk, on(desk, incomingOnly), {
+  await setWait(agentService, on(agentService, incomingOnly), {
     events: [{ chat: "Test Ana", from_me: false }],
     reason: "only Ana's reply",
     until: ahead(HOUR),
   });
-  await pollMessages(desk, readPeopleOnce());
+  await pollMessages(agentService, readPeopleOnce());
   advance(MIN);
   list.push({
     at: clock().toISOString(),
@@ -79,40 +79,44 @@ test("a wait omitting `from_me` wakes on the owner's own message; `from_me: fals
     source: "whatsapp",
     text: "Sent the contract",
   });
-  await pollMessages(desk, readPeopleOnce());
+  await pollMessages(agentService, readPeopleOnce());
   expect(
-    queuedEvents(desk.db, asgOf(desk, both)).map((e) => e.event_id)
+    queuedEvents(agentService.db, asgOf(agentService, both)).map(
+      (e) => e.event_id
+    )
   ).toEqual(["whatsapp:own-1"]);
-  expect(queuedEvents(desk.db, asgOf(desk, incomingOnly))).toEqual([]);
+  expect(
+    queuedEvents(agentService.db, asgOf(agentService, incomingOnly))
+  ).toEqual([]);
 });
 
 test("a draft sent by Life never double-wakes the assignment that owns its card (direct id or Gmail sendId), while another agent still wakes", async () => {
-  const { desk, waiting } = setup();
+  const { agentService, waiting } = setup();
   const whatsappList: SourceEvent[] = [];
   const gmailList: SourceEvent[] = [];
-  desk.sources = [
+  agentService.sources = [
     sourceOf("whatsapp", "chat", whatsappList),
     sourceOf("gmail", "mail", gmailList),
   ];
 
   const sender = await waiting();
   const watcher = await waiting();
-  const senderAsg = asgOf(desk, sender);
-  const watcherAsg = asgOf(desk, watcher);
+  const senderAsg = asgOf(agentService, sender);
+  const watcherAsg = asgOf(agentService, watcher);
 
   for (const agent of [sender, watcher]) {
     // biome-ignore lint/performance/noAwaitInLoops: two agents set waits sequentially
-    await setWait(desk, on(desk, agent), {
+    await setWait(agentService, on(agentService, agent), {
       events: [{ chat: "Test Ana" }, { person: "Test Ana" }],
       reason: "watch Ana",
       until: ahead(HOUR),
     });
   }
-  await pollMessages(desk, readPeopleOnce());
+  await pollMessages(agentService, readPeopleOnce());
 
   // Sender asks two cards; owner approves both and Life records their send lines (a WhatsApp id, a Gmail sendId).
   const askAndAnswer = async (title: string) => {
-    const asked = await requestDecision(AGENT_SERVICE_ID, {
+    const asked = await submitOwnerRequest(AGENT_SERVICE_ID, {
       agent: sender,
       context: "Test context for Ana.",
       deadline: ahead(DAY),
@@ -123,7 +127,7 @@ test("a draft sent by Life never double-wakes the assignment that owns its card 
       question: `${title}?`,
       title,
     });
-    seeding(desk.db).run(
+    seeding(agentService.db).run(
       "insert into decision_owner (decision_id, assignment_id) values (?, ?)",
       [asked.id, senderAsg]
     );
@@ -189,12 +193,14 @@ test("a draft sent by Life never double-wakes the assignment that owns its card 
     source: "gmail",
     text: "Attached",
   });
-  await pollMessages(desk, readPeopleOnce());
+  await pollMessages(agentService, readPeopleOnce());
 
   // Sender already got decision.answered for this card, so neither sent draft wakes it again.
-  expect(queuedEvents(desk.db, senderAsg)).toEqual([]);
+  expect(queuedEvents(agentService.db, senderAsg)).toEqual([]);
   // A different agent watching Ana still wakes on all sent parts.
-  expect(queuedEvents(desk.db, watcherAsg).map((e) => e.event_id)).toEqual([
+  expect(
+    queuedEvents(agentService.db, watcherAsg).map((e) => e.event_id)
+  ).toEqual([
     "whatsapp:card-send-1",
     "whatsapp:card-send-1-text",
     "gmail:thread-42/<rfc-42@example.test>",

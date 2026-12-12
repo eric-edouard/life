@@ -11,13 +11,17 @@ import {
 import { setSettings } from "../../core/settings";
 import { designCatalogAt } from "../../host/design/design-catalog-store";
 import { readMainBrief } from "../assignments/agent-packet";
-import { askedOf, callDoorOf, setup } from "../test-support/test-desk";
+import {
+  askedOf,
+  callAgentToolOf,
+  setup,
+} from "../test-support/test-agent-service";
 
 const COMMAND = /\(not shell syntax\): (.+?)\. On Test's words/;
 
 test("Ask Life reads the catalog with the helper and changes it only on his words", async () => {
   const t = setup();
-  t.desk.runtimes = { pi: t.fake.runtime };
+  t.agentService.runtimes = { pi: t.fake.runtime };
   setSettings({ desk: { runtimes: {} } });
   const store = designCatalogAt();
   const before = store.read();
@@ -40,10 +44,10 @@ test("Ask Life reads the catalog with the helper and changes it only on his word
       expect(
         JSON.parse(result.stdout.toString())["answer.body.size"].value
       ).toBe(before.basics["answer.body.size"]);
-      const id = agentInRole(t.desk.db, "main")?.id ?? "";
+      const id = agentInRole(t.agentService.db, "main")?.id ?? "";
       const set = { kind: "set", name: "answer.body.size", value: "25" };
       const call = (change: unknown, said: string) =>
-        callDoorOf(t, id, "change_design", { change, said });
+        callAgentToolOf(t, id, "change_design", { change, said });
       expect(await call(set, "Not the owner's words.")).toContain(
         "must be his own words"
       );

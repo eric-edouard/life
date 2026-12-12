@@ -14,8 +14,8 @@ import {
   eventTypes,
   MAX_POLL_WAIT_MS,
   MESSAGE_RECEIVED,
-  pollDecisions,
   pollMessagesReceived,
+  pollOwnerRequests,
 } from "../../events/events";
 import type { Reader } from "../../memory/corrections/visibility";
 import { hiddenFor } from "../../memory/corrections/visibility";
@@ -33,7 +33,7 @@ export const listEvents = () => {
   return { ...list, events: [...list.events, ...channelEventTypes()] };
 };
 
-/** `events/poll`: the caller's decisions settled since `cursor` (`pollDecisions`), calls, payments and arrivals (`pollChannelEvents`, without what is hidden from `reader`), else its messages (`pollMessagesReceived`). `agent` is the grant's claim, which decides what is its own; `reader` who the events are handed to. */
+/** `events/poll`: the caller's decisions settled since `cursor` (`pollOwnerRequests`), calls, payments and arrivals (`pollChannelEvents`, without what is hidden from `reader`), else its messages (`pollMessagesReceived`). `agent` is the grant's claim, which decides what is its own; `reader` who the events are handed to. */
 const readEvents = async (
   p: z.infer<typeof PollParams>,
   agent: string | undefined,
@@ -46,7 +46,7 @@ const readEvents = async (
     return await pollChannelEvents(p, () => hiddenFor(reader));
   }
   return DECISION_EVENTS.includes(p.name)
-    ? pollDecisions(p.name, p.cursor, agent)
+    ? pollOwnerRequests(p.name, p.cursor, agent)
     : await pollMessagesReceived(p);
 };
 
@@ -221,8 +221,8 @@ async function readHeldPoll(
 
 /**
  * `bun life events wait`: `events/poll` held as the owner, hold after hold, until there is news, for an agent outside the
- * desk (his T3 thread's watcher script) to be woken by it. A read only, with the caller's own cursor: no desk state, no
- * claim, so a desk agent waiting on the same events is woken as before. `wait` is each hold's length.
+ * agent service (his T3 thread's watcher script) to be woken by it. A read only, with the caller's own cursor: no agent service state, no
+ * claim, so a registered agent waiting on the same events is woken as before. `wait` is each hold's length.
  */
 export async function waitForEvents(
   p: Omit<z.infer<typeof PollParams>, "wait">,

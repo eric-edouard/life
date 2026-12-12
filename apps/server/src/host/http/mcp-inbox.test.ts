@@ -21,7 +21,7 @@ test("read_pending_owner_requests: every open ask; counts by group, those that b
     ref,
   });
   const now = clock().toISOString();
-  const spy = spyOn(checks, "decisionsAndKeyNow").mockResolvedValue({
+  const spy = spyOn(checks, "ownerRequestsAndKeyNow").mockResolvedValue({
     checks: [
       check("a", "agent question", now),
       check("b", "guessed person"),
@@ -88,7 +88,7 @@ test("read_pending_owner_requests with a pushId: that one card or none, the whol
   });
   const second = card("b", "guessed person");
   const list = [card("a", "agent question"), second];
-  const spy = spyOn(checks, "decisionsAndKeyNow").mockResolvedValue({
+  const spy = spyOn(checks, "ownerRequestsAndKeyNow").mockResolvedValue({
     checks: list,
     key: "two cards",
   } as never);
@@ -135,7 +135,7 @@ test("read_pending_owner_requests's version is its list's: a card changed under 
     ref: "a",
     text,
   });
-  const spy = spyOn(checks, "decisionsAndKeyNow").mockResolvedValue({
+  const spy = spyOn(checks, "ownerRequestsAndKeyNow").mockResolvedValue({
     checks: [card("before")],
     key: "one stamp",
   } as never);

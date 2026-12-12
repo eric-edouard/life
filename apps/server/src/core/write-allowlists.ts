@@ -1,8 +1,8 @@
 // The two lists of what writes as him, mirrored by the send guard (`agent-service/runtimes/send-guard.ts`), which is bundled alone: no imports.
 
 /**
- * The commands that write as him, by the verbs that do (`true`: the command itself): refused under the desk
- * (`LIFE_DESK_AGENT`, set on every desk agent's tools), as their twin in the send guard (`agent-service/runtimes/send-guard.ts`)
+ * The commands that write as him, by the verbs that do (`true`: the command itself): refused under the agent service
+ * (`LIFE_DESK_AGENT`, set on every registered agent's tools), as their twin in the send guard (`agent-service/runtimes/send-guard.ts`)
  * refuses them in an agent's shell (`send-guard.test.ts` checks each). Life's own agents never write as him.
  */
 export const OWNER_WRITES: Record<string, true | readonly string[]> = {
@@ -20,7 +20,7 @@ export const OWNER_WRITES: Record<string, true | readonly string[]> = {
   "imessage-automation": ["off", "check"],
   init: true,
   instructions: ["add", "replace", "end", "delete"],
-  // Pairing, including listing grants, belongs to the owner; desk agents use their existing door.
+  // Pairing, including listing grants, belongs to the owner; registered agents use their existing door.
   pair: true,
   "send-guard": ["repos"],
   settings: ["set", "reset", "mac-step"],
@@ -33,7 +33,7 @@ export const OWNER_WRITES: Record<string, true | readonly string[]> = {
 /**
  * His connector's tools that write (each definition in `host/http/tools/` whose `access` is not `read`, on or off; a
  * test in `host/http/tools/connector-tools.test.ts` checks this mirror exactly): the send guard refuses them to an agent on any server but
- * its desk door, so an agent never writes as him. A mirror, not an import: the guard is bundled alone (`send-guard-hook.ts`).
+ * its agent service door, so an agent never writes as him. A mirror, not an import: the guard is bundled alone (`send-guard-hook.ts`).
  */
 export const CONNECTOR_WRITES = [
   "act_in_chat",

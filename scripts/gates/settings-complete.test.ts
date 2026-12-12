@@ -42,7 +42,7 @@ const NOT_VOICE_SETTINGS: Record<string, string> = {
 const NOT_SETTING_ENV: Record<string, string> = {
   LIFE_BRIDGES_DIR: "a path override for a checkout or a test",
   LIFE_CODE_DIR: "where Life's own code is: the app sets it",
-  LIFE_DESK_AGENT: "marks a desk agent's process (the CLI's refusal)",
+  LIFE_DESK_AGENT: "marks a registered agent's process (the CLI's refusal)",
   LIFE_DRIVER_PID: "the supervising process, internal",
   LIFE_EVENTKIT: "a process override for the EventKit tool",
   LIFE_LLAMA_SERVER: "a developer's local model server",

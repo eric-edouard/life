@@ -500,7 +500,7 @@ export const agentForMatterOf = (
     })?.id;
 };
 
-/** Rank indexed hand-out candidates and compute the shared gates; assignment holds remain the desk's. A caller may supply an already-read book. */
+/** Rank indexed hand-out candidates and compute the shared gates; assignment holds remain the agent service's. A caller may supply an already-read book. */
 export async function readMattersForAutomaticAssignment(
   read: (
     people: People,
@@ -595,7 +595,7 @@ export async function oneMatter<A, S = undefined>(
     /** The book when the caller read it already. */
     book?: readonly MatterView[];
     prefer?: string;
-    // What the matter spent (host's desk reads; memory reads no desk).
+    // What the matter spent (host's agent service reads; memory reads no agent service).
     spendingOf?: (id: string) => S;
   } = {}
 ) {
@@ -646,7 +646,7 @@ function stepsWithUndoOf(v: MatterView, people: People) {
   }));
 }
 
-/** Unanswered Start offers inside `NEW_MATTER_DAYS`, with actionable steps and all hand-out gates passed. None when Desk is unavailable; own matters use hand-out instead. */
+/** Unanswered Start offers inside `NEW_MATTER_DAYS`, with actionable steps and all hand-out gates passed. None when Agent service is unavailable; own matters use hand-out instead. */
 /** Watches not yet due, including the existing look before his next owed step asks. */
 export const waitingIdsOf = (stored: readonly GateMatter[], now: Date) =>
   new Set(

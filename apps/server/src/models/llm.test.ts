@@ -528,10 +528,10 @@ const SDK_TYPES =
 const isUsingClaudeSdk = (text: string) =>
   text.replaceAll(SDK_TYPES, "").includes("@anthropic-ai/claude-agent-sdk");
 
-// Life's own model calls are its providers' (`models/providers/`); the desk's runtimes start his registered agents' sessions (.claude/rules/desk.md);
+// Life's own model calls are its providers' (`models/providers/`); the agent service's runtimes start his registered agents' sessions (.claude/rules/agent-service.md);
 // voice.ts starts voice's Mac helper (its summaries on the pinned Codex) and that Codex's own sign-in;
 // host/messaging/sign-in.ts installs Claude Code and runs its own sign-in, never a model call.
-test("only Life's providers, the desk's runtimes and voice start the model CLIs", async () => {
+test("only Life's providers, the agent service's runtimes and voice start the model CLIs", async () => {
   const code = repoFiles(
     LIFE_CODE_DIR,
     ["apps/server/src", "scripts"],

@@ -1,4 +1,4 @@
-// The desk's store (`LIFE_STATE_DIR/desk/desk.sqlite`, WAL): the one state of the desk. Every rule reads its rows and
+// The agent service's store (`LIFE_STATE_DIR/desk/desk.sqlite`, WAL): the one state of the agent service. Every rule reads its rows and
 // `clock()` (`wake-rule.ts`); nothing about an agent is kept in memory between ticks. Readers are bounded: active
 // agents, or one agent's rows. The Life thread's entries are here too (`thread_entry`: one per ask of his to the main
 // session, its words and answer blankable in place, the row, its time and `deleted_at` kept), with the work each handed
@@ -8,7 +8,7 @@
 // from any version that differs from a fresh one.
 
 /** The store's whole shape: `openAgentServiceStore` makes a fresh store from it (stamped `STORE_VERSION`), and the shape check (`agent-service-shape.ts`) derives each table's columns from it. */
-export const SCHEMA = `
+export const SCHEMA_BEFORE_TURN_INDEX = `
 -- An agent's role is code's one list (\`AgentRole\`), never a check here, so a new role needs no store step.
 create table if not exists agent (
   id text primary key,
@@ -94,7 +94,8 @@ create table if not exists turn (
   move text,
   cost_usd real,
   search_usd real,
-  stopped_spending integer
+  stopped_spending integer,
+  matter_id text
 );
 create index if not exists turn_by_agent on turn (agent_id, id);
 create index if not exists turn_by_assignment on turn (assignment_id, id);
@@ -284,3 +285,10 @@ create index if not exists decision_owner_by_assignment on decision_owner (assig
 create index if not exists life_work_follow_untold on life_work_follow (id) where told_at is null;
 create index if not exists assignment_by_opened on assignment (opened_by, opened_at);
 create index if not exists assignment_by_closed_matter on assignment (closed_at, matter_id);`;
+
+export const TURN_MATTER_INDEX =
+  "create index if not exists turn_by_matter on turn (matter_id);";
+export const SCHEMA: string = SCHEMA_BEFORE_TURN_INDEX + TURN_MATTER_INDEX;
+
+/** Only a budget anchor for pre-upgrade costs. Never evidence of a turn's matter. */
+export const SPENDING_MATTER_AT_UPGRADE_PREFIX = "spending-matter-at-upgrade:";

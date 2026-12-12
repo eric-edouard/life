@@ -157,7 +157,7 @@ export function turnsBetween(
 /**
  * Whether turn `t` overlaps the span from `?1` to `?2` (ISO, `?2` exclusive): begun before its end, and begun inside it
  * or still going at its start. `?3` is the earliest start read (`overlapArgs`), so the start index bounds the scan. The
- * one test of a call's turns: the desk's (`recordingsOf`) and `fetch`'s (`turnsOverlapping`).
+ * one test of a call's turns: the agent service's (`recordingsOf`) and `fetch`'s (`turnsOverlapping`).
  */
 export const OVERLAPS =
   "t.start_at >= ?3 and t.start_at < ?2 and (t.start_at >= ?1 or coalesce(t.end_at, t.start_at) >= ?1)";

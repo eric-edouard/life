@@ -34,14 +34,14 @@ import {
   nextMatterAssignmentsOf,
 } from "./automatic-matter-assignment";
 
-// The hand-out's step of the desk's tick (`automatic-matter-assignment.ts` decides): a look at most every `LOOK_EVERY`, opening as many
+// The hand-out's step of the agent service's tick (`automatic-matter-assignment.ts` decides): a look at most every `LOOK_EVERY`, opening as many
 // assignments as `MAX_CONCURRENT_AUTOMATIC_ASSIGNMENTS` leaves room for, each gate cheaper than the next, so a look with no room reads no
 // matter book. It starts no agent: it gives each matter to the worker that takes it (`agentForMatterOf`).
 
 const CURSOR = "hand_out";
 const LOOK_EVERY = 10 * MIN;
 
-/** What the pick reads: his ranking of running matters and the facts of the gates (`automaticAssignmentBlockOf`) but the hold and the agent that takes it, which are the desk's. */
+/** What the pick reads: his ranking of running matters and the facts of the gates (`automaticAssignmentBlockOf`) but the hold and the agent that takes it, which are the agent service's. */
 interface HandOutBook {
   facts: Omit<AutomaticAssignmentFacts, "agentFor" | "isHeld">;
   matters: readonly AutomaticAssignmentCandidate[];
@@ -61,15 +61,15 @@ const intentionAssignmentsOf = (db: AgentService["db"]) =>
  * own; one whose intention ended (replaced, past `until`) is closed. Not paced: they are his words, not Life's pick.
  * Never opened again once closed: an assignment is never retried.
  */
-export async function openIntentions(desk: AgentService) {
-  const { db } = desk;
+export async function openIntentions(agentService: AgentService) {
+  const { db } = agentService;
   const live = intentionsNow();
   const held = intentionAssignmentsOf(db);
   const liveIds = new Set(live.map((i) => i.id));
   for (const s of held) {
     if (s.closed_at === null && !liveIds.has(s.step)) {
       // biome-ignore lint/performance/noAwaitInLoops: one close at a time
-      await closeAssignment(desk, s.id, "its intention ended");
+      await closeAssignment(agentService, s.id, "its intention ended");
     }
   }
   const asked = new Set(held.map((s) => s.step));
@@ -83,7 +83,7 @@ export async function openIntentions(desk: AgentService) {
     const project = i.scope.startsWith("project:") ? i.scope.slice(8) : null;
     const agent = agentFor({ projects: project ? [project] : [] });
     if (agent) {
-      const assignment = openAssignment(desk, agent, {
+      const assignment = openAssignment(agentService, agent, {
         intention: i.id,
         openedBy: "owner",
         said: i.said,
@@ -93,12 +93,12 @@ export async function openIntentions(desk: AgentService) {
   }
 }
 
-/** Gives the top matters that qualify to the agents that take them, while fewer than `MAX_CONCURRENT_AUTOMATIC_ASSIGNMENTS` of its own are at work (`isAutomaticAssignmentWorking`) and the month's amount is not passed: assignments the desk opened. Returns their ids. */
+/** Gives the top matters that qualify to the agents that take them, while fewer than `MAX_CONCURRENT_AUTOMATIC_ASSIGNMENTS` of its own are at work (`isAutomaticAssignmentWorking`) and the month's amount is not passed: assignments the agent service opened. Returns their ids. */
 export async function assignNextMatters(
-  desk: AgentService,
+  agentService: AgentService,
   read: () => Promise<HandOutBook> = readMattersForAutomaticAssignment
 ) {
-  const { db } = desk;
+  const { db } = agentService;
   // Past the month's amount, Life starts no new work by itself (`monthBudgetOf`).
   if (monthBudgetOf()?.isPassed) {
     return [];
@@ -133,7 +133,7 @@ export async function assignNextMatters(
     if (!agent || leasedAssignmentOf(db, matter.id, matterNow)) {
       return [];
     }
-    const assignment = openAssignment(desk, agent, {
+    const assignment = openAssignment(agentService, agent, {
       matter: matter.id,
       openedBy: "desk",
     });
@@ -143,18 +143,20 @@ export async function assignNextMatters(
 }
 
 /**
- * Closes each assignment the desk opened that neither asked a card nor waits `FIRST_REQUEST_OR_WAIT_DEADLINE_MS` after its first turn's
+ * Closes each assignment the agent service opened that neither asked a card nor waits `FIRST_REQUEST_OR_WAIT_DEADLINE_MS` after its first turn's
  * beginning (`isFirstRequestOrWaitOverdue`), by `closeAssignment`: its matter stays held until it has a newer step (`isHeldOf`), so no try of
  * its own is counted.
  */
-export async function closeOverdueAutomaticAssignments(desk: AgentService) {
+export async function closeOverdueAutomaticAssignments(
+  agentService: AgentService
+) {
   const now = clock().getTime();
-  const handed = readOpenAutomaticAssignmentsForActiveAgents(desk.db);
-  const asked = askedAssignmentsOf(desk.db, handed);
+  const handed = readOpenAutomaticAssignmentsForActiveAgents(agentService.db);
+  const asked = askedAssignmentsOf(agentService.db, handed);
   for (const s of handed) {
     if (isFirstRequestOrWaitOverdue(s, asked.has(s.id), now)) {
       // biome-ignore lint/performance/noAwaitInLoops: one card withdrawn at a time
-      await closeAssignment(desk, s.id, NO_REQUEST_OR_WAIT_OUTCOME);
+      await closeAssignment(agentService, s.id, NO_REQUEST_OR_WAIT_OUTCOME);
     }
   }
 }

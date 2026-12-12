@@ -1,6 +1,6 @@
 import { TEST } from "../core/paths";
 
-// Outside `bun test` every fixture's paths (bridges, settings, memory, the desk store) are his live ones: importing one
+// Outside `bun test` every fixture's paths (bridges, settings, memory, the agent service store) are his live ones: importing one
 // from a script or `bun -e` would overwrite them. Imported first by each fixture and fake (scripts/gates/imports.test.ts
 // checks it), this refuses the load instead.
 if (!TEST) {

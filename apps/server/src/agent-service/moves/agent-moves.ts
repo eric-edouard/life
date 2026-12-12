@@ -80,14 +80,14 @@ export interface ReassignmentOrRuntimeSwitchFacts {
   matter?: string;
 }
 
-/** Why his move is refused, from the desk's facts (its sentence, `MOVE_REASONS`); null when it may go. */
+/** Why his move is refused, from the agent service's facts (its sentence, `MOVE_REASONS`); null when it may go. */
 function refusalOf(
-  desk: AgentService,
+  agentService: AgentService,
   m: Pick<MoveRow, "assignment_id" | "to_agent" | "to_runtime">,
   from: AgentRow,
   facts: ReassignmentOrRuntimeSwitchFacts
 ) {
-  const { db } = desk;
+  const { db } = agentService;
   const busy = unfinishedMoves(db).some(
     (x) =>
       !isWaitingSwitch(db, x, from.id) &&
@@ -101,7 +101,7 @@ function refusalOf(
   }
   return m.to_agent
     ? toAgentRefusalOf(agentOf(db, m.to_agent), from)
-    : toRuntimeRefusalOf(desk, m, from, facts);
+    : toRuntimeRefusalOf(agentService, m, from, facts);
 }
 
 /** Why a matter can't move to the agent he named (`to`): stopped, gone, one that takes no other subject (`hasFixedSubject`), or the one holding it. */
@@ -118,16 +118,16 @@ function toAgentRefusalOf(to: AgentRow | null, from: AgentRow) {
   return to.id === from.id ? MOVE_REASONS.withAgent(shortNameOf(to)) : null;
 }
 
-/** Why a matter or an agent can't move to runtime `m.to_runtime`: not the desk's, already on it, blocked; a switch of an agent not active; a new agent past the desk's cap. */
+/** Why a matter or an agent can't move to runtime `m.to_runtime`: not the agent service's, already on it, blocked; a switch of an agent not active; a new agent past the agent service's cap. */
 function toRuntimeRefusalOf(
-  desk: AgentService,
+  agentService: AgentService,
   m: Pick<MoveRow, "assignment_id" | "to_runtime">,
   from: AgentRow,
   facts: ReassignmentOrRuntimeSwitchFacts
 ) {
   const runtime = m.to_runtime ?? "";
-  if (!runtimeFor(desk, runtime)) {
-    return `name a runtime: ${Object.keys(desk.runtimes).join(", ")}`;
+  if (!runtimeFor(agentService, runtime)) {
+    return `name a runtime: ${Object.keys(agentService.runtimes).join(", ")}`;
   }
   if (runtime === from.runtime) {
     return MOVE_REASONS.already(runtime);
@@ -141,7 +141,7 @@ function toRuntimeRefusalOf(
       : MOVE_REASONS.agentEnded(shortNameOf(from));
   }
   // A matter move to a runtime makes an agent; a switch takes no place.
-  return m.assignment_id && isFull(desk.db) ? MOVE_REASONS.full : null;
+  return m.assignment_id && isFull(agentService.db) ? MOVE_REASONS.full : null;
 }
 
 /** What his `hand_over` moves: a matter's assignment (`steps` with a `runtime` or an `agent`), none for a switch (`agent` with a `runtime`), or why not. */
@@ -170,12 +170,12 @@ function movedAssignmentOf(
  * agent); a refusal is the ask's `agent_change` error, as every ask's. The agent it moves from, or why not.
  */
 export function recordReassignmentOrRuntimeSwitch(
-  desk: AgentService,
+  agentService: AgentService,
   ask: string,
   c: AgentChange,
   facts: ReassignmentOrRuntimeSwitchFacts
 ): { error: string } | { id: string } {
-  const { db } = desk;
+  const { db } = agentService;
   const found = movedAssignmentOf(db, c, facts);
   if ("error" in found) {
     return found;
@@ -198,7 +198,7 @@ export function recordReassignmentOrRuntimeSwitch(
     toAgent: m.to_agent,
     toRuntime: m.to_runtime,
   });
-  const refused = refusalOf(desk, m, from, facts);
+  const refused = refusalOf(agentService, m, from, facts);
   if (refused) {
     return { error: refused };
   }
@@ -218,12 +218,12 @@ function fail(db: AgentService["db"], m: MoveRow, failure: MoveFailure) {
 
 /** A matter move's commit: the agent he named, or a new one on its runtime in the old agent's folder, named after the matter (`name`); the matter's assignment moved to it and due now. */
 function commitMatterMove(
-  desk: AgentService,
+  agentService: AgentService,
   m: MoveRow,
   from: AgentRow,
   name: string
 ) {
-  const { db } = desk;
+  const { db } = agentService;
   if (m.to_agent && agentOf(db, m.to_agent)?.status !== "active") {
     return fail(db, m, "target_ended");
   }
@@ -251,12 +251,12 @@ function commitMatterMove(
 
 /** A runtime switch's commit (true once committed): what a rollback restores kept, its runtime set, its model and effort cleared, its session reused from a verified idle prior session (`reusable`) or cleared for a fresh packet, its current assignment due now. */
 function commitSwitch(
-  desk: AgentService,
+  agentService: AgentService,
   m: MoveRow,
   a: AgentRow,
   reusable: ParkedSession | null
 ) {
-  const { db } = desk;
+  const { db } = agentService;
   const toRuntime = m.to_runtime ?? a.runtime;
   if (runtimeBlocksOf(db)[m.to_runtime ?? ""]) {
     fail(db, m, "target_blocked");
@@ -293,8 +293,8 @@ async function matterNameOf(db: AgentService["db"], assignment: string) {
  * `RUNNING_WITHIN` passed, the turn still running on it is fenced, then the commit. A matter that closed meanwhile fails
  * the move; nothing moved.
  */
-async function advanceCommit(desk: AgentService, m: MoveRow) {
-  const { db } = desk;
+async function advanceCommit(agentService: AgentService, m: MoveRow) {
+  const { db } = agentService;
   if (m.assignment_id && assignmentOf(db, m.assignment_id)?.closed_at) {
     return fail(db, m, "matter_closed");
   }
@@ -310,35 +310,35 @@ async function advanceCommit(desk: AgentService, m: MoveRow) {
     return;
   }
   await fenceOpenTurn(
-    desk,
+    agentService,
     a.id,
     (id) => !m.assignment_id || id === m.assignment_id,
     "the move went on without it"
   );
   if (m.assignment_id) {
     return commitMatterMove(
-      desk,
+      agentService,
       m,
       a,
       await matterNameOf(db, m.assignment_id)
     );
   }
-  // A switch keeps its agent's id and door: its old session must be seen stopped first.
-  if (await isSessionDone(desk, a)) {
+  // A switch keeps its agent's id and agent tool server: its old session must be seen stopped first.
+  if (await isSessionDone(agentService, a)) {
     const toRuntime = m.to_runtime ?? a.runtime;
     const prior = runtimeBlocksOf(db)[m.to_runtime ?? ""]
       ? null
       : parkedSessionOf(db, a.id, toRuntime);
     const reusable =
       prior &&
-      (await runtimeFor(desk, toRuntime)
+      (await runtimeFor(agentService, toRuntime)
         ?.state(prior.ref)
         .catch(() => null)) === "idle"
         ? prior
         : null;
-    if (commitSwitch(desk, m, a, reusable) && a.session) {
+    if (commitSwitch(agentService, m, a, reusable) && a.session) {
       // The old runtime's kept process for that session would idle on for its keep-warm time: closed now.
-      await runtimeFor(desk, a.runtime)
+      await runtimeFor(agentService, a.runtime)
         ?.stop(a.session)
         .catch((e) =>
           log("desk.move", {
@@ -353,8 +353,12 @@ async function advanceCommit(desk: AgentService, m: MoveRow) {
 }
 
 /** Moves `m` back, in one transaction: the matter to its old holder (an agent made for the move ended), or the agent's old runtime, model, effort and session; due now for the old holder. */
-function rollback(desk: AgentService, m: MoveRow, failure: MoveFailure) {
-  const { db } = desk;
+function rollback(
+  agentService: AgentService,
+  m: MoveRow,
+  failure: MoveFailure
+) {
+  const { db } = agentService;
   const decisions = agentQuestionsNow();
   db.transaction(() => {
     if (m.assignment_id) {
@@ -375,9 +379,9 @@ function rollback(desk: AgentService, m: MoveRow, failure: MoveFailure) {
  * its runtime can't resume it): ended `resume failed` once seen stopped, the agent's next turn on the move starts a fresh
  * session on the runtime's default; only a fresh one failing rolls the switch back.
  */
-async function startFresh(desk: AgentService, m: MoveRow, a: AgentRow) {
-  const { db } = desk;
-  if (!(await isSessionDone(desk, a))) {
+async function startFresh(agentService: AgentService, m: MoveRow, a: AgentRow) {
+  const { db } = agentService;
+  if (!(await isSessionDone(agentService, a))) {
     return;
   }
   db.transaction(() => {
@@ -410,10 +414,10 @@ const isReopenedBy = (
 
 /**
  * The starting phase of committed move `m`: its first turn ended without beginning, its holder stopped, or none began
- * within `STARTING_WITHIN` of when the desk could run it (`startableSinceOf`) rolls it back (the turn fenced first). One that began is done (`unfinishedMoves` leaves it).
+ * within `STARTING_WITHIN` of when the agent service could run it (`startableSinceOf`) rolls it back (the turn fenced first). One that began is done (`unfinishedMoves` leaves it).
  */
-async function advanceStarting(desk: AgentService, m: MoveRow) {
-  const { db } = desk;
+async function advanceStarting(agentService: AgentService, m: MoveRow) {
+  const { db } = agentService;
   const holder = m.to_agent ?? m.agent_id;
   const latest = moveLatestTurnOf(db, m);
   const switched = m.assignment_id ? null : agentOf(db, holder);
@@ -422,7 +426,7 @@ async function advanceStarting(desk: AgentService, m: MoveRow) {
     switched?.status === "active" &&
     isReopenedBy(db, m, switched, latest.session)
   ) {
-    return await startFresh(desk, m, switched);
+    return await startFresh(agentService, m, switched);
   }
   const since = startableSinceOf(db, holder, m);
   const isLate = since !== null && clock().getTime() - since > STARTING_WITHIN;
@@ -438,23 +442,23 @@ async function advanceStarting(desk: AgentService, m: MoveRow) {
     return;
   }
   await fenceOpenTurn(
-    desk,
+    agentService,
     holder,
     (id) => !m.assignment_id || id === m.assignment_id,
     "its move rolled back"
   );
-  // A switch's new session is stopped (again each tick) until seen stopped: only then does the old one take its door back.
+  // A switch's new session is stopped (again each tick) until seen stopped: only then does the old one take its agent tool server back.
   if (switched?.session) {
-    await runtimeFor(desk, switched.runtime)
+    await runtimeFor(agentService, switched.runtime)
       ?.stop(switched.session)
       .catch((e: Error) =>
         log("desk.move", { ask: m.ask, ...errorOf(e), ok: false, what: "stop" })
       );
-    if (!(await isSessionDone(desk, switched))) {
+    if (!(await isSessionDone(agentService, switched))) {
       return;
     }
   }
-  rollback(desk, m, failure);
+  rollback(agentService, m, failure);
 }
 
 /** Ends each old holder (active or stopped) a done matter move left holding nothing (his answer 3: the matter stays with its new agent), "moved to the <name> agent", once no move of its is under way. */
@@ -482,20 +486,22 @@ function endLeftHolders({ db }: AgentService) {
 
 /** Each tick, after his asks and before the turns due: every unfinished move one step on, in the order he asked; then the old holders a done move left idle are ended, and the agents on pi by the fallback go home when it runs (`returnFromFallbacks`). */
 export async function advanceReassignmentsAndRuntimeSwitches(
-  desk: AgentService
+  agentService: AgentService
 ) {
-  for (const m of unfinishedMoves(desk.db)) {
+  for (const m of unfinishedMoves(agentService.db)) {
     // biome-ignore lint/performance/noAwaitInLoops: one move at a time, in his order
-    await (m.moved_at ? advanceStarting(desk, m) : advanceCommit(desk, m));
+    await (m.moved_at
+      ? advanceStarting(agentService, m)
+      : advanceCommit(agentService, m));
   }
-  endLeftHolders(desk);
-  await returnFromFallbacks(desk);
+  endLeftHolders(agentService);
+  await returnFromFallbacks(agentService);
 }
 
 /** Writes why each runtime can't run now (`Runtime.block`, null: it can), once a poll: the host's reads offer a move only to one that runs. */
-export async function writeRuntimeBlocks(desk: AgentService) {
+export async function writeRuntimeBlocks(agentService: AgentService) {
   const blocks = await Promise.all(
-    Object.entries(desk.runtimes).map(
+    Object.entries(agentService.runtimes).map(
       async ([runtime, r]) =>
         [
           runtime,
@@ -504,6 +510,6 @@ export async function writeRuntimeBlocks(desk: AgentService) {
     )
   );
   for (const [runtime, why] of blocks) {
-    upsertRuntimeBlock(desk.db, runtime, why, now());
+    upsertRuntimeBlock(agentService.db, runtime, why, now());
   }
 }

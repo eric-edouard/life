@@ -30,7 +30,7 @@ import type { ListenedSource, MessagePayload } from "./events";
 import { isGroupOf, isWaitable, messagePayloadOf } from "./events";
 
 // Calls of his that ended (`call.ended`): read from each chat app's own records, heard once the voice server holds
-// their words. One reader for the desk's wakes (`pollCalls`) and the connector's poll (`channel-events-poll.ts`).
+// their words. One reader for the agent service's wakes (`pollCalls`) and the connector's poll (`channel-events-poll.ts`).
 
 /** How far back an ended call can be recovered: each poll asks again, so a late pendant sync still wakes. */
 export const CALLS_BACK = 7 * DAY;
@@ -53,7 +53,7 @@ const EVENT_CHANNEL_NAMES = new Set(EVENT_CHANNELS.map((c) => c.name));
  * their calls): one naming a person hears that person's calls in any app, one naming a chat (and no person) that chat's,
  * each within its window, whatever its words, side, account or group. Any other hears the calls its own keys let
  * through: none with words, his own side or an account (a call has none). None for a quantity, a place, or only event
- * channels. One rule for the desk's call wakes (`pollCalls`) and what a wait is shown to hear (`messageLineOf`). Pure.
+ * channels. One rule for the agent service's call wakes (`pollCalls`) and what a wait is shown to hear (`messageLineOf`). Pure.
  */
 export const callFilterOf = (f: EventFilter): EventFilter | null => {
   const apps = f.channels?.filter((n) => !EVENT_CHANNEL_NAMES.has(n));

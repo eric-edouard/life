@@ -67,7 +67,7 @@ const withoutOtaProgram = (among: Map<string, string>) =>
 const READS_LITERAL = new RegExp(
   `\\breads:\\s*\\{\\s*"?(${[...SourceName.options, "memory"].join("|")})"?\\s*:`
 );
-// Every file that calls a model (a spawn or a router's endpoint), in one list: the desk's runtimes may change shape.
+// Every file that calls a model (a spawn or a router's endpoint), in one list: the agent service's runtimes may change shape.
 const MODEL_CALL_FILES = [
   "apps/server/src/agent-service/runtimes/claude/claude-sdk-runtime.ts",
   "apps/server/src/agent-service/runtimes/codex/codex-app-runtime.ts",
@@ -539,9 +539,9 @@ test("no line over 600 characters: LONG_LINES holds each older file's exact coun
   );
   expect(long).toEqual(LONG_LINES);
 });
-// The desk is the top layer (.claude/rules/one-way.md): nothing of Life imports it, so the night, the watcher and the connector run the same with it stopped (the desk spec's W19). Fallow's zones cover the server; this covers the scripts too.
+// The agent service is the top layer (.claude/rules/one-way.md): nothing of Life imports it, so the night, the watcher and the connector run the same with it stopped (the agent service spec's W19). Fallow's zones cover the server; this covers the scripts too.
 const DESK = "agent-service";
-const outsideDeskImportersOf = (files: Iterable<[string, string]>) =>
+const outsideAgentServiceImportersOf = (files: Iterable<[string, string]>) =>
   [...files]
     .filter(
       ([f, text]) =>
@@ -550,10 +550,10 @@ const outsideDeskImportersOf = (files: Iterable<[string, string]>) =>
         DESK_IMPORT.test(text)
     )
     .map(([f]) => f);
-test("nothing outside the desk imports it", () => {
-  // The inverse edge, made up: the store's zone importing the desk is reported; the desk importing its store is not.
+test("nothing outside the agent service imports it", () => {
+  // The inverse edge, made up: the store's zone importing the agent service is reported; the agent service importing its store is not.
   expect(
-    outsideDeskImportersOf([
+    outsideAgentServiceImportersOf([
       [
         "apps/server/src/agent-service-reads/x.ts",
         `import { openAgentServiceStore } from "../${DESK}/store/agent-service-writes";`,
@@ -564,11 +564,11 @@ test("nothing outside the desk imports it", () => {
       ],
     ])
   ).toEqual(["apps/server/src/agent-service-reads/x.ts"]);
-  expect(outsideDeskImportersOf(codeOf())).toEqual([]);
+  expect(outsideAgentServiceImportersOf(codeOf())).toEqual([]);
 });
 
 // One runtime choice for a start (`agent-service/runtimes/runtime-fallback.ts`: `startBlockOf`, `applyRuntimeFallbackIfNeeded`): the rest of
-// the desk asks it, never naming the built-in runtime itself. `core/runtimes.ts` and `models/llm.ts` sit outside the desk.
+// the agent service asks it, never naming the built-in runtime itself. `core/runtimes.ts` and `models/llm.ts` sit outside the agent service.
 const builtInRuntimeImportersOf = (
   among: Iterable<[string, string]>
 ): string[] =>
@@ -577,8 +577,8 @@ const builtInRuntimeImportersOf = (
       f.startsWith("apps/server/src/agent-service/") &&
       !f.startsWith("apps/server/src/agent-service/runtimes/")
   );
-describe("the desk's runtime choice", () => {
-  it("desk-runtime-for-start: BUILT_IN_RUNTIME is imported in the desk only under agent-service/runtimes/", () => {
+describe("the agent service's runtime choice", () => {
+  it("desk-runtime-for-start: BUILT_IN_RUNTIME is imported in the agent service only under agent-service/runtimes/", () => {
     const named = 'import { BUILT_IN_RUNTIME } from "../../core/runtimes";';
     expect(
       builtInRuntimeImportersOf([
@@ -616,7 +616,7 @@ test("the Claude plugin is self-contained, and the server imports only its door 
 });
 
 // Test code never sits in a production folder (8 Dec 2026 architecture audit, theme 7): fixtures, fakes and harnesses
-// live in test-data/, the desk's own fakes in agent-service/test-support/, and no production file imports either.
+// live in test-data/, the agent service's own fakes in agent-service/test-support/, and no production file imports either.
 const TEST_CODE_NAME =
   /^(?:test|fake)-|-(?:test|fake)-|-(?:fixtures?|harness)\.ts$/;
 const TEST_CODE_DIR =

@@ -13,12 +13,12 @@ import {
 
 /**
  * Where the gate left card `d` at `now` (its latest `delivered` line): `pending` (an agent's card asked since cards
- * carry `ask`, not gated yet), `held` until `until`, `sent_back` to its agent (the gate's `note`, for its door), else
+ * carry `ask`, not gated yet), `held` until `until`, `sent_back` to its agent (the gate's `note`, for its agent tool server), else
  * `delivered`, `silent` when it must never push. A card asked before the gate, his own or Life's counts as delivered. The
  * one rule: a held or sent-back card is in none of his lists or counts (`agentQuestionsNow`); a pending one stays open there
  * until the gate's tick reads it, and no push sends it.
  */
-/** How long an agent's card waits for the gate before it counts as delivered all the same: the desk off or failing, never a slow tick (the gate reads a whole burst at once). */
+/** How long an agent's card waits for the gate before it counts as delivered all the same: the agent service off or failing, never a slow tick (the gate reads a whole burst at once). */
 const PENDING_FOR = 10 * MIN;
 
 /** Clock boundaries that can change this card's delivery without another ledger line. */
@@ -46,7 +46,7 @@ export function deliveryOf(
   | { state: "pending" } {
   const l = d.delivered;
   if (!l) {
-    // An agent's card ungated past `PENDING_FOR` (the desk off, its tick failing): delivered with no push, so no card
+    // An agent's card ungated past `PENDING_FOR` (the agent service off, its tick failing): delivered with no push, so no card
     // waits forever unseen and none pushes unread. A card the gate never reads (his own, Life's) keeps its push.
     if (!(d.agent && d.ask)) {
       return { state: "delivered" };
@@ -60,7 +60,7 @@ export function deliveryOf(
   }
   // A hold ended ("not now", `quiet`, `batch`, a reply hour, a bad moment): the gate looks at the moment again (in code,
   // on its readings) before it pushes, never a push while he still sleeps; not read again by `PENDING_FOR` after it
-  // ended (the desk off), delivered with no push, like an ungated card.
+  // ended (the agent service off), delivered with no push, like an ungated card.
   if (l.verdict === "hold") {
     return l.until && now.getTime() - Date.parse(l.until) < PENDING_FOR
       ? { state: "pending" }

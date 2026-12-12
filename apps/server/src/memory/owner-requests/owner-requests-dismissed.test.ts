@@ -1,5 +1,9 @@
 import { expect, test } from "bun:test";
-import { about, inputs, voice } from "../../test-data/decisions-test-inputs";
+import {
+  about,
+  inputs,
+  voice,
+} from "../../test-data/owner-requests-test-inputs";
 import { decisionSubjectOf } from "../people/voice-guesses";
 import {
   requestsForOwnerOf,

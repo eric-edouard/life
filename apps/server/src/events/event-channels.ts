@@ -35,7 +35,7 @@ export const PAYMENT_BOOKED = "payment.booked";
 export const STAY_ARRIVED = "stay.arrived";
 export const CONVERSATION_RECORDED = "conversation.recorded";
 
-// Event channels: what a wait's `channels` may name besides a message app, each read by the desk only for the waits
+// Event channels: what a wait's `channels` may name besides a message app, each read by the agent service only for the waits
 // that name it (`pollChannels`), and what a filter matches: one shape for every event (`Matchable`), so one matcher
 // (`matcherOf`, `event-match.ts`) decides.
 
@@ -55,7 +55,7 @@ export interface ChannelEvent {
 }
 
 export interface EventChannel {
-  /** What the door says of it, after its name and quantities. */
+  /** What the agent tool server says of it, after its name and quantities. */
   about: string;
   /** How often it is read while a wait names it. */
   beat: number;
@@ -82,7 +82,7 @@ export interface EventChannel {
 }
 
 const PAYMENTS_OFF = "payments are off in his settings";
-/** A read of the money app that takes longer fails, so the desk's tick goes on. */
+/** A read of the money app that takes longer fails, so the agent service's tick goes on. */
 const READ_WITHIN_MS = 20_000;
 /** How many days back a read of payments looks: a statement imported late still wakes. */
 const PAYMENTS_BACK_DAYS = 35;
@@ -190,7 +190,7 @@ export const paymentsChannelOf = (
 
 /** How far back a read of stays looks. */
 const PLACES_BACK = 48 * HOUR;
-/** A read of stays that takes longer fails, so a hanging voice server never holds the desk's tick (read at every poll). */
+/** A read of stays that takes longer fails, so a hanging voice server never holds the agent service's tick (read at every poll). */
 const PLACES_READ_WITHIN_S = 10;
 
 /**
@@ -241,7 +241,7 @@ export const placesChannelOf = (
 ): EventChannel => ({
   about:
     "each arrival at a place (`stay.arrived`), a few minutes after he gets there: name the place by `latitude`, `longitude` and `radius_m` (100 by default) as `read_places_visited` gives them (`radius_m` sized to the place and how he arrives), or by `text_matches` on `arrived <place>`; read it with `read_places_visited` at its `at`. Departures are not events yet",
-  // Every poll (the desk's 30 seconds), only while a wait names it.
+  // Every poll (the agent service's 30 seconds), only while a wait names it.
   beat: 0,
   // The voice server is Life's own service on the Mac: a failing read is the poll's "could not be read" line.
   block: () => null,

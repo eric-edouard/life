@@ -14,6 +14,7 @@ import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
 import { BUILT_IN_RUNTIME, capabilitiesOf } from "../../core/runtimes";
 import type { AgentService } from "../store/agent-service-writes";
+import { runAgentServiceTransaction } from "../store/agent-service-writes";
 import {
   clearRuntimeFallback,
   recordRuntimeFallback,
@@ -34,32 +35,32 @@ const canFallBack = (runtime: string): boolean =>
 
 const now = () => clock().toISOString();
 
-/** The runtime `desk` drives for `name`, if registered: the one lookup every desk caller uses. */
+/** The runtime `desk` drives for `name`, if registered: the one lookup every agent service caller uses. */
 export const runtimeFor = (
-  desk: AgentService,
+  agentService: AgentService,
   name: string
-): Runtime | undefined => desk.runtimes[name];
+): Runtime | undefined => agentService.runtimes[name];
 
-/** Why `runtime` can't run now: its own block, or none the desk drives by that name. */
-export const blockOf = async (desk: AgentService, runtime: string) => {
-  const r = runtimeFor(desk, runtime);
-  return r ? await r.block() : `no runtime ${runtime} the desk drives`;
+/** Why `runtime` can't run now: its own block, or none the agent service drives by that name. */
+export const blockOf = async (agentService: AgentService, runtime: string) => {
+  const r = runtimeFor(agentService, runtime);
+  return r ? await r.block() : `no runtime ${runtime} the agent service drives`;
 };
 
 /**
  * Why `start` can't run: none while the runtime it takes (`runtimeOf`: the one it names, else its role's, else the
- * desk's default), or else pi, runs. Every start asks here once, never naming a runtime itself.
+ * agent service's default), or else pi, runs. Every start asks here once, never naming a runtime itself.
  */
 export async function startBlockOf(
-  desk: AgentService,
+  agentService: AgentService,
   start: Parameters<typeof runtimeOf>[0]
 ) {
   const runtime = runtimeOf(start);
-  const why = await blockOf(desk, runtime);
+  const why = await blockOf(agentService, runtime);
   if (why === undefined || !canFallBack(runtime)) {
     return why;
   }
-  const pi = await blockOf(desk, BUILT_IN_RUNTIME);
+  const pi = await blockOf(agentService, BUILT_IN_RUNTIME);
   return pi && `${why}; ${BUILT_IN_RUNTIME}: ${pi}`;
 }
 
@@ -86,13 +87,13 @@ export function switchAgentRuntime(
 
 /**
  * Whether agent `a`'s session is seen stopped (its runtime says idle or gone; none at all is), so a switch of its
- * runtime, either way, never leaves two sessions on one agent's door. Anything else, a failed look included, waits.
+ * runtime, either way, never leaves two sessions on one agent's agent tool server. Anything else, a failed look included, waits.
  */
-export async function isSessionDone(desk: AgentService, a: AgentRow) {
+export async function isSessionDone(agentService: AgentService, a: AgentRow) {
   if (!a.session) {
     return true;
   }
-  const state = await runtimeFor(desk, a.runtime)
+  const state = await runtimeFor(agentService, a.runtime)
     ?.state(a.session)
     .catch(() => null);
   return state === "idle" || state === "gone";
@@ -104,12 +105,12 @@ export async function isSessionDone(desk: AgentService, a: AgentRow) {
  * `block` is the caller's, asked once per runtime.
  */
 export async function applyRuntimeFallbackIfNeeded(
-  desk: AgentService,
+  agentService: AgentService,
   a: AgentRow,
-  block = (runtime: string) => blockOf(desk, runtime)
+  block = (runtime: string) => blockOf(agentService, runtime)
 ): Promise<AgentRow> {
   // A move under way (his switch committed, its first turn not begun) is his choice of runtime: the fallback waits for it.
-  const isMoving = unfinishedMoves(desk.db).some(
+  const isMoving = unfinishedMoves(agentService.db).some(
     (m) => m.agent_id === a.id || m.to_agent === a.id
   );
   if (a.session || !canFallBack(a.runtime) || isMoving) {
@@ -119,9 +120,9 @@ export async function applyRuntimeFallbackIfNeeded(
   if (!why || (await block(BUILT_IN_RUNTIME))) {
     return a;
   }
-  desk.db.transaction(() => {
-    recordRuntimeFallback(desk.db, a, BUILT_IN_RUNTIME, now());
-  })();
+  runAgentServiceTransaction(agentService.db, () => {
+    recordRuntimeFallback(agentService.db, a, BUILT_IN_RUNTIME, now());
+  });
   log("desk.runtime_fallback", {
     agent: a.id,
     from: a.runtime,
@@ -138,12 +139,12 @@ export async function applyRuntimeFallbackIfNeeded(
 }
 
 /**
- * Each tick: every agent on pi by the fallback goes back to its home runtime once the desk's last look says that runs
+ * Each tick: every agent on pi by the fallback goes back to its home runtime once the agent service's last look says that runs
  * (`runtime_block` null, never unchecked), between turns and with no move under way, its pi session parked: its next
  * wake starts fresh there on its notes, on the model and effort it left. One his move took elsewhere is no longer a fallback.
  */
-export async function returnFromFallbacks(desk: AgentService) {
-  const { db } = desk;
+export async function returnFromFallbacks(agentService: AgentService) {
+  const { db } = agentService;
   const blocks = runtimeBlocksOf(db);
   const moving = new Set(
     unfinishedMoves(db).flatMap((m) => [m.agent_id, m.to_agent ?? ""])
@@ -172,7 +173,7 @@ export async function returnFromFallbacks(desk: AgentService) {
       moving.has(a.id) ||
       openTurn(db, a.id) ||
       // biome-ignore lint/performance/noAwaitInLoops: one agent at a time, its session looked at before it moves
-      !(await isSessionDone(desk, a))
+      !(await isSessionDone(agentService, a))
     ) {
       continue;
     }
@@ -202,7 +203,7 @@ export async function returnFromFallbacks(desk: AgentService) {
     });
     // pi's kept process for its parked session would idle on for its keep-warm time: closed now.
     if (a.session) {
-      await runtimeFor(desk, BUILT_IN_RUNTIME)
+      await runtimeFor(agentService, BUILT_IN_RUNTIME)
         ?.stop(a.session)
         .catch((e) =>
           log("desk.runtime_fallback", {

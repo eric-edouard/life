@@ -5,126 +5,131 @@ import { join } from "node:path";
 import type { Fetch } from "../../../../claude-plugin/agent-tool-wire";
 import {
   callRegisteredAgentTool,
-  DOORS_SUBDIR,
-  doorsDirOf,
   AGENTS_SECTION as PLUGIN_AGENTS_SECTION,
+  SESSION_CREDENTIALS_SUBDIR,
+  sessionCredentialsDirOf,
 } from "../../../../claude-plugin/agent-tool-wire";
+import { register as registerPlugin } from "../../../../claude-plugin/hooks/life";
 import {
-  doorTools,
   guardRefusalOf,
   isGuarded,
   isHisTurn,
   lookUpSession,
-} from "../../../../claude-plugin/hooks/door";
-import { register as registerPlugin } from "../../../../claude-plugin/hooks/life";
+  registeredAgentTools,
+} from "../../../../claude-plugin/hooks/session-tools";
 import type { McpCall } from "../../../../claude-plugin/hooks/sidebar";
 import { fileAgentSessions } from "../../../../claude-plugin/hooks/sidebar";
 import { clock, HOUR, iso } from "../../core/clock";
-import { DOOR_PORT } from "../../host/connector/connector-http";
+import { AGENT_TOOL_PORT } from "../../host/connector/connector-http";
 import { openAssignment, register } from "../assignments/assignment-writes";
 import {
-  DOORS_DIR,
+  SESSION_TOOL_CREDENTIALS_DIR,
   writeSessionToolCredentialFile,
 } from "../runtimes/session-tool-credentials";
 import type { AgentService } from "../store/agent-service-writes";
 import { openAgentServiceStore } from "../store/agent-service-writes";
 import { fakeRuntime } from "../test-support/fake-runtime";
-import { seeding } from "../test-support/test-desk";
+import { seeding } from "../test-support/test-agent-service";
 import {
   agentToolRequestHandler,
   writeSessionToolCredentials,
 } from "./agent-tool-server";
 
-// The Life plugin (door.ts, and life.ts through a fake engine) against the desk's own door (`agentToolRequestHandler`): a session he opened himself finds its agent's door, its
-// calls act outside a desk turn, and the send guard answers. Made-up agents, briefs and sessions.
+// The Life plugin (session-tools.ts, and life.ts through a fake engine) against the agent service's own agent tool server (`agentToolRequestHandler`): a session he opened himself finds its agent's agent tool server, its
+// calls act outside an agent service turn, and the send guard answers. Made-up agents, briefs and sessions.
 
 const WIRE_AGENTS_SECTION_EXPORT =
   /export const AGENTS_SECTION = "(?<section>.*)"/u;
 
 const dir = mkdtempSync(join(tmpdir(), "life-plugin-"));
-const desk: AgentService = {
+const agentService: AgentService = {
   db: openAgentServiceStore(join(dir, "desk.sqlite")),
   runtimes: { fake: fakeRuntime().runtime },
 };
 // His addresses and the repos agents post to, made up: the test never reads this Mac's Mail.
-const handle = agentToolRequestHandler(desk, () => ({
+const handle = agentToolRequestHandler(agentService, () => ({
   ownAddresses: ["owner@example.test"],
   postRepos: [],
 }));
-/** The plugin's fetch, served by the door in this process. */
+/** The plugin's fetch, served by the agent tool server in this process. */
 const fetch: Fetch = async (url, init) => {
   const r = await handle(new Request(url, init));
   return { status: r.status, text: await r.text() };
 };
 
-/** A made-up agent whose session `ref` the desk started, no desk turn running. */
+/** A made-up agent whose session `ref` the agent service started, no agent service turn running. */
 function agentWithSession(ref: string) {
-  const id = register(desk, {
+  const id = register(agentService, {
     brief: "Test brief: a made-up bakery's order",
     folder: dir,
     runtime: "fake",
   });
-  seeding(desk.db).run(
+  seeding(agentService.db).run(
     "insert into session (agent_id, runtime, ref, link, started_at) values (?, 'fake', ?, ?, ?)",
     [id, ref, `fake://${ref}`, clock().toISOString()]
   );
-  seeding(desk.db).run("update agent set session = ? where id = ?", [ref, id]);
+  seeding(agentService.db).run("update agent set session = ? where id = ?", [
+    ref,
+    id,
+  ]);
   writeSessionToolCredentialFile(id, ref, doors);
   return id;
 }
 
-/** His home here: the door files the plugin reads are under it, as Life.app keeps them under his. */
+/** His home here: the agent tool server files the plugin reads are under it, as Life.app keeps them under his. */
 const home = mkdtempSync(join(tmpdir(), "life-plugin-home-"));
-const doors = doorsDirOf(home);
+const doors = sessionCredentialsDirOf(home);
 const readText = (path: string) => Bun.file(path).text();
-/** The plugin's lookup of session `ref`, from the door files. */
+/** The plugin's lookup of session `ref`, from the agent tool server files. */
 const lookUp = (ref: string) => lookUpSession(readText, doors, ref);
 
-it("a session is an agent's only by its door file: no route answers without a key", async () => {
+it("a session is an agent's only by its session credential file: no route answers without a key", async () => {
   const id = agentWithSession("sess-bakery-1");
   expect(await lookUp("sess-unknown")).toBeNull();
   expect(await lookUp("../sess-bakery-1")).toBeNull();
-  const door = await lookUp("sess-bakery-1");
-  expect(door?.agent).toBe(id);
-  expect(door?.url).toBe(`http://127.0.0.1:${DOOR_PORT}/mcp/${id}`);
+  const agentToolConnection = await lookUp("sess-bakery-1");
+  expect(agentToolConnection?.agent).toBe(id);
+  expect(agentToolConnection?.url).toBe(
+    `http://127.0.0.1:${AGENT_TOOL_PORT}/mcp/${id}`
+  );
   const keyless = await handle(
     new Request("http://127.0.0.1/session/sess-bakery-1")
   );
   expect(keyless.status).toBe(404);
 });
 
-it("the desk writes a door file, private, for every session it recorded, an old one too", () => {
+it("the agent service writes a session credential file, private, for every session it recorded, an old one too", () => {
   const id = agentWithSession("sess-bakery-old");
-  seeding(desk.db).run(
+  seeding(agentService.db).run(
     "insert into session (agent_id, runtime, ref, link, started_at) values (?, 'fake', 'sess-bakery-older', 'fake://x', ?)",
     [id, clock().toISOString()]
   );
-  writeSessionToolCredentials(desk);
-  const file = join(DOORS_DIR, "sess-bakery-older.json");
+  writeSessionToolCredentials(agentService);
+  const file = join(SESSION_TOOL_CREDENTIALS_DIR, "sess-bakery-older.json");
   expect(JSON.parse(readFileSync(file, "utf8"))).toMatchObject({ agent: id });
   expect((statSync(file).mode % 0o1000).toString(8)).toBe("600");
 });
-it("his turn outside a desk turn reads the packet and acts on the agent's one open assignment", async () => {
+it("his turn outside an agent service turn reads the packet and acts on the agent's one open assignment", async () => {
   agentWithSession("sess-bakery-2");
-  const door = await lookUp("sess-bakery-2");
-  if (!door) {
-    throw new Error("no door");
+  const agentToolConnection = await lookUp("sess-bakery-2");
+  if (!agentToolConnection) {
+    throw new Error("no agent tool server");
   }
-  expect((await doorTools(fetch, door)).map((t) => t.name)).toContain(
-    "submit_request_for_owner"
-  );
+  expect(
+    (await registeredAgentTools(fetch, agentToolConnection)).map((t) => t.name)
+  ).toContain("submit_request_for_owner");
   const packet = await callRegisteredAgentTool(
     fetch,
-    door,
+    agentToolConnection,
     "read_agent_turn_context",
     {}
   );
   expect(packet.isError).toBe(false);
-  expect(packet.text).toContain("No desk turn of yours is running");
+  expect(packet.text).toContain("The agent service is not running your turn");
   expect(packet.text).toContain("Test brief: a made-up bakery's order");
   const notes = await callRegisteredAgentTool(
     fetch,
-    door,
+    agentToolConnection,
     "replace_matter_work_notes",
     {
       text: "Test notes: he asked for a blue cake.",
@@ -133,7 +138,7 @@ it("his turn outside a desk turn reads the packet and acts on the agent's one op
   expect(notes.isError).toBe(false);
   const early = await callRegisteredAgentTool(
     fetch,
-    door,
+    agentToolConnection,
     "set_assignment_wake_conditions",
     {
       events: [],
@@ -147,17 +152,17 @@ it("his turn outside a desk turn reads the packet and acts on the agent's one op
 
 it("with several assignments open, his turn names one: none named lists them", async () => {
   const id = agentWithSession("sess-bakery-3");
-  const second = openAssignment(desk, id, {
+  const second = openAssignment(agentService, id, {
     matter: "obs_test_cake",
     openedBy: "owner",
   });
-  const door = await lookUp("sess-bakery-3");
-  if (!door) {
-    throw new Error("no door");
+  const agentToolConnection = await lookUp("sess-bakery-3");
+  if (!agentToolConnection) {
+    throw new Error("no agent tool server");
   }
   const listed = await callRegisteredAgentTool(
     fetch,
-    door,
+    agentToolConnection,
     "replace_matter_work_notes",
     { text: "x" }
   );
@@ -165,7 +170,7 @@ it("with several assignments open, his turn names one: none named lists them", a
   expect(listed.text).toContain(second);
   const named = await callRegisteredAgentTool(
     fetch,
-    door,
+    agentToolConnection,
     "replace_matter_work_notes",
     {
       assignment: second,
@@ -177,35 +182,35 @@ it("with several assignments open, his turn names one: none named lists them", a
 
 it("the send guard answers his turn's calls, and refuses when it can't be asked", async () => {
   agentWithSession("sess-bakery-4");
-  const door = await lookUp("sess-bakery-4");
-  if (!door) {
-    throw new Error("no door");
+  const agentToolConnection = await lookUp("sess-bakery-4");
+  if (!agentToolConnection) {
+    throw new Error("no agent tool server");
   }
-  expect(isGuarded(door.matcher, "Bash")).toBe(true);
+  expect(isGuarded(agentToolConnection.matcher, "Bash")).toBe(true);
   // Every tool, whatever its name (the v4 plan, bundle C).
-  expect(isGuarded(door.matcher, "Read")).toBe(true);
+  expect(isGuarded(agentToolConnection.matcher, "Read")).toBe(true);
   expect(
-    await guardRefusalOf(fetch, door, "Bash", {
+    await guardRefusalOf(fetch, agentToolConnection, "Bash", {
       command: "gog gmail send --to someone@example.test --body hi",
     })
   ).toContain("send guard refused");
-  expect(await guardRefusalOf(fetch, door, "Bash", { command: "ls" })).toBe(
-    null
-  );
+  expect(
+    await guardRefusalOf(fetch, agentToolConnection, "Bash", { command: "ls" })
+  ).toBe(null);
   const down: Fetch = () => Promise.reject(new Error("connection refused"));
-  expect(await guardRefusalOf(down, door, "Bash", { command: "ls" })).toContain(
-    "refused"
-  );
+  expect(
+    await guardRefusalOf(down, agentToolConnection, "Bash", { command: "ls" })
+  ).toContain("refused");
   // A 200 that names no refusal is a malformed answer: refused, never let through.
   const empty: Fetch = () => Promise.resolve({ status: 200, text: "{}" });
   expect(
-    await guardRefusalOf(empty, door, "Bash", { command: "ls" })
+    await guardRefusalOf(empty, agentToolConnection, "Bash", { command: "ls" })
   ).toContain("refused");
-  // The guard is asked at the door the file names, whatever Life's port.
+  // The guard is asked through the agent tool server the file names, whatever Life's port.
   const asked: string[] = [];
   const elsewhere = {
-    ...door,
-    url: `http://127.0.0.1:50002/mcp/${door.agent}`,
+    ...agentToolConnection,
+    url: `http://127.0.0.1:50002/mcp/${agentToolConnection.agent}`,
   };
   await guardRefusalOf(
     (url, init) => {
@@ -216,8 +221,10 @@ it("the send guard answers his turn's calls, and refuses when it can't be asked"
     "Bash",
     { command: "ls" }
   );
-  expect(asked).toEqual([`http://127.0.0.1:50002/guard/${door.agent}`]);
-  const wrongKey = { ...door, key: "0".repeat(64) };
+  expect(asked).toEqual([
+    `http://127.0.0.1:50002/guard/${agentToolConnection.agent}`,
+  ]);
+  const wrongKey = { ...agentToolConnection, key: "0".repeat(64) };
   expect(
     await guardRefusalOf(fetch, wrongKey, "Bash", { command: "ls" })
   ).toContain("refused");
@@ -230,7 +237,7 @@ it("his turns are the ones he typed or sent from his phone", () => {
   expect(isHisTurn("scheduled-trigger")).toBe(false);
 });
 
-/** A fake engine: `$` over the door's own handler (or none when `down`), `env` and a store; the hooks as registered. */
+/** A fake engine: `$` over the agent tool server's own handler (or none when `down`), `env` and a store; the hooks as registered. */
 function engineOf(
   session: string,
   opts: { down?: boolean; env?: string } = {}
@@ -288,9 +295,9 @@ function engineOf(
 
 it("the plugin's module: a known session with Life down denies every call but the file tools, which the guard never refuses", async () => {
   agentWithSession("sess-plugin-1");
-  const door = await lookUp("sess-plugin-1");
+  const agentToolConnection = await lookUp("sess-plugin-1");
   const e = engineOf("sess-plugin-1", { down: true });
-  e.kept.set("agent-session:sess-plugin-1", door?.matcher);
+  e.kept.set("agent-session:sess-plugin-1", agentToolConnection?.matcher);
   expect(await e.call("Bash", { command: "ls" })).toHaveProperty("deny");
   expect(await e.call("Read", { file_path: "x" })).toHaveProperty("passed");
   expect(await e.call("Edit", { file_path: "x" })).toHaveProperty("passed");
@@ -300,7 +307,7 @@ it("the plugin's module: a known session with Life down denies every call but th
   expect(await e.call("mcp__x__send_message", {})).toHaveProperty("deny");
 });
 
-it("the plugin's module: its door's tools are registered and answered by the door", async () => {
+it("the plugin's module: its registered agent tools are registered and answered by the agent tool server", async () => {
   agentWithSession("sess-plugin-2");
   const e = engineOf("sess-plugin-2");
   const r = await e.call("mcp__life__replace_matter_work_notes", {
@@ -310,13 +317,13 @@ it("the plugin's module: its door's tools are registered and answered by the doo
   expect(r).toHaveProperty("result");
 });
 
-it("the plugin's module: a session the desk started (LIFE_DESK_AGENT set) passes everything", async () => {
+it("the plugin's module: a session the agent service started (LIFE_DESK_AGENT set) passes everything", async () => {
   agentWithSession("sess-plugin-3");
   const e = engineOf("sess-plugin-3", { env: "agt_test" });
   expect(
     await e.call("Bash", { command: "gog gmail send --to a@example.test" })
   ).toHaveProperty("passed");
-  // The control: the same call in an agent's session without the desk's environment is refused by the guard.
+  // The control: the same call in an agent's session without the agent service's environment is refused by the guard.
   agentWithSession("sess-plugin-4");
   expect(
     await engineOf("sess-plugin-4").call("Bash", {
@@ -325,7 +332,7 @@ it("the plugin's module: a session the desk started (LIFE_DESK_AGENT set) passes
   ).toHaveProperty("deny");
 });
 
-it("the plugin's module: an agent's session he opened in his app asks nothing, as the desk runs it; a deny, an organization's ceiling, Life down and any other session keep their verdict (26 Nov 2026)", async () => {
+it("the plugin's module: an agent's session he opened in his app asks nothing, as the agent service runs it; a deny, an organization's ceiling, Life down and any other session keep their verdict (26 Nov 2026)", async () => {
   agentWithSession("sess-plugin-5");
   const own = engineOf("sess-plugin-5");
   expect(
@@ -406,9 +413,14 @@ it("agent sessions move into the Life Agents section, made when missing; others 
   ]);
 });
 
-it("the plugin finds his own Life's door files where the desk writes them", () => {
-  expect(doorsDirOf("/Users/someone")).toBe(
-    join("/Users/someone/Library/Application Support/Life/state", DOORS_SUBDIR)
+it("the plugin finds his own Life's session credential files where the agent service writes them", () => {
+  expect(sessionCredentialsDirOf("/Users/someone")).toBe(
+    join(
+      "/Users/someone/Library/Application Support/Life/state",
+      SESSION_CREDENTIALS_SUBDIR
+    )
   );
-  expect(DOORS_DIR.endsWith(`/${DOORS_SUBDIR}`)).toBe(true);
+  expect(
+    SESSION_TOOL_CREDENTIALS_DIR.endsWith(`/${SESSION_CREDENTIALS_SUBDIR}`)
+  ).toBe(true);
 });

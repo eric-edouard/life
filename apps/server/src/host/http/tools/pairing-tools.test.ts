@@ -148,7 +148,7 @@ test("a Mac step off the list is refused naming the steps; a design basic is set
   await call(await his(), "change_design", { change: { kind: "undo" } });
 });
 
-test("the terminal revokes only with his words and --yes, and a desk agent never runs it", async () => {
+test("the terminal revokes only with his words and --yes, and a registered agent never runs it", async () => {
   pairTwo();
   const err = spyOn(console, "error").mockImplementation(() => undefined);
   const out = spyOn(console, "log").mockImplementation(() => undefined);
@@ -187,7 +187,7 @@ test("the terminal revokes only with his words and --yes, and a desk agent never
   ] as const) {
     expect([command, isOwnerWriteOf(command, verb)]).toEqual([command, true]);
   }
-  // All pairing verbs are owner-only; desk agents already have their existing door.
+  // All pairing verbs are owner-only; registered agents already have their existing agent tool server.
   expect(isOwnerWriteOf("pair", "list")).toBe(true);
 });
 

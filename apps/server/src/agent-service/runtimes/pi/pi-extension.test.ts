@@ -58,7 +58,7 @@ const provider = fakePiProvider((n, a) => {
 let base = "";
 const { asked } = provider;
 base = `http://127.0.0.1:${provider.port}`;
-/** The connector's reads as the door serves them (`/reads/<agt_…>`, `agent-tool-server.ts`). */
+/** The connector's reads as the agent tool server serves them (`/reads/<agt_…>`, `agent-tool-server.ts`). */
 const reads = Bun.serve({
   fetch: (req) =>
     createMcpHandler(() => buildServer("reads").mcp, {}).fetch(req),
@@ -130,8 +130,8 @@ async function runTurn() {
         PI_SKIP_VERSION_CHECK: "1",
         PI_TELEMETRY: "0",
         TMPDIR: dir,
-        [PI_EXTENSION_ENV.doorKey]: "door-key",
-        [PI_EXTENSION_ENV.doorUrl]: `http://127.0.0.1:${provider.port}/door`,
+        [PI_EXTENSION_ENV.agentToolKey]: "door-key",
+        [PI_EXTENSION_ENV.agentToolUrl]: `http://127.0.0.1:${provider.port}/door`,
         [PI_EXTENSION_ENV.facts]: JSON.stringify({
           ownAddresses: [],
           postRepos: [],
@@ -222,12 +222,12 @@ test("guards pi's every call (a subagent's too, a tool neither shell nor MCP), r
         ) && JSON.stringify(a.body.messages).includes("[child]")
     )
   ).toBe(true);
-  // The connector's reads, at the door, wrapped where they are made.
+  // The connector's reads, through the agent tool server, wrapped where they are made.
   expect(ended("c6")?.isError).toBe(false);
   expect(ended("c6")?.result?.content[0]?.text).toStartWith(
     '<life-data from="read_life_status"'
   );
-  // Life writes the summary: its record from the door word for word, then pi's summary of the talk.
+  // Life writes the summary: its record from the agent tool server word for word, then pi's summary of the talk.
   const compacted = events.find((e) => e.id === "compact");
   expect(compacted?.success).toBe(true);
   expect(compacted?.data?.summary).toStartWith(RECORD);
@@ -247,7 +247,7 @@ test("guards pi's every call (a subagent's too, a tool neither shell nor MCP), r
   }
 }, 30_000);
 
-test("an earlier turn's tool answers reach the model as a note, the door's and this turn's whole", () => {
+test("an earlier turn's tool answers reach the model as a note, the agent tool server's and this turn's whole", () => {
   const answer = (id: string, toolName: string, text: string) => ({
     content: [{ text, type: "text" }],
     isError: false,
@@ -277,12 +277,12 @@ test("an earlier turn's tool answers reach the model as a note, the door's and t
   expect(contextOf(messages.slice(3))).toBeUndefined();
 });
 
-test("a second Life's extension takes the reads its spawn gave (a frozen copy's), by its door's key, none of his hooks or search, the keys gone from the environment", () => {
+test("a second Life's extension takes the reads its spawn gave (a frozen copy's), by its agent tool server's key, none of his hooks or search, the keys gone from the environment", () => {
   const e = PI_EXTENSION_ENV;
   const readsUrl = "http://127.0.0.1:1/reads/agt_1";
   Object.assign(process.env, {
-    [e.doorKey]: "k",
-    [e.doorUrl]: "http://127.0.0.1:1/mcp",
+    [e.agentToolKey]: "k",
+    [e.agentToolUrl]: "http://127.0.0.1:1/mcp",
     [e.facts]: "{}",
     [e.key]: "key",
     [e.provider]: "{}",
@@ -298,12 +298,12 @@ test("a second Life's extension takes the reads its spawn gave (a frozen copy's)
       [],
     ]);
     expect(process.env[e.reads]).toBeUndefined();
-    expect(process.env[e.doorKey]).toBeUndefined();
+    expect(process.env[e.agentToolKey]).toBeUndefined();
     expect(process.env[e.key]).toBeUndefined();
   } finally {
     for (const k of [
-      e.doorKey,
-      e.doorUrl,
+      e.agentToolKey,
+      e.agentToolUrl,
       e.facts,
       e.key,
       e.provider,
@@ -319,7 +319,7 @@ test("isolatedBashEnv strips extension secrets and keeps unrelated variables", (
   const e = PI_EXTENSION_ENV;
   const clean = isolatedBashEnv({
     PATH: "/usr/bin",
-    [e.doorKey]: "door-secret",
+    [e.agentToolKey]: "door-secret",
     [e.key]: "provider-secret",
     [e.reads]: "http://127.0.0.1:1/reads/agt_1",
   });
@@ -386,8 +386,8 @@ test("live pi main session drops AGENTS.md, skills, and non-main tools while kee
           PI_SKIP_VERSION_CHECK: "1",
           PI_TELEMETRY: "0",
           TMPDIR: dir,
-          [PI_EXTENSION_ENV.doorKey]: "main-door-key",
-          [PI_EXTENSION_ENV.doorUrl]: `http://127.0.0.1:${mainProvider.port}/door`,
+          [PI_EXTENSION_ENV.agentToolKey]: "main-door-key",
+          [PI_EXTENSION_ENV.agentToolUrl]: `http://127.0.0.1:${mainProvider.port}/door`,
           [PI_EXTENSION_ENV.facts]: JSON.stringify({
             ownAddresses: [],
             postRepos: [],
@@ -464,8 +464,8 @@ test("LIFE_PI_MAIN gates subagent alone: the main session has the web (a public 
     const tools: string[] = [];
     const saved: Record<string, string | undefined> = {};
     const vars: Record<string, string | undefined> = {
-      [PI_EXTENSION_ENV.doorKey]: "k",
-      [PI_EXTENSION_ENV.doorUrl]: "http://127.0.0.1:1/mcp/agt_test",
+      [PI_EXTENSION_ENV.agentToolKey]: "k",
+      [PI_EXTENSION_ENV.agentToolUrl]: "http://127.0.0.1:1/mcp/agt_test",
       [PI_EXTENSION_ENV.facts]: JSON.stringify({
         ownAddresses: [],
         postRepos: [],

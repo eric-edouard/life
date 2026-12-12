@@ -1,15 +1,15 @@
-// `bun apps/server/src/agent-service/replay-agent-service.ts`: Life's own desk on one event of his matters replay (docs/operations.md,
+// `bun apps/server/src/agent-service/replay-agent-service.ts`: Life's own agent service on one event of his matters replay (docs/operations.md,
 // "The replay"), run per event by `scripts/evals/replay-life.ts` inside a replayed copy, its clock at the event. As production
-// runs: the watcher's today (units published, the matter pass on arrival), then the desk's ticks, every poll due
+// runs: the watcher's today (units published, the matter pass on arrival), then the agent service's ticks, every poll due
 // (arrivals, messages, calls, answers, deadlines, the dispatch), until a tick ends with none of its turns open, at
-// most `SETTLE_WITHIN`. Its writes go through its door (intents, kept and run in the copy). Refused anywhere but a
+// most `SETTLE_WITHIN`. Its writes go through its agent tool server (intents, kept and run in the copy). Refused anywhere but a
 // replayed copy.
 
 import { isReplayedCopy, MIN } from "../core/clock";
 import { hostObserverReaders } from "../host/matters/observer-readers";
 import { publishToday } from "../host/watcher/watch-index";
 import { runMatterArrival } from "../memory/matters/matter-arrival";
-import { openDeskHelper } from "./agent-service";
+import { openAgentService } from "./agent-service";
 import { tick } from "./agent-service-cycle";
 
 /** An event's turns past this are left cut; the next event's start ends them (`endTurnsCutByRestart`). */
@@ -25,7 +25,7 @@ const today = await publishToday();
 await runMatterArrival(today.evidence, today.people, {
   readers: hostObserverReaders(),
 });
-const d = await openDeskHelper();
+const d = await openAgentService();
 const isTurnOpen = (): boolean =>
   d.db.query("select 1 from turn where ended_at is null limit 1").get() !==
   null;

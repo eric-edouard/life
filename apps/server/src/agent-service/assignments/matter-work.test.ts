@@ -57,19 +57,22 @@ it("c1-matter-work-lease: turn claim, rollback, settle, park/unpark, move, and c
   setSystemTime(new Date("2026-12-06T12:00:00.000Z"));
   const dir = tempDir("life-mw-live-");
   const db = openAgentServiceStore(join(dir, "desk.sqlite"));
-  const desk: AgentService = { db, runtimes: { fake: fakeRuntime().runtime } };
-  const a1 = register(desk, {
+  const agentService: AgentService = {
+    db,
+    runtimes: { fake: fakeRuntime().runtime },
+  };
+  const a1 = register(agentService, {
     brief: "Worker 1",
     folder: dir,
     runtime: "fake",
   });
-  const a2 = register(desk, {
+  const a2 = register(agentService, {
     brief: "Worker 2",
     folder: dir,
     runtime: "fake",
   });
 
-  const asgId = openAssignment(desk, a1, {
+  const asgId = openAssignment(agentService, a1, {
     matter: "matter_live",
     openedBy: "desk",
   });
@@ -105,7 +108,10 @@ it("c1-matter-work-lease: turn claim, rollback, settle, park/unpark, move, and c
   if (turn === null) {
     throw new Error("expected turn");
   }
-  recordSession(desk, row1, turn, { link: "fake://sess-1", ref: "sess-1" });
+  recordSession(agentService, row1, turn, {
+    link: "fake://sess-1",
+    ref: "sess-1",
+  });
   expect(matterWorkOf(db, "matter_live")?.session).toBe("sess-1");
   setSystemTime(new Date(clock().getTime() + HOUR));
   const settledAt = iso(clock().getTime());

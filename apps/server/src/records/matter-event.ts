@@ -204,7 +204,7 @@ export const MatterWatch = z
 export type MatterWatch = z.infer<typeof MatterWatch>;
 
 /**
- * A desk wait (`AgentWait`) as a matter's watch: its message and payment filters (up to five), else none; never its
+ * An agent service wait (`AgentWait`) as a matter's watch: its message and payment filters (up to five), else none; never its
  * deadline, which stays the assignment's (`wait_until`: one deadline). Pure.
  */
 export function matterWatchOf(wait: {
@@ -288,7 +288,7 @@ const MatterEventKinds = z.discriminatedUnion("kind", [
       undoes: MatterEventId.optional(),
     })
     .strict(),
-  // `null`: the matter has no watch any more (its desk wait has none, or its assignment ended).
+  // `null`: the matter has no watch any more (its agent service wait has none, or its assignment ended).
   z
     .object({
       ...head,

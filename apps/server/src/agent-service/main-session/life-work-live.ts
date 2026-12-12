@@ -97,12 +97,12 @@ export function followLifeWork(
  * entry and its `told_at` in one write; the push after, never retried: the entry stays). Only while Life work is on.
  */
 export async function tellLiveLifeWork(
-  desk: AgentService,
+  agentService: AgentService,
   readPhone = readPhoneLifeWork,
   shipped = SHIPPED_HERE,
   work = readLifeWork()
 ) {
-  const { db } = desk;
+  const { db } = agentService;
   if (!work) {
     return;
   }

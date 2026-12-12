@@ -12,7 +12,7 @@ import { FILE_TOOLS } from "../../../../claude-plugin/agent-tool-wire";
 import { AGENT_POST_SIGNATURE } from "../../core/life-names";
 import { changesOf } from "../../core/session-exchanges";
 import { CONNECTOR_WRITES, OWNER_WRITES } from "../../core/write-allowlists";
-import { CONNECTOR_TOOL, DOOR_TOOL } from "./tool-results";
+import { AGENT_TOOL_PREFIX, CONNECTOR_TOOL } from "./tool-results";
 
 /** A tool call as both runtimes hand it to a `PreToolUse` hook. */
 export interface GuardedCall {
@@ -28,14 +28,14 @@ export interface SendFacts {
   postRepos: string[];
 }
 
-/** The environment variable that carries `SendFacts` to the guard outside the desk's process (the hook, pi's extension). */
+/** The environment variable that carries `SendFacts` to the guard outside the agent service's process (the hook, pi's extension). */
 export const SEND_FACTS_ENV = "LIFE_SEND_FACTS";
 
 /** The environment variable that names the folder of Codex turns past their spending stop (`markTurnStopped`), for the hook. */
 export const SPENDING_STOPS_ENV = "LIFE_SPENDING_STOPS";
 
 /**
- * Codex's hook (Claude's SDK hook and the Life plugin's door, through `writeSessionToolCredentialFile`, take only its `matcher`): a shell
+ * Codex's hook (Claude's SDK hook and the Life plugin's agent tool server, through `writeSessionToolCredentialFile`, take only its `matcher`): a shell
  * command, the same text everywhere (Codex trusts it by its hash), any failure a refusal (exit 2). The script is checked
  * first: `bun` given no file prints its help and exits 0.
  */
@@ -143,11 +143,11 @@ const SEND_RULES: {
   why: (c: GuardedCall, text: string, f: SendFacts) => string | undefined;
 }[] = [
   {
-    // A helper works for the agent that started it: its door (finish, cards, waits) is that agent's alone, as on pi.
-    name: "a helper at the door",
+    // A helper works for the agent that started it: its agent tool server (finish, cards, waits) is that agent's alone, as on pi.
+    name: "a helper through the agent tool server",
     why: (c) =>
-      c.isHelper && c.tool_name.startsWith(DOOR_TOOL)
-        ? "A helper can't use the desk's door: give what you found to the agent that started you, which acts on it."
+      c.isHelper && c.tool_name.startsWith(AGENT_TOOL_PREFIX)
+        ? "A helper can't use the agent tool server: give what you found to the agent that started you, which acts on it."
         : undefined,
   },
   {
@@ -171,8 +171,8 @@ const SEND_RULES: {
     why: (c) => {
       const tool = c.tool_name.split("__").at(-1) ?? "";
       return c.tool_name.startsWith("mcp__") &&
-        c.tool_name !== `${DOOR_TOOL}forward_owner_ask_to_agent` &&
-        c.tool_name !== `${DOOR_TOOL}send_coding_brief_to_t3` &&
+        c.tool_name !== `${AGENT_TOOL_PREFIX}forward_owner_ask_to_agent` &&
+        c.tool_name !== `${AGENT_TOOL_PREFIX}send_coding_brief_to_t3` &&
         (SEND_TOOL.test(tool) || tool === "respond_to_event")
         ? `Agents don't send, reply, forward or answer invitations. A draft is fine. ${CARD}`
         : undefined;
@@ -185,11 +185,11 @@ const SEND_RULES: {
       const tool = parts.at(-1) ?? "";
       // pi cuts the whole `mcp__<server>__<tool>`: cut inside the server's id, nothing of the tool is left to read.
       const isCutInServer = parts.length < 3 && SHORTENED.test(tool);
-      // The door is `desk` (`claude-query-options.ts`, `codex-app-runtime.ts`), named whole: a server id that only starts with `desk__` is not it.
+      // The agent tool server is `desk` (`claude-query-options.ts`, `codex-app-runtime.ts`), named whole: a server id that only starts with `desk__` is not it.
       return c.tool_name.startsWith("mcp__") &&
         c.tool_name !== `mcp__desk__${tool}` &&
         (isCutInServer || isConnectorWrite(tool))
-        ? "Agents don't write as him through his Life connector. Ask him through your desk door (`submit_request_for_owner` there). If your door is missing, say so in one line and stop."
+        ? "Agents don't write as him through his Life connector. Ask him through your registered agent tools (`submit_request_for_owner` there). If your registered agent tools are missing, say so in one line and stop."
         : undefined;
     },
   },
@@ -198,7 +198,7 @@ const SEND_RULES: {
     name: "his word from a shell",
     why: (c, text) =>
       c.tool_name === "Bash" && LIFE_OWNER_WRITE.test(text)
-        ? "Agents don't ask Life or change his instructions as him. Ask him through your desk door (`submit_request_for_owner` there)."
+        ? "Agents don't ask Life or change his instructions as him. Ask him through your registered agent tools (`submit_request_for_owner` there)."
         : undefined,
   },
   {
@@ -326,13 +326,13 @@ export function programsOf(command: string) {
 
 /**
  * What a call that ran did beyond reading (`core/agent-acts.ts`): a shell's programs, the files a writer changed, an
- * outside tool's name; none for a read, the door's or the connector's. Never a command's arguments or a tool's input.
+ * outside tool's name; none for a read, the agent tool server's or the connector's. Never a command's arguments or a tool's input.
  */
 export function agentActOf(
   c: GuardedCall
 ): { target: string; tool: string } | undefined {
   const tool = c.tool_name;
-  if (tool.startsWith(DOOR_TOOL) || tool.startsWith(CONNECTOR_TOOL)) {
+  if (tool.startsWith(AGENT_TOOL_PREFIX) || tool.startsWith(CONNECTOR_TOOL)) {
     return undefined;
   }
   const input = (c.tool_input ?? {}) as { command?: unknown };

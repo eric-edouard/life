@@ -7,12 +7,15 @@ import { OWNER } from "../identity/read-truth";
 import { plain } from "../pages/doubts";
 import type { People } from "../people/read-people";
 import type { GuessedQueueItem } from "../people/voice-guesses";
-import { voiceDecisionRefOf, voiceSuggestionOf } from "../people/voice-guesses";
+import {
+  voiceConfirmationRefOf,
+  voiceSuggestionOf,
+} from "../people/voice-guesses";
 import { voicePersonOf } from "../people/who";
 import { localDate } from "../time/zone-store";
 import type { Quote } from "./owner-request-quotes";
 import type { RequestForOwner } from "./requests-for-owner";
-import { LIFE_DECISIONS } from "./requests-for-owner";
+import { LIFE_OWNER_REQUESTS } from "./requests-for-owner";
 
 // The voice checks: each voice the voice server asks him to name, as one of the checks (`requestsForOwnerOf`).
 
@@ -47,7 +50,7 @@ const voiceQuestionOf = (known: string | null, who: string | null) => {
 };
 
 /** Every voice the voice server asks him to name, none left out but those he called several people (not asked in v1: one answer would give them all to one). */
-export const voiceDecisionsOf = (
+export const voiceConfirmationsOf = (
   people: Pick<People, "nameOf" | "names" | "partyOf" | "refOf" | "resolve">,
   voices: readonly GuessedQueueItem[]
 ) =>
@@ -77,7 +80,7 @@ export const voiceDecisionsOf = (
         asker: LIFE_ASKER,
         at: null,
         clips,
-        context: `${LIFE_DECISIONS.voice.context} Heard in ${item.conversations} conversations, ${item.words} words.`,
+        context: `${LIFE_OWNER_REQUESTS.voice.context} Heard in ${item.conversations} conversations, ${item.words} words.`,
         conversations: item.conversations,
         deadline: null,
         draft: null,
@@ -90,17 +93,17 @@ export const voiceDecisionsOf = (
         onMatters: [],
         onSilence: null,
         // The people it could be are `likelyPeople`, Life's suggestion first; "Yes" only when that suggestion is in use.
-        options: LIFE_DECISIONS.voice.options.filter(
+        options: LIFE_OWNER_REQUESTS.voice.options.filter(
           (o) => who || o.id !== "is-them"
         ),
         question: voiceQuestionOf(known, who),
-        ref: voiceDecisionRefOf(people, item),
+        ref: voiceConfirmationRefOf(people, item),
         ridesOn: { matterIds: [], matters: 0, observations: 0, pages: 0 },
         said: null,
         since: null,
         // The person Life suggests, what makes it a guess in use; null: none (`openingPartOf`).
         subject: who ? known : null,
-        title: LIFE_DECISIONS.voice.title,
+        title: LIFE_OWNER_REQUESTS.voice.title,
         voiceGuesses: (item.guessed ?? []).flatMap((r) => {
           const ref = r === "me" ? OWNER : people.refOf(r);
           return ref === OWNER || people.names.has(ref)

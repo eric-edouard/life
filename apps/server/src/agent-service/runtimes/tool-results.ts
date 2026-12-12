@@ -14,12 +14,12 @@ import { pathInside } from "../../core/path-inside";
 import { READS_SERVER } from "./contract";
 
 // What a tool's result becomes before the model reads it, on every runtime (after Nod's `untrusted.ts` and
-// `context-output.ts`): an outside result (a shell's, the web's, an MCP server's but the door's and the connector's) is
+// `context-output.ts`): an outside result (a shell's, the web's, an MCP server's but the agent tool server's and the connector's) is
 // wrapped as data with a notice (`asDataOf`, `core/data-tag.ts`), so its words never pass for Life's or his; the
 // connector's reads come wrapped from their source (`tool()`) and keep within their own budget; a long result is kept
 // whole in a file, the model given its start, its end and where the rest is; reading that file back is outside data too
 // (Nod wraps its `files` tool), and so is a file reader's read of his recorded data (`RecordedRoots`: his data repo
-// with its `imports/`, the archive, Life's state), never of code, a skill or the agent's own folders. The door's answers are Life's own words (its refusals are instructions), so they stay as
+// with its `imports/`, the archive, Life's state), never of code, a skill or the agent's own folders. The agent tool server's answers are Life's own words (its refusals are instructions), so they stay as
 // they are. pi (`pi-extension.ts`) and Claude (`claude-sdk-runtime.ts`) rewrite results through this file, each with its
 // running model's window. Codex's hooks can't rewrite a result: 0.173 refuses `updatedMCPToolOutput`, and a `PostToolUse`
 // `decision: "block"` whose reason says the call succeeded still reads as a failed call (live, 4 Dec 2026: the model ran
@@ -28,8 +28,8 @@ import { READS_SERVER } from "./contract";
 // (`recentImagesOf`): neither Claude Code nor Codex lets a host trim its history; Claude Code drops older media itself
 // once a request can't carry them.
 
-/** The door's tools (`mcp__desk__…`). */
-export const DOOR_TOOL = "mcp__desk__";
+/** The registered agent tools (`mcp__desk__…`). */
+export const AGENT_TOOL_PREFIX = "mcp__desk__";
 
 /** Kept out when the model's window is unknown, in characters. */
 const KEEP_OUT_AT = 20_000;
@@ -61,11 +61,11 @@ export const CONNECTOR_TOOL = `mcp__${READS_SERVER}__`;
 const isConnectorRead = (toolName: string) =>
   toolName.startsWith(CONNECTOR_TOOL);
 
-/** Whether `toolName`'s results come from outside Life: a shell, the web, an MCP server's but the door's and the connector's. */
+/** Whether `toolName`'s results come from outside Life: a shell, the web, an MCP server's but the agent tool server's and the connector's. */
 export const isOutsideTool = (toolName: string) =>
   OUTSIDE_TOOLS.has(toolName) ||
   (toolName.startsWith("mcp__") &&
-    !toolName.startsWith(DOOR_TOOL) &&
+    !toolName.startsWith(AGENT_TOOL_PREFIX) &&
     !isConnectorRead(toolName));
 
 /** An outside result's `text` as the model reads it: data from `toolName`, the notice first. */
@@ -124,7 +124,7 @@ export function resultTextOf(
   roots: RecordedRoots = { own: [], recorded: [] }
 ) {
   const { text, toolName } = call;
-  if (toolName.startsWith(DOOR_TOOL) || isConnectorRead(toolName)) {
+  if (toolName.startsWith(AGENT_TOOL_PREFIX) || isConnectorRead(toolName)) {
     return;
   }
   const isOutside =

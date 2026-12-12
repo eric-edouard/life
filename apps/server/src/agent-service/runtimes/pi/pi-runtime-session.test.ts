@@ -81,7 +81,7 @@ describe("pi launch constraints", () => {
     });
   });
 
-  it("pi runs its one model by the desk's word, and refuses another", async () => {
+  it("pi runs its one model by the agent service's word, and refuses another", async () => {
     const pi = piRuntime(row, TEST_LAUNCH_WITHIN_MS);
     expect(
       (await (await pi.start({ ...agent, model: "flash" }, "Hi.")).ended).ok

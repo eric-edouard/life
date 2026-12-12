@@ -2,7 +2,7 @@ import { z } from "zod";
 import { isEventHandedToTurn } from "../../agent-service-reads/agent-reads";
 import { readAgentServiceStore } from "../../agent-service-reads/agent-service-read";
 import { clock } from "../../core/clock";
-import { decisionAnswerEventIdOf } from "../../events/events";
+import { requestAnswerEventIdOf } from "../../events/events";
 import {
   LATER,
   liftLaterOf,
@@ -36,7 +36,7 @@ import { removeEventByHisWord } from "./owner-request-event-calendar";
 /** Whether the asker's turn took his answer to `d` (its `decision.answered` handed to a turn): then Undo can't stop it. */
 const isTakenOf = (d: SubmittedRequestForOwner) => {
   const r = readAgentServiceStore(
-    (db) => isEventHandedToTurn(db, decisionAnswerEventIdOf(d)),
+    (db) => isEventHandedToTurn(db, requestAnswerEventIdOf(d)),
     false
   );
   return r.state === "ok" && r.value;
@@ -114,7 +114,7 @@ export function afterAnswer(
 /**
  * His Undo of his answer to card `ref` (`answer_request_for_owner` with `undo`): its calendar event removed, or a sent draft deleted for everyone first, where its
  * chat allows it (reported only once its network confirmed), then the answer withdrawn and the card open again. Refused,
- * with what was done, once the asker's turn took it or the answer did something outside Life; the desk's tick stops a
+ * with what was done, once the asker's turn took it or the answer did something outside Life; the agent service's tick stops a
  * turn queued on it (`stopWithdrawn`).
  */
 export const undoAnswer = (ref: string, remove = removeEventByHisWord) =>

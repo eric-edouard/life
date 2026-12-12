@@ -16,7 +16,7 @@ const { BRIDGES, isBridgeAdded, readLogins, readPin, signInOf } = matrixService;
 
 import type { PhonePushFailing } from "../../sources/voice-server/voice-server-push";
 import { readPhonePushFailing } from "../../sources/voice-server/voice-server-push";
-import type { Need } from "../asks/needs";
+import type { RequestNeed } from "../asks/needs";
 import { localDate } from "../time/zone-store";
 
 // The fix asks (the v4 plan, bundle E): what is broken and needs him, written by code from a fixed list, never by a
@@ -54,7 +54,7 @@ export interface Fix {
   budgetMonthly?: number;
   context: string;
   /** What he needs in hand to do it: a sign-in's PIN, with its copy button. */
-  needs?: readonly Need[];
+  needs?: readonly RequestNeed[];
   network?: string;
   options: readonly ("keep" | "later" | "mac" | "raise")[];
   question: string;

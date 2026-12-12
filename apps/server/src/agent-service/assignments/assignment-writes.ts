@@ -23,7 +23,7 @@ import { AGENT_SERVICE_ID } from "../../core/life-names";
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
 import { pathInside } from "../../core/path-inside";
-import { DESK_AGENT_FOLDERS } from "../../core/paths";
+import { AGENT_SERVICE_AGENT_FOLDERS } from "../../core/paths";
 import { settings } from "../../core/settings";
 import { EVENT_CHANNELS } from "../../events/event-channels";
 import { unknownInFilterOf } from "../../events/event-match";
@@ -41,7 +41,7 @@ import type { MatterWatch } from "../../records/matter-event";
 import { matterWatchOf } from "../../records/matter-event";
 import type { OpenedBy } from "../../records/registered-agent";
 import { MatterId } from "../../wire/matter-id";
-import { withdrawOpenDecisions } from "../owner-requests/owner-request-asks";
+import { withdrawOpenRequests } from "../owner-requests/owner-request-asks";
 import { runtimeFor } from "../runtimes/runtime-fallback";
 import type { AgentService } from "../store/agent-service-writes";
 import {
@@ -50,6 +50,7 @@ import {
   markTurnHeard,
   recordToldWork,
   releaseMatterWork,
+  runAgentServiceTransaction,
   upsertMatterWork,
   writeWait,
 } from "../store/agent-service-writes";
@@ -60,14 +61,14 @@ import {
 } from "../store/agent-session-writes";
 import { waitOf, withStandingOf } from "../wakes/wake-rule";
 
-// An assignment's lifecycle, written by the desk and by an agent's door tools (`agent-tool-mcp.ts`, which checks it is
+// An assignment's lifecycle, written by the agent service and by an agent's registered agent tools (`agent-tool-mcp.ts`, which checks it is
 // active): how an agent is registered, an assignment opened, re-pointed, waited, noted and closed. Each writes its row
-// at once; a desk turn running notes that it was heard from (`heard_at`) and how it will end.
+// at once; an agent service turn running notes that it was heard from (`heard_at`) and how it will end.
 
 /** The wait a new assignment opens with (`openAssignment`): due at once, never its agent's own. */
 export const FIRST_TURN_WAIT = "first turn";
 
-/** Where a new assignment's notes file goes: in his agents repo (`desk.agentsRepo`), else under the desk's folders. */
+/** Where a new assignment's notes file goes: in his agents repo (`desk.agentsRepo`), else under the agent service's folders. */
 const notesPathOf = (id: string) =>
   resolveNotesPath(`assignments/${id}/NOTES.md`);
 
@@ -144,7 +145,7 @@ export function insertAgent(
   }
 ) {
   const id = newId("agt");
-  const folder = a.folder ?? join(DESK_AGENT_FOLDERS, id);
+  const folder = a.folder ?? join(AGENT_SERVICE_AGENT_FOLDERS, id);
   addAgent(db, {
     brief: a.brief,
     createdAt: clock().toISOString(),
@@ -163,19 +164,21 @@ export function insertAgent(
 /**
  * Registers an agent on his words (`insertAgent`), with its own assignment (on `matter` instead when given): active, its
  * first turn due now, in its standing `role` when it has one (one active or stopped of each: the store refuses a
- * second). Refused while the desk keeps its most agents.
+ * second). Refused while the agent service keeps its most agents.
  */
 export function register(
-  desk: AgentService,
+  agentService: AgentService,
   a: Parameters<typeof insertAgent>[1] & { matter?: string }
 ) {
-  const { db } = desk;
+  const { db } = agentService;
   if (isFull(db)) {
-    throw new Error("Not done: the desk keeps 50 agents active at most.");
+    throw new Error(
+      "Not done: the agent service keeps 50 agents active at most."
+    );
   }
   return db.transaction(() => {
     const { id } = insertAgent(db, a);
-    openAssignment(desk, id, { matter: a.matter, openedBy: "owner" });
+    openAssignment(agentService, id, { matter: a.matter, openedBy: "owner" });
     return id;
   })();
 }
@@ -212,7 +215,7 @@ export function writeMatterWatch(
  * On a matter assignment, also records the matter's `watch` event (its triggers, or none) in `matter-log.jsonl`.
  */
 export async function setWait(
-  desk: AgentService,
+  agentService: AgentService,
   s: AssignmentRow,
   input: unknown,
   at = clock(),
@@ -224,8 +227,8 @@ export async function setWait(
     return r;
   }
   const asked = r.wait;
-  const channels = desk.channels ?? EVENT_CHANNELS;
-  const lists = waitChannelsOf(desk.sources, channels);
+  const channels = agentService.channels ?? EVENT_CHANNELS;
+  const lists = waitChannelsOf(agentService.sources, channels);
   for (const f of asked.events) {
     const refusal = filterRefusalOf(f, lists, channels);
     if (refusal) {
@@ -241,17 +244,17 @@ export async function setWait(
   }
   // His standing filters carry over from the wait this one replaces, read in the commit (`withStandingOf`).
   let committed = s;
-  const result = desk.db.transaction(() => {
+  const result = runAgentServiceTransaction(agentService.db, () => {
     const cur = beforeCommit ? beforeCommit() : s;
     committed = cur;
     const merged = withStandingOf(filtersOf(cur), asked);
     if ("wait" in merged) {
-      writeWait(desk.db, cur.id, merged.wait, false);
-      markTurnHeard(desk.db, cur, "waited");
+      writeWait(agentService.db, cur.id, merged.wait, false);
+      markTurnHeard(agentService.db, cur, "waited");
       afterCommit?.(cur);
     }
     return merged;
-  })();
+  });
   if ("wait" in result) {
     writeMatterWatch(committed, matterWatchOf(result.wait) ?? null, at);
   }
@@ -261,17 +264,17 @@ export async function setWait(
 /**
  * What follows an assignment `s` that ended, derived from the store, never queued: its matter's watch cleared when no
  * open assignment of an active agent carries it any more (`canonicalAssignmentOf`), and its open cards withdrawn (the
- * desk asked them, as `desk`). Each is checked before its write, so a second run (`reconcileDesk` after a crash)
+ * agent service asked them, as `desk`). Each is checked before its write, so a second run (`reconcileAgentService` after a crash)
  * writes nothing.
  */
 export const clearEndedAssignmentWork = async (
-  desk: AgentService,
+  agentService: AgentService,
   s: Pick<AssignmentRow, "agent_id" | "id" | "matter_id">
 ): Promise<void> => {
   if (s.matter_id) {
-    clearUncarriedWatch(desk.db, s.matter_id);
+    clearUncarriedWatch(agentService.db, s.matter_id);
   }
-  await withdrawOpenDecisions(desk.db, s, "its agent finished");
+  await withdrawOpenRequests(agentService.db, s, "its agent finished");
 };
 
 /** Clears matter `matterId`'s watch now: its worker works it no more. */
@@ -299,27 +302,27 @@ const clearUncarriedWatch = (
  * (`clearEndedAssignmentWork`). The turn it ran in ends by itself; the tick's close also stops it (`closeAssignment`).
  */
 export const endAssignment = async (
-  desk: AgentService,
+  agentService: AgentService,
   s: Pick<AssignmentRow, "agent_id" | "id" | "matter_id">,
   outcome: string
 ): Promise<void> => {
-  desk.db.transaction(() => {
-    closeOpenAssignment(desk.db, s.id, { outcome });
-    markTurnHeard(desk.db, s, "finished");
-  })();
-  await clearEndedAssignmentWork(desk, s);
+  runAgentServiceTransaction(agentService.db, () => {
+    closeOpenAssignment(agentService.db, s.id, { outcome });
+    markTurnHeard(agentService.db, s, "finished");
+  });
+  await clearEndedAssignmentWork(agentService, s);
 };
 
-/** Stops the desk's own run of agent `id`'s open turn (`turn`, read before whatever closes it), if it has one (`Runtime.stop`): every end, and his stop. A failure is logged. */
+/** Stops the agent service's own run of agent `id`'s open turn (`turn`, read before whatever closes it), if it has one (`Runtime.stop`): every end, and his stop. A failure is logged. */
 export async function stopOpenRun(
-  desk: AgentService,
+  agentService: AgentService,
   id: string,
-  turn = openTurn(desk.db, id)
+  turn = openTurn(agentService.db, id)
 ) {
   if (!turn?.session) {
     return;
   }
-  await runtimeFor(desk, agentOf(desk.db, id)?.runtime ?? "")
+  await runtimeFor(agentService, agentOf(agentService.db, id)?.runtime ?? "")
     ?.stop(turn.session)
     .catch((error: unknown) =>
       log("desk.runtime", {
@@ -360,11 +363,15 @@ export function commitAgentFiles(a: AgentRow, s: AssignmentRow) {
 }
 
 /** `replace_matter_work_notes`: replaces assignment `s`'s notes file, which opens its next packet and every wake's record (`resumedRecordOf`, `packet-records.ts`). */
-export function writeNotes(desk: AgentService, s: AssignmentRow, text: string) {
+export function writeNotes(
+  agentService: AgentService,
+  s: AssignmentRow,
+  text: string
+) {
   const path = resolveNotesPath(s.notes_path);
   mkdirSync(dirname(path), { recursive: true });
   writeFileSync(path, text);
-  markTurnHeard(desk.db, s);
+  markTurnHeard(agentService.db, s);
 }
 
 /**
@@ -372,7 +379,7 @@ export function writeNotes(desk: AgentService, s: AssignmentRow, text: string) {
  * and records it in `told_work` when tied to a thread entry. Returns the ask's id.
  */
 export function tellAssignment(
-  desk: AgentService,
+  agentService: AgentService,
   place: string,
   said: string,
   { entry, kind, ref }: { entry?: number; kind?: HandedKind; ref: string }
@@ -387,6 +394,6 @@ export function tellAssignment(
     "connector",
     "his words through Tell Life to one agent"
   );
-  recordToldWork(desk.db, line);
+  recordToldWork(agentService.db, line);
   return line.id;
 }

@@ -3,14 +3,14 @@ import { heldByAgents } from "../../agent-service-reads/agent-service-read";
 import { clock } from "../../core/clock";
 import { isHeldOf } from "../../memory/matters/held-matters";
 import { FIRST_TURN_WAIT, register } from "../assignments/assignment-writes";
-import { seeding, setup } from "../test-support/test-desk";
+import { seeding, setup } from "../test-support/test-agent-service";
 import {
   FIRST_REQUEST_OR_WAIT_DEADLINE_MS,
   isFirstRequestOrWaitOverdue,
   nextMatterAssignmentsOf,
 } from "./automatic-matter-assignment";
 
-// What the desk starts an agent on. Made-up matters, steps and agents.
+// What the agent service starts an agent on. Made-up matters, steps and agents.
 
 afterEach(() => {
   setSystemTime();
@@ -76,15 +76,20 @@ test("a matter an agent holds is skipped", () => {
 });
 
 test("his stopped agent holds its matter; an agent on its own holds none", () => {
-  const { desk } = setup();
+  const { agentService } = setup();
   const own = (subject: object) =>
-    register(desk, { brief: "Test brief", runtime: "fake", ...subject });
+    register(agentService, {
+      brief: "Test brief",
+      runtime: "fake",
+      ...subject,
+    });
   const stopped = own({ matter: "mat_a" });
-  seeding(desk.db).run("update agent set status = 'stopped' where id = ?", [
-    stopped,
-  ]);
+  seeding(agentService.db).run(
+    "update agent set status = 'stopped' where id = ?",
+    [stopped]
+  );
   own({});
-  const holds = heldByAgents(desk.db);
+  const holds = heldByAgents(agentService.db);
   // An agent's own assignment holds nothing.
   expect(holds.map((h) => h.matterId)).toEqual(["mat_a"]);
   expect(pick({ isHeld: isHeldOf(holds) })).toBe("mat_b");
@@ -135,7 +140,7 @@ test("a handed-out agent whose first turn began 2 hours ago is overdue when it n
   expect(isFirstRequestOrWaitOverdue(a, false, now)).toBe(true);
   expect(isFirstRequestOrWaitOverdue(a, false, now - 1)).toBe(false);
   expect(isFirstRequestOrWaitOverdue(a, true, now)).toBe(false);
-  // It works, then waits: its own wait keeps it, even once run out (its next turn is due); the desk's default does not.
+  // It works, then waits: its own wait keeps it, even once run out (its next turn is due); the agent service's default does not.
   const own = { ...a, wait_is_default: 0, wait_reason: "his quote" };
   expect(isFirstRequestOrWaitOverdue(own, false, now)).toBe(false);
   // The wait it opened with is not its own.

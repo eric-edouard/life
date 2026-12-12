@@ -50,7 +50,7 @@ import { messageRefOf, NO_DELETIONS } from "../corrections/deletions";
 import { readEpisode } from "../episodes/person-episodes";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as readEpisodesModule from "../episodes/read-episodes";
-import { requestDecision } from "../owner-requests/submit-owner-request";
+import { submitOwnerRequest } from "../owner-requests/submit-owner-request";
 import { DECISIONS } from "../owner-requests/submitted-request-events";
 import type { Ref } from "../refs/refs";
 import { parseRef } from "../refs/refs";
@@ -330,21 +330,21 @@ it("a card's context is required Markdown, at most 20,000 characters, and its li
     question: "Book Kit to fix the boiler?",
     title: "Fix the boiler",
   });
-  await expect(requestDecision("planner", ask("  "), now)).rejects.toThrow(
+  await expect(submitOwnerRequest("planner", ask("  "), now)).rejects.toThrow(
     "`context` is required"
   );
   await expect(
-    requestDecision("planner", ask("x".repeat(20_001)), now)
+    submitOwnerRequest("planner", ask("x".repeat(20_001)), now)
   ).rejects.toThrow("20000");
   await expect(
-    requestDecision(
+    submitOwnerRequest(
       "planner",
       ask("Kit's [quote](life:unit_0000000000ff)."),
       now
     )
   ).rejects.toThrow("the link life:unit_0000000000ff opens nothing (no unit");
   // A link inside code is not checked; a live one passes.
-  const asked = await requestDecision(
+  const asked = await submitOwnerRequest(
     "planner",
     ask(
       "See [how a draft is asked](life:ask/draft).\n```\n[no](life:unit_0000000000ff)\n```"
@@ -358,10 +358,10 @@ it("a card's context is required Markdown, at most 20,000 characters, and its li
     needs: [{ kind: "qr", ref, source: "Reef's WhatsApp of Tue" }],
   });
   await expect(
-    requestDecision("planner", qr("unit_0000000000ff"), now)
+    submitOwnerRequest("planner", qr("unit_0000000000ff"), now)
   ).rejects.toThrow("the qr need's `ref` unit_0000000000ff opens nothing");
   expect(
-    (await requestDecision("planner", qr("ask/draft"), now)).id
+    (await submitOwnerRequest("planner", qr("ask/draft"), now)).id
   ).toStartWith("dec_");
   rmSync(DECISIONS, { force: true });
 });

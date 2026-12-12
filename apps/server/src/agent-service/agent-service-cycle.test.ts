@@ -33,15 +33,15 @@ import {
 
 const stops: (() => void)[] = [];
 
-/** Runs phases on no desk: the phases under test never read it. */
+/** Runs phases on no agent service: the phases under test never read it. */
 const runAlone = (phases: Parameters<typeof runPhases>[0]) => {
-  const desk = {
+  const agentService = {
     get db(): never {
       throw new Error("no store in this test");
     },
     runtimes: {},
   };
-  return runPhases(phases, desk, {
+  return runPhases(phases, agentService, {
     isPollDue: true,
     people: () => Promise.reject(new Error("no people in this test")),
   });
@@ -54,7 +54,7 @@ afterEach(() => {
   mock.restore();
 });
 
-/** The desk's input events are scripted; real-watch delivery is covered in file-trigger.test.ts. */
+/** The agent service's input events are scripted; real-watch delivery is covered in file-trigger.test.ts. */
 async function started(clock = { at: 0 }) {
   const watch = scriptedWatch();
   const dir = mkdtempSync(join(tmpdir(), "desk-ticks-"));
@@ -82,7 +82,7 @@ async function started(clock = { at: 0 }) {
   return { answer, ticks, watch };
 }
 
-test("desk-ticks-on-his-answer: his answer written to decisions ticks the desk at once, not at the clock", async () => {
+test("desk-ticks-on-his-answer: his answer written to decisions ticks the agent service at once, not at the clock", async () => {
   const { answer, ticks } = await started();
   expect(ticks).toEqual([true]);
   await answer();
@@ -238,7 +238,7 @@ describe("the tick's phase table", () => {
   });
 });
 
-test("settings-switches-preserve-config: a paused desk tick never reads or dispatches work", async () => {
+test("settings-switches-preserve-config: a paused agent service tick never reads or dispatches work", async () => {
   const before = readSettings();
   try {
     setSettings({ desk: { ...before.desk, off: true } });
@@ -246,7 +246,7 @@ test("settings-switches-preserve-config: a paused desk tick never reads or dispa
     await tickIfOn({
       get db(): never {
         reads += 1;
-        throw new Error("paused desk touched its store");
+        throw new Error("paused agent service touched its store");
       },
       runtimes: {},
     });

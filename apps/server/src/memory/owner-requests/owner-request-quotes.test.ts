@@ -4,7 +4,7 @@ import {
   inputs,
   line,
   nameRow,
-} from "../../test-data/decisions-test-inputs";
+} from "../../test-data/owner-requests-test-inputs";
 import type { People } from "../people/read-people";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as files from "../units/read-units";

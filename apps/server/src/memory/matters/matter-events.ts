@@ -507,7 +507,7 @@ export const isClosingMatter = (
 /** A step still owed: not ended, nor ended on an unconfirmed clue. */
 const isOwed = (s: MatterNowStep) => !s.ending;
 
-/** The open matters breaking the invariant: each must carry a watch, a step he owes, or a live worker lease (`hasLiveLease`, the desk's `matter_work`). Pure. */
+/** The open matters breaking the invariant: each must carry a watch, a step he owes, or a live worker lease (`hasLiveLease`, the agent service's `matter_work`). Pure. */
 export const uncarriedOpenMattersOf = (
   matters: readonly MatterNow[],
   hasLiveLease: (matterId: string) => boolean

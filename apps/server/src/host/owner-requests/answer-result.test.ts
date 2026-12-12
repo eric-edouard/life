@@ -4,19 +4,19 @@ import { mkdirSync, readFileSync, rmSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { SCHEMA } from "../../agent-service-reads/agent-service-schema";
 import { DAY } from "../../core/clock";
-import { DESK_STORE } from "../../core/paths";
+import { AGENT_SERVICE_STORE } from "../../core/paths";
 import { mayHaveGone, notSent } from "../../core/refused";
 import { setSettings } from "../../core/settings";
 import { readCorrections } from "../../memory/corrections/corrections";
 import { notSentOf } from "../../memory/owner-requests/owner-request-after-answer";
 import type { InboxRequestForOwner } from "../../memory/owner-requests/owner-request-model";
 import type { RequestForOwner } from "../../memory/owner-requests/requests-for-owner";
-import { LIFE_DECISIONS } from "../../memory/owner-requests/requests-for-owner";
-import { requestDecision } from "../../memory/owner-requests/submit-owner-request";
+import { LIFE_OWNER_REQUESTS } from "../../memory/owner-requests/requests-for-owner";
+import { submitOwnerRequest } from "../../memory/owner-requests/submit-owner-request";
 import type { SubmittedRequestForOwner } from "../../memory/owner-requests/submitted-request-events";
 import { DECISIONS } from "../../memory/owner-requests/submitted-request-events";
 import { agentQuestionsNow } from "../../memory/owner-requests/submitted-requests";
-import { voiceDecisionRefOf } from "../../memory/people/voice-guesses";
+import { voiceConfirmationRefOf } from "../../memory/people/voice-guesses";
 import { CORRECTIONS } from "../../memory/store/memory-paths";
 import type { NamingQueueItem } from "../../sources/voice-server/voice-server-speakers";
 import { expectWire } from "../../test-data/connector/wire-fixture";
@@ -44,7 +44,7 @@ const OPTIONS = [
   { id: "wait", label: "Wait" },
 ];
 const card = (asker = "planner", agent?: string) =>
-  requestDecision(
+  submitOwnerRequest(
     asker,
     {
       ...(agent ? { agent } : {}),
@@ -208,7 +208,7 @@ test("an answered decision asked the same answer again under a new key: its firs
   expect(sends).toHaveBeenCalledTimes(1);
 });
 
-// A registered agent's desk that never queues: the answer once waited 5 s for it.
+// A registered agent's agent service that never queues: the answer once waited 5 s for it.
 test("an asker whose desk never queues is not waited for: the result comes at the proof", async () => {
   const { id } = await card("desk", "agt_0123456789ab");
   const started = performance.now();
@@ -367,12 +367,12 @@ test("a decision without a send: its plan has no send steps", async () => {
   expect(sends).not.toHaveBeenCalled();
 });
 
-test("a registered agent's asker: not yet without a desk, queued then woken as the desk's rows say", async () => {
+test("a registered agent's asker: not yet without an agent service, queued then woken as the agent service's rows say", async () => {
   const { id } = await card("desk", "agt_0123456789ab");
   setSettings({ desk: { defaultRuntime: "claude", runtimes: { claude: {} } } });
-  rmSync(dirname(DESK_STORE), { force: true, recursive: true });
-  mkdirSync(dirname(DESK_STORE), { recursive: true });
-  const db = new Database(DESK_STORE, { create: true, strict: true });
+  rmSync(dirname(AGENT_SERVICE_STORE), { force: true, recursive: true });
+  mkdirSync(dirname(AGENT_SERVICE_STORE), { recursive: true });
+  const db = new Database(AGENT_SERVICE_STORE, { create: true, strict: true });
   db.run(SCHEMA);
   db.run(
     "insert into assignment (id, agent_id, opened_at, opened_by, notes_path, wait_until) values ('asg_test', 'agt_0123456789ab', '2026-11-18T08:00:00.000Z', 'owner', 'NOTES.md', '2026-11-19T08:00:00.000Z')"
@@ -434,7 +434,7 @@ test("a registered agent's asker: not yet without a desk, queued then woken as t
   } finally {
     db.close();
     setSettings({ desk: null });
-    rmSync(dirname(DESK_STORE), { force: true, recursive: true });
+    rmSync(dirname(AGENT_SERVICE_STORE), { force: true, recursive: true });
   }
 }, 15_000);
 
@@ -460,7 +460,7 @@ test("each kind says what changed: an ending, a person (two parallel calls write
     ],
     words: 9,
   };
-  const voiceRef = voiceDecisionRefOf(NO_ONE, item);
+  const voiceRef = voiceConfirmationRefOf(NO_ONE, item);
   guesses = [
     asInbox({
       group: "ending",
@@ -532,7 +532,7 @@ test("each kind says what changed: an ending, a person (two parallel calls write
   }
 });
 
-test("a new matter: Start asks the desk with his words, reports its stages in one plan and returns the desk's result", async () => {
+test("a new matter: Start asks the agent service with his words, reports its stages in one plan and returns the agent service's result", async () => {
   const steps = ["obs_000000000071", "unit_000000000072"];
   const newMatter = asInbox({
     group: "new matter",
@@ -552,7 +552,7 @@ test("a new matter: Start asks the desk with his words, reports its stages in on
     },
   ]);
   const started = readStarted();
-  const desk = spyOn(
+  const agentService = spyOn(
     await import("../agents/change-registered-agent"),
     "changeRegisteredAgent"
   ).mockImplementation((_change, c) => {
@@ -563,7 +563,7 @@ test("a new matter: Start asks the desk with his words, reports its stages in on
     for (const { stage, ...detail } of started.stages) {
       c?.report({ step: stage as ProgressStep, ...detail });
     }
-    // The desk anchors its agent on the matter: the card leaves.
+    // The agent service anchors its agent on the matter: the card leaves.
     guesses = [];
     return Promise.resolve(started as never);
   });
@@ -586,7 +586,7 @@ test("a new matter: Start asks the desk with his words, reports its stages in on
       "recorded",
     ]);
     expect(reported[0]).toMatchObject({ limitSeconds: 25 });
-    expect(desk.mock.calls[0]?.[0]).toEqual({
+    expect(agentService.mock.calls[0]?.[0]).toEqual({
       action: "start",
       said: "Serviced and the leak fixed",
       step: newMatter.ref,
@@ -596,20 +596,20 @@ test("a new matter: Start asks the desk with his words, reports its stages in on
       start: { state: "started" },
     });
     expect(readCorrections()).toEqual([]);
-    // The same tap again after a dropped stream: its result, no second ask of the desk.
+    // The same tap again after a dropped stream: its result, no second ask of the agent service.
     expect(
       await call(newMatter.ref, ["start"], "tap-s", {
         note: "Serviced and the leak fixed",
       }).result
     ).toBe(r);
-    expect(desk).toHaveBeenCalledTimes(1);
+    expect(agentService).toHaveBeenCalledTimes(1);
   } finally {
-    desk.mockRestore();
+    agentService.mockRestore();
     restoreBook();
   }
 });
 
-/** The desk's answer to a start, as the phone's fixture has it: one that began, else `not_started`. */
+/** The agent service's answer to a start, as the phone's fixture has it: one that began, else `not_started`. */
 function readStarted(name = "started") {
   return JSON.parse(
     readFileSync(
@@ -622,7 +622,7 @@ function readStarted(name = "started") {
   ) as { stages: { stage: string }[] };
 }
 
-test("registered-agent-goal-kept: a new matter's Start the desk did not start: the result says where it stopped, the card stays, and his next tap starts again", async () => {
+test("registered-agent-goal-kept: a new matter's Start the agent service did not start: the result says where it stopped, the card stays, and his next tap starts again", async () => {
   const newMatter = asInbox({
     group: "new matter",
     matter: { id: "matter_000000000008", name: "Frame the photo" },
@@ -640,7 +640,7 @@ test("registered-agent-goal-kept: a new matter's Start the desk did not start: t
       steps: [{ ref: "obs_000000000081" }],
     },
   ]);
-  const desk = spyOn(
+  const agentService = spyOn(
     await import("../agents/change-registered-agent"),
     "changeRegisteredAgent"
   )
@@ -659,16 +659,16 @@ test("registered-agent-goal-kept: a new matter's Start the desk did not start: t
       start: { failed: { stage: "desk_accepted" }, state: "not_started" },
     });
     expect(guesses).toEqual([newMatter]);
-    // The same tap's retry after a dropped stream gets its failed result: the desk is not asked again.
+    // The same tap's retry after a dropped stream gets its failed result: the agent service is not asked again.
     expect(await call(newMatter.ref, ["start"], "tap-1").result).toMatchObject({
       start: { state: "not_started" },
     });
-    expect(desk).toHaveBeenCalledTimes(1);
+    expect(agentService).toHaveBeenCalledTimes(1);
     const again = await call(newMatter.ref, ["start"], "tap-2").result;
     expect(again).toMatchObject({ start: { state: "started" } });
-    expect(desk).toHaveBeenCalledTimes(2);
+    expect(agentService).toHaveBeenCalledTimes(2);
   } finally {
-    desk.mockRestore();
+    agentService.mockRestore();
     restoreBook();
   }
 });
@@ -692,7 +692,7 @@ test("a voice card's tap: refused with no write once its group grew, accepted wh
     ],
     words: 9,
   };
-  const voiceRef = voiceDecisionRefOf(NO_ONE, shown);
+  const voiceRef = voiceConfirmationRefOf(NO_ONE, shown);
   guesses = [asInbox({ group: "voice", ref: voiceRef })];
   const grown = {
     ...shown,
@@ -746,7 +746,7 @@ test("your move: Mark step done ends its step alone; Drop ends another's the sam
     asInbox({
       group: "your move",
       matter: { id: matter, name },
-      options: LIFE_DECISIONS["your move"].options.filter(
+      options: LIFE_OWNER_REQUESTS["your move"].options.filter(
         (o) => o.id !== "start"
       ),
       ref: `move:${matter}/${subject}`,

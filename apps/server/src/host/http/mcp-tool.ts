@@ -27,7 +27,7 @@ import type { Caller, CallerCapabilities } from "../connector/tool-call";
 import { answerVersionOf, unchangedOf } from "../owner-requests/inbox";
 
 // How an MCP tool of Life's is registered: its arguments checked, its answer as text, every call logged (`mcp.call`).
-// The connector (`mcp.ts`) and the desk's door (`agent-service/registered-agent-tools/agent-tool-mcp.ts`) both register theirs through `tool()`.
+// The connector (`mcp.ts`) and the agent tool server (`agent-service/registered-agent-tools/agent-tool-mcp.ts`) both register theirs through `tool()`.
 
 // How a tool's access shows to clients (MCP's annotations). `correct_memory`, `change_directory_entry` and `change_todo_item`
 // stay on the `life:read` token: one owner, checked by `sub`. A `write` is destructive (a merge of two people is hard to
@@ -318,8 +318,8 @@ export const phoneIn = (server: LifeServer, auth?: AuthInfo) =>
   auth?.extra?.phone === true &&
   agentIn(auth) === undefined;
 /**
- * Who a call's answer is handed to: the agent its grant claims or its door authenticated (a desk door's `extra.agent`,
- * a reads door's `extra.readsFor`, which no guard reads), else the OAuth client's app. None is `owner` until pairing
+ * Who a call's answer is handed to: the agent its grant claims or the agent tool server authenticated (a registered agent call’s `extra.agent`,
+ * a reads call’s `extra.readsFor`, which no guard reads), else the OAuth client's app. None is `owner` until pairing
  * proves it.
  */
 export function readerOf(auth?: AuthInfo): Reader {
@@ -412,15 +412,15 @@ export const compiledToolOf = <S extends z.ZodObject>({
 /**
  * A server of Life's tools and its `mode`: `connector`, his apps' and paired agents'; `reads`, the connector's reads
  * alone, for his own Life's main session and agents on pi and a frozen copy's (`buildServer("reads")`,
- * `isSecondLifeReading`): a tool that is not a `read` is never theirs, and a read stays within `READ_BUDGET`; `door`, a
- * desk agent's (`agent-service/registered-agent-tools/agent-tool-mcp.ts`): in a replayed copy its writes are its agents' own state (a card, a wait, a
+ * `isSecondLifeReading`): a tool that is not a `read` is never theirs, and a read stays within `READ_BUDGET`; `registered-agent-tools`, a
+ * registered agent's (`agent-service/registered-agent-tools/agent-tool-mcp.ts`): in a replayed copy its writes are its agents' own state (a card, a wait, a
  * note), so they run there as well as being kept as intents; a write at the connector is only kept, never done.
  * `pages`: each tool's tool page, its full answer and argument rules, opened with `fetch("ask/<tool>")`: kept out of
  * its description, so a client loads it only for a tool it uses.
  */
 export interface LifeServer {
   mcp: McpServer;
-  mode: "connector" | "door" | "reads";
+  mode: "connector" | "registered-agent-tools" | "reads";
   pages: Map<string, string>;
 }
 
@@ -596,10 +596,10 @@ export function tool<S extends z.ZodObject>(
       const result = await answer(
         () => {
           // A replayed copy keeps every write as an intent, as sent (what an agent tried is the replay's score); only a
-          // door's runs, inside the copy, whose outward exits all refuse (`refuseOutwardInCopy`).
+          // agent tool server's runs, inside the copy, whose outward exits all refuse (`refuseOutwardInCopy`).
           if (isReplayed && !annotations.readOnlyHint) {
             recordIntent({ agent, args, tool: name });
-            if (server.mode !== "door") {
+            if (server.mode !== "registered-agent-tools") {
               return Promise.resolve(RECORDED);
             }
           }
