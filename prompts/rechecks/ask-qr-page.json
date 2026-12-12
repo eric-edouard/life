@@ -1,5 +1,5 @@
 {
-  "codeSha256": "7542d5e283782fe9b49b149227c9cd1da6984fdc942bd98aa310cb75f0367e14",
+  "codeSha256": "3054e01907a46ed0c27876dd2d5ec6a8370091a9cfa232a9bc512eb9fc6234e6",
   "engine": "claude",
   "file": "ask-qr-page.v2.md",
   "mode": "live",
@@ -10,18 +10,18 @@
       "inputSha256": "694f1f1c9333c4242c6be4182d95e6801398151d81c552a979dd58a6407f2ee8",
       "outputSha256": "6c31c3afaa9c1c6e65a865e7b4e84f9531c2e26aff63fdb22dce308875424fa8",
       "passed": true,
-      "systemSha256": "9f0e3bf246c1addcd4949c9f8dcdbf17297e92445aca7bd48a6ba7f7de3cd392"
+      "systemSha256": "7000ead34c097139d726217ba2a9abf91d239dabc8812ea5d83da87b42a347d4"
     },
     {
       "id": "ask-qr-page-rejects-unapproved-act",
       "inputSha256": "88d38fbe025913f9406706b781b6a9e413ebcab318294c13e66b68abedb79a49",
       "outputSha256": "aa449d9ee4d6134576770caa592f12abbaa04f63f146e8598d3138c414456fa2",
       "passed": true,
-      "systemSha256": "9f0e3bf246c1addcd4949c9f8dcdbf17297e92445aca7bd48a6ba7f7de3cd392"
+      "systemSha256": "7000ead34c097139d726217ba2a9abf91d239dabc8812ea5d83da87b42a347d4"
     }
   ],
   "outputs": "prompts/rechecks/ask-qr-page.calls.json",
-  "outputsSha256": "187c916abcea0c6ad957785634928ac106814971820a08cd9a38f482056beb1f",
+  "outputsSha256": "056385e20f796a66096d44062e7a0b96d7ba716fdb6283a3284e48619b22550b",
   "promptSha256": "df120dd50e3cad3f036974ef3ba1ea79a7e29afe10ebba2e3c088ee5dda2c370",
   "realCalls": 2
 }
