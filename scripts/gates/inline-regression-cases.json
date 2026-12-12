@@ -75,6 +75,7 @@
     "chat-row-suggestion-draft-decodes",
     "claude-provider-uses-configured-login",
     "claude-quota-reserve-stops-heavy-work",
+    "nightly-reserve-shared-provider",
     "client-calls-have-producers",
     "closed-matters-invalid-date",
     "closeness-due-same-as-raw-events",

@@ -206,17 +206,18 @@ The night, backup and bridge restart use the Mac's civil date and hour for their
 - Everything looks back 7 days.
 - **Backfill:** a tick reads past days with a model only once `backfillFrom` is set: a user's pick under setup's "How
   far back" is the yes that "ask first" and frozen prompts call for; the cost it was shown is an estimate
-  (`backfillEstimateOf`), and what bounds it is the quota's reserve and the month's budget. `host/night/backfill.ts` runs,
+  (`backfillEstimateOf`), bounded by the month's budget and any shared nightly reserve. `host/night/backfill.ts` runs,
   once the night is done, one week per tick: hearing voice notes, historical units, episodes and extract newest month
-  first, then conversation summaries (a night's share of summaries per tick), stopping at the
-  quota reserve or the month's budget. Its range ends where the night's window started on the day of the pick; a new
+  first, then conversation summaries (a night's share of summaries per tick), stopping at either limit. Its range ends where the night's window started on the day of the pick; a new
   pick keeps the weeks read and runs summaries again. `backfillFrom: null` stops it. Its progress is `LIFE_STATE_DIR/memory/backfill.json` and the source's integration line.
   Imports and backfills run on `backfillEngine`, else `engine`.
 - **Eval fixtures:** `bun scripts/evals/matter-eval.ts --check` and `bun scripts/evals/icon-cases.ts --check` validate eval fixtures; live modes check `spendGuard` before work.
-- **Changed prompt cases:** `LIFE_OWNER_DATA_DIR=<fabricated root> LIFE_STATE_DIR=<isolated state> bun scripts/evals/prompt-versions.ts --run-cases --stage <stage>` uses the one stage/suite/case table in `test-data/model-stage-fixtures.json`. The root must contain `fabricated-prompt-cases.json`, fabricated truth and zones. It renders production instructions, checks the chosen provider’s reserve before each bounded call and writes positive-call evidence to `prompts/rechecks/`. Ordinary checks replay fake I/O and validate existing evidence without asking models; replay can never freeze a bumped version. Unchanged historical versions retain their recorded rechecks.
-- **Quota:** over 75% of the selected Claude or Codex subscription quota (`reserved`) imports and
-  `scripts/evals/fact-eval.ts` and the bench refuse to start (the bench's own grading, `scripts/evals/fact-eval.ts --json`, skips the check). The
-  night always runs. The quota is read from `codex app-server` or Claude Code’s `/usage` local command (zero model turns) at the start and end of
+- **Changed prompt cases:** `LIFE_OWNER_DATA_DIR=<fabricated root> LIFE_STATE_DIR=<isolated state> bun scripts/evals/prompt-versions.ts --run-cases --stage <stage>` uses the one stage/suite/case table in `test-data/model-stage-fixtures.json`. The root must contain `fabricated-prompt-cases.json`, fabricated truth and zones. It renders production instructions, checks the monthly budget and any shared nightly reserve before each bounded call and writes positive-call evidence to `prompts/rechecks/`. Ordinary checks replay fake I/O and validate existing evidence without asking models; replay can never freeze a bumped version. Unchanged historical versions retain their recorded rechecks.
+- **Quota:** imports, backfills, evaluations and benchmarks wait above 75% usage only when they share
+  the nightly provider's subscription. The night itself always runs. Compare the effective workload provider
+  (including a model override) with the configured nightly provider. For example, a Codex evaluation
+  uses no nightly reserve when the night runs on OpenRouter. The monthly spending limit applies independently.
+  The quota is read from `codex app-server` or Claude Code’s `/usage` local command (zero model turns) at the start and end of
   each processing run, eval and bench (`metered`, `run.ts`), logged as `quota.read`, and shown in the report. Model-calling memory commands check `spendGuard` before preparing work; assistant imports check it before every batch. The guard includes today’s live billed spend without changing the public closed-day budget projection. What a run spent
   is derived when read: `useOf` in `run-log.ts`.
 - **Failures:** a failed model call (one waits up to an hour, `MODEL_TIMEOUT_MS`) or a source that throws fails the

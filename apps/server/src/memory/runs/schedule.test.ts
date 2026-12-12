@@ -175,7 +175,7 @@ test("over 75% of his Codex quota what can wait waits, until the quota resets", 
   expect(reserved(quota(99), at(14, 28).getTime())).toBe(false);
   // At the tick's own time, never the test's: the reset is a fixed date that the real clock passes.
   expect(quotaLine(quota(80), at(14).getTime(), "codex")).toBe(
-    `Codex quota: 80% used, resets ${localTime(at(7, 27).toISOString())}: over 75%, imports and evals wait`
+    `Codex quota: 80% used, resets ${localTime(at(7, 27).toISOString())}: over 75%, imports and evaluations using this provider wait`
   );
   expect(quotaLine({ resetsAt: null, used: 12 }, undefined, "codex")).toBe(
     "Codex quota: 12% used"

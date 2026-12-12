@@ -3,7 +3,7 @@ import { clock, daysBefore, HOUR, MIN } from "../../core/clock";
 import type { Engine } from "../../core/engine";
 import { readJson, writeJson } from "../../core/files";
 import { systemZone } from "../../core/platform";
-import { providerOf, quota, readEngine } from "../../models/llm";
+import { llmFor, providerOf, quota, readEngine } from "../../models/llm";
 import type { Quota } from "../../models/model-call";
 import { OUT } from "../store/memory-paths";
 import { dayStart, localTime, wall } from "../time/zone-store";
@@ -84,10 +84,7 @@ export const afterNightDue = (
   (isDoneFor(tick, night) || tick.hour >= AFTER_NIGHT_HOUR) &&
   decide(tick, job) === "run";
 
-/**
- * Above this share of his chosen subscription plan, the runs that can wait do (imports, evals), so the night keeps
- * the rest: a re-read night takes about 12 to 14% of a week (the 21 Oct review, gap 6).
- */
+/** Preserve capacity for the night only on the subscription it uses. */
 const RESERVE = 75;
 
 /** True while `q` is over the reserve, until its window resets; an unread quota holds nothing. */
@@ -103,13 +100,17 @@ export const quotaLine = (
   now = clock().getTime(),
   engine = readEngine()
 ) =>
-  `${providerOf(engine).label} quota: ${q ? `${q.used}% used${q.resetsAt ? `, resets ${localTime(q.resetsAt)}` : ""}` : "not read"}${reserved(q, now) ? `: over ${RESERVE}%, imports and evals wait` : ""}`;
+  `${providerOf(engine).label} quota: ${q ? `${q.used}% used${q.resetsAt ? `, resets ${localTime(q.resetsAt)}` : ""}` : "not read"}${reserved(q, now) ? `: over ${RESERVE}%, imports and evaluations using this provider wait` : ""}`;
 
-/** An eval or a bench run starts only under the reserve (his decision 12, 21 Oct: evals right after a reset). */
+/** A bench or evaluation can override the workload provider without changing the nightly settings. */
 export async function spareQuota(engine?: Engine) {
-  const q = await quota(engine);
+  const workload = llmFor("main", engine).engine;
+  if (workload !== readEngine()) {
+    return;
+  }
+  const q = await quota(workload);
   if (reserved(q)) {
-    throw new Error(quotaLine(q, clock().getTime(), engine));
+    throw new Error(quotaLine(q, clock().getTime(), workload));
   }
 }
 
