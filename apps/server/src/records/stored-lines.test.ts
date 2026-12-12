@@ -1,121 +1,25 @@
 import { describe, expect, test } from "bun:test";
-import { readdirSync, readFileSync } from "node:fs";
-import { join } from "node:path";
+import { readdirSync } from "node:fs";
+import { z } from "zod";
 import { HISTORICAL_STORED_LINES } from "../test-data/stored-record-fixtures";
 import { ROWS } from "../test-data/stored-record-schemas";
 
-export const NOT_STORED: Record<string, string> = {
-  AgentChange: "a change asked of the desk's store, never a line",
-  AgentWait: "the desk store's wait, not a file's line",
-  Appointment: "a part of Appointments",
-  AppointmentId: "an id inside Appointments and its events",
-  AppointmentOccurrence: "a part of AppointmentEvent",
-  Area: "an entry of AreasFile",
-  ArrivalAppointmentReply: "one case of ModelAnalysisResult",
-  ArrivalConfirmReply: "one case of ModelAnalysisResult",
-  ArrivalTriggerReply: "one case of ModelAnalysisResult",
-  Bcp47: "a language tag inside a person",
-  Birthday: "a birthday field",
-  Chat: "an entry of ChatsFile",
-  ChatMarks: "the marks of one chat, inside ChatMarksFile",
-  ChatNotify: "an enum inside chat marks",
-  ClosenessLevel: "the closeness enum",
-  CommunicationStyleLine: "a part of CommunicationStyle",
-  ContentHash: "a hash field",
-  ContextMarkdown: "a text field",
-  Cut: "one cut in Correction",
-  DayRecord:
-    "the reply inside a DayRecordReply, one case of ModelAnalysisResult",
-  DayRecordReply: "one case of ModelAnalysisResult",
-  EpisodeId: "an episode id field",
-  EventFilter: "a filter inside a wait",
-  FoundQuote: "one quote inside a stored record",
-  GoalText: "a goal field",
-  Handles: "handles inside PeopleFile and OrganizationsFile",
-  HistoryPart: "a part of History",
-  Importance: "an importance field",
-  InstructionId: "an instruction id field",
-  LeftForHim: "a part of a LeftReply",
-  LeftReply: "a reply inside a ModelAnalysisResult",
-  LocalTime: "a time inside Episode and appointments",
-  MadeBy: "provenance inside a stored record",
-  MaterialChange: "a strict component of a MatterEvent",
-  MatterControl: "a strict component of a MatterEvent",
-  MatterControlAxis: "a strict component of a MatterEvent",
-  MatterDelivery: "a strict component of a MatterEvent",
-  MatterEnding: "a strict component of a MatterEvent",
-  MatterEventBy: "a strict component of a MatterEvent",
-  MatterEventId: "a strict component of a MatterEvent",
-  MatterEvidence: "a strict component of a MatterEvent",
-  MatterFeedback: "a strict component of a MatterEvent",
-  MatterImpact: "a strict component of a MatterEvent",
-  MatterLifecycle: "a strict component of a MatterEvent",
-  MatterMode: "a strict component of a MatterEvent",
-  MatterOrigin: "a strict component of a MatterEvent",
-  MatterStepKind: "a strict component of a MatterEvent",
-  MatterWatch: "a strict component of a MatterEvent",
-  MemoryType: "an enum inside Unit, Verdict and MemoryLabel",
-  Modality: "the observation modality enum",
-  MoveReply: "one case of ModelAnalysisResult",
-  NamedVoice: "a part of a VoiceNamingReply",
-  NextStep: "a matter next-step component",
-  NextStepKind: "the next-step kind enum",
-  ObservationId: "an observation id field",
-  Organization: "an entry of OrganizationsFile",
-  OrganizationPerson: "a part of Organization",
-  OwnerChangeFrom: "an enum inside OwnerChange",
-  PageSection: "the page-section enum",
-  Person: "an entry of PeopleFile",
-  PersonaLine: "a part of Persona",
-  PersonRef: "a person reference field",
-  Photo: "a part of SourceEvent",
-  PictureFrom: "an enum inside a person",
-  QuietLine: "a line the agent says, never stored",
-  RawRef: "a strict component of a MatterEvent",
-  RecordingKind: "an enum inside Verdict",
-  SituationPart: "a part of Situation",
-  SourceFile: "a part of SourceEvent",
-  SubjectRef: "a subject reference field",
-  SummaryReply: "one case of ModelAnalysisResult",
-  UnitId: "a unit id field",
-  VoiceNamingReply: "one case of ModelAnalysisResult",
-  WaitFilter: "a filter inside a wait",
-  WritableCorrection: "writer validation of Correction, not a second record",
-};
-
-const RECORDS_DIR = join(import.meta.dir);
-const EXPORTED_SCHEMA = /^export const ([A-Z]\w*) =\s*(?:z\b|[A-Z]\w*\.)/gm;
-
-const exportedSchemas = () => [
-  "Intent",
-  "WakePointer",
-  "StyleWant",
-  "DecisionLine",
-  "ComplaintRow",
-  "OwnerInstruction",
-  ...readdirSync(RECORDS_DIR)
-    .filter((f) => f.endsWith(".ts") && !f.endsWith(".test.ts"))
-    .flatMap((f) =>
-      [
-        ...readFileSync(join(RECORDS_DIR, f), "utf8").matchAll(EXPORTED_SCHEMA),
-      ].map((m) => m[1] as string)
-    ),
-];
-
-/** What is exported but neither a row nor given a reason, and what is given a reason but no longer exported. */
-export const unaccountedFor = (
-  exported: string[],
-  rows: { name: string }[],
-  notStored: Record<string, string>
-) => {
-  const rowed = new Set(rows.map((r) => r.name));
-  return {
-    missing: exported.filter((n) => !(rowed.has(n) || n in notStored)),
-    stale: [...rowed, ...Object.keys(notStored)].filter(
-      (n) => !exported.includes(n)
-    ),
-    twice: [...rowed].filter((n) => n in notStored),
-  };
+// Follow the actual input schemas by identity, including fields inside unions and wrappers.
+const uncoveredOf = (entries: [string, unknown][]): string[] => {
+  const covered = new Set<z.core.$ZodType>();
+  for (const { schema } of ROWS) {
+    z.toJSONSchema(schema, {
+      io: "input",
+      override: ({ zodSchema }: { zodSchema: z.core.$ZodType }) => {
+        covered.add(zodSchema);
+      },
+      unrepresentable: "any",
+    });
+  }
+  return entries
+    .filter(([, value]) => value instanceof z.ZodType && !covered.has(value))
+    .map(([name]) => name)
+    .sort((a, b) => a.localeCompare(b));
 };
 
 describe("stored lines", () => {
@@ -146,21 +50,45 @@ describe("stored lines", () => {
       expect(r.schema.safeParse(r.invalid).success).toBe(false);
     });
   }
+});
 
-  test("every exported schema has a row or a reason it is not stored", () => {
-    expect(unaccountedFor(exportedSchemas(), ROWS, NOT_STORED)).toEqual({
-      missing: [],
-      stale: [],
-      twice: [],
-    });
+describe("stored schema coverage", () => {
+  test("only non-record validators fall outside the stored schemas", async () => {
+    const files = readdirSync(import.meta.dir).filter(
+      (file) => file.endsWith(".ts") && !file.endsWith(".test.ts")
+    );
+    const modules = await Promise.all(files.map((file) => import(`./${file}`)));
+    const schemas = modules.flatMap((module) => Object.entries(module));
+    expect(uncoveredOf(schemas)).toStrictEqual([
+      "AgentChange", // Desk store command
+      "AgentWait", // Desk store state
+      "MatterControl", // Control input
+      "MatterControlAxis", // Projected matter state
+      "MatterLifecycle", // Projected matter state
+      "MatterMode", // Matter presentation
+      "NamedVoice", // Voice guesses are stored as unknown values
+      "QuietLine", // Agent output
+      "WaitFilter", // Part of AgentWait
+      "WritableCorrection", // Writer validation
+    ]);
+    // The separate persistence inventory checks these six outside records/.
+    const byName = new Map(schemas);
+    expect(
+      ROWS.filter((r) => byName.get(r.name) !== r.schema)
+        .map((r) => r.name)
+        .sort((a, b) => a.localeCompare(b))
+    ).toStrictEqual([
+      "ComplaintRow",
+      "DecisionLine",
+      "Intent",
+      "OwnerInstruction",
+      "StyleWant",
+      "WakePointer",
+    ]);
   });
 
-  test("a schema with no row is reported", () => {
-    const found = unaccountedFor(
-      [...exportedSchemas(), "MadeUpSchema"],
-      ROWS,
-      NOT_STORED
-    );
-    expect(found.missing).toEqual(["MadeUpSchema"]);
+  test("an independent export needs a row even if its shape matches a covered schema", () => {
+    const schema = ROWS[0]?.schema.clone();
+    expect(uncoveredOf([["NewRoot", schema]])).toStrictEqual(["NewRoot"]);
   });
 });
