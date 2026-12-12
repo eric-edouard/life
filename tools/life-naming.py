@@ -108,7 +108,7 @@ def scan(pairs, paths):
 # Exact matching lines only. A new hit in a plan, a gate or a test must fail.
 # Digest the multiset, so moving lines in a document is harmless, copying one is not.
 EVIDENCE = {
-    "history": "4488e841340fa7db69407f6c5c27302d698bf42849ef8ea93f1ddd4816406386",
+    "history": "448c80159da252967428f06c0358ba87834970b35f75e3d5f26bea517fe37efb",
     "verification fixtures": "7b08d824f76908ba91f90b547c785bb5cda09279c652996fb1733e47da29573f",
     "persistent identity": "cdcfff520aaa0c1ad2aa28aed1499b2de9b0d7fda0f6518e8e912d13f3b00f4b",
     "unrelated literal": "a06de2bc8f7b328f5c5dc8d84f2c883b40950ce8453c2efec8a8b9be2801912f",

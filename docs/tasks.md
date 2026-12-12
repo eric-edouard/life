@@ -236,6 +236,7 @@ starts that run once (`runApifyByHisWord`, `host/owner-requests/owner-request-ap
 holds under the cap; the `ran` line is the proof and `decision.answered` carries it. Apify has no estimate endpoint:
 the estimate is the actor's event prices times what the agent expects. The night records what Apify billed each run
 (`spendOfApifyRun`), not reported while a run can't be read or still runs.
+
 - An event that ended is never touched.
 
 ## Marks
