@@ -402,7 +402,7 @@ struct CardFullScreenView: View {
                     answerPicks: { ids in answerPicks(ids, ask: ask) },
                     later: { until in later(ask, until: until) },
                     skip: goOn
-                )                    { undoTapped(ask) }
+                ) { undoTapped(ask) }
                 .id(ask.ref)
             }
 
@@ -461,7 +461,7 @@ struct CardFullScreenView: View {
         if let wordsOption = (look ?? AskLook(decision: decision)).answers.first(where: { $0.takes == .note }) {
             Field(
                 prompt: GlanceCopy.yourWords, text: $words
-            )                { if !words.trimmingCharacters(in: .whitespaces).isEmpty { answer(wordsOption.id, ask: ask) } }
+            ) { if !words.trimmingCharacters(in: .whitespaces).isEmpty { answer(wordsOption.id, ask: ask) } }
             .appears(Motion.fade)
         }
     }

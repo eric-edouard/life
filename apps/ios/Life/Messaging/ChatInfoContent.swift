@@ -110,7 +110,8 @@ struct ChatInfoContent: View {
             Row(title: "Notifications for this chat", detail: "When a draft is ready", state: state(.notify)) {
                 RowMenu(
                     title: "Notifications for this chat", choices: Self.notifyChoices(chatDefault),
-                    selection: marks.notify) { tap(.notify($0)) }
+                    selection: marks.notify
+                ) { tap(.notify($0)) }
             }
             if let person {
                 // The first name: the sheet's title says the whole one, and one line keeps the value beside it.
