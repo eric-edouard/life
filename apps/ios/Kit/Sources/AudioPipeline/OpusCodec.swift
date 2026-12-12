@@ -87,7 +87,7 @@ final class OpusPacketDecoder {
         case unexpectedLength(Int)
     }
 
-    /// Longest Opus frame: 120 ms = 6 × 20 ms packets (research/pendant.md §2.5).
+    /// Longest Opus frame: 120 ms = 6 × 20 ms packets (RFC 6716).
     private static let maxPacketFrames: Int = 6
     /// AVAudioConverter output headroom for variable frame sizes.
     private static let converterSlack: Int = 3

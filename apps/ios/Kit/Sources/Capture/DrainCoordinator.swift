@@ -16,7 +16,7 @@ import Timeline
 /// Every Pendant event (a status push, a recording change, a live storage-session marker, a reconnect) also decisions
 /// for pages the stream did not bring (`catchUp`). No timer drives background work.
 public actor DrainCoordinator {
-    /// Standard BLE battery level (0x2A19): percent state of charge; outside this range is ignored (UNVERIFIED).
+    /// Pendant `soc` from status when 0x2A19 did not answer: treated as percent; outside this range is ignored (UNVERIFIED).
     private static let batteryStateOfChargeRange: ClosedRange<Int64> = 0...100
 
     enum StatusPurpose {
@@ -95,8 +95,10 @@ public actor DrainCoordinator {
     /// actor (`lastBeat`) to notice when no task runs here at all.
     nonisolated private let beat = Mutex(Date.distantPast)
     static let beatInterval: Duration = .seconds(30)
-    /// Low Power Mode: live status polls at the beat interval, not `liveRefresh` (saves radio time).
-    static let lowPowerLiveRefresh: Duration = beatInterval
+    /// Low Power Mode poll interval (seconds); not tied to `beatInterval` in code.
+    private static let lowPowerLiveRefreshSeconds: Int64 = 30
+    /// Low Power Mode: live status polls every 30 s, not `liveRefresh` (saves radio time).
+    static let lowPowerLiveRefresh: Duration = .seconds(lowPowerLiveRefreshSeconds)
     nonisolated public var lastBeat: Date { beat.withLock { $0 } }
     private func stampBeat() { beat.withLock { $0 = now() } }
     /// The transport event the run loop is handling (`nil` between events) and the writes not yet answered by the
