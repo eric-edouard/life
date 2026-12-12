@@ -1,5 +1,5 @@
 import { Database } from "bun:sqlite";
-import { expect, test } from "bun:test";
+import { describe, expect, it, spyOn, test } from "bun:test";
 import { once } from "node:events";
 import {
   existsSync,
@@ -10,6 +10,7 @@ import {
   symlinkSync,
   writeFileSync,
 } from "node:fs";
+import { mkdtemp, readFile, writeFile } from "node:fs/promises";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { basename, dirname, join, relative } from "node:path";
@@ -286,29 +287,121 @@ test("an export whose state is its data folder is refused before anything is sta
   expect(stateInDataOf("/test/life", "/test/state")).toBeNull();
 });
 
-test("a project's store mid-write comes whole, without its rollback journal; a file that won't copy is left out and named", async () => {
-  const project = join(PROJECT_WORK_FOLDERS, "bakery-page");
+const spillPages = `begin immediate;
+  update t set value = randomblob(500)`;
+const copiedChanges = async (db: Database): Promise<number | undefined> => {
+  const fs = await import("node:fs");
+  const copy = fs.cpSync;
+  const spy = spyOn(fs, "cpSync").mockImplementation((from, to, options) => {
+    const filter = options?.filter;
+    if (from !== LIFE_STATE_DIR || !filter) {
+      copy(from, to, options);
+      return;
+    }
+    copy(from, to, {
+      ...options,
+      filter: (file, dest) => {
+        const keep = filter(file, dest);
+        if (keep && file === db.filename && !db.inTransaction) {
+          db.exec(spillPages);
+        }
+        return keep;
+      },
+    });
+    db.run("rollback");
+  });
+  try {
+    const dir = join(await mkdtemp(join(tmpdir(), "life-export-")), "out");
+    await stage(dir, await mkdtemp(join(tmpdir(), "life-archive-")));
+    using restored = new Database(join(dir, "state/projects/rollback/store"), {
+      readonly: true,
+    });
+    return restored
+      .query<{ n: number }, []>(
+        "select count(*) as n from t where value != zeroblob(500)"
+      )
+      .get()?.n;
+  } finally {
+    spy.mockRestore();
+  }
+};
+
+const rollbackFixture = (project: string): Database => {
   mkdirSync(project, { recursive: true });
+  const db = new Database(join(project, "store"));
+  db.exec(`pragma journal_mode=delete; pragma cache_size=5; pragma cache_spill=on;
+    create table t (value blob);
+    with recursive n(x) as (values(1) union all select x+1 from n where x<5000)
+      insert into t select zeroblob(500) from n;`);
+  return db;
+};
+
+describe("project snapshots", () => {
+  it("restore-project-exclusive: rollback after the state copy never publishes uncommitted pages", async () => {
+    const project = join(PROJECT_WORK_FOLDERS, "rollback");
+    using db = rollbackFixture(project);
+    try {
+      expect(await copiedChanges(db)).toBe(0);
+      db.exec(spillPages);
+      expect(await copiedChanges(db)).toBe(0);
+      db.exec("begin immediate; update t set value = x'01' where rowid = 1");
+      expect((await readFile(`${db.filename}-journal`)).readBigUInt64BE()).toBe(
+        0n
+      );
+      expect(await copiedChanges(db)).toBe(0);
+    } finally {
+      rmSync(project, { recursive: true, force: true });
+    }
+  });
+});
+
+const conflictingStore = async (project: string): Promise<Database> => {
+  const conflict = new Database(join(project, "conflict.db"));
+  conflict.run("pragma journal_mode = wal");
+  conflict.run("create table t (a)");
+  await writeFile(join(project, "conflict.db-journal"), "metadata");
+  return conflict;
+};
+
+const rollbackStore = async (project: string): Promise<void> => {
   // A rollback-mode store as a project's app leaves it: its journal beside it, never beside the copy (a hot one would be
   // rolled onto it at its first open).
   const store = new Database(join(project, "shop.sqlite"));
   store.run("create table t (a)");
   store.run("insert into t values (1)");
   store.close();
-  writeFileSync(join(project, "shop.sqlite-journal"), "");
-  // A folder named like a side file is a project's own, and comes whole.
-  mkdirSync(join(PROJECT_WORK_FOLDERS, "travel-journal"));
-  writeFileSync(join(PROJECT_WORK_FOLDERS, "travel-journal", "PLAN.md"), "x");
-  writeFileSync(join(project, "broken.db"), "SQLite format 3\0 then nothing");
+  await writeFile(join(project, "shop.sqlite-journal"), "");
+};
+
+const journalFixtures = async (project: string): Promise<void> => {
   // A table named with a quote is counted, never a stopped export.
   const quoted = new Database(join(project, "quoted.sqlite"));
   quoted.run('create table "say ""hi""" (a)');
   quoted.close();
+  await writeFile(join(project, "quoted.sqlite-journal"), "");
+  await writeFile(join(project, "broken.db-journal"), "");
+  await writeFile(
+    join(project, "unreadable"),
+    readFileSync(join(project, "quoted.sqlite"))
+  );
+  await writeFile(join(project, "unreadable-journal"), "metadata", { mode: 0 });
+};
+
+test("a project's store mid-write comes whole, without its rollback journal; a file that won't copy is left out and named", async () => {
+  const project = join(PROJECT_WORK_FOLDERS, "bakery-page");
+  mkdirSync(project, { recursive: true });
+  await rollbackStore(project);
+  // A folder named like a side file is a project's own, and comes whole.
+  mkdirSync(join(PROJECT_WORK_FOLDERS, "travel-journal"));
+  await writeFile(join(PROJECT_WORK_FOLDERS, "travel-journal", "PLAN.md"), "x");
+  await writeFile(join(project, "broken.db"), "SQLite format 3\0 then nothing");
+  await journalFixtures(project);
   // Named like a side file with no store beside it: the project's own file, kept.
-  writeFileSync(join(project, "notes-journal"), "x");
+  await writeFile(join(project, "notes-journal"), "x");
   // Beside a plain file of its base name (not a store): still the project's own, kept.
-  writeFileSync(join(project, "draft"), "plain text");
-  writeFileSync(join(project, "draft-journal"), "plain text");
+  await writeFile(join(project, "draft"), "plain text");
+  await writeFile(join(project, "draft-journal"), "plain text");
+  const conflict = await conflictingStore(project);
   const server = createServer().listen(join(project, "app.sock"));
   await once(server, "listening");
   try {
@@ -328,11 +421,17 @@ test("a project's store mid-write comes whole, without its rollback journal; a f
     expect(m.counts.rows["state/projects/bakery-page/shop.sqlite"]).toEqual({
       t: 1,
     });
+    expect(paths).toContain("state/projects/bakery-page/conflict.db-journal");
+    expect(paths).not.toContain("state/projects/bakery-page/conflict.db");
     expect(m.projectFilesLeftOut.sort()).toEqual([
       "state/projects/bakery-page/app.sock",
       "state/projects/bakery-page/broken.db",
+      "state/projects/bakery-page/conflict.db",
+      "state/projects/bakery-page/unreadable",
+      "state/projects/bakery-page/unreadable-journal",
     ]);
   } finally {
+    conflict.close();
     server.close();
     rmSync(PROJECT_WORK_FOLDERS, { force: true, recursive: true });
     rmSync(CHAT_LEASES, { force: true });

@@ -82,36 +82,110 @@ const PROJECT_KEPT_OUT = /(^|\/)(node_modules|\.git|\.cache|\.env[^/]*)(\/|$)/;
 const KEPT_OUT_END = [".bak", ".lock", ".tmp"];
 /** A store's files beside it: its copy (`copyDb`) is one whole file, and a rollback journal left beside it would be rolled onto that copy at its first open. */
 const DB_SIDE_FILES = ["-wal", "-shm", "-journal"];
-/**
- * Whether the file `from` is a store's side file: named like one, with a file of its store's name beside it; in a
- * project, that file must be a readable SQLite store (else `notes-journal` beside `notes` is the project's own, and kept).
- */
-const isDbSideFile = (from: string, inProject: boolean) =>
-  DB_SIDE_FILES.some((e) => {
-    const base = from.slice(0, -e.length);
-    return (
-      from.endsWith(e) &&
-      lstatSync(base, { throwIfNoEntry: false })?.isFile() === true &&
-      (!inProject || (isReadable(base) && isDb(base)))
-    );
-  });
-
-/** Whether `file` is a SQLite database, by its header: a live store (WAL) is copied by SQLite, whatever its name. */
-const isDb = (file: string) => {
+// SQLite file format sections 3 and 4.1. A project may also have a plain file named like a journal.
+const WAL_MAGIC: readonly number[] = [0x37_7f_06_82, 0x37_7f_06_83];
+const JOURNAL_MAGIC = 0xd9_d5_05_f9_20_a1_63_d7n;
+const HEADER_SIZE = 16;
+const readHeader = (file: string, size = HEADER_SIZE): Buffer => {
   const fd = openSync(file, "r");
   try {
-    const head = Buffer.alloc(16);
-    readSync(fd, head, 0, 16, 0);
-    return head.toString("latin1") === "SQLite format 3\0";
+    const head = Buffer.alloc(size);
+    readSync(fd, head, 0, head.length, 0);
+    return head;
   } finally {
     closeSync(fd);
   }
 };
+const isProjectJournal = (file: string): boolean => {
+  const stat = lstatSync(file, { throwIfNoEntry: false });
+  if (!stat?.isFile()) {
+    return false;
+  }
+  accessSync(file, constants.R_OK);
+  if (file.endsWith("-wal")) {
+    return (
+      stat.size >= WAL_HEADER &&
+      WAL_MAGIC.includes(readHeader(file).readUInt32BE())
+    );
+  }
+  return isRollbackJournal(file, stat.size);
+};
+
+const WAL_HEADER = 32;
+const JOURNAL_HEADER = 28;
+const SECTOR_OFFSET = 20;
+const PAGE_OFFSET = 24;
+const MIN_BLOCK = 512;
+const MAX_BLOCK = 65_536;
+const isRollbackJournal = (file: string, size: number): boolean => {
+  if (size < JOURNAL_HEADER) {
+    return size === 0;
+  }
+  const head = readHeader(file, JOURNAL_HEADER);
+  const magic = head.readBigUInt64BE();
+  // Before sync SQLite zeros the magic but writes sector and page sizes.
+  return (
+    (magic === JOURNAL_MAGIC || magic === 0n) &&
+    isBlockSize(head.readUInt32BE(SECTOR_OFFSET)) &&
+    isBlockSize(head.readUInt32BE(PAGE_OFFSET))
+  );
+};
+
+const isBlockSize = (size: number): boolean =>
+  size >= MIN_BLOCK && size <= MAX_BLOCK && Number.isInteger(Math.log2(size));
+
+// A transaction can start and roll back entirely during cpSync. Only an
+// unchanged upload with no journal observations can keep its raw bytes.
+const LIVE_STORE = "live";
+type ProjectStores = Map<string, string>;
+const readFileStamp = (path: string): string => {
+  const f = lstatSync(path, { bigint: true });
+  if (!f.isFile()) {
+    throw new Error("Project store replaced during backup");
+  }
+  return [f.dev, f.ino, f.size, f.mtimeNs, f.ctimeNs].join("/");
+};
+
+const observeStore = (base: string, stores: ProjectStores): void => {
+  if (isProjectJournal(`${base}-wal`) || isProjectJournal(`${base}-journal`)) {
+    stores.set(base, LIVE_STORE);
+  } else if (!stores.has(base)) {
+    stores.set(base, readFileStamp(base));
+  }
+};
+
+const isDbSideFile = (
+  from: string,
+  isProject: boolean,
+  stores: ProjectStores
+): boolean =>
+  DB_SIDE_FILES.some((e) => {
+    if (!from.endsWith(e)) {
+      return false;
+    }
+    const base = from.slice(0, -e.length);
+    if (!lstatSync(base, { throwIfNoEntry: false })?.isFile()) {
+      return false;
+    }
+    if (
+      isProject &&
+      isDb(base) &&
+      isProjectJournal(e === "-shm" ? `${base}-wal` : from)
+    ) {
+      stores.set(base, LIVE_STORE);
+      return true;
+    }
+    return !isProject;
+  });
+
+/** Whether `file` is a SQLite database, by its header: a live store (WAL) is copied by SQLite, whatever its name. */
+const isDb = (file: string): boolean =>
+  readHeader(file).toString("latin1") === "SQLite format 3\0";
 
 /** Whether the state file `p` (inside Life's state) is in a one-off project's work folder. */
-const isInProject = (p: string) => p.startsWith(`${PROJECTS_IN_STATE}/`);
+export const isInProject = (p: string) => p.startsWith(`${PROJECTS_IN_STATE}/`);
 
-const isReadable = (from: string) => {
+const isReadable = (from: string): boolean => {
   try {
     accessSync(from, constants.R_OK);
     return true;
@@ -120,35 +194,45 @@ const isReadable = (from: string) => {
   }
 };
 
+const stageFile = (
+  from: string,
+  isProject: boolean,
+  stores: ProjectStores
+): "skip" | "copy" => {
+  if (
+    isDbSideFile(from, isProject, stores) ||
+    (!isProject && KEPT_OUT_END.some((e) => from.endsWith(e)))
+  ) {
+    return "skip";
+  }
+  if (isProject && isDb(from)) {
+    observeStore(from, stores);
+  }
+  return "copy";
+};
+
 /**
  * What staging does with the state file `p` (inside Life's state), read from disk: never a kept-out one or a store's
  * side file (`skip`), nor Life's own leftovers; in a project's work folder, only folders and plain files it can read,
  * a link or a file gone meanwhile skipped (a link could carry a secret file out), anything else (a socket, a pipe, an
  * unreadable file, which would stop the whole backup) left out and named (`name`).
  */
-function readStaging(p: string, from: string) {
-  const inProject = isInProject(p);
+function readStaging(p: string, from: string, stores: ProjectStores) {
+  const isProject = isInProject(p);
   if (
     isKeptOut(p) ||
-    (inProject && PROJECT_KEPT_OUT.test(p.slice(PROJECTS_IN_STATE.length)))
+    (isProject && PROJECT_KEPT_OUT.test(p.slice(PROJECTS_IN_STATE.length)))
   ) {
     return "skip";
   }
   const f = lstatSync(from, { throwIfNoEntry: false });
-  // Names checked on files only: a folder named `travel-journal` is a project's own.
-  if (
-    !f ||
-    f.isSymbolicLink() ||
-    (f.isFile() &&
-      (isDbSideFile(from, inProject) ||
-        (!inProject && KEPT_OUT_END.some((e) => p.endsWith(e)))))
-  ) {
+  if (!f || f.isSymbolicLink()) {
     return "skip";
   }
-  if (!inProject) {
-    return "copy";
+  if (isProject && !((f.isFile() || f.isDirectory()) && isReadable(from))) {
+    return "name";
   }
-  return (f.isFile() || f.isDirectory()) && isReadable(from) ? "copy" : "name";
+  return f.isFile() ? stageFile(from, isProject, stores) : "copy";
 }
 
 /** Every file under `dir`, its path relative to `dir` (a link is not a file: a broken one never stops an export). */
@@ -203,15 +287,22 @@ export const readDataHead = async (data: string) =>
     : null;
 
 /** What a staged folder holds: lines per JSONL file of his data, rows per table of each store, the data's commit. */
-export async function inventory(dir: string) {
+async function inventory(
+  dir: string,
+  projectRows: Map<string, ReturnType<typeof rowsIn>>
+) {
   return {
     head: await readDataHead(join(dir, "data")),
     lines: linesIn(join(dir, "data")),
-    rows: Object.fromEntries(
-      filesUnder(dir)
-        .filter((p) => isDb(join(dir, p)))
-        .map((p) => [p, rowsIn(join(dir, p))])
-    ),
+    rows: Object.fromEntries([
+      ...projectRows,
+      ...filesUnder(dir)
+        .filter(
+          (p) =>
+            !p.startsWith(`state/${PROJECTS_IN_STATE}/`) && isDb(join(dir, p))
+        )
+        .map((p) => [p, rowsIn(join(dir, p))] as const),
+    ]),
   };
 }
 export type Manifest = Awaited<ReturnType<typeof stage>>;
@@ -269,40 +360,87 @@ export function stateInDataOf(data: string, state: string) {
   return inData;
 }
 
-/** Each staged store of Life's state copied whole by SQLite. */
-const copyStagedStore = (
-  dir: string,
-  p: string,
-  projectFilesLeftOut: string[]
-): void => {
-  const staged = join(dir, "state", p);
+interface ProjectCopies {
+  omitted: string[];
+  rows: Map<string, ReturnType<typeof rowsIn>>;
+  stores: ProjectStores;
+}
 
-  // A store (the photo descriptions, a project's) is written meanwhile, in WAL: copied whole by SQLite like the
-  // archive's, never as a file without its -wal, which no reader opens.
+const snapshotProject = (from: string, staged: string): void => {
+  if (DB_SIDE_FILES.some((e) => existsSync(staged + e))) {
+    throw new Error("A project file conflicts with a live store's journal");
+  }
   rmSync(staged);
+  copyDb(from, staged);
+};
+
+const stageProjectStore = (
+  from: string,
+  staged: string,
+  copies: ProjectCopies
+): void => {
+  const path = `state/${pathIn(LIFE_STATE_DIR, from)}`;
   try {
-    copyDb(join(LIFE_STATE_DIR, p), staged);
-    // Counted now, as `inventory` will: a store needing a module bun lacks would stop the whole export there.
-    rowsIn(staged);
-  } catch (e) {
-    // A project's store that won't copy or count (corrupt, locked, an unknown module) is left out and named; Life's own stops the export.
-    if (!isInProject(p)) {
-      throw e;
+    const before = copies.stores.get(from);
+    observeStore(from, copies.stores);
+    if (
+      before === readFileStamp(from) &&
+      copies.stores.get(from) !== LIVE_STORE
+    ) {
+      return;
     }
+    snapshotProject(from, staged);
+    copies.rows.set(path, rowsIn(staged));
+  } catch {
     rmSync(staged, { force: true });
-    projectFilesLeftOut.push(`state/${p}`);
+    copies.omitted.push(path);
   }
 };
 
-function stageStores(dir: string, projectFilesLeftOut: string[]) {
-  // A kept-out store there was copied under the lock (`underLock`), as it stays.
-  for (const p of filesUnder(join(dir, "state")).filter((f) => !isKeptOut(f))) {
-    const staged = join(dir, "state", p);
-    if (isDb(staged)) {
-      copyStagedStore(dir, p, projectFilesLeftOut);
+function stageStores(dir: string, copies: ProjectCopies): void {
+  // A kept-out store there was copied under the lock, as it stays.
+  const state = join(dir, "state");
+  for (const p of filesUnder(state).filter(
+    (f) => !isKeptOut(f) && isDb(join(state, f))
+  )) {
+    const staged = join(state, p);
+    const from = join(LIFE_STATE_DIR, p);
+    if (isInProject(p)) {
+      stageProjectStore(from, staged, copies);
+    } else {
+      rmSync(staged);
+      copyDb(from, staged);
     }
   }
 }
+
+const stageState = (dir: string): ProjectCopies => {
+  const copies: ProjectCopies = {
+    stores: new Map(),
+    omitted: [],
+    rows: new Map(),
+  };
+  cpSync(LIFE_STATE_DIR, join(dir, "state"), {
+    filter: (from) => {
+      const p = pathIn(LIFE_STATE_DIR, from);
+      try {
+        const staging = readStaging(p, from, copies.stores);
+        if (staging !== "name") {
+          return staging === "copy";
+        }
+      } catch (error) {
+        if (!isInProject(p)) {
+          throw error;
+        }
+      }
+      copies.omitted.push(`state/${p}`);
+      return false;
+    },
+    recursive: true,
+  });
+  stageStores(dir, copies);
+  return copies;
+};
 
 /**
  * Stages everything Life holds in `dir` (made, never one with anything in it), consistent: his data cloned under
@@ -338,19 +476,7 @@ export async function stage(
     throw new Error("a run holds memory's lock: try again when it is done");
   }
   rmSync(join(dir, "data", basename(LOCK)), { force: true });
-  const projectFilesLeftOut: string[] = [];
-  cpSync(LIFE_STATE_DIR, join(dir, "state"), {
-    filter: (from) => {
-      const p = pathIn(LIFE_STATE_DIR, from);
-      const staging = readStaging(p, from);
-      if (staging === "name") {
-        projectFilesLeftOut.push(`state/${p}`);
-      }
-      return staging === "copy";
-    },
-    recursive: true,
-  });
-  stageStores(dir, projectFilesLeftOut);
+  const { omitted: projectFilesLeftOut, rows } = stageState(dir);
   stageNotes(dir);
   const watch = join(dir, "state", relative(LIFE_STATE_DIR, WATCH));
   mkdirSync(watch, { recursive: true });
@@ -385,7 +511,7 @@ export async function stage(
     files.push({ mtime, path, sha256, size });
   }
   const manifest = {
-    counts: await inventory(dir),
+    counts: await inventory(dir, rows),
     createdAt: clock().toISOString(),
     files,
     format: FORMAT,
