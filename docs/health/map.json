@@ -159,7 +159,9 @@
         ".claude/rules/sources.md",
         "scripts/gates/source*.ts",
         "scripts/gates/surfaces.test.ts",
-        "scripts/gates/whole-reads.test.ts"
+        "scripts/gates/whole-reads.test.ts",
+        "apps/server/src/core/sqlite.ts",
+        "apps/server/src/memory/units/source-registry.ts"
       ],
       "owns": ["the archive (deleted messages and old note versions)"]
     },
@@ -837,7 +839,17 @@
           "id": "list",
           "grade": "C",
           "ask": "Is there one declared list of the core files the voice server may import?",
-          "mode": "global"
+          "mode": "global",
+          "sources": [
+            "package.json",
+            "scripts/gates/check.ts",
+            "scripts/gates/imports.test.ts",
+            "scripts/gates/layer-homes.test.ts",
+            "scripts/gates/surfaces.test.ts",
+            "scripts/gates/voice-zones.test.ts",
+            "scripts/gates/zones-and-cycles.test.ts",
+            "scripts/gates/test-only-exports.test.ts"
+          ]
         },
         {
           "id": "only-list",
@@ -938,8 +950,18 @@
         {
           "id": "rejections",
           "grade": "A",
-          "ask": "Does each of those gates have a test that proves it rejects a violating fixture?",
-          "mode": "global"
+          "ask": "Are there rejecting fixtures for higher-layer imports from foundations, voice imports outside the shared list and production imports of test data?",
+          "mode": "global",
+          "sources": [
+            "package.json",
+            "scripts/gates/check.ts",
+            "scripts/gates/imports.test.ts",
+            "scripts/gates/layer-homes.test.ts",
+            "scripts/gates/surfaces.test.ts",
+            "scripts/gates/voice-zones.test.ts",
+            "scripts/gates/zones-and-cycles.test.ts",
+            "scripts/gates/test-only-exports.test.ts"
+          ]
         }
       ]
     },
@@ -1389,7 +1411,18 @@
           "id": "contract",
           "grade": "D",
           "ask": "Is there one descriptor contract for sources?",
-          "mode": "global"
+          "mode": "global",
+          "sources": [
+            "package.json",
+            "scripts/gates/check.ts",
+            "scripts/gates/surfaces.test.ts",
+            "scripts/gates/imports.test.ts",
+            "scripts/gates/source-names.test.ts",
+            "apps/server/src/sources/shared/**",
+            "apps/server/src/memory/units/source-registry*.ts",
+            "apps/server/src/records/source.ts",
+            "docs/sources.md"
+          ]
         },
         {
           "id": "reads",
@@ -1459,6 +1492,7 @@
       "angle": "modularity",
       "question": "How many imports from outside sources/ reach a source's internals rather than its public contract, as the surface gate (scripts/gates/surfaces.test.ts) counts them?",
       "measured": {
+        "verify": "bun test --isolate ./scripts/gates/surfaces.test.ts",
         "command": "bun -e 'const t=await Bun.file(\"scripts/gates/surfaces.test.ts\").text();const lit=n=>(0,eval)(\"(\"+t.match(new RegExp(\"\\\\nconst \"+n+\"[^=]*=\\\\s*([\\\\[{][^\\\\n]*[\\\\]}]|[\\\\[{][\\\\s\\\\S]*?\\\\n[\\\\]}]);\"))[1]+\")\");console.log(Object.entries(lit(\"CAPS\")).filter(([k])=>k.includes(\" -> apps/server/src/sources/\")).reduce((s,[,v])=>s+v,0))'",
         "max": {
           "A": 0,
@@ -1801,8 +1835,19 @@
         {
           "id": "rejects",
           "grade": "A",
-          "ask": "Does each of those gates have a rejecting fixture?",
-          "mode": "global"
+          "ask": "Are there rejecting fixtures for descriptor shape, an unregistered source and outside imports of source internals?",
+          "mode": "global",
+          "sources": [
+            "package.json",
+            "scripts/gates/check.ts",
+            "scripts/gates/surfaces.test.ts",
+            "scripts/gates/imports.test.ts",
+            "scripts/gates/source-names.test.ts",
+            "apps/server/src/sources/shared/**",
+            "apps/server/src/memory/units/source-registry*.ts",
+            "apps/server/src/records/source.ts",
+            "docs/sources.md"
+          ]
         }
       ]
     },
@@ -1942,8 +1987,19 @@
         {
           "id": "folders",
           "grade": "D",
-          "ask": "Does the voice server have folders named for at least three of its stages?",
-          "mode": "global"
+          "ask": "Does the voice server have folders named for at least three of its stages? Count tracked folders under apps/voice-server/src named backup, cut, transcribe, naming, search, ingest.",
+          "mode": "global",
+          "inventory": {
+            "directories": [
+              "apps/voice-server/src/backup",
+              "apps/voice-server/src/cut",
+              "apps/voice-server/src/transcribe",
+              "apps/voice-server/src/naming",
+              "apps/voice-server/src/search",
+              "apps/voice-server/src/ingest"
+            ],
+            "minimum": 3
+          }
         },
         {
           "id": "staged",
@@ -2401,8 +2457,14 @@
         {
           "id": "queues",
           "grade": "C",
-          "ask": "Does the check guard the plans of search and both queues?",
-          "mode": "global"
+          "ask": "Does the check guard query plans for voice search, queued jobs and conversation_jobs?",
+          "mode": "global",
+          "sources": [
+            "package.json",
+            "scripts/gates/check.ts",
+            "scripts/gates/voice-query-plans.test.ts",
+            "scripts/gates/query-plans.test.ts"
+          ]
         },
         {
           "id": "backup",
@@ -2659,14 +2721,38 @@
         {
           "id": "folders",
           "grade": "D",
-          "ask": "Does memory have folders named for at least three of its stages or reads?",
-          "mode": "global"
+          "ask": "Does memory have folders named for at least three of its stages or reads? Count tracked folders under apps/server/src/memory named units, episodes, observations, pages, ledger, people, search.",
+          "mode": "global",
+          "inventory": {
+            "directories": [
+              "apps/server/src/memory/units",
+              "apps/server/src/memory/episodes",
+              "apps/server/src/memory/observations",
+              "apps/server/src/memory/pages",
+              "apps/server/src/memory/ledger",
+              "apps/server/src/memory/people",
+              "apps/server/src/memory/search"
+            ],
+            "minimum": 3
+          }
         },
         {
           "id": "staged",
           "grade": "C",
-          "ask": "Does every stage and read (units, episodes, observations, pages, ledger, people, search) have its own folder?",
-          "mode": "global"
+          "ask": "Does every stage and read (units, episodes, observations, pages, ledger, people, search) have its own folder? Count tracked folders under apps/server/src/memory named units, episodes, observations, pages, ledger, people, search.",
+          "mode": "global",
+          "inventory": {
+            "directories": [
+              "apps/server/src/memory/units",
+              "apps/server/src/memory/episodes",
+              "apps/server/src/memory/observations",
+              "apps/server/src/memory/pages",
+              "apps/server/src/memory/ledger",
+              "apps/server/src/memory/people",
+              "apps/server/src/memory/search"
+            ],
+            "minimum": 7
+          }
         },
         {
           "id": "root",
@@ -3048,6 +3134,7 @@
       "angle": "scale",
       "question": "How many whole-history read calls does the whole-read gate count in memory (outside decisions and matters)?",
       "measured": {
+        "verify": "bun test --isolate ./scripts/gates/whole-reads.test.ts",
         "command": "bun -e 'const t=await Bun.file(\"scripts/gates/whole-reads.test.ts\").text();const lit=n=>(0,eval)(\"(\"+t.match(new RegExp(\"\\\\nconst \"+n+\"[^=]*=\\\\s*([\\\\[{][^\\\\n]*[\\\\]}]|[\\\\[{][\\\\s\\\\S]*?\\\\n[\\\\]}]);\"))[1]+\")\");console.log(Object.entries(lit(\"BASELINE\")).filter(([k])=>/^apps\\/server\\/src\\/memory(?!\\/(decisions|matters)[\\/:])/.test(k)).flatMap(([,v])=>Object.values(v)).reduce((s,v)=>s+v,0))'",
         "max": {
           "A": 0,
@@ -4778,6 +4865,7 @@
       "angle": "modularity",
       "question": "How many runtime names or runtime process details does the surface gate (scripts/gates/surfaces.test.ts) count in the desk outside runtimes/?",
       "measured": {
+        "verify": "bun test --isolate ./scripts/gates/surfaces.test.ts",
         "command": "bun -e 'const t=await Bun.file(\"scripts/gates/surfaces.test.ts\").text();const lit=n=>(0,eval)(\"(\"+t.match(new RegExp(\"\\\\nconst \"+n+\"[^=]*=\\\\s*([\\\\[{][^\\\\n]*[\\\\]}]|[\\\\[{][\\\\s\\\\S]*?\\\\n[\\\\]}]);\"))[1]+\")\");console.log(Object.entries(lit(\"CAPS\")).filter(([k])=>k.includes(\":runtime:\")).reduce((s,[,v])=>s+v,0))'",
         "max": {
           "A": 0,
@@ -5043,7 +5131,14 @@
           "id": "rejects",
           "grade": "A",
           "ask": "Does the check reject an SQL bypass fixture and a wrong-way import fixture?",
-          "mode": "global"
+          "mode": "global",
+          "sources": [
+            "package.json",
+            "scripts/gates/check.ts",
+            "scripts/gates/imports.test.ts",
+            "scripts/gates/zones-and-cycles.test.ts",
+            "scripts/gates/surfaces.test.ts"
+          ]
         }
       ]
     },
@@ -5437,6 +5532,7 @@
       "angle": "modularity",
       "question": "How many host files outside host/http import its transport internals, as the zone gate (scripts/gates/zones-and-cycles.test.ts) lists them?",
       "measured": {
+        "verify": "bun test --isolate ./scripts/gates/zones-and-cycles.test.ts",
         "command": "bun -e 'const t=await Bun.file(\"scripts/gates/zones-and-cycles.test.ts\").text();const lit=n=>(0,eval)(\"(\"+t.match(new RegExp(\"\\\\nconst \"+n+\"[^=]*=\\\\s*([\\\\[{][^\\\\n]*[\\\\]}]|[\\\\[{][\\\\s\\\\S]*?\\\\n[\\\\]}]);\"))[1]+\")\");console.log(lit(\"HTTP_IMPORTERS\").length)'",
         "max": {
           "A": 0,
@@ -6085,8 +6181,18 @@
         {
           "id": "folders",
           "grade": "D",
-          "ask": "Does host have folders named for at least three job families?",
-          "mode": "global"
+          "ask": "Does host have folders named for at least three job families? Count tracked folders under apps/server/src/host named commands, messaging, outputs, jobs, migrations.",
+          "mode": "global",
+          "inventory": {
+            "directories": [
+              "apps/server/src/host/commands",
+              "apps/server/src/host/messaging",
+              "apps/server/src/host/outputs",
+              "apps/server/src/host/jobs",
+              "apps/server/src/host/migrations"
+            ],
+            "minimum": 3
+          }
         },
         {
           "id": "families",
@@ -7450,7 +7556,8 @@
           "ask": "Is every Kit queue and cache used by a live screen or device?",
           "mode": "global",
           "probe": {
-            "command": "bun run check:periphery"
+            "command": "bun run check:periphery",
+            "slow": true
           }
         },
         {
@@ -7459,7 +7566,8 @@
           "ask": "Does every protocol have two or more conformers or a test seam with a reason?",
           "mode": "global",
           "probe": {
-            "command": "bun run check:periphery"
+            "command": "bun run check:periphery",
+            "slow": true
           }
         },
         {
@@ -7468,7 +7576,8 @@
           "ask": "Is Kit free of paths for a retired build?",
           "mode": "all",
           "probe": {
-            "command": "bun run check:periphery"
+            "command": "bun run check:periphery",
+            "slow": true
           }
         },
         {
@@ -7477,7 +7586,8 @@
           "ask": "Does every cache have a recorded measurement?",
           "mode": "global",
           "probe": {
-            "command": "bun run check:periphery"
+            "command": "bun run check:periphery",
+            "slow": true
           }
         }
       ]
@@ -7533,6 +7643,7 @@
       "angle": "modularity",
       "question": "How many times do design primitives import transport or name an app store, as the surface gate (scripts/gates/surfaces.test.ts) counts them?",
       "measured": {
+        "verify": "bun test --isolate ./scripts/gates/surfaces.test.ts",
         "command": "bun -e 'const t=await Bun.file(\"scripts/gates/surfaces.test.ts\").text();const lit=n=>(0,eval)(\"(\"+t.match(new RegExp(\"\\\\nconst \"+n+\"[^=]*=\\\\s*([\\\\[{][^\\\\n]*[\\\\]}]|[\\\\[{][\\\\s\\\\S]*?\\\\n[\\\\]}]);\"))[1]+\")\");console.log(Object.entries(lit(\"CAPS\")).filter(([k])=>k.includes(\".swift:\")).reduce((s,[,v])=>s+v,0))'",
         "max": {
           "A": 0,
@@ -7926,7 +8037,8 @@
           "ask": "Is every screen reachable from the live app?",
           "mode": "global",
           "probe": {
-            "command": "bun run check:periphery"
+            "command": "bun run check:periphery",
+            "slow": true
           }
         },
         {
@@ -7935,7 +8047,8 @@
           "ask": "Does every wrapper and modifier have two or more uses or a reason?",
           "mode": "global",
           "probe": {
-            "command": "bun run check:periphery"
+            "command": "bun run check:periphery",
+            "slow": true
           }
         },
         {
@@ -7944,7 +8057,8 @@
           "ask": "Is the app free of routes for a retired design?",
           "mode": "all",
           "probe": {
-            "command": "bun run check:periphery"
+            "command": "bun run check:periphery",
+            "slow": true
           }
         },
         {
@@ -7953,7 +8067,8 @@
           "ask": "Does every state holder have a live screen reading it?",
           "mode": "global",
           "probe": {
-            "command": "bun run check:periphery"
+            "command": "bun run check:periphery",
+            "slow": true
           }
         }
       ]
@@ -8721,8 +8836,18 @@
         {
           "id": "kinds",
           "grade": "C",
-          "ask": "Does every script kind (gates, builds, releases, evals, benches) have a folder?",
-          "mode": "global"
+          "ask": "Does every script kind (gates, builds, releases, evals, benches) have a folder? Count tracked folders under scripts named gates, packaging, release, evals, bench.",
+          "mode": "global",
+          "inventory": {
+            "directories": [
+              "scripts/gates",
+              "scripts/packaging",
+              "scripts/release",
+              "scripts/evals",
+              "scripts/bench"
+            ],
+            "minimum": 5
+          }
         },
         {
           "id": "placed",
@@ -9552,7 +9677,21 @@
           "ask": "Does every inventory and cap fail the check when it grows?",
           "mode": "all",
           "probe": {
-            "command": "bun run check:swiftlint && bun run check:sg && bun run check:periphery && bun run check:gates"
+            "commands": [
+              {
+                "command": "bun run check:swiftlint"
+              },
+              {
+                "command": "bun run check:sg"
+              },
+              {
+                "command": "bun run check:periphery",
+                "slow": true
+              },
+              {
+                "command": "bun run check:gates"
+              }
+            ]
           }
         },
         {
@@ -9567,7 +9706,21 @@
           "ask": "Does every inventory also fail when it is larger than reality?",
           "mode": "global",
           "probe": {
-            "command": "bun run check:swiftlint && bun run check:sg && bun run check:periphery && bun run check:gates"
+            "commands": [
+              {
+                "command": "bun run check:swiftlint"
+              },
+              {
+                "command": "bun run check:sg"
+              },
+              {
+                "command": "bun run check:periphery",
+                "slow": true
+              },
+              {
+                "command": "bun run check:gates"
+              }
+            ]
           }
         },
         {
@@ -9845,6 +9998,7 @@
       "angle": "structure",
       "question": "How many files are over the 800-line cap, as the size gate (scripts/gates/imports.test.ts) lists them?",
       "measured": {
+        "verify": "bun test --isolate ./scripts/gates/imports.test.ts",
         "command": "bun -e 'const t=await Bun.file(\"scripts/gates/imports.test.ts\").text();const lit=n=>(0,eval)(\"(\"+t.match(new RegExp(\"\\\\nconst \"+n+\"[^=]*=\\\\s*([\\\\[{][^\\\\n]*[\\\\]}]|[\\\\[{][\\\\s\\\\S]*?\\\\n[\\\\]}]);\"))[1]+\")\");console.log(new Set([...Object.keys(lit(\"CAPS\")),...Object.keys(lit(\"TOTAL_LINE_CAPS\"))]).size)'",
         "max": {
           "A": 0,

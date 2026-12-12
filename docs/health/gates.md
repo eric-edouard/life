@@ -8,6 +8,12 @@ In `map.json`, use `any` for one witness, `all` for a rule every relevant file m
 `global` for evidence that must be considered together. A `probe` points to supporting evidence.
 Only use `measured` when the command directly measures the claim.
 
+Use the audit engine with support for explicit sources, directory inventories and composite probes.
+Each numeric baseline requires its live gate to pass. A failed gate leaves the measurement unknown.
+Only named folder checks use tracked paths alone. Keep semantic placement questions separate.
+A global source list must cover the entire question. If a source is missing or the packet is too
+large, leave the answer open. Shared Periphery probes have a ten-minute limit and supply hints only.
+
 Android is parked. To reactivate it, merge the areas and criteria from `android.json` into
 `map.json` and remove the `apps/android/**` exclusion.
 
