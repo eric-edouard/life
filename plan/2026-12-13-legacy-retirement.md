@@ -43,7 +43,11 @@ Split by store or producer/consumer with each intermediate head safe. Keep gates
   Each store owner supplies synthetic conversion and parity tests before enabling anything.
 - D06 · 2026-12-13 · Joint handoff. Follow the [shared migration manifest](../docs/plans/2026-12-10-final-archive-migration/2026-12-13-migration-manifest.md).
   D05 assigns edits within retirement only. Coordinate shared paths with naming first. Run disjoint
-  inventory and fixtures now, integrate after the reviewed naming mapping and merge revision arrive.
+  inventory and fixtures now. D07 replaces the earlier dependency on a naming merge.
+- D07 · 2026-12-13 · Joint handoff after naming review. M18 adds staging only. Prepare M7 and
+  naming M19 together on a common candidate. Exchange tested revisions before any removal. The
+  [manifest](../docs/plans/2026-12-10-final-archive-migration/2026-12-13-migration-manifest.md)
+  sets the startup and rollback boundary. Neither team waits for the other's final merge.
 
 ## Open questions
 
@@ -106,7 +110,8 @@ missing recording, unknown source version or unsupported mixed-version rollout. 
       preserve old speaker evidence, unknown transcript state, sample ordering and readable backups. Compare
       candidate IDs and timestamps, ensure no rebilling. Distinguish current pending jobs, external format IDs
       and device protocols from obsolete paths. Keep proven external contracts with compatibility tests.
-- [ ] M7 Cutover and verification · D01 D03. Blocked by: M1, M3, M4, M6 and exact owner approvals.
+- [ ] M7 Cutover and verification · D01 D03 D07. Blocked by: M1, M3, M4, M6 and additive M18 for
+      joint rehearsal. Removal requires joint M19 readiness, passing proofs and exact owner approvals.
       Verify the M3 coordinator on upgrade and restore before enabling new readers. No destructive
       switch in M2–M6. Require verified backups, quiescent writers, staged validation, rollback rehearsal,
       second run with zero changes, parity across fresh/upgrade/restore, and no unsolicited effects.
