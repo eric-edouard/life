@@ -20,20 +20,29 @@ const KINDS: [string, string][] = [
   ["application/pdf", "pdf"],
 ];
 
-/** What a file is, by its mime: photo, video, audio, pdf, else document. */
-export const fileKindOf = (mime: string) =>
-  KINDS.find(([prefix]) => mime.startsWith(prefix))?.[1] ?? "document";
-
-/** A message's own words: its text less the U+FFFC a file leaves in it. */
-export const messageWordsOf = (text: string) =>
-  text.replaceAll(PLACEHOLDER, "").trim();
+let shownFiles:
+  | {
+      all: ReadonlyMap<string, FileEntry>;
+      d: Deletions;
+      files: ReadonlyMap<string, FileEntry>;
+      stamp: ReturnType<typeof readFileStamp>;
+    }
+  | undefined;
 
 /** A file as a line of its message: `[photo IMG_2910.HEIC, described by Life: … | text: …]`, `[video …, not on this Mac]`. */
-function fileLine(f: SourceFile, e: FileEntry | undefined) {
+function fileLine(f: SourceFile, e: FileEntry | undefined): string {
   const kind = fileKindOf(f.mime);
   const read = `${e?.description ? `, described by Life: ${e.description}` : ""}${e?.text ? ` | text: ${e.text}` : ""}`;
   return `[${kind}${f.name ? ` ${f.name}` : ""}${read || (isOnHand(f) ? "" : ", not on this Mac")}]`;
 }
+
+/** What a file is, by its mime: photo, video, audio, pdf, else document. */
+export const fileKindOf = (mime: string): string =>
+  KINDS.find(([prefix]) => mime.startsWith(prefix))?.[1] ?? "document";
+
+/** A message's own words: its text less the U+FFFC a file leaves in it. */
+export const messageWordsOf = (text: string): string =>
+  text.replaceAll(PLACEHOLDER, "").trim();
 
 /**
  * Events with their files as lines of their text, in place of the U+FFFC a file leaves in it; an event with neither
@@ -58,20 +67,11 @@ export const showFiles = (
 export const keptFileLines = (): ReadonlyMap<string, FileEntry> =>
   readAppendedLatest(FILES, FileEntry, (e) => e.ref);
 
-let shownFiles:
-  | {
-      all: ReadonlyMap<string, FileEntry>;
-      d: Deletions;
-      files: ReadonlyMap<string, FileEntry>;
-      stamp: ReturnType<typeof readFileStamp>;
-    }
-  | undefined;
-
 /**
  * What Life read off each file a message carried (`keptFileLines`), a file he deleted left out: what every reader shows.
  * Kept while both reads it joins are unchanged (`isSameStamp` on `FILES`, `deletionsNow`); shared.
  */
-export const readFiles = () => {
+export const readFiles = (): ReadonlyMap<string, FileEntry> => {
   const stamp = readFileStamp(FILES);
   const all = keptFileLines();
   const d = deletionsNow();

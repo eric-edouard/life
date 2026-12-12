@@ -49,6 +49,8 @@ const GONE = /not found|404/i;
 /** Ids a pass: a full page of the live step, a smaller one of the backfill so a backlog drains without flooding. */
 const LIVE_MAX = 100;
 const BACKFILL_MAX = 50;
+/** Pages of newer mail one account copies a pass: a longer gap resumes at its page the next pass, so it never holds up another account's mail. */
+const LIVE_PAGES = 2;
 
 interface Part {
   body?: { attachmentId?: string };
@@ -198,9 +200,17 @@ function archivedRowOf(
   };
 }
 
+/** A walk of one account's newer mail not finished yet: Gmail's page token is its search's, so the query goes with it. */
+interface NewerWalk {
+  page: string;
+  query: string;
+  /** When the walk began: its completed checkpoint once its last page is copied. */
+  startedAt: string;
+}
 interface GmailCheckpoint {
   completedAt?: string;
   firstPassDone: boolean;
+  newer?: NewerWalk;
 }
 type GmailCheckpoints = Record<string, GmailCheckpoint>;
 
@@ -290,6 +300,7 @@ interface Options {
 
 /**
  * The copier of Gmail into the archive (`AppStore.copy`): at most one pass a minute. Each account's newer mail first,
+ * at most `LIVE_PAGES` pages a pass (a long gap resumes where it stopped, so every account's new mail lands each pass),
  * then one page further back through its mailbox until that cursor is done (Gmail searches newest first and its page
  * token walks back), so an old mailbox fills in without flooding. A failing account pauses on its own, a minute
  * doubling to 15, and its error is thrown on each pass of that pause, so a revoked token never stops the other
@@ -331,50 +342,67 @@ export function gmailCopier({
     };
   };
   /**
-   * One account's newer mail, newest first, every page of the window until there is no next page:
-   * a gap (a Mac asleep, a long pause) is caught up in one pass. The completed checkpoint advances only after every
-   * page succeeds, so a mid-pagination failure never skips older pages on the next run.
+   * One account's newer mail, newest first, up to `LIVE_PAGES` pages of `walk` this pass: a gap (a Mac asleep, a long
+   * pause) is caught up over passes, its next page kept (`keep`) after each page is stored. `done` once there is no next
+   * page; the completed checkpoint advances only then, so a mid-walk failure or a pass's end never skips older pages.
    */
   const copyNewer = async (
     db: GmailArchive,
     account: string,
     get: (id: string) => Promise<GmailMessage>,
     isExport: boolean,
-    completedAt: string | undefined
+    walk: NewerWalk,
+    keep: (walk: NewerWalk) => void
   ) => {
-    const query = liveQueryOf(completedAt);
     let added = 0;
-    let page = "";
+    let { page } = walk;
     const seen = new Set<string>();
     // Every page of the window, stored or not: a page of gone or undated mail must not hide the older mail behind it.
-    let ids: string[];
-    do {
+    for (let pages = 0; pages < LIVE_PAGES; pages += 1) {
       if (seen.has(page)) {
         throw new Error("Gmail repeated a newer mail page token");
       }
       seen.add(page);
       // biome-ignore lint/performance/noAwaitInLoops: each page follows the one before
-      ({ ids, next: page } = await searchIds(account, query, LIVE_MAX, page));
-      added += await insertNew(db, account, ids, get, isExport);
-    } while (ids.length && page);
-    return added;
+      const got = await searchIds(account, walk.query, LIVE_MAX, page);
+      added += await insertNew(db, account, got.ids, get, isExport);
+      if (!(got.ids.length && got.next)) {
+        return { added, done: true };
+      }
+      page = got.next;
+      keep({ ...walk, page });
+    }
+    return { added, done: false };
   };
-  /** One account's newer mail, then its next page of backfill: how many messages were new. */
+  /** One account's newer mail, then, once that walk is done, its next page of backfill: how many messages were new. */
   const copyAccount = async (db: GmailArchive, account: string) => {
     const get = async (id: string) =>
       GmailMessageSchema.parse(await read<unknown>(account, ["get", id]));
-    const startedAt = iso(clock().getTime());
     const checkpoint = readAccountCheckpoint(db, account, checkpointPath);
+    const walk = checkpoint.newer ?? {
+      page: "",
+      query: liveQueryOf(checkpoint.completedAt),
+      startedAt: iso(clock().getTime()),
+    };
     // An account stays historical (`export:`) until its first catch-up pass completes without error.
-    let added = await copyNewer(
+    const newer = await copyNewer(
       db,
       account,
       get,
       !checkpoint.firstPassDone,
-      checkpoint.completedAt
+      walk,
+      (resume) =>
+        writeAccountCheckpoint(checkpointPath, account, {
+          ...checkpoint,
+          newer: resume,
+        })
     );
+    let { added } = newer;
+    if (!newer.done) {
+      return added;
+    }
     writeAccountCheckpoint(checkpointPath, account, {
-      completedAt: startedAt,
+      completedAt: walk.startedAt,
       firstPassDone: true,
     });
     const cursor = db.readCursor(account);

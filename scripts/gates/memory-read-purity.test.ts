@@ -85,7 +85,7 @@ const isWriteFunction = (
       WRITE_VERB.test(memberNameOf(n.callee) ?? "")
   );
 /** An object a reader builds holding a write: a commit or a flush handed back with the data. */
-const handsBackWrite = (node: SyntaxNode, writers: Set<string>): boolean =>
+const hasHandedBackWrite = (node: SyntaxNode, writers: Set<string>): boolean =>
   nodesIn(node).some(
     (n: SyntaxNode): boolean =>
       (n.type === "ObjectMethod" &&
@@ -161,15 +161,16 @@ const moduleProblemsOf = (
     .filter((n: SyntaxNode): boolean => n.type === "ExportNamedDeclaration")
     .flatMap((n: SyntaxNode): string[] => {
       const name: string = declarationNameOf(n) ?? "";
+      const isNamedReader: boolean = NAMED_READERS.has(name);
       return [
-        ...(!isReadModule && NAMED_READERS.has(name) && hasWrites(n, writers)
-          ? [`${file}:${name} reaches a disk writer`]
-          : []),
-        ...((isReadModule || NAMED_READERS.has(name)) &&
-        handsBackWrite(n, writers)
-          ? [`${file}:${name} hands back a write`]
-          : []),
-      ];
+        !isReadModule &&
+          isNamedReader &&
+          hasWrites(n, writers) &&
+          `${file}:${name} reaches a disk writer`,
+        (isReadModule || isNamedReader) &&
+          hasHandedBackWrite(n, writers) &&
+          `${file}:${name} hands back a write`,
+      ].filter((p: string | false): p is string => p !== false);
     });
   if (isReadModule && nodes.some(isMutation)) {
     problems.push(`${file} contains a disk writer`);
@@ -197,6 +198,40 @@ const problemsOf = (sources: Source[]): string[] => {
   );
 };
 
+/** Shapes the gate refuses, each in a module beside a writer module (`message-files.ts`): one problem apiece. */
+const OLD_SHAPES: [string, string][] = [
+  ["units/passages.ts", 'export const publish = () => openWritable("store");'],
+  [
+    "units/changed-periods.ts",
+    "const refresh = () => openPeriodCursors(); export const readChangedPeriods = () => refresh();",
+  ],
+  [
+    "units/changed-periods.ts",
+    "const refresh = () => openPeriodCursors(); export const readChatDirectory = () => refresh();",
+  ],
+  [
+    "reads/read-store.ts",
+    'export const readStore = (db) => db.run("insert into store values (1)");',
+  ],
+  [
+    "units/passages.ts",
+    'import { preparePassages } from "./passage-writer"; export const readPassages = () => [];',
+  ],
+  [
+    "units/read-files.ts",
+    'import { describeFiles } from "./message-files"; export const readFiles = () => describeFiles;',
+  ],
+  ["units/read-files.ts", 'export { describeFiles } from "./message-files";'],
+  [
+    "units/changed-periods.ts",
+    "export const readChangedPeriods = (p) => ({ months: [], commit: (s) => p.commit(s) });",
+  ],
+];
+const WRITER_MODULE: Source = {
+  file: `${ROOT}memory/units/message-files.ts`,
+  text: 'import { recordFiles } from "./record-files"; export const describeFiles = () => recordFiles([]);',
+};
+
 describe("memory-reads-never-refresh-writes", (): void => {
   it("read modules contain no disk writes, take nothing from a writer module, and hand back no write; named directory readers never refresh", async (): Promise<void> => {
     const sources: Source[] = await Promise.all(
@@ -221,49 +256,9 @@ describe("memory-reads-never-refresh-writes", (): void => {
     ).toStrictEqual([]);
   });
   it("rejects the old passage and directory writes, raw SQL, writer imports and re-exports, and a handed-back commit", (): void => {
-    const writerModule: Source = {
-      file: `${ROOT}memory/units/message-files.ts`,
-      text: 'import { recordFiles } from "./record-files"; export const describeFiles = () => recordFiles([]);',
-    };
-    for (const [file, text] of [
-      [
-        "units/passages.ts",
-        'export const publish = () => openWritable("store");',
-      ],
-      [
-        "units/changed-periods.ts",
-        "const refresh = () => openPeriodCursors(); export const readChangedPeriods = () => refresh();",
-      ],
-      [
-        "units/changed-periods.ts",
-        "const refresh = () => openPeriodCursors(); export const readChatDirectory = () => refresh();",
-      ],
-      [
-        "reads/read-store.ts",
-        'export const readStore = (db) => db.run("insert into store values (1)");',
-      ],
-      [
-        "units/passages.ts",
-        'import { preparePassages } from "./passage-writer"; export const readPassages = () => [];',
-      ],
-      [
-        "units/read-files.ts",
-        'import { describeFiles } from "./message-files"; export const readFiles = () => describeFiles;',
-      ],
-      [
-        "units/read-files.ts",
-        'export { describeFiles } from "./message-files";',
-      ],
-      [
-        "units/changed-periods.ts",
-        "export const readChangedPeriods = (p) => ({ months: [], commit: (s) => p.commit(s) });",
-      ],
-    ]) {
+    for (const [file, text] of OLD_SHAPES) {
       expect(
-        problemsOf([
-          writerModule,
-          { file: `${ROOT}memory/${file}`, text: text ?? "" },
-        ])
+        problemsOf([WRITER_MODULE, { file: `${ROOT}memory/${file}`, text }])
       ).toHaveLength(1);
     }
   });

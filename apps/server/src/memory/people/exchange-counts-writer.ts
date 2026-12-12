@@ -26,6 +26,54 @@ import { readPeopleStamp } from "./people-stamp";
 
 // The night's exchange counts (`exchange-counts.ts`): the (person, month)s that moved counted again, the file rewritten whole.
 
+/** The (person, month)s whose digest moved since stored (all of them without a counted file), each with its new digest. */
+function monthsMovedOf(
+  db: Database,
+  resolve: (s: string) => string | null,
+  isCounted: boolean
+) {
+  const tokens = readPersonMonthTokens(db, resolve);
+  const stored = new Map(
+    db
+      .query<{ digest: string; month: string; ref: string }, []>(
+        "select * from exchange_months"
+      )
+      .all()
+      .map((r) => [`${r.ref}|${r.month}`, r.digest])
+  );
+  return [...new Set([...tokens.keys(), ...stored.keys()])].flatMap((key) => {
+    const list = tokens.get(key);
+    const digest = list ? Bun.hash(list.sort().join("\n")).toString(16) : "";
+    const [ref = "", month = ""] = key.split("|");
+    return isCounted && stored.get(key) === digest
+      ? []
+      : [{ digest, month, ref }];
+  });
+}
+
+/** The counted rows with each moved (person, month)'s rows counted again from `direct` (read around those months). */
+function recountOf(
+  was: Record<string, ExchangeCounts[]>,
+  moved: { month: string; ref: string }[],
+  direct: Map<string, SourceEvent[]>
+) {
+  const people = { ...was };
+  for (const [ref, list] of Map.groupBy(moved, (m) => m.ref)) {
+    const months = new Set(list.map((m) => m.month));
+    const inMoved = (r: ExchangeCounts) => months.has(monthOf(r.start));
+    const rows = [
+      ...(people[ref] ?? []).filter((r) => !inMoved(r)),
+      ...exchangeCountsOf(direct.get(ref) ?? []).filter(inMoved),
+    ].toSorted((a, b) => Date.parse(a.start) - Date.parse(b.start));
+    if (rows.length > 0) {
+      people[ref] = rows;
+    } else {
+      delete people[ref];
+    }
+  }
+  return people;
+}
+
 /**
  * Counts the exchanges of the (person, month)s that moved since the last count and rewrites the file whole, through the
  * changed-periods cursor (`memory/units/changed-periods.ts`): nothing moved (no cell, no change in who people are) reads
@@ -94,52 +142,4 @@ export function writeExchangeCounts(
     });
     return { exchanges: 0, failed: 1 };
   }
-}
-
-/** The (person, month)s whose digest moved since stored (all of them without a counted file), each with its new digest. */
-function monthsMovedOf(
-  db: Database,
-  resolve: (s: string) => string | null,
-  isCounted: boolean
-) {
-  const tokens = readPersonMonthTokens(db, resolve);
-  const stored = new Map(
-    db
-      .query<{ digest: string; month: string; ref: string }, []>(
-        "select * from exchange_months"
-      )
-      .all()
-      .map((r) => [`${r.ref}|${r.month}`, r.digest])
-  );
-  return [...new Set([...tokens.keys(), ...stored.keys()])].flatMap((key) => {
-    const list = tokens.get(key);
-    const digest = list ? Bun.hash(list.sort().join("\n")).toString(16) : "";
-    const [ref = "", month = ""] = key.split("|");
-    return isCounted && stored.get(key) === digest
-      ? []
-      : [{ digest, month, ref }];
-  });
-}
-
-/** The counted rows with each moved (person, month)'s rows counted again from `direct` (read around those months). */
-function recountOf(
-  was: Record<string, ExchangeCounts[]>,
-  moved: { month: string; ref: string }[],
-  direct: Map<string, SourceEvent[]>
-) {
-  const people = { ...was };
-  for (const [ref, list] of Map.groupBy(moved, (m) => m.ref)) {
-    const months = new Set(list.map((m) => m.month));
-    const inMoved = (r: ExchangeCounts) => months.has(monthOf(r.start));
-    const rows = [
-      ...(people[ref] ?? []).filter((r) => !inMoved(r)),
-      ...exchangeCountsOf(direct.get(ref) ?? []).filter(inMoved),
-    ].toSorted((a, b) => Date.parse(a.start) - Date.parse(b.start));
-    if (rows.length > 0) {
-      people[ref] = rows;
-    } else {
-      delete people[ref];
-    }
-  }
-  return people;
 }

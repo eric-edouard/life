@@ -21,8 +21,6 @@ import { makeReplies } from "./store-reply";
 
 // The night's conversation summaries (`conversation-summaries.ts` reads them): what is due asked and stored.
 
-const { prompt: PROMPT } = READS.conversation_summary;
-
 /**
  * The calls due now: for each long conversation (`isSummarised`) its first part with no stored summary (a part waits for the one before it,
  * whose summary it is given), except the `skipped` (a part that failed tonight), newest first up to `cap`.
@@ -80,7 +78,7 @@ export async function conversationSummaries(
     (await begin(
       "conversation-summaries",
       "main",
-      { prompts: [PROMPT] },
+      { prompts: [READS.conversation_summary.prompt] },
       engine
     ));
   const failed = new Set<string>();

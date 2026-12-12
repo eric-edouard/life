@@ -1,10 +1,19 @@
 import { Database } from "bun:sqlite";
-import { afterAll, expect, setSystemTime, test } from "bun:test";
+import { afterAll, describe, expect, it, setSystemTime, test } from "bun:test";
 import { existsSync, mkdtempSync, readdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { GMAIL_SCOPE } from "../../core/gog";
 import { openReadOnly } from "../../core/sqlite";
+import {
+  fakeGog,
+  got,
+  HOUR_MS,
+  LIVE_SEARCH,
+  ME,
+  ok,
+  T0,
+} from "../../test-data/gmail-fake";
 import {
   archiveCheckpointPath,
   archiveDb,
@@ -19,110 +28,11 @@ import { gmailCopier } from "./gmail-copy";
 
 afterAll(() => setSystemTime());
 
-const T0 = new Date("2026-11-19T10:00:00.000Z").getTime();
-const HOUR_MS = 3600 * 1000;
 const at = (s: number) => setSystemTime(new Date(T0 + s * 1000));
-const ME = "me@example.com";
 const EPOCH = new Date(0);
 /** Everything Gmail's reader gives from this archive. */
 const readAll = (archive: string) => readGmail(EPOCH, undefined, { archive });
 const dir = () => mkdtempSync(join(tmpdir(), "gmail-archive-"));
-/** The live step's query (newer mail), as opposed to the backfill's. */
-const LIVE_SEARCH = /^(newer_than|after:)/;
-const ok = { code: 0, killed: null, stderr: "", stdout: "" };
-
-interface Answer {
-  [k: string]: unknown;
-}
-
-/** One `gog gmail get` answer for a made-up message: its headers, its own words, and the reply it quotes under them. */
-function got(id: string, over: Answer = {}) {
-  const headers: Answer = {
-    from: "Ana <Ana@Example.com>",
-    message_id: `<${id}.mid@mail.example.com>`,
-    subject: "The invoice",
-    to: ME,
-    ...(over.headers as Answer),
-  };
-  return {
-    body:
-      over.body ??
-      "It went out today.\n\nOn Monday, Ana wrote:\n> is it coming?",
-    headers,
-    message: {
-      id,
-      internalDate: String(over.internalDate ?? T0 - HOUR_MS),
-      payload: {
-        headers: Object.entries(headers).map(([name, value]) => ({
-          name,
-          value,
-        })),
-        parts: over.parts ?? [],
-      },
-      threadId: over.threadId ?? `th-${id}`,
-    },
-  };
-}
-
-/**
- * A made-up gog: `live` is each account's newer mail, `pages` its backfill pages by token (`""` the first), `messages`
- * each id's `get` answer, `dangling` the ids whose get fails. Every command line is kept.
- */
-function fakeGog() {
-  const calls: string[][] = [];
-  const live = new Map<string, string[]>();
-  /** A live search's pages by token, for a test whose gap takes more than one page. */
-  const livePages = new Map<string, { ids: string[]; next?: string }>();
-  const pages = new Map<string, { ids: string[]; next?: string }>();
-  const messages = new Map<string, unknown>();
-  const dangling = new Set<string>();
-  const failing = new Set<string>();
-  const run = (cmd: string[]) => {
-    calls.push(cmd);
-    const account = (cmd.find((a) => a.startsWith("--account=")) ?? "").slice(
-      10
-    );
-    const args = cmd.slice(2, -3);
-    if (failing.has(account)) {
-      return Promise.resolve({ ...ok, code: 1, stderr: "invalid_grant" });
-    }
-    if (args[0] === "get") {
-      const id = args[1] as string;
-      return Promise.resolve(
-        dangling.has(id)
-          ? { ...ok, code: 1, stderr: "not found" }
-          : { ...ok, stdout: JSON.stringify(messages.get(id) ?? {}) }
-      );
-    }
-    const page = (args.find((a) => a.startsWith("--page=")) ?? "").slice(7);
-    const asked = LIVE_SEARCH.test(args[2] ?? "")
-      ? (livePages.get(`${account}|${page}`) ?? {
-          ids: live.get(account) ?? [],
-          next: undefined,
-        })
-      : (pages.get(`${account}|${page}`) ?? { ids: [], next: undefined });
-    return Promise.resolve({
-      ...ok,
-      stdout: JSON.stringify({
-        messages: asked.ids.map((id) => ({ id, threadId: `th-${id}` })),
-        nextPageToken: asked.next,
-      }),
-    });
-  };
-  return {
-    calls,
-    dangling,
-    failing,
-    gets: () => calls.filter((c) => c[2] === "get"),
-    live,
-    livePages,
-    messages,
-    pages,
-    run: run as never,
-    searches: () => calls.filter((c) => c[2] === "messages"),
-  };
-}
-
 test("the copier stores a message under its thread, its Message-ID as its id, and his files by name only", async () => {
   const g = fakeGog();
   g.live.set(ME, ["g1", "g2"]);
@@ -330,6 +240,91 @@ test("a gap bigger than one page is copied whole in one pass", async () => {
     await gmailCopier({ accounts: () => [ME], archive, run: g.run })()
   ).toBe(101);
   expect(g.searches().some((c) => c.includes("--page=p2"))).toBe(true);
+});
+
+const LONG_GAP_PAGES = 5;
+const PASS_S = 60;
+const SECOND_MS = 1000;
+const LIVE_QUERY = "newer_than:2d -in:drafts -in:spam";
+/** Where a search's query sits in its gog command line. */
+const QUERY_ARG = 4;
+const pageTokenOf = (p: number): string => (p ? `p${p}` : "");
+
+/** His account behind by `LONG_GAP_PAGES` pages of newer mail, another account with one new mail; what each pass asked. */
+const longGapFixture = () => {
+  const g = fakeGog();
+  const pages: string[][] = Array.from(
+    { length: LONG_GAP_PAGES },
+    (_, p): string[] => [`m${p}a`, `m${p}b`, `m${p}c`]
+  );
+  for (const [p, ids] of pages.entries()) {
+    g.livePages.set(`${ME}|${pageTokenOf(p)}`, {
+      ids,
+      next: p + 1 < LONG_GAP_PAGES ? pageTokenOf(p + 1) : undefined,
+    });
+  }
+  for (const id of [...pages.flat(), "o1"]) {
+    g.messages.set(id, got(id));
+  }
+  g.live.set(OTHER, ["o1"]);
+  const archive = dir();
+  const copy = gmailCopier({
+    accounts: (): string[] => [ME, OTHER],
+    archive,
+    run: g.run,
+  });
+  return {
+    chats: (): Set<string> =>
+      new Set(readAll(archive).map((e): string => e.chat)),
+    pages,
+    /** One copier pass at `s` seconds after `T0`. */
+    passAt: (s: number): Promise<number> => {
+      at(s);
+      return copy();
+    },
+    searchesOf: (account: string, isLive: boolean): string[][] =>
+      g
+        .searches()
+        .filter(
+          (c: string[]): boolean =>
+            c.includes(`--account=${account}`) &&
+            LIVE_SEARCH.test(c[QUERY_ARG] ?? "") === isLive
+        ),
+  };
+};
+
+describe("gmail-bounded-pages-fair-resume", (): void => {
+  it("a first pass copies two pages of his long gap and the other account's new mail, and no backfill yet", async (): Promise<void> => {
+    const { chats, passAt, searchesOf } = longGapFixture();
+    await passAt(0);
+    expect(
+      searchesOf(ME, true).map((c): string | undefined => c[QUERY_ARG])
+    ).toStrictEqual(Array.from({ length: 2 }, (): string => LIVE_QUERY));
+    expect(chats().has("th-o1")).toBe(true);
+    expect(searchesOf(ME, false)).toStrictEqual([]);
+  });
+
+  it("the next passes resume the gap by its page token to its end with nothing dropped; the next window starts a day before the walk began", async (): Promise<void> => {
+    const { chats, pages, passAt, searchesOf } = longGapFixture();
+    await passAt(0);
+    await passAt(PASS_S);
+    await passAt(PASS_S * LONG_GAP_PAGES);
+    expect(
+      searchesOf(ME, true).map(
+        (c): string => c.find((a): boolean => a.startsWith("--page=")) ?? ""
+      )
+    ).toStrictEqual(
+      pages.map((_, p): string => (p ? `--page=${pageTokenOf(p)}` : ""))
+    );
+    expect(chats()).toStrictEqual(
+      new Set([...pages.flat(), "o1"].map((id): string => `th-${id}`))
+    );
+    const asked = searchesOf(ME, true).length;
+    await passAt(PASS_S * LONG_GAP_PAGES * LONG_GAP_PAGES);
+    expect(searchesOf(ME, true)[asked]?.[QUERY_ARG]).toBe(
+      `after:${Math.floor((T0 - DAY_MS) / SECOND_MS)} -in:drafts -in:spam`
+    );
+  });
 });
 
 test("a mail the live step copies 30 hours late is an arrival; a backfilled one is not", async () => {
