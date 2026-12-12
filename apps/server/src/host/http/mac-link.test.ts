@@ -442,13 +442,11 @@ const repeatKeepAlivePeers = async (
   count: number,
   openTracker: { count: number }
 ): Promise<KeepAlivePeerState[]> => {
-  const results: KeepAlivePeerState[] = [];
-  for (let i = 0; i < count; i += 1) {
-    // biome-ignore lint/performance/noAwaitInLoops: verify sequential repeated connections return open sockets to baseline
-    const run = await runKeepAlivePeer(WEB_PORT, "web-ok", true, openTracker);
-    results.push(run);
+  if (count <= 0) {
+    return [];
   }
-  return results;
+  const run = await runKeepAlivePeer(WEB_PORT, "web-ok", true, openTracker);
+  return [run, ...(await repeatKeepAlivePeers(count - 1, openTracker))];
 };
 
 // Regression case: mac-link-web-eof-leak

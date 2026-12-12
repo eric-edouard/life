@@ -653,7 +653,6 @@ One owner for the shared plan. Each batch owns its tests and all affected active
 
 The original PRs below landed. Final acceptance reopened after independent verification found obsolete parameter names in comments. The clean break amendment remains pending.
 
-
 In #3127 the naming check caught the obsolete Android error example before correction. All 12 Android connector tests and all three naming tests passed with the server’s current message and unchanged wire code.
 
 Follow-up in #3125 distinguishes a recorded complaint awaiting caretaker receipt from a confirmed receipt. The naming gate checks the former response value. Neither state claims the problem is fixed.
@@ -777,7 +776,6 @@ Regression case: desk-turn-matter
 - The approved D1 change from the debt burndown (#2789) shares the spending prompt input. Run the cases once on the combined revision. See [store step 5](../docs/plans/2026-12-10-rebuild-data-changes/2026-12-12-desk-turn-matter.md). No live data operation.
 - The five revised prompts cover step completion, worker and main session guidance, setup and waiting on a spending request. All 40 synthetic cases across 20 stages passed on Astra. A fresh reader chose the correct tools in all five scenarios from descriptions alone. Clarified owner approval of a message and when to report a memory problem versus delegating a code change.
 - Keep Swift's scoped RequestForOwner.Need and use RequestNeed for the unscoped server schema. Request kinds sharing one representation remain variants of the same type. Preserve existing prompt stage names, persisted key values and stable ask identity inputs. No negotiating client or legacy tool aliases.
-
 
 ## Debt plan
 
