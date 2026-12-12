@@ -25,6 +25,8 @@
   &nbsp;·&nbsp;
   <a href="#how-it-works">How it works</a>
   &nbsp;·&nbsp;
+  <a href="#product-map">Product map</a>
+  &nbsp;·&nbsp;
   <a href="docs/README.md">Docs</a>
 </p>
 
@@ -126,6 +128,21 @@ Install Life from https://github.com/eric-edouard/life on this Mac, following do
 ```
 
 Then open Life on your phone, and ask it the first thing: **"What did I do this week?"**
+
+## Product map
+
+[Browse the journeys on GitHub](openspec/README.md) or explore them in Understand Anything on your computer.
+
+On a Mac, double-click [product-map.command](tools/product-map.command) in Finder in your local checkout.
+From a terminal with Bun and Node.js installed, run this from the repository root.
+
+```sh
+./tools/product-map.command
+```
+
+Choose **Domain** in the top bar, then select a card to see its journeys. Switch to **Structural**
+to explore related code and tests. The launcher rebuilds the map, downloads the viewer on first use
+and opens it locally. Keep the terminal open while exploring. Press Ctrl+C to stop.
 
 ## Learn more
 
