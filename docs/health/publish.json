@@ -1,0 +1,7 @@
+{
+  "mode": "branch",
+  "dir": "docs/health",
+  "branch": "health-reports",
+  "push": true,
+  "badges": true
+}

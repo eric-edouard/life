@@ -11,6 +11,16 @@
   <a href="SECURITY.md#what-leaves-the-mac"><img src="https://img.shields.io/badge/memory-on%20your%20computer-59636e?style=flat-square&labelColor=1f2328" alt="Memory on your computer"></a>
 </p>
 
+<!-- codebase-health:start -->
+<p align="center">
+  <a href="https://github.com/eric-edouard/life/blob/health-reports/docs/health/README.md"><img src="https://github.com/eric-edouard/life/raw/health-reports/docs/health/badges/health.svg" alt="Health"></a>
+  <a href="https://github.com/eric-edouard/life/blob/health-reports/docs/health/README.md#latest-matrix"><img src="https://github.com/eric-edouard/life/raw/health-reports/docs/health/badges/grades.svg" alt="Grades"></a>
+  <a href="https://github.com/eric-edouard/life/blob/health-reports/docs/health/README.md#systemic-risks"><img src="https://github.com/eric-edouard/life/raw/health-reports/docs/health/badges/risks.svg" alt="Systemic Risks"></a>
+  <a href="https://github.com/eric-edouard/life/blob/health-reports/docs/health/README.md#cut-ledger"><img src="https://github.com/eric-edouard/life/raw/health-reports/docs/health/badges/cuts.svg" alt="Clean Cuts"></a>
+  <a href="https://github.com/eric-edouard/life/blob/health-reports/docs/health/README.md"><img src="https://github.com/eric-edouard/life/raw/health-reports/docs/health/badges/audited.svg" alt="Audited"></a>
+</p>
+<!-- codebase-health:end -->
+
 <p align="center">
   <a href="#install">Install</a>
   &nbsp;·&nbsp;
