@@ -16,6 +16,7 @@ import { log } from "../../core/log";
 import { LIFE_STATE_DIR } from "../../core/paths";
 import { bundledBridge } from "../../core/platform";
 import { execOk, untilAnswers } from "../../core/proc";
+import { notDone, Refused } from "../../core/refused";
 import { SECRETS, writePrivate, writeSecret } from "../../core/secret";
 import { setSettings } from "../../core/settings";
 import type { SourceName } from "../../core/source-name";
@@ -411,7 +412,7 @@ async function writeConfig(
 /** Refuses bridge work when this host cannot run it. */
 export function refuseBridges(platform = hostPlatform): void {
   if (platform.bridgeProblem) {
-    throw new Error(platform.bridgeProblem.refusal);
+    throw new Refused("not_done", platform.bridgeProblem.refusal);
   }
 }
 
@@ -457,7 +458,7 @@ export function parseAppKeyValues(
   const allowed = new Set(pending.map((p) => p.path));
   for (const given of Object.keys(answers)) {
     if (!allowed.has(given)) {
-      throw new Error(`Not done: unexpected key for ${n.label}.`);
+      throw notDone(`unexpected key for ${n.label}.`);
     }
   }
   const values: Record<string, number | string> = {};
@@ -465,12 +466,12 @@ export function parseAppKeyValues(
     const key = path.split(".").pop() as string;
     const text = (answers[path] ?? "").trim();
     if (!text) {
-      throw new Error(`Not done: enter ${key}.`);
+      throw notDone(`enter ${key}.`);
     }
     if (isNumber) {
       const parsed = Number(text);
       if (!Number.isFinite(parsed)) {
-        throw new Error(`Not done: ${key} must be a number.`);
+        throw notDone(`${key} must be a number.`);
       }
       values[path] = parsed;
     } else {

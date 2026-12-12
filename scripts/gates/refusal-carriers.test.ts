@@ -36,10 +36,7 @@ const isSwept = (file: string) => SWEPT.some((p) => file.startsWith(p));
 
 /** Prefix reads left at W1-ENGINE, owned by their batches (B-HOST, B-CARDS, B-BASE): a count may only go down. */
 const PREFIX_PARSE_BASELINE: Record<string, number> = {
-  "apps/server/src/core/log-line.ts": 2,
   "apps/server/src/host/acts/change-directory-entry.ts": 1,
-  "apps/server/src/host/http/status-reads.ts": 1,
-  "apps/server/src/host/messaging/network-sign-in.ts": 1,
 };
 /** Refusals thrown by hand outside the swept paths at W1-ENGINE: a count may only go down. */
 const HAND_THROW_BASELINE: Record<string, number> = {
@@ -64,11 +61,9 @@ const HAND_THROW_BASELINE: Record<string, number> = {
   "apps/server/src/host/owner-requests/draft-files.ts": 3,
   "apps/server/src/host/commands/instructions-command.ts": 1,
   "apps/server/src/host/commands/settings-command.ts": 2,
-  "apps/server/src/host/messaging/bridges.ts": 4,
   "apps/server/src/host/messaging/chat-acts.ts": 1,
   "apps/server/src/host/messaging/chat-marks.ts": 11,
   "apps/server/src/host/messaging/chat-page.ts": 3,
-  "apps/server/src/host/messaging/network-sign-in.ts": 9,
   "apps/server/src/host/messaging/quick-suggestions.ts": 1,
   "apps/server/src/host/messaging/translate-text.ts": 1,
   "apps/server/src/host/settings/settings-gate.ts": 17,

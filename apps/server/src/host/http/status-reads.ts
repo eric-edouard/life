@@ -16,7 +16,8 @@ import { answerSetupAsk, SetupAsk, webAddressStatus } from "./web-address";
 /** The Mac app's local routes behind `refusal` (`keyRefusal`: the local key the app holds). */
 export function createStatusReads(
   refusal: (req: Request) => Promise<Response | null>,
-  port = LOCAL_PORT
+  port = LOCAL_PORT,
+  signIn = signInToNetwork
 ) {
   const admit = localAdmission(port, refusal);
   return new Hono()
@@ -52,13 +53,12 @@ export function createStatusReads(
         );
       }
       try {
-        return Response.json(await signInToNetwork(parsed.data), {
+        return Response.json(await signIn(parsed.data), {
           headers: HEADERS,
         });
       } catch (e) {
         const message =
-          e instanceof Refused ||
-          (e instanceof Error && e.message.startsWith("Not done:"))
+          e instanceof Refused
             ? e.message
             : notDone("Life couldn't sign in right now.").message;
         return Response.json(

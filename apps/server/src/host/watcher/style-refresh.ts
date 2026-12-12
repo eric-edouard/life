@@ -116,12 +116,11 @@ export function styleRefresher(deps: StyleRefreshDeps = depsNow()) {
     const decisions = readLogSince(
       deps.decisionsPath,
       cursor?.decisions,
-      RawSubmittedRequestEvent
+      RawSubmittedRequestEvent,
+      "tail"
     );
-    const isFirst = cursor === undefined;
     cursor = { decisions: decisions.cursor, seq: changes.to };
-    const appendedRows = decisions.reset ? [] : decisions.rows;
-    if (isFirst || (changes.chats.length === 0 && appendedRows.length === 0)) {
+    if (changes.chats.length === 0 && decisions.rows.length === 0) {
       return;
     }
     const people = readOnce(deps.people);
@@ -152,7 +151,7 @@ export function styleRefresher(deps: StyleRefreshDeps = depsNow()) {
       }
     }
     for (const { chatRef, ref } of await targetsOf(
-      hisWritingIn(appendedRows, deps.cards)
+      hisWritingIn(decisions.rows, deps.cards)
     )) {
       due.set(ref, { at: later, sample: chatRef });
     }

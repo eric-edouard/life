@@ -7,6 +7,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { join } from "node:path";
+import { notDone, Refused } from "../../core/refused";
 import { readSettings, setSettings } from "../../core/settings";
 import { BRIDGES } from "../../sources/matrix/matrix-homeserver";
 import { readLogins } from "../../sources/matrix/matrix-login";
@@ -282,11 +283,20 @@ test("missing bridge is auto-added on start via ensureBridgeAdded", async (): Pr
   const res = await signInToNetwork({ network: "messenger" }, noop, {
     ensureBridgeAdded: (n) => {
       added.push(n.name);
-      return Promise.reject(new Error("Not done: no messenger binary"));
+      return Promise.reject(notDone("no messenger binary"));
     },
   }).catch((e: Error) => e.message);
   expect(added).toStrictEqual(["messenger"]);
   expect(res).toBe("Not done: no messenger binary");
+  const failure = await signInToNetwork({ network: "messenger" }, noop, {
+    ensureBridgeAdded: () => Promise.reject(new Error(`Not done: ${PASSWORD}`)),
+  }).catch((error: unknown) => error);
+  expect(failure).toBeInstanceOf(Refused);
+  expect(failure).toMatchObject({ kind: "not_done" });
+  expect(failure).not.toHaveProperty(
+    "message",
+    expect.stringContaining(PASSWORD)
+  );
 });
 
 test("a refused step says so in his words, never with what he typed", async (): Promise<void> => {

@@ -13,7 +13,7 @@ const BOUNDED_BY_CONSTRUCTION: Record<string, string[]> = {
   "apps/server/src/core/cached.ts": ["entries"],
   "apps/server/src/core/gog.ts": ["BOOLEAN_FLAGS"],
   "apps/server/src/core/lock.ts": ["serviceOwners", "tails"],
-  "apps/server/src/core/log-line.ts": ["PROCESSES", "REFUSALS", "writers"],
+  "apps/server/src/core/log-line.ts": ["PROCESSES", "writers"],
   "apps/server/src/core/shape-report.ts": ["STRUCTURAL"],
 };
 
@@ -109,13 +109,13 @@ const fnParamCount = (n: ReturnType<typeof nodeOf>) =>
 function startParamCountsOf(nodes: ReturnType<typeof parseCode>) {
   const counts = new Map<string, number>();
   for (const n of nodes) {
-    if (n.type === "FunctionDeclaration" && n.id) {
+    if (n.type === "FunctionDeclaration" && nodeOf(n.id)) {
       const len = fnParamCount(n);
       if (len !== undefined) {
         counts.set(codeNameOf(n.id), len);
       }
     }
-    if (n.type === "VariableDeclarator" && n.id) {
+    if (n.type === "VariableDeclarator" && nodeOf(n.id)) {
       const len = fnParamCount(nodeOf(n.init));
       if (len !== undefined) {
         counts.set(codeNameOf(n.id), len);

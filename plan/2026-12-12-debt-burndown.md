@@ -1,14 +1,14 @@
 # Life debt burndown [IMPLEMENTING]
 
 Created: 2026-12-12
-Updated: 2026-12-12
-Branch: t3/bound-vector-lookups
+Updated: 2026-12-13
+Branch: t3/debt-memory-reads
 Thread: 9a5c91ef-d0c0-48fb-91bd-44ad9fac2f24
 Worktree: t3-d971031a-0a4265531b60cc0c
 
 ## Objective and current state
 
-Ship the 71 issues indexed in #3106 against 879d58ee0. Each issue body and follow-up sets its acceptance tests. Only verified outcomes count. Review amended. Merged #3107, #3108, #3112, #3109, #3111, #3114, #3116 and #3117. 61 open, ten net closures since triage (#2998, #3070, #1603, #2963, #2932, #2884, #2784, #2786, #2798 and #2791), no new issues in the recount. Prioritize landing reviewed work, with the next batch prepared locally. D1 has 46 focused tests passing locally. Prioritize safety and December deadlines concurrently. At each group recount open, closed, new and outstanding proof against the initial 71.
+Ship the 71 issues indexed in #3106 against 879d58ee0. Each issue body and follow-up sets its acceptance tests. Only verified outcomes count. Review amended. Merged #3107, #3108, #3112, #3109, #3111, #3114, #3116, #3117, #3118, #3119 and #3120. 57 open, fourteen net closures since triage (#2998, #3070, #1603, #2963, #2932, #2884, #2784, #2786, #2798, #2791, #2486, #3000, #2878 and #2879), no new issues in the recount. Prioritize landing reviewed work, with the next batch prepared locally. D1 passed 46 focused tests on 6f3298bff. Combine with naming review because the same source affects 19 prompt receipts. Prioritize safety and December deadlines concurrently. At each group recount open, closed, new and outstanding proof against the initial 71.
 
 ## Decisions
 
@@ -48,11 +48,11 @@ D07 · Agent. #3107 took 38m46s from PR to merge. Five landing attempts consumed
 - [ ] C2 Registry · D01 D02 D03 #3038 core/write-allowlists and connector registry. Generate writes and verify Pi startup plus signatures. Blocked by: C1.
 - [ ] C3 Card ownership · D01 D02 D03 #3038 scripts/gates card files. Reject unlisted file and render export in writer fixtures. Blocked by: approval for new gate file.
 - [ ] C4 Actions · D01 D02 D03 #1285 #1427 decisions, Apify and handoff. Verify minimum cap, input wrapping and undo only by explicit intent. Blocked by: approval before new write powers.
-- [ ] F Memory reads · #3117 closed #2791 at 9bc46baa8 after 6,011 tests. #2486 stream bounded point lookups through 30,000 hashes and compare both sides of the cutoff for identical rankings. #3000 in local preparation. D01 D02 D03 #2791 #2419 #2486 #3021 #3000 memory/matters, search, desk/main-session, records. Pin people stamp before read, bound posted-card retrieval with result parity, compare vectors on copy, keep touched IDs and refusal classes, test schema coverage. Blocked by: D for shared agent work only.
+- [ ] F Memory reads · #3117 closed #2791 at 9bc46baa8 after 6,011 tests. #2486 stream bounded point lookups through 30,000 hashes and compare both sides of the cutoff for identical rankings. #3118 and #3119 closed #2486 and #3000. #3021 skips historical decisions on watcher startup and reset, carries typed sign-in refusals, and keeps log labels bounded. Verify dirty IDs, typed matter errors and retired exemption against main. D01 D02 D03 #2791 #2419 #2486 #3021 #3000 memory/matters, search, desk/main-session, records. Pin people stamp before read, bound posted-card retrieval with result parity, compare vectors on copy, keep touched IDs and refusal classes, test schema coverage. Blocked by: D for shared agent work only.
 - [ ] H Source lifecycle · D01 D02 D03 #2997 #1450 #1647 #1848 sources/matrix, host/messaging, watcher and backfill. Direct single-source calls, prove relink, failed-week progress and polling gaps with independent failing sources. Keep send preflight intact. Blocked by: S and D.
 - [ ] V Phone and voice · D01 D02 D03 #1497 #1985 #3011 #3062 #3067 #3008 #3015 iOS onboarding, upload, Swift gates and tokens. Prove held-page ordering and prompt state, no visual drift, compile strictness and profile rendering. Preserve approved copy pending required wording review. Blocked by: A and N.
-- [ ] P Host and relay · D01 D02 D03 #3018 #3017 #2777 #1638 #3020 #2879 Mac supervisor, status, pairing and relay. Fixture-test command parity, refusal recovery and device revocation. Verify installed secrets before retirement, retain rollback column until rollout proof and migration approval. Reconcile #2927. Blocked by: A.
-- [ ] W Windows and Android · D01 D02 D03 #2878 #2775 #2460 #2693 #2465 Windows setup/supervisor, compiled search and Android client tests. Prove tray routing, web address parity, actual process tree termination, packaged search and one device answer with test data. Blocked by: P for shared command wire.
+- [ ] P Host and relay · #3120 closed #2879 at 1bd57a075. D01 D02 D03 #3018 #3017 #2777 #1638 #3020 #2879 Mac supervisor, status, pairing and relay. Fixture-test command parity, refusal recovery and device revocation. Verify installed secrets before retirement, retain rollback column until rollout proof and migration approval. Reconcile #2927. Blocked by: A.
+- [ ] W Windows and Android · #3120 closed #2878 after testing unknown, stopped and started states. Windows clicks simulated. D01 D02 D03 #2878 #2775 #2460 #2693 #2465 Windows setup/supervisor, compiled search and Android client tests. Prove tray routing, web address parity, actual process tree termination, packaged search and one device answer with test data. Blocked by: P for shared command wire.
 - [ ] E Evaluation and matters · D01 D02 D03 #2898 #2524 #1749 #2881 #2872 scripts/evals, current health map and retirement checks. Test supported replay window, held-place fixture, record actual model scores and compare on copy. Preserve epic close door and independent family requirement. Blocked by: F, approval for expensive recomputation.
 - [ ] L Lifecycle cleanup · D01 D02 D03 #2267 #2887 #2769 #2787 #2788 host/design, phone settings, store steps and Mac continuation. Preserve active design settings, confirm installed conversions and session proof before retiring code per #2666. Blocked by: N, P and rollout evidence.
 - [ ] Q Workflow · #2884 closed, report tested on 14 days of GitHub records. D01 D02 D03 #2883 #2884 #2885 #2802 #2943 scripts/doors, tools/sweep.sh and check tooling. Prove provenance, safe reporting and cache invalidation with adversarial fixtures. No auto-reopening, unsafe skips or unrelated repository edits. Blocked by: G.

@@ -154,6 +154,7 @@ export const readLogLinesSince = (
  * Reads complete JSONL rows of `path` appended past `cursor` (built on `readLinesAt` and `Seen`).
  * Advances `offset` only to the last `\n`; detects replacement (`ino`/`birthtimeMs`), truncation (`size < offset`),
  * and same-inode in-place rewrites (`tailDigest` mismatch), returning `reset: true` and re-reading from 0.
+ * With "tail", initial and reset reads skip history up to the last newline, leaving partial rows for completion.
  * Cross-process torn-tail repair (`repairTornTailAndAppend`) resumes cleanly at `offset` and skips nothing.
  * ponytail: an in-place edit is seen only within the last 4,096 bytes before `offset` (`TAIL_DIGEST_BYTES`); an
  * earlier same-size edit keeps the cursor. Appends only is the contract; a whole-file digest is the upgrade.
@@ -161,16 +162,21 @@ export const readLogLinesSince = (
 export const readLogSince = <T>(
   path: string,
   cursor: FileCursor | undefined,
-  schema: z.ZodType<T>
+  schema: z.ZodType<T>,
+  onReset: "replay" | "tail" = "replay"
 ): LogRead<T> =>
-  readLogWith(path, cursor, (text, at, fd) =>
-    parseLineAt(path, fd, at, text, schema)
+  readLogWith(
+    path,
+    cursor,
+    (text, at, fd) => parseLineAt(path, fd, at, text, schema),
+    onReset
   );
 
 const readLogWith = <T>(
   path: string,
   cursor: FileCursor | undefined,
-  rowOf: (text: string, at: number, fd: number) => T
+  rowOf: (text: string, at: number, fd: number) => T,
+  onReset?: "replay" | "tail"
 ): LogRead<T> => {
   const st = statSync(path, { throwIfNoEntry: false });
   if (!st) {
@@ -193,11 +199,14 @@ const readLogWith = <T>(
         tailDigestOf(fd, cursor.offset) === cursor.tailDigest);
     const from = canResume ? cursor.offset : 0;
     const rows: T[] = [];
-    const end = readLinesAt(fd, from, s.size, (at, bytes) => {
-      if (bytes.length > 0) {
-        rows.push(rowOf(bytes.toString("utf8"), at, fd));
-      }
-    });
+    const end =
+      !canResume && onReset === "tail"
+        ? lastNewlineEnd(fd, s.size)
+        : readLinesAt(fd, from, s.size, (at, bytes) => {
+            if (bytes.length > 0) {
+              rows.push(rowOf(bytes.toString("utf8"), at, fd));
+            }
+          });
     const next: FileCursor = {
       ...seenOf(s),
       offset: end,
