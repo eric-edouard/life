@@ -12,7 +12,7 @@ const STALE_LAYER = /`(?:(?:desk|decisions|door)\/|desk-tests)`/u;
 // Prose can name the service without referencing a tool. Stored settings, CLI names and case IDs stay stable.
 const STALE_RECEIPT = /\breached["']?\s*:\s*["']desk["']/u;
 const STALE_SERVICE_PROSE =
-  /\b(?:the|this|its|life['’]s|whose|running|signed-out|owner['’]s) desk\b(?!-)|\bdesk-(?:polled|opened|started|reads|turn packets)\b|\bdesk (?:helper|store|switch|sends|writes|result|work|crashed|codex login)\b|archive\/watch\/desk\b|phone, desk, or host|`desk\/`/iu;
+  /\b(?:the|this|its|life['’]s|whose|running|signed-out|owner['’]s) desk\b(?!-)|\bdesk-(?:polled|opened|started|reads|turn packets)\b|(?<!B-)\bdesk\s+(?!report-line\b|runtime \{what\})[a-z]+\b|archive\/watch\/desk\b|phone, desk, or host|`desk\/`/iu;
 const STALE_SUBSYSTEM = /(?:^|\/)desk-store\//u;
 
 const retiredUses = (path: string, text: string): string[] => {
@@ -46,6 +46,7 @@ describe("retired request vocabulary", () => {
     const path = "desk-store/db.ts";
     const text = [
       "TestDesk",
+      "Desk is off",
       "Every desk-polled archive reader",
       "Read the desk’s answer",
       'reached: "desk"',
@@ -62,11 +63,12 @@ describe("retired request vocabulary", () => {
       `${path}:5`,
       `${path}:6`,
       `${path}:7`,
+      `${path}:8`,
     ]);
     expect(
       retiredUses(
         "payments.ts",
-        "Check a payment card. Ask Life for a fact check. Keep `desk.sqlite`, `desk` and life desk report-line."
+        "Check a payment card. Ask Life for a fact check. Keep `desk.sqlite`, desk_off, Run agents is off (settings: desk) and life desk report-line."
       )
     ).toStrictEqual([]);
   });

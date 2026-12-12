@@ -76,7 +76,10 @@ class LifeWireTest {
     @Test fun readsTheAskEnd() {
         assertEquals(AskResult.Reply(3, "Hi"), AskResult.parse("""{"kind":"reply","entry":3,"text":"Hi","refs":[]}"""))
         assertEquals(AskResult.Working, AskResult.parse("""{"entry":3}"""))
-        assertEquals(AskResult.Error("Desk is off"), AskResult.parse("""{"kind":"error","what":"Desk is off","code":"desk_off"}"""))
+        assertEquals(
+            AskResult.Error("Run agents is off (settings: desk)"),
+            AskResult.parse("""{"kind":"error","what":"Run agents is off (settings: desk)","code":"desk_off"}"""),
+        )
     }
 
     /** The card of `read_life_conversation_draft.json` with its draft's fields replaced by `fields`. */
