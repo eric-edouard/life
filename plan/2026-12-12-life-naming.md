@@ -1,8 +1,8 @@
-# Life naming rework [DONE]
+# Life naming rework [REVIEWING]
 
 Created: 2026-12-12
 Updated: 2026-12-13
-Branch: t3/life-naming-retirement
+Branch: t3/life-agent-service-cutover
 Thread: 1b6802e9-32a7-40cb-87e8-b74a8d06103a
 Worktree: t3-87834391-50324dc1313638d5
 PRs: [#3100](https://github.com/eric-edouard/life/pull/3100), [#3101](https://github.com/eric-edouard/life/pull/3101), [#3103](https://github.com/eric-edouard/life/pull/3103), [#3104](https://github.com/eric-edouard/life/pull/3104), [#3105](https://github.com/eric-edouard/life/pull/3105), [#3113](https://github.com/eric-edouard/life/pull/3113), [#3115](https://github.com/eric-edouard/life/pull/3115), [#3123](https://github.com/eric-edouard/life/pull/3123), [#3124](https://github.com/MAD-repos/life/pull/3124), [#3125](https://github.com/MAD-repos/life/pull/3125), [#3127](https://github.com/eric-edouard/life/pull/3127)
@@ -581,6 +581,17 @@ The first column links to each entry’s original definition. The target describ
 
 - network name, storage incident, capture condition, background budget.
 
+## Clean break amendment · 2026-12-13
+
+- D22 · Owner. Supersede D12 model selection and any earlier compatibility exceptions for active names. Use Gemini for the plan audit and parallel builders, Astra for independent PR reviews. Group changes as tightly as validation permits. Retire old models without fallback. A full migration is acceptable. No live conversion from this checkout.
+- D23 · Evidence. At 23b338bdf, a word search finds 225 server files including 126 tests. Runtime fallback line 38 and test-agent-service line 513 still describe a renamed parameter. Prior checks missed code-formatted prose. Inspect tracked filenames, compound identifiers, quoted and unquoted text, generated help, hidden rules and fixtures without relying on a list of words following the retired term. Include the other legacy contracts below and every previous table, even when a spelling is valid in a different context.
+- D24 · One current vocabulary. Use agentService for settings, code and JSON properties, agent-service for the helper command, log category, state folder and agent-service.sqlite, agent_service for the reserved actor and MCP namespace, agent_service_off for errors, LIFE_AGENT_SERVICE_* for environment. Match exact MCP names across launch, SDK allowlists, hooks, runtime events, send guard and plugin. Reject retired, foreign, nested and lookalike names. Prove CLI write denials survive the environment change. Keep IDs of actual user agents stable. Refuse reserved-name collisions. No new dispatch, sends, approval, spend or re-pairing.
+- D25 · Reconcile all earlier retained contracts before building. Trace request/answer and contested keys, agent identifiers, readiness, spend completeness and cost fields, prompt stage names, paths, package launchers, caches, setting selectors, queued work, session resumption and backup restore. Record source, target, consumer, preservation and proof per semantic field. Do not rename unrelated English, provider-owned formats or opaque historical IDs. Eliminate obsolete active names, including old readers, aliases and tests teaching them. Only migration input, exact refusal tests and immutable evidence may name retired semantics. No wildcard exclusions or allowed counts.
+- D26 · One migration. Coordinate with the [legacy effort](2026-12-13-legacy-retirement.md) and its single [conversion plan](../docs/plans/2026-12-10-final-archive-migration/plan.md). Supply naming rows to its 2026-12-13-migration-manifest.md and a data-change note. That effort owns startup, restore, locks, snapshot, digest, activation and rollback. It owns host/final-migration-contract.ts. Naming supplies async inspectNaming(source), stageNaming(source, staging), verifyNaming(staging) over explicit MigrationRoots returning MigrationReport counts and reason codes. No ambient roots, raw values, archive writes or writes to source. Lower layers never import host. Only versioned store steps may change store contents. Phone and Voice stores use their own migrators.
+- D27 · Conversion order. Under coordinator preflight, stop writers and preserve the original log for anchor resolution. Reject overlaps, symlinks, malformed input, ambiguous identities, unknown versions, mixed names and target conflicts before writing. Stage the entire state subtree including SQLite via consistent backup, companion files, queued and parked work, runtime results and permissions. Convert settings and structured references by schema, preserving disabled state, credentials, evidence, order, IDs, deletion marks, ownership, spending and pending actions. Never replace arbitrary strings in messages or logs. Prove fresh install, older snapshot, interrupted staging, repeat, collision, integrity and restore with synthetic fixtures. Compare exact counts and relationships and assert no new effects. Coordinator rejects unverified output, retains snapshot and restores original binaries and roots on failure. No release with incompatible readers until coordinator proof and owner approval on exact list.
+- D28 · Integration. Three independent Gemini worktrees prepare disjoint changes against one base. Exchange patches with the coordinator for coupled changes. No partial contract lands. Separate mechanical edits from behavioral work. Split above roughly 100 changed tests or 1,500 handwritten lines at a safe seam, keeping inactive staging code isolated. Use scoped checks in parallel, one heavy lane, one coordinated prompt receipt refresh after inputs settle. Bump terminology only. Test old-name refusal and exact permissions across runtimes, clients and plugin. Recheck generated docs, fixtures, parity and baselines. Require Astra verdict per PR, merge through tools/merge-pr.sh, then repeat full inventory and independent verification at fetched main.
+- D29 · Resume. Reconcile this file with Git, current manifest, active tasks and reviewer findings. Never duplicate a running builder or conversion path. Preserve the four earlier failed verification attempts. The owner reopened the scope to remove compatibility. Keep the existing 16 landings as history, with final acceptance reopened below.
+
 ## Open questions
 
 No outstanding vocabulary decisions. Preserve existing behavior and permissions. Confirm the exact list of any stored migration before running it. Prompt changes beyond terminology require separate approval.
@@ -617,7 +628,14 @@ One owner for the shared plan. Each batch owns its tests and all affected active
 5. Run targeted checks for each changed area, the repository gate and independent debt verdict on each production change. Recheck versioned prompts with their cases when approved. Keep one shared review of this plan before implementation. Use the repository merge door. Stop a rollout on a contract regression and restore the previous registration or release without rolling back owner data.
 6. Have an unfamiliar reviewer choose tools for saving a fact, changing future behavior, delegating work, ending an assignment and approving a message using tool help alone. Require the right tool and predicted effect in all five cases. Any ambiguity goes back to its definition.
 
+- [ ] M17 Naming inventory and retirement proof · D22–D25. Blocked by: none. Isolate mechanical test and comment cleanup first. Own tools/life-naming.py and tests, scripts/gates/naming.test.ts, rules and historical classifications. Reproduce both stale comments before correction. Run the scanner in reporting mode for still-live contracts until M19 removes them. Keep prior prohibitions enforced.
+- [ ] M18 Staged naming conversion · D25–D27. Blocked by: frozen mapping and shared interface. Own the isolated naming adapter, versioned store conversion, synthetic tests and data-change note. No startup wiring. Prove refusal, replay, restore, evidence and ownership before reader switch.
+- [ ] M19 Coordinated contract switch · D24–D28. Blocked by: M17 and M18. Server builder owns apps/server excluding M18 files. Client builder owns apps outside server, packages, packaging and plugin. Contract builder owns prompts, docs, rules and remaining scripts. Coordinator integrates gates, receipts and zero-use proof. Run client fixtures, authorization and migration suites, required live synthetic cases and repository checks. Publish only the complete switch.
+
 ## Outcome
+
+The original PRs below landed. Final acceptance reopened after independent verification found obsolete parameter names in comments. The clean break amendment remains pending.
+
 
 In #3127 the naming check caught the obsolete Android error example before correction. All 12 Android connector tests and all three naming tests passed with the server’s current message and unchanged wire code.
 
@@ -742,3 +760,16 @@ Regression case: desk-turn-matter
 - The approved D1 change from the debt burndown (#2789) shares the spending prompt input. Run the cases once on the combined revision. See [store step 5](../docs/plans/2026-12-10-rebuild-data-changes/2026-12-12-desk-turn-matter.md). No live data operation.
 - The five revised prompts cover step completion, worker and main session guidance, setup and waiting on a spending request. All 40 synthetic cases across 20 stages passed on Astra. A fresh reader chose the correct tools in all five scenarios from descriptions alone. Clarified owner approval of a message and when to report a memory problem versus delegating a code change.
 - Keep Swift's scoped RequestForOwner.Need and use RequestNeed for the unscoped server schema. Request kinds sharing one representation remain variants of the same type. Preserve existing prompt stage names, persisted key values and stable ask identity inputs. No negotiating client or legacy tool aliases.
+
+
+## Debt plan
+
+Size: big
+Risk: strict (identity, authorization, persisted state, prompt and wire contracts)
+Signed: codex/gpt-6.3-astra (effort: medium), thread: Find Renaming Change and Merge Status (1b6802e9-32a7-40cb-87e8-b74a8d06103a)
+Inventory: core/paths.ts:76, core/settings.ts:154, core/life-names.ts:15, host/cli.ts:240, agent-service/runtimes/send-guard.ts:190. Ran git grep -ilw desk across active trees. D23–D25 extend tables A–E.
+Shape: One active contract and one staged conversion in the shared rebuild workflow.
+State: Existing data at new canonical locations. Activation and rollback belong to the shared coordinator.
+Deletes: Retired names in active schemas, runtime permissions, launchers, instructions, examples and clients. No fallback or alias.
+Behavior: Current clients upgrade together. Preserve state, refusals, spending and authority. Old clients and commands cease working.
+Net lines: expected +950 / −400 handwritten, mechanical substitutions approximately neutral. Recheck per PR.
