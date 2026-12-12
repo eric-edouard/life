@@ -100,7 +100,7 @@ export const quotaLine = (
   now = clock().getTime(),
   engine = readEngine()
 ) =>
-  `${providerOf(engine).label} quota: ${q ? `${q.used}% used${q.resetsAt ? `, resets ${localTime(q.resetsAt)}` : ""}` : "not read"}${reserved(q, now) ? `: over ${RESERVE}%, imports and evals wait` : ""}`;
+  `${providerOf(engine).label} quota: ${q ? `${q.used}% used${q.resetsAt ? `, resets ${localTime(q.resetsAt)}` : ""}` : "not read"}${reserved(q, now) ? `: over ${RESERVE}%, imports and evaluations using this provider wait` : ""}`;
 
 /** A bench or evaluation can override the workload provider without changing the nightly settings. */
 export async function spareQuota(engine?: Engine) {
