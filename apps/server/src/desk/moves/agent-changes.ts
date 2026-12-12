@@ -228,7 +228,7 @@ function apply(
     case "hand_over":
       return recordReassignmentOrRuntimeSwitch(desk, ask, c, facts);
     case "continue_on_mac":
-      // Opened, or refused, before this transaction (`readChangeFacts`).
+      // Opened, or refused, before this transaction (`prepareAgentChange`).
       return facts.continued ?? { error: "not opened" };
     case "stop":
       refused = refusal(["active"]);
@@ -297,7 +297,7 @@ async function readMatterIdOf() {
  * (`readTakerOf`); else whether the runtime it names answers; a continue on his Mac, opened there (once: never for an
  * ask already applied or stale).
  */
-async function readChangeFacts(
+async function prepareAgentChange(
   desk: Desk,
   ask: ReturnType<typeof asksFor>["asks"][number]
 ): Promise<ChangeFacts> {
@@ -386,7 +386,7 @@ export async function applyAgentChanges(desk: Desk) {
   const page = asksFor(DESK_AGENT, readCursor(db, CURSOR) ?? undefined);
   for (const ask of page.asks) {
     // biome-ignore lint/performance/noAwaitInLoops: his asks apply in the order he gave them
-    const facts = await readChangeFacts(desk, ask);
+    const facts = await prepareAgentChange(desk, ask);
     const r = db.transaction(() => {
       if (agentChangeOf(db, ask.id)) {
         return null;

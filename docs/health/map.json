@@ -126,6 +126,16 @@
       "from": "https://github.com/eric-edouard/life/pull/3102"
     },
     {
+      "command": "rg 'async function \\w+Of<' apps packages",
+      "why": "Check whether typed generic async declarations escape the naming gate.",
+      "from": "https://github.com/eric-edouard/life/pull/3109"
+    },
+    {
+      "command": "rg -A20 'async function (readChangeFacts|readRunnableAgent)' apps/server/src/desk",
+      "why": "Names must describe opening sessions or changing runtimes.",
+      "from": "https://github.com/eric-edouard/life/pull/3109"
+    },
+    {
       "command": "rg -n 'deferred|linkedTests|map.criteria|version 1' scripts/gates/health-map.test.ts docs/health/gates.md",
       "why": "Verify versioned selection by active IDs and test policy before comparing runs.",
       "from": "https://github.com/eric-edouard/life/pull/3099"

@@ -567,7 +567,7 @@ test("nothing outside the desk imports it", () => {
   expect(outsideDeskImportersOf(codeOf())).toEqual([]);
 });
 
-// One runtime choice for a start (`desk/runtimes/runtime-fallback.ts`: `startBlockOf`, `readRunnableAgent`): the rest of
+// One runtime choice for a start (`desk/runtimes/runtime-fallback.ts`: `startBlockOf`, `applyRuntimeFallbackIfNeeded`): the rest of
 // the desk asks it, never naming the built-in runtime itself. `core/runtimes.ts` and `models/llm.ts` sit outside the desk.
 const builtInRuntimeImportersOf = (
   among: Iterable<[string, string]>

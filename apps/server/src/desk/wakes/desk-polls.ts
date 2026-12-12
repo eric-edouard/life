@@ -15,8 +15,8 @@ import {
   callMatchableOf,
   canHearCalls,
   endedCallEventIdOf,
-  heardCallsOf,
   readEndedCalls,
+  readSettledCallsWithRecordings,
 } from "../../events/ended-calls";
 import { EVENT_CHANNELS, isOnOrAfter } from "../../events/event-channels";
 import { matcherOf } from "../../events/event-match";
@@ -197,7 +197,7 @@ export async function pollCalls(
   try {
     const heard = new Map(
       (
-        await heardCallsOf(
+        await readSettledCallsWithRecordings(
           [...new Map(wakes.map((w) => [w.payload.id, w.payload])).values()],
           watchDir
         )

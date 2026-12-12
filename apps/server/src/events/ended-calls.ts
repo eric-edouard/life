@@ -212,7 +212,7 @@ export const canHearCalls = (watchDir = WATCH) =>
  * A call not settled yet (no turn inside and the store not past it, or one still to come) is left out, to be asked
  * again. None while voice is off or has no store yet.
  */
-export async function heardCallsOf<
+export async function readSettledCallsWithRecordings<
   T extends Pick<CallPayload, "at" | "id" | "until">,
 >(calls: T[], watchDir = WATCH): Promise<(T & { recordings: Recordings })[]> {
   if (calls.length === 0 || !canHearCalls(watchDir)) {

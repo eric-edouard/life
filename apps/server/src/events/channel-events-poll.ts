@@ -13,8 +13,8 @@ import type { CallPayload as CallRead } from "./ended-calls";
 import {
   callMatchableOf,
   endedCallEventIdOf,
-  heardCallsOf,
   readEndedCalls,
+  readSettledCallsWithRecordings,
 } from "./ended-calls";
 import type { EventChannel } from "./event-channels";
 import {
@@ -229,7 +229,7 @@ function pollOf(
 /**
  * `events/poll` for `call.ended` and the event channels' events (`payment.booked`, `stay.arrived`, `conversation.recorded`): the events matching `arguments` since the
  * cursor's start, each once. No cursor starts at now: what matches already is only marked seen. A call goes out once
- * its words are heard or it is settled unrecorded (`heardCallsOf`); until then it is asked again. A read that fails keeps the cursor.
+ * its words are heard or it is settled unrecorded (`readSettledCallsWithRecordings`); until then it is asked again. A read that fails keeps the cursor.
  */
 export async function pollChannelEvents(
   p: {
@@ -314,9 +314,11 @@ export async function pollChannelEvents(
 /** The calls whose words are heard, each with its `recordings`. */
 async function hearCalls(events: ReadEvent[]): Promise<ReadEvent[]> {
   const heard = new Map(
-    (await heardCallsOf(events.flatMap((e) => (e.call ? [e.call] : [])))).map(
-      (c) => [c.id, c]
-    )
+    (
+      await readSettledCallsWithRecordings(
+        events.flatMap((e) => (e.call ? [e.call] : []))
+      )
+    ).map((c) => [c.id, c])
   );
   return events.flatMap((e) => {
     const call = e.call && heard.get(e.call.id);

@@ -24,7 +24,7 @@ interface Session {
 }
 
 /** A tool's answer, the JSON in its first text block; a refusal throws. */
-async function jsonOf<T>(
+async function readMcpToolJson<T>(
   call: McpCall,
   server: string,
   tool: string,
@@ -44,13 +44,13 @@ const sectionIdOf = (sections: Section[]) =>
 /** Moves every agent session not yet in the Life Agents section into it, making the section first if missing. */
 export async function fileAgentSessions(call: McpCall) {
   const listSections = () =>
-    jsonOf<Section[]>(call, "ccd_sidebar", "list_sections");
+    readMcpToolJson<Section[]>(call, "ccd_sidebar", "list_sections");
   let id = sectionIdOf(await listSections());
   const [others, self] = await Promise.all([
-    jsonOf<Session[]>(call, "ccd_session_mgmt", "list_sessions", {
+    readMcpToolJson<Session[]>(call, "ccd_session_mgmt", "list_sessions", {
       limit: 100,
     }),
-    jsonOf<Session>(call, "ccd_session_mgmt", "get_session", {
+    readMcpToolJson<Session>(call, "ccd_session_mgmt", "get_session", {
       session_id: "self",
     }),
   ]);

@@ -193,7 +193,7 @@
   "lint/nursery/useRegexpExec": 20,
   "lint/nursery/useSetMethods": 7,
   "lint/nursery/useSingleTopLevelHeading": 8,
-  "lint/nursery/useStrictBooleanExpressions": 1756,
+  "lint/nursery/useStrictBooleanExpressions": 1755,
   "lint/nursery/useStringStartsEndsWith": 2,
   "lint/nursery/useTailwindSortedClasses": 66,
   "lint/nursery/useTailwindStaticClassStrings": 20,

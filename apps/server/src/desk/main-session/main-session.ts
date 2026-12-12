@@ -22,7 +22,10 @@ import { sessionAgentFor } from "../assignments/session-agent";
 import { movedLinesOf } from "../moves/moved-lines";
 import type { RunEnd, Runtime } from "../runtimes/contract";
 import { PrePromptCancelled } from "../runtimes/contract";
-import { readRunnableAgent, runtimeFor } from "../runtimes/runtime-fallback";
+import {
+  applyRuntimeFallbackIfNeeded,
+  runtimeFor,
+} from "../runtimes/runtime-fallback";
 import { updateAgentProfile } from "../store/agent-session-writes";
 import type { Desk } from "../store/desk-writes";
 import {
@@ -465,7 +468,7 @@ async function answerNow(
       : failOnOwnReason(main.why);
   }
   const { s } = main;
-  const a = await readRunnableAgent(desk, main.a);
+  const a = await applyRuntimeFallbackIfNeeded(desk, main.a);
   // His switch of its runtime: this turn is its first there, told the old session's delta, as a worker's (`movedLinesOf`).
   const m = moveOn(db, s);
   const move = m?.moved_at ? m.ask : null;
