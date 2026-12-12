@@ -1,7 +1,7 @@
 import { once } from "node:events";
 import { existsSync } from "node:fs";
-import type { Socket } from "node:net";
 import { connect } from "node:net";
+import type { Duplex } from "node:stream";
 import type {
   Incoming,
   Endpoint as IrohEndpoint,
@@ -246,12 +246,15 @@ export interface PipeStream {
 export async function pipe(
   { recv, send }: PipeStream,
   port = PUBLIC_PORT,
-  isHalfClosed = port === WEB_PORT
+  connectPort: (target: number) => Duplex = (target: number): Duplex =>
+    connect({ host: "127.0.0.1", port: target })
 ) {
-  const socket = connect({ host: "127.0.0.1", port });
+  const socket = connectPort(port);
   try {
     await once(socket, "connect");
-    toPort(recv, socket, isHalfClosed).catch((e: Error) => socket.destroy(e));
+    toPort(recv, socket, port === WEB_PORT).catch((e: Error) =>
+      socket.destroy(e)
+    );
     for await (const chunk of socket) {
       await send.writeAll([...(chunk as Buffer)]);
     }
@@ -276,7 +279,7 @@ export async function pipe(
  */
 async function toPort(
   recv: PipeStream["recv"],
-  socket: Socket,
+  socket: Duplex,
   isHalfClosed: boolean
 ) {
   while (true) {

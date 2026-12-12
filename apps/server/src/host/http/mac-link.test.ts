@@ -1,13 +1,12 @@
 import { describe, expect, it, test } from "bun:test";
 import { createHash } from "node:crypto";
 import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import tls from "node:tls";
+import { Duplex, PassThrough, Readable, Writable } from "node:stream";
 import type { RecvStream, SendStream } from "@number0/iroh";
 import { SECRETS } from "../../core/secret";
-import { selfSignedCert, tlsOverStream } from "../../test-data/tls-bridge";
-import { PUBLIC_PORT } from "../connector/connector-http";
+import { PUBLIC_PORT, WEB_PORT } from "../connector/connector-http";
 import { isPairedPhone } from "../connector/oauth-store";
-import type { MacLinkConnection } from "./mac-link";
+import type { MacLinkConnection, PipeStream } from "./mac-link";
 import {
   acmeAnswers,
   answerAcme,
@@ -42,13 +41,8 @@ function streamOf(request: Uint8Array) {
   return { answer, ends, recv, send };
 }
 
-/** One local server for tests (keeps the single `Bun.serve` call under the real-time test gate). */
-const listen = (
-  options: Parameters<typeof Bun.serve>[0]
-): ReturnType<typeof Bun.serve> => Bun.serve(options);
-
 test("a stream carries a request whole to the port and its answer whole back, then finishes; a port that is not there resets it", async () => {
-  const server = listen({
+  const server = Bun.serve({
     fetch: async (req) => new Response(await req.arrayBuffer()),
     hostname: "127.0.0.1",
     port: 0,
@@ -288,87 +282,217 @@ test("the relay's ACME question gets the token's key authorization, or nothing f
   expect(unknown.answer).toEqual([]);
 });
 
-const readTlsUntil = (client: tls.TLSSocket, marker: string): Promise<string> =>
-  new Promise<string>(
-    (
-      resolve: (value: string) => void,
-      reject: (error: Error) => void
-    ): void => {
-      let out = "";
-      const onData = (chunk: Buffer): void => {
-        out += chunk.toString("utf8");
-        if (out.includes(marker)) {
-          client.off("data", onData);
-          resolve(out);
-        }
-      };
-      client.on("data", onData);
-      client.once("error", reject);
-    }
-  );
+interface KeepAlivePeerState {
+  answer: Buffer;
+  ends: string[];
+  isHalfClosed: boolean;
+  openAfter: number;
+  port: number;
+}
 
-const roundTripTls = async (
-  port: number
-): Promise<{ ends: string[]; response: string }> => {
-  const bridge = tlsOverStream();
-  const piping = pipe(bridge, port, true);
-  const client = tls.connect({
-    rejectUnauthorized: false,
-    socket: bridge.transport,
-  });
-  await new Promise<void>(
-    (resolve: () => void, reject: (error: Error) => void): void => {
-      client.once("secureConnect", resolve);
-      client.once("error", reject);
-    }
-  );
-  client.write("GET /health HTTP/1.1\r\nHost: localhost\r\n\r\n");
-  const response = await readTlsUntil(client, "web-ok");
-  client.end();
-  await piping;
-  return { ends: bridge.ends, response };
+const makeRawEofStream = (
+  payload: Buffer,
+  onEofReturned: () => void
+): PipeStream & { answer: Buffer[]; ends: string[] } => {
+  let isSent = false;
+  let isSentEof = false;
+  const answer: Buffer[] = [];
+  const ends: string[] = [];
+  return {
+    answer,
+    ends,
+    recv: {
+      read: (): Promise<number[]> => {
+        if (!isSent) {
+          isSent = true;
+          return Promise.resolve([...payload]);
+        }
+        if (!isSentEof) {
+          isSentEof = true;
+          queueMicrotask(onEofReturned);
+        }
+        return Promise.resolve([]);
+      },
+      stop: (): Promise<void> => Promise.resolve(),
+    },
+    send: {
+      finish: (): Promise<void> => {
+        ends.push("finish");
+        return Promise.resolve();
+      },
+      reset: (): Promise<void> => {
+        ends.push("reset");
+        return Promise.resolve();
+      },
+      writeAll: (bytes: number[]): Promise<void> => {
+        answer.push(Buffer.from(bytes));
+        return Promise.resolve();
+      },
+    },
+  };
 };
 
-const repeatTlsRoundTrips = async (
-  port: number,
-  count: number
-): Promise<{ ends: string[]; response: string }[]> => {
-  const results: { ends: string[]; response: string }[] = [];
+interface PeerSocketHandle {
+  isHalfClosed: () => boolean;
+  onRawEof: () => void;
+  socket: Duplex;
+}
+
+const trackSocketDestroy = (
+  socket: Duplex,
+  openTracker: { count: number }
+): void => {
+  let isClosedCounted = false;
+  const origDestroy = socket.destroy.bind(socket);
+  openTracker.count += 1;
+  socket.destroy = (err?: Error): Duplex => {
+    if (!isClosedCounted) {
+      isClosedCounted = true;
+      openTracker.count -= 1;
+    }
+    return origDestroy(err);
+  };
+};
+
+const createKeepAlivePeerSocket = (
+  responseBody: string,
+  isWebMode: boolean,
+  openTracker: { count: number }
+): PeerSocketHandle => {
+  let isHalfClosed = false;
+  let isHalfClosedAtEof = false;
+  const serverOut = new PassThrough();
+  const serverIn = new Writable({
+    final(cb: (err?: Error) => void): void {
+      isHalfClosed = true;
+      if (isWebMode) {
+        serverOut.end();
+      }
+      cb();
+    },
+    write(
+      _chunk: Buffer,
+      _enc: BufferEncoding,
+      cb: (err?: Error) => void
+    ): void {
+      if (isWebMode) {
+        serverOut.write(`HTTP/1.1 200 OK\r\n\r\n${responseBody}`);
+      }
+      cb();
+    },
+  });
+  const socket = Duplex.fromWeb({
+    readable: Readable.toWeb(serverOut),
+    writable: Writable.toWeb(serverIn),
+  });
+  trackSocketDestroy(socket, openTracker);
+  queueMicrotask((): void => {
+    socket.emit("connect");
+  });
+  return {
+    isHalfClosed: (): boolean => isHalfClosedAtEof,
+    onRawEof: (): void => {
+      isHalfClosedAtEof = isHalfClosed;
+      if (isWebMode && !isHalfClosed) {
+        socket.destroy(
+          new Error("expected WEB_PORT half-close on raw relay EOF")
+        );
+        return;
+      }
+      if (!isWebMode) {
+        serverOut.write(`HTTP/1.1 200 OK\r\n\r\n${responseBody}`);
+        serverOut.end();
+      }
+    },
+    socket,
+  };
+};
+
+const runKeepAlivePeer = async (
+  targetPort: number,
+  responseBody: string,
+  isWebMode: boolean,
+  openTracker: { count: number }
+): Promise<KeepAlivePeerState> => {
+  let dialedPort = 0;
+  let peer: PeerSocketHandle | undefined;
+  const stream = makeRawEofStream(
+    Buffer.from("GET /health HTTP/1.1\r\nHost: localhost\r\n\r\n"),
+    (): void => {
+      queueMicrotask((): void => {
+        peer?.onRawEof();
+      });
+    }
+  );
+  await pipe(stream, targetPort, (port: number): Duplex => {
+    dialedPort = port;
+    peer = createKeepAlivePeerSocket(responseBody, isWebMode, openTracker);
+    return peer.socket;
+  });
+  return {
+    answer: Buffer.concat(stream.answer),
+    ends: stream.ends,
+    isHalfClosed: peer?.isHalfClosed() ?? false,
+    openAfter: openTracker.count,
+    port: dialedPort,
+  };
+};
+
+const repeatKeepAlivePeers = async (
+  count: number,
+  openTracker: { count: number }
+): Promise<KeepAlivePeerState[]> => {
+  const results: KeepAlivePeerState[] = [];
   for (let i = 0; i < count; i += 1) {
-    // biome-ignore lint/performance/noAwaitInLoops: prove repeated sequential connections all tear down cleanly
-    results.push(await roundTripTls(port));
+    // biome-ignore lint/performance/noAwaitInLoops: verify sequential repeated connections return open sockets to baseline
+    const run = await runKeepAlivePeer(WEB_PORT, "web-ok", true, openTracker);
+    results.push(run);
   }
   return results;
 };
 
 // Regression case: mac-link-web-eof-leak
 describe("mac-link-web-eof-leak", () => {
-  const keepAliveIdleS = 255;
   const repeats = 5;
 
-  it("web port pipes close keep-alive TLS sockets cleanly on remote EOF across repeated connections", async (): Promise<void> => {
-    const tlsServer = listen({
-      fetch: (): Response => new Response("web-ok"),
-      hostname: "127.0.0.1",
-      idleTimeout: keepAliveIdleS,
-      port: 0,
-      tls: await selfSignedCert(),
+  it("web port half-closes keep-alive loopback sockets on raw relay EOF while phone port stays open until the server answers", async (): Promise<void> => {
+    const openTracker = { count: 0 };
+    const webResults = await repeatKeepAlivePeers(repeats, openTracker);
+    const phoneResult = await runKeepAlivePeer(
+      PUBLIC_PORT,
+      "phone-ok",
+      false,
+      openTracker
+    );
+    expect(
+      webResults.map((r) => ({
+        body: r.answer.toString("utf8"),
+        ends: r.ends,
+        isHalfClosed: r.isHalfClosed,
+        openAfter: r.openAfter,
+        port: r.port,
+      }))
+    ).toStrictEqual(
+      Array.from({ length: repeats }, () => ({
+        body: "HTTP/1.1 200 OK\r\n\r\nweb-ok",
+        ends: ["finish"],
+        isHalfClosed: true,
+        openAfter: 0,
+        port: WEB_PORT,
+      }))
+    );
+    expect({
+      body: phoneResult.answer.toString("utf8"),
+      ends: phoneResult.ends,
+      isHalfClosed: phoneResult.isHalfClosed,
+      openAfter: phoneResult.openAfter,
+      port: phoneResult.port,
+    }).toStrictEqual({
+      body: "HTTP/1.1 200 OK\r\n\r\nphone-ok",
+      ends: ["finish"],
+      isHalfClosed: false,
+      openAfter: 0,
+      port: PUBLIC_PORT,
     });
-    try {
-      const results = await repeatTlsRoundTrips(tlsServer.port ?? 0, repeats);
-      expect(
-        results.every(
-          (r): boolean =>
-            r.response.includes("HTTP/1.1 200 OK") &&
-            r.response.includes("web-ok")
-        )
-      ).toBe(true);
-      expect(results.map((r): string[] => r.ends)).toStrictEqual(
-        Array.from({ length: repeats }, (): string[] => ["finish"])
-      );
-      expect(tlsServer.pendingRequests).toBe(0);
-    } finally {
-      tlsServer.stop(true);
-    }
   });
 });

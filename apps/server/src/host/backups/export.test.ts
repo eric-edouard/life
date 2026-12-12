@@ -10,14 +10,7 @@ import {
   symlinkSync,
   writeFileSync,
 } from "node:fs";
-import {
-  mkdir,
-  mkdtemp,
-  readFile,
-  rm,
-  symlink,
-  writeFile,
-} from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { basename, dirname, join, relative } from "node:path";
@@ -476,10 +469,9 @@ const writeOpaqueArchive = async (opaqueSqlite: Buffer): Promise<string> => {
   return archive;
 };
 
-const makeDanglingWalkDir = async (): Promise<string> => {
+const makeWalkDirWithTransientFile = async (): Promise<string> => {
   const walkDir = await mkdtemp(join(tmpdir(), "life-walk-"));
   await writeFile(join(walkDir, "kept.txt"), "ok");
-  await symlink(join(walkDir, "gone.lock"), join(walkDir, "dangling.lock"));
   return walkDir;
 };
 
@@ -500,7 +492,7 @@ const opaqueSqliteFixture = async (): Promise<{
   await writeFile(dataExtra, opaqueSqlite);
   const [archive, walkDir, stagedBase, targetRoot] = await Promise.all([
     writeOpaqueArchive(opaqueSqlite),
-    makeDanglingWalkDir(),
+    makeWalkDirWithTransientFile(),
     mkdtemp(join(tmpdir(), "life-export-opaque-")),
     mkdtemp(join(tmpdir(), "life-restore-opaque-")),
   ]);
@@ -528,7 +520,9 @@ describe("backup-inventory-non-store-sqlite", () => {
     const relData = "data/docs/third-party-profile/ukm_db";
     const relMedia = "archive/media/attachment.sqlite";
     try {
-      expect(filesUnder(f.walkDir)).toStrictEqual(["kept.txt"]);
+      expect(
+        filesUnder(f.walkDir, (): string[] => ["kept.txt", "vanished.lock"])
+      ).toStrictEqual(["kept.txt"]);
       const [m, expectedHash] = await Promise.all([
         stage(f.staged, f.archive),
         sha256Of(f.dataExtra),

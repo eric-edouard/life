@@ -236,8 +236,12 @@ function readStaging(p: string, from: string, stores: ProjectStores) {
 }
 
 /** Every file under `dir`, its path relative to `dir` (links and files gone mid-walk are skipped). */
-export const filesUnder = (dir: string) =>
-  (readdirSync(dir, { recursive: true }) as string[])
+export const filesUnder = (
+  dir: string,
+  list: (root: string) => string[] = (root: string): string[] =>
+    readdirSync(root, { recursive: true }) as string[]
+): string[] =>
+  list(dir)
     .filter(
       (p) =>
         lstatSync(join(dir, p), { throwIfNoEntry: false })?.isFile() ?? false

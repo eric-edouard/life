@@ -5,7 +5,7 @@ Updated: 2026-12-13
 Branch: t3/fix-life-errors-mobile-dictation
 Thread: e23a54de-e569-465b-9eca-406e4b84bf20
 Worktree: t3-90708a66-b423eb3c6d2104f6
-PRs:
+PRs: https://github.com/eric-edouard/life/pull/3128
 
 ## Objective
 
@@ -18,7 +18,7 @@ Restore live Life to a clean, error-free working state and fix the three root-ca
 
 Acceptance checks:
 
-- **Mac link (`mac-link-web-eof-leak`)**: `pipe` on `WEB_PORT` calls `socket.end()` when `recv` hits EOF and destroys the loopback socket in `finally`. Tested against a real Bun TLS listener with HTTP/1.1 keep-alive + remote EOF: bounded completion, repeated connections return open-socket count to baseline, AND `PUBLIC_PORT` (`life/1`) still delivers its full HTTP response when remote closes its send side right after sending the request.
+- **Mac link (`mac-link-web-eof-leak`)**: `pipe` on `WEB_PORT` calls `socket.end()` when `recv` hits EOF and destroys the loopback socket in `finally`. Tested deterministically against a keep-alive peer socket on raw relay EOF (without a TLS shutdown or test-only policy override): repeated connections return open sockets to baseline (`0`), `PUBLIC_PORT` (`life/1`) stays open until the server answers and delivers its full response, and removing `socket.end()` fails the test. Live TLS proof runs post-rollout in M6.
 - **Backup staging (`backup-inventory-non-store-sqlite`)**: `inventory` counts rows only for actual Life stores (`state/` outside `state/projects/` and top-level `archive/*.sqlite` outside `archive/media/`), never `data/` or `archive/media/`. `filesUnder` tolerates entries disappearing mid-walk. Tested with unopenable WAL-mode SQLite files in both `data/` and `archive/media/`: `stage` succeeds, both files stay SHA-256 hash-verified in `manifest.files`, and `restore` restores both byte-for-byte.
 - **Gmail empty header (`gmail-empty-header-value`)**: `HeaderSchema` accepts omitted `value` (normalized to `""` in `headersOf`). Tested with a message whose payload header omits `value`: it archives cleanly and is not re-fetched on the next pass.
 - **Mobile dictation**: Live spoken Ogg Opus POST to the voice dictation endpoint succeeds under the configured `local` provider and returns transcribed text; `FieldDictationTests` pass; post-rollout on-device composer verification confirms spoken words insert into the draft under the `local` provider (or, without physical iPhone access, explicitly report on-device composer recovery as unverified pending the owner's tap).
@@ -28,7 +28,7 @@ Acceptance checks:
 ## Current state
 
 - Live outage unblocked: restarted wedged gateway and web relay; public web address returns `200` and live spoken Ogg POST to the dictation endpoint transcribes cleanly under the configured `local` provider.
-- Implemented all three production fixes and regression tests (`mac-link-web-eof-leak`, `backup-inventory-non-store-sqlite`, `gmail-empty-header-value`); scoped Biome, `tsc --noEmit`, `scrub-check`, and 97 targeted unit + gate tests pass. Opening PR for independent debt review.
+- Implemented all three production fixes and regression tests (`mac-link-web-eof-leak`, `backup-inventory-non-store-sqlite`, `gmail-empty-header-value`); addressed all three independent debt-review findings (`F1`, `F2`, `F3`), verified both mutation proofs fail without their fixes, and appended Compound judgment checks to `docs/health/map.json`. Ready to push fix commit, update `Fixes after review:`, and merge.
 
 ## Decisions
 
