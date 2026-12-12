@@ -18,8 +18,8 @@ import {
   readMentions,
   readMentionsOn,
   talkedAboutOf,
-  writeMentions,
 } from "./mentions";
+import { writeMentions } from "./mentions-writer";
 import { placementOf } from "./read-people";
 import { READS } from "./read-replies";
 import { storeReply } from "./store-reply";

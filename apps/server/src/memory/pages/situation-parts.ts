@@ -76,6 +76,7 @@ export const situationPartsNow = (
   return live ? partsCitingOnly(stored.parts, live) : stored.parts;
 };
 
+export const SITUATION_PROMPT = "memory-situation.v5";
 export const PROJECT_SITUATION_PROMPT = "memory-project-situation.v2";
 export const MATTER_SITUATION_PROMPT = "memory-matter-situation.v2";
 

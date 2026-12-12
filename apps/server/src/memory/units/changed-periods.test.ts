@@ -58,13 +58,11 @@ test("changed-periods: cold once, then only the months that moved, committed onl
     ev("a", "2024-03-10T10:00:00.000Z"),
     ev("b", "2026-11-02T10:00:00.000Z", "+11"),
   ]);
-  const first = readChangedPeriods(
-    "test",
-    prepareChangedPeriods("test", {}, w.deps)
-  );
+  const prepared = prepareChangedPeriods("test", {}, w.deps);
+  const first = readChangedPeriods("test", prepared);
   expect(first.cold).toBe(true);
   expect([...first.months].sort()).toEqual(["2024-03", "2026-11"]);
-  first.commit();
+  prepared.commit(first.top);
 
   // Unchanged: no source read, nothing moved.
   w.reads.length = 0;

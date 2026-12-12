@@ -30,7 +30,7 @@ import type { People } from "../people/read-people";
 import { readPeople } from "../people/read-people";
 import { parseRef } from "../refs/refs";
 import { findMessageIn } from "../units/message-by-id";
-import { fileKindOf, messageWordsOf } from "../units/message-files";
+import { fileKindOf, messageWordsOf } from "../units/read-files";
 import { enabledSources, sourceOf } from "../units/sources";
 import { oneLineOf, speakerOf } from "../units/units";
 import type { ChatSource, Sending } from "./draft-send-parts";

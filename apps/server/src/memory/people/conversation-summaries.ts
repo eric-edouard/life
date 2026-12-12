@@ -1,8 +1,6 @@
 import { z } from "zod";
 import { DAY } from "../../core/clock";
-import type { Engine } from "../../core/engine";
 import { readChangeStamp } from "../../core/file-stamp";
-import { newestWithin } from "../../core/lists";
 import { CONVERSATION_ENDS_AFTER } from "../../core/quiet";
 import { redact } from "../../core/redact";
 import { isPromptFamily } from "../../models/prompt-parts";
@@ -20,8 +18,7 @@ import { deletionsNow } from "../corrections/corrections";
 import type { Deletions } from "../corrections/deletions";
 import { deletedAtOf, isCut, isGone } from "../corrections/deletions";
 import { OWNER } from "../identity/read-truth";
-import type { Step } from "../runs/run";
-import { begin, chunks, readsOf } from "../runs/run";
+import { chunks } from "../runs/run";
 import { CORRECTIONS, READ_REPLIES } from "../store/memory-paths";
 import { dayStart, localDate, time } from "../time/zone-store";
 import { locate } from "../units/quote-check";
@@ -39,12 +36,10 @@ import {
   readSpokenParts,
   spokenConversationsOf,
 } from "./spoken-conversations";
-import type { Asked } from "./store-reply";
-import { makeReplies } from "./store-reply";
 
 // The conversation summaries (docs/glossary.md): one per long conversation recorded in person, written by a model
 // from every line, stored by `memory/people/read-replies.ts` as one more read. What is pending and what shows is derived from
-// the stored lines and the voice server's turns (their keys, `turnKey`); the night asks.
+// the stored lines and the voice server's turns (their keys, `turnKey`); the night asks (`conversation-summaries-writer.ts`).
 
 /** The most calls a night makes, all its passes together: a first build takes several nights, the newest first. */
 export const NIGHT_CALLS = 40;
@@ -335,7 +330,7 @@ export const currentSummaries = async (
 ) => (await heldSummaries(open, where)).current;
 
 /** The summary shown for a part, by the keys of its turns (the one choice that decides both what shows and what is pending). */
-const summaryOfKeys = (current: HeldSummary[]) => {
+export const summaryOfKeys = (current: HeldSummary[]) => {
   const byKeys = new Map(current.map((h) => [h.keys.join("\n"), h]));
   return (keys: string[]) => byKeys.get(keys.join("\n"));
 };
@@ -408,89 +403,6 @@ export async function readConversationSummaryWork(
     },
     parts: found,
   };
-}
-
-/**
- * The calls due now: for each long conversation (`isSummarised`) its first part with no stored summary (a part waits for the one before it,
- * whose summary it is given), except the `skipped` (a part that failed tonight), newest first up to `cap`.
- */
-function pendingOf(
-  conversations: SpokenPart[][],
-  held: ReturnType<typeof summaryOfKeys>,
-  cap: number,
-  skipped: Set<string>
-) {
-  const asked: Asked[] = [];
-  for (const parts of conversations.filter(isSummarised)) {
-    const k = parts.findIndex((p) => !held(p.keys));
-    const part = parts[k];
-    if (part && !skipped.has(part.ref)) {
-      const before = parts[k - 1];
-      const previous = before ? held(before.keys)?.summary : undefined;
-      asked.push({
-        at: part.at,
-        call: {
-          firstAt: part.at,
-          input: {
-            day: part.day,
-            lines: part.lines,
-            people: part.people,
-            ...(previous ? { previous } : {}),
-            words: maxWordsOf(part.chars),
-          },
-          keys: part.keys,
-          reads: readsOf(part.units.map((unit) => ({ source: "voice", unit }))),
-          starts: [0],
-        },
-        read: SUMMARY_READ,
-      });
-    }
-  }
-  return newestWithin(asked, cap, { at: (a) => a.at, size: () => 1 });
-}
-
-/**
- * The night's summaries: what is due (`readConversationSummaryWork`), asked and stored, again while a pass stores
- * something (a part waits for the one before it). `cap` bounds the calls of all the passes together, and a part that
- * failed is not asked again that night. A failure costs that call only.
- */
-export async function conversationSummaries(
-  found: ConversationSummaryWork,
-  cap = NIGHT_CALLS,
-  where = READ_REPLIES,
-  step?: Step,
-  open = readStore,
-  engine?: Engine
-) {
-  const run =
-    step ??
-    (await begin(
-      "conversation-summaries",
-      "main",
-      { prompts: [PROMPT] },
-      engine
-    ));
-  const failed = new Set<string>();
-  let [calls, stored] = [0, 0];
-  while (true) {
-    const work = pendingOf(
-      found.parts,
-      // biome-ignore lint/performance/noAwaitInLoops: what a pass stored decides the next
-      summaryOfKeys(await currentSummaries(open, where)),
-      cap - calls,
-      failed
-    );
-    const made = await makeReplies(work, run, where);
-    calls += work.length;
-    stored += made.stored;
-    for (const f of made.failed) {
-      failed.add(turnRefOf(f.call.keys[0] as string));
-    }
-    if (made.stored === 0) {
-      break;
-    }
-  }
-  return run.end({ calls, stored });
 }
 
 /**

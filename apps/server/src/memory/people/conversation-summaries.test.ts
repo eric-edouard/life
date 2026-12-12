@@ -21,13 +21,13 @@ import type { Step } from "../runs/run";
 import { CORRECTIONS } from "../store/memory-paths";
 import { time } from "../time/zone-store";
 import {
-  conversationSummaries,
   conversationSummaryPart,
   currentSummaries,
   maxWordsOf,
   readConversationSummaryWork,
   summaryLine,
 } from "./conversation-summaries";
+import { conversationSummaries } from "./conversation-summaries-writer";
 import { readReplies } from "./read-replies";
 
 // Made-up conversations: turns of 1,000 characters, him then another voice, a minute apart. A conversation is `job-<n>`.

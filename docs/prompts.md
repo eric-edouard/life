@@ -1630,7 +1630,7 @@ Reply with one JSON object and nothing else:
 | File | [prompts/memory-situation.v5.md](../prompts/memory-situation.v5.md), v5 |
 | Used when | Night step `situations`. |
 | Re-checked | none: as merged before 10 Dec 2026, when versions began to be recorded (cases: [scripts/evals/prompt-versions.ts](../scripts/evals/prompt-versions.ts)) |
-| Called from | [apps/server/src/memory/pages/situations.ts](../apps/server/src/memory/pages/situations.ts) |
+| Called from | [apps/server/src/memory/pages/situation-parts.ts](../apps/server/src/memory/pages/situation-parts.ts) |
 | Frame | [A model call](#ask-frame) |
 | Shown | Input: the person's `episodes`, `page`, `persona`, `story`, `today`. Context: the directory. |
 | Parts | `aboutMe`, `mayKeep`, `personas`, `relationships` |

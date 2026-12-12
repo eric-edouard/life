@@ -13,7 +13,7 @@ import { deletionRefusalOf, parseRef, parseThreadEntryRef } from "../refs/refs";
 import { readIndex } from "../store/read-index";
 import { localDate } from "../time/zone-store";
 import { findMessage } from "../units/message-by-id";
-import { readFiles } from "../units/message-files";
+import { readFiles } from "../units/read-files";
 import { readUnit } from "../units/read-units";
 import { dayUnitId, voiceUnitId } from "../units/unit-ids";
 import { transcripts } from "../units/unit-words";

@@ -14,7 +14,7 @@ import { paymentWordsOf, placedOn } from "../reads/payments";
 import { dayNow } from "../time/zone-store";
 import { callSpanOf } from "../units/call-line";
 import { findMessage } from "../units/message-by-id";
-import { readFiles, showFiles } from "../units/message-files";
+import { readFiles, showFiles } from "../units/read-files";
 import { chatOpenUrlOf, kindOf, sourceOf } from "../units/sources";
 import { asData } from "../units/unit-lines";
 import { speakerOf, textOf } from "../units/units";

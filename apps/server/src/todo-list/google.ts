@@ -59,11 +59,19 @@ export function google(
   run: (args: string[]) => Promise<unknown> = gogAs(account)
 ): TodoListBackend {
   const gog = async <T>(args: string[]) => (await run(args)) as T;
-  /** Every page of a list's tasks, top-level ones only (a subtask is part of its parent, as in Reminders). */
-  const tasks = async (l: List, flags: string[]) => {
-    const all: GoogleTask[] = [];
-    let page = "";
-    do {
+  /**
+   * A list's top-level tasks that `isKept` takes, as items, every page cut to them before the next is asked: only what
+   * is kept is held (a subtask is part of its parent, as in Reminders). A page token Google repeats throws.
+   */
+  const items = async (
+    l: List,
+    flags: string[],
+    isKept: (t: GoogleTask) => boolean = () => true
+  ): Promise<TodoItem[]> => {
+    const kept: TodoItem[] = [];
+    const seen = new Set<string>();
+    for (let page = ""; !seen.has(page); ) {
+      seen.add(page);
       // biome-ignore lint/performance/noAwaitInLoops: pages follow one another
       const r = await gog<{ nextPageToken?: string; tasks?: GoogleTask[] }>([
         "list",
@@ -72,10 +80,17 @@ export function google(
         ...flags,
         ...(page ? [`--page=${page}`] : []),
       ]);
-      all.push(...(r.tasks ?? []));
+      kept.push(
+        ...(r.tasks ?? [])
+          .filter((t) => !t.parent && isKept(t))
+          .map((t) => itemOfTask(l, t))
+      );
       page = r.nextPageToken ?? "";
-    } while (page);
-    return all.filter((t) => !t.parent);
+      if (!page) {
+        return kept;
+      }
+    }
+    throw new Error("Google Tasks repeated a page token");
   };
   const lists = async () =>
     (await gog<{ tasklists?: List[] }>(["lists", "list"])).tasklists?.map(
@@ -125,16 +140,12 @@ export function google(
     async deleted() {
       const all = await lists();
       const rows = await Promise.all(
-        all.map(async (l) =>
-          (
-            await tasks(l, [
-              "--show-deleted",
-              "--show-hidden",
-              "--show-completed",
-            ])
+        all.map((l) =>
+          items(
+            l,
+            ["--show-deleted", "--show-hidden", "--show-completed"],
+            (t) => t.deleted === true
           )
-            .filter((t) => t.deleted)
-            .map((t) => itemOfTask(l, t))
         )
       );
       return rows.flat();
@@ -151,10 +162,8 @@ export function google(
       const { completed, dueDate, list, notes, title } = await get(id);
       return { completed, dueDate, id, list, notes, title };
     },
-    items: async (l, completed) =>
-      (
-        await tasks(l, completed ? ["--show-completed", "--show-hidden"] : [])
-      ).map((t) => itemOfTask(l, t)),
+    items: (l, completed) =>
+      items(l, completed ? ["--show-completed", "--show-hidden"] : []),
     label: "Google Tasks",
     lists,
     prefix: "gtask",

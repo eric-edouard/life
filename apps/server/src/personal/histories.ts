@@ -315,14 +315,12 @@ export async function readHistoryWork(
   if (!from) {
     return null;
   }
-  const periods = readChangedPeriods(
+  const prepared = prepareChangedPeriods(
     "histories",
-    prepareChangedPeriods(
-      "histories",
-      { dry: !history, files: [READ_REPLIES, CORRECTIONS] },
-      deps
-    )
+    { dry: !history, files: [READ_REPLIES, CORRECTIONS] },
+    deps
   );
+  const periods = readChangedPeriods("histories", prepared);
   try {
     if (periods.failed.length > 0) {
       return null;
@@ -397,7 +395,7 @@ export async function readHistoryWork(
     return {
       /** Stores the cursor with the months still waiting (the cap's and the failed ones) and the stories still owed. */
       commit: (unread: { month: string; ref: string }[], owed: string[]) =>
-        periods.commit({
+        prepared.commit(periods.top, {
           stamp,
           stories: owed,
           waiting: [...left, ...unread],

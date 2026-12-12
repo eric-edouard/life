@@ -113,6 +113,7 @@ describe("observer-namesake-relative", () => {
       join(FIXTURES_DIR, "namesake-relative.json")
     );
     const { metrics } = await runMatterFixture(fixture, {
+      filterAsk: () => Promise.resolve({ review: true }),
       observeAsk: () => Promise.resolve({ actions: [] }),
     });
     expect(metrics.unwanted).toBe(0);

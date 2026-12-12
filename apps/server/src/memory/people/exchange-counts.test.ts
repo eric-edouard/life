@@ -8,8 +8,8 @@ import {
   exchangeCountsOf,
   pairCountsOf,
   readExchangeCounts,
-  writeExchangeCounts,
 } from "./exchange-counts";
+import { writeExchangeCounts } from "./exchange-counts-writer";
 
 const msg = (
   day: string,

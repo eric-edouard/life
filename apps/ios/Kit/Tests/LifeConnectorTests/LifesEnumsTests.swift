@@ -69,7 +69,7 @@ private let apps = URL(filePath: #filePath).deletingLastPathComponent().deleting
             == client(Decision.Revision.State.self))
     // A recent message's file: `KINDS`' kinds, else a document.
     #expect(
-        try quoted("memory/units/message-files.ts", /const KINDS([^;]*);/).union(["document"]) == client(FileKind.self))
+        try quoted("memory/units/read-files.ts", /const KINDS([^;]*);/).union(["document"]) == client(FileKind.self))
     // On Life's own decisions and on a decision's options alike.
     #expect(try quoted("memory/decisions/life-decisions.ts", /ends\?: ([^;]*);/) == client(Decision.Option.Ends.self))
     #expect(

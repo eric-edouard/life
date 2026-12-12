@@ -1,11 +1,11 @@
-import { expect, test } from "bun:test";
+import { describe, expect, it, test } from "bun:test";
 import { openOf } from "./backend";
-import gog from "./gog.json";
+import gog from "./gog.json" with { type: "json" };
 import type { GoogleTask } from "./google";
 import { google, taskArgs, itemOfTask as taskItem } from "./google";
 import type { Raw } from "./remctl";
 import { itemOf, reminders, unshared } from "./remctl";
-import answers from "./remctl.json";
+import answers from "./remctl.json" with { type: "json" };
 
 // Each backend's answers as Life reads them: remctl's (remctl.json), and gog's (gog.json).
 
@@ -92,4 +92,70 @@ test("a Reminders id is digits: a string target never reaches remctl's argv as a
     expect(() => reminders.done(id)).toThrow("is not a Reminders id");
     expect(() => reminders.remove(id)).toThrow("is not a Reminders id");
   }
+});
+
+const TASK_LIST = { id: "L", title: "Home" };
+const LAST_TASK_PAGE = 2;
+const taskPageOf = (n: number): unknown => ({
+  nextPageToken: n < LAST_TASK_PAGE ? `t${n + 1}` : undefined,
+  tasks: [
+    { id: `open${n}`, title: `open ${n}` },
+    { deleted: true, id: `gone${n}`, title: `gone ${n}` },
+    { deleted: true, id: `sub${n}`, parent: `gone${n}`, title: "sub" },
+  ],
+});
+/** A Google backend answering each page by its token, refusing to page past a bound. */
+const pagedTasksOf = (
+  answer: (page: string) => unknown
+): { asked: string[]; b: ReturnType<typeof google> } => {
+  const asked: string[] = [];
+  const b = google("owner@example.test", (args: string[]): Promise<unknown> => {
+    if (args[0] === "lists") {
+      return Promise.resolve({ tasklists: [TASK_LIST] });
+    }
+    const page =
+      args
+        .find((a): boolean => a.startsWith("--page="))
+        ?.slice("--page=".length) ?? "";
+    asked.push(page);
+    return asked.length > LAST_TASK_PAGE * LAST_TASK_PAGE * LAST_TASK_PAGE
+      ? Promise.reject(new Error("paged forever"))
+      : Promise.resolve(answer(page));
+  });
+  return { asked, b };
+};
+
+describe("google-tasks-bounded-paging", (): void => {
+  it("pages give only their kept top-level items", async (): Promise<void> => {
+    const paged = pagedTasksOf((page: string): unknown =>
+      taskPageOf(page ? Number(page.slice(1)) : 0)
+    );
+    expect((await paged.b.deleted()).map((i): string => i.id)).toStrictEqual([
+      "L/gone0",
+      "L/gone1",
+      "L/gone2",
+    ]);
+    expect(paged.asked).toStrictEqual(["", "t1", "t2"]);
+    expect(
+      (await paged.b.items(TASK_LIST, false)).map((i): string => i.id)
+    ).toStrictEqual([
+      "L/open0",
+      "L/gone0",
+      "L/open1",
+      "L/gone1",
+      "L/open2",
+      "L/gone2",
+    ]);
+  });
+
+  it("a repeated page token throws instead of paging forever", async (): Promise<void> => {
+    const looping = pagedTasksOf((): unknown => ({
+      nextPageToken: "same",
+      tasks: [],
+    }));
+    await expect(looping.b.items(TASK_LIST, true)).rejects.toThrow(
+      "Google Tasks repeated a page token"
+    );
+    expect(looping.asked).toStrictEqual(["", "same"]);
+  });
 });

@@ -14,11 +14,10 @@ import { communicationStyles } from "../memory/communication-styles/communicatio
 import { OWNER } from "../memory/identity/read-truth";
 // biome-ignore lint/performance/noNamespaceImport: test spies on pagedNow
 import * as closenessModule from "../memory/people/closeness";
-import {
-  readExchangeCounts,
-  writeExchangeCounts,
-} from "../memory/people/exchange-counts";
-import { writeMentions } from "../memory/people/mentions";
+import { closeness } from "../memory/people/closeness-writer";
+import { readExchangeCounts } from "../memory/people/exchange-counts";
+import { writeExchangeCounts } from "../memory/people/exchange-counts-writer";
+import { writeMentions } from "../memory/people/mentions-writer";
 // biome-ignore lint/performance/noNamespaceImport: test spies on readPeople
 import * as readPeopleModule from "../memory/people/read-people";
 import {
@@ -104,7 +103,7 @@ test("night-cold-cursor-zero-calls: an unchanged night reads no source; a cold c
   const night = async (deps: ReturnType<typeof periodWorld>["deps"]) => {
     writeExchangeCounts(people.resolve, deps);
     writeMentions(deps);
-    await closenessModule.closeness(deps);
+    await closeness(deps);
     await communicationStyles({ sentDrafts: () => new Set() }, deps);
     await personas({}, deps);
   };

@@ -15,7 +15,7 @@ import { heldDaysOf } from "../episodes/episodes";
 import { loadTruth } from "../identity/read-truth";
 import { PUBLICATIONS, UNITS } from "../store/memory-paths";
 import { gather } from "./gather";
-import { showFiles } from "./message-files";
+import { showFiles } from "./read-files";
 import { readUnitDays, readUnits } from "./read-units";
 import { sourceUnitsOf } from "./unit-rules";
 import {

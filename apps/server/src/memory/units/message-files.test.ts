@@ -26,12 +26,10 @@ import {
   describeFilesOnArrival,
   FILES_ON_ARRIVAL_A_DAY,
   filesDueOnArrival,
-  keptFileLines,
-  readFiles,
-  showFiles,
   triage,
 } from "./message-files";
 import { locate } from "./quote-check";
+import { keptFileLines, readFiles, showFiles } from "./read-files";
 
 const madeBy = {
   engine: "codex" as const,

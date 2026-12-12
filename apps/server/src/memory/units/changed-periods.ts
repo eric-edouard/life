@@ -212,6 +212,7 @@ export const readPeriodCursor = <T>(
     ? ((JSON.parse(row.cursor_json) ?? undefined) as T | undefined)
     : undefined;
 };
+/** A consumer's directory as `prepareChangedPeriods` (period-writer.ts) made it: its `commit` stores a read's `top`. */
 export interface PreparedPeriods {
   commit: (top: number, state?: unknown) => void;
   db: Database;
@@ -226,8 +227,6 @@ export interface ChangedPeriods {
   chats: Set<string>;
   /** No row of this consumer yet: every cell counts as moved once. */
   cold: boolean;
-  /** Stores what this read saw as the consumer's, with its own `state`: call only after its output is stored. */
-  commit: (state?: unknown) => void;
   db: Database;
   /** Sources that could not be read: their months are unknown, so the consumer stores nothing. */
   failed: string[];
@@ -239,14 +238,17 @@ export interface ChangedPeriods {
   months: Set<string>;
   /** What the consumer stored with its last `commit`. */
   state: unknown;
+  /** The newest cell `seq` this read saw: what `PreparedPeriods.commit` stores, only after the output is stored. */
+  top: number;
 }
 
 /**
- * What moved for `consumer` since its last commit, from an explicitly prepared directory. This call only reads.
+ * What moved for `consumer` since its last commit, from an explicitly prepared directory. This call only reads: the
+ * consumer commits `top` through its prepared directory.
  */
 export function readChangedPeriods(
   consumer: string,
-  prepared: PreparedPeriods
+  prepared: Omit<PreparedPeriods, "commit">
 ): ChangedPeriods {
   const { db, failed, files, isDry } = prepared;
   const was = readPeriodCursor<number>(db, consumer, "seq");
@@ -261,13 +263,13 @@ export function readChangedPeriods(
   return {
     chats: new Set(rows.map((r) => `${r.source}|${r.chat}`)),
     cold,
-    commit: (state) => prepared.commit(top, state),
     db,
     failed,
     files,
     isDry,
     months: new Set(rows.map((r) => r.month)),
     state: readPeriodCursor(db, consumer, "state"),
+    top,
   };
 }
 
