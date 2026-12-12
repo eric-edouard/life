@@ -15,13 +15,6 @@ it("life ai initializes the agent service once; later engine choices preserve it
     LIFE_STATE_DIR: state,
     NODE_ENV: "",
   };
-  const entry = join(import.meta.dir, "../../agent-service/life-entry.ts");
-  expect(
-    Bun.spawnSync(
-      ["bun", entry, "init", "--name", "Ada Example", "--engine", "claude"],
-      { env }
-    ).exitCode
-  ).toBe(0);
   const setEngine = (engine: string) => [
     "settings",
     "set",
@@ -32,6 +25,7 @@ it("life ai initializes the agent service once; later engine choices preserve it
     "--yes",
   ];
   const commands = [
+    ["init", "--name", "Ada Example", "--engine", "claude"],
     ["ai", "openrouter"],
     ["ai", "both"],
     setEngine("claude"),
@@ -62,6 +56,7 @@ it("life ai initializes the agent service once; later engine choices preserve it
   );
   expect(result.exitCode, result.stderr.toString()).toBe(0);
   expect(await Bun.file(join(state, "states.json")).json()).toStrictEqual([
+    [0, "claude", "unset"],
     [0, "openrouter", "unset"],
     [0, "openrouter", "claude"],
     [0, "claude", "claude"],
