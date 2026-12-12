@@ -233,6 +233,9 @@
         "apps/server/src/personal/**",
         "apps/server/src/host/night/**",
         "apps/server/src/memory/units/changed-periods*.ts",
+        "scripts/gates/plugin-release.test.ts",
+        "scripts/gates/processing-steps.test.ts",
+        "apps/server/src/host/commands/add-ons-off.test.ts",
         "scripts/gates/night-cursors.test.ts"
       ],
       "owns": ["personas/", "histories/"]

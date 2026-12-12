@@ -169,12 +169,17 @@ test("every add-on belongs to the single personal/personal-add-ons.ts inventory 
   expect(callsOf(parts, "hasAddOn")).toEqual([]);
   // Every step add-on's step is the one `ADD_ON_STEPS` entry, and the processing steps take theirs from there alone.
   expect(unlistedStepsOf(PERSONAL_ADD_ONS, ADD_ON_STEPS)).toEqual([]);
-  expect(ADD_ON_STEPS.map((step): string => step.name).sort()).toEqual(
-    STEP_NAMES
-  );
+  expect(
+    ADD_ON_STEPS.map<string>((step) => step.name).sort((a, b) =>
+      a.localeCompare(b)
+    )
+  ).toEqual(STEP_NAMES);
   const registeredSteps = PROCESSING_STEPS.map((step) => step.name);
-  for (const step of ADD_ON_STEPS) {
-    expect(registeredSteps).toContain(step.name);
+  for (const name of STEP_NAMES) {
+    expect(
+      registeredSteps.filter((step) => step === name),
+      name
+    ).toHaveLength(1);
   }
   expect(readCode("apps/server/src/host/night/processing-steps.ts")).toContain(
     "...ADD_ON_STEPS.map(addOnStepOf)"
