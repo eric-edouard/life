@@ -1,6 +1,12 @@
 import { describe, expect, test as it, spyOn } from "bun:test";
 import { setSettings, settings } from "../../core/settings";
-import { PROCESSING_STEPS, runNightProcessing } from "./processing-steps";
+import { isMatterRecordsCurrent } from "../../memory/matters/matters";
+import {
+  PROCESSING_STEPS,
+  processingStepOf,
+  runNightProcessing,
+  stepContext,
+} from "./processing-steps";
 
 const runSpokenConversations = (now: Date) =>
   runNightProcessing(
@@ -100,5 +106,28 @@ describe("night phase inventory", (): void => {
     expect(visited.indexOf("matters")).toBeGreaterThan(
       visited.indexOf("extract")
     );
+  });
+
+  it("matter-records-stamp-before-people: the night rejects a change between its shared people and records reads", async (): Promise<void> => {
+    using read = spyOn(
+      await import("../../memory/people/read-people"),
+      "readPeople"
+    );
+    using stamp = spyOn(
+      await import("../../memory/people/people-stamp"),
+      "readPeopleStamp"
+    );
+    stamp.mockImplementation((): "before" | "after" =>
+      read.mock.calls.length === 0 ? "before" : "after"
+    );
+    const ctx = stepContext();
+    const records = processingStepOf("matter-records");
+    await records.run(ctx);
+    expect(stamp.mock.invocationCallOrder[0]).toBeLessThan(
+      read.mock.invocationCallOrder[0] ?? 0
+    );
+    await records.run(ctx);
+    expect(read).toHaveBeenCalledTimes(1);
+    expect(ctx.records && isMatterRecordsCurrent(ctx.records)).toBe(false);
   });
 });

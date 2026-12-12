@@ -46,7 +46,8 @@ import {
   readExchangeReadWork,
 } from "../../memory/people/exchange-reads";
 import { writeMentions } from "../../memory/people/mentions-writer";
-import { readPeople } from "../../memory/people/read-people";
+import { readPeopleWithStamp } from "../../memory/people/people-stamp";
+import type { People } from "../../memory/people/read-people";
 import {
   readVoiceNamingWork,
   VOICE_NAMING_CALLS,
@@ -78,7 +79,6 @@ import { readRequestsForNightReport, whatIsNew } from "./night-reads";
 // order and read by the nightly (`host/night/nightly.ts`), the memory CLI (`host/commands/memory-command.ts`), and the backfill
 // (`host/night/backfill.ts`). Nightly matter phases use the same inventory and keep their existing labels.
 
-type People = Awaited<ReturnType<typeof readPeople>>;
 type MatterRecords = Awaited<ReturnType<typeof readMatterRecords>>;
 
 /** Shared per-run inputs for a batch of processing steps: each heavy read runs once and is reused by later steps. */
@@ -157,7 +157,9 @@ interface ProcessingStep<K extends ProcessingStepName = ProcessingStepName> {
 }
 
 const peopleIn = (ctx: NightProcessingContext): Promise<People> => {
-  ctx.peopleRead ??= ctx.people ? Promise.resolve(ctx.people) : readPeople();
+  ctx.peopleRead ??= ctx.people
+    ? Promise.resolve(ctx.people)
+    : readPeopleWithStamp();
   return ctx.peopleRead;
 };
 

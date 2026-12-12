@@ -174,6 +174,7 @@ it("the night skips publishUnits when a source failed and publishes before episo
   const spies = [
     spyOn(mods.settings, "settings").mockReturnValue({
       engine: "claude",
+      sources: [],
     } as never),
     spyOn(mods.who, "readPeople").mockResolvedValue({} as never),
     gathered,
