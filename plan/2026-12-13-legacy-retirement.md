@@ -17,7 +17,7 @@ never trigger a new send, dispatch or notification. Require proof for each remai
 
 Initial naming landed at baseline 5c88ab2e8. Stored naming reopened under D06. Independent review required two changes, incorporated below. No live conversion.
 Gemini cleared M1 and required changes to M2–M7. D05 incorporates those findings.
-M1 merged in #3126. M2 inventory is next. Review exact conversion details and obtain approval before stored changes.
+M1 merged in #3126. M2 source inventory recorded. Restore refusal proof is outstanding. Review exact conversion details and obtain approval before stored changes.
 Limit each PR to about 1,500 handwritten changed lines and 100 changed test files.
 Split by store or producer/consumer with each intermediate head safe. Keep gates with their change.
 
@@ -51,6 +51,10 @@ Split by store or producer/consumer with each intermediate head safe. Keep gates
 - D08 · 2026-12-13 · Joint handoff. Publish core/final-migration-contract.ts for the additive naming
   adapter before integration. N1–N4 are frozen in the manifest. Inject the adapter, not a separate
   store runner. Retirement owns snapshot copies, memory index rebuild and cursor reconciliation.
+- D09 · 2026-12-13 · Joint handoff. Retirement prepares versions below 5 on isolated copies with
+  verified historical anchors before naming applies v5 to v6. Behavioral store changes follow N2.
+  All eleven positive retirement checks are classified in the manifest. Keep audio vendor and
+  export identifiers and the separate job audio namespace.
 
 ## Open questions
 
