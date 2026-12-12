@@ -159,6 +159,10 @@ test("ts-fallow-rejections: every policy rejects its bad file and permits read h
         'import { Command } from "commander"; new Command();',
       "host/http/tools/send-bad.ts":
         'import { sendOnAnswer } from "../../../memory/owner-requests/owner-request-send"; sendOnAnswer();',
+      "memory/send-bad.ts":
+        'import { sendOnAnswer } from "./owner-requests/owner-request-send"; sendOnAnswer();',
+      "memory/matters/send-bad.ts":
+        'import { sendOnAnswer } from "../owner-requests/owner-request-send"; sendOnAnswer();',
       "host/http/tools/send-good.ts":
         'import { sinceOf } from "../../../memory/owner-requests/owner-request-send"; console.log(sinceOf());',
       "memory/owner-requests/owner-request-send.ts":
@@ -187,6 +191,8 @@ test("ts-fallow-rejections: every policy rejects its bad file and permits read h
       ["pure-bun-storage", "core/storage-bad.ts"],
       ["cli-isolation", "host/helpers/cli-bad.ts"],
       ["send-door", "host/http/tools/send-bad.ts"],
+      ["send-door", "memory/send-bad.ts"],
+      ["send-door", "memory/matters/send-bad.ts"],
     ]) {
       expect(
         report.policy_violations.some(

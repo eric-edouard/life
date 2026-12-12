@@ -504,7 +504,7 @@ export async function askedOf(
 }
 
 /** On `desk`, agent `id` sends one MCP request (`rpc`, its method and params) to its door's `path`; the response text. */
-async function doorRpcOf(
+export async function doorRpcOf(
   desk: AgentService,
   path: "mcp" | "reads",
   id: string,

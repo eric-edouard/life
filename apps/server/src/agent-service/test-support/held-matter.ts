@@ -1,11 +1,14 @@
 import "../../test-data/only-in-tests";
-import { clock, DAY } from "../../core/clock";
-import { agentOf, openAssignmentOfMatter } from "../../agent-service-reads/agent-service-read";
+import {
+  agentOf,
+  openAssignmentOfMatter,
+} from "../../agent-service-reads/agent-service-read";
 import {
   latestMoveOf,
   movedInOf,
   movePhaseOf,
 } from "../../agent-service-reads/move-read";
+import { clock, DAY } from "../../core/clock";
 import type { AgentChange } from "../../records/registered-agent";
 import { register, setWait } from "../assignments/assignment-writes";
 import { recordReassignmentOrRuntimeSwitch } from "../moves/agent-moves";

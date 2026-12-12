@@ -27,10 +27,10 @@
       "kind": "banned-import",
       "specifiers": [
         "./owner-request-send",
-        "../decisions/owner-request-send",
+        "../owner-requests/owner-request-send",
         "../../memory/owner-requests/owner-request-send",
         "../memory/owner-requests/owner-request-send",
-        "./decisions/owner-request-send",
+        "./owner-requests/owner-request-send",
         "../../../memory/owner-requests/owner-request-send",
         "@life/server/src/memory/owner-requests/owner-request-send"
       ],

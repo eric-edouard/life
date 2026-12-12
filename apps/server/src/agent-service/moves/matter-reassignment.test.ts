@@ -1,12 +1,12 @@
 import { expect, test } from "bun:test";
 import { utimesSync } from "node:fs";
-import { clock, DAY, HOUR, iso, MIN } from "../../core/clock";
 import {
   agentOf,
   assignmentOf,
   resolveNotesPath,
 } from "../../agent-service-reads/agent-service-read";
 import { MOVE_REASONS } from "../../agent-service-reads/move-read";
+import { clock, DAY, HOUR, iso, MIN } from "../../core/clock";
 import {
   register,
   setWait,
@@ -81,9 +81,9 @@ test("a matter moves: a new agent on the other runtime takes it, told its notes 
     expect(first).toContain("<life-data");
     expect(first).not.toContain("Test: an old reply");
     // No turn of the old agent's was asked for its notes.
-    expect(fake.said.some((x) => x.message.includes("replace_matter_work_notes"))).toBe(
-      false
-    );
+    expect(
+      fake.said.some((x) => x.message.includes("replace_matter_work_notes"))
+    ).toBe(false);
     await flush();
     await advanceReassignmentsAndRuntimeSwitches(desk);
     expect(agentOf(desk.db, old)?.status).toBe("ended");

@@ -158,6 +158,12 @@ test("gates-ii-ratchets: public surfaces see type imports, re-exports, aliases a
 });
 
 test("source internals, runtime details and Swift stores stay behind their public surfaces", () => {
+  const service = sources.filter(({ file }) =>
+    file.startsWith(`${ROOT}agent-service/`)
+  );
+  expect(service.map(({ file }) => file)).toContain(
+    `${ROOT}agent-service/agent-service-cycle.ts`
+  );
   const found: Record<string, number> = {};
   const add = (key: string) => {
     found[key] = (found[key] ?? 0) + 1;
@@ -166,9 +172,10 @@ test("source internals, runtime details and Swift stores stay behind their publi
     for (const target of surfaceImportsOf(file, nodes)) {
       add(`${file} -> ${target}`);
     }
+  }
+  for (const { file, nodes } of service) {
     // The helper composes the runtimes; the source registry composes the sources.
     if (
-      file.startsWith(`${ROOT}desk/`) &&
       !file.startsWith(`${ROOT}agent-service/runtimes/`) &&
       file !== `${ROOT}agent-service/agent-service.ts`
     ) {
@@ -187,8 +194,7 @@ test("source internals, runtime details and Swift stores stay behind their publi
     }
   }
   expect(found).toEqual(CAPS);
-  const directLookups = sources.flatMap(({ file, nodes }) =>
-    file.startsWith(`${ROOT}desk/`) &&
+  const directLookups = service.flatMap(({ file, nodes }) =>
     file !== `${ROOT}agent-service/runtimes/runtime-fallback.ts` &&
     directRuntimeLookupsOf(nodes).length > 0
       ? [file]

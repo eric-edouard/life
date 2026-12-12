@@ -1,13 +1,19 @@
 import { expect, spyOn, test } from "bun:test";
+import {
+  agentOf,
+  assignmentOf,
+} from "../../agent-service-reads/agent-service-read";
 import { clock, DAY, iso, MIN } from "../../core/clock";
-import { agentOf, assignmentOf } from "../../agent-service-reads/agent-service-read";
-import { agentQuestionsNow } from "../../memory/owner-requests/submitted-requests";
-import { recordDoneSeen } from "../../memory/owner-requests/answer-submitted-request";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on which agent takes a matter
 import * as matterList from "../../memory/matters/matter-list";
+import { recordDoneSeen } from "../../memory/owner-requests/answer-submitted-request";
+import { agentQuestionsNow } from "../../memory/owner-requests/submitted-requests";
 import { closeAssignment } from "../agent-turns/recover-agent-turns";
 import { openAssignment } from "../assignments/assignment-writes";
-import { askDecision, askedAssignmentsOf } from "../owner-requests/owner-request-asks";
+import {
+  askDecision,
+  askedAssignmentsOf,
+} from "../owner-requests/owner-request-asks";
 import { decisionHomeOf } from "../owner-requests/owner-request-home";
 import {
   holding,
