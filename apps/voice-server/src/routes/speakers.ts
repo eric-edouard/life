@@ -8,6 +8,7 @@ import { HTTPException } from "hono/http-exception";
 import {
   answerTranscriptSpeaker,
   answerVoices,
+  cardsForJobs,
   readClip,
   readSpeakerVoices,
   VOICE_SCOPES,
@@ -24,6 +25,16 @@ import {
   router,
   TimedWords,
 } from "./common";
+
+// Keep the optional recording list within one local GET. An absent filter reads the entire queue.
+const MAX_NAMING_JOBS = 128;
+const NamingJobs = z
+  .string()
+  .refine(
+    (value) =>
+      z.array(z.uuid()).max(MAX_NAMING_JOBS).safeParse(value.split(",")).success
+  )
+  .optional();
 
 const JobParam = z.object({ jobId: z.uuid() });
 
@@ -462,12 +473,16 @@ export function speakerRoutes({
           "with the owner, or at least 300 words even when overheard, across the whole archive. " +
           "One item per voice across conversations and days, playable first then most words, " +
           "each with clean clips of its " +
-          "voice and the name the summaries heard or who it sounds like.",
+          "voice and the name the summaries heard or who it sounds like. With jobs (up to 128 comma-separated recording IDs), only complete groups containing those recordings, in queue order.",
         method: "get",
         path: "/naming-queue",
+        request: { query: z.object({ jobs: NamingJobs }) },
         responses: { 200: json(z.array(QueueItem), "Voices to name") },
       }),
-      async (c) => c.json(await queue.items(), 200)
+      async (c) => {
+        const jobs = c.req.valid("query").jobs?.split(",");
+        return c.json(cardsForJobs(await queue.items(), jobs));
+      }
     )
     .openapi(
       createRoute({

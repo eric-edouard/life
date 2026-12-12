@@ -534,6 +534,11 @@ export async function readVoiceNamingWork(
       ? await readNamingBasis(
           talks.flatMap((t) => t.due),
           people,
+          new Set(
+            talks.flatMap((t) =>
+              t.parts.flatMap((p) => p.keys.map(recordingJobOf))
+            )
+          ),
           chats
         )
       : undefined;
