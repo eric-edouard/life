@@ -115,8 +115,6 @@ export async function nameVoicesOnArrival(
   outside: Partial<Outside> = {}
 ) {
   const o = { ...OUTSIDE, ...outside };
-  const queue = await o.queue();
-  const jobs = new Set(queue.flatMap((i) => i.voices.map((v) => v.jobId)));
   const recent = recentConversationsOf(voice);
   // Only conversations still read: the set never outgrows the voice read.
   for (const ref of examined) {
@@ -124,9 +122,15 @@ export async function nameVoicesOnArrival(
       examined.delete(ref);
     }
   }
-  const held = recent.filter(
-    (c) => !examined.has(c.ref) && c.turns.some((t) => jobs.has(t.jobId))
+  const pending = recent.filter((c) => !examined.has(c.ref));
+  if (pending.length === 0) {
+    return 0;
+  }
+  const queue = await o.queue(
+    new Set(pending.flatMap((c) => c.turns.map((t) => t.jobId)))
   );
+  const jobs = new Set(queue.flatMap((i) => i.voices.map((v) => v.jobId)));
+  const held = pending.filter((c) => c.turns.some((t) => jobs.has(t.jobId)));
   if (held.length === 0) {
     return 0;
   }

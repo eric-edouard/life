@@ -260,10 +260,11 @@ const firstOf = (parts: SpokenPart[]) =>
 export async function readNamingBasis(
   parts: SpokenPart[],
   people: People,
+  jobs: Set<string>,
   chats?: SourceEvent[]
 ) {
   const queue = new Map(
-    (await readNamingQueueNow()).flatMap((item) =>
+    (await readNamingQueueNow(jobs)).flatMap((item) =>
       item.voices.map((v) => [voiceKey(v.jobId, v.speakerLabel), item] as const)
     )
   );

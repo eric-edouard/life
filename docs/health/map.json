@@ -2,6 +2,11 @@
   "repo": "life",
   "inbox": [
     {
+      "command": "rg -n \"readNamingChanges|liveNamingConversations\" apps/voice-server/src/naming/naming-queue.ts",
+      "why": "Check that large edits still read only changed conversations, even beyond one page.",
+      "from": "https://github.com/eric-edouard/life/pull/3097"
+    },
+    {
       "command": "rg -n \"readExportChats\" apps/server/src",
       "why": "Check that the Instagram reader names the file part it yields. A chat can span multiple parts.",
       "from": "https://github.com/eric-edouard/life/pull/3095"

@@ -128,11 +128,17 @@ function pass(
   examined: Set<string>,
   { today = 0 }: { today?: number } = {}
 ) {
-  const made = { calls: 0 };
+  const made: { calls: number; requested: string[] } = {
+    calls: 0,
+    requested: [],
+  };
   const outside: Partial<Outside> = {
     callsToday: () => Promise.resolve(today),
     isOnline: () => Promise.resolve(true),
-    queue: () => Promise.resolve([itemOf([["job-1", "speaker_1"]])]),
+    queue: (jobs?: Set<string>): Promise<NamingQueueItem[]> => {
+      made.requested.push(...(jobs ?? []));
+      return Promise.resolve([itemOf([["job-1", "speaker_1"]])]);
+    },
     spoken: () =>
       Promise.resolve([partOf("job-1", [["speaker_1", words(count)]])]),
     voiceNaming: () => {
@@ -160,10 +166,12 @@ test("a closed conversation is asked once, however many passes see it", async ()
   const examined = new Set<string>();
   const first = pass(voiceRead(true), 10, examined);
   expect(await first.run()).toBe(1);
+  expect(first.made.requested).toStrictEqual(["job-1"]);
   expect(examined.size).toBe(1);
   const again = pass(voiceRead(true), 10, examined);
   expect(await again.run()).toBe(0);
   expect(again.made.calls).toBe(0);
+  expect(again.made.requested).toStrictEqual([]);
 });
 
 test("a conversation still open makes no call under LIVE_GROUP_WORDS, and one at it", async () => {

@@ -1,5 +1,10 @@
-import { expect, spyOn, test } from "bun:test";
-import { people, speakerAssignments, voiceSamples } from "@voice/db/schema";
+import { describe, expect, it, spyOn, test } from "bun:test";
+import {
+  conversations,
+  people,
+  speakerAssignments,
+  voiceSamples,
+} from "@voice/db/schema";
 import { expireVoiceSamples } from "../store/assignments";
 import { latestSeq, logChange } from "../store/change-log";
 import {
@@ -7,6 +12,7 @@ import {
   seedTranscript,
   testDb,
 } from "../test-support/testing";
+import { cardsForJobs } from "./naming-cache";
 import { namingQueue } from "./naming-queue";
 
 test("voice-claim-unattempted-first: one changed conversation rebuilds only its naming group", async () => {
@@ -63,7 +69,16 @@ test("voice-claim-unattempted-first: one changed conversation rebuilds only its 
     expect(queue.items()).toBe(before);
     expect(sampled).toBe(0);
     logChange(env.db, "conversation", held[0]?.id ?? "");
+    const readsBefore = spyOn(env.db.$client, "prepare");
     const after = queue.items();
+    const sql = readsBefore.mock.calls.map(([query]) => query);
+    readsBefore.mockRestore();
+    expect(
+      sql.some(
+        (query) =>
+          query.includes('from "conversations"') && query.includes("order by")
+      )
+    ).toBe(false);
     expect(sampled).toBe(1);
     expect(after).toEqual(namingQueue(env.db).items());
     const normal = seedConversation(env.db, turns, {
@@ -139,4 +154,120 @@ test("voice-naming-evidence-expiry: orphan sample expiry refreshes cached naming
     read.mockRestore();
     fixture.drop();
   }
+});
+
+const sample = {
+  words: 350,
+  duration: 12,
+  hour: 3_600_000,
+  rate: 100,
+  groups: 3,
+};
+const groupedJobs = (db: ReturnType<typeof testDb>["db"]): string[] => {
+  db.insert(people).values({ isOwner: true, name: "Owner" }).run();
+  const turns = [
+    {
+      end: sample.duration,
+      start: 0,
+      speakerId: "guest",
+      text: "word ".repeat(sample.words),
+    },
+  ];
+  const jobs = Array.from({ length: 4 }, (_, i) =>
+    seedConversation(db, turns, {
+      at: Date.parse("2026-10-01T02:00:00Z") + i * sample.hour,
+      words: Array.from({ length: sample.words }, (_word, n) => ({
+        end: (n + 1) / sample.rate,
+        start: n / sample.rate,
+        spacing: " ",
+        logprob: 0,
+        speakerId: "guest",
+        text: "word",
+      })),
+    })
+  );
+  for (const job of jobs.slice(0, 2)) {
+    db.insert(speakerAssignments)
+      .values({
+        jobId: job.jobId,
+        speakerLabel: "guest",
+        candidateId: "common",
+        source: "recognized",
+        status: "candidate",
+      })
+      .run();
+  }
+  return jobs.map((j) => j.jobId);
+};
+describe("voice-queue-progress", () => {
+  it("scoped groups keep all members and original order across job and query ties", () => {
+    const env = testDb();
+    try {
+      const ids = groupedJobs(env.db);
+      const cards = cardsForJobs(namingQueue(env.db).items());
+
+      const selected = cardsForJobs(cards, [
+        ids[3] ?? "",
+        ids[0] ?? "",
+        ids[0] ?? "",
+      ]);
+      expect(selected).toStrictEqual(
+        cards.filter((c) =>
+          c.voices.some((v) => v.jobId === ids[0] || v.jobId === ids[3])
+        )
+      );
+      expect(
+        selected.find((c) => c.id === "common")?.voices.map((v) => v.jobId)
+      ).toStrictEqual(ids.slice(0, 2));
+      expect({
+        total: cards.length,
+        one: cardsForJobs(cards, [ids[2] ?? ""]).length,
+      }).toStrictEqual({ total: sample.groups, one: 1 });
+    } finally {
+      env.drop();
+    }
+  });
+});
+
+const growth = { total: 259, changed: 129, start: 1000, end: 2000 };
+const warmQueue = (
+  db: ReturnType<typeof testDb>["db"]
+): { queue: ReturnType<typeof namingQueue>; changed: string[] } => {
+  db.insert(people).values({ isOwner: true, name: "Owner" }).run();
+  const ids = Array.from({ length: growth.total }, (_, i) => String(i));
+  db.transaction((tx) => {
+    for (const id of ids) {
+      tx.insert(conversations)
+        .values({
+          id,
+          captureStartedAt: new Date(growth.start),
+          captureEndedAt: new Date(growth.end),
+        })
+        .run();
+    }
+  });
+  const queue = namingQueue(db);
+  queue.items();
+  const changed = ids.slice(0, growth.changed);
+  logChange(db, "conversation", changed);
+  return { queue, changed };
+};
+describe("voice-queue-progress: large changes", () => {
+  it("reads only the changed conversations past the first page", async () => {
+    const env = testDb();
+    const turns = await import("../transcribe/transcript");
+    const { queue, changed } = warmQueue(env.db);
+    const read = spyOn(turns, "loadTurns");
+    try {
+      queue.items();
+      expect(
+        read.mock.calls
+          .map(([, id]) => id)
+          .toSorted((a, b) => a.localeCompare(b))
+      ).toStrictEqual(changed.toSorted((a, b) => a.localeCompare(b)));
+    } finally {
+      read.mockRestore();
+      env.drop();
+    }
+  });
 });

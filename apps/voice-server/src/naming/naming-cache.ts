@@ -139,3 +139,31 @@ export function queueCache(db: Db, workerUrl: string) {
     },
   };
 }
+
+// One index per immutable worker snapshot. A card may cover several requested jobs and must arrive
+// once, with all its voices and evidence, at its original priority.
+const byJob = new WeakMap<NamingCard[], Map<string, number[]>>();
+
+const indexOfCards = (cards: NamingCard[]): Map<string, number[]> => {
+  const index = new Map<string, number[]>();
+  for (const [position, card] of cards.entries()) {
+    for (const { jobId } of card.voices) {
+      const positions = index.get(jobId) ?? [];
+      positions.push(position);
+      index.set(jobId, positions);
+    }
+  }
+  byJob.set(cards, index);
+  return index;
+};
+export const cardsForJobs = (
+  cards: NamingCard[],
+  jobs?: string[]
+): NamingCard[] => {
+  if (!jobs) {
+    return cards;
+  }
+  const index = byJob.get(cards) ?? indexOfCards(cards);
+  const positions = new Set(jobs.flatMap((job) => index.get(job) ?? []));
+  return [...positions].sort((a, b) => a - b).flatMap((i) => cards[i] ?? []);
+};

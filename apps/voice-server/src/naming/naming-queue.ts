@@ -9,7 +9,7 @@
 //   content, never a command, and a name is shown with the turns it was heard in.
 
 import { randomUUID } from "node:crypto";
-import type { Db } from "@voice/db";
+import type { connect, Db } from "@voice/db";
 import type {
   Suggestion,
   speakerAssignments,
@@ -25,6 +25,7 @@ import {
   liveNamingConversations,
   profileInputsChanged,
   readJobAssignments,
+  readNamingChanges,
   readOwnerPerson,
   readOwnTurns,
   readPeople,
@@ -32,8 +33,8 @@ import {
   readSplitAssignments,
   record,
   splitVoiceSamples,
-  touchedSince,
   turnKey,
+  VOICE_CHANGE_KINDS,
   voiceId,
 } from "../store/index";
 import type { LoadedTurn } from "../transcribe/index";
@@ -463,24 +464,61 @@ export function readVoiceMap(
   );
 }
 
-// The voices to name: unnamed voices that talked with the owner or hold enough words, one card
-// per voice group across conversations and days. Its id is the group, or the voice's own id.
-// An answer leaves no state here: the
-// owner's rows keep its voices out of the next build. Empty without an owner person.
-// Kept between reads: built again when the change log or live conversations moved, reading again
-// only the voices of the conversations the changes touched (`touchedSince`; an answer logs its
-// speaker rows, so its voices never come back). Only changed groups rebuild after conversation
-// changes; a person, assignment, job or turn change rebuilds all cards and their evidence.
-// One incremental queue per read-only worker.
+interface ConversationVoices {
+  started: number;
+  voices: Voice[];
+}
 
-export function namingQueue(db: Db) {
+// Preserve SQLite's (capture start, id) order, including ties, when an edit moves a conversation.
+// Empty conversations need no cache entry: the next logged change still finds them by id.
+const orderedVoices = (rows: Map<string, ConversationVoices>): Voice[] =>
+  [...rows]
+    .sort(
+      ([a, left], [b, right]) =>
+        left.started - right.started || (a < b ? -1 : Number(a > b))
+    )
+    .flatMap(([, row]) => row.voices);
+
+const changedVoices = (
+  db: ReturnType<typeof connect>,
+  owner: string,
+  { through, evidenceSeen }: { through: number; evidenceSeen: number },
+  last: {
+    seen: number;
+    evidenceSeen: number;
+    voices: Map<string, ConversationVoices>;
+  } | null
+): Map<string, ConversationVoices> => {
+  const rows = last
+    ? readNamingChanges(
+        db,
+        last.seen,
+        through,
+        evidenceSeen !== last.evidenceSeen
+      )
+    : liveNamingConversations(db);
+  const current = new Map(last?.voices);
+  for (const { id, started } of rows) {
+    const voices = started === null ? [] : voicesIn(db, id, owner);
+    if (voices.length > 0) {
+      current.set(id, { started: Number(started), voices });
+    } else {
+      current.delete(id);
+    }
+  }
+  return current;
+};
+
+// One queue per read-only worker. Cold reads page through the live set. On a change, only affected
+// conversations are read again. Rebuild changed groups and invalidate all rankings on profile changes.
+export function namingQueue(db: ReturnType<typeof connect>) {
   let kept: {
     items: ReturnType<typeof cardsOf>;
     reader: ReturnType<typeof readSpeakerProfiles>;
     clip: ReturnType<typeof readClip>;
     ownerId: string;
     seen: number;
-    voices: Map<string, Voice[]>;
+    voices: Map<string, ConversationVoices>;
     groups: Map<string, { members: Voice[]; cards: NamingCard[] }>;
     evidenceSeen: number;
   } | null = null;
@@ -493,19 +531,9 @@ export function namingQueue(db: Db) {
         return [];
       }
       const last = kept?.ownerId === owner.id ? kept : null;
-      const touched = touchedSince(db, last?.seen ?? null);
-      const before = last?.voices ?? new Map<string, Voice[]>();
-      if (last && touched.through === last.seen) {
+      const through = latestSeqOf(db, VOICE_CHANGE_KINDS);
+      if (last?.seen === through) {
         return last.items;
-      }
-      const again = touched.ids && new Set(touched.ids);
-      const voices = new Map<string, Voice[]>();
-      for (const { id } of liveNamingConversations(db)) {
-        voices.set(
-          id,
-          (again && !again.has(id) && before.get(id)) ||
-            voicesIn(db, id, owner.id)
-        );
       }
       const evidenceSeen = latestSeqOf(db, [
         "assignment",
@@ -513,6 +541,12 @@ export function namingQueue(db: Db) {
         "person",
         "turn",
       ]);
+      const voices = changedVoices(
+        db,
+        owner.id,
+        { through, evidenceSeen },
+        last
+      );
       const profilesChanged = !last || profileInputsChanged(db, last.seen);
       const reusable = profilesChanged ? null : last;
       const reader =
@@ -522,7 +556,7 @@ export function namingQueue(db: Db) {
       const clip = readClip(db);
       // One entry per current group, sharing the existing voices/cards; vanished groups leave immediately.
       const groups = new Map(
-        [...Map.groupBy([...voices.values()].flat(), (v) => v.group)].map(
+        [...Map.groupBy(orderedVoices(voices), (v) => v.group)].map(
           ([id, members]) => {
             const previous = reusable?.groups.get(id);
             const unchanged =
@@ -547,7 +581,7 @@ export function namingQueue(db: Db) {
           .sort(cardPriority),
         ownerId: owner.id,
         reader,
-        seen: touched.through,
+        seen: through,
         voices,
       };
       return kept.items;

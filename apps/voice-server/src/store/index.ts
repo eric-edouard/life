@@ -193,7 +193,7 @@ export {
   namedFixes,
   namedLocationCircles,
 } from "./location";
-export { liveNamingConversations } from "./naming-rows";
+export { liveNamingConversations, readNamingChanges } from "./naming-rows";
 export { loadChapters } from "./old-chapters";
 export { ownerClock } from "./owner-clock";
 export {

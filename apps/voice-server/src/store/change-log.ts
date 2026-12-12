@@ -5,6 +5,7 @@
 import { clock } from "@life/server/src/core/clock";
 import type { Db } from "@voice/db";
 import { changeLog, touchesJob } from "@voice/db/schema";
+import type { SQL } from "drizzle-orm";
 import { sql } from "drizzle-orm";
 
 export type ChangeKind =
@@ -116,7 +117,12 @@ export function touchedSince(
   if (through <= since) {
     return { ids: [], through };
   }
-  const rows = db.all<{ id: string }>(sql`
+  const rows = db.all<{ id: string }>(touchedSinceSql(since, through));
+  return { ids: rows.map((r) => r.id), through };
+}
+
+// Shared by the naming worker, which also needs retired ids and a bound on the result.
+export const touchedSinceSql = (since: number, through: number): SQL => sql`
     with log as (
       select distinct kind, ref from change_log where seq > ${since} and seq <= ${through}),
     jobs as (
@@ -128,6 +134,4 @@ export function touchedSince(
     select c.id from conversations c
     where c.retired_at is null and (
       c.id in (select ref from log where kind = 'conversation')
-      or exists (select 1 from jobs j where ${touchesJob()}))`);
-  return { ids: rows.map((r) => r.id), through };
-}
+      or exists (select 1 from jobs j where ${touchesJob()}))`;

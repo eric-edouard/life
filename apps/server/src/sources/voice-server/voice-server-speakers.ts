@@ -268,36 +268,52 @@ export const NamingQueueItem = z.object({
 });
 export type NamingQueueItem = z.infer<typeof NamingQueueItem>;
 
-/** The last queue the voice server gave (none until a read succeeded), the read in flight, the answers sent, and whether reads fail. */
-let kept: NamingQueueItem[] | undefined;
-let reading: Promise<NamingQueueItem[]> | undefined;
+// A partial snapshot must never replace the inbox, or be used for different recordings.
+interface QueueRead {
+  kept?: NamingQueueItem[];
+  reading?: Promise<NamingQueueItem[]>;
+}
+const inbox: QueueRead = {};
+let recent: QueueRead & { key: string } = { key: "" };
 let answered = 0;
 let isDown = false;
 
-/**
- * The queue as the voice server gives it now (`GET /naming-queue`), nothing kept: for an answer, which reads it in its turn
- * (`answerDecision`), never the kept list; throws when the voice server cannot be read.
- */
-export const readNamingQueueNow = async () =>
-  voiceServerMissing()
-    ? []
-    : z
-        .array(NamingQueueItem)
-        .parse(await call("/naming-queue", { timeoutS: 30 }));
+// One snapshot even for a large backfill: use the complete queue when the recording list exceeds
+// the server's GET bound. Older servers ignore the optional filter and return the same full groups.
+const MAX_NAMING_JOBS = 128;
+export const readNamingQueueNow = async (
+  jobs?: Set<string>
+): Promise<NamingQueueItem[]> => {
+  if (voiceServerMissing() !== undefined || jobs?.size === 0) {
+    return [];
+  }
+  const query =
+    jobs &&
+    jobs.size <= MAX_NAMING_JOBS &&
+    [...jobs].every((job) => z.uuid().safeParse(job).success)
+      ? `?jobs=${encodeURIComponent([...jobs].join(","))}`
+      : "";
+  return z
+    .array(NamingQueueItem)
+    .parse(await call(`/naming-queue${query}`, { timeoutS: 30 }));
+};
 
 /**
  * The one writer of the kept queue: one read at a time, kept unless an answer was sent since it started (its list may
  * hold the answered voice); a failure is logged once while the voice server stays down, and the next read tries again.
  */
-function refresh() {
+const refresh = (
+  cache: QueueRead,
+  jobs?: Set<string>
+): Promise<NamingQueueItem[]> => {
   const since = answered;
-  reading ??= readNamingQueueNow()
+  cache.reading ??= readNamingQueueNow(jobs)
     .then((queue) => {
       if (since === answered) {
-        kept = queue;
+        cache.kept = queue;
       }
       isDown = false;
-      return queue;
+      return since === answered ? queue : (cache.kept ?? []);
     })
     .catch((e: Error) => {
       if (!isDown) {
@@ -307,20 +323,28 @@ function refresh() {
       throw e;
     })
     .finally(() => {
-      reading = undefined;
+      cache.reading = undefined;
     });
-  return reading;
-}
+  return cache.reading;
+};
 
 /**
  * The voices the voice server asks him to name (`GET /naming-queue`), for the inbox: the last list read, at once, with a read
  * started behind it (the voice server can take seconds to rebuild it), so a changed queue shows on the next read; the first read
  * waits. While the voice server fails the last list stands (none before any), so the inbox never fails or waits on it.
  */
-export async function readNamingQueue() {
-  const next = refresh().catch(() => kept ?? []);
-  return kept ?? (await next);
-}
+export const readNamingQueue = async (
+  jobs?: Set<string>
+): Promise<NamingQueueItem[]> => {
+  const key =
+    jobs && JSON.stringify([...jobs].sort((a, b) => a.localeCompare(b)));
+  if (key !== undefined && key !== recent.key) {
+    recent = { key };
+  }
+  const cache = jobs ? recent : inbox;
+  const next = refresh(cache, jobs).catch(() => cache.kept ?? inbox.kept ?? []);
+  return cache.kept ?? (await next);
+};
 
 /** The voice server's people a queue item's voice may be, its best guess first: the card offers them, his answer assigns to one. */
 export const namingQueueGuessesOf = (item: NamingQueueItem) => [
@@ -343,9 +367,11 @@ export async function answerNamingQueue(
   // His answered voice leaves the kept list now, and no read started before it can put it back.
   answered += 1;
   const sent = new Set(voices.map((v) => voiceKey(v.jobId, v.speakerLabel)));
-  kept = kept?.filter(
-    (i) => !i.voices.some((v) => sent.has(voiceKey(v.jobId, v.speakerLabel)))
-  );
+  for (const cache of [inbox, recent]) {
+    cache.kept = cache.kept?.filter((i) =>
+      i.voices.every((v) => !sent.has(voiceKey(v.jobId, v.speakerLabel)))
+    );
+  }
   return done;
 }
 
