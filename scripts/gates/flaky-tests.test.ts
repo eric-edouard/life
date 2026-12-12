@@ -1,16 +1,5 @@
 import { describe, expect, it, test } from "bun:test";
 import {
-  mkdir,
-  mkdtemp,
-  readdir,
-  readFile,
-  rm,
-  writeFile,
-} from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
-import process from "node:process";
-import {
   confirmFlaky,
   flakyCommentOf,
   formatRepeatFailure,
@@ -191,86 +180,4 @@ describe("pure-sync-repeats: unknown imports and every async primitive retain fu
     expect(summary).toContain("a.test.ts: 2/10 failed (code 1)");
     expect(summary).toContain("expect(1).toBe(2)");
   });
-});
-
-const STANDALONE_TIMEOUT_MS = 15_000;
-
-const runStandaloneFlakyCheck = async (
-  root: string
-): Promise<{
-  childTmp: string;
-  code: number;
-  customTmp: string;
-  remaining: string[];
-  stderr: string;
-}> => {
-  const cwd = join(root, "work");
-  const customTmp = join(root, "tmp");
-  const marker = join(root, "tmpdir.txt");
-  await Promise.all([
-    mkdir(join(cwd, "scripts/gates"), { recursive: true }),
-    mkdir(customTmp, { recursive: true }),
-  ]);
-  await Promise.all([
-    writeFile(join(cwd, "scripts/gates/note-test-file.ts"), ""),
-    writeFile(
-      join(cwd, "sample.test.ts"),
-      `import { expect, test } from "bun:test";
-import { writeFileSync } from "node:fs";
-test("records tmpdir", () => {
-  writeFileSync(${JSON.stringify(marker)}, Bun.env.TMPDIR ?? "");
-  expect(true).toBe(true);
-});\n`
-    ),
-  ]);
-  const proc = Bun.spawn(
-    [
-      process.execPath,
-      "--no-env-file",
-      join(import.meta.dir, "flaky-tests.ts"),
-      "sample.test.ts",
-    ],
-    {
-      cwd,
-      env: Object.fromEntries([
-        ...Object.entries(Bun.env).filter(([key]) => key !== "NODE_ENV"),
-        ["LIFE_CHECK_RUN_TMP", ""],
-        ["TMPDIR", customTmp],
-      ]),
-      stderr: "pipe",
-      stdout: "ignore",
-      timeout: STANDALONE_TIMEOUT_MS,
-    }
-  );
-  const [code, stderr] = await Promise.all([
-    proc.exited,
-    new Response(proc.stderr).text(),
-  ]);
-  return {
-    childTmp: (await readFile(marker, "utf8")).trim(),
-    code,
-    customTmp,
-    remaining: await readdir(customTmp),
-    stderr,
-  };
-};
-
-describe("flaky-tests portable temp directory", (): void => {
-  it(
-    "creates and cleans its standalone run temp dir inside OS TMPDIR",
-    async (): Promise<void> => {
-      const root = await mkdtemp(join(tmpdir(), "life-flaky-portable-"));
-      try {
-        const result = await runStandaloneFlakyCheck(root);
-        expect(result.code, result.stderr).toBe(0);
-        expect(
-          result.childTmp.startsWith(join(result.customTmp, "life-flaky-"))
-        ).toBe(true);
-        expect(result.remaining).toStrictEqual([]);
-      } finally {
-        await rm(root, { force: true, recursive: true });
-      }
-    },
-    STANDALONE_TIMEOUT_MS
-  );
 });

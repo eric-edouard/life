@@ -679,16 +679,6 @@ const RECYCLED_LEADER_FIXTURES: readonly [string, string, string][] = [
   ],
 ];
 
-const summarizeParsedRows = (
-  table: string
-): { cpuMillis: string; name: string; pid: string; started: string }[] =>
-  parseProcessTable(table).map((row) => ({
-    cpuMillis: String(row.cpuMillis),
-    name: row.name,
-    pid: String(row.pid),
-    started: row.started,
-  }));
-
 const runRecycledLeaderScenario = async (
   initialTable: string,
   recycledTable: string
@@ -729,51 +719,24 @@ describe("portable GNU and BSD ps parsing", () => {
     );
     expect(formatSpecs).toStrictEqual(EXPECTED_PS_SPECS);
     expect(formatSpecs.some((spec) => spec.includes(","))).toBe(false);
-    expect(summarizeParsedRows(BSD_FIXTURE_TABLE)).toStrictEqual([
-      {
-        cpuMillis: "14131830",
-        name: "launchd",
-        pid: "1",
-        started: "Tue Dec 1 23:38:01 2026",
-      },
-      {
-        cpuMillis: "6740",
-        name: "Test Tool",
-        pid: "496",
-        started: "Sat Dec 12 22:52:28 2026",
-      },
-      {
-        cpuMillis: "86400400",
-        name: "bun",
-        pid: "702",
-        started: "Sat Dec 12 10:00:00 2026",
-      },
-      {
-        cpuMillis: "10",
-        name: "(sleep)",
-        pid: "805",
-        started: "Sat Dec 12 10:00:00 2026",
-      },
-    ]);
-    expect(summarizeParsedRows(GNU_FIXTURE_TABLE)).toStrictEqual([
-      {
-        cpuMillis: "0",
-        name: "bun",
-        pid: "1234567",
-        started: "Sat Dec 12 10:00:00 2026",
-      },
-      {
-        cpuMillis: "83000",
-        name: "sleep",
-        pid: "701",
-        started: "Tue Dec 1 09:05:04 2026",
-      },
-      {
-        cpuMillis: "100800000",
-        name: "bun worker",
-        pid: "702",
-        started: "Sat Dec 12 10:00:00 2026",
-      },
+    const rows = [BSD_FIXTURE_TABLE, GNU_FIXTURE_TABLE].flatMap(
+      parseProcessTable
+    );
+    expect(
+      rows.map(({ pid, cpuMillis, name, started }) => [
+        String(pid),
+        String(cpuMillis),
+        name,
+        started,
+      ])
+    ).toStrictEqual([
+      ["1", "14131830", "launchd", "Tue Dec 1 23:38:01 2026"],
+      ["496", "6740", "Test Tool", "Sat Dec 12 22:52:28 2026"],
+      ["702", "86400400", "bun", "Sat Dec 12 10:00:00 2026"],
+      ["805", "10", "(sleep)", "Sat Dec 12 10:00:00 2026"],
+      ["1234567", "0", "bun", "Sat Dec 12 10:00:00 2026"],
+      ["701", "83000", "sleep", "Tue Dec 1 09:05:04 2026"],
+      ["702", "100800000", "bun worker", "Sat Dec 12 10:00:00 2026"],
     ]);
   });
 });

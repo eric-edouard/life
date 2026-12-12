@@ -92,6 +92,7 @@ export const NON_IMPORT_EDGES: Record<string, string[]> = {
     "./scripts/gates/check-scope.test.ts",
     "./scripts/gates/workspace-types.test.ts",
   ],
+  "scripts/gates/flaky-tests.ts": ["./scripts/gates/slow-tests.test.ts"],
   "scripts/gates/heavy-lane.ts": ["./scripts/gates/heavy-lane-script.test.ts"],
   "scripts/gates/note-test-file.ts": ["./scripts/gates/run-step.test.ts"],
   "scripts/gates/run-step.ts": [
