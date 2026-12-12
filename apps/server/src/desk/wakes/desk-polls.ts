@@ -58,12 +58,12 @@ function sentByAssignmentOf(
 ) {
   const sent = new Set<string>();
   const openIds = new Set(assignments.map((a) => a.id));
-  const oldestOpenedAt = assignments.reduce(
-    (min, a) => (a.opened_at < min ? a.opened_at : min),
-    assignments[0]?.opened_at ?? ""
+  const oldestOpenedAt = Math.min(
+    ...assignments.map((a) => Date.parse(a.opened_at))
   );
   const sentCards = all.filter(
-    (d) => Boolean(d.send?.eventId) && (d.send?.at ?? "") >= oldestOpenedAt
+    (d) =>
+      Boolean(d.send?.eventId) && Date.parse(d.send?.at ?? "") >= oldestOpenedAt
   );
   if (sentCards.length === 0) {
     return sent;

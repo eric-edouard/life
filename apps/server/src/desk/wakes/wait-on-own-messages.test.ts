@@ -134,7 +134,8 @@ test("a draft sent by Life never double-wakes the assignment that owns its card 
   const mailCard = await askAndAnswer("Mail the contract to Ana");
   appendJsonl(DECISIONS, Sent, [
     {
-      at: clock().toISOString(),
+      // The assignment's opening instant in another offset: compare instants, not ISO strings.
+      at: "2026-11-18T01:00:00-08:00",
       eventId: "whatsapp:card-send-1",
       id: card.id,
       kind: "sent",
