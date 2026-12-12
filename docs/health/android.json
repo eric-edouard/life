@@ -1,0 +1,231 @@
+{
+  "repo": "life",
+  "areas": [
+    {
+      "key": "android",
+      "kinds": ["native"],
+      "scope": ["apps/android/**"]
+    }
+  ],
+  "criteria": [
+    {
+      "id": "android.modularity.thin-boundary",
+      "area": "android",
+      "angle": "modularity",
+      "question": "Does the Android app stay thin: pair, drain the recorder, send raw pages, with rendering rules on the server?",
+      "labels": {
+        "A": "pair, drain, upload only, shared wire",
+        "B": "no rule duplicated in Kotlin",
+        "C": "a rule re-implemented",
+        "D": "thick app",
+        "E": "own pipeline"
+      },
+      "checks": [
+        {
+          "id": "uploads",
+          "grade": "D",
+          "ask": "Does the app send raw pages to the server?",
+          "mode": "any"
+        },
+        {
+          "id": "thin",
+          "grade": "C",
+          "ask": "Is processing done on the server?",
+          "mode": "any"
+        },
+        {
+          "id": "no-rules",
+          "grade": "B",
+          "ask": "Is the app free of processing or timeline rules?",
+          "mode": "all"
+        },
+        {
+          "id": "wire",
+          "grade": "A",
+          "ask": "Does the app use the same wire as the iPhone?",
+          "mode": "global"
+        }
+      ]
+    },
+    {
+      "id": "android.native.drain-durability",
+      "area": "android",
+      "angle": "native",
+      "question": "Does the app advance the recorder only past pages it has durably stored?",
+      "labels": {
+        "A": "one function, kill-tested",
+        "B": "one authority gates every advance",
+        "C": "retry path computes its own",
+        "D": "per-path",
+        "E": "advance before durable"
+      },
+      "checks": [
+        {
+          "id": "durable-first",
+          "grade": "D",
+          "ask": "Is a page stored before the recorder is advanced on the main path?",
+          "mode": "any"
+        },
+        {
+          "id": "authority",
+          "grade": "C",
+          "ask": "Is there one function that decides the advance point?",
+          "mode": "global"
+        },
+        {
+          "id": "all",
+          "grade": "B",
+          "ask": "Does every drain path (retry, reconnect) use it?",
+          "mode": "all"
+        },
+        {
+          "id": "fsync",
+          "grade": "A",
+          "ask": "Does it decide from what was synced to disk?",
+          "mode": "any"
+        },
+        {
+          "id": "kill-test",
+          "grade": "A",
+          "ask": "Do tests kill the process between write and advance?",
+          "mode": "any"
+        }
+      ]
+    },
+    {
+      "id": "android.native.background-drain",
+      "area": "android",
+      "angle": "native",
+      "question": "Does draining survive process death and Doze, within a bounded battery cost?",
+      "labels": {
+        "A": "resumes, stated battery budget, backs off",
+        "B": "resumes, respects limits",
+        "C": "needs app reopened in states",
+        "D": "foreground only",
+        "E": "none"
+      },
+      "checks": [
+        {
+          "id": "background",
+          "grade": "D",
+          "ask": "Does draining run in the background?",
+          "mode": "any"
+        },
+        {
+          "id": "common",
+          "grade": "C",
+          "ask": "Does draining resume after the app is backgrounded?",
+          "mode": "any"
+        },
+        {
+          "id": "death",
+          "grade": "B",
+          "ask": "Does draining resume after process death from persisted state?",
+          "mode": "any"
+        },
+        {
+          "id": "limits",
+          "grade": "B",
+          "ask": "Does it run under the platform's background rules?",
+          "mode": "all"
+        },
+        {
+          "id": "budget",
+          "grade": "A",
+          "ask": "Is a battery budget stated in code?",
+          "mode": "any"
+        },
+        {
+          "id": "backoff",
+          "grade": "A",
+          "ask": "Does it back off when the recorder is away?",
+          "mode": "all"
+        }
+      ]
+    },
+    {
+      "id": "android.gating.parity-tests",
+      "area": "android",
+      "angle": "gating",
+      "question": "Do deterministic tests pin the Android drain and wire to the fixtures the server and Kit use?",
+      "labels": {
+        "A": "shared fixtures, server port pinned, release step",
+        "B": "shared-fixture tests, port pinned",
+        "C": "own fixtures",
+        "D": "no fixtures",
+        "E": "none"
+      },
+      "checks": [
+        {
+          "id": "tests",
+          "grade": "D",
+          "ask": "Do Android unit tests exist?",
+          "mode": "any"
+        },
+        {
+          "id": "drain",
+          "grade": "C",
+          "ask": "Do they cover drain and wire?",
+          "mode": "global"
+        },
+        {
+          "id": "shared",
+          "grade": "B",
+          "ask": "Do they use the fixtures the server and Kit use?",
+          "mode": "global"
+        },
+        {
+          "id": "port",
+          "grade": "B",
+          "ask": "Is the server's port of the rules pinned in the check?",
+          "mode": "any"
+        },
+        {
+          "id": "release",
+          "grade": "A",
+          "ask": "Does a documented step run the Android tests before a release?",
+          "mode": "any"
+        }
+      ]
+    },
+    {
+      "id": "android.simplicity.thin-code",
+      "area": "android",
+      "angle": "simplicity",
+      "question": "Is the Android code free of layers a thin app does not need?",
+      "labels": {
+        "A": "nothing beyond pair, drain, send",
+        "B": "matches three jobs",
+        "C": "single-implementation layers",
+        "D": "framework",
+        "E": "bloat"
+      },
+      "checks": [
+        {
+          "id": "no-framework",
+          "grade": "C",
+          "ask": "Is the app free of an injection framework?",
+          "mode": "all"
+        },
+        {
+          "id": "layers",
+          "grade": "B",
+          "ask": "Does every interface have two or more implementations or a reason?",
+          "mode": "global"
+        },
+        {
+          "id": "jobs",
+          "grade": "B",
+          "ask": "Does every module serve pairing, draining or sending?",
+          "mode": "all"
+        },
+        {
+          "id": "no-seams",
+          "grade": "A",
+          "ask": "Is the app free of unused seams?",
+          "mode": "global"
+        }
+      ]
+    }
+  ]
+}

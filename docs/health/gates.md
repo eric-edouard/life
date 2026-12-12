@@ -4,6 +4,13 @@ Run commands from the repository root. Gates exit zero on pass and nonzero on fa
 `<repo-relative path>:<line>: <message>` diagnostics. Probes emit `<path>:<line>:<text>` and exit zero
 with or without hits; only tool errors fail. Criterion ids below are the harvest's original ids; a remap keeps them in `from`.
 
+In `map.json`, use `any` for one witness, `all` for a rule every relevant file must satisfy and
+`global` for evidence that must be considered together. A `probe` points to supporting evidence.
+Only use `measured` when the command directly measures the claim.
+
+Android is parked. To reactivate it, merge the areas and criteria from `android.json` into
+`map.json` and remove the `apps/android/**` exclusion.
+
 ## Swift gates and probes
 
 SwiftLint 0.65.1, ast-grep 0.51.3 (`sg` is its deprecated alias), and Periphery 3.8.0 must be installed.
