@@ -1,4 +1,4 @@
-# Life naming rework [DRAFTING]
+# Life naming rework [REVIEWING]
 
 Created: 2026-12-12
 Updated: 2026-12-12
@@ -15,7 +15,7 @@ A first-time reader should be able to tell who is asking, what will change, who 
 
 ## Current state
 
-Proposal for one review. Only this plan has been prepared. The code, data, prompts, permissions and UI are unchanged. Review the recommendations below as a set. The tables are the implementation reference. After acceptance, refresh the inventory against main, agree build grouping and models, then obtain independent plan review before production work. The coordinating thread owns each dependency through verification and records the next action here.
+Owner approved end-to-end delivery. Main still matches the inventory. Next, obtain independent plan review before production work. The coordinating thread owns each dependency through verification and records the next action here.
 
 Baseline [5c23216c3](https://github.com/eric-edouard/life/tree/5c23216c3f744597557e23f3d6200cd4ee86bb54). The inventory covered 4,200 paths, 4,099 text files, 57 current prompt documents, 636 glossary rows and 72 static tool definitions. The tool and glossary lists overlap. Automated string and declaration matches locate possible callers. They do not establish meaning or runtime behavior. An old spelling in historical evidence is often correct.
 
@@ -41,7 +41,7 @@ Baseline [5c23216c3](https://github.com/eric-edouard/life/tree/5c23216c3f7445975
 
 ### Recommended defaults for the remaining choices
 
-These are agent recommendations dated 2026-12-12. Adopt them together unless amended. They preserve the current authority and behavior of each operation.
+Owner approved these recommendations together on 2026-12-12. They preserve the current authority and behavior of each operation.
 
 - **D05 · Owner-composed messages.** Call text you compose an outgoing message. A draft an agent proposes is a message approval request. Both enter the same protected send path on your exact tap. Keep the historical typed record readable. A separate new send API is out of scope.
 - **D06 · Request operations.** Give agents explicit verbs in help and internal functions. Keep the existing operation set on the same authorized handler. Describe preview, keep, withdraw, merge and submit separately. The original plan suggested a standalone `withdraw_request_for_owner`. Use `withdrawRequestForOwner` internally. Exposing a new write tool requires a separate decision. Prefer a tagged operation in future schemas only where clients can negotiate it.
@@ -551,21 +551,29 @@ The first column links to each entry’s original definition. The target describ
 - network name, storage incident, capture condition, background budget.
 
 
+- **D12 · 2026-12-12 · Owner.** Ship all sections in the fewest cohesive PRs, isolating mechanical changes. Use routed Gemini Neon plan review and Claude Overflow Opus 5.5 PR reviews. Naming-only prompt version changes and required rechecks approved. No stored migrations.
+- **D13 · 2026-12-12 · Agent.** Keep old tool spellings callable on their original surfaces. Advertise only the canonical names on current discovery. Bind aliases to the same authorization, schema, versioning, replay and execution functions, including the registered agent server. Use read-only capability discovery before selecting a name for older servers. Never retry a write under an alternative name. Test old and new discovery, unknown tools, roles, phone proof, resumed sessions, cached lists and interrupted sends. Version the exact prompt matches with their callers, catalog, hashes and evidence. Ordinary decisions and payment cards stay untouched.
+
 ## Open questions
 
-Review the proposed defaults as one package. No individual naming votes are required. This proposal excludes changes to the closed list, existing instruction behavior, send permissions, stored data and live client eligibility. Any requested behavior change needs its own acceptance case. A stored migration requires a separately approved list, and a prompt version change requires explicit approval. No such approval is inferred here.
+No outstanding vocabulary decisions. This proposal excludes changes to the closed list, existing instruction behavior, send permissions, stored data and live client eligibility. Any requested behavior change needs its own acceptance case. A stored migration requires a separately approved list, and prompt changes beyond the naming-only approval remain separate.
 
 ## Milestones
 
-Order of dependencies, with final PR boundaries to be set before implementation. Keep each change usable independently. Append verified PR links and remaining exceptions after each landing.
+One owner for the shared plan. Each batch owns its tests and all affected active documentation. Split at module boundaries if a measured diff exceeds the size limit. Mechanical PRs include their reproducible script. After each merge record the URL, verified revision and next action here.
 
-- [x] **Inventory and proposal · D01–D11.** Reconcile the old naming decisions, agent interface, audit findings and current source. Include Android and the current read layer.
-- [ ] **Vocabulary and checks · D01–D04.** After acceptance, update AGENTS.md, glossary and active rules together. Teach examples and exceptions. Add a shrinking, scoped check for retired domain terminology in active instructions, symbols and tool registrations. Allow archived evidence, compatibility readers, ordinary verbs and unrelated domains. A new agent must distinguish an owner ask, approval request, confirmation and execution result.
-- [ ] **Request model and sending · D01, D05, D06, D11.** Start with old-client fixtures. Update request variants, event readers, approval and send outcomes, draft conflicts and all owner clients. Preserve the one writer, preview behavior, tap binding, phone-only composition, exact destination, deduplication and uncertain-send protection. Verify without sending a real message.
-- [ ] **Agent service and tools · D02–D06, D11.** Update strict-path protection first. Rename service and read layers, lifecycle, assignments, credential terminology, tools and role descriptions. Coordinate with CLI, app host jobs, package scripts and runtime recovery. Exercise legacy and current calls under every permitted and denied role. Maintain one dispatcher.
-- [ ] **Matters and memory · D03, D07, D10.** Update readers and progress terms. Use synthetic examples of dormant, active, waiting, closing, done and dropped matters. Confirm list membership and responsibility are unchanged. Keep model analysis separate from transport responses.
-- [ ] **Messaging, instructions, spending and Voice · D03, D08–D10.** Verify local vs remote effects, cost completeness, connection states, accessibility, notifications and user-facing copy. Check phone, Mac, Android and relevant voice surfaces with synthetic data. Run changed UI live before calling it complete.
-- [ ] **Retirement and proof · D04, D11.** Reconcile every tool and glossary entry against merged main, document any remaining compatibility spellings and their owners. Exercise old builds or captured contract fixtures. Remove transitional readers only when evidence establishes they are unused and retirement is authorized. Record any remaining work and who resumes it.
+- [x] Inventory and approval (D01–D12). Main 5c23216c3, original source 20ba8da5d. Blocked by: none.
+- [ ] Foundation (D01–D04). Rules, glossary and scripts/gates terminology checks with positive and negative cases. Protect both generations of strict paths in .work-on-code.json and gates. Non-production direct landing. Blocked by: independent plan review.
+- [ ] PR 1 (D03, D06, D11, D13). Connector host/http and desk/door registrations, capability mapping and shared write authorization. Add synthetic old and new tool discovery, caller parity and single execution tests for every table A entry. Blocked by: foundation.
+- [ ] PR 2 (D03, D06, D11, D13). Adopt canonical discovery and tool usage in Kit/LifeTransport, Android connector, extensions, agent tool help, plugin and affected versioned prompts. Own prompt catalog, receipts, schema fixtures and stale-client, reconnect and prompt-version tests. Blocked by: PR 1.
+- [ ] PR 3 (D01, D05–D06). Request model, host/cards, memory/decisions, wire mappings, draft handling and replay protection. Prove typed messages, conflicts, approvals, partial delivery and uncertain outcomes with synthetic sends. Blocked by: PR 2.
+- [ ] PR 4 (D01, D05). Mechanical request symbol and module moves across server and clients, imports, package references and matching tests. Preserve serialized spellings and validate decoding, permission gates and notification identifiers. Blocked by: PR 3.
+- [ ] PR 5 (D02, D11). Mechanical agent service and read-layer moves, tools, host entry points, packaging, CLI, gate paths and associated import tests. Preserve installed job labels, settings and credential paths. Blocked by: PR 4.
+- [ ] PR 6 (D02, D07). Assignment, service lifecycle and recovery terminology, agent service diagnostics and test ownership. Exercise restart, assignment transfer, runtime switch and agent isolation. Blocked by: PR 5.
+- [ ] PR 7 (D07, D10). Memory readers, matters, history and transport response names. Test filters, controls, all completion states and cached reads across clients. Blocked by: PR 6.
+- [ ] PR 8 (D03, D11). Model connectivity, messaging availability, cost types and reports. Preserve old response shapes, verify connecting, fallback, partial costs and independent billing totals. Blocked by: PR 7.
+- [ ] PR 9 (D08–D10). App copy, settings, Voice, message controls, instruction labels and client accessibility. Verify labels and consequences with synthetic data, live surfaces and existing device tests. Blocked by: PR 8.
+- [ ] PR 10 (D04, D11). Shrink exceptions and remove stale references in active sources and checks. Re-run contract and fresh-reader checks, record outstanding legacy readers and completion proof. Fold into PR 9 if no independent code changes. Blocked by: PR 9.
 
 ### Rules for every milestone
 
@@ -590,5 +598,5 @@ Shape: Current glossary owns meanings. Each tool keeps one handler and one permi
 State: None proposed. Any later stored change has its own migration and approval.
 Deletes: Retire overlapping domain aliases, obsolete phase definitions, duplicated agent vocabulary and ambiguous operation names. Keep legacy readers until their removal is proved safe.
 Behavior: Preserve send authorization, action results, state membership, thresholds and access. Distinguish connecting from ready in reporting. Do not change scheduling or silently close additional matters.
-Net lines: Expected +0 / −0 production lines for this proposal. Estimate each implementation batch from the refreshed diff before building, including tests and temporary compatibility code.
+Net lines: Estimate +950 / −750 handwritten lines across the rollout including tests. Mechanical moves should be neutral. Recheck each batch before building.
 Regression case: none: planning checkpoint only. Each production batch must identify its own regression cases before implementation.
