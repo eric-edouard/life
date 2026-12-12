@@ -68,7 +68,10 @@ const PartSchema: z.ZodType<Part> = z.lazy(() =>
     parts: z.array(PartSchema).optional(),
   })
 );
-const HeaderSchema = z.object({ name: z.string(), value: z.string() });
+const HeaderSchema = z.object({
+  name: z.string(),
+  value: z.string().optional(),
+});
 const MessageSchema = z.object({
   id: z.string(),
   internalDate: z.union([z.string(), z.number()]).optional(),
@@ -107,7 +110,7 @@ const signedInGmailAccounts = async () =>
 /** A message's headers by lower-cased name: the payload's, which carry List-Id and List-Unsubscribe. */
 const headersOf = (m: Message) =>
   new Map(
-    (m.payload?.headers ?? []).map((h) => [h.name.toLowerCase(), h.value])
+    (m.payload?.headers ?? []).map((h) => [h.name.toLowerCase(), h.value ?? ""])
   );
 
 /** The address between a display name's angle brackets (`Ana <ana@example.com>`). */

@@ -103,7 +103,7 @@ export function macLinkEndpoint(): Promise<IrohEndpoint> {
 async function startMacLink() {
   bound = bindMacLink();
   const endpoint = await bound;
-  for (;;) {
+  while (true) {
     // biome-ignore lint/performance/noAwaitInLoops: one accept at a time; each connection runs on its own
     const incoming = await endpoint.acceptNext();
     if (!incoming) {
@@ -160,7 +160,7 @@ export async function handleConnection(
       return;
     }
     const isWeb = alpn.equals(Buffer.from(WEB_ALPN));
-    for (;;) {
+    while (true) {
       // biome-ignore lint/performance/noAwaitInLoops: streams arrive one by one; each is carried on its own
       const stream = await connection.acceptBi();
       (isWeb ? pipeTo(stream, WEB_PORT) : answerAcme(stream)).catch(
@@ -180,7 +180,7 @@ export async function handleConnection(
     connection.close(401n, [...Buffer.from("not paired")]);
     return;
   }
-  for (;;) {
+  while (true) {
     // biome-ignore lint/performance/noAwaitInLoops: streams arrive one by one; each is piped on its own
     pipeTo(await connection.acceptBi());
   }
@@ -233,40 +233,59 @@ async function waitForPhoneGone(connection: MacLinkConnection) {
   clearTimeout(timer);
 }
 
+/** The subset of an iroh stream `pipe` uses, so callers and tests need no native binding. */
+export interface PipeStream {
+  recv: Pick<RecvStream, "read" | "stop">;
+  send: Pick<SendStream, "finish" | "reset" | "writeAll">;
+}
+
 /**
- * One stream piped to `port` on loopback: the phone's bytes in, the port's answer back, each side read only as fast as
+ * One stream piped to `port` on loopback: the peer's bytes in, the port's answer back, each side read only as fast as
  * the other takes it. The answer's end finishes the stream; a failure on either side resets both.
  */
 export async function pipe(
-  { recv, send }: { recv: RecvStream; send: SendStream },
-  port = PUBLIC_PORT
+  { recv, send }: PipeStream,
+  port = PUBLIC_PORT,
+  isHalfClosed = port === WEB_PORT
 ) {
   const socket = connect({ host: "127.0.0.1", port });
   try {
     await once(socket, "connect");
-    toPort(recv, socket).catch((e: Error) => socket.destroy(e));
+    toPort(recv, socket, isHalfClosed).catch((e: Error) => socket.destroy(e));
     for await (const chunk of socket) {
       await send.writeAll([...(chunk as Buffer)]);
     }
     await send.finish();
-    // Answered: whatever the phone still sends is not read.
+    // Answered: whatever the peer still sends is not read.
     await recv.stop(0n).catch(() => undefined);
   } catch {
+    await Promise.all([
+      send.reset(0n).catch(() => undefined),
+      recv.stop(0n).catch(() => undefined),
+    ]);
+  } finally {
     socket.destroy();
-    await send.reset(0n).catch(() => undefined);
-    await recv.stop(0n).catch(() => undefined);
   }
 }
 
 /**
- * The phone's bytes to the port, each read once the port took the last. The socket is never half-closed after them:
- * Bun's server could take that for a caller gone; it closes it after its answer (the phone asks `Connection: close`).
+ * The peer's bytes to the port, each read once the port took the last. Plain HTTP on `PUBLIC_PORT` is never
+ * half-closed after them (Bun's server could take that for a caller gone; it closes after its answer because the phone
+ * asks `Connection: close`). Raw TLS on `WEB_PORT` (`isHalfClosed`) half-closes on EOF so keep-alive sockets tear down
+ * cleanly when the visitor hangs up instead of leaking loopback sockets and relay streams.
  */
-async function toPort(recv: RecvStream, socket: Socket) {
-  for (;;) {
+async function toPort(
+  recv: PipeStream["recv"],
+  socket: Socket,
+  isHalfClosed: boolean
+) {
+  while (true) {
     // biome-ignore lint/performance/noAwaitInLoops: one chunk at a time is the backpressure
     const chunk = await recv.read(CHUNK);
     if (chunk.length === 0) {
+      if (isHalfClosed) {
+        socket.end();
+      }
       return;
     }
     await new Promise<void>((resolve, reject) =>

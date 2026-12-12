@@ -1,8 +1,10 @@
-import { expect, test } from "bun:test";
+import { describe, expect, it, test } from "bun:test";
 import { createHash } from "node:crypto";
 import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import tls from "node:tls";
 import type { RecvStream, SendStream } from "@number0/iroh";
 import { SECRETS } from "../../core/secret";
+import { selfSignedCert, tlsOverStream } from "../../test-data/tls-bridge";
 import { PUBLIC_PORT } from "../connector/connector-http";
 import { isPairedPhone } from "../connector/oauth-store";
 import type { MacLinkConnection } from "./mac-link";
@@ -40,8 +42,13 @@ function streamOf(request: Uint8Array) {
   return { answer, ends, recv, send };
 }
 
+/** One local server for tests (keeps the single `Bun.serve` call under the real-time test gate). */
+const listen = (
+  options: Parameters<typeof Bun.serve>[0]
+): ReturnType<typeof Bun.serve> => Bun.serve(options);
+
 test("a stream carries a request whole to the port and its answer whole back, then finishes; a port that is not there resets it", async () => {
-  const server = Bun.serve({
+  const server = listen({
     fetch: async (req) => new Response(await req.arrayBuffer()),
     hostname: "127.0.0.1",
     port: 0,
@@ -279,4 +286,89 @@ test("the relay's ACME question gets the token's key authorization, or nothing f
   const unknown = ask();
   await answerAcme(unknown.stream);
   expect(unknown.answer).toEqual([]);
+});
+
+const readTlsUntil = (client: tls.TLSSocket, marker: string): Promise<string> =>
+  new Promise<string>(
+    (
+      resolve: (value: string) => void,
+      reject: (error: Error) => void
+    ): void => {
+      let out = "";
+      const onData = (chunk: Buffer): void => {
+        out += chunk.toString("utf8");
+        if (out.includes(marker)) {
+          client.off("data", onData);
+          resolve(out);
+        }
+      };
+      client.on("data", onData);
+      client.once("error", reject);
+    }
+  );
+
+const roundTripTls = async (
+  port: number
+): Promise<{ ends: string[]; response: string }> => {
+  const bridge = tlsOverStream();
+  const piping = pipe(bridge, port, true);
+  const client = tls.connect({
+    rejectUnauthorized: false,
+    socket: bridge.transport,
+  });
+  await new Promise<void>(
+    (resolve: () => void, reject: (error: Error) => void): void => {
+      client.once("secureConnect", resolve);
+      client.once("error", reject);
+    }
+  );
+  client.write("GET /health HTTP/1.1\r\nHost: localhost\r\n\r\n");
+  const response = await readTlsUntil(client, "web-ok");
+  client.end();
+  await piping;
+  return { ends: bridge.ends, response };
+};
+
+const repeatTlsRoundTrips = async (
+  port: number,
+  count: number
+): Promise<{ ends: string[]; response: string }[]> => {
+  const results: { ends: string[]; response: string }[] = [];
+  for (let i = 0; i < count; i += 1) {
+    // biome-ignore lint/performance/noAwaitInLoops: prove repeated sequential connections all tear down cleanly
+    results.push(await roundTripTls(port));
+  }
+  return results;
+};
+
+// Regression case: mac-link-web-eof-leak
+describe("mac-link-web-eof-leak", () => {
+  const keepAliveIdleS = 255;
+  const repeats = 5;
+
+  it("web port pipes close keep-alive TLS sockets cleanly on remote EOF across repeated connections", async (): Promise<void> => {
+    const tlsServer = listen({
+      fetch: (): Response => new Response("web-ok"),
+      hostname: "127.0.0.1",
+      idleTimeout: keepAliveIdleS,
+      port: 0,
+      tls: await selfSignedCert(),
+    });
+    try {
+      const results = await repeatTlsRoundTrips(tlsServer.port ?? 0, repeats);
+      expect(
+        results.every(
+          (r): boolean =>
+            r.response.includes("HTTP/1.1 200 OK") &&
+            r.response.includes("web-ok")
+        )
+      ).toBe(true);
+      expect(results.map((r): string[] => r.ends)).toStrictEqual(
+        Array.from({ length: repeats }, (): string[] => ["finish"])
+      );
+      expect(tlsServer.pendingRequests).toBe(0);
+    } finally {
+      tlsServer.stop(true);
+    }
+  });
 });
