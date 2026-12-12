@@ -14,7 +14,7 @@ import { readMatterLog } from "../matters/matter-events";
 import { readMatterById } from "../matters/matter-index-reads";
 import { appendMatterEvent } from "../matters/matter-writer";
 import { CORRECTIONS, MATTER_LOG } from "../store/memory-paths";
-import { answerDecision, liftLaterOf } from "./answer-decision";
+import { answerRequestForOwner, liftLaterOf } from "./answer-decision";
 import { laterUntilOf } from "./card-later";
 import type { InboxRequestForOwner } from "./decisions";
 import { laterOf, laterTimeOf } from "./later-time";
@@ -53,7 +53,7 @@ const moveOf = (id: string, due?: string) =>
 test("Not now with no time of its own defers the matter (no lapse brings it back) and holds the card to its private recheck; with a deadline it snoozes", async () => {
   seedMatterEvents([matter("matter_000000000091")]);
   seedMatterEvents([matter("matter_000000000092")]);
-  await answerDecision(
+  await answerRequestForOwner(
     moveOf("matter_000000000091"),
     { options: ["not-now"] },
     "session"
@@ -67,7 +67,7 @@ test("Not now with no time of its own defers the matter (no lapse brings it back
     laterUntilOf("move:matter_000000000091/obs_000000000091")
   ).toBeDefined();
   const deadline = new Date(clock().getTime() + 2 * DAY).toISOString();
-  await answerDecision(
+  await answerRequestForOwner(
     moveOf("matter_000000000092", deadline),
     { options: ["not-now"] },
     "session"
@@ -82,16 +82,24 @@ test("Not now with no time of its own defers the matter (no lapse brings it back
   const his = new Date(clock().getTime() + 3_600_000).toISOString();
   seedMatterEvents([matter("matter_000000000093")]);
   const mine = moveOf("matter_000000000093");
-  await answerDecision(mine, { options: ["not-now"], until: his }, "session");
+  await answerRequestForOwner(
+    mine,
+    { options: ["not-now"], until: his },
+    "session"
+  );
   expect(readMatterById("matter_000000000093")?.snoozedUntil).toBe(his);
   expect(laterUntilOf(mine.ref)).toBe(his);
   expect(said()).toEqual([]);
   const past = new Date(clock().getTime() - 1).toISOString();
   await expect(
-    answerDecision(mine, { options: ["not-now"], until: past }, "session")
+    answerRequestForOwner(
+      mine,
+      { options: ["not-now"], until: past },
+      "session"
+    )
   ).rejects.toThrow("not in the future");
   await expect(
-    answerDecision(mine, { options: ["done"], until: his }, "session")
+    answerRequestForOwner(mine, { options: ["done"], until: his }, "session")
   ).rejects.toThrow("`until` goes with"); // His Undo lifts it at once: back to him now, the matter too.
   await liftLaterOf(mine.ref);
   expect(laterUntilOf(mine.ref)).toBeUndefined();
@@ -105,7 +113,11 @@ test("Not now with no time of its own defers the matter (no lapse brings it back
     kind: "agent question",
     ref: "dec_000000000094",
   } as unknown as InboxRequestForOwner;
-  await answerDecision(decision, { options: ["later"], until: his }, "session");
+  await answerRequestForOwner(
+    decision,
+    { options: ["later"], until: his },
+    "session"
+  );
   expect(readMatterById("matter_000000000094")?.snoozedUntil).toBe(his);
   expect(said().at(-1)).toMatchObject({ matter: "matter_000000000094" });
   await liftLaterOf(decision.ref);
@@ -124,7 +136,11 @@ test("later-undo-folded-matter: Undo of a Later on a matter folded since lifts t
     kind: "agent question",
     ref: "dec_000000000095",
   } as unknown as InboxRequestForOwner;
-  await answerDecision(decision, { options: ["later"], until: his }, "session");
+  await answerRequestForOwner(
+    decision,
+    { options: ["later"], until: his },
+    "session"
+  );
   appendMatterEvent({
     at: clock().toISOString(),
     by: "code",
@@ -140,7 +156,7 @@ test("later-undo-folded-matter: Undo of a Later on a matter folded since lifts t
 test("later-undo-restores-recheck: after Undo of a Not now, the matter is neither deferred nor snoozed, and does not interrupt", async () => {
   seedMatterEvents([matter("matter_000000000097")]);
   const move = moveOf("matter_000000000097");
-  await answerDecision(move, { options: ["not-now"] }, "session");
+  await answerRequestForOwner(move, { options: ["not-now"] }, "session");
   expect(readMatterById("matter_000000000097")?.deferredAt).toBeDefined();
   await liftLaterOf(move.ref);
   const lifted = readMatterById("matter_000000000097");
@@ -161,7 +177,7 @@ test("undated Not now expires once nextLook or recheck passes, and preserves his
     matter("matter_000000000099"),
   ]);
   const moveDefer = moveOf("matter_000000000098");
-  await answerDecision(
+  await answerRequestForOwner(
     moveDefer,
     { note: "After the trip", options: ["not-now"] },
     "session"
@@ -175,7 +191,7 @@ test("undated Not now expires once nextLook or recheck passes, and preserves his
 
   const deadline = new Date(clock().getTime() + 2 * DAY).toISOString();
   const moveSnooze = moveOf("matter_000000000099", deadline);
-  await answerDecision(
+  await answerRequestForOwner(
     moveSnooze,
     { note: "Wait for invoice", options: ["not-now"] },
     "session"

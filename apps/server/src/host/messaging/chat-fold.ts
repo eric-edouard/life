@@ -135,7 +135,8 @@ export interface ChatReadDeps {
 }
 
 export const chatReadDepsNow: ChatReadDeps = {
-  cards: () => agentQuestionsNow(clock(), { withTyped: true }),
+  cards: () =>
+    agentQuestionsNow(clock(), { includeOwnerComposedMessages: true }),
   chatPictures: readChatPictureIndex,
   decisionsStamp: () => JSON.stringify(readFileStamp(DECISIONS) ?? null),
   deletions: () => deletionsNow(),

@@ -20,7 +20,7 @@ import {
   agentDecisionOf,
   decisionInstructionsOf,
 } from "../decisions/decision-problems";
-import { decisionsOf } from "../decisions/decisions";
+import { requestsForOwnerOf } from "../decisions/decisions";
 import { recordInstruction } from "../ledger/apply-instruction";
 import { INSTRUCTIONS } from "../ledger/instructions";
 import { MATTER_LOG } from "../store/memory-paths";
@@ -188,7 +188,7 @@ test("ending-check-unchanged-on-matter-now: old closing without ask, missing sou
   });
   const m = s.current();
   const ending = (matter: MatterNow, deleted = new Set<string>()) =>
-    decisionsOf(
+    requestsForOwnerOf(
       inputs([], { deleted, heldMatter: [matter], matters: [] })
     ).find((d) => d.group === "ending");
   expect(ending(m)).toMatchObject({ ref: A, title: "Repair" });

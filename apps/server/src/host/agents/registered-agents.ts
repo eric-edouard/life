@@ -49,7 +49,7 @@ import { readLiveUnits } from "../../memory/units/read-units";
 import { sourceOf } from "../../memory/units/sources";
 import type { EventFilter } from "../../records/registered-agent";
 import { hasMessageKeys } from "../../records/registered-agent";
-import { openDecisionsNow } from "../cards/inbox";
+import { readOpenRequests } from "../cards/inbox";
 import { matterRowsNowOf } from "../matters/matter-rows";
 import type { Health } from "./agent-health";
 import { deskHealthOf, STANDING_ROLES } from "./agent-health";
@@ -576,7 +576,7 @@ async function readHealth(
       nextStep: nextStepNow(v, facts.decisions),
       status: v.status,
     })),
-    await openDecisionsNow()
+    await readOpenRequests()
   ).filter((row) => row.needsYou).length;
   return {
     needsYou,

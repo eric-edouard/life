@@ -25,9 +25,13 @@ import { OBSERVATIONS, UNITS } from "../store/memory-paths";
 import { CARD_VERSION } from "./card-version";
 import type { RequestInputs } from "./decision-context";
 import { shownStepsOf } from "./decision-sentences";
-import { decisionsNow, decisionsOf, decisionsOnMatterOf } from "./decisions";
+import {
+  readRequestsForOwner,
+  requestsForOwnerOf,
+  requestsOnMatterOf,
+} from "./decisions";
 import { decisionsText } from "./decisions-text";
-import type { Decision } from "./life-decisions";
+import type { RequestForOwner } from "./life-decisions";
 
 /** One registered agent on matter `matterId`, active unless `over` says otherwise (`heldByAgents`' facts). */
 const heldOn = (matterId: string, over: Partial<AgentHold> = {}) => [
@@ -42,10 +46,10 @@ const REF = `person:${ID}`;
 
 test("a guess is asked only while an open matter rides on it; three lines on one guess give one check riding three", () => {
   const none = inputs([line()], { inferred: [ID], matters: [] });
-  expect(decisionsOf(none)).toEqual([]);
+  expect(requestsForOwnerOf(none)).toEqual([]);
   // Kept lines alone no longer ask: Life goes by its guess, unasked (his choice of 5 Dec 2026).
   expect(
-    decisionsOf(
+    requestsForOwnerOf(
       inputs([about(REF), about(REF)], { inferred: [ID], matters: [] })
     )
   ).toEqual([]);
@@ -53,10 +57,10 @@ test("a guess is asked only while an open matter rides on it; three lines on one
   const small = line();
   const dre = [nameRow("Dre", small.id)];
   expect(
-    decisionsOf(inputs([small], { kept: new Set(), unresolved: dre }))
+    requestsForOwnerOf(inputs([small], { kept: new Set(), unresolved: dre }))
   ).toEqual([]);
   const lines = [about(REF), about(REF), about(REF), about("person:zoe")];
-  const [check, ...more] = decisionsOf(
+  const [check, ...more] = requestsForOwnerOf(
     inputs(lines, {
       inferred: [ID],
       where: new Map([
@@ -92,7 +96,7 @@ test("a guess is asked only while an open matter rides on it; three lines on one
     title: "Know who someone is",
   });
   // Heard on the pendant: its quote is Life's summary, never shown as their words.
-  const [heard] = decisionsOf(
+  const [heard] = requestsForOwnerOf(
     inputs(lines, {
       inferred: [ID],
       where: new Map([
@@ -116,7 +120,7 @@ test("a guess is asked only while an open matter rides on it; three lines on one
     `person:${DANA_ID}`,
   ]);
   expect(check?.likelyPeople).toEqual([]);
-  const printed = decisionsText([check as Decision]);
+  const printed = decisionsText([check as RequestForOwner]);
   expect(printed).toContain(
     `1. [guessed person] ${REF}: Is +33600000001 the plumber?`
   );
@@ -151,14 +155,14 @@ test("his word, this-is, same-person or I don't care to the guess, removes the c
     schemaVersion: 1,
   };
   const checks = (corrections: Correction[]) =>
-    decisionsOf(inputs(lines, { corrections, inferred: [ID] }));
+    requestsForOwnerOf(inputs(lines, { corrections, inferred: [ID] }));
   expect(checks([])).toHaveLength(1);
   expect(checks([thisIs, refused])).toHaveLength(1);
   expect(checks([confirmed])).toEqual([]);
   expect(checks([merged])).toEqual([]);
   // His "I don't care" on this guess (`decision-dismissed`, by its ref): never asked again.
   expect(
-    decisionsOf(
+    requestsForOwnerOf(
       inputs(lines, { dismissedChecks: new Set([REF]), inferred: [ID] })
     )
   ).toEqual([]);
@@ -171,7 +175,7 @@ test("the order of Life's own guesses, with no ranks by kind: the longest waitin
   const d = about("person:inf_d");
   const e = about("person:inf_e", { date: "2026-10-09" });
   const lines = [a, b, ...c, d, e];
-  const order = decisionsOf(
+  const order = requestsForOwnerOf(
     inputs(lines, {
       inferred: ["inf_a", "inf_b", "inf_c", "inf_d", "inf_e"],
       matters: [
@@ -210,7 +214,7 @@ test("the list holds every guessed person, ambiguous card and unplaced name that
   const names = Array.from({ length: 30 }, (_, i) => `Name${i}`);
   const nameLines = names.map((x) => line({ text: x }));
   const lines = [about(REF), about("person:con_card"), ...nameLines];
-  const checks = decisionsOf(
+  const checks = requestsForOwnerOf(
     inputs(lines, {
       cards: [{ card: "person:con_card", people: ["person:a", "person:b"] }],
       inferred: [ID],
@@ -231,7 +235,7 @@ test("the list holds every guessed person, ambiguous card and unplaced name that
 });
 
 test("a person two guesses fold into is asked once, through the one they fold into", () => {
-  const checks = decisionsOf(
+  const checks = requestsForOwnerOf(
     inputs([about("person:inf_a")], {
       folds: { "person:inf_b": "person:inf_a" },
       inferred: ["inf_a", "inf_b"],
@@ -268,7 +272,7 @@ test("open decisions come first, soonest deadline first, each naming the agent t
     inferred: [ID],
     matters: [matter(true)],
   });
-  const list = decisionsOf(base);
+  const list = requestsForOwnerOf(base);
   expect(list.map((c) => c.ref)).toEqual([
     "dec_00000000000b",
     "dec_00000000000a",
@@ -288,20 +292,19 @@ test("open decisions come first, soonest deadline first, each naming the agent t
     subject: o.id,
   });
   expect(
-    decisionsOf({ ...base, matters: [matter(false)] }).map((c) => c.ref)
+    requestsForOwnerOf({ ...base, matters: [matter(false)] }).map((c) => c.ref)
   ).toEqual(["dec_00000000000b"]);
   // Probably done (a link, or Life reads it over) still waits on his word: its decision stays, on its matter.
   expect(
-    decisionsOf({
+    requestsForOwnerOf({
       ...base,
       matters: [{ ...matter(false), lifecycle: "closing" as never }],
     }).find((c) => c.ref === "dec_00000000000a")?.matter
   ).toMatchObject({ id: "matter_bbbbbbbbbbbb" });
   // A step no matter holds any more (a re-group) keeps its decision; the guess, with no open matter, is not asked.
-  expect(decisionsOf({ ...base, matters: [] }).map((c) => c.ref)).toEqual([
-    "dec_00000000000b",
-    "dec_00000000000a",
-  ]);
+  expect(
+    requestsForOwnerOf({ ...base, matters: [] }).map((c) => c.ref)
+  ).toEqual(["dec_00000000000b", "dec_00000000000a"]);
 });
 
 test("every voice in lifelog's queue is a check in the inbox, with its clips and the people it may be", () => {
@@ -320,7 +323,7 @@ test("every voice in lifelog's queue is a check in the inbox, with its clips and
   items[7] = guessed("v7", { ...likely, name: DANA_ID, personId: "unplaced" });
   items[8] = voice("v8", { ...likely, personId: DANA_ID });
   items[9] = voice("v9", { guessed: ["person:me"], likely: [DANA_ID] });
-  const cards = decisionsOf(
+  const cards = requestsForOwnerOf(
     inputs([], { voices: [...items, voice("v60", { kind: "several" })] })
   ).filter((c) => c.group === "voice");
   expect(cards).toHaveLength(60);
@@ -417,7 +420,7 @@ test("a new matter an agent could move asks 'Start an agent on this?' for 7 days
   };
   const asked = { ...matter, openSteps: [matter.newestOpenStep] };
   const base = inputs([], { matters: [matter] });
-  expect(decisionsOf(base).map(({ misread: _, ...c }) => c)).toEqual([
+  expect(requestsForOwnerOf(base).map(({ misread: _, ...c }) => c)).toEqual([
     {
       about: [],
       asker: "life",
@@ -465,10 +468,10 @@ test("a new matter an agent could move asks 'Start an agent on this?' for 7 days
     },
   ]);
   // Its last day is the 7th from its first step; it never outranks an agent's decision.
-  expect(decisionsOf({ ...base, today: "2026-11-22" })).toHaveLength(1);
+  expect(requestsForOwnerOf({ ...base, today: "2026-11-22" })).toHaveLength(1);
   // An agent that ended holds its matter until a newer step.
   expect(
-    decisionsOf({
+    requestsForOwnerOf({
       ...base,
       heldByAgents: heldOn(matter.id, {
         closedAt: "2026-11-17T01:00:00.000Z",
@@ -476,7 +479,7 @@ test("a new matter an agent could move asks 'Start an agent on this?' for 7 days
     })
   ).toHaveLength(1);
   const none = (over: Partial<RequestInputs>) =>
-    decisionsOf({ ...base, ...over });
+    requestsForOwnerOf({ ...base, ...over });
   const wait = {
     ...matter.nextStep,
     kind: "wait_event" as const,
@@ -548,9 +551,9 @@ test("the inbox is read again only when what it reads changed: not a unit sync; 
   // Made here and removed after, as other tests expect the made-up data without them.
   const made = [UNITS, OBSERVATIONS].filter((d) => !existsSync(d));
   try {
-    await decisionsNow(null);
+    await readRequestsForOwner(null);
     reads.mockClear();
-    await decisionsNow(null);
+    await readRequestsForOwner(null);
     expect(reads).toHaveBeenCalledTimes(0);
     // The watcher's sync: today's units written, under the lock.
     await locked(() => {
@@ -558,12 +561,12 @@ test("the inbox is read again only when what it reads changed: not a unit sync; 
       writeFileSync(join(UNITS, "2026-11-19.jsonl"), "");
       return Promise.resolve();
     });
-    await decisionsNow(null);
+    await readRequestsForOwner(null);
     expect(reads).toHaveBeenCalledTimes(0);
     // A night's run: an observation written.
     mkdirSync(OBSERVATIONS, { recursive: true });
     writeFileSync(day, "");
-    await decisionsNow(null);
+    await readRequestsForOwner(null);
     expect(reads).toHaveBeenCalledTimes(1);
     // What agents hold keys on its stamp alone: the inbox rebuilds (`held.read`), while the base slice (`readPeople`) stays cached.
     let heldReads = 0;
@@ -574,17 +577,17 @@ test("the inbox is read again only when what it reads changed: not a unit sync; 
       },
       stamp,
     });
-    await decisionsNow(held("1"));
+    await readRequestsForOwner(held("1"));
     expect(reads).toHaveBeenCalledTimes(1);
     expect(heldReads).toBe(1);
-    await decisionsNow(held("1"));
+    await readRequestsForOwner(held("1"));
     expect(reads).toHaveBeenCalledTimes(1);
     expect(heldReads).toBe(1);
-    await decisionsNow(held("2"));
+    await readRequestsForOwner(held("2"));
     expect(reads).toHaveBeenCalledTimes(1);
     expect(heldReads).toBe(2);
     setSystemTime(new Date(clock().getTime() + DAY));
-    await decisionsNow(held("2"));
+    await readRequestsForOwner(held("2"));
     expect(reads).toHaveBeenCalledTimes(2);
     expect(heldReads).toBe(3);
   } finally {
@@ -637,7 +640,7 @@ test("a matter whose direction looks over, or is not checked against what happen
     with: [],
   };
   const offered = (m: typeof matter | Omit<typeof matter, "nextStep">) =>
-    decisionsOf(inputs([], { matters: [m] })).filter(
+    requestsForOwnerOf(inputs([], { matters: [m] })).filter(
       (c) => c.group === "new matter"
     ).length;
   expect(offered(matter)).toBe(1);
@@ -674,7 +677,7 @@ test("a decision whose draft goes to a guessed person carries that guess; a matt
     inferred: [ID],
     matters: [m],
   });
-  const list = decisionsOf({
+  const list = requestsForOwnerOf({
     ...base,
     people: {
       ...base.people,
@@ -686,21 +689,21 @@ test("a decision whose draft goes to a guessed person carries that guess; a matt
   expect(guess?.confirm).toEqual([]);
   // No handle behind the stored chat: nothing to confirm.
   expect(
-    decisionsOf({
+    requestsForOwnerOf({
       ...base,
       decisions: [{ ...sent, draft: { ...draft, chat: "room-1" } }],
     })[0]?.confirm
   ).toEqual([]);
   // A check on a matter by its subject, or by what rides on it.
-  const onMatter = decisionsOf({
+  const onMatter = requestsForOwnerOf({
     ...base,
     decisions: [decision("dec_00000000000d", "2026-11-20T09:00:00.000Z", o.id)],
   });
-  expect(decisionsOnMatterOf(onMatter, m.id).map((c) => c.ref)).toEqual([
+  expect(requestsOnMatterOf(onMatter, m.id).map((c) => c.ref)).toEqual([
     "dec_00000000000d",
     REF,
   ]);
-  expect(decisionsOnMatterOf(onMatter, "matter_zzzzzzzzzzzz")).toEqual([]);
+  expect(requestsOnMatterOf(onMatter, "matter_zzzzzzzzzzzz")).toEqual([]);
 });
 
 test("a guessed person's check riding on an open matter through its saved line is found by that matter alone", () => {
@@ -716,11 +719,13 @@ test("a guessed person's check riding on an open matter through its saved line i
     waitingOn: [],
     with: [],
   };
-  const [guess] = decisionsOf(inputs([o], { inferred: [ID], matters: [m] }));
+  const [guess] = requestsForOwnerOf(
+    inputs([o], { inferred: [ID], matters: [m] })
+  );
   expect(guess?.matter).toBeNull();
   expect(guess?.ridesOn.matterIds).toEqual([m.id]);
-  expect(decisionsOnMatterOf([guess as Decision], m.id)).toEqual([
-    guess as Decision,
+  expect(requestsOnMatterOf([guess as RequestForOwner], m.id)).toEqual([
+    guess as RequestForOwner,
   ]);
 });
 

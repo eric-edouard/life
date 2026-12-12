@@ -6,7 +6,7 @@ import { OWNER_DATA_DIR } from "@life/server/src/core/paths";
 import { setSettings } from "@life/server/src/core/settings";
 import { recordCorrections } from "@life/server/src/memory/corrections/record-corrections";
 import { agentQuestionsNow } from "@life/server/src/memory/decisions/agent-questions";
-import { answerAgentQuestion } from "@life/server/src/memory/decisions/answer-agent-question";
+import { answerSubmittedRequest } from "@life/server/src/memory/decisions/answer-agent-question";
 import { requestDecision } from "@life/server/src/memory/decisions/decision-ask";
 import { resolveDraft } from "@life/server/src/memory/decisions/draft-ask";
 import { sendDraft } from "@life/server/src/memory/decisions/draft-send";
@@ -248,7 +248,7 @@ const answerCard = async () => {
     deliver,
   };
   setSystemTime(options.now);
-  await answerAgentQuestion(id, ["send"], undefined, options);
+  await answerSubmittedRequest(id, ["send"], undefined, options);
   return { sent, shown, id, options };
 };
 
@@ -283,7 +283,7 @@ describe("e2e-key-flows 2", () => {
       setSystemTime(NOW);
       const { sent, shown, id, options } = await answerCard();
       await expect(
-        answerAgentQuestion(id, ["send"], undefined, options)
+        answerSubmittedRequest(id, ["send"], undefined, options)
       ).rejects.toThrow();
       expect(sent).toHaveLength(1);
       expect(sent[0]).toMatchObject({

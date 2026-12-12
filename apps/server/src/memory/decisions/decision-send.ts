@@ -18,7 +18,7 @@ import {
   askedCopyOf,
   DECISIONS,
   DECISIONS_VERSION,
-  isTypedCard,
+  isOwnerComposedMessage,
   Line,
   SendStarted,
   sentIdsOf,
@@ -26,11 +26,10 @@ import {
 import { TYPED_DEADLINE_MS } from "./decision-request";
 import { chatKeyOf, ownIdsOf } from "./draft-contest";
 import type { sendDraft } from "./draft-send";
-import type { OnStep } from "./draft-send-parts";
-import type { Freshen } from "./draft-send-parts";
+import type { Freshen, OnStep } from "./draft-send-parts";
 import { sendLimitMs } from "./draft-send-parts";
 
-// The send of a decision's draft on his answer (`answerAgentQuestion`, which hands it `sendDraft`, the one send): once, with
+// The send of a decision's draft on his answer (`answerSubmittedRequest`, which hands it `sendDraft`, the one send): once, with
 // every check of its own, one `sent` or `send-failed` line. Nothing sends twice: only a `not sent:` (nothing went) opens
 // the card again (`agent-question-state.ts`); one that sent anything, or may have, stays answered. One send per chat:
 // a send into a chat another send runs into waits its turn (`queued`), then writes `send-started` and goes. Draft bubbles
@@ -144,7 +143,7 @@ function remainderLinesOf(d: Omit<AgentQuestion, "state">, line: Send) {
   } = draft;
   const id = newId("dec");
   const earliest = Date.parse(line.at) + TYPED_DEADLINE_MS;
-  const deadline = isTypedCard(d)
+  const deadline = isOwnerComposedMessage(d)
     ? earliest
     : Math.max(Date.parse(d.deadline), earliest);
   return [
@@ -218,7 +217,7 @@ async function sendInTurn(
     const rev = answerRevisionOf(d);
     const outcome = await deliver(d.draft, rev > 0 ? `${d.id}.v${rev}` : d.id, {
       freshen,
-      ...(isTypedCard(d) ? { isTyped: true } : {}),
+      ...(isOwnerComposedMessage(d) ? { isTyped: true } : {}),
       onStep,
       ownIds,
       since,

@@ -13,7 +13,7 @@ import * as sourcesModule from "../units/sources";
 import { DECISIONS } from "./agent-question-lines";
 import { readAll } from "./agent-question-state";
 import { agentQuestionsNow } from "./agent-questions";
-import { answerAgentQuestion } from "./answer-agent-question";
+import { answerSubmittedRequest } from "./answer-agent-question";
 import { requestDecision } from "./decision-ask";
 import { typedRequestOf } from "./decision-request";
 import { sendDraft } from "./draft-send";
@@ -141,7 +141,7 @@ const flush = async () => {
 /** His Send, its gaps between bubbles run on the fake clock (each step a freshen's longest wait), not real seconds. */
 const send = async (id: string, steps: unknown[] = []) => {
   let isDone = false;
-  const sending = answerAgentQuestion(id, ["send"], undefined, {
+  const sending = answerSubmittedRequest(id, ["send"], undefined, {
     deliver: sendDraft,
     freshen,
     onStep: (step, detail) => steps.push({ step, ...detail }),
@@ -157,7 +157,8 @@ const send = async (id: string, steps: unknown[] = []) => {
   return await sending;
 };
 
-const all = () => agentQuestionsNow(new Date(), { withTyped: true });
+const all = () =>
+  agentQuestionsNow(new Date(), { includeOwnerComposedMessages: true });
 const texts = () => [...archived, ...network].map((e) => e.text);
 
 let sources: ReturnType<typeof spyOn>;

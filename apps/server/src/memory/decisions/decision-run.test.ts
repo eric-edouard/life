@@ -5,7 +5,7 @@ import { DAY, HOUR, MIN } from "../../core/clock";
 import { Need } from "../asks/needs";
 import { DECISIONS } from "./agent-question-lines";
 import { agentQuestionsNow } from "./agent-questions";
-import { answerAgentQuestion } from "./answer-agent-question";
+import { answerSubmittedRequest } from "./answer-agent-question";
 import { requestDecision } from "./decision-ask";
 
 // 22 Nov 2026 (his word): an agent may run an Apify actor only on his yes to a card stating it and its cost.
@@ -75,24 +75,24 @@ test("his pick of the `runs` option alone starts the run once; his words, a sess
   const at = new Date(NOW.getTime() + HOUR);
   const { id } = await requestDecision("planner", card(), NOW);
   await expect(
-    answerAgentQuestion(id, ["run"], undefined, { now: at })
+    answerSubmittedRequest(id, ["run"], undefined, { now: at })
   ).rejects.toThrow("only on his own answer");
   expect(
-    await answerAgentQuestion(id, ["run"], undefined, {
+    await answerSubmittedRequest(id, ["run"], undefined, {
       now: at,
       run,
       via: "connector",
     })
   ).toMatchObject([{ kind: "answered" }, { id, kind: "ran", runId: "run-1" }]);
   await expect(
-    answerAgentQuestion(id, ["run"], undefined, {
+    answerSubmittedRequest(id, ["run"], undefined, {
       now: at,
       run,
       via: "connector",
     })
   ).rejects.toThrow("answered");
   const other = await requestDecision("planner", card({ title: "B" }), NOW);
-  await answerAgentQuestion(other.id, ["run"], "Only 5", {
+  await answerSubmittedRequest(other.id, ["run"], "Only 5", {
     now: at,
     run,
     via: "connector",
@@ -106,7 +106,7 @@ test("his pick of the `runs` option alone starts the run once; his words, a sess
 test("a start that never ended reads as an error after its limit and is never retried", async () => {
   const { id } = await requestDecision("planner", card(), NOW);
   const hang = Promise.withResolvers<string>();
-  const pending = answerAgentQuestion(id, ["run"], undefined, {
+  const pending = answerSubmittedRequest(id, ["run"], undefined, {
     now: new Date(NOW.getTime() + HOUR),
     run: () => hang.promise,
     via: "connector",

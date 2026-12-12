@@ -6,11 +6,11 @@ import { appendJsonl } from "../../core/jsonl";
 import { openMemoryStore } from "../index/memory-store";
 import { DECISIONS, DECISIONS_VERSION, Line } from "./agent-question-lines";
 import { CARD_FOLD } from "./agent-question-state";
-import { readOpenAgentQuestions } from "./agent-questions";
+import { readOpenSubmittedRequests } from "./agent-questions";
 import { requestDecision } from "./decision-ask";
 import {
-  readDecisionClosureLines,
-  readUnsettledDecisionIds,
+  readRequestClosureEvents,
+  readUnsettledRequestIds,
 } from "./decision-store";
 
 // The decisions index stores the one card fold's result and joins a chat's cards by its canonical key at read.
@@ -57,8 +57,8 @@ test("inbox-settled-one-definition: a failed send's card settles in the index as
     },
   ]);
   // The old SQL rule read `outcome`, which a failed send never stores: the card stayed unsettled for good.
-  expect(readUnsettledDecisionIds(CARD_FOLD)).toEqual([]);
-  expect(readOpenAgentQuestions(NOW).map((d) => d.id)).toEqual([]);
+  expect(readUnsettledRequestIds(CARD_FOLD)).toEqual([]);
+  expect(readOpenSubmittedRequests(NOW).map((d) => d.id)).toEqual([]);
 });
 
 test("decision-closure-lid-and-phone-jid-same-chat: a chat's cards join by the canonical key, even one learned later", () => {
@@ -89,12 +89,12 @@ test("decision-closure-lid-and-phone-jid-same-chat: a chat's cards join by the c
     schema: z.object({}).loose() as unknown as typeof CARD_FOLD.schema,
   };
   expect(
-    readDecisionClosureLines(["dec_000000000001"], fold).orderedIds
+    readRequestClosureEvents(["dec_000000000001"], fold).orderedIds
   ).toEqual(["dec_000000000001"]);
   // The mapping learned after both cards were indexed: the same index joins them now.
   mapped.set("111@lid", "66800000000@s.whatsapp.net");
   expect(
-    readDecisionClosureLines(["dec_000000000001"], fold).orderedIds
+    readRequestClosureEvents(["dec_000000000001"], fold).orderedIds
   ).toEqual(["dec_000000000001", "dec_000000000002"]);
 });
 

@@ -21,7 +21,7 @@ import {
   Sent,
 } from "../../memory/decisions/agent-question-lines";
 import { agentQuestionsNow } from "../../memory/decisions/agent-questions";
-import { answerAgentQuestion } from "../../memory/decisions/answer-agent-question";
+import { answerSubmittedRequest } from "../../memory/decisions/answer-agent-question";
 import { requestDecision } from "../../memory/decisions/decision-ask";
 import {
   INSTRUCTIONS,
@@ -195,40 +195,40 @@ function referenceActionLog(
         MAX_WHAT
       ),
     }));
-    const cards = agentQuestionsNow(clock(), { withTyped: true }).flatMap(
-      (d) => {
-        if (!d.answer) {
-          return [];
-        }
-        const picked = d.answer.options.map(
-          (id) => d.options.find((o) => o.id === id)?.label ?? id
-        );
-        const allowedBy = `his answer ${picked.map((l) => `"${l}"`).join(", ") || "in words"} to "${d.question}"${d.answer.note ? `: ${d.answer.note}` : ""}`;
-        const items = [
-          ...(d.send?.kind === "sent"
-            ? [
-                {
-                  act: "sent",
-                  at: d.send.at,
-                  what: `to ${d.draft ? shownRecipientOf(d.draft) : "?"}: ${(d.draft && bubblesOf(d.draft).join(" ")) || "(a file)"}`,
-                },
-              ]
-            : []),
-          ...(d.added && !d.added.error
-            ? [{ act: "calendar event", at: d.added.at, what: d.title }]
-            : []),
-          ...(d.ran && !d.ran.error
-            ? [{ act: "apify run", at: d.ran.at, what: d.title }]
-            : []),
-        ];
-        return items.map((a) => ({
-          ...a,
-          allowedBy: clip(allowedBy, MAX_WHAT),
-          ref: d.id,
-          what: clip(a.what, MAX_WHAT),
-        }));
+    const cards = agentQuestionsNow(clock(), {
+      includeOwnerComposedMessages: true,
+    }).flatMap((d) => {
+      if (!d.answer) {
+        return [];
       }
-    );
+      const picked = d.answer.options.map(
+        (id) => d.options.find((o) => o.id === id)?.label ?? id
+      );
+      const allowedBy = `his answer ${picked.map((l) => `"${l}"`).join(", ") || "in words"} to "${d.question}"${d.answer.note ? `: ${d.answer.note}` : ""}`;
+      const items = [
+        ...(d.send?.kind === "sent"
+          ? [
+              {
+                act: "sent",
+                at: d.send.at,
+                what: `to ${d.draft ? shownRecipientOf(d.draft) : "?"}: ${(d.draft && bubblesOf(d.draft).join(" ")) || "(a file)"}`,
+              },
+            ]
+          : []),
+        ...(d.added && !d.added.error
+          ? [{ act: "calendar event", at: d.added.at, what: d.title }]
+          : []),
+        ...(d.ran && !d.ran.error
+          ? [{ act: "apify run", at: d.ran.at, what: d.title }]
+          : []),
+      ];
+      return items.map((a) => ({
+        ...a,
+        allowedBy: clip(allowedBy, MAX_WHAT),
+        ref: d.id,
+        what: clip(a.what, MAX_WHAT),
+      }));
+    });
     const ownerChanges = rowsOf(OWNER_CHANGES, OwnerChange).map(
       ({ schemaVersion: _, ...c }) => ({
         ...c,
@@ -536,7 +536,7 @@ test("paginated readActionLog matches the whole-history oracle across all 7 sour
     question: "Run scraper?",
     title: "Scraper",
   });
-  await answerAgentQuestion(card1.id, ["yes"]);
+  await answerSubmittedRequest(card1.id, ["yes"]);
   appendJsonl(DECISIONS, Ran, [
     {
       at: "2026-12-01T00:13:00.000Z",
@@ -551,7 +551,7 @@ test("paginated readActionLog matches the whole-history oracle across all 7 sour
     question: "Add event?",
     title: "Lunch",
   });
-  await answerAgentQuestion(card2.id, ["add"]);
+  await answerSubmittedRequest(card2.id, ["add"]);
   appendJsonl(DECISIONS, Added, [
     {
       at: "2026-12-01T00:14:00.000Z",
@@ -567,7 +567,7 @@ test("paginated readActionLog matches the whole-history oracle across all 7 sour
     question: "Send?",
     title: "Undone",
   });
-  await answerAgentQuestion(card3.id, ["send"]);
+  await answerSubmittedRequest(card3.id, ["send"]);
   appendJsonl(DECISIONS, Sent, [
     {
       at: "2026-12-01T00:14:30.000Z",
@@ -725,7 +725,7 @@ test("action-log-bounded-cursor-and-turn-join: readActionLog({ limit: 50 }) keep
       question: "Run?",
       title: "Job",
     });
-    await answerAgentQuestion(card.id, ["run"]);
+    await answerSubmittedRequest(card.id, ["run"]);
     appendJsonl(DECISIONS, Ran, [
       {
         at: isoAt(baseMs, perSource * ROW_STRIDE - 1),

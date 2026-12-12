@@ -5,7 +5,7 @@ import { logEvents, logFileOf } from "../../core/log";
 import { DECISIONS } from "./agent-question-lines";
 import { settledBetween } from "./agent-question-state";
 import { agentQuestionsNow } from "./agent-questions";
-import { answerAgentQuestion } from "./answer-agent-question";
+import { answerSubmittedRequest } from "./answer-agent-question";
 import { requestDecision } from "./decision-ask";
 import { deliveredAtOf } from "./decision-delivery";
 import { askRevision } from "./decision-revision";
@@ -143,7 +143,7 @@ test("silent 10 minutes, the waiting card is asked replacing the held one; his S
   });
   // Both are open now: his Send on the newer one sends it alone.
   const sentWhile: string[] = [];
-  await answerAgentQuestion(waiting.id, ["send"], undefined, {
+  await answerSubmittedRequest(waiting.id, ["send"], undefined, {
     deliver: () => {
       sentWhile.push(String(of(held.id, at)?.state));
       return Promise.resolve(["$sent"]);
@@ -164,7 +164,7 @@ test("silent 10 minutes, the waiting card is asked replacing the held one; his S
 test("his Send of the held card withdraws the card waiting on it, replaced by it", async () => {
   const held = await ask(HOLDER);
   const waiting = await ask(ASKER);
-  await answerAgentQuestion(held.id, ["send"], undefined, {
+  await answerSubmittedRequest(held.id, ["send"], undefined, {
     deliver: () => Promise.resolve(["$sent"]),
     now: later(MIN),
     via: "connector",
@@ -175,7 +175,7 @@ test("his Send of the held card withdraws the card waiting on it, replaced by it
 test("a card asked while his Send of the held card runs waits on it; a merged card stays withdrawn past its deadline", async () => {
   const held = await ask(HOLDER);
   let during: string | undefined;
-  await answerAgentQuestion(held.id, ["send"], undefined, {
+  await answerSubmittedRequest(held.id, ["send"], undefined, {
     deliver: async () => {
       const w = await ask(ASKER, later(MIN));
       during = `${of(w.id, later(2 * MIN))?.state} on ${of(w.id, later(2 * MIN))?.contests}`;
@@ -203,7 +203,7 @@ test("three askers in turn: his Send withdraws every other open card into the ch
   const c = await ask("agt_0c0c", later(CONTEST_WAIT));
   const at = later(2 * CONTEST_WAIT);
   expect(of(c.id, at)).toMatchObject({ replaces: b.id, state: "open" });
-  await answerAgentQuestion(c.id, ["send"], undefined, {
+  await answerSubmittedRequest(c.id, ["send"], undefined, {
     deliver: () => Promise.resolve(["$sent"]),
     now: at,
     via: "connector",
@@ -228,7 +228,7 @@ test("three askers in turn: his Send withdraws every other open card into the ch
 test("no merge happens while the held card's send runs", async () => {
   const held = await ask(HOLDER);
   let refused: unknown;
-  await answerAgentQuestion(held.id, ["send"], undefined, {
+  await answerSubmittedRequest(held.id, ["send"], undefined, {
     deliver: async () => {
       const w = await ask(ASKER, later(MIN));
       refused = await ask(HOLDER, later(MIN), { merges: w.id }).catch(

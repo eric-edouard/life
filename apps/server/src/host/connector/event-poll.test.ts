@@ -19,7 +19,7 @@ import {
   DECISIONS_VERSION,
   Line,
 } from "../../memory/decisions/agent-question-lines";
-import { answerAgentQuestion } from "../../memory/decisions/answer-agent-question";
+import { answerSubmittedRequest } from "../../memory/decisions/answer-agent-question";
 import { recordDelivered } from "../../memory/decisions/decision-delivery";
 import { MESSAGES_ARRIVED } from "../../sources/archive/archived";
 import { CHAT_MARKS } from "../messaging/chat-marks";
@@ -156,7 +156,7 @@ test(
       new AbortController().signal
     );
     await Bun.sleep(200);
-    await answerAgentQuestion(id, ["yes"], undefined, { via: "connector" });
+    await answerSubmittedRequest(id, ["yes"], undefined, { via: "connector" });
     await signalUntil(DECISIONS, answer);
     const r = await answer;
     expect(r.events.map((e) => e.name)).toEqual(["decision.answered"]);

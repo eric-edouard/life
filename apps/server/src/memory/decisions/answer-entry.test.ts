@@ -3,11 +3,11 @@ import { readFileSync, rmSync } from "node:fs";
 import { DAY } from "../../core/clock";
 import { refusalKindOf } from "../../core/refused";
 import { DECISIONS } from "./agent-question-lines";
-import { answerAgentQuestion } from "./answer-agent-question";
+import { answerSubmittedRequest } from "./answer-agent-question";
 import { STALE_DECISION } from "./card-version";
 import { requestDecision } from "./decision-ask";
 
-// The answer entry (`answerAgentQuestion`) checks the card's version his answer names against the card as shown,
+// The answer entry (`answerSubmittedRequest`) checks the card's version his answer names against the card as shown,
 // before any write, and every refusal of a card's answer carries its kind (`life/refusal`), its words unchanged.
 
 const NOW = new Date("2026-11-18T09:00:00.000Z");
@@ -47,7 +47,7 @@ test("answer-entry-refuses-moved-card: a version that is not the shown card's is
   const before = readFileSync(DECISIONS, "utf8");
   expect(
     await refusalOf(
-      answerAgentQuestion(id, ["yes"], undefined, {
+      answerSubmittedRequest(id, ["yes"], undefined, {
         now: NOW,
         version: { named: "0000000000000000", shown: "1111111111111111" },
       })
@@ -56,7 +56,7 @@ test("answer-entry-refuses-moved-card: a version that is not the shown card's is
   // No version named at all: the same refusal.
   expect(
     await refusalOf(
-      answerAgentQuestion(id, ["yes"], undefined, {
+      answerSubmittedRequest(id, ["yes"], undefined, {
         now: NOW,
         version: { shown: "1111111111111111" },
       })
@@ -64,7 +64,7 @@ test("answer-entry-refuses-moved-card: a version that is not the shown card's is
   ).toEqual({ kind: "card_moved", message: STALE_DECISION });
   expect(readFileSync(DECISIONS, "utf8")).toBe(before);
   // The version he saw: answered.
-  await answerAgentQuestion(id, ["yes"], undefined, {
+  await answerSubmittedRequest(id, ["yes"], undefined, {
     now: NOW,
     version: { named: "1111111111111111", shown: "1111111111111111" },
   });
@@ -72,9 +72,9 @@ test("answer-entry-refuses-moved-card: a version that is not the shown card's is
 
 test("answer-refusal-kind-typed: a card no longer open is refused with its kind, its words as before", async () => {
   const { id } = await askCard();
-  await answerAgentQuestion(id, ["yes"], undefined, { now: NOW });
+  await answerSubmittedRequest(id, ["yes"], undefined, { now: NOW });
   const again = await refusalOf(
-    answerAgentQuestion(id, ["wait"], undefined, { now: NOW })
+    answerSubmittedRequest(id, ["wait"], undefined, { now: NOW })
   );
   expect(again?.kind).toBe("no_longer_open");
   expect(again?.message).toStartWith(`Not done: ${id} is answered (`);

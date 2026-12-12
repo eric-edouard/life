@@ -21,13 +21,13 @@ import { DECISIONS } from "../decisions/agent-question-lines";
 import { readAll } from "../decisions/agent-question-state";
 import {
   agentQuestionsNow,
-  readAgentQuestionById,
-  readAgentQuestionsForRefs,
-  readOpenAgentQuestions,
+  readOpenSubmittedRequests,
+  readSubmittedRequestById,
+  readSubmittedRequestsForRefs,
 } from "../decisions/agent-questions";
 import {
   requestDecision,
-  withdrawDeletedDecisions,
+  withdrawRequestsForDeletedSources,
 } from "../decisions/decision-ask";
 import { readEpisodeFiles } from "../episodes/read-episodes";
 import { OWNER } from "../identity/read-truth";
@@ -655,7 +655,7 @@ test("decision cross-card parity: lapsed, waiting behind same chat, merged, send
       })}\n`
     );
 
-    // 5. Card withdrawn by deletion (`withdrawDeletedDecisions`)
+    // 5. Card withdrawn by deletion (`withdrawRequestsForDeletedSources`)
     const doomed = await requestDecision(
       "planner",
       makeAsk({
@@ -668,23 +668,34 @@ test("decision cross-card parity: lapsed, waiting behind same chat, merged, send
       }),
       new Date(NOW.getTime() + 4000)
     );
-    withdrawDeletedDecisions([doomed.id], new Date(NOW.getTime() + 5000));
+    withdrawRequestsForDeletedSources(
+      [doomed.id],
+      new Date(NOW.getTime() + 5000)
+    );
 
     // Check early (while `behindSend` is still waiting behind `sendAhead`'s in-flight send) AND late (after `lapsed` lapses).
     const checkEarly = new Date(NOW.getTime() + 4000);
-    const earlyWhole = agentQuestionsNow(checkEarly, { withTyped: true });
+    const earlyWhole = agentQuestionsNow(checkEarly, {
+      includeOwnerComposedMessages: true,
+    });
     expect(earlyWhole.find((d) => d.id === behindSend.id)?.state).toBe(
       "waiting"
     );
     expect(
-      readAgentQuestionById(behindSend.id, checkEarly, { withTyped: true })
+      readSubmittedRequestById(behindSend.id, checkEarly, {
+        includeOwnerComposedMessages: true,
+      })
     ).toEqual(earlyWhole.find((d) => d.id === behindSend.id));
-    expect(readOpenAgentQuestions(checkEarly, { withTyped: true })).toEqual(
-      earlyWhole.filter((d) => d.state === "open")
-    );
+    expect(
+      readOpenSubmittedRequests(checkEarly, {
+        includeOwnerComposedMessages: true,
+      })
+    ).toEqual(earlyWhole.filter((d) => d.state === "open"));
 
     const checkAt = new Date(NOW.getTime() + 2 * HOUR);
-    const whole = agentQuestionsNow(checkAt, { withTyped: true });
+    const whole = agentQuestionsNow(checkAt, {
+      includeOwnerComposedMessages: true,
+    });
 
     // Sanity check that each cross-card state is actually exercised in this fixture!
     expect(whole.find((d) => d.id === lapsed.id)?.state).toBe("lapsed");
@@ -703,19 +714,21 @@ test("decision cross-card parity: lapsed, waiting behind same chat, merged, send
       behindSend.id,
       doomed.id,
     ]) {
-      expect(readAgentQuestionById(id, checkAt, { withTyped: true })).toEqual(
-        whole.find((d) => d.id === id)
-      );
+      expect(
+        readSubmittedRequestById(id, checkAt, {
+          includeOwnerComposedMessages: true,
+        })
+      ).toEqual(whole.find((d) => d.id === id));
     }
 
     // Open set matches agentQuestionsNow filtered to state === "open".
-    expect(readOpenAgentQuestions(checkAt, { withTyped: true })).toEqual(
-      whole.filter((d) => d.state === "open")
-    );
+    expect(
+      readOpenSubmittedRequests(checkAt, { includeOwnerComposedMessages: true })
+    ).toEqual(whole.filter((d) => d.state === "open"));
 
     // Ref lookup matches agentQuestionsNow filtered to cards citing that ref or subject.
-    const byRef = readAgentQuestionsForRefs(["area:work"], checkAt, {
-      withTyped: true,
+    const byRef = readSubmittedRequestsForRefs(["area:work"], checkAt, {
+      includeOwnerComposedMessages: true,
     });
     expect(byRef).toEqual(whole.filter((d) => d.subject === "area:work"));
   } finally {

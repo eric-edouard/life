@@ -5,7 +5,7 @@ import { appendJsonl } from "../../core/jsonl";
 import { setSettings } from "../../core/settings";
 import {
   agentQuestionCheckOf,
-  decisionOfAgentQuestion,
+  submittedRequestOf,
 } from "../../memory/decisions/agent-question-card";
 import {
   Added,
@@ -83,7 +83,7 @@ const PEOPLE = {
 /** The ids of the cards the inbox holds open now. */
 let open: string[] = [];
 
-/** `read_thread` with the cards of `open` as the inbox holds them (`decisionOfAgentQuestion`: the card's own part). */
+/** `read_thread` with the cards of `open` as the inbox holds them (`submittedRequestOf`: the card's own part). */
 const thread = async () => {
   const page = (await readThread()) as { items: unknown[] };
   return { ...page, version: "fixed" };
@@ -92,7 +92,7 @@ const thread = async () => {
 beforeEach(async () => {
   open = [];
   spies.push(
-    spyOn(await import("./inbox"), "openDecisionsNow").mockImplementation(
+    spyOn(await import("./inbox"), "readOpenRequests").mockImplementation(
       async () => {
         const { agentQuestionsNow } = await import(
           "../../memory/decisions/agent-questions"
@@ -119,7 +119,7 @@ beforeEach(async () => {
                 links: [],
                 onMatters: [],
                 onSilence: d.onSilence,
-                ...decisionOfAgentQuestion(d),
+                ...submittedRequestOf(d),
                 confirm: [],
                 openingPart: "now",
                 pushId: `push-${d.id}`,
@@ -147,7 +147,7 @@ beforeEach(async () => {
     ).mockResolvedValue(["$ev1"]),
     spyOn(
       await import("../../memory/decisions/decisions"),
-      "decisionsNow"
+      "readRequestsForOwner"
     ).mockResolvedValue([])
   );
   rmSync(DECISIONS, { force: true });

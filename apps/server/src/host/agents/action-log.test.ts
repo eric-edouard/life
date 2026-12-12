@@ -23,7 +23,7 @@ import {
   DECISIONS_VERSION,
   Ran,
 } from "../../memory/decisions/agent-question-lines";
-import { answerAgentQuestion } from "../../memory/decisions/answer-agent-question";
+import { answerSubmittedRequest } from "../../memory/decisions/answer-agent-question";
 import { requestDecision } from "../../memory/decisions/decision-ask";
 import { recordInstruction } from "../../memory/ledger/apply-instruction";
 import { INSTRUCTIONS } from "../../memory/ledger/instructions";
@@ -85,7 +85,7 @@ test("each act carries his words, newest first; a failed change or a card that d
     question: "Call Kit?",
     title: "Kit",
   });
-  await answerAgentQuestion(card.id, ["yes"]);
+  await answerSubmittedRequest(card.id, ["yes"]);
 
   const { acts, more } = readActionLog();
   expect(more).toBe(false);
@@ -481,7 +481,7 @@ describe("card-act pagination", () => {
       question: "Run scraper?",
       title: "Scraper",
     });
-    await answerAgentQuestion(card.id, ["yes"]);
+    await answerSubmittedRequest(card.id, ["yes"]);
     appendJsonl(DECISIONS, Ran, [
       {
         at: tied,

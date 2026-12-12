@@ -24,7 +24,7 @@ import {
 import { agentsNow } from "../../host/agents/agents-now";
 import { ask, asksFor } from "../../host/cards/asks";
 import { complainThroughAskLife } from "../../host/cards/complaints";
-import type { AgentQuestionState } from "../../memory/decisions/agent-question-lines";
+import type { SubmittedRequestState } from "../../memory/decisions/agent-question-lines";
 import { COMPLAINTS } from "../../memory/ledger/complaint-record";
 import { stageOf } from "../../memory/ledger/complaint-stage";
 import { readLedger } from "../../memory/ledger/read-ledger";
@@ -78,7 +78,7 @@ const caretakerCard = (id: string, assignment: string, agent = "agt_x") => ({
   context: "I read the card as shown.",
   id,
   question: "Is Dre your cousin?",
-  state: "open" as AgentQuestionState,
+  state: "open" as SubmittedRequestState,
 });
 /** His complaints at work as cards show them, over `cards`. */
 const shown = (cards: ReturnType<typeof caretakerCard>[]) =>
@@ -98,7 +98,7 @@ beforeAll(async () => {
   desk = { db: openDesk(), runtimes: { pi: fake.runtime } };
   inbox = spyOn(
     await import("../../host/cards/inbox"),
-    "openDecisionsNow"
+    "readOpenRequests"
   ).mockResolvedValue([CARD] as never);
 });
 

@@ -33,7 +33,7 @@ import {
 } from "../people/voice-guesses";
 import { dayNow, dayStart, wall, zoneNow } from "../time/zone-store";
 import type { EndByHisWord, LookForDone } from "./answer-agent-question";
-import { answerAgentQuestion } from "./answer-agent-question";
+import { answerSubmittedRequest } from "./answer-agent-question";
 import {
   laterKeyOf,
   laterMatterOf,
@@ -49,7 +49,7 @@ import {
   laterOnOf,
   laterTimeOf,
 } from "./later-time";
-import type { Decision, LIFE_DECISIONS } from "./life-decisions";
+import type { LIFE_DECISIONS, RequestForOwner } from "./life-decisions";
 
 // His answer to a check (`answer_decision`, `bun life memory answer-decision`): one call for every kind. Each option goes to
 // the writer its kind already has, and the line written names the check it settled (the decision's id, the fact
@@ -74,7 +74,7 @@ export interface OwnerAnswer {
 
 /** Asks the desk to start an agent on the new matter `c` with the goal he saw as its brief (host: `changeRegisteredAgent`); gives the ask's ledger line id. */
 export type StartAgent = (
-  c: Decision,
+  c: RequestForOwner,
   goal: string
 ) => Promise<{ ask: string }>;
 
@@ -124,7 +124,7 @@ interface WriterExtras {
 }
 
 type Writer = (
-  c: Decision,
+  c: RequestForOwner,
   a: OwnerAnswer,
   x: WriterExtras
 ) => Promise<unknown[]>;
@@ -200,7 +200,7 @@ const correct = (said: object[], a: OwnerAnswer) =>
   );
 
 /** His "I don't care" on one of Life's own questions: that question (`ref`) is never asked again (`decision-dismissed`), as his words through Ask Life dismiss it. */
-const dismissedOf = (c: Pick<Decision, "ref">, a: OwnerAnswer) =>
+const dismissedOf = (c: Pick<RequestForOwner, "ref">, a: OwnerAnswer) =>
   correct([{ kind: "decision-dismissed", ref: c.ref }], a);
 
 /** His answer's refusal when the ask he saw is gone (answered, or changed since it was shown), in words his app shows as they are. */
@@ -217,7 +217,7 @@ interface Voice {
  * The voice the voice server still asks him to name for the open check `c`, as the voice server gives it now (never a kept list), and
  * only while it is the card he saw: one he can be asked about, suggesting the same person (its ref, `voiceDecisionRefOf`).
  */
-async function readVoice(c: Pick<Decision, "ref">): Promise<Voice> {
+async function readVoice(c: Pick<RequestForOwner, "ref">): Promise<Voice> {
   const people = await readPeople();
   const queue = await withVoiceGuesses(
     await readNamingQueueNow(),
@@ -274,7 +274,11 @@ async function answerVoice(
  * Who a voice's answer names: a new person by `name`, him by the voice server's owner id, else the voice server id of Life's `person`
  * (`voiceIdOf`: the card's own, else the one id the voice server gives one of their names), else that person by their name.
  */
-async function thisIs({ item, people }: Voice, c: Decision, a: OwnerAnswer) {
+async function thisIs(
+  { item, people }: Voice,
+  c: RequestForOwner,
+  a: OwnerAnswer
+) {
   if (a.name) {
     return { kind: "confirm", name: a.name } as const;
   }
@@ -306,7 +310,7 @@ async function thisIs({ item, people }: Voice, c: Decision, a: OwnerAnswer) {
 }
 
 /** The new matter a check offers, as it reads now: its steps (what his word is pinned to) and its goal. */
-async function newMatterOf(c: Pick<Decision, "ref">) {
+async function newMatterOf(c: Pick<RequestForOwner, "ref">) {
   const v = matterOfSteps(await readMatterBook(await readPeople(), dayNow()), [
     c.ref,
   ]);
@@ -317,7 +321,7 @@ async function newMatterOf(c: Pick<Decision, "ref">) {
 }
 
 /** The pair an at organization card asks about, while Life still finds it as he saw it, its role too (its ref). */
-async function atOrganizationNow(c: Pick<Decision, "ref">) {
+async function atOrganizationNow(c: Pick<RequestForOwner, "ref">) {
   const found = readAtOrganizationPairs(await readPeople()).find(
     (p) => atOrganizationRefOf(p) === c.ref
   );
@@ -384,7 +388,7 @@ function deferInLog(
   return { until, written: deferred?.now ?? snoozed?.now };
 }
 
-const deferOf = (c: Decision, a: OwnerAnswer) => {
+const deferOf = (c: RequestForOwner, a: OwnerAnswer) => {
   const on = laterOnOf(c);
   const instruction = laterInstructionOf(on);
   const isHome = Boolean(instruction && isHomeLaterOf(instruction));
@@ -653,15 +657,15 @@ const WRITERS: {
 };
 
 /**
- * Records his answer to the open check `check` (host finds it: `openDecisionOf`) through its kind's writer (a decision's
+ * Records his answer to the open check `check` (host finds it: `readOpenRequestForOwner`) through its kind's writer (a decision's
  * draft is sent only `via` his app); returns the check, the lines written and, for a voice, its queue item. `onStep`
  * hears `recorded` once they are, and a send's or a start's own steps; `answerKey` is his app's key for this tap, kept on a
  * decision's answer; `startAgent` (a new matter's Start), `end` (a decision's `ends` option), `look` (its `looks` option) and `addDirectoryEntry` (a new
  * person or organization he names, `partyNamed`), `addOrganizationPerson` (an at organization card's Yes) and `checkMessagesAutomation` (the Messages automation fix ask's At my Mac, his phone's alone) are given only for his own token's `answer_decision`. Throws when the
  * option is not one of its own.
  */
-export async function answerDecision(
-  check: Decision,
+export async function answerRequestForOwner(
+  check: RequestForOwner,
   a: OwnerAnswer,
   via: "connector" | "session",
   {
@@ -707,7 +711,7 @@ export async function answerDecision(
       answer: a,
       check,
       // The entry checks the version his answer names against the card as shown (`card_moved`), before any write.
-      done: await answerAgentQuestion(ref, a.options, a.note, {
+      done: await answerSubmittedRequest(ref, a.options, a.note, {
         add,
         answerKey,
         end,

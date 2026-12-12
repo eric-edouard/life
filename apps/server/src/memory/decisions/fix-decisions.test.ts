@@ -9,8 +9,8 @@ import {
 import { join } from "node:path";
 import { BRIDGES } from "../../sources/matrix/matrix-homeserver";
 import { inputs } from "../../test-data/decisions-test-inputs";
-import { answerDecision } from "./answer-decision";
-import { decisionsOf } from "./decisions";
+import { answerRequestForOwner } from "./answer-decision";
+import { requestsForOwnerOf } from "./decisions";
 import {
   fixesNow,
   fixesOf,
@@ -67,7 +67,7 @@ test("a messaging sign-in fix card offers Later only (cleared automatically once
     undefined,
     "2026-11"
   );
-  const [card] = decisionsOf({ ...inputs([]), fixes });
+  const [card] = requestsForOwnerOf({ ...inputs([]), fixes });
   expect(card?.options.map((o) => o.id)).toEqual(["later"]);
 });
 
@@ -181,7 +181,7 @@ test("imessage-automation-test-only-on-tap: a proof of another build asks the Me
       title: "Let Life react and reply in Messages again?",
     },
   ]);
-  const [card] = decisionsOf({ ...inputs([]), fixes });
+  const [card] = requestsForOwnerOf({ ...inputs([]), fixes });
   expect(card?.options.map((o) => [o.id, o.label])).toEqual([
     ["mac", "At my Mac"],
     ["later", "Later"],
@@ -200,7 +200,7 @@ test("imessage-automation-test-only-on-tap: a proof of another build asks the Me
   };
   expect(checks).toBe(0);
   await expect(
-    answerDecision(
+    answerRequestForOwner(
       card,
       { cardVersion: card.cardVersion, options: ["mac"] },
       "session"
@@ -208,13 +208,13 @@ test("imessage-automation-test-only-on-tap: a proof of another build asks the Me
   ).rejects.toThrow("Not done: only his own app checks his Mac.");
   // His token from a model (claude.ai, ChatGPT), not his phone: host gives no check, so it is refused too.
   await expect(
-    answerDecision(
+    answerRequestForOwner(
       card,
       { cardVersion: card.cardVersion, options: ["mac"] },
       "connector"
     )
   ).rejects.toThrow("Not done: only his own app checks his Mac.");
-  const r = await answerDecision(
+  const r = await answerRequestForOwner(
     card,
     { cardVersion: card.cardVersion, options: ["mac"] },
     "connector",

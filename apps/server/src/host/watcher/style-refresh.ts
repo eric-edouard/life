@@ -27,7 +27,7 @@ import {
 import type { AgentQuestion } from "../../memory/decisions/agent-question-lines";
 import {
   DECISIONS,
-  Stored as RawDecisionLine,
+  Stored as RawSubmittedRequestEvent,
 } from "../../memory/decisions/agent-question-lines";
 import {
   agentQuestionsNow,
@@ -81,7 +81,8 @@ export interface StyleRefreshDeps {
 }
 
 const depsNow = (): StyleRefreshDeps => ({
-  cards: () => agentQuestionsNow(clock(), { withTyped: true }),
+  cards: () =>
+    agentQuestionsNow(clock(), { includeOwnerComposedMessages: true }),
   changesPath: CHAT_CHANGES,
   decisionsPath: DECISIONS,
   // Quiet while a run holds it: `locked` would say so every 10 s of a night.
@@ -112,7 +113,7 @@ export function styleRefresher(deps: StyleRefreshDeps = depsNow()) {
     const decisions = readLogSince(
       deps.decisionsPath,
       cursor?.decisions,
-      RawDecisionLine
+      RawSubmittedRequestEvent
     );
     const isFirst = cursor === undefined;
     cursor = { decisions: decisions.cursor, seq: changes.to };

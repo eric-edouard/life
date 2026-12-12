@@ -37,7 +37,7 @@ import { agentQuestionsNow } from "../../memory/decisions/agent-questions";
 import { readLaterUntil } from "../../memory/decisions/card-later";
 import { rateOffersOf } from "../../memory/decisions/decision-after-answer";
 import { deliveryOf } from "../../memory/decisions/decision-delivery";
-import type { Decision } from "../../memory/decisions/life-decisions";
+import type { RequestForOwner } from "../../memory/decisions/life-decisions";
 import { LIFE_DECISIONS } from "../../memory/decisions/life-decisions";
 import {
   ICON_PICKS,
@@ -57,7 +57,7 @@ import { readPeopleStamp } from "../../memory/people/people-stamp";
 import { readPeople } from "../../memory/people/read-people";
 import type { OpeningPart } from "../../memory/reads/opening-part";
 import {
-  isInboxDecision,
+  isInboxRequestForOwner,
   openingPartOf,
 } from "../../memory/reads/opening-part";
 import { shownCardOf, threadEntryRefOf } from "../../memory/refs/refs";
@@ -65,11 +65,11 @@ import { dayNow, readEventZone } from "../../memory/time/zone-store";
 import type { Correction } from "../../records/correction";
 import { answerIconOf } from "../../wire/answer-icon";
 import { undoOf } from "./answer-undo";
-import { withDecisionChatFiles } from "./decision-chat-files";
+import { withRequestChatFiles } from "./decision-chat-files";
 import {
   answerVersionOf,
   checkWithEventZones,
-  openDecisionsNow,
+  readOpenRequests,
   unchangedOf,
 } from "./inbox";
 
@@ -339,9 +339,11 @@ export async function readThread(
       : { entries: [], isOlder: false, nextEntryId: undefined };
   const all = agentQuestionsNow(now);
   const offers = rateOffersOf(all);
-  // An ending check shows on its matter's page, never in the thread or its count (`isInboxDecision`).
-  const allOpen = await openDecisionsNow();
-  const open = new Map(allOpen.filter(isInboxDecision).map((c) => [c.ref, c]));
+  // An ending check shows on its matter's page, never in the thread or its count (`isInboxRequestForOwner`).
+  const allOpen = await readOpenRequests();
+  const open = new Map(
+    allOpen.filter(isInboxRequestForOwner).map((c) => [c.ref, c])
+  );
   // Every card still open belongs to the first page, however old: what waits on him is never a page away.
   const cards = all.filter(
     (d) =>
@@ -420,8 +422,10 @@ export async function readThread(
     ...(o.before
       ? []
       : [...open.values()]
-          .filter(isLifesThreadDecision)
-          .map((c) => lifesDecisionItemOf(c, c.at ?? to, laterUntil, looks))),
+          .filter(isLifeThreadRequest)
+          .map((c) =>
+            lifeRequestThreadItemOf(c, c.at ?? to, laterUntil, looks)
+          )),
   ].toSorted((a, b) => a.at.localeCompare(b.at));
   const opening = o.before
     ? undefined
@@ -429,7 +433,7 @@ export async function readThread(
         allOpen,
         new Set(items.flatMap((i) => (i.kind === "ask" ? [i.ref] : []))),
         (c) => !laterUntil(c.ref),
-        (c) => lifesDecisionItemOf(c, c.at ?? to, laterUntil, looks),
+        (c) => lifeRequestThreadItemOf(c, c.at ?? to, laterUntil, looks),
         endedMoveItemsOf(readCorrections(), now, gone)
       );
   const version = answerVersionOf(JSON.stringify({ items, opening }));
@@ -441,7 +445,7 @@ export async function readThread(
     | NonNullable<typeof opening>["asks"][number];
   const withFiles = (item: Item) =>
     item.kind === "ask"
-      ? { ...item, decision: withDecisionChatFiles(item.decision) }
+      ? { ...item, decision: withRequestChatFiles(item.decision) }
       : item;
   const isOlderCard = all.some((d) => d.at < from);
   return {
@@ -505,12 +509,12 @@ const endedMoveItemOf = (e: MoveEnded) => ({
 });
 
 /** Life's own decision that shows in his thread: every one but an agent's decision (its card is placed by its delivery) and his your move card. */
-const isLifesThreadDecision = (c: Decision) =>
+const isLifeThreadRequest = (c: RequestForOwner) =>
   c.group !== "agent question" && c.group !== "your move";
 
 /** Life's own open decision `c` as a thread item placed at `at`. */
-const lifesDecisionItemOf = (
-  c: Decision,
+const lifeRequestThreadItemOf = (
+  c: RequestForOwner,
   at: string,
   laterUntil: ReturnType<typeof readLaterUntil>,
   looks: Awaited<ReturnType<typeof matterLooks>>
@@ -548,10 +552,10 @@ const OPENING_PARTS: readonly { part: OpeningPart; says: string }[] = [
  * with every ask held he hears that nothing waits. Pure.
  */
 const openingOf = <I, E>(
-  decisions: readonly Decision[],
+  decisions: readonly RequestForOwner[],
   inThread: ReadonlySet<string>,
-  isWaiting: (c: Decision) => boolean,
-  itemOf: (c: Decision) => I,
+  isWaiting: (c: RequestForOwner) => boolean,
+  itemOf: (c: RequestForOwner) => I,
   ended: readonly E[] = []
 ) => {
   const byPart = Map.groupBy(

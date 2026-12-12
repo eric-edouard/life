@@ -68,7 +68,7 @@ import { ARCHIVE_LOOKBACK, openIncidents } from "../processes/archive";
 import { snapshot } from "../status/snapshot";
 import { supervisedJob } from "../watcher/job-status";
 import { backfill } from "./backfill";
-import { readDecisionsFor } from "./night-reads";
+import { readRequestsForNightReport } from "./night-reads";
 import type { NightOutcome } from "./processing-steps";
 import { runNightProcessing } from "./processing-steps";
 
@@ -406,7 +406,7 @@ export async function runNight(
       birthdays: (await readBirthdaysNear(await readPeople(), dayNow())).map(
         (b) => ({ name: b.name, relation: b.text })
       ),
-      decisions: await readDecisionsFor(rec),
+      decisions: await readRequestsForNightReport(rec),
       done: await readDoneFor(rec, day),
       episodes: found,
       extracted,

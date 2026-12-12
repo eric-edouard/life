@@ -1,7 +1,10 @@
 import { expect, test } from "bun:test";
 import { about, inputs, voice } from "../../test-data/decisions-test-inputs";
 import { decisionSubjectOf } from "../people/voice-guesses";
-import { decisionsOf, noMatterDecisionsByPartyOf } from "./decisions";
+import {
+  requestsForOwnerOf,
+  requestsWithoutMatterByPartyOf,
+} from "./decisions";
 
 const ID = "inf_kit";
 const REF = `person:${ID}`;
@@ -10,10 +13,10 @@ const REF = `person:${ID}`;
 test("a question he dismissed (`decision-dismissed`, by its ref) is never asked again", () => {
   const lines = [about(REF), about(REF)];
   expect(
-    decisionsOf(inputs(lines, { inferred: [ID] })).map((c) => c.ref)
+    requestsForOwnerOf(inputs(lines, { inferred: [ID] })).map((c) => c.ref)
   ).toEqual([REF]);
   expect(
-    decisionsOf({
+    requestsForOwnerOf({
       ...inputs(lines, { inferred: [ID] }),
       dismissedChecks: new Set([REF]),
     })
@@ -24,16 +27,18 @@ test("a question he dismissed (`decision-dismissed`, by its ref) is never asked 
 // dismissed.
 test("a voice question he dismissed is not asked again once its group gains a recording", () => {
   const first =
-    decisionsOf(inputs([], { voices: [voice("v1")] }))[0]?.ref ?? "";
+    requestsForOwnerOf(inputs([], { voices: [voice("v1")] }))[0]?.ref ?? "";
   const grown = voice("v1", {
     voices: [
       { conversationId: "c1", jobId: "job-1", speakerLabel: "A" },
       { conversationId: "c2", jobId: "job-2", speakerLabel: "B" },
     ],
   });
-  expect(decisionsOf(inputs([], { voices: [grown] }))[0]?.ref).not.toBe(first);
+  expect(requestsForOwnerOf(inputs([], { voices: [grown] }))[0]?.ref).not.toBe(
+    first
+  );
   expect(
-    decisionsOf({
+    requestsForOwnerOf({
       ...inputs([], { voices: [grown] }),
       dismissedChecks: new Set([decisionSubjectOf(first)]),
     })
@@ -51,7 +56,7 @@ test("a guess on no matter is about itself, not its suggestions", () => {
     subject: null,
     suggestedPeople: [bo],
   };
-  expect([...noMatterDecisionsByPartyOf([guessed], (r) => r).keys()]).toEqual([
-    "person:inf_lou",
-  ]);
+  expect([
+    ...requestsWithoutMatterByPartyOf([guessed], (r) => r).keys(),
+  ]).toEqual(["person:inf_lou"]);
 });

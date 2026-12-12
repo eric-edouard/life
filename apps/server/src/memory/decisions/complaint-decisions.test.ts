@@ -8,8 +8,8 @@ import {
 import { openingPartOf } from "../reads/opening-part";
 import { causeOf } from "./complaint-decisions";
 import type { RequestInputs } from "./decision-context";
-import { decisionsOf } from "./decisions";
-import type { Decision } from "./life-decisions";
+import { requestsForOwnerOf } from "./decisions";
+import type { RequestForOwner } from "./life-decisions";
 
 // "Wrong…" on the checks: offered on Life's own cards, its cause, and a card his complaint is at work on. Made-up lines.
 
@@ -42,16 +42,16 @@ test("“Wrong…” is on Life's own cards alone; its cause holds through a cou
     }),
     ...over,
   });
-  const list = decisionsOf(of());
+  const list = requestsForOwnerOf(of());
   expect(list.map((c) => [c.ref, Boolean(c.misread)])).toEqual([
     ["dec_00000000000c", false],
     ["name:dre", true],
     [REF, true],
   ]);
-  const name = list[1] as Decision;
+  const name = list[1] as RequestForOwner;
   expect(name.misread?.cause).toBe(causeOf(name, undefined, n.quote));
   // One more line riding on the name: the same cause, another card as shown.
-  const more = decisionsOf(
+  const more = requestsForOwnerOf(
     of({}, [n, guessed, line({ id: "obs_00000000dd01" })])
   ).find((c) => c.ref === "name:dre");
   expect(more?.misread?.cause).toBe(name.misread?.cause);
@@ -77,12 +77,12 @@ test("“Wrong…” is on Life's own cards alone; its cause holds through a cou
       },
     ],
   ]);
-  const fixed = decisionsOf(of({ fixing }));
+  const fixed = requestsForOwnerOf(of({ fixing }));
   expect(fixed.map((c) => c.ref)).toEqual([
     "dec_00000000000c",
     REF,
     "name:dre",
   ]);
   expect(fixed[2]?.beingFixed).toEqual(fixing.get(name.misread?.cause ?? ""));
-  expect(openingPartOf(fixed[2] as Decision)).toBeNull();
+  expect(openingPartOf(fixed[2] as RequestForOwner)).toBeNull();
 });

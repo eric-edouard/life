@@ -11,7 +11,7 @@ import { decisionAnswerEventIdOf } from "../../events/events";
 import type { AgentQuestion } from "../../memory/decisions/agent-question-lines";
 import { DECISIONS } from "../../memory/decisions/agent-question-lines";
 import { agentQuestionsNow } from "../../memory/decisions/agent-questions";
-import { answerAgentQuestion } from "../../memory/decisions/answer-agent-question";
+import { answerSubmittedRequest } from "../../memory/decisions/answer-agent-question";
 import { withdrawAnswer } from "../../memory/decisions/decision-after-answer";
 import { requestDecision } from "../../memory/decisions/decision-ask";
 import { laterPartFailed } from "../../sources/shared/chat-takes";
@@ -64,13 +64,13 @@ afterEach(() => {
 
 test("Undo before its agent acted: the answer is withdrawn and the card open again, his next answer the first; after, refused with nothing written", async () => {
   const { id } = await card();
-  await answerAgentQuestion(id, ["wait"]);
+  await answerSubmittedRequest(id, ["wait"]);
   expect(undoOf(read(id))).toEqual({ line: null });
   const r = await undoAnswer(id);
   expect(r.changed).toMatchObject({ deleted: false, state: "open" });
   expect(read(id).state).toBe("open");
   expect(read(id).voided?.at(-1)?.undone?.kind).toBe("answer-withdrawn");
-  await answerAgentQuestion(id, ["wait"]);
+  await answerSubmittedRequest(id, ["wait"]);
   expect(read(id).state).toBe("answered");
   // Its agent's turn took the answer: no Undo.
   setSettings({ desk: { defaultRuntime: "claude", runtimes: { claude: {} } } });
@@ -99,7 +99,7 @@ test("Undo before its agent acted: the answer is withdrawn and the card open aga
 
 test("Undo of a sent draft: refused where the chat allows no delete, nothing tried", async () => {
   const { id } = await card();
-  await answerAgentQuestion(id, ["send"], undefined, {
+  await answerSubmittedRequest(id, ["send"], undefined, {
     deliver: () => Promise.resolve(["whatsapp:155/1"]),
     via: "connector",
   });
@@ -115,7 +115,7 @@ test("Undo of a sent draft: refused where the chat allows no delete, nothing tri
 test("a half-sent draft keeps the ids that went when the next part was not sent, none when it may have gone", async () => {
   const sendWith = async (next: Error) => {
     const { id } = await card();
-    await answerAgentQuestion(id, ["send"], undefined, {
+    await answerSubmittedRequest(id, ["send"], undefined, {
       deliver: () =>
         Promise.reject(laterPartFailed(next, ["whatsapp:155/1"], 2)),
       via: "connector",
@@ -146,7 +146,7 @@ test("Undo while the send his answer started is under way: refused with nothing 
   const delivering = new Promise((r) => {
     started = r as never;
   });
-  const sending = answerAgentQuestion(id, ["send"], undefined, {
+  const sending = answerSubmittedRequest(id, ["send"], undefined, {
     deliver: () => {
       started();
       return handed;
@@ -175,13 +175,13 @@ test("Send, Undo, Send again: the second answer goes under a send id of its own,
     events.set(txn, events.get(txn) ?? `whatsapp:155/${events.size + 1}`);
     return Promise.resolve([events.get(txn) ?? ""]);
   };
-  await answerAgentQuestion(id, ["send"], undefined, {
+  await answerSubmittedRequest(id, ["send"], undefined, {
     deliver,
     via: "connector",
   });
   expect(read(id).send?.eventId).toBe("whatsapp:155/1");
   withdrawAnswer(id, { unsent: "whatsapp:155/1" });
-  await answerAgentQuestion(id, ["send"], undefined, {
+  await answerSubmittedRequest(id, ["send"], undefined, {
     deliver,
     via: "connector",
   });
@@ -224,7 +224,10 @@ test("undo-added-calendar-event: Undo removes Life's event from the calendar it 
       calendar: "Trips",
       eventId: ids.shift() ?? "",
     });
-  await answerAgentQuestion(id, ["add"], undefined, { add, via: "connector" });
+  await answerSubmittedRequest(id, ["add"], undefined, {
+    add,
+    via: "connector",
+  });
   // He moved his appointments to another calendar since: the event is removed from the one it went to.
   setSettings({
     appointmentsCalendar: { account: "me@example.com", calendar: "Life" },
@@ -246,7 +249,10 @@ test("undo-added-calendar-event: Undo removes Life's event from the calendar it 
   expect(r.changed).toMatchObject({ removed: true, state: "open" });
   expect(read(id).state).toBe("open");
   expect(read(id).added).toBeUndefined();
-  await answerAgentQuestion(id, ["add"], undefined, { add, via: "connector" });
+  await answerSubmittedRequest(id, ["add"], undefined, {
+    add,
+    via: "connector",
+  });
   expect(read(id).added?.eventId).toBe("gcal-2");
   // An add that failed, or one written before the line named its calendar, offers no Undo.
   expect(

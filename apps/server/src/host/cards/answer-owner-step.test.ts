@@ -35,7 +35,7 @@ afterAll(() => rmSync(CORRECTIONS, { force: true }));
 test("owner-step-not-a-matter: Mark as done on an owner step's card ends its step, with no matter to close", async () => {
   const checks = spyOn(
     await import("../../memory/decisions/decisions"),
-    "decisionsNow"
+    "readRequestsForOwner"
   ).mockResolvedValue([CARD]);
   const people = spyOn(
     await import("../../memory/people/read-people"),

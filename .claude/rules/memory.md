@@ -26,7 +26,7 @@ it (G1), and that a module exporting a writer exports no read, nor a read module
 | `communication-styles/*` | `memory/communication-styles/communication-styles.ts:writeStyle` | always |
 | `complaints.jsonl` | `memory/ledger/complaint-record.ts:mendTail`, `memory/ledger/complaint-record.ts:recordComplaints` | single synchronous append calls |
 | `corrections.jsonl` | `memory/corrections/record-corrections.ts:recordCorrections` | single synchronous append calls |
-| `decisions.jsonl` | `memory/decisions/answer-agent-question.ts:answerAgentQuestion`, `memory/decisions/answer-agent-question.ts:recordDoneSeen`, `memory/decisions/answer-agent-question.ts:settleOnAnswer`, `memory/decisions/decision-after-answer.ts:rateDecision`, `memory/decisions/decision-after-answer.ts:withdrawAnswer`, `memory/decisions/decision-ask.ts:appendWithdrawals`, `memory/decisions/decision-ask.ts:askCard`, `memory/decisions/decision-ask.ts:keepDraft`, `memory/decisions/decision-delivery.ts:recordDelivered`, `memory/decisions/decision-revision.ts:askRevision`, `memory/decisions/decision-send.ts:appendOutcome`, `memory/decisions/decision-send.ts:sendInTurn`, `memory/decisions/hand-edit.ts:editDraftByHand` | single synchronous append calls |
+| `decisions.jsonl` | `memory/decisions/answer-agent-question.ts:answerSubmittedRequest`, `memory/decisions/answer-agent-question.ts:recordDoneSeen`, `memory/decisions/answer-agent-question.ts:settleOnAnswer`, `memory/decisions/decision-after-answer.ts:rateSubmittedRequest`, `memory/decisions/decision-after-answer.ts:withdrawAnswer`, `memory/decisions/decision-ask.ts:appendWithdrawals`, `memory/decisions/decision-ask.ts:askCard`, `memory/decisions/decision-ask.ts:keepDraft`, `memory/decisions/decision-delivery.ts:recordDelivered`, `memory/decisions/decision-revision.ts:askRevision`, `memory/decisions/decision-send.ts:appendOutcome`, `memory/decisions/decision-send.ts:sendInTurn`, `memory/decisions/hand-edit.ts:editDraftByHand` | single synchronous append calls |
 | `episodes/*` | `memory/episodes/episodes.ts:writeDay` | always |
 | `extracted.jsonl` | `memory/observations/record-reading.ts:recordReading` | always |
 | `files.jsonl` | `memory/units/record-files.ts:recordFiles` | single synchronous append calls |
@@ -93,9 +93,9 @@ What each writer is for, and a line is never rewritten:
 - `read-replies/`: only through `storeReply` (`memory/people/store-reply.ts`), by the night's reads and, by day, voice naming
   on arrival and appointment extraction.
 - `observations-restored` corrections lift outdated facts after Reopen/Undo; historical `matter-reopened` lines stay readable for observations but WritableCorrection refuses them at correction writes.
-- `decisions.jsonl`: `answerAgentQuestion` and `recordDoneSeen` (`memory/decisions/answer-agent-question.ts`; sends: `sendOnAnswer`, `memory/decisions/decision-send.ts`, its `send-started` and outcome lines, and a remainder card's `asked` and `delivered` lines),
-  `withdrawDraftsAnsweredInChat` (`memory/decisions/answered-himself.ts`), `editDraftByHand` (`memory/decisions/hand-edit.ts`), `askRevision` (`memory/decisions/decision-revision.ts`), `withdrawDeletedDecisions`, the gate's `recordDelivered`,
-  `withdrawAnswer` and `rateDecision` (`memory/decisions/decision-after-answer.ts`), `requestDecision` and the withdrawals (`memory/decisions/decision-ask.ts`). Older schema
+- `decisions.jsonl`: `answerSubmittedRequest` and `recordDoneSeen` (`memory/decisions/answer-agent-question.ts`; sends: `sendOnAnswer`, `memory/decisions/decision-send.ts`, its `send-started` and outcome lines, and a remainder card's `asked` and `delivered` lines),
+  `withdrawDraftsAnsweredInChat` (`memory/decisions/answered-himself.ts`), `editDraftByHand` (`memory/decisions/hand-edit.ts`), `askRevision` (`memory/decisions/decision-revision.ts`), `withdrawRequestsForDeletedSources`, the gate's `recordDelivered`,
+  `withdrawAnswer` and `rateSubmittedRequest` (`memory/decisions/decision-after-answer.ts`), `requestDecision` and the withdrawals (`memory/decisions/decision-ask.ts`). Older schema
   versions' lines stay, skipped. His typed card's `asked` line carries `origin: typed` (written only from the
   connector's flag, never from a request's body) with its silent `delivered` line in the same append; a remainder card's
   `asked` line its `remainderOf` and `since`, in the same append as its silent `delivered`; a hand-edit copy its `since`;
@@ -171,13 +171,13 @@ processes: `inTurn`, `oneAtATimeAcross`). One Life per Mac: the archive, the wat
 ## Decisions and what blocks him
 
 - What the memory holds, in words, is `memoryLinesNow` (`doubts.ts`); a line is doubtful only by `guessedOf`, never
-  stored. What he is asked comes only from `decisionsNow` (`decisions.ts`), never stored: one decision per guess, no limit.
+  stored. What he is asked comes only from `readRequestsForOwner` (`decisions.ts`), never stored: one decision per guess, no limit.
 - An unplaced name is asked only while the person matters, never a description (`nameGroupsOf`, life#724). His "I
   don't care", tapped or said, is one `decision-dismissed` on that question's ref, never on a name. A sure guess (`INFERRED_SURE_AT`) or an organization (`isSettledGuess`) is never asked;
   another guessed person only while an open matter rides on it (his choice), else Life goes by its guess.
 - What needs him comes only from `openingPartOf` (`opening-part.ts`; his three parts: `now`, `questions`,
   `done`, "Done, or still on?": ending checks, then every step of his not due). His inbox holds every open ask but an
-  ending check (`isInboxDecision`) and a your move card the matter gate hides (his snooze or Later); a quiet one
+  ending check (`isInboxRequestForOwner`) and a your move card the matter gate hides (his snooze or Later); a quiet one
   (private, uncertain, below his `minInterruptImpact`: `matterGateOf`) comes last, never blocking, in `inboxOrderOf`'s order; the badge counts the `now` part (a your move card only when `askOfStep`
   says so). `askOfStep` is the one rule for his steps: it blocks when
   due within his `askWithinDays` (3 by default).
@@ -223,5 +223,5 @@ processes: `inTurn`, `oneAtATimeAcross`). One Life per Mac: the archive, the wat
 - Model output is cached by unit hash and prompt version (`docs/architecture.md`). Bump a version only when its meaning
   changes; ask before re-running the archive. An add-on's prompt variant shares the base's cache (`isPromptVersion`,
   `models/prompt-parts.ts`).
-- `decisionsNow` and `fixesNow` only read, in every process that calls them: an act a fix ask needs (LINE's sign-back-in,
+- `readRequestsForOwner` and `fixesNow` only read, in every process that calls them: an act a fix ask needs (LINE's sign-back-in,
   `signBackIn`) runs in the watcher alone and leaves its state in a file the readers read.

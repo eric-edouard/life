@@ -3,7 +3,7 @@ import { clock, MIN } from "../../core/clock";
 import { writeJson } from "../../core/files";
 import { AGENT_WORD } from "../../core/life-names";
 import { notifyArgs, WINDOWS } from "../../core/platform";
-import type { Decision } from "../../memory/decisions/life-decisions";
+import type { RequestForOwner } from "../../memory/decisions/life-decisions";
 import { entryLine, LedgerEntry } from "../../records/ledger-entry";
 import { action, madeBy } from "../../test-data/record-fixtures";
 import { WATCHER_HEALTH } from "../watcher/watcher-health";
@@ -226,7 +226,10 @@ test("the Birthdays section comes first, each name with when; none when no birth
   expect(text.indexOf("Birthdays")).toBeLessThan(text.indexOf("What it found"));
 });
 
-const check = (guess: string, ridesOn: Decision["ridesOn"]): Decision => ({
+const check = (
+  guess: string,
+  ridesOn: RequestForOwner["ridesOn"]
+): RequestForOwner => ({
   about: ["+33600000001"],
   asker: "life",
   at: null,
@@ -290,7 +293,7 @@ test("Waiting on you comes first with every open decision; the Checks section ho
   expect(successReport("2026-10-15", 1000, n).text).not.toContain(
     "Waiting on you"
   );
-  const decision = (i: number): Decision => ({
+  const decision = (i: number): RequestForOwner => ({
     about: [],
     asker: "planner",
     at: "2026-10-15T08:00:00.000Z",

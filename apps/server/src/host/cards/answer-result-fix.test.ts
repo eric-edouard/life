@@ -9,7 +9,7 @@ test("fix-at-mac-answer-decodes: the Messages fix's At my Mac answers in the pho
   const ref = "fix:messages-automation/0.26.6 25B200";
   const listed = spyOn(
     await import("../../memory/decisions/decisions"),
-    "decisionsNow"
+    "readRequestsForOwner"
   ).mockResolvedValue([
     {
       about: [],

@@ -13,7 +13,7 @@ import {
   withdrawnOf,
 } from "./agent-question-lines";
 import { readAll } from "./agent-question-state";
-import { readAgentQuestionById } from "./agent-questions";
+import { readSubmittedRequestById } from "./agent-questions";
 import { takeMattersHeAnswered } from "./answered-himself";
 import { sinceOf } from "./decision-send";
 
@@ -27,8 +27,10 @@ export const EDITED_BY_HAND =
   "he edited the draft himself; his text is the new card";
 
 /** Card `id`, open now, for his gesture on it; refused otherwise. */
-export function openAgentQuestionOf(id: string, now: Date) {
-  const d = readAgentQuestionById(id, now, { withTyped: true });
+export function requireOpenSubmittedRequest(id: string, now: Date) {
+  const d = readSubmittedRequestById(id, now, {
+    includeOwnerComposedMessages: true,
+  });
   if (d?.state !== "open") {
     throw notDone(`${id} is ${d ? d.state : "no card"}.`);
   }
@@ -100,7 +102,7 @@ export function editDraftByHand(
   edit: { bubbles: readonly BubbleEdit[] },
   now = clock()
 ) {
-  const d = openAgentQuestionOf(id, now);
+  const d = requireOpenSubmittedRequest(id, now);
   const { draft } = d;
   if (!draft) {
     throw notDone(

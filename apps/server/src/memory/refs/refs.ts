@@ -18,7 +18,7 @@ import { shownRecipientOf } from "../asks/draft";
 import { isDay } from "../time/zone-time";
 import type { ReadPartRef } from "./read-part";
 import { parseReadPartRef } from "./read-part";
-import { AgentQuestionId, isAskPage } from "./ref-kinds";
+import { isAskPage, SubmittedRequestId } from "./ref-kinds";
 
 // The one grammar of what `fetch` opens (`openById`), which a card's `life:` links name and the phone is told the kind of
 // (`lifeLinksOf`). Pure: whether a ref names something that exists is its kind's reader's to say (`find-refs.ts`).
@@ -90,7 +90,7 @@ const BY_FORM: {
     | "unit";
 }[] = [
   { is: (id) => AppointmentId.safeParse(id).success, kind: "appointment" },
-  { is: (id) => AgentQuestionId.safeParse(id).success, kind: "decision" },
+  { is: (id) => SubmittedRequestId.safeParse(id).success, kind: "decision" },
   { is: (id) => EpisodeId.safeParse(id).success, kind: "episode" },
   { is: (id) => InstructionId.safeParse(id).success, kind: "instruction" },
   {
@@ -139,7 +139,7 @@ export function parseRef(id: string): Ref | { error: string } {
   }
   if (id.startsWith(SLIP)) {
     const card = id.slice(SLIP.length);
-    return AgentQuestionId.safeParse(card).success
+    return SubmittedRequestId.safeParse(card).success
       ? { card, id, kind: "slip" }
       : { error: `"${id}" is not a slip ref (payment-slip:<dec_id>)` };
   }

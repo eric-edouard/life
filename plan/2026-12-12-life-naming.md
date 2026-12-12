@@ -2,10 +2,10 @@
 
 Created: 2026-12-12
 Updated: 2026-12-12
-Branch: t3/life-request-types
+Branch: t3/life-owner-request-model
 Thread: 1b6802e9-32a7-40cb-87e8-b74a8d06103a
 Worktree: t3-87834391-50324dc1313638d5
-PRs: [#3100](https://github.com/eric-edouard/life/pull/3100)
+PRs: [#3100](https://github.com/eric-edouard/life/pull/3100), [#3101](https://github.com/eric-edouard/life/pull/3101)
 
 ## Objective
 
@@ -593,9 +593,9 @@ One owner for the shared plan. Each batch owns its tests and all affected active
 - [x] Foundation (D01–D04, D14–D15). Rules, glossary direction without changing registered names, and scripts/gates terminology checks with positive and negative cases. Protect both generations of strict paths in .work-on-code.json and gates. Non-production direct landing. Blocked by: independent plan review.
 - [x] PR 1 (D01, D14, D20). Remove retired test names and require zero in the naming gate. Blocked by: foundation.
 - [x] Automation (D11, D20). Inventory stored keys and queued actions, build the deterministic rename script and classify the dry run. The offline scanner and tests ship with the plan. Apply the preview only at the coordinated switch. Blocked by: PR 1.
-- [ ] PR 3a (D01, D21). Rename seven request and answer types in the server. Require byte-identical JavaScript for all changed TypeScript files and a clean second pass. Blocked by: automation.
+- [x] PR 3a (D01, D21). Rename seven request and answer types in the server. Require byte-identical JavaScript for all changed TypeScript files and a clean second pass. Blocked by: automation.
 - [ ] PR 3b (D01, D05–D06). Request model, host/cards, memory/decisions, wire mappings, draft handling and replay protection. Prove typed messages, conflicts, approvals, partial delivery and uncertain outcomes with synthetic sends. Blocked by: PR 3a.
-- [ ] PR 4 (D01, D05). Mechanical request symbol and module moves across server and clients, imports, package references and matching tests. Preserve serialized spellings and validate decoding, permission gates and notification identifiers. Blocked by: PR 3b.
+- [ ] PR 4 (D01, D05). Move the shared DecisionGroup enum with the Swift parity assertion that reads its server declaration. Mechanical request symbol and module moves across server and clients, imports, package references and matching tests. Preserve serialized spellings and validate decoding, permission gates and notification identifiers. Blocked by: PR 3b.
 - [ ] PR 5 (D02, D11). Mechanical agent service and read-layer moves, tools, host entry points, packaging, CLI, gate paths and associated import tests. Preserve installed job labels, settings and credential paths. Blocked by: PR 4.
 - [ ] PR 6 (D02, D07). Assignment, service lifecycle and recovery terminology, agent service diagnostics and test ownership. Exercise restart, assignment transfer, runtime switch and agent isolation. Blocked by: PR 5.
 - [ ] PR 7 (D07, D10). Memory readers, matters, history and transport response names. Test filters, controls, all completion states and cached reads across clients. Blocked by: PR 6.
@@ -615,7 +615,7 @@ One owner for the shared plan. Each batch owns its tests and all affected active
 
 ## Outcome
 
-Foundation landed. The matter retirement search on f795d356e returned zero matches. No prompt changes or stored migrations have run.
+Foundation and PRs 1 and 3a landed. The seven PR 3a types have zero active references and all 30 transpiled JavaScript files matched before and after. The matter retirement search on f795d356e returned zero matches. No prompt changes or stored migrations have run.
 
 ## Rollout debt plan
 
@@ -629,7 +629,7 @@ Deletes: Retire overlapping domain aliases, obsolete phase definitions, duplicat
 Behavior: Preserve send authorization, action results, state membership, thresholds and access. Distinguish connecting from ready in reporting. Do not change scheduling or silently close additional matters.
 Net lines: Estimate +950 / −750 handwritten lines across the rollout including tests. Mechanical moves should be neutral. Recheck each batch before building.
 
-## Debt plan
+## PR 3a (merged in 5f1589c73)
 
 Size: medium
 Risk: normal (PR 3a, erased TypeScript types and their references only)
@@ -641,3 +641,17 @@ Deletes: Seven ambiguous type names, with no aliases.
 Behavior: Compare Bun-transpiled output before and after formatting. Preserve every runtime value, permission, serialized field and prompt input.
 Net lines: +120 / −117 for source and tests.
 Regression case: none: type names only. Verify unchanged JavaScript, run affected tests and reject leftover identifiers.
+
+## Debt plan
+
+Size: medium
+Risk: strict (PR 3b, mechanical request model and operation names in the agent, HTTP, answer and delivery paths)
+Signed: codex/gpt-6.3-astra (effort: medium), thread: Find Renaming Change and Merge Status (1b6802e9-32a7-40cb-87e8-b74a8d06103a)
+Inventory: `rg -nw 'Decision|readOpenDecision|isTypedCard|withdrawDecision|answerAgentQuestion|askTypedCard|answerDecision' apps/server/src scripts` and the full PR replacement map cover 170 files including 86 tests. Start at memory/decisions/life-decisions.ts:206, agent-questions.ts:382, agent-question-lines.ts:108, decision-ask.ts:115, answer-agent-question.ts:231, host/http/tools/request-decision.ts:151, decision-tools.ts:179, host/cards/answer-result.ts:549 and host/outputs/report.ts:57 under apps/server/src.
+Shape: One request model includes computed and submitted requests. Distinguish the submitted event fold and owner-composed messages. Name answer, withdrawal, reads and push operations at their current definitions and callers. Keep the submission type and functions imported by events.ts, and prompt-linked references, for D19.
+State: None. Keep stored keys, typed origin, replay versions, tool and wire spellings intact.
+Deletes: Retire replaced symbols without aliases. Retain literal examples of real decisions and references to the current Swift model.
+Behavior: Preserve phone authority, preview, withdrawal, answer replay, draft conflicts, partial delivery and uncertain sends. Compare runtime tokens after reversing only the mapping and normalizing imports. Run the affected tests and the full landing gate.
+The duplicate check found two existing structural matches under new hashes. Share the optional nonempty string validator and group optional raw index text fields by type. Remove four obsolete duplicate entries.
+Net lines: +1,381 / −1,183 before this note, including a formatted documentation table.
+Regression case: none: behavior-preserving renames with existing synthetic authorization and delivery cases.

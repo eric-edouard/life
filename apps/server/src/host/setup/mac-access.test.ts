@@ -22,7 +22,7 @@ import {
 } from "../../events/events";
 import type { AccessStatuses } from "../../memory/asks/access";
 import { ACCESS_STATUSES, readAccessStatuses } from "../../memory/asks/access";
-import { decisionOfAgentQuestion } from "../../memory/decisions/agent-question-card";
+import { submittedRequestOf } from "../../memory/decisions/agent-question-card";
 import { DECISIONS } from "../../memory/decisions/agent-question-lines";
 import { agentQuestionsNow } from "../../memory/decisions/agent-questions";
 import { requestDecision } from "../../memory/decisions/decision-ask";
@@ -97,7 +97,7 @@ beforeEach(async () => {
   process.env.LIFE_EVENTKIT = FAKE;
   listed = spyOn(
     await import("../../memory/decisions/decisions"),
-    "decisionsNow"
+    "readRequestsForOwner"
   ).mockImplementation(async () =>
     agentQuestionsNow()
       .filter((d) => d.state === "open")
@@ -146,7 +146,7 @@ test("his I'm at my Mac: the missing step's prompt is shown there, his answer vo
   // The statuses the look read are what the card shows: contacts ticked, photos still to do.
   const card = agentQuestionsNow().find((d) => d.id === id);
   expect(card?.state).toBe("open");
-  const shown = card && decisionOfAgentQuestion(card, readAccessStatuses());
+  const shown = card && submittedRequestOf(card, readAccessStatuses());
   expect(shown?.needs[0]).toMatchObject({
     line: "1. Allow Life to see your photos\n2. Allow Life to read your contacts (done)",
     steps: [

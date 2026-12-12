@@ -62,7 +62,7 @@ export interface Standing {
   ) => { personal: ClosenessLevel; work: ClosenessLevel } | undefined;
 }
 
-/** A party as a list row: its closer level, its last exchange, and whether anything with them needs him: a running matter of theirs that does, or an open check about them on no matter (`hasAsk`, `noMatterDecisionsByPartyOf`). Pure. */
+/** A party as a list row: its closer level, its last exchange, and whether anything with them needs him: a running matter of theirs that does, or an open check about them on no matter (`hasAsk`, `requestsWithoutMatterByPartyOf`). Pure. */
 export const rowOf = (
   party: Party,
   standing: Standing,
@@ -195,7 +195,7 @@ export interface NowInputs {
   communicationStyle: CommunicationStyleLine[];
   /** The style's digest a draft to them carries (`styleDigest`), or that it is being made; none read, none shown. */
   communicationStyleState?: { digest: string } | { state: "being made" };
-  /** His open checks about them on no matter (`noMatterDecisionsByPartyOf`), as `read_inbox` gives them, in its order. */
+  /** His open checks about them on no matter (`requestsWithoutMatterByPartyOf`), as `read_inbox` gives them, in its order. */
   decisions: InboxRequestForOwner[];
   details: DetailLine[];
   episodes: { month: string; titles: string[] }[];
