@@ -92,7 +92,7 @@ export const NON_IMPORT_EDGES: Record<string, string[]> = {
     "./scripts/gates/check-scope.test.ts",
     "./scripts/gates/workspace-types.test.ts",
   ],
-  "scripts/gates/heavy-lane.ts": ["./scripts/gates/heavy-lane.test.ts"],
+  "scripts/gates/heavy-lane.ts": ["./scripts/gates/heavy-lane-script.test.ts"],
   "scripts/gates/note-test-file.ts": ["./scripts/gates/run-step.test.ts"],
   "scripts/gates/run-step.ts": [
     "./scripts/gates/check-outcomes.test.ts",
@@ -108,7 +108,10 @@ export const NON_IMPORT_EDGES: Record<string, string[]> = {
   "tools/build-and-swap.sh": ["./scripts/release/build-and-swap.test.ts"],
   "tools/close-epic.sh": ["./scripts/doors/close-epic.test.ts"],
   "tools/heavy.sh": [
-    "./scripts/gates/heavy-lane.test.ts",
+    "./scripts/gates/heavy-lane-locks.test.ts",
+    "./scripts/gates/heavy-lane-priority.test.ts",
+    "./scripts/gates/heavy-lane-script.test.ts",
+    "./scripts/gates/heavy-lane-wait.test.ts",
     "./scripts/gates/heavy-lane-slots.test.ts",
     "./scripts/gates/heavy-lane-routing.test.ts",
     "./scripts/gates/heavy-lane-memory.test.ts",

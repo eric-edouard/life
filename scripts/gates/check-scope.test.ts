@@ -598,7 +598,10 @@ describe("tool edges retain every door and lane test 12", (): void => {
       suites.sort((a: string, b: string): number => a.localeCompare(b))
     );
     expect(NON_IMPORT_EDGES["tools/heavy.sh"]).toStrictEqual([
-      "./scripts/gates/heavy-lane.test.ts",
+      "./scripts/gates/heavy-lane-locks.test.ts",
+      "./scripts/gates/heavy-lane-priority.test.ts",
+      "./scripts/gates/heavy-lane-script.test.ts",
+      "./scripts/gates/heavy-lane-wait.test.ts",
       "./scripts/gates/heavy-lane-slots.test.ts",
       "./scripts/gates/heavy-lane-routing.test.ts",
       "./scripts/gates/heavy-lane-memory.test.ts",

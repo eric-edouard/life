@@ -110,7 +110,7 @@ default_slot() {
   fi
 }
 waited=0
-# How often a waiting job looks again; its test (scripts/gates/heavy-lane.test.ts) shortens it.
+# How often a waiting job looks again; its test (scripts/gates/heavy-lane-wait.test.ts) shortens it.
 POLL=${LIFE_HEAVY_POLL:-2}
 if [ -n "${HEAVY_LANE:-}" ]; then
   poll=$POLL; [ "$HEAVY_LANE" = "light" ] && [ -z "${LIFE_HEAVY_POLL:-}" ] && poll=1
