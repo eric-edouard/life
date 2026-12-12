@@ -234,6 +234,11 @@
       "command": "rg -n 'Desk health|the desk has not queued' apps/server/src/host",
       "why": "Check owner-visible reports and pending answer reasons still use the agent service terminology.",
       "from": "https://github.com/eric-edouard/life/pull/3115"
+    },
+    {
+      "command": "rg -n 'meteredUsageCostWhenPositive|showNotBilled|guard let cost|canCharge' apps/server/src/host/outputs/spending-read.ts apps/ios/LifeWire/Sources/LifeWire/Models/ModelSpending.swift",
+      "why": "Check whether an omitted charge could mean missing price evidence, including when a plan estimate is also present.",
+      "from": "https://github.com/eric-edouard/life/pull/3115"
     }
   ],
   "exclude": [

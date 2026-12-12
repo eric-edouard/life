@@ -76,12 +76,10 @@ public struct TokenSpending: Decodable, Sendable, Equatable {
     internal var hasUsage: Bool { tokens > 0 || (meteredUsageCost?.amount ?? 0) > 0 || !hasCompleteCostData }
 
     internal var costDescription: String {
-        let charge: String? = meteredUsageCost.map { usage in
-            SpendWords.knownCost(usage.amount, complete: hasCompleteCostData) + " metered"
-        }
+        let complete: Bool = hasCompleteCostData
+        let charge: String? = meteredUsageCost.map { SpendWords.knownCost($0.amount, complete: complete) + " metered" }
         if let charge, estimatedListPriceCost.amount == 0 { return charge }
-        let plan: String = SpendWords.listPrice(
-            estimatedListPriceCost.amount, complete: hasCompleteCostData, showNotBilled: true)
+        let plan: String = SpendWords.listPrice(estimatedListPriceCost.amount, complete: complete, showNotBilled: true)
         return charge.map { $0 + ", " + plan } ?? plan
     }
 
@@ -153,10 +151,10 @@ public enum SpendWords {
     }
 
     internal static func listPrice(_ amount: Double, complete: Bool, showNotBilled: Bool = false) -> String {
+        if !complete, amount == 0 { return "Cost unavailable" }
+        if !complete { return knownCost(amount, complete: false) + " at list price, incomplete cost data" }
         let price: String = amount < 1 ? dollars(amount) : "$\(Int(amount.rounded()))"
-        let estimate: String = complete ? "≈ " + price : knownCost(amount, complete: false)
-        return estimate + " at list price" + (showNotBilled ? ", not billed" : "")
-            + (complete ? "" : ", incomplete cost data")
+        return "≈ \(price) at list price" + (showNotBilled ? ", not billed" : "")
     }
 }
 
@@ -240,11 +238,13 @@ public struct ModelSpending: Decodable, Sendable, Equatable, ParsedRead, NamesPa
             let complete: Bool = settled && !incomplete.contains { $0.canCharge(kind) }
             let plan: String? = row.estimatedListPriceCost.map { estimate in
                 SpendWords.listPrice(
-                    estimate.amount, complete: incomplete.isDisjoint(with: [.claude, .codex]), showNotBilled: true)
+                    estimate.amount, complete: complete && incomplete.isDisjoint(with: [.claude, .codex]),
+                    showNotBilled: true)
             }
             guard let cost = row.meteredUsageCost?.amount else {
                 return SpendLine(
-                    title: kind.name, value: SpendWords.tokens(row.tokens ?? 0), detail: plan ?? "Not billed")
+                    title: kind.name, value: SpendWords.tokens(row.tokens ?? 0),
+                    detail: plan ?? (complete ? "Not billed" : "Cost unavailable"))
             }
             let note: String? = !settled ? "Voice or Apify costs pending" : kind.isForMatters ? "for your matters" : nil
             return SpendLine(

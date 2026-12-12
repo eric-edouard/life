@@ -85,7 +85,7 @@ private func lines(_ kinds: String, providers: String = "[]", unsettled: Int = 0
     let agents = #"[{"kind":"agents","tokens":500000,\#(price)}]"#
     #expect(
         try lines(agents, providers: plans).last?.detail
-            == "At least $1.20 at list price, not billed, incomplete cost data")
+            == "At least $1.20 at list price, incomplete cost data")
     let voice = SpendLine(title: "Voice or Apify", value: "Cost unavailable", detail: "2 not settled yet")
     #expect(try lines("[]", unsettled: 2) == [voice])
 }
@@ -118,7 +118,7 @@ private func lines(_ kinds: String, providers: String = "[]", unsettled: Int = 0
     #expect(matter.spending?.tokens == 0 && matter.spendingLine == nil)
     let none = #""equivalent":{"amount":0,"basis":"equivalent","currency":"USD"}"#
     let unreported = try decoded(TokenSpending.self, #"{"tokens":0,"reported":false,\#(none)}"#)
-    #expect(unreported.words() == "0 tokens, Cost unavailable at list price, not billed, incomplete cost data")
+    #expect(unreported.words() == "0 tokens, Cost unavailable")
 }
 
 @Test internal func meteredAndPlanUsageRemainSeparate() throws {
@@ -138,4 +138,17 @@ private func lines(_ kinds: String, providers: String = "[]", unsettled: Int = 0
     let rows: [SpendLine] = try lines(kinds, providers: providers)
     #expect(rows.suffix(3).map(\.value) == ["$0", "Cost unavailable", "At least $2.00"])
     #expect(rows.suffix(3).map(\.isZero) == [true, false, false])
+}
+
+@Test internal func missingMeteredPriceKeepsAgentAndMatterCostsUncertain() throws {
+    let providers: String = #"[{"provider":"openrouter","reported":false,"billed":{"amount":0}}]"#
+    for (amount, expected) in [(0, "Cost unavailable"), (3, "At least $3.00 at list price, incomplete cost data")] {
+        let usage: String = #""tokens":42,"equivalent":{"amount":\#(amount)}"#
+        let session: TokenSpending = try decoded(TokenSpending.self, #"{\#(usage),"reported":false}"#)
+        #expect(session.words(on: "OpenRouter") == "42 tokens on OpenRouter, " + expected)
+        #expect(session.words() == "42 tokens, " + expected)
+        let categories: [SpendLine] = try lines(#"[{"kind":"agents",\#(usage)}]"#, providers: providers)
+        #expect(categories.last?.detail == expected)
+    }
+    #expect(try lines(#"[{"kind":"agents","tokens":42}]"#, providers: providers).last?.detail == "Cost unavailable")
 }
