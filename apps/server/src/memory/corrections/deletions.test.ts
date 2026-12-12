@@ -98,12 +98,15 @@ test("a record read from deleted words is gone: by its id, the line it cites, it
 });
 
 test("a derived read shown deleted words shows again only once it is redone after that deletion", () => {
-  const d: Deletions = {
-    ...NO_DELETIONS,
-    hidden: new Map([
-      [shownKeyOf.situation("person:kit"), "2026-11-20T00:00:00.000Z"],
-    ]),
-  };
+  const key = shownKeyOf.situation("person:kit");
+  const d = deletionsOf([
+    deleted({ at: "2026-11-20T00:00:00.000Z", shown: [key] }),
+    deleted({ at: "2026-11-20T06:00:00.000+07:00", shown: [key] }),
+  ]);
+  expect(isHiddenUntilRedone(key, "2026-11-20T06:30:00.000+07:00", d)).toBe(
+    true
+  );
+  expect(isHiddenUntilRedone(key, "2026-11-20T00:01:00.000Z", d)).toBe(false);
   expect(
     isHiddenUntilRedone("situation:person:kit", "2026-11-01T00:00:00.000Z", d)
   ).toBe(true);

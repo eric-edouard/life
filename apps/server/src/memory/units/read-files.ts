@@ -1,11 +1,14 @@
+import { daysBefore } from "../../core/clock";
 import { isSameStamp, readFileStamp } from "../../core/file-stamp";
 import { FileEntry } from "../../records/file-entry";
 import type { SourceEvent, SourceFile } from "../../records/source";
 import { deletionsNow } from "../corrections/corrections";
 import type { Deletions } from "../corrections/deletions";
 import { fileRefOf, isGone } from "../corrections/deletions";
+import { runAt } from "../runs/run-ids";
 import { readAppendedLatest } from "../store/appended-reads";
 import { FILES } from "../store/memory-paths";
+import { localDate } from "../time/zone-store";
 import { isOnHand } from "./file-byte-readers";
 
 // What Life read off a message's files (memory/files.jsonl), shown as lines of its message: every step, search and the
@@ -20,14 +23,40 @@ const KINDS: [string, string][] = [
   ["application/pdf", "pdf"],
 ];
 
+interface FileView {
+  describedOn: (day: string) => number;
+  files: ReadonlyMap<string, FileEntry>;
+}
 let shownFiles:
   | {
       all: ReadonlyMap<string, FileEntry>;
       d: Deletions;
-      files: ReadonlyMap<string, FileEntry>;
       stamp: ReturnType<typeof readFileStamp>;
+      view: FileView;
     }
   | undefined;
+
+/**
+ * How many contents the model described on `day`, by their hash (one content met under several refs counts once). Only
+ * lines whose run id starts within a day of `day` reach `localDate` (a zone can shift the day by one), so a long ledger costs a prefix check each.
+ * The night's runs count too (a 3am night describing yesterday's files spends today's): the limit is a ceiling on a
+ * day's spend, whoever spent it, and the night's leftovers are few.
+ */
+const describedOn = (
+  known: ReadonlyMap<string, FileEntry>,
+  day: string
+): number => {
+  const near = new Set([daysBefore(day, 1), day, daysBefore(day, -1)]);
+  return new Set(
+    [...known.values()].flatMap((e) =>
+      e.madeBy &&
+      near.has(e.madeBy.run.slice(0, 10)) &&
+      localDate(runAt(e.madeBy.run)) === day
+        ? [e.hash]
+        : []
+    )
+  ).size;
+};
 
 /** A file as a line of its message: `[photo IMG_2910.HEIC, described by Life: … | text: …]`, `[video …, not on this Mac]`. */
 function fileLine(f: SourceFile, e: FileEntry | undefined): string {
@@ -52,28 +81,41 @@ export const messageWordsOf = (text: string): string =>
 export const showFiles = (
   events: SourceEvent[],
   known: ReadonlyMap<string, FileEntry>
-) =>
-  events.flatMap(({ files = [], ...e }) => {
+) => {
+  const d = deletionsNow();
+  return events.flatMap(({ files = [], ...e }) => {
     const text = [
       messageWordsOf(e.text),
-      ...files.map((f) => fileLine(f, known.get(f.ref))),
+      ...files.map((f) =>
+        isFileDeleted(f.ref, d)
+          ? `[${fileKindOf(f.mime)}]`
+          : fileLine(f, known.get(f.ref))
+      ),
     ]
       .filter(Boolean)
       .join("\n");
     return text || e.phoneCall || e.reaction ? [{ ...e, text }] : [];
   });
+};
+export const isFileDeleted = (ref: string, d = deletionsNow()): boolean =>
+  isGone(fileRefOf(ref), d);
 
-/** Every line the ledger read, the latest for each ref winning: what the description paths ask, so a file he deleted is never read again. */
-export const keptFileLines = (): ReadonlyMap<string, FileEntry> =>
-  readAppendedLatest(FILES, FileEntry, (e) => e.ref);
+/** Only the spend count includes deleted lines. Deleting a description cannot refund the call. */
+export const fileViewOf = (
+  all: ReadonlyMap<string, FileEntry>,
+  d: Deletions
+): FileView => ({
+  describedOn: (day: string): number => describedOn(all, day),
+  files:
+    d.refs.size === 0
+      ? all
+      : new Map([...all].filter(([ref]) => !isFileDeleted(ref, d))),
+});
 
-/**
- * What Life read off each file a message carried (`keptFileLines`), a file he deleted left out: what every reader shows.
- * Kept while both reads it joins are unchanged (`isSameStamp` on `FILES`, `deletionsNow`); shared.
- */
-export const readFiles = (): ReadonlyMap<string, FileEntry> => {
+/** Shared until either the append-only ledger or his deletions change. */
+export const readFileView = (): FileView => {
   const stamp = readFileStamp(FILES);
-  const all = keptFileLines();
+  const all = readAppendedLatest(FILES, FileEntry, (e) => e.ref);
   const d = deletionsNow();
   if (
     !shownFiles ||
@@ -81,11 +123,10 @@ export const readFiles = (): ReadonlyMap<string, FileEntry> => {
     shownFiles.d !== d ||
     !isSameStamp(shownFiles.stamp, stamp)
   ) {
-    const files =
-      d.refs.size === 0
-        ? all
-        : new Map([...all].filter(([ref]) => !isGone(fileRefOf(ref), d)));
-    shownFiles = { all, d, files, stamp };
+    shownFiles = { all, d, stamp, view: fileViewOf(all, d) };
   }
-  return shownFiles.files;
+  return shownFiles.view;
 };
+
+export const readFiles = (): ReadonlyMap<string, FileEntry> =>
+  readFileView().files;

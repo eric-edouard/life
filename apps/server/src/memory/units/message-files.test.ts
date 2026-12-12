@@ -1,5 +1,6 @@
-import { expect, setSystemTime, spyOn, test } from "bun:test";
+import { describe, expect, it, setSystemTime, spyOn, test } from "bun:test";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { HOUR, MIN } from "../../core/clock";
@@ -20,16 +21,18 @@ import {
   whatsappFixture,
 } from "../../test-data/store-fixtures";
 import "./sources";
+import { NO_DELETIONS } from "../corrections/deletions";
 import { CORRECTIONS, FILES } from "../store/memory-paths";
 import {
   asChatOrNot,
+  describeFiles,
   describeFilesOnArrival,
   FILES_ON_ARRIVAL_A_DAY,
   filesDueOnArrival,
   triage,
 } from "./message-files";
 import { locate } from "./quote-check";
-import { keptFileLines, readFiles, showFiles } from "./read-files";
+import { fileViewOf, readFiles, readFileView, showFiles } from "./read-files";
 
 const madeBy = {
   engine: "codex" as const,
@@ -81,34 +84,118 @@ test("a file read once shows its description by its ref, also once it is gone; o
   );
 });
 
-test("a file he deleted is left out of every read that shows it, and the pass that describes files still knows it", () => {
-  writeFileSync(FILES, `${JSON.stringify(id)}\n`);
-  try {
-    expect(readFiles().get(id.ref)?.description).toBe(id.description);
-    // His word, as his door recorded it: the file's ref, `file:<ref>`.
-    const deleted = Correction.parse({
-      at: "2026-11-24T09:00:00.000Z",
-      kind: "deleted",
-      refs: [`file:${id.ref}`],
-      said: "that goes",
-      schemaVersion: 1,
-      withSources: false,
-    });
-    writeFileSync(CORRECTIONS, `${JSON.stringify(deleted)}\n`, { flag: "a" });
-    expect(readFiles().has(id.ref)).toBe(false);
-    // The description passes ask the ledger as it is: its line still holds it, so it is never read (or paid) again.
-    expect(keptFileLines().get(id.ref)?.description).toBe(id.description);
-    expect(
-      filesDueOnArrival(
-        [event(photo(id.ref, "/here.heic"))],
-        keptFileLines(),
-        new Set()
-      ).due
-    ).toEqual([]);
-  } finally {
-    rmSync(FILES, { force: true });
-    rmSync(CORRECTIONS, { force: true });
+const deleteFixtureFiles = (): void => {
+  // His word, as his door recorded it: the file's ref, `file:<ref>`.
+  const deleted = Correction.parse({
+    at: "2026-11-24T09:00:00.000Z",
+    kind: "deleted",
+    refs: [`file:${id.ref}`, "file:unread"],
+    said: "that goes",
+    schemaVersion: 1,
+    withSources: false,
+  });
+  writeFileSync(CORRECTIONS, `${JSON.stringify(deleted)}\n`, { flag: "a" });
+};
+const oldDescription = {
+  ...id,
+  madeBy: {
+    ...madeBy,
+    run: "2026-10-17T10-00-00.000Z",
+    prompt: "retired.v1",
+  },
+};
+test.each([
+  oldDescription,
+  {
+    ...oldDescription,
+    madeBy: { ...oldDescription.madeBy, prompt: madeBy.prompt },
+  },
+])(
+  "deleted-file-visibility: a deletion keeps only the kind and prevents reuse, even with an obsolete prompt or no line",
+  async (old) => {
+    writeFileSync(FILES, `${JSON.stringify(old)}\n`);
+    try {
+      expect(readFiles().get(id.ref)?.description).toBe(id.description);
+      deleteFixtureFiles();
+      const hidden = event(
+        photo(id.ref, "/old.heic"),
+        photo("unread", "/new.heic")
+      );
+      const opened: string[] = [];
+      const { copies, fresh } = await triage(
+        [hidden, event(photo("copy", "/copy.heic"))],
+        readFiles(),
+        (f) => {
+          opened.push(f.ref);
+          return Promise.resolve(Buffer.from("id-card"));
+        }
+      );
+      expect({
+        opened,
+        copies,
+        fresh: fresh.get(id.hash)?.refs,
+        visible: readFiles().has(id.ref),
+        shown: showFiles([hidden], readFiles())[0]?.text,
+        due: filesDueOnArrival([hidden], readFileView(), new Set()).due,
+        spent: readFileView().describedOn("2026-10-17"),
+        stored: lineCount(id.ref),
+      }).toStrictEqual({
+        opened: ["copy"],
+        copies: [],
+        fresh: ["copy"],
+        visible: false,
+        shown: "[photo]\n[photo]",
+        due: [],
+        spent: 1,
+        stored: 1,
+      });
+    } finally {
+      rmSync(FILES, { force: true });
+      rmSync(CORRECTIONS, { force: true });
+    }
   }
+);
+
+describe("deleted-file-visibility", (): void => {
+  it("deleting a copy source during a later read leaves the destination due", async (): Promise<void> => {
+    const gmail = await import("../../sources/mail/gmail-archive");
+    const copy = photo("gmail:copy#1");
+    const bytes = spyOn(gmail, "readGmailFileBytes").mockImplementation(
+      (ref: string): Promise<Buffer | undefined> => {
+        if (ref === copy.ref) {
+          return Promise.resolve(Buffer.from("id-card"));
+        }
+        deleteFixtureFiles();
+        return Promise.resolve(undefined);
+      }
+    );
+    try {
+      await Bun.write(FILES, `${JSON.stringify(id)}\n`);
+      const result = await describeFiles(
+        [event(copy, photo("gmail:later#1"))],
+        {
+          atMost: 0,
+        }
+      );
+      expect({
+        copied: result.copied,
+        waiting: result.waiting,
+        lines: lineCount(copy.ref),
+        failed: result.failedRefs,
+        visible: readFiles().has(copy.ref),
+      }).toStrictEqual({
+        copied: 0,
+        waiting: 1,
+        lines: 0,
+        failed: ["gmail:later#1"],
+        visible: false,
+      });
+    } finally {
+      bytes.mockRestore();
+      await rm(FILES, { force: true });
+      await rm(CORRECTIONS, { force: true });
+    }
+  });
 });
 
 test("triage: a known ref is not opened, a known hash is copied under its new ref, a new content is listed once", async () => {
@@ -129,14 +216,16 @@ test("triage: a known ref is not opened, a known hash is copied under its new re
         { mime: "video/mp4", path: "/v.mp4", ref: "line:video" }
       ),
     ],
-    [id],
+    new Map([[id.ref, id]]),
     (f) => {
       opened.push(f.path ?? "");
       return Promise.resolve(Buffer.from(bytes[f.path ?? ""] ?? ""));
     }
   );
   expect(opened).toEqual(["/a.heic", "/b.heic", "/c.heic"]);
-  expect(copies).toEqual([{ ...id, ref: "whatsapp:chat/forwarded" }]);
+  expect(copies).toStrictEqual([
+    { source: id, ref: "whatsapp:chat/forwarded" },
+  ]);
   expect([...fresh.values()].map((c) => [c.hash, c.refs])).toEqual([
     [hashOf("beach"), ["whatsapp:chat/b", "line:c"]],
   ]);
@@ -243,14 +332,19 @@ test("arrival: a video, a file with no path, a known ref and an attempted ref ar
   ];
   const known = new Map([["a:known", described("a:known", hashOf("k"))]]);
   const due = (k: typeof known, tried: string[] = ["a:tried"]) =>
-    filesDueOnArrival([event(...files)], k, new Set(tried), DAY);
+    filesDueOnArrival(
+      [event(...files)],
+      fileViewOf(k, NO_DELETIONS),
+      new Set(tried),
+      DAY
+    );
   expect(due(known).due[0]?.files?.map((f) => f.ref)).toEqual(["a:new"]);
   expect(due(known).atMost).toBe(FILES_ON_ARRIVAL_A_DAY - 1);
   // It gains a path at a later tick: due then.
   expect(
     filesDueOnArrival(
       [event(photo("a:nopath", "/d.heic"))],
-      known,
+      fileViewOf(known, NO_DELETIONS),
       new Set(),
       DAY
     ).due
@@ -285,14 +379,19 @@ test("arrival: with no file due the ledger is not counted (a line the count coul
   ]);
   const r = filesDueOnArrival(
     [event(photo("z:known", "/a.heic"))],
-    bad,
+    fileViewOf(bad, NO_DELETIONS),
     new Set(),
     DAY
   );
   expect(r).toEqual({ atMost: 0, due: [] });
   // Something due: the count runs, and a line of another day never reaches localDate.
   expect(() =>
-    filesDueOnArrival([event(photo("z:new", "/b.heic"))], bad, new Set(), DAY)
+    filesDueOnArrival(
+      [event(photo("z:new", "/b.heic"))],
+      fileViewOf(bad, NO_DELETIONS),
+      new Set(),
+      DAY
+    )
   ).not.toThrow();
 });
 
