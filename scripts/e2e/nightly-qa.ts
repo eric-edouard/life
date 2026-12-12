@@ -31,15 +31,163 @@ const STATE_DIR = join(homedir(), ".local/state/life-nightly-qa");
 const LOG_FILE = "derived/check/nightly-qa.jsonl";
 const LABEL = "com.ericedouard.life-nightly-qa";
 const STEP_TIMEOUT_MS = 45 * 60_000;
+const PERF_BUDGET = {
+  checkFullJumpMinSeconds: 60,
+  checkFullJumpRatio: 1.35,
+  checkFullMaxSeconds: 480,
+  decimalPlaces: 1,
+  half: 2,
+  msPerSecond: 1000,
+  shaShort: 8,
+  testSumJumpMinSeconds: 30,
+  testSumJumpRatio: 1.2,
+  testSumMaxSeconds: 750,
+  topSlowFiles: 5,
+  trendMinRuns: 3,
+  trendWindow: 7,
+} as const;
 
 export interface NightlyRecord {
   at: string;
   demoSha?: string;
   failedStep?: string;
   ok: boolean;
+  perfWarnings?: string[];
   sha: string;
   steps: Record<string, { code: number; seconds: number }>;
+  testSumSeconds?: number;
 }
+
+const medianOf = (values: number[]): number => {
+  const sorted = values.toSorted((a, b): number => a - b);
+  const mid = Math.floor(sorted.length / PERF_BUDGET.half);
+  if (sorted.length % PERF_BUDGET.half === 1) {
+    return sorted[mid] ?? 0;
+  }
+  return ((sorted[mid - 1] ?? 0) + (sorted[mid] ?? 0)) / PERF_BUDGET.half;
+};
+
+const trendWarningOf = (input: {
+  current: number | undefined;
+  label: string;
+  minDelta: number;
+  prior: number[];
+  ratio: number;
+}): string[] => {
+  if (
+    input.current === undefined ||
+    input.prior.length < PERF_BUDGET.trendMinRuns
+  ) {
+    return [];
+  }
+  const baseline = medianOf(input.prior.slice(-PERF_BUDGET.trendWindow));
+  const delta = input.current - baseline;
+  return input.current > baseline * input.ratio && delta > input.minDelta
+    ? [
+        `${input.label} jumped to ${input.current.toFixed(PERF_BUDGET.decimalPlaces)} s (7-run median ${baseline.toFixed(PERF_BUDGET.decimalPlaces)} s, +${delta.toFixed(PERF_BUDGET.decimalPlaces)} s)`,
+      ]
+    : [];
+};
+
+/** Flags uncontended nightly speed regressions against hard ceilings and the rolling 7-run median. Pure. */
+export const perfBudgetWarningsOf = (
+  current: { checkFullSeconds?: number; testSumSeconds?: number },
+  history: NightlyRecord[]
+): string[] => {
+  const passing = history.filter((r): boolean => r.ok);
+  const warnings: string[] = [];
+  if (
+    current.checkFullSeconds !== undefined &&
+    current.checkFullSeconds > PERF_BUDGET.checkFullMaxSeconds
+  ) {
+    warnings.push(
+      `check --full took ${current.checkFullSeconds.toFixed(PERF_BUDGET.decimalPlaces)} s (ceiling ${PERF_BUDGET.checkFullMaxSeconds} s)`
+    );
+  }
+  if (
+    current.testSumSeconds !== undefined &&
+    current.testSumSeconds > PERF_BUDGET.testSumMaxSeconds
+  ) {
+    warnings.push(
+      `aggregate test-file sum reached ${current.testSumSeconds.toFixed(PERF_BUDGET.decimalPlaces)} s (ceiling ${PERF_BUDGET.testSumMaxSeconds} s)`
+    );
+  }
+  const priorChecks = passing
+    .map((r): number | undefined => r.steps["check --full"]?.seconds)
+    .filter((v): v is number => typeof v === "number");
+  const priorSums = passing
+    .map((r): number | undefined => r.testSumSeconds)
+    .filter((v): v is number => typeof v === "number");
+  return [
+    ...warnings,
+    ...trendWarningOf({
+      current: current.checkFullSeconds,
+      label: "check --full",
+      minDelta: PERF_BUDGET.checkFullJumpMinSeconds,
+      prior: priorChecks,
+      ratio: PERF_BUDGET.checkFullJumpRatio,
+    }),
+    ...trendWarningOf({
+      current: current.testSumSeconds,
+      label: "aggregate test-file sum",
+      minDelta: PERF_BUDGET.testSumJumpMinSeconds,
+      prior: priorSums,
+      ratio: PERF_BUDGET.testSumJumpRatio,
+    }),
+  ];
+};
+
+const readTimingEntries = async (path: string): Promise<[string, number][]> => {
+  const file = Bun.file(path);
+  if (!(await file.exists())) {
+    return [];
+  }
+  try {
+    const parsed: unknown = await file.json();
+    if (
+      typeof parsed !== "object" ||
+      parsed === null ||
+      !("files" in parsed) ||
+      typeof parsed.files !== "object" ||
+      parsed.files === null
+    ) {
+      return [];
+    }
+    return Object.entries(parsed.files).filter(
+      (entry): entry is [string, number] => typeof entry[1] === "number"
+    );
+  } catch {
+    return [];
+  }
+};
+
+const readWorktreeTestTimingSummary = async (
+  wt: string
+): Promise<{ testSumSeconds?: number; topSlow: string[] }> => {
+  const entries = (
+    await Promise.all([
+      readTimingEntries(join(wt, "derived/check/test-times.json")),
+      readTimingEntries(join(wt, "derived/check/voice-test-times.json")),
+    ])
+  ).flat();
+  if (entries.length === 0) {
+    return { topSlow: [] };
+  }
+  const totalMs = entries.reduce((sum, [, ms]): number => sum + ms, 0);
+  const topSlow = entries
+    .toSorted((a, b): number => b[1] - a[1])
+    .slice(0, PERF_BUDGET.topSlowFiles)
+    .map(
+      ([file, ms]): string =>
+        `${(ms / PERF_BUDGET.msPerSecond).toFixed(PERF_BUDGET.decimalPlaces)} s ${file}`
+    );
+  return {
+    testSumSeconds: Number(
+      (totalMs / PERF_BUDGET.msPerSecond).toFixed(PERF_BUDGET.decimalPlaces)
+    ),
+    topSlow,
+  };
+};
 
 /** Whether `e2e:demo` should run: true when no prior demo SHA exists or phone, desk, or host files changed since it. */
 export const shouldRunDemo = (
@@ -129,6 +277,56 @@ async function installAgent(repo: string) {
   console.log(`installed ${LABEL} (daily at 03:30)`);
 }
 
+const sendPerfAlert = async (
+  sha: string,
+  perfWarnings: string[],
+  topSlow: string[]
+): Promise<void> => {
+  if (perfWarnings.length === 0) {
+    return;
+  }
+  const shortSha = sha.slice(0, PERF_BUDGET.shaShort);
+  const subject = `Life nightly QA speed regression (${shortSha})`;
+  const slowBlock =
+    topSlow.length > 0 ? `\n\nSlowest files:\n- ${topSlow.join("\n- ")}` : "";
+  const text = `Nightly QA passed on origin/main (${shortSha}) but exceeded speed budgets:\n- ${perfWarnings.join("\n- ")}${slowBlock}`;
+  await sendReport(`nightly-qa-perf/${shortSha}`, {
+    html: `<pre>${Bun.escapeHTML(text)}</pre>`,
+    subject,
+    text,
+  });
+};
+
+const sendFailureAlert = async (
+  sha: string,
+  failedStep: string,
+  failureTail: string
+): Promise<never> => {
+  const shortSha = sha.slice(0, PERF_BUDGET.shaShort);
+  const subject = `Life nightly QA failed: ${failedStep} (${shortSha})`;
+  const text = `Step "${failedStep}" failed on origin/main (${shortSha}).\n\nLast lines:\n${failureTail}`;
+  await sendReport(`nightly-qa/${shortSha}/${failedStep}`, {
+    html: `<pre>${Bun.escapeHTML(text)}</pre>`,
+    subject,
+    text,
+  });
+  process.exit(1);
+};
+
+const buildNightlyPlan = (
+  shouldRunDemoSteps: boolean
+): [string, string[]][] => [
+  ["install", ["bun", "install", "--ignore-scripts"]],
+  ["check --full", ["bun", "run", "check", "--full"]],
+  ["e2e:phone", ["bun", "run", "e2e:phone"]],
+  ...(shouldRunDemoSteps
+    ? ([
+        ["e2e:demo", ["bun", "run", "e2e:demo"]],
+        ["e2e:demo onboarding", ["bun", "run", "e2e:demo", "onboarding"]],
+      ] as [string, string[]][])
+    : []),
+];
+
 async function runNightly(repo: string) {
   const steps: Record<string, { code: number; seconds: number }> = {};
   let sha = "unknown";
@@ -136,11 +334,15 @@ async function runNightly(repo: string) {
   let failedStep: string | undefined;
   let failureTail = "";
   let demoSha: string | undefined;
+  let testSumSeconds: number | undefined;
+  let checkFullSeconds: number | undefined;
+  let topSlow: string[] = [];
+  let history: NightlyRecord[] = [];
 
   try {
     gitOut(repo, ["fetch", "-q", "origin", "main"]);
     sha = gitOut(repo, ["rev-parse", "origin/main"]);
-    const history = readNightlyLog(join(repo, LOG_FILE));
+    history = readNightlyLog(join(repo, LOG_FILE));
     const lastDemo = lastPassedDemoSha(history);
     const changedSinceDemo = lastDemo
       ? gitOut(repo, ["diff", "--name-only", lastDemo, sha])
@@ -153,21 +355,13 @@ async function runNightly(repo: string) {
     rmSync(wt, { force: true, recursive: true });
     gitOut(repo, ["worktree", "add", "--detach", wt, sha]);
 
-    const plan: [string, string[]][] = [
-      ["install", ["bun", "install", "--ignore-scripts"]],
-      ["check --full", ["bun", "run", "check", "--full"]],
-      ["e2e:phone", ["bun", "run", "e2e:phone"]],
-      ...(runDemo
-        ? ([
-            ["e2e:demo", ["bun", "run", "e2e:demo"]],
-            ["e2e:demo onboarding", ["bun", "run", "e2e:demo", "onboarding"]],
-          ] as [string, string[]][])
-        : []),
-    ];
-    for (const [name, cmd] of plan) {
+    for (const [name, cmd] of buildNightlyPlan(runDemo)) {
       // biome-ignore lint/performance/noAwaitInLoops: sequential steps on the clean worktree
       const res = await runCmd(cmd, wt);
       steps[name] = { code: res.code, seconds: res.seconds };
+      if (name === "check --full") {
+        checkFullSeconds = res.seconds;
+      }
       if (res.code !== 0) {
         failedStep = name;
         failureTail = res.output.trim().split("\n").slice(-30).join("\n");
@@ -177,6 +371,9 @@ async function runNightly(repo: string) {
       if (name === "e2e:demo onboarding") {
         demoSha = sha;
       }
+    }
+    if (!failedStep) {
+      ({ testSumSeconds, topSlow } = await readWorktreeTestTimingSummary(wt));
     }
   } catch (error) {
     failedStep = "setup";
@@ -188,28 +385,28 @@ async function runNightly(repo: string) {
     }
   }
 
+  const perfWarnings = failedStep
+    ? []
+    : perfBudgetWarningsOf({ checkFullSeconds, testSumSeconds }, history);
+
   const record: NightlyRecord = {
     at: iso(realTime()),
     ...(demoSha ? { demoSha } : {}),
     ...(failedStep ? { failedStep } : {}),
     ok: !failedStep,
+    ...(perfWarnings.length > 0 ? { perfWarnings } : {}),
     sha,
     steps,
+    ...(testSumSeconds === undefined ? {} : { testSumSeconds }),
   };
   mkdirSync(join(repo, "derived/check"), { recursive: true });
   appendFileSync(join(repo, LOG_FILE), `${JSON.stringify(record)}\n`);
   console.log(JSON.stringify(record));
 
   if (failedStep) {
-    const subject = `Life nightly QA failed: ${failedStep} (${sha.slice(0, 8)})`;
-    const text = `Step "${failedStep}" failed on origin/main (${sha.slice(0, 8)}).\n\nLast lines:\n${failureTail}`;
-    await sendReport(`nightly-qa/${sha.slice(0, 8)}/${failedStep}`, {
-      html: `<pre>${Bun.escapeHTML(text)}</pre>`,
-      subject,
-      text,
-    });
-    process.exit(1);
+    await sendFailureAlert(sha, failedStep, failureTail);
   }
+  await sendPerfAlert(sha, perfWarnings, topSlow);
 }
 
 if (import.meta.main) {

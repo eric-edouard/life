@@ -15,6 +15,7 @@
   "./scripts/gen/prompts-doc.test.ts",
   "./scripts/gates/prompt-source-contracts.test.ts",
   "./scripts/gates/real-time-in-tests.test.ts",
+  "./scripts/gates/test-spawns.test.ts",
   "./scripts/gates/retiring.test.ts",
   "./scripts/gates/source-names.test.ts",
   "./scripts/gates/names.test.ts",

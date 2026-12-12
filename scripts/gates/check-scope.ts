@@ -180,6 +180,7 @@ export const nonProductionStepsOf = (
       (f) =>
         f === "biome.json" ||
         f.startsWith("rules/biome/") ||
+        f.startsWith("scripts/gates/") ||
         f.includes("biome-baseline")
     )
       ? biome

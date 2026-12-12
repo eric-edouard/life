@@ -52,6 +52,7 @@ const CODE_TABLES_BY_FILE: Record<string, readonly string[]> = {
     "MAC_EXCEPTIONS",
   ],
   "scripts/gates/test-only-exports.test.ts": ["KNOWN_TEST_ONLY_EXPORTS"],
+  "scripts/gates/test-spawns.test.ts": ["CAPS"],
   "scripts/gates/tool-names.test.ts": ["CAPS", "PHONE_CAPS"],
   "scripts/gates/whole-reads.test.ts": [
     "BASELINE",

@@ -411,8 +411,8 @@ test("non-production-diff-runs-gate-tests: gate code runs lint, types and its te
     Object.keys(nonProduction([".github/workflows/release.yml"])).sort()
   ).toStrictEqual(["baselines", "scrub", "what leaves"]);
   const gate = nonProduction([
-    "scripts/gates/x.ts",
-    "scripts/gates/gone.ts",
+    "scripts/e2e/x.ts",
+    "scripts/e2e/gone.ts",
     "tools/merge-pr.sh",
   ]);
   expect(Object.keys(gate).sort()).toStrictEqual([
@@ -426,9 +426,10 @@ test("non-production-diff-runs-gate-tests: gate code runs lint, types and its te
   ]);
   expect(gate.biome).toStrictEqual([
     "biome",
-    "scripts/gates/x.ts",
-    "scripts/gates/gone.ts",
+    "scripts/e2e/x.ts",
+    "scripts/e2e/gone.ts",
   ]);
+  expect(nonProduction(["scripts/gates/x.ts"]).biome).toStrictEqual(["biome"]);
   expect(gate["gate tests"]).toStrictEqual([
     "test",
     "--changed=abc123",

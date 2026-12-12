@@ -2,10 +2,12 @@ import { describe, expect, test as it } from "bun:test";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { testWorkspace } from "../shared/test-workspace";
+import type { NightlyRecord } from "./nightly-qa";
 import {
   hasNightlyFailedAt,
   lastPassedDemoSha,
   nightlyArgs,
+  perfBudgetWarningsOf,
   readNightlyLog,
   runCmd,
   shouldRunDemo,
@@ -75,6 +77,64 @@ describe("nightly-qa 3", () => {
     expect(
       hasNightlyFailedAt([record("a", false), record("a", true)], "a")
     ).toBe(false);
+  });
+});
+
+const BASE_CHECK_SEC = 180;
+const BASE_SUM_SEC = 560;
+const SAMPLE_STEP_SEC = 5;
+const SAMPLE_COUNT = 4;
+const STEADY_CHECK_SEC = 200;
+const STEADY_SUM_SEC = 590;
+const OVER_CEILING_CHECK_SEC = 500;
+const OVER_CEILING_SUM_SEC = 800;
+const JUMP_CHECK_SEC = 270;
+const JUMP_SUM_SEC = 700;
+const EXPECTED_PAIR = 2;
+
+describe("nightly-qa speed budget", () => {
+  const passRun = (
+    checkFullSeconds: number,
+    testSumSeconds: number
+  ): NightlyRecord => ({
+    at: "2030-01-01",
+    ok: true,
+    sha: "aaa",
+    steps: { "check --full": { code: 0, seconds: checkFullSeconds } },
+    testSumSeconds,
+  });
+
+  it("alerts on hard ceilings and rolling 7-run median jumps without false alarms on steady runs", () => {
+    const steady = Array.from(
+      { length: SAMPLE_COUNT },
+      (_unused, index): NightlyRecord =>
+        passRun(
+          BASE_CHECK_SEC + index * SAMPLE_STEP_SEC,
+          BASE_SUM_SEC + index * SAMPLE_STEP_SEC
+        )
+    );
+    expect(
+      perfBudgetWarningsOf(
+        { checkFullSeconds: STEADY_CHECK_SEC, testSumSeconds: STEADY_SUM_SEC },
+        steady
+      )
+    ).toStrictEqual([]);
+    expect(
+      perfBudgetWarningsOf(
+        {
+          checkFullSeconds: OVER_CEILING_CHECK_SEC,
+          testSumSeconds: OVER_CEILING_SUM_SEC,
+        },
+        []
+      )
+    ).toHaveLength(EXPECTED_PAIR);
+    const jumped = perfBudgetWarningsOf(
+      { checkFullSeconds: JUMP_CHECK_SEC, testSumSeconds: JUMP_SUM_SEC },
+      steady
+    );
+    expect(jumped).toHaveLength(EXPECTED_PAIR);
+    expect(jumped[0]).toContain("7-run median");
+    expect(jumped[1]).toContain("7-run median");
   });
 });
 
