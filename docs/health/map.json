@@ -264,6 +264,16 @@
       "command": "rg -n 'dangling|filesUnder' apps/server/src/host/backups/export.test.ts",
       "from": "https://github.com/eric-edouard/life/pull/3128",
       "why": "Check that filesUnder race regression tests actually remove a listed entry before lstat rather than relying on dangling symlinks."
+    },
+    {
+      "command": "rg -n 'life\\.decisio[n]|decision[L]ife|spending_stop_decisio[n]|decision_[i]d' apps",
+      "why": "Compare notification and stored request names against the retirement inventory, including contracts without the service prefix.",
+      "from": "https://github.com/eric-edouard/life/pull/3129"
+    },
+    {
+      "command": "rg -n 'des[k]-brief|des[k]-sql' scripts/gates/{behaviour-renames,fallow-policy-baseline}.json",
+      "why": "Check that live prompt targets and policy keys are scanned separately from historical inputs.",
+      "from": "https://github.com/eric-edouard/life/pull/3129"
     }
   ],
   "exclude": [

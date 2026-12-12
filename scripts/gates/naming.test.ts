@@ -13,7 +13,21 @@ const STALE_LAYER = /`(?:(?:desk|decisions|door)\/|desk-tests)`/u;
 const STALE_RECEIPT = /\breached["']?\s*:\s*["']desk["']/u;
 const STALE_SERVICE_PROSE =
   /\b(?:the|this|its|life['’]s|whose|running|signed-out|owner['’]s) desk\b(?!-)|\bdesk-(?:polled|opened|started|reads|turn packets)\b|(?<!B-)\bdesk\s+(?!report-line\b|runtime \{what\})[a-z]+\b|archive\/watch\/desk\b|phone, desk, or host|`desk\/`/iu;
+const COMMENT_LINE = /^\s*(?:\/\/|\/\*|\*)/u;
+const QUOTED_DESK = /[`'"]desk[`'"]/iu;
+// Still-active M19 contracts in code comments: setting key, stored actor/opened_by literal, MCP server name, CLI verb.
+const ACTIVE_COMMENT_DESK_CONTRACT =
+  /\bwhile `desk` is set\b|(?:asks?|asking|as|or) `desk`|\(`desk`, the hand-out\)|built-in agent `desk`|MCP server `desk`|agent tool server is `desk`|options on `desk` itself/u;
+// Quoted stale parameter or service prose in docs or comments without relying on a trailing verb list.
+const STALE_QUOTED_PROSE =
+  /\b(?:the|this|its|life['’]s|whose|running|signed-out|owner['’]s)\s+`desk`(?!\s+(?:setting|agent tool server|MCP server)\b)|\b(?:on|for|from|into|through|under|using|given)\s+`desk`(?!\s+itself\b)(?:\s*[,:;.]|\s+[a-z])|`desk`\s*['’]s\b|`desk`\s+(?!(?:is\s+(?:set|off)\b|setting\b|agent tool server\b|MCP server\b|says\b|and\s+`helper`|or\s+`owner`|itself\b|unset\b))[a-z]+\b|@param\s+(?:\{[^}]*\}\s+)?`?desk`?\b/iu;
 const STALE_SUBSYSTEM = /(?:^|\/)desk-store\//u;
+
+const isStaleQuotedDesk = (line: string): boolean =>
+  (COMMENT_LINE.test(line) &&
+    QUOTED_DESK.test(line) &&
+    !ACTIVE_COMMENT_DESK_CONTRACT.test(line)) ||
+  STALE_QUOTED_PROSE.test(line);
 
 const retiredUses = (path: string, text: string): string[] => {
   const result = STALE_SUBSYSTEM.test(path) ? [path] : [];
@@ -22,6 +36,7 @@ const retiredUses = (path: string, text: string): string[] => {
     if (
       STALE_RECEIPT.test(line) ||
       STALE_SERVICE_PROSE.test(line) ||
+      isStaleQuotedDesk(line) ||
       RETIRED_SYMBOL.test(line) ||
       line.match(RETIRED) ||
       words.match(RETIRED)
@@ -71,6 +86,38 @@ describe("retired request vocabulary", () => {
         "Check a payment card. Ask Life for a fact check. Keep `desk.sqlite`, desk_off, Run agents is off (settings: desk) and life desk report-line."
       )
     ).toStrictEqual([]);
+  });
+});
+
+describe("quoted parameter prose", (): void => {
+  it("catches quoted stale parameter prose without rejecting active M19 contract comments", (): void => {
+    const stale = [
+      "/** The runtime `desk` drives for `name`, if registered. */",
+      "/** On `desk`, agent `id` sends one MCP request. */",
+      "// Pass `desk` to the helper.",
+      '/** Stops "desk" cleanly. */',
+      "Read `desk`'s answer.",
+      "/** @param desk the service */",
+    ].join("\n");
+    expect(retiredUses("runtime.ts", stale)).toStrictEqual([
+      "runtime.ts:1",
+      "runtime.ts:2",
+      "runtime.ts:3",
+      "runtime.ts:4",
+      "runtime.ts:5",
+      "runtime.ts:6",
+    ]);
+    const activeContracts = [
+      "// kept while `desk` is set",
+      "/** Every registered agent asks as `desk`, its own `agent` tells them apart. */",
+      "// the agent tool server as MCP server `desk`;",
+      "// The agent tool server is `desk`.",
+      "* Zero options on `desk` itself.",
+      "/** Who opened it: (`desk`, the hand-out). */",
+      "Off until his `desk` setting.",
+      "On any server but its own `desk` agent tool server.",
+    ].join("\n");
+    expect(retiredUses("active.ts", activeContracts)).toStrictEqual([]);
   });
 });
 

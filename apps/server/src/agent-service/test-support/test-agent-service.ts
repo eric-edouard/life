@@ -510,7 +510,7 @@ export async function askedOf(
   return { answer: await answer, lines, ref };
 }
 
-/** On `desk`, agent `id` sends one MCP request (`rpc`, its method and params) to its agent tool server's `path`; the response text. */
+/** On `agentService`, agent `id` sends one MCP request (`rpc`, its method and params) to its agent tool server's `path`; the response text. */
 export async function agentToolRpcOf(
   agentService: AgentService,
   path: "mcp" | "reads",
