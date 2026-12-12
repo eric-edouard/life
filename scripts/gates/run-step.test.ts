@@ -714,7 +714,7 @@ describe("portable GNU and BSD ps parsing", () => {
   it("uses POSIX separate -o flags with -ww and parses BSD and GNU ps fixtures consistently", () => {
     expect(PS_COMMAND).toContain("-A");
     expect(PS_COMMAND).toContain("-ww");
-    const formatSpecs = PS_COMMAND.filter(
+    const formatSpecs: string[] = PS_COMMAND.filter(
       (_part, index) => PS_COMMAND[index - 1] === "-o"
     );
     expect(formatSpecs).toStrictEqual(EXPECTED_PS_SPECS);
