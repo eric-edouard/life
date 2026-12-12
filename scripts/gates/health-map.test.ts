@@ -1,13 +1,7 @@
 import { describe, expect, test as it } from "bun:test";
-import { readFileSync } from "node:fs";
 import { gitOut } from "@life/server/src/core/git";
 import { sha256Hex } from "@life/server/src/core/hash";
 import map from "../../docs/health/map.json" with { type: "json" };
-
-const activeCriteriaDigest = readFileSync(
-  "scripts/gates/health-map-active-criteria.sha256",
-  "utf8"
-).trim();
 
 const matches = (patterns: string[]): ((path: string) => boolean) => {
   const globs = patterns.map((pattern) => new Bun.Glob(pattern));
@@ -32,7 +26,7 @@ const invalidSources = (
 };
 
 describe("health map", () => {
-  it("pins version 1 Life IDs and the declared test policy", () => {
+  it("pins version 1 Life IDs and the declared test policy", async () => {
     const parkedCount = 111;
     const activeCount = 94;
     const deferred = new Set(map.deferred);
@@ -43,6 +37,9 @@ describe("health map", () => {
     expect(map.linkedTests).toBe(false);
     expect(deferred.size).toBe(parkedCount);
     expect(active).toHaveLength(activeCount);
+    const activeCriteriaDigest = (
+      await Bun.file("scripts/gates/health-map-active-criteria.sha256").text()
+    ).trim();
     expect(sha256Hex(active.join("\n"))).toBe(activeCriteriaDigest);
   });
 
