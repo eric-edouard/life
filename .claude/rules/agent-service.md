@@ -120,7 +120,7 @@ matter is marked offered for automatic assignment (`pollMatterWakes`).
 
 His yes. The agent service (`apps/server/src/agent-service/`, off until his `agentService` setting) is the only dispatcher.
 
-- It creates an agent only on his word. It wakes a session on its events, his answer or its deadline.
+- It creates an agent only on his word. It wakes a session on its events, his answer or its deadline. His agent choice for a scope (`agentService.scopes` `selection`, his words of 19 Dec 2026: "anything that relates to work, should be through Claude") is that word for its matters: with no worker of that choice active, his Start, an arrival or his card answer on such a matter registers one on it (`claimStandingWorkerForMatter`, `startOnHisWords`), never on an instance its scope leaves out.
 - An agent's quiet line is written only by the agent tool server (`set_assignment_wake_conditions`, `replace_matter_work_notes`).
 - The main session stands from the agent service's start (`standUp`), running no turn until his words.
 - A change of a standing role's runtime setting switches its standing agent as one `hand_over` move

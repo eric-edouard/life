@@ -16,6 +16,7 @@ import { AGENT_SERVICE_AGENT_FOLDERS } from "../../core/paths";
 import { selectWorkerOf } from "../../memory/matters/held-matters";
 import {
   scopeRecipientsOf,
+  scopeRefusalOf,
   scopeSelectionOf,
 } from "../../memory/matters/matter-scope";
 import type { OpenedBy } from "../../records/registered-agent";
@@ -365,7 +366,7 @@ export const claimStandingWorkerForMatter = (
       lastWorker: lastWorkerOfMatter(db, matterId),
       runsOn: chosen?.instanceId,
     })?.id ??
-    (chosen && !isFull(db)
+    (chosen && !isFull(db) && !scopeRefusalOf(opts.scope, chosen.instanceId)
       ? insertAgent(db, {
           brief: opts.workerBrief(),
           runtime: chosen.instanceId,

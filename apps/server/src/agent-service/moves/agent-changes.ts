@@ -27,6 +27,8 @@ import { requestedWorkSince, settings } from "../../core/settings";
 import { asksFor } from "../../host/owner-requests/asks";
 import {
   readScopeOfMatter,
+  scopeRecipientsOf,
+  scopeRefusalOf,
   scopeSelectionOf,
 } from "../../memory/matters/matter-scope";
 import {
@@ -164,9 +166,11 @@ export function startOnHisWords(
     }
     // No worker its scope takes: one registered on the instance of his choice for that scope, when he made one (its model
     // and options are the scope's at each turn, `agentSelectionOf`).
-    const scoped = taker
-      ? undefined
-      : scopeSelectionOf(readScopeOfMatter(c.matter));
+    const scope = taker ? [] : readScopeOfMatter(c.matter);
+    // A choice its own scope's limits leave out registers nothing: its turns would only be refused.
+    const scoped = [scopeSelectionOf(scope)].find(
+      (s) => s && !scopeRefusalOf(scope, s.instanceId)
+    );
     if (scoped && isFull(agentService.db)) {
       return { error: "the agent service keeps 50 agents active at most" };
     }
@@ -178,8 +182,13 @@ export function startOnHisWords(
           runtime: scoped.instanceId,
         }).id);
     if (!id) {
+      const allowed = scopeRecipientsOf(scope);
       return {
-        error: "no agent takes this matter: start a registered agent first",
+        error: `no agent takes this matter: start a registered agent first${
+          allowed
+            ? ` on one of ${allowed.join(", ")}, which its scope allows`
+            : ""
+        }`,
       };
     }
     openAssignment(agentService, id, {

@@ -17,6 +17,7 @@ import { errorOf } from "../../core/log-line";
 import {
   readScopeOfMatter,
   scopeRefusalOf,
+  UNREADABLE_SCOPE,
 } from "../../memory/matters/matter-scope";
 import type { TurnOutcome } from "../../records/registered-agent";
 import { readAssignmentPower } from "../assignments/assignment-power";
@@ -384,16 +385,24 @@ export async function runAgentTurn(
       return { kind: "refused", reason: "cancelled", why: "cancelled" };
     }
     // His scope's recipients hold before anything of its matter reaches the instance: refused in words, never moved,
-    // never retried. Its assignment closes with why (`why_not_started`), which leaves the matter to an allowed worker.
+    // never retried. Its assignment closes with why (`why_not_started`), which leaves the matter to an allowed worker; a
+    // move's first turn fails instead, so the move rolls back. A matter unreadable now proves no scope: the claim rolls
+    // back and the wake stays due.
     const outOfScope = scopeRefusalOf(scope, options.agent.runtime);
+    if (outOfScope && scope.includes(UNREADABLE_SCOPE)) {
+      rollbackUnstartedTurn(db, turn);
+      return { kind: "refused", reason: "cancelled", why: outOfScope };
+    }
     if (outOfScope) {
       const settled = await settleWith(agentService, context, turn, {
         end: { ok: false, why: outOfScope },
       });
-      closeOpenAssignment(db, options.assignmentId, {
-        outcome: null,
-        whyNotStarted: outOfScope,
-      });
+      if (!options.move) {
+        closeOpenAssignment(db, options.assignmentId, {
+          outcome: null,
+          whyNotStarted: outOfScope,
+        });
+      }
       log("agent-service.turn", {
         agent: options.agent.id,
         assignment: options.assignmentId,

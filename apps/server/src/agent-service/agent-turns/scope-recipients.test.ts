@@ -1,4 +1,4 @@
-import { afterEach, expect, test } from "bun:test";
+import { afterEach, expect, spyOn, test } from "bun:test";
 import {
   agentOf,
   assignmentOf,
@@ -6,6 +6,8 @@ import {
   runSelectionOf,
 } from "../../agent-service-reads/agent-service-read";
 import { setSettings, settings } from "../../core/settings";
+// biome-ignore lint/performance/noNamespaceImport: the test spies on the scope read
+import * as matterScope from "../../memory/matters/matter-scope";
 import { appendMatterEvent } from "../../memory/matters/matter-writer";
 import { register } from "../assignments/assignment-writes";
 import { sessionAgentFor } from "../assignments/session-agent";
@@ -190,4 +192,61 @@ test("his ask handed to an agent its matter's scope leaves out is refused in wor
       )
       .all(MATTER)
   ).toEqual([]);
+});
+
+/** A worker on `fake` holding the made-up shop matter, whose scope allows only `made-up-claude`. */
+const aRefusedWorker = () => {
+  const { agentService } = setup();
+  aShopMatter();
+  setSettings({
+    agentService: {
+      ...before,
+      scopes: { "project:made-up-shop": { allowed: ["made-up-claude"] } },
+    },
+  });
+  const id = register(agentService, {
+    brief: "Test brief",
+    matter: MATTER,
+    runtime: "fake",
+  });
+  const a = agentOf(agentService.db, id);
+  const s = agentService.db
+    .query<{ id: string }, [string]>(
+      "select id from assignment where agent_id = ?"
+    )
+    .get(id);
+  if (!(a && s)) {
+    throw new Error("Test: no agent");
+  }
+  const turn = (move?: string) =>
+    runAgentTurn(agentService, {
+      agent: a,
+      assignmentId: s.id,
+      cause: "deadline",
+      context: { canClaim: () => true, mode: "wake", selectedEvents: [] },
+      dispatch: () => Promise.reject(new Error("never reached")),
+      ...(move ? { move } : {}),
+    });
+  return { agentService, assignment: s.id, turn };
+};
+
+test("a move's first turn its scope refuses fails without closing the assignment, so the move rolls back", async () => {
+  const { agentService, assignment, turn } = aRefusedWorker();
+  expect(await turn("move-made-up")).toMatchObject({ kind: "settled" });
+  expect(lastTurns(agentService.db, assignment)[0]?.outcome).toBe("failed");
+  expect(assignmentOf(agentService.db, assignment)?.closed_at).toBeNull();
+});
+
+test("a matter unreadable now proves no scope: its turn is rolled back, refused, and the assignment stays open and due", async () => {
+  const { agentService, assignment, turn } = aRefusedWorker();
+  const unreadable = spyOn(matterScope, "readScopeOfMatter").mockReturnValue([
+    matterScope.UNREADABLE_SCOPE,
+  ]);
+  try {
+    expect(await turn()).toMatchObject({ kind: "refused" });
+  } finally {
+    unreadable.mockRestore();
+  }
+  expect(lastTurns(agentService.db, assignment)).toEqual([]);
+  expect(assignmentOf(agentService.db, assignment)?.closed_at).toBeNull();
 });
