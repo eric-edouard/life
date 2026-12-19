@@ -218,6 +218,11 @@ jobs:
           }
           ./scripts/packaging/check-windows-install.ps1
 
+      # Local speech gates a Windows tag: the weekly job's own check, its model restored from main's cache.
+      - uses: ./.github/actions/windows-speech-check
+        with:
+          save-model: "false"
+
       - if: github.event_name == 'push'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:

@@ -1,9 +1,11 @@
 name: Windows local speech (weekly)
 # The installed Windows build sets up local speech through setup's own command, with the real model, then transcribes a
 # synthetic voice note offline (plan/2026-12-19-windows-device-free.md, weekly tier). Synthetic, secret-free, read-only.
+# Twice a week: GitHub drops a cache unread for 7 days, and the release's Windows job restores this 2.9 GB model from it.
 on:
   schedule:
     - cron: "17 4 * * 1"
+    - cron: "17 4 * * 4"
   workflow_dispatch: {}
 
 permissions:
@@ -14,14 +16,7 @@ jobs:
     name: Install local speech and transcribe a synthetic voice note
     runs-on: windows-latest
     timeout-minutes: 120
-    env:
-      MODEL: ultra
     steps:
-      # Made-up data and state. Speech lives where it does on a PC, %LOCALAPPDATA%\Life\voice\identity (`speechPaths`).
-      - run: |
-          "SPEECH_HOME=$env:LOCALAPPDATA\Life\voice\identity" >> $env:GITHUB_ENV
-          "LIFE_OWNER_DATA_DIR=$env:RUNNER_TEMP\speech-data" >> $env:GITHUB_ENV
-          "LIFE_STATE_DIR=$env:RUNNER_TEMP\speech-state" >> $env:GITHUB_ENV
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
@@ -57,38 +52,4 @@ jobs:
           if ($setup.Count -ne 1) { throw 'Expected one Setup.exe' }
           $install = Start-Process -FilePath $setup[0].FullName -ArgumentList '--silent' -Wait -PassThru
           if ($install.ExitCode -ne 0) { throw "Setup failed ($($install.ExitCode))" }
-          # Velopack starts Life after install: stop it, so only this proof's commands run.
-          Get-Process life -ErrorAction SilentlyContinue | Stop-Process -Force
-      # The model is keyed by its id and its pinned download size: a new pin changes the size, so the key.
-      - id: model
-        name: Name the model's cache
-        run: |
-          $match = Select-String -Path apps/server/src/host/windows/speech-windows.ts -Pattern "^\s*$env:MODEL`: ([0-9_]+),"
-          if (!$match) { throw 'No download size for the model' }
-          "key=life-speech-$env:MODEL-$($match.Matches[0].Groups[1].Value -replace '_','')" >> $env:GITHUB_OUTPUT
-      - id: restore
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ${{ env.SPEECH_HOME }}\model
-          key: ${{ steps.model.outputs.key }}
-      - id: speech
-        name: Install speech as setup does, check it offline and transcribe a synthetic voice note
-        timeout-minutes: 100
-        env:
-          MODEL_CACHE_HIT: ${{ steps.restore.outputs.cache-hit }}
-        run: bun scripts/packaging/check-windows-speech.ts
-      # Saved once the model passed its offline test, so a failure later never stores a broken model.
-      - if: "!cancelled() && steps.restore.outputs.cache-hit != 'true' && steps.speech.outputs.checked == 'true'"
-        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ${{ env.SPEECH_HOME }}\model
-          key: ${{ steps.model.outputs.key }}
-      - name: Keep the speech logs
-        if: "!cancelled()"
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: windows-speech-logs
-          path: |
-            ${{ env.SPEECH_HOME }}\check.log
-            ${{ env.SPEECH_HOME }}\service
-          if-no-files-found: ignore
+      - uses: ./.github/actions/windows-speech-check
