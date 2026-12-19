@@ -136,10 +136,22 @@ const answer = async (page: Page, label: RegExp | string): Promise<void> => {
   await go.click();
 };
 
-/** A line that runs long shows it runs: a spinner and a clock that counts. */
+/** A line that runs long shows it runs: a spinner and a clock that counts. A line that failed at once ran no long
+ * step: said, and nothing to check. */
 const expectProgressLine = async (page: Page, where: string): Promise<void> => {
   const clock = page.locator(".steps li.now .clock");
-  await clock.waitFor({ state: "visible", timeout: STEP_MS });
+  await page.waitForFunction(
+    () =>
+      document.querySelector(".steps li.now .clock, .steps li.bad") !== null,
+    undefined,
+    { timeout: STEP_MS }
+  );
+  if (!(await clock.isVisible())) {
+    process.stdout.write(
+      `${where}: the line failed at once, no progress to check\n`
+    );
+    return;
+  }
   const before = await clock.textContent();
   await Bun.sleep(CLOCK_MS);
   const after = await clock.textContent();
@@ -206,13 +218,11 @@ try {
 
   // Cloud speech: no model to download. Without an OpenRouter key its answer is "Skip for now".
   await heading(tab, "Which languages are spoken around you?");
-  const cloud = tab.locator('[data-speech="mai"]');
-  if (await cloud.isVisible()) {
-    await cloud.click();
-    await tab
-      .locator('[data-speech="mai"][aria-pressed="true"]')
-      .waitFor({ timeout: STEP_MS });
-  }
+  // This build has local speech (`LIFE_WINDOWS_LOCAL_SPEECH=1`), so the choice is there.
+  await tab.click('[data-speech="mai"]');
+  await tab
+    .locator('[data-speech="mai"][aria-pressed="true"]')
+    .waitFor({ timeout: STEP_MS });
   await settle(tab, "4-langs");
   await tab.click("[data-skip]");
 

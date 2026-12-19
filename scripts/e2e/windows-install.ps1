@@ -46,11 +46,12 @@ $app = Invoke-RestMethod "$base/app" -Headers @{ Authorization = 'Bearer ' + $ur
 Write-Host "The setup page answered /app in $([int]((Get-Date) - $started).TotalMilliseconds) ms (started: $($app.started))"
 if ($app.started) { throw 'A fresh install says Life already started' }
 
-# The version Bun compiled in on Windows (`--windows-version`), and the icon: every image of tray.ico among the exe's
+# The version and names Bun compiled in on Windows (`--windows-*`), and the icon: every image of tray.ico among the exe's
 # RT_ICON resources, byte for byte.
 $info = (Get-Item -LiteralPath $exe).VersionInfo
 Write-Host "life.exe: FileVersion $($info.FileVersion), ProductVersion $($info.ProductVersion), FileDescription '$($info.FileDescription)', ProductName '$($info.ProductName)'"
 if ($info.FileVersion -notlike "$Version*" -or $info.ProductVersion -notlike "$Version*") { throw "life.exe does not carry version $Version" }
+if ($info.FileDescription -ne 'Life' -or $info.ProductName -ne 'Life') { throw 'life.exe is not named Life (Task Manager shows its description)' }
 Add-Type -TypeDefinition @'
 using System;
 using System.Collections.Generic;
