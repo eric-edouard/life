@@ -75,7 +75,7 @@ await execOk(
     "scripts/release/ota-signing.ts",
     project.settings.base.DEVELOPMENT_TEAM,
   ],
-  { cwd: ROOT }
+  { cwd: ROOT, timeout: RELEASE_TIMEOUT }
 );
 await execOk(["bun", "run", "ios:project"], { cwd: ROOT });
 await withScratchDir("life-testflight-", async (tmp) => {
