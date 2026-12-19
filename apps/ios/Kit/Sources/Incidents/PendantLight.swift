@@ -46,7 +46,7 @@ public struct PendantLight: Sendable, Equatable, Identifiable {
     public let means: String
     /// What to do about it; nil when nothing needs doing.
     public let todo: String?
-    /// Shown under "When something's wrong".
+    /// Shown under "When something’s wrong".
     public let isProblem: Bool
 
     /// What is lit at `time` (seconds), and how brightly, 0...1; nil is dark. A nil `time` is a still frame: the
