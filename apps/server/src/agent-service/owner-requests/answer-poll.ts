@@ -21,6 +21,7 @@ import {
   requestAnswerEventIdOf,
 } from "../../events/events";
 import { readMergedInto } from "../../memory/matters/matter-index-reads";
+import { readScopeOfMatter } from "../../memory/matters/matter-scope";
 import {
   CONTEST_WAIT,
   ownerRequestsHearingOf,
@@ -28,6 +29,7 @@ import {
 import { answerRevisionOf } from "../../memory/owner-requests/submitted-request-events";
 import { draftReplyOutcomeOf } from "../../memory/owner-requests/submitted-request-state";
 import { agentQuestionsNow } from "../../memory/owner-requests/submitted-requests";
+import { briefText } from "../../models/prompt-parts";
 import type { AgentService } from "../store/agent-service-writes";
 import {
   deleteStaleRequestAnswers,
@@ -41,8 +43,12 @@ const claimMatterCardWorker = (
   matterId: string,
   opts: { onPendingWorker?: () => void; open: Map<string, string> }
 ): string | undefined => {
+  // shortcut: the scope is read inside the answers' transaction (only while a scope of his is set, else at once); read it
+  // before the transaction if the matter index's lock ever holds a tick up.
   const claimed = claimStandingWorkerForMatter(agentService.db, matterId, {
     openedBy: "owner",
+    scope: readScopeOfMatter(matterId),
+    workerBrief: () => briefText("worker-brief.v1"),
   });
   if (claimed === undefined) {
     opts.onPendingWorker?.();

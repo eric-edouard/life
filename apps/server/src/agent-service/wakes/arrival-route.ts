@@ -37,6 +37,7 @@ import {
   readMatterById,
   readMergedInto,
 } from "../../memory/matters/matter-index-reads";
+import { readScopeOfMatter } from "../../memory/matters/matter-scope";
 import {
   isMatterAuthorizedForUnattendedWork,
   matterChatOfNow,
@@ -56,6 +57,7 @@ import {
   isAskedReplyOf,
   isUnaskedReplyAssignmentOf,
 } from "../assignments/reply-assignment";
+import { readWorkerBrief } from "../assignments/role-agents";
 import type { AgentService } from "../store/agent-service-writes";
 import {
   queue,
@@ -188,9 +190,12 @@ const claimUnassignedMatter = (
   ) {
     return undefined;
   }
+  const scope = readScopeOfMatter(canonical);
   const claimed = runAgentServiceTransaction(agentService.db, () =>
     claimStandingWorkerForMatter(agentService.db, canonical, {
       openedBy: matter.origin === "inferred" ? "agent_service" : "owner",
+      scope,
+      workerBrief: readWorkerBrief,
     })
   );
   return claimed

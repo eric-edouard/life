@@ -1,6 +1,6 @@
 import { settings } from "../../core/settings";
 import { readProjectAreas } from "../identity/read-truth";
-import { readMatterById } from "./matter-index-reads";
+import { readMatterById, readMergedInto } from "./matter-index-reads";
 
 // A matter's agent scope: his own areas and projects of `truth/` it falls under, as `agentService.scopes` keys them
 // (`area:<id>`, `project:<id>`). His choice for a scope (`selection`) picks what a worker for it starts on; its
@@ -25,12 +25,21 @@ export const scopeOf = (
   ];
 };
 
-/** Matter `id`'s scope keys, read now; none when it isn't a matter of the log or none of his scopes is set. */
+/** The scope of a matter whose record can't be read now: it must pass every limit he set (`scopeRecipientsOf`). */
+export const UNREADABLE_SCOPE = "matter:unreadable";
+
+/**
+ * Matter `id`'s scope keys, read now (a merged matter's are those of the one it went into); none when no scope of his is
+ * set or `id` names no matter of the log; `UNREADABLE_SCOPE` while the log can't be read.
+ */
 export function readScopeOfMatter(id: string | null | undefined) {
   if (!(id && settings().agentService?.scopes)) {
     return [];
   }
-  const m = readMatterById(id);
+  const m = readMatterById(readMergedInto()(id));
+  if (m === null) {
+    return [UNREADABLE_SCOPE];
+  }
   if (!m) {
     return [];
   }
@@ -44,10 +53,15 @@ export const scopeSelectionOf = (scope: readonly string[]) =>
     .map((k) => settings().agentService?.scopes?.[k]?.selection)
     .find((s) => s !== undefined);
 
-/** The instances every key of `scope` that limits them allows (all must); undefined when none limits them. */
+/**
+ * The instances every key of `scope` that limits them allows (all must; an unreadable matter's, every limit he set);
+ * undefined when none limits them.
+ */
 export function scopeRecipientsOf(scope: readonly string[]) {
-  const lists = scope.flatMap((k) => {
-    const allowed = settings().agentService?.scopes?.[k]?.allowed;
+  const scopes = settings().agentService?.scopes ?? {};
+  const keys = scope.includes(UNREADABLE_SCOPE) ? Object.keys(scopes) : scope;
+  const lists = keys.flatMap((k) => {
+    const allowed = scopes[k]?.allowed;
     return allowed ? [allowed] : [];
   });
   return lists.length === 0

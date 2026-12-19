@@ -37,7 +37,6 @@ import { dayNow } from "../../memory/time/zone-store";
 import type { AgentChange } from "../../records/registered-agent";
 import { hasFixedSubject } from "../../records/registered-agent";
 import { fenceOpenTurn } from "../agent-turns/recover-agent-turns";
-import { insertAgent } from "../assignments/assignment-writes";
 import {
   blockOf,
   instanceIdsOf,
@@ -51,7 +50,7 @@ import {
   markAssignmentDueNow,
   moveAssignment,
 } from "../store/agent-service-writes";
-import { upsertRuntimeBlock } from "../store/agent-session-writes";
+import { insertAgent, upsertRuntimeBlock } from "../store/agent-session-writes";
 import {
   failResumedSession,
   markMoveCompleted,

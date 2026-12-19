@@ -2,7 +2,11 @@ import { afterAll, expect, test } from "bun:test";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { AGENT_ACTS_ENV, ROOT_SESSIONS_ENV } from "../../core/agent-acts";
+import {
+  AGENT_ACTS_ENV,
+  ROOT_SESSIONS_ENV,
+  TURN_RECIPIENTS_ENV,
+} from "../../core/agent-acts";
 import { exec } from "../../core/proc";
 import { READS_THREAD, SEND_FACTS_ENV } from "./send-guard";
 import { guardToolHooksOf } from "./send-guard-env";
@@ -263,4 +267,32 @@ test("on a read-only turn's thread, every call but Life's two tool servers' and 
   expect(
     (await run({ ...shell("Bash", { command: "ls" }), threadId: "t1" })).code
   ).toBe(0);
+});
+
+test("a task delegated under a scope's limit, from its turn's thread or a child it follows, names an allowed instance or is refused; an unreadable file refuses", async () => {
+  const recipients = join(dir, "turn-recipients.json");
+  const roots = join(dir, "roots-scope.json");
+  writeFileSync(recipients, JSON.stringify({ "thread-scoped": ["codex"] }));
+  writeFileSync(roots, JSON.stringify({ "child-1": "thread-scoped" }));
+  const env = { [ROOT_SESSIONS_ENV]: roots, [TURN_RECIPIENTS_ENV]: recipients };
+  const delegate = (threadId: string, providerInstanceId: string) =>
+    run(
+      {
+        input: { target: { providerInstanceId }, task: "x" },
+        threadId,
+        toolName: "mcp__t3-code__delegate_task",
+      },
+      env
+    );
+  expect((await delegate("thread-scoped", "codex")).code).toBe(0);
+  const refused = await delegate("thread-scoped", "claudeAgent");
+  expect([refused.code, refused.stderr]).toEqual([
+    2,
+    expect.stringContaining("lets only codex see it"),
+  ]);
+  expect((await delegate("child-1", "claudeAgent")).code).toBe(2);
+  // A turn no scope limits delegates anywhere on this Mac.
+  expect((await delegate("thread-other", "claudeAgent")).code).toBe(0);
+  writeFileSync(recipients, "{not json");
+  expect((await delegate("thread-other", "codex")).code).toBe(2);
 });

@@ -116,7 +116,7 @@ and has no setting to withhold them, so the send guard refuses every T3 tool cal
 may delegate a task of its own turn to any provider instance on this Mac (the owner's ruling of 18 Dec 2026) that its
 matter's scope allows (his agent choices per area or project, `agentService.scopes`: a task naming no instance or
 another is refused by `delegationRefusalOf`, and a turn on an instance the scope leaves out never starts,
-`scopeRefusalOf`; the main session, which reads his whole memory, is held by no scope), waited
+`scopeRefusalOf`, as is his ask handed to it on that matter; the main session, which reads his whole memory, is held by no scope, and the limit covers only those hand-offs: a full-power agent on another instance can still read his memory through the connector or a shell, and work with no matter, a matter it opens mid-turn and a steer from a sibling carry no scope), waited
 on or not (its instructions, and the hook beside each `delegate_task` result, say a task still running at the turn's
 end is stopped and its result lost), never in a linked environment (an `environmentId` set, or a `target` the guard
 can't read: it would leave the Mac). The child thread

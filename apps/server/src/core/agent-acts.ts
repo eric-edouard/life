@@ -1,5 +1,6 @@
 import {
   appendFileSync,
+  existsSync,
   mkdirSync,
   readFileSync,
   renameSync,
@@ -38,14 +39,15 @@ const sessionMapIn = <T>(file: string, value: z.ZodType<T>) => {
   }
 };
 
-/** Writes `sessions` to `file`, whole. Never throws. */
+/** Writes `sessions` to `file`, whole; whether it was written. Never throws. */
 function writeSessionMap(file: string, sessions: Record<string, unknown>) {
   try {
     mkdirSync(dirname(file), { recursive: true });
     writeFileSync(`${file}.tmp`, JSON.stringify(sessions));
     renameSync(`${file}.tmp`, file);
+    return true;
   } catch {
-    // best effort
+    return false;
   }
 }
 
@@ -83,13 +85,27 @@ export function linkRootSession(file: string, child: string, root?: string) {
  */
 export const TURN_RECIPIENTS_ENV = "LIFE_TURN_RECIPIENTS";
 
-/** The instances session `session`'s turn may hand work to; undefined when none limits it. Never throws. */
-export const turnRecipientsOf = (
+/**
+ * The instances session `session`'s turn may hand work to; undefined when none limits it; none at all (`[]`) when the
+ * file is there but can't be read (fails closed). Never throws.
+ */
+export function turnRecipientsOf(
   session: string,
   file = process.env[TURN_RECIPIENTS_ENV]
-) => (file ? sessionMapIn(file, z.array(z.string()))[session] : undefined);
+): readonly string[] | undefined {
+  if (!(file && existsSync(file))) {
+    return undefined;
+  }
+  try {
+    return z
+      .record(z.string(), z.array(z.string()))
+      .parse(JSON.parse(readFileSync(file, "utf8")))[session];
+  } catch {
+    return [];
+  }
+}
 
-/** Names session `session`'s allowed recipients in `file`, or none (`undefined`). One process writes it, whole. Never throws. */
+/** Names session `session`'s allowed recipients in `file`, or none (`undefined`); whether it was written. One process writes it, whole. Never throws. */
 export function setTurnRecipients(
   file: string,
   session: string,
@@ -101,7 +117,7 @@ export function setTurnRecipients(
   } else {
     sessions[session] = [...recipients];
   }
-  writeSessionMap(file, sessions);
+  return writeSessionMap(file, sessions);
 }
 
 export const AgentAct = z

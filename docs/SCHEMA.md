@@ -889,6 +889,12 @@ runtime follows now, each with its root turn's session, so the guard's hook keep
 whole by the runtime alone (`linkRootSession`): a pair when it starts following a task, gone once Life's Stop of the run's
 tasks settled; removed when the runtime first starts. Rebuildable, never exported.
 
+`LIFE_STATE_DIR/agent-service/turn-recipients.json`: `{<session>: [<T3 instance>…]}`, the instances a scoped turn's work
+may reach (`agentService.scopes`' `allowed`), read by the guard's hook for the tasks that session and its followed
+children delegate (`delegationRefusalOf`). Written whole by the T3 runtime alone (`setTurnRecipients`) before each turn's
+prompt, its session's entry dropped by an unscoped turn; unreadable, it refuses every delegation. Rebuildable, never
+exported.
+
 ## The owner changes (not in memory/)
 
 `LIFE_STATE_DIR/owner-changes.jsonl`, append-only, one line per change to his settings, his directory, his chat marks or his

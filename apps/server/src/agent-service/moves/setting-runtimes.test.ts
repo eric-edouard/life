@@ -1,9 +1,12 @@
 import { afterAll, afterEach, beforeEach, expect, test } from "bun:test";
+import { rmSync } from "node:fs";
 import {
   agentChangeOf,
   agentInRole,
 } from "../../agent-service-reads/agent-service-read";
 import { latestMoveOf } from "../../agent-service-reads/move-read";
+import { writeJson } from "../../core/files";
+import { AGENT_CHOICES } from "../../core/paths";
 import { setSettings } from "../../core/settings";
 import { standUp } from "../assignments/role-agents";
 import { fakeRuntime } from "../test-support/fake-runtime";
@@ -66,4 +69,50 @@ test("a blocked runtime refuses the switch once, never retried", async () => {
   expect(agentChangeOf(t.agentService.db, m?.ask ?? "")?.error).toBeTruthy();
   await followRuntimeSettings(t.agentService);
   expect(moveOf()?.ask).toBe(m?.ask ?? "");
+});
+
+// His built-in defaults fill what he left unset at each start, never a move: a catalog that changes under no setting of
+// his leaves a standing agent where it runs.
+test("with no selection of his, a catalog change never moves the standing agent", async () => {
+  const listing = (instanceId: string, model: string, option: string) => ({
+    at: new Date().toISOString(),
+    instances: [
+      {
+        instanceId,
+        label: instanceId,
+        models: [
+          {
+            id: model,
+            name: model,
+            options: [
+              {
+                id: option,
+                label: "Effort",
+                role: "reasoning",
+                type: "select",
+                values: [{ id: "medium", label: "medium" }],
+              },
+            ],
+          },
+        ],
+      },
+    ],
+  });
+  setSettings({ agentService: {} });
+  try {
+    writeJson(
+      AGENT_CHOICES,
+      listing("claudeAgent", "claude-opus-5-5", "effort")
+    );
+    await followRuntimeSettings(t.agentService);
+    writeJson(
+      AGENT_CHOICES,
+      listing("codex", "gpt-6.3-astra", "reasoningEffort")
+    );
+    await followRuntimeSettings(t.agentService);
+    expect(moveOf()).toBeNull();
+    expect(agent().runtime).toBe("pi");
+  } finally {
+    rmSync(AGENT_CHOICES, { force: true });
+  }
 });

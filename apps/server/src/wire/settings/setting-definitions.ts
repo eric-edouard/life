@@ -401,6 +401,9 @@ const PHONE_DICTATION_RANK: Record<string, number> = {
  * confirm: anything but turning it off or narrowing a list (or moving `phone.dictation` to a narrower tier). Pure.
  */
 export function isWideningOf(before: unknown, after: unknown, key?: string) {
+  if (key === "agentService.scopes") {
+    return isScopesWideningOf(before, after);
+  }
   if (key === "phone.dictation") {
     const beforeRank =
       PHONE_DICTATION_RANK[typeof before === "string" ? before : "apple"] ?? 0;
@@ -415,6 +418,30 @@ export function isWideningOf(before: unknown, after: unknown, key?: string) {
     return after.some((v) => !before.includes(v));
   }
   return JSON.stringify(after) !== JSON.stringify(before);
+}
+
+/** One scope's choice as stored (`agentService.scopes`), read loosely: the gate parsed it already. */
+type ScopeChoice = { allowed?: string[]; selection?: unknown } | undefined;
+
+/**
+ * Whether a change of his agent choices per scope widens what leaves the Mac: a scope's `selection` new or changed, or
+ * an `allowed` list removed or given an instance it lacked. A new `allowed` list, a narrower one, or a selection
+ * removed (back to the defaults he chose) does not. Pure.
+ */
+function isScopesWideningOf(before: unknown, after: unknown) {
+  const was = (isObject(before) ? before : {}) as Record<string, ScopeChoice>;
+  const is = (isObject(after) ? after : {}) as Record<string, ScopeChoice>;
+  return [...new Set([...Object.keys(was), ...Object.keys(is)])].some((k) => {
+    const [b, a] = [was[k], is[k]];
+    const isNewSelection =
+      a?.selection !== undefined &&
+      JSON.stringify(a.selection) !== JSON.stringify(b?.selection);
+    const isLooser =
+      b?.allowed !== undefined &&
+      (a?.allowed === undefined ||
+        a.allowed.some((i) => !b.allowed?.includes(i)));
+    return isNewSelection || isLooser;
+  });
 }
 
 const isDisabledValue = (v: unknown) =>

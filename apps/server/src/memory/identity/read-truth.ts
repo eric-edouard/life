@@ -125,6 +125,14 @@ export function readProjectAreas(data = OWNER_DATA_DIR) {
   );
 }
 
+/** His area ids (`truth/areas.yaml`), read synchronously; none when the file is absent. */
+export function readAreaIds(data = OWNER_DATA_DIR) {
+  const file = join(data, "truth", "areas.yaml");
+  return existsSync(file)
+    ? AreasFile.parse(parse(readFileSync(file, "utf8"))).areas.map((a) => a.id)
+    : [];
+}
+
 export async function loadTruth(data = OWNER_DATA_DIR): Promise<Truth> {
   const dir = join(data, "truth");
   const { people } = PeopleFile.parse(await yaml(join(dir, "people.yaml")));

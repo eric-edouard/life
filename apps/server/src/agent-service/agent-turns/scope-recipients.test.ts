@@ -3,11 +3,13 @@ import {
   agentOf,
   assignmentOf,
   lastTurns,
+  runSelectionOf,
 } from "../../agent-service-reads/agent-service-read";
 import { setSettings, settings } from "../../core/settings";
 import { appendMatterEvent } from "../../memory/matters/matter-writer";
 import { register } from "../assignments/assignment-writes";
 import { sessionAgentFor } from "../assignments/session-agent";
+import { forwardOwnerAskToAgent } from "../main-session/main-session-handed-work";
 import { startOnHisWords } from "../moves/agent-changes";
 import { setup } from "../test-support/test-agent-service";
 import { runAgentTurn } from "./run-agent-turn";
@@ -79,6 +81,8 @@ test("a turn on an instance its matter's scope leaves out is refused in words be
   expect(assignmentOf(agentService.db, s.id)?.why_not_started).toContain(
     "fake may not see work in project:made-up-shop"
   );
+  // Closed with its reason, so the matter goes back to an allowed worker; never retried on this one.
+  expect(assignmentOf(agentService.db, s.id)?.closed_at).toBeTruthy();
 
   // Allowed: the turn's runtime is handed the list, which the send guard's hook holds its delegated tasks to.
   setSettings({
@@ -124,12 +128,27 @@ test("his Start on a matter no worker of its scope's choice holds registers a wo
   if (!("id" in started)) {
     throw new Error(started.error);
   }
-  expect(agentOf(agentService.db, started.id)).toMatchObject({
-    model: "made-up-model",
-    options: JSON.stringify([{ id: "effort", value: "medium" }]),
+  const worker = agentOf(agentService.db, started.id);
+  expect(worker).toMatchObject({
+    model: null,
     role: null,
     runtime: "made-up-claude",
   });
+  // Its model and effort are the scope's at each turn, so a later change of his choice reaches it.
+  if (!worker) {
+    throw new Error("Test: no worker");
+  }
+  expect(runSelectionOf(worker, ["project:made-up-shop"])).toEqual({
+    instanceId: "made-up-claude",
+    model: "made-up-model",
+    options: [{ id: "effort", value: "medium" }],
+  });
+  // An agent's own model stands over its scope's.
+  expect(
+    runSelectionOf({ ...worker, model: "its-own-model" }, [
+      "project:made-up-shop",
+    ]).model
+  ).toBe("its-own-model");
   expect(
     agentService.db
       .query<{ said: string }, [string, string]>(
@@ -137,4 +156,38 @@ test("his Start on a matter no worker of its scope's choice holds registers a wo
       )
       .get(started.id, MATTER)?.said
   ).toBe("Restock it");
+});
+
+test("his ask handed to an agent its matter's scope leaves out is refused in words, nothing opened", async () => {
+  const { agentService } = setup();
+  aShopMatter();
+  setSettings({
+    agentService: {
+      ...before,
+      scopes: { "project:made-up-shop": { allowed: ["made-up-claude"] } },
+    },
+  });
+  const id = register(agentService, { brief: "Other", runtime: "fake" });
+  const r = await forwardOwnerAskToAgent(
+    agentService,
+    id,
+    "Restock it",
+    undefined,
+    undefined,
+    "other",
+    undefined,
+    MATTER
+  );
+  expect(r).toMatchObject({
+    error: expect.stringContaining(
+      "fake may not see work in project:made-up-shop"
+    ),
+  });
+  expect(
+    agentService.db
+      .query<{ id: string }, [string]>(
+        "select id from assignment where matter_id = ?"
+      )
+      .all(MATTER)
+  ).toEqual([]);
 });

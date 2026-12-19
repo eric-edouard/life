@@ -19,11 +19,12 @@ import { movedLinesOf } from "../moves/moved-lines";
 import { runtimeFor, startBlockOf } from "../runtimes/runtime-for";
 import type { AgentService } from "../store/agent-service-writes";
 import { openAgentServiceStore } from "../store/agent-service-writes";
+import { insertAgent } from "../store/agent-session-writes";
 import { fakeRuntime } from "../test-support/fake-runtime";
 import { seeding } from "../test-support/test-agent-service";
 import { wakeDue } from "../wakes/wake-due";
 import { readMainBrief } from "./agent-packet";
-import { insertAgent, openAssignment } from "./assignment-writes";
+import { openAssignment } from "./assignment-writes";
 import {
   readWorkerBrief,
   roleAssignmentOf,

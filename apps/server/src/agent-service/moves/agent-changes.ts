@@ -23,7 +23,7 @@ import { AGENT_SERVICE_ID } from "../../core/life-names";
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
 import { selectionKeyOf } from "../../core/model-selection";
-import { requestedWorkSince } from "../../core/settings";
+import { requestedWorkSince, settings } from "../../core/settings";
 import { asksFor } from "../../host/owner-requests/asks";
 import {
   readScopeOfMatter,
@@ -42,7 +42,6 @@ import { stopAndSettleOpenTurn } from "../agent-turns/recover-agent-turns";
 import {
   clearWatchOf,
   focusMatter,
-  insertAgent,
   openAssignment,
   register,
   tellAssignment,
@@ -65,6 +64,7 @@ import {
 } from "../store/agent-service-writes";
 import {
   clearQuietLine,
+  insertAgent,
   recordAgentChange,
   resumeAgent,
   stopAgent,
@@ -162,7 +162,8 @@ export function startOnHisWords(
       }
       return { id: holder };
     }
-    // No worker its scope takes: one registered on his choice for that scope, when he made one.
+    // No worker its scope takes: one registered on the instance of his choice for that scope, when he made one (its model
+    // and options are the scope's at each turn, `agentSelectionOf`).
     const scoped = taker
       ? undefined
       : scopeSelectionOf(readScopeOfMatter(c.matter));
@@ -174,8 +175,6 @@ export function startOnHisWords(
       (scoped &&
         insertAgent(agentService.db, {
           brief: readWorkerBrief(),
-          model: scoped.model,
-          options: scoped.options,
           runtime: scoped.instanceId,
         }).id);
     if (!id) {
@@ -530,7 +529,13 @@ export async function applyAgentChanges(agentService: AgentService) {
  */
 export async function followRuntimeSettings(agentService: AgentService) {
   const { db } = agentService;
+  const set = settings().agentService;
   for (const role of AgentRole.options) {
+    // Only what he set moves a standing agent: his built-in defaults pick where one starts, never move it after (a
+    // signed-out instance blocks it visibly instead of handing it elsewhere).
+    if (!(set?.roleSelections?.[role] ?? set?.defaultSelection)) {
+      continue;
+    }
     const want = selectionOf({ role });
     const wantKey = want ? selectionKeyOf(want) : "none";
     const seen = db

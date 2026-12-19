@@ -150,7 +150,12 @@ export function sessionAgentFor(
   a: AgentRow,
   start: SessionStart = { session: a.session }
 ): SessionAgent {
-  const selection = runSelectionOf(a);
+  const scope = readScopeOfMatter(
+    start.assignmentId
+      ? assignmentOf(db, start.assignmentId)?.matter_id
+      : undefined
+  );
+  const selection = runSelectionOf(a, scope);
   const since = requestedWorkSince();
   const isOtherWork =
     since !== undefined &&
@@ -159,13 +164,7 @@ export function sessionAgentFor(
       !isRegistrationAssignment(db, a.id, start.assignmentId));
   const profile = isOtherWork ? { ...a, brief: readWorkerBrief() } : a;
   const grant = turnGrantOf(db, a, start);
-  const recipients = scopeRecipientsOf(
-    readScopeOfMatter(
-      start.assignmentId
-        ? assignmentOf(db, start.assignmentId)?.matter_id
-        : undefined
-    )
-  );
+  const recipients = scopeRecipientsOf(scope);
   return {
     selection,
     ...(recipients ? { recipients } : {}),

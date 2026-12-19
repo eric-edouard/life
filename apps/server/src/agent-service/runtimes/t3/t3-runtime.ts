@@ -66,11 +66,11 @@ export interface T3RuntimeDeps {
   /** Forgets every child's root session: no task is followed before T3 starts. */
   clearRootSessions: () => void;
   clientOf: (endpoint: T3Endpoint) => T3Client;
-  /** Names the instances thread `threadId`'s turn may delegate to (`Agent.recipients`, read by the send guard's hook); none: any. */
+  /** Names the instances thread `threadId`'s turn may delegate to (`Agent.recipients`, read by the send guard's hook); none: any. False when not written. */
   holdRecipients: (
     threadId: string,
     recipients: readonly string[] | undefined
-  ) => void;
+  ) => boolean | undefined;
   /**
    * Puts agent `agentId`'s open turn on thread `threadId` before the prompt goes (`holdTurnSession`), so a launch whose
    * reply is lost still leaves the turn naming its thread. False when it has none open.
@@ -536,7 +536,13 @@ export function t3RuntimesOf(deps: T3RuntimeDeps = REAL_T3_RUNTIME_DEPS): {
         throw new PrePromptCancelled("no open turn to name its thread");
       }
       armT3Tools(threadId, agent.id, agent.agentToolConnection.key);
-      deps.holdRecipients(threadId, agent.recipients);
+      // A limit the hook can't read would let a delegated task past it: no turn starts without it.
+      if (
+        deps.holdRecipients(threadId, agent.recipients) === false &&
+        agent.recipients
+      ) {
+        throw new PrePromptCancelled("the turn's recipients were not recorded");
+      }
     }
     const messageId = deps.newId();
     const text = message;

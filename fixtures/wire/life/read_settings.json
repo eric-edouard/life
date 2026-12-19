@@ -2286,7 +2286,7 @@
       "default": null,
       "info": {
         "default": "Every area and project follows Agents run on, and any program may see it.",
-        "effect": "For example, work matters go through Claude and personal ones through Codex. A program left out of a scope's allowed list never receives that work: its turns and the tasks it would hand over are refused and shown.",
+        "effect": "For example, work matters go through Claude and personal ones through Codex. A program left out of a scope's allowed list is not handed that work: Life refuses its turns on those matters and the tasks a turn hands to it, and says so. It does not stop an agent on another program from reading your memory through its own tools.",
         "note": "A matter falls under its projects, their areas and its own areas; the most specific choice wins, and every allowed list must include the program.",
         "title": "Per area or project",
         "what": "For one of your areas or projects (area:<id> or project:<id>), what its agents start on and which agent programs may see its work."

@@ -36,15 +36,11 @@ import {
   matterNowFixture,
   seedMatterEvents,
 } from "../../test-data/test-matters";
-import {
-  insertAgent,
-  openAssignment,
-  register,
-} from "../assignments/assignment-writes";
+import { openAssignment, register } from "../assignments/assignment-writes";
 import { readWorkerBrief } from "../assignments/role-agents";
 import type { AgentService } from "../store/agent-service-writes";
 import { queue } from "../store/agent-service-writes";
-import { stopAgent } from "../store/agent-session-writes";
+import { insertAgent, stopAgent } from "../store/agent-session-writes";
 import {
   advance,
   asgOf,

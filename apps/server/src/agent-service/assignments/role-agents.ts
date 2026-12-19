@@ -19,7 +19,8 @@ import { briefText } from "../../models/prompt-parts";
 import { NO_AGENT_CHOICE, startBlockOf } from "../runtimes/runtime-for";
 import type { AgentService } from "../store/agent-service-writes";
 import { runAgentServiceTransaction } from "../store/agent-service-writes";
-import { insertAgent, openAssignment, register } from "./assignment-writes";
+import { insertAgent } from "../store/agent-session-writes";
+import { openAssignment, register } from "./assignment-writes";
 
 // The agent service's standing role (the main session): the one place its agent is found, or registered by the
 // agent service itself from its start (`standUp`); one at most, never a second while one is active or stopped.

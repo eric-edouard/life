@@ -8,7 +8,12 @@ import { off } from "../../core/outputs";
 import { readOpenRouterKey } from "../../core/secret";
 import type { Settings, VoiceTranscriber } from "../../core/settings";
 import { setSettings, settings } from "../../core/settings";
-import { readMeSync, readOwnerEntry } from "../../memory/identity/read-truth";
+import {
+  readAreaIds,
+  readMeSync,
+  readOwnerEntry,
+  readProjectAreas,
+} from "../../memory/identity/read-truth";
 import { readLedger } from "../../memory/ledger/read-ledger";
 import { dayNow } from "../../memory/time/zone-store";
 import { SOURCES } from "../../memory/units/sources";
@@ -68,6 +73,20 @@ function keysNear(key: string) {
     .join(", ");
 }
 
+/** Refuses a scope naming none of his areas or projects of `truth/`: a typo would limit nothing. */
+function unknownScopesRefused(scopes: readonly string[]) {
+  const known = new Set([
+    ...readAreaIds().map((a) => `area:${a}`),
+    ...[...readProjectAreas().keys()].map((p) => `project:${p}`),
+  ]);
+  const unknown = scopes.filter((k) => !known.has(k));
+  if (unknown.length > 0) {
+    throw new Error(
+      `Not done: ${unknown.join(", ")} is none of his areas or projects (\`read_area_page_by_area_or_project\` lists them).`
+    );
+  }
+}
+
 /** `change` checked against its definition: the definition and the value as it will be kept. */
 function checkedOf({ key, value }: SettingChange) {
   const def = settingDefinitionOf(key);
@@ -84,6 +103,9 @@ function checkedOf({ key, value }: SettingChange) {
     throw new Error(
       `Not done: \`${key}\` takes ${z.prettifyError(parsed.error)}`
     );
+  }
+  if (key === "agentService.scopes") {
+    unknownScopesRefused(Object.keys(parsed.data as object));
   }
   return { def, value: parsed.data };
 }

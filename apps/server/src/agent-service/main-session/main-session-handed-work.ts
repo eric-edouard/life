@@ -28,6 +28,10 @@ import {
   readMergedInto,
 } from "../../memory/matters/matter-index-reads";
 import {
+  readScopeOfMatter,
+  scopeRefusalOf,
+} from "../../memory/matters/matter-scope";
+import {
   openAssignment,
   tellAssignment,
 } from "../assignments/assignment-writes";
@@ -185,9 +189,17 @@ export async function forwardOwnerAskToAgent(
     };
   }
   if (matter !== undefined) {
+    const outOfScope = scopeRefusalOf(
+      readScopeOfMatter(matter),
+      agentOf(db, agent)?.runtime ?? ""
+    );
     const on =
       notActiveOf(agentService, agent) ??
-      matterWorkPlaceOf(agentService, agent, matter, to);
+      (outOfScope
+        ? {
+            error: `Not done: ${outOfScope}. Hand it to an agent on an allowed program, or start one there.`,
+          }
+        : matterWorkPlaceOf(agentService, agent, matter, to));
     if ("error" in on) {
       return on;
     }

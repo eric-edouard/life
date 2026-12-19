@@ -1,6 +1,9 @@
 import type { Database } from "bun:sqlite";
+import { mkdirSync } from "node:fs";
+import { join } from "node:path";
 import {
   currentAssignmentOf,
+  isFull,
   standingAgents,
 } from "../../agent-service-reads/agent-service-read";
 import { lastWorkerOfMatter } from "../../agent-service-reads/matter-wake-reads";
@@ -8,9 +11,10 @@ import type { ParkedSession } from "../../agent-service-reads/move-read";
 import type { AgentRole } from "../../core/agent-role";
 import { clock } from "../../core/clock";
 import { newId } from "../../core/hash";
+import type { SelectionOption } from "../../core/model-selection";
+import { AGENT_SERVICE_AGENT_FOLDERS } from "../../core/paths";
 import { selectWorkerOf } from "../../memory/matters/held-matters";
 import {
-  readScopeOfMatter,
   scopeRecipientsOf,
   scopeSelectionOf,
 } from "../../memory/matters/matter-scope";
@@ -308,24 +312,71 @@ export const upsertRuntimeBlock = (
     [runtime, why, at]
   );
 
-/** Claims a standing worker profile its scope takes (`selectWorkerOf`) for `matterId` and creates its disposable `assignment` without opening a nested transaction. */
+/** Writes a new active registered agent runtime profile. Its id and folder. */
+export function insertAgent(
+  db: Database,
+  a: {
+    brief: string;
+    folder?: string;
+    model?: string;
+    name?: string;
+    options?: readonly SelectionOption[];
+    role?: AgentRole;
+    runtime: string;
+  }
+) {
+  const id = newId("agt");
+  const folder = a.folder ?? join(AGENT_SERVICE_AGENT_FOLDERS, id);
+  addAgent(db, {
+    brief: a.brief,
+    createdAt: clock().toISOString(),
+    folder,
+    id,
+    model: a.model ?? null,
+    name: a.name ?? null,
+    options: a.options ? JSON.stringify(a.options) : null,
+    role: a.role ?? null,
+    runtime: a.runtime,
+  });
+  mkdirSync(folder, { recursive: true });
+  return { folder, id };
+}
+
+/**
+ * Claims a standing worker profile its scope takes (`selectWorkerOf` over `scope`, read by the caller before its
+ * transaction: `readScopeOfMatter`) for `matterId` and creates its disposable `assignment` without opening a nested
+ * transaction. None standing on his choice for that scope: a worker registered on its instance (`workerBrief`), unless
+ * the agent service is full.
+ */
 export const claimStandingWorkerForMatter = (
   db: Database,
   matterId: string,
-  opts: { openedBy: OpenedBy; said?: string }
+  opts: {
+    openedBy: OpenedBy;
+    said?: string;
+    scope: readonly string[];
+    workerBrief: () => string;
+  }
 ): { agentId: string; assignmentId: string } | undefined => {
-  const scope = readScopeOfMatter(matterId);
-  const worker = selectWorkerOf(standingAgents(db))({
-    allowed: scopeRecipientsOf(scope),
-    lastWorker: lastWorkerOfMatter(db, matterId),
-    runsOn: scopeSelectionOf(scope)?.instanceId,
-  });
-  if (worker === undefined) {
+  const chosen = scopeSelectionOf(opts.scope);
+  const workerId =
+    selectWorkerOf(standingAgents(db))({
+      allowed: scopeRecipientsOf(opts.scope),
+      lastWorker: lastWorkerOfMatter(db, matterId),
+      runsOn: chosen?.instanceId,
+    })?.id ??
+    (chosen && !isFull(db)
+      ? insertAgent(db, {
+          brief: opts.workerBrief(),
+          runtime: chosen.instanceId,
+        }).id
+      : undefined);
+  if (workerId === undefined) {
     return undefined;
   }
   const id = newId("asg");
   addAssignment(db, {
-    agentId: worker.id,
+    agentId: workerId,
     id,
     matter: matterId,
     openedAt: clock().toISOString(),
@@ -333,5 +384,5 @@ export const claimStandingWorkerForMatter = (
     said: opts.said,
     waitReason: "first turn",
   });
-  return { agentId: worker.id, assignmentId: id };
+  return { agentId: workerId, assignmentId: id };
 };

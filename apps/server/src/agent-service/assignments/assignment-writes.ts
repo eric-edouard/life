@@ -1,5 +1,3 @@
-import { mkdirSync } from "node:fs";
-import { join } from "node:path";
 import type { AssignmentRow } from "../../agent-service-reads/agent-service-read";
 import {
   agentOf,
@@ -19,14 +17,11 @@ import {
   subjectBoundaryOf,
   subjectCursorOf,
 } from "../../agent-service-reads/requested-work";
-import type { AgentRole } from "../../core/agent-role";
 import { clock } from "../../core/clock";
 import { newId } from "../../core/hash";
 import { AGENT_SERVICE_ID } from "../../core/life-names";
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
-import type { SelectionOption } from "../../core/model-selection";
-import { AGENT_SERVICE_AGENT_FOLDERS } from "../../core/paths";
 import { requestedWorkSince } from "../../core/settings";
 import { EVENT_CHANNELS } from "../../events/event-channels";
 import { unknownInFilterOf } from "../../events/event-match";
@@ -76,8 +71,8 @@ import {
   writeWait,
 } from "../store/agent-service-writes";
 import {
-  addAgent,
   addAssignment,
+  insertAgent,
   repointAssignmentToMatter,
 } from "../store/agent-session-writes";
 import { awaitResults } from "../store/handed-results";
@@ -321,36 +316,6 @@ export const focusMatter = (
     target?.id ?? openAssignment(service, agent, { matter, openedBy: "owner" });
   saveCursor(db, focusCursorOf(agent), id);
 };
-
-/** Writes a new active registered agent runtime profile. Its id and folder. */
-export function insertAgent(
-  db: AgentService["db"],
-  a: {
-    brief: string;
-    folder?: string;
-    model?: string;
-    name?: string;
-    options?: readonly SelectionOption[];
-    role?: AgentRole;
-    runtime: string;
-  }
-) {
-  const id = newId("agt");
-  const folder = a.folder ?? join(AGENT_SERVICE_AGENT_FOLDERS, id);
-  addAgent(db, {
-    brief: a.brief,
-    createdAt: clock().toISOString(),
-    folder,
-    id,
-    model: a.model ?? null,
-    name: a.name ?? null,
-    options: a.options ? JSON.stringify(a.options) : null,
-    role: a.role ?? null,
-    runtime: a.runtime,
-  });
-  mkdirSync(folder, { recursive: true });
-  return { folder, id };
-}
 
 /**
  * Registers an agent on his words (`insertAgent`), with its own assignment (on `matter` instead when given): active, its

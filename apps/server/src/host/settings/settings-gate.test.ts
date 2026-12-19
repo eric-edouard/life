@@ -811,3 +811,50 @@ describe("phone dictation", (): void => {
     expect(JSON.stringify(win)).not.toContain("Mac");
   });
 });
+
+test("his agent choices per scope: a new choice or a looser limit needs his yes, a new or narrower limit does not, and a scope naming none of his areas or projects is refused", async (): Promise<void> => {
+  const areas = join(TRUTH, "areas.yaml");
+  const was = fs.readFileSync(areas, "utf8");
+  fs.writeFileSync(
+    areas,
+    "schemaVersion: 1\nareas:\n  - id: made-up-work\n    name: Made-up work\n"
+  );
+  try {
+    await set("agentService", true);
+    const typed = (value: unknown) =>
+      changeSetting([{ key: "agentService.scopes", value }], "t", "typed");
+    await expect(
+      typed({ "area:made-up-wrok": { allowed: ["codex"] } })
+    ).rejects.toThrow("none of his areas or projects");
+    // A limit narrows what sees the work: typed words do.
+    await typed({ "area:made-up-work": { allowed: ["codex", "pi"] } });
+    await typed({ "area:made-up-work": { allowed: ["codex"] } });
+    // Loosening it, lifting it, or choosing where the work goes needs his yes.
+    for (const value of [
+      { "area:made-up-work": { allowed: ["codex", "claudeAgent"] } },
+      {},
+      {
+        "area:made-up-work": {
+          allowed: ["codex"],
+          selection: { instanceId: "codex" },
+        },
+      },
+    ]) {
+      // biome-ignore lint/performance/noAwaitInLoops: each change checked in turn
+      await expect(typed(value)).rejects.toThrow('"Are you sure?"');
+    }
+    await set("agentService.scopes", {
+      "area:made-up-work": {
+        allowed: ["codex"],
+        selection: { instanceId: "codex" },
+      },
+    });
+    // Dropping the choice back to his defaults narrows.
+    await typed({ "area:made-up-work": { allowed: ["codex"] } });
+    expect(readSettings().agentService?.scopes).toStrictEqual({
+      "area:made-up-work": { allowed: ["codex"] },
+    });
+  } finally {
+    fs.writeFileSync(areas, was);
+  }
+});

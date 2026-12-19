@@ -29,7 +29,10 @@ import {
   setTurnCredentialPower,
 } from "../runtimes/session-tool-credentials";
 import type { AgentService } from "../store/agent-service-writes";
-import { recordSession } from "../store/agent-service-writes";
+import {
+  closeOpenAssignment,
+  recordSession,
+} from "../store/agent-service-writes";
 import {
   claimTurn,
   recordTurnInputEvents,
@@ -74,6 +77,8 @@ export interface ClaimTurnInput {
   canClaim?: () => boolean;
   cause: string;
   move?: string | null;
+  /** Its matter's scope (`readScopeOfMatter`), read before the claim: what its model is priced at. */
+  scope?: readonly string[];
   /**
    * What the turn may do, carried by its credential and never stored: `reads` unless given. `runAgentTurn` sets the
    * assignment's own (`readAssignmentPower`) once claimed, before dispatch.
@@ -109,7 +114,7 @@ export function claimAgentTurn(
       agentId: input.agent.id,
       assignmentId: input.assignmentId,
       cause: input.cause,
-      model: turnModelOf(input.agent),
+      model: turnModelOf(input.agent, input.scope),
       move: input.move ?? null,
       session: input.agent.session,
       startedAt,
@@ -339,11 +344,16 @@ export async function runAgentTurn(
     }
     options.signal.addEventListener("abort", onExternalAbort, { once: true });
   }
+  // Read before the claim's transaction: the matter index may wait on its lock.
+  const scope = readScopeOfMatter(
+    assignmentOf(db, options.assignmentId)?.matter_id
+  );
   const turn = claimAgentTurn(db, {
     agent: options.agent,
     assignmentId: options.assignmentId,
     cause: options.cause,
     move: options.move,
+    scope,
     ...(context.mode === "wake"
       ? { canClaim: context.canClaim, selectedEvents: context.selectedEvents }
       : { threadEntryId: context.entry }),
@@ -373,15 +383,24 @@ export async function runAgentTurn(
       rollbackUnstartedTurn(db, turn);
       return { kind: "refused", reason: "cancelled", why: "cancelled" };
     }
-    // His scope's recipients hold before anything of its matter reaches the instance: refused in words, never moved.
-    const outOfScope = scopeRefusalOf(
-      readScopeOfMatter(held?.matter_id),
-      options.agent.runtime
-    );
+    // His scope's recipients hold before anything of its matter reaches the instance: refused in words, never moved,
+    // never retried. Its assignment closes with why (`why_not_started`), which leaves the matter to an allowed worker.
+    const outOfScope = scopeRefusalOf(scope, options.agent.runtime);
     if (outOfScope) {
-      return await settleWith(agentService, context, turn, {
+      const settled = await settleWith(agentService, context, turn, {
         end: { ok: false, why: outOfScope },
       });
+      closeOpenAssignment(db, options.assignmentId, {
+        outcome: null,
+        whyNotStarted: outOfScope,
+      });
+      log("agent-service.turn", {
+        agent: options.agent.id,
+        assignment: options.assignmentId,
+        what: "scope.refused",
+        why: outOfScope,
+      });
+      return settled;
     }
     const events =
       context.mode === "wake"
