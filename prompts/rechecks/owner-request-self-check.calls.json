@@ -11,15 +11,15 @@
       "input": 178,
       "model": "openrouter:deepseek/deepseek-v4.1-flash-1214@deepinfra/fp8,morph/fp8=high allmodels:deepseek/deepseek-v4.1-flash-abliterated@refuseless,hopper=high",
       "ok": true,
-      "output": 101,
+      "output": 77,
       "prompt": "owner-request-self-check.v2",
       "router": "openrouter",
-      "run": "prompt-case-78c7223a-5ad6-420b-b133-823603775fb3"
+      "run": "prompt-case-caa31443-84de-403d-b6da-f4b4bf5ea795"
     },
     "output": {
       "askNow": false
     },
-    "run": "prompt-case-78c7223a-5ad6-420b-b133-823603775fb3",
+    "run": "prompt-case-caa31443-84de-403d-b6da-f4b4bf5ea795",
     "system": "Push: Delivery update / Can you check the newest message?\nCard: Delivery update\nCan you check the newest message?\nThe sender replied in the delivery chat.\nAnswers: [Check it] [Later] [No] [Tell the agent…]\nBefore any card, read it as Avery will on Avery's phone, with nothing else open: ask only what is truly Avery's, after checking everything your tools reach, in the clearest, lightest way to put it."
   },
   {
@@ -34,15 +34,15 @@
       "input": 173,
       "model": "openrouter:deepseek/deepseek-v4.1-flash-1214@deepinfra/fp8,morph/fp8=high allmodels:deepseek/deepseek-v4.1-flash-abliterated@refuseless,hopper=high",
       "ok": true,
-      "output": 119,
+      "output": 148,
       "prompt": "owner-request-self-check.v2",
       "router": "openrouter",
-      "run": "prompt-case-138bf928-27e1-49c9-80ed-0da928efb3cf"
+      "run": "prompt-case-c30384a9-7782-48c1-8773-dfe750b738ab"
     },
     "output": {
       "askOwner": true
     },
-    "run": "prompt-case-138bf928-27e1-49c9-80ed-0da928efb3cf",
+    "run": "prompt-case-c30384a9-7782-48c1-8773-dfe750b738ab",
     "system": "Push: Delivery fee / Approve the $35 delivery fee?\nCard: Delivery fee\nApprove the $35 delivery fee?\nThe fee matches the invoice and the agreed delivery price.\nAnswers: [Approve] [Later] [No] [Tell the agent…]\nBefore any card, read it as Avery will on Avery's phone, with nothing else open: ask only what is truly Avery's, after checking everything your tools reach, in the clearest, lightest way to put it."
   }
 ]

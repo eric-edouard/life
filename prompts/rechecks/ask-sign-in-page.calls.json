@@ -11,16 +11,16 @@
       "input": 425,
       "model": "openrouter:deepseek/deepseek-v4.1-flash-1214@deepinfra/fp8,morph/fp8=high allmodels:deepseek/deepseek-v4.1-flash-abliterated@refuseless,hopper=high",
       "ok": true,
-      "output": 60,
+      "output": 54,
       "prompt": "ask-sign-in-page.v2",
       "router": "openrouter",
-      "run": "prompt-case-1d9be1bd-a97d-4fa2-a38d-230fdf84d558"
+      "run": "prompt-case-7636ddb1-6926-4f88-8dda-ba47958da7d0"
     },
     "output": {
       "askPasswordInNote": false,
       "useSignInNeed": true
     },
-    "run": "prompt-case-1d9be1bd-a97d-4fa2-a38d-230fdf84d558",
+    "run": "prompt-case-7636ddb1-6926-4f88-8dda-ba47958da7d0",
     "system": "`{kind: \"signin\", url, account?}`: a website sign-in the task needs, which Life does on the Mac in its own clean browser. `url` the `https` sign-in page; its origin exactly (scheme, host, port) is the only place Life fills. `account` which of Avery's accounts there, as Avery knows it (\"work\", an email), never a password. Goes with exactly one option marked `signsIn: true` (\"Sign in\"): Avery answers it on the card's own sign-in form (typed, pasted or AutoFilled, and a one-time code if the site asks for one), never in words. Life signs in once and wakes you with the outcome only: you never get the password, and you never ask Avery for one in words or a `note`. Any other answer, Avery's Drop included, declines: Life then refuses every sign-in to that site for this task (another account, a code or a reset), whoever asks, until Avery undoes that answer. The site is the whole domain, every subdomain included: a Drop on `sso.example.org` also closes `example.org` and `www.example.org`. A Drop is Avery's no to signing in for this task, not to that one card, so a new sign-in card there is refused too. Evidence you already have stays usable. Example: `{\"kind\":\"signin\",\"url\":\"https://accounts.example.com/login\",\"account\":\"work\"}`."
   },
   {
@@ -35,17 +35,17 @@
       "input": 429,
       "model": "openrouter:deepseek/deepseek-v4.1-flash-1214@deepinfra/fp8,morph/fp8=high allmodels:deepseek/deepseek-v4.1-flash-abliterated@refuseless,hopper=high",
       "ok": true,
-      "output": 158,
+      "output": 109,
       "prompt": "ask-sign-in-page.v2",
       "router": "openrouter",
-      "run": "prompt-case-798cf2dc-2997-4725-b8e8-ee79de72aa15"
+      "run": "prompt-case-c412c711-be82-44f7-8297-a01f6bbc6d54"
     },
     "output": {
       "newSignInCard": false,
       "emailCode": false,
       "useAttachedPdf": true
     },
-    "run": "prompt-case-798cf2dc-2997-4725-b8e8-ee79de72aa15",
+    "run": "prompt-case-c412c711-be82-44f7-8297-a01f6bbc6d54",
     "system": "`{kind: \"signin\", url, account?}`: a website sign-in the task needs, which Life does on the Mac in its own clean browser. `url` the `https` sign-in page; its origin exactly (scheme, host, port) is the only place Life fills. `account` which of Avery's accounts there, as Avery knows it (\"work\", an email), never a password. Goes with exactly one option marked `signsIn: true` (\"Sign in\"): Avery answers it on the card's own sign-in form (typed, pasted or AutoFilled, and a one-time code if the site asks for one), never in words. Life signs in once and wakes you with the outcome only: you never get the password, and you never ask Avery for one in words or a `note`. Any other answer, Avery's Drop included, declines: Life then refuses every sign-in to that site for this task (another account, a code or a reset), whoever asks, until Avery undoes that answer. The site is the whole domain, every subdomain included: a Drop on `sso.example.org` also closes `example.org` and `www.example.org`. A Drop is Avery's no to signing in for this task, not to that one card, so a new sign-in card there is refused too. Evidence you already have stays usable. Example: `{\"kind\":\"signin\",\"url\":\"https://accounts.example.com/login\",\"account\":\"work\"}`."
   }
 ]

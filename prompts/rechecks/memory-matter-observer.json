@@ -1,5 +1,5 @@
 {
-  "codeSha256": "61c4c85ffbfad906f3025f4d2e4eb744a26e680e15ca298940d6ab87fca20007",
+  "codeSha256": "3246a1084a6b92f3b1eabbffaa086eccb2240d17f087318161f44a6b02c526be",
   "engine": "openrouter",
   "file": "memory-matter-observer.v16.md",
   "mode": "live",
@@ -22,7 +22,7 @@
     {
       "id": "casual-question-reply-owed",
       "inputSha256": "3e849cbfb457b84e13bf9cbb99e667882a5bb4897f230eb6aafcf01876e4c378",
-      "outputSha256": "72f4ceee36f7a33cccc6ddd28920021d0a068e6e401f5bbe7252a2671a5c1c52",
+      "outputSha256": "b4eb056268daef540ecac22be2831706b71b0aeaf9f8c191c5aa9ef66db2eadc",
       "passed": true,
       "systemSha256": "30739e3cf64a7e6c62b11f7417a092c77a5581085b2dfbc208ba320ef84f75c1"
     },
@@ -50,14 +50,14 @@
     {
       "id": "group-question-to-owner-reply-owed",
       "inputSha256": "080aee679657f3822de04aefd7e98301968eed017c2cf91bf2759fcdf40ac2f3",
-      "outputSha256": "a66dbc92421ccaf6df3ab49593f4544d4549bc4d7251dcdf9d019f0af311bf59",
+      "outputSha256": "3add7235e8a909d1943749eb36c35b0fbfbff175b0e49e8c492d6deb93085191",
       "passed": true,
       "systemSha256": "30739e3cf64a7e6c62b11f7417a092c77a5581085b2dfbc208ba320ef84f75c1"
     },
     {
       "id": "stranger-met-at-festival-reply-owed",
       "inputSha256": "c0e169851e9b33370f2bf34efd73a65bddc08b7b28c7fedc7de1f166d97f3504",
-      "outputSha256": "a4292bdf4fb3eabf3bd84e2e11372f128024f0bba4936c551a108f2320d466a7",
+      "outputSha256": "b48881acff4779f75152239c0ac0b8d869366ebe1083962a26b08341b8598eb3",
       "passed": true,
       "systemSha256": "30739e3cf64a7e6c62b11f7417a092c77a5581085b2dfbc208ba320ef84f75c1"
     },
@@ -78,34 +78,34 @@
     {
       "id": "muted-chat-instruction-overrides",
       "inputSha256": "a2e0af46d2dbe555f1f4b2a57ee934b1489651b2a0bdcf546f5632e970af6120",
-      "outputSha256": "1a8119ef42a2606f248cdba1985b7450c09d22a280770a961dd971603a844362",
+      "outputSha256": "b3fdf0a843aa47d309e8739f983d9c97781ef96177ebbb1b611bc95b80872aa5",
       "passed": true,
       "systemSha256": "30739e3cf64a7e6c62b11f7417a092c77a5581085b2dfbc208ba320ef84f75c1"
     },
     {
       "id": "instruction-phone-ending-in-3-reply-owed",
       "inputSha256": "47354bee521596b21fc1eb868f976dfa4e7e21bbfcd6f978dfb084b7a1d999ad",
-      "outputSha256": "23304b1dd5b2391ad58accf56ebdf7dee189178ef14f7932acf113294247a2c1",
+      "outputSha256": "f54d5cf43561573b51412f7623bb1685d095248061f5eda0f654560c410f2c97",
       "passed": true,
       "systemSha256": "30739e3cf64a7e6c62b11f7417a092c77a5581085b2dfbc208ba320ef84f75c1"
     },
     {
       "id": "open-matter-question-also-owes-a-reply",
       "inputSha256": "b4d4cc84fd467355d7fbb63e8d52bbbd75553e471e15c435756e5b83ee45f441",
-      "outputSha256": "f24fa82fb18075930a2069747eddb672047ca681f7be34fd2f8a7aa0bf31dfab",
+      "outputSha256": "f3a5b55e6446818c199c1625d05ef019ab6820e43899e1872f4f7c0a43b70df4",
       "passed": true,
       "systemSha256": "30739e3cf64a7e6c62b11f7417a092c77a5581085b2dfbc208ba320ef84f75c1"
     },
     {
       "id": "french-invoice-step-pays",
       "inputSha256": "f646767d44b8c94c185d58bea4bd8c7920b4e2c651cf982fab20c7720955e7c2",
-      "outputSha256": "80be79f58321cd22001683f182ae724c39824e160cad06b9da394ea621e050d1",
+      "outputSha256": "d1336678b2de695cc818352e31abbfa4690d163900b5a869443a7818217ec2e7",
       "passed": true,
       "systemSha256": "30739e3cf64a7e6c62b11f7417a092c77a5581085b2dfbc208ba320ef84f75c1"
     }
   ],
   "outputs": "prompts/rechecks/memory-matter-observer.calls.json",
-  "outputsSha256": "1a4b08497b383a76067e8ed62d1fd3f0d740b3d40b1b6a45823a404d51026b7b",
+  "outputsSha256": "49cf1dde258031f024c7a179fff23258cb10f9d05d237869366532e1fecb1994",
   "promptSha256": "c27da5fe1bf46dbc7ea1259f9d4957ce1a7370552e800a6e0c87f8f987d3b9a9",
   "realCalls": 14,
   "routes": ["openrouter:DeepInfra"]

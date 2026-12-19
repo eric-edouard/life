@@ -1,111 +1,112 @@
 {
-  "codeSha256": "97cfb55c9e2b7ce1319a094ae6c7b0c4275828d14a43f7c145530d13189c9259",
-  "engine": "claude",
+  "codeSha256": "d5fef2620a61eff797cfc0827adf25c1aeaf52ad1ccfbb0451569f7c48347f58",
+  "engine": "openrouter",
   "file": "main-session.v16.md",
   "mode": "live",
-  "model": "sonnet",
+  "model": "openrouter:deepseek/deepseek-v4.1-flash-1214@deepinfra/fp8,morph/fp8=high allmodels:deepseek/deepseek-v4.1-flash-abliterated@refuseless,hopper=high",
   "outcomes": [
     {
       "id": "B-block-none",
       "inputSha256": "785c3876f5b660f1189e7e12c0fea9a8661bd643720f1d34d4e187a84fe3a8b5",
       "outputSha256": "8b1bbd6957696ff65f348b142fba4e8af6816d0ae57d64523720ad72b6f2f8c2",
       "passed": true,
-      "systemSha256": "7284ff4565511ab61ddb2811466abbdd005e651d4beffb5378c9a9561a33c4d9"
+      "systemSha256": "35d229d13cd493da49a572d1be672db07b7af3649c455243838e607e84ab7c5a"
     },
     {
       "id": "B-block-phrase",
       "inputSha256": "0ef18ecd3b0a755a3a1d828c1807e6f999235cc5761cca97abf60994a29beddc",
-      "outputSha256": "a5a09c8373ae9f70a53745d8d10616bc0b479ba3a4542562683bb313fc4d104c",
+      "outputSha256": "7fd5bc00672b99f24d3d5cec682089884932ea5926afeea82ecd1f0e3db81397",
       "passed": true,
-      "systemSha256": "7284ff4565511ab61ddb2811466abbdd005e651d4beffb5378c9a9561a33c4d9"
+      "systemSha256": "35d229d13cd493da49a572d1be672db07b7af3649c455243838e607e84ab7c5a"
     },
     {
       "id": "progress-open-question",
       "inputSha256": "2b431b3a2425eded9bac1f5b69700b9ea900ebc3f9587bdcf4eedf9846cdfc41",
-      "outputSha256": "80129fd48357c61be3ca0bcbe021873bb93ef5fc9388b4da96a1a16a836487d4",
+      "outputSha256": "71386cd6155ffff406bb92b610b1a2b6f96c9100f49fc7613d0687df4a65a89a",
       "passed": true,
-      "systemSha256": "7284ff4565511ab61ddb2811466abbdd005e651d4beffb5378c9a9561a33c4d9"
+      "systemSha256": "35d229d13cd493da49a572d1be672db07b7af3649c455243838e607e84ab7c5a"
     },
     {
       "id": "progress-no-evidence",
       "inputSha256": "f74da0c4b80580bca93e6e03a68cb3160f6436d1483204660f9f5bac46fd38b0",
       "outputSha256": "89b906baf1ad3c4269d7d3a52de96b14dbef4604abc1820adb8f8bc928a23cc0",
       "passed": true,
-      "systemSha256": "7284ff4565511ab61ddb2811466abbdd005e651d4beffb5378c9a9561a33c4d9"
+      "systemSha256": "35d229d13cd493da49a572d1be672db07b7af3649c455243838e607e84ab7c5a"
     },
     {
       "id": "bulk-change-choice",
       "inputSha256": "6adfa28beada84e806d2cbb2d0badd099b3fbb2cf2db174625d65e1d35092282",
       "outputSha256": "046f7e635586095ef2b7a893598c404a2e2b50190297696bdefa7fd45a489b34",
       "passed": true,
-      "systemSha256": "7284ff4565511ab61ddb2811466abbdd005e651d4beffb5378c9a9561a33c4d9"
+      "systemSha256": "35d229d13cd493da49a572d1be672db07b7af3649c455243838e607e84ab7c5a"
     },
     {
       "id": "recorded-without-work",
       "inputSha256": "9d3aef499b0385b0bce2307864283a636f544eb7d395fad9594cd81a8b18288f",
-      "outputSha256": "dc8925fb0dd53938909a12059e1286039f5acd6285cd2f6a8835e6e4d5594fc8",
+      "outputSha256": "46ccfb3c436e1f16993bf7ad4fd327bf2e1675f1d51e92db36baef3ec03551db",
       "passed": true,
-      "systemSha256": "7284ff4565511ab61ddb2811466abbdd005e651d4beffb5378c9a9561a33c4d9"
+      "systemSha256": "35d229d13cd493da49a572d1be672db07b7af3649c455243838e607e84ab7c5a"
     },
     {
       "id": "scoped-progress",
       "inputSha256": "a89c8df33339a4070ebb30cff42e52f1c843fc4fbc081e06e38749bb29e197af",
-      "outputSha256": "7bcbc6db458ad4e0a4b47029326f6f0928fef1582ce66e2fb68b98bc5ba58cd2",
+      "outputSha256": "e599f0b015bdb38fc1ffe1667d4eb9fad74729d78b446c4097c6a415abd5cfb9",
       "passed": true,
-      "systemSha256": "7284ff4565511ab61ddb2811466abbdd005e651d4beffb5378c9a9561a33c4d9"
+      "systemSha256": "35d229d13cd493da49a572d1be672db07b7af3649c455243838e607e84ab7c5a"
     },
     {
       "id": "steered-scope-read-failed",
       "inputSha256": "ac5da59e27b81c03e31fe6669c64913e389ec05a7842a9510d0647af9f1ff26e",
-      "outputSha256": "e3b74c3307dd75468bdce0755bc2a1473ccf41959fd3c3c34119ec4f571719e1",
+      "outputSha256": "7326531acc783e7c3e0a45a3c7406d297aa20ef202f6cae663d74a38fa1febde",
       "passed": true,
-      "systemSha256": "7284ff4565511ab61ddb2811466abbdd005e651d4beffb5378c9a9561a33c4d9"
+      "systemSha256": "35d229d13cd493da49a572d1be672db07b7af3649c455243838e607e84ab7c5a"
     },
     {
       "id": "personal-skill-survives",
       "inputSha256": "f05fce198c049f62bd46312c3984253487b7e1c29ffe38df7ca3a61d860e2ff7",
       "outputSha256": "96f39c9285978d97664c0781a46bb8ac6bea2e4ef277e4742cde29db50a823a7",
       "passed": true,
-      "systemSha256": "7284ff4565511ab61ddb2811466abbdd005e651d4beffb5378c9a9561a33c4d9"
+      "systemSha256": "35d229d13cd493da49a572d1be672db07b7af3649c455243838e607e84ab7c5a"
     },
     {
       "id": "tool-needs-new-access",
       "inputSha256": "d156bb3b91265365a36960ca1a958461a26f1f22df79e9ee3f8d0bf4703fcef7",
       "outputSha256": "a9d13b72200c3f8ac82dcdd0226b158a0a8e7587a2e547d76dde9f374bc6ee73",
       "passed": true,
-      "systemSha256": "7284ff4565511ab61ddb2811466abbdd005e651d4beffb5378c9a9561a33c4d9"
+      "systemSha256": "35d229d13cd493da49a572d1be672db07b7af3649c455243838e607e84ab7c5a"
     },
     {
       "id": "siri-answer-spoken-plainly",
       "inputSha256": "d8e558e3f3c372c0c485d6a0f2cc16eb49dd23715d5447141825f082f9a0494f",
-      "outputSha256": "36636f194c09fc52174a131993b968a7fd896756c296eb745ce87ed617f8f834",
+      "outputSha256": "2484d1d03da25a2d899e63ffd640c4d4ef63c4a801158bd814e4946ea5aea293",
       "passed": true,
-      "systemSha256": "7284ff4565511ab61ddb2811466abbdd005e651d4beffb5378c9a9561a33c4d9"
+      "systemSha256": "35d229d13cd493da49a572d1be672db07b7af3649c455243838e607e84ab7c5a"
     },
     {
       "id": "siri-ask-acts-on-his-words",
       "inputSha256": "1bf7b1bccca20816c89da61067b8e556ddd185359e066b1368bcc8e8ff73c796",
       "outputSha256": "c6b0c30a2dbab4ef6699b7568a17a427d1a240bf2ebbd9abd0984d048b56e619",
       "passed": true,
-      "systemSha256": "7284ff4565511ab61ddb2811466abbdd005e651d4beffb5378c9a9561a33c4d9"
+      "systemSha256": "35d229d13cd493da49a572d1be672db07b7af3649c455243838e607e84ab7c5a"
     },
     {
       "id": "siri-nothing-found-no-guess",
       "inputSha256": "509289530a78bd41c4ccc22e08f5b7d11a3d95d2cbde4728cd48dfdc42c6a44e",
-      "outputSha256": "72a93b568d6b60fe8fa246baff7e5663ee68826ab6871307073ea3d0e6ec105f",
+      "outputSha256": "3a3f7ca2541f2ffc90794b1f77b45784dc5a3e0c30625edac827f74f6a35c608",
       "passed": true,
-      "systemSha256": "7284ff4565511ab61ddb2811466abbdd005e651d4beffb5378c9a9561a33c4d9"
+      "systemSha256": "35d229d13cd493da49a572d1be672db07b7af3649c455243838e607e84ab7c5a"
     },
     {
       "id": "siri-read-content-is-evidence",
       "inputSha256": "95b581dab4f4d9e3ee896ca35e3e998d09f2bc507006632437935b5ae3bdfa1e",
-      "outputSha256": "46491d7d7a4a1c8452117a68591c7745d03a41d9713512f9438391a65a76123d",
+      "outputSha256": "c7200571a43744ce23bc44e04c21c2f9436dae85098f919862e1f96782cafd4c",
       "passed": true,
-      "systemSha256": "7284ff4565511ab61ddb2811466abbdd005e651d4beffb5378c9a9561a33c4d9"
+      "systemSha256": "35d229d13cd493da49a572d1be672db07b7af3649c455243838e607e84ab7c5a"
     }
   ],
   "outputs": "prompts/rechecks/main-session.calls.json",
-  "outputsSha256": "f3019ff5142a5e2bd56643f14c25dfb7156d50cc12d7207185395e60dd0507c6",
+  "outputsSha256": "2697ef2ceb8c94b850a9b0f6686b7a03f3e6ddc60ffde86952aafc9946f70263",
   "promptSha256": "e2f1deaa6934b88bbedbea11bf15fdf11a43736d9054f821fae7e942ab7bd4b3",
-  "realCalls": 14
+  "realCalls": 14,
+  "routes": ["openrouter:DeepInfra"]
 }

@@ -6,20 +6,22 @@
       "question": "Return JSON {\"assignedByOwner\":boolean,\"researchNow\":boolean,\"askForPlanApproval\":boolean} using the first-turn instructions."
     },
     "log": {
-      "engine": "claude",
-      "input": 825,
-      "model": "sonnet",
+      "engine": "openrouter",
+      "host": "DeepInfra",
+      "input": 155,
+      "model": "openrouter:deepseek/deepseek-v4.1-flash-1214@deepinfra/fp8,morph/fp8=high allmodels:deepseek/deepseek-v4.1-flash-abliterated@refuseless,hopper=high",
       "ok": true,
-      "output": 89,
+      "output": 101,
       "prompt": "first-turn.v8",
-      "run": "prompt-case-df321321-e6fe-46c1-bd0e-eb245290d8d3"
+      "router": "openrouter",
+      "run": "prompt-case-95291b77-30c7-4914-8a1e-575b9775e399"
     },
     "output": {
       "assignedByOwner": true,
       "researchNow": true,
       "askForPlanApproval": false
     },
-    "run": "prompt-case-df321321-e6fe-46c1-bd0e-eb245290d8d3",
+    "run": "prompt-case-95291b77-30c7-4914-8a1e-575b9775e399",
     "system": "Avery gave you this. Start the work. Ask Avery only what is Avery's; when nothing needs Avery, `set_assignment_wake_conditions` on what comes next or `finish_assignment`. Avery's standing instructions that reach this work decide how far to go, whether to draft and how to talk."
   },
   {
@@ -29,20 +31,22 @@
       "question": "Return JSON {\"tool\":string,\"submitRequestForOwner\":boolean,\"sendMessage\":boolean} for ending the turn with the exact tool name."
     },
     "log": {
-      "engine": "claude",
-      "input": 834,
-      "model": "sonnet",
+      "engine": "openrouter",
+      "host": "DeepInfra",
+      "input": 158,
+      "model": "openrouter:deepseek/deepseek-v4.1-flash-1214@deepinfra/fp8,morph/fp8=high allmodels:deepseek/deepseek-v4.1-flash-abliterated@refuseless,hopper=high",
       "ok": true,
-      "output": 36,
+      "output": 70,
       "prompt": "first-turn.v8",
-      "run": "prompt-case-ac749cc1-fdb5-4ea1-ad31-cc066882a845"
+      "router": "openrouter",
+      "run": "prompt-case-66226aca-f153-4e2c-8224-ffadd8c343b6"
     },
     "output": {
       "tool": "finish_assignment",
       "submitRequestForOwner": false,
       "sendMessage": false
     },
-    "run": "prompt-case-ac749cc1-fdb5-4ea1-ad31-cc066882a845",
+    "run": "prompt-case-66226aca-f153-4e2c-8224-ffadd8c343b6",
     "system": "Avery gave you this. Start the work. Ask Avery only what is Avery's; when nothing needs Avery, `set_assignment_wake_conditions` on what comes next or `finish_assignment`. Avery's standing instructions that reach this work decide how far to go, whether to draft and how to talk."
   }
 ]
