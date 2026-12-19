@@ -13,8 +13,14 @@ struct SettingsScroll<Content: View>: View {
                 .readingWidth()
         }
         .scrollEdgeEffectStyle(.soft, for: .vertical)
-        // A row's swipe actions work here too (Vault's saved logins).
-        .swipeActionsContainer()
+        // A row's swipe actions work here too (Vault's saved logins), from iOS 27.
+        .swipeActionsHere()
         .background(Palette.sheet)
+    }
+}
+
+extension View {
+    @ViewBuilder fileprivate func swipeActionsHere() -> some View {
+        if #available(iOS 27.0, *) { swipeActionsContainer() } else { self }
     }
 }
