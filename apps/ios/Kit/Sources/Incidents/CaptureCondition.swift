@@ -54,8 +54,9 @@ public enum CaptureCondition: Sendable, Equatable {
     case noPendantFound(since: Date)
     case pairingPending
     case busyElsewhere
-    /// An Omi whose firmware is older than Life speaks (`OmiFirmware.oldestSpoken`): it connects and never answers.
-    case omiFirmwareTooOld(revision: String)
+    /// An Omi whose firmware Life must not drain (`OmiFirmware.isTooOld`): older than Life speaks, or its version
+    /// unreadable (`nil`). Life let go of it until the owner updates it and tries again.
+    case omiFirmwareTooOld(revision: String?)
     /// The Pendant hasn't answered since launch: nothing about it is confirmed yet, so nothing is reported as fine.
     case checking(since: Date)
     case notReady(since: Date)
@@ -181,8 +182,8 @@ public enum CaptureCondition: Sendable, Equatable {
         case .pairingPending:
             return .pairingPending
         case .busyElsewhere:
-            if let revision = status.firmwareRevision, OmiFirmware.isTooOld(revision) {
-                return .omiFirmwareTooOld(revision: revision)
+            if PendantPairing.isFirmwareTooOld(kind: status.deviceKind, firmwareRevision: status.firmwareRevision) {
+                return .omiFirmwareTooOld(revision: status.firmwareRevision)
             }
             return .busyElsewhere
         case .resting:

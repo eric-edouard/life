@@ -23,6 +23,8 @@ import CaptureTypes
         private let freesOnDelivery: Bool
         /// Firmware 3.0.24: only ADVANCE frees, INFO carries the ring's id.
         private let custody: Bool
+        /// What the firmware revision read answers; `nil` never answers.
+        private var firmwareRevision: String?
         private let notificationInterval: Duration
         public private(set) var ringID = UInt64.random(in: 1...UInt64.max)
         /// Notification payload size, below a record's: records arrive split across notifications anywhere.
@@ -60,6 +62,7 @@ import CaptureTypes
             self.capacity = capacity
             self.freesOnDelivery = freesOnDelivery && !custody
             self.custody = custody
+            firmwareRevision = custody ? "3.0.24" : "3.0.21"
             (events, continuation) = AsyncStream.makeStream()
         }
 
@@ -87,6 +90,9 @@ import CaptureTypes
                 }
             }
         }
+
+        /// The revision the next connection reports, `nil` for none: an older firmware, or an update.
+        public func reportFirmware(_ revision: String?) { firmwareRevision = revision }
 
         /// Another app (the Omi app) read everything so far: on 3.0.21 that frees it.
         public func drainedByAnotherApp() { free(below: write) }
@@ -255,7 +261,7 @@ import CaptureTypes
             connected = true
             connectionCount += 1
             continuation.yield(.linkUp(id))
-            continuation.yield(.firmwareRevision(custody ? "3.0.24" : "3.0.21"))
+            if let firmwareRevision { continuation.yield(.firmwareRevision(firmwareRevision)) }
             continuation.yield(.ready(id, .omi))
         }
 

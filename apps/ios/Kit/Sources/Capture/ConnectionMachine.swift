@@ -21,6 +21,8 @@ public enum ConnectionEvent: Sendable, Equatable {
     case pairingRequired(UUID)
     /// The handshake status query got no reply at all.
     case unresponsive(UUID)
+    /// An Omi whose firmware Life must not drain (`OmiFirmware.isTooOld`): let go until the owner retries.
+    case firmwareTooOld(UUID)
     /// The app stopped handling the Pendant's messages on a live link (`DrainCoordinator.watchStall`).
     case stalled(UUID)
     /// A drain settled on a pendant that must not stay connected.
@@ -125,7 +127,7 @@ public struct ConnectionMachine: Sendable {
             let ended = endSession()
             state = .pairingPending(id)
             return ended
-        case .unresponsive(let id):
+        case .unresponsive(let id), .firmwareTooOld(let id):
             guard id == device else { return [] }
             let ended = endSession()
             state = .busyElsewhere(id)

@@ -442,3 +442,106 @@ extension OmiHarness {
         }
     }
 }
+
+/// The firmware gate: an Omi older than 3.0.20 never answers INFO, so nothing is sent to it (no clock, no INFO, no read,
+/// no ack) until its revision is read on this connection, and an older or unread one is let go of until Try again.
+@Suite(.timeLimit(.minutes(1))) struct OmiFirmwareGate {
+    @Test(arguments: ["3.0.19", "2.9"]) func neverDrainsFirmwareTooOld(revision: String) async throws {
+        let harness = OmiHarness()
+        await harness.fake.reportFirmware(revision)
+        await harness.fake.record(20)
+        await harness.run {
+            #expect(await harness.isLetGo())
+            // Past every timer a connection sets: still let go, never connected again.
+            await harness.clock.advance(by: .seconds(3600))
+            await harness.coordinator.syncNow()
+            #expect(await harness.isLetGo())
+        }
+        #expect(await harness.fake.connectionCount == 1, "no reconnect loop")
+        #expect(await harness.fake.commands.isEmpty)
+        #expect(await harness.fake.clockSets == 0)
+        #expect(await harness.fake.ring.count == 20)
+        #expect(await harness.sink.pages.isEmpty)
+        let status = await harness.coordinator.status
+        #expect(status.deviceKind == .omi && status.firmwareRevision == revision, "what the screen names")
+    }
+
+    @Test func anUnreadRevisionFailsClosedAfterItsWait() async throws {
+        let harness = OmiHarness()
+        await harness.fake.reportFirmware(nil)
+        await harness.fake.record(20)
+        await harness.run {
+            #expect(await eventually { await harness.coordinator.session != nil })
+            #expect(await harness.fake.commands.isEmpty, "nothing is sent while the revision is awaited")
+            #expect(await harness.fake.clockSets == 0)
+            #expect(
+                await harness.clock.eventuallyAfter(.seconds(5)) {
+                    if case .busyElsewhere = await harness.coordinator.status.connection { true } else { false }
+                })
+            #expect(await harness.isLetGo())
+        }
+        #expect(await harness.fake.connectionCount == 1)
+        #expect(await harness.fake.commands.isEmpty)
+        #expect(await harness.coordinator.status.firmwareRevision == nil)
+    }
+
+    /// 3.0.20 frees only on ADVANCE, 3.0.21 to 3.0.23 on delivery (the carry path), 3.0.24 on with ring custody.
+    @Test(arguments: [("3.0.20", false, false), ("3.0.21", true, false), ("3.0.26", false, true)])
+    func drainsFirmwareLifeSpeaks(revision: String, freesOnDelivery: Bool, custody: Bool) async throws {
+        let harness = OmiHarness(freesOnDelivery: freesOnDelivery, custody: custody)
+        await harness.fake.reportFirmware(revision)
+        await harness.fake.record(20)
+        await harness.run {
+            #expect(await harness.rested())
+        }
+        #expect(await harness.stored == Array(0..<20))
+        #expect(await harness.fake.commands.first == .info)
+        #expect(await harness.fake.ring.isEmpty)
+        #expect(await harness.coordinator.status.firmwareRevision == revision)
+        #expect(await harness.coordinator.carriesDrainIntoNewLife(.omi) == freesOnDelivery)
+    }
+
+    @Test func aRevisionFromAnEarlierLinkNeverCounts() async throws {
+        let harness = OmiHarness()
+        await harness.fake.record(10)
+        await harness.run {
+            #expect(await harness.rested())
+            await harness.fake.reportFirmware(nil)
+            await harness.fake.record(5)
+            await harness.coordinator.syncNow()
+            #expect(await eventually { await harness.fake.connectionCount == 2 })
+            #expect(
+                await harness.clock.eventuallyAfter(.seconds(5)) {
+                    if case .busyElsewhere = await harness.coordinator.status.connection { true } else { false }
+                })
+        }
+        #expect(await harness.reads == [0], "nothing read on the link with no revision")
+        #expect(await harness.coordinator.status.firmwareRevision == nil, "the screen says none was read")
+    }
+
+    @Test func tryAgainRechecksTheFirmware() async throws {
+        let harness = OmiHarness()
+        await harness.fake.reportFirmware("3.0.19")
+        await harness.fake.record(20)
+        await harness.run {
+            #expect(await harness.isLetGo())
+            // A revision left from the last connection never counts: the update is read afresh.
+            await harness.fake.reportFirmware("3.0.21")
+            await harness.coordinator.reconnect(to: harness.fake.id)
+            #expect(await harness.rested())
+        }
+        #expect(await harness.fake.connectionCount == 2)
+        #expect(await harness.stored == Array(0..<20))
+        #expect(await harness.coordinator.status.firmwareRevision == "3.0.21")
+    }
+}
+
+extension OmiHarness {
+    /// The gate let go of the Omi and waits for the owner's Try again.
+    fileprivate func isLetGo() async -> Bool {
+        await eventually {
+            guard case .busyElsewhere = await coordinator.status.connection else { return false }
+            return await coordinator.session == nil
+        }
+    }
+}

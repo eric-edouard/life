@@ -252,24 +252,32 @@ public enum OmiFirmware {
     /// released as `Omi_CV1_v3.0.24` on 9 Nov 2026; 3.0.21 frees on delivery). Older firmware gets the in-app
     /// warning asking the user to update (`docs/research/omi.md`).
     public static let custodyFixedIn = [3, 0, 24]
-    /// The oldest firmware that answers INFO, the ring's first command: an older Omi (3.0.19 on a pilot's, 19 Dec 2026)
-    /// connects and never answers, so Life can read none of its audio until it is updated in the Omi app.
-    public static let oldestSpoken = [3, 0, 21]
+    /// The first release that frees a record as soon as Bluetooth delivers it (`sync_checkpoint_advance`, new between
+    /// `Omi_CV1_v3.0.20` and 3.0.21): 3.0.20 frees only on ADVANCE.
+    public static let freesOnDeliveryFrom = [3, 0, 21]
+    /// Life's floor: the oldest firmware with the ring protocol (INFO 0x10, READ 0x11, ADVANCE 0x12; `storage.c` at
+    /// `Omi_CV1_v3.0.20`). An older Omi (3.0.19 on a pilot's, 19 Dec 2026) connects and never answers, so Life never
+    /// drains it (`DrainCoordinator`'s firmware gate).
+    public static let oldestSpoken = [3, 0, 20]
 
-    /// Whether `revision` is known and older than `oldestSpoken`. An unknown revision is not called too old.
+    /// Whether Life must not drain an Omi on `revision`: older than `oldestSpoken`, or unknown (fails closed).
     public static func isTooOld(_ revision: String?) -> Bool {
-        guard let revision, version(revision) != nil else { return false }
-        return freesOnDelivery(revision, fixedIn: oldestSpoken)
+        guard let version = revision.flatMap(version) else { return true }
+        return precedes(version, oldestSpoken)
     }
 
-    /// Whether `revision` frees a record as soon as Bluetooth delivers it, before the phone has stored it. An unknown
-    /// revision is assumed to.
-    public static func freesOnDelivery(_ revision: String?, fixedIn fixed: [Int] = custodyFixedIn) -> Bool {
+    /// Whether `revision` frees a record as soon as Bluetooth delivers it, before the phone has stored it: 3.0.21 to
+    /// 3.0.23. An unknown revision is assumed to.
+    public static func freesOnDelivery(_ revision: String?) -> Bool {
         guard let version = revision.flatMap(version) else { return true }
-        // 3.1 is 3.1.0: both padded to one length before comparing.
-        let length = max(version.count, fixed.count)
+        return !precedes(version, freesOnDeliveryFrom) && precedes(version, custodyFixedIn)
+    }
+
+    /// Whether `version` is older than `other`; 3.1 is 3.1.0, both padded to one length before comparing.
+    static func precedes(_ version: [Int], _ other: [Int]) -> Bool {
+        let length = max(version.count, other.count)
         func padded(_ parts: [Int]) -> [Int] { parts + Array(repeating: 0, count: length - parts.count) }
-        return padded(version).lexicographicallyPrecedes(padded(fixed))
+        return padded(version).lexicographicallyPrecedes(padded(other))
     }
 
     /// "3.0.21", "v3.0.21" or "3.0.21-beta" as [3, 0, 21].

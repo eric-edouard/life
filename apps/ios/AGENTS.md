@@ -126,7 +126,8 @@ The design data (`fixtures/design/`, one JSON file per connector read, wire shap
   path the client calls), Life's against `apps/voice-server/src` in `LifesEnumsTests.swift` (`lifesEnumsAreTheServers`).
 - An Omi drains through the same `DrainCoordinator` as the Limitless Pendant, by its `DeviceCodec`. **Any work on the
   Omi starts by reading the latest Omi firmware release notes** (`docs/voice/research/omi.md`, first section). Ring custody
-  shipped in 3.0.24 (`OmiFirmware.custodyFixedIn`): older firmware gets the in-app update prompt. Pairing another model moves `CaptureStore.deviceID` to its slot, so
+  shipped in 3.0.24 (`OmiFirmware.custodyFixedIn`): older firmware gets the in-app update prompt. Below 3.0.20
+  (`OmiFirmware.oldestSpoken`), or with no revision read, the drain never starts (`DrainCoordinator`'s firmware gate). Pairing another model moves `CaptureStore.deviceID` to its slot, so
   the first model's pages not uploaded yet stop uploading: Replace (`CaptureStore.replacePendant`) refuses until
   `whatIsNotOnTheMac` is empty, and a lost pendant is replaced only after the cost line and an explicit confirm.
   `.forget` clears only the phone's remembered pendant, never the pendant's own pairing or its audio.

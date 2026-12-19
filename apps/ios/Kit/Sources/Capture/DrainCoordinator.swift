@@ -56,6 +56,9 @@ public actor DrainCoordinator {
         /// The flash life this connection stores into, chosen from `DeviceInfo` before the first drain.
         var life: FlashLife?
         var awaitingInfo = false
+        /// Nothing is sent to an Omi (no clock, no INFO, no read, no ack) until its firmware passed the gate
+        /// (`checkFirmware`); a Limitless Pendant has no gate.
+        var isFirmwareChecked: Bool
         /// The standard battery level (0x2A19) answered on this connection, so it wins over status messages.
         var hasBatteryLevel = false
         var drain: Drain?
@@ -106,6 +109,9 @@ public actor DrainCoordinator {
     /// The transport event the run loop is handling (`nil` between events) and the writes not yet answered by the
     /// transport: what a stall was parked in.
     private var handling: TransportEvent?
+    /// The firmware revision read on this link (`checkFirmware`), reset at each link up so an update between
+    /// connections counts. `status.firmwareRevision` keeps the last one read, so the screen doesn't flicker.
+    private var linkRevision: String?
     private var writesInFlight = 0
 
     /// Latest snapshot first, then every change. Single consumer.
@@ -254,11 +260,15 @@ public actor DrainCoordinator {
         case .restored(let id): await apply(connection.handle(.restored(id)))
         case .linkUp(let id):
             status.lastContact = now()
+            linkRevision = nil
             await apply(connection.handle(.linkUp(id)))
         case .ready(let id, let kind):
             status.deviceKind = kind
             await apply(connection.handle(.ready(id)))
-        case .firmwareRevision(let revision): status.firmwareRevision = revision
+        case .firmwareRevision(let revision):
+            linkRevision = revision
+            status.firmwareRevision = revision
+            if let current = session, !current.isFirmwareChecked { await admit(revision, current.generation) }
         case .pairingRequired(let id): await apply(connection.handle(.pairingRequired(id)))
         case .disconnected(let id, let reason): await apply(connection.handle(.disconnected(id, reason)))
         case .batteryLevel(let level):
@@ -297,10 +307,16 @@ public actor DrainCoordinator {
             case .disconnect: await transport.disconnect()
             case .sessionStarted(let id, let generation):
                 let kind = status.deviceKind ?? .limitless
-                session = Session(generation: generation, peripheral: id, kind: kind, codec: kind.makeCodec())
-                watchHandshake(generation)
+                session = Session(
+                    generation: generation, peripheral: id, kind: kind, codec: kind.makeCodec(),
+                    isFirmwareChecked: kind != .omi)
                 watchStall(generation)
-                await startCycle(generation)
+                if kind == .omi {
+                    await checkFirmware(generation)
+                } else {
+                    watchHandshake(generation)
+                    await startCycle(generation)
+                }
             case .sessionEnded: endSession()
             }
         }
@@ -400,7 +416,7 @@ public actor DrainCoordinator {
     func send(_ command: PendantCommand, _ generation: UInt64, purpose: StatusPurpose? = nil) async
         -> Int64?
     {
-        guard var current = session, current.generation == generation,
+        guard var current = session, current.generation == generation, current.isFirmwareChecked,
             let (writes, requestID) = current.codec.encode(command)
         else { return nil }
         if let purpose { current.queries.append((requestID, purpose)) }
@@ -419,6 +435,37 @@ public actor DrainCoordinator {
             // Delivery failed; the disconnect event that follows ends the session.
         }
         return nil
+    }
+
+    /// The firmware gate: an Omi older than `OmiFirmware.oldestSpoken` never answers INFO, so it is never drained:
+    /// nothing is sent to it until this connection read a revision Life speaks. The revision arrives apart from
+    /// `.ready`, so it waits `replyTimeout` at most, and unknown then is too old (fails closed). Too old lets go of the
+    /// link without reconnecting (`.busyElsewhere`) until the owner's Try again.
+    private func checkFirmware(_ generation: UInt64) async {
+        if let linkRevision { await admit(linkRevision, generation); return }
+        let timeout = configuration.replyTimeout
+        Task {
+            try? await clock.sleep(for: timeout)
+            await self.firmwareTimedOut(generation)
+        }
+    }
+
+    private func firmwareTimedOut(_ generation: UInt64) async {
+        guard let current = session, current.generation == generation, !current.isFirmwareChecked else { return }
+        await admit(nil, generation)
+    }
+
+    private func admit(_ revision: String?, _ generation: UInt64) async {
+        guard let current = session, current.generation == generation, !current.isFirmwareChecked else { return }
+        guard !OmiFirmware.isTooOld(revision) else {
+            // What the screen names: this link's revision, or none read.
+            status.firmwareRevision = revision
+            await apply(connection.handle(.firmwareTooOld(current.peripheral)))
+            return
+        }
+        session?.isFirmwareChecked = true
+        watchHandshake(generation)
+        await startCycle(generation)
     }
 
     /// Silence is the only sign of another host's bond, so a connection must answer within the handshake timeout.

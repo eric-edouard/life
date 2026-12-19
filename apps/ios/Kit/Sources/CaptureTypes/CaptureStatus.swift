@@ -145,7 +145,8 @@ public struct CaptureStatus: Sendable, Equatable {
     public var droppedMessages = 0
     /// Which pendant the last connection was. `nil` before the first since launch.
     public var deviceKind: DeviceKind?
-    /// The Omi's firmware version, which says whether it frees records on delivery (`OmiFirmware`).
+    /// The Omi's firmware version last read (`nil` when the firmware gate read none): whether Life drains it at all
+    /// and whether it frees records on delivery (`OmiFirmware`).
     public var firmwareRevision: String?
 
     public init() {}

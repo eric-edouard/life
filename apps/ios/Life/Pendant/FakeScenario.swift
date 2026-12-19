@@ -27,6 +27,8 @@
         case firstSync
         /// An Omi on firmware 3.0.21, which frees records on delivery: drained, then let go until the next sync.
         case omi
+        /// An Omi on firmware 3.0.19, which never answers INFO: blocked until it is updated (`OmiFirmware.isTooOld`).
+        case omiFirmwareTooOld
 
         static let launchKey = "fakePendant"
 
@@ -42,8 +44,9 @@
 
         /// The simulated device and its Bluetooth identifier.
         func makeTransport() async -> (any PendantTransport, UUID) {
-            if self == .omi {
+            if self == .omi || self == .omiFirmwareTooOld {
                 let omi = FakeOmiTransport()
+                if self == .omiFirmwareTooOld { await omi.reportFirmware("3.0.19") }
                 await omi.record(600)
                 return (omi, omi.id)
             }
@@ -106,7 +109,7 @@
                 await fake.record(pages: 3_000)
             case .firstSync:
                 await fake.record(pages: 6_000)
-            case .omi:
+            case .omi, .omiFirmwareTooOld:
                 break
             }
             return (fake, fake.id)

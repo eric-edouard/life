@@ -32,8 +32,8 @@ public enum ConnectionState: Sendable, Equatable {
     /// The link needs bonding: the system pairing sheet, or a bond held by another phone.
     case pairingPending(UUID)
     case ready(UUID)
-    /// Connected but the Pendant ignores us, most likely because another app holds it. We let go of the link
-    /// so we don't starve that app, and wait for the owner to retry.
+    /// Connected but the Pendant ignores us, most likely because another app holds it, or an Omi whose firmware Life
+    /// must not drain (`OmiFirmware.isTooOld`). We let go of the link, never reconnect, and wait for the owner to retry.
     case busyElsewhere(UUID)
     /// Link lost; a pending reconnect is open.
     case disconnected(UUID, DisconnectReason)

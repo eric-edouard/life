@@ -70,7 +70,7 @@ struct OnboardingFlowView: View {
     private var pendantPairing: PendantPairing {
         .of(
             connection: capture.shown.connection, hasCaughtUp: true, hasGivenUp: hasGivenUp,
-            firmwareRevision: capture.shown.firmwareRevision)
+            kind: capture.shown.deviceKind, firmwareRevision: capture.shown.firmwareRevision)
     }
 
     private var totalSteps: Int {
@@ -145,7 +145,7 @@ struct OnboardingFlowView: View {
             } else if case .failed = pendantPairing {
                 if let failure = PendantPairing.Failure.of(
                     connection: capture.shown.connection, hasCaughtUp: true, hasGivenUp: hasGivenUp,
-                    firmwareRevision: capture.shown.firmwareRevision)
+                    kind: capture.shown.deviceKind, firmwareRevision: capture.shown.firmwareRevision)
                 {
                     onboarding.reporter.failed(failure)
                 }

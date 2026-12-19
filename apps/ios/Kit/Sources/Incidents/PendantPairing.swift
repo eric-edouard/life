@@ -11,13 +11,14 @@ public enum PendantPairing: Hashable, Sendable {
     /// Its phase now: given up before it paired, or another app holding it, is a failure; a first sync is paired.
     /// Paired but not caught up yet is never given up: a first sync can take long.
     public static func of(
-        connection: ConnectionState, hasCaughtUp: Bool, hasGivenUp: Bool, firmwareRevision: String? = nil
+        connection: ConnectionState, hasCaughtUp: Bool, hasGivenUp: Bool, kind: DeviceKind? = nil,
+        firmwareRevision: String? = nil
     ) -> PendantPairing {
         if let failure = Failure.of(
-            connection: connection, hasCaughtUp: hasCaughtUp, hasGivenUp: hasGivenUp,
+            connection: connection, hasCaughtUp: hasCaughtUp, hasGivenUp: hasGivenUp, kind: kind,
             firmwareRevision: firmwareRevision)
         {
-            return .failed(failure == .firmwareTooOld ? firmwareTooOld(firmwareRevision ?? "") : failure.words)
+            return .failed(failure == .firmwareTooOld ? firmwareTooOld(firmwareRevision) : failure.words)
         }
         switch connection {
         case .choosing(let heard):
@@ -39,12 +40,13 @@ public enum PendantPairing: Hashable, Sendable {
         case firmwareTooOld = "firmware_too_old"
 
         public static func of(
-            connection: ConnectionState, hasCaughtUp: Bool, hasGivenUp: Bool, firmwareRevision: String? = nil
+            connection: ConnectionState, hasCaughtUp: Bool, hasGivenUp: Bool, kind: DeviceKind? = nil,
+            firmwareRevision: String? = nil
         ) -> Failure? {
             if connection == .scanTimedOut { return .scanTimedOut }
             if case .choosing = connection { return nil }
-            // An Omi too old to answer looks held by another app: its firmware says why.
-            if case .busyElsewhere = connection, let revision = firmwareRevision, OmiFirmware.isTooOld(revision) {
+            // The firmware gate lets go of an Omi too old to drain the way it lets go of one another app holds.
+            if case .busyElsewhere = connection, isFirmwareTooOld(kind: kind, firmwareRevision: firmwareRevision) {
                 return .firmwareTooOld
             }
             if hasGivenUp {
@@ -65,7 +67,7 @@ public enum PendantPairing: Hashable, Sendable {
             case .nothingAnswered: PendantPairing.nothingAnswered
             case .didNotPair: PendantPairing.didNotPair
             case .busyElsewhere: "It did not answer. Another app may hold it. Close that connection and try again."
-            case .firmwareTooOld: "This Omi’s firmware is too old for Life. Update it in the Omi app, then try again."
+            case .firmwareTooOld: PendantPairing.firmwareTooOld(nil)
             }
         }
     }
@@ -75,8 +77,20 @@ public enum PendantPairing: Hashable, Sendable {
     public static let didNotPair =
         "Found one, but it did not pair. Close its own app on every phone and forget it in Settings › Bluetooth if listed. Try again looks for another one nearby."
 
-    public static func firmwareTooOld(_ revision: String) -> String {
-        "This Omi runs firmware \(revision), too old for Life. Update it in the Omi app, under Device Settings, then try again."
+    /// Why the firmware gate let go: its revision, or that it could not be read. It names no way to update: the Omi
+    /// app's update server offers some of these pendants none.
+    public static func firmwareTooOld(_ revision: String?) -> String {
+        let why =
+            revision.map { "This Omi runs firmware \($0). " } ?? "Life couldn’t read this Omi’s firmware version. "
+        return why + "Its firmware is too old for Life. " + updateFirmware
+    }
+
+    public static let updateFirmware = "Update it, then try again."
+
+    /// On `.busyElsewhere`, whether the firmware gate (`DrainCoordinator`) let go of it: every Omi drained passed the
+    /// gate on this connection, so one with a revision too old or unread was let go of by the gate, not another app.
+    public static func isFirmwareTooOld(kind: DeviceKind?, firmwareRevision: String?) -> Bool {
+        kind == .omi && OmiFirmware.isTooOld(firmwareRevision)
     }
 
     /// How many of the checks passed: found, paired with this phone, first sync.

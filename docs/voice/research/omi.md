@@ -48,6 +48,13 @@ exactly: the drain carries on across a cleared ring only while the firmware free
 starts a fresh drain, so a held or conflicting record still stops the ADVANCE. The Pendant screen warns an Omi user while
 the firmware frees on delivery, and asks them to update to 3.0.24.
 
+Life's floor is 3.0.20 (`OmiFirmware.oldestSpoken`), the first firmware with the ring protocol (INFO 0x10, READ 0x11,
+ADVANCE 0x12 in `storage.c` at `Omi_CV1_v3.0.20`); it frees only on ADVANCE, and freeing on delivery came with 3.0.21's
+`sync_checkpoint_advance` (`OmiFirmware.freesOnDelivery`: 3.0.21 to 3.0.23). Not yet proven on a 3.0.20 device. Omi's
+update server offers 3.0.24 to almost nobody yet (19 Dec 2026), so most Omis sit on 3.0.21. Below it the drain never starts
+(`DrainCoordinator`'s firmware gate): it waits for the revision on each connection, at most `replyTimeout`, and an older
+or unreadable one is let go of without reconnecting until the owner updates it and taps Try again.
+
 ## What the app does
 
 - **Finding it.** Set up scans for the model he picked (the sheet, for either) and listens 1.5 s. One heard is

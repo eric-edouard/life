@@ -39,7 +39,8 @@ extension CaptureCondition {
             "Searching since \(since.formatted(date: .omitted, time: .shortened)). A Pendant paired to another phone doesn’t show up."
         case .pairingPending: "The Pendant is waiting for this iPhone to accept pairing."
         case .omiFirmwareTooOld(let revision):
-            "This Omi runs firmware \(revision), too old for Life to read its audio."
+            revision.map { "This Omi runs firmware \($0). Its firmware is too old for Life." }
+                ?? "Life couldn’t read this Omi’s firmware version, so it left it alone."
         case .busyElsewhere:
             "It connected but didn’t answer: another phone or app (often its own Omi or Limitless app) holds it. Life let go so it doesn’t fight it."
         case .checking(let since):
@@ -79,7 +80,7 @@ extension CaptureCondition {
         case .neverConfigured: "Pair your pendant."
         case .noPendantFound: "Keep it close and charged."
         case .pairingPending: "Accept the pairing request."
-        case .omiFirmwareTooOld: "Update it in the Omi app, under Device Settings, then try again."
+        case .omiFirmwareTooOld: PendantPairing.updateFirmware
         case .busyElsewhere: "Close its own app on every phone nearby, then try again."
         case .checking: "Wait a moment."
         case .notReady: "Wait, or try again."

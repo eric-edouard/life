@@ -1,6 +1,7 @@
 import CaptureTypes
 import Capture
 import Foundation
+import PendantProtocol
 import Testing
 
 @testable import Incidents
@@ -43,16 +44,20 @@ private let pendant = UUID()
     #expect(PendantPairing.foundCount(connection: .resting(pendant), hasCaughtUp: true) == 3)
 }
 
-@Test func anOmiTooOldToAnswerSaysToUpdateItNotThatAnotherAppHoldsIt() {
-    #expect(
-        PendantPairing.of(
-            connection: .busyElsewhere(pendant), hasCaughtUp: false, hasGivenUp: false, firmwareRevision: "3.0.19")
-            == .failed(PendantPairing.firmwareTooOld("3.0.19")))
-    // 3.0.21 answers: still another app.
-    #expect(
-        PendantPairing.of(
-            connection: .busyElsewhere(pendant), hasCaughtUp: false, hasGivenUp: false, firmwareRevision: "3.0.21")
-            == .failed("It did not answer. Another app may hold it. Close that connection and try again."))
+@Test func anOmiTheFirmwareGateLetGoOfSaysToUpdateItNotThatAnotherAppHoldsIt() {
+    let busy = ConnectionState.busyElsewhere(pendant)
+    func phase(_ kind: DeviceKind?, _ revision: String?) -> PendantPairing {
+        .of(connection: busy, hasCaughtUp: false, hasGivenUp: false, kind: kind, firmwareRevision: revision)
+    }
+    #expect(phase(.omi, "3.0.19") == .failed(PendantPairing.firmwareTooOld("3.0.19")))
+    #expect(phase(.omi, nil) == .failed(PendantPairing.firmwareTooOld(nil)))
+    #expect(PendantPairing.firmwareTooOld(nil).contains("couldn’t read this Omi’s firmware version"))
+    #expect(!PendantPairing.firmwareTooOld("3.0.19").contains("Omi app"), "the Omi app can't always update it")
+    // Past the gate, a silent Omi or a Limitless Pendant is held by another app.
+    let elsewhere = PendantPairing.failed(PendantPairing.Failure.busyElsewhere.words)
+    #expect(phase(.omi, "3.0.21") == elsewhere)
+    #expect(phase(.limitless, nil) == elsewhere)
+    #expect(phase(nil, nil) == elsewhere)
 }
 
 @Test func aFailedPairingHasOneReportedClass() {
@@ -65,8 +70,8 @@ private let pendant = UUID()
     #expect(of(.busyElsewhere(pendant), false) == "busy_elsewhere")
     #expect(
         PendantPairing.Failure.of(
-            connection: .busyElsewhere(pendant), hasCaughtUp: false, hasGivenUp: true, firmwareRevision: "3.0.19")
-            == .firmwareTooOld)
+            connection: .busyElsewhere(pendant), hasCaughtUp: false, hasGivenUp: true, kind: .omi,
+            firmwareRevision: "3.0.19") == .firmwareTooOld)
     #expect(of(.ready(pendant), true) == nil)
     #expect(of(.scanning, false) == nil)
     #expect(

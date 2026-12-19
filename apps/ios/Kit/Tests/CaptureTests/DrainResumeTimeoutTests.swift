@@ -53,7 +53,8 @@ internal struct DrainResumeTimeoutTests {
 
 extension DrainCoordinator {
     internal func preparePausedDrain(peripheral: UUID) {
-        session = Session(generation: 1, peripheral: peripheral, kind: .omi, codec: OmiCodec())
+        session = Session(
+            generation: 1, peripheral: peripheral, kind: .omi, codec: OmiCodec(), isFirmwareChecked: true)
         session?.acksInFlight = [0: 0, 1: 1]
         session?.drain = Drain(
             id: 1, kind: .omi, base: 0, oldest: 0, newest: 1,

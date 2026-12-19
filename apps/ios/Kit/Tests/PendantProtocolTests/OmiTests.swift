@@ -130,16 +130,26 @@ import Testing
         #expect(out.map(\.record) == records)
     }
 
-    @Test func firmwareFreesOnDeliveryBefore3_0_24() {
+    @Test func firmwareFreesOnDeliveryFrom3_0_21To3_0_23() {
+        #expect(!OmiFirmware.freesOnDelivery("3.0.20"), "3.0.20 frees only on ADVANCE")
         #expect(OmiFirmware.freesOnDelivery("3.0.21"))
-        #expect(OmiFirmware.freesOnDelivery("3.0.23"))
+        #expect(OmiFirmware.freesOnDelivery("3.0.23.9"))
         #expect(!OmiFirmware.freesOnDelivery("3.0.24"))
+        #expect(!OmiFirmware.freesOnDelivery("3.1"))
         #expect(OmiFirmware.freesOnDelivery(nil))
         #expect(OmiFirmware.version("v3.0.21-beta") == [3, 0, 21])
         #expect(OmiFirmware.version("Unknown") == nil)
-        #expect(!OmiFirmware.freesOnDelivery("3.1", fixedIn: [3, 1, 0]), "3.1 is 3.1.0")
-        #expect(!OmiFirmware.freesOnDelivery("3.0.22", fixedIn: [3, 0, 22]))
-        #expect(OmiFirmware.freesOnDelivery("3.0.21.9", fixedIn: [3, 0, 22]))
+        #expect(!OmiFirmware.precedes([3, 1], [3, 1, 0]), "3.1 is 3.1.0")
+    }
+
+    @Test func firmwareBefore3_0_20OrUnknownIsTooOld() {
+        #expect(OmiFirmware.isTooOld("3.0.19"))
+        #expect(OmiFirmware.isTooOld("2.9"))
+        #expect(OmiFirmware.isTooOld(nil))
+        #expect(OmiFirmware.isTooOld("Unknown"))
+        #expect(!OmiFirmware.isTooOld("3.0.20"))
+        #expect(!OmiFirmware.isTooOld("3.0.21"))
+        #expect(!OmiFirmware.isTooOld("v3.0.26-beta"))
     }
 
     @Test func aRingIDCountsOnlyWithItsCap() {

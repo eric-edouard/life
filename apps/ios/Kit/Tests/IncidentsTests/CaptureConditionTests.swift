@@ -100,6 +100,19 @@ private func evaluate(
         #expect(stale == [.staleTelemetry(lastContact: now - 400)])
     }
 
+    @Test func anOmiTheFirmwareGateLetGoOfIsTooOldNotBusy() {
+        func busy(_ kind: DeviceKind, _ revision: String?) -> [CaptureCondition] {
+            evaluate(.busyElsewhere(pendant)) {
+                $0.deviceKind = kind
+                $0.firmwareRevision = revision
+            }
+        }
+        #expect(busy(.omi, "3.0.19") == [.omiFirmwareTooOld(revision: "3.0.19")])
+        #expect(busy(.omi, nil) == [.omiFirmwareTooOld(revision: nil)])
+        #expect(busy(.omi, "3.0.21") == [.busyElsewhere])
+        #expect(busy(.limitless, nil) == [.busyElsewhere])
+    }
+
     @Test func storageAndRecordingProblemsStackOnTheConnection() {
         let conditions = evaluate(
             .busyElsewhere(pendant),
