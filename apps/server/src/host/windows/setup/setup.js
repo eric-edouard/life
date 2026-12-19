@@ -46,6 +46,10 @@ import {
   progressOf,
   runFlowSteps,
   stepAnswerOf,
+  AGENTS,
+  isAgentRows,
+  isAgentStep,
+  parsedOf,
 } from "./setup-steps.js";
 
 // MARK: - The supervisor
@@ -67,7 +71,7 @@ function command(args, input, onLine, signal) {
       }
       onLine?.(line);
     },
-    signal ? AbortSignal.any([signal, own.signal]) : own.signal,
+    signal ? AbortSignal.any([signal, own.signal]) : own.signal
   ).finally(() => RUNNING.delete(running));
 }
 /** The commands whose streams are open, each with the page it started on. */
@@ -321,7 +325,7 @@ function snapshot() {
     typeof value === "function" ||
     value instanceof AbortController
       ? undefined
-      : value,
+      : value
   );
 }
 /** Every control of the step it draws: each a tap on one command or one answer. */
@@ -329,7 +333,7 @@ function wire() {
   const body = document.getElementById("body");
   /** @type {NodeListOf<HTMLElement>} */
   const all = body.querySelectorAll(
-    "[data-agent-cancel],[data-agent-finish],[data-agent-install],[data-agent-off],[data-agent-leave],[data-agent-stay],[data-agent-on],[data-agent-sign-in],[data-agent-sign-out],[data-agent-update],[data-add-google],[data-pair-later],[data-review],[data-ai],[data-bk],[data-cancel],[data-code],[data-codex-cancel],[data-codex-model],[data-codex-models],[data-codex-remove],[data-codex-retry],[data-codex-update],[data-copy],[data-far],[data-lang],[data-speech],[data-retry],[data-save-origin],[data-skip],[data-src],[data-voice-openrouter]",
+    "[data-agent-cancel],[data-agent-finish],[data-agent-install],[data-agent-off],[data-agent-leave],[data-agent-stay],[data-agent-on],[data-agent-sign-in],[data-agent-sign-out],[data-agent-update],[data-add-google],[data-pair-later],[data-review],[data-ai],[data-bk],[data-cancel],[data-code],[data-codex-cancel],[data-codex-model],[data-codex-models],[data-codex-remove],[data-codex-retry],[data-codex-update],[data-copy],[data-far],[data-lang],[data-speech],[data-retry],[data-save-origin],[data-skip],[data-src],[data-voice-openrouter]"
   );
   for (const el of all) {
     el.onclick = () => tap(el);
@@ -390,7 +394,7 @@ function wire() {
 }
 
 function tap(el) {
-  if (agentTap(el)) {
+  if (agentTap(/** @type {HTMLElement} */ (el))) {
     return;
   }
   if (el.dataset.cancel === "speech") {
@@ -430,7 +434,7 @@ function tap(el) {
     busy(
       "Finish signing in to Google in your browser…",
       connectAnotherGoogle,
-      true,
+      true
     );
   } else if (el.dataset.ai) {
     pickAi(el.dataset.ai);
@@ -532,7 +536,7 @@ async function answered() {
       return;
     case "sources": {
       const fresh = sources().filter(
-        (x) => S.picked[x.id] && x.state === "off",
+        (x) => S.picked[x.id] && x.state === "off"
       );
       if (fresh.length > 0) {
         await busy(
@@ -540,7 +544,7 @@ async function answered() {
             ? "Finish signing in to Google in your browser…"
             : "Connecting…",
           connectAll,
-          true,
+          true
         );
       } else {
         go(1);
@@ -577,7 +581,7 @@ async function connectAll(signal) {
         ["connect-google", email],
         undefined,
         undefined,
-        signal,
+        signal
       );
       if (signedIn.code !== 0) {
         S.rowWhy.google = signal?.aborted
@@ -612,7 +616,7 @@ async function connectAnotherGoogle(signal) {
     ["connect-google", address],
     undefined,
     undefined,
-    signal,
+    signal
   );
   if (signedIn.code !== 0) {
     S.rowWhy.google = signal?.aborted
@@ -667,7 +671,7 @@ async function startVoice() {
   const local = S.computer?.speech && S.speechChoice !== "mai";
   const model = String(S.speechChoice) || "ultra";
   const names = JSON.stringify(
-    Object.keys(S.langs).filter((name) => S.langs[name]),
+    Object.keys(S.langs).filter((name) => S.langs[name])
   );
   let saved;
   if (local) {
@@ -681,7 +685,7 @@ async function startVoice() {
         ["setup-languages", names, "local"],
         undefined,
         undefined,
-        signal,
+        signal
       );
       if (saved.code === 0 && !signal.aborted) {
         saved = await command(
@@ -694,7 +698,7 @@ async function startVoice() {
             S.speechProgress = line;
             draw();
           },
-          signal,
+          signal
         );
         if (saved.code === 0) {
           Object.assign(S.computer.speech, { model, recheck: undefined });
@@ -722,10 +726,12 @@ async function startVoice() {
     return;
   }
   const listed = S.settings.sources ?? [];
-  if (!(
-    listed.includes("voice") ||
-    (await writeSetting("sources", [...listed, "voice"]))
-  )) {
+  if (
+    !(
+      listed.includes("voice") ||
+      (await writeSetting("sources", [...listed, "voice"]))
+    )
+  ) {
     draw();
     return;
   }
@@ -733,147 +739,153 @@ async function startVoice() {
 }
 // MARK: - Agent accounts
 
-/** One ask of his agent accounts on the embedded T3 (`agent-service providers`, the ask on stdin): T3's answer as
- * JSON text, or null with why in `S.agentsWhy`. A failed read (the poll) says why only while no accounts show, so a
- * passing hiccup never sits under healthy rows. */
+/** Whether an answer's command runs now (the page's `S` declares no shape). */
+const isBusyNow = () => Boolean(/** @type {{ busy?: unknown }} */ (S).busy);
+
+/** One ask of his agent accounts on the embedded T3 (`agent-service providers`, the ask on stdin): T3's answer, or
+ * null with why in `AGENTS.why`. A failed read (the poll) says why only while no accounts show, so a passing hiccup
+ * never sits under healthy rows.
+ * @param {Record<string, unknown>} ask
+ * @returns {Promise<unknown>} */
 async function providersAsk(ask, isRead = false) {
-  const out = await command(
-    ["agent-service", "providers"],
-    JSON.stringify(ask),
+  const out = /** @type {{ code: number, error?: string, out: string }} */ (
+    await command(["agent-service", "providers"], JSON.stringify(ask))
   );
   if (out.code !== 0) {
-    if (!isRead || S.agents === undefined) {
-      S.agentsWhy =
-        out.error || out.out.trim() || "Life could not reach your agents.";
-      draw();
+    if (!isRead || AGENTS.rows === undefined) {
+      AGENTS.why =
+        [out.error, out.out.trim()].find(
+          (why) => why !== undefined && why !== ""
+        ) ?? "Life could not reach your agents.";
     }
     return null;
   }
-  return out.out;
+  return parsedOf(out.out);
 }
 /** The accounts as T3 lists them now; a sign-in he started ends once T3 says that account is signed in. */
 async function readAgents() {
-  const rows = json(await providersAsk({ op: "list" }, true));
-  if (!Array.isArray(rows)) {
+  const rows = await providersAsk({ op: "list" }, true);
+  if (!isAgentRows(rows)) {
     return;
   }
   // A first list after none could be read (agents were off) clears why; a tap's failure stays.
-  if (S.agents === undefined) {
-    S.agentsWhy = "";
+  if (AGENTS.rows === undefined) {
+    AGENTS.why = "";
   }
-  S.agents = rows;
-  const flow = S.agentSignIn;
+  AGENTS.rows = rows;
+  const flow = AGENTS.signIn;
   if (
-    flow &&
+    flow !== undefined &&
     rows.some((a) => a.instanceId === flow.instanceId && a.signedIn)
   ) {
-    S.agentSignIn = null;
+    AGENTS.signIn = undefined;
   }
-  draw();
 }
 /** The tab reserved on his Sign in tap (a browser blocks a later open), kept until T3 names the page or the sign-in
- * ends. */
+ * ends.
+ * @type {Window | null} */
 let signInTab = null;
+const closeSignInTab = () => {
+  signInTab?.close();
+  signInTab = null;
+};
 /** A sign-in's step from T3: its page opened in the reserved tab, kept until it ends; the tab closed when the sign-in
- * ends or goes on with no page to show. */
+ * ends or goes on with no page to show.
+ * @param {string} instanceId
+ * @param {unknown} step */
 function showSignIn(instanceId, step) {
-  const isOver =
-    !step || ["idle", "succeeded", "cancelled", "failed"].includes(step.phase);
-  if (step?.phase === "failed") {
-    S.agentsWhy = step.message ?? "Sign-in did not finish.";
+  if (!isAgentStep(step)) {
+    AGENTS.signIn = undefined;
+    closeSignInTab();
+    return;
   }
-  if (step?.url && signInTab) {
+  const isOver = ["idle", "succeeded", "cancelled", "failed"].includes(
+    step.phase
+  );
+  if (step.phase === "failed") {
+    AGENTS.why = step.message ?? "Sign-in did not finish.";
+  }
+  if (step.url !== undefined && signInTab !== null) {
     signInTab.location.href = step.url;
     signInTab = null;
   } else if (isOver || step.phase !== "starting") {
-    signInTab?.close();
-    signInTab = null;
+    closeSignInTab();
   }
-  S.agentSignIn = isOver ? null : { instanceId, step };
+  AGENTS.signIn = isOver ? undefined : { instanceId, step };
 }
 /** A running sign-in's state from T3, read on the page's poll: its page or code once T3 has it. */
 async function readAgentSignIn() {
-  const flow = S.agentSignIn;
-  if (!flow || S.busy) {
+  const flow = AGENTS.signIn;
+  if (flow === undefined || isBusyNow()) {
     return;
   }
-  const step = json(
-    await providersAsk(
-      { instanceId: flow.instanceId, op: "sign-in-state" },
-      true,
-    ),
+  const step = await providersAsk(
+    { instanceId: flow.instanceId, op: "sign-in-state" },
+    true
   );
   // A failed read ends nothing: only a step T3 returned does.
-  if (step && S.agentSignIn?.instanceId === flow.instanceId) {
+  if (isAgentStep(step) && AGENTS.signIn?.instanceId === flow.instanceId) {
     showSignIn(flow.instanceId, step);
   }
 }
-/** A tap on an agent account's control: one ask of T3, then the accounts read again. */
-function agentTap(el) {
-  const d = el.dataset;
-  // Each plain control's T3 ask, by the data attribute its chip carries.
-  const plain = [
-    ["agentOn", "enable"],
-    ["agentOff", "disable"],
-    ["agentInstall", "install"],
-    ["agentLeave", "sign-out"],
-    ["agentUpdate", "update"],
-  ].find(([key]) => d[key] !== undefined);
-  const flow = S.agentSignIn;
-  // Sign out signs him out across this PC: it asks once, in the row.
-  if (d.agentSignOut !== undefined || d.agentStay !== undefined) {
-    S.agentSigningOut = d.agentSignOut;
-    draw();
-    return true;
-  }
-  let run;
-  if (d.agentSignIn !== undefined) {
-    if (S.busy) {
-      return true;
-    }
-    const instanceId = d.agentSignIn;
-    signInTab?.close();
+/** Each plain control's T3 ask, by the data attribute its chip carries. */
+const PLAIN_AGENT_TAPS = [
+  ["agentOn", "enable"],
+  ["agentOff", "disable"],
+  ["agentInstall", "install"],
+  ["agentLeave", "sign-out"],
+  ["agentUpdate", "update"],
+];
+/** What a tap on the agents page asks of T3, or undefined when it asks nothing (or isn't the page's).
+ * @param {DOMStringMap} d
+ * @returns {(() => Promise<unknown>) | undefined} */
+function agentRunOf(d) {
+  const flow = AGENTS.signIn;
+  const signInId = d.agentSignIn;
+  if (signInId !== undefined) {
+    closeSignInTab();
     signInTab = window.open("", "_blank");
-    if (signInTab) {
+    if (signInTab !== null) {
       signInTab.opener = null;
     }
-    run = async () =>
+    return async () =>
       showSignIn(
-        instanceId,
-        json(await providersAsk({ instanceId, op: "sign-in" })),
+        signInId,
+        await providersAsk({ instanceId: signInId, op: "sign-in" })
       );
-  } else if (d.agentFinish !== undefined && flow) {
+  }
+  if (d.agentFinish !== undefined && flow !== undefined) {
     /** @type {HTMLInputElement | null} */
     const paste = document.querySelector("#agent-paste");
     /** @type {NodeListOf<HTMLInputElement>} */
     const fields = document.querySelectorAll("[data-agent-field]");
     const values = Object.fromEntries(
-      [...fields].map((f) => [f.dataset.agentField, f.value]),
+      [...fields].map((f) => [f.dataset.agentField ?? "", f.value])
     );
-    const pasted = paste ? paste.value.trim() : "";
-    if (fields.length === 0 && !pasted) {
-      return true;
+    const pasted = paste === null ? "" : paste.value.trim();
+    if (fields.length === 0 && pasted === "") {
+      return undefined;
     }
-    run = async () =>
-      showSignIn(
-        flow.instanceId,
-        json(
-          await providersAsk({
-            flowId: flow.step.flowId,
-            instanceId: flow.instanceId,
-            op: "finish-sign-in",
-            ...(fields.length > 0
-              ? { interactionId: flow.step.interactionId, values }
-              : { callback: pasted }),
-          }),
-        ),
-      );
-  } else if (d.agentCancel !== undefined && flow) {
-    run = async () => {
-      S.agentSignIn = null;
-      signInTab?.close();
-      signInTab = null;
-      if (flow.step.flowId) {
+    return async () => {
+      const step = await providersAsk({
+        flowId: flow.step.flowId,
+        instanceId: flow.instanceId,
+        op: "finish-sign-in",
+        ...(fields.length > 0
+          ? { interactionId: flow.step.interactionId, values }
+          : { callback: pasted }),
+      });
+      // A refused answer (a wrong paste) ends nothing: T3's sign-in still waits for the right one.
+      if (isAgentStep(step)) {
+        showSignIn(flow.instanceId, step);
+      }
+    };
+  }
+  if (d.agentCancel !== undefined && flow !== undefined) {
+    return async () => {
+      AGENTS.signIn = undefined;
+      closeSignInTab();
+      if (flow.step.flowId !== undefined) {
         await providersAsk({
           flowId: flow.step.flowId,
           instanceId: flow.instanceId,
@@ -881,23 +893,49 @@ function agentTap(el) {
         });
       }
     };
-  } else if (plain) {
-    const [key, op] = plain;
-    S.agentSigningOut = undefined;
-    run = () => providersAsk({ instanceId: d[key], op });
-  } else {
+  }
+  const plain = PLAIN_AGENT_TAPS.find(([key]) => d[key] !== undefined);
+  if (plain === undefined) {
+    return undefined;
+  }
+  const [key, op] = plain;
+  AGENTS.signingOut = undefined;
+  return () => providersAsk({ instanceId: d[key], op });
+}
+/** A tap on an agent account's control: one ask of T3, then the accounts read again. Whether the tap was the page's.
+ * @param {HTMLElement} el */
+function agentTap(el) {
+  const d = el.dataset;
+  // Sign out signs him out across this PC: it asks once, in the row.
+  if (d.agentSignOut !== undefined || d.agentStay !== undefined) {
+    AGENTS.signingOut = d.agentSignOut;
+    draw();
+    return true;
+  }
+  const isAgentControl = Object.keys(d).some((k) => k.startsWith("agent"));
+  if (!isAgentControl) {
     return false;
   }
-  if (S.busy) {
+  if (isBusyNow()) {
+    return true;
+  }
+  const run = agentRunOf(d);
+  if (run === undefined) {
     return true;
   }
   busy("Asking your agents…", async () => {
     // A tap starts afresh; what went wrong stays until his next one, never cleared by a read.
-    S.agentsWhy = "";
+    AGENTS.why = "";
     await run();
     await readAgents();
-  });
+  }).catch(reportAgentTapFailure);
   return true;
+}
+/** A tap whose ask failed outside T3's answer (the page lost its server): said on the page.
+ * @param {unknown} error */
+function reportAgentTapFailure(error) {
+  AGENTS.why = String(error);
+  draw();
 }
 
 /** Where a cloud copy could go (`backup folders`), the first one picked. */
@@ -1199,7 +1237,7 @@ async function start() {
       ["computer"],
       undefined,
       undefined,
-      AbortSignal.timeout(READ_TIMEOUT_MS),
+      AbortSignal.timeout(READ_TIMEOUT_MS)
     ),
     fetch("/life-l.svg", { signal: AbortSignal.timeout(READ_TIMEOUT_MS) })
       .then((reply) => (reply.ok ? reply.text() : ""))
@@ -1237,7 +1275,8 @@ async function start() {
 /** The state again, one read after another, so a slow read never stacks up behind another. */
 async function poll() {
   await readState();
-  if (stepNow() === "agents" && !S.done) {
+  const isDone = /** @type {{ done?: unknown }} */ (S).done === true;
+  if (stepNow() === "agents" && !isDone) {
     await readAgentSignIn();
     await readAgents();
   }

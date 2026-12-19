@@ -33,7 +33,7 @@ export const createClaudeLines = ({ command, draw, timeoutMs = 180_000 }) => {
     const controller = new AbortController();
     const timer = setTimeout(
       () => controller.abort("timeout"),
-      line === login ? timeoutMs : CLAUDE_INSTALL_TIMEOUT,
+      line === login ? timeoutMs : CLAUDE_INSTALL_TIMEOUT
     );
     line.controller = controller;
     draw();
@@ -47,7 +47,7 @@ export const createClaudeLines = ({ command, draw, timeoutMs = 180_000 }) => {
             draw();
           }
         },
-        controller.signal,
+        controller.signal
       );
       if (controller.signal.aborted || out.aborted) {
         const reason =
@@ -127,7 +127,7 @@ export function sourcesAnswerOf(list, picked) {
     ticked.some(
       (x) =>
         x.state === "connecting" ||
-        (x.id !== "google" && x.state === "waiting_on_user"),
+        (x.id !== "google" && x.state === "waiting_on_user")
     )
   ) {
     return null;
@@ -136,7 +136,7 @@ export function sourcesAnswerOf(list, picked) {
     return `Connect ${on.length}`;
   }
   const broken = ticked.filter(
-    (x) => x.state === "broken" || x.state === "waiting_on_user",
+    (x) => x.state === "broken" || x.state === "waiting_on_user"
   ).length;
   return broken > 0 ? `Continue, fix ${broken} later` : "Continue";
 }
@@ -329,7 +329,7 @@ const codexBodyHtml = (S) => {
       ? `<div class="vals">${models
           .map(
             (model) =>
-              `<button type="button" class="val" data-codex-model="${esc(model)}" aria-pressed="${String(S.codexSelectedModel === model)}">${esc(model)}</button>`,
+              `<button type="button" class="val" data-codex-model="${esc(model)}" aria-pressed="${String(S.codexSelectedModel === model)}">${esc(model)}</button>`
           )
           .join("")}</div>`
       : '<div class="say">No compatible models loaded yet.</div>';
@@ -397,7 +397,7 @@ const runCodexManaged = async (ctx, opts) => {
       recordCodexFailure(
         ctx,
         opts.action,
-        out.aborted ? "Cancelled." : out.error || opts.fallbackError,
+        out.aborted ? "Cancelled." : out.error || opts.fallbackError
       );
     } else {
       result = out;
@@ -422,7 +422,7 @@ const loadCodexModels = async (ctx) => {
     recordCodexFailure(
       ctx,
       { kind: "models" },
-      "Couldn’t load compatible Codex models.",
+      "Couldn’t load compatible Codex models."
     );
     return false;
   }
@@ -555,7 +555,7 @@ const runCodexInstallLine = async (ctx, line) => {
       ["sign-in", "codex"],
       undefined,
       (text) => updateCodexWait(ctx, line, text),
-      controller.signal,
+      controller.signal
     );
     return await finishCodexInstallLine(ctx, line, out);
   } finally {
@@ -635,60 +635,115 @@ const createCodexActions = (deps) => {
   };
 };
 
-/** One agent account's line as T3 tells it: signed in (with the account), ready, off, or T3's own words. */
+/**
+ * One agent account as T3 lists it (`agent-service providers`' rows, `ProviderRow`).
+ * @typedef {{ account?: string, canInstall: boolean, canSignIn: boolean, canSignOut: boolean, canUpdate: boolean,
+ *   enabled: boolean, instanceId: string, label: string, note?: string, ready: boolean, signedIn: boolean }} AgentRow
+ * A sign-in T3 runs (`SignInStep`).
+ * @typedef {{ fields?: { label: string, name: string, secret: boolean }[], flowId?: string, interactionId?: string,
+ *   message?: string, pasteBack?: string, phase: string, terminal?: boolean, url?: string, userCode?: string }} AgentStep
+ */
+
+/** The agents page's own state, typed (the page's `S` declares no shape): his accounts as T3 lists them (none until
+ * read), a sign-in he started, the account whose Sign out he tapped (asking once before it signs out across this PC),
+ * and why the last ask failed. */
+export const AGENTS = {
+  /** @type {AgentRow[] | undefined} */
+  rows: undefined,
+  /** @type {{ instanceId: string, step: AgentStep } | undefined} */
+  signIn: undefined,
+  /** @type {string | undefined} */
+  signingOut: undefined,
+  why: "",
+};
+
+/** Whether `value` is T3's list of accounts. Pure.
+ * @param {unknown} value
+ * @returns {value is AgentRow[]} */
+export const isAgentRows = (value) =>
+  Array.isArray(value) &&
+  value.every(
+    (row) => typeof row === "object" && row !== null && "instanceId" in row
+  );
+
+/** Whether `value` is a sign-in's step from T3. Pure.
+ * @param {unknown} value
+ * @returns {value is AgentStep} */
+export const isAgentStep = (value) =>
+  typeof value === "object" && value !== null && "phase" in value;
+
+/** A command's JSON answer, or null. Pure.
+ * @param {string} text
+ * @returns {unknown} */
+export const parsedOf = (text) => {
+  try {
+    return JSON.parse(text);
+  } catch {
+    return null;
+  }
+};
+
+/** One agent account's line as T3 tells it: signed in (with the account), ready, off, or T3's own words.
+ * @param {AgentRow} a */
 const agentStateOf = (a) => {
   if (!a.enabled) {
     return "Off";
   }
   if (a.signedIn) {
-    return a.account ? `Signed in as ${a.account}` : "Signed in";
+    return a.account === undefined ? "Signed in" : `Signed in as ${a.account}`;
   }
   return a.note ?? (a.ready ? "Not signed in" : "Not ready");
 };
 
-/** A running sign-in: the page T3 opened, the code to enter there, and what he pastes or types back. */
-const agentSignInOf = (S, a) => {
-  const flow = S.agentSignIn;
+const AGENT_CANCEL =
+  '<button type="button" class="chip" data-agent-cancel>Cancel</button>';
+
+/** A running sign-in: the page T3 opened, the code to enter there, and what he pastes or types back.
+ * @param {AgentRow} a */
+const agentSignInOf = (a) => {
+  const flow = AGENTS.signIn;
   if (flow?.instanceId !== a.instanceId) {
     return "";
   }
   const step = flow.step;
-  const cancel =
-    '<button type="button" class="chip" data-agent-cancel>Cancel</button>';
-  if (step.terminal) {
-    return `<div class="say">This account requires signing in from a terminal.</div><div class="chips">${cancel}</div>`;
+  if (step.terminal === true) {
+    return `<div class="say">This account requires signing in from a terminal.</div><div class="chips">${AGENT_CANCEL}</div>`;
   }
-  const page = step.url
-    ? `<div class="say">Finish signing in on the page in your browser. <a href="${esc(step.url)}" target="_blank" rel="noopener noreferrer">Open it again</a></div>`
-    : step.phase === "starting"
-      ? '<div class="say">Preparing to sign in.</div>'
-      : "";
-  const code = step.userCode
-    ? `<div class="kv"><span>Code</span><b>${esc(step.userCode)}</b></div>`
-    : "";
-  const paste = step.pasteBack
-    ? `<div class="field"><label for="agent-paste">${step.pasteBack === "code" ? "Paste the code from the page" : "Paste the address the page ended on"}</label><input id="agent-paste" autocomplete="off"></div>`
-    : "";
+  const page =
+    step.url === undefined
+      ? step.phase === "starting"
+        ? '<div class="say">Preparing to sign in.</div>'
+        : ""
+      : `<div class="say">Finish signing in on the page in your browser. <a href="${esc(step.url)}" target="_blank" rel="noopener noreferrer">Open it again</a></div>`;
+  const code =
+    step.userCode === undefined
+      ? ""
+      : `<div class="kv"><span>Code</span><b>${esc(step.userCode)}</b></div>`;
+  const paste =
+    step.pasteBack === undefined
+      ? ""
+      : `<div class="field"><label for="agent-paste">${step.pasteBack === "code" ? "Paste the code from the page" : "Paste the address the page ended on"}</label><input id="agent-paste" autocomplete="off"></div>`;
   const fields = (step.fields ?? [])
     .map(
       (f) =>
-        `<div class="field"><label for="agent-field-${esc(f.name)}">${esc(f.label)}</label><input id="agent-field-${esc(f.name)}" data-agent-field="${esc(f.name)}" type="${f.secret ? "password" : "text"}" autocomplete="off"></div>`,
+        `<div class="field"><label for="agent-field-${esc(f.name)}">${esc(f.label)}</label><input id="agent-field-${esc(f.name)}" data-agent-field="${esc(f.name)}" type="${f.secret ? "password" : "text"}" autocomplete="off"></div>`
     )
     .join("");
   const finish =
-    paste || fields
+    paste !== "" || fields !== ""
       ? '<button type="button" class="chip" data-agent-finish>Continue</button>'
       : "";
-  return `${page}${code}${paste}${fields}<div class="chips">${finish}${cancel}</div>`;
+  return `${page}${code}${paste}${fields}<div class="chips">${finish}${AGENT_CANCEL}</div>`;
 };
 
-/** One account's controls: only what T3 says can be done with it now. */
-const agentChipsOf = (S, a) => {
+/** The controls T3 says apply to an account now; Sign out asks once first.
+ * @param {AgentRow} a */
+const agentChipsOf = (a) => {
   const id = esc(a.instanceId);
-  if (S.agentSignIn?.instanceId === a.instanceId) {
+  if (AGENTS.signIn?.instanceId === a.instanceId) {
     return "";
   }
-  if (S.agentSigningOut === a.instanceId) {
+  if (AGENTS.signingOut === a.instanceId) {
     return `<div class="say">Sign out of ${esc(a.label)}? This signs you out across this computer and stops any running agents.</div><div class="chips"><button type="button" class="chip" data-agent-leave="${id}">Sign out</button><button type="button" class="chip" data-agent-stay>Cancel</button></div>`;
   }
   const chips = [
@@ -712,19 +767,19 @@ const agentChipsOf = (S, a) => {
 };
 
 /** Agent accounts: the AI accounts T3 runs his agents on, each turned on or off and signed in through T3. */
-export function agentsPage(S) {
+export function agentsPage() {
   const lead =
     '<p class="lead">Your agents run on these accounts. Turn on the ones you use and sign in.</p>';
-  if (S.agents === undefined) {
-    return `${mark()}<h2 class="q">Agent accounts</h2>${lead}<div class="say">${S.agentsWhy ? "" : "Checking accounts…"}</div>${whyLine(S.agentsWhy)}`;
+  if (AGENTS.rows === undefined) {
+    return `${mark()}<h2 class="q">Agent accounts</h2>${lead}<div class="say">${AGENTS.why === "" ? "Checking accounts…" : ""}</div>${whyLine(AGENTS.why)}`;
   }
-  const rows = S.agents
+  const rows = AGENTS.rows
     .map(
       (a) =>
-        `<div class="tile"><div class="kv"><span>${esc(a.label)}</span><b>${esc(agentStateOf(a))}</b></div>${a.signedIn && a.note ? `<div class="say">${esc(a.note)}</div>` : ""}${agentSignInOf(S, a)}${agentChipsOf(S, a)}</div>`,
+        `<div class="tile"><div class="kv"><span>${esc(a.label)}</span><b>${esc(agentStateOf(a))}</b></div>${a.signedIn && a.note !== undefined ? `<div class="say">${esc(a.note)}</div>` : ""}${agentSignInOf(a)}${agentChipsOf(a)}</div>`
     )
     .join("");
-  return `${mark()}<h2 class="q">Agent accounts</h2>${lead}${rows}${whyLine(S.agentsWhy)}<div class="priv">Each account signs in on its own site. Life never stores passwords.</div>`;
+  return `${mark()}<h2 class="q">Agent accounts</h2>${lead}${rows}${whyLine(AGENTS.why)}<div class="priv">Each account signs in on its own site. Life never stores passwords.</div>`;
 }
 
 /** Builds each setup step's HTML renderer from shared state `S` and host helpers. */
@@ -743,7 +798,7 @@ export function createStepsUI(ctx) {
   } = ctx;
   const S = ctx.S ?? ctx.state;
   return {
-    agents: () => agentsPage(S),
+    agents: () => agentsPage(),
     ai() {
       const running = S.flows.ai?.running === true;
       const picks =
@@ -758,7 +813,7 @@ export function createStepsUI(ctx) {
             figSmall: pick.figSmall,
             text: pick.line,
             title: pick.name,
-          }),
+          })
         )
         .join("");
       const flow = S.flows.ai
@@ -794,7 +849,7 @@ export function createStepsUI(ctx) {
             fig: "",
             text: "Found on this PC",
             title: folder.name,
-          }),
+          })
         )
         .join("");
       return `${mark()}<h2 class="q">Where should Life keep a copy?</h2><p class="lead">Choose a folder for nightly encrypted backups. The first backup runs overnight.</p><div class="opts">${cards}</div><div class="tile"><div class="say">Life keeps its folder downloaded on this PC, so the copy never leaves it first.</div></div><div class="chips"><button type="button" class="chip" data-skip>Skip for now</button></div><div class="priv">Only a locked copy goes there. Its key stays with you.</div>${whyLine(S.saveWhy)}`;
@@ -817,7 +872,7 @@ export function createStepsUI(ctx) {
         return `${mark()}<h2 class="q">How far back should Life read?</h2><p class="lead">Life reads in the background, newest first. You can use it from tonight.</p><div class="num"><span class="spin"></span>Reading what your sources hold…${clock(S.farSince)}</div>${slow}<div class="chips"><button type="button" class="chip" data-skip>Skip for now</button></div>`;
       }
       const held = S.ints.filter(
-        (x) => x.group === "sources" && x.state !== "off" && x.holds,
+        (x) => x.group === "sources" && x.state !== "off" && x.holds
       );
       const holding = held.length
         ? `<div class="tile">${held.map((x) => `<div class="kv"><span>${esc(x.name)}</span><b>${esc(x.holds)}</b></div>`).join("")}</div>`
@@ -837,7 +892,7 @@ export function createStepsUI(ctx) {
                 ? "ready tonight"
                 : `about ${Math.round(choice.hours)} hours`,
             title: choice.label,
-          }),
+          })
         )
         .join("");
       return `${mark()}<h2 class="q">How far back should Life read?</h2><p class="lead">Life reads in the background, newest first. You can use it from tonight.</p>${holding}<div class="opts">${cards}</div><div class="priv">Read by ${esc(aiIntegration()?.name ?? "the AI you chose")}, on your own account. Your pick is your OK: Life never asks again for this.</div>${whyLine(S.saveWhy)}`;
@@ -849,7 +904,7 @@ export function createStepsUI(ctx) {
       }
       const pills = LANGS.map(
         (l) =>
-          `<button type="button" class="val" data-lang="${l}" aria-pressed="${Boolean(S.langs[l])}">${l}</button>`,
+          `<button type="button" class="val" data-lang="${l}" aria-pressed="${Boolean(S.langs[l])}">${l}</button>`
       ).join("");
       const key = S.voiceKeySet
         ? `${flowLines(S, "voiceDone")}<div class="chips"><button type="button" class="chip" data-skip>Skip for now</button></div>`
@@ -865,7 +920,7 @@ export function createStepsUI(ctx) {
         ]
           .map(
             ([value, label]) =>
-              `<button type="button" class="val" data-speech="${value}" aria-pressed="${selected === value}">${label}</button>`,
+              `<button type="button" class="val" data-speech="${value}" aria-pressed="${selected === value}">${label}</button>`
           )
           .join("");
         const notice =

@@ -15,6 +15,7 @@ import {
 import {
   createClaudeLines,
   createCodexActions,
+  AGENTS,
   createStepsUI,
   elapsedOf,
   progressOf,
@@ -816,7 +817,7 @@ describe("agent accounts", () => {
   });
 
   test("each account offers only what T3 says can be done now", () => {
-    S.agents = [
+    AGENTS.rows = [
       row({ canSignIn: true, instanceId: "a" }),
       row({
         account: "someone@example.test",
@@ -839,7 +840,7 @@ describe("agent accounts", () => {
   });
 
   test("Install when T3 says so; Sign out asks once, in the row; T3's line beside a signed-in account", () => {
-    S.agents = [
+    AGENTS.rows = [
       row({ canInstall: true, instanceId: "a" }),
       row({
         canSignOut: true,
@@ -848,22 +849,22 @@ describe("agent accounts", () => {
         signedIn: true,
       }),
     ];
-    S.agentSigningOut = undefined;
+    AGENTS.signingOut = undefined;
     let page = createStepsUI({ LANGS, S }).agents();
     expect(page).toContain('data-agent-install="a"');
     expect(page).toContain("Update failed");
     expect(page).toContain('data-agent-sign-out="b"');
     expect(page).not.toContain("data-agent-leave");
-    S.agentSigningOut = "b";
+    AGENTS.signingOut = "b";
     page = createStepsUI({ LANGS, S }).agents();
     expect(page).toContain('data-agent-leave="b"');
     expect(page).toContain("data-agent-stay");
-    S.agentSigningOut = undefined;
+    AGENTS.signingOut = undefined;
   });
 
   test("a running sign-in shows T3's code and asks for what he pastes or types back, escaped", () => {
-    S.agents = [row({ canSignIn: true })];
-    S.agentSignIn = {
+    AGENTS.rows = [row({ canSignIn: true })];
+    AGENTS.signIn = {
       instanceId: "alpha",
       step: {
         fields: [{ label: "API key", name: "apiKey", secret: true }],
@@ -879,11 +880,11 @@ describe("agent accounts", () => {
     expect(page).toContain("data-agent-finish");
     expect(page).toContain("&amp;b=&lt;2&gt;");
     expect(page).not.toContain("data-agent-sign-in");
-    S.agentSignIn = {
+    AGENTS.signIn = {
       instanceId: "alpha",
       step: { phase: "waiting", terminal: true },
     };
     expect(createStepsUI({ LANGS, S }).agents()).toContain("data-agent-cancel");
-    S.agentSignIn = undefined;
+    AGENTS.signIn = undefined;
   });
 });

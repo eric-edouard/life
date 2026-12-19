@@ -1,4 +1,5 @@
 import { z } from "zod";
+
 import { log } from "../../../core/log";
 import { errorOf } from "../../../core/log-line";
 
@@ -252,12 +253,14 @@ export function signInStepOf(state: unknown): SignInStep {
     phase: s.phase,
     ...(i?.type === "terminal" ? { terminal: true as const } : {}),
     ...(url !== undefined && WEB.test(url) ? { url } : {}),
-    ...(i?.type === "deviceCode" && i.userCode ? { userCode: i.userCode } : {}),
+    ...(i?.type === "deviceCode" && i.userCode !== undefined
+      ? { userCode: i.userCode }
+      : {}),
   };
 }
 
 /** T3's provider `instanceId`: its driver and its stored entry (the default instance's `{ driver }` when none). */
-async function providerOf(client: ProviderSetupClient, instanceId: string) {
+async function readProvider(client: ProviderSetupClient, instanceId: string) {
   const config = Config.parse(await client.rpc("server.getConfig", {}));
   const p = config.providers.find((each) => each.instanceId === instanceId);
   if (p === undefined) {
@@ -272,20 +275,17 @@ async function providerOf(client: ProviderSetupClient, instanceId: string) {
 }
 
 /** The sign-in now, from T3's `provider.auth.subscribe` (its first value is the current state). */
-async function authStateOf(client: ProviderSetupClient, instanceId: string) {
+async function readAuthState(client: ProviderSetupClient, instanceId: string) {
   return AuthState.parse(
     await client.firstOf("provider.auth.subscribe", { instanceId })
   );
 }
 
-/** How long `sign-in` waits for T3 to have a page or a code to show; the pages' poll (`sign-in-state`) follows on. */
-const START_WAIT = { pauseMs: 500, tries: 20 };
-
 /**
  * The step to show for `state`. His tap on Sign in is his consent to open the page, given as T3's app gives it before
  * opening one; the page to open is the one he consented to.
  */
-async function consentedStepOf(
+async function readConsentedStep(
   client: ProviderSetupClient,
   instanceId: string,
   state: z.infer<typeof AuthState>
@@ -315,15 +315,14 @@ async function consentedStepOf(
 /** Runs `ask` on T3: the rows after a change, or the sign-in's step. */
 export async function runProviderSetup(
   client: ProviderSetupClient,
-  ask: ProviderSetupAsk,
-  pause: (ms: number) => Promise<unknown> = Bun.sleep
+  ask: ProviderSetupAsk
 ): Promise<ProviderRow[] | SignInStep> {
   const rows = async () => {
     const config = await client.rpc("server.getConfig", {});
     // An install's progress is on T3's install stream: read for each instance that could be installed.
     const installs: Record<string, InstallState> = {};
     for (const p of Config.parse(config).providers) {
-      if (p.enabled && p.installed === false && p.setup?.canInstall) {
+      if (p.enabled && p.installed === false && p.setup?.canInstall === true) {
         // A refused read leaves that row without its install's state, never the whole list.
         const state = InstallState.safeParse(
           await client
@@ -344,7 +343,7 @@ export async function runProviderSetup(
       return await rows();
     case "enable":
     case "disable": {
-      const { entry } = await providerOf(client, ask.instanceId);
+      const { entry } = await readProvider(client, ask.instanceId);
       await client.rpc("server.updateSettings", {
         patch: {},
         providerInstanceMutation: {
@@ -362,7 +361,7 @@ export async function runProviderSetup(
       await client.rpc("provider.auth.logout", { instanceId: ask.instanceId });
       return await rows();
     case "update": {
-      const { driver } = await providerOf(client, ask.instanceId);
+      const { driver } = await readProvider(client, ask.instanceId);
       // T3 runs the update to its end, often past a call's wait: the rows' `updateState` follows it, not this call.
       client
         .rpc("server.updateProvider", {
@@ -386,25 +385,25 @@ export async function runProviderSetup(
       });
       return await rows();
     case "sign-in-state":
-      return await consentedStepOf(
+      return await readConsentedStep(
         client,
         ask.instanceId,
-        await authStateOf(client, ask.instanceId)
+        await readAuthState(client, ask.instanceId)
       );
     case "sign-in": {
       // `server`: T3 on loopback catches the provider's callback itself, as T3's app asks of a local server.
-      let state = AuthState.parse(
-        await client.rpc("provider.auth.start", {
-          callbackMode: "server",
-          instanceId: ask.instanceId,
-        })
+      // T3 answers `starting`; the page or code comes on its auth stream, which the pages read every 3 s
+      // (`sign-in-state`), never starting again.
+      return await readConsentedStep(
+        client,
+        ask.instanceId,
+        AuthState.parse(
+          await client.rpc("provider.auth.start", {
+            callbackMode: "server",
+            instanceId: ask.instanceId,
+          })
+        )
       );
-      // T3 answers `starting` at once; the page or code comes on its auth stream (never start again to poll).
-      for (let n = 0; state.phase === "starting" && n < START_WAIT.tries; n++) {
-        await pause(START_WAIT.pauseMs);
-        state = await authStateOf(client, ask.instanceId);
-      }
-      return await consentedStepOf(client, ask.instanceId, state);
     }
     case "finish-sign-in":
       if (ask.values !== undefined) {

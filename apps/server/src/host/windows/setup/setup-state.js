@@ -18,10 +18,6 @@ export const OPENROUTER_CREDITS = "https://openrouter.ai/settings/credits";
 /** The page's state: what the steps draw and what the answers wrote. A page's own data, so no shape is declared.
  * @type {any} */
 export const S = {
-  // The agents page also keeps, once known: `agents` (his agent accounts as T3 lists them, `agent-service providers`),
-  // `agentSignIn` (a sign-in he started: its account and T3's step) and `agentSigningOut` (the account whose Sign out
-  // he tapped, asking once before it signs out across this PC).
-  agentsWhy: "",
   ai: null,
   app: null,
   backupKey: null,
@@ -124,7 +120,7 @@ export function isKnown(id) {
     case "you":
       return started();
     case "agents":
-      // Only ever opened from outside (a Mac step, the tray): never a step of the first setup.
+      // Only ever opened from outside (its setup step, once agents are on): never a step of the first setup.
       return true;
     default:
       return false;

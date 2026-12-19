@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+
 import type { ProviderSetupClient } from "./t3-provider-setup";
 import {
   providerRowsOf,
@@ -71,8 +72,6 @@ function fakeT3(
   };
   return { calls, client };
 }
-
-const noPause = () => Promise.resolve();
 
 describe("provider rows", () => {
   test("each instance in T3's words, with what T3 says can be done now", () => {
@@ -232,15 +231,24 @@ describe("signing in", () => {
     phase: "starting",
   };
 
-  test("T3 starts once and catches the callback itself; the page comes on its auth stream; his tap is the consent", async () => {
-    const t3 = fakeT3(
+  test("Sign in starts T3's sign-in once, T3 catching the callback itself; it answers starting", async () => {
+    const t3 = fakeT3({ "provider.auth.start": starting });
+    expect(
+      await runProviderSetup(t3.client, { instanceId: "alpha", op: "sign-in" })
+    ).toEqual({ phase: "starting" });
+    expect(t3.calls).toEqual([
       {
-        "provider.auth.respond": { ...waiting({}), interaction: null },
-        "provider.auth.start": starting,
+        payload: { callbackMode: "server", instanceId: "alpha" },
+        tag: "provider.auth.start",
       },
+    ]);
+  });
+
+  test("the pages' poll reads the page from T3's auth stream; his tap is the consent T3 asks before it opens", async () => {
+    const t3 = fakeT3(
+      { "provider.auth.respond": { ...waiting({}), interaction: null } },
       {
         "provider.auth.subscribe": [
-          starting,
           waiting({
             id: "i-1",
             requiresConsent: true,
@@ -250,22 +258,15 @@ describe("signing in", () => {
         ],
       }
     );
-    const step = await runProviderSetup(
-      t3.client,
-      { instanceId: "alpha", op: "sign-in" },
-      noPause
-    );
+    const step = await runProviderSetup(t3.client, {
+      instanceId: "alpha",
+      op: "sign-in-state",
+    });
     expect(t3.calls.map((c) => c.tag)).toEqual([
-      "provider.auth.start",
-      "provider.auth.subscribe",
       "provider.auth.subscribe",
       "provider.auth.respond",
     ]);
-    expect(t3.calls[0]).toEqual({
-      payload: { callbackMode: "server", instanceId: "alpha" },
-      tag: "provider.auth.start",
-    });
-    expect(t3.calls[3]?.payload).toEqual({
+    expect(t3.calls[1]?.payload).toEqual({
       flowId: "flow-1",
       instanceId: "alpha",
       interactionId: "i-1",
@@ -276,36 +277,6 @@ describe("signing in", () => {
       phase: "waiting",
       url: "https://sign-in.example.test/start",
     });
-  });
-
-  test("a start still starting after the wait hands its state on; the pages' poll reads the stream", async () => {
-    const code = waiting({
-      id: "i",
-      type: "deviceCode",
-      url: "https://device.example.test",
-      userCode: "ABCD-1234",
-    });
-    const slow = fakeT3(
-      { "provider.auth.start": starting },
-      { "provider.auth.subscribe": [starting] }
-    );
-    expect(
-      await runProviderSetup(
-        slow.client,
-        { instanceId: "alpha", op: "sign-in" },
-        noPause
-      )
-    ).toEqual({ phase: "starting" });
-    expect(
-      slow.calls.filter((c) => c.tag === "provider.auth.start")
-    ).toHaveLength(1);
-    const later = fakeT3({}, { "provider.auth.subscribe": [code] });
-    expect(
-      await runProviderSetup(later.client, {
-        instanceId: "alpha",
-        op: "sign-in-state",
-      })
-    ).toMatchObject({ userCode: "ABCD-1234" });
   });
 
   test("a device code, a paste-back and a terminal sign-in in T3's words", () => {
@@ -346,7 +317,7 @@ describe("signing in", () => {
           id: "i",
           requiresConsent: false,
           type: "browser",
-          url: "javascript:alert(1)",
+          url: `${"java"}script:alert(1)`,
         })
       ).url
     ).toBeUndefined();

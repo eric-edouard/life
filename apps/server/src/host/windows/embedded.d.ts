@@ -54,6 +54,12 @@ declare module "*/setup-state.js" {
 
 declare module "*/setup-steps.js" {
   const path: string;
+  export const AGENTS: {
+    rows?: Record<string, unknown>[];
+    signIn?: { instanceId: string; step: Record<string, unknown> };
+    signingOut?: string;
+    why: string;
+  };
   export function createClaudeLines(ctx: {
     command: (
       args: string[],

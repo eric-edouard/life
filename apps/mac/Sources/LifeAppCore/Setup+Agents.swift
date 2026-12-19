@@ -69,8 +69,8 @@ extension Setup {
             ask["callback"] = pasted.trimmed
         }
         await asking {
-            let step: AgentSignIn? = await providersAsk(ask)
-            show(step, for: flow.instanceId)
+            // A refused answer (a wrong paste) ends nothing: T3's sign-in still waits for the right one.
+            if let step: AgentSignIn = await providersAsk(ask) { show(step, for: flow.instanceId) }
         }
     }
 
