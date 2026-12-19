@@ -388,10 +388,9 @@ export interface QuitSteps {
 }
 
 /**
- * Quit, once however often asked: the tray goes at once, then the children stop, and only once none runs is the page
- * released: a start while a nightly ends finds this supervisor still running and only opens its page, never a second
- * supervisor beside the nightly. An update's `handoff` runs last, before the exit: `Update.exe` starts with nothing of
- * Life running but the supervisor it waits on.
+ * Quit, once however often asked: the tray goes at once, then the children stop. An update's `handoff` runs only when
+ * stopping the children succeeded, while the page still holds the single-instance guard; only immediately before exit
+ * is the page released, so no second supervisor starts beside a running nightly or a pending update hand-off.
  */
 export function quitOf(steps: QuitSteps) {
   let isQuitting = false;
@@ -401,12 +400,17 @@ export function quitOf(steps: QuitSteps) {
     }
     isQuitting = true;
     steps.hideTray();
+    let stopped = false;
     steps
       .stopChildren()
-      .catch(failedAt("quit"))
+      .then(() => {
+        stopped = true;
+      }, failedAt("quit"))
       .then(async () => {
+        if (stopped) {
+          await handoff?.().catch(failedAt("quit"));
+        }
         steps.release();
-        await handoff?.().catch(failedAt("quit"));
         steps.exit();
       });
   };

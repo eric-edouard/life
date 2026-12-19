@@ -191,13 +191,25 @@ export function startChild(name: string, args: string[]): Child {
   return { exited: child.exited, pid: child.pid };
 }
 
-/** Ends a child and everything it started, in one go. */
+/** Ends a child and everything it started, in one go. Throws when termination is not confirmed. */
 export function stopChild(child: Pick<Child, "pid">) {
   // Bounded: this runs on the supervisor's one loop, and a taskkill that never returns would freeze setup's page and the tray.
-  Bun.spawnSync(["taskkill", "/PID", String(child.pid), "/T", "/F"], {
-    timeout: 10_000,
-    windowsHide: true,
-  });
+  const result = Bun.spawnSync(
+    ["taskkill", "/PID", String(child.pid), "/T", "/F"],
+    {
+      stderr: "pipe",
+      stdout: "ignore",
+      timeout: 10_000,
+      windowsHide: true,
+    }
+  );
+  // 0 = terminated, 128 = already gone. Anything else (including timeout -> null) leaves the child unconfirmed.
+  if (result.exitCode !== 0 && result.exitCode !== 128) {
+    const detail = result.stderr.toString("utf8").trim();
+    throw new Error(
+      `taskkill pid ${child.pid} failed (code ${result.exitCode ?? "timeout"})${detail ? `: ${detail}` : ""}`
+    );
+  }
 }
 
 /** Setup's address, optionally targeting one page; the local key stays in its fragment. */
