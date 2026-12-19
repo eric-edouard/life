@@ -35,14 +35,7 @@ import {
   saveSpokenAndForwardedOwnerAsksCursor,
 } from "../store/agent-service-writes";
 import { moveHandedWork } from "../store/handed-results";
-import {
-  readUnsentThreadPushes,
-  replaceUnsentThreadPush,
-} from "../store/thread-push-queue";
-import {
-  recordThreadEntryProgress,
-  reopenRefusedWake,
-} from "../store/thread-writes";
+import { recordThreadEntryProgress } from "../store/thread-writes";
 import { askLife, isAsking } from "./main-session";
 import {
   answerEntry,
@@ -135,7 +128,7 @@ function isSettled(db: AgentService["db"], a: LedgerEntry) {
     return isSuperseded(db, to, a) || Boolean(receiptOf(db, a.id));
   }
   const e = askEntryOf(db, a.id);
-  return Boolean(e && (e.deleted_at || (e.answered_at && !canConfirm(a, e))));
+  return Boolean(e && (e.deleted_at || e.answered_at));
 }
 
 /** When and where spoken ask `a` was said, when the hearing recorded it: its local time, conversation, turn and trigger. */
@@ -152,7 +145,7 @@ const spokenOf = (a: LedgerEntry) => {
 /** What he sees on a spoken ask said before his requests-only boundary (`ownerWorkSince`). */
 const TOO_OLD = "This was from earlier: say it again if you still want it.";
 
-/** What he sees on words heard with low confidence (a misheard wake, or another voice): no turn runs on them. */
+/** What he sees on words heard with low confidence (his misheard wake): no turn runs on them. */
 export const NOT_SURE =
   "Life wasn't sure you were talking to it: say it again.";
 
@@ -189,22 +182,6 @@ const spokenRejectionOf = (a: LedgerEntry): string | undefined => {
   }
   return a.after.confidence === "low" ? NOT_SURE : undefined;
 };
-
-function canConfirm(
-  a: LedgerEntry,
-  e: NonNullable<ReturnType<typeof askEntryOf>>
-) {
-  return (
-    e.error === NOT_SURE &&
-    e.turn_id === null &&
-    e.answer === null &&
-    a.via === "watch" &&
-    a.after.trigger === undefined &&
-    a.after.confidence === "high" &&
-    a.instruction !== undefined &&
-    spokenRejectionOf(a) === undefined
-  );
-}
 
 /** Records grounded tool step progress on the spoken ask's thread entry while the turn runs. */
 const recordSpokenStepProgress = (
@@ -261,21 +238,6 @@ function askSpoken(agentService: AgentService, a: LedgerEntry) {
     return;
   }
   const before = askEntryOf(db, a.id);
-  const confirmed = before && canConfirm(a, before);
-  if (
-    confirmed &&
-    !reopenRefusedWake(db, before.id, NOT_SURE, a.instruction?.quote ?? "")
-  ) {
-    return;
-  }
-  if (confirmed) {
-    // The old refusal must not replace the new receipt while the confirmed turn runs.
-    for (const item of readUnsentThreadPushes(db)) {
-      if (item.entryId === before.id && item.kind === "thread.failed") {
-        replaceUnsentThreadPush(db, item);
-      }
-    }
-  }
   const isEmptyPress =
     a.after.noFreshSpeech === true &&
     a.after.ambiguousTiming !== true &&
@@ -319,7 +281,7 @@ function askSpoken(agentService: AgentService, a: LedgerEntry) {
   // Receipt push fires only once the thread entry is durably registered.
   const registeredId = askEntryOf(db, a.id)?.id;
   const heard =
-    (before && !confirmed) || registeredId === undefined
+    before || registeredId === undefined
       ? Promise.resolve()
       : sendThreadPush(db, "thread.heard", registeredId);
   // The outcome push reuses the same pushId/collapse-id after the receipt finishes so it replaces "Heard".

@@ -89,18 +89,7 @@ export function ask(
     why,
   } satisfies LedgerEntry;
   const old = readLedgerAskById(line.id);
-  // Only a newly confirmed wake can supersede an unattributed wake, under the same turn id.
-  // Never promote a bounded press or substitute another speaker's earlier words.
-  const confirmed =
-    old?.via === "watch" &&
-    via === "watch" &&
-    old.after.trigger === undefined &&
-    after.trigger === undefined &&
-    old.after.confidence === "low" &&
-    after.confidence === "high" &&
-    old.after.agent === after.agent &&
-    old.instruction?.ref === instruction.ref;
-  if (!old || confirmed) {
+  if (!old) {
     appendJsonl(LEDGER, LedgerEntry, [line]);
     if (via === "watch" && isSpokenOrForwardedOwnerAsk(line)) {
       log("spoken.wake", { askId: line.id });

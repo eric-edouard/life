@@ -73,7 +73,8 @@ test("a turn is his, someone else's when lifelog named anyone (by id or name), e
   );
 });
 
-test("his wake is high confidence, an unattributed one low, someone else's is no ask", (): void => {
+// The owner's ruling of 19 Dec 2026: an unattributed "hey Life" runs at once (live audit, entry_a323c8246c25).
+test("his wake and an unattributed one are high confidence, someone else's is no ask", (): void => {
   const asks = spansIn(
     [
       turn(0, "me", "hey Life, call the bank"),
@@ -84,7 +85,7 @@ test("his wake is high confidence, an unattributed one low, someone else's is no
   );
   expect(asks.map((a) => [a.quote, a.confidence])).toStrictEqual([
     ["hey Life, call the bank", "high"],
-    ["hey Life, water the plant", "low"],
+    ["hey Life, water the plant", "high"],
   ]);
   expect(asks[0]).toMatchObject({
     at: new Date(AT).toISOString(),
@@ -94,7 +95,7 @@ test("his wake is high confidence, an unattributed one low, someone else's is no
 });
 
 // audit-4-hej-agent: the voice server wrote his "hey Life" as "Hej Life" (no speaker) and "Hey, live": no ask was made.
-test("“Hej Life” from an unattributed voice is a low ask, from a named other none; “hey, live” is his low ask only", (): void => {
+test("“Hej Life” from an unattributed voice is a high ask, from a named other none; “hey, live” is his low ask only", (): void => {
   const asks = spansIn(
     [
       turn(0, "unknown", "Hej Life test."),
@@ -106,13 +107,13 @@ test("“Hej Life” from an unattributed voice is a low ask, from a named other
     ""
   );
   expect(asks.map((a) => [a.quote, a.confidence])).toStrictEqual([
-    ["Hej Life test.", "low"],
+    ["Hej Life test.", "high"],
     ["Hé Life, rappelle-moi", "high"],
     ["Hey, live remind me to call", "low"],
   ]);
 });
 
-test("his own “hey Live” is lifelog mishearing “hey Life”: a low ask, never someone else's, an unattributed one or a plain Live", (): void => {
+test("his own “hey Live” is lifelog mishearing “hey Life”: a low ask, never someone else's, an unattributed one or a plain Live; an unattributed “hey Life” beside it is high", (): void => {
   const asks = spansIn(
     [
       turn(0, "me", "Hey Live, add milk to the list"),
@@ -132,7 +133,7 @@ test("his own “hey Live” is lifelog mishearing “hey Life”: a low ask, ne
     [[5], "high"],
     [[6], "low"],
     [[7], "high"],
-    [[8], "low"],
+    [[8], "high"],
   ]);
 });
 
@@ -209,7 +210,7 @@ test("speech is complete once its last turn is someone else's, ends a recording 
   expect(state(true, [his, nobody])).toBe("complete");
 });
 
-test("a wake with no speaker waits up to 40 s for lifelog to name him, and holds back only itself (his misheard one waits for nothing)", async (): Promise<void> => {
+test("a wake with no speaker is asked at once, high (his ruling of 19 Dec 2026), and his misheard one waits for nothing", async (): Promise<void> => {
   const server = voiceServer({
     "/transcription-jobs/job-1/transcript": () => ({
       turns: [
@@ -229,19 +230,15 @@ test("a wake with no speaker waits up to 40 s for lifelog to name him, and holds
     }),
     "2026-10-19T10:00:30.000Z"
   );
-  const quotes = (): string[] =>
-    readTasks().map((t) => t.ask.instruction.quote);
   try {
     expect(
-      (await hear(store, "c1", "", Date.parse("2026-10-19T10:01:09Z"))).heard
-    ).toBe(false);
-    expect(quotes()).toStrictEqual(["hey Live, call the bank"]);
-    expect(
-      (await hear(store, "c1", "", Date.parse("2026-10-19T10:01:11Z"))).heard
+      (await hear(store, "c1", "", Date.parse("2026-10-19T10:00:31Z"))).heard
     ).toBe(true);
-    expect(quotes()).toStrictEqual([
-      "hey Live, call the bank",
-      "hey Life, water the plant",
+    expect(
+      readTasks().map((t) => [t.ask.instruction.quote, t.ask.after.confidence])
+    ).toStrictEqual([
+      ["hey Life, water the plant", "high"],
+      ["hey Live, call the bank", "low"],
     ]);
   } finally {
     server.close();
@@ -627,7 +624,7 @@ describe("press attribution while the speaker is unknown", (): void => {
     ["2026-10-19T10:00:22.600Z", false, false],
     ["2026-10-19T10:00:22.600Z", false, true],
   ] as const) {
-    test(`one low confidence split wake at ${pressedAt}, wake first ${wakeFirst}, named later ${named}, mixed ${mixed}`, async (): Promise<void> => {
+    test(`one split wake at ${pressedAt}, wake first ${wakeFirst}, named later ${named}, mixed ${mixed}: his misheard one low, an unnamed one high at once`, async (): Promise<void> => {
       const question = mixed
         ? "Hey Live. What time is it?"
         : "What time is it?";
@@ -653,9 +650,11 @@ describe("press attribution while the speaker is unknown", (): void => {
       const now = Date.parse("2026-10-19T10:00:25Z");
       const pending = new Map([["c1", { at: now, from: iso(0), tries: 0 }]]);
       try {
-        expect((await hearPress(store, press, now, pending)).heard).toBe(false);
-        expect(readTasks()).toHaveLength(0);
+        // An unnamed "hey Life" is asked at once (his ruling of 19 Dec 2026); his misheard one waits to be named.
+        const first = await hearPress(store, press, now, pending);
         if (named) {
+          expect(first.heard).toBe(false);
+          expect(readTasks()).toHaveLength(0);
           for (const t of turns) {
             t.speaker.isOwner = true;
           }
@@ -669,7 +668,7 @@ describe("press attribution while the speaker is unknown", (): void => {
         await hear(store, "c1", "", settled);
         expect((await hearPress(store, press, settled)).heard).toBe(true);
         expect(readTasks().map((t) => t.ask.after.confidence)).toStrictEqual([
-          "low",
+          named ? "low" : "high",
         ]);
         expect(readTasks()[0]?.ask.instruction.quote).toBe(
           `${greeting} ${question}`
@@ -750,8 +749,8 @@ const seedTruthfulPressFixture = () => {
   return { server, store };
 };
 
-describe("hearPress: silence, bystander, and unattributed wait", (): void => {
-  test("hearPress handles no fresh speech, bystander speech, and unattributed voice naming wait truthfully", async (): Promise<void> => {
+describe("hearPress: silence, bystander, and an unnamed voice", (): void => {
+  test("hearPress handles no fresh speech and bystander speech truthfully, and asks his press over an unnamed voice at once, high", async (): Promise<void> => {
     const { server, store } = seedTruthfulPressFixture();
     const tNow = Date.parse("2026-10-19T10:02:10.000Z");
     try {
@@ -765,22 +764,16 @@ describe("hearPress: silence, bystander, and unattributed wait", (): void => {
         pressAt("p-other", "2026-10-19T10:01:04.000Z"),
         tNow
       );
-      const waitUnk = await hearPress(
+      const unk = await hearPress(
         store,
         pressAt("p-unk", "2026-10-19T10:02:04.000Z"),
         Date.parse("2026-10-19T10:02:15.000Z")
       );
-      const settledUnk = await hearPress(
-        store,
-        pressAt("p-unk", "2026-10-19T10:02:04.000Z"),
-        Date.parse("2026-10-19T10:02:55.000Z")
-      );
-      expect([
-        gap.heard,
-        other.heard,
-        waitUnk.heard,
-        settledUnk.heard,
-      ]).toStrictEqual([true, true, false, true]);
+      expect([gap.heard, other.heard, unk.heard]).toStrictEqual([
+        true,
+        true,
+        true,
+      ]);
       const tasks = readTasks();
       expect(tasks).toHaveLength(THREE_TASKS);
       expect(tasks[0]?.ask.after.noFreshSpeech).toBe(true);
@@ -788,7 +781,7 @@ describe("hearPress: silence, bystander, and unattributed wait", (): void => {
       expect(tasks[1]?.ask.after.bystanderSpeech).toBe(true);
       expect(tasks[1]?.ask.after.confidence).toBe("low");
       expect(tasks[1]?.ask.instruction.quote).toBe("");
-      expect(tasks[2]?.ask.after.confidence).toBe("low");
+      expect(tasks[2]?.ask.after.confidence).toBe("high");
       expect(tasks[2]?.ask.instruction.quote).toBe("Remind me about the call");
     } finally {
       server.close();

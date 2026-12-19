@@ -3,7 +3,6 @@ import { readJson, writeJson } from "../../core/files";
 import { log } from "../../core/log";
 import { lastSeen } from "../../sources/voice-server/voice-server-feed";
 import type { Store } from "../../sources/voice-server/voice-store";
-import { readAskForRef } from "../owner-requests/asks";
 
 export const WAIT_S = 60;
 
@@ -25,15 +24,11 @@ export const TRIES = 5;
 
 export const fold = (
   pending: Pending,
-  turns: { at: string; conversation: string; ref?: string }[],
+  turns: { at: string; conversation: string }[],
   now: number
 ) => {
-  // Do not replay old imports. A known wake awaiting a speaker is already a request.
-  const recent = turns.filter(
-    (t) =>
-      now - Date.parse(t.at) < RECENT_MS ||
-      (t.ref && readAskForRef(t.ref)?.after.confidence === "low")
-  );
+  // Do not replay old imports.
+  const recent = turns.filter((t) => now - Date.parse(t.at) < RECENT_MS);
   if (recent.length < turns.length) {
     log("run.end", {
       ignored: turns.length - recent.length,

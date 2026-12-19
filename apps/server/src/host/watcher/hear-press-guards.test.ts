@@ -553,7 +553,7 @@ describe("hearPress after a registered wake", (): void => {
               ...(correction ? [edit] : []),
             ].join(" "),
           ]);
-          expect(asks[1]?.after.confidence).toBe(owner ? "high" : "low");
+          expect(asks[1]?.after.confidence).toBe("high");
         } finally {
           server.close();
           await rm(LEDGER, { force: true });
@@ -669,7 +669,7 @@ describe("press without a wake", (): void => {
         const asks = readTasks();
         expect(asks).toHaveLength(1);
         expect(asks[0]?.ask.instruction.quote).toBe(`${request} ${edit}`);
-        expect(asks[0]?.ask.after.confidence).toBe(isOwner ? "high" : "low");
+        expect(asks[0]?.ask.after.confidence).toBe("high");
       } finally {
         server.close();
         await rm(LEDGER, { force: true });

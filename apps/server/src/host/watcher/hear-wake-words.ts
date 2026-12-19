@@ -65,16 +65,19 @@ export const wakes = () => ({
 });
 /** A pause longer than this between two of his turns (one's end to the next's start) closes the ask. */
 const GAP_MS = 15_000;
-/** How long a wake with no speaker waits for the voice server to name him (70% of recordings within 10 s, 5% more by 40 s). */
+/** How long a misheard wake with no speaker waits for the voice server to name him (70% of recordings within 10 s, 5% more by 40 s). */
 const NAMING_MS = 40_000;
 
 type Confidence = "high" | "low";
 
-/** How sure a turn's wake is: his "hey Life" high, an unattributed one or his misheard one low; else none. */
+/**
+ * How sure a turn's wake is: "hey Life" high, his or unattributed (the owner's ruling of 19 Dec 2026: an unsure voice
+ * runs at once, nobody else says "hey Life"); his misheard one low; someone else's none.
+ */
 const wakeOf = (t: Turn): Confidence | undefined => {
   const words = wakeWords(t);
   if (words.some((w) => wakes().isName(w)) && t.who !== "other") {
-    return t.who === "me" ? "high" : "low";
+    return "high";
   }
   return words.length > 0 && t.who === "me" ? "low" : undefined;
 };
@@ -146,9 +149,8 @@ export const speechIn = (store: Store, conversation: string, from: string) => {
 };
 
 /**
- * Hears one conversation from `from` on and records its marks and asks, except an ask whose wake has no speaker and is
- * younger than NAMING_MS (the voice server may still name him: later owner attribution can confirm a wake): `heard` false while one is held; `marked`
- * when its marks (its spans) changed. The words are fetched from the voice server; a
+ * Hears one conversation from `from` on and records its marks and asks at once, whoever is named yet: `heard` false
+ * only while a misheard wake with no speaker waits for the voice server to name him; `marked` when its marks (its spans) changed. The words are fetched from the voice server; a
  * failed fetch throws (the watcher hears the conversation again), never reads as silence.
  */
 export const hear = async (
@@ -173,12 +175,8 @@ export const hear = async (
       who: whose(t),
     })
   );
-  // A wake with no speaker, younger than NAMING_MS: held, so the voice server can still name him.
-  const held = (a: { timing: { arrived: string }; turns: number[] }) =>
-    turns[a.turns[0] ?? -1]?.who === "unknown" &&
-    now - Date.parse(a.timing.arrived) < NAMING_MS;
   const spans = spansIn(turns, from);
-  for (const a of spans.filter((x) => !held(x))) {
+  for (const a of spans) {
     ask(
       { at: a.at, quote: a.quote, ref: a.ref },
       {
@@ -193,7 +191,7 @@ export const hear = async (
       a.timing
     );
   }
-  // Each span, held ones too, is a mark: its unit carries it and is always read (units.ts, episodes.ts).
+  // Each span is a mark: its unit carries it and is always read (units.ts, episodes.ts).
   const marked = writeMarks(
     store,
     conversation,
@@ -211,7 +209,7 @@ export const hear = async (
       wakeWords(t).some((w) => !wakes().isName(w)) &&
       now - Date.parse(t.seen) < NAMING_MS
   );
-  return { heard: !(spans.some(held) || isMisheard), marked };
+  return { heard: !isMisheard, marked };
 };
 
 /** Small grace past `pressedAt` only for the tail/end of a word that started at or before `pressedAt`. */
@@ -561,43 +559,13 @@ const latestSeenOf = (
   return latest;
 };
 
-const submitNonOwnerPress = (
+/** His press right after someone else's speech: refused, nothing of theirs is asked. */
+const submitBystanderPress = (
   store: Store,
   press: PressEvent,
   conversation: string,
-  span: readonly BoundedTurn[],
-  tail: BoundedTurn,
   now: number
 ): { heard: boolean; marked: boolean } => {
-  if (tail.who === "unknown") {
-    if (now - Date.parse(tail.seen) < NAMING_MS) {
-      return { heard: false, marked: false };
-    }
-    const first = span[0] ?? tail;
-    ask(
-      {
-        at: first.at,
-        quote: span.map((t) => t.text).join(" "),
-        ref: first.trimmedStart ? `press:${press.id}` : first.ref,
-      },
-      {
-        agent: AGENT_SERVICE_ID,
-        confidence: "low",
-        conversation,
-        trigger: "press",
-        turns: span.map((t) => t.index),
-      },
-      "watch",
-      "pendant press with unattributed speaker",
-      now,
-      {
-        arrived: latestSeenOf(span, first.seen),
-        ended: new Date(tail.boundedEndMs).toISOString(),
-      }
-    );
-    markPressHandled(store, press.id, new Date(now).toISOString(), press);
-    return { heard: true, marked: false };
-  }
   ask(
     { at: press.pressedAt, quote: "", ref: `press:${press.id}` },
     {
@@ -787,7 +755,8 @@ export const hearPress = async (
     conversation,
     pressSpanOf(bounded, endIdx, prevPressMs)
   );
-  return tail.who === "me"
+  // His press over a voice not named yet is his (the owner's ruling of 19 Dec 2026); only someone else's speech is refused.
+  return tail.who !== "other"
     ? submitOwnerPress(store, press, conversation, span, tail, now)
-    : submitNonOwnerPress(store, press, conversation, span, tail, now);
+    : submitBystanderPress(store, press, conversation, now);
 };

@@ -86,19 +86,6 @@ export const unlinkThreadEntryTurn = (db: Database, entryId: number) =>
     [entryId]
   );
 
-/** A refusal before dispatch can become a confirmed ask. Never reopen an executed or deleted turn. */
-export const reopenRefusedWake = (
-  db: Database,
-  id: number,
-  refusal: string,
-  words: string
-) =>
-  runWrite(
-    db,
-    "update thread_entry set words = ?, error = null, answered_at = null where id = ? and error = ? and answer is null and turn_id is null and deleted_at is null",
-    [words, id, refusal]
-  ).changes === 1;
-
 /** Writes an answer or error outcome onto non-deleted `thread_entry` `entryId` and clears any live progress. */
 export function recordThreadEntryOutcome(
   db: Database,
