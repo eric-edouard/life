@@ -133,3 +133,5 @@ foreach ($name in $settingsBefore.PSObject.Properties.Name) {
 if (!(Test-Path (Join-Path $life 'data/truth/people.yaml'))) { throw 'The data is gone' }
 Write-Host 'The paired app, the settings and the data survived the update from N to N+1'
 Stop-Life
+# taskkill leaves its own exit code behind for a process already gone: the checks above decide.
+exit 0
