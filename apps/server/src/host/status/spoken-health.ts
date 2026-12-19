@@ -76,9 +76,10 @@ export function spokenProblemsOf(
 
 export function spokenHealthCards(events: LogEvent[], now: number): Card[] {
   const outage = readHearingOutage(storeFiles());
+  const withoutStore = spokenProblemsOf(events, now, () => null, outage);
   const read = readAgentServiceStore(
     (db) => spokenProblemsOf(events, now, (id) => askTimingOf(db, id), outage),
-    null
+    withoutStore
   );
   // Agents off is deliberate. The Agents card reports an unreadable store.
   const issues =
