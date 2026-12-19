@@ -6,16 +6,20 @@ import {
   lastTurns,
   runSelectionOf,
 } from "../../agent-service-reads/agent-service-read";
+import { DAY, HOUR } from "../../core/clock";
 import * as logs from "../../core/log";
 import { setSettings, settings } from "../../core/settings";
 import { ASK_TOLD } from "../../events/events";
 import * as matterScope from "../../memory/matters/matter-scope";
 import { appendMatterEvent } from "../../memory/matters/matter-writer";
+import { recordDelivered } from "../../memory/owner-requests/owner-request-delivery";
+import { agentQuestionsNow } from "../../memory/owner-requests/submitted-requests";
 import { register } from "../assignments/assignment-writes";
 import { sessionAgentFor } from "../assignments/session-agent";
 import { forwardOwnerAskToAgent } from "../main-session/main-session-handed-work";
 import { openEntry } from "../main-session/thread-entries";
 import { startOnHisWords } from "../moves/agent-changes";
+import { submitAgentRequest } from "../owner-requests/owner-request-asks";
 import {
   queue,
   recordHandedWork,
@@ -331,7 +335,35 @@ test("lost-result-after-refusal: his ask handed to work its scope now refuses ge
     new Date().toISOString(),
     "ask-made-up-1",
   ]);
+  // A card of the worker's still held for a better moment: no answer could reach it once its assignment closes.
+  const row = assignmentOf(db, assignment);
+  if (!row) {
+    throw new Error("Test: no assignment");
+  }
+  const { id: card } = await submitAgentRequest(agentService, row, {
+    ask: "Restock now?",
+    context: "Made-up card.",
+    deadline: new Date(Date.now() + 2 * DAY).toISOString(),
+    onSilence: "wait",
+    options: [
+      { id: "yes", label: "Yes" },
+      { id: "wait", label: "Wait" },
+    ],
+    question: "Restock now?",
+    recommended: "yes",
+    title: "Made-up ask",
+  });
+  recordDelivered(card, {
+    readings: { importance: 2 },
+    rules: ["bad moment"],
+    until: new Date(Date.now() + HOUR).toISOString(),
+    verdict: "hold",
+  });
+  expect(agentQuestionsNow().find((d) => d.id === card)?.state).toBe("held");
   expect(await turn()).toMatchObject({ kind: "settled" });
+  expect(agentQuestionsNow().find((d) => d.id === card)?.state).toBe(
+    "withdrawn"
+  );
   expect(assignmentOf(db, assignment)?.closed_at).toBeTruthy();
   expect(
     db

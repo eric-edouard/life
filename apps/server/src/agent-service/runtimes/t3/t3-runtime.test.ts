@@ -444,6 +444,40 @@ test("a thread the turn delegated claims its own key of the turn through T3's li
   ).toBeUndefined();
 });
 
+// Regression case: scoped-child-outlives-stop (#3826). T3 stops a turn's tasks after its Stop returns and only logs a
+// failed one, so a child may outlive the turn: its scope's recipients stay held, so the child's delegations stay refused.
+test("scoped-child-outlives-stop: a scoped turn's recipients outlive it, an unscoped turn's are forgotten, and an unrecorded limit starts no turn", async () => {
+  const f = fakeT3();
+  const held: [string, unknown][] = [];
+  let isWritten: boolean | undefined;
+  f.deps.holdRecipients = (threadId, recipients) => {
+    held.push([threadId, recipients]);
+    return isWritten;
+  };
+  const rt = t3RuntimeOf(f.deps);
+  const scoped = await rt.talk(
+    agent({ recipients: ["codex"] }),
+    null,
+    "go",
+    () => undefined
+  );
+  f.run("id_1", "id_2", "completed");
+  await scoped.ended;
+  const unscoped = await rt.talk(agent(), null, "go", () => undefined);
+  f.run("id_3", "id_4", "completed");
+  await unscoped.ended;
+  await Bun.sleep(1);
+  expect(held).toEqual([
+    ["id_1", ["codex"]],
+    ["id_3", null],
+    ["id_3", undefined],
+  ]);
+  isWritten = false;
+  await expect(
+    rt.talk(agent(), null, "go", () => undefined)
+  ).rejects.toBeInstanceOf(PrePromptCancelled);
+});
+
 test("a turn whose task still runs at its run's end waits for the result; his Stop ends it at once and stops the task", async () => {
   const f = fakeT3();
   const rt = t3RuntimeOf(f.deps);
