@@ -62,6 +62,7 @@ check runs on the clip before Life acts. An unsure voice is refused (his ruling 
 - [x] Interim decision · I02. Measurement only. Before activation, set the bar from I01's counts, with the owner. Missed wakes fall back to today's slow path, so
   recall decides how often it is instant. False candidates decide the cost and whether I07 is possible at all.
   Below the bar, try the next candidate in the research table or stop.
+  I01 and I02 applied to the dropped detector: rerun both, with the same rules, for the trained model.
 - [ ] Shadow on the phone · I03. Waits for the trained model. The detector runs on live pages and only logs: candidates, CPU per page, memory,
   thermal state, recording gaps. No ask, no notification. One week, Low Power Mode included.
 - [ ] Gate two · I04. Go on only with no iOS kill, no recording gap and no battery change beyond noise against the
