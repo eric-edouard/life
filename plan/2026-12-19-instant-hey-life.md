@@ -62,7 +62,8 @@ check runs on the clip before Life acts. An unsure voice is refused (his ruling 
 - [x] Interim decision · I02. Measurement only. Before activation, set the bar from I01's counts, with the owner. Missed wakes fall back to today's slow path, so
   recall decides how often it is instant. False candidates decide the cost and whether I07 is possible at all.
   Below the bar, try the next candidate in the research table or stop.
-- [ ] Shadow on the phone · I03. Held for a smaller runtime (memory check below). The detector runs on live pages and only logs: candidates, CPU per page, memory,
+  I01 and I02 applied to the dropped detector: rerun both, with the same rules, for the trained model.
+- [ ] Shadow on the phone · I03. Waits for the trained model. The detector runs on live pages and only logs: candidates, CPU per page, memory,
   thermal state, recording gaps. No ask, no notification. One week, Low Power Mode included.
 - [ ] Gate two · I04. Go on only with no iOS kill, no recording gap and no battery change beyond noise against the
   week before.
@@ -86,90 +87,29 @@ check runs on the clip before Life acts. An unsure voice is refused (his ruling 
 
 ## I01 offline replay, 19 Dec 2026
 
-**28 of 47 exact-name greetings detected, 19 missed.** Both misheard variants were missed.
-That is 28 of 49 occurrences in 47 matching turns across 45 recordings (1.39 h). One additional
-candidate in these recordings had no matching transcript wake. These are transcript matches across
-all speakers. They cannot establish who spoke, intent or how often a real request would be lost.
-
-**2 unmatched candidates in 6.02 h, or 0.33 per prepared audio hour.** This separate random
-sample of 385 recordings contained no transcript wakes. Count unmatched detections as potential
-false uploads. The transcript can miss speech too. Two events give a rough estimate only.
-Total coverage was 7.41 h across 430 recordings, none skipped.
+The route changed: the first off-the-shelf detector failed on catches and memory. Its counts are
+not kept. The method below measures the next detector.
 
 **Method.** On the Mac, use a SQLite backup and local copies of prepared Pendant audio. Exclude imports
 and recordings with kept audio overlapping quiet ranges. Include every eligible matching recording.
 Separately sort eligible recordings by capture start and id, shuffle (Python 3.12, seed 19) and take whole
 recordings until at least 6 h. No overlap between samples. No audio left the Mac.
 
-Use [sherpa-onnx](https://k2-fsa.github.io/sherpa/onnx/kws/pretrained_models/index.html) 2.0.4,
-English GigaSpeech 3.3M (2024-01-01, full precision). The [upstream model card](https://huggingface.co/ipsilondev/sherpa-onnx-kws-zipformer/blob/main/UPSTREAM_en_README.md)
-declares Apache 2.0. Use the model's BPE for the greeting, default score 1 and threshold 0.25,
-one stream per recording, 100 ms chunks and 1 s of trailing silence. Match each detection once by
-elapsed audio time within 2 s of the first word mapped to prepared audio. A 3 s window gives the same
-counts. Silence is trimmed, so these hours cannot predict false alarms per hour of wear.
+Run the detector over each recording as one stream. Match each detection once by elapsed audio time
+within 2 s of the first word mapped to prepared audio. Report catches per labelled greeting, exact
+name and misheard variants apart, unmatched candidates in the wake set, and unmatched candidates
+per prepared hour in the random sample. Count unmatched detections as potential false uploads. The
+transcript can miss speech too. Silence is trimmed, so these hours cannot predict false alarms per
+hour of wear. Transcript matches across all speakers cannot establish who spoke, intent or how
+often a real request would be lost.
 
 **Before sending clips.** A second check on the phone would need to reject unrelated speech and
 near matches before upload, including bystanders. A bystander saying the actual greeting can pass
 both phrase checks. Local speaker confirmation after upload protects against action only.
 
-### I01 follow-up 1. Why greetings were missed
+### Training proposal only
 
-Replayed the same 49 occurrences on a fresh copy. The baseline reproduced all counts.
-These comparisons overlap and describe the audio, without assigning a cause to each miss.
-
-| Exact-name greeting | Missed (19) | Detected (28) |
-| --- | ---: | ---: |
-| Attributed to owner / other / unknown | 16 / 2 / 1 | 27 / 1 / 0 |
-| Spans a cut in prepared audio | 0 | 0 |
-| Within 200 ms of a cut or endpoint | 1 | 1 |
-| Shorter than 400 ms | 8 | 9 |
-| Quieter than −35 dBFS RMS | 1 | 0 |
-| Crosses a page / contained / unknown | 3 / 1 / 15 | 4 / 2 / 22 |
-
-Duration and level use the transcribed greeting's word interval. Median duration was 520 ms for
-misses and 470 ms for hits, median level −24.8 and −22.8 dBFS respectively. The two variant misses
-are separate. Page estimates use copied receipt timestamps corrected by the clock syncs. Most lack
-coverage. Detection ran continuously across pages in each recording. The kept intervals show no
-evidence of widespread cuts through the greeting, so there was no untrimmed replay. Speech lost
-before transcription cannot be measured this way.
-
-### I01 follow-up 2. Offline tuning only
-
-The highest catch was 42/49 (86%) at boost 3 and threshold 0.01. It caught 39 of 43 exact-name
-greetings attributed to the owner. The only variant it caught was attributed to another speaker.
-Across both spellings it caught 39/44 owner-attributed greetings, 2/4 attributed to others and 1/1
-unknown. These are attributions, not ground truth.
-
-All settings used the same 45 wake recordings. Seven completed a separate 115 recordings without a wake
-(2.03 prepared hours, first whole recordings past 2 h after the same shuffle on a newer backup).
-One spelling uses the exact name. Two include the observed mishearing. Match within 2 s as in I01.
-The random set differs from I01's 6.02 h. Zero observed in this short run cannot establish zero risk.
-
-| Boost | Threshold | Spellings | Exact / 47 | Variant / 2 | Extra in wake set | Random count | Random per hour |
-| ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| 1 | 0.25 | 1 | 28 | 0 | 1 | 0 | 0.00 |
-| 1 | 0.1 | 1 | 34 | 0 | 1 | 0 | 0.00 |
-| 2 | 0.25 | 1 | 22 | 0 | 1 | 0 | 0.00 |
-| 2 | 0.1 | 1 | 32 | 0 | 1 | 0 | 0.00 |
-| 2 | 0.1 | 2 | 32 | 0 | 1 | n/a | n/a |
-| 3 | 0.05 | 2 | 39 | 1 | 4 | 1 | 0.49 |
-| 1 | 0.025 | 2 | 36 | 0 | 1 | n/a | n/a |
-| 1 | 0.005 | 2 | 36 | 0 | 1 | n/a | n/a |
-| 0.5 | 0.025 | 2 | 32 | 0 | 1 | n/a | n/a |
-| 3 | 0.01 | 2 | 41 | 1 | 4 | 1 | 0.49 |
-| 4 | 0.01 | 2 | 40 | 1 | 11 | 11 | 5.43 |
-
-The load guard stopped the random replay twice during builds. “n/a” excludes partial or unrun
-controls. At boost 2 and threshold 0.1, adding a spelling changed neither catch count.
-
-Keep the transcript fallback. Do not ship this detector alone. The most sensitive useful setting
-still missed seven greetings and produced four unmatched candidates in the wake set and one in
-the random set. A second local check would need to reject these before any upload. An actual
-bystander greeting needs a speaker check to distinguish it.
-
-### I01 follow-up 3. Training proposal only
-
-42/49 is below 90%. Try one small [microWakeWord](https://github.com/OHF-Voice/micro-wake-word)
+Try one small [microWakeWord](https://github.com/OHF-Voice/micro-wake-word)
 MixConv model. Training waits for both migration delivery and the overseer's go.
 
 - Generate speech locally with [Kokoro-82M](https://huggingface.co/hexgrad/Kokoro-82M). Its code
@@ -200,42 +140,24 @@ MixConv model. Training waits for both migration delivery and the overseer's go.
 - Compare the synthetic-only model with a private copy also trained on owner-attributed greetings
   and real no-wake Pendant audio. Never use other speakers' greetings as positives. Check uncertain
   examples separately. Use the same held-out recordings and no-wake hours for both models.
-- Only about 42 greetings were attributed to the owner, so the held-out set will be small. Every
+- Only about 40 greetings were attributed to the owner, so the held-out set will be small. Every
   result must give counts, denominators, test hours and this limitation. Work on local copies only.
   Delete scratch after the run. Only the owner's state or data folder on his devices may hold the
   private model and split. Nothing leaves the Mac during training.
 - A later retrain can add newly confirmed recordings to training after excluding the frozen test
   set. Keep a separate fresh time period for checking drift. No automatic retraining in this step.
 
-## I03 memory check, 19 Dec 2026
-
-**Stop the interim runtime.** On arm64 macOS, one CPU thread, one keyword stream, five seconds
-of synthetic silence per load, six loads in one process. Resident MB 300 ms after freeing the
-stream and model and closing the shared library, from a 1.7 MB baseline:
-
-| Model | First close | Sixth close |
-| --- | ---: | ---: |
-| Full precision | 98.3 | 112.0 |
-| All three networks int8 | 72.7 | 77.2 |
-
-The first close returned about 0.1 MB in either run. Even int8 added 71 MB and grew.
-It failed the memory check, so no further accuracy sweep. These are desktop measurements.
-The latest phone report combined background and foreground use, with a 368 MB peak and zero
-background memory-limit exits. It cannot establish locked-phone headroom. The unsigned phone
-build stopped on upstream header diagnostics. No detector, runtime or control shipped.
-Keep the preference with the future detector. Training still needs the overseer's go.
-
 ## Decisions
 
-- On 19 Dec 2026 the owner answered “Hold” on shipping the tuned detector, then asked
+- On 19 Dec 2026 the owner answered “Hold” on shipping the first detector, then asked
   “can we train it on my data + synthetic data ?”. The private comparison above follows that request.
-- “can I get the non tained one in the meanwhile ?” revises the hold for the interim only. Start at
-  boost 1 and threshold 0.10 with the exact spelling. Zero unmatched in 2.03 control hours is a
-  sample result. No instant requests, notifications, uploads or marks during I03.
-- “ok that' should be a user preference anyways”. The single phone.heyLife setting defaults off.
-  Only when on, count live Limitless pages locally after storage. Drop work on overload. Measure
-  background resident bytes before and after loading and the sampled peak per page. Release the
-  detector on disconnect or disable. Future clip delivery stays inactive pending owner approval.
+- “can I get the non tained one in the meanwhile ?” asked for the untrained detector as an interim.
+  Dropped: the first off-the-shelf detector failed on catches and memory, and on the owner's word
+  it was removed from the codebase.
+- “ok that' should be a user preference anyways”. The future phone detector is one setting, off by
+  default. Only when on, it runs on live Limitless pages locally after storage. Drop work on
+  overload. Release the detector on disconnect or disable. Clip delivery stays inactive pending
+  owner approval.
 
 - **Measure before shipping anything to the phone** (19 Dec 2026): his app has never been killed by iOS. The
   replay costs the phone nothing, and shadow mode proves the cost before any ask depends on it.
