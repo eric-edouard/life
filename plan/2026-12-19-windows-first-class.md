@@ -1,4 +1,6 @@
-# Windows first-class in the release pipeline [IMPLEMENTING]
+# Windows first-class in the release pipeline [SUPERSEDED]
+
+Superseded on 19 Dec 2026 by `2026-12-19-windows-device-free.md`: the pipeline milestones landed; the owner stopped the real-PC pilots.
 
 Created: 2026-12-19
 Updated: 2026-12-19

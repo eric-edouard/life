@@ -243,7 +243,9 @@ Desktop client document; add `LIFE_WINDOWS_LOCAL_SPEECH=1`, and `LIFE_WINDOWS_T3
 `bun scripts/packaging/windows-t3.ts` (it needs the matching Mac build cached). Keep it outside the checkout. The
 installer is in `dist/windows/releases`. On other hosts, install the pinned Windows optional dependencies with
 `bun install --ignore-scripts --frozen-lockfile --os=win32 --cpu=x64` before compiling. Leave `LIFE_RELEASES_REPO`
-unset for a manual-update copy.
+unset for a manual-update copy. A local copy is for your own test machine only: never hand a person a Windows
+installer that a Windows runner has not installed and driven end to end (the owner stopped the real-PC pilots on
+19 Dec 2026; [the device-free plan](../plan/2026-12-19-windows-device-free.md)).
 
 ### Moving the embedded T3 pin
 
