@@ -113,8 +113,9 @@ public struct TapBuffer: Sendable {
         channelCount = source.format.channelCount
         frameLength = source.frameLength
         planes = UnsafeMutableAudioBufferListPointer(UnsafeMutablePointer(mutating: source.audioBufferList)).map {
-            guard let bytes = $0.mData else { return Data() }
-            return Data(bytes: bytes, count: Int($0.mDataByteSize))
+            audio in
+            guard let bytes = audio.mData else { return Data() }
+            return Data(bytes: bytes, count: Int(audio.mDataByteSize))
         }
     }
 
