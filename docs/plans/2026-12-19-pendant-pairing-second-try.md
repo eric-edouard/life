@@ -63,7 +63,15 @@ onboarding funnel for that run.
    must wait for the firmware read (verify the ordering; add it if missing).
 4. **First sync shows progress.** The Pendant screen shows "X left", a bar and a time estimate from observed
    throughput while catching up, reusing the Replace sheet's measure. Onboarding stays non-blocking.
-5. **Firmware updates stay in the Omi app.** Building DFU into Life is weeks for a one-time step. Pushed back.
+5. **Life updates Omi firmware itself** (owner, 19 Dec: "bake it in"; replaces the earlier pushback). Omi's own app
+   uses MCUmgr over BLE (MIT, `BasedHardware/omi`); the CV1 OTA image (release `Omi_CV1_v3.0.26`, 200 KB, one MCUboot
+   signed `omi.signed.bin`) is bundled in the app, flashed with Nordic's iOSMcuManagerLibrary (Apache-2.0): nothing new
+   leaves the phone. **First setup:** right after the link and the firmware read, before any drain, an Omi below the
+   bundled version gets "Update your Omi" as a pairing step, so no one records on old firmware first (today's pilot
+   recorded 20 min, then was stuck choosing between saving and updating). **Later:** a quiet row on the Pendant
+   screen; save what is on it first (existing catch-up progress), then update; "Update now anyway" states what is
+   lost. The Omi app stays the fallback when the update fails. The UI is designed first (life-design brief,
+   simulator screenshots).
 6. **26.5 verified on a simulator** with `FakeScenario`: onboarding, pairing (fake), recording, dictation, audio
    interruption, Recording control. Fixes land as found.
 
@@ -76,12 +84,15 @@ Wave 1, three builders in separate worktrees:
   telemetry reason `several_nearby`, tests incl. forgotten and mixed kinds).
 - **C · first-sync progress** (Pendant screen).
 
+Also wave 1: **D · firmware update** (bundled image, MCUmgr engine, first-setup step, Pendant screen row, save-first
+flow). Merges right after B1.
+
 Wave 2, after B2 merges: **A · light guide** (Kit `PendantLight`, hints on pairing and problem states, the guide sheet
 and Settings row; replaces both hardcoded lines).
 
 Me meanwhile: the imports-gate PR, then **E · iOS 26.5 pass** on main once A–C are in.
 
-Merge order: B1, B2, C, A, E. Later PRs rebase on shared files. One TestFlight build after E, then the owner's device
+Merge order: B1, D, B2, C, A, E. Later PRs rebase on shared files. One TestFlight build after E, then the owner's device
 run.
 
 ## Checks
@@ -95,6 +106,7 @@ run.
 ## Milestones
 
 - [ ] Plan reviewed · P0
+- [ ] Firmware update in Life · D
 - [ ] Light guide · A
 - [ ] Choose and firmware block · B
 - [ ] First-sync progress · C
