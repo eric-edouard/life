@@ -15,6 +15,15 @@ public static class ProbeMouse {
   [DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y);
   [DllImport("user32.dll")] public static extern void mouse_event(uint f, uint x, uint y, uint d, UIntPtr e);
   public static void Click(int x, int y) { SetCursorPos(x, y); mouse_event(2, 0, 0, 0, UIntPtr.Zero); mouse_event(4, 0, 0, 0, UIntPtr.Zero); }
+  [DllImport("user32.dll")] static extern bool EnumWindows(Func<IntPtr, IntPtr, bool> f, IntPtr l);
+  [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr h, out uint pid);
+  [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr h);
+  // The visible top-level windows of one process: UIA's desktop children leave out a WinForms menu's popup.
+  public static System.Collections.Generic.List<IntPtr> WindowsOf(int process) {
+    var found = new System.Collections.Generic.List<IntPtr>();
+    EnumWindows((h, l) => { uint pid; GetWindowThreadProcessId(h, out pid); if (pid == process && IsWindowVisible(h)) found.Add(h); return true; }, IntPtr.Zero);
+    return found;
+  }
   public static void RightClick(int x, int y) { SetCursorPos(x, y); mouse_event(8, 0, 0, 0, UIntPtr.Zero); mouse_event(16, 0, 0, 0, UIntPtr.Zero); }
 }
 "@
@@ -97,16 +106,15 @@ try {
   }
   # The menu's item by its text, in any top-level window (the menu is one of the tray process's own).
   function MenuItem([string]$name) {
-    foreach ($w in $root.FindAll('Children', $all)) {
-      if ($w.Current.ProcessId -ne $tray.Id) { continue }
-      foreach ($e in $w.FindAll('Subtree', $all)) {
+    foreach ($h in [ProbeMouse]::WindowsOf($tray.Id)) {
+      foreach ($e in $AE::FromHandle($h).FindAll('Subtree', $all)) {
         if ($e.Current.Name -eq $name) { return $e }
       }
     }
   }
   function TrayWindows {
-    foreach ($w in $root.FindAll('Children', $all)) {
-      if ($w.Current.ProcessId -ne $tray.Id) { continue }
+    foreach ($h in [ProbeMouse]::WindowsOf($tray.Id)) {
+      $w = $AE::FromHandle($h)
       Write-Host "tray window [$($w.Current.ClassName)] '$($w.Current.Name)' $($w.Current.ControlType.ProgrammaticName)"
       foreach ($e in $w.FindAll('Descendants', $all)) { Write-Host "  $($e.Current.ControlType.ProgrammaticName) '$($e.Current.Name)'" }
     }
