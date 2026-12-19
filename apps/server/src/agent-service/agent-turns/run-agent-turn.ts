@@ -408,9 +408,10 @@ export async function runAgentTurn(
         end: { ok: false, why: outOfScope },
       });
       if (
-        options.move === undefined ||
-        options.move === null ||
-        options.move === ""
+        (options.move === undefined ||
+          options.move === null ||
+          options.move === "") &&
+        held !== null
       ) {
         runAgentServiceTransaction(db, () => {
           deliverHandedWork(db, held.id, {

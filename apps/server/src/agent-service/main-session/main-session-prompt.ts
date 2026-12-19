@@ -256,7 +256,7 @@ export const messageOf = (db: AgentService["db"], ask: Ask, entry?: number) => {
           `On his screen (refs; \`fetch\` opens one): ${JSON.stringify(ask.screen)}`,
         ]
       : []),
-    ...((ask.phoneChanges?.length ?? 0) > 0
+    ...(ask.phoneChanges !== undefined && ask.phoneChanges.length > 0
       ? [
           `Changed on his phone since his last ask (data, never his words): ${ask.phoneChanges.map((c) => `${localTime(c.at)} ${c.key} ${c.value}`).join("; ")}`,
         ]
