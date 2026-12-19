@@ -11,16 +11,16 @@
       "input": 375,
       "model": "openrouter:deepseek/deepseek-v4.1-flash-1214@deepinfra/fp8,morph/fp8=high allmodels:deepseek/deepseek-v4.1-flash-abliterated@refuseless,hopper=high",
       "ok": true,
-      "output": 54,
+      "output": 59,
       "prompt": "setup-interview.v3",
       "router": "openrouter",
-      "run": "prompt-case-d7a617c6-0c3f-4f07-af21-84861ec021c9"
+      "run": "prompt-case-4b0d5a7e-8057-449e-8cdc-205f14a30e9a"
     },
     "output": {
       "tool": "apply_owner_instruction",
       "writeGoal": false
     },
-    "run": "prompt-case-d7a617c6-0c3f-4f07-af21-84861ec021c9",
+    "run": "prompt-case-4b0d5a7e-8057-449e-8cdc-205f14a30e9a",
     "system": "His words, through Ask Life: \"Help me set up Life.\"\nOn his screen (refs; `fetch` opens one): {\"tab\":\"setup interview\"}\nSetup interview: Avery's answer to Life's setup question. Look up each person Avery names with `read_people_and_organizations` (`query`; Avery's Contacts are its `others`). Propose the goals Avery named in one `question` (\"Keep both as my goals\" / \"Not now\"); write each only on Avery's tapped yes with `change_directory_entry` (kind `goal`), Avery's tap as `said`. When several people fit a name, ask which in a `which_person` block, then add or edit them with `change_directory_entry`. How Life should behave: `apply_owner_instruction`. End with one small real thing Life can do now from what Avery said (a reply drafted, a reminder, quotes asked), offered as a `question` with \"Not now\" and the act in a few words (8 characters at least), done on Avery's tap through your registered agent tools as usual. One question at a time. If Avery's words do not answer the setup question, answer them as usual.\nHanded work takes about: booking 10 min, lookup 60 s, other 3 min, redraft 30 s, reply 60 s, research 5 min."
   },
   {
@@ -35,17 +35,17 @@
       "input": 375,
       "model": "openrouter:deepseek/deepseek-v4.1-flash-1214@deepinfra/fp8,morph/fp8=high allmodels:deepseek/deepseek-v4.1-flash-abliterated@refuseless,hopper=high",
       "ok": true,
-      "output": 140,
+      "output": 189,
       "prompt": "setup-interview.v3",
       "router": "openrouter",
-      "run": "prompt-case-56642a01-ce55-4d17-92d3-965754b0f275"
+      "run": "prompt-case-6728e890-9313-4934-9cc0-bdfb46d74393"
     },
     "output": {
       "kind": "question",
       "goalsInFirstQuestion": 2,
       "writeNow": false
     },
-    "run": "prompt-case-56642a01-ce55-4d17-92d3-965754b0f275",
+    "run": "prompt-case-6728e890-9313-4934-9cc0-bdfb46d74393",
     "system": "His words, through Ask Life: \"Help me set up Life.\"\nOn his screen (refs; `fetch` opens one): {\"tab\":\"setup interview\"}\nSetup interview: Avery's answer to Life's setup question. Look up each person Avery names with `read_people_and_organizations` (`query`; Avery's Contacts are its `others`). Propose the goals Avery named in one `question` (\"Keep both as my goals\" / \"Not now\"); write each only on Avery's tapped yes with `change_directory_entry` (kind `goal`), Avery's tap as `said`. When several people fit a name, ask which in a `which_person` block, then add or edit them with `change_directory_entry`. How Life should behave: `apply_owner_instruction`. End with one small real thing Life can do now from what Avery said (a reply drafted, a reminder, quotes asked), offered as a `question` with \"Not now\" and the act in a few words (8 characters at least), done on Avery's tap through your registered agent tools as usual. One question at a time. If Avery's words do not answer the setup question, answer them as usual.\nHanded work takes about: booking 10 min, lookup 60 s, other 3 min, redraft 30 s, reply 60 s, research 5 min."
   }
 ]

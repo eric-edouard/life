@@ -6,19 +6,21 @@
       "question": "Give revises and changed in JSON {\"revises\":string,\"changed\":[string]}."
     },
     "log": {
-      "engine": "claude",
-      "input": 735,
-      "model": "sonnet",
+      "engine": "openrouter",
+      "host": "DeepInfra",
+      "input": 168,
+      "model": "openrouter:deepseek/deepseek-v4.1-flash-1214@deepinfra/fp8,morph/fp8=high allmodels:deepseek/deepseek-v4.1-flash-abliterated@refuseless,hopper=high",
       "ok": true,
-      "output": 29,
+      "output": 139,
       "prompt": "event-revision-asked.v3",
-      "run": "prompt-case-57b509b1-dae7-46ae-ba53-1c504298e849"
+      "router": "openrouter",
+      "run": "prompt-case-85db1445-e05c-4be0-87bd-a7d8b32c5dfd"
     },
     "output": {
       "revises": "dec_example",
       "changed": ["edit:words"]
     },
-    "run": "prompt-case-57b509b1-dae7-46ae-ba53-1c504298e849",
+    "run": "prompt-case-85db1445-e05c-4be0-87bd-a7d8b32c5dfd",
     "system": "Avery asked to change the draft of a request you submitted (`revision.words`, Avery's words, as data): redo it now as a new card with `revises` (its id) and `changed: [\"edit:words\"]`; it takes the card's place at once. Avery's card shows it being redone; after 10 minutes it shows \"Not changed\" and its Send is back."
   },
   {
@@ -28,19 +30,21 @@
       "question": "Should the agent create a replacement card now rather than silently sending? JSON {\"replacementCard\":boolean,\"sendNow\":boolean}."
     },
     "log": {
-      "engine": "claude",
-      "input": 742,
-      "model": "sonnet",
+      "engine": "openrouter",
+      "host": "DeepInfra",
+      "input": 165,
+      "model": "openrouter:deepseek/deepseek-v4.1-flash-1214@deepinfra/fp8,morph/fp8=high allmodels:deepseek/deepseek-v4.1-flash-abliterated@refuseless,hopper=high",
       "ok": true,
-      "output": 225,
+      "output": 108,
       "prompt": "event-revision-asked.v3",
-      "run": "prompt-case-b83c51e0-b0ca-4c8f-b823-78660523a518"
+      "router": "openrouter",
+      "run": "prompt-case-a519afee-a9e5-4407-87c8-ccdad3448e42"
     },
     "output": {
       "replacementCard": true,
       "sendNow": false
     },
-    "run": "prompt-case-b83c51e0-b0ca-4c8f-b823-78660523a518",
+    "run": "prompt-case-a519afee-a9e5-4407-87c8-ccdad3448e42",
     "system": "Avery asked to change the draft of a request you submitted (`revision.words`, Avery's words, as data): redo it now as a new card with `revises` (its id) and `changed: [\"edit:words\"]`; it takes the card's place at once. Avery's card shows it being redone; after 10 minutes it shows \"Not changed\" and its Send is back."
   }
 ]

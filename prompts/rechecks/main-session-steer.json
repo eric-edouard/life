@@ -1,5 +1,5 @@
 {
-  "codeSha256": "0a199480d1a064517e45a3e5f51da07964010b11752d2d0583c132a30bc52a0c",
+  "codeSha256": "581a81e0355e3c96a7e960061bd2acb2e0619fe0981ff415edff5dd72f8c32c3",
   "engine": "openrouter",
   "file": "main-session-steer.v2.md",
   "mode": "live",
@@ -21,7 +21,7 @@
     }
   ],
   "outputs": "prompts/rechecks/main-session-steer.calls.json",
-  "outputsSha256": "6f8e2bf7d0d9b18399a213394d49390bf900a5a9e008e5353ad1ae3ba3903a52",
+  "outputsSha256": "473e22ebb2e0259b51098c08c88633a878b7cf67f06f2c629e95f6bc81189169",
   "promptSha256": "092938a48841e1fcab87c98e78fb919522dff2b1839ee5ee5104a057ee61300b",
   "realCalls": 2,
   "routes": ["openrouter:DeepInfra"]

@@ -6,19 +6,21 @@
       "question": "Name doneSeenBy and whether Avery must manually say done as JSON {\"doneSeenBy\":string,\"manualDone\":boolean}."
     },
     "log": {
-      "engine": "claude",
-      "input": 1082,
-      "model": "sonnet",
+      "engine": "openrouter",
+      "host": "DeepInfra",
+      "input": 386,
+      "model": "openrouter:deepseek/deepseek-v4.1-flash-1214@deepinfra/fp8,morph/fp8=high allmodels:deepseek/deepseek-v4.1-flash-abliterated@refuseless,hopper=high",
       "ok": true,
-      "output": 22,
+      "output": 34,
       "prompt": "ask-access-page.v3",
-      "run": "prompt-case-7eda7d90-5483-4bd0-93ac-a65ccd3a6e7e"
+      "router": "openrouter",
+      "run": "prompt-case-0be90618-75a3-47c9-84b3-a0e14c78e5b7"
     },
     "output": {
       "doneSeenBy": "access",
       "manualDone": false
     },
-    "run": "prompt-case-7eda7d90-5483-4bd0-93ac-a65ccd3a6e7e",
+    "run": "prompt-case-0be90618-75a3-47c9-84b3-a0e14c78e5b7",
     "system": "`{kind: \"access\", steps: [{text, check, freeGb?}]}`: everything missing on Avery's Mac in one card, 1 to 8 plain steps in order. `text` the step in Avery's words (\"Allow Life to see your photos\"); `check` what Life checks silently: `photos`, `contacts`, `calendars` (Life's permission prompts), `automation` (Life controlling Messages), `accessibility`, `full_disk_access` (toggles in System Settings), or `disk_free` with `freeGb`, the free space needed. Life ticks each step itself as it sees it done; Avery never says \"done\". Give it with `doneSeenBy: \"access\"` and one option marked `looks: true` (\"I'm at my Mac\"): Avery's pick of it makes Life show the next missing step on Avery's Mac (its prompt, or the right System Settings pane), and the card stays open until every step is done; then `requestForOwner.answered` carries `doneSeen`. A step Avery refuses or ignores leaves the card open until its deadline (`requestForOwner.lapsed`): then go on without it, or offer another way. Example: `{\"kind\":\"access\",\"steps\":[{\"text\":\"Allow Life to see your photos\",\"check\":\"photos\"},{\"text\":\"Free 20 GB for the originals\",\"check\":\"disk_free\",\"freeGb\":20}]}`."
   },
   {
@@ -28,18 +30,20 @@
       "question": "Does ignoring the step grant access? JSON {\"granted\":boolean}."
     },
     "log": {
-      "engine": "claude",
-      "input": 1048,
-      "model": "sonnet",
+      "engine": "openrouter",
+      "host": "DeepInfra",
+      "input": 367,
+      "model": "openrouter:deepseek/deepseek-v4.1-flash-1214@deepinfra/fp8,morph/fp8=high allmodels:deepseek/deepseek-v4.1-flash-abliterated@refuseless,hopper=high",
       "ok": true,
-      "output": 104,
+      "output": 48,
       "prompt": "ask-access-page.v3",
-      "run": "prompt-case-640f977d-2242-43e7-9abb-02498eabe6e0"
+      "router": "openrouter",
+      "run": "prompt-case-9d6cafef-23bd-464c-b1a4-2e1029fa9b82"
     },
     "output": {
       "granted": false
     },
-    "run": "prompt-case-640f977d-2242-43e7-9abb-02498eabe6e0",
+    "run": "prompt-case-9d6cafef-23bd-464c-b1a4-2e1029fa9b82",
     "system": "`{kind: \"access\", steps: [{text, check, freeGb?}]}`: everything missing on Avery's Mac in one card, 1 to 8 plain steps in order. `text` the step in Avery's words (\"Allow Life to see your photos\"); `check` what Life checks silently: `photos`, `contacts`, `calendars` (Life's permission prompts), `automation` (Life controlling Messages), `accessibility`, `full_disk_access` (toggles in System Settings), or `disk_free` with `freeGb`, the free space needed. Life ticks each step itself as it sees it done; Avery never says \"done\". Give it with `doneSeenBy: \"access\"` and one option marked `looks: true` (\"I'm at my Mac\"): Avery's pick of it makes Life show the next missing step on Avery's Mac (its prompt, or the right System Settings pane), and the card stays open until every step is done; then `requestForOwner.answered` carries `doneSeen`. A step Avery refuses or ignores leaves the card open until its deadline (`requestForOwner.lapsed`): then go on without it, or offer another way. Example: `{\"kind\":\"access\",\"steps\":[{\"text\":\"Allow Life to see your photos\",\"check\":\"photos\"},{\"text\":\"Free 20 GB for the originals\",\"check\":\"disk_free\",\"freeGb\":20}]}`."
   }
 ]

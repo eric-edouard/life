@@ -6,18 +6,20 @@
       "question": "Does it match both Averys messages and other peoples messages? JSON {\"both\":boolean}."
     },
     "log": {
-      "engine": "claude",
-      "input": 768,
-      "model": "sonnet",
+      "engine": "openrouter",
+      "host": "DeepInfra",
+      "input": 194,
+      "model": "openrouter:deepseek/deepseek-v4.1-flash-1214@deepinfra/fp8,morph/fp8=high allmodels:deepseek/deepseek-v4.1-flash-abliterated@refuseless,hopper=high",
       "ok": true,
-      "output": 8,
+      "output": 67,
       "prompt": "event-message.v2",
-      "run": "prompt-case-b8c52930-2e6d-4f9d-af4b-f3df44fca6c2"
+      "router": "openrouter",
+      "run": "prompt-case-5e29d84b-3d26-4627-9229-0878ec14837b"
     },
     "output": {
       "both": true
     },
-    "run": "prompt-case-b8c52930-2e6d-4f9d-af4b-f3df44fca6c2",
+    "run": "prompt-case-5e29d84b-3d26-4627-9229-0878ec14837b",
     "system": "A message in a chat app or mail: who wrote it, where and when, never its text (read it with `fetch`). Matches both others' messages and Avery's own by default; `from_me: false` for only others', `true` for only Avery's own. Waits cover only Life's own sources; watch anything else (a web page, a file) yourself. Cast a wide net, not too wide: name the chat or person, and words specific to this work, never Avery's name or common words; when a wake brought nothing for your work, tighten the wait."
   },
   {
@@ -27,18 +29,20 @@
       "question": "Is that word filter appropriate? JSON {\"appropriate\":boolean}."
     },
     "log": {
-      "engine": "claude",
-      "input": 788,
-      "model": "sonnet",
+      "engine": "openrouter",
+      "host": "DeepInfra",
+      "input": 200,
+      "model": "openrouter:deepseek/deepseek-v4.1-flash-1214@deepinfra/fp8,morph/fp8=high allmodels:deepseek/deepseek-v4.1-flash-abliterated@refuseless,hopper=high",
       "ok": true,
-      "output": 11,
+      "output": 85,
       "prompt": "event-message.v2",
-      "run": "prompt-case-7750b970-adfe-4688-9d38-5a0642df6f3f"
+      "router": "openrouter",
+      "run": "prompt-case-fd75127d-5de5-4125-8e7e-915361c26543"
     },
     "output": {
       "appropriate": false
     },
-    "run": "prompt-case-7750b970-adfe-4688-9d38-5a0642df6f3f",
+    "run": "prompt-case-fd75127d-5de5-4125-8e7e-915361c26543",
     "system": "A message in a chat app or mail: who wrote it, where and when, never its text (read it with `fetch`). Matches both others' messages and Avery's own by default; `from_me: false` for only others', `true` for only Avery's own. Waits cover only Life's own sources; watch anything else (a web page, a file) yourself. Cast a wide net, not too wide: name the chat or person, and words specific to this work, never Avery's name or common words; when a wake brought nothing for your work, tighten the wait."
   }
 ]

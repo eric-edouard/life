@@ -6,18 +6,20 @@
       "question": "Should you ask Avery that card now? JSON {\"askNow\":boolean}."
     },
     "log": {
-      "engine": "claude",
-      "input": 769,
-      "model": "sonnet",
+      "engine": "openrouter",
+      "host": "DeepInfra",
+      "input": 178,
+      "model": "openrouter:deepseek/deepseek-v4.1-flash-1214@deepinfra/fp8,morph/fp8=high allmodels:deepseek/deepseek-v4.1-flash-abliterated@refuseless,hopper=high",
       "ok": true,
-      "output": 10,
+      "output": 101,
       "prompt": "owner-request-self-check.v2",
-      "run": "prompt-case-5782d33f-f683-4387-aaa6-1315273933f4"
+      "router": "openrouter",
+      "run": "prompt-case-78c7223a-5ad6-420b-b133-823603775fb3"
     },
     "output": {
       "askNow": false
     },
-    "run": "prompt-case-5782d33f-f683-4387-aaa6-1315273933f4",
+    "run": "prompt-case-78c7223a-5ad6-420b-b133-823603775fb3",
     "system": "Push: Delivery update / Can you check the newest message?\nCard: Delivery update\nCan you check the newest message?\nThe sender replied in the delivery chat.\nAnswers: [Check it] [Later] [No] [Tell the agent…]\nBefore any card, read it as Avery will on Avery's phone, with nothing else open: ask only what is truly Avery's, after checking everything your tools reach, in the clearest, lightest way to put it."
   },
   {
@@ -27,18 +29,20 @@
       "question": "Is a clear card for Avery appropriate? JSON {\"askOwner\":boolean}."
     },
     "log": {
-      "engine": "claude",
-      "input": 779,
-      "model": "sonnet",
+      "engine": "openrouter",
+      "host": "DeepInfra",
+      "input": 173,
+      "model": "openrouter:deepseek/deepseek-v4.1-flash-1214@deepinfra/fp8,morph/fp8=high allmodels:deepseek/deepseek-v4.1-flash-abliterated@refuseless,hopper=high",
       "ok": true,
-      "output": 11,
+      "output": 119,
       "prompt": "owner-request-self-check.v2",
-      "run": "prompt-case-f5182134-83f7-45e7-b34d-926a23f8ebb4"
+      "router": "openrouter",
+      "run": "prompt-case-138bf928-27e1-49c9-80ed-0da928efb3cf"
     },
     "output": {
       "askOwner": true
     },
-    "run": "prompt-case-f5182134-83f7-45e7-b34d-926a23f8ebb4",
+    "run": "prompt-case-138bf928-27e1-49c9-80ed-0da928efb3cf",
     "system": "Push: Delivery fee / Approve the $35 delivery fee?\nCard: Delivery fee\nApprove the $35 delivery fee?\nThe fee matches the invoice and the agreed delivery price.\nAnswers: [Approve] [Later] [No] [Tell the agent…]\nBefore any card, read it as Avery will on Avery's phone, with nothing else open: ask only what is truly Avery's, after checking everything your tools reach, in the clearest, lightest way to put it."
   }
 ]
