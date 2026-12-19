@@ -245,7 +245,7 @@ it("an assignment whose deadline passes gets a deadline turn naming its matter, 
     await end(id);
     await wakeDue(agentService);
     expect(turns().slice(2)).toEqual([{ assignment_id: b, cause: "deadline" }]);
-    expect(fake.said.at(-1)?.message).toContain('"id":"mat_b"');
+    expect(fake.said.at(-1)?.message).toContain("Matter mat_b (mat_b)");
   });
 });
 
@@ -556,7 +556,7 @@ it("a turn ending after a re-point keeps nothing of the old subject: its matter 
   expect(t.onA().matter_id).toBe("mat_b");
   expect([...handedSteps(t.agentService.db, t.onA().id)]).toEqual([]);
   const next = await deadlineWake(t, MATTERS);
-  expect(next).toContain('"ref":"obs_b1"');
+  expect(next).toContain("obs_b1 (to_do)");
   expect(next).not.toContain("mat_a");
 });
 

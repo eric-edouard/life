@@ -17,6 +17,7 @@ import {
   OWNER_DATA_DIR,
   selfCommandOf,
 } from "../../core/paths";
+import type { Party } from "../../memory/identity/party";
 import type { Truth } from "../../memory/identity/read-truth";
 import {
   loadTruth,
@@ -128,29 +129,95 @@ function projectContextOf(
       ];
 }
 
+/** A matter as `readPacketMatter` reads it now. */
+type PacketMatter = NonNullable<
+  Awaited<ReturnType<typeof readPacketMatter>>["matter"]
+>;
+
+/** `label: value` as one line, or nothing when there is no value. */
+const fieldOf = (label: string, value: string | undefined) =>
+  value ? [`${label}: ${value}`] : [];
+
+const ROLE_LABELS: Record<string, string> = {
+  owedTo: "Owed to",
+  waitingOn: "Waiting on",
+  with: "With",
+};
+
+/** A party as a person reads it: name, what they are to him, then the ref tools take. Its picture id is left out. */
+const partyLineOf = (p: Party) =>
+  `${p.name}${p.line ? ` (${p.line})` : ""}, ${p.ref}`;
+
+/** A style's head line names its digest, which no tool needs: left out. */
+const STYLE_DIGEST = / \(styleDigest: [^)]*\)/;
+
+/**
+ * Matter `m` as readable lines (his ask: "make their first prompt more digestible for human", 19 Dec 2026): what it is,
+ * its goal and next step, its people, how he writes to them and its steps; ids the tools take kept, picture ids, icons and
+ * style digests left out.
+ */
+function matterLinesOf(m: PacketMatter) {
+  const next = m.nextStep;
+  const people = Object.entries(m.people ?? {}).flatMap(([role, list]) =>
+    (list ?? []).map((p) => `- ${ROLE_LABELS[role]}: ${partyLineOf(p)}`)
+  );
+  const styles = m.communicationStyles
+    .map((l) => l.replace(STYLE_DIGEST, ""))
+    .filter(Boolean);
+  return [
+    `${m.name} (${m.id}): ${m.status}${m.important ? ", important" : ""}`,
+    ...fieldOf("Goal", m.goal && `${m.goal.text} (set by ${m.goal.by})`),
+    ...fieldOf(
+      "Next step",
+      next &&
+        `${next.text} (${[next.kind, next.by && `by ${next.by}`, next.waitsOn && `waits on ${next.waitsOn}`].filter(Boolean).join(", ")})`
+    ),
+    ...fieldOf(
+      "Next step's context",
+      next && "context" in next ? next.context : undefined
+    ),
+    ...fieldOf("Due", m.dueOn),
+    ...fieldOf("Ended", m.endedAt && `${m.endedAt}, ${m.outcome ?? ""}`),
+    ...fieldOf(
+      "Project",
+      m.project && `${m.project.name} (${m.project.id}, ${m.project.status})`
+    ),
+    ...fieldOf("Projects", m.projects?.join(", ")),
+    ...fieldOf("Areas", m.areas?.join(", ")),
+    ...fieldOf("Opened", m.openedAt),
+    ...(people.length > 0 ? ["", "People:", ...people] : []),
+    ...(styles.length > 0 ? ["", ...styles] : []),
+    "",
+    "Steps so far, oldest first:",
+    ...m.steps.map((x) => {
+      const tags = [
+        x.kind,
+        x.with && `with ${typeof x.with === "string" ? x.with : x.with.name}`,
+        x.when && `when ${x.when}`,
+        x.urgent && "urgent",
+        x.ending &&
+          ("dropped" in x.ending && x.ending.dropped ? "dropped" : "ended"),
+      ].filter(Boolean);
+      return `- ${x.at} ${x.ref} (${tags.join(", ")}): ${x.text}${x.quote ? ` "${x.quote}"` : ""}`;
+    }),
+  ];
+}
+
 /** An assignment's subject as its packet opens: its intention, else its matter as read now. */
 function subjectLineOf(
-  matter: { document?: unknown; id: string; situation?: unknown } | undefined,
+  matter: PacketMatter | undefined,
   steps: readonly string[],
   intention: string | undefined
 ) {
   const intentionLine = intentionLineOf(intention);
   if (intentionLine !== undefined) {
-    return intentionLine;
+    return `## Your subject\n${intentionLine}`;
   }
-  const summary =
-    matter === undefined
-      ? undefined
-      : Object.fromEntries(
-          Object.entries(matter).filter(
-            ([k]) => k !== "document" && k !== "situation"
-          )
-        );
   const body =
-    summary === undefined
-      ? JSON.stringify(`No matter holds ${steps.join(", ")} now.`)
-      : asDataOf("matter", JSON.stringify(summary));
-  return `Your subject, the matter as read now (\`read_matter\` with ${matter?.id ?? steps[0] ?? "its step"} reads it again):\n${body}`;
+    matter === undefined
+      ? `No matter holds ${steps.join(", ")} now.`
+      : asDataOf("matter", matterLinesOf(matter).join("\n"));
+  return `## Your matter, as read now\n\`read_matter\` with ${matter?.id ?? steps[0] ?? "its step"} reads it again.\n${body}`;
 }
 
 /** His starting words on a matter assignment when they differ from the matter's own goal. */
@@ -159,7 +226,7 @@ const saidLineOf = (
   goalText?: string
 ) =>
   s.said !== null && s.matter_id !== null && s.said !== goalText
-    ? [`His words starting this work: ${JSON.stringify(s.said)}`]
+    ? [`## His words starting this work\n${JSON.stringify(s.said)}`]
     : [];
 
 /**
@@ -212,18 +279,23 @@ export async function readAgentTurnContext(
   return [
     subjectLineOf(matter, steps, intention),
     ...saidLineOf(s, matter?.goal?.text),
-    ...projects.flat(),
+    ...projects.flat().map((p) => `## Project\n${p}`),
     // Every agent service runtime pins `rulesOf` natively (`turn !== undefined`); include it when `turn === undefined`.
-    ...(turn === undefined ? [rulesOf(a, isOwn)] : []),
-    firstTurnOf(s).trim(),
-    `Working document:\n${workingDocument ? asDataOf("notes", workingDocument) : "(none yet)"}`,
+    ...(turn === undefined ? [`## Your rules\n${rulesOf(a, isOwn)}`] : []),
+    `## Your first turn\n${firstTurnOf(s).trim()}`,
+    `## Working document\n${workingDocument ? asDataOf("notes", workingDocument) : "(none yet)"}`,
     ...(held
       ? [
-          `Your wait${held.isDefault ? " (the default: the agent service set it, replace it with set_assignment_wake_conditions)" : ""}: ${JSON.stringify({ events: held.events, reason: held.reason, until: held.until })}`,
+          [
+            `## Your wait${held.isDefault ? " (the default: the agent service set it, replace it with set_assignment_wake_conditions)" : ""}`,
+            `Reason: ${held.reason}`,
+            `Until: ${held.until}`,
+            `Wakes on: ${held.events.length > 0 ? JSON.stringify(held.events) : "nothing but the time"}`,
+          ].join("\n"),
         ]
       : []),
-    `Events waiting:\n${eventsDataOf(queued)[0] ?? "(none)"}`,
-    `Your pending requests for the owner: ${pending.map((d) => d.id).join(", ") || "none"}`,
+    `## Events waiting\n${eventsDataOf(queued)[0] ?? "(none)"}`,
+    `## Your pending requests for the owner\n${pending.map((d) => d.id).join(", ") || "none"}`,
     ...earlier,
     ...marks,
   ].join("\n\n");

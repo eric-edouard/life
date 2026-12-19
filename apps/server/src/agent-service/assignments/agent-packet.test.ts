@@ -180,8 +180,8 @@ it("an agent on a project's matter gets the project's line, his notes clipped an
         'Flour…\n</life-data>\nIts running matters: `read_matters` with `project: "test-bakery"`.'
       );
       expect(text).not.toContain("Flour talk. ".repeat(130));
-      expect(text).toContain('"id":"mine"');
-      expect(text).not.toContain('"id":"two"');
+      expect(text).toContain("Matter mine (mine): moving");
+      expect(text).not.toContain("(two)");
       // Where the project stands (Life's reading, nightly): a line whose cited step a matter of the project holds shows; one whose step is gone does not.
       writeTestBakerySituation();
       const standing = await onMatter("obs_mine");
@@ -242,8 +242,8 @@ test("a fresh session of an agent woken on a matter starts from that matter, its
     () => wakeDue(d)
   );
   const start = fake.said.at(-1)?.message ?? "";
-  expect(start).toContain("Your subject, the matter as read now");
-  expect(start).toContain('"id":"mine"');
+  expect(start).toContain("## Your matter, as read now");
+  expect(start).toContain("Matter mine (mine): moving");
   expect(start).toContain("Project test-bakery (test-bakery, active)");
 });
 
@@ -278,7 +278,7 @@ test("solocal-parity-2026-12-09: readAgentTurnContext includes assignment.said w
   );
   const start = fake.said.at(-1)?.message ?? "";
   expect(start).toContain(
-    'His words starting this work: "Use the browser tool"'
+    '## His words starting this work\n"Use the browser tool"'
   );
   expect(start).toContain("Keep the test portal account active");
 });

@@ -21,7 +21,6 @@ import { ASK_TOLD } from "../../events/events";
 import { ask as recordAsk } from "../../host/owner-requests/asks";
 import { canSignInNow } from "../../memory/asks/sign-in-ready";
 import { agentQuestionsNow } from "../../memory/owner-requests/submitted-requests";
-import { AgentWait } from "../../records/registered-agent";
 import { rpc, token } from "../../test-data/connector/mcp-test-harness";
 import { readAgentTurnContext } from "../assignments/agent-packet";
 import { register } from "../assignments/assignment-writes";
@@ -210,10 +209,9 @@ test("the agent tool server refuses a wrong key, another agent's turn grant and 
   expect(ok.result?.isError).toBe(false);
   expect(currentAssignmentOf(service.db, id)?.wait_reason).toBe(wait.reason);
   const packet = await call(id, key, "read_agent_turn_context", {});
-  const shown = packet.text?.split("Your wait: ")[1]?.split("\n")[0];
-  const copy = JSON.parse(shown ?? "null");
-  expect(copy).toEqual(wait);
-  expect(AgentWait.safeParse(copy).success).toBe(true);
+  expect(packet.text).toContain(
+    `## Your wait\nReason: ${wait.reason}\nUntil: ${wait.until}\nWakes on: ${JSON.stringify(wait.events)}`
+  );
 });
 
 test("submit_request_for_owner asks as the agent service, stamped with the agent and its link; cards on no matter never wait on one another; only its own withdrawn", async () => {
