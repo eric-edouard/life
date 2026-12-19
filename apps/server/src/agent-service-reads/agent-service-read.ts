@@ -312,7 +312,7 @@ export const agentWaitOf = (a: AgentRow, s: AssignmentRow) =>
 
 /** Agent `a`'s home in his agents repo (`agentsRepo`): its folder when that sits in the repo, else none. Its rules and know-how live there. */
 export const agentHomeOf = (agentsRepo: string, a: Pick<AgentRow, "folder">) =>
-  a.folder !== null && pathInside(agentsRepo, a.folder) ? a.folder : null;
+  pathInside(agentsRepo, a.folder) ? a.folder : null;
 
 /** Which assignment owns card `d`: delegates to `requestAssignmentsOf` (durable Matter subject routing, else its line's assignment, else legacy asker's first assignment; none for a card no registered agent asked). */
 export const assignmentOfOwnerRequest = (
@@ -604,11 +604,16 @@ export function builtInOf(instanceId?: string, choices = readAgentChoices()) {
   });
 }
 
+/** A built-in default as a setting reads (`model`, not the constant's `modelId`). */
+const selectionOfBuiltIn = (
+  b: (typeof BUILT_IN_SELECTIONS)[number] | undefined
+) => b && { instanceId: b.instanceId, model: b.modelId, options: b.options };
+
 /** His setting for role `role` (`roleSelections`), else his default (`defaultSelection`), else his built-in one T3 lists; none when none is. */
 const settingOf = (role?: AgentRole | null) =>
   (role ? settings().agentService?.roleSelections?.[role] : undefined) ??
   settings().agentService?.defaultSelection ??
-  builtInOf();
+  selectionOfBuiltIn(builtInOf());
 
 /**
  * What a start or a turn runs on: the instance it names (`runtime`), else its matter's scope's choice
@@ -625,7 +630,7 @@ export function selectionOf(
   const scoped = scopeSelectionOf(c.scope ?? []);
   const set = settingOf(c.role);
   const instanceId = c.runtime ?? scoped?.instanceId ?? set?.instanceId;
-  if (instanceId === undefined || instanceId === null || instanceId === "") {
+  if (instanceId === undefined || instanceId === "") {
     return undefined;
   }
   const named = [scoped, set].filter((n) => n?.instanceId === instanceId);
