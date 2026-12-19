@@ -2,9 +2,9 @@
 
 Created: 2026-12-19
 Updated: 2026-12-19
-Branch: t3/instant-replay
+Branch: t3/instant-curve
 Thread: T3 Runtime Integration for Life
-PRs: none yet
+PRs: [I01](https://github.com/eric-edouard/life/pull/3728)
 
 Step 1 of three. It starts after [Hey Life reliable](2026-12-19-hey-life-reliable.md): a fast path on a chain
 that drops asks only fails faster.
@@ -106,6 +106,85 @@ counts. Silence is trimmed, so these hours cannot predict false alarms per hour 
 **Before sending clips.** A second check on the phone would need to reject unrelated speech and
 near matches before upload, including bystanders. A bystander saying the actual greeting can pass
 both phrase checks. Local speaker confirmation after upload protects against action only.
+
+### I01 follow-up 1. Why greetings were missed
+
+Replayed the same 49 occurrences on a fresh copy. The baseline reproduced all counts.
+These comparisons overlap and describe the audio, without assigning a cause to each miss.
+
+| Exact-name greeting | Missed (19) | Detected (28) |
+| --- | ---: | ---: |
+| Attributed to owner / other / unknown | 16 / 2 / 1 | 27 / 1 / 0 |
+| Spans a cut in prepared audio | 0 | 0 |
+| Within 200 ms of a cut or endpoint | 1 | 1 |
+| Shorter than 400 ms | 8 | 9 |
+| Quieter than −35 dBFS RMS | 1 | 0 |
+| Crosses a page / contained / unknown | 3 / 1 / 15 | 4 / 2 / 22 |
+
+Duration and level use the transcribed greeting's word interval. Median duration was 520 ms for
+misses and 470 ms for hits, median level −24.8 and −22.8 dBFS respectively. The two variant misses
+are separate. Page estimates use copied receipt timestamps corrected by the clock syncs. Most lack
+coverage. Detection ran continuously across pages in each recording. The kept intervals show no
+evidence of widespread cuts through the greeting, so there was no untrimmed replay. Speech lost
+before transcription cannot be measured this way.
+
+### I01 follow-up 2. Offline tuning only
+
+The highest catch was 42/49 (86%) at boost 3 and threshold 0.01. It caught 39 of 43 exact-name
+greetings attributed to the owner. The only variant it caught was attributed to another speaker.
+Across both spellings it caught 39/44 owner-attributed greetings, 2/4 attributed to others and 1/1
+unknown. These are attributions, not ground truth.
+
+All settings used the same 45 wake recordings. Seven completed a separate 115 recordings without a wake
+(2.03 prepared hours, first whole recordings past 2 h after the same shuffle on a newer backup).
+One spelling uses the exact name. Two include the observed mishearing. Match within 2 s as in I01.
+The random set differs from I01's 6.02 h. Zero observed in this short run cannot establish zero risk.
+
+| Boost | Threshold | Spellings | Exact / 47 | Variant / 2 | Extra in wake set | Random count | Random per hour |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 1 | 0.25 | 1 | 28 | 0 | 1 | 0 | 0.00 |
+| 1 | 0.1 | 1 | 34 | 0 | 1 | 0 | 0.00 |
+| 2 | 0.25 | 1 | 22 | 0 | 1 | 0 | 0.00 |
+| 2 | 0.1 | 1 | 32 | 0 | 1 | 0 | 0.00 |
+| 2 | 0.1 | 2 | 32 | 0 | 1 | n/a | n/a |
+| 3 | 0.05 | 2 | 39 | 1 | 4 | 1 | 0.49 |
+| 1 | 0.025 | 2 | 36 | 0 | 1 | n/a | n/a |
+| 1 | 0.005 | 2 | 36 | 0 | 1 | n/a | n/a |
+| 0.5 | 0.025 | 2 | 32 | 0 | 1 | n/a | n/a |
+| 3 | 0.01 | 2 | 41 | 1 | 4 | 1 | 0.49 |
+| 4 | 0.01 | 2 | 40 | 1 | 11 | 11 | 5.43 |
+
+The load guard stopped the random replay twice during builds. “n/a” excludes partial or unrun
+controls. At boost 2 and threshold 0.1, adding a spelling changed neither catch count.
+
+Keep the transcript fallback. Do not ship this detector alone. The most sensitive useful setting
+still missed seven greetings and produced four unmatched candidates in the wake set and one in
+the random set. A second local check would need to reject these before any upload. An actual
+bystander greeting needs a speaker check to distinguish it.
+
+### I01 follow-up 3. Training proposal only
+
+42/49 is below 90%. Try one small [microWakeWord](https://github.com/OHF-Voice/micro-wake-word)
+MixConv model. Training waits for both migration delivery and the overseer's go.
+
+- Generate speech locally with [Kokoro-82M](https://huggingface.co/hexgrad/Kokoro-82M). Its code
+  and published weights, microWakeWord, [TensorFlow](https://github.com/tensorflow/tensorflow),
+  [micro features](https://github.com/rhasspy/pymicro-features) and [LiteRT](https://github.com/google-ai-edge/LiteRT)
+  use Apache 2.0. Use bundled voices only. Keep any [eSpeak NG](https://github.com/espeak-ng/espeak-ng)
+  fallback (GPLv3) on the Mac. Check dependency notices before packaging.
+- Start with 2,000 synthesized greetings and 4,000 near matches and unrelated phrases. Vary pace,
+  level, simulated room sound and Opus compression. Hold out voices and sentences. Use synthetic
+  negatives and noise. No owner audio for training, augmentation, model selection or threshold tuning.
+- On this M2 Pro (12 cores, 32 GiB), budget one CPU job, four threads, 8 GiB RAM and 5 GiB scratch.
+  Six thousand 2 s clips at 16 kHz mono PCM16 take about 384 MB before augmentation. Try one
+  10,000-step run at batch 32. These are estimates. Check native imports and time 100 clips and
+  100 steps first to project the run. No cloud or GPU required. Pause above load 20.
+- Freeze the model and threshold on synthetic validation. Replay the copied evaluation set once,
+  then test on fresh held-out recordings before drawing conclusions. Compare catch and unmatched
+  candidates per hour at the same coverage. Verify the quantized export against the training frontend.
+- A future phone build would feed existing 16 kHz mono audio to the same 40-feature frontend
+  (30 ms windows every 10 ms) and a streaming int8 LiteRT model every 30 ms. Keep state across
+  pages. Only emit a candidate. Measure size, CPU, memory, gaps and battery before enabling any upload.
 
 ## Decisions
 
