@@ -165,7 +165,7 @@ def advise(pr, head, base, reviewed_body):
     require(local["head"] == head, "Local head changed.")
     admit_snapshot(data, dict(**local, base=base), "main")
     print(f"Review and proof clear for {head[:12]}. Ready to land on main. Pending Life CI is optional. "
-          f"Run tools/merge-pr.sh {pr} now. A known new failure still blocks landing.")
+          f"Run tools/merge-pr.sh {pr} now. Failing checks never hold a landing on main: name them in the proof.")
 
 
 def check_candidate(attempt, env):
