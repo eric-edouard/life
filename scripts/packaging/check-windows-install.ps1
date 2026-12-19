@@ -87,20 +87,30 @@ try {
   Write-Host "Killed gateway came back and bound again in $([int]((Get-Date) - $killedAt).TotalSeconds) s"
   Measure-Answer { Invoke-RestMethod "$base/app" -Headers $headers -TimeoutSec 15 } '/app after the gateway crash'
 
-  # Fault: the supervisor killed outright (#2460). Its job object ends every child and every grandchild with it.
+  # Fault: the supervisor killed outright (#2460). Its job object ends every child and every grandchild with it. The
+  # supervisor is the tray's parent: the life.exe this script started only launched it.
   $all = @(Get-CimInstance Win32_Process)
-  $tree = @()
-  $parents = @($life.Id)
-  while ($parents.Count -gt 0) {
-    $next = @($all | Where-Object { $parents -contains $_.ParentProcessId -and $_.CreationDate -ge $life.StartTime.AddSeconds(-1) })
-    $tree += $next
-    $parents = @($next | ForEach-Object { $_.ProcessId })
+  $descendantsOf = {
+    param([int]$Root)
+    $found = @()
+    $parents = @($Root)
+    while ($parents.Count -gt 0) {
+      $next = @($all | Where-Object { $parents -contains $_.ParentProcessId -and $_.CreationDate -ge $life.StartTime.AddSeconds(-1) })
+      $found += $next
+      $parents = @($next | ForEach-Object { $_.ProcessId })
+    }
+    return $found
   }
-  $grandchildren = @($tree | Where-Object { $_.ParentProcessId -ne $life.Id })
-  Write-Host "Supervisor $($life.Id): $($tree.Count) processes under it, $($grandchildren.Count) below its children"
+  $tray = @(& $descendantsOf $life.Id | Where-Object Name -eq 'powershell.exe')
+  if ($tray.Count -ne 1) { throw 'Expected one tray under the supervisor' }
+  $supervisor = $tray[0].ParentProcessId
+  $tree = @(& $descendantsOf $supervisor)
+  $grandchildren = @($tree | Where-Object { $_.ParentProcessId -ne $supervisor })
+  Write-Host "Supervisor $($supervisor) (started by $($life.Id)): $($tree.Count) processes under it, $($grandchildren.Count) below its children"
   $tree | ForEach-Object { Write-Host "  $($_.Name) $($_.ProcessId) <- $($_.ParentProcessId)" }
-  if (!($tree | Where-Object Name -eq 'powershell.exe') -or @($tree | Where-Object Name -eq 'life.exe').Count -lt 2) { throw 'Expected the tray and the children under the supervisor' }
-  Stop-Process -Id $life.Id -Force
+  # A fresh install's children start none of their own: `job-object.test.ts` proves a grandchild on the real kernel.
+  if (@($tree | Where-Object Name -eq 'life.exe').Count -lt 3) { throw 'Expected the children under the supervisor' }
+  Stop-Process -Id $supervisor -Force
   $until = (Get-Date).AddSeconds(15)
   do {
     # The same process: its pid and its start, as Windows reuses pids.
