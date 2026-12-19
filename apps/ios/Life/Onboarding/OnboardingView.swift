@@ -4,6 +4,7 @@ import Capture
 import Foundation
 import Incidents
 import LifeUI
+import PendantProtocol
 import SwiftUI
 
 /// The first pairing, in the thread under the greeting: "Set up your phone" (showing only unfinished items),
@@ -358,7 +359,9 @@ struct OnboardingView: View {
         let indent = Metrics.Spacing.xl + Metrics.Spacing.m
         if access == .pendant, pairingSince != nil || hasGivenUp, status != .allowed {
             PendantPairingBox(
-                name: "Your \(pendantName)", pairing: pendantPairing, battery: nil, choose: choosePendant,
+                name: "Your \(pendantName)", pairing: pendantPairing, battery: nil,
+                kind: PhoneAccess.pendantPick(pick(.pendant)).map { $0 == .omi ? .omi : .limitless },
+                choose: choosePendant,
                 rescan: { Task { await startPairing() } },
                 notThisOne: capture.hasKnownPendant ? nil : { Task { await startPairing(skippingTried: true) } }
             )

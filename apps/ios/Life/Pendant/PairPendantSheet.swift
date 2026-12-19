@@ -2,6 +2,7 @@ import CaptureTypes
 import Capture
 import Incidents
 import LifeUI
+import PendantProtocol
 import SwiftUI
 
 /// Pairing a pendant as a sheet: it looks nearby, then the checks as they pass (found, paired with this phone, first sync), then Paired, or Not paired with the reason. One pendant heard is taken; several ask which one is his (`PendantChoices`), so a neighbour's is never read.
@@ -13,6 +14,9 @@ struct PairPendantSheet: View {
     @State private var hasGivenUp = false
 
     private var connection: ConnectionState { capture.shown.connection }
+
+    /// The known pendant's model; a first pairing scans for any, so its hints name each model.
+    private var kind: DeviceKind? { capture.hasKnownPendant ? CaptureStore.pairedKind : nil }
 
     /// The first sync since this sheet opened: what makes Paired, for a resting Omi as for a ready Pendant.
     private var hasCaughtUp: Bool {
@@ -75,11 +79,19 @@ struct PairPendantSheet: View {
         case .looking:
             VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
                 Text("Looking nearby").font(.bodyStrong)
-                Text("Hold its button until the light blinks blue.").font(.line).foregroundStyle(Palette.muted)
+                LightHint(moment: .looking, kind: kind)
             }
         case .choosing(let heard):
-            PendantChoices(heard: heard, choose: choose) { Task { await start() } }
-        case .pairing, .paired:
+            VStack(alignment: .leading, spacing: Metrics.Spacing.m) {
+                PendantChoices(heard: heard, choose: choose) { Task { await start() } }
+                LightHint(moment: .choosing, kind: kind)
+            }
+        case .pairing:
+            VStack(alignment: .leading, spacing: Metrics.Spacing.m) {
+                RowGroup(surface: .sheet) { checks(failedAt: nil) }
+                LightHint(moment: .found, kind: kind)
+            }
+        case .paired:
             RowGroup(surface: .sheet) { checks(failedAt: nil) }
         case .failed(let reason):
             VStack(alignment: .leading, spacing: Metrics.Spacing.l) {

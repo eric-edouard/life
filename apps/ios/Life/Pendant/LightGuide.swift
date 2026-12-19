@@ -1,0 +1,128 @@
+import Incidents
+import LifeUI
+import LifeWire
+import PendantProtocol
+import SwiftUI
+
+/// What a pendant's light means, a sheet from Settings › Pendant and from the Pendant screen's problems: the paired
+/// model's table (both when none is paired), each light in its real colours blinking its real pattern, held still under
+/// Reduce Motion. A Limitless Pendant's brightness leads it. Kit's `PendantLight` holds every word.
+struct LightGuide: View {
+    @Environment(CaptureStore.self) private var capture
+    @Environment(LifeStore.self) private var life
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    private var kinds: [DeviceKind] {
+        capture.hasKnownPendant ? [CaptureStore.pairedKind] : DeviceKind.allCases
+    }
+
+    /// `phone.pendantLight`, while a Limitless Pendant is the one paired.
+    private var brightness: Setting? {
+        guard kinds == [.limitless], let view = life.settings.value,
+            let setting = view.setting("phone.pendantLight"),
+            isVisibleSetting(setting, view: view, isOmi: false)
+        else { return nil }
+        return setting
+    }
+
+    var body: some View {
+        TimelineView(.animation(minimumInterval: 1.0 / 30, paused: reduceMotion)) { timeline in
+            let time = reduceMotion ? nil : timeline.date.timeIntervalSinceReferenceDate
+            VStack(alignment: .leading, spacing: Metrics.Spacing.xl) {
+                if let brightness { SettingsBlock { LiveSettingRow(setting: brightness) } }
+                ForEach(kinds, id: \.self) { kind in
+                    let lights = PendantLight.all(kind)
+                    RowGroup(label: kinds.count > 1 ? kind.modelName : nil, surface: .sheet) {
+                        rows(lights.filter { !$0.isProblem }, time)
+                    }
+                    RowGroup(label: "When something's wrong", surface: .sheet) {
+                        rows(lights.filter(\.isProblem), time)
+                    }
+                }
+            }
+        }
+        .sheetScroll { SheetHeader(title: "Light guide") { dismiss() } }
+        .readingWidth()
+        .background(Palette.sheet)
+        .presentationBackground(Palette.sheet)
+        .accessibilityIdentifier("pendant.lightGuide")
+    }
+
+    private func rows(_ lights: [PendantLight], _ time: TimeInterval?) -> some View {
+        ForEach(lights) { light in
+            Row(title: light.means, detail: [light.looks, light.todo].compactMap(\.self).joined(separator: ". ")) {
+                LightPicture(light: light, time: time)
+            }
+        }
+    }
+}
+
+/// A light as a picture: its real colours, its real pattern, sunk into a faceplate. Words say the same beside it.
+struct LightPicture: View {
+    let light: PendantLight
+    let time: TimeInterval?
+
+    var body: some View {
+        let lit = light.lit(at: time)
+        ZStack {
+            Circle().fill(Palette.bg)
+            ZStack {
+                Circle().fill(Palette.tint)
+                if let lit { LightDot(color: lit.colour.led, intensity: lit.level) }
+            }
+            .frame(width: 10, height: 10)
+        }
+        .frame(width: 30, height: 30)
+        .accessibilityHidden(true)
+    }
+}
+
+private struct LightDot: View {
+    let color: Color
+    let intensity: Double
+
+    var body: some View {
+        Circle()
+            .fill(color)
+            .shadow(color: color.opacity(0.8), radius: 3)
+            .shadow(color: color.opacity(0.4), radius: 7)
+            .opacity(intensity)
+    }
+}
+
+extension PendantLight.Colour {
+    /// The LED's own colour, not the app's palette (the design-system gate exempts this file for it).
+    var led: Color {
+        switch self {
+        case .white: Color.white
+        case .orange: Color(red: 1, green: 0.62, blue: 0.04)
+        case .green: Color(red: 0.19, green: 0.82, blue: 0.35)
+        case .blue: Color(red: 0.04, green: 0.52, blue: 1)
+        case .purple: Color(red: 0.75, green: 0.35, blue: 0.95)
+        case .red: Color(red: 1, green: 0.27, blue: 0.23)
+        }
+    }
+}
+
+/// One line on what the light says now, where it decides his next step (`PendantLight.Moment`). With no model known
+/// (a first pairing from the sheet), each model's line, named.
+struct LightHint: View {
+    let moment: PendantLight.Moment
+    let kind: DeviceKind?
+    var alignment = TextAlignment.leading
+
+    var body: some View {
+        let lines: [String] =
+            if let kind { [PendantLight.hint(moment, kind: kind)].compactMap(\.self) } else {
+                DeviceKind.allCases.compactMap { kind in
+                    PendantLight.hint(moment, kind: kind).map { "\(kind.modelName): \($0)" }
+                }
+            }
+        ForEach(lines, id: \.self) { line in
+            Text(line).font(.line).foregroundStyle(Palette.muted).multilineTextAlignment(alignment)
+                .fixedSize(horizontal: false, vertical: true)
+                .accessibilityIdentifier("pendant.lightHint")
+        }
+    }
+}

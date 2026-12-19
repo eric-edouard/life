@@ -29,6 +29,8 @@ enum OutsideThread {
     case pendant
     /// Over the Pendant: pairing a pendant, and replacing it (which then pairs).
     case pendantPair, pendantReplace
+    /// What a pendant's light means (`LightGuide`), over Settings or the Pendant.
+    case pendantLightGuide
     /// "Are you sure?" before an act that can't be taken back.
     case confirm(Confirmation)
     /// iOS's Files picker: one folder, or any files, several at once.
@@ -315,6 +317,7 @@ private struct ModalLevel: ViewModifier {
         case .settingInfo(let info): SettingInfoSheet(info: info)
         case .pendant: PendantView()
         case .pendantPair: PairPendantSheet().sheetStack()
+        case .pendantLightGuide: LightGuide().sheetStack()
         case .pendantReplace:
             ReplaceSheet {
                 door.closeModal(from: level)

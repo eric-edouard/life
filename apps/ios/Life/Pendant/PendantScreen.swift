@@ -107,6 +107,9 @@ struct PendantScreen: View {
             ForEach(reading.conditions, id: \.means) { condition in
                 VStack(spacing: Metrics.Spacing.s) {
                     Text(condition.means).font(.line).foregroundStyle(Palette.muted).multilineTextAlignment(.center)
+                    if let moment = PendantLight.Moment(condition) {
+                        LightHint(moment: moment, kind: capture.pairedKind, alignment: .center)
+                    }
                     if let recovery = condition.recovery {
                         Button(recovery.title) {
                             guard recovered != .saving else { return }
@@ -122,6 +125,13 @@ struct PendantScreen: View {
                     }
                 }
                 .padding(.top, Metrics.Spacing.s)
+            }
+            // Only where the light explains a problem, never on a healthy pendant.
+            if reading.conditions.contains(where: { condition in
+                PendantLight.Moment(condition).flatMap { PendantLight.hint($0, kind: capture.pairedKind) } != nil
+            }) {
+                QuietChip(title: "What its light means") { door?.open(.pendantLightGuide) }
+                    .accessibilityIdentifier("pendant.lightGuide.open")
             }
             // Below the conditions, so "Reconnected" stays while its condition goes.
             if recovering != nil { TapLine(state: recovered == .saving ? .known : recovered) }

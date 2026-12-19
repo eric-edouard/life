@@ -274,7 +274,7 @@ struct OnboardingFlowView: View {
                         waitsForApproval: {
                             if case .pairingPending = capture.shown.connection { true } else { false }
                         }(),
-                        light: PendantPairingBox.light(of: PhoneAccess.pendantPick(pick(.pendant))),
+                        kind: pendantKind,
                         choose: choosePendant,
                         rescan: { Task { await pairPendant(skippingTried: false) } },
                         notThisOne: capture.hasKnownPendant ? nil : { Task { await pairPendant(skippingTried: true) } }
@@ -556,9 +556,12 @@ struct OnboardingFlowView: View {
         }
     }
 
+    /// The model he picked.
+    private var pendantKind: DeviceKind { PhoneAccess.pendantPick(pick(.pendant)) == .omi ? .omi : .limitless }
+
     /// Looks for the model he picked, alone: an Omi and a Limitless nearby never make him choose.
     private func pairPendant(skippingTried: Bool) async {
-        let kind: DeviceKind = PhoneAccess.pendantPick(pick(.pendant)) == .omi ? .omi : .limitless
+        let kind = pendantKind
         hasGivenUp = false
         await capture.discoverPendant(kind: kind, skippingTried: skippingTried) {
             pairingSince = .now

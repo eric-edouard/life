@@ -223,6 +223,9 @@ timing notes.
 | Breathing red     | Microphone failed to start; restart                                    |
 | Very fast red     | Device init error; recovery mode, then exit                            |
 
+The app's light guide and its hints read one table per model, Kit's `PendantLight` (the Omi's from its firmware's
+`set_led_state`). Change a light there.
+
 🟢 A quick press arrives over BLE and is also written to flash. It never toggles recording (long press alone pauses and
 resumes recording). Only a fresh press passes `PressClock` and `PressGate` (deduplicating stale, replayed, and
 duplicate presses across reconnects while handling reboot counter resets). A live quick press opens a short upload

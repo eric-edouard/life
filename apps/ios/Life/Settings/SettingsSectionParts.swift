@@ -24,6 +24,16 @@ struct SettingsSectionParts: View {
         case ("devicesAndPairing", true):
             // First on the page: where an assistant adds Life, the thing he comes here for most.
             if let view { ConnectorAddress(address: view.connectorAddress) }
+        case ("pendant", false):
+            // Both models' lights when none is paired: the guide helps before pairing too.
+            Button {
+                door.open(.pendantLightGuide)
+            } label: {
+                Row(title: "Light guide", detail: "What its light means", isInList: true) { RowValue() }
+            }
+            .buttonStyle(.groupedRow())
+            .padding(.horizontal, -Metrics.gutter)
+            .accessibilityIdentifier("pendant.settings.lightGuide")
         case ("devicesAndPairing", false):
             if let view { PairedApps(apps: view.pairedApps) }
         case ("developer", false):
