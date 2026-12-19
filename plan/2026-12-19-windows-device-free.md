@@ -228,9 +228,10 @@ A failed tier blocks Windows from a tag, as the release job's Windows gate alrea
     agentService.defaultSelection`). The fake endpoint is the isolation test's, moved to
     `agent-service/test-support/fake-models.ts`.
   - Outcome: `windows-codex.yml` job `ask-life`, one per provider (Codex and Claude Code, the CLI alone on PATH so the
-    main session is born on it). After setup in Chromium, a plain ask comes back with the model's answer from that
-    provider's API, and an ask the model answers with `gog gmail send` comes back with "Life's send guard refused
-    this" from the guard's PreToolUse hook, on both. Claude was cheap, so it is in.
+    main session is born on it). After setup's own first command (`init` through the page's `POST /run`; M3 drives
+    the page), a plain ask comes back with the model's answer from that provider's API, and an ask the model answers
+    with `gog gmail send` comes back with "Life's send guard refused this (a send command)" from the guard's
+    PreToolUse hook, on both. Claude was cheap, so it is in.
   - The ask goes through the main session's door by the local key, which `ask_life` hands on to; it moves to `/mcp`
     with the paired token once M4's pairing fixture lands.
   - A first pick only records the choice: it never moves a main session already born on another listed instance
