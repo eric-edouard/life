@@ -61,7 +61,7 @@ function CopyDiagnostics {
           $out = [System.IO.File]::Create((Join-Path $stage $f.Name))
           try { $in.CopyTo($out) } finally { $out.Dispose() }
         } finally { $in.Dispose() }
-      } catch { Note "diagnostics-skipped" }
+      } catch { Note ("diagnostics-skipped " + $f.Name) }
     }
     $downloads = Join-Path $env:USERPROFILE 'Downloads'
     [void][System.IO.Directory]::CreateDirectory($downloads)
