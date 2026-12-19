@@ -134,6 +134,17 @@ jobs:
         run: |
           command -v vpk >/dev/null || dotnet tool install -g vpk --version 1.2.161
           bun scripts/packaging/windows.ts
+      # M2b's unit tier on Windows: the supervisor's backoff, a real job object ending a grandchild (#2460), and a backup
+      # snapshotted and restored by the packaged restic (G20). Synthetic data only (`bun test`'s own copy).
+      - name: Unit tier for backoff, job object and backup restore
+        if: "!cancelled() && steps.package.outcome == 'success'"
+        timeout-minutes: 10
+        run: |
+          $env:PATH = "$PWD\dist\windows\app\tools\bin;$env:PATH"
+          if (!(Get-Command restic -ErrorAction SilentlyContinue)) { throw 'No packaged restic' }
+          Set-Location apps/server
+          bun test src/host/windows/supervise.test.ts src/host/windows/job-object.test.ts src/host/backups/backup-round-trip.test.ts src/host/backups/restore.test.ts
+          if ($LASTEXITCODE -ne 0) { throw 'Unit tier failed' }
       - name: Install silently and compare the installed files
         if: "!cancelled() && steps.package.outcome == 'success'"
         timeout-minutes: 5
@@ -225,9 +236,9 @@ jobs:
           bun -e 'const hooks = require(process.env.T3_HOOKS); const { readFileSync } = require(`node:fs`); const argv = [process.env.HOOK_PROGRAM, process.env.HOOK_SCRIPT]; let bad = 0; for (const [file, code] of [[process.env.SEND_FILE, 2], [process.env.READ_FILE, 0]]) { const run = Bun.spawnSync(hooks.toolHookRunnerArgv({ node: process.env.NODE_EXE, event: `preToolUse`, threadId: `thread-proof`, hooks: [{ argv, event: `preToolUse` }] }), { stdin: readFileSync(file), stderr: `pipe` }); console.log(`no shell`, file, run.exitCode, String(run.stderr)); if (run.exitCode !== code) bad++; } process.exit(bad === 0 ? 0 : 1)'
           if ($LASTEXITCODE -ne 0) { $failed += 'no shell: wrong exit' }
           if ($failed) { throw ($failed -join '; ') }
-      - name: Verify installed setup and encrypted phone link with synthetic data
+      - name: Verify installed setup, encrypted phone link and faults (busy locks, killed gateway, killed supervisor)
         if: "!cancelled() && steps.package.outcome == 'success'"
-        timeout-minutes: 5
+        timeout-minutes: 8
         run: ./scripts/packaging/check-windows-install.ps1
       - name: Exercise installed Life with a private Codex and no credentials
         if: "!cancelled() && steps.package.outcome == 'success'"

@@ -1,4 +1,5 @@
-# A disposable Windows runner with a fresh Velopack install. Never print the local key or pairing link.
+# A disposable Windows runner with a fresh Velopack install: setup, the phone link, then faults on the installed build
+# (busy locks, a killed gateway, a killed supervisor). Never print the local key or pairing link.
 $ErrorActionPreference = 'Stop'
 if ($env:GITHUB_ACTIONS -ne 'true' -or $env:RUNNER_OS -ne 'Windows') {
   throw 'This diagnostic requires a disposable Windows runner.'

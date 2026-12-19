@@ -134,12 +134,12 @@ export interface SupervisorMachine {
   fingerprints?: () => Promise<Partial<Record<string, string>>>;
   /** The tray's menu: the integrations now (`trayMenuOf`). */
   menu: () => Promise<TrayMenu>;
+  /** Now in ms, for how long a child ran: the wall clock, or a test's own. */
+  now: () => number;
   /** Starts `args` as the child `name`, as a child of this same program. */
   start: (name: string, args: string[]) => Child;
   /** Ends a child with everything it started. */
   stop: (child: Child) => void;
-  /** Now in ms, for how long a child ran: the wall clock, or a test's own. */
-  now: () => number;
   /** Resolves after `ms`: the wall clock, or a test's own. */
   wait: (ms: number) => Promise<void>;
 }
