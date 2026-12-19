@@ -44,10 +44,14 @@ try {
       Measure-Answer { Invoke-WebRequest "$base/event" -Method Post -Headers $headers -ContentType 'application/json' -Body $step -TimeoutSec 15 } 'A step report'
       Measure-Answer { Invoke-RestMethod "$base/app" -Headers $headers -TimeoutSec 15 } '/app'
     }
+    # Still the planted holder's: the page answered by not waiting, never by taking the lock over.
+    foreach ($lock in $locks) {
+      if ((Get-Content -LiteralPath $lock -Raw) -notmatch "planted-$PID$") { throw "Life took over a live holder's lock: $lock" }
+    }
   } finally {
     Remove-Item -LiteralPath $locks -Force -ErrorAction SilentlyContinue
   }
-  Write-Host 'Setup page answered within 1 s under a busy settings lock and handoffs lock'
+  Write-Host 'Setup page and supervisor answered within 1 s with the settings and handoffs locks held'
   function Invoke-SetupCommand([string[]]$Command) {
     $payload = @{args=$Command} | ConvertTo-Json -Compress
     $response = Invoke-RestMethod "$base/run" -Method Post -Headers $headers -ContentType 'application/json' -Body $payload -TimeoutSec 60

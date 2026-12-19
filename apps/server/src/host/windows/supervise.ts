@@ -145,12 +145,12 @@ export interface SupervisorMachine {
 }
 
 /** The longest a crashed child waits to start again, as the Mac's `CommandBackoff`. */
-export const RESTART_MAX_SECONDS = 300;
+const RESTART_MAX_SECONDS = 300;
 /** A run this long was healthy: the child's next crash waits the answer's delay again. */
 export const HEALTHY_RUN_MS = 30 * SECOND;
 
 /** A crashed child's delay after `crashes` crashes in a row: the answer's delay, doubled each time, up to 5 minutes. */
-export const restartDelaySecondsOf = (base: number, crashes: number) =>
+const restartDelaySecondsOf = (base: number, crashes: number) =>
   Math.min(
     Math.max(base, 1) * 2 ** Math.max(crashes - 1, 0),
     RESTART_MAX_SECONDS

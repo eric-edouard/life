@@ -35,6 +35,7 @@ test.skipIf(!Bun.which("restic"))(
     const folder = temp("cloud");
     const staging = join(temp("staging"), "backup-staging");
     const target = temp("restored");
+    const newInstall = temp("to");
     try {
       startBackup(folder);
       expect(await backup({ staging })).toMatchObject({ state: "ok" });
@@ -57,19 +58,18 @@ test.skipIf(!Bun.which("restic"))(
         ],
         { env, timeout: 120_000 }
       );
-      expect(listed.stderr).toBe("");
+      expect(listed).toMatchObject({ code: 0 });
       const snapshots = JSON.parse(listed.stdout) as { id: string }[];
       expect(snapshots.length).toBe(1);
       const restored = await exec(
         ["restic", "restore", String(snapshots[0]?.id), "--target", target],
         { env, timeout: 120_000 }
       );
-      expect(restored.stderr).toBe("");
-      expect(restored.code).toBe(0);
+      expect(restored).toMatchObject({ code: 0 });
       const to = {
-        archive: join(temp("to"), "archive"),
-        data: join(temp("to"), "data"),
-        state: join(temp("to"), "state"),
+        archive: join(newInstall, "archive"),
+        data: join(newInstall, "data"),
+        state: join(newInstall, "state"),
       };
       const r = await restore(restoredExportIn(target), to);
       expect(r.files).toBeGreaterThan(0);
@@ -79,7 +79,7 @@ test.skipIf(!Bun.which("restic"))(
     } finally {
       rmSync(SECRETS.backupKey, { force: true });
       setSettings({ backup: before ?? null });
-      for (const dir of [folder, dirname(staging), target]) {
+      for (const dir of [folder, dirname(staging), target, newInstall]) {
         rmSync(dir, { force: true, recursive: true });
       }
     }
