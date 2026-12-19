@@ -56,6 +56,7 @@ declare module "*/setup-steps.js" {
   const path: string;
   export const AGENTS: {
     rows?: Record<string, unknown>[];
+    removing?: string;
     signIn?: { instanceId: string; step: Record<string, unknown> };
     signingOut?: string;
     why: string;

@@ -178,6 +178,7 @@ test("the main session runs at medium reasoning when nothing he set names one an
     at: clock().toISOString(),
     instances: [
       {
+        driver: "claude",
         instanceId: "claude",
         label: "Made-up",
         models: [

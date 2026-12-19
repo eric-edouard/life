@@ -79,6 +79,7 @@ test("with no selection of his, a catalog change never moves the standing agent"
     at: new Date().toISOString(),
     instances: [
       {
+        driver: instanceId,
         instanceId,
         label: instanceId,
         models: [

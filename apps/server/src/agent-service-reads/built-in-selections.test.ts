@@ -24,7 +24,13 @@ const effort = (id: string) => ({
   type: "select" as const,
   values: ["low", "medium", "high"].map((v) => ({ id: v, label: v })),
 });
-const instance = (instanceId: string, model: string, option?: string) => ({
+const instance = (
+  instanceId: string,
+  model: string,
+  option?: string,
+  driver = instanceId
+) => ({
+  driver,
   instanceId,
   label: instanceId,
   models: [
@@ -61,6 +67,29 @@ test("the first of his defaults T3 lists, with its model and option, in his orde
     builtInOf(undefined, listing(instance("codex", "gpt-6.3-astra")))
   ).toBeUndefined();
   expect(builtInOf(undefined, undefined)).toBeUndefined();
+});
+
+test("an added account of a provider has that provider's default, on its own instance", () => {
+  const codex2 = instance(
+    "codex_a1b2c3d4e5f6",
+    "gpt-6.3-astra",
+    "reasoningEffort",
+    "codex"
+  );
+  writeJson(AGENT_CHOICES, listing(CODEX, codex2));
+  setSettings({ agentService: {} });
+  expect(selectionOf({ runtime: "codex_a1b2c3d4e5f6" })).toEqual({
+    instanceId: "codex_a1b2c3d4e5f6",
+    model: "gpt-6.3-astra",
+    options: [{ id: "reasoningEffort", value: "medium" }],
+  });
+  // With nothing named, the provider's first account T3 lists.
+  expect(builtInOf(undefined, listing(CODEX, codex2))?.instanceId).toBe(
+    "codex"
+  );
+  expect(builtInOf(undefined, listing(codex2))?.instanceId).toBe(
+    "codex_a1b2c3d4e5f6"
+  );
 });
 
 test("a fresh install starts on his default T3 lists; what he set stays, and only what he left unset fills in", () => {

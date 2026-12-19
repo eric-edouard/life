@@ -8,8 +8,9 @@ import { errorOf } from "../../../core/log-line";
 // updates and the catalog; "Life should not have much idea of what a provider is"). Each ask is one of T3's own provider
 // calls, as T3's app makes them (`apps/web/src/components/settings/` at the pin): its instances listed in T3's words,
 // turned on or off (`server.updateSettings` with a `providerInstanceMutation`), signed in (`provider.auth.*`, the
-// callback caught by T3 itself on loopback), signed out, updated (`server.updateProvider`), and another account of its
-// provider added (`provider.addAccount`, Life's T3 patch 0007). No driver is named here:
+// callback caught by T3 itself on loopback), signed out, updated (`server.updateProvider`), another account of its
+// provider added (`provider.addAccount`, Life's T3 patch 0007) or an added one removed (the `remove` mutation, as T3's
+// app deletes a non-default instance). No driver is named here:
 // what an instance can do is what T3 says of it.
 
 /** What the setup pages ask: one T3 provider call. A credentials sign-in's `values` (a key he types) come on stdin. */
@@ -22,6 +23,7 @@ export const ProviderSetupAsk = z.discriminatedUnion("op", [
       "enable",
       "disable",
       "install",
+      "remove-account",
       "sign-in",
       "sign-in-state",
       "sign-out",
@@ -118,6 +120,8 @@ export interface ProviderRow {
   /** T3 can add another account of this one's provider, with its own sign-in. */
   canAddAccount: boolean;
   canInstall: boolean;
+  /** An account added beside its provider's own (T3's default instance, whose id is its driver's): T3 can remove it. */
+  canRemove: boolean;
   canSignIn: boolean;
   canSignOut: boolean;
   canUpdate: boolean;
@@ -167,6 +171,8 @@ export function providerRowsOf(
         p.installed === false &&
         p.setup?.canInstall === true &&
         !isInstalling,
+      // T3's `defaultInstanceIdForDriver`: the built-in instance's id is its driver's, and T3's app deletes no other.
+      canRemove: p.instanceId !== p.driver,
       canSignIn:
         p.enabled &&
         !signedIn &&
@@ -381,6 +387,23 @@ export async function runProviderSetup(
         throw new Error(`T3 offers no other account beside ${ask.instanceId}`);
       }
       await client.rpc("provider.addAccount", { instanceId: ask.instanceId });
+      return await rows();
+    case "remove-account":
+      // Never a provider's own instance: T3 would only reset it to its defaults.
+      if (
+        !(await rows()).some(
+          (r) => r.instanceId === ask.instanceId && r.canRemove
+        )
+      ) {
+        throw new Error(`${ask.instanceId} is no added account`);
+      }
+      await client.rpc("server.updateSettings", {
+        patch: {},
+        providerInstanceMutation: {
+          instanceId: ask.instanceId,
+          operation: "remove",
+        },
+      });
       return await rows();
     case "update": {
       const { driver } = await readProvider(client, ask.instanceId);

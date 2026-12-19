@@ -26,6 +26,8 @@ export const ChoiceOption = z.object({
 });
 
 export const AgentChoice = z.object({
+  /** T3's driver of the instance: every account of one provider shares it. */
+  driver: z.string(),
   instanceId: InstanceId,
   label: z.string(),
   models: z.array(

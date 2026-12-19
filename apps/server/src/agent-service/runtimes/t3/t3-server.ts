@@ -119,25 +119,13 @@ const projectOverridesOf = (overrides: unknown): unknown => {
   );
 };
 
-/** The holds Life used to set, as it set them (see `t3SettingsOf`'s one-time conversion). */
-const FORMER_HOLDS: Readonly<Record<string, false>> = {
-  autoUpdateProviders: false,
-  enableProviderUpdateChecks: false,
-};
-
 /** `current` with every key Life holds set to Life's value and Life's tool hooks always written; anything else the server stored is kept (its provider instances T3's own). Pure. */
 export function t3SettingsOf(
   current: unknown,
   life: T3LifeSettings = { mcpServers: {}, toolHooks: [] }
 ): Record<string, unknown> {
   const parsed = storedSettings.safeParse(current);
-  // One-time conversion: Life used to hold these off; an exact `false` is that hold, dropped so T3's defaults apply
-  // (checks on, auto-update off). Delete once it has run on the owner's Mac.
-  const stored = Object.fromEntries(
-    Object.entries(parsed.success ? parsed.data : {}).filter(
-      ([key, value]) => FORMER_HOLDS[key] !== value
-    )
-  );
+  const stored: Record<string, unknown> = parsed.success ? parsed.data : {};
   return {
     ...stored,
     ...("projectSettingsOverrides" in stored

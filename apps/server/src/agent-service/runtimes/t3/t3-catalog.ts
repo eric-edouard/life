@@ -259,6 +259,7 @@ const isReasoningOf = (d: Descriptor) =>
 export const agentChoicesOf = (catalog: T3Catalog): AgentChoices => ({
   at: clock().toISOString(),
   instances: catalog.map((p) => ({
+    driver: p.driver,
     instanceId: p.instanceId,
     label: p.displayName ?? p.instanceId,
     models: p.models.map((m) => ({

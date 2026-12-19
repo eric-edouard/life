@@ -799,3 +799,38 @@ internal func fullDiskAccessWhenLifeIsNotListed() async throws {
     #expect(setup.say.contains("If Life isn't in the list, press + and choose Life in Applications."))
     #expect(setup.say.contains { $0.contains("Quit & Reopen") })
 }
+
+@MainActor
+@Test("agent-accounts-stale-poll: a poll's list read before his change never overwrites the newer list")
+internal func agentsPollNeverOverwritesAChange() async throws {
+    let replay: Replay = try Replay()
+    let row = { (id: String) in
+        """
+        {"instanceId":"\(id)","label":"\(id)","enabled":true,"ready":true,"signedIn":true,"canAddAccount":false,\
+        "canInstall":false,"canRemove":\(id != "codex"),"canSignIn":false,"canSignOut":true,"canUpdate":false}
+        """
+    }
+    let both = "[\(row("codex")),\(row("codex_1"))]"
+    let (gate, release): (AsyncStream<Void>, AsyncStream<Void>.Continuation) = AsyncStream<Void>.makeStream()
+    var runs = 0
+    replay.holdRun = { _ in
+        runs += 1
+        // The poll's list waits until his removal and its own list are answered, then answers what T3 had before.
+        if runs == 1 {
+            for await _ in gate { break }
+            replay.replies["agent-service providers"] = (0, both, "")
+        } else {
+            replay.replies["agent-service providers"] = (0, "[\(row("codex"))]", "")
+        }
+    }
+    await replay.supervisor.refresh()
+    let setup: Setup = replay.setup()
+    defer { release.finish(); replay.supervisor.stop(); setup.pause() }
+    let poll: Task<Void, Never> = Task { await setup.readAgents(isPoll: true) }
+    try await eventually { runs == 1 }
+    await setup.removeAgentAccount("codex_1")
+    #expect(setup.agents?.map(\.instanceId) == ["codex"])
+    release.finish()
+    await poll.value
+    #expect(setup.agents?.map(\.instanceId) == ["codex"])
+}

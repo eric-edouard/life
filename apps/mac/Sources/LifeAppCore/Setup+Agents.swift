@@ -5,9 +5,13 @@ import LifeAppWire
 /// own calls (`life agent-service providers`, the ask on stdin so a typed key is never an argument). Life names no
 /// provider: each row and each control is what T3 says of it. Its state lives on `Setup` (`Setup.swift`).
 extension Setup {
-    /// The accounts as T3 lists them now; a sign-in he started ends once T3 says that account is signed in.
-    public func readAgents() async {
-        guard let rows: [AgentAccount] = await providersAsk(ProvidersAsk("list"), isRead: true) else { return }
+    /// The accounts as T3 lists them now; a sign-in he started ends once T3 says that account is signed in. A poll's
+    /// list is dropped when he asked T3 for a change while it was read, so an older list never overwrites a newer one.
+    public func readAgents(isPoll: Bool = false) async {
+        let changes = agentChanges
+        guard let rows: [AgentAccount] = await providersAsk(ProvidersAsk("list"), isRead: true),
+            !isPoll || (changes == agentChanges && !isAskingAgents)
+        else { return }
         // A first list after none could be read (agents were off) clears why; a tap's failure stays.
         if agents == nil { agentsWhy = nil }
         agents = rows
@@ -27,7 +31,7 @@ extension Setup {
                     // A failed read ends nothing: only a step T3 returned does.
                     if let step, agentSignIn?.instanceId == flow.instanceId { show(step, for: flow.instanceId) }
                 }
-                await readAgents()
+                await readAgents(isPoll: true)
             }
             do { try await host.sleep(.seconds(3)) } catch { return }
         }
@@ -52,6 +56,11 @@ extension Setup {
     /// Another account of this one's provider: T3 makes it, and it lists as its own row to sign in.
     public func addAgentAccount(from instanceId: String) async {
         await ask(ProvidersAsk("add-account", instanceId: instanceId))
+    }
+
+    /// An account he added, removed through T3; never a provider's own.
+    public func removeAgentAccount(_ instanceId: String) async {
+        await ask(ProvidersAsk("remove-account", instanceId: instanceId))
     }
 
     /// Sign in: T3 starts its own sign-in, and its page opens in his browser.
@@ -116,6 +125,7 @@ extension Setup {
     private func asking(_ work: () async -> Void) async {
         guard !isAskingAgents else { return }
         isAskingAgents = true
+        agentChanges += 1
         // A tap starts afresh; what went wrong stays until his next one, never cleared by a read.
         agentsWhy = nil
         await work()

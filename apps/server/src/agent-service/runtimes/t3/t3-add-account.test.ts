@@ -13,6 +13,7 @@ import { delimiter, join } from "node:path";
 import { z } from "zod";
 
 import { AgentChoices } from "../../../agent-service-reads/agent-choices";
+import { builtInOf } from "../../../agent-service-reads/agent-service-read";
 import { AGENT_CHOICES } from "../../../core/paths";
 import { embeddedT3Dir } from "../../../core/platform";
 import { guardToolHooksOf } from "../send-guard-env";
@@ -119,6 +120,7 @@ test.skipIf(!(BUILT !== undefined && CODEX !== null))(
       );
       expect(before.find((r) => r.instanceId === "codex")).toMatchObject({
         canAddAccount: true,
+        canRemove: false,
         signedIn: true,
       });
 
@@ -136,6 +138,7 @@ test.skipIf(!(BUILT !== undefined && CODEX !== null))(
       expect(added).toMatchObject({
         // Offered again once this one is in use.
         canAddAccount: false,
+        canRemove: true,
         canSignIn: true,
         enabled: true,
         label: "Codex 2",
@@ -177,10 +180,19 @@ test.skipIf(!(BUILT !== undefined && CODEX !== null))(
       const choices = AgentChoices.parse(
         JSON.parse(readFileSync(AGENT_CHOICES, "utf8"))
       );
-      expect(choices.instances.map((i) => [i.instanceId, i.label])).toEqual([
-        ["codex", "Codex"],
-        [id, "Codex 2"],
+      expect(
+        choices.instances.map((i) => [i.instanceId, i.label, i.driver])
+      ).toEqual([
+        ["codex", "Codex", "codex"],
+        [id, "Codex 2", "codex"],
       ]);
+      // Added accounts share their provider's built-in default (keyed by driver).
+      expect(builtInOf(id, choices)).toMatchObject({
+        driver: "codex",
+        instanceId: id,
+        modelId: "gpt-6.3-astra",
+        options: [{ id: "reasoningEffort", value: "medium" }],
+      });
       // Each account's effort is its reasoning option, as T3's catalog marks it (patch 0008).
       expect(
         choices.instances.map((i) =>
@@ -192,6 +204,20 @@ test.skipIf(!(BUILT !== undefined && CODEX !== null))(
           ["codex", id].map((each) => runtimes.runtime(each).block())
         )
       ).toEqual([undefined, undefined]);
+
+      // Removing the added account drops it from T3 and from the owner's choices.
+      await rowsOf({ instanceId: id, op: "remove-account" });
+      const afterRemove = await listedOnce((rows) =>
+        rows.every((r) => r.instanceId !== id)
+      );
+      expect(afterRemove.some((r) => r.instanceId === id)).toBe(false);
+      await runtimes.refreshChoices();
+      const afterChoices = AgentChoices.parse(
+        JSON.parse(readFileSync(AGENT_CHOICES, "utf8"))
+      );
+      expect(afterChoices.instances.map((i) => i.instanceId)).toEqual([
+        "codex",
+      ]);
     } finally {
       await server?.stop();
     }

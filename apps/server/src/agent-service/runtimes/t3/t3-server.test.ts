@@ -531,16 +531,12 @@ describe("the settings Life holds", () => {
     );
   });
 
-  test("the old holds of provider checks and updates are dropped once; anything else T3 stored stays", () => {
-    const converted = t3SettingsOf({
+  test("what T3 stored of its own stays, provider checks and updates included", () => {
+    const kept = t3SettingsOf({
       autoUpdateProviders: false,
-      enableProviderUpdateChecks: false,
       textGenerationModel: "made-up",
     });
-    expect(Object.keys(converted).filter(isProviderKey)).toEqual([]);
-    expect(converted.textGenerationModel).toBe("made-up");
-    expect(
-      t3SettingsOf({ autoUpdateProviders: true }).autoUpdateProviders
-    ).toBe(true);
+    expect(kept.autoUpdateProviders).toBe(false);
+    expect(kept.textGenerationModel).toBe("made-up");
   });
 });

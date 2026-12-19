@@ -637,7 +637,7 @@ const createCodexActions = (deps) => {
 
 /**
  * One agent account as T3 lists it (`agent-service providers`' rows, `ProviderRow`).
- * @typedef {{ account?: string, canAddAccount: boolean, canInstall: boolean, canSignIn: boolean, canSignOut: boolean, canUpdate: boolean,
+ * @typedef {{ account?: string, canAddAccount: boolean, canInstall: boolean, canRemove: boolean, canSignIn: boolean, canSignOut: boolean, canUpdate: boolean,
  *   enabled: boolean, instanceId: string, label: string, note?: string, ready: boolean, signedIn: boolean }} AgentRow
  * A sign-in T3 runs (`SignInStep`).
  * @typedef {{ fields?: { label: string, name: string, secret: boolean }[], flowId?: string, interactionId?: string,
@@ -645,13 +645,15 @@ const createCodexActions = (deps) => {
  */
 
 /** The agents page's own state, typed (the page's `S` declares no shape): his accounts as T3 lists them (none until
- * read), a sign-in he started, the account whose Sign out he tapped (asking once before it signs out across this PC),
- * and why the last ask failed. */
+ * read), a sign-in he started, the account whose Sign out or Remove he tapped (each asks once), and why the last ask
+ * failed. */
 export const AGENTS = {
   /** @type {AgentRow[] | undefined} */
   rows: undefined,
   /** @type {{ instanceId: string, step: AgentStep } | undefined} */
   signIn: undefined,
+  /** @type {string | undefined} */
+  removing: undefined,
   /** @type {string | undefined} */
   signingOut: undefined,
   why: "",
@@ -736,7 +738,7 @@ const agentSignInOf = (a) => {
   return `${page}${code}${paste}${fields}<div class="chips">${finish}${AGENT_CANCEL}</div>`;
 };
 
-/** The controls T3 says apply to an account now; Sign out asks once first.
+/** The controls T3 says apply to an account now; Sign out and Remove ask once first.
  * @param {AgentRow} a */
 const agentChipsOf = (a) => {
   const id = esc(a.instanceId);
@@ -745,6 +747,9 @@ const agentChipsOf = (a) => {
   }
   if (AGENTS.signingOut === a.instanceId) {
     return `<div class="say">Sign out of ${esc(a.label)}? This signs you out across this computer and stops any running agents.</div><div class="chips"><button type="button" class="chip" data-agent-leave="${id}">Sign out</button><button type="button" class="chip" data-agent-stay>Cancel</button></div>`;
+  }
+  if (AGENTS.removing === a.instanceId) {
+    return `<div class="say">Remove ${esc(a.label)}? Agents set to use it will stop.</div><div class="chips"><button type="button" class="chip" data-agent-drop="${id}">Remove</button><button type="button" class="chip" data-agent-keep>Cancel</button></div>`;
   }
   const chips = [
     a.canInstall
@@ -761,6 +766,9 @@ const agentChipsOf = (a) => {
       : "",
     a.canAddAccount
       ? `<button type="button" class="chip" data-agent-add-account="${id}">Add another account</button>`
+      : "",
+    a.canRemove
+      ? `<button type="button" class="chip" data-agent-remove="${id}">Remove</button>`
       : "",
     a.enabled
       ? `<button type="button" class="chip" data-agent-off="${id}">Turn off</button>`

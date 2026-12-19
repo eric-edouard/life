@@ -4,7 +4,7 @@ import SwiftUI
 
 /// Agent accounts, opened from the menu or a Mac step: the AI accounts his agents run on, as T3 lists them. Each row shows
 /// T3's words and only the controls T3 says apply now (turn on or off, sign in, sign out, update, add another account of
-/// its provider); a sign-in opens its page in his browser and asks here only for what T3 asks back (a code to paste, a key
+/// its provider, remove one added); a sign-in opens its page in his browser and asks here only for what T3 asks back (a code to paste, a key
 /// to type).
 struct AgentsStep: View {
     let setup: Setup
@@ -12,6 +12,8 @@ struct AgentsStep: View {
     @State private var values: [String: String] = [:]
     /// The account whose Sign out he tapped: it signs out across this Mac, so it asks once.
     @State private var signingOut: String?
+    /// The added account whose Remove he tapped: it asks once.
+    @State private var removing: String?
 
     var body: some View {
         SetupPage(setup: setup, answer: "Done", act: { setup.closeAgents() }) {
@@ -53,6 +55,16 @@ struct AgentsStep: View {
                     QuietChip(words: "Cancel") { signingOut = nil }
                 }
                 .disabled(setup.isAskingAgents)
+            } else if removing == a.id {
+                Sentence("Remove \(a.label)? Agents set to use it will stop.")
+                HStack(spacing: Brand.Spacing.s) {
+                    Chip(words: "Remove", small: true) {
+                        removing = nil
+                        act { await setup.removeAgentAccount(a.id) }
+                    }
+                    QuietChip(words: "Cancel") { removing = nil }
+                }
+                .disabled(setup.isAskingAgents)
             } else {
                 HStack(spacing: Brand.Spacing.s) {
                     if a.canInstall { Chip(words: "Install", small: true) { act { await setup.installAgent(a.id) } } }
@@ -64,6 +76,7 @@ struct AgentsStep: View {
                             act { await setup.addAgentAccount(from: a.id) }
                         }
                     }
+                    if a.canRemove { Chip(words: "Remove", small: true) { removing = a.id } }
                     Chip(words: a.enabled ? "Turn off" : "Turn on", small: true) {
                         act { await setup.turnAgent(a.id, on: !a.enabled) }
                     }

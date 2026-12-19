@@ -562,52 +562,63 @@ export interface AgentSelection {
 
 /**
  * His defaults (his words of 19 Dec 2026), in order, for what he set none of: Claude on Opus 5.5 at medium effort, Codex
- * on GPT-6.3-Astra at medium, Pi on DeepSeek V4.1 (1214). Each counts only while T3's catalog lists its instance, model
- * and options (`builtInOf`); Life adds none T3 doesn't offer.
+ * on GPT-6.3-Astra at medium, Pi on DeepSeek V4.1 (1214). Each names T3's driver, so every account of that provider
+ * ("Codex 2" too) has it, and counts only while T3's catalog lists that model and those options on the instance
+ * (`builtInOf`); Life adds none T3 doesn't offer.
  */
 export const BUILT_IN_SELECTIONS: readonly {
-  instanceId: string;
+  driver: string;
   /** The model's T3 id; not named `model`, which only the model stamp's callers may set to a literal. */
   modelId: string;
   options?: SelectionOption[];
 }[] = [
   {
-    instanceId: "claudeAgent",
+    driver: "claudeAgent",
     modelId: "claude-opus-5-5",
     options: [{ id: "effort", value: "medium" }],
   },
   {
-    instanceId: "codex",
+    driver: "codex",
     modelId: "gpt-6.3-astra",
     options: [{ id: "reasoningEffort", value: "medium" }],
   },
-  { instanceId: "pi", modelId: "openrouter/deepseek/deepseek-v4.1-flash-1214" },
+  { driver: "pi", modelId: "openrouter/deepseek/deepseek-v4.1-flash-1214" },
 ];
 
-/** His built-in default for `instanceId` (or the first T3 lists, with none), when T3's catalog lists it now. */
+/**
+ * His built-in default for `instanceId` (with none, the first in his order on any instance T3 lists, in T3's order),
+ * on the instance it holds for, when T3's catalog lists it there now.
+ */
 export function builtInOf(instanceId?: string, choices = readAgentChoices()) {
-  return BUILT_IN_SELECTIONS.filter(
-    (b) => instanceId === undefined || b.instanceId === instanceId
-  ).find((b) => {
-    const model = choices?.instances
-      .find((i) => i.instanceId === b.instanceId)
-      ?.models.find((m) => m.id === b.modelId);
-    return (
-      model !== undefined &&
-      (b.options ?? []).every(
-        (o) =>
-          model.options
-            .find((c) => c.id === o.id)
-            ?.values?.some((v) => v.id === o.value) === true
-      )
-    );
-  });
+  const instances = (choices?.instances ?? []).filter(
+    (i) => instanceId === undefined || i.instanceId === instanceId
+  );
+  for (const b of BUILT_IN_SELECTIONS) {
+    const on = instances.find((i) => {
+      const model =
+        i.driver === b.driver
+          ? i.models.find((m) => m.id === b.modelId)
+          : undefined;
+      return (
+        model !== undefined &&
+        (b.options ?? []).every(
+          (o) =>
+            model.options
+              .find((c) => c.id === o.id)
+              ?.values?.some((v) => v.id === o.value) === true
+        )
+      );
+    });
+    if (on !== undefined) {
+      return { ...b, instanceId: on.instanceId };
+    }
+  }
+  return undefined;
 }
 
 /** A built-in default as a setting reads (`model`, not the constant's `modelId`). */
-const selectionOfBuiltIn = (
-  b: (typeof BUILT_IN_SELECTIONS)[number] | undefined
-) => b && { instanceId: b.instanceId, model: b.modelId, options: b.options };
+const selectionOfBuiltIn = (b: ReturnType<typeof builtInOf>) =>
+  b && { instanceId: b.instanceId, model: b.modelId, options: b.options };
 
 /** His setting for role `role` (`roleSelections`), else his default (`defaultSelection`), else his built-in one T3 lists; none when none is. */
 const settingOf = (role?: AgentRole | null) =>

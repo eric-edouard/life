@@ -299,7 +299,7 @@ export interface RegisteredAgents {
    * What an agent may run on now: T3's ready, signed-in instances, their models and each model's options (`AgentChoices`,
    * the agent service's last read of T3's catalog); empty before its first.
    */
-  choices: AgentChoice[];
+  choices: Omit<AgentChoice, "driver">[];
   /** The agent service's own health (`agentServiceHealthOf`): on, its helper, the main session standing. */
   health: Health;
   helper: "running" | "not running";
@@ -326,7 +326,9 @@ export async function readRegisteredAgents(
     { agents: [], owners: {} }
   );
   const helper = holder("agent-service") ? "running" : "not running";
-  const choices = readAgentChoices()?.instances ?? [];
+  const choices = (readAgentChoices()?.instances ?? []).map(
+    ({ driver: _, ...choice }) => choice
+  );
   if (read.state !== "ok") {
     return {
       agentService: read.state,

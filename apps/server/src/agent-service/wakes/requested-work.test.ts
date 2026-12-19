@@ -490,6 +490,7 @@ describe("requested-work-restart readiness", () => {
       writeJson(AGENT_CHOICES, {
         at: ahead(0),
         instances: ids.map((instanceId) => ({
+          driver: instanceId,
           instanceId,
           label: instanceId,
           models: [],

@@ -104,13 +104,65 @@ test("setup-explicit-known-step: an explicit done or broken step opens exactly t
   expect(live()).not.toContain("unknown");
 });
 
+/** `name`'s declaration in the setup page's source, from `start` to the end of that function. */
+const setupSource = readFileSync(
+  new URL("./setup/setup.js", import.meta.url),
+  "utf8"
+);
+const sourceOf = (start: string, fn: string) => {
+  const from = setupSource.indexOf(start);
+  const end = setupSource.indexOf("\n}\n", setupSource.indexOf(fn, from));
+  return setupSource.slice(from, end + 2);
+};
+
 test("a change on the agents page alone redraws it (its state is in the snapshot)", () => {
-  const source = readFileSync(
-    new URL("./setup/setup.js", import.meta.url),
-    "utf8"
-  );
-  const snapshot = source.split("function snapshot() {")[1]?.split("\n}\n")[0];
-  expect(snapshot).toContain("JSON.stringify([S, AGENTS]");
+  const snapshot = new Function(
+    "S",
+    "AGENTS",
+    `${sourceOf("function snapshot() {", "function snapshot")} return snapshot;`
+  )(S, AGENTS) as () => string;
+  const now = snapshot();
+  expect(snapshot()).toBe(now);
+  AGENTS.removing = "codex_1";
+  try {
+    expect(snapshot()).not.toBe(now);
+  } finally {
+    AGENTS.removing = undefined;
+  }
+});
+
+test("a poll's list read before a tap's change never overwrites the newer list", async () => {
+  type Rows = { instanceId: string }[];
+  const answers: ((rows: Rows) => void)[] = [];
+  const { readAgents, tap } = new Function(
+    "AGENTS",
+    "isAgentRows",
+    "isBusyNow",
+    "providersAsk",
+    `${sourceOf("let agentTaps = 0;", "async function readAgents")}
+    return { readAgents, tap: () => { agentTaps += 1; } };`
+  )(
+    AGENTS,
+    (v: unknown) => Array.isArray(v),
+    () => false,
+    () =>
+      new Promise((resolve) => {
+        answers.push(resolve);
+      })
+  ) as { readAgents: (isPoll?: boolean) => Promise<void>; tap: () => void };
+  const before = AGENTS.rows;
+  try {
+    const poll = readAgents(true);
+    tap();
+    const afterTap = readAgents();
+    answers[1]?.([{ instanceId: "codex" }]);
+    await afterTap;
+    answers[0]?.([{ instanceId: "codex" }, { instanceId: "codex_1" }]);
+    await poll;
+    expect(AGENTS.rows?.map((r) => r.instanceId)).toEqual(["codex"]);
+  } finally {
+    AGENTS.rows = before;
+  }
 });
 
 /** Compile the existing setup action once; inject all its side effects. */

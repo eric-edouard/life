@@ -86,6 +86,8 @@ public final class Setup {
     public internal(set) var agentSignIn: (instanceId: String, step: AgentSignIn)?
     public internal(set) var agentsWhy: String?
     public internal(set) var isAskingAgents = false
+    // How many changes he asked of T3 on the page: a poll's list read before one is older than its answer.
+    var agentChanges = 0
     // Every flow's lines, by the flow's name ("ai", "voice"): the steps that tick themselves.
     public var flows: [String: Flow] = [:]
     // Step 6: iMessage automation (`imessage-automation`), what is proven and his check.

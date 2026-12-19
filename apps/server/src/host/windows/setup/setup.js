@@ -397,7 +397,7 @@ function wire() {
   const body = document.getElementById("body");
   /** @type {NodeListOf<HTMLElement>} */
   const all = body.querySelectorAll(
-    "[data-agent-add-account],[data-agent-cancel],[data-agent-finish],[data-agent-install],[data-agent-off],[data-agent-leave],[data-agent-stay],[data-agent-on],[data-agent-sign-in],[data-agent-sign-out],[data-agent-update],[data-add-google],[data-pair-later],[data-review],[data-ai],[data-bk],[data-cancel],[data-code],[data-codex-cancel],[data-codex-model],[data-codex-models],[data-codex-remove],[data-codex-retry],[data-codex-update],[data-copy],[data-far],[data-lang],[data-speech],[data-retry],[data-save-origin],[data-skip],[data-src],[data-voice-openrouter]"
+    "[data-agent-add-account],[data-agent-cancel],[data-agent-drop],[data-agent-finish],[data-agent-install],[data-agent-keep],[data-agent-off],[data-agent-leave],[data-agent-remove],[data-agent-stay],[data-agent-on],[data-agent-sign-in],[data-agent-sign-out],[data-agent-update],[data-add-google],[data-pair-later],[data-review],[data-ai],[data-bk],[data-cancel],[data-code],[data-codex-cancel],[data-codex-model],[data-codex-models],[data-codex-remove],[data-codex-retry],[data-codex-update],[data-copy],[data-far],[data-lang],[data-speech],[data-retry],[data-save-origin],[data-skip],[data-src],[data-voice-openrouter]"
   );
   for (const el of all) {
     el.onclick = () => tap(el);
@@ -831,10 +831,17 @@ async function providersAsk(ask, isRead = false) {
   }
   return parsedOf(out.out);
 }
-/** The accounts as T3 lists them now; a sign-in he started ends once T3 says that account is signed in. */
-async function readAgents() {
+/** How many taps on the agents page have asked T3 for a change: a poll's list read before one is older than its answer. */
+let agentTaps = 0;
+/** The accounts as T3 lists them now; a sign-in he started ends once T3 says that account is signed in. A poll's list
+ * is dropped when a tap asked T3 for a change while it was read, so an older list never overwrites a newer one. */
+async function readAgents(isPoll = false) {
+  const taps = agentTaps;
+  if (isPoll && isBusyNow()) {
+    return;
+  }
   const rows = await providersAsk({ op: "list" }, true);
-  if (!isAgentRows(rows)) {
+  if (!isAgentRows(rows) || (isPoll && taps !== agentTaps)) {
     return;
   }
   // A first list after none could be read (agents were off) clears why; a tap's failure stays.
@@ -904,6 +911,7 @@ const PLAIN_AGENT_TAPS = [
   ["agentOff", "disable"],
   ["agentInstall", "install"],
   ["agentLeave", "sign-out"],
+  ["agentDrop", "remove-account"],
   ["agentUpdate", "update"],
 ];
 /** What a tap on the agents page asks of T3, or undefined when it asks nothing (or isn't the page's).
@@ -970,15 +978,21 @@ function agentRunOf(d) {
   }
   const [key, op] = plain;
   AGENTS.signingOut = undefined;
+  AGENTS.removing = undefined;
   return () => providersAsk({ instanceId: d[key], op });
 }
 /** A tap on an agent account's control: one ask of T3, then the accounts read again. Whether the tap was the page's.
  * @param {HTMLElement} el */
 function agentTap(el) {
   const d = el.dataset;
-  // Sign out signs him out across this PC: it asks once, in the row.
+  // Sign out signs him out across this PC, and Remove drops an added account: each asks once, in the row.
   if (d.agentSignOut !== undefined || d.agentStay !== undefined) {
     AGENTS.signingOut = d.agentSignOut;
+    draw();
+    return true;
+  }
+  if (d.agentRemove !== undefined || d.agentKeep !== undefined) {
+    AGENTS.removing = d.agentRemove;
     draw();
     return true;
   }
@@ -993,6 +1007,7 @@ function agentTap(el) {
   if (run === undefined) {
     return true;
   }
+  agentTaps += 1;
   busy("Asking your agents…", async () => {
     // A tap starts afresh; what went wrong stays until his next one, never cleared by a read.
     AGENTS.why = "";
@@ -1348,7 +1363,7 @@ async function poll() {
   const isDone = /** @type {{ done?: unknown }} */ (S).done === true;
   if (stepNow() === "agents" && !isDone) {
     await readAgentSignIn();
-    await readAgents();
+    await readAgents(true);
   }
   if (!(document.activeElement instanceof HTMLInputElement)) {
     draw();

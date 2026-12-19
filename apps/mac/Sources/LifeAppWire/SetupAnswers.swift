@@ -115,6 +115,8 @@ public struct AgentAccount: Decodable, Identifiable, Sendable, Equatable {
     /// T3 can add another account of this one's provider, with its own sign-in.
     public let canAddAccount: Bool
     public let canInstall: Bool
+    /// An account added beside its provider's own: T3 can remove it.
+    public let canRemove: Bool
     public let canSignIn: Bool
     public let canSignOut: Bool
     public let canUpdate: Bool

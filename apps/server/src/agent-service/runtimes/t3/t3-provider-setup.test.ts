@@ -80,6 +80,7 @@ describe("provider rows", () => {
       {
         canAddAccount: false,
         canInstall: false,
+        canRemove: false,
         canSignIn: true,
         canSignOut: false,
         canUpdate: false,
@@ -93,6 +94,7 @@ describe("provider rows", () => {
         account: "someone@example.test",
         canAddAccount: true,
         canInstall: false,
+        canRemove: true,
         canSignIn: false,
         canSignOut: true,
         canUpdate: true,
@@ -105,6 +107,7 @@ describe("provider rows", () => {
       {
         canAddAccount: false,
         canInstall: false,
+        canRemove: false,
         canSignIn: false,
         canSignOut: false,
         canUpdate: false,
@@ -465,6 +468,31 @@ describe("updating", () => {
       runProviderSetup(t3.client, { instanceId: "alpha", op: "add-account" })
     ).rejects.toThrow("T3 offers no other account beside alpha");
     expect(t3.calls.map((c) => c.tag)).toEqual(["server.getConfig"]);
+  });
+
+  test("an added account is removed by T3's own remove; a provider's own instance never", async () => {
+    const t3 = fakeT3({ "server.getConfig": config });
+    await runProviderSetup(t3.client, {
+      instanceId: "beta_2",
+      op: "remove-account",
+    });
+    expect(t3.calls.map((c) => c.tag)).toEqual([
+      "server.getConfig",
+      "server.updateSettings",
+      "server.getConfig",
+    ]);
+    expect(t3.calls[1]?.payload).toEqual({
+      patch: {},
+      providerInstanceMutation: { instanceId: "beta_2", operation: "remove" },
+    });
+    const refused = fakeT3({ "server.getConfig": config });
+    await expect(
+      runProviderSetup(refused.client, {
+        instanceId: "alpha",
+        op: "remove-account",
+      })
+    ).rejects.toThrow("alpha is no added account");
+    expect(refused.calls.map((c) => c.tag)).toEqual(["server.getConfig"]);
   });
 
   test("an install is T3's own", async () => {
