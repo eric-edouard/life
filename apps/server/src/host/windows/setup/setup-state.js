@@ -58,7 +58,8 @@ export const S = {
   openedUrl: "",
   origin: "",
   originWhy: "",
-  pairedAtEntry: false,
+  // Whether a phone was paired when he entered the pair step; unknown (undefined) until `/app` answers there.
+  pairedAtEntry: undefined,
   pairSince: 0,
   phone: "",
   picked: {},
@@ -217,8 +218,21 @@ export function phoneOriginProblem() {
 export const isFinished = (app) =>
   app?.started === true && app?.phonePaired === true;
 
+/**
+ * Whether `/app`'s answer on the pair step shows a phone paired since he entered it. The first answer after an
+ * unanswered entry only notes the phone it finds: a paired install's "Pair an app…" stays on the code (#3742).
+ */
+export function isPairedSinceEntry(app) {
+  if (S.pairedAtEntry === undefined) {
+    S.pairedAtEntry = app.phonePaired === true;
+    return false;
+  }
+  return !S.pairedAtEntry && app.phonePaired === true;
+}
+
 export function enterPair() {
-  S.pairedAtEntry = S.app?.phonePaired === true;
+  // An unanswered `/app` notes nothing: its first answer on this step does (#3742).
+  S.pairedAtEntry = S.app ? S.app.phonePaired === true : undefined;
   S.pairSince = pageNow();
   S.link = "";
   S.code = "";

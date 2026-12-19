@@ -17,6 +17,7 @@ import {
   aiPicks,
   creditsDone,
   enterPair,
+  isPairedSinceEntry,
   FAR,
   hasEnabledSources,
   integrationWithId,
@@ -1270,10 +1271,10 @@ async function showQr() {
 function watchPhone() {
   // Only once the page entered its step (`start`): `enterPair` must first note a phone paired before he came here
   // (the tray's "Pair an app…" for a second app), or that phone would end the setup at once.
-  if (!S.started || stepNow() !== "pair" || S.pairedAtEntry || S.done) {
+  if (!S.started || stepNow() !== "pair" || S.done) {
     return;
   }
-  if (S.app?.phonePaired === true) {
+  if (isPairedSinceEntry(S.app)) {
     finish();
   }
 }
