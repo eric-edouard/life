@@ -198,11 +198,13 @@ const interruptedBefore = (
 /** His words of an ask as he spoke or wrote them, or that he sent files alone. */
 function wordsLineOf(ask: Ask) {
   if (ask.spoken) {
-    const when = `${ask.spoken.at ? `, said ${ask.spoken.at}` : ""}${ask.spoken.conversation ? `, turn ${ask.spoken.turn} of conversation \`${ask.spoken.conversation}\`` : ""}`;
+    const where = ask.spoken.conversation
+      ? `, turn ${ask.spoken.turn} of conversation \`${ask.spoken.conversation}\``
+      : "";
     // What a press does is his to say: his standing instructions (in force on every request) may redefine it.
     return ask.spoken.trigger === "press"
-      ? `He pressed the button on his pendant${when}. His words just before the press, his ask unless his standing instructions say what a press does: ${JSON.stringify(ask.words)}`
-      : `His words, spoken to Life ("hey Life"${when}): ${JSON.stringify(ask.words)}`;
+      ? `He pressed the button on his pendant${ask.spoken.at ? ` at ${ask.spoken.at}` : ""}${where}. His words just before the press, his ask unless his standing instructions say what a press does: ${JSON.stringify(ask.words)}`
+      : `His words, spoken to Life ("hey Life"${ask.spoken.at ? `, said ${ask.spoken.at}` : ""}${where}): ${JSON.stringify(ask.words)}`;
   }
   if (ask.siri) {
     return `His ask, through Siri on his iPhone (words Siri's model composed from what it heard, ${localTime(clock().toISOString())}; Siri reads your answer aloud): ${JSON.stringify(ask.words)}`;

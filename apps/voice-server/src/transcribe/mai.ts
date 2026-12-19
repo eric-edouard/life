@@ -55,6 +55,8 @@ export function submit(
 interface SendChecks {
   heldBack?: () => string | null;
   required: MaiUse | MaiUse[];
+  // Shorter than the quick send's own (a wake clip alone, whose local words are ready).
+  timeoutMs?: number;
 }
 
 const ComposerAnswer = z.object({
@@ -184,7 +186,7 @@ export async function transcribeNow(
 > {
   const answer = await post(config, audio, keyterms, {
     ...checks,
-    timeoutMs: QUICK_TIMEOUT_MS,
+    timeoutMs: checks.timeoutMs ?? QUICK_TIMEOUT_MS,
   });
   return answer.kind === "completed"
     ? {

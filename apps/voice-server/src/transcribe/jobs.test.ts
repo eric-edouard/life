@@ -655,7 +655,7 @@ test("wake priority respects held audio, retry deadlines, source and trimmed sil
   }
 });
 
-test("a pending press's job is claimed first, past a backlog; a press on another source changes nothing", () => {
+test("every job a pending press waits on is claimed first, past a backlog, even ended before the press; a press on another source changes nothing", () => {
   const fixture = testDb();
   try {
     const queued = (createdAt: number, start: number, sourceId = SOURCE) => {
@@ -677,21 +677,24 @@ test("a pending press's job is claimed first, past a backlog; a press on another
       return id;
     };
     const backlog = queued(1, 100);
-    const pressed = queued(2, 1000);
+    // He spoke, paused, then pressed: both jobs end before the press, within its lookback.
+    const earlier = queued(2, 100_000);
+    const pressed = queued(3, 120_000);
     const press = (sourceId: string) =>
       fixture.db
         .insert(buttonPresses)
-        .values({ id: randomUUID(), pressedAt: new Date(1020), sourceId })
+        .values({ id: randomUUID(), pressedAt: new Date(121_000), sourceId })
         .run();
-    const first = () =>
-      claimDueJobs(fixture.db, new Date(5000), new Date(5000), 1).map(
+    const claimed = (room: number) =>
+      claimDueJobs(fixture.db, new Date(200_000), new Date(200_000), room).map(
         (j) => j.id
       );
-    expect(first()).toEqual([backlog]);
+    expect(claimed(1)).toEqual([backlog]);
     press("other-source");
-    expect(first()).toEqual([backlog]);
+    expect(claimed(1)).toEqual([backlog]);
     press(SOURCE);
-    expect(first()).toEqual([pressed]);
+    expect(claimed(1)).toEqual([earlier]);
+    expect(claimed(3)).toEqual([earlier, pressed, backlog]);
   } finally {
     fixture.drop();
   }

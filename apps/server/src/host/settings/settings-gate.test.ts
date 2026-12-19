@@ -293,6 +293,14 @@ test("destructiveSettingChangesConfirm: service-disable settings including conne
   }
   expect(changeRulesOf(speakers, false, true).has("confirm")).toBe(false);
   expect(changeRulesOf(speakers, true, false).has("confirm")).toBe(true);
+  // Sending the Hey Life clip to MAI asks "Are you sure?"; bringing it back to the Mac doesn't.
+  const heyLife = settingDefinitionOf("voice.heyLifeTranscriber");
+  if (!heyLife) {
+    throw new Error("Missing Hey Life transcriber setting");
+  }
+  expect(changeRulesOf(heyLife, "local", "mai").has("confirm")).toBe(true);
+  expect(changeRulesOf(heyLife, "mai", "local").has("confirm")).toBe(false);
+  expect(changeRulesOf(heyLife, "mai", null).has("confirm")).toBe(false);
 });
 
 test("the auto-add permission is a setting kept in the ledger: off by default, on and off again through the gate, refused while the to-do list is off", async (): Promise<void> => {

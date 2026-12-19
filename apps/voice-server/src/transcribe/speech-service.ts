@@ -123,6 +123,9 @@ export function maiDisallowed(
   required?: MaiUse | MaiUse[]
 ): string | null {
   const uses = Array.isArray(required) ? required : [required];
+  if (uses.length === 0) {
+    return "no MAI use is named";
+  }
   for (const use of uses) {
     const why =
       use === "wake"

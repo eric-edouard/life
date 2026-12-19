@@ -457,3 +457,21 @@ test.each([
     ).toHaveLength(1);
   }
 );
+
+test("Hey Life on MAI, MAI hears no words in the clip: its local words stay", async () => {
+  setSwitches(env.db, { heyLife: true, heyLifeTranscriber: "mai" });
+  fake.respond = () =>
+    Response.json({
+      language: "eng",
+      text: "",
+      usage: { cost: 0.0005, seconds: 3 },
+      words: [],
+    });
+  const { job, words } = await markedBlock(WAKE_GRANT);
+  expect(uploads()).toHaveLength(1);
+  expect(words).toEqual([
+    ["Before", 1],
+    ["Local", 3],
+  ]);
+  expect(job.state).toBe("completed");
+});

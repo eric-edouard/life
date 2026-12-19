@@ -390,26 +390,26 @@ export function settingsWithOf(
   return put(settings, def.key.split("."), "");
 }
 
-const PHONE_DICTATION_RANK: Record<string, number> = {
-  apple: 0,
-  host: 1,
-  remote: 2,
+// Choices ranked by how much leaves the Mac, the narrowest (also the default) at 0: only a move up widens.
+const LEAVING_RANKS: Record<string, Record<string, number>> = {
+  "phone.dictation": { apple: 0, host: 1, remote: 2 },
+  "voice.heyLifeTranscriber": { local: 0, mai: 1 },
 };
 
 /**
  * Whether a change of a `leaves` setting widens what leaves the Mac or changes a path Life runs, so it needs his
- * confirm: anything but turning it off or narrowing a list (or moving `phone.dictation` to a narrower tier). Pure.
+ * confirm: anything but turning it off or narrowing a list (or moving a ranked choice, `LEAVING_RANKS`, to a narrower
+ * tier). Pure.
  */
 export function isWideningOf(before: unknown, after: unknown, key?: string) {
   if (key === "agentService.scopes") {
     return isScopesWideningOf(before, after);
   }
-  if (key === "phone.dictation") {
-    const beforeRank =
-      PHONE_DICTATION_RANK[typeof before === "string" ? before : "apple"] ?? 0;
-    const afterRank =
-      PHONE_DICTATION_RANK[typeof after === "string" ? after : "apple"] ?? 0;
-    return afterRank > beforeRank;
+  const ranks = key === undefined ? undefined : LEAVING_RANKS[key];
+  if (ranks) {
+    const rank = (v: unknown) =>
+      (typeof v === "string" ? ranks[v] : undefined) ?? 0;
+    return rank(after) > rank(before);
   }
   if (after === null || after === undefined || after === false) {
     return false;

@@ -37,7 +37,7 @@ import {
   withdrawJob,
 } from "../store/index";
 import type { TranscriptionConfig } from "./config";
-import { hearRouted } from "./hear-routed";
+import { hearRouted, WAKE_CLIP_TIMEOUT_MS } from "./hear-routed";
 import type { OnCompleted } from "./job-results";
 import {
   answered,
@@ -357,7 +357,15 @@ async function hear(w: Worker, job: Job, bytes: Uint8Array) {
       send: (post) =>
         w.paidSend(
           job.id,
-          { priority: "ordinary", required, waitMs: slotWaitOf(job) },
+          // A wake clip is his ask: it waits ahead like dictation, and alone no longer than its own send.
+          {
+            priority: clip ? "interactive" : "ordinary",
+            required,
+            waitMs:
+              clip && route.routed.length === 0
+                ? Math.min(slotWaitOf(job), WAKE_CLIP_TIMEOUT_MS)
+                : slotWaitOf(job),
+          },
           () => {
             const left = dispatch(w, job, {
               maybeBilled: true,

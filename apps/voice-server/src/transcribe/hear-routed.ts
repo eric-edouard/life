@@ -26,6 +26,8 @@ export const textFrom = (raw: unknown) =>
   textOf(parseTranscript(raw).transcript.words).trim();
 
 export type HeardRoute = "turns" | "mai";
+/** How long a wake clip sent alone may take at MAI: its local words are ready, so his ask waits no longer. */
+export const WAKE_CLIP_TIMEOUT_MS = 5000;
 type Hearing = Heard & { cloudOnly?: true };
 
 /** Only a deliberate cloud-only choice can bypass the local speech service. */
@@ -185,7 +187,11 @@ export async function hearRouted(
       config,
       new Blob([excerpt.audio.slice()]),
       keyterms,
-      { required, heldBack }
+      {
+        heldBack,
+        required,
+        ...(routed.length === 0 && { timeoutMs: WAKE_CLIP_TIMEOUT_MS }),
+      }
     );
     record(db, `mai.${said.kind}`, { ...ref, turns: true });
     const outcome = routedOf(said, excerpt);
@@ -214,16 +220,23 @@ export async function hearRouted(
   ): Routed {
     if (said.kind === "done") {
       const words = uncut(said.transcript.words, cut.spans);
+      // The clip keeps its local words when MAI heard none in it (the clip runs to the block's end).
+      const isClipUnheard =
+        clip !== undefined && !words.some((w) => w.start >= clip.start);
+      if (isClipUnheard) {
+        record(db, "wake.clip_local", { ...ref, error: "MAI heard no words" });
+      }
+      const used = isClipUnheard ? routed : toMai;
       return {
         billableSeconds: said.billableSeconds,
         error: null,
         kind: "heard",
         maybeBilled: false,
-        transcript: transcriptOf(heard, toMai, {
+        transcript: transcriptOf(heard, used, {
           languageCode: said.transcript.languageCode,
           words,
         }),
-        unheard: unheardOf(toMai, heard.words, words),
+        unheard: unheardOf(used, heard.words, words),
       };
     }
     if (said.later) {

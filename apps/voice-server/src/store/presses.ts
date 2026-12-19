@@ -253,6 +253,7 @@ const settlePendingPresses = (
 };
 
 export {
+  PRESS_OVERLAP_LOOKBACK_MS,
   pendingPressesForSource,
   pressesByIds,
   recordPress,
