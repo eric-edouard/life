@@ -199,7 +199,8 @@ A failed tier blocks Windows from a tag, as the release job's Windows gate alrea
 
 ## Milestones
 
-- [ ] M1 · Diagnostics (stage events, tray state log, "Copy diagnostics"); unit tier on Windows for `host/windows` and `core/lock`; desktop probe with screenshot and UIA tray click; `WINDOWS_PATHS` extended (G16, G7).
+- [x] M1 · Diagnostics (stage events, tray state log, "Copy diagnostics"); unit tier on Windows for `host/windows` and `core/lock`; desktop probe with screenshot and UIA tray click; `WINDOWS_PATHS` extended (G16, G7).
+  Outcome: landed; 106 Windows unit tests pass unchanged, and the probe proves the frozen state and both frozen-menu clicks on `windows-latest` (UIA finds the icon, a real click opens the menu, Active Accessibility clicks its items because managed UIA sees the WinForms popup as an empty pane); the zip goes to Downloads, not the Desktop OneDrive backs up; `WINDOWS_PATHS` left to M2a, which owns `hosted-plan.ts`.
 - [ ] M2a · Lock identity survives pid reuse; the supervisor's lock waits become try-once; repros fail before the fix (G22, G12, likely G8).
 - [ ] M2b · Child backoff; installed build with planted-lock and gateway-kill fault tests; quit during a nightly; job-object grandchild; backup and restore (G10, G4, G20).
 - [ ] M3 · macOS-staged T3 (cached) feeds one runner build; non-silent install with auto-launch and icon asserts; Playwright setup with screenshots; artifacts (G1, G14).
