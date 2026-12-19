@@ -43,6 +43,61 @@ jobs:
           name: windows-tray-probe
           path: ${{ runner.temp }}/tray-probe
           if-no-files-found: warn
+  update:
+    name: Update installed Windows Life from N to N+1
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version-file: package.json
+          no-cache: true
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.bun/install/cache
+          key: bun-cache-${{ runner.os }}-${{ hashFiles('bun.lock') }}
+          restore-keys: |
+            bun-cache-${{ runner.os }}-
+      - run: bun install --frozen-lockfile --ignore-scripts
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.0.0
+        with:
+          dotnet-version: 9.0.x
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.dotnet/tools
+          key: dotnet-vpk-1.2.161-${{ runner.os }}
+      # N, then N+1 beside it: each build starts from an empty dist/windows, so N's release is moved out first.
+      - name: Package N and N+1 without signing or publishing
+        timeout-minutes: 15
+        shell: bash
+        run: |
+          command -v vpk >/dev/null || dotnet tool install -g vpk --version 1.2.161
+          bun scripts/packaging/windows.ts 0.1.0
+          mv dist/windows/releases "$RUNNER_TEMP/release-n"
+          bun scripts/packaging/windows.ts 0.1.1
+      - name: Install N, then update it to N+1 through a local feed
+        timeout-minutes: 20
+        run: ./scripts/packaging/check-windows-update.ps1 -Old "$env:RUNNER_TEMP\release-n" -Feed dist/windows/releases -NewExe dist/windows/app/life.exe
+      # Logs only: the state folder beside them holds the local key and the paired app's grants.
+      - name: Collect the logs
+        if: "!cancelled()"
+        run: |
+          $out = Join-Path $env:RUNNER_TEMP 'update-logs'
+          New-Item -ItemType Directory -Force -Path $out | Out-Null
+          foreach ($dir in @('Life/state/log', 'Life/Logs')) {
+            $from = Join-Path $env:LOCALAPPDATA $dir
+            if (Test-Path $from) { Copy-Item -LiteralPath $from -Destination (Join-Path $out ($dir -replace '/', '-')) -Recurse }
+          }
+          Get-ChildItem (Join-Path $env:LOCALAPPDATA 'LifeApp') -File -Filter '*.log' -ErrorAction SilentlyContinue | Copy-Item -Destination $out
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: "!cancelled()"
+        with:
+          name: windows-update-logs
+          path: ${{ runner.temp }}/update-logs
+          if-no-files-found: warn
   windows:
     name: Verify Windows Codex signature & loopback
     runs-on: windows-latest
