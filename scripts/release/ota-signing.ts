@@ -1,6 +1,6 @@
 import { randomBytes } from "node:crypto";
 import { existsSync } from "node:fs";
-import { mkdir, rm } from "node:fs/promises";
+import { mkdir } from "node:fs/promises";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { clock, DAY } from "@life/server/src/core/clock";
@@ -65,6 +65,11 @@ async function setAsideUnopenable(): Promise<void> {
   const others = [...listed.matchAll(QUOTED)]
     .map((m) => m[1] ?? "")
     .filter((k) => k && k !== SIGNING_KEYCHAIN);
+  if (others.length === 0) {
+    throw new Error(
+      `${SIGNING_KEYCHAIN} is the only keychain listed: not touching the search list`
+    );
+  }
   await execOk(["security", "list-keychains", "-d", "user", "-s", ...others]);
   await execOk(["mv", SIGNING_KEYCHAIN, aside]);
 }
@@ -90,7 +95,6 @@ async function ensureSigningKeychain(): Promise<string> {
       await setAsideUnopenable();
     }
     pass = randomBytes(24).toString("hex");
-    await rm(SIGNING_KEYCHAIN, { force: true });
     await securityWithSecret(
       `create-keychain -p ${pass} "${SIGNING_KEYCHAIN}"`
     );
