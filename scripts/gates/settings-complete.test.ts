@@ -263,6 +263,7 @@ const NOT_SETTING_PHONE_STORAGE: Record<string, string> = {
   e2eReset: "debug end-to-end launch argument, not a production preference",
   e2eScenario: "debug end-to-end launch argument, not a production preference",
   faceNote: "Watch complication note cache",
+  fakeOmiUpdate: "debug launch scenario, not a production preference",
   fakePendant: "debug launch scenario, not a production preference",
   heartbeatSchedule: "next heartbeat work schedule",
   importedAudioCheckedBuild:

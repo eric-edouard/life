@@ -57,7 +57,7 @@ struct OmiUpdateRow: View {
                         .font(.line).foregroundStyle(Palette.muted)
                 }
                 Spacer(minLength: 0)
-                Image(systemName: "chevron.right").font(.meta).foregroundStyle(Palette.faint)
+                RowValue()
             }
             .contentShape(.rect)
         }
