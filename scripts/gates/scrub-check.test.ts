@@ -1,5 +1,5 @@
 import { expect, test as it } from "bun:test";
-import { writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { testWorkspace } from "../shared/test-workspace";
 import {
@@ -24,6 +24,43 @@ it("a committed credential is found by path, and masked in logs", () => {
   expect(maskCredentials(`failed: ${KEY} rejected`)).toBe(
     "failed: [credential] rejected"
   );
+});
+
+it("scrub-killed-grep-fails-closed: a git grep a signal kills fails the scan; a plain no-match passes", () => {
+  // regression case: scrub-killed-grep-fails-closed
+  using ws = testWorkspace();
+  const bin = join(ws.path, "bin");
+  mkdirSync(bin);
+  const fakeGit = join(bin, "git");
+  // Bun resolves a command from the PATH it started with, so the scan runs in a child that has the fake git first.
+  const probe = join(ws.path, "probe.ts");
+  writeFileSync(
+    probe,
+    `import { readCredentialFiles } from ${JSON.stringify(join(import.meta.dir, "scrub-check.ts"))};
+try {
+  console.log(JSON.stringify(readCredentialFiles(["."], ${JSON.stringify(ws.path)})));
+} catch (e) {
+  console.log(\`threw: \${(e as Error).message}\`);
+}
+`
+  );
+  const scan = (script: string): string => {
+    writeFileSync(fakeGit, script);
+    chmodSync(fakeGit, 0o755);
+    return Bun.spawnSync([process.execPath, probe], {
+      env: { ...Bun.env, PATH: `${bin}:${Bun.env.PATH}` },
+      stderr: "pipe",
+      stdout: "pipe",
+    })
+      .stdout.toString()
+      .trim();
+  };
+  // Killed mid-scan: no exit code. Before Bun 1.5's types this read as "no hits".
+  expect(scan("#!/bin/sh\nkill -9 $$\n")).toStartWith(
+    "threw: scrub: git grep failed"
+  );
+  // Exit 1 is git grep's "nothing found".
+  expect(scan("#!/bin/sh\nexit 1\n")).toBe("[]");
 });
 
 it("Resend, Fly, Stripe, Slack, Google and npm key shapes are masked; a near miss is not", () => {
