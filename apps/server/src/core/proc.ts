@@ -12,6 +12,7 @@ export function killTree(pid: number) {
   Bun.spawnSync(["taskkill", "/PID", String(pid), "/T", "/F"], {
     stderr: "ignore",
     stdout: "ignore",
+    timeout: 10_000,
     windowsHide: true,
   });
 }

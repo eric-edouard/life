@@ -192,7 +192,9 @@ export function startChild(name: string, args: string[]): Child {
 
 /** Ends a child and everything it started, in one go. */
 export function stopChild(child: Pick<Child, "pid">) {
+  // Bounded: this runs on the supervisor's one loop, and a taskkill that never returns would freeze setup's page and the tray.
   Bun.spawnSync(["taskkill", "/PID", String(child.pid), "/T", "/F"], {
+    timeout: 10_000,
     windowsHide: true,
   });
 }

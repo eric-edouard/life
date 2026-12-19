@@ -7,7 +7,7 @@ const VALUE = "Life";
 
 /** `reg` with `args`: the one way Life edits the registry, quietly and without a window. */
 const reg = (...args: string[]) => {
-  Bun.spawnSync(["reg", ...args], { windowsHide: true });
+  Bun.spawnSync(["reg", ...args], { timeout: 10_000, windowsHide: true });
 };
 
 /** Life starts at login as `exe` (the supervisor's own path by default). */
