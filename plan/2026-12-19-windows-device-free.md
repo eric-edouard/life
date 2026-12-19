@@ -201,7 +201,7 @@ A failed tier blocks Windows from a tag, as the release job's Windows gate alrea
 
 - [x] M1 · Diagnostics (stage events, tray state log, "Copy diagnostics"); unit tier on Windows for `host/windows` and `core/lock`; desktop probe with screenshot and UIA tray click; `WINDOWS_PATHS` extended (G16, G7).
   Outcome: landed; 106 Windows unit tests pass unchanged, and the probe proves the frozen state and both frozen-menu clicks on `windows-latest` (UIA finds the icon, a real click opens the menu, Active Accessibility clicks its items because managed UIA sees the WinForms popup as an empty pane); the zip goes to Downloads, not the Desktop OneDrive backs up; `WINDOWS_PATHS` left to M2a, which owns `hosted-plan.ts`.
-- [ ] M2a · Lock identity survives pid reuse; the supervisor's lock waits become try-once; repros fail before the fix (G22, G12, likely G8).
+- [x] M2a · Lock identity survives pid reuse; the supervisor's lock waits become try-once; repros fail before the fix (G22, G12, likely G8).
 - [x] M2b · Child backoff; installed build with planted-lock and gateway-kill fault tests; quit during a nightly; job-object grandchild; backup and restore (G10, G4, G20).
   - Outcome: a crashed child waits 5 s doubling to 300 s, reset after a 30 s run, and no reconcile starts it early. On
     the installed build, `/event` and `/app` answer under 1 s with live-pid settings and handoffs locks that stay their
@@ -237,6 +237,14 @@ A failed tier blocks Windows from a tag, as the release job's Windows gate alrea
   compiled search worker (#2693) is left out: only the gateway's connector `search` spawns it, behind a paired token,
   so its smoke test belongs to M4's loopback `/mcp` fixture.
 - [ ] M8 · Manual proof: iOS Simulator against AWS Windows through the real relay, plus sign-in, SmartScreen, login after reboot, and sleep (owner spend). Then the owner decides on the next real PC.
+  - Owner approved the AWS spend (19 Dec 2026). It runs once M4, M5 and F1 are on main.
+- [ ] F1 · Fix the setup page error on main ("Cannot read properties of undefined (reading 'abort')": step 2 loses Continue). M3's Chromium job caught it in run 50539866855.
+- [ ] F2 · Velopack is denied waiting for the supervisor before updating ("Access is denied"). Make it wait on what it's allowed to, or have the supervisor quit before Velopack replaces the files; prove it in M6's update job.
+- [ ] F3 · Speech as a tag gate: the release's Windows job runs the offline speech check before a Windows tag publishes; a mid-week keepalive so the 2.9 GB model cache stops expiring.
+- [ ] F4 · Backups: `backup.json`'s snapshot IDs follow the `complete` retag; "back up again after a restore" runs on Windows with real restic.
+- [ ] F5 · The tray probe's flakiness, judged on its next 10 promotion runs; any flake gets a fix or a retry with a cause.
+- [ ] F6 · PostHog read access: a read-only personal API key in 1Password Agents and `~/.zshrc`, then the setup-progress queries in `docs/operations.md` checked against live data (needs the owner's Chrome bridge, or a key he makes).
+- [ ] F7 · Pilot leftovers: delete the pilot installers in S3 once their links expire (26 Dec 2026), and stop and keep the AWS instance between bursts.
 
 ## Checks that would expose a wrong result
 
@@ -271,5 +279,14 @@ A failed tier blocks Windows from a tag, as the release job's Windows gate alrea
   - M2 is split and G11 is cut.
 
 ## Next safe action
+
+The owner said "full send" (19 Dec 2026). Builders run in parallel, at most four at a time:
+
+1. F1, M4 and M5 are running now.
+2. F2, F3 and F4 go to one follow-up builder.
+3. M8 runs on AWS once M4, M5 and F1 are on main.
+4. F5 and F7 come last, and F6 when the owner's browser bridge or key arrives.
+
+Earlier note:
 
 M1, one PR: diagnostics, the unit tier on Windows and the desktop probe.
