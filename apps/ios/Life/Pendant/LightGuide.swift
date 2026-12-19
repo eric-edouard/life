@@ -17,11 +17,11 @@ struct LightGuide: View {
         capture.hasKnownPendant ? [CaptureStore.pairedKind] : DeviceKind.allCases
     }
 
-    /// `phone.pendantLight`, while a Limitless Pendant is the one paired.
+    /// `phone.pendantLight`, while one pendant is paired.
     private var brightness: Setting? {
-        guard kinds == [.limitless], let view = life.settings.value,
+        guard kinds.count == 1, let view = life.settings.value,
             let setting = view.setting("phone.pendantLight"),
-            isVisibleSetting(setting, view: view, isOmi: false)
+            isVisibleSetting(setting, view: view)
         else { return nil }
         return setting
     }
