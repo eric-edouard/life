@@ -1,4 +1,4 @@
-// The install page (copied beside the page's server, `ota-server.ts`): one screen that says where his iPhone stands
+// The install page (copied beside the page's server, `ota-server.ts`): one screen that says where his iPhones stand
 // against the newest build and carries an install from tap to the app's own first report. Its state comes from
 // `ota-view.ts`; the page's script embeds that as written and only draws what it returns. Life's look: black and
 // cream, DM Sans for display, quiet fills, no borders (`assets/brand/tokens.css`, the `life-design` skill).
@@ -49,12 +49,13 @@ header p { margin: 2px 0 0; color: var(--muted); font-size: 13px; }
 .steps i { flex: 1; height: 6px; border-radius: 999px; background: var(--tint); }
 .steps i.done { background: var(--fg); } .steps i.now { background: var(--fg); animation: now 1.6s ease-in-out infinite alternate; }
 @keyframes now { from { opacity: 0.25; } to { opacity: 0.75; } }
-.facts { display: flex; align-items: center; gap: 8px; }
-.fact { flex: 1; min-width: 0; display: grid; gap: 2px; padding: 12px 14px; background: var(--wash); border-radius: 18px; font-size: 15px; }
-.fact span { color: var(--muted); font-size: 13px; }
-.fact b { font-weight: 600; font-variant-numeric: tabular-nums; }
-.fact small { color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.arrow { flex: none; width: 18px; height: 18px; color: var(--muted); }
+.phones { background: var(--wash); border-radius: 18px; padding: 4px 16px; }
+.phones ul { list-style: none; margin: 0; padding: 0; }
+.phones li { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; padding: 12px 0; }
+.phones b { font-weight: 600; } .phones span { font-variant-numeric: tabular-nums; text-align: right; }
+.phones small { display: block; color: var(--muted); font-size: 13px; }
+.phones li[data-tone="flag"] small { color: var(--flag); } .phones li[data-tone="ok"] small { color: var(--ok); }
+.phones p { margin: 0; padding: 0 0 12px; color: var(--muted); font-size: 13px; font-variant-numeric: tabular-nums; }
 .flow { display: flex; align-items: center; gap: 6px; margin-top: 12px; font-size: 13px; color: var(--muted); }
 .flow span { display: flex; align-items: center; gap: 6px; white-space: nowrap; }
 .flow span::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--tint); flex: none; }
@@ -83,9 +84,6 @@ ul.older li { color: var(--muted); }
 @media (prefers-reduced-motion: reduce) { .meter span { transition: none; } .meter.wait span { animation: none; width: 100%; opacity: 0.3; } .steps i.now { animation: none; opacity: 0.5; } .flow span.now::before { animation: none; } }
 `;
 
-/** The arrow from his iPhone's build to the newest one. */
-const ARROW_SVG =
-  '<svg class="arrow" viewBox="0 0 18 18" aria-label="then"><path d="M3 9h11m-4-4 4 4-4 4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 /** The Home Screen copy's name, as iOS lists it under Notifications. */
 const UPDATES_NAME = "Life Updates";
 
@@ -99,7 +97,6 @@ ${EMBEDDED_SCRIPT}
 const PAGE = "__PAGE__";
 const $ = (id) => document.getElementById(id);
 const TICK = ${JSON.stringify(TICK_SVG)};
-const ARROW = ${JSON.stringify(ARROW_SVG)};
 const INSTALL_STEPS = ["Download", "Install", "Open Life"];
 let status;
 let reached = true;
@@ -109,10 +106,14 @@ let showAll = false;
 let checkedAt = 0;
 let isChecking = true;
 const make = (tag, text, cls) => { const el = document.createElement(tag); if (text !== undefined) el.textContent = text; if (cls) el.className = cls; return el; };
-function fact(label, value, note) {
-  const card = make("div", undefined, "fact");
-  card.append(make("span", label), make("b", value), make("small", note));
-  return card;
+function phoneItem(row) {
+  const li = make("li");
+  li.dataset.tone = row.tone;
+  const name = make("b", row.name);
+  const build = make("span", row.build);
+  build.append(make("small", row.note));
+  li.append(name, build);
+  return li;
 }
 function draw() {
   const now = Date.now();
@@ -146,18 +147,16 @@ function draw() {
     });
     flow.replaceChildren(...parts);
   }
-  const facts = $("facts");
-  facts.replaceChildren();
   const latest = reached && status ? status.latest : null;
-  const phone = reached && status && typeof status.phone === "object" ? status.phone : null;
-  // Left to right: what his iPhone runs, then the newest build it can take; one card once they are the same.
-  const isSame = phone && latest && phone.build === latest.build;
-  if (phone) facts.append(fact(isSame ? "On your iPhone · newest" : "On your iPhone", buildLabelOf(phone.build), "seen " + agoOf(phone.seenAt, now)));
-  // The arrow only points to a newer build: a phone ahead of the page sees what the page offers beside it.
-  const isAhead = phone && latest && phone.build > latest.build;
-  if (phone && latest && !isSame && !isAhead) facts.insertAdjacentHTML("beforeend", ARROW);
-  if (latest && !isSame) facts.append(fact(isAhead ? "On this page" : "Newest", buildLabelOf(latest.build), (latest.bytes / 1048576).toFixed(1) + " MB"));
-  facts.hidden = !facts.children.length;
+  const phones = reached && status && Array.isArray(status.phones) ? status.phones : [];
+  // Each iPhone and the build it runs, newest report first; the newest build below once any phone is behind it.
+  const rows = phoneRowsOf(latest, phones, now);
+  $("phoneList").replaceChildren(...rows.map(phoneItem));
+  $("phones").hidden = !rows.length;
+  const isAllNewest = latest && phones.length && phones.every((p) => p.build === latest.build);
+  $("newest").hidden = !latest || isAllNewest;
+  if (latest) $("newest").textContent = "Newest on this page: " + buildLabelOf(latest.build) + " · " + (latest.bytes / 1048576).toFixed(1) + " MB";
+  const oldest = phones.length ? oldestPhoneOf(phones) : null;
   $("notify").hidden = !reached;
   const next = reached && status ? makingViewOf(status, now) : undefined;
   $("next").hidden = !next;
@@ -172,15 +171,17 @@ function draw() {
   $("fresh").textContent = isChecking ? "Checking" : reached ? "Checked " + agoOf(new Date(checkedAt).toISOString(), now) : checkedAt ? "Last reached your Mac " + agoOf(new Date(checkedAt).toISOString(), now) : "Not reached yet";
   $("whatsNew").hidden = !latest;
   if (latest) {
-    const better = improvementsOf(latest, phone ? phone.build : "");
+    const better = improvementsOf(latest, oldest ? oldest.build : "");
     $("better").replaceChildren(...better.map((line) => make("li", line)));
     $("better").hidden = !better.length;
-    const since = phone && phone.build !== latest.build ? buildInstantOf(phone.build) : 0;
+    const since = oldest && oldest.build !== latest.build ? buildInstantOf(oldest.build) : 0;
     const all = showAll ? latest.changes : latest.changes.slice(0, 8);
     const item = (c) => { const li = make("li", c.subject); li.append(make("small", agoOf(c.at, now))); return li; };
     const fresh = since ? all.filter((c) => Date.parse(c.at) > since) : all;
     const older = since ? all.filter((c) => Date.parse(c.at) <= since) : [];
-    $("newTitle").textContent = since && better.length ? "New since your iPhone's build" : "What's new";
+    const whose = phones.length > 1 ? phoneNameOf(oldest.model) + "'s" : "your iPhone's";
+    $("newTitle").textContent = since && better.length ? "New since " + whose + " build" : "What's new";
+    $("olderTitle").textContent = phones.length > 1 ? "Already on " + phoneNameOf(oldest.model) : "Already on your iPhone";
     $("changes").replaceChildren(...fresh.map(item));
     $("changes").hidden = !fresh.length;
     $("olderTitle").hidden = !older.length;
@@ -326,7 +327,7 @@ const otaLandingHtml = (opts: { title: string }): string => {
     </header>
     <section class="stage" id="stage" data-tone="quiet" aria-live="polite">
       <p class="title" id="title">Checking</p>
-      <p class="detail" id="detail">Looking at your Mac and your iPhone.</p>
+      <p class="detail" id="detail">Looking at your Mac and your iPhones.</p>
       <div class="meter" id="meter" hidden><span></span></div>
       <div class="flow" id="flow" hidden></div>
       <a class="button" id="install" hidden>Install</a>
@@ -335,7 +336,10 @@ const otaLandingHtml = (opts: { title: string }): string => {
       <p><span id="nextTitle"></span><small id="nextDetail"></small></p>
       <div class="steps" id="steps"></div>
     </section>
-    <section class="facts" id="facts" hidden></section>
+    <section class="phones" id="phones" aria-label="Your iPhones" hidden>
+      <ul id="phoneList"></ul>
+      <p id="newest" hidden></p>
+    </section>
     <section id="whatsNew" hidden>
       <h2 id="newTitle">What's new</h2>
       <ul class="better" id="better"></ul>

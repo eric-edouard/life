@@ -1,4 +1,5 @@
 import type { z } from "@hono/zod-openapi";
+import { clock, DAY } from "@life/server/src/core/clock";
 import type { Db } from "@voice/db";
 import { heartbeats } from "@voice/db/schema";
 import { and, asc, desc, isNotNull, lte, sql } from "drizzle-orm";
@@ -65,4 +66,61 @@ export function latestHeartbeat(db: Db): z.infer<typeof Heartbeat> | null {
         receivedAt: row.receivedAt.toISOString(),
       }
     : null;
+}
+
+/** A phone silent this long is left off the list: replaced, wiped or a one-off. */
+const PHONE_GONE_DAYS = 30;
+
+/** One iPhone as its newest heartbeat names it: its model identifier ("iPhone18,3"), the build it runs, when it
+ * last reported, and since when it runs that build (its first heartbeat after one on another build). */
+export interface PhoneSeen {
+  build: string;
+  model: string;
+  runningSince: string;
+  seenAt: string;
+}
+
+/**
+ * Every iPhone heard from in the last 30 days, newest first. A phone is its model identifier: the only thing a
+ * heartbeat names about its hardware, so two phones of the same model read as one.
+ */
+export function latestHeartbeatPerPhone(db: Db, now = clock()): PhoneSeen[] {
+  const rows = db
+    .select({
+      at: heartbeats.observedAt,
+      build: sql<string | null>`${heartbeats.body} ->> '$.build.appBuild'`,
+      model: sql<string | null>`${heartbeats.body} ->> '$.build.device'`,
+    })
+    .from(heartbeats)
+    .orderBy(desc(heartbeats.observedAt))
+    .all();
+  const phones = new Map<string, PhoneSeen & { isSettled: boolean }>();
+  for (const row of rows) {
+    const model = row.model || "unknown";
+    const build = row.build ?? "";
+    const at = row.at.toISOString();
+    const phone = phones.get(model);
+    if (phone === undefined) {
+      phones.set(model, {
+        build,
+        isSettled: false,
+        model,
+        runningSince: at,
+        seenAt: at,
+      });
+    } else if (!phone.isSettled && phone.build === build) {
+      phone.runningSince = at;
+    } else {
+      phone.isSettled = true;
+    }
+  }
+  const since = now.getTime() - PHONE_GONE_DAYS * DAY;
+  return [...phones.values()]
+    .filter((p) => Date.parse(p.seenAt) >= since)
+    .map(({ build, model, runningSince, seenAt }) => ({
+      build,
+      model,
+      runningSince,
+      seenAt,
+    }));
 }

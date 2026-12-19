@@ -256,6 +256,7 @@ test("the live status is the cheap part, open to readers too", async () => {
     "mac",
     "pendant",
     "phoneHeartbeat",
+    "phones",
     "pipeline",
     "switches",
     "transcription",

@@ -47,8 +47,26 @@ const LiveStatus = z
       "The Pendant as the phone last saw it; null before any heartbeat"
     ),
     phoneHeartbeat: Heartbeat.nullable().describe(
-      "The phone's last heartbeat; null before any"
+      "The phone's last heartbeat, from whichever iPhone spoke last; null before any"
     ),
+    phones: z
+      .array(
+        z.object({
+          build: z.string().describe("The build it runs, `appBuild`"),
+          model: z
+            .string()
+            .describe(
+              'Its model identifier, "iPhone18,3"; "unknown" when unnamed'
+            ),
+          runningSince: Instant.describe(
+            "Its first heartbeat on that build after one on another"
+          ),
+          seenAt: Instant.describe("Its newest heartbeat"),
+        })
+      )
+      .describe(
+        "Each iPhone heard from in the last 30 days, by model, newest first"
+      ),
     pipeline: Pipeline,
     switches: z.unknown().describe("The owner's switches"),
     transcription: z.object({

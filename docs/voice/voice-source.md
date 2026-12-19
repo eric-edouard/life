@@ -85,6 +85,7 @@ The page carries more for the phone (`edits`, `quietRanges`, `mac`, `switches`, 
 - **Life's token** also opens `POST /voice-notes/transcript`: a chat voice note's words, asked when Life meets it
   (`docs/voice/processing.md`, "Chat voice notes").
 - **status**: `GET /status` and `GET /status/live` (its cheap part, for 30 s polling). `pendant` (`connection`,
-  `recording`, `recordingKnownAt`, `batteryPercent`, `charging`, `knownAt`), `phoneHeartbeat` (the phone's last report,
-  `backlog.pages` among it), `pipeline` (where audio and summaries are, `docs/voice/transcription-server.md`) and `backup` are
+  `recording`, `recordingKnownAt`, `batteryPercent`, `charging`, `knownAt`), `phoneHeartbeat` (the last report from whichever
+  iPhone spoke last, `backlog.pages` among it), `phones` (each iPhone heard from in 30 days, by model identifier: its
+  build, last report and since when it runs that build), `pipeline` (where audio and summaries are, `docs/voice/transcription-server.md`) and `backup` are
   typed; the rest of `/status` is for the owner's own sessions and may change.

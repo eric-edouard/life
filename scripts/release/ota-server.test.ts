@@ -211,3 +211,57 @@ describe("ota-server and the build being made", (): void => {
     expect((await read()).page).toBe(versionInPage(html));
   });
 });
+
+describe("ota-server and his iPhones", (): void => {
+  it("status.json lists each phone the voice server names, dropping one without a build", async (): Promise<void> => {
+    const root = await mkdtemp(join(tmpdir(), "ota-phones-"));
+    const secretsPath = join(root, "secrets.json");
+    await Bun.write(secretsPath, JSON.stringify({ lifeToken: "t" }));
+    const phones = [
+      { build: "1.2", model: "iPhone19,4", seenAt: "2026-12-16T11:00:00Z" },
+      {
+        build: "1.1",
+        model: "iPhone18,3",
+        runningSince: "2026-12-01T09:00:00Z",
+        seenAt: "2026-12-02T09:00:00Z",
+      },
+      { model: "iPhone17,1", seenAt: "2026-12-02T09:00:00Z" },
+    ];
+    const voice = Bun.serve({
+      fetch: (req: Request): Response =>
+        req.headers.get("authorization") === "Bearer t"
+          ? Response.json({ phones })
+          : new Response("no", { status: 401 }),
+      port: 0,
+    });
+    try {
+      const handle = otaHandlerOf({
+        eventsPath: join(root, "events.jsonl"),
+        ipaPrefix: "Life",
+        port: 0,
+        publicDir: root,
+        title: "Life",
+        voice: { secretsPath, url: `http://127.0.0.1:${voice.port}` },
+      });
+      const status: PageStatus = await (
+        await handle(new Request("http://127.0.0.1/status.json"))
+      ).json();
+      expect(status.phones).toStrictEqual([
+        {
+          build: "1.2",
+          model: "iPhone19,4",
+          runningSince: "2026-12-16T11:00:00Z",
+          seenAt: "2026-12-16T11:00:00Z",
+        },
+        {
+          build: "1.1",
+          model: "iPhone18,3",
+          runningSince: "2026-12-01T09:00:00Z",
+          seenAt: "2026-12-02T09:00:00Z",
+        },
+      ]);
+    } finally {
+      await voice.stop(true);
+    }
+  });
+});

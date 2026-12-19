@@ -133,6 +133,7 @@ export {
 } from "./grouping";
 export {
   latestHeartbeat,
+  latestHeartbeatPerPhone,
   pendantRecording,
   pendantRecords,
   refreshOwnerTimeZone,

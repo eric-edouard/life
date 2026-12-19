@@ -20,6 +20,7 @@ import {
   jobPipeline,
   lastSteps,
   latestHeartbeat,
+  latestHeartbeatPerPhone,
   latestValidSummary,
   macRow,
   pendantRecording,
@@ -37,7 +38,7 @@ interface Parts {
 }
 
 // `GET /status/live`, which the Mac host polls every 30 s: only what is cheap to read. What the
-// phone last reported about itself and the Pendant, what the Mac says now, the pipeline, the
+// phone last reported about itself and the Pendant, each iPhone's build, what the Mac says now, the pipeline, the
 // backups and the switches.
 export function liveStatus(db: Db, { excerpts, mac, restic, rolling }: Parts) {
   const beat = latestHeartbeat(db);
@@ -47,6 +48,8 @@ export function liveStatus(db: Db, { excerpts, mac, restic, rolling }: Parts) {
     mac: macStatus(mac, macRow(db)),
     pendant: beat && pendantOf(beat),
     phoneHeartbeat: beat,
+    // Each iPhone's own newest report: the one above is whichever phone spoke last.
+    phones: latestHeartbeatPerPhone(db),
     pipeline: pipeline(db, mac, rolling),
     // The owner's switches: off, transcription or AI work waits until it is turned back on.
     switches: switches(),

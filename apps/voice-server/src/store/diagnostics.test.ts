@@ -23,7 +23,11 @@ import {
   topFrames,
 } from "./diagnostics";
 import { reportError, serverErrorMessage } from "./error-reporting";
-import { latestHeartbeat, ownerZoneAt } from "./heartbeats";
+import {
+  latestHeartbeat,
+  latestHeartbeatPerPhone,
+  ownerZoneAt,
+} from "./heartbeats";
 import {
   DEFAULT_TIME_ZONE,
   ownerTimeZone,
@@ -132,6 +136,37 @@ test("a heartbeat is stored once and unknown fields are dropped", async () => {
   expect(latest?.wakes.last24h).toBe(3);
   expect(latest).not.toHaveProperty("transcript");
   expect(latest?.receivedAt).toBeString();
+});
+
+test("each iPhone keeps its own newest build, and since when it runs it", async () => {
+  const beat = (device: string, appBuild: string, observedAt: string) =>
+    post("/health/heartbeat", {
+      ...heartbeat(randomUUID(), observedAt),
+      build: { ...build, appBuild, device },
+    });
+  await beat("iPhone18,3", "20261001.0900", "2026-10-01T10:00:00.000Z");
+  await beat("iPhone18,3", "20261006.0900", "2026-10-06T10:00:00.000Z");
+  await beat("iPhone18,3", "20261006.0900", "2026-10-06T11:00:00.000Z");
+  await beat("iPhone19,4", "20261008.0400", "2026-10-08T05:00:00.000Z");
+  await beat("iPhone17,1", "20260801.0900", "2026-08-01T10:00:00.000Z");
+  // The newest heartbeat is one phone's; the other's build stays known.
+  expect(latestHeartbeat(env.db)?.build.device).toBe("iPhone19,4");
+  expect(
+    latestHeartbeatPerPhone(env.db, new Date("2026-10-09T00:00:00.000Z"))
+  ).toEqual([
+    {
+      build: "20261008.0400",
+      model: "iPhone19,4",
+      runningSince: "2026-10-08T05:00:00.000Z",
+      seenAt: "2026-10-08T05:00:00.000Z",
+    },
+    {
+      build: "20261006.0900",
+      model: "iPhone18,3",
+      runningSince: "2026-10-06T10:00:00.000Z",
+      seenAt: "2026-10-06T11:00:00.000Z",
+    },
+  ]);
 });
 
 test("a heartbeat keeps the phone's upload side: why speech may be late", async () => {

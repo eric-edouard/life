@@ -609,7 +609,7 @@
             "required": ["receivedAt"]
           }
         ],
-        "description": "The phone's last heartbeat; null before any"
+        "description": "The phone's last heartbeat, from whichever iPhone spoke last; null before any"
       },
       "Pipeline": {
         "type": "object",
@@ -727,6 +727,34 @@
           "phoneHeartbeat": {
             "$ref": "#/components/schemas/Heartbeat"
           },
+          "phones": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "build": {
+                  "type": "string",
+                  "description": "The build it runs, `appBuild`"
+                },
+                "model": {
+                  "type": "string",
+                  "description": "Its model identifier, \"iPhone18,3\"; \"unknown\" when unnamed"
+                },
+                "runningSince": {
+                  "type": "string",
+                  "format": "date-time",
+                  "description": "Its first heartbeat on that build after one on another"
+                },
+                "seenAt": {
+                  "type": "string",
+                  "format": "date-time",
+                  "description": "Its newest heartbeat"
+                }
+              },
+              "required": ["build", "model", "runningSince", "seenAt"]
+            },
+            "description": "Each iPhone heard from in the last 30 days, by model, newest first"
+          },
           "pipeline": {
             "$ref": "#/components/schemas/Pipeline"
           },
@@ -747,6 +775,7 @@
           "identity",
           "pendant",
           "phoneHeartbeat",
+          "phones",
           "pipeline",
           "transcription"
         ]

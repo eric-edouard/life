@@ -22,8 +22,9 @@ import { changesSinceOf } from "./ota-view";
 // The install page's server (`install-phone-ota.ts` copies this file and every `./` file it imports beside its
 // `config.json` and runs it under launchd, behind `tailscale serve`): the page and its Home Screen parts, the manifest,
 // the build's .ipa, and `status.json`, what the page shows. It sees what an iPhone does with an install: the manifest
-// read once he taps Install (`asked`), the .ipa sent (`downloading`), then all of it (`downloaded`); the build his phone
-// then runs comes from its own heartbeat, read from the voice server on loopback. When a new build appears it pushes one
+// read once he taps Install (`asked`), the .ipa sent (`downloading`), then all of it (`downloaded`); the build each of
+// his iPhones then runs comes from its own heartbeats, read from the voice server on loopback (`phones`). iOS's
+// installer names no model when it fetches, so a download is never tied to one phone. When a new build appears it pushes one
 // notification to each subscribed Home Screen copy (`ota-push.ts`). Standalone: it imports nothing of the repo.
 
 type OtaBuild = PageBuild;
@@ -59,8 +60,8 @@ type PushSend = (
   init: { body: Uint8Array<ArrayBuffer>; headers: Record<string, string> }
 ) => Promise<{ status: number }>;
 
-/** The build his phone last reported, "none" before any; undefined when unreadable. */
-type PhoneState = PhoneReport | "none" | undefined;
+/** Each iPhone's newest report, empty before any; undefined when unreadable. */
+type PhoneState = PhoneReport[] | undefined;
 type PhoneReader = () => Promise<PhoneState>;
 
 /** The .ipa being sent: how much went of how much. */
@@ -186,24 +187,29 @@ const writeOwnerOnly = async (path: string, value: unknown): Promise<void> => {
   await chmod(path, OWNER_ONLY);
 };
 
-/** The phone's newest heartbeat as the voice server's `/status/live` names it. */
+/** Each iPhone's newest heartbeat as the voice server's `/status/live` lists it. */
 interface VoiceLive {
-  phoneHeartbeat?: {
-    build?: { appBuild?: string };
-    observedAt?: string;
-    receivedAt?: string;
-  } | null;
+  phones?: Partial<PhoneReport>[] | null;
 }
 
-const phoneReportOf = (
-  beat: VoiceLive["phoneHeartbeat"]
-): PhoneReport | "none" => {
-  const build = beat?.build?.appBuild ?? "";
-  const seenAt = beat?.observedAt ?? beat?.receivedAt ?? "";
-  return build !== "" && seenAt !== "" ? { build, seenAt } : "none";
-};
+/** The phones the voice server listed, each with a build and when; undefined when it lists none at all (too old). */
+const phonesOf = (phones: VoiceLive["phones"]): PhoneState =>
+  Array.isArray(phones)
+    ? phones.flatMap((p: Partial<PhoneReport>): PhoneReport[] =>
+        p.build && p.seenAt
+          ? [
+              {
+                build: p.build,
+                model: p.model ?? "unknown",
+                runningSince: p.runningSince ?? p.seenAt,
+                seenAt: p.seenAt,
+              },
+            ]
+          : []
+      )
+    : undefined;
 
-/** The build his phone last reported (its newest heartbeat), "none" before any; undefined when unreadable. */
+/** The build each iPhone last reported, empty before any; undefined when unreadable. */
 const readPhoneBuild = async (
   voice: NonNullable<OtaConfig["voice"]>
 ): Promise<PhoneState> => {
@@ -221,7 +227,7 @@ const readPhoneBuild = async (
       return undefined;
     }
     const live: VoiceLive = await res.json();
-    return phoneReportOf(live.phoneHeartbeat);
+    return phonesOf(live.phones);
   } catch {
     return undefined;
   }
@@ -609,7 +615,7 @@ const statusResponseOf = async (server: OtaServer): Promise<Response> => {
       ...status,
       making: readMaking(server.config),
       page: versionInPage(server.page),
-      phone: reported,
+      phones: reported,
     },
     { headers: NO_STORE }
   );

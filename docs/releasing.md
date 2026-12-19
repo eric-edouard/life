@@ -10,8 +10,8 @@ a new phone build reaches him as the install page's notification, never a mail. 
 open agent turn, or by his ask however long it works, is never marked failed and shows as `waiting` in `status`: the Mac is tried again 15 minutes later at the earliest. Its checkout stays on main, so the
 release job's own code is main's too: release checks, swap health and rollback guard what it ships, not the job itself.
 `tools/release-main.sh status` shows each target's last release, when the Mac last swapped, the build on the phone
-install page (what he can download) and the build his phone last reported running (its heartbeat): the two differ
-until he installs.
+install page (what he can download) and, one line per iPhone, the build each last reported running (its heartbeats):
+they differ until he installs on that phone.
 
 When something breaks, nothing waits on him. Each failed target is marked failed at that head and tried again at the
 next one; the first failure starts one repair builder per target per 6 hours (the promoter's private launcher,
@@ -20,9 +20,12 @@ next one; the first failure starts one repair builder per target per 6 hours (th
 `status` shows it. The job holds itself when a rollback also failed, the one state with no working version to fall back on.
 
 The install page (`scripts/release/ota-server.ts`, served on his tailnet, `ota-page.ts` its screen) shows where his
-iPhone stands against the newest build, from the phone's own heartbeat: update ready (with the changes since his
-build), downloading with its share, installing, installed once the phone reports the new build, and a cut download
-or an unreachable Mac. It also shows the next build as its own job reports each step (`making.json`: compiling, downloading,
+iPhones stand against the newest build, from each phone's own heartbeats (the voice server's `phones`, one per model
+identifier): a list of each iPhone with its build, when it was last seen and whether it is behind; update ready (with
+the changes since the build furthest behind), downloading with its share, installing, installed once a phone starts
+running the new build after the download, and a cut download or an unreachable Mac. Up to date means every iPhone runs
+the newest build. A download is never tied to one phone: iOS's installer names no model when it fetches, so only a
+phone's own switch to the build confirms an install, and one that already ran it never confirms another's. It also shows the next build as its own job reports each step (`making.json`: compiling, downloading,
 signing, publishing, or stopped once that job has died), and in plain words what every build since his iPhone's brought.
 An open copy loads itself again when the Mac serves a newer page. Added to the Home Screen, it can notify him of each new build (`ota-push.ts`, web push, see
 `SECURITY.md`).

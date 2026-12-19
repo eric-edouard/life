@@ -169,8 +169,8 @@ const setup = async (status = HTTP_CREATED): Promise<PushFixture> => {
     title: "Life",
   };
   const push = otaPushOf(config, send);
-  const handle = otaHandlerOf(config, push, (): Promise<"none"> =>
-    Promise.resolve<"none">("none")
+  const handle = otaHandlerOf(config, push, (): Promise<never[]> =>
+    Promise.resolve([])
   );
   const req = (path: string, body?: unknown): Promise<Response> =>
     handle(

@@ -5,7 +5,7 @@ import { call, voiceServerMissing } from "./voice-server-call";
 
 const looseString = () => z.string().nullish();
 
-/** What Life reads of the voice server's `GET /status/live`: the Pendant and the phone as last reported, every field may be absent or null. */
+/** What Life reads of the voice server's `GET /status/live`: the Pendant and the phones as last reported, every field may be absent or null. */
 export const VoiceServerStatus = z.object({
   pendant: z
     .object({
@@ -42,6 +42,17 @@ export const VoiceServerStatus = z.object({
         })
         .nullish(),
     })
+    .nullish(),
+  // Each iPhone's own newest report (`phoneHeartbeat` is whichever spoke last).
+  phones: z
+    .array(
+      z.object({
+        build: looseString(),
+        model: looseString(),
+        runningSince: looseString(),
+        seenAt: looseString(),
+      })
+    )
     .nullish(),
 });
 export const readVoiceServerStatus = async () =>

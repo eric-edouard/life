@@ -1,4 +1,4 @@
-// What the install page says, decided here and only here: where his iPhone stands against the newest build, how an
+// What the install page says, decided here and only here: where each of his iPhones stands against the newest build, how an
 // install goes, the next build on its way and what is new. Pure and tested; `ota-page.ts` draws it.
 
 type InstallTone = "busy" | "flag" | "ok" | "quiet";
@@ -9,10 +9,21 @@ interface InstallAction {
   primary: boolean;
 }
 
-/** A build his phone reported running (its heartbeat) and when. */
+/** One iPhone as its own newest heartbeat names it (the voice server's `phones`): its model identifier, the build it
+ * runs, when it last reported, and since when it runs that build. */
 interface PhoneReport {
   build: string;
+  model: string;
+  runningSince: string;
   seenAt: string;
+}
+
+/** One line of the page's list of iPhones. */
+interface PhoneRow {
+  build: string;
+  name: string;
+  note: string;
+  tone: "flag" | "ok" | "quiet";
 }
 
 interface PageChange {
@@ -58,8 +69,9 @@ interface PageStatus {
   making?: PageMaking;
   /** The page the server would send now: an open copy of another one loads itself again. */
   page?: string;
-  /** The build his phone last reported running (its heartbeat), "none" before any; absent when the voice server could not be read. */
-  phone?: PhoneReport | "none";
+  /** Each iPhone heard from lately, newest report first, empty before any; absent when the voice server could not be
+   * read. */
+  phones?: PhoneReport[];
   progress?: {
     at: string;
     kind: "asked" | "cut" | "downloaded" | "downloading";
@@ -214,7 +226,9 @@ const eventViewOf = (
   };
 };
 
-/** After a recent download of the newest build: installed once his phone reports it, else waiting on iOS or him. */
+/** After a recent download of the newest build: installed once a phone starts running it after the download, else
+ * waiting on iOS or him. The download itself doesn't say which iPhone fetched it (iOS's installer names no model), so
+ * only a phone's own switch to the build counts: one that already ran it never confirms another's install. */
 const downloadedViewOf = (
   status: PageStatus,
   latest: PageBuild,
@@ -227,17 +241,28 @@ const downloadedViewOf = (
   ) {
     return undefined;
   }
-  const { phone } = status;
-  if (
-    typeof phone === "object" &&
-    phone.build === latest.build &&
-    instantOf(phone.seenAt) >= instantOf(downloaded.at)
-  ) {
+  const phones = status.phones ?? [];
+  const installed = phones.find(
+    (p) =>
+      p.build === latest.build &&
+      instantOf(p.runningSince) >= instantOf(downloaded.at)
+  );
+  if (installed) {
     return {
-      ...quietViewOf("Installed", "Your iPhone reported the new build.", "ok"),
+      ...quietViewOf(
+        "Installed",
+        phones.length === 1
+          ? "Your iPhone reported the new build."
+          : `${phoneNameOf(installed.model)} reported the new build.`,
+        "ok"
+      ),
       action: installActionOf(latest, "Reinstall", false),
       step: 3,
     };
+  }
+  // Every phone ran this build before the download: a reinstall, which no report can confirm.
+  if (phones.length > 0 && phones.every((p) => p.build === latest.build)) {
+    return undefined;
   }
   // iOS reports nothing while it installs: say what is known (the download, how long ago) and where to look.
   const since = now - instantOf(downloaded.at);
@@ -245,7 +270,7 @@ const downloadedViewOf = (
   return since > OPEN_NUDGE_MS
     ? busyViewOf(
         "Open Life to finish",
-        `${got} When Life's icon is ready, open it once so this page sees the new build.`,
+        `${got} When Life's icon is ready, open it once on that iPhone so this page sees the new build.`,
         2
       )
     : busyViewOf(
@@ -255,12 +280,12 @@ const downloadedViewOf = (
       );
 };
 
-/** Where his phone stands when no install is under way. */
+/** Where his iPhones stand when no install is under way: up to date only when every one runs the newest build. */
 const phoneViewOf = (
   latest: PageBuild,
-  phone: PageStatus["phone"]
+  phones: PageStatus["phones"]
 ): InstallView => {
-  if (phone === undefined) {
+  if (phones === undefined) {
     return {
       ...quietViewOf(
         "Ready to install",
@@ -269,38 +294,99 @@ const phoneViewOf = (
       action: installActionOf(latest, "Install", true),
     };
   }
-  if (phone === "none") {
+  if (phones.length === 0) {
     return {
       ...quietViewOf("Not installed", "Life hasn't heard from this iPhone."),
       action: installActionOf(latest, "Install Life", true),
     };
   }
-  if (phone.build === latest.build) {
+  const oldest = oldestPhoneOf(phones);
+  const isOne = phones.length === 1;
+  if (oldest.build === latest.build) {
     return {
-      ...quietViewOf("Up to date", "Your iPhone runs the newest build.", "ok"),
+      ...quietViewOf(
+        "Up to date",
+        isOne
+          ? "Your iPhone runs the newest build."
+          : `All ${phones.length} iPhones run the newest build.`,
+        "ok"
+      ),
       action: installActionOf(latest, "Reinstall", false),
     };
   }
-  if (phone.build > latest.build) {
+  if (oldest.build > latest.build) {
     return {
       ...quietViewOf(
         "Ahead of this page",
-        "Your iPhone runs a newer build than this page offers."
+        isOne
+          ? "Your iPhone runs a newer build than this page offers."
+          : "Your iPhones run newer builds than this page offers."
       ),
       action: installActionOf(latest, "Install this build", false),
     };
   }
-  const changes = changesSinceOf(latest, phone.build);
+  const changes = changesSinceOf(latest, oldest.build);
+  const whose = isOne ? "your iPhone's" : `${phoneNameOf(oldest.model)}'s`;
   return {
     ...quietViewOf(
       "Update ready",
       changes === ""
-        ? "Newer than your iPhone's build."
-        : `${changes} since your iPhone's build.`
+        ? `Newer than ${whose} build.`
+        : `${changes} since ${whose} build.`
     ),
     action: installActionOf(latest, "Update", true),
   };
 };
+
+/** The phone furthest behind: the oldest build, ties to the one heard from first in the list. */
+const oldestPhoneOf = (phones: PhoneReport[]): PhoneReport => {
+  let oldest = phones[0] as PhoneReport;
+  for (const phone of phones) {
+    if (phone.build < oldest.build) {
+      oldest = phone;
+    }
+  }
+  return oldest;
+};
+
+/** A model identifier as people say it ("iPhone 17"); one not listed stays as iOS names it ("iPhone19,4"). */
+const phoneNameOf = (model: string): string => {
+  const names: Record<string, string> = {
+    "iPhone18,1": "iPhone 17 Pro",
+    "iPhone18,2": "iPhone 17 Pro Max",
+    "iPhone18,3": "iPhone 17",
+    "iPhone18,4": "iPhone Air",
+  };
+  if (model === "unknown" || model === "") {
+    return "Unknown iPhone";
+  }
+  return names[model] ?? model;
+};
+
+/** The page's list: each iPhone, the build it runs and whether that is the newest. Behind is flagged. */
+const phoneRowsOf = (
+  latest: PageBuild | null | undefined,
+  phones: PhoneReport[],
+  now: number
+): PhoneRow[] =>
+  phones.map((p): PhoneRow => {
+    const seen = `seen ${agoOf(p.seenAt, now)}`;
+    if (!latest || p.build === latest.build) {
+      return {
+        build: buildLabelOf(p.build),
+        name: phoneNameOf(p.model),
+        note: latest ? `Newest · ${seen}` : seen,
+        tone: latest ? "ok" : "quiet",
+      };
+    }
+    const isBehind = p.build < latest.build;
+    return {
+      build: buildLabelOf(p.build),
+      name: phoneNameOf(p.model),
+      note: `${isBehind ? "Behind" : "Newer"} · ${seen}`,
+      tone: isBehind ? "flag" : "quiet",
+    };
+  });
 
 /**
  * Where his phone stands, from the server's status (none when unreachable), when he last tapped Install (0 for never)
@@ -335,7 +421,7 @@ const installViewOf = (
     downloadedViewOf(status, latest, now) ??
     (isAsking
       ? busyViewOf("Asking your iPhone", ASKING_DETAIL, 0, 0)
-      : phoneViewOf(latest, status.phone))
+      : phoneViewOf(latest, status.phones))
   );
 };
 
@@ -456,6 +542,9 @@ const EMBEDDED_FUNCTIONS: [string, (...args: never[]) => unknown][] = [
   ["megabytesOf", megabytesOf],
   ["minutesOf", minutesOf],
   ["makingViewOf", makingViewOf],
+  ["oldestPhoneOf", oldestPhoneOf],
+  ["phoneNameOf", phoneNameOf],
+  ["phoneRowsOf", phoneRowsOf],
   ["phoneViewOf", phoneViewOf],
   ["quietViewOf", quietViewOf],
 ];
@@ -480,6 +569,7 @@ export type {
   PageStatus,
   PastNotes,
   PhoneReport,
+  PhoneRow,
 };
 export {
   agoOf,
@@ -489,4 +579,7 @@ export {
   improvementsOf,
   installViewOf,
   makingViewOf,
+  oldestPhoneOf,
+  phoneNameOf,
+  phoneRowsOf,
 };

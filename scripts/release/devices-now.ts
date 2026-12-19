@@ -1,5 +1,6 @@
 // What the owner's devices hold now, for `tools/release-main.sh status`: the phone build on the install page (what he
-// can download) apart from the build his phone last reported running (its newest heartbeat through the voice server).
+// can download) apart from the build each of his iPhones last reported running (their heartbeats, through the voice
+// server's `phones`), one line per phone.
 // Reads only; an unreadable side says so instead of guessing.
 import { join } from "node:path";
 
@@ -7,6 +8,7 @@ import { z } from "zod";
 
 import { readVoiceServerStatus } from "../../apps/server/src/sources/voice-server/voice-server-status";
 import { VOICE_SUPPORT_DIR } from "./ota-signing";
+import { phoneNameOf } from "./ota-view";
 
 const PageBuild = z.object({
   build: z.string(),
@@ -25,18 +27,22 @@ const readPageBuild = async (): Promise<string> => {
   }
 };
 
-const readPhoneBuild = async (): Promise<string> => {
+const readPhoneBuilds = async (): Promise<string[]> => {
   try {
-    const beat = (await readVoiceServerStatus()).phoneHeartbeat;
-    const build = beat?.build?.appBuild;
-    return build === undefined || build === null
-      ? "no heartbeat yet"
-      : `${build} (last heartbeat ${beat?.observedAt ?? "at an unknown time"})`;
+    const phones = (await readVoiceServerStatus()).phones ?? [];
+    return phones.length === 0
+      ? ["phone running: no heartbeat yet"]
+      : phones.map((p) => {
+          const model = p.model ?? "";
+          const name = phoneNameOf(model);
+          const named = name === model ? name : `${name} (${model})`;
+          return `phone running: ${p.build ?? "?"} on ${named}, last heartbeat ${p.seenAt ?? "at an unknown time"}`;
+        });
   } catch {
-    return "voice server unreadable";
+    return ["phone running: voice server unreadable"];
   }
 };
 
 process.stdout.write(
-  `phone install page: ${await readPageBuild()}\nphone running: ${await readPhoneBuild()}\n`
+  `${[`phone install page: ${await readPageBuild()}`, ...(await readPhoneBuilds())].join("\n")}\n`
 );

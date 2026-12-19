@@ -16,6 +16,7 @@ import {
   improvementsOf,
   installViewOf,
   makingViewOf,
+  phoneRowsOf,
 } from "./ota-view";
 
 const NOW = Date.parse("2026-12-16T12:00:00Z");
@@ -50,8 +51,16 @@ const statusWith = (part: PageStatus): PageStatus => ({
   ...part,
 });
 
-const phoneOn = (build: string, minutes = 1): PhoneReport => ({
+/** A phone on `build`, last seen `minutes` ago and running it since `since` minutes ago. */
+const phoneOn = (
+  build: string,
+  minutes = 1,
+  since = minutes,
+  model = "iPhone18,3"
+): PhoneReport => ({
   build,
+  model,
+  runningSince: ago(since),
   seenAt: ago(minutes),
 });
 
@@ -73,8 +82,15 @@ describe("installViewOf: where his phone stands", () => {
   });
 
   it("tells not installed, behind, current, ahead and unknown apart", () => {
-    const view = (phone: PageStatus["phone"]): InstallView =>
-      installViewOf(statusWith({ phone }), 0, NOW);
+    const view = (phone: PhoneReport | "none" | undefined): InstallView =>
+      installViewOf(
+        statusWith({
+          phones:
+            phone === undefined ? undefined : phone === "none" ? [] : [phone],
+        }),
+        0,
+        NOW
+      );
     expect(view("none")).toMatchObject({
       action: { label: "Install Life", primary: true },
       title: "Not installed",
@@ -113,7 +129,7 @@ describe("changesSinceOf: the difference from his iPhone's build", () => {
     expect(changesSinceOf(withChanges, "1.2")).toBe("");
     expect(
       installViewOf(
-        statusWith({ latest: withChanges, phone: phoneOn("20261216.0900") }),
+        statusWith({ latest: withChanges, phones: [phoneOn("20261216.0900")] }),
         0,
         NOW
       ).detail
@@ -124,12 +140,12 @@ describe("changesSinceOf: the difference from his iPhone's build", () => {
 describe("installViewOf: an install from tap to first report", () => {
   it("follows a tap, the manifest read and the download with its share", () => {
     const tapped = NOW - STILL_ASKING_S * SECOND_MS;
-    const asking = installViewOf(statusWith({ phone: "none" }), tapped, NOW);
+    const asking = installViewOf(statusWith({ phones: [] }), tapped, NOW);
     expect(asking.action).toBeUndefined();
     expect(asking).toMatchObject({ isLive: true, title: "Asking your iPhone" });
     expect(
       installViewOf(
-        statusWith({ phone: "none" }),
+        statusWith({ phones: [] }),
         NOW - NO_START_S * SECOND_MS,
         NOW
       ).title
@@ -182,7 +198,7 @@ describe("installViewOf: after the download", () => {
       installViewOf(
         statusWith({
           lastDownload: downloaded(1),
-          phone: phoneOn("20261215.0900"),
+          phones: [phoneOn("20261215.0900")],
         }),
         0,
         NOW
@@ -200,7 +216,7 @@ describe("installViewOf: after the download", () => {
       installViewOf(
         statusWith({
           lastDownload: downloaded(OPEN_NUDGE_MINUTES),
-          phone: phoneOn("20261215.0900"),
+          phones: [phoneOn("20261215.0900")],
         }),
         0,
         NOW
@@ -210,7 +226,7 @@ describe("installViewOf: after the download", () => {
       installViewOf(
         statusWith({
           lastDownload: downloaded(OPEN_NUDGE_MINUTES),
-          phone: phoneOn(latest.build, 1),
+          phones: [phoneOn(latest.build, 1)],
         }),
         0,
         NOW
@@ -218,12 +234,92 @@ describe("installViewOf: after the download", () => {
     ).toMatchObject({ isLive: false, step: 3, title: "Installed", tone: "ok" });
   });
 
+  it("never takes one iPhone's build for another's install", () => {
+    const behind = "20261215.0900";
+    // One phone ran the newest build long before the download; the other is still behind.
+    const ahead = phoneOn(latest.build, 1, MINUTES_AGO_FAR * 2, "iPhone19,4");
+    const waiting = installViewOf(
+      statusWith({
+        lastDownload: downloaded(OPEN_NUDGE_MINUTES),
+        phones: [ahead, phoneOn(behind, 3)],
+      }),
+      0,
+      NOW
+    );
+    expect(waiting).toMatchObject({ step: 2, title: "Open Life to finish" });
+    // Then the second phone switches to it after the download.
+    expect(
+      installViewOf(
+        statusWith({
+          lastDownload: downloaded(OPEN_NUDGE_MINUTES),
+          phones: [ahead, phoneOn(latest.build, 1, 2)],
+        }),
+        0,
+        NOW
+      )
+    ).toMatchObject({
+      detail: "iPhone 17 reported the new build.",
+      title: "Installed",
+    });
+  });
+
+  it("names the phone behind, and is up to date only when every phone is", () => {
+    const two = (build: string): PageStatus =>
+      statusWith({
+        phones: [
+          phoneOn(latest.build, 1, 1, "iPhone19,4"),
+          phoneOn(build, MINUTES_AGO_FAR),
+        ],
+      });
+    expect(installViewOf(two("20261215.0900"), 0, NOW)).toMatchObject({
+      detail: "Newer than iPhone 17's build.",
+      title: "Update ready",
+    });
+    expect(installViewOf(two(latest.build), 0, NOW)).toMatchObject({
+      detail: "All 2 iPhones run the newest build.",
+      title: "Up to date",
+    });
+  });
+
+  it("lists each phone with its build, flagging the one behind", () => {
+    expect(
+      phoneRowsOf(
+        latest,
+        [
+          phoneOn(latest.build, 1, 1, "iPhone19,4"),
+          phoneOn("20261215.0900", MINUTES_PER_HOUR * HOURS),
+          phoneOn("20261215.0900", 1, 1, "unknown"),
+        ],
+        NOW
+      )
+    ).toEqual([
+      {
+        build: buildLabelOf(latest.build),
+        name: "iPhone19,4",
+        note: "Newest · seen 1 min ago",
+        tone: "ok",
+      },
+      {
+        build: buildLabelOf("20261215.0900"),
+        name: "iPhone 17",
+        note: "Behind · seen 3 h ago",
+        tone: "flag",
+      },
+      {
+        build: buildLabelOf("20261215.0900"),
+        name: "Unknown iPhone",
+        note: "Behind · seen 1 min ago",
+        tone: "flag",
+      },
+    ]);
+  });
+
   it("forgets an old download: a report from before it proves nothing", () => {
     expect(
       installViewOf(
         statusWith({
           lastDownload: { at: ago(MINUTES_AGO_FAR), build: latest.build },
-          phone: phoneOn("20261215.0900"),
+          phones: [phoneOn("20261215.0900")],
         }),
         0,
         NOW
@@ -233,12 +329,13 @@ describe("installViewOf: after the download", () => {
       installViewOf(
         statusWith({
           lastDownload: { at: ago(1), build: latest.build },
-          phone: phoneOn(latest.build, 2),
+          phones: [phoneOn(latest.build, 2)],
         }),
         0,
         NOW
       ).title
-    ).toBe("Installing");
+      // A reinstall of the build it already ran: nothing to follow, it stays up to date.
+    ).toBe("Up to date");
   });
 });
 
@@ -345,7 +442,7 @@ describe("the page's script", () => {
       `${script.split("const $ =")[0]}\n;installViewOf`,
       {}
     );
-    expect(view(statusWith({ phone: "none" }), 0, NOW).title).toBe(
+    expect(view(statusWith({ phones: [] }), 0, NOW).title).toBe(
       "Not installed"
     );
     const behind = statusWith({
@@ -353,7 +450,7 @@ describe("the page's script", () => {
         ...latest,
         changes: [{ at: ago(1), sha: "c1", subject: "One" }],
       },
-      phone: phoneOn("20261216.0900"),
+      phones: [phoneOn("20261216.0900")],
     });
     expect(view(behind, 0, NOW).detail).toBe(
       "1 change since your iPhone's build."
