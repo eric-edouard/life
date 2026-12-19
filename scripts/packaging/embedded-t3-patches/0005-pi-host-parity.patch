@@ -125,7 +125,7 @@ index 03e3f281..87b7dc98 100644
    `/${PI_T3_COMPACTION_POINT_COMMAND}`,
  ];
 diff --git a/packages/provider-pi/src/server/mcpExtensionSource.test.ts b/packages/provider-pi/src/server/mcpExtensionSource.test.ts
-index 91ba120d..7a4e4d20 100644
+index 77f31dfc..319992ca 100644
 --- a/packages/provider-pi/src/server/mcpExtensionSource.test.ts
 +++ b/packages/provider-pi/src/server/mcpExtensionSource.test.ts
 @@ -12,6 +12,7 @@ import {
@@ -246,7 +246,7 @@ index 91ba120d..7a4e4d20 100644
 +  });
 +});
 diff --git a/packages/provider-pi/src/server/mcpExtensionSource.ts b/packages/provider-pi/src/server/mcpExtensionSource.ts
-index 82d71fdb..eb5e1e1a 100644
+index 2bd0fb92..f12950e2 100644
 --- a/packages/provider-pi/src/server/mcpExtensionSource.ts
 +++ b/packages/provider-pi/src/server/mcpExtensionSource.ts
 @@ -19,7 +19,11 @@ export const T3_PI_RUNTIME_MODE_ENV = "T3_PI_RUNTIME_MODE";
@@ -270,7 +270,7 @@ index 82d71fdb..eb5e1e1a 100644
  const PREPARED_COMPACTION_COMMAND = ${JSON.stringify(PI_T3_PREPARED_COMPACTION_COMMAND)};
  const COMPACTION_POINT_STATUS = ${JSON.stringify(PI_T3_COMPACTION_POINT_STATUS)};
  const COMPACTION_POINT_COMMAND = ${JSON.stringify(PI_T3_COMPACTION_POINT_COMMAND)};
-@@ -459,6 +465,51 @@ export default async function t3McpExtension(pi: ExtensionAPI) {
+@@ -458,6 +464,51 @@ export default async function t3McpExtension(pi: ExtensionAPI) {
      );
    });
  

@@ -7,6 +7,7 @@ import { sha256Hex } from "../../../core/hash";
 import { log } from "../../../core/log";
 import { errorOf } from "../../../core/log-line";
 import { LIFE_CODE_DIR, ROOT_SESSIONS } from "../../../core/paths";
+import { readPreferences } from "../../../core/settings";
 import { AGENT_TOOL_PORT } from "../../../host/connector/connector-http";
 import { holdTurnSessionInStore } from "../../store/agent-session-writes";
 import { isReadingThisLife } from "../connector-reads";
@@ -15,11 +16,7 @@ import { PrePromptCancelled, SessionLive } from "../contract";
 import { READS_THREAD } from "../send-guard";
 import { agentEnvOf, guardToolHooksOf } from "../send-guard-env";
 import { TURN_CREDENTIAL_PREFIX } from "../session-tool-credentials";
-import {
-  CALLS_PAST_STOP,
-  inTurnSpendingStop,
-  runningUsdOf,
-} from "../spending-in-turn";
+import { inTurnSpendingStop, runningUsdOf } from "../spending-in-turn";
 import {
   readT3Refusal,
   refreshAgentChoices,
@@ -28,7 +25,7 @@ import {
 import type { T3Client, T3Endpoint } from "./t3-client";
 import { REAL_T3_CLIENT_DEPS, T3CallFailed, t3ClientOf } from "./t3-client";
 import { delegatedTasksOf } from "./t3-delegated-tasks";
-import { runFollowerOf } from "./t3-run-events";
+import { runFollowerOf, runUsageOf } from "./t3-run-events";
 import type { T3LifeSettings, T3Server } from "./t3-server";
 import { REAL_T3_SERVER_DEPS, startT3Server } from "./t3-server";
 import {
@@ -40,8 +37,10 @@ import {
 } from "./t3-tool-claims";
 import type { T3ToolDoor } from "./t3-tool-wire";
 import { T3_CLAIM_PATH, T3_TOOL_ENV } from "./t3-tool-wire";
-import type { T3Subagent } from "./t3-wire";
-import { T3ProviderThread, t3RowsOf } from "./t3-wire";
+import type { T3Run, T3Subagent } from "./t3-wire";
+import { RUN_ENDS, T3ProviderThread, t3RowsOf } from "./t3-wire";
+
+const IS_RUN_END: ReadonlySet<string> = new Set(RUN_ENDS);
 
 // The one runtime for every instance T3 lists: agents on the embedded T3 server (`plan/2026-12-18-finish-t3.md`), Life's
 // one executor of an agent's turn. T3 runs the agent on its own provider instances (native homes: his instruction
@@ -164,8 +163,12 @@ interface Active {
   agentId: string;
   /** Ends the run now, with `end`, whatever T3 says next (its server lost). */
   cut: (end: RunEnd) => void;
-  /** T3's run id, once T3 named it. */
+  /** T3's id of the turn's run under way, once T3 named it; none while the turn waits for a task's result. */
   runId: () => string | undefined;
+  /** T3's ids of every run of the turn so far (the one its message started, then each a task's result woke). */
+  runIds: () => string[];
+  /** Life stops the turn: it ends with its run under way, or at once while it waits for a task's result. */
+  stopping: () => void;
 }
 
 /** The server this process runs, once started. */
@@ -198,7 +201,7 @@ const taskUsdOf = (
 
 /** What holds for a task the agent delegates (`delegate_task`), the facts Life's code enforces. */
 const DELEGATED_TASKS =
-  "Tasks you delegate with `delegate_task` live within this turn: any still running when the turn ends is stopped, and a result arriving after that is not delivered to you.";
+  "Tasks you delegate with `delegate_task` live within this turn: it stays open until each has delivered its result to you, and Stop stops them with it.";
 
 /**
  * A turn's own instructions: the agent's standing rules, then what holds on every request (`Agent.inForce`: Life's
@@ -273,18 +276,18 @@ async function unlistedWhy(client: T3Client, id: string) {
 }
 
 /**
- * Agent `agent`'s selection as T3 runs it (`requireT3Selection`), else a refusal before the prompt in words. An instance
- * not listed is checked again once first (T3 lists none as ready before its first check); nothing is picked in its place.
+ * Agent `agent`'s selection as T3 runs it (`requireT3Selection`), else a refusal before the prompt in words. A refused
+ * selection is checked once more, its instance checked again by T3 first when still not listed (T3 lists none as ready
+ * before its first check, and one may turn ready between two reads); nothing is picked in its place.
  */
 async function checkedSelectionOf(client: T3Client, agent: Agent) {
   const check = () => requireT3Selection(client, agent.selection);
   try {
-    return await check().catch(async (error: unknown) => {
+    return await check().catch(async () => {
       if (await unlistedWhy(client, agent.selection.instanceId)) {
         await client.refreshProvider(agent.selection.instanceId);
-        return await check();
       }
-      throw error;
+      return await check();
     });
   } catch (error) {
     throw new PrePromptCancelled(whyOf(error));
@@ -350,7 +353,7 @@ export function t3RuntimesOf(deps: T3RuntimeDeps = REAL_T3_RUNTIME_DEPS): {
       };
       // A thread T3 delegated under a live turn claims through it (`t3-tool-claims.ts`): its lineage, read here.
       readT3With({
-        armedRun: (threadId) => active.get(threadId)?.runId(),
+        armedRuns: (threadId) => active.get(threadId)?.runIds() ?? [],
         thread: async (threadId) =>
           t3ThreadRecordOf(await client.projection(threadId)),
       });
@@ -412,9 +415,10 @@ export function t3RuntimesOf(deps: T3RuntimeDeps = REAL_T3_RUNTIME_DEPS): {
   };
 
   /**
-   * Stops whatever tasks thread `threadId` delegated once its turn ended (T3's Stop, which reaches them; a no-op when none run):
-   * a task lives within the turn that made it, so nothing works on, spends or wakes the thread without Life (the
-   * owner's ruling of 19 Dec 2026). Never throws: a failure is logged; such a child holds no Life authority anyway.
+   * Stops whatever tasks thread `threadId` delegated once its turn ended (T3's Stop, which reaches them; a no-op when none
+   * run): a turn ends on its own only once no task owes it a result, so this acts after his Stop, the spending stop or a
+   * lost server; nothing works on, spends or wakes the thread without Life (the owner's ruling of 19 Dec 2026). Never
+   * throws: a failure is logged; such a child holds no Life authority anyway.
    */
   const stopLeftTasks = async (client: T3Client, threadId: string) => {
     try {
@@ -430,9 +434,11 @@ export function t3RuntimesOf(deps: T3RuntimeDeps = REAL_T3_RUNTIME_DEPS): {
   };
 
   const stopRun = async (threadId: string) => {
-    if (!active.has(threadId)) {
+    const a = active.get(threadId);
+    if (!a) {
       return;
     }
+    a.stopping();
     const r = await up();
     await r.client.dispatch({
       reason: "Life stopped the turn",
@@ -521,8 +527,16 @@ export function t3RuntimesOf(deps: T3RuntimeDeps = REAL_T3_RUNTIME_DEPS): {
     let toolsStarted = 0;
     let isEnded = false;
     let unfollow: (() => void) | undefined;
-    /** What the turn's own run cost so far, and each task's it delegated (its child's run, at its own prices). */
+    /** What the turn's finished runs cost, and with its run under way so far (each task's apart, `tasks.usd()`). */
+    let doneUsd = 0;
     let ownUsd = 0;
+    /** What each finished run of the turn used. */
+    const doneUsages: Usage[] = [];
+    /** The last run's end, while a task still owes the turn its result: T3 delivers it in a run of this turn. */
+    let waiting: RunEnd | undefined;
+    let isStopping = false;
+    /** The turn's runs on its thread: the one its message started, then each T3 started to deliver a task's result. */
+    const followers: ReturnType<typeof runFollowerOf>[] = [];
 
     /** Hears the turn's whole cost (its tasks' with it): past the stop's line, the line goes in, once. */
     const spend = () => {
@@ -542,13 +556,27 @@ export function t3RuntimesOf(deps: T3RuntimeDeps = REAL_T3_RUNTIME_DEPS): {
       toolsStarted += 1;
       if (
         stopLineAt !== undefined &&
-        toolsStarted - stopLineAt > CALLS_PAST_STOP
+        toolsStarted - stopLineAt > readPreferences().callsPastSpendingStop
       ) {
         stopRun(threadId).catch(observed("spending stop"));
       }
     };
 
+    /** The run under way, none while the turn waits for a task's result. */
+    const runId = () => {
+      const f = followers.at(-1);
+      return f && !f.ended ? f.runId : undefined;
+    };
+
+    /** Ends a waiting turn once no task owes it a result and T3 started no run to deliver one. */
+    const endIfOwedNothing = () => {
+      if (waiting && followers.at(-1)?.runId === undefined && !tasks.isOwed()) {
+        finish(waiting);
+      }
+    };
+
     const tasks = delegatedTasksOf({
+      changed: () => endIfOwedNothing(),
       client: r.client,
       heard: spend,
       linked: (child, isLinked) =>
@@ -581,14 +609,16 @@ export function t3RuntimesOf(deps: T3RuntimeDeps = REAL_T3_RUNTIME_DEPS): {
           }
         });
       unloading.set(threadId, done);
-      // What its delegated tasks cost goes with the turn's own usage, recorded once at settlement.
+      // The turn's usage is every run's of its thread; what its delegated tasks cost goes with it, recorded once.
+      const { usage: lastUsage, ...rest } = end;
+      const usage = followers.length > 1 ? runUsageOf(doneUsages) : lastUsage;
       const delegatedUsd = tasks.usd();
       ended.resolve(
         delegatedUsd > 0
           ? {
-              ...end,
+              ...rest,
               usage: {
-                ...(end.usage ?? {
+                ...(usage ?? {
                   contextFirst: null,
                   contextLast: null,
                   tokensCached: 0,
@@ -598,28 +628,64 @@ export function t3RuntimesOf(deps: T3RuntimeDeps = REAL_T3_RUNTIME_DEPS): {
                 delegatedUsd,
               },
             }
-          : end
+          : { ...rest, ...(usage ? { usage } : {}) }
       );
     };
 
-    const follower = runFollowerOf(messageId, {
-      begun: () => begun.resolve(),
-      ended: finish,
-      toolStarted,
-      update: (u: Update) => onUpdate(u),
-      used: (usage) => {
-        ownUsd = deps.usdOf(
-          modelSelection.instanceId,
-          modelSelection.model,
-          usage
-        );
-        spend();
-      },
-    });
+    /** A run of the turn ended: the turn ends with it unless a task still owes a result (then T3's next run is the turn's). */
+    const runEnded = (end: RunEnd) => {
+      doneUsd = ownUsd;
+      if (end.usage) {
+        doneUsages.push(end.usage);
+      }
+      if (isStopping || !tasks.isOwed()) {
+        finish(end);
+        return;
+      }
+      waiting = end;
+      let next: string | undefined;
+      followRun((run: T3Run) => {
+        next ??=
+          IS_RUN_END.has(run.status) ||
+          followers.some((f) => f.runId === run.id)
+            ? undefined
+            : run.id;
+        return run.id === next;
+      });
+    };
+
+    const followRun = (of: string | ((run: T3Run) => boolean)) => {
+      followers.push(
+        runFollowerOf(of, {
+          begun: () => begun.resolve(),
+          ended: runEnded,
+          toolStarted,
+          update: (u: Update) => onUpdate(u),
+          used: (usage) => {
+            ownUsd =
+              doneUsd +
+              deps.usdOf(
+                modelSelection.instanceId,
+                modelSelection.model,
+                usage
+              );
+            spend();
+          },
+        })
+      );
+    };
+    followRun(messageId);
     active.set(threadId, {
       agentId: agent.id,
       cut: finish,
-      runId: () => follower.runId,
+      runId,
+      runIds: () => followers.flatMap((f) => (f.runId ? [f.runId] : [])),
+      stopping: () => {
+        isStopping = true;
+        if (waiting && runId() === undefined) {
+          finish({ ...waiting, ok: false, why: "cancelled" });
+        }
+      },
     });
 
     const title = lifeTitleOf(agent.title);
@@ -672,10 +738,16 @@ export function t3RuntimesOf(deps: T3RuntimeDeps = REAL_T3_RUNTIME_DEPS): {
       }
       throw error;
     }
-    const ownTasks = tasks.follow(threadId, (id) => id === follower.runId);
+    const ownTasks = tasks.follow(
+      threadId,
+      (id) => id !== null && followers.some((f) => f.runId === id)
+    );
     unfollow = r.client.follow(threadId, (item) => {
-      follower.hear(item);
+      for (const f of followers) {
+        f.hear(item);
+      }
       ownTasks(item);
+      endIfOwedNothing();
     });
     if (signal) {
       const onAbort = () => stopRun(threadId).catch(observed("abort"));

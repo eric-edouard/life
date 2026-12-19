@@ -112,6 +112,8 @@ export const T3ProviderThread = z.object({
 /** A task a thread delegated (`OrchestrationV2Subagent`): its child thread, the run that made it, how it stands, what runs it. */
 export const T3Subagent = z.object({
   childThreadId: z.string().nullable(),
+  /** Whether T3 still owes the parent its result: `pending` or `claimed` until a run of the parent took it. */
+  completionDelivery: z.object({ state: z.string() }).nullish(),
   driver: z.string().optional(),
   executedModel: z.string().nullable().optional(),
   model: z.string().nullable().optional(),
@@ -125,6 +127,8 @@ export type T3Subagent = z.infer<typeof T3Subagent>;
 /** A turn item: what the agent says, thinks and does (`OrchestrationV2TurnItem`), as far as Life maps it. */
 export const T3TurnItem = z
   .object({
+    /** An `error` item's failure (T3's session open, for one). */
+    failure: z.object({ message: z.string() }).partial().optional(),
     id: z.string(),
     input: z.unknown().optional(),
     messageId: z.string().optional(),

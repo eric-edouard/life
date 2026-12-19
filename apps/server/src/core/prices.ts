@@ -181,20 +181,32 @@ export const priceOn = <P>(rows: Row<P>[], item: string, day: string) =>
     .toSorted((a, b) => b.from.localeCompare(a.from))[0];
 
 /**
- * `item`'s token row (`<instance>:<model>`) in force on `day`: its own, else its model's under any prefix (an agent's
- * T3 instance names no provider of Life's, `claudeAgent:claude-opus-5-5` reads `claude:claude-opus-5-5`'s).
+ * `item`'s token row (`<instance>:<model>`) in force on `day`: its own; else a Pi model's at its provider (T3's Pi
+ * catalog names a model `<provider>/<id>`: `pi:openrouter/deepseek/x` reads `openrouter:deepseek/x`'s); else its model's
+ * under any prefix (an agent's T3 instance names no provider of Life's, `claudeAgent:claude-opus-5-5` reads
+ * `claude:claude-opus-5-5`'s), but `default`, which names each runtime's own default and so no other's price.
  */
 const tokenRowOn = (item: string, day: string) => {
   const model = item.slice(item.indexOf(":") + 1);
+  const slash = model.indexOf("/");
   return (
     priceOn(TOKEN_PRICES, item, day) ??
-    TOKEN_PRICES.filter((r) => r.item.endsWith(`:${model}`))
-      .map((r) => priceOn(TOKEN_PRICES, r.item, day))
-      .find((r) => r !== undefined)
+    (slash > 0
+      ? priceOn(
+          TOKEN_PRICES,
+          `${model.slice(0, slash)}:${model.slice(slash + 1)}`,
+          day
+        )
+      : undefined) ??
+    (model === "default"
+      ? undefined
+      : TOKEN_PRICES.filter((r) => r.item.endsWith(`:${model}`))
+          .map((r) => priceOn(TOKEN_PRICES, r.item, day))
+          .find((r) => r !== undefined))
   );
 };
 
-/** Whether `item` (`<runtime>:<model>`) has a row in force on `day` (`tokenRowOn`); one without is priced at its runtime's dearest (`listUsdOf`). */
+/** Whether `item` (`<runtime>:<model>`) has a row in force on `day` (`tokenRowOn`); one without is priced at the dearest (`listUsdOf`). */
 export const isPricedOn = (item: string, day: string) =>
   tokenRowOn(item, day) !== undefined;
 

@@ -125,7 +125,7 @@ export const Settings = z
     /**
      * What Life may spend in a month, in billed dollars (his subscriptions don't count), changed by his word
      * (`change_setting`, his yes of 25 Nov 2026). Asked once before it is passed (a fix ask); past it, background work
-     * slows, recording and answering never stop; one piece of work stops at 2% of it (`spendingStopOf`, `host/status/spending.ts`).
+     * slows, recording and answering never stop; one piece of work stops at his `workSpendingStopPercent` of it (`spendingStopOf`, `host/status/spending.ts`).
      * Absent means no amount: no stop.
      */
     budget: z

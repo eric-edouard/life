@@ -25,6 +25,10 @@ const CARD_MAX_HOLD_HOURS = 8;
 const CARD_NOT_NOW_HOURS = 2;
 const CARD_MARGIN_HOURS = 1;
 const EVENT_GAP_MINUTES = 4;
+const STOP_PERCENT = 4;
+const IMPORTANT_TIMES = 2;
+const PAST_MONTH_MINUTES = 30;
+const CALLS_PAST = 3;
 
 const lastChange = (): OwnerChange | undefined =>
   rowsOf(OWNER_CHANGES, OwnerChange).at(-1);
@@ -129,6 +133,14 @@ describe("pacing preferences through settings gate", (): void => {
           ["preferences.ownPromiseWaitHours", PROMISE_WAIT_HOURS, "typed"],
           ["preferences.urgentWithinHours", URGENT_HOURS, "agent"],
           ["preferences.wakeSettleSeconds", WAKE_SETTLE_SECONDS, "agent"],
+          ["preferences.workSpendingStopPercent", STOP_PERCENT, "typed"],
+          ["preferences.importantWorkStopTimes", IMPORTANT_TIMES, "spoken"],
+          [
+            "preferences.pastMonthWakeDelayMinutes",
+            PAST_MONTH_MINUTES,
+            "agent",
+          ],
+          ["preferences.callsPastSpendingStop", CALLS_PAST, "typed"],
         ];
       // In order: each records its own owner change.
       await Array.fromAsync(every, async ([key, value, from]) => {
@@ -152,6 +164,10 @@ describe("pacing preferences through settings gate", (): void => {
         ownPromiseWaitHours: PROMISE_WAIT_HOURS,
         urgentWithinHours: URGENT_HOURS,
         wakeSettleSeconds: WAKE_SETTLE_SECONDS,
+        workSpendingStopPercent: STOP_PERCENT,
+        importantWorkStopTimes: IMPORTANT_TIMES,
+        pastMonthWakeDelayMinutes: PAST_MONTH_MINUTES,
+        callsPastSpendingStop: CALLS_PAST,
       });
       await changeSetting(
         every.map(([key]) => ({ key, value: undefined })),

@@ -1,5 +1,5 @@
 diff --git a/apps/server/src/orchestration-v2/Adapters/ClaudeAdapter.test.ts b/apps/server/src/orchestration-v2/Adapters/ClaudeAdapter.test.ts
-index 5b85e08a..6367617f 100644
+index 5b85e08a..bb2ad0fb 100644
 --- a/apps/server/src/orchestration-v2/Adapters/ClaudeAdapter.test.ts
 +++ b/apps/server/src/orchestration-v2/Adapters/ClaudeAdapter.test.ts
 @@ -584,6 +584,66 @@ describe("ClaudeAdapter query policy, launch args, MCP config & redaction", () =
@@ -10,7 +10,7 @@ index 5b85e08a..6367617f 100644
 +    const policy =
 +      "let t='';process.stdin.on('data',c=>t+=c).on('end',()=>{const c=JSON.parse(t);" +
 +      "if(c.event==='postToolUse'){process.stdout.write(JSON.stringify({additionalContext:'NOTE '+c.toolName}));return}" +
-+      "if(c.toolName==='Bash'&&c.isSubagent){process.stderr.write('REFUSED '+c.kind+' '+c.threadId);process.exit(2)}})";
++      "if(c.toolName==='Bash'&&c.isSubagent){process.stderr.write('REFUSED '+c.toolName+' '+c.threadId);process.exit(2)}})";
 +    const hooks = [
 +      {
 +        event: "preToolUse" as const,
@@ -47,7 +47,7 @@ index 5b85e08a..6367617f 100644
 +      hookSpecificOutput: {
 +        hookEventName: "PreToolUse",
 +        permissionDecision: "deny",
-+        permissionDecisionReason: "REFUSED shell thread-1",
++        permissionDecisionReason: "REFUSED Bash thread-1",
 +      },
 +    });
 +    assert.deepEqual(await pre(call("Bash"), "u", { signal }), {});
@@ -70,7 +70,7 @@ index 5b85e08a..6367617f 100644
      const options = ClaudeAdapter.makeClaudeQueryOptions({
        modelSelection: CLAUDE_TEST_MODEL_SELECTION,
 diff --git a/apps/server/src/orchestration-v2/Adapters/ClaudeAdapter.ts b/apps/server/src/orchestration-v2/Adapters/ClaudeAdapter.ts
-index 5185cc7c..cbb962ae 100644
+index 5185cc7c..2d436ef3 100644
 --- a/apps/server/src/orchestration-v2/Adapters/ClaudeAdapter.ts
 +++ b/apps/server/src/orchestration-v2/Adapters/ClaudeAdapter.ts
 @@ -95,6 +95,7 @@ import type {
@@ -119,11 +119,11 @@ index 5185cc7c..cbb962ae 100644
 +                },
 +              },
 +        );
-+      const [command, ...args] = toolHookRunnerArgv({ ...input, node: process.execPath });
 +      let out = "";
 +      let err = "";
 +      let child: ReturnType<typeof NodeChildProcess.spawn>;
 +      try {
++        const [command, ...args] = toolHookRunnerArgv({ ...input, node: process.execPath });
 +        child = NodeChildProcess.spawn(command ?? "", args, {
 +          stdio: ["pipe", "pipe", "pipe"],
 +          windowsHide: true,
@@ -214,7 +214,7 @@ index 5185cc7c..cbb962ae 100644
              ...(appendSystemPromptFileText === undefined ? {} : { appendSystemPromptFileText }),
              ...(turnInput.hostInstructions === undefined
 diff --git a/apps/server/src/orchestration-v2/Adapters/CodexAdapter.test.ts b/apps/server/src/orchestration-v2/Adapters/CodexAdapter.test.ts
-index 38e15e43..3604119d 100644
+index 38e15e43..2f409e60 100644
 --- a/apps/server/src/orchestration-v2/Adapters/CodexAdapter.test.ts
 +++ b/apps/server/src/orchestration-v2/Adapters/CodexAdapter.test.ts
 @@ -3,6 +3,7 @@ import * as CodexSampleUsage from "../../usage/CodexSampleUsage.ts";
@@ -233,7 +233,7 @@ index 38e15e43..3604119d 100644
    TurnItemId,
    type ServerProviderModel,
  } from "@t3tools/contracts";
-@@ -84,6 +86,37 @@ const decodeTurnCompletedNotification = Schema.decodeEffect(
+@@ -84,6 +86,36 @@ const decodeTurnCompletedNotification = Schema.decodeEffect(
    CodexSchema.V2TurnCompletedNotification,
  );
  
@@ -244,12 +244,12 @@ index 38e15e43..3604119d 100644
 +    backgroundCompaction: false,
 +    lateBackgroundCompaction: false,
 +  };
-+  it("runs the settings' tool hooks on the thread, trusted, with web search off", () => {
++  it("runs the settings' tool hooks on the thread, trusted, web search left as it is", () => {
 +    const { config } = CodexAdapter.codexThreadRuntimeParams({
 +      ...base,
 +      toolHooks: [{ event: "preToolUse", argv: ["/bin/false"] }],
 +    });
-+    assert.equal(config.web_search, "disabled");
++    assert.isUndefined(config.web_search);
 +    const hooks = config.hooks as {
 +      PreToolUse: Array<{ hooks: Array<{ command: string; onFailure: string }> }>;
 +      state: Record<string, { trusted_hash: string }>;
@@ -264,14 +264,13 @@ index 38e15e43..3604119d 100644
 +  it("leaves Codex alone without hooks", () => {
 +    const { config } = CodexAdapter.codexThreadRuntimeParams({ ...base, toolHooks: [] });
 +    assert.isUndefined(config.hooks);
-+    assert.isUndefined(config.web_search);
 +  });
 +});
 +
  describe("CodexAdapter context usage", () => {
    it("uses the current context rather than cumulative processed tokens", () => {
      const usage = CodexAdapter.codexProviderTurnTokenUsage(
-@@ -710,6 +743,7 @@ const openCodexHarness = Effect.fn("CodexAdapter.test.openCodexHarness")(functio
+@@ -710,6 +742,7 @@ const openCodexHarness = Effect.fn("CodexAdapter.test.openCodexHarness")(functio
      readonly attachmentsDir?: string;
      readonly runtimePolicy?: Partial<ProviderAdapter.ProviderAdapterRuntimePolicy>;
      readonly ensureThread?: boolean;
@@ -279,7 +278,7 @@ index 38e15e43..3604119d 100644
    } = {},
  ) {
    const scenario = options.scenario ?? "codex-test";
-@@ -767,6 +801,7 @@ const openCodexHarness = Effect.fn("CodexAdapter.test.openCodexHarness")(functio
+@@ -767,6 +800,7 @@ const openCodexHarness = Effect.fn("CodexAdapter.test.openCodexHarness")(functio
      runtimePolicy: { ...CODEX_TEST_RUNTIME_POLICY, ...options.runtimePolicy },
      promptSuggestions: options.promptSuggestions ?? Effect.succeed(false),
      backgroundCompaction: options.backgroundCompaction ?? Effect.succeed(false),
@@ -287,7 +286,7 @@ index 38e15e43..3604119d 100644
    });
    const thread =
      options.ensureThread === false
-@@ -794,6 +829,44 @@ const openCodexHarness = Effect.fn("CodexAdapter.test.openCodexHarness")(functio
+@@ -794,6 +828,52 @@ const openCodexHarness = Effect.fn("CodexAdapter.test.openCodexHarness")(functio
  });
  
  describe("CodexAdapter session lifecycle & initialize", () => {
@@ -311,7 +310,15 @@ index 38e15e43..3604119d 100644
 +                        cwd: "/workspace",
 +                        errors: [],
 +                        warnings: [],
-+                        hooks: [{ key: CODEX_HOOK_HASH_CANARY.key, currentHash: hash }],
++                        hooks: [
++                          {
++                            key: CODEX_HOOK_HASH_CANARY.keyIn(
++                              "/workspace",
++                              process.platform === "win32",
++                            ),
++                            currentHash: hash,
++                          },
++                        ],
 +                      },
 +                    ],
 +                  })
@@ -333,7 +340,7 @@ index 38e15e43..3604119d 100644
      Effect.gen(function* () {
        const workers = yield* Ref.make<ReadonlyArray<string>>([]);
 diff --git a/apps/server/src/orchestration-v2/Adapters/CodexAdapter.ts b/apps/server/src/orchestration-v2/Adapters/CodexAdapter.ts
-index f00e73e6..5676fb7d 100644
+index f00e73e6..8ed6586d 100644
 --- a/apps/server/src/orchestration-v2/Adapters/CodexAdapter.ts
 +++ b/apps/server/src/orchestration-v2/Adapters/CodexAdapter.ts
 @@ -69,6 +69,7 @@ import {
@@ -373,28 +380,26 @@ index f00e73e6..5676fb7d 100644
  }): {
    readonly cwd?: string;
    readonly model?: string;
-@@ -1928,6 +1935,20 @@ function codexThreadRuntimeParams(input: {
+@@ -1928,6 +1935,18 @@ function codexThreadRuntimeParams(input: {
              ),
            }),
        ...mcpServerConfig,
 +      // The settings' tool hooks run before and after every local tool call, whatever the
-+      // approval policy; web search runs at OpenAI, out of their reach, so it is off with them.
++      // approval policy; web search runs at OpenAI, out of their reach.
 +      ...(input.threadId === null || input.toolHooks === undefined || input.toolHooks.length === 0
 +        ? {}
-+        : {
-+            web_search: "disabled",
-+            ...(codexToolHooksConfig({
-+              node: process.execPath,
-+              threadId: input.threadId,
-+              hooks: input.toolHooks,
-+              windows: process.platform === "win32",
-+              systemRoot: process.env.SystemRoot,
-+            }) as Record<string, Schema.Json>),
-+          }),
++        : (codexToolHooksConfig({
++            node: process.execPath,
++            threadId: input.threadId,
++            hooks: input.toolHooks,
++            windows: process.platform === "win32",
++            systemRoot: process.env.SystemRoot,
++            cwd: input.runtimePolicy?.cwd,
++          }) as Record<string, Schema.Json>)),
        // A partial entry for a server Codex has no definition of fails the thread, so only the
        // names its config defines are switched off.
        ...Object.fromEntries(
-@@ -2235,7 +2256,10 @@ export const openCodexAppServerClient: (
+@@ -2235,7 +2254,10 @@ export const openCodexAppServerClient: (
      launchArgs: resolveCodexLaunchArgs(input.settings.launchArgs, input.environment),
      cwd: yield* HostProcess.WorkingDirectory,
      environment,
@@ -406,7 +411,7 @@ index f00e73e6..5676fb7d 100644
    const { command, unit } = yield* makeCodexAppServerSpawnCommand({
      command: binaryPath,
      args,
-@@ -2426,6 +2450,10 @@ export const makeCodexAdapter = Effect.fn("makeCodexAdapter")(function* (
+@@ -2426,6 +2448,10 @@ export const makeCodexAdapter = Effect.fn("makeCodexAdapter")(function* (
      }),
      openSession: Effect.fn("CodexAdapter.openSession")(
        function* (input) {
@@ -417,7 +422,7 @@ index f00e73e6..5676fb7d 100644
          const usageLogin = adapterOptions.usageLogin?.();
          const isUsageLoginCurrent = (retryLogin?: ServerProviderAuth) => {
            const current = adapterOptions.usageLogin?.();
-@@ -2463,6 +2491,7 @@ export const makeCodexAdapter = Effect.fn("makeCodexAdapter")(function* (
+@@ -2463,6 +2489,7 @@ export const makeCodexAdapter = Effect.fn("makeCodexAdapter")(function* (
            runtimePolicy: input.runtimePolicy,
            settings: resolvedRuntime?.config ?? adapterOptions.settings,
            environment: resolvedRuntime?.environment ?? adapterOptions.environment,
@@ -425,7 +430,7 @@ index f00e73e6..5676fb7d 100644
          });
          const backgroundCompactionEnabled = input.backgroundCompaction ?? Effect.succeed(false);
          const codexZone = codexTimeZone(resolvedRuntime?.environment ?? adapterOptions.environment);
-@@ -2587,6 +2616,30 @@ export const makeCodexAdapter = Effect.fn("makeCodexAdapter")(function* (
+@@ -2587,6 +2614,35 @@ export const makeCodexAdapter = Effect.fn("makeCodexAdapter")(function* (
                });
              if (refused) return yield* refused;
              yield* client.notify("initialized", undefined);
@@ -440,9 +445,14 @@ index f00e73e6..5676fb7d 100644
 +            }
 +            if (hooksOn) {
 +              const listed = yield* client.request("hooks/list", {});
++              const windows = process.platform === "win32";
 +              const canary = listed.data
-+                .flatMap((entry) => entry.hooks)
-+                .find((hook) => hook.key === CODEX_HOOK_HASH_CANARY.key);
++                .flatMap((entry) =>
++                  entry.hooks.filter(
++                    (hook) => hook.key === CODEX_HOOK_HASH_CANARY.keyIn(entry.cwd, windows),
++                  ),
++                )
++                .at(0);
 +              if (canary?.currentHash !== CODEX_HOOK_HASH_CANARY.hash) {
 +                return yield* new ProviderAdapter.ProviderAdapterOpenSessionError({
 +                  driver: CODEX_PROVIDER,
@@ -456,7 +466,7 @@ index f00e73e6..5676fb7d 100644
              yield* Ref.set(initialized, true);
            }),
          );
-@@ -9071,6 +9124,7 @@ export const makeCodexAdapter = Effect.fn("makeCodexAdapter")(function* (
+@@ -9071,6 +9127,7 @@ export const makeCodexAdapter = Effect.fn("makeCodexAdapter")(function* (
                yield* resumeNativeThread(threadId, mcpServerNames, {
                  excludeTurns: true,
                  ...codexThreadRuntimeParams({
@@ -464,7 +474,7 @@ index f00e73e6..5676fb7d 100644
                    backgroundCompaction: asyncCompaction,
                    lateBackgroundCompaction: supportsCompactionThreshold,
                    threadId: turnInput.threadId,
-@@ -9538,6 +9592,7 @@ export const makeCodexAdapter = Effect.fn("makeCodexAdapter")(function* (
+@@ -9538,6 +9595,7 @@ export const makeCodexAdapter = Effect.fn("makeCodexAdapter")(function* (
                    resumeNativeThread(threadId, mcpServerNames, {
                      excludeTurns: true,
                      ...codexThreadRuntimeParams({
@@ -472,7 +482,7 @@ index f00e73e6..5676fb7d 100644
                        backgroundCompaction,
                        lateBackgroundCompaction: supportsCompactionThreshold,
                        threadId: providerThread.appThreadId,
-@@ -9737,6 +9792,7 @@ export const makeCodexAdapter = Effect.fn("makeCodexAdapter")(function* (
+@@ -9737,6 +9795,7 @@ export const makeCodexAdapter = Effect.fn("makeCodexAdapter")(function* (
                  client
                    .request("thread/start", {
                      ...codexThreadRuntimeParams({
@@ -480,7 +490,7 @@ index f00e73e6..5676fb7d 100644
                        backgroundCompaction,
                        lateBackgroundCompaction: supportsCompactionThreshold,
                        threadId: threadInput.threadId,
-@@ -9800,6 +9856,7 @@ export const makeCodexAdapter = Effect.fn("makeCodexAdapter")(function* (
+@@ -9800,6 +9859,7 @@ export const makeCodexAdapter = Effect.fn("makeCodexAdapter")(function* (
                const resume = resumeNativeThread(nativeThreadId, mcpServerNames, {
                  excludeTurns: true,
                  ...codexThreadRuntimeParams({
@@ -488,7 +498,7 @@ index f00e73e6..5676fb7d 100644
                    backgroundCompaction: asyncCompaction,
                    lateBackgroundCompaction: supportsCompactionThreshold,
                    threadId: appThreadId,
-@@ -11136,6 +11193,7 @@ export const makeCodexAdapter = Effect.fn("makeCodexAdapter")(function* (
+@@ -11136,6 +11196,7 @@ export const makeCodexAdapter = Effect.fn("makeCodexAdapter")(function* (
                  yield* resumeNativeThread(threadId, mcpServerNames, {
                    excludeTurns: true,
                    ...codexThreadRuntimeParams({
@@ -496,7 +506,7 @@ index f00e73e6..5676fb7d 100644
                      backgroundCompaction: asyncCompaction,
                      lateBackgroundCompaction: supportsCompactionThreshold,
                      threadId: threadInput.providerThread.appThreadId,
-@@ -11193,6 +11251,7 @@ export const makeCodexAdapter = Effect.fn("makeCodexAdapter")(function* (
+@@ -11193,6 +11254,7 @@ export const makeCodexAdapter = Effect.fn("makeCodexAdapter")(function* (
                  excludeTurns: true,
                  ...(boundary.lastTurnId === undefined ? {} : { lastTurnId: boundary.lastTurnId }),
                  ...codexThreadRuntimeParams({
@@ -695,24 +705,23 @@ index e75a775b..92decb71 100644
      getCapabilities: () => Effect.succeed(CodexProviderCapabilities),
      planSelectionTransition: () => Effect.succeed(turnScopedSelectionTransition()),
 diff --git a/packages/contracts/src/agentTools.ts b/packages/contracts/src/agentTools.ts
-index 4aabbf82..a6cc5a54 100644
+index 4aabbf82..453bf62b 100644
 --- a/packages/contracts/src/agentTools.ts
 +++ b/packages/contracts/src/agentTools.ts
-@@ -127,6 +127,24 @@ export type McpServers = typeof McpServers.Type;
+@@ -127,6 +127,23 @@ export type McpServers = typeof McpServers.Type;
  export const McpServerProjectOverrides = Schema.Record(McpServerName, McpServerProjectOverride);
  export type McpServerProjectOverrides = typeof McpServerProjectOverrides.Type;
  
 +/**
 + * A command the server runs around every tool call of every provider session, in every runtime
 + * mode and before any approval or auto-accept. It is spawned from `argv` (no shell) and reads one
-+ * JSON object on stdin: `{event, threadId, toolName, kind, input, isSubagent}`, where `kind` is
-+ * shell | file-read | file-change | mcp | web | other and MCP tools are named
-+ * `mcp__<server>__<tool>`. Before a call, exit 0 lets it run; exit 2 refuses it and gives stderr to
++ * JSON object on stdin: `{event, threadId, toolName, input, isSubagent}`, where `toolName` is the
++ * driver's own and MCP tools are named `mcp__<server>__<tool>`. Before a call, exit 0 lets it run; exit 2 refuses it and gives stderr to
 + * the model; any other failure also refuses it. After a call, `{"additionalContext": "..."}` on
 + * stdout goes to the model beside the result; it never fails the call. A session with hooks opens
 + * only on a driver that runs them (Claude, Codex, Pi), subagents included. A provider's hosted
-+ * tools run at the provider, out of the hooks' reach: Codex's web search is off under hooks;
-+ * Claude's WebSearch stays on and is hooked like any tool, though its fetches run at Anthropic.
++ * tools run at the provider, out of the hooks' reach: Codex's web search runs unhooked at OpenAI;
++ * Claude's WebSearch is hooked like any tool, though its fetches run at Anthropic.
 + */
 +export const ToolHook = Schema.Struct({
 +  event: Schema.Literals(["preToolUse", "postToolUse"]),
@@ -724,16 +733,17 @@ index 4aabbf82..a6cc5a54 100644
   * Skills switched off on the environment, by the name agents invoke them
   * with. A name rather than a path: the same skill is reached through several
 diff --git a/packages/contracts/src/server.ts b/packages/contracts/src/server.ts
-index d3692798..0b79d3cb 100644
+index d3692798..1ae449df 100644
 --- a/packages/contracts/src/server.ts
 +++ b/packages/contracts/src/server.ts
-@@ -297,6 +297,14 @@ export const ServerProvider = Schema.Struct({
+@@ -297,6 +297,15 @@ export const ServerProvider = Schema.Struct({
    showInteractionModeToggle: Schema.optional(Schema.Boolean),
    reportsContextWindow: Schema.optional(Schema.Boolean),
    supportedRuntimeModes: Schema.optional(ForwardCompatibleArray(RuntimeMode)),
 +  /**
 +   * What a hosting app can count on before a session starts: `toolHooks`, every tool call of this
-+   * instance passes the settings' tool hooks in every mode (natively ungated tools are off);
++   * instance passes the settings' tool hooks in every mode, but a provider's hosted tools (Codex's
++   * web search) that run at the provider;
 +   * `hostInstructions`, the host's per-thread instructions reach the model.
 +   */
 +  hostHooks: Schema.optional(
@@ -852,10 +862,10 @@ index c55e98a8..e3cfe10d 100644
      version: input.probe.version,
 diff --git a/packages/provider-core/src/server/toolHooks.test.ts b/packages/provider-core/src/server/toolHooks.test.ts
 new file mode 100644
-index 00000000..f7d4ec12
+index 00000000..ae8aad7c
 --- /dev/null
 +++ b/packages/provider-core/src/server/toolHooks.test.ts
-@@ -0,0 +1,198 @@
+@@ -0,0 +1,214 @@
 +import * as NodeChildProcess from "node:child_process";
 +import * as NodeFs from "node:fs";
 +import * as NodeOs from "node:os";
@@ -875,10 +885,10 @@ index 00000000..f7d4ec12
 +// Refuses Bash, allows the rest, and notes each result with the neutral input it got.
 +const POLICY = [
 +  "let t = '';",
-+  "process.stdin.on('data', (c) => (t += c)).on('end', () => {",
++  "process.stdin.setEncoding('utf8').on('data', (c) => (t += c)).on('end', () => {",
 +  "  const call = JSON.parse(t);",
 +  "  if (call.event === 'postToolUse') { process.stdout.write(JSON.stringify({ additionalContext: 'NOTE ' + JSON.stringify(call) })); return; }",
-+  "  if (call.toolName === 'Bash') { process.stderr.write('REFUSED ' + call.kind); process.exit(2); }",
++  "  if (call.toolName === 'Bash') { process.stderr.write('REFUSED ' + call.toolName); process.exit(2); }",
 +  "});",
 +].join("\n");
 +const HOOKS = [
@@ -904,7 +914,7 @@ index 00000000..f7d4ec12
 +  it("refuses a call a hook refuses, with its reason", () => {
 +    const ran = run(runner("preToolUse"), { tool_name: "Bash", tool_input: { command: "ls" } });
 +    assert.equal(ran.code, 2);
-+    assert.equal(ran.err, "REFUSED shell");
++    assert.equal(ran.err, "REFUSED Bash");
 +  });
 +
 +  it("reads hook input that leads with a byte order mark", () => {
@@ -945,10 +955,16 @@ index 00000000..f7d4ec12
 +      event: "postToolUse",
 +      threadId: "thread-1",
 +      toolName: "mcp__probe__write",
-+      kind: "mcp",
 +      input: { path: "x" },
 +      isSubagent: true,
 +    });
++  });
++
++  it("reads hook input whose characters straddle stdin's chunks whole", () => {
++    const command = "é".repeat(100_000);
++    const ran = run(runner("postToolUse"), { tool_name: "Bash", tool_input: { command } });
++    const context = JSON.parse(ran.out).hookSpecificOutput.additionalContext as string;
++    assert.equal(JSON.parse(context.slice("NOTE ".length)).input.command, command);
 +  });
 +
 +  it("runs the same through a POSIX shell command line", () => {
@@ -960,7 +976,10 @@ index 00000000..f7d4ec12
 +
 +describe("codexToolHooksConfig", () => {
 +  it("trusts its hooks with the hashes Codex 0.178 gives them", () => {
++    const runnerDir = "/tmp/t3-tool-hooks-hash";
++    NodeFs.mkdirSync(runnerDir, { recursive: true });
 +    const config = codexToolHooksConfig({
++      runnerDir,
 +      node: "/usr/local/bin/node",
 +      threadId: "thread-x",
 +      hooks: [
@@ -972,17 +991,25 @@ index 00000000..f7d4ec12
 +    // From `codex app-server` 0.178 `hooks/list` on the same hooks (currentHash).
 +    assert.deepEqual(config.hooks.state, {
 +      "/<session-flags>/config.toml:pre_tool_use:0:0": {
-+        trusted_hash: "sha256:2436e32c3691bf7bcb99de326fe439dafef895dab7549a8e032cbf27873e7cb5",
++        trusted_hash: "sha256:21c09a70a49f44026c3708a16ef23108528f4d996b1f8c65bb4ec7487196d8bf",
 +      },
 +      "/<session-flags>/config.toml:post_tool_use:0:0": {
-+        trusted_hash: "sha256:ac3c0293f2731fe5e1a3dbe3dc930d37275a0d166683552752bbfa60b058db82",
++        trusted_hash: "sha256:c88a496ca8dd462d68c67a0b1d5fce7ec423439175d37bfec16a6c5e71fb68e8",
 +      },
 +    });
 +  });
 +
 +  it("checks the hash scheme by a canary Codex 0.178 lists with this key and hash", () => {
 +    // From `codex app-server -c <CODEX_HOOK_HASH_CANARY.args>` 0.178 `hooks/list` (key, currentHash).
-+    assert.equal(CODEX_HOOK_HASH_CANARY.key, "/<session-flags>/config.toml:session_start:0:0");
++    assert.equal(
++      CODEX_HOOK_HASH_CANARY.keyIn("/work", false),
++      "/<session-flags>/config.toml:session_start:0:0",
++    );
++    // Codex 0.178 on Windows (a hosted runner's `hooks/list`): the layer's path on the entry's drive.
++    assert.equal(
++      CODEX_HOOK_HASH_CANARY.keyIn("C:\\Users\\runner\\work", true),
++      "C:\\<session-flags>\\config.toml:session_start:0:0",
++    );
 +    assert.equal(
 +      CODEX_HOOK_HASH_CANARY.hash,
 +      "sha256:2a41ce2814bc7d82347a823931b9792744f3928c938d578065ba7f7a8226317d",
@@ -1015,9 +1042,17 @@ index 00000000..f7d4ec12
 +      windows: true,
 +      runnerDir: dir,
 +      systemRoot: "C:\\WINDOWS",
++      cwd: "D:\\work",
 +    }) as {
-+      hooks: Record<string, Array<{ hooks: Array<{ command: string; onFailure: string }> }>>;
++      hooks: Record<string, Array<{ hooks: Array<{ command: string; onFailure: string }> }>> & {
++        state: Record<string, unknown>;
++      };
 +    };
++    // Trusted by the key Codex lists on Windows: the layer's path on the thread's drive.
++    assert.deepEqual(Object.keys(config.hooks.state), [
++      "D:\\<session-flags>\\config.toml:pre_tool_use:0:0",
++      "D:\\<session-flags>\\config.toml:post_tool_use:0:0",
++    ]);
 +    const handler = config.hooks.PreToolUse![0]!.hooks[0]!;
 +    assert.equal(handler.onFailure, "block");
 +    assert.match(handler.command, /^[A-Za-z0-9 .+/=:-]+$/);
@@ -1025,24 +1060,15 @@ index 00000000..f7d4ec12
 +      handler.command,
 +      /^C:\/WINDOWS\/System32\/WindowsPowerShell\/v1\.0\/powershell\.exe -NoProfile /,
 +    );
-+    assert.ok(handler.command.length <= 8191);
++    // Room left for Codex's `cmd.exe /C "…"` around it.
++    assert.ok(handler.command.length <= 8191 - 64);
 +    const script = Buffer.from(handler.command.split(" ").at(-1)!, "base64").toString("utf16le");
 +    assert.ok(script.startsWith("trap { exit 2 }"));
 +    assert.ok(script.includes("if ($code -eq 0) { exit 0 }"));
 +    assert.ok(script.trimEnd().endsWith("exit 2"));
-+    // The script starts the runner's file, which runs the hooks as `toolHookRunnerArgv` does.
++    // The script starts the runner's file, as every host does (`toolHookRunnerArgv`).
 +    const [runnerFile] = NodeFs.readdirSync(dir);
-+    assert.ok(script.includes(`"${NodePath.join(dir, runnerFile!)}" "t3-tool-hooks" "preToolUse"`));
-+    const fileRunner = (event: "preToolUse" | "postToolUse") => [
-+      process.execPath,
-+      NodePath.join(dir, runnerFile!),
-+      "t3-tool-hooks",
-+      event,
-+      "thread-1",
-+      Buffer.from(JSON.stringify(HOOKS)).toString("base64"),
-+    ];
-+    assert.equal(run(fileRunner("preToolUse"), { tool_name: "Bash", tool_input: {} }).code, 2);
-+    assert.equal(run(fileRunner("preToolUse"), { tool_name: "Read", tool_input: {} }).code, 0);
++    assert.ok(script.includes(`"${NodePath.join(dir, runnerFile!)}" "preToolUse"`));
 +    assert.throws(() => windowsHookCommandOf(["node.exe", 'a"b']));
 +  });
 +
@@ -1056,42 +1082,27 @@ index 00000000..f7d4ec12
 +});
 diff --git a/packages/provider-core/src/server/toolHooks.ts b/packages/provider-core/src/server/toolHooks.ts
 new file mode 100644
-index 00000000..a0efc99b
+index 00000000..24ac747a
 --- /dev/null
 +++ b/packages/provider-core/src/server/toolHooks.ts
-@@ -0,0 +1,328 @@
+@@ -0,0 +1,306 @@
 +import { createHash } from "node:crypto";
 +import { existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 +import { tmpdir } from "node:os";
-+import { join } from "node:path";
++import { join, win32 } from "node:path";
 +
 +import type { ToolHook } from "@t3tools/contracts";
 +
 +// The settings' tool hooks (`ToolHook`), run around every tool call. Each driver wires them at its
-+// own chokepoint: Claude and Codex through their hook events, which spawn the runner below
-+// (`toolHookRunnerArgv`); Pi through T3's extension, which embeds it (`TOOL_HOOK_RUNNER_SOURCE`).
++// own chokepoint: Claude and Codex through their hook events, which start the runner's file
++// (`toolHookRunnerArgv`); Pi through T3's extension, which embeds its source (`TOOL_HOOK_RUNNER_SOURCE`).
 +// The runner turns the driver's hook input into the driver-neutral one and fails closed.
 +
 +/**
-+ * Plain JavaScript, loaded into Pi's extension and into the runner process: `t3ToolHookKind`
-+ * classifies a tool name, `t3RunToolHooks` runs every hook for one event. No imports: callers
-+ * pass `spawn`.
++ * Plain JavaScript, loaded into Pi's extension and into the runner's file: `t3RunToolHooks` runs
++ * every hook for one event. No imports: callers pass `spawn`.
 + */
 +export const TOOL_HOOK_RUNNER_SOURCE = `\
-+const T3_TOOL_HOOK_KINDS = {
-+  shell: ["Bash", "PowerShell", "bash", "powershell", "exec_command", "shell", "local_shell", "shell_command"],
-+  "file-change": ["apply_patch", "Write", "Edit", "MultiEdit", "NotebookEdit", "write", "edit"],
-+  "file-read": ["Read", "Glob", "Grep", "LS", "view_image", "read", "grep", "find", "ls"],
-+  web: ["WebFetch", "WebSearch", "web_search", "web_fetch"],
-+};
-+function t3ToolHookKind(toolName) {
-+  if (typeof toolName !== "string") return "other";
-+  if (toolName.startsWith("mcp__")) return "mcp";
-+  for (const [kind, names] of Object.entries(T3_TOOL_HOOK_KINDS)) {
-+    if (names.includes(toolName)) return kind;
-+  }
-+  return "other";
-+}
 +function t3RunToolHook(spawn, argv, payload) {
 +  return new Promise((resolve) => {
 +    let child;
@@ -1103,8 +1114,8 @@ index 00000000..a0efc99b
 +    }
 +    let out = "";
 +    let err = "";
-+    child.stdout.on("data", (chunk) => { out += chunk; });
-+    child.stderr.on("data", (chunk) => { err += chunk; });
++    child.stdout.setEncoding("utf8").on("data", (chunk) => { out += chunk; });
++    child.stderr.setEncoding("utf8").on("data", (chunk) => { err += chunk; });
 +    child.on("error", (error) => resolve({ code: -1, out, err: err || String(error) }));
 +    child.on("close", (code) => resolve({ code: code ?? -1, out, err }));
 +    child.stdin.on("error", () => {});
@@ -1138,9 +1149,6 @@ index 00000000..a0efc99b
 +}
 +`;
 +
-+/** Marks where the runner's own arguments start, whatever the runtime puts before them. */
-+const RUNNER_MARKER = "t3-tool-hooks";
-+
 +/**
 + * Reads Claude's or Codex's hook input on stdin (`tool_name`, `tool_input`, `agent_id`), runs the
 + * hooks, and answers in their hook protocol: exit 2 with the reason on stderr refuses; after a
@@ -1148,11 +1156,11 @@ index 00000000..a0efc99b
 + */
 +const RUNNER_MAIN_SOURCE = `\
 +(async () => {
-+  const args = process.argv.slice(process.argv.indexOf(${JSON.stringify(RUNNER_MARKER)}) + 1);
-+  const [event, threadId, encodedHooks] = args;
++  const [event, threadId, encodedHooks] = process.argv.slice(2);
 +  try {
 +    const hooks = JSON.parse(Buffer.from(encodedHooks, "base64").toString("utf8"));
 +    let text = "";
++    process.stdin.setEncoding("utf8");
 +    for await (const chunk of process.stdin) text += chunk;
 +    // .NET's Process.StandardInput may lead with a byte order mark (Windows' hook command).
 +    const call = JSON.parse(text.replace(/^\\uFEFF/, ""));
@@ -1160,51 +1168,26 @@ index 00000000..a0efc99b
 +      event,
 +      threadId,
 +      toolName: call.tool_name,
-+      kind: t3ToolHookKind(call.tool_name),
 +      input: call.tool_input,
 +      isSubagent: typeof call.agent_id === "string" && call.agent_id.length > 0,
 +    });
++    // Exit codes, never process.exit: a pipe's pending output would be cut.
 +    if (!result.ok) {
 +      process.stderr.write(result.reason);
-+      process.exit(2);
++      process.exitCode = 2;
++      return;
 +    }
 +    if (result.additionalContext !== undefined) {
 +      process.stdout.write(JSON.stringify({
 +        hookSpecificOutput: { hookEventName: "PostToolUse", additionalContext: result.additionalContext },
 +      }));
 +    }
-+    process.exit(0);
 +  } catch (error) {
 +    process.stderr.write("T3's tool hooks failed, so this call is refused: " + String(error));
-+    process.exit(event === "postToolUse" ? 0 : 2);
++    process.exitCode = event === "postToolUse" ? 0 : 2;
 +  }
 +})();
 +`;
-+
-+const RUNNER_BOOT = `eval(Buffer.from('${Buffer.from(
-+  TOOL_HOOK_RUNNER_SOURCE + RUNNER_MAIN_SOURCE,
-+).toString("base64")}','base64').toString())`;
-+
-+/**
-+ * The runner's argv for one thread and event, run by `node` (T3's own runtime): no file, no
-+ * shell. Its stdin is Claude's or Codex's hook input.
-+ */
-+export function toolHookRunnerArgv(input: {
-+  readonly node: string;
-+  readonly event: ToolHook["event"];
-+  readonly threadId: string;
-+  readonly hooks: ReadonlyArray<ToolHook>;
-+}): ReadonlyArray<string> {
-+  return [
-+    input.node,
-+    "-e",
-+    RUNNER_BOOT,
-+    RUNNER_MARKER,
-+    input.event,
-+    input.threadId,
-+    Buffer.from(JSON.stringify(input.hooks)).toString("base64"),
-+  ];
-+}
 +
 +/** `argv` as one POSIX `sh -c` command line. Pure. */
 +export function shellCommandOf(argv: ReadonlyArray<string>): string {
@@ -1214,8 +1197,8 @@ index 00000000..a0efc99b
 +const RUNNER_FILE_SOURCE = TOOL_HOOK_RUNNER_SOURCE + RUNNER_MAIN_SOURCE;
 +
 +/**
-+ * Writes the runner as a file named by its content (in `dir`, the temp folder by default), for a
-+ * command line too short to carry it (Windows' cmd), and rewrites it when its content changed. Its path.
++ * Writes the runner as a file named by its content (in `dir`, the temp folder by default), and
++ * rewrites it when its content changed. Its path. Throws when it cannot be written.
 + */
 +export function writeToolHookRunner(dir = tmpdir()): string {
 +  const digest = createHash("sha256").update(RUNNER_FILE_SOURCE).digest("hex").slice(0, 16);
@@ -1228,16 +1211,38 @@ index 00000000..a0efc99b
 +  return path;
 +}
 +
++/**
++ * The runner's argv for one thread and event, run by `node` (T3's own runtime) on its file
++ * (`writeToolHookRunner`): no shell. Its stdin is Claude's or Codex's hook input.
++ */
++export function toolHookRunnerArgv(input: {
++  readonly node: string;
++  readonly event: ToolHook["event"];
++  readonly threadId: string;
++  readonly hooks: ReadonlyArray<ToolHook>;
++  readonly runnerDir?: string | undefined;
++}): ReadonlyArray<string> {
++  return [
++    input.node,
++    writeToolHookRunner(input.runnerDir),
++    input.event,
++    input.threadId,
++    Buffer.from(JSON.stringify(input.hooks)).toString("base64"),
++  ];
++}
++
 +/** cmd's longest command line: a longer hook command would not run under it. */
 +const CMD_LINE_LIMIT = 8191;
++/** Room for the shell Codex wraps a hook command in (`cmd.exe /C "…"`, about 40 characters). */
++const CODEX_WRAPPER_ROOM = 64;
 +
 +/**
 + * Starts `argv` on Windows as one command every shell a hook may run in reads the same way (Git
-+ * Bash, PowerShell, cmd; any exit but 2 lets the call through there): Windows PowerShell by its full
++ * Bash, PowerShell, cmd; one that misread it would refuse every call): Windows PowerShell by its full
 + * path (a hook's environment may carry no PATH) on an encoded script, so the line holds letters,
 + * digits, spaces, slashes and base64 only. The script hands the hook input's raw bytes to `argv`,
 + * whose stdout and stderr stay the hook's, and refuses (exit 2, with a reason) on anything but its
-+ * 0 or 2. Throws when the line would be too long for cmd. Pure.
++ * 0 or 2. Throws when the line, in Codex's wrapper, would be too long for cmd. Pure.
 + */
 +export function windowsHookCommandOf(
 +  argv: ReadonlyArray<string>,
@@ -1286,7 +1291,7 @@ index 00000000..a0efc99b
 +    "-EncodedCommand",
 +    Buffer.from(script, "utf16le").toString("base64"),
 +  ].join(" ");
-+  if (command.length > CMD_LINE_LIMIT) {
++  if (command.length > CMD_LINE_LIMIT - CODEX_WRAPPER_ROOM) {
 +    throw new Error(
 +      `T3's tool hook command is too long for Windows (${command.length} characters)`,
 +    );
@@ -1306,17 +1311,18 @@ index 00000000..a0efc99b
 + * Codex's `hooks` config for a thread's tool hooks, with the trust it needs to run them: the
 + * hashes Codex derives for session-flag hooks (`hook_hash` in codex-rs hooks discovery), which
 + * each session first checks against its own Codex (`CODEX_HOOK_HASH_CANARY`). Failure of the
-+ * runner blocks the call. On Windows it writes the runner's file and starts it through
-+ * `windowsHookCommandOf`.
++ * runner blocks the call. On Windows it starts the runner through `windowsHookCommandOf`.
 + */
 +export function codexToolHooksConfig(input: {
 +  readonly node: string;
 +  readonly threadId: string;
 +  readonly hooks: ReadonlyArray<ToolHook>;
 +  readonly windows: boolean;
-+  /** Where the runner's file goes on Windows (`writeToolHookRunner`). */
++  /** Where the runner's file goes (`writeToolHookRunner`). */
 +  readonly runnerDir?: string | undefined;
 +  readonly systemRoot?: string | undefined;
++  /** The thread's working folder: on Windows, Codex keys session-flag hooks on its drive. */
++  readonly cwd?: string | null | undefined;
 +}): Record<string, unknown> {
 +  const config: Record<string, unknown> = {};
 +  const state: Record<string, { trusted_hash: string }> = {};
@@ -1325,19 +1331,10 @@ index 00000000..a0efc99b
 +    ["postToolUse", "PostToolUse", "post_tool_use"],
 +  ] as const) {
 +    if (!input.hooks.some((hook) => hook.event === event)) continue;
++    const argv = toolHookRunnerArgv({ ...input, event });
 +    const command = input.windows
-+      ? windowsHookCommandOf(
-+          [
-+            input.node,
-+            writeToolHookRunner(input.runnerDir),
-+            RUNNER_MARKER,
-+            event,
-+            input.threadId,
-+            Buffer.from(JSON.stringify(input.hooks)).toString("base64"),
-+          ],
-+          input.systemRoot,
-+        )
-+      : shellCommandOf(toolHookRunnerArgv({ ...input, event }));
++      ? windowsHookCommandOf(argv, input.systemRoot)
++      : shellCommandOf(argv);
 +    const handler = {
 +      async: false,
 +      command,
@@ -1346,14 +1343,19 @@ index 00000000..a0efc99b
 +      type: "command",
 +    };
 +    config[codexEvent] = [{ hooks: [handler], matcher: CODEX_TOOL_HOOK_MATCHER }];
-+    state[codexSessionFlagsHookKey(key)] = {
++    state[codexSessionFlagsHookKey(key, input.windows ? (input.cwd ?? process.cwd()) : null)] = {
 +      trusted_hash: codexHookHashOf(key, handler, CODEX_TOOL_HOOK_MATCHER),
 +    };
 +  }
 +  return Object.keys(config).length === 0 ? {} : { hooks: { ...config, state } };
 +}
 +
-+const codexSessionFlagsHookKey = (event: string) => `${CODEX_SESSION_FLAGS_HOOKS}:${event}:0:0`;
++/**
++ * Codex's key of a session-flag hook: on Windows it resolves the layer's path against the
++ * thread's working folder (`C:\<session-flags>\config.toml`), elsewhere it stays as is.
++ */
++export const codexSessionFlagsHookKey = (event: string, windowsCwd?: string | null) =>
++  `${windowsCwd ? win32.resolve(windowsCwd, CODEX_SESSION_FLAGS_HOOKS) : CODEX_SESSION_FLAGS_HOOKS}:${event}:0:0`;
 +
 +/** Codex hashes the sorted JSON of {event_name, hooks, matcher}; keys here are already sorted. */
 +const codexHookHashOf = (event: string, handler: object, matcher: string | undefined) =>
@@ -1385,7 +1387,9 @@ index 00000000..a0efc99b
 +    "-c",
 +    `hooks.SessionStart=[{hooks=[{type="command",command="${CANARY_HANDLER.command}",timeout=${CANARY_HANDLER.timeout},async=false,onFailure="block"}]}]`,
 +  ],
-+  key: codexSessionFlagsHookKey("session_start"),
++  /** Its key in a `hooks/list` entry of working folder `cwd` (`codexSessionFlagsHookKey`). */
++  keyIn: (cwd: string, windows: boolean) =>
++    codexSessionFlagsHookKey("session_start", windows ? cwd : null),
 +  hash: codexHookHashOf("session_start", CANARY_HANDLER, undefined),
 +} as const;
 diff --git a/packages/provider-pi/src/server/adapter.ts b/packages/provider-pi/src/server/adapter.ts
@@ -1446,7 +1450,7 @@ index 9b6950bc..b7921f8c 100644
      NodeCrypto,
      NodePath,
 diff --git a/packages/provider-pi/src/server/mcpExtensionSource.test.ts b/packages/provider-pi/src/server/mcpExtensionSource.test.ts
-index fc0b0be4..91ba120d 100644
+index fc0b0be4..77f31dfc 100644
 --- a/packages/provider-pi/src/server/mcpExtensionSource.test.ts
 +++ b/packages/provider-pi/src/server/mcpExtensionSource.test.ts
 @@ -547,6 +547,55 @@ describe("Pi tool discovery permissions", () => {
@@ -1460,7 +1464,7 @@ index fc0b0be4..91ba120d 100644
 +      "process.stdin.on('data', (c) => (t += c)).on('end', () => {",
 +      "  const call = JSON.parse(t);",
 +      "  if (call.event === 'postToolUse') { process.stdout.write(JSON.stringify({ additionalContext: 'NOTE ' + call.toolName })); return; }",
-+      "  if (call.toolName === 'bash') { process.stderr.write('REFUSED ' + call.kind + ' ' + call.threadId); process.exit(2); }",
++      "  if (call.toolName === 'bash') { process.stderr.write('REFUSED ' + call.toolName + ' ' + call.threadId); process.exit(2); }",
 +      "});",
 +    ].join("\n");
 +    const argv = [process.execPath, "-e", policy];
@@ -1477,7 +1481,7 @@ index fc0b0be4..91ba120d 100644
 +    ) => Promise<{ block: true; reason: string } | undefined>;
 +    assert.deepEqual(await hook({ toolName: "bash", input: { command: "touch x" } }, {}), {
 +      block: true,
-+      reason: "REFUSED shell thread-fixture",
++      reason: "REFUSED bash thread-fixture",
 +    });
 +    assert.isUndefined(await hook({ toolName: "read", input: { path: "a" } }, {}));
 +    const after = bridge.handlers.get("tool_result") as unknown as (event: {
@@ -1506,7 +1510,7 @@ index fc0b0be4..91ba120d 100644
      "allows annotated T3 reads in %s while gating mutations and replacements",
      async (runtimeMode) => {
 diff --git a/packages/provider-pi/src/server/mcpExtensionSource.ts b/packages/provider-pi/src/server/mcpExtensionSource.ts
-index 8321ff33..82d71fdb 100644
+index 8321ff33..2bd0fb92 100644
 --- a/packages/provider-pi/src/server/mcpExtensionSource.ts
 +++ b/packages/provider-pi/src/server/mcpExtensionSource.ts
 @@ -5,6 +5,7 @@ import {
@@ -1534,7 +1538,7 @@ index 8321ff33..82d71fdb 100644
  import * as NodeCrypto from "node:crypto";
  import * as NodeFSP from "node:fs/promises";
  import * as NodeOS from "node:os";
-@@ -152,6 +156,33 @@ function env(name: string): string | undefined {
+@@ -152,6 +156,32 @@ function env(name: string): string | undefined {
    return value && value.length > 0 ? value : undefined;
  }
  
@@ -1559,7 +1563,6 @@ index 8321ff33..82d71fdb 100644
 +    event,
 +    threadId: env("T3CODE_THREAD_ID") ?? "",
 +    toolName,
-+    kind: t3ToolHookKind(toolName),
 +    input,
 +    isSubagent: false,
 +  });
@@ -1568,7 +1571,7 @@ index 8321ff33..82d71fdb 100644
  function runtimeMode(): RuntimeMode {
    const value = env(RUNTIME_MODE_ENV);
    return value === "approval-required" ||
-@@ -670,7 +701,16 @@ export default async function t3McpExtension(pi: ExtensionAPI) {
+@@ -670,7 +700,16 @@ export default async function t3McpExtension(pi: ExtensionAPI) {
        NodePath.resolve(tool.sourceInfo.path) === NodePath.resolve(extensionPath));
    };
  
