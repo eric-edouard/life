@@ -83,6 +83,12 @@ jobs:
         with:
           path: ~/.dotnet/tools
           key: dotnet-vpk-1.2.161-${{ runner.os }}
+      - name: Parse the tray script in the PowerShell that runs it
+        shell: powershell
+        run: |
+          $errors = $null
+          [void][System.Management.Automation.Language.Parser]::ParseFile("$PWD\apps\server\src\host\windows\tray.ps1", [ref]$null, [ref]$errors)
+          if ($errors) { $errors | ForEach-Object { Write-Error $_.Message }; exit 1 }
       - name: Package Life without signing or publishing
         id: package
         env:

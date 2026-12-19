@@ -492,6 +492,11 @@ export async function superviseCommand(): Promise<number> {
       join(TRAY_DIR, "tray.ico"),
       "-BrokenIcon",
       join(TRAY_DIR, "tray-broken.ico"),
+      // What its "Restart Life" ends and starts again when this supervisor stops writing (`tray.ps1`).
+      "-SupervisorPid",
+      String(process.pid),
+      "-Exe",
+      process.execPath,
     ],
     { stderr: "ignore", stdin: "pipe", stdout: "pipe", windowsHide: true }
   );
@@ -499,7 +504,13 @@ export async function superviseCommand(): Promise<number> {
   // leaves running (never `containOrEnd`): ended, Life would have no Quit, and a tray outside the job only leaves a dead
   // icon after a crash, never a second set of children.
   supervisorJob.add(tray.pid);
-  const tell = (menu: TrayMenu) => tray.stdin.write(`${trayMessageOf(menu)}\n`);
+  // The last menu told: re-told every minute even when the minute failed, as the tray reads three silent minutes as a
+  // frozen supervisor.
+  let lastMenu: TrayMenu = { broken: false, rows: [] };
+  const tell = (menu: TrayMenu) => {
+    lastMenu = menu;
+    tray.stdin.write(`${trayMessageOf(menu)}\n`);
+  };
 
   let timer: Timer | undefined;
   let handoffTimer: Timer | undefined;
@@ -582,7 +593,10 @@ export async function superviseCommand(): Promise<number> {
         return supervisor.menu();
       })
       .then(tell)
-      .catch(reportSupervisorError);
+      .catch((error: unknown) => {
+        reportSupervisorError(error);
+        tell(lastMenu);
+      });
     updates.tick();
   }, MIN);
 
