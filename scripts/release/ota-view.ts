@@ -349,13 +349,15 @@ const oldestPhoneOf = (phones: PhoneReport[]): PhoneReport => {
   return oldest;
 };
 
-/** A model identifier as people say it ("iPhone 17"); one not listed stays as iOS names it ("iPhone19,4"). */
+/** A model identifier as people say it ("iPhone 17"); one not listed stays as iOS names it ("iPhone19,9"). */
 const phoneNameOf = (model: string): string => {
   const names: Record<string, string> = {
     "iPhone18,1": "iPhone 17 Pro",
     "iPhone18,2": "iPhone 17 Pro Max",
     "iPhone18,3": "iPhone 17",
     "iPhone18,4": "iPhone Air",
+    // The owner reads his foldable as "iPhone Duo"; it reports iPhone19,4 (19 Dec 2026).
+    "iPhone19,4": "iPhone Duo",
   };
   if (model === "unknown" || model === "") {
     return "Unknown iPhone";

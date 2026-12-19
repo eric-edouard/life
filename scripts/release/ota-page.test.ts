@@ -295,7 +295,7 @@ describe("installViewOf: after the download", () => {
     ).toEqual([
       {
         build: buildLabelOf(latest.build),
-        name: "iPhone19,4",
+        name: "iPhone Duo",
         note: "Newest · seen 1 min ago",
         tone: "ok",
       },
