@@ -54,7 +54,9 @@ export function rehomeRestoredAgentServiceNotes(
   try {
     validateStore(db);
     db.transaction(() => {
-      const folderUpdate = db.prepare("update agent set folder=? where id=?");
+      // Cached (`query`), so `close` finalizes it: an unfinalized statement keeps the file open past `close`, and
+      // Windows then refuses to remove the restore's staging folder (EBUSY).
+      const folderUpdate = db.query("update agent set folder=? where id=?");
       for (const row of db
         .query<{ id: string; folder: string }, []>(
           "select id,folder from agent"

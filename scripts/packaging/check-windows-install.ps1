@@ -97,8 +97,9 @@ try {
     $parents = @($next | ForEach-Object { $_.ProcessId })
   }
   $grandchildren = @($tree | Where-Object { $_.ParentProcessId -ne $life.Id })
-  Write-Host "Supervisor tree: $($tree.Count) processes, $($grandchildren.Count) below its children: $(($tree | ForEach-Object { $_.Name } | Sort-Object -Unique) -join ', ')"
-  if (@($tree | Where-Object { $_.ParentProcessId -eq $life.Id }).Count -lt 2) { throw 'Expected the tray and the children under the supervisor' }
+  Write-Host "Supervisor $($life.Id): $($tree.Count) processes under it, $($grandchildren.Count) below its children"
+  $tree | ForEach-Object { Write-Host "  $($_.Name) $($_.ProcessId) <- $($_.ParentProcessId)" }
+  if (!($tree | Where-Object Name -eq 'powershell.exe') -or @($tree | Where-Object Name -eq 'life.exe').Count -lt 2) { throw 'Expected the tray and the children under the supervisor' }
   Stop-Process -Id $life.Id -Force
   $until = (Get-Date).AddSeconds(15)
   do {

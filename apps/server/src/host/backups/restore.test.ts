@@ -638,7 +638,7 @@ describe("restore staging", () => {
     const hash = await import("../../core/hash");
     const real = hash.sha256Of;
     const spy = spyOn(hash, "sha256Of").mockImplementation(async (path) => {
-      if (path.startsWith(`${to.data}.importing/`)) {
+      if (path.startsWith(join(`${to.data}.importing`, "/"))) {
         await writeFile(path, "changed");
       }
       return real(path);
