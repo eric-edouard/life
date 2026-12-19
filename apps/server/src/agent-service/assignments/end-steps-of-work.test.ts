@@ -95,3 +95,41 @@ test("a step he reopened stays his: the agent is told why, not a code", async ()
     }
   );
 });
+
+// Case `goal-only-matter-rewoken`: an inferred matter opened with no step of its own shows its goal as a step on its
+// raw source; its worker judged it done and ended that step, was refused ("has no step"), finished, and each of his
+// later messages in the chat matched its watch and woke a fresh worker. Ending the shown step closes the matter and its watch.
+test("ending the goal step a step-less matter shows closes it and its watch, never on the raising line alone", async () => {
+  spyOn(sources, "enabledSources").mockReturnValue(sources.SOURCES);
+  await withBook([], { id: MATTER, steps: [] }, () => {
+    const s = { matter_id: MATTER };
+    const at = clock().toISOString();
+    appendMatterEvents([
+      {
+        at,
+        by: "model",
+        kind: "watch",
+        matterId: MATTER,
+        watch: {
+          ends: false,
+          expects: "He answers the plumber",
+          triggers: [{ chat: "+15550100", from_me: true }],
+        },
+      },
+    ]);
+    expect(readMatterById(MATTER)?.steps).toEqual([]);
+    // The line that raised it proves nothing.
+    expect(
+      endStepsOfWork(s, ["msg:whatsapp|plumber"], ["msg:whatsapp|plumber"])
+    ).toHaveProperty("error");
+    expect(readMatterById(MATTER)?.lifecycle).toBe("open");
+    expect(endStepsOfWork(s, ["msg:whatsapp|plumber"], [PAID])).toEqual({
+      ended: ["msg:whatsapp|plumber"],
+      isMatterClosed: true,
+    });
+    const closed = readMatterById(MATTER);
+    expect(closed?.lifecycle).toBe("closed");
+    expect(closed?.watch).toBeUndefined();
+    return Promise.resolve();
+  });
+});
