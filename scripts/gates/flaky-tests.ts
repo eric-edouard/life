@@ -8,10 +8,8 @@ import process from "node:process";
 import { iso, MIN, realTime } from "@life/server/src/core/clock";
 import { parseScriptArgs } from "../shared/script-cli";
 import { mapPool } from "../shared/worker-pool";
-import { createAbortGroup, installSpawnGuard, startStep } from "./run-step";
+import { createAbortGroup, startStep } from "./run-step";
 import { maskCredentials } from "./scrub-check";
-
-installSpawnGuard();
 
 const VOICE_TEST_FILE = /^(?:apps\/voice-server|packages\/voice-db)\//u;
 const STALL_MS = { other: 150_000, voice: 180_000 };

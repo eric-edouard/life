@@ -99,6 +99,7 @@ test("tsc, git push, and 1-10 explicit test files auto-route off default; folder
   }
 
   expect(runCmd(["git", "push", "--force-with-lease"]).lane).toBe("push");
+  expect(runCmd(["bun", "check"]).lane).toBe("light");
   expect(runCmd(["bunx", "tsc", "--noEmit"]).lane).toBe("light");
   expect(runCmd(["bun", "x", "--bun", "tsc", "--noEmit"]).lane).toBe("light");
   expect(runCmd(["bun", "test", "--isolate", "a.test.ts"]).lane).toBe("light");

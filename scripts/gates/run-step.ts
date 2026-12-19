@@ -14,7 +14,6 @@ import { basename, dirname } from "node:path";
 import process from "node:process";
 import { credentialLines } from "./scrub-check";
 
-const guardedSpawns = new WeakSet<(...args: never[]) => unknown>();
 const colorGuardedSpawns = new WeakSet<(...args: never[]) => unknown>();
 const SIGINT_EXIT = 130;
 const SIGTERM_EXIT = 143;
@@ -122,37 +121,6 @@ export const createAbortGroup = (options?: {
     killAll,
   };
 };
-
-/**
- * Bun < 1.4.3 on POSIX temporarily points `vm.event_loop_handle` at its reusable `SpawnSyncEventLoop` during
- * `Bun.spawnSync` (oven-sh/bun#34069, fixed in #44581). If GC finalizes unreachable `FilePoll`s (such as an earlier
- * `--isolate` test file's `process.stderr` pipe) during `spawnSync`, `SpawnSyncEventLoop.num_polls` drifts down until
- * a later call spins at 100% CPU forever with an unreaped `<defunct>` child (#1650). Draining GC synchronously on the
- * thread's real event loop right before `Bun.spawnSync` (which `node:child_process.*Sync` also calls) prevents drift.
- */
-export const installSpawnGuard = (options?: { force?: boolean }): void => {
-  const shouldGuard =
-    options?.force === true ||
-    (process.platform !== "win32" &&
-      Bun.semver.satisfies(Bun.version, "<1.4.3"));
-  if (!shouldGuard) {
-    return;
-  }
-  const current = Bun.spawnSync;
-  if (!guardedSpawns.has(current)) {
-    const guarded = function guarded(
-      this: unknown,
-      ...args: unknown[]
-    ): unknown {
-      Bun.gc(true);
-      return Reflect.apply(current, this, args);
-    };
-    guardedSpawns.add(guarded);
-    Reflect.set(Bun, "spawnSync", guarded);
-  }
-};
-
-installSpawnGuard();
 
 /** The exit code of a step killed at its limit (coreutils' `timeout`). */
 export const TIMED_OUT = 124;

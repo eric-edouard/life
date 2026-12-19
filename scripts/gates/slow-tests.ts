@@ -18,9 +18,7 @@ import { oneAtATimeAcross } from "@life/server/src/core/lock";
 import { parseScriptArgs } from "../shared/script-cli";
 import { mapPool } from "../shared/worker-pool";
 import { isExempt } from "./exemptions";
-import { createAbortGroup, installSpawnGuard, startStep } from "./run-step";
-
-installSpawnGuard();
+import { createAbortGroup, startStep } from "./run-step";
 
 const APPS_VOICE_SERVER_PATTERN =
   /^(?:apps\/voice-server|packages\/voice-db)\//u;

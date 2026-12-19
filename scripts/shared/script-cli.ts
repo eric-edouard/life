@@ -101,7 +101,8 @@ const execSyncResult = (
     windowsHide: true,
   });
   return {
-    code: proc.exitCode,
+    // A process a signal killed has no exit code: it failed.
+    code: proc.exitCode ?? 1,
     ...(proc.signalCode ? { killed: proc.signalCode } : {}),
     stderr: proc.stderr.toString(),
     stdout: proc.stdout.toString(),

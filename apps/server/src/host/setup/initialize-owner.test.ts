@@ -71,11 +71,11 @@ test("a symlinked data folder keeps its link: the folder it points at is what ge
   expect(readdirSync(parent).sort()).toEqual(["data", "elsewhere"]);
 }, 20_000);
 
-test("a failure leaves data as it was, and nothing built beside it", () => {
+test("a failure leaves data as it was, and nothing built beside it", async () => {
   const parent = mkdtempSync(join(tmpdir(), "life-init-fail-"));
   const data = join(parent, "data");
   // A first zone that can't be written (`toISOString` throws): it fails with the truth already written, before the commit.
-  expect(
+  await expect(
     init({ email: [], name: "Sam Doe", phone: [] }, data, new Date(Number.NaN))
   ).rejects.toThrow();
   expect(readdirSync(parent)).toEqual([]);

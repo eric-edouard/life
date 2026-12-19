@@ -538,9 +538,9 @@ test("inherited env", () => {
   return { code, output: `${stdout}\n${stderr}` };
 };
 
-describe("bun-spawn-sync-guard-prevents-1650", () => {
+describe("bun-spawn-sync-never-hangs-1650", () => {
   it(
-    "preloaded spawn guard drains FilePolls before sync wait",
+    "Bun itself keeps sync waits polling after GC finalizes FilePolls (fixed in Bun 1.4.3)",
     async () => {
       const script = `
       (globalThis as { writers?: unknown[] | null }).writers = [];

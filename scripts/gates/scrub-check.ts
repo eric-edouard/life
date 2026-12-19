@@ -92,7 +92,7 @@ export function readCredentialFiles(
     "--",
     ...pathspecs,
   ]);
-  if (grep.exitCode > 1) {
+  if (grep.exitCode !== 0 && grep.exitCode !== 1) {
     throw new Error(`scrub: git grep failed: ${grep.stderr.toString()}`);
   }
   return grep.stdout
@@ -160,7 +160,7 @@ const personal = async (pathspecs: string[], ref?: string): Promise<void> => {
     ],
     `${pattern}\n`
   );
-  if (grep.exitCode > 1) {
+  if (grep.exitCode !== 0 && grep.exitCode !== 1) {
     throw new Error("scrub: git grep failed");
   }
   const hits = grep.stdout.toString().trim();

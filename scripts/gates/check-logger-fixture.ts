@@ -24,7 +24,7 @@ case "$MODE:$*" in
     echo 'error: script "check:biome" was terminated by signal SIGTERM (Polite quit request)' >&2
     [ "$MODE" = interrupted-finding ] && echo "fixture finding"
     kill -TERM $$ ;;
-  interrupted-mixed:x" "--bun" "tsc*) echo "type error"; exit 1 ;;
+  interrupted-mixed:check" "--no-script*) echo "type error"; exit 1 ;;
   multiword:test*what-leaves.test.ts*) exit 10 ;;
 esac
 `;

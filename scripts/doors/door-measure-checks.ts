@@ -386,7 +386,7 @@ const runCommandInWorktree = (
     timeout: timeoutMs,
   });
   const wallMs = now() - started;
-  const rawCode: unknown = result.code;
+  const rawCode: unknown = result.killed === undefined ? result.code : null;
   const isTimedOut = isProcessTimedOutOf(rawCode, wallMs, timeoutMs);
   return { isTimedOut, result, timeoutMs, wallMs };
 };

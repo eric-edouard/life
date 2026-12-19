@@ -30,17 +30,14 @@ const sharedSteps: Record<string, string[]> = {
   baselines: ["bun", "scripts/gates/baselines.ts"],
   biome: ["bun", "run", "check:biome"],
   cases: ["bun", "scripts/gates/cases-check.ts"],
+  // Bun's own type checker (a port of TypeScript 7, the same errors as tsc); a cold whole-repo run takes under a second.
   "design types": [
     "bun",
-    "x",
-    "--bun",
-    "tsc",
-    "--noEmit",
+    "check",
+    "--no-script",
+    "--no-pretty",
     "-p",
     "apps/design",
-    "--incremental",
-    "--tsBuildInfoFile",
-    ".build/tsc-design.tsbuildinfo",
   ],
   fallow: ["bun", "run", "check:fallow"],
   dupes: ["bun", "run", "check:dupes"],
@@ -72,16 +69,7 @@ const sharedSteps: Record<string, string[]> = {
       .filter((skill: string): boolean => !OWN_SKILLS.includes(skill))
       .map((skill: string): string => `:!.claude/skills/${skill}`),
   ],
-  types: [
-    "bun",
-    "x",
-    "--bun",
-    "tsc",
-    "--noEmit",
-    "--incremental",
-    "--tsBuildInfoFile",
-    ".build/tsc.tsbuildinfo",
-  ],
+  types: ["bun", "check", "--no-script", "--no-pretty"],
   // Replays his answered voices (on his Mac only) against the committed counts.
   "voice eval": ["bun", "apps/voice-server/scripts/eval-voices.ts", "--check"],
 };
@@ -139,7 +127,7 @@ interface Commands {
   voiceTestStep: (extraArgs?: string[]) => string[];
 }
 const checkCommands = (isLanding: boolean): Commands => {
-  // Notes each test file as it starts (for the stuck report) and guards sync subprocess waits on Bun < 1.4.3 (#1650).
+  // Notes each test file as it starts (for the stuck report).
   const noteTestFile = ["--preload", "./scripts/gates/note-test-file.ts"];
   // Default pushes use 6 workers (static tests use 4 beside them); a sole landing uses 8. A 30 s test timeout tolerates Mac load.
   const testStep = (

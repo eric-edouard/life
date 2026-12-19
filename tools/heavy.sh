@@ -48,7 +48,7 @@ Q="$D/queue"; mkdir -p "$Q"
 if [ -z "${HEAVY_LANE:-}" ]; then
   case "$*" in
     "git push"|"git push "*) HEAVY_LANE="push" ;;
-    "tsc"|"tsc "*|"bunx tsc"|"bunx tsc "*|"bun x tsc "*|"bun x --bun tsc "*) HEAVY_LANE="light" ;;
+    "bun check"|"bun check "*|"tsc"|"tsc "*|"bunx tsc"|"bunx tsc "*|"bun x tsc "*|"bun x --bun tsc "*) HEAVY_LANE="light" ;;
     "bun test "*)
       files=0; ok=1; skip=0
       for a in "${@:3}"; do

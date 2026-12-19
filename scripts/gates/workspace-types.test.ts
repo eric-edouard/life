@@ -1,7 +1,7 @@
 import { describe, expect, it } from "bun:test";
 
 const DESIGN_TYPES =
-  /"design types":\s*\[[\s\S]*?"tsc",[\s\S]*?"-p",\s*"apps\/design"/u;
+  /"design types":\s*\[[\s\S]*?"check",[\s\S]*?"-p",\s*"apps\/design"/u;
 
 describe("workspace TypeScript coverage", (): void => {
   it("workspace-design-typecheck: check covers design through its JSX config", async (): Promise<void> => {

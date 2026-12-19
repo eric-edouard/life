@@ -5,7 +5,7 @@
 # Reproducible: the base image by digest, and zod from `image/bun.lock` (frozen), whose version `image.test.ts` keeps
 # equal to the workspace's.
 
-FROM oven/bun:1.4.2@sha256:9114c058aeae42162ee16dd5084b95fe9473970bb6bcb5b232ab1630f0546895 AS build
+FROM oven/bun:1.5.0@sha256:01967713f1169462f5d7a800801b3371a1061262bb44b9425a9049cee5d8eed8 AS build
 WORKDIR /build
 # Its sources alone, outside the workspace, whose `catalog:` versions need the root manifest. A wider import fails here,
 # not on Fly: the folder imports nothing outside itself (`scripts/gates/imports.test.ts`).
@@ -13,7 +13,7 @@ COPY *.ts image/package.json image/bun.lock ./
 RUN bun install --frozen-lockfile --production \
     && bun build relay.ts --target=bun --outfile /app/relay.js
 
-FROM oven/bun:1.4.2@sha256:9114c058aeae42162ee16dd5084b95fe9473970bb6bcb5b232ab1630f0546895
+FROM oven/bun:1.5.0@sha256:01967713f1169462f5d7a800801b3371a1061262bb44b9425a9049cee5d8eed8
 COPY --from=build /app/relay.js /app/relay.js
 EXPOSE 8080
 CMD ["bun", "/app/relay.js"]

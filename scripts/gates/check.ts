@@ -55,14 +55,13 @@ import {
 import { inHeavyLane, STALE_CHECK_PASS } from "./heavy-lane";
 import { hostedGroups } from "./hosted-check";
 import { readHostedProof } from "./hosted-proof";
-import { installSpawnGuard, startStep } from "./run-step";
+import { startStep } from "./run-step";
 import { prepareTestTimings } from "./slow-tests";
 import { swiftGateStepsOf } from "./swift-check-steps";
 
 const checkEnvironment = process.env;
 Reflect.deleteProperty(checkEnvironment, "FORCE_COLOR");
 Reflect.deleteProperty(checkEnvironment, "CLICOLOR_FORCE");
-installSpawnGuard();
 
 // Both publishers use the same selector. Explicit full always executes.
 // An already-passed clean tree takes the light lane before queuing.

@@ -212,7 +212,8 @@ const ensureCommitPresent = (
     { timeout: timeoutMs }
   );
   const elapsed = Math.round(now() - started);
-  const rawCode: unknown = fetched.code;
+  // A killed fetch (its timeout) has no exit code.
+  const rawCode: unknown = fetched.killed === undefined ? fetched.code : null;
   if (isProcessTimedOutOf(rawCode, elapsed, timeoutMs)) {
     throw new Error(`git fetch origin ${sha} timed out after ${timeoutMs}ms`);
   }
@@ -302,7 +303,8 @@ const ensureDoorDeps = async (
     timeout: timeoutMs,
   });
   const elapsed = Math.round(now() - started);
-  const rawCode: unknown = installed.code;
+  const rawCode: unknown =
+    installed.killed === undefined ? installed.code : null;
   if (isProcessTimedOutOf(rawCode, elapsed, timeoutMs)) {
     throw new Error(
       `bun install --ignore-scripts timed out after ${timeoutMs}ms`

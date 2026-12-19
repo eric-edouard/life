@@ -639,8 +639,7 @@ export const scopedSteps = (
       inputs.some((f) => f.startsWith("apps/voice-server/")) && steps.openapi,
     "py compile":
       inputs.some((f) => PYTHON_APPS.test(f)) && steps["py compile"],
-    // Run whole-repo static tests in a bounded parallel pool beside the affected suite (SpawnSyncEventLoop is guarded
-    // in `note-test-file.ts`, #1650).
+    // Run whole-repo static tests in a bounded parallel pool beside the affected suite.
     "static tests": hasStaticTests(scope) && testStep(scope.extra, "static"),
     test: scope.changed
       ? testStep([`--changed=${baseRef}`, ...testRoots])

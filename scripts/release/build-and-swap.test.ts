@@ -73,7 +73,7 @@ async function runBuildAndSwap(
     ? await readFile(sleeps, "utf8")
     : "";
   return {
-    exitCode: proc.exitCode,
+    exitCode: proc.exitCode ?? 1,
     sleeps: sleepText.trim().split("\n").filter(Boolean),
     stderr: proc.stderr.toString(),
     stdout: proc.stdout.toString(),

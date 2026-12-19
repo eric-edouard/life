@@ -205,16 +205,6 @@ jobs:
           git config --global user.name "Life CI"
           git config --global user.email "ci@example.com"
           bun install --frozen-lockfile --ignore-scripts
-      - name: Cache TypeScript build info
-        if: github.job == 'check' && matrix.group == 'static'
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: |
-            .build/tsc.tsbuildinfo
-            .build/tsc-design.tsbuildinfo
-          key: tsc-${{ runner.os }}-${{ hashFiles('tsconfig.json', 'apps/design/tsconfig.json', 'bun.lock') }}-${{ github.sha }}
-          restore-keys: |
-            tsc-${{ runner.os }}-${{ hashFiles('tsconfig.json', 'apps/design/tsconfig.json', 'bun.lock') }}-
       - name: Check the live GNU process table
         if: runner.os == 'Linux'
         run: |
