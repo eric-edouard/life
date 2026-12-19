@@ -2,11 +2,10 @@ import Testing
 
 @testable import ServerAPI
 
-// Regression case: token-read-overflows-concurrency-stack. Every report delivery read the device token from the
+// Regression case `token-read-overflows-concurrency-stack`: every report delivery read the device token from the
 // Keychain, a synchronous call to securityd from a Swift concurrency thread, and the phone crashed in it about hourly
 // (stack guard page in `mach_msg2_internal`). The token is read from the Keychain once, then kept in memory. A loader
 // that counts stands in for the Keychain: a test never touches the login Keychain.
-
 @Test func theTokenIsReadFromTheKeychainOnceThenKept() {
     let kept = KeptToken()
     var loads = 0

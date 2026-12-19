@@ -497,7 +497,7 @@ extension Array {
     #expect(overrun.millis > 0)
 }
 
-/// Regression case: dictation-tap-inherits-main-actor. 19 Dec 2026: the classic tap's block, written inside
+/// Regression case `dictation-tap-inherits-main-actor`: 19 Dec 2026: the classic tap's block, written inside
 /// `MicCapture.start`, inherited the main actor and the audio thread calling it trapped on every dictation. The block
 /// is called here off the main actor, as the engine does.
 @Test func theTapBlockRunsOffTheMainActorAsTheAudioThreadCallsIt() async throws {
