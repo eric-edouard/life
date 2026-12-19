@@ -67,8 +67,7 @@ Keep a few seconds in memory across contiguous pages and reset at gaps. A wake c
 
 | Candidate | What to test |
 | --- | --- |
-| [sherpa-onnx](https://k2-fsa.github.io/sherpa/onnx/kws/index.html) with its [Swift wrapper](https://github.com/k2-fsa/sherpa-onnx/blob/master/swift-api-examples/SherpaOnnx.swift) | First offline baseline. Specify the phrase without training. Measure package size and CPU cost. Check model rights separately from code. |
-| [BC-ResNet](https://github.com/Qualcomm-AI-research/bcresnet) | If the baseline costs too much or misses speech, train a small phrase model and test a Core ML conversion. Include feature extraction and continuous false wakes in the comparison. |
+| [BC-ResNet](https://github.com/Qualcomm-AI-research/bcresnet) | Train a small phrase model and test a Core ML conversion. Include feature extraction and continuous false wakes in the comparison. |
 | [microWakeWord](https://github.com/OHF-Voice/micro-wake-word) and [openWakeWord](https://github.com/dscripka/openWakeWord) | Alternatives for custom training. Check frontend parity, embedding cost, model licenses and accented speech. |
 
 Use a lightweight first pass. Only a likely match should trigger more expensive verification. Prefer prioritizing
