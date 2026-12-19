@@ -133,6 +133,11 @@ if ($apply -match 'Failed to wait for process' -and $apply -notmatch 'Failed to 
 if ($apply -notmatch 'Waiting \d+ms for process handle to exit') { throw 'Update.exe did not wait for N' }
 $matched = [regex]::Matches($apply, '(\d+) matched directory') | ForEach-Object { [int]$_.Groups[1].Value }
 if (!$matched -or ($matched | Where-Object { $_ -ne 1 })) { throw "Update.exe found N still running from its folder ($($matched -join ', '))" }
+# Verify the pre-apply wait itself (before hook waits) so --wait never silently fails or skips.
+if ($apply -notmatch 'Getting ready to apply package') { throw 'Update.exe log has no apply section' }
+$beforeApply = ($apply -split 'Getting ready to apply package')[0]
+if ($beforeApply -match 'Failed to wait for (?:parent )?process') { throw 'Update.exe could not wait for N to exit' }
+if ($beforeApply -notmatch 'Waiting for (?:parent )?process' -or $beforeApply -notmatch 'Waiting \d+ms for process handle to exit') { throw 'Update.exe did not wait for N' }
 Write-Host 'Update.exe waited for N to exit and found nothing of it running'
 Wait-Until { (Test-Gateway) -and (Get-Process -Name life -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq (Resolve-Path $exe).Path }) } 180 'N+1 to start by itself'
 $version = (Get-Item -LiteralPath $exe).VersionInfo.FileVersion

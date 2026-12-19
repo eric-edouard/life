@@ -113,33 +113,37 @@ export const velopackRoot = (exe = process.execPath) => {
 };
 
 /**
- * `Update.exe` applies `file` once this process is gone: detached, waiting on this pid, and it starts the new `life.exe`
- * itself. The supervisor calls it with every child already stopped and exits right after (`supervise.ts`'s `quitOf`).
+ * `Update.exe` applies `file` once this supervisor is gone: detached, waiting on its parent (`--wait`) and starting the
+ * new `life.exe` itself. `--wait` (not `--waitPid`) is required on Velopack 1.2.161: `wait_for_parent_to_exit` opens the
+ * parent with `PROCESS_SYNCHRONIZE | PROCESS_QUERY_LIMITED_INFORMATION` and checks start times against PID reuse, whereas
+ * `wait_for_pid_to_exit` opens `PROCESS_SYNCHRONIZE` alone so `GetExitCodeProcess` fails with `Access is denied` after
+ * the wait finishes. The supervisor calls this with every child already stopped and exits right after (`supervise.ts`'s `quitOf`).
  */
-export function applyUpdate(packageFile: string, root: string) {
-  Bun.spawn(
-    [
-      join(root, "Update.exe"),
-      "apply",
-      "--waitPid",
-      String(process.pid),
-      "--package",
-      packageFile,
-    ],
-    {
+export function applyUpdate(
+  packageFile: string,
+  root: string,
+  spawn: (cmd: string[]) => { unref: () => void } = (cmd) =>
+    Bun.spawn(cmd, {
       detached: true,
       stderr: "ignore",
       stdin: "ignore",
       stdout: "ignore",
       windowsHide: true,
-    }
-  ).unref();
+    })
+) {
+  spawn([
+    join(root, "Update.exe"),
+    "apply",
+    "--wait",
+    "--package",
+    packageFile,
+  ]).unref();
 }
 
 /**
- * How long the supervisor outlives the hand-off: `Update.exe` opens this pid within its first second (its log), and a pid
- * already gone, or reused by another process, is a wait it cannot make ("Access is denied" in M6's update job), so it
- * would go on at once. Past this, a late `Update.exe` still stops whatever runs from its folder before it replaces it.
+ * How long the supervisor outlives the hand-off: `Update.exe` opens its parent handle within its first second (its log),
+ * and exiting before it can open it makes `OpenProcess` fail instead of waiting cleanly. Past this, a late `Update.exe`
+ * still stops whatever runs from its folder before it replaces it.
  */
 export const HANDOFF_GRACE_MS = 3 * SECOND;
 
