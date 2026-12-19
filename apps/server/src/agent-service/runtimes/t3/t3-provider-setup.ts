@@ -159,7 +159,8 @@ export function providerRowsOf(
       p.message;
     const account = p.auth.email ?? p.auth.label;
     const row: ProviderRow = {
-      canAddAccount: p.setup?.canAddAccount === true,
+      // Offered beside an account in use: on and signed in.
+      canAddAccount: p.enabled && signedIn && p.setup?.canAddAccount === true,
       // T3's app's own rules for its buttons (`ProviderInstanceCard` at the pin).
       canInstall:
         p.enabled &&

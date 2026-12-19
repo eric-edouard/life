@@ -271,7 +271,7 @@ Life's T3 patches stay Life's own and are not offered upstream (the owner's deci
 4. Run `scripts/packaging/embedded-t3-*.test.ts`, then build with
    `bun scripts/packaging/embedded-t3-build.ts --out <dir>`.
 5. With `LIFE_EMBEDDED_T3_DIR=<dir>`, run the live T3 suites in `apps/server/src/agent-service/runtimes/t3/` on real
-   Codex, Claude Code and Pi: isolation (`t3-isolation`), tool hooks (`t3-tool-hooks`) and Pi parity (`t3-pi-parity`).
+   Codex, Claude Code and Pi: isolation (`t3-isolation`), tool hooks (`t3-tool-hooks`), Pi parity (`t3-pi-parity`) and another account (`t3-add-account`).
    A suite skipped for want of a build or a CLI is not a pass.
 6. Run the [Windows install & Codex proof](../.github/workflows/windows-codex.yml).
 

@@ -1,8 +1,62 @@
+diff --git a/apps/server/src/provider/ClaudeModelCatalog.test.ts b/apps/server/src/provider/ClaudeModelCatalog.test.ts
+index d9c3a5d95..b37eb0cd9 100644
+--- a/apps/server/src/provider/ClaudeModelCatalog.test.ts
++++ b/apps/server/src/provider/ClaudeModelCatalog.test.ts
+@@ -75,6 +75,17 @@ const catalogFromManifest = (data: ModelManifestData) =>
+   resolveClaudeModelCatalog(resolveProviderCatalog(data, CLAUDE) ?? undefined);
+ 
+ describe("Claude model catalog", () => {
++  it("marks every built-in model's effort select as its reasoning control", () => {
++    const efforts = BUNDLED_CLAUDE_MODEL_CATALOG.models.flatMap(
++      ({ model }) =>
++        model.capabilities?.optionDescriptors?.filter(
++          (descriptor) => descriptor.id === "effort" && descriptor.type === "select",
++        ) ?? [],
++    );
++    assert.isAbove(efforts.length, 0);
++    for (const effort of efforts) assert.strictEqual(effort.type === "select" && effort.role, "reasoning");
++  });
++
+   it("resolves capacity from selected options and fixed catalog windows without guessing custom models", () => {
+     const source = manifest();
+     const profile = source.providers!.claudeAgent!.profiles.synthetic!;
 diff --git a/apps/server/src/provider/ClaudeModelCatalog.ts b/apps/server/src/provider/ClaudeModelCatalog.ts
-index c8bc32b1..7bae1112 100644
+index c8bc32b19..1576362ae 100644
 --- a/apps/server/src/provider/ClaudeModelCatalog.ts
 +++ b/apps/server/src/provider/ClaudeModelCatalog.ts
-@@ -236,6 +236,7 @@ export function claudeReportedModels(
+@@ -52,7 +52,10 @@ function tryResolveClaudeModelCatalog(
+     if (Option.isNone(profile) || Option.isNone(adapter)) return null;
+     const model = ModelCatalog.catalogServerModel(resolved, entry);
+     models.push({
+-      model: { ...model, capabilities: withUltracodeToggle(model.capabilities) },
++      model: {
++        ...model,
++        capabilities: withReasoningRole(withUltracodeToggle(model.capabilities)),
++      },
+       runtime: profile.value.claudeCode ?? {},
+       compatibility: adapter.value.claudeCode ?? {},
+     });
+@@ -63,6 +66,19 @@ function tryResolveClaudeModelCatalog(
+   };
+ }
+ 
++/** The manifest's effort select is Claude's reasoning control: the catalog marks it so by role. */
++function withReasoningRole(capabilities: ModelCapabilities | null): ModelCapabilities | null {
++  if (capabilities?.optionDescriptors === undefined) return capabilities;
++  return {
++    ...capabilities,
++    optionDescriptors: capabilities.optionDescriptors.map((descriptor) =>
++      descriptor.id === "effort" && descriptor.type === "select"
++        ? { ...descriptor, role: "reasoning" as const }
++        : descriptor,
++    ),
++  };
++}
++
+ // The manifest keeps Ultracode as an effort level because released servers read it from main.
+ export function withUltracodeToggle(
+   capabilities: ModelCapabilities | null,
+@@ -236,6 +252,7 @@ export function claudeReportedModels(
                  id: "effort",
                  label: "Reasoning",
                  type: "select",
@@ -11,7 +65,7 @@ index c8bc32b1..7bae1112 100644
                  options: [
                    { id: "default", label: "Default", isDefault: true },
 diff --git a/apps/server/src/provider/CodexChatGptModels.test.ts b/apps/server/src/provider/CodexChatGptModels.test.ts
-index 32effb70..d2e6b4f7 100644
+index 32effb709..d2e6b4f7f 100644
 --- a/apps/server/src/provider/CodexChatGptModels.test.ts
 +++ b/apps/server/src/provider/CodexChatGptModels.test.ts
 @@ -83,6 +83,7 @@ it.effect(
@@ -23,7 +77,7 @@ index 32effb70..d2e6b4f7 100644
              { id: "low", label: "Low", isDefault: true },
              { id: "high", label: "High" },
 diff --git a/apps/server/src/provider/CodexProvider.test.ts b/apps/server/src/provider/CodexProvider.test.ts
-index 453a2a40..0ac7172c 100644
+index 453a2a40d..0ac7172cb 100644
 --- a/apps/server/src/provider/CodexProvider.test.ts
 +++ b/apps/server/src/provider/CodexProvider.test.ts
 @@ -248,6 +248,7 @@ it("maps current Codex model capability fields", () => {
@@ -35,7 +89,7 @@ index 453a2a40..0ac7172c 100644
        currentValue: "super-high",
      },
 diff --git a/apps/server/src/provider/CodexProvider.ts b/apps/server/src/provider/CodexProvider.ts
-index eb6a8433..ea1714ec 100644
+index eb6a8433f..ea1714ece 100644
 --- a/apps/server/src/provider/CodexProvider.ts
 +++ b/apps/server/src/provider/CodexProvider.ts
 @@ -318,6 +318,7 @@ export function mapCodexModelCapabilities(
@@ -47,7 +101,7 @@ index eb6a8433..ea1714ec 100644
        ...(defaultReasoning ? { currentValue: defaultReasoning } : {}),
      });
 diff --git a/apps/server/src/provider/ProviderRegistry.test.ts b/apps/server/src/provider/ProviderRegistry.test.ts
-index 2495b1ec..3350bf42 100644
+index 2495b1ec1..3350bf421 100644
 --- a/apps/server/src/provider/ProviderRegistry.test.ts
 +++ b/apps/server/src/provider/ProviderRegistry.test.ts
 @@ -3472,6 +3472,7 @@ it.layer(
@@ -59,7 +113,7 @@ index 2495b1ec..3350bf42 100644
                { id: "default", label: "Default", isDefault: true },
                { id: "low", label: "Low" },
 diff --git a/packages/contracts/src/model.ts b/packages/contracts/src/model.ts
-index 3c46ab32..64c88f57 100644
+index 3c46ab32b..64c88f579 100644
 --- a/packages/contracts/src/model.ts
 +++ b/packages/contracts/src/model.ts
 @@ -28,8 +28,8 @@ export const SelectProviderOptionDescriptor = Schema.Struct({
@@ -74,7 +128,7 @@ index 3c46ab32..64c88f57 100644
    role: Schema.optional(Schema.Literals(["reasoning", "mode"])),
  });
 diff --git a/packages/provider-pi/src/server/modelCapabilities.ts b/packages/provider-pi/src/server/modelCapabilities.ts
-index fa35fe16..002c2818 100644
+index fa35fe160..002c28186 100644
 --- a/packages/provider-pi/src/server/modelCapabilities.ts
 +++ b/packages/provider-pi/src/server/modelCapabilities.ts
 @@ -57,6 +57,7 @@ function thinkingDescriptor(

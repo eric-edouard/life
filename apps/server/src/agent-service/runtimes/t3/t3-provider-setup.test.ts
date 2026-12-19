@@ -118,6 +118,33 @@ describe("provider rows", () => {
     ]);
   });
 
+  test("another account is offered where T3 can make one, beside an account in use", () => {
+    const setup = {
+      canAddAccount: true,
+      canAuthenticate: true,
+      canInstall: false,
+    };
+    const rows = providerRowsOf({
+      providers: [
+        provider({ auth: { status: "authenticated" }, setup }),
+        provider({ instanceId: "beta", setup }),
+        provider({
+          auth: { status: "authenticated" },
+          enabled: false,
+          instanceId: "gamma",
+          setup,
+        }),
+        provider({ auth: { status: "authenticated" }, instanceId: "delta" }),
+      ],
+    });
+    expect(rows.map((r) => r.canAddAccount)).toEqual([
+      true,
+      false,
+      false,
+      false,
+    ]);
+  });
+
   test("T3's button rules: install before sign-in; no sign-in T3 can't run", () => {
     const rows = providerRowsOf({
       providers: [

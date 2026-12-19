@@ -57,13 +57,13 @@
     },
     {
       "file": "0007-add-provider-account.patch",
-      "purpose": "provider.addAccount makes another instance of an instance's driver from that driver's own newAccountConfig, with a fresh id and label: its sign-in in its own home under T3's state, all else shared with the default home; each such driver's snapshot says setup.canAddAccount (Codex: an auth overlay of CODEX_HOME). Remove when upstream T3 can add another account of a provider without a client knowing its config.",
-      "sha256": "c0c17ac3b1d7fecf7a38528d01b7a4eca5c6863070270bfbba03a62da0061c71"
+      "purpose": "provider.addAccount makes another instance of an instance's driver from that driver's own newAccountConfig, with a fresh id and the first free label: its sign-in in its own home under T3's state, all else shared with the default home. A driver instance that can says setup.canAddAccount: Codex (not managed) on the default home, as an auth overlay of CODEX_HOME; on Windows without Developer Mode the overlay's files (config.toml, AGENTS.md) aren't linked, only its folders. Remove when upstream T3 can add another account of a provider without a client knowing its config.",
+      "sha256": "3180232e1371f0949a4625179fd9d4a8e0f6607b5d26b70fcd81473eeb1a2e03"
     },
     {
       "file": "0008-reasoning-role.patch",
-      "purpose": "Codex's, Claude's and Pi's effort selects carry role: reasoning in T3's catalog, as ACP agents' do, so a client reads the reasoning control from the catalog instead of a list of ids. Remove when upstream T3 marks every driver's reasoning control by role.",
-      "sha256": "324a6f41ec925ecec01061bd81d59e3413f4864f6b7aec98cb0202ca689813b5"
+      "purpose": "Codex's, Claude's (its manifest models and those Claude Code reports) and Pi's effort selects carry role: reasoning in T3's catalog, as ACP agents' do, so a client reads the reasoning control from the catalog instead of a list of ids. Remove when upstream T3 marks every driver's reasoning control by role.",
+      "sha256": "301548b13a750b603eff7e400ad6c695fa7c5b653207889403160275119953a0"
     }
   ],
   "production": {

@@ -1,5 +1,5 @@
 diff --git a/apps/server/src/auth/RpcAuthorization.ts b/apps/server/src/auth/RpcAuthorization.ts
-index a1785421..4155305d 100644
+index a17854217..4155305db 100644
 --- a/apps/server/src/auth/RpcAuthorization.ts
 +++ b/apps/server/src/auth/RpcAuthorization.ts
 @@ -92,6 +92,7 @@ export const RPC_REQUIRED_SCOPES = {
@@ -11,7 +11,7 @@ index a1785421..4155305d 100644
    [WS_METHODS.providerInstallSubscribe]: AuthOrchestrationReadScope,
    [WS_METHODS.providerInstallRemove]: AuthProvidersManageScope,
 diff --git a/apps/server/src/observability/RpcInstrumentation.ts b/apps/server/src/observability/RpcInstrumentation.ts
-index 8b5017df..f9b52292 100644
+index 8b5017df6..f9b52292f 100644
 --- a/apps/server/src/observability/RpcInstrumentation.ts
 +++ b/apps/server/src/observability/RpcInstrumentation.ts
 @@ -62,6 +62,7 @@ const RPC_AGGREGATES = {
@@ -23,7 +23,7 @@ index 8b5017df..f9b52292 100644
    [WS_METHODS.providerInstallSubscribe]: "provider",
    [WS_METHODS.providerInstallRemove]: "provider",
 diff --git a/apps/server/src/provider/Drivers/CodexDriver.ts b/apps/server/src/provider/Drivers/CodexDriver.ts
-index 575f1fef..fbb7c8b1 100644
+index 575f1fefb..a96b2a7f0 100644
 --- a/apps/server/src/provider/Drivers/CodexDriver.ts
 +++ b/apps/server/src/provider/Drivers/CodexDriver.ts
 @@ -201,6 +201,9 @@ export const CodexDriver: ProviderDriver<
@@ -36,20 +36,21 @@ index 575f1fef..fbb7c8b1 100644
    usage: codexUsageReader,
    create: Effect.fn("CodexDriver.create")(function* ({
      instanceId,
-@@ -254,6 +257,7 @@ export const CodexDriver: ProviderDriver<
+@@ -254,6 +257,8 @@ export const CodexDriver: ProviderDriver<
        setup: {
          canAuthenticate: true,
          canInstall: ["", "codex"].includes(config.binaryPath.trim()),
-+        canAddAccount: true,
++        // Another account overlays the default home, so only an instance on it offers one.
++        canAddAccount: config.homePath.trim() === "",
        },
      });
      yield* materializeCodexShadowHome(homeLayout).pipe(
 diff --git a/apps/server/src/provider/providerAccount.test.ts b/apps/server/src/provider/providerAccount.test.ts
 new file mode 100644
-index 00000000..260cae92
+index 000000000..8348c9d57
 --- /dev/null
 +++ b/apps/server/src/provider/providerAccount.test.ts
-@@ -0,0 +1,40 @@
+@@ -0,0 +1,51 @@
 +import { describe, expect, it } from "@effect/vitest";
 +
 +import { ClaudeDriver } from "./Drivers/ClaudeDriver.ts";
@@ -61,10 +62,11 @@ index 00000000..260cae92
 +    const account = newProviderAccountOf({
 +      driver: CodexDriver,
 +      accountHome: "/state/providers/codex/codex_a1/account",
-+      accounts: 1,
++      labels: ["Codex", "Codex 3", "Claude 2"],
 +    });
 +    expect(account).toEqual({
 +      driver: "codex",
++      // The first number no label holds.
 +      displayName: "Codex 2",
 +      enabled: true,
 +      config: {
@@ -75,12 +77,22 @@ index 00000000..260cae92
 +    });
 +  });
 +
++  it("never repeats a label", () => {
++    expect(
++      newProviderAccountOf({
++        driver: CodexDriver,
++        accountHome: "/state/x",
++        labels: ["Codex", "Codex 2", "Codex 3"],
++      })?.displayName,
++    ).toBe("Codex 4");
++  });
++
 +  it("offers none for a driver without another account, or none at all", () => {
 +    expect(
-+      newProviderAccountOf({ driver: ClaudeDriver, accountHome: "/state/x", accounts: 1 }),
++      newProviderAccountOf({ driver: ClaudeDriver, accountHome: "/state/x", labels: [] }),
 +    ).toBeUndefined();
 +    expect(
-+      newProviderAccountOf({ driver: undefined, accountHome: "/state/x", accounts: 0 }),
++      newProviderAccountOf({ driver: undefined, accountHome: "/state/x", labels: [] }),
 +    ).toBeUndefined();
 +  });
 +
@@ -92,29 +104,32 @@ index 00000000..260cae92
 +});
 diff --git a/apps/server/src/provider/providerAccount.ts b/apps/server/src/provider/providerAccount.ts
 new file mode 100644
-index 00000000..352b127d
+index 000000000..f02b9b801
 --- /dev/null
 +++ b/apps/server/src/provider/providerAccount.ts
-@@ -0,0 +1,27 @@
+@@ -0,0 +1,30 @@
 +import type { ProviderInstanceConfig } from "@t3tools/contracts";
 +import type { AnyProviderDriver } from "@t3tools/provider-core/server/driver";
 +
 +/**
 + * Another account of `driver` (`provider.addAccount`): the driver's own config for a new sign-in
-+ * kept in `accountHome`, labeled after the driver and the accounts it already has. Undefined when
-+ * the driver offers no other account.
++ * kept in `accountHome`, labeled with the driver's name and the first number no instance's label
++ * holds. Undefined when the driver offers no other account.
 + */
 +export function newProviderAccountOf(input: {
 +  readonly driver: AnyProviderDriver<unknown, unknown> | undefined;
 +  readonly accountHome: string;
-+  /** How many instances of this driver there are now. */
-+  readonly accounts: number;
++  /** Every instance's label now. */
++  readonly labels: ReadonlyArray<string>;
 +}): ProviderInstanceConfig | undefined {
 +  const { driver } = input;
 +  if (driver?.newAccountConfig === undefined) return undefined;
++  const name = driver.metadata.displayName;
++  let n = 2;
++  while (input.labels.includes(`${name} ${n}`)) n += 1;
 +  return {
 +    driver: driver.driverKind,
-+    displayName: `${driver.metadata.displayName} ${input.accounts + 1}`,
++    displayName: `${name} ${n}`,
 +    enabled: true,
 +    config: driver.newAccountConfig(input.accountHome),
 +  };
@@ -124,7 +139,7 @@ index 00000000..352b127d
 +export const newAccountInstanceIdOf = (driver: string, uuid: string): string =>
 +  `${driver}_${uuid.replaceAll("-", "").slice(0, 12)}`;
 diff --git a/apps/server/src/ws.ts b/apps/server/src/ws.ts
-index fbfeda54..e82c10f3 100644
+index fbfeda54a..2f6bd5225 100644
 --- a/apps/server/src/ws.ts
 +++ b/apps/server/src/ws.ts
 @@ -109,6 +109,7 @@ import {
@@ -144,7 +159,7 @@ index fbfeda54..e82c10f3 100644
  import * as ServerSelfUpdate from "./cloud/selfUpdate.ts";
  import * as NpmRelease from "./cloud/npmRelease.ts";
  import * as RelayTracing from "./cloud/relayTracing.ts";
-@@ -4198,6 +4201,51 @@ const layerWsRpc = (
+@@ -4198,6 +4201,54 @@ const layerWsRpc = (
              ),
            [WS_METHODS.serverUpdateProvider]: (input) =>
              providerMaintenanceRunner.updateProvider(input),
@@ -152,52 +167,55 @@ index fbfeda54..e82c10f3 100644
 +            /* Request instrumentation already owns the span; keep this helper in that context. */
 +            Effect.fnUntraced(function* (input) {
 +              const from = yield* providerInstances.getInstance(input.instanceId);
-+              const driverKind = from?.driverKind;
-+              const instances = yield* providerInstances.listInstances;
++              const driver = BUILT_IN_DRIVERS.find((each) => each.driverKind === from?.driverKind);
++              const refused = (detail: string, cause?: unknown) =>
++                new ProviderSetupError({
++                  instanceId: input.instanceId,
++                  operation: "add-account",
++                  detail,
++                  ...(cause === undefined ? {} : { cause }),
++                });
++              if (from === undefined || driver === undefined) {
++                return yield* refused("Provider instance not found.");
++              }
 +              const instanceId = ProviderInstanceId.make(
-+                newAccountInstanceIdOf(driverKind ?? "provider", yield* random.uuidV4()),
++                newAccountInstanceIdOf(driver.driverKind, yield* random.uuidV4()),
 +              );
 +              const path = yield* Path.Path;
++              const settings = yield* serverSettings.getSettings.pipe(
++                Effect.mapError((cause) => refused("Could not read the settings.", cause)),
++              );
 +              const instance = newProviderAccountOf({
-+                driver: BUILT_IN_DRIVERS.find((each) => each.driverKind === driverKind),
++                driver,
 +                accountHome: path.join(
 +                  config.stateDir,
 +                  "providers",
-+                  driverKind ?? "provider",
++                  driver.driverKind,
 +                  instanceId,
 +                  "account",
 +                ),
-+                accounts: instances.filter((each) => each.driverKind === driverKind).length,
++                labels: [
++                  ...(yield* providerInstances.listInstances).flatMap((each) =>
++                    each.displayName === undefined ? [] : [each.displayName],
++                  ),
++                  ...Object.values(settings.providerInstances).flatMap((each) =>
++                    each.displayName === undefined ? [] : [each.displayName],
++                  ),
++                ],
 +              });
 +              if (instance === undefined) {
-+                return yield* new ProviderSetupError({
-+                  instanceId: input.instanceId,
-+                  operation: "add-account",
-+                  detail: from
-+                    ? "This provider cannot add another account."
-+                    : "Provider instance not found.",
-+                });
++                return yield* refused("This provider cannot add another account.");
 +              }
 +              yield* serverSettings
 +                .updateProviderInstance({ operation: "create", instanceId, instance })
-+                .pipe(
-+                  Effect.mapError(
-+                    (cause) =>
-+                      new ProviderSetupError({
-+                        instanceId: input.instanceId,
-+                        operation: "add-account",
-+                        detail: "Could not save the new account.",
-+                        cause,
-+                      }),
-+                  ),
-+                );
++                .pipe(Effect.mapError((cause) => refused("Could not save the new account.", cause)));
 +              return { instanceId };
 +            }),
            [WS_METHODS.providerConsumeResetCredit]:
              /* Request instrumentation already owns the span; keep this helper in that context. */
              Effect.fnUntraced(function* (input) {
 diff --git a/packages/contracts/src/rpc.ts b/packages/contracts/src/rpc.ts
-index a7f86d53..a214261b 100644
+index a7f86d530..a214261bb 100644
 --- a/packages/contracts/src/rpc.ts
 +++ b/packages/contracts/src/rpc.ts
 @@ -597,6 +597,7 @@ export const WS_METHODS = {
@@ -230,20 +248,20 @@ index a7f86d53..a214261b 100644
    WsProviderInstallSubscribeRpc,
    WsProviderInstallRemoveRpc,
 diff --git a/packages/contracts/src/server.ts b/packages/contracts/src/server.ts
-index 23050c0c..c0296bf0 100644
+index 23050c0cc..3efdc8930 100644
 --- a/packages/contracts/src/server.ts
 +++ b/packages/contracts/src/server.ts
 @@ -320,6 +320,8 @@ export const ServerProvider = Schema.Struct({
      Schema.Struct({
        canAuthenticate: Schema.Boolean,
        canInstall: Schema.Boolean,
-+      /** `provider.addAccount` makes another instance of this driver with its own sign-in. */
++      /** `provider.addAccount` makes another instance like this one, with its own sign-in. */
 +      canAddAccount: Schema.optionalKey(Schema.Boolean),
        documentationUrl: Schema.optionalKey(TrimmedNonEmptyString.check(Schema.isMaxLength(2_048))),
      }),
    ),
 diff --git a/packages/provider-core/src/server/driver.ts b/packages/provider-core/src/server/driver.ts
-index 14daeb67..600612a8 100644
+index 14daeb679..600612a88 100644
 --- a/packages/provider-core/src/server/driver.ts
 +++ b/packages/provider-core/src/server/driver.ts
 @@ -141,6 +141,12 @@ export interface ProviderDriver<Config, R = never, UsageR = never> {

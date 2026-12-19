@@ -8,7 +8,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { delimiter, join } from "node:path";
 
 import { z } from "zod";
 
@@ -90,7 +90,7 @@ test.skipIf(!(BUILT !== undefined && CODEX !== null))(
           base,
           env: {
             BUN_BE_BUN: "1",
-            PATH: `${join(CODEX ?? "", "..")}:/usr/bin:/bin`,
+            PATH: [join(CODEX ?? "", ".."), "/usr/bin", "/bin"].join(delimiter),
           },
           files: embeddedT3FilesOf(BUILT ?? ""),
           port: freePort(),
@@ -134,7 +134,8 @@ test.skipIf(!(BUILT !== undefined && CODEX !== null))(
         (r) => !before.some((b) => b.instanceId === r.instanceId)
       );
       expect(added).toMatchObject({
-        canAddAccount: true,
+        // Offered again once this one is in use.
+        canAddAccount: false,
         canSignIn: true,
         enabled: true,
         label: "Codex 2",
@@ -180,6 +181,12 @@ test.skipIf(!(BUILT !== undefined && CODEX !== null))(
         ["codex", "Codex"],
         [id, "Codex 2"],
       ]);
+      // Each account's effort is its reasoning option, as T3's catalog marks it (patch 0008).
+      expect(
+        choices.instances.map((i) =>
+          i.models.some((m) => m.options.some((o) => o.role === "reasoning"))
+        )
+      ).toEqual([true, true]);
       expect(
         await Promise.all(
           ["codex", id].map((each) => runtimes.runtime(each).block())
