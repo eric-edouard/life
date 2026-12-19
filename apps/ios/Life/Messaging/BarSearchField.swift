@@ -24,6 +24,9 @@ internal struct BarSearchField: View {
                 Button {
                     words = ""
                     isFocused = false
+                    // On iOS 26 the focus state alone leaves the keyboard up.
+                    UIApplication.shared.sendAction(
+                        #selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
                 } label: {
                     Glyph(.close).foregroundStyle(Palette.muted)
                         .frame(width: Metrics.tapTarget, height: Metrics.tapTarget)

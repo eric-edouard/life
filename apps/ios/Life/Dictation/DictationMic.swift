@@ -13,8 +13,6 @@ struct DictationMic: View {
     var isCard = false
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    /// Whether his finger is down; false again once it is up, or once the system took the gesture away.
-    @GestureState private var isDown = false
     /// How high a slide that sent was let go, while the microphone flies on from there; nil once it is home.
     @State private var flight: Double?
     @State private var isGone = false
@@ -64,18 +62,13 @@ struct DictationMic: View {
             .motion(Motion.armed, value: press.isArmed)
             .frame(minWidth: isCard ? Metrics.Dictation.cardDiscMin : Metrics.tapTarget, minHeight: Metrics.tapTarget)
             .contentShape(.rect)
+            // UIKit's press, not a SwiftUI drag: on iOS 26 the run starting under the finger cancels a drag without
+            // ending it, which read as taken away and dropped the run a tap had just started.
             .gesture(
-                DragGesture(minimumDistance: 0).updating($isDown) { _, isDown, _ in isDown = true }
-                    .onChanged { value in
-                        if press.isDown { press.move(up: -value.translation.height) } else { pressed() }
-                    }
-                    .onEnded { _ in act(press.release(at: Self.now)) }
+                MicPress(
+                    down: pressed, moved: { press.move(up: $0) }, up: { act(press.release(at: Self.now)) },
+                    takenAway: { act(press.takenAway()) })
             )
-            // A gesture the system takes away (a scroll, an alert) never ends; its state resets all the same, after
-            // which a press `onEnded` didn't let go of was taken away.
-            .onChange(of: isDown) { _, isDown in
-                if !isDown { releaseTakenPress() }
-            }
             .sensoryFeedback(trigger: press.isArmed) { _, armed in
                 armed ? .impact(flexibility: .rigid) : .impact(flexibility: .soft, intensity: 0.5)
             }
@@ -146,7 +139,35 @@ struct DictationMic: View {
             withTransaction(still) { (flight, isGone) = (nil, false) }
         }
     }
+}
 
-    private func releaseTakenPress() { Task { act(press.takenAway()) } }
+/// One touch on the microphone: down, how far up it moved, and up, or taken away by the system (a scroll, an alert).
+private struct MicPress: UIGestureRecognizerRepresentable {
+    let down: () -> Void
+    let moved: (Double) -> Void
+    let up: () -> Void
+    let takenAway: () -> Void
 
+    func makeUIGestureRecognizer(context: Context) -> UILongPressGestureRecognizer {
+        let press = UILongPressGestureRecognizer()
+        (press.minimumPressDuration, press.allowableMovement) = (0, .greatestFiniteMagnitude)
+        return press
+    }
+
+    func makeCoordinator(converter: CoordinateSpaceConverter) -> Coordinator { Coordinator() }
+
+    func handleUIGestureRecognizerAction(_ recognizer: UILongPressGestureRecognizer, context: Context) {
+        let y = context.converter.localLocation.y
+        switch recognizer.state {
+        case .began:
+            context.coordinator.startY = y
+            down()
+        case .changed: moved(context.coordinator.startY - y)
+        case .ended: up()
+        case .cancelled, .failed: takenAway()
+        default: break
+        }
+    }
+
+    final class Coordinator { var startY = 0.0 }
 }

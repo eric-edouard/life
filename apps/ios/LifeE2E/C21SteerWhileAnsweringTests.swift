@@ -56,7 +56,9 @@ import XCTest
         XCTAssertFalse(add.isEnabled)
         let photo = app.images.matching(NSPredicate(format: "label BEGINSWITH %@", "Photo,")).firstMatch
         appears(photo, "a photo in the simulator library")
-        tapAtRest(photo)
+        // The picker's grid is the Photos service's own process: on iOS 26.5 XCTest calls its cells "not hittable" while
+        // they sit in plain view, so the tap goes to the cell's middle; Add turning on below proves it selected.
+        tapMiddle(of: photo)
         poll("selecting a photo enables the composer's Add button") { add.isEnabled }
         XCTAssertGreaterThan(add.frame.minY, photo.frame.maxY)
         poll("the sheet's Add button stays reachable") { add.isHittable }
