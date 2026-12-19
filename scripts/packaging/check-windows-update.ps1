@@ -124,7 +124,12 @@ $apply = (Get-Content -LiteralPath (Join-Path $env:LOCALAPPDATA 'velopack/velopa
 if (Get-ChildItem (Join-Path $life 'state/log/*.jsonl') | Select-String -Pattern '"supervise","crash".*EPIPE') {
   throw 'N crashed writing to the closed tray pipe during the update'
 }
-if ($apply -match 'Failed to wait for process') { throw 'Update.exe could not wait for N to exit' }
+# Velopack 1.2.161 opens the waited PID with SYNCHRONIZE only, waits until it exits, and then logs `Access is denied`
+# when calling GetExitCodeProcess; accept that post-wait warning only when it actually waited and found 0 Life processes
+# running from the folder below. Reject any other wait failure (timeout, invalid handle, etc.).
+if ($apply -match 'Failed to wait for process' -and $apply -notmatch 'Failed to wait for process \(\d+\) to exit \(Access is denied') {
+  throw 'Update.exe could not wait for N to exit'
+}
 if ($apply -notmatch 'Waiting \d+ms for process handle to exit') { throw 'Update.exe did not wait for N' }
 $matched = [regex]::Matches($apply, '(\d+) matched directory') | ForEach-Object { [int]$_.Groups[1].Value }
 if (!$matched -or ($matched | Where-Object { $_ -ne 1 })) { throw "Update.exe found N still running from its folder ($($matched -join ', '))" }

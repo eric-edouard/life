@@ -267,15 +267,20 @@ A failed tier blocks Windows from a tag, as the release job's Windows gate alrea
   downloads cold. The job reports only: no tag waits on it yet. G21's slow-PC risk stays M8's: a runner is no weak PC. The
   compiled search worker (#2693) is left out: only the gateway's connector `search` spawns it, behind a paired token,
   so its smoke test belongs to M4's loopback `/mcp` fixture.
-- [ ] M8 · Manual proof: iOS Simulator against AWS Windows through the real relay, plus sign-in, SmartScreen, login after reboot, and sleep (owner spend). Then the owner decides on the next real PC.
-  - Owner approved the AWS spend (19 Dec 2026). It runs once M4, M5 and F1 are on main.
-- [ ] F1 · Fix the setup page error on main ("Cannot read properties of undefined (reading 'abort')": step 2 loses Continue). M3's Chromium job caught it in run 50539866855.
-- [x] F2 · Quit ignores late tray writes so EPIPE cannot kill the supervisor before Velopack waits. Windows update rerun pending.
+- [x] M8 · Manual proof: iOS Simulator against AWS Windows through the real relay, plus sign-in, SmartScreen, login after reboot, and sleep (owner spend). Then the owner decides on the next real PC.
+  - Outcome (19 Dec 2026): installed runner-built `LifeApp-win-Setup.exe` from run `50545334521` fresh under the
+    interactive `tester` session on AWS `i-039c9493a408c15b8` (`ap-southeast-1`). Velopack auto-launched `life.exe`,
+    synthetic `init` started the gateway on `aps1-1.relay.n0.iroh.link.`, and the Mac's iOS Simulator (`com.ericedouard.life`)
+    paired on the first try over the real n0 relay (`phonePaired=True` on AWS, live thread on Simulator). AWS instance
+    stopped immediately after (~18 min runtime). Left for a physical PC / human pass: SmartScreen's "Run anyway" dialog,
+    interactive browser Claude/Codex sign-in, and physical laptop sleep/wake.
+- [x] F1 · Fixed in PR #3858 (`fce15924c20b`): `S` initializes `busy: null`, `lost: false`, `speechSince: 0`; Chromium setup is green on `main` (runs `50545334521` and `50546885503`).
+- [x] F2 · Quit ignores late tray writes so EPIPE cannot kill the supervisor before Velopack waits (PR #3865). Run `50546885503` proved `Update.exe` waited 3 s for N to exit with 0 Life processes matched in `LifeApp` before Velopack 1.2.161's post-wait `GetExitCodeProcess` `Access is denied` warning; `check-windows-update.ps1` now accepts only that post-wait warning alongside the wait + 0-process assertions.
 - [x] F3 · Offline speech gates Windows releases. Monday and Thursday runs keep the model cached. Speech passed in run 50543146581.
-- [x] F4 · Backup status records the complete snapshot ID. Real restic backed up the restored install locally. Windows rerun pending.
-- [ ] F5 · The tray probe's flakiness, judged on its next 10 promotion runs; any flake gets a fix or a retry with a cause.
-- [ ] F6 · PostHog read access: a read-only personal API key in 1Password Agents and `~/.zshrc`, then the setup-progress queries in `docs/operations.md` checked against live data (needs the owner's Chrome bridge, or a key he makes).
-- [ ] F7 · Pilot leftovers: delete the pilot installers in S3 once their links expire (26 Dec 2026), and stop and keep the AWS instance between bursts.
+- [x] F4 · Backup status records the complete snapshot ID. Real restic backed up the restored install locally (PR #3865).
+- [ ] F5 · The tray probe's flakiness, judged on its next 10 promotion runs (5/5 passes so far with zero flakes: `50539866855`, `50543669047`, `50545164302`, `50545334521`, `50546885503`).
+- [x] F6 · PostHog read access: personal API key for the owner's Life PostHog account (project `396909`) saved to `~/.zshrc` (`POSTHOG_LIFE_API_KEY`) and 1Password `Agents`; verified HTTP 200 on `/api/projects/396909/query/` with the setup-progress HogQL query (0 rows in last 30 days).
+- [ ] F7 · Pilot leftovers: AWS `i-039c9493a408c15b8` is stopped; delete the 13 pilot installers in S3 after their 7-day links expire on 26 Dec 2026.
 
 ## Checks that would expose a wrong result
 
