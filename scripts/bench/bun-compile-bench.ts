@@ -20,18 +20,25 @@ import {
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 
+import { z } from "zod";
+
 import { COMPILE_FLAGS } from "../packaging/helper";
 import { execSyncResult, parseScriptArgs } from "../shared/script-cli";
+
+const writeLine = (line: string) => {
+  process.stdout.write(`${line}\n`);
+};
 
 const { values } = parseScriptArgs({
   options: { "private-copy": { type: "boolean" }, smoke: { type: "boolean" } },
   usage: "bun scripts/bench/bun-compile-bench.ts --private-copy [--smoke]",
 });
-const smoke = values.smoke;
+const smoke = values.smoke === true;
 const count = smoke ? 40 : 8000;
 const idle = smoke ? 2000 : 300_000;
-if (!values["private-copy"] || process.platform !== "darwin")
+if (values["private-copy"] !== true || process.platform !== "darwin") {
   throw new Error("Requires macOS and --private-copy");
+}
 const root = realpathSync(mkdtempSync("/private/tmp/life-aot-"));
 const basePort = 50_000 + Math.floor(Math.random() * 14_000);
 const children: Bun.Subprocess[] = [];
@@ -65,7 +72,9 @@ function sample(pid: number) {
     "-o",
     "time=,rss="
   ).split(/\s+/);
-  if (!time || !rss) throw new Error("Missing ps data");
+  if (time === undefined || time === "" || rss === undefined || rss === "") {
+    throw new Error("Missing ps data");
+  }
   const cpu = time.split(":").reduce((n, s) => 60 * n + Number(s), 0);
   return { cpu, rss: Number(rss) / 1024 };
 }
@@ -90,7 +99,7 @@ function build(kind: string) {
     "--outfile",
     binary
   );
-  console.log(
+  writeLine(
     JSON.stringify({
       kind,
       buildMs: now() - start,
@@ -143,12 +152,14 @@ function copyTree(from: string, to: string) {
 function prepare() {
   const machine = join(homedir(), "Library/Application Support/Life");
   copyTree(join(machine, "data"), join(snapshot, "data"));
-  console.log("Unreadable document databases excluded", skipped);
+  writeLine(`Unreadable document databases excluded ${String(skipped)}`);
   const state = join(snapshot, "state");
   mkdirSync(state, { recursive: true });
-  const { sources } = JSON.parse(
-    readFileSync(join(machine, "state/settings.json"), "utf8")
-  );
+  const { sources } = z
+    .object({ sources: z.array(z.string()) })
+    .parse(
+      JSON.parse(readFileSync(join(machine, "state/settings.json"), "utf8"))
+    );
   if (!Array.isArray(sources) || !sources.length)
     throw new Error("Missing sources");
   writeFileSync(
@@ -167,10 +178,8 @@ function prepare() {
     n.endsWith(".sqlite")
   ))
     backup(join(machine, "archive", name), join(snapshot, "archive", name));
-  console.log(
-    "Snapshot ready",
-    command("du", "-sk", snapshot).split("\t")[0],
-    "KiB"
+  writeLine(
+    `Snapshot ready ${command("du", "-sk", snapshot).split("\t")[0] ?? "?"} KiB`
   );
 }
 function live() {
@@ -276,7 +285,10 @@ async function run(kind: string) {
       signal: AbortSignal.timeout(30_000),
     });
     const body = await res.text();
-    if (res.status !== status || (status === 200 && !JSON.parse(body))) {
+    const parsed: unknown = JSON.parse(body);
+    const missingBody =
+      parsed === null || parsed === false || parsed === 0 || parsed === "";
+    if (res.status !== status || (status === 200 && missingBody)) {
       throw new Error(path + " " + res.status);
     }
   }
@@ -301,12 +313,11 @@ async function run(kind: string) {
     p95: percentile(latencies, 0.95),
     cpuUs: ((after.cpu - before.cpu) * 1e6) / count,
   };
-  console.log(JSON.stringify(result));
-  if (warmFailure) throw new Error("Chat fold failed to warm");
+  writeLine(JSON.stringify(result));
   return { child, kind, errorBytes, failed: () => warmFailure };
 }
 try {
-  console.log(Bun.version, command("uname", "-m"), command("uptime"));
+  writeLine(`${Bun.version} ${command("uname", "-m")} ${command("uptime")}`);
   for (const dir of ["assets", "prompts"]) {
     cpSync(dir, join(root, "resources", dir), { recursive: true });
   }
@@ -333,7 +344,7 @@ try {
       cwd: root,
       timeout: 15000,
     });
-    console.log(
+    writeLine(
       JSON.stringify({
         kind,
         externalScript: test.stdout.trim() === "ran external script",
@@ -350,7 +361,9 @@ try {
       error instanceof Error && "code" in error
         ? String(error.code)
         : "snapshot failed";
-    throw new Error("Cannot snapshot local Life databases: " + code);
+    throw new Error("Cannot snapshot local Life databases: " + code, {
+      cause: error,
+    });
   }
   const runs: Awaited<ReturnType<typeof run>>[] = [];
   for (const kind of variants) {
@@ -365,7 +378,7 @@ try {
     first: sample(child.pid),
     rows: [sample(child.pid)],
   }));
-  console.log("idle start", command("uptime"));
+  writeLine(`idle start ${command("uptime")}`);
   const observed = live().map((p) => ({
     ...p,
     first: sample(p.pid),
@@ -384,13 +397,13 @@ try {
     for (const { child, rows } of samples) rows.push(sample(child.pid));
   }
   const seconds = (now() - start) / 1000;
-  console.log("idle end", command("uptime"));
+  writeLine(`idle end ${command("uptime")}`);
   for (const p of observed)
     if (
       live().some((r) => r.pid === p.pid && r.kind === p.kind) &&
       p.rss.length
     )
-      console.log(
+      writeLine(
         JSON.stringify({
           live: p.kind,
           cpu: sample(p.pid).cpu - p.first.cpu,
@@ -405,7 +418,7 @@ try {
     child.kill("SIGKILL");
     await child.exited;
     const stderrBytes = await errorBytes;
-    console.log(
+    writeLine(
       JSON.stringify({
         kind,
         warmFailure: failed(),

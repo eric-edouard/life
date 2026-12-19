@@ -96,7 +96,11 @@ export const speechServiceSet = (
 ): config is IdentityConfig & {
   IDENTITY_SECRET: string;
   IDENTITY_URL: string;
-} => Boolean(config.IDENTITY_URL && config.IDENTITY_SECRET);
+} =>
+  config.IDENTITY_URL !== undefined &&
+  config.IDENTITY_URL !== "" &&
+  config.IDENTITY_SECRET !== undefined &&
+  config.IDENTITY_SECRET !== "";
 
 const isCloudChoice = (mode: string): mode is "hybrid" | "mai" =>
   mode === "hybrid" || mode === "mai";
@@ -132,7 +136,7 @@ export function maiDisallowed(
       use === "wake"
         ? wakeClipDisallowed(config)
         : transcriberDisallowed(config, use);
-    if (why) {
+    if (why !== null) {
       return why;
     }
   }
@@ -156,7 +160,10 @@ export function wakeClipDisallowed(config: TranscriptionConfig): string | null {
   if (config.wakeClipGranted !== true) {
     return "the wake clip's cloud send is not granted";
   }
-  if (!config.OPENROUTER_API_KEY) {
+  if (
+    config.OPENROUTER_API_KEY === undefined ||
+    config.OPENROUTER_API_KEY === ""
+  ) {
     return "OpenRouter API key is not set";
   }
   return null;
@@ -173,10 +180,13 @@ function transcriberDisallowed(
   if (!isCloudChoice(mode)) {
     return "transcriber is local: audio stays on the Mac";
   }
-  if (!config.OPENROUTER_API_KEY) {
+  if (
+    config.OPENROUTER_API_KEY === undefined ||
+    config.OPENROUTER_API_KEY === ""
+  ) {
     return "OpenRouter API key is not set";
   }
-  if (!config.LIFE_CLOUD_SPEECH_SCOPE) {
+  if (config.LIFE_CLOUD_SPEECH_SCOPE === undefined) {
     return "cloud speech scope is not granted";
   }
   if (config.LIFE_CLOUD_SPEECH_SCOPE !== mode) {

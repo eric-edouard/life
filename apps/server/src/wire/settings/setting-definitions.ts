@@ -125,7 +125,7 @@ const objectKept = (defaultOn: boolean, refusal?: string): Kept => ({
   keepsEmpty: true,
   of: (on, stored) => {
     const object = isObject(stored) ? stored : {};
-    if (refusal && !isObject(stored)) {
+    if (refusal !== undefined && refusal !== "" && !isObject(stored)) {
       if (on) {
         throw new Error(`Not done: ${refusal}`);
       }
@@ -144,10 +144,10 @@ export const unwrapOf = (t: z.ZodType): z.ZodType => {
     t instanceof z.ZodPrefault ||
     t instanceof z.ZodNullable
   ) {
-    return unwrapOf(t.unwrap() as z.ZodType);
+    return unwrapOf(t.unwrap());
   }
   if (t instanceof z.ZodPipe) {
-    return unwrapOf(t.out as z.ZodType);
+    return unwrapOf(t.out);
   }
   return t;
 };
@@ -156,11 +156,8 @@ export const unwrapOf = (t: z.ZodType): z.ZodType => {
 function bareOf(schema: z.ZodType): z.ZodType {
   const t = unwrapOf(schema);
   if (t instanceof z.ZodUnion && !(t instanceof z.ZodDiscriminatedUnion)) {
-    return (
-      (t.options as z.ZodType[]).find(
-        (o) => bareOf(o) instanceof z.ZodObject
-      ) ?? t
-    );
+    const branch = t.options.find((o) => bareOf(o) instanceof z.ZodObject);
+    return branch ?? t;
   }
   return t;
 }
@@ -169,10 +166,24 @@ function bareOf(schema: z.ZodType): z.ZodType {
 export const storedSchemaAt = (key: string) =>
   key.split(".").reduce<z.ZodType | undefined>((t, part) => {
     const bare = t && bareOf(t);
-    return bare instanceof z.ZodObject
-      ? (bare.shape[part] as z.ZodType | undefined)
-      : undefined;
+    if (!(bare instanceof z.ZodObject)) {
+      return undefined;
+    }
+    const field: unknown = bare.shape[part];
+    return field instanceof z.ZodType ? field : undefined;
   }, Settings);
+
+const settingSectionSchema = (): z.ZodType<SettingSection> => {
+  const first = SETTING_SECTIONS[0];
+  const rest = SETTING_SECTIONS.slice(1);
+  return z.enum([first.id, ...rest.map((section) => section.id)]);
+};
+
+const fixedMacStepSchema = (): z.ZodType<string> => {
+  const first = FIXED_MAC_STEPS[0];
+  const rest = FIXED_MAC_STEPS.slice(1);
+  return z.enum([first.id, ...rest.map((step) => step.id)]);
+};
 
 /** A row of `setting-rows.json`: a definition as written, its words verbatim; a switch's part named by its kind. */
 const Row = z
@@ -210,14 +221,12 @@ const Row = z
       .optional(),
     key: z.string().min(1),
     label: z.string().min(1),
-    macStep: z
-      .enum(FIXED_MAC_STEPS.map((m) => m.id) as [string, ...string[]])
-      .optional(),
+    macStep: fixedMacStepSchema().optional(),
     needs: z.literal("pendant").optional(),
     rules: z
       .array(z.enum(["confirm", "developer", "disable", "leaves", "typed"]))
       .default([]),
-    section: z.enum(SETTING_SECTIONS.map((s) => s.id) as [SettingSection]),
+    section: settingSectionSchema(),
     store: z.enum(["ledger", "settings", "voice"]).default("settings"),
     unit: z
       .object({ isBefore: z.boolean(), word: z.string().min(1) })
@@ -277,7 +286,9 @@ function definitionOf(raw: unknown): SettingDefinition {
   }
   const [parent, child] = row.key.split(".");
   const preference =
-    parent === "preferences"
+    parent === "preferences" &&
+    child !== undefined &&
+    child in PREFERENCE_DEFAULTS
       ? PREFERENCE_DEFAULTS[child as keyof typeof PREFERENCE_DEFAULTS]
       : undefined;
   return {
@@ -349,19 +360,22 @@ export function settingsWithOf(
 ) {
   let stored: unknown = value === null ? undefined : value;
   if (def.kept) {
-    stored = def.kept.of(
-      (value === null ? def.default : value) as boolean,
-      storedAt(settings, def.key)
-    );
+    const on = value === null ? def.default === true : value === true;
+    stored = def.kept.of(on, storedAt(settings, def.key));
   }
   const put = (
     at: Record<string, unknown>,
     [part, ...rest]: string[],
     path: string
   ): Record<string, unknown> => {
-    const here = path ? `${path}.${part}` : (part as string);
+    const here = path === "" ? part : `${path}.${part}`;
     const parent = rest.length > 0 ? settingDefinitionOf(here) : undefined;
-    if (parent?.kept && !parent.kept.isOn(at[part as string])) {
+    const atPart: unknown = at[part];
+    if (
+      parent?.kept &&
+      typeof atPart !== "undefined" &&
+      !parent.kept.isOn(atPart)
+    ) {
       throw new Error(
         `Not done: \`${here}\` is off; turn \`${here}\` on first.`
       );
@@ -369,24 +383,19 @@ export function settingsWithOf(
     const next =
       rest.length === 0
         ? stored
-        : put(
-            isObject(at[part as string])
-              ? (at[part as string] as Record<string, unknown>)
-              : {},
-            rest,
-            here
-          );
+        : put(isObject(atPart) ? atPart : {}, rest, here);
+    const keepsEmpty = settingDefinitionOf(here)?.kept?.keepsEmpty === true;
     const isGone =
       next === undefined ||
       (rest.length > 0 &&
         isObject(next) &&
         Object.keys(next).length === 0 &&
-        !settingDefinitionOf(here)?.kept?.keepsEmpty);
-    const { [part as string]: _, ...others } = at;
+        !keepsEmpty);
+    const { [part]: _, ...others } = at;
     if (here === "agentService.requestedWorkSince") {
       return withInitiative(at, next);
     }
-    return isGone ? others : { ...others, [part as string]: next };
+    return isGone ? others : { ...others, [part]: next };
   };
   return put(settings, def.key.split("."), "");
 }
@@ -429,9 +438,24 @@ type ScopeChoice = { allowed?: string[]; selection?: unknown } | undefined;
  * an `allowed` list removed or given an instance it lacked. A new `allowed` list, a narrower one, or a selection
  * removed (back to the defaults he chose) does not. Pure.
  */
+function scopeChoiceOf(value: unknown): ScopeChoice {
+  return isObject(value) ? (value as ScopeChoice) : undefined;
+}
+
+function scopesOf(value: unknown): Record<string, ScopeChoice> {
+  if (!isObject(value)) {
+    return {};
+  }
+  const scopes: Record<string, ScopeChoice> = {};
+  for (const [key, choice] of Object.entries(value)) {
+    scopes[key] = scopeChoiceOf(choice);
+  }
+  return scopes;
+}
+
 function isScopesWideningOf(before: unknown, after: unknown) {
-  const was = (isObject(before) ? before : {}) as Record<string, ScopeChoice>;
-  const is = (isObject(after) ? after : {}) as Record<string, ScopeChoice>;
+  const was = scopesOf(before);
+  const is = scopesOf(after);
   return [...new Set([...Object.keys(was), ...Object.keys(is)])].some((k) => {
     const [b, a] = [was[k], is[k]];
     const isNewSelection =

@@ -183,7 +183,9 @@ describe("hosted CI dispatch proof reuse", () => {
         )
       ).toStrictEqual(
         // A filter runs only in the Bun groups, never skipped.
-        input.filter ? ["voice", "application"] : allGroups
+        input.filter !== undefined && input.filter !== ""
+          ? ["voice", "application"]
+          : allGroups
       );
     }
     expect(isPromotionDispatch("refs/heads/promote/v0.10.1", "")).toBe(true);

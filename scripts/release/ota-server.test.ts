@@ -4,6 +4,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import process from "node:process";
 
+import { z } from "zod";
+
 import { otaLandingHtml, versionInPage } from "./ota-page";
 import type { OtaBuild, OtaEvent } from "./ota-server";
 import { otaHandlerOf, statusOf } from "./ota-server";
@@ -172,8 +174,12 @@ describe("ota-server routes", (): void => {
       .split("\n")
       .map((line: string): string => JSON.parse(line).kind);
     expect(kinds).toStrictEqual(["asked", "downloading", "downloaded"]);
-    const status: { lastDownload: { build: string }; progress: unknown } =
-      await (await req("/status.json")).json();
+    const status = z
+      .object({
+        lastDownload: z.object({ build: z.string() }),
+        progress: z.unknown(),
+      })
+      .parse(await (await req("/status.json")).json());
     expect(status.lastDownload.build).toBe("1.2");
     expect(status.progress).toBeNull();
   });
@@ -243,9 +249,22 @@ describe("ota-server and his iPhones", (): void => {
         title: "Life",
         voice: { secretsPath, url: `http://127.0.0.1:${voice.port}` },
       });
-      const status: PageStatus = await (
-        await handle(new Request("http://127.0.0.1/status.json"))
-      ).json();
+      const status = z
+        .object({
+          phones: z.array(
+            z.object({
+              build: z.string(),
+              model: z.string(),
+              runningSince: z.string(),
+              seenAt: z.string(),
+            })
+          ),
+        })
+        .parse(
+          await (
+            await handle(new Request("http://127.0.0.1/status.json"))
+          ).json()
+        );
       expect(status.phones).toStrictEqual([
         {
           build: "1.2",

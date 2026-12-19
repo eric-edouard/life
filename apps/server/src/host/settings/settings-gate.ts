@@ -7,8 +7,13 @@ import {
 import { SECOND } from "../../core/clock";
 import { off } from "../../core/outputs";
 import { readOpenRouterKey } from "../../core/secret";
-import type { Settings, VoiceTranscriber } from "../../core/settings";
-import { setSettings, settings } from "../../core/settings";
+import type { Settings } from "../../core/settings";
+import {
+  isObject,
+  setSettings,
+  settings,
+  VoiceTranscriber,
+} from "../../core/settings";
 import {
   readAreaIds,
   readMeSync,
@@ -105,8 +110,8 @@ function checkedOf({ key, value }: SettingChange) {
       `Not done: \`${key}\` takes ${z.prettifyError(parsed.error)}`
     );
   }
-  if (key === "agentService.scopes") {
-    unknownScopesRefused(Object.keys(parsed.data as object));
+  if (key === "agentService.scopes" && isObject(parsed.data)) {
+    unknownScopesRefused(Object.keys(parsed.data));
   }
   return { def, value: parsed.data };
 }
@@ -119,18 +124,29 @@ const shownOf = (v: unknown) =>
 const readIsAutoAddOn = async () => !autoAddOffOf(await readLedger());
 
 /** The voice server's switch a voice setting is: its key's last part. */
-const switchOf = (key: string) => key.split(".").at(-1) as string;
+const switchOf = (key: string) => {
+  const last = key.split(".").at(-1);
+  if (last === undefined) {
+    throw new Error(`Not done: no voice switch in \`${key}\`.`);
+  }
+  return last;
+};
 
 /** The voice server's settings now, by key; none when it doesn't answer. */
 async function readVoiceSettings(): Promise<
   Record<string, unknown> | undefined
 > {
+  const switchesSchema = z.record(z.string(), z.unknown());
+  const vocabularySchema = z.object({ terms: z.array(z.string()) });
   try {
     const [switches, vocabulary] = await Promise.all([
-      call("/switches", { timeoutS: 10 }) as Promise<Record<string, unknown>>,
-      call("/vocabulary", { timeoutS: 10 }) as Promise<{ terms: string[] }>,
+      call("/switches", { timeoutS: 10 }),
+      call("/vocabulary", { timeoutS: 10 }),
     ]);
-    return { ...switches, vocabulary: vocabulary.terms };
+    return {
+      ...switchesSchema.parse(switches),
+      vocabulary: vocabularySchema.parse(vocabulary).terms,
+    };
   } catch {
     return undefined;
   }
@@ -179,8 +195,9 @@ async function writeVoice(
     } else if (def.key === "voice.heyLifeTranscriber") {
       switches.heyLifeTranscriber = v;
     } else if (def.key === "voice.transcriber" && from !== "setup") {
+      const transcriber = VoiceTranscriber.nullable().safeParse(v);
       switches.transcriber = effectiveVoiceTranscriberOf(
-        (v as VoiceTranscriber | null) ?? undefined
+        transcriber.success ? (transcriber.data ?? undefined) : undefined
       );
     }
   }
@@ -201,10 +218,10 @@ async function writeVoice(
         timeoutS: 10,
       });
     }
-  } catch (e) {
+  } catch (error) {
     throw new Error(
-      `Not done: the voice server didn't take it (${(e as Error).message}).`,
-      { cause: e }
+      `Not done: the voice server didn't take it (${error instanceof Error ? error.message : String(error)}).`,
+      { cause: error }
     );
   }
 }
@@ -397,11 +414,17 @@ export async function changeSettingOf(
 }
 
 /** What a settings read shows: a section's, or one key's; none, every setting. */
+const settingSectionIds = (): [string, ...string[]] => {
+  const first = SETTING_SECTIONS[0];
+  const rest = SETTING_SECTIONS.slice(1);
+  return [first.id, ...rest.map((section) => section.id)];
+};
+
 export const SettingsQuery = z
   .object({
     key: z.string().optional().describe("One setting, by its key"),
     section: z
-      .enum(SETTING_SECTIONS.map((s) => s.id) as [string, ...string[]])
+      .enum(settingSectionIds())
       .optional()
       .describe("Only this section's settings"),
   })

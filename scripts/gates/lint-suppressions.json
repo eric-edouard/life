@@ -221,11 +221,8 @@
 		"typescript/no-unsafe-type-assertion": {
 			"count": 3
 		},
-		"typescript/prefer-nullish-coalescing": {
-			"count": 1
-		},
 		"typescript/strict-boolean-expressions": {
-			"count": 3
+			"count": 1
 		}
 	},
 	"apps/server/src/agent-service-reads/agent-service-shape.ts": {
@@ -4424,9 +4421,6 @@
 		},
 		"typescript/no-unsafe-assignment": {
 			"count": 3
-		},
-		"typescript/no-unsafe-type-assertion": {
-			"count": 6
 		},
 		"typescript/strict-boolean-expressions": {
 			"count": 7
@@ -9571,10 +9565,10 @@
 			"count": 1
 		},
 		"typescript/no-unsafe-type-assertion": {
-			"count": 15
+			"count": 1
 		},
 		"typescript/strict-boolean-expressions": {
-			"count": 2
+			"count": 1
 		}
 	},
 	"apps/server/src/wire/settings/setting-editor.ts": {
@@ -10727,9 +10721,6 @@
 	"apps/voice-server/src/store/heartbeats.ts": {
 		"typescript/no-unsafe-type-assertion": {
 			"count": 1
-		},
-		"typescript/strict-boolean-expressions": {
-			"count": 1
 		}
 	},
 	"apps/voice-server/src/store/held-jobs.test.ts": {
@@ -11180,9 +11171,6 @@
 	"apps/voice-server/src/transcribe/speech-service.ts": {
 		"typescript/no-unsafe-type-assertion": {
 			"count": 1
-		},
-		"typescript/strict-boolean-expressions": {
-			"count": 2
 		}
 	},
 	"apps/voice-server/src/transcribe/transcript.test.ts": {
@@ -13393,9 +13381,6 @@
 		}
 	},
 	"scripts/release/ota-server.test.ts": {
-		"typescript/no-unsafe-assignment": {
-			"count": 1
-		},
 		"typescript/no-unsafe-member-access": {
 			"count": 1
 		},

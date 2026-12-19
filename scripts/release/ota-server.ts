@@ -196,7 +196,10 @@ interface VoiceLive {
 const phonesOf = (phones: VoiceLive["phones"]): PhoneState =>
   Array.isArray(phones)
     ? phones.flatMap((p: Partial<PhoneReport>): PhoneReport[] =>
-        p.build && p.seenAt
+        p.build !== undefined &&
+        p.build !== "" &&
+        p.seenAt !== undefined &&
+        p.seenAt !== ""
           ? [
               {
                 build: p.build,
