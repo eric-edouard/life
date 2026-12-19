@@ -1,9 +1,12 @@
-param([string]$Icon, [string]$BrokenIcon, [int]$SupervisorPid, [string]$Exe)
+# FrozenAfterTicks: the shipped bound is its default; only the tray's own CI probe passes a shorter one.
+param([string]$Icon, [string]$BrokenIcon, [int]$SupervisorPid, [string]$Exe, [string]$Logs, [string]$CheckLog, [int]$FrozenAfterTicks = 450)
 
 # Life's tray: the Windows supervisor's menu (the Mac's menu bar here). It reads the supervisor's menu on its stdin, one
 # JSON line ("rows" of text, dot and line, and whether anything is broken), draws it, and writes its clicks on stdout, one
 # JSON line each: {"click":"set-up-life"}, {"click":"pair-an-app"} or {"click":"quit"}. Run by the supervisor, never by hand.
 # The supervisor writes its menu every minute; silent for three, it is frozen, and the menu offers "Restart Life" itself.
+# Its state goes to Logs\tray.log (started, menu, frozen, restart-clicked, diagnostics-copied or -failed), so a frozen
+# supervisor is seen even once it is gone; "Copy diagnostics..." zips Logs to the Desktop itself. Nothing is uploaded.
 
 Add-Type -AssemblyName System.Windows.Forms, System.Drawing
 
@@ -30,6 +33,50 @@ public static class LifeStdin {
 # The brand's dots (assets/brand/tokens.css, the light theme): quiet, the AI's, and what needs him.
 $dots = @{ ok = "#6c6964"; connecting = "#33468f"; broken = "#b3412b" }
 
+# One line of the tray's state in tray.log; past 1 MB it moves to tray.old.log, the one kept. Never fails the tray.
+function Note($state) {
+  if (-not $Logs) { return }
+  try {
+    $file = Join-Path $Logs 'tray.log'
+    if ((Test-Path -LiteralPath $file) -and (Get-Item -LiteralPath $file).Length -gt 1MB) {
+      Move-Item -LiteralPath $file -Destination (Join-Path $Logs 'tray.old.log') -Force
+    }
+    [System.IO.File]::AppendAllText($file, ((Get-Date).ToString('o') + " " + $state + "`r`n"))
+  } catch { }
+}
+
+# Logs (and the speech check's log) zipped to the Desktop, then shown in Explorer: done by the tray itself, so it works while
+# the supervisor is frozen. Each file is read shared, as Life's children keep theirs open for writing.
+function CopyDiagnostics {
+  $stage = Join-Path ([System.IO.Path]::GetTempPath()) ("life-diagnostics-" + [guid]::NewGuid().ToString('N'))
+  try {
+    $files = @(Get-ChildItem -LiteralPath $Logs -File -ErrorAction SilentlyContinue)
+    if ($CheckLog -and (Test-Path -LiteralPath $CheckLog)) { $files += Get-Item -LiteralPath $CheckLog }
+    [void][System.IO.Directory]::CreateDirectory($stage)
+    foreach ($f in $files) {
+      $in = [System.IO.File]::Open($f.FullName, 'Open', 'Read', 'ReadWrite, Delete')
+      try {
+        $out = [System.IO.File]::Create((Join-Path $stage $f.Name))
+        try { $in.CopyTo($out) } finally { $out.Dispose() }
+      } finally { $in.Dispose() }
+    }
+    $zip = Join-Path ([Environment]::GetFolderPath('Desktop')) ("Life diagnostics " + (Get-Date -Format 'yyyy-MM-dd HH.mm.ss') + ".zip")
+    Compress-Archive -Path (Join-Path $stage '*') -DestinationPath $zip -Force
+    Note "diagnostics-copied"
+    Start-Process explorer.exe -ArgumentList "/select,`"$zip`""
+  } catch {
+    Note "diagnostics-failed"
+  } finally {
+    Remove-Item -LiteralPath $stage -Recurse -Force -ErrorAction SilentlyContinue
+  }
+}
+
+function AddDiagnostics {
+  $item = New-Object System.Windows.Forms.ToolStripMenuItem("Copy diagnostics" + [char]0x2026)
+  $item.add_Click({ CopyDiagnostics })
+  [void]$menu.Items.Add($item)
+}
+
 function Click($what) {
   $json = (@{ click = $what } | ConvertTo-Json -Compress)
   [Console]::Out.WriteLine($json)
@@ -48,7 +95,8 @@ $notify.Visible = $true
 # Counted in the pump's own ticks (400 ms), not the clock: they stop while the PC sleeps, so a wake never looks frozen.
 $script:silentTicks = 0
 $script:frozen = $false
-$FROZEN_AFTER_TICKS = 450
+if ($Logs) { try { [void][System.IO.Directory]::CreateDirectory($Logs) } catch { } }
+Note "started"
 
 # Ends the frozen supervisor's tree and starts Life again. Started through WMI: a process of ours stays in the
 # supervisor's job and would die with it; WMI's is outside it.
@@ -66,8 +114,9 @@ function ShowFrozen {
   [void]$menu.Items.Add($item)
   [void]$menu.Items.Add((New-Object System.Windows.Forms.ToolStripSeparator))
   $restart = New-Object System.Windows.Forms.ToolStripMenuItem("Restart Life")
-  $restart.add_Click({ RestartLife })
+  $restart.add_Click({ Note "restart-clicked"; RestartLife })
   [void]$menu.Items.Add($restart)
+  AddDiagnostics
   $notify.Icon = New-Object System.Drawing.Icon($BrokenIcon)
   $notify.Text = "Life isn" + [char]0x2019 + "t responding"
 }
@@ -115,6 +164,7 @@ function Show($line) {
   $pair = New-Object System.Windows.Forms.ToolStripMenuItem("Pair an app" + [char]0x2026)
   $pair.add_Click({ Click "pair-an-app" })
   [void]$menu.Items.Add($pair)
+  AddDiagnostics
   $quit = New-Object System.Windows.Forms.ToolStripMenuItem("Quit Life")
   $quit.add_Click({
     Click "quit"
@@ -140,12 +190,13 @@ $pump.add_Tick({
     [LifeStdin]::Line = $null
     $script:silentTicks = 0
     $script:frozen = $false
-    try { Show $line } catch { }
+    try { Show $line; Note "menu" } catch { Note "menu-unreadable" }
   } elseif (-not $script:frozen) {
     $script:silentTicks += 1
-    if ($script:silentTicks -gt $FROZEN_AFTER_TICKS) {
+    if ($script:silentTicks -gt $FrozenAfterTicks) {
       $script:frozen = $true
       ShowFrozen
+      Note "frozen"
     }
   }
 })

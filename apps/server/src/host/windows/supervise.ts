@@ -1,9 +1,20 @@
-import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+  appendFileSync,
+  mkdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { join } from "node:path";
-import { MIN, SECOND } from "../../core/clock";
+import { clock, MIN, SECOND } from "../../core/clock";
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
-import { APP_MACHINE_DIR, SETUP_PAGE_FILE, WINDOWS } from "../../core/platform";
+import {
+  APP_MACHINE_DIR,
+  LOGS,
+  SETUP_PAGE_FILE,
+  WINDOWS,
+} from "../../core/platform";
 import { settings } from "../../core/settings";
 import {
   computerHandoffsVersionOf,
@@ -33,8 +44,14 @@ import {
 } from "./children";
 import { supervisorJob } from "./job-object";
 import { removeRunKey, writeRunKey } from "./launch-at-login";
+import type { SetupReporter, SupervisorStage } from "./setup-reporting";
+import { createSetupReporter } from "./setup-reporting";
 import { serveSetup } from "./setup-server";
-import { readSpeechModel, speechToRecheck } from "./speech-windows";
+import {
+  readSpeechModel,
+  speechPaths,
+  speechToRecheck,
+} from "./speech-windows";
 import type { TrayClick, TrayMenu } from "./tray";
 import {
   clickOf,
@@ -53,9 +70,40 @@ import { updateLoopOf } from "./update";
 // children (its Mac twin is Life.app's Supervisor.swift), runs the nightly on its interval, and shows the tray
 // (`tray.ps1`: the Mac's menu bar here). Windows-only: nothing but the CLI entry imports this folder.
 
-const reportSupervisorError = (error: unknown): void => {
-  log("run.error", { ...errorOf(error), step: "supervisor" });
+/** The running supervisor's report (`superviseCommand` sets it; tests leave it unset): setup's progress report, which
+ * sends only while setup is unfinished and `reporting.setup` is on. */
+let reporter: SetupReporter | undefined;
+
+/** The supervisor's own log, its stages and failures one line each, so the tray's "Copy diagnostics…" names the stuck
+ * step. A `life-` log: the process logs' one rotation rule bounds it (`process-logs.ts`). */
+const SUPERVISOR_LOG = join(LOGS, "life-supervisor.log");
+
+const supervisorLine = (line: string): void => {
+  if (!reporter) {
+    return;
+  }
+  try {
+    appendFileSync(SUPERVISOR_LOG, `${clock().toISOString()} ${line}\n`);
+  } catch {
+    // A log that cannot be written never stops the supervisor.
+  }
 };
+
+/** A stage the supervisor reached: its log's line, and setup's report (fixed words only). */
+const reached = (stage: SupervisorStage): void => {
+  supervisorLine(`stage ${stage}`);
+  reporter?.supervisor("supervisor_stage", stage);
+};
+
+/** A failure at `stage`: Life's log has its error, the supervisor's log its first line, and setup's report the stage's word alone. */
+const failedAt =
+  (stage: SupervisorStage) =>
+  (error: unknown): void => {
+    const err = errorOf(error);
+    log("run.error", { ...err, stage, step: "supervisor" });
+    supervisorLine(`error ${stage} ${err.error}`);
+    reporter?.supervisor("supervisor_error", stage);
+  };
 
 /** Where PowerShell reads its script and icons from: Life's own folder, beside the supervisor's other files, never the source tree. */
 const TRAY_DIR = join(APP_MACHINE_DIR, "tray");
@@ -321,7 +369,7 @@ export function quitOf(steps: QuitSteps) {
     steps.hideTray();
     steps
       .stopChildren()
-      .catch(reportSupervisorError)
+      .catch(failedAt("quit"))
       .then(() => {
         steps.release();
         steps.exit();
@@ -427,7 +475,7 @@ export function handleWindowsHandoffClick(
     openPage("messaging");
     return;
   }
-  openAction(id).catch(reportSupervisorError);
+  openAction(id).catch(failedAt("handoff_open"));
 }
 
 /** The tray's clicks and handoff acknowledgements, one JSON line each on its stdout. */
@@ -458,11 +506,14 @@ export async function superviseCommand(): Promise<number> {
   }
   // Never before the check above: a second start would overwrite the files the running tray reads.
   writeTrayFiles();
-  mkdirSync(APP_MACHINE_DIR, { recursive: true });
+  mkdirSync(LOGS, { recursive: true });
+  reporter = createSetupReporter();
+  reached("started");
   let reconcileOnMutate = () => undefined;
   // Setup's page, on a port of the system's choosing, its key in the address's fragment.
-  const page = serveSetup(runHelper, () => reconcileOnMutate());
+  const page = serveSetup(runHelper, () => reconcileOnMutate(), reporter);
   writeFileSync(SETUP_PAGE_FILE, page.url);
+  reached("page_served");
 
   const supervisor = supervisorOf({
     app: () => Promise.resolve(appAnswer()),
@@ -485,11 +536,14 @@ export async function superviseCommand(): Promise<number> {
       trayMenuOf(await integrationsNow(), readComputerHandoffs()),
     start: (name, args) => {
       const child = startChild(name, args);
+      if (name === "gateway") {
+        reached("gateway_started");
+      }
       if (name === "voice run server") {
         reconcileVoiceSwitches(settings(), {
           tries: 10,
           waitMs: SECOND,
-        }).catch(reportSupervisorError);
+        }).catch(failedAt("voice_switches"));
       }
       return child;
     },
@@ -497,7 +551,7 @@ export async function superviseCommand(): Promise<number> {
     wait: (ms) => Bun.sleep(ms),
   });
   reconcileOnMutate = () => {
-    supervisor.reconcile().catch(reportSupervisorError);
+    supervisor.reconcile().catch(failedAt("reconcile"));
   };
 
   const tray = Bun.spawn(
@@ -519,6 +573,11 @@ export async function superviseCommand(): Promise<number> {
       String(process.pid),
       "-Exe",
       process.execPath,
+      // What its "Copy diagnostics…" zips, and where it logs its own state (`tray.log`).
+      "-Logs",
+      LOGS,
+      "-CheckLog",
+      join(speechPaths().home, "check.log"),
     ],
     { stderr: "ignore", stdin: "pipe", stdout: "pipe", windowsHide: true }
   );
@@ -526,6 +585,7 @@ export async function superviseCommand(): Promise<number> {
   // leaves running (never `containOrEnd`): ended, Life would have no Quit, and a tray outside the job only leaves a dead
   // icon after a crash, never a second set of children.
   supervisorJob.add(tray.pid);
+  reached("tray_started");
   // The last menu told: re-told every minute even when the minute failed, as the tray reads three silent minutes as a
   // frozen supervisor.
   let lastMenu: TrayMenu = { broken: false, rows: [] };
@@ -551,7 +611,7 @@ export async function superviseCommand(): Promise<number> {
   });
 
   const refreshTrayMenu = () => {
-    supervisor.menu().then(tell).catch(reportSupervisorError);
+    supervisor.menu().then(tell).catch(failedAt("menu_read"));
   };
 
   const clicking = readClicks(tray.stdout, {
@@ -582,9 +642,11 @@ export async function superviseCommand(): Promise<number> {
   // Setup's page by itself while Life isn't set up or no phone is paired, as the Mac's window opens.
   // A first read that failed leaves Life running and opens no page: the next minute reconciles again.
   const first = await supervisor.reconcile().catch((error: unknown) => {
-    reportSupervisorError(error);
-    return undefined;
+    failedAt("first_reconcile")(error);
   });
+  if (first !== undefined) {
+    reached("first_reconcile");
+  }
   if (first === undefined) {
     // Nothing known yet: no page opens on a guess.
   } else if (
@@ -600,10 +662,11 @@ export async function superviseCommand(): Promise<number> {
   // The menu reads the integrations, some over the network: one that never answers keeps the tray's last menu.
   const menuNow = () =>
     within(supervisor.menu(), MENU_READ_MS, () => {
-      reportSupervisorError(new Error("tray menu read timed out"));
+      failedAt("menu_timeout")(new Error("tray menu read timed out"));
       return lastMenu;
     });
   tell(await menuNow().catch(() => lastMenu));
+  reached("menu_told");
   supervisor.nightly();
   // Velopack's update: at start and every six hours, applied at the first minute setup is done and no nightly runs (an
   // update may fix a setup that never got to pairing).
@@ -630,7 +693,7 @@ export async function superviseCommand(): Promise<number> {
       })
       .then(tell)
       .catch((error: unknown) => {
-        reportSupervisorError(error);
+        failedAt("minute")(error);
         tell(lastMenu);
       });
     updates.tick();

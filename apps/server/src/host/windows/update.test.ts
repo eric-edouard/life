@@ -82,17 +82,17 @@ test("the feed and its package are read from a local folder, the sha256 and size
     expect(statSync(join(packages, good.FileName)).size).toBe(good.Size);
     // A package that is not the file the feed names is removed and refused.
     const wrong = { ...good, SHA256: "0".repeat(64) };
-    expect(downloadUpdate(wrong, feed, join(feed, "refused"))).rejects.toThrow(
-      "is not the file the feed names"
-    );
+    await expect(
+      downloadUpdate(wrong, feed, join(feed, "refused"))
+    ).rejects.toThrow("is not the file the feed names");
     expect(
       statSync(join(feed, "refused", good.FileName), { throwIfNoEntry: false })
     ).toBeUndefined();
     // Its size too.
     const small = { ...good, Size: good.Size + 1 };
-    expect(downloadUpdate(small, feed, join(feed, "refused"))).rejects.toThrow(
-      "is not the file the feed names"
-    );
+    await expect(
+      downloadUpdate(small, feed, join(feed, "refused"))
+    ).rejects.toThrow("is not the file the feed names");
   } finally {
     rmSync(feed, { force: true, recursive: true });
   }

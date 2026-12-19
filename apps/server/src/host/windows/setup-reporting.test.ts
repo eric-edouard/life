@@ -50,6 +50,7 @@ const FIXED = new Set([
   "outcome",
   "platform",
   "seconds",
+  "stage",
   "step",
 ]);
 const isFixedValue = (key: string, value: unknown) =>
@@ -126,6 +127,40 @@ describe("setup reporting", () => {
     expect(setupCaptureOf(id, "setup_step", { step: "nope" })).toBeUndefined();
     expect(setupCaptureOf(id, "setup_step", { note: "words" })).toBeUndefined();
     expect(setupCaptureOf(id, "free_event", {})).toBeUndefined();
+  });
+
+  test("the supervisor's stages and failures leave as fixed words, each once per start, and only while setup is unfinished", () => {
+    const { reporter, sent, state } = fakeReporter({});
+    reporter.supervisor("supervisor_stage", "started");
+    reporter.supervisor("supervisor_stage", "started");
+    reporter.supervisor("supervisor_error", "minute");
+    reporter.supervisor("supervisor_error", "minute");
+    reporter.supervisor("supervisor_stage", "gateway_started");
+    expect(sent.map((s) => [s.event, s.properties.stage])).toEqual([
+      ["setup_started", undefined],
+      ["supervisor_stage", "started"],
+      ["supervisor_error", "minute"],
+      ["supervisor_stage", "gateway_started"],
+    ]);
+    for (const { properties } of sent) {
+      for (const [key, value] of Object.entries(properties)) {
+        expect([key, FIXED.has(key), isFixedValue(key, value)]).toEqual([
+          key,
+          true,
+          true,
+        ]);
+      }
+    }
+    const id = crypto.randomUUID();
+    expect(
+      setupCaptureOf(id, "supervisor_error", { stage: "C:\\Users\\Avery" })
+    ).toBeUndefined();
+    expect(
+      setupCaptureOf(id, "supervisor_error", { error: "ENOENT", stage: "quit" })
+    ).toBeUndefined();
+    state.finished = true;
+    reporter.supervisor("supervisor_stage", "menu_told");
+    expect(sent).toHaveLength(4);
   });
 
   test("command names are their fixed first words, never an argument", () => {

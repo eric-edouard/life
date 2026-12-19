@@ -50,6 +50,25 @@ type SetupCommand = z.infer<typeof SetupCommand>;
 const SetupStep = z.enum([...SETUP_CATALOG.pages, "done"]);
 type SetupStep = z.infer<typeof SetupStep>;
 
+/** The supervisor's stages (`supervisor_stage`, each reached once per start) and the steps whose failure it reports
+ * (`supervisor_error`): fixed words, never an error's text. */
+const SupervisorStage = z.enum([
+  "started",
+  "page_served",
+  "tray_started",
+  "first_reconcile",
+  "menu_told",
+  "gateway_started",
+  "reconcile",
+  "minute",
+  "menu_read",
+  "menu_timeout",
+  "handoff_open",
+  "voice_switches",
+  "quit",
+]);
+export type SupervisorStage = z.infer<typeof SupervisorStage>;
+
 const Seconds = z.int().nonnegative();
 /** Every field an event may carry: fixed words and whole numbers alone, nothing he typed and nothing a command printed. */
 const SetupProperties = z
@@ -60,6 +79,7 @@ const SetupProperties = z
     outcome: z.enum(["ok", "failed", "cancelled"]).optional(),
     platform: z.enum(["windows", "macos"]),
     seconds: Seconds.optional(),
+    stage: SupervisorStage.optional(),
     step: SetupStep.optional(),
   })
   .strict();
@@ -70,6 +90,8 @@ const SetupEvent = z.enum([
   "setup_command",
   "setup_stalled",
   "setup_finished",
+  "supervisor_stage",
+  "supervisor_error",
 ]);
 type SetupEvent = z.infer<typeof SetupEvent>;
 
@@ -156,6 +178,7 @@ interface CommandEnd {
 export function createSetupReporter(deps: Partial<SetupReportingDeps> = {}) {
   const d = { ...DEFAULTS, ...deps };
   let lastStep: SetupStep | undefined;
+  const supervisorSaid = new Set<string>();
   // Privacy: only `setupCaptureOf`'s fixed fields and the switch's random ID, to PostHog EU (`sendToDeveloper`). Turn it off
   // on setup's first screen or in Settings → General (`reporting.setup`); it stops itself once setup is finished.
   const emit = (event: SetupEvent, fields: SetupProperties = {}): void => {
@@ -258,6 +281,18 @@ export function createSetupReporter(deps: Partial<SetupReportingDeps> = {}) {
       } catch {
         // Optional reporting never breaks setup.
       }
+    },
+    /** The supervisor reached `stage`, or a step of its failed: each said once per start, so a failing minute is one event. */
+    supervisor(
+      event: "supervisor_stage" | "supervisor_error",
+      stage: SupervisorStage
+    ): void {
+      const key = `${event}:${stage}`;
+      if (supervisorSaid.has(key)) {
+        return;
+      }
+      supervisorSaid.add(key);
+      emit(event, { stage });
     },
     /** The page shows `step`: refused unless it is one of setup's pages. */
     step(step: unknown): boolean {

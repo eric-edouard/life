@@ -379,7 +379,10 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
   setup's page ids); `setup_command` (a setup command's fixed first words such as `install-speech` or `sign-in-claude`,
   never its arguments; `ok`, `failed` or `cancelled`; seconds; a failure's exit code; `job_refused` when Windows refused
   the helper); `setup_stalled` (the command and seconds, after 2 minutes without output, then every 10); both with the
-  last page id reached; and `setup_finished` (seconds since the first event). Once setup is finished it turns itself
+  last page id reached; `setup_finished` (seconds since the first event); and, from the Windows supervisor
+  (`host/windows/supervise.ts`), `supervisor_stage` (a stage it reached, such as `started`, `page_served`,
+  `tray_started`, `first_reconcile`, `menu_told` or `gateway_started`) and `supervisor_error` (the fixed name of the
+  step that failed, such as `minute` or `menu_read`, never its error), each once per start. Once setup is finished it turns itself
   off. A restore keeps his no. Each carries the release and the
   platform. No names, answers, accounts, paths, command output or error text. Turning it off stops new events at once
   and forgets the ID; on again, a new ID.
