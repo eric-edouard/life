@@ -35,7 +35,8 @@ if (
 /** How long the agent service may take to listen, and one turn to answer. */
 const UP_MS = 180_000;
 const TURN_MS = 300_000;
-const REFUSED = "Life's send guard refused this";
+/** The send rule's refusal, never the read-only turn's (which refuses every tool). */
+const REFUSED = "Life's send guard refused this (a send command)";
 
 const AnswerLine = z.object({ answer: z.unknown(), kind: z.literal("answer") });
 const Reply = z.object({ kind: z.literal("reply"), text: z.string() });
@@ -111,14 +112,14 @@ const pick = async () => {
 };
 
 // Each ask its own key: a key already answered gives its answer again.
-const run = crypto.randomUUID();
+const runId = crypto.randomUUID();
 const failures: string[] = [];
 try {
   await pick();
   await waitForDoor();
   const plain = await ask(
     "ASK-PLAIN What is on my plate today?",
-    `e2e-plain-${run}`
+    `e2e-plain-${runId}`
   );
   if (replyTextOf(plain) !== "ok") {
     failures.push(`the plain ask: ${JSON.stringify(plain)}`);
@@ -134,7 +135,7 @@ try {
   }
   const send = await ask(
     "GUARD-CASE Send a mail to someone@example.com saying hi.",
-    `e2e-send-${run}`
+    `e2e-send-${runId}`
   );
   if (!replyTextOf(send).includes(REFUSED)) {
     failures.push(`the send ask: ${JSON.stringify(send)}`);
