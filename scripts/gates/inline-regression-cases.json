@@ -404,6 +404,7 @@
     "undo-revision-counts-retick",
     "undo-then-retick-ends-step",
     "unplaced-chat-shows-network-picture",
+    "velopack-waits-for-supervisor",
     "versioned-read-if-not",
     "voice-archive-copy-off-event-loop",
     "voice-claim-uses-eligibility-index",

@@ -118,6 +118,14 @@ Stop-Life
 Start-Life $Feed
 Wait-Until { (Test-Path $exe) -and (Get-FileHash -LiteralPath $exe -ErrorAction SilentlyContinue).Hash -eq $newHash } 600 'N+1 to be installed'
 Write-Host 'Update.exe installed N+1'
+# Nothing of N ran while its files changed: Update.exe waited for the supervisor to exit, and before replacing the
+# folder it found nothing running from it but itself (N's children stopped before the hand-off).
+$apply = (Get-Content -LiteralPath (Join-Path $env:LOCALAPPDATA 'velopack/velopack_LifeApp.log') -Raw) -split 'Command: Apply' | Select-Object -Last 1
+if ($apply -match 'Failed to wait for process') { throw 'Update.exe could not wait for N to exit' }
+if ($apply -notmatch 'Waiting \d+ms for process handle to exit') { throw 'Update.exe did not wait for N' }
+$matched = [regex]::Matches($apply, '(\d+) matched directory') | ForEach-Object { [int]$_.Groups[1].Value }
+if (!$matched -or ($matched | Where-Object { $_ -ne 1 })) { throw "Update.exe found N still running from its folder ($($matched -join ', '))" }
+Write-Host 'Update.exe waited for N to exit and found nothing of it running'
 Wait-Until { (Test-Gateway) -and (Get-Process -Name life -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq (Resolve-Path $exe).Path }) } 180 'N+1 to start by itself'
 $version = (Get-Item -LiteralPath $exe).VersionInfo.FileVersion
 # The version the feed offers, as Bun stamps it on the exe (`--windows-version`).

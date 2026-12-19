@@ -2,13 +2,14 @@ import { existsSync, statSync } from "node:fs";
 import { copyFile, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 
-import { HOUR, MIN } from "../../core/clock";
+import { HOUR, MIN, SECOND } from "../../core/clock";
 import { sha256Of } from "../../core/hash";
 import { settings } from "../../core/settings";
 
 // Velopack's updates, without its SDK: the installed app reads the release's feed (`releases.win.json`), downloads the
-// package the newest Full asset names into Velopack's own `packages`, checks its sha256 and size, and hands it to
-// `Update.exe`, which waits for the supervisor to exit and starts the new `life.exe` (the Mac's Sparkle, in Life.app).
+// package the newest Full asset names into Velopack's own `packages`, checks its sha256 and size, and, once every child
+// of the supervisor has stopped, hands it to `Update.exe`, which waits for the supervisor to exit and starts the new
+// `life.exe` (the Mac's Sparkle, in Life.app).
 
 /** Velopack's package id: never `Life`, whose uninstall deletes `%LOCALAPPDATA%\Life`, which holds his data. */
 export const PACKAGE_ID = "LifeApp";
@@ -113,7 +114,7 @@ export const velopackRoot = (exe = process.execPath) => {
 
 /**
  * `Update.exe` applies `file` once this process is gone: detached, waiting on this pid, and it starts the new `life.exe`
- * itself. The supervisor stops its children and exits right after (`supervise.ts`).
+ * itself. The supervisor calls it with every child already stopped and exits right after (`supervise.ts`'s `quitOf`).
  */
 export function applyUpdate(packageFile: string, root: string) {
   Bun.spawn(
@@ -135,13 +136,23 @@ export function applyUpdate(packageFile: string, root: string) {
   ).unref();
 }
 
+/**
+ * How long the supervisor outlives the hand-off: `Update.exe` opens this pid within its first second (its log), and a pid
+ * already gone, or reused by another process, is a wait it cannot make ("Access is denied" in M6's update job), so it
+ * would go on at once. Past this, a late `Update.exe` still stops whatever runs from its folder before it replaces it.
+ */
+export const HANDOFF_GRACE_MS = 3 * SECOND;
+
 /** The version Life reports when the build names none (`LIFE_VERSION`): one place, for the update's look and the build. */
 export const DEFAULT_VERSION = "0.1.0";
 
 /** What the update loop does to this PC: a test gives its own, so a tick installs nothing and reaches no feed. */
 export interface UpdateMachine {
-  /** Applies the package once the supervisor quits; false where Velopack did not install Life, so it is kept. */
-  apply: (file: string) => boolean;
+  /**
+   * The hand-off of `file` to `Update.exe`, run by Quit once every child has stopped; none where Velopack did not install
+   * Life, so the package is kept.
+   */
+  handoffOf: (file: string) => (() => Promise<void>) | undefined;
   /** The newest package downloaded, or none: no feed, no network, `updateChecks` off, or Velopack did not install Life. */
   look: () => Promise<string | undefined>;
 }
@@ -168,14 +179,15 @@ const lookForUpdate = async (): Promise<string | undefined> => {
   return file;
 };
 
-/** `lookForUpdate`'s package handed to `Update.exe`, where Velopack installed Life. */
-const applyToVelopack = (file: string) => {
+/** `lookForUpdate`'s package handed to `Update.exe`, where Velopack installed Life, the supervisor still there for it to wait on. */
+const handoffToVelopack = (file: string) => {
   const root = velopackRoot();
-  if (!root) {
-    return false;
-  }
-  applyUpdate(file, root);
-  return true;
+  return root
+    ? async () => {
+        applyUpdate(file, root);
+        await Bun.sleep(HANDOFF_GRACE_MS);
+      }
+    : undefined;
 };
 
 /** How often the supervisor looks for a Velopack update: six hours. */
@@ -183,12 +195,15 @@ const UPDATE_MINUTES = (6 * HOUR) / MIN;
 
 /**
  * The update loop: at start and every six hours the newest release's Full package, downloaded and checked, then applied
- * at the first minute an update may land (`isIdle`: setup done, no nightly running), the supervisor stopping (`quit`) for
- * `Update.exe` to start the new exe.
+ * at the first minute an update may land (`isIdle`: setup done, no nightly running): Quit stops every child, then runs
+ * the hand-off, so `Update.exe` never replaces the files of a Life still running.
  */
 export function updateLoopOf(
-  { isIdle, quit }: { isIdle: () => boolean; quit: () => void },
-  machine: UpdateMachine = { apply: applyToVelopack, look: lookForUpdate }
+  {
+    isIdle,
+    quit,
+  }: { isIdle: () => boolean; quit: (handoff: () => Promise<void>) => void },
+  machine: UpdateMachine = { handoffOf: handoffToVelopack, look: lookForUpdate }
 ) {
   let pending: string | undefined;
   let minutes = 0;
@@ -202,11 +217,13 @@ export function updateLoopOf(
     if (minutes % UPDATE_MINUTES === 0) {
       look();
     }
-    if (!(pending && isIdle() && machine.apply(pending))) {
+    const handoff =
+      pending && isIdle() ? machine.handoffOf(pending) : undefined;
+    if (!handoff) {
       return;
     }
     pending = undefined;
-    quit();
+    quit(handoff);
   };
   return { look, tick };
 }

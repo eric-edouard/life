@@ -112,37 +112,57 @@ test("Velopack installed Life only where its Update.exe sits two folders above t
   }
 });
 
-test("an update lands only at an idle minute, then the supervisor quits", async () => {
+test("an update lands only at an idle minute, handed to Quit to run once the children stop", async () => {
   let isIdle = false;
-  let quits = 0;
+  const handoffs: (() => Promise<void>)[] = [];
   const applied: string[] = [];
   const packageFile = "C:\\packages\\LifeApp-0.2.0-full.nupkg";
   const loop = updateLoopOf(
     {
       isIdle: () => isIdle,
-      quit: () => {
-        quits += 1;
+      quit: (handoff) => {
+        handoffs.push(handoff);
       },
     },
     {
-      apply: (file) => {
+      handoffOf: (file) => async () => {
         applied.push(file);
-        return true;
       },
       look: () => Promise.resolve(packageFile),
     }
   );
   // The start's own look: a package waits.
   await loop.look();
-  // Setup not done or a nightly running: a tick neither applies nor quits.
+  // Setup not done or a nightly running: a tick neither hands off nor quits.
   loop.tick();
   loop.tick();
-  expect([applied, quits]).toEqual([[], 0]);
-  // Idle: the package lands, and the supervisor stops for Update.exe.
+  expect(handoffs).toHaveLength(0);
+  // Idle: the supervisor quits, and Update.exe gets the package only when Quit runs the hand-off.
   isIdle = true;
   loop.tick();
-  expect([applied, quits]).toEqual([[packageFile], 1]);
-  // Applied once: nothing left to land.
+  expect([handoffs.length, applied]).toEqual([1, []]);
+  await handoffs[0]?.();
+  expect(applied).toEqual([packageFile]);
+  // Handed off once: nothing left to land.
   loop.tick();
-  expect([applied, quits]).toEqual([[packageFile], 1]);
+  expect(handoffs).toHaveLength(1);
+});
+
+test("where Velopack did not install Life, an idle minute keeps the package and Life running", async () => {
+  let quits = 0;
+  const loop = updateLoopOf(
+    {
+      isIdle: () => true,
+      quit: () => {
+        quits += 1;
+      },
+    },
+    {
+      handoffOf: () => undefined,
+      look: () => Promise.resolve("C:\\packages\\LifeApp-0.2.0-full.nupkg"),
+    }
+  );
+  await loop.look();
+  loop.tick();
+  expect(quits).toBe(0);
 });

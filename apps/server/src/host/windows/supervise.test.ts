@@ -425,6 +425,55 @@ test("Quit keeps the supervisor's page until its nightly ended: a start meanwhil
   }
 });
 
+test("an update's hand-off runs after every child stopped and the page is released, before the exit", async () => {
+  // regression case: velopack-waits-for-supervisor
+  const steps: string[] = [];
+  const exited = Promise.withResolvers<void>();
+  const quit = quitOf({
+    exit: () => {
+      steps.push("exit");
+      exited.resolve();
+    },
+    hideTray: () => steps.push("tray"),
+    release: () => steps.push("release"),
+    stopChildren: async () => {
+      steps.push("children");
+    },
+  });
+  quit(async () => {
+    steps.push("handoff");
+    await later();
+    steps.push("handoff done");
+  });
+  // A second ask, the tray's Quit during the hand-off: nothing runs twice.
+  quit();
+  await exited.promise;
+  expect(steps).toEqual([
+    "tray",
+    "children",
+    "release",
+    "handoff",
+    "handoff done",
+    "exit",
+  ]);
+});
+
+test("a hand-off that failed still lets the supervisor exit", async () => {
+  const steps: string[] = [];
+  const exited = Promise.withResolvers<void>();
+  quitOf({
+    exit: () => {
+      steps.push("exit");
+      exited.resolve();
+    },
+    hideTray: () => steps.push("tray"),
+    release: () => steps.push("release"),
+    stopChildren: () => Promise.resolve(),
+  })(() => Promise.reject(new Error("Update.exe missing")));
+  await exited.promise;
+  expect(steps).toEqual(["tray", "release", "exit"]);
+});
+
 test("Quit releases the page and exits even when stopping the children failed", async () => {
   // regression case: supervisor-failure-visible
   const steps: string[] = [];
