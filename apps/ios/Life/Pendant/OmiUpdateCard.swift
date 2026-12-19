@@ -1,3 +1,4 @@
+import Capture
 import CaptureTypes
 import LifeUI
 import PendantProtocol
@@ -29,10 +30,10 @@ struct OmiUpdateSection: View {
                 OmiUpdateRow(from: shown.from, to: shown.to) { Motion.animate(Motion.standard) { isUnfolded = true } }
             } else {
                 OmiUpdateCard(
-                    shown: shown, start: { update.start(capture.status) },
+                    shown: shown, start: { update.start(capture.status, peripheral: capture.knownPeripheral) },
                     tryAgain: {
                         update.reset()
-                        update.start(capture.status)
+                        update.start(capture.status, peripheral: capture.knownPeripheral)
                     },
                     checkAgain: { update.checkAgain() },
                     notNow: update.isSetupStep ? { update.skipAtSetup() } : nil)
@@ -118,6 +119,16 @@ struct OmiUpdateCard: View {
         }
 
         var hasPower: Bool { OmiFirmwareUpdate.hasPowerToStart(battery: battery, isCharging: isCharging) }
+        /// No battery read and not on its charger: Check again reads it; nothing starts without it.
+        var isBatteryUnread: Bool { battery == nil && !isCharging }
+        /// Update now or Try again is its action.
+        var mayStart: Bool {
+            switch state {
+            case .idle: true
+            case .uploadFailed, .notInstalled: canTryAgain
+            case .uploading, .restarting, .installed, .unreachable: false
+            }
+        }
     }
 
     let shown: Shown
@@ -194,6 +205,7 @@ struct OmiUpdateCard: View {
         guard shown.offer == .update, !shown.hasPower else { return nil }
         switch shown.state {
         case .idle, .uploadFailed, .notInstalled:
+            if shown.isBatteryUnread { return "Couldn’t read its battery. Keep it close, then check again." }
             let level = shown.battery.map { "Its battery is at \($0)%. " } ?? ""
             return level + "Charge it to \(OmiFirmwareUpdate.minimumBattery)% or put it on its charger first."
         default: return nil
@@ -224,7 +236,16 @@ struct OmiUpdateCard: View {
     }
 
     @ViewBuilder private var actions: some View {
-        if shown.offer == .update {
+        if shown.offer == .update, shown.isBatteryUnread, shown.mayStart {
+            VStack(spacing: Metrics.Spacing.s) {
+                Button("Check again", action: checkAgain).buttonStyle(.pill(.filled))
+                    .accessibilityIdentifier("pendant.omiUpdate.checkAgain")
+                if let notNow, shown.state == .idle {
+                    Button("Not now", action: notNow).buttonStyle(.pill(.quiet))
+                        .accessibilityIdentifier("pendant.omiUpdate.notNow")
+                }
+            }
+        } else if shown.offer == .update {
             switch shown.state {
             case .idle:
                 VStack(spacing: Metrics.Spacing.s) {
@@ -259,6 +280,7 @@ struct OmiUpdateCard: View {
                 VStack(spacing: Metrics.Spacing.l) {
                     OmiUpdateCard(shown: .init(state: .idle, from: "3.0.19"), notNow: {})
                     OmiUpdateCard(shown: .init(state: .idle, from: "3.0.19", battery: 12), notNow: {})
+                    OmiUpdateCard(shown: .init(state: .idle, from: "3.0.19", battery: nil), notNow: {})
                     OmiUpdateCard(shown: .init(state: .uploading(sent: 113_000, total: 269_100), from: "3.0.19"))
                     OmiUpdateCard(shown: .init(state: .restarting, from: "3.0.19"))
                     OmiUpdateCard(shown: .init(state: .installed, from: "3.0.19"))

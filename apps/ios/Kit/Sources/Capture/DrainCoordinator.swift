@@ -15,7 +15,7 @@ import Timeline
 /// by themselves, each notification waking the app (UNVERIFIED on hardware that the firmware keeps pushing them).
 /// Every Pendant event (a status push, a recording change, a live storage-session marker, a reconnect) also checks
 /// for pages the stream did not bring (`catchUp`). No timer drives background work.
-public actor DrainCoordinator {
+public actor DrainCoordinator: OmiUpdateDrain {
     /// Pendant `soc` from status when 0x2A19 did not answer: treated as percent; outside this range is ignored (UNVERIFIED).
     private static let batteryStateOfChargeRange: ClosedRange<Int64> = 0...100
 
@@ -67,6 +67,8 @@ public actor DrainCoordinator {
         var acksInFlight: [Int64: UInt64] = [:]
         /// A let-go waiting for `acksInFlight` to empty.
         var isLetGoWaiting = false
+        /// The firmware gate's let-go waits for the battery read (`letGoTooOld`).
+        var isLetGoAwaitingBattery = false
     }
 
     let transport: any PendantTransport
@@ -116,6 +118,11 @@ public actor DrainCoordinator {
     /// An Omi firmware update holds the pendant (`OmiFirmwareUpdate`): nothing is written to it (no clock, read, drain
     /// or ack) and a silent link isn't taken for one held elsewhere. Its link may come and go meanwhile.
     public private(set) var isHeldForFirmwareUpdate = false
+    /// During the upload itself Life stays off the link (`releaseLinkForFirmwareUpdate`): it neither connects nor
+    /// keeps a link that comes up, so the uploader's is the only one and the next link Life opens follows the restart.
+    public private(set) var isOffLinkForFirmwareUpdate = false
+    /// How long the firmware gate waits for a battery read before it lets go of an Omi: the update's card needs it.
+    static let batteryWaitBeforeLetGo: Duration = .seconds(3)
 
     /// Latest snapshot first, then every change. Single consumer.
     nonisolated public let statusUpdates: AsyncStream<CaptureStatus>
@@ -178,6 +185,7 @@ public actor DrainCoordinator {
 
     /// Starts a drain cycle now if connected, or once the drain under way is done.
     public func syncNow() async {
+        guard !isOffLinkForFirmwareUpdate else { return }
         guard let generation = session?.generation else {
             // An Omi rests between drains: a sync connects to it again.
             if case .resting = connection.state { await apply(connection.handle(.start(knownDevice: nil))) }
@@ -230,6 +238,7 @@ public actor DrainCoordinator {
 
     /// Owner retry or a connect to a newly paired Pendant (`device`); `kind` narrows the scan to the model he picked.
     public func reconnect(to device: UUID? = nil, scanning kind: DeviceKind? = nil) async {
+        guard !isOffLinkForFirmwareUpdate else { return }
         scanKind = kind
         await apply(connection.handle(device.map { .start(knownDevice: $0) } ?? .discover))
     }
@@ -243,31 +252,43 @@ public actor DrainCoordinator {
     /// it is connected: from now on nothing is written to it until `releaseFirmwareUpdateHold`.
     public func holdForFirmwareUpdate() { isHeldForFirmwareUpdate = true }
 
-    /// While held: lets go of its link (resting, as after a drain), so the uploader's own link is the only one, as Omi's
-    /// app does before an update. The release reconnects it.
-    public func releaseLinkForFirmwareUpdate() async {
-        guard isHeldForFirmwareUpdate, let peripheral = session?.peripheral else { return }
-        await apply(connection.handle(.release(peripheral)))
+    /// While held: lets go of its link or pending connect (resting, as after a drain) and stays off it until the
+    /// release, so the uploader's own link is the only one, as Omi's app does before an update. Returns `linksUp` now:
+    /// every link after it follows the release. The release connects again.
+    @discardableResult
+    public func releaseLinkForFirmwareUpdate() async -> Int {
+        guard isHeldForFirmwareUpdate else { return status.linksUp }
+        isOffLinkForFirmwareUpdate = true
+        if let peripheral = connection.state.peripheral { await apply(connection.handle(.release(peripheral))) }
+        return status.linksUp
     }
 
     /// Ends the hold and syncs as usual. `afterUpdate`: the Omi may run other firmware now, so Device Information is
-    /// read again on its next link (an update restarts it, which drops the link), and that link is started.
+    /// read again on its next link. Off the link, the release opens a fresh one to the known Omi; else a link the
+    /// firmware gate hasn't admitted is checked first, and with no link nothing is started.
     public func releaseFirmwareUpdateHold(afterUpdate: Bool) async {
         guard isHeldForFirmwareUpdate else { return }
         isHeldForFirmwareUpdate = false
+        let wasOffLink = isOffLinkForFirmwareUpdate
+        isOffLinkForFirmwareUpdate = false
         if afterUpdate {
             status.firmwareRevision = nil
+            status.firmwareReadOnLink = nil
             status.modelNumber = nil
         }
-        if let current = session {
-            // The firmware gate stays the one way in: a link it hasn't admitted yet is checked first.
-            guard current.isFirmwareChecked else { return await checkFirmware(current.generation) }
-            watchHandshake(current.generation)
-            await startCycle(current.generation)
-        } else {
-            await apply(connection.handle(.start(knownDevice: nil)))
+        if wasOffLink {
+            if connection.device != nil { await apply(connection.handle(.start(knownDevice: nil))) }
+            return
         }
+        guard let current = session else { return }
+        // The firmware gate stays the one way in: a link it hasn't admitted yet is checked first.
+        guard current.isFirmwareChecked else { return await checkFirmware(current.generation) }
+        watchHandshake(current.generation)
+        await startCycle(current.generation)
     }
+
+    /// The owner's Check again after an update: connects to the known pendant.
+    public func reconnectAfterFirmwareUpdate() async { await reconnect() }
 
     /// Replaces the Pendant: drops saved state and scans for any model again.
     public func forget() async {
@@ -275,6 +296,7 @@ public actor DrainCoordinator {
         await apply(connection.handle(.forget))
         var fresh = CaptureStatus()
         fresh.connection = connection.state
+        fresh.linksUp = status.linksUp
         fresh.saved = status.saved
         status = fresh
     }
@@ -292,25 +314,32 @@ public actor DrainCoordinator {
         case .discovered(let heard): await apply(connection.handle(.discovered(heard)))
         case .restored(let id): await apply(connection.handle(.restored(id)))
         case .linkUp(let id):
+            // A link that came up anyway (a connect already under way) is let go of at once.
+            guard !isOffLinkForFirmwareUpdate else { return await transport.disconnect() }
             status.lastContact = now()
+            status.linksUp += 1
             linkRevision = nil
             // A model from an earlier link never counts, like its revision.
             status.modelNumber = nil
             await apply(connection.handle(.linkUp(id)))
         case .ready(let id, let kind):
+            guard !isOffLinkForFirmwareUpdate else { return }
             status.deviceKind = kind
             await apply(connection.handle(.ready(id)))
         case .firmwareRevision(let revision):
+            guard !isOffLinkForFirmwareUpdate else { return }
             linkRevision = revision
             status.firmwareRevision = revision
+            status.firmwareReadOnLink = status.linksUp
             if let current = session, !current.isFirmwareChecked { await admit(revision, current.generation) }
-        case .modelNumber(let model): status.modelNumber = model
+        case .modelNumber(let model): if !isOffLinkForFirmwareUpdate { status.modelNumber = model }
         case .pairingRequired(let id): await apply(connection.handle(.pairingRequired(id)))
         case .disconnected(let id, let reason): await apply(connection.handle(.disconnected(id, reason)))
         case .batteryLevel(let level):
             status.lastContact = now()
             session?.hasBatteryLevel = true
             status.batteryPercent = Observed(level, at: now())
+            if let current = session, current.isLetGoAwaitingBattery { await letGoTooOld(current.generation) }
         case .notification(let data): await receive(data)
         }
     }
@@ -320,6 +349,7 @@ public actor DrainCoordinator {
         for effect in effects {
             switch effect {
             case .scan:
+                guard !isOffLinkForFirmwareUpdate else { continue }
                 scanTask?.cancel()
                 scanMeter = BackgroundBudgetMeter(.discovery)
                 _ = scanMeter?.admit()
@@ -339,7 +369,7 @@ public actor DrainCoordinator {
                 scanTask?.cancel()
                 scanTask = nil
                 await transport.stopScan()
-            case .connect(let id): await transport.connect(id)
+            case .connect(let id): if !isOffLinkForFirmwareUpdate { await transport.connect(id) }
             case .disconnect: await transport.disconnect()
             case .sessionStarted(let id, let generation):
                 let kind = status.deviceKind ?? .limitless
@@ -497,12 +527,27 @@ public actor DrainCoordinator {
         guard !OmiFirmware.isTooOld(revision) else {
             // What the screen names: this link's revision, or none read.
             status.firmwareRevision = revision
-            await apply(connection.handle(.firmwareTooOld(current.peripheral)))
+            // Its battery first, when it has a revision an update may take: the update's card needs it, and nothing
+            // else reads it on a link the gate lets go of. Bounded: no read lets go all the same.
+            guard revision != nil, !current.hasBatteryLevel else { return await letGoTooOld(generation) }
+            session?.isLetGoAwaitingBattery = true
+            await transport.readBattery()
+            let wait = Self.batteryWaitBeforeLetGo
+            Task {
+                do { try await clock.sleep(for: wait) } catch { return }
+                await self.letGoTooOld(generation)
+            }
             return
         }
         session?.isFirmwareChecked = true
         watchHandshake(generation)
         await startCycle(generation)
+    }
+
+    /// The firmware gate lets go of this link until the owner's Try again (`.busyElsewhere`).
+    private func letGoTooOld(_ generation: UInt64) async {
+        guard let current = session, current.generation == generation, !current.isFirmwareChecked else { return }
+        await apply(connection.handle(.firmwareTooOld(current.peripheral)))
     }
 
     /// Silence is the only sign of another host's bond, so a connection must answer within the handshake timeout.

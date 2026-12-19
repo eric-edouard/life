@@ -538,6 +538,8 @@ extension OmiHarness {
 }
 
 extension OmiHarness {
+    func status() async -> CaptureStatus { await coordinator.status }
+
     /// The gate let go of the Omi and waits for the owner's Try again.
     fileprivate func isLetGo() async -> Bool {
         await eventually {
@@ -609,5 +611,267 @@ extension OmiDrain {
             #expect(await eventually { await harness.coordinator.status.firmwareRevision == "3.0.26" })
             #expect(await harness.fake.connectionCount == 2, "the release connects again")
         }
+    }
+}
+
+/// The updater on a real coordinator and a simulated Omi and upload: Life stays off the link while it runs, every end
+/// lets go of the drain, and only a revision read on a link after the restart says how it ended.
+@MainActor @Suite(.timeLimit(.minutes(1))) struct OmiUpdateGlue {
+    /// An MCUboot header for 3.0.26 with an empty body.
+    static let image: (url: URL, header: MCUbootImage) = {
+        var bytes = [UInt8](repeating: 0, count: 32)
+        withUnsafeBytes(of: MCUbootImage.magic.littleEndian) { bytes.replaceSubrange(0..<4, with: $0) }
+        bytes[8] = 32
+        (bytes[20], bytes[21], bytes[22]) = (3, 0, 26)
+        return (URL(filePath: "/dev/null"), MCUbootImage(Data(bytes))!)
+    }()
+
+    /// An updater on `harness`'s coordinator, fed its statuses, with `upload` as its uploader.
+    private func updater(
+        _ harness: OmiHarness, upload: @escaping @MainActor () -> any OmiImageUpload
+    ) -> (OmiFirmwareUpdater, Reports) {
+        let updater = OmiFirmwareUpdater(image: Self.image, clock: harness.clock) { _, _ in upload() }
+        updater.drain = harness.coordinator
+        let reports = Reports()
+        updater.report = { reports.all.append($0.reason.map { "failed:\($0)" } ?? $0.outcome) }
+        let statuses = harness.coordinator.statusUpdates
+        Task { for await status in statuses { updater.observe(status) } }
+        return (updater, reports)
+    }
+
+    private func fakeUpload(_ harness: OmiHarness, _ outcome: FakeOmiUpload.Outcome)
+        -> @MainActor () -> any OmiImageUpload
+    {
+        let (omi, clock) = (harness.fake, harness.clock)
+        return { FakeOmiUpload(omi: omi, version: "3.0.26", outcome: outcome, clock: clock) }
+    }
+
+    /// Passes time, half a second a look, until `condition` holds.
+    private func until(_ harness: OmiHarness, _ condition: () async -> Bool) async -> Bool {
+        await soon {
+            await harness.clock.advance(by: .milliseconds(500))
+            return await condition()
+        }
+    }
+
+    /// `eventually` on the main actor, where the updater lives.
+    private func soon(_ condition: () async -> Bool) async -> Bool {
+        let deadline = ContinuousClock.now + .seconds(20)
+        while ContinuousClock.now < deadline {
+            if await condition() { return true }
+            do { try await Task.sleep(for: .milliseconds(1)) } catch { return false }
+        }
+        return await condition()
+    }
+
+    /// `OmiHarness.run` on the main actor.
+    private func run(_ harness: OmiHarness, _ body: () async -> Void) async {
+        let coordinator = harness.coordinator
+        let runner = Task { await coordinator.run() }
+        defer { runner.cancel() }
+        await coordinator.reconnect()
+        await body()
+    }
+
+    private func isHeld(_ harness: OmiHarness) async -> Bool { await harness.coordinator.isHeldForFirmwareUpdate }
+
+    /// A 3.0.19 Omi the gate let go of, with its battery read.
+    private func letGoOn3019(_ harness: OmiHarness) async {
+        await harness.fake.reportFirmware("3.0.19")
+        await harness.fake.record(20)
+        await harness.fake.setBattery(80)
+    }
+
+    @Test func installedLetsGoAndDrainsOnTheNewFirmware() async throws {
+        let harness = OmiHarness(freesOnDelivery: false, custody: true)
+        await letGoOn3019(harness)
+        let (updater, reports) = updater(harness, upload: fakeUpload(harness, .installed))
+        await run(harness) {
+            #expect(await harness.isLetGo())
+            updater.start(await harness.status(), peripheral: harness.fake.id)
+            #expect(await until(harness) { updater.state == .installed })
+            #expect(await harness.rested())
+        }
+        #expect(!(await isHeld(harness)))
+        #expect(await harness.stored == Array(0..<20))
+        #expect(reports.all == ["started", "succeeded"])
+    }
+
+    @Test func notInstalledLetsGo() async throws {
+        let harness = OmiHarness(freesOnDelivery: false, custody: true)
+        await letGoOn3019(harness)
+        let (updater, reports) = updater(harness, upload: fakeUpload(harness, .notInstalled))
+        await run(harness) {
+            #expect(await harness.isLetGo())
+            updater.start(await harness.status(), peripheral: harness.fake.id)
+            #expect(await until(harness) { updater.state == .notInstalled(revision: "3.0.19") })
+        }
+        #expect(!(await isHeld(harness)))
+        #expect(updater.failedInstalls == 1 && updater.canTryAgain)
+        #expect(reports.all == ["started", "failed:not_installed"])
+    }
+
+    @Test func aFailedUploadLetsGo() async throws {
+        let harness = OmiHarness(freesOnDelivery: false, custody: true)
+        await letGoOn3019(harness)
+        let (updater, reports) = updater(harness, upload: fakeUpload(harness, .uploadFailed))
+        await run(harness) {
+            #expect(await harness.isLetGo())
+            updater.start(await harness.status(), peripheral: harness.fake.id)
+            #expect(await until(harness) { updater.state == .uploadFailed(timedOut: false) })
+            #expect(await soon { !(await isHeld(harness)) })
+        }
+        #expect(reports.all == ["started", "failed:upload_failed"])
+    }
+
+    @Test func aStalledUploadTimesOutCancelsAndLetsGo() async throws {
+        let harness = OmiHarness(freesOnDelivery: false, custody: true)
+        await letGoOn3019(harness)
+        let stalled = StalledUpload()
+        let (updater, reports) = updater(harness) { stalled }
+        await run(harness) {
+            #expect(await harness.isLetGo())
+            updater.start(await harness.status(), peripheral: harness.fake.id)
+            #expect(await until(harness) { updater.state == .uploadFailed(timedOut: true) })
+            #expect(await soon { !(await isHeld(harness)) })
+        }
+        #expect(stalled.isCancelled)
+        #expect(reports.all == ["started", "failed:timed_out"])
+    }
+
+    /// The Omi stays away past the restart limit while the uploader still waits on it: the uploader is stopped and the
+    /// drain let go, and Check again reads the version it came back on.
+    @Test func unreachableBeforeTheUploaderEndsLetsGoAndChecksAgain() async throws {
+        let harness = OmiHarness(freesOnDelivery: false, custody: true)
+        await letGoOn3019(harness)
+        var upload: FakeOmiUpload?
+        let make = fakeUpload(harness, .restartsLate)
+        let (updater, reports) = updater(harness) {
+            let made = make() as! FakeOmiUpload
+            upload = made
+            return made
+        }
+        await run(harness) {
+            #expect(await harness.isLetGo())
+            updater.start(await harness.status(), peripheral: harness.fake.id)
+            #expect(await until(harness) { updater.state == .unreachable })
+            #expect(await soon { !(await isHeld(harness)) })
+            #expect(upload?.isCancelled == true)
+            await harness.fake.setInRange(true)
+            updater.checkAgain()
+            #expect(await until(harness) { updater.state == .installed })
+            #expect(await harness.rested())
+        }
+        #expect(await harness.stored == Array(0..<20))
+        #expect(reports.all == ["started", "failed:no_reconnect", "succeeded"])
+    }
+
+    /// A rested Omi on 3.0.24: a sync as the update begins connects, and that link is dropped; one during it never
+    /// connects Life, so the old revision of a link before the restart can't end it as not installed.
+    @Test func noSyncConnectsDuringTheUpdate() async throws {
+        let harness = OmiHarness(freesOnDelivery: false, custody: true)
+        await harness.fake.record(20)
+        await harness.fake.setBattery(80)
+        let (updater, reports) = updater(harness, upload: fakeUpload(harness, .installed))
+        await run(harness) {
+            #expect(await harness.rested())
+            updater.start(await harness.status(), peripheral: harness.fake.id)
+            await harness.coordinator.syncNow()
+            #expect(
+                await until(harness) { if case .uploading(let sent, _) = updater.state { sent > 0 } else { false } })
+            let links = await harness.fake.connectionCount
+            #expect(await harness.status().connection == .resting(harness.fake.id))
+            #expect(
+                await until(harness) {
+                    await harness.coordinator.syncNow()
+                    return updater.state == .restarting
+                })
+            #expect(await harness.fake.connectionCount == links, "Life stays off the link while it uploads")
+            #expect(await until(harness) { updater.state == .installed })
+            #expect(await harness.fake.connectionCount == links + 1)
+        }
+        #expect(reports.all == ["started", "succeeded"])
+        #expect(!(await isHeld(harness)))
+    }
+
+    /// A pending connect when the update begins is cancelled, and nothing connects until the release.
+    @Test func releasingTheLinkCancelsAPendingConnect() async throws {
+        let harness = OmiHarness(freesOnDelivery: false, custody: true)
+        await harness.fake.record(20)
+        await run(harness) {
+            #expect(await harness.rested())
+            await harness.fake.setInRange(false)
+            await harness.coordinator.syncNow()
+            #expect(await harness.status().connection == .connecting(harness.fake.id))
+            await harness.coordinator.holdForFirmwareUpdate()
+            await harness.coordinator.releaseLinkForFirmwareUpdate()
+            #expect(await harness.status().connection == .resting(harness.fake.id))
+            await harness.fake.setInRange(true)
+            await harness.coordinator.syncNow()
+            await harness.coordinator.reconnect()
+            #expect(await harness.fake.connectionCount == 1)
+            await harness.coordinator.releaseFirmwareUpdateHold(afterUpdate: true)
+            #expect(await soon { await harness.fake.connectionCount == 2 })
+        }
+    }
+
+    @Test func noUpdateStartsWithoutItsBatteryRead() async throws {
+        let harness = OmiHarness(freesOnDelivery: false, custody: true)
+        await harness.fake.reportFirmware("3.0.19")
+        await harness.fake.withholdBattery(true)
+        let (updater, _) = updater(harness, upload: fakeUpload(harness, .installed))
+        await run(harness) {
+            #expect(
+                await until(harness) {
+                    if case .busyElsewhere = await harness.status().connection { true } else { false }
+                })
+            #expect(await harness.status().batteryPercent == nil)
+            updater.start(await harness.status(), peripheral: harness.fake.id)
+            #expect(updater.state == .idle)
+        }
+        #expect(!(await isHeld(harness)))
+    }
+
+    /// First setup: the gate's word on the first link decides, and nothing is written meanwhile.
+    @Test(arguments: [("3.0.24", true), ("3.0.26", false)])
+    func setupAsksOnlyAnOmiItWouldUpdate(revision: String, asks: Bool) async throws {
+        let harness = OmiHarness(freesOnDelivery: false, custody: true)
+        await harness.fake.reportFirmware(revision)
+        await harness.fake.record(20)
+        let (updater, _) = updater(harness, upload: fakeUpload(harness, .installed))
+        await updater.checkAtSetup(linksUp: 0)
+        #expect(!updater.holdsPairing, "the silent check holds no pairing face")
+        await run(harness) {
+            if asks {
+                #expect(await soon { updater.isSetupStep })
+                #expect(await harness.fake.commands.isEmpty)
+                updater.skipAtSetup()
+            }
+            #expect(await harness.rested())
+        }
+        #expect(await harness.stored == Array(0..<20))
+        #expect(!updater.isSetupStep)
+    }
+}
+
+@MainActor private final class Reports { var all: [String] = [] }
+
+/// An upload that never sends a byte.
+@MainActor private final class StalledUpload: OmiImageUpload {
+    private(set) var isCancelled = false
+    func start() -> AsyncStream<OmiUpdateEvent> { AsyncStream { _ in } }
+    func cancel() { isCancelled = true }
+}
+
+extension OmiFirmwareGate {
+    /// With no battery read on its link, the gate reads it before it lets go of an Omi an update may take.
+    @Test func readsTheBatteryBeforeItLetsGo() async throws {
+        let harness = OmiHarness()
+        await harness.fake.reportFirmware("3.0.19")
+        await harness.fake.setBattery(nil)
+        await harness.run {
+            #expect(await harness.isLetGo())
+        }
+        #expect(await harness.coordinator.status.batteryPercent?.value == 64)
     }
 }

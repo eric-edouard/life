@@ -54,6 +54,12 @@ private let pendant = UUID()
     #expect(phase(.omi, nil) == .failed(PendantPairing.firmwareTooOld(nil)))
     #expect(PendantPairing.firmwareTooOld(nil).contains("couldn’t read this Omi’s firmware version"))
     #expect(!PendantPairing.firmwareTooOld("3.0.19").contains("Omi app"), "the Omi app can't always update it")
+    // Only an Omi Life's update takes is told to update; below 3.0.6, or no CV1, it can't be used.
+    #expect(PendantPairing.firmwareTooOld("3.0.19").hasSuffix(PendantPairing.updateFirmware))
+    for (revision, model) in [("3.0.5", nil), ("3.0.19", "Omi Glass"), ("2.0.10", nil)] as [(String, String?)] {
+        let words = PendantPairing.firmwareTooOld(revision, model: model)
+        #expect(words.hasSuffix(PendantPairing.cantUpdate) && !words.contains("Update it"))
+    }
     // Past the gate, a silent Omi or a Limitless Pendant is held by another app.
     let elsewhere = PendantPairing.failed(PendantPairing.Failure.busyElsewhere.words)
     #expect(phase(.omi, "3.0.21") == elsewhere)

@@ -146,7 +146,11 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
         // Shortcuts and the Recording control may launch the app just to run an intent; it reaches capture here.
         let capture = capture
         AppDependencyManager.shared.add(dependency: capture)
-        capture.omiUpdate.report = { [weak self] report in self?.onboarding.reporter.send(report) }
+        capture.omiUpdate.report = { [weak self] report in
+            self?.onboarding.reporter.send(
+                .firmwareUpdate(
+                    report.outcome, from: report.from, to: report.to, seconds: report.seconds, reason: report.reason))
+        }
         capture.notifier.card = { [weak self] pushId, kept, life, client in
             await self?.life.notifiedCard(pushId: pushId, kept: kept, life: life, client: client)
         }

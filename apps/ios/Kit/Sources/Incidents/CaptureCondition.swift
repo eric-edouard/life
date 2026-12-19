@@ -55,8 +55,9 @@ public enum CaptureCondition: Sendable, Equatable {
     case pairingPending
     case busyElsewhere
     /// An Omi whose firmware Life must not drain (`OmiFirmware.isTooOld`): older than Life speaks, or its version
-    /// unreadable (`nil`). Life let go of it until the owner updates it and tries again.
-    case omiFirmwareTooOld(revision: String?)
+    /// unreadable (`nil`). Life let go of it until the owner updates it and tries again; `isUpdatable`: Life's update
+    /// takes it (`OmiFirmwareUpdate.isUpdatable`), else it can't be used.
+    case omiFirmwareTooOld(revision: String?, isUpdatable: Bool)
     /// The Pendant hasn't answered since launch: nothing about it is confirmed yet, so nothing is reported as fine.
     case checking(since: Date)
     case notReady(since: Date)
@@ -183,7 +184,10 @@ public enum CaptureCondition: Sendable, Equatable {
             return .pairingPending
         case .busyElsewhere:
             if PendantPairing.isFirmwareTooOld(kind: status.deviceKind, firmwareRevision: status.firmwareRevision) {
-                return .omiFirmwareTooOld(revision: status.firmwareRevision)
+                return .omiFirmwareTooOld(
+                    revision: status.firmwareRevision,
+                    isUpdatable: OmiFirmwareUpdate.isUpdatable(
+                        model: status.modelNumber, revision: status.firmwareRevision))
             }
             return .busyElsewhere
         case .resting:

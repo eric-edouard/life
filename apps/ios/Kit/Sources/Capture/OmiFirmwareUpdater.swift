@@ -1,0 +1,272 @@
+import CaptureTypes
+import Foundation
+import Observation
+import PendantProtocol
+
+/// What the updater asks of the drain (`DrainCoordinator`).
+public protocol OmiUpdateDrain: AnyObject, Sendable {
+    func holdForFirmwareUpdate() async
+    /// Returns the drain's `linksUp` once Life is off the link: any later link follows the update.
+    func releaseLinkForFirmwareUpdate() async -> Int
+    func releaseFirmwareUpdateHold(afterUpdate: Bool) async
+    /// The owner's Check again: connects to the known pendant.
+    func reconnectAfterFirmwareUpdate() async
+}
+
+/// One upload of an image to one Omi.
+@MainActor
+public protocol OmiImageUpload: AnyObject {
+    /// Progress, `.uploaded` once the image is on it, and `.uploaderEnded` last.
+    func start() -> AsyncStream<OmiUpdateEvent>
+    func cancel()
+}
+
+/// What an update reports to developer reporting (`pendant_firmware_update`).
+public struct OmiUpdateReport: Sendable, Equatable {
+    public let outcome: String
+    public let from: String
+    public let to: String
+    public let seconds: Double
+    public let reason: String?
+}
+
+/// Updates an Omi to the firmware the app carries, over its own Bluetooth link (MCUmgr), as Omi's app does: no
+/// download, nothing leaves the phone. The drain is held from the start until the uploader ends, and Life stays off
+/// the link meanwhile (`DrainCoordinator.releaseLinkForFirmwareUpdate`); the update counts only when the Omi's version
+/// reads as the image's on a link Life opened after that (`OmiUpdateRun`). First setup asks before the first sync
+/// (`checkAtSetup`).
+@MainActor
+@Observable
+public final class OmiFirmwareUpdater {
+    /// What the setup step or the Pendant screen offers now.
+    public enum Offer: Equatable, Sendable {
+        /// This Omi may take the image.
+        case update
+        /// A CV1 below 3.0.6, or one that kept LittleFS firmware through two tries: Life can't use it
+        /// (`OmiFirmwareUpdate.oldestUpdatable`).
+        case unsupported
+    }
+
+    public private(set) var state = OmiUpdateState.idle
+    /// The version it ran when this update started, as numbers ("3.0.19").
+    public private(set) var from: String?
+    /// He is asked at first setup, or it runs: pairing waits for it (`holdsPairing`).
+    public private(set) var isSetupStep = false
+    /// Restarts on the old firmware since launch: Try again is his after the first; after the second, an Omi that
+    /// can't sync on its old firmware can't be used, and one that can stops being offered.
+    public private(set) var failedInstalls = 0
+
+    /// The image the app carries: its file and header. `nil`: nothing is ever offered.
+    @ObservationIgnored public let image: (url: URL, header: MCUbootImage)?
+    @ObservationIgnored public var report: ((OmiUpdateReport) -> Void)?
+    /// The drain it holds and lets go of.
+    @ObservationIgnored public weak var drain: (any OmiUpdateDrain)?
+    /// MCUmgr's uploader in the app; a simulated one in Debug's fake scenarios and the tests.
+    @ObservationIgnored public var makeUpload: (UUID, URL) throws -> any OmiImageUpload
+    @ObservationIgnored private let clock: any Clock<Duration>
+    @ObservationIgnored private var run = OmiUpdateRun(imageVersion: [], total: 0)
+    /// Time since the update started, counted in its ticks.
+    @ObservationIgnored private var elapsed: Duration = .zero
+    @ObservationIgnored private var upload: (any OmiImageUpload)?
+    /// The drain is held for this update or setup's question, until `endHold`.
+    @ObservationIgnored private var isHolding = false
+    /// First setup waits for the firmware gate's word on the first link after this (`DrainCoordinator.linksUp`).
+    @ObservationIgnored private var setupLinksBefore: Int?
+    /// `linksUp` when Life went off the link: only a revision read on a later link says how it ended.
+    @ObservationIgnored private var linksBeforeUpdate = Int.max
+
+    public init(
+        image: (url: URL, header: MCUbootImage)?, clock: any Clock<Duration> = ContinuousClock(),
+        makeUpload: @escaping (UUID, URL) throws -> any OmiImageUpload
+    ) {
+        self.image = image
+        self.clock = clock
+        self.makeUpload = makeUpload
+    }
+
+    public var imageVersion: String? { image?.header.versionWords }
+
+    /// Whether this Omi, as the drain last saw it, may take the bundled image, or can't be used at all.
+    public func offer(for status: CaptureStatus) -> Offer? {
+        guard let image else { return nil }
+        let (kind, model, revision) = (status.deviceKind, status.modelNumber, status.firmwareRevision)
+        if OmiFirmwareUpdate.isTooOldToUpdate(kind: kind, model: model, revision: revision) { return .unsupported }
+        guard
+            OmiFirmwareUpdate.isOffered(
+                kind: kind, model: model, revision: revision, imageVersion: image.header.version)
+        else { return nil }
+        guard failedInstalls >= 2 else { return .update }
+        return OmiFirmwareUpdate.losesEarlierRecordings(revision) ? .unsupported : nil
+    }
+
+    /// Pairing shows the update step instead of moving on. The silent check before it never does.
+    public var holdsPairing: Bool { isSetupStep || state.isRunning }
+
+    /// First setup, before the scan: hold the drain so an Omi below the image updates before anything is read from it.
+    /// The firmware gate's admit or let-go on the first link decides (`observe`), and its own wait bounds it.
+    public func checkAtSetup(linksUp: Int) async {
+        guard image != nil, !state.isRunning else { return }
+        isSetupStep = false
+        setupLinksBefore = linksUp
+        isHolding = true
+        await drain?.holdForFirmwareUpdate()
+    }
+
+    /// He left first setup's pendant step without it ("Continue without pendant"): the hold ends unless it runs.
+    public func leaveSetup() {
+        isSetupStep = false
+        setupLinksBefore = nil
+        guard !state.isRunning else { return }
+        endHold(afterUpdate: false)
+    }
+
+    /// Every status from the drain: decides first setup's question and reads the version after the update.
+    public func observe(_ status: CaptureStatus) {
+        if let before = setupLinksBefore, status.linksUp > before, Self.isDecidedByGate(status) {
+            setupLinksBefore = nil
+            if offer(for: status) == .update { isSetupStep = true } else { endHold(afterUpdate: false) }
+        }
+        // A model read later can still say it is no CV1: the step goes, and so does the hold.
+        if isSetupStep, state == .idle, offer(for: status) != .update { skipAtSetup() }
+        if run.hasUploaderEnded || state == .unreachable, status.linksUp > linksBeforeUpdate,
+            let revision = status.currentLinkRevision
+        {
+            apply(.revisionRead(revision))
+        }
+    }
+
+    /// He went on without updating at first setup: pairing carries on as usual.
+    public func skipAtSetup() {
+        isSetupStep = false
+        setupLinksBefore = nil
+        endHold(afterUpdate: false)
+    }
+
+    /// Starts the update on the Omi `status` describes, with enough battery or on its charger.
+    public func start(_ status: CaptureStatus, peripheral known: UUID?) {
+        guard !state.isRunning, let image, offer(for: status) == .update,
+            OmiFirmwareUpdate.hasPowerToStart(
+                battery: status.batteryPercent?.value, isCharging: status.charging?.value == .charging),
+            let peripheral = status.connection.peripheral ?? known
+        else { return }
+        from = OmiFirmwareUpdate.versionWords(status.firmwareRevision)
+        run = OmiUpdateRun(imageVersion: image.header.version, total: image.header.size)
+        state = run.state
+        elapsed = .zero
+        linksBeforeUpdate = .max
+        isHolding = true
+        send("started")
+        Task {
+            await drain?.holdForFirmwareUpdate()
+            // Life's own link goes first, and the Omi gets a moment before the uploader's (Omi's `prepareDFU`).
+            linksBeforeUpdate = await drain?.releaseLinkForFirmwareUpdate() ?? .max
+            let ticks = Task { while await pause(.seconds(1)) { tick() } }
+            defer { ticks.cancel() }
+            guard await pause(.seconds(2)), state.isRunning else { return }
+            do {
+                upload = try makeUpload(peripheral, image.url)
+            } catch {
+                apply(.uploaderEnded(failed: true))
+                return
+            }
+            guard let upload else { return }
+            for await event in upload.start() {
+                apply(event)
+                if !state.isRunning { break }
+            }
+            // A stream that ended without its last word: the uploader stopped.
+            if !run.hasUploaderEnded, state.isRunning { apply(.uploaderEnded(failed: true)) }
+            // Restarting: the next link reads its version (`observe`); its ticks bound the wait.
+            while state.isRunning, await pause(.seconds(1)) {}
+        }
+    }
+
+    /// Unreachable after its restart: look again. Nothing is sent to it but the usual sync's reads.
+    public func checkAgain() { Task { await drain?.reconnectAfterFirmwareUpdate() } }
+
+    /// Back to the offer on his Try again: after an upload that failed, or a first restart on the old firmware. Both
+    /// leave the old firmware running.
+    public func reset() {
+        guard canTryAgain else { return }
+        state = .idle
+    }
+
+    public var canTryAgain: Bool {
+        switch state {
+        case .uploadFailed: true
+        case .notInstalled: failedInstalls < 2
+        default: false
+        }
+    }
+
+    /// Admitted with this link's revision, or let go of by the firmware gate (its revision or none read).
+    private static func isDecidedByGate(_ status: CaptureStatus) -> Bool {
+        switch status.connection {
+        case .ready: status.currentLinkRevision != nil
+        case .busyElsewhere: true
+        default: false
+        }
+    }
+
+    /// Sleeps `duration`; `false` once cancelled.
+    private func pause(_ duration: Duration) async -> Bool {
+        do {
+            try await clock.sleep(for: duration)
+            return true
+        } catch {
+            return false
+        }
+    }
+
+    /// Ends this updater's hold once, whichever way it ends. `afterUpdate`: the image may be on it.
+    private func endHold(afterUpdate: Bool) {
+        guard isHolding else { return }
+        isHolding = false
+        Task { await drain?.releaseFirmwareUpdateHold(afterUpdate: afterUpdate) }
+    }
+
+    private func tick() {
+        elapsed += .seconds(1)
+        run.tick(at: elapsed)
+        settle()
+    }
+
+    private func apply(_ event: OmiUpdateEvent) {
+        run.apply(event, at: elapsed)
+        settle()
+        // The uploader let go of its link: Life's next one reads the version (`observe`).
+        if run.hasUploaderEnded { endHold(afterUpdate: true) }
+    }
+
+    private func settle() {
+        guard run.state != state else { return }
+        let wasRunning = state.isRunning
+        state = run.state
+        guard !state.isRunning else { return }
+        // Every end lets go: of the uploader still running, and of the drain.
+        upload?.cancel()
+        upload = nil
+        endHold(afterUpdate: state != .uploadFailed(timedOut: false) && state != .uploadFailed(timedOut: true))
+        switch state {
+        case .installed:
+            send("succeeded")
+            isSetupStep = false
+        case .notInstalled, .uploadFailed, .unreachable:
+            if case .notInstalled = state {
+                failedInstalls += 1
+                if !canTryAgain { isSetupStep = false }
+            }
+            if wasRunning { send("failed", reason: state.failureReason) }
+        case .idle, .uploading, .restarting: break
+        }
+    }
+
+    private func send(_ outcome: String, reason: String? = nil) {
+        guard let from, let to = imageVersion else { return }
+        let (seconds, attoseconds) = elapsed.components
+        report?(
+            OmiUpdateReport(
+                outcome: outcome, from: from, to: to, seconds: Double(seconds) + Double(attoseconds) / 1e18,
+                reason: reason))
+    }
+}

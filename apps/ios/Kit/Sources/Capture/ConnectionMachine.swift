@@ -25,7 +25,8 @@ public enum ConnectionEvent: Sendable, Equatable {
     case firmwareTooOld(UUID)
     /// The app stopped handling the Pendant's messages on a live link (`DrainCoordinator.watchStall`).
     case stalled(UUID)
-    /// A drain settled on a pendant that must not stay connected.
+    /// A drain settled on a pendant that must not stay connected, or a firmware update needs its link: let go of it,
+    /// a pending connect included, with none pending after.
     case release(UUID)
     case disconnected(UUID, DisconnectReason)
 }
@@ -139,7 +140,12 @@ public struct ConnectionMachine: Sendable {
             // The disconnect it causes reconnects (`.disconnected`).
             return ended + [.disconnect]
         case .release(let id):
-            guard id == device, case .ready = state else { return [] }
+            // A drain releases a ready link; a firmware update a pending connect or one coming up too.
+            switch state {
+            case .ready(id), .connecting(id), .discovering(id), .disconnected(id, _): break
+            default: return []
+            }
+            guard id == device else { return [] }
             let ended = endSession()
             state = .resting(id)
             return ended + [.disconnect]

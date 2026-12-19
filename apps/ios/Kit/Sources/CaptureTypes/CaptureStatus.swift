@@ -152,6 +152,13 @@ public struct CaptureStatus: Sendable, Equatable {
     /// The Omi's model number (Device Information), which says whether Life's firmware image fits it
     /// (`OmiFirmwareUpdate`).
     public var modelNumber: String?
+    /// Links up since launch, so a reader can tell a link from an earlier one.
+    public var linksUp = 0
+    /// The link (`linksUp`) on which `firmwareRevision` was read: equal to `linksUp` once read on the link now up.
+    public var firmwareReadOnLink: Int?
 
     public init() {}
+
+    /// The revision read on the link now up, `nil` until it is.
+    public var currentLinkRevision: String? { firmwareReadOnLink == linksUp ? firmwareRevision : nil }
 }

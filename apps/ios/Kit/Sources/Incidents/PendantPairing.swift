@@ -12,13 +12,14 @@ public enum PendantPairing: Hashable, Sendable {
     /// Paired but not caught up yet is never given up: a first sync can take long.
     public static func of(
         connection: ConnectionState, hasCaughtUp: Bool, hasGivenUp: Bool, kind: DeviceKind? = nil,
-        firmwareRevision: String? = nil
+        firmwareRevision: String? = nil, modelNumber: String? = nil
     ) -> PendantPairing {
         if let failure = Failure.of(
             connection: connection, hasCaughtUp: hasCaughtUp, hasGivenUp: hasGivenUp, kind: kind,
             firmwareRevision: firmwareRevision)
         {
-            return .failed(failure == .firmwareTooOld ? firmwareTooOld(firmwareRevision) : failure.words)
+            return .failed(
+                failure == .firmwareTooOld ? firmwareTooOld(firmwareRevision, model: modelNumber) : failure.words)
         }
         switch connection {
         case .choosing(let heard):
@@ -77,13 +78,19 @@ public enum PendantPairing: Hashable, Sendable {
     public static let didNotPair =
         "Found one, but it did not pair. Close its own app on every phone and forget it in Settings › Bluetooth if listed. Try again looks for another one nearby."
 
-    /// Why the firmware gate let go: its revision, or that it could not be read. It names no way to update: the Omi
-    /// app's update server offers some of these pendants none.
-    public static func firmwareTooOld(_ revision: String?) -> String {
-        let why =
-            revision.map { "This Omi runs firmware \($0). " } ?? "Life couldn’t read this Omi’s firmware version. "
-        return why + "Its firmware is too old for Life. " + updateFirmware
+    /// Why the firmware gate let go: its revision, or that it could not be read. One Life's update takes
+    /// (`OmiFirmwareUpdate.isUpdatable`) is to be updated, its card beside; any other can't be used.
+    public static func firmwareTooOld(_ revision: String?, model: String? = nil) -> String {
+        guard let revision else {
+            return "Life couldn’t read this Omi’s firmware version. Its firmware is too old for Life. " + updateFirmware
+        }
+        guard OmiFirmwareUpdate.isUpdatable(model: model, revision: revision) else {
+            return "This Omi runs firmware \(revision). " + cantUpdate
+        }
+        return "This Omi runs firmware \(revision). Its firmware is too old for Life. " + updateFirmware
     }
+
+    public static let cantUpdate = "Life can’t use or update this Omi’s firmware."
 
     public static let updateFirmware = "Update it, then try again."
 

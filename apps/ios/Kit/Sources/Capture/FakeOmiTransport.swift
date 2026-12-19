@@ -28,6 +28,8 @@ import CaptureTypes
         private let notificationInterval: Duration
         private var modelNumber: String? = OmiFirmwareUpdate.cv1Model
         private var battery: Int?
+        /// Its battery never answers (`withholdBattery`).
+        private var withholdsBattery = false
         public private(set) var ringID = UInt64.random(in: 1...UInt64.max)
         /// Notification payload size, below a record's: records arrive split across notifications anywhere.
         private let chunk = 180
@@ -103,6 +105,9 @@ import CaptureTypes
         /// Its battery, sent on each link from now on (`nil`: none).
         public func setBattery(_ percent: Int?) { battery = percent }
 
+        /// Its battery level never answers a read, nor comes with a link.
+        public func withholdBattery(_ withholds: Bool) { withholdsBattery = withholds }
+
         /// Out of reach: it is neither found nor connected until back.
         public func setInRange(_ inRange: Bool) { isInRange = inRange }
 
@@ -161,7 +166,7 @@ import CaptureTypes
         }
 
         public func readBattery() {
-            if connected { continuation.yield(.batteryLevel(battery ?? 64)) }
+            if connected, !withholdsBattery { continuation.yield(.batteryLevel(battery ?? 64)) }
         }
 
         public func write(_ bytes: Data, to target: WriteTarget) async throws(TransportError) {
@@ -278,7 +283,7 @@ import CaptureTypes
             continuation.yield(.linkUp(id))
             if let firmwareRevision { continuation.yield(.firmwareRevision(firmwareRevision)) }
             if let modelNumber { continuation.yield(.modelNumber(modelNumber)) }
-            if let battery { continuation.yield(.batteryLevel(battery)) }
+            if let battery, !withholdsBattery { continuation.yield(.batteryLevel(battery)) }
             continuation.yield(.ready(id, .omi))
         }
 

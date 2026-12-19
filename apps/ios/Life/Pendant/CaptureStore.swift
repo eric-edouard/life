@@ -78,7 +78,7 @@ final class CaptureStore {
     @ObservationIgnored private let previousContact = PendantSnapshot.load()?.lastContact
     @ObservationIgnored let notifier = IncidentNotifier()
     /// Updates an Omi to the firmware the app carries; it holds this store's drain while it runs.
-    @ObservationIgnored let omiUpdate = OmiFirmwareUpdater()
+    @ObservationIgnored let omiUpdate = OmiFirmwareUpdater.live()
     @ObservationIgnored private let health = HealthReporter()
     @ObservationIgnored private let snapshots: SnapshotPublisher
     /// Whether this store may use the radio at all: a preview or a test says no.
@@ -116,7 +116,6 @@ final class CaptureStore {
         let support = URL.applicationSupportDirectory.appending(path: "lifelog", directoryHint: .isDirectory)
         root = support
         wakeLogURL = support.appending(path: "background-wakes.json")
-        omiUpdate.capture = self
         guard live else { return }
         if let data = try? Data(contentsOf: wakeLogURL),
             let log = try? JSONDecoder.json().decode(WakeLog.self, from: data)
@@ -256,13 +255,6 @@ final class CaptureStore {
     /// Owner retry after "busy elsewhere" or a pairing problem.
     func reconnect() async { await coordinator?.reconnect() }
 
-    /// A firmware update holds the pendant: nothing is written to it until the hold ends (`DrainCoordinator`).
-    func holdForFirmwareUpdate() async { await coordinator?.holdForFirmwareUpdate() }
-    func releaseLinkForFirmwareUpdate() async { await coordinator?.releaseLinkForFirmwareUpdate() }
-    func releaseFirmwareUpdateHold(afterUpdate: Bool) async {
-        await coordinator?.releaseFirmwareUpdateHold(afterUpdate: afterUpdate)
-    }
-
     /// The paired pendant's Bluetooth identifier, kept from before this launch.
     var knownPeripheral: UUID? { UserDefaults.standard.string(forKey: Self.knownDeviceKey).flatMap(UUID.init) }
 
@@ -275,7 +267,7 @@ final class CaptureStore {
     ) async {
         await askBluetooth()
         if skippingTried { await forgetPendant() }
-        if updatesFirst, kind == .omi { await omiUpdate.checkAtSetup() }
+        if updatesFirst, kind == .omi { await omiUpdate.checkAtSetup(linksUp: status.linksUp) }
         beforeScan()
         await coordinator?.reconnect(scanning: kind)
     }
@@ -397,6 +389,7 @@ final class CaptureStore {
         self.transport = transport
         self.sourceStore = store
         self.coordinator = coordinator
+        omiUpdate.drain = coordinator
         freezeWatch = FreezeWatch.start { coordinator.lastBeat }
         availability = .running
         refreshPhoneFreeSpace()
@@ -599,7 +592,9 @@ final class CaptureStore {
                 let (transport, id) = await scenario.makeTransport()
                 fake = transport as? FakePendantTransport
                 if let omi = transport as? FakeOmiTransport, let version = omiUpdate.imageVersion {
-                    omiUpdate.makeUpload = { _, _ in FakeOmiUpload(omi: omi, version: version) }
+                    omiUpdate.makeUpload = { _, _ in
+                        FakeOmiUpload(omi: omi, version: version, outcome: FakeScenario.uploadOutcome)
+                    }
                 }
                 let directory = URL.temporaryDirectory.appending(path: "fake-\(UUID())", directoryHint: .isDirectory)
                 // Like a relaunch with a paired Pendant: a pending connect to it, not a scan.

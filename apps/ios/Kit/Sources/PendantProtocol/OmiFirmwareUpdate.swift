@@ -39,6 +39,12 @@ public enum OmiFirmwareUpdate {
         cv1Version(kind: kind, model: model, revision: revision).map { precedes($0, oldestUpdatable) } ?? false
     }
 
+    /// A CV1 an update may take, from `oldestUpdatable`: below `OmiFirmware.oldestSpoken`, the Omis the update card
+    /// offers to.
+    public static func isUpdatable(model: String?, revision: String?) -> Bool {
+        cv1Version(kind: .omi, model: model, revision: revision).map { !precedes($0, oldestUpdatable) } ?? false
+    }
+
     /// Its revision as numbers when it is a CV1: model "Omi CV 1", or no model read and a 3.x revision (DevKits report
     /// 1.x and 2.x, Omi Glass another model).
     static func cv1Version(kind: DeviceKind?, model: String?, revision: String?) -> [Int]? {

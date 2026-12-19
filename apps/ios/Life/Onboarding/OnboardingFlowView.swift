@@ -72,7 +72,8 @@ struct OnboardingFlowView: View {
         if capture.omiUpdate.holdsPairing { return .pairing }
         return .of(
             connection: capture.shown.connection, hasCaughtUp: true, hasGivenUp: hasGivenUp,
-            kind: capture.shown.deviceKind, firmwareRevision: capture.shown.firmwareRevision)
+            kind: capture.shown.deviceKind, firmwareRevision: capture.shown.firmwareRevision,
+            modelNumber: capture.shown.modelNumber)
     }
 
     private var totalSteps: Int {
@@ -165,6 +166,7 @@ struct OnboardingFlowView: View {
             onboarding.reporter.shown(new)
         }
         .onDisappear {
+            capture.omiUpdate.leaveSetup()
             flow.cancel()
             flow.cancel(.pairAdvance)
             flow.cancel(.advance)
@@ -519,6 +521,8 @@ struct OnboardingFlowView: View {
     private func skipAccess(_ access: PhoneAccess) {
         if flow.isTransitioning { flow.whenSettled { skipAccess(access) }; return }
         onboarding.skip(access)
+        // Going on without a pendant ends an Omi update's setup step and its hold, unless it runs.
+        if access == .pendant { capture.omiUpdate.leaveSetup() }
         onboarding.reporter.left(.access(access), isSkipped: true)
         advance(after: access)
     }

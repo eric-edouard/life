@@ -101,14 +101,18 @@ private func evaluate(
     }
 
     @Test func anOmiTheFirmwareGateLetGoOfIsTooOldNotBusy() {
-        func busy(_ kind: DeviceKind, _ revision: String?) -> [CaptureCondition] {
+        func busy(_ kind: DeviceKind, _ revision: String?, model: String? = nil) -> [CaptureCondition] {
             evaluate(.busyElsewhere(pendant)) {
                 $0.deviceKind = kind
                 $0.firmwareRevision = revision
+                $0.modelNumber = model
             }
         }
-        #expect(busy(.omi, "3.0.19") == [.omiFirmwareTooOld(revision: "3.0.19")])
-        #expect(busy(.omi, nil) == [.omiFirmwareTooOld(revision: nil)])
+        #expect(busy(.omi, "3.0.19") == [.omiFirmwareTooOld(revision: "3.0.19", isUpdatable: true)])
+        #expect(busy(.omi, "3.0.5") == [.omiFirmwareTooOld(revision: "3.0.5", isUpdatable: false)])
+        #expect(
+            busy(.omi, "3.0.19", model: "Omi Glass") == [.omiFirmwareTooOld(revision: "3.0.19", isUpdatable: false)])
+        #expect(busy(.omi, nil) == [.omiFirmwareTooOld(revision: nil, isUpdatable: false)])
         #expect(busy(.omi, "3.0.21") == [.busyElsewhere])
         #expect(busy(.limitless, nil) == [.busyElsewhere])
     }
