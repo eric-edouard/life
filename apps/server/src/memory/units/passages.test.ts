@@ -772,7 +772,8 @@ test("accumulated deletions past 256 refs still filter in SQL without parsing un
 
 test("passage_search FTS5 trigram index stays consistent across replacements, matches substrings + short terms, and honors deletions", () => {
   const path = pathOf();
-  const day = "2020-06-15";
+  const day1 = "2020-06-14";
+  const day2 = "2020-06-15";
   const ev = (
     chat: string,
     at: string,
@@ -788,12 +789,12 @@ test("passage_search FTS5 trigram index stays consistent across replacements, ma
     text,
   });
   const initial = [
-    ev("chat-fts", `${day}T10:00:00Z`, "dinner at 8pm", "m1"),
-    ev("chat-fts2", `${day}T11:00:00Z`, "lunch meeting", "m2"),
+    ev("chat-fts", `${day1}T10:00:00Z`, "dinner at 8pm", "m1"),
+    ev("chat-fts2", `${day1}T11:00:00Z`, "lunch meeting", "m2"),
   ];
   writePassages(
     initial,
-    { from: day, to: day },
+    { from: day1, to: day1 },
     [],
     { whatsapp: readerOf(initial) },
     path
@@ -802,25 +803,38 @@ test("passage_search FTS5 trigram index stays consistent across replacements, ma
   expect(readPassageCandidates("nner at", {}, false, path, true).held).toEqual([
     "whatsapp|m1",
   ]);
-  // Replace existing passage id (same first event key, changed text) and verify FTS5 integrity-check.
+  // Trigger a real PK conflict without pre-deleting day1's row (write updated m1 on day2 in day2's window)
+  // so ON CONFLICT(id) DO UPDATE + passages_au fires and keeps external-content FTS5 strictly in sync.
   const updated = [
-    ev("chat-fts", `${day}T10:00:00Z`, "breakfast at 9am", "m1"),
-    ev("chat-fts2", `${day}T11:00:00Z`, "lunch meeting", "m2"),
+    ev("chat-fts", `${day2}T10:00:00Z`, "breakfast at 9am", "m1"),
   ];
   writePassages(
     updated,
-    { from: day, to: day },
+    { from: day2, to: day2 },
     [],
     { whatsapp: readerOf(updated) },
     path
   );
   const db = new Database(path);
+  let unitOfM1: string | undefined;
   try {
     expect(() =>
       db.run(
-        "insert into passage_search(passage_search) values('integrity-check')"
+        "insert into passage_search(passage_search, rank) values('integrity-check', 1)"
       )
     ).not.toThrow();
+    expect(
+      db
+        .query<{ rowid: number }, []>(
+          `select rowid from passage_search where passage_search match '"din"'`
+        )
+        .all()
+    ).toEqual([]);
+    unitOfM1 = db
+      .query<{ unit: string }, [string]>(
+        "select unit from passages where id = ?"
+      )
+      .get("whatsapp|m1")?.unit;
   } finally {
     db.close();
   }
@@ -834,9 +848,6 @@ test("passage_search FTS5 trigram index stays consistent across replacements, ma
   // Warm unbounded hash cache, then delete whole unit and verify cache invalidates immediately.
   const beforeDel = readPassageCandidates("breakfast", {}, false, path, true);
   expect(beforeDel.hashes.map((h) => h.id)).toContain("whatsapp|m1");
-  const unitOfM1 = new Database(path, { readonly: true })
-    .query<{ unit: string }, [string]>("select unit from passages where id = ?")
-    .get("whatsapp|m1")?.unit;
   expect(unitOfM1).toBeTruthy();
   try {
     appendJsonl(CORRECTIONS, Correction, [
