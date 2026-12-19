@@ -179,7 +179,7 @@ public actor CoreBluetoothTransport: PendantTransport {
         heard[found.identifier] = (rssi == 127 ? Int.min : rssi, name ?? found.name)
         guard picking == nil else { return }
         picking = Task {
-            try? await Task.sleep(for: Self.listening)
+            do { try await Task.sleep(for: Self.listening) } catch { return }
             handOverClosestFirst()
         }
     }
