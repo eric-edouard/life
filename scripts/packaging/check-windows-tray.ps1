@@ -1,7 +1,7 @@
 param([Parameter(Mandatory = $true)][string]$Out)
 # The tray's desktop probe, on a disposable Windows runner: a screenshot proves the interactive desktop; tray.ps1, fed one
-# menu by a fake supervisor that then goes silent, must log `menu` then `frozen`; then UI Automation opens its menu from the
-# notification area and clicks "Copy diagnostics..." (a zip of Logs in Downloads) and "Restart Life" (the fake ends).
+# menu by a fake supervisor that then goes silent, must log `menu` then `frozen`; then UI Automation finds its icon in the
+# notification area, a real click opens its menu, and Active Accessibility clicks "Copy diagnostics..." (a zip of Logs in Downloads) and "Restart Life" (the fake ends).
 # Synthetic only: made-up rows, a sleeping process for the supervisor, a temporary Logs folder.
 $ErrorActionPreference = 'Stop'
 if ($env:GITHUB_ACTIONS -ne 'true' -or $env:RUNNER_OS -ne 'Windows') {
@@ -26,6 +26,34 @@ public static class ProbeMouse {
     return found;
   }
   public static void RightClick(int x, int y) { SetCursorPos(x, y); mouse_event(8, 0, 0, 0, UIntPtr.Zero); mouse_event(16, 0, 0, 0, UIntPtr.Zero); }
+}
+"@
+# The menu's items through Active Accessibility, the API UIA bridges: the managed UIA client sees a WinForms menu's popup as
+# an empty pane (its items are MSAA children only), so its items are named and clicked here.
+Add-Type -ReferencedAssemblies Accessibility -TypeDefinition @"
+using System;
+using System.Collections.Generic;
+using System.Runtime.InteropServices;
+using Accessibility;
+public static class ProbeAcc {
+  [DllImport("oleacc.dll")] static extern int AccessibleObjectFromWindow(IntPtr h, uint id, ref Guid iid, [MarshalAs(UnmanagedType.IUnknown)] out object o);
+  [DllImport("oleacc.dll")] static extern int AccessibleChildren(IAccessible a, int start, int count, [Out] object[] kids, out int got);
+  static IEnumerable<KeyValuePair<string, Action>> Items(IntPtr h) {
+    var iid = new Guid("618736E0-3C3D-11CF-810C-00AA00389B71");
+    object o;
+    if (AccessibleObjectFromWindow(h, 0xFFFFFFFC, ref iid, out o) != 0) yield break;
+    var acc = (IAccessible)o;
+    var kids = new object[acc.accChildCount];
+    int got;
+    AccessibleChildren(acc, 0, kids.Length, kids, out got);
+    for (int i = 0; i < got; i++) {
+      var child = kids[i] as IAccessible;
+      if (child != null) { var c = child; yield return new KeyValuePair<string, Action>(c.get_accName(0), () => c.accDoDefaultAction(0)); }
+      else if (kids[i] is int) { var id = (int)kids[i]; yield return new KeyValuePair<string, Action>(acc.get_accName(id), () => acc.accDoDefaultAction(id)); }
+    }
+  }
+  public static string[] Names(IntPtr h) { var n = new List<string>(); foreach (var i in Items(h)) n.Add(i.Key); return n.ToArray(); }
+  public static bool Do(IntPtr h, string name) { foreach (var i in Items(h)) if (i.Key == name) { i.Value(); return true; } return false; }
 }
 "@
 [void](New-Item -ItemType Directory -Force -Path $Out)
@@ -105,25 +133,22 @@ try {
       foreach ($e in $w.FindAll('Descendants', $all)) { Write-Host "  $($e.Current.ControlType.ProgrammaticName) '$($e.Current.Name)' id=$($e.Current.AutomationId)" }
     }
   }
-  # The menu's item by its text, in any top-level window (the menu is one of the tray process's own).
+  # The menu's item by its text, in a visible window of the tray's process (its menu's popup).
   function MenuItem([string]$name) {
     foreach ($h in [ProbeMouse]::WindowsOf($tray.Id)) {
-      foreach ($e in $AE::FromHandle($h).FindAll('Subtree', $all)) {
-        if ($e.Current.Name -eq $name) { return $e }
-      }
+      if ([ProbeAcc]::Names($h) -contains $name) { return @{ Handle = $h; Name = $name } }
     }
   }
   function TrayWindows {
     foreach ($h in [ProbeMouse]::WindowsOf($tray.Id)) {
       $w = $AE::FromHandle($h)
-      Write-Host "tray window [$($w.Current.ClassName)] '$($w.Current.Name)' $($w.Current.ControlType.ProgrammaticName)"
-      foreach ($e in $w.FindAll('Descendants', $all)) { Write-Host "  $($e.Current.ControlType.ProgrammaticName) '$($e.Current.Name)'" }
+      Write-Host "tray window [$($w.Current.ClassName)] UIA $($w.Current.ControlType.ProgrammaticName), $($w.FindAll('Descendants', $all).Count) UIA descendants; MSAA items: $(([ProbeAcc]::Names($h)) -join ' | ')"
     }
   }
-  # Its item clicked: UIA's Invoke where the item offers it, else a real click on it.
-  function ClickItem($e) {
-    try { $e.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke(); Write-Host "Invoked '$($e.Current.Name)'" }
-    catch { $r = $e.Current.BoundingRectangle; [ProbeMouse]::Click([int]($r.X + $r.Width / 2), [int]($r.Y + $r.Height / 2)); Write-Host "Clicked '$($e.Current.Name)'" }
+  # Its item clicked by its default action, as a screen reader would.
+  function ClickItem($item) {
+    if (-not [ProbeAcc]::Do($item.Handle, $item.Name)) { throw "The menu lost '$($item.Name)'" }
+    Write-Host "Clicked '$($item.Name)' through accessibility"
   }
   function ShowOverflow {
     foreach ($e in $root.FindFirst('Children', (New-Object System.Windows.Automation.PropertyCondition($AE::ClassNameProperty, 'Shell_TrayWnd'))).FindAll('Descendants', $all)) {
@@ -151,6 +176,7 @@ try {
       try {
         $found = WaitFor "the menu's '$item'" 5 { MenuItem $item }
         Write-Host "  menu opened by $how"
+        TrayWindows
         return $found
       } catch {
         Shot "no-menu-$how"
