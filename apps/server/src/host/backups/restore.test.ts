@@ -609,7 +609,7 @@ exit 0
     expect(calls[2]).toContain(
       "backup --json --quiet --tag daily --tag life --host life"
     );
-    expect(calls[3]).toBe("tag --add complete rehearse1234");
+    expect(calls[3]).toBe("tag --add complete rehearse1234 --json");
     rmSync(root, { force: true, recursive: true });
   },
   60_000

@@ -21,6 +21,7 @@ import {
   parseResticSummary,
   RESTIC_CHECK_ARGS,
   resticBackupArgs,
+  parseResticTaggedSnapshotId,
   resticCompleteTagArgs,
   resticForgetArgs,
 } from "../../core/restic";
@@ -283,15 +284,25 @@ async function snapshotAndQualify(
   }
   return parsed ? tagCompleteSnapshot(parsed, run) : undefined;
 }
+/** The snapshot tagged `complete`, under the new ID `restic tag` gives it (the old one is gone). */
 const tagCompleteSnapshot = async (
   parsed: NonNullable<ReturnType<typeof parseResticSummary>>,
-  run: (cmd: string[]) => Promise<{ code: number }>
+  run: (cmd: string[]) => Promise<{ code: number; stdout: string }>
 ) => {
   const tagged = await run([
     "restic",
     ...resticCompleteTagArgs(parsed.snapshot_id),
+    "--json",
   ]);
-  return tagged.code === 0 ? parsed : undefined;
+  return tagged.code === 0
+    ? {
+        ...parsed,
+        snapshot_id: parseResticTaggedSnapshotId(
+          tagged.stdout,
+          parsed.snapshot_id
+        ),
+      }
+    : undefined;
 };
 
 /** Reuses prior hashes and refuses to snapshot any staging that failed partway. */

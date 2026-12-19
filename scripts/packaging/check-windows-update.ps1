@@ -121,6 +121,9 @@ Write-Host 'Update.exe installed N+1'
 # Nothing of N ran while its files changed: Update.exe waited for the supervisor to exit, and before replacing the
 # folder it found nothing running from it but itself (N's children stopped before the hand-off).
 $apply = (Get-Content -LiteralPath (Join-Path $env:LOCALAPPDATA 'velopack/velopack_LifeApp.log') -Raw) -split 'Command: Apply' | Select-Object -Last 1
+if (Get-ChildItem (Join-Path $life 'state/log/*.jsonl') | Select-String -Pattern '"supervise","crash".*EPIPE') {
+  throw 'N crashed writing to the closed tray pipe during the update'
+}
 if ($apply -match 'Failed to wait for process') { throw 'Update.exe could not wait for N to exit' }
 if ($apply -notmatch 'Waiting \d+ms for process handle to exit') { throw 'Update.exe did not wait for N' }
 $matched = [regex]::Matches($apply, '(\d+) matched directory') | ForEach-Object { [int]$_.Groups[1].Value }

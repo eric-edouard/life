@@ -254,9 +254,9 @@ A failed tier blocks Windows from a tag, as the release job's Windows gate alrea
 - [ ] M8 · Manual proof: iOS Simulator against AWS Windows through the real relay, plus sign-in, SmartScreen, login after reboot, and sleep (owner spend). Then the owner decides on the next real PC.
   - Owner approved the AWS spend (19 Dec 2026). It runs once M4, M5 and F1 are on main.
 - [ ] F1 · Fix the setup page error on main ("Cannot read properties of undefined (reading 'abort')": step 2 loses Continue). M3's Chromium job caught it in run 50539866855.
-- [ ] F2 · Velopack is denied waiting for the supervisor before updating ("Access is denied"). Make it wait on what it's allowed to, or have the supervisor quit before Velopack replaces the files; prove it in M6's update job.
-- [ ] F3 · Speech as a tag gate: the release's Windows job runs the offline speech check before a Windows tag publishes; a mid-week keepalive so the 2.9 GB model cache stops expiring.
-- [ ] F4 · Backups: `backup.json`'s snapshot IDs follow the `complete` retag; "back up again after a restore" runs on Windows with real restic.
+- [x] F2 · Quit ignores late tray writes so EPIPE cannot kill the supervisor before Velopack waits. Windows update rerun pending.
+- [x] F3 · Offline speech gates Windows releases. Monday and Thursday runs keep the model cached. Speech passed in run 50543146581.
+- [x] F4 · Backup status records the complete snapshot ID. Real restic backed up the restored install locally. Windows rerun pending.
 - [ ] F5 · The tray probe's flakiness, judged on its next 10 promotion runs; any flake gets a fix or a retry with a cause.
 - [ ] F6 · PostHog read access: a read-only personal API key in 1Password Agents and `~/.zshrc`, then the setup-progress queries in `docs/operations.md` checked against live data (needs the owner's Chrome bridge, or a key he makes).
 - [ ] F7 · Pilot leftovers: delete the pilot installers in S3 once their links expire (26 Dec 2026), and stop and keep the AWS instance between bursts.

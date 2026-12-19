@@ -434,10 +434,15 @@ test("an update's hand-off runs after every child stopped and the page is releas
       steps.push("exit");
       exited.resolve();
     },
-    hideTray: () => steps.push("tray"),
-    release: () => steps.push("release"),
-    stopChildren: async () => {
+    hideTray: () => {
+      steps.push("tray");
+    },
+    release: () => {
+      steps.push("release");
+    },
+    stopChildren: () => {
       steps.push("children");
+      return Promise.resolve();
     },
   });
   quit(async () => {
@@ -466,8 +471,12 @@ test("a hand-off that failed still lets the supervisor exit", async () => {
       steps.push("exit");
       exited.resolve();
     },
-    hideTray: () => steps.push("tray"),
-    release: () => steps.push("release"),
+    hideTray: () => {
+      steps.push("tray");
+    },
+    release: () => {
+      steps.push("release");
+    },
     stopChildren: () => Promise.resolve(),
   })(() => Promise.reject(new Error("Update.exe missing")));
   await exited.promise;

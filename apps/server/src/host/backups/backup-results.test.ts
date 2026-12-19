@@ -283,6 +283,15 @@ test("exit 3 on Sunday is incomplete: preserves prior okAt, skips complete tag a
           '{"backup_end":"2026-10-25T12:00:05.000Z","snapshot_id":"test-snapshot","total_bytes_processed":999}\n',
       });
     }
+    if (cmd[1] === "tag") {
+      return Promise.resolve({
+        code: 0,
+        killed: null,
+        stderr: "",
+        stdout:
+          '{"message_type":"changed","old_snapshot_id":"test-snapshot","new_snapshot_id":"complete-id"}\n{"message_type":"summary","changed_snapshots":1}',
+      });
+    }
     return Promise.resolve({ code: 0, killed: null, stderr: "", stdout: "" });
   };
   try {
@@ -318,14 +327,15 @@ test("exit 3 on Sunday is incomplete: preserves prior okAt, skips complete tag a
       "--add",
       "complete",
       "test-snapshot",
+      "--json",
     ]);
     expect(cmds[3]).toContain("daily,life,complete");
     expect(readBackup()).toStrictEqual({
       bytes: 999,
       okAt: "2026-10-25T12:00:05.000Z",
-      snapshot: "test-sna",
+      snapshot: "complete",
       verifiedAt: new Date(2026, 9, 25, 12).toISOString(),
-      verifiedSnapshot: "test-snapshot",
+      verifiedSnapshot: "complete-id",
     });
   } finally {
     setSystemTime();

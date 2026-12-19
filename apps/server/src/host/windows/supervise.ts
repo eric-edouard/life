@@ -679,7 +679,12 @@ export async function superviseCommand(): Promise<number> {
   // The last menu told: re-told every minute even when the minute failed, as the tray reads three silent minutes as a
   // frozen supervisor.
   let lastMenu: TrayMenu = { broken: false, rows: [] };
+  let trayOpen = true;
   const tell = (menu: TrayMenu) => {
+    // The minute that starts an update can finish after Quit closes the pipe. EPIPE would kill Velopack's wait target.
+    if (!trayOpen) {
+      return;
+    }
     lastMenu = menu;
     tray.stdin.write(`${trayMessageOf(menu)}\n`);
   };
@@ -691,6 +696,7 @@ export async function superviseCommand(): Promise<number> {
     hideTray: () => {
       clearInterval(timer);
       clearInterval(handoffTimer);
+      trayOpen = false;
       tray.kill();
     },
     release: () => {

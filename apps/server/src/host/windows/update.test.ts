@@ -125,8 +125,9 @@ test("an update lands only at an idle minute, handed to Quit to run once the chi
       },
     },
     {
-      handoffOf: (file) => async () => {
+      handoffOf: (file) => () => {
         applied.push(file);
+        return Promise.resolve();
       },
       look: () => Promise.resolve(packageFile),
     }

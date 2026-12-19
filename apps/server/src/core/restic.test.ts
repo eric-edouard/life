@@ -4,6 +4,7 @@ import {
   interpretResticBackup,
   isNoResticRepository,
   parseResticSummary,
+  parseResticTaggedSnapshotId,
   RESTIC_COMPLETE_TAG,
   RESTIC_INCOMPLETE_ERROR,
   RESTIC_PARTIAL_EXIT,
@@ -82,4 +83,21 @@ test("parseResticSummary reads trailing JSON summary and ignores trailing non-JS
   ).toBe("trail999");
   expect(parseResticSummary("not-json")).toBeUndefined();
   expect(parseResticSummary('{"total_bytes_processed":42}')).toBeUndefined();
+});
+
+test("restic tag reports the replacement before the summary and keeps an unchanged ID", () => {
+  const changed =
+    '{"message_type":"changed","old_snapshot_id":"old","new_snapshot_id":"new"}';
+  expect(
+    parseResticTaggedSnapshotId(
+      changed + '\r\n{"message_type":"summary","changed_snapshots":1}',
+      "old"
+    )
+  ).toBe("new");
+  expect(
+    parseResticTaggedSnapshotId(
+      '{"message_type":"summary","changed_snapshots":0}',
+      "old"
+    )
+  ).toBe("old");
 });
