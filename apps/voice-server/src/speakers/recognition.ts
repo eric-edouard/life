@@ -21,8 +21,8 @@ export const RECOGNITION = {
   // other people's voices 269 named right and 15 wrong (217 and 9 by centroid), 6 voices he didn't
   // know named (10); 0.65 named 247 right and 12 wrong.
   matchThreshold: 0.6,
-  // A turn holding a word longer than this isn't a clean excerpt: the provider stretched the
-  // word over speech it didn't transcribe (someone else, a TV). Under 0.1% of words, but those
+  // A word longer than this isn't clean: the provider stretched it over speech it didn't
+  // transcribe (someone else, a TV), so a sample or card clip takes only the turn's longest run around it. Under 0.1% of words, but those
   // turns made up 12% of voice-sample audio (Oct 13, 14 days): longest turns are sampled first.
   maxWordSeconds: 3,
   // Evidence clips shorter than this don't count toward a profile: they fit their own

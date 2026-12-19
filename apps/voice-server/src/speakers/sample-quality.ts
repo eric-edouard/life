@@ -30,24 +30,40 @@ export function sampleRange(
   const inTurn = words.filter(
     (w) => w.start >= turn.start && w.start < turn.end
   );
-  const isStretched = (w: { end: number; start: number }) =>
-    w.end - w.start > RECOGNITION.maxWordSeconds;
-  if (!inTurn.some(isStretched)) {
+  const run = cleanRunOf(inTurn, RECOGNITION.maxWordSeconds);
+  if (run === inTurn) {
     return [turn.start, turn.end];
   }
-  let best: [number, number] | null = null;
-  let run: [number, number] | null = null;
-  for (const w of [...inTurn, null]) {
+  const best: [number, number] | null = run
+    ? [run[0]!.start, Math.min(run.at(-1)!.end, turn.end)]
+    : null;
+  return best && best[1] - best[0] >= RECOGNITION.minTurnSeconds ? best : null;
+}
+
+/**
+ * The longest run of `words` between ones stretched past `maxLength` (same unit as the words' times), the first on
+ * a tie; `words` itself when none is stretched, null when all are.
+ */
+export function cleanRunOf<W extends { end: number; start: number }>(
+  words: W[],
+  maxLength: number
+): W[] | null {
+  const isStretched = (w: W) => w.end - w.start > maxLength;
+  if (!words.some(isStretched)) {
+    return words;
+  }
+  const length = (r: W[]) => r.at(-1)!.end - r[0]!.start;
+  let best: W[] | null = null;
+  let run: W[] = [];
+  for (const w of [...words, null]) {
     if (w && !isStretched(w)) {
-      run = run
-        ? [run[0], Math.min(w.end, turn.end)]
-        : [w.start, Math.min(w.end, turn.end)];
+      run.push(w);
       continue;
     }
-    if (run && (!best || run[1] - run[0] > best[1] - best[0])) {
+    if (run.length > 0 && (!best || length(run) > length(best))) {
       best = run;
     }
-    run = null;
+    run = [];
   }
-  return best && best[1] - best[0] >= RECOGNITION.minTurnSeconds ? best : null;
+  return best;
 }

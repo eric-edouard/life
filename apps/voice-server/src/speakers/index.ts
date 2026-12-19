@@ -16,5 +16,5 @@ export {
 } from "./profiles";
 export { RECOGNITION } from "./recognition";
 export { recognize } from "./recognize";
-export { sampleRange } from "./sample-quality";
+export { cleanRunOf, sampleRange } from "./sample-quality";
 export { type VoiceUpkeep, voiceUpkeep } from "./upkeep";
