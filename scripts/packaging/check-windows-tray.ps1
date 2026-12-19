@@ -95,12 +95,26 @@ try {
       foreach ($e in $w.FindAll('Descendants', $all)) { Write-Host "  $($e.Current.ControlType.ProgrammaticName) '$($e.Current.Name)' id=$($e.Current.AutomationId)" }
     }
   }
+  # The menu's item by its text, in any top-level window (the menu is one of the tray process's own).
   function MenuItem([string]$name) {
     foreach ($w in $root.FindAll('Children', $all)) {
-      foreach ($e in $w.FindAll('Descendants', (New-Object System.Windows.Automation.PropertyCondition($AE::ControlTypeProperty, [System.Windows.Automation.ControlType]::MenuItem)))) {
+      if ($w.Current.ProcessId -ne $tray.Id) { continue }
+      foreach ($e in $w.FindAll('Subtree', $all)) {
         if ($e.Current.Name -eq $name) { return $e }
       }
     }
+  }
+  function TrayWindows {
+    foreach ($w in $root.FindAll('Children', $all)) {
+      if ($w.Current.ProcessId -ne $tray.Id) { continue }
+      Write-Host "tray window [$($w.Current.ClassName)] '$($w.Current.Name)' $($w.Current.ControlType.ProgrammaticName)"
+      foreach ($e in $w.FindAll('Descendants', $all)) { Write-Host "  $($e.Current.ControlType.ProgrammaticName) '$($e.Current.Name)'" }
+    }
+  }
+  # Its item clicked: UIA's Invoke where the item offers it, else a real click on it.
+  function ClickItem($e) {
+    try { $e.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke(); Write-Host "Invoked '$($e.Current.Name)'" }
+    catch { $r = $e.Current.BoundingRectangle; [ProbeMouse]::Click([int]($r.X + $r.Width / 2), [int]($r.Y + $r.Height / 2)); Write-Host "Clicked '$($e.Current.Name)'" }
   }
   function ShowOverflow {
     foreach ($e in $root.FindFirst('Children', (New-Object System.Windows.Automation.PropertyCondition($AE::ClassNameProperty, 'Shell_TrayWnd'))).FindAll('Descendants', $all)) {
@@ -111,9 +125,9 @@ try {
       }
     }
   }
-  # Each way a person opens it, in turn, until the menu's item shows: UIA's Invoke, a left click, a right click.
+  # Each way a person opens it, in turn, until the menu's item shows: a left click (the tray's own), UIA's Invoke, a right click.
   function OpenMenu([string]$item) {
-    foreach ($how in @('invoke', 'left', 'right')) {
+    foreach ($how in @('left', 'invoke', 'right')) {
       $icon = LifeIcon
       if (-not $icon) { ShowOverflow; $icon = LifeIcon }
       if (-not $icon) { TreeNames; throw 'UI Automation found no Life icon in the notification area' }
@@ -131,6 +145,7 @@ try {
         return $found
       } catch {
         Shot "no-menu-$how"
+        TrayWindows
         [System.Windows.Forms.SendKeys]::SendWait('{ESC}')
       }
     }
@@ -141,7 +156,7 @@ try {
 
   $copy = OpenMenu "Copy diagnostics$ellipsis"
   Shot 'menu-open'
-  $copy.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
+  ClickItem $copy
   $downloads = Join-Path $env:USERPROFILE 'Downloads'
   $zip = WaitFor 'the diagnostics zip in Downloads' 30 { Get-ChildItem -LiteralPath $downloads -Filter 'Life diagnostics *.zip' -ErrorAction SilentlyContinue | Select-Object -First 1 }
   WaitFor 'diagnostics-copied in tray.log' 10 { (TrayStates) -contains 'diagnostics-copied' } | Out-Null
@@ -154,7 +169,7 @@ try {
   Copy-Item -LiteralPath $zip.FullName -Destination $Out
 
   $restart = OpenMenu 'Restart Life'
-  $restart.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
+  ClickItem $restart
   WaitFor 'restart-clicked in tray.log' 10 { (TrayStates) -contains 'restart-clicked' } | Out-Null
   WaitFor 'the fake supervisor to end' 30 { $fake.Refresh(); $fake.HasExited } | Out-Null
   Write-Host 'Restart Life ended the frozen supervisor'
