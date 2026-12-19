@@ -271,14 +271,19 @@ export function supervisorOf(machine: SupervisorMachine) {
         args,
       ])
     );
+    let stopError: { value: unknown } | undefined;
     for (const [name, child] of [...children]) {
       if (!(!wanted.has(name) || isRelaunchDue(name, nextFingerprints[name]))) {
         continue;
       }
-      machine.stop(child);
-      children.delete(name);
-      childFingerprints.delete(name);
-      crashes.delete(name);
+      try {
+        machine.stop(child);
+        children.delete(name);
+        childFingerprints.delete(name);
+        crashes.delete(name);
+      } catch (error) {
+        stopError ??= { value: error };
+      }
     }
     for (const [name, args] of wanted) {
       if (backingOff.has(name)) {
@@ -293,6 +298,9 @@ export function supervisorOf(machine: SupervisorMachine) {
       ) {
         childFingerprints.set(name, nextFingerprints[name]);
       }
+    }
+    if (stopError) {
+      throw stopError.value;
     }
     return answer;
   }
@@ -341,25 +349,38 @@ export function supervisorOf(machine: SupervisorMachine) {
    */
   async function stop() {
     isQuitting = true;
-    for (const child of children.values()) {
-      machine.stop(child);
+    let stopError: { value: unknown } | undefined;
+    for (const [name, child] of [...children]) {
+      try {
+        machine.stop(child);
+        children.delete(name);
+        childFingerprints.delete(name);
+      } catch (error) {
+        stopError ??= { value: error };
+      }
     }
-    children.clear();
-    childFingerprints.clear();
     wanted = new Map();
     answer = { ...answer, started: false, supervised: [] };
     const running = nightly;
-    if (!running) {
-      return;
+    if (running) {
+      const hasEnded = await Promise.race([
+        running.exited.then(() => true),
+        machine.wait(QUIT_WAITS_FOR_NIGHTLY_MS).then(() => false),
+      ]);
+      if (!hasEnded) {
+        try {
+          machine.stop(running);
+          nightly = null;
+        } catch (error) {
+          stopError ??= { value: error };
+        }
+      } else {
+        nightly = null;
+      }
     }
-    const hasEnded = await Promise.race([
-      running.exited.then(() => true),
-      machine.wait(QUIT_WAITS_FOR_NIGHTLY_MS).then(() => false),
-    ]);
-    if (!hasEnded) {
-      machine.stop(running);
+    if (stopError) {
+      throw stopError.value;
     }
-    nightly = null;
   }
 
   /** Whether a nightly still runs: an update waits for it (`update.ts`'s own loop). */

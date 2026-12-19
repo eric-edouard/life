@@ -14,12 +14,27 @@ internal struct NetworkReconnectPage: View {
     @State private var store: NetworkReconnectStore?
     @State private var values: [String: String] = [:]
 
+    private var activeCookieStep: NetworkReconnectStep? {
+        switch store?.phase {
+        case .step(let step), .sending(let step):
+            step.type == .cookies && step.cookies != nil ? step : nil
+        default:
+            nil
+        }
+    }
+
     internal var body: some View {
-        SettingsScroll(spacing: Metrics.Spacing.xl) {
-            MessagingOutOfReach()
-            header
-            stage
-                .motion(Motion.standard, value: store?.phase)
+        Group {
+            if let step = activeCookieStep, let cookies = step.cookies {
+                cookiesStage(step, cookies: cookies, isSending: isSendingPhase)
+            } else {
+                SettingsScroll(spacing: Metrics.Spacing.xl) {
+                    MessagingOutOfReach()
+                    header
+                    stage
+                        .motion(Motion.standard, value: store?.phase)
+                }
+            }
         }
         .navigationTitle("Reconnect \(label)")
         .navigationBarTitleDisplayMode(.inline)
@@ -40,6 +55,10 @@ internal struct NetworkReconnectPage: View {
         .onDisappear {
             store?.stop()
         }
+    }
+
+    private var isSendingPhase: Bool {
+        if case .sending = store?.phase { true } else { false }
     }
 
     private var header: some View {
@@ -90,6 +109,38 @@ internal struct NetworkReconnectPage: View {
         }
     }
 
+    private func cookiesStage(
+        _ step: NetworkReconnectStep, cookies: NetworkReconnectStep.Cookies, isSending: Bool
+    ) -> some View {
+        VStack(alignment: .leading, spacing: Metrics.Spacing.m) {
+            MessagingOutOfReach()
+            Text(
+                "Sign in below. Password autofill and passkeys don’t work here: use your password, or a code sent to your phone. Life reads the session in memory only and connects \(label) automatically."
+            )
+            .font(.line)
+            .foregroundStyle(Palette.muted)
+            .fixedSize(horizontal: false, vertical: true)
+            .padding(.horizontal, Metrics.Spacing.l)
+            if isSending {
+                HStack(spacing: Metrics.Spacing.s) {
+                    Spinner(size: .small)
+                    Text("Connecting \(label)…").font(.line).foregroundStyle(Palette.muted)
+                }
+                .padding(.horizontal, Metrics.Spacing.l)
+            } else {
+                PhoneSignInWebView(step: cookies) { answers in
+                    store?.submit(answers)
+                }
+                .id(step.stepId)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .disabled(life.isOutOfReach)
+            }
+        }
+        .padding(.top, Metrics.Spacing.s)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .background(Palette.bg)
+    }
+
     private func inputStage(_ step: NetworkReconnectStep, isSending: Bool) -> some View {
         let isFilled: Bool = step.fields.allSatisfy { field in
             !(values[field.id] ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
@@ -114,14 +165,19 @@ internal struct NetworkReconnectPage: View {
     }
 
     private func fieldRow(_ field: NetworkReconnectStep.Field, isSending: Bool) -> some View {
-        VStack(alignment: .leading, spacing: Metrics.Spacing.xs) {
+        let binding: Binding<String> = Binding(get: { values[field.id] ?? "" }, set: { values[field.id] = $0 })
+        return VStack(alignment: .leading, spacing: Metrics.Spacing.xs) {
             Caps(field.name)
-            Field(
-                prompt: field.name,
-                text: Binding(get: { values[field.id] ?? "" }, set: { values[field.id] = $0 }),
-                surface: .sheet
-            )
-            .disabled(isSending || life.isOutOfReach)
+            if field.isSecret {
+                SignInField(prompt: field.name, text: binding, content: .password, isSecret: true)
+                    .disabled(isSending || life.isOutOfReach)
+            } else if (field.type ?? "").lowercased() == "email" || field.id.lowercased() == "email" {
+                SignInField(prompt: field.name, text: binding, content: .emailAddress, isSecret: false)
+                    .disabled(isSending || life.isOutOfReach)
+            } else {
+                Field(prompt: field.name, text: binding, surface: .sheet)
+                    .disabled(isSending || life.isOutOfReach)
+            }
             if let desc = field.description, !desc.isEmpty {
                 Text(desc).font(.line).foregroundStyle(Palette.muted)
                     .fixedSize(horizontal: false, vertical: true)

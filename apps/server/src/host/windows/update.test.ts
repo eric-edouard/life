@@ -12,6 +12,7 @@ import { join } from "node:path";
 import { sha256Of } from "../../core/hash";
 import type { FeedAsset } from "./update";
 import {
+  applyUpdate,
   downloadUpdate,
   isNewerVersion,
   newestUpdateOf,
@@ -147,6 +148,34 @@ test("an update lands only at an idle minute, handed to Quit to run once the chi
   // Handed off once: nothing left to land.
   loop.tick();
   expect(handoffs).toHaveLength(1);
+});
+
+test("applyUpdate asks Update.exe to wait on its parent (--wait, never --waitPid) and unrefs it", () => {
+  const spawned: string[][] = [];
+  let unrefed = 0;
+  applyUpdate(
+    "C:\\LifeApp\\packages\\LifeApp-0.2.0-full.nupkg",
+    "C:\\LifeApp",
+    (cmd) => {
+      spawned.push(cmd);
+      return {
+        unref: () => {
+          unrefed += 1;
+        },
+      };
+    }
+  );
+  expect(spawned).toEqual([
+    [
+      join("C:\\LifeApp", "Update.exe"),
+      "apply",
+      "--wait",
+      "--package",
+      "C:\\LifeApp\\packages\\LifeApp-0.2.0-full.nupkg",
+    ],
+  ]);
+  expect(spawned[0]).not.toContain("--waitPid");
+  expect(unrefed).toBe(1);
 });
 
 test("where Velopack did not install Life, an idle minute keeps the package and Life running", async () => {

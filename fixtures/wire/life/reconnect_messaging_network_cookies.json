@@ -1,0 +1,39 @@
+{
+  "status": "step",
+  "step": {
+    "cookies": {
+      "extractJs": "({ ig_did: window._sharedData?.device_id })",
+      "fields": [
+        {
+          "id": "sessionid",
+          "required": true,
+          "sources": [
+            {
+              "cookieDomain": ".instagram.com",
+              "name": "sessionid",
+              "type": "cookie"
+            }
+          ]
+        },
+        {
+          "id": "csrftoken",
+          "required": true,
+          "sources": [
+            {
+              "cookieDomain": ".instagram.com",
+              "name": "csrftoken",
+              "type": "cookie"
+            }
+          ]
+        }
+      ],
+      "url": "https://www.instagram.com/accounts/login/",
+      "userAgent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)",
+      "waitForUrlPattern": "^https://www\\.instagram\\.com/(?:$|direct/)"
+    },
+    "instructions": "Sign in to Instagram.",
+    "loginId": "IG1",
+    "stepId": "cookies",
+    "type": "cookies"
+  }
+}

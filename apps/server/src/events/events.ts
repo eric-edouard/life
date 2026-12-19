@@ -26,7 +26,7 @@ import { directChats } from "../memory/people/closeness";
 import type { People } from "../memory/people/read-people";
 import { readPeople } from "../memory/people/read-people";
 import type { Source } from "../memory/reads/changes";
-import { feedPage, parseCursor } from "../memory/reads/changes";
+import { feedPage } from "../memory/reads/changes";
 import { decode, encode, MAX_PAGE, PAGE } from "../memory/store/page-cursor";
 import { hearVoiceNotes } from "../memory/units/message-files";
 import { readFiles, showFiles } from "../memory/units/read-files";
@@ -49,6 +49,12 @@ import { accountsLineOf } from "../sources/shared/normalize";
 import { EVENT_CHANNELS } from "./event-channels";
 import type { Matchable } from "./event-match";
 import { matcherOf, unknownInFilterOf } from "./event-match";
+import type { ReplayCursor, ReplayRead } from "./message-replay";
+import {
+  finishReplayCursor,
+  parseMessageCursor,
+  readReplayFeed,
+} from "./message-replay";
 import { windowRefusalOf } from "./wait-filters";
 
 // Events: what an agent can wait for, MCP's Events extension (SEP-3415; `io.modelcontextprotocol/events`),
@@ -543,38 +549,31 @@ export const PollParams = z.object({
 function readNewMessages(
   s: ListenedSource,
   from: number | undefined,
-  fallbackSince?: string
+  fallbackSince?: string,
+  activeReplay?: ReplayCursor
 ) {
+  if (activeReplay) {
+    return readReplayFeed(
+      s,
+      fallbackSince,
+      activeReplay,
+      activeReplay.realEnd,
+      false
+    );
+  }
   const { end, rows } = s.incoming(from);
   // No cursor yet, or Mail rebuilt its index (renumbered): when a portable `fallbackSince` is supplied (watch/alert
   // effective time), replay from `s.read(fallbackSince)` instead of jumping to `end` and dropping pending messages.
   if (from === undefined || from > end) {
-    if (!fallbackSince) {
-      return {
-        end,
-        from: end,
-        isCut: false,
-        messages: [],
-        truncated: from !== undefined,
-      };
-    }
-    const now = clock().toISOString();
-    const replayed = deletedReadOf(
-      s.name,
-      s.read
-    )(new Date(fallbackSince))
-      .filter((e) => !isLifeOutput(e) && (!isMeasuredCopy() || e.at <= now))
-      .toSorted((a, b) => a.at.localeCompare(b.at) || a.id.localeCompare(b.id));
-    const startRow = Math.max(0, end - replayed.length);
-    return {
-      end: Math.max(end, startRow + replayed.length),
-      from: startRow,
-      isCut: replayed.length > MAX_PAGE,
-      messages: replayed.map(
-        (e, i) => [startRow + i, e] as [number, SourceEvent]
-      ),
-      truncated: from !== undefined,
-    };
+    return fallbackSince !== undefined && fallbackSince.length > 0
+      ? readReplayFeed(s, fallbackSince, undefined, end, from !== undefined)
+      : {
+          end,
+          from: end,
+          isCut: false,
+          messages: [],
+          truncated: from !== undefined,
+        };
   }
   // A measured copy reads up to its clock: a later message waits for the clock to pass it.
   const now = clock().toISOString();
@@ -658,16 +657,22 @@ export async function readMessageEvents<T>(
   sources = listenedSources(),
   fallbackSince?: string
 ) {
-  const at = parseCursor(cursor ?? undefined);
+  const { positions: at, replay: prevReplay } = parseMessageCursor(
+    cursor ?? undefined
+  );
   let truncated = false;
   let isCut = false;
+  const replayFeeds = new Map<string, ReplayRead>();
   const feeds: (Source<SourceEvent> & { from: number })[] = sources.flatMap(
     (s) => {
       const from = at[s.name];
       try {
-        const r = readNewMessages(s, from, fallbackSince);
+        const r = readNewMessages(s, from, fallbackSince, prevReplay[s.name]);
         truncated ||= r.truncated;
         isCut ||= r.isCut;
+        if ("replay" in r) {
+          replayFeeds.set(s.name, r.replay);
+        }
         return [
           { end: r.end, from: r.from, name: s.name, rows: () => r.messages },
         ];
@@ -709,9 +714,10 @@ export async function readMessageEvents<T>(
       return item(messagePayloadOf(e, people), e);
     }
   );
+  const finished = finishReplayCursor(page.cursor, prevReplay, replayFeeds);
   return {
-    cursor: page.cursor,
-    hasMore: page.remaining > 0 || isCut,
+    cursor: finished.cursor,
+    hasMore: page.remaining > 0 || isCut || finished.hasMore,
     items: page.items,
     truncated,
   };

@@ -72,6 +72,11 @@ const seedFailedTurn = (
   );
 };
 
+// Lands after wake()'s first dueOf() read and before canClaim() (blockOf -> wakeDue -> wake's awaits).
+const duringSpendingRead = (fn: () => void): void => {
+  queueMicrotask(() => queueMicrotask(() => queueMicrotask(fn)));
+};
+
 it("a spending cap set while the tick asks a runtime stops the wake it was about to launch (#1590)", async () => {
   const { agent, agentService } = setupWorker();
   seedFailedTurn(agentService, agent);
@@ -79,8 +84,11 @@ it("a spending cap set while the tick asks a runtime stops the wake it was about
   // The monthly amount is set between the tick's listing and its launch.
   const { fake } = agentService.runtimes;
   if (fake) {
-    fake.paused = (): undefined => {
+    const originalBlock = fake.block;
+    fake.block = () => {
+      fake.block = originalBlock;
       setSettings({ budget: { monthlyUsd: 100 } });
+      return Promise.resolve(undefined);
     };
   }
   await wakeDue(agentService);
@@ -101,11 +109,13 @@ it("stop-loses-to-answer: his answer arriving while the spending stop is read ta
   const { fake } = agentService.runtimes;
   if (fake) {
     // Lands after the wake's first read, while the stop is read.
-    fake.paused = (): undefined => {
-      fake.paused = undefined;
-      queueMicrotask(() =>
+    const originalBlock = fake.block;
+    fake.block = () => {
+      fake.block = originalBlock;
+      duringSpendingRead(() =>
         queue(agent, "dec_1.answered", OWNER_REQUEST_ANSWERED)
       );
+      return Promise.resolve(undefined);
     };
   }
   await wakeDue(agentService);
@@ -126,15 +136,17 @@ describe("spending at claim", () => {
     if (!fake) {
       throw new Error("missing fake runtime");
     }
-    fake.paused = (): undefined => {
-      fake.paused = undefined;
-      queueMicrotask(() =>
+    const originalBlock = fake.block;
+    fake.block = () => {
+      fake.block = originalBlock;
+      duringSpendingRead(() =>
         repointAssignmentToMatter(
           agentService.db,
           on(agentService, agent).id,
           "matter_000000000002"
         )
       );
+      return Promise.resolve(undefined);
     };
     await wakeDue(agentService);
     expect(openTurn(agentService.db, agent)).toBeNull();

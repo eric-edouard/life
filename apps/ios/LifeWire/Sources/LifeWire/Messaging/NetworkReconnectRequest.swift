@@ -1,5 +1,5 @@
 /// Request to `reconnect_messaging_network`: start a bridge sign-in on the phone (`network`, optional `flow`), or
-/// advance one non-secret `user_input` or `display_and_wait` step. An unset field is left out on the wire.
+/// advance one `cookies`, `user_input`, or `display_and_wait` step. An unset field is left out on the wire.
 public struct NetworkReconnectRequest: Encodable, Sendable, Equatable {
     private enum Key: CodingKey { case answers, flow, loginId, network, stepId, type }
 
@@ -11,9 +11,9 @@ public struct NetworkReconnectRequest: Encodable, Sendable, Equatable {
     public var loginId: String?
     /// Bridge step identifier of the step being advanced.
     public var stepId: String?
-    /// Kind of the step being advanced (`"user_input"` or `"display_and_wait"`).
+    /// Kind of the step being advanced (`"cookies"`, `"user_input"`, or `"display_and_wait"`).
     public var type: String?
-    /// Non-secret answers of a `user_input` step.
+    /// Answers of a `user_input` or `cookies` step.
     public var answers: [String: String] = [:]
 
     /// Builds a request that starts signing in to `network`.

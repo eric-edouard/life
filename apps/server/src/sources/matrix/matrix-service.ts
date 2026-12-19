@@ -27,7 +27,6 @@ import {
 import { pastedValues } from "./matrix-pasted-request";
 import {
   forgetForm,
-  hasRememberedForm,
   pinFromInstructions,
   readPin,
   rememberForm,
@@ -59,7 +58,6 @@ export const matrixService = {
   cookieValues,
   forgetForm,
   HOMESERVER_URL,
-  hasRememberedForm,
   hasStates,
   isBridgeAdded,
   isBridgeLinked,

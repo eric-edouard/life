@@ -467,8 +467,12 @@ export async function startT3Server(
     }
   };
   void child.exited.then((code) => {
-    stopTree("SIGKILL");
-    ended = code;
+    try {
+      stopTree("SIGKILL");
+    } finally {
+      ended = code;
+      release();
+    }
   });
   const grace = o.stopGraceMs ?? T3_STOP_GRACE_MS;
   let stopping: Promise<void> | undefined;

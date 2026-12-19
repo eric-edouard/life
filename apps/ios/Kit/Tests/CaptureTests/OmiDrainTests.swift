@@ -745,9 +745,9 @@ extension OmiDrain {
         let harness = OmiHarness(freesOnDelivery: false, custody: true)
         await letGoOn3019(harness)
         var upload: FakeOmiUpload?
-        let make = fakeUpload(harness, .restartsLate)
+        let (omi, clock) = (harness.fake, harness.clock)
         let (updater, reports) = updater(harness) {
-            let made = make() as! FakeOmiUpload
+            let made = FakeOmiUpload(omi: omi, version: "3.0.26", outcome: .restartsLate, clock: clock)
             upload = made
             return made
         }
@@ -887,7 +887,7 @@ extension OmiDrain {
 /// An upload that never sends a byte.
 @MainActor private final class StalledUpload: OmiImageUpload {
     private(set) var isCancelled = false
-    func start() -> AsyncStream<OmiUpdateEvent> { AsyncStream { _ in } }
+    func start() -> AsyncStream<OmiUpdateEvent> { AsyncStream { _ in /* never sends */ } }
     func cancel() { isCancelled = true }
 }
 

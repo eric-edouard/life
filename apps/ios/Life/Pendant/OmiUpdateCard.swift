@@ -57,7 +57,7 @@ struct OmiUpdateRow: View {
                         .font(.line).foregroundStyle(Palette.muted)
                 }
                 Spacer(minLength: 0)
-                Image(systemName: "chevron.right").font(.meta).foregroundStyle(Palette.faint)
+                RowValue()
             }
             .contentShape(.rect)
         }
@@ -131,9 +131,9 @@ struct OmiUpdateCard: View {
     }
 
     let shown: Shown
-    var start: () -> Void = {}
-    var tryAgain: () -> Void = {}
-    var checkAgain: () -> Void = {}
+    var start: () -> Void = { /* preview */  }
+    var tryAgain: () -> Void = { /* preview */  }
+    var checkAgain: () -> Void = { /* preview */  }
     /// First setup only: go on without it.
     var notNow: (() -> Void)?
 
@@ -283,9 +283,9 @@ struct OmiUpdateCard: View {
         var body: some View {
             ScrollView {
                 VStack(spacing: Metrics.Spacing.l) {
-                    OmiUpdateCard(shown: .init(state: .idle, from: "3.0.19"), notNow: {})
-                    OmiUpdateCard(shown: .init(state: .idle, from: "3.0.19", battery: 12), notNow: {})
-                    OmiUpdateCard(shown: .init(state: .idle, from: "3.0.19", battery: nil), notNow: {})
+                    OmiUpdateCard(shown: .init(state: .idle, from: "3.0.19"), notNow: { /* skip */  })
+                    OmiUpdateCard(shown: .init(state: .idle, from: "3.0.19", battery: 12), notNow: { /* skip */  })
+                    OmiUpdateCard(shown: .init(state: .idle, from: "3.0.19", battery: nil), notNow: { /* skip */  })
                     OmiUpdateCard(shown: .init(state: .uploading(sent: 113_000, total: 269_100), from: "3.0.19"))
                     OmiUpdateCard(shown: .init(state: .restarting, from: "3.0.19"))
                     OmiUpdateCard(shown: .init(state: .installed, from: "3.0.19"))
@@ -297,7 +297,7 @@ struct OmiUpdateCard: View {
                             state: .notInstalled(revision: "3.0.19"), offer: .unsupported, from: "3.0.19",
                             canTryAgain: false))
                     OmiUpdateCard(shown: .init(state: .idle, offer: .unsupported, from: "3.0.5"))
-                    OmiUpdateRow(from: "3.0.24", to: "3.0.26") {}
+                    OmiUpdateRow(from: "3.0.24", to: "3.0.26") { /* unfold */  }
                 }
                 .padding(Metrics.gutter)
             }

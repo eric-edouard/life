@@ -94,7 +94,7 @@ export function rowsIn(file: string) {
       ])
     );
   } finally {
-    db.close();
+    db.close(true);
   }
 }
 
@@ -177,7 +177,7 @@ export function assertEmptyArchive(file: string) {
       );
     }
   } finally {
-    db.close();
+    db.close(true);
   }
 }
 

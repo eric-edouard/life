@@ -1,11 +1,12 @@
 import { mkdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
 
+import { clock } from "@life/server/src/core/clock";
 import type { Browser, Page } from "playwright-core";
 import { chromium } from "playwright-core";
 import { z } from "zod";
 
-import { parseScriptArgs } from "../shared/script-cli";
+import { execSyncResult, parseScriptArgs } from "../shared/script-cli";
 import type { PairedPhone } from "./pair-fixture";
 import { pairPhone, proveCode, readGateway } from "./pair-fixture";
 
@@ -190,7 +191,7 @@ const mintCode = async (page: Page, where: string): Promise<string> => {
       (r.request().postData() ?? "").includes('"pair","--link"'),
     { timeout: QR_MS }
   );
-  const tapped = Date.now();
+  const tapped = clock().getTime();
   await page.locator("[data-code]").first().click();
   const said = await (await minted).text();
   const link = /life:\/\/pair\?\S+/u.exec(said)?.[0];
@@ -201,7 +202,10 @@ const mintCode = async (page: Page, where: string): Promise<string> => {
   }
   await page
     .locator("#qr svg")
-    .waitFor({ state: "visible", timeout: QR_MS - (Date.now() - tapped) })
+    .waitFor({
+      state: "visible",
+      timeout: QR_MS - (clock().getTime() - tapped),
+    })
     .catch(async () => {
       const why = await page.locator(".why").allTextContents();
       throw new Error(
@@ -213,15 +217,15 @@ const mintCode = async (page: Page, where: string): Promise<string> => {
     throw new Error(`${where}: the code shown (${code}) is not the QR's`);
   }
   process.stdout.write(
-    `${where}: QR and code drawn ${Date.now() - tapped} ms after the tap\n`
+    `${where}: QR and code drawn ${clock().getTime() - tapped} ms after the tap\n`
   );
   return link;
 };
 
 /** The gateway's process and direct addresses once its link is bound, other than `not`'s. */
 const gatewayOf = async (link: string, not = 0) => {
-  const until = Date.now() + GATEWAY_MS;
-  while (Date.now() < until) {
+  const until = clock().getTime() + GATEWAY_MS;
+  while (clock().getTime() < until) {
     const found = await readGateway(link);
     if (found && found.pid !== not) {
       return found;
@@ -263,7 +267,7 @@ const expectStillWaiting = async (page: Page, where: string) => {
  */
 const pairStep = async (page: Page): Promise<void> => {
   const first = await mintCode(page, "8-pair-code");
-  const mintedAt = Date.now();
+  const mintedAt = clock().getTime();
   await settle(page, "8-pair-code");
   const gateway = await gatewayOf(first);
   process.stdout.write(
@@ -271,11 +275,11 @@ const pairStep = async (page: Page): Promise<void> => {
   );
 
   // A stopped gateway: killed outright, then dialed where it was before the supervisor starts another.
-  const kill = Bun.spawnSync(["taskkill", "/F", "/PID", String(gateway.pid)], {
+  const kill = execSyncResult(["taskkill", "/F", "/PID", String(gateway.pid)], {
     timeout: 10_000,
   });
-  if (kill.exitCode !== 0) {
-    failures.push(`a stopped gateway: taskkill exited ${kill.exitCode}`);
+  if (kill.code !== 0) {
+    failures.push(`a stopped gateway: taskkill exited ${kill.code}`);
   }
   const refused = await proveCode(first, gateway.addresses).then(
     (ok) => `answered ${ok ? "ok" : "refused"}`,
@@ -301,7 +305,7 @@ const pairStep = async (page: Page): Promise<void> => {
   // The first code, expired: the page takes it down, and the gateway (back by now) refuses it.
   await page.locator("#qr").waitFor({
     state: "detached",
-    timeout: CODE_MS - (Date.now() - mintedAt) + STEP_MS,
+    timeout: CODE_MS - (clock().getTime() - mintedAt) + STEP_MS,
   });
   const back = await gatewayOf(first, gateway.pid);
   if (await proveCode(first, back.addresses)) {

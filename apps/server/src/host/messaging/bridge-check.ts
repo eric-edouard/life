@@ -8,16 +8,9 @@ import type { Network } from "../../sources/shared/networks";
 import { NETWORKS } from "../../sources/shared/networks";
 import { needsAppKeys } from "./app-keys";
 
-/** Whether a network's bridge can be reconnected from his phone without browser cookies or entering a password there. */
-export const canReconnectFromPhone = (
-  n: Network,
-  hasSavedForm: (name: string) => boolean = matrixService.hasRememberedForm
-): boolean => {
-  if (n.loginFlow === "qr" || n.fallbackLoginFlow === "phone") {
-    return true;
-  }
-  return n.remembersForm !== undefined && hasSavedForm(n.name);
-};
+/** Whether a network's bridge can be reconnected from his phone (all bridged networks once added and configured with any app keys). */
+export const canReconnectFromPhone = (n: Network): boolean =>
+  n.loginFlow.length > 0;
 
 /**
  * One network's bridge, as last checked: what it found, the command that fixes it, whether it waits on his keys or a

@@ -695,3 +695,67 @@ func messaging(_ life: FakeLife, clock: FakeClock = FakeClock(), generation: Pai
     _ = store.page(.person("person:cleo"))
     #expect(!redrawn.withLock { $0 })
 }
+
+/// Before-first-unlock recovery: initialized while Keychain is locked (`tokens.load() == nil`, `cache == nil`),
+/// unlocking and running `tokens.reload()` + `restoreCacheIfNeeded(_:)` recovers pairing state and hydrates the
+/// cached chat list without replacing an already attached cache.
+@Test @MainActor internal func lockedKeychainLaunchRecoversPairingAndChatListCache() async throws {
+    let suite: String = "before-first-unlock-\(UUID().uuidString)"
+    let defaults: UserDefaults = try #require(UserDefaults(suiteName: suite))
+    defer { defaults.removePersistentDomain(forName: suite) }
+    let storedSecret: Mutex<String?> = .init(nil)
+    let isUnlocked: Mutex<Bool> = .init(true)
+    let makeTokens: () -> LifeToken = {
+        LifeToken(
+            defaults: defaults,
+            readKeychain: { _ in isUnlocked.withLock { $0 } ? storedSecret.withLock { $0 } : nil },
+            saveKeychain: { value, _ in
+                guard isUnlocked.withLock({ $0 }) else { return false }
+                storedSecret.withLock { $0 = value }
+                return true
+            },
+            deleteKeychain: { _ in storedSecret.withLock { $0 = nil } }
+        )
+    }
+
+    let expected: LifeCredentials = credentials(host: newHost())
+    #expect(makeTokens().save(expected))
+
+    let secret: Data = .init(repeating: 9, count: 32)
+    let directory: URL = FileManager.default.temporaryDirectory.appending(path: "unlock-cache-\(UUID())")
+    let cache: ReadCache = .init(directory: directory, secret: secret, pairing: expected.endpoint)
+    defer { cache.clear() }
+    cache.store(try listText(["cached"], version: "cached-before-unlock"), key: "chat-list-false-chat-", asked: epoch)
+
+    isUnlocked.withLock { $0 = false }
+    let tokens: LifeToken = makeTokens()
+    var pairedOrigin: URL? = tokens.load()?.endpoint.origin
+    var pairedClientID: String? = tokens.load()?.endpoint.clientID
+    #expect(pairedOrigin == nil && pairedClientID == nil)
+
+    let life: FakeLife = .init()
+    life.listed = { _ in try listText(["fresh"], version: "v2") }
+    let store: MessagingStore = .init(api: life, generation: PairingGeneration(), cache: nil, now: { epoch })
+    store.list.didRead = { /* skip prefetch in test */  }
+    #expect(store.list.read.value == nil && store.list.rows.isEmpty)
+
+    isUnlocked.withLock { $0 = true }
+    if pairedOrigin == nil, let endpoint = tokens.reload()?.endpoint {
+        (pairedOrigin, pairedClientID) = (endpoint.origin, endpoint.clientID)
+        store.list.restoreCacheIfNeeded(ReadCache(directory: directory, secret: secret, pairing: endpoint))
+    }
+    #expect(pairedOrigin == expected.endpoint.origin && pairedClientID == expected.endpoint.clientID)
+    #expect(store.list.read.value?.version == "cached-before-unlock" && store.list.read.phase == .unreachable)
+    #expect(store.list.rows.map(\.name) == ["Chat cached"])
+
+    let otherDirectory: URL = FileManager.default.temporaryDirectory.appending(path: "other-cache-\(UUID())")
+    let otherCache: ReadCache = .init(directory: otherDirectory, secret: secret, pairing: expected.endpoint)
+    defer { otherCache.clear() }
+    otherCache.store(try listText(["other"], version: "v-other"), key: "chat-list-false-chat-", asked: epoch)
+    store.list.restoreCacheIfNeeded(otherCache)
+    await store.list.refresh()
+    #expect(life.listAsks.withLock { $0.last?.ifNot } == "cached-before-unlock")
+    #expect(store.list.rows.map(\.name) == ["Chat fresh"])
+    #expect(try ChatList.parsed(try #require(cache.load("chat-list-false-chat-")).text).version == "v2")
+    #expect(otherCache.load("chat-list-false-chat-").map { try? ChatList.parsed($0.text).version } == "v-other")
+}

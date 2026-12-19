@@ -193,8 +193,13 @@ const foldAppended = <T, F>(
     return fold.start();
   }
   const acc = !reset && last !== undefined ? last.acc : fold.start();
-  for (const row of rows) {
-    fold.add(acc, row);
+  try {
+    for (const row of rows) {
+      fold.add(acc, row);
+    }
+  } catch (error) {
+    reads.delete(key);
+    throw error;
   }
   if (cursor !== last?.cursor) {
     const bytes =

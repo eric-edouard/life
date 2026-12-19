@@ -206,3 +206,104 @@ test("a stream read for its first value resolves on the first Chunk and interrup
   ]);
   c.close();
 });
+
+test("401 on POST triggers one shared token re-exchange across concurrent calls and succeeds", async () => {
+  const f = fakeServer();
+  let tokenCalls = 0;
+  let expired = false;
+  const authSeen: string[] = [];
+  const refresh = Promise.withResolvers<Response>();
+  const c = t3ClientOf(
+    { bootstrapSecret: "s", url: "http://t3.test" },
+    {
+      ...f.deps,
+      fetch: (url: string, init: RequestInit) => {
+        if (url.endsWith("/oauth/token")) {
+          tokenCalls += 1;
+          if (tokenCalls === 1) {
+            return Promise.resolve(Response.json({ access_token: "access-1" }));
+          }
+          return refresh.promise;
+        }
+        const headers = new Headers(init.headers);
+        const auth = headers.get("authorization") ?? "";
+        authSeen.push(auth);
+        if (expired && auth === "Bearer access-1") {
+          return Promise.resolve(new Response("expired", { status: 401 }));
+        }
+        const body = z
+          .object({ label: z.string() })
+          .parse(JSON.parse(typeof init.body === "string" ? init.body : "{}"));
+        return Promise.resolve(
+          Response.json({
+            credential: `cred-${body.label}`,
+            expiresAt: "2026-12-20T00:00:00Z",
+          })
+        );
+      },
+    }
+  );
+
+  // Seed the cached token first.
+  expect(await c.pairingCredential(["orchestration:read"], "seed")).toEqual({
+    credential: "cred-seed",
+    expiresAt: "2026-12-20T00:00:00Z",
+  });
+  expect(tokenCalls).toBe(1);
+
+  // Expire access-1 and fire two concurrent POSTs.
+  expired = true;
+  const both = Promise.all([
+    c.pairingCredential(["orchestration:read"], "a"),
+    c.pairingCredential(["orchestration:read"], "b"),
+  ]);
+  await settle();
+  expect(tokenCalls).toBe(2);
+  refresh.resolve(Response.json({ access_token: "access-2" }));
+
+  expect(await both).toEqual([
+    { credential: "cred-a", expiresAt: "2026-12-20T00:00:00Z" },
+    { credential: "cred-b", expiresAt: "2026-12-20T00:00:00Z" },
+  ]);
+  expect(tokenCalls).toBe(2);
+  expect(authSeen).toEqual([
+    "Bearer access-1",
+    "Bearer access-1",
+    "Bearer access-1",
+    "Bearer access-2",
+    "Bearer access-2",
+  ]);
+});
+
+test("second 401 after token refresh throws T3CallFailed without looping", async () => {
+  const f = fakeServer();
+  let tokenCalls = 0;
+  let postCalls = 0;
+  const c = t3ClientOf(
+    { bootstrapSecret: "s", url: "http://t3.test" },
+    {
+      ...f.deps,
+      fetch: (url: string) => {
+        if (url.endsWith("/oauth/token")) {
+          tokenCalls += 1;
+          return Promise.resolve(
+            Response.json({ access_token: `access-${tokenCalls}` })
+          );
+        }
+        postCalls += 1;
+        return Promise.resolve(
+          new Response("still unauthorized", { status: 401 })
+        );
+      },
+    }
+  );
+
+  const err = await c
+    .pairingCredential(["orchestration:read"], "fail")
+    .catch((error: unknown) => error);
+  expect(err).toBeInstanceOf(T3CallFailed);
+  expect(err instanceof T3CallFailed ? err.kind : undefined).toBe("refused");
+  expect(err instanceof Error ? err.message : "").toContain("401");
+  expect(tokenCalls).toBe(2);
+  expect(postCalls).toBe(2);
+});

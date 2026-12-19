@@ -103,7 +103,13 @@ test.skipIf(!(BUILT !== undefined && CODEX !== null))(
     try {
       const rowsOf = async (
         ask: Parameters<typeof runtimes.providerSetup>[0]
-      ) => (await runtimes.providerSetup(ask)) as ProviderRow[];
+      ) => {
+        const result = await runtimes.providerSetup(ask);
+        if (!Array.isArray(result)) {
+          throw new TypeError("expected provider rows");
+        }
+        return result;
+      };
       /** T3's rows once `isDone` holds of them: T3 probes an instance after it lists it. */
       const listedOnce = async (isDone: (rows: ProviderRow[]) => boolean) => {
         for (let i = 0; i < 120; i++) {

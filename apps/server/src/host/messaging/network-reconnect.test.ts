@@ -1,7 +1,8 @@
 import { describe, expect, spyOn, test } from "bun:test";
-import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 
+import { SECRETS } from "../../core/secret";
 import { readSettings, setSettings } from "../../core/settings";
 import { BRIDGES } from "../../sources/matrix/matrix-homeserver";
 import type { MatrixLoginStep } from "../../sources/matrix/matrix-service";
@@ -27,6 +28,8 @@ const NETWORKS_WITH_BRIDGE = [
   "telegram",
   "line",
   "instagram",
+  "messenger",
+  "linkedin",
 ] as const;
 
 const noop = (): void => undefined;
@@ -146,11 +149,118 @@ interface FakeBridgeContext {
   setTelegramTwoFactor: (isEnabled: boolean) => void;
 }
 
+const INSTAGRAM_COOKIES_JSON = JSON.stringify({
+  instructions: "Sign in to Instagram.",
+  ...Object.fromEntries([
+    [
+      "cookies",
+      {
+        extract_js: "({ ig_did: window._sharedData?.device_id })",
+        fields: [
+          {
+            id: "sessionid",
+            required: true,
+            sources: [
+              {
+                cookie_domain: ".instagram.com",
+                name: "sessionid",
+                type: "cookie",
+              },
+            ],
+          },
+          {
+            id: "csrftoken",
+            required: true,
+            sources: [
+              {
+                cookie_domain: ".instagram.com",
+                name: "csrftoken",
+                type: "cookie",
+              },
+            ],
+          },
+        ],
+        url: "https://www.instagram.com/accounts/login/",
+        user_agent: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)",
+        wait_for_url_pattern: "^https://www\\.instagram\\.com/(?:$|direct/)",
+      },
+    ],
+    ["login_id", "IG1"],
+    ["step_id", "cookies"],
+    ["type", "cookies"],
+  ]),
+});
+
+const MESSENGER_COOKIES_JSON = JSON.stringify({
+  instructions: "Sign in to Messenger.",
+  ...Object.fromEntries([
+    [
+      "cookies",
+      {
+        fields: [
+          {
+            id: "c_user",
+            required: true,
+            sources: [
+              {
+                cookie_domain: ".facebook.com",
+                name: "c_user",
+                type: "cookie",
+              },
+            ],
+          },
+        ],
+        url: "https://www.messenger.com/login/",
+      },
+    ],
+    ["login_id", "FB1"],
+    ["step_id", "cookies"],
+    ["type", "cookies"],
+  ]),
+});
+
+const LINKEDIN_COOKIES_JSON = JSON.stringify({
+  instructions: "Sign in to LinkedIn.",
+  ...Object.fromEntries([
+    [
+      "cookies",
+      {
+        fields: [
+          {
+            id: "li_at",
+            required: true,
+            sources: [
+              {
+                cookie_domain: ".linkedin.com",
+                name: "li_at",
+                type: "cookie",
+              },
+            ],
+          },
+        ],
+        url: "https://www.linkedin.com/login",
+      },
+    ],
+    ["login_id", "LI1"],
+    ["step_id", "cookies"],
+    ["type", "cookies"],
+  ]),
+});
+
 const staticReplies: Record<string, string> = {
+  "login/start/cookies": LINKEDIN_COOKIES_JSON,
   "login/start/dev.highest.matrix.line.email_login": LINE_FORM_JSON,
+  "login/start/facebook": MESSENGER_COOKIES_JSON,
+  "login/start/instagram": INSTAGRAM_COOKIES_JSON,
   "login/start/phone": PHONE_INPUT_JSON,
   "login/start/qr": QR_ONE_JSON,
+  "login/step/FB1/cookies/cookies": DONE_JSON,
+  "login/step/IG1/cookies/cookies": DONE_JSON,
+  "login/step/LI1/cookies/cookies": DONE_JSON,
+  "login/step/LINE1/dev.highest.matrix.line.enter_creds/user_input":
+    JSON.stringify(LINE_PIN_STEP),
   "login/step/QR1/qr1/display_and_wait": QR_TWO_JSON,
+  "login/step/WA1/tg-2fa/user_input": DONE_JSON,
 };
 
 const fakeBridgeResponse = (
@@ -241,6 +351,11 @@ const withFakeBridge = async (
   const prevHold = { ...HOLD };
   HOLD.ms = WIDE_HOLD_MS;
   const kept = await writeFakeConfigs(FAKE_BRIDGE_PORT);
+  const stateFiles = [SECRETS.networkForms, join(BRIDGES, "sign-back-in.json")];
+  for (const file of stateFiles) {
+    kept.set(file, await readFile(file, "utf8").catch(() => undefined));
+    await rm(file, { force: true });
+  }
   try {
     await fn({
       releaseWait: (): void => {
@@ -263,15 +378,7 @@ const withFakeBridge = async (
 };
 
 describe("phone bridge reconnect schema and auth", () => {
-  test("schema rejects cookies, app_keys and path traversal before any call", (): void => {
-    expect(
-      PhoneNetworkReconnect.safeParse({
-        loginId: "L1",
-        network: "whatsapp",
-        stepId: "s1",
-        type: "cookies",
-      }).success
-    ).toBe(false);
+  test("schema rejects app_keys and path traversal before any call", (): void => {
     expect(
       PhoneNetworkReconnect.safeParse({
         loginId: "app_keys",
@@ -425,28 +532,43 @@ describe("phone bridge reconnect: qr refresh", () => {
   });
 });
 
-describe("phone bridge reconnect: line remembered form", () => {
-  test("line uses remembered form on loopback for a copyable pin and refuses when missing or rejected", async (): Promise<void> => {
+describe("phone bridge reconnect: line form and remembered form", () => {
+  test("line uses remembered form when present and falls back to email/password input on phone when missing or rejected", async (): Promise<void> => {
     await withFakeBridge(async (): Promise<void> => {
-      await expect(
-        reconnectMessagingNetwork({ network: "line" }, PHONE, noop, {
-          hasRememberedForm: () => false,
-        })
-      ).rejects.toThrow(
-        "Not done: LINE needs you to sign in on your computer."
-      );
-
-      const pinStep = await reconnectMessagingNetwork(
+      const formStep = await reconnectMessagingNetwork(
         { network: "line" },
         PHONE,
         noop,
-        {
-          hasRememberedForm: () => true,
-          submitRememberedForm: () =>
-            Promise.resolve({ outcome: "step", step: LINE_PIN_STEP }),
-        }
+        { submitRememberedForm: () => Promise.resolve({ outcome: "none" }) }
       );
-      expect(pinStep).toStrictEqual({
+      expect(formStep).toStrictEqual({
+        status: "step",
+        step: {
+          fields: [
+            { id: "email", name: "Email", type: "email" },
+            { id: "password", name: "Password", type: "password" },
+          ],
+          instructions: "Sign in with your LINE email.",
+          loginId: "LINE1",
+          stepId: "dev.highest.matrix.line.enter_creds",
+          type: "user_input",
+        },
+      });
+
+      const fromPhoneCreds = await reconnectMessagingNetwork(
+        {
+          answers: {
+            email: "owner@example.test",
+            password: "made-up-secret-value",
+          },
+          loginId: "LINE1",
+          network: "line",
+          stepId: "dev.highest.matrix.line.enter_creds",
+          type: "user_input",
+        },
+        PHONE
+      );
+      expect(fromPhoneCreds).toStrictEqual({
         status: "step",
         step: {
           display: { data: "482913", type: "code" },
@@ -456,21 +578,154 @@ describe("phone bridge reconnect: line remembered form", () => {
           type: "display_and_wait",
         },
       });
+      const savedForms = JSON.parse(
+        await readFile(SECRETS.networkForms, "utf8")
+      ) as Record<string, Record<string, string>>;
+      expect(savedForms.line).toStrictEqual({
+        email: "owner@example.test",
+        password: "made-up-secret-value",
+      });
+      expect((await stat(SECRETS.networkForms)).mode & 0o777).toBe(0o600);
 
-      await expect(
-        reconnectMessagingNetwork({ network: "line" }, PHONE, noop, {
-          hasRememberedForm: () => true,
-          submitRememberedForm: () => Promise.resolve({ outcome: "refused" }),
-        })
-      ).rejects.toThrow(
-        "Not done: LINE didn't accept the saved sign-in. Sign in on your computer."
+      const pinStep = await reconnectMessagingNetwork(
+        { network: "line" },
+        PHONE,
+        noop,
+        {
+          submitRememberedForm: () =>
+            Promise.resolve({ outcome: "step", step: LINE_PIN_STEP }),
+        }
       );
+      expect(pinStep).toStrictEqual(fromPhoneCreds);
+
+      const refusedFallback = await reconnectMessagingNetwork(
+        { network: "line" },
+        PHONE,
+        noop,
+        { submitRememberedForm: () => Promise.resolve({ outcome: "refused" }) }
+      );
+      expect(refusedFallback).toStrictEqual(formStep);
+    });
+  });
+});
+
+describe("phone bridge reconnect: browser cookies (instagram, messenger, linkedin)", () => {
+  test("instagram, messenger and linkedin return cookies steps and complete without persisting cookies", async (): Promise<void> => {
+    await withFakeBridge(async (): Promise<void> => {
+      const igStep = await reconnectMessagingNetwork(
+        { network: "instagram" },
+        PHONE
+      );
+      expect(igStep).toStrictEqual({
+        status: "step",
+        step: {
+          cookies: {
+            extractJs: "({ ig_did: window._sharedData?.device_id })",
+            fields: [
+              {
+                id: "sessionid",
+                required: true,
+                sources: [
+                  {
+                    cookieDomain: ".instagram.com",
+                    name: "sessionid",
+                    type: "cookie",
+                  },
+                ],
+              },
+              {
+                id: "csrftoken",
+                required: true,
+                sources: [
+                  {
+                    cookieDomain: ".instagram.com",
+                    name: "csrftoken",
+                    type: "cookie",
+                  },
+                ],
+              },
+            ],
+            url: "https://www.instagram.com/accounts/login/",
+            userAgent: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)",
+            waitForUrlPattern: "^https://www\\.instagram\\.com/(?:$|direct/)",
+          },
+          instructions: "Sign in to Instagram.",
+          loginId: "IG1",
+          stepId: "cookies",
+          type: "cookies",
+        },
+      });
+      expectWire("reconnect_messaging_network_cookies", igStep);
+
+      const igDone = await reconnectMessagingNetwork(
+        {
+          answers: { csrftoken: "c1", sessionid: "s1" },
+          loginId: "IG1",
+          network: "instagram",
+          stepId: "cookies",
+          type: "cookies",
+        },
+        PHONE
+      );
+      expect(igDone).toStrictEqual({ network: "instagram", status: "done" });
+
+      const fbStep = await reconnectMessagingNetwork(
+        { network: "messenger" },
+        PHONE
+      );
+      expect(fbStep).toMatchObject({
+        status: "step",
+        step: {
+          cookies: { url: "https://www.messenger.com/login/" },
+          loginId: "FB1",
+          type: "cookies",
+        },
+      });
+      expect(
+        await reconnectMessagingNetwork(
+          {
+            answers: { c_user: "10001" },
+            loginId: "FB1",
+            network: "messenger",
+            stepId: "cookies",
+            type: "cookies",
+          },
+          PHONE
+        )
+      ).toStrictEqual({ network: "messenger", status: "done" });
+
+      const liStep = await reconnectMessagingNetwork(
+        { network: "linkedin" },
+        PHONE
+      );
+      expect(liStep).toMatchObject({
+        status: "step",
+        step: {
+          cookies: { url: "https://www.linkedin.com/login" },
+          loginId: "LI1",
+          type: "cookies",
+        },
+      });
+      expect(
+        await reconnectMessagingNetwork(
+          {
+            answers: { li_at: "li-token" },
+            loginId: "LI1",
+            network: "linkedin",
+            stepId: "cookies",
+            type: "cookies",
+          },
+          PHONE
+        )
+      ).toStrictEqual({ network: "linkedin", status: "done" });
+
+      await expect(readFile(SECRETS.networkForms, "utf8")).rejects.toThrow();
     });
   });
 });
 
 describe("phone bridge reconnect refusals: gates", () => {
-  test("a connected bridge is done with no login started; cookie networks, missing bridge, and pending app keys are refused", async (): Promise<void> => {
+  test("a connected bridge is done with no login started; missing bridge and pending app keys are refused", async (): Promise<void> => {
     await withFakeBridge(async ({ setState }): Promise<void> => {
       setState("CONNECTED");
       expect(
@@ -478,12 +733,7 @@ describe("phone bridge reconnect refusals: gates", () => {
       ).toEqual({ network: "whatsapp", status: "done" });
       setState("LOGGED_OUT");
 
-      await expect(
-        reconnectMessagingNetwork({ network: "instagram" }, PHONE)
-      ).rejects.toThrow(
-        "Not done: Instagram signs in through a browser on your computer."
-      );
-
+      await rm(join(BRIDGES, "messenger", "config.yaml"), { force: true });
       await expect(
         reconnectMessagingNetwork({ network: "messenger" }, PHONE)
       ).rejects.toThrow(
@@ -502,42 +752,46 @@ describe("phone bridge reconnect refusals: gates", () => {
   });
 });
 
-describe("phone bridge reconnect refusals: secrets", () => {
-  test("password steps and secret answer fields are refused on the phone", async (): Promise<void> => {
+describe("phone bridge reconnect: telegram 2fa password", () => {
+  test("telegram password step is returned and submitted over the phone connector", async (): Promise<void> => {
     await withFakeBridge(async ({ setTelegramTwoFactor }): Promise<void> => {
       setTelegramTwoFactor(true);
-      await expect(
-        reconnectMessagingNetwork(
-          {
-            answers: { phone: "+33600000001" },
-            loginId: "WA1",
-            network: "telegram",
-            stepId: "phone-input",
-            type: "user_input",
-          },
-          PHONE,
-          noop,
-          { pendingAppKeys: () => Promise.resolve([]) }
-        )
-      ).rejects.toThrow(
-        "Not done: Telegram needs a password step. Finish signing in on your computer."
+      const twoFactorStep = await reconnectMessagingNetwork(
+        {
+          answers: { phone: "+33600000001" },
+          loginId: "WA1",
+          network: "telegram",
+          stepId: "phone-input",
+          type: "user_input",
+        },
+        PHONE,
+        noop,
+        { pendingAppKeys: () => Promise.resolve([]) }
       );
+      expect(twoFactorStep).toStrictEqual({
+        status: "step",
+        step: {
+          fields: [{ id: "password", name: "Password", type: "password" }],
+          instructions: "Enter your Telegram two-step verification password.",
+          loginId: "WA1",
+          stepId: "tg-2fa",
+          type: "user_input",
+        },
+      });
       setTelegramTwoFactor(false);
 
-      await expect(
-        reconnectMessagingNetwork(
-          {
-            answers: { password: "made-up-secret-value" },
-            loginId: "WA1",
-            network: "telegram",
-            stepId: "tg-2fa",
-            type: "user_input",
-          },
-          PHONE
-        )
-      ).rejects.toThrow(
-        "Not done: Telegram needs a password step. Finish signing in on your computer."
+      const done = await reconnectMessagingNetwork(
+        {
+          answers: { password: "made-up-secret-value" },
+          loginId: "WA1",
+          network: "telegram",
+          stepId: "tg-2fa",
+          type: "user_input",
+        },
+        PHONE
       );
+      expect(done).toStrictEqual({ network: "telegram", status: "done" });
+      await expect(readFile(SECRETS.networkForms, "utf8")).rejects.toThrow();
     });
   });
 });

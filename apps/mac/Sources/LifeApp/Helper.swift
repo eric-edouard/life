@@ -117,9 +117,19 @@ enum Helper {
         if input != nil { p.standardInput = stdin }
         do { try p.run() } catch { HelperRead.log(error); return (-1, "", error.localizedDescription) }
         if let input {
-            stdin.fileHandleForWriting.write(Data(input.utf8))
-            do { try stdin.fileHandleForWriting.close() } catch {
-                if p.isRunning { p.terminate() }; HelperRead.log(error); return (-1, "", error.localizedDescription)
+            // Suppress SIGPIPE on this pipe fd only so an early child exit surfaces EPIPE instead of killing the app.
+            _ = fcntl(stdin.fileHandleForWriting.fileDescriptor, F_SETNOSIGPIPE, 1)
+            do {
+                try stdin.fileHandleForWriting.write(contentsOf: Data(input.utf8))
+                try stdin.fileHandleForWriting.close()
+            } catch {
+                do { try stdin.fileHandleForWriting.close() } catch { /* returning write error */  }
+                do { try out.fileHandleForReading.close() } catch { /* returning write error */  }
+                do { try err.fileHandleForReading.close() } catch { /* returning write error */  }
+                if p.isRunning { p.terminate() }
+                p.waitUntilExit()
+                HelperRead.log(error)
+                return (-1, "", error.localizedDescription)
             }
         }
         async let o = readToEnd(out.fileHandleForReading)

@@ -41,10 +41,24 @@ export const taskArgs = (f: {
   ...(f.due === undefined ? [] : [`--due=${f.due ?? ""}`]),
 ];
 
-/** `<list id>/<task id>` as gog's two arguments. */
-const split = (id: string) => {
-  const at = id.indexOf("/");
-  return [id.slice(0, at), id.slice(at + 1)];
+/** One Google Tasks id segment (`listId` or `taskId`): non-empty, no `/`, never flag-shaped (`-`-prefixed). */
+const validPart = (part: string, label: string): string => {
+  if (!part || part.includes("/") || part.startsWith("-")) {
+    throw new Error(`Google Tasks: invalid ${label} ${JSON.stringify(part)}`);
+  }
+  return part;
+};
+
+/** `<list id>/<task id>` as gog's two arguments, validated so malformed or flag-shaped ids never reach `gog`. */
+const split = (id: string): [string, string] => {
+  const parts = id.split("/");
+  if (parts.length !== 2) {
+    throw new Error(
+      `Google Tasks: invalid task id ${JSON.stringify(id)} (expected <listId>/<taskId>)`
+    );
+  }
+  const [listId = "", taskId = ""] = parts;
+  return [validPart(listId, "list id"), validPart(taskId, "task id")];
 };
 
 /** One `gog tasks` call as `account`, its JSON. */
@@ -68,13 +82,14 @@ export function google(
     flags: string[],
     isKept: (t: GoogleTask) => boolean = () => true
   ): Promise<TodoItem[]> => {
+    const listId = validPart(l.id, "list id");
     const kept: TodoItem[] = [];
     const seen = new Set<string>();
     for (let page = ""; !seen.has(page);) {
       seen.add(page);
       const r = await gog<{ nextPageToken?: string; tasks?: GoogleTask[] }>([
         "list",
-        l.id,
+        listId,
         "--max=100",
         ...flags,
         ...(page ? [`--page=${page}`] : []),
@@ -104,11 +119,15 @@ export function google(
     }
     throw new Error(`Google Tasks: no list ${title ?? "at all"}`);
   };
-  const listOf = async (id: string) =>
-    (await lists()).find((l) => l.id === split(id)[0]) ?? {
-      id: split(id)[0] ?? "",
-      title: "",
-    };
+  const listOf = async (id: string) => {
+    const [listId] = split(id);
+    return (
+      (await lists()).find((l) => l.id === listId) ?? {
+        id: listId,
+        title: "",
+      }
+    );
+  };
   const get = async (id: string) => {
     const r = await gog<{ task?: GoogleTask }>(["get", ...split(id)]);
     if (!r.task) {
@@ -119,20 +138,25 @@ export function google(
   return {
     async add(c) {
       const l = await listNamed(c.list);
-      const r = await gog<{ task?: GoogleTask }>(["add", l.id, ...taskArgs(c)]);
+      const listId = validPart(l.id, "list id");
+      const r = await gog<{ task?: GoogleTask }>([
+        "add",
+        listId,
+        ...taskArgs(c),
+      ]);
       if (!r.task) {
         throw new Error("gog tasks add: no task in its answer");
       }
-      const { id } = r.task;
+      const id = validPart(r.task.id, "task id");
       let error: string | undefined;
       for (const s of c.subtasks ?? []) {
-        await gog(["add", l.id, ...taskArgs(s), `--parent=${id}`]).catch(
+        await gog(["add", listId, ...taskArgs(s), `--parent=${id}`]).catch(
           (e: Error) => {
             error ??= `partial: subtask: ${e.message}`;
           }
         );
       }
-      return { error, id: `${l.id}/${id}` };
+      return { error, id: `${listId}/${id}` };
     },
     can: new Set(["subtasks"]),
     async deleted() {
@@ -148,7 +172,7 @@ export function google(
       );
       return rows.flat();
     },
-    done: (id) => gog(["done", ...split(id)]),
+    done: (id) => Promise.resolve().then(() => gog(["done", ...split(id)])),
     async edit(id, f) {
       if (f.subtasks?.length) {
         throw new Error("Google Tasks cannot edit subtasks");
@@ -165,9 +189,10 @@ export function google(
     label: "Google Tasks",
     lists,
     prefix: "gtask",
-    remove: (id) => gog(["delete", ...split(id), "--force"]),
+    remove: (id) =>
+      Promise.resolve().then(() => gog(["delete", ...split(id), "--force"])),
     sections: async () => ({}),
     shared: async () => false,
-    undone: (id) => gog(["undo", ...split(id)]),
+    undone: (id) => Promise.resolve().then(() => gog(["undo", ...split(id)])),
   };
 }

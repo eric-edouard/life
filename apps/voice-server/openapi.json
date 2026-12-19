@@ -5412,6 +5412,9 @@
               }
             }
           },
+          "403": {
+            "description": "Map token: this audio is outside the current cached map"
+          },
           "404": {
             "description": "No such job or transcript",
             "content": {
@@ -5799,6 +5802,9 @@
                 }
               }
             }
+          },
+          "403": {
+            "description": "Map token: one or more voices are outside the current cached map"
           },
           "404": {
             "description": "No such job or transcript",

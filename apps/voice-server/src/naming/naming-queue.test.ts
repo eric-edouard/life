@@ -544,8 +544,10 @@ test("every card has a clip: a sample of its voice, else its own longest turns",
 });
 
 // Oct 15, the owner's phone: every clip played 20 s of a one-word turn. The provider stretched a
-// word over the cut-out silence after its interval; the clip is its words, and the voice's turns
-// with the most words come first.
+// word over the cut-out silence after its interval; the clip stops with its last clean word (a
+// word stretched past `RECOGNITION.maxWordSeconds` is dropped by `cleanRunOf` so the card never
+// opens on speech it hid, stopping turn 1 at 11 s), and the voice's turns with the most words
+// come first.
 test("a clip stops with its last word; a voice without samples plays its wordiest turns", () => {
   const me = owner();
   const start = NOON;
@@ -570,7 +572,7 @@ test("a clip stops with its last word; a voice without samples plays its wordies
     }));
   const words = parsed.words.filter((w) => w.start !== 10 && w.start !== 30);
   words.push(
-    // Turn 1: "turn" at 10 s, then "1" stretched into the next interval, 45 s later in capture time.
+    // Turn 1: "turn" at 10 s, then "1" (4 s in the interval, past the 3 s limit) stretched toward the next interval.
     ...said("speaker_1", ["turn", 10, 11], ["1", 11, 19]),
     // Turn 3: three words.
     ...said("speaker_1", ["turn", 30, 33], ["3", 33, 36], ["now", 36, 39])
@@ -591,15 +593,12 @@ test("a clip stops with its last word; a voice without samples plays its wordies
   const clips = card ? cardClips(env.db)(card) : [];
   expect(clips.slice(0, 2).map((c) => [c.turnIndex, c.text])).toEqual([
     [3, "turn 3 now"],
-    [1, "turn 1"],
+    [1, "turn"],
   ]);
   expect(clips[1]).toMatchObject({
     at: new Date(start + 10_000).toISOString(),
-    until: new Date(start + 15_000).toISOString(),
-    words: [
-      [0, 1000, 4],
-      [1000, 5000, 2],
-    ],
+    until: new Date(start + 11_000).toISOString(),
+    words: [[0, 1000, 4]],
   });
 });
 

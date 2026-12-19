@@ -102,7 +102,10 @@ final class MemoryStore: TokenStore {
     private let held: Mutex<LifeCredentials?>
     init(_ credentials: LifeCredentials? = nil) { held = Mutex(credentials) }
     func load() -> LifeCredentials? { held.withLock { $0 } }
-    func save(_ credentials: LifeCredentials) { held.withLock { $0 = credentials } }
+    @discardableResult func save(_ credentials: LifeCredentials) -> Bool {
+        held.withLock { $0 = credentials }
+        return true
+    }
     func clear() { held.withLock { $0 = nil } }
 }
 

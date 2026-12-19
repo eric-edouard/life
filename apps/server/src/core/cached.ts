@@ -117,18 +117,25 @@ export function cached<T>(
     return hit.value as Promise<T>;
   }
   const value: Promise<T> = Promise.resolve().then(async () => {
-    const resolved = await read();
-    entry.settled = { value: resolved };
-    if (
-      (resolved === null || resolved === undefined) &&
-      retryNullAfter !== ms
-    ) {
-      entry.at = now - ms + retryNullAfter;
+    try {
+      const resolved = await read();
+      entry.settled = { value: resolved };
+      if (
+        (resolved === null || resolved === undefined) &&
+        retryNullAfter !== ms
+      ) {
+        entry.at = now - ms + retryNullAfter;
+      }
+      if (memo.peek(key) === entry) {
+        memo.set(key, entry, retainedBytesOf(resolved));
+      }
+      return resolved;
+    } catch (error) {
+      if (memo.peek(key) === entry) {
+        memo.delete(key);
+      }
+      throw error;
     }
-    if (memo.peek(key) === entry) {
-      memo.set(key, entry, retainedBytesOf(resolved));
-    }
-    return resolved;
   });
   const entry: {
     at: number;

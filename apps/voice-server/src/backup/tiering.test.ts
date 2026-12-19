@@ -15,6 +15,8 @@ import {
   dueAudioTierJobs,
   dueColdPacks,
   memoryAudioStore,
+  ownerClock,
+  recordedOn,
 } from "../store/index";
 import { testConfig, testDb } from "../test-support/testing";
 import { ARCHIVE_COPY_WORKER_URL } from "../worker-urls";
@@ -575,3 +577,85 @@ test("real restic archives >30d cold pack with post-tag snapshot ID, survives Su
     rmSync(dir, { force: true, recursive: true });
   }
 }, 30_000);
+
+test("nightly() defers without recording audio.tiering when restic is busy, then retries and records once free", async () => {
+  const env = testDb();
+  try {
+    const audio = memoryAudioStore();
+    const packBytes = new Uint8Array([5, 4, 3, 2, 1]);
+    const pack = rawPack("dev1", "0009", sha256Hex(packBytes));
+    await keepRaw(env.db, audio, pack, packBytes);
+    env.db
+      .update(backupFiles)
+      .set({ createdAt: new Date(NOW.getTime() - 45 * DAY_MS) })
+      .where(eq(backupFiles.key, pack.key))
+      .run();
+
+    let calls = 0;
+    const tiering = audioTiering(
+      env.db,
+      testConfig("http://localhost"),
+      audio,
+      {
+        archiveColdPacks: () => {
+          calls += 1;
+          return Promise.resolve(calls === 1 ? null : "snap_cold_retry");
+        },
+      },
+      { transcode: null }
+    );
+    const { date } = ownerClock(NOW);
+
+    // First attempt: restic reports busy (null) -> deferred, not recorded, pack untouched.
+    const first = tiering.nightly(NOW);
+    expect(first).not.toBeNull();
+    await first;
+    expect(calls).toBe(1);
+    expect(recordedOn(env.db, "audio.tiering", date)).toBe(false);
+    expect(await audio.get(pack.key)).toEqual(packBytes);
+
+    // Next tick on the same night retries and succeeds -> recorded and pack pruned.
+    const second = tiering.nightly(NOW);
+    expect(second).not.toBeNull();
+    await second;
+    expect(calls).toBe(2);
+    expect(recordedOn(env.db, "audio.tiering", date)).toBe(true);
+    expect(await audio.get(pack.key)).toBeNull();
+
+    // Once recorded for the night, another tick does not run again.
+    expect(tiering.nightly(NOW)).toBeNull();
+    expect(calls).toBe(2);
+  } finally {
+    env.drop();
+  }
+});
+
+test("nightly() records audio.tiering normally when no cold packs are eligible", async () => {
+  const env = testDb();
+  try {
+    const audio = memoryAudioStore();
+    let archiveCalls = 0;
+    const tiering = audioTiering(
+      env.db,
+      testConfig("http://localhost"),
+      audio,
+      {
+        archiveColdPacks: () => {
+          archiveCalls += 1;
+          return Promise.resolve(null);
+        },
+      },
+      { transcode: null }
+    );
+    const { date } = ownerClock(NOW);
+
+    const run = tiering.nightly(NOW);
+    expect(run).not.toBeNull();
+    await run;
+    expect(archiveCalls).toBe(0);
+    expect(recordedOn(env.db, "audio.tiering", date)).toBe(true);
+    expect(tiering.nightly(NOW)).toBeNull();
+  } finally {
+    env.drop();
+  }
+});
