@@ -71,6 +71,10 @@ check runs on the clip before Life acts. An unsure voice is refused (his ruling 
   after the marked fragment closes the block. The ordinary recording-complete signal stays unchanged.
 - [ ] Wake mark · I05b. The phone posts it. The voice server cuts a marked block on a short pause and the ask is
   taken through the existing intake. The chain test of step 0 gains this case.
+  - [x] Server half (19 Dec 2026): the `heyLife` voice switch (Life's setting `voice.heyLife`, off by default)
+    replaces the test-only flag; the mark is `{ start, end }` (end 0 to 5 s after start), refused while the
+    switch is off; a synthetic mark is cut on the short pause, claimed first and completed in a voice-server test.
+  - [ ] Phone half: the detector, posting the mark, and reading the switch (it rides `/changes` in `switches`).
 - [x] Server priority · I06a. A marked job goes next under the existing permissions. Its clean
   samples use the interactive queue. Later samples in the same conversation cause the normal
   matcher to check the wake again. Synthetic only, with unchanged thresholds.
@@ -80,6 +84,12 @@ check runs on the clip before Life acts. An unsure voice is refused (his ruling 
   against [R05a](2026-12-19-hey-life-reliable.md), with bystander negative controls.
   Measure registration time and time to a confirmed speaker on a locked phone, and count his own asks wrongly
   refused. MAI unreachable: the clip is transcribed on the Mac, never sent anywhere else.
+  - [x] Server half (19 Dec 2026): the clip is isolated (`wakeClipOf`: from the greeting's `start` to the block's
+    end, speech before it left out) and recorded as `wake.clip` (job id and seconds) when the marked job completes.
+  - [ ] MAI send not built: local transcription took p50 3.3 s, p90 14 s on 254 of his blocks on 19 Dec; the
+    time goes to the block's close and upload, which the short-pause cut addresses. His 'Always MAI' ruling
+    stays recorded; the send is a small addition on `wake.clip`'s range if he still wants it.
+  - [ ] Phone half: everything measured on the phone above waits for the detector.
 - [ ] Listening cue · I07. A buzz or a notification at detection, replaced by the receipt. Only if false
   candidates stayed rare in I03: a false buzz is worse than none.
 - [ ] Docs and names · I08. `docs/glossary.md` (wake mark), `docs/voice/`,
@@ -170,6 +180,9 @@ MixConv model. Training waits for both migration delivery and the overseer's go.
 - **The speaker check stays local and stays the authority.** His ruling of 19 Dec 2026 on an unsure voice: "It
   should refuse, but also we just gotta make sure that it's 100% reliable, that it's know it's me and it's fast".
   MAI gives the words. The voice server says whose they are, on the same clip, at the same priority.
+- **MAI send not built (19 Dec 2026, the overseer):** local transcription took p50 3.3 s, p90 14 s on 254 of his
+  blocks on 19 Dec; the time goes to the block's close and upload, which the short-pause cut addresses. His
+  'Always MAI' ruling stays recorded; the send is a small addition on `wake.clip`'s range if he still wants it.
 - **Not chosen: MAI straight from the phone.** It puts the OpenRouter key on the phone and saves a few
   milliseconds. The ask reaches the Mac anyway.
 

@@ -15,6 +15,9 @@ import {
 } from "../store/index";
 import { json, router, SourceId, sizeLimit } from "./common";
 
+// The longest "Hey Life" a wake mark may span, from the phrase's start to the detector firing.
+const WAKE_PHRASE_MAX_MS = 5000;
+
 const Timeline = z
   .object({
     heardThrough: OffsetInstant.nullable().describe(
@@ -66,13 +69,25 @@ export function timelineRoutes({
     .openapi(
       createRoute({
         description:
-          "Hint that a Pendant greeting may start here. Accelerates a cut only. Never a press or an ask.",
+          "Hint that a Pendant greeting was heard: `start` when the phrase began, `end` when the phone's detector " +
+          "fired (at most 5 s later). Accelerates a cut only. Never a press or an ask. Not accepted while the " +
+          "`heyLife` switch is off.",
         method: "post",
         path: "/sources/{sourceId}/wakes",
         request: {
           body: {
             content: {
-              "application/json": { schema: z.object({ at: OffsetInstant }) },
+              "application/json": {
+                schema: z
+                  .object({ end: OffsetInstant, start: OffsetInstant })
+                  .refine(
+                    ({ end, start }) => {
+                      const heard = Date.parse(end) - Date.parse(start);
+                      return heard >= 0 && heard <= WAKE_PHRASE_MAX_MS;
+                    },
+                    { message: "end must be 0 to 5 s after start" }
+                  ),
+              },
             },
             required: true,
           },
@@ -87,8 +102,12 @@ export function timelineRoutes({
       }),
       (c) => {
         const { sourceId } = c.req.valid("param");
-        const { at } = c.req.valid("json");
-        const accepted = worker.markWake(sourceId, Date.parse(at));
+        const { end, start } = c.req.valid("json");
+        const accepted = worker.markWake({
+          end: Date.parse(end),
+          sourceId,
+          start: Date.parse(start),
+        });
         if (accepted) {
           mac.requestProof();
           worker.poke();

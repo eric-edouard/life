@@ -354,6 +354,9 @@ test("voice's settings go to the voice server first, settings.json after; a voic
     // `engine` follows to voice when voice runs it.
     await set("engine", "codex");
     expect(switches.engine).toBe("codex");
+    // A voice setting reaches the switch its key ends with.
+    await set("voice.heyLife", true);
+    expect(switches.heyLife).toBe(true);
   } finally {
     server.close();
   }

@@ -10,7 +10,6 @@ export interface IdentityConfig {
   IDENTITY_URL?: string;
 }
 export interface TranscriptionConfig extends IdentityConfig, AlertConfig {
-  heyLife?: boolean;
   LIFE_CLOUD_SPEECH_SCOPE?: CloudSpeechScope;
   mai: MaiTransport;
   OPENROUTER_API_KEY?: string;

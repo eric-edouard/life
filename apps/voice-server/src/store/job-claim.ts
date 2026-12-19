@@ -2,9 +2,12 @@ import type { Db } from "@voice/db";
 import { transcriptionJobs as jobs } from "@voice/db/schema";
 import { and, eq, gte, isNull, lte, or, sql } from "drizzle-orm";
 
+// A possible greeting on a source: `start` when the phrase began, `end` when the phone's detector
+// fired (epoch ms, routes/timeline.ts). Only `start` places it in a job.
 export interface WakeMark {
-  at: number;
+  end: number;
   sourceId: string;
+  start: number;
 }
 
 // A mark inside trimmed silence does not identify a job. Priority never changes authorization.
@@ -15,7 +18,7 @@ export const coversWake = (
   !!mark &&
   job.sourceId === mark.sourceId &&
   !!job.map?.segments.some(
-    ([start, end]) => start <= mark.at && mark.at <= end
+    ([start, end]) => start <= mark.start && mark.start <= end
   );
 
 /** The bounded eligible claim, ordered by attempts before age. */
@@ -32,8 +35,8 @@ export const claimDueJobsQuery = (
     .where(
       and(
         mark && eq(jobs.sourceId, mark.sourceId),
-        mark && lte(jobs.captureStart, new Date(mark.at)),
-        mark && gte(jobs.captureEnd, new Date(mark.at)),
+        mark && lte(jobs.captureStart, new Date(mark.start)),
+        mark && gte(jobs.captureEnd, new Date(mark.start)),
         sql`${jobs.state} = 'queued'`,
         sql`${jobs.objectKey} is not null`,
         or(isNull(jobs.captureEnd), lte(jobs.captureEnd, vouched)),
@@ -52,9 +55,11 @@ export const claimDueJobs = (
 ): (typeof jobs.$inferSelect)[] => {
   // Keep the normal indexed claim bounded. The marked job must independently pass the same gates.
   const due = claimDueJobsQuery(db, at, vouched, room).all();
-  if (!mark || !room) return due;
+  if (!(mark && room)) {
+    return due;
+  }
   const first = claimDueJobsQuery(db, at, vouched, 1, mark).get();
-  if (!first || !coversWake(first, mark)) {
+  if (!(first && coversWake(first, mark))) {
     return due;
   }
   return [first, ...due.filter((j) => j.id !== first.id)].slice(0, room);

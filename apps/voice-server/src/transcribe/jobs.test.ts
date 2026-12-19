@@ -33,6 +33,7 @@ import {
 } from "../test-support/testing";
 import { PARSER_VERSION } from "./mai";
 import { priceAdmission } from "./mai-pricing";
+import { wakeClipOf } from "./transcript";
 import { rebuildTurns } from "./turns";
 
 const {
@@ -371,8 +372,8 @@ const until = async (ok: () => boolean | Promise<boolean>) => {
 };
 
 test("dictation the Mac hasn't reported yet reaches the audio store, never MAI: its range withdraws the job, and the Mac's word sends the rest", async () => {
-  const MAC_TOKEN = "mac-test-token";
-  const app = appWith({ ...withMai, MAC_TOKEN_HASH: sha256Hex(MAC_TOKEN) });
+  const MacToken = "mac-test-token";
+  const app = appWith({ ...withMai, MAC_TOKEN_HASH: sha256Hex(MacToken) });
   setSwitches(env.db, { transcriber: "mai" });
   const server = Bun.serve({
     fetch: app.fetch,
@@ -401,7 +402,7 @@ test("dictation the Mac hasn't reported yet reaches the audio store, never MAI: 
     ) => WebSocket;
     const ws = new BunSocket(
       `ws://localhost:${server.port}/quiet-ranges/socket?protocol=${MAC_PROTOCOL}`,
-      { headers: { Authorization: `Bearer ${MAC_TOKEN}` } }
+      { headers: { Authorization: `Bearer ${MacToken}` } }
     );
     await new Promise((resolve) => {
       ws.onopen = resolve;
@@ -622,16 +623,36 @@ test("wake priority respects held audio, retry deadlines, source and trimmed sil
       .run();
     const due = (now: number, through: number) =>
       claimDueJobs(fixture.db, new Date(now), new Date(through), 1, {
+        end: 25,
         sourceId: SOURCE,
-        at: 20,
+        start: 20,
       });
     expect(due(94, 100)).toEqual([]);
     expect(due(100, 89)).toEqual([]);
     const [job] = due(100, 100);
-    if (!job) throw Error("missing eligible job");
-    expect(coversWake(job, { sourceId: SOURCE, at: 20 })).toBe(true);
-    expect(coversWake(job, { sourceId: SOURCE, at: 40 })).toBe(false);
-    expect(coversWake(job, { sourceId: "other", at: 20 })).toBe(false);
+    if (!job) {
+      throw Error("missing eligible job");
+    }
+    expect(coversWake(job, { end: 25, sourceId: SOURCE, start: 20 })).toBe(
+      true
+    );
+    expect(coversWake(job, { end: 45, sourceId: SOURCE, start: 40 })).toBe(
+      false
+    );
+    expect(coversWake(job, { end: 25, sourceId: "other", start: 20 })).toBe(
+      false
+    );
+    // The clip starts at the greeting: the kept speech before it ([10, 30], then a 400 ms separator) is left out.
+    expect(wakeClipOf(job, { end: 65, sourceId: SOURCE, start: 60 })).toEqual({
+      end: job.preparedDurationSeconds,
+      start: 0.43,
+    });
+    expect(
+      wakeClipOf(job, { end: 45, sourceId: SOURCE, start: 40 })
+    ).toBeNull();
+    expect(
+      wakeClipOf(job, { end: 65, sourceId: "other", start: 60 })
+    ).toBeNull();
   } finally {
     fixture.drop();
   }

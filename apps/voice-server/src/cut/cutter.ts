@@ -15,7 +15,12 @@ import type { Db } from "@voice/db";
 import type { JobMap, speechFragments } from "@voice/db/schema";
 import { joinTouching } from "@voice/db/schema";
 import { captureRange } from "../shared/index";
-import type { AdmissionPrice, AudioStore, BlockIdentity } from "../store/index";
+import type {
+  AdmissionPrice,
+  AudioStore,
+  BlockIdentity,
+  WakeMark,
+} from "../store/index";
 import {
   admit,
   blockKey,
@@ -189,7 +194,7 @@ export const cut = async (
   vouched: () => Date,
   now: number,
   price: AdmissionPrice,
-  wake?: { sourceId: string; at: number }
+  wake?: WakeMark
 ): Promise<number | null> => {
   const wakes: number[] = [];
   let heldSource: string | undefined;
@@ -256,7 +261,7 @@ const decidedBlocks = function* decidedBlocks(
 const fragmentBlocks = function* fragmentBlocks(
   db: Db,
   now: number,
-  wake?: { sourceId: string; at: number }
+  wake?: WakeMark
 ): Generator<FragmentBlock> {
   const group: FragmentRow[] = [];
   let presses: number[] = [];
@@ -270,7 +275,7 @@ const fragmentBlocks = function* fragmentBlocks(
     }
     if (group.length === 0) {
       greetingAt =
-        wake?.sourceId === row.fragment.sourceId ? wake.at : undefined;
+        wake?.sourceId === row.fragment.sourceId ? wake.start : undefined;
       presses = pendingPressesForSource(db, row.fragment.sourceId);
     }
     group.push(row);

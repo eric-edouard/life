@@ -5,6 +5,7 @@
 // follow no switch (search.ts). `transcriber` is the explicit language mode: `local` (speech service
 // alone), `hybrid` (speech service with MAI for identified nonlocal turns >= 1 s), or `mai` (whole
 // recording to MAI on explicit choice only). Legacy `speech` or `scribe` rows grant nothing.
+// `heyLife`, off by default: the phone listens for "Hey Life" and posts a wake mark (routes/timeline.ts).
 
 import { clock } from "@life/server/src/core/clock";
 import type { Db } from "@voice/db";
@@ -16,6 +17,7 @@ import { record } from "./events";
 export interface Switches {
   ai: boolean;
   engine: MacEngine;
+  heyLife: boolean;
   openAppAfterMinutes: number;
   transcriber: (typeof transcriberChoices)[number];
   transcription: boolean;
@@ -24,6 +26,7 @@ export interface Switches {
 const DEFAULTS: Switches = {
   ai: false,
   engine: "claude",
+  heyLife: false,
   openAppAfterMinutes: 15,
   transcriber: "local",
   transcription: true,
@@ -44,6 +47,7 @@ export function loadSwitches(db: Db) {
     ? {
         ai: row.ai,
         engine: row.engine,
+        heyLife: row.heyLife,
         openAppAfterMinutes: row.openAppAfterMinutes,
         transcriber: isTranscriberChoice(row.transcriber)
           ? row.transcriber
@@ -61,6 +65,7 @@ export function setSwitches(
     ai?: boolean | undefined;
     transcription?: boolean | undefined;
     engine?: MacEngine | undefined;
+    heyLife?: boolean | undefined;
     openAppAfterMinutes?: number | undefined;
     transcriber?: Switches["transcriber"] | undefined;
   }
@@ -69,6 +74,7 @@ export function setSwitches(
   const after: Switches = {
     ai: patch.ai ?? before.ai,
     engine: patch.engine ?? before.engine,
+    heyLife: patch.heyLife ?? before.heyLife,
     openAppAfterMinutes:
       patch.openAppAfterMinutes ?? before.openAppAfterMinutes,
     transcriber: patch.transcriber ?? before.transcriber,

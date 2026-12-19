@@ -35,8 +35,10 @@ when the network returns. A run cut short loses nothing: the next resumes. Captu
    [`docs/voice/timeline.md`](timeline.md)), with `heardThrough` and `sentThrough`: where the first kept second not sent
    starts, or heard-through when none waits. The server closes blocks on it.
 
-   The server accepts a wake mark only in synthetic tests while the phone trial is on hold.
-   A device posts a possible greeting instant to `POST /sources/{sourceId}/wakes`. Only the latest
+   The server accepts a wake mark only while the owner's `heyLife` switch is on (Life's setting
+   `voice.heyLife`, off by default); off, it answers `accepted: false` and nothing changes. A device
+   posts a possible greeting to `POST /sources/{sourceId}/wakes` as `{ start, end }`: `start` when the
+   phrase began, `end` when its detector fired, at most 5 s later (else 400). Only the latest
    hint is kept in memory. A restart loses the acceleration and leaves normal processing intact.
    A marked block closes early once sent-through and the next fragment, if present, prove two
    seconds without kept speech. It still needs Mac proof and passes the quiet checks. This short
@@ -46,6 +48,12 @@ when the network returns. A run cut short loses nothing: the next resumes. Captu
    The transcription mode and its permissions stay the same. The local speaker check uses the
    speech helper's interactive queue. Later clean samples in the same conversation trigger another
    match of the latest marked job using the existing recognition rules.
+
+   The wake clip is the marked job's audio from the greeting's `start` to the block's end, in the
+   block's seconds (`wakeClipOf`, through the job's map); speech before the greeting is outside it.
+   When the marked job completes, the event `wake.clip` records its job id and the clip's `start` and
+   `end` (`start` is also the seconds left out before it), never words. Nothing sends the clip
+   anywhere yet: a later MAI send would route exactly that range and nothing else of the block.
 
    One rule decides what goes up: kept speech on every page the server doesn't hold, across the whole archive, read
    an hour of capture at a time. The phone keeps one cursor in `upload.sqlite`: below it every page is with the

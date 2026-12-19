@@ -7,11 +7,12 @@ import type {
   Turn,
   TurnRef,
   TurnWord,
+  transcriptionJobs,
   turns as turnRows,
   Word,
 } from "@voice/db/schema";
 import { startsOf } from "../shared/index";
-import type { quietIn } from "../store/index";
+import type { quietIn, WakeMark } from "../store/index";
 import {
   assignmentsByJob,
   earliestBusyCapture,
@@ -45,6 +46,24 @@ export function keptAt(map: JobMap, at: number) {
   const i = map.segments.findIndex(([from, to]) => from <= at && at < to);
   const [start = 0, end = 0] = map.segments[i] ?? [];
   return i < 0 ? null : { end, prepared: (startsOf(map)[i] ?? 0) + at - start };
+}
+
+// The marked job's wake clip in its own block seconds: from the greeting's start to the block's
+// end, so speech before the greeting stays outside it. Null when the mark isn't in its kept audio.
+export function wakeClipOf(
+  job: Pick<
+    typeof transcriptionJobs.$inferSelect,
+    "map" | "preparedDurationSeconds" | "sourceId"
+  >,
+  mark: WakeMark
+) {
+  const kept =
+    job.sourceId === mark.sourceId && job.map
+      ? keptAt(job.map, mark.start)
+      : null;
+  return kept
+    ? { end: job.preparedDurationSeconds, start: kept.prepared / 1000 }
+    : null;
 }
 
 /** Immediately preceding visible turn in the same conversation (`naming-clips.ts`). IDs only; clients resolve display labels. */

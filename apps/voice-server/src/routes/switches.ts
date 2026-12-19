@@ -24,6 +24,12 @@ export const SwitchesView = z
       .describe(
         "Which subscription runs AI on the Mac: Claude Max or ChatGPT Codex"
       ),
+    heyLife: z
+      .boolean()
+      .describe(
+        "Hey Life on the phone, off by default. On, the phone may post a wake mark " +
+          "(`POST /sources/{sourceId}/wakes`) so a spoken ask is cut and heard sooner. Off, marks are refused"
+      ),
     openAppAfterMinutes: z
       .number()
       .int()

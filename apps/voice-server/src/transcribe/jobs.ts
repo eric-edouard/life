@@ -59,6 +59,7 @@ import {
   speechServiceSet,
   transcribeBlock,
 } from "./speech-service";
+import { wakeClipOf } from "./transcript";
 
 // A block heard at the speech service stops waiting for a MAI slot this long before its cut-off, so reconcile
 // never takes a live wait for a send cut off.
@@ -486,13 +487,22 @@ export function jobWorker(
   const w: Worker = {
     audio,
     completed: (job) => {
-      const isWake = coversWake(job, w.mark());
-      if (isWake) mark = undefined;
+      const held = w.mark();
+      const isWake = coversWake(job, held);
+      if (held && isWake) {
+        mark = undefined;
+        // A future MAI send of the wake clip routes exactly this range (route-turns.ts `maiRanges`),
+        // nothing else of the block. `start` is also the block's seconds left out before the greeting.
+        const clip = wakeClipOf(job, held);
+        if (clip) {
+          record(db, "wake.clip", { job: job.id, ...clip });
+        }
+      }
       return onCompleted(job, isWake);
     },
     config,
     db,
-    mark: () => (config.heyLife ? mark : undefined),
+    mark: () => (switches().heyLife ? mark : undefined),
     paidComposerSend: paidComposerSendOf(config, slots),
     paidSend: paidSendOf(config, slots),
     slots,
@@ -551,16 +561,18 @@ export function jobWorker(
   });
   // `work` for a caller that doesn't wait; a failure is logged.
   const poke = () => {
-    if (w.mark()) needsCut = true;
+    if (w.mark()) {
+      needsCut = true;
+    }
     work().catch((error: unknown) => reportError(db, "job worker", error));
   };
 
   return {
-    markWake(sourceId: string, at: number) {
-      if (!config.heyLife || stopped) {
+    markWake(wake: WakeMark) {
+      if (!switches().heyLife || stopped) {
         return false;
       }
-      mark = { sourceId, at };
+      mark = wake;
       return true;
     },
     // What follows every stored transcript (services.ts).

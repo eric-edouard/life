@@ -231,8 +231,6 @@ const Env = z.object({
 const REMOTE_DICTATION_GRANT_ENV = "LIFE_REMOTE_DICTATION_GRANTED";
 
 export type Config = z.infer<typeof Env> & {
-  // Only synthetic tests opt in until the phone detector passes its wear trial.
-  heyLife?: boolean;
   mai: MaiTransport;
   pushRelayUrl: string;
   remoteDictationGranted?: boolean;

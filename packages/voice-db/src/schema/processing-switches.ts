@@ -22,6 +22,7 @@ export const processingSwitches = sqliteTable("processing_switches", {
     .notNull()
     .default("mac"),
   engine: text("engine", { enum: macEngines }).notNull().default("claude"),
+  heyLife: boolean("hey_life").notNull().default(false),
   id: integer("id").primaryKey().default(1),
   // Minutes the Pendant's audio may wait on the phone before the server asks the owner to open
   // the app (latency.ts); 0 is off. Its default is `switches.ts` DEFAULTS.

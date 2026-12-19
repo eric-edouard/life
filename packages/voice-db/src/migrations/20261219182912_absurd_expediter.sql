@@ -1,0 +1,1 @@
+ALTER TABLE `processing_switches` ADD `hey_life` integer DEFAULT false NOT NULL;

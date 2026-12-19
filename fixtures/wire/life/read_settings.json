@@ -1480,6 +1480,25 @@
       "control": {
         "kind": "switch"
       },
+      "default": false,
+      "info": {
+        "default": "Off until you turn it on.",
+        "effect": "When on, your phone tells your Mac where you said it, and that part of the recording is transcribed first. Saying “Hey Life” works either way: when off, Life hears it once the recording is transcribed as usual.",
+        "title": "Hear “Hey Life” on your phone",
+        "what": "Your phone listens for “Hey Life” in your pendant's audio, so Life hears what you ask sooner."
+      },
+      "isUnavailable": true,
+      "isChanged": false,
+      "needs": "pendant",
+      "key": "voice.heyLife",
+      "label": "Hear “Hey Life” on your phone",
+      "section": "pendant",
+      "value": null
+    },
+    {
+      "control": {
+        "kind": "switch"
+      },
       "default": true,
       "info": {
         "default": "On, running locally on your Mac so transcripts show who spoke.",

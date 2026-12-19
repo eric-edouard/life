@@ -2,6 +2,7 @@
 // its failures, and authorized release of legacy unsent credit waits.
 import { expect, test } from "bun:test";
 import {
+  events,
   sources,
   transcriptionJobs,
   transcripts,
@@ -293,7 +294,7 @@ test("hybrid mode with no local speech helper never falls back to whole MAI", as
 
 test("marked speech goes next without expanding cloud authority", async () => {
   const app = appWith(withSpeech);
-  app.s.config.heyLife = true;
+  setSwitches(env.db, { heyLife: true });
   speech.priorities.length = 0;
   speech.heard = {
     durationSeconds: 5,
@@ -322,12 +323,16 @@ test("marked speech goes next without expanding cloud authority", async () => {
         set: { heardThrough: through, sentThrough: through },
       })
       .run();
-    worker.markWake(SOURCE, at + 100);
+    worker.markWake({ end: at + 700, sourceId: SOURCE, start: at + 100 });
     worker.poke();
   };
   const order: [number, boolean][] = [];
+  let marked = "";
   worker.onCompleted(async (job, isWake) => {
     order.push([job.captureStart?.getTime() ?? 0, isWake]);
+    if (isWake) {
+      marked = job.id;
+    }
   });
   await worker.work();
   expect(order).toEqual([
@@ -337,4 +342,19 @@ test("marked speech goes next without expanding cloud authority", async () => {
   ]);
   expect(speech.priorities).toEqual(["ordinary", "ordinary", "ordinary"]);
   expect(uploads()).toHaveLength(0);
+  // Its clip starts 100 ms in, at the greeting, and runs to the block's end.
+  expect(
+    env.db
+      .select()
+      .from(events)
+      .where(eq(events.name, "wake.clip"))
+      .all()
+      .map((e) => e.fields)
+  ).toEqual([
+    {
+      end: jobRow(marked).preparedDurationSeconds,
+      job: marked,
+      start: 0.1,
+    },
+  ]);
 });

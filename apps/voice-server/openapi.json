@@ -2506,6 +2506,10 @@
             "enum": ["claude", "codex"],
             "description": "Which subscription runs AI on the Mac: Claude Max or ChatGPT Codex"
           },
+          "heyLife": {
+            "type": "boolean",
+            "description": "Hey Life on the phone, off by default. On, the phone may post a wake mark (`POST /sources/{sourceId}/wakes`) so a spoken ask is cut and heard sooner. Off, marks are refused"
+          },
           "openAppAfterMinutes": {
             "type": "integer",
             "minimum": 0,
@@ -2525,6 +2529,7 @@
         "required": [
           "ai",
           "engine",
+          "heyLife",
           "openAppAfterMinutes",
           "transcriber",
           "transcription"
@@ -6213,6 +6218,10 @@
                     "enum": ["claude", "codex"],
                     "description": "Which subscription runs AI on the Mac: Claude Max or ChatGPT Codex"
                   },
+                  "heyLife": {
+                    "type": "boolean",
+                    "description": "Hey Life on the phone, off by default. On, the phone may post a wake mark (`POST /sources/{sourceId}/wakes`) so a spoken ask is cut and heard sooner. Off, marks are refused"
+                  },
                   "openAppAfterMinutes": {
                     "type": "integer",
                     "minimum": 0,
@@ -6331,7 +6340,7 @@
     },
     "/sources/{sourceId}/wakes": {
       "post": {
-        "description": "Hint that a Pendant greeting may start here. Accelerates a cut only. Never a press or an ask.",
+        "description": "Hint that a Pendant greeting was heard: `start` when the phrase began, `end` when the phone's detector fired (at most 5 s later). Accelerates a cut only. Never a press or an ask. Not accepted while the `heyLife` switch is off.",
         "parameters": [
           {
             "schema": {
@@ -6352,12 +6361,16 @@
               "schema": {
                 "type": "object",
                 "properties": {
-                  "at": {
+                  "end": {
+                    "type": "string",
+                    "format": "date-time"
+                  },
+                  "start": {
                     "type": "string",
                     "format": "date-time"
                   }
                 },
-                "required": ["at"]
+                "required": ["end", "start"]
               }
             }
           }

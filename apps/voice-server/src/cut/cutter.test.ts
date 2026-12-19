@@ -51,14 +51,11 @@ beforeEach(() => {
 
 const SOURCE = "pendant-1";
 const auth = { Authorization: `Bearer ${OWNER_TOKEN}` };
-const build = (heyLife = false) => {
+const build = () => {
   const s = services(
-    {
-      ...testConfig(`http://localhost:${fake.server.port}`, {
-        LIFE_CLOUD_SPEECH_SCOPE: "mai",
-      }),
-      heyLife,
-    },
+    testConfig(`http://localhost:${fake.server.port}`, {
+      LIFE_CLOUD_SPEECH_SCOPE: "mai",
+    }),
     env.db,
     { audio: audioStore }
   );
@@ -193,17 +190,34 @@ test("a wake needs a proven pause after the greeting, even when the phone stops 
   expect(close(8000, 1000, [span(0, 4), span(5, 1)]).last).toBe(1);
 });
 
-test("a live wake hint only accelerates its own source when enabled, without a press", async () => {
+const postWake = (app: App, source: string, start: number, end: number) =>
+  app.request(`/sources/${source}/wakes`, {
+    body: JSON.stringify({
+      end: new Date(end).toISOString(),
+      start: new Date(start).toISOString(),
+    }),
+    headers: { ...auth, "Content-Type": "application/json" },
+    method: "POST",
+  });
+
+test("a wake mark needs its end 0 to 5 s after its start", async () => {
+  setSwitches(env.db, { heyLife: true });
+  const app = appWith();
+  expect((await postWake(app, SOURCE, 10_000, 9999)).status).toBe(400);
+  expect((await postWake(app, SOURCE, 10_000, 15_001)).status).toBe(400);
+  expect(await (await postWake(app, SOURCE, 10_000, 15_000)).json()).toEqual({
+    accepted: true,
+  });
+});
+
+test("a live wake hint only accelerates its own source when the switch is on, without a press, and records its clip", async () => {
+  // The greeting starts 500 ms into `a`'s second kept stretch: its first stretch is speech before it.
+  const greeting = (a.map.segments[1]?.[0] ?? 0) + 500;
   const hint = async (app: App, source = SOURCE) =>
-    (
-      await app.request(`/sources/${source}/wakes`, {
-        body: JSON.stringify({ at: new Date(lastEnd(a) - 1).toISOString() }),
-        headers: { ...auth, "Content-Type": "application/json" },
-        method: "POST",
-      })
-    ).json();
+    (await postWake(app, source, greeting, greeting + 1000)).json();
   expect(await hint(appWith())).toEqual({ accepted: false });
-  const app = build(true);
+  setSwitches(env.db, { heyLife: true });
+  const app = build();
   try {
     expect((await putFragment(app, a)).status).toBe(200);
     expect(await hint(app, "other")).toEqual({ accepted: true });
@@ -215,6 +229,19 @@ test("a live wake hint only accelerates its own source when enabled, without a p
     await app.s.worker.work();
     expect(jobs()).toMatchObject([{ endedOnSilence: false }]);
     expect(uploads()).toHaveLength(1);
+    const [job] = jobs();
+    expect(job?.state).toBe("completed");
+    // In the block's seconds: the first stretch (1 s) and its separator (0.4 s), then 0.5 s.
+    expect(
+      env.db
+        .select()
+        .from(events)
+        .where(eq(events.name, "wake.clip"))
+        .all()
+        .map((e) => e.fields)
+    ).toEqual([
+      { end: job?.preparedDurationSeconds, job: job?.id, start: 1.9 },
+    ]);
     expect(
       (
         await (

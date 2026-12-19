@@ -189,6 +189,7 @@
   "switches": {
     "ai": false,
     "engine": "claude",
+    "heyLife": false,
     "openAppAfterMinutes": 15,
     "transcriber": "local",
     "transcription": true

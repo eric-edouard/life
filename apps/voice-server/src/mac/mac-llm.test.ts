@@ -80,7 +80,7 @@ beforeEach(() => {
 
 // Waits for `ok` to hold; the test timeout bounds it.
 async function until<T>(read: () => T | Promise<T>, ok: (value: T) => boolean) {
-  for (;;) {
+  while (true) {
     // biome-ignore lint/performance/noAwaitInLoops: polling
     const value = await read();
     if (ok(value)) {
@@ -272,6 +272,7 @@ test("switches: AI off, a run waits with the Mac there and runs once AI is back 
   expect(await put({ ai: false, transcription: false })).toEqual({
     ai: false,
     engine: "claude",
+    heyLife: false,
     openAppAfterMinutes: 15,
     transcriber: "local",
     transcription: false,
@@ -282,6 +283,7 @@ test("switches: AI off, a run waits with the Mac there and runs once AI is back 
   expect(changes.switches).toEqual({
     ai: false,
     engine: "claude",
+    heyLife: false,
     openAppAfterMinutes: 15,
     transcriber: "local",
     transcription: false,
@@ -293,6 +295,7 @@ test("switches: AI off, a run waits with the Mac there and runs once AI is back 
   expect(await put({ ai: true })).toEqual({
     ai: true,
     engine: "claude",
+    heyLife: false,
     openAppAfterMinutes: 15,
     transcriber: "local",
     transcription: false,

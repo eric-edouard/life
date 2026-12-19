@@ -108,6 +108,7 @@ export const VOICE_VALUES: Record<string, z.ZodType> = {
     )
     .max(100),
   "voice.ai": z.boolean(),
+  "voice.heyLife": z.boolean(),
 };
 
 /** A part whose presence is the switch: `on` is stored when it is turned on. */
