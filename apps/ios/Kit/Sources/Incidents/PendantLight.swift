@@ -107,7 +107,7 @@ extension PendantLight {
             todo: "Bring it back to room temperature.", isProblem: true),
         PendantLight(
             id: "microphone", colours: [.red], pattern: .breathing(period: 3), looks: "Breathing red",
-            means: "Its microphone didn't start", todo: "Restart it.", isProblem: true),
+            means: "Its microphone didn’t start", todo: "Restart it.", isProblem: true),
         PendantLight(
             id: "startUp", colours: [.red], pattern: .blinks(1, on: 0.06, every: 0.12, cycle: 0.12),
             looks: "Very fast red", means: "It failed to start",
@@ -137,7 +137,7 @@ extension PendantLight {
             todo: "Charge it, then press its button.", isProblem: false),
         PendantLight(
             id: "clock", colours: [.red], pattern: .blinks(1, on: 1, every: 2, cycle: 2),
-            looks: "Red blinking each second (blue between, while connected)", means: "Its clock isn't set yet",
+            looks: "Red blinking each second (blue between, while connected)", means: "Its clock isn’t set yet",
             todo: "Connect it to this phone: Life sets it.", isProblem: true),
         PendantLight(
             id: "safeMode", colours: [.red], pattern: .blinks(1, on: 0.05, every: 1, cycle: 1),
@@ -204,12 +204,12 @@ extension PendantLight {
         switch moment {
         case .looking:
             "Its light should be steady red: on, waiting for a phone. No light: charge it, then press its button."
-        case .choosing: "They all show red until one connects. Pick one: if it's yours, its light turns blue."
-        case .found: "Its light turns blue once connected. If yours stays red, this one is someone else's."
-        case .notConnected: "Red on it: on, not connected. Blue: another phone holds it. No light: it's off or flat."
+        case .choosing: "They all show red until one connects. Pick one: if it’s yours, its light turns blue."
+        case .found: "Its light turns blue once connected. If yours stays red, this one is someone else’s."
+        case .notConnected: "Red on it: on, not connected. Blue: another phone holds it. No light: it’s off or flat."
         case .notAnswering:
             "A short red flash each second means safe mode: hold its button 3 seconds, then turn it on."
-        case .busyElsewhere: "Blue on it while Life isn't connected means another phone or app holds it."
+        case .busyElsewhere: "Blue on it while Life isn’t connected means another phone or app holds it."
         case .storageFull: nil
         }
     }
@@ -218,7 +218,7 @@ extension PendantLight {
         switch moment {
         case .looking: "Its light should be steady blue: ready to pair."
         case .choosing: "Only one showing steady blue is ready to pair."
-        case .found: "Steady blue means it's waiting to pair. It turns white once it records."
+        case .found: "Steady blue means it’s waiting to pair. It turns white once it records."
         case .notConnected: "White on it: it keeps recording, and syncs once back in reach."
         case .notAnswering: "Breathing red on it: restart it. Very fast red: it failed to start."
         case .busyElsewhere: "White on it means it keeps recording meanwhile."

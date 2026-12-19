@@ -36,7 +36,7 @@ struct LightGuide: View {
                     RowGroup(label: kinds.count > 1 ? kind.modelName : nil, surface: .sheet) {
                         rows(lights.filter { !$0.isProblem }, time)
                     }
-                    RowGroup(label: "When something's wrong", surface: .sheet) {
+                    RowGroup(label: "When something’s wrong", surface: .sheet) {
                         rows(lights.filter(\.isProblem), time)
                     }
                 }
