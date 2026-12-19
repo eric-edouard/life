@@ -263,7 +263,7 @@ const pairStep = async (page: Page): Promise<void> => {
   await settle(page, "8-pair-code");
   const gateway = await gatewayOf(first);
   process.stdout.write(
-    `gateway ${gateway.pid} at ${gateway.addresses.join(", ")}\n`
+    `gateway ${gateway.pid}: ${gateway.addresses.length} direct addresses\n`
   );
 
   // A stopped gateway: killed outright, then dialed where it was before the supervisor starts another.
@@ -275,7 +275,7 @@ const pairStep = async (page: Page): Promise<void> => {
   if (!refused.includes("no answer within")) {
     failures.push(`a stopped gateway: the phone ${refused}`);
   }
-  process.stdout.write(`a stopped gateway: ${refused}\n`);
+  process.stdout.write(`a stopped gateway: ${refused.slice(-80)}\n`);
   await expectStillWaiting(page, "a stopped gateway");
 
   // The page's own word for a pairing that never came: "Not paired yet" after 3 minutes, with a new code.

@@ -1,6 +1,7 @@
 import { existsSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { dirname, join } from "node:path";
+import { isMainThread } from "node:worker_threads";
 
 // A temp folder that exists, before anything here makes one: a TMPDIR inherited from the process that started the app
 // may be gone (1 Dec 2026: the night lost to `ENOENT mkdtemp`); the system's own then.
@@ -32,7 +33,9 @@ export const isToolsFirstOnPath = (
  * programs against its initial PATH. The child inherits the corrected PATH, so it runs without another restart.
  * Compiled Bun's argv[1] is the embedded entry; the user's arguments follow it.
  */
-if (IS_COMPILED_HELPER && process.platform === "win32") {
+// The main thread only: a worker (the search pool's) shares its process's environment, set already, and must never
+// start the exe again and exit (on Windows that ended every search worker at its start, exit 0).
+if (IS_COMPILED_HELPER && process.platform === "win32" && isMainThread) {
   const exe = dirname(process.execPath);
   const tools = join(exe, "tools", "bin");
   const app = appMachineDir(process.platform, process.env, homedir());
