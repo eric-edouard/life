@@ -163,14 +163,12 @@ export function latestPassages(
       voiceId(turn.jobId, turn.speakerLabel);
     const named = people.get(row?.personId ?? "");
     if (named) {
-      const isHis = row?.source === "owner";
-      return {
-        isOwner: named.isOwner,
-        match: isHis ? null : (row?.score ?? null),
-        name: named.name,
-        state: isHis ? ("named" as const) : ("recognized" as const),
-        voice,
-      };
+      // His own answer carries no score: it is named, not recognized.
+      const how =
+        row?.source === "owner"
+          ? { match: null, state: "named" as const }
+          : { match: row?.score ?? null, state: "recognized" as const };
+      return { isOwner: named.isOwner, name: named.name, voice, ...how };
     }
     const nobody = { isOwner: false, match: null, name: null, voice };
     if (!isOpen(row, turn.speakerLabel)) {
