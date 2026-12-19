@@ -1,8 +1,9 @@
 # Pendant firmware updates inside Life [IMPLEMENTING]
 
 Created: 2026-12-19
-Branch: t3/firmware-updates-plan
-PRs: D (t3/omi-firmware-update, taken over from its builder), F1, F2 below
+Updated: 2026-12-19
+Branch: t3/firmware-f1
+PRs: #3815 (plan), #3824 (D), #3827 (F2), F1 (this branch)
 
 ## Goal
 
@@ -118,7 +119,10 @@ loader too; Omi's own 3.0.26 release takes that risk for ≥ 3.0.22, whose obser
 
 Two builders at most; D first. Each PR: focused Kit tests, simulator screenshots of its states, one Fable review.
 
-## Owner ask (one, consolidated; work goes on with the defaults)
+## Owner's answers (19 Dec, all three as recommended)
+
+Firmware ships only inside an app release; 3.0.20/3.0.21 (and pre-3.0.6) are never updated; what a ≤ 3.0.19 Omi
+recorded before Life is lost on its update, no reader. The question as asked:
 
 1. New firmware arrives only with an app release (recommended), or Life fetches Omi's GitHub releases (new egress to
    github.com, a SECURITY.md line, still pinned by hash, so it saves nothing real)?
@@ -127,6 +131,21 @@ Two builders at most; D first. Each PR: focused Kit tests, simulator screenshots
    pre-3.0.6 units, which can't be used otherwise (recommended: not supported).
 3. ≤ 3.0.19: recordings made before Life are lost on update (recommended, nothing recorded under Life is), or build
    a reader for the old LittleFS storage first (about a week)?
+
+## As built (19 Dec)
+
+- **D (#3824)** took decisions 1 and 3 and the review findings in full, plus two reviews' fixes: Life stays off the
+  link for the whole update and the outcome comes only from a revision read on a newer link; the setup step is decided
+  by B1's firmware gate (#3817), which reads the battery (≤ 3 s) before letting go; a start needs a battery or charger
+  reading under 10 minutes old (overwrite-only: power lost mid-copy is the one brick path); Not now after a failed try
+  at setup. Decision 2 landed there too: a non-CV1 model or < 3.0.6 gets "Life can't use or update this Omi's
+  firmware" (DevKits report 1.x/2.x and Glass 2.x, all below the gate's floor, so no model-specific copy).
+- **F2 (#3827)**: Limitless version read and reported (`pendant_firmware_read`, also for Omi), docs, vetting rule.
+- **F1 (this)**: the ui-copy gate fails on any phone string sending someone to Omi's or Limitless's app (it caught
+  none left; "its own Omi or Limitless app holds it" is allowed, and the light guide's hardware-fault "Contact Omi
+  support." stays: a broken part needs the maker, not an update); docs (product, pendant, omi research) and this plan.
+  Not built, on purpose: the extra telemetry reasons of decision 8 (`pendant_firmware_read` carries the version, so
+  every unsupported or not-offered Omi is already visible) and model-specific copy.
 
 ## Checks
 
@@ -146,13 +165,13 @@ Two builders at most; D first. Each PR: focused Kit tests, simulator screenshots
    earlier recording appears in Life. Otherwise proven by fakes only.
 4. Fail on purpose: walk away mid-upload → "The update stopped", old firmware works, Try again succeeds.
 5. Battery under 30 % off the charger → asks to charge first.
-6. A Limitless Pendant: Settings shows its firmware version.
-7. PostHog: one `omi_firmware_update` event per run with its outcome.
+6. A Limitless Pendant: PostHog shows one `pendant_firmware_read` with its version (no screen shows it).
+7. PostHog: `pendant_firmware_update` events (started, then succeeded or failed with its reason) per update.
 
 ## Milestones
 
 - [x] Plan reviewed · P0
-- [ ] D landed · D
+- [x] D landed · D
 - [ ] Every end inside Life · F1
-- [ ] Limitless version and docs · F2
+- [x] Limitless version and docs · F2
 - [ ] Device run · DR

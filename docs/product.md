@@ -64,7 +64,11 @@ that safe.
    what is broken. While it catches up on a long backlog (a first sync of a used pendant can take hours), its page
    shows what is left, a bar and a rough time to go. Where the pendant's light decides his next step (pairing, and a
    problem like not connected or busy elsewhere) one line says what it shows, per model, with "What its light means"
-   opening the light guide (also in Settings › Pendant); never on a healthy pendant. Below that state, the pendant's page shows where his sound is (pendant, phone, computer) with the one
+   opening the light guide (also in Settings › Pendant); never on a healthy pendant. An Omi on old firmware is updated
+   by the phone itself, never by sending him to Omi's app: at first setup "Update your Omi" comes before any sync
+   (saying what an old one's earlier recordings lose), later one quiet row on its page; it needs 30 % battery or the
+   charger, shows its progress, counts only once the Omi restarts on the new version, and tries again only on his tap.
+   An Omi Life can't update or use says so plainly. Below that state, the pendant's page shows where his sound is (pendant, phone, computer) with the one
    thing to say about it, then the last things heard, live: at most a day, about 40 turns. Words show as soon as they
    exist; a voice not listened to yet, a guess and a voice nobody knows each look like what they are, and nothing unknown
    is said as fine. These few are the only fixed points; everything else Life brings up. The phone opens on them (his yes

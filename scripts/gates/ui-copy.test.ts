@@ -106,6 +106,39 @@ test("the phone's words never name the Mac", () => {
   expect(naming).toEqual([]);
 });
 
+// The owner's rule (19 Dec 2026): no one is sent to a pendant maker's app; Life updates the pendant itself or says it
+// can't use it. Naming that app as what holds the link ("its own Omi or Limitless app") is not that.
+const holdsTheLink =
+  /\bits own (?:Omi|Limitless)(?: or (?:Omi|Limitless))? app\b/gi;
+const namesTheMakersApp = /\b(?:Omi|Limitless)(?:['’]s)? app\b/i;
+const sendsToTheMakersApp = (word: string) =>
+  namesTheMakersApp.test(word.replace(holdsTheLink, ""));
+test("the phone's words never send anyone to Omi's or Limitless's app", () => {
+  const ios = "apps/ios";
+  expect(sendsToTheMakersApp("Update it in the Omi app")).toBe(true);
+  expect(sendsToTheMakersApp("save it in Omi’s app first")).toBe(true);
+  expect(
+    sendsToTheMakersApp(
+      "another phone or app (often its own Omi or Limitless app) holds it"
+    )
+  ).toBe(false);
+  const sending = repoFiles(
+    LIFE_CODE_DIR,
+    [app, lifeUi, `${ios}/Kit/Sources`],
+    [".swift"]
+  ).flatMap((file) =>
+    (
+      source(file)
+        .replace(blockComments, "")
+        .replace(comments, "")
+        .match(swiftLiteral) ?? []
+    )
+      .filter(sendsToTheMakersApp)
+      .map((word) => `${file}: ${word}`)
+  );
+  expect(sending).toEqual([]);
+});
+
 // Product words and errors; the four moved authentication files stay byte-identical apart from imports.
 // Their pre-existing protocol/error wording is covered by the auth move proof, never rewritten during this split.
 const frozenAuthentication =

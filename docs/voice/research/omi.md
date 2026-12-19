@@ -28,8 +28,10 @@ older Omi's user to update in the Omi app. Checked at that tag (6 Dec 2026):
 
 ## Vetting a new firmware
 
-Every Omi CV1 revision gets a path inside Life (planned: decision 1 of `docs/plans/2026-12-19-pendant-firmware-updates.md`;
-the updater and these rows land with its PRs D and F1, and until then the app drains no Omi below 3.0.20).
+Every Omi CV1 revision gets a path inside Life, and no screen sends anyone to Omi's app (the owner, 19 Dec 2026;
+`scripts/gates/ui-copy.test.ts` checks the phone's words). His picks of that day: firmware arrives only with an app
+release; 3.0.20 and 3.0.21 are never updated; what a 3.0.19 or older Omi recorded before Life is lost on its update,
+with no reader for its old storage (`docs/plans/2026-12-19-pendant-firmware-updates.md`).
 A CV1 is Device Information model "Omi CV 1", or an unreadable model with a 3.x revision; DevKits report 1.x or 2.x.
 
 | Revision | What Life does |

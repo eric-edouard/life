@@ -268,14 +268,16 @@ reboot.
 
 ## Omi
 
-Life can drain an Omi pendant (firmware 3.0.20 or later) instead of a Limitless Pendant. How it works and what is
+Life can drain an Omi pendant (firmware 3.0.20 or later) instead of a Limitless Pendant, and updates an older Omi CV1
+itself (from 3.0.6, bundled firmware, never the Omi app: `docs/voice/research/omi.md`, "Vetting a new firmware"). How it works and what is
 left out is in `docs/voice/research/omi.md`; anyone working on it reads that file's first section first.
 
 - The app connects only to drain, about every 5 minutes while it is open and whenever it comes forward or the "Sync
   lifelog" shortcut runs, then lets go: an Omi before 3.0.24 drops its audio while a phone is connected.
-- ⚠️ **Released Omi firmware (3.0.21) deletes audio from the Omi as soon as the phone receives it**, before Life
+- ⚠️ **Omi firmware 3.0.21 to 3.0.23 deletes audio from the Omi as soon as the phone receives it**, before Life
   has saved it. If the phone dies or the app is killed mid-transfer, that audio is lost. The owner accepted the risk;
-  the Pendant screen says so to an Omi user, and tells them to update once an Omi firmware fixes it.
+  the Pendant screen says so to an Omi user. Life updates 3.0.22 and 3.0.23 itself; 3.0.21 can't be updated safely
+  over Bluetooth, so it stays.
 - 🔬 Not tried on a real Omi yet: the GATT setup, the clock write, INFO while the SD card remounts, and read speed.
 
 ## Hardware tests still owed 🔬
