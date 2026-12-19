@@ -52,7 +52,7 @@ const zones: Zone[] = [
 apps/server/src/core/file-lines.ts apps/server/src/core/file-read-cache.ts apps/server/src/core/file-stamp.ts apps/server/src/core/file-trigger.ts apps/server/src/core/files.ts
 apps/server/src/core/git.ts apps/server/src/core/gog.ts apps/server/src/core/hash.ts apps/server/src/core/helper-environment.ts apps/server/src/core/imessage-automation.ts
 apps/server/src/core/jsonl.ts apps/server/src/core/lock.ts apps/server/src/core/log.ts apps/server/src/core/outputs.ts apps/server/src/core/paths.ts apps/server/src/core/pinned.ts
-apps/server/src/core/platform.ts apps/server/src/core/proc.ts apps/server/src/core/push-id.ts apps/server/src/core/replay.ts apps/server/src/core/secret.ts apps/server/src/core/settings.ts
+apps/server/src/core/platform.ts apps/server/src/core/proc.ts apps/server/src/core/process-start.ts apps/server/src/core/push-id.ts apps/server/src/core/replay.ts apps/server/src/core/secret.ts apps/server/src/core/settings.ts
 apps/server/src/core/sqlite.ts apps/server/src/core/trace.ts`
     ),
     words("core-clock core-pure"),
