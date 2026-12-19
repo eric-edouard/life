@@ -89,6 +89,7 @@ export async function runFlowSteps(flow, { before, draw, onStartLine }) {
   }
   while (flow.at < flow.lines.length) {
     const line = flow.lines[flow.at];
+    line.since = Date.now();
     onStartLine?.();
     const outcome = await line.run();
     const isOk =
@@ -198,6 +199,38 @@ export const esc = (text) =>
 /** The mark: Life's L, in the page's cream (`setup-server.ts` serves it in `currentColor`). */
 export const mark = () => '<div class="mark"></div>';
 
+/** A progress line as the page shows it: a line ending in `(NN%)` is that share done, its text before it the label;
+ * any other line is a label alone (an indeterminate bar). */
+export function progressOf(line) {
+  const text = String(line ?? "").trim();
+  const match = /^(.*?)\s*\((\d{1,3}(?:\.\d+)?)%\)$/.exec(text);
+  if (!match) {
+    return { label: text, pct: null };
+  }
+  return {
+    label: match[1].trim(),
+    pct: Math.max(0, Math.min(100, Number(match[2]))),
+  };
+}
+
+/** How long something has run, as `m:ss` (or `h:mm:ss`). */
+export function elapsedOf(ms) {
+  const total = Math.max(0, Math.floor(ms / 1000));
+  const s = String(total % 60).padStart(2, "0");
+  const m = Math.floor(total / 60) % 60;
+  const h = Math.floor(total / 3600);
+  return h > 0 ? `${h}:${String(m).padStart(2, "0")}:${s}` : `${m}:${s}`;
+}
+
+/** A clock the page ticks every second (`setup.js`), counting from `since`. */
+export const clock = (since) =>
+  since ? `<span class="clock" data-since="${Number(since)}"></span>` : "";
+
+/** A long step's progress: its frame is fixed for the whole run, and `setup.js` fills the label and the bar from each
+ * line in place, so a new line never redraws the block or restarts its bar. */
+export const progressBlock = (since) =>
+  `<div class="tile progress" id="progress" role="status" aria-live="polite"><div class="plabel"></div><div class="bar indet"><i></i></div><div class="pmeta"><span class="ppct"></span>${clock(since)}</div></div>`;
+
 /** A step's failure, in the helper's own words. */
 export const whyLine = (why) =>
   why ? `<div class="why">${esc(why)}</div>` : "";
@@ -228,7 +261,7 @@ const flowLineHtml = (flow, id, line, i) => {
       : "";
   const right =
     now && !flow.why
-      ? `<small><span class="spin"></span>${esc(line.wait)}${cancel}</small>`
+      ? `<small><span class="spin"></span>${esc(line.wait)}${clock(line.since)}${cancel}</small>`
       : "";
   const why =
     now && flow.why
@@ -664,7 +697,7 @@ export function createStepsUI(ctx) {
     },
     computer() {
       const pc = S.computer;
-      return `${mark()}<h2 class="q">Welcome to Life</h2><p class="lead">Life keeps your memory on this PC. Nothing of yours goes anywhere you don’t choose.</p><div class="tile"><div class="kv"><span>This PC</span><b>${esc(pc?.line ?? "Reading this PC…")}</b></div>${pc ? `<div class="say">${pc.speech ? "You can transcribe recordings on this PC, even offline." : pc.capable ? "It can hear your voice itself." : "This build doesn’t include local transcription. If you turn on cloud transcription, whole recordings go to Microsoft Azure via OpenRouter with zero retention required."}</div>` : ""}</div>`;
+      return `${mark()}<h2 class="q">Welcome to Life</h2><p class="lead">Life keeps your memory on this PC. Nothing of yours goes anywhere you don’t choose.</p><div class="tile"><div class="kv"><span>This PC</span><b>${esc(pc?.line ?? (pc === false ? "Life couldn’t read this PC. You can still go on." : "Reading this PC…"))}</b></div>${pc ? `<div class="say">${pc.speech ? "You can transcribe recordings on this PC, even offline." : pc.capable ? "It can hear your voice itself." : "This build doesn’t include local transcription. If you turn on cloud transcription, whole recordings go to Microsoft Azure via OpenRouter with zero retention required."}</div>` : ""}</div>`;
     },
     far() {
       if (!hasEnabledSources()) {
@@ -672,7 +705,9 @@ export function createStepsUI(ctx) {
       }
       const far = aiIntegration()?.howFarBack;
       if (!far) {
-        return `${mark()}<h2 class="q">How far back should Life read?</h2><p class="lead">Life reads in the background, newest first. You can use it from tonight.</p><div class="num"><span class="spin"></span>Reading what your sources hold…</div>`;
+        S.farSince ??= Date.now();
+        const slow = `<div class="say" hidden data-show-after="${S.farSince + 90_000}">This is taking longer than usual. You can skip it and Life starts from today.</div>`;
+        return `${mark()}<h2 class="q">How far back should Life read?</h2><p class="lead">Life reads in the background, newest first. You can use it from tonight.</p><div class="num"><span class="spin"></span>Reading what your sources hold…${clock(S.farSince)}</div>${slow}<div class="chips"><button type="button" class="chip" data-skip>Skip for now</button></div>`;
       }
       const held = S.ints.filter(
         (x) => x.group === "sources" && x.state !== "off" && x.holds
@@ -702,7 +737,7 @@ export function createStepsUI(ctx) {
     },
     langs() {
       if (S.speechProgress) {
-        return `${mark()}<h2 class="q">Setting up speech on this PC</h2><div class="tile" role="status"><span class="spin"></span> ${esc(S.speechProgress)}</div><div class="chips"><button class="chip" type="button" data-cancel="speech">Cancel</button></div>`;
+        return `${mark()}<h2 class="q">Setting up speech on this PC</h2><p class="lead">This can take a while on a slow connection. You can keep this page open in the background.</p>${progressBlock(S.speechSince)}<div class="chips"><button class="chip" type="button" data-cancel="speech">Cancel</button></div>`;
       }
       const pills = LANGS.map(
         (l) =>

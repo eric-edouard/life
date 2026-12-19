@@ -42,50 +42,151 @@ button:focus-visible {
   outline-offset: 2px;
 }
 
-/* the page: one question, its body, Back and the one cream answer at the foot */
+/* the page: one question, its body, Back and the one cream answer at the foot, as one column centred in the window
+   at any size; a step taller than the window scrolls from its top. */
 .page {
   display: flex;
   flex-direction: column;
-  max-width: 660px;
-  min-height: 100vh;
-  padding: 8px 32px 28px;
+  justify-content: safe center;
+  width: 100%;
+  max-width: 680px;
+  min-height: 100dvh;
+  padding: 40px 32px;
   margin: 0 auto;
+}
+
+/* large windows: the same column, a little larger, never a narrow strip lost in the middle */
+@media (min-width: 1280px) and (min-height: 820px) {
+  .page {
+    min-height: calc(100dvh / 1.15);
+    zoom: 1.15;
+  }
+}
+
+@media (min-width: 1800px) and (min-height: 1100px) {
+  .page {
+    min-height: calc(100dvh / 1.35);
+    zoom: 1.35;
+  }
+}
+
+@media (max-height: 560px) {
+  .page {
+    padding-top: 16px;
+    padding-bottom: 16px;
+  }
 }
 
 .body {
   display: flex;
-  flex: 1;
   flex-direction: column;
   gap: 14px;
-  min-height: 0;
   padding-bottom: 12px;
 }
 
-.body > * {
-  animation: rise 0.35s ease-out both;
+/* a new step rises in once; a redraw of the same step never plays it again (setup.js, patch) */
+.body.enter > * {
+  animation: rise 0.3s cubic-bezier(0.2, 0.8, 0.2, 1) backwards;
 }
 
-.body > *:nth-child(2) {
-  animation-delay: 0.05s;
+.body.enter > *:nth-child(2) {
+  animation-delay: 0.04s;
 }
-.body > *:nth-child(3) {
-  animation-delay: 0.1s;
+.body.enter > *:nth-child(3) {
+  animation-delay: 0.08s;
 }
-.body > *:nth-child(4) {
-  animation-delay: 0.15s;
+.body.enter > *:nth-child(n + 4) {
+  animation-delay: 0.12s;
 }
 
 @keyframes rise {
   from {
     opacity: 0;
-    filter: blur(4px);
     transform: translateY(6px);
   }
-  to {
-    opacity: 1;
-    filter: none;
-    transform: none;
+}
+
+/* Life stopped answering */
+.status {
+  padding: 10px 14px;
+  margin-bottom: 4px;
+  font-size: 13.5px;
+  line-height: 1.4;
+  color: var(--flag);
+  background: var(--tile);
+  border-radius: var(--control-radius);
+}
+
+.status[hidden],
+#cancel[hidden],
+[data-show-after][hidden] {
+  display: none;
+}
+
+/* a long step: its label, a bar (filled to its share, or running when nobody knows the share), its share and clock */
+.progress {
+  gap: 10px;
+}
+
+.plabel {
+  min-height: 1.45em;
+  font-size: 15px;
+  line-height: 1.45;
+}
+
+.progress.slow .plabel {
+  color: var(--flag);
+}
+
+.bar {
+  position: relative;
+  height: 6px;
+  overflow: hidden;
+  background: var(--tint);
+  border-radius: 3px;
+}
+
+.bar i {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: 0;
+  background: var(--fg);
+  border-radius: 3px;
+  transition: width 0.4s ease-out;
+}
+
+.bar.indet i {
+  width: 30%;
+  transition: none;
+  animation: slide 1.6s ease-in-out infinite;
+}
+
+@keyframes slide {
+  from {
+    transform: translateX(-100%);
   }
+  to {
+    transform: translateX(340%);
+  }
+}
+
+.pmeta {
+  display: flex;
+  justify-content: space-between;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.clock {
+  margin-left: 6px;
+  font-variant-numeric: tabular-nums;
+  color: var(--muted);
+}
+
+.pmeta .clock {
+  margin-left: auto;
 }
 
 @keyframes spin {
@@ -98,6 +199,11 @@ button:focus-visible {
   * {
     transition: none !important;
     animation: none !important;
+  }
+
+  .bar.indet i {
+    width: 100%;
+    opacity: 0.35;
   }
 }
 
@@ -196,6 +302,11 @@ h2.q {
 
 .go[hidden] {
   display: none;
+}
+
+.go .spin {
+  width: 13px;
+  height: 13px;
 }
 
 .go:disabled {

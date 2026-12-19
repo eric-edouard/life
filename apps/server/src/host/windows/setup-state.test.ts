@@ -15,6 +15,8 @@ import {
   createClaudeLines,
   createCodexActions,
   createStepsUI,
+  elapsedOf,
+  progressOf,
   runFlowSteps,
   stepAnswerOf,
 } from "./setup/setup-steps.js";
@@ -623,4 +625,88 @@ test("choosing local stops cloud first and stays local if activation fails", asy
   state.speechChoice = "mai";
   await start(false);
   expect(calls.at(-1)).toEqual(["setup-languages", '["English"]', "mai"]);
+});
+
+describe("windows-setup-progress", () => {
+  test("a line ending in (NN%) is a determinate share; any other line is a label alone", () => {
+    expect(
+      progressOf("Downloading speech models… 1.2 of 2.6 GB (46%)")
+    ).toEqual({
+      label: "Downloading speech models… 1.2 of 2.6 GB",
+      pct: 46,
+    });
+    expect(progressOf("Testing speech offline… 1:20")).toEqual({
+      label: "Testing speech offline… 1:20",
+      pct: null,
+    });
+    expect(progressOf("Almost there (120%)").pct).toBe(100);
+    expect(progressOf("(12%) at the start").pct).toBeNull();
+  });
+
+  test("elapsed time reads m:ss, then h:mm:ss", () => {
+    expect(elapsedOf(0)).toBe("0:00");
+    expect(elapsedOf(83_000)).toBe("1:23");
+    expect(elapsedOf(45 * 60_000)).toBe("45:00");
+    expect(elapsedOf(3_723_000)).toBe("1:02:03");
+  });
+
+  const ui = (over: Record<string, unknown>) =>
+    createStepsUI({
+      aiIntegration: () => S.ints.find((x: { id: string }) => x.id === "ai"),
+      aiPicks: () => [],
+      FAR: [],
+      hasEnabledSources: () => true,
+      integrationWithId: () => undefined,
+      LANGS: ["English"],
+      phoneOriginProblem: () => "",
+      picked: () => null,
+      provider: () => "Life",
+      S: Object.assign(S, over),
+      sources: () => [],
+    });
+
+  test("the speech install shows a fixed progress frame with its clock and Cancel", () => {
+    const html = ui({
+      speechProgress: "Downloading… (3%)",
+      speechSince: 1000,
+    }).langs();
+    expect(html).toContain('id="progress"');
+    expect(html).toContain('data-since="1000"');
+    expect(html).toContain('data-cancel="speech"');
+    // The frame never carries the line itself: setup.js fills it in place, so a new line redraws nothing.
+    expect(html).not.toContain("Downloading");
+  });
+
+  test("windows-setup-far-blank: How far back, still reading, says so with a clock, a late note and Skip", () => {
+    S.ints = [{ id: "ai", state: "working" }];
+    const html = ui({}).far();
+    expect(html).toContain("Reading what your sources hold…");
+    expect(html).toContain("data-since=");
+    expect(html).toContain("data-show-after=");
+    expect(html).toContain("data-skip");
+  });
+
+  test("a PC Life couldn't read says so instead of reading forever", () => {
+    expect(ui({ computer: false }).computer()).toContain(
+      "couldn’t read this PC"
+    );
+  });
+
+  test("windows-setup-far-blank: only a new step plays the entrance, and it never leaves a step hidden", () => {
+    const css = readFileSync(
+      new URL("./setup/setup.css", import.meta.url),
+      "utf8"
+    );
+    const js = readFileSync(
+      new URL("./setup/setup.js", import.meta.url),
+      "utf8"
+    );
+    expect(css).not.toMatch(/\.body > \*\s*\{[^}]*animation/);
+    expect(css).toMatch(/\.body\.enter > \*\s*\{[^}]*animation/);
+    expect(css).not.toContain("filter: blur");
+    expect(js).toContain(
+      'setTimeout(() => body.classList.remove("enter"), 700)'
+    );
+    expect(js).toMatch(/\^\(open\|exit\|error\): /);
+  });
 });

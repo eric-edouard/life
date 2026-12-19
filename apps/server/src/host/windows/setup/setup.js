@@ -33,6 +33,8 @@ import {
   createClaudeLines,
   createCodexActions,
   createStepsUI,
+  elapsedOf,
+  progressOf,
   runFlowSteps,
   stepAnswerOf,
 } from "./setup-steps.js";
@@ -62,6 +64,8 @@ async function readState() {
     readJson("/settings"),
     readJson("/integrations"),
   ]);
+  // Life stopped answering (the tray quit, the PC slept): say so instead of showing an old state as if live.
+  S.lost = app === null;
   if (app) {
     S.app = app;
     if (app.owner) {
@@ -129,26 +133,49 @@ function draw() {
   S.drawn = now;
   /** @type {HTMLElement} */
   const body = document.getElementById("body");
-  body.innerHTML = STEPS_UI[stepNow()]();
+  const step = stepNow();
+  const entering = step !== drawnStep;
+  drawnStep = step;
+  patch(body, STEPS_UI[step](), entering);
+  fillProgress();
+  tick();
   const dots = document.getElementById("dots");
   const all = live();
-  dots.innerHTML = all
+  const dotsHtml = all
     .map((_step, i) => `<i class="${i === stepAt() ? "on" : ""}"></i>`)
     .join("");
+  if (dots.innerHTML !== dotsHtml) {
+    dots.innerHTML = dotsHtml;
+  }
   /** @type {HTMLButtonElement} */
   const back = document.getElementById("back");
   back.hidden =
     stepAt() <= 0 ||
     Boolean(S.speechProgress) ||
     (stepNow() === "ai" && S.ai === "claude" && S.flows.ai?.running);
+  back.hidden ||= Boolean(S.busy);
   /** @type {HTMLButtonElement} */
   const goButton = document.getElementById("go");
   const label = answer();
-  goButton.hidden = !label;
-  goButton.textContent = label ?? "";
-  goButton.disabled = false;
+  goButton.hidden = !(label || S.busy);
+  if (S.busy) {
+    goButton.disabled = true;
+    goButton.innerHTML = `<span class="spin"></span>${escHtml(S.busy.label)}`;
+  } else {
+    goButton.disabled = false;
+    goButton.textContent = label ?? "";
+  }
+  /** @type {HTMLButtonElement} */
+  const cancel = document.getElementById("cancel");
+  cancel.hidden = !S.busy?.abort;
+  /** @type {HTMLElement} */
+  const status = document.getElementById("status");
+  status.hidden = !S.lost;
+  status.textContent = S.lost
+    ? "Life isn’t answering. Check that Life is running from its tray icon; this page picks up again by itself."
+    : "";
   const drawnMark = body.querySelector(".mark");
-  if (drawnMark) {
+  if (drawnMark && !drawnMark.firstChild) {
     drawnMark.innerHTML = S.markSvg;
   }
   wire();
@@ -156,10 +183,101 @@ function draw() {
     showQr();
   }
 }
+/** The step last drawn: only a new step plays the entrance, never a redraw of the same one. */
+let drawnStep = "";
+/** Each drawn block's markup as the step drew it (not as the page changed it since: a QR, the mark, a filled bar). */
+let drawnSources = [];
+let enterTimer = 0;
+const escHtml = (text) =>
+  String(text ?? "")
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;");
+
+/** Draws `html` into `body`. A new step replaces everything and plays its entrance once; a redraw of the same step
+ * replaces only the blocks whose markup changed, so nothing else flickers, replays or loses focus. */
+function patch(body, html, entering) {
+  const template = document.createElement("template");
+  template.innerHTML = html;
+  const next = [...template.content.children];
+  const sources = next.map((el) => el.outerHTML);
+  const drawn = drawnSources;
+  // The entrance is decoration only: it never plays in a hidden tab, and its class goes after 0.7 s whatever the
+  // browser did with the animation, so a throttled or frozen timeline can never leave a step invisible.
+  clearTimeout(enterTimer);
+  body.classList.toggle("enter", entering && !document.hidden);
+  if (entering) {
+    enterTimer = setTimeout(() => body.classList.remove("enter"), 700);
+  }
+  if (entering || next.length !== body.children.length) {
+    body.replaceChildren(...next);
+    drawnSources = sources;
+    return;
+  }
+  next.forEach((el, i) => {
+    if (drawn[i] !== sources[i]) {
+      body.children[i].replaceWith(el);
+    }
+  });
+  drawnSources = sources;
+}
+
+/** The long step's progress block, filled in place from the latest line: a `(NN%)` line fills the bar to that share,
+ * any other line runs it as indeterminate with the line as its label. */
+function fillProgress() {
+  const block = document.getElementById("progress");
+  if (!block) {
+    return;
+  }
+  const { label, pct } = progressOf(S.speechProgress);
+  const longer = /longer than usual/i.test(label);
+  block.classList.toggle("slow", longer);
+  block.querySelector(".plabel").textContent = label;
+  const bar = block.querySelector(".bar");
+  /** @type {HTMLElement} */
+  const fill = bar.querySelector("i");
+  bar.classList.toggle("indet", pct === null);
+  fill.style.width = pct === null ? "" : `${pct}%`;
+  block.querySelector(".ppct").textContent =
+    pct === null ? "" : `${Math.round(pct)}%`;
+}
+
+/** Every second: each clock on the page shows how long its step has run, and a note held for a long wait shows once
+ * its time comes. Nothing is redrawn. */
+function tick() {
+  const now = Date.now();
+  for (const el of document.querySelectorAll("[data-since]")) {
+    el.textContent = elapsedOf(now - Number(el.getAttribute("data-since")));
+  }
+  for (const el of document.querySelectorAll("[data-show-after]")) {
+    /** @type {HTMLElement} */ (el).hidden =
+      now < Number(el.getAttribute("data-show-after"));
+  }
+}
+
+/** An answer that runs a command: the foot says what is running and for how long, the answer can't be pressed twice,
+ * and a command that waits on him elsewhere (a browser sign-in) can be cancelled. */
+async function busy(label, run, cancellable = false) {
+  if (S.busy) {
+    return;
+  }
+  const abort = cancellable ? new AbortController() : null;
+  S.busy = { abort, label };
+  draw();
+  try {
+    await run(abort?.signal);
+  } finally {
+    S.busy = null;
+    draw();
+  }
+}
+
 /** The state as one string: what a redraw depends on, so a poll that changed nothing keeps his focus and his scroll. */
 function snapshot() {
   return JSON.stringify(S, (key, value) =>
-    key === "drawn" || typeof value === "function" ? undefined : value
+    key === "drawn" || typeof value === "function" || value instanceof AbortController
+      ? undefined
+      : value
   );
 }
 /** Every control of the step it draws: each a tap on one command or one answer. */
@@ -241,14 +359,18 @@ function tap(el) {
     return;
   }
   if (el.dataset.addGoogle !== undefined) {
-    connectAnotherGoogle();
+    busy(
+      "Finish signing in to Google in your browser…",
+      connectAnotherGoogle,
+      true
+    );
   } else if (el.dataset.ai) {
     pickAi(el.dataset.ai);
   } else if (el.dataset.bk) {
     S.folder = S.folders.find((f) => f.path === el.dataset.bk) ?? null;
     draw();
   } else if (el.dataset.code !== undefined) {
-    showCode();
+    busy("Making a code…", showCode);
   } else if (el.dataset.copy !== undefined) {
     navigator.clipboard.writeText(S.backupKey ?? "");
   } else if (el.dataset.voiceOpenrouter !== undefined) {
@@ -268,7 +390,7 @@ function tap(el) {
   } else if (el.dataset.retry) {
     runFlow(el.dataset.retry);
   } else if (el.dataset.saveOrigin !== undefined) {
-    saveOrigin();
+    busy("Saving the address…", saveOrigin);
   } else if (el.dataset.skip !== undefined) {
     go(1);
   } else if (el.dataset.src) {
@@ -283,12 +405,15 @@ document.addEventListener("click", (event) => {
   if (!(el instanceof HTMLElement)) {
     return;
   }
-  if (el.id === "go") {
+  if (el.id === "go" || el.closest?.("#go")) {
     event.preventDefault();
     answered();
   } else if (el.id === "back") {
     event.preventDefault();
     go(-1);
+  } else if (el.id === "cancel") {
+    event.preventDefault();
+    S.busy?.abort?.abort();
   }
 });
 /** The foot's one answer, by the step it is on. */
@@ -304,7 +429,7 @@ async function answered() {
         go(1);
         return;
       }
-      await startBackup();
+      await busy("Setting up the copy…", startBackup);
       return;
     case "computer":
       go(1);
@@ -314,7 +439,7 @@ async function answered() {
         go(1);
         return;
       }
-      await readFrom();
+      await busy("Saving…", readFrom);
       return;
     case "langs":
       await startVoice();
@@ -327,7 +452,13 @@ async function answered() {
         (x) => S.picked[x.id] && x.state === "off"
       );
       if (fresh.length > 0) {
-        await connectAll();
+        await busy(
+          fresh.some((x) => x.id === "google")
+            ? "Finish signing in to Google in your browser…"
+            : "Connecting…",
+          connectAll,
+          true
+        );
       } else {
         go(1);
       }
@@ -349,7 +480,7 @@ function toggleSource(id) {
   draw();
 }
 /** "Connect": Google's consent first, then every other ticked row becomes a source the helper reads. */
-async function connectAll() {
+async function connectAll(signal) {
   const on = sources().filter((x) => S.picked[x.id] && x.state === "off");
   const added = [];
   for (const x of on) {
@@ -359,9 +490,16 @@ async function connectAll() {
         S.rowWhy.google = "Life needs your email address to sign in to Google.";
         continue;
       }
-      const signedIn = await command(["connect-google", email]);
+      const signedIn = await command(
+        ["connect-google", email],
+        undefined,
+        undefined,
+        signal
+      );
       if (signedIn.code !== 0) {
-        S.rowWhy.google = signedIn.error;
+        S.rowWhy.google = signal?.aborted
+          ? "Cancelled. Tick Google and connect again when you’re ready."
+          : signedIn.error || "Google sign-in didn’t finish.";
         continue;
       }
       S.rowWhy.google = undefined;
@@ -380,16 +518,23 @@ async function connectAll() {
   draw();
 }
 /** Signs in one more Google account after the first is connected. */
-async function connectAnotherGoogle() {
+async function connectAnotherGoogle(signal) {
   const address = S.extraGoogle.trim();
   if (!address.includes("@")) {
     S.rowWhy.google = "Enter a Google email address to connect.";
     draw();
     return;
   }
-  const signedIn = await command(["connect-google", address]);
+  const signedIn = await command(
+    ["connect-google", address],
+    undefined,
+    undefined,
+    signal
+  );
   if (signedIn.code !== 0) {
-    S.rowWhy.google = signedIn.error || "Google sign-in didn't finish.";
+    S.rowWhy.google = signal?.aborted
+      ? "Cancelled."
+      : signedIn.error || "Google sign-in didn't finish.";
     draw();
     return;
   }
@@ -443,6 +588,7 @@ async function startVoice() {
   let saved;
   if (local) {
     S.speechAbort = new AbortController();
+    S.speechSince = Date.now();
     const signal = S.speechAbort.signal;
     S.speechProgress = "Choosing local transcription…";
     draw();
@@ -458,6 +604,9 @@ async function startVoice() {
           ["install-speech", model],
           undefined,
           (line) => {
+            if (!line.trim() || /^(open|exit|error): /.test(line)) {
+              return;
+            }
             S.speechProgress = line;
             draw();
           },
@@ -474,7 +623,11 @@ async function startVoice() {
         };
       }
     } finally {
-      Object.assign(S, { speechProgress: "", speechAbort: null });
+      Object.assign(S, {
+        speechAbort: null,
+        speechProgress: "",
+        speechSince: 0,
+      });
     }
   } else {
     saved = await command(["setup-languages", names, "mai"]);
@@ -777,7 +930,7 @@ async function start() {
     fetch("/life-l.svg").then((reply) => (reply.ok ? reply.text() : "")),
   ]);
   S.markSvg = drawnMark;
-  S.computer = computer.code === 0 ? json(computer.out) : null;
+  S.computer = computer.code === 0 ? (json(computer.out) ?? false) : false;
   draw();
   await Promise.all([readState(), readVoiceKey()]);
   if (S.computer?.speech && !S.speechChoice) {
@@ -793,6 +946,7 @@ async function start() {
     enterPair();
   }
   draw();
+  setInterval(tick, 1000);
   poll();
 }
 /** The state again, one read after another, so a slow read never stacks up behind another. */
