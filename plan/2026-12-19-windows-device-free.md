@@ -202,7 +202,15 @@ A failed tier blocks Windows from a tag, as the release job's Windows gate alrea
 - [x] M1 · Diagnostics (stage events, tray state log, "Copy diagnostics"); unit tier on Windows for `host/windows` and `core/lock`; desktop probe with screenshot and UIA tray click; `WINDOWS_PATHS` extended (G16, G7).
   Outcome: landed; 106 Windows unit tests pass unchanged, and the probe proves the frozen state and both frozen-menu clicks on `windows-latest` (UIA finds the icon, a real click opens the menu, Active Accessibility clicks its items because managed UIA sees the WinForms popup as an empty pane); the zip goes to Downloads, not the Desktop OneDrive backs up; `WINDOWS_PATHS` left to M2a, which owns `hosted-plan.ts`.
 - [ ] M2a · Lock identity survives pid reuse; the supervisor's lock waits become try-once; repros fail before the fix (G22, G12, likely G8).
-- [ ] M2b · Child backoff; installed build with planted-lock and gateway-kill fault tests; quit during a nightly; job-object grandchild; backup and restore (G10, G4, G20).
+- [x] M2b · Child backoff; installed build with planted-lock and gateway-kill fault tests; quit during a nightly; job-object grandchild; backup and restore (G10, G4, G20).
+  - Outcome: a crashed child waits 5 s doubling to 300 s, reset after a 30 s run, and no reconcile starts it early. On
+    the installed build, `/event` and `/app` answer under 1 s with live-pid settings and handoffs locks that stay their
+    holder's; a gateway killed with `taskkill /F` binds again in about 6 s; the killed supervisor takes all its
+    children with it. A real job object ends a grandchild. The packaged restic snapshots and restores a backup.
+  - Found and fixed: a restore with no archive store crashed, and on Windows a restore failed at its end (EBUSY: an
+    unfinalized statement kept the agent service's staged store open).
+  - Left out: quitting during a nightly on the installed build. Quit comes only from the tray's click (M1's UI
+    Automation) or a console signal Windows can't send from outside; the unit test covers its order.
 - [ ] M3 · macOS-staged T3 (cached) feeds one runner build; non-silent install with auto-launch and icon asserts; Playwright setup with screenshots; artifacts (G1, G14).
 - [ ] M4 · Pairing with outbound blocked: QR within a bound; loopback `life/pair/1` fixture through OAuth and `/mcp`; closing screen; #3742 (G2, G8, G13).
 - [ ] M5 · Codex spike on the fake endpoint, then one Ask Life turn and a refused send in the installed app (G5).
