@@ -1,0 +1,87 @@
+diff --git a/apps/server/src/provider/ClaudeModelCatalog.ts b/apps/server/src/provider/ClaudeModelCatalog.ts
+index c8bc32b1..7bae1112 100644
+--- a/apps/server/src/provider/ClaudeModelCatalog.ts
++++ b/apps/server/src/provider/ClaudeModelCatalog.ts
+@@ -236,6 +236,7 @@ export function claudeReportedModels(
+                 id: "effort",
+                 label: "Reasoning",
+                 type: "select",
++                role: "reasoning",
+                 // `default` is not an effort, so choosing it sends none and Claude Code picks.
+                 options: [
+                   { id: "default", label: "Default", isDefault: true },
+diff --git a/apps/server/src/provider/CodexChatGptModels.test.ts b/apps/server/src/provider/CodexChatGptModels.test.ts
+index 32effb70..d2e6b4f7 100644
+--- a/apps/server/src/provider/CodexChatGptModels.test.ts
++++ b/apps/server/src/provider/CodexChatGptModels.test.ts
+@@ -83,6 +83,7 @@ it.effect(
+           id: "reasoningEffort",
+           label: "Reasoning",
+           type: "select",
++          role: "reasoning",
+           options: [
+             { id: "low", label: "Low", isDefault: true },
+             { id: "high", label: "High" },
+diff --git a/apps/server/src/provider/CodexProvider.test.ts b/apps/server/src/provider/CodexProvider.test.ts
+index 453a2a40..0ac7172c 100644
+--- a/apps/server/src/provider/CodexProvider.test.ts
++++ b/apps/server/src/provider/CodexProvider.test.ts
+@@ -248,6 +248,7 @@ it("maps current Codex model capability fields", () => {
+       id: "reasoningEffort",
+       label: "Reasoning",
+       type: "select",
++      role: "reasoning",
+       options: [{ id: "super-high", label: "super-high", isDefault: true }],
+       currentValue: "super-high",
+     },
+diff --git a/apps/server/src/provider/CodexProvider.ts b/apps/server/src/provider/CodexProvider.ts
+index eb6a8433..ea1714ec 100644
+--- a/apps/server/src/provider/CodexProvider.ts
++++ b/apps/server/src/provider/CodexProvider.ts
+@@ -318,6 +318,7 @@ export function mapCodexModelCapabilities(
+       id: "reasoningEffort",
+       label: "Reasoning",
+       type: "select",
++      role: "reasoning",
+       options: reasoningOptions,
+       ...(defaultReasoning ? { currentValue: defaultReasoning } : {}),
+     });
+diff --git a/apps/server/src/provider/ProviderRegistry.test.ts b/apps/server/src/provider/ProviderRegistry.test.ts
+index 2495b1ec..3350bf42 100644
+--- a/apps/server/src/provider/ProviderRegistry.test.ts
++++ b/apps/server/src/provider/ProviderRegistry.test.ts
+@@ -3472,6 +3472,7 @@ it.layer(
+             id: "effort",
+             label: "Reasoning",
+             type: "select",
++            role: "reasoning",
+             options: [
+               { id: "default", label: "Default", isDefault: true },
+               { id: "low", label: "Low" },
+diff --git a/packages/contracts/src/model.ts b/packages/contracts/src/model.ts
+index 3c46ab32..64c88f57 100644
+--- a/packages/contracts/src/model.ts
++++ b/packages/contracts/src/model.ts
+@@ -28,8 +28,8 @@ export const SelectProviderOptionDescriptor = Schema.Struct({
+   currentValue: Schema.optional(TrimmedNonEmptyString),
+   promptInjectedValues: Schema.optional(Schema.Array(TrimmedNonEmptyString)),
+   /**
+-   * `reasoning` marks the reasoning control when its id is an agent's own, such as an ACP
+-   * `thought_level`. `mode` marks the agent's own session mode, which can skip approvals.
++   * `reasoning` marks the reasoning control: an ACP agent's own id, such as `thought_level`, and
++   * Codex's, Claude's and Pi's effort. `mode` marks the agent's own session mode, which can skip approvals.
+    */
+   role: Schema.optional(Schema.Literals(["reasoning", "mode"])),
+ });
+diff --git a/packages/provider-pi/src/server/modelCapabilities.ts b/packages/provider-pi/src/server/modelCapabilities.ts
+index fa35fe16..002c2818 100644
+--- a/packages/provider-pi/src/server/modelCapabilities.ts
++++ b/packages/provider-pi/src/server/modelCapabilities.ts
+@@ -57,6 +57,7 @@ function thinkingDescriptor(
+     id: "thinking",
+     label: "Thinking",
+     type: "select",
++    role: "reasoning",
+     options: levels.map((level): ProviderOptionChoice => ({
+       id: level,
+       label: PI_THINKING_LEVEL_LABELS[level],

@@ -1,0 +1,261 @@
+diff --git a/apps/server/src/auth/RpcAuthorization.ts b/apps/server/src/auth/RpcAuthorization.ts
+index a1785421..4155305d 100644
+--- a/apps/server/src/auth/RpcAuthorization.ts
++++ b/apps/server/src/auth/RpcAuthorization.ts
+@@ -92,6 +92,7 @@ export const RPC_REQUIRED_SCOPES = {
+   [WS_METHODS.providerAuthLogout]: AuthProvidersManageScope,
+   [WS_METHODS.providerAuthSubscribe]: AuthProvidersManageScope,
+   [WS_METHODS.providerInstallStart]: AuthProvidersManageScope,
++  [WS_METHODS.providerAddAccount]: AuthProvidersManageScope,
+   [WS_METHODS.providerInstallCancel]: AuthProvidersManageScope,
+   [WS_METHODS.providerInstallSubscribe]: AuthOrchestrationReadScope,
+   [WS_METHODS.providerInstallRemove]: AuthProvidersManageScope,
+diff --git a/apps/server/src/observability/RpcInstrumentation.ts b/apps/server/src/observability/RpcInstrumentation.ts
+index 8b5017df..f9b52292 100644
+--- a/apps/server/src/observability/RpcInstrumentation.ts
++++ b/apps/server/src/observability/RpcInstrumentation.ts
+@@ -62,6 +62,7 @@ const RPC_AGGREGATES = {
+   [WS_METHODS.providerAuthLogout]: "provider",
+   [WS_METHODS.providerAuthSubscribe]: "provider",
+   [WS_METHODS.providerInstallStart]: "provider",
++  [WS_METHODS.providerAddAccount]: "provider",
+   [WS_METHODS.providerInstallCancel]: "provider",
+   [WS_METHODS.providerInstallSubscribe]: "provider",
+   [WS_METHODS.providerInstallRemove]: "provider",
+diff --git a/apps/server/src/provider/Drivers/CodexDriver.ts b/apps/server/src/provider/Drivers/CodexDriver.ts
+index 575f1fef..fbb7c8b1 100644
+--- a/apps/server/src/provider/Drivers/CodexDriver.ts
++++ b/apps/server/src/provider/Drivers/CodexDriver.ts
+@@ -201,6 +201,9 @@ export const CodexDriver: ProviderDriver<
+   },
+   configSchema: CodexSettings,
+   defaultConfig: (): CodexSettings => decodeCodexSettings({}),
++  // Shares CODEX_HOME's instructions, skills and MCP servers; only the sign-in is the account's.
++  newAccountConfig: (accountHome) =>
++    decodeCodexSettings({ setupMode: "existing", shadowHomePath: accountHome }),
+   usage: codexUsageReader,
+   create: Effect.fn("CodexDriver.create")(function* ({
+     instanceId,
+@@ -254,6 +257,7 @@ export const CodexDriver: ProviderDriver<
+       setup: {
+         canAuthenticate: true,
+         canInstall: ["", "codex"].includes(config.binaryPath.trim()),
++        canAddAccount: true,
+       },
+     });
+     yield* materializeCodexShadowHome(homeLayout).pipe(
+diff --git a/apps/server/src/provider/providerAccount.test.ts b/apps/server/src/provider/providerAccount.test.ts
+new file mode 100644
+index 00000000..260cae92
+--- /dev/null
++++ b/apps/server/src/provider/providerAccount.test.ts
+@@ -0,0 +1,40 @@
++import { describe, expect, it } from "@effect/vitest";
++
++import { ClaudeDriver } from "./Drivers/ClaudeDriver.ts";
++import { CodexDriver } from "./Drivers/CodexDriver.ts";
++import { newAccountInstanceIdOf, newProviderAccountOf } from "./providerAccount.ts";
++
++describe("newProviderAccountOf", () => {
++  it("builds another Codex account from the driver's defaults, its sign-in in its own home", () => {
++    const account = newProviderAccountOf({
++      driver: CodexDriver,
++      accountHome: "/state/providers/codex/codex_a1/account",
++      accounts: 1,
++    });
++    expect(account).toEqual({
++      driver: "codex",
++      displayName: "Codex 2",
++      enabled: true,
++      config: {
++        ...CodexDriver.defaultConfig(),
++        setupMode: "existing",
++        shadowHomePath: "/state/providers/codex/codex_a1/account",
++      },
++    });
++  });
++
++  it("offers none for a driver without another account, or none at all", () => {
++    expect(
++      newProviderAccountOf({ driver: ClaudeDriver, accountHome: "/state/x", accounts: 1 }),
++    ).toBeUndefined();
++    expect(
++      newProviderAccountOf({ driver: undefined, accountHome: "/state/x", accounts: 0 }),
++    ).toBeUndefined();
++  });
++
++  it("names a fresh id after the driver", () => {
++    expect(newAccountInstanceIdOf("codex", "0b8f3c2e-1d4a-4f6b-9c7d-2e5a8b1f0c3d")).toBe(
++      "codex_0b8f3c2e1d4a",
++    );
++  });
++});
+diff --git a/apps/server/src/provider/providerAccount.ts b/apps/server/src/provider/providerAccount.ts
+new file mode 100644
+index 00000000..352b127d
+--- /dev/null
++++ b/apps/server/src/provider/providerAccount.ts
+@@ -0,0 +1,27 @@
++import type { ProviderInstanceConfig } from "@t3tools/contracts";
++import type { AnyProviderDriver } from "@t3tools/provider-core/server/driver";
++
++/**
++ * Another account of `driver` (`provider.addAccount`): the driver's own config for a new sign-in
++ * kept in `accountHome`, labeled after the driver and the accounts it already has. Undefined when
++ * the driver offers no other account.
++ */
++export function newProviderAccountOf(input: {
++  readonly driver: AnyProviderDriver<unknown, unknown> | undefined;
++  readonly accountHome: string;
++  /** How many instances of this driver there are now. */
++  readonly accounts: number;
++}): ProviderInstanceConfig | undefined {
++  const { driver } = input;
++  if (driver?.newAccountConfig === undefined) return undefined;
++  return {
++    driver: driver.driverKind,
++    displayName: `${driver.metadata.displayName} ${input.accounts + 1}`,
++    enabled: true,
++    config: driver.newAccountConfig(input.accountHome),
++  };
++}
++
++/** A fresh instance id for another account of `driver`. */
++export const newAccountInstanceIdOf = (driver: string, uuid: string): string =>
++  `${driver}_${uuid.replaceAll("-", "").slice(0, 12)}`;
+diff --git a/apps/server/src/ws.ts b/apps/server/src/ws.ts
+index fbfeda54..e82c10f3 100644
+--- a/apps/server/src/ws.ts
++++ b/apps/server/src/ws.ts
+@@ -109,6 +109,7 @@ import {
+   ProjectWriteFileError,
+   ProjectMutationError,
+   ProviderUploadFeedbackError,
++  ProviderInstanceId,
+   ProviderSetupError,
+   RelayClientInstallFailedError,
+   type RelayClientInstallProgressEvent,
+@@ -241,6 +242,8 @@ import * as AcpRegistryRuntimeCoordinator from "@t3tools/provider-acp-registry/s
+ import * as ProviderMaintenanceRunner from "./provider/providerMaintenanceRunner.ts";
+ import * as ProviderAuthService from "./provider/ProviderAuthService.ts";
+ import * as ProviderInstallation from "./provider/providerInstallation.ts";
++import { BUILT_IN_DRIVERS } from "./provider/builtInDrivers.ts";
++import { newAccountInstanceIdOf, newProviderAccountOf } from "./provider/providerAccount.ts";
+ import * as ServerSelfUpdate from "./cloud/selfUpdate.ts";
+ import * as NpmRelease from "./cloud/npmRelease.ts";
+ import * as RelayTracing from "./cloud/relayTracing.ts";
+@@ -4198,6 +4201,51 @@ const layerWsRpc = (
+             ),
+           [WS_METHODS.serverUpdateProvider]: (input) =>
+             providerMaintenanceRunner.updateProvider(input),
++          [WS_METHODS.providerAddAccount]:
++            /* Request instrumentation already owns the span; keep this helper in that context. */
++            Effect.fnUntraced(function* (input) {
++              const from = yield* providerInstances.getInstance(input.instanceId);
++              const driverKind = from?.driverKind;
++              const instances = yield* providerInstances.listInstances;
++              const instanceId = ProviderInstanceId.make(
++                newAccountInstanceIdOf(driverKind ?? "provider", yield* random.uuidV4()),
++              );
++              const path = yield* Path.Path;
++              const instance = newProviderAccountOf({
++                driver: BUILT_IN_DRIVERS.find((each) => each.driverKind === driverKind),
++                accountHome: path.join(
++                  config.stateDir,
++                  "providers",
++                  driverKind ?? "provider",
++                  instanceId,
++                  "account",
++                ),
++                accounts: instances.filter((each) => each.driverKind === driverKind).length,
++              });
++              if (instance === undefined) {
++                return yield* new ProviderSetupError({
++                  instanceId: input.instanceId,
++                  operation: "add-account",
++                  detail: from
++                    ? "This provider cannot add another account."
++                    : "Provider instance not found.",
++                });
++              }
++              yield* serverSettings
++                .updateProviderInstance({ operation: "create", instanceId, instance })
++                .pipe(
++                  Effect.mapError(
++                    (cause) =>
++                      new ProviderSetupError({
++                        instanceId: input.instanceId,
++                        operation: "add-account",
++                        detail: "Could not save the new account.",
++                        cause,
++                      }),
++                  ),
++                );
++              return { instanceId };
++            }),
+           [WS_METHODS.providerConsumeResetCredit]:
+             /* Request instrumentation already owns the span; keep this helper in that context. */
+             Effect.fnUntraced(function* (input) {
+diff --git a/packages/contracts/src/rpc.ts b/packages/contracts/src/rpc.ts
+index a7f86d53..a214261b 100644
+--- a/packages/contracts/src/rpc.ts
++++ b/packages/contracts/src/rpc.ts
+@@ -597,6 +597,7 @@ export const WS_METHODS = {
+   providerAuthLogout: "provider.auth.logout",
+   providerAuthSubscribe: "provider.auth.subscribe",
+   providerInstallStart: "provider.install.start",
++  providerAddAccount: "provider.addAccount",
+   providerInstallCancel: "provider.install.cancel",
+   providerInstallSubscribe: "provider.install.subscribe",
+   providerInstallRemove: "provider.install.remove",
+@@ -976,6 +977,12 @@ const WsProviderAuthSubscribeRpc = Rpc.make(WS_METHODS.providerAuthSubscribe, {
+   stream: true,
+ });
+ 
++const WsProviderAddAccountRpc = Rpc.make(WS_METHODS.providerAddAccount, {
++  payload: ProviderSetupInput,
++  success: ProviderSetupInput,
++  error: ProviderSetupRpcError,
++});
++
+ const WsProviderInstallStartRpc = Rpc.make(WS_METHODS.providerInstallStart, {
+   payload: ProviderSetupInput,
+   success: ProviderInstallState,
+@@ -2811,6 +2818,7 @@ export const WsRpcGroup = RpcGroup.make(
+   WsProviderAuthLogoutRpc,
+   WsProviderAuthSubscribeRpc,
+   WsProviderInstallStartRpc,
++  WsProviderAddAccountRpc,
+   WsProviderInstallCancelRpc,
+   WsProviderInstallSubscribeRpc,
+   WsProviderInstallRemoveRpc,
+diff --git a/packages/contracts/src/server.ts b/packages/contracts/src/server.ts
+index 23050c0c..c0296bf0 100644
+--- a/packages/contracts/src/server.ts
++++ b/packages/contracts/src/server.ts
+@@ -320,6 +320,8 @@ export const ServerProvider = Schema.Struct({
+     Schema.Struct({
+       canAuthenticate: Schema.Boolean,
+       canInstall: Schema.Boolean,
++      /** `provider.addAccount` makes another instance of this driver with its own sign-in. */
++      canAddAccount: Schema.optionalKey(Schema.Boolean),
+       documentationUrl: Schema.optionalKey(TrimmedNonEmptyString.check(Schema.isMaxLength(2_048))),
+     }),
+   ),
+diff --git a/packages/provider-core/src/server/driver.ts b/packages/provider-core/src/server/driver.ts
+index 14daeb67..600612a8 100644
+--- a/packages/provider-core/src/server/driver.ts
++++ b/packages/provider-core/src/server/driver.ts
+@@ -141,6 +141,12 @@ export interface ProviderDriver<Config, R = never, UsageR = never> {
+   // Codec keeps DecodingServices = never; Schema would widen it through AnyProviderDriver.
+   readonly configSchema: Schema.Codec<Config, unknown>;
+   readonly defaultConfig: () => Config;
++  /**
++   * Another account's config: its own sign-in kept in `accountHome`, all else as the default
++   * instance's. Absent: `provider.addAccount` refuses this driver. Its snapshot says
++   * `setup.canAddAccount`.
++   */
++  readonly newAccountConfig?: (accountHome: string) => Config;
+   /** Failures become unavailable snapshots; never throw defects. */
+   readonly create: (
+     input: ProviderDriverCreateInput<Config>,

@@ -637,7 +637,7 @@ const createCodexActions = (deps) => {
 
 /**
  * One agent account as T3 lists it (`agent-service providers`' rows, `ProviderRow`).
- * @typedef {{ account?: string, canInstall: boolean, canSignIn: boolean, canSignOut: boolean, canUpdate: boolean,
+ * @typedef {{ account?: string, canAddAccount: boolean, canInstall: boolean, canSignIn: boolean, canSignOut: boolean, canUpdate: boolean,
  *   enabled: boolean, instanceId: string, label: string, note?: string, ready: boolean, signedIn: boolean }} AgentRow
  * A sign-in T3 runs (`SignInStep`).
  * @typedef {{ fields?: { label: string, name: string, secret: boolean }[], flowId?: string, interactionId?: string,
@@ -758,6 +758,9 @@ const agentChipsOf = (a) => {
       : "",
     a.canSignOut
       ? `<button type="button" class="chip" data-agent-sign-out="${id}">Sign out</button>`
+      : "",
+    a.canAddAccount
+      ? `<button type="button" class="chip" data-agent-add-account="${id}">Add another account</button>`
       : "",
     a.enabled
       ? `<button type="button" class="chip" data-agent-off="${id}">Turn off</button>`

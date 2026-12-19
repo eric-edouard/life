@@ -8,7 +8,8 @@ import { errorOf } from "../../../core/log-line";
 // updates and the catalog; "Life should not have much idea of what a provider is"). Each ask is one of T3's own provider
 // calls, as T3's app makes them (`apps/web/src/components/settings/` at the pin): its instances listed in T3's words,
 // turned on or off (`server.updateSettings` with a `providerInstanceMutation`), signed in (`provider.auth.*`, the
-// callback caught by T3 itself on loopback), signed out, updated (`server.updateProvider`). No driver is named here:
+// callback caught by T3 itself on loopback), signed out, updated (`server.updateProvider`), and another account of its
+// provider added (`provider.addAccount`, Life's T3 patch 0007). No driver is named here:
 // what an instance can do is what T3 says of it.
 
 /** What the setup pages ask: one T3 provider call. A credentials sign-in's `values` (a key he types) come on stdin. */
@@ -17,6 +18,7 @@ export const ProviderSetupAsk = z.discriminatedUnion("op", [
   z.strictObject({
     instanceId: z.string().min(1),
     op: z.enum([
+      "add-account",
       "enable",
       "disable",
       "install",
@@ -66,7 +68,12 @@ const Provider = z
     instanceId: z.string(),
     message: z.string().optional(),
     setup: z
-      .object({ canAuthenticate: z.boolean(), canInstall: z.boolean() })
+      .object({
+        /** Life's T3 patch 0007: `provider.addAccount` makes another instance of this one's driver. */
+        canAddAccount: z.boolean().optional(),
+        canAuthenticate: z.boolean(),
+        canInstall: z.boolean(),
+      })
       .passthrough()
       .optional(),
     compatibilityAdvisory: z
@@ -108,6 +115,8 @@ const Config = z
 export interface ProviderRow {
   /** The account it is signed in with, as T3 names it. */
   account?: string;
+  /** T3 can add another account of this one's provider, with its own sign-in. */
+  canAddAccount: boolean;
   canInstall: boolean;
   canSignIn: boolean;
   canSignOut: boolean;
@@ -150,6 +159,7 @@ export function providerRowsOf(
       p.message;
     const account = p.auth.email ?? p.auth.label;
     const row: ProviderRow = {
+      canAddAccount: p.setup?.canAddAccount === true,
       // T3's app's own rules for its buttons (`ProviderInstanceCard` at the pin).
       canInstall:
         p.enabled &&
@@ -359,6 +369,10 @@ export async function runProviderSetup(
     }
     case "sign-out":
       await client.rpc("provider.auth.logout", { instanceId: ask.instanceId });
+      return await rows();
+    case "add-account":
+      // T3 builds it from the driver's own defaults (patch 0007); it lists as a row, on and signed out.
+      await client.rpc("provider.addAccount", { instanceId: ask.instanceId });
       return await rows();
     case "update": {
       const { driver } = await readProvider(client, ask.instanceId);

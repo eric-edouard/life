@@ -202,8 +202,8 @@ test("the owner's choices come from the catalog: each instance, model and reason
   ]);
 });
 
-// Claude's and Codex's descriptors as T3's catalog gives them at the pin (copied from a live catalog): their effort
-// selects carry no `role`, only T3's known effort ids.
+// Claude's and Codex's descriptors as T3's catalog gives them (a live catalog's, with Life's T3 patch 0008 marking
+// their effort selects `role: "reasoning"`).
 const CLAUDE_EFFORT = {
   id: "effort",
   label: "Reasoning",
@@ -216,6 +216,7 @@ const CLAUDE_EFFORT = {
     { id: "ultrathink", label: "Ultrathink" },
   ],
   promptInjectedValues: ["ultrathink"],
+  role: "reasoning",
   type: "select",
 };
 const CODEX_EFFORT = {
@@ -226,6 +227,7 @@ const CODEX_EFFORT = {
     { id: "low", label: "Low" },
     { id: "medium", isDefault: true, label: "Medium" },
   ],
+  role: "reasoning",
   type: "select",
 };
 const CODEX_TIER = {
@@ -251,7 +253,7 @@ const on = (
   model,
 });
 
-test("Claude's and Codex's effort selects, which carry no role, are their reasoning option as T3 tells it; another select is not", async () => {
+test("the select T3's catalog marks reasoning is the reasoning option, whatever its id; another select is not", async () => {
   const catalog = await readT3Catalog({
     config: () =>
       Promise.resolve({
@@ -278,7 +280,14 @@ test("Claude's and Codex's effort selects, which carry no role, are their reason
             instanceId: "codex",
             models: [
               {
-                capabilities: { optionDescriptors: [CODEX_EFFORT, CODEX_TIER] },
+                capabilities: {
+                  optionDescriptors: [
+                    CODEX_EFFORT,
+                    CODEX_TIER,
+                    // An effort id alone marks nothing: only T3's role does.
+                    { ...CODEX_TIER, id: "effort" },
+                  ],
+                },
                 name: "GPT",
                 slug: "gpt-test",
               },
@@ -300,6 +309,7 @@ test("Claude's and Codex's effort selects, which carry no role, are their reason
     [
       ["reasoningEffort", "reasoning"],
       ["serviceTier", null],
+      ["effort", null],
     ],
   ]);
   // The main session's quick default reaches both.

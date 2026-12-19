@@ -3,8 +3,9 @@ import LifeAppWire
 import SwiftUI
 
 /// Agent accounts, opened from the menu or a Mac step: the AI accounts his agents run on, as T3 lists them. Each row shows
-/// T3's words and only the controls T3 says apply now (turn on or off, sign in, sign out, update); a sign-in opens its
-/// page in his browser and asks here only for what T3 asks back (a code to paste, a key to type).
+/// T3's words and only the controls T3 says apply now (turn on or off, sign in, sign out, update, add another account of
+/// its provider); a sign-in opens its page in his browser and asks here only for what T3 asks back (a code to paste, a key
+/// to type).
 struct AgentsStep: View {
     let setup: Setup
     @State private var pasted = ""
@@ -58,6 +59,11 @@ struct AgentsStep: View {
                     if a.canSignIn { Chip(words: "Sign in", small: true) { act { await setup.signInAgent(a.id) } } }
                     if a.canUpdate { Chip(words: "Update", small: true) { act { await setup.updateAgent(a.id) } } }
                     if a.canSignOut { Chip(words: "Sign out", small: true) { signingOut = a.id } }
+                    if a.canAddAccount {
+                        Chip(words: "Add another account", small: true) {
+                            act { await setup.addAgentAccount(from: a.id) }
+                        }
+                    }
                     Chip(words: a.enabled ? "Turn off" : "Turn on", small: true) {
                         act { await setup.turnAgent(a.id, on: !a.enabled) }
                     }

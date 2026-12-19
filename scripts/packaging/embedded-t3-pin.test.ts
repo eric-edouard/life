@@ -30,6 +30,8 @@ describe("the pin", () => {
       "0004-tool-hooks.patch",
       "0005-pi-host-parity.patch",
       "0006-personal-config-off.patch",
+      "0007-add-provider-account.patch",
+      "0008-reasoning-role.patch",
     ]);
   });
 

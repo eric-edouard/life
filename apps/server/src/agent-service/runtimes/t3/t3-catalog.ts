@@ -251,25 +251,9 @@ export async function requireT3Selection(
   };
 }
 
-/**
- * T3's own effort ids (`REASONING_EFFORT_OPTION_IDS`, its `client-runtime/src/state/threadExecution.ts` at the pin):
- * Claude's and Codex's effort selects carry no `role`, only these ids.
- */
-const REASONING_OPTION_IDS = [
-  "reasoningEffort",
-  "effort",
-  "reasoning",
-  "variant",
-  "reasoning_effort",
-  "thinking_level",
-  "thought_level",
-  "thinking",
-];
-
-/** Whether `d` is the model's reasoning control, as T3 tells it (`isReasoningControl`): marked so, or a known effort select. */
+/** Whether `d` is the model's reasoning control, as T3's catalog marks it (`role`; Life's T3 patch 0008 for Codex, Claude and Pi). */
 const isReasoningOf = (d: Descriptor) =>
-  d.type === "select" &&
-  (d.role === "reasoning" || REASONING_OPTION_IDS.includes(d.id));
+  d.type === "select" && d.role === "reasoning";
 
 /** The catalog as the owner picks from it (`AgentChoices`): each instance's words, its models and their options. */
 export const agentChoicesOf = (catalog: T3Catalog): AgentChoices => ({

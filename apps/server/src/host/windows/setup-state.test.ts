@@ -806,6 +806,7 @@ describe("windows-setup-closing", () => {
 
 describe("agent accounts", () => {
   const row = (over: Record<string, unknown>) => ({
+    canAddAccount: false,
     canInstall: false,
     canSignIn: false,
     canSignOut: false,
@@ -830,6 +831,7 @@ describe("agent accounts", () => {
       row({ canSignIn: true, instanceId: "a" }),
       row({
         account: "someone@example.test",
+        canAddAccount: true,
         canSignOut: true,
         canUpdate: true,
         instanceId: "b",
@@ -845,6 +847,8 @@ describe("agent accounts", () => {
     expect(page).toContain('data-agent-sign-out="b"');
     expect(page).toContain('data-agent-on="c"');
     expect(page).toContain('data-agent-off="a"');
+    expect(page).toContain('data-agent-add-account="b"');
+    expect(page).not.toContain('data-agent-add-account="a"');
     expect(stepAnswerOf("agents", { S })).toBe("Done");
   });
 
