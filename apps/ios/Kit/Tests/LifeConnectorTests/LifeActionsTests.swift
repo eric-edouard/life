@@ -273,6 +273,7 @@ final class FakeLife: LifeAPI, @unchecked Sendable {
     func readOnePasswordStatus() -> VaultOnePassword.Status { Self.noOnePassword }
     func connectOnePassword(_: VaultOnePassword.Connect) -> VaultOnePassword.Status { Self.noOnePassword }
     func disconnectOnePassword() -> VaultOnePassword.Status { Self.noOnePassword }
+    func reportToDeveloper(_: PhoneReport) {}
     static var noOnePassword: VaultOnePassword.Status {
         VaultOnePassword.Status(connected: false, opFound: false, opSupported: false)
     }

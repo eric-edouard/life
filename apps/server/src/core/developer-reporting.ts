@@ -10,12 +10,13 @@ const PROJECT: string =
 declare const LIFE_RELEASE: string;
 const RELEASE: string =
   typeof LIFE_RELEASE === "string" ? LIFE_RELEASE : "development";
-// The start stays local so delayed phone uploads cannot cross consent periods.
+// The start stays local so delayed phone uploads cannot cross consent periods. On unless `false` (his Off): Life
+// writes the random ID and start where none is stored at its start (`mintReportingConsents`).
 const Consent = z.tuple([z.uuidv4(), z.int().nonnegative()]);
 const Reporting = z
   .object({
-    analytics: Consent.optional(),
-    diagnostics: Consent.optional(),
+    analytics: z.union([Consent, z.literal(false)]).optional(),
+    diagnostics: z.union([Consent, z.literal(false)]).optional(),
     // Setup's progress (`host/windows/setup-reporting.ts`): on until he says no (`false`); its ID is drawn at its first event.
     setup: z.union([Consent, z.literal(false)]).optional(),
   })
@@ -32,7 +33,76 @@ const Failures = z.enum([
   "run_error",
 ]);
 const Features = z.enum(["life_asked", "messages_searched"]);
-type Event = z.infer<typeof Failures> | z.infer<typeof Features>;
+// The phone's onboarding and pendant pairing (`POST /reporting/phone`): fixed names and enums, and whole seconds in the
+// step before (a step event) or since pairing began (a pendant event). Never a name, a device's ID or any text.
+const THIRTY_DAYS_IN_SECONDS = 2_592_000;
+const Seconds = z.int().nonnegative().max(THIRTY_DAYS_IN_SECONDS);
+const PendantKind = z.enum(["omi", "limitless"]);
+const PhoneEvent = z.union([
+  z
+    .object({
+      event: z.enum([
+        "onboarding_step_shown",
+        "onboarding_step_done",
+        "onboarding_step_skipped",
+      ]),
+      seconds: Seconds,
+      step: z.enum([
+        "pair",
+        "notifications",
+        "pendant",
+        "location",
+        "microphone",
+        "health",
+        "all_set",
+      ]),
+    })
+    .strict(),
+  z
+    .object({
+      event: z.literal("pendant_pairing_state"),
+      kind: PendantKind,
+      seconds: Seconds,
+      state: z.enum([
+        "idle",
+        "bluetooth_off",
+        "unauthorized",
+        "unsupported",
+        "scanning",
+        "scan_timed_out",
+        "connecting",
+        "discovering",
+        "pairing_pending",
+        "ready",
+        "busy_elsewhere",
+        "disconnected",
+      ]),
+    })
+    .strict(),
+  z
+    .object({
+      event: z.literal("pendant_pairing_failed"),
+      kind: PendantKind,
+      reason: z.enum([
+        "nothing_answered",
+        "did_not_pair",
+        "busy_elsewhere",
+        "scan_timed_out",
+        "firmware_too_old",
+      ]),
+      seconds: Seconds,
+    })
+    .strict(),
+  z
+    .object({
+      event: z.enum(["pendant_paired", "pendant_first_sync_done"]),
+      kind: PendantKind,
+      seconds: Seconds,
+    })
+    .strict(),
+]);
+type PhoneEvent = z.infer<typeof PhoneEvent>;
+type Event = z.infer<typeof Failures> | z.infer<typeof Features> | PhoneEvent;
 const projectKey = Object.fromEntries([["api_key", PROJECT]]);
 const MAX_PENDING = 8;
 const DEADLINE = 1500;
@@ -52,21 +122,28 @@ const basePropertiesOf = (distinctId: string): Record<string, unknown> =>
 // Turn either off in Settings → General. No SDK, automatic properties, profiles or queue.
 const captureOf = (
   reporting: z.infer<typeof Reporting> | undefined,
-  event: Event,
+  report: Event,
   at: number
 ): { event: string; properties: Record<string, unknown> } | undefined => {
-  const isDiagnostic = Failures.safeParse(event).success;
+  const isDiagnostic = Failures.safeParse(report).success;
   const consent = isDiagnostic ? reporting?.diagnostics : reporting?.analytics;
+  const phone = PhoneEvent.safeParse(report);
   if (
     !(
       consent &&
       at >= consent[1] &&
-      (isDiagnostic || Features.safeParse(event).success)
+      (isDiagnostic || Features.safeParse(report).success || phone.success)
     )
   ) {
     return undefined;
   }
-  const properties = basePropertiesOf(consent[0]);
+  const { event, ...details } = phone.success
+    ? phone.data
+    : { event: String(report) };
+  const properties: Record<string, unknown> = {
+    ...details,
+    ...basePropertiesOf(consent[0]),
+  };
   if (isDiagnostic) {
     properties.$exception_list = [
       {
@@ -152,6 +229,7 @@ export {
   Consent,
   captureOf,
   drainReporting,
+  PhoneEvent,
   Reporting,
   reportToDeveloper,
   sendToDeveloper,

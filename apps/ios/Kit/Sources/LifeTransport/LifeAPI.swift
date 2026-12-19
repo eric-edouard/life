@@ -131,6 +131,8 @@ public protocol LifeAPI: Sendable {
     func connectOnePassword(_ connect: VaultOnePassword.Connect) async throws -> VaultOnePassword.Status
     /// Disconnect 1Password (`POST /vault/1password/disconnect`).
     func disconnectOnePassword() async throws -> VaultOnePassword.Status
+    /// One onboarding or pendant pairing step for Life's developer (`POST /reporting/phone`).
+    func reportToDeveloper(_ report: PhoneReport) async throws
 }
 
 public struct MCPLifeAPI: LifeAPI {
@@ -426,6 +428,10 @@ public struct MCPLifeAPI: LifeAPI {
 
     public func disconnectOnePassword() async throws -> VaultOnePassword.Status {
         try await client.disconnectOnePassword()
+    }
+
+    public func reportToDeveloper(_ report: PhoneReport) async throws {
+        try await client.reportToDeveloper(report)
     }
 
     public func submitOwnerComposedMessage(_ card: OwnerComposedMessage, for target: PairingTarget) async throws

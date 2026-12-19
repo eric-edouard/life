@@ -247,10 +247,15 @@ const keptOf = (kept: z.infer<typeof Row>["kept"]): Kept | undefined => {
     };
   }
   if ("consent" in kept) {
+    // On unless his Off (`false`); on again, a new random ID from now.
     return {
-      isOn: (stored) => stored !== undefined,
+      isOn: (stored) => stored !== false,
       of: (on, stored) =>
-        on ? (stored ?? [crypto.randomUUID(), clock().getTime()]) : undefined,
+        on
+          ? Array.isArray(stored)
+            ? stored
+            : [crypto.randomUUID(), clock().getTime()]
+          : false,
     };
   }
   return presenceOf(kept.presence);

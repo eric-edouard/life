@@ -11,6 +11,8 @@ final class OnboardingStore {
 
     private(set) var record = Onboarding.read(.standard)
     let permissions = PermissionsStore()
+    /// Where onboarding and pendant pairing get stuck, for Life's developer.
+    @ObservationIgnored let reporter: OnboardingReporter
 
     private let capture: CaptureStore
     private let life: LifeStore
@@ -18,6 +20,7 @@ final class OnboardingStore {
     init(capture: CaptureStore, life: LifeStore) {
         self.capture = capture
         self.life = life
+        reporter = OnboardingReporter(life: life)
     }
 
     /// Phone accesses applicable to this device.

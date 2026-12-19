@@ -139,6 +139,7 @@ export const PUBLIC_PORT_ROUTES: Readonly<
     "/vault/1password",
     "/vault/1password/connect",
     "/vault/1password/disconnect",
+    "/reporting/phone",
   ],
   public: [
     "/voice/*",

@@ -2,7 +2,7 @@ import { describe, expect, it, spyOn } from "bun:test";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { captureOf, Reporting } from "./developer-reporting";
+import { captureOf, PhoneEvent, Reporting } from "./developer-reporting";
 
 const id = crypto.randomUUID();
 const start = 100;
@@ -54,6 +54,70 @@ describe("developer reporting", (): void => {
         ],
       ])
     );
+  });
+});
+
+const STEP_SECONDS = 42;
+const step = {
+  event: "onboarding_step_done",
+  seconds: STEP_SECONDS,
+  step: "pendant",
+} as const;
+const pairing = [
+  {
+    event: "pendant_pairing_state",
+    kind: "omi",
+    seconds: 3,
+    state: "scanning",
+  },
+  {
+    event: "pendant_pairing_failed",
+    kind: "omi",
+    reason: "nothing_answered",
+    seconds: 90,
+  },
+  { event: "pendant_paired", kind: "limitless", seconds: 75 },
+  { event: "pendant_first_sync_done", kind: "limitless", seconds: 900 },
+] as const;
+
+describe("the phone's onboarding and pendant pairing", (): void => {
+  it("pass with their enums and seconds alone, under analytics", (): void => {
+    expect(captureOf(usage, step, start)).toStrictEqual({
+      event: "onboarding_step_done",
+      properties: Object.fromEntries([
+        ["seconds", STEP_SECONDS],
+        ["step", "pendant"],
+        ["$app_version", "development"],
+        ["$ip", "0.0.0.0"],
+        ["distinct_id", id],
+        ["$process_person_profile", false],
+        ["$geoip_disable", true],
+      ]),
+    });
+    for (const report of pairing) {
+      const { event, ...details } = report;
+      expect(captureOf(usage, report, start)).toMatchObject({
+        event,
+        properties: details,
+      });
+    }
+  });
+
+  it("never under error reports, his Off, or with any other field or value", (): void => {
+    expect(captureOf(errors, step, start)).toBeUndefined();
+    expect(
+      captureOf(Reporting.parse({ analytics: false }), step, start)
+    ).toBeUndefined();
+    for (const bad of [
+      { ...step, step: "Sam's Omi" },
+      { ...step, name: "Omi 4F2A" },
+      { ...step, seconds: -1 },
+      { ...step, seconds: 1.5 },
+      { ...pairing[0], state: "near Sam" },
+      { ...pairing[2], device: "AB:CD" },
+    ]) {
+      expect(PhoneEvent.safeParse(bad).success).toBe(false);
+    }
   });
 });
 

@@ -1,4 +1,5 @@
 import { describe, expect, it, spyOn } from "bun:test";
+import { Hono } from "hono";
 import { setSettings } from "../../core/settings";
 import { NO_DELETIONS } from "../../memory/corrections/deletions";
 import { indexChatsOnce } from "../../memory/search/chat-search-index";
@@ -10,6 +11,9 @@ import {
   toolAnswerOf,
   useMessagingToolsSetup,
 } from "../../test-data/messaging-tools-test-harness";
+import type { Admitted, Verify } from "./auth";
+import { admittedPort } from "./auth";
+import { phoneReportingRoute } from "./phone-reporting-route";
 
 const askFrom = async (isPhone: boolean): Promise<string> => {
   const auth = await token({ agent: undefined, phone: isPhone });
@@ -97,6 +101,79 @@ describe("phone reporting", (): void => {
       expect(send.mock.calls.map(([, event]) => event)).toStrictEqual([
         "messages_searched",
       ]);
+    } finally {
+      send.mockRestore();
+    }
+  });
+});
+
+describe("POST /reporting/phone", (): void => {
+  const tokens: Record<string, { clientId: string; extra?: object }> = {
+    agent: { clientId: "paired-agent", extra: { agent: "worker" } },
+    model: { clientId: "claude-connector" },
+    phone: { clientId: "iphone", extra: { phone: true } },
+  };
+  const verify: Verify = (bearer: string) => {
+    const auth = tokens[bearer];
+    return Promise.resolve(
+      auth === undefined
+        ? { refusal: "invalid", why: "unknown" }
+        : { ...auth, scopes: ["life:read"] }
+    );
+  };
+  const app = admittedPort(
+    new Hono<Admitted>().route("/", phoneReportingRoute()),
+    verify
+  );
+  const post = (bearer: string, body: unknown): Promise<Response> =>
+    Promise.resolve(
+      app.request("https://life.example.test/reporting/phone", {
+        body: JSON.stringify(body),
+        headers: { authorization: `Bearer ${bearer}` },
+        method: "POST",
+      })
+    );
+  const shown = {
+    event: "onboarding_step_shown",
+    seconds: 12,
+    step: "pendant",
+  };
+  it("his phone's onboarding and pairing events go to the developer report, nothing else", async (): Promise<void> => {
+    const send = spyOn(
+      await import("../../core/developer-reporting"),
+      "reportToDeveloper"
+    );
+    try {
+      const sent = [
+        shown,
+        { event: "onboarding_step_skipped", seconds: 4, step: "health" },
+        {
+          event: "pendant_pairing_state",
+          kind: "omi",
+          seconds: 30,
+          state: "pairing_pending",
+        },
+        {
+          event: "pendant_pairing_failed",
+          kind: "limitless",
+          reason: "busy_elsewhere",
+          seconds: 61,
+        },
+        { event: "pendant_paired", kind: "omi", seconds: 75 },
+        { event: "pendant_first_sync_done", kind: "omi", seconds: 900 },
+      ];
+      for (const body of sent) {
+        expect((await post("phone", body)).status).toBe(204);
+      }
+      expect((await post("agent", shown)).status).toBe(403);
+      expect((await post("model", shown)).status).toBe(403);
+      expect((await post("wrong", shown)).status).toBe(401);
+      expect(
+        (await post("phone", { ...shown, name: "Sam's Omi" })).status
+      ).toBe(400);
+      expect((await post("phone", { event: "life_asked" })).status).toBe(400);
+      const reported: unknown[] = send.mock.calls.map(([, report]) => report);
+      expect(reported).toStrictEqual(sent);
     } finally {
       send.mockRestore();
     }

@@ -323,6 +323,7 @@ test("his settings have one writer: setSettings is imported by the gate and the 
     "apps/server/src/host/http/tailscale.ts",
     "apps/server/src/host/http/web-address.ts",
     "apps/server/src/host/messaging/bridges.ts",
+    "apps/server/src/host/settings/reporting-consents.ts",
     "apps/server/src/host/settings/settings-gate.ts",
     "apps/server/src/host/watcher/watch-jobs.ts",
     "apps/server/src/host/windows/setup-reporting.ts",

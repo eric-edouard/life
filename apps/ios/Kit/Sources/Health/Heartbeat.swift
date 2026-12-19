@@ -246,24 +246,6 @@ public struct HeartbeatSchedule: Codable, Sendable, Equatable {
 // Case names on the wire (openapi enums), without payloads: those carry Bluetooth identifiers and error text.
 
 extension ConnectionState {
-    var caseName: String {
-        switch self {
-        case .idle: "idle"
-        case .bluetoothOff: "bluetooth_off"
-        case .unauthorized: "unauthorized"
-        case .unsupported: "unsupported"
-        case .scanning: "scanning"
-        case .scanTimedOut: "scan_timed_out"
-        case .connecting: "connecting"
-        case .discovering: "discovering"
-        case .pairingPending: "pairing_pending"
-        case .ready: "ready"
-        case .busyElsewhere: "busy_elsewhere"
-        // The server's names: an Omi between drains is a link the app let go of.
-        case .disconnected, .resting: "disconnected"
-        }
-    }
-
     var disconnectReason: String? {
         if case .resting = self { return "cancelled" }
         guard case .disconnected(_, let reason) = self else { return nil }

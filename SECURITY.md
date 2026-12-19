@@ -360,13 +360,18 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
   Anthropic with its own login, with no model call or memory text. Life never reads its sign-in token or keeps the
   command's session analytics. Choosing another engine stops these usage reads.
 - Optional developer reporting to PostHog EU (`eu.i.posthog.com`, `core/developer-reporting.ts`). Settings → General
-  has two separate switches, both off by default. Share error reports sends the category of a crash, hang, CPU or
+  has two separate switches, both on by default (the owner's decision of 19 Dec 2026; the iPhone's onboarding shows
+  them once, with a switch, on its last step). Share error reports sends the category of a crash, hang, CPU or
   disk exception, app, server or host failure. Share feature usage sends an event for an answered phone ask or a
-  phone message search. Both include the host release. Each switch has its own random install ID, replaced after turning off and on. Turning off
-  stops new requests immediately. Already sent or in-flight events cannot be recalled. No outbound queue.
+  phone message search, and the iPhone's onboarding and pendant pairing steps: his paired phone posts them to its
+  Life (`POST /reporting/phone`, his phone's app only, `http/phone-reporting-route.ts`), which forwards only fixed
+  event names, enum fields (the step, Omi or Limitless, the connection state, the failure class) and whole seconds;
+  nothing before the phone is paired. Both include the host release. Each switch has its own random install ID, written
+  at Life's start where none is stored and replaced after turning off and on. Turning off stops new requests
+  immediately. Already sent or in-flight events cannot be recalled. No outbound queue.
   PostHog sees connection IP and request time. Profiles and GeoIP are disabled. No replay, log lines, stack text,
-  personal content, device identifiers or query text. Local backups omit all three consents. With no project token
-  configured in the build no switch transmits anything.
+  personal content, device identifiers or names, or query text. Local backups omit every ID and keep only his Off.
+  With no project token configured in the build no switch transmits anything.
   A third switch, Share setup progress (`reporting.setup`, `host/windows/setup-reporting.ts`), is on by default while
   setup is unfinished (Life not yet set up, or no phone paired) and only on Windows, where the setup page's server sends
   it; Life.app's setup sends nothing. It is shown with an off switch on the setup page's first screen and in

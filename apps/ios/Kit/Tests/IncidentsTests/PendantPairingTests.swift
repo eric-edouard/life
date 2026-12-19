@@ -54,3 +54,23 @@ private let pendant = UUID()
             connection: .busyElsewhere(pendant), hasCaughtUp: false, hasGivenUp: false, firmwareRevision: "3.0.21")
             == .failed("It did not answer. Another app may hold it. Close that connection and try again."))
 }
+
+@Test func aFailedPairingHasOneReportedClass() {
+    let of = { (c: ConnectionState, givenUp: Bool) in
+        PendantPairing.Failure.of(connection: c, hasCaughtUp: true, hasGivenUp: givenUp)?.rawValue
+    }
+    #expect(of(.scanTimedOut, false) == "scan_timed_out")
+    #expect(of(.scanning, true) == "nothing_answered")
+    #expect(of(.pairingPending(pendant), true) == "did_not_pair")
+    #expect(of(.busyElsewhere(pendant), false) == "busy_elsewhere")
+    #expect(
+        PendantPairing.Failure.of(
+            connection: .busyElsewhere(pendant), hasCaughtUp: false, hasGivenUp: true, firmwareRevision: "3.0.19")
+            == .firmwareTooOld)
+    #expect(of(.ready(pendant), true) == nil)
+    #expect(of(.scanning, false) == nil)
+    #expect(
+        PendantPairing.of(connection: .scanning, hasCaughtUp: false, hasGivenUp: true)
+            == .failed(PendantPairing.nothingAnswered))
+    #expect(ConnectionState.pairingPending(pendant).caseName == "pairing_pending")
+}

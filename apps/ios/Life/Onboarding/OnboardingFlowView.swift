@@ -47,6 +47,8 @@ struct OnboardingFlowView: View {
     @State private var picks: [PhoneAccess: Int] = [:]
     /// Whether optional details are expanded on Notifications.
     @State private var detailsOpen: Set<PhoneAccess> = []
+    /// His tap on the last step's developer reporting switch, shown before Life's read confirms it.
+    @State private var isReportingOn: Bool?
 
     /// Pairing stage state.
     @State var inlineScanError: String?
@@ -141,11 +143,21 @@ struct OnboardingFlowView: View {
                     scheduleCelebrateAndAdvance(.pendant)
                 }
             } else if case .failed = pendantPairing {
+                if let failure = PendantPairing.Failure.of(
+                    connection: capture.shown.connection, hasCaughtUp: true, hasGivenUp: hasGivenUp,
+                    firmwareRevision: capture.shown.firmwareRevision)
+                {
+                    onboarding.reporter.failed(failure)
+                }
                 inFlightAccesses.remove(.pendant)
                 Motion.animate(Motion.standard) { stepStates[.pendant] = .idle }
             }
         }
         .givesUpPairing(since: pairingSince, phase: { pendantPairing }, hasGivenUp: $hasGivenUp)
+        .onChange(of: currentStage, initial: true) { old, new in
+            if old == .pair, new != .pair { onboarding.reporter.left(.pair, isSkipped: false) }
+            onboarding.reporter.shown(new)
+        }
         .onDisappear {
             flow.cancel()
             flow.cancel(.pairAdvance)
@@ -393,9 +405,33 @@ struct OnboardingFlowView: View {
             }
             .stageElement(isPresented: stageVisible, order: 1, direction: transitionDirection)
 
+            reportingSwitch
+                .stageElement(isPresented: stageVisible, order: 2, direction: transitionDirection)
+
             Spacer(minLength: Metrics.Spacing.xl)
         }
         .frame(maxWidth: .infinity)
+    }
+
+    /// Developer reporting, shown once: on by default, one switch over Life's two (Settings › General keeps each).
+    private var reportingSwitch: some View {
+        HStack(spacing: Metrics.Spacing.m) {
+            Text("Share usage and error reports with Life's developer. Never your words or recordings.")
+                .font(.line)
+                .foregroundStyle(Palette.muted)
+                .fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 0)
+            RowSwitch(
+                title: "Share usage and error reports",
+                isOn: isReportingOn ?? life.settings.value?.isReportingOn ?? true
+            ) { isOn in
+                isReportingOn = isOn
+                Task {
+                    if await life.setReporting(isOn) != nil { isReportingOn = nil }
+                }
+            }
+        }
+        .task { await life.refreshSettings() }
     }
 
     private var selectedPendantName: String { PhoneAccess.pendantName(pick: pick(.pendant)) }
@@ -473,6 +509,7 @@ struct OnboardingFlowView: View {
     private func skipAccess(_ access: PhoneAccess) {
         if flow.isTransitioning { flow.whenSettled { skipAccess(access) }; return }
         onboarding.skip(access)
+        onboarding.reporter.left(.access(access), isSkipped: true)
         advance(after: access)
     }
 
@@ -495,7 +532,10 @@ struct OnboardingFlowView: View {
                     // next try takes another one.
                     let skipsTried = hasGivenUp
                     hasGivenUp = false
-                    await capture.discoverPendant(kind: kind, skippingTried: skipsTried) { pairingSince = .now }
+                    await capture.discoverPendant(kind: kind, skippingTried: skipsTried) {
+                        pairingSince = .now
+                        onboarding.reporter.pairingBegan(kind)
+                    }
                 } else {
                     inFlightAccesses.remove(access)
                     Motion.animate(Motion.standard) { stepStates[access] = .idle }
@@ -524,6 +564,7 @@ struct OnboardingFlowView: View {
         Motion.animate(Motion.onboardingApproved) {
             stepStates[access] = .approved
         }
+        onboarding.reporter.left(.access(access), isSkipped: false)
         flow.perform(.advance) {
             // Unhurried beat so the confirmed state settles naturally before gliding out.
             guard await flow.pause(.advance) else { return }
@@ -545,6 +586,7 @@ struct OnboardingFlowView: View {
     }
 
     private func finishFlow() {
+        onboarding.reporter.left(.allSet, isSkipped: false)
         onboarding.completeFlow()
     }
 

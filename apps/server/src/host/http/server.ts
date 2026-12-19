@@ -23,6 +23,7 @@ import { chatFileRoutes } from "./chat-files-routes";
 import { startMacLinkOnceKeyed } from "./mac-link";
 import { createMcp } from "./mcp";
 import { createIssuer } from "./oauth";
+import { phoneReportingRoute } from "./phone-reporting-route";
 import { signInRoutes } from "./sign-in-routes";
 import { createStatusReads } from "./status-reads";
 import { warmChatFold } from "./tools/messaging-tools";
@@ -200,7 +201,7 @@ export const voiceAddressOf = ({
 
 /**
  * The connector's parts: its issuer, /mcp (behind Life's own tokens) and Life's brand, bodies up to 256 KiB; Ask Life's
- * files (`/files`, his token, up to 25 MiB); a chat message's files (`/chat-files`, his token); the phone's web address proof (`/web-address/proof`, his token); his card's sign-in form (`/sign-in`, `/sign-in/code`, his phone's app only); and the voice server's routes under `/voice` (`voiceAddressOf`).
+ * files (`/files`, his token, up to 25 MiB); a chat message's files (`/chat-files`, his token); the phone's web address proof (`/web-address/proof`, his token); his card's sign-in form (`/sign-in`, `/sign-in/code`, his phone's app only); his phone's onboarding steps (`/reporting/phone`, his phone's app only); and the voice server's routes under `/voice` (`voiceAddressOf`).
  */
 export function publicPortRoutes(
   voice = voiceAddressOf({ own: isOwnLife(), set: settings().voice?.url })
@@ -226,6 +227,7 @@ export function publicPortRoutes(
     .route("/", signInRoutes())
     .route("/", vaultRoutes())
     .route("/", vaultConnectRoute())
+    .route("/", phoneReportingRoute())
     .use(bodyLimit({ maxSize: BODY }))
     .route("/", life.app)
     .route("/", createMcp(life.issuer))

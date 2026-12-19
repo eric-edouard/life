@@ -140,6 +140,7 @@ const HIS_DATA = [
   "/vault/1password",
   "/vault/1password/connect",
   "/vault/1password/disconnect",
+  "/reporting/phone",
 ];
 const NOT_FOUND = 404;
 

@@ -483,9 +483,9 @@
       "control": {
         "kind": "switch"
       },
-      "default": false,
+      "default": true,
       "info": {
-        "default": "Off. You can turn this on independently.",
+        "default": "On. You can turn this off independently.",
         "effect": "PostHog sees your connection address and a random ID for this switch. Turn it off to stop future reports and forget the ID.",
         "title": "Share error reports",
         "what": "Life sends the kind of crash or error to its developer. Messages, recordings, error text and call stacks stay private."
@@ -495,26 +495,26 @@
       "label": "Share error reports",
       "rules": ["leaves"],
       "section": "general",
-      "value": false
+      "value": true
     },
     {
       "caption": "Send feature counts to PostHog EU",
       "control": {
         "kind": "switch"
       },
-      "default": false,
+      "default": true,
       "info": {
-        "default": "Off. You can turn this on independently.",
+        "default": "On. You can turn this off independently.",
         "effect": "PostHog sees your connection address and a random ID for this switch. Turn it off to stop future reports and forget the ID.",
         "title": "Share feature usage",
-        "what": "Life tells its developer when you ask Life a question or search messages. Your words and results stay private."
+        "what": "Life tells its developer when you ask Life a question or search messages, and how your iPhone's setup and pendant pairing went, step by step with the time each took. Your words, results and devices stay private."
       },
       "isChanged": false,
       "key": "reporting.analytics",
       "label": "Share feature usage",
       "rules": ["leaves"],
       "section": "general",
-      "value": false
+      "value": true
     },
     {
       "caption": "Windows setup steps to PostHog EU, until done",

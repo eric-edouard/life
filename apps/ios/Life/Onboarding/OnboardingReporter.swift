@@ -1,0 +1,79 @@
+import CaptureTypes
+import Foundation
+import Incidents
+import LifeTransport
+import LifeWire
+import PendantProtocol
+
+/// Where onboarding and pendant pairing get stuck, for Life's developer: each step shown, done or skipped and each
+/// change of the pendant's connection while pairing, to the paired Life (`POST /reporting/phone`), which forwards them
+/// only under Share feature usage. Nothing before the phone is paired, nothing queued: best effort.
+@MainActor
+final class OnboardingReporter {
+    private let life: LifeStore
+    private var stepShownAt: Date?
+    private var pairing: (kind: DeviceKind, since: Date, state: String?, isPaired: Bool)?
+
+    init(life: LifeStore) { self.life = life }
+
+    /// A step shown: its seconds are those spent in the step before.
+    func shown(_ stage: OnboardingStage, now: Date = .now) {
+        send(.step("shown", Self.stepName(stage), seconds: stepShownAt.map { now.timeIntervalSince($0) } ?? 0))
+        stepShownAt = now
+    }
+
+    /// A step done or skipped: its seconds are those spent in it.
+    func left(_ stage: OnboardingStage, isSkipped: Bool, now: Date = .now) {
+        let seconds = stepShownAt.map { now.timeIntervalSince($0) } ?? 0
+        send(.step(isSkipped ? "skipped" : "done", Self.stepName(stage), seconds: seconds))
+    }
+
+    /// A pairing try began: what follows counts from now.
+    func pairingBegan(_ kind: DeviceKind, now: Date = .now) {
+        pairing = (kind, now, nil, false)
+    }
+
+    /// The pendant's connection changed while a pairing runs, until its first sync.
+    func connection(_ connection: ConnectionState, now: Date = .now) {
+        guard let p = pairing, p.state != connection.caseName else { return }
+        pairing?.state = connection.caseName
+        sendPendant("pendant_pairing_state", now: now, state: connection.caseName)
+        if !p.isPaired, case .ready = connection {
+            pairing?.isPaired = true
+            sendPendant("pendant_paired", now: now)
+        }
+    }
+
+    /// The pairing failed, by class.
+    func failed(_ failure: PendantPairing.Failure, now: Date = .now) {
+        sendPendant("pendant_pairing_failed", now: now, reason: failure.rawValue)
+    }
+
+    /// A sync caught up: the first after pairing ends the pairing's story.
+    func caughtUp(now: Date = .now) {
+        guard pairing?.isPaired == true else { return }
+        sendPendant("pendant_first_sync_done", now: now)
+        pairing = nil
+    }
+
+    private func sendPendant(_ event: String, now: Date, state: String? = nil, reason: String? = nil) {
+        guard let p = pairing else { return }
+        send(
+            .pendant(
+                event, kind: p.kind.rawValue, seconds: now.timeIntervalSince(p.since), state: state, reason: reason))
+    }
+
+    private func send(_ report: PhoneReport) {
+        guard life.isPaired, !life.isOutOfReach else { return }
+        let api = life.api
+        Task { try? await api.reportToDeveloper(report) }
+    }
+
+    static func stepName(_ stage: OnboardingStage) -> String {
+        switch stage {
+        case .pair: "pair"
+        case .access(let access): access.rawValue
+        case .allSet: "all_set"
+        }
+    }
+}

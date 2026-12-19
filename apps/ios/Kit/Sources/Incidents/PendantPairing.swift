@@ -11,25 +11,57 @@ public enum PendantPairing: Hashable, Sendable {
     public static func of(
         connection: ConnectionState, hasCaughtUp: Bool, hasGivenUp: Bool, firmwareRevision: String? = nil
     ) -> PendantPairing {
-        if connection == .scanTimedOut { return .failed("No pendant found") }
-        if case .busyElsewhere = connection, let revision = firmwareRevision, OmiFirmware.isTooOld(revision) {
-            return .failed(firmwareTooOld(revision))
-        }
-        if hasGivenUp {
-            switch foundCount(connection: connection, hasCaughtUp: hasCaughtUp) {
-            case 0: return .failed(nothingAnswered)
-            case 1: return .failed(didNotPair)
-            default: break
-            }
+        if let failure = Failure.of(
+            connection: connection, hasCaughtUp: hasCaughtUp, hasGivenUp: hasGivenUp,
+            firmwareRevision: firmwareRevision)
+        {
+            return .failed(failure == .firmwareTooOld ? firmwareTooOld(firmwareRevision ?? "") : failure.words)
         }
         switch connection {
-        case .busyElsewhere:
-            return .failed("It did not answer. Another app may hold it. Close that connection and try again.")
         case .ready, .resting:
             return hasCaughtUp ? .paired : .pairing
         case .connecting, .discovering, .pairingPending, .disconnected:
             return .pairing
         default: return .looking
+        }
+    }
+
+    /// Why it failed, by class: its raw value is developer reporting's `reason` (`pendant_pairing_failed`).
+    public enum Failure: String, Sendable {
+        case scanTimedOut = "scan_timed_out"
+        case nothingAnswered = "nothing_answered"
+        case didNotPair = "did_not_pair"
+        case busyElsewhere = "busy_elsewhere"
+        case firmwareTooOld = "firmware_too_old"
+
+        public static func of(
+            connection: ConnectionState, hasCaughtUp: Bool, hasGivenUp: Bool, firmwareRevision: String? = nil
+        ) -> Failure? {
+            if connection == .scanTimedOut { return .scanTimedOut }
+            // An Omi too old to answer looks held by another app: its firmware says why.
+            if case .busyElsewhere = connection, let revision = firmwareRevision, OmiFirmware.isTooOld(revision) {
+                return .firmwareTooOld
+            }
+            if hasGivenUp {
+                switch foundCount(connection: connection, hasCaughtUp: hasCaughtUp) {
+                case 0: return .nothingAnswered
+                case 1: return .didNotPair
+                default: break
+                }
+            }
+            if case .busyElsewhere = connection { return .busyElsewhere }
+            return nil
+        }
+
+        /// What he reads; a firmware too old names its revision (`PendantPairing.firmwareTooOld`).
+        public var words: String {
+            switch self {
+            case .scanTimedOut: "No pendant found"
+            case .nothingAnswered: PendantPairing.nothingAnswered
+            case .didNotPair: PendantPairing.didNotPair
+            case .busyElsewhere: "It did not answer. Another app may hold it. Close that connection and try again."
+            case .firmwareTooOld: "This Omi's firmware is too old for Life. Update it in the Omi app, then try again."
+            }
         }
     }
 

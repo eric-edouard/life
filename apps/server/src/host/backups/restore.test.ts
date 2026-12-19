@@ -589,11 +589,11 @@ exit 0
 }, 60_000);
 
 describe("developer reporting", (): void => {
-  it("a restore cannot reinstate reporting or reuse install IDs", async (): Promise<void> => {
+  it("a restore reuses no install ID and keeps his Off", async (): Promise<void> => {
     const previous = readSettings();
     setSettings({
       reporting: {
-        analytics: [crypto.randomUUID(), 0],
+        analytics: false,
         diagnostics: [crypto.randomUUID(), 0],
       },
     });
@@ -604,7 +604,7 @@ describe("developer reporting", (): void => {
     await restore(dir, to);
     expect(
       readSettings(join(to.state, "settings.json")).reporting
-    ).toBeUndefined();
+    ).toStrictEqual({ analytics: false });
   });
   it("a restore keeps his no to setup progress, which holds no ID", async (): Promise<void> => {
     const previous = readSettings();

@@ -353,6 +353,18 @@ public struct SettingsView: Decodable, Sendable, Equatable, ParsedRead, NamesPar
     public func settings(in section: String) -> [Setting] { settings.filter { $0.section == section } }
     public func setting(_ key: String) -> Setting? { settings.first { $0.key == key } }
 
+    /// Developer reporting's switches (`reporting.*`), which the onboarding's last step shows as one: on while all are.
+    public var isReportingOn: Bool {
+        let reporting = settings.filter { $0.key.hasPrefix("reporting.") }
+        return !reporting.isEmpty && reporting.allSatisfy(\.value.isOn)
+    }
+
+    /// Every developer reporting switch to `isOn`, in one change.
+    public func reportingChanges(isOn: Bool) -> [SettingChangeRequest.Change] {
+        settings.filter { $0.key.hasPrefix("reporting.") && $0.value.isOn != isOn }
+            .map { SettingChangeRequest.Change(key: $0.key, value: .bool(isOn)) }
+    }
+
     /// A section's values line on the root (rows Life defines elsewhere `leading`, his defaults): its first changed
     /// settings, at most two, short: a choice's label, On or
     /// Off, a number with its unit, a list's count with its unit ("11 sources"); never typed words, a date or a page.

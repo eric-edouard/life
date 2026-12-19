@@ -291,6 +291,13 @@ public struct MCPClient: Sendable {
         return try JSONDecoder.json().decode(VaultOnePassword.Status.self, from: data)
     }
 
+    /// One onboarding or pendant pairing step for Life's developer (`POST /reporting/phone`).
+    func reportToDeveloper(_ report: PhoneReport) async throws {
+        _ = try await files(
+            method: "POST", path: "reporting/phone", body: try JSONEncoder().encode(report), type: "application/json",
+            timeout: 10)
+    }
+
     /// One exchange with Life's file door, with the pairing's bearer, again once with a fresh one after a 401.
     private func files(
         method: String, path: String, query: [URLQueryItem] = [], body: Data?, type: String?,

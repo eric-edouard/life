@@ -187,6 +187,9 @@ struct RootView: View {
         }
         // A new card's push reads the asks again; a tapped notification opens the full-screen Ask directly with zero
         // flash of chat and zero keyboard autofocus.
+        // Developer reporting: a pairing's states until its first sync, onboarding over or not.
+        .onChange(of: capture.shown.connection) { onboarding.reporter.connection(capture.shown.connection) }
+        .onChange(of: capture.lastCaughtUp) { onboarding.reporter.caughtUp() }
         .onChange(of: capture.cardPushes) {
             cardPushed()
         }

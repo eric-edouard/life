@@ -32,6 +32,7 @@ import { hostPlatform } from "../platform/host-platform";
 import { reconcileVoiceSwitches } from "../processes/voice-switches";
 import { effectiveVoiceTranscriberOf } from "../setup/computer";
 import { OWNER_CHANGES } from "./owner-changes";
+import { mintReportingConsents } from "./reporting-consents";
 import {
   changeSetting,
   connectorAddressOf,
@@ -721,27 +722,42 @@ test("settings-switches-preserve-config: pause/resume retains every configured s
 });
 
 describe("developer reporting", (): void => {
-  it("reporting requires an explicit opt-in per channel", async (): Promise<void> => {
+  it("reporting is on by default, his Off stays, and on again needs his yes", async (): Promise<void> => {
     const key = "reporting.diagnostics";
+    expect(await set(key, false)).toStrictEqual([
+      { key, value: false, default: true },
+    ]);
+    expect(readSettings().reporting?.diagnostics).toBe(false);
     await expect(
       changeSetting([{ key, value: true }], "test", "typed")
     ).rejects.toThrow("Are you sure");
     await expect(set(key, "yes")).rejects.toThrow(NOT_DONE);
     expect(await set(key, true)).toStrictEqual([
-      { key, value: true, default: false },
+      { key, value: true, default: true },
     ]);
+  });
+  it("Life mints each switch's consent at start, never over his Off", (): void => {
+    setSettings({ reporting: { analytics: false } });
+    mintReportingConsents();
+    const { analytics, diagnostics } = readSettings().reporting ?? {};
+    expect(analytics).toBe(false);
+    expect(diagnostics).toBeArray();
+    mintReportingConsents();
+    expect(readSettings().reporting?.diagnostics).toStrictEqual(diagnostics);
   });
   it("rotates the ID after revocation", async (): Promise<void> => {
     const key = "reporting.diagnostics";
+    const idOf = (consent: unknown): unknown =>
+      Array.isArray(consent) ? consent[0] : undefined;
     await set(key, true);
-    const first = readSettings().reporting?.diagnostics;
-    expect(first).toBeDefined();
+    const first = idOf(readSettings().reporting?.diagnostics);
+    expect(first).toBeString();
     await set("reporting.analytics", true);
-    expect(readSettings().reporting?.analytics?.[0]).not.toBe(first?.[0]);
+    expect(idOf(readSettings().reporting?.analytics)).not.toBe(first);
     await set(key, false);
-    expect(readSettings().reporting?.diagnostics).toBeUndefined();
+    expect(readSettings().reporting?.diagnostics).toBe(false);
     await set(key, true);
-    expect(readSettings().reporting?.diagnostics?.[0]).not.toBe(first?.[0]);
+    expect(idOf(readSettings().reporting?.diagnostics)).not.toBe(first);
   });
   it("setup progress is on until refused; turning it back on forgets the old ID", async (): Promise<void> => {
     const key = "reporting.setup";
