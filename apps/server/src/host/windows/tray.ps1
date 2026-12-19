@@ -141,9 +141,12 @@ $pump.add_Tick({
     $script:silentTicks = 0
     $script:frozen = $false
     try { Show $line } catch { }
-  } elseif (-not $script:frozen -and ++$script:silentTicks -gt $FROZEN_AFTER_TICKS) {
-    $script:frozen = $true
-    ShowFrozen
+  } elseif (-not $script:frozen) {
+    $script:silentTicks += 1
+    if ($script:silentTicks -gt $FROZEN_AFTER_TICKS) {
+      $script:frozen = $true
+      ShowFrozen
+    }
   }
 })
 $pump.Start()
