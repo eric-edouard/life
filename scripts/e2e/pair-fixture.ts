@@ -61,6 +61,8 @@ const TOKENS = z.object({
 });
 const REPLY = z.object({
   error: z.object({ message: z.string() }).optional(),
+  id: z.literal(1),
+  jsonrpc: z.literal("2.0"),
   result: z
     .object({
       content: z.array(z.object({ text: z.string().optional() })).optional(),
@@ -113,8 +115,18 @@ const prove = async (
           ),
         ]);
         await stream.send.finish();
-        const answer = Buffer.from(await stream.recv.readToEnd(16)).toString();
-        return answer.startsWith("ok");
+        const answer = Buffer.from(await stream.recv.readToEnd(16))
+          .toString("utf8")
+          .trim();
+        if (answer === "ok") {
+          return true;
+        }
+        if (answer === "refused") {
+          return false;
+        }
+        throw new Error(
+          `the pairing proof: unexpected reply ${JSON.stringify(answer)}`
+        );
       })()
     );
   } finally {
@@ -372,6 +384,9 @@ export async function pairPhone(
           throw new Error(
             `/mcp ${name}: ${reply.error?.message ?? text.slice(0, 300)}`
           );
+        }
+        if (text.trim().length === 0) {
+          throw new Error(`/mcp ${name}: empty tool reply`);
         }
         return text;
       },

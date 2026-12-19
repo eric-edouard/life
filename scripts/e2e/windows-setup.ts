@@ -271,12 +271,22 @@ const pairStep = async (page: Page): Promise<void> => {
   );
 
   // A stopped gateway: killed outright, then dialed where it was before the supervisor starts another.
-  Bun.spawnSync(["taskkill", "/F", "/PID", String(gateway.pid)]);
+  const kill = Bun.spawnSync(["taskkill", "/F", "/PID", String(gateway.pid)], {
+    timeout: 10_000,
+  });
+  if (kill.exitCode !== 0) {
+    failures.push(`a stopped gateway: taskkill exited ${kill.exitCode}`);
+  }
   const refused = await proveCode(first, gateway.addresses).then(
     (ok) => `answered ${ok ? "ok" : "refused"}`,
     (error: Error) => error.message
   );
-  if (!refused.includes("no answer within")) {
+  if (
+    !(
+      refused.includes("dialing the host") &&
+      refused.includes("no answer within")
+    )
+  ) {
     failures.push(`a stopped gateway: the phone ${refused}`);
   }
   process.stdout.write(`a stopped gateway: ${refused.slice(-80)}\n`);
