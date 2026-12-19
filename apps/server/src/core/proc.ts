@@ -65,7 +65,10 @@ export async function exec(
       : setTimeout(() => {
           groupTimedOut = true;
           if (WINDOWS) {
-            killTree(proc.pid);
+            // Only a live leader: a pid already gone may be another program's by now.
+            if (proc.exitCode === null) {
+              killTree(proc.pid);
+            }
           } else if (group !== undefined) {
             killGroup(group, "SIGKILL");
           }
@@ -80,7 +83,8 @@ export async function exec(
       killGroup(group, "SIGKILL");
     }
   });
-  const killed = proc.signalCode;
+  // A tree ended by `taskkill` has no signal; it reads as the timeout's kill, as a group's does.
+  const killed = groupTimedOut ? "SIGKILL" : proc.signalCode;
   const timedOut =
     groupTimedOut ||
     (killed !== null && performance.now() - started >= timeout);

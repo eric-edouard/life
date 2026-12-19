@@ -183,8 +183,9 @@ const DOWNLOAD_BYTES: Record<string, number> = {
   v3: 3_080_179_139,
 };
 
-/** The size of everything under `dir`, partial downloads included; 0 when it is not there yet. */
-const bytesUnder = (dir: string) => {
+/** The size of what `model`'s download fills under `dir`, partial files included: the shared models and this model's
+ * Parakeet, never the other model's (both share the folder); 0 when it is not there yet. */
+const bytesUnder = (dir: string, model: string) => {
   let total = 0;
   try {
     for (const file of new Bun.Glob("**/*").scanSync({
@@ -192,6 +193,12 @@ const bytesUnder = (dir: string) => {
       dot: true,
       onlyFiles: true,
     })) {
+      if (
+        file.startsWith("parakeet-") &&
+        !file.startsWith(`parakeet-${model}-`)
+      ) {
+        continue;
+      }
       try {
         total += statSync(join(dir, file)).size;
       } catch {
@@ -206,7 +213,7 @@ const bytesUnder = (dir: string) => {
 
 const GB = 1024 ** 3;
 
-/** A download's line: what is on disk of what is coming, and its share, which the page draws as a bar (`(NN%)`). */
+/** A download's line: what is on disk of what is coming, and its share as a trailing `(NN%)` for the page's bar. */
 export const downloadLineOf = (have: number, total: number) =>
   `Downloading speech models… ${(have / GB).toFixed(1)} of ${(total / GB).toFixed(1)} GB (${Math.min(99, Math.floor((have / total) * 100))}%)`;
 
@@ -286,7 +293,7 @@ export async function installSpeech(
       }
       checkProblem = r.timedOut
         ? `The offline test took over ${CHECK_TIMEOUT / MIN} minutes on this PC.`
-        : (r.stderr?.match(/check failed: (.*)/)?.[1] ?? "");
+        : "";
       return r.code === 0;
     };
     const env = speechEnvironment(at, model, false);
@@ -325,14 +332,14 @@ export async function installSpeech(
       const total = DOWNLOAD_BYTES[model] ?? 0;
       report(
         total
-          ? downloadLineOf(bytesUnder(root), total)
+          ? downloadLineOf(bytesUnder(root, model), total)
           : "Downloading speech models…"
       );
       const downloaded = await ticking(
         run([at.python, at.app, "download"], { env, timeout: HOUR }),
         () => {
           if (total) {
-            report(downloadLineOf(bytesUnder(root), total));
+            report(downloadLineOf(bytesUnder(root, model), total));
           }
         }
       );
@@ -343,7 +350,7 @@ export async function installSpeech(
       }
       if (!(await check())) {
         throw new Error(
-          `The model failed its offline test${checkProblem ? `: ${checkProblem}` : "."} Try again or choose another model.`
+          `${checkProblem || "The model failed its offline test."} Try again or choose another model.`
         );
       }
     }
