@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { existsSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { OWNER_DATA_DIR } from "../../core/paths";
@@ -390,4 +390,31 @@ test("a project a goal names is not removed", async (): Promise<void> => {
   ).rejects.toThrow("names unknown project pond");
   expect(existsSync(join(TRUTH, "projects/pond.md"))).toBe(true);
   writeFileSync(join(TRUTH, "me.md"), before);
+});
+
+test("project edit refuses traversal and non-slug ids without touching scratch or files outside truth/", async (): Promise<void> => {
+  const outside = join(OWNER_DATA_DIR, "escape.md");
+  const original =
+    '---\nschemaVersion: 1\nid: escape\nname: "Escape"\narea: "work"\nstatus: active\npeople: []\nchats: []\nrepos: []\n---\n';
+  writeFileSync(outside, original);
+  const meBefore = file("me.md");
+  const logBefore = directoryLog();
+  try {
+    for (const id of ["../../escape", "../me", "nested/id", "nested\\id"]) {
+      await expect(
+        changeDirectoryEntry({
+          action: "edit",
+          id,
+          kind: "project",
+          said,
+          status: "parked",
+        })
+      ).rejects.toThrow("lowercase-slug");
+    }
+    expect(readFileSync(outside, "utf8")).toBe(original);
+    expect(file("me.md")).toBe(meBefore);
+    expect(directoryLog()).toBe(logBefore);
+  } finally {
+    rmSync(outside, { force: true });
+  }
 });

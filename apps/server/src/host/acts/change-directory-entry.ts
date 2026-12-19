@@ -351,7 +351,9 @@ const isMember = (p: unknown): p is z.infer<typeof OrganizationPerson> =>
 function projectWrite(a: DirectoryEntryChange, read: Read) {
   const isAdd = a.action === "add";
   const people = peopleOf(a, isId, "ids");
-  const id = isAdd ? idOf(a.id, need(a.name, "`name`")) : need(a.id, "`id`");
+  const id = isAdd
+    ? idOf(a.id, need(a.name, "`name`"))
+    : slug.parse(need(a.id, "`id`"));
   const path = `projects/${id}.md`;
   if (a.goal && !a.said.includes(a.goal)) {
     refuse("a project's `goal` is his ask, word for word: in `said`.");

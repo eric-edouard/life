@@ -52,6 +52,22 @@ export const QUICK_MS = 5000;
 export const ticksLimitMsOf = (open: readonly MatterStepNow[]) =>
   open.filter((s) => s.kind === "todo_item").length * TICK_LIMIT_MS;
 
+/** Corrections written only by Life's own doors (`delete_from_memory`, move endings, undo/reopen), never `correct_memory` or `bun life memory correct`. */
+const FORBIDDEN_DIRECT_CORRECTION_KINDS: ReadonlyMap<string, string> = new Map([
+  [
+    "deleted",
+    "`deleted` goes through `delete_from_memory` (preview, then confirm), never `correct_memory`.",
+  ],
+  [
+    "move-ended",
+    "`move-ended` is written by Life's own move-ending path, never `correct_memory`.",
+  ],
+  [
+    "observations-restored",
+    "`observations-restored` is written by Life's own undo/reopen path, never `correct_memory`.",
+  ],
+]);
+
 /** The corrections only his own word writes, whatever they name: reopening a matter, his Later on a check, and dismissing a question. */
 const HIS_ONLY_KINDS = new Set([
   "matter-reopened",
@@ -135,6 +151,12 @@ export async function correctByHisWord(
   words = typeof correction.note === "string" ? correction.note : "",
   report?: ToolCall["report"]
 ) {
+  const forbidden = FORBIDDEN_DIRECT_CORRECTION_KINDS.get(
+    String(correction.kind)
+  );
+  if (forbidden !== undefined) {
+    throw notDone(forbidden);
+  }
   // His Later on a card or question of his inbox (`ref`): the same Later his tap writes, its matter held with it.
   if (correction.kind === "deferred") {
     return await checkLaterByHisWord(correction, words);
@@ -162,6 +184,10 @@ export async function recordHisCorrection(said: unknown) {
     said && typeof said === "object" && "kind" in said
       ? String((said as { kind?: unknown }).kind)
       : "";
+  const forbidden = FORBIDDEN_DIRECT_CORRECTION_KINDS.get(kind);
+  if (forbidden !== undefined) {
+    throw notDone(forbidden);
+  }
   if (RETIRED_MATTER_CORRECTION_KINDS.has(kind)) {
     throw notDone(
       `\`${kind}\` is retired (Life picks a matter's goal, importance, icon and projects itself).`

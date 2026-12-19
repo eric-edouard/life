@@ -109,6 +109,8 @@ function* readReverseGroups<Row extends { at: string }>(
   let held: HeldRow<Row>[] = [];
   let minSeenMs = Number.POSITIVE_INFINITY;
   let seq = 0;
+  const hasBefore = typeof before === "string" && before.length > 0;
+  const beforeMs = hasBefore ? Date.parse(before) : Number.NaN;
   for (const line of readLinesReverse(path)) {
     if (!line) {
       continue;
@@ -117,7 +119,12 @@ function* readReverseGroups<Row extends { at: string }>(
     const ms = Date.parse(row.at);
     minSeenMs = Math.min(minSeenMs, ms);
     seq -= 1;
-    if (!(typeof before === "string" && before.length > 0) || row.at < before) {
+    if (
+      !hasBefore ||
+      (Number.isNaN(beforeMs) || Number.isNaN(ms)
+        ? row.at < before
+        : ms < beforeMs)
+    ) {
       held.push({ ms, row, seq });
     }
     const readyAt = minSeenMs + ORDER_SLACK_MS;
@@ -570,16 +577,23 @@ function readActionLog(
   deleted = deletionsNow()
 ) {
   const limit = q.limit ?? 50;
+  // Normalize once to canonical UTC ISO so JSONL and indexed SQLite readers compare instants consistently.
+  const rawBefore =
+    typeof q.before === "string" && q.before.length > 0 ? q.before : undefined;
+  const beforeMs = rawBefore === undefined ? Number.NaN : Date.parse(rawBefore);
+  const before = Number.isNaN(beforeMs)
+    ? rawBefore
+    : new Date(beforeMs).toISOString();
   const pendingChanges = new Map<Act, AgentChange>();
   const cursors = [
-    ledgerActsGen(q.before, deleted, pendingChanges),
-    instructionActsGen(q.before, deleted),
-    cardActsGen(q.before, deleted, limit),
-    ownerChangeActsGen(q.before, deleted),
-    correctionActsGen(q.before, deleted),
-    answeredCorrectionActsGen(q.before, deleted, limit),
-    appointmentActsGen(q.before, deleted),
-    agentActsGen(q.before, deleted, limit),
+    ledgerActsGen(before, deleted, pendingChanges),
+    instructionActsGen(before, deleted),
+    cardActsGen(before, deleted, limit),
+    ownerChangeActsGen(before, deleted),
+    correctionActsGen(before, deleted),
+    answeredCorrectionActsGen(before, deleted, limit),
+    appointmentActsGen(before, deleted),
+    agentActsGen(before, deleted, limit),
   ];
   let page: ReturnType<typeof mergeCursors>;
   try {

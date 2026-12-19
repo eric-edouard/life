@@ -9,7 +9,12 @@ import { CORRECTIONS } from "../../memory/store/memory-paths";
 import { correct } from "../../test-data/connector/correct-at-connector";
 import { seedMatterEvents } from "../../test-data/test-matters";
 import * as todo from "../acts/change-todo-item";
-import { closedStepOf, correctByHisWord, endByHisWord } from "./correct-matter";
+import {
+  closedStepOf,
+  correctByHisWord,
+  endByHisWord,
+  recordHisCorrection,
+} from "./correct-matter";
 
 // 19 Nov 2026 (review C, B7 and R1): the phone decided which steps were open and sent only its obs_ ones, so a
 // matter's to-do items stayed open while it said "Marked as done", and one of to-do items only was refused.
@@ -602,4 +607,61 @@ test("partially-ended-open-reopen-noop: an open book view refuses Reopen even wh
   ).rejects.toThrow("is open");
   expect(tick).not.toHaveBeenCalled();
   expect(readCorrections()).toEqual([]);
+});
+
+test("correct_memory and recordHisCorrection refuse deleted, move-ended and observations-restored for both paired agents and owner while allowing normal corrections", async () => {
+  const forbidden = [
+    {
+      kind: "deleted",
+      refs: ["obs_000000000001"],
+      said: "forget this",
+      withSources: false,
+    },
+    {
+      items: [],
+      kind: "move-ended",
+      matter: matter.id,
+      ref: `move:${matter.id}/obs_000000000001`,
+      steps: ["obs_000000000001"],
+      title: "Mend the boiler",
+    },
+    {
+      items: [],
+      kind: "move-ended",
+      ref: `move:${matter.id}/obs_000000000001`,
+      steps: ["obs_000000000001"],
+      title: "Mend the boiler",
+    },
+    {
+      kind: "observations-restored",
+      observations: ["obs_000000000001"],
+    },
+  ];
+  for (const correction of forbidden) {
+    await expect(
+      correct({ correction, kind: "memory" }, "agt_000000000001")
+    ).rejects.toThrow("Not done");
+    await expect(correct({ correction, kind: "memory" })).rejects.toThrow(
+      "Not done"
+    );
+    await expect(recordHisCorrection(correction)).rejects.toThrow("Not done");
+  }
+  expect(readCorrections()).toHaveLength(0);
+
+  // Allowed correction kinds still succeed for both paired-agent and owner callers.
+  await correct(
+    {
+      correction: { kind: "wrong", observations: ["obs_000000000001"] },
+      kind: "memory",
+    },
+    "agt_000000000001"
+  );
+  await correct({
+    correction: { kind: "outdated", observations: ["obs_000000000002"] },
+    kind: "memory",
+  });
+  expect(readCorrections()).toMatchObject([
+    { kind: "wrong", observations: ["obs_000000000001"] },
+    { kind: "outdated", observations: ["obs_000000000002"] },
+  ]);
 });

@@ -14,10 +14,44 @@ const agentService = Bun.serve({
     if (req.headers.get("authorization") !== `Bearer ${localKey()}`) {
       return new Response("local only", { status: 401 });
     }
-    const ask = (await req.json()) as { words?: string };
+    const ask = (await req.json()) as { key?: string; words?: string };
     asks.push(ask);
     if (!ask.words) {
+      if (ask.key === "bad-json") {
+        return new Response("not-json", { status: 200 });
+      }
       return Response.json({ done: true });
+    }
+    if (ask.words === "truncated") {
+      return new Response(
+        new ReadableStream({
+          start(c) {
+            c.enqueue(
+              new TextEncoder().encode(
+                '{"kind":"thinking"}\n{"kind":"words","text":"cut'
+              )
+            );
+            c.close();
+          },
+        })
+      );
+    }
+    if (ask.words === "broken-stream") {
+      let sent = false;
+      return new Response(
+        new ReadableStream({
+          async pull(c) {
+            if (!sent) {
+              sent = true;
+              c.enqueue(new TextEncoder().encode('{"kind":"thinking"}\n'));
+              await Bun.sleep(10);
+              return;
+            }
+            c.error(new Error("socket reset"));
+          },
+        }),
+        { headers: { "content-type": "application/x-ndjson" } }
+      );
     }
     const lines =
       ask.words === "silent"
@@ -114,4 +148,53 @@ test("no words is his presence; an agent service that is off, ends with no answe
     what: "Run agents is off (settings: agentService)",
   });
   setSettings({ agentService: {} });
+});
+
+test("truncated NDJSON, broken stream, and unreadable non-ask JSON return MainSessionAnswer errors instead of throwing", async () => {
+  const reported: MainSessionLine[] = [];
+  const truncated = await askLifeMainSession(
+    { words: "truncated" },
+    (l) => {
+      reported.push(l);
+    },
+    url
+  );
+  expect(reported.map((l) => l.kind)).toEqual(["thinking"]);
+  expect(truncated).toMatchObject({
+    code: "agent_service_unreachable",
+    kind: "error",
+  });
+  expect(
+    "kind" in truncated && truncated.kind === "error" ? truncated.what : ""
+  ).toStartWith("Life’s agent service stream broke:");
+
+  const brokenReported: MainSessionLine[] = [];
+  const broken = await askLifeMainSession(
+    { words: "broken-stream" },
+    (l) => {
+      brokenReported.push(l);
+    },
+    url
+  );
+  expect(brokenReported.map((l) => l.kind)).toEqual(["thinking"]);
+  expect(broken).toMatchObject({
+    code: "agent_service_unreachable",
+    kind: "error",
+  });
+  expect(
+    "kind" in broken && broken.kind === "error" ? broken.what : ""
+  ).toStartWith("Life’s agent service stream broke:");
+
+  const badJson = await askLifeMainSession(
+    { key: "bad-json", stop: true },
+    () => undefined,
+    url
+  );
+  expect(badJson).toMatchObject({
+    code: "agent_service_unreachable",
+    kind: "error",
+  });
+  expect(
+    "kind" in badJson && badJson.kind === "error" ? badJson.what : ""
+  ).toStartWith("Life’s agent service sent an unreadable response:");
 });

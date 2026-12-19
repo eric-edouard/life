@@ -86,17 +86,31 @@ export async function askLifeMainSession(
     );
   }
   if (!isAskOf(ask)) {
-    return (await res.json()) as { done: boolean; why?: string };
+    try {
+      return (await res.json()) as { done: boolean; why?: string };
+    } catch (e) {
+      return error(
+        `Life’s agent service sent an unreadable response: ${errorOf(e).error}`,
+        "agent_service_unreachable"
+      );
+    }
   }
-  for await (const text of linesFrom(res.body)) {
-    // A blank line between two NDJSON records is nothing.
-    const line = text ? (JSON.parse(text) as MainSessionLine) : undefined;
-    if (line?.kind === "answer") {
-      return line.answer;
+  try {
+    for await (const text of linesFrom(res.body)) {
+      // A blank line between two NDJSON records is nothing.
+      const line = text ? (JSON.parse(text) as MainSessionLine) : undefined;
+      if (line?.kind === "answer") {
+        return line.answer;
+      }
+      if (line) {
+        report(line);
+      }
     }
-    if (line) {
-      report(line);
-    }
+  } catch (e) {
+    return error(
+      `Life’s agent service stream broke: ${errorOf(e).error}`,
+      "agent_service_unreachable"
+    );
   }
   return error(
     "Life’s agent service ended with no answer.",

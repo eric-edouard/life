@@ -9,6 +9,7 @@ import {
   chatPicturesOf,
   configOf,
   ghostOf,
+  mediaOf,
   readHomeserverRooms,
   readInvitedRooms,
   roomFeaturesOf,
@@ -139,4 +140,27 @@ test("a bridge's kept config is read again once its file is edited", () => {
   writeFileSync(join(dir, "config.yaml"), "appservice:\n  port: 29318\n");
   expect(configOf("edited").appservice?.port).toBe(29_318);
   rmSync(dir, { force: true, recursive: true });
+});
+
+test("mediaOf resolves valid mxc:// URLs and rejects traversal or separator payloads", () => {
+  const synapse = "/tmp/bridges/synapse/homeserver.db";
+  expect(mediaOf("mxc://life.local/abcdgroup", synapse)).toBe(
+    "/tmp/bridges/synapse/media_store/local_content/ab/cd/group"
+  );
+  expect(mediaOf("mxc://example.org/A1_b-C2_d3", synapse)).toBe(
+    "/tmp/bridges/synapse/media_store/local_content/A1/_b/-C2_d3"
+  );
+  for (const bad of [
+    "mxc://life.local/../../../../etc/passwd",
+    "mxc://life.local/ab/../../etc/passwd",
+    "mxc://life.local/abcd/../../etc/passwd",
+    "mxc://life.local/abcd/ef",
+    "mxc://life.local/abcd\\..\\..\\secret",
+    "mxc://life.local/ab\\cd\\ef",
+    "mxc://life.local/..cdrest",
+    "mxc://life.local/ab..rest",
+    "mxc://life.local/abcd",
+  ]) {
+    expect(mediaOf(bad, synapse)).toBeUndefined();
+  }
 });

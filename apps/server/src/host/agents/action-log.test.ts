@@ -31,10 +31,12 @@ import {
 import {
   APPOINTMENT_EVENTS,
   CORRECTIONS,
+  FACT_CHECK_ANSWERS,
   LEDGER,
 } from "../../memory/store/memory-paths";
 import { AppointmentEvent } from "../../records/appointment-event";
 import { Correction } from "../../records/correction";
+import { FactCheckAnswer } from "../../records/fact-check-answer";
 import { LedgerEntry } from "../../records/ledger-entry";
 import { action } from "../../test-data/record-fixtures";
 import { OWNER_CHANGES } from "../settings/owner-changes";
@@ -50,6 +52,7 @@ const clear = () => {
     OWNER_REQUESTS,
     OWNER_CHANGES,
     CORRECTIONS,
+    FACT_CHECK_ANSWERS,
     APPOINTMENT_EVENTS,
     AGENT_ACTS,
   ]) {
@@ -560,4 +563,96 @@ describe("card-act pagination", () => {
       }).acts.map((a) => a.at),
     }).toStrictEqual({ more: true, next: [older] });
   });
+});
+
+test("readActionLog normalizes non-UTC before offsets against UTC JSONL and SQLite records while preserving instant ties", async () => {
+  const afterInstant = "2026-12-01T05:00:00.000Z";
+  const tiedInstant = "2026-12-01T00:15:00.000Z";
+  const olderInstant = "2026-12-01T00:14:00.000Z";
+
+  appendJsonl(LEDGER, LedgerEntry, [
+    action({ at: olderInstant, id: "entry_000000000001", why: "older" }),
+    action({ at: tiedInstant, id: "entry_000000000002", why: "tied" }),
+    action({ at: afterInstant, id: "entry_000000000003", why: "after" }),
+  ]);
+  appendJsonl(FACT_CHECK_ANSWERS, FactCheckAnswer, [
+    {
+      answer: "false",
+      at: olderInstant,
+      note: "older check",
+      ref: "obs_000000000001",
+      schemaVersion: 1,
+    },
+    {
+      answer: "false",
+      at: afterInstant,
+      note: "after check",
+      ref: "obs_000000000002",
+      schemaVersion: 1,
+    },
+  ]);
+
+  const addCardAt = async (at: string, eventId: string): Promise<string> => {
+    const card = await submitOwnerRequest("planner", {
+      context: "Context.",
+      deadline: new Date(clock().getTime() + DAY).toISOString(),
+      onSilence: "wait",
+      options: [
+        { id: "yes", label: "Add" },
+        { id: "wait", label: "Wait" },
+      ],
+      question: "Add?",
+      title: `Card ${eventId}`,
+    });
+    await answerSubmittedRequest(card.id, ["yes"]);
+    appendJsonl(OWNER_REQUESTS, Added, [
+      {
+        at,
+        eventId,
+        id: card.id,
+        kind: "added",
+        schemaVersion: OWNER_REQUESTS_VERSION,
+      },
+    ]);
+    return card.id;
+  };
+  const olderCardId = await addCardAt(olderInstant, "cal_older");
+  const tiedCardId = await addCardAt(tiedInstant, "cal_tied");
+  await addCardAt(afterInstant, "cal_after");
+
+  const none = deletionsOf([]);
+  // 07:15:00.001+07:00 == 00:15:00.001Z: excludes 05:00:00Z (despite "05:" < "07:") and keeps both tied 00:15:00Z acts.
+  const page1 = readActionLog(
+    { before: "2026-12-01T07:15:00.001+07:00", limit: 1 },
+    none
+  );
+  expect(page1.more).toBe(true);
+  expect(page1.acts.map((a) => [a.at, a.ref])).toEqual([
+    [tiedInstant, "entry_000000000002"],
+    [tiedInstant, tiedCardId],
+  ]);
+
+  // 07:15:00+07:00 == 00:15:00.000Z: strictly excludes both 05:00Z and 00:15Z, returning only 00:14Z across JSONL + SQLite.
+  const page2 = readActionLog(
+    { before: "2026-12-01T07:15:00+07:00", limit: 10 },
+    none
+  );
+  expect(page2.more).toBe(false);
+  expect(page2.acts.map((a) => a.at)).toEqual([
+    olderInstant,
+    olderInstant,
+    olderInstant,
+  ]);
+  expect(new Set(page2.acts.map((a) => a.ref))).toEqual(
+    new Set(["entry_000000000001", olderCardId, `correction@${olderInstant}`])
+  );
+
+  // Negative offset: 00:00:00-05:00 == 05:00:00.000Z excludes 05:00Z and includes 00:15Z + 00:14Z.
+  const neg = readActionLog(
+    { before: "2026-12-01T00:00:00-05:00", limit: 10 },
+    none
+  );
+  expect(neg.more).toBe(false);
+  expect(neg.acts.every((a) => a.at < afterInstant)).toBe(true);
+  expect(neg.acts).toHaveLength(5);
 });

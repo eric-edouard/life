@@ -76,7 +76,8 @@ export const readOwnerAccount = () => keptAccount(SECRETS.matrix);
 export const SYNAPSE = join(BRIDGES, "synapse", "homeserver.db");
 
 /** An `mxc://<server>/<id>` file at the homeserver's own copy (`media_store/local_content/<2>/<2>/<rest>`). */
-const MXC = /^mxc:\/\/[^/]+\/(.{2})(.{2})(.+)$/;
+const MXC =
+  /^mxc:\/\/[^/]+\/([A-Za-z0-9_-]{2})([A-Za-z0-9_-]{2})([A-Za-z0-9_-]+)$/;
 export const mediaOf = (url: string, synapse = SYNAPSE) => {
   const m = url.match(MXC);
   return m?.[3]
