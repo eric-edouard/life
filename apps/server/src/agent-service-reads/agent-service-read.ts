@@ -312,7 +312,7 @@ export const agentWaitOf = (a: AgentRow, s: AssignmentRow) =>
 
 /** Agent `a`'s home in his agents repo (`agentsRepo`): its folder when that sits in the repo, else none. Its rules and know-how live there. */
 export const agentHomeOf = (agentsRepo: string, a: Pick<AgentRow, "folder">) =>
-  pathInside(agentsRepo, a.folder) ? a.folder : null;
+  a.folder !== null && pathInside(agentsRepo, a.folder) ? a.folder : null;
 
 /** Which assignment owns card `d`: delegates to `requestAssignmentsOf` (durable Matter subject routing, else its line's assignment, else legacy asker's first assignment; none for a card no registered agent asked). */
 export const assignmentOfOwnerRequest = (
@@ -526,13 +526,13 @@ export function readStartFacts(
   const change = agentChangeOf(db, ask);
   const id = change?.agent_id;
   const assignment =
-    (id &&
-      db
-        .query<AssignmentRow, [string, string | null]>(
-          "select * from assignment where agent_id = ?1 and iif(?2 is null, matter_id is null and id not in (select assignment_id from anchor), matter_id = ?2) order by closed_at is not null, opened_at desc limit 1"
-        )
-        .get(id, matter ?? null)) ||
-    null;
+    (id !== undefined && id !== null && id !== ""
+      ? db
+          .query<AssignmentRow, [string, string | null]>(
+            "select * from assignment where agent_id = ?1 and iif(?2 is null, matter_id is null and id not in (select assignment_id from anchor), matter_id = ?2) order by closed_at is not null, opened_at desc limit 1"
+          )
+          .get(id, matter ?? null)
+      : null) ?? null;
   const one = <T>(sql: string, key?: string | null) =>
     (key !== undefined && key !== null && key.length > 0
       ? db.query<T, [string]>(sql).get(key)
@@ -567,20 +567,21 @@ export interface AgentSelection {
  */
 export const BUILT_IN_SELECTIONS: readonly {
   instanceId: string;
-  model: string;
+  /** The model's T3 id; not named `model`, which only the model stamp's callers may set to a literal. */
+  modelId: string;
   options?: SelectionOption[];
 }[] = [
   {
     instanceId: "claudeAgent",
-    model: "claude-opus-5-5",
+    modelId: "claude-opus-5-5",
     options: [{ id: "effort", value: "medium" }],
   },
   {
     instanceId: "codex",
-    model: "gpt-6.3-astra",
+    modelId: "gpt-6.3-astra",
     options: [{ id: "reasoningEffort", value: "medium" }],
   },
-  { instanceId: "pi", model: "openrouter/deepseek/deepseek-v4.1-flash-1214" },
+  { instanceId: "pi", modelId: "openrouter/deepseek/deepseek-v4.1-flash-1214" },
 ];
 
 /** His built-in default for `instanceId` (or the first T3 lists, with none), when T3's catalog lists it now. */
@@ -590,13 +591,14 @@ export function builtInOf(instanceId?: string, choices = readAgentChoices()) {
   ).find((b) => {
     const model = choices?.instances
       .find((i) => i.instanceId === b.instanceId)
-      ?.models.find((m) => m.id === b.model);
+      ?.models.find((m) => m.id === b.modelId);
     return (
       model !== undefined &&
-      (b.options ?? []).every((o) =>
-        model.options
-          .find((c) => c.id === o.id)
-          ?.values?.some((v) => v.id === o.value)
+      (b.options ?? []).every(
+        (o) =>
+          model.options
+            .find((c) => c.id === o.id)
+            ?.values?.some((v) => v.id === o.value) === true
       )
     );
   });
@@ -623,21 +625,24 @@ export function selectionOf(
   const scoped = scopeSelectionOf(c.scope ?? []);
   const set = settingOf(c.role);
   const instanceId = c.runtime ?? scoped?.instanceId ?? set?.instanceId;
-  if (!instanceId) {
+  if (instanceId === undefined || instanceId === null || instanceId === "") {
     return undefined;
   }
   const named = [scoped, set].filter((n) => n?.instanceId === instanceId);
   const own = settings().agentService?.instanceDefaults?.[instanceId];
-  const model = c.model ?? named.find((n) => n?.model)?.model ?? own?.model;
+  const model =
+    c.model ??
+    named.find((n) => typeof n?.model === "string")?.model ??
+    own?.model;
   const builtIn = model === undefined ? builtInOf(instanceId) : undefined;
   const options =
     c.options ??
-    named.find((n) => n?.options)?.options ??
+    named.find((n) => n?.options !== undefined)?.options ??
     own?.options ??
     builtIn?.options;
   return {
     instanceId,
-    model: model ?? builtIn?.model ?? null,
+    model: model ?? builtIn?.modelId ?? null,
     ...(options ? { options } : {}),
   };
 }

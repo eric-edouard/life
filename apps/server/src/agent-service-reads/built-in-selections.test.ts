@@ -27,7 +27,13 @@ const effort = (id: string) => ({
 const instance = (instanceId: string, model: string, option?: string) => ({
   instanceId,
   label: instanceId,
-  models: [{ id: model, name: model, options: option ? [effort(option)] : [] }],
+  models: [
+    {
+      id: model,
+      name: model,
+      options: option === undefined ? [] : [effort(option)],
+    },
+  ],
 });
 const listing = (...instances: AgentChoices["instances"]): AgentChoices => ({
   at: clock().toISOString(),
