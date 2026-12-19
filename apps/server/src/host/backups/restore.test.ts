@@ -552,7 +552,8 @@ test("disposable restore rehearsal: export -> restore to new root -> v8 store su
   rmSync(root, { force: true, recursive: true });
 });
 
-// Its fake restic is a shell script: Windows runs the packaged restic's real backup in `backup-round-trip.test.ts`.
+// Its fake restic is a shell script, so not on Windows, where `backup-round-trip.test.ts` backs up and restores with the
+// packaged restic (a backup after a restore is not run there).
 test.skipIf(WINDOWS)(
   "disposable restore rehearsal: the restored install's next backup succeeds",
   async () => {
