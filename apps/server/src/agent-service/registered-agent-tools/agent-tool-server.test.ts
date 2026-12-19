@@ -210,7 +210,7 @@ test("the agent tool server refuses a wrong key, another agent's turn grant and 
   expect(currentAssignmentOf(service.db, id)?.wait_reason).toBe(wait.reason);
   const packet = await call(id, key, "read_agent_turn_context", {});
   expect(packet.text).toContain(
-    `## Your wait\nReason: ${wait.reason}\nUntil: ${wait.until}\nWakes on: ${JSON.stringify(wait.events)}`
+    `## Your wait\nReason: ${JSON.stringify(wait.reason)}\nUntil: ${wait.until}\nWakes on: ${JSON.stringify(wait.events)}`
   );
 });
 

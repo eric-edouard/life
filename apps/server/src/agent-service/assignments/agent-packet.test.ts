@@ -196,6 +196,46 @@ it("an agent on a project's matter gets the project's line, his notes clipped an
   );
 });
 
+// Review of #3755: the readable matter keeps what the JSON held that an agent decides on.
+it("readable-packet-keeps-decisions: a closing matter, a step's ending and who it is with, and a person with no writing read yet", async () => {
+  const at = "2026-11-18T08:00:00.000Z";
+  const view = {
+    ...matterView("closing", ["obs_c1", "obs_c2"]),
+    status: "closing",
+    waitingOn: ["person:test-ana"],
+  };
+  Object.assign(view.steps[0] as object, {
+    ending: { at, by: "link", quote: "fixed" },
+    with: "person:test-ana",
+  });
+  Object.assign(view.steps[1] as object, {
+    ending: { at, by: "record", why: "he said it is done" },
+  });
+  const text = await withMatters([view], () =>
+    readAgentTurnContext(
+      agentService,
+      on(
+        agentService,
+        register(agentService, {
+          brief: "Test brief",
+          matter: "obs_c1",
+          runtime: "fake",
+        })
+      ),
+      true
+    )
+  );
+  expect(text).toContain("Matter closing (closing): closing\n");
+  expect(text).not.toContain("Ended");
+  expect(text).toMatch(/- Waiting on: Test Ana \(.*\), person:test-ana\n/);
+  expect(text).toContain("With Test Ana: no writing read yet");
+  expect(text).not.toContain("styleDigest");
+  expect(text).toContain(
+    `obs_c1 (to_do, with Test Ana, person:test-ana, probably ended ${at} (a later step says so, not yet his word))`
+  );
+  expect(text).toContain(`obs_c2 (to_do, ended ${at}: he said it is done)`);
+});
+
 test("a filter built from a printed key matches an event of that chat", async () => {
   const people = await readPeople();
   const at = "2026-01-01T00:00:00.000Z";

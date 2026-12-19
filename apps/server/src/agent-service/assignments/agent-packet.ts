@@ -138,7 +138,7 @@ type PacketMatter = NonNullable<
 const fieldOf = (label: string, value: string | undefined) =>
   value ? [`${label}: ${value}`] : [];
 
-const ROLE_LABELS: Record<string, string> = {
+const ROLE_LABELS: Record<keyof NonNullable<PacketMatter["people"]>, string> = {
   owedTo: "Owed to",
   waitingOn: "Waiting on",
   with: "With",
@@ -146,10 +146,27 @@ const ROLE_LABELS: Record<string, string> = {
 
 /** A party as a person reads it: name, what they are to him, then the ref tools take. Its picture id is left out. */
 const partyLineOf = (p: Party) =>
-  `${p.name}${p.line ? ` (${p.line})` : ""}, ${p.ref}`;
+  `${p.name}${p.line ? ` (${p.line})` : ""}${p.kind === "organization" ? ", an organization" : ""}, ${p.ref}`;
 
-/** A style's head line names its digest, which no tool needs: left out. */
+/** A style's head line names its digest, which no tool needs: left out; `none` says no writing was read yet. */
+const NO_STYLE_HEAD = / \(styleDigest: none\):$/;
 const STYLE_DIGEST = / \(styleDigest: [^)]*\)/;
+
+type PacketStep = PacketMatter["steps"][number];
+
+/** How step `x` ended, as its record says: by his word or a record (why), off his list, or only probably (a later step). */
+const endingOf = ({ ending }: PacketStep) => {
+  if (ending === undefined) {
+    return undefined;
+  }
+  const dropped = "dropped" in ending && ending.dropped ? "dropped" : "ended";
+  if (ending.by === "link") {
+    return `probably ended ${ending.at} (a later step says so, not yet his word)`;
+  }
+  return ending.by === "todo_item"
+    ? `${dropped} ${ending.at} on his to-do list`
+    : `${dropped} ${ending.at}: ${ending.why}${ending.replacedBy ? `, replaced by ${ending.replacedBy}` : ""}`;
+};
 
 /**
  * Matter `m` as readable lines (his ask: "make their first prompt more digestible for human", 19 Dec 2026): what it is,
@@ -159,10 +176,17 @@ const STYLE_DIGEST = / \(styleDigest: [^)]*\)/;
 function matterLinesOf(m: PacketMatter) {
   const next = m.nextStep;
   const people = Object.entries(m.people ?? {}).flatMap(([role, list]) =>
-    (list ?? []).map((p) => `- ${ROLE_LABELS[role]}: ${partyLineOf(p)}`)
+    (list ?? []).map(
+      (p) =>
+        `- ${ROLE_LABELS[role as keyof typeof ROLE_LABELS]}: ${partyLineOf(p)}`
+    )
   );
   const styles = m.communicationStyles
-    .map((l) => l.replace(STYLE_DIGEST, ""))
+    .map((l) =>
+      l
+        .replace(NO_STYLE_HEAD, ": no writing read yet")
+        .replace(STYLE_DIGEST, "")
+    )
     .filter(Boolean);
   return [
     `${m.name} (${m.id}): ${m.status}${m.important ? ", important" : ""}`,
@@ -177,7 +201,10 @@ function matterLinesOf(m: PacketMatter) {
       next && "context" in next ? next.context : undefined
     ),
     ...fieldOf("Due", m.dueOn),
-    ...fieldOf("Ended", m.endedAt && `${m.endedAt}, ${m.outcome ?? ""}`),
+    ...fieldOf(
+      "Outcome",
+      m.outcome && `${m.outcome}${m.endedAt ? ` (${m.endedAt})` : ""}`
+    ),
     ...fieldOf(
       "Project",
       m.project && `${m.project.name} (${m.project.id}, ${m.project.status})`
@@ -192,11 +219,17 @@ function matterLinesOf(m: PacketMatter) {
     ...m.steps.map((x) => {
       const tags = [
         x.kind,
-        x.with && `with ${typeof x.with === "string" ? x.with : x.with.name}`,
+        x.by && `from ${x.by}`,
+        x.channel && `on ${x.channel}`,
+        x.with &&
+          (typeof x.with === "string"
+            ? `with ${x.with}`
+            : `with ${x.with.name}, ${x.with.ref}`),
         x.when && `when ${x.when}`,
+        x.priority && `priority ${x.priority}`,
         x.urgent && "urgent",
-        x.ending &&
-          ("dropped" in x.ending && x.ending.dropped ? "dropped" : "ended"),
+        x.askAgainAt && `ask again ${x.askAgainAt}`,
+        endingOf(x),
       ].filter(Boolean);
       return `- ${x.at} ${x.ref} (${tags.join(", ")}): ${x.text}${x.quote ? ` "${x.quote}"` : ""}`;
     }),
@@ -211,13 +244,13 @@ function subjectLineOf(
 ) {
   const intentionLine = intentionLineOf(intention);
   if (intentionLine !== undefined) {
-    return `## Your subject\n${intentionLine}`;
+    return intentionLine;
   }
   const body =
     matter === undefined
       ? `No matter holds ${steps.join(", ")} now.`
       : asDataOf("matter", matterLinesOf(matter).join("\n"));
-  return `## Your matter, as read now\n\`read_matter\` with ${matter?.id ?? steps[0] ?? "its step"} reads it again.\n${body}`;
+  return `## Your matter, as read now\n\`read_matter\` with ${matter?.id ?? steps[0] ?? "its step"} reads it whole, every field.\n${body}`;
 }
 
 /** His starting words on a matter assignment when they differ from the matter's own goal. */
@@ -281,14 +314,14 @@ export async function readAgentTurnContext(
     ...saidLineOf(s, matter?.goal?.text),
     ...projects.flat().map((p) => `## Project\n${p}`),
     // Every agent service runtime pins `rulesOf` natively (`turn !== undefined`); include it when `turn === undefined`.
-    ...(turn === undefined ? [`## Your rules\n${rulesOf(a, isOwn)}`] : []),
+    ...(turn === undefined ? [rulesOf(a, isOwn)] : []),
     `## Your first turn\n${firstTurnOf(s).trim()}`,
     `## Working document\n${workingDocument ? asDataOf("notes", workingDocument) : "(none yet)"}`,
     ...(held
       ? [
           [
             `## Your wait${held.isDefault ? " (the default: the agent service set it, replace it with set_assignment_wake_conditions)" : ""}`,
-            `Reason: ${held.reason}`,
+            `Reason: ${JSON.stringify(held.reason)}`,
             `Until: ${held.until}`,
             `Wakes on: ${held.events.length > 0 ? JSON.stringify(held.events) : "nothing but the time"}`,
           ].join("\n"),
