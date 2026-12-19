@@ -572,6 +572,74 @@ test("his words while the turn waits for a task start a run of the same turn at 
   expect(words).toEqual(["Started.", "\n\nDates checked."]);
 });
 
+// Regression case: waiting-turn-spends-unbounded. A child crossed the spending line while its parent's run had ended:
+// with no run to steer, the line never went in and the child's calls never stopped the turn.
+test("waiting-turn-spends-unbounded: a child past the line while the turn waits starts a run with the line, and its calls past it stop the turn", async () => {
+  const f = fakeT3();
+  const rt = t3RuntimeOf({
+    ...f.deps,
+    spendingStop: (conn) =>
+      REAL_T3_RUNTIME_DEPS.spendingStop(conn, (_, usd) =>
+        Promise.resolve(
+          usd > 3 ? "Stop: this turn passed its spending limit." : undefined
+        )
+      ),
+    usdOf: (_runtime, _model, u) => u.tokensIn / 1000,
+  });
+  const r = await rt.talk(agent(), null, "Delegate it.", () => undefined);
+  f.run("id_1", "id_2", "running");
+  taskOf(f, "running");
+  f.run("id_1", "id_2", "completed");
+  f.run("child", "m_child", "running");
+  f.usage("child", 4000);
+  await Bun.sleep(1);
+  expect(dispatched(f, "message.dispatch").at(-1)).toMatchObject({
+    dispatchMode: { type: "start_immediately" },
+    text: "Stop: this turn passed its spending limit.",
+  });
+  for (let i = 0; i <= PREFERENCE_DEFAULTS.callsPastSpendingStop; i += 1) {
+    expect(dispatched(f, "thread.stop")).toHaveLength(0);
+    f.item("child", {
+      id: `tool_${i}`,
+      status: "running",
+      type: "command_execution",
+    });
+  }
+  await Bun.sleep(1);
+  expect(dispatched(f, "thread.stop")).toContainEqual(
+    expect.objectContaining({
+      reason: "Life stopped the turn",
+      stopDelegatedTasks: true,
+      threadId: "id_1",
+    })
+  );
+  expect((await r.ended).ok).toBe(false);
+});
+
+test("a run his words started while the turn waits holds the turn's end, even when the task settles before T3 lists the run", async () => {
+  const f = fakeT3();
+  const rt = t3RuntimeOf(f.deps);
+  const r = await rt.talk(agent(), null, "Delegate it.", () => undefined);
+  f.run("id_1", "id_2", "running");
+  taskOf(f, "running");
+  f.run("id_1", "id_2", "completed");
+  expect(await rt.steer("id_1", "Also check the dates.")).toBe(true);
+  const sent = dispatched(f, "message.dispatch").at(-1);
+  let isEnded = false;
+  r.ended.then(
+    () => {
+      isEnded = true;
+    },
+    () => undefined
+  );
+  taskOf(f, "completed", { completionDelivery: { state: "delivered" } });
+  await Bun.sleep(1);
+  expect(isEnded).toBe(false);
+  f.run("id_1", String(sent?.messageId), "running", 2);
+  f.run("id_1", String(sent?.messageId), "completed", 2);
+  expect((await r.ended).ok).toBe(true);
+});
+
 test("acts-keep-their-turn: a launch whose reply is lost still leaves the turn on its thread, so the acts T3's hooks name by that thread find the turn", async () => {
   const db = new Database(":memory:", { strict: true });
   db.run(SCHEMA);

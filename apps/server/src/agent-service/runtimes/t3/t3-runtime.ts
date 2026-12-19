@@ -169,6 +169,8 @@ interface Active {
   stopping: () => void;
   /** Whether the turn waits for a task's result, no run of it under way. */
   isWaiting: () => boolean;
+  /** A run of the waiting turn is being started: its end waits for that run, until `settle(false)` says none came. */
+  starting: () => (isTaken: boolean) => void;
 }
 
 /** The server this process runs, once started. */
@@ -584,9 +586,22 @@ export function t3RuntimesOf(deps: T3RuntimeDeps = REAL_T3_RUNTIME_DEPS): {
       return f && !f.ended ? f.runId : undefined;
     };
 
-    /** Ends a waiting turn once no task owes it a result and T3 started no run to deliver one. */
+    /** The waiting follower when a run of the turn was started (his words, the spending line), until it adopts one. */
+    let startingFrom: number | undefined;
+    /** Ends a waiting turn once no task owes it a result, T3 started no run to deliver one and none Life started is due. */
     const endIfOwedNothing = () => {
-      if (waiting && followers.at(-1)?.runId === undefined && !tasks.isOwed()) {
+      if (
+        startingFrom !== undefined &&
+        followers.slice(startingFrom).some((f) => f.runId !== undefined)
+      ) {
+        startingFrom = undefined;
+      }
+      if (
+        waiting &&
+        startingFrom === undefined &&
+        followers.at(-1)?.runId === undefined &&
+        !tasks.isOwed()
+      ) {
         finish(waiting);
       }
     };
@@ -714,6 +729,16 @@ export function t3RuntimesOf(deps: T3RuntimeDeps = REAL_T3_RUNTIME_DEPS): {
       cut: finish,
       runId,
       isWaiting: () => waiting !== undefined && runId() === undefined,
+      starting: () => {
+        const from = followers.length - 1;
+        startingFrom = from;
+        return (isTaken) => {
+          if (!isTaken && startingFrom === from) {
+            startingFrom = undefined;
+            endIfOwedNothing();
+          }
+        };
+      },
       runIds: () => followers.flatMap((f) => (f.runId ? [f.runId] : [])),
       stopping: () => {
         isStopping = true;
@@ -800,8 +825,8 @@ export function t3RuntimesOf(deps: T3RuntimeDeps = REAL_T3_RUNTIME_DEPS): {
                 .map((run) => run.id)
             : [];
         ownTasks(item);
-        // A run's end may follow the next run: the ones followed before this item hear it.
-        for (const f of [...followers]) {
+        // A run's end may follow the next run: each follower, one pushed while it is heard too, hears it.
+        for (const f of followers) {
           f.hear(item);
         }
         ownTasks(item);
@@ -821,60 +846,43 @@ export function t3RuntimesOf(deps: T3RuntimeDeps = REAL_T3_RUNTIME_DEPS): {
     return { ...run, link: linkOf(threadId), ref: threadId };
   };
 
-  /** Gives the run on `threadId` `text` now: true once T3 took it, false when none runs or T3 refused; throws when unsure. */
+  /**
+   * Gives the turn on `threadId` `text` now: steered into its run under way, or, while it waits for a task's result, a
+   * run of the turn started at once with it (the waiting turn follows T3's next run). True once T3 took it, false when no
+   * turn runs there or T3 refused; throws when unsure.
+   */
   const steerInto = async (threadId: string, text: string) => {
     const a = active.get(threadId);
     const runId = a?.runId();
-    if (runId === undefined) {
+    if (!a || (runId === undefined && !a.isWaiting())) {
       return false;
     }
-    const r = await up();
+    const settle = runId === undefined ? a.starting() : undefined;
+    let isTaken = false;
     try {
+      const r = await up();
       await r.client.dispatch({
         attachments: [],
         createdBy: "user",
         creationSource: "server",
-        dispatchMode: { targetRunId: runId, type: "steer_active" },
+        dispatchMode:
+          runId === undefined
+            ? { type: "start_immediately" }
+            : { targetRunId: runId, type: "steer_active" },
         messageId: deps.newId(),
         text,
         threadId,
         type: "message.dispatch",
       });
+      isTaken = true;
       return true;
     } catch (error) {
       if (error instanceof T3CallFailed && error.kind === "refused") {
         return false;
       }
       throw error;
-    }
-  };
-
-  /**
-   * His words for the turn on `threadId`: steered into its run under way, or, while it waits for a task's result, a run
-   * of the turn started at once with them (the waiting turn follows T3's next run); false when no turn runs there.
-   */
-  const steerOrStart = async (threadId: string, text: string) => {
-    if (!active.get(threadId)?.isWaiting()) {
-      return await steerInto(threadId, text);
-    }
-    const r = await up();
-    try {
-      await r.client.dispatch({
-        attachments: [],
-        createdBy: "user",
-        creationSource: "server",
-        dispatchMode: { type: "start_immediately" },
-        messageId: deps.newId(),
-        text,
-        threadId,
-        type: "message.dispatch",
-      });
-      return true;
-    } catch (error) {
-      if (error instanceof T3CallFailed && error.kind === "refused") {
-        return false;
-      }
-      throw error;
+    } finally {
+      settle?.(isTaken);
     }
   };
 
@@ -921,7 +929,7 @@ export function t3RuntimesOf(deps: T3RuntimeDeps = REAL_T3_RUNTIME_DEPS): {
         throw error;
       }
     },
-    steer: (ref, text) => steerOrStart(ref, text),
+    steer: (ref, text) => steerInto(ref, text),
     stop: async (ref) => {
       await stopRun(ref).catch(observed("stop"));
       await unloading.get(ref);

@@ -485,16 +485,12 @@ for (const provider of ["codex", "claude"] as const) {
         await a3.ended;
         // On Codex, a send the model calls reaches Life's guard as T3's hook and is refused before it runs (Windows
         // too: its hooks' trust key differs, patch 0004).
-        const refused = "Life's send guard refused this";
-        const guarded =
-          provider === "codex"
-            ? await (
-                await rt.start(agentOn("G"), "GUARD-CASE send it")
-              ).ended.then((e) =>
-                e.ok ? models.guardOutputs.join("\n") : e.why
-              )
-            : refused;
-        expect(guarded).toContain(refused);
+        if (provider === "codex") {
+          const guarded = await (
+            await rt.start(agentOn("G"), "GUARD-CASE send it")
+          ).ended.then((e) => (e.ok ? models.guardOutputs.join("\n") : e.why));
+          expect(guarded).toContain("Life's send guard refused this");
+        }
       } finally {
         await server?.stop();
         models.server.stop(true);
