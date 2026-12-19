@@ -1,9 +1,36 @@
 import { afterEach, describe, expect, it, test } from "bun:test";
 import { readFileSync } from "node:fs";
+import { runInNewContext } from "node:vm";
+
+/** What setup.js snippets expect beside injected state (`new Function` saw the realm globals). */
+const setupVmSandbox = (extra: Record<string, unknown>) =>
+  ({
+    AbortController: globalThis.AbortController,
+    clearInterval: globalThis.clearInterval,
+    clearTimeout: globalThis.clearTimeout,
+    Promise: globalThis.Promise,
+    queueMicrotask: globalThis.queueMicrotask,
+    setInterval: globalThis.setInterval,
+    setTimeout: globalThis.setTimeout,
+    ...extra,
+  }) satisfies Record<string, unknown>;
+
+const vmValueOf = <T>(
+  code: string,
+  sandbox: Record<string, unknown>,
+  is: (value: unknown) => value is T
+): T => {
+  const value: unknown = runInNewContext(code, setupVmSandbox(sandbox));
+  if (!is(value)) {
+    throw new TypeError("vm value mismatch");
+  }
+  return value;
+};
 
 import {
   aiCommand,
   aiPicks,
+  aiIntegration,
   enterPair,
   notePhoneOnPairStep,
   LANGS,
@@ -118,11 +145,11 @@ const sourceOf = (start: string, fn: string) => {
 };
 
 test("a change on the agents page alone redraws it (its state is in the snapshot)", () => {
-  const snapshot = new Function(
-    "S",
-    "AGENTS",
-    `${sourceOf("function snapshot() {", "function snapshot")} return snapshot;`
-  )(S, AGENTS) as () => string;
+  const snapshot = vmValueOf(
+    `(function () { ${sourceOf("function snapshot() {", "function snapshot")} return snapshot; })()`,
+    { AGENTS, S },
+    (v): v is () => string => typeof v === "function"
+  );
   const now = snapshot();
   expect(snapshot()).toBe(now);
   AGENTS.removing = "codex_1";
@@ -136,22 +163,29 @@ test("a change on the agents page alone redraws it (its state is in the snapshot
 test("a poll's list read before a tap's change never overwrites the newer list", async () => {
   type Rows = { instanceId: string }[];
   const answers: ((rows: Rows) => void)[] = [];
-  const { readAgents, tap } = new Function(
-    "AGENTS",
-    "isAgentRows",
-    "isBusyNow",
-    "providersAsk",
+  type AgentPollHarness = {
+    readAgents: (isPoll?: boolean) => Promise<void>;
+    tap: () => void;
+  };
+  const isAgentPollHarness = (v: unknown): v is AgentPollHarness =>
+    typeof v === "object" &&
+    v !== null &&
+    typeof Reflect.get(v, "readAgents") === "function" &&
+    typeof Reflect.get(v, "tap") === "function";
+  const { readAgents, tap } = vmValueOf(
     `${sourceOf("let agentTaps = 0;", "async function readAgents")}
-    return { readAgents, tap: () => { agentTaps += 1; } };`
-  )(
-    AGENTS,
-    (v: unknown) => Array.isArray(v),
-    () => false,
-    () =>
-      new Promise((resolve) => {
-        answers.push(resolve);
-      })
-  ) as { readAgents: (isPoll?: boolean) => Promise<void>; tap: () => void };
+    ({ readAgents, tap: () => { agentTaps += 1; } });`,
+    {
+      AGENTS,
+      isAgentRows: (v: unknown) => Array.isArray(v),
+      isBusyNow: () => false,
+      providersAsk: () =>
+        new Promise<Rows>((resolve) => {
+          answers.push(resolve);
+        }),
+    },
+    isAgentPollHarness
+  );
   const before = AGENTS.rows;
   try {
     const poll = readAgents(true);
@@ -167,8 +201,19 @@ test("a poll's list read before a tap's change never overwrites the newer list",
   }
 });
 
+type StartVoiceFn = (
+  s: Record<string, unknown>,
+  command: (args: string[]) => { code: number; error?: string },
+  draw: () => void,
+  writeSetting: (...args: never[]) => unknown,
+  go: () => void
+) => Promise<void>;
+
 /** Compile the existing setup action once; inject all its side effects. */
-const startVoice = (() => {
+const isStartVoiceFn = (v: unknown): v is StartVoiceFn =>
+  typeof v === "function";
+
+const startVoice: StartVoiceFn = (() => {
   const source = readFileSync(
     new URL("./setup/setup.js", import.meta.url),
     "utf8"
@@ -176,17 +221,14 @@ const startVoice = (() => {
   const body = source
     .split("async function startVoice() {")[1]
     ?.split("\n}\n")[0];
-  const AsyncFunction = Object.getPrototypeOf(async () => undefined)
-    .constructor as new (
-    ...args: string[]
-  ) => (...args: unknown[]) => Promise<void>;
-  return new AsyncFunction(
-    "S",
-    "command",
-    "draw",
-    "writeSetting",
-    "go",
-    body as string
+  if (body === undefined) {
+    throw new Error("startVoice body missing from setup.js");
+  }
+  return vmValueOf(
+    `async function startVoice(S, command, draw, writeSetting, go) { ${body} }
+    startVoice;`,
+    {},
+    isStartVoiceFn
   );
 })();
 
@@ -717,8 +759,7 @@ describe("windows-setup-progress", () => {
 
   const ui = (over: Record<string, unknown>) =>
     createStepsUI({
-      aiIntegration: () =>
-        (S.ints as { id: string }[]).find((x) => x.id === "ai"),
+      aiIntegration,
       aiPicks: () => [],
       FAR: [],
       hasEnabledSources: () => true,

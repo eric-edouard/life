@@ -400,7 +400,9 @@ test("Quit keeps the supervisor's page until its nightly ended: a start meanwhil
       steps.push("exit");
       exited.resolve();
     },
-    hideTray: () => steps.push("tray"),
+    hideTray: () => {
+      steps.push("tray");
+    },
     release: () => {
       steps.push("release");
       page.stop(true);
@@ -503,8 +505,12 @@ test("a child whose stop failed during reconcile stays tracked, so update shutdo
       steps.push("exit");
       exited.resolve();
     },
-    hideTray: () => steps.push("tray"),
-    release: () => steps.push("release"),
+    hideTray: () => {
+      steps.push("tray");
+    },
+    release: () => {
+      steps.push("release");
+    },
     stopChildren: () => supervisor.stop(),
   })(() => {
     steps.push("handoff");
@@ -523,8 +529,12 @@ test("Quit skips an update hand-off when stopping the children failed, then rele
       steps.push("exit");
       exited.resolve();
     },
-    hideTray: () => steps.push("tray"),
-    release: () => steps.push("release"),
+    hideTray: () => {
+      steps.push("tray");
+    },
+    release: () => {
+      steps.push("release");
+    },
     stopChildren: () => Promise.reject(new Error("taskkill failed")),
   })(() => {
     steps.push("handoff");
@@ -543,8 +553,12 @@ test("Quit releases the page and exits even when stopping the children failed", 
       steps.push("exit");
       exited.resolve();
     },
-    hideTray: () => steps.push("tray"),
-    release: () => steps.push("release"),
+    hideTray: () => {
+      steps.push("tray");
+    },
+    release: () => {
+      steps.push("release");
+    },
     stopChildren: () => Promise.reject(new Error("taskkill missing")),
   })();
   await exited.promise;
