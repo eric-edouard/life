@@ -19,9 +19,9 @@ jobs:
     env:
       MODEL: ultra
     steps:
-      # Life's machine folder in the runner's tool cache, where the model's cache restores; made-up data and state.
+      # Made-up data and state. Speech lives where it does on a PC, %LOCALAPPDATA%\Life\voice\identity (`speechPaths`).
       - run: |
-          "LIFE_MACHINE_DIR=$env:RUNNER_TOOL_CACHE\life-speech\machine" >> $env:GITHUB_ENV
+          "SPEECH_HOME=$env:LOCALAPPDATA\Life\voice\identity" >> $env:GITHUB_ENV
           "LIFE_OWNER_DATA_DIR=$env:RUNNER_TEMP\speech-data" >> $env:GITHUB_ENV
           "LIFE_STATE_DIR=$env:RUNNER_TEMP\speech-state" >> $env:GITHUB_ENV
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -71,7 +71,7 @@ jobs:
       - id: restore
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          path: ${{ env.LIFE_MACHINE_DIR }}\voice\identity\model
+          path: ${{ env.SPEECH_HOME }}\model
           key: ${{ steps.model.outputs.key }}
       - id: speech
         name: Install speech as setup does, check it offline and transcribe a synthetic voice note
@@ -83,7 +83,7 @@ jobs:
       - if: "!cancelled() && steps.restore.outputs.cache-hit != 'true' && steps.speech.outputs.checked == 'true'"
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          path: ${{ env.LIFE_MACHINE_DIR }}\voice\identity\model
+          path: ${{ env.SPEECH_HOME }}\model
           key: ${{ steps.model.outputs.key }}
       - name: Keep the speech logs
         if: "!cancelled()"
@@ -91,6 +91,6 @@ jobs:
         with:
           name: windows-speech-logs
           path: |
-            ${{ env.LIFE_MACHINE_DIR }}\voice\identity\check.log
-            ${{ env.LIFE_MACHINE_DIR }}\voice\identity\service
+            ${{ env.SPEECH_HOME }}\check.log
+            ${{ env.SPEECH_HOME }}\service
           if-no-files-found: ignore
