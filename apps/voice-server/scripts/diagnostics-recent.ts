@@ -35,7 +35,7 @@ const db = connect(url, { readonly: true });
 const since = new Date(
   clock().getTime() - days * 24 * 3600 * 1000
 ).toISOString();
-const problems = listDiagnostics(db, { limit: 2000, since }).filter(
+const problems = listDiagnostics(db, { limit: 50_000, since }).filter(
   (d) => d.kind !== "metrics"
 );
 db.$client.close();

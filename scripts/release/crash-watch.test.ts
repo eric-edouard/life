@@ -53,6 +53,9 @@ describe("crashesToRepair", () => {
     const old = group("hang | Life+0x1000 | UIKitCore+0x20", ["20291231.0900"]);
     const now = group("hang | Life+0x2000 | UIKitCore+0x20", [BUILD]);
     expect(keyOf(now.signature)).toBe(keyOf(old.signature));
+    expect(keyOf("hang | ?+0x2000 | UIKitCore+0x20")).toBe(
+      keyOf("hang | ?+0x1000 | UIKitCore+0x20")
+    );
     expect(crashesToRepair(BUILD, [old, now], [now])).toEqual([]);
   });
 

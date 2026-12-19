@@ -33,9 +33,11 @@ export const SPIKE_PER_HOUR = 3;
 export const HISTORY_DAYS = 14;
 const MAX_IDS = 10;
 
-// The app's frames ("Life+0x1095c") move with every build (signatureOf); system frames don't.
+// The app's frames ("Life+0x1095c", or "?+0x…" when MetricKit leaves the binary out) move with every build
+// (signatureOf); system frames don't. So "new" means a new cause or system frames: a new crash inside the app's own
+// code under a known cause only shows as a spike.
 export const keyOf = (signature: string) =>
-  signature.replaceAll(/\b(?<binary>life\w*)\+0x[0-9a-f]+/giu, "$<binary>");
+  signature.replaceAll(/(?<binary>\blife\w*|\?)\+0x[0-9a-f]+/giu, "$<binary>");
 
 /**
  * The crash and hang signatures to repair on `build`: seen in `lastHour` on that build, and either new (never on any other
