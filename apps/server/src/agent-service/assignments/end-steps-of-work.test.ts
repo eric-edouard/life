@@ -107,7 +107,7 @@ test("ending the goal step a step-less matter shows closes it and its watch, nev
     appendMatterEvents([
       {
         at,
-        by: "model",
+        by: "code",
         kind: "watch",
         matterId: MATTER,
         watch: {
@@ -118,10 +118,14 @@ test("ending the goal step a step-less matter shows closes it and its watch, nev
       },
     ]);
     expect(readMatterById(MATTER)?.steps).toEqual([]);
+    expect(readMatterById(MATTER)?.watch).toBeDefined();
     // The line that raised it proves nothing.
     expect(
       endStepsOfWork(s, ["msg:whatsapp|plumber"], ["msg:whatsapp|plumber"])
-    ).toHaveProperty("error");
+    ).toEqual({
+      error:
+        "Not done: the matter kept it open: its close needs a raw record besides the line that raised it, newer than any reopen of his.",
+    });
     expect(readMatterById(MATTER)?.lifecycle).toBe("open");
     expect(endStepsOfWork(s, ["msg:whatsapp|plumber"], [PAID])).toEqual({
       ended: ["msg:whatsapp|plumber"],
@@ -130,6 +134,11 @@ test("ending the goal step a step-less matter shows closes it and its watch, nev
     const closed = readMatterById(MATTER);
     expect(closed?.lifecycle).toBe("closed");
     expect(closed?.watch).toBeUndefined();
+    // A second worker on the closed matter is told it is done.
+    expect(endStepsOfWork(s, ["msg:whatsapp|plumber"], [PAID])).toEqual({
+      ended: [],
+      isMatterClosed: true,
+    });
     return Promise.resolve();
   });
 });
