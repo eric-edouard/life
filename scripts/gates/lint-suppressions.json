@@ -10737,11 +10737,6 @@
 			"count": 1
 		}
 	},
-	"apps/voice-server/src/store/job-claim.ts": {
-		"typescript/strict-boolean-expressions": {
-			"count": 1
-		}
-	},
 	"apps/voice-server/src/store/job-status.ts": {
 		"typescript/no-unsafe-type-assertion": {
 			"count": 1
@@ -11120,11 +11115,6 @@
 		},
 		"typescript/no-unsafe-type-assertion": {
 			"count": 1
-		}
-	},
-	"apps/voice-server/src/transcribe/jobs.ts": {
-		"typescript/strict-boolean-expressions": {
-			"count": 2
 		}
 	},
 	"apps/voice-server/src/transcribe/mai-dispatch.test.ts": {

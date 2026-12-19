@@ -44,11 +44,11 @@ export const coversWake = (
   job: typeof jobs.$inferSelect,
   mark: WakeMark | undefined
 ) =>
-  !!mark &&
+  mark !== undefined &&
   job.sourceId === mark.sourceId &&
-  !!job.map?.segments.some(
+  job.map?.segments.some(
     ([start, end]) => start <= mark.start && mark.start <= end
-  );
+  ) === true;
 
 /** The bounded eligible claim, ordered by attempts before age. */
 export const claimDueJobsQuery = (
@@ -103,6 +103,12 @@ export const claimDueJobs = (
   ];
   const ids = new Set<string>();
   return [...boosted, ...due]
-    .filter((j) => !ids.has(j.id) && ids.add(j.id))
+    .filter((j) => {
+      if (ids.has(j.id)) {
+        return false;
+      }
+      ids.add(j.id);
+      return true;
+    })
     .slice(0, room);
 };

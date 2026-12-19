@@ -195,7 +195,7 @@ function claim(w: Worker, inFlightIds: ReadonlySet<string>, room: number) {
       .filter((job) => !inFlightIds.has(job.id))
       .slice(0, room);
     const quiet = due
-      .filter((job) => job.map && touchesQuiet(tx, job.map))
+      .filter((job) => !!job.map && touchesQuiet(tx, job.map))
       .map((job) => job.id);
     const go = due.filter((j) => !quiet.includes(j.id));
     if (transcriber === "mai" || go.length === 0) {
@@ -219,7 +219,7 @@ async function send(
 ) {
   let bytes: Uint8Array | null;
   try {
-    bytes = job.objectKey ? await w.audio.get(job.objectKey) : null;
+    bytes = job.objectKey !== null ? await w.audio.get(job.objectKey) : null;
   } catch (error) {
     onAudioRead?.();
     back(w.db, job, `the audio store is unreachable: ${String(error)}`);
@@ -332,7 +332,7 @@ async function hear(w: Worker, job: Job, bytes: Uint8Array) {
   // The marked job's wake clip goes with them only on his Hey Life choice `mai`, granted (`wakeClipDisallowed`).
   const held = w.mark();
   const range =
-    held && coversWake(job, held) && !wakeClipDisallowed(config)
+    held && coversWake(job, held) && wakeClipDisallowed(config) === null
       ? wakeClipOf(job, held)
       : null;
   const clip = range

@@ -19,8 +19,9 @@ export const buttonPresses = sqliteTable(
   },
   (t) => [
     index("button_presses_source_pressed").on(t.sourceId, t.pressedAt),
+    // Pending presses oldest first across sources (job-claim.ts), so no sort; a source's own seek reads the few.
     index("button_presses_pending")
-      .on(t.sourceId, t.pressedAt)
+      .on(t.pressedAt, t.sourceId)
       .where(sql`${t.readyAt} is null`),
   ]
 );
