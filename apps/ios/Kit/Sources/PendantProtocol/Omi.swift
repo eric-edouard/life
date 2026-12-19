@@ -248,6 +248,15 @@ public enum OmiFirmware {
     /// released as `Omi_CV1_v3.0.24` on 9 Nov 2026; 3.0.21 frees on delivery). Older firmware gets the in-app
     /// warning asking the user to update (`docs/research/omi.md`).
     public static let custodyFixedIn = [3, 0, 24]
+    /// The oldest firmware that answers INFO, the ring's first command: an older Omi (3.0.19 on a pilot's, 19 Dec 2026)
+    /// connects and never answers, so Life can read none of its audio until it is updated in the Omi app.
+    public static let oldestSpoken = [3, 0, 21]
+
+    /// Whether `revision` is known and older than `oldestSpoken`. An unknown revision is not called too old.
+    public static func isTooOld(_ revision: String?) -> Bool {
+        guard let revision, version(revision) != nil else { return false }
+        return freesOnDelivery(revision, fixedIn: oldestSpoken)
+    }
 
     /// Whether `revision` frees a record as soon as Bluetooth delivers it, before the phone has stored it. An unknown
     /// revision is assumed to.

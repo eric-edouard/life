@@ -66,7 +66,9 @@ struct OnboardingFlowView: View {
     /// Paired with this phone is enough to go on: the first sync downloads all the pendant already holds, which can be
     /// hours of audio over Bluetooth, and carries on in the background (the Pendant screen shows it).
     private var pendantPairing: PendantPairing {
-        .of(connection: capture.shown.connection, hasCaughtUp: true, hasGivenUp: hasGivenUp)
+        .of(
+            connection: capture.shown.connection, hasCaughtUp: true, hasGivenUp: hasGivenUp,
+            firmwareRevision: capture.shown.firmwareRevision)
     }
 
     private var totalSteps: Int {

@@ -20,7 +20,9 @@ struct PairPendantSheet: View {
     }
 
     private var phase: PendantPairing {
-        .of(connection: connection, hasCaughtUp: hasCaughtUp, hasGivenUp: hasGivenUp)
+        .of(
+            connection: connection, hasCaughtUp: hasCaughtUp, hasGivenUp: hasGivenUp,
+            firmwareRevision: capture.shown.firmwareRevision)
     }
 
     var body: some View {

@@ -518,7 +518,9 @@ struct OnboardingView: View {
 
     private var pendantPairing: PendantPairing {
         let caughtUp = pairingSince.map { since in capture.lastCaughtUp.map { !($0 < since) } ?? false } ?? false
-        return .of(connection: capture.shown.connection, hasCaughtUp: caughtUp, hasGivenUp: hasGivenUp)
+        return .of(
+            connection: capture.shown.connection, hasCaughtUp: caughtUp, hasGivenUp: hasGivenUp,
+            firmwareRevision: capture.shown.firmwareRevision)
     }
 
     private func startPairing() async {

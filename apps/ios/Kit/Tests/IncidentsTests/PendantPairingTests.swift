@@ -42,3 +42,15 @@ private let pendant = UUID()
     #expect(PendantPairing.foundCount(connection: .ready(pendant), hasCaughtUp: false) == 2)
     #expect(PendantPairing.foundCount(connection: .resting(pendant), hasCaughtUp: true) == 3)
 }
+
+@Test func anOmiTooOldToAnswerSaysToUpdateItNotThatAnotherAppHoldsIt() {
+    #expect(
+        PendantPairing.of(
+            connection: .busyElsewhere(pendant), hasCaughtUp: false, hasGivenUp: false, firmwareRevision: "3.0.19")
+            == .failed(PendantPairing.firmwareTooOld("3.0.19")))
+    // 3.0.21 answers: still another app.
+    #expect(
+        PendantPairing.of(
+            connection: .busyElsewhere(pendant), hasCaughtUp: false, hasGivenUp: false, firmwareRevision: "3.0.21")
+            == .failed("It did not answer. Another app may hold it. Close that connection and try again."))
+}

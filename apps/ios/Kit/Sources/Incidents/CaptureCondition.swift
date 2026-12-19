@@ -54,6 +54,8 @@ public enum CaptureCondition: Sendable, Equatable {
     case noPendantFound(since: Date)
     case pairingPending
     case busyElsewhere
+    /// An Omi whose firmware is older than Life speaks (`OmiFirmware.oldestSpoken`): it connects and never answers.
+    case omiFirmwareTooOld(revision: String)
     /// The Pendant hasn't answered since launch: nothing about it is confirmed yet, so nothing is reported as fine.
     case checking(since: Date)
     case notReady(since: Date)
@@ -126,7 +128,7 @@ public enum CaptureCondition: Sendable, Equatable {
         switch self {
         case .protectedDataUnavailable, .archiveUnavailable, .bluetoothPermissionNotDetermined, .bluetoothDenied,
             .bluetoothRestricted, .bluetoothUnsupported, .bluetoothOff, .neverConfigured, .noPendantFound,
-            .pairingPending, .busyElsewhere, .notReady:
+            .pairingPending, .busyElsewhere, .omiFirmwareTooOld, .notReady:
             true
         case .checking, .outOfReach, .staleTelemetry, .transferIncomplete, .noReply, .storageWriteFailed,
             .phoneStorageLow, .pendantStorageLow, .pendantStorageFull, .recordingStopped, .recordingControlFailed:
@@ -176,6 +178,9 @@ public enum CaptureCondition: Sendable, Equatable {
         case .pairingPending:
             return .pairingPending
         case .busyElsewhere:
+            if let revision = status.firmwareRevision, OmiFirmware.isTooOld(revision) {
+                return .omiFirmwareTooOld(revision: revision)
+            }
             return .busyElsewhere
         case .resting:
             // An Omi between drains, by design.
