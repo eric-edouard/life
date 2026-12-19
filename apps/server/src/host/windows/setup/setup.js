@@ -654,7 +654,8 @@ async function readFrom() {
 
 async function startVoice() {
   S.saveWhy = "";
-  if (S.speechProgress) {
+  // A press while the install runs does nothing (`speechProgress` is set below and cleared when it ends).
+  if (Boolean(S.speechProgress)) {
     return;
   }
   const local = S.computer?.speech && S.speechChoice !== "mai";

@@ -123,7 +123,7 @@ struct ReplaceSheet: View {
                 await replaceNow()
                 return
             }
-            try? await Task.sleep(for: .seconds(1))
+            do { try await Task.sleep(for: .seconds(1)) } catch { return }
         }
     }
 

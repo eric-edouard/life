@@ -68,7 +68,9 @@ final class OnboardingReporter {
     private func send(_ report: PhoneReport) {
         guard life.isPaired, !life.isOutOfReach else { return }
         let api = life.api
-        Task { try? await api.reportToDeveloper(report) }
+        Task {
+            do { try await api.reportToDeveloper(report) } catch {}
+        }
     }
 
     static func stepName(_ stage: OnboardingStage) -> String {
