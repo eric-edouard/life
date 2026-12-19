@@ -35,7 +35,9 @@ When a default runtime is set, a worker waits for its configured runtime, model 
   - The owner's turn is `confidence: "high"`, and so is an unattributed one (the owner's ruling of 19 Dec 2026: an
     unsure voice runs at once, nobody else says "hey Life"). The owner's own "hey live" (the voice server's
     mishearing) is `"low"`. A turn the voice server gives to someone else is dropped before the ledger.
-  - The ask and the turns after it, until another speaker or a 15 s pause, are one ask.
+  - The ask and the turns after it, his or unnamed, until someone else's turn, a new wake or a 15 s pause, are one
+    ask. An unnamed turn after his joins it too: his word of 19 Dec 2026 that the worry of someone else's words
+    riding on his ask is a non-problem, and his own short turns are often left unnamed.
 - `ask` (`apps/server/src/host/owner-requests/asks.ts`) records it in `memory/ledger.jsonl` (`kind: "ask"`, `target` `AGENT_WORD`), once
   per `ref`; `asksFor` is how the agent service reads his changes of it.
 - An ask line's `instruction.quote` keeps the owner's words whole (clipped at 50,000 characters). This is the one place memory
