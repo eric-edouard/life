@@ -64,10 +64,8 @@ test("Codex's shell, as Bash with a string or an argv command: a send refused wi
   const send = await run(
     shell("Bash", { command: "gog gmail send --to someone@example.com" })
   );
-  expect([send.code, send.stderr]).toEqual([
-    2,
-    expect.stringContaining("a send command"),
-  ]);
+  expect(send.code).toBe(2);
+  expect(send.stderr).toContain("a send command");
   const argvSend = await run(
     shell("Bash", { command: ["bash", "-lc", "imsg send --to +15550100 hi"] })
   );
@@ -112,10 +110,8 @@ test("a write through his Life connector on any server but the agent tool server
     input: { item: "x" },
     toolName: "mcp__life__change_todo_item",
   });
-  expect([write.code, write.stderr]).toEqual([
-    2,
-    expect.stringContaining("his connector's writes"),
-  ]);
+  expect(write.code).toBe(2);
+  expect(write.stderr).toContain("his connector's writes");
   const read = await run({
     input: {},
     toolName: "mcp__life__read_day",
@@ -129,10 +125,8 @@ test("a subagent's call to the agent tool server is refused; the agent's own is 
     toolName: "mcp__agent_service__finish_assignment",
   };
   const helper = await run({ ...finish, isSubagent: true });
-  expect([helper.code, helper.stderr]).toEqual([
-    2,
-    expect.stringContaining("a helper through the agent tool server"),
-  ]);
+  expect(helper.code).toBe(2);
+  expect(helper.stderr).toContain("a helper through the agent tool server");
   expect((await run(finish)).code).toBe(0);
 });
 
@@ -293,19 +287,15 @@ test("a task delegated under a scope's limit, from its turn's thread or a child 
     );
   expect((await delegate("thread-scoped", "codex")).code).toBe(0);
   const refused = await delegate("thread-scoped", "claudeAgent");
-  expect([refused.code, refused.stderr]).toEqual([
-    2,
-    expect.stringContaining("lets only codex see it"),
-  ]);
+  expect(refused.code).toBe(2);
+  expect(refused.stderr).toContain("lets only codex see it");
   expect((await delegate("child-1", "claudeAgent")).code).toBe(2);
   // A turn no scope limits delegates anywhere on this Mac.
   expect((await delegate("thread-other", "claudeAgent")).code).toBe(0);
   // child-linked-too-late: a child no turn named, not yet linked to its root, is refused while a limit holds.
   const early = await delegate("child-early", "claudeAgent");
-  expect([early.code, early.stderr]).toEqual([
-    2,
-    expect.stringContaining("not yet linked"),
-  ]);
+  expect(early.code).toBe(2);
+  expect(early.stderr).toContain("not yet linked");
   // With no limit held, nothing is refused for it.
   writeFileSync(recipients, JSON.stringify({ "thread-other": null }));
   expect((await delegate("child-early", "claudeAgent")).code).toBe(0);

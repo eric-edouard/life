@@ -59,7 +59,10 @@ const rootSessionsIn = (file: string) => sessionMapIn(file, z.string());
 export const rootSessionOf = (
   session: string,
   file = process.env[ROOT_SESSIONS_ENV]
-) => (file ? (rootSessionsIn(file)[session] ?? session) : session);
+) =>
+  file !== undefined && file !== ""
+    ? (rootSessionsIn(file)[session] ?? session)
+    : session;
 
 /** Forgets every pair in `file`. Never throws. */
 export function clearRootSessions(file: string) {
@@ -99,7 +102,7 @@ export function turnRecipientsOf(
   session: string,
   file = process.env[TURN_RECIPIENTS_ENV]
 ): readonly string[] | typeof UNLINKED | undefined {
-  if (!(file && existsSync(file))) {
+  if (file === undefined || file === "" || !existsSync(file)) {
     return undefined;
   }
   try {
@@ -171,7 +174,7 @@ export function recordAgentAct(
   act: Omit<AgentAct, "at" | "schemaVersion">,
   file = process.env[AGENT_ACTS_ENV]
 ) {
-  if (!file) {
+  if (file === undefined || file === "") {
     return;
   }
   try {

@@ -189,11 +189,9 @@ test("his ask handed to an agent its matter's scope leaves out is refused in wor
     undefined,
     MATTER
   );
-  expect(r).toMatchObject({
-    error: expect.stringContaining(
-      "fake may not see work in project:made-up-shop"
-    ),
-  });
+  expect("error" in r && typeof r.error === "string" && r.error).toContain(
+    "fake may not see work in project:made-up-shop"
+  );
   expect(
     agentService.db
       .query<{ id: string }, [string]>(
@@ -234,7 +232,7 @@ const aRefusedWorker = () => {
       cause: "deadline",
       context: { canClaim: () => true, mode: "wake", selectedEvents: [] },
       dispatch: () => Promise.reject(new Error("never reached")),
-      ...(move ? { move } : {}),
+      ...(move !== undefined && move !== "" ? { move } : {}),
     });
   return { agentService, assignment: s.id, turn };
 };
@@ -271,7 +269,10 @@ test("each retry of a turn its unreadable matter refuses leaves a log line", asy
     await turn();
     expect(
       logged.mock.calls.filter(
-        ([, f]) => (f as { what?: string }).what === "scope.refused"
+        ([, payload]) =>
+          typeof payload === "object" &&
+          "what" in payload &&
+          payload.what === "scope.refused"
       )
     ).toHaveLength(2);
   } finally {

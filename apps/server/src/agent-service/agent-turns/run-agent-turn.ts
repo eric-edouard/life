@@ -391,7 +391,7 @@ export async function runAgentTurn(
     // move's first turn fails instead, so the move rolls back. What it owes on an ask he handed it goes, as the refusal,
     // where that ask came from. A matter unreadable now proves no scope: the claim rolls back and the wake stays due.
     const outOfScope = scopeRefusalOf(scope, options.agent.runtime);
-    if (outOfScope) {
+    if (outOfScope !== undefined) {
       log("agent-service.turn", {
         agent: options.agent.id,
         assignment: options.assignmentId,
@@ -399,15 +399,19 @@ export async function runAgentTurn(
         why: outOfScope,
       });
     }
-    if (outOfScope && scope.includes(UNREADABLE_SCOPE)) {
+    if (outOfScope !== undefined && scope.includes(UNREADABLE_SCOPE)) {
       rollbackUnstartedTurn(db, turn);
       return { kind: "refused", reason: "cancelled", why: outOfScope };
     }
-    if (outOfScope) {
+    if (outOfScope !== undefined) {
       const settled = await settleWith(agentService, context, turn, {
         end: { ok: false, why: outOfScope },
       });
-      if (!options.move && held) {
+      if (
+        options.move === undefined ||
+        options.move === null ||
+        options.move === ""
+      ) {
         runAgentServiceTransaction(db, () => {
           deliverHandedWork(db, held.id, {
             isFailure: true,

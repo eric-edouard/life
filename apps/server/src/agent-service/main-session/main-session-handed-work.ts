@@ -104,7 +104,7 @@ function placeOf(agentService: AgentService, agent: string, to?: string) {
     return refused;
   }
   const open = openAssignmentsOf(agentService.db, agent);
-  if (to && !open.some((s) => s.id === to)) {
+  if (to !== undefined && to !== "" && !open.some((s) => s.id === to)) {
     return { error: `Not done: ${to} is not an open assignment of ${agent}.` };
   }
   return (
@@ -195,7 +195,7 @@ export async function forwardOwnerAskToAgent(
     );
     const on =
       notActiveOf(agentService, agent) ??
-      (outOfScope
+      (outOfScope !== undefined
         ? {
             error: `Not done: ${outOfScope}. Hand it to an agent on an allowed program, or start one there.`,
           }
@@ -239,9 +239,10 @@ export async function forwardOwnerAskToAgent(
     assignment: destination,
     kind,
     next: nextOf(running?.assignment_id, destination),
-    result: reportsTo
-      ? `goes to ${reportsTo}, which answers for the whole`
-      : "arrives in this conversation by itself, even after your reply",
+    result:
+      reportsTo !== undefined && reportsTo !== ""
+        ? `goes to ${reportsTo}, which answers for the whole`
+        : "arrives in this conversation by itself, even after your reply",
     state: "handed",
     usually_takes: durationOf(estimateOf(db, kind)),
   };
@@ -358,13 +359,17 @@ export function assignmentRecordOf({ db }: AgentService, id: string) {
   if (!(s && a) || a.role !== null) {
     return { error: `Not done: ${id} is not an assignment of his agents.` };
   }
-  const stored = s.matter_id
-    ? readMatterById(readMergedInto()(s.matter_id))
-    : undefined;
+  const stored =
+    s.matter_id !== null && s.matter_id !== ""
+      ? readMatterById(readMergedInto()(s.matter_id))
+      : undefined;
   return {
     agent: shortNameOf(a),
     cards: pendingOwnerRequestsOf(db, s).map((d) => d.id),
-    closed: s.closed_at ? { at: s.closed_at, outcome: s.outcome } : null,
+    closed:
+      s.closed_at !== null && s.closed_at !== ""
+        ? { at: s.closed_at, outcome: s.outcome }
+        : null,
     matter: s.matter_id,
     notes: stored ? renderMatterDocument(stored) || null : null,
     wait: { reason: s.wait_reason, until: s.wait_until },

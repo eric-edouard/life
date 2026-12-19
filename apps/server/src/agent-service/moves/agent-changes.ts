@@ -99,7 +99,7 @@ function statusRefusal(
   id: string | undefined,
   allowed: string[]
 ) {
-  const a = id ? agentOf(agentService.db, id) : null;
+  const a = id !== undefined && id !== "" ? agentOf(agentService.db, id) : null;
   if (!a) {
     return `no registered agent ${id ?? "named"}`;
   }
@@ -123,11 +123,11 @@ function rePointRefusal(
   if (hasFixedSubject(role)) {
     return `the ${role} agent takes no other subject`;
   }
-  if (!c.matter) {
+  if (c.matter === undefined || c.matter === "") {
     return "name a matter (`step`)";
   }
   const holder = holderOfMatter(agentService.db, c.matter);
-  return holder && holder !== self
+  return holder !== null && holder !== self
     ? `that matter is already held by ${holder}`
     : null;
 }
@@ -148,15 +148,16 @@ export function startOnHisWords(
     taker,
   }: { askId?: string; blocked?: string; taker?: string } = {}
 ): { error: string } | { id: string } {
-  if (c.matter) {
+  if (c.matter !== undefined && c.matter !== "") {
     const holder = holderOfMatter(agentService.db, c.matter);
-    if (holder) {
+    if (holder !== null) {
       const open = openAssignmentOfMatter(agentService.db, c.matter);
       if (
-        open &&
+        open !== null &&
         open.agent_id === holder &&
-        askId &&
-        brief &&
+        askId !== undefined &&
+        askId !== "" &&
+        brief !== "" &&
         (requestedWorkSince() !== undefined || brief !== open.said)
       ) {
         tellAssignment(agentService, open.id, brief, {
@@ -167,22 +168,27 @@ export function startOnHisWords(
     }
     // No worker its scope takes: one registered on the instance of his choice for that scope, when he made one (its model
     // and options are the scope's at each turn, `agentSelectionOf`).
-    const scope = taker ? [] : readScopeOfMatter(c.matter);
+    const scope =
+      taker !== undefined && taker !== "" ? [] : readScopeOfMatter(c.matter);
     // A choice its own scope's limits leave out registers nothing: its turns would only be refused.
     const choice = scopeSelectionOf(scope);
     const scoped =
-      choice && !scopeRefusalOf(scope, choice.instanceId) ? choice : undefined;
-    if (scoped && isFull(agentService.db)) {
+      choice !== undefined &&
+      scopeRefusalOf(scope, choice.instanceId) === undefined
+        ? choice
+        : undefined;
+    if (scoped !== undefined && isFull(agentService.db)) {
       return { error: "the agent service keeps 50 agents active at most" };
     }
     const id =
       taker ??
-      (scoped &&
-        insertAgent(agentService.db, {
-          brief: readWorkerBrief(),
-          runtime: scoped.instanceId,
-        }).id);
-    if (!id) {
+      (scoped !== undefined
+        ? insertAgent(agentService.db, {
+            brief: readWorkerBrief(),
+            runtime: scoped.instanceId,
+          }).id
+        : undefined);
+    if (id === undefined || id === "") {
       const allowed = scopeRecipientsOf(scope);
       return {
         error: `no agent takes this matter: start a registered agent first${
@@ -207,15 +213,19 @@ export function startOnHisWords(
   if (repeat !== undefined && repeat !== "") {
     return { id: repeat };
   }
-  if (!runtime) {
+  if (runtime === undefined || runtime === "") {
     return { error: NO_AGENT_CHOICE };
   }
-  if (c.folder && !(isAbsolute(c.folder) && existsSync(c.folder))) {
+  if (
+    c.folder !== undefined &&
+    c.folder !== "" &&
+    !(isAbsolute(c.folder) && existsSync(c.folder))
+  ) {
     return {
       error: "the folder its sessions start in must be absolute and exist",
     };
   }
-  if (blocked) {
+  if (blocked !== undefined && blocked !== "") {
     return { error: `${runtime} does not answer: ${blocked}` };
   }
   const id = register(agentService, {
@@ -302,20 +312,25 @@ function apply(
       return recordReassignmentOrRuntimeSwitch(agentService, ask.id, c, facts);
     case "stop":
       refused = refusal(["active"]);
-      if (!refused) {
+      if (refused === null) {
         stopAgent(db, id, now());
       }
       break;
     case "resume":
       refused = resumeRefusal(agentService, c.agent);
-      if (!refused) {
+      if (refused === null) {
         due("resumed");
       }
       break;
     case "re_point":
       refused =
         refusal(["active", "stopped"]) ?? rePointRefusal(agentService, c, id);
-      if (!refused && c.matter && rePoint(agentService, id, c.matter)) {
+      if (
+        refused === null &&
+        c.matter !== undefined &&
+        c.matter !== "" &&
+        rePoint(agentService, id, c.matter)
+      ) {
         due("its subject changed");
       }
       break;
@@ -323,13 +338,15 @@ function apply(
       // rename, change_model
       refused =
         refusal(["active", "stopped"]) ??
-        (c.action === "rename" && !c.name ? "give its `name`" : null);
-      if (!refused) {
+        (c.action === "rename" && (c.name === undefined || c.name === "")
+          ? "give its `name`"
+          : null);
+      if (refused === null) {
         writeColumns(agentService, id, c);
       }
       break;
   }
-  return refused ? { error: refused } : { id };
+  return refused !== null ? { error: refused } : { id };
 }
 
 /** Selects the active registered agent profile for a matter by step needs (owner's explicit pick wins). */
@@ -340,8 +357,10 @@ async function readTakerOf(db: AgentService["db"]) {
   const find = matterFinderOf(book);
   const agentFor = agentForMatterInStore(db, people.truth);
   return (refs: readonly string[], prefer?: string, ownerPick?: string) => {
-    const v = (prefer ? byId.get(prefer) : undefined) ?? find(refs, prefer);
-    return v ? agentFor(v, ownerPick) : undefined;
+    const v =
+      (prefer !== undefined && prefer !== "" ? byId.get(prefer) : undefined) ??
+      find(refs, prefer);
+    return v !== undefined ? agentFor(v, ownerPick) : undefined;
   };
 }
 
@@ -377,15 +396,24 @@ async function prepareAgentChange(
   }
   if (c.data.action === "hand_over") {
     const { matter, runtime, steps } = c.data;
-    const matterOf = steps && !matter ? await readMatterIdOf() : undefined;
+    const matterOf =
+      steps !== undefined &&
+      steps.length > 0 &&
+      (matter === undefined || matter === "")
+        ? await readMatterIdOf()
+        : undefined;
     return {
-      blocked: runtime
-        ? await runtimeFor(agentService, runtime)?.block()
-        : undefined,
-      matter: steps ? (matter ?? matterOf?.(steps)) : undefined,
+      blocked:
+        runtime !== undefined && runtime !== ""
+          ? await runtimeFor(agentService, runtime)?.block()
+          : undefined,
+      matter:
+        steps !== undefined && steps.length > 0
+          ? (matter ?? matterOf?.(steps))
+          : undefined,
     };
   }
-  if (c.data.matter) {
+  if (c.data.matter !== undefined && c.data.matter !== "") {
     return {
       taker: (await readTakerOf(agentService.db))(
         c.data.steps ?? [],
@@ -400,7 +428,14 @@ async function prepareAgentChange(
 /** The matter a re-point would move its agent's assignment off, read before it applies; else undefined. */
 function leftMatterOf(agentService: AgentService, change: unknown) {
   const c = AgentChange.safeParse(change);
-  if (!(c.success && c.data.action === "re_point" && c.data.agent)) {
+  if (
+    !(
+      c.success &&
+      c.data.action === "re_point" &&
+      c.data.agent !== undefined &&
+      c.data.agent !== ""
+    )
+  ) {
     return;
   }
   const prev = currentAssignmentOf(
@@ -458,15 +493,16 @@ const finishAppliedAsk = async (
     left?: string;
   }
 ): Promise<void> => {
-  if (r.left) {
+  if (r.left !== undefined && r.left !== "") {
     clearWatchOf(r.left);
   }
   const { error: refusal, failed, left: _left, ...done } = r;
-  const why = refusal ? { refused: "refused" } : {};
+  const why =
+    refusal !== undefined && refusal !== "" ? { refused: "refused" } : {};
   log("agent-service.change", {
     ask: ask.id,
     ...done,
-    ...(failed ? errorOf(failed) : why),
+    ...(failed !== undefined && failed !== null ? errorOf(failed) : why),
   });
   if (
     !(
@@ -549,7 +585,7 @@ export async function followRuntimeSettings(agentService: AgentService) {
       continue;
     }
     const want = selectionOf({ role });
-    const wantKey = want ? selectionKeyOf(want) : "none";
+    const wantKey = want !== undefined ? selectionKeyOf(want) : "none";
     const seen = db
       .query<{ runtime: string }, [string]>(
         "select runtime from role_runtime_seen where role = ?"
@@ -558,14 +594,16 @@ export async function followRuntimeSettings(agentService: AgentService) {
     if (seen === wantKey) {
       continue;
     }
-    const a = seen ? standingAgentOf(db, role) : undefined;
-    const isSwitch = a && want && a.runtime !== want.instanceId;
+    const a =
+      seen !== undefined && seen !== "" ? standingAgentOf(db, role) : undefined;
+    const isSwitch =
+      a !== undefined && want !== undefined && a.runtime !== want.instanceId;
     const blocked = isSwitch
       ? await blockOf(agentService, want.instanceId)
       : undefined;
     const done = db.transaction(() => {
       upsertRoleRuntimeSeen(db, role, wantKey, now());
-      if (!(a && want && isSwitch)) {
+      if (!(a !== undefined && want !== undefined && isSwitch)) {
         return null;
       }
       const ask = `setting:${role}:${want.instanceId}:${now()}`;

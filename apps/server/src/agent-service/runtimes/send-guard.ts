@@ -183,7 +183,7 @@ export function delegationRefusalOf(
     !T3_OWN_TOOL.test(toolName) ||
     !toolName.endsWith("delegate_task")
   ) {
-    return;
+    return undefined;
   }
   if (recipients === UNLINKED) {
     return "Life has not yet linked this thread to the turn that delegated it, whose scope may limit who sees its work: try again in a moment.";
@@ -301,7 +301,7 @@ const SEND_RULES: {
     name: "resend to others",
     why: (c, text, f) => {
       if (c.tool_name !== "Bash" || !RESEND.test(text)) {
-        return;
+        return undefined;
       }
       const named = text.replace(SENDER, "").match(EMAIL) ?? [];
       return named.length > 0 &&

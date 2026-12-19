@@ -92,7 +92,11 @@ export function addAssignment(
       s.waitReason,
     ]
   );
-  if (!s.matter && s.intention) {
+  if (
+    (s.matter === null || s.matter === "") &&
+    s.intention !== undefined &&
+    s.intention !== ""
+  ) {
     runWrite(
       db,
       "insert into anchor (assignment_id, step, added_at) values (?, ?, ?)",
@@ -367,7 +371,9 @@ export const claimStandingWorkerForMatter = (
       lastWorker: lastWorkerOfMatter(db, matterId),
       runsOn: chosen?.instanceId,
     })?.id ??
-    (chosen && !isFull(db) && !scopeRefusalOf(opts.scope, chosen.instanceId)
+    (chosen !== undefined &&
+    !isFull(db) &&
+    scopeRefusalOf(opts.scope, chosen.instanceId) === undefined
       ? insertAgent(db, {
           brief: opts.workerBrief(),
           runtime: chosen.instanceId,

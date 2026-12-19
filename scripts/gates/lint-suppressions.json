@@ -459,11 +459,6 @@
 			"count": 7
 		}
 	},
-	"apps/server/src/agent-service/assignments/session-agent.ts": {
-		"typescript/strict-boolean-expressions": {
-			"count": 2
-		}
-	},
 	"apps/server/src/agent-service/canonical-waits-acceptance.test.ts": {
 		"typescript/no-unsafe-argument": {
 			"count": 3
@@ -561,9 +556,6 @@
 	"apps/server/src/agent-service/main-session/main-session-handed-work.ts": {
 		"typescript/await-thenable": {
 			"count": 1
-		},
-		"typescript/strict-boolean-expressions": {
-			"count": 4
 		}
 	},
 	"apps/server/src/agent-service/main-session/main-session-http.test.ts": {
@@ -611,9 +603,6 @@
 	"apps/server/src/agent-service/main-session/main-session-prompt.ts": {
 		"typescript/no-unsafe-type-assertion": {
 			"count": 2
-		},
-		"typescript/strict-boolean-expressions": {
-			"count": 8
 		}
 	},
 	"apps/server/src/agent-service/main-session/main-session-steer.test.ts": {
@@ -787,9 +776,6 @@
 		},
 		"typescript/no-unsafe-type-assertion": {
 			"count": 2
-		},
-		"typescript/strict-boolean-expressions": {
-			"count": 28
 		},
 		"typescript/switch-exhaustiveness-check": {
 			"count": 1
@@ -1114,9 +1100,6 @@
 		}
 	},
 	"apps/server/src/agent-service/runtimes/send-guard-hook.test.ts": {
-		"typescript/no-unsafe-argument": {
-			"count": 3
-		},
 		"typescript/no-unsafe-member-access": {
 			"count": 1
 		},
@@ -1141,9 +1124,6 @@
 		}
 	},
 	"apps/server/src/agent-service/runtimes/send-guard.ts": {
-		"typescript/consistent-return": {
-			"count": 1
-		},
 		"typescript/no-unsafe-type-assertion": {
 			"count": 2
 		},
@@ -1305,11 +1285,6 @@
 		},
 		"typescript/strict-boolean-expressions": {
 			"count": 3
-		}
-	},
-	"apps/server/src/agent-service/store/agent-session-writes.ts": {
-		"typescript/strict-boolean-expressions": {
-			"count": 2
 		}
 	},
 	"apps/server/src/agent-service/store/handed-results.ts": {
@@ -1585,11 +1560,6 @@
 	"apps/server/src/core/add-ons.ts": {
 		"typescript/no-unsafe-type-assertion": {
 			"count": 1
-		}
-	},
-	"apps/server/src/core/agent-acts.ts": {
-		"typescript/strict-boolean-expressions": {
-			"count": 2
 		}
 	},
 	"apps/server/src/core/cached.test.ts": {

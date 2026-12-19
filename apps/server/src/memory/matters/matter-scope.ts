@@ -18,7 +18,7 @@ export const scopeOf = (
       ...projects.map((p) => `project:${p}`),
       ...projects.flatMap((p) => {
         const area = areaOf(p);
-        return area ? [`area:${area}`] : [];
+        return area !== undefined && area !== "" ? [`area:${area}`] : [];
       }),
       ...(v.areas ?? []).map((a) => `area:${a}`),
     ]),
@@ -33,7 +33,12 @@ export const UNREADABLE_SCOPE = "matter:unreadable";
  * set or `id` names no matter of the log; `UNREADABLE_SCOPE` while the log can't be read.
  */
 export function readScopeOfMatter(id: string | null | undefined) {
-  if (!(id && settings().agentService?.scopes)) {
+  if (
+    id === undefined ||
+    id === null ||
+    id === "" ||
+    settings().agentService?.scopes === undefined
+  ) {
     return [];
   }
   const m = readMatterById(readMergedInto()(id));
@@ -62,7 +67,7 @@ export function scopeRecipientsOf(scope: readonly string[]) {
   const keys = scope.includes(UNREADABLE_SCOPE) ? Object.keys(scopes) : scope;
   const lists = keys.flatMap((k) => {
     const allowed = scopes[k]?.allowed;
-    return allowed ? [allowed] : [];
+    return allowed !== undefined ? [allowed] : [];
   });
   return lists.length === 0
     ? undefined

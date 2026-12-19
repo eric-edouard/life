@@ -460,7 +460,10 @@ test("Windows Claude checks PowerShell commands and logs only their actions", ()
 test("a task delegated under a scope that limits its recipients names one of them, else it is refused; no scope limits nothing", () => {
   const tool = "mcp__t3-code__delegate_task";
   const to = (providerInstanceId?: string) => ({
-    target: providerInstanceId ? { providerInstanceId } : undefined,
+    target:
+      providerInstanceId !== undefined && providerInstanceId !== ""
+        ? { providerInstanceId }
+        : undefined,
     task: "x",
   });
   expect(delegationRefusalOf(tool, to("codex"), undefined)).toBeUndefined();

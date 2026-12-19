@@ -56,7 +56,7 @@ export function sessionTitleOf(
 ): string {
   const base = a.name ?? (a.role ? ROLE_NAMES[a.role] : undefined) ?? "Worker";
   const matter = matterTitle?.replace(/\s+/g, " ").trim();
-  if (a.role || !matter) {
+  if (a.role !== null || matter === undefined || matter === "") {
     return base;
   }
   const cut =
@@ -90,7 +90,11 @@ export function readAssignmentMatterTitle(
         "select matter_id from assignment where id = ?"
       )
       .get(assignmentId);
-    return row?.matter_id ? readTitle(row.matter_id) : undefined;
+    return row?.matter_id !== undefined &&
+      row.matter_id !== null &&
+      row.matter_id !== ""
+      ? readTitle(row.matter_id)
+      : undefined;
   } catch (error) {
     log("agent-service.turn", {
       assignment: assignmentId,
@@ -151,7 +155,7 @@ export function sessionAgentFor(
   start: SessionStart = { session: a.session }
 ): SessionAgent {
   const scope = readScopeOfMatter(
-    start.assignmentId
+    start.assignmentId !== undefined && start.assignmentId !== ""
       ? assignmentOf(db, start.assignmentId)?.matter_id
       : undefined
   );
