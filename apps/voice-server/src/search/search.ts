@@ -1,7 +1,6 @@
 import type { Embedder } from "@life/server/src/core/embedder";
 import {
   EMBEDDER_URL,
-  embedAll,
   embedderAt,
   nearestGroups,
   textHashOf,
@@ -127,11 +126,15 @@ async function indexConversation(
     ),
   ];
   if (missing.length > 0) {
-    await beforeBackgroundEmbed();
-    const vectors = await embedAll(
-      embedder,
-      missing.map(([, text]) => text)
-    );
+    const texts = missing.map(([, text]) => text);
+    const BATCH = 32;
+    const vectors: number[][] = [];
+    for (let i = 0; i < texts.length; i += BATCH) {
+      await beforeBackgroundEmbed();
+      vectors.push(
+        ...(await embedder.embed(texts.slice(i, i + BATCH), "passage"))
+      );
+    }
     for (const [i, [hash]] of missing.entries()) {
       const vector = vectors[i];
       if (!vector) {
@@ -180,7 +183,6 @@ async function indexStale(
       break;
     }
     for (const id of ids) {
-      await beforeBackgroundEmbed();
       await indexConversation(
         db,
         embedder,

@@ -139,18 +139,10 @@ export async function trainClustersIfDue(db: Db, model: string) {
   for (const { cluster } of assigned) {
     sizes[cluster] = (sizes[cluster] ?? 0) + 1;
   }
+  // Clear old centroids before chunked updates so concurrent queries fall back to unclustered reads and any mid-loop
+  // crash leaves `search_clusters` empty for automatic recovery on the next sweep.
   db.transaction((tx) => {
     tx.delete(searchClusters).where(eq(searchClusters.model, model)).run();
-    tx.insert(searchClusters)
-      .values(
-        centroids.map((c, id) => ({
-          centroid: [...c],
-          id,
-          model,
-          passages: sizes[id] ?? 0,
-        }))
-      )
-      .run();
   });
   // Commit cluster assignments in bounded slices so Bun's event loop stays responsive to live HTTP routes.
   const UPDATE_BATCH = 200;
@@ -168,6 +160,19 @@ export async function trainClustersIfDue(db: Db, model: string) {
       }
     });
   }
+  // Publish new centroids only after every passage assignment has committed.
+  db.transaction((tx) => {
+    tx.insert(searchClusters)
+      .values(
+        centroids.map((c, id) => ({
+          centroid: [...c],
+          id,
+          model,
+          passages: sizes[id] ?? 0,
+        }))
+      )
+      .run();
+  });
   return true;
 }
 

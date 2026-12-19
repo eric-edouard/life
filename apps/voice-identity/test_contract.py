@@ -374,6 +374,69 @@ class DictatePriorityAndSlicing(unittest.TestCase):
         self.assertEqual(len(lang_calls), 1)
         self.assertEqual(final["language"], "en")
 
+    def test_interactive_transcribe_preempts_background_and_releases_gate(self):
+        import io
+        import urllib.request
+        from http.server import ThreadingHTTPServer
+
+        orig_read_audio = app.read_audio
+        orig_transcribe = app.transcribe
+        orig_models = app.Handler.models
+        orig_secret = app.Handler.secret
+        self.addCleanup(setattr, app, "read_audio", orig_read_audio)
+        self.addCleanup(setattr, app, "transcribe", orig_transcribe)
+        self.addCleanup(setattr, app.Handler, "models", orig_models)
+        self.addCleanup(setattr, app.Handler, "secret", orig_secret)
+
+        calls = []
+
+        def fake_transcribe(models, samples, *, preemptible=True):
+            calls.append((preemptible, app.interactive_active))
+            if samples == "boom":
+                raise RuntimeError("boom")
+            if preemptible:
+                app.wait_for_interactive_clear()
+            return {"durationSeconds": 1.0, "models": {}, "turns": [], "words": []}
+
+        app.read_audio = lambda body: body.decode()
+        app.transcribe = fake_transcribe
+        app.Handler.secret = b"test-secret"
+        app.Handler.models = object()
+
+        server = ThreadingHTTPServer(("127.0.0.1", 0), app.Handler)
+        self.addCleanup(server.shutdown)
+        self.addCleanup(server.server_close)
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        url = f"http://127.0.0.1:{server.server_port}/transcribe"
+
+        def post(body: bytes, priority: str = "interactive"):
+            req = urllib.request.Request(
+                url,
+                data=body,
+                headers={"X-Identity-Secret": "test-secret", "X-Priority": priority},
+                method="POST",
+            )
+            try:
+                with urllib.request.urlopen(req, timeout=2) as res:
+                    return res.status
+            except urllib.error.HTTPError as err:
+                return err.code
+
+        # Interactive /transcribe runs directly under interactive_gate() with preemptible=False (no self-deadlock).
+        self.assertEqual(post(b"ok"), 200)
+        self.assertEqual(calls[-1], (False, 1))
+        self.assertEqual(app.interactive_active, 0)
+
+        # Exception inside interactive /transcribe still releases interactive_active.
+        self.assertEqual(post(b"boom"), 500)
+        self.assertEqual(app.interactive_active, 0)
+
+        # When models is None, interactive /transcribe returns 503 and leaves interactive_active at 0.
+        app.Handler.models = None
+        self.assertEqual(post(b"ok"), 503)
+        self.assertEqual(app.interactive_active, 0)
+
     def test_dictate_gate_releases_on_exception_and_caller_gone(self):
         class FailingParakeet:
             def tokens(self, samples):
