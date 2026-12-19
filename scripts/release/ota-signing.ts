@@ -54,12 +54,41 @@ const ascJson = async <T>(...args: string[]) =>
 const securityWithSecret = (line: string) =>
   execOk(["security", "-i"], { stdin: `${line}\n` });
 
+// A keychain its stored password no longer opens is set aside, never deleted (its key may still matter), and out of the
+// search list: codesign would otherwise ask the owner for its password in a dialog (19 Dec 2026, after a reboot).
+async function setAsideUnopenable(): Promise<void> {
+  const aside = SIGNING_KEYCHAIN.replace(
+    ".keychain-db",
+    `.unopenable-${clock().getTime()}.keychain-db`
+  );
+  const listed = await execOk(["security", "list-keychains", "-d", "user"]);
+  const others = [...listed.matchAll(QUOTED)]
+    .map((m) => m[1] ?? "")
+    .filter((k) => k && k !== SIGNING_KEYCHAIN);
+  await execOk(["security", "list-keychains", "-d", "user", "-s", ...others]);
+  await execOk(["mv", SIGNING_KEYCHAIN, aside]);
+}
+
+const unlocks = async (pass: string): Promise<boolean> =>
+  (
+    await exec(["security", "-i"], {
+      stdin: `unlock-keychain -p ${pass} "${SIGNING_KEYCHAIN}"\n`,
+    })
+  ).code === 0;
+
 async function ensureSigningKeychain(): Promise<string> {
   await mkdir(dirname(KEYCHAIN_PASS_FILE), { recursive: true });
   let pass: string;
-  if (existsSync(SIGNING_KEYCHAIN) && existsSync(KEYCHAIN_PASS_FILE)) {
-    pass = (await Bun.file(KEYCHAIN_PASS_FILE).text()).trim();
+  const stored =
+    existsSync(SIGNING_KEYCHAIN) && existsSync(KEYCHAIN_PASS_FILE)
+      ? (await Bun.file(KEYCHAIN_PASS_FILE).text()).trim()
+      : undefined;
+  if (stored !== undefined && (await unlocks(stored))) {
+    pass = stored;
   } else {
+    if (existsSync(SIGNING_KEYCHAIN)) {
+      await setAsideUnopenable();
+    }
     pass = randomBytes(24).toString("hex");
     await rm(SIGNING_KEYCHAIN, { force: true });
     await securityWithSecret(
@@ -209,7 +238,15 @@ interface CachedProfile {
 }
 
 interface SigningCache {
+  /** The distribution certificate the profiles were made for: a new one (a new keychain) makes them again. */
+  certificateSerial?: string;
   profiles: Record<string, CachedProfile>;
+}
+
+/** The Apple Distribution identity in its unlocked keychain: TestFlight's export signs with it, never prompting. */
+export async function ensureDistributionSigning(teamId: string): Promise<void> {
+  const keychainPass = await ensureSigningKeychain();
+  await ensureLocalDistributionCert(teamId, keychainPass);
 }
 
 export async function ensureAdHocSigning(opts: {
@@ -222,10 +259,13 @@ export async function ensureAdHocSigning(opts: {
   const cachePath = join(opts.otaDir, "signing.json");
   const now = clock().getTime();
   if (!opts.force && existsSync(cachePath)) {
-    const { profiles } = (await Bun.file(
+    const { certificateSerial, profiles } = (await Bun.file(
       cachePath
     ).json()) as Partial<SigningCache>;
+    const localSerial = await findLocalDistributionSerial(opts.teamId);
     const allValid =
+      localSerial !== null &&
+      certificateSerial === localSerial &&
       profiles !== undefined &&
       opts.targets.every((target) => {
         const entry = profiles[target.bundleId];
@@ -236,7 +276,7 @@ export async function ensureAdHocSigning(opts: {
           Date.parse(entry.expiresAt) - now > DAY
         );
       });
-    if (allValid && (await findLocalDistributionSerial(opts.teamId))) {
+    if (allValid) {
       return Object.fromEntries(
         opts.targets.map((t) => [t.bundleId, t.profileName])
       );
@@ -351,7 +391,11 @@ export async function ensureAdHocSigning(opts: {
   );
   const cachedProfiles = Object.fromEntries(createdEntries);
 
-  const cache: SigningCache = { profiles: cachedProfiles };
+  const cache: SigningCache = {
+    certificateSerial:
+      (await findLocalDistributionSerial(opts.teamId)) ?? undefined,
+    profiles: cachedProfiles,
+  };
   await mkdir(opts.otaDir, { recursive: true });
   await Bun.write(cachePath, `${JSON.stringify(cache, null, 2)}\n`);
   return Object.fromEntries(
