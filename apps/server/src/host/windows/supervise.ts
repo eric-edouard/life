@@ -598,7 +598,11 @@ export async function superviseCommand(): Promise<number> {
   }
   let lastHandoffsVersion = computerHandoffsVersionOf(readComputerHandoffs());
   // The menu reads the integrations, some over the network: one that never answers keeps the tray's last menu.
-  const menuNow = () => within(supervisor.menu(), MENU_READ_MS, () => lastMenu);
+  const menuNow = () =>
+    within(supervisor.menu(), MENU_READ_MS, () => {
+      reportSupervisorError(new Error("tray menu read timed out"));
+      return lastMenu;
+    });
   tell(await menuNow().catch(() => lastMenu));
   supervisor.nightly();
   // Velopack's update: at start and every six hours, applied at the first minute setup is done and no nightly runs (an
