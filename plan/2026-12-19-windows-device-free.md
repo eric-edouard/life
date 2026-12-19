@@ -212,7 +212,8 @@ A failed tier blocks Windows from a tag, as the release job's Windows gate alrea
   as setup does, then starts the speech service offline and transcribes a SAPI-spoken note; the transcript matched
   word for word. 4 CPUs, run 50523531487: cold, install 152.8 s (2.9 GB download), offline test 33.2 s, service start
   17.1 s, transcription 0.8 s; with the cached model (1.7 GiB, keyed by id and size), install 83.8 s, offline test
-  23.1 s, service start 11.1 s, transcription 0.5 s. G21's slow-PC risk stays M8's: a runner is no weak PC. The
+  23.1 s, service start 11.1 s, transcription 0.5 s. GitHub drops a cache unread for 7 days, so a weekly run often
+  downloads cold. The job reports only: no tag waits on it yet. G21's slow-PC risk stays M8's: a runner is no weak PC. The
   compiled search worker (#2693) is left out: only the gateway's connector `search` spawns it, behind a paired token,
   so its smoke test belongs to M4's loopback `/mcp` fixture.
 - [ ] M8 · Manual proof: iOS Simulator against AWS Windows through the real relay, plus sign-in, SmartScreen, login after reboot, and sleep (owner spend). Then the owner decides on the next real PC.

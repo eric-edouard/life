@@ -3,6 +3,7 @@
 // Synthetic data only, on a disposable runner.
 import { appendFileSync, mkdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import { killTree } from "../../apps/server/src/core/proc";
 import {
   readSpeechModel,
   speechEnvironment,
@@ -30,7 +31,11 @@ async function lifeRun(
 ) {
   const began = Date.now();
   const child = Bun.spawn([life, ...args], { stderr: "pipe", stdout: "pipe" });
-  const timer = setTimeout(() => child.kill(), timeout);
+  let timedOut = false;
+  const timer = setTimeout(() => {
+    timedOut = true;
+    killTree(child.pid);
+  }, timeout);
   const errors = new Response(child.stderr).text();
   const lines = (async () => {
     let rest = "";
@@ -48,7 +53,9 @@ async function lifeRun(
   clearTimeout(timer);
   await lines;
   if (code !== 0) {
-    throw new Error(`life ${args[0]} exited ${code}: ${await errors}`);
+    throw new Error(
+      `life ${args[0]} ${timedOut ? "timed out" : `exited ${code}`}: ${await errors}`
+    );
   }
   return Date.now() - began;
 }
@@ -176,5 +183,5 @@ try {
     throw new Error(`The transcript misses ${missing.join(", ")}.`);
   }
 } finally {
-  service.kill();
+  killTree(service.pid);
 }
