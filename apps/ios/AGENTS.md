@@ -130,7 +130,7 @@ The design data (`fixtures/design/`, one JSON file per connector read, wire shap
   the first model's pages not uploaded yet stop uploading: Replace (`CaptureStore.replacePendant`) refuses until
   `whatIsNotOnTheMac` is empty, and a lost pendant is replaced only after the cost line and an explicit confirm.
   `.forget` clears only the phone's remembered pendant, never the pendant's own pairing or its audio.
-- Siri's tools (`Life/Siri/`, a trial, while `phone.siri` is on, its default) are thin: what goes to Life and what Siri says is Kit's
+- Siri's tools (`Life/Siri/`, while `phone.siri` is on, its default) are thin: what goes to Life and what Siri says is Kit's
   `SiriLife`, the only part a test reaches. They need iOS 27.3, so the files compile only with that SDK or later (GitHub's
   older Xcode leaves them out), and Siri uses them only in a development-signed install, never an Ad Hoc one. Siri's model reads
   every entity property and every error: add none that `SECURITY.md` doesn't list. Every Siri tool requires the iPhone itself unlocked (`requiresLocalDeviceAuthentication`, never a nearby Watch); Ask Life hands his words to the main session like the app's field (the owner's ruling of 19 Dec 2026); no tool sends, edits or deletes by itself.

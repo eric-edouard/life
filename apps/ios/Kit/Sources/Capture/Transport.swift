@@ -38,6 +38,8 @@ public enum TransportEvent: Sendable, Equatable {
 public enum WriteTarget: Sendable, Equatable {
     case control
     case clock
+    /// An Omi's dim ratio (`OmiGATT.dimRatio`); the Limitless Pendant sets its light on `control`.
+    case light
 }
 
 public enum TransportError: Error, Sendable, Equatable {

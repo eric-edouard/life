@@ -7,16 +7,13 @@ import SwiftUI
 
 /// What works, in one place (the "diagnostics" turn): both connections as their pages say it, the Pendant, the audio waiting on the phone. "Run
 /// all checks" is every connection's "Check now"; "Copy report" puts the same lines on the clipboard, with no token and
-/// no address. The debug build adds the raw capture dump and the component gallery below.
+/// no address.
 struct DiagnosticsView: View {
     @Environment(SyncStore.self) private var sync
     @Environment(LifeStore.self) private var life
     @Environment(CaptureStore.self) private var capture
     @State private var isChecking = false
     @State private var copied = false
-    #if DEBUG
-        @Environment(OutsideThreadDoor.self) private var door: OutsideThreadDoor?
-    #endif
 
     private var rows: [(title: String, mark: StateMark)] {
         var rows: [(String, StateMark)] = [
@@ -68,16 +65,6 @@ struct DiagnosticsView: View {
             .task(id: copied) { await clearCopied() }
             .buttonStyle(.pill(.quiet))
             Text(version).font(.line).foregroundStyle(Palette.muted)
-            #if DEBUG
-                NavigationLink(value: SettingsPath.captureDump) { TextLink.label("Capture dump") }
-                // The component gallery lives here, never in the thread's top bar (owner, 18 Dec 2026).
-                Button {
-                    door?.open(.gallery)
-                } label: {
-                    TextLink.label("Component gallery")
-                }
-                .buttonStyle(.plain)
-            #endif
         }
     }
 

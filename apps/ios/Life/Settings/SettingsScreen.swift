@@ -10,7 +10,6 @@ import SwiftUI
 /// page draws its settings by control kind (`SettingRow`); then Preferences and the pages this phone holds
 /// itself. Nothing here names a setting: a new one reaches this screen from Life alone.
 struct SettingsScreen: View {
-    @Environment(CaptureStore.self) private var capture
     var initial: SettingsPlace?
     @Environment(\.dismiss) private var dismiss
     @Environment(LifeStore.self) private var life
@@ -173,9 +172,7 @@ struct SettingsScreen: View {
                     let found =
                         view?.settings.filter {
                             $0.matches(search)
-                                && isVisibleSetting(
-                                    $0, view: view,
-                                    isOmi: (capture.status.deviceKind ?? CaptureStore.pairedKind) == .omi)
+                                && isVisibleSetting($0, view: view)
                         } ?? []
                     if view == nil {
                         ReadWait(state: life.settings).padding(.horizontal, Metrics.gutter)
@@ -254,6 +251,6 @@ struct SettingsScreen: View {
 /// reach headed by that page's notice.
 
 /// Pendant-only controls follow the same visibility in search and sections.
-func isVisibleSetting(_ setting: Setting, view: SettingsView?, isOmi: Bool) -> Bool {
-    setting.isVisible(hasPendant: view?.phone.hasNoPendant != true, isOmi: isOmi)
+func isVisibleSetting(_ setting: Setting, view: SettingsView?) -> Bool {
+    setting.isVisible(hasPendant: view?.phone.hasNoPendant != true)
 }

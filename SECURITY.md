@@ -403,7 +403,7 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
   Turns under one second and unidentified speech stay local. Detection can make mistakes. Only cloud-only mode sends
   whole recordings. A missing local service never enables this. Choose local speech or turn transcription off to stop sends.
   A previous voice note transcript is reused even when it lacks word times. See [Voice security](docs/voice/SECURITY.md).
-- To Siri, only while `phone.siri` is on (Settings → General → Siri, on by default; his yes and his word of 17 Dec 2026, for a trial): what he asks, Life's
+- To Siri, only while `phone.siri` is on (Settings → General → Siri, on by default; his yes and his word of 17 Dec 2026): what he asks, Life's
   spoken answer, the words he tells Life, the names of up to 100 people marked Close or Regular each time Siri looks for someone, and, for the one person he asks to see, how close they are, their last exchange and their picture. Apple's software handles them and may send them to its
   Private Cloud Compute (the phone's `Life/Siri/`). Nothing is added to Spotlight. Turn it off there and the Mac refuses Siri's
   asks at once.

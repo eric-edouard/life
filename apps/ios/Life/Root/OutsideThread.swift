@@ -53,10 +53,8 @@ enum OutsideThread {
     case forward(ForwardPresentation)
     /// Alternative pairing options sheet (iPhone Camera app or paste pairing link).
     case pairOtherOptions
-    #if DEBUG
-        /// The component gallery, as its own screen.
-        case gallery
-    #endif
+    /// The component gallery, as its own screen (Settings › Developer tools).
+    case gallery
 
     struct Confirmation {
         let title: String
@@ -342,9 +340,7 @@ private struct ModalLevel: ViewModifier {
             ForwardSheet(presentation: presentation) { door.closeModal(from: level) }
         case .ask, .matter, .profile, .file, .archivedChats, .chatPage, .draftLanding, .confirm, .filesPicker, .photos:
             EmptyView()
-        #if DEBUG
-            case .gallery: CatalogView { door.closeModal(from: level) }
-        #endif
+        case .gallery: CatalogView { door.closeModal(from: level) }
         }
     }
 }

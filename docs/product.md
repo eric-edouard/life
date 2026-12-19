@@ -119,7 +119,8 @@ The dated picks behind each line are in [`design/philosophy.md`](design/philosop
   bubble. The turn’s one activity line and response follow the last bubble, including on reload. Longer work can
   include brief public updates about its scope and findings. An unsuccessful read can say what failed to load.
 - Photos and files go with an ask from the field's + (Camera, Current screen, Photos, Files); Current screen attaches
-  a picture of the screen he is on, for feedback without a screenshot (his ask of 6 Dec 2026). Send waits until all are up, and his sent
+  a picture of the screen he is on, for feedback without a screenshot (his ask of 6 Dec 2026), shown only while
+  Settings › Developer tools' Screen capture in composer is on (off by default, his pick of 19 Dec 2026). Send waits until all are up, and his sent
   ask shows them. A matter's conversation takes words only.
 - A draft's Edit opens it in that same field, holding the matter while open and handing it back if cancelled unchanged.
 - An ask's answers sit right under its draft or card. Only the tapped button shows progress ("Sending…",
@@ -294,6 +295,11 @@ Structured settings open as fields, lists or named values. Save writes the whole
 A completed Ask Life reply rereads settings even when it is a replay. Forget disconnects the chosen connection without deleting recordings. Replacing an unreachable pendant asks again before the phone forgets it.
 
 Before a rule closes matching open matters, the phone asks for destructive confirmation. This includes defaults and restored rules that stop tracking a topic or close matching open matters. Removing items or named values from structured settings asks before Save.
+
+Settings → Developer tools holds what helps build and test Life, not everyday use: agent timing, voice overrides,
+Screen capture in composer (Current screen in the field's +), Pendant light off (dark on an Omi; a Limitless pendant
+may keep a faint glow, asked with "Are you sure?" since people nearby can no longer tell it records) and the component
+gallery; a debug build adds the raw capture dump (his picks of 19 Dec 2026).
 
 Settings → Devices and pairing opens with "Connect an assistant": the address Claude, ChatGPT or any MCP app adds (the connector's `/mcp` on Life's web address) with a copy button, and a "Get a pairing code" button (`mint_pairing_code`, his phone's token only) that mints a fresh one-use 5-minute code for an ordinary app right on the phone, shown large with Copy and its expiry, disabled while out of reach. With no web address yet it says assistants can't reach Life.
 

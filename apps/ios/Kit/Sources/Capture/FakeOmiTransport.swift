@@ -45,6 +45,8 @@ import CaptureTypes
         /// Every ring command the phone wrote.
         public private(set) var commands: [OmiCommand] = []
         public private(set) var clockSets = 0
+        /// Every dim ratio the phone wrote.
+        public private(set) var lightLevels: [UInt8] = []
         public private(set) var connectionCount = 0
 
         public init(
@@ -143,6 +145,11 @@ import CaptureTypes
             if target == .clock {
                 guard bytes.count == 4 else { throw .writeFailed("clock") }
                 clockSets += 1
+                return
+            }
+            if target == .light {
+                guard bytes.count == 1 else { throw .writeFailed("dim ratio") }
+                lightLevels.append(bytes[0])
                 return
             }
             guard let command = try? OmiCommand(decoding: bytes) else { throw .writeFailed("undecodable command") }

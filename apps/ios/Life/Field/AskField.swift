@@ -168,8 +168,8 @@ struct AskField: View {
         Task { @MainActor in isFocused.wrappedValue = true }
     }
 
-    /// The plus before the words: the system's menu of where a photo or file comes from (the camera, the screen he is on,
-    /// his photos, his files), each with its mark.
+    /// The plus before the words: the system's menu of where a photo or file comes from (the camera, the screen he is on
+    /// while Developer tools' Screen capture in composer is on, his photos, his files), each with its mark.
     private var attachMenu: some View {
         Menu {
             if UIImagePickerController.isSourceTypeAvailable(.camera) {
@@ -193,23 +193,8 @@ struct AskField: View {
                     }
                 }
             }
-            Button {
-                let (startPairing, startOwner, target) = (
-                    life.cards.pairing, owner, life.pairedLife
-                )
-                // The menu closes first, so the picture is the screen he was on, not the menu.
-                Task {
-                    try? await Task.sleep(for: .milliseconds(400))
-                    add(
-                        [await AskAttachment.currentScreen()].compactMap(\.self), pairing: startPairing,
-                        owner: startOwner, target: target)
-                }
-            } label: {
-                Label {
-                    Text("Current screen")
-                } icon: {
-                    Glyph.image(.full)
-                }
+            if life.settings.value?.isComposerScreenCaptureOn == true {
+                currentScreenButton
             }
             Button {
                 let (startPairing, startOwner, target) = (
@@ -255,6 +240,28 @@ struct AskField: View {
         .menuOrder(.fixed)
         .disabled(attachments.count >= AskAttachment.most)
         .accessibilityLabel("Add photos or files")
+    }
+
+    /// Current screen: a picture of the screen he is on.
+    private var currentScreenButton: some View {
+        Button {
+            let (startPairing, startOwner, target) = (
+                life.cards.pairing, owner, life.pairedLife
+            )
+            // The menu closes first, so the picture is the screen he was on, not the menu.
+            Task {
+                try? await Task.sleep(for: .milliseconds(400))
+                add(
+                    [await AskAttachment.currentScreen()].compactMap(\.self), pairing: startPairing,
+                    owner: startOwner, target: target)
+            }
+        } label: {
+            Label {
+                Text("Current screen")
+            } icon: {
+                Glyph.image(.full)
+            }
+        }
     }
 
     /// Takes what he picked, up to the most an ask carries, and starts each upload at once — dropping completions whose

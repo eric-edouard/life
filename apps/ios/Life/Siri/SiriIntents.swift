@@ -9,7 +9,7 @@ import UIKit
 
 // Siri's tools came with iOS 27.3's SDK: a build on an older Xcode (GitHub's runners) leaves them out.
 #if canImport(AppIntents, _version: 301.2.12.2)
-    // Life inside Siri AI (a trial, the owner's yes of 17 Dec 2026): the tools Apple's model may call. Their words, answers
+    // Life inside Siri AI (the owner's yes of 17 Dec 2026): the tools Apple's model may call. Their words, answers
     // and errors pass through Apple's software, its private cloud included, only while `phone.siri` is on (`SiriLife`;
     // SECURITY.md, "What leaves the Mac"). Each requires his iPhone itself unlocked (`requiresLocalDeviceAuthentication`, never an unlocked Watch beside it): Ask Life is his ask
     // of Life, which may act on it as on any (the owner's ruling of 19 Dec 2026, "Require unlocked"); one intent can't tell a

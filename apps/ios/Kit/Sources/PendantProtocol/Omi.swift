@@ -12,6 +12,10 @@ public enum OmiGATT {
     public static let timeService = "19B10030-E8F2-537E-4F6C-D104768A1214"
     /// Write epoch seconds, a little-endian UInt32. The ring writes nothing until the clock is set.
     public static let timeWrite = "19B10031-E8F2-537E-4F6C-D104768A1214"
+    /// The light's dim ratio (`transport.c` `settings_dim_ratio_*`, since 3.0.9): one byte, 0 to 100 (more is taken as
+    /// 100), kept on the device; 0 leaves the recording light dark (`led.c`). Checked at `Omi_CV1_v3.0.26`.
+    public static let settingsService = "19B10010-E8F2-537E-4F6C-D104768A1214"
+    public static let dimRatio = "19B10011-E8F2-537E-4F6C-D104768A1214"
     public static let deviceInfoService = "180A"
     public static let firmwareRevision = "2A26"
 }

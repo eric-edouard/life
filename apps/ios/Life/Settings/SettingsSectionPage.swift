@@ -5,7 +5,6 @@ import LifeUI
 import SwiftUI
 
 struct SettingsSectionPage: View {
-    @Environment(CaptureStore.self) private var capture
     let id: String
     @Binding var path: [SettingsPath]
     @Environment(LifeStore.self) private var life
@@ -27,8 +26,7 @@ struct SettingsSectionPage: View {
                 // Read receipts and typing are per network: `MessagingSettings` draws them in each network's card.
                 view?.settings(in: id).filter { setting in
                     !ChatSignal.allCases.contains { $0.settingKey == setting.key }
-                        && isVisibleSetting(
-                            setting, view: view, isOmi: (capture.status.deviceKind ?? CaptureStore.pairedKind) == .omi)
+                        && isVisibleSetting(setting, view: view)
                 } ?? []
             ) { setting in
                 LiveSettingRow(setting: setting) { path.append(.value(setting.key)) }

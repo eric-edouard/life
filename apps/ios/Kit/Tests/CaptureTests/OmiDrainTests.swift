@@ -69,6 +69,20 @@ private struct OmiHarness {
 }
 
 @Suite(.timeLimit(.minutes(1))) struct OmiDrain {
+    /// Pendant light off (Developer tools): one byte on the dim ratio, 0 dark, a level as is.
+    @Test func setsTheLightOnTheDimRatio() async {
+        let harness = OmiHarness(freesOnDelivery: false, custody: true)
+        await harness.fake.holdAdvances()
+        await harness.fake.record(30)
+        await harness.run {
+            #expect(await eventually { await harness.fake.waitingAdvances > 0 }, "connected, mid-drain")
+            #expect(await harness.coordinator.setLightBrightness(.off))
+            #expect(await harness.coordinator.setLightBrightness(.low))
+            #expect(await harness.fake.lightLevels == [0, 35])
+            await harness.fake.releaseAdvances()
+        }
+    }
+
     @Test func storesRecordsSplitAcrossNotificationsThenLetsGo() async throws {
         let harness = OmiHarness()
         await harness.fake.record(60)

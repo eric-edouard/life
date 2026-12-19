@@ -8,6 +8,7 @@ struct SettingsSectionParts: View {
     let isBefore: Bool
     @Binding var path: [SettingsPath]
     @Environment(LifeStore.self) private var life
+    @Environment(OutsideThreadDoor.self) private var door
 
     var body: some View {
         let view = life.settings.value
@@ -25,6 +26,24 @@ struct SettingsSectionParts: View {
             if let view { ConnectorAddress(address: view.connectorAddress) }
         case ("devicesAndPairing", false):
             if let view { PairedApps(apps: view.pairedApps) }
+        case ("developer", false):
+            // The component gallery lives here, never in the thread's top bar (owner, 18 Dec 2026), in every build
+            // (19 Dec 2026); the raw capture dump in debug builds only.
+            VStack(spacing: Metrics.Spacing.zero) {
+                Button {
+                    door.open(.gallery)
+                } label: {
+                    Row(title: "Component gallery", icon: "square.grid.2x2", isInList: true) { RowValue() }
+                }
+                .buttonStyle(.groupedRow())
+                #if DEBUG
+                    NavigationLink(value: SettingsPath.captureDump) {
+                        Row(title: "Capture dump", icon: "waveform.path", isInList: true) { RowValue() }
+                    }
+                    .buttonStyle(.groupedRow())
+                #endif
+            }
+            .padding(.horizontal, -Metrics.gutter)
         default:
             EmptyView()
         }

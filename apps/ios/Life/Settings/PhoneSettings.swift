@@ -133,7 +133,8 @@ import SwiftUI
         } else if let hasNone = phone.hasNoPendant, hasNone != onboarding.record.hasNoPendant {
             onboarding.setNoPendant(hasNone, writesToLife: false)
         }
-        capture.wantedLight = phone.pendantLight.flatMap(LightBrightness.init(rawValue:))
+        capture.wantedLight =
+            phone.isPendantLightOff == true ? .off : phone.pendantLight.flatMap(LightBrightness.init(rawValue:))
     }
 
     /// What the phone holds now, as Life's values. `dictation` stays nil: host upload is opt-in per pairing from Life's

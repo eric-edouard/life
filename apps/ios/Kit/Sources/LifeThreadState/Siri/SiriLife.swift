@@ -9,7 +9,7 @@ public struct SiriPerson: Equatable, Sendable {
     public let standing: String?
 }
 
-/// Life as Siri reaches it on this phone (a trial, the owner's yes of 17 Dec 2026): his ask (Life's main session, as in the
+/// Life as Siri reaches it on this phone (the owner's yes of 17 Dec 2026): his ask (Life's main session, as in the
 /// app, his ruling of 19 Dec 2026), two things to keep, and the people he is close to. Every line it returns is one Siri may read aloud.
 /// Privacy: Apple's software handles what goes in and out, its private cloud included. Only while `phone.siri` is on.
 public struct SiriLife: Sendable {

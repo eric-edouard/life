@@ -259,13 +259,7 @@ public struct Setting: Decodable, Hashable, Sendable, Identifiable {
         }
     }
 
-    public func isVisible(hasPendant: Bool, isOmi: Bool) -> Bool {
-        switch needs {
-        case "pendant": hasPendant
-        case "pendantLight": hasPendant && !isOmi
-        default: true
-        }
-    }
+    public func isVisible(hasPendant: Bool) -> Bool { needs != "pendant" || hasPendant }
 
     public func differs(_ shown: SettingValue) -> Bool { shown == value ? isChanged : shown != self.default }
 
@@ -409,14 +403,18 @@ public struct PhoneSettingValues: Equatable, Sendable {
     public let pendantBatteryWarning: Int?
     public let pendantStorageWarning: Int?
     public let hasNoPendant: Bool?
+    /// Read from Life only (`phone.pendantLightOff`), never written up from the phone: it turns the light off over
+    /// `pendantLight`.
+    public let isPendantLightOff: Bool?
 
     public init(
         appearance: Appearance? = nil, dictation: Dictation? = nil, messagingRows: MessagingRows? = nil,
         pendantLight: Int? = nil, pendantBatteryWarning: Int? = nil, pendantStorageWarning: Int? = nil,
-        hasNoPendant: Bool? = nil
+        hasNoPendant: Bool? = nil, isPendantLightOff: Bool? = nil
     ) {
         (self.appearance, self.dictation, self.messagingRows) = (appearance, dictation, messagingRows)
         (self.pendantLight, self.hasNoPendant) = (pendantLight, hasNoPendant)
+        self.isPendantLightOff = isPendantLightOff
         (self.pendantBatteryWarning, self.pendantStorageWarning) = (pendantBatteryWarning, pendantStorageWarning)
     }
 
@@ -430,6 +428,8 @@ public struct PhoneSettingValues: Equatable, Sendable {
         static let noPendant = "phone.noPendant"
         static let androidSyncOn = "phone.androidSyncOn"
         static let siri = "phone.siri"
+        static let composerScreenCapture = "phone.composerScreenCapture"
+        static let pendantLightOff = "phone.pendantLightOff"
     }
 
     public static let keys = PhoneSettingValues().byKey.map(\.key)
@@ -468,11 +468,16 @@ extension SettingsView {
             pendantLight: value(Key.pendantLight)?.number,
             pendantBatteryWarning: value(Key.pendantBatteryWarning)?.number,
             pendantStorageWarning: value(Key.pendantStorageWarning)?.number,
-            hasNoPendant: value(Key.noPendant)?.isOn)
+            hasNoPendant: value(Key.noPendant)?.isOn, isPendantLightOff: value(Key.pendantLightOff)?.isOn)
     }
 
     /// Whether Siri may ask Life and tell it things (`phone.siri`, on by default), as Life holds it now; a Life without it counts as off.
     public var isSiriOn: Bool { setting(PhoneSettingValues.Key.siri)?.value.isOn == true }
+
+    /// Whether Ask Life's + menu offers Current screen (`phone.composerScreenCapture`, Developer tools, off by default).
+    public var isComposerScreenCaptureOn: Bool {
+        setting(PhoneSettingValues.Key.composerScreenCapture)?.value.isOn == true
+    }
 
     /// The phone's own values Life doesn't hold, to write up (`onlyUnset`: only where Life still has its default).
     public func phoneChanges(to local: PhoneSettingValues, onlyUnset: Bool) -> [SettingChangeRequest.Change] {

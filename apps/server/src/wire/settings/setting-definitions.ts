@@ -29,7 +29,7 @@ export type SettingChange = z.infer<typeof SettingChange>;
  * How a change is let through (`changeSetting`): `typed`, never on words spoken to Life; `confirm`, only with his "Are
  * you sure?" (the screen's tap, a card's answer, `--yes`); `disable`, `confirm` when turning the service off
  * (`false`/`null`/`"off"`); `leaves`, `typed`, and `confirm` when it widens what leaves the Mac or changes a path Life
- * runs (`isWideningOf`); `developer`, shown under For the developer.
+ * runs (`isWideningOf`); `developer`, shown under Developer tools.
  */
 export type SettingRule =
   | "confirm"
@@ -72,7 +72,7 @@ export interface SettingDefinition {
   label: string;
   /** The Mac step that sets it up (`wire/settings/mac-step-catalog.ts`): a key or sign-in its value needs, taken only on the Mac. */
   macStep?: string;
-  needs?: "pendant" | "pendantLight";
+  needs?: "pendant";
   rules: readonly SettingRule[];
   section: SettingSection;
   /**
@@ -212,7 +212,7 @@ const Row = z
     macStep: z
       .enum(FIXED_MAC_STEPS.map((m) => m.id) as [string, ...string[]])
       .optional(),
-    needs: z.enum(["pendant", "pendantLight"]).optional(),
+    needs: z.literal("pendant").optional(),
     rules: z
       .array(z.enum(["confirm", "developer", "disable", "leaves", "typed"]))
       .default([]),

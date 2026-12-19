@@ -25,6 +25,8 @@ public actor CoreBluetoothTransport: PendantTransport {
     private let omiControlUUID = CBUUID(string: OmiGATT.storageControl)
     private let omiTimeUUID = CBUUID(string: OmiGATT.timeService)
     private let omiClockUUID = CBUUID(string: OmiGATT.timeWrite)
+    private let omiSettingsUUID = CBUUID(string: OmiGATT.settingsService)
+    private let omiDimRatioUUID = CBUUID(string: OmiGATT.dimRatio)
     private let deviceInfoUUID = CBUUID(string: OmiGATT.deviceInfoService)
     private let firmwareRevisionUUID = CBUUID(string: OmiGATT.firmwareRevision)
 
@@ -44,6 +46,7 @@ public actor CoreBluetoothTransport: PendantTransport {
     private var kind: DeviceKind?
     private var controlCharacteristic: CBCharacteristic?
     private var clockCharacteristic: CBCharacteristic?
+    private var lightCharacteristic: CBCharacteristic?
     private var batteryCharacteristic: CBCharacteristic?
     private var notifying = false
     private var reportedReady = false
@@ -209,6 +212,7 @@ public actor CoreBluetoothTransport: PendantTransport {
             case batteryServiceUUID: target.discoverCharacteristics([batteryLevelUUID], for: service)
             case omiStorageUUID: target.discoverCharacteristics([omiControlUUID], for: service)
             case omiTimeUUID: target.discoverCharacteristics([omiClockUUID], for: service)
+            case omiSettingsUUID where kind == .omi: target.discoverCharacteristics([omiDimRatioUUID], for: service)
             case deviceInfoUUID where kind == .omi: target.discoverCharacteristics([firmwareRevisionUUID], for: service)
             default: break
             }
@@ -226,6 +230,7 @@ public actor CoreBluetoothTransport: PendantTransport {
                 controlCharacteristic = characteristic
                 target.setNotifyValue(true, for: characteristic)
             case omiClockUUID: clockCharacteristic = characteristic
+            case omiDimRatioUUID: lightCharacteristic = characteristic
             case firmwareRevisionUUID: target.readValue(for: characteristic)
             case batteryLevelUUID:
                 batteryCharacteristic = characteristic
@@ -290,7 +295,7 @@ public actor CoreBluetoothTransport: PendantTransport {
     private func linkUp(_ target: CBPeripheral) {
         continuation.yield(.linkUp(target.identifier))
         target.discoverServices([
-            serviceUUID, batteryServiceUUID, omiStorageUUID, omiTimeUUID, deviceInfoUUID,
+            serviceUUID, batteryServiceUUID, omiStorageUUID, omiTimeUUID, omiSettingsUUID, deviceInfoUUID,
         ])
     }
 
@@ -310,6 +315,7 @@ public actor CoreBluetoothTransport: PendantTransport {
         switch target {
         case .control: controlCharacteristic
         case .clock: clockCharacteristic
+        case .light: lightCharacteristic
         }
     }
 
@@ -317,6 +323,7 @@ public actor CoreBluetoothTransport: PendantTransport {
         kind = nil
         controlCharacteristic = nil
         clockCharacteristic = nil
+        lightCharacteristic = nil
         batteryCharacteristic = nil
         notifying = false
         reportedReady = false

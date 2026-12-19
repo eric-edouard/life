@@ -80,7 +80,9 @@ the firmware frees on delivery, and asks them to update to 3.0.24.
   breaks there. ADVANCE never crosses them.
 - **Android.** `apps/android` drains an Omi the same way (clock, INFO, READ from the ring's oldest record, ADVANCE or
   ADVANCE_ID past what it fsync'd, a new life on a new ring id) and sends each record raw to the server under its own source, `android-omi`.
-- **Left out.** The button, sound activity, pause and resume, the light, live audio: the Pendant screen and Settings
+- **The light.** Pendant light and Developer tools' Pendant light off write the dim ratio (`19B10011`, one byte 0 to
+  100, kept on the device; 0 is dark, `led.c`), checked at `Omi_CV1_v3.0.26` (19 Dec 2026).
+- **Left out.** The button, sound activity, pause and resume, live audio: the Pendant screen and Settings
   hide the controls for a paired Omi. The heartbeat ignores the Omi's link and recording, and the Pendant screen
   otherwise shows it with the Limitless Pendant's words.
 

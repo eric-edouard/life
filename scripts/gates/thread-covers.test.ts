@@ -116,7 +116,7 @@ test("the system tab bar is RootView's alone, and the Messaging tab layers only 
   expect(holders).toEqual(["Root/RootView.swift"]);
   // Life's compact tabs stand in for the system's bar: their room in each tab's own bottom bar (a tab view passes none
   // down), the bar itself drawn once over the tab view.
-  // The Debug gallery's sample of the slot places nothing in the app.
+  // The gallery's sample of the slot places nothing in the app.
   expect(
     files.filter(
       (file) =>
@@ -156,7 +156,7 @@ test("the thread's notices are drawn only in the thread", () => {
 });
 
 test("every toast is drawn by the one host, which RootView places once (flow L6 sees Life out of reach and back)", () => {
-  // The Debug gallery's sample of the host places nothing in the app.
+  // The gallery's sample of the host places nothing in the app.
   const placed = (pattern: RegExp) =>
     files
       .filter((file) => !file.startsWith("DesignSystem/Catalog/"))

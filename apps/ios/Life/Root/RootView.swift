@@ -564,7 +564,7 @@ struct RootView: View {
     }
 
     /// The thread's top bar where no vertical bar holds them: Settings and the Pendant, each its own glass circle
-    /// (with no pendant, one: Settings). The component gallery lives in Settings → Diagnostics, never here.
+    /// (with no pendant, one: Settings). The component gallery lives in Settings › Developer tools, never here.
     private var buttons: some View {
         GlassEffectContainer(spacing: Metrics.Spacing.xs) {
             HStack(spacing: Metrics.Spacing.m) {

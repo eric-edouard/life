@@ -95,7 +95,8 @@ struct OmiCodec: DeviceCodec {
             if readRingID != nil { advancesInFlight.append(requestID) }
             let advance = readRingID.map { OmiCommand.advanceID(ringID: $0, to: index + 1) } ?? .advance(to: index + 1)
             write = (.control, advance.bytes)
-        case .startRecording, .stopRecording, .setLEDBrightness: return nil
+        case .setLEDBrightness(let level): write = (.light, Data([UInt8(min(level, 100))]))
+        case .startRecording, .stopRecording: return nil
         }
         nextRequestID += 1
         return ([write], requestID)

@@ -557,12 +557,12 @@
     ],
     "info": {
       "title": "Pendant light",
-      "what": "Brightness of the indicator light on a Limitless pendant.",
+      "what": "Brightness of the pendant's recording light.",
       "effect": "Lower to 10 for a discreet glow in dim rooms, or raise to 100 to spot it outdoors. Applies on next connect.",
       "default": "65, easy to notice without being distracting.",
-      "note": "Limitless pendants only. There is no Off level."
+      "note": "To turn it off, use Pendant light off in Developer tools."
     },
-    "needs": "pendantLight"
+    "needs": "pendant"
   },
   {
     "key": "phone.siri",
@@ -1301,6 +1301,34 @@
       "note": "Setting or changing the backup password needs your Mac."
     },
     "macStep": "backup"
+  },
+  {
+    "key": "phone.composerScreenCapture",
+    "label": "Screen capture in composer",
+    "section": "developer",
+    "default": false,
+    "rules": ["developer"],
+    "info": {
+      "title": "Screen capture in composer",
+      "what": "Adds Current screen to the + menu of Ask Life's field, beside Camera, Photos and Files.",
+      "effect": "Attaches a picture of the screen you were on, to show Life or a developer what you see.",
+      "default": "Off, so the menu offers only the camera, photos and files."
+    }
+  },
+  {
+    "key": "phone.pendantLightOff",
+    "label": "Pendant light off",
+    "section": "developer",
+    "default": false,
+    "rules": ["developer", "confirm"],
+    "info": {
+      "title": "Pendant light off",
+      "what": "Turns the pendant's recording light fully off instead of using the Pendant light level.",
+      "effect": "People near you can no longer see that the pendant records: tell them yourself. Sends when the pendant connects.",
+      "default": "Off, so the light shows at the Pendant light level.",
+      "note": "On an Omi the light goes dark. A Limitless pendant may keep a faint glow: Limitless never confirmed that level 0 is off."
+    },
+    "needs": "pendant"
   },
   {
     "key": "preferences.wakeSettleSeconds",
