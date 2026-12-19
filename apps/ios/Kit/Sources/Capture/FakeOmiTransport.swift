@@ -141,11 +141,15 @@ import CaptureTypes
         /// Another app clears the ring just before the next ADVANCE_ID runs, so it names a ring that is gone.
         public func clearBeforeNextAdvance() { clearsBeforeNextAdvance = true }
 
+        /// Scans asked of it so far.
+        public private(set) var scans = 0
+
         // MARK: PendantTransport
 
         public func start() { continuation.yield(.availability(.poweredOn)) }
 
         public func scan(for kind: DeviceKind?) {
+            scans += 1
             if !connected, isInRange, kind != .limitless {
                 continuation.yield(.discovered([DiscoveredPendant(id: id, name: "Omi")]))
             }

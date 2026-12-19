@@ -277,7 +277,8 @@ public actor DrainCoordinator: OmiUpdateDrain {
             status.modelNumber = nil
         }
         if wasOffLink {
-            if connection.device != nil { await apply(connection.handle(.start(knownDevice: nil))) }
+            // Restarts what being off the link suppressed: a connect to the known pendant, or the scan a Replace began.
+            await apply(connection.handle(.start(knownDevice: nil)))
             return
         }
         guard let current = session else { return }

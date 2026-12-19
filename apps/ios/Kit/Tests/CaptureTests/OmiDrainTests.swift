@@ -815,6 +815,34 @@ extension OmiDrain {
         }
     }
 
+    /// Replace during an update: the scan the forget began, suppressed while off the link, runs on release.
+    @Test func aReplaceDuringTheUpdateScansOnRelease() async throws {
+        let harness = OmiHarness(freesOnDelivery: false, custody: true)
+        await harness.fake.record(20)
+        await run(harness) {
+            #expect(await harness.rested())
+            await harness.coordinator.holdForFirmwareUpdate()
+            await harness.coordinator.releaseLinkForFirmwareUpdate()
+            let scans = await harness.fake.scans
+            await harness.coordinator.forget()
+            #expect(await harness.status().connection == .scanning)
+            #expect(await harness.fake.scans == scans, "no scan while off the link")
+            await harness.coordinator.releaseFirmwareUpdateHold(afterUpdate: false)
+            #expect(await soon { await harness.fake.scans == scans + 1 })
+        }
+    }
+
+    @Test func onlyRecentPowerReadingsCountForAStart() {
+        let now = Date(timeIntervalSince1970: 1_000_000)
+        var status = CaptureStatus()
+        status.batteryPercent = Observed(80, at: now.addingTimeInterval(-60))
+        #expect(status.omiUpdatePower(now: now).battery == 80)
+        status.batteryPercent = Observed(31, at: now.addingTimeInterval(-CaptureStatus.omiUpdatePowerMaxAge - 1))
+        #expect(status.omiUpdatePower(now: now).battery == nil, "an old reading is read again first")
+        status.charging = Observed(.charging, at: now.addingTimeInterval(-3600))
+        #expect(!status.omiUpdatePower(now: now).isCharging)
+    }
+
     @Test func noUpdateStartsWithoutItsBatteryRead() async throws {
         let harness = OmiHarness(freesOnDelivery: false, custody: true)
         await harness.fake.reportFirmware("3.0.19")

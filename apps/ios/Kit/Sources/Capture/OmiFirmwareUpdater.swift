@@ -144,9 +144,9 @@ public final class OmiFirmwareUpdater {
 
     /// Starts the update on the Omi `status` describes, with enough battery or on its charger.
     public func start(_ status: CaptureStatus, peripheral known: UUID?) {
+        let power = status.omiUpdatePower()
         guard !state.isRunning, let image, offer(for: status) == .update,
-            OmiFirmwareUpdate.hasPowerToStart(
-                battery: status.batteryPercent?.value, isCharging: status.charging?.value == .charging),
+            OmiFirmwareUpdate.hasPowerToStart(battery: power.battery, isCharging: power.isCharging),
             let peripheral = status.connection.peripheral ?? known
         else { return }
         from = OmiFirmwareUpdate.versionWords(status.firmwareRevision)
@@ -268,5 +268,19 @@ public final class OmiFirmwareUpdater {
             OmiUpdateReport(
                 outcome: outcome, from: from, to: to, seconds: Double(seconds) + Double(attoseconds) / 1e18,
                 reason: reason))
+    }
+}
+
+extension CaptureStatus {
+    /// How long a battery or charger reading counts for an update's start: an older one reads as none, so an Omi let go
+    /// at 31 % hours ago is read again (Check again) before an overwrite-only update may start.
+    public static let omiUpdatePowerMaxAge: TimeInterval = 600
+
+    /// The battery and charger readings an update may start on: only recent ones.
+    public func omiUpdatePower(now: Date = .now) -> (battery: Int?, isCharging: Bool) {
+        func recent<V>(_ observed: Observed<V>?) -> V? {
+            observed.flatMap { now.timeIntervalSince($0.at) <= Self.omiUpdatePowerMaxAge ? $0.value : nil }
+        }
+        return (recent(batteryPercent), recent(charging) == .charging)
     }
 }

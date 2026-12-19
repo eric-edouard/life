@@ -137,7 +137,7 @@ private func evaluate(
             $0.deviceKind = .omi
             $0.firmwareRevision = "3.0.4"
         }
-        #expect(omi == [.omiFirmwareTooOld(revision: "3.0.4")])
+        #expect(omi == [.omiFirmwareTooOld(revision: "3.0.4", isUpdatable: false)], "below 3.0.6: Life can't update it")
         let incomplete = evaluate(.ready(pendant)) { $0.sync = .failed(.incomplete(missingFrom: 7)) }
         #expect(incomplete == [.transferIncomplete(missingFrom: 7)])
     }

@@ -98,8 +98,7 @@ struct OmiUpdateCard: View {
         init?(update: OmiFirmwareUpdater, status: CaptureStatus) {
             guard let to = update.imageVersion else { return nil }
             let from = update.from ?? OmiFirmwareUpdate.versionWords(status.firmwareRevision)
-            let battery = status.batteryPercent?.value
-            let isCharging = status.charging?.value == .charging
+            let (battery, isCharging) = status.omiUpdatePower()
             if update.state != .idle {
                 var offer = OmiFirmwareUpdater.Offer.update
                 // Its second restart on the old firmware: can't be used, or quiet and syncing as before.
@@ -257,9 +256,15 @@ struct OmiUpdateCard: View {
                     }
                 }
             case .uploadFailed, .notInstalled:
-                if shown.canTryAgain {
-                    Button("Try again", action: tryAgain).buttonStyle(.pill(.filled)).disabled(!shown.hasPower)
-                        .accessibilityIdentifier("pendant.omiUpdate.tryAgain")
+                VStack(spacing: Metrics.Spacing.s) {
+                    if shown.canTryAgain {
+                        Button("Try again", action: tryAgain).buttonStyle(.pill(.filled)).disabled(!shown.hasPower)
+                            .accessibilityIdentifier("pendant.omiUpdate.tryAgain")
+                    }
+                    if let notNow {
+                        Button("Not now", action: notNow).buttonStyle(.pill(.quiet))
+                            .accessibilityIdentifier("pendant.omiUpdate.notNow")
+                    }
                 }
             case .unreachable:
                 Button("Check again", action: checkAgain).buttonStyle(.pill(.quiet))
