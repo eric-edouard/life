@@ -81,7 +81,6 @@ beforeEach(() => {
 // Waits for `ok` to hold; the test timeout bounds it.
 async function until<T>(read: () => T | Promise<T>, ok: (value: T) => boolean) {
   while (true) {
-    // biome-ignore lint/performance/noAwaitInLoops: polling
     const value = await read();
     if (ok(value)) {
       return value;

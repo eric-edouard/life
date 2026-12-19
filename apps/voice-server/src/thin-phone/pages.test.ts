@@ -162,7 +162,6 @@ test("a bad hash, lengths that don't add up, or a batch not contiguous from firs
     },
   ];
   for (const sent of cases) {
-    // biome-ignore lint/performance/noAwaitInLoops: one request at a time
     expect((await put(app, 5, sent)).status).toBe(400);
   }
   expect((await put(app, 4, good)).status).toBe(400);
@@ -190,7 +189,6 @@ test("the store down answers 503 with Retry-After and keeps nothing", async () =
 test("a source id can't leave the pages folder, and the disk store refuses `..`", async () => {
   const app = appWith();
   for (const source of ["..", "%2E%2E", "a%2Fb"]) {
-    // biome-ignore lint/performance/noAwaitInLoops: one request at a time
     const res = await put(app, 0, batch(0, [page(1)]), OWNER_TOKEN, source);
     expect(res.status).not.toBe(200);
   }

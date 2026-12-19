@@ -1,5 +1,4 @@
 import { expect, spyOn, test } from "bun:test";
-// biome-ignore lint/performance/noNamespaceImport: spies replace the real module functions.
 import * as fs from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";

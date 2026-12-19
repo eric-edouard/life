@@ -79,7 +79,6 @@ export async function readVoiceCardParts(
         return at >= from && at <= to;
       }) ?? [];
     if (around.length > 0) {
-      // biome-ignore lint/performance/noAwaitInLoops: one recording's words at a time
       const read = await readSpokenParts(
         around,
         people,

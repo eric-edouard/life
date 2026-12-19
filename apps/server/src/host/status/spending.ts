@@ -204,7 +204,6 @@ export async function writeSpendingDays(
     // Every day read counts once, written, waiting or failed.
     tries += 1;
     try {
-      // biome-ignore lint/performance/noAwaitInLoops: one day at a time, each on its own
       const { spends, unsettled } = await readDaySpends(day, names, readVoice);
       if (unsettled === 0 || day <= daysBefore(today, SETTLE_DAYS)) {
         writeJson(fileOf(day), { ...spendingOf(spends), day, unsettled });

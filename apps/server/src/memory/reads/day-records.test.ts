@@ -15,14 +15,11 @@ import {
 import { buildIndex } from "../../test-data/build-index";
 import { madeBy } from "../../test-data/record-fixtures";
 import { PERSON_PICTURES_INDEX } from "../identity/party";
-// biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as matters from "../matters/matters";
-// biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as summaries from "../people/conversation-summaries";
 import { readPeopleWithStamp } from "../people/people-stamp";
 import { readPeople } from "../people/read-people";
 import { readReplies } from "../people/read-replies";
-// biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as storeReplyFile from "../people/store-reply";
 import { makeReplies, storeReply } from "../people/store-reply";
 import type { Step } from "../runs/run";

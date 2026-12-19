@@ -1,5 +1,0 @@
-language js
-
-`setTimeout($args)` where {
-  register_diagnostic(span=$match, message="Invalidate projections on source changes")
-}

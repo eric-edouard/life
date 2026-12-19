@@ -17,11 +17,11 @@ const check = join(import.meta.dir, "check.ts");
 const fakeBun = `#!/bin/sh
 case "$MODE:$*" in
   fast-fail:scripts/gates/scrub-check.ts*) echo fixture-output >&2; exit 7 ;;
-  preflight:run" "check:biome*) exit 5 ;;
-  exit-code:run" "check:biome*) exit 143 ;;
-  interrupted*:run" "check:biome*)
-    echo '$ bun scripts/gates/ts-static.ts biome' >&2
-    echo 'error: script "check:biome" was terminated by signal SIGTERM (Polite quit request)' >&2
+  preflight:run" "check:lint*) exit 5 ;;
+  exit-code:run" "check:lint*) exit 143 ;;
+  interrupted*:run" "check:lint*)
+    echo '$ bun scripts/gates/ts-static.ts lint' >&2
+    echo 'error: script "check:lint" was terminated by signal SIGTERM (Polite quit request)' >&2
     [ "$MODE" = interrupted-finding ] && echo "fixture finding"
     kill -TERM $$ ;;
   interrupted-mixed:check" "--no-script*) echo "type error"; exit 1 ;;
@@ -199,8 +199,8 @@ const failures = [
   {
     code: 5,
     mode: "preflight",
-    name: "biome",
-    stderr: "preflight biome failed",
+    name: "lint",
+    stderr: "preflight lint failed",
   },
   {
     code: 10,

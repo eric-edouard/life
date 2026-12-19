@@ -1,7 +1,6 @@
 import "./only-in-tests";
 import { spyOn } from "bun:test";
 import { EventEmitter } from "node:events";
-// biome-ignore lint/performance/noNamespaceImport: a test spies on watch
 import * as fs from "node:fs";
 
 /** A watch the test speaks for: `hear()` is the event a real watch sends for the file; `fail()` its error. */

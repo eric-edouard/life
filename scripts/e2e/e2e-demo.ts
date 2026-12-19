@@ -284,7 +284,6 @@ async function run(step: Step) {
   }
   for (let i = 0; i < (step.alerts ?? 0); i += 1) {
     // Best effort: an accept can be refused while the next prompt slides in; the step's check says what showed.
-    // biome-ignore lint/performance/noAwaitInLoops: one prompt after the other
     await device(["alert", "accept", "15000"]).catch(() => undefined);
   }
 
@@ -372,7 +371,6 @@ try {
   for (const [i, step] of steps.entries()) {
     const n = String(i + 1).padStart(2, "0");
     const t = performance.now();
-    // biome-ignore lint/performance/noAwaitInLoops: the steps run in order
     const stepError = await run(step).then(
       () => null,
       (error_: Error) => error_.message

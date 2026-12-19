@@ -221,7 +221,7 @@ Regression case: publication-turn-recovery
 
 **D26 · 2026-12-13 · Advisory work** [#3136](https://github.com/eric-edouard/life/pull/3136) used the new landing turn and published the verified tree. The last push reused that local tree and reran four live checks. A separate scoped run failed under overlapping load in 89 seconds and passed after draining the other job. Keep absolute times distinct from causal savings.
 
-For M17 surface potential Biome reductions from the already computed changed-file inventories. Show one read-only review summary from the existing PR verdict, proof for the head tree only and the early door check. Neither proves base freshness. For M18 replay immutable base and candidate objects through the existing baseline comparison twice, retaining one successful result only in memory and comparing the next actual outcome. M19 pairs each historical change with itself, reports selection and journey evidence, and keeps device and campaign outcomes separate. These non-production diagnostics grant no merge credit, change no thresholds and produce no hosted writes.
+For M17 surface potential the old linter reductions from the already computed changed-file inventories. Show one read-only review summary from the existing PR verdict, proof for the head tree only and the early door check. Neither proves base freshness. For M18 replay immutable base and candidate objects through the existing baseline comparison twice, retaining one successful result only in memory and comparing the next actual outcome. M19 pairs each historical change with itself, reports selection and journey evidence, and keeps device and campaign outcomes separate. These non-production diagnostics grant no merge credit, change no thresholds and produce no hosted writes.
 
 ### Local replay results · 13 December 2026
 
@@ -251,7 +251,7 @@ Fallow 3.56.0 audit against 5953c2001 on the eleven-file advisory diff took 11.8
 Size: medium
 Risk: strict (shared publication parser)
 Signed: codex/gpt-6.3-astra (effort: medium)
-Inventory: scripts/doors/door-helpers.ts:5,74,158, scripts/doors/merge-pr.ts:235, scripts/gates/check-scope.ts:11, .work-on-code.json:28, scripts/gates/check.ts:247, scripts/gates/ts-static.ts:205, scripts/gates/baselines.ts:696 and tools/sweep.sh:4. Searched unfencedLines, verdictSectionOf, RELEASE_FILES, scopedBiomeProblemsOf and checkBaselinesMerge.
+Inventory: scripts/doors/door-helpers.ts:5,74,158, scripts/doors/merge-pr.ts:235, scripts/gates/check-scope.ts:11, .work-on-code.json:28, scripts/gates/check.ts:247, scripts/gates/ts-static.ts:205, scripts/gates/baselines.ts:696 and tools/sweep.sh:4. Searched unfencedLines, verdictSectionOf, RELEASE_FILES, scopedLintProblemsOf and checkBaselinesMerge.
 Shape: share the verdict parser and existing preflight. Keep the benchmark separate from pass records.
 State: no new durable state. Hold the first successful baseline result only for the paired replay.
 Deletes: replace the backtick-only fence counter and retire direct eligibility for the shared publication helper.

@@ -260,7 +260,7 @@ export async function* described(fresh: Draft[]) {
   for (const [i, d] of fresh.entries()) {
     const { lines, place } = d.allDay
       ? { lines: [], place: { name: d.place } }
-      : // biome-ignore lint/performance/noAwaitInLoops: one episode at a time
+      :
         await located(d, talks[i] ?? []);
     yield { d, ...writtenOf(d, place, lines) };
   }

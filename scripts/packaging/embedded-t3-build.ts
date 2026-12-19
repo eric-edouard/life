@@ -201,7 +201,6 @@ async function copyRuntimePackages(
     (a, b) => a.split(sep).length - b.split(sep).length
   );
   for (const dir of dirs) {
-    // biome-ignore lint/performance/noAwaitInLoops: parents first
     await cp(dir, join(to, relative(from, dir)), {
       filter: (file) => {
         const inside = relative(dir, file).split(sep);
@@ -277,7 +276,6 @@ export async function applyPatches(
   };
   for (const p of patches) {
     const file = join(patchesDir, p.file);
-    // biome-ignore lint/performance/noAwaitInLoops: patches apply in order
     await execOk(["git", "apply", "--check", file], {
       cwd: src,
       env: gitEnv,

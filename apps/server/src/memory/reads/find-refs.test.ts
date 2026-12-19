@@ -45,7 +45,6 @@ import {
   turnFixture,
   voiceStore,
 } from "../../test-data/store-fixtures";
-// biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as correctionsModule from "../corrections/corrections";
 import {
   extraUnitRefsOf,
@@ -53,23 +52,17 @@ import {
 } from "../corrections/deletion-targets";
 import { messageRefOf, NO_DELETIONS } from "../corrections/deletions";
 import { readEpisode } from "../episodes/person-episodes";
-// biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as readEpisodesModule from "../episodes/read-episodes";
 import { submitOwnerRequest } from "../owner-requests/submit-owner-request";
 import { OWNER_REQUESTS } from "../owner-requests/submitted-request-events";
 import type { Ref } from "../refs/refs";
 import { parseRef } from "../refs/refs";
 import { reindex } from "../search/index-writer";
-// biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as memoryPathsModule from "../store/memory-paths";
-// biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as readIndexModule from "../store/read-index";
 import { findMessageIn } from "../units/message-by-id";
-// biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as readFilesModule from "../units/read-files";
-// biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as readUnitsModule from "../units/read-units";
-// biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as sources from "../units/sources";
 import { dayUnitId } from "../units/unit-ids";
 import type { SharedReads } from "./find-refs";
@@ -177,12 +170,10 @@ it("openable-matches-fetchable: every ref a card's link may name (`isOpenableRef
   expect(accepted).not.toContain("msg:phone|x1");
   expect(accepted).not.toContain("c1");
   for (const id of accepted) {
-    // biome-ignore lint/performance/noAwaitInLoops: one at a time, to name the one that drifted
     const why = await found(id);
     expect([id, why === true || !REFUSED.test(why)]).toEqual([id, true]);
   }
   for (const id of ids.filter((x) => !accepted.includes(x) && x !== "c1")) {
-    // biome-ignore lint/performance/noAwaitInLoops: one at a time, to name the one that drifted
     expect([id, await found(id)]).toEqual([id, expect.stringMatching(REFUSED)]);
   }
 });

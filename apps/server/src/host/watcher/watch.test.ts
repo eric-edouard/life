@@ -3,28 +3,18 @@ import { rmSync } from "node:fs";
 import { rm } from "node:fs/promises";
 import { basename, dirname } from "node:path";
 import { HOUR, MIN, SECOND } from "../../core/clock";
-// biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as fileTrigger from "../../core/file-trigger";
 import { setSettings, settings } from "../../core/settings";
 import { readTasks } from "../../memory/ledger/read-ledger";
-// biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as answeredHimself from "../../memory/owner-requests/answered-himself";
-// biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as who from "../../memory/people/read-people";
-// biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as searchIndex from "../../memory/search/index-writer";
-// biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as vectors from "../../memory/search/vectors";
-// biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as memoryLock from "../../memory/store/memory-lock";
 import { LEDGER } from "../../memory/store/memory-paths";
-// biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as gatherModule from "../../memory/units/gather";
-// biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as messageFiles from "../../memory/units/message-files";
-// biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as sources from "../../memory/units/sources";
-// biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as unitWriter from "../../memory/units/unit-writer";
 import { MESSAGES_ARRIVED } from "../../sources/archive/archived";
 import {
@@ -38,9 +28,7 @@ import {
   voiceServer,
   voiceStore,
 } from "../../test-data/store-fixtures";
-// biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as report from "../outputs/report";
-// biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as runningCode from "../processes/running-code";
 import {
   hear,
@@ -158,7 +146,6 @@ test("the watcher recovers one wake after six failed fetches and a restart beyon
     expect(resumed(store, start + HOUR).has("c1")).toBe(true);
     for (let i = 1; i <= 6; i += 1) {
       setSystemTime(start + i * HOUR);
-      // biome-ignore lint/performance/noAwaitInLoops: a sequence of polls
       await pollOnce(pending);
       expect(attempts).toBe(i);
       expect(readTasks()).toHaveLength(0);
@@ -231,7 +218,6 @@ test("a restart hears again every turn first seen in the 10 minutes before the n
     const pending = resumed(store, now);
     const keys = [...pending.keys()];
     for (const h of hearings(pending, [], now + 5000, complete)) {
-      // biome-ignore lint/performance/noAwaitInLoops: one conversation at a time, as the watcher
       await hear(store, h.conversation, h.from, now + 5000);
     }
     return keys;

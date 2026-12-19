@@ -406,7 +406,6 @@ describe("chat-filters: what it may cost", () => {
     expect(asked.map((i) => i.chats.length)).toEqual([15, 15, 15, 15]);
     for (let i = 0; i < 6; i += 1) {
       restart();
-      // biome-ignore lint/performance/noAwaitInLoops: one pass after another, as the watcher runs them
       await job();
     }
     expect(asked).toHaveLength(20);

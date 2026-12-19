@@ -13,14 +13,12 @@ import {
 import { MOVE_REASONS } from "../../agent-service-reads/move-read";
 import { clock } from "../../core/clock";
 import { AGENT_SERVICE_ID, OWNER_ASKER } from "../../core/life-names";
-// biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as lifeLog from "../../core/log";
 import { AGENT_SERVICE_STORE } from "../../core/paths";
 import { setSettings } from "../../core/settings";
 import { requested } from "../../host/acts/change-todo-item";
 import { ask } from "../../host/owner-requests/asks";
 import { readLedger } from "../../memory/ledger/read-ledger";
-// biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as matters from "../../memory/matters/matters";
 import {
   RECIPIENT_RULE,
@@ -402,7 +400,6 @@ test("on his words the main session acts through its agent tool server: each act
   const asking = new AbortController();
   const ticking = (async (): Promise<void> => {
     while (!asking.signal.aborted) {
-      // biome-ignore lint/performance/noAwaitInLoops: one tick after the other
       await applyAgentChanges(t.agentService);
       await flush();
     }

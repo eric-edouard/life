@@ -14,7 +14,6 @@ export function singleFlight<K = void>(round: (key: K) => Promise<void>) {
     const run = (async () => {
       try {
         do {
-          // biome-ignore lint/performance/noAwaitInLoops: one round after the other
           await round(key);
         } while (again.delete(key));
       } finally {

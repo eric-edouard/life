@@ -83,4 +83,4 @@ openrouter: z
 1. Unit tests for `openrouter-catalog.ts` (mocked fetch: ZDR + image + reasoning + 512k filtering, blended cost ranking for `balanced`/`cheapest`/`fastest`, `~`-latest resolution, offline fallback, 1h TTL via `clock()`).
 2. `settings-gate.test.ts`: live choices & captions enriched when `engine === "openrouter"`, preserved custom saved value, offline fallback, `leaves` rule enforcement.
 3. `llm.test.ts` + `pi-runtime-spawn.test.ts`: `openrouter.model` and `openrouter.speed` affect working tiers and `piRouteOf`, while `judge` stays pinned.
-4. Gates: `bun test scripts/gates/settings-complete.test.ts scripts/gates/imports.test.ts scripts/gates/what-leaves.test.ts`, `tsc --noEmit`, and biome on touched files.
+4. Gates: `bun test scripts/gates/settings-complete.test.ts scripts/gates/imports.test.ts scripts/gates/what-leaves.test.ts`, `tsc --noEmit`, and the old linter on touched files.

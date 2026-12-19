@@ -1,17 +1,17 @@
 #!/bin/bash
-# heavy.sh <cmd...>: run heavy local jobs (check, tests, tsc, xcodebuild, simulator) across the Mac:
+# heavy.sh <cmd...>: run heavy local jobs (check, tests, xcodebuild, simulator) across the Mac:
 # one default job at a time, one per other lane (land, sim, light, release, push).
 # First come, first served in the default queue (HEAVY_PRIORITY=1 jumps ahead, backwards-compatible with sort -n).
 # A default slot starts whenever memory/swap are safe and no release build or landing is running (never gated on vm.loadavg,
 # which a booted iOS Simulator inflates to 300+).
-# Fast commands (tsc, or bun test on 1-10 explicit test files) auto-route to light when HEAVY_LANE is unset;
+# Fast commands (bun check, bun lint, or bun test on 1-10 explicit test files) auto-route to light when HEAVY_LANE is unset;
 # plain `git push` serializes pushes separately (use HEAVY_LANE=land to land).
 # push leaves HEAVY_HELD unset so pre-push's `bun run check` still queues in default or light instead of bypassing the gate.
 # Never hold HEAVY_LANE=sim across LLM turns with sleep loops: wrap only the actual simulator command so sim stays free.
 # HEAVY_LANE=land: a landing run; its own lane, one at a time.
 # HEAVY_LANE=release: an owner-facing build (Life.app, the phone install); starts at once and pauses queued default jobs.
 # HEAVY_LANE=sim: iOS Simulator jobs (e2e:phone, e2e:demo, mock screenshots); serializes e2e-1 without blocking checks.
-# HEAVY_LANE=light: a job under a minute (one test file, one tsc, already-passed check); its own lane, one at a time.
+# HEAVY_LANE=light: a job under a minute (one test file, one bun check, already-passed check); its own lane, one at a time.
 # The locks are shared by every session's builders, and by any repo on the Mac: run this script by its absolute path.
 # A job already inside a slot (HEAVY_HELD) runs at once: waiting would deadlock on its own parent's lock (28 Nov: a
 # build-and-swap wrapped in heavy.sh waited 35 minutes on the release lock it held, and every push queued behind it).
@@ -48,7 +48,7 @@ Q="$D/queue"; mkdir -p "$Q"
 if [ -z "${HEAVY_LANE:-}" ]; then
   case "$*" in
     "git push"|"git push "*) HEAVY_LANE="push" ;;
-    "bun check"|"bun check "*|"tsc"|"tsc "*|"bunx tsc"|"bunx tsc "*|"bun x tsc "*|"bun x --bun tsc "*) HEAVY_LANE="light" ;;
+    "bun check"|"bun check "*|"bun lint"|"bun lint "*) HEAVY_LANE="light" ;;
     "bun test "*)
       files=0; ok=1; skip=0
       for a in "${@:3}"; do

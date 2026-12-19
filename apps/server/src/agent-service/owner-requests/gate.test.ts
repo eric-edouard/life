@@ -2,9 +2,7 @@ import { afterEach, expect, setSystemTime, spyOn, test } from "bun:test";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-// biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as agentServiceRead from "../../agent-service-reads/agent-service-read";
-// biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as requestAssignments from "../../agent-service-reads/owner-request-assignment-reads";
 import { clock, HOUR, iso } from "../../core/clock";
 import { PREFERENCE_DEFAULTS } from "../../core/preferences";
@@ -16,7 +14,6 @@ import {
   deliveryOf,
   recordDelivered,
 } from "../../memory/owner-requests/owner-request-delivery";
-// biome-ignore lint/performance/noNamespaceImport: a test makes one card's gating throw
 import * as problems from "../../memory/owner-requests/owner-request-problems";
 import { submitOwnerRequest } from "../../memory/owner-requests/submit-owner-request";
 import {
@@ -25,7 +22,6 @@ import {
 } from "../../memory/owner-requests/submitted-request-events";
 import { agentQuestionsNow } from "../../memory/owner-requests/submitted-requests";
 import { replyHourOf } from "../../memory/people/exchange-counts";
-// biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as run from "../../memory/runs/run";
 import { openAgentServiceStore } from "../store/agent-service-writes";
 import { seeding } from "../test-support/test-agent-service";

@@ -122,7 +122,6 @@ export async function offerPausedImportReports(
         { channel: mailSource.name, from, isSendBlocked },
         now
       );
-      // biome-ignore lint/performance/noAwaitInLoops: each paused export card submits and records its digest in order
       const res = await submitOwnerRequest(
         LIFE_ASKER,
         ask,

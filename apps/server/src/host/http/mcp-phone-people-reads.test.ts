@@ -2,15 +2,12 @@ import { expect, spyOn, test } from "bun:test";
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { writeJson } from "../../core/files";
-// biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as party from "../../memory/identity/party";
-// biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as requestsForOwner from "../../memory/owner-requests/owner-request-model";
 import { promptNameNow } from "../../memory/pages/situation-parts";
 import { readPeople } from "../../memory/people/read-people";
 import { reindex } from "../../memory/search/index-writer";
 import { INDEX, situationPath, UNITS } from "../../memory/store/memory-paths";
-// biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as sources from "../../memory/units/sources";
 import { madeUpInbox } from "../../test-data/connector/mcp-phone-reads-fixture";
 import { rpc, token } from "../../test-data/connector/mcp-test-harness";

@@ -294,7 +294,6 @@ describe("codex privacy-safe failure stages", () => {
     );
     const leaked = `EPERM: open '${samplePath}'\nBearer sample-value`;
     for (const entry of leakedErrorCases(leaked)) {
-      // biome-ignore lint/performance/noAwaitInLoops: sequential fixture assertions on one temp root
       const err = await captureFailure(() =>
         installCodex("update", { ...options, ...entry.overrides })
       );
@@ -381,7 +380,6 @@ describe("codex failed-update recovery before publish", () => {
     await using dir = await temporary();
     const env = await setupInstalledFixture(dir.root);
     for (const item of prePublishFailures) {
-      // biome-ignore lint/performance/noAwaitInLoops: verify state after each failure mode
       const err = await captureFailure(() =>
         installCodex("update", { ...env.options, ...item.overrides })
       );

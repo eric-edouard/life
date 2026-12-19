@@ -616,7 +616,6 @@ export async function readConversationSummaryWork(
   const parts: SpokenPart[][] = [];
   for (const group of chunks(examined, 8)) {
     parts.push(
-      // biome-ignore lint/performance/noAwaitInLoops: a few conversations' words at a time
       ...(await Promise.all(group.map((c) => readSpokenParts(c, people))))
     );
   }

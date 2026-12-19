@@ -586,7 +586,6 @@ export async function readVoiceNamingWork(
       }
     }
     for (const group of chunks(worth, 8)) {
-      // biome-ignore lint/performance/noAwaitInLoops: a few conversations at a time
       const voices = await Promise.all(
         group.map((t) => readConversationVoices(t.parts))
       );

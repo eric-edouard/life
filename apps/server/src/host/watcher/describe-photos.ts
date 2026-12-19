@@ -49,7 +49,6 @@ export async function describePhotos(
   try {
     const images = new Map<string, string>();
     for (const w of waiting) {
-      // biome-ignore lint/performance/noAwaitInLoops: one conversion at a time
       const image = await readPhotoImage(w, join(tmp, `${w.uuid}.jpg`));
       if (image) {
         images.set(w.uuid, image);
@@ -67,7 +66,6 @@ export async function describePhotos(
       try {
         for (const [uuid, image] of images) {
           rows.push(
-            // biome-ignore lint/performance/noAwaitInLoops: the model reads one photo at a time
             await describer
               .describe(await Bun.file(image).bytes(), prompt)
               .then(

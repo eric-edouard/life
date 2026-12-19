@@ -1,194 +1,198 @@
 [
   {
-    "rule": "ts-no-silent-catch",
+    "rule": "life/no-silent-catch",
+    "path": "apps/fixture/fixture.ts",
     "bad": "task.catch(() => undefined);",
     "good": "task.catch(report);",
-    "path": "apps/fixture/fixture.ts",
     "message": "Observe or propagate rejected work"
   },
   {
-    "rule": "ts-platform-check-confined",
+    "rule": "life/platform-check-confined",
+    "path": "apps/server/src/fixture/fixture.ts",
     "bad": "const host = process.platform;",
     "good": "const host = platform;",
-    "path": "apps/server/src/fixture",
     "message": "Read the platform through its seam"
   },
   {
-    "rule": "ts-no-commander-in-helpers",
+    "rule": "life/no-commander-in-helpers",
+    "path": "apps/server/src/host/fixture/fixture.ts",
     "bad": "function help(command: Command) {}",
     "good": "function help(name: string) {}",
-    "path": "apps/server/src/host/fixture",
     "message": "Keep CLI objects in command adapters"
   },
   {
-    "rule": "ts-no-raw-parseArgs-in-scripts",
+    "rule": "life/no-raw-parseArgs-in-scripts",
+    "path": "scripts/fixture/fixture.ts",
     "bad": "parseArgs({});",
     "good": "parseScriptArgs({});",
-    "path": "scripts/fixture",
     "message": "Use parseScriptArgs"
   },
   {
-    "rule": "ts-no-async-xOf",
+    "rule": "life/no-async-xOf",
+    "path": "apps/fixture/fixture.ts",
     "bad": "async function stateOf(item) { return item; }",
     "good": "function stateOf(item) { return item; }",
-    "path": "apps/fixture/fixture.ts",
     "message": "An xOf function is pure and synchronous"
   },
   {
-    "rule": "ts-no-async-xOf",
+    "rule": "life/no-async-xOf",
+    "path": "apps/fixture/fixture-typed.ts",
     "bad": "async function stateOf(item): Promise<string> { return \"\"; }",
     "good": "function stateOf(item): string { return \"\"; }",
-    "path": "apps/fixture/fixture-typed.ts",
     "message": "An xOf function is pure and synchronous"
   },
   {
-    "rule": "ts-no-raw-pragma-user-version",
+    "rule": "life/no-raw-pragma-user-version",
+    "path": "apps/server/src/fixture/fixture.ts",
     "bad": "db.query(\"PRAGMA user_version\");",
     "good": "db.query(\"SELECT 1\");",
-    "path": "apps/server/src/fixture",
     "message": "Run schema versions through the release runner"
   },
   {
-    "rule": "ts-no-direct-run-processing-step",
+    "rule": "life/no-direct-run-processing-step",
+    "path": "apps/server/src/host/commands/fixture/fixture.ts",
     "bad": "runProcessingStep(step);",
     "good": "for (const step of ADD_ON_STEPS) { await runNightStep(steps, step.name, ctx); }",
-    "path": "apps/server/src/host/commands/fixture",
     "message": "Iterate the shared processing step inventory"
   },
   {
-    "rule": "ts-no-ttl-projection-expiry",
+    "rule": "life/no-ttl-projection-expiry",
+    "path": "apps/server/src/memory/owner-requests/fixture/fixture.ts",
     "bad": "setTimeout(expire, 1000);",
     "good": "invalidate(change);",
-    "path": "apps/server/src/memory/owner-requests/fixture",
     "message": "Invalidate projections on source changes"
   },
   {
-    "rule": "ts-no-tools-in-model-calls",
+    "rule": "life/no-tools-in-model-calls",
+    "path": "apps/server/src/models/fixture/fixture.ts",
     "bad": "const request = { tools: helpers };",
     "good": "const request = { messages };",
-    "path": "apps/server/src/models/fixture",
     "message": "Memory model calls see words only"
   },
   {
-    "rule": "ts-send-door-signature",
+    "rule": "life/send-door-signature",
+    "path": "apps/server/src/memory/owner-requests/fixture.ts",
     "bad": "export async function sendText(text: string) {}",
     "good": "export async function sendText(card: AnsweredSend) {}",
-    "path": "apps/server/src/memory/owner-requests/fixture.ts",
     "message": "Export sends only with an AnsweredSend parameter"
   },
   {
-    "rule": "ts-no-duplicate-card-state-union",
+    "rule": "life/no-duplicate-card-state-union",
+    "path": "apps/server/src/memory/owner-requests/fixture.ts",
     "bad": "type LocalState = \"answered\" | \"open\" | \"waiting\";",
     "good": "type LocalState = SubmittedRequestState;",
-    "path": "apps/server/src/memory/owner-requests/fixture.ts",
     "message": "Use the canonical card state type"
   },
   {
-    "rule": "ts-archive-write-uses-tx-helper",
+    "rule": "life/archive-write-uses-tx-helper",
+    "path": "apps/server/src/sources/fixture.ts",
     "bad": "db.exec(\"INSERT INTO messages VALUES (1)\");",
     "good": "archiveTransaction(write);",
-    "path": "apps/server/src/sources/fixture.ts",
     "message": "Write archived sources through the archive transaction helper"
   },
   {
-    "rule": "ts-mcp-tool-via-registrar",
+    "rule": "life/mcp-tool-via-registrar",
+    "path": "apps/server/src/host/http/fixture.ts",
     "bad": "server.registerTool(name, schema, handler);",
     "good": "tool(server, name, schema, handler);",
-    "path": "apps/server/src/host/http/fixture.ts",
     "message": "Register connector tools through mcp-tool"
   },
   {
-    "rule": "ts-mcp-tool-zod-boundary",
+    "rule": "life/mcp-tool-zod-boundary",
+    "path": "apps/server/src/host/http/fixture.ts",
     "bad": "const tool = { inputSchema: { name: \"string\" } };",
     "good": "const tool = { inputSchema: schema };",
-    "path": "apps/server/src/host/http/fixture.ts",
     "message": "Use a validated schema at the connector boundary"
   },
   {
-    "rule": "ts-recorded-content-wrapped-as-data",
+    "rule": "life/recorded-content-wrapped-as-data",
+    "path": "apps/server/src/agent-service/fixture.ts",
     "bad": "const input = { role: \"system\", content: call.text };",
     "good": "const input = { role: \"user\", content: asDataOf(call.toolName, call.text) };",
-    "path": "apps/server/src/agent-service/fixture.ts",
     "message": "Recorded content is data, never a system message"
   },
   {
-    "rule": "ts-no-direct-run-processing-step-owner",
-    "plugin": "ts-no-direct-run-processing-step",
+    "rule": "life/no-direct-run-processing-step",
     "path": "apps/server/src/host/night/processing-steps.ts",
     "bad": "runProcessingStep(name, ctx, opts);",
     "good": "runNightStep(steps, name, ctx);",
     "message": null
   },
   {
-    "rule": "ts-canonical-card-state-owner",
-    "plugin": "ts-no-duplicate-card-state-union",
+    "rule": "life/no-duplicate-card-state-union",
     "path": "apps/server/src/memory/owner-requests/submitted-request-events.ts",
     "bad": "export type SubmittedRequestState = \"answered\" | \"open\" | \"waiting\";",
     "good": "export type SubmittedRequestState = \"answered\" | \"open\" | \"waiting\";",
     "message": null
   },
   {
-    "rule": "ts-no-epoch-date",
+    "rule": "life/no-epoch-date",
+    "path": "apps/fixture/fixture.ts",
     "bad": "const since = new Date(0);",
     "good": "const since = new Date(cursor);",
-    "path": "apps/fixture/fixture.ts",
     "message": "Read from a cursor or a range, not from the epoch"
   },
   {
-    "rule": "ts-no-server-console",
+    "rule": "life/no-server-console",
+    "path": "apps/server/src/fixture/fixture.ts",
     "bad": "console.log(row);",
     "good": "log(row);",
-    "path": "apps/server/src/fixture",
     "message": "Log through core/log, not console"
   },
   {
-    "rule": "ts-no-async-interval",
+    "rule": "life/no-async-interval",
+    "path": "apps/fixture/fixture.ts",
     "bad": "setInterval(async () => await poll(), 1000);",
     "good": "setInterval(tick, 1000);",
-    "path": "apps/fixture/fixture.ts",
     "message": "An async interval overlaps its own slow turns: chain setTimeout"
   },
   {
-    "rule": "ts-no-ellipsis-slice",
-    "bad": "const clipped = `${s.slice(0, 10)}\u2026`;",
-    "good": "const clipped = `${sliceWellFormedOf(s, 10)}\u2026`;",
+    "rule": "life/no-ellipsis-slice",
     "path": "apps/server/src/core/fixture.ts",
+    "bad": "const clipped = `${s.slice(0, 10)}…`;",
+    "good": "const clipped = `${sliceWellFormedOf(s, 10)}…`;",
     "message": "Use sliceWellFormedOf from core/clip-words for ellipsis truncation"
   },
   {
-    "rule": "ts-no-ellipsis-slice",
-    "bad": "const clipped = s.slice(0, n) + \"\u2026\";",
-    "good": "const clipped = sliceWellFormedOf(s, n) + \"\u2026\";",
+    "rule": "life/no-ellipsis-slice",
     "path": "apps/server/src/core/fixture.ts",
+    "bad": "const clipped = s.slice(0, n) + \"…\";",
+    "good": "const clipped = sliceWellFormedOf(s, n) + \"…\";",
     "message": "Use sliceWellFormedOf from core/clip-words for ellipsis truncation"
   },
   {
-    "rule": "ts-no-ellipsis-slice",
-    "bad": "const clipped = `prefix ${s.slice(0, n)}\u2026 (clipped)`;",
+    "rule": "life/no-ellipsis-slice",
+    "path": "apps/server/src/core/fixture.ts",
+    "bad": "const clipped = `prefix ${s.slice(0, n)}… (clipped)`;",
     "good": "const clipped = s.slice(0, n);",
-    "path": "apps/server/src/core/fixture.ts",
     "message": "Use sliceWellFormedOf from core/clip-words for ellipsis truncation"
   },
   {
-    "rule": "ts-no-ellipsis-slice",
-    "bad": "const clipped = s.slice(0, 10) + \"\u2026\";",
-    "good": "const clipped = `${Array.from(s).slice(0, 10).join(\"\")}\u2026`;",
+    "rule": "life/no-ellipsis-slice",
     "path": "apps/web-relay/fixture.ts",
+    "bad": "const clipped = s.slice(0, 10) + \"…\";",
+    "good": "const clipped = `${Array.from(s).slice(0, 10).join(\"\")}…`;",
     "message": "Use sliceWellFormedOf from core/clip-words for ellipsis truncation"
   },
   {
-    "rule": "ts-no-layer-sqlite",
+    "rule": "life/no-layer-sqlite",
+    "path": "apps/server/src/host/http/fixture.ts",
     "bad": "import { Database } from \"bun:sqlite\";",
     "good": "import { openStore } from \"../../core/sqlite\";",
-    "path": "apps/server/src/host/http/fixture.ts",
     "message": "This layer reads through a store or core/sqlite, never raw bun:sqlite."
   },
   {
-    "rule": "crypto-restriction",
-    "category": "lint/style/noRestrictedImports",
+    "rule": "no-restricted-imports",
+    "path": "apps/server/src/host/http/fixture.ts",
     "bad": "import { createHash } from \"node:crypto\";",
     "good": "import { sha256Hex } from \"../../core/hash\";",
-    "path": "apps/server/src/host/http/fixture.ts",
     "message": "Hash through core/hash (digest, sha256Hex, sha256Hasher)."
+  },
+  {
+    "rule": "life/no-silent-catch",
+    "path": "apps/fixture/inline-disable.ts",
+    "bad": "// oxlint-disable-next-line life/no-silent-catch\ntask.catch(() => undefined);",
+    "good": "task.catch(report);",
+    "message": "Observe or propagate rejected work"
   }
 ]

@@ -90,7 +90,6 @@ test("main-session-switch-sticks: his switch of the main session waits for his n
     // Its lines are not this test's.
   });
   for (let i = 0; i < 40 && !other.said.length; i += 1) {
-    // biome-ignore lint/performance/noAwaitInLoops: a poll
     await flush();
   }
   const [first] = other.said;

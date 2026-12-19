@@ -313,7 +313,6 @@ test("close rules: 2 minutes cap a block at its widest gap after 1.5; a seam onl
 test("fragments close into one job: joined exactly, the map's starts from packets, the fragments' audio gone", async () => {
   const app = appWith();
   for (const piece of [a, b, c]) {
-    // biome-ignore lint/performance/noAwaitInLoops: in order
     expect((await putFragment(app, piece)).status).toBe(200);
   }
   await app.s.worker.work();
@@ -388,7 +387,6 @@ test("paid once: a page is in one fragment and one job", async () => {
     .returning()
     .all();
   for (const pages of [[[35, 40]], [[8, 12]]] as [number, number][][]) {
-    // biome-ignore lint/performance/noAwaitInLoops: one after the other
     const answer = await putFragment(app, c, pages);
     expect(answer.status).toBe(409);
     expect((await answer.json()).error).toBe("held");
@@ -495,7 +493,6 @@ test("a fragment's duration is measured from its Ogg Opus audio, not trusted fro
     [a, seconds + 2],
     [notOgg, 1],
   ] as const) {
-    // biome-ignore lint/performance/noAwaitInLoops: one after the other
     const refused = await putFragment(app, piece, piece.pages, declared);
     expect([refused.status, (await refused.json()).error]).toEqual([
       400,
@@ -541,7 +538,6 @@ test("a fragment bought while its block was open is covered alone; the others be
     pages: [[31, 40]],
   };
   for (const piece of [a, b, c, d]) {
-    // biome-ignore lint/performance/noAwaitInLoops: in order
     await putFragment(app, piece);
   }
   await app.s.worker.work.idle();
@@ -656,7 +652,6 @@ test("a block that fails is recorded, the next one still closes, and its third f
 test("dictation: a block waits for the Mac; a fragment a quiet range touches is withdrawn, never sent, and the rest goes", async () => {
   const app = appWith();
   for (const piece of [a, b, c]) {
-    // biome-ignore lint/performance/noAwaitInLoops: in order
     await putFragment(app, piece);
   }
   await app.s.worker.work.idle();
@@ -776,7 +771,6 @@ test("the phone's copy of its own dictation leaves another source's audio at the
 test("a quiet range that lands while a block's audio is stored: no job is admitted, its block's audio goes, and the rest closes without it", async () => {
   const app = appWith();
   for (const piece of [a, b, c]) {
-    // biome-ignore lint/performance/noAwaitInLoops: in order
     await putFragment(app, piece);
   }
   await app.s.worker.work.idle();

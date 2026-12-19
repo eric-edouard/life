@@ -143,7 +143,8 @@ const ROOTS = [
 ];
 const ROOT_FILES = [
   "package.json",
-  "biome.json",
+  "oxlint.config.ts",
+  "oxfmt.config.ts",
   ".fallowrc.json",
   "bunfig.toml",
   "tsconfig.json",
@@ -193,7 +194,6 @@ test("hostsIn finds JSON keys, host-named constants in any case and template hos
   // regression case: what-leaves-json-and-template-hosts
   expect(hostsIn('{ "apiHost": "x.evil.dev" }')).toEqual(["x.evil.dev"]);
   expect(hostsIn('const relayHost = "x.evil.dev";')).toEqual(["x.evil.dev"]);
-  // biome-ignore lint/suspicious/noTemplateCurlyInString: a template's text, as the scan reads it.
   expect(hostsIn("fetch(`https://${id}.evil.dev/x`)")).toEqual(["evil.dev"]);
   expect(hostsIn('const host = "relay.example.com";')).toEqual([]);
 });

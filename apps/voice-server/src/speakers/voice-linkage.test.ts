@@ -70,7 +70,6 @@ test("linkage sums preserve pair averages, ties and empty/singleton results", as
       expect(averageLinkageSync(vectors, threshold)).toEqual(
         linkedByPairs(vectors, threshold)
       );
-      // biome-ignore lint/performance/noAwaitInLoops: each fixture is compared with the independent oracle
       expect(await averageLinkage(vectors, threshold)).toEqual(
         linkedByPairs(vectors, threshold)
       );

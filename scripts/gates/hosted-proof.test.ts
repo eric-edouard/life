@@ -199,7 +199,7 @@ describe("hosted proof consumption", () => {
     );
     expect(proof?.runId).toBe(RUN_IDS.scoped);
     expect(proof?.groups).toStrictEqual(["static", "voice"]);
-    expect(proof?.steps.has("biome")).toBe(true);
+    expect(proof?.steps.has("lint")).toBe(true);
     expect(proof?.steps.has("voice test")).toBe(true);
     expect(proof?.steps.has("test")).toBe(false);
     expect(proof?.steps.has("xcodebuild")).toBe(false);

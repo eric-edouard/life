@@ -393,7 +393,6 @@ async function pushInOrder(
 ) {
   for (const p of pushes) {
     const started = performance.now();
-    // biome-ignore lint/performance/noAwaitInLoops: in his inbox's order
     if (await notifyPhone(p)) {
       log("requestForOwner.push_accepted", {
         loudness: p.level,

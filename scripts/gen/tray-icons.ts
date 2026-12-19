@@ -81,7 +81,6 @@ await withScratchDir("life-tray-", async (scratch) => {
     ["tray-broken", true],
   ] as const) {
     const svg = svgOf(dot);
-    // biome-ignore lint/performance/noAwaitInLoops: two small icons
     const pngs = await Promise.all(
       SIZES.map(async (size) => ({
         bytes: await pngOf(svg, size, scratch),

@@ -69,7 +69,6 @@ test("incremental reindex returns false when unchanged and ignores non-indexed l
       ICON_PICKS,
     ]) {
       touch(nonIndexed);
-      // biome-ignore lint/performance/noAwaitInLoops: sequential touch-then-reindex checks
       expect(await reindex(path)).toBe(false);
     }
     // Truth change flips hasTruthChanged and triggers reindex.
@@ -639,7 +638,6 @@ test("index-dirty-people-boundary: 199 changed people take the scoped path, 201 
     );
     for (const extra of [MAX_DIRTY_PEOPLE - 1, MAX_DIRTY_PEOPLE + 1]) {
       writePeople("", 0);
-      // biome-ignore lint/performance/noAwaitInLoops: each side starts from the same built index
       await reindex();
       writePeople("    aliases: [Annie]\n", extra);
       const count = await countReads(() => reindex());

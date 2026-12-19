@@ -253,7 +253,6 @@ function ListField({
   return (
     <div className="flex flex-1 flex-col gap-2">
       {list.map((item, i) => (
-        // biome-ignore lint/suspicious/noArrayIndexKey: a list's items have no id; their place is their name
         <div className="flex items-start gap-2" key={i}>
           <Field
             issues={issues}

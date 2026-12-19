@@ -20,7 +20,6 @@ test("W11: an event handed to every failing turn that began is dropped, flagged,
   advance(10 * MIN);
   for (const wait of [0, 5 * MIN, 10 * MIN, 20 * MIN]) {
     advance(wait);
-    // biome-ignore lint/performance/noAwaitInLoops: one retry after another
     await wakeDue(agentService);
     await end(id, true);
   }
@@ -75,7 +74,6 @@ test("W11b: offline, turns that never begin drop nothing: his answer stays queue
   fake.isFailing = true;
   for (const wait of [0, 5 * MIN, 10 * MIN, 20 * MIN]) {
     advance(wait);
-    // biome-ignore lint/performance/noAwaitInLoops: one retry after another
     await wakeDue(agentService);
   }
   expect(turns(id)).toEqual([

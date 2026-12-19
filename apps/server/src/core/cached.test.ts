@@ -90,7 +90,6 @@ test("TTL memos, promise and closure caches retain their values across GC until 
     return reads;
   };
   for (let i = 0; i < 5; i += 1) {
-    // biome-ignore lint/performance/noAwaitInLoops: exercise the same memo across separate GC turns
     await cached("ttl-survives-gc", 60_000, read);
     await new Promise<void>((resolve) => setImmediate(resolve));
     Bun.gc(true);

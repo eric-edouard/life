@@ -77,7 +77,6 @@ export async function syncAppleHealth(dir = WATCH) {
       const page =
         firstPage ??
         AppleHealthPage.parse(
-          // biome-ignore lint/performance/noAwaitInLoops: each page starts after the one just stored.
           await call(`/apple-health?after=${cursor}&limit=1000`)
         );
       firstPage = undefined;

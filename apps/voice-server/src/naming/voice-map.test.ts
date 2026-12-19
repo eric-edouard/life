@@ -111,11 +111,9 @@ test("map token opens exactly the map, existing clip audio and queue answer", as
     ["GET", "/naming-queue/answer"],
     ["GET", `/transcripts/${randomUUID()}/audio/extra`],
   ]) {
-    // biome-ignore lint/performance/noAwaitInLoops: auth assertions are sequential
     expect(await status(path ?? "", method)).toBe(403);
   }
   for (const token of ["reader", "corrector"]) {
-    // biome-ignore lint/performance/noAwaitInLoops: auth assertions are sequential
     expect(await status("/speakers/map", "GET", token)).toBe(403);
   }
   expect(await status("/speakers/map", "GET", "nobody")).toBe(401);
@@ -131,7 +129,6 @@ test("map token refuses a turn outside the current map without writing", async (
   const server = app();
   const before = env.db.$client.serialize();
   for (const turnIndex of [0, undefined]) {
-    // biome-ignore lint/performance/noAwaitInLoops: sequential authorization checks
     const response = await server.request(`/transcripts/${jobId}/speakers/a`, {
       body: JSON.stringify({ target: { kind: "unknown" }, turnIndex }),
       headers: headers(),
@@ -656,7 +653,6 @@ test("map names clips in place before the existing several answer, retaining eac
     services(config(), env.db, { intelligence: null, queue })
   );
   for (const [turnIndex, personId] of [first, second].entries()) {
-    // biome-ignore lint/performance/noAwaitInLoops: owner answers are ordered
     const response = await server.request(`/transcripts/${jobId}/speakers/a`, {
       body: JSON.stringify({ target: { kind: "person", personId }, turnIndex }),
       headers: headers(),
@@ -746,7 +742,6 @@ test("map lists split groups with every turn, outside the phone cards, and names
     [jobId, "b", 1],
     [jobId, "a", 0],
   ] as const) {
-    // biome-ignore lint/performance/noAwaitInLoops: sequential authorization checks
     const refused = await server.request(
       `/transcripts/${job}/speakers/${label}`,
       {
@@ -759,7 +754,6 @@ test("map lists split groups with every turn, outside the phone cards, and names
   }
   expect(env.db.$client.serialize()).toEqual(before);
   for (const clip of card?.clips ?? []) {
-    // biome-ignore lint/performance/noAwaitInLoops: owner answers are ordered
     const response = await server.request(
       `/transcripts/${clip.jobId}/speakers/${clip.speakerLabel}`,
       {

@@ -494,7 +494,6 @@ export async function applyAgentChanges(agentService: AgentService) {
   const { db } = agentService;
   const page = asksFor(AGENT_SERVICE_ID, readCursor(db, CURSOR) ?? undefined);
   for (const ask of page.asks) {
-    // biome-ignore lint/performance/noAwaitInLoops: his asks apply in the order he gave them
     await applyOneAgentAsk(agentService, ask);
   }
   saveCursor(db, CURSOR, page.cursor);
@@ -523,7 +522,7 @@ export async function followRuntimeSettings(agentService: AgentService) {
     const a = seen ? standingAgentOf(db, role) : undefined;
     const isSwitch = a && want && a.runtime !== want.instanceId;
     const blocked = isSwitch
-      ? // biome-ignore lint/performance/noAwaitInLoops: a few roles, a runtime's block asked only on a change
+      ?
         await blockOf(agentService, want.instanceId)
       : undefined;
     const done = db.transaction(() => {

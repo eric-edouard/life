@@ -174,7 +174,6 @@ test("source.sqlite keeps one snapshot per date and the last 7 dates", async () 
   // Eight older dates, then two uploads today: the second replaces the first.
   for (let day = 1; day <= 8; day += 1) {
     const bytes = pack(200);
-    // biome-ignore lint/performance/noAwaitInLoops: one snapshot per day, in order
     await put(app, path, bytes);
     env.db
       .update(backupFiles)
@@ -282,7 +281,6 @@ test("the server's archive is copied once a day, whole and readable, and the las
   expect(copy.query("select name from backup_files").all()).toEqual([]);
   copy.close();
   for (let d = 2; d <= 9; d += 1) {
-    // biome-ignore lint/performance/noAwaitInLoops: one night after the other
     await snapshotArchive(
       env.db,
       app.audioStore,

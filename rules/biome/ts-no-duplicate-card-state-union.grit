@@ -1,7 +1,0 @@
-language js
-
-`type $name = $state` where {
-  $state <: contains `"open"`,
-  $state <: contains `"answered"`,
-  register_diagnostic(span=$match, message="Use the canonical card state type")
-}

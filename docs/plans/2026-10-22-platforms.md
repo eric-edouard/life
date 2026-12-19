@@ -16,7 +16,7 @@ https://claude.ai/artifact/3abEKt6ftnbG59DiYgTTkc. Facts marked "verify" need a 
 | API layer | None from Better-T-Stack: Hono with `@hono/zod-openapi` |
 | Database | None: the memory stays files and JSONL in its git repo; `index.sqlite` stays raw `bun:sqlite` |
 | Auth | Life's own OAuth issuer (`apps/server/src/host/http/oauth.ts`) |
-| Add-ons | Biome with Ultracite; Turborepo with `apps/web`; the hand-written `.githooks` stay |
+| Add-ons | The old linter with Ultracite; Turborepo with `apps/web`; the hand-written `.githooks` stay |
 | Desktop | Life.app with SwiftUI on macOS. Life.exe with a tray menu and local browser setup on Windows. |
 | Actions | One actions backend per install, behind the outputs contract: Apple Reminders (remctl) or Google Tasks (`gog`) |
 | Hosts | Windows and macOS are first-class hosts. See [Windows setup](../use/windows.md). |
@@ -26,7 +26,7 @@ https://claude.ai/artifact/3abEKt6ftnbG59DiYgTTkc. Facts marked "verify" need a 
 The scaffold command, checked with `--dry-run`:
 
 ```sh
-bun create better-t-stack@latest life --frontend none --backend hono --runtime bun --database none --orm none --api none --auth none --payments none --addons turborepo biome ultracite skills --examples none --db-setup none --web-deploy none --server-deploy none --no-git --package-manager bun --no-install
+bun create better-t-stack@latest life --frontend none --backend hono --runtime bun --database none --orm none --api none --auth none --payments none --addons turborepo ultracite skills --examples none --db-setup none --web-deploy none --server-deploy none --no-git --package-manager bun --no-install
 ```
 
 ## Phase 0: the modules rework

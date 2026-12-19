@@ -384,7 +384,6 @@ export async function hearPage(
   const due = hearings(pending, [], clock().getTime(), speech);
   for (const h of due) {
     try {
-      // biome-ignore lint/performance/noAwaitInLoops: one conversation at a time
       const { heard, marked } = await hear(store, h.conversation, h.from);
       if (marked) {
         nextOwed = earliest(nextOwed, new Date(h.from));
@@ -457,7 +456,6 @@ async function listen(
   while (readRunning(LIFE_CODE_DIR) === running) {
     let result: { cursor: string } | { error: string };
     let failure: ReturnType<typeof errorOf> | undefined;
-    // biome-ignore lint/performance/noAwaitInLoops: each pass resumes the preceding voice cursor
     const outcome = await pollJob.run();
     if (outcome?.ok === true) {
       result = outcome.value;

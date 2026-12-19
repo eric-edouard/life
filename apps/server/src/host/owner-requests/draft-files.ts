@@ -63,7 +63,6 @@ const EXTENSIONS: Record<string, string> = {
   "video/quicktime": "mov",
 };
 
-// biome-ignore lint/suspicious/noControlCharactersInRegex: control characters are what it removes
 const CONTROL = /[\u0000-\u001f]/g;
 const LEADING_DOTS = /^\.+/;
 

@@ -1,7 +1,6 @@
 import { afterEach, expect, spyOn, test } from "bun:test";
 import { setSettings, settings } from "../../core/settings";
 import type { SubmittedRequestForOwner } from "../../memory/owner-requests/submitted-request-events";
-// biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as google from "../outputs/google-calendar";
 import {
   addEventByHisWord,

@@ -723,7 +723,6 @@ test("an older export holding the embedded T3 server's folder restores without i
   } = JSON.parse(readFileSync(manifestFile, "utf8"));
   for (const p of ["userdata/settings.json", "auth.json", "state.sqlite"]) {
     const path = `state/agent-service/t3/${p}`;
-    // biome-ignore lint/performance/noAwaitInLoops: three files
     const sha256 = await sha256Of(join(dir, path));
     m.files.push({ mtime: 0, path, sha256, size: 1 });
   }

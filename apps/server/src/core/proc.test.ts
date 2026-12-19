@@ -37,7 +37,6 @@ const goneSoon = async (pid: number): Promise<boolean> => {
     if (!isAlive(pid)) {
       return true;
     }
-    // biome-ignore lint/performance/noAwaitInLoops: polls one process's end, bounded
     await Bun.sleep(25);
   }
   return false;

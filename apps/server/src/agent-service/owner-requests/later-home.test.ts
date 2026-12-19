@@ -7,9 +7,7 @@ import { HOME_ARRIVAL } from "../../memory/intake/arrival-home";
 import { laterUntilOf } from "../../memory/owner-requests/defer-owner-request";
 import { CORRECTIONS, ZONES } from "../../memory/store/memory-paths";
 import { noteZones } from "../../memory/time/note-zones";
-// biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as voiceServerCall from "../../sources/voice-server/voice-server-call";
-// biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as voiceServerPlaces from "../../sources/voice-server/voice-server-places";
 import { recordArrivalHome } from "./later-home";
 

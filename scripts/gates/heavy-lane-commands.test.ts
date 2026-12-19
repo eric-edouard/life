@@ -74,13 +74,13 @@ test("heavy.sh passes bun run check through unqueued before preflight, and queue
   expect(queued.stdout.toString().trim()).toBe("held=1 delegated=1");
 });
 
-test("tsc, git push, and 1-10 explicit test files auto-route off default; folder/11+ files and sim swift test route to default", () => {
+test("bun check, bun lint, git push, and 1-10 explicit test files auto-route off default; folder/11+ files and sim swift test route to default", () => {
   using state = testWorkspace();
   const runCmd = (args: string[], lane = "") => {
     const out = Bun.spawnSync(["bash", "tools/heavy.sh", ...args], {
       env: {
         ...laneEnv(state.path, lane),
-        // Intercept bun/bunx/tsc/swift with a no-op shim so we test heavy.sh routing in milliseconds.
+        // Intercept bun/bunx/swift with a no-op shim so we test heavy.sh routing in milliseconds.
         PATH: `${state.path}/bin:${process.env.PATH ?? ""}`,
       },
       timeout: 15_000,
@@ -92,7 +92,7 @@ test("tsc, git push, and 1-10 explicit test files auto-route off default; folder
     return JSON.parse(lines.at(-1) as string) as { lane: string; slot: string };
   };
   memoryShims(state.path);
-  for (const name of ["bun", "bunx", "tsc", "swift", "git"]) {
+  for (const name of ["bun", "bunx", "swift", "git"]) {
     writeFileSync(join(state.path, "bin", name), "#!/bin/sh\nexit 0\n", {
       mode: 0o755,
     });
@@ -100,8 +100,7 @@ test("tsc, git push, and 1-10 explicit test files auto-route off default; folder
 
   expect(runCmd(["git", "push", "--force-with-lease"]).lane).toBe("push");
   expect(runCmd(["bun", "check"]).lane).toBe("light");
-  expect(runCmd(["bunx", "tsc", "--noEmit"]).lane).toBe("light");
-  expect(runCmd(["bun", "x", "--bun", "tsc", "--noEmit"]).lane).toBe("light");
+  expect(runCmd(["bun", "lint", "--type-aware"]).lane).toBe("light");
   expect(runCmd(["bun", "test", "--isolate", "a.test.ts"]).lane).toBe("light");
   expect(
     runCmd(["bun", "test", "--timeout", "30000", "a.test.ts", "b.test.ts"]).lane

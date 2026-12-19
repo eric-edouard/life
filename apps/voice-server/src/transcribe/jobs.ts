@@ -432,7 +432,6 @@ async function drainPool(
     // A greeting or its proof may have arrived while the last slot was occupied.
     const pending = pendingCut();
     if (pending) {
-      // biome-ignore lint/performance/noAwaitInLoops: admit the wake before assigning the free slot
       await pending;
     }
     if (sendable()) {

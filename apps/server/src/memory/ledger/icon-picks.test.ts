@@ -1,6 +1,5 @@
 import { afterEach, expect, spyOn, test } from "bun:test";
 import { rmSync } from "node:fs";
-// biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as models from "../../models/llm";
 import type { MatterView } from "../matters/matters";
 import {

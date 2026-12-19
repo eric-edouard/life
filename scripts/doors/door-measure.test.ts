@@ -110,11 +110,20 @@ const writeSyntheticScripts = async (root: string): Promise<void> => {
     "  process.exit(1);",
     "}",
   ].join(" ");
+  const lintCheck = [
+    'if (await Bun.file("early.yml").exists()) {',
+    '  console.error("early.yml:1: This key has no value.");',
+    "  process.exit(1);",
+    "}",
+  ].join(" ");
   await writeFile(
     join(root, "package.json"),
     JSON.stringify({
       name: "synthetic-door-measure",
-      scripts: { "check:dupes": `bun -e '${dupesCheck}'` },
+      scripts: {
+        "check:dupes": `bun -e '${dupesCheck}'`,
+        "check:lint": `bun -e '${lintCheck}'`,
+      },
     }),
     "utf8"
   );
@@ -131,11 +140,6 @@ const writeSyntheticScripts = async (root: string): Promise<void> => {
   ].join("\n");
   await writeFile(join(root, "tools/life-naming.py"), namingScript, "utf8");
   await writeFile(join(root, ".gitignore"), "node_modules/\n", "utf8");
-  await writeFile(
-    join(root, "scripts/gates/biome-baseline.json"),
-    "{}\n",
-    "utf8"
-  );
 };
 
 const commitAll = (root: string, message: string): string => {
@@ -175,72 +179,14 @@ const createSyntheticRepo = async (
   return { badFirst, badSecond, cleanBase, commonDir };
 };
 
-const writeStubBiome = async (
-  worktree: string,
-  flagPath?: string
-): Promise<void> => {
-  const cleanJson = JSON.stringify({
-    command: "check",
-    diagnostics: [],
-    summary: {
-      changed: 0,
-      diagnosticsNotPrinted: 0,
-      errors: 0,
-      skipped: 0,
-      unchanged: 1,
-      warnings: 0,
-    },
-  });
-  const dirtyJson = JSON.stringify({
-    command: "check",
-    diagnostics: [
-      {
-        category: "format",
-        location: { path: flagPath ?? "early.yml", start: { line: 1 } },
-        message: "This key has no value.",
-        severity: "error",
-      },
-    ],
-    summary: {
-      changed: 0,
-      diagnosticsNotPrinted: 0,
-      errors: 1,
-      skipped: 0,
-      unchanged: 1,
-      warnings: 0,
-    },
-  });
-  const lines = [
-    "#!/bin/sh",
-    ...(flagPath === undefined
-      ? []
-      : [
-          'for a in "$@"; do',
-          `  if [ "$a" = "${flagPath}" ]; then`,
-          `    printf '%s\\n' '${dirtyJson}'`,
-          "    exit 1",
-          "  fi",
-          "done",
-        ]),
-    `printf '%s\\n' '${cleanJson}'`,
-  ];
-  await mkdir(join(worktree, "node_modules/.bin"), { recursive: true });
-  await writeExecutable(
-    join(worktree, "node_modules/.bin/biome"),
-    `${lines.join("\n")}\n`
-  );
-};
-
 const prepareDoorWorktree = async (
   dir: string,
   commonDir: string,
-  sha: string,
-  flagPath?: string
+  sha: string
 ): Promise<string> => {
   const worktree = join(commonDir, "life-door/worktree");
   await mkdir(join(commonDir, "life-door"), { recursive: true });
   runGitIn(dir, ["worktree", "add", "--quiet", "--detach", worktree, sha]);
-  await writeStubBiome(worktree, flagPath);
   return worktree;
 };
 
@@ -373,9 +319,6 @@ describe("door-measure scope and prune", (): void => {
       "apps/server/src/host/http/tools/messaging-tools.ts",
     ]);
     expect(serverChange).toContain("./scripts/gates/write-list-doc.test.ts");
-    expect(serverChange).toContain(
-      "./scripts/gates/biome-suppressions.test.ts"
-    );
     expect(serverChange).toContain("./scripts/gates/what-leaves.test.ts");
     expect(serverChange).toContain("./scripts/gates/wire-fixtures.test.ts");
 
@@ -469,7 +412,8 @@ describe("door-measure end-to-end new vs inherited", (): void => {
         expect(firstMeasure.checks.dupes.firstFailureLine).toContain(
           "duplicate block"
         );
-        expect(firstMeasure.checks.biome.result).toBe("pass");
+        expect(firstMeasure.checks.lint.origin).toBe("new");
+        expect(secondMeasure.checks.lint.origin).toBe("inherited");
         expect(secondMeasure.pr).toBe("direct");
         expect(secondMeasure.checks.naming.origin).toBe("inherited");
         expect(secondMeasure.checks.dupes.origin).toBe("inherited");
@@ -493,7 +437,7 @@ describe("door-measure multi-commit direct push", (): void => {
       try {
         const { badSecond, cleanBase, commonDir } =
           await createSyntheticRepo(dir);
-        await prepareDoorWorktree(dir, commonDir, cleanBase, "early.yml");
+        await prepareDoorWorktree(dir, commonDir, cleanBase);
         const logPath = join(commonDir, "life-door/multi-direct.jsonl");
         const record = requireMeasurement(
           await runDoorMeasure({
@@ -511,9 +455,9 @@ describe("door-measure multi-commit direct push", (): void => {
         expect(record.checks.naming.origin).toBe("new");
         expect(record.checks.dupes.result).toBe("fail");
         expect(record.checks.dupes.origin).toBe("new");
-        expect(record.checks.biome.result).toBe("fail");
-        expect(record.checks.biome.origin).toBe("new");
-        expect(record.checks.biome.firstFailureLine).toContain("early.yml");
+        expect(record.checks.lint.result).toBe("fail");
+        expect(record.checks.lint.origin).toBe("new");
+        expect(record.checks.lint.firstFailureLine).toContain("early.yml");
       } finally {
         await rm(dir, { force: true, recursive: true });
       }

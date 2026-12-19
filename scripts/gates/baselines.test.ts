@@ -7,7 +7,6 @@ import type { ReadAt } from "./baselines";
 import {
   baseInventoryOf,
   baselineRisesOf,
-  biomeOffsOf,
   CODE_TABLES,
   datedProblemsOf,
   isZoneSplit,
@@ -94,7 +93,7 @@ const readerOf =
   (side, path) =>
     files[path]?.[side];
 
-test("baselines: in-code tables, retiring, line caps, fallow, biome and the unaudited count", () => {
+test("baselines: in-code tables, retiring, line caps, fallow, lint and the unaudited count", () => {
   const table = (body: string) =>
     `const CAPS: Record<string, number> = ${body};\n`;
   const [file] = CODE_TABLES.find(([, name]) => name === "CAPS") ?? [];
@@ -188,40 +187,31 @@ test("baselines: in-code tables, retiring, line caps, fallow, biome and the unau
       "scripts/gates/exemptions.json": { base: row, head: row },
     })
   ).toEqual([]);
-  const biome = (rules: object) =>
-    JSON.stringify({ overrides: [{ includes: ["x/**"], linter: { rules } }] });
-  expect(biomeOffsOf(biome({ style: { noA: "off", noB: "error" } }))).toEqual([
-    "x/** style/noA",
-  ]);
+  // A lint suppression may only fall; a moved file keeps its count. Switching a rule off or listing it needs a key the
+  // permanent-allowances table may not gain.
+  const suppressions = (path: string, count: number) =>
+    JSON.stringify({ [path]: { "typescript/no-floating-promises": { count } } });
+  const SUPPRESSIONS = "scripts/gates/lint-suppressions.json";
   expect(
-    rises({
-      "biome.json": { base: biome({}), head: biome({ style: { noA: "off" } }) },
-    })
+    rises({ [SUPPRESSIONS]: { base: suppressions("x/a.ts", 1), head: suppressions("x/a.ts", 2) } })
   ).toEqual([
-    "biome.json switched off x/** style/noA without its exemptions.json row (gate biome)",
+    `${SUPPRESSIONS}["x/a.ts"]["typescript/no-floating-promises"]["count"] rose (1 -> 2)`,
   ]);
   // regression case: baselines-move-keeps-allowance
-  const biomeAt = (path: string) =>
-    JSON.stringify({
-      overrides: [
-        { includes: [path], linter: { rules: { style: { noA: "off" } } } },
-      ],
-    });
+  expect(
+    rises({ [SUPPRESSIONS]: { base: suppressions("x/old.ts", 1), head: suppressions("x/new.ts", 1) } })
+  ).toEqual([]);
+  const allowances = (listed: Record<string, string>) =>
+    JSON.stringify({ fallow: {}, "lint listed": listed, "lint off": {} });
+  const ALLOWANCES = "scripts/gates/permanent-allowances.json";
   expect(
     rises({
-      "biome.json": { base: biomeAt("x/old.ts"), head: biomeAt("x/new.ts") },
-    })
-  ).toEqual([]);
-  expect(
-    rises(
-      {
-        "biome.json": { base: biomeAt("x/old.ts"), head: biomeAt("x/new.ts") },
+      [ALLOWANCES]: {
+        base: allowances({}),
+        head: allowances({ "typescript/no-floating-promises": "style" }),
       },
-      ["x/old.ts"]
-    )
-  ).toEqual([
-    "biome.json switched off x/new.ts style/noA without its exemptions.json row (gate biome)",
-  ]);
+    })
+  ).toEqual([`${ALLOWANCES}["lint listed"] gained "typescript/no-floating-promises"`]);
   expect(
     isZoneSplit(
       { a: [], host: ["a"] },
@@ -346,7 +336,6 @@ test("baselines: existing past-due and closed-issue rows are listed; new past-du
 
 test("baselines: tableOf reads Sets, Maps, templates and nested tables", () => {
   const text =
-    // biome-ignore lint/suspicious/noTemplateCurlyInString: a gate test's source text, templates included.
     'const A = `${APP}/x`;\nconst KNOWN = new Set(["b", `${A}/y`]);\nconst N: Record<string, number> = { "k": 1 };';
   expect(tableOf(text, "KNOWN")).toEqual(["A/y", "b"]);
   expect(tableOf(text, "N")).toEqual({ k: 1 });

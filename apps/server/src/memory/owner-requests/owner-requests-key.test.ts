@@ -1,5 +1,4 @@
 import { describe, expect, spyOn, test } from "bun:test";
-// biome-ignore lint/performance/noNamespaceImport: test instruments fs reads for key-completeness verification
 import * as fs from "node:fs";
 import { rmSync } from "node:fs";
 import { rm, writeFile } from "node:fs/promises";
@@ -8,12 +7,9 @@ import { clock, DAY } from "../../core/clock";
 import { writeJson } from "../../core/files";
 import { LIFE_STATE_DIR, OWNER_DATA_DIR } from "../../core/paths";
 import { setSettings } from "../../core/settings";
-// biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as voices from "../../sources/voice-server/voice-server-speakers";
-// biome-ignore lint/performance/noNamespaceImport: spy on the number of inbox builds
 import * as iconPicks from "../ledger/icon-picks";
 import { projectSituationPath } from "../pages/situation-parts";
-// biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as who from "../people/read-people";
 import { editDraftByHand } from "./hand-edit";
 import {

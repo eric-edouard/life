@@ -113,7 +113,6 @@ export async function endAgentsOnOverMatters(agentService: AgentService) {
     return;
   }
   for (const e of matterEndsOf(agentService)) {
-    // biome-ignore lint/performance/noAwaitInLoops: one card withdrawn at a time
     await closeAssignment(agentService, e.assignment, e.outcome);
   }
 }

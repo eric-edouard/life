@@ -180,7 +180,6 @@ async function readySend(
   }
   const bytes: Uint8Array[] = [];
   for (const f of draft.files ?? []) {
-    // biome-ignore lint/performance/noAwaitInLoops: one at a time, as they were stamped
     bytes.push(await readVerifiedFile(f));
   }
   const refusal =

@@ -72,7 +72,6 @@ for (const parts of spans) {
   const samples = concatTypedArrays(parts, Float32Array);
   const pcm = join(dir, "span.f32");
   const oggPath = join(dir, "span.ogg");
-  // biome-ignore lint/performance/noAwaitInLoops: one span after the other, through one file
   await Bun.write(pcm, samples);
   await execOk([
     "ffmpeg",

@@ -692,7 +692,6 @@ export async function rewriteActionRefs(
   const toReread: RawRef[] = [];
   for (const a of actions) {
     const rawRefs = refsOfAction(a);
-    // biome-ignore lint/performance/noAwaitInLoops: small bounded action list per turn
     const nextRefs = await citeUnitRefs(
       rawRefs,
       reads,

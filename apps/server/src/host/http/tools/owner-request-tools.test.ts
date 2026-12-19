@@ -8,15 +8,12 @@ import {
   test,
 } from "bun:test";
 import { appendFileSync, rmSync } from "node:fs";
-// biome-ignore lint/performance/noNamespaceImport: a test ticks the clock
 import * as clocks from "../../../core/clock";
 import { OWNER_ASKER } from "../../../core/life-names";
 import { mayHaveGone } from "../../../core/refused";
 import type { MessageDraft } from "../../../memory/asks/draft";
 import { cursorAt } from "../../../memory/asks/draft";
-// biome-ignore lint/performance/noNamespaceImport: a test stands in for Life's reading of a draft's chat and its send
 import * as draftAsk from "../../../memory/owner-requests/draft-ask";
-// biome-ignore lint/performance/noNamespaceImport: a test stands in for the send
 import * as draftSend from "../../../memory/owner-requests/draft-send";
 import { STALE_OWNER_REQUEST } from "../../../memory/owner-requests/owner-request-version";
 import {
@@ -32,7 +29,6 @@ import {
 import { readAll } from "../../../memory/owner-requests/submitted-request-state";
 import { readSubmittedRequestVersion } from "../../../memory/owner-requests/submitted-request-version-reads";
 import { agentQuestionsNow } from "../../../memory/owner-requests/submitted-requests";
-// biome-ignore lint/performance/noNamespaceImport: a test stands in for WhatsApp's archive opening a message by its id
 import * as messageById from "../../../memory/units/message-by-id";
 import type { SourceEvent } from "../../../records/source";
 import { rpc, token } from "../../../test-data/connector/mcp-test-harness";
@@ -105,7 +101,6 @@ afterEach(() => {
 
 test("typed-card-only-from-his-app: asked only by his phone's token, never by an agent, another app on his token or a forged origin (the agent tool server: `shared-writes.test.ts`)", async () => {
   for (const over of [AGENT, PLAIN]) {
-    // biome-ignore lint/performance/noAwaitInLoops: one caller at a time
     const r = await askTyped(over);
     expect(r).toMatchObject({ isError: true });
     expect(r.content[0]?.text).toBe(TYPED_ONLY_REFUSAL);
@@ -181,7 +176,6 @@ test("typed-send-after-thread-moved: his phone's `sameSecond` refs are stored as
     { draft: typedDraft, sameSecond: [Other], seenUpTo: SEEN },
     { draft: typedDraft, seenUpTo: "msg:imessage|whatsapp:166/1" },
   ]) {
-    // biome-ignore lint/performance/noAwaitInLoops: one ask at a time
     const r = await askTyped(PHONE, { typed });
     expect(r).toMatchObject({ isError: true });
     expect(r.content[0]?.text).toContain("Mai Tran");
@@ -226,7 +220,6 @@ test("typed-card-only-from-his-app: his open typed card is answered from his pho
     },
     { cardVersion, options: ["drop"], ref },
   ]) {
-    // biome-ignore lint/performance/noAwaitInLoops: one answer at a time
     const r = await call("answer_request_for_owner", args, PLAIN);
     expect(r.content[0]?.text).toBe(TYPED_ANSWER_REFUSAL);
   }

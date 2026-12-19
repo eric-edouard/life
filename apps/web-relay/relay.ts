@@ -289,7 +289,6 @@ async function pipe(
   socket.resume();
   try {
     while (true) {
-      // biome-ignore lint/performance/noAwaitInLoops: one chunk at a time is the backpressure
       const chunk = await recv.read(CHUNK);
       if (chunk.length === 0) {
         break;
@@ -409,7 +408,6 @@ export async function serveSignups(
 ) {
   let waiting = 0;
   while (true) {
-    // biome-ignore lint/performance/noAwaitInLoops: one accept at a time; each connection runs on its own
     const incoming = await endpoint.acceptNext();
     if (!incoming) {
       return;
@@ -465,7 +463,6 @@ async function serveMac(
   let freed: () => void = () => undefined;
   while (true) {
     if (inFlight >= STREAMS_PER_CONNECTION) {
-      // biome-ignore lint/performance/noAwaitInLoops: the next stream waits for one in flight to end
       await Promise.race([
         new Promise<void>((resolve) => {
           freed = resolve;

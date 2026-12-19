@@ -352,7 +352,6 @@ export function chatFilterReader(deps: ChatFilterDeps = depsNow()) {
       return;
     }
     for (const entries of callsOf(due).slice(0, CALLS_A_PASS)) {
-      // biome-ignore lint/performance/noAwaitInLoops: one call at a time, each kept before the next
       if (!(await askAbout(fold, on, entries))) {
         return;
       }

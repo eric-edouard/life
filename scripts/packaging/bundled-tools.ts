@@ -184,7 +184,6 @@ const buildUncachedBridges = async (
   ]);
   for (const { cachedBin, cmd, src } of uncached) {
     const partial = `${cachedBin}.partial`;
-    // biome-ignore lint/performance/noAwaitInLoops: the builds share the machine's cores
     await rm(partial, { force: true });
     await execOk([...BRIDGE_GO_BUILD, "-o", partial, `./${cmd}`], {
       cwd: src,

@@ -1,5 +1,4 @@
 import { describe, expect, test as it, spyOn } from "bun:test";
-// biome-ignore lint/performance/noNamespaceImport: test the real adapter with deterministic domain outcomes
 import * as backups from "../backups/backup";
 import { buildBackupCommand } from "./backup-command";
 import { runCommander } from "./cli-output";

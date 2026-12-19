@@ -210,7 +210,6 @@ export async function runMatterFixture(
   let rejected = 0;
   for (const batch of fixture.batches) {
     const all = [...byId.values()];
-    // biome-ignore lint/performance/noAwaitInLoops: sequential batch replay
     const res = await observeMatter(
       {
         items: batch,
@@ -392,7 +391,6 @@ export async function evaluateMatterFiles(
         while (!stopped && next < files.length) {
           const i = next;
           next += 1;
-          // biome-ignore lint/performance/noAwaitInLoops: each worker owns one CLI slot
           await evalOne(files[i] as string, i);
         }
       }

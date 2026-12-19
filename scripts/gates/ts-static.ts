@@ -1,32 +1,10 @@
 // Each tool owns one inventory; no network, build, live data or automatic baseline rewrite.
 
-import {
-  access,
-  mkdir,
-  mkdtemp,
-  readFile,
-  rename,
-  rm,
-  symlink,
-  writeFile,
-} from "node:fs/promises";
-import { join, relative, resolve } from "node:path";
-import { git, gitOut } from "@life/server/src/core/git";
+import { relative } from "node:path";
 import { execSyncResult, parseScriptArgs } from "../shared/script-cli";
-import type { GateFinding, KeyedProblem } from "./findings-baseline";
-import {
-  checkFindingBaseline,
-  findingCountsOf,
-  runFindingGate,
-  splitKeyedProblemsOf,
-} from "./findings-baseline";
+import type { GateFinding } from "./findings-baseline";
+import { checkFindingBaseline, runFindingGate } from "./findings-baseline";
 
-type Diagnostic = {
-  category: string;
-  message: string;
-  severity: string;
-  location?: { path?: string; start?: { line: number } };
-};
 const pathOf = (path: string): string =>
   path.startsWith("/") ? relative(process.cwd(), path) : path;
 const reportOf = (command: string[], cwd?: string) => {
@@ -38,325 +16,75 @@ const reportOf = (command: string[], cwd?: string) => {
   if (report.error) {
     throw new Error(report.message);
   }
-  if (report.summary?.diagnosticsNotPrinted) {
-    throw new Error("Biome omitted diagnostics");
-  }
-  for (const diagnostic of report.workspace_diagnostics ?? []) {
-    // Native app directories have no npm manifest; manual TS entries are still analyzed.
-    if (
-      diagnostic.degrades_analysis &&
-      diagnostic.kind !== "glob-matched-no-package-json"
-    ) {
-      throw new Error(`${diagnostic.path}:1: ${diagnostic.message}`);
-    }
-  }
-  return report;
-};
-const biomeFindingsOf = (report: {
-  diagnostics: Diagnostic[];
-}): GateFinding[] =>
-  report.diagnostics
-    .filter((d: Diagnostic): boolean =>
-      ["error", "warning", "fatal"].includes(d.severity)
-    )
-    .map(
-      (
-        d: Diagnostic
-      ): { path: string; line: number; message: string; key: string } => {
-        const path = pathOf(d.location?.path ?? "biome.json");
-        return {
-          path,
-          line: Math.max(1, d.location?.start?.line ?? 1),
-          message: `${d.category}: ${d.message}`,
-          key: d.category === "plugin" ? `${path}:${d.message}` : d.category,
-        };
-      }
-    );
-interface BiomeSummary {
-  diagnosticsNotPrinted?: number;
-  errors?: number;
-  skipped?: number;
-  unchanged?: number;
-  warnings?: number;
-}
-interface BiomeReport {
-  command?: string;
-  diagnostics: Diagnostic[];
-  summary?: BiomeSummary;
-}
-const FAILED_BIOME_SCAN =
-  /^(?:parse|deserialize|internalError|internal|io)(?:\/|$)/u;
-const LINTABLE_PATH = /\.(?:tsx?|json)$/u;
-
-const isSummaryIncomplete = (
-  report: BiomeReport,
-  findingsCount: number,
-  isSummaryRequired: boolean
-): boolean => {
-  const { summary } = report;
-  if (!summary) {
-    return isSummaryRequired;
-  }
-  const hasBadTotals =
-    isSummaryRequired &&
-    (report.command !== "check" ||
-      !((summary.unchanged ?? 0) > 0) ||
-      (summary.errors ?? 0) + (summary.warnings ?? 0) !== findingsCount);
-  return (
-    hasBadTotals ||
-    (summary.skipped ?? 0) !== 0 ||
-    (summary.diagnosticsNotPrinted ?? 0) !== 0
-  );
-};
-
-const assertCompleteBiomeReport = (
-  report: BiomeReport,
-  findings: GateFinding[],
-  isSummaryRequired = false
-): void => {
-  const hasFatal = report.diagnostics.some(
-    (d: Diagnostic): boolean =>
-      d.severity === "fatal" ||
-      !d.category ||
-      FAILED_BIOME_SCAN.test(d.category)
-  );
-  if (
-    isSummaryIncomplete(report, findings.length, isSummaryRequired) ||
-    hasFatal
-  ) {
-    throw new Error("Incomplete Biome scan. Refusing to use partial report.");
-  }
-};
-
-const readBiomeReport = (paths: string[] = [], cwd?: string): BiomeReport => {
-  const report: BiomeReport = reportOf(
-    [
-      resolve("node_modules/.bin/biome"),
-      "check",
-      "--reporter=json",
-      "--max-diagnostics=none",
-      ...paths,
-    ],
-    cwd
-  );
   return report;
 };
 
-const readBiomeFindings = (
-  paths: string[] = [],
-  cwd?: string,
-  isSummaryRequired = false
-): GateFinding[] => {
-  const report = readBiomeReport(paths, cwd);
-  const findings = biomeFindingsOf(report);
-  assertCompleteBiomeReport(report, findings, isSummaryRequired);
-  return findings;
-};
-/** A scoped lint cannot spend a whole-repo allowance: each rule stays at or below its base-file count. */
-const keyedScopedBiomeProblemsOf = (
-  before: GateFinding[],
-  after: GateFinding[]
-): KeyedProblem[] => {
-  const previous = findingCountsOf(before);
-  return Object.entries(findingCountsOf(after)).flatMap(
-    ([key, count]: [string, number]): KeyedProblem[] =>
-      count > (previous[key] ?? 0)
-        ? [
-            {
-              key,
-              message: `${key}: ${count} findings, base files ${previous[key] ?? 0}; remove new findings`,
-            },
-          ]
-        : []
-  );
-};
+const LINT_SUPPRESSIONS = "scripts/gates/lint-suppressions.json";
+/**
+ * The whole repo, every time. An error over `lint-suppressions.json`'s count for its file and rule blocks, and so does
+ * a count that fell (prune it); inline disable comments count for nothing; a file that does not parse blocks.
+ */
+export const LINT_COMMAND = [
+  "bun",
+  "lint",
+  "--type-aware",
+  "--no-inline-config",
+  "--exit-on-fatal-error",
+  `--suppressions-location=${LINT_SUPPRESSIONS}`,
+  "--format=unix",
+] as const;
+const LISTED_LINT = / \[Warning\/(?<rule>[^\]]+)\]$/u;
 
-const scopedBiomeProblemsOf = (
-  before: GateFinding[],
-  after: GateFinding[]
-): string[] =>
-  keyedScopedBiomeProblemsOf(before, after).map(
-    (problem: KeyedProblem): string => problem.message
-  );
-
-const isPresent = async (path: string): Promise<boolean> => {
-  try {
-    await access(path);
-    return true;
-  } catch {
-    return false;
-  }
-};
-const presentPathsOf = async (
-  paths: string[],
-  snapshot: string
-): Promise<string[]> => {
-  const statuses = await Promise.all(
-    paths.map(
-      async (path: string): Promise<{ path: string; isPresent: boolean }> => ({
-        path,
-        isPresent: await isPresent(join(snapshot, path)),
-      })
-    )
-  );
-  return statuses
-    .filter(
-      (status: { path: string; isPresent: boolean }): boolean =>
-        status.isPresent
-    )
-    .map((status: { path: string; isPresent: boolean }): string => status.path);
-};
-
-const exportBiomeBase = async (
-  base: string,
-  staging: string
-): Promise<void> => {
-  const archive = `${staging}.tar`;
-  try {
-    for (const command of [
-      ["git", "archive", "--format=tar", "--output", archive, base],
-      ["tar", "-xf", archive, "-C", staging],
-    ]) {
-      const result = execSyncResult(command);
-      if (result.code !== 0) {
-        throw new Error(result.stderr);
-      }
-    }
-  } finally {
-    await rm(archive, { force: true });
-  }
-};
-
-const configureBiomeBase = async (staging: string): Promise<void> => {
-  await symlink(resolve("node_modules"), join(staging, "node_modules"), "dir");
-  const file = join(staging, "biome.json");
-  const config = JSON.parse(await readFile(file, "utf8"));
-  config.vcs = { ...config.vcs, enabled: false };
-  await writeFile(file, JSON.stringify(config));
-};
-
-const publishBiomeBase = async (
-  base: string,
-  staging: string,
-  snapshot: string
-): Promise<void> => {
-  await exportBiomeBase(base, staging);
-  await configureBiomeBase(staging);
-  try {
-    await rename(staging, snapshot);
-  } catch (error) {
-    if (!(await isPresent(snapshot))) {
-      throw error;
+/** Warnings (listed rules) as one `listed:` line; everything else is the blocking report. Pure. */
+export const lintReportOf = (
+  stdout: string
+): { blocking: string[]; listed: string | undefined } => {
+  const rules = new Set<string>();
+  let warnings = 0;
+  const blocking: string[] = [];
+  for (const line of stdout.split("\n").filter(Boolean)) {
+    const rule = LISTED_LINT.exec(line)?.groups?.rule;
+    if (rule === undefined) {
+      blocking.push(line);
+    } else {
+      warnings += 1;
+      rules.add(rule);
     }
   }
+  const listed =
+    warnings > 0
+      ? `listed: lint: ${warnings} findings of ${rules.size} listed rules (run bun lint to see them)`
+      : undefined;
+  return { blocking, listed };
 };
 
-const readBiomeBaseSnapshot = async (base: string): Promise<string> => {
-  // Immutable source snapshot, using this checkout's pinned tools; never edit the builder's files.
-  const snapshots = resolve(".build/biome-base");
-  const snapshot = join(snapshots, base);
-  if (await isPresent(snapshot)) {
-    return snapshot;
-  }
-  await mkdir(snapshots, { recursive: true });
-  const staging = await mkdtemp(join(snapshots, "building-"));
-  try {
-    await publishBiomeBase(base, staging, snapshot);
-  } finally {
-    await rm(staging, { force: true, recursive: true });
-  }
-  return snapshot;
-};
-
-const reportScopedBiome = (problems: KeyedProblem[], count: number): void => {
-  const { blocking, listed } = splitKeyedProblemsOf("biome", problems);
-  for (const item of listed) {
-    process.stdout.write(`listed: ${item}\n`);
-  }
-  for (const problem of blocking) {
-    process.stderr.write(`${problem}\n`);
-  }
-  if (blocking.length > 0) {
+/** Formatting is listed; a file the formatter cannot parse (exit 2) blocks, as malformed JSON did under the old gate. */
+const checkFormat = (): void => {
+  const fmt = execSyncResult(["bun", "fmt", "--list-different", "."]);
+  if (fmt.code === 2) {
+    process.stderr.write(`${fmt.stdout}${fmt.stderr}`);
     process.exitCode = 1;
-  } else {
-    const listedSuffix = listed.length > 0 ? `, ${listed.length} listed` : "";
-    process.stdout.write(
-      `Scoped Biome: ${count} files, no rising blocking findings${listedSuffix} (full inventory checked on landing)\n`
-    );
+    return;
+  }
+  if (![0, 1].includes(fmt.code)) {
+    throw new Error(`bun fmt (${fmt.code}): ${fmt.stderr}`);
+  }
+  for (const file of fmt.stdout.split("\n").filter(Boolean)) {
+    process.stdout.write(`listed: fmt: ${file} (run bun fmt)\n`);
   }
 };
 
-const reductionsOf = (
-  before: GateFinding[],
-  after: GateFinding[]
-): string[] => {
-  const current = findingCountsOf(after);
-  return Object.entries(findingCountsOf(before)).flatMap(([key, count]) => {
-    const drop = count - (current[key] ?? 0);
-    return drop > 0 ? [`${key} (-${drop})`] : [];
-  });
-};
-
-const checkScopedBiome = async (paths: string[]): Promise<void> => {
-  const current = await presentPathsOf(paths, process.cwd());
-  const findings = current.length > 0 ? readBiomeFindings(current) : [];
-  const base = gitOut(".", ["merge-base", "origin/main", "HEAD"]);
-  if (!base) {
-    throw new Error(
-      "Scoped Biome needs a comparison base; run the whole check"
-    );
+const checkLint = (): void => {
+  const lint = execSyncResult([...LINT_COMMAND]);
+  const { blocking, listed } = lintReportOf(lint.stdout);
+  if (listed) {
+    process.stdout.write(`${listed}\n`);
   }
-  const snapshot = await readBiomeBaseSnapshot(base);
-  const previous = await presentPathsOf(paths, snapshot);
-  const known = new Set(current.concat(previous));
-  if (paths.some((path) => !known.has(path))) {
-    throw new Error("Scoped Biome path exists in neither tree");
+  if (lint.code !== 0) {
+    process.stderr.write(`${[...blocking, lint.stderr.trim()].filter(Boolean).join("\n")}\n`);
+    process.exitCode = 1;
   }
-  const before =
-    previous.length > 0 ? readBiomeFindings(previous, snapshot) : [];
-  reportScopedBiome(keyedScopedBiomeProblemsOf(before, findings), paths.length);
-};
-
-const changedLintablePathsOf = (base: string): string[] => [
-  ...new Set(
-    [
-      ...gitOut(".", ["diff", "--no-renames", "--name-only", "-z", base]).split(
-        "\0"
-      ),
-      ...gitOut(".", [
-        "ls-files",
-        "--others",
-        "--exclude-standard",
-        "-z",
-      ]).split("\0"),
-    ].filter(
-      (path: string): boolean => Boolean(path) && LINTABLE_PATH.test(path)
-    )
-  ),
-];
-
-/** On full Biome runs, changed files still cannot rise above origin/main even when global ceilings have headroom. */
-const changedBiomeProblems = async (
-  findings: GateFinding[]
-): Promise<KeyedProblem[]> => {
-  const mergeBase = git(".", ["merge-base", "origin/main", "HEAD"]);
-  const base =
-    mergeBase.exitCode === 0 ? mergeBase.stdout.toString().trim() : "";
-  const changed = base ? changedLintablePathsOf(base) : [];
-  if (changed.length === 0) {
-    return [];
-  }
-  const snapshot = await readBiomeBaseSnapshot(base);
-  const previous = await presentPathsOf(changed, snapshot);
-  const before =
-    previous.length > 0 ? readBiomeFindings(previous, snapshot) : [];
-  const changedSet = new Set(changed);
-  return keyedScopedBiomeProblemsOf(
-    before,
-    findings.filter((finding: GateFinding): boolean =>
-      changedSet.has(finding.path)
-    )
-  );
+  checkFormat();
 };
 
 /** A row of Fallow's JSON report. */
@@ -492,7 +220,6 @@ const readDupeFindings = (): GateFinding[] => {
   );
 };
 const TS_BASELINES = {
-  biome: "scripts/gates/biome-baseline.json",
   fallow: "scripts/gates/fallow-baseline.json",
   dupes: "scripts/gates/fallow-dupes-baseline.json",
   fallowPolicy: "scripts/gates/fallow-policy-baseline.json",
@@ -500,26 +227,14 @@ const TS_BASELINES = {
 if (import.meta.main) {
   const { positionals } = parseScriptArgs({
     allowPositionals: true,
-    usage: "Usage: bun scripts/gates/ts-static.ts <biome|fallow|dupes>",
+    usage: "Usage: bun scripts/gates/ts-static.ts <lint|fallow|dupes>",
   });
   try {
-    if (positionals[0] === "biome" && positionals.length > 1) {
-      await checkScopedBiome(positionals.slice(1));
-    } else if (positionals[0] === "biome") {
-      const isShrinking = Bun.env.SHRINK_BASELINES === "1";
-      const findings = readBiomeFindings([], undefined, isShrinking);
-      const extraKeyedProblems = isShrinking
-        ? []
-        : await changedBiomeProblems(findings);
-      runFindingGate((): void => {
-        checkFindingBaseline(TS_BASELINES.biome, findings, [], {
-          extraKeyedProblems,
-          tool: "biome",
-        });
-      });
+    const kind = positionals[0];
+    if (kind === "lint") {
+      checkLint();
     } else {
       runFindingGate((): void => {
-        const kind = positionals[0];
         if (kind === "fallow") {
           checkFallowBaselines(readFallowFindings());
         } else if (kind === "dupes") {
@@ -527,7 +242,7 @@ if (import.meta.main) {
             tool: "dupes",
           });
         } else {
-          throw new Error("Expected biome, fallow or dupes");
+          throw new Error("Expected lint, fallow or dupes");
         }
       });
     }
@@ -539,14 +254,8 @@ if (import.meta.main) {
 }
 
 export {
-  assertCompleteBiomeReport,
-  biomeFindingsOf,
-  readBiomeFindings,
-  readBiomeReport,
   readDupeFindings,
   readFallowFindings,
-  reductionsOf,
-  scopedBiomeProblemsOf,
   suppressionFindingsOf,
   TS_BASELINES,
 };

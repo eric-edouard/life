@@ -166,11 +166,8 @@ const runFormatters = (
       dir,
       env
     );
-    commandOf(
-      ["bunx", "biome", "check", "--write", ...files.formatted],
-      dir,
-      env
-    );
+    commandOf(["bun", "lint", "--fix", ...files.formatted], dir, env);
+    commandOf(["bun", "fmt", ...files.formatted], dir, env);
   }
   if (files.swift.length > 0) {
     commandOf(["swift", "format", "--in-place", ...files.swift], dir, env);
@@ -256,7 +253,7 @@ const landFormatterDiff = (dir: string, candidate: string): string => {
   );
   const head = gitIn(["rev-parse", "HEAD"], dir);
   const body = [
-    `The promoter's deterministic autofix for main snapshot ${candidate}: \`biome check --write\` and \`swift format\` on the files it changed. No model wrote this.`,
+    `The promoter's deterministic autofix for main snapshot ${candidate}: \`bun lint --fix\`, \`bun fmt\` and \`swift format\` on the files it changed. No model wrote this.`,
     "",
     "## Focused review",
     `Reviewed head: ${head}`,

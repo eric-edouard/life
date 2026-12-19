@@ -442,7 +442,6 @@ async function runReplay(
   try {
     makeCopy(dir, c.from);
     for (const e of events) {
-      // biome-ignore lint/performance/noAwaitInLoops: one event at a time, in time order: the clock only moves forward
       const sha = await nightlyAt(e.at);
       if (sha !== unpacked) {
         connector?.child.kill();
@@ -469,7 +468,6 @@ async function runReplay(
           stdin: new Blob([JSON.stringify(e)]),
           stdout: "ignore",
         });
-        // biome-ignore lint/performance/noAwaitInLoops: agents take each event in turn, on one copy
         if ((await child.exited.finally(() => closeSync(log))) !== 0) {
           failed.set(a.name, (failed.get(a.name) ?? 0) + 1);
         }
@@ -597,7 +595,6 @@ async function runRules(c: ReplayCases, keep: boolean) {
     const dir = join(COPIES, `${run}-${rule.id}`);
     try {
       makeCopy(dir, rule.at);
-      // biome-ignore lint/performance/noAwaitInLoops: one copy at a time
       await unpackAt(dir, await nightlyAt(rule.at), last);
       const out = await execOk(
         ["bun", "life", "memory", "rule-matches", JSON.stringify(rule)],

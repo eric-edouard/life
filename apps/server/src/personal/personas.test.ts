@@ -6,18 +6,14 @@ import { clock, DAY } from "../core/clock";
 import { setSettings, settings } from "../core/settings";
 import type { Truth } from "../memory/identity/read-truth";
 import { OWNER } from "../memory/identity/read-truth";
-// biome-ignore lint/performance/noNamespaceImport: test spies on indexed voice reader
 import * as memoryReads from "../memory/index/memory-reads";
-// biome-ignore lint/performance/noNamespaceImport: test spies on pagedNow
 import * as closeness from "../memory/people/closeness";
 import {
   exchangeCountsOf,
   pairCountsOf,
 } from "../memory/people/exchange-counts";
-// biome-ignore lint/performance/noNamespaceImport: test spies on readPeople
 import * as readPeopleModule from "../memory/people/read-people";
 import { inputsOf, isDue } from "../memory/runs/run";
-// biome-ignore lint/performance/noNamespaceImport: test spies on OWN_WRITING table
 import * as sources from "../memory/units/sources";
 import type { AskOnceOptions } from "../models/model-call";
 import type { SourceEvent } from "../records/source";

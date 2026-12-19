@@ -12,7 +12,6 @@ import {
   isPastCursor,
   latestCursorOf,
 } from "../asks/draft";
-// biome-ignore lint/performance/noNamespaceImport: a test stands in for the sources Life reads
 import * as sourcesModule from "../units/sources";
 import { answerSubmittedRequest } from "./answer-submitted-request";
 import { withdrawDraftsAnsweredInChat } from "./answered-himself";

@@ -1,5 +1,4 @@
 import { expect, test as it, spyOn } from "bun:test";
-// biome-ignore lint/performance/noNamespaceImport: the test pins the deletion's clock
 import * as clocks from "../../core/clock";
 import { readSettings, setSettings } from "../../core/settings";
 import {

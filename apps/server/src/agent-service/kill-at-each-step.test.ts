@@ -7,24 +7,20 @@ import {
 import { DAY } from "../core/clock";
 import { isPending } from "../memory/owner-requests/draft-contest";
 import { agentQuestionsNow } from "../memory/owner-requests/submitted-requests";
-// biome-ignore lint/performance/noNamespaceImport: the tick's model call is stubbed
 import * as run from "../memory/runs/run";
 import { OWNER_REQUESTS } from "../memory/store/memory-paths";
 import { tick } from "./agent-service-cycle";
 import { reconcileAgentService } from "./agent-turns/recover-agent-turns";
 import { settleAgentTurn } from "./agent-turns/settle-agent-turn";
 import { endAssignment, register } from "./assignments/assignment-writes";
-// biome-ignore lint/performance/noNamespaceImport: a step is cut where it is called
 import * as ownerRequestAsks from "./owner-requests/owner-request-asks";
 import {
   submitAgentRequest,
   withdrawOrphanedRequests,
 } from "./owner-requests/owner-request-asks";
 import type { AgentService } from "./store/agent-service-writes";
-// biome-ignore lint/performance/noNamespaceImport: a step is cut where it is called
 import * as agentServiceWrites from "./store/agent-service-writes";
 import { openAgentServiceStore } from "./store/agent-service-writes";
-// biome-ignore lint/performance/noNamespaceImport: a step is cut where it is called
 import * as turnWrites from "./store/turn-writes";
 import type { TestAgentService } from "./test-support/test-agent-service";
 import {
@@ -124,7 +120,6 @@ const live = async ({
           agentService,
           on(agentService, id)
         );
-        // biome-ignore lint/nursery/useAtomicUpdates: one life runs at a time; nothing else writes its card meanwhile
         card.id = asked;
       }
     },
@@ -138,7 +133,6 @@ const live = async ({
     ) {
       return;
     }
-    // biome-ignore lint/performance/noAwaitInLoops: an agent's life, one stage after the other
     await stage();
   }
   if (!isCut()) {
@@ -227,7 +221,6 @@ const isCutInFirstLife = async (
   life: Omit<Life, "isCut">,
   step: [string, StepModule, string] | undefined
 ): Promise<boolean> => {
-  // biome-ignore lint/nursery/noUnsafeTypeAssertion: the step's module, one of its exported functions by name
   const target = step?.[1] as Record<string, () => never> | undefined;
   const crash =
     step && target

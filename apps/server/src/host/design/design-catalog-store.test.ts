@@ -216,7 +216,6 @@ test("design-cli-basic-writes: validated CLI changes use one history and audit w
     ["set", "answer.body.size", "23"],
     ["undo", "--said", " "],
   ]) {
-    // biome-ignore lint/performance/noAwaitInLoops: preserve history ordering
     expect(await run(args)).toBe(2);
   }
   expect(rowsOf(OWNER_CHANGES, OwnerChange)).toHaveLength(afterReset);

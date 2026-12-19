@@ -21,7 +21,7 @@ describe("promotion preflight interruption", () => {
     async (scenario) => {
       const run = await runCheck(scenario);
       expect(run.exit).toBe(scenario.code);
-      expect(run.stderr).toContain("preflight biome failed");
+      expect(run.stderr).toContain("preflight lint failed");
     },
     TEST_TIMEOUT_MS
   );

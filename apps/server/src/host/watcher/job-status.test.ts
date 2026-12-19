@@ -331,7 +331,6 @@ describe("job bookkeeping", (): void => {
       }
     );
     while (outcomes.length > 0) {
-      // biome-ignore lint/performance/noAwaitInLoops: one retry after another, as the sync loop runs them
       await job.run();
     }
     expect(

@@ -12,7 +12,6 @@ import {
 } from "bun:test";
 import { randomUUID } from "node:crypto";
 import { existsSync, statSync } from "node:fs";
-// biome-ignore lint/performance/noNamespaceImport: spies replace the real module functions.
 import * as fs from "node:fs/promises";
 import {
   copyFile,

@@ -15,7 +15,6 @@ import { Ask } from "./request-submission";
 // The requests’ stored lines (`requests-for-owner.jsonl`, `submitted-requests.ts` reads and writes them) and a request as read: one
 // `asked` line and the lines after it, each kind's shape here.
 
-// biome-ignore lint/performance/noBarrelFile: re-exports canonical path from memory-paths.ts for existing callers
 export { OWNER_REQUESTS } from "../store/memory-paths";
 
 /** The version request records use. */

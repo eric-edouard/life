@@ -37,7 +37,6 @@ const ask = (n: number) => ({
 async function sentCards(n: number, sentAt: (i: number) => string) {
   const ids: string[] = [];
   for (let i = 0; i < n; i += 1) {
-    // biome-ignore lint/performance/noAwaitInLoops: one card after another, as asked
     const { id } = await submitOwnerRequest("planner", ask(i), NOW);
     const line = {
       id,

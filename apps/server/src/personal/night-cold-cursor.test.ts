@@ -12,13 +12,11 @@ import { setSettings, settings } from "../core/settings";
 import { communicationStylePath } from "../memory/communication-styles/communication-style-read";
 import { communicationStyles } from "../memory/communication-styles/communication-styles";
 import { OWNER } from "../memory/identity/read-truth";
-// biome-ignore lint/performance/noNamespaceImport: test spies on pagedNow
 import * as closenessModule from "../memory/people/closeness";
 import { closeness } from "../memory/people/closeness-writer";
 import { readExchangeCounts } from "../memory/people/exchange-counts";
 import { writeExchangeCounts } from "../memory/people/exchange-counts-writer";
 import { writeMentions } from "../memory/people/mentions-writer";
-// biome-ignore lint/performance/noNamespaceImport: test spies on readPeople
 import * as readPeopleModule from "../memory/people/read-people";
 import {
   CLOSENESS,

@@ -13,7 +13,6 @@ export const readRunning = (root: string) =>
 /** Waits until `readRunning(root)` no longer gives `running` (new code, or his sources changed); its host starts it again. */
 export async function untilNewCode(running: string, root: string) {
   while (readRunning(root) === running) {
-    // biome-ignore lint/performance/noAwaitInLoops: waits for new code
     await Bun.sleep(30_000);
   }
 }

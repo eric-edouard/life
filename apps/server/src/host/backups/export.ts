@@ -510,7 +510,6 @@ export async function stage(
   for (const db of ARCHIVED.map((s) => archiveDb(s.name, archive)).filter(
     existsSync
   )) {
-    // biome-ignore lint/performance/noAwaitInLoops: one copy at a time
     await copyDb(db, join(dir, "archive", basename(db)));
   }
   if (existsSync(join(archive, "media"))) {
@@ -527,7 +526,7 @@ export async function stage(
     const sha256 =
       was?.size === size && was.mtime === mtime
         ? was.sha256
-        : // biome-ignore lint/performance/noAwaitInLoops: one file at a time, streamed: the media alone is gigabytes
+        :
           await sha256Of(join(dir, path));
     files.push({ mtime, path, sha256, size });
   }

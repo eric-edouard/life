@@ -172,7 +172,6 @@ async function indexStale(db: Db, embedder: Embedder, since: number | null) {
       break;
     }
     for (const id of ids) {
-      // biome-ignore lint/performance/noAwaitInLoops: one conversation at a time
       await indexConversation(db, embedder, id, touched.through, centroids);
     }
   }

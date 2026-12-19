@@ -127,7 +127,6 @@ export async function withdrawOpenRequests(
   for (const d of assignmentRequestsOf(db, s, pending)) {
     if (!(owners && isDurableMatterCard(db, d, owners.get(d.id)))) {
       // As the agent that asked it, a folded card's included: the agent service checked it is this assignment's.
-      // biome-ignore lint/performance/noAwaitInLoops: one append at a time
       await submitOwnerRequest(AGENT_SERVICE_ID, {
         agent: d.agent,
         why,
@@ -160,7 +159,6 @@ export const withdrawOrphanedRequests = async (
       : [];
   });
   for (const { d, why } of orphans) {
-    // biome-ignore lint/performance/noAwaitInLoops: one append at a time
     await submitOwnerRequest(AGENT_SERVICE_ID, {
       agent: d.agent,
       why,

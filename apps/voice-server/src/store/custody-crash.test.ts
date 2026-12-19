@@ -35,7 +35,6 @@ test.each(["before-audio", "after-audio", "after-row"])(
         expect(rows).toHaveLength(phase === "after-row" ? 1 : 0);
         for (const row of rows) {
           expect(
-            // biome-ignore lint/performance/noAwaitInLoops: check the object before closing its archive.
             await diskAudioStore(join(dir, "audio")).get(row.objectKey)
           ).toEqual(new Uint8Array([1, 2, 3]));
         }

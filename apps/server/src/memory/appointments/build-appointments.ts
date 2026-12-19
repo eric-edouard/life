@@ -278,7 +278,6 @@ async function readCitedEvents(
     const listedEvent = byId.get(line.event);
     const e =
       listedEvent ??
-      // biome-ignore lint/performance/noAwaitInLoops: one lookup per nominated receipt at Google's rate limit
       (await readCalendarEvent(line.calendar, s.account, line.event));
     if (e === null) {
       // The watcher verifies the deletion and writes the refusal under this id.

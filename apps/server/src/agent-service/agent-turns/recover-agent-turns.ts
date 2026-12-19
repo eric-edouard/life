@@ -319,7 +319,6 @@ export async function stopWithdrawn(agentService: AgentService, at = clock()) {
     for (const { assignment_id: id } of rows) {
       const s = assignmentOf(agentService.db, id);
       const t = s && openTurn(agentService.db, s.agent_id);
-      // biome-ignore lint/performance/noAwaitInLoops: one stop at a time, few cards
       await (t && t.assignment_id === id && !t.begun_at
         ? cancelOpenTurn(agentService, t.agent_id, t)
         : undefined);

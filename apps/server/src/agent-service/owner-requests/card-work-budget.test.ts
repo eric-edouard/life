@@ -26,7 +26,6 @@ import { recordDelivered } from "../../memory/owner-requests/owner-request-deliv
 import { submitOwnerRequest } from "../../memory/owner-requests/submit-owner-request";
 import { OWNER_REQUESTS } from "../../memory/owner-requests/submitted-request-events";
 import { agentQuestionsNow } from "../../memory/owner-requests/submitted-requests";
-// biome-ignore lint/performance/noNamespaceImport: test stubs model run
 import * as run from "../../memory/runs/run";
 import {
   explainedOf,

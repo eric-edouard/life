@@ -139,7 +139,6 @@ export async function signBackIn(onLinked: (n: Network) => void) {
       const form = n.remembersForm ? forms[n.name] : undefined;
       const last = readStarted()[n.name];
       if (form && !(last && now < last.retryAt)) {
-        // biome-ignore lint/performance/noAwaitInLoops: one network's sign-in at a time
         await startWith(n, form, now, onLinked);
       }
     }

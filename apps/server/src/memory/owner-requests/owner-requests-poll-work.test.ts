@@ -11,7 +11,6 @@ import { rmSync } from "node:fs";
 import { appendFile, rm } from "node:fs/promises";
 import { HOUR, MIN } from "../../core/clock";
 import { countReads, rowsFrom } from "../../test-data/read-counter";
-// biome-ignore lint/performance/noNamespaceImport: the test counts the index reads
 import * as store from "./owner-request-store";
 import {
   submitOwnerRequest,

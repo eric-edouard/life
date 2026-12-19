@@ -1,9 +1,9 @@
 // Reserved by check.ts --promotion. A retry is never evidence that a check passed.
 const INTERRUPTED_CHECK = 76;
 
-const biomeEcho = "$ bun scripts/gates/ts-static.ts biome";
-const biomeSignal =
-  'error: script "check:biome" was terminated by signal SIGTERM (Polite quit request)';
+const lintEcho = "$ bun scripts/gates/ts-static.ts lint";
+const lintSignal =
+  'error: script "check:lint" was terminated by signal SIGTERM (Polite quit request)';
 
 const isInterruptedStep = (
   name: string,
@@ -16,10 +16,10 @@ const isInterruptedStep = (
   const text = output.trim();
   return (
     text === "" ||
-    (name === "biome" &&
-      (text === biomeEcho ||
-        text === biomeSignal ||
-        text === `${biomeEcho}\n${biomeSignal}`))
+    (name === "lint" &&
+      (text === lintEcho ||
+        text === lintSignal ||
+        text === `${lintEcho}\n${lintSignal}`))
   );
 };
 

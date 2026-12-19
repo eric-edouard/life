@@ -324,7 +324,6 @@ async function syntaxProblems(
     const snapshot = await api.updateSnapshot({ openFiles: paths });
     const problems: Record<string, string[]> = {};
     for (const [i, path] of paths.entries()) {
-      // biome-ignore lint/performance/noAwaitInLoops: one compiler request at a time bounds parser memory.
       const project = await snapshot.getDefaultProjectForFile(path);
       const source = await project?.program.getSourceFile(path);
       if (!source) {

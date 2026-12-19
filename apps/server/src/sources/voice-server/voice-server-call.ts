@@ -16,9 +16,7 @@ export function readOwnerOnly(file: string, windows = WINDOWS) {
   }
   // Windows reports 0o666 for every writable file: there is no POSIX mode, the folder's ACL is the access.
   if (!windows) {
-    // biome-ignore lint/suspicious/noBitwiseOperators: a mode's bits.
     const mode = statSync(file).mode & 0o777;
-    // biome-ignore lint/suspicious/noBitwiseOperators: a mode's bits.
     if (mode & 0o077) {
       throw new Error(
         `${file} is readable by others (mode ${mode.toString(8)}); run chmod 600 on it, then restart`

@@ -10,7 +10,6 @@ import {
   spyOn,
   test,
 } from "bun:test";
-// biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as fs from "node:fs";
 import {
   appendFileSync,
@@ -22,12 +21,9 @@ import {
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { scriptedWatch as makeScriptedWatch } from "../test-data/file-trigger-test-watch";
-// biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as clock from "./clock";
-// biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as files from "./file-stamp";
 import { fileAt, foldersOf, onFileChange } from "./file-trigger";
-// biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as logs from "./log";
 
 // Regression case: trigger-reliability. Scripted events and fake timers test the trigger's state machine; independent
@@ -70,7 +66,6 @@ const freshFile = (): string => {
 const until = async (done: () => boolean, ms = 10_000) => {
   const end = Date.now() + ms;
   while (!done() && Date.now() < end) {
-    // biome-ignore lint/performance/noAwaitInLoops: waiting on a timer or a watch
     await wait(TickMs);
   }
   return done();
@@ -79,7 +74,6 @@ const until = async (done: () => boolean, ms = 10_000) => {
 /** Lets a released run end and what it owes start: promise steps only, so no timer (a fallback) can come between. */
 const drained = async () => {
   for (let i = 0; i < 20; i += 1) {
-    // biome-ignore lint/performance/noAwaitInLoops: one promise step at a time
     await Promise.resolve();
   }
 };
@@ -92,7 +86,6 @@ const wait = async (ms: number): Promise<void> => {
   }
   for (let elapsed = 0; elapsed < ms; elapsed += TickMs) {
     jest.advanceTimersByTime(Math.min(TickMs, ms - elapsed));
-    // biome-ignore lint/performance/noAwaitInLoops: let each timer's async run finish before the next tick
     await drained();
   }
 };
@@ -159,7 +152,6 @@ async function watchLive(watches: ReturnType<typeof realWatches>, dir: string) {
   const end = Date.now() + RealWatchMs;
   while (!heard && Date.now() < end) {
     writeFileSync(join(dir, probe), String(Date.now()));
-    // biome-ignore lint/performance/noAwaitInLoops: one write at a time, until one is heard
     await until(() => heard, 100);
   }
   watcher.off("change", onChange);

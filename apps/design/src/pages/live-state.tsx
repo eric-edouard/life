@@ -101,7 +101,6 @@ export function Live({ v }: { v: ShownKindState }) {
     const run = async () => {
       let page = ready();
       while (!(page || stopped)) {
-        // biome-ignore lint/performance/noAwaitInLoops: waits for the page's markup, one look at a time
         await wait(200);
         page = ready();
       }
@@ -111,7 +110,6 @@ export function Live({ v }: { v: ShownKindState }) {
       await wait(600);
       for (const click of v.scene ?? []) {
         page.querySelector<HTMLElement>(click)?.click();
-        // biome-ignore lint/performance/noAwaitInLoops: each click acts on the state the one before it brought
         await wait(STEP_MS);
       }
       showInThread(page, v.part);

@@ -205,7 +205,6 @@ export async function sendBubbles(
   for (const [i, part] of parts.entries()) {
     try {
       if (i > 0) {
-        // biome-ignore lint/performance/noAwaitInLoops: bubbles go one at a time, in order, 1 s apart
         await gapBefore(draft.channel ?? "", freshen);
         const block = await path.block();
         if (block) {
@@ -276,7 +275,6 @@ export async function readPathRefusal(
     return "this chat allows no editing";
   }
   for (const [i, part] of bubbleDraftsOf(d).entries()) {
-    // biome-ignore lint/performance/noAwaitInLoops: the first refusal is the one his card names
     const refusal = await path.refusal(outgoingOf(part, i === 0 ? bytes : []));
     if (refusal) {
       return refusal;

@@ -134,7 +134,6 @@ test("runs page back through the log days, newest first, none lost or repeated, 
   const seen: string[] = [];
   let cursor: string | null | undefined;
   for (let page = 0; page < 20; page += 1) {
-    // biome-ignore lint/performance/noAwaitInLoops: pages follow each other
     const r = await runs({ cursor: cursor ?? undefined, limit: 2 }, dir);
     seen.push(...r.items.map((i) => i.startedAt as string));
     if (page === 1) {

@@ -83,7 +83,7 @@ MIGRATION_SCHEMA_REFS = {"apps/server/src/agent-service/store/store-step.test.ts
 DATED_DESIGN_RECORD = "docs/design/2026-11-28-turn-by-turn-v3/2026-11-28-real-flow.md"
 HEALTH_CRITERION_FILES = {"docs/health/map.json", "docs/health/gates.md", "scripts/gates/ts-probes.json"}
 CONFIG_FILES = {
-    "biome.json", ".fallowrc.json", "package.json", "tsconfig.json",
+    "oxlint.config.ts", "oxfmt.config.ts", ".fallowrc.json", "package.json", "tsconfig.json",
     "bunfig.toml", ".work-on-code.json", "sgconfig.yml", ".swiftlint.yml",
 }
 TEST_PATH_MARKERS = (".test.", "/Tests/", "/test/", "/test-support/", "/test-data/", "/LifeE2E/")

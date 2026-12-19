@@ -74,7 +74,6 @@ function sentByAssignmentOf(
   }
   const hearings = sentCards.map((d) => ({
     hearing: ownerRequestsHearingOf(d, all),
-    // biome-ignore lint/style/noNonNullAssertion: filtered by Boolean(d.send?.eventId) above
     ids: eventIdsOf(d.send!),
   }));
   const owners = requestAssignmentsOf(
@@ -310,7 +309,6 @@ export async function pollChannels(
       failed(blocked);
       continue;
     }
-    // biome-ignore lint/performance/noAwaitInLoops: one channel at a time, each read bounded by its own timeout
     const people = await readPeopleNow();
     try {
       const events = await c.read(t, naming, people);

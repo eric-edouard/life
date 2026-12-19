@@ -75,7 +75,6 @@ export async function collectHistorical(
   let hasPublished = false;
   try {
     for (const month of monthsOf(window)) {
-      // biome-ignore lint/performance/noAwaitInLoops: publish one bounded month before reading the next
       const evidence = await gather(month, people, {
         files: false,
         voice: false,
@@ -130,7 +129,6 @@ export async function collectHistorical(
         return { collected, passages: () => prepared(excluded) };
       });
       for (const { collected, passages } of publications) {
-        // biome-ignore lint/performance/noAwaitInLoops: all source reads succeeded before this month's first publication
         await publishUnits(collected, passages);
         hasPublished = true;
       }

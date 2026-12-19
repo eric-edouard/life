@@ -302,11 +302,11 @@ reverse it, change its entry here in the same commit.
 
 - **Better-T-Stack's layout, with lifelog's own tools.** The owner's platforms plan (22 Oct 2026) ran
   `bun create better-t-stack@latest lifelog --frontend none --backend hono --runtime bun --database sqlite --orm drizzle
-  --api none --auth better-auth --payments none --addons turborepo biome ultracite skills --examples none --db-setup none
+  --api none --auth better-auth --payments none --addons turborepo ultracite skills --examples none --db-setup none
   --web-deploy none --server-deploy none --no-git --package-manager bun --no-install` (3.47.0) into a scratch folder,
   and the repo moved into its shape: `apps/voice-server` (Hono), `packages/voice-db` (Drizzle, SQLite), `packages/auth` (Better
   Auth, as it already was), `packages/config`, a Bun workspace with a catalog (every version two packages share),
-  Turborepo, Biome with Ultracite and the skills lock. The native apps stay in `apps/`. Left out of the skeleton:
+  Turborepo, Ultracite and the skills lock. The native apps stay in `apps/`. Left out of the skeleton:
   varlock (`config.ts` validates the environment with Zod), tsdown (the server ships as `bun build --compile`), libsql
   and Drizzle 1.0's release candidate (the archive is `bun:sqlite`, synchronous on purpose), `bunfig.toml`'s
   `env = false` (the server reads `apps/voice-server/.env` in development), a hoisted install (nothing runs a binary from

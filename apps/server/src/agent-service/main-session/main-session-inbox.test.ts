@@ -2,7 +2,6 @@ import { afterAll, beforeEach, expect, spyOn, test } from "bun:test";
 import { agentInRole } from "../../agent-service-reads/agent-service-read";
 import { clock, DAY } from "../../core/clock";
 import { setSettings } from "../../core/settings";
-// biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as inbox from "../../host/owner-requests/inbox";
 import { readCorrections } from "../../memory/corrections/corrections";
 import type { TestAgentService } from "../test-support/test-agent-service";
@@ -68,7 +67,6 @@ test("`correct_memory` `deferred` on a question of his inbox writes his Later on
       null,
       "2020-01-01T00:00:00+00:00",
     ]) {
-      // biome-ignore lint/performance/noAwaitInLoops: one ask at a time, as his phone sends them
       await asked(
         "About Who's messaging you about the test matter?: not until next week",
         simulateAgentToolServer("correct_memory", {

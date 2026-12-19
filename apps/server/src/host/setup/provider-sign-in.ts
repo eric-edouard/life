@@ -330,7 +330,6 @@ export async function signInClaude(
   signal.addEventListener("abort", abort, { once: true });
   try {
     for (let waited = 0; waited < WAIT; waited += WAIT_STEP) {
-      // biome-ignore lint/performance/noAwaitInLoops: bounded authentication polling, interrupted when setup closes
       await Promise.race([Bun.sleep(WAIT_STEP), stopped.promise, login.exited]);
       if (signal.aborted) {
         return { ok: false };

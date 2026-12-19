@@ -287,7 +287,6 @@ async function insertNew(
     }
     let got: GmailMessage;
     try {
-      // biome-ignore lint/performance/noAwaitInLoops: one get a message, one gog at a time
       got = await opts.get(id);
     } catch (e) {
       if (!(e instanceof z.ZodError || GONE.test((e as Error).message))) {
@@ -391,7 +390,6 @@ export function gmailCopier({
         throw new Error("Gmail repeated a newer mail page token");
       }
       seen.add(page);
-      // biome-ignore lint/performance/noAwaitInLoops: each page follows the one before
       const got = await searchIds(account, walk.query, LIVE_MAX, page);
       added += await insertNew(db, account, got.ids, {
         get,
@@ -527,7 +525,6 @@ export function gmailCopier({
     const added = await withGmailArchive(archive, async (db) => {
       let n = 0;
       for (const account of list) {
-        // biome-ignore lint/performance/noAwaitInLoops: one account after another, one gog at a time
         n += await copyAccount(db, account, now);
       }
       return n;

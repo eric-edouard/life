@@ -335,7 +335,6 @@ for (const openedBy of ["agent_service", "owner"] as const) {
 // model never read. His steered words are consumed only once a later step of the turn read them; else they stay queued.
 test("steered-words-same-step-end: finish_assignment refused and set_assignment_wake_conditions in one step leave his words queued", async () => {
   for (const isFinishFirst of [true, false]) {
-    // biome-ignore lint/performance/noAwaitInLoops: each order on its own agent service, one at a time
     const { agentService, end, eventRow, fake, id, queue } = await running();
     fake.step = "msg_1";
     queue(id, "react_1", "reply.reacted");

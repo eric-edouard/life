@@ -26,7 +26,7 @@ Count = PRs + issues touching the group (approximate). Verdict: GRIT / GATE / AL
 | 7 | Duplicate helper, second copy of a rule, rule mirrored in two languages | ~110 (50 + 60) | #1932 "voice question formatting duplicated between voice-checks.ts and AskLook.swift"; #2901 "transcriber language-mode rule in two places, server and Swift"; #2251 "Setup's source exclusions are kept twice (Mac and Windows)"; #2517 "closedCardOf repeats decisionsOf's enrichment" | GATE (mirror pins) / JUDGMENT |
 | 8 | Dead code, orphan, test-only export, "delete once it has run" scaffolding | ~90 (25 + 65) | #2076 "Delete orphaned ThreadTurns.phoneAnswer"; #2886 "Delete migrateMessageSenders once it has run"; #2360 "dead answerMe and voiceGuesses(recent:), test-only callers"; #2907 "three readers with no production caller" | ALREADY |
 | 9 | Flaky test: wall clock, sleep, real watcher or socket, fixed launch budget, load | ~55 (8 + 47) | #2718-#2737 (20 "Flaky:" issues on desk runtime tests); #2405 "file-trigger.test.ts: 4 timing tests fail under load"; #2744 "wait on the logged compact line, not Bun.sleep(300)" | ALREADY |
-| 10 | Found by the full check after the review (lint, complexity, format, baseline, rebase skew) | ~50 PRs | #2090 "complexity split (draftToCopyOf), since fallow flagged resolveDraft"; #2947 "fix-1 formatting of two wire fixtures, found by the full check"; #2964 "three Messaging Swift lines left over the 120-column limit"; #3055 "lowers 5 stale Biome baseline counts" | ALREADY (ordering) |
+| 10 | Found by the full check after the review (lint, complexity, format, baseline, rebase skew) | ~50 PRs | #2090 "complexity split (draftToCopyOf), since fallow flagged resolveDraft"; #2947 "fix-1 formatting of two wire fixtures, found by the full check"; #2964 "three Messaging Swift lines left over the 120-column limit"; #3055 "lowers 5 stale the old linter baseline counts" | ALREADY (ordering) |
 | 11 | Wire / fixture / cross-platform contract drift (server, Swift, Kotlin) | ~90 (35 + 55) | #2473 "renamed remaining answerCheck method to answerDecision in LifeAPI.kt"; #2971 "test edits that replace a whole nested JSON dictionary silently strip newly added wire fields"; #2834 "when Android joins the gate, a change under fixtures/wire/life/ should run Android's unit tests" | GATE |
 | 12 | Caller or sibling not updated after a change (other call sites, other runtimes, other surfaces) | ~60 (35 + 25) | #2130 "audit every caller that takes `.at(-1)` or `[0]`, test with lines in reverse order"; #2155 "when CheckAnswer gains a field, saidOf and the edit-alone guard must include it"; #2526 "must be checked on every UICopy.later call site" | JUDGMENT (+ exhaustiveness) |
 | 13 | Deletion / privacy cascade: deleted or cut data still read, searchable, or kept | ~40 (32 + 8) | #1829 "deleted words can stay searchable"; #2417 "deleted cited refs hide replies"; #2305 "a deleted ask's files never reach the answerer before the desk blanks it"; #2487 "a deletion during his tap's wait now hides the words" | GATE (reader x deletion matrix) |
@@ -51,7 +51,7 @@ Mechanical help exists only after the fact: every one of them got a regression t
 GATE first, GRIT second.
 - GATE `docs-resolve.test.ts`: every backticked identifier or `path:line` in `docs/**`, `.claude/rules/**`, `AGENTS.md` and `docs/glossary.md` must exist in the code (symbol or file). The reviewers asked for exactly this three times: #3014 "a doc check that fails on a backticked identifier no longer present in the code would have caught round 1's stale doc lines", #3026 (route in docs but not in `openapi.json`, env name not in `Env`), #3027 (paths in comments). Existing partial cover: `instructions-paths.test.ts` (instruction files only), `prompts-doc` check, Swift `no-retired-glossary-symbols.yml`. Why it still missed: those cover only named file sets and only paths, not identifiers or comments.
 - Also GATE: glossary word list "retired terms" for TS (the Swift rule exists; no TS twin).
-- GRIT (low cost): flag two consecutive JSDoc blocks, and a JSDoc block whose next node is not a declaration. Pattern: match `comment` node followed by comment node; Biome Grit has limited comment matching, so this may need a small script instead. False-positive risk: license headers, `// @ts-` pragmas.
+- GRIT (low cost): flag two consecutive JSDoc blocks, and a JSDoc block whose next node is not a declaration. Pattern: match `comment` node followed by comment node; the old linter Grit has limited comment matching, so this may need a small script instead. False-positive risk: license headers, `// @ts-` pragmas.
 - Not mechanical: "the doc says bold but the font is regular" (#2294), wording after a behaviour change.
 
 ### 3. Missing, weak or vacuous regression test (~125)
@@ -65,10 +65,10 @@ JUDGMENT remains for "tests the right thing".
 
 ### 4. Race, cancel, stale write, lifecycle (~115)
 JUDGMENT, with a GATE helper. Findings are about orderings: "stamp `at` before an await and append after" (#2962), "any per-turn promise a runtime hangs on its turn also resolves in `ended.then`" (#2208), "a holder a retry can supersede must check ownership before deleting its entry" (#2277), "a stop racing start" (#1969, #1981, #2435, #2664). The recurring fix is a shared parameterized runtime-contract test (#1969 Compound, #2435, #2664). GATE: one contract suite every runtime (claude, codex, pi) must pass for stop/start/steer/compaction, so a new runtime or change cannot skip a case. Partial GRIT: `await` between a `Date.now()/clock()` stamp and a log append in the same function (high false-positive rate, skip).
-Existing: Biome `noFloatingPromises`, `noMisusedPromises`, `ts-no-async-interval.grit`. They did not catch ordering bugs because those are semantic.
+Existing: the old linter `noFloatingPromises`, `noMisusedPromises`, `ts-no-async-interval.grit`. They did not catch ordering bugs because those are semantic.
 
 ### 5. Swift / Kotlin UI correctness (~160)
-Partly catchable with ast-grep rules (the repo already runs `rules/swift/*.yml`; Biome GritQL is TS-only, so these would be ast-grep, not Grit).
+Partly catchable with ast-grep rules (the repo already runs `rules/swift/*.yml`; the old linter GritQL is TS-only, so these would be ast-grep, not Grit).
 - ast-grep: `withAnimation(` / `.animation(` outside `Motion.swift` (issue #2363 asked for it and was never filed as a rule; #2362 "scroll to bottom goes through Motion.animate (Reduce Motion)", #2315 Reduce Motion timing). False positives: previews, tests.
 - ast-grep: calls of `LifeAPI`/`MCPClient` read methods outside a type that carries `PairingGeneration`/`PairingTarget` (#2071, #2410, #2457, #2935). Existing: `no-optional-pairing-target.yml` covers optional targets only.
 - ast-grep: a `.accessibilityLabel` on a container without `.accessibilityElement` (#2178, one case; low value).
@@ -110,7 +110,7 @@ GATE. Existing: `wire-fixtures.test.ts`, `e2e-asks.test.ts`, `ask-coverage.test.
 - GATE: assert fixtures are edited per key, not by replacing whole dictionaries (#2971): a diff-based check on `fixtures/wire` that a removed key needs a matching schema change.
 
 ### 12. Caller or sibling not updated (~60)
-JUDGMENT with an exhaustiveness helper. Already on: Biome `useExhaustiveSwitchCases`. Add: build lists as `Record<Kind, …>` or `satisfies Record<Kind, …>` so a new member fails the compiler (the fix chosen in #2225 "AnswerRequest.leavesOpen, the one list", #2742 "required `face` parameter makes the compiler catch a missed caller", #2934 "make a parameter required when its only caller always passes it"). A GRIT rule for this is not possible: the miss is semantic ("take `.at(-1)` of decidingOf").
+JUDGMENT with an exhaustiveness helper. Already on: the old linter `useExhaustiveSwitchCases`. Add: build lists as `Record<Kind, …>` or `satisfies Record<Kind, …>` so a new member fails the compiler (the fix chosen in #2225 "AnswerRequest.leavesOpen, the one list", #2742 "required `face` parameter makes the compiler catch a missed caller", #2934 "make a parameter required when its only caller always passes it"). A GRIT rule for this is not possible: the miss is semantic ("take `.at(-1)` of decidingOf").
 Recommended review focus: the reviewer greps old name / old shape across the repo (#3025's lesson, `rg "as <oldName>"`).
 
 ### 13. Deletion / privacy cascade (~40)
@@ -150,7 +150,7 @@ GRIT on `*.test.ts` (and `test-support`). Existing: `real-time-in-tests.test.ts`
 ### 20. Gate blind spot (~20)
 GATE (meta). These show the "gates first" plan's risk: the gates themselves are leaky and a clean gate gives false confidence.
 - #3033 (tracked LIFE-317) "vacuous and coarse Grit gates", #3070 (`ts-no-async-xOf` misses explicit return types).
-- `rules/biome/fixtures.json` exists. Add: every `.grit` rule must have a positive and negative fixture and the test must fail if the rule matches nothing in the repo AND nothing in its fixture (a vacuous rule).
+- the lint rule fixtures exists. Add: every `.grit` rule must have a positive and negative fixture and the test must fail if the rule matches nothing in the repo AND nothing in its fixture (a vacuous rule).
 - #3006 `try?` gate blind to `LifeApp/`; #3057 whole-read ratchet; #3023 case id not in registry; #2956 zones that restrict nothing; #3000 `NOT_STORED` allowlist of 43.
 - Reviewer lesson in #2956/#2957: "check a new zone forbids at least one edge before adding it"; "a count that can move both ways is a snapshot, not a ratchet".
 

@@ -63,7 +63,6 @@ async function cardsOf(address: string, run?: GogRunner) {
   let page = "";
   while (!asked.has(page)) {
     asked.add(page);
-    // biome-ignore lint/performance/noAwaitInLoops: each page is asked after the one it follows
     const answer = await gogJson<Page>(
       "contacts",
       address,
@@ -99,7 +98,6 @@ export async function readGoogleContacts(
   const cards: Contact[] = [];
   for (const account of accounts.filter((a) => hasGrant(a, CONTACTS_SCOPE))) {
     try {
-      // biome-ignore lint/performance/noAwaitInLoops: each account is read on its own
       cards.push(...(await cardsOf(account.address, run)));
     } catch (e) {
       log("source.read", {

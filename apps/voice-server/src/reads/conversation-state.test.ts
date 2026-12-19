@@ -7,7 +7,6 @@ import { conversations, sources } from "@voice/db/schema";
 import { eq } from "drizzle-orm";
 import { logChange } from "../store/change-log";
 import { CONVERSATION_FACTS_PAGE, readConversationFacts } from "../store/index";
-// biome-ignore lint/performance/noNamespaceImport: spies replace the real module functions.
 import * as runs from "../store/runs";
 import { setSwitches } from "../store/switches";
 import { mapJob, seedTranscript, testDb } from "../test-support/testing";

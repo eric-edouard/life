@@ -247,7 +247,6 @@ test("settings-non-phone-cannot-confirm: external owner tokens cannot spoof revo
     ["change_design", { change: { kind: "undo" } }],
     ["open_mac_setup_step", { step: "pair" }],
   ] as const) {
-    // biome-ignore lint/performance/noAwaitInLoops: rejected writes share the same grants and design store
     expect((await call(external, name, args)).isError).toBe(true);
   }
   expect(readPairedApps().some((app) => app.client === "old-phone")).toBe(true);

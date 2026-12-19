@@ -18,7 +18,6 @@ import { errorOf } from "./log-line";
 // descriptor it keeps open (SQLite's WAL in a long-lived process: measured, no event until it closes, FSEvents' either):
 // such a store is read by stat instead (`statEveryMs`, stats only), a change heard as a watch event would be.
 
-// biome-ignore lint/suspicious/noConfusingVoidType: most jobs return nothing (`Promise<void>`)
 type Ran = { againInMs?: number } | undefined | void;
 
 interface FileTrigger {

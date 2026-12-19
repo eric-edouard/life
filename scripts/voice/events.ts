@@ -60,7 +60,6 @@ for (const name of [
   "com.ericedouard.life.voice-quiet.log",
 ]) {
   const file = Bun.file(`${homedir()}/Library/Logs/${name}`);
-  // biome-ignore lint/performance/noAwaitInLoops: the older file first
   macText += (await file.exists()) ? `${await file.text()}\n` : "";
 }
 for (const raw of macText.split("\n")) {

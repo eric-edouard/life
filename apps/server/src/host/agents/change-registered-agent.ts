@@ -222,7 +222,6 @@ async function waitForStart(
     ) {
       return startResult(s, isSubjectHeld, stages, line.id, change, limitMs);
     }
-    // biome-ignore lint/performance/noAwaitInLoops: polls the agent service's facts
     await Bun.sleep(POLL_MS);
   }
 }
@@ -249,7 +248,6 @@ async function waitForChange(
         state: "done",
       };
     }
-    // biome-ignore lint/performance/noAwaitInLoops: polls the agent service's answer
     await Bun.sleep(POLL_MS);
   }
   return {

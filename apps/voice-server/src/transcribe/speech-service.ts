@@ -254,7 +254,6 @@ export async function embedRanges(
     if (isDictationPriorityActive()) {
       return { error: "identity_busy", retryAfter: "2" };
     }
-    // biome-ignore lint/performance/noAwaitInLoops: the service has one worker
     const said = await post(config, "/embed-ranges", ogg, Ranges, {
       headers: {
         ...(priority === "interactive" && { "X-Priority": "interactive" }),

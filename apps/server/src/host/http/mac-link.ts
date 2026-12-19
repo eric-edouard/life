@@ -104,7 +104,6 @@ async function startMacLink() {
   bound = bindMacLink();
   const endpoint = await bound;
   while (true) {
-    // biome-ignore lint/performance/noAwaitInLoops: one accept at a time; each connection runs on its own
     const incoming = await endpoint.acceptNext();
     if (!incoming) {
       return;
@@ -161,7 +160,6 @@ export async function handleConnection(
     }
     const isWeb = alpn.equals(Buffer.from(WEB_ALPN));
     while (true) {
-      // biome-ignore lint/performance/noAwaitInLoops: streams arrive one by one; each is carried on its own
       const stream = await connection.acceptBi();
       (isWeb ? pipeTo(stream, WEB_PORT) : answerAcme(stream)).catch(
         () => undefined
@@ -188,7 +186,6 @@ export async function handleConnection(
     return;
   }
   while (true) {
-    // biome-ignore lint/performance/noAwaitInLoops: streams arrive one by one; each is piped on its own
     pipeTo(await connection.acceptBi());
   }
 }
@@ -290,7 +287,6 @@ async function toPort(
   isHalfClosed: boolean
 ) {
   while (true) {
-    // biome-ignore lint/performance/noAwaitInLoops: one chunk at a time is the backpressure
     const chunk = await recv.read(CHUNK);
     if (chunk.length === 0) {
       if (isHalfClosed) {

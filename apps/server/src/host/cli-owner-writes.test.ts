@@ -64,7 +64,6 @@ test("settings-setup-cli-owner-gates: the CLI refuses owner writes by agents bef
     ...["set", "reset-all", "undo"].map((verb) => ["design", verb]),
   ];
   for (const args of cases) {
-    // biome-ignore lint/performance/noAwaitInLoops: shares process.env.LIFE_AGENT_SERVICE_AGENT
     const { code, error } = await runInProcess(args, "test-agent");
     expect(code, args.join(" ")).toBe(2);
     expect(error, args.join(" ")).toContain(
@@ -128,7 +127,6 @@ test("cli-owner-writes-all-forms: every OWNER_WRITES entry is refused in 4 forms
   const forms = ownerWriteForms();
   for (const args of forms) {
     expect(isPreParseOwnerWrite(args), args.join(" ")).toBe(true);
-    // biome-ignore lint/performance/noAwaitInLoops: shares process.env.LIFE_AGENT_SERVICE_AGENT
     const { code, error } = await runInProcess(args, "test-agent");
     expect(code, args.join(" ")).toBe(2);
     expect(error, args.join(" ")).toContain(

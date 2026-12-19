@@ -1,5 +1,6 @@
 // Shrinks stale gate baselines strictly downward (never raises a count or adds a key).
-// Usage: bun scripts/gates/shrink-baselines.ts [--patch] [biome|fallow|dupes|sg|swiftlint ...]
+// Usage: bun scripts/gates/shrink-baselines.ts [--patch] [lint|fallow|dupes|sg|swiftlint ...]
+// lint prunes `lint-suppressions.json` in place (bun lint --prune-suppressions); --patch covers fallow and dupes.
 
 import { readFile } from "node:fs/promises";
 import { gitOut } from "@life/server/src/core/git";
@@ -8,13 +9,14 @@ import { execSyncResult, parseScriptArgs } from "../shared/script-cli";
 import { isSwiftFile } from "./check-scope";
 import { findingCountsOf, shrinkBaselineOf } from "./findings-baseline";
 import {
-  readBiomeFindings,
+  LINT_COMMAND,
   readDupeFindings,
   readFallowFindings,
   TS_BASELINES,
 } from "./ts-static";
 
-const DEFAULT_TS: readonly string[] = ["biome", "fallow", "dupes"];
+const PATCHABLE: readonly string[] = ["fallow", "dupes"];
+const DEFAULT_TS: readonly string[] = ["lint", ...PATCHABLE];
 const SWIFT_GATES: readonly string[] = ["sg", "swiftlint"];
 const BaselineSchema = z.record(z.string(), z.int().nonnegative());
 
@@ -40,12 +42,6 @@ const diffBaselinePatch = async (
 };
 
 const patchForGate = async (gate: string): Promise<string> => {
-  if (gate === "biome") {
-    return diffBaselinePatch(
-      TS_BASELINES.biome,
-      findingCountsOf(readBiomeFindings([], undefined, true))
-    );
-  }
   if (gate === "fallow") {
     const findings = readFallowFindings();
     const isPolicy = (f: { key: string }): boolean =>
@@ -68,7 +64,7 @@ const patchForGate = async (gate: string): Promise<string> => {
       findingCountsOf(readDupeFindings())
     );
   }
-  throw new Error(`--patch supports biome, fallow, dupes (got ${gate})`);
+  throw new Error(`--patch supports fallow, dupes (got ${gate})`);
 };
 
 const { positionals: requested, values } = parseScriptArgs({
@@ -86,12 +82,14 @@ if (gates.length === 0) {
   gates =
     !isPatchMode && changed.some((file: string): boolean => isSwiftFile(file))
       ? [...DEFAULT_TS, ...SWIFT_GATES]
-      : DEFAULT_TS;
+      : isPatchMode
+        ? PATCHABLE
+        : DEFAULT_TS;
 }
 
 if (isPatchMode) {
   for (const gate of gates) {
-    // biome-ignore lint/performance/noAwaitInLoops: deterministic patch ordering by gate
+    // Deterministic patch ordering by gate.
     process.stdout.write(await patchForGate(gate));
   }
 } else {
@@ -102,7 +100,11 @@ if (isPatchMode) {
 
   const codes: number[] = await Promise.all(
     gates.map((gate: string): Promise<number> => {
-      const proc = Bun.spawn(["bun", "run", `check:${gate}`], {
+      const command =
+        gate === "lint"
+          ? [...LINT_COMMAND, "--prune-suppressions"]
+          : ["bun", "run", `check:${gate}`];
+      const proc = Bun.spawn(command, {
         env,
         stderr: "inherit",
         stdout: "inherit",

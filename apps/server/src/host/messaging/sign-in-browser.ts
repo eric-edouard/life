@@ -252,7 +252,6 @@ async function collect(step: CookieStep, profile: string, quit: () => boolean) {
   await send("Network.enable");
   await send("Page.enable");
   for (const [method, params] of openingCalls(step)) {
-    // biome-ignore lint/performance/noAwaitInLoops: the override must hold before the page loads
     await send(method, params);
   }
   if (step.extract_js) {
@@ -280,7 +279,6 @@ async function collect(step: CookieStep, profile: string, quit: () => boolean) {
     if (quit()) {
       throw new Error("Chrome was closed before the sign-in finished");
     }
-    // biome-ignore lint/performance/noAwaitInLoops: every 2 s until he is signed in
     const { cookies = [] } = (await send("Network.getAllCookies")) as {
       cookies?: Seen["cookies"];
     };

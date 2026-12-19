@@ -86,7 +86,6 @@ export async function conversationSummaries(
   while (true) {
     const work = pendingOf(
       found.parts,
-      // biome-ignore lint/performance/noAwaitInLoops: what a pass stored decides the next
       summaryOfKeys(await currentSummaries(open, where)),
       cap - calls,
       failed

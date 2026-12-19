@@ -70,7 +70,6 @@ export async function readUntil(
   let output = "";
   try {
     while (!output.includes(text)) {
-      // biome-ignore lint/performance/noAwaitInLoops: wait for the job's explicit readiness or waiting signal
       const { done, value } = await reader.read();
       if (done) {
         break;

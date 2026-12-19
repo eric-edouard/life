@@ -1,12 +1,8 @@
 import { expect, spyOn, test } from "bun:test";
-// biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as lock from "../core/lock";
-// biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as todoList from "../todo-list/backend";
 import { gateway } from "./gateway";
-// biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as http from "./http/server";
-// biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as runningCode from "./processes/running-code";
 
 test("the gateway serves the phone's path in, says whether Life can act, and returns on new code", async (): Promise<void> => {

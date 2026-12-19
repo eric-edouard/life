@@ -30,7 +30,6 @@ import {
   withdrawDraftsAnsweredInChat,
 } from "./answered-himself";
 import { readHisMailTo } from "./draft-ask";
-// biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as draftSend from "./draft-send";
 import { submitOwnerRequest } from "./submit-owner-request";
 import { OWNER_REQUESTS } from "./submitted-request-events";

@@ -14,12 +14,12 @@ Independent model review on every PR is slow and burns quota. Goal: catch as muc
 - On the 34 PRs merged 11 Dec (after the big gating push), today's gates would catch about 10% of review findings,
   partly 20%, miss 70%. Two thirds of the misses are judgment. All 11 strict-path findings were missed.
 - The codebase-health-audit thread confirmed: the audit does not turn findings into lint rules by itself (builders
-  harden `biome.json` / `.fallowrc.json` by hand); its own checks are generic; no shared rule pack exists; lint's
+  harden the old lint config / `.fallowrc.json` by hand); its own checks are generic; no shared rule pack exists; lint's
   ceiling is about 25 to 35% of findings, the rest is semantic.
 
 ## The plan
 
-1. **Shared rule pack** (agent-config or `MAD-repos/standards`): generic Grit rules every repo's `biome.json` points at.
+1. **Shared rule pack** (agent-config or `MAD-repos/standards`): generic Grit rules every repo's the old lint config points at.
    Start from Life's generic rules (silent catch, epoch date, async interval, server console) plus ISO instants
    compared as strings. Life-only rules (send doors, memory writers, connector) stay in Life.
 2. **Generic checks in codebase-health-audit** (`src/static/workspace.ts`): docs must name real code (backticked

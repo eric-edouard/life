@@ -143,7 +143,6 @@ export async function startMessagesAutomationCheck(
   for (const check of ["accessibility", "automation"] satisfies AccessCheck[]) {
     const status = statuses[check] ?? "missing";
     if (status !== "done") {
-      // biome-ignore lint/performance/noAwaitInLoops: permission steps are asked in order, one per tap
       await showAccessStepOnMac(check, status);
       return { asked: check };
     }

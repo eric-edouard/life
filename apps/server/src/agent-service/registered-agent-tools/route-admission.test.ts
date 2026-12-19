@@ -61,7 +61,6 @@ async function unguardedOf(
       continue;
     }
     for (const headers of [{}, WRONG]) {
-      // biome-ignore lint/performance/noAwaitInLoops: one request at a time keeps each answer its own
       const res = await app.request(`${base}${path}`, { headers, method });
       if (!REFUSED.has(res.status)) {
         open.push(`${method} ${path}: ${res.status}`);
@@ -103,7 +102,6 @@ test("boundary-inventory: the agent tool server answers none of an agent's paths
     `${origin}${MAIN_SESSION_PATH}`,
   ]) {
     for (const headers of [{}, WRONG]) {
-      // biome-ignore lint/performance/noAwaitInLoops: one request at a time keeps each answer its own
       const res = await fetchAgentTool(
         new Request(url, { headers, method: "POST" })
       );

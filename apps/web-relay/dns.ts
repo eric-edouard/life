@@ -73,13 +73,11 @@ export function porkbunDns(
           })
         ).id;
       for (const old of before.filter((r) => String(r.id) !== String(id))) {
-        // biome-ignore lint/performance/noAwaitInLoops: one name holds one or two records
         await call(`delete/${DOMAIN}/${old.id}`);
       }
       // The wildcard's addresses, copied (a CNAME can't sit beside the CAA record): if the relay's IPs change, each
       // name's copy goes stale until this runs for it again.
       for (const type of ["A", "AAAA"]) {
-        // biome-ignore lint/performance/noAwaitInLoops: two types, in order
         const zone = (await call(`retrieveByNameType/${DOMAIN}/${type}/*`))
           .records;
         if (!zone?.length) {
@@ -92,7 +90,6 @@ export function porkbunDns(
         for (const content of wanted.filter(
           (c) => !own.some((r) => r.content === c)
         )) {
-          // biome-ignore lint/performance/noAwaitInLoops: one address per type
           await call(`create/${DOMAIN}`, {
             content: `${content}`,
             name,
@@ -101,7 +98,6 @@ export function porkbunDns(
           });
         }
         for (const old of own.filter((r) => !wanted.includes(r.content))) {
-          // biome-ignore lint/performance/noAwaitInLoops: one address per type
           await call(`delete/${DOMAIN}/${old.id}`);
         }
       }

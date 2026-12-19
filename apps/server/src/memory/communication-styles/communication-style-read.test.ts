@@ -2,7 +2,6 @@ import { afterEach, beforeEach, expect, spyOn, test } from "bun:test";
 import { chmodSync, mkdirSync, readdirSync, rmSync } from "node:fs";
 import { DAY } from "../../core/clock";
 import { OWNER_ASKER } from "../../core/life-names";
-// biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as models from "../../models/llm";
 import type { SourceEvent } from "../../records/source";
 import type { Descriptor, MessagingReads } from "../../sources/shared/contract";
@@ -13,11 +12,9 @@ import { typedRequestOf } from "../owner-requests/request-submission";
 import { submitOwnerRequest } from "../owner-requests/submit-owner-request";
 import type { SubmittedRequestForOwner } from "../owner-requests/submitted-request-events";
 import { OWNER_REQUESTS } from "../owner-requests/submitted-request-events";
-// biome-ignore lint/performance/noNamespaceImport: a test stands in for the drafts Life sent
 import * as agentQuestions from "../owner-requests/submitted-requests";
 import { chatRefOf } from "../refs/refs";
 import { COMMUNICATION_STYLES } from "../store/memory-paths";
-// biome-ignore lint/performance/noNamespaceImport: a test stands in for the sources Life reads
 import * as sourcesModule from "../units/sources";
 import {
   communicationStylePath,

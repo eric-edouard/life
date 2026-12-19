@@ -3,7 +3,6 @@ import { DAY, HOUR, MIN } from "../../core/clock";
 import { voiceServer } from "../../test-data/store-fixtures";
 import { quietestAt, toneOf } from "../integrations/integration-health";
 import { alertKeyOf, redCards } from "../outputs/report";
-// biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as macAccess from "../setup/mac-access";
 import { crashCard } from "./crash-card";
 import { snapshot } from "./snapshot";

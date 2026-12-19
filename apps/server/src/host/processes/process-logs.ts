@@ -58,7 +58,6 @@ export function rotateProcessLogs(dir = LOGS) {
 function rotateLog(path: string) {
   let fd: number;
   try {
-    // biome-ignore lint/suspicious/noBitwiseOperators: open's flags are bits.
     fd = openSync(path, constants.O_RDWR | constants.O_NOFOLLOW);
   } catch (e) {
     // Gone since the listing, or a link.

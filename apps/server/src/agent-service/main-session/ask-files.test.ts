@@ -7,7 +7,6 @@ import {
   spyOn,
   test,
 } from "bun:test";
-// biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as fs from "node:fs";
 import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";

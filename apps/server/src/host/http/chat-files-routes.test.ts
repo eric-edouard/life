@@ -315,7 +315,6 @@ test.if(hasTools)(
   "playable: the ogg and the caf become AAC m4a, the WebM sticker an mp4; a failing or slow ffmpeg answers 404",
   async () => {
     for (const name of ["ogg", "caf"]) {
-      // biome-ignore lint/performance/noAwaitInLoops: one file at a time, each its own cache entry
       const { body, res } = await get(tokenOf(name, { file: 0 }), "playable");
       expect(res.headers.get("content-type")).toBe("audio/mp4");
       expect(body.toString("latin1", 4, 8)).toBe("ftyp");
@@ -361,7 +360,6 @@ test("ffmpeg-caps: an output past its cap is 404 and nothing is cached; an input
 
 test("lottie: a .tgs and a .was give their Lottie JSON; a bomb, too big a file, too many entries, too much, a climbing name or no Lottie are 404 and write nothing", async () => {
   for (const name of ["sticker.tgs", "sticker.was"]) {
-    // biome-ignore lint/performance/noAwaitInLoops: one file at a time, each its own cache entry
     const { body, res } = await get(tokenOf(name, "sticker"), "lottie");
     expect(res.status).toBe(200);
     expect(JSON.parse(body.toString("utf8"))).toEqual(
@@ -377,7 +375,6 @@ test("lottie: a .tgs and a .was give their Lottie JSON; a bomb, too big a file, 
     "huge.was",
     "climbs.was",
   ]) {
-    // biome-ignore lint/performance/noAwaitInLoops: one file at a time, each its own cache entry
     const answer = await get(tokenOf(name, "sticker"), "lottie");
     expect(answer.res.status, name).toBe(404);
     expectNoPath(answer);
@@ -442,7 +439,6 @@ test("a token Life didn't seal is a 404: one flipped byte, a path, another key's
     "cf_../../etc",
     tokenOf("photo", { file: 0 }, OTHER_KEY),
   ]) {
-    // biome-ignore lint/performance/noAwaitInLoops: one file at a time, each its own cache entry
     const answer = await get(bad, "full");
     expect(answer.res.status, bad).toBe(404);
     expectNoPath(answer);
@@ -455,7 +451,6 @@ test("the cache keeps under its cap, the least recently served evicted first", a
   const cachedName = (n: string) =>
     `${digest("sha256", JSON.stringify([{ c: CHAT, i: idOf(n), p: "sticker", s: "whatsapp" }, "lottie"]), 64)}.json`;
   for (const n of ["sticker.tgs", "sticker.was", "sticker.tgs", "other.tgs"]) {
-    // biome-ignore lint/performance/noAwaitInLoops: in order, so each is served after the one before
     expect((await get(tokenOf(n, "sticker"), "lottie", deps)).res.status).toBe(
       200
     );

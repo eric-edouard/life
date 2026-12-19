@@ -12,7 +12,6 @@ import { NO_DELETIONS } from "../corrections/deletions";
 import type { OwnerInstruction } from "../ledger/instructions";
 import { applyRuleToOpenMatters } from "../ledger/rule-matches";
 import { LEDGER } from "../store/memory-paths";
-// biome-ignore lint/performance/noNamespaceImport: test spies on messageSenderOf
 import * as messageById from "../units/message-by-id";
 import {
   endMatterSteps,

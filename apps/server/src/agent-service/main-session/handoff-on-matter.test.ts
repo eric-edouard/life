@@ -182,7 +182,6 @@ test("a handoff on an existing matter lands on its assignment, beside his other 
   };
   let created = "";
   for (let i = 0; i < 2; i += 1) {
-    // biome-ignore lint/performance/noAwaitInLoops: one worker turn after the other
     await tick(t);
     const on = runningOn(t, worker);
     const ask = t.agentService.db
@@ -413,7 +412,6 @@ test("an unknown, merged, other or stopped agent's matter, or a question on one 
     [LAMP, `no work on ${LAMP} to ask about`, "question"],
   ];
   for (const [matter, why, kind] of tries) {
-    // biome-ignore lint/performance/noAwaitInLoops: one ask after the other
     const told = await asked(
       t,
       `${TAP_ASK} (${matter} ${kind ?? ""})`,

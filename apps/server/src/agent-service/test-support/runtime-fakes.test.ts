@@ -1,5 +1,4 @@
 import { expect, spyOn, test } from "bun:test";
-// biome-ignore lint/performance/noNamespaceImport: the regression counts writes
 import * as fs from "node:fs";
 import { dirname } from "node:path";
 import {

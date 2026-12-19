@@ -20,7 +20,7 @@
   "scripts": {
     "bench": "bun scripts/bench/bench.ts",
     "check": "bun scripts/gates/check.ts",
-    "check:biome": "bun scripts/gates/ts-static.ts biome",
+    "check:lint": "bun scripts/gates/ts-static.ts lint",
     "check:dupes": "bun scripts/gates/ts-static.ts dupes",
     "check:fallow": "bun scripts/gates/ts-static.ts fallow",
     "check:fallow-coverage-gaps": "fallow health --coverage-gaps",
@@ -37,7 +37,7 @@
     "e2e:phone": "bun scripts/e2e/e2e-phone.ts",
     "e2e:sign-in": "bun scripts/e2e/site-sign-in.ts",
     "events": "bun scripts/voice/events.ts",
-    "fix": "bun x --bun ultracite fix && swift format --in-place --recursive apps/ios apps/voice-quiet apps/mac",
+    "fix": "bun lint --fix; bun fmt && swift format --in-place --recursive apps/ios apps/voice-quiet apps/mac",
     "install:phone": "bun scripts/release/install-phone.ts",
     "ios:project": "cd apps/ios && xcodegen generate --quiet",
     "life": "bun apps/server/src/agent-service/life-entry.ts",
@@ -51,7 +51,6 @@
   },
   "devDependencies": {
     "@babel/parser": "7.29.9",
-    "@biomejs/biome": "2.6.10",
     "@types/bun": "catalog:",
     "commander": "catalog:",
     "fallow": "3.56.0",
@@ -59,7 +58,6 @@
     "fallow-type-aware": "3.56.0",
     "lucide-static": "1.89.0",
     "svgpath": "2.7.1",
-    "typescript": "7.0.2",
     "ultracite": "8.3.2"
   },
   "packageManager": "bun@1.5.0"

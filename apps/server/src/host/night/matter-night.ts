@@ -29,7 +29,6 @@ const screenHeldArrivals = async (now: Date) => {
   );
   let left = Number.POSITIVE_INFINITY;
   for (let pass = 0; pass < HELD_PASSES; pass += 1) {
-    // biome-ignore lint/performance/noAwaitInLoops: each pass sees what the last one screened
     const { items } = await runMatterArrival(evidence, people, {
       night: true,
       now,

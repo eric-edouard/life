@@ -96,7 +96,6 @@ export async function streamEvents(
     }
     gapAnnounced ||= r.truncated;
     for (const [i, e] of r.events.entries()) {
-      // biome-ignore lint/performance/noAwaitInLoops: a stream's frames go in order
       await frame("notifications/events/event", {
         ...e,
         cursor: i === r.events.length - 1 ? r.cursor : cursor,
@@ -150,7 +149,6 @@ export async function streamEvents(
     while (woke !== "end" && !isEnded()) {
       let r: Poll;
       try {
-        // biome-ignore lint/performance/noAwaitInLoops: each read starts from the cursor the last one reached
         r = await read(cursor);
       } catch (e) {
         log("source.read", { ...errorOf(e), ok: false, what: "events/stream" });

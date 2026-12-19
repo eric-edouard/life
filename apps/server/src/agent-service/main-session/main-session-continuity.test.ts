@@ -149,7 +149,6 @@ describe.each([true, false])("requests-only %p", (isRequestsOnly) => {
     expect(entryOf(t, COMPARE)?.answered_at).toBeNull();
     // Once, and only to a follow-up of this turn.
     for (const wrong of [entry, entryOf(t, COMPARE)?.id ?? 0, 999]) {
-      // biome-ignore lint/performance/noAwaitInLoops: one refusal after the other
       await expect(
         answerFollowUp(t.agentService, compare.turn, wrong, "Again")
       ).rejects.toThrow("Not done");

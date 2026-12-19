@@ -2,17 +2,12 @@ import { afterAll, beforeEach, expect, spyOn, test } from "bun:test";
 import { mkdirSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { rm } from "node:fs/promises";
 import { basename, dirname } from "node:path";
-// biome-ignore lint/performance/noNamespaceImport: the replay test freezes Life's clock
 import * as lifeClock from "../../core/clock";
-// biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as fileTrigger from "../../core/file-trigger";
 import { appendJsonl } from "../../core/jsonl";
 import { CHAT_CHANGES, CHAT_CHANGES_WRITTEN } from "../../core/paths";
-// biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as channels from "../../events/channel-events-poll";
-// biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as events from "../../events/events";
-// biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as corrections from "../../memory/corrections/corrections";
 import { answerSubmittedRequest } from "../../memory/owner-requests/answer-submitted-request";
 import { recordDelivered } from "../../memory/owner-requests/owner-request-delivery";

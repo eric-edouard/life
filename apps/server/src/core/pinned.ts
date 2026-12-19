@@ -185,7 +185,6 @@ export async function download(pin: Pin, file: string) {
   const part = `${file}.part`;
   for (let attempt = 1; ; attempt += 1) {
     try {
-      // biome-ignore lint/performance/noAwaitInLoops: each try resumes the last
       await fetchPart(pin, part);
       break;
     } catch (e) {

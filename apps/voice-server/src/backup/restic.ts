@@ -175,7 +175,6 @@ export function resticFor(
     recordResticSnapshot(db, summary, localDate(now));
     // ponytail: a Sunday the Mac sleeps through skips that week's pass; keep the last pass if that matters.
     for (const args of now.getDay() === 0 ? SUNDAY : []) {
-      // biome-ignore lint/performance/noAwaitInLoops: forget, then check
       await run(args).catch((error: Error) => missed.push(error.message));
     }
     return missed.join("; ") || null;
@@ -199,7 +198,6 @@ export function resticFor(
           for (const key of keys) {
             const from = keyPath(AUDIO_DIR, key);
             const to = keyPath(coldStaging, key);
-            // biome-ignore lint/performance/noAwaitInLoops: bounded batch clone into staging
             await mkdir(dirname(to), { recursive: true });
             await copyFile(from, to, constants.COPYFILE_FICLONE);
           }

@@ -489,7 +489,6 @@ async function watchTransparency() {
     if (!name) {
       continue;
     }
-    // biome-ignore lint/performance/noAwaitInLoops: one or two names, once a day
     const res = await fetch(
       `${CERT_SPOTTER}?domain=${encodeURIComponent(name)}`
     );

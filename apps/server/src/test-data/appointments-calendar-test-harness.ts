@@ -3,7 +3,6 @@ import { afterEach, beforeEach, setSystemTime, spyOn } from "bun:test";
 import { existsSync, readFileSync, rmSync } from "node:fs";
 import { setSettings, settings } from "../core/settings";
 import { UNSENT_APPOINTMENT_PUSHES } from "../host/outputs/appointments-calendar";
-// biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as google from "../host/outputs/google-calendar";
 import { readStoredAppointments } from "../memory/appointments/appointments";
 import { appointments } from "../memory/appointments/build-appointments";
@@ -18,9 +17,7 @@ import {
 import type { Appointment } from "../records/appointment";
 import type { ModelAnalysisResult } from "../records/model-analysis-result";
 import { Observation } from "../records/observation";
-// biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as sourceCalendar from "../sources/calendar/google-calendar-events";
-// biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as push from "../sources/voice-server/voice-server-push";
 // The arrival path on made-up data: a fake calendar, made-up replies, nothing reaches Google or a phone.
 export const NOW = new Date("2031-03-10T09:00:00Z");

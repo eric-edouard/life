@@ -4,7 +4,6 @@
 // in order; a piece that goes on in the next batch keeps its decoder and Silero's state here (its
 // stream), so labels never restart where a batch ends (docs/decisions.md, "A thin phone's pages").
 import { env, InferenceSession, Tensor } from "onnxruntime-web";
-// biome-ignore lint/performance/noNamespaceImport: `bun build --compile` drops the named export
 import * as opus from "opus-decoder";
 import modelFile from "../../models/silero-vad-v6.0-16k.onnx" with {
   type: "file",
@@ -96,7 +95,6 @@ async function decode(
   const samples = new Float32Array((end - s.written) * SAMPLES_PER_MS);
   for (const { at, data } of packets) {
     if (s.decodedUntil !== at) {
-      // biome-ignore lint/performance/noAwaitInLoops: the codec's state is the packets before
       await s.decoder.reset();
     }
     s.decodedUntil = at + PACKET_MS;
@@ -127,7 +125,6 @@ async function score(s: Stream, samples: Float32Array) {
     const input = new Float32Array(CONTEXT + FRAME);
     input.set(s.context);
     input.set(frame, CONTEXT);
-    // biome-ignore lint/performance/noAwaitInLoops: each frame's state is the one before's
     const out = await model.run({
       input: new Tensor("float32", input, [1, input.length]),
       sr,

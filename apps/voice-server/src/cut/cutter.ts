@@ -199,7 +199,6 @@ export const cut = async (
   const wakes: number[] = [];
   let heldSource: string | undefined;
   for (const group of fragmentBlocks(db, now, wake)) {
-    // biome-ignore lint/performance/noAwaitInLoops: blocks in source order
     const result = await (group.block[0]?.sourceId === heldSource
       ? undefined
       : cutSource(db, audio, group, vouched, price));
@@ -325,7 +324,6 @@ const failed = async (
   const [tries] = fragmentFailures(db, fragment);
   const toWithdraw = (tries?.n ?? 0) >= MAX_FAILURES ? block : [];
   for (const f of toWithdraw) {
-    // biome-ignore lint/performance/noAwaitInLoops: one after the other
     await withdraw(db, audio, f, "failed");
   }
 };
@@ -412,7 +410,6 @@ const readable = async (
   const parts: { audio: Uint8Array; fragment: Fragment; map: JobMap }[] = [];
   for (const fragment of block) {
     if (bought(db, fragment.map, fragment.sourceId)) {
-      // biome-ignore lint/performance/noAwaitInLoops: a few fragments, in order
       await cover(db, audio, fragment);
     } else {
       const bytes =

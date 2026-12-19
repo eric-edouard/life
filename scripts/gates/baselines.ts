@@ -1,7 +1,7 @@
 // Baselines never rise (`repo.gating.baselines-shrink`): every exception inventory and cap, in JSON or in a gate
 // test's code, is read at the base and at the head; a number may only fall and nothing may be added. A path-keyed entry
 // may appear only for a path the base did not have, with its table's total not rising (a move). A table the base lacks
-// is new: nothing to compare. A new fallow or biome allowance needs its `exemptions.json` row. Run by the check
+// is new: nothing to compare. A new fallow allowance needs its `exemptions.json` row. Run by the check
 // (`bun scripts/gates/baselines.ts --base <ref>`) with the real date and issue states, and by the merge door.
 
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
@@ -21,7 +21,6 @@ import { parseRetiringList, patternOf, runGitGrep } from "./retiring";
  * sample (`gallery-exceptions.json` stays here).
  */
 const CODE_TABLES_BY_FILE: Record<string, readonly string[]> = {
-  "scripts/gates/biome-suppressions.test.ts": ["CAPS"],
   "scripts/gates/design-system.test.ts": [
     "CAPS",
     "SYSTEM_CAPS",
@@ -93,12 +92,12 @@ export const NOT_RATCHETS: Record<string, string> = {
 
 /** JSON inventories: an object of numbers or reasons, never rising, never gaining a key. */
 export const JSON_TABLES = [
-  "scripts/gates/biome-baseline.json",
   "scripts/gates/fallow-baseline.json",
   "scripts/gates/fallow-dupes-baseline.json",
   "scripts/gates/fallow-policy-baseline.json",
   "scripts/gates/gallery-exceptions.json",
   "scripts/gates/line-caps.json",
+  "scripts/gates/lint-suppressions.json",
   "scripts/gates/periphery-baseline.json",
   "scripts/gates/permanent-allowances.json",
   "scripts/gates/swift-ast-baseline.json",
@@ -342,32 +341,6 @@ export function fallowAllowancesOf(raw: string) {
   };
 }
 
-/** biome's switched-off rules, as `<includes> <group>/<rule>`. */
-export function biomeOffsOf(raw: string) {
-  const config = JSON.parse(raw) as {
-    linter?: { rules?: Record<string, Record<string, unknown>> };
-    overrides?: {
-      includes?: string[];
-      linter?: { rules?: Record<string, Record<string, unknown>> };
-    }[];
-  };
-  return [
-    { includes: ["**"], linter: config.linter },
-    ...(config.overrides ?? []),
-  ].flatMap((override) =>
-    Object.entries(override.linter?.rules ?? {}).flatMap(([group, rules]) =>
-      Object.entries(typeof rules === "object" && rules !== null ? rules : {})
-        .filter(
-          ([, level]) =>
-            level === "off" || (level as { level?: string }).level === "off"
-        )
-        .map(
-          ([rule]) => `${(override.includes ?? []).join(",")} ${group}/${rule}`
-        )
-    )
-  );
-}
-
 /**
  * A zone allowed where the base allowed one the head no longer has, the new zone being one the base lacked: the old
  * zone was split or renamed (a move), not a new reach. Pure.
@@ -380,31 +353,6 @@ export const isZoneSplit = (
 ) =>
   !(to in base) &&
   (base[from] ?? []).some((was) => was in base && !(was in head));
-
-/**
- * A rule switched off for paths the base did not have, where the base switched the same rule off for paths the head
- * no longer has: the files moved, not a new allowance. Pure.
- */
-export function isMovedOff(
-  off: string,
-  base: string[],
-  head: string[],
-  existedAtBase: (path: string) => boolean,
-  headFiles: Set<string>
-) {
-  const [includes = "", rule] = off.split(" ");
-  const pathsOf = (o: string) => (o.split(" ")[0] ?? "").split(",");
-  return (
-    pathsOf(off).every((p) => !existedAtBase(p)) &&
-    base.some(
-      (was) =>
-        was.split(" ")[1] === rule &&
-        !head.includes(was) &&
-        was !== `${includes} ${rule}` &&
-        pathsOf(was).every((p) => !headFiles.has(p))
-    )
-  );
-}
 
 export const SWIFT_AST_BASELINE = "scripts/gates/swift-ast-baseline.json";
 const SWIFT_RULE_PREFIX = /^swift-(?<rule>[^:]+).*$/u;
@@ -630,21 +578,6 @@ export function baselineRisesOf(
       ...unlistedOf(added, "fallow", ".fallowrc.json", headRows).map(
         (item) =>
           `.fallowrc.json gained ${item} without its exemptions.json row (gate fallow)`
-      )
-    );
-  }
-  const biome = both(read, "biome.json");
-  if (biome) {
-    const base = biomeOffsOf(biome.base);
-    const head = biomeOffsOf(biome.head);
-    const atHead = new Set(headFiles());
-    const added = head
-      .filter((off) => !base.includes(off))
-      .filter((off) => !isMovedOff(off, base, head, existedAtBase, atHead));
-    problems.push(
-      ...unlistedOf(added, "biome", "biome.json", headRows).map(
-        (off) =>
-          `biome.json switched off ${off} without its exemptions.json row (gate biome)`
       )
     );
   }

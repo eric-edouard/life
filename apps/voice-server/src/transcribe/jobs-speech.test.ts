@@ -225,7 +225,6 @@ test("hybrid mode never falls back to MAI when the speech service fails repeated
   speech.failing = true;
   const jobId = await admitFragment(app, speechAudio(10), 1);
   for (const attempt of [1, 2]) {
-    // biome-ignore lint/performance/noAwaitInLoops: one attempt after the other
     await app.s.worker.work();
     expect(jobRow(jobId)).toMatchObject({ attempts: attempt, state: "queued" });
     due(jobId);

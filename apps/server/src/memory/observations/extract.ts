@@ -674,7 +674,6 @@ export async function extract(
     const unresolved: Unresolved[] = [];
     const finished: Source[] = [];
     for (const [k, call] of lane.entries()) {
-      // biome-ignore lint/performance/noAwaitInLoops: a lane's calls go in order, each seeing the facts of the last
       const done = await one(call, k === 0 ? bdir : `${bdir}-${k}`);
       if (done) {
         // The run's lists first: the next call, in any lane, sees these facts and what they retired.

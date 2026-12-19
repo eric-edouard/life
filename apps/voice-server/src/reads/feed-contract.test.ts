@@ -273,7 +273,6 @@ test("a reader's token opens the contract's reads, and corrections only with tha
     ).status;
   const person = `/people/${randomUUID()}`;
   for (const token of [read, correct, OWNER_TOKEN]) {
-    // biome-ignore lint/performance/noAwaitInLoops: one request at a time
     expect(await status(token, "/changes")).toBe(200);
   }
   // A read token neither corrects nor reaches the phone's routes; corrections reach only theirs.
@@ -321,7 +320,6 @@ test("voice-life-token-scope: Life's token opens only Life's reads and explicit 
     ["PUT", "/vocabulary"],
     ["PATCH", `/people/${randomUUID()}`],
   ] as const) {
-    // biome-ignore lint/performance/noAwaitInLoops: one request at a time
     expect(await status(path, method), `${method} ${path}`).not.toBe(403);
   }
   for (const [method, path] of [
@@ -333,7 +331,6 @@ test("voice-life-token-scope: Life's token opens only Life's reads and explicit 
     ["POST", "/dictation/transcript"],
     ["POST", "/transcription-jobs"],
   ] as const) {
-    // biome-ignore lint/performance/noAwaitInLoops: one request at a time
     expect(await status(path, method), `${method} ${path}`).toBe(403);
   }
   expect(await status("/quiet-ranges/socket")).toBe(401);

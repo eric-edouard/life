@@ -345,7 +345,6 @@ describe("starting and stopping", () => {
     for (const answers of ["wrong", "none"] as const) {
       const base = newBase();
       const f = fakeDeps({ answers });
-      // biome-ignore lint/performance/noAwaitInLoops: one case at a time
       await expect(
         startT3Server(f.deps, { base, files, port: 1, readyTimeoutMs: 2000 })
       ).rejects.toThrow("never proved it was this launch");

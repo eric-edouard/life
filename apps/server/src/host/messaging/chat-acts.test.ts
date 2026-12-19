@@ -211,7 +211,6 @@ test("unsend-only-his-own: his own message, confirmed, within the chat's window;
 test("typing goes out only while he allows it, and his action log keeps its on and off, never a renewal; unreact removes his reaction", async () => {
   setSettings({ messaging: { typing: { whatsapp: true } } });
   for (const typing of [true, true, true, false]) {
-    // biome-ignore lint/performance/noAwaitInLoops: his typing, in order
     expect(await act({ act: "typing", chat: CHAT, typing })).toEqual({
       done: true,
     });

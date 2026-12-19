@@ -72,7 +72,6 @@ export function google(
     const seen = new Set<string>();
     for (let page = ""; !seen.has(page); ) {
       seen.add(page);
-      // biome-ignore lint/performance/noAwaitInLoops: pages follow one another
       const r = await gog<{ nextPageToken?: string; tasks?: GoogleTask[] }>([
         "list",
         l.id,
@@ -127,7 +126,6 @@ export function google(
       const { id } = r.task;
       let error: string | undefined;
       for (const s of c.subtasks ?? []) {
-        // biome-ignore lint/performance/noAwaitInLoops: in order, under their parent
         await gog(["add", l.id, ...taskArgs(s), `--parent=${id}`]).catch(
           (e: Error) => {
             error ??= `partial: subtask: ${e.message}`;

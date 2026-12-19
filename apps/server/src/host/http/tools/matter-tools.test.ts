@@ -4,12 +4,10 @@ import { DAY } from "../../../core/clock";
 import { appendJsonl } from "../../../core/jsonl";
 import { recordCorrection } from "../../../memory/corrections/record-corrections";
 import { oneMatter } from "../../../memory/matters/matter-list";
-// biome-ignore lint/performance/noNamespaceImport: a test counts its whole-book reads
 import * as matters from "../../../memory/matters/matters";
 import { recordDelivered } from "../../../memory/owner-requests/owner-request-delivery";
 import { submitOwnerRequest } from "../../../memory/owner-requests/submit-owner-request";
 import { OWNER_REQUESTS } from "../../../memory/owner-requests/submitted-request-events";
-// biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as rule from "../../../memory/reads/draft-shown";
 import {
   CORRECTIONS,
@@ -17,7 +15,6 @@ import {
   MATTER_LOG,
 } from "../../../memory/store/memory-paths";
 import { LedgerEntry } from "../../../records/ledger-entry";
-// biome-ignore lint/performance/noNamespaceImport: a test holds the voice server's queue
 import * as speakers from "../../../sources/voice-server/voice-server-speakers";
 import { rpc, token } from "../../../test-data/connector/mcp-test-harness";
 import { action } from "../../../test-data/record-fixtures";
@@ -180,7 +177,6 @@ describe("read_matter", () => {
     expect(await wholeReadOf(SHARED, true)).toMatchObject({ id: DRAFTED });
     for (const id of [DRAFTED, CLOSING, LONG, SHARED]) {
       for (const isHis of [true, false]) {
-        // biome-ignore lint/performance/noAwaitInLoops: one call at a time, so each compares the same stores
         const answer = await read(id, isHis);
         expect(answer.isError, answer.text).toBe(false);
         expect(JSON.parse(answer.text), `${id} his:${isHis}`).toEqual(
@@ -198,7 +194,6 @@ describe("read_matter", () => {
     try {
       expect((await read(DRAFTED)).isError).toBe(false);
       for (const id of [MERGED, "matter_0000000000ff", "obs_0000000000ff"]) {
-        // biome-ignore lint/performance/noAwaitInLoops: one call at a time
         expect(await read(id)).toMatchObject({
           isError: true,
           text: expect.stringContaining(`No matter ${id}.`),

@@ -12,9 +12,7 @@ import {
 import { clock, DAY, HOUR, iso } from "../../core/clock";
 import { AGENT_SERVICE_ID } from "../../core/life-names";
 import { recentEvents } from "../../core/log";
-// biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as outputs from "../../core/outputs";
-// biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as platform from "../../core/platform";
 import { setSettings, settings } from "../../core/settings";
 import { ASK_TOLD } from "../../events/events";

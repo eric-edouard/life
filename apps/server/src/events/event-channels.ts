@@ -408,7 +408,6 @@ export const voiceChannelOf = (
       const texted = (filters ?? []).filter((f) => f.text_matches);
       const events: ChannelEvent[] = [];
       for (const c of closed) {
-        // biome-ignore lint/performance/noAwaitInLoops: one conversation's words at a time, each fetched once
         const e = await readRecordedChannelEvent(c, people, texted, (x) =>
           wordsOf(x, readWords, wordsRead, hiddenOf)
         );

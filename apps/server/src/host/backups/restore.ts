@@ -101,7 +101,6 @@ export async function putRestoredFiles(
         if ((e as { code?: string }).code !== "EEXIST") {
           throw e;
         }
-        // biome-ignore lint/performance/noAwaitInLoops: one file at a time, streamed
         if ((await sha256Of(n.to)) !== n.sha256) {
           throw new Error(
             `${n.to} holds ${n.isProject ? "another file" : "other notes"}: nothing was changed`,
@@ -114,7 +113,6 @@ export async function putRestoredFiles(
     }
   } catch (e) {
     for (const n of made) {
-      // biome-ignore lint/performance/noAwaitInLoops: one file at a time, streamed
       if ((await sha256Of(n.to).catch(() => null)) === n.sha256) {
         rmSync(n.to, { force: true });
       }
@@ -315,7 +313,6 @@ async function proveOccupiedArchive(
     }
     const exportedFile = join(dir, f.path);
     // Verify the exported file itself before comparing the occupied archive against it.
-    // biome-ignore lint/performance/noAwaitInLoops: one file at a time, streamed
     if ((await sha256Of(exportedFile)) !== f.sha256) {
       throw new Error(`${f.path} is not as exported: nothing was changed`);
     }
@@ -368,7 +365,6 @@ async function refusal(dir: string, m: Manifest, to: Install) {
   ]);
   for (const p of states) {
     const at = join(to.state, p.slice("state/".length));
-    // biome-ignore lint/performance/noAwaitInLoops: one file at a time, streamed
     if (existsSync(at) && (await sha256Of(at)) !== listed.get(p)) {
       throw new Error(`${at} holds another file: nothing was changed`);
     }
@@ -482,7 +478,6 @@ export async function restore(dir: string, to: Install = HERE) {
   try {
     for (const f of m.files) {
       const { part, path } = partOf(f.path);
-      // biome-ignore lint/performance/noAwaitInLoops: one file at a time, streamed
       if ((await sha256Of(join(dir, f.path))) !== f.sha256) {
         throw new Error(`${f.path} is not as exported: nothing was changed`);
       }

@@ -494,7 +494,6 @@ export async function advanceReassignmentsAndRuntimeSwitches(
   agentService: AgentService
 ) {
   for (const m of unfinishedMoves(agentService.db)) {
-    // biome-ignore lint/performance/noAwaitInLoops: one move at a time, in his order
     await (m.moved_at
       ? advanceStarting(agentService, m)
       : advanceCommit(agentService, m));

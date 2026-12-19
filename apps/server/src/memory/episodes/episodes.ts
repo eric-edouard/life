@@ -367,7 +367,6 @@ export async function episodes(evidence: Evidence) {
       );
       // New: not judged on its current content by this prompt (or reread since); the rest go as stubs.
       const isNew = (b: Built) => !judged(b.unit, verdicts, rereads);
-      // biome-ignore lint/performance/noAwaitInLoops: a day, and a part of one, reads the episodes the one before it wrote
       const got = await step.attempt(async () => {
         // The new conversations with their words: fetched only now, for the day being read; as many as fit, at least one.
         heard ??= await voiceText(units.filter(isNew), resolve, truth);

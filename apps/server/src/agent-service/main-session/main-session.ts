@@ -200,7 +200,6 @@ async function steerIntoTurn(
       opening === undefined && running.ended !== undefined
         ? running.steer
         : undefined;
-    // biome-ignore lint/performance/noAwaitInLoops: each try is on the turn the last wait found
     const taken = await steer?.(ask, entry);
     if (taken !== undefined && running.ended !== undefined) {
       asked();

@@ -4,7 +4,6 @@ import {
   assignmentOf,
 } from "../../agent-service-reads/agent-service-read";
 import { clock, DAY, iso, MIN } from "../../core/clock";
-// biome-ignore lint/performance/noNamespaceImport: a test spies on which agent takes a matter
 import * as matterList from "../../memory/matters/matter-list";
 import { recordDoneSeen } from "../../memory/owner-requests/answer-submitted-request";
 import { agentQuestionsNow } from "../../memory/owner-requests/submitted-requests";

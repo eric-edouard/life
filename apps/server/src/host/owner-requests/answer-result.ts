@@ -265,7 +265,6 @@ async function ownerRequestResult(ref: string, key?: string) {
   // A repeat arrives while the first call's send still runs or waits its turn in its chat (a dropped stream): wait for
   // its outcome, never send. The read times it (`withOutcomeOf`: from its `send-started`, or the sends ahead of it).
   while (actDueOf(d) === "send" && !actOutcomeOf(d, "send")) {
-    // biome-ignore lint/performance/noAwaitInLoops: polling the requests’ lines
     await Bun.sleep(POLL_MS);
     d = questionOf(ref) as SubmittedRequestForOwner;
   }

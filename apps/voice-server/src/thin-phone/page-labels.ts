@@ -46,7 +46,6 @@ type Row = typeof rawPages.$inferSelect;
 export async function pageBytes(audio: AudioStore, rows: Row[]) {
   const out = new Map<number, Uint8Array>();
   for (const [key, group] of Map.groupBy(rows, (r) => r.objectKey)) {
-    // biome-ignore lint/performance/noAwaitInLoops: one batch object after the other
     const bytes = await audio.get(key);
     if (!bytes) {
       return null;
@@ -379,7 +378,6 @@ export function pageLabeler(
         continue;
       }
       try {
-        // biome-ignore lint/performance/noAwaitInLoops: one piece at a time, in order
         const row = await labelPiece(sourceId, piece, {
           carried: i === 0 ? going : undefined,
           final: !(stays && i === list.length - 1),

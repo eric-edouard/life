@@ -441,7 +441,6 @@ export async function checkPendingOwnerRequests(
   const moment = await ownerMomentNow(now);
   for (const d of pending) {
     try {
-      // biome-ignore lint/performance/noAwaitInLoops: one card's turn at a time, each a short read and one line
       await gateCard(
         d,
         owners.get(d.id) ?? null,

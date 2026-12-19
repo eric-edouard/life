@@ -1,14 +1,9 @@
 import { describe, expect, spyOn, test } from "bun:test";
-// biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as styleRead from "../../memory/communication-styles/record-style-wants";
-// biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as matterList from "../../memory/matters/matter-list";
 import { nextStepNow } from "../../memory/matters/matters";
-// biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as personParts from "../../personal/person-parts";
-// biome-ignore lint/performance/noNamespaceImport: hold the unrelated speaker service offline
 import * as speakers from "../../sources/voice-server/voice-server-speakers";
-// biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as inbox from "../owner-requests/inbox";
 import {
   matterRowsNowOf,

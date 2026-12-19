@@ -1,7 +1,6 @@
 import { expect, spyOn, test } from "bun:test";
 import { rmSync } from "node:fs";
 import { clock, DAY, iso } from "../../core/clock";
-// biome-ignore lint/performance/noNamespaceImport: test spies on voiceServerMissing
 import * as voiceServerCall from "../../sources/voice-server/voice-server-call";
 import { RECORDED_DAYS } from "../store/memory-paths";
 import { readRecordedDays, recordedDaysOf } from "./read-recorded-days";

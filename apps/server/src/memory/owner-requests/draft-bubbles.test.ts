@@ -8,7 +8,6 @@ import type { Descriptor, Outgoing } from "../../sources/shared/contract";
 import type { MessageDraft, StoredDraft } from "../asks/draft";
 import { cursorAt } from "../asks/draft";
 import { MATTER_LOG } from "../store/memory-paths";
-// biome-ignore lint/performance/noNamespaceImport: a test stands in for the sources Life reads
 import * as sourcesModule from "../units/sources";
 import { answerSubmittedRequest } from "./answer-submitted-request";
 import { sendDraft } from "./draft-send";
@@ -133,7 +132,6 @@ const typedBubbles = (bubbles = BUBBLES, now = new Date()) =>
 /** Lets every pending promise step run. */
 const flush = async () => {
   for (let i = 0; i < 20; i += 1) {
-    // biome-ignore lint/performance/noAwaitInLoops: each turn of the microtask queue
     await Promise.resolve();
   }
 };
@@ -150,7 +148,6 @@ const send = async (id: string, steps: unknown[] = []) => {
     isDone = true;
   });
   while (!isDone) {
-    // biome-ignore lint/performance/noAwaitInLoops: one gap of the send at a time
     await flush();
     jest.advanceTimersByTime(FRESHEN_MS);
   }

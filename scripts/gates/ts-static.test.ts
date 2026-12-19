@@ -6,9 +6,10 @@ import {
   rmSync,
   writeFileSync,
 } from "node:fs";
-import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
+import { z } from "zod";
 import { execSyncResult } from "../shared/script-cli";
 import { testWorkspace } from "../shared/test-workspace";
 import {
@@ -16,13 +17,7 @@ import {
   findingCountsOf,
   risingFindingsOf,
 } from "./findings-baseline";
-import {
-  assertCompleteBiomeReport,
-  biomeFindingsOf,
-  reductionsOf,
-  scopedBiomeProblemsOf,
-  TS_BASELINES,
-} from "./ts-static";
+import { lintReportOf, TS_BASELINES } from "./ts-static";
 
 describe("ts-static 1", () => {
   test("ts-gate-exact-baselines: additions and invalid counts fail while reductions within ceiling pass", (): void => {
@@ -32,150 +27,79 @@ describe("ts-static 1", () => {
     expect(baselineProblemsOf({ rule: 2 }, { rule: 3 })).not.toStrictEqual([]);
     expect(baselineProblemsOf({}, { rule: 1 })).not.toStrictEqual([]);
     expect(baselineProblemsOf({ rule: -1 }, {})).not.toStrictEqual([]);
-    const finding = biomeFindingsOf({
-      diagnostics: [
-        {
-          category: "lint/style/useImportType",
-          message: "type",
-          severity: "error",
-          location: { path: "a.ts", start: { line: 3 } },
-        },
-      ],
-    });
-    expect(findingCountsOf(finding)).toStrictEqual({
-      "lint/style/useImportType": 1,
-    });
-    expect(finding[0]?.line).toBe(3);
+    expect(
+      findingCountsOf([{ key: "rule", line: 3, message: "m", path: "a.ts" }])
+    ).toStrictEqual({ rule: 1 });
   });
 });
 
 const fixtures = JSON.parse(
-  readFileSync("rules/biome/fixtures.json", "utf8")
+  readFileSync("rules/lint/fixtures.json", "utf8")
 ) as {
   rule: string;
   bad: string;
   good: string;
   path: string;
   message: string | null;
-  plugin?: string;
-  category?: string;
 }[];
-type Example = (typeof fixtures)[number];
-interface Diagnostic {
-  category: string;
-  location: { path: string };
-  message: string;
-}
-const results = new Map<Example, string[]>(fixtures.map((f) => [f, []]));
-// Duplicate paths must run in separate invocations. Keep the exact path, category and config for every rule.
-const writeExample = async (file: string, source: string): Promise<void> => {
-  await mkdir(dirname(file), { recursive: true });
-  await writeFile(file, source);
-};
-const runExamples = async (
-  dir: string,
-  examples: Map<string, Example>,
-  kind: "good" | "bad",
-  category: string
-): Promise<void> => {
-  await Promise.all(
-    Array.from(examples, ([file, example]) => writeExample(file, example[kind]))
+/** What the real config reports for one snippet at its path, for one rule (`life/x` → `life(x)`). */
+const lintMessagesOf = async (
+  rule: string,
+  path: string,
+  source: string
+): Promise<string[]> => {
+  const proc = Bun.spawn(
+    ["bun", "lint", "--no-inline-config", "--format=json", "--stdin", `--stdin-filename=${path}`],
+    { stdin: new Response(source), stdout: "pipe", stderr: "pipe" }
   );
-  const result = execSyncResult(
-    [
-      resolve("node_modules/.bin/biome"),
-      "lint",
-      `--config-path=${dir}`,
-      `--only=${category}`,
-      "--reporter=json",
-      "--max-diagnostics=none",
-      ...examples.keys(),
-    ],
-    { cwd: dir }
-  );
-  if (!(result.stdout && [0, 1].includes(result.code))) {
-    throw new Error(result.stderr);
+  const [stdout, code] = await Promise.all([new Response(proc.stdout).text(), proc.exited]);
+  if (![0, 1].includes(code)) {
+    throw new Error(`bun lint exited ${code} on ${path}`);
   }
-  const report: {
-    diagnostics: Diagnostic[];
-    summary: { unchanged: number; diagnosticsNotPrinted: number };
-  } = JSON.parse(result.stdout);
-  if (
-    report.summary.unchanged !== examples.size ||
-    report.summary.diagnosticsNotPrinted
-  ) {
-    throw new Error("Incomplete Biome fixture batch");
-  }
-  const matches = report.diagnostics.filter((row) => row.category === category);
-  for (const diagnostic of matches) {
-    const fixture = examples.get(resolve(dir, diagnostic.location.path));
-    if (!fixture) {
-      throw new Error(diagnostic.location.path);
-    }
-    results.get(fixture)?.push(`${kind}: ${diagnostic.message}`);
-  }
+  const [plugin, name] = rule.includes("/") ? rule.split("/") : ["eslint", rule];
+  const code_ = `${plugin}(${name})`;
+  // A configured message is the help of core rules (no-restricted-imports) and the message of Life's own.
+  return z
+    .object({
+      diagnostics: z.array(
+        z.object({ code: z.string(), help: z.string().optional(), message: z.string() })
+      ),
+    })
+    .parse(JSON.parse(stdout))
+    .diagnostics
+    .filter((d) => d.code === code_)
+    .map((d) => d.help ?? d.message);
 };
-const addExample = (
-  groups: Map<string, Example>[],
-  file: string,
-  fixture: Example
-): void => {
-  const available = groups.find((group) => !group.has(file));
-  if (available === undefined) {
-    groups.push(new Map([[file, fixture]]));
-  } else {
-    available.set(file, fixture);
-  }
-};
-const batchesOf = (dir: string): Map<string, Map<string, Example>[]> => {
-  const batches = new Map<string, Map<string, Example>[]>();
-  for (const fixture of fixtures) {
-    const category = fixture.category ?? "plugin";
-    const file = join(
-      dir,
-      fixture.path.endsWith(".ts")
-        ? fixture.path
-        : join(fixture.path, "fixture.ts")
-    );
-    const groups = batches.get(category) ?? [];
-    addExample(groups, file, fixture);
-    batches.set(category, groups);
-  }
-  return batches;
-};
-const checkExamples = async (): Promise<void> => {
-  using ws = testWorkspace();
-  await writeConfig(ws.path);
-  for await (const [category, groups] of batchesOf(ws.path)) {
-    for await (const group of groups) {
-      await runExamples(ws.path, group, "bad", category);
-      await runExamples(ws.path, group, "good", category);
-    }
-  }
-};
-const writeConfig = async (dir: string): Promise<void> => {
-  const config = JSON.parse(readFileSync("biome.json", "utf8"));
-  config.vcs = { enabled: false };
-  config.extends = [
-    resolve("node_modules/ultracite/config/biome/core/biome.jsonc"),
-  ];
-  for (const plugin of config.plugins) {
-    plugin.path = resolve(plugin.path);
-  }
-  await writeFile(join(dir, "biome.json"), JSON.stringify(config));
-};
-let checked: Promise<void> | undefined;
-describe("biome fixtures", () => {
-  test.each(fixtures)(
-    "ts-grit-rejections: $rule",
+describe("lint fixtures", () => {
+  test.concurrent.each(fixtures)(
+    "lint-rule-rejections: $rule at $path",
     async (fixture): Promise<void> => {
-      checked ??= checkExamples();
-      await checked;
-      expect(results.get(fixture)).toStrictEqual(
-        fixture.message === null ? [] : [`bad: ${fixture.message}`]
-      );
+      const [bad, good] = await Promise.all([
+        lintMessagesOf(fixture.rule, fixture.path, fixture.bad),
+        lintMessagesOf(fixture.rule, fixture.path, fixture.good),
+      ]);
+      expect(bad).toStrictEqual(fixture.message === null ? [] : [fixture.message]);
+      expect(good).toStrictEqual([]);
     }
   );
+});
+
+describe("lint report", () => {
+  test("lint-listed-summary: warnings become one listed line, errors and gate notes block", () => {
+    expect(
+      lintReportOf(
+        [
+          "a.ts:1:1: Use the 'u' flag. [Warning/eslint(require-unicode-regexp)]",
+          "a.ts:2:1: Use the 'u' flag. [Warning/eslint(require-unicode-regexp)]",
+          "b.ts:3:1: Promises must be awaited. [Error/typescript(no-floating-promises)]",
+        ].join("\n")
+      )
+    ).toStrictEqual({
+      blocking: ["b.ts:3:1: Promises must be awaited. [Error/typescript(no-floating-promises)]"],
+      listed: "listed: lint: 2 findings of 1 listed rules (run bun lint to see them)",
+    });
+    expect(lintReportOf("")).toStrictEqual({ blocking: [], listed: undefined });
+  });
 });
 
 test("ts-fallow-rejections: every policy rejects its bad file and permits read helpers and Hono queries", (): void => {
@@ -319,94 +243,28 @@ describe("hygiene regressions 2", (): void => {
   });
 });
 
-describe("scoped-biome-keeps-local-allowances: global baselines cannot hide a new rule 3", (): void => {
-  it("scoped-biome-keeps-local-allowances: global baselines cannot hide a new rule", (): void => {
-    const finding = {
-      key: "lint/rule",
-      path: "made-up.ts",
-      line: 1,
-      message: "rule",
-    };
-    expect(scopedBiomeProblemsOf([finding], [finding])).toStrictEqual([]);
-    expect(scopedBiomeProblemsOf([finding], [])).toStrictEqual([]);
-    expect(reductionsOf([finding, finding], [finding])).toStrictEqual([
-      "lint/rule (-1)",
-    ]);
-    expect(reductionsOf([finding], [])).toStrictEqual(["lint/rule (-1)"]);
-    expect(reductionsOf([], [finding])).toStrictEqual([]);
-    expect(reductionsOf([finding], [finding])).toStrictEqual([]);
-    expect(scopedBiomeProblemsOf([], [finding])).toHaveLength(1);
-    expect(scopedBiomeProblemsOf([finding], [finding, finding])).toHaveLength(
-      1
-    );
-  });
-});
-
 type FixtureRun = (...args: string[]) => ReturnType<typeof execSyncResult>;
-const scopedLintFixture = async (): Promise<
-  ReturnType<typeof testWorkspace> & { run: FixtureRun }
-> => {
-  const ws = testWorkspace();
-  await mkdir(join(ws.path, "node_modules/.bin"), { recursive: true });
-  await Promise.all([
-    writeFile(join(ws.path, "biome.json"), "{}"),
-    writeFile(join(ws.path, "deleted.ts"), "export const removed = 1;"),
-    writeFile(
-      join(ws.path, "node_modules/.bin/biome"),
-      '#!/bin/sh\nfor path in "$@"; do case "$path" in *.ts) [ -f "$path" ] || { echo "missing file" >&2; exit 2; } ;; esac; done\necho \'{"diagnostics":[]}\'\n',
-      { mode: 0o755 }
-    ),
-  ]);
-  const run: FixtureRun = (...args: string[]) =>
-    execSyncResult(args, { cwd: ws.path });
-  run("git", "init", "-q");
-  run("git", "add", "biome.json", "deleted.ts");
-  run(
-    "git",
-    "-c",
-    "user.name=T",
-    "-c",
-    "user.email=t@example.invalid",
-    "commit",
-    "-qm",
-    "base"
-  );
-  run("git", "update-ref", "refs/remotes/origin/main", "HEAD");
-  await rm(join(ws.path, "deleted.ts"));
-  return Object.assign(ws, { run });
-};
-
-const SHRINK_SCAN_JSON = JSON.stringify({
-  command: "check",
-  diagnostics: [{ category: "lint/new", message: "new", severity: "error" }],
-  summary: {
-    diagnosticsNotPrinted: 0,
-    errors: 1,
-    skipped: 0,
-    unchanged: 1,
-    warnings: 0,
-  },
-});
+const SHRINK_SCAN_JSON = JSON.stringify({ clone_groups: [] });
 
 const setupShrinkPatchFixture = async (
   ws: ReturnType<typeof testWorkspace>
 ): Promise<{ file: string; run: FixtureRun }> => {
-  const file = join(ws.path, TS_BASELINES.biome);
+  const file = join(ws.path, TS_BASELINES.dupes);
   await mkdir(join(ws.path, "node_modules/.bin"), { recursive: true });
   await mkdir(join(ws.path, "scripts/gates"), { recursive: true });
   await Promise.all([
     writeFile(
-      join(ws.path, "node_modules/.bin/biome"),
-      "#!/bin/sh\ncat scan.json\nexit 1\n",
+      join(ws.path, "node_modules/.bin/fallow"),
+      "#!/bin/sh\ncat scan.json\n",
       { mode: 0o755 }
     ),
-    writeFile(file, '{"lint/old": 2}\n'),
+    writeFile(file, '{"old.ts:clone": 2}\n'),
     writeFile(join(ws.path, "scan.json"), SHRINK_SCAN_JSON),
   ]);
   const run: FixtureRun = (...args: string[]) =>
     execSyncResult(args, { cwd: ws.path });
   run("git", "init", "-q");
-  run("git", "add", TS_BASELINES.biome);
+  run("git", "add", TS_BASELINES.dupes);
   run(
     "git",
     "-c",
@@ -421,59 +279,14 @@ const setupShrinkPatchFixture = async (
   return { file, run };
 };
 
-describe("ts-static 4", () => {
-  test("scoped-biome-includes-deletions: deleting a script is checked against its base and a typo is rejected", async () => {
-    using fixture = await scopedLintFixture();
-    const { run } = fixture;
-    const script = resolve("scripts/gates/ts-static.ts");
-    expect(run("bun", script, "biome", "deleted.ts").code).toBe(0);
-    const typo = run("bun", script, "biome", "never-existed.ts");
-    expect(typo.code).toBe(1);
-    expect(typo.stderr).toContain("exists in neither tree");
-  });
-});
-
-describe("ts-static 5", () => {
-  it("rejects incomplete Biome reports when shrinking or when fatal/skipped", () => {
-    const valid = {
-      command: "check",
-      diagnostics: [{ category: "lint/a", message: "m", severity: "error" }],
-      summary: {
-        diagnosticsNotPrinted: 0,
-        errors: 1,
-        skipped: 0,
-        unchanged: 1,
-        warnings: 0,
-      },
-    };
-    expect(() =>
-      assertCompleteBiomeReport(valid, biomeFindingsOf(valid), true)
-    ).not.toThrow();
-    for (const bad of [
-      { ...valid, summary: { ...valid.summary, skipped: 1 } },
-      { ...valid, summary: { ...valid.summary, diagnosticsNotPrinted: 1 } },
-      { ...valid, summary: { ...valid.summary, unchanged: 0 } },
-      { ...valid, summary: { ...valid.summary, errors: 2 } },
-      {
-        ...valid,
-        diagnostics: [{ category: "parse", message: "bad", severity: "error" }],
-      },
-    ]) {
-      expect(() =>
-        assertCompleteBiomeReport(bad, biomeFindingsOf(bad), true)
-      ).toThrow();
-    }
-  });
-});
-
 describe("ts-static 6", () => {
   it("emits an idempotent downward-only diff from shrink-baselines --patch without mutating disk", async () => {
     using ws = testWorkspace();
     const { file, run } = await setupShrinkPatchFixture(ws);
     const shrink = resolve("scripts/gates/shrink-baselines.ts");
-    const patch = run("bun", shrink, "--patch", "biome");
+    const patch = run("bun", shrink, "--patch", "dupes");
     expect(patch.code).toBe(0);
-    expect(await readFile(file, "utf8")).toBe('{"lint/old": 2}\n');
+    expect(await readFile(file, "utf8")).toBe('{"old.ts:clone": 2}\n');
     expect(
       execSyncResult(["git", "apply", "-"], {
         cwd: ws.path,
@@ -481,7 +294,7 @@ describe("ts-static 6", () => {
       }).code
     ).toBe(0);
     expect(await readFile(file, "utf8")).toBe("{}\n");
-    expect(run("bun", shrink, "--patch", "biome")).toMatchObject({
+    expect(run("bun", shrink, "--patch", "dupes")).toMatchObject({
       code: 0,
       stdout: "",
     });

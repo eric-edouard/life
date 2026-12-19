@@ -100,7 +100,6 @@ async function readDays(files: string[]) {
     const read = { calls: 0, failed: 0 };
     for (const w of windows) {
       // The window's evidence: gather cuts its units to it.
-      // biome-ignore lint/performance/noAwaitInLoops: one window at a time, as the nightly reads days
       const days = await gather({ from: w.from, to: w.to }, people);
       // A store not read (one locked by another run) leaves the copy with facts but no units: a failed run, not a score.
       if (days.failed.length > 0) {
@@ -217,7 +216,6 @@ export async function checkout(
 export async function linkState(to: string, state: string[]) {
   await mkdir(to, { recursive: true });
   for (const p of state) {
-    // biome-ignore lint/performance/noAwaitInLoops: a few links
     await symlink(join(LIFE_STATE_DIR, p), join(to, p));
   }
 }
@@ -229,7 +227,6 @@ async function bench(models: string[], runs: number, judge?: string) {
     try {
       await mkdir(join(base, "memory"), { recursive: true });
       for (const p of SEED) {
-        // biome-ignore lint/performance/noAwaitInLoops: five small copies
         await cp(join(OWNER_DATA_DIR, p), join(base, p), { recursive: true });
       }
       const files = await truthFiles();
@@ -308,7 +305,6 @@ async function bench(models: string[], runs: number, judge?: string) {
             // One after the other: an eval's run folder is named by the millisecond it starts.
             const held: Counts[] = [];
             for (const f of files) {
-              // biome-ignore lint/performance/noAwaitInLoops: see above
               held.push(await graded(f));
             }
             const stated = await graded(answersFile);

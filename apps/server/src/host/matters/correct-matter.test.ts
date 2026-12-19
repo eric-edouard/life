@@ -3,12 +3,10 @@ import { rmSync } from "node:fs";
 import { readCorrections } from "../../memory/corrections/corrections";
 import { openStepsOf } from "../../memory/matters/matter-steps";
 import { appendMatterEvent } from "../../memory/matters/matter-writer";
-// biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as matters from "../../memory/matters/matters";
 import { CORRECTIONS } from "../../memory/store/memory-paths";
 import { correct } from "../../test-data/connector/correct-at-connector";
 import { seedMatterEvents } from "../../test-data/test-matters";
-// biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as todo from "../acts/change-todo-item";
 import { closedStepOf, correctByHisWord, endByHisWord } from "./correct-matter";
 

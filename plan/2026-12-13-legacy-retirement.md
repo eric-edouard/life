@@ -66,7 +66,7 @@ Split by store or producer/consumer with each intermediate head safe. Keep gates
   patches after testing the M18 adapter from 5202dad64 plus patch 020f1ac5. The helper's
   `rehearse-migration` command accepts no paths and checks fixed synthetic settings through
   inspect, stage and verify. Naming reported 91 scoped tests and 340 assertions passing on the
-  joint candidate, plus TypeScript and scoped Biome. The prepared source was unchanged and both
+  joint candidate, plus TypeScript and scoped the old linter. The prepared source was unchanged and both
   disabled services stayed off. Publication and review remain pending. B1 follows separately.
   Startup locking, restore and activation remain outstanding. Remove the rehearsal after cutover.
 - D12 · 2026-12-13 · B1 requires verified logs and explicit snapshot deletion and time lookups.

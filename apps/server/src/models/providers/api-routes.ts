@@ -200,7 +200,6 @@ export async function askRoutes(call: ModelCall): Promise<Answer> {
     logRetry(failed);
     let isForAnother: boolean;
     try {
-      // biome-ignore lint/performance/noAwaitInLoops: a host is asked only when the one before it failed
       const reply = await askHost(
         route,
         { ...body, reasoning_effort: effort },

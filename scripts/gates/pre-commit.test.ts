@@ -9,7 +9,7 @@ describe("pre-commit hook and shrinkBaselineOf", () => {
     expect(body).toContain("core.quotePath=false diff --cached --name-only");
     expect(body).toContain('git diff --quiet -- "$f"');
     expect(body).toContain("xargs -0");
-    expect(body).toContain("biome format --write");
+    expect(body).toContain("bun fmt");
     expect(body).toContain("swift format --in-place");
     expect(body).not.toContain("--fix");
   });

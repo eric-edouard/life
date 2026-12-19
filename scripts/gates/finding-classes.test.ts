@@ -10,64 +10,6 @@ import {
 } from "./findings-baseline";
 
 describe("classOf key parsing and defaults", () => {
-  test("classifies Biome standard, nursery, flagged, plugin and default keys", () => {
-    expect(classOf("biome", "lint/nursery/noFloatingPromises")).toBe("blocks");
-    expect(classOf("biome", "lint/nursery/useAwaitThenable")).toBe("blocks");
-    expect(classOf("biome", "lint/nursery/useAtomicUpdates")).toBe("blocks");
-    expect(classOf("biome", "lint/security/noSecrets")).toBe("blocks");
-    expect(classOf("biome", "lint/suspicious/noFocusedTests")).toBe("blocks");
-    // Flagged rules keep blocking until the owner decides otherwise.
-    expect(classOf("biome", "lint/suspicious/noExplicitAny")).toBe("blocks");
-    expect(classOf("biome", "lint/nursery/noUnsafeReturn")).toBe("blocks");
-    expect(classOf("biome", "lint/suspicious/noConsole")).toBe("blocks");
-    // Listed rules.
-    expect(classOf("biome", "lint/nursery/useExplicitType")).toBe("listed");
-    expect(classOf("biome", "lint/nursery/noNull")).toBe("listed");
-    expect(classOf("biome", "lint/suspicious/noShadow")).toBe("listed");
-    expect(classOf("biome", "lint/suspicious/noExportsInTest")).toBe("listed");
-    expect(classOf("biome", "format")).toBe("listed");
-    expect(classOf("biome", "assist/source/organizeImports")).toBe("listed");
-    // Plugin keys (`path:message`), including messages containing a colon.
-    expect(
-      classOf(
-        "biome",
-        "apps/server/src/x.ts:Export sends only with an AnsweredSend parameter"
-      )
-    ).toBe("blocks");
-    expect(
-      classOf(
-        "biome",
-        "apps/server/src/x.ts:An async interval overlaps its own slow turns: chain setTimeout"
-      )
-    ).toBe("blocks");
-    expect(
-      classOf("biome", "apps/server/src/x.ts:Log through core/log, not console")
-    ).toBe("blocks");
-    expect(
-      classOf(
-        "biome",
-        "apps/server/src/x.ts:An xOf function is pure and synchronous"
-      )
-    ).toBe("listed");
-    expect(classOf("biome", "scripts/x.ts:Use parseScriptArgs")).toBe("listed");
-    expect(
-      classOf("biome", "apps/server/src/x.ts:Unknown plugin diagnostic")
-    ).toBe("blocks");
-    // Defaults for unknown Biome rules.
-    expect(classOf("biome", "lint/style/futureStyleRule")).toBe("listed");
-    expect(classOf("biome", "lint/complexity/futureComplexityRule")).toBe(
-      "listed"
-    );
-    expect(classOf("biome", "lint/performance/futurePerfRule")).toBe("listed");
-    expect(classOf("biome", "assist/source/futureAssistRule")).toBe("listed");
-    expect(classOf("biome", "lint/nursery/futureUnknownNursery")).toBe(
-      "blocks"
-    );
-    expect(classOf("biome", "lint/correctness/futureCorrectness")).toBe(
-      "blocks"
-    );
-    expect(classOf("biome", "lint/suspicious/futureSuspicious")).toBe("blocks");
-  });
 
   test("classifies Swift AST rule:file:line keys and bare rules", () => {
     expect(
@@ -152,7 +94,6 @@ describe("classOf key parsing and defaults", () => {
     expect(classOf("periphery", "apps/ios/A.swift:class:Foo:unused")).toBe(
       "listed"
     );
-    expect(toolOfBaseline("scripts/gates/biome-baseline.json")).toBe("biome");
     expect(toolOfBaseline("scripts/gates/swiftlint-baseline.json")).toBe(
       "swiftlint"
     );
@@ -168,39 +109,39 @@ describe("classOf key parsing and defaults", () => {
     );
     expect(LISTED_STEPS.has("dupes")).toBe(false);
     expect(LISTED_STEPS.has("swift format")).toBe(true);
-    expect(LISTED_STEPS.has("biome")).toBe(false);
+    expect(LISTED_STEPS.has("lint")).toBe(false);
   });
 
   test("splitKeyedProblemsOf separates listed from blocking and keeps invalid baselines blocking", () => {
     const keyed = keyedBaselineProblemsOf(
       {
-        "lint/nursery/noFloatingPromises": 0,
-        "lint/nursery/useExplicitType": 1,
-        "lint/style/noMagicNumbers": -1,
+        "apps/x.ts:unused_exports:foo:": 1,
+        "apps/x.ts:unlisted_dependencies:foo:": 0,
+        "apps/y.ts:unused_types:bar:": -1,
       },
       {
-        "lint/nursery/noFloatingPromises": 1,
-        "lint/nursery/useExplicitType": 2,
-        "lint/style/noMagicNumbers": 0,
+        "apps/x.ts:unused_exports:foo:": 2,
+        "apps/x.ts:unlisted_dependencies:foo:": 1,
+        "apps/y.ts:unused_types:bar:": 0,
       }
     );
-    const split = splitKeyedProblemsOf("biome", keyed);
+    const split = splitKeyedProblemsOf("fallow", keyed);
     expect(split.listed).toStrictEqual([
-      "lint/nursery/useExplicitType: 2 findings, ceiling 1; remove new findings",
+      "apps/x.ts:unused_exports:foo:: 2 findings, ceiling 1; remove new findings",
     ]);
     expect(split.blocking).toStrictEqual([
-      "lint/nursery/noFloatingPromises: 1 findings, ceiling 0; remove new findings",
-      "lint/style/noMagicNumbers: invalid baseline count",
+      "apps/x.ts:unlisted_dependencies:foo:: 1 findings, ceiling 0; remove new findings",
+      "apps/y.ts:unused_types:bar:: invalid baseline count",
     ]);
   });
 
   test("a raised ceiling for a listed rule still fails checkFindingBaseline", async () => {
     using ws = testWorkspace();
-    const baselinePath = "scripts/gates/biome-baseline.json";
+    const baselinePath = "scripts/gates/fallow-baseline.json";
     await mkdir(join(ws.path, "scripts/gates"), { recursive: true });
     await writeFile(
       join(ws.path, baselinePath),
-      '{"lint/nursery/useExplicitType": 1}\n'
+      '{"apps/x.ts:unused_exports:foo:": 1}\n'
     );
     const run = (...args: string[]) => execSyncResult(args, { cwd: ws.path });
     run("git", "init", "-q");
@@ -219,7 +160,7 @@ describe("classOf key parsing and defaults", () => {
     // Raise the listed rule's ceiling from 1 to 2: must fail even though the rule is listed.
     await writeFile(
       join(ws.path, baselinePath),
-      '{"lint/nursery/useExplicitType": 2}\n'
+      '{"apps/x.ts:unused_exports:foo:": 2}\n'
     );
     const helper = resolve("scripts/gates/findings-baseline.ts");
     const check = run(

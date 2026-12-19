@@ -11,7 +11,6 @@ import { join } from "node:path";
 import { appendJsonl } from "../../core/jsonl";
 import { TRUTH } from "../../memory/identity/read-truth";
 import { INDEX, UNITS } from "../../memory/store/memory-paths";
-// biome-ignore lint/performance/noNamespaceImport: fake the source-off condition while running the real index path
 import * as sources from "../../memory/units/sources";
 import { Unit } from "../../records/unit";
 import { unit } from "../../test-data/record-fixtures";

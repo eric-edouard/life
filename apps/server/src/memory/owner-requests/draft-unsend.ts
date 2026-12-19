@@ -92,7 +92,6 @@ export async function unsendDraft(
     if (gone.includes(eventId)) {
       continue;
     }
-    // biome-ignore lint/performance/noAwaitInLoops: one at a time, the last part first
     await path.unsend(chat, eventId).catch(async (e: Error) => {
       const why = refusalWordsOf(e, "not_deleted");
       await record();

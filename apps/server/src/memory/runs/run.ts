@@ -309,7 +309,6 @@ export async function inBatches<T>(
       next += 1;
       const bdir = join(step.dir, `batch-${String(i).padStart(3, "0")}`);
       try {
-        // biome-ignore lint/performance/noAwaitInLoops: one worker's batches, one after another
         await mkdir(bdir, { recursive: true });
         await one(batches[i] as T, bdir);
       } catch (e) {

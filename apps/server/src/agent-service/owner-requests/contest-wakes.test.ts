@@ -7,7 +7,6 @@ import {
   test,
 } from "bun:test";
 import { rmSync } from "node:fs";
-// biome-ignore lint/performance/noNamespaceImport: a test reads the registered agents from its own agent service
 import * as agentServiceRead from "../../agent-service-reads/agent-service-read";
 import { clock, DAY, MIN } from "../../core/clock";
 import {
@@ -19,7 +18,6 @@ import {
 } from "../../events/events";
 import { readRegisteredAgents } from "../../host/agents/registered-agents";
 import { answerSubmittedRequest } from "../../memory/owner-requests/answer-submitted-request";
-// biome-ignore lint/performance/noNamespaceImport: a test stands in for Life's reading of a draft's chat
 import * as draftAsk from "../../memory/owner-requests/draft-ask";
 import { CONTEST_WAIT } from "../../memory/owner-requests/draft-contest";
 import { submitOwnerRequest } from "../../memory/owner-requests/submit-owner-request";

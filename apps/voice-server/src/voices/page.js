@@ -258,7 +258,6 @@
       if (isSplit(card)) {
         const target = targetOf(value, crypto.randomUUID());
         for (const clip of card.clips) {
-          // biome-ignore lint/performance/noAwaitInLoops: the first PUT creates a new person before the rest name them
           await nameTurn(clip, target);
         }
       } else {

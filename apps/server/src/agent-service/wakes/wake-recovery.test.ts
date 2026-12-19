@@ -314,7 +314,6 @@ test("a lost turn's run records are forgotten when it is ended", async () => {
 test("a new agent's first turn ranks with his answers, ahead of older deadlines, within a tick's 3 starts", async () => {
   const { agentService, turns, waiting } = setup();
   for (let i = 0; i < 3; i += 1) {
-    // biome-ignore lint/performance/noAwaitInLoops: agents made in order
     await waiting();
   }
   advance(2 * HOUR);

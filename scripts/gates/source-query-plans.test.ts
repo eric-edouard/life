@@ -44,7 +44,6 @@ import {
   readGmail,
   readGmailSentTo,
 } from "@life/server/src/sources/mail/gmail-archive";
-// biome-ignore lint/performance/noNamespaceImport: Gmail's own-address read is stubbed, never the owner's Mail store.
 import * as mail from "@life/server/src/sources/mail/mail";
 import { readMailAt } from "@life/server/src/sources/mail/mail-lookup";
 import { readAppleNotes } from "@life/server/src/sources/notes/notes";

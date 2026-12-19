@@ -8,10 +8,8 @@ import { OWNER } from "../../memory/identity/read-truth";
 import { layoutOf } from "../../memory/pages/page-format";
 import { readSituationNow } from "../../memory/pages/situation-reads";
 import { readPeople } from "../../memory/people/read-people";
-// biome-ignore lint/performance/noNamespaceImport: test spies on run.begin
 import * as run from "../../memory/runs/run";
 import { INDEX, situationPath } from "../../memory/store/memory-paths";
-// biome-ignore lint/performance/noNamespaceImport: test spies on source readers
 import * as sources from "../../memory/units/sources";
 import { PROVIDERS } from "../../models/llm";
 import { promptNameOf } from "../../models/prompt-parts";
@@ -290,7 +288,6 @@ it("addons-off-every-entry-point: every add-on in PERSONAL_ADD_ONS, off, starts 
         ]);
         continue;
       }
-      // biome-ignore lint/performance/noAwaitInLoops: one add-on at a time, each against the same spies
       await expect(
         runCommander(buildMemoryCommand, [spec.step])
       ).rejects.toThrow(`the \`${addOn}\` add-on is off`);

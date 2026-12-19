@@ -21,7 +21,6 @@ import type { MessageDraft, StoredDraft } from "../asks/draft";
 import { cursorAt } from "../asks/draft";
 import { readMatterById } from "../matters/matter-index-reads";
 import { MATTER_LOG } from "../store/memory-paths";
-// biome-ignore lint/performance/noNamespaceImport: a test stands in for the sources Life reads
 import * as sourcesModule from "../units/sources";
 import {
   answerSubmittedRequest,
@@ -32,7 +31,6 @@ import { sendDraft } from "./draft-send";
 import { sendLimitMs } from "./draft-send-parts";
 import { typedRequestOf } from "./request-submission";
 import { ACT_GRACE, TURN_NEVER_CAME } from "./send-outcome";
-// biome-ignore lint/performance/noNamespaceImport: a test makes the withdrawal after a send fail
 import * as submitModule from "./submit-owner-request";
 import { submitOwnerRequest } from "./submit-owner-request";
 import type { Answered } from "./submitted-request-events";
@@ -186,7 +184,6 @@ function answer(id: string, { held = false, steps = [] as string[] } = {}) {
 /** Lets every pending promise step run. */
 const flush = async () => {
   for (let i = 0; i < 20; i += 1) {
-    // biome-ignore lint/performance/noAwaitInLoops: each turn of the microtask queue
     await Promise.resolve();
   }
 };
@@ -255,7 +252,6 @@ test("typed-n-plus-one-during-send: a card behind a send past its own limit writ
   const limit = sendLimitMs(of(stuck.id)?.draft);
   for (let t = 0; t <= limit + ACT_GRACE; t += 10_000) {
     jest.advanceTimersByTime(10_000);
-    // biome-ignore lint/performance/noAwaitInLoops: one tick of the wait at a time
     await flush();
   }
   const [, line] = await second.done;
@@ -287,7 +283,6 @@ test("typed-n-plus-one-during-send: one queued behind a 10-file iMessage-length 
   await flush();
   for (let t = 0; t < 700_000; t += 10_000) {
     jest.advanceTimersByTime(10_000);
-    // biome-ignore lint/performance/noAwaitInLoops: one tick of the wait at a time
     await flush();
   }
   const late = new Date(now.getTime() + 700_000);

@@ -39,7 +39,6 @@ async function until<T>(read: () => T | null | undefined) {
     if (value) {
       return value;
     }
-    // biome-ignore lint/performance/noAwaitInLoops: wait for the worker without opening a port
     await Bun.sleep(5);
   }
   throw new Error("Voice map worker did not finish");
@@ -108,7 +107,6 @@ test("first map returns 202; refresh keeps the displayed map and accepts its rem
   expect(map.cards[0]?.clips.map((clip) => clip.turnIndex)).toEqual([1, 2]);
   const personId = randomUUID();
   for (const turnIndex of [1, 2]) {
-    // biome-ignore lint/performance/noAwaitInLoops: sequential owner answers must retain the displayed scope
     const response = await server.request(`/transcripts/${jobId}/speakers/a`, {
       body: JSON.stringify({
         target: { id: personId, kind: "new", name: "Guest" },

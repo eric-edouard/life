@@ -77,7 +77,6 @@ async function add(n: Network): Promise<void> {
 
 function ask(name: string, isHidden: boolean): string {
   if (!isHidden) {
-    // biome-ignore lint/suspicious/noAlert: the CLI asks him in his terminal
     return prompt(`${name}:`) ?? "";
   }
   // Ctrl-C still ends the CLI, its echo given back first.
@@ -88,7 +87,6 @@ function ask(name: string, isHidden: boolean): string {
   process.once("SIGINT", abort);
   hostPlatform.setTerminalEcho(false);
   try {
-    // biome-ignore lint/suspicious/noAlert: the CLI asks him in his terminal
     return prompt(`${name}:`) ?? "";
   } finally {
     hostPlatform.setTerminalEcho(true);
@@ -127,7 +125,6 @@ async function signIn(step: CookieStep) {
     }
   }
   // Read from the clipboard: a copied request is several lines, longer than a terminal line can hold.
-  // biome-ignore lint/suspicious/noAlert: the CLI asks him in his terminal
   prompt(
     `Signed in at ${step.url}: developer tools → Network, reload, right-click a request to it → Copy as cURL, then press Enter.`
   );
@@ -174,7 +171,6 @@ async function link(n: Network, flow?: string): Promise<void> {
   let step = await startLogin(n.name, chosen);
   while (step.type !== "complete") {
     show(step);
-    // biome-ignore lint/performance/noAwaitInLoops: each step follows the last
     const answers = await readAnswers(step);
     const next = await submitLoginStep(n.name, step, answers);
     rememberForm(n, step.step_id, answers, next);

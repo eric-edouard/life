@@ -444,7 +444,6 @@ export async function screenChunks(
   let reviewed = false;
   for (const chunk of chunks) {
     try {
-      // biome-ignore lint/performance/noAwaitInLoops: each chunk must see the last chunk's writes
       const res = await screen(chunk);
       applied += res.applied;
       reviewed ||= res.reviewed;

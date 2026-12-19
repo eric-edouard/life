@@ -195,7 +195,6 @@ export async function untilAnswers<T>(
 ): Promise<T> {
   const end = performance.now() + ms;
   while (true) {
-    // biome-ignore lint/performance/noAwaitInLoops: a try, until it answers
     const answer = await probe().catch(() => undefined);
     if (answer !== undefined) {
       return answer;

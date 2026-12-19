@@ -9,7 +9,6 @@ import {
   readAgentSection,
   tokenRowsOf,
 } from "../../host/agents/registered-agents";
-// biome-ignore lint/performance/noNamespaceImport: a test holds the voice server's queue
 import * as speakers from "../../sources/voice-server/voice-server-speakers";
 import { seeding } from "../test-support/test-agent-service";
 import { openAgentServiceStore } from "./agent-service-writes";

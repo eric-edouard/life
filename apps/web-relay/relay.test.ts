@@ -142,7 +142,6 @@ const turn = () => new Promise<void>((resolve) => setImmediate(resolve));
 /** Waits until `check` holds, a loop turn at a time. */
 async function until(check: () => boolean) {
   for (let i = 0; i < 20_000 && !check(); i += 1) {
-    // biome-ignore lint/performance/noAwaitInLoops: polling a fake for the test
     await turn();
   }
   expect(check()).toBe(true);
@@ -639,7 +638,6 @@ test("relay-signup-streams-capped: a connection's fifth stream waits until one o
   }
   await until(() => busy.accepts() === 4);
   for (let i = 0; i < 50; i += 1) {
-    // biome-ignore lint/performance/noAwaitInLoops: a few loop turns for a fifth accept that must not come
     await turn();
   }
   expect(busy.accepts()).toBe(4);

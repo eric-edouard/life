@@ -8,7 +8,6 @@ import { promptNameOf } from "../../models/prompt-parts";
 import type { SourceEvent } from "../../records/source";
 import type { Unit } from "../../records/unit";
 import { madeBy, unit as unitFixture } from "../../test-data/record-fixtures";
-// biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as kept from "../identity/party";
 import { OWNER } from "../identity/read-truth";
 import { requestsWithoutMatterByPartyOf } from "../owner-requests/owner-request-model";
@@ -25,7 +24,6 @@ import {
   situationPath,
   UNITS,
 } from "../store/memory-paths";
-// biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as sources from "../units/sources";
 import { openById } from "./open-by-id";
 import type { MatterRowNow, PersonRow } from "./person-now";
@@ -719,7 +717,6 @@ test("an organization's 120 addresses: following `moreReach` and each `next` thr
   let ref: string | undefined = now.moreReach;
   let pages = 0;
   while (ref) {
-    // biome-ignore lint/performance/noAwaitInLoops: each page's ref comes from the one before
     const page = (await openById(ref, undefined, undefined, readPerson)) as {
       next?: string;
       reach: Reach[];

@@ -282,7 +282,6 @@ export const confirmFlaky = async (
   await othersDone;
   const alone: Record<string, boolean[]> = {};
   for (const f of files) {
-    // biome-ignore lint/performance/noAwaitInLoops: alone means one at a time, so load cannot fail it again
     alone[f] = [await passesAlone(f, onRerun), await passesAlone(f, onRerun)];
   }
   if (!isOnlyFlaky(files, alone, changed)) {

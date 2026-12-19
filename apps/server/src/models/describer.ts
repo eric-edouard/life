@@ -88,7 +88,6 @@ export async function startDescriber() {
       if (proc.exitCode !== null || performance.now() > until) {
         throw new Error("llama-server did not start");
       }
-      // biome-ignore lint/performance/noAwaitInLoops: polls until the model is loaded
       if (await isUp()) {
         break;
       }

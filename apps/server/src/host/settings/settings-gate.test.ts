@@ -1,5 +1,4 @@
 import { afterEach, describe, expect, it, spyOn, test } from "bun:test";
-// biome-ignore lint/performance/noNamespaceImport: test spies on readFileSync
 import * as fs from "node:fs";
 import { join } from "node:path";
 import { rowsOf } from "../../core/jsonl";

@@ -89,7 +89,7 @@
   },
   "tsStrictGates": {
     "kind": "import-only-receipt-reattestation",
-    "reason": "Biome useImportType and formatting only. Compiled app/package JavaScript ASTs are unchanged. Prompt text, cases, outputs and provider logs remain unchanged; no paid model calls.",
+    "reason": "Import-type and formatting fixes only. Compiled app/package JavaScript ASTs are unchanged. Prompt text, cases, outputs and provider logs remain unchanged; no paid model calls.",
     "beforeCodeSha256": "00a90d05728de5133a7c5f10345dd51d05768fa2c0f3f78093697a8b6c8f84a8",
     "afterCodeSha256": "9fa1ebbbb887ba72d5651daa702f6c99566c1df4153f178e028d6ca92be839b2",
     "receipts": [

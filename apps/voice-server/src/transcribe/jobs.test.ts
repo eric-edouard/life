@@ -123,7 +123,6 @@ test("block keyterms are the vocabulary then the people, and a new person never 
     });
   await words(["Oakridge", "Lifelog"]);
   for (const _ of [1, 2]) {
-    // biome-ignore lint/performance/noAwaitInLoops: the same request twice, in order
     expect(await (await words(["Lifelog"])).json()).toEqual({
       terms: ["Lifelog"],
     });
@@ -251,7 +250,6 @@ test("a span placed again more than 1 s off under a job's pages is logged, its m
     [1, T0 + 6000],
     [50, T0 + 9000],
   ] as const) {
-    // biome-ignore lint/performance/noAwaitInLoops: in order
     expect((await put(page, at)).status).toBe(200);
   }
   const logged = env.db
@@ -268,7 +266,6 @@ test("the worker keeps at most `mai.slots` jobs at MAI; a finished one makes roo
   setSwitches(env.db, { transcriber: "mai" });
   const ids: string[] = [];
   for (const page of [0, 100, 200]) {
-    // biome-ignore lint/performance/noAwaitInLoops: in order
     ids.push(await admitFragment(app, audio(60), page));
   }
   const releases: (() => void)[] = [];
@@ -362,7 +359,6 @@ test("the Mac's watermark cases", async () => {
 // Polls a condition the Mac's socket reaches asynchronously.
 const until = async (ok: () => boolean | Promise<boolean>) => {
   for (let i = 0; i < 300; i += 1) {
-    // biome-ignore lint/performance/noAwaitInLoops: polling
     if (await ok()) {
       return;
     }

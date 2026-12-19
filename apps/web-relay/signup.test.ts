@@ -2,7 +2,6 @@ import { describe, expect, test as it, spyOn, test } from "bun:test";
 import type { NewName } from "./admin";
 import { clientDataHashOf } from "./app-attest";
 import type { Dns } from "./dns";
-// biome-ignore lint/performance/noNamespaceImport: test spies on randomName
 import * as names from "./names";
 import { limitOf, signupDesk } from "./signup";
 import { openStore } from "./store";

@@ -48,7 +48,6 @@ export async function readCalendarEvents(
   let page = "";
   do {
     const r = parseJsonWith(
-      // biome-ignore lint/performance/noAwaitInLoops: pages follow one another
       await execOk(
         ...gogCall("calendar", account, [
           "events",

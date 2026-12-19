@@ -340,7 +340,6 @@ test("concurrent appendJsonl racers on a torn tail preserve all committed rows a
       let out = "";
       const decoder = new TextDecoder();
       while (!out.includes("\n")) {
-        // biome-ignore lint/performance/noAwaitInLoops: stream reads until READY line arrives
         const { done, value } = await reader.read();
         if (done) {
           break;

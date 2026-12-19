@@ -247,7 +247,6 @@ const summaryWorkIn = async (
 async function prepareYearWork(ctx: NightProcessingContext, from: string) {
   for (const step of PROCESSING_STEPS) {
     if (step.prepare) {
-      // biome-ignore lint/performance/noAwaitInLoops: the add-ons prepare in night order
       await step.prepare(ctx);
     }
   }
@@ -748,7 +747,6 @@ async function runNightProcessing(
     if (!entry.inNight || (entry.nightWhen && !entry.nightWhen(ctx))) {
       continue;
     }
-    // biome-ignore lint/performance/noAwaitInLoops: each phase reads what the preceding phase wrote
     const result = await runNightStep(entry, steps, ctx);
     Object.assign(results, { [entry.name]: result });
   }

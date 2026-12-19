@@ -6,7 +6,6 @@ import { setSettings } from "../core/settings";
 import { ASK_TOLD } from "../events/events";
 import { ask } from "../host/owner-requests/asks";
 import { LEDGER } from "../memory/store/memory-paths";
-// biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as push from "../sources/voice-server/voice-server-push";
 import { tick } from "./agent-service-cycle";
 import { reconcileAgentService } from "./agent-turns/recover-agent-turns";

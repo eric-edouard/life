@@ -3,18 +3,15 @@ import { appendFileSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { clock, DAY, HOUR } from "../../core/clock";
 import { INFERRED_PREFIX } from "../../records/inferred-person";
 import { gateMatterFixture } from "../../test-data/test-matters";
-// biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as corrections from "../corrections/corrections";
 import { NO_DELETIONS } from "../corrections/deletions";
 import * as icons from "../ledger/icon-picks";
 import { recordDelivered } from "../owner-requests/owner-request-delivery";
 import { submitOwnerRequest } from "../owner-requests/submit-owner-request";
 import { projectOf } from "../pages/situation-parts";
-// biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as payments from "../reads/payment-evidence";
 import { knownTestOf } from "../refs/ref-kinds";
 import { CORRECTIONS, OWNER_REQUESTS } from "../store/memory-paths";
-// biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as folds from "./matter-folds";
 import type {
   AutomaticAssignmentCandidate,

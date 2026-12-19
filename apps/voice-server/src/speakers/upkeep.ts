@@ -43,7 +43,6 @@ export async function sweep(db: Db, sliceMs = SWEEP_SLICE_MS) {
   for (const { jobId } of jobs) {
     if (performance.now() - yieldedAt >= sliceMs) {
       const seqBeforeYield = latestSeq(db);
-      // biome-ignore lint/performance/noAwaitInLoops: keep HTTP and WebSocket requests moving during a full sweep
       await nextTurn();
       if (latestSeq(db) !== seqBeforeYield) {
         state.profiles = readProfiles(db);

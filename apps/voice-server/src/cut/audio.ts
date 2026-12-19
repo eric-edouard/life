@@ -1,4 +1,3 @@
-// biome-ignore-all lint/suspicious/noBitwiseOperators: Ogg's CRC and Opus's TOC byte are bit fields
 // Ogg Opus (RFC 7845) without decoding: measures uploaded audio, so the cost guard never trusts a
 // client-declared duration, and joins speech fragments into one job's audio by moving packets.
 import type { JobMap } from "@voice/db/schema";

@@ -5,10 +5,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { HOUR, MIN } from "../../core/clock";
 import { digest } from "../../core/hash";
-// biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as logs from "../../core/log";
 import { setSettings, settings } from "../../core/settings";
-// biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as models from "../../models/llm";
 import { Correction } from "../../records/correction";
 import type { FileEntry } from "../../records/file-entry";

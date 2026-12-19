@@ -50,7 +50,6 @@ async function rollWindows(
     if (started === "busy") {
       return false;
     }
-    // biome-ignore lint/performance/noAwaitInLoops: one window after the other
     const { more, run } = await started.work;
     if (run.state === "waiting" || run.state === "failed") {
       return false;
@@ -143,14 +142,12 @@ export function rollingVoices(
           break;
         }
         after = { at: last.at, row: last.row };
-        // biome-ignore lint/performance/noAwaitInLoops: preserve bounded batch/publication order.
         await setImmediate();
       }
     } else {
       const ids = [...new Set([...touched.ids, ...due])];
       for (let i = 0; i < ids.length; i += 50) {
         checkIds(ids.slice(i, i + 50));
-        // biome-ignore lint/performance/noAwaitInLoops: preserve bounded batch/publication order.
         await setImmediate();
       }
     }
@@ -173,7 +170,6 @@ export function rollingVoices(
     }
     const ready = await check();
     for (let i = 0; i < ready.length && able(); i += AT_ONCE) {
-      // biome-ignore lint/performance/noAwaitInLoops: a few conversations at a time
       await Promise.all(ready.slice(i, i + AT_ONCE).map((id) => roll(id)));
     }
   });

@@ -11,7 +11,6 @@ export const mapPool = async <T, R>(
       { length: Math.min(workers, items.length) },
       async (): Promise<void> => {
         for (const [index, item] of queue) {
-          // biome-ignore lint/performance/noAwaitInLoops: each worker takes one item at a time
           results[index] = await run(item);
         }
       }

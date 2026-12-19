@@ -26,7 +26,6 @@ afterAll(() => {
 test("in a replayed copy every connector write is kept as an intent, as sent, and never done", async () => {
   const bearer = await token({});
   for (const name of CONNECTOR_WRITES) {
-    // biome-ignore lint/performance/noAwaitInLoops: one call per write, in order
     const { json } = await rpc(bearer, "tools/call", {
       arguments: { said: "x" },
       name,

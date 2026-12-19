@@ -42,7 +42,7 @@ The first pass covered grouping after runtime acceptance. A second delivery can 
 
 Review identified two more consumers. Keep explicit summary provenance through replay, exclude it from spoken progress writes, and strip it at the agent-service stream reader unless the authenticated connector caller is his phone. This also covers the CLI. Cover both phone rendering paths, including restored tool progress.
 
-The working line now belongs to the first in-flight response with live or restored progress. Connection failures and independent replies remain visible. Codex public summary headings are bounded to 80 characters, displayed on one line and excluded from spoken storage and other clients. Provider support varies. The reported turn had no usable summary, so tool activity and public updates remain essential. Local checks passed 67 server tests and four Kit tests, scoped Biome, Fallow complexity and TypeScript. Simulator and independent review results belong to the PR.
+The working line now belongs to the first in-flight response with live or restored progress. Connection failures and independent replies remain visible. Codex public summary headings are bounded to 80 characters, displayed on one line and excluded from spoken storage and other clients. Provider support varies. The reported turn had no usable summary, so tool activity and public updates remain essential. Local checks passed 67 server tests and four Kit tests, scoped the old linter, Fallow complexity and TypeScript. Simulator and independent review results belong to the PR.
 
 ## Public summary formats
 

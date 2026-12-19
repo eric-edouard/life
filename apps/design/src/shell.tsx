@@ -156,7 +156,6 @@ function Sidebar({
               <button
                 aria-pressed={scene.getAttribute("aria-pressed") === "true"}
                 className="min-h-9 flex-none snap-start whitespace-nowrap rounded-full bg-tint px-3.5 text-fg text-meta aria-pressed:bg-fg aria-pressed:text-on"
-                // biome-ignore lint/suspicious/noArrayIndexKey: a page's scene buttons have no id, and their order is fixed
                 key={i}
                 onClick={() => {
                   scene.click();

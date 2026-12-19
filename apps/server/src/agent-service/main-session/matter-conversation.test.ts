@@ -10,10 +10,8 @@ import { cursorAt } from "../../memory/asks/draft";
 import { readMatterById } from "../../memory/matters/matter-index-reads";
 import { answerSubmittedRequest } from "../../memory/owner-requests/answer-submitted-request";
 import { withdrawDraftsAnsweredInChat } from "../../memory/owner-requests/answered-himself";
-// biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as draftAsk from "../../memory/owner-requests/draft-ask";
 import { CHANGED_DRAFT } from "../../memory/owner-requests/draft-contest";
-// biome-ignore lint/performance/noNamespaceImport: a test stands in for the send
 import * as draftSend from "../../memory/owner-requests/draft-send";
 import { editDraftByHand } from "../../memory/owner-requests/hand-edit";
 import { deliveryOf } from "../../memory/owner-requests/owner-request-delivery";
@@ -170,7 +168,6 @@ async function runQuestionDuringDraft(
     askLife(agentService, questionAsk, () => undefined)
   );
   for (let i = 0; i < 20 && fake.said.length <= prevSaid; i += 1) {
-    // biome-ignore lint/performance/noAwaitInLoops: poll fake runtime
     await flush();
   }
   const qSaid = fake.said.at(-1);
@@ -402,7 +399,6 @@ it("his words on a matter with no worker go through Ask Life, answered once with
   const lines: MainSessionLine[] = [];
   const answer = askLife(t.agentService, ask, (l) => lines.push(l));
   for (let i = 0; i < 20 && !t.fake.said.length; i += 1) {
-    // biome-ignore lint/performance/noAwaitInLoops: a poll
     await flush();
   }
   const said = t.fake.said.at(-1);

@@ -21,7 +21,7 @@ const { values } = parseScriptArgs({
   },
 });
 if (values.check) {
-  // Key order included: the committed file is this document, formatted by Biome.
+  // Key order included: the committed file is this document, formatted by bun fmt.
   if (
     JSON.stringify(await Bun.file(path).json()) !== JSON.stringify(document)
   ) {

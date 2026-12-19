@@ -83,7 +83,6 @@ export async function unlockedFor<T>(run: () => Promise<T>, retake = RETAKE) {
         cause: "error" in outcome ? outcome.error : undefined,
       });
     }
-    // biome-ignore lint/performance/noAwaitInLoops: one try every few seconds until it is free
     await Bun.sleep(retake.everyMs);
   }
   if ("error" in outcome) {

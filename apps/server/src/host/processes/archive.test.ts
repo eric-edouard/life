@@ -380,7 +380,6 @@ test("runArchiveLoop: daemon mode polls local stores immediately while a slow re
 
   // Wait until local polling has executed multiple ticks while remote is still pending.
   for (let i = 0; i < 50 && localCalls < 3; i += 1) {
-    // biome-ignore lint/performance/noAwaitInLoops: polling test condition
     await Bun.sleep(2);
   }
   expect(localCalls).toBe(3);

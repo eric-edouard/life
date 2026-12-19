@@ -55,7 +55,6 @@ test("protected-resource metadata on both paths; other paths are not the connect
     "/.well-known/oauth-protected-resource",
     "/.well-known/oauth-protected-resource/mcp",
   ]) {
-    // biome-ignore lint/performance/noAwaitInLoops: two requests
     const res = await connector.request(
       new Request(`https://life.example.test${path}`)
     );

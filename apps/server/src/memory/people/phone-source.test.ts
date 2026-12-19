@@ -5,7 +5,6 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DAY, HOUR } from "../../core/clock";
 import { APP_DATA } from "../../core/platform";
-// biome-ignore lint/performance/noNamespaceImport: the test models macOS refusing a Contacts store
 import * as sqlite from "../../core/sqlite";
 import { SourceEvent } from "../../records/source";
 import { openPhone } from "../../sources/archive/archive-store";

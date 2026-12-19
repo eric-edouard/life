@@ -98,7 +98,6 @@ export function messagesAutomation({
       if (performance.now() > end) {
         throw gone();
       }
-      // biome-ignore lint/performance/noAwaitInLoops: a poll waits between its reads
       await Bun.sleep(pollMs);
     }
   };

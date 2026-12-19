@@ -6,9 +6,7 @@ import {
   nameRow,
 } from "../../test-data/owner-requests-test-inputs";
 import type { People } from "../people/read-people";
-// biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as files from "../units/read-units";
-// biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as words from "../units/unit-lines";
 import type { RequestInputs } from "./owner-request-context";
 import { requestsForOwnerOf } from "./owner-request-model";

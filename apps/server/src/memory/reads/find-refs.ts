@@ -468,7 +468,6 @@ export async function readRefsProblem(
 ): Promise<string | undefined> {
   for (const id of ids) {
     const ref = parseRef(id);
-    // biome-ignore lint/performance/noAwaitInLoops: stops at the first dead ref
     const found = "error" in ref ? miss(ref.error) : await findRef(ref, reads);
     if (!found.found) {
       // A place or an arrival has no ref of its own: say where and when in words.

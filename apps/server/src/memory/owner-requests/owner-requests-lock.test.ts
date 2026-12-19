@@ -5,7 +5,6 @@ import { DAY, MIN } from "../../core/clock";
 import { TEST_SHARES_COPY } from "../../core/paths";
 import { refusalKindOf } from "../../core/refused";
 import { source } from "../../test-data/draft-sources";
-// biome-ignore lint/performance/noNamespaceImport: a test stands in for the sources Life reads
 import * as sourcesModule from "../units/sources";
 import { answerSubmittedRequest } from "./answer-submitted-request";
 import { recordDeliveredIfPending } from "./checked-background-writes";

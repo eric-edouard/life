@@ -46,7 +46,6 @@ afterEach(() => setSettings(before));
 /** Resolves once card `id`'s answer line is stored (its turn is a few microtasks long). */
 const answerWritten = async (id: string) => {
   for (let i = 0; i < 100 && !readAll().get(id)?.answer; i++) {
-    // biome-ignore lint/performance/noAwaitInLoops: one look per tick, bounded
     await Bun.sleep(1);
   }
 };

@@ -90,7 +90,8 @@ const NAMING = [
   ".githooks",
   "package.json",
   ".fallowrc.json",
-  "biome.json",
+  "oxlint.config.ts",
+  "oxfmt.config.ts",
 ];
 
 /** The `scripts/…` paths `text` names (a shell variable's root prefix dropped; globs left out). Pure. */

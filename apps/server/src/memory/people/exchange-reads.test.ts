@@ -203,7 +203,6 @@ test("an exchange the model skipped is asked again; a failed call or a non-reply
 
   fresh();
   for (const reply of [{ nope: true }, null, "text"]) {
-    // biome-ignore lint/performance/noAwaitInLoops: one try after another
     await readAll(talk, reply);
   }
   const failing = {

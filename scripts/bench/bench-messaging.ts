@@ -54,7 +54,6 @@ async function timed<T>(
   const ms: number[] = [];
   for (let i = 0; i < RUNS; i += 1) {
     t = performance.now();
-    // biome-ignore lint/performance/noAwaitInLoops: each run is timed alone
     answer = await run();
     ms.push(performance.now() - t);
   }
@@ -264,7 +263,6 @@ function call(name: string, args: Record<string, unknown>) {
   if (!tool) {
     throw new Error(`no ${name}: is a messaging source on?`);
   }
-  // biome-ignore lint/suspicious/noExplicitAny: a bench reads each tool's own answer
   return tool.run(args as never, {} as never) as Promise<any>;
 }
 
@@ -334,7 +332,6 @@ await timed(
 for (const d of enabledSources()) {
   const inPlace = d.messaging?.inPlace;
   if (inPlace) {
-    // biome-ignore lint/performance/noAwaitInLoops: each source is timed alone
     await timed(`${d.name} inPlace fingerprint pass`, () => inPlace(), 20);
   }
 }

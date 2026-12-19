@@ -253,7 +253,6 @@ async function waitToTake(
   }
   waiting?.();
   do {
-    // biome-ignore lint/performance/noAwaitInLoops: one try each `every`
     await Bun.sleep(every);
     owner = takeOwned(path, note);
   } while (!owner);

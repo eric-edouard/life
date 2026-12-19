@@ -21,7 +21,6 @@ async function writeVoiceSwitches(
 ): Promise<Error | undefined> {
   for (let n = 1; ; n += 1) {
     try {
-      // biome-ignore lint/performance/noAwaitInLoops: one try after another
       await writeVoiceServer({
         body,
         method: "PUT",

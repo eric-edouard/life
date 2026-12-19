@@ -1,5 +1,4 @@
 import { expect, spyOn, test } from "bun:test";
-// biome-ignore lint/performance/noNamespaceImport: spied on, so the file can be swapped mid-rotation.
 import * as fs from "node:fs";
 import {
   closeSync,

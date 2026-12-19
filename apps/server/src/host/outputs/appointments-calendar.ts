@@ -237,7 +237,6 @@ async function readUnlistedAppointments(
     ) {
       continue;
     }
-    // biome-ignore lint/performance/noAwaitInLoops: one call at a time, Google's rate limit
     const event = await cal
       .read(last.event)
       .catch((error: unknown): undefined => {
@@ -454,18 +453,15 @@ async function sync(now: Date) {
         now
       );
     }
-    // biome-ignore lint/performance/noAwaitInLoops: one call at a time, Google's rate limit
     await cal.remove(e.id);
   }
   for (const { d, id } of update) {
-    // biome-ignore lint/performance/noAwaitInLoops: one call at a time, Google's rate limit
     await cal.update(id, fieldsOf(d), props(d));
     recordUpdatedOccurrence(d, id, now);
   }
   const newlyAdded: string[] = [];
   try {
     for (const d of create) {
-      // biome-ignore lint/performance/noAwaitInLoops: one call at a time, Google's rate limit
       const event = await cal.create(fieldsOf(d), props(d));
       appendEvent(
         "created",

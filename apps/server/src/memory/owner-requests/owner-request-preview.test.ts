@@ -2,7 +2,6 @@ import { beforeEach, describe, expect, it, spyOn, test } from "bun:test";
 import { rmSync } from "node:fs";
 import type { StoredDraft } from "../asks/draft";
 import { shownCardOf } from "../refs/refs";
-// biome-ignore lint/performance/noNamespaceImport: a test spies on its reader
 import * as draftAsk from "./draft-ask";
 import { readHisMailTo } from "./draft-ask";
 import {

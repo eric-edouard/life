@@ -165,7 +165,6 @@ export async function dayRecords(
   const book = liveMatterBook(records, last);
   let [calls, stored] = [0, 0];
   for (const day of asked) {
-    // biome-ignore lint/performance/noAwaitInLoops: one day per call, so the next day reads this one's record as `earlier`
     const parts = await readDayParts(day, shared);
     // The index is built earlier in the night; a run without it records nothing and says so.
     if (typeof parts === "string") {

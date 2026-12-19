@@ -174,7 +174,6 @@ test("a message in the chat since the card (theirs or his own) sends nothing; on
     at("2026-11-18T09:05:00.000Z"),
     at("2026-11-18T09:05:00.000Z", true),
   ]) {
-    // biome-ignore lint/performance/noAwaitInLoops: two refusals, in order
     await expect(sendDraft(stored, "t1", opts, [net([late])])).rejects.toThrow(
       "not sent: someone wrote in"
     );

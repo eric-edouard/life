@@ -40,7 +40,6 @@ async function takeBefore(deadline: number) {
     if (performance.now() >= deadline) {
       return null;
     }
-    // biome-ignore lint/performance/noAwaitInLoops: one try each `RETRY_MS`, until the deadline
     await Bun.sleep(RETRY_MS);
   }
 }

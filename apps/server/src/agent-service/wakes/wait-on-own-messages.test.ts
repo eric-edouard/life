@@ -109,7 +109,6 @@ it("a draft sent by Life never double-wakes the assignment that owns its card (d
   const watcherAsg = asgOf(agentService, watcher);
 
   for (const agent of [sender, watcher]) {
-    // biome-ignore lint/performance/noAwaitInLoops: two agents set waits sequentially
     await setAssignmentWakeConditions(agentService, on(agentService, agent), {
       events: [{ chat: "Test Ana" }, { person: "Test Ana" }],
       reason: "watch Ana",

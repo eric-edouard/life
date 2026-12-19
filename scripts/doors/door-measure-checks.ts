@@ -16,7 +16,7 @@ import {
 import { execSyncResult } from "../shared/script-cli";
 import { mapPool } from "../shared/worker-pool";
 
-type CheckName = "biome" | "dupes" | "gate-tests" | "naming";
+type CheckName = "dupes" | "gate-tests" | "lint" | "naming";
 type FailureOrigin = "inherited" | "new";
 type CheckResult = "fail" | "pass" | "timeout";
 
@@ -28,10 +28,10 @@ interface CheckMeasurement {
 }
 
 interface MeasureTimeouts {
-  biomeMs: number;
   dupesMs: number;
   gateTestsMs: number;
   installMs: number;
+  lintMs: number;
   namingMs: number;
 }
 
@@ -61,10 +61,10 @@ interface GateTestsRun extends Omit<CommandRun, "result"> {
 }
 
 const DEFAULT_TIMEOUTS: MeasureTimeouts = {
-  biomeMs: 90_000,
   dupesMs: 60_000,
   gateTestsMs: 120_000,
   installMs: 120_000,
+  lintMs: 90_000,
   namingMs: 90_000,
 };
 
@@ -75,7 +75,6 @@ const MAX_LINE_LENGTH = 240;
 const WHITESPACE = /\s+/gu;
 const LINE_BREAK = /\r?\n/u;
 const COMMAND_ECHO = /^\$\s+/u;
-const BIOME_SUPPRESSION_EXT = /\.(?:tsx?|jsx?|mjs|cjs|css|jsonc?)$/u;
 const SWIFT_EXT = /\.swift$/u;
 const DOC_OR_RULE =
   /^(?:AGENTS\.md|CONTRIBUTING\.md|SECURITY\.md|\.claude\/rules\/|docs\/)/u;
@@ -259,9 +258,6 @@ const addDocGatesFor = (selected: Set<string>, file: string): void => {
 
 const addGatesForPath = (selected: Set<string>, file: string): void => {
   addAll(selected, NON_IMPORT_EDGES[file] ?? []);
-  if (BIOME_SUPPRESSION_EXT.test(file)) {
-    selected.add("./scripts/gates/biome-suppressions.test.ts");
-  }
   if (SWIFT_EXT.test(file)) {
     selected.add("./scripts/gates/swift-suppressions.test.ts");
   }

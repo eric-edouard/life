@@ -19,12 +19,6 @@ import { releasePath, takeOwned } from "@life/server/src/core/lock";
 import { readChangedPaths } from "../gates/check-scope";
 import { execSyncResult, parseScriptArgs } from "../shared/script-cli";
 import { mapPool } from "../shared/worker-pool";
-import type { BiomeShaEval } from "./door-measure-biome";
-import {
-  defaultBiomeOutcomeOf,
-  evaluateBiomeAtSha,
-  finalizeBiomeAtParent,
-} from "./door-measure-biome";
 import type {
   CheckMeasurement,
   CheckName,
@@ -66,11 +60,12 @@ interface DoorMeasurementError {
 type DoorMeasurementRecord = DoorMeasurement | DoorMeasurementError;
 
 interface ParentRecheckResult {
-  biomeCheck: CheckMeasurement;
   gateTestsCheck: CheckMeasurement;
   installMs: number;
   isDupesParentPassed?: boolean;
   isDupesParentTimedOut?: boolean;
+  isLintParentPassed?: boolean;
+  isLintParentTimedOut?: boolean;
   isNamingParentPassed?: boolean;
   isNamingParentTimedOut?: boolean;
 }
@@ -86,6 +81,7 @@ const DEFAULT_FETCH_TIMEOUT_MS = 60_000;
 const LOCK_POLL_MS = 100;
 const NAMING_CMD = ["python3", "tools/life-naming.py", "--check-all"];
 const DUPES_CMD = ["bun", "run", "check:dupes"];
+const LINT_CMD = ["bun", "run", "check:lint"];
 
 /** Parses target (`<pr-number>` or `direct`). Pure. */
 const parseTarget = (raw: string): "direct" | number => {
@@ -372,10 +368,10 @@ const readCommitChangedPaths = (
 };
 
 interface ShaChecksResult {
-  biomeAtSha: BiomeShaEval;
   changed: string[];
   dupesAtSha: CommandRun;
   gateTestsAtSha: GateTestsRun;
+  lintAtSha: CommandRun;
   namingAtSha: CommandRun;
   selectedGateTests: string[];
 }
@@ -399,11 +395,11 @@ const runChecksAtSha = async (
     now,
     timeouts.dupesMs
   );
-  const biomeAtSha = await evaluateBiomeAtSha(
+  const lintAtSha = runCommandInWorktree(
     worktree,
-    changed,
+    LINT_CMD,
     now,
-    timeouts.biomeMs
+    timeouts.lintMs
   );
   const selectedGateTests = selectGateTestPathsOf(changed);
   const gateTestsAtSha = await runGateTestsAt(
@@ -414,10 +410,10 @@ const runChecksAtSha = async (
     timeouts.gateTestsMs
   );
   return {
-    biomeAtSha,
     changed,
     dupesAtSha,
     gateTestsAtSha,
+    lintAtSha,
     namingAtSha,
     selectedGateTests,
   };
@@ -464,13 +460,12 @@ const recheckCommandAtParent = (
 const recheckFailuresAtParent = async (
   ctx: MeasureContext,
   opts: {
-    hasBiomeParent: boolean;
     parentSha: string;
     resolvedSha: string;
     shaChecks: ShaChecksResult;
   }
 ): Promise<ParentRecheckResult> => {
-  const { hasBiomeParent, parentSha, resolvedSha, shaChecks } = opts;
+  const { parentSha, resolvedSha, shaChecks } = opts;
   checkoutCommit(ctx.worktree, parentSha);
   const installMs = await ensureDoorDeps(
     ctx.worktree,
@@ -490,18 +485,15 @@ const recheckFailuresAtParent = async (
     DUPES_CMD,
     ctx.timeouts.dupesMs
   );
-  const biomeCheck = hasBiomeParent
-    ? await finalizeBiomeAtParent(
-        ctx.worktree,
-        shaChecks.changed,
-        shaChecks.biomeAtSha,
-        ctx.now
-      )
-    : defaultBiomeOutcomeOf(shaChecks.biomeAtSha, true);
+  const lintParent = recheckCommandAtParent(
+    ctx,
+    shaChecks.lintAtSha,
+    LINT_CMD,
+    ctx.timeouts.lintMs
+  );
   const gateTestsCheck = await recheckGateTestsOutcome(ctx, shaChecks);
   checkoutCommit(ctx.worktree, resolvedSha);
   return {
-    biomeCheck,
     gateTestsCheck,
     installMs,
     isDupesParentPassed:
@@ -509,6 +501,11 @@ const recheckFailuresAtParent = async (
         ? undefined
         : dupesParent.result.code === ZERO_EXIT && !dupesParent.isTimedOut,
     isDupesParentTimedOut: dupesParent?.isTimedOut,
+    isLintParentPassed:
+      lintParent === undefined
+        ? undefined
+        : lintParent.result.code === ZERO_EXIT && !lintParent.isTimedOut,
+    isLintParentTimedOut: lintParent?.isTimedOut,
     isNamingParentPassed:
       namingParent === undefined
         ? undefined
@@ -562,9 +559,6 @@ const buildMeasurementOf = (input: {
   return {
     at: clock().toISOString(),
     checks: {
-      biome:
-        parentResult?.biomeCheck ??
-        defaultBiomeOutcomeOf(shaChecks.biomeAtSha, hasParent),
       dupes: outcomeForCommandOf(
         shaChecks.dupesAtSha,
         hasParent,
@@ -572,6 +566,12 @@ const buildMeasurementOf = (input: {
         parentResult?.isDupesParentTimedOut
       ),
       "gate-tests": parentResult?.gateTestsCheck ?? defaultGateTests,
+      lint: outcomeForCommandOf(
+        shaChecks.lintAtSha,
+        hasParent,
+        parentResult?.isLintParentPassed,
+        parentResult?.isLintParentTimedOut
+      ),
       naming: outcomeForCommandOf(
         shaChecks.namingAtSha,
         hasParent,
@@ -589,24 +589,16 @@ const buildMeasurementOf = (input: {
 const parentRecheckFlagsOf = (
   shaChecks: ShaChecksResult,
   hasParent: boolean
-): { hasBiomeParent: boolean; hasParentCheck: boolean } => {
-  const hasBiomeParent =
-    hasParent &&
-    !shaChecks.biomeAtSha.isTimedOut &&
-    (shaChecks.biomeAtSha.isGlobal
-      ? shaChecks.biomeAtSha.ceilingProblemsAtSha.length > 0
-      : shaChecks.biomeAtSha.findingsAtSha.length > 0);
-  const hasParentCheck =
-    hasParent &&
+): boolean =>
+  hasParent &&
     ((shaChecks.namingAtSha.result.code !== ZERO_EXIT &&
       !shaChecks.namingAtSha.isTimedOut) ||
       (shaChecks.dupesAtSha.result.code !== ZERO_EXIT &&
         !shaChecks.dupesAtSha.isTimedOut) ||
+      (shaChecks.lintAtSha.result.code !== ZERO_EXIT &&
+        !shaChecks.lintAtSha.isTimedOut) ||
       (shaChecks.gateTestsAtSha.code !== ZERO_EXIT &&
-        !shaChecks.gateTestsAtSha.isTimedOut) ||
-      hasBiomeParent);
-  return { hasBiomeParent, hasParentCheck };
-};
+        !shaChecks.gateTestsAtSha.isTimedOut));
 
 const measureCommitInWorktree = async (
   ctx: MeasureContext,
@@ -622,14 +614,13 @@ const measureCommitInWorktree = async (
   );
   const parentSha = resolveComparisonSha(ctx, resolvedSha, base);
   const shaChecks = await runChecksAtSha(ctx, resolvedSha, parentSha);
-  const { hasBiomeParent, hasParentCheck } = parentRecheckFlagsOf(
+  const hasParentCheck = parentRecheckFlagsOf(
     shaChecks,
     parentSha !== undefined
   );
   const parentResult =
     hasParentCheck && parentSha !== undefined
       ? await recheckFailuresAtParent(ctx, {
-          hasBiomeParent,
           parentSha,
           resolvedSha,
           shaChecks,

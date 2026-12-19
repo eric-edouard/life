@@ -503,7 +503,6 @@ export async function startVoiceChildren(
   for (const child of VOICE_CHILDREN) {
     const launch = VOICE_LAUNCHES[child](inputs);
     if (typeof launch !== "object") {
-      // biome-ignore lint/performance/noAwaitInLoops: stop jobs in declared order before starting replacements
       await hostPlatformFor(inputs.windows).stopVoice(jobOf(child), o.stop);
       states[child] = launch ?? "off";
       continue;
@@ -529,7 +528,6 @@ export const stopVoiceServer = (): Promise<void> =>
 /** Every child's job stopped and removed (nothing on Windows, where no job exists). */
 export async function voiceStop(stop = stopRunning) {
   for (const child of VOICE_CHILDREN) {
-    // biome-ignore lint/performance/noAwaitInLoops: one job at a time
     await stop(jobOf(child));
   }
 }
@@ -621,7 +619,6 @@ export async function isVoiceAnswering(
 ) {
   for (let attempt = 0; attempt < HEALTH_ATTEMPTS; attempt += 1) {
     if (attempt > 0) {
-      // biome-ignore lint/performance/noAwaitInLoops: sequential health retries
       await sleep(HEALTH_RETRY_MS);
     }
     const ok = await fetchHealth(`${url}/health`, {

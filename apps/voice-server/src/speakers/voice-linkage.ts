@@ -102,7 +102,6 @@ export async function averageLinkage(vectors: Vector[], threshold: number) {
   let step = steps.next();
   while (!step.done) {
     if (performance.now() - yieldedAt >= 16) {
-      // biome-ignore lint/performance/noAwaitInLoops: keep requests moving during a full regroup
       await new Promise<void>((resolve) => setTimeout(resolve, 0));
       yieldedAt = performance.now();
     }

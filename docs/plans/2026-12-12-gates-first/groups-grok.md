@@ -4,7 +4,7 @@ Approximate counts from the two extracts. About **1,930 findings**: **856** from
 
 Assignment is by keywords on the finding text, first match wins. Groups built from a narrow phrase (flaky, "no test", line cap, full scan, glossary) are fairly tight. Groups built from a common verb (filter, undo, baseline, himself, parity) run hot: treat those counts as an upper bound, about **20–30%** noise, and the quotes below are the clean examples, not the average line. Nits marked "not filed" are left out. Epic checklist lines (the matters migration, the health-audit resume) are included when they were in the extract; they inflate the one-off row more than the mechanical ones.
 
-The Grit rules in `rules/biome/` and most of the structural gates in `scripts/gates/` landed **9–11 Dec**. Almost every finding below is from before that. "ALREADY" means the rule would refuse the same shape on the next PR. "Slipped after" is called out only where a finding is dated after the rule.
+The Grit rules in the lint rules folder and most of the structural gates in `scripts/gates/` landed **9–11 Dec**. Almost every finding below is from before that. "ALREADY" means the rule would refuse the same shape on the next PR. "Slipped after" is called out only where a finding is dated after the rule.
 
 ## 1. Groups
 
@@ -77,7 +77,7 @@ A gate can refuse a production diff that touches no test, and can refuse a `Regr
 
 ### Dead code, unused symbol, or dead fallback (~49)
 
-**ALREADY for an unused export. JUDGMENT for a dead fallback.** Biome's `noUnusedVariables` / `noUnusedFunctionParameters`, Fallow's unused-export pass, and `scripts/gates/test-only-exports.test.ts` (10 Dec) cover a symbol with no production caller. They do not cover `c.company ?? c.direct` when both names are used and one branch is dead by meaning (PR #1934). Nothing in this group is dated after 11 Dec in a way that shows the unused-export gate letting a dead export through; the findings predate it.
+**ALREADY for an unused export. JUDGMENT for a dead fallback.** the old linter's `noUnusedVariables` / `noUnusedFunctionParameters`, Fallow's unused-export pass, and `scripts/gates/test-only-exports.test.ts` (10 Dec) cover a symbol with no production caller. They do not cover `c.company ?? c.direct` when both names are used and one branch is dead by meaning (PR #1934). Nothing in this group is dated after 11 Dec in a way that shows the unused-export gate letting a dead export through; the findings predate it.
 
 ### Wire, fixture, or client decode drift (~47)
 
@@ -161,7 +161,7 @@ Shares are of ~1,930. "Open" means the gate that exists today still misses this 
 |---|---|---|---:|---:|---|
 | 1 | A production behavior diff names a test, and that test's case id is on the ledger. The Debt plan's `Regression case:` line is checked the same way. | GATE | ~70, of which ~30 are "no test at all" and 4 are a missing ledger id | ~2–4% | Open. `inline-regression-cases.test.ts` only protects ids already listed. |
 | 2 | A test does not wait on a fixed wall-clock budget: no `Bun.sleep` / `Date.now` (landed) and no "answer within N seconds" for a child process. | GATE | ~50, 34 of them one load spike on 9 Dec | ~2.6% | Half landed (`real-time-in-tests.test.ts`). The process-timeout half is open. |
-| 3 | An unused export, unused parameter, or test-only production export fails. | GATE | ~40 of the 49 (the rest are dead fallbacks) | ~2% | Landed 10 Dec: Biome unused rules, Fallow, `test-only-exports.test.ts`. |
+| 3 | An unused export, unused parameter, or test-only production export fails. | GATE | ~40 of the 49 (the rest are dead fallbacks) | ~2% | Landed 10 Dec: the old linter unused rules, Fallow, `test-only-exports.test.ts`. |
 | 4 | A backticked identifier in the glossary, architecture doc, and rule files exists in the tree. Paths in those files already have to exist. | GATE | ~25 of the 53 (the rest are prose comments) | ~1.3% | Paths landed (`instructions-paths.test.ts`). Identifiers are open. |
 | 5 | A textual duplicate, and the two helpers already chosen (hash, `DAY`), stay one. | GATE | ~15 of the 51 (the rest are the same job, rewritten) | ~0.8% | Landed: Fallow dupes, `shared-helpers.test.ts`. The rest is judgment. |
 | 6 | A call of a known whole-history reader, or a `SCAN` outside the baseline, fails. Every exported SQL reader is in the inventory. | GATE | ~24 | ~1.2% | The lists landed 10–11 Dec (`whole-reads`, `query-plans`, `source-query-plans`). The desk inventory is still a hand list (the open part). |

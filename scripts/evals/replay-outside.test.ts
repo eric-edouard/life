@@ -231,7 +231,6 @@ test("a connector call that fails answers 502 and leaves the pass-through servin
     { at: "2026-03-02T08:00:00.000Z", key: "k", mcpToken: "t", mcpUrl },
     async (pass) => {
       for (const _ of [1, 2]) {
-        // biome-ignore lint/performance/noAwaitInLoops: the second call proves the first left it serving
         expect((await fetch(`${pass}/mcp`, { method: "POST" })).status).toBe(
           502
         );

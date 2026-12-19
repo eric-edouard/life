@@ -103,14 +103,14 @@ Keep `mapPool(builds, 1, ...)` build parallelism untouched (#3264), add no build
 - Unit tests:
   - `scripts/gates/hosted-check.test.ts`: `runApplePhases` emits `builds_ok=true` when linters or periphery fail and all builds pass, `builds_ok=false` when any build fails or builds list is empty; workflow schema checks `check`/`plan` have no elevated permissions, `prune` has `actions: write` only with no `uses:`, `result` handles `check == 'skipped' && has_jobs == 'false'`; execute `prune` step `run:` with a stubbed `gh` covering 0/1/2/7 entries, unsorted/tied timestamps, mixed keys/refs, and 404 vs 403.
   - `scripts/gates/hosted-plan.test.ts`: branch dispatch skips proven groups (`all` and single-group -> empty matrix), keeps `static`, never skips for promotion (`title`, `promote/*`), filtered dispatch, tag/missing ref, or `push`.
-- Static checks: `actionlint .github/workflows/portable.yml`, `bun test --isolate scripts/gates/hosted-plan.test.ts scripts/gates/hosted-check.test.ts scripts/gates/hosted-digest.test.ts scripts/gates/script-helpers.test.ts`, `bun run check:biome`.
+- Static checks: `actionlint .github/workflows/portable.yml`, `bun test --isolate scripts/gates/hosted-plan.test.ts scripts/gates/hosted-check.test.ts scripts/gates/hosted-digest.test.ts scripts/gates/script-helpers.test.ts`, `bun run check:lint`.
 - Live proof on a throwaway branch:
   - Push throwaway branch, dispatch `portable.yml` `-f group=apple` twice on unchanged digest -> verify first run runs & saves proof, second run skips `apple` (`check` skipped, `result` posts `success`).
   - Red-lint save logic verified via `runApplePhases` test + `actionlint` + workflow condition assertions (since `refs/heads/main` guard prevents saving build cache from a throwaway branch).
 
 ## Outcome
 
-- Local checks: `actionlint .github/workflows/portable.yml` (0 warnings), 49/49 unit tests in `hosted-plan.test.ts`, `hosted-check.test.ts`, `hosted-digest.test.ts`, and `script-helpers.test.ts`, `tsc --noEmit` (clean), and `bun run check:biome` (within ceiling, 0 blocking).
+- Local checks: `actionlint .github/workflows/portable.yml` (0 warnings), 49/49 unit tests in `hosted-plan.test.ts`, `hosted-check.test.ts`, `hosted-digest.test.ts`, and `script-helpers.test.ts`, `tsc --noEmit` (clean), and `bun run check:lint` (within ceiling, 0 blocking).
 - Live throwaway branch (`t3/hosted-cache-proof-rehearsal`, deleted after verification):
   - Run #1 (`50091816953`, `group=apple`): `Plan checks` 25s -> `iOS & macOS Swift checks (macOS)` 6m45s (success, saved `hosted-proof-v2-apple-*`), `Prune Swift build caches` skipped, `Report dispatch result` 5s (success).
   - Run #2 (`50095493251`, `group=apple`, unchanged digest): `Plan checks` logged `Planned hosted groups (workflow_dispatch): none (reused: apple)`, `check` skipped in 0s, `Prune Swift build caches` skipped in 0s, `Report dispatch result` posted `Life CI / apple: success` in 5s (55s wall time, 0s Mac time).

@@ -103,7 +103,6 @@ function workerSlot<T>(
     while (seen === null || seen < requested) {
       const previous = value;
       trigger();
-      // biome-ignore lint/performance/noAwaitInLoops: one in-flight snapshot; a newer request may need its successor
       await pending?.promise;
       if (value === previous) {
         break; // Keep the displayed snapshot; queue readers must reject a stale snapshot.

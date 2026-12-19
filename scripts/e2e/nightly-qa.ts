@@ -377,7 +377,6 @@ async function runNightly(repo: string) {
     gitOut(repo, ["worktree", "add", "--detach", wt, sha]);
 
     for (const [name, cmd] of buildNightlyPlan(runDemo)) {
-      // biome-ignore lint/performance/noAwaitInLoops: sequential steps on the clean worktree
       const res = await runCmd(cmd, wt);
       steps[name] = { code: res.code, seconds: res.seconds };
       if (name === "check --full") {
@@ -447,7 +446,6 @@ if (import.meta.main) {
       throw new Error("nightly QA failed on the release SHA");
     }
     for (const args of releaseCheckArgs) {
-      // biome-ignore lint/performance/noAwaitInLoops: fail on the first broken flow without running suites concurrently
       await execOk(args, { cwd: repo });
     }
   } else if (cmd === "status") {

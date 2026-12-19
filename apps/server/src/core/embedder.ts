@@ -142,7 +142,6 @@ export async function* embedBatches(
 ) {
   for (let i = 0; i < texts.length; i += BATCH) {
     const batch = texts.slice(i, i + BATCH);
-    // biome-ignore lint/performance/noAwaitInLoops: one batch at a time
     yield [batch, await embedder.embed(batch, as)] as const;
   }
 }

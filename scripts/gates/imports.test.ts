@@ -75,7 +75,7 @@ const MODEL_CALL_FILES = [
   "apps/server/src/models/providers/codex.ts",
   "apps/server/src/models/providers/local-photo.ts",
 ];
-// Files over Biome's 800 lines (off for them in biome.json), each at its line count: 8 Nov 2026 debt audit (search.ts reached 1592 lines). Legacy total-line caps only shrink; a file leaves once it reaches 800 lines.
+// Files over 800 lines, each at its line count: 8 Nov 2026 debt audit (search.ts reached 1592 lines). Legacy total-line caps only shrink; a file leaves once it reaches 800 lines.
 const CAPS: Record<string, number> = {};
 const TOTAL_LINE_CAPS: Record<string, number> = {};
 // Files with lines over 600 characters (8 Dec 2026 audit), each at its exact count, lowered as it shrinks; at 0 it leaves.
@@ -478,7 +478,7 @@ test("the phone's Kit reads and writes wire instants only through Wire/WireDates
 listedTest(
   "a file over 800 lines never grows: its cap in CAPS is its length, lowered as it shrinks",
   () => {
-    // Its exact length (all lines), so a cap is never left above the file; under 800, it leaves CAPS and the biome.json override.
+    // Its exact length (all lines), so a cap is never left above the file; under 800, it leaves CAPS.
     const over = Object.keys(CAPS).map((path) => {
       const lines = readFileSync(join(LIFE_CODE_DIR, path), "utf8")
         .trimEnd()
@@ -488,13 +488,6 @@ listedTest(
     expect(over).toEqual(
       Object.entries(CAPS).map(([path, cap]) => [path, cap, true])
     );
-    const biome = JSON.parse(
-      readFileSync(join(LIFE_CODE_DIR, "biome.json"), "utf8")
-    ) as { overrides: { includes: string[]; linter?: unknown }[] };
-    const off = biome.overrides.find((o) =>
-      JSON.stringify(o.linter).includes('"noExcessiveLinesPerFile":"off"')
-    );
-    expect(off?.includes ?? []).toEqual(Object.keys(CAPS).toSorted());
     // Guard total lines (including blanks/comments) on every other server production file, script, voice file and Swift
     // file: none may silently drift past 800.
     const totalCapEntries = Object.keys(TOTAL_LINE_CAPS).map((path) => {

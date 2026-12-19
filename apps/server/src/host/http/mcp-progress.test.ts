@@ -175,7 +175,7 @@ test("the mcp.call line keeps a run of one step (a streamed answer's words) as o
 test("progress-step-closed: a step outside ProgressStep does not compile", () => {
   const steps: unknown[] = [];
   const call: Pick<ToolCall, "report"> = { report: (p) => steps.push(p) };
-  // @ts-expect-error "plann" is no step: tsc fails here when the union stops being closed.
+  // @ts-expect-error "plann" is no step: bun check fails here when the union stops being closed.
   call.report({ step: "plann" });
   expect(steps).toHaveLength(1);
 });

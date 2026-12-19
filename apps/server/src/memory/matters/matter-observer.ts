@@ -236,7 +236,6 @@ async function runObserverRounds(params: {
       params.at,
       round
     );
-    // biome-ignore lint/performance/noAwaitInLoops: sequential read-request loop capped at 3 rounds
     const raw = await params.askRound(payload, round);
     const parsed = ObserverTurn.safeParse(raw);
     if (!parsed.success) {

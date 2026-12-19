@@ -151,7 +151,6 @@ async function execute(
     }
     for (let tries = 0; ; tries += 1) {
       try {
-        // biome-ignore lint/performance/noAwaitInLoops: a retry waits for the answer before it
         const attempt = await once(stage, call, key, read, turns);
         if (attempt.errors.length === 0 || tries >= retries.count) {
           return labelled(stage, attempt);

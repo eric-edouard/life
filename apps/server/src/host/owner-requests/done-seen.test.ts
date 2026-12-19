@@ -485,7 +485,6 @@ test("only a payment to the card's payee is its payment: by the bank's merchant,
   });
   // A card with no payee's name is refused when asked.
   for (const holder of ["Mr.", "Co., Ltd."]) {
-    // biome-ignore lint/performance/noAwaitInLoops: cases run in order
     await expect(
       transfer({ needs: [{ ...NEEDS[0], holder }, NEEDS[1]] })
     ).rejects.toThrow("needs the payee's name");
@@ -534,7 +533,6 @@ test("a payee the bank writes in Thai, or cuts short, is still the card's payee"
     "MR. SOMCHAI RAK",
   ]) {
     booked = [payment({ id: "his", merchant })];
-    // biome-ignore lint/performance/noAwaitInLoops: cases run in order
     expect(await readSeenDone([card])).toEqual(
       new Map([[id, { eventId: "payments:his", state: "seen" }]])
     );

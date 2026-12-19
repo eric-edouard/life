@@ -221,7 +221,6 @@ export function gmailSend({
             String(i),
             basename(file.name).replaceAll(",", "_")
           );
-          // biome-ignore lint/performance/noAwaitInLoops: staged one at a time
           await Bun.write(path, file.bytes);
           attach.push(`--attach=${path}`);
         }

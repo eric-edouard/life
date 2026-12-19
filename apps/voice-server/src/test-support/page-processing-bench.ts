@@ -170,7 +170,6 @@ export async function pageProcessingBench() {
   async function labelAll(
     labelBatch: (sourceId: string) => Promise<boolean>
   ): Promise<void> {
-    // biome-ignore lint/performance/noAwaitInLoops: batch after batch
     while (await labelBatch(SOURCE)) {
       // the next batch
     }

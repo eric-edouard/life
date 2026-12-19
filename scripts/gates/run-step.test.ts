@@ -1,5 +1,4 @@
 import { describe, expect, it, spyOn, test } from "bun:test";
-// biome-ignore lint/performance/noNamespaceImport: observe real log writes without a polling clock.
 import * as fs from "node:fs";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";

@@ -121,7 +121,6 @@ export async function trainClustersIfDue(db: Db, model: string) {
     );
     for (const [i, r] of page.entries()) {
       if (i % CHUNK === 0) {
-        // biome-ignore lint/performance/noAwaitInLoops: a turn for the server's other work
         await turn();
       }
       assigned.push({
@@ -174,7 +173,6 @@ async function kMeans(points: readonly Float32Array[], k: number) {
     const sums = centroids.map((c) => new Float32Array(c.length));
     for (const [i, p] of points.entries()) {
       if (i % CHUNK === 0) {
-        // biome-ignore lint/performance/noAwaitInLoops: a turn for the server's other work
         await turn();
       }
       const nearest = sums[nearestCluster(centroids, p) ?? 0];

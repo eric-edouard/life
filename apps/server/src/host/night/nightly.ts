@@ -293,7 +293,6 @@ async function spent(rec: Metered, now: Quota | undefined) {
   const recent: Run[] = [];
   let cursor: string | null = null;
   do {
-    // biome-ignore lint/performance/noAwaitInLoops: each page starts where the last ended
     const page = await runs({ cursor: cursor ?? undefined, everyStep: true });
     recent.push(...page.items);
     ({ cursor } = page);

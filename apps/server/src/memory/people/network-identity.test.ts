@@ -5,7 +5,6 @@ import type { SourceEvent } from "../../records/source";
 import { buildIndex } from "../../test-data/build-index";
 import { unit as unitFixture } from "../../test-data/record-fixtures";
 import { INDEX, UNITS } from "../store/memory-paths";
-// biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as sources from "../units/sources";
 import type { NetworkIdentified, NetworkIdentity } from "./network-identity";
 import {

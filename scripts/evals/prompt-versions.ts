@@ -764,7 +764,6 @@ export async function evaluateStage(
   }
   const calls: CaseCall[] = [];
   for (const item of fixture.cases) {
-    // biome-ignore lint/performance/noAwaitInLoops: reserve and semantic failure stop the next bounded call
     calls.push(await evaluateCase(stage, file, item, transport));
   }
   const receipt = resultOf(

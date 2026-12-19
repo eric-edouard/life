@@ -99,7 +99,7 @@ const nonProductionPaths = [
   "CLAUDE.md",
   "README.md",
   "SECURITY.md",
-  "biome.json",
+  "oxlint.config.ts",
   ".fallowrc.json",
   ".github/ISSUE_TEMPLATE/help.md",
   ".claude/rules/agent-service.md",
@@ -179,7 +179,6 @@ test("non-production scopes stay empty; Swift, fixtures and global configs keep 
     ".github/ISSUE_TEMPLATE/help.md",
     ".claude/rules/agent-service.md",
     ".claude/skills/life-design/SKILL.md",
-    "biome.json",
     ".fallowrc.json",
   ]) {
     expect(scopeOf([f])).toStrictEqual({
@@ -211,8 +210,8 @@ test("non-production scopes stay empty; Swift, fixtures and global configs keep 
 test("a scoped run keeps what the diff needs; non-production keeps scrub only (plus design tests for designs)", (): void => {
   const steps = Object.fromEntries(
     [
-      "biome",
       "cases",
+      "lint",
       "design types",
       "fallow",
       "openapi",
@@ -258,18 +257,14 @@ test("a scoped run keeps what the diff needs; non-production keeps scrub only (p
     "apps/server/src/agent-service/gone.ts",
   ]);
   expect(Object.keys(server).sort()).toStrictEqual([
-    "biome",
     "cases",
+    "lint",
     "scrub",
     "static tests",
     "test",
     "types",
   ]);
-  expect(server.biome).toStrictEqual([
-    "biome",
-    "apps/server/src/agent-service/a.ts",
-    "apps/server/src/agent-service/gone.ts",
-  ]);
+  expect(server.lint).toStrictEqual(["lint"]);
   expect(server.test).toStrictEqual([
     "test",
     "parallel",
@@ -391,7 +386,7 @@ describe("check-scope 6", () => {
 });
 
 const NAMED_STEPS = Object.fromEntries(
-  ["baselines", "biome", "fallow", "scrub", "types", "what leaves"].map(
+  ["baselines", "fallow", "lint", "scrub", "types", "what leaves"].map(
     (name: string): [string, string[]] => [name, [name]]
   )
 );
@@ -418,19 +413,15 @@ test("non-production-diff-runs-gate-tests: gate code runs lint, types and its te
     "tools/close-epic.sh",
   ]);
   expect(Object.keys(gate).sort()).toStrictEqual([
-    "biome",
     "gate tests",
+    "lint",
     "scrub",
     "tool tests",
     "types",
     "what leaves",
   ]);
-  expect(gate.biome).toStrictEqual([
-    "biome",
-    "scripts/e2e/x.ts",
-    "scripts/e2e/gone.ts",
-  ]);
-  expect(nonProduction(["scripts/gates/x.ts"]).biome).toStrictEqual(["biome"]);
+  expect(gate.lint).toStrictEqual(["lint"]);
+  expect(nonProduction(["scripts/gates/x.ts"]).lint).toStrictEqual(["lint"]);
   expect(gate["gate tests"]).toStrictEqual([
     "test",
     "--changed=abc123",
@@ -441,7 +432,7 @@ test("non-production-diff-runs-gate-tests: gate code runs lint, types and its te
     "./scripts/doors/close-epic.test.ts",
   ]);
   expect(nonProduction([".fallowrc.json"]).fallow).toStrictEqual(["fallow"]);
-  expect(nonProduction(["biome.json"]).biome).toStrictEqual(["biome"]);
+  expect(nonProduction(["oxlint.config.ts"]).lint).toStrictEqual(["lint"]);
   expect(nonProduction(["docs/design/a.html"]).test).toStrictEqual([
     "test",
     ...DESIGN_TESTS,
@@ -571,7 +562,7 @@ describe("production-test-roots: door, lane and design tests follow their inputs
     const roots = ["./scripts/", "./apps/design/", "./apps/server/src/"];
     const baselineOnly = await testRootsOf(roots, [
       "apps/server/src/agent-service/a.ts",
-      "scripts/gates/biome-baseline.json",
+      "scripts/gates/lint-suppressions.json",
       "scripts/gates/retiring.json",
     ]);
     expect(baselineOnly).not.toContain("./apps/design/");

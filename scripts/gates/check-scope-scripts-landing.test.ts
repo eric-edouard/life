@@ -131,7 +131,7 @@ const NON_ISOLATED_CASES: string[][] = [
   ["scripts/release/ota-server.ts", "scripts/gates/check.ts"],
   ["scripts/release/ota-server.ts", "scripts/shared/test-workspace.ts"],
   ["scripts/release/ota-server.ts", "scripts/release/install-phone-ota.ts"],
-  ["scripts/release/ota-server.ts", "scripts/gates/biome-baseline.json"],
+  ["scripts/release/ota-server.ts", "scripts/gates/lint-suppressions.json"],
   ["scripts/release/ota-server.ts", "scripts/release/new.ts"],
 ];
 

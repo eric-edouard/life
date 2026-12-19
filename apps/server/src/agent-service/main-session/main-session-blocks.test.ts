@@ -4,14 +4,10 @@ import {
   ownAssignmentOf,
 } from "../../agent-service-reads/agent-service-read";
 import { setSettings } from "../../core/settings";
-// biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as lifeThread from "../../host/owner-requests/life-thread";
 import { readCorrections } from "../../memory/corrections/corrections";
-// biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as matters from "../../memory/matters/matters";
-// biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as findRefs from "../../memory/reads/find-refs";
-// biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as openByIdModule from "../../memory/reads/open-by-id";
 import { MATTER_LOG } from "../../memory/store/memory-paths";
 import { projectMatterLog } from "../../test-data/test-matters";

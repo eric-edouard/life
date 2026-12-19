@@ -28,7 +28,7 @@ const TEST_ROOTS = [
 const sharedSteps: Record<string, string[]> = {
   // Never rises against the merge base, nor holds a row past due or naming a closed issue (scripts/gates/baselines.ts).
   baselines: ["bun", "scripts/gates/baselines.ts"],
-  biome: ["bun", "run", "check:biome"],
+  lint: ["bun", "run", "check:lint"],
   cases: ["bun", "scripts/gates/cases-check.ts"],
   // Bun's own type checker (a port of TypeScript 7, the same errors as tsc); a cold whole-repo run takes under a second.
   "design types": [

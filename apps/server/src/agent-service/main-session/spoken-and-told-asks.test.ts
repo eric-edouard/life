@@ -15,7 +15,6 @@ import {
 import { askTimingOf } from "../../agent-service-reads/thread-reads";
 import { clock, DAY, HOUR, MIN } from "../../core/clock";
 import { AGENT_SERVICE_ID } from "../../core/life-names";
-// biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as lifeLog from "../../core/log";
 import { setSettings } from "../../core/settings";
 import { ASK_TOLD } from "../../events/events";
@@ -25,7 +24,6 @@ import { hear } from "../../host/watcher/hear-wake-words";
 import { LEDGER } from "../../memory/store/memory-paths";
 import { localTime, time } from "../../memory/time/zone-store";
 import { apply } from "../../sources/voice-server/voice-server-feed";
-// biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as push from "../../sources/voice-server/voice-server-push";
 import { turnRef } from "../../sources/voice-server/voice-turns";
 import {
@@ -109,7 +107,6 @@ function agentServiceOf() {
   /** Waits until the main session was given `count` messages; the last one's session. */
   const toldMain = async (count: number) => {
     for (let i = 0; i < 40 && s.fake.said.length < count; i += 1) {
-      // biome-ignore lint/performance/noAwaitInLoops: a poll
       await flush();
     }
     return s.fake.said.at(-1)?.ref ?? "";
@@ -136,7 +133,6 @@ function agentServiceOf() {
 /** Lets the ask's end settle (its answer written after the run ends). */
 const settle = async () => {
   for (let i = 0; i < 10; i += 1) {
-    // biome-ignore lint/performance/noAwaitInLoops: a settle
     await flush();
   }
 };
@@ -243,7 +239,6 @@ test("every spoken ask ends with an answer or an error in his thread: a reply, n
     const ids: string[] = [];
     for (const end of ends) {
       ids.push(spoken());
-      // biome-ignore lint/performance/noAwaitInLoops: one ask at a time, as the main session takes them
       await d.receive();
       end(await d.toldMain(ids.length));
       await settle();

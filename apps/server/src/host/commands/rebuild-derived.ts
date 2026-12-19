@@ -65,7 +65,6 @@ export async function rebuildDerived(only?: string) {
   const rebuilt = await locked(async () => {
     const done: Awaited<ReturnType<typeof rebuildOne>>[] = [];
     for (const store of stores) {
-      // biome-ignore lint/performance/noAwaitInLoops: one store at a time, each under the same lock
       done.push(await rebuildOne(store));
     }
     return done;

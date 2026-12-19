@@ -210,7 +210,6 @@ test("an ask while one runs on a runtime that can't steer waits its turn with no
   ).toEqual({ kind: "error", what: "Not done: this key asked other words." });
   // The second runs once the first ended, on the same session.
   for (let i = 0; i < 20 && t.fake.said.length < 2; i += 1) {
-    // biome-ignore lint/performance/noAwaitInLoops: a poll
     await flush();
   }
   expect(t.fake.said[1]?.message).toContain('"Two"');

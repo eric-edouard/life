@@ -203,7 +203,6 @@ const acked = async (got: Frame[], n: number) => {
     if (got.some((f) => f.type === "ack" && f.seq === n)) {
       return true;
     }
-    // biome-ignore lint/performance/noAwaitInLoops: polling
     await Bun.sleep(10);
   }
   return false;

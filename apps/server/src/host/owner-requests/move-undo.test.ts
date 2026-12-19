@@ -6,7 +6,6 @@ import { appendJsonl } from "../../core/jsonl";
 import { setSettings } from "../../core/settings";
 import { readCorrections } from "../../memory/corrections/corrections";
 import { NO_DELETIONS } from "../../memory/corrections/deletions";
-// biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as files from "../../memory/corrections/record-corrections";
 import { recordCorrection } from "../../memory/corrections/record-corrections";
 import { outdatedBy } from "../../memory/corrections/status-folds";
@@ -19,7 +18,6 @@ import {
   recordMatterControl,
 } from "../../memory/matters/matter-controls";
 import { readMatterLog } from "../../memory/matters/matter-events";
-// biome-ignore lint/performance/noNamespaceImport: spies on the combined index query.
 import * as matterIndex from "../../memory/matters/matter-index-reads";
 import { readMatterById } from "../../memory/matters/matter-index-reads";
 import { oneMatter } from "../../memory/matters/matter-list";
@@ -39,9 +37,7 @@ import {
   projectMatterLog,
   seedMatterEvents,
 } from "../../test-data/test-matters";
-// biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as backend from "../../todo-list/backend";
-// biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as todo from "../acts/change-todo-item";
 import { endByHisWord, recordHisCorrection } from "../matters/correct-matter";
 import { undoAnswer } from "./answer-undo";
@@ -366,7 +362,6 @@ test("undo-list-app-gone: no item needs no list app; items of a list app since t
     expect(
       moveEndToUndoOf(readCorrections(), REF, isMoveEndBack, new Set())
     ).toBeUndefined();
-    // biome-ignore lint/performance/noAwaitInLoops: each list app in turn
     await expect(undoAnswer(REF)).rejects.toThrow("changed on your list since");
   }
   expect(tick).toHaveBeenCalledTimes(1);

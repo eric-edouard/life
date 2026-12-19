@@ -435,7 +435,6 @@ export async function readLatest(
     });
     more = listed.length > 0;
     day = listed.at(-1)?.date;
-    // biome-ignore lint/performance/noAwaitInLoops: a round reads the next days only while the page is not full
     const round = await Promise.all(
       units.map(({ direct, unit }) =>
         readLatestPersonExchanges(unit, direct, ref, people)

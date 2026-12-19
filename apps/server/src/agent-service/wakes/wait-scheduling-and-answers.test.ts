@@ -25,7 +25,6 @@ test("W12: a 9-hour jump over 5 deadlines runs all 5, 3 at a time, oldest first"
   const { agentService, end, waiting } = setup();
   const ids: string[] = [];
   for (const hours of [5, 2, 4, 1, 3]) {
-    // biome-ignore lint/performance/noAwaitInLoops: agents registered in order
     ids.push(await waiting(hours * HOUR));
   }
   advance(9 * HOUR);
@@ -33,7 +32,6 @@ test("W12: a 9-hour jump over 5 deadlines runs all 5, 3 at a time, oldest first"
   await wakeDue(agentService);
   expect(running()).toEqual(ids.filter((_, i) => [1, 3, 4].includes(i)));
   for (const id of running()) {
-    // biome-ignore lint/performance/noAwaitInLoops: one turn's end at a time
     await setAssignmentWakeConditions(agentService, on(agentService, id), {
       events: [],
       reason: "r",

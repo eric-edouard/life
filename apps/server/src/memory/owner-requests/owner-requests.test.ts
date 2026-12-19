@@ -16,7 +16,6 @@ import {
   voice,
 } from "../../test-data/owner-requests-test-inputs";
 import type { AgentHold } from "../matters/held-matters";
-// biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as matters from "../matters/matters";
 import type { GuessedQueueItem } from "../people/voice-guesses";
 import { openingPartOf } from "../reads/opening-part";

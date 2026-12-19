@@ -147,10 +147,10 @@ brief that disagrees loses. Paths in briefs and cards are at `27b2fa5d4`: follow
 18. **Strict paths** (`AGENTS.md`) are planned and reviewed as strict; Fable reviews those plans.
 19. **Prompts:** moving prompt text byte-identical is allowed; any text change, version bump or case removal is an
     owner question.
-20. **Check hygiene:** reproduce a failure alone first (one test file, biome or tsc on the named paths: light lane);
+20. **Check hygiene:** reproduce a failure alone first (one test file, the old linter or tsc on the named paths: light lane);
     never loop full checks; never force `--full`; never `--no-verify`; never `pkill`/`killall`.
 21. **Before finishing a build round:** `bun install --ignore-scripts`; `bunx tsc --noEmit -p .` (never delete
-    `.build/`: incremental `tsbuildinfo` stays warm); biome on changed files;
+    `.build/`: incremental `tsbuildinfo` stays warm); the old linter on changed files;
     `TMPDIR=$(mktemp -d /private/tmp/t.XXXX)/ bun test --isolate scripts/` (all gate tests, wherever W1-GATES put them)
     plus the tests of every changed file; voice tests (`build-server.test.ts` at least) when touching `core/`,
     `records/` or anything the voice server bundles; Swift `swift test` of touched packages through `tools/heavy.sh`.
@@ -277,7 +277,7 @@ Totals: 16 batches. Builders: 10 Opus, 6 Gemini. Plan reviews: 13 Fable, 3 Opus.
 
 | Batch | Owns (may edit) |
 |---|---|
-| W1-GATES | `scripts/**` kind-folder split (`scripts/{gates,build,release,evals,bench,gen,e2e,doors}/`; `check.ts` and the four production build scripts `scripts/{app,bundled-tools,helper,windows}.ts` **stay at the root**), `tools/**`, `.githooks/**`, `biome.json`, `.fallowrc.json` entry globs, `docs/operations.md` gate lines, and every `scripts/…` path in `docs/health/map.json` (anchors, `measured.command`s, `hubs`; M3). Not `package.json`, not `.work-on-code.json`, not `AGENTS.md` (production or owner-facing: their path edits ride in W1-MOVE; until then old script paths keep a one-line re-export) |
+| W1-GATES | `scripts/**` kind-folder split (`scripts/{gates,build,release,evals,bench,gen,e2e,doors}/`; `check.ts` and the four production build scripts `scripts/{app,bundled-tools,helper,windows}.ts` **stay at the root**), `tools/**`, `.githooks/**`, the old lint config, `.fallowrc.json` entry globs, `docs/operations.md` gate lines, and every `scripts/…` path in `docs/health/map.json` (anchors, `measured.command`s, `hubs`; M3). Not `package.json`, not `.work-on-code.json`, not `AGENTS.md` (production or owner-facing: their path edits ride in W1-MOVE; until then old script paths keep a one-line re-export) |
 | W1-MOVE | Pure moves + import rewrites repo-wide; new fallow zones; gate path lines; `docs/architecture.md` folder table; the `package.json`/`.work-on-code.json`/`AGENTS.md` script-path hunk; the three inline prompts (`memory/needs.ts`, `events/events.ts`, `host/http/mcp.ts`) moved to `prompts/*.v1.md` **byte-identical** with a byte-identity test. Moves: `memory/*.ts` → `memory/{ledger,time,identity,units,episodes,observations,pages,people,search,index,reads}/`; `memory-files.ts` split by job; `draft-*.ts`, `answered-himself*`, `hand-edit*` → `memory/decisions/`; non-stored `records/` contracts → `wire/`; `core/session-exchanges.ts` → `desk/`; settings-screen catalog → `host/settings/` (or `wire/` if the phone reads it as a contract); `host/*.ts` → job-family folders. No matters subfolder decision (rule 17 covers later splits) |
 | W1-ENGINE | `core/projection*.ts`, `core/refused.ts`, `core/files.ts` cursor code; then (after W1-MOVE) the index/matters engine call sites and the refusal-carrier sweep (decisions, `draft-send*`, each source's `send`, matters) and a new gate |
 
@@ -311,7 +311,7 @@ plan.
 | `.fallowrc.json` | W1-MOVE writes every zone; Wave-2 batches only remove their own dated allowances |
 | Gate tests (`imports`, `surfaces`, `whole-reads`, `bounded-caches`, `test-only-exports`, `layer-homes`; wherever W1-GATES puts them) | Only entries under your paths; lower or delete your own exceptions; never re-sort |
 | `retiring.json`, `line-caps.json`, `TOTAL_LINE_CAPS`, the exemptions registry, `behaviour-baseline.json`/`approved-drift.json` | Lower your own entries; remove your own `approved-drift` lines as your §4.5 fixes land; never add a drift line without an owner answer |
-| `check-scope.ts`, `.work-on-code.json`, `biome.json` | W1-GATES owns structure; others add one path line only if a new folder needs it |
+| `check-scope.ts`, `.work-on-code.json`, the old lint config | W1-GATES owns structure; others add one path line only if a new folder needs it |
 | `docs/architecture.md`, `docs/SCHEMA.md`, `docs/product.md`, `.claude/rules/*.md` | Your area's rows only; B-TOOLS-DOCS lands last and verifies |
 | `docs/plans/2026-12-10-rebuild-data-changes/<batch-id>.md` | One file per batch |
 | `package.json`, `bun.lock` | Your app's dependency lines; after a rebase `bun install --ignore-scripts` and commit the lock |

@@ -3,7 +3,9 @@ import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { repoFiles } from "@life/server/src/core/git";
 import { LIFE_CODE_DIR } from "@life/server/src/core/paths";
-import { biomeOffsOf, fallowAllowancesOf } from "./baselines";
+import { z } from "zod";
+import { execSyncResult } from "../shared/script-cli";
+import { fallowAllowancesOf } from "./baselines";
 import type { Exemption } from "./exemptions";
 import {
   isExempt,
@@ -201,9 +203,6 @@ test("exemptions: every row is still used (its path exists, its gate reads it, i
       ];
       return !held.includes(r.match ?? "");
     }
-    if (r.gate === "biome") {
-      return !biomeOffsOf(text).includes(r.match ?? "");
-    }
     if (r.match) {
       return !normSql(text).includes(normSql(r.match));
     }
@@ -213,10 +212,10 @@ test("exemptions: every row is still used (its path exists, its gate reads it, i
 });
 
 describe("hygiene regressions", () => {
-  it("biome-permanent-offs: permanent reasons exactly cover config offs and never overlap temporary rows", async () => {
-    // regression case: biome-permanent-offs
+  it("lint-permanent-allowances: the lint config switches off and lists exactly the permanent table's rules", async () => {
+    // regression case: lint-permanent-allowances
     const permanent: Record<
-      "biome" | "fallow",
+      "fallow" | "lint listed" | "lint off",
       Record<string, string>
     > = JSON.parse(
       await Bun.file(
@@ -224,17 +223,27 @@ describe("hygiene regressions", () => {
       ).text()
     );
     const temporary = readExemptions();
-    const offs = biomeOffsOf(
-      await Bun.file(join(LIFE_CODE_DIR, "biome.json")).text()
+    // The effective config, as bun lint resolves it for an ordinary server file.
+    const printed = execSyncResult(["bun", "lint", "--print-config", "apps/server/src/x.ts"], {
+      cwd: LIFE_CODE_DIR,
+    }).stdout;
+    const { rules } = z
+      .object({ rules: z.record(z.string(), z.unknown()) })
+      .parse(JSON.parse(printed.slice(printed.indexOf("{"))));
+    const levelOf = (rule: string): unknown => {
+      const value = rules[rule];
+      return Array.isArray(value) ? value[0] : value;
+    };
+    for (const rule of Object.keys(permanent["lint off"])) {
+      expect([rule, levelOf(rule)]).toStrictEqual([rule, "allow"]);
+    }
+    for (const rule of Object.keys(permanent["lint listed"]).filter((r) => !r.startsWith("life/"))) {
+      expect([rule, levelOf(rule)]).toStrictEqual([rule, "warn"]);
+    }
+    const listedElsewhere = Object.keys(rules).filter(
+      (rule) => levelOf(rule) === "warn" && !(rule in permanent["lint listed"])
     );
-    expect(offs.toSorted((a, b) => a.localeCompare(b))).toStrictEqual(
-      [
-        ...Object.keys(permanent.biome),
-        ...temporary
-          .filter((r) => r.gate === "biome")
-          .map((r) => r.match ?? ""),
-      ].toSorted((a, b) => a.localeCompare(b))
-    );
+    expect(listedElsewhere).toStrictEqual([]);
     const binaries = fallowAllowancesOf(
       await Bun.file(join(LIFE_CODE_DIR, ".fallowrc.json")).text()
     ).ignoreBinaries;

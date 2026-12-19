@@ -6,7 +6,6 @@ import { MIN } from "../../core/clock";
 import { setSettings, settings } from "../../core/settings";
 import { stamp } from "../../models/llm";
 import type { SourceEvent } from "../../records/source";
-// biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as googleCalendarEvents from "../../sources/calendar/google-calendar-events";
 import { apply } from "../../sources/voice-server/voice-server-feed";
 import { openStore } from "../../sources/voice-server/voice-store";

@@ -330,7 +330,6 @@ export async function sendOnAnswer(d: AnsweredSend, options: SendOptions) {
   });
   if (!hasStarted && running.has(key)) {
     options.onStep?.("queued");
-    // biome-ignore lint/performance/noAwaitInLoops: one wait of 10 s at a time, until its turn or the send ahead's limit
     while (!((await settledWithin(turn, QUEUED_EVERY_MS)) || hasStarted)) {
       const end = running.get(key);
       if (end !== undefined && clock().getTime() > end) {

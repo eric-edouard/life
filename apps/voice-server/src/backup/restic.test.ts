@@ -94,7 +94,6 @@ test("voice-restic-round-trip: a snapshot a day, the repository made once, Sunda
   await writeFile(join(dir, "fail"), "");
   const next = new Date(2026, 9, 26, 12);
   for (let i = 0; i < 4; i += 1) {
-    // biome-ignore lint/performance/noAwaitInLoops: one try after the other
     expect(await restic.daily(next)).toBe(false);
   }
   expect(await calls()).toEqual([

@@ -97,7 +97,6 @@ async function sendEvent(
   // Uploads alone send nothing: whatever fails there, nothing went.
   const mxcs: string[] = [];
   for (const file of d.files ?? []) {
-    // biome-ignore lint/performance/noAwaitInLoops: one upload at a time, in order
     mxcs.push(await upload(file, at));
   }
   const parts = partsOf(d);
@@ -107,7 +106,6 @@ async function sendEvent(
       ...(i === 0 ? ctx : { users: [] }),
       mxc: mxcs[i],
     });
-    // biome-ignore lint/performance/noAwaitInLoops: a draft's parts go one at a time, in order
     const event = await putEvent(bridge, id, part, content, {
       at,
       onHanded,
@@ -307,7 +305,6 @@ async function confirmedWithin(ms: number, isDone: () => boolean) {
     if (isDone()) {
       return true;
     }
-    // biome-ignore lint/performance/noAwaitInLoops: polling the bridge's own record
     await Bun.sleep(500);
   }
   return isDone();

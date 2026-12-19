@@ -51,7 +51,6 @@ test("push-relay-not-found: health is a 200, and nothing else is served", async 
     ["/", "POST"],
     ["/push/", "POST"],
   ]) {
-    // biome-ignore lint/performance/noAwaitInLoops: one request at a time, as a caller makes them
     const answer = await fetch(
       new Request(new URL(`https://life-push.fly.dev${path}`), { method })
     );
@@ -135,7 +134,6 @@ test("every kind is forwarded as it came, and APNs' answer and id come back as t
   ];
   for (const push of pushes) {
     const { fetch, sent } = relayOf();
-    // biome-ignore lint/performance/noAwaitInLoops: one kind at a time, each on its own relay
     const answer = await pushTo(fetch)({ push, token: TOKEN });
     expect(sent).toEqual([{ push, token: TOKEN }]);
     expect(answer.status).toBe(200);
@@ -222,7 +220,6 @@ test("push-relay-hourly-limits: a phone is held to 300 pushes an hour, and a cal
   const once = { kind: "voice.ready" };
   const token = tokenOf(1);
   for (let n = 0; n < 300; n += 1) {
-    // biome-ignore lint/performance/noAwaitInLoops: a counted hour, one push after another
     expect((await push({ push: once, token })).status).toBe(200);
   }
   expect((await push({ push: once, token })).status).toBe(429);
@@ -233,7 +230,6 @@ test("push-relay-hourly-limits: a phone is held to 300 pushes an hour, and a cal
   const many = relayOf();
   const fromIp = pushTo(many.fetch);
   for (let n = 1; n <= 3000; n += 1) {
-    // biome-ignore lint/performance/noAwaitInLoops: a counted hour, one push after another
     expect((await fromIp({ push: once, token: tokenOf(n) })).status).toBe(200);
   }
   expect((await fromIp({ push: once, token: tokenOf(4000) })).status).toBe(429);

@@ -788,7 +788,7 @@
         "patches/**",
         "package.json",
         "apps/server/package.json",
-        "biome.json",
+        "oxlint.config.ts",
         ".fallowrc.json",
         "tsconfig.json",
         "bunfig.toml",
@@ -1454,7 +1454,7 @@
           "ask": "Do the providers run with tools disabled?",
           "mode": "all",
           "probe": {
-            "command": "bun run check:biome"
+            "command": "bun run check:lint"
           }
         },
         {
@@ -1463,7 +1463,7 @@
           "ask": "Is the no-tools, empty-working-folder setup built in one place for every provider?",
           "mode": "global",
           "probe": {
-            "command": "bun run check:biome"
+            "command": "bun run check:lint"
           }
         },
         {
@@ -1472,7 +1472,7 @@
           "ask": "Does every prompt name the owner only by placeholder?",
           "mode": "all",
           "probe": {
-            "command": "bun run check:biome"
+            "command": "bun run check:lint"
           }
         },
         {
@@ -1481,7 +1481,7 @@
           "ask": "Does a test assert, for every provider, an empty tool set and no instruction files?",
           "mode": "global",
           "probe": {
-            "command": "bun run check:biome"
+            "command": "bun run check:lint"
           }
         }
       ]
@@ -2007,7 +2007,7 @@
           "ask": "Do adapters use one shared transaction helper for archive writes?",
           "mode": "global",
           "probe": {
-            "command": "bun run check:biome"
+            "command": "bun run check:lint"
           }
         },
         {
@@ -2016,7 +2016,7 @@
           "ask": "Are the shared parsers free of branches on which adapter called them?",
           "mode": "all",
           "probe": {
-            "command": "bun run check:biome"
+            "command": "bun run check:lint"
           }
         }
       ]
@@ -3244,7 +3244,7 @@
           "ask": "Do the read, parse and Of prefixes mean what the naming rules say in the sampled stage folders?",
           "mode": "all",
           "probe": {
-            "command": "bun run check:biome"
+            "command": "bun run check:lint"
           }
         },
         {
@@ -3253,7 +3253,7 @@
           "ask": "Is every function that touches disk or network named read or write (never an Of or parse name)?",
           "mode": "all",
           "probe": {
-            "command": "bun run check:biome"
+            "command": "bun run check:lint"
           }
         },
         {
@@ -3262,7 +3262,7 @@
           "ask": "Does every memory concept use its glossary word in file and symbol names?",
           "mode": "global",
           "probe": {
-            "command": "bun run check:biome"
+            "command": "bun run check:lint"
           }
         },
         {
@@ -3271,7 +3271,7 @@
           "ask": "Does each helper name carry one meaning across memory?",
           "mode": "global",
           "probe": {
-            "command": "bun run check:biome"
+            "command": "bun run check:lint"
           }
         }
       ]
@@ -3943,7 +3943,7 @@
           "ask": "Does the entry require an answered card (not free text)?",
           "mode": "any",
           "probe": {
-            "command": "bun run check:biome"
+            "command": "bun run check:lint"
           }
         },
         {
@@ -3961,7 +3961,7 @@
           "ask": "Does the entry take the card's shown draft as the text to send?",
           "mode": "any",
           "probe": {
-            "command": "bun run check:biome"
+            "command": "bun run check:lint"
           }
         }
       ]
@@ -3985,7 +3985,7 @@
           "ask": "Does one fold define card state (asked, delivered, answered, sent, withdrawn)?",
           "mode": "global",
           "probe": {
-            "command": "bun run check:biome"
+            "command": "bun run check:lint"
           }
         },
         {
@@ -4009,7 +4009,7 @@
           "ask": "Would a new state be added in exactly one place?",
           "mode": "global",
           "probe": {
-            "command": "bun run check:biome"
+            "command": "bun run check:lint"
           }
         }
       ]
@@ -4033,7 +4033,7 @@
           "ask": "Are decision reads cached between polls?",
           "mode": "all",
           "probe": {
-            "command": "bun run check:biome"
+            "command": "bun run check:lint"
           }
         },
         {
@@ -5633,7 +5633,7 @@
           "ask": "Is recorded content marked as quoted data in agent turns?",
           "mode": "all",
           "probe": {
-            "command": "bun run check:biome"
+            "command": "bun run check:lint"
           }
         },
         {
@@ -5642,7 +5642,7 @@
           "ask": "Does the main packet path mark all content it carries?",
           "mode": "all",
           "probe": {
-            "command": "bun run check:biome"
+            "command": "bun run check:lint"
           }
         },
         {
@@ -5651,7 +5651,7 @@
           "ask": "Does all recorded content (files, tool results, carried lines) enter turns through the one packet builder?",
           "mode": "global",
           "probe": {
-            "command": "bun run check:biome"
+            "command": "bun run check:lint"
           }
         },
         {
@@ -5660,7 +5660,7 @@
           "ask": "Are wake kinds a closed list in code?",
           "mode": "any",
           "probe": {
-            "command": "bun run check:biome"
+            "command": "bun run check:lint"
           }
         },
         {
@@ -5669,7 +5669,7 @@
           "ask": "Do tests feed instruction-shaped content and assert that nothing acts on it?",
           "mode": "any",
           "probe": {
-            "command": "bun run check:biome"
+            "command": "bun run check:lint"
           }
         }
       ]
@@ -6098,7 +6098,7 @@
           "ask": "Is there a registrar for tools?",
           "mode": "any",
           "probe": {
-            "command": "bun run check:biome"
+            "command": "bun run check:lint"
           }
         },
         {
@@ -6107,7 +6107,7 @@
           "ask": "Does each extension kind (tool, hook, skill) have a registrar?",
           "mode": "global",
           "probe": {
-            "command": "bun run check:biome"
+            "command": "bun run check:lint"
           }
         },
         {
@@ -6116,7 +6116,7 @@
           "ask": "Is every extension registered through its kind's one registrar on every surface?",
           "mode": "global",
           "probe": {
-            "command": "bun run check:biome"
+            "command": "bun run check:lint"
           }
         },
         {
@@ -6125,7 +6125,7 @@
           "ask": "Does adding an extension change only its definition and one registration?",
           "mode": "global",
           "probe": {
-            "command": "bun run check:biome"
+            "command": "bun run check:lint"
           }
         }
       ]
@@ -6551,7 +6551,7 @@
           "ask": "Do tools declare input schemas?",
           "mode": "all",
           "probe": {
-            "command": "bun run check:biome"
+            "command": "bun run check:lint"
           }
         },
         {
@@ -6560,7 +6560,7 @@
           "ask": "Do the tools parse input by schema before work?",
           "mode": "all",
           "probe": {
-            "command": "bun run check:biome"
+            "command": "bun run check:lint"
           }
         },
         {
@@ -6569,7 +6569,7 @@
           "ask": "Does every tool parse its input by its declared schema before any work?",
           "mode": "all",
           "probe": {
-            "command": "bun run check:biome"
+            "command": "bun run check:lint"
           }
         },
         {
@@ -6578,7 +6578,7 @@
           "ask": "Are validation failures returned as typed refusals?",
           "mode": "all",
           "probe": {
-            "command": "bun run check:biome"
+            "command": "bun run check:lint"
           }
         },
         {
@@ -6587,7 +6587,7 @@
           "ask": "Are unknown fields refused?",
           "mode": "all",
           "probe": {
-            "command": "bun run check:biome"
+            "command": "bun run check:lint"
           }
         }
       ],
@@ -6856,7 +6856,7 @@
           "ask": "Are parsing, I/O and rendering in separate functions?",
           "mode": "all",
           "probe": {
-            "command": "bun run check:biome"
+            "command": "bun run check:lint"
           }
         },
         {
@@ -6874,7 +6874,7 @@
           "ask": "Are domain operations free of command-line flags and presentation state in their parameters?",
           "mode": "all",
           "probe": {
-            "command": "bun run check:biome"
+            "command": "bun run check:lint"
           }
         }
       ]
@@ -6904,7 +6904,7 @@
           "ask": "Is platform-specific code in those modules?",
           "mode": "all",
           "probe": {
-            "command": "bun run check:biome"
+            "command": "bun run check:lint"
           }
         },
         {
@@ -6919,7 +6919,7 @@
           "ask": "Is code outside the platform modules free of branches on the platform?",
           "mode": "all",
           "probe": {
-            "command": "bun run check:biome"
+            "command": "bun run check:lint"
           }
         }
       ]
@@ -6949,7 +6949,7 @@
           "ask": "Do the night and the command line share it?",
           "mode": "global",
           "probe": {
-            "command": "bun run check:biome"
+            "command": "bun run check:lint"
           }
         },
         {
@@ -7000,7 +7000,7 @@
           "ask": "Does every one-time step and migration use the one mechanism?",
           "mode": "all",
           "probe": {
-            "command": "bun run check:biome"
+            "command": "bun run check:lint"
           }
         },
         {
@@ -7222,7 +7222,7 @@
           "ask": "Do jobs report to status?",
           "mode": "all",
           "probe": {
-            "command": "bun run check:biome"
+            "command": "bun run check:lint"
           }
         },
         {
@@ -7243,7 +7243,7 @@
           "ask": "Does every job restart after a crash without overlapping itself?",
           "mode": "all",
           "probe": {
-            "command": "bun run check:biome"
+            "command": "bun run check:lint"
           }
         },
         {
@@ -9555,7 +9555,7 @@
           "ask": "Do shared helpers exist for running steps?",
           "mode": "any",
           "probe": {
-            "command": "bun run check:biome"
+            "command": "bun run check:lint"
           }
         },
         {
@@ -9564,7 +9564,7 @@
           "ask": "Do the gate scripts use them?",
           "mode": "all",
           "probe": {
-            "command": "bun run check:biome"
+            "command": "bun run check:lint"
           }
         },
         {
@@ -9573,7 +9573,7 @@
           "ask": "Do all scripts parse arguments with the shared helper?",
           "mode": "all",
           "probe": {
-            "command": "bun run check:biome"
+            "command": "bun run check:lint"
           }
         },
         {
@@ -9582,7 +9582,7 @@
           "ask": "Do all scripts spawn processes through the shared run-step helper?",
           "mode": "all",
           "probe": {
-            "command": "bun run check:biome"
+            "command": "bun run check:lint"
           }
         },
         {
@@ -9591,7 +9591,7 @@
           "ask": "Is the tooling free of re-implemented helper logic?",
           "mode": "global",
           "probe": {
-            "command": "bun run check:biome"
+            "command": "bun run check:lint"
           }
         }
       ]
@@ -10715,7 +10715,7 @@
     ".fallowrc.json",
     "scripts/gates/imports.test.ts",
     "scripts/gates/retiring.json",
-    "biome.json"
+    "oxlint.config.ts"
   ],
   "setup": "bun install --frozen-lockfile --ignore-scripts"
 }

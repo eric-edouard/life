@@ -3,7 +3,6 @@ import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { Clip } from "../../sources/voice-server/voice-server-speakers";
 import { cutOf, NO_DELETIONS } from "../corrections/deletions";
-// biome-ignore lint/performance/noNamespaceImport: a test spies on its reader
 import * as memoryReads from "../index/memory-reads";
 import type { GuessedQueueItem } from "../people/voice-guesses";
 import { CORRECTIONS, EPISODES, UNITS } from "../store/memory-paths";

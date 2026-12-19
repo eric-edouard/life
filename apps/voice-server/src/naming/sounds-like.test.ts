@@ -208,7 +208,6 @@ test("the existing answer settles either name, through the worker", async () => 
     [same, first],
     [changed, second],
   ] as const) {
-    // biome-ignore lint/performance/noAwaitInLoops: each answer must publish its successor snapshot
     const response = await app.request("/naming-queue/answer", {
       body: JSON.stringify({
         answer: { kind: "assign", personId },

@@ -232,7 +232,6 @@ export function styleRefresher(deps: StyleRefreshDeps = depsNow()) {
         settled.add(ref);
       }
       for (const w of work) {
-        // biome-ignore lint/performance/noAwaitInLoops: one style at a time, each under the lock
         const made = await deps.locked(() => deps.make(w));
         if (made === null) {
           break;

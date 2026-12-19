@@ -62,7 +62,6 @@ async function ready(queue: ReturnType<typeof queueCache>) {
     if (map && !map.building) {
       return map;
     }
-    // biome-ignore lint/performance/noAwaitInLoops: await the worker's snapshot
     await Bun.sleep(5);
   }
   throw new Error("Voice map worker did not finish");
@@ -480,7 +479,6 @@ test("whom a new voice sounds like is worked out off the request, and follows a 
       if (isDone(found)) {
         return found;
       }
-      // biome-ignore lint/performance/noAwaitInLoops: await the worker's answer
       await Bun.sleep(5);
     }
     throw new Error("The likeness worker did not answer");

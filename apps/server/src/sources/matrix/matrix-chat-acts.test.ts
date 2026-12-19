@@ -182,7 +182,6 @@ test("edit refused past edit_max_age; unreact only his own unremoved reaction of
       () => path.typing?.("no-portal", true),
       () => path.unreact?.("no-portal", "m1", "👍"),
     ]) {
-      // biome-ignore lint/performance/noAwaitInLoops: one act at a time, each refused
       await expect(act()).rejects.toThrow(
         "not done: fake has no bridged room for this chat"
       );
@@ -227,7 +226,6 @@ test("two edits of one message at the same edit count each reach the homeserver 
   const { path, seen, server } = pathAt(undefined, 200, false);
   try {
     for (const text of ["See you at 9", "See you at 10"]) {
-      // biome-ignore lint/performance/noAwaitInLoops: one edit card after the other
       await expect(path.edit?.("chat-a", "m1", text)).rejects.toThrow(
         "may have gone: the fake bridge didn't confirm the edit"
       );

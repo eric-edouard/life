@@ -730,12 +730,10 @@ export async function histories(pending: NonNullable<HistoryWork>) {
   await inBatches(pending.work, step, async (t, dir) => {
     let isRead = true;
     for (const m of t.months) {
-      // biome-ignore lint/performance/noAwaitInLoops: one person's file is written one month at a time
       const done = await step.attempt(
         async () => {
           const parts: HistoryPart[] = [];
           for (const [i, call] of m.calls.entries()) {
-            // biome-ignore lint/performance/noAwaitInLoops: a month's parts in order, a failed one ends the month
             const reply = await step.ask({
               callParts: call.callParts,
               dir: join(dir, `${m.month}-${i + 1}`),

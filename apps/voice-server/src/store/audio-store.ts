@@ -69,7 +69,6 @@ async function flushParents(folder: string) {
     return;
   }
   for (let path = folder; ; path = dirname(path)) {
-    // biome-ignore lint/performance/noAwaitInLoops: preserve bounded batch/publication order.
     const handle = await open(path, "r");
     try {
       await handle.sync();
@@ -94,7 +93,6 @@ export async function clearAudioParts(dir: string) {
   );
   for (const file of files) {
     if (file.endsWith(".part")) {
-      // biome-ignore lint/performance/noAwaitInLoops: preserve bounded batch/publication order.
       await rm(join(dir, file), { force: true });
     }
   }

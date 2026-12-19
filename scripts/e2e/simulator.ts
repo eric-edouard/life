@@ -274,7 +274,6 @@ export async function cleanTestingClones(cloneName: string) {
     if (!d.name.endsWith(` of ${cloneName}`)) {
       continue;
     }
-    // biome-ignore lint/performance/noAwaitInLoops: sequential shutdown before delete
     await exec(["xcrun", "simctl", "--set", "testing", "shutdown", d.udid]);
     await exec(["xcrun", "simctl", "--set", "testing", "delete", d.udid]);
   }

@@ -124,7 +124,6 @@ const missingAudioOf = async (folder: string): Promise<number> => {
   const keys = [...readReferencedAudioKeys(join(folder, ARCHIVE))];
   const absent: string[] = [];
   for (const key of keys) {
-    // biome-ignore lint/performance/noAwaitInLoops: one stat at a time, however many keys
     if (!(await Bun.file(keyPath(join(folder, AUDIO), key)).exists())) {
       absent.push(key);
     }
@@ -142,7 +141,6 @@ const retakeWhileMissing = async (
 ): Promise<number> => {
   let missingAudio = missingFirst;
   for (let taken = 1; missingAudio > 0 && taken < SNAPSHOTS; taken += 1) {
-    // biome-ignore lint/performance/noAwaitInLoops: each snapshot follows the last copy
     await retake();
     const after = await missingAudioOf(folder);
     const isProgress = after < missingAudio;
@@ -274,7 +272,6 @@ const totals = (m: Manifest) => ({
 
 async function emptied(folder: string) {
   for (const entry of await readdir(folder).catch(() => [])) {
-    // biome-ignore lint/performance/noAwaitInLoops: a few entries
     await rm(join(folder, entry), { force: true, recursive: true });
   }
 }
@@ -351,7 +348,6 @@ export async function importArchive(
       }))
       .filter((f) => !(kept && f.path.startsWith(AUDIO)));
     for (const f of files) {
-      // biome-ignore lint/performance/noAwaitInLoops: verify each file
       if (!(await matches(f.from, f.want))) {
         throw new Error(`${f.path} is not as exported`);
       }
@@ -359,7 +355,6 @@ export async function importArchive(
     await clean();
     await mkdir(side.audio, { recursive: true });
     for (const f of files) {
-      // biome-ignore lint/performance/noAwaitInLoops: copy each file
       await copyKept(f.from, f.to);
     }
     settleArchive(side.db, m);

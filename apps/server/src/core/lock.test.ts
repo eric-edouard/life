@@ -177,7 +177,6 @@ function lineReader(stream: ReadableStream<Uint8Array>) {
   let buf = "";
   return async () => {
     while (!buf.includes("\n")) {
-      // biome-ignore lint/performance/noAwaitInLoops: stream reads one chunk at a time until a full line arrives
       const { done, value } = await reader.read();
       if (done) {
         break;

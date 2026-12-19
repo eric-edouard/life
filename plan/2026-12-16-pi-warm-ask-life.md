@@ -73,7 +73,7 @@ Managed own-Life Ask sessions (`isOwn && a.isMainSession === true && isAsk === t
 
 ## Verification results
 
-- **Static & repo gates:** `bun run check:biome` (48 below ceiling), `bunx tsc --noEmit`, `bun run check:fallow`, `real-time-in-tests.test.ts`, `imports.test.ts`, `what-leaves.test.ts` all passed.
+- **Static & repo gates:** `bun run check:lint` (48 below ceiling), `bunx tsc --noEmit`, `bun run check:fallow`, `real-time-in-tests.test.ts`, `imports.test.ts`, `what-leaves.test.ts` all passed.
 - **Targeted unit & integration suite:** 56/56 passed across 9 test files including new `pi-warm-asks.test.ts` (real Pi subprocess + synthetic HTTP MCP server + takeover + cancellation + crypto).
 - **Isolated real-Pi E2E benchmark (4 asks + 1 `keep` on `deepseek/deepseek-v4.1-flash-1214` via OpenRouter ZDR):**
   - Total Pi subprocess spawns: **5 → 1**
@@ -103,4 +103,4 @@ Managed own-Life Ask sessions (`isOwn && a.isMainSession === true && isAsk === t
 2. **Real-Pi isolated E2E benchmark (post-fix):**
    - Re-run the exact same 4-ask + 1-`keep` isolated OpenRouter Pi script and verify `totalSpawns === 1`, `staticKeyHits === 0`, reduced `prepareMs`/`firstWordsMs`/`keepMs`, and `tokensCached` across follow-up turns.
 3. **Gates & CI:**
-   - `bun run check:biome`, `bun run check:fallow`, `tsc --noEmit`, targeted `bun test`, and full GitHub PR checks before landing via `tools/merge-pr.sh --land`.
+   - `bun run check:lint`, `bun run check:fallow`, `tsc --noEmit`, targeted `bun test`, and full GitHub PR checks before landing via `tools/merge-pr.sh --land`.

@@ -363,7 +363,6 @@ test("chat-marks-his-words: a change on his words records them and its door; his
 
 test("each write raises seq and keeps at most 200 changed entries", async () => {
   for (const i of Array.from({ length: 205 }, (_, n) => n)) {
-    // biome-ignore lint/performance/noAwaitInLoops: one write after another is the point
     await change({ chats: [{ chat: BEN }], notify: i % 2 ? "on" : "off" });
   }
   const file = marksFile();
@@ -535,7 +534,6 @@ describe("chat-filters: his changes", (): void => {
 
   test("an eleventh filter, empty words and words past the cap are refused", async (): Promise<void> => {
     for (let i = 0; i < 9; i += 1) {
-      // biome-ignore lint/performance/noAwaitInLoops: one change at a time, as he makes them
       await change({ filter: { words: `Kind ${i}` } });
     }
     await expect(change({ filter: { words: "One more" } })).rejects.toThrow(

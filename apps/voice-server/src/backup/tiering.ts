@@ -267,7 +267,6 @@ async function pruneColdPacks(
   }
   const verified: typeof candidates = [];
   for (const pack of candidates) {
-    // biome-ignore lint/performance/noAwaitInLoops: verify each pack digest sequentially
     if (await audio.matches(pack.key, pack.sha256)) {
       verified.push(pack);
     }
@@ -284,7 +283,6 @@ async function pruneColdPacks(
   const bytesByKey = new Map(verified.map((pack) => [pack.key, pack.bytes]));
   let bytesSaved = 0;
   for (const key of prunedKeys) {
-    // biome-ignore lint/performance/noAwaitInLoops: delete verified pruned packs sequentially
     await audio
       .delete(key)
       .catch((error: unknown) =>
@@ -344,7 +342,6 @@ export function audioTiering(
         warmBefore,
       });
       for (const job of jobs) {
-        // biome-ignore lint/performance/noAwaitInLoops: one bounded transcode at a time
         const step = await tierOneJob(db, audio, transcoder, job);
         if (step.status === "transcoded") {
           transcoded += 1;

@@ -505,7 +505,6 @@ test("a matter whose card he dropped is asked again, by another agent, only once
   // His Drop: Life's own, on a card whose asker gave no plain no.
   await answerSubmittedRequest((await ask(first)).id, ["drop"]);
   for (const changed of [undefined, ["edit:words"], ["deadline"]]) {
-    // biome-ignore lint/performance/noAwaitInLoops: `withMatters` holds one view at a time
     await expect(ask(second, { changed })).rejects.toThrow(
       "he dropped a card on this matter"
     );

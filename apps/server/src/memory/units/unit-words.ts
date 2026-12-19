@@ -47,7 +47,6 @@ export async function readEach<T>(
   const out = new Map<string, T>();
   const list = [...new Set(keys)];
   for (let i = 0; i < list.length; i += FETCHES) {
-    // biome-ignore lint/performance/noAwaitInLoops: a few requests at a time, not hundreds at once
     await Promise.all(
       list.slice(i, i + FETCHES).map(async (key) => {
         out.set(key, await read(key));

@@ -578,7 +578,7 @@ ChatStorage read-only and folds lids. Units format all three alike. No historica
   `sources/whatsapp/whatsapp-chats.ts` (page, list, read through, `inPlace`, chat keys), `sources/whatsapp/whatsapp-details.ts`
   (details copy and the one-time fill), `sources/imessage/imessage-chats.ts`. `bridged.ts` and `whatsapp.ts` gain
   only the calls into them.
-- Tests sit beside the new readers (`whatsapp.test.ts` is at 767 non-blank lines of Biome's 800, `matrix.test.ts` at
+- Tests sit beside the new readers (`whatsapp.test.ts` is at 767 non-blank lines of the old linter's 800, `matrix.test.ts` at
   773, `bridged.test.ts` 683): `bridged-chats.test.ts`, `bridged-details.test.ts`, `whatsapp-chats.test.ts`,
   `whatsapp-details.test.ts`, `whatsapp-window.test.ts`, `imessage-chats.test.ts`. The old test files gain nothing.
 - `events/events.ts` gains nothing but the `ListenedSource` rename: `chat.changed` is served from `host/` (§4.7). The

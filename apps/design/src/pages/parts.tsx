@@ -50,7 +50,6 @@ export type Stamps = [string, number][];
  *  checkout moves every minute); none when the ask fails, and an answer that comes after the next ask is dropped. */
 export const useStamps = (ask: string) => {
   const [stamps, setStamps] = useState<Stamps>([]);
-  // biome-ignore lint/correctness/useExhaustiveDependencies: `ask` only says when to read again
   useEffect(() => {
     const asked = new AbortController();
     fetch(STAMPS_URL, { signal: asked.signal })

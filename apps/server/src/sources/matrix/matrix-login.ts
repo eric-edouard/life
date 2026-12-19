@@ -218,7 +218,6 @@ export const submitLoginStep = async (
 export async function unlinkBridge(bridge: string) {
   const who = await provision(bridge, "whoami");
   for (const l of (who.logins ?? []) as { id: string }[]) {
-    // biome-ignore lint/performance/noAwaitInLoops: one logout at a time
     await provision(bridge, `logout/${encodeURIComponent(l.id)}`, {
       method: "POST",
     });

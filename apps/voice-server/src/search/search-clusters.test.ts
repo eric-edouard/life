@@ -68,7 +68,6 @@ const top10 = async (queries: number[][]) => {
       embed: () => Promise.resolve([vector]),
       model: MODEL,
     });
-    // biome-ignore lint/performance/noAwaitInLoops: one query at a time, as the server runs them
     const hits = await search.query({ limit: 10, text: "·" });
     ranked.push(hits.map((h) => h.passageId));
   }
@@ -118,7 +117,6 @@ test("voice-search-index-near-exact: the cluster index ranks as the exact scan d
   for (const grown of [false, true]) {
     if (grown) {
       seed(PASSAGES, PASSAGES * 3 + 1);
-      // biome-ignore lint/performance/noAwaitInLoops: the second pass trains on the grown history
       expect(await trainClustersIfDue(env.db, MODEL)).toBe(true);
     }
     for (const vector of queries.slice(0, 20)) {

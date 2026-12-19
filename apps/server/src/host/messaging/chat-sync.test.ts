@@ -16,10 +16,8 @@ import type { Descriptor } from "../../sources/shared/contract";
 import { fakeMessaging } from "../../test-data/messaging-fake";
 import { buildChatSyncCommand } from "../commands/chat-sync-command";
 import { runCommander } from "../commands/cli-output";
-// biome-ignore lint/performance/noNamespaceImport: test spies on command dependencies
 import * as bridges from "./bridges";
 import type { ChatSyncDeps } from "./chat-sync";
-// biome-ignore lint/performance/noNamespaceImport: test spies on command dependencies
 import * as chatSync from "./chat-sync";
 import {
   applySyncAnswer,
@@ -305,7 +303,6 @@ describe("chat sync 4", (): void => {
       rowsOf(m.deps.path).length === 0 &&
       performance.now() - sent < 1000
     ) {
-      // biome-ignore lint/performance/noAwaitInLoops: waits on the row
       await Bun.sleep(10);
     }
     expect(rowsOf(m.deps.path).map((r) => r.typing)).toStrictEqual([["Mai"]]);
@@ -404,7 +401,6 @@ describe("chat sync 7", (): void => {
       rowsOf(m.deps.path).length === 0 &&
       performance.now() - wrote < 1500
     ) {
-      // biome-ignore lint/performance/noAwaitInLoops: waits on the row
       await Bun.sleep(20);
     }
     writer.close();
@@ -461,7 +457,6 @@ describe("chat sync 9", (): void => {
     stops.push(startChatSync(m.deps));
     const answer = async (nextBatch: string): Promise<void> => {
       while (answers.length === 0) {
-        // biome-ignore lint/performance/noAwaitInLoops: waits on the loop's next /sync
         await Bun.sleep(5);
       }
       answers.shift()?.({ next_batch: nextBatch });

@@ -25,7 +25,7 @@ which are short, so a mid-size model makes fewer wrong-version mistakes than wit
 Choices: frontend (React with TanStack Router / React Router / TanStack Start, Next, Nuxt, Svelte, Solid, Astro, RN, none),
 backend (Hono, Express, Fastify, Elysia, `self` = API routes inside the web app, Convex, none), runtime (Bun, Node, Workers),
 database (SQLite, Postgres, MySQL, Mongo, none), ORM (Drizzle, Prisma, Mongoose, none), API (tRPC, oRPC, none),
-auth (Better Auth, Clerk), addons (Turborepo, Biome, PWA, Tauri…). `--yes` takes defaults.
+auth (Better Auth, Clerk), addons (Turborepo, the old linter, PWA, Tauri…). `--yes` takes defaults.
 - Output is **always a monorepo**: `apps/*` + `packages/*`, with `packages/config` always present; Hono puts the server in
   `apps/server` (`src/index.ts`, `src/routers/index.ts`, own `package.json`, `tsconfig.json`) ([project structure](https://www.better-t-stack.dev/docs/project-structure)).
 - Most minimal full-stack pick: `--runtime bun --backend hono --frontend tanstack-router --database sqlite --orm drizzle --api none`.

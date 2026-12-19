@@ -11,7 +11,6 @@ import {
   projectSituationPath,
   promptNameNow,
 } from "../../memory/pages/situation-parts";
-// biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as identity from "../../memory/people/network-identity";
 import { MATTER_LOG } from "../../memory/store/memory-paths";
 import {

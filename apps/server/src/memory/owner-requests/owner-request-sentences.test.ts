@@ -2,7 +2,6 @@ import { expect, spyOn, test } from "bun:test";
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { Unit } from "../../records/unit";
-// biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as voiceSpeakers from "../../sources/voice-server/voice-server-speakers";
 import {
   inputs,
@@ -15,9 +14,7 @@ import { holdsName } from "../identity/unit-names";
 import type { People } from "../people/read-people";
 import { CORRECTIONS, EPISODES, UNITS } from "../store/memory-paths";
 import { localDate } from "../time/zone-store";
-// biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as words from "../units/unit-lines";
-// biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as unitWords from "../units/unit-words";
 import { requestsForOwnerOf } from "./owner-request-model";
 import type { NameRow } from "./owner-request-sentences";

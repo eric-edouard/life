@@ -222,7 +222,6 @@ async function readHeardInPerson(
     ...new Set(turns.map((t) => Math.floor(Date.parse(t.at) / DAY) * DAY)),
   ];
   for (const group of chunks(days, 8)) {
-    // biome-ignore lint/performance/noAwaitInLoops: a few days at a time
     const rows = await Promise.all(
       group.map((d) => readSpeakerVoices(new Date(d), new Date(d + DAY)))
     );

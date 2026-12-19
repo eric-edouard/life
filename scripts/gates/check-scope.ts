@@ -54,7 +54,6 @@ const RELEASE_FILES = new Set([
   "scripts/doors/publication.py",
   "scripts/doors/door-measure.ts",
   "scripts/doors/door-measure-checks.ts",
-  "scripts/doors/door-measure-biome.ts",
   "scripts/doors/promotion.ts",
   "scripts/doors/promotion-io.ts",
   "scripts/doors/promotion-candidate.ts",
@@ -173,7 +172,7 @@ export const isVendoredSkill = (f: string) =>
   f.startsWith(".claude/skills/") &&
   !OWN_SKILLS.some((skill) => f.startsWith(`.claude/skills/${skill}/`));
 
-/** The gates' own code: a diff here runs biome, types and the gate tests. */
+/** The gates' own code: a diff here runs lint, types and the gate tests. */
 const TS = /\.tsx?$/u;
 // The Python the check compiles: the identity service.
 const PYTHON_APPS = /^apps\/voice-identity\//u;
@@ -189,7 +188,7 @@ const publicationTests = [
 ];
 const runnerTests = [
   "./scripts/gates/check-logger-scrub.test.ts",
-  "./scripts/gates/check-logger-biome.test.ts",
+  "./scripts/gates/check-logger-lint.test.ts",
   "./scripts/gates/check-logger-multiword.test.ts",
   "./scripts/gates/check-logger-availability.test.ts",
   "./scripts/gates/check-runner-detached.test.ts",
@@ -246,9 +245,6 @@ export const NON_IMPORT_EDGES: Record<string, string[]> = {
   "scripts/doors/publication.py": publicationTests,
   "scripts/doors/door-measure.ts": ["./scripts/doors/door-measure.test.ts"],
   "scripts/doors/door-measure-checks.ts": [
-    "./scripts/doors/door-measure.test.ts",
-  ],
-  "scripts/doors/door-measure-biome.ts": [
     "./scripts/doors/door-measure.test.ts",
   ],
   "tools/push-main.sh": publicationTests,
@@ -316,21 +312,23 @@ export const nonProductionStepsOf = (
   const lintable = files.filter((f) => GATE_CODE.test(f) && LINTABLE.test(f));
   const hasSwiftConfig = files.some((f) => SWIFT_GATE_CONFIG.test(f));
   const edges = nonProductionEdgesOf(files, hasSwiftConfig);
-  const { biome = [], scrub = [] } = steps;
+  const { scrub = [] } = steps;
   const kept: Record<string, string[] | false | undefined> = {
     baselines:
       files.some(
         (f) => f.startsWith("scripts/gates/") || f.includes("baseline")
       ) && steps.baselines,
-    biome: files.some(
-      (f) =>
-        f === "biome.json" ||
-        f.startsWith("rules/biome/") ||
-        f.startsWith("scripts/gates/") ||
-        f.includes("biome-baseline")
-    )
-      ? biome
-      : lintable.length > 0 && [...biome, ...lintable],
+    // Whole repo every time: a few seconds, and bun lint holds each file to its own suppression count.
+    lint:
+      (lintable.length > 0 ||
+        files.some(
+          (f) =>
+            f === "oxlint.config.ts" ||
+            f === "oxfmt.config.ts" ||
+            f.startsWith("rules/lint/") ||
+            f.startsWith("scripts/gates/")
+        )) &&
+      steps.lint,
     fallow:
       files.some(
         (f) =>
@@ -626,9 +624,8 @@ export const scopedSteps = (
   const inputs = files.filter((f) => !APP_GUIDE.test(f));
   const hasDesign = files.some(isDesignFile);
   const code = files.filter((f) => TS.test(f));
-  const { biome = [] } = steps;
   const kept: Record<string, string[] | false | undefined> = {
-    biome: files.length > 0 && [...biome, ...files],
+    lint: files.length > 0 && steps.lint,
     "design types":
       code.some((f) => f.startsWith("apps/design/")) && steps["design types"],
 

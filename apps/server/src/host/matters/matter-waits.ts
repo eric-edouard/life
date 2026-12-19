@@ -311,7 +311,6 @@ async function readChannelsFor(
     }
     channelReadAt.set(c.name, now);
     try {
-      // biome-ignore lint/performance/noAwaitInLoops: one channel at a time, each read bounded by its own timeout
       const events = await c.read(now, naming, people);
       out.push(
         ...events.map(

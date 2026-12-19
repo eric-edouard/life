@@ -141,7 +141,6 @@ const strayReadsOf = async (
   const reads = CONNECTOR_TOOLS.filter((x) => x.access === "read");
   const found: Record<string, string[]> = {};
   for (const t of reads) {
-    // biome-ignore lint/performance/noAwaitInLoops: one read at a time, each stamped before and after
     const stray = await strayOfRead(t, dirs);
     if (stray.length > 0) {
       found[t.name] = stray;

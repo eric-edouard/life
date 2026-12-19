@@ -13,7 +13,6 @@ import { mayHaveGone, notDone, notSent } from "../../core/refused";
 import type { StoredDraft } from "../asks/draft";
 import { cursorAt, isSendable } from "../asks/draft";
 import { answerSubmittedRequest } from "./answer-submitted-request";
-// biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as draftSendParts from "./draft-send-parts";
 import { notSentOf } from "./owner-request-after-answer";
 import { submitOwnerRequest } from "./submit-owner-request";

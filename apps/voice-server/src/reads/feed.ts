@@ -73,7 +73,6 @@ export async function waitForChange(
     if (left <= 0 || signal?.aborted) {
       return false;
     }
-    // biome-ignore lint/performance/noAwaitInLoops: one read a second, by design
     await Bun.sleep(Math.min(1000, left));
   }
 }

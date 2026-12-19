@@ -125,7 +125,6 @@ describe.each([
   it("ask-life-fresh-loses-corrections: a correction far past the last exchanges is still told to a fresh session, whole and in order", async () => {
     await asked("The supplier deadline is Friday, never Monday", "Noted.");
     for (let i = 0; i < 20; i += 1) {
-      // biome-ignore lint/performance/noAwaitInLoops: one ask after another
       await asked(`Small thing ${i}`, "x".repeat(4000));
     }
     const entry =

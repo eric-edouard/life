@@ -13,7 +13,6 @@ import {
   readPairedApps,
   revokePairedApp,
 } from "../connector/oauth-store";
-// biome-ignore lint/performance/noNamespaceImport: suppress the real Mac pane in this protocol integration test.
 import * as macSteps from "../setup/mac-steps";
 import { admittedPort, ownerTokens } from "./auth";
 import { createMcp } from "./mcp";
@@ -169,7 +168,6 @@ test("an app connects only with the pairing code, and gets the owner's tokens fo
 test("a pairing code is spent once, and a few wrong tries end it", async () => {
   const code = pair();
   for (const wrong of ["AAAAAA", "BBBBBB", "CCCCCC", "DDDDDD", "EEEEEE"]) {
-    // biome-ignore lint/performance/noAwaitInLoops: one try at a time
     expect(await signIn(DOC, wrong)).toHaveProperty("page");
   }
   expect(await signIn(DOC, code)).toHaveProperty("page");
@@ -258,7 +256,6 @@ test("a code serves once and only with its verifier; an unpaired registration is
   // Twenty-one registrations: the first is gone before anyone paired it.
   const ids: string[] = [];
   for (let i = 0; i < 21; i += 1) {
-    // biome-ignore lint/performance/noAwaitInLoops: in order
     const reg = await call("/auth/oauth2/register", {
       body: JSON.stringify({ redirect_uris: [CALLBACK] }),
       method: "POST",
@@ -577,7 +574,6 @@ test("refresh_token with the wrong client_id returns invalid_grant without mutat
 
   // Repeated wrong-client attempts all fail with 400 invalid_grant and never mutate uses or expires.
   for (const wrong of ["other-client-1", "other-client-2", "other-client-3"]) {
-    // biome-ignore lint/performance/noAwaitInLoops: sequential check against the same token
     const bad = await refreshAs(wrong);
     expect([bad.status, await bad.json()]).toEqual([
       400,
@@ -675,7 +671,6 @@ test("phone-link-oauth-taps: native link redemption authorizes Windows iPhone an
   try {
     // Sequential: each pairing consumes the owner's single live code and mutates the same settings.
     for (const name of ["Life for iPhone on Windows", "Life for Android"]) {
-      // biome-ignore lint/performance/noAwaitInLoops: each phone consumes the single live code
       const client = await registered(name, redirect);
       const endpoints = bound();
       const signed = (await signIn(
@@ -741,7 +736,6 @@ test("phone-link-oauth-taps: native link redemption authorizes Windows iPhone an
 test("phone-link-oauth-taps: ordinary and agent codes never authorize a phone tap", async () => {
   const app = admittedPort(createMcp(life.issuer), verify);
   for (const agent of [undefined, "worker"]) {
-    // biome-ignore lint/performance/noAwaitInLoops: each sign-in consumes the single live code
     const client = await registered("External app");
     const code = pair(agent);
     expect(provePairing(code, [phoneId("external-attempt")])).toBe(false);

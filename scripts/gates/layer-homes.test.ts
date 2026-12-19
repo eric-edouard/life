@@ -342,7 +342,7 @@ export const exportCountOf = (text: string) =>
 // list of paths, pinned below). Only ever lowered.
 const MAX_EXPORTS = 38;
 const MEMORY_PATHS = `${MEMORY}store/memory-paths.ts`;
-test("memory/: no stage file exports more than MAX_EXPORTS names, and none is a barrel", (): void => {
+test("memory/: no stage file exports more than MAX_EXPORTS names (oxc/no-barrel-file blocks barrels)", (): void => {
   const files = listed(MEMORY).filter(
     (f) => f !== MEMORY_PATHS && !CARD_FOLDERS.test(f)
   );
@@ -358,14 +358,6 @@ test("memory/: no stage file exports more than MAX_EXPORTS names, and none is a 
   expect(exportCountOf("export { a, b } from './x';\nexport type C = 1;")).toBe(
     3
   );
-  const barrels = (texts: [string, string][]) =>
-    texts.filter(([, text]) => text.includes("noBarrelFile")).map(([f]) => f);
-  expect(barrels(files.map((f) => [f, readFileSync(f, "utf8")]))).toStrictEqual(
-    []
-  );
-  expect(
-    barrels([["m.ts", "// biome-ignore lint/performance/noBarrelFile: x"]])
-  ).toStrictEqual(["m.ts"]);
 });
 
 /** What in a paths file is not a path: an export neither an upper-case constant nor an `xPath` function, or a disk read. Pure. */

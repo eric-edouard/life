@@ -218,7 +218,6 @@ export async function freshenChannel(
   askCopy(dir, channel);
   const end = realTime() + FRESHEN_MS;
   while (realTime() < end && isSameStamp(before, readFileStamp(arrived))) {
-    // biome-ignore lint/performance/noAwaitInLoops: polling one stamp until it moves
     await Bun.sleep(FRESHEN_POLL_MS);
   }
 }
@@ -374,7 +373,6 @@ export async function imessageTypingPass(
   // Typing still on renews its row (`expireTyping` would drop it after `TYPING_MS`) with no fact: nothing moved.
   const still: Omit<ChatChangedFact, "at">[] = [];
   for (const ref of open) {
-    // biome-ignore lint/performance/noAwaitInLoops: each read drives Messages: one at a time
     const is = await deps.imessageTyping(chatOf(ref).chat);
     if (is === undefined) {
       // Unread: its row may lapse meanwhile, so the next read that sees typing is a move again.
@@ -633,7 +631,6 @@ export function startChatSync(deps: ChatSyncDeps = chatSyncDepsNow()) {
   });
   (async (): Promise<void> => {
     while (!isStopped) {
-      // biome-ignore lint/performance/noAwaitInLoops: one long poll at a time, resuming its committed cursor
       const result = await syncJob.run();
       if (!(isStopped || (result?.ok && result.value))) {
         await Bun.sleep(SYNC_RETRY_MS);

@@ -50,7 +50,7 @@ const hostedGroups = {
     "periphery",
   ],
   static: [
-    "biome",
+    "lint",
     "types",
     "design types",
     "fallow",

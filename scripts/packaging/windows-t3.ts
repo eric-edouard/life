@@ -373,7 +373,6 @@ async function packagesIn(nodeModules: string) {
     for (const name of await readdir(dir)) {
       const at = join(dir, name);
       if (name.startsWith("@")) {
-        // biome-ignore lint/performance/noAwaitInLoops: small tree, scoped folders first
         await visit(at);
       } else if (existsSync(join(at, "package.json"))) {
         out.push({
@@ -471,7 +470,6 @@ export async function stageWindowsT3(o: StageOptions) {
       }),
     ];
     for (const f of fetches) {
-      // biome-ignore lint/performance/noAwaitInLoops: one tarball at a time keeps the registry polite
       const tgz = await npmTarball(
         f.name,
         f.version,

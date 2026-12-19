@@ -188,7 +188,6 @@ export async function syncPast(since: Date | undefined, now = clock()) {
         : want.kept.has(of)
   );
   for (const e of remove) {
-    // biome-ignore lint/performance/noAwaitInLoops: one call at a time, Google's rate limit
     await cal.remove(e.id);
     log("calendar.write", { episode: e.of, event: e.id, op: "delete" });
   }

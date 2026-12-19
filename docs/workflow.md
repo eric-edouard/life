@@ -95,7 +95,7 @@ Once the change is on main, the builder stops. Nothing it did waits for producti
 
 ```mermaid
 flowchart TD
-  Q{"What are you checking?"} -->|"one to ten test files, tsc"| L["Locally<br/>(heavy.sh routes it to the light lane)"]
+  Q{"What are you checking?"} -->|"one to ten test files, bun check"| L["Locally<br/>(heavy.sh routes it to the light lane)"]
   Q -->|"repo-wide gates, Swift builds,<br/>full suites"| M{"Is the Mac loaded?"}
   M -->|"yes, or you are unsure"| H["Hosted CI<br/>portable.yml group=static, voice,<br/>application, apple or all"]
   M -->|"no"| HL["Locally through tools/heavy.sh<br/>(one default job at a time)"]
@@ -144,7 +144,7 @@ Nobody waits on the owner, and nobody hand-patches production. Each kind of red 
 flowchart TD
   F{"What is red?"}
   F -->|"a gate or test on main"| P1["The promoter's next batch catches it"]
-  P1 --> P2["Deterministic autofix first<br/>(biome --write, swift format)"]
+  P1 --> P2["Deterministic autofix first<br/>(bun lint --fix, bun fmt, swift format)"]
   P2 --> P3["ONE repair coordinator per batch<br/>groups failures by root cause"]
   P3 --> P4["Up to 8 isolated workers, tiered by difficulty<br/>through the model router"]
   P4 --> P5["Each fix lands through main's door,<br/>self-contained on the batch's snapshot"]

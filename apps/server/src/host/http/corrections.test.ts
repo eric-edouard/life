@@ -6,7 +6,6 @@ import { forward } from "../../sources/voice-server/voice-server-corrections";
 import { correct } from "../../test-data/connector/correct-at-connector";
 import { expectWire } from "../../test-data/connector/wire-fixture";
 import { voiceServer } from "../../test-data/store-fixtures";
-// biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as inbox from "../owner-requests/inbox";
 
 const server = voiceServer({

@@ -24,7 +24,6 @@ import {
   UNITS,
 } from "../../memory/store/memory-paths";
 import { dayNow } from "../../memory/time/zone-store";
-// biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as readUnitsModule from "../../memory/units/read-units";
 import type { Observation } from "../../records/observation";
 import type { SourceEvent } from "../../records/source";
@@ -81,7 +80,6 @@ const nextTurn = (): Promise<void> =>
 /** Lets every pending promise of the in-memory agent service run: a few turns of the event loop. */
 export const flush = async (): Promise<void> => {
   for (let i = 0; i < 10; i += 1) {
-    // biome-ignore lint/performance/noAwaitInLoops: turns of the loop, one after the other
     await nextTurn();
   }
 };
@@ -89,7 +87,6 @@ export const flush = async (): Promise<void> => {
 /** Turns the event loop until `isDone`, with no sleep: a test that never gets there ends at its timeout. */
 export const turnsUntil = async (isDone: () => boolean): Promise<void> => {
   while (!isDone()) {
-    // biome-ignore lint/performance/noAwaitInLoops: one turn after the other
     await nextTurn();
   }
 };
@@ -491,7 +488,6 @@ export async function askedOf(
   );
   // Let the ask reach the runtime.
   for (let i = 0; i < 20 && t.fake.said.length === before; i += 1) {
-    // biome-ignore lint/performance/noAwaitInLoops: a poll
     await Bun.sleep(5);
   }
   const ref = t.fake.said.at(-1)?.ref ?? "";

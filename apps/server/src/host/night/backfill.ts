@@ -376,7 +376,6 @@ async function backfillRange(
       state.weeks[week.from] === undefined && !isWeekSkipped(state, week.from)
   );
   for (const week of pending) {
-    // biome-ignore lint/performance/noAwaitInLoops: one week at a time, in the order the reading goes
     if (!(await mayStart())) {
       return false;
     }

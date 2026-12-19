@@ -1,10 +1,8 @@
 import { afterEach, expect, jest, spyOn, test } from "bun:test";
 import { createMcpHandler } from "@modelcontextprotocol/server";
 import { clock } from "../../core/clock";
-// biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as events from "../../events/events";
 import { buildServer } from "../http/mcp";
-// biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as poll from "./event-poll";
 import { StreamParams, streamEvents } from "./event-stream";
 
@@ -34,7 +32,6 @@ afterEach(() => {
 /** Lets the stream run up to its next timer (fake timers move only what is already set). */
 async function settle() {
   for (let i = 0; i < 50; i += 1) {
-    // biome-ignore lint/performance/noAwaitInLoops: each turn of the microtask queue
     await Promise.resolve();
   }
 }
@@ -243,7 +240,6 @@ test("events-push: over the connector, a stream opens with `active` tagged with 
     const reader = (res.body as ReadableStream<Uint8Array>).getReader();
     let text = "";
     while (!(text.includes("\n\n") && text.includes("data:"))) {
-      // biome-ignore lint/performance/noAwaitInLoops: the stream's chunks come in order
       const { value, done } = await reader.read();
       if (done) {
         break;

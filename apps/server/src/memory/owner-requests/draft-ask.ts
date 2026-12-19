@@ -128,7 +128,6 @@ async function stampFiles(paths: string[]) {
   const files: Awaited<ReturnType<typeof stampFile>>[] = [];
   let size = 0;
   for (const path of paths) {
-    // biome-ignore lint/performance/noAwaitInLoops: one at a time, each counted against FILE_MAX before the next is read
     const file = await stampFile(path, FILE_MAX - size);
     size += file.stamp.size;
     files.push(file);

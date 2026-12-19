@@ -329,7 +329,6 @@ async function gather(lines: ModelAnalysisResult[]) {
     row?: VoiceRow;
   }[];
   for (const group of chunks(lines, 8)) {
-    // biome-ignore lint/performance/noAwaitInLoops: a few lines' voices at a time
     const rows = await Promise.all(
       group.map((line) => {
         const ats = line.messages.map((k) =>

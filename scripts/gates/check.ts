@@ -190,7 +190,7 @@ if (!checkEnvironment.LIFE_CHECK_PREFLIGHT_DONE) {
             })
           : undefined;
       const preflightSteps = [
-        "biome",
+        "lint",
         "types",
         "design types",
         "naming retirement",
@@ -219,7 +219,7 @@ if (!checkEnvironment.LIFE_CHECK_PREFLIGHT_DONE) {
               process.stdout.write(`${line}\n`);
             }
           }
-          process.stderr.write(name === "biome" ? res.stderr : "");
+          process.stderr.write(name === "lint" ? res.stderr : "");
           checked.push(name);
         } else {
           if (res.stdout) {
@@ -571,7 +571,6 @@ for (const entry of after) {
     }
     const macProcs = macEntries.map(start);
     procs.push(...macProcs);
-    // biome-ignore lint/performance/noAwaitInLoops: one bounded Swift stage at a time
     await Promise.all(macProcs.map(judgeInWave(macProcs)));
   } else {
     const proc = start(entry);

@@ -271,7 +271,6 @@ export function excerptSampler(
       try {
         const rows = readPendingJobExcerpts(db, EXCERPTS.jobsPerPass);
         for (const { id } of rows) {
-          // biome-ignore lint/performance/noAwaitInLoops: the speech service takes one job at a time
           await job(id);
           await setImmediate();
         }

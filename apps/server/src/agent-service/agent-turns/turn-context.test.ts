@@ -88,7 +88,6 @@ test("a reminded turn's billed cost and search cost each add up over its runs, a
     const ref = agentOf(agentService.db, id)?.session ?? "";
     for (const [i, billedUsd] of runs.entries()) {
       if (i === runs.length - 1) {
-        // biome-ignore lint/performance/noAwaitInLoops: the last run sets its wait, the earlier are reminded
         await setAssignmentWakeConditions(agentService, on(agentService, id), {
           events: [],
           reason: "r",

@@ -173,7 +173,6 @@ test("an export holds everything with its checksum and counts, and never a secre
       )
     );
     for (const f of m.files.slice(0, 20)) {
-      // biome-ignore lint/performance/noAwaitInLoops: a few files
       expect(await sha256Of(join(dir, f.path))).toBe(f.sha256);
     }
     expect(m.counts.rows["archive/whatsapp.sqlite"]).toEqual({ messages: 2 });

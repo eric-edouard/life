@@ -303,7 +303,6 @@ export async function changeMatterTodoItems(
   const changed: LedgerEntry[] = [];
   for (const it of items) {
     const title = String(it.fields.title ?? "");
-    // biome-ignore lint/performance/noAwaitInLoops: one change at a time, each its own ledger lines
     const change = await changeAskedTodoItem(
       {
         kind: MATTER_CHANGE[kind].change,

@@ -16,7 +16,6 @@ import { openWritable } from "../../core/sqlite";
 import type { Deletions } from "../../memory/corrections/deletions";
 import { NO_DELETIONS } from "../../memory/corrections/deletions";
 import { chatRefOf } from "../../memory/refs/refs";
-// biome-ignore lint/performance/noNamespaceImport: a test stands in for the sources Life reads
 import * as sourcesModule from "../../memory/units/sources";
 import type { Descriptor } from "../../sources/shared/contract";
 import { fakeMessaging, fakePeople } from "../../test-data/messaging-fake";
@@ -237,7 +236,6 @@ test("`before` pages the fold with no gap or duplicate", async () => {
   const paged: (string | undefined)[] = [];
   let before: string | null = null;
   for (let i = 0; i < 10; i += 1) {
-    // biome-ignore lint/performance/noAwaitInLoops: each page starts where the last ended
     const page = await list({ before, limit: 2 });
     if (!("chats" in page)) {
       throw new Error("unchanged");

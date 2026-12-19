@@ -51,7 +51,6 @@ async function bundle(files: Record<string, string> = {}) {
     ...files,
   };
   for (const [p, body] of Object.entries(all)) {
-    // biome-ignore lint/performance/noAwaitInLoops: tiny fixture
     await put(dir, p, body);
   }
   const record = {

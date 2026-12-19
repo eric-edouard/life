@@ -357,7 +357,6 @@ export async function sweepMatters(
       continue;
     }
     const lookedAt = opts.only ? { ...m, nextLook: now.toISOString() } : m;
-    // biome-ignore lint/performance/noAwaitInLoops: sequential looks see prior writes
     await lookAtOneMatter(m, lookedAt, ctx, opts);
   }
 

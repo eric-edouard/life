@@ -4,7 +4,6 @@ import { rm } from "node:fs/promises";
 import { join } from "node:path";
 import { Client } from "acme-client";
 import { z } from "zod";
-// biome-ignore lint/performance/noNamespaceImport: a test stops the clock
 import * as clockModule from "../../core/clock";
 import { parseJsonlLine } from "../../core/jsonl";
 import { SECRET_DIRS, writePrivate } from "../../core/secret";
@@ -110,7 +109,6 @@ test("setup's asks are read strictly on the local port: an unknown op or a long 
     { op: "release" },
     { name: "x".repeat(65), op: "check" },
   ]) {
-    // biome-ignore lint/performance/noAwaitInLoops: one case at a time
     const res = await local.request("http://127.0.0.1:46201/web-address", {
       body: JSON.stringify(body),
       headers: { host: "127.0.0.1:46201" },
@@ -130,7 +128,6 @@ test("a setup caller that hangs up mid-answer stops only the lines: nothing is l
     await res.body?.cancel();
     // The failed ask's line lands after the cancel; a turn of the event loop lets any rejection surface.
     for (const _turn of [1, 2, 3, 4, 5]) {
-      // biome-ignore lint/performance/noAwaitInLoops: a few turns, in order
       await new Promise((resolve) => setImmediate(resolve));
     }
     expect(unhandled).toEqual([]);

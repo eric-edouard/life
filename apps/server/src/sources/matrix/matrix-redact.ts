@@ -54,7 +54,6 @@ export async function redactMatrixEvent(
     if (isGone()) {
       return;
     }
-    // biome-ignore lint/performance/noAwaitInLoops: polling the bridge's own record
     await Bun.sleep(500);
   }
   throw mayNotBeDeleted("the bridge didn't confirm it: read the chat");

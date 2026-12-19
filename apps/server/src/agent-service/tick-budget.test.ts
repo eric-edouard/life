@@ -4,14 +4,12 @@ import { appendFile, rm } from "node:fs/promises";
 import { clock, HOUR, iso } from "../core/clock";
 import { submitOwnerRequest } from "../memory/owner-requests/submit-owner-request";
 import { OWNER_REQUESTS } from "../memory/owner-requests/submitted-request-events";
-// biome-ignore lint/performance/noNamespaceImport: the gate's model call is stubbed
 import * as run from "../memory/runs/run";
 import type { ExplainedQuery } from "../test-data/query-plan-fixture";
 import { explainedOf, queryProblemsOf } from "../test-data/query-plan-fixture";
 import { countReads } from "../test-data/read-counter";
 import { tick } from "./agent-service-cycle";
 import { register } from "./assignments/assignment-writes";
-// biome-ignore lint/performance/noNamespaceImport: a test counts the tick's card snapshots
 import * as ownerRequestAsks from "./owner-requests/owner-request-asks";
 import { queue } from "./store/agent-service-writes";
 import type { TestAgentService } from "./test-support/test-agent-service";
@@ -176,7 +174,6 @@ const seedLive = async (t: TestAgentService): Promise<void> => {
     }))
   );
   for (const [i, agent] of live.slice(0, LIVE_CARDS).entries()) {
-    // biome-ignore lint/performance/noAwaitInLoops: one append at a time
     await submitOwnerRequest(
       "agent_service",
       {
@@ -321,7 +318,6 @@ describe("desk-tick-budget-history-flat", () => {
       await seedHistory(t, KEPT_EVENTS_HISTORY);
       const before = countOf(t.agentService.db, "event");
       for (let i = 0; i < KEPT_EVENTS_TICKS; i += 1) {
-        // biome-ignore lint/performance/noAwaitInLoops: ticks run one at a time
         await tick(t.agentService, false);
       }
       expect(before).toBe(KEPT_EVENTS_HISTORY * EVENTS_PER_ASSIGNMENT);

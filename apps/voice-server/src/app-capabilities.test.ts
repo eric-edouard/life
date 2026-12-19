@@ -83,7 +83,6 @@ test("voice-token-hash-boundary: each explicit capability is independently revok
         )
       );
       for (const [key, token, path] of clients) {
-        // biome-ignore lint/performance/noAwaitInLoops: independent capability proofs
         const response = await app.request(path, {
           headers: { Authorization: `Bearer ${token}` },
         });
@@ -153,7 +152,6 @@ test("voice-reader-route-contract: Life's real route matcher and the server's ri
       const token =
         scope === "corrections" ? "corrections-template" : "life-template";
       // Malformed bodies/absent rows may fail validation; auth must recognize the same route.
-      // biome-ignore lint/performance/noAwaitInLoops: one contract route at a time
       const response = await app.request(concrete, {
         headers: { Authorization: `Bearer ${token}` },
         method,

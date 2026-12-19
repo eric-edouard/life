@@ -69,7 +69,6 @@ test("where he is now: the phone's latest zone, whatever its age; the Mac's only
   for (const routes of failing) {
     const server = voiceServer(routes);
     try {
-      // biome-ignore lint/performance/noAwaitInLoops: one fake voice server at a time, each sets the settings it is read by
       expect(await readZoneHere({ mac, phone: readPhoneZone })).toBeUndefined();
     } finally {
       server.close();

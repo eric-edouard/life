@@ -7,16 +7,16 @@ gates, not from the group files.
 
 ## 0. Gate facts I verified (and two claims in the group files that are wrong or thin)
 
-- **Biome**: `preset: all` plus every nursery rule at `error` (`biome.json`), held by `scripts/gates/biome-baseline.json`
+- **The old linter**: `preset: all` plus every nursery rule at `error` (the old lint config), held by the old lint baseline
   (252 file+rule keys, about 82k existing findings; any rise fails, `bun scripts/gates/shrink-baselines.ts` shrinks).
   Includes `noFloatingPromises`, `noMisusedPromises`, `useAwaitThenable`, `noAwaitInLoops` (4 left), `noUnsafeTypeAssertion`,
   `useStrictBooleanExpressions`, `noExcessiveLinesPerFile` (800), `noExcessiveLinesPerFunction`, `noUnused*`, `useNamedCaptureGroup`,
-  `useExplicitType`. 18 Grit rules in `rules/biome/` (fixtures in `rules/biome/fixtures.json`, one "bad" per rule).
+  `useExplicitType`. 18 Grit rules in the lint rules folder (fixtures in the lint rule fixtures, one "bad" per rule).
 - **Fallow** (`.fallowrc.json`, `rules/fallow/life.json`): zones and boundaries, unused exports (type-aware), complexity ceilings
   (cyclomatic 20, cognitive 25, CRAP 350), suppression ratchet, pure/clock/SQL policy rules. `check:dupes` is an exact fingerprint
   inventory of clones "spanning directories" (`docs/health/gates.md`), so a clone inside one folder is not obviously covered.
 - **Swift**: 22 ast-grep rules in `rules/swift/`, SwiftLint baseline, Periphery (Kit, LifeWire, Mac, iPhone), `swift-ceilings.json`.
-- **scripts/gates/** (91 test files): `baselines.test.ts` (`risesOf`: nothing rises against the merge base; "a new fallow or biome
+- **scripts/gates/** (91 test files): `baselines.test.ts` (`risesOf`: nothing rises against the merge base; "a new fallow or the old linter
   allowance needs its `exemptions.json` row", so a row is self-serve), `real-time-in-tests.test.ts` (regex on
   `Bun.sleep|setTimeout|setInterval|watch(|performance.now|Date.now|Bun.serve`, per-file CAPS), `flaky-tests.ts` (new test file
   10x, edited 3x on a landing), `whole-reads.test.ts` (hand lists `WHOLE`, `REQUIRED_BOUND_MIN_ARGS`), `query-plans`,
@@ -29,9 +29,9 @@ gates, not from the group files.
   bullets each need a tracker. It has **no** check that a `Regression case:` id is in `inline-regression-cases.json`, and no gate
   requires a production diff to carry a test (grep of `check.ts`, `check-scope.ts`, hooks: nothing).
 - **Wrong in the Grok file**: "`line-caps.test.ts` fails a non-test file over its ceiling". `line-caps.json` holds 3 matter
-  prefixes (exact totals). The per-file 800 cap is Biome `noExcessiveLinesPerFile` + the baseline. The outcome is the same
+  prefixes (exact totals). The per-file 800 cap is the old linter `noExcessiveLinesPerFile` + the baseline. The outcome is the same
   (CAUGHT NOW), the gate name is not.
-- **Thin in the Sonnet file**: "add a GRIT for `await read*()` in a loop". Biome `noAwaitInLoops` already errors on every
+- **Thin in the Sonnet file**: "add a GRIT for `await read*()` in a loop". The old linter `noAwaitInLoops` already errors on every
   `await` in a loop, ratcheted. N+1 reads in loops are CAUGHT NOW; what slips is a poll that reads the same big thing per tick.
 
 ## 1. Merged groups, labelled against today's gates
@@ -42,18 +42,18 @@ Labels: **CAUGHT** a gate refuses the same shape on the next PR; **PARTLY** a ga
 | # | Group | Grok | Sonnet | Label | Gate (or what slips) | Mech? |
 |--:|---|--:|--:|---|---|---|
 | 1 | One-off behavior, edge case, wrong precedence in one feature | 1315 | ~190 | MISSED | nothing syntactic. Disagreement is the bucket: Grok's is the residual of keyword matching (68%), Sonnet's split-out groups (1, 4, 12, 15, 21 below) give ~48% of records | J |
-| 2 | Lifecycle, race, cancel, stale write, generation fence | 69 | ~115 | PARTLY | Biome `noFloatingPromises`, `noMisusedPromises`, `useAwaitThenable`, `ts-no-async-interval.grit`. Ordering bugs (stamp before await, supersede, stop racing start) slip | J |
+| 2 | Lifecycle, race, cancel, stale write, generation fence | 69 | ~115 | PARTLY | The old linter `noFloatingPromises`, `noMisusedPromises`, `useAwaitThenable`, `ts-no-async-interval.grit`. Ordering bugs (stamp before await, supersede, stop racing start) slip | J |
 | 3 | Wrong population, filter, window, pagination bound | 54 | in 1 | MISSED | `whole-reads`/query-plans see unbounded, not a wrong predicate or a page that drops ties | J |
 | 4 | Missing, weak or vacuous regression test | 70 | ~125 | MISSED | `inline-regression-cases` only keeps already-listed ids named; merge door skips the `Regression case:` ledger check; no "diff touches a test" or "test fails on base" gate | G |
 | 5 | Stale doc, comment, glossary, doc path | 53 | ~115 | PARTLY | `instructions-paths` (instruction files only, paths/scripts); Swift `no-retired-glossary-symbols`. Identifiers, zone names, routes, env flags, comment paths, orphan JSDoc slip | G/R + J prose |
 | 6 | Duplicate helper, second copy, mirrored rule, hand-kept parallel list | 51 | ~110 | PARTLY | `check:dupes` (cross-directory text clones), `shared-helpers` (hash, `DAY`). Same rule in two languages or two lists slips | G (pairs) + J |
 | 7 | Flaky or wall-clock test | 50 | ~55 | CAUGHT (mostly) | `real-time-in-tests` + CAPS, `flaky-tests` 10x/3x. Slips: a fixed timeout literal or child-start budget with no `sleep` call | R |
-| 8 | Dead code, unused symbol, test-only export | 49 | ~90 | CAUGHT (mostly) | Biome `noUnused*`, Fallow unused exports, `test-only-exports`, Periphery, `retiring.json`. Slips: dead option property, dead constant, dead branch only a gate runs | J |
+| 8 | Dead code, unused symbol, test-only export | 49 | ~90 | CAUGHT (mostly) | The old linter `noUnused*`, Fallow unused exports, `test-only-exports`, Periphery, `retiring.json`. Slips: dead option property, dead constant, dead branch only a gate runs | J |
 | 9 | Wire, fixture, client decode, cross-platform drift | 47 | ~90 | PARTLY | `wire-fixtures`, `ask-coverage`, `decision-preview-parity`, `swift-enums`, `relay-wire`. Android is parked (10 Dec). Phone `LifeRef` grammar vs `refs.ts`, renames across Swift/Kotlin slip | G |
 | 10 | What a person sees (copy, card, a11y, layout, Reduce Motion) | 34 | ~160 (UI) | PARTLY | `ui-copy`, `design-system`, `brand`, `thread-covers`, ast-grep `no-raw-spacing-color-font` (now with nested-expression fixtures), `no-fixed-height-or-single-line`. No rule for `withAnimation`/`.animation` outside `Motion.swift`; layout is judgment | R + J |
 | 11 | Baseline, cap, gate count that can rise; gate blind spots | 28 | ~20 | CAUGHT for rises, PARTLY for blind spots | `baselines.test.ts` `risesOf`, `exemptions.test.ts`. Slips: hand-listed inventories (`whole-reads`), rules vacuous in one syntactic form (`ts-no-async-xOf`, #3070, still open), exemption rows added to widen a zone (PR #3074) | G |
 | 12 | Unbounded read, full scan, per-poll or per-tick re-read | 24 | ~85 | PARTLY | `whole-reads` (hand list), 3 query-plan gates (SCAN only; `SEARCH ... USING INDEX x (status=?)` passes), `bounded-caches` (Map/Set), `noAwaitInLoops`. JSONL log reads, per-poll people reads, on-disk caches slip | G + J |
-| 13 | File over the 800-line cap | 21 | ~35 | CAUGHT | Biome `noExcessiveLinesPerFile` 800 + baseline; Swift `swift-ceilings.json`, `APPLE_TARGET_LIMITS` | n/a |
+| 13 | File over the 800-line cap | 21 | ~35 | CAUGHT | The old linter `noExcessiveLinesPerFile` 800 + baseline; Swift `swift-ceilings.json`, `APPLE_TARGET_LIMITS` | n/a |
 | 14 | Privacy, scrub, "this read is wider than the privacy line" | 12 | in 10 | PARTLY | `what-leaves` (new host), `scrub-check`. A wider read of his data is judgment | J |
 | 15 | Silent or invisible failure (skipped row, dropped field, `try?`) | 11 | in 1 | PARTLY | `ts-no-silent-catch.grit` (promise `.catch` only), `noEmptyBlockStatements`, Swift `no-try-optional` (ratchet). A row skipped with no log slips | J |
 | 16 | Wrong layer, folder or file home | 9 | in 6 | CAUGHT for imports | Fallow zones, `imports`, `layer-homes`, `zones-and-cycles`, `tool-files`. "This type belongs elsewhere" is judgment | J |
@@ -68,7 +68,7 @@ Labels: **CAUGHT** a gate refuses the same shape on the next PR; **PARTLY** a ga
 | 25 | Deletion or privacy cascade (a reader forgets `deleted`) | spread | ~40 | MISSED | `memory-guard`, `memory-writers`, `memory-folds` cover writers and folds, not readers | G (registry) |
 | 26 | Caller or sibling not updated; rename left an alias | spread | ~60+45 | PARTLY | `names`, `tool-names`, `source-names`, `retiring.json`, `useExhaustiveSwitchCases`. A repo symbol re-exported `as old` slips | R + J |
 | 27 | Found late by the full check (lint, format, baseline, rebase) | none | ~50 | CAUGHT | `bun run check` / pre-push already refuse it; the review ran on a head that had not passed. Process, not a rule | n/a |
-| 28 | Test hygiene: temp dir not removed, spy not restored, hand-kept count | in 7 | ~30 | PARTLY | Biome `useDisposables`, `useSpyOn`, `noTestHooks`; no `mkdtemp`-without-`rm` or spy-restore rule | R (low value) |
+| 28 | Test hygiene: temp dir not removed, spy not restored, hand-kept count | in 7 | ~30 | PARTLY | The old linter `useDisposables`, `useSpyOn`, `noTestHooks`; no `mkdtemp`-without-`rm` or spy-restore rule | R (low value) |
 | 29 | Generic "later items" bundles (fast mode, 20-25 Nov) | in 1 | ~60 | n/a | mode retired; not classifiable | n/a |
 
 Disagreements on counts, with the spot checks (2-3 refs each, in `reviews.md` and `debt-issues.md`):
@@ -113,16 +113,16 @@ Labels re-checked against main now. F = finding. "src" = Fix now (FN), tracked i
 | 15 | 3044 | an inherited past deadline refuses the whole matter action | 1 | FN | MISSED (strict path) | J |
 | 16 | 3044 | a default look every 15 min in the last day, each a model call | 1 | FN | MISSED | J |
 | 17 | 3045 | spend of a cut compaction (strict path `turn-writes.ts`) asserted by no test | 4 | FN | MISSED | G |
-| 18 | 3045 | three lint findings the push gate refuses (format, unnamed capture group, untyped const) | 27 | FN | CAUGHT: pre-push / `bun run check` (Biome, `useNamedCaptureGroup`, `useExplicitType`) | n/a |
+| 18 | 3045 | three lint findings the push gate refuses (format, unnamed capture group, untyped const) | 27 | FN | CAUGHT: pre-push / `bun run check` (the old linter, `useNamedCaptureGroup`, `useExplicitType`) | n/a |
 | 19 | 3045 | `openDeskHelper` park path has no test (LIFE-335) | 4 | TR | MISSED | G |
-| 20 | 3046 | `const Icon`: PascalCase name for a folder path used once | 28 | FN | MISSED (Biome's default naming allows PascalCase consts; I did not run the repo's config on it) | J |
+| 20 | 3046 | `const Icon`: PascalCase name for a folder path used once | 28 | FN | MISSED (the old linter's default naming allows PascalCase consts; I did not run the repo's config on it) | J |
 | 21 | 3046 | build cache never prunes old bridge and git binaries, ~205 MB per ref (LIFE-336) | 12 | TR | MISSED: `bounded-caches` is Map/Set only | J |
 | 22 | 3050 | `docs/operations.md:314` and a comment still give the picture index without `handles` | 5 | FN | MISSED | G |
 | 23 | 3050 | `GUARDED_FOLDERS` is a second list beside each source's own declaration; direct touches bypass it (LIFE-339) | 6 | TR | MISSED (Swift has `no-default-file-manager`, TS nothing) | G |
 | 24 | 3055 | `2 * DAY` phone bound repeats `MAX_CALL` in `bridged-reads.ts` | 6 | FN | PARTLY: `noMagicNumbers` may flag the literal, not the shared rule | J |
 | 25 | 3055 | `UNPLANNED` is an empty array still declared and filtered on | 8 | FN | MISSED: it is "used" | J |
 | 26 | 3055 | `newestScreen` opens the archive twice, IIFE around an open db | 12 | FN | MISSED | J |
-| 27 | 3055 | 5 stale Biome baseline counts | 11 | FN | CAUGHT: `baselines-shrink` demands exact counts | n/a |
+| 27 | 3055 | 5 stale the old linter baseline counts | 11 | FN | CAUGHT: `baselines-shrink` demands exact counts | n/a |
 | 28 | 3056 | `isOwnerRead` hides an absent owner persona's rebuild for up to a week | 1 | FN | MISSED | J |
 | 29 | 3056 | `macDialer.stream` `catch` deletes a concurrent visitor's connection | 2 | FN | MISSED | J |
 | 30 | 3057 | whole-read ratchet no longer counts the pages' full fallback (`readObservationRows` exported) | 11 | FN | PARTLY: fixed (`readKeptObservationRows` is in `WHOLE`), but the inventory is still a hand list | G |
@@ -172,7 +172,7 @@ Estimated findings = a mix of the two historic counts (Grok/Sonnet, caught share
 | 3 | **Mirror pins and derived lists**: one registry of pairs (job names vs `JOB_TIMEOUTS`, `GUARDED_FOLDERS` vs source declarations, `AGENTS_SECTION` x2, Swift/TS rules); prefer `satisfies Record<Kind, ...>` so the compiler pins it | GATE + code | 35-60 | 4 (#12, 23, 45, 24) | registry filled once (~15 pairs); stops repeats, cannot find a new copy |
 | 4 | **Gate the gates**: each Grit rule's fixture list gets one bad case per syntactic form (explicit return type, arrow, method); `whole-reads` inventory derived from exported SQL readers, not hand-listed; a new fallow zone must forbid one edge its parent allows | GATE | 5-10 | 4 (#30, 39, 42, 43) | cheap; fixes #3070 |
 | 5 | **`INDEX_VERSION` follows the fold**: record a hash of `foldMatterEvents` + `SCHEMA` text beside `INDEX_VERSION` (like `approved-drift.json`); mismatch fails unless the version moved | GATE | 2-4 | 1 (#49) | cheap; strict path, a silent stale index is the worst case here |
-| 6 | **Orphan comment**: a comment that is the last node of a file, or two JSDoc blocks in a row | GRIT/script | 5-10 | 1 (#51) | Biome Grit comment matching is limited, may need a script; license headers and `@ts-` pragmas are the false positives |
+| 6 | **Orphan comment**: a comment that is the last node of a file, or two JSDoc blocks in a row | GRIT/script | 5-10 | 1 (#51) | The old linter Grit comment matching is limited, may need a script; license headers and `@ts-` pragmas are the false positives |
 | 7 | **Deletion-reader matrix**: every exported reader that returns recorded content gets a standard fixture (an item, then a `deleted` correction) and must hide it; a new reader without a row fails | GATE | 30-40 | 0 | needs a generated registry; high value for the invariant, but 0 of the 51 |
 | 8 | **Instants**: `<`, `>`, `localeCompare`, `.slice(0, 10)` on fields named `at`, `*At`, `since`, `until`, `*Iso` | GRIT | 5-8 | 0 | medium false positives on numeric `at`; scope to files importing the ISO helpers |
 | 9 | **Test timeouts**: a numeric literal of 1000 or more passed as `timeout`, `deadline`, `within` or `waitFor` in `*.test.ts` | GRIT | 15-25 (process-start budgets, the open half of group 7) | 0 | moderate; allow-list for per-test `{ timeout }` options |
@@ -205,4 +205,4 @@ shows or does on an old build. Everything else in the table (docs, dead code, ca
 the gates' job once rules 1 to 5 are in, and a review that also ran on an unfinished head would drop out.
 
 Caveats: no GRIT sketch above was run on the repo; the 51-finding list leaves out items the review text did not spell out (#3077
-fix-1/fix-2, #3043 rounds 1-2); #20's naming verdict is from Biome's default, not the repo's config; counts are ±25%.
+fix-1/fix-2, #3043 rounds 1-2); #20's naming verdict is from the old linter's default, not the repo's config; counts are ±25%.

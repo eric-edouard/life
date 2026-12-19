@@ -8,12 +8,10 @@ import {
 } from "bun:test";
 import { rmSync } from "node:fs";
 import { DAY, HOUR } from "../../core/clock";
-// biome-ignore lint/performance/noNamespaceImport: the test crashes the process at one append
 import * as files from "../../core/jsonl";
 import { refusalOfWords } from "../../core/refused";
 import { source } from "../../test-data/draft-sources";
 import type { MessageDraft, StoredDraft } from "../asks/draft";
-// biome-ignore lint/performance/noNamespaceImport: a test stands in for the sources Life reads
 import * as sourcesModule from "../units/sources";
 import { answerSubmittedRequest } from "./answer-submitted-request";
 import type { AnsweredSend } from "./owner-request-send";

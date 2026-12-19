@@ -21,7 +21,6 @@ import { appendMatterEvent } from "../../memory/matters/matter-writer";
 import { projectSituationPath } from "../../memory/pages/situation-parts";
 import { readPeople } from "../../memory/people/read-people";
 import { MATTER_LOG } from "../../memory/store/memory-paths";
-// biome-ignore lint/performance/noNamespaceImport: a test stands in for the sources Life reads
 import * as sourcesModule from "../../memory/units/sources";
 import { promptNameOf } from "../../models/prompt-parts";
 import type { SourceEvent } from "../../records/source";

@@ -142,7 +142,6 @@ export async function runPhases(
   );
   for (const { name, run, isGuard } of due) {
     try {
-      // biome-ignore lint/performance/noAwaitInLoops: the tick's phases run in order
       await run(agentService, inputs);
       if (failing.delete(name)) {
         log("agent-service.step_recovered", { step: `${TICK_STEP}${name}` });

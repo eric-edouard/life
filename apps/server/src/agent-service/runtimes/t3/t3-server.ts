@@ -549,7 +549,6 @@ export async function startT3Server(
   const deadline = deps.now() + (o.readyTimeoutMs ?? T3_READY_TIMEOUT_MS);
   while (true) {
     const challenge = randomBytes(16).toString("hex");
-    // biome-ignore lint/performance/noAwaitInLoops: a probe, until it proves itself
     const answer = await answered(deps.askReadiness(url, challenge), undefined);
     if (ended !== "running") {
       await stop();

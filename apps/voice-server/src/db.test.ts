@@ -38,7 +38,6 @@ const runUpTo = async (sqlite: Database, upTo: string, after?: string) => {
     .toSorted();
   const from = after ? files.indexOf(`${after}.sql`) + 1 : 0;
   for (const file of files.slice(from, files.indexOf(`${upTo}.sql`) + 1)) {
-    // biome-ignore lint/performance/noAwaitInLoops: in order
     const text = await Bun.file(join(MIGRATIONS, file)).text();
     for (const statement of text.split("--> statement-breakpoint")) {
       sqlite.run(statement);

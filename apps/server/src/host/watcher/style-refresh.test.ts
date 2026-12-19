@@ -196,7 +196,6 @@ test("a want whose call keeps failing is tried three times in all, stops holding
   };
   await want("g1");
   for (let i = 0; i < 6; i += 1) {
-    // biome-ignore lint/performance/noAwaitInLoops: passes run one after another
     await pass();
     now += 10 * MIN;
   }
@@ -268,7 +267,6 @@ test("style-refresh-on-events: his sends debounce 10 min after the last, the 30t
   // 21 chats due at once: 18 more this hour beside the two above (20), the rest as the hour moves on.
   const many = Array.from({ length: 21 }, (_, i) => `c${i}`);
   for (const c of many) {
-    // biome-ignore lint/performance/noAwaitInLoops: each chat's style written first
     await writeStyle(ref(c), T0 - 2 * DAY);
     newMessages[c] = 30;
   }
@@ -300,7 +298,6 @@ test("style-refresh-on-events: a pass at 10 years of history reads only the chat
   })();
   db.close();
   for (const c of ["a", "b"]) {
-    // biome-ignore lint/performance/noAwaitInLoops: two styles
     await writeStyle(ref(c), T0 - 2 * DAY);
     newMessages[c] = 10 * 365 * 40;
   }

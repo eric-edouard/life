@@ -1,7 +1,6 @@
 import { expect, spyOn, test } from "bun:test";
 import { rmSync } from "node:fs";
 import { join } from "node:path";
-// biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as files from "../../core/jsonl";
 import { readSettings, setSettings } from "../../core/settings";
 import { madeBy, unit, verdict } from "../../test-data/record-fixtures";
@@ -11,7 +10,6 @@ import { loadTruth } from "../identity/read-truth";
 import { CORRECTIONS, EPISODES, INFERRED, MEMORY } from "../store/memory-paths";
 import type { Evidence } from "./gather";
 import { gather } from "./gather";
-// biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as memoryFiles from "./record-verdicts";
 import { appendVerdicts } from "./record-verdicts";
 

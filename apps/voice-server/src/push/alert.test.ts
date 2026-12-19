@@ -23,7 +23,6 @@ test("no alert without a key, a sender or an address", async () => {
       ...configured,
       [missing]: undefined,
     });
-    // biome-ignore lint/performance/noAwaitInLoops: one case at a time
     expect(await emailOwner(config, alert)).toBeNull();
   }
   expect(sent).not.toHaveBeenCalled();

@@ -887,7 +887,6 @@ it("send-undo-send-while-queued: only the newer answer's send goes, once; a retr
 /** Waits a tick at a time until `isDone` (bounded: a test's own timeout ends it). */
 const until = async (isDone: () => boolean) => {
   while (!isDone()) {
-    // biome-ignore lint/performance/noAwaitInLoops: one look per tick
     await Bun.sleep(1);
   }
 };

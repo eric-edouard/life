@@ -11,22 +11,18 @@ import { appendFileSync, rmSync } from "node:fs";
 import { basename, dirname } from "node:path";
 import { clock, DAY, HOUR } from "../../core/clock";
 import { onFileChange } from "../../core/file-trigger";
-// biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as files from "../../core/files";
-// biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as jsonl from "../../core/jsonl";
 import { OWNER_ASKER } from "../../core/life-names";
 import { logEvents, logFileOf } from "../../core/log";
 import { pushIdOf } from "../../core/push-id";
 import { cursorAt } from "../../memory/asks/draft";
-// biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as corrections from "../../memory/corrections/corrections";
 import { NO_DELETIONS } from "../../memory/corrections/deletions";
 import { appendOwnerInstruction } from "../../memory/ledger/apply-instruction";
 import { INSTRUCTIONS } from "../../memory/ledger/instructions";
 import { editDraftByHand } from "../../memory/owner-requests/hand-edit";
 import { recordDelivered } from "../../memory/owner-requests/owner-request-delivery";
-// biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as checks from "../../memory/owner-requests/owner-request-model";
 import { typedRequestOf } from "../../memory/owner-requests/request-submission";
 import { submitOwnerRequest } from "../../memory/owner-requests/submit-owner-request";
@@ -34,7 +30,6 @@ import { OWNER_REQUESTS } from "../../memory/owner-requests/submitted-request-ev
 import { agentQuestionsNow } from "../../memory/owner-requests/submitted-requests";
 import * as memoryLock from "../../memory/store/memory-lock";
 import { CORRECTIONS, MATTER_LOG } from "../../memory/store/memory-paths";
-// biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as voiceServerPush from "../../sources/voice-server/voice-server-push";
 import { scriptedWatch } from "../../test-data/file-trigger-test-watch";
 import { seedMatterEvents } from "../../test-data/test-matters";
@@ -716,7 +711,6 @@ for (const lock of ["free", "held"] as const) {
     });
     const asked: string[] = [];
     for (const chat of ["155", "156", "157", "158"]) {
-      // biome-ignore lint/performance/noAwaitInLoops: one card per chat, in order
       const { id } = await chatCard(`${chat}@s.whatsapp.net`);
       recordDelivered(id, { verdict: "deliver" });
       asked.push(id);

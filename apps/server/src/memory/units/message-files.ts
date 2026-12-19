@@ -148,7 +148,6 @@ const isReadable = (
 const bytesOf = (file: SourceFile): Promise<Buffer | undefined> =>
   (async () => {
     for (const reader of fileByteReadersNow()) {
-      // biome-ignore lint/performance/noAwaitInLoops: at most 2 source file readers (mail, gmail)
       const got = await reader.read(file);
       if (got) {
         return got;
@@ -287,7 +286,6 @@ export async function triage(
       .map((f) => ({ ...f, at: e.at }))
   );
   for (const { at, ...f } of new Map(files.map((x) => [x.ref, x])).values()) {
-    // biome-ignore lint/performance/noAwaitInLoops: one file in memory at a time
     const bytes = isCurrent(known.get(f.ref)) ? undefined : await open(f);
     const hash = bytes && digest("sha256", bytes, 16);
     const seen = hash && byHash.get(hash);
@@ -350,7 +348,6 @@ export async function describeFiles(
   try {
     const prepared: (Content & Read)[] = [];
     for (const [i, c] of [...fresh.values()].entries()) {
-      // biome-ignore lint/performance/noAwaitInLoops: one file in memory at a time
       const got = await prepare(c, join(tmp, String(i)));
       if (got) {
         prepared.push({ ...c, ...got });
@@ -424,7 +421,6 @@ export async function describeFiles(
       );
       if (!reply && batch.length > 1) {
         for (const [i, b] of batch.entries()) {
-          // biome-ignore lint/performance/noAwaitInLoops: one file at a time, only after its batch failed
           await describe([b], join(dir, String(i)));
         }
         return;

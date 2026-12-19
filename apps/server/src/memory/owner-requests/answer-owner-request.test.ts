@@ -571,7 +571,6 @@ test("a voice's answer goes to lifelog for every turn of it: a known person is a
       },
     ]) {
       queue.mockResolvedValueOnce([now]);
-      // biome-ignore lint/performance/noAwaitInLoops: each case uses the queue it just set
       await expect(
         answerRequest(dana, { options: ["is-them"] })
       ).rejects.toThrow("no longer open");

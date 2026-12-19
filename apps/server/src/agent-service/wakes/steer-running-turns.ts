@@ -177,7 +177,6 @@ export async function steerRunningTurns(agentService: AgentService) {
     "select 1 as n from turn_input where turn_id = ? and source = 'event' and ref = ?"
   );
   for (const t of running) {
-    // biome-ignore lint/performance/noAwaitInLoops: one turn's steer at a time, each handed in its own transaction
     await steerTurn(agentService, t, assignments, isHeld, isDirect, (e) =>
       Boolean(handed.get(t.id, `${e.eventId}@${e.receivedAt}`))
     );

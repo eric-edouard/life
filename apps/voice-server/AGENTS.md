@@ -27,7 +27,7 @@ These pipeline rules apply to all Voice apps and packages; each app also has its
 ```sh
 bun install                                        # once; needs Xcode 27, XcodeGen and Bun 1.4
 bun run check                                      # affected checks
-bun run fix                                        # format (Biome and swift format)
+bun run fix                                        # format (bun fmt and swift format)
 bun run --cwd apps/voice-server test ./src/reads/feed-contract.test.ts   # one server test file
 swift test --package-path apps/ios/Kit --scratch-path .build/kit --filter WireTests   # one Kit suite
 swift test --package-path apps/voice-quiet --scratch-path .build/voice-quiet  # the Mac helper

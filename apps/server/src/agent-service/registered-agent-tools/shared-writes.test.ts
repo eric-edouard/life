@@ -5,7 +5,6 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { digest } from "../../core/hash";
 import { rowsOf } from "../../core/jsonl";
-// biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as platform from "../../core/platform";
 import {
   readMessagingSignals,

@@ -3,7 +3,7 @@ import { gitOut } from "@life/server/src/core/git";
 import { testWorkspace } from "../shared/test-workspace";
 import { hasMatchingInputs } from "./delivery";
 
-const INPUTS = ["fixtures/data.json", "generated.ts", "bun.lock", "biome.json"];
+const INPUTS = ["fixtures/data.json", "generated.ts", "bun.lock", "oxlint.config.ts"];
 const changedTreesOf = (
   git: (...args: string[]) => string,
   files: string[],

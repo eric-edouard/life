@@ -10,16 +10,13 @@ import {
   seenEventIdsOf,
   sentBackCardIdsOf,
 } from "../../agent-service-reads/agent-reads";
-// biome-ignore lint/performance/noNamespaceImport: exercise the parameterized read-only store exports.
 import * as reads from "../../agent-service-reads/agent-service-read";
 import { SCHEMA } from "../../agent-service-reads/agent-service-schema";
-// biome-ignore lint/performance/noNamespaceImport: exercise the parameterized read-only store exports.
 import * as turns from "../../agent-service-reads/agent-service-turn-reads";
 import {
   openAssignmentAgentsOf,
   requestAssignmentsOf,
 } from "../../agent-service-reads/owner-request-assignment-reads";
-// biome-ignore lint/performance/noNamespaceImport: exercise the parameterized read-only store exports.
 import * as threads from "../../agent-service-reads/thread-reads";
 import { MIN } from "../../core/clock";
 import {

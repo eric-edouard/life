@@ -266,7 +266,6 @@ export function parsedExport(source: Assistant, json: unknown) {
       .parse(json)
       .map((c) => ({ ...c, messages: c.messages.filter((m) => m.fromMe) }));
   } catch {
-    // biome-ignore lint/style/useErrorCause: the parser's own error can quote the export's words; its shape alone leaves
     throw shapeOf("assistant-export", { keys: shapeKeysOf(json) });
   }
 }

@@ -292,7 +292,6 @@ export function pageProcessor(
       cursor = cursorOf(sourceId)
     ) {
       const room = stored < FRAGMENTS_PER_PASS;
-      // biome-ignore lint/performance/noAwaitInLoops: the window moves with each fragment
       const next = await step(sourceId, cursor, {
         end,
         heard,

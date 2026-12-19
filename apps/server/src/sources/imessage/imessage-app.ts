@@ -211,7 +211,6 @@ export function messagesApp({
     const ids: string[] = [];
     for (const part of parts) {
       try {
-        // biome-ignore lint/performance/noAwaitInLoops: a draft's parts go one at a time, in order
         const id = await ("file" in part
           ? tellFile(guid, part.file, onHanded)
           : tell(guid, { text: part.text }, onHanded));

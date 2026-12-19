@@ -7,7 +7,6 @@ import {
 } from "../host/commands/memory-command";
 import type { ProcessingStepName } from "../host/night/processing-steps";
 import { PROCESSING_STEPS } from "../host/night/processing-steps";
-// biome-ignore lint/performance/noNamespaceImport: spying on the real spending boundary
 import * as spending from "../host/status/spending";
 import { reserved, spareQuota } from "../memory/runs/schedule";
 import { billingBasisOf, PROVIDERS } from "../models/llm";
@@ -98,7 +97,6 @@ test("model-cli-steps-check-spend: every model step rejects before its heavy pre
       );
       try {
         const command = buildMemoryCommand({ code: 0 });
-        // biome-ignore lint/performance/noAwaitInLoops: command spies share the same real registry
         await expect(
           command.parseAsync([name], { from: "user" })
         ).rejects.toThrow("reserve fixture");

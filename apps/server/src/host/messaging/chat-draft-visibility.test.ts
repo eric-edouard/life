@@ -5,7 +5,6 @@ import type { Deletions } from "../../memory/corrections/deletions";
 import { NO_DELETIONS } from "../../memory/corrections/deletions";
 import type { SubmittedRequestForOwner } from "../../memory/owner-requests/submitted-request-events";
 import { OWNER_REQUESTS_VERSION } from "../../memory/owner-requests/submitted-request-events";
-// biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as payments from "../../memory/reads/payment-evidence";
 import { chatRefOf } from "../../memory/refs/refs";
 import { CORRECTIONS } from "../../memory/store/memory-paths";

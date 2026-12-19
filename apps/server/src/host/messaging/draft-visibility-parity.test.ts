@@ -9,7 +9,6 @@ import {
 } from "../../memory/owner-requests/draft-visibility";
 import type { SubmittedRequestForOwner } from "../../memory/owner-requests/submitted-request-events";
 import { OWNER_REQUESTS_VERSION } from "../../memory/owner-requests/submitted-request-events";
-// biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as payments from "../../memory/reads/payment-evidence";
 import { CORRECTIONS } from "../../memory/store/memory-paths";
 import { Correction } from "../../records/correction";

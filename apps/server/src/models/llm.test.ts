@@ -460,7 +460,6 @@ async function spawnBoth() {
   }
   try {
     for (const engine of ["claude", "codex"] as const) {
-      // biome-ignore lint/performance/noAwaitInLoops: one call, then the other
       const reply = await askOnce({
         dir: mkdtempSync(join(tmpdir(), "life-flags-")),
         input: { a: 1 },

@@ -1,10 +1,7 @@
 import { describe, expect, test as it, spyOn } from "bun:test";
-// biome-ignore lint/performance/noNamespaceImport: simulate another service owner without starting a daemon
 import * as locks from "../../core/lock";
 import { SERVICES } from "../../core/lock";
-// biome-ignore lint/performance/noNamespaceImport: explicit proof commands must not restart real bridges
 import * as bridges from "../messaging/bridges";
-// biome-ignore lint/performance/noNamespaceImport: assert refused run starts no producer
 import * as sync from "../messaging/chat-sync";
 import { buildChatSyncCommand } from "./chat-sync-command";
 import { runCommander } from "./cli-output";

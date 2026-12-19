@@ -103,7 +103,6 @@ it("listenWithRetry binds once an occupied port frees up, and stop() cancels pen
     );
     blocker.stop(true);
     for (let i = 0; i < 100 && !local.server(); i += 1) {
-      // biome-ignore lint/performance/noAwaitInLoops: polling for the retry timer to bind the freed port
       await Bun.sleep(10);
     }
     expect(local.server()?.port).toBe(port);

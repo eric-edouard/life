@@ -412,7 +412,6 @@ describe("swift parity assertions cannot change without updating the bun port", 
       "apps/ios/Kit/Tests/LifeConnectorTests/LifesEnumsTests.swift"
     );
     expect(new Bun.CryptoHasher("sha256").update(source).digest("hex")).toBe(
-      // biome-ignore lint/security/noSecrets: fingerprint of the checked-in Swift test, not a credential
       "6fd50403e6ec0a6cdc54b59c021311a4440a83cdbfab2cac62a9d7b165214e92"
     );
   });

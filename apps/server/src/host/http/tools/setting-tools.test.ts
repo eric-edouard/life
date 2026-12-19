@@ -142,7 +142,6 @@ test("settings-non-phone-cannot-confirm: only verified phone tokens may omit wor
       said: "read from March",
     },
   ]) {
-    // biome-ignore lint/performance/noAwaitInLoops: each rejected write must leave the shared settings unchanged
     const result = await call(external, "change_setting", args);
     expect(result.isError).toBe(true);
     expect(result.text).toContain("phone");

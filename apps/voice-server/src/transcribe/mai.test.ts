@@ -303,7 +303,6 @@ it("redirects and malformed answers are uncertain and never retried", async () =
     { ...result, words: [{ ...result.words[0], speaker: null }] },
   ]) {
     api.fake.respond = (): Response => Response.json(body);
-    // biome-ignore lint/performance/noAwaitInLoops: the fake endpoint serves one response at a time
     expect((await api.send()).kind).toBe("unknown");
   }
   expect(api.calls).toHaveLength(14);

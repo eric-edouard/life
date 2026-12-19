@@ -46,7 +46,7 @@ The same-file fixture writes proof for the proposed squash and preserves the top
 The merge harness rejects old proof and verifies the new tree and trailer. A mixed fixture
 and code change credits static tests only to the scoped application job. The current PR
 changes verification itself, so local verification must still run. The two focused test
-runs passed 77 cases. TypeScript and the repository Biome check passed. Hosted CI and
+runs passed 77 cases. TypeScript and the repository the old linter check passed. Hosted CI and
 remote squash verification are pending at submission.
 
 ## Earlier proposal, deferred except where superseded above

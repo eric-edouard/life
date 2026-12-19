@@ -160,7 +160,6 @@ export async function nameVoicesOnArrival(
     return calls;
   };
   for (const c of held) {
-    // biome-ignore lint/performance/noAwaitInLoops: a few conversations, one fetch of words each
     const parts = await o.spoken(c.turns, people);
     if (!(parts.length > 0 && (c.closed || isGroupDue(parts, queue, asked)))) {
       continue;

@@ -133,7 +133,6 @@ async function pagedIds(
   const ids: string[] = [];
   let before: string | null = null;
   for (let i = 0; i < 20; i += 1) {
-    // biome-ignore lint/performance/noAwaitInLoops: each page starts where the last ended
     const p: Page = await page({ ...ask, before, limit });
     ids.push(...p.messages.map((m) => m.id));
     before = p.earlier;
