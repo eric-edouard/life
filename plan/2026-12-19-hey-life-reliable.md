@@ -54,7 +54,7 @@ The chain test comes first and must fail on main for each bug below before its f
 
 - [x] Chain test · R01. Extend `spoken-and-told-asks.test.ts` with the missing seam: a voice-feed turn, through
   the watcher's ledger write and the agent-service tick, to the `thread.heard` push and a distinct outcome push.
-  Cases: his voice, unattributed then named late, steered into a running turn, reaction-only answer, transcript
+  Cases: his voice, unattributed then named late (since #3784: unattributed runs at once), steered into a running turn, reaction-only answer, transcript
   lost, agents off, a bystander's "hey Life" (no ask), and a restart or replay of the same wake (one ask).
 - [x] No silent end · R02. Retry transcript outages until recovery. Before detection there is no evidence of an
   ask. Report overdue fetches in R05. Only an evidenced request can get a failure push. A late owner match
@@ -92,7 +92,7 @@ The chain test comes first and must fail on main for each bug below before its f
   once, high; a voice named as someone else still starts nothing (#3784). The earlier ruling is kept below as history.
 - **History, the owner's ruling of 19 Dec 2026: an unsure voice is refused.** Asked what Life should do when it hears
   "Hey Life" but cannot confirm the voice was his, he wrote: "It should refuse, but also we just gotta make sure
-  that it's 100% reliable, that it's know it's me and it's fast". The refusal stays. Knowing his voice, reliably and
+  that it's 100% reliable, that it's know it's me and it's fast". The refusal stood. Knowing his voice, reliably and
   fast, is this plan's work: measured first on a copy of the voice store, counts only.
 - **Open, the owner's: a wake credited to someone else.** Today it makes no ask and shows nothing. Showing a
   failure for each would notify him of a bystander's or a television's "hey Life". Proposed: no notification, and

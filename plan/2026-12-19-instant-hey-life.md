@@ -26,7 +26,7 @@ Observable success:
 
 One timed ask: the last audio reached the phone 1.75 s after speech ended, registration took 39 s, the answer push
 74 s. The waits are the voice server's 30 s of quiet (`RECORDING_ENDS_ON_SILENCE_AFTER`), the watcher's own
-(`host/watcher/hearing-queue.ts`), and up to 40 s for the speaker's name (`NAMING_MS`).
+(`host/watcher/hearing-queue.ts`), and up to 40 s for the speaker's name (`NAMING_MS`; misheard wakes only since #3784).
 The research of 16 Dec 2026 is in `docs/voice/research/hey-life.md`.
 
 ## Approach
@@ -182,7 +182,7 @@ MixConv model. Training waits for both migration delivery and the overseer's go.
   (entry_a323c8246c25): "The threshold should be much lower in these cases, please", and "nobody around in my life
   ever says hey life, so … the worry about prompt injection is like a non-problem". An unnamed "hey Life" now runs at
   once, high; a voice named as someone else still starts nothing (#3784). The earlier ruling is kept below as history.
-- **The speaker check stays local and stays the authority.** History, his earlier ruling of 19 Dec 2026 on an unsure voice: "It
+- **The speaker check stays local:** it still refuses a voice named as someone else. History, his earlier ruling of 19 Dec 2026 on an unsure voice: "It
   should refuse, but also we just gotta make sure that it's 100% reliable, that it's know it's me and it's fast".
   MAI gives the words. The voice server says whose they are, on the same clip, at the same priority.
 - **MAI send not built (19 Dec 2026, the overseer):** local transcription took p50 3.3 s, p90 14 s on 254 of his
