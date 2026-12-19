@@ -2,7 +2,7 @@
 // the AI's picks and the command a pick runs. Its lists are the setup catalog's (`SETUP_CATALOG`). No drawing and no request here: `setup.js` does both.
 
 import SETUP_CATALOG from "./setup-catalog.js";
-import { cleanPhone, E164 } from "./setup-steps.js";
+import { cleanPhone, E164, pageNow } from "./setup-steps.js";
 
 /** The pages only a Mac has: messaging's bridges and the web address. */
 const MAC_ONLY_PAGES = new Set(["messaging", "address"]);
@@ -212,7 +212,7 @@ export const isFinished = (app) =>
 
 export function enterPair() {
   S.pairedAtEntry = S.app?.phonePaired === true;
-  S.pairSince = Date.now();
+  S.pairSince = pageNow();
   S.link = "";
   S.code = "";
   S.saveWhy = "";

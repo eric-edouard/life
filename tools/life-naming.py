@@ -680,6 +680,7 @@ def main():
     # Tools added after plan/2026-12-12-life-naming.md (which keeps its frozen 35/37 inventory).
     added_tools = {
         "answer_follow_up",
+        "end_matter_steps",
         "mint_pairing_code",
         "read_signed_in_site",
         "read_work_result",

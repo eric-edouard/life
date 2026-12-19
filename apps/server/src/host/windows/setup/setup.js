@@ -42,6 +42,7 @@ import {
   createCodexActions,
   createStepsUI,
   elapsedOf,
+  pageNow,
   progressOf,
   runFlowSteps,
   stepAnswerOf,
@@ -286,7 +287,7 @@ function fillProgress() {
 /** Every second: each clock on the page shows how long its step has run, and a note held for a long wait shows once
  * its time comes. Nothing is redrawn. */
 function tick() {
-  const now = Date.now();
+  const now = pageNow();
   for (const el of document.querySelectorAll("[data-since]")) {
     el.textContent = elapsedOf(now - Number(el.getAttribute("data-since")));
   }
@@ -303,7 +304,7 @@ async function busy(label, run, cancellable = false) {
     return;
   }
   const abort = cancellable ? new AbortController() : null;
-  S.busy = { abort, label, since: Date.now() };
+  S.busy = { abort, label, since: pageNow() };
   draw();
   try {
     await run(abort?.signal);
@@ -665,7 +666,7 @@ async function startVoice() {
   let saved;
   if (local) {
     S.speechAbort = new AbortController();
-    S.speechSince = Date.now();
+    S.speechSince = 0; // the first drawing of its progress starts the clock (`setup-steps.js`)
     const signal = S.speechAbort.signal;
     S.speechProgress = "Choosing local transcription…";
     draw();
@@ -952,7 +953,7 @@ async function showCode() {
   }
   S.saveWhy = "";
   // A fresh code starts the wait again: the "Not paired yet" help comes 3 minutes after it.
-  S.pairSince = Date.now();
+  S.pairSince = pageNow();
   S.link = link;
   S.code = new URL(link).searchParams.get("code") ?? "";
   draw();
