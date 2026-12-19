@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+
 import { normalizeTopics } from "./tags";
 
 test("topics are lower case, singular where trivial, dashed, at most three, no repeats", () => {

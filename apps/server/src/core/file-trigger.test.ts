@@ -20,6 +20,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
+
 import { scriptedWatch as makeScriptedWatch } from "../test-data/file-trigger-test-watch";
 import * as clock from "./clock";
 import * as files from "./file-stamp";

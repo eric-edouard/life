@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+
 import { spendOfTurn, spendsOf, spendsOfLine, spendsOfVoice } from "./spends";
 
 const AT = "2026-11-21T10:00:00.000Z";

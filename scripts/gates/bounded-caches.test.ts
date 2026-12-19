@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+
 import type { CodeNode } from "@life/server/src/test-data/architecture-gate";
 import {
   calledOf,
@@ -7,6 +8,7 @@ import {
   parseCode,
   readGateCode,
 } from "@life/server/src/test-data/architecture-gate";
+
 import { isExempt } from "./exemptions";
 
 const parsedServerCode: () => {

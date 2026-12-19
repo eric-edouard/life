@@ -2,6 +2,7 @@
 import { Database } from "bun:sqlite";
 import { mkdir } from "node:fs/promises";
 import { join } from "node:path";
+
 import { newestBridged } from "@life/server/src/sources/bridges/bridged";
 import { newestGithub } from "@life/server/src/sources/github/github";
 import {

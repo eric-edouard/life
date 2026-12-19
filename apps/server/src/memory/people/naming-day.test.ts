@@ -1,4 +1,5 @@
 import { expect, spyOn, test } from "bun:test";
+
 import { voiceStore } from "../../test-data/store-fixtures";
 import { readNamingContext } from "./naming-day";
 import { readPeople } from "./read-people";

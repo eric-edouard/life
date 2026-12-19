@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test";
 import { randomUUID } from "node:crypto";
+
 import { countRows } from "@voice/db";
 import {
   people as peopleTable,
@@ -8,6 +9,7 @@ import {
   voiceSamples,
 } from "@voice/db/schema";
 import { eq } from "drizzle-orm";
+
 import { strangerRows } from "../store/profiles";
 import {
   app,

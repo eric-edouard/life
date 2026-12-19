@@ -7,6 +7,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { join } from "node:path";
+
 import { clock, DAY } from "../core/clock";
 import { setSettings, settings } from "../core/settings";
 import { communicationStylePath } from "../memory/communication-styles/communication-style-read";

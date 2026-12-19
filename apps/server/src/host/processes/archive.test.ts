@@ -10,6 +10,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+
 import { HOUR, MIN } from "../../core/clock";
 import { log, recentEvents } from "../../core/log";
 import { MACHINE_DIR, WINDOWS } from "../../core/platform";

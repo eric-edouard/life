@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+
 import { ModelAnalysisResult } from "../../records/model-analysis-result";
 import type { SourceEvent } from "../../records/source";
 import { eventKey } from "../../records/source";

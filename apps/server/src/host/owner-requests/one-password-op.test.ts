@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { existsSync, statSync } from "node:fs";
+
 import type { OpItemDetail, OpListItem, OpRunner } from "./one-password-op";
 import {
   classifyOpFailure,

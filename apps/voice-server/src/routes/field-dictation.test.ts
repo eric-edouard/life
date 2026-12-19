@@ -7,6 +7,7 @@ import {
   it,
   test,
 } from "bun:test";
+
 import { createApp } from "../app";
 import { loadSwitches, setSwitches } from "../store/switches";
 import {

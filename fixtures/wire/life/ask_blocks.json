@@ -50,7 +50,10 @@
     "body": {
       "columns": ["Category", "Paid"],
       "from": "life:payments-days:2026-11-01/2026-11-30",
-      "rows": [["Restaurants", 183], ["Groceries", 56]],
+      "rows": [
+        ["Restaurants", 183],
+        ["Groceries", 56]
+      ],
       "total": 239
     },
     "kind": "table"

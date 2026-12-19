@@ -1,4 +1,5 @@
 import { z } from "zod";
+
 import { digest } from "../core/hash";
 import type { SourceName } from "../core/source-name";
 import { MatterId } from "../wire/matter-id";
@@ -408,8 +409,10 @@ export interface MatterNowStep {
 
 type Opening = Extract<MatterEvent, { kind: "opened" }>;
 /** A matter as its events read now (`projectMatterEvents`): the one view readers use. */
-export interface MatterNow
-  extends Pick<Opening, "people" | "primary" | "projects"> {
+export interface MatterNow extends Pick<
+  Opening,
+  "people" | "primary" | "projects"
+> {
   areas?: string[];
   askAgainAt?: string | null;
   /** Current working Markdown document (hidden and marked `bodySuppressed` if any of its sources is deleted). */

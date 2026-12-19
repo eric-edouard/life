@@ -2,6 +2,7 @@ import { appendFileSync, existsSync, readFileSync } from "node:fs";
 import { chmod, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import process from "node:process";
+
 import {
   otaLandingHtml,
   SERVICE_WORKER,
@@ -281,8 +282,8 @@ const pushTo = async (
 ): Promise<number> => {
   const vapid = await readVapidKeys(files.keys);
   const outcomes = await Promise.all(
-    targets.map(
-      (sub: PushSubscriptionJson): Promise<string> => sendTo(sub, vapid)
+    targets.map((sub: PushSubscriptionJson): Promise<string> =>
+      sendTo(sub, vapid)
     )
   );
   const gone = new Set(

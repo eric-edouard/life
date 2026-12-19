@@ -9,12 +9,14 @@
 //   content, never a command, and a name is shown with the turns it was heard in.
 
 import { randomUUID } from "node:crypto";
+
 import type { connect, Db } from "@voice/db";
 import type {
   Suggestion,
   speakerAssignments,
   voiceSamples,
 } from "@voice/db/schema";
+
 import type { Result } from "../intelligence/index";
 import { latestValid } from "../intelligence/index";
 import type { Target } from "../speakers/index";

@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
 import { mkdirSync, rmSync } from "node:fs";
 import { dirname } from "node:path";
+
 import { writeWhole } from "../core/files";
 import { SubmittedRequestEvent as OwnerRequestLine } from "../memory/owner-requests/submitted-request-events";
 import { newestToldLife, TOLD_LIFE } from "../memory/units/told-life";

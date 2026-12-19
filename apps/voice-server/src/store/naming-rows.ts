@@ -3,6 +3,7 @@ import { conversations, live } from "@voice/db/schema";
 import type { SQL } from "drizzle-orm";
 import { and, sql } from "drizzle-orm";
 import { SQLiteSyncDialect } from "drizzle-orm/sqlite-core";
+
 import { latestSeqOf, touchedSinceSql, VOICE_CHANGE_KINDS } from "./change-log";
 
 interface NamingChange {

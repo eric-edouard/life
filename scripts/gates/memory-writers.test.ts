@@ -3,7 +3,9 @@
 // `deleted` correction only by the deletion door; memory.md's writer table is generated here. G2: see readWriteProblemsOf.
 import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
+
 import { repoFiles } from "@life/server/src/core/git";
+
 import type { SyntaxNode } from "./gate-source.test";
 import {
   nameOf,

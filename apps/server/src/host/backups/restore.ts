@@ -11,6 +11,7 @@ import {
   rmSync,
 } from "node:fs";
 import { dirname, join } from "node:path";
+
 import { rehomeRestoredAgentServiceNotes } from "../../agent-service-reads/store-copies";
 import { sha256Hasher, sha256Of } from "../../core/hash";
 import {

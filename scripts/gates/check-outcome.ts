@@ -8,9 +8,11 @@ import {
 } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join } from "node:path";
+
 import { iso, realTime, SECOND } from "@life/server/src/core/clock";
 import { sha256Hex } from "@life/server/src/core/hash";
 import { exec } from "@life/server/src/core/proc";
+
 import { readCleanTree } from "./check-trees";
 
 const GATE_LABEL = /^[a-z0-9]+(?:-[a-z0-9]+)*$/u;

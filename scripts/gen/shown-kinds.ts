@@ -1,5 +1,6 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+
 import { Push } from "@life/push-relay/push";
 import { isObject } from "@life/server/src/core/settings";
 import { ITEM_STATES } from "@life/server/src/host/owner-requests/life-thread";
@@ -25,11 +26,10 @@ import {
   settingDefinitionOf,
 } from "@life/server/src/wire/settings/setting-definitions";
 import { z } from "zod";
+
 import type { ShownKindEntry, ShownKinds } from "../../apps/design/src/catalog";
 import { RequestForOwnerGroup } from "../../apps/server/src/core/request-for-owner-group";
-import shownKindsFile from "../../docs/design/shown-kinds.json" with {
-  type: "json",
-};
+import shownKindsFile from "../../docs/design/shown-kinds.json" with { type: "json" };
 
 // The shown kinds (docs/glossary.md): everything Life's host or agent can make the phone show, from the server's and the
 // app's own lists, never copied. `ASK_KINDS` are what the server sends as asks and answers, each with a fixture, a decode

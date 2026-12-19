@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+
 import type { Correction } from "../../records/correction";
 import { hiding } from "./status-folds";
 

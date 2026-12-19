@@ -215,7 +215,10 @@ const rules: Record<string, Rule> = {
           ? context.sourceCode.getText(node.typeAnnotation)
           : "";
         if (text.includes('"open"') && text.includes('"answered"')) {
-          context.report({ message: "Use the canonical card state type", node });
+          context.report({
+            message: "Use the canonical card state type",
+            node,
+          });
         }
       },
     }),
@@ -293,7 +296,10 @@ const rules: Record<string, Rule> = {
           node.callee?.type === "MemberExpression" &&
           isIdentifier(node.callee.object, "console")
         ) {
-          context.report({ message: "Log through core/log, not console", node });
+          context.report({
+            message: "Log through core/log, not console",
+            node,
+          });
         }
       },
     }),
@@ -320,7 +326,10 @@ const rules: Record<string, Rule> = {
     create: (context) => ({
       Property(node) {
         if (node.shorthand !== true && propertyNameOf(node) === "tools") {
-          context.report({ message: "Memory model calls see words only", node });
+          context.report({
+            message: "Memory model calls see words only",
+            node,
+          });
         }
       },
     }),
@@ -332,8 +341,14 @@ const rules: Record<string, Rule> = {
   "platform-check-confined": {
     create: (context) => ({
       MemberExpression(node) {
-        if (isMember(node, "platform") && isIdentifier(node.object, "process")) {
-          context.report({ message: "Read the platform through its seam", node });
+        if (
+          isMember(node, "platform") &&
+          isIdentifier(node.object, "process")
+        ) {
+          context.report({
+            message: "Read the platform through its seam",
+            node,
+          });
         }
       },
     }),

@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test";
 import { X509Certificate } from "node:crypto";
+
 import {
   APPLE_APP_ATTEST_ROOT,
   cborOf,

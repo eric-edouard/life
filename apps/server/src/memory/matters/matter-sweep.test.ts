@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, test } from "bun:test";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+
 import { PREFERENCE_DEFAULTS } from "../../core/preferences";
 import { countReads, rowsFrom } from "../../test-data/read-counter";
 import {

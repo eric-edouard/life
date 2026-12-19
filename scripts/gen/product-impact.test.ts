@@ -1,6 +1,8 @@
 import { describe, expect, test as it } from "bun:test";
 import { join } from "node:path";
+
 import { gitOut } from "@life/server/src/core/git";
+
 import { withScratchDir } from "../shared/script-cli";
 import { productImpact } from "./product-impact";
 

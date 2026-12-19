@@ -2,8 +2,10 @@ import { describe, expect, it } from "bun:test";
 import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+
 import { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
+
 import { buildServer } from "../../host/http/mcp";
 import type { LifeServer } from "../../host/http/mcp-tool";
 import { compiledToolOf, lifeServerOf, tool } from "../../host/http/mcp-tool";

@@ -1,4 +1,5 @@
 import { Command } from "commander";
+
 import { settings } from "../../core/settings";
 import { hostPlatform } from "../platform/host-platform";
 import { hasVoiceJobs, voiceStart } from "../processes/voice";
@@ -316,10 +317,8 @@ const buildCodexSubcommand = (
     .command("model <model>")
     .description("Select a supported Codex model")
     .action(
-      setExit(
-        slot,
-        (model: string): Promise<number> =>
-          runCodexSelectModel(model, deps, signal)
+      setExit(slot, (model: string): Promise<number> =>
+        runCodexSelectModel(model, deps, signal)
       )
     );
   return codex;

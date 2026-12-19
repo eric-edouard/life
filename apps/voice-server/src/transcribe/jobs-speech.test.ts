@@ -1,6 +1,7 @@
 // The job worker with the speech service (jobs.ts `hear`): what it keeps, what it routes to MAI,
 // its failures, and authorized release of legacy unsent credit waits.
 import { expect, test } from "bun:test";
+
 import {
   events,
   sources,
@@ -9,6 +10,7 @@ import {
   UNTIL_CREDITS,
 } from "@voice/db/schema";
 import { eq } from "drizzle-orm";
+
 import { oggOpusSeconds } from "../cut/index";
 import { setSwitches } from "../store/switches";
 import { jobBench } from "../test-support/job-bench";

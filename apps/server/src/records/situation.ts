@@ -1,4 +1,5 @@
 import { z } from "zod";
+
 import { MadeBy } from "./fields";
 
 // Memory's situations (memory/situations/, memory/project-situations/, memory/matter-situations/: docs/SCHEMA.md).

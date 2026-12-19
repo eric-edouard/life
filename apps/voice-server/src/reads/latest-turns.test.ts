@@ -1,5 +1,6 @@
 import { afterAll, beforeEach, expect, test } from "bun:test";
 import { randomUUID } from "node:crypto";
+
 import { clock, DAY, MIN } from "@life/server/src/core/clock";
 import { sha256Hex } from "@life/server/src/core/hash";
 import {
@@ -9,6 +10,7 @@ import {
 } from "@voice/db/schema";
 import type { SQL } from "drizzle-orm";
 import { sql } from "drizzle-orm";
+
 import { createApp } from "../app";
 import { readRecentLikeness } from "../naming/sounds-like";
 import { services } from "../services";

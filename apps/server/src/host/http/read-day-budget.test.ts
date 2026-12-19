@@ -1,6 +1,8 @@
 import { describe, expect, test } from "bun:test";
 import { rm } from "node:fs/promises";
+
 import { createMcpHandler } from "@modelcontextprotocol/server";
+
 import { INDEX } from "../../memory/store/memory-paths";
 import { buildIndex } from "../../test-data/build-index";
 import {

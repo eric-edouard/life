@@ -1,4 +1,5 @@
 import type { Database } from "bun:sqlite";
+
 import { clock, DAY } from "../core/clock";
 import { requestedWorkSince } from "../core/settings";
 import { isWokenOnlyByHisWords } from "../records/registered-agent";

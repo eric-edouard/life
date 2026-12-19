@@ -9,6 +9,7 @@ import {
   spyOn,
 } from "bun:test";
 import { rmSync } from "node:fs";
+
 import { queuedEvents } from "../../agent-service-reads/agent-service-read";
 import { activeAssignmentOfMatter } from "../../agent-service-reads/matter-wake-reads";
 import { requestedWakeOf } from "../../agent-service-reads/requested-work";

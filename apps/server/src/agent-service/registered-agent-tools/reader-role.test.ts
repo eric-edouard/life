@@ -1,4 +1,5 @@
 import { describe, expect, it } from "bun:test";
+
 import { clock } from "../../core/clock";
 import { AGENT_SERVICE_ID } from "../../core/life-names";
 import { ASK_TOLD } from "../../events/events";

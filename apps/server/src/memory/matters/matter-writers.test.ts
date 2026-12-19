@@ -1,7 +1,9 @@
 import { describe, expect, it } from "bun:test";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+
 import { Glob } from "bun";
+
 import { MatterEvent } from "../../records/matter-event";
 import { NO_DELETIONS } from "../corrections/deletions";
 import type { MatterEventDraft } from "./matter-writer";

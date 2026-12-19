@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+
 import { readBplist } from "./bplist";
 
 // Made-up lists written by `plutil -convert binary1`.

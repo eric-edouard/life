@@ -1,4 +1,5 @@
 import { z } from "zod";
+
 import { slug } from "./fields";
 
 /** The owner's life areas (truth/areas.yaml): the one area vocabulary memory files things under. */

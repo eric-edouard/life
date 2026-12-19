@@ -1,5 +1,6 @@
 import { lstat, rename } from "node:fs/promises";
 import { dirname } from "node:path";
+
 import { WINDOWS } from "../../core/platform";
 import { exec } from "../../core/proc";
 

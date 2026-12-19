@@ -1,4 +1,5 @@
 import { expect, spyOn, test } from "bun:test";
+
 import type { InboxRequestForOwner } from "../../memory/owner-requests/owner-request-model";
 import { expectWire } from "../../test-data/connector/wire-fixture";
 import { answerWithResult } from "./answer-result";

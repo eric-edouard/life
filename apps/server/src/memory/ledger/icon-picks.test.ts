@@ -1,5 +1,6 @@
 import { afterEach, expect, spyOn, test } from "bun:test";
 import { rmSync } from "node:fs";
+
 import * as models from "../../models/llm";
 import type { MatterView } from "../matters/matters";
 import {

@@ -1,5 +1,6 @@
 // Canonical parsers every adapter composes: Apple time, phone digits, mail addresses and Message-IDs, MIME, ids, accounts.
 import { existsSync } from "node:fs";
+
 import type { SourceFile } from "../../records/source";
 
 export const APPLE_EPOCH_S = 978_307_200;

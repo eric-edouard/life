@@ -1,4 +1,5 @@
 import { join } from "node:path";
+
 import { IconPick } from "../../records/icon-pick";
 import type { LifeIconKey } from "../../wire/life-icons";
 import { LIFE_ICONS } from "../../wire/life-icons";

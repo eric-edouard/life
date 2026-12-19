@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, beforeEach, expect, test } from "bun:test";
 import { randomUUID } from "node:crypto";
+
 import {
   people,
   speakerAssignments,
@@ -7,6 +8,7 @@ import {
   voiceSamples,
 } from "@voice/db/schema";
 import { eq } from "drizzle-orm";
+
 import { ofItsSpeaker, readOwnTurns } from "../store/assignments";
 import { turnKey } from "../store/change-log";
 import { seedConversation, testDb } from "../test-support/testing";

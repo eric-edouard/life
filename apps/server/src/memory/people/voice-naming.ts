@@ -158,9 +158,9 @@ const callsNear = (
 const isQueuedPart = (part: SpokenPart, queue?: NamingContext["queue"]) =>
   Boolean(
     queue &&
-      part.voices.some((v, n) =>
-        queue.has(voiceKey(recordingJobOf(part.keys[n] ?? ""), v.label))
-      )
+    part.voices.some((v, n) =>
+      queue.has(voiceKey(recordingJobOf(part.keys[n] ?? ""), v.label))
+    )
   );
 
 /** Worth a naming read: queued card, long (`isSummarised`), near a call (`callsNear`), or message in `PLANNED_WITHIN`. */

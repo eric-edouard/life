@@ -3,6 +3,7 @@ import { afterAll, describe, expect, it, setSystemTime, test } from "bun:test";
 import { existsSync, mkdtempSync, readdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+
 import { GMAIL_SCOPE } from "../../core/gog";
 import { openReadOnly } from "../../core/sqlite";
 import {

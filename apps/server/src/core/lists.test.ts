@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+
 import { endingAtNewest, newestDays, packed } from "./lists";
 
 test("person pages back by whole days: a day is never cut, and `next` is the day to page back from", () => {

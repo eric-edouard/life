@@ -1,6 +1,7 @@
 import { describe, expect, it, test } from "bun:test";
 import { rmSync } from "node:fs";
 import { rm } from "node:fs/promises";
+
 import { clock } from "../../core/clock";
 import type { SourceEvent } from "../../records/source";
 import { periodWorld } from "../../test-data/period-world";

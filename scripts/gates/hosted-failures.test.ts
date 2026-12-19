@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+
 import { labelsOf } from "./hosted-failures";
 
 // Captured from tsc, Bun and the SwiftLint gate in a synthetic Git repository.

@@ -11,9 +11,11 @@ import {
 import { mkdtemp, readdir, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+
 import { connect, holdArchive, MIGRATIONS, migrateDb } from "@voice/db";
 import type { Dictation } from "@voice/db/schema";
 import { migrate } from "drizzle-orm/bun-sqlite/migrator";
+
 import { vouchedThrough } from "./mac/mac-socket";
 import { macView } from "./mac/mac-watch-view";
 import { idle } from "./mac/quiet-dictation";

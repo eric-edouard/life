@@ -1,7 +1,9 @@
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+
 import { sha256Hasher } from "@life/server/src/core/hash";
 import { exec, execOk } from "@life/server/src/core/proc";
+
 import project from "../../apps/ios/project.yml";
 import { startScriptProcess } from "../shared/script-cli";
 

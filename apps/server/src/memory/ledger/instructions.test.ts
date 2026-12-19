@@ -1,5 +1,6 @@
 import { afterEach, expect, test } from "bun:test";
 import { rmSync } from "node:fs";
+
 import { seedMatterEvents } from "../../test-data/test-matters";
 import { appendMatterEvent } from "../matters/matter-writer";
 import { MATTER_LOG } from "../store/memory-paths";

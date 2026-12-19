@@ -9,6 +9,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+
 import { LIFE_CODE_DIR } from "@life/server/src/core/paths";
 
 // tools/swap-life.sh, hermetic: PATH is the stub folder then /usr/bin:/bin, so the real osascript, pkill, pgrep, open

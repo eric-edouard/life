@@ -1,4 +1,5 @@
 import type { z } from "zod";
+
 import type {
   AgentRow,
   AssignmentRow,
@@ -21,8 +22,10 @@ import type { AgentPower } from "../runtimes/contract";
  * and its caller (`agentToolCallerOf`); `allowedAgentRoles`, the agents whose agent tool server lists it (`agentToolRoleOf`);
  * `turnRules`, what it is to its agent's turn (none: `ANY_TURN`).
  */
-export interface RegisteredAgentTool<S extends z.ZodObject>
-  extends Omit<ToolDefinition<S>, "isHisOnly" | "run"> {
+export interface RegisteredAgentTool<S extends z.ZodObject> extends Omit<
+  ToolDefinition<S>,
+  "isHisOnly" | "run"
+> {
   allowedAgentRoles: readonly AgentToolRole[];
   run: (
     args: z.infer<S>,

@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+
 import { syncStatusOf } from "../../apps/design/src/shown-kind";
 import { drawnAs, SHOWN_KINDS } from "./shown-kinds";
 

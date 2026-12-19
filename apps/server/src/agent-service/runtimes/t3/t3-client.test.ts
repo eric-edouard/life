@@ -1,5 +1,7 @@
 import { expect, test } from "bun:test";
+
 import { z } from "zod";
+
 import type { T3Socket } from "./t3-client";
 import { T3CallFailed, t3ClientOf } from "./t3-client";
 

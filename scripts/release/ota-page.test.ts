@@ -1,5 +1,6 @@
 import { describe, expect, it } from "bun:test";
 import { runInNewContext } from "node:vm";
+
 import { otaLandingHtml, versionInPage } from "./ota-page";
 import type {
   InstallView,

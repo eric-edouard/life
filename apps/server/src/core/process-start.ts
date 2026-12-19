@@ -1,4 +1,5 @@
 import { dlopen, FFIType } from "bun:ffi";
+
 import { isMac, WINDOWS } from "./platform";
 
 // When a process started, from the system's own record (no child process spawned): what tells a lock's writer from a

@@ -1,6 +1,7 @@
 // The designs app's map: the README's tabs and entries, the files it serves, and how it opens (in a browser, or from
 // the home screen).
 import files from "virtual:design-files";
+
 import readme from "../../../docs/design/README.md?raw";
 import type { Tab } from "./catalog";
 import { filesIn, pathsOf, tabsOf } from "./catalog";

@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test";
 import { join } from "node:path";
+
 import { clock } from "./clock";
 import { linesOf } from "./file-lines";
 import { heapMarkOf, isTrimDue, LOG_DIR, log, logFileOf } from "./log";

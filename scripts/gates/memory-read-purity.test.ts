@@ -1,6 +1,8 @@
 import { describe, expect, test as it } from "bun:test";
 import { readFile } from "node:fs/promises";
+
 import { repoFiles } from "@life/server/src/core/git";
+
 import type { SyntaxNode } from "./gate-source.test";
 import {
   isNode,
@@ -186,12 +188,10 @@ const moduleProblemsOf = (
   return problems;
 };
 const problemsOf = (sources: Source[]): string[] => {
-  const parsed: Parsed[] = sources.map(
-    ({ file, text }: Source): Parsed => ({
-      file,
-      nodes: nodesIn(parseCode(text, file)),
-    })
-  );
+  const parsed: Parsed[] = sources.map(({ file, text }: Source): Parsed => ({
+    file,
+    nodes: nodesIn(parseCode(text, file)),
+  }));
   const writerModules: Set<string> = writerModulesOf(parsed);
   return parsed.flatMap((p: Parsed): string[] =>
     moduleProblemsOf(p, writerModules)
@@ -237,12 +237,10 @@ describe("memory-reads-never-refresh-writes", (): void => {
     const sources: Source[] = await Promise.all(
       repoFiles(".", [`${ROOT}memory`], [".ts"])
         .filter((file: string): boolean => !TEST_FILE.test(file))
-        .map(
-          async (file: string): Promise<Source> => ({
-            file,
-            text: await readFile(file, "utf8"),
-          })
-        )
+        .map(async (file: string): Promise<Source> => ({
+          file,
+          text: await readFile(file, "utf8"),
+        }))
     );
     expect(problemsOf(sources)).toStrictEqual([]);
     expect(

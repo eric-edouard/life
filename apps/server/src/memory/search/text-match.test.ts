@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+
 import { focus, holdsAll } from "./text-match";
 
 test("a long hit, a voice passage or a note, keeps its lines holding a word, cut to its max; a short one stays whole", () => {

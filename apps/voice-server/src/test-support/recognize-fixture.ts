@@ -2,6 +2,7 @@
 // conversations, voice samples and the owner's answers into it.
 import { afterAll, beforeAll, beforeEach, expect } from "bun:test";
 import { randomUUID } from "node:crypto";
+
 import type { Turn } from "@voice/db/schema";
 import {
   conversations,
@@ -11,6 +12,7 @@ import {
   voiceSamples,
 } from "@voice/db/schema";
 import { eq, sql } from "drizzle-orm";
+
 import { createApp } from "../app";
 import { services } from "../services";
 import { recognize as recognizeJob } from "../speakers/recognize";

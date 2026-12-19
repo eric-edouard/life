@@ -1,4 +1,5 @@
 import { expect, spyOn, test } from "bun:test";
+
 import * as lock from "../core/lock";
 import * as todoList from "../todo-list/backend";
 import { gateway } from "./gateway";

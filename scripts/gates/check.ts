@@ -11,8 +11,10 @@ import { rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import process from "node:process";
+
 import { MIN } from "@life/server/src/core/clock";
 import { git, gitOut } from "@life/server/src/core/git";
+
 import { parseScriptArgs } from "../shared/script-cli";
 import { checkCommands, TEST_ROOTS } from "./check-commands";
 import { INTERRUPTED_CHECK, isInterruptedStep } from "./check-interruption";
@@ -480,9 +482,8 @@ await Promise.all(
           "voice-test-times.json",
         ].includes(entry)
     )
-    .map(
-      (entry: string): Promise<void> =>
-        rm(`derived/check/${entry}`, { force: true, recursive: true })
+    .map((entry: string): Promise<void> =>
+      rm(`derived/check/${entry}`, { force: true, recursive: true })
     )
 );
 

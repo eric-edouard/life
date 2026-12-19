@@ -1,5 +1,6 @@
 import type { Database } from "bun:sqlite";
 import { existsSync } from "node:fs";
+
 import type { AgentStatus } from "../core/agent-lifecycle";
 import type { AgentRole } from "../core/agent-role";
 import { clock, DAY } from "../core/clock";

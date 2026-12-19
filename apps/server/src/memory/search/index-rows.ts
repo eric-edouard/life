@@ -1,4 +1,5 @@
 import type { Database } from "bun:sqlite";
+
 import { sliceWellFormedOf } from "../../core/clip-words";
 import { redact } from "../../core/redact";
 import type { SourceName } from "../../core/source-name";

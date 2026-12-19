@@ -10,9 +10,11 @@
 // quiet ranges.
 
 import { setImmediate } from "node:timers/promises";
+
 import { clock } from "@life/server/src/core/clock";
 import type { Db } from "@voice/db";
 import type { ParsedTranscript } from "@voice/db/schema";
+
 import { macSocket } from "../mac/index";
 import { recognize, uncleanTurn } from "../speakers/index";
 import type { AudioStore } from "../store/index";

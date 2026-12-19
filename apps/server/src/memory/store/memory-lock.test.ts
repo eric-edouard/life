@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test";
 import { rmSync, writeFileSync } from "node:fs";
+
 import { held, releasePath, takeOwned } from "../../core/lock";
 import {
   isLocked,

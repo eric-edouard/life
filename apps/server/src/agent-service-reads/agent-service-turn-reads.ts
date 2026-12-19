@@ -1,5 +1,7 @@
 import type { Database } from "bun:sqlite";
+
 import { z } from "zod";
+
 import type { TurnSpent } from "../memory/runs/spends";
 import { spendOfTurn } from "../memory/runs/spends";
 import type { TurnRow } from "./agent-service-read";
@@ -23,13 +25,15 @@ const RAN = "not (turn.cause = 'move_notes' and turn.begun_at is null)";
 
 /** One ended turn's tokens, written when it ended (`close()`). */
 export type TurnTokens = {
-  [K in
-    | "agent_id"
-    | "assignment_id"
-    | "ended_at"
-    | "tokens_cached"
-    | "tokens_in"
-    | "tokens_out"]: NonNullable<TurnSpent[K]>;
+  [
+    K in
+      | "agent_id"
+      | "assignment_id"
+      | "ended_at"
+      | "tokens_cached"
+      | "tokens_in"
+      | "tokens_out"
+  ]: NonNullable<TurnSpent[K]>;
 };
 
 /** The turns that ended since `since` (the last report), by `turn_by_ended`: a turn running across a report shows in the next. */

@@ -1,4 +1,5 @@
 import { expect, test as it } from "bun:test";
+
 import {
   agentOf,
   assignmentOf,

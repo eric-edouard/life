@@ -2,6 +2,7 @@
 // page is.
 import type { ReactNode } from "react";
 import { useEffect, useRef, useState } from "react";
+
 import type { ShownKindPage } from "../../../../scripts/gen/shown-kinds";
 import { STAMPS_URL, urlOf } from "../catalog";
 import type { SyncStatus } from "../shown-kind";
@@ -10,10 +11,10 @@ import { syncStatusOf } from "../shown-kind";
 export function Header({ about, title }: { about?: ReactNode; title: string }) {
   return (
     <header className="flex flex-col gap-3">
-      <h1 className="m-0 font-bold text-[clamp(2rem,5vw,3.25rem)] leading-none tracking-tight">
+      <h1 className="m-0 text-[clamp(2rem,5vw,3.25rem)] leading-none font-bold tracking-tight">
         {title}
       </h1>
-      {about ? <p className="m-0 max-w-[60ch] text-muted">{about}</p> : null}
+      {about ? <p className="text-muted m-0 max-w-[60ch]">{about}</p> : null}
     </header>
   );
 }
@@ -32,7 +33,7 @@ const TONE: Partial<Record<SyncStatus, string>> = {
 export function StatusChip({ status }: { status: SyncStatus }) {
   return (
     <span
-      className={`shrink-0 rounded-full bg-tint px-2.5 py-0.5 text-meta ${TONE[status] ?? "text-muted"}`}
+      className={`bg-tint text-meta shrink-0 rounded-full px-2.5 py-0.5 ${TONE[status] ?? "text-muted"}`}
     >
       {status.charAt(0).toUpperCase() + status.slice(1)}
     </span>
@@ -102,5 +103,5 @@ export function Drawing({
       box.textContent = `${component} can't draw these props: ${error}`;
     }
   }, [components, component, props]);
-  return <div className="overflow-hidden rounded-block" ref={host} />;
+  return <div className="rounded-block overflow-hidden" ref={host} />;
 }

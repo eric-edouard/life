@@ -1,4 +1,5 @@
 import { describe, expect, it, setDefaultTimeout } from "bun:test";
+
 import { INTERRUPTED_CHECK } from "../gates/check-interruption";
 import { stepPromotion } from "./promotion";
 import { commandOf, localResultOf } from "./promotion-io";

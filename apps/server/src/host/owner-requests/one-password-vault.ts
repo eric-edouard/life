@@ -1,5 +1,7 @@
 import { existsSync, readFileSync, rmSync } from "node:fs";
+
 import { z } from "zod";
+
 import { clock } from "../../core/clock";
 import { notDone } from "../../core/refused";
 import { SECRETS, writeSecret } from "../../core/secret";

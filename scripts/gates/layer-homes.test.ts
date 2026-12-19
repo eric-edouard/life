@@ -4,7 +4,9 @@
 import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { basename } from "node:path";
+
 import { repoFiles } from "@life/server/src/core/git";
+
 import type { Exemption } from "./exemptions";
 import { readExemptions } from "./exemptions";
 import type { SyntaxNode } from "./gate-source.test";

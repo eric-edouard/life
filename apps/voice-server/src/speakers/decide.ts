@@ -14,6 +14,7 @@
 
 import { dotOf } from "@life/server/src/core/embedder";
 import type { Candidates } from "@voice/db/schema";
+
 import type { Vector } from "../shared/index";
 import { RECOGNITION } from "./recognition";
 import { averageLinkageSync } from "./voice-linkage";

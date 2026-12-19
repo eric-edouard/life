@@ -1,4 +1,5 @@
 import { Command } from "commander";
+
 import { settings } from "../../core/settings";
 import {
   changeSetting,

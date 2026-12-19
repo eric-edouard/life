@@ -1,5 +1,6 @@
 import { describe, expect, it } from "bun:test";
 import { join } from "node:path";
+
 import { testWorkspace } from "../shared/test-workspace";
 import { closureWarnings } from "./sweep-closures";
 

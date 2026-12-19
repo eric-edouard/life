@@ -8,7 +8,9 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+
 import type { Command } from "commander";
+
 import { repoFiles } from "../core/git";
 import { LIFE_CODE_DIR } from "../core/paths";
 import { buildProgram } from "../host/cli";
@@ -77,9 +79,9 @@ const flagStepOf = (
     skip: Number(
       Boolean(
         (option.required || option.optional) &&
-          !token.includes("=") &&
-          next &&
-          !next.startsWith("-")
+        !token.includes("=") &&
+        next &&
+        !next.startsWith("-")
       )
     ),
   };

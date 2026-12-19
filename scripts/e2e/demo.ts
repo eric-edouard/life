@@ -1,6 +1,7 @@
 import { cpSync, existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join, resolve } from "node:path";
+
 import { clock, daysBefore } from "@life/server/src/core/clock";
 import { digest } from "@life/server/src/core/hash";
 import { pathInside } from "@life/server/src/core/path-inside";
@@ -17,6 +18,7 @@ import {
 import { ownerHold } from "@life/server/src/memory/pages/pages";
 import { MatterEvent } from "@life/server/src/records/matter-event";
 import { madeBy, unit } from "@life/server/src/test-data/record-fixtures";
+
 import { APP_FOLDERS, MACHINE_DIR } from "../../apps/server/src/core/platform";
 import { parseOwnerText } from "../../apps/server/src/records/owner-text";
 import { parseScriptArgs } from "../shared/script-cli";

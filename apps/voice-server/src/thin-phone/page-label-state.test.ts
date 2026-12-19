@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+
 import { PageLabelState } from "./page-label-state";
 import type { Piece } from "./page-rules";
 

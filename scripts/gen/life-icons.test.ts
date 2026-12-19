@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
+
 import { LIFE_ICONS_SWIFT, lifeIconsSwift, pathsOf } from "./life-icons";
 
 const DRAWN = /^[MLHVCQAZ0-9. -]+$/;

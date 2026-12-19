@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test";
 import { join } from "node:path";
+
 import { newId, sameSecret, sha256Hasher, sha256Hex } from "./hash";
 
 const TWO_IDS = /^agt_[0-9a-f]{12} dec_[0-9a-f]{12}$/;

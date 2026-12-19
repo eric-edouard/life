@@ -1,6 +1,8 @@
 import { join } from "node:path";
+
 import { Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
+
 import { isOn, off } from "../../core/outputs";
 import { LIFE_CODE_DIR } from "../../core/paths";
 import { isOwnLife } from "../../core/platform";

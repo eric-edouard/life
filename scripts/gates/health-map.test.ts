@@ -1,6 +1,8 @@
 import { describe, expect, test } from "bun:test";
+
 import { gitOut } from "@life/server/src/core/git";
 import { sha256Hex } from "@life/server/src/core/hash";
+
 import map from "../../docs/health/map.json" with { type: "json" };
 
 const listedTest = test.skipIf(!process.env.LIFE_LISTED);

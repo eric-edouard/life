@@ -2,6 +2,7 @@ import { describe, expect, setSystemTime, spyOn, test } from "bun:test";
 import { rmSync } from "node:fs";
 import { rm } from "node:fs/promises";
 import { basename, dirname } from "node:path";
+
 import { HOUR, MIN, SECOND } from "../../core/clock";
 import * as fileTrigger from "../../core/file-trigger";
 import { setSettings, settings } from "../../core/settings";

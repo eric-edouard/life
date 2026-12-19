@@ -2,7 +2,9 @@ import { afterEach, describe, expect, test } from "bun:test";
 import { cpSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+
 import { sha256Hex } from "@life/server/src/core/hash";
+
 import { applyPatches, refuseChangedPatches } from "./embedded-t3-build";
 import { EMBEDDED_T3_PATCHES, EMBEDDED_T3_PIN } from "./embedded-t3-pin";
 

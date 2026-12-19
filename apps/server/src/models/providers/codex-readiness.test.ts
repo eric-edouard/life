@@ -2,6 +2,7 @@ import { describe, expect, it } from "bun:test";
 import { chmod, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+
 import { askCodexWith, readCodexReadiness, signInCodex } from "./codex";
 import type { CodexResolveResult, StagedCodexBinary } from "./codex-binary";
 import type { CodexReadiness, CodexVerificationReport } from "./codex-verify";
@@ -136,13 +137,12 @@ const runOpposingHomesScenario = async (
         resolveBinary,
         verifyBinary: verifiedReport,
       }),
-      catchErrorName(
-        (): Promise<unknown> =>
-          askCodexWith(call, {
-            codexHome: signedOutHome,
-            resolveBinary,
-            verifyBinary: verifiedReport,
-          })
+      catchErrorName((): Promise<unknown> =>
+        askCodexWith(call, {
+          codexHome: signedOutHome,
+          resolveBinary,
+          verifyBinary: verifiedReport,
+        })
       ),
     ]);
   return {

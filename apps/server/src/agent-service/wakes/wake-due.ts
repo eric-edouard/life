@@ -212,13 +212,13 @@ async function wake(agentService: AgentService, a: AgentRow, s: AssignmentRow) {
         const again = dueOf(db, a.id, s.id);
         return Boolean(
           again &&
-            again.at <= clock().getTime() &&
-            again.rank === found.rank &&
-            again.cause === found.cause &&
-            found.selectedEvents.every((event) =>
-              again.selectedEvents.some((next) => next.rowid === event.rowid)
-            ) &&
-            again.s.matter_id === found.s.matter_id
+          again.at <= clock().getTime() &&
+          again.rank === found.rank &&
+          again.cause === found.cause &&
+          found.selectedEvents.every((event) =>
+            again.selectedEvents.some((next) => next.rowid === event.rowid)
+          ) &&
+          again.s.matter_id === found.s.matter_id
         );
       },
       mode: "wake",

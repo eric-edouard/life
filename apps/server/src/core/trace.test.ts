@@ -1,4 +1,5 @@
 import { describe, expect, spyOn, test } from "bun:test";
+
 import { newTraceId, parseTraceId, recordSpan, TRACE_HEADER } from "./trace";
 
 const TRACE_HEX = /^[0-9a-f]{16}$/u;

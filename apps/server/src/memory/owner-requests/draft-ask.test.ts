@@ -7,6 +7,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { join } from "node:path";
+
 import { digest } from "../../core/hash";
 import { OWNER_DATA_DIR } from "../../core/paths";
 import { ME } from "../../records/people-file";

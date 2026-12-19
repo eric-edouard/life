@@ -2,6 +2,7 @@ import { expect, test } from "bun:test";
 import { existsSync } from "node:fs";
 import { homedir } from "node:os";
 import { join, posix, win32 } from "node:path";
+
 import { CODEX } from "../test-data/codex-fixture";
 import { pathInside } from "./path-inside";
 import { LIFE_CODE_DIR, OWNER_DATA_DIR } from "./paths";

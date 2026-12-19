@@ -1,6 +1,7 @@
 import type { Database } from "bun:sqlite";
 import { existsSync, mkdirSync } from "node:fs";
 import { dirname, join } from "node:path";
+
 import { clock, DAY } from "../../core/clock";
 import { LIFE_STATE_DIR } from "../../core/paths";
 import { openReadOnly, openWritable } from "../../core/sqlite";

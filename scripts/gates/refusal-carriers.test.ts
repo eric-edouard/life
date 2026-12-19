@@ -1,4 +1,5 @@
 import { expect, test as it } from "bun:test";
+
 import { readGateCode } from "@life/server/src/test-data/architecture-gate";
 
 // A refusal is a `Refused` (`core/refused.ts`) carrying its kind: no code reads a prefix back from words but

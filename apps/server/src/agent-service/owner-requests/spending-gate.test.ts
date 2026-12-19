@@ -1,11 +1,11 @@
 import { describe, expect, it, onTestFinished } from "bun:test";
 import { rm } from "node:fs/promises";
+
 import {
   MAIN_ASK,
   openTurn,
   SPENDING_STOP,
 } from "../../agent-service-reads/agent-service-read";
-
 import {
   assignmentSpendOf,
   matterDirectTurnsOf,

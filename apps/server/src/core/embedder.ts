@@ -1,4 +1,5 @@
 import { z } from "zod";
+
 import { digest } from "./hash";
 
 // Search by meaning's model, for the voice server's voice and Life's memory alike: EmbeddingGemma-300M (Q8), run on the Mac by

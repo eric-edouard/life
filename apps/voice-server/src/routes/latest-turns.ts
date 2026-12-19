@@ -1,5 +1,6 @@
 // What was heard last, for the phone's Pendant page (reads/latest-turns.ts). The device's token only: it carries words.
 import { createRoute, z } from "@hono/zod-openapi";
+
 import {
   latestPassages,
   listeningStates,

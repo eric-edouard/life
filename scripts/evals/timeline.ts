@@ -18,6 +18,7 @@ import { LocalTime } from "@life/server/src/records/episode";
 import type { Stay } from "@life/server/src/sources/voice-server/voice-server-places";
 import { visits } from "@life/server/src/sources/voice-server/voice-server-places";
 import { z } from "zod";
+
 import { parseScriptArgs } from "../shared/script-cli";
 
 export const TruthSet = z.object({

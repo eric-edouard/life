@@ -4,6 +4,7 @@ import { createRoute, z } from "@hono/zod-openapi";
 import type { Db } from "@voice/db";
 import type { conversations } from "@voice/db/schema";
 import { intelligenceProviders, intelligenceStates } from "@voice/db/schema";
+
 import { latestSummary, Result, setOwnerTitle } from "../intelligence/index";
 import type { Services } from "../services";
 import { Instant } from "../shared/index";

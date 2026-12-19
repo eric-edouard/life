@@ -1,4 +1,5 @@
 import { describe, expect, it } from "bun:test";
+
 import { COMMAND_TIMEOUT, OTA_FILE, otaBranch } from "./door-ota-fixture.test";
 
 describe("merge-door-scripts-isolated", (): void => {

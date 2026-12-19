@@ -1,4 +1,5 @@
 import { join } from "node:path";
+
 import { clock } from "../../core/clock";
 import { readJson, writeJson } from "../../core/files";
 import { log } from "../../core/log";
@@ -313,17 +314,15 @@ async function readChannelsFor(
     try {
       const events = await c.read(now, naming, people);
       out.push(
-        ...events.map(
-          (e): WaitEvent => ({
-            matchable: e.matchable,
-            source: {
-              at: e.at ?? `${e.day}T00:00:00.000Z`,
-              channel: c.name,
-              ref: e.eventId,
-            },
-            when: { at: e.at, day: e.day },
-          })
-        )
+        ...events.map((e): WaitEvent => ({
+          matchable: e.matchable,
+          source: {
+            at: e.at ?? `${e.day}T00:00:00.000Z`,
+            channel: c.name,
+            ref: e.eventId,
+          },
+          when: { at: e.at, day: e.day },
+        }))
       );
     } catch (error) {
       log("source.read", { ...errorOf(error), ok: false, what: c.name });

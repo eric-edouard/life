@@ -1,4 +1,5 @@
 import { afterEach, expect, setSystemTime, test } from "bun:test";
+
 import { queuedEvents } from "../../agent-service-reads/agent-service-read";
 import { clock, HOUR, MIN } from "../../core/clock";
 import { paymentsChannelOf } from "../../events/event-channels";

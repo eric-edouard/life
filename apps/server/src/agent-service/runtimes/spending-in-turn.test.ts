@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+
 import { inTurnSpendingStop } from "./spending-in-turn";
 
 // Regression case: spending-reports-heard-together. T3 can deliver several usage reports in one frame (a reconnect's

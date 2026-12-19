@@ -1,4 +1,5 @@
 import type { Database } from "bun:sqlite";
+
 import type { Correction } from "../../records/correction";
 import { FactCheck, isEndingFactCheck } from "../../records/fact-check";
 import { FactCheckAnswer } from "../../records/fact-check-answer";

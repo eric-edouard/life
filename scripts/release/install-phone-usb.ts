@@ -11,9 +11,11 @@
 // (nothing of the owner's is committed).
 
 import { rmSync } from "node:fs";
+
 import { buildNumber } from "@life/server/src/core/clock";
 import { git, gitOut } from "@life/server/src/core/git";
 import { execOk } from "@life/server/src/core/proc";
+
 import { inHeavyLane } from "../gates/heavy-lane";
 import { parseScriptArgs, timedStep } from "../shared/script-cli";
 import { archive, checkouts } from "./dsyms";

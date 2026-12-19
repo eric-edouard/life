@@ -1,4 +1,5 @@
 import { afterEach, expect, test } from "bun:test";
+
 import { CAA_NONE, porkbunDns } from "./dns";
 
 const real = globalThis.fetch;

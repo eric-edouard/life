@@ -3,6 +3,7 @@ import { expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
+
 import { SourceEvent } from "../../records/source";
 import { PHOTOS_STORE_SCHEMA } from "../../test-data/store-fixtures";
 import type { Contact } from "../shared/normalize";

@@ -2,6 +2,7 @@ import { expect, test } from "bun:test";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+
 import { DAY } from "../core/clock";
 import { readPeople } from "../memory/people/read-people";
 import { openBridged } from "../sources/archive/archive-store";

@@ -2,6 +2,7 @@ import { Database } from "bun:sqlite";
 import { expect, test } from "bun:test";
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+
 import { openReadOnly } from "../../core/sqlite";
 import { whatsappFixture } from "../../test-data/store-fixtures";
 import { archiveCheckpointPath, archiveDb } from "../archive/archived";

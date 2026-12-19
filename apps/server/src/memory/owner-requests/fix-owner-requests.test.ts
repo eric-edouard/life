@@ -7,6 +7,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { join } from "node:path";
+
 import { BRIDGES } from "../../sources/matrix/matrix-homeserver";
 import { expectWire } from "../../test-data/connector/wire-fixture";
 import { inputs } from "../../test-data/owner-requests-test-inputs";

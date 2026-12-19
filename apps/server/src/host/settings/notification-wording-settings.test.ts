@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+
 import type { Settings } from "../../core/settings";
 import {
   readSettings,

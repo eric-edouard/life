@@ -1,6 +1,7 @@
 import { afterEach, expect, test as it, spyOn } from "bun:test";
 import { mkdirSync, rmSync } from "node:fs";
 import { dirname } from "node:path";
+
 import { isSectionOn } from "../../core/add-ons";
 import { writeJson } from "../../core/files";
 import { setSettings, settings } from "../../core/settings";

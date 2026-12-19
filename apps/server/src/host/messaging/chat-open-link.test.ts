@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+
 import { chatOpenLinkOf } from "./chat-list";
 
 test('chat-open-link-exact-or-root: "Open in <app>" exactly when the link is its thread, "Open <app>" for its root, none without an app', () => {

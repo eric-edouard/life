@@ -2,9 +2,11 @@
 // replayed copy of his Life (docs/operations.md, "The replay"), the rows named by his cases' keys. Spends observer calls.
 import { rmSync } from "node:fs";
 import { join } from "node:path";
+
 import { clock } from "@life/server/src/core/clock";
 import { readJson } from "@life/server/src/core/files";
 import { z } from "zod";
+
 import { parseScriptArgs, startScriptProcess } from "../shared/script-cli";
 import { alone, COPIES } from "./measured-copy";
 import type { ReplayCases } from "./replay";

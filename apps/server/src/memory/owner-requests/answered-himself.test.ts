@@ -12,6 +12,7 @@ import { rmSync } from "node:fs";
 import { mkdtempDisposable } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+
 import { DAY, MIN } from "../../core/clock";
 import type { SourceEvent } from "../../records/source";
 import { readGmailSentTo } from "../../sources/mail/gmail-archive";
@@ -136,18 +137,16 @@ const kitChat = (
   messages: { fromMe: boolean; min: number }[],
   chat = "155@s.whatsapp.net"
 ) => {
-  const events = messages.map(
-    ({ fromMe, min }): SourceEvent => ({
-      at: later(min * MIN).toISOString(),
-      chat,
-      chatName: "Kit Moreau",
-      fromMe,
-      id: `m${min}`,
-      sender: fromMe ? "me" : "Kit Moreau",
-      source: "whatsapp",
-      text: "Friday is fine",
-    })
-  );
+  const events = messages.map(({ fromMe, min }): SourceEvent => ({
+    at: later(min * MIN).toISOString(),
+    chat,
+    chatName: "Kit Moreau",
+    fromMe,
+    id: `m${min}`,
+    sender: fromMe ? "me" : "Kit Moreau",
+    source: "whatsapp",
+    text: "Friday is fine",
+  }));
   return {
     kind: "chat",
     label: "WhatsApp",

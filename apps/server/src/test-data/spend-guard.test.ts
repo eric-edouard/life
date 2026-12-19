@@ -1,6 +1,7 @@
 import { expect, setSystemTime, test } from "bun:test";
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+
 import { LOG_DIR } from "../core/log";
 import { setSettings, settings } from "../core/settings";
 import { monthBudgetOf, spendGuard } from "../host/status/spending";

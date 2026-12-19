@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test";
 import { join } from "node:path";
+
 import { IS_COMPILED_HELPER, isToolsFirstOnPath } from "./helper-environment";
 import { LIFE_CODE_DIR, selfCommandOf } from "./paths";
 

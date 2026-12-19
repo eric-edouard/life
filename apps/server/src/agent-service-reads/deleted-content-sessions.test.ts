@@ -1,5 +1,6 @@
 import { Database } from "bun:sqlite";
 import { expect, test } from "bun:test";
+
 import { deletionsOf } from "../memory/corrections/deletions";
 import type { Correction } from "../records/correction";
 import { SCHEMA } from "./agent-service-schema";

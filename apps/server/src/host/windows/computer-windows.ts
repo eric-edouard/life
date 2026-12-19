@@ -1,6 +1,7 @@
 import { statfsSync } from "node:fs";
 import { cpus, totalmem } from "node:os";
 import { parse } from "node:path";
+
 import { LOCAL_SPEECH_LANGUAGES } from "../../core/local-speech-languages";
 import { APP_DATA } from "../../core/platform";
 import { computerLineOf, freeSpaceOf } from "../platform/computer-facts";

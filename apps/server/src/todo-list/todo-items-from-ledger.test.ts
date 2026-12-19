@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+
 import type { LedgerEntry } from "../records/ledger-entry";
 import {
   openTodoItemsOf,

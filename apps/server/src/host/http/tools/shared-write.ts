@@ -1,4 +1,5 @@
 import type { z } from "zod";
+
 import { notDone } from "../../../core/refused";
 import type { MainSessionAct } from "../../../wire/main-session-wire";
 import type { Caller } from "../../connector/tool-call";
@@ -139,8 +140,10 @@ interface SurfaceInput {
  * ("Ask Life only", "the connector only"); `access`, the connector's (every tool through the agent tool server but a read is a `write`);
  * `allowedAgentRoles`, the agents whose agent tool server lists it; `turnRules`, what it is to an agent tool server agent's turn (`TurnRules`).
  */
-export interface SharedWrite<S extends z.ZodObject>
-  extends Omit<ToolDefinition<S>, "isData" | "run"> {
+export interface SharedWrite<S extends z.ZodObject> extends Omit<
+  ToolDefinition<S>,
+  "isData" | "run"
+> {
   agentTool?: SurfaceInput;
   allowedAgentRoles: readonly AgentToolRole[];
   connector?: SurfaceInput;

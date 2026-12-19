@@ -9,7 +9,6 @@ import { clock } from "../../core/clock";
 import { settings } from "../../core/settings";
 import type { AgentService } from "../store/agent-service-writes";
 import { switchAgentSession } from "../store/agent-session-writes";
-
 import type { Runtime } from "./contract";
 
 // Which runtime runs an agent: the one the agent service drives for its T3 instance (`runtimeFor`). An instance it

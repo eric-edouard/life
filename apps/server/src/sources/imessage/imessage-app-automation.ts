@@ -1,5 +1,6 @@
 import { existsSync } from "node:fs";
 import { dirname, join } from "node:path";
+
 import { clock } from "../../core/clock";
 import type { AutomationAct } from "../../core/imessage-automation";
 import { IMESSAGE_CLI_DIR } from "../../core/paths";

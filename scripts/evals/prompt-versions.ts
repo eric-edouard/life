@@ -2,17 +2,15 @@
 // `scripts/evals/prompt-versions.test.ts` and shown per prompt in docs/prompts.md.
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+
 import { sha256Hex } from "@life/server/src/core/hash";
 import { LIFE_CODE_DIR } from "@life/server/src/core/paths";
 import { askOnce, llmFor } from "@life/server/src/models/llm";
 import { missingFirstRouteKeyOf } from "@life/server/src/models/runtime-auth";
 import { z } from "zod";
-import context from "../../apps/server/src/test-data/agent-prompt-context.json" with {
-  type: "json",
-};
-import stageData from "../../apps/server/src/test-data/model-stage-fixtures.json" with {
-  type: "json",
-};
+
+import context from "../../apps/server/src/test-data/agent-prompt-context.json" with { type: "json" };
+import stageData from "../../apps/server/src/test-data/model-stage-fixtures.json" with { type: "json" };
 import { parseScriptArgs } from "../shared/script-cli";
 
 /** A prompt file's frozen record in `prompts/versions.json`: its text's digest and the cases re-run when it was made
@@ -439,9 +437,8 @@ export async function renderedSystemProblemsOf(
   ) {
     return [];
   }
-  const { readOwnerName } = await import(
-    "@life/server/src/models/prompt-parts"
-  );
+  const { readOwnerName } =
+    await import("@life/server/src/models/prompt-parts");
   const calls = z
     .array(CaseCall)
     .parse(JSON.parse(readCode(`prompts/rechecks/${stage}.calls.json`)));
@@ -463,18 +460,16 @@ const readAssignmentMessage = async (
   stage: "first-turn" | "spending-stop"
 ): Promise<string> => {
   if (stage === "first-turn") {
-    const { firstTurnOf } = await import(
-      "@life/server/src/agent-service/assignments/first-turns"
-    );
+    const { firstTurnOf } =
+      await import("@life/server/src/agent-service/assignments/first-turns");
     return firstTurnOf({
       ...context.assignment,
       opened_by: "owner",
     });
   }
 
-  const { spendingStopMessageOf } = await import(
-    "@life/server/src/agent-service/owner-requests/spending-stop"
-  );
+  const { spendingStopMessageOf } =
+    await import("@life/server/src/agent-service/owner-requests/spending-stop");
   const { usd, stop, step } = context.spending;
   return spendingStopMessageOf(usd, stop, step).line;
 };
@@ -483,9 +478,8 @@ const readAgentStageSystem = async (
   item: StageCase
 ): Promise<string | undefined> => {
   if (stage === "spending-stop-waiting") {
-    const { spendingStopWaitingMessage } = await import(
-      "@life/server/src/agent-service/owner-requests/spending-stop"
-    );
+    const { spendingStopWaitingMessage } =
+      await import("@life/server/src/agent-service/owner-requests/spending-stop");
     return spendingStopWaitingMessage();
   }
   if (
@@ -493,9 +487,8 @@ const readAgentStageSystem = async (
     stage === "answer-first" ||
     stage === "main-session"
   ) {
-    const { readMainBrief, rulesOf } = await import(
-      "@life/server/src/agent-service/assignments/agent-packet"
-    );
+    const { readMainBrief, rulesOf } =
+      await import("@life/server/src/agent-service/assignments/agent-packet");
     return stage === "agent-service-brief"
       ? rulesOf(context.worker, item.ownLife ?? false)
       : readMainBrief();
@@ -525,18 +518,14 @@ const readSessionMessage = async (
   stage: string,
   item: StageCase
 ): Promise<string> => {
-  const { messageOf, SETUP_INTERVIEW, steeredOf } = await import(
-    "@life/server/src/agent-service/main-session/main-session-prompt"
-  );
-  const { carriedOf } = await import(
-    "@life/server/src/agent-service/main-session/main-session-fresh"
-  );
-  const { answerEntry, openEntry } = await import(
-    "@life/server/src/agent-service/main-session/thread-entries"
-  );
-  const { openAgentServiceStore } = await import(
-    "@life/server/src/agent-service/store/agent-service-writes"
-  );
+  const { messageOf, SETUP_INTERVIEW, steeredOf } =
+    await import("@life/server/src/agent-service/main-session/main-session-prompt");
+  const { carriedOf } =
+    await import("@life/server/src/agent-service/main-session/main-session-fresh");
+  const { answerEntry, openEntry } =
+    await import("@life/server/src/agent-service/main-session/thread-entries");
+  const { openAgentServiceStore } =
+    await import("@life/server/src/agent-service/store/agent-service-writes");
   const { LIFE_STATE_DIR } = await import("@life/server/src/core/paths");
   const db = openAgentServiceStore(
     stage === "setup-interview"
@@ -571,9 +560,8 @@ export async function readStageSystem(
   file: string,
   item: StageCase
 ) {
-  const { briefText, promptText } = await import(
-    "@life/server/src/models/prompt-parts"
-  );
+  const { briefText, promptText } =
+    await import("@life/server/src/models/prompt-parts");
   const agentText = await readAgentStageSystem(stage, item);
   if (agentText !== undefined) {
     return agentText;
@@ -583,9 +571,8 @@ export async function readStageSystem(
     stage === "ask-pages" ||
     stage.startsWith("ask-")
   ) {
-    const { readAskPage } = await import(
-      "@life/server/src/memory/owner-requests/owner-request-pages"
-    );
+    const { readAskPage } =
+      await import("@life/server/src/memory/owner-requests/owner-request-pages");
     if (stage === "owner-request-rules") {
       return readAskPage("ask/owner_request") ?? "";
     }
@@ -597,18 +584,14 @@ export async function readStageSystem(
     return readAskPage(`ask/${stage.slice(4, -5).replaceAll("-", "")}`) ?? "";
   }
   if (stage === "owner-request-self-check") {
-    const { requestShownOf } = await import(
-      "@life/server/src/memory/owner-requests/owner-request-preview"
-    );
-    const { OWNER_REQUEST_SELF_CHECK } = await import(
-      "@life/server/src/memory/owner-requests/owner-request-pages"
-    );
-    const { readOwnerName } = await import(
-      "@life/server/src/models/prompt-parts"
-    );
-    const { Ask } = await import(
-      "@life/server/src/memory/owner-requests/request-submission"
-    );
+    const { requestShownOf } =
+      await import("@life/server/src/memory/owner-requests/owner-request-preview");
+    const { OWNER_REQUEST_SELF_CHECK } =
+      await import("@life/server/src/memory/owner-requests/owner-request-pages");
+    const { readOwnerName } =
+      await import("@life/server/src/models/prompt-parts");
+    const { Ask } =
+      await import("@life/server/src/memory/owner-requests/request-submission");
     if (!item.preview) {
       throw new Error(`Missing preview for ${item.id}`);
     }
@@ -737,9 +720,8 @@ export async function evaluateStage(
     throw new Error("missing fabricated-case marker");
   }
   if (!transport) {
-    const { readOwnerName } = await import(
-      "@life/server/src/models/prompt-parts"
-    );
+    const { readOwnerName } =
+      await import("@life/server/src/models/prompt-parts");
     if (readOwnerName() !== "Avery") {
       throw new Error(
         "Live cases require Avery as the fabricated owner to match the scenarios."

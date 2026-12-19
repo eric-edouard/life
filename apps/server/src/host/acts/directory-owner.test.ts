@@ -1,7 +1,9 @@
 import { describe, expect, it, onTestFinished, spyOn, test } from "bun:test";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
+
 import { parse, stringify } from "yaml";
+
 import { OWNER_DATA_DIR } from "../../core/paths";
 import { Settings, setSettings, settings } from "../../core/settings";
 import { loadTruth, TRUTH } from "../../memory/identity/read-truth";

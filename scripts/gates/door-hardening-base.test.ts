@@ -1,4 +1,5 @@
 import { describe, expect, test as it } from "bun:test";
+
 import { recordPassed } from "./check-trees";
 import { isDoorMerge, makeCommandHarness } from "./door-hardening-fixture.test";
 

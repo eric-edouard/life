@@ -1,6 +1,7 @@
 import { existsSync } from "node:fs";
 import { copyFile, mkdir, readdir, rename, rm } from "node:fs/promises";
 import { join } from "node:path";
+
 import { digest } from "@life/server/src/core/hash";
 import {
   cachedDownload,
@@ -11,6 +12,7 @@ import {
 } from "@life/server/src/core/pinned";
 import { exec, execOk } from "@life/server/src/core/proc";
 import { NETWORKS } from "@life/server/src/sources/shared/networks";
+
 import { parseScriptArgs } from "../shared/script-cli";
 
 // The programs Life runs that a new Mac does not have, built or fetched at a pinned version for Life.app (scripts/packaging/app.ts):

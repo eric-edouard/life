@@ -1,7 +1,9 @@
 import { describe, expect, test } from "bun:test";
 import { rm } from "node:fs/promises";
 import { join } from "node:path";
+
 import { McpServer } from "@modelcontextprotocol/server";
+
 import { writeJson } from "../../../core/files";
 import { LIFE_STATE_DIR } from "../../../core/paths";
 import { pushIdOf } from "../../../core/push-id";

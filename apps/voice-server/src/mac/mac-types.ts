@@ -3,6 +3,7 @@
 
 import type { MacEngine } from "@voice/db/schema";
 import type { ServerWebSocket } from "bun";
+
 import type { ConnectionState } from "./mac-connection";
 
 // The Mac went away (asleep, offline, signed out, at its limit) before answering: the run

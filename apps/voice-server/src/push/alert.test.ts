@@ -1,5 +1,6 @@
 // The owner's alert email (alert.ts): sent only with a key, a sender and an address, from the sender configured.
 import { afterAll, afterEach, expect, spyOn, test } from "bun:test";
+
 import { testConfig } from "../test-support/testing";
 import { emailOwner } from "./alert";
 

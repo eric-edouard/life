@@ -1,5 +1,6 @@
 import { Database } from "bun:sqlite";
 import { describe, expect, it } from "bun:test";
+
 import { SOURCES } from "../../memory/units/sources";
 import type { IntegrationFacts } from "../integrations/integration-health";
 import type { NetworkReach } from "./network-reach";

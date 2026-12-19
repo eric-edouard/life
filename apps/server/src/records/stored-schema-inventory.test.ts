@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
+
 import type { SyntaxNode } from "../../../../scripts/gates/gate-source.test";
 import {
   importsOf,

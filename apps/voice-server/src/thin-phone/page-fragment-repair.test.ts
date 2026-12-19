@@ -1,10 +1,12 @@
 import { expect, test } from "bun:test";
+
 import {
   conversations as conversationsTable,
   speechFragments,
   transcriptionJobs,
 } from "@voice/db/schema";
 import { eq, sql } from "drizzle-orm";
+
 import { cut } from "../cut/cutter";
 import { withdrawRows } from "../store/jobs";
 import { markDirty } from "../store/sources";

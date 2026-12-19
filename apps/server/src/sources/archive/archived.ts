@@ -1,6 +1,7 @@
 import type { Database, SQLQueryBindings } from "bun:sqlite";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
+
 import { digest } from "../../core/hash";
 import { LIFE_STATE_DIR } from "../../core/paths";
 import { MACHINE_DIR } from "../../core/platform";
@@ -347,20 +348,18 @@ export function readArchived<R extends Row>(
         before?.toISOString() ?? null,
         before?.toISOString() ?? null
       )
-      .map(
-        (r): SourceEvent => ({
-          at: r.at,
-          chat: r.chat,
-          chatName: chatNameOf(r.chatName) ?? undefined,
-          ...(r.deleted ? { deleted: true } : {}),
-          fromMe: r.fromMe === 1,
-          id: archivedMessageId(source, r.chat, r.id),
-          sender: r.fromMe ? "me" : sender(r.sender ?? ""),
-          source,
-          text: r.text,
-          ...more(r),
-        })
-      )
+      .map((r): SourceEvent => ({
+        at: r.at,
+        chat: r.chat,
+        chatName: chatNameOf(r.chatName) ?? undefined,
+        ...(r.deleted ? { deleted: true } : {}),
+        fromMe: r.fromMe === 1,
+        id: archivedMessageId(source, r.chat, r.id),
+        sender: r.fromMe ? "me" : sender(r.sender ?? ""),
+        source,
+        text: r.text,
+        ...more(r),
+      }))
       .sort((a, b) => a.at.localeCompare(b.at));
   } finally {
     if (typeof archive === "string") {

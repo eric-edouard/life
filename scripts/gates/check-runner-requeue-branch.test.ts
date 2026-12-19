@@ -1,4 +1,5 @@
 import { describe, expect, it } from "bun:test";
+
 import { TIMEOUT_MS } from "./check-runner-fixture";
 import { runInvalidatedCheck } from "./check-runner-requeue-fixture";
 

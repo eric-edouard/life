@@ -1,5 +1,6 @@
 import { expect, spyOn, test } from "bun:test";
 import { readFileSync, rmSync } from "node:fs";
+
 import { logEvents, logFileOf } from "../../core/log";
 import { SECRETS } from "../../core/secret";
 import {

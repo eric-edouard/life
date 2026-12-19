@@ -1,6 +1,7 @@
 import type { Database } from "bun:sqlite";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
+
 import { clock, SECOND } from "../../core/clock";
 import { cloneFileAtomically, readJson, writeJson } from "../../core/files";
 import type { StoreShape } from "../../core/sqlite";
@@ -315,7 +316,7 @@ export function copyWhatsapp(
 /** An explicit older store, read whole in slices, filling gaps only; no checkpoint moves. */
 function copyWhole(c: SliceContext, top: number, seenAt: string): Copied {
   const copied = { chatRows: 0, messages: 0 };
-  for (let afterPk: number | undefined = 0; afterPk !== undefined; ) {
+  for (let afterPk: number | undefined = 0; afterPk !== undefined;) {
     const done = copySlice(c, {
       afterPk,
       callsSince: 0,

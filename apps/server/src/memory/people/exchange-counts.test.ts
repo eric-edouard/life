@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test";
 import { rmSync, writeFileSync } from "node:fs";
+
 import type { SourceEvent } from "../../records/source";
 import { periodWorld } from "../../test-data/period-world";
 import { EXCHANGE_COUNTS } from "../store/memory-paths";

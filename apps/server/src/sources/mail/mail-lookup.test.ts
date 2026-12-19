@@ -3,6 +3,7 @@ import { describe, expect, test as it } from "bun:test";
 import { mkdir, mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+
 import { StoreShapeError } from "../../core/sqlite";
 import { readMailAt, readSkippedMail } from "./mail-lookup";
 

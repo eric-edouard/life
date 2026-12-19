@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+
 import { guessQuestionOf, ownerRequestAskOf } from "./person-asks";
 
 test("a guess asks yes or no: is the name they go by who Life thinks", () => {

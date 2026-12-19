@@ -3,6 +3,7 @@ import { expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
+
 import { readDescriptions } from "../../sources/photos/photos-descriptions";
 import { describePhotos } from "./describe-photos";
 

@@ -1,5 +1,6 @@
 import { existsSync, mkdirSync, rmSync } from "node:fs";
 import { join } from "node:path";
+
 import { LIFE_STATE_DIR } from "../../core/paths";
 import { openReadOnly, openWritable } from "../../core/sqlite";
 

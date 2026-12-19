@@ -12,6 +12,7 @@
 
 import { clock } from "@life/server/src/core/clock";
 import type { Db } from "@voice/db";
+
 import type { AlertConfig } from "../push/index";
 import { emailOwner } from "../push/index";
 import {

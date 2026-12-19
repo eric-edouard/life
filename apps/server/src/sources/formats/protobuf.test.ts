@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+
 import { eachField, fieldsOf } from "./protobuf";
 
 // Protobuf wire reader (sources/formats/protobuf.ts): valid wire types and malformed/truncated inputs.

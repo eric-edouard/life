@@ -14,6 +14,7 @@ import { RECORDING_ENDS_ON_SILENCE_AFTER } from "@life/server/src/core/quiet";
 import type { Db } from "@voice/db";
 import type { JobMap, speechFragments } from "@voice/db/schema";
 import { joinTouching } from "@voice/db/schema";
+
 import { captureRange } from "../shared/index";
 import type {
   AdmissionPrice,

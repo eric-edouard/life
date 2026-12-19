@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, beforeEach, expect, test } from "bun:test";
 import { randomUUID } from "node:crypto";
+
 import { sha256Hex } from "@life/server/src/core/hash";
 import {
   intelligenceRuns,
@@ -9,6 +10,7 @@ import {
   voiceSamples,
 } from "@voice/db/schema";
 import { z } from "zod";
+
 import { createApp } from "../app";
 import { PROMPT_VERSION } from "../intelligence/voices-call";
 import { services } from "../services";

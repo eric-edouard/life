@@ -1,5 +1,6 @@
 import type { Database } from "bun:sqlite";
 import { existsSync } from "node:fs";
+
 import {
   hasTable,
   STORE_VERSION,

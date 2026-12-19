@@ -2,7 +2,9 @@
 // Called through `connectorCallerOf` (`shared-write.ts`); `owner-request-tools.ts` declares the tool.
 
 import { isDeepStrictEqual } from "node:util";
+
 import { z } from "zod";
+
 import { clock } from "../../../core/clock";
 import { OWNER_ASKER } from "../../../core/life-names";
 import { notAsked, Refused } from "../../../core/refused";

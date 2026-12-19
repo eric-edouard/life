@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+
 import { slotsOf } from "./slots";
 
 /** Slots on a clock the test moves. */

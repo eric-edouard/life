@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { mkdir, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
+
 import { execSyncResult } from "../shared/script-cli";
 import { testWorkspace } from "../shared/test-workspace";
 import { classOf, LISTED_STEPS, toolOfBaseline } from "./finding-classes";
@@ -10,7 +11,6 @@ import {
 } from "./findings-baseline";
 
 describe("classOf key parsing and defaults", () => {
-
   test("classifies Swift AST rule:file:line keys and bare rules", () => {
     expect(
       classOf(

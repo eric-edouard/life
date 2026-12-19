@@ -2,6 +2,7 @@
 // and cropped to the part it draws ("Open in App v4" on a kind's page). The states are docs/design/shown-kinds.json's.
 
 import { useEffect, useRef, useState } from "react";
+
 import type { ShownKindState } from "../catalog";
 import { urlOf } from "../catalog";
 
@@ -137,7 +138,7 @@ export function Live({ v }: { v: ShownKindState }) {
     : 0;
   return (
     <div
-      className="relative overflow-clip rounded-block bg-card"
+      className="rounded-block bg-card relative overflow-clip"
       ref={box}
       style={{ height: crop ? crop.height * scale : 240 }}
     >

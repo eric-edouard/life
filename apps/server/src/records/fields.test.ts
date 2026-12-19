@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+
 import { isSameBirthday } from "./fields";
 
 test("two birthdays are the same day: month and day equal, the years too when both are known", () => {

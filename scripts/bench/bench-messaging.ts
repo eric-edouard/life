@@ -8,6 +8,7 @@
 import type { Database } from "bun:sqlite";
 import { existsSync } from "node:fs";
 import { join, resolve, sep } from "node:path";
+
 import { clock, DAY, MIN } from "@life/server/src/core/clock";
 import { LIFE_STATE_DIR, real } from "@life/server/src/core/paths";
 import {
@@ -26,6 +27,7 @@ import { enabledSources } from "@life/server/src/memory/units/sources";
 import { ARCHIVE, archiveDb } from "@life/server/src/sources/archive/archived";
 import { DB } from "@life/server/src/sources/imessage/imessage";
 import { WHATSAPP } from "@life/server/src/sources/whatsapp/whatsapp-lids";
+
 import { parseScriptArgs } from "../shared/script-cli";
 
 const { values } = parseScriptArgs({

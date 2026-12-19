@@ -2,7 +2,9 @@
 // naming from nearby voices of the same conversation when the profiles miss.
 
 import { randomUUID } from "node:crypto";
+
 import type { Db } from "@voice/db";
+
 import type { Vector } from "../shared/index";
 import type { Assignment, assignmentSamples } from "../store/index";
 import {

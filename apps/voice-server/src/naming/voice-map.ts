@@ -3,6 +3,7 @@
 
 import type { Db } from "@voice/db";
 import type { voiceSamples } from "@voice/db/schema";
+
 import type { Vector } from "../shared/index";
 import {
   centroid,

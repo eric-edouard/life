@@ -420,12 +420,10 @@ const isVerifiedInLive = (
 
 /** All structured and unstructured account numbers that must be backed by cited live evidence. */
 const accountsToCheckOf = (card: PaymentEvidenceCard): AccountCheck[] => [
-  ...(card.needs ?? []).filter(isAccountNeed).map(
-    (account): AccountCheck => ({
-      number: account.number,
-      requiresAccountCue: true,
-    })
-  ),
+  ...(card.needs ?? []).filter(isAccountNeed).map((account): AccountCheck => ({
+    number: account.number,
+    requiresAccountCue: true,
+  })),
   ...unstructuredChecksOf(card),
 ];
 

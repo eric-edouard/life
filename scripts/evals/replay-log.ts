@@ -5,6 +5,7 @@
 import { Database } from "bun:sqlite";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+
 import { gitOut } from "@life/server/src/core/git";
 import { OWNER_DATA_DIR } from "@life/server/src/core/paths";
 import { execOk } from "@life/server/src/core/proc";
@@ -15,6 +16,7 @@ import {
 import { episodesNow } from "@life/server/src/memory/corrections/status-folds";
 import type { Episode } from "@life/server/src/records/episode";
 import { z } from "zod";
+
 import type { Intent } from "../../apps/server/src/core/replay-intent";
 import type { WakePointer } from "../../apps/server/src/core/replay-wake";
 import { withScratchDir } from "../shared/script-cli";

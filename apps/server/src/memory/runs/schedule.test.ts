@@ -7,6 +7,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { join } from "node:path";
+
 import { writeJson } from "../../core/files";
 import { LOCK, locked } from "../store/memory-lock";
 import { OUT } from "../store/memory-paths";

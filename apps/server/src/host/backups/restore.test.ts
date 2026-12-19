@@ -14,6 +14,7 @@ import {
 import { access, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
+
 import { SCHEMA } from "../../agent-service-reads/agent-service-schema";
 import { STORE_VERSION } from "../../agent-service-reads/agent-service-shape";
 import { sha256Of } from "../../core/hash";

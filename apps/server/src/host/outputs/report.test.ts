@@ -1,4 +1,5 @@
 import { expect, spyOn, test } from "bun:test";
+
 import { clock, MIN } from "../../core/clock";
 import { writeJson } from "../../core/files";
 import { AGENT_WORD } from "../../core/life-names";

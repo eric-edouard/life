@@ -1,4 +1,5 @@
 import { expect, test as it } from "bun:test";
+
 import { MIN } from "../../core/clock";
 import type { SourceEvent } from "../../records/source";
 import { eventKey } from "../../records/source";

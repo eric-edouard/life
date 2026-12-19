@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+
 import { writeImessageAutomation } from "../../core/imessage-automation";
 import type { SourceEvent } from "../../records/source";
 import { messageUnits } from "./build-units";

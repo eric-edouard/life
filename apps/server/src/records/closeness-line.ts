@@ -1,4 +1,5 @@
 import { z } from "zod";
+
 import { isoDateTime, MadeBy, PersonRef } from "./fields";
 
 /** How close someone is to the owner, in his personal life or his work: `faded` was close, not any more. */

@@ -1,5 +1,6 @@
 import { clock } from "@life/server/src/core/clock";
 import { index, real, sqliteTable, text } from "drizzle-orm/sqlite-core";
+
 import { instant, json } from "./columns";
 
 // A chat voice note heard for Life (POST /voice-notes/transcript), by its original file's sha256: the

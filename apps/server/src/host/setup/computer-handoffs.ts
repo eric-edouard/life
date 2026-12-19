@@ -1,6 +1,7 @@
 import { mkdirSync, watch } from "node:fs";
 import { basename, dirname } from "node:path";
 import { isDeepStrictEqual } from "node:util";
+
 import { clock } from "../../core/clock";
 import { writeJson } from "../../core/files";
 import { withSyncLock } from "../../core/lock";

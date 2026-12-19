@@ -1,6 +1,8 @@
 import { describe, expect, it, test } from "bun:test";
+
 import { createMcpHandler, McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
+
 import { insideDataTagOf } from "../../core/data-tag";
 import { CONNECTOR_TOOLS } from "./mcp";
 import type { ToolAnswer } from "./mcp-tool";

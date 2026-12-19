@@ -5,6 +5,7 @@
 // runs between the server's other work: it gives the event loop a turn every CHUNK points, so HTTP and the Mac socket never wait on it (the sweep is single-flight, so no passage lands meanwhile).
 
 import type { Database } from "bun:sqlite";
+
 import { clock } from "@life/server/src/core/clock";
 import { CANDIDATES, dotOf, vectorOf } from "@life/server/src/core/embedder";
 import type { Db } from "@voice/db";
@@ -114,7 +115,7 @@ export async function trainClustersIfDue(db: Db, model: string) {
   const centroids = await kMeans(sample, k);
   // A page of embeddings in memory at a time.
   const assigned: { cluster: number; id: string }[] = [];
-  for (let after = ""; ; ) {
+  for (let after = ""; ;) {
     const page = db.all<{ embedding: Uint8Array; id: string }>(
       sql`select id, embedding from search_passages where model = ${model} and id > ${after}
         order by id limit ${PAGE}`

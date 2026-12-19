@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, beforeEach, expect, test } from "bun:test";
 import { randomUUID } from "node:crypto";
+
 import { sha256Hex } from "@life/server/src/core/hash";
 import {
   people,
@@ -9,6 +10,7 @@ import {
   voiceSamples,
 } from "@voice/db/schema";
 import { eq } from "drizzle-orm";
+
 import { mintToken } from "../../scripts/mint-token";
 import { createApp, openApiDocument, READS } from "../app";
 import { loadConfig, services } from "../services";

@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+
 import { HOUR_PRICES, listUsdOf, OPENROUTER_DEEPSEEK, priceOn } from "./prices";
 
 test("a price holds from its day until a later row; a day before every row has none", () => {

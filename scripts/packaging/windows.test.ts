@@ -2,7 +2,9 @@ import { expect, test } from "bun:test";
 import { mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+
 import { resticBinaryPath } from "@life/server/src/core/platform";
+
 import { copyGoogleClient } from "./google-client";
 import { renameRestic, stageLocalSpeech, vpkArgs } from "./windows";
 

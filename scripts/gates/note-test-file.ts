@@ -2,6 +2,7 @@
 // and notes which file this process runs for `run-step.ts`.
 import { mkdirSync, writeFileSync } from "node:fs";
 import process from "node:process";
+
 import { installTestColorGuard } from "./run-step";
 
 installTestColorGuard();

@@ -1,12 +1,14 @@
 import { createPublicKey, randomBytes } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+
 import type { MacRequest } from "@life/web-relay/wire";
 import { RelayAnswer, SignupRequest } from "@life/web-relay/wire";
 import { crypto as acmeCrypto, Client, directory } from "acme-client";
 import { Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { z } from "zod";
+
 import { clock, DAY } from "../../core/clock";
 import { digest } from "../../core/hash";
 import { log } from "../../core/log";
@@ -393,7 +395,9 @@ async function renewOnce() {
     { altNames: domain ? [address, domain] : [address], commonName: address },
     await keyIn(TLS_KEY)
   );
-  const cert = await (await acmeClient()).auto({
+  const cert = await (
+    await acmeClient()
+  ).auto({
     challengeCreateFn: (_authz, challenge, keyAuthorization) => {
       acmeAnswers.set(challenge.token, keyAuthorization);
       return Promise.resolve();

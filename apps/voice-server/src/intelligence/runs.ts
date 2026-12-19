@@ -3,6 +3,7 @@
 // `latestSummary`.
 
 import type { Db } from "@voice/db";
+
 import { readValidRun } from "../store/index";
 import { renderSpeakers, tokenNames } from "./speaker-tokens";
 import { LAST_SUMMARY_VERSION, Result } from "./voices-call";

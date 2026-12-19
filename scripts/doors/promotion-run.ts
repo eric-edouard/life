@@ -3,7 +3,9 @@
 import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import process from "node:process";
+
 import { z } from "zod";
+
 import { hostedProofFromJobs, jobsResponseSchema } from "../gates/hosted-proof";
 import { parseScriptArgs } from "../shared/script-cli";
 import { commandOf } from "./promotion-io";

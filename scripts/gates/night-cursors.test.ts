@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+
 import type { ProcessingStep } from "@life/server/src/host/night/processing-steps";
 import { PROCESSING_STEPS } from "@life/server/src/host/night/processing-steps";
 

@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+
 import { fuse } from "./fusion";
 
 test("an item both rankings found beats one only the first found", () => {

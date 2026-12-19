@@ -1,7 +1,9 @@
 import { describe, expect, it } from "bun:test";
 import { readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
+
 import { untilAnswers } from "@life/server/src/core/proc";
+
 import type { Fixture } from "./check-runner-fixture";
 import {
   check,

@@ -4,6 +4,7 @@ import { appendFileSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+
 import { writeWhole } from "../../core/files";
 import type { Correction } from "../../records/correction";
 import { Extracted } from "../../records/extracted";

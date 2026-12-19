@@ -1,6 +1,8 @@
 import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+
 import { exec, execOk } from "@life/server/src/core/proc";
+
 import { inHeavyLane } from "../gates/heavy-lane";
 import { maskCredentials } from "../gates/scrub-check";
 import { parseScriptArgs } from "../shared/script-cli";

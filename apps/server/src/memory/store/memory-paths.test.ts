@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
+
 import { appendJsonl } from "../../core/jsonl";
 import { FactCheck } from "../../records/fact-check";
 import { FactCheckAnswer } from "../../records/fact-check-answer";

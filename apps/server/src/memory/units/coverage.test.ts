@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+
 import type { Published } from "../../records/publication";
 import { coveredLines } from "../reads/read-day";
 import type { recordingOf } from "./coverage";

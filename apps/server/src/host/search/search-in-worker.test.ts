@@ -1,5 +1,6 @@
 import { expect, spyOn, test } from "bun:test";
 import { Worker } from "node:worker_threads";
+
 import { searchInWorker } from "./search-in-worker";
 
 test("concurrent searches fan out across the worker pool, and a stopped worker is replaced", async () => {

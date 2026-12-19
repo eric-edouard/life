@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
 import { existsSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+
 import { OWNER_DATA_DIR } from "../../core/paths";
 import { loadTruth, TRUTH } from "../../memory/identity/read-truth";
 import { MATTER_INDEX } from "../../memory/matters/matter-index";

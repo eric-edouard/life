@@ -9,6 +9,7 @@ import {
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+
 import { pushIdOf } from "../../core/push-id";
 import type { ListenedSource } from "../../events/events";
 import { appendOwnerInstruction } from "../../memory/ledger/apply-instruction";
@@ -332,9 +333,8 @@ describe("exact local alerts & personal guide", () => {
 
   it("delivers ID-only phone pushes through the production watch-jobs entry point", async () => {
     const dir = await mkdtemp(join(tmpdir(), "life-exact-alerts-watch-"));
-    const voiceServerPush = await import(
-      "../../sources/voice-server/voice-server-push"
-    );
+    const voiceServerPush =
+      await import("../../sources/voice-server/voice-server-push");
     const spy = spyOn(voiceServerPush, "notifyPhone").mockResolvedValue(true);
     try {
       expect(WATCH_JOBS.some((job) => job.name === "watch.exact-alerts")).toBe(

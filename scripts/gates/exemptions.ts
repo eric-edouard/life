@@ -4,6 +4,7 @@
 // an owner ruling (`approved`). Rows are not a ratchet (a move adds dated ones); their bound is the date and the issue.
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+
 import { LIFE_CODE_DIR } from "@life/server/src/core/paths";
 
 /** The A-round rebuild's last day: a later `due` needs `approved` naming an owner ruling. */

@@ -3,6 +3,7 @@ import { expect, test } from "bun:test";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+
 import { HOUR } from "../../core/clock";
 import { imessageFixture } from "../../test-data/store-fixtures";
 import { handleKey } from "../contacts/contacts";

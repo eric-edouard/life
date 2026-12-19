@@ -2,6 +2,7 @@ import { describe, expect, spyOn, test } from "bun:test";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+
 import { recentEvents } from "../../core/log";
 import { setSettings } from "../../core/settings";
 import { INDEX } from "../../memory/store/memory-paths";

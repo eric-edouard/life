@@ -10,6 +10,7 @@ import {
 } from "node:fs/promises";
 import { homedir } from "node:os";
 import { basename, dirname, join } from "node:path";
+
 import { sha256Hasher } from "@life/server/src/core/hash";
 import type { Pin } from "@life/server/src/core/pinned";
 import {
@@ -25,6 +26,7 @@ import {
   FEED_FILE,
   PACKAGE_ID,
 } from "@life/server/src/host/windows/update";
+
 import { buildServer } from "../../apps/voice-server/scripts/build-server";
 import { parseScriptArgs } from "../shared/script-cli";
 import { copyGoogleClient } from "./google-client";

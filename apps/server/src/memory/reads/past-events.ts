@@ -260,8 +260,7 @@ export async function* described(fresh: Draft[]) {
   for (const [i, d] of fresh.entries()) {
     const { lines, place } = d.allDay
       ? { lines: [], place: { name: d.place } }
-      :
-        await located(d, talks[i] ?? []);
+      : await located(d, talks[i] ?? []);
     yield { d, ...writtenOf(d, place, lines) };
   }
 }

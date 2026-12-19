@@ -1,7 +1,9 @@
 // An API engine's call: its routes, one host at a time, through the routers (OpenRouter, allmodels), streamed.
 
 import { join } from "node:path";
+
 import { z } from "zod";
+
 import { MIN } from "../../core/clock";
 import { linesFrom } from "../../core/line-stream";
 import { log } from "../../core/log";
@@ -132,14 +134,12 @@ const expandSingleRoute = async (route: Route): Promise<Route[]> => {
   const speed: OpenRouterSpeed = parsed.success ? parsed.data : "balanced";
   const resolved = await readOpenRouterHosts(route.model, speed, false);
   return resolved
-    ? resolved.hosts.map(
-        (host): Route => ({
-          effort: route.effort,
-          host,
-          model: route.model,
-          router: route.router,
-        })
-      )
+    ? resolved.hosts.map((host): Route => ({
+        effort: route.effort,
+        host,
+        model: route.model,
+        router: route.router,
+      }))
     : [];
 };
 

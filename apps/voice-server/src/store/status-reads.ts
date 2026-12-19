@@ -1,6 +1,7 @@
 import type { Db } from "@voice/db";
 import { conversations, diagnostics, intelligenceRuns } from "@voice/db/schema";
 import { and, eq, gte, sql } from "drizzle-orm";
+
 import { LATEST_VALID_SUMMARY_SQL } from "./runs";
 
 export function diagnosticsSince(db: Db, day: Date) {

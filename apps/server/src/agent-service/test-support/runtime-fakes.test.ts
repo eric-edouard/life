@@ -1,6 +1,7 @@
 import { expect, spyOn, test } from "bun:test";
 import * as fs from "node:fs";
 import { dirname } from "node:path";
+
 import {
   runtimeFakeCommand,
   runtimeFakeProgram,

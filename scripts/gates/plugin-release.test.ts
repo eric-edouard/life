@@ -2,6 +2,7 @@ import { expect, test as it } from "bun:test";
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+
 import { repoFiles } from "@life/server/src/core/git";
 import { LIFE_CODE_DIR } from "@life/server/src/core/paths";
 import { Settings } from "@life/server/src/core/settings";
@@ -10,6 +11,7 @@ import {
   ADD_ON_STEPS,
   PERSONAL_ADD_ONS,
 } from "@life/server/src/personal/personal-add-ons";
+
 import type { SyntaxNode } from "./gate-source.test";
 import { nameOf, nodesOf, readCode } from "./gate-source.test";
 

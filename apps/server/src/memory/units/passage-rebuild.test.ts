@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+
 import { filesIn } from "../../core/files";
 import type { SourceEvent } from "../../records/source";
 import { UNITS, ZONES } from "../store/memory-paths";
@@ -65,13 +66,11 @@ test("explicit rebuild is bounded, resumes its failed month, and never changes u
 
 test("rebuild checks uncertainty over expanded edge days and defers their whole natural run", async () => {
   const boundary = dayStart("2004-06-01").getTime();
-  const events = [-1, 1].map(
-    (m, i): SourceEvent => ({
-      ...(all[0] as SourceEvent),
-      at: new Date(boundary + m * 60_000).toISOString(),
-      id: `deferred:${i}`,
-    })
-  );
+  const events = [-1, 1].map((m, i): SourceEvent => ({
+    ...(all[0] as SourceEvent),
+    at: new Date(boundary + m * 60_000).toISOString(),
+    id: `deferred:${i}`,
+  }));
   let reportFrom = "";
   await rebuildPassages(
     { from: "2004-06-01", to: "2004-06-01" },

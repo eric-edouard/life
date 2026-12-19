@@ -1,7 +1,9 @@
 import { describe, expect, it, test } from "bun:test";
 import { readFileSync } from "node:fs";
+
 import { repoFiles } from "@life/server/src/core/git";
 import { LIFE_CODE_DIR } from "@life/server/src/core/paths";
+
 import { swiftCodeOf } from "./gate-source.test";
 import { SWIFT_PACKAGES } from "./swift-check-steps";
 
@@ -85,9 +87,8 @@ describe("swift strictness", (): void => {
   });
   it("swift-strict-features: every package's targets fail on warnings under the strict Swift 6 features", async (): Promise<void> => {
     const manifests = await Promise.all(
-      SWIFT_PACKAGES.map(
-        ([dir]: readonly [string, string]): Promise<string> =>
-          Bun.file(`${LIFE_CODE_DIR}/${dir}/Package.swift`).text()
+      SWIFT_PACKAGES.map(([dir]: readonly [string, string]): Promise<string> =>
+        Bun.file(`${LIFE_CODE_DIR}/${dir}/Package.swift`).text()
       )
     );
     for (const manifest of manifests) {

@@ -1,5 +1,6 @@
 import { closeSync, mkdirSync, openSync, writeSync } from "node:fs";
 import { join } from "node:path";
+
 import { clock } from "../../core/clock";
 import { linesFrom } from "../../core/line-stream";
 import { selfCommandOf } from "../../core/paths";

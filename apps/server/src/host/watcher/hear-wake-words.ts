@@ -42,7 +42,11 @@ const SPACES = /\s+/u;
 const NON_WORD = /\W+/g;
 /** One wake word as the voice server may write it: its words, with any spaces or punctuation between them. */
 const phrase = (w: string) =>
-  w.trim().split(SPACES).map(RegExp.escape).join(String.raw`\W+`);
+  w
+    .trim()
+    .split(SPACES)
+    .map(RegExp.escape)
+    .join(String.raw`\W+`);
 /**
  * "hey" as the voice server writes it, then the spaces and punctuation after it: "Hej" on 21 Oct (audit 4), "Hay" on 19 Dec
  * (live audit), never the end of a longer word.
@@ -165,16 +169,14 @@ export const hear = async (
     all.filter((t): boolean => t.at >= from).map((t) => t.jobId),
     readRequiredTranscript
   );
-  const turns = all.map(
-    (t): Turn => ({
-      at: t.at,
-      end: t.end ?? t.at,
-      ref: turnRef(t.jobId, t.turnIndex, t.at),
-      seen: t.seen ?? t.at,
-      text: words.get(t.jobId)?.[t.turnIndex]?.text ?? "",
-      who: whose(t),
-    })
-  );
+  const turns = all.map((t): Turn => ({
+    at: t.at,
+    end: t.end ?? t.at,
+    ref: turnRef(t.jobId, t.turnIndex, t.at),
+    seen: t.seen ?? t.at,
+    text: words.get(t.jobId)?.[t.turnIndex]?.text ?? "",
+    who: whose(t),
+  }));
   const spans = spansIn(turns, from);
   for (const a of spans) {
     ask(

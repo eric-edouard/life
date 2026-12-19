@@ -1,4 +1,5 @@
 import { afterAll, expect, test } from "bun:test";
+
 import { EMBEDDER_DIMENSIONS, embedderAt } from "./embedder";
 
 // A stand-in for llama-server's /v1/embeddings: records each input, answers vectors of `dimensions`.

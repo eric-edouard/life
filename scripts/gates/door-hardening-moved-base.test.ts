@@ -1,4 +1,5 @@
 import { expect, it } from "bun:test";
+
 import { isDoorMerge, makeCommandHarness } from "./door-hardening-fixture.test";
 
 const TIMEOUT_MS = 30_000;

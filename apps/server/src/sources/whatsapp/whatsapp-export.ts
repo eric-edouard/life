@@ -8,6 +8,7 @@ import {
   statSync,
 } from "node:fs";
 import { join } from "node:path";
+
 import { clock } from "../../core/clock";
 import { readBytes, readLinesAt } from "../../core/file-lines";
 import { ShapeReport, shapeOf } from "../../core/shape-report";

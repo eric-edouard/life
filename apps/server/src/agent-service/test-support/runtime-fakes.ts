@@ -2,6 +2,7 @@ import "../../test-data/only-in-tests";
 import { existsSync, mkdirSync, renameSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+
 import { sha256Hex } from "../../core/hash";
 
 // Content-addressed, shared by test workers and subsequent runs. Data paths belong in the fake's environment,

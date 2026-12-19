@@ -1,6 +1,7 @@
 import { existsSync, readlinkSync } from "node:fs";
 import { homedir } from "node:os";
 import { join, sep } from "node:path";
+
 import { appMachineDir } from "./helper-environment";
 import {
   LIFE_CODE_DIR,

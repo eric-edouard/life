@@ -1,4 +1,5 @@
 import { describe, expect, it, test } from "bun:test";
+
 import { readSettings, setSettings } from "../../core/settings";
 import { expectWire } from "../../test-data/connector/wire-fixture";
 import { appAnswer, setupCatalogOf } from "./app-answer";

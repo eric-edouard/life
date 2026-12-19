@@ -1,9 +1,8 @@
 import { describe, expect, it, setSystemTime } from "bun:test";
+
 import { HOUR } from "../../core/clock";
 import { OPENROUTER_MODEL_PATTERN } from "../../core/settings";
-import fixture from "../../test-data/openrouter-catalog-fixture.json" with {
-  type: "json",
-};
+import fixture from "../../test-data/openrouter-catalog-fixture.json" with { type: "json" };
 import { llmFor, llmSpec, providerOf } from "../llm";
 import { OPENROUTER_MODELS, openRouterRouteFor } from "./api-engines";
 import type { OpenRouterCatalogSnapshot } from "./openrouter-catalog";

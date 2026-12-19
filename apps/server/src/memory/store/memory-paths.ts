@@ -1,4 +1,5 @@
 import { join } from "node:path";
+
 import { LIFE_STATE_DIR, OWNER_DATA_DIR } from "../../core/paths";
 
 // Where memory lives: every path inside `memory/` and the derived folder, as constants and `xPath` functions.

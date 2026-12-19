@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+
 import type { MainSessionLine } from "../../wire/main-session-wire";
 import type { AgentService } from "../store/agent-service-writes";
 import { checkedBlockOf, hearAnswer, stepOf } from "./main-session-lines";

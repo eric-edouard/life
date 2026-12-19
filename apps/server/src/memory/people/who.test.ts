@@ -8,6 +8,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { dirname, join } from "node:path";
+
 import { Person } from "../../records/people-file";
 import type { Unit } from "../../records/unit";
 import { BRIDGES } from "../../sources/matrix/matrix-homeserver";

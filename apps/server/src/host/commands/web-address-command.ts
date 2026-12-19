@@ -1,4 +1,5 @@
 import { Command } from "commander";
+
 import { LOCAL_PORT } from "../connector/connector-http";
 import { localKey } from "../connector/local-key";
 import type { ExitSlot } from "./cli-output";

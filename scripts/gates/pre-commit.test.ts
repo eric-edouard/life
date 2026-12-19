@@ -1,5 +1,6 @@
 import { describe, expect, test as it } from "bun:test";
 import { access, constants, readFile } from "node:fs/promises";
+
 import { shrinkBaselineOf } from "./findings-baseline";
 
 describe("pre-commit hook and shrinkBaselineOf", () => {

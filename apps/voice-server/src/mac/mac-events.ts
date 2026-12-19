@@ -17,6 +17,7 @@
 import { clock } from "@life/server/src/core/clock";
 import type { Db } from "@voice/db";
 import { z } from "zod";
+
 import { OffsetInstant } from "../shared/index";
 import { logged, macRow, record } from "../store/index";
 import type { ConnectionEvent, ConnectionState } from "./mac-connection";

@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, beforeEach, expect, test } from "bun:test";
 import { randomUUID } from "node:crypto";
 import { readdir } from "node:fs/promises";
+
 import {
   changeLog,
   conversations,
@@ -12,6 +13,7 @@ import {
   transcriptionJobs,
 } from "@voice/db/schema";
 import { asc, eq } from "drizzle-orm";
+
 import { createApp } from "../app";
 import { setOwnerTitle } from "../intelligence/titles";
 import type { Inputs } from "../reads/conversation-state";
@@ -68,9 +70,7 @@ interface Case {
 const dir = new URL("../../fixtures/segmentation/", import.meta.url);
 const cases = (
   await Promise.all(
-    (
-      await readdir(dir)
-    )
+    (await readdir(dir))
       .filter((f) => f.endsWith(".json"))
       .sort()
       .map(async (f) => (await Bun.file(new URL(f, dir)).json()) as Case[])

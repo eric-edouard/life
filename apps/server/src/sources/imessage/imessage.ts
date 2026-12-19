@@ -1,6 +1,7 @@
 import type { Database } from "bun:sqlite";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+
 import { isThere } from "../../core/files";
 import { HOME } from "../../core/platform";
 import type { StoreShape } from "../../core/sqlite";

@@ -1,5 +1,7 @@
 import { mkdirSync } from "node:fs";
+
 import { Command } from "commander";
+
 import { SECOND } from "../../core/clock";
 import { IS_COMPILED_HELPER } from "../../core/helper-environment";
 import { settings } from "../../core/settings";
@@ -167,9 +169,8 @@ export function buildVoiceCommand(slot: ExitSlot): Command {
     .description("Start voice launchd jobs")
     .option("--refresh", "refresh plists and restart")
     .action(
-      run(
-        (o: { refresh?: boolean }): Promise<number> =>
-          startCommand(Boolean(o.refresh))
+      run((o: { refresh?: boolean }): Promise<number> =>
+        startCommand(Boolean(o.refresh))
       )
     );
   for (const [spec, description, action] of VOICE_ACTIONS) {

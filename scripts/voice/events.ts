@@ -6,7 +6,9 @@
 // as "mac".
 
 import { homedir } from "node:os";
+
 import { clock } from "@life/server/src/core/clock";
+
 import { parseScriptArgs } from "../shared/script-cli";
 import { serverFetch } from "./server";
 

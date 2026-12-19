@@ -4,9 +4,11 @@
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { readdir } from "node:fs/promises";
 import { dirname, join } from "node:path";
+
 import { readJson } from "@life/server/src/core/files";
 import { OWNER_DATA_DIR } from "@life/server/src/core/paths";
 import { z } from "zod";
+
 import { hasSwiftCaseMarker } from "./swift-case-marker";
 
 // Synthetic voice cases are code-owned, so CI protects them even without the owner's data repo.

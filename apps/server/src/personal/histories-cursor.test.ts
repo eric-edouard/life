@@ -7,6 +7,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { dirname } from "node:path";
+
 import { setSettings, settings } from "../core/settings";
 import type { HeldSummary } from "../memory/people/conversation-summaries";
 import { readPeople } from "../memory/people/read-people";

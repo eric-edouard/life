@@ -1,6 +1,8 @@
 import { existsSync } from "node:fs";
 import { join } from "node:path";
+
 import { z } from "zod";
+
 import { clock } from "../../core/clock";
 import type { Engine } from "../../core/engine";
 import { digest } from "../../core/hash";
@@ -102,17 +104,15 @@ export function parseJudged(
     (e) => e.id,
     (id) => asked.has(id)
   );
-  const records = entries.map(
-    (e): Imported => ({
-      at: ctx.at,
-      conversation: `${ctx.source}:${e.id}`,
-      hash: asked.get(e.id),
-      keep: e.keep,
-      madeBy: ctx.madeBy,
-      schemaVersion: 1,
-      why: clip(e.why, 300),
-    })
-  );
+  const records = entries.map((e): Imported => ({
+    at: ctx.at,
+    conversation: `${ctx.source}:${e.id}`,
+    hash: asked.get(e.id),
+    keep: e.keep,
+    madeBy: ctx.madeBy,
+    schemaVersion: 1,
+    why: clip(e.why, 300),
+  }));
   return { invalid, records };
 }
 

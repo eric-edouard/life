@@ -2,6 +2,7 @@ import { expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+
 import { LIFE_CODE_DIR } from "../core/paths";
 
 test("q4-import-without-truth / q4-metadata-keeps-owner-slot / q4-owner-name-refreshes-between-calls / q4-missing-owner-refuses-only-render", () => {

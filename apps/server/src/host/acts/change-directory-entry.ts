@@ -10,9 +10,11 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { isDeepStrictEqual } from "node:util";
+
 import type { YAMLMap } from "yaml";
 import { isCollection, isMap, isSeq, parse, parseDocument } from "yaml";
 import { z } from "zod";
+
 import { writeWhole } from "../../core/files";
 import { withoutMarks } from "../../core/fold-text";
 import { oneAtATimeAcross } from "../../core/lock";

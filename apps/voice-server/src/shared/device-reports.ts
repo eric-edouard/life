@@ -1,6 +1,7 @@
 import { z } from "@hono/zod-openapi";
 import { isTimeZone } from "@life/server/src/core/time-zone";
 import { heartbeatReasons } from "@voice/db/schema";
+
 import { Instant } from "./wire";
 
 // Request bodies past these are refused before parsing. A crash with every thread's stack is

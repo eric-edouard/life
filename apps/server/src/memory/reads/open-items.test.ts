@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+
 import type { SourceEvent } from "../../records/source";
 import type { Candidate } from "./open-items";
 import { openItems, owed, rankedItems } from "./open-items";

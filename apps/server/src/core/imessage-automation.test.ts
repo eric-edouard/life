@@ -1,5 +1,6 @@
 import { afterEach, expect, test } from "bun:test";
 import { rmSync, statSync, utimesSync } from "node:fs";
+
 import {
   changeImessageAutomation,
   IMESSAGE_AUTOMATION,

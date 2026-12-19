@@ -1,4 +1,5 @@
 import { join } from "node:path";
+
 import { wordCountOf } from "../../core/clip-words";
 import { filesIn, readJson } from "../../core/files";
 import {

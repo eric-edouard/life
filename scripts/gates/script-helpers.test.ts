@@ -1,10 +1,12 @@
 import { describe, expect, test as it } from "bun:test";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+
 import { repoFiles } from "@life/server/src/core/git";
 import { LIFE_CODE_DIR } from "@life/server/src/core/paths";
 import { Glob, YAML } from "bun";
 import { z } from "zod";
+
 import { packageManager } from "../../package.json" with { type: "json" };
 import { testWorkspace } from "../shared/test-workspace";
 import { readCode } from "./gate-source.test";

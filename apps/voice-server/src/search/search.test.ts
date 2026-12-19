@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, beforeEach, expect, test } from "bun:test";
 import { randomUUID } from "node:crypto";
+
 import type { Embedder } from "@life/server/src/core/embedder";
 import {
   EMBEDDER_DIMENSIONS,
@@ -7,6 +8,7 @@ import {
 } from "@life/server/src/core/embedder";
 import type { Turn } from "@voice/db/schema";
 import { conversations, people, speakerAssignments } from "@voice/db/schema";
+
 import { createApp } from "../app";
 import { services } from "../services";
 import { addQuietRange } from "../store/quiet-ranges";

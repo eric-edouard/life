@@ -2,6 +2,7 @@ import { describe, expect, it, setSystemTime, spyOn } from "bun:test";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+
 import { clock, DAY, HOUR, iso, MIN, SECOND } from "../../core/clock";
 import { readJson, writeJson } from "../../core/files";
 import { readPendingOwnerRequests } from "../../host/owner-requests/inbox";
@@ -33,9 +34,8 @@ const requestAssignments: typeof import("../../agent-service-reads/owner-request
   await import("../../agent-service-reads/owner-request-assignment-reads");
 const ownerState: typeof import("../../host/owner-requests/owner-state") =
   await import("../../host/owner-requests/owner-state");
-const run: typeof import("../../memory/runs/run") = await import(
-  "../../memory/runs/run"
-);
+const run: typeof import("../../memory/runs/run") =
+  await import("../../memory/runs/run");
 const memoryLock: typeof import("../../memory/store/memory-lock") =
   await import("../../memory/store/memory-lock");
 const voiceServerPush: typeof import("../../sources/voice-server/voice-server-push") =

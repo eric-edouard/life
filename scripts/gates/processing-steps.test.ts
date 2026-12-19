@@ -1,5 +1,7 @@
 import { expect, test as it } from "bun:test";
+
 import { PROCESSING_STEPS } from "@life/server/src/host/night/processing-steps";
+
 import type { SyntaxNode } from "./gate-source.test";
 import { nameOf, nodesOf, readCode } from "./gate-source.test";
 

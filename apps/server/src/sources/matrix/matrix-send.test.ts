@@ -2,6 +2,7 @@ import { Database } from "bun:sqlite";
 import { expect, test } from "bun:test";
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+
 import { FULL, synapseWith } from "../../test-data/matrix-homeserver-fixture";
 import { takesWordsOf } from "../shared/chat-takes";
 import { BRIDGES } from "./matrix-homeserver";

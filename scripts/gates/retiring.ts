@@ -1,8 +1,10 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+
 import { clock } from "@life/server/src/core/clock";
 import { git } from "@life/server/src/core/git";
 import { LIFE_CODE_DIR } from "@life/server/src/core/paths";
+
 import { overdueOf, parseDated } from "./exemptions";
 
 export interface RetiringEntry {

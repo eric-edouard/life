@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
+
 import type { Fixture } from "./check-runner-fixture";
 import {
   check,

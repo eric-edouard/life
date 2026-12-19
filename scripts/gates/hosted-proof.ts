@@ -2,6 +2,7 @@
 // Private/live local checks are never skipped here; any mismatch or offline state falls back to local execution.
 
 import { z } from "zod";
+
 import { execSyncResult } from "../shared/script-cli";
 import { hasStaticTests, scopeOf } from "./check-scope";
 import { hostedGroups } from "./hosted-check";

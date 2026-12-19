@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, test as it, spyOn } from "bun:test";
 import { rm } from "node:fs/promises";
+
 import type { Settings } from "../../core/settings";
 import {
   readPreferences,

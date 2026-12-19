@@ -1,5 +1,6 @@
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
+
 import { clock } from "../../core/clock";
 import type { AutomationAct } from "../../core/imessage-automation";
 import {

@@ -9,6 +9,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+
 import { isTestRunnerOf, LIFE_CODE_DIR } from "@life/server/src/core/paths";
 
 // Dec 2026: his `memory/corrections.jsonl` was found deleted. `bun test` sets NODE_ENV=test only when the shell left it

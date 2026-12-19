@@ -1,6 +1,7 @@
 // On demand (`bun run check:swiftlint-analyze`): SwiftLint's analyzer rules need the compiler's own commands, so each
 // package is built from nothing first; minutes, too slow for the gate.
 import { rm, writeFile } from "node:fs/promises";
+
 import { execSyncResult } from "../shared/script-cli";
 import { SWIFT_PACKAGES } from "./swift-check-steps";
 

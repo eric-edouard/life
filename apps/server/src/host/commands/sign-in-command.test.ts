@@ -1,4 +1,5 @@
 import { describe, expect, it, spyOn } from "bun:test";
+
 import { runCommander } from "./cli-output";
 import type { ManagedCodexAuth } from "./sign-in-command";
 import { buildSignInCommand } from "./sign-in-command";

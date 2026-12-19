@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+
 import { ownerMomentOf } from "./owner-state";
 
 // The bad moment from his signals alone (made up): the latest end of those that make one; Life's app open never is.

@@ -1,4 +1,5 @@
 import { dotOf } from "@life/server/src/core/embedder";
+
 import type { Vector } from "../shared/index";
 
 interface Best {
@@ -33,7 +34,7 @@ function* linkage(vectors: Vector[], threshold: number) {
   for (let a = 0; a < groups.length; a += 1) {
     best.push(yield* bestOf(a));
   }
-  for (let a = nextMerge(best, groups, threshold); a >= 0; ) {
+  for (let a = nextMerge(best, groups, threshold); a >= 0;) {
     const b = best[a]?.b ?? -1;
     groups[a] = (groups[a] ?? []).concat(groups[b] ?? []);
     groups[b] = null;

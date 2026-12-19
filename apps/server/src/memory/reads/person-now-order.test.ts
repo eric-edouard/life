@@ -1,4 +1,5 @@
 import { describe, expect, it } from "bun:test";
+
 import type { MatterRowNow, PersonRow } from "./person-now";
 import { personNowOf } from "./person-now";
 

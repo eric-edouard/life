@@ -1,7 +1,9 @@
 import { access, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+
 import { execOk } from "@life/server/src/core/proc";
+
 import { parseScriptArgs } from "../shared/script-cli";
 import type { GateFinding } from "./findings-baseline";
 import { checkFindingBaseline, runFindingGate } from "./findings-baseline";
@@ -61,14 +63,12 @@ const findingsOf = (rows: PeripheryFinding[]): GateFinding[] =>
     if (!path.startsWith("apps/") || isSwiftTest(path)) {
       return [];
     }
-    return row.hints.map(
-      (hint: string): GateFinding => ({
-        key: `${path}:${row.kind}:${row.name}:${hint}`,
-        line: Number(location.groups?.line),
-        message: `Periphery ${hint}: ${row.name}`,
-        path,
-      })
-    );
+    return row.hints.map((hint: string): GateFinding => ({
+      key: `${path}:${row.kind}:${row.name}:${hint}`,
+      line: Number(location.groups?.line),
+      message: `Periphery ${hint}: ${row.name}`,
+      path,
+    }));
   });
 
 const hasPath = async (path: string): Promise<boolean> => {

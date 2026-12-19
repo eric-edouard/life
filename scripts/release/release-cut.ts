@@ -2,10 +2,12 @@
 // agent launcher (role "changelog"), and on callback scrubs, verifies, tags and pushes vX.Y.0 for release-tags approval.
 import { mkdir, rename, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
+
 import { clock } from "@life/server/src/core/clock";
 import { gitOut } from "@life/server/src/core/git";
 import { sameSecret, sha256Hex } from "@life/server/src/core/hash";
 import { z } from "zod";
+
 import { maskCredentials } from "../gates/scrub-check";
 import {
   execSyncResult,

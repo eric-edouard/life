@@ -1,4 +1,5 @@
 import { z } from "zod";
+
 import { DAY } from "../../core/clock";
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
@@ -207,11 +208,11 @@ export function isTurnNamed(store: Store, ref: string) {
   const t = parseTurnRef(ref);
   return Boolean(
     t &&
-      store.db
-        .query<{ n: number }, [string, number]>(
-          "select count(*) as n from turns where job_id = ? and turn_index = ? and (person_id is not null or person_name is not null)"
-        )
-        .get(t.jobId, t.turnIndex)?.n
+    store.db
+      .query<{ n: number }, [string, number]>(
+        "select count(*) as n from turns where job_id = ? and turn_index = ? and (person_id is not null or person_name is not null)"
+      )
+      .get(t.jobId, t.turnIndex)?.n
   );
 }
 
@@ -417,7 +418,7 @@ export const readJobMonths = (jobIds: readonly string[], open = openStore) =>
         jobIds.flatMap((job) => {
           const { from, to } = span.get(job) ?? {};
           const months: string[] = [];
-          for (let m = from?.slice(0, 7); m && to && m <= to.slice(0, 7); ) {
+          for (let m = from?.slice(0, 7); m && to && m <= to.slice(0, 7);) {
             months.push(m);
             const [y, mo] = m.split("-").map(Number) as [number, number];
             m =

@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+
 import type { Contact } from "../../sources/shared/normalize";
 import { reachOf } from "./reach";
 

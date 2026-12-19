@@ -1,5 +1,6 @@
 import { existsSync } from "node:fs";
 import { isAbsolute } from "node:path";
+
 import {
   activeAgentIdForBrief,
   agentForMatterInStore,
@@ -558,8 +559,7 @@ export async function followRuntimeSettings(agentService: AgentService) {
     const a = seen ? standingAgentOf(db, role) : undefined;
     const isSwitch = a && want && a.runtime !== want.instanceId;
     const blocked = isSwitch
-      ?
-        await blockOf(agentService, want.instanceId)
+      ? await blockOf(agentService, want.instanceId)
       : undefined;
     const done = db.transaction(() => {
       upsertRoleRuntimeSeen(db, role, wantKey, now());

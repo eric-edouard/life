@@ -1,5 +1,6 @@
 // Read committed evidence only. Neither a match nor its absence decides product impact.
 import { stdout } from "node:process";
+
 import { gitOut } from "../../apps/server/src/core/git";
 import { isProductionFile } from "../gates/check-scope";
 import { parseScriptArgs } from "../shared/script-cli";

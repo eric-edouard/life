@@ -5,9 +5,8 @@
 // stream), so labels never restart where a batch ends (docs/decisions.md, "A thin phone's pages").
 import { env, InferenceSession, Tensor } from "onnxruntime-web";
 import * as opus from "opus-decoder";
-import modelFile from "../../models/silero-vad-v6.0-16k.onnx" with {
-  type: "file",
-};
+
+import modelFile from "../../models/silero-vad-v6.0-16k.onnx" with { type: "file" };
 import type { LabelRequest } from "./page-audio";
 import { SILERO_FRAME as FRAME, PACKET_MS } from "./page-rules";
 

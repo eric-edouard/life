@@ -1,7 +1,9 @@
 import "./only-in-tests";
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
+
 import { parse } from "@babel/parser";
+
 import { repoFiles } from "../core/git";
 import { LIFE_CODE_DIR } from "../core/paths";
 

@@ -1,6 +1,7 @@
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+
 import { CHROME } from "@life/server/src/core/platform";
 import {
   fetchOnSite,
@@ -135,20 +136,14 @@ const postsOf = (
     "/pw": (form: URLSearchParams): Response =>
       page(form.get("pw") === PASSWORD ? INVOICES : PASSWORD_STEP),
     "/slow-code": (form: URLSearchParams): Promise<Response> =>
-      delayed(
-        SLOW_MS,
-        (): Response =>
-          page(form.get("otp") === CODE ? INVOICES : codeFormOf("/slow-code"))
+      delayed(SLOW_MS, (): Response =>
+        page(form.get("otp") === CODE ? INVOICES : codeFormOf("/slow-code"))
       ),
     "/slow-login": (form: URLSearchParams): Promise<Response> =>
-      delayed(
-        SLOW_MS,
-        (): Response =>
-          page(
-            isRight(form)
-              ? codeFormOf("/slow-code")
-              : loginFormOf("/slow-login")
-          )
+      delayed(SLOW_MS, (): Response =>
+        page(
+          isRight(form) ? codeFormOf("/slow-code") : loginFormOf("/slow-login")
+        )
       ),
   };
   return answers;

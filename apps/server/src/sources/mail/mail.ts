@@ -1,5 +1,6 @@
 import { existsSync } from "node:fs";
 import { join } from "node:path";
+
 import type { GoogleAccount } from "../../core/gog";
 import { latestGoogleAccounts, readGoogleAccounts } from "../../core/gog";
 import { log } from "../../core/log";

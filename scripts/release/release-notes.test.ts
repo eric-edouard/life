@@ -1,7 +1,9 @@
 import { describe, expect, test as it } from "bun:test";
 import { chmod, writeFile } from "node:fs/promises";
 import { join } from "node:path";
+
 import { gitOut } from "@life/server/src/core/git";
+
 import { execSyncResult } from "../shared/script-cli";
 import { testWorkspace } from "../shared/test-workspace";
 import {

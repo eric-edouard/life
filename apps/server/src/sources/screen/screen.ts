@@ -1,4 +1,5 @@
 import { existsSync } from "node:fs";
+
 import { DAY, HOUR, iso } from "../../core/clock";
 import { settings } from "../../core/settings";
 import type { SourceEvent } from "../../records/source";
@@ -135,19 +136,17 @@ export function readScreen(
       until: to && s.until > to ? to : s.until,
     }))
     .filter((s) => s.at < s.until)
-    .map(
-      (s): SourceEvent => ({
-        at: s.at,
-        chat: s.device,
-        chatName: deviceName(s.device, peers),
-        fromMe: true,
-        id: s.id,
-        sender: "me",
-        source: "screen",
-        text: s.what,
-        until: s.until,
-      })
-    )
+    .map((s): SourceEvent => ({
+      at: s.at,
+      chat: s.device,
+      chatName: deviceName(s.device, peers),
+      fromMe: true,
+      id: s.id,
+      sender: "me",
+      source: "screen",
+      text: s.what,
+      until: s.until,
+    }))
     .sort((a, b) => a.at.localeCompare(b.at));
 }
 

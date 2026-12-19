@@ -6,6 +6,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { join } from "node:path";
+
 import { clock, MIN, realTime, SECOND } from "../../core/clock";
 import { SyncLockTimeout } from "../../core/lock";
 import { log } from "../../core/log";
@@ -62,9 +63,9 @@ import {
   trayMenuOf,
   trayMessageOf,
 } from "./tray";
+import trayBrokenIcon from "./tray-broken.ico" with { type: "file" };
 import trayIcon from "./tray.ico" with { type: "file" };
 import trayScript from "./tray.ps1" with { type: "file" };
-import trayBrokenIcon from "./tray-broken.ico" with { type: "file" };
 import { updateLoopOf } from "./update";
 
 // The Windows supervisor: `life.exe` with no command. It keeps the helper commands `life app` names running as its own

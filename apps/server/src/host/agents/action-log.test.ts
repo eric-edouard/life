@@ -10,6 +10,7 @@ import {
 } from "bun:test";
 import { mkdirSync, rmSync } from "node:fs";
 import { dirname } from "node:path";
+
 import { SCHEMA } from "../../agent-service-reads/agent-service-schema";
 import { AgentAct } from "../../core/agent-acts";
 import { clock, DAY } from "../../core/clock";
@@ -440,14 +441,12 @@ const answeredPageOf = (q: {
     (r) => q.before === undefined || Date.parse(r.at) < Date.parse(q.before)
   ).slice(0, 1);
   return {
-    corrections: rows.map(
-      (r): Correction => ({
-        at: r.at,
-        kind: "wrong",
-        observations: [r.obs],
-        schemaVersion: 1,
-      })
-    ),
+    corrections: rows.map((r): Correction => ({
+      at: r.at,
+      kind: "wrong",
+      observations: [r.obs],
+      schemaVersion: 1,
+    })),
     more: rows[0]?.at === ANSWERED_PAGES[0]?.at,
   };
 };

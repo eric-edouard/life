@@ -3,6 +3,7 @@ import { expect, test } from "bun:test";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+
 import { IMESSAGE_STORE_SCHEMA } from "../../test-data/store-fixtures";
 import { fromAppleS } from "../shared/normalize";
 import { readImessage, toAppleNs } from "./imessage";

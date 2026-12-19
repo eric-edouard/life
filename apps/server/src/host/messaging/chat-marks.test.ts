@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { existsSync, readFileSync, rmSync } from "node:fs";
+
 import { rowsOf } from "../../core/jsonl";
 import { SECRETS, writeSecret } from "../../core/secret";
 import { HIDDEN_MAX } from "../../records/chat-mark";

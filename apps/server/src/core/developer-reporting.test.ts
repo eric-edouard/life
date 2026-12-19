@@ -2,6 +2,7 @@ import { describe, expect, it, spyOn } from "bun:test";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+
 import { captureOf, PhoneEvent, Reporting } from "./developer-reporting";
 
 const id = crypto.randomUUID();

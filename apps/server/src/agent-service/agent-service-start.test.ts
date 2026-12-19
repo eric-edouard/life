@@ -1,5 +1,6 @@
 import { expect, spyOn, test } from "bun:test";
 import { readFile, rm, writeFile } from "node:fs/promises";
+
 import { readJson } from "../core/files";
 import { AGENT_SERVICE_PARKED } from "../core/paths";
 import { watch as startWatcher } from "../host/watcher/watch";

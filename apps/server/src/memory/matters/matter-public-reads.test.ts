@@ -1,5 +1,6 @@
 import { describe, expect, it } from "bun:test";
 import { join } from "node:path";
+
 import { Glob } from "bun";
 
 // Matters' public reads: outside `memory/matters/` (and test support), production code reads matters through their

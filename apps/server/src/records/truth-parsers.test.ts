@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+
 import { parseFrontmatter } from "../core/markdown-frontmatter";
 import {
   goalStartsOf,

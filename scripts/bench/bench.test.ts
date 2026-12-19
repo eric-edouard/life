@@ -3,9 +3,11 @@ import { mkdtempSync, realpathSync, rmSync } from "node:fs";
 import { mkdir, mkdtemp, readdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+
 import { gitOut } from "@life/server/src/core/git";
 import { LIFE_STATE_DIR } from "@life/server/src/core/paths";
 import { execOk } from "@life/server/src/core/proc";
+
 import { checkout, factTable, linkState } from "./bench";
 
 const counts = (held: number) => ({

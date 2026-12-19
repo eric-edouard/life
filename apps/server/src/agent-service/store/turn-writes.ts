@@ -1,4 +1,5 @@
 import type { Database } from "bun:sqlite";
+
 import type { SelectedEvent } from "../../agent-service-reads/agent-service-read";
 import {
   eventRefOf,

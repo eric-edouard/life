@@ -9,7 +9,9 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+
 import { gitOut } from "@life/server/src/core/git";
+
 import { recordPassed } from "./check-trees";
 
 // Apple Git dispatches every /usr/bin/git process through the developer tool shim.

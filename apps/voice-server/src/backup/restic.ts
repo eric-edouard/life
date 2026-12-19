@@ -9,6 +9,7 @@
 import { constants } from "node:fs";
 import { copyFile, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
+
 import { clock } from "@life/server/src/core/clock";
 import {
   interpretResticBackup,
@@ -23,6 +24,7 @@ import {
   resticSnapshotArgs,
 } from "@life/server/src/core/restic";
 import type { Db } from "@voice/db";
+
 import {
   keyPath,
   latestResticSnapshot,
@@ -30,7 +32,6 @@ import {
   reportError,
   resticKeptOn,
 } from "../store/index";
-
 import { exportArchive } from "./export";
 
 interface BackupConfig {

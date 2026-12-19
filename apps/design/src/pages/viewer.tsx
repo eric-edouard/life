@@ -2,6 +2,7 @@
 // the home-screen app a page alone, full screen, as the app would be.
 import { marked } from "marked";
 import { useEffect, useRef, useState } from "react";
+
 import type { Entry } from "../catalog";
 import { dateLabelOf, dateOf, pathOf, SHOWN, urlOf } from "../catalog";
 import { ENTRIES, hrefOf, servedFilesIn } from "../site";
@@ -171,7 +172,7 @@ function Folder({ path }: { path: string }) {
           {pages.map((p) => (
             <li className="shadow-[inset_0_-1px_var(--line)]" key={p}>
               <a
-                className="flex py-3 text-fg text-title no-underline hover:text-muted"
+                className="text-fg text-title hover:text-muted flex py-3 no-underline"
                 href={hrefOf(path + p)}
               >
                 {p}
@@ -186,7 +187,7 @@ function Folder({ path }: { path: string }) {
             <figure className="m-0 flex flex-col gap-2" key={p}>
               {VIDEO.test(p) ? (
                 <video
-                  className="w-full rounded-block bg-card"
+                  className="rounded-block bg-card w-full"
                   controls
                   preload="metadata"
                   src={urlOf(path + p)}
@@ -197,7 +198,7 @@ function Folder({ path }: { path: string }) {
                 <a href={urlOf(path + p)} rel="noreferrer" target="_blank">
                   <img
                     alt={p}
-                    className="h-auto w-full rounded-block bg-card"
+                    className="rounded-block bg-card h-auto w-full"
                     height={844}
                     loading="lazy"
                     src={urlOf(path + p)}
@@ -205,7 +206,7 @@ function Folder({ path }: { path: string }) {
                   />
                 </a>
               )}
-              <figcaption className="break-all text-faint text-meta">
+              <figcaption className="text-faint text-meta break-all">
                 {p}
               </figcaption>
             </figure>
@@ -246,7 +247,7 @@ function Title({
     <header
       className={`flex flex-wrap items-baseline gap-x-3 gap-y-1 ${side ? "lg:w-52 lg:flex-none lg:flex-col lg:items-start lg:pt-2" : ""}`}
     >
-      <h1 className="m-0 min-w-0 font-bold text-header">
+      <h1 className="text-header m-0 min-w-0 font-bold">
         {entry?.title ?? path.split("/").filter(Boolean).at(-1)}
       </h1>
       {date ? (
@@ -254,7 +255,7 @@ function Title({
       ) : null}
       {path.endsWith("/") ? null : (
         <a
-          className={`ml-auto rounded-full bg-tint px-3 py-1 text-fg text-meta no-underline hover:bg-glass ${side ? "lg:ml-0" : ""}`}
+          className={`bg-tint text-fg text-meta hover:bg-glass ml-auto rounded-full px-3 py-1 no-underline ${side ? "lg:ml-0" : ""}`}
           href={urlOf(path)}
           rel="noreferrer"
           target="_blank"

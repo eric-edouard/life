@@ -12,9 +12,11 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import process from "node:process";
+
 import { iso, MIN, realTime, SECOND } from "@life/server/src/core/clock";
 import { gitOut } from "@life/server/src/core/git";
 import { oneAtATimeAcross } from "@life/server/src/core/lock";
+
 import { parseScriptArgs } from "../shared/script-cli";
 import { mapPool } from "../shared/worker-pool";
 import { isExempt } from "./exemptions";
@@ -273,9 +275,8 @@ export const prepareTestTimings = async (): Promise<void> => {
     ["voice-test-times", true],
   ];
   await Promise.all(
-    suites.map(
-      ([name, isVoice]: readonly [string, boolean]): Promise<void> =>
-        seedSuiteTimings(name, isVoice, logTimes)
+    suites.map(([name, isVoice]: readonly [string, boolean]): Promise<void> =>
+      seedSuiteTimings(name, isVoice, logTimes)
     )
   );
 };

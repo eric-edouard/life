@@ -2,6 +2,7 @@ import { describe, expect, it } from "bun:test";
 import { mkdtemp, stat } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+
 import type { PushSubscriptionJson } from "./ota-push";
 import {
   base64UrlOf,
@@ -168,10 +169,8 @@ const setup = async (status = HTTP_CREATED): Promise<PushFixture> => {
     title: "Life",
   };
   const push = otaPushOf(config, send);
-  const handle = otaHandlerOf(
-    config,
-    push,
-    (): Promise<"none"> => Promise.resolve<"none">("none")
+  const handle = otaHandlerOf(config, push, (): Promise<"none"> =>
+    Promise.resolve<"none">("none")
   );
   const req = (path: string, body?: unknown): Promise<Response> =>
     handle(

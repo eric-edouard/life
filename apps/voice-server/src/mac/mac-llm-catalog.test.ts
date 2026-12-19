@@ -1,4 +1,5 @@
 import { describe, expect, it } from "bun:test";
+
 import { macAnswer } from "./mac-llm";
 
 const NOISE_PREFIX_LEN = 500;

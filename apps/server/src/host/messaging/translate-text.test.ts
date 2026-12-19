@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test";
 import { rmSync, writeFileSync } from "node:fs";
+
 import { clock, MIN } from "../../core/clock";
 import type { ChatStyleRead } from "../../memory/communication-styles/communication-style-read";
 import {

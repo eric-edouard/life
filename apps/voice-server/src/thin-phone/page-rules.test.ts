@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+
 import type { Interval } from "../shared/intervals";
 import { subtracting, unioned } from "../shared/intervals";
 import { VAD_WORKER_URL } from "../worker-urls";
@@ -91,9 +92,10 @@ test("parity: kept audio and fragments are Kit's, exactly", () => {
   const speech = unioned(
     expected.pieces.flatMap((p: { speech: Interval[] }) => p.speech)
   );
-  const audio = spans.map(
-    (s): Interval => [s.runs[0]?.start ?? 0, runEnd(s.runs.at(-1) as PlacedRun)]
-  );
+  const audio = spans.map((s): Interval => [
+    s.runs[0]?.start ?? 0,
+    runEnd(s.runs.at(-1) as PlacedRun),
+  ]);
   const analyzed = expected.pieces.map(
     (p: { start: number; end: number }): Interval => [p.start, p.end]
   );

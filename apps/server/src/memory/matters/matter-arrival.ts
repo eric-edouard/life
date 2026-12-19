@@ -1,5 +1,6 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+
 import { clock, DAY } from "../../core/clock";
 import { writeWhole } from "../../core/files";
 import { log } from "../../core/log";
@@ -7,7 +8,6 @@ import { errorOf } from "../../core/log-line";
 import { isOn } from "../../core/outputs";
 import { LIFE_STATE_DIR } from "../../core/paths";
 import { isModelProviderReachable } from "../../models/llm";
-
 import { ARRIVAL_APPOINTMENT_READ } from "../../records/model-analysis-result";
 import { eventKey } from "../../records/source";
 import type { VoiceTurn } from "../../sources/voice-server/voice-turns";

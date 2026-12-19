@@ -1,6 +1,7 @@
 import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+
 import { CHROME } from "../../core/platform";
 import { untilAnswers } from "../../core/proc";
 import type { MatrixCookieStep as CookieStep } from "../../sources/matrix/matrix-service";

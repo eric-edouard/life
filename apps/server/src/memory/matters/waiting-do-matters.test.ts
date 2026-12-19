@@ -1,4 +1,5 @@
 import { describe, expect, it } from "bun:test";
+
 import { gateMatterFixture } from "../../test-data/test-matters";
 import { automaticAssignmentBlockOf, waitingIdsOf } from "./matter-list";
 

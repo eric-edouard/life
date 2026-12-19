@@ -1,6 +1,8 @@
 import { existsSync, rmSync } from "node:fs";
 import { join } from "node:path";
+
 import { Command } from "commander";
+
 import { forgetCached } from "../../core/cached";
 import { forgetSignIn } from "../../memory/owner-requests/fix-owner-requests";
 import type {
@@ -256,11 +258,8 @@ export function buildBridgeCommand(slot: ExitSlot): Command {
     }
   );
   for (const verb of ["add", "remove"] as const) {
-    addSub(
-      cmd,
-      `${verb} <network>`,
-      slot,
-      (name: string): Promise<0 | 2> => runNetwork(verb, name, undefined)
+    addSub(cmd, `${verb} <network>`, slot, (name: string): Promise<0 | 2> =>
+      runNetwork(verb, name, undefined)
     );
   }
   addSub(

@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+
 import { pcaOf } from "./voice-pca";
 
 test("PCA centers, orders variance and preserves 3D distances including rotated and deficient sets", () => {

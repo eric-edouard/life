@@ -7,9 +7,11 @@ import {
   test,
 } from "bun:test";
 import { randomUUID } from "node:crypto";
+
 import { sha256Hex } from "@life/server/src/core/hash";
 import { people, speakerAssignments, voiceSamples } from "@voice/db/schema";
 import { eq } from "drizzle-orm";
+
 import { evaluate, exportVoices } from "../../scripts/eval-voices";
 import { createApp } from "../app";
 import { services } from "../services";

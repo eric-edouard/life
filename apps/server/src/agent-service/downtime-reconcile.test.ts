@@ -1,5 +1,6 @@
 import { afterEach, expect, spyOn, test } from "bun:test";
 import { existsSync, readFileSync } from "node:fs";
+
 import { HOUR } from "../core/clock";
 import { AGENT_SERVICE_ID } from "../core/life-names";
 import { setSettings } from "../core/settings";

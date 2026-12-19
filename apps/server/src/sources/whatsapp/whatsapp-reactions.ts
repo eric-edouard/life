@@ -1,4 +1,5 @@
 import { join } from "node:path";
+
 import type { StoreShape } from "../../core/sqlite";
 import { withReadOnlyDb } from "../../core/sqlite";
 import { eachField, fieldsOf } from "../formats/protobuf";

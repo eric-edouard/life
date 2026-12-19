@@ -1,9 +1,11 @@
 // What comes back for a sent job (job-results.ts): synchronous MAI answers and reconcile.
 import { describe, expect, it, test } from "bun:test";
+
 import { DAY, SECOND } from "@life/server/src/core/clock";
 import { countRows } from "@voice/db";
 import { transcriptionJobs, turns } from "@voice/db/schema";
 import { eq, sql } from "drizzle-orm";
+
 import { setSwitches } from "../store/switches";
 import { jobBench } from "../test-support/job-bench";
 import { storeTranscript } from "../test-support/testing";

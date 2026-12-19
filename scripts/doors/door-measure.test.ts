@@ -9,8 +9,10 @@ import {
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+
 import { held, releasePath, takeOwned } from "@life/server/src/core/lock";
 import { z } from "zod";
+
 import { execSyncResult } from "../shared/script-cli";
 import type { DoorMeasurement, DoorMeasurementError } from "./door-measure";
 import {

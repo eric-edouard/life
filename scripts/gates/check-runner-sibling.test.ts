@@ -1,6 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import { rm } from "node:fs/promises";
 import { join } from "node:path";
+
 import { INTERRUPTED_CHECK } from "./check-interruption";
 import { hasPath, setupFixture, TIMEOUT_MS } from "./check-runner-fixture";
 import { startCheck } from "./check-runner-signal-fixture";

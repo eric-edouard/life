@@ -6,7 +6,6 @@ import { FILE_TOOLS } from "../../core/agent-tool-wire";
 // call of every driver whatever its name, so a tool that comes later is guarded as it comes; nothing goes in his own config.
 // Partial on purpose (SECURITY.md): it reads a call's text, so a tab already open on a messaging site, a script that
 // builds its address, `gh api` or `curl` to a service's API, or another program the agent starts get past it.
-
 import { changesOf } from "../../core/session-exchanges";
 import { CONNECTOR_WRITES, OWNER_WRITES } from "../../core/write-allowlists";
 import { AGENT_TOOL_PREFIX, CONNECTOR_TOOL } from "./tool-results";

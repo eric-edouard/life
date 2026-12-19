@@ -1,9 +1,9 @@
 import type { Database } from "bun:sqlite";
+
 import {
   AGENT_SERVICE_RUN,
   currentAssignmentOf,
 } from "../../agent-service-reads/agent-service-read";
-
 import type { MoveFailure, MoveRow } from "../../agent-service-reads/move-read";
 import { markAssignmentDueNow, runWrite } from "./agent-service-writes";
 import { setAgentRuntime } from "./agent-session-writes";

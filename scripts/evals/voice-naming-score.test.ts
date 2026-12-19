@@ -8,6 +8,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+
 import type { Guessed } from "./voice-naming-score";
 import { prepareTrial, reportOf, scoreOf } from "./voice-naming-score";
 

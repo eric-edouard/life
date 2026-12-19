@@ -1,5 +1,7 @@
 import { describe, expect, it } from "bun:test";
+
 import { exec } from "@life/server/src/core/proc";
+
 import { INTERRUPTED_CHECK, isInterruptedStep } from "./check-interruption";
 import {
   runCheck,

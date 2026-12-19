@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, beforeEach, expect, test } from "bun:test";
 import { randomUUID } from "node:crypto";
+
 import type { Turn } from "@voice/db/schema";
 import {
   conversations,
@@ -12,6 +13,7 @@ import {
   voiceSamples,
 } from "@voice/db/schema";
 import { eq as is } from "drizzle-orm";
+
 import { createApp } from "../app";
 import { PROMPT_VERSION } from "../intelligence/voices-call";
 import { services } from "../services";

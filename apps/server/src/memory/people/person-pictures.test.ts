@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+
 import { PICTURE_PX, pictureFileOf } from "../identity/party";
 import {
   mergeFailedPictureSources,

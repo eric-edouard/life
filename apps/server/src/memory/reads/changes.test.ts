@@ -2,6 +2,7 @@ import { expect, spyOn, test } from "bun:test";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+
 import { readLineCount } from "../../core/file-lines";
 import { appendJsonl } from "../../core/jsonl";
 import { AGENT_WORD } from "../../core/life-names";

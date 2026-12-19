@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+
 import { readPeople } from "../memory/people/read-people";
 import type { SourceEvent } from "../records/source";
 import type { Matchable } from "./event-match";

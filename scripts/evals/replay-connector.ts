@@ -1,14 +1,14 @@
-import { admittedPort } from "../../apps/server/src/host/http/auth";
+import { isReplayedCopy } from "@life/server/src/core/clock";
 // `bun scripts/evals/replay-connector.ts`, run by `scripts/evals/replay.ts` in a replayed copy's environment: the copy's connector
 // (`createMcp`, the same tools Life serves) on a loopback port of its own, for outside agents (docs/operations.md, "The
 // replay"). It takes only the run's tokens (`LIFE_REPLAY_TOKENS`: `{token: agent}`), each call carrying its agent's
 // claim, so `tool()` keeps every write as that agent's intent. Prints its port on its first line.
-
-import { isReplayedCopy } from "@life/server/src/core/clock";
 import { same } from "@life/server/src/core/secret";
 import type { Verify } from "@life/server/src/host/http/auth";
 import { SCOPE } from "@life/server/src/host/http/auth";
 import { createMcp } from "@life/server/src/host/http/mcp";
+
+import { admittedPort } from "../../apps/server/src/host/http/auth";
 
 /** The run's tokens as a connector check: a known token is its agent's, any other is refused. Pure. */
 export const replayTokens =

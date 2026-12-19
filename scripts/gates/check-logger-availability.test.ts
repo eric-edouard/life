@@ -1,4 +1,5 @@
 import { describe, expect, it } from "bun:test";
+
 import { runCheck, TEST_TIMEOUT_MS } from "./check-logger-fixture";
 
 describe("gate logger availability", () => {

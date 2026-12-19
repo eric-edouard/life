@@ -8,7 +8,9 @@ import {
   writeFileSync,
 } from "node:fs";
 import { dirname } from "node:path";
+
 import { z } from "zod";
+
 import { clock } from "./clock";
 
 // Agents' acts (`AGENT_ACTS`, `core/paths.ts`): what an agent of his did on his Mac beyond reading, one short line per

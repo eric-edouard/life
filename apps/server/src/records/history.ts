@@ -1,4 +1,5 @@
 import { z } from "zod";
+
 import { FoundQuote, isoDateTime, MadeBy } from "./fields";
 
 // Memory's histories (memory/histories/, docs/SCHEMA.md): a person's past months with him, summarised once.

@@ -1,5 +1,6 @@
 import { describe, expect, it, test } from "bun:test";
 import { generateKeyPairSync } from "node:crypto";
+
 import type { PushRequest, PushResponse } from "./apns-request";
 import { apnsPusher, PUSH_TOKEN } from "./apns-request";
 import { Push } from "./push";

@@ -4,6 +4,7 @@ import { Hono } from "hono";
 import { createMiddleware } from "hono/factory";
 import type { JWTPayload, JWTVerifyGetKey } from "jose";
 import { jwtVerify } from "jose";
+
 import { log } from "../../core/log";
 import { connector, text } from "../connector/connector-http";
 

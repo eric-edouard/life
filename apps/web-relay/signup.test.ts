@@ -1,4 +1,5 @@
 import { describe, expect, test as it, spyOn, test } from "bun:test";
+
 import type { NewName } from "./admin";
 import { clientDataHashOf } from "./app-attest";
 import type { Dns } from "./dns";

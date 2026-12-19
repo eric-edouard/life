@@ -1,4 +1,5 @@
 import { expect, spyOn, test } from "bun:test";
+
 import { exec, execOk, firstLine, killGroup, TimedOut } from "./proc";
 
 test("firstLine: stdin stays open until a whole line passes, then the server is killed; an exit is none", async () => {

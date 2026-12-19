@@ -1,6 +1,8 @@
 import { readFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
+
 import { gitOut } from "@life/server/src/core/git";
+
 import policy from "../../.work-on-code.json" with { type: "json" };
 import { execSyncResult } from "../shared/script-cli";
 import { mapPool } from "../shared/worker-pool";

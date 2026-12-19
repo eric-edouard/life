@@ -5,8 +5,10 @@
 // `tools/sweep.sh`. Counted from the commit that added this file.
 import { existsSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
+
 import { git, gitOut } from "@life/server/src/core/git";
 import { LIFE_CODE_DIR } from "@life/server/src/core/paths";
+
 import { parseScriptArgs } from "../shared/script-cli";
 
 export interface MainCommit {

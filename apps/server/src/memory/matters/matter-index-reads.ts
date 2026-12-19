@@ -1,4 +1,5 @@
 import type { SQLQueryBindings } from "bun:sqlite";
+
 import { DAY } from "../../core/clock";
 import { PREFERENCE_DEFAULTS } from "../../core/preferences";
 import type { MatterNow } from "../../records/matter-event";
@@ -225,7 +226,7 @@ export function readMergedInto(
   function resolve(id: string | undefined): string | undefined;
   function resolve(id: string | undefined): string | undefined {
     let now = id;
-    for (const seen = new Set([id]); now !== undefined && merges.has(now); ) {
+    for (const seen = new Set([id]); now !== undefined && merges.has(now);) {
       now = merges.get(now);
       if (seen.has(now)) {
         break;

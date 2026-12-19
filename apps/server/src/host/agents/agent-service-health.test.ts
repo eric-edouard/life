@@ -1,4 +1,5 @@
 import { expect, test as it } from "bun:test";
+
 import type { AgentStatus } from "../../core/agent-lifecycle";
 import type { AgentHold } from "../../memory/matters/held-matters";
 import { matterFinderOf } from "../../memory/matters/matter-steps";

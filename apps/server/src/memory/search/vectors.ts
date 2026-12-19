@@ -1,6 +1,7 @@
 import type { Database } from "bun:sqlite";
 import { existsSync, mkdirSync } from "node:fs";
 import { dirname } from "node:path";
+
 import type { Embedder } from "../../core/embedder";
 import {
   EMBEDDER_MODEL,

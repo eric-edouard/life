@@ -1,4 +1,5 @@
 import { join } from "node:path";
+
 import { appendJsonl } from "../../core/jsonl";
 import { Extracted } from "../../records/extracted";
 import { Observation } from "../../records/observation";

@@ -4,6 +4,7 @@ import { sameSecret, sha256Hex } from "@life/server/src/core/hash";
 import { bearerAuth } from "hono/bearer-auth";
 import { except } from "hono/combine";
 import { HTTPException } from "hono/http-exception";
+
 import type { ApiEnv } from "./routes/index";
 import {
   appleHealthRoutes,

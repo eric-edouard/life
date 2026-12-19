@@ -9,6 +9,7 @@ import {
   realpath,
 } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
+
 import { cliEnv } from "../../core/cli-env";
 import { LIFE_CODE_DIR } from "../../core/paths";
 import { HOME, isMac, WINDOWS } from "../../core/platform";
@@ -457,9 +458,8 @@ const nvmCandidates = async (
 
 const filterExistingOrSymlink = async (paths: string[]): Promise<string[]> => {
   const matched = await Promise.all(
-    paths.map(
-      async (p: string): Promise<string | undefined> =>
-        p !== "" && (await isExistingOrSymlink(p)) ? p : undefined
+    paths.map(async (p: string): Promise<string | undefined> =>
+      p !== "" && (await isExistingOrSymlink(p)) ? p : undefined
     )
   );
   return matched.filter(
@@ -556,9 +556,8 @@ const collectWin32Candidates = async (
   ];
   const natives = (
     await Promise.all(
-      pkgRoots.map(
-        (pkgRoot: string): Promise<string | undefined> =>
-          nativeVendorBinaryFromPackageRoot(pkgRoot, "win32", arch)
+      pkgRoots.map((pkgRoot: string): Promise<string | undefined> =>
+        nativeVendorBinaryFromPackageRoot(pkgRoot, "win32", arch)
       )
     )
   ).filter((p: string | undefined): p is string => p !== undefined);

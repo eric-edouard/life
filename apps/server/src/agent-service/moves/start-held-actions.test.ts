@@ -1,5 +1,6 @@
 import { describe, expect, test as it, setSystemTime } from "bun:test";
 import { rm } from "node:fs/promises";
+
 import { AGENT_SERVICE_ID } from "../../core/life-names";
 import { ASK_TOLD } from "../../events/events";
 import { readActionLog } from "../../host/agents/action-log";

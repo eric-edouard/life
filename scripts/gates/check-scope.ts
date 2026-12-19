@@ -1,6 +1,8 @@
 // Affected publication checks combine Bun import selection and non-import edges.
 import { existsSync } from "node:fs";
+
 import { git } from "@life/server/src/core/git";
+
 import staticTests from "./static-tests.json" with { type: "json" };
 
 /** Include both sides of renames and preserve unusual paths in every check selector. */

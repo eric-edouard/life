@@ -70,7 +70,7 @@ export function google(
   ): Promise<TodoItem[]> => {
     const kept: TodoItem[] = [];
     const seen = new Set<string>();
-    for (let page = ""; !seen.has(page); ) {
+    for (let page = ""; !seen.has(page);) {
       seen.add(page);
       const r = await gog<{ nextPageToken?: string; tasks?: GoogleTask[] }>([
         "list",

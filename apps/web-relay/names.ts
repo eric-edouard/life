@@ -1,4 +1,5 @@
 import { randomBytes } from "node:crypto";
+
 import type { BlockedReason } from "./wire";
 
 // A web address's name: the label before `.hostedbyme.app`. Random by default; a user may ask for one of their own at

@@ -4,6 +4,7 @@
 // (transcript.ts `speakerNames`): a person's name, the owner's too, else "Speaker N". So naming a
 // voice later fixes every summary at no cost. Cases: apps/server/fixtures/speaker-tokens.json.
 import type { Db } from "@voice/db";
+
 import { assignmentsByJob, speakerOf, voiceId } from "../store/index";
 import { loadTurns, personOf } from "../transcribe/index";
 

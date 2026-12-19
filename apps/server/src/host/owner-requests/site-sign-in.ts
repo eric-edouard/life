@@ -4,7 +4,9 @@ import { access, mkdtemp, rm } from "node:fs/promises";
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { Readable, Writable } from "node:stream";
+
 import { z } from "zod";
+
 import { clock } from "../../core/clock";
 import { CHROME } from "../../core/platform";
 import type { Send, SignedInPage } from "./signed-in-page";

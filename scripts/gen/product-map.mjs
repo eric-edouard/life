@@ -3,6 +3,7 @@ import { execFile } from "node:child_process";
 import { access, mkdir, readFile, writeFile } from "node:fs/promises";
 import { stdout as output } from "node:process";
 import { promisify } from "node:util";
+
 import { data, files, ids } from "./product-journeys.mjs";
 
 const read = (path) => readFile(path, "utf8");

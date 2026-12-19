@@ -1,5 +1,6 @@
 import { expect, spyOn, test } from "bun:test";
 import { readFileSync, rmSync } from "node:fs";
+
 import { writeWhole } from "../../core/files";
 import { readStoredAppointments } from "../../memory/appointments/appointments";
 import { arrivalIdOf } from "../../memory/appointments/arrival-appointments";

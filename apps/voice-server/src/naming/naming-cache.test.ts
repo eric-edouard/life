@@ -9,6 +9,7 @@ import {
   test,
 } from "bun:test";
 import { randomUUID } from "node:crypto";
+
 import { clock } from "@life/server/src/core/clock";
 import {
   conversations,
@@ -17,6 +18,7 @@ import {
   voiceSamples,
 } from "@voice/db/schema";
 import { eq, sql } from "drizzle-orm";
+
 import { assign } from "../speakers/owner-actions";
 import { readSpeakerProfiles } from "../speakers/profiles";
 import { recognize } from "../speakers/recognize";

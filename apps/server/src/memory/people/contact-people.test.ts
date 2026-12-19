@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+
 import { ContactPerson, contactIdOf } from "../../records/contact-person";
 import { PersonRef } from "../../records/fields";
 import type { InferredPerson } from "../../records/inferred-person";

@@ -1,4 +1,5 @@
 import { expect, setSystemTime, test } from "bun:test";
+
 import {
   agentOf,
   currentAssignmentOf,

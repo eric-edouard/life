@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
 import { rmSync } from "node:fs";
 import { dirname } from "node:path";
+
 import { quietLineOf } from "../../agent-service-reads/thread-reads";
 import { appendJsonl } from "../../core/jsonl";
 import { AGENT_SERVICE_STORE } from "../../core/paths";

@@ -1,4 +1,5 @@
 import { z } from "zod";
+
 import { shapeKeysOf, shapeOf } from "../../core/shape-report";
 
 // What the assistants' exports hold, parsed: each format's conversations, the words kept and the words pruned.
@@ -69,21 +70,19 @@ const tagsOf = (files?: { file_name?: string | null }[] | null) => {
 /** claude.ai's `conversations.json`: an array of conversations, each its `chat_messages` (`sender` human or assistant). */
 function parseClaude(json: unknown): Conversation[] {
   return ClaudeExport.parse(json).map((c) => {
-    const messages = c.chat_messages.map(
-      (m): ExportMessage => ({
-        at: iso(m.created_at),
-        fromMe: m.sender === "human",
-        id: m.uuid,
-        ...tagsOf(m.files),
-        // Newer exports carry the text in `content` blocks too; `text` is the whole message.
-        text: (
-          m.text ||
-          (m.content ?? [])
-            .flatMap((b) => (b.type === "text" && b.text ? [b.text] : []))
-            .join("\n")
-        ).trim(),
-      })
-    );
+    const messages = c.chat_messages.map((m): ExportMessage => ({
+      at: iso(m.created_at),
+      fromMe: m.sender === "human",
+      id: m.uuid,
+      ...tagsOf(m.files),
+      // Newer exports carry the text in `content` blocks too; `text` is the whole message.
+      text: (
+        m.text ||
+        (m.content ?? [])
+          .flatMap((b) => (b.type === "text" && b.text ? [b.text] : []))
+          .join("\n")
+      ).trim(),
+    }));
     return {
       id: c.uuid,
       messages,

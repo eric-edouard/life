@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+
 import { HOUR, MIN } from "../../core/clock";
 import type { LogEvent } from "../../core/log";
 import { setSettings, settings } from "../../core/settings";

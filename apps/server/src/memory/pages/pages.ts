@@ -1,6 +1,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { mkdir, readdir, rm } from "node:fs/promises";
 import { join, relative } from "node:path";
+
 import { daysBefore } from "../../core/clock";
 import { readChangeStamp } from "../../core/file-stamp";
 import { git } from "../../core/git";
@@ -71,13 +72,11 @@ import {
   settle,
   wordsOf,
 } from "./page-format";
-
 // `bun life memory pages`: the pages step (docs/architecture.md, "The pipeline"). One page per person who has enough to
 // say and per area. Each observation has one home page (`homePageOf`). A page is rebuilt from its previous version: lines
 // whose observations are unchanged stay word for word, the model only adds lines for new observations, finishes
 // lines or fixes lines whose observations changed, and code ages lines into Earlier and keeps the page within
 // its word budget. Code checks every citation. Nothing is sent.
-
 import { readParsedPages } from "./status-inputs";
 
 const PAGES_PROMPT = "memory-pages.v6";
@@ -196,19 +195,17 @@ async function targets(observations: Shown[], folks: People) {
         : null;
     })
   );
-  const places = truth.areas.map(
-    (a): Target => ({
-      close: false,
-      hold: areaHold(
-        a,
-        truth.projects.filter((p) => p.area === a.id)
-      ),
-      name: a.name,
-      observations: newest(`area:${a.id}`),
-      path: pagePath(`area:${a.id}`),
-      ref: `area:${a.id}`,
-    })
-  );
+  const places = truth.areas.map((a): Target => ({
+    close: false,
+    hold: areaHold(
+      a,
+      truth.projects.filter((p) => p.area === a.id)
+    ),
+    name: a.name,
+    observations: newest(`area:${a.id}`),
+    path: pagePath(`area:${a.id}`),
+    ref: `area:${a.id}`,
+  }));
   return {
     close,
     levels,
@@ -263,26 +260,22 @@ function newCorrections(ref: string, prev: Parsed, r: Run): Correction[] {
   return [
     ...found.lines
       .filter((l) => !have.has(bare(l.text)))
-      .map(
-        (l): Correction => ({
-          ...stamped,
-          kind: "keep-mine",
-          page: ref,
-          section: l.section,
-          text: l.text,
-        })
-      ),
+      .map((l): Correction => ({
+        ...stamped,
+        kind: "keep-mine",
+        page: ref,
+        section: l.section,
+        text: l.text,
+      })),
     // A generated line he deleted (or rewrote: the old one is gone): its observations stay off this page.
     ...found.removed
       .filter((observations) => observations.length > 0)
-      .map(
-        (observations): Correction => ({
-          ...stamped,
-          kind: "not-important",
-          observations,
-          page: ref,
-        })
-      ),
+      .map((observations): Correction => ({
+        ...stamped,
+        kind: "not-important",
+        observations,
+        page: ref,
+      })),
   ];
 }
 

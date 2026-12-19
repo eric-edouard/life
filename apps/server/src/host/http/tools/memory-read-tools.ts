@@ -1,7 +1,9 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+
 import { PUSH_ID } from "@life/push-relay/push";
 import { z } from "zod";
+
 import { messageRefOf } from "../../../memory/corrections/deletions";
 import { PERSON_PICTURES, pictureFileOf } from "../../../memory/identity/party";
 import { standingInstructionsFor } from "../../../memory/ledger/instructions";

@@ -1,6 +1,7 @@
 import type { Mock } from "bun:test";
 import { describe, expect, it, onTestFinished, spyOn } from "bun:test";
 import { appendFile, rm } from "node:fs/promises";
+
 import type { AssignmentRow } from "../../agent-service-reads/agent-service-read";
 import { queuedEvents } from "../../agent-service-reads/agent-service-read";
 import { clock, HOUR } from "../../core/clock";
@@ -21,9 +22,8 @@ const cards: typeof import("../../memory/owner-requests/submitted-requests") =
   await import("../../memory/owner-requests/submitted-requests");
 const state: typeof import("../../memory/owner-requests/submitted-request-state") =
   await import("../../memory/owner-requests/submitted-request-state");
-const matters: typeof import("../../memory/matters/matter-list") = await import(
-  "../../memory/matters/matter-list"
-);
+const matters: typeof import("../../memory/matters/matter-list") =
+  await import("../../memory/matters/matter-list");
 
 const seed = async (
   context: ReturnType<typeof setup>,

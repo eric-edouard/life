@@ -1,4 +1,5 @@
 import type { Database } from "bun:sqlite";
+
 import { requestedWorkSince } from "../core/settings";
 import { ASK_TOLD } from "../events/events";
 import type { SelectedEvent } from "./agent-service-read";

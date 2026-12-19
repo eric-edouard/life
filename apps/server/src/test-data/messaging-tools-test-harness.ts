@@ -1,8 +1,10 @@
 import "./only-in-tests";
 import { afterEach, beforeEach, expect } from "bun:test";
 import { rmSync } from "node:fs";
+
 import type { AuthInfo } from "@modelcontextprotocol/server";
 import { createMcpHandler, McpServer } from "@modelcontextprotocol/server";
+
 import { lifeServerOf, tool } from "../host/http/mcp-tool";
 import {
   changeLocalChatStateOver,

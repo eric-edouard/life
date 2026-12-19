@@ -2,6 +2,7 @@ import "./only-in-tests";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+
 import type { PeriodDeps } from "../memory/units/changed-periods";
 import type { SourceEvent } from "../records/source";
 

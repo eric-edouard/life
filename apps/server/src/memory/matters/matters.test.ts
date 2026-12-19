@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, test } from "bun:test";
 import { rmSync } from "node:fs";
+
 import { appendJsonl } from "../../core/jsonl";
 import { Correction } from "../../records/correction";
 import type { MatterNow } from "../../records/matter-event";

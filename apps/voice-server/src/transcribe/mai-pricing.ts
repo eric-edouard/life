@@ -1,5 +1,6 @@
 import { sha256Hex } from "@life/server/src/core/hash";
 import type { TranscriptionSettings } from "@voice/db/schema";
+
 import type { AdmissionPrice } from "../store/index";
 
 export const MAI_MODEL = "microsoft/mai-transcribe-2.5";

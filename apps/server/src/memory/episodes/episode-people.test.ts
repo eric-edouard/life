@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+
 import type { InferredPerson } from "../../records/inferred-person";
 import type { Built } from "../units/units";
 import {

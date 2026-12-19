@@ -142,12 +142,10 @@ export const runIconCasesCli = async (
   }
   const { spendGuard } = await import("@life/server/src/host/status/spending");
   await spendGuard();
-  const { iconNow, matterItemOf, pickOf, readIconPicks } = await import(
-    "../../apps/server/src/memory/ledger/icon-picks"
-  );
-  const { pickIcons } = await import(
-    "../../apps/server/src/memory/ledger/pick-icons"
-  );
+  const { iconNow, matterItemOf, pickOf, readIconPicks } =
+    await import("../../apps/server/src/memory/ledger/icon-picks");
+  const { pickIcons } =
+    await import("../../apps/server/src/memory/ledger/pick-icons");
   const views = CASES.map(
     ([name, goal], i) =>
       ({

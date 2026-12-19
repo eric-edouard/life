@@ -8,6 +8,7 @@
 import { CONVERSATION_ENDS_AFTER } from "@life/server/src/core/quiet";
 import type { Db } from "@voice/db";
 import type { conversations, sources } from "@voice/db/schema";
+
 import { subtracting, unioned } from "../shared/index";
 import {
   clearSourceDirty,
@@ -169,9 +170,10 @@ export function segment(input: GroupingInput) {
     }
     return undefined;
   };
-  const grouped = groups.map(
-    (g): Grouped => ({ ...g, anchor: claim(g) ?? g.start })
-  );
+  const grouped = groups.map((g): Grouped => ({
+    ...g,
+    anchor: claim(g) ?? g.start,
+  }));
   return { conversations: grouped };
 }
 

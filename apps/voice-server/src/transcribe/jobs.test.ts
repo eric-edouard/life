@@ -1,5 +1,6 @@
 import { describe, expect, it, test } from "bun:test";
 import { randomUUID } from "node:crypto";
+
 import { sha256Hex } from "@life/server/src/core/hash";
 import { countRows } from "@voice/db";
 import {
@@ -14,6 +15,7 @@ import {
   transcripts,
 } from "@voice/db/schema";
 import { eq, sql } from "drizzle-orm";
+
 import { MAC_PROTOCOL, vouchedThrough } from "../mac/mac-socket";
 import { idle } from "../mac/quiet-dictation";
 import { latency, spread } from "../reads/latency";

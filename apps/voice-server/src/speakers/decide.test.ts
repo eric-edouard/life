@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+
 import type { Profile } from "./decide";
 import { decide, likeness, nearbyMatch, rankPeople } from "./decide";
 

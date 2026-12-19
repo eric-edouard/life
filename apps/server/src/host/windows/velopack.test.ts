@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+
 import { runVelopackHook } from "./velopack";
 
 // Velopack starts the exe with a hook first: only the uninstall has work, and this start is never Life's.

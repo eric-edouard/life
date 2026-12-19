@@ -1,4 +1,5 @@
 import { existsSync } from "node:fs";
+
 import { CHROME } from "../../core/platform";
 
 // Whether Life can sign in to a website for an agent's card on this Mac (a `signin` need, the Vault plan of 17 Dec 2026):

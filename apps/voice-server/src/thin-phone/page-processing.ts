@@ -15,6 +15,7 @@ import { clock } from "@life/server/src/core/clock";
 import { sha256Hex } from "@life/server/src/core/hash";
 import type { Db } from "@voice/db";
 import type { pagePieces } from "@voice/db/schema";
+
 import { regroupAfterCommit, storeFragment } from "../cut/index";
 import type { Interval } from "../shared/index";
 import { singleFlight, unioned } from "../shared/index";
@@ -326,13 +327,15 @@ export function pageProcessor(
     const wide: Interval = [start - KEPT_MARGIN_MS, end + KEPT_MARGIN_MS];
     const near = nearbyPagePieces(db, sourceId, wide);
     const quiet = quietIn(db, [start, end]);
-    const intervals = near.map(
-      (p): Interval => [p.startAt.getTime(), p.endAt.getTime()]
-    );
+    const intervals = near.map((p): Interval => [
+      p.startAt.getTime(),
+      p.endAt.getTime(),
+    ]);
     return keptAudio(
-      intervals.map(
-        ([s, e]): Interval => [Math.max(s, wide[0]), Math.min(e, wide[1])]
-      ),
+      intervals.map(([s, e]): Interval => [
+        Math.max(s, wide[0]),
+        Math.min(e, wide[1]),
+      ]),
       near.flatMap((p) => p.speech),
       intervals,
       quiet

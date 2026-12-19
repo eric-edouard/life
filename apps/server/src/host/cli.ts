@@ -1,8 +1,10 @@
 import { randomBytes } from "node:crypto";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
+
 import { ProtocolError } from "@modelcontextprotocol/server";
 import { Command, CommanderError } from "commander";
+
 import { drainReporting } from "../core/developer-reporting";
 import { ROLE_ASKERS } from "../core/life-names";
 import { log, tendHeap } from "../core/log";

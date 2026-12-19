@@ -2,8 +2,10 @@ import { describe, expect, spyOn, test } from "bun:test";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+
 import { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
+
 import {
   agentInRole,
   currentAssignmentOf,
@@ -453,18 +455,14 @@ test("the spending stop inside a turn: under it nothing; at it the line, the tur
 });
 
 test("a matter's cap is its latest budget: at it the line offers one more step from what was spent; his answer gives it (spending-step-spent-before-start); a budget recorded after a stop is its own number", async () => {
-  const { appendOwnerInstruction } = await import(
-    "../../memory/ledger/apply-instruction"
-  );
-  const { answerSubmittedRequest } = await import(
-    "../../memory/owner-requests/answer-submitted-request"
-  );
-  const { recordDelivered } = await import(
-    "../../memory/owner-requests/owner-request-delivery"
-  );
-  const { submitAgentRequest } = await import(
-    "../owner-requests/owner-request-asks"
-  );
+  const { appendOwnerInstruction } =
+    await import("../../memory/ledger/apply-instruction");
+  const { answerSubmittedRequest } =
+    await import("../../memory/owner-requests/answer-submitted-request");
+  const { recordDelivered } =
+    await import("../../memory/owner-requests/owner-request-delivery");
+  const { submitAgentRequest } =
+    await import("../owner-requests/owner-request-asks");
   setSettings({ budget: { monthlyUsd: 100 } });
   try {
     await withMatters(

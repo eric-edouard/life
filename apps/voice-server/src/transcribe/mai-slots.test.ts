@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+
 import type { Priority } from "./mai-slots";
 import { maiSlots } from "./mai-slots";
 

@@ -45,21 +45,19 @@ function mergedOf(source: Assistant, dir = exportsDir(source)) {
   const { label } = FORMATS[source];
   const turns: IndexedTurn[] = result
     .flatMap((c) =>
-      c.messages.map(
-        (m): IndexedTurn => ({
-          atMs: Date.parse(m.at),
-          event: {
-            at: m.at,
-            chat: `${source}:${c.id}`,
-            chatName: `Chat with ${label}: ${c.title}`,
-            fromMe: true,
-            id: `${source}:${c.id}/${m.id}`,
-            sender: "me",
-            source,
-            text: m.text,
-          },
-        })
-      )
+      c.messages.map((m): IndexedTurn => ({
+        atMs: Date.parse(m.at),
+        event: {
+          at: m.at,
+          chat: `${source}:${c.id}`,
+          chatName: `Chat with ${label}: ${c.title}`,
+          fromMe: true,
+          id: `${source}:${c.id}/${m.id}`,
+          sender: "me",
+          source,
+          text: m.text,
+        },
+      }))
     )
     .sort((a, b) => a.atMs - b.atMs || a.event.at.localeCompare(b.event.at));
   const entry = { copies, result, turns };

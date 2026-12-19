@@ -1,5 +1,5 @@
-import { runFindingGate } from "./findings-baseline";
 import { parseScriptArgs } from "../shared/script-cli";
+import { runFindingGate } from "./findings-baseline";
 import { swiftCommand } from "./swift-baseline";
 
 const PROBES: Record<string, string[]> = {

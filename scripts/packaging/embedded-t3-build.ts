@@ -13,11 +13,13 @@ import {
 import { homedir } from "node:os";
 import { dirname, join, relative, resolve, sep } from "node:path";
 import { pathToFileURL } from "node:url";
+
 import { sha256Hex, sha256Of } from "@life/server/src/core/hash";
 import { LIFE_CODE_DIR } from "@life/server/src/core/paths";
 import { cachedDownload } from "@life/server/src/core/pinned";
 import { execOk } from "@life/server/src/core/proc";
 import { z } from "zod";
+
 import { parseScriptArgs } from "../shared/script-cli";
 import type { EmbeddedT3Pin, T3BuildHost } from "./embedded-t3-pin";
 import {

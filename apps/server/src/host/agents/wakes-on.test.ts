@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+
 import { callMatchableOf } from "../../events/ended-calls";
 import { EVENT_CHANNELS } from "../../events/event-channels";
 import type { Matchable } from "../../events/event-match";

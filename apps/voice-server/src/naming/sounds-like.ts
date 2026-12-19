@@ -3,6 +3,7 @@
 
 import { clock, DAY } from "@life/server/src/core/clock";
 import type { Db } from "@voice/db";
+
 import type { ProfilesByModel } from "../speakers/index";
 import {
   NO_PROFILES,

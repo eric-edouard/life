@@ -1,4 +1,5 @@
 import { describe, expect, it, mock, spyOn, test } from "bun:test";
+
 import type { Payment } from "../../payments/contract";
 import { PAYMENTS_FIXTURE } from "../../test-data/payments-fixture";
 import type { AnswerBlock } from "../../wire/answer-blocks";

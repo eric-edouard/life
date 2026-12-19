@@ -8,6 +8,7 @@ import type {
   Word,
 } from "@voice/db/schema";
 import { z } from "zod";
+
 import type { TranscriptionConfig } from "./config";
 import { MAI_MODEL } from "./mai-pricing";
 import type { MaiUse } from "./speech-service";

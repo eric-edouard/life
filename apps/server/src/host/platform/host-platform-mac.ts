@@ -1,4 +1,5 @@
 import { resolve } from "node:path";
+
 import { exec, execOk } from "../../core/proc";
 import { showAccessStepOnMac } from "../setup/mac-access";
 import { keepAppsOpen } from "./archive-mac";

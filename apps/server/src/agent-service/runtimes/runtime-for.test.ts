@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+
 import { HOUR } from "../../core/clock";
 import { writeRuntimeBlocks } from "../moves/agent-moves";
 import { setup } from "../test-support/test-agent-service";

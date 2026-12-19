@@ -1,4 +1,5 @@
 import { describe, expect, it } from "bun:test";
+
 import { mapPool } from "./worker-pool";
 
 describe("worker-pool", (): void => {

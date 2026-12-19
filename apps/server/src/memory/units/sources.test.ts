@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test";
 import { existsSync } from "node:fs";
+
 import { LIFE_STATE_DIR } from "../../core/paths";
 import { APP_DATA, HOME, MACHINE_DIR, WINDOWS } from "../../core/platform";
 import { expand } from "../../core/settings";

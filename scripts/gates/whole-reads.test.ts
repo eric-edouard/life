@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test";
 import { dirname } from "node:path";
+
 import {
   calledOf,
   codeNameOf,
@@ -7,6 +8,7 @@ import {
   parseCode,
   readGateCode,
 } from "@life/server/src/test-data/architecture-gate";
+
 import { isExempt } from "./exemptions";
 
 // `currentSummaries` has no ranged form: every call reads every summary.

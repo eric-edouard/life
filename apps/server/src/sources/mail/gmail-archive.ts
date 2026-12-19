@@ -1,4 +1,5 @@
 import { existsSync } from "node:fs";
+
 import type { GogRunner } from "../../core/gog";
 import {
   GMAIL_SCOPE,

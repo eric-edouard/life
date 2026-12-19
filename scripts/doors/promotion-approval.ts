@@ -1,9 +1,11 @@
 // The independent approval of verifier changes: a one-time token in the launched approver's brief, a hashed receipt.
 import { appendFile } from "node:fs/promises";
 import { join } from "node:path";
+
 import { clock } from "@life/server/src/core/clock";
 import { sha256Hex } from "@life/server/src/core/hash";
 import { z } from "zod";
+
 import policy from "../../.work-on-code.json" with { type: "json" };
 import { focusedReviewSectionOf, parseMarkdown } from "./door-helpers";
 import type { Io } from "./promotion-io";
@@ -211,13 +213,11 @@ const parseVerifierCommits = (
   }
   return {
     noPrCommits: [...noPrCommits],
-    prs: [...byPr.entries()].map(
-      ([number, entry]): VerifierPrCommits => ({
-        commits: entry.commits,
-        files: trust.filter((file: string): boolean => entry.files.has(file)),
-        number,
-      })
-    ),
+    prs: [...byPr.entries()].map(([number, entry]): VerifierPrCommits => ({
+      commits: entry.commits,
+      files: trust.filter((file: string): boolean => entry.files.has(file)),
+      number,
+    })),
   };
 };
 

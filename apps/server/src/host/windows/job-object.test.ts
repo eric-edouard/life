@@ -3,6 +3,7 @@ import { expect, test } from "bun:test";
 import { existsSync, mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+
 import { WINDOWS } from "../../core/platform";
 import type { JobKernel } from "./job-object";
 import {
@@ -142,7 +143,7 @@ const isRunning = (pid: number) => {
 
 /** Polls `ok` every 100 ms for up to `ms`: whether it came true. */
 async function within(ms: number, ok: () => boolean) {
-  for (const until = Date.now() + ms; Date.now() < until; ) {
+  for (const until = Date.now() + ms; Date.now() < until;) {
     if (ok()) {
       return true;
     }

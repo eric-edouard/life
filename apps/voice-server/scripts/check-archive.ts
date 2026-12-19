@@ -3,6 +3,7 @@
 // Exits 1 when an invariant is broken.
 
 import { connect } from "@voice/db";
+
 import { archiveHealth } from "../src/backup/archive-health";
 
 const url = process.env.DATABASE_PATH;

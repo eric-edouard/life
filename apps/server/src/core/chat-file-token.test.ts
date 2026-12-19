@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+
 import { chatFileTokenOf, parseChatFileToken } from "./chat-file-token";
 
 const key = "ab".repeat(32);

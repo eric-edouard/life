@@ -1,5 +1,6 @@
 import { afterEach, expect, test } from "bun:test";
 import { rmSync } from "node:fs";
+
 import { appendOwnerInstruction } from "../../memory/ledger/apply-instruction";
 import { INSTRUCTIONS, readInForce } from "../../memory/ledger/instructions";
 import { appendMatterEvent } from "../../memory/matters/matter-writer";

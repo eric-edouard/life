@@ -6,6 +6,7 @@ import {
   readFileSync,
   readSync,
 } from "node:fs";
+
 import { BoundedCache } from "./cached";
 import type { FileStamp } from "./file-stamp";
 import { isSameFile, isSameNode, seenOf } from "./file-stamp";
@@ -68,7 +69,7 @@ export function readLinesAt(
       want *= 2;
       continue;
     }
-    for (let i = 0, j = bytes.indexOf(10); j >= 0 && j <= last; ) {
+    for (let i = 0, j = bytes.indexOf(10); j >= 0 && j <= last;) {
       line(pos + i, bytes.subarray(i, j));
       i = j + 1;
       j = bytes.indexOf(10, i);

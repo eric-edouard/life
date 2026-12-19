@@ -1,4 +1,5 @@
 import type { Database } from "bun:sqlite";
+
 import { requestedWorkSince } from "../../core/settings";
 import { runWrite, writing } from "./agent-service-writes";
 

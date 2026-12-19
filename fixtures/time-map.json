@@ -1,6 +1,10 @@
 {
   "about": "Prepared audio is the kept capture intervals back to back with a separator between them. The phone's TimeMap renders blocks with it; the server's captureMillis reads a job's map. Milliseconds; capture instants since an arbitrary origin.",
-  "segments": [[1000, 2000], [5000, 6000], [9000, 9500]],
+  "segments": [
+    [1000, 2000],
+    [5000, 6000],
+    [9000, 9500]
+  ],
   "separatorMs": 400,
   "preparedMs": 3300,
   "points": [

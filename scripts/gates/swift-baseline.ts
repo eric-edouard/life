@@ -1,4 +1,5 @@
 import { relative } from "node:path";
+
 import { execSyncResult } from "../shared/script-cli";
 
 export const swiftPath = (path: string) =>

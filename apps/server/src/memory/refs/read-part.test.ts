@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+
 import { personFor } from "../people/read-people";
 import { openById } from "../reads/open-by-id";
 import { partLines, person, personRefOf } from "../reads/read-person-page";

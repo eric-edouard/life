@@ -3,6 +3,7 @@
 // would open its own visible window on his desktop; a no-op on every other system.
 
 import { delimiter } from "node:path";
+
 import { cliEnv } from "./cli-env";
 import { MIN } from "./clock";
 import { WINDOWS } from "./platform";

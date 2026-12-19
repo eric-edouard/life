@@ -1,5 +1,6 @@
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
+
 import { spendGuard } from "@life/server/src/host/status/spending";
 import type { MatterBatchItem } from "@life/server/src/memory/matters/matter-candidates";
 import {
@@ -20,6 +21,7 @@ import {
   matterKeyOf,
   sourcesOfMatter,
 } from "@life/server/src/records/matter-event";
+
 import { Engine } from "../../apps/server/src/core/engine";
 import type { ProjectShown } from "../../apps/server/src/records/project";
 import { parseScriptArgs } from "../shared/script-cli";

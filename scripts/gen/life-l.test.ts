@@ -1,6 +1,8 @@
 import { describe, expect, test } from "bun:test";
 import { join } from "node:path";
+
 import svgpath from "svgpath";
+
 import {
   LIFE_L_OUTLINE,
   MARK_SCALE,

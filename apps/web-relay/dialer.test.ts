@@ -1,4 +1,5 @@
 import { describe, expect, it, test } from "bun:test";
+
 import { macDialer, WEB_ALPN } from "./relay";
 
 /** A Mac's iroh id: 32 bytes as hex. */

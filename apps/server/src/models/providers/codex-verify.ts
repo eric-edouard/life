@@ -3,6 +3,7 @@
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+
 import { digest } from "../../core/hash";
 import { exec } from "../../core/proc";
 import type { Tokens } from "../model-call";
@@ -78,8 +79,7 @@ interface CodexProbeSummary {
 }
 
 interface CodexVerificationReport
-  extends CodexProbeEvidence,
-    CodexProbeSummary {
+  extends CodexProbeEvidence, CodexProbeSummary {
   failure?: CodexFailureKind;
   tokens?: Tokens;
 }

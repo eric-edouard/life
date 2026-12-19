@@ -1,6 +1,8 @@
 import { join } from "node:path";
+
 import { createMcpHandler, McpServer } from "@modelcontextprotocol/server";
 import { Hono } from "hono";
+
 import { log } from "../../core/log";
 import { LIFE_CODE_DIR } from "../../core/paths";
 import { briefText } from "../../models/prompt-parts";

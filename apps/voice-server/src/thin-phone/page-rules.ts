@@ -243,9 +243,10 @@ export function keptAudio(
   quiet: Interval[]
 ) {
   const audio = unioned(spans);
-  const padded = speech.map(
-    ([start, end]): Interval => [start - PADDING_MS, end + PADDING_MS]
-  );
+  const padded = speech.map(([start, end]): Interval => [
+    start - PADDING_MS,
+    end + PADDING_MS,
+  ]);
   const unanalyzed = subtracting(audio, unioned(analyzed)).filter(
     (r) => length(r) >= 1000
   );

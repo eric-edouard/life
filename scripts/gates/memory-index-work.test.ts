@@ -1,5 +1,6 @@
 import { afterEach, expect, test } from "bun:test";
 import { appendFileSync } from "node:fs";
+
 import { openMemoryStore } from "@life/server/src/memory/index/memory-store";
 import { reindex } from "@life/server/src/memory/search/index-writer";
 import { CORRECTIONS } from "@life/server/src/memory/store/memory-paths";

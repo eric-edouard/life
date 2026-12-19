@@ -1,6 +1,7 @@
 import { expect, spyOn, test } from "bun:test";
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
+
 import type { SourceEvent } from "../../records/source";
 import { buildIndex } from "../../test-data/build-index";
 import { unit as unitFixture } from "../../test-data/record-fixtures";

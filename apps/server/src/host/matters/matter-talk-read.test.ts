@@ -2,6 +2,7 @@ import { Database } from "bun:sqlite";
 import { afterEach, describe, expect, test as it, spyOn } from "bun:test";
 import { rmSync } from "node:fs";
 import { rm } from "node:fs/promises";
+
 import * as agentServiceRead from "../../agent-service-reads/agent-service-read";
 import { recordMatterControl } from "../../memory/matters/matter-controls";
 import { MATTER_INDEX } from "../../memory/matters/matter-index";

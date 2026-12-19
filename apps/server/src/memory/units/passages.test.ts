@@ -3,6 +3,7 @@ import { expect, spyOn, test } from "bun:test";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+
 import { iso, MIN } from "../../core/clock";
 import { appendJsonl } from "../../core/jsonl";
 import { setSettings, settings } from "../../core/settings";
@@ -20,18 +21,15 @@ import { dayUnitId } from "./unit-ids";
 const pathOf = () =>
   join(mkdtempSync(join(tmpdir(), "life-passages-")), "passages.sqlite");
 const messages = (boundary: string) =>
-  Array.from(
-    { length: 30 },
-    (_, i): SourceEvent => ({
-      at: iso(dayStart(boundary).getTime() + (i - 20) * MIN),
-      chat: "room",
-      fromMe: true,
-      id: `m${i}`,
-      sender: "owner",
-      source: "line",
-      text: `Message ${i}`,
-    })
-  );
+  Array.from({ length: 30 }, (_, i): SourceEvent => ({
+    at: iso(dayStart(boundary).getTime() + (i - 20) * MIN),
+    chat: "room",
+    fromMe: true,
+    id: `m${i}`,
+    sender: "owner",
+    source: "line",
+    text: `Message ${i}`,
+  }));
 const readerOf = (events: SourceEvent[]) => (from: Date, to?: Date) =>
   events.filter(
     (e) => e.at >= from.toISOString() && (!to || e.at < to.toISOString())
@@ -283,22 +281,20 @@ test("embedding passage selection shares the enabled filter even when a source i
 
 test("each photo is a passage of its own, found by its description", () => {
   const path = pathOf();
-  const photos = ["10:00", "10:01"].map(
-    (time, i): SourceEvent => ({
-      at: `2020-04-14T${time}:00.000Z`,
-      chat: "photos",
-      fromMe: true,
-      id: `photos:P${i}`,
-      photo: {
-        description: i ? "A red kite." : "A plate of fish.",
-        pictured: [],
-        scenes: [],
-      },
-      sender: "me",
-      source: "photos",
-      text: i ? "photo · A red kite." : "photo · A plate of fish.",
-    })
-  );
+  const photos = ["10:00", "10:01"].map((time, i): SourceEvent => ({
+    at: `2020-04-14T${time}:00.000Z`,
+    chat: "photos",
+    fromMe: true,
+    id: `photos:P${i}`,
+    photo: {
+      description: i ? "A red kite." : "A plate of fish.",
+      pictured: [],
+      scenes: [],
+    },
+    sender: "me",
+    source: "photos",
+    text: i ? "photo · A red kite." : "photo · A plate of fish.",
+  }));
   writePassages(
     photos,
     { from: "2020-04-14", to: "2020-04-14" },

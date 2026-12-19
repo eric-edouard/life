@@ -2,6 +2,7 @@ import "./only-in-tests";
 import { afterAll, beforeAll } from "bun:test";
 import { cpSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
+
 import { git } from "../core/git";
 import { OWNER_DATA_DIR } from "../core/paths";
 import { TRUTH } from "../memory/identity/read-truth";

@@ -7,7 +7,9 @@ import {
   writeFileSync,
 } from "node:fs";
 import { join } from "node:path";
+
 import { z } from "zod";
+
 import { clock, DAY, HOUR } from "../../core/clock";
 import {
   automationBuildNow,

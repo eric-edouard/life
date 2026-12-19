@@ -1,5 +1,6 @@
 import "../only-in-tests";
 import { randomBytes } from "node:crypto";
+
 import { sha256Hasher } from "../../core/hash";
 import { connector } from "../../host/connector/connector-http";
 import { pair } from "../../host/http/oauth";

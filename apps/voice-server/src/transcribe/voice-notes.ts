@@ -4,9 +4,11 @@
 // once. Its words come with their times (`TimedWords`), what the phone lights as the note plays.
 // Older untimed rows keep their text and prior billing without being rebilled.
 import { randomUUID } from "node:crypto";
+
 import { clock } from "@life/server/src/core/clock";
 import type { Db } from "@voice/db";
 import type { voiceNoteHearings } from "@voice/db/schema/voice-note-hearings";
+
 import {
   blockKeyterms,
   claimNewHearing,

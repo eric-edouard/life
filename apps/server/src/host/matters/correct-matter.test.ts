@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, expect, spyOn, test } from "bun:test";
 import { rmSync } from "node:fs";
+
 import { readCorrections } from "../../memory/corrections/corrections";
 import { openStepsOf } from "../../memory/matters/matter-steps";
 import { appendMatterEvent } from "../../memory/matters/matter-writer";
@@ -371,9 +372,8 @@ test("a closed matter reopened by its id: unticks its items, writes events and a
 // Who moves next (plan step 6, 3 Dec 2026): his "I'm handling it" holds an open matter of the matter store, his
 // hand-back frees it; the same word twice writes nothing more; a bad holder, an agent or a closed matter is refused.
 test("his matter-holder word holds and hands back a matter Life works on; nothing is written twice; a bad holder, an agent or a closed matter is refused", async () => {
-  const { readMatterById } = await import(
-    "../../memory/matters/matter-index-reads"
-  );
+  const { readMatterById } =
+    await import("../../memory/matters/matter-index-reads");
   const { MATTER_LOG } = await import("../../memory/store/memory-paths");
   const { readFileSync } = await import("node:fs");
   rmSync(MATTER_LOG, { force: true });
@@ -419,12 +419,10 @@ test("his matter-holder word holds and hands back a matter Life works on; nothin
 // His Later on a whole matter (4 Dec 2026): with a time, off his list until then; without, until something changes;
 // its your move card hidden meanwhile. A past time, an agent or a closed matter is refused.
 test("his matter-later word snoozes a matter to his time or defers it until something changes, hiding its move; a past or unreadable time, an agent or a closed matter is refused", async () => {
-  const { readMatterById } = await import(
-    "../../memory/matters/matter-index-reads"
-  );
-  const { matterGateOf, readMatterDeliveries } = await import(
-    "../../memory/matters/matter-delivery"
-  );
+  const { readMatterById } =
+    await import("../../memory/matters/matter-index-reads");
+  const { matterGateOf, readMatterDeliveries } =
+    await import("../../memory/matters/matter-delivery");
   const { MATTER_LOG } = await import("../../memory/store/memory-paths");
   rmSync(MATTER_LOG, { force: true });
   const at = "2026-11-18T10:00:00.000Z";
@@ -482,9 +480,8 @@ test("his matter-later word snoozes a matter to his time or defers it until some
 // his-control-in-the-log (#2443, D2): his word on a matter through `correct_memory` is one event of the matter log
 // (`appendMatterEvent`), its one store since E2b-2.
 test("his-control-in-the-log: his take, hand-back, Later and Mark matter done the log holds are owner events there; his take of what he holds writes nothing", async () => {
-  const { readMatterById } = await import(
-    "../../memory/matters/matter-index-reads"
-  );
+  const { readMatterById } =
+    await import("../../memory/matters/matter-index-reads");
   const { readMatterLog } = await import("../../memory/matters/matter-events");
   const { MATTER_LOG } = await import("../../memory/store/memory-paths");
   const clear = () => rmSync(MATTER_LOG, { force: true });

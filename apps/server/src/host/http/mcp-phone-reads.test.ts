@@ -1,6 +1,7 @@
 import { expect, test as it, spyOn } from "bun:test";
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+
 import { readChangeStamp } from "../../core/file-stamp";
 import { writeJson } from "../../core/files";
 import { setSettings } from "../../core/settings";
@@ -29,9 +30,8 @@ import type { WakeLine } from "../agents/registered-agents";
 // The phone's reads, as real answers (`wire-fixture.ts`).
 
 it("the phone's reads: read_pending_owner_requests, read_matters, read_matter, read_registered_agents and read_people_and_organization_pictures answer what Kit's models decode", async () => {
-  const requestsForOwner = await import(
-    "../../memory/owner-requests/owner-request-model"
-  );
+  const requestsForOwner =
+    await import("../../memory/owner-requests/owner-request-model");
   const who = await import("../../memory/people/read-people");
   const book = await import("../../memory/matters/matters");
   const icons = await import("../../memory/ledger/icon-picks");

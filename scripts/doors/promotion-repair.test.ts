@@ -2,6 +2,7 @@
 import { describe, expect, it, setDefaultTimeout } from "bun:test";
 import { mkdir, readdir, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
+
 import { stepPromotion } from "./promotion";
 import { loggerOf, promotionLogPathOf, squashOf } from "./promotion-io";
 import type { Rehearsal } from "./promotion-rehearsal-fixture";

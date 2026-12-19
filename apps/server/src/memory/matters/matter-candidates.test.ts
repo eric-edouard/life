@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+
 import { EMBEDDER_MODEL } from "../../core/embedder";
 import { matterNowFixture } from "../../test-data/test-matters";
 import { readMatterCandidates } from "./matter-candidates";

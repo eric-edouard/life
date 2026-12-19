@@ -2,6 +2,7 @@ import { describe, expect, test as it, test } from "bun:test";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+
 import type { NewName } from "./admin";
 import { adminHandler, claimOf, newNameAlertOf, tokenOf } from "./admin";
 import { CAA_NONE } from "./dns";
@@ -190,9 +191,8 @@ describe("the new-name mail", (): void => {
   });
 
   it("never throws on a Resend failure, and sends nothing with its settings unset", async (): Promise<void> => {
-    await newNameAlertOf(
-      env,
-      (): Promise<Response> => Promise.reject(new Error("down"))
+    await newNameAlertOf(env, (): Promise<Response> =>
+      Promise.reject(new Error("down"))
     )(added);
     const unset: string[] = [];
     await newNameAlertOf(

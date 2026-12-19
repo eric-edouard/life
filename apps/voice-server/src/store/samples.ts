@@ -9,6 +9,7 @@ import {
   voiceSamples,
 } from "@voice/db/schema";
 import { and, eq, inArray } from "drizzle-orm";
+
 import { speakerOf } from "./assignments";
 import { logChange } from "./change-log";
 

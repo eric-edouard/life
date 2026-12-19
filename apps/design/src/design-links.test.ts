@@ -1,8 +1,10 @@
 import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { dirname, join, normalize } from "node:path";
+
 import type { Tokens } from "marked";
 import { lexer, walkTokens } from "marked";
+
 import shownFile from "../../../docs/design/shown-kinds.json";
 import type { ShownKinds } from "./catalog";
 import { tabsOf } from "./catalog";

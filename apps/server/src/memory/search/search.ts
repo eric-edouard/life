@@ -1,4 +1,5 @@
 import type { Database } from "bun:sqlite";
+
 import { isReplayedCopy } from "../../core/clock";
 import { CANDIDATES } from "../../core/embedder";
 import { fuse } from "../../core/fusion";

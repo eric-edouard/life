@@ -2,12 +2,14 @@
 // authorization rechecks (including LIFE_CLOUD_SPEECH_SCOPE ceiling), and slots freed on settlement.
 import { describe, expect, it, setSystemTime, spyOn, test } from "bun:test";
 import { randomUUID } from "node:crypto";
+
 import {
   events,
   processingSwitches,
   transcriptionJobs,
 } from "@voice/db/schema";
 import { and, eq, sql } from "drizzle-orm";
+
 import { memoryAudioStore } from "../store/audio-store";
 import { settleInterruptedSends } from "../store/job-lifecycle";
 import { getJob } from "../store/jobs";

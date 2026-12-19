@@ -1,5 +1,6 @@
 // The promotion rehearsal's picked rechecks: a failed batch is repaired on its own snapshot while main keeps moving.
 import { describe, expect, it, setDefaultTimeout } from "bun:test";
+
 import { stepPromotion } from "./promotion";
 import { approve } from "./promotion-approval";
 import { PICK_TRAILER, PICKED_REF } from "./promotion-candidate";

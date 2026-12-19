@@ -4,6 +4,7 @@
 
 import { distanceM } from "@life/server/src/core/distance";
 import type { Db } from "@voice/db";
+
 import { namedFixes } from "../store/index";
 
 // ---- Geometry ---------------------------------------------------------------

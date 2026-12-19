@@ -1,8 +1,10 @@
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
+
 import { MIN } from "@life/server/src/core/clock";
 import { execOk } from "@life/server/src/core/proc";
 import { isNewerVersion } from "@life/server/src/host/windows/update";
+
 import { parseScriptArgs, withScratchDir } from "../shared/script-cli";
 
 // The release's install, update and rollback proof, on the runner that built it, before anything is published:

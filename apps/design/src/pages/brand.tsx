@@ -1,9 +1,10 @@
+import { BRIEF } from "../catalog";
+import { hrefOf } from "../site";
+
 // The brand guide, drawn from tokens.css itself: every variable it declares shows here, so a new token appears
 // without a line of this file changing. The mark is assets/brand's own drawing; the rules in words are docs/brand.md,
 // linked, never copied.
 import tokens from "../../../../assets/brand/tokens.css?raw";
-import { BRIEF } from "../catalog";
-import { hrefOf } from "../site";
 
 const declared = [...tokens.matchAll(/^\s*--([a-z0-9-]+):\s*([^;]+);/gm)].map(
   ([, name = "", value = ""]) => ({
@@ -41,7 +42,7 @@ function Drawn({ className, src }: { className: string; src: string }) {
   return (
     <span
       aria-label="Life"
-      className={`block bg-fg ${className}`}
+      className={`bg-fg block ${className}`}
       role="img"
       style={{ mask, WebkitMask: mask }}
     />
@@ -57,7 +58,7 @@ function Section({
 }) {
   return (
     <section className="flex flex-col gap-4">
-      <h2 className="m-0 font-semibold text-heading text-muted">{title}</h2>
+      <h2 className="text-heading text-muted m-0 font-semibold">{title}</h2>
       {children}
     </section>
   );
@@ -66,7 +67,7 @@ function Section({
 function Value({ value }: { value: string }) {
   const [, light, dark] = DARK_LIGHT.exec(value) ?? [];
   return (
-    <span className="font-mono text-faint text-meta">
+    <span className="text-faint text-meta font-mono">
       {light === undefined ? value : `${dark} dark · ${light} light`}
     </span>
   );
@@ -81,11 +82,11 @@ function Swatch({ name, value }: { name: string; value: string }) {
   return (
     <div className="flex items-center gap-3">
       <span
-        className="size-11 shrink-0 rounded-control"
+        className="rounded-control size-11 shrink-0"
         style={{ background }}
       />
       <span className="flex min-w-0 flex-col">
-        <span className="font-semibold text-row-line">{name}</span>
+        <span className="text-row-line font-semibold">{name}</span>
         <Value value={value} />
       </span>
     </div>
@@ -94,7 +95,7 @@ function Swatch({ name, value }: { name: string; value: string }) {
 
 function Swatches({ list }: { list: { name: string; value: string }[] }) {
   return (
-    <div className="grid grid-cols-[repeat(auto-fill,minmax(15rem,1fr))] gap-x-6 gap-y-4 rounded-panel bg-card p-6">
+    <div className="rounded-panel bg-card grid grid-cols-[repeat(auto-fill,minmax(15rem,1fr))] gap-x-6 gap-y-4 p-6">
       {list.map((t) => (
         <Swatch key={t.name} {...t} />
       ))}
@@ -106,12 +107,12 @@ export function Brand() {
   return (
     <div className="flex max-w-5xl flex-col gap-12">
       <header className="flex flex-col gap-3">
-        <h1 className="m-0 font-bold text-[clamp(2rem,5vw,3.25rem)] leading-none tracking-tight">
+        <h1 className="m-0 text-[clamp(2rem,5vw,3.25rem)] leading-none font-bold tracking-tight">
           Brand
         </h1>
-        <p className="m-0 max-w-[60ch] text-muted">
+        <p className="text-muted m-0 max-w-[60ch]">
           Drawn live from{" "}
-          <code className="font-mono text-row-line">
+          <code className="text-row-line font-mono">
             assets/brand/tokens.css
           </code>
           , the one source every design, the app and the emails take their
@@ -120,7 +121,7 @@ export function Brand() {
         <div className="flex flex-wrap gap-2">
           {NOTES.map(([label, href]) => (
             <a
-              className="rounded-full bg-tint px-3 py-1 text-fg text-meta no-underline hover:bg-glass"
+              className="bg-tint text-fg text-meta hover:bg-glass rounded-full px-3 py-1 no-underline"
               href={href}
               key={label}
             >
@@ -130,16 +131,16 @@ export function Brand() {
         </div>
       </header>
       <Section title="The mark">
-        <div className="flex flex-wrap items-end gap-10 rounded-panel bg-card p-8">
+        <div className="rounded-panel bg-card flex flex-wrap items-end gap-10 p-8">
           <Drawn className="h-14 w-[6.4rem]" src="/assets/brand/life.svg" />
-          <span className="grid size-24 place-items-center rounded-[22%] bg-bg">
+          <span className="bg-bg grid size-24 place-items-center rounded-[22%]">
             <Drawn
               className="h-10.75 w-[2.12rem]"
               src="/assets/brand/life-l.svg"
             />
           </span>
         </div>
-        <p className="m-0 text-muted text-row-line">
+        <p className="text-muted text-row-line m-0">
           The wordmark, and the icon: the L on ink, 22% corners. Leave one
           x-height clear around it.
         </p>
@@ -163,13 +164,13 @@ export function Brand() {
               >
                 {SAMPLE}
               </span>
-              <span className="font-mono text-faint text-meta">
+              <span className="text-faint text-meta font-mono">
                 {t.name.replace("text-", "")} · {t.value}
               </span>
             </li>
           ))}
         </ul>
-        <p className="m-0 text-muted text-row-line">
+        <p className="text-muted text-row-line m-0">
           Weights 450, 600 and 650 only.{" "}
           {fonts.map((f) => `${f.name}: ${f.value}`).join(" · ")}
         </p>
@@ -179,7 +180,7 @@ export function Brand() {
           {[...radii, { name: "pill", value: "9999px" }].map((t) => (
             <span className="flex flex-col gap-2" key={t.name}>
               <span
-                className="h-16 w-28 bg-tint"
+                className="bg-tint h-16 w-28"
                 style={{
                   borderRadius:
                     t.name === "pill" ? "9999px" : `var(--${t.name})`,
@@ -188,7 +189,7 @@ export function Brand() {
               <span className="text-row-line">
                 {t.name.replace("-radius", "")}
               </span>
-              <span className="font-mono text-faint text-meta">{t.value}</span>
+              <span className="text-faint text-meta font-mono">{t.value}</span>
             </span>
           ))}
         </div>

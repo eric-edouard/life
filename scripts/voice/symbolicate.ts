@@ -6,6 +6,7 @@
 // they were caught, server errors their own symbolic stack. Ids come from diagnostics:recent.
 
 import { execOk } from "@life/server/src/core/proc";
+
 import {
   appBinaryUUIDs,
   Diagnostic,

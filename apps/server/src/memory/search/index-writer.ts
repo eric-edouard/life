@@ -1,5 +1,6 @@
 import { Database } from "bun:sqlite";
 import { existsSync } from "node:fs";
+
 import { isSectionOn } from "../../core/add-ons";
 import { EMBEDDER_MODEL, textHashOf } from "../../core/embedder";
 import { readChangeStamp } from "../../core/file-stamp";

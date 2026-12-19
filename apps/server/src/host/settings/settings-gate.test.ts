@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, spyOn, test } from "bun:test";
 import * as fs from "node:fs";
 import { join } from "node:path";
+
 import { rowsOf } from "../../core/jsonl";
 import { PREFERENCE_DEFAULTS } from "../../core/preferences";
 import type { Settings } from "../../core/settings";

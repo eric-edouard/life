@@ -12,10 +12,12 @@ import {
 } from "node:fs/promises";
 import { loadavg } from "node:os";
 import { dirname, join, resolve } from "node:path";
+
 import { clock } from "@life/server/src/core/clock";
 import { git, gitOut } from "@life/server/src/core/git";
 import { sha256Hex } from "@life/server/src/core/hash";
 import { releasePath, takeOwned } from "@life/server/src/core/lock";
+
 import { readChangedPaths } from "../gates/check-scope";
 import { execSyncResult, parseScriptArgs } from "../shared/script-cli";
 import { mapPool } from "../shared/worker-pool";
@@ -591,14 +593,14 @@ const parentRecheckFlagsOf = (
   hasParent: boolean
 ): boolean =>
   hasParent &&
-    ((shaChecks.namingAtSha.result.code !== ZERO_EXIT &&
-      !shaChecks.namingAtSha.isTimedOut) ||
-      (shaChecks.dupesAtSha.result.code !== ZERO_EXIT &&
-        !shaChecks.dupesAtSha.isTimedOut) ||
-      (shaChecks.lintAtSha.result.code !== ZERO_EXIT &&
-        !shaChecks.lintAtSha.isTimedOut) ||
-      (shaChecks.gateTestsAtSha.code !== ZERO_EXIT &&
-        !shaChecks.gateTestsAtSha.isTimedOut));
+  ((shaChecks.namingAtSha.result.code !== ZERO_EXIT &&
+    !shaChecks.namingAtSha.isTimedOut) ||
+    (shaChecks.dupesAtSha.result.code !== ZERO_EXIT &&
+      !shaChecks.dupesAtSha.isTimedOut) ||
+    (shaChecks.lintAtSha.result.code !== ZERO_EXIT &&
+      !shaChecks.lintAtSha.isTimedOut) ||
+    (shaChecks.gateTestsAtSha.code !== ZERO_EXIT &&
+      !shaChecks.gateTestsAtSha.isTimedOut));
 
 const measureCommitInWorktree = async (
   ctx: MeasureContext,

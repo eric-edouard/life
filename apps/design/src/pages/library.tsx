@@ -3,6 +3,7 @@
 // draws.
 import overview from "virtual:component-overview";
 import pages from "virtual:shown-kinds";
+
 import { ComponentOverview } from "./component-overview";
 import { propsOf } from "./in-code";
 import { Drawing, Header, kindHrefOf } from "./parts";
@@ -14,14 +15,14 @@ function exampleOf(name: string, sample: unknown) {
   return (
     <>
       {props === undefined ? (
-        <p className="m-0 text-faint text-meta">
+        <p className="text-faint text-meta m-0">
           No shown kind gives it an example yet.
         </p>
       ) : (
         <Drawing component={name} props={props} />
       )}
       {drawn.length ? (
-        <p className="m-0 flex flex-wrap gap-x-3 text-meta">
+        <p className="text-meta m-0 flex flex-wrap gap-x-3">
           {drawn.map((p) => (
             <a className="text-fg" href={kindHrefOf(p)} key={p.kind}>
               {p.kind}

@@ -1,5 +1,7 @@
 import process from "node:process";
+
 import { git as runGitProc } from "@life/server/src/core/git";
+
 import policy from "../../.work-on-code.json" with { type: "json" };
 import { checkBaselinesMerge } from "../gates/baselines";
 import { readChangedPaths } from "../gates/check-scope";
@@ -12,7 +14,6 @@ import {
   runGitGrep,
 } from "../gates/retiring";
 import { execSyncResult } from "../shared/script-cli";
-
 import {
   baseFetchOf,
   blockersOf,
@@ -329,8 +330,10 @@ type ExecFn = (a: string[]) => { code: number; stderr: string; stdout: string };
 const runGhOnce: ExecFn = (a: string[]) => execSyncResult(["gh", ...a]);
 const runGhRead: ExecFn = (a: string[]) => execGhWithRetry(a);
 type RetiringRow = Pick<RetiringEntry, "args" | "issue" | "max">;
-export interface MergeTarget
-  extends Pick<PrMergeInput, "baseRefName" | "headRefOid" | "title"> {
+export interface MergeTarget extends Pick<
+  PrMergeInput,
+  "baseRefName" | "headRefOid" | "title"
+> {
   admittedBaseOid: string;
   cwd?: string;
   expectedTree: string;

@@ -1,5 +1,6 @@
 import "../only-in-tests";
 import { McpServer } from "@modelcontextprotocol/server";
+
 import type { ToolCall } from "../../host/connector/tool-call";
 import {
   capabilitiesAtConnector,

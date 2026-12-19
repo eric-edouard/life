@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+
 import { readIndex } from "./read-index";
 
 test("readIndex takes no async read: the index closes when the read returns", () => {

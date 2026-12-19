@@ -1,7 +1,9 @@
 import { afterAll, beforeAll, beforeEach, expect, test } from "bun:test";
 import { randomUUID } from "node:crypto";
+
 import { conversations, transcriptionJobs } from "@voice/db/schema";
 import { eq } from "drizzle-orm";
+
 import { mapJob, seedTranscript, testDb } from "../test-support/testing";
 import { captureMillis, loadTurns } from "./transcript";
 

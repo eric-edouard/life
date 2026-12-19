@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+
 import { areaFor } from "./read-area-page";
 
 test("area: an area's or a project's id or name, never a part of one", () => {

@@ -1,5 +1,7 @@
 import { describe, expect, it } from "bun:test";
+
 import { z } from "zod";
+
 import { runCheck, TEST_TIMEOUT_MS } from "./check-logger-fixture";
 
 const v2EventSchema = z.looseObject({

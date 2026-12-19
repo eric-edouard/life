@@ -2,6 +2,7 @@
 
 import { afterAll, beforeAll, beforeEach, expect, spyOn, test } from "bun:test";
 import { randomUUID } from "node:crypto";
+
 import { EMBEDDER_DIMENSIONS } from "@life/server/src/core/embedder";
 import type { Turn } from "@voice/db/schema";
 import {
@@ -14,6 +15,7 @@ import {
   transcriptionJobs,
 } from "@voice/db/schema";
 import { eq, sql } from "drizzle-orm";
+
 import { STRANDED_NAMES_SQL } from "../store/archive";
 import {
   seedConversation,

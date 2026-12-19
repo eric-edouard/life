@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+
 import { plistOf } from "../platform/launchd-mac";
 
 test("launchd-plist-preserves-schedule-and-identities", (): void => {

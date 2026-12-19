@@ -1,5 +1,6 @@
 import { afterAll, afterEach, beforeEach, expect, test } from "bun:test";
 import { rmSync } from "node:fs";
+
 import {
   agentChangeOf,
   agentInRole,

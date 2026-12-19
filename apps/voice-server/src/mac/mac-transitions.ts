@@ -1,4 +1,5 @@
 import type { Db } from "@voice/db";
+
 import {
   writeApplyMacEvent,
   writeBlockMac,

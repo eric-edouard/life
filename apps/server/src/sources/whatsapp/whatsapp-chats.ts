@@ -1,6 +1,7 @@
 import type { Database } from "bun:sqlite";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
+
 import type { FilePart } from "../../core/chat-file-token";
 import { clock, DAY } from "../../core/clock";
 import type { StoreShape } from "../../core/sqlite";

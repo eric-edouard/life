@@ -2,6 +2,7 @@ import { Database } from "bun:sqlite";
 import { describe, expect, test } from "bun:test";
 import { mkdir, rm } from "node:fs/promises";
 import { dirname } from "node:path";
+
 import { SCHEMA } from "../../agent-service-reads/agent-service-schema";
 import { appendJsonl } from "../../core/jsonl";
 import { AGENT_SERVICE_STORE } from "../../core/paths";
@@ -601,7 +602,8 @@ describe("retry after writing a press ask", (): void => {
       };
       const pending = new Map<string, { press: StoredPress; tries: number }>();
       try {
-        store.db.run(`create temp trigger interrupt_mark before insert on button_presses
+        store.db
+          .run(`create temp trigger interrupt_mark before insert on button_presses
           when new.id = 'interrupted' begin select raise(abort, 'interrupted mark'); end`);
         const second = {
           ...press,

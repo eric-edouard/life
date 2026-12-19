@@ -1,7 +1,9 @@
 import { describe, expect, it, spyOn } from "bun:test";
+
 import type { Db } from "@voice/db";
 import { conversations, speechFragments } from "@voice/db/schema";
 import { sql } from "drizzle-orm";
+
 import { testDb } from "../test-support/testing";
 import { latestSeq, logChange } from "./change-log";
 import { openFragments } from "./jobs";

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "bun:test";
 import { rm } from "node:fs/promises";
+
 import { rowsOf } from "../../core/jsonl";
 import { PREFERENCE_DEFAULTS } from "../../core/preferences";
 import type { Settings } from "../../core/settings";

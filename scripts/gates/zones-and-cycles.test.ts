@@ -1,5 +1,6 @@
 import { describe, expect, it, test } from "bun:test";
 import { join } from "node:path";
+
 import { SCHEMA } from "@life/server/src/agent-service-reads/agent-service-schema";
 import { repoFiles } from "@life/server/src/core/git";
 import { LIFE_CODE_DIR } from "@life/server/src/core/paths";
@@ -348,12 +349,10 @@ const codeNow = async (): Promise<[string, string][]> =>
   await Promise.all(
     repoFiles(LIFE_CODE_DIR, ["apps/server/src", "scripts"], [".ts"])
       .filter((f: string): boolean => !f.endsWith(".test.ts"))
-      .map(
-        async (f: string): Promise<[string, string]> => [
-          f,
-          await Bun.file(join(LIFE_CODE_DIR, f)).text(),
-        ]
-      )
+      .map(async (f: string): Promise<[string, string]> => [
+        f,
+        await Bun.file(join(LIFE_CODE_DIR, f)).text(),
+      ])
   );
 
 const FIXTURES: [string, string][] = [

@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+
 import { rpc, token } from "../../test-data/connector/mcp-test-harness";
 import { expectWire } from "../../test-data/connector/wire-fixture";
 

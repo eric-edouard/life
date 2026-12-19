@@ -12,6 +12,7 @@ import {
 } from "node:fs";
 import { basename, dirname } from "node:path";
 import process from "node:process";
+
 import { credentialLines } from "./scrub-check";
 
 const colorGuardedSpawns = new WeakSet<(...args: never[]) => unknown>();

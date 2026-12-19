@@ -1,8 +1,10 @@
 import { mkdir, rm } from "node:fs/promises";
 import { join } from "node:path";
 import process from "node:process";
+
 import { buildNumber } from "@life/server/src/core/clock";
 import { execOk } from "@life/server/src/core/proc";
+
 import { parseScriptArgs, timedStep } from "../shared/script-cli";
 
 //   bun scripts/release/phone-archive.ts --out <folder>

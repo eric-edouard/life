@@ -315,30 +315,26 @@ function stepsOf(
   const held = new Set(observations.map((o) => o.id));
   const made = new Set(items.map((t) => t.key));
   return [
-    ...episodes.map(
-      (m): MatterStepNow => ({
-        at: episodeAt(m),
-        day: (m.start ?? m.day).slice(0, 10),
-        kind: "episode",
-        quote: m.what,
-        ref: m.id,
-        text: m.title,
-        with: m.people.find((p) => p.role !== "told" && isSomeone(p.ref))?.ref,
-      })
-    ),
-    ...observations.map(
-      (o): MatterStepNow => ({
-        at: o.at,
-        day: o.date,
-        ending: endingOf(o.id, rec),
-        kind: o.type,
-        quote: o.quote,
-        ref: o.id,
-        text: o.text,
-        when: o.when ?? undefined,
-        with: person(o),
-      })
-    ),
+    ...episodes.map((m): MatterStepNow => ({
+      at: episodeAt(m),
+      day: (m.start ?? m.day).slice(0, 10),
+      kind: "episode",
+      quote: m.what,
+      ref: m.id,
+      text: m.title,
+      with: m.people.find((p) => p.role !== "told" && isSomeone(p.ref))?.ref,
+    })),
+    ...observations.map((o): MatterStepNow => ({
+      at: o.at,
+      day: o.date,
+      ending: endingOf(o.id, rec),
+      kind: o.type,
+      quote: o.quote,
+      ref: o.id,
+      text: o.text,
+      when: o.when ?? undefined,
+      with: person(o),
+    })),
     ...items.map(({ at, closedAt, fields: f, key }): MatterStepNow => {
       const title = String(f.title ?? "");
       return {
@@ -370,16 +366,14 @@ function stepsOf(
           held.has(a.instruction.ref) &&
           !made.has(a.id)
       )
-      .map(
-        (a): MatterStepNow => ({
-          at: a.at,
-          day: localDate(a.at),
-          kind: "ledger",
-          quote: a.instruction?.quote ?? "",
-          ref: a.id,
-          text: entryLine(a),
-        })
-      ),
+      .map((a): MatterStepNow => ({
+        at: a.at,
+        day: localDate(a.at),
+        kind: "ledger",
+        quote: a.instruction?.quote ?? "",
+        ref: a.id,
+        text: entryLine(a),
+      })),
   ].toSorted((a, b) => a.day.localeCompare(b.day) || a.at.localeCompare(b.at));
 }
 
@@ -419,9 +413,7 @@ export function matterOf(
   const openSteps = steps.filter(isOpenStep);
   const hasAction = steps.some((s) => isActionable(s.kind));
   const lifecycle: MatterLifecycle = (
-    hasAction
-      ? openSteps.length > 0
-      : isGoingOn(steps, today)
+    hasAction ? openSteps.length > 0 : isGoingOn(steps, today)
   )
     ? "open"
     : "closed";

@@ -1,4 +1,5 @@
 import { Command } from "commander";
+
 import { ChatMarksChange, changeLocalChatState } from "../messaging/chat-marks";
 import type { ExitSlot } from "./cli-output";
 import { printJson, refusingCommand, setExit } from "./cli-output";

@@ -1,4 +1,5 @@
 import { DAY, iso, realTime } from "@life/server/src/core/clock";
+
 import type { GrepResult, RetiringEntry } from "../gates/retiring";
 import {
   parseRetiringList,

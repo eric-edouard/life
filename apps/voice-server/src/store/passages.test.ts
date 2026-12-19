@@ -1,6 +1,8 @@
 import { expect, test } from "bun:test";
+
 import { searchPassagePeople, searchPassages } from "@voice/db/schema";
 import { sql } from "drizzle-orm";
+
 import { testDb } from "../test-support/testing";
 import {
   lexicalPassageIds,

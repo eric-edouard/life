@@ -2,6 +2,7 @@ import { describe, expect, it, test } from "bun:test";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+
 import type { SourceEvent } from "../../records/source";
 import type { PeriodDeps, PeriodSource } from "./changed-periods";
 import {

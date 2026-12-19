@@ -2,8 +2,10 @@ import { describe, expect, it, test } from "bun:test";
 import { readFileSync, writeFileSync } from "node:fs";
 import { readdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
+
 import { sha256Hex } from "@life/server/src/core/hash";
 import { LIFE_CODE_DIR, OWNER_DATA_DIR } from "@life/server/src/core/paths";
+
 import { readPromptFiles } from "../gen/prompts-doc";
 import type { StageFixture } from "./prompt-versions";
 import {

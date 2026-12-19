@@ -2,6 +2,7 @@ import { Database } from "bun:sqlite";
 import { afterEach, expect, setSystemTime, spyOn, test } from "bun:test";
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
+
 import { synapseWith } from "../../test-data/matrix-homeserver-fixture";
 import { BRIDGES } from "./matrix-homeserver";
 import { matrixSend } from "./matrix-send";

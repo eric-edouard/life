@@ -1,4 +1,5 @@
 import { dotOf } from "@life/server/src/core/embedder";
+
 // Three principal components of centered group centroids, preserving their distance from the mean.
 import type { Vector } from "../shared/index";
 

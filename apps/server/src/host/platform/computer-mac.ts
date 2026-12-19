@@ -1,5 +1,6 @@
 import { statfsSync } from "node:fs";
 import { release, totalmem } from "node:os";
+
 import { HOME } from "../../core/platform";
 import { exec } from "../../core/proc";
 import { freeSpaceOf, isCapable, macComputerOf } from "./computer-facts";

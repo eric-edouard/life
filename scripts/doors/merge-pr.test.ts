@@ -1,4 +1,5 @@
 import { describe, expect, it, test } from "bun:test";
+
 import { checkRetiringMerge } from "../gates/retiring";
 import { execGhWithRetry, isRateLimitError } from "./door-helpers";
 import type { PrMergeInput } from "./merge-pr";

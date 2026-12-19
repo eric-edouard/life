@@ -1,7 +1,9 @@
 import { describe, expect, it } from "bun:test";
 import { join } from "node:path";
+
 import { repoFiles } from "@life/server/src/core/git";
 import { LIFE_CODE_DIR } from "@life/server/src/core/paths";
+
 import { nodesOf, TEST_FILE, textOf } from "./gate-source.test";
 
 const ENDPOINT =
@@ -11,12 +13,10 @@ const code = async (): Promise<(readonly [string, string])[]> =>
   Promise.all(
     repoFiles(LIFE_CODE_DIR, ["apps/server/src"], [".ts"])
       .filter((file) => !TEST_FILE.test(file))
-      .map(
-        async (file): Promise<readonly [string, string]> => [
-          file,
-          await Bun.file(join(LIFE_CODE_DIR, file)).text(),
-        ]
-      )
+      .map(async (file): Promise<readonly [string, string]> => [
+        file,
+        await Bun.file(join(LIFE_CODE_DIR, file)).text(),
+      ])
   );
 
 describe("model and runtime boundaries", () => {

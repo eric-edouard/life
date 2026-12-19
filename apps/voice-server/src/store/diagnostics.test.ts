@@ -9,7 +9,9 @@ import {
   test,
 } from "bun:test";
 import { randomUUID } from "node:crypto";
+
 import { diagnostics, heartbeats } from "@voice/db/schema";
+
 import { createApp } from "../app";
 import { services } from "../services";
 import { OWNER_TOKEN, testConfig, testDb } from "../test-support/testing";

@@ -1,5 +1,6 @@
 import { readdirSync } from "node:fs";
 import { join } from "node:path";
+
 import { withoutMarks } from "../../core/fold-text";
 import { HOME } from "../../core/platform";
 import type { StoreShape } from "../../core/sqlite";

@@ -1,4 +1,5 @@
 import { describe, expect, it } from "bun:test";
+
 import { fallowrcConfig } from "../gen/fallowrc";
 
 describe("generated Fallow configuration", (): void => {

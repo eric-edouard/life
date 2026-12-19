@@ -1,4 +1,5 @@
 import { describe, expect, test as it, spyOn } from "bun:test";
+
 import { setSettings, settings } from "../../core/settings";
 import { isMatterRecordsCurrent } from "../../memory/matters/matters";
 import {

@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+
 import { supervisedOf } from "./supervised";
 
 test("a host keeps the archive, the gateway and the watcher always, chat-sync on the Mac only, and the agent service only while it is on", () => {

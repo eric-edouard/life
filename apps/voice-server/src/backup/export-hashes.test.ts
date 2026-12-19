@@ -2,7 +2,9 @@ import { expect, spyOn, test } from "bun:test";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+
 import { sha256Hex } from "@life/server/src/core/hash";
+
 import { exportHashes } from "./export-hashes";
 
 test("resumed backup hashes only changed files and always rehashes its archive", async () => {

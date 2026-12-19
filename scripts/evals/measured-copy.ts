@@ -1,7 +1,9 @@
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
+
 import { releasePath, takeOwned } from "@life/server/src/core/lock";
 import { MACHINE_DIR } from "@life/server/src/core/platform";
+
 import { readJson, writeJson } from "../../apps/server/src/core/files";
 
 // What the replay's copies share (`replay.ts`, `replay-checks.ts`): their settings stripped of every writer outward,

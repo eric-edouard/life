@@ -1,6 +1,8 @@
 import { expect, mock, test } from "bun:test";
+
 import { events, rawPages } from "@voice/db/schema";
 import { eq } from "drizzle-orm";
+
 import { pageProcessingBench } from "../test-support/page-processing-bench";
 import { pageLabeler } from "./page-labels";
 

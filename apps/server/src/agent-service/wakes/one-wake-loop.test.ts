@@ -6,6 +6,7 @@ import {
   onTestFinished,
 } from "bun:test";
 import { rmSync } from "node:fs";
+
 import {
   assignmentOf,
   queuedEvents,
@@ -309,9 +310,8 @@ it("merged-matter-wake-filter-heard: an assignment on a merged matter hears the 
 
 // Regression case: one-wake-path (#2254 incoming-only default shared between watcher and agent service polls)
 it("one-wake-path: expandWatchTriggersOf applies incoming-only default and honors explicit from_me: true", async () => {
-  const { expandWatchTriggersOf } = await import(
-    "../../memory/matters/matter-direct"
-  );
+  const { expandWatchTriggersOf } =
+    await import("../../memory/matters/matter-direct");
   expect(
     expandWatchTriggersOf(
       [{ person: "person:test-ben" }, { chat: "chat-1", from_me: true }],

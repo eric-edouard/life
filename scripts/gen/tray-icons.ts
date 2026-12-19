@@ -1,6 +1,8 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+
 import { exec } from "@life/server/src/core/proc";
+
 import { withScratchDir } from "../shared/script-cli";
 import { LIFE_L_OUTLINE, markTransformOf, PLACEMENTS } from "./life-l";
 

@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+
 import { clock } from "@life/server/src/core/clock";
 import { bytesOf, vectorOf } from "@life/server/src/core/embedder";
 import { customType, integer, text } from "drizzle-orm/sqlite-core";

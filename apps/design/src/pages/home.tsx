@@ -1,6 +1,7 @@
 // Home (`#/`): how the app and its design stand (the sync counts), the designs changed last, and the proposals waiting
 // on the owner's pick.
 import pages from "virtual:shown-kinds";
+
 import { agoOf, latestOf } from "../catalog";
 import { SYNC_STATUSES } from "../shown-kind";
 import { ENTRIES, entriesOf, hrefOf } from "../site";
@@ -23,7 +24,7 @@ export function Home() {
         title="Designs"
       />
       <section className="flex flex-col gap-3">
-        <h2 className="m-0 font-semibold text-heading text-muted">Sync</h2>
+        <h2 className="text-heading text-muted m-0 font-semibold">Sync</h2>
         <div className="flex flex-wrap gap-2">
           {SYNC_STATUSES.map((s) => (
             <a
@@ -40,7 +41,7 @@ export function Home() {
         </div>
       </section>
       <section className="flex flex-col gap-1">
-        <h2 className="m-0 font-semibold text-heading text-muted">
+        <h2 className="text-heading text-muted m-0 font-semibold">
           Latest designs
         </h2>
         <ul className={listClass}>
@@ -55,7 +56,7 @@ export function Home() {
         </ul>
       </section>
       <section className="flex flex-col gap-1">
-        <h2 className="m-0 font-semibold text-heading text-muted">
+        <h2 className="text-heading text-muted m-0 font-semibold">
           Proposals waiting on a pick
         </h2>
         <ul className={listClass}>

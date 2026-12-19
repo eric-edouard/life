@@ -1,4 +1,5 @@
 import { join } from "node:path";
+
 import { clock, DAY } from "../../core/clock";
 import { readJson } from "../../core/files";
 import { DEVELOPER_CONTACT, LIFE_ASKER } from "../../core/life-names";

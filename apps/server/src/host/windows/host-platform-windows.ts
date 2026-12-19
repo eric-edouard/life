@@ -1,5 +1,6 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+
 import { SETUP_PAGE_FILE } from "../../core/platform";
 import { notDone } from "../../core/refused";
 import type { HostPlatform } from "../platform/host-platform-contract";

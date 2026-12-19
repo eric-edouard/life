@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+
 import { setSettings, settings } from "../core/settings";
 import { exchangeCountsOf } from "../memory/people/exchange-counts";
 import { openById } from "../memory/reads/open-by-id";

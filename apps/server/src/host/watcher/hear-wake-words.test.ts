@@ -2,6 +2,7 @@ import { Database } from "bun:sqlite";
 import { describe, expect, test } from "bun:test";
 import { mkdir, rm } from "node:fs/promises";
 import { dirname } from "node:path";
+
 import { SCHEMA } from "../../agent-service-reads/agent-service-schema";
 import { SECOND } from "../../core/clock";
 import { AGENT_SERVICE_ID } from "../../core/life-names";

@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, test } from "bun:test";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+
 import type { MatterNow } from "../../records/matter-event";
 import { MatterEvent } from "../../records/matter-event";
 import { unit } from "../../test-data/record-fixtures";

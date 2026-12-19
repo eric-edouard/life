@@ -13,9 +13,11 @@ import {
   writeFile,
 } from "node:fs/promises";
 import { dirname, join } from "node:path";
+
 import { git } from "@life/server/src/core/git";
 import { sha256Hex } from "@life/server/src/core/hash";
 import { z } from "zod";
+
 import { parseScriptArgs } from "../shared/script-cli";
 
 const MANIFEST_VERSION_V1 = 1;

@@ -1,6 +1,7 @@
 import { describe, expect, spyOn, test } from "bun:test";
 import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
+
 import { readSettings, setSettings } from "../../core/settings";
 import { BRIDGES } from "../../sources/matrix/matrix-homeserver";
 import type { MatrixLoginStep } from "../../sources/matrix/matrix-service";
@@ -203,9 +204,8 @@ const restoreFakeConfigs = async (
   kept: Map<string, string | undefined>
 ): Promise<void> => {
   await Promise.all(
-    [...kept.entries()].map(
-      ([cfg, prev]): Promise<void> =>
-        prev === undefined ? rm(cfg, { force: true }) : writeFile(cfg, prev)
+    [...kept.entries()].map(([cfg, prev]): Promise<void> =>
+      prev === undefined ? rm(cfg, { force: true }) : writeFile(cfg, prev)
     )
   );
 };

@@ -19,8 +19,8 @@ import {
 } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
-import { COMPILE_FLAGS } from "../packaging/helper";
 
+import { COMPILE_FLAGS } from "../packaging/helper";
 import { execSyncResult, parseScriptArgs } from "../shared/script-cli";
 
 const { values } = parseScriptArgs({

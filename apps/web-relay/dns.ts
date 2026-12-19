@@ -1,4 +1,5 @@
 import { resolveTxt as resolveTxtByDns } from "node:dns/promises";
+
 import { DOMAIN, isNameShape } from "./names";
 
 // The relay's DNS: one CAA record per name, so only the Mac's own ACME account can get a certificate for it, over

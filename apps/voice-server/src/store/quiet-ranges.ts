@@ -4,6 +4,7 @@
 // watermark is already among the ranges, or the Mac is asleep.
 
 import { randomUUID } from "node:crypto";
+
 import { z } from "@hono/zod-openapi";
 import { clock } from "@life/server/src/core/clock";
 import type { Db } from "@voice/db";
@@ -11,6 +12,7 @@ import type { Dictation, JobMap } from "@voice/db/schema";
 import { macWatch, quietRanges } from "@voice/db/schema";
 import type { SQL } from "drizzle-orm";
 import { and, eq, gt, inArray, lt, ne, sql } from "drizzle-orm";
+
 import { captureRange, OffsetInstant } from "../shared/index";
 import { logChange, logPlacedIn } from "./change-log";
 import { markDirty, pendantSources } from "./sources";

@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+
 import type { Appointment } from "../../records/appointment";
 import { Appointments } from "../../records/appointment";
 import type { ModelAnalysisResult } from "../../records/model-analysis-result";

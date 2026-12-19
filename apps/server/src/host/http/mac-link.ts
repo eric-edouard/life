@@ -2,12 +2,14 @@ import { once } from "node:events";
 import { existsSync } from "node:fs";
 import { connect } from "node:net";
 import type { Duplex } from "node:stream";
+
 import type {
   Incoming,
   Endpoint as IrohEndpoint,
   RecvStream,
   SendStream,
 } from "@number0/iroh";
+
 import { SECRETS, secretIn } from "../../core/secret";
 import type { MacLinkAddress } from "../connector/connector-http";
 import { PUBLIC_PORT, WEB_PORT } from "../connector/connector-http";

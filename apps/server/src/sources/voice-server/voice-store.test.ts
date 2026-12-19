@@ -3,6 +3,7 @@ import { expect, test } from "bun:test";
 import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+
 import { openStore, requireCaughtUp } from "./voice-store";
 
 test("voice-derived-store-version: a store at the current version reopens as it was: rows, marks and cursor kept", () => {

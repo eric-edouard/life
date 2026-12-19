@@ -1,8 +1,10 @@
 import { mkdir, rm, symlink, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join } from "node:path";
+
 import { HOUR } from "@life/server/src/core/clock";
 import { execOk } from "@life/server/src/core/proc";
+
 import { parseScriptArgs, withScratchDir } from "../shared/script-cli";
 
 // Build a release a friend can open: Life.app signed with the owner's Developer ID under the hardened runtime,

@@ -1,5 +1,6 @@
 import { afterAll, beforeEach, expect, test } from "bun:test";
 import { randomUUID } from "node:crypto";
+
 import {
   conversations,
   intelligenceRuns,
@@ -7,6 +8,7 @@ import {
   speakerAssignments,
   voiceSamples,
 } from "@voice/db/schema";
+
 import { PROMPT_VERSION } from "../intelligence/voices-call";
 import {
   seedConversation,

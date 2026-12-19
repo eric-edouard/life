@@ -1,6 +1,8 @@
 import { describe, expect, it } from "bun:test";
+
 import { repoFiles } from "@life/server/src/core/git";
 import { LIFE_CODE_DIR } from "@life/server/src/core/paths";
+
 import { readCode, TEST_FILE } from "./gate-source.test";
 
 // The plugin imports nothing of the server (`connector.modularity.door-wire`), and the agent service builds an agent tool

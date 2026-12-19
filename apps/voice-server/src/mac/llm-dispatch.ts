@@ -6,9 +6,11 @@
 // fails that engine's calls and keeps them off the Mac for UNABLE_MS.
 
 import { randomUUID } from "node:crypto";
+
 import { clock } from "@life/server/src/core/clock";
 import type { Db } from "@voice/db";
 import type { MacEngine } from "@voice/db/schema";
+
 import { inTransaction, logChange, logged, record } from "../store/index";
 import type { MacOutput } from "./mac-llm";
 import { MAC_KILL_MS, macAnswer } from "./mac-llm";

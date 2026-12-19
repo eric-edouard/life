@@ -1521,7 +1521,9 @@
   "const:PUSH_BODY_MAX": ["110"],
   "const:PUSH_ID": ["\"/^[0-9a-f]{16}$/\""],
   "const:PUSH_TOKEN": ["\"/^[0-9a-f]{16,512}$/\""],
-  "const:QUESTION": ["\"/[?？؟;]|ไหม|มั้ย|หรือเปล่า|ใช่ไหม|est-ce|qu['’]est-ce/i\""],
+  "const:QUESTION": [
+    "\"/[?？؟;]|ไหม|มั้ย|หรือเปล่า|ใช่ไหม|est-ce|qu['’]est-ce/i\""
+  ],
   "const:QUEUED_EVERY_MS": ["10000"],
   "const:QUEUED_SHOWN": ["10"],
   "const:QUICK_MS": ["5000"],

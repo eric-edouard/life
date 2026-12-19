@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, beforeEach, expect, test } from "bun:test";
 import { randomUUID } from "node:crypto";
+
 import { sha256Hex } from "@life/server/src/core/hash";
 import {
   conversations,
@@ -10,6 +11,7 @@ import {
   transcriptionJobs,
 } from "@voice/db/schema";
 import { eq } from "drizzle-orm";
+
 import { createApp } from "../app";
 import { applyMacEvent } from "../mac/mac-transitions";
 import { services } from "../services";

@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test";
 import { statSync } from "node:fs";
+
 import { CHAT_LEASES } from "../../core/paths";
 import { readChatLeases, takeChatLease } from "./chat-leases";
 

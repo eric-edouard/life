@@ -10,9 +10,11 @@
 // budget, without a model. Two unsuccessful attempts escalate with the evidence and stop the loop.
 import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
+
 import { clock } from "@life/server/src/core/clock";
 import { sha256Hex } from "@life/server/src/core/hash";
 import { z } from "zod";
+
 import { execSyncResult } from "../shared/script-cli";
 import { firstFixedSnapshot } from "./promotion-candidate";
 import type { Io } from "./promotion-io";
@@ -643,9 +645,8 @@ const logReportedCauses = (
       by: report.by,
       candidate,
       id: cause.id,
-      landed: (cause.landed ?? []).map(
-        (sha: string): LoggedLandedCommit =>
-          landedCommitOf(common, candidateCommit, sha)
+      landed: (cause.landed ?? []).map((sha: string): LoggedLandedCommit =>
+        landedCommitOf(common, candidateCommit, sha)
       ),
       outcome: report.outcome,
       round: state.repair.rounds + 1,

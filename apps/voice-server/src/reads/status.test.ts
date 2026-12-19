@@ -1,6 +1,7 @@
 // GET /status: what the owner's sessions read about capture and processing.
 import { afterAll, beforeAll, expect, test } from "bun:test";
 import { randomUUID } from "node:crypto";
+
 import { sha256Hex } from "@life/server/src/core/hash";
 import type { JobState } from "@voice/db/schema";
 import {
@@ -11,6 +12,7 @@ import {
   transcriptionJobs,
 } from "@voice/db/schema";
 import { sql } from "drizzle-orm";
+
 import { createApp } from "../app";
 import { idle } from "../mac/quiet-dictation";
 import { services } from "../services";

@@ -2,6 +2,7 @@ import { afterEach, expect, test as it } from "bun:test";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+
 import { appendJsonl } from "../../core/jsonl";
 import { Correction } from "../../records/correction";
 import type { RawRef } from "../../records/matter-event";

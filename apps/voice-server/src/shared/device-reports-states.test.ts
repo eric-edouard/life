@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+
 import { connectionStates } from "./device-reports";
 
 // The phone sends `ConnectionState.caseName` in every heartbeat; a name missing here rejects the whole heartbeat

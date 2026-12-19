@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+
 import { isCodeFieldNameOf, signInOnSite } from "./site-sign-in";
 
 // Real Chrome against a made-up HTTPS site is a proof run by hand: `bun run e2e:sign-in` (scripts/e2e/site-sign-in.ts).

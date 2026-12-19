@@ -3,7 +3,9 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { mkdir, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+
 import { gitOut } from "@life/server/src/core/git";
+
 import { formatStepDuration } from "./check-runner";
 import { readChangedPaths } from "./check-scope";
 import { swiftTargetsOf } from "./check-swift-targets";
@@ -257,9 +259,9 @@ test("check-mac-swift-on-push: a push runs the Mac Swift targets its diff touche
 
 describe("preflight-reuse-needs-identical-clean-tree: dirty and changed trees rerun", (): void => {
   it("preflight-reuse-needs-identical-clean-tree: dirty and changed trees rerun", (): void => {
-    expect(
-      reusablePreflightOf("tree-a", "tree-a", "lint,types")
-    ).toStrictEqual(["lint", "types"]);
+    expect(reusablePreflightOf("tree-a", "tree-a", "lint,types")).toStrictEqual(
+      ["lint", "types"]
+    );
     expect(reusablePreflightOf(null, "tree-a", "lint")).toStrictEqual([]);
     expect(reusablePreflightOf("tree-b", "tree-a", "lint")).toStrictEqual([]);
     expect(reusablePreflightOf("tree-a", undefined, "lint")).toStrictEqual([]);

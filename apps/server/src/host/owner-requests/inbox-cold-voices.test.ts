@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+
 import { readPeople } from "../../memory/people/read-people";
 import { voiceConfirmationRefOf } from "../../memory/people/voice-guesses";
 import { voiceServer } from "../../test-data/store-fixtures";

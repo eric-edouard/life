@@ -14,6 +14,7 @@ import {
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+
 import { isMac } from "../../core/platform";
 import type {
   CodexBinaryOps,
@@ -29,7 +30,6 @@ import {
   stageAndVerifyCodexBinary,
   verifyOsPublisherSignature,
 } from "./codex-trust";
-
 import { publishWindowsStage } from "./codex-windows-stage";
 
 const PRIVATE_DIR_MODE = 0o700;

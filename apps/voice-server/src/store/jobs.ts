@@ -35,6 +35,7 @@ import {
   sql,
 } from "drizzle-orm";
 import type { SQLiteUpdateSetSource } from "drizzle-orm/sqlite-core";
+
 import { captureRange } from "../shared/index";
 import type { AudioStore } from "./audio-store";
 import { logChange } from "./change-log";

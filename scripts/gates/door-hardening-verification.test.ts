@@ -1,4 +1,5 @@
 import { describe, expect, it } from "bun:test";
+
 import type { MergeTarget } from "../doors/merge-pr";
 import { mergeAndVerifyPullRequest } from "../doors/merge-pr";
 import { doorMergeMessageOf } from "../doors/merge-trace";

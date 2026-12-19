@@ -1,4 +1,5 @@
 import { afterAll, expect, setSystemTime, test } from "bun:test";
+
 import { HOUR, MIN } from "../../core/clock";
 import type { HealthFacts } from "./agent-health";
 import { agentHealthOf, agentServiceHealthOf } from "./agent-health";

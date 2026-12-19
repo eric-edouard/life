@@ -8,6 +8,7 @@ import {
   voiceSamples,
 } from "@voice/db/schema";
 import { and, eq, isNull, or, sql } from "drizzle-orm";
+
 import type { Vector } from "../shared/index";
 import { coveredByRow, speakerSample } from "./assignments";
 

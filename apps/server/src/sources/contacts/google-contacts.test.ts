@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+
 import type { GoogleAccount } from "../../core/gog";
 import { CONTACTS_SCOPE } from "../../core/gog";
 import { readGoogleContacts } from "./google-contacts";

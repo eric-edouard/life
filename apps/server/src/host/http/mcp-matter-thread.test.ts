@@ -1,4 +1,5 @@
 import { expect, spyOn, test } from "bun:test";
+
 import { byAsked } from "../../memory/owner-requests/owner-request-model";
 import { madeUpPartyOf } from "../../test-data/connector/mcp-phone-reads-fixture";
 import { rpc, token } from "../../test-data/connector/mcp-test-harness";

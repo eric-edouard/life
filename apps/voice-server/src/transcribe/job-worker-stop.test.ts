@@ -1,5 +1,6 @@
 // A job worker's stop (life#857): every test's app shares the bench's one db, so a test's worker stops after it.
 import { expect, test } from "bun:test";
+
 import { setSwitches } from "../store/switches";
 import { jobBench } from "../test-support/job-bench";
 

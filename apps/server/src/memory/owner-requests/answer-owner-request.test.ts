@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, expect, spyOn, test } from "bun:test";
 import { rmSync } from "node:fs";
+
 import { clock, DAY } from "../../core/clock";
 import type { RequestForOwnerGroup } from "../../core/request-for-owner-group";
 import type { NamingQueueItem } from "../../sources/voice-server/voice-server-speakers";
@@ -25,9 +26,8 @@ import { readAll } from "./submitted-request-state";
 import { agentQuestionVersionOf } from "./submitted-request-summary";
 import { agentQuestionsNow } from "./submitted-requests";
 
-const speakers = await import(
-  "../../sources/voice-server/voice-server-speakers"
-);
+const speakers =
+  await import("../../sources/voice-server/voice-server-speakers");
 const readPeopleModule = await import("../people/read-people");
 const VER = "0000000000000000";
 /** An agent's card's version is its stored card's (the answer's own turn checks it again); any other kind's is `VER`. */

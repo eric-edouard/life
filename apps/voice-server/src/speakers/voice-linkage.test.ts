@@ -1,7 +1,9 @@
 import { expect, test } from "bun:test";
+
 import { dotOf } from "@life/server/src/core/embedder";
 import { exec } from "@life/server/src/core/proc";
 import { speakerAssignments, voiceSamples } from "@voice/db/schema";
+
 import type { Vector } from "../shared/voice-vectors";
 import { seedTranscript, testDb } from "../test-support/testing";
 import { assign } from "./owner-actions";

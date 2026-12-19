@@ -1,4 +1,5 @@
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
+
 import { clock, isMeasuredCopy } from "./clock";
 
 /** The first `n` hex of a hash of `s`: how ids and content hashes are made. */

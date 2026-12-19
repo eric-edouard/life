@@ -11,6 +11,7 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { deflateRawSync, gzipSync } from "node:zlib";
+
 import type { FilePart } from "../../core/chat-file-token";
 import { chatFileTokenOf } from "../../core/chat-file-token";
 import { digest } from "../../core/hash";

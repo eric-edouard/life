@@ -1,4 +1,5 @@
 import type { Database } from "bun:sqlite";
+
 import { directoryPartiesOf } from "../identity/read-truth";
 import type { People } from "../people/read-people";
 import { IN, idsOf } from "../store/projection";

@@ -3,6 +3,7 @@
 
 import { schema } from "@voice/db";
 import { drizzle } from "drizzle-orm/bun-sqlite";
+
 import { parseScriptArgs } from "../../../scripts/shared/script-cli";
 import { createApp, openApiDocument } from "../src/app";
 import { loadConfig, services } from "../src/services";

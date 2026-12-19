@@ -3,6 +3,7 @@ import { existsSync, mkdtempSync } from "node:fs";
 import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+
 import type { ListenedSource } from "../../events/events";
 import { NO_DELETIONS } from "../../memory/corrections/deletions";
 import { appendMatterEvent } from "../../memory/matters/matter-writer";

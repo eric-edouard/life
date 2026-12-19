@@ -1,6 +1,7 @@
 import { expect, spyOn, test } from "bun:test";
 import { appendFileSync, existsSync, mkdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
+
 import { writeWhole } from "../../core/files";
 import { releasePath, takeOwned } from "../../core/lock";
 import { LIFE_STATE_DIR } from "../../core/paths";

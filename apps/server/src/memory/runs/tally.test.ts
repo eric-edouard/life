@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+
 import { asOf, GRADES, isGradeKept, tally } from "./tally";
 
 test("every grade of a true and of a false fact: held, contradicted, restated, missed; a fact the judge left out is ungraded; an outdated one is a true one held, counted apart", () => {

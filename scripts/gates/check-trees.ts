@@ -2,9 +2,11 @@
 
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+
 import { git, gitOut } from "@life/server/src/core/git";
 import { sha256Hex as digest } from "@life/server/src/core/hash";
 import { withSyncLock } from "@life/server/src/core/lock";
+
 import { execSyncResult } from "../shared/script-cli";
 import {
   isScriptsIsolatedLanding,

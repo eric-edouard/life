@@ -2,7 +2,9 @@
 
 import { mkdir, rm } from "node:fs/promises";
 import process from "node:process";
+
 import { MIN, SECOND } from "@life/server/src/core/clock";
+
 import { INTERRUPTED_CHECK, isInterruptedStep } from "./check-interruption";
 import { finishCheckAttempt, recordStepOutcome } from "./check-outcome";
 import { readCleanTree } from "./check-trees";
@@ -242,12 +244,10 @@ const runSlowIfSiblingsPassed = async (
   state: JudgeState
 ): Promise<StepOutput | undefined> => {
   const outcomes = await Promise.allSettled(
-    siblings.map(
-      async (p): Promise<{ name: string; outcome: StepOutput }> => ({
-        name: p.name,
-        outcome: await p.result,
-      })
-    )
+    siblings.map(async (p): Promise<{ name: string; outcome: StepOutput }> => ({
+      name: p.name,
+      outcome: await p.result,
+    }))
   );
   const hasSiblingFailed = outcomes.some(
     (outcome) =>

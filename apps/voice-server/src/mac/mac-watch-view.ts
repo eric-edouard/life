@@ -1,4 +1,5 @@
 import type { Dictation } from "@voice/db/schema";
+
 import type { MacView } from "../shared/index";
 import { heldFrom } from "./quiet-dictation";
 

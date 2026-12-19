@@ -11,6 +11,7 @@ import { generateKeyPairSync, randomUUID } from "node:crypto";
 import type { ServerHttp2Stream } from "node:http2";
 import { createServer } from "node:http2";
 import type { AddressInfo } from "node:net";
+
 import type { Pusher, PushRequest } from "@life/push-relay/apns-request";
 import {
   apnsPusher,
@@ -19,6 +20,7 @@ import {
 } from "@life/push-relay/apns-request";
 import { Push } from "@life/push-relay/push";
 import { sha256Hex } from "@life/server/src/core/hash";
+
 import { createApp } from "../app";
 import { services } from "../services";
 import { latestPushToken, storePushToken } from "../store/push-tokens";

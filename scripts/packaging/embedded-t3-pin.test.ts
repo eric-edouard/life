@@ -1,5 +1,7 @@
 import { describe, expect, test } from "bun:test";
+
 import { sha256Hex } from "@life/server/src/core/hash";
+
 import type { EmbeddedT3Pin } from "./embedded-t3-pin";
 import {
   archiveKindProblems,

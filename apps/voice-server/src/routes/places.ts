@@ -1,5 +1,6 @@
 // Places: the phone's location history, with Apple's place names, and the stays a reader reads.
 import { createRoute, z } from "@hono/zod-openapi";
+
 import { storeHistory, visitsTo, whereVisits } from "../phone/index";
 import type { Services } from "../services";
 import { Instant, OffsetInstant } from "../shared/index";

@@ -1,6 +1,7 @@
 // Live OpenRouter catalog discovery & ZDR host selection: public GETs to openrouter.ai (no API key, no user data),
 // cached in memory for 1 hour via `clock()`. Never throws or blocks offline: Flash falls back to vetted static hosts.
 import { z } from "zod";
+
 import { clock, HOUR } from "../../core/clock";
 import type { OpenRouterSpeed } from "../../core/settings";
 import { OPENROUTER_MODEL_PATTERN } from "../../core/settings";

@@ -1,10 +1,11 @@
 import { createWriteStream } from "node:fs";
 import { join } from "node:path";
 import { pipeline } from "node:stream/promises";
+
 import type { ParsedTarEntry } from "modern-tar";
 import { createTarDecoder } from "modern-tar";
-
 import { z } from "zod";
+
 import { MIN } from "../../core/clock";
 import { parseJsonWith } from "../../core/json";
 import { codexHostName, hostPlatform, targetTripleOf } from "./codex-binary";

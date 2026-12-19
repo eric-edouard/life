@@ -140,11 +140,11 @@ const isSteerableTurn = (db: AgentService["db"], id: number) => {
   const t = turnOf(db, id);
   return Boolean(
     t?.begun_at &&
-      (requestedWorkSince() === undefined ||
-        assignmentOf(db, t.assignment_id)?.matter_id === t.matter_id) &&
-      !hasSubjectChanged(db, t) &&
-      !(t.ended_at || t.outcome || t.reminded_at) &&
-      !activeTurnOf(db, id)?.isReminding
+    (requestedWorkSince() === undefined ||
+      assignmentOf(db, t.assignment_id)?.matter_id === t.matter_id) &&
+    !hasSubjectChanged(db, t) &&
+    !(t.ended_at || t.outcome || t.reminded_at) &&
+    !activeTurnOf(db, id)?.isReminding
   );
 };
 

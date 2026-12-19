@@ -1,9 +1,11 @@
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+
 import { repoFiles } from "@life/server/src/core/git";
 import { LIFE_CODE_DIR } from "@life/server/src/core/paths";
 import { PROCESSING_STEPS } from "@life/server/src/host/night/processing-steps";
 import { partsIn } from "@life/server/src/models/prompt-parts";
+
 import { readPromptVersions, SUITES } from "../evals/prompt-versions";
 import type { Entry, Subgroup } from "./prompt-catalog";
 import { CATALOG, FRAMES, GROUPS } from "./prompt-catalog";

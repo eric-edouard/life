@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+
 import { promptPayBahtOf } from "./promptpay";
 
 /** A made-up EMV code asking `amount` (tag 54) in `currency` (tag 53), its merchant account PromptPay's unless `aid` says another; its CRC left out. */

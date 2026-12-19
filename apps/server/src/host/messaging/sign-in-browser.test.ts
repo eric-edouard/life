@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+
 import { openingCalls } from "./sign-in-browser";
 
 test("the sign-in page is the bridge's browser before it loads (LinkedIn revoked a session signed in as another, 14 min after each link)", () => {

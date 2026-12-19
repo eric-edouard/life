@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+
 import { renderSpeakers } from "./speaker-tokens";
 
 interface Case {

@@ -9,6 +9,7 @@
 import { cpSync } from "node:fs";
 import { cp, mkdir, symlink } from "node:fs/promises";
 import { dirname, join } from "node:path";
+
 import { clock, HOUR, MIN } from "@life/server/src/core/clock";
 import { git, gitOut } from "@life/server/src/core/git";
 import type { LogEvent } from "@life/server/src/core/log";
@@ -35,6 +36,7 @@ import { publishUnits } from "@life/server/src/memory/units/unit-writer";
 import { llmFor, llmSpec } from "@life/server/src/models/llm";
 import { add, NONE } from "@life/server/src/models/model-call";
 import { newestTurn } from "@life/server/src/sources/voice-server/voice-store";
+
 import type { timelineScore } from "../evals/timeline";
 import { TruthSet } from "../evals/timeline";
 import { parseScriptArgs, withScratchDir } from "../shared/script-cli";

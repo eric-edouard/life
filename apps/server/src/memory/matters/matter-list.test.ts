@@ -1,5 +1,6 @@
 import { describe, expect, it, onTestFinished, spyOn, test } from "bun:test";
 import { appendFileSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+
 import { clock, DAY, HOUR } from "../../core/clock";
 import { INFERRED_PREFIX } from "../../records/inferred-person";
 import { gateMatterFixture } from "../../test-data/test-matters";

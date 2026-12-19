@@ -1,5 +1,7 @@
 import { expect, test } from "bun:test";
+
 import { z } from "zod";
+
 import { editorOf } from "./setting-editor";
 
 test("structured-settings-editors derive required fields, enum maps and backend variants from validators", () => {

@@ -1,5 +1,7 @@
 import { describe, expect, test as it } from "bun:test";
+
 import type { Word } from "@voice/db/schema";
+
 import { cutOggOpus, pendantOggOpus } from "../cut/index";
 import { parseTranscript, textOf } from "./mai";
 import { maiRanges, routeIn, transcriptOf, uncut } from "./route-turns";

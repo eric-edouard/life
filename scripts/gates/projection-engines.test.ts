@@ -1,5 +1,7 @@
 import { expect, test as it } from "bun:test";
+
 import { readGateCode } from "@life/server/src/test-data/architecture-gate";
+
 import { isExempt } from "./exemptions";
 
 // One JSONL→SQLite mirror (`memory/store/projection.ts`): no other file keeps a durable cursor of its own, and the matter log's

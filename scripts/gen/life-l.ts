@@ -4,6 +4,7 @@
 // stale one. `scripts/gen/tray-icons.ts` draws the Windows tray from the same placements; the other pictures are drawn
 // again by hand (docs/brand.md, "The mark").
 import { join } from "node:path";
+
 import svgpath from "svgpath";
 
 const ROOT = join(import.meta.dir, "../..");

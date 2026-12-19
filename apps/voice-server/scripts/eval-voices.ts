@@ -12,12 +12,14 @@
 //   bun run --cwd apps/voice-server eval:voices --check     # the gate
 
 import { join } from "node:path";
+
 import { sha256Of } from "@life/server/src/core/hash";
 import { APP_MACHINE_DIR } from "@life/server/src/core/platform";
 import type { Db } from "@voice/db";
 import { connect } from "@voice/db";
 import { people, speakerAssignments, voiceSamples } from "@voice/db/schema";
 import { eq } from "drizzle-orm";
+
 import { recheckOf } from "../src/naming/sounds-like";
 import { likeness, profilesWithout } from "../src/speakers/decide";
 import type { ProfilesByModel } from "../src/speakers/profiles";

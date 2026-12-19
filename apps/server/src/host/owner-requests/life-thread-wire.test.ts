@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, expect, spyOn, test } from "bun:test";
 import { rmSync } from "node:fs";
+
 import { DAY } from "../../core/clock";
 import { appendJsonl } from "../../core/jsonl";
 import { setSettings } from "../../core/settings";
@@ -93,9 +94,8 @@ beforeEach(async () => {
   spies.push(
     spyOn(await import("./inbox"), "readOpenRequests").mockImplementation(
       async () => {
-        const { agentQuestionsNow } = await import(
-          "../../memory/owner-requests/submitted-requests"
-        );
+        const { agentQuestionsNow } =
+          await import("../../memory/owner-requests/submitted-requests");
         return agentQuestionsNow()
           .filter((d) => open.includes(d.id))
           .map((d) =>

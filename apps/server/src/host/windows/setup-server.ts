@@ -1,15 +1,11 @@
 import { readFileSync } from "node:fs";
+
 import { Hono } from "hono";
 import { renderSVG } from "uqr";
-import mark from "../../../../../assets/brand/life-l.svg" with { type: "file" };
-import tokensCss from "../../../../../assets/brand/tokens.css" with {
-  type: "file",
-};
-import dmSans from "../../../../../assets/fonts/DMSans.ttf" with {
-  type: "file",
-};
-import { isObject, settings } from "../../core/settings";
 
+import mark from "../../../../../assets/brand/life-l.svg" with { type: "file" };
+import dmSans from "../../../../../assets/fonts/DMSans.ttf" with { type: "file" };
+import { isObject, settings } from "../../core/settings";
 import {
   connectorOrigin,
   phonePairProblemOf,
@@ -24,15 +20,17 @@ import { appAnswer, setupCatalogOf } from "../status/app-answer";
 import type { SetupRunner } from "./children";
 import { openInBrowser, runHelper, setupPageUrlOf } from "./children";
 import { hasPhoneLink } from "./phone-link";
+import type { SetupReporter } from "./setup-reporting";
+import { createSetupReporter } from "./setup-reporting";
 import setupHtml from "./setup/index.html" with { type: "file" };
-import setupCss from "./setup/setup.css" with { type: "file" };
-import setupJs from "./setup/setup.js" with { type: "file" };
 import setupRunJs from "./setup/setup-run.js" with { type: "file" };
 import setupStateJs from "./setup/setup-state.js" with { type: "file" };
 import setupStepsJs from "./setup/setup-steps.js" with { type: "file" };
-import type { SetupReporter } from "./setup-reporting";
-import { createSetupReporter } from "./setup-reporting";
+import setupJs from "./setup/setup.js" with { type: "file" };
 import { hasSpeechBundle, isSpeechModel } from "./speech-windows";
+
+import tokensCss from "../../../../../assets/brand/tokens.css" with { type: "file" };
+import setupCss from "./setup/setup.css" with { type: "file" };
 
 // Setup's page on Windows: the Mac's setup window, as a page the supervisor serves on 127.0.0.1 alone (`serveSetup`),
 // behind the local key (`http/local-key.ts`) and with its own origin checked, so no other page and no rebinding name reaches

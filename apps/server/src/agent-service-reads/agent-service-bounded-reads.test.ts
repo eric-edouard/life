@@ -1,5 +1,6 @@
 import { Database } from "bun:sqlite";
 import { describe, expect, it } from "bun:test";
+
 import { explainedOf } from "../test-data/query-plan-fixture";
 import { agentForMatterInStore } from "./agent-reads";
 import { standingAgents } from "./agent-service-read";

@@ -1,5 +1,6 @@
 import type { Database } from "bun:sqlite";
 import { join } from "node:path";
+
 import { Extracted } from "../../records/extracted";
 import { Observation } from "../../records/observation";
 import { Supersession } from "../../records/supersession";

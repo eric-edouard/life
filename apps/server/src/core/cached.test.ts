@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+
 import { BoundedCache, cached, forgetCached } from "./cached";
 
 test("resident nested values, overwrite/delete and async completions stay within byte and entry bounds", async () => {

@@ -8,6 +8,7 @@ import {
   unique,
   uniqueIndex,
 } from "drizzle-orm/sqlite-core";
+
 import { boolean, createdAt, json, newId, updatedAt, uuid } from "./columns";
 import { transcripts } from "./transcription-jobs";
 

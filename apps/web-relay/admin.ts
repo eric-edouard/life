@@ -1,4 +1,5 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
+
 import type { Dns } from "./dns";
 import { CAA_NONE } from "./dns";
 import { DOMAIN } from "./names";

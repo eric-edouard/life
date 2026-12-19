@@ -2,6 +2,7 @@ import { afterEach, expect, test } from "bun:test";
 import { readFileSync, writeFileSync } from "node:fs";
 import { rm } from "node:fs/promises";
 import { join } from "node:path";
+
 import { writeJson } from "../../core/files";
 import { LIFE_CODE_DIR, OWNER_DATA_DIR } from "../../core/paths";
 import { setSettings, settings } from "../../core/settings";

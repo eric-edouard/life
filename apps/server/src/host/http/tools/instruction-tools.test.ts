@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, test as it, spyOn } from "bun:test";
 import { rmSync } from "node:fs";
+
 import {
   deletionsNow,
   readCorrections,
@@ -108,20 +109,25 @@ it("his tap records a line through the connector, an agent's token is refused, a
   expect(groups[0].lines[0].overriddenFor).toBeUndefined();
 });
 
-const writePreference: (text: string, extra?: object) => Promise<string> =
-  async (text: string, extra: object = {}): Promise<string> => {
-    const reply = await call(await his(), "apply_owner_instruction", {
-      said: text,
-      scope: "everything",
-      text,
-      via: "tap",
-      ...extra,
-    });
-    if (reply.isError) {
-      throw new Error(reply.text);
-    }
-    return JSON.parse(reply.text).line.id;
-  };
+const writePreference: (
+  text: string,
+  extra?: object
+) => Promise<string> = async (
+  text: string,
+  extra: object = {}
+): Promise<string> => {
+  const reply = await call(await his(), "apply_owner_instruction", {
+    said: text,
+    scope: "everything",
+    text,
+    via: "tap",
+    ...extra,
+  });
+  if (reply.isError) {
+    throw new Error(reply.text);
+  }
+  return JSON.parse(reply.text).line.id;
+};
 
 it("the read lists his default on Everything; a pick replaces the line, the default's ends it with no model asked", async () => {
   interface Row {

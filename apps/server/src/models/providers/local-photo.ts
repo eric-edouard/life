@@ -1,4 +1,5 @@
 import { z } from "zod";
+
 import { MIN } from "../../core/clock";
 
 /** Local vision is a fixed loopback transport, never a selectable remote engine. */

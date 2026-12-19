@@ -1,4 +1,5 @@
 import { describe, expect, it, test } from "bun:test";
+
 import { clipWords, sliceWellFormedOf, wordCountOf } from "./clip-words";
 
 const MID_SURROGATE = 3;

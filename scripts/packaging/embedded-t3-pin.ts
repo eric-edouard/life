@@ -1,6 +1,8 @@
 import { join } from "node:path";
+
 import type { Pin } from "@life/server/src/core/pinned";
 import { z } from "zod";
+
 import pinData from "./embedded-t3-pin.json" with { type: "json" };
 
 // The embedded T3 pin: the one upstream T3 revision Life builds its private T3 server from, with every input the build

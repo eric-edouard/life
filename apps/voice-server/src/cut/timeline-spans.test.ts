@@ -1,5 +1,7 @@
 import { afterAll, expect, test } from "bun:test";
+
 import { sources, timelineSpans } from "@voice/db/schema";
+
 import { createApp } from "../app";
 import { services } from "../services";
 import { recorded } from "../store/timeline-spans";

@@ -1,6 +1,7 @@
 import "./only-in-tests";
 import { afterEach, beforeEach, setSystemTime, spyOn } from "bun:test";
 import { existsSync, readFileSync, rmSync } from "node:fs";
+
 import { setSettings, settings } from "../core/settings";
 import { UNSENT_APPOINTMENT_PUSHES } from "../host/outputs/appointments-calendar";
 import * as google from "../host/outputs/google-calendar";

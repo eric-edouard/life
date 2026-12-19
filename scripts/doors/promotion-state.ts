@@ -2,6 +2,7 @@
 // promoter's steps and the repair coordinator's claim and report commands.
 import { rename, writeFile } from "node:fs/promises";
 import { join } from "node:path";
+
 import type { Io } from "./promotion-io";
 
 const SHORT_SHA = 12;

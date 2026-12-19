@@ -1,4 +1,5 @@
 import { randomBytes } from "node:crypto";
+
 import { log } from "./log";
 
 // Ephemeral trace/span timing for latency investigation and regression detection.

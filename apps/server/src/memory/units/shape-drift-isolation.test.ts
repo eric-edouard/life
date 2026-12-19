@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+
 import { StoreShapeError } from "../../core/sqlite";
 import { safely } from "./sources";
 

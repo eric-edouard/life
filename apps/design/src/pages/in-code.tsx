@@ -1,9 +1,10 @@
+import { useEffect, useRef, useState } from "react";
 // In code (`#/in-code/<group>[/<kind>]`): what Life's host can make the phone show. A group lists its shown kinds; a
 // kind's page has its parameters (from its zod schema's JSON schema), a form of them starting from its example (a wire
 // fixture), each change checked by the server against the real zod schema, the library component drawing them live, its
 // design states in App v4, its sync status, and the component link that opens it in the Debug app.
 import pages from "virtual:shown-kinds";
-import { useEffect, useRef, useState } from "react";
+
 import type { ShownKindPage } from "../../../../scripts/gen/shown-kinds";
 import { CHECK_URL } from "../catalog";
 import { componentLinkOf } from "../shown-kind";
@@ -287,7 +288,7 @@ function ListField({
 function ObjectField({ issues, onChange, path, schema: s, value }: FieldProps) {
   const object = (value ?? {}) as Record<string, unknown>;
   return (
-    <div className="flex flex-1 flex-col gap-2 rounded-block bg-wash p-3">
+    <div className="rounded-block bg-wash flex flex-1 flex-col gap-2 p-3">
       {Object.entries(s.properties ?? {}).map(([k, field]) => {
         const isRequired = s.required?.includes(k);
         if (!(isRequired || k in object)) {
@@ -415,7 +416,7 @@ function Section({
 }) {
   return (
     <section className="flex flex-col gap-3">
-      <h2 className="m-0 font-semibold text-heading text-muted">{title}</h2>
+      <h2 className="text-heading text-muted m-0 font-semibold">{title}</h2>
       {children}
     </section>
   );
@@ -497,7 +498,7 @@ function KindPage({ page }: { page: ShownKindPage }) {
           {page.group}
         </a>
         <Header title={page.kind} />
-        <div className="flex flex-wrap items-baseline gap-2 text-meta text-muted">
+        <div className="text-meta text-muted flex flex-wrap items-baseline gap-2">
           <StatusChip status={statusOf(page)} />
           <span>
             {component ? `Drawn by ${component}` : "No design component"} ·{" "}
@@ -509,16 +510,16 @@ function KindPage({ page }: { page: ShownKindPage }) {
         </div>
       </div>
       <Section title="Parameters">
-        <table className="w-full border-collapse text-row-line">
+        <table className="text-row-line w-full border-collapse">
           <tbody>
             {params.map((p) => (
               <tr className="shadow-[inset_0_-1px_var(--line)]" key={p.name}>
                 <td className="py-2 pr-4 align-top font-mono">{p.name}</td>
-                <td className="py-2 pr-4 align-top text-muted">
+                <td className="text-muted py-2 pr-4 align-top">
                   {wordsOf(p.s)}
                   {p.required ? "" : " · optional"}
                 </td>
-                <td className="py-2 align-top text-faint">
+                <td className="text-faint py-2 align-top">
                   {p.s.description ?? ""}
                 </td>
               </tr>
@@ -572,12 +573,12 @@ function KindPage({ page }: { page: ShownKindPage }) {
                 : null}
             </>
           ) : (
-            <p className="m-0 text-muted">No library component draws it yet.</p>
+            <p className="text-muted m-0">No library component draws it yet.</p>
           )}
         </Section>
       </div>
       <Section title="Open in app">
-        <p className="m-0 text-meta text-muted">
+        <p className="text-meta text-muted m-0">
           Opens the Debug app on this kind, drawn from the values above.
         </p>
         <ComponentLink kind={page.kind} value={value} />
@@ -608,7 +609,7 @@ export function InCode({ group, kind }: { group: string; kind?: string }) {
         {inGroup.map((p) => (
           <li key={p.kind}>
             <a
-              className="flex items-baseline justify-between gap-3 py-2.5 text-fg no-underline shadow-[inset_0_-1px_var(--line)] hover:text-muted"
+              className="text-fg hover:text-muted flex items-baseline justify-between gap-3 py-2.5 no-underline shadow-[inset_0_-1px_var(--line)]"
               href={kindHrefOf(p)}
             >
               <span>{p.kind}</span>

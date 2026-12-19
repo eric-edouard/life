@@ -1,6 +1,7 @@
 // Only incomplete labeling lives here; accepted pages/pieces belong to SQLite. A worker restart
 // discards its open streams, while completed late pieces remain reusable until their batch commits.
 import type { pagePieces } from "@voice/db/schema";
+
 import type { Piece } from "./page-rules";
 
 interface OpenPiece {

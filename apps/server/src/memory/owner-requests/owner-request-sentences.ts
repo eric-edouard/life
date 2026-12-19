@@ -120,16 +120,16 @@ export async function readNameContexts(
         const clipScope = rawClip ? voiceDeletionScopeOf(d) : undefined;
         const clipHidden = Boolean(
           rawClip &&
-            isVoiceTurnDeleted(
-              {
-                at: rawClip.at,
-                conversationId: rawClip.conversationId ?? unit.key,
-                jobId: rawClip.jobId ?? turn.jobId,
-                turnIndex: rawClip.turnIndex ?? turn.turnIndex,
-              },
-              d,
-              clipScope
-            )
+          isVoiceTurnDeleted(
+            {
+              at: rawClip.at,
+              conversationId: rawClip.conversationId ?? unit.key,
+              jobId: rawClip.jobId ?? turn.jobId,
+              turnIndex: rawClip.turnIndex ?? turn.turnIndex,
+            },
+            d,
+            clipScope
+          )
         );
         let beforeNames: Record<string, string> | undefined;
         if (

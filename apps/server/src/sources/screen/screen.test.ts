@@ -4,6 +4,7 @@ import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { readFile, truncate, utimes } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+
 import { openScreen } from "../archive/archive-store";
 import { toAppleS } from "../shared/normalize";
 import { newestScreen, readScreen, stintsOf } from "./screen";

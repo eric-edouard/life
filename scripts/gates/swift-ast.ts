@@ -1,7 +1,7 @@
-import type { GateFinding } from "./findings-baseline";
-import { checkFindingBaseline, runFindingGate } from "./findings-baseline";
 import { readFileSync } from "node:fs";
 
+import type { GateFinding } from "./findings-baseline";
+import { checkFindingBaseline, runFindingGate } from "./findings-baseline";
 import { swiftCommand } from "./swift-baseline";
 
 type Truth = boolean | null;

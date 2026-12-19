@@ -2,6 +2,7 @@ import { describe, expect, it, spyOn } from "bun:test";
 import { createHash } from "node:crypto";
 import { readdir, readFile, stat } from "node:fs/promises";
 import { join } from "node:path";
+
 import { LOG_DIR } from "../../../core/log";
 import { LIFE_STATE_DIR, OWNER_DATA_DIR } from "../../../core/paths";
 import { WINDOWS } from "../../../core/platform";

@@ -7,6 +7,7 @@ import { clock } from "@life/server/src/core/clock";
 import { DEFAULT_RADIUS_M, distanceM } from "@life/server/src/core/distance";
 import type { Db } from "@voice/db";
 import type { locationHistory } from "@voice/db/schema";
+
 import {
   insertLocationFixes,
   insertLocationVisits,

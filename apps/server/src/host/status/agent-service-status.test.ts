@@ -1,5 +1,6 @@
 import { afterEach, expect, spyOn, test } from "bun:test";
 import { rmSync } from "node:fs";
+
 import { writeJson } from "../../core/files";
 import { AGENT_SERVICE_PARKED } from "../../core/paths";
 import { setSettings } from "../../core/settings";

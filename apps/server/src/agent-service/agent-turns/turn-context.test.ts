@@ -1,4 +1,5 @@
 import { afterEach, expect, setSystemTime, test } from "bun:test";
+
 import { agentOf } from "../../agent-service-reads/agent-service-read";
 import { HOUR } from "../../core/clock";
 import { setAssignmentWakeConditions } from "../assignments/assignment-writes";

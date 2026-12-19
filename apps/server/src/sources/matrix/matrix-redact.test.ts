@@ -1,4 +1,5 @@
 import { afterEach, expect, spyOn, test } from "bun:test";
+
 import { deleteLineOf, redactMatrixEvent } from "./matrix-redact";
 
 // A made-up room and event.

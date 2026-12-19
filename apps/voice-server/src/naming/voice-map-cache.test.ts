@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
 import { randomUUID } from "node:crypto";
+
 import { sha256Hex } from "@life/server/src/core/hash";
 import { connect, migrateDb } from "@voice/db";
 import {
@@ -9,6 +10,7 @@ import {
   voiceSamples,
 } from "@voice/db/schema";
 import { eq } from "drizzle-orm";
+
 import { createApp } from "../app";
 import { services } from "../services";
 import { logChange } from "../store/change-log";

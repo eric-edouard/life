@@ -5,10 +5,12 @@
 // previews, errors, and empty results are never cached. Nothing persists recordings or text.
 
 import { randomUUID } from "node:crypto";
+
 import { clock } from "@life/server/src/core/clock";
 import { digest } from "@life/server/src/core/hash";
 import { LOCAL_SPEECH_LANGUAGES } from "@life/server/src/core/local-speech-languages";
 import type { Db } from "@voice/db";
+
 import { blockKeyterms, record } from "../store/index";
 import type { TranscriptionConfig } from "./config";
 import { hearFirst, hearRouted, textFrom } from "./hear-routed";

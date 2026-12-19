@@ -1,5 +1,7 @@
 import { expect, test } from "bun:test";
+
 import type { Tool } from "@modelcontextprotocol/server";
+
 import { setSettings, settings } from "../../core/settings";
 import { readAskPage } from "../../memory/owner-requests/owner-request-pages";
 import { rpc, token } from "../../test-data/connector/mcp-test-harness";

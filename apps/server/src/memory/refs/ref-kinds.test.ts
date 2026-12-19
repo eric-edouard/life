@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+
 import type { Closeness } from "../../records/closeness-line";
 import type { Correction } from "../../records/correction";
 import { readPeople } from "../people/read-people";

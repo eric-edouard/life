@@ -1,4 +1,5 @@
 import { describe, expect, test as it } from "bun:test";
+
 import { htmlTextOf } from "./html-text";
 
 describe("html-text", () => {

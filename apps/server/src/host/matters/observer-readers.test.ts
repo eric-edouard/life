@@ -7,15 +7,15 @@ import {
   spyOn,
 } from "bun:test";
 import { rm } from "node:fs/promises";
+
 import { clock } from "../../core/clock";
 import { chatRefOf } from "../../memory/refs/refs";
 import { fakeMessaging } from "../../test-data/messaging-fake";
 import { CHAT_MARKS, changeLocalChatState } from "../messaging/chat-marks";
 import { hostObserverReaders } from "./observer-readers";
 
-const chatMarks: typeof import("../messaging/chat-marks") = await import(
-  "../messaging/chat-marks"
-);
+const chatMarks: typeof import("../messaging/chat-marks") =
+  await import("../messaging/chat-marks");
 
 describe("hostObserverReaders chatState", (): void => {
   it("observer-chat-state-context: hostObserverReaders exposes muted, archived, and silenced chat state without blocking", async (): Promise<void> => {

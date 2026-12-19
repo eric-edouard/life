@@ -2,6 +2,7 @@
 
 import type { Db } from "@voice/db";
 import type { Candidates } from "@voice/db/schema";
+
 import {
   createNamedPerson,
   deleteMergedPerson,

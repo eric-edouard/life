@@ -7,6 +7,7 @@
 import { clock } from "@life/server/src/core/clock";
 import type { Db } from "@voice/db";
 import { isSettled, ownerEdits, people } from "@voice/db/schema";
+
 import { latestSummary, latestValid, rendererFor } from "../intelligence/index";
 import { macView } from "../mac/index";
 import { placeName } from "../phone/index";

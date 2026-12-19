@@ -1,6 +1,7 @@
 import type { Db } from "@voice/db";
 import { holdsTurn, transcripts, turns } from "@voice/db/schema";
 import { eq, sql } from "drizzle-orm";
+
 import { chapterIdsOf } from "./old-chapters";
 
 export function updateParsedTranscript(

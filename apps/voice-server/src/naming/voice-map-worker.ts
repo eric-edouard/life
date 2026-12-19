@@ -3,6 +3,7 @@
 // GET /turns/latest)
 // so a heavy 3D PCA map build never blocks the phone's naming queue.
 import { connect } from "@voice/db";
+
 import { closeArchive } from "../store/archive";
 import { readNamingSnapshot } from "../store/naming-rows";
 import { namingQueue } from "./naming-queue";

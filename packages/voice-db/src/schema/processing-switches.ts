@@ -1,5 +1,6 @@
 import { clock } from "@life/server/src/core/clock";
 import { integer, sqliteTable, text } from "drizzle-orm/sqlite-core";
+
 import { boolean, instant } from "./columns";
 
 // Who transcribed a block: historical `scribe` or `speech`, local `speech`, routed `speech-mai`,

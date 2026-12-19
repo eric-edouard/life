@@ -2,6 +2,7 @@ import { clock } from "@life/server/src/core/clock";
 import type { Db } from "@voice/db";
 import { transcriptionJobs as jobs, transcripts } from "@voice/db/schema";
 import { and, eq, inArray, or, sql } from "drizzle-orm";
+
 import { logChange } from "./change-log";
 
 export function insertJobTranscript(

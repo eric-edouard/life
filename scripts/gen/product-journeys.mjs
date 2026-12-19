@@ -1,5 +1,6 @@
 // The standalone guide and the Floorplan product view read the same validated OpenSpec records.
 import { access, readdir, readFile } from "node:fs/promises";
+
 import { evidenceOf } from "./product-evidence.ts";
 
 const read = (path) => readFile(path, "utf8");

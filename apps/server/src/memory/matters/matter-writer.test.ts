@@ -3,6 +3,7 @@ import { describe, expect, it, spyOn } from "bun:test";
 import { rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+
 import { appendJsonl } from "../../core/jsonl";
 import { MatterEvent } from "../../records/matter-event";
 import { projectMatterLog } from "../../test-data/test-matters";

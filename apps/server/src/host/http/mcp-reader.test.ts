@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+
 import { readerOf } from "./mcp-tool";
 
 test("a call's reader: the agent identified by the grant or agent tool server, else the app by its client", () => {

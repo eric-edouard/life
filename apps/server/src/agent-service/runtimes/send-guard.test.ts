@@ -1,4 +1,5 @@
 import { describe, expect, it, test } from "bun:test";
+
 import { CONNECTOR_WRITES, OWNER_WRITES } from "../../core/write-allowlists";
 import type { GuardedCall } from "./send-guard";
 import {

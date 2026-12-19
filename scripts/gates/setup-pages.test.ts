@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
+
 import { hostPlatformFor } from "../../apps/server/src/host/platform/host-platform";
 import { setupPageUrlOf } from "../../apps/server/src/host/windows/children";
 import { STEPS } from "../../apps/server/src/host/windows/setup/setup-state.js";

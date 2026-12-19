@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+
 import type { readComponentOverview } from "../../../../scripts/gen/component-overview";
 
 type Overview = ReturnType<typeof readComponentOverview>;
@@ -24,9 +25,9 @@ export function ComponentOverview({
           example: sample,
         }) => (
           <section className="flex flex-col gap-3" key={name}>
-            <h2 className="m-0 font-semibold text-title">{name}</h2>
-            <p className="m-0 max-w-[70ch] text-muted text-row-line">{about}</p>
-            <dl className="grid gap-2 text-meta">
+            <h2 className="text-title m-0 font-semibold">{name}</h2>
+            <p className="text-muted text-row-line m-0 max-w-[70ch]">{about}</p>
+            <dl className="text-meta grid gap-2">
               <dt>Design file and inputs</dt>
               <dd className="m-0 break-words">
                 <a href={`/${design}`}>{design}</a>
@@ -56,13 +57,13 @@ export function ComponentOverview({
       )}
       <section>
         <h2>Views awaiting a design ({overview.undesigned.length})</h2>
-        <dl className="grid gap-2 text-meta">
+        <dl className="text-meta grid gap-2">
           {overview.undesigned.map((v) => (
             <div key={v.name}>
               <dt>{v.name}</dt>
-              <dd className="m-0 break-words text-muted">{v.file}</dd>
+              <dd className="text-muted m-0 break-words">{v.file}</dd>
               {v.exceptions.map((e) => (
-                <dd className="m-0 text-meta" key={e}>
+                <dd className="text-meta m-0" key={e}>
                   {e}
                 </dd>
               ))}
@@ -77,7 +78,7 @@ export function ComponentOverview({
             {overview.helpers.map((e) => (
               <li key={`${e.file}/${e.view}/${e.detail}`}>
                 {e.view} · {e.rule} · {e.detail}{" "}
-                <span className="break-words text-muted">{e.file}</span>
+                <span className="text-muted break-words">{e.file}</span>
               </li>
             ))}
           </ul>

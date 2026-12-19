@@ -105,15 +105,13 @@ interface HistoryLine {
 function matterHistoryOf(m: MatterNow): HistoryLine[] {
   const lines: HistoryLine[] = [
     { at: m.primary.at, kind: "opened", ref: m.primary.ref, text: m.goal },
-    ...m.steps.map(
-      (s): HistoryLine => ({
-        at: s.refs[0]?.at ?? m.primary.at,
-        kind: "step",
-        ...(s.refs[0] && { ref: s.refs[0].ref }),
-        ...(s.text !== undefined && s.text.length > 0 ? { text: s.text } : {}),
-        ...(s.ending === undefined ? {} : { ending: s.ending }),
-      })
-    ),
+    ...m.steps.map((s): HistoryLine => ({
+      at: s.refs[0]?.at ?? m.primary.at,
+      kind: "step",
+      ...(s.refs[0] && { ref: s.refs[0].ref }),
+      ...(s.text !== undefined && s.text.length > 0 ? { text: s.text } : {}),
+      ...(s.ending === undefined ? {} : { ending: s.ending }),
+    })),
     ...(m.watch
       ? [{ at: m.watch.since, kind: "watch" as const, text: m.watch.expects }]
       : []),

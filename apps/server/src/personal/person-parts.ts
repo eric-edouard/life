@@ -141,15 +141,13 @@ export function monthLines(history: History, o: PartInputs) {
  * key), newest first. Its words are the month part's. Nothing when no month was read yet.
  */
 export function historyOf(history: History) {
-  return history.months.toReversed().map(
-    (m): Dated => ({
-      // The month's last day: `monthsOf` ends a month's window there.
-      day: monthsOf({ from: `${m.month}-01`, to: `${m.month}-31` })[0]
-        ?.to as string,
-      kind: "month",
-      line: `- ${m.month}: ${m.parts.map((p) => p.summary).join(" ")}`,
-    })
-  );
+  return history.months.toReversed().map((m): Dated => ({
+    // The month's last day: `monthsOf` ends a month's window there.
+    day: monthsOf({ from: `${m.month}-01`, to: `${m.month}-31` })[0]
+      ?.to as string,
+    kind: "month",
+    line: `- ${m.month}: ${m.parts.map((p) => p.summary).join(" ")}`,
+  }));
 }
 
 /**

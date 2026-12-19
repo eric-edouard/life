@@ -2,7 +2,9 @@ import { describe, expect, it, test } from "bun:test";
 import { createHash } from "node:crypto";
 import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { Duplex, PassThrough, Readable, Writable } from "node:stream";
+
 import type { RecvStream, SendStream } from "@number0/iroh";
+
 import { SECRETS } from "../../core/secret";
 import { PUBLIC_PORT, WEB_PORT } from "../connector/connector-http";
 import { isPairedPhone } from "../connector/oauth-store";

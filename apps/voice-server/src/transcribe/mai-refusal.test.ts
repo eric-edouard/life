@@ -1,4 +1,5 @@
 import { expect, spyOn, test } from "bun:test";
+
 import { listEvents } from "../store/events";
 import { setSwitches } from "../store/switches";
 import { jobBench } from "../test-support/job-bench";

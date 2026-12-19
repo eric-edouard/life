@@ -1,10 +1,12 @@
 import { describe, expect, test as it } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+
 import { repoFiles } from "@life/server/src/core/git";
 import { sha256Hex } from "@life/server/src/core/hash";
 import { LIFE_CODE_DIR } from "@life/server/src/core/paths";
 import { briefText, readOwnerName } from "@life/server/src/models/prompt-parts";
+
 import { STAGES } from "../evals/prompt-versions";
 import type { SyntaxNode as Node } from "./gate-source.test";
 import {

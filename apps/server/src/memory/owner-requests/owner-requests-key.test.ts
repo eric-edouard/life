@@ -3,6 +3,7 @@ import * as fs from "node:fs";
 import { rmSync } from "node:fs";
 import { rm, writeFile } from "node:fs/promises";
 import { join, relative } from "node:path";
+
 import { clock, DAY } from "../../core/clock";
 import { writeJson } from "../../core/files";
 import { LIFE_STATE_DIR, OWNER_DATA_DIR } from "../../core/paths";

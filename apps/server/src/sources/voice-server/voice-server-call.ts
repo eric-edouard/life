@@ -1,4 +1,5 @@
 import { existsSync, readFileSync, statSync } from "node:fs";
+
 import { envSecret } from "../../core/env-secret";
 import { log } from "../../core/log";
 import { isOwnLife, WINDOWS } from "../../core/platform";

@@ -1,4 +1,5 @@
 import { describe, expect, spyOn, test } from "bun:test";
+
 import * as styleRead from "../../memory/communication-styles/record-style-wants";
 import * as matterList from "../../memory/matters/matter-list";
 import { nextStepNow } from "../../memory/matters/matters";

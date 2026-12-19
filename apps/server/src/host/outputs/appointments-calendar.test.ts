@@ -1,5 +1,6 @@
 import { describe, expect, spyOn, test } from "bun:test";
 import { rmSync } from "node:fs";
+
 import { appendJsonl } from "../../core/jsonl";
 import { recentEvents } from "../../core/log";
 import { pushIdOf } from "../../core/push-id";

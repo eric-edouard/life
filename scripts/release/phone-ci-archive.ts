@@ -1,9 +1,11 @@
 import { mkdir, rm } from "node:fs/promises";
 import { join } from "node:path";
 import process from "node:process";
+
 import { MIN } from "@life/server/src/core/clock";
 import { execOk } from "@life/server/src/core/proc";
 import { Glob } from "bun";
+
 import { timedStep, withScratchDir } from "../shared/script-cli";
 import type { OtaTargetSpec } from "./ota-signing";
 

@@ -1,5 +1,7 @@
 import { expect, it } from "bun:test";
+
 import { Hono } from "hono";
+
 import { setSettings, settings } from "../../core/settings";
 import { pairedAccessTokenOf } from "../../test-data/connector/paired-token";
 import {

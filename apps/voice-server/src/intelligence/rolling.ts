@@ -8,8 +8,10 @@
 // summary shown stays until a newer valid run replaces it. Only the Mac runs a roll (its subscription); nothing here reaches a paid API.
 
 import { setImmediate } from "node:timers/promises";
+
 import type { Db } from "@voice/db";
 import { isSettled } from "@voice/db/schema";
+
 import type { MacModel } from "../mac/index";
 import type { Nudge } from "../push/index";
 import { singleFlight } from "../shared/index";

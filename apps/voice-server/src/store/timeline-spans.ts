@@ -7,6 +7,7 @@ import {
   timelineSpans,
 } from "@voice/db/schema";
 import { and, asc, eq, gte, inArray, sql } from "drizzle-orm";
+
 import type { SpanFacts } from "../shared/index";
 import { unioned } from "../shared/index";
 import { overlapping } from "./grouping";

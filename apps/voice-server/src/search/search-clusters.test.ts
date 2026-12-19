@@ -1,5 +1,7 @@
 import { afterAll, beforeAll, expect, test } from "bun:test";
+
 import { searchPassages } from "@voice/db/schema";
+
 import { meaningCandidates, trainClustersIfDue } from "../store/passages";
 import { testDb } from "../test-support/testing";
 import { searchFor } from "./search";

@@ -1,4 +1,5 @@
 import { expect, test as it } from "bun:test";
+
 import { runCli } from "../cli";
 import { runCommander } from "./cli-output";
 import { buildMemoryCommand } from "./memory-command";

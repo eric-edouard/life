@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+
 import type { AddOn } from "../core/add-ons";
 import { hasAddOn } from "../core/add-ons";
 import { keptReader } from "../core/file-read-cache";

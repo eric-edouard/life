@@ -1,4 +1,5 @@
 import { afterEach, expect, spyOn, test } from "bun:test";
+
 import { setSettings, settings } from "../../core/settings";
 import type { SubmittedRequestForOwner } from "../../memory/owner-requests/submitted-request-events";
 import * as google from "../outputs/google-calendar";

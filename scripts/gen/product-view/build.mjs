@@ -16,6 +16,7 @@ import { join } from "node:path";
 import { stderr, stdout } from "node:process";
 import { pathToFileURL } from "node:url";
 import { promisify } from "node:util";
+
 import { sha256Hasher } from "../../../apps/server/src/core/hash.ts";
 import { data, files, journeys } from "../product-journeys.mjs";
 import { architecture } from "./architecture.mjs";

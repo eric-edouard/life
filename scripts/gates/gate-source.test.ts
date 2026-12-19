@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import { dirname, join, normalize } from "node:path";
+
 import { parse } from "@babel/parser";
 import { LIFE_CODE_DIR } from "@life/server/src/core/paths";
 

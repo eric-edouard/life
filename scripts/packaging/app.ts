@@ -11,6 +11,7 @@ import {
 } from "node:fs/promises";
 import { homedir } from "node:os";
 import { basename, join } from "node:path";
+
 import { EMBEDDER_FILE } from "@life/server/src/core/embedder";
 import { digest } from "@life/server/src/core/hash";
 import type { Pin } from "@life/server/src/core/pinned";
@@ -22,6 +23,7 @@ import {
 } from "@life/server/src/core/pinned";
 import { resticBinaryPath } from "@life/server/src/core/platform";
 import { execOk } from "@life/server/src/core/proc";
+
 import { buildServer } from "../../apps/voice-server/scripts/build-server";
 import { inHeavyLane } from "../gates/heavy-lane";
 import { MARK_SCALE } from "../gen/life-l";

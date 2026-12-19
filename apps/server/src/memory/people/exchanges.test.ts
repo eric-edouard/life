@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+
 import { HOUR, MIN } from "../../core/clock";
 import { CONVERSATION_ENDS_AFTER } from "../../core/quiet";
 import type { SourceEvent } from "../../records/source";

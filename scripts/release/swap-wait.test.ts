@@ -2,6 +2,7 @@ import { Database } from "bun:sqlite";
 import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+
 import { LIFE_CODE_DIR } from "@life/server/src/core/paths";
 
 // What a Life.app swap waits on (`tools/swap-wait.sql`), on a made-up store: turns really running, his asks' included.

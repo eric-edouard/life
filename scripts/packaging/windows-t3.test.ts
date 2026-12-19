@@ -11,6 +11,7 @@ import {
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
+
 import { EMBEDDED_T3_PIN } from "./embedded-t3-pin";
 import {
   binaryKindOf,

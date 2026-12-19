@@ -1,5 +1,7 @@
 import { expect, test } from "bun:test";
+
 import { exec } from "@life/server/src/core/proc";
+
 import { isExempt } from "./exemptions";
 
 const listedTest = test.skipIf(!process.env.LIFE_LISTED);

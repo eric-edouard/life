@@ -1,4 +1,5 @@
 import { z } from "zod";
+
 import type { Closeness } from "../../records/closeness-line";
 import type { Correction } from "../../records/correction";
 import type { InferredPerson } from "../../records/inferred-person";

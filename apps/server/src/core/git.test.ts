@@ -2,6 +2,7 @@ import { expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+
 import { codeAt, commitPaths, gitOut, readBranch } from "./git";
 
 test("a commit to the server's code is new code: the always-on services restart on it", () => {

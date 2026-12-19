@@ -1,4 +1,5 @@
 import { z } from "@hono/zod-openapi";
+
 import { OffsetInstant } from "./wire";
 
 export const Interval = z

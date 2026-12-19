@@ -1,5 +1,6 @@
 import { Command } from "commander";
 import { z } from "zod";
+
 import { readComputer, setupLanguageModeOf } from "../setup/computer";
 import type { ExitSlot } from "./cli-output";
 import { setExit } from "./cli-output";

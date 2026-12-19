@@ -1,4 +1,5 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
+
 import type { NewName } from "./admin";
 import { clientDataHashOf, verifyAttestation } from "./app-attest";
 import type { Dns } from "./dns";

@@ -1,4 +1,5 @@
 import type { Database } from "bun:sqlite";
+
 import { CALL_ENDED, MESSAGE_RECEIVED } from "../events/events";
 import type { StandingAgent } from "../memory/matters/held-matters";
 import { readMergedInto } from "../memory/matters/matter-index-reads";

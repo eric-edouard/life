@@ -1,6 +1,7 @@
 import type { Database } from "bun:sqlite";
 import { existsSync, mkdirSync } from "node:fs";
 import { dirname } from "node:path";
+
 import { clock, DAY, iso } from "../../core/clock";
 import { EMBEDDER_MODEL, textHashOf } from "../../core/embedder";
 import { sqliteAttachPath } from "../../core/platform";

@@ -1,4 +1,5 @@
 import { createHmac } from "node:crypto";
+
 import { secretIn } from "./secret";
 
 // The push id Life gives a card or an appointment. Kept out of `push.ts`, the wire schema the push relay builds from

@@ -1,4 +1,5 @@
 import { z } from "zod";
+
 import { AGENT_WORD } from "./life-names";
 
 const SOURCED_CHAT = "chat:";

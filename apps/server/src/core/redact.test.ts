@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+
 import { parseIban, redact } from "./redact";
 
 test("card numbers, IBANs and password lines are removed; long ids pass", () => {

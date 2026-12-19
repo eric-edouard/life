@@ -1,4 +1,5 @@
 import { z } from "zod";
+
 import { ChatCursor } from "../wire/chat-message";
 
 /** `chat-read-through.json`: where Life read each chat through, kept only where that is past the network's own. */

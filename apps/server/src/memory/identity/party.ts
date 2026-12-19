@@ -1,6 +1,8 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+
 import { z } from "zod";
+
 import { keptReader } from "../../core/file-read-cache";
 import { MACHINE_DIR } from "../../core/platform";
 import type { DirectoryParty } from "../../records/people-file";

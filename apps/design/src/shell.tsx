@@ -1,9 +1,10 @@
+import type { TouchEvent } from "react";
+import { createElement, useEffect, useRef, useState } from "react";
 // The designs app's frame: the list of its six sections beside the page (a drawer on a phone, a sheet on the home-screen
 // app), and the page the hash names. Its hash URLs: `#/` Home, `#/<path>` a design under
 // docs/design, `#/brand` and `#/components` the design system, `#/sync`, and `#/in-code/<group>[/<kind>]`.
 import pages from "virtual:shown-kinds";
-import type { TouchEvent } from "react";
-import { createElement, useEffect, useRef, useState } from "react";
+
 import type { Entry } from "./catalog";
 import { agoOf, dateLabelOf, latestOf, seenAfter, unseenOf } from "./catalog";
 import { Brand } from "./pages/brand";
@@ -105,7 +106,7 @@ const Named = ({ isUnseen, title }: { isUnseen: boolean; title: string }) => (
     {isUnseen ? (
       <span
         aria-label="changed since you opened it"
-        className="size-1.5 flex-none rounded-full bg-ai"
+        className="bg-ai size-1.5 flex-none rounded-full"
         role="img"
       />
     ) : null}
@@ -137,7 +138,7 @@ function Sidebar({
     <nav className="flex h-full flex-col gap-5 overflow-y-auto px-3 pt-4 pb-10">
       <input
         aria-label="Find a design"
-        className="rounded-control bg-card px-3 py-2 text-fg text-row-line outline-none placeholder:text-faint focus-visible:outline-2 focus-visible:outline-ai"
+        className="rounded-control bg-card text-fg text-row-line placeholder:text-faint focus-visible:outline-ai px-3 py-2 outline-none focus-visible:outline-2"
         onChange={(e) => setQuery(e.target.value)}
         placeholder="Find"
         type="search"
@@ -145,7 +146,7 @@ function Sidebar({
       />
       {scenes.length > 0 && !query ? (
         <section className="flex flex-col gap-2">
-          <h2 className="m-0 px-2.5 font-semibold text-heading text-muted">
+          <h2 className="text-heading text-muted m-0 px-2.5 font-semibold">
             Scenes
           </h2>
           <div
@@ -155,7 +156,7 @@ function Sidebar({
             {scenes.map((scene, i) => (
               <button
                 aria-pressed={scene.getAttribute("aria-pressed") === "true"}
-                className="min-h-9 flex-none snap-start whitespace-nowrap rounded-full bg-tint px-3.5 text-fg text-meta aria-pressed:bg-fg aria-pressed:text-on"
+                className="bg-tint text-fg text-meta aria-pressed:bg-fg aria-pressed:text-on min-h-9 flex-none snap-start rounded-full px-3.5 whitespace-nowrap"
                 key={i}
                 onClick={() => {
                   scene.click();
@@ -171,7 +172,7 @@ function Sidebar({
       ) : null}
       {latest.length > 0 && !query ? (
         <section className="flex flex-col gap-0.5">
-          <h2 className="m-0 px-2.5 py-1.5 font-semibold text-heading text-muted">
+          <h2 className="text-heading text-muted m-0 px-2.5 py-1.5 font-semibold">
             Latest changes
           </h2>
           {latest.map(({ at, entry }) => (
@@ -182,7 +183,7 @@ function Sidebar({
               key={entry.path}
               onClick={onPick}
             >
-              <span className="truncate text-row-line">{entry.title}</span>
+              <span className="text-row-line truncate">{entry.title}</span>
               <span className="text-faint text-meta">{agoOf(at)}</span>
             </a>
           ))}
@@ -200,13 +201,13 @@ function Sidebar({
         return (
           <section className="flex flex-col gap-0.5" key={section.title}>
             {section.page === undefined ? (
-              <h2 className="m-0 px-2.5 py-1.5 font-semibold text-heading text-muted">
+              <h2 className="text-heading text-muted m-0 px-2.5 py-1.5 font-semibold">
                 {named}
               </h2>
             ) : (
               <a
                 aria-current={route === section.page ? "page" : undefined}
-                className={`font-semibold text-title ${linkClass(route === section.page)}`}
+                className={`text-title font-semibold ${linkClass(route === section.page)}`}
                 href={hrefOf(section.page)}
                 onClick={onPick}
               >
@@ -221,10 +222,10 @@ function Sidebar({
                 key={e.path}
                 onClick={onPick}
               >
-                <span className="flex items-baseline justify-between gap-2 text-row-line">
+                <span className="text-row-line flex items-baseline justify-between gap-2">
                   <Named isUnseen={unseen.has(e.path)} title={e.title} />
                   {e.stands ? (
-                    <span className="shrink-0 rounded-full bg-tint px-2 text-faint text-meta">
+                    <span className="bg-tint text-faint text-meta shrink-0 rounded-full px-2">
                       {e.stands}
                     </span>
                   ) : null}
@@ -305,7 +306,7 @@ function MenuButton({
     <button
       aria-expanded={isOpen}
       aria-label="Designs"
-      className={`fixed z-30 grid place-items-center rounded-full bg-glass text-fg backdrop-blur ${STANDALONE ? "right-[max(env(safe-area-inset-right),0.5rem)] bottom-[calc(env(safe-area-inset-bottom)+7.5rem)] size-11 opacity-70" : "top-3 left-3 size-9"}`}
+      className={`bg-glass text-fg fixed z-30 grid place-items-center rounded-full backdrop-blur ${STANDALONE ? "right-[max(env(safe-area-inset-right),0.5rem)] bottom-[calc(env(safe-area-inset-bottom)+7.5rem)] size-11 opacity-70" : "top-3 left-3 size-9"}`}
       onClick={onClick}
       type="button"
     >
@@ -427,11 +428,11 @@ export function App() {
     >
       <MenuButton isOpen={drawer || shown} onClick={toggle} />
       <aside
-        className={`fixed z-20 flex flex-col bg-sheet transition-transform duration-200 ${asideOf(drawer, shown)}`}
+        className={`bg-sheet fixed z-20 flex flex-col transition-transform duration-200 ${asideOf(drawer, shown)}`}
         {...swipe}
       >
         {STANDALONE ? (
-          <span className="mx-auto h-1 w-9 flex-none rounded-full bg-glass" />
+          <span className="bg-glass mx-auto h-1 w-9 flex-none rounded-full" />
         ) : null}
         <div className="min-h-0 flex-1">
           <Sidebar
@@ -446,7 +447,7 @@ export function App() {
       {drawer ? (
         <button
           aria-label="Close the list"
-          className={`fixed inset-0 z-10 bg-bg/60 ${shown ? "lg:hidden" : ""}`}
+          className={`bg-bg/60 fixed inset-0 z-10 ${shown ? "lg:hidden" : ""}`}
           onClick={() => setDrawer(false)}
           type="button"
         />

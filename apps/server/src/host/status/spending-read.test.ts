@@ -2,6 +2,7 @@ import { afterAll, describe, expect, test as it, spyOn } from "bun:test";
 import { rmSync } from "node:fs";
 import { rm } from "node:fs/promises";
 import { join } from "node:path";
+
 import { writeJson } from "../../core/files";
 import { LIFE_STATE_DIR } from "../../core/paths";
 import type { Spend } from "../../memory/runs/spends";
@@ -23,9 +24,8 @@ const sum = { billedUsd: 0, calls: 1, equivalentUsd: 0, tokens: 0 };
 it("read_model_spending: a past month's days as held, billed and equivalent apart by provider and kind, today live, unsettled Voice work counted, the top matters by tokens and id, a pi turn billed apart", async () => {
   const book = await import("../../memory/matters/matters");
   const who = await import("../../memory/people/read-people");
-  const agentService = await import(
-    "../../agent-service-reads/agent-service-read"
-  );
+  const agentService =
+    await import("../../agent-service-reads/agent-service-read");
   const spending = await import("./spending");
   writeJson(join(DIR, "2020-02-01.json"), {
     byKind: [

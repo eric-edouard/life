@@ -20,6 +20,7 @@ import {
   max,
   sql,
 } from "drizzle-orm";
+
 import type { SpanFacts } from "../shared/index";
 import { heldPagesNear } from "./jobs";
 import { saveSpans } from "./timeline-spans";

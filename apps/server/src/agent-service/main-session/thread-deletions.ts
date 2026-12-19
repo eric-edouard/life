@@ -1,4 +1,5 @@
 import type { Database } from "bun:sqlite";
+
 import { isQuietLineDeleted } from "../../agent-service-reads/thread-reads";
 import { clock } from "../../core/clock";
 import { deletionsNow } from "../../memory/corrections/corrections";

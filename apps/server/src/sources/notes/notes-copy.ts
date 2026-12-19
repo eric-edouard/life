@@ -2,6 +2,7 @@ import type { Database } from "bun:sqlite";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { unzipSync } from "node:zlib";
+
 import { clock } from "../../core/clock";
 import { HOME } from "../../core/platform";
 import type { StoreShape } from "../../core/sqlite";

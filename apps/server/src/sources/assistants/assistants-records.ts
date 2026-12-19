@@ -1,6 +1,7 @@
 import { closeSync, fstatSync, openSync } from "node:fs";
 import { basename } from "node:path";
 import { StringDecoder } from "node:string_decoder";
+
 import { readBytes } from "../../core/file-lines";
 import { shapeKeysOf, shapeOf } from "../../core/shape-report";
 

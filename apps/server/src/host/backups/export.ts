@@ -15,6 +15,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { basename, join, relative } from "node:path";
+
 import { CHAT_FILES } from "../../core/chat-file-token";
 import { clock } from "../../core/clock";
 import { isThere, writeJson } from "../../core/files";
@@ -526,8 +527,7 @@ export async function stage(
     const sha256 =
       was?.size === size && was.mtime === mtime
         ? was.sha256
-        :
-          await sha256Of(join(dir, path));
+        : await sha256Of(join(dir, path));
     files.push({ mtime, path, sha256, size });
   }
   const manifest = {

@@ -1,4 +1,5 @@
 import { describe, expect, it } from "bun:test";
+
 import type { Observation } from "../../records/observation";
 import {
   appendHistory,

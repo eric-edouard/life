@@ -11,6 +11,7 @@
 // first 8 characters, the host that answered and its attempts, never the token whole and never an id.
 
 import { z } from "zod";
+
 import type { Pusher } from "./apns-request";
 import { apnsPusherFrom, PUSH_TOKEN } from "./apns-request";
 import { Push } from "./push";

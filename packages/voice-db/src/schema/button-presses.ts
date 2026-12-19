@@ -5,6 +5,7 @@
 import { clock } from "@life/server/src/core/clock";
 import { sql } from "drizzle-orm";
 import { index, sqliteTable, text } from "drizzle-orm/sqlite-core";
+
 import { instant } from "./columns";
 
 export const buttonPresses = sqliteTable(

@@ -6,6 +6,7 @@
 // whose grade the owner settled (~/Life/docs/evals/judge-cases-*.json), each judged alone, and how many it gets right.
 
 import { join } from "node:path";
+
 import { clock } from "@life/server/src/core/clock";
 import { spendGuard } from "@life/server/src/host/status/spending";
 import { answeredFactChecks } from "@life/server/src/memory/corrections/corrections";
@@ -33,6 +34,7 @@ import { readLiveUnits } from "@life/server/src/memory/units/read-units";
 import { llmFor, llmSpec } from "@life/server/src/models/llm";
 import { EvalScore } from "@life/server/src/records/eval-score";
 import { z } from "zod";
+
 import { readJson, writeJson } from "../../apps/server/src/core/files";
 import { appendJsonl } from "../../apps/server/src/core/jsonl";
 import { parseScriptArgs } from "../shared/script-cli";

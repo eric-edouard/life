@@ -12,6 +12,7 @@ import {
 } from "node:fs";
 import { uptime } from "node:os";
 import { dirname, join } from "node:path";
+
 import { clock, MIN } from "./clock";
 import { LIFE_STATE_DIR, real } from "./paths";
 import { MACHINE_DIR } from "./platform";

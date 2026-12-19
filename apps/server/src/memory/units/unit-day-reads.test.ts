@@ -1,6 +1,7 @@
 import { expect, spyOn, test } from "bun:test";
 import { readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
+
 import { writeWhole } from "../../core/files";
 import { appendJsonl } from "../../core/jsonl";
 import type { SourceEvent } from "../../records/source";
@@ -101,17 +102,15 @@ test("conversation-day rereads omit the repeated-date gap while frozen chapters 
 test("a written unit's original range never rereads another date's messages", async () => {
   const restore = repeatedDate();
   const held = unit({ ...bounds, key: "room", source: "line" });
-  const rows = instants.map(
-    (time, i): SourceEvent => ({
-      at: time,
-      chat: "room",
-      fromMe: true,
-      id: String(i),
-      sender: "owner",
-      source: "line",
-      text: facts[i] as string,
-    })
-  );
+  const rows = instants.map((time, i): SourceEvent => ({
+    at: time,
+    chat: "room",
+    fromMe: true,
+    id: String(i),
+    sender: "owner",
+    source: "line",
+    text: facts[i] as string,
+  }));
   const sources = await import("./sources");
   const source = sources.sourceOf("line");
   const stub = spyOn(sources, "sourceOf").mockReturnValue({

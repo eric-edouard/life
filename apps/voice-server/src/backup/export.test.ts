@@ -23,6 +23,7 @@ import {
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+
 import { EMBEDDER_DIMENSIONS } from "@life/server/src/core/embedder";
 import { connect, countRows, holdArchive, migrateDb } from "@voice/db";
 import {
@@ -36,6 +37,7 @@ import {
 } from "@voice/db/schema";
 import { voiceNoteHearings } from "@voice/db/schema/voice-note-hearings";
 import { sql } from "drizzle-orm";
+
 import { searchFor } from "../search/search";
 import { readNamedVoiceSamples } from "../store/index";
 import { mapJob, seedTranscript, testDb } from "../test-support/testing";

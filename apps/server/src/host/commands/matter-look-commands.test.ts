@@ -1,4 +1,5 @@
 import { describe, expect, it } from "bun:test";
+
 import { writeWaitChecks } from "./matter-look-commands";
 
 describe("matter-wait-checks-current-state", () => {

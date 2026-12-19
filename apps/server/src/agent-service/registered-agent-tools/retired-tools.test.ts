@@ -1,5 +1,6 @@
 import { describe, expect, it, spyOn } from "bun:test";
 import { join } from "node:path";
+
 import { LIFE_CODE_DIR } from "../../core/paths";
 import { rpc, token } from "../../test-data/connector/mcp-test-harness";
 import { insertAgent } from "../store/agent-session-writes";

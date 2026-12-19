@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+
 import { Glob } from "bun";
 
 // The thread is continuous (docs/design/philosophy.md, "The thread"): nothing draws over it except `OutsideThread`'s

@@ -1,4 +1,5 @@
 import { createInterface } from "node:readline";
+
 import { T3_TOOL_ENV } from "./t3-tool-wire";
 
 // A T3 thread's tool bridge (`t3-tool-claims.ts` says why): a stdio MCP server T3 starts each time it loads a thread,

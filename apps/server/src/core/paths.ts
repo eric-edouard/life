@@ -2,6 +2,7 @@ import { cpSync, existsSync, mkdtempSync, realpathSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { isMainThread } from "node:worker_threads";
+
 import { IS_COMPILED_HELPER } from "./helper-environment";
 
 /**

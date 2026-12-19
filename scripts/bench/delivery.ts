@@ -1,5 +1,6 @@
 // Advisory replay only. No persistent state, remote access, pass records or test exclusions.
 import { gitOut } from "@life/server/src/core/git";
+
 import { checkBaselinesMerge } from "../gates/baselines";
 import { isSwiftFile, scopeOf } from "../gates/check-scope";
 import { parseScriptArgs } from "../shared/script-cli";

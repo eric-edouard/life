@@ -1,4 +1,5 @@
 import type { Database } from "bun:sqlite";
+
 import { byInstant } from "../../core/clock";
 import type { Row } from "../archive/archived";
 

@@ -1,4 +1,5 @@
 import type { Database } from "bun:sqlite";
+
 import { readMergedInto } from "../memory/matters/matter-index-reads";
 import type { AssignmentRow } from "./agent-service-read";
 

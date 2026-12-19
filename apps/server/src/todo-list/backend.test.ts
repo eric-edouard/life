@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+
 import {
   changedFields,
   lacks,
@@ -94,14 +95,12 @@ test("an edit changes the title and list only when they differ, and every other 
 test("todo-read-lists-once: open items and sections come from one read of his lists, of one list or all, a list with no section kept empty", async () => {
   const titles = ["Home", "Work", "Travel"];
   const items = (list: string) =>
-    ["a", "b"].map(
-      (n): TodoItem => ({
-        completed: false,
-        id: `${list}-${n}`,
-        list,
-        title: n,
-      })
-    );
+    ["a", "b"].map((n): TodoItem => ({
+      completed: false,
+      id: `${list}-${n}`,
+      list,
+      title: n,
+    }));
   let reads = 0;
   const asked: [string, boolean][] = [];
   const b: Parameters<typeof openItemsAndSectionsNow>[1] = {

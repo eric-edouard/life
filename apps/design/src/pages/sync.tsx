@@ -1,5 +1,6 @@
 // Sync (`#/sync[/<status>]`): every shown kind with its sync status, worst first; one status alone when the route names it.
 import pages from "virtual:shown-kinds";
+
 import { SYNC_STATUSES } from "../shown-kind";
 import { hrefOf } from "../site";
 import { Header, kindHrefOf, StatusChip, statusOf } from "./parts";
@@ -22,7 +23,7 @@ export function Sync({ status }: { status?: string }) {
         {[undefined, ...SYNC_STATUSES].map((s) => (
           <a
             aria-current={s === status ? "page" : undefined}
-            className="rounded-full bg-tint px-3 py-1 text-fg text-meta no-underline aria-[current=page]:bg-fg aria-[current=page]:text-on"
+            className="bg-tint text-fg text-meta aria-[current=page]:bg-fg aria-[current=page]:text-on rounded-full px-3 py-1 no-underline"
             href={hrefOf(s ? `sync/${encodeURIComponent(s)}` : "sync")}
             key={s ?? "all"}
           >
@@ -37,7 +38,7 @@ export function Sync({ status }: { status?: string }) {
             key={p.kind}
           >
             <a
-              className="text-fg text-row-line no-underline hover:text-muted"
+              className="text-fg text-row-line hover:text-muted no-underline"
               href={kindHrefOf(p)}
             >
               {p.kind}

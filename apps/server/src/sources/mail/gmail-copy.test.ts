@@ -2,6 +2,7 @@ import { describe, expect, it, setSystemTime } from "bun:test";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+
 import { fakeGog, got, ME, T0 } from "../../test-data/gmail-fake";
 import { readGmail } from "./gmail-archive";
 import { gmailCopier } from "./gmail-copy";

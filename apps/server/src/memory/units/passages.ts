@@ -1,5 +1,6 @@
 import type { Database } from "bun:sqlite";
 import { existsSync } from "node:fs";
+
 import { BoundedCache } from "../../core/cached";
 import { MIN } from "../../core/clock";
 import { CANDIDATES } from "../../core/embedder";

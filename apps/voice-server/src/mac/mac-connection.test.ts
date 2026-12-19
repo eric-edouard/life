@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+
 import { connected, transitionConnection } from "./mac-connection";
 
 test("Mac proof moves monotonically and a refused or closed connection cannot advance", () => {

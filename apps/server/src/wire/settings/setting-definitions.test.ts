@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+
 import { Settings } from "../../core/settings";
 import { SETTING_DEFINITIONS, storedAt } from "./setting-definitions";
 import ROWS from "./setting-rows.json";

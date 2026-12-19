@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+
 import { matterNowFixture } from "../../test-data/test-matters";
 import type { MatterBatchItem } from "./matter-candidates";
 import { MATTER_OBSERVER_PROMPT, observeMatter } from "./matter-observer";

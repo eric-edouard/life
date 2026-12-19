@@ -13,6 +13,7 @@ import {
 import { homedir } from "node:os";
 import { basename, dirname, join, relative, resolve, sep } from "node:path";
 import { isDeepStrictEqual } from "node:util";
+
 import {
   digest,
   sha256Hasher,
@@ -22,6 +23,7 @@ import {
 import { cachedDownload } from "@life/server/src/core/pinned";
 import { execOk } from "@life/server/src/core/proc";
 import { z } from "zod";
+
 import { parseScriptArgs } from "../shared/script-cli";
 import type { EmbeddedT3Pin } from "./embedded-t3-pin";
 import { EMBEDDED_T3_PIN, refuseUnlessDigest } from "./embedded-t3-pin";

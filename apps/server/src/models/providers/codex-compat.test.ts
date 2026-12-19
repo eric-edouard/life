@@ -10,6 +10,7 @@ import {
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+
 import { runModelCli } from "./cli-engines";
 import { askCodexWith, codexQuotaWith, readCodexReadiness } from "./codex";
 import type { CodexResolveResult, StagedCodexBinary } from "./codex-binary";
@@ -345,53 +346,48 @@ const runAskFailurePaths = (
     Promise.resolve({ binary: staged, ok: true, rejections: [] });
   const call = sampleCall(dir);
   return Promise.all([
-    catchAskErrorName(
-      (): Promise<unknown> =>
-        askCodexWith(call, {
-          resolveBinary: (): Promise<CodexResolveResult> =>
-            Promise.resolve({
-              kind: "missing_cli",
-              message: "missing",
-              ok: false,
-              rejections: [],
-            }),
-        })
+    catchAskErrorName((): Promise<unknown> =>
+      askCodexWith(call, {
+        resolveBinary: (): Promise<CodexResolveResult> =>
+          Promise.resolve({
+            kind: "missing_cli",
+            message: "missing",
+            ok: false,
+            rejections: [],
+          }),
+      })
     ),
-    catchAskErrorName(
-      (): Promise<unknown> =>
-        askCodexWith(call, {
-          resolveBinary: (): Promise<CodexResolveResult> =>
-            Promise.resolve({
-              kind: "untrusted_cli",
-              message: "untrusted",
-              ok: false,
-              rejections: [],
-            }),
-        })
+    catchAskErrorName((): Promise<unknown> =>
+      askCodexWith(call, {
+        resolveBinary: (): Promise<CodexResolveResult> =>
+          Promise.resolve({
+            kind: "untrusted_cli",
+            message: "untrusted",
+            ok: false,
+            rejections: [],
+          }),
+      })
     ),
-    catchAskErrorName(
-      (): Promise<unknown> =>
-        askCodexWith(call, {
-          resolveBinary: okResolve,
-          verifyBinary: (): Promise<CodexVerificationReport> =>
-            Promise.resolve(blockedCompatReport("memory", "gpt-6.3-astra")),
-        })
+    catchAskErrorName((): Promise<unknown> =>
+      askCodexWith(call, {
+        resolveBinary: okResolve,
+        verifyBinary: (): Promise<CodexVerificationReport> =>
+          Promise.resolve(blockedCompatReport("memory", "gpt-6.3-astra")),
+      })
     ),
-    catchAskErrorName(
-      (): Promise<unknown> =>
-        askCodexWith(call, {
-          codexHome: join(dir, "empty-local-home"),
-          resolveBinary: okResolve,
-          verifyBinary: (): Promise<CodexVerificationReport> =>
-            Promise.resolve(okCompatReport("memory", "gpt-6.3-astra")),
-        })
+    catchAskErrorName((): Promise<unknown> =>
+      askCodexWith(call, {
+        codexHome: join(dir, "empty-local-home"),
+        resolveBinary: okResolve,
+        verifyBinary: (): Promise<CodexVerificationReport> =>
+          Promise.resolve(okCompatReport("memory", "gpt-6.3-astra")),
+      })
     ),
-    catchAskErrorName(
-      (): Promise<unknown> =>
-        askCodexWith(call, {
-          binary: "/bundled/codex",
-          codexHome: join(dir, "empty-bundled-home"),
-        })
+    catchAskErrorName((): Promise<unknown> =>
+      askCodexWith(call, {
+        binary: "/bundled/codex",
+        codexHome: join(dir, "empty-bundled-home"),
+      })
     ),
   ]);
 };
@@ -623,20 +619,17 @@ describe("local-codex-compatibility: typed execution failures", (): void => {
           "signed_out",
           "no_key",
         ]);
-        const timedOutErr = await catchAskErrorName(
-          (): Promise<unknown> =>
-            askCodexWith(sampleCall(dir), {
-              resolveBinary: (): Promise<CodexResolveResult> =>
-                Promise.resolve({
-                  binary: fakeStaged("8".repeat(SHA_HEX_LEN), "/staged/codex"),
-                  ok: true,
-                  rejections: [],
-                }),
-              verifyBinary: (): Promise<CodexVerificationReport> =>
-                Promise.resolve(
-                  timedOutCompatReport("memory", "gpt-6.3-astra")
-                ),
-            })
+        const timedOutErr = await catchAskErrorName((): Promise<unknown> =>
+          askCodexWith(sampleCall(dir), {
+            resolveBinary: (): Promise<CodexResolveResult> =>
+              Promise.resolve({
+                binary: fakeStaged("8".repeat(SHA_HEX_LEN), "/staged/codex"),
+                ok: true,
+                rejections: [],
+              }),
+            verifyBinary: (): Promise<CodexVerificationReport> =>
+              Promise.resolve(timedOutCompatReport("memory", "gpt-6.3-astra")),
+          })
         );
         expect(timedOutErr).toBe("timed_out");
       }

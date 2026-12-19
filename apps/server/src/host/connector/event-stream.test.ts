@@ -1,5 +1,7 @@
 import { afterEach, expect, jest, spyOn, test } from "bun:test";
+
 import { createMcpHandler } from "@modelcontextprotocol/server";
+
 import { clock } from "../../core/clock";
 import * as events from "../../events/events";
 import { buildServer } from "../http/mcp";

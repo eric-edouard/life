@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+
 import type { SourceEvent } from "../../records/source";
 import type { DetailLine } from "./details";
 import type { Known, NamingInput } from "./naming-evidence";

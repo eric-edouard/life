@@ -3,6 +3,7 @@
 // times and the owner's title are sent (docs/providers.md). Tests pass a fake Mac model.
 
 import type { MacEngine } from "@voice/db/schema";
+
 import { switches } from "../store/index";
 import type { Late, MacRunner } from "./mac-types";
 import { MacGone } from "./mac-types";

@@ -1,4 +1,5 @@
 import { afterEach, expect, mock, spyOn, test } from "bun:test";
+
 import { clock } from "../../core/clock";
 import { readMatterById } from "../../memory/matters/matter-index-reads";
 import { appendMatterEvents } from "../../memory/matters/matter-writer";

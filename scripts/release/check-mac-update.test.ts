@@ -1,4 +1,5 @@
 import { describe, expect, it } from "bun:test";
+
 import { edSignatureOf, isSignedBy } from "./check-mac-update";
 
 /** A made-up Sparkle key pair: the raw public half in base64, as SUPublicEDKey holds it, and a signer. */

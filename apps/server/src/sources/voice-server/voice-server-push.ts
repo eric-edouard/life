@@ -1,6 +1,8 @@
 import { rmSync } from "node:fs";
 import { join } from "node:path";
+
 import type { Push } from "@life/push-relay/push";
+
 import { clock } from "../../core/clock";
 import { readJson } from "../../core/files";
 import { log } from "../../core/log";

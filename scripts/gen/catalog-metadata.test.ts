@@ -1,6 +1,8 @@
 import { expect, test } from "bun:test";
+
 import { BLOCKS } from "@life/server/src/wire/answer-blocks";
 import { z } from "zod";
+
 import {
   catalogMetadataPath,
   catalogMetadataSwift,

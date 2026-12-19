@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+
 import { accountOf, mergeOwnMailAccounts } from "./normalize";
 
 test("his mail accounts: the ones Gmail reads, with Mail's aliases, then Mail's others", () => {

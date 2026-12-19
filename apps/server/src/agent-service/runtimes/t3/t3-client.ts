@@ -1,5 +1,7 @@
 import { randomUUID } from "node:crypto";
+
 import { z } from "zod";
+
 import { log } from "../../../core/log";
 import { errorOf } from "../../../core/log-line";
 import { bootstrapTokenOf } from "./t3-server";

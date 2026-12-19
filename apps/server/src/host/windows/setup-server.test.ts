@@ -2,6 +2,7 @@ import { afterAll, describe, expect, it, test } from "bun:test";
 import { chmod, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+
 import {
   isLoopbackOrigin,
   phonePairProblemOf,
@@ -407,8 +408,8 @@ const snapshotSetupChoices = async (page: {
   setApp: (app: unknown) => void;
 }): Promise<{ catalog: string; html: string }> => {
   const [catalog, app] = await Promise.all([
-    fetch(at("/setup-catalog.js")).then(
-      (r: Response): Promise<string> => r.text()
+    fetch(at("/setup-catalog.js")).then((r: Response): Promise<string> =>
+      r.text()
     ),
     readAppState(),
   ]);

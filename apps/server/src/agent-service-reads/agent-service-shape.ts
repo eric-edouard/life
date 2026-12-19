@@ -1,4 +1,5 @@
 import { Database } from "bun:sqlite";
+
 import { SCHEMA } from "./agent-service-schema";
 
 // The agent service store's shape: its version (`pragma user_version`) and its columns, derived from `SCHEMA`. A store

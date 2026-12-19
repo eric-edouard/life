@@ -2,6 +2,7 @@
 // index 38, and production would have skipped one silently. Every file is in the journal, `when` strictly rising.
 import { expect, test } from "bun:test";
 import { join } from "node:path";
+
 import { MIGRATIONS } from "./index";
 
 const journalProblems = (

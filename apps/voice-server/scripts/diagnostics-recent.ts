@@ -7,6 +7,7 @@
 
 import { clock } from "@life/server/src/core/clock";
 import { connect } from "@voice/db";
+
 import { parseScriptArgs } from "../../../scripts/shared/script-cli";
 import {
   appBinaryUUIDs,

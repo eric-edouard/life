@@ -1,5 +1,6 @@
 import type { Database } from "bun:sqlite";
 import { existsSync } from "node:fs";
+
 import { openReadOnly } from "../../core/sqlite";
 import { INDEX } from "./memory-paths";
 

@@ -1,9 +1,11 @@
 import { describe, expect, it, spyOn, test } from "bun:test";
 import { readFileSync } from "node:fs";
+
 import {
   explainedOf,
   queryProblemsOf,
 } from "@life/server/src/test-data/query-plan-fixture";
+
 import { excerptSampler } from "../../apps/voice-server/src/naming/excerpts";
 import { searchFor } from "../../apps/voice-server/src/search/search";
 import { readSplitAssignments } from "../../apps/voice-server/src/store/assignments";

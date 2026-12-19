@@ -2,6 +2,7 @@ import { expect, test } from "bun:test";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+
 import { LIFE_CODE_DIR } from "../../core/paths";
 
 const PHONE_PROOF = "p".repeat(43);

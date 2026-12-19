@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+
 import { readPeople } from "../people/read-people";
 import { partyOf, pictureChoicesOf } from "./party";
 

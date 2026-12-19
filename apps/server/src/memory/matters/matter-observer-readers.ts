@@ -57,14 +57,12 @@ const openStepsOf = (book: readonly MatterView[]) =>
   new Map(
     book.map((v) => [
       v.id,
-      v.openSteps.map(
-        (s): ShownStep => ({
-          kind: s.kind as MatterStepKind,
-          ref: s.ref,
-          text: s.text,
-          ...(s.when ? { due: s.when } : {}),
-        })
-      ),
+      v.openSteps.map((s): ShownStep => ({
+        kind: s.kind as MatterStepKind,
+        ref: s.ref,
+        text: s.text,
+        ...(s.when ? { due: s.when } : {}),
+      })),
     ])
   );
 

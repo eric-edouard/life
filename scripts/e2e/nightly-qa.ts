@@ -14,6 +14,7 @@ import {
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import process from "node:process";
+
 import { cliEnv } from "@life/server/src/core/cli-env";
 import { iso, realTime } from "@life/server/src/core/clock";
 import { git, gitOut } from "@life/server/src/core/git";
@@ -23,6 +24,7 @@ import {
   launchdDomain,
   plistOf,
 } from "@life/server/src/host/platform/launchd-mac";
+
 import { isPhoneFile } from "../gates/check-scope";
 import { maskCredentials } from "../gates/scrub-check";
 import { parseScriptArgs } from "../shared/script-cli";
