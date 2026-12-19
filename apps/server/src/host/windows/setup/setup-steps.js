@@ -1,5 +1,8 @@
 // Pure HTML renderers and phone validation for the Windows setup page (`setup.js`).
 
+/** The page's one clock, in ms: every elapsed time and wait on the page reads it (the browser can't import `core/clock`). */
+export const pageNow = () => new Date().getTime();
+
 export const E164 = /^\+\d{6,15}$/;
 export const cleanPhone = (raw) =>
   String(raw ?? "")
@@ -89,7 +92,7 @@ export async function runFlowSteps(flow, { before, draw, onStartLine }) {
   }
   while (flow.at < flow.lines.length) {
     const line = flow.lines[flow.at];
-    line.since = Date.now();
+    line.since = pageNow();
     onStartLine?.();
     const outcome = await line.run();
     const isOk =
@@ -714,7 +717,7 @@ export function createStepsUI(ctx) {
         S.farSince = undefined;
       }
       if (!far) {
-        S.farSince ??= Date.now();
+        S.farSince ??= pageNow();
         const slow = `<div class="say" hidden data-show-after="${S.farSince + 90_000}">This is taking longer than usual. You can skip it and Life starts from today.</div>`;
         return `${mark()}<h2 class="q">How far back should Life read?</h2><p class="lead">Life reads in the background, newest first. You can use it from tonight.</p><div class="num"><span class="spin"></span>Reading what your sources hold…${clock(S.farSince)}</div>${slow}<div class="chips"><button type="button" class="chip" data-skip>Skip for now</button></div>`;
       }
@@ -746,6 +749,7 @@ export function createStepsUI(ctx) {
     },
     langs() {
       if (S.speechProgress) {
+        S.speechSince ||= pageNow();
         return `${mark()}<h2 class="q">Setting up speech on this PC</h2><p class="lead">This can take a while on a slow connection. You can keep this page open in the background.</p>${progressBlock(S.speechSince)}<div class="chips"><button class="chip" type="button" data-cancel="speech">Cancel</button></div>`;
       }
       const pills = LANGS.map(

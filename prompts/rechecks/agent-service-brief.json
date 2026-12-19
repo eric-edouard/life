@@ -1,5 +1,5 @@
 {
-  "codeSha256": "81bc3d09fa254bc510d4a7253b94d1c9db8c14cf3b57000b4dbe91267e0cd6d7",
+  "codeSha256": "e939fb35c53d658b785ecc5146fd031212d8e07c7bfb882df3085a6e42620a0a",
   "engine": "claude",
   "file": "agent-service-brief.v13.md",
   "mode": "live",
@@ -36,7 +36,7 @@
     {
       "id": "worker-choose-sign-in-route",
       "inputSha256": "dd2a3e0bb81b2b100116741b94f8f4d33f04b5fa6a46eb14aebd1186217defbb",
-      "outputSha256": "d9f181135c8f29cfcba8b61e3f533a7076df518fbac91060cbf163006d7aad01",
+      "outputSha256": "0278046228de80659421cda516a436c714be6ba5915fd6f42c1afd6f6c5832d5",
       "passed": true,
       "systemSha256": "201ca205be40869a07099f92cab83c88b7db694cbe998fa346df320dde3cded3"
     },
@@ -91,7 +91,7 @@
     }
   ],
   "outputs": "prompts/rechecks/agent-service-brief.calls.json",
-  "outputsSha256": "da1e8235dcfd66ce7ce63d664f6ff51d87dc03af4ddfcb881ad6ded5010a7576",
+  "outputsSha256": "2518167eede9fefbc06997a2c09182773ea6d408e406d91cf31bf0a98e8f8209",
   "promptSha256": "1d524d75f28912da3bc817dac7cfb0c7a3a2023325004833fdc2eab95baafaf0",
   "realCalls": 12
 }

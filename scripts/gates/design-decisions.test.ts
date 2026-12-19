@@ -260,23 +260,9 @@ const checks: Record<string, () => void> = {
     expect(bar).not.toContain("glassPill");
     expect(app("Messaging/MessagingTab")).toContain("CompactTabsSlot()");
   },
-  "soft-scroll-edges": () => {
-    // Content blurs and darkens under the top and bottom bars in one band, where it runs under them, on the thread,
-    // pushed pages and Messaging's list and chats; the system's edge is off, and nothing is drawn behind the field.
-    const edges = app("DesignSystem/SoftScrollEdges");
-    for (const part of [
-      ".scrollEdgeEffectHidden(true, for: .vertical)",
-      "edge: .top, bar: reach.insets.top, shown: reach.shown,",
-      "end: top.map { max(reach.insets.top, $0) }",
-      ".opacity(SoftEdge.shown(reach.above))",
-      "SoftEdge(edge: .bottom, bar: reach.insets.bottom, shown: reach.shown)",
-      ".opacity(SoftEdge.shown(reach.below))",
-      // A short strip between the bars (the folded Duo with the keyboard up) stays mostly clear.
-      "let leadIn = min(Self.leadIn, shown * Self.leadInShare)",
-      "mask = gradient",
-    ]) {
-      expect(edges).toContain(part);
-    }
+  "native-soft-edges": () => {
+    // Content softens under the top and bottom bars in iOS's own soft edge, which follows each `safeAreaBar` and shows
+    // what scrolls under it through the glass; nothing of Life's is drawn over the scroll.
     for (const screen of [
       "Thread/ThreadView",
       "DesignSystem/PageShell",
@@ -284,11 +270,11 @@ const checks: Record<string, () => void> = {
       "Messaging/ChatPage",
       "Messaging/ChatSearchResults",
     ]) {
-      expect(app(screen)).toContain(".softScrollEdges()");
-      expect(app(screen)).not.toContain(".scrollEdgeEffectStyle(.soft");
+      expect(app(screen)).toContain(
+        ".scrollEdgeEffectStyle(.soft, for: .vertical)"
+      );
+      expect(app(screen)).not.toContain("scrollEdgeEffectHidden");
     }
-    // Home's pinned section headers and their "Show less" stay sharp: the top band ends where they begin.
-    expect(app("Thread/ThreadView")).toContain(".keepsSharpUnderSoftEdge()");
     // A pinned header stays above the rows sliding under it, its fill fading on into the gap below (regression: a row
     // the lazy stack materialized mid-scroll drew over "right now:").
     expect(app("Thread/ThreadView")).toContain(".zIndex(1)");

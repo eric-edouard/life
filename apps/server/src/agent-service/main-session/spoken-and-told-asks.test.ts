@@ -829,14 +829,14 @@ describe("spoken-ask retry beside new asks", (): void => {
 });
 
 describe("Hey Life from the voice feed to the phone relay", () => {
-  function chain() {
+  function chain(greeting = "Hey") {
     const d = agentServiceOf();
     const pushes = spyOn(push, "notifyPhone").mockResolvedValue(true);
     const store = voiceStore();
     const at = new Date(Date.now() - 2 * HOUR).toISOString();
     n += 1;
     const job = `wake-${n}`;
-    const words = `Hey Life, water plant ${n}`;
+    const words = `${greeting} Life, water plant ${n}`;
     let available = true;
     const server = voiceServer({
       [`/transcription-jobs/${job}/transcript`]: () =>
@@ -951,6 +951,16 @@ describe("Hey Life from the voice feed to the phone relay", () => {
         c.pushes.mock.calls.map(([p]) => ("pushId" in p ? p.pushId : null))
       ).size
     ).toBe(1);
+  });
+
+  // live-hay-greeting (19 Dec 2026): his greeting transcribed "Hay" with Life's name made no ask.
+  test('his greeting written "Hay" reaches his thread as one ask', async () => {
+    using c = chain("Hay");
+    await c.feed();
+    expect(c.ledger()?.after.confidence).toBe("high");
+    await c.run();
+    await c.finish();
+    expect(c.entry()?.answer).toBe("Watered.");
   });
 
   test("a bystander makes no ask, turn or push", async () => {

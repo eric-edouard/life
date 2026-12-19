@@ -32,7 +32,6 @@ const HOLD_THE_THREAD = [
   "Root/RootView.swift",
   "Root/ConnectionToast.swift",
   "Thread/ThreadView.swift",
-  "DesignSystem/SoftScrollEdges.swift",
 ];
 
 // The app's files, and the card UI it draws from `LifeUI/` (named from the app's folder).
@@ -107,14 +106,7 @@ test("the views holding the thread layer only its fixed frame", () => {
     "Root/RootView.swift: .safeAreaBar(edge: .top, spacing: Metrics.Spacing.zero) { topControls }",
     "Root/RootView.swift: .safeAreaBar(edge: .bottom, spacing: Metrics.Spacing.zero) { bottomBar() }",
     "Root/RootView.swift: .safeAreaBar(edge: .bottom, spacing: Metrics.Spacing.zero) { bottomBar(under: page.what) }",
-    // The soft scroll edges belong to the bars (the owner's pick, 18 Dec 2026): each band lies under its bar and
-    // only softens what scrolls there, never taking a tap or a reader's focus.
-    "DesignSystem/SoftScrollEdges.swift: .overlayPreferenceValue(SharpHeaders.self, alignment: .top) { headers in",
-    "DesignSystem/SoftScrollEdges.swift: .overlay(alignment: .bottom) {",
   ]);
-  const edges = code("DesignSystem/SoftScrollEdges.swift").join("\n");
-  expect(edges).toContain(".allowsHitTesting(false)");
-  expect(edges).toContain(".accessibilityHidden(true)");
 });
 
 test("the system tab bar is RootView's alone, and the Messaging tab layers only its search field and the compact tabs", () => {

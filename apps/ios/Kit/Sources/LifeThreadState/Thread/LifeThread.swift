@@ -502,9 +502,13 @@ public final class LifeThread {
     ) async -> Bool {
         let pairing = currentPairing
         guard case .thread(let push?, let shown, let origin, let client) = route,
-            let paired, PairingStamp(life: origin, client: client).matches(paired),
-            let read = try? await api.readLifeConversation(pushId: push, for: paired.target, timeout: 10),
-            pairing == currentPairing, let id = read.matchedEntryId, shown == nil || shown == id,
+            let paired, PairingStamp(life: origin, client: client).matches(paired)
+        else { return false }
+        let read: ThreadRead
+        do { read = try await api.readLifeConversation(pushId: push, for: paired.target, timeout: 10) } catch {
+            return false
+        }
+        guard pairing == currentPairing, let id = read.matchedEntryId, shown == nil || shown == id,
             let entry = read.entries.first(where: { $0.id == id })
         else { return false }
         switch action {
@@ -514,7 +518,7 @@ public final class LifeThread {
             guard let key = entry.askKey, key.hasPrefix("entry_"),
                 entry.answeredAt == nil, entry.answer == nil, entry.error == nil
             else { return false }
-            return (try? await api.stopNotifiedAsk(key: key, for: paired.target)) == true
+            do { return try await api.stopNotifiedAsk(key: key, for: paired.target) } catch { return false }
         }
     }
 

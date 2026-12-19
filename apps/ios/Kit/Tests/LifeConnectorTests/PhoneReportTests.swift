@@ -7,7 +7,7 @@ import Testing
 @Test func phoneReportsCarryFixedFieldsAndWholeSeconds() throws {
     let encoder = JSONEncoder()
     encoder.outputFormatting = .sortedKeys
-    let text = { (report: PhoneReport) in String(decoding: try encoder.encode(report), as: UTF8.self) }
+    let text = { (report: PhoneReport) in try #require(String(bytes: try encoder.encode(report), encoding: .utf8)) }
     #expect(
         try text(.step("shown", "pendant", seconds: 41.6))
             == #"{"event":"onboarding_step_shown","seconds":42,"step":"pendant"}"#)

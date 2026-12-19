@@ -12,7 +12,7 @@ extension EnvironmentValues {
 }
 
 /// The scroll of a page pushed over the thread (Asks, Matters, People): full-bleed, so its content glides behind the
-/// system's top bar and the persistent `AskField` (`softScrollEdges()`).
+/// system's top bar and the persistent `AskField` (the system's soft scroll edge).
 ///
 /// Supports the shared iPhone Duo card contract (SHARED-RULES §9) with one stable view tree (`PagePanesLayout`):
 /// - Folded and open portrait: one column, capped around 560 pt wide and centred.
@@ -62,7 +62,7 @@ struct PageShell<Content: View, Actions: View, Trailing: View>: View {
         toasts?.clearance(above: pageTopY) ?? Metrics.Spacing.zero
     }
 
-    /// Bottom padding tall enough that the last answer and its effect line scroll completely clear of the soft bottom edge (`softScrollEdges`).
+    /// Bottom padding tall enough that the last answer and its effect line scroll completely clear of the soft bottom edge.
     private var bottomClearance: CGFloat { Metrics.tapTarget + Metrics.Spacing.s }
 
     init(
@@ -178,7 +178,7 @@ struct PageShell<Content: View, Actions: View, Trailing: View>: View {
         // Even a short page drags in single-column mode, so a drag down pulls the keyboard away, as on the thread.
         .scrollBounceBehavior(isSplit ? .basedOnSize : .always, axes: .vertical)
         .scrollContentBackground(.hidden)
-        .softScrollEdges()
+        .scrollEdgeEffectStyle(.soft, for: .vertical)
         .scrollDismissesKeyboard(.interactively)
         .scrollPosition($singlePosition)
         .modifier(OptionalKeyboardScroll(position: $singlePosition, isEnabled: !isSplit))
@@ -330,7 +330,7 @@ struct PageShell<Content: View, Actions: View, Trailing: View>: View {
         .scrollDisabled(!isSplit)
         .scrollBounceBehavior(isSplit ? .always : .basedOnSize, axes: .vertical)
         .scrollContentBackground(.hidden)
-        .softScrollEdges()
+        .scrollEdgeEffectStyle(.soft, for: .vertical)
         .fadesBelowToast(isShown: isSplit && isScrolled)
         .scrollDismissesKeyboard(.interactively)
         .scrollPosition(position)
@@ -409,7 +409,7 @@ private struct OptionalKeyboardScroll: ViewModifier {
 
 extension View {
     /// Softens scrolled content as it leaves the top of a page padded below a floating toast (`ToastHost`). Keeps a
-    /// single stable view identity so inner `ScrollView` state and its soft edges (`softScrollEdges`) survive toast transitions.
+    /// single stable view identity so inner `ScrollView` state and its soft edges survive toast transitions.
     func fadesBelowToast(isShown: Bool) -> some View {
         mask {
             VStack(spacing: Metrics.Spacing.zero) {

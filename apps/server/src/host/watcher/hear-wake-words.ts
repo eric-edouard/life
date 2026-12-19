@@ -44,10 +44,10 @@ const NON_WORD = /\W+/g;
 const phrase = (w: string) =>
   w.trim().split(SPACES).map(RegExp.escape).join(String.raw`\W+`);
 /**
- * "hey" as the voice server writes it, then the spaces and punctuation after it: "Hej" on 21 Oct (audit 4), never the end of a
- * longer word.
+ * "hey" as the voice server writes it, then the spaces and punctuation after it: "Hej" on 21 Oct (audit 4), "Hay" on 19 Dec
+ * (live audit), never the end of a longer word.
  */
-const GREETING = String.raw`\b(?:hey|hej|hei|hé|ey)\W+`;
+const GREETING = String.raw`\b(?:hey|hej|hei|hé|hay|ey)\W+`;
 /** Life's wake ("hey Life"); "live" is how the voice server wrote it on 21 Oct (audit 4): a mishearing, low confidence. */
 const LIFE_WAKE = { misheard: ["live"], wake: ["life"] };
 /** A wake word as heard, compared: lower case, one space between words. */
