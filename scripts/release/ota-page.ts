@@ -153,8 +153,10 @@ function draw() {
   // Left to right: what his iPhone runs, then the newest build it can take; one card once they are the same.
   const isSame = phone && latest && phone.build === latest.build;
   if (phone) facts.append(fact(isSame ? "On your iPhone · newest" : "On your iPhone", buildLabelOf(phone.build), "seen " + agoOf(phone.seenAt, now)));
-  if (phone && latest && !isSame) facts.insertAdjacentHTML("beforeend", ARROW);
-  if (latest && !isSame) facts.append(fact("Newest", buildLabelOf(latest.build), (latest.bytes / 1048576).toFixed(1) + " MB"));
+  // The arrow only points to a newer build: a phone ahead of the page sees what the page offers beside it.
+  const isAhead = phone && latest && phone.build > latest.build;
+  if (phone && latest && !isSame && !isAhead) facts.insertAdjacentHTML("beforeend", ARROW);
+  if (latest && !isSame) facts.append(fact(isAhead ? "On this page" : "Newest", buildLabelOf(latest.build), (latest.bytes / 1048576).toFixed(1) + " MB"));
   facts.hidden = !facts.children.length;
   $("notify").hidden = !reached;
   const next = reached && status ? makingViewOf(status, now) : undefined;
