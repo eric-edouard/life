@@ -29,7 +29,7 @@ import {
   phoneOriginProblem,
   picked,
   provider,
-  S,
+  S as setupState,
   STEPS,
   savedStepOf,
   sources,
@@ -52,9 +52,69 @@ import {
   stepAnswerOf,
 } from "./setup-steps.js";
 
+/**
+ * @typedef {{ path: string, name?: string }} SetupFolder
+ * @typedef {{ abort: AbortController | null, label: string, since: number }} SetupBusy
+ * @typedef {{ running?: boolean, at?: number, lines?: { controller?: AbortController }[], cancellable?: boolean, done?: boolean, why?: string }} SetupFlow
+ * @typedef {{ owner?: { name?: string, email?: string, phone?: string }, phonePaired?: boolean, phonePairProblem?: string, started?: boolean, setup?: { aiPicks?: { id: string }[] } }} SetupApp
+ * @typedef {{ speech?: boolean | { model?: string, recheck?: string }, model?: string, recheck?: string }} SetupComputer
+ * @typedef {{ id: string, state?: string, group?: string, isHiddenInSetup?: boolean }} SetupIntegration
+ * @typedef {{ sources?: string[], backup?: unknown, voice?: { transcriber?: string }, connector?: { origin?: string } }} SetupSettings
+ * @typedef {Object} SetupPageState
+ * @property {string | null} ai
+ * @property {SetupApp | null} app
+ * @property {string | null} backupKey
+ * @property {string} code
+ * @property {number} codeTimer
+ * @property {SetupComputer | false | null} computer
+ * @property {string} current
+ * @property {boolean} done
+ * @property {boolean} started
+ * @property {string} drawn
+ * @property {string} email
+ * @property {string} explicitStep
+ * @property {string} extraGoogle
+ * @property {string | null} far
+ * @property {{ ai?: SetupFlow, voice?: SetupFlow, voiceDone?: SetupFlow }} flows
+ * @property {SetupFolder | null} folder
+ * @property {SetupFolder[]} folders
+ * @property {boolean} hasBackup
+ * @property {SetupIntegration[]} ints
+ * @property {string} key
+ * @property {Record<string, boolean>} langs
+ * @property {string} link
+ * @property {string} markSvg
+ * @property {string} name
+ * @property {boolean} needsAI
+ * @property {string} openedUrl
+ * @property {string} origin
+ * @property {string} originWhy
+ * @property {boolean} pairedAtEntry
+ * @property {number} pairSince
+ * @property {string} phone
+ * @property {Record<string, boolean>} picked
+ * @property {Record<string, string | undefined>} rowWhy
+ * @property {string} saveWhy
+ * @property {SetupSettings} settings
+ * @property {string} speechChoice
+ * @property {string} speechProgress
+ * @property {AbortController | null} speechAbort
+ * @property {number} speechSince
+ * @property {boolean} voiceKeySet
+ * @property {boolean} lost
+ * @property {SetupBusy | null} busy
+ */
+
+/** @type {SetupPageState} */
+const S = setupState;
+
 // MARK: - The supervisor
 /** A helper command (`runCommand`); a page it opened in his browser (`open: <url>`) is drawn at once: the supervisor
- * opened it there, and the step says so. */
+ * opened it there, and the step says so.
+ * @param {string[]} args
+ * @param {string | undefined} input
+ * @param {((line: string) => void) | undefined} onLine
+ * @param {AbortSignal | undefined} signal */
 function command(args, input, onLine, signal) {
   // Each command's stream belongs to the page it started on: leaving that page (or the tab) aborts it, so a stream the
   // page no longer shows never holds one of the browser's few connections to this host.
@@ -198,7 +258,10 @@ function draw() {
   back.hidden =
     stepAt() <= 0 ||
     Boolean(S.speechProgress) ||
-    (stepNow() === "ai" && S.ai === "claude" && S.flows.ai?.running);
+    (stepNow() === "ai" &&
+      S.ai === "claude" &&
+      S.flows.ai !== undefined &&
+      S.flows.ai.running === true);
   back.hidden ||= Boolean(S.busy) || S.done;
   /** @type {HTMLButtonElement} */
   const goButton = document.getElementById("go");
@@ -213,7 +276,7 @@ function draw() {
   }
   /** @type {HTMLButtonElement} */
   const cancel = document.getElementById("cancel");
-  cancel.hidden = !S.busy?.abort;
+  cancel.hidden = S.busy === null || S.busy.abort === null;
   /** @type {HTMLElement} */
   const status = document.getElementById("status");
   status.hidden = !S.lost;
@@ -349,45 +412,45 @@ function wire() {
     goButton.hidden = !label;
     goButton.textContent = label ?? "";
   };
-  /** @type {HTMLInputElement} */
+  /** @type {HTMLInputElement | null} */
   const setupReport = body.querySelector("[data-setup-report]");
-  if (setupReport) {
+  if (setupReport !== null) {
     setupReport.onchange = () =>
       writeSetting("reporting.setup", setupReport.checked).then(draw);
   }
-  /** @type {HTMLInputElement} */
+  /** @type {HTMLInputElement | null} */
   const name = body.querySelector("#name");
-  if (name) {
+  if (name !== null) {
     name.oninput = () => {
       S.name = name.value;
       syncGo();
     };
   }
-  /** @type {HTMLInputElement} */
+  /** @type {HTMLInputElement | null} */
   const email = body.querySelector("#email");
-  if (email) {
+  if (email !== null) {
     email.oninput = () => {
       S.email = email.value;
     };
   }
-  /** @type {HTMLInputElement} */
+  /** @type {HTMLInputElement | null} */
   const phone = body.querySelector("#phone");
-  if (phone) {
+  if (phone !== null) {
     phone.oninput = () => {
       S.phone = phone.value;
       syncGo();
     };
   }
-  /** @type {HTMLInputElement} */
+  /** @type {HTMLInputElement | null} */
   const extraGoogle = body.querySelector("#extra-google");
-  if (extraGoogle) {
+  if (extraGoogle !== null) {
     extraGoogle.oninput = () => {
       S.extraGoogle = extraGoogle.value;
     };
   }
-  /** @type {HTMLInputElement} */
+  /** @type {HTMLInputElement | null} */
   const origin = body.querySelector("#origin");
-  if (origin) {
+  if (origin !== null) {
     origin.oninput = () => {
       S.origin = origin.value;
     };
@@ -399,7 +462,9 @@ function tap(el) {
     return;
   }
   if (el.dataset.cancel === "speech") {
-    S.speechAbort?.abort();
+    if (S.speechAbort !== null) {
+      S.speechAbort.abort();
+    }
     return;
   }
   if (el.dataset.speech) {
@@ -410,7 +475,10 @@ function tap(el) {
   }
   if (el.dataset.cancel === "ai" && S.ai === "claude") {
     const flow = S.flows.ai;
-    flow?.lines[flow.at]?.controller?.abort();
+    if (flow !== undefined) {
+      const line = flow.lines?.[flow.at ?? 0];
+      line?.controller?.abort();
+    }
     return;
   }
   if (codex.isCodexTap(el)) {
@@ -1044,7 +1112,7 @@ function aiLines(choice) {
 /** He picked how Life thinks: the flow's lines, then the command it starts with. A tap while the flow runs changes nothing. */
 function pickAi(choice) {
   if (
-    S.flows.ai?.running === true ||
+    (S.flows.ai !== undefined && S.flows.ai.running === true) ||
     aiPicks().every((pick) => pick.id !== choice)
   ) {
     return;

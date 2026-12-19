@@ -18,7 +18,11 @@ const USAGE =
 const {
   positionals: [urlFile, shots],
 } = parseScriptArgs({ allowPositionals: true, usage: USAGE });
-if (!(urlFile && shots) || Bun.env.GITHUB_ACTIONS !== "true") {
+if (
+  urlFile === undefined ||
+  shots === undefined ||
+  Bun.env.GITHUB_ACTIONS !== "true"
+) {
   throw new Error(USAGE);
 }
 const SMALL = { height: 800, width: 1280 };
@@ -44,7 +48,7 @@ const layoutProblemsOf = (page: Page): Promise<string[]> =>
     const width = document.documentElement.clientWidth;
     const problems: string[] = [];
     const nameOf = (el: Element): string =>
-      `<${el.tagName.toLowerCase()} class="${el.getAttribute("class") ?? ""}"> "${(el.textContent ?? "").trim().slice(0, chars)}"`;
+      `<${el.tagName.toLowerCase()} class="${el.getAttribute("class")}"> "${el.textContent.trim().slice(0, chars)}"`;
     if (document.documentElement.scrollWidth > width + 1) {
       problems.push(
         `the page scrolls sideways (${document.documentElement.scrollWidth} > ${width})`
@@ -199,7 +203,7 @@ try {
     () =>
       document.querySelector('[data-cancel="ai"]') !== null ||
       [...document.querySelectorAll("[data-skip]")].some((el) =>
-        el.textContent?.includes("Set up Claude later")
+        el.textContent.includes("Set up Claude later")
       ),
     undefined,
     { timeout: STEP_MS }
@@ -256,8 +260,8 @@ try {
   await heading(tab, "How far back should Life read?");
   await tab.waitForFunction(
     () =>
-      [...document.querySelectorAll("[data-far]")].filter((el) =>
-        el.textContent?.trim()
+      [...document.querySelectorAll("[data-far]")].filter(
+        (el) => el.textContent.trim() !== ""
       ).length >= 2,
     undefined,
     { timeout: STEP_MS }

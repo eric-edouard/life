@@ -4900,28 +4900,28 @@
 			"count": 13
 		},
 		"typescript/no-unnecessary-condition": {
-			"count": 7
+			"count": 1
 		},
 		"typescript/no-unsafe-argument": {
-			"count": 14
+			"count": 9
 		},
 		"typescript/no-unsafe-assignment": {
-			"count": 50
+			"count": 36
 		},
 		"typescript/no-unsafe-call": {
-			"count": 28
+			"count": 16
 		},
 		"typescript/no-unsafe-member-access": {
-			"count": 247
+			"count": 72
 		},
 		"typescript/no-unsafe-return": {
-			"count": 5
+			"count": 4
 		},
 		"typescript/prefer-nullish-coalescing": {
 			"count": 1
 		},
 		"typescript/strict-boolean-expressions": {
-			"count": 76
+			"count": 34
 		},
 		"typescript/strict-void-return": {
 			"count": 2
