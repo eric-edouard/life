@@ -30,6 +30,7 @@ import {
   backupSettingsOf,
   cloudFoldersOf,
   isBackupReady,
+  isLocalRepository,
   passwordOf,
   readBackup,
   readBackupTarget,
@@ -519,5 +520,26 @@ test("host-backup-verified-after-each-run: non-Sunday verification failure prese
   } finally {
     setSystemTime();
     rmSync(statusFile, { force: true });
+  }
+});
+
+test("isLocalRepository recognizes Windows drive-letter and UNC paths while keeping remote backends remote", (): void => {
+  for (const local of [
+    "C:\\Users\\ada\\OneDrive\\Life backup\\restic",
+    "D:/Backups/life",
+    "\\\\server\\share\\restic",
+    "/Users/ada/backup",
+    "./backup",
+    "../backup",
+    "relative/backup",
+  ]) {
+    expect(isLocalRepository(local)).toBe(true);
+  }
+  for (const remote of [
+    "s3:https://example.invalid/bucket",
+    "rest:https://example.invalid/life",
+    "b2:bucket:path",
+  ]) {
+    expect(isLocalRepository(remote)).toBe(false);
   }
 });

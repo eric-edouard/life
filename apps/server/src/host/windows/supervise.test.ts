@@ -515,6 +515,78 @@ test("a child whose stop failed during reconcile stays tracked, so update shutdo
   expect(steps).toEqual(["tray", "release", "exit"]);
 });
 
+test("stop attempts every child and awaits nightly even when one child's stop throws, keeping the failed child tracked", async () => {
+  const answer = answerOf({
+    supervised: [["archive"], ["watch"], ["gateway"]],
+  });
+  const { children, machine, stopped } = fakeMachine(answer);
+  const pendingWait = Promise.withResolvers<void>();
+  machine.wait = () => pendingWait.promise;
+  let failPid1 = true;
+  machine.stop = (child) => {
+    stopped.push(child.pid);
+    if (child.pid === 1 && failPid1) {
+      throw new Error("taskkill pid 1 failed");
+    }
+  };
+  const supervisor = supervisorOf(machine);
+  await supervisor.reconcile();
+  supervisor.nightly();
+  expect(supervisor.isNightlyRunning()).toBe(true);
+
+  let settled = false;
+  const stopping = supervisor.stop();
+  const observed = stopping
+    .then(() => {
+      settled = true;
+    })
+    .catch(() => {
+      settled = true;
+    });
+  await later();
+  // Other children were still stopped, and stop() is still waiting on nightly.
+  expect(stopped).toEqual([1, 2, 3]);
+  expect(settled).toBe(false);
+
+  // Nightly finishes cleanly; stop() then rejects with the first stop error.
+  children[3]?.ended();
+  await observed;
+  await expect(stopping).rejects.toThrow("taskkill pid 1 failed");
+  expect(supervisor.isNightlyRunning()).toBe(false);
+
+  // Failed child stayed tracked while the other children were dropped.
+  stopped.length = 0;
+  failPid1 = false;
+  await supervisor.stop();
+  expect(stopped).toEqual([1]);
+});
+
+test("reconcile attempts every needed stop before throwing, keeping only failed children tracked", async () => {
+  const answer = answerOf({
+    supervised: [["archive"], ["watch"], ["gateway"]],
+  });
+  const { machine, stopped } = fakeMachine(answer);
+  let failPid1 = true;
+  machine.stop = (child) => {
+    stopped.push(child.pid);
+    if (child.pid === 1 && failPid1) {
+      throw new Error("taskkill pid 1 failed");
+    }
+  };
+  const supervisor = supervisorOf(machine);
+  await supervisor.reconcile();
+
+  answer.supervised = [];
+  await expect(supervisor.reconcile()).rejects.toThrow("taskkill pid 1 failed");
+  expect(stopped).toEqual([1, 2, 3]);
+
+  // Only the failed child remains tracked when stop() runs next.
+  stopped.length = 0;
+  failPid1 = false;
+  await supervisor.stop();
+  expect(stopped).toEqual([1]);
+});
+
 test("Quit skips an update hand-off when stopping the children failed, then releases and exits", async () => {
   const steps: string[] = [];
   const exited = Promise.withResolvers<void>();

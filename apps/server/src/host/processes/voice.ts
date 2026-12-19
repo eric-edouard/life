@@ -66,7 +66,24 @@ export type VoiceChild = (typeof VOICE_CHILDREN)[number];
 /** The secrets voice mints when missing: the phone's token, Life's own token, the helper's, and speaker recognition's. */
 const MINTED = ["deviceToken", "lifeToken", "macToken", "identitySecret"];
 /** What a child is given of the environment it is started in; the rest is its own (`CLI.environment`). */
-const PASSED = ["HOME", "USER", "LOGNAME", "PATH", "TMPDIR", "LANG", "LC_ALL"];
+const PASSED = [
+  "HOME",
+  "USER",
+  "LOGNAME",
+  "PATH",
+  "TMPDIR",
+  "LANG",
+  "LC_ALL",
+  "SystemRoot",
+  "WINDIR",
+  "TEMP",
+  "TMP",
+  "USERPROFILE",
+  "LOCALAPPDATA",
+  "APPDATA",
+  "COMSPEC",
+  "PATHEXT",
+];
 
 /** Where voice's files are: its programs in Life.app (beside the helper), its data and logs on the Mac. */
 export interface VoicePaths {
@@ -704,10 +721,13 @@ export async function exportRecordings(
   if (verb === "import") {
     await stopVoiceServer();
   }
-  const r = await exec([join(at.helpers, "voice-server"), verb, folder], {
-    env: passedWith(recordingsEnvOf(at.support)),
-    timeout: 3_600_000,
-  });
+  const r = await exec(
+    [join(at.helpers, hostPlatform.voiceExecutable), verb, folder],
+    {
+      env: passedWith(recordingsEnvOf(at.support)),
+      timeout: 3_600_000,
+    }
+  );
   if (verb === "import") {
     await voiceStart(at);
   }

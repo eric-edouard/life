@@ -19,8 +19,10 @@ import { z } from "zod";
 
 import { appendJsonl } from "../../core/jsonl";
 import {
+  advanceCursor,
   forgetCursor,
   openProjection,
+  readCursorsUnder,
   readProjectionStamp,
   syncFile,
   syncFolder,
@@ -263,4 +265,28 @@ test("projection-apply-asks-rebuild: an apply that can't grow gets the whole fil
   appendFileSync(file, lines("d"));
   expect(() => syncFile(db, file, Row, () => "rebuild")).toThrow("asked again");
   expect(keys(db)).toEqual(["a", "b", "c"]);
+});
+
+test("projection-windows-separator: readCursorsUnder and forgetCursor match and clear backslash-separated paths", () => {
+  const { db } = setUp();
+  const cursor = {
+    birthtimeMs: 1,
+    ino: 1,
+    mtimeMs: 2,
+    offset: 10,
+    size: 10,
+    tailDigest: "abc",
+  };
+  const dir = "C:\\Users\\ada\\days";
+  const sibling = "C:\\Users\\ada\\days-other";
+  advanceCursor(db, `${dir}\\a.jsonl`, cursor);
+  advanceCursor(db, `${dir}\\b.jsonl`, cursor);
+  advanceCursor(db, `${sibling}\\c.jsonl`, cursor);
+
+  const matched = readCursorsUnder(db, dir, "\\");
+  expect([...matched.keys()].sort()).toEqual(["a.jsonl", "b.jsonl"]);
+
+  forgetCursor(db, dir, "\\");
+  expect(readCursorsUnder(db, dir, "\\").size).toBe(0);
+  expect([...readCursorsUnder(db, sibling, "\\").keys()]).toEqual(["c.jsonl"]);
 });
