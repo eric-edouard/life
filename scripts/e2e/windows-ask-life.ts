@@ -11,7 +11,8 @@ import {
 } from "../../apps/server/src/host/connector/connector-http";
 import { parseScriptArgs } from "../shared/script-cli";
 
-// Ask Life in the installed Windows Life (plan 2026-12-19-windows-device-free, M5, G5), on a disposable runner: Life's
+// Ask Life in the installed Windows Life (plan 2026-12-19-windows-device-free, M5, G5), on a disposable runner: Life
+// set up by setup's own first command (`init`, through the setup page's `POST /run`; M3 drives the page itself), its
 // agents set to T3 instance <instance> (Settings › Agents, as `life settings set` writes it), whose provider CLI's own
 // config points it at this script's made-up model endpoint on loopback (no account, no secret). A plain ask must come
 // back with the model's answer; an ask the model answers by sending mail must come back with Life's send guard's
@@ -43,7 +44,8 @@ const Reply = z.object({ kind: z.literal("reply"), text: z.string() });
 
 const LIFE = join(Bun.env.LOCALAPPDATA ?? "", "LifeApp", "current", "life.exe");
 
-const key = new URL((await readFile(urlFile, "utf8")).trim()).hash.slice(1);
+const setupUrl = new URL((await readFile(urlFile, "utf8")).trim());
+const key = setupUrl.hash.slice(1);
 const door = `http://127.0.0.1:${AGENT_TOOL_PORT}${MAIN_SESSION_PATH}`;
 const models = fakeModels(200, Number(portText));
 await mkdir(out, { recursive: true });
@@ -91,6 +93,34 @@ const ask = async (words: string, answerKey: string) => {
 const replyTextOf = (answer: unknown) =>
   Reply.safeParse(answer).data?.text ?? "";
 
+/** Life set up as setup's AI step starts it: a made-up owner, memory on Claude (the agent service on). */
+const init = async () => {
+  const res = await fetch(new URL("/run", setupUrl.origin), {
+    body: JSON.stringify({
+      args: [
+        "init",
+        "--name",
+        "Avery Sample",
+        "--engine",
+        "claude",
+        "--email",
+        "avery@example.com",
+      ],
+    }),
+    headers: {
+      authorization: `Bearer ${key}`,
+      "content-type": "application/json",
+    },
+    method: "POST",
+    signal: AbortSignal.timeout(UP_MS),
+  });
+  const said = await res.text();
+  process.stdout.write(said);
+  if (!(res.ok && /exit: 0\s*$/u.test(said))) {
+    throw new Error(`setup's init failed: ${res.status}`);
+  }
+};
+
 /** Life's agents set to run on `instanceId`, as his pick in Settings › Agents. */
 const pick = async () => {
   const run = Bun.spawn(
@@ -115,6 +145,7 @@ const pick = async () => {
 const runId = crypto.randomUUID();
 const failures: string[] = [];
 try {
+  await init();
   await pick();
   await waitForDoor();
   const plain = await ask(

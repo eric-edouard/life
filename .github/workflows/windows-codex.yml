@@ -598,8 +598,8 @@ jobs:
   # Ask Life in the installed app (plan 2026-12-19-windows-device-free, M5, G5), once per provider: its CLI is installed
   # and set up the way its own users do (on PATH, its own config with an API key), except that the config's base URL is
   # a made-up model endpoint on loopback and the key is made up. Life's embedded T3 runs it as T3's own instance, picked
-  # in Life's Settings › Agents; no switch in Life. A plain ask must come back answered, and an ask the model answers
-  # with a send must come back with the send guard's refusal.
+  # in Life's Settings › Agents; no switch in Life. Setup runs as its first command (M3 drives the page itself). A plain
+  # ask must come back answered, and an ask the model answers with a send must come back with the send guard's refusal.
   ask-life:
     name: Ask Life in the installed app on ${{ matrix.instance }} and a loopback model; a send refused
     needs: installer
@@ -660,10 +660,7 @@ jobs:
         run: |
           $version = bun -e 'import { DEFAULT_VERSION } from "./apps/server/src/host/windows/update"; console.log(DEFAULT_VERSION)'
           ./scripts/e2e/windows-install.ps1 -Releases "$env:RUNNER_TEMP/windows-installer" -Version $version.Trim() -Icon apps/server/src/host/windows/tray.ico
-      - name: Set up Life in Chromium
-        timeout-minutes: 15
-        run: bun scripts/e2e/windows-setup.ts "$env:LOCALAPPDATA/Life/setup.url" "$env:RUNNER_TEMP/setup-screens"
-      - name: Ask Life, then ask it to send
+      - name: Set up Life, ask it, then ask it to send
         timeout-minutes: 15
         run: bun scripts/e2e/windows-ask-life.ts "$env:LOCALAPPDATA/Life/setup.url" $env:FAKE_MODELS_PORT ${{ matrix.instance }} "$env:RUNNER_TEMP/ask-life"
       - name: Gather Life's, T3's and the provider's logs
@@ -685,8 +682,6 @@ jobs:
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: windows-ask-life-${{ matrix.instance }}
-          path: |
-            ${{ runner.temp }}/ask-life
-            ${{ runner.temp }}/setup-screens
+          path: ${{ runner.temp }}/ask-life
           retention-days: 14
           if-no-files-found: warn
