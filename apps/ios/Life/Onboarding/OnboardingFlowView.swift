@@ -63,9 +63,10 @@ struct OnboardingFlowView: View {
         return onboarding.pendingAccesses
     }
 
+    /// Paired with this phone is enough to go on: the first sync downloads all the pendant already holds, which can be
+    /// hours of audio over Bluetooth, and carries on in the background (the Pendant screen shows it).
     private var pendantPairing: PendantPairing {
-        let caughtUp = pairingSince.map { since in capture.lastCaughtUp.map { !($0 < since) } ?? false } ?? false
-        return .of(connection: capture.shown.connection, hasCaughtUp: caughtUp, hasGivenUp: hasGivenUp)
+        .of(connection: capture.shown.connection, hasCaughtUp: true, hasGivenUp: hasGivenUp)
     }
 
     private var totalSteps: Int {
@@ -254,8 +255,13 @@ struct OnboardingFlowView: View {
                     onboarding.status(.pendant) != .allowed
                 {
                     let name = PhoneAccess.pendant.choices?.options[pick(.pendant)].title ?? "pendant"
-                    PendantPairingBox(name: "Your \(name)", pairing: pendantPairing, battery: nil)
-                        .appears(Motion.arrives)
+                    PendantPairingBox(
+                        name: "Your \(name)", pairing: pendantPairing, battery: nil,
+                        waitsForApproval: {
+                            if case .pairingPending = capture.shown.connection { true } else { false }
+                        }()
+                    )
+                    .appears(Motion.arrives)
                 }
             } else {
                 PermissionPreviewCard(access: access)
@@ -481,9 +487,12 @@ struct OnboardingFlowView: View {
             await onboarding.allow(access, pick: pick(access))
             if access == .pendant {
                 if onboarding.permissions.bluetooth != .off {
-                    hasGivenUp = false
                     let kind: DeviceKind = PhoneAccess.pendantPick(pick(.pendant)) == .omi ? .omi : .limitless
-                    await capture.discoverPendant(kind: kind) { pairingSince = .now }
+                    // After a failed try, the pendant it took is skipped: with several nearby (someone else's Omi), the
+                    // next try takes another one.
+                    let skipsTried = hasGivenUp
+                    hasGivenUp = false
+                    await capture.discoverPendant(kind: kind, skippingTried: skipsTried) { pairingSince = .now }
                 } else {
                     inFlightAccesses.remove(access)
                     Motion.animate(Motion.standard) { stepStates[access] = .idle }

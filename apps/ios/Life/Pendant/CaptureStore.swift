@@ -253,8 +253,9 @@ final class CaptureStore {
     /// Starts Bluetooth discovery to pair a pendant: asks iOS for Bluetooth if skipped earlier, then scans.
     /// Shared by onboarding and the later "Pair a pendant" sheet so both take the exact same Bluetooth path.
     /// `kind`: the model he picked, so the scan finds that one alone (nil: any).
-    func discoverPendant(kind: DeviceKind? = nil, beforeScan: () -> Void = {}) async {
+    func discoverPendant(kind: DeviceKind? = nil, skippingTried: Bool = false, beforeScan: () -> Void = {}) async {
         await askBluetooth()
+        if skippingTried { await forgetPendant() }
         beforeScan()
         await coordinator?.reconnect(scanning: kind)
     }
@@ -269,7 +270,15 @@ final class CaptureStore {
     /// The owner replaces the Pendant. Drains it first, for up to a minute, then replaces only when everything is on
     /// the Mac (`held` reads the uploader too); a lost Pendant can still be replaced `anyway`. Replacing forgets the
     /// Pendant on this phone only: never its own pairing or its audio.
-    func replacePendant(anyway: Bool = false, held: () -> NotOnTheMac) async -> ReplaceOutcome {
+    /// `hasHeardFromIt` false: this phone never got audio from it (a pairing that never finished, or someone else's
+    /// pendant nearby), so there is nothing to upload first and nothing of another's is read: it is forgotten at once.
+    func replacePendant(
+        anyway: Bool = false, hasHeardFromIt: Bool = true, held: () -> NotOnTheMac
+    ) async -> ReplaceOutcome {
+        guard hasHeardFromIt else {
+            await forgetPendant()
+            return .replaced
+        }
         let isReachable = await waitForLink()
         if isReachable && !anyway {
             Task { await syncNow() }
@@ -277,6 +286,11 @@ final class CaptureStore {
         }
         let left = held()
         if !anyway && !left.isEmpty { return isReachable ? .refused(left) : .unreachable(left) }
+        await forgetPendant()
+        return .replaced
+    }
+
+    private func forgetPendant() async {
         // Forget first: a buffered `.ready(old)` must not save the old pendant again. The kind stays until a pendant of
         // another model actually pairs (its slot moves then, not now).
         await coordinator?.forget()
@@ -284,7 +298,6 @@ final class CaptureStore {
         hasKnownPendant = false
         // The light sent last was the old Pendant's: the next one gets Life's when it connects.
         Settings.shared.lightBrightnessLevel = nil
-        return .replaced
     }
 
     /// The light Life holds for him (`phone.pendantLight`): sent while the Pendant is connected, else when it next

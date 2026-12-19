@@ -114,7 +114,9 @@ struct PairPendantSheet: View {
 }
 
 extension View {
-    /// Past the wait with nothing found since `since`, the pairing is given up: the sheet and the onboarding alike.
+    /// Past the wait since `since` and not paired, the pairing is given up: the sheet and the onboarding alike. One mark,
+    /// whatever the phase at that instant: a pendant found then lost later still fails (`PendantPairing.of`), never
+    /// spins on.
     func givesUpPairing(
         since: Date?, phase: @escaping () -> PendantPairing, hasGivenUp: Binding<Bool>
     ) -> some View {
@@ -122,7 +124,7 @@ extension View {
             guard since != nil else { return }
             try? await Task.sleep(for: .seconds(CaptureCondition.noPendantAfter))
             guard !Task.isCancelled else { return }
-            if case .looking = phase() { hasGivenUp.wrappedValue = true }
+            if phase() != .paired { hasGivenUp.wrappedValue = true }
         }
     }
 }

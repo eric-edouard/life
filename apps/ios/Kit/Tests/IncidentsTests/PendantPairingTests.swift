@@ -21,8 +21,15 @@ private let pendant = UUID()
 @Test func givingUpWithNothingFoundAndAnotherAppHoldingItAreFailures() {
     #expect(
         PendantPairing.of(connection: .scanning, hasCaughtUp: false, hasGivenUp: true)
-            == .failed("It did not answer. Keep it close and hold its button again."))
-    // Found first: giving up after that is not this failure.
+            == .failed(PendantPairing.nothingAnswered))
+    // Found but never paired, or found then lost: its own failure, never an endless spinner.
+    #expect(
+        PendantPairing.of(connection: .connecting(pendant), hasCaughtUp: false, hasGivenUp: true)
+            == .failed(PendantPairing.didNotPair))
+    #expect(
+        PendantPairing.of(connection: .pairingPending(pendant), hasCaughtUp: false, hasGivenUp: true)
+            == .failed(PendantPairing.didNotPair))
+    // Paired and waiting for its first sync: never given up.
     #expect(PendantPairing.of(connection: .ready(pendant), hasCaughtUp: false, hasGivenUp: true) == .pairing)
     #expect(
         PendantPairing.of(connection: .busyElsewhere(pendant), hasCaughtUp: false, hasGivenUp: false)

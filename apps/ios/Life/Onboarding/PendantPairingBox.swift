@@ -8,6 +8,8 @@ struct PendantPairingBox: View {
     let pairing: PendantPairing
     /// The pendant's battery, once it gave one.
     let battery: Int?
+    /// iOS shows its Bluetooth pairing request and waits for his Pair.
+    var waitsForApproval = false
     private static let disc: CGFloat = 56
 
     private var isPaired: Bool { pairing == .paired }
@@ -35,7 +37,10 @@ struct PendantPairingBox: View {
         case .looking, .pairing:
             HStack(spacing: Metrics.Spacing.s) {
                 Spinner(size: .small)
-                Text(pairing == .looking ? GlanceCopy.looking : "Found it, pairing…")
+                Text(
+                    pairing == .looking
+                        ? GlanceCopy.looking
+                        : waitsForApproval ? "Found it. Tap Pair on the Bluetooth request." : "Found it, pairing…")
             }
             .font(.line).foregroundStyle(Palette.muted)
         case .paired:

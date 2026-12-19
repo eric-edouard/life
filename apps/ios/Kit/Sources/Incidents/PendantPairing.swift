@@ -5,11 +5,16 @@ import CaptureTypes
 public enum PendantPairing: Hashable, Sendable {
     case looking, pairing, paired, failed(String)
 
-    /// Its phase now: given up with nothing found, or another app holding it, is a failure; a first sync is paired.
+    /// Its phase now: given up before it paired, or another app holding it, is a failure; a first sync is paired.
+    /// Paired but not caught up yet is never given up: a first sync can take long.
     public static func of(connection: ConnectionState, hasCaughtUp: Bool, hasGivenUp: Bool) -> PendantPairing {
         if connection == .scanTimedOut { return .failed("No pendant found") }
-        if hasGivenUp && foundCount(connection: connection, hasCaughtUp: hasCaughtUp) == 0 {
-            return .failed("It did not answer. Keep it close and hold its button again.")
+        if hasGivenUp {
+            switch foundCount(connection: connection, hasCaughtUp: hasCaughtUp) {
+            case 0: return .failed(nothingAnswered)
+            case 1: return .failed(didNotPair)
+            default: break
+            }
         }
         switch connection {
         case .busyElsewhere:
@@ -21,6 +26,11 @@ public enum PendantPairing: Hashable, Sendable {
         default: return .looking
         }
     }
+
+    public static let nothingAnswered =
+        "It did not answer. Keep it close and charged, close its own app (Omi or Limitless) on every phone, then try again."
+    public static let didNotPair =
+        "Found one, but it did not pair. Close its own app on every phone and forget it in Settings › Bluetooth if listed. Try again looks for another one nearby."
 
     /// How many of the checks passed: found, paired with this phone, first sync.
     public static func foundCount(connection: ConnectionState, hasCaughtUp: Bool) -> Int {

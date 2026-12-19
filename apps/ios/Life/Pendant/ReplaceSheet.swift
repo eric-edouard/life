@@ -134,7 +134,9 @@ struct ReplaceSheet: View {
 
     private func replace(anyway: Bool = false) async {
         phase = .replacing
-        let outcome = await capture.replacePendant(anyway: anyway) { held }
+        // Nothing heard from this pendant on this phone: nothing to upload first.
+        let hasHeardFromIt = sync.uploads.map { $0.heardThrough != nil || $0.storedThrough != nil } ?? true
+        let outcome = await capture.replacePendant(anyway: anyway, hasHeardFromIt: hasHeardFromIt) { held }
         switch outcome {
         case .replaced:
             dismiss()
