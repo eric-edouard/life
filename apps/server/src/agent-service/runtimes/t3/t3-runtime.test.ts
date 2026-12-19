@@ -1,6 +1,7 @@
 import { Database } from "bun:sqlite";
 import { expect, test } from "bun:test";
 import { rmSync } from "node:fs";
+
 import { readAgentChoices } from "../../../agent-service-reads/agent-choices";
 import { actTurnsOf } from "../../../agent-service-reads/agent-reads";
 import { SCHEMA } from "../../../agent-service-reads/agent-service-schema";
@@ -172,7 +173,7 @@ function fakeT3(
     clientOf: () => client,
     holdRecipients: () => undefined,
     holdTurnSession: () => true,
-    clearRootSessions: () => undefined,
+    clearSessionFiles: () => undefined,
     linkRootSession: () => undefined,
     newId: () => `id_${++n}`,
     prepare: () => Promise.resolve({ mcpServers: {}, toolHooks: [] }),

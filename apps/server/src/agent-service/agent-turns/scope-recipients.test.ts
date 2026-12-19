@@ -315,7 +315,13 @@ test("his Start on a matter whose scopes allow no program in common says so, nev
 test("lost-result-after-refusal: his ask handed to work its scope now refuses gets the refusal in his conversation", async () => {
   const { agentService, assignment, turn } = aRefusedWorker();
   const { db } = agentService;
-  // His ask was handed to the worker and given to a turn before his limit left its instance out.
+  // His ask was handed to the worker and given to a begun turn before his limit left its instance out.
+  const at = new Date().toISOString();
+  runWrite(
+    db,
+    "insert into turn (agent_id, assignment_id, cause, started_at, begun_at, ended_at, outcome) select agent_id, id, 'event', ?1, ?1, ?1, 'ok' from assignment where id = ?2",
+    [at, assignment]
+  );
   const entry = openEntry(db, { words: "Restock it" });
   recordHandedWork(db, entry, assignment, "other", new Date().toISOString());
   openHandedRecord(db, entry, assignment, { ask: "ask-made-up-1" });

@@ -10,7 +10,9 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+
 import { z } from "zod";
+
 import {
   AGENT_ACTS_ENV,
   linkRootSession,
@@ -485,7 +487,7 @@ test.skipIf(!(BUILT && CODEX && CLAUDE))(
         client = t3ClientOf(endpoint, REAL_T3_CLIENT_DEPS);
         return client;
       },
-      clearRootSessions: () => undefined,
+      clearSessionFiles: () => undefined,
       holdRecipients: () => undefined,
       holdTurnSession: () => true,
       linkRootSession: (child, root) =>

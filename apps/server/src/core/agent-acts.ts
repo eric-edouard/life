@@ -117,14 +117,39 @@ export function turnRecipientsOf(
   }
 }
 
-/** Names session `session`'s allowed recipients in `file`, or that none limits it (`undefined`); whether it was written. One process writes it, whole. Never throws. */
+/** `file`'s turn recipients to rewrite: empty when absent, undefined when it is there but can't be read. */
+function recipientsToRewrite(file: string) {
+  if (!existsSync(file)) {
+    return {};
+  }
+  try {
+    return z
+      .record(z.string(), z.array(z.string()).nullable())
+      .parse(JSON.parse(readFileSync(file, "utf8")));
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * Names session `session`'s allowed recipients in `file`, `null` that none limits it, or forgets it (`undefined`, its
+ * turn ended); whether it was written. A file that can't be read is left as is, refusing every delegation, never
+ * rewritten without the limits it held. One process writes it, whole. Never throws.
+ */
 export function setTurnRecipients(
   file: string,
   session: string,
-  recipients: readonly string[] | undefined
+  recipients: readonly string[] | null | undefined
 ) {
-  const sessions = sessionMapIn(file, z.array(z.string()).nullable());
-  sessions[session] = recipients ? [...recipients] : null;
+  const sessions = recipientsToRewrite(file);
+  if (sessions === undefined) {
+    return false;
+  }
+  if (recipients === undefined) {
+    delete sessions[session];
+  } else {
+    sessions[session] = recipients && [...recipients];
+  }
   return writeSessionMap(file, sessions);
 }
 

@@ -892,7 +892,7 @@ tasks settled; removed when the runtime first starts. Rebuildable, never exporte
 `LIFE_STATE_DIR/agent-service/turn-recipients.json`: `{<session>: [<T3 instance>…] | null}`, the instances a scoped turn's work
 may reach (`agentService.scopes`' `allowed`; `null` for a turn no scope limits), read by the guard's hook for the tasks that session and its followed
 children delegate (`delegationRefusalOf`). Written whole by the T3 runtime alone (`setTurnRecipients`) before every turn's
-prompt; a thread it names nowhere (a child not yet linked to its turn) is refused delegation while any entry is limited; unreadable, it refuses every delegation. Rebuildable, never
+prompt, its entry dropped once the turn ended, the file removed when the runtime first starts; a thread it names nowhere (a child not yet linked to its turn) is refused delegation while any entry is limited; unreadable, it refuses every delegation and is never rewritten. Rebuildable, never
 exported.
 
 ## The owner changes (not in memory/)

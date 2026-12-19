@@ -6,7 +6,10 @@ import { join } from "node:path";
 import {
   AGENT_ACTS_ENV,
   ROOT_SESSIONS_ENV,
+  setTurnRecipients,
   TURN_RECIPIENTS_ENV,
+  turnRecipientsOf,
+  UNLINKED,
 } from "../../core/agent-acts";
 import { exec } from "../../core/proc";
 import { READS_THREAD, SEND_FACTS_ENV } from "./send-guard";
@@ -308,4 +311,20 @@ test("a task delegated under a scope's limit, from its turn's thread or a child 
   expect((await delegate("child-early", "claudeAgent")).code).toBe(0);
   writeFileSync(recipients, "{not json");
   expect((await delegate("thread-other", "codex")).code).toBe(2);
+});
+
+test("the runtime's recipients file: every turn named, its entry forgotten at its end, an unreadable one never rewritten", () => {
+  const file = join(dir, "turn-recipients-writes.json");
+  expect(setTurnRecipients(file, "thread-scoped", ["codex"])).toBe(true);
+  // A turn no scope limits is named, so it never reads as an unlinked child.
+  expect(setTurnRecipients(file, "thread-free", null)).toBe(true);
+  expect(turnRecipientsOf("thread-free", file)).toBeUndefined();
+  expect(turnRecipientsOf("child-early", file)).toBe(UNLINKED);
+  // Its turn ended: no limit stays behind it.
+  expect(setTurnRecipients(file, "thread-scoped", undefined)).toBe(true);
+  expect(turnRecipientsOf("child-early", file)).toBeUndefined();
+  // Unreadable: left refusing, never rewritten without the limits it held.
+  writeFileSync(file, "{not json");
+  expect(setTurnRecipients(file, "thread-free", null)).toBe(false);
+  expect(turnRecipientsOf("thread-free", file)).toEqual([]);
 });

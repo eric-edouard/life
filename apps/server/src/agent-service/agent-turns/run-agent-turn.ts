@@ -20,6 +20,7 @@ import {
 } from "../../memory/matters/matter-scope";
 import type { TurnOutcome } from "../../records/registered-agent";
 import { readAssignmentPower } from "../assignments/assignment-power";
+import { clearEndedAssignmentWork } from "../assignments/assignment-writes";
 import type { AgentPower, Run, RunEnd } from "../runtimes/contract";
 import { PrePromptCancelled, SessionLive } from "../runtimes/contract";
 import { runtimeFor } from "../runtimes/runtime-for";
@@ -406,18 +407,19 @@ export async function runAgentTurn(
       const settled = await settleWith(agentService, context, turn, {
         end: { ok: false, why: outOfScope },
       });
-      if (!options.move) {
+      if (!options.move && held) {
         runAgentServiceTransaction(db, () => {
-          deliverHandedWork(db, options.assignmentId, {
+          deliverHandedWork(db, held.id, {
             isFailure: true,
             refs: [],
             text: `Not done: ${outOfScope}.`,
           });
-          closeOpenAssignment(db, options.assignmentId, {
+          closeOpenAssignment(db, held.id, {
             outcome: null,
             whyNotStarted: outOfScope,
           });
         });
+        await clearEndedAssignmentWork(agentService, held);
       }
       return settled;
     }

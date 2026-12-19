@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { existsSync } from "node:fs";
+import { existsSync, rmSync } from "node:fs";
 import { basename, join } from "node:path";
 
 import {
@@ -64,13 +64,13 @@ import { IS_RUN_END, T3ProviderThread, T3Run, t3RowsOf } from "./t3-wire";
 
 /** What the runtime touches outside itself; tests give fakes, so no unit test starts T3 or Codex. */
 export interface T3RuntimeDeps {
-  /** Forgets every child's root session: no task is followed before T3 starts. */
-  clearRootSessions: () => void;
+  /** Forgets every child's root session and every turn's recipients: no task or turn is followed before T3 starts. */
+  clearSessionFiles: () => void;
   clientOf: (endpoint: T3Endpoint) => T3Client;
-  /** Names the instances thread `threadId`'s turn may delegate to (`Agent.recipients`, read by the send guard's hook), or that none limits it, so the hook tells a turn's thread from a child not yet linked. False when not written. */
+  /** Names the instances thread `threadId`'s turn may delegate to (`Agent.recipients`, read by the send guard's hook), `null` that none limits it, so the hook tells a turn's thread from a child not yet linked; `undefined` forgets it once the turn ended. False when not written. */
   holdRecipients: (
     threadId: string,
-    recipients: readonly string[] | undefined
+    recipients: readonly string[] | null | undefined
   ) => boolean | undefined;
   /**
    * Puts agent `agentId`'s open turn on thread `threadId` before the prompt goes (`holdTurnSession`), so a launch whose
@@ -161,7 +161,10 @@ export const REAL_T3_RUNTIME_DEPS: T3RuntimeDeps = {
   clientOf: (endpoint) => t3ClientOf(endpoint, REAL_T3_CLIENT_DEPS),
   newId: randomUUID,
   holdTurnSession: holdTurnSessionInStore,
-  clearRootSessions: () => clearRootSessions(ROOT_SESSIONS),
+  clearSessionFiles: () => {
+    clearRootSessions(ROOT_SESSIONS);
+    rmSync(TURN_RECIPIENTS, { force: true });
+  },
   linkRootSession: (child, root) => linkRootSession(ROOT_SESSIONS, child, root),
   holdRecipients: (threadId, recipients) =>
     setTurnRecipients(TURN_RECIPIENTS, threadId, recipients),
@@ -363,7 +366,7 @@ export function t3RuntimesOf(deps: T3RuntimeDeps = REAL_T3_RUNTIME_DEPS): {
   const up = () => {
     running ??= (async () => {
       // Pairs a crash left name no task Life follows now.
-      deps.clearRootSessions();
+      deps.clearSessionFiles();
       const server = await deps.start(await deps.prepare());
       const client = deps.clientOf({
         bootstrapSecret: server.bootstrapSecret,
@@ -538,10 +541,8 @@ export function t3RuntimesOf(deps: T3RuntimeDeps = REAL_T3_RUNTIME_DEPS): {
       }
       armT3Tools(threadId, agent.id, agent.agentToolConnection.key);
       // A limit the hook can't read would let a delegated task past it: no turn starts without it.
-      if (
-        deps.holdRecipients(threadId, agent.recipients) === false &&
-        agent.recipients
-      ) {
+      // An unnamed thread reads as an unlinked child, refused every delegation while a limit holds.
+      if (deps.holdRecipients(threadId, agent.recipients ?? null) === false) {
         throw new PrePromptCancelled("the turn's recipients were not recorded");
       }
     }
@@ -668,6 +669,7 @@ export function t3RuntimesOf(deps: T3RuntimeDeps = REAL_T3_RUNTIME_DEPS): {
       const done = stopLeftTasks(r.client, threadId)
         .then(() => {
           tasks.unlink();
+          deps.holdRecipients(threadId, undefined);
           return unload(r.client, threadId);
         })
         .finally(() => {

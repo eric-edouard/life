@@ -1,4 +1,5 @@
 import { z } from "zod";
+
 import {
   recordAgentAct,
   rootSessionOf,
@@ -104,7 +105,10 @@ try {
     delegationRefusalOf(
       raw.toolName,
       raw.input,
-      turnRecipientsOf(rootSessionOf(raw.threadId))
+      // Read for a delegation alone: no other call waits on the file.
+      raw.toolName.endsWith("delegate_task")
+        ? turnRecipientsOf(rootSessionOf(raw.threadId))
+        : undefined
     ) ??
     sendRefusalOf(call, JSON.parse(process.env[SEND_FACTS_ENV] ?? ""));
   if (why !== undefined) {
