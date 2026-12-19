@@ -11,6 +11,7 @@ import {
   creditsDone,
   enterPair,
   FAR,
+  isFinished,
   hasEnabledSources,
   integrationWithId,
   LANGS,
@@ -42,8 +43,13 @@ import {
 // MARK: - The supervisor
 /** A helper command (`runCommand`); a page it opened in his browser (`open: <url>`) is drawn at once: the supervisor
  * opened it there, and the step says so. */
-const command = (args, input, onLine, signal) =>
-  runCommand(
+function command(args, input, onLine, signal) {
+  // Each command's stream belongs to the page it started on: leaving that page (or the tab) aborts it, so a stream the
+  // page no longer shows never holds one of the browser's few connections to this host.
+  const own = new AbortController();
+  const running = { own, page: shownStep() };
+  RUNNING.add(running);
+  return runCommand(
     args,
     input,
     (line) => {
@@ -53,18 +59,44 @@ const command = (args, input, onLine, signal) =>
       }
       onLine?.(line);
     },
-    signal
-  );
+    signal ? AbortSignal.any([signal, own.signal]) : own.signal
+  ).finally(() => RUNNING.delete(running));
+}
+/** The commands whose streams are open, each with the page it started on. */
+const RUNNING = new Set();
+/** Aborts every open command stream but those of `page` (all of them when `page` is empty: the tab is going). */
+function abortStreamsOutside(page) {
+  for (const running of RUNNING) {
+    if (running.page !== page) {
+      running.own.abort();
+      RUNNING.delete(running);
+    }
+  }
+}
+addEventListener("pagehide", () => abortStreamsOutside(""));
 const codex = createCodexActions({ command, draw, json, readState, state: S });
 /** The whole state a fresh look gives: what `life app` and `life settings` answer (`/app`, `/settings`: read in the page's
  * own process), and the integrations. */
 async function readState() {
-  const [app, settings, integrations] = await Promise.all([
-    readJson("/app"),
-    readJson("/settings"),
-    readJson("/integrations"),
+  // Each read lands on its own (each with its own timeout): a slow one never holds the others, and `/app` alone
+  // decides whether Life answers and whether his phone paired.
+  await Promise.all([
+    readJson("/app").then(takeApp),
+    readJson("/settings").then((settings) => {
+      if (settings) {
+        S.settings = settings;
+        S.hasBackup = S.settings.backup !== undefined;
+      }
+    }),
+    readJson("/integrations").then((integrations) => {
+      if (integrations) {
+        S.ints = integrations;
+      }
+    }),
   ]);
-  // Life stopped answering (the tray quit, the PC slept): say so instead of showing an old state as if live.
+}
+/** `/app`'s answer, or null when Life didn't answer in time: then the page says Life stopped answering. */
+function takeApp(app) {
   S.lost = app === null;
   if (app) {
     S.app = app;
@@ -79,13 +111,7 @@ async function readState() {
         S.phone = app.owner.phone;
       }
     }
-  }
-  if (settings) {
-    S.settings = settings;
-    S.hasBackup = S.settings.backup !== undefined;
-  }
-  if (integrations) {
-    S.ints = integrations;
+    watchPhone();
   }
 }
 
@@ -124,7 +150,9 @@ const stepContext = {
 };
 const STEPS_UI = createStepsUI(stepContext);
 /** The one cream answer at the foot, or none while the step has nothing to answer. */
-const answer = () => stepAnswerOf(stepNow(), stepContext);
+const answer = () => stepAnswerOf(shownStep(), stepContext);
+/** The page shown: the closing screen once setup is done, else the step he is on. */
+const shownStep = () => (S.done ? "done" : stepNow());
 /** What the page shows: the step, Back, the dots and the one answer. */
 function draw() {
   const now = snapshot();
@@ -134,13 +162,17 @@ function draw() {
   S.drawn = now;
   /** @type {HTMLElement} */
   const body = document.getElementById("body");
-  const step = stepNow();
+  const step = shownStep();
   const entering = step !== drawnStep;
+  if (entering && drawnStep) {
+    abortStreamsOutside(step);
+  }
   drawnStep = step;
   patch(body, STEPS_UI[step](), entering);
   fillProgress();
   tick();
   const dots = document.getElementById("dots");
+  dots.hidden = S.done;
   const all = live();
   const dotsHtml = all
     .map((_step, i) => `<i class="${i === stepAt() ? "on" : ""}"></i>`)
@@ -154,7 +186,7 @@ function draw() {
     stepAt() <= 0 ||
     Boolean(S.speechProgress) ||
     (stepNow() === "ai" && S.ai === "claude" && S.flows.ai?.running);
-  back.hidden ||= Boolean(S.busy);
+  back.hidden ||= Boolean(S.busy) || S.done;
   /** @type {HTMLButtonElement} */
   const goButton = document.getElementById("go");
   const label = answer();
@@ -173,7 +205,7 @@ function draw() {
   const status = document.getElementById("status");
   status.hidden = !S.lost;
   status.textContent = S.lost
-    ? "Life isn’t answering. Check that Life is running from its tray icon; this page picks up again by itself."
+    ? "Life stopped answering. Right-click the Life icon in the taskbar → Quit Life, then open Life from the Start menu. This page picks up again by itself."
     : "";
   const drawnMark = body.querySelector(".mark");
   if (drawnMark && !drawnMark.firstChild) {
@@ -276,7 +308,9 @@ async function busy(label, run, cancellable = false) {
 /** The state as one string: what a redraw depends on, so a poll that changed nothing keeps his focus and his scroll. */
 function snapshot() {
   return JSON.stringify(S, (key, value) =>
-    key === "drawn" || typeof value === "function" || value instanceof AbortController
+    key === "drawn" ||
+    typeof value === "function" ||
+    value instanceof AbortController
       ? undefined
       : value
   );
@@ -286,7 +320,7 @@ function wire() {
   const body = document.getElementById("body");
   /** @type {NodeListOf<HTMLElement>} */
   const all = body.querySelectorAll(
-    "[data-add-google],[data-ai],[data-bk],[data-cancel],[data-code],[data-codex-cancel],[data-codex-model],[data-codex-models],[data-codex-remove],[data-codex-retry],[data-codex-update],[data-copy],[data-far],[data-lang],[data-speech],[data-retry],[data-save-origin],[data-skip],[data-src],[data-voice-openrouter]"
+    "[data-add-google],[data-pair-later],[data-review],[data-ai],[data-bk],[data-cancel],[data-code],[data-codex-cancel],[data-codex-model],[data-codex-models],[data-codex-remove],[data-codex-retry],[data-codex-update],[data-copy],[data-far],[data-lang],[data-speech],[data-retry],[data-save-origin],[data-skip],[data-src],[data-voice-openrouter]"
   );
   for (const el of all) {
     el.onclick = () => tap(el);
@@ -365,6 +399,21 @@ function tap(el) {
   if (codex.isCodexTap(el)) {
     return;
   }
+  if (el.dataset.pairLater !== undefined) {
+    S.pairLater = true;
+    finish();
+    return;
+  }
+  if (el.dataset.review !== undefined) {
+    S.done = false;
+    sessionStorage.removeItem("done");
+    S.explicitStep = "";
+    S.current = "computer";
+    sessionStorage.setItem("step", S.current);
+    reportStep(stepNow());
+    draw();
+    return;
+  }
   if (el.dataset.addGoogle !== undefined) {
     busy(
       "Finish signing in to Google in your browser…",
@@ -426,6 +475,10 @@ document.addEventListener("click", (event) => {
 /** The foot's one answer, by the step it is on. */
 async function answered() {
   if (S.busy) {
+    return;
+  }
+  if (S.done) {
+    closePage();
     return;
   }
   const id = stepNow();
@@ -889,6 +942,8 @@ async function showCode() {
     return;
   }
   S.saveWhy = "";
+  // A fresh code starts the wait again: the "Not paired yet" help comes 3 minutes after it.
+  S.pairSince = Date.now();
   S.link = link;
   S.code = new URL(link).searchParams.get("code") ?? "";
   draw();
@@ -916,25 +971,38 @@ async function showQr() {
     box.innerHTML = await reply.text();
   }
 }
-/** The pairing step ends the setup: the page says it is done, and tries to close itself. */
+/** The pairing step ends the setup: his phone paired, the page shows the closing screen and stays open. */
 function watchPhone() {
-  if (stepNow() !== "pair" || S.pairedAtEntry || S.paired) {
+  if (stepNow() !== "pair" || S.pairedAtEntry || S.done) {
     return;
   }
   if (S.app?.phonePaired === true) {
-    S.paired = true;
-    sessionStorage.removeItem("step");
-    sessionStorage.removeItem("explicitStep");
-    S.explicitStep = "";
-    draw();
-    setTimeout(() => {
-      window.close();
-      // A page his browser opened itself cannot close: the tab is his to close.
-      if (!window.closed) {
-        draw();
-      }
-    }, 3000);
+    finish();
   }
+}
+
+/** Setup is over (his phone paired, or he chose to pair later): the closing screen, reported as the `done` step. */
+function finish() {
+  hideCode();
+  S.done = true;
+  S.explicitStep = "";
+  sessionStorage.removeItem("step");
+  sessionStorage.removeItem("explicitStep");
+  // A reload keeps the closing screen, also when he chose to pair later.
+  sessionStorage.setItem("done", "1");
+  reportStep("done");
+  draw();
+}
+
+/** "Done": closes the tab; a tab his browser opened itself cannot be closed by the page, so it says the tab is his to close. */
+function closePage() {
+  window.close();
+  setTimeout(() => {
+    const closed = document.getElementById("closed");
+    if (closed && !window.closed) {
+      closed.hidden = false;
+    }
+  }, 300);
 }
 
 // MARK: - Reading again, and starting
@@ -961,6 +1029,10 @@ async function start() {
   if (stepNow() === "pair") {
     enterPair();
   }
+  // A finished install (the tray's "Set up Life…") opens on the closing screen; "Pair an app…" names its step.
+  if (!sessionStorage.getItem("explicitStep") && isFinished(S.app)) {
+    S.done = true;
+  }
   draw();
   setInterval(tick, 1000);
   poll();
@@ -968,7 +1040,6 @@ async function start() {
 /** The state again, one read after another, so a slow read never stacks up behind another. */
 async function poll() {
   await readState();
-  watchPhone();
   if (!(document.activeElement instanceof HTMLInputElement)) {
     draw();
   }

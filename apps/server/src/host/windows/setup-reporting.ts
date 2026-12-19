@@ -44,8 +44,10 @@ const SETUP_REPORT_COMMANDS = [
 const SetupCommand = z.enum(SETUP_REPORT_COMMANDS);
 type SetupCommand = z.infer<typeof SetupCommand>;
 
-/** Setup's pages, by id (the setup catalog's): the only step a report names. */
-const SetupStep = z.enum(SETUP_CATALOG.pages);
+/** Setup's pages, by id (the setup catalog's), and Windows' closing screen (`done`): the only step a report names. A
+ * paired phone finishes setup first (`setup_finished`, then silence), so `done` reaches the report only when he chose
+ * to pair later. */
+const SetupStep = z.enum([...SETUP_CATALOG.pages, "done"]);
 type SetupStep = z.infer<typeof SetupStep>;
 
 const Seconds = z.int().nonnegative();

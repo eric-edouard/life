@@ -289,6 +289,7 @@ h2.q {
   justify-content: center;
   min-width: 150px;
   height: 44px;
+  margin-left: auto;
   padding: 0 24px;
   font-size: 15px;
   font-weight: 650;
@@ -822,4 +823,29 @@ h3.grp small {
   font-weight: 450;
   color: var(--fg);
   white-space: nowrap;
+}
+
+/* a short list inside a tile: the closing screen's what-now, the pairing step's what to check */
+.checks {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 0 0 0 18px;
+  margin: 0;
+  font-size: 14.5px;
+  line-height: 1.45;
+}
+
+.tile h3.grp {
+  margin: 0;
+}
+
+.tile.late[hidden],
+.dots[hidden],
+.closed[hidden] {
+  display: none;
+}
+
+.closed {
+  color: var(--muted);
 }

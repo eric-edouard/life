@@ -710,3 +710,78 @@ describe("windows-setup-progress", () => {
     expect(js).toMatch(/\^\(open\|exit\|error\): /);
   });
 });
+
+describe("windows-setup-closing", () => {
+  const ui = () =>
+    createStepsUI({
+      aiIntegration: () => undefined,
+      aiPicks: () => [],
+      FAR: [],
+      hasEnabledSources: () => true,
+      integrationWithId: () => undefined,
+      LANGS: ["English"],
+      phoneOriginProblem: () => "",
+      picked: () => null,
+      provider: () => "Life",
+      S,
+      sources: () => [],
+    });
+
+  test("windows-pair-stuck: waiting for the phone has a clock and, after 3 minutes, what to check, a new code and Skip", () => {
+    Object.assign(S, {
+      app: { started: true },
+      pairSince: 5000,
+      pairedAtEntry: false,
+    });
+    const html = ui().pair();
+    expect(html).toContain("Waiting for your phone…");
+    expect(html).toContain('data-since="5000"');
+    expect(html).toContain(`data-show-after="${5000 + 180_000}"`);
+    expect(html).toContain("Not paired yet");
+    expect(html).toContain("data-code>New code");
+    expect(html).toContain("data-pair-later");
+  });
+
+  test("the closing screen says what runs now, where Life lives and what's next, with one Done", () => {
+    Object.assign(S, {
+      done: true,
+      pairLater: false,
+      settings: { sources: ["voice"], voice: { transcriber: "local" } },
+    });
+    const html = ui().done();
+    expect(html).toContain("Life is set up");
+    expect(html).toContain("transcribed here on this PC");
+    expect(html).toContain("Pair an app…");
+    expect(html).toContain("Record a voice note");
+    expect(stepAnswerOf("done", { S, sources: () => [] })).toBe("Done");
+    S.pairLater = true;
+    expect(ui().done()).toContain("Pair your iPhone when you’re ready");
+  });
+
+  test("windows-pair-stuck: page reads time out, so a hung Life shows as not answering; the closing screen never auto-closes", () => {
+    const run = readFileSync(
+      new URL("./setup/setup-run.js", import.meta.url),
+      "utf8"
+    );
+    const page = readFileSync(
+      new URL("./setup/setup.js", import.meta.url),
+      "utf8"
+    );
+    expect(run).toContain("signal: AbortSignal.timeout(READ_TIMEOUT_MS)");
+    expect(page).toContain(
+      "Life stopped answering. Right-click the Life icon in the taskbar → Quit Life"
+    );
+    expect(page).not.toMatch(/setTimeout\(\(\) => \{\s*window\.close\(\)/);
+    expect(page).toContain('reportStep("done")');
+    // One hung read never holds the others: `/app` lands on its own and checks the phone at once.
+    expect(page).toContain('readJson("/app").then(takeApp)');
+    expect(page).not.toContain(
+      "const [app, settings, integrations] = await Promise.all"
+    );
+    // A command stream the page no longer shows is aborted: on a step change and when the tab goes.
+    expect(page).toContain("abortStreamsOutside(step)");
+    expect(page).toContain(
+      'addEventListener("pagehide", () => abortStreamsOutside(""))'
+    );
+  });
+});

@@ -31,6 +31,8 @@ export const S = {
   codexWhy: "",
   computer: null,
   current: "computer",
+  // The closing screen is shown: set by `finish()`, or at start on a finished install.
+  done: Boolean(globalThis.sessionStorage?.getItem("done")),
   drawn: "",
   email: "",
   explicitStep: "",
@@ -50,8 +52,9 @@ export const S = {
   openedUrl: "",
   origin: "",
   originWhy: "",
-  paired: false,
   pairedAtEntry: false,
+  pairLater: false,
+  pairSince: 0,
   phone: "",
   picked: {},
   rowWhy: {},
@@ -201,9 +204,13 @@ export function phoneOriginProblem() {
   return S.app?.phonePairProblem ?? "";
 }
 
+/** Setup is finished: Life runs and a phone is paired (the server's own `isFinished`), by `/app`'s answer. */
+export const isFinished = (app) =>
+  app?.started === true && app?.phonePaired === true;
+
 export function enterPair() {
   S.pairedAtEntry = S.app?.phonePaired === true;
-  S.paired = false;
+  S.pairSince = Date.now();
   S.link = "";
   S.code = "";
   S.saveWhy = "";

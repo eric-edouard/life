@@ -121,6 +121,8 @@ describe("setup reporting", () => {
     expect(sent).toEqual([]);
     const id = crypto.randomUUID();
     expect(setupCaptureOf(id, "setup_step", { step: "pair" })).toBeDefined();
+    // The closing screen is a step a report may name (setup finished without a phone: he chose to pair later).
+    expect(setupCaptureOf(id, "setup_step", { step: "done" })).toBeDefined();
     expect(setupCaptureOf(id, "setup_step", { step: "nope" })).toBeUndefined();
     expect(setupCaptureOf(id, "setup_step", { note: "words" })).toBeUndefined();
     expect(setupCaptureOf(id, "free_event", {})).toBeUndefined();

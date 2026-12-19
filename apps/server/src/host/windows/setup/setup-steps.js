@@ -163,6 +163,8 @@ export function stepAnswerOf(id, ctx) {
       return S.folders.length === 0 ? "Skip for now" : "Back up here";
     case "computer":
       return "Start";
+    case "done":
+      return "Done";
     case "far":
       return farAnswerOf(ctx);
     case "langs":
@@ -198,6 +200,9 @@ export const esc = (text) =>
 
 /** The mark: Life's L, in the page's cream (`setup-server.ts` serves it in `currentColor`). */
 export const mark = () => '<div class="mark"></div>';
+
+/** How long the pairing step waits before it says what to check. */
+export const PAIR_LATE_MS = 180_000;
 
 /** A progress line as the page shows it: a line ending in `(NN%)` is that share done, its text before it the label;
  * any other line is a label alone (an indeterminate bar). */
@@ -777,18 +782,17 @@ export function createStepsUI(ctx) {
       if (S.app?.started !== true) {
         return `${mark()}<h2 class="q">Pair an app</h2>`;
       }
-      const { paired, pairedAtEntry } = S;
-      if (paired) {
-        return `${mark()}<h2 class="q">Your phone is in</h2><p class="lead">Life goes on from there. This tab can be closed.</p><div class="two-up"><div><div class="say ok">✓ Paired with your phone</div></div></div>`;
-      }
+      const { pairedAtEntry } = S;
       const originWhy = phoneOriginProblem();
       const badge = pairedAtEntry ? "" : "<i>2</i>";
       const heading = pairedAtEntry
         ? ""
         : `<div class="num">${badge}Then open Life and scan this</div>`;
+      // Waiting has a clock, and after 3 minutes says what to check, with a new code and a way to finish without it.
+      const late = `<div class="tile late" hidden data-show-after="${S.pairSince + PAIR_LATE_MS}"><div class="say"><b>Not paired yet.</b> Check that:</div><ul class="checks"><li>Life is open on your iPhone and you scanned this code from it</li><li>The app says it’s connected to this PC</li><li>The code is less than 5 minutes old</li></ul><div class="chips"><button type="button" class="chip" data-code>New code</button><button type="button" class="chip" data-pair-later>Skip, pair later from the tray</button></div></div>`;
       const waiting = pairedAtEntry
         ? ""
-        : '<div class="num"><span class="spin"></span>Waiting for your phone…</div>';
+        : `<div class="num"><span class="spin"></span>Waiting for your phone…${clock(S.pairSince)}</div>${late}`;
       const codeLine = S.code
         ? `<div class="code">Pairing code: <b>${esc(S.code)}</b></div>`
         : "";
@@ -797,11 +801,25 @@ export function createStepsUI(ctx) {
         : `<button type="button" class="chip" data-code>Show the code</button>${whyLine(S.saveWhy)}`;
       const scan = originWhy
         ? `<div class="num">${badge}Set a reachable HTTPS address first</div><div class="why">${esc(originWhy)}</div><div class="field"><label for="origin">HTTPS address (tunnel)</label><input id="origin" placeholder="https://life.example.com" value="${esc(S.origin)}" autocomplete="off"></div><div class="chips"><button type="button" class="chip" data-save-origin>Save address</button></div>${whyLine(S.originWhy)}`
-        : `${heading}${qrBlock}${waiting}`;
+        : `${heading}${qrBlock}`;
       if (pairedAtEntry) {
         return `${mark()}<h2 class="q">Pair an app</h2><p class="lead">Scan with Life on your iPhone, or type the pairing code in any app you connect.</p><div class="qrw">${scan}</div>`;
       }
-      return `${mark()}<h2 class="q">Now your iPhone</h2><p class="lead">Everything else happens on your phone, with Life.</p><div class="two-up"><div class="num"><i>1</i>Install Life from TestFlight on your iPhone.</div><div><div class="qrw">${scan}</div></div></div>`;
+      return `${mark()}<h2 class="q">Now your iPhone</h2><p class="lead">Everything else happens on your phone, with Life.</p><div class="two-up"><div class="num"><i>1</i>Install Life from TestFlight on your iPhone.</div><div><div class="qrw">${scan}</div></div></div>${originWhy ? "" : waiting}`;
+    },
+    done() {
+      const voice = (S.settings?.sources ?? []).includes("voice");
+      const localVoice = voice && S.settings?.voice?.transcriber !== "mai";
+      const reading = hasEnabledSources()
+        ? "Life is reading your chats and mail, newest first, and building your memory from them."
+        : "Life starts from today. Add chats and mail any time from Set up Life… in the tray.";
+      const voiceLine = voice
+        ? `<li>${localVoice ? "Your voice notes are transcribed here on this PC." : "Your voice notes are transcribed in the cloud, as you chose."}</li>`
+        : "";
+      const phone = S.pairLater
+        ? "<li>Pair your iPhone when you’re ready: right-click the Life icon, then <b>Pair an app…</b></li>"
+        : "<li>Record a voice note, or ask Life a question.</li><li>Your requests and answers show up there.</li>";
+      return `${mark()}<h2 class="q">Life is set up</h2><p class="lead">You can close this page. Life keeps running in the background.</p><div class="tile"><h3 class="grp">Now, on this PC</h3><ul class="checks"><li>${reading}</li>${voiceLine}<li>First results take a while, often a few hours. They grow overnight.</li></ul></div><div class="tile"><h3 class="grp">Where Life lives</h3><ul class="checks"><li>The <b>L</b> icon in the taskbar, by the clock (it may be under the ^ arrow).</li><li>Right-click it for <b>Set up Life…</b>, <b>Pair an app…</b> and <b>Quit Life</b>.</li></ul></div><div class="tile"><h3 class="grp">Next, on your iPhone</h3><ul class="checks">${phone}</ul></div><div class="chips"><button type="button" class="chip" data-review>Review setup</button></div><div class="say closed" hidden id="closed">Your browser kept this tab open. You can close it now.</div>`;
     },
     sources() {
       const list = sources();
