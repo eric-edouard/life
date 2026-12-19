@@ -48,7 +48,7 @@ test("the fix list: a bridge to sign in (signed out, or never linked) offers Sho
     {
       network: "telegram",
       options: ["show-on-computer", "later"],
-      question: "Connect Telegram in Life on your computer.",
+      question: "Connect Telegram from Life on your phone or your computer.",
       ref: "fix:not-linked/telegram",
     },
   ]);

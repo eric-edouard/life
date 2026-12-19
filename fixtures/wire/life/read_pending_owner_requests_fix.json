@@ -139,7 +139,7 @@
           "role": "later"
         }
       ],
-      "question": "Connect Instagram in Life on your computer.",
+      "question": "Connect Instagram from Life on your phone or your computer.",
       "ref": "fix:not-linked/instagram",
       "ridesOn": {
         "matterIds": [],

@@ -191,8 +191,11 @@ struct AskActionsSection: View {
             .filter { !(inProgress.isSigningIn && ask.isAnswerable && $0.signsIn == true) }
         let multi =
             requestForOwner.isMultiSelect ? [AnswerPills.Answer(id: AppPillID.donePicks, label: GlanceCopy.done)] : []
-        // A sign-in fix signs back in right here: its pill opens this phone's reconnect page, answering nothing.
-        let signInNetwork: String? = ask.isAnswerable && door != nil ? requestForOwner.signInNetwork : nil
+        // A sign-in fix signs back in right here: its pill opens this phone's reconnect page, answering nothing. Not on
+        // a card with a need (LINE's PIN): a sign-in is already under way there.
+        let signInNetwork: String? =
+            ask.isAnswerable && door != nil && requestForOwner.needs?.isEmpty != false
+            ? requestForOwner.signInNetwork : nil
         let signInHere: [AnswerPills.Answer] =
             signInNetwork == nil ? [] : [.init(id: AppPillID.signInHere, label: PhoneCopy.signInHere)]
         let hasGuess = look.guess != nil

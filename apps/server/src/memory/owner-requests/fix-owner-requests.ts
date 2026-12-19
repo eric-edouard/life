@@ -104,7 +104,7 @@ const signInFixOf = (n: SignIn): Fix => {
         context: `Life can read your ${n.label} messages and draft replies. You decide what to send.`,
         network: n.name,
         options: ["show-on-computer", "later"],
-        question: `Connect ${n.label} in Life on your computer.`,
+        question: `Connect ${n.label} from Life on your phone or your computer.`,
         ref: `fix:not-linked/${n.name}`,
         title: `Connect ${n.label}`,
       };
