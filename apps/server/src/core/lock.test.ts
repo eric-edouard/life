@@ -6,6 +6,7 @@ import {
   readdirSync,
   readFileSync,
   rmSync,
+  utimesSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
@@ -23,7 +24,7 @@ import {
   withSyncLock,
 } from "./lock";
 import { LIFE_STATE_DIR } from "./paths";
-import { MACHINE_DIR } from "./platform";
+import { isMac, MACHINE_DIR, WINDOWS } from "./platform";
 
 const lock = join(MACHINE_DIR, "archive.lock");
 
@@ -287,3 +288,45 @@ test("withSyncLock times out when held by a live owner, and releases cleanly whe
     rmSync(dir, { force: true, recursive: true });
   }
 });
+
+// A process that started after its lock file was written holds a reused pid, not the lock (Windows reuses pids fast,
+// and `taskkill /F` leaves a killed gateway's file). Linux has no start reader: any live pid still counts there.
+test.skipIf(!(isMac || WINDOWS))(
+  "a lock naming a live pid that started after the file was written blocks neither withSyncLock nor hold",
+  async () => {
+    const dir = mkdtempSync(join(tmpdir(), "life-reused-pid-"));
+    const path = join(dir, "sync.lock");
+    const unrelated = Bun.spawn([
+      process.execPath,
+      "-e",
+      "setTimeout(() => {}, 60_000)",
+    ]);
+    mkdirSync(MACHINE_DIR, { recursive: true });
+    try {
+      // The killed writer wrote it a minute ago (after boot); the live process now on its pid started just now.
+      const planted = (file: string) => {
+        writeFileSync(file, `${unrelated.pid}\n/elsewhere/state\nowner`);
+        const minuteAgo = new Date(Date.now() - 60_000);
+        utimesSync(file, minuteAgo, minuteAgo);
+      };
+      planted(path);
+      expect(held(path)).toBeNull();
+      expect(withSyncLock(path, () => "ran", 5, 200)).toBe("ran");
+      planted(lock);
+      expect(holder("archive")).toBeNull();
+      await hold("archive", LIFE_STATE_DIR, 5);
+      expect(holder("archive")).toMatchObject({ pid: String(process.pid) });
+
+      // The same live process, written after it started: its writer, kept.
+      writeFileSync(path, `${unrelated.pid}\nholder\nowner`);
+      expect(held(path)).toMatchObject({ pid: String(unrelated.pid) });
+      expect(() => withSyncLock(path, () => "never", 5, 40)).toThrow(
+        SyncLockTimeout
+      );
+    } finally {
+      unrelated.kill();
+      rmSync(lock, { force: true });
+      rmSync(dir, { force: true, recursive: true });
+    }
+  }
+);

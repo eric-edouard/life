@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { HOUR_PRICES, listUsdOf, priceOn } from "./prices";
+import { HOUR_PRICES, listUsdOf, OPENROUTER_DEEPSEEK, priceOn } from "./prices";
 
 test("a price holds from its day until a later row; a day before every row has none", () => {
   const rows = [
@@ -63,4 +63,23 @@ test("Claude on the embedded T3 prices its alias and its whole slug alike: opus 
     expect(listUsdOf(`claude:${slug}`, "2026-12-18", plain)).toBeCloseTo(usd);
     expect(listUsdOf(`claude:${alias}`, "2026-12-18", plain)).toBeCloseTo(usd);
   }
+});
+
+test("a Pi model on OpenRouter (`pi:<provider>/<id>`, T3's catalog slug) is priced at its OpenRouter row; Pi's default at the dearest", () => {
+  const tokens = { cached: 0, input: 1e6, output: 1e6 };
+  const day = "2026-12-18";
+  const row = listUsdOf(OPENROUTER_DEEPSEEK, day, tokens);
+  expect(row).toBeLessThan(1);
+  expect(
+    listUsdOf("pi:openrouter/deepseek/deepseek-v4.1-flash-1214", day, tokens)
+  ).toBe(row);
+  expect(listUsdOf("pi:default", day, tokens)).toBeGreaterThan(20);
+  // Another provider of Pi's reads the model's own row, under any prefix.
+  expect(listUsdOf("pi:anthropic/claude-haiku-5-5", day, tokens)).toBe(
+    listUsdOf("claude:claude-haiku-5-5", day, tokens)
+  );
+  // Claude's T3 instance runs Claude's default: priced as it, never at the dearest.
+  expect(listUsdOf("claudeAgent:default", day, tokens)).toBe(
+    listUsdOf("claude:default", day, tokens)
+  );
 });

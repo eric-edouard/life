@@ -8,7 +8,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { dirname, join } from "node:path";
-import { HOUR, MIN, realTime } from "../../core/clock";
+import { HOUR, iso, MIN, realTime } from "../../core/clock";
 import { readJson, writeJson } from "../../core/files";
 import { releasePath, takeOwned } from "../../core/lock";
 import { UV_MANAGED_PYTHON_ENV } from "../../core/pinned";
@@ -286,7 +286,7 @@ export async function installSpeech(
       try {
         writeFileSync(
           join(at.home, "check.log"),
-          `${new Date().toISOString()} exit ${r.code}${r.timedOut ? " (timed out)" : ""}\n${r.stdout ?? ""}${r.stderr ?? ""}`
+          `${iso(realTime())} exit ${r.code}${r.timedOut ? " (timed out)" : ""}\n${r.stdout ?? ""}${r.stderr ?? ""}`
         );
       } catch {
         // A log that cannot be written never changes the test's answer.

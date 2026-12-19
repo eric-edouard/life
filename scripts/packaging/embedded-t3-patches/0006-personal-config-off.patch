@@ -1,5 +1,5 @@
 diff --git a/apps/server/src/orchestration-v2/Adapters/ClaudeAdapter.test.ts b/apps/server/src/orchestration-v2/Adapters/ClaudeAdapter.test.ts
-index 6367617f..5960b0b1 100644
+index bb2ad0fb..23ca8b18 100644
 --- a/apps/server/src/orchestration-v2/Adapters/ClaudeAdapter.test.ts
 +++ b/apps/server/src/orchestration-v2/Adapters/ClaudeAdapter.test.ts
 @@ -449,6 +449,22 @@ const makeMcpSession = (
@@ -26,7 +26,7 @@ index 6367617f..5960b0b1 100644
    it.each([
      {
 diff --git a/apps/server/src/orchestration-v2/Adapters/ClaudeAdapter.ts b/apps/server/src/orchestration-v2/Adapters/ClaudeAdapter.ts
-index cbb962ae..c8a55f6a 100644
+index 2d436ef3..c6e9323a 100644
 --- a/apps/server/src/orchestration-v2/Adapters/ClaudeAdapter.ts
 +++ b/apps/server/src/orchestration-v2/Adapters/ClaudeAdapter.ts
 @@ -4335,6 +4335,37 @@ const decodeClaudeEnvSettings = Schema.decodeUnknownOption(
@@ -99,13 +99,24 @@ index cbb962ae..c8a55f6a 100644
            if (!shouldResume && turnInput.hostInstructions !== undefined) {
              deliveredHostInstructions.set(turnInput.threadId, turnInput.hostInstructions.text);
 diff --git a/apps/server/src/orchestration-v2/Adapters/CodexAdapter.test.ts b/apps/server/src/orchestration-v2/Adapters/CodexAdapter.test.ts
-index 3604119d..0df957c0 100644
+index 2f409e60..8b7774e3 100644
 --- a/apps/server/src/orchestration-v2/Adapters/CodexAdapter.test.ts
 +++ b/apps/server/src/orchestration-v2/Adapters/CodexAdapter.test.ts
-@@ -110,6 +110,31 @@ describe("codexThreadRuntimeParams tool hooks", () => {
+@@ -110,6 +110,42 @@ describe("codexThreadRuntimeParams tool hooks", () => {
        /^sha256:[0-9a-f]{64}$/,
      );
    });
++  it("turns hosted web search off on a thread the settings name by prefix, and only there", () => {
++    const params = (threadId: string) =>
++      CodexAdapter.codexThreadRuntimeParams({
++        ...base,
++        threadId: ThreadId.make(threadId),
++        toolHooks: [{ event: "preToolUse", argv: ["/bin/false"] }],
++        webSearchOffThreads: ["host-reads-"],
++      });
++    assert.equal(params("host-reads-1").config.web_search, "disabled");
++    assert.isUndefined(params("thread-hooks").config.web_search);
++  });
 +  it("switches the user's own hooks and plugins off by name, keeping T3's tool hook", () => {
 +    const { config } = CodexAdapter.codexThreadRuntimeParams({
 +      ...base,
@@ -135,10 +146,10 @@ index 3604119d..0df957c0 100644
      const { config } = CodexAdapter.codexThreadRuntimeParams({ ...base, toolHooks: [] });
      assert.isUndefined(config.hooks);
 diff --git a/apps/server/src/orchestration-v2/Adapters/CodexAdapter.ts b/apps/server/src/orchestration-v2/Adapters/CodexAdapter.ts
-index 5676fb7d..9158fe07 100644
+index 8ed6586d..a8923e84 100644
 --- a/apps/server/src/orchestration-v2/Adapters/CodexAdapter.ts
 +++ b/apps/server/src/orchestration-v2/Adapters/CodexAdapter.ts
-@@ -1856,6 +1856,54 @@ function codexMcpServerNames(config: {
+@@ -1856,6 +1856,61 @@ function codexMcpServerNames(config: {
    };
  }
  
@@ -156,10 +167,17 @@ index 5676fb7d..9158fe07 100644
 + */
 +function codexHostHooksConfig(input: {
 +  readonly threadId: ThreadId | null;
++  readonly runtimePolicy?: { readonly cwd?: string | null | undefined } | undefined;
 +  readonly toolHooks: ReadonlyArray<ToolHook> | undefined;
 +  readonly personalConfigOff?: CodexPersonalConfigOff | undefined;
++  readonly webSearchOffThreads?: ReadonlyArray<string> | undefined;
 +}): Record<string, Schema.Json> {
 +  const off = input.personalConfigOff;
++  const threadId = input.threadId;
++  // A thread the host holds to its own tools: Codex's hosted web search (and its page fetch) off.
++  const webSearchOff =
++    threadId !== null &&
++    (input.webSearchOffThreads ?? []).some((prefix) => threadId.startsWith(prefix));
 +  const hooksOn =
 +    input.threadId !== null && input.toolHooks !== undefined && input.toolHooks.length > 0;
 +  const toolHooks = (
@@ -170,6 +188,7 @@ index 5676fb7d..9158fe07 100644
 +          hooks: input.toolHooks ?? [],
 +          windows: process.platform === "win32",
 +          systemRoot: process.env.SystemRoot,
++          cwd: input.runtimePolicy?.cwd,
 +        })
 +      : {}
 +  ) as { hooks?: { state?: Record<string, Schema.Json> } & Record<string, Schema.Json> };
@@ -181,8 +200,7 @@ index 5676fb7d..9158fe07 100644
 +      ? undefined
 +      : { ...toolHooks.hooks, state: { ...personalState, ...toolHooks.hooks?.state } };
 +  return {
-+    // Web search runs at OpenAI, out of the tool hooks' reach, so it is off with them.
-+    ...(hooksOn ? { web_search: "disabled" } : {}),
++    ...(webSearchOff ? { web_search: "disabled" } : {}),
 +    ...(hooks === undefined ? {} : { hooks }),
 +    ...(off === undefined || off.pluginIds.length === 0
 +      ? {}
@@ -193,41 +211,45 @@ index 5676fb7d..9158fe07 100644
  export function codexThreadRuntimeParams(input: {
    readonly threadId: ThreadId | null;
    readonly mcpSession: McpProviderSession.McpProviderSessionConfig | undefined;
-@@ -1866,6 +1914,8 @@ export function codexThreadRuntimeParams(input: {
+@@ -1866,6 +1921,10 @@ export function codexThreadRuntimeParams(input: {
    readonly backgroundCompaction: boolean;
    readonly lateBackgroundCompaction: boolean;
    readonly toolHooks: ReadonlyArray<ToolHook> | undefined;
 +  /** His own hooks and plugins to switch off for this thread, when the settings keep them out. */
 +  readonly personalConfigOff?: CodexPersonalConfigOff | undefined;
++  /** The settings' `hostedWebSearchOffThreads`: this thread's web search is off when its id has one. */
++  readonly webSearchOffThreads?: ReadonlyArray<string> | undefined;
  }): {
    readonly cwd?: string;
    readonly model?: string;
-@@ -1937,18 +1987,7 @@ export function codexThreadRuntimeParams(input: {
+@@ -1936,17 +1995,9 @@ export function codexThreadRuntimeParams(input: {
+           }),
        ...mcpServerConfig,
        // The settings' tool hooks run before and after every local tool call, whatever the
-       // approval policy; web search runs at OpenAI, out of their reach, so it is off with them.
+-      // approval policy; web search runs at OpenAI, out of their reach.
 -      ...(input.threadId === null || input.toolHooks === undefined || input.toolHooks.length === 0
 -        ? {}
--        : {
--            web_search: "disabled",
--            ...(codexToolHooksConfig({
--              node: process.execPath,
--              threadId: input.threadId,
--              hooks: input.toolHooks,
--              windows: process.platform === "win32",
--              systemRoot: process.env.SystemRoot,
--            }) as Record<string, Schema.Json>),
--          }),
+-        : (codexToolHooksConfig({
+-            node: process.execPath,
+-            threadId: input.threadId,
+-            hooks: input.toolHooks,
+-            windows: process.platform === "win32",
+-            systemRoot: process.env.SystemRoot,
+-            cwd: input.runtimePolicy?.cwd,
+-          }) as Record<string, Schema.Json>)),
++      // approval policy; web search runs at OpenAI, out of their reach, and is off on the
++      // threads the settings hold to the host's own tools (`hostedWebSearchOffThreads`).
 +      ...codexHostHooksConfig(input),
        // A partial entry for a server Codex has no definition of fails the thread, so only the
        // names its config defines are switched off.
        ...Object.fromEntries(
-@@ -2493,6 +2532,41 @@ export const makeCodexAdapter = Effect.fn("makeCodexAdapter")(function* (
+@@ -2491,6 +2542,42 @@ export const makeCodexAdapter = Effect.fn("makeCodexAdapter")(function* (
            environment: resolvedRuntime?.environment ?? adapterOptions.environment,
            ...(hooksOn ? { configArgs: CODEX_HOOK_HASH_CANARY.args } : {}),
          });
 +        // The settings keep the user's own hooks and plugins out: Codex names them for each cwd a thread runs in (after
 +        // initialize), and every thread's config switches all named so far off. A failed read fails, never runs them.
++        const sessionWebSearchOffThreads = input.hostedWebSearchOffThreads ?? [];
 +        let sessionPersonalConfigOff: CodexPersonalConfigOff | undefined =
 +          input.personalHooksAndPlugins === false ? { hookKeys: [], pluginIds: [] } : undefined;
 +        const learnPersonalConfig = (cwd: string | null | undefined) =>
@@ -264,7 +286,7 @@ index 5676fb7d..9158fe07 100644
          const backgroundCompactionEnabled = input.backgroundCompaction ?? Effect.succeed(false);
          const codexZone = codexTimeZone(resolvedRuntime?.environment ?? adapterOptions.environment);
          const additionalContextByThread = yield* Ref.make(
-@@ -2640,6 +2714,7 @@ export const makeCodexAdapter = Effect.fn("makeCodexAdapter")(function* (
+@@ -2643,6 +2730,7 @@ export const makeCodexAdapter = Effect.fn("makeCodexAdapter")(function* (
                  });
                }
              }
@@ -272,7 +294,7 @@ index 5676fb7d..9158fe07 100644
              yield* Ref.set(initialized, true);
            }),
          );
-@@ -2679,7 +2754,14 @@ export const makeCodexAdapter = Effect.fn("makeCodexAdapter")(function* (
+@@ -2682,7 +2770,14 @@ export const makeCodexAdapter = Effect.fn("makeCodexAdapter")(function* (
                }),
              );
          // Read per thread: a workspace's project config can add its own servers.
@@ -287,76 +309,88 @@ index 5676fb7d..9158fe07 100644
            ensureInitialized.pipe(
              Effect.andThen(
                client.request("config/read", {
-@@ -9125,6 +9207,7 @@ export const makeCodexAdapter = Effect.fn("makeCodexAdapter")(function* (
+@@ -9128,6 +9223,8 @@ export const makeCodexAdapter = Effect.fn("makeCodexAdapter")(function* (
                  excludeTurns: true,
                  ...codexThreadRuntimeParams({
                    toolHooks: sessionToolHooks,
 +                  personalConfigOff: sessionPersonalConfigOff,
++                  webSearchOffThreads: sessionWebSearchOffThreads,
                    backgroundCompaction: asyncCompaction,
                    lateBackgroundCompaction: supportsCompactionThreshold,
                    threadId: turnInput.threadId,
-@@ -9593,6 +9676,7 @@ export const makeCodexAdapter = Effect.fn("makeCodexAdapter")(function* (
+@@ -9596,6 +9693,8 @@ export const makeCodexAdapter = Effect.fn("makeCodexAdapter")(function* (
                      excludeTurns: true,
                      ...codexThreadRuntimeParams({
                        toolHooks: sessionToolHooks,
 +                      personalConfigOff: sessionPersonalConfigOff,
++                      webSearchOffThreads: sessionWebSearchOffThreads,
                        backgroundCompaction,
                        lateBackgroundCompaction: supportsCompactionThreshold,
                        threadId: providerThread.appThreadId,
-@@ -9793,6 +9877,7 @@ export const makeCodexAdapter = Effect.fn("makeCodexAdapter")(function* (
+@@ -9796,6 +9895,8 @@ export const makeCodexAdapter = Effect.fn("makeCodexAdapter")(function* (
                    .request("thread/start", {
                      ...codexThreadRuntimeParams({
                        toolHooks: sessionToolHooks,
 +                      personalConfigOff: sessionPersonalConfigOff,
++                      webSearchOffThreads: sessionWebSearchOffThreads,
                        backgroundCompaction,
                        lateBackgroundCompaction: supportsCompactionThreshold,
                        threadId: threadInput.threadId,
-@@ -9857,6 +9942,7 @@ export const makeCodexAdapter = Effect.fn("makeCodexAdapter")(function* (
+@@ -9860,6 +9961,8 @@ export const makeCodexAdapter = Effect.fn("makeCodexAdapter")(function* (
                  excludeTurns: true,
                  ...codexThreadRuntimeParams({
                    toolHooks: sessionToolHooks,
 +                  personalConfigOff: sessionPersonalConfigOff,
++                  webSearchOffThreads: sessionWebSearchOffThreads,
                    backgroundCompaction: asyncCompaction,
                    lateBackgroundCompaction: supportsCompactionThreshold,
                    threadId: appThreadId,
-@@ -11194,6 +11280,7 @@ export const makeCodexAdapter = Effect.fn("makeCodexAdapter")(function* (
+@@ -11197,6 +11300,8 @@ export const makeCodexAdapter = Effect.fn("makeCodexAdapter")(function* (
                    excludeTurns: true,
                    ...codexThreadRuntimeParams({
                      toolHooks: sessionToolHooks,
 +                    personalConfigOff: sessionPersonalConfigOff,
++                    webSearchOffThreads: sessionWebSearchOffThreads,
                      backgroundCompaction: asyncCompaction,
                      lateBackgroundCompaction: supportsCompactionThreshold,
                      threadId: threadInput.providerThread.appThreadId,
-@@ -11252,6 +11339,7 @@ export const makeCodexAdapter = Effect.fn("makeCodexAdapter")(function* (
+@@ -11255,6 +11360,8 @@ export const makeCodexAdapter = Effect.fn("makeCodexAdapter")(function* (
                  ...(boundary.lastTurnId === undefined ? {} : { lastTurnId: boundary.lastTurnId }),
                  ...codexThreadRuntimeParams({
                    toolHooks: sessionToolHooks,
 +                  personalConfigOff: sessionPersonalConfigOff,
++                  webSearchOffThreads: sessionWebSearchOffThreads,
                    backgroundCompaction: forkBackgroundCompaction,
                    lateBackgroundCompaction: supportsCompactionThreshold,
                    threadId: threadInput.targetThreadId,
 diff --git a/apps/server/src/orchestration-v2/ProviderSessionManager.ts b/apps/server/src/orchestration-v2/ProviderSessionManager.ts
-index 65136338..23735510 100644
+index 65136338..c89b61c9 100644
 --- a/apps/server/src/orchestration-v2/ProviderSessionManager.ts
 +++ b/apps/server/src/orchestration-v2/ProviderSessionManager.ts
-@@ -589,6 +589,12 @@ export const layerWithOptions = (
+@@ -589,6 +589,18 @@ export const layerWithOptions = (
        const toolHooks = Option.isNone(serverSettings)
          ? Effect.succeed([])
          : serverSettings.value.getSettings.pipe(Effect.map((settings) => settings.toolHooks));
 +      // Read at each open beside the hooks: unreadable settings fail the open.
-+      const personalHooksAndPlugins = Option.isNone(serverSettings)
-+        ? Effect.succeed(true)
++      const hostSettings = Option.isNone(serverSettings)
++        ? Effect.succeed({
++            personalHooksAndPlugins: true,
++            hostedWebSearchOffThreads: [] as ReadonlyArray<string>,
++          })
 +        : serverSettings.value.getSettings.pipe(
-+            Effect.map((settings) => settings.personalHooksAndPlugins),
++            Effect.map((settings) => ({
++              personalHooksAndPlugins: settings.personalHooksAndPlugins,
++              hostedWebSearchOffThreads: settings.hostedWebSearchOffThreads,
++            })),
 +          );
        // Read per turn, so the feedback instruction follows the setting without a restart.
        const agentFeedbackMode = Option.isNone(serverSettings)
          ? Effect.succeed("off" as const)
-@@ -3797,6 +3803,16 @@ export const layerWithOptions = (
+@@ -3797,6 +3809,16 @@ export const layerWithOptions = (
                      promptSuggestions: promptSuggestionsEnabled,
                      backgroundCompaction: backgroundCompactionEnabled,
                      toolHooks: sessionToolHooks,
-+                    personalHooksAndPlugins: yield* personalHooksAndPlugins.pipe(
++                    ...(yield* hostSettings.pipe(
 +                      Effect.mapError(
 +                        (cause) =>
 +                          new ProviderSessionOpenError({
@@ -365,7 +399,7 @@ index 65136338..23735510 100644
 +                            cause,
 +                          }),
 +                      ),
-+                    ),
++                    )),
                      ...(input.resumeFromSession === undefined
                        ? {}
                        : { resumeFromSession: input.resumeFromSession }),
@@ -396,13 +430,13 @@ index 285a2f18..eb6a8433 100644
  
  export interface CodexAppServerProviderSnapshot {
 diff --git a/packages/contracts/src/server.ts b/packages/contracts/src/server.ts
-index 0b79d3cb..a8233739 100644
+index 1ae449df..23050c0c 100644
 --- a/packages/contracts/src/server.ts
 +++ b/packages/contracts/src/server.ts
-@@ -300,10 +300,16 @@ export const ServerProvider = Schema.Struct({
-   /**
+@@ -301,10 +301,16 @@ export const ServerProvider = Schema.Struct({
     * What a hosting app can count on before a session starts: `toolHooks`, every tool call of this
-    * instance passes the settings' tool hooks in every mode (natively ungated tools are off);
+    * instance passes the settings' tool hooks in every mode, but a provider's hosted tools (Codex's
+    * web search) that run at the provider;
 -   * `hostInstructions`, the host's per-thread instructions reach the model.
 +   * `hostInstructions`, the host's per-thread instructions reach the model; `personalConfigOff`,
 +   * with the settings' `personalHooksAndPlugins: false` none of the user's own hooks or plugins
@@ -419,10 +453,10 @@ index 0b79d3cb..a8233739 100644
    supportsConversationRollback: Schema.optional(Schema.Boolean),
    supportsTextGeneration: Schema.optional(Schema.Boolean),
 diff --git a/packages/contracts/src/settings.ts b/packages/contracts/src/settings.ts
-index 1e7fecff..08bb6e13 100644
+index 1e7fecff..6a083672 100644
 --- a/packages/contracts/src/settings.ts
 +++ b/packages/contracts/src/settings.ts
-@@ -1761,6 +1761,12 @@ export const ServerSettings = Schema.Struct({
+@@ -1761,6 +1761,19 @@ export const ServerSettings = Schema.Struct({
    mcpServers: McpServers.pipe(Schema.withDecodingDefault(Effect.succeed({}))),
    /** Commands run around every tool call of every provider session (see ToolHook); edit in settings.json. */
    toolHooks: Schema.Array(ToolHook).pipe(Schema.withDecodingDefault(Effect.succeed([]))),
@@ -432,19 +466,28 @@ index 1e7fecff..08bb6e13 100644
 +   * hooks still run. Edit in settings.json.
 +   */
 +  personalHooksAndPlugins: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(true))),
++  /**
++   * Thread id prefixes whose provider sessions run with the provider's hosted web search off
++   * (Codex's `web_search`), for threads the host holds to its own tools. Edit in settings.json.
++   */
++  hostedWebSearchOffThreads: Schema.Array(Schema.String).pipe(
++    Schema.withDecodingDefault(Effect.succeed([])),
++  ),
    codexMcpToolApprovals: Schema.Array(CodexMcpToolApproval).pipe(
      Schema.withDecodingDefault(Effect.succeed([])),
    ),
 diff --git a/packages/provider-core/src/server/ProviderAdapter.ts b/packages/provider-core/src/server/ProviderAdapter.ts
-index dc765c16..5f490898 100644
+index dc765c16..1da4bf9b 100644
 --- a/packages/provider-core/src/server/ProviderAdapter.ts
 +++ b/packages/provider-core/src/server/ProviderAdapter.ts
-@@ -600,6 +600,8 @@ export interface ProviderAdapterOpenSessionInput {
+@@ -600,6 +600,10 @@ export interface ProviderAdapterOpenSessionInput {
    readonly backgroundCompaction?: Effect.Effect<boolean>;
    /** The settings' tool hooks, run around every tool call in every mode (see ToolHook). */
    readonly toolHooks?: ReadonlyArray<ToolHook>;
 +  /** The settings' `personalHooksAndPlugins`: false keeps the user's own hooks and plugins out. */
 +  readonly personalHooksAndPlugins?: boolean;
++  /** The settings' `hostedWebSearchOffThreads`: threads by id prefix with hosted web search off. */
++  readonly hostedWebSearchOffThreads?: ReadonlyArray<string>;
    readonly resumeFromSession?: OrchestrationV2ProviderSession;
    readonly initialNativeThreadId?: string;
    readonly initialProviderItemIdentityVersion?: 2;

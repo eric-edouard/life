@@ -725,6 +725,28 @@ describe("Windows install proof planning", () => {
       },
       true,
     ],
+    ...[
+      "apps/server/src/core/lock.ts",
+      "apps/server/src/core/process-start.ts",
+      "apps/server/src/host/http/mac-link.ts",
+      "apps/server/src/host/connector/oauth-store.ts",
+      "apps/server/src/host/status/app-answer.ts",
+    ].map(
+      (file) =>
+        [
+          `a branch run touching ${file}`,
+          { ...dispatch, changedFiles: [file] },
+          true,
+        ] as const
+    ),
+    [
+      "a branch run touching other host HTTP code",
+      {
+        ...dispatch,
+        changedFiles: ["apps/server/src/host/http/status-reads.ts"],
+      },
+      false,
+    ],
     [
       "a branch run touching Windows packaging",
       { ...dispatch, changedFiles: ["scripts/packaging/windows-t3.ts"] },

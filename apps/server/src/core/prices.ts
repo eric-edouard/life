@@ -180,21 +180,43 @@ export const priceOn = <P>(rows: Row<P>[], item: string, day: string) =>
     .filter((r) => r.item === item && r.from <= day)
     .toSorted((a, b) => b.from.localeCompare(a.from))[0];
 
+/** The runtime whose `default` a T3 instance runs (its own default, priced as that runtime's). */
+const DEFAULT_OF: Record<string, string> = { claudeAgent: "claude" };
+
+/** Model `model`'s row in force on `day` under any prefix (an agent's T3 instance names no provider of Life's). */
+const anyPrefixRowOn = (model: string, day: string) =>
+  TOKEN_PRICES.filter((r) => r.item.endsWith(`:${model}`))
+    .map((r) => priceOn(TOKEN_PRICES, r.item, day))
+    .find((r) => r !== undefined);
+
 /**
- * `item`'s token row (`<instance>:<model>`) in force on `day`: its own, else its model's under any prefix (an agent's
- * T3 instance names no provider of Life's, `claudeAgent:claude-opus-5-5` reads `claude:claude-opus-5-5`'s).
+ * `item`'s token row (`<instance>:<model>`) in force on `day`: its own; else a Pi model's, which T3's Pi catalog names
+ * `<provider>/<id>`, at its provider (`pi:openrouter/deepseek/x` reads `openrouter:deepseek/x`'s), else its id's under
+ * any prefix (`pi:anthropic/claude-opus-5-5` reads `claude:claude-opus-5-5`'s); else its model's under any prefix
+ * (`claudeAgent:claude-opus-5-5` reads `claude:claude-opus-5-5`'s). `default` names each runtime's own default: an
+ * instance's reads its runtime's (`DEFAULT_OF`), never another's.
  */
 const tokenRowOn = (item: string, day: string) => {
-  const model = item.slice(item.indexOf(":") + 1);
+  const colon = item.indexOf(":");
+  const model = item.slice(colon + 1);
+  const slash = model.indexOf("/");
+  const id = model.slice(slash + 1);
+  const own = DEFAULT_OF[item.slice(0, colon)];
   return (
     priceOn(TOKEN_PRICES, item, day) ??
-    TOKEN_PRICES.filter((r) => r.item.endsWith(`:${model}`))
-      .map((r) => priceOn(TOKEN_PRICES, r.item, day))
-      .find((r) => r !== undefined)
+    (slash > 0
+      ? (priceOn(TOKEN_PRICES, `${model.slice(0, slash)}:${id}`, day) ??
+        anyPrefixRowOn(id, day))
+      : undefined) ??
+    (model === "default"
+      ? own === undefined
+        ? undefined
+        : priceOn(TOKEN_PRICES, `${own}:default`, day)
+      : anyPrefixRowOn(model, day))
   );
 };
 
-/** Whether `item` (`<runtime>:<model>`) has a row in force on `day` (`tokenRowOn`); one without is priced at its runtime's dearest (`listUsdOf`). */
+/** Whether `item` (`<runtime>:<model>`) has a row in force on `day` (`tokenRowOn`); one without is priced at the dearest (`listUsdOf`). */
 export const isPricedOn = (item: string, day: string) =>
   tokenRowOn(item, day) !== undefined;
 

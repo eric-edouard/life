@@ -23,7 +23,6 @@ interface Call {
   event?: "preToolUse" | "postToolUse";
   input: unknown;
   isSubagent?: boolean;
-  kind: string;
   threadId?: string;
   toolName: string;
 }
@@ -50,7 +49,6 @@ const run = (call: Call | string, env: Record<string, string> = {}) =>
 
 const shell = (toolName: string, input: unknown): Call => ({
   input,
-  kind: "shell",
   toolName,
 });
 
@@ -69,6 +67,20 @@ test("Codex's shell, as Bash with a string or an argv command: a send refused wi
   expect((await run(shell("Bash", { command: "ls" }))).code).toBe(0);
 });
 
+test("every driver's shell is read as a shell by its tool name alone: a send through any of them refused", async () => {
+  for (const toolName of [
+    "exec_command",
+    "shell",
+    "shell_command",
+    "local_shell",
+  ]) {
+    const send = await run(
+      shell(toolName, { cmd: "gog gmail send --to someone@example.com" })
+    );
+    expect([toolName, send.code]).toEqual([toolName, 2]);
+  }
+});
+
 test("Pi's lowercase bash, write and edit are guarded like Claude's", async () => {
   const send = await run(
     shell("bash", { command: "gog gmail send --to someone@example.com" })
@@ -80,7 +92,6 @@ test("Pi's lowercase bash, write and edit are guarded like Claude's", async () =
       (
         await run({
           input: { content: "see web.whatsapp.com", path: "/w/draft.md" },
-          kind: "file-change",
           toolName,
         })
       ).code
@@ -91,7 +102,6 @@ test("Pi's lowercase bash, write and edit are guarded like Claude's", async () =
 test("a write through his Life connector on any server but the agent tool server is refused", async () => {
   const write = await run({
     input: { item: "x" },
-    kind: "mcp",
     toolName: "mcp__life__change_todo_item",
   });
   expect([write.code, write.stderr]).toEqual([
@@ -100,7 +110,6 @@ test("a write through his Life connector on any server but the agent tool server
   ]);
   const read = await run({
     input: {},
-    kind: "mcp",
     toolName: "mcp__life__read_day",
   });
   expect(read.code).toBe(0);
@@ -109,7 +118,6 @@ test("a write through his Life connector on any server but the agent tool server
 test("a subagent's call to the agent tool server is refused; the agent's own is not", async () => {
   const finish = {
     input: {},
-    kind: "mcp",
     toolName: "mcp__agent_service__finish_assignment",
   };
   const helper = await run({ ...finish, isSubagent: true });
@@ -131,7 +139,6 @@ test("after a call: a shell's and an outside MCP server's result get the notice,
   expect([ran.code, JSON.parse(ran.stdout)]).toEqual([0, notice]);
   const outside = await after({
     input: {},
-    kind: "mcp",
     threadId: "thread-7",
     toolName: "mcp__made_up__create_issue",
   });
@@ -139,7 +146,6 @@ test("after a call: a shell's and an outside MCP server's result get the notice,
   // A delegated task's result says what Life does at the turn's end, where T3's own words may say to end it.
   const task = await after({
     input: {},
-    kind: "mcp",
     threadId: "thread-7",
     toolName: "mcp__t3-code__delegate_task",
   });
@@ -149,7 +155,6 @@ test("after a call: a shell's and an outside MCP server's result get the notice,
   // Regression case: task-status-next-unanswered. T3's `next` on a task's status says to end the turn too.
   const status = await after({
     input: { taskId: "t1" },
-    kind: "mcp",
     threadId: "thread-7",
     toolName: "mcp__t3_code__task_status",
   });
@@ -158,7 +163,6 @@ test("after a call: a shell's and an outside MCP server's result get the notice,
   });
   const own = await after({
     input: {},
-    kind: "mcp",
     toolName: "mcp__agent_service__finish_assignment",
   });
   expect([own.code, own.stdout]).toEqual([0, ""]);
@@ -213,7 +217,6 @@ test("fails closed: malformed stdin, a call missing its thread, or missing facts
           event: "preToolUse",
           input: {},
           isSubagent: false,
-          kind: "shell",
           toolName: "Bash",
         })
       )
@@ -227,7 +230,6 @@ test("fails closed: malformed stdin, a call missing its thread, or missing facts
       await run({
         event: "postToolUse",
         input: null,
-        kind: "other",
         toolName: "Weird",
       })
     ).code
@@ -237,15 +239,14 @@ test("fails closed: malformed stdin, a call missing its thread, or missing facts
 test("on a read-only turn's thread, every call but Life's two tool servers' and the provider's schema lookup is refused; the same calls run on any other thread", async () => {
   const reads = `${READS_THREAD}t1`;
   for (const call of [
-    { input: { file_path: "/etc/hosts" }, kind: "file-read", toolName: "Read" },
+    { input: { file_path: "/etc/hosts" }, toolName: "Read" },
     shell("Bash", { command: "ls" }),
-    { input: { path: "x" }, kind: "file-change", toolName: "write" },
+    { input: { path: "x" }, toolName: "write" },
     {
       input: { task: "x" },
-      kind: "mcp",
       toolName: "mcp__t3-code__delegate_task",
     },
-    { input: {}, kind: "mcp", toolName: "mcp__probe__read_thing" },
+    { input: {}, toolName: "mcp__probe__read_thing" },
   ]) {
     const refused = await run({ ...call, threadId: reads });
     expect([call.toolName, refused.code]).toEqual([call.toolName, 2]);
@@ -257,9 +258,7 @@ test("on a read-only turn's thread, every call but Life's two tool servers' and 
     "mcp__life_connector__search",
     "mcp__agent_service__finish_assignment",
   ]) {
-    expect(
-      (await run({ input: {}, kind: "mcp", threadId: reads, toolName })).code
-    ).toBe(0);
+    expect((await run({ input: {}, threadId: reads, toolName })).code).toBe(0);
   }
   expect(
     (await run({ ...shell("Bash", { command: "ls" }), threadId: "t1" })).code

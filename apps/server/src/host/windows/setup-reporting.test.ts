@@ -1,4 +1,7 @@
 import { describe, expect, test } from "bun:test";
+import { mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { LIFE_STATE_DIR } from "../../core/paths";
 import { readSettings, setSettings } from "../../core/settings";
 import { REFUSED_HELPER } from "./children";
 import {
@@ -253,5 +256,49 @@ describe("setup reporting", () => {
       const { setup: _, ...rest } = now.reporting ?? {};
       return { reporting: rest };
     });
+  });
+
+  test("on the supervisor's loop, a settings lock another live process holds skips the write at once; the next /app writes it", () => {
+    const lock = join(LIFE_STATE_DIR, "settings.lock");
+    const other = Bun.spawn([
+      process.execPath,
+      "-e",
+      "setTimeout(() => {}, 60_000)",
+    ]);
+    mkdirSync(LIFE_STATE_DIR, { recursive: true });
+    const sent: Sent[] = [];
+    const reporter = createSetupReporter({
+      isFinished: () => true,
+      now: () => 1_000_000,
+      read: () => readSettings().reporting?.setup,
+      send: (payload) => {
+        sent.push(payload);
+      },
+    });
+    try {
+      setSettings((now) => ({
+        reporting: {
+          ...now.reporting,
+          setup: ["0b5c6a1e-6f4e-4c4b-9a53-0f6a8d1c2e3f", 0],
+        },
+      }));
+      // Written under the lock before the other process took it; now it holds it.
+      writeFileSync(lock, `${other.pid}\nholder\nowner`);
+      const started = performance.now();
+      reporter.progress();
+      expect(performance.now() - started).toBeLessThan(100);
+      expect(sent).toStrictEqual([]);
+      rmSync(lock, { force: true });
+      reporter.progress();
+      expect(sent.map((s) => s.event)).toStrictEqual(["setup_finished"]);
+      expect(readSettings().reporting?.setup).toBe(false);
+    } finally {
+      other.kill();
+      rmSync(lock, { force: true });
+      setSettings((now) => {
+        const { setup: _, ...rest } = now.reporting ?? {};
+        return { reporting: rest };
+      });
+    }
   });
 });

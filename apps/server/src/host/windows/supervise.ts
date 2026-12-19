@@ -1,6 +1,7 @@
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { MIN, SECOND } from "../../core/clock";
+import { clock, MIN, SECOND } from "../../core/clock";
+import { SyncLockTimeout } from "../../core/lock";
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
 import { APP_MACHINE_DIR, SETUP_PAGE_FILE, WINDOWS } from "../../core/platform";
@@ -19,7 +20,7 @@ import { readVoiceServerFingerprint } from "../processes/voice";
 import { reconcileVoiceSwitches } from "../processes/voice-switches";
 import {
   acknowledgeComputerHandoffs,
-  clearComputerHandoff,
+  clearComputerHandoffs,
 } from "../setup/computer-handoffs";
 import { openComputerHandoffAction } from "../setup/open-computer-handoff";
 import { appAnswer } from "../status/app-answer";
@@ -98,7 +99,7 @@ export interface SupervisorMachine {
 export const MENU_READ_MS = 30 * SECOND;
 
 /** `read`'s answer, or `fallback` once `ms` passed without one (the read itself may still finish, unheard). */
-export async function within<T>(
+export async function answerWithin<T>(
   read: Promise<T>,
   ms: number,
   fallback: () => T
@@ -371,6 +372,56 @@ export function trayStepOf(click: Exclude<TrayClick, "quit">) {
 /** How often the Windows supervisor checks `computer-handoffs.json` for newly queued steps so ack latency stays under ~2s. */
 const HANDOFF_POLL_MS = 2 * SECOND;
 
+/**
+ * The tray's handoff acks and dismissals, written from the supervisor's one loop: each write tries the handoffs' lock
+ * once, so a busy lock never freezes the page and the tray. A skipped write stays pending and is tried again on the
+ * next tray line or handoff poll (`flush`); a busy streak is logged once.
+ */
+export function trayHandoffWritesOf(refreshTrayMenu: () => void) {
+  const acks = new Set<string>();
+  const dismissals = new Set<string>();
+  let isBusy = false;
+  const flush = (): void => {
+    try {
+      if (acks.size > 0) {
+        acknowledgeComputerHandoffs([...acks], clock(), 0);
+        acks.clear();
+      }
+      if (dismissals.size > 0) {
+        const cleared = clearComputerHandoffs([...dismissals], 0);
+        dismissals.clear();
+        if (cleared > 0) {
+          refreshTrayMenu();
+        }
+      }
+      isBusy = false;
+    } catch (error) {
+      if (!(error instanceof SyncLockTimeout)) {
+        // Not a busy lock: retrying would fail the same way.
+        acks.clear();
+        dismissals.clear();
+        reportSupervisorError(error);
+      } else if (!isBusy) {
+        isBusy = true;
+        reportSupervisorError(error);
+      }
+    }
+  };
+  return {
+    ack(ids: readonly string[]) {
+      for (const id of ids) {
+        acks.add(id);
+      }
+      flush();
+    },
+    dismiss(id: string) {
+      dismissals.add(id);
+      flush();
+    },
+    flush,
+  };
+}
+
 /** Routes one line emitted by `tray.ps1` (menu click, handoff ack, handoff click, or handoff dismiss). Pure dispatch. */
 export function dispatchTrayLine(
   line: string,
@@ -554,6 +605,7 @@ export async function superviseCommand(): Promise<number> {
     supervisor.menu().then(tell).catch(reportSupervisorError);
   };
 
+  const handoffWrites = trayHandoffWritesOf(refreshTrayMenu);
   const clicking = readClicks(tray.stdout, {
     onClick: (click) => {
       if (click === "quit") {
@@ -562,19 +614,13 @@ export async function superviseCommand(): Promise<number> {
         page.open(trayStepOf(click));
       }
     },
-    onHandoffAck: (ids) => {
-      acknowledgeComputerHandoffs(ids);
-    },
+    onHandoffAck: (ids) => handoffWrites.ack(ids),
     onHandoffClick: (id) => {
       handleWindowsHandoffClick(id, {
         openPage: (step) => page.open(step),
       });
     },
-    onHandoffDismiss: (id) => {
-      if (clearComputerHandoff(id)) {
-        refreshTrayMenu();
-      }
-    },
+    onHandoffDismiss: (id) => handoffWrites.dismiss(id),
   });
 
   // The menu's own items (Set up, Pair, Quit) before the first reconcile, which may take a while: never an empty tray.
@@ -598,7 +644,7 @@ export async function superviseCommand(): Promise<number> {
   let lastHandoffsVersion = computerHandoffsVersionOf(readComputerHandoffs());
   // The menu reads the integrations, some over the network: one that never answers keeps the tray's last menu.
   const menuNow = () =>
-    within(supervisor.menu(), MENU_READ_MS, () => {
+    answerWithin(supervisor.menu(), MENU_READ_MS, () => {
       reportSupervisorError(new Error("tray menu read timed out"));
       return lastMenu;
     });
@@ -613,6 +659,7 @@ export async function superviseCommand(): Promise<number> {
   });
   updates.look();
   handoffTimer = setInterval(() => {
+    handoffWrites.flush();
     const version = computerHandoffsVersionOf(readComputerHandoffs());
     if (version !== lastHandoffsVersion) {
       lastHandoffsVersion = version;

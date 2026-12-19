@@ -21,10 +21,14 @@ import {
   canResumeWork,
   readIsHeld,
 } from "../../agent-service-reads/requested-work";
-import { clock, HOUR } from "../../core/clock";
+import { clock, MIN } from "../../core/clock";
 import { log } from "../../core/log";
 import { isOwnLife } from "../../core/platform";
-import { initiativeSince, requestedWorkSince } from "../../core/settings";
+import {
+  initiativeSince,
+  readPreferences,
+  requestedWorkSince,
+} from "../../core/settings";
 import { monthBudgetOf } from "../../host/status/spending";
 import { readIsDirect } from "../../memory/matters/matter-direct";
 import {
@@ -354,8 +358,9 @@ async function dispatchWake(
   return { run: await runtime.send(agent, session, msg) };
 }
 
-/** How much later a wake that is not his answer comes once the month's amount is passed. */
-const SLOW_BY = HOUR;
+/** Past the month's amount, how much later background work wakes (his `pastMonthWakeDelayMinutes`); his answers never wait. */
+export const pastMonthDelayOf = (isPassed = false) =>
+  isPassed ? readPreferences().pastMonthWakeDelayMinutes * MIN : 0;
 
 /**
  * Starts the turns due now: his answers and new assignments' first turns first, then the oldest deadline, until 3 have
@@ -365,8 +370,7 @@ const SLOW_BY = HOUR;
 export async function wakeDue(agentService: AgentService) {
   const t = clock().getTime();
   const month = monthBudgetOf();
-  // Past the month's amount, background work slows: his answers still wake at once (recording and answering never stop).
-  const slowBy = month?.isPassed ? SLOW_BY : 0;
+  const slowBy = pastMonthDelayOf(month?.isPassed);
   const isHeld = readIsHeld();
   const isDirect = readIsDirect();
   const due = openAssignments(agentService.db)

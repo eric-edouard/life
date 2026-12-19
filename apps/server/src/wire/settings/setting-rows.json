@@ -933,6 +933,70 @@
     }
   },
   {
+    "key": "preferences.workSpendingStopPercent",
+    "label": "Spending stop per task",
+    "caption": "Percent of your monthly limit",
+    "section": "ai",
+    "info": {
+      "title": "Spending stop per task",
+      "what": "How much of your monthly limit one piece of agent work may spend before it stops and asks whether to keep going.",
+      "effect": "Raise it to let agents finish bigger tasks without asking; lower it to be asked sooner. A budget you give for a task wins.",
+      "default": "2% of your monthly limit."
+    },
+    "unit": {
+      "isBefore": false,
+      "word": "%"
+    }
+  },
+  {
+    "key": "preferences.importantWorkStopTimes",
+    "label": "Important task allowance",
+    "caption": "Times the usual spending stop",
+    "section": "ai",
+    "info": {
+      "title": "Important task allowance",
+      "what": "How many times the usual spending stop an important piece of work may spend before it asks.",
+      "effect": "Raise it to give important work more room; set to 1 to treat it like any other task.",
+      "default": "3 times the usual stop."
+    },
+    "unit": {
+      "isBefore": false,
+      "word": "times"
+    }
+  },
+  {
+    "key": "preferences.pastMonthWakeDelayMinutes",
+    "label": "Slowdown past the limit",
+    "caption": "Minutes agents wait once over",
+    "section": "ai",
+    "info": {
+      "title": "Slowdown past the limit",
+      "what": "Once your monthly limit is spent, how much later agents wake for anything but your answers.",
+      "effect": "Raise it to slow background work further; set to 0 to keep agents at full pace. Your answers always wake them at once.",
+      "default": "60 minutes."
+    },
+    "unit": {
+      "isBefore": false,
+      "word": "minutes"
+    }
+  },
+  {
+    "key": "preferences.callsPastSpendingStop",
+    "label": "Steps after a spending stop",
+    "caption": "Tool calls before a hard stop",
+    "section": "ai",
+    "info": {
+      "title": "Steps after a spending stop",
+      "what": "How many more tool calls an agent may make after it is told it reached its spending stop, to wrap up, before Life stops it.",
+      "effect": "Raise it to let agents finish what they were doing; set to 0 to stop them at once.",
+      "default": "5 tool calls."
+    },
+    "unit": {
+      "isBefore": false,
+      "word": "calls"
+    }
+  },
+  {
     "key": "backfillEngine",
     "label": "Backfill provider",
     "section": "ai",

@@ -4,10 +4,30 @@ import { runFollowerOf } from "./t3-run-events";
 import type { T3StreamItem } from "./t3-wire";
 import { T3Run, T3Subagent, t3RowsOf } from "./t3-wire";
 
-// What a turn's delegated tasks cost (`delegate_task`, T3's own): the runtime follows the child thread of each task its
-// run made, and theirs, until the turn ends. A child's usage is priced by its own task row (`usdOf`, the runtime's) and
-// its tool calls count, both in the turn's spending stop; the turn records
-// the sum as its `delegatedUsd`. No ledger: T3 runs the child, Life only listens.
+// What a turn's delegated tasks cost (`delegate_task`, T3's own) and whether they still owe it a result: the runtime
+// follows the child thread of each task its runs made, and theirs, until the turn ends. A child's usage is priced by its
+// own task row (`usdOf`, the runtime's) and its tool calls count, both in the turn's spending stop; the turn records
+// the sum as its `delegatedUsd`. No ledger: T3 runs the child and delivers its result, Life only listens.
+
+/** A task's state that settles it, in T3's words (`OrchestrationV2Subagent.status`). */
+const SETTLED: ReadonlySet<string> = new Set([
+  "cancelled",
+  "completed",
+  "failed",
+  "interrupted",
+]);
+
+/** A result T3 has not yet handed a run of the parent (`completionDelivery.state`). */
+const UNDELIVERED: ReadonlySet<string> = new Set(["claimed", "pending"]);
+
+/**
+ * Whether task `t` still owes its parent: a task T3 runs (`app_owned`) that runs, or whose result T3 has to deliver. A
+ * provider's own subagent may idle unparked for ever and delivers nothing through T3, so it never holds a turn. Pure.
+ */
+const isOwing = (t: T3Subagent) =>
+  t.origin === "app_owned" &&
+  (!SETTLED.has(t.status) ||
+    UNDELIVERED.has(t.completionDelivery?.state ?? ""));
 
 /** The tasks a stream item says thread `threadId` delegated: each with its child thread. Pure. */
 const tasksIn = (threadId: string, item: T3StreamItem | { kind: "ended" }) => {
@@ -36,10 +56,12 @@ const runIdsIn = (item: T3StreamItem | { kind: "ended" }) => {
 
 /**
  * One turn's delegated tasks: `follow(thread, isRun)` gives the listener for a thread's stream (the turn's own, then
- * each child's), `usd()` what they cost so far, `close()` stops listening, `unlink()` ends their acts' count under the turn. `heard` runs at each new cost, `toolStarted`
- * at each child tool call.
+ * each child's), `usd()` what they cost so far, `isOwed()` whether one still owes a result, `close()` stops listening,
+ * `unlink()` ends their acts' count under the turn. `heard` runs at each new cost, `changed` at each task's new row,
+ * `toolStarted` at each child tool call.
  */
 export function delegatedTasksOf(o: {
+  changed: () => void;
   client: Pick<T3Client, "follow">;
   heard: () => void;
   /** Thread `child` is followed as one of the turn's tasks (`isLinked`), or no longer. */
@@ -49,7 +71,7 @@ export function delegatedTasksOf(o: {
 }) {
   const tasks = new Map<
     string,
-    { runs: Map<string, number>; unfollow: () => void }
+    { row: T3Subagent; runs: Map<string, number>; unfollow: () => void }
   >();
   let isClosed = false;
   const follow =
@@ -57,13 +79,19 @@ export function delegatedTasksOf(o: {
     (item: T3StreamItem | { kind: "ended" }) => {
       for (const task of tasksIn(parent, item)) {
         const child = task.childThreadId;
-        if (isClosed || tasks.has(child) || !isRun(task.runId)) {
+        const known = tasks.get(child);
+        if (known) {
+          known.row = task;
+          o.changed();
+          continue;
+        }
+        if (isClosed || !isRun(task.runId)) {
           continue;
         }
         // Every run of the child counts (one per wake, a grandchild's result too): one follower each, summed.
         const runs = new Map<string, number>();
         const followers: ReturnType<typeof runFollowerOf>[] = [];
-        const entry = { runs, unfollow: (): void => undefined };
+        const entry = { row: task, runs, unfollow: (): void => undefined };
         tasks.set(child, entry);
         o.linked(child, true);
         const followRun = (runId: string) => {
@@ -103,6 +131,7 @@ export function delegatedTasksOf(o: {
       }
     },
     follow,
+    isOwed: () => [...tasks.values()].some((t) => isOwing(t.row)),
     /** Its tasks' acts no longer count under the turn: once Life's Stop of them settled. */
     unlink() {
       for (const child of tasks.keys()) {

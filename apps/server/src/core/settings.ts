@@ -125,7 +125,7 @@ export const Settings = z
     /**
      * What Life may spend in a month, in billed dollars (his subscriptions don't count), changed by his word
      * (`change_setting`, his yes of 25 Nov 2026). Asked once before it is passed (a fix ask); past it, background work
-     * slows, recording and answering never stop; one piece of work stops at 2% of it (`spendingStopOf`, `host/status/spending.ts`).
+     * slows, recording and answering never stop; one piece of work stops at his `workSpendingStopPercent` of it (`spendingStopOf`, `host/status/spending.ts`).
      * Absent means no amount: no stop.
      */
     budget: z
@@ -441,24 +441,30 @@ type SettingsParts = {
  * Writes some parts, keeping the rest (a part set to null is removed: off): the whole is checked before anything is
  * written. One at a time across processes, the file read again under its lock; `parts` may be made from what it holds
  * then. His own changes go through `changeSetting` (`host/settings/settings-gate.ts`); this is for it, seeds and Life's own
- * state (`scripts/gates/imports.test.ts` pins who calls it).
+ * state (`scripts/gates/imports.test.ts` pins who calls it). `timeoutMs` 0 tries the lock once (`withSyncLock`).
  */
 export function setSettings(
-  parts: SettingsParts | ((now: Settings) => SettingsParts)
+  parts: SettingsParts | ((now: Settings) => SettingsParts),
+  timeoutMs?: number
 ) {
-  withSyncLock(join(LIFE_STATE_DIR, "settings.lock"), () => {
-    // Read afresh under the write lock, independently of this process's cache.
-    const now = readSettings();
-    const next = Settings.parse(
-      Object.fromEntries(
-        Object.entries({
-          ...now,
-          ...(typeof parts === "function" ? parts(now) : parts),
-        }).filter(([, v]) => v !== null)
-      )
-    );
-    writeSettings(SETTINGS, next);
-  });
+  withSyncLock(
+    join(LIFE_STATE_DIR, "settings.lock"),
+    () => {
+      // Read afresh under the write lock, independently of this process's cache.
+      const now = readSettings();
+      const next = Settings.parse(
+        Object.fromEntries(
+          Object.entries({
+            ...now,
+            ...(typeof parts === "function" ? parts(now) : parts),
+          }).filter(([, v]) => v !== null)
+        )
+      );
+      writeSettings(SETTINGS, next);
+    },
+    undefined,
+    timeoutMs
+  );
 }
 
 /** His preferences as the file holds them now, defaults filled in, read afresh: his `change_setting` applies without a restart. */
