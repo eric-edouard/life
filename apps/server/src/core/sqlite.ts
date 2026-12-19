@@ -1,7 +1,15 @@
 import { Database } from "bun:sqlite";
 import { randomUUID } from "node:crypto";
-import { mkdirSync, readdirSync, renameSync, rmSync, statSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  renameSync,
+  rmSync,
+  statSync,
+} from "node:fs";
 import { basename, dirname, join } from "node:path";
+import { pathToFileURL } from "node:url";
 import { BoundedCache } from "./cached";
 import { clock } from "./clock";
 import { fullDiskErrorOf, hasFullDiskAccessFor } from "./file-access";
@@ -261,11 +269,31 @@ export function readStoreStamp(path: string) {
 }
 
 /**
+ * `openReadOnly`, or for a WAL-mode file with no WAL beside it (a copy made by hand, say), which SQLite cannot open
+ * read-only without creating its index: the file as it is (`immutable`), all its content being in it.
+ */
+function openToCopy(path: string): Database {
+  try {
+    return openReadOnly(path);
+  } catch (error) {
+    if (
+      (error as { code?: string }).code !== "SQLITE_CANTOPEN" ||
+      existsSync(`${path}-wal`)
+    ) {
+      throw error;
+    }
+    return new Database(`${pathToFileURL(path).href}?immutable=1`, {
+      readonly: true,
+    });
+  }
+}
+
+/**
  * One SQLite file copied whole while it is written to (`VACUUM INTO`: one consistent read, the path a bound value), as a
  * file of its own (a rollback journal, no WAL beside it): it opens anywhere, read-only too, and restores as one file.
  */
 export function copyDb(from: string, to: string) {
-  const source = openReadOnly(from);
+  const source = openToCopy(from);
   try {
     source.run("VACUUM INTO ?", [to]);
   } finally {

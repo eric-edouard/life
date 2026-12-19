@@ -1,10 +1,11 @@
 import { Database } from "bun:sqlite";
 import { describe, expect, it, test } from "bun:test";
-import { mkdtempSync, renameSync, rmSync } from "node:fs";
+import { copyFileSync, mkdtempSync, renameSync, rmSync } from "node:fs";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
+  copyDb,
   openReadOnly,
   openWritable,
   readOnlyKept,
@@ -17,6 +18,28 @@ test("a store opened to read waits for a writer and never writes", () => {
   const db = openReadOnly(path);
   expect(db.query("pragma busy_timeout").get()).toEqual({ timeout: 5000 });
   expect(() => db.run("insert into t values (1)")).toThrow();
+});
+
+test("a WAL-mode file copied by hand without its WAL is copied whole, not refused (backup staging)", () => {
+  const dir = mkdtempSync(join(tmpdir(), "life copy db "));
+  try {
+    const live = join(dir, "store.sqlite");
+    const db = openWritable(live);
+    db.run("create table t (x)");
+    db.run("insert into t values (1), (2)");
+    db.run("pragma wal_checkpoint(truncate)");
+    const byHand = join(dir, "store-before-change.sqlite");
+    copyFileSync(live, byHand);
+    db.close();
+    expect(() => openReadOnly(byHand)).toThrow("unable to open database file");
+    const to = join(dir, "copy.sqlite");
+    copyDb(byHand, to);
+    const copy = openReadOnly(to);
+    expect(copy.query("select count(*) as n from t").get()).toEqual({ n: 2 });
+    copy.close();
+  } finally {
+    rmSync(dir, { force: true, recursive: true });
+  }
 });
 
 test("a writer opened while another connection holds a write lock waits instead of failing", async () => {
