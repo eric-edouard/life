@@ -99,7 +99,7 @@ export interface SupervisorMachine {
 export const MENU_READ_MS = 30 * SECOND;
 
 /** `read`'s answer, or `fallback` once `ms` passed without one (the read itself may still finish, unheard). */
-export async function within<T>(
+export async function answerWithin<T>(
   read: Promise<T>,
   ms: number,
   fallback: () => T
@@ -644,7 +644,7 @@ export async function superviseCommand(): Promise<number> {
   let lastHandoffsVersion = computerHandoffsVersionOf(readComputerHandoffs());
   // The menu reads the integrations, some over the network: one that never answers keeps the tray's last menu.
   const menuNow = () =>
-    within(supervisor.menu(), MENU_READ_MS, () => {
+    answerWithin(supervisor.menu(), MENU_READ_MS, () => {
       reportSupervisorError(new Error("tray menu read timed out"));
       return lastMenu;
     });

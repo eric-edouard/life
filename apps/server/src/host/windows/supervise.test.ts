@@ -13,13 +13,13 @@ import {
 } from "../setup/computer-handoffs";
 import type { SupervisorAnswer, SupervisorMachine } from "./supervise";
 import {
+  answerWithin,
   isAnotherSupervisorRunning,
   QUIT_WAITS_FOR_NIGHTLY_MS,
   quitOf,
   supervisorOf,
   trayHandoffWritesOf,
   trayStepOf,
-  within,
 } from "./supervise";
 
 /** A child a test starts: it stops only when the test says so. */
@@ -422,15 +422,15 @@ describe("hygiene regressions", () => {
   });
 });
 
-describe("within", () => {
+describe("answerWithin", () => {
   test("answers the read when it comes in time", async () => {
-    expect(await within(Promise.resolve(1), 1000, () => 2)).toBe(1);
+    expect(await answerWithin(Promise.resolve(1), 1000, () => 2)).toBe(1);
   });
 
   test("falls back when the read never answers", async () => {
-    expect(await within(new Promise<number>(() => undefined), 5, () => 2)).toBe(
-      2
-    );
+    expect(
+      await answerWithin(new Promise<number>(() => undefined), 5, () => 2)
+    ).toBe(2);
   });
 });
 
