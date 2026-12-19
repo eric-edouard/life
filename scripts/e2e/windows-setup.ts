@@ -159,7 +159,7 @@ const browser: Browser = await chromium.launch({
 });
 const tab: Page = await browser.newPage({ viewport: SMALL });
 tab.on("pageerror", (error) => {
-  failures.push(`tab error: ${error.message}`);
+  failures.push(`page error: ${error.message}`);
 });
 try {
   await tab.goto(address);
@@ -281,8 +281,8 @@ try {
   await browser.close();
 }
 if (failures.length > 0) {
-  throw new Error(`Windows setup tab:\n  ${failures.join("\n  ")}`);
+  throw new Error(`Windows setup page:\n  ${failures.join("\n  ")}`);
 }
 process.stdout.write(
-  "Windows setup tab: every step drawn, settled and screenshotted\n"
+  "Windows setup page: every step drawn, settled and screenshotted\n"
 );

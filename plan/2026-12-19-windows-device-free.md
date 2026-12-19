@@ -211,7 +211,14 @@ A failed tier blocks Windows from a tag, as the release job's Windows gate alrea
     unfinalized statement kept the agent service's staged store open).
   - Left out: quitting during a nightly on the installed build. Quit comes only from the tray's click (M1's UI
     Automation) or a console signal another process can't reliably send it; the unit test covers its order.
-- [ ] M3 · macOS-staged T3 (cached) feeds one runner build; non-silent install with auto-launch and icon asserts; Playwright setup with screenshots; artifacts (G1, G14).
+- [x] M3 · macOS-staged T3 (cached) feeds one runner build; non-silent install with auto-launch and icon asserts; Playwright setup with screenshots; artifacts (G1, G14).
+  - Outcome: `windows-codex.yml` jobs `t3-lookup`, `t3-stage`, `installer`, `installed`. Velopack's Setup.exe, run
+    without `--silent`, starts `life.exe` itself with no arguments (its log: "Starting app..."), so G14's auto-launch
+    needs no packaging change. The runner-built `life.exe` carries the version, the name "Life" (it said "Bun"
+    before) and every image of `tray.ico`. Playwright drives every step to the closing screen at 1280×800 and
+    2560×1440 with no opacity-0, clipping or progress findings.
+  - "How far back" gets its choices from a planted Gmail source: Google is the only source Windows offers, and CI
+    has no Google client.
 - [ ] M4 · Pairing with outbound blocked: QR within a bound; loopback `life/pair/1` fixture through OAuth and `/mcp`; closing screen; #3742 (G2, G8, G13).
 - [ ] M5 · Codex spike on the fake endpoint, then one Ask Life turn and a refused send in the installed app (G5).
 - [ ] M6 · Update from N to N+1 through `LIFE_UPDATE_FEED` (G3).

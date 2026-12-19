@@ -235,7 +235,10 @@ loses its Windows feed. With Windows off it publishes the Mac alone.
 
 Life CI runs the [Windows install & Codex proof](../.github/workflows/windows-codex.yml) on promotion, on full
 dispatches and on scoped branch dispatches that touch Windows paths (`hosted-plan.ts`), or alone with
-`group: windows`. A passing Mac release does not establish Windows readiness. Record real pairing, provider sign-in
+`group: windows`. Its installed tier builds one installer on a Windows runner with the Mac-staged T3 (cached by its
+pin), installs it without `--silent`, checks that Velopack starts Life and that `life.exe` carries Life's icon and
+version, then drives setup in Chromium (`scripts/e2e/windows-setup.ts`); screenshots and logs are its `windows-installed`
+artifact. A passing Mac release does not establish Windows readiness. Record real pairing, provider sign-in
 and restart separately.
 
 For a local test copy, use `bun scripts/packaging/windows.ts <version>` with `LIFE_GOOGLE_CLIENT` pointing to the
