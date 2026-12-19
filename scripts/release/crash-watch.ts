@@ -4,6 +4,7 @@
 import { join } from "node:path";
 
 import { execOk } from "@life/server/src/core/proc";
+import { z } from "zod";
 
 import { VOICE_SUPPORT_DIR } from "./ota-signing";
 
@@ -89,15 +90,26 @@ const readGroups = async (days: number): Promise<DiagnosticGroup[]> => {
       timeout: 60_000,
     }
   );
-  return (JSON.parse(out) as { groups: DiagnosticGroup[] }).groups;
+  const DiagnosticGroups = z.object({
+    groups: z.array(
+      z.object({
+        builds: z.array(z.string()),
+        count: z.number(),
+        ids: z.array(z.string()),
+        kinds: z.array(z.string()),
+        signature: z.string(),
+      })
+    ),
+  });
+  return DiagnosticGroups.parse(JSON.parse(out)).groups;
 };
 
 if (import.meta.main) {
   const page = Bun.file(join(VOICE_SUPPORT_DIR, "ota/public/build.json"));
   const build = (await page.exists())
-    ? ((await page.json()) as { build?: string }).build
+    ? z.object({ build: z.string().optional() }).parse(await page.json()).build
     : undefined;
-  if (build) {
+  if (build !== undefined && build !== "") {
     const [history, lastHour] = await Promise.all([
       readGroups(HISTORY_DAYS),
       readGroups(1 / 24),

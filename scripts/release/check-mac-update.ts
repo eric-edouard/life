@@ -58,6 +58,9 @@ export function edSignatureOf(appcast: string, zipName: string) {
 }
 
 /** Whether `signature` (base64) signs `data` under the raw Ed25519 `publicKey` (base64), as Sparkle checks it. */
+const bytesForCrypto = (data: Uint8Array): Uint8Array<ArrayBuffer> =>
+  new Uint8Array(data);
+
 export async function isSignedBy(
   data: Uint8Array,
   signature: string,
@@ -65,7 +68,7 @@ export async function isSignedBy(
 ) {
   const key = await crypto.subtle.importKey(
     "raw",
-    Buffer.from(publicKey, "base64"),
+    bytesForCrypto(Buffer.from(publicKey, "base64")),
     "Ed25519",
     false,
     ["verify"]
@@ -73,8 +76,8 @@ export async function isSignedBy(
   return crypto.subtle.verify(
     "Ed25519",
     key,
-    Buffer.from(signature, "base64"),
-    data
+    bytesForCrypto(Buffer.from(signature, "base64")),
+    bytesForCrypto(data)
   );
 }
 

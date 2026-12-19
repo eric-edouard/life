@@ -13,7 +13,11 @@ async function keyPair() {
     publicKey: Buffer.from(raw).toString("base64"),
     sign: async (data: Uint8Array) =>
       Buffer.from(
-        await crypto.subtle.sign("Ed25519", pair.privateKey, data)
+        await crypto.subtle.sign(
+          "Ed25519",
+          pair.privateKey,
+          new Uint8Array(data)
+        )
       ).toString("base64"),
   };
 }

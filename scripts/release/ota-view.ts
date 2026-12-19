@@ -340,7 +340,11 @@ const phoneViewOf = (
 
 /** The phone furthest behind: the oldest build, ties to the one heard from first in the list. */
 const oldestPhoneOf = (phones: PhoneReport[]): PhoneReport => {
-  let oldest = phones[0] as PhoneReport;
+  const [first, ...rest] = phones;
+  if (first === undefined) {
+    throw new Error("phones is empty");
+  }
+  let oldest = first;
   for (const phone of phones) {
     if (phone.build < oldest.build) {
       oldest = phone;
