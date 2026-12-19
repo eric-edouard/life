@@ -37,11 +37,11 @@
   },
   {
     "after": [
-      "\"/^\\\\{\\\"click\\\":\\\"(pair-an-app|quit|set-up-life)\\\"\\\\}$/\""
+      "\"/^\\\\{\\\"click\\\":\\\"(agent-accounts|pair-an-app|quit|set-up-life)\\\"\\\\}$/\""
     ],
     "before": ["\"/^\\\\{\\\"click\\\":\\\"(pair-an-app|quit)\\\"\\\\}$/\""],
     "key": "const:CLICK",
-    "ruling": "12 Dec 2026 owner instruction to ship the debt backlog (#3106). #2878 adds a separate Set up Life action to the Windows tray. Pair an app and Quit remain available."
+    "ruling": "12 Dec 2026 owner instruction to ship the debt backlog (#3106). #2878 adds a separate Set up Life action to the Windows tray. The owner approved on 20 Dec 2026 (\"Yes approve\") #3860 adding Agent accounts…, the Mac menu bar's entry, which opens setup's agents page. Pair an app and Quit remain available."
   },
   {
     "after": null,
