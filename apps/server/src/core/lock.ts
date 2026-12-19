@@ -24,6 +24,8 @@ const PID = /^[1-9]\d*$/;
 /** Largest 32-bit signed POSIX `pid_t`: guards `process.kill` against integer wrap-around. */
 const MAX_PID = 2_147_483_647;
 /** How much later than its lock file's mtime a holder may seem to start and still be its writer: clock and timestamp grain. */
+// shortcut: both are wall clock, so a backward clock step over 2 s between a start and its lock write makes a live
+// holder look like a reused pid; widen it if a time sync at login ever shows that (a wider slack strands quick restarts).
 const WRITER_START_SLACK_MS = 2000;
 
 interface LockRecord {

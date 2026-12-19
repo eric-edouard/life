@@ -173,10 +173,10 @@ export function updateComputerHandoff(
     const updated: ComputerHandoff = {
       acknowledgedAt: existing.acknowledgedAt,
       action: patch.action ?? existing.action,
-      ...(nextDetail === undefined ? {} : { detail: nextDetail }),
+      ...(nextDetail !== undefined ? { detail: nextDetail } : {}),
       id: existing.id,
       requestedAt: existing.requestedAt,
-      ...(nextSteps === undefined ? {} : { steps: nextSteps }),
+      ...(nextSteps !== undefined ? { steps: nextSteps } : {}),
       title: patch.title ?? existing.title,
     };
     if (isDeepStrictEqual(existing, updated)) {
@@ -368,17 +368,16 @@ export async function showFixOnComputer(c: RequestForOwner) {
     c.ref.startsWith(p)
   );
   const network =
-    networkPrefix === undefined ? undefined : c.ref.slice(networkPrefix.length);
+    networkPrefix !== undefined ? c.ref.slice(networkPrefix.length) : undefined;
   const label =
-    (network === undefined
-      ? undefined
-      : (NETWORKS.find((n) => n.name === network)?.label ?? network)) ??
-    c.title;
+    (network !== undefined
+      ? (NETWORKS.find((n) => n.name === network)?.label ?? network)
+      : undefined) ?? c.title;
   const placed = await placeComputerHandoff({
     action:
-      network === undefined
-        ? { kind: "none" }
-        : { kind: "network-sign-in", label, network },
+      network !== undefined
+        ? { kind: "network-sign-in", label, network }
+        : { kind: "none" },
     detail: c.context ?? undefined,
     id: c.ref,
     title: c.title,
