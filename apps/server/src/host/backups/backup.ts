@@ -19,9 +19,10 @@ import {
   interpretResticBackup,
   isNoResticRepository,
   parseResticSummary,
-  RESTIC_CHECK_ARGS,
-  resticBackupArgs,
   parseResticTaggedSnapshotId,
+  RESTIC_CHECK_ARGS,
+  RESTIC_COMPLETE_TAG,
+  resticBackupArgs,
   resticCompleteTagArgs,
   resticForgetArgs,
 } from "../../core/restic";
@@ -282,27 +283,102 @@ async function snapshotAndQualify(
   } else if (!parsed) {
     missed.push("restic backup: missing snapshot summary");
   }
-  return parsed ? tagCompleteSnapshot(parsed, run) : undefined;
+  return parsed ? tagCompleteSnapshot(parsed, run, missed) : undefined;
 }
+/** Whether `entry` is a restic snapshot JSON record rewritten from `originalId`. */
+const hasOriginalSnapshotId = (
+  entry: unknown,
+  originalId: string
+): entry is { id: string; original: string } =>
+  typeof entry === "object" &&
+  entry !== null &&
+  "original" in entry &&
+  entry.original === originalId &&
+  "id" in entry &&
+  typeof entry.id === "string" &&
+  entry.id.length > 0;
+
+/** Matches a rewritten snapshot record in `restic snapshots --json` by its `original` ID. */
+const matchTaggedSnapshotId = (
+  stdout: string,
+  originalId: string
+): string | undefined => {
+  try {
+    const snapshots: unknown = JSON.parse(stdout);
+    const entries: unknown[] = Array.isArray(snapshots) ? snapshots : [];
+    const match = entries.find(
+      (entry): entry is { id: string; original: string } =>
+        hasOriginalSnapshotId(entry, originalId)
+    );
+    return match?.id;
+  } catch {
+    return undefined;
+  }
+};
+
+/** Looks up the rewritten snapshot ID by `original` when an older restic (`< 0.17.3`) omits `new_snapshot_id` from `tag --json`. */
+const findTaggedSnapshotId = async (
+  originalId: string,
+  run: (cmd: string[]) => Promise<{ code: number; stdout: string }>,
+  missed: string[]
+): Promise<string | undefined> => {
+  const listed = await run([
+    "restic",
+    "snapshots",
+    "--json",
+    "--host",
+    "life",
+    "--tag",
+    `daily,life,${RESTIC_COMPLETE_TAG}`,
+  ]);
+  const matched =
+    listed.code === 0
+      ? matchTaggedSnapshotId(listed.stdout, originalId)
+      : undefined;
+  if (listed.code === 0 && matched === undefined) {
+    missed.push(
+      `restic tag: could not find complete snapshot rewritten from ${originalId}`
+    );
+  }
+  return matched;
+};
+
+const resolveTaggedSnapshotId = async (
+  originalId: string,
+  tagStdout: string,
+  run: (cmd: string[]) => Promise<{ code: number; stdout: string }>,
+  missed: string[]
+): Promise<string | undefined> => {
+  const parsedId = parseResticTaggedSnapshotId(tagStdout, originalId);
+  if (parsedId !== originalId) {
+    return parsedId;
+  }
+  return await findTaggedSnapshotId(originalId, run, missed);
+};
+
 /** The snapshot tagged `complete`, under the new ID `restic tag` gives it (the old one is gone). */
 const tagCompleteSnapshot = async (
   parsed: NonNullable<ReturnType<typeof parseResticSummary>>,
-  run: (cmd: string[]) => Promise<{ code: number; stdout: string }>
+  run: (cmd: string[]) => Promise<{ code: number; stdout: string }>,
+  missed: string[]
 ) => {
   const tagged = await run([
     "restic",
     ...resticCompleteTagArgs(parsed.snapshot_id),
     "--json",
   ]);
-  return tagged.code === 0
-    ? {
-        ...parsed,
-        snapshot_id: parseResticTaggedSnapshotId(
+  const snapshotId =
+    tagged.code === 0
+      ? await resolveTaggedSnapshotId(
+          parsed.snapshot_id,
           tagged.stdout,
-          parsed.snapshot_id
-        ),
-      }
-    : undefined;
+          run,
+          missed
+        )
+      : undefined;
+  return snapshotId === undefined
+    ? undefined
+    : { ...parsed, snapshot_id: snapshotId };
 };
 
 /** Reuses prior hashes and refuses to snapshot any staging that failed partway. */

@@ -247,7 +247,9 @@ test("host-backup-initializes-before-snapshot: a missing repository is initializ
       stdout:
         cmd[1] === "backup"
           ? '{"snapshot_id":"snapshot-new","total_bytes_processed":1}'
-          : "",
+          : cmd[1] === "tag"
+            ? '{"message_type":"changed","old_snapshot_id":"snapshot-new","new_snapshot_id":"snapshot-complete"}\n{"message_type":"summary","changed_snapshots":1}\n'
+            : "",
     });
   };
   await backup({
@@ -360,7 +362,9 @@ test("cross-process backup lock prevents an overlapping backup from wiping stagi
       stdout:
         cmd[1] === "backup"
           ? '{"backup_end":"2026-10-25T12:00:05.000Z","snapshot_id":"test-locked-snapshot","total_bytes_processed":10}\n'
-          : "",
+          : cmd[1] === "tag"
+            ? '{"message_type":"changed","old_snapshot_id":"test-locked-snapshot","new_snapshot_id":"test-locked-complete"}\n{"message_type":"summary","changed_snapshots":1}\n'
+            : "",
     });
   const staged = () => {
     hasStageStarted = true;
@@ -501,8 +505,10 @@ test("host-backup-verified-after-each-run: non-Sunday verification failure prese
       stderr: cmd[1] === "check" ? "damaged repository" : "",
       stdout:
         cmd[1] === "backup"
-          ? '{"snapshot_id":"new","total_bytes_processed":12}\n'
-          : "",
+          ? '{"snapshot_id":"new-pretag","total_bytes_processed":12}\n'
+          : cmd[1] === "tag"
+            ? '{"message_type":"changed","old_snapshot_id":"new-pretag","new_snapshot_id":"new"}\n{"message_type":"summary","changed_snapshots":1}\n'
+            : "",
     });
   };
   try {

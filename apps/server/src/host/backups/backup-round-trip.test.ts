@@ -1,10 +1,10 @@
-import { expect, test } from "bun:test";
+import { expect, setSystemTime, test } from "bun:test";
 import { copyFileSync, mkdtempSync, readdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 
-import { readJson } from "../../core/files";
-import { selfCommandOf } from "../../core/paths";
+import { readJson, writeJson } from "../../core/files";
+import { LIFE_STATE_DIR, selfCommandOf } from "../../core/paths";
 import { exec } from "../../core/proc";
 import { SECRETS } from "../../core/secret";
 import { setSettings, settings } from "../../core/settings";
@@ -118,3 +118,161 @@ test.skipIf(!Bun.which("restic"))(
   },
   300_000
 );
+
+const PRIOR_BACKUP_STATUS = {
+  bytes: 256,
+  okAt: "2026-10-26T03:00:00.000Z",
+  snapshot: "prior123",
+  verifiedAt: "2026-10-26T03:00:10.000Z",
+  verifiedSnapshot: "prior1234567890",
+};
+
+const runOlderResticTagCase = async ({
+  prior,
+  snapshotsReply,
+  tagStdout,
+}: {
+  prior?: typeof PRIOR_BACKUP_STATUS;
+  snapshotsReply: { code: number; stderr: string; stdout: string };
+  tagStdout: string;
+}) => {
+  const before = settings().backup;
+  const statusFile = join(LIFE_STATE_DIR, "backup.json");
+  const staging = join(temp("staging"), "backup-staging");
+  if (prior !== undefined) {
+    writeJson(statusFile, prior);
+  }
+  // Sunday 25 Oct 2026, noon local: exercises Sunday forget --prune on success and confirms it is skipped on failure.
+  setSystemTime(new Date(2026, 9, 25, 12));
+  setSettings({
+    backup: {
+      password: "printf made-up-key",
+      repository: "/tmp/made-up-restic",
+    },
+  });
+  const calls: string[][] = [];
+  const fakeExec: typeof exec = async (cmd) => {
+    await Promise.resolve();
+    calls.push(cmd);
+    if (cmd[1] === "backup") {
+      return {
+        code: 0,
+        killed: null,
+        stderr: "",
+        stdout:
+          '{"backup_end":"2026-10-27T12:00:05.000Z","snapshot_id":"pretag0011223344","total_bytes_processed":512}\n',
+        timedOut: false,
+      };
+    }
+    if (cmd[1] === "tag") {
+      return {
+        code: 0,
+        killed: null,
+        stderr: "",
+        stdout: tagStdout,
+        timedOut: false,
+      };
+    }
+    if (cmd[1] === "snapshots") {
+      return { ...snapshotsReply, killed: null, timedOut: false };
+    }
+    return { code: 0, killed: null, stderr: "", stdout: "", timedOut: false };
+  };
+  try {
+    const result = await backup({ exec: fakeExec, staging });
+    return {
+      calls: calls.map((c) => c[1]),
+      result,
+      status: readBackup(),
+    };
+  } finally {
+    setSystemTime();
+    setSettings({ backup: before ?? null });
+    rmSync(statusFile, { force: true });
+    rmSync(dirname(staging), { force: true, recursive: true });
+  }
+};
+
+test("older restic without JSON tag output resolves the rewritten complete snapshot ID via original", async () => {
+  // restic < 0.17.3 (e.g. 0.16.4 on Ubuntu 24.04) ignores --json on `tag` and prints plain text.
+  const { calls, result, status } = await runOlderResticTagCase({
+    snapshotsReply: {
+      code: 0,
+      stderr: "",
+      stdout: JSON.stringify([
+        { id: "older0000", original: "someoneelse" },
+        {
+          id: "complete99887766554433221100",
+          original: "pretag0011223344",
+        },
+      ]),
+    },
+    tagStdout:
+      "create exclusive lock for repository\nmodified tags on 1 snapshots\n",
+  });
+  expect(result).toMatchObject({ state: "ok" });
+  expect(calls).toStrictEqual([
+    "cat",
+    "backup",
+    "tag",
+    "snapshots",
+    "forget",
+    "check",
+  ]);
+  expect(status).toMatchObject({
+    snapshot: "complete",
+    verifiedSnapshot: "complete99887766554433221100",
+  });
+});
+
+test("older restic lookup failure on non-zero snapshots exit fails the run, skips Sunday forget --prune and preserves prior verifiedSnapshot", async () => {
+  const { calls, result, status } = await runOlderResticTagCase({
+    prior: PRIOR_BACKUP_STATUS,
+    snapshotsReply: { code: 1, stderr: "snapshots read failed", stdout: "" },
+    tagStdout: "modified tags on 1 snapshots\n",
+  });
+  expect(result).toMatchObject({ state: "failed" });
+  const error = result.state === "failed" ? result.error : undefined;
+  expect(error).toContain("snapshots read failed");
+  expect(calls).toStrictEqual(["cat", "backup", "tag", "snapshots"]);
+  expect(calls).not.toContain("forget");
+  expect(status).toStrictEqual({ ...PRIOR_BACKUP_STATUS, error });
+});
+
+test("older restic lookup with exit 0 and no matching original fails the run, skips Sunday forget --prune and preserves prior verifiedSnapshot", async () => {
+  // restic 0.16.4 exits 0 with this plain-text line when changeTags fails.
+  const { calls, result, status } = await runOlderResticTagCase({
+    prior: PRIOR_BACKUP_STATUS,
+    snapshotsReply: {
+      code: 0,
+      stderr: "",
+      stdout: JSON.stringify([{ id: "other999", original: "someoneelse" }]),
+    },
+    tagStdout: "no snapshots were modified\n",
+  });
+  expect(result).toMatchObject({ state: "failed" });
+  const error = result.state === "failed" ? result.error : undefined;
+  expect(error).toContain("pretag0011223344");
+  expect(calls).toStrictEqual(["cat", "backup", "tag", "snapshots"]);
+  expect(calls).not.toContain("forget");
+  expect(status).toStrictEqual({ ...PRIOR_BACKUP_STATUS, error });
+});
+
+test("restic 0.19+ tag exit 0 with changed_snapshots: 0 falls through to snapshots lookup, skips Sunday forget --prune and preserves prior verifiedSnapshot", async () => {
+  // restic 0.19.1 prints {"message_type":"summary","changed_snapshots":0} and exits 0 when tag fails to rewrite the snapshot.
+  const { calls, result, status } = await runOlderResticTagCase({
+    prior: PRIOR_BACKUP_STATUS,
+    snapshotsReply: {
+      code: 0,
+      stderr: "",
+      stdout: JSON.stringify([{ id: "other999", original: "someoneelse" }]),
+    },
+    tagStdout: '{"message_type":"summary","changed_snapshots":0}\n',
+  });
+  expect(result).toMatchObject({ state: "failed" });
+  const error = result.state === "failed" ? result.error : undefined;
+  expect(error).toContain("pretag0011223344");
+  expect(calls).toStrictEqual(["cat", "backup", "tag", "snapshots"]);
+  expect(calls).not.toContain("forget");
+  expect(status).toStrictEqual({ ...PRIOR_BACKUP_STATUS, error });
+});

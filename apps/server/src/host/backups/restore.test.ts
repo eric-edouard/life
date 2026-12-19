@@ -570,6 +570,7 @@ echo "$@" >> '${resticLog}'
 case "$1" in
   cat) echo "Fatal: repository does not exist" >&2; exit 10;;
   backup) echo '{"total_bytes_processed":128,"backup_end":"2026-10-25T12:00:00.000Z","snapshot_id":"rehearse1234"}';;
+  tag) echo '{"message_type":"changed","old_snapshot_id":"rehearse1234","new_snapshot_id":"rehearse1234-complete"}';;
 esac
 exit 0
 `,
