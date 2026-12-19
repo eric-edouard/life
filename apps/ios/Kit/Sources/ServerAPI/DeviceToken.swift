@@ -15,6 +15,7 @@ public struct DeviceToken: Sendable {
     /// UserDefaults is thread-safe; the SDK just doesn't mark it Sendable.
     nonisolated(unsafe) private let defaults: UserDefaults
     private let keychain: Keychain
+    private let kept = KeptToken()
 
     public init(defaults: UserDefaults, keychain: Keychain) {
         self.defaults = defaults
@@ -56,14 +57,20 @@ public struct DeviceToken: Sendable {
     public func clear() {
         if let serverID = pinned?.serverID { defaults.set(serverID, forKey: Self.lastServerIDKey) }
         keychain.delete(Self.account)
+        kept.forget()
         defaults.removeObject(forKey: Self.serverKey)
         defaults.removeObject(forKey: Self.macLinkKey)
     }
 
-    public func read() -> String? { keychain.read(Self.account) }
+    /// The token, from memory once the Keychain gave it (`KeptToken`).
+    public func read() -> String? { kept.read { keychain.read(Self.account) } }
 
     @discardableResult
-    public func save(_ token: String) -> Bool { keychain.save(token, account: Self.account) }
+    public func save(_ token: String) -> Bool {
+        guard keychain.save(token, account: Self.account) else { return false }
+        kept.keep(token)
+        return true
+    }
 
     #if DEBUG
         /// Development only: launch with `VOICE_DEVICE_TOKEN` and `VOICE_SERVER_URL` in the environment (for
