@@ -3,12 +3,21 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { recentEvents } from "../../core/log";
+import {
+  COMPUTER_HANDOFFS,
+  readComputerHandoff,
+} from "../../memory/asks/computer-handoff";
+import {
+  clearComputerHandoffs,
+  putComputerHandoff,
+} from "../setup/computer-handoffs";
 import type { SupervisorAnswer, SupervisorMachine } from "./supervise";
 import {
   isAnotherSupervisorRunning,
   QUIT_WAITS_FOR_NIGHTLY_MS,
   quitOf,
   supervisorOf,
+  trayHandoffWritesOf,
   trayStepOf,
   within,
 } from "./supervise";
@@ -423,4 +432,40 @@ describe("within", () => {
       2
     );
   });
+});
+
+test("the tray's handoff ack and dismiss never wait on a lock another live process holds; both land on the next poll", () => {
+  const lock = `${COMPUTER_HANDOFFS}.lock`;
+  const ids = ["fix:test/ack", "fix:test/dismiss"];
+  for (const id of ids) {
+    putComputerHandoff({ action: { kind: "none" }, id, title: id });
+  }
+  const other = Bun.spawn([
+    process.execPath,
+    "-e",
+    "setTimeout(() => {}, 60_000)",
+  ]);
+  let refreshed = 0;
+  const writes = trayHandoffWritesOf(() => {
+    refreshed += 1;
+  });
+  try {
+    writeFileSync(lock, `${other.pid}\nholder\nowner`);
+    const started = performance.now();
+    writes.ack(["fix:test/ack"]);
+    writes.dismiss("fix:test/dismiss");
+    expect(performance.now() - started).toBeLessThan(100);
+    expect(readComputerHandoff("fix:test/ack")?.acknowledgedAt).toBeNull();
+    expect(readComputerHandoff("fix:test/dismiss")).toBeDefined();
+
+    rmSync(lock, { force: true });
+    writes.flush();
+    expect(readComputerHandoff("fix:test/ack")?.acknowledgedAt).not.toBeNull();
+    expect(readComputerHandoff("fix:test/dismiss")).toBeUndefined();
+    expect(refreshed).toBe(1);
+  } finally {
+    other.kill();
+    rmSync(lock, { force: true });
+    clearComputerHandoffs(ids);
+  }
 });

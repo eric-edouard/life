@@ -15,6 +15,7 @@ import { dirname, join } from "node:path";
 import { clock, MIN } from "./clock";
 import { LIFE_STATE_DIR, real } from "./paths";
 import { MACHINE_DIR } from "./platform";
+import { readProcessStart } from "./process-start";
 
 // Lock files: one process holds each, its pid on the first line, an optional note on the second, and its unique owner
 // token on the third. Memory's lock (`locked`, memory-lock.ts) and the services' (`hold`): one Life per Mac.
@@ -22,6 +23,8 @@ import { MACHINE_DIR } from "./platform";
 const PID = /^[1-9]\d*$/;
 /** Largest 32-bit signed POSIX `pid_t`: guards `process.kill` against integer wrap-around. */
 const MAX_PID = 2_147_483_647;
+/** How much later than its lock file's mtime a holder may seem to start and still be its writer: clock and timestamp grain. */
+const WRITER_START_SLACK_MS = 2000;
 
 interface LockRecord {
   note: string;
@@ -51,7 +54,11 @@ function readLockRaw(path: string): LockRecord | null {
   }
 }
 
-/** Whether a parsed lock record belongs to a live process started since boot. */
+/**
+ * Whether a parsed lock record belongs to a live process started since boot that could have written it: a process
+ * started after the file was written holds a reused pid (Windows reuses them fast, and `taskkill /F` leaves the file).
+ * Where the start is unknown (Linux, access refused), any live pid counts, as before.
+ */
 function isLiveLock(record: LockRecord): boolean {
   if (!PID.test(record.pid)) {
     return false;
@@ -63,6 +70,13 @@ function isLiveLock(record: LockRecord): boolean {
   try {
     process.kill(n, 0);
   } catch {
+    return false;
+  }
+  const started = readProcessStart(n);
+  if (
+    started !== undefined &&
+    started > record.since.getTime() + WRITER_START_SLACK_MS
+  ) {
     return false;
   }
   // ponytail: the lock's real mtime and boot time against the clock.
@@ -307,7 +321,8 @@ const SYNC_WAIT = new Int32Array(new SharedArrayBuffer(4));
 
 /**
  * Synchronous cross-process lock over `path` (`takeOwned` / `releasePath`): waits up to `timeoutMs` for this process to
- * hold `path`, runs `run`, and releases it. For short file read-modify-write critical sections (`oauth.ts`).
+ * hold `path`, runs `run`, and releases it. For short file read-modify-write critical sections (`oauth.ts`). A
+ * `timeoutMs` of 0 tries once: a busy lock throws `SyncLockTimeout` at once, for a loop that must never wait.
  */
 export function withSyncLock<T>(
   path: string,
