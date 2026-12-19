@@ -1,4 +1,4 @@
-import { open } from "node:fs/promises";
+import { closeSync, openSync, writeSync } from "node:fs";
 import { join } from "node:path";
 
 import type { ParsedTarEntry } from "modern-tar";
@@ -64,15 +64,16 @@ const bounded = (
   });
 };
 /**
- * Writes `stream` to a new file (never over one) and closes it. A plain read loop: Node's stream `pipeline` from a web
- * stream never finished in the Windows build of Bun 1.5 (the installed `life.exe` hung in the download for good).
+ * Writes `stream` to a new file (never over one) and closes it. A plain read loop on a file descriptor: Node's stream
+ * `pipeline` from a web stream never finished in the Windows build of Bun 1.5 (the installed `life.exe` hung in the
+ * download for good), and a `FileHandle` there is an error when left to the garbage collector.
  */
 const saveStream = async (
   stream: ReadableStream<Uint8Array>,
   path: string,
   mode: number
 ): Promise<void> => {
-  const file = await open(path, "wx", mode);
+  const fd = openSync(path, "wx", mode);
   try {
     const reader = stream.getReader();
     for (;;) {
@@ -80,10 +81,12 @@ const saveStream = async (
       if (done) {
         break;
       }
-      await file.appendFile(value);
+      for (let at = 0; at < value.length; ) {
+        at += writeSync(fd, value, at);
+      }
     }
   } finally {
-    await file.close();
+    closeSync(fd);
   }
 };
 const metadata = async (tag: string, load: PackageFetch): Promise<string> => {
