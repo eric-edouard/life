@@ -651,5 +651,15 @@
     "issue": 2881,
     "max": 0,
     "until": "#2881 closes: matters run on the one event log, every old matter path deleted"
+  },
+  {
+    "args": [
+      "\\bOldRuntime\\b",
+      "apps/server/src/host/settings/convert-agent-selection.ts"
+    ],
+    "due": "2026-12-31",
+    "issue": 3599,
+    "max": 0,
+    "until": "#3599 closes: live settings converted to T3 selections and the converter deleted"
   }
 ]
