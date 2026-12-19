@@ -10,7 +10,7 @@ import { appendMatterEvent } from "./matter-writer";
 // Every write to the matter log: the exact callers of the one writer, and the lifecycle each of them can't break.
 const SERVER = join(import.meta.dir, "../..");
 const WRITERS: Record<string, number> = {
-  "agent-service/assignments/assignment-writes.ts": 3,
+  "agent-service/assignments/assignment-writes.ts": 4,
   "agent-service/registered-agent-tools/create-matter.ts": 1,
   "host/matters/matter-waits.ts": 1,
   "memory/owner-requests/answer-owner-request.ts": 1,
