@@ -158,8 +158,8 @@ describe("setup reporting", () => {
     done.reporter.step("pair");
     done.reporter.progress();
     expect(done.sent).toEqual([]);
-    // A finished setup draws no ID either.
-    expect(done.state.stored).toBeUndefined();
+    // A finished setup draws no ID, and its switch turns off: it never re-arms.
+    expect(done.state.stored).toBe(false);
   });
 
   test("the first event draws the ID once; the finish reports its seconds and turns the switch off", () => {

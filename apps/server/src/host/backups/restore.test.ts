@@ -606,6 +606,19 @@ describe("developer reporting", (): void => {
       readSettings(join(to.state, "settings.json")).reporting
     ).toBeUndefined();
   });
+  it("a restore keeps his no to setup progress, which holds no ID", async (): Promise<void> => {
+    const previous = readSettings();
+    setSettings({
+      reporting: { analytics: [crypto.randomUUID(), 0], setup: false },
+    });
+    const dir = await exported();
+    writeSettings(SETTINGS, previous);
+    const to = install();
+    await restore(dir, to);
+    expect(
+      readSettings(join(to.state, "settings.json")).reporting
+    ).toStrictEqual({ setup: false });
+  });
 });
 
 describe("restore staging", () => {

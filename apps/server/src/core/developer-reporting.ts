@@ -149,6 +149,7 @@ const drainReporting = async (): Promise<void> => {
 
 export {
   basePropertiesOf,
+  Consent,
   captureOf,
   drainReporting,
   Reporting,

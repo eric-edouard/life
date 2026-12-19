@@ -373,8 +373,9 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
   Settings → General. It sends, under its own random ID drawn at its first event: `setup_started`; `setup_step` (one of
   setup's page ids); `setup_command` (a setup command's fixed first words such as `install-speech` or `sign-in-claude`,
   never its arguments; `ok`, `failed` or `cancelled`; seconds; a failure's exit code; `job_refused` when Windows refused
-  the helper); `setup_stalled` (the command and seconds, after 2 minutes without output, then every 10); and
-  `setup_finished` (seconds since the first event), after which it turns itself off. Each carries the release and the
+  the helper); `setup_stalled` (the command and seconds, after 2 minutes without output, then every 10); both with the
+  last page id reached; and `setup_finished` (seconds since the first event). Once setup is finished it turns itself
+  off. A restore keeps his no. Each carries the release and the
   platform. No names, answers, accounts, paths, command output or error text. Turning it off stops new events at once
   and forgets the ID; on again, a new ID.
 - With OpenRouter as his engine, its key alone to OpenRouter's credits API (`creditsNow`, `models/providers/api-engines.ts`), at most once a

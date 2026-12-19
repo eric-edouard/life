@@ -76,7 +76,7 @@
   {
     "key": "reporting.setup",
     "label": "Share setup progress",
-    "caption": "Send setup steps to PostHog EU until setup is done",
+    "caption": "Windows setup steps to PostHog EU, until done",
     "section": "general",
     "rules": ["leaves"],
     "kept": {

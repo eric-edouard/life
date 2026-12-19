@@ -2,6 +2,7 @@ import { z } from "zod";
 import { clock } from "../../core/clock";
 import {
   basePropertiesOf,
+  Consent as SetupConsent,
   sendToDeveloper,
 } from "../../core/developer-reporting";
 import { isObject, setSettings, settings } from "../../core/settings";
@@ -69,8 +70,6 @@ const SetupEvent = z.enum([
   "setup_finished",
 ]);
 type SetupEvent = z.infer<typeof SetupEvent>;
-
-const SetupConsent = z.tuple([z.uuidv4(), z.int().nonnegative()]);
 
 /** A command's reported name: its longest run of first words on the list, else `other`. Pure. */
 export const setupCommandOf = (args: readonly string[]): SetupCommand => {
@@ -237,18 +236,20 @@ export function createSetupReporter(deps: Partial<SetupReportingDeps> = {}) {
         line: arm,
       };
     },
-    /** Setup's state was read: once finished, say so with how long it took, and turn the switch off. */
+    /** Setup's state was read: once finished, turn the switch off, and say so with how long it took when it had reported. */
     progress(): void {
       try {
-        const consent = SetupConsent.safeParse(d.read()).data;
-        if (!(consent && d.isFinished())) {
+        const stored = d.read();
+        if (stored === false || !d.isFinished()) {
           return;
         }
         d.write(false);
-        const seconds = Math.max(0, Math.round((d.now() - consent[1]) / 1000));
-        const payload = setupCaptureOf(consent[0], "setup_finished", {
-          seconds,
-        });
+        const consent = SetupConsent.safeParse(stored).data;
+        const payload =
+          consent &&
+          setupCaptureOf(consent[0], "setup_finished", {
+            seconds: Math.max(0, Math.round((d.now() - consent[1]) / 1000)),
+          });
         if (payload) {
           d.send(payload);
         }

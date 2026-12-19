@@ -517,7 +517,7 @@
       "value": false
     },
     {
-      "caption": "Send setup steps to PostHog EU until setup is done",
+      "caption": "Windows setup steps to PostHog EU, until done",
       "control": {
         "kind": "switch"
       },

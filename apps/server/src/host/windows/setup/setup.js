@@ -96,7 +96,7 @@ function go(by) {
   S.explicitStep = "";
   sessionStorage.removeItem("explicitStep");
   sessionStorage.setItem("step", S.current);
-  reportStep(S.current);
+  reportStep(stepNow());
   if (S.current === "langs") {
     readVoiceKey().then(draw);
   } else if (S.current === "pair") {
@@ -947,7 +947,7 @@ async function start() {
   S.markSvg = drawnMark;
   S.computer = computer.code === 0 ? (json(computer.out) ?? false) : false;
   draw();
-  reportStep(S.current);
+  reportStep(stepNow());
   await Promise.all([readState(), readVoiceKey()]);
   if (S.computer?.speech && !S.speechChoice) {
     S.speechChoice =

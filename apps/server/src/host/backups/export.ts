@@ -414,14 +414,19 @@ function stageStores(dir: string, copies: ProjectCopies): void {
   }
 }
 
-// A restore must never restore consent or link two installations.
+// A restore must never restore consent or link two installations; his no to setup progress (`false`, no ID) stays.
 const omitConsent = (path: string): void => {
   if (!isThere(path)) {
     return;
   }
   const { reporting, ...rest } = JSON.parse(readFileSync(path, "utf8"));
   if (reporting !== undefined) {
-    writeJson(path, rest);
+    writeJson(
+      path,
+      reporting?.setup === false
+        ? { ...rest, reporting: { setup: false } }
+        : rest
+    );
   }
 };
 
