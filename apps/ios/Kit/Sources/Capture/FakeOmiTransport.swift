@@ -48,6 +48,9 @@ import CaptureTypes
         /// Every dim ratio the phone wrote.
         public private(set) var lightLevels: [UInt8] = []
         public private(set) var connectionCount = 0
+        /// Firmware before 3.0.9 has no dim ratio.
+        public private(set) var hasLight = true
+        public func setHasLight(_ has: Bool) { hasLight = has }
 
         public init(
             capacity: UInt64 = 10_000, freesOnDelivery: Bool = true, custody: Bool = false,
@@ -148,6 +151,7 @@ import CaptureTypes
                 return
             }
             if target == .light {
+                guard hasLight else { throw .notReady }
                 guard bytes.count == 1 else { throw .writeFailed("dim ratio") }
                 lightLevels.append(bytes[0])
                 return

@@ -12,10 +12,8 @@ struct Toast: Equatable {
         case voiceNamed
         /// Signed in on a card with a typed password: Save or Update the login on this phone (`LifeStore+SignIn`).
         case loginSaveOffer
-        #if DEBUG
-            /// The component gallery's.
-            case sample(Int)
-        #endif
+        /// The component gallery's.
+        case sample(Int)
     }
 
     /// Optional inline button shown beside the toast title (e.g. Undo on a voice-named toast).

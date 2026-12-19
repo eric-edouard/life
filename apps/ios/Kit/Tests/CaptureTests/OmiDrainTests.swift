@@ -83,6 +83,19 @@ private struct OmiHarness {
         }
     }
 
+    /// Older firmware has no dim ratio: the light is refused and the drain goes on untouched.
+    @Test func noDimRatioLeavesTheDrainAlone() async {
+        let harness = OmiHarness()
+        await harness.fake.setHasLight(false)
+        await harness.fake.record(30)
+        await harness.run {
+            #expect(await !harness.coordinator.setLightBrightness(.off))
+            #expect(await harness.rested())
+        }
+        #expect(await harness.stored == Array(0..<30))
+        #expect(await harness.fake.lightLevels.isEmpty)
+    }
+
     @Test func storesRecordsSplitAcrossNotificationsThenLetsGo() async throws {
         let harness = OmiHarness()
         await harness.fake.record(60)

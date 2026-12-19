@@ -9,20 +9,16 @@ struct PicturesBlock: View {
     @Environment(OutsideThreadDoor.self) private var door: OutsideThreadDoor?
     @State private var zoomScope = UUID()
 
-    #if DEBUG
-        var sampleParties: [String: Party]?
+    var sampleParties: [String: Party]?
 
-        static var catalogSample: some View {
-            var sample = Self(refs: [Party.owner.ref])
-            sample.sampleParties = [Party.owner.ref: .owner]
-            return sample.disabled(true)
-        }
-    #endif
+    static var catalogSample: some View {
+        var sample = Self(refs: [Party.owner.ref])
+        sample.sampleParties = [Party.owner.ref: .owner]
+        return sample.disabled(true)
+    }
 
     private func party(for ref: String) -> Party? {
-        #if DEBUG
-            if let sampleParties { return sampleParties[ref] }
-        #endif
+        if let sampleParties { return sampleParties[ref] }
         return life.parties.byRef[ref]
     }
 

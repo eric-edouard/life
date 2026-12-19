@@ -152,28 +152,26 @@ struct DictationField: View {
     }
 }
 
-#if DEBUG
-    extension DictationField {
-        @ViewBuilder static var catalogStates: some View {
-            ForEach(Array([Dictation.Phase.starting, .listening, .writing].enumerated()), id: \.offset) { _, phase in
-                let sample = Dictation.catalogSample(phase)
-                ListeningLine(dictation: sample)
-                DictationKeys(dictation: sample, hasWords: false, send: {}, start: {}).disabled(true)
-            }
-            ListeningLine(dictation: .catalogSample(.writing, sends: true))
-            ForEach(
-                Array(
-                    [
-                        Dictation.Problem.refused, .busy, .notStarted, .unsupportedDevice, .unsupportedLanguage,
-                        .notWritten, .notWrittenRetry(Data()), .localUnavailable(Data()), .notReached(Data()),
-                    ].enumerated()),
-                id: \.offset
-            ) { _, problem in
-                ProblemLine(problem: problem) {}
-            }
+extension DictationField {
+    @ViewBuilder static var catalogStates: some View {
+        ForEach(Array([Dictation.Phase.starting, .listening, .writing].enumerated()), id: \.offset) { _, phase in
+            let sample = Dictation.catalogSample(phase)
+            ListeningLine(dictation: sample)
+            DictationKeys(dictation: sample, hasWords: false, send: {}, start: {}).disabled(true)
+        }
+        ListeningLine(dictation: .catalogSample(.writing, sends: true))
+        ForEach(
+            Array(
+                [
+                    Dictation.Problem.refused, .busy, .notStarted, .unsupportedDevice, .unsupportedLanguage,
+                    .notWritten, .notWrittenRetry(Data()), .localUnavailable(Data()), .notReached(Data()),
+                ].enumerated()),
+            id: \.offset
+        ) { _, problem in
+            ProblemLine(problem: problem) {}
         }
     }
-#endif
+}
 
 extension FieldDictationRun {
     /// Ask Life's composer (`AskComposer`) draws the same pieces as the plain field, in its own layout.

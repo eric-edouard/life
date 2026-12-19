@@ -230,7 +230,9 @@ public actor CoreBluetoothTransport: PendantTransport {
                 controlCharacteristic = characteristic
                 target.setNotifyValue(true, for: characteristic)
             case omiClockUUID: clockCharacteristic = characteristic
-            case omiDimRatioUUID: lightCharacteristic = characteristic
+            // Kept only if writable: a write the firmware can't take would hold the one write queue.
+            case omiDimRatioUUID where characteristic.properties.contains(.write):
+                lightCharacteristic = characteristic
             case firmwareRevisionUUID: target.readValue(for: characteristic)
             case batteryLevelUUID:
                 batteryCharacteristic = characteristic
