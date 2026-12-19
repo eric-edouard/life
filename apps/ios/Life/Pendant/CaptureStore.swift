@@ -270,15 +270,7 @@ final class CaptureStore {
     /// The owner replaces the Pendant. Drains it first, for up to a minute, then replaces only when everything is on
     /// the Mac (`held` reads the uploader too); a lost Pendant can still be replaced `anyway`. Replacing forgets the
     /// Pendant on this phone only: never its own pairing or its audio.
-    /// `hasHeardFromIt` false: this phone never got audio from it (a pairing that never finished, or someone else's
-    /// pendant nearby), so there is nothing to upload first and nothing of another's is read: it is forgotten at once.
-    func replacePendant(
-        anyway: Bool = false, hasHeardFromIt: Bool = true, held: () -> NotOnTheMac
-    ) async -> ReplaceOutcome {
-        guard hasHeardFromIt else {
-            await forgetPendant()
-            return .replaced
-        }
+    func replacePendant(anyway: Bool = false, held: () -> NotOnTheMac) async -> ReplaceOutcome {
         let isReachable = await waitForLink()
         if isReachable && !anyway {
             Task { await syncNow() }
@@ -290,7 +282,8 @@ final class CaptureStore {
         return .replaced
     }
 
-    private func forgetPendant() async {
+    /// Forgets the pendant on this phone at once (Replace's "Replace now"): never its own pairing or its audio.
+    func forgetPendant() async {
         // Forget first: a buffered `.ready(old)` must not save the old pendant again. The kind stays until a pendant of
         // another model actually pairs (its slot moves then, not now).
         await coordinator?.forget()
