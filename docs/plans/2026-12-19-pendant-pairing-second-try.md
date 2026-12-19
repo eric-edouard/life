@@ -46,6 +46,19 @@ onboarding funnel for that run.
   this connection; check Omi INFO feeds `Backlog`.
 - The imports gate is not this goal: a separate small PR.
 
+## Amendment (19 Dec, after Fable's firmware review and the D builder's source check)
+
+- Omi's own channel leaves most field units on 3.0.21 (3.0.24 rollout 0 %, 3.0.26 needs ≥ 3.0.22). **B1's floor is
+  3.0.21** (answers INFO): below it, no drain; 3.0.21–3.0.23 drain as before with the frees-on-delivery warning.
+- **D's eligibility:** CV1 ("Omi CV 1", hardware 5.0) on ≤ 3.0.19 or 3.0.22–3.0.25 → bundled 3.0.26 (SHA-256 pinned).
+  Never 3.0.20/3.0.21: some shipped with a stock MCUboot that erases the staged image (omi #23940, PR #28982), and the
+  revision can't tell them apart; those say contact Omi support. ≤ 3.0.19 has the loader Omi's jig proved.
+- MCUboot is overwrite-only: no rollback. Battery gate, keep-close copy, success only on re-read == 3.0.26, no retry
+  after a failed install, Try again only after a failed upload.
+- 3.0.19 stores audio in LittleFS, 3.0.20+ in a raw ring: updating 3.0.19 makes recordings made before it unreadable;
+  the first-setup copy says so. No save-first flow (nothing drainable is eligible).
+- Device proof (the owner's run): a 3.0.19 unit updates, reconnects without an iOS pairing prompt, records.
+
 ## Decisions
 
 1. **One light table, two uses.** `PendantLight` in Kit: per `DeviceKind`, each light (colour, pattern, meaning,
@@ -110,7 +123,7 @@ run.
 - [ ] Light guide · A
 - [ ] Choose and firmware block · B
 - [ ] First-sync progress · C
-- [ ] Imports gate · D
+- [x] Imports gate · G0 (#3756)
 - [ ] iOS 26.5 pass · E
 - [ ] TestFlight and device run · F
 - [ ] PostHog funnel · G
