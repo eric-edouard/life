@@ -150,10 +150,19 @@ try {
   await init();
   await pick();
   await waitForDoor();
-  const plain = await ask(
-    "ASK-PLAIN What is on my plate today?",
-    `e2e-plain-${runId}`
-  );
+  const started = Date.now();
+  // Just set up, the runtime may still be starting: its error says to ask again, and he would, a moment later.
+  let plain: unknown;
+  for (let i = 1; Date.now() < started + UP_MS; i++) {
+    plain = await ask(
+      "ASK-PLAIN What is on my plate today?",
+      `e2e-plain-${runId}-${i}`
+    );
+    if (Reply.safeParse(plain).success) {
+      break;
+    }
+    await Bun.sleep(10_000);
+  }
   if (replyTextOf(plain) !== "ok") {
     failures.push(`the plain ask: ${JSON.stringify(plain)}`);
   }
