@@ -587,6 +587,44 @@ test("reconcile attempts every needed stop before throwing, keeping only failed 
   expect(stopped).toEqual([1]);
 });
 
+test("reconcile restarts stopped children even when another child refuses to stop", async () => {
+  const answer = answerOf({
+    supervised: [["gateway"], ["voice"]],
+  });
+  const { machine, started, stopped } = fakeMachine(answer);
+  let failPid1 = true;
+  machine.stop = (child) => {
+    stopped.push(child.pid);
+    if (child.pid === 1 && failPid1) {
+      throw new Error("taskkill pid 1 failed");
+    }
+  };
+  let generation = "v1";
+  machine.fingerprints = () =>
+    Promise.resolve({ gateway: generation, voice: generation });
+  const supervisor = supervisorOf(machine);
+  await supervisor.reconcile();
+  expect(started).toEqual([["gateway"], ["voice"]]);
+
+  // Both fingerprints change; gateway refuses to stop, voice stops and must restart.
+  generation = "v2";
+  await expect(supervisor.reconcile()).rejects.toThrow("taskkill pid 1 failed");
+  expect(stopped).toEqual([1, 2]);
+  expect(started).toEqual([["gateway"], ["voice"], ["voice"]]);
+
+  // Subsequent reconcile still sees gateway tracked and does not double-start voice.
+  stopped.length = 0;
+  await expect(supervisor.reconcile()).rejects.toThrow("taskkill pid 1 failed");
+  expect(stopped).toEqual([1]);
+  expect(started).toEqual([["gateway"], ["voice"], ["voice"]]);
+
+  // Once gateway can stop, stop() cleans up both tracked children.
+  stopped.length = 0;
+  failPid1 = false;
+  await supervisor.stop();
+  expect(stopped).toEqual([1, 3]);
+});
+
 test("Quit skips an update hand-off when stopping the children failed, then releases and exits", async () => {
   const steps: string[] = [];
   const exited = Promise.withResolvers<void>();

@@ -285,9 +285,6 @@ export function supervisorOf(machine: SupervisorMachine) {
         stopError ??= { value: error };
       }
     }
-    if (stopError) {
-      throw stopError.value;
-    }
     for (const [name, args] of wanted) {
       if (backingOff.has(name)) {
         continue;
@@ -301,6 +298,9 @@ export function supervisorOf(machine: SupervisorMachine) {
       ) {
         childFingerprints.set(name, nextFingerprints[name]);
       }
+    }
+    if (stopError) {
+      throw stopError.value;
     }
     return answer;
   }
