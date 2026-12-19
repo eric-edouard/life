@@ -19,16 +19,24 @@ public struct NetworkReconnectStep: Decodable, Sendable, Equatable {
         case unknown = "unknown"
     }
 
-    /// One non-secret input field requested by a `user_input` step.
+    /// One input field requested by a `user_input` step.
     public struct Field: Decodable, Sendable, Equatable, Identifiable {
         /// Wire field key.
         public let id: String
         /// Human-readable label shown above the input.
         public let name: String
-        /// Optional bridge field type hint (never a password).
+        /// Optional bridge field type hint (for example `"password"`, `"email"`, `"phone_number"`).
         public let type: String?
         /// Optional helper text shown under the input.
         public let description: String?
+
+        /// Whether this field carries a secret credential and must use a masked input without dictation.
+        public var isSecret: Bool {
+            let kind: String = (type ?? "").lowercased()
+            let key: String = id.lowercased()
+            return kind == "password" || kind == "passcode" || kind == "token" || kind == "secret"
+                || key == "password" || key == "passcode" || key == "token" || key == "secret"
+        }
     }
 
     /// Code, QR payload, or emoji shown during a `display_and_wait` step.

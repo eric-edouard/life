@@ -168,7 +168,7 @@ Never add a tool that sends or edits anything beyond this list (`docs/tasks.md`,
   `change_local_chat_state`, a write of Life-only state (`changeLocalChatState`, `host/messaging/chat-marks.ts`), his token or the main
   session through the agent tool server on his words (`bun life chat-marks` too), never a network; each mark one line in the action log
   naming the app that set it or his words
-- `act_in_chat` (his chat acts, above), `reconnect_messaging_network` (his decision of 17 Dec 2026: restarts sign-in for an already-added messaging bridge that needs signing in, through `reconnectMessagingNetwork`, `host/messaging/network-sign-in.ts`; non-secret phone-code, QR and remembered-form PIN steps only; never installs bridges or accepts app keys, browser cookies or passwords; never swaps a working login), and `mint_pairing_code` (his yes of 17 Dec 2026: mints one fresh 5-minute, one-use
+- `act_in_chat` (his chat acts, above), `reconnect_messaging_network` (his decisions of 17 & 19 Dec 2026: restarts sign-in for an already-added messaging bridge that needs signing in, through `reconnectMessagingNetwork`, `host/messaging/network-sign-in.ts`; phone-code, QR, 2FA password and LINE email/password + PIN steps; never installs bridges or accepts app keys or browser cookies; never swaps a working login), and `mint_pairing_code` (his yes of 17 Dec 2026: mints one fresh 5-minute, one-use
   ordinary-app pairing code via `mintPairingCode` in `host/http/oauth.ts`, never phone authority, never an agent or another
   paired app), his phone's app only (the `phone` claim)
 - `open_mac_setup_step` (his token, or the main session through the agent tool server on his words): opens one Mac step's pane on his Mac

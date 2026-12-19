@@ -9,7 +9,6 @@ import type { Network } from "../../sources/shared/networks";
 import { NETWORKS, networkNamed } from "../../sources/shared/networks";
 
 const {
-  hasRememberedForm,
   isBridgeAdded,
   pinFromInstructions,
   readLogins,
@@ -76,8 +75,7 @@ type NetworkSignIn = z.infer<typeof NetworkSignIn>;
 
 /**
  * The phone's bridge reconnect input (`reconnect_messaging_network`): same step protocol as local sign-in, restricted
- * to non-cookie, non-app-key steps (`display_and_wait` and non-secret `user_input` such as a phone number or one-time
- * login code).
+ * to `display_and_wait` and `user_input` steps (phone number, one-time login code, 2FA password, or LINE email/password).
  */
 export const PhoneNetworkReconnect = z
   .object({
@@ -85,7 +83,7 @@ export const PhoneNetworkReconnect = z
       .record(z.string(), z.string())
       .optional()
       .describe(
-        "Non-secret step values by field id (for example a phone number or one-time login code); none for `display_and_wait`"
+        "Step values by field id (for example a phone number, one-time login code, email or password); none for `display_and_wait`"
       ),
     flow: StepId.optional().describe(
       "Optional login flow (`phone` or `qr`, matching the network's supported flows)"
@@ -417,9 +415,6 @@ export async function signInToNetwork(
   return answerOf(n, next);
 }
 
-/** Field types and ids that carry a secret credential: never accepted or requested over the phone connector. */
-const SECRET_FIELD = /^(?:password|passcode|token|secret)$/iu;
-
 /** Default phone flow prefers `phone` (pairing code works on the same phone where the messenger runs), else `loginFlow`. */
 const phoneFlowOf = (n: Network, requested?: string): string => {
   if (requested !== undefined) {
@@ -505,21 +500,12 @@ const phoneFieldOf = (f: {
   return out;
 };
 
-/** Non-secret user_input step for the phone; refuses password/token fields so secrets never cross the connector. */
+/** Formats a `user_input` step for the phone connector (including 2FA password and LINE email/password steps). */
 const phoneUserInputOf = (
-  n: Network,
   step: LoginStep,
   fallbackFlow?: string
 ): PhoneReconnectAnswer => {
   const fields = step.user_input?.fields ?? [];
-  const hasSecret = fields.some(
-    (f) => SECRET_FIELD.test(f.type ?? "") || SECRET_FIELD.test(f.id)
-  );
-  if (hasSecret) {
-    throw notDone(
-      `${n.label} needs a password step. Finish signing in on your computer.`
-    );
-  }
   return {
     status: "step" as const,
     step: {
@@ -536,8 +522,8 @@ const phoneUserInputOf = (
 };
 
 /**
- * Formats one bridge step for the phone connector: never exposes cookies or secret password/token fields, and
- * normalizes a trailing PIN in bridge instructions (LINE) into a copyable `code` display.
+ * Formats one bridge step for the phone connector: never exposes browser cookie steps here, and normalizes a trailing
+ * PIN in bridge instructions (LINE) into a copyable `code` display.
  */
 const phoneAnswerOf = (
   n: Network,
@@ -551,7 +537,7 @@ const phoneAnswerOf = (
     throw notDone(`${n.label} signs in through a browser on your computer.`);
   }
   if (step.type === "user_input") {
-    return phoneUserInputOf(n, step, fallbackFlow);
+    return phoneUserInputOf(step, fallbackFlow);
   }
   const display = phoneDisplayOf(step);
   return {
@@ -571,12 +557,11 @@ const phoneAnswerOf = (
 
 /** Optional dependency hooks for phone reconnect tests. */
 export interface PhoneReconnectDeps {
-  hasRememberedForm?: typeof hasRememberedForm;
   pendingAppKeys?: typeof pendingAppKeys;
   submitRememberedForm?: typeof submitRememberedForm;
 }
 
-/** Submits a network's remembered Mac form on loopback when `first` is `n.remembersForm`, else returns `first`. */
+/** Submits a network's remembered Mac form on loopback when `first` is `n.remembersForm`; if missing or refused, returns `first` so he can enter it on his phone. */
 const resolveRememberedStep = async (
   n: Network,
   first: LoginStep,
@@ -597,12 +582,7 @@ const resolveRememberedStep = async (
   if (submitted.outcome === "transient") {
     throw notDone(`${n.label} couldn't be reached right now. Try again.`);
   }
-  if (submitted.outcome === "refused") {
-    throw notDone(
-      `${n.label} didn't accept the saved sign-in. Sign in on your computer.`
-    );
-  }
-  throw notDone(`${n.label} needs you to sign in on your computer.`);
+  return first;
 };
 
 /** Starts a fresh phone reconnect flow after verifying app keys and signed-out state. */
@@ -626,7 +606,7 @@ const startPhoneReconnect = async (
   return phoneAnswerOf(n, step, alternateFlowFor(n, chosen));
 };
 
-/** Advances one non-secret `user_input` or `display_and_wait` step during a phone bridge reconnect. */
+/** Advances one `user_input` or `display_and_wait` step during a phone bridge reconnect. */
 const advancePhoneReconnect = async (
   n: Network,
   a: PhoneNetworkReconnect,
@@ -644,22 +624,19 @@ const advancePhoneReconnect = async (
     return await heldWait(n, step, report, phoneAnswerOf);
   }
   const answers = a.answers ?? {};
-  if (Object.keys(answers).some((k) => SECRET_FIELD.test(k))) {
-    throw notDone(
-      `${n.label} needs a password step. Finish signing in on your computer.`
-    );
-  }
   const next = await linkedOf(
     n,
     submitLoginStep(n.name, { ...step, type: a.type }, answers)
   );
+  rememberForm(n, a.stepId, answers, next);
   return phoneAnswerOf(n, next);
 };
 
 /**
- * Phone-only bridge reconnect (`reconnect_messaging_network`, his decision of 17 Dec 2026): restarts sign-in for an
- * already-added bridge that needs signing in, from his phone's Life app alone (`isHisPhone`). Never installs bridges,
- * never accepts app keys, browser cookies or passwords over the connector, and never swaps a working login.
+ * Phone-only bridge reconnect (`reconnect_messaging_network`, his decisions of 17 & 19 Dec 2026): restarts sign-in
+ * for an already-added bridge that needs signing in, from his phone's Life app alone (`isHisPhone`). Never installs
+ * bridges, never accepts app keys or swaps a working login; answers live only in memory on loopback (except LINE's
+ * remembered form, kept mode 600 like local sign-in).
  */
 export const reconnectMessagingNetwork = async (
   a: PhoneNetworkReconnect,
@@ -678,13 +655,8 @@ export const reconnectMessagingNetwork = async (
       `${n.label} isn't set up on your computer yet. Set it up in Life on your computer.`
     );
   }
-  const hasSaved = deps.hasRememberedForm ?? hasRememberedForm;
-  if (!canReconnectFromPhone(n, hasSaved)) {
-    throw notDone(
-      n.remembersForm === undefined
-        ? `${n.label} signs in through a browser on your computer.`
-        : `${n.label} needs you to sign in on your computer.`
-    );
+  if (!canReconnectFromPhone(n)) {
+    throw notDone(`${n.label} signs in through a browser on your computer.`);
   }
   const hasStepFields =
     a.loginId !== undefined ||

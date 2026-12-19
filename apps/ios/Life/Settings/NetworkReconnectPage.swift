@@ -114,14 +114,19 @@ internal struct NetworkReconnectPage: View {
     }
 
     private func fieldRow(_ field: NetworkReconnectStep.Field, isSending: Bool) -> some View {
-        VStack(alignment: .leading, spacing: Metrics.Spacing.xs) {
+        let binding: Binding<String> = Binding(get: { values[field.id] ?? "" }, set: { values[field.id] = $0 })
+        return VStack(alignment: .leading, spacing: Metrics.Spacing.xs) {
             Caps(field.name)
-            Field(
-                prompt: field.name,
-                text: Binding(get: { values[field.id] ?? "" }, set: { values[field.id] = $0 }),
-                surface: .sheet
-            )
-            .disabled(isSending || life.isOutOfReach)
+            if field.isSecret {
+                SignInField(prompt: field.name, text: binding, content: .password, isSecret: true)
+                    .disabled(isSending || life.isOutOfReach)
+            } else if field.type == "email" || field.id == "email" {
+                SignInField(prompt: field.name, text: binding, content: .emailAddress, isSecret: false)
+                    .disabled(isSending || life.isOutOfReach)
+            } else {
+                Field(prompt: field.name, text: binding, surface: .sheet)
+                    .disabled(isSending || life.isOutOfReach)
+            }
             if let desc = field.description, !desc.isEmpty {
                 Text(desc).font(.line).foregroundStyle(Palette.muted)
                     .fixedSize(horizontal: false, vertical: true)

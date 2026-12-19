@@ -20,6 +20,18 @@ internal struct NetworkReconnectTests {
         #expect(inputStep.stepId == "phone-input")
         #expect(inputStep.fallbackFlow == "qr")
         #expect(inputStep.fields.first?.id == "phone")
+        #expect(inputStep.fields.first?.isSecret == false)
+
+        let secretReply: NetworkReconnectReply = try NetworkReconnectReply.parsed(
+            """
+            {"status":"step","step":{"loginId":"LINE1","stepId":"enter_creds","type":"user_input","fields":[{"id":"email","name":"Email","type":"email"},{"id":"password","name":"Password","type":"password"}]}}
+            """
+        )
+        guard case .step(let secretStep) = secretReply else {
+            Issue.record("Expected secret step reply")
+            return
+        }
+        #expect(secretStep.fields.map(\.isSecret) == [false, true])
 
         let displayReply: NetworkReconnectReply = try NetworkReconnectReply.parsed(
             wireText("life/reconnect_messaging_network_display.json")
