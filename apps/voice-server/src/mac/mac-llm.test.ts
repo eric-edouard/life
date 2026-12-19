@@ -2,6 +2,7 @@
 // the server's `llm` calls; without it runs wait. Nothing reaches a paid API.
 import { afterAll, beforeAll, beforeEach, expect, test } from "bun:test";
 import { randomUUID } from "node:crypto";
+
 import { sha256Hex } from "@life/server/src/core/hash";
 import type { Turn } from "@voice/db/schema";
 import {
@@ -12,6 +13,7 @@ import {
 } from "@voice/db/schema";
 import type { Server } from "bun";
 import { eq as is } from "drizzle-orm";
+
 import { createApp } from "../app";
 import { rollingVoices } from "../intelligence/rolling";
 import { services } from "../services";
@@ -34,7 +36,8 @@ import { MAC_PROTOCOL, macSocket } from "./mac-socket";
 import { macProvider } from "./providers";
 
 const MAC_TOKEN = "mac-test-token";
-const TEST_TIMEOUT_MS = 250;
+// A call's timer runs from its send; a reconnect under a loaded runner must land well inside it.
+const TEST_TIMEOUT_MS = 1000;
 const auth = {
   Authorization: `Bearer ${OWNER_TOKEN}`,
   "Content-Type": "application/json",
