@@ -452,10 +452,19 @@ describe("updating", () => {
       op: "add-account",
     });
     expect(t3.calls.map((c) => c.tag)).toEqual([
+      "server.getConfig",
       "provider.addAccount",
       "server.getConfig",
     ]);
-    expect(t3.calls[0]?.payload).toEqual({ instanceId: "beta_2" });
+    expect(t3.calls[1]?.payload).toEqual({ instanceId: "beta_2" });
+  });
+
+  test("never asked beside an account T3 offers none for", async () => {
+    const t3 = fakeT3({ "server.getConfig": config });
+    await expect(
+      runProviderSetup(t3.client, { instanceId: "alpha", op: "add-account" })
+    ).rejects.toThrow("T3 offers no other account beside alpha");
+    expect(t3.calls.map((c) => c.tag)).toEqual(["server.getConfig"]);
   });
 
   test("an install is T3's own", async () => {

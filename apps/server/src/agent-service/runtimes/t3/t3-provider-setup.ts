@@ -372,7 +372,14 @@ export async function runProviderSetup(
       await client.rpc("provider.auth.logout", { instanceId: ask.instanceId });
       return await rows();
     case "add-account":
-      // T3 builds it from the driver's own defaults (patch 0007); it lists as a row, on and signed out.
+      // Only where its row offers it; T3 builds it from the driver's own defaults (patch 0007), listed on and signed out.
+      if (
+        !(await rows()).some(
+          (r) => r.instanceId === ask.instanceId && r.canAddAccount
+        )
+      ) {
+        throw new Error(`T3 offers no other account beside ${ask.instanceId}`);
+      }
       await client.rpc("provider.addAccount", { instanceId: ask.instanceId });
       return await rows();
     case "update": {
