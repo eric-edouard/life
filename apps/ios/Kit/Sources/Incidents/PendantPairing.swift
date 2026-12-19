@@ -60,7 +60,7 @@ public enum PendantPairing: Hashable, Sendable {
             case .nothingAnswered: PendantPairing.nothingAnswered
             case .didNotPair: PendantPairing.didNotPair
             case .busyElsewhere: "It did not answer. Another app may hold it. Close that connection and try again."
-            case .firmwareTooOld: "This Omi's firmware is too old for Life. Update it in the Omi app, then try again."
+            case .firmwareTooOld: "This Omi’s firmware is too old for Life. Update it in the Omi app, then try again."
             }
         }
     }

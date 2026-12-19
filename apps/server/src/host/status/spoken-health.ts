@@ -83,7 +83,7 @@ export function spokenHealthCards(events: LogEvent[], now: number): Card[] {
   // Agents off is deliberate. The Agents card reports an unreadable store.
   const issues =
     read.state === "ok"
-      ? (read.value ?? spokenProblemsOf(events, now, () => null, outage))
+      ? read.value
       : spokenProblemsOf([], now, () => null, outage);
   return issues.map((stage) => ({
     group: "outputs",

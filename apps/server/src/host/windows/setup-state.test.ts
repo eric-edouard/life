@@ -652,7 +652,8 @@ describe("windows-setup-progress", () => {
 
   const ui = (over: Record<string, unknown>) =>
     createStepsUI({
-      aiIntegration: () => S.ints.find((x: { id: string }) => x.id === "ai"),
+      aiIntegration: () =>
+        (S.ints as { id: string }[]).find((x) => x.id === "ai"),
       aiPicks: () => [],
       FAR: [],
       hasEnabledSources: () => true,
