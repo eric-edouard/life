@@ -39,8 +39,11 @@ const parsed = parseScriptArgs({
   allowPositionals: true,
   options: {
     watch: { type: "string" },
+    // A simulator of another iOS version (the lowest supported, 26.5), made once by hand, shut down: runs there.
+    udid: { type: "string" },
   },
-  usage: "Usage: bun run e2e:phone [--watch <flow>] [TestClass …]",
+  usage:
+    "Usage: bun run e2e:phone [--watch <flow>] [--udid <simulator>] [TestClass …]",
 });
 const flow = parsed.values.watch ?? "";
 const classes = (flow ? [flow] : parsed.positionals).map(flowClass);
@@ -55,7 +58,7 @@ const builtKey = await sourceStamp();
 const stale = () =>
   !existsSync(STAMP) || readFileSync(STAMP, "utf8") !== builtKey;
 
-const visible = await phoneTestSimulator();
+const visible = parsed.values.udid ?? (await phoneTestSimulator());
 if (stale()) {
   await execOk(["xcodegen", "generate", "--quiet"], { cwd: IOS });
   const build = await exec(
