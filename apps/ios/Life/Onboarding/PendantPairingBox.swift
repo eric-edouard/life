@@ -10,6 +10,8 @@ struct PendantPairingBox: View {
     let battery: Int?
     /// iOS shows its Bluetooth pairing request and waits for his Pair.
     var waitsForApproval = false
+    /// What the pendant's own light says, for the model picked; shown until it is paired.
+    var light: String?
     private static let disc: CGFloat = 56
 
     private var isPaired: Bool { pairing == .paired }
@@ -25,11 +27,26 @@ struct PendantPairingBox: View {
             VStack(alignment: .leading, spacing: Metrics.Spacing.xs) {
                 Text(name).font(.rowTitle)
                 line
+                if let light, !isPaired {
+                    Text(light).font(.line).foregroundStyle(Palette.muted)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
             }
             Spacer(minLength: 0)
         }
         .padding(Metrics.Spacing.l)
         .card(Palette.tile)
+    }
+
+    /// Its light, per model: Omi from its firmware (`set_led_state`, main.c, Omi_CV1_v3.0.26), Limitless from its help
+    /// centre. Only what helps pairing.
+    static func light(of pick: PhoneAccess.PendantPick?) -> String? {
+        switch pick {
+        case .omi:
+            "Its light: red, on and not connected. Blue, connected. Blinking red, its clock is set on first connect."
+        case .limitless: "Its light: blue, ready to pair. White, recording."
+        case nil: nil
+        }
     }
 
     @ViewBuilder private var line: some View {

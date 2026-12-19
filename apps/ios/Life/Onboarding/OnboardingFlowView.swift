@@ -259,7 +259,8 @@ struct OnboardingFlowView: View {
                         name: "Your \(name)", pairing: pendantPairing, battery: nil,
                         waitsForApproval: {
                             if case .pairingPending = capture.shown.connection { true } else { false }
-                        }()
+                        }(),
+                        light: PendantPairingBox.light(of: PhoneAccess.pendantPick(pick(.pendant)))
                     )
                     .appears(Motion.arrives)
                 }
