@@ -872,3 +872,17 @@ test("an open fragment counts as uploaded for its conversation", async () => {
     .all();
   expect(row?.state).toBe("uploaded");
 });
+
+test("speech fragment upload refuses payloads over 64 MB with 413", async () => {
+  const app = appWith();
+  const res = await app.request(`/sources/${SOURCE}/speech/1`, {
+    body: new Uint8Array([1, 2, 3]),
+    headers: {
+      ...auth,
+      "Content-Length": String(64 * 1024 * 1024 + 1),
+    },
+    method: "PUT",
+  });
+  expect(res.status).toBe(413);
+  expect(await res.json()).toMatchObject({ error: "payload_too_large" });
+});

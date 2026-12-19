@@ -60,58 +60,10 @@ internal struct CodexTrustTests {
     }
 
     @Test
-    internal func discoversNvmWithEmptyPathAndUnwrapsNpmWrapper() throws {
+    internal func rejectsWorldWritableAndWrongArch() throws {
         CodexTrust.clearCaches()
         let root: URL = try TestMachO.makeTempDir("quiet-codex-trust-")
         defer { try? FileManager.default.removeItem(at: root) }
-
-        func makeNvm(_ ver: String) throws -> String {
-            let bin: URL = root.appending(
-                path:
-                    ".nvm/versions/node/\(ver)/lib/node_modules/@openai/codex/node_modules/@openai/codex-darwin-arm64/vendor/aarch64-apple-darwin/bin/codex"
-            )
-            try FileManager.default.createDirectory(
-                at: bin.deletingLastPathComponent(), withIntermediateDirectories: true)
-            try TestMachO.fakeMachO(.arm64, tag: ver).write(to: bin)
-            return TestMachO.realPathString(bin.path)
-        }
-
-        let v20: String = try makeNvm("v20.11.0")
-        let v22: String = try makeNvm("v22.5.0")
-        let v24: String = try makeNvm("v24.13.0")
-        let aliasDir: URL = root.appending(path: ".nvm/alias")
-        try FileManager.default.createDirectory(at: aliasDir, withIntermediateDirectories: true)
-        try Data("22\n".utf8).write(to: aliasDir.appending(path: "default"))
-
-        let result: CodexTrust.DiscoveryResult = CodexTrust.discoverNativeCandidates(
-            environment: ["PATH": ""],
-            home: root.path,
-            arch: .arm64,
-            systemDirs: [],
-            appBinaries: []
-        )
-        #expect(result.candidates == [v22, v24, v20])
-    }
-
-    @Test
-    internal func rejectsProjectBinWorldWritableWrongArchAndWrappers() throws {
-        CodexTrust.clearCaches()
-        let root: URL = try TestMachO.makeTempDir("quiet-codex-trust-")
-        defer { try? FileManager.default.removeItem(at: root) }
-
-        let projBin: URL = root.appending(path: "repo/node_modules/.bin")
-        try FileManager.default.createDirectory(at: projBin, withIntermediateDirectories: true)
-        try TestMachO.fakeMachO(.arm64, tag: "v1").write(to: projBin.appending(path: "codex"))
-
-        let discovery: CodexTrust.DiscoveryResult = CodexTrust.discoverNativeCandidates(
-            environment: ["PATH": projBin.path],
-            home: root.path,
-            arch: .arm64,
-            systemDirs: [],
-            appBinaries: []
-        )
-        #expect(discovery.candidates.isEmpty)
-        #expect(discovery.rejections.contains { rejection in rejection.code == .projectBin })
 
         let x64File: URL = root.appending(path: "codex-x64")
         try TestMachO.fakeMachO(.x64, tag: "v1").write(to: x64File)
@@ -233,12 +185,12 @@ internal struct CodexTrustTests {
         let lsSig: CodexTrust.SignatureResult = CodexTrust.verifyAppleSignature(at: "/bin/ls")
         #expect(!lsSig.isValid)
 
-        let discovered: CodexTrust.DiscoveryResult = CodexTrust.discoverNativeCandidates()
-        if let first: String = discovered.candidates.first {
+        let fixtureBinary: URL = PinnedCodexFixture.binaryURL()
+        if FileManager.default.fileExists(atPath: fixtureBinary.path) {
             let root: URL = try TestMachO.makeTempDir("quiet-real-stage-")
             defer { try? FileManager.default.removeItem(at: root) }
             let staged: Result<CodexTrust.StagedBinary, CodexTrust.Rejection> = CodexTrust.stageAndVerify(
-                sourcePath: first, stagingRoot: root.path)
+                sourcePath: fixtureBinary.path, stagingRoot: root.path)
             #expect((try? staged.get()) != nil)
         }
     }

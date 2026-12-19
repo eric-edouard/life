@@ -1,7 +1,7 @@
 import Foundation
 import Synchronization
 
-/// Native Codex discovery, Security.framework Apple-anchored verification, byte-bound 0700/0500 staging,
+/// Managed Codex verification, Security.framework Apple-anchored verification, byte-bound 0700/0500 staging,
 /// and standalone context-scoped compatibility caching for the Mac voice helper (D01, D02, D05).
 public enum CodexTrust {
     /// Target macOS CPU architecture for native Codex binary validation.
@@ -31,20 +31,6 @@ public enum CodexTrust {
             switch self {
             case .arm64: CodexTrust.cpuTypeArm64
             case .x64: CodexTrust.cpuTypeX64
-            }
-        }
-
-        internal var triple: String {
-            switch self {
-            case .arm64: "aarch64-apple-darwin"
-            case .x64: "x86_64-apple-darwin"
-            }
-        }
-
-        internal var npmPackage: String {
-            switch self {
-            case .arm64: "codex-darwin-arm64"
-            case .x64: "codex-darwin-x64"
             }
         }
     }
@@ -147,23 +133,19 @@ public enum CodexTrust {
         case invalidManifest
         /// Candidate missing or broken symlink.
         case missing
-        /// Candidate inside a project-local `node_modules/.bin`.
-        case projectBin
         /// Staging or hashing failed.
         case stageFailed
         /// OS publisher signature failed verification.
         case untrustedSignature
         /// Candidate or its parent directory is world-writable.
         case worldWritable
-        /// Script wrapper without a resolvable native vendor binary.
-        case wrapperUnresolved
         /// Native executable architecture does not match the host.
         case wrongArch
         /// File is not a valid native Mach-O executable.
         case wrongFormat
     }
 
-    /// Detailed rejection for one discovered candidate.
+    /// Detailed rejection for one Codex candidate.
     public struct Rejection: Error, Equatable, Sendable {
         /// Candidate path that failed validation.
         public let candidate: String
@@ -171,14 +153,6 @@ public enum CodexTrust {
         public let code: RejectionCode
         /// Diagnostic detail.
         public let detail: String
-    }
-
-    /// Result of pure filesystem candidate discovery.
-    public struct DiscoveryResult: Equatable, Sendable {
-        /// Native executable candidates in priority order.
-        public let candidates: [String]
-        /// Rejected candidates encountered during discovery.
-        public let rejections: [Rejection]
     }
 
     /// Outcome of a standalone Swift isolation probe for one `(binary, model, config)` context.

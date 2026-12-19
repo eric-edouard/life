@@ -719,7 +719,7 @@ test("MAP_TOKEN enforces cached voice map membership on /naming-queue/answer and
   await attachAudio(clipNoAudioJobId, noAudioBytes);
 
   const cachedMap: NonNullable<ReturnType<QueueCache["map"]>> = {
-    candidateThreshold: 0.65,
+    candidateThreshold: 0.6,
     cards: [
       {
         clips: [

@@ -127,6 +127,7 @@ class Http(unittest.TestCase):
         threading.Thread(target=server.serve_forever, daemon=True).start()
         self.addCleanup(server.server_close)
         self.addCleanup(server.shutdown)
+        self.server_port = server.server_port
         self.url = f"http://127.0.0.1:{server.server_port}"
 
     def status(self, path, secret="s" * 16, **headers):
@@ -136,12 +137,31 @@ class Http(unittest.TestCase):
         except urllib.error.HTTPError as error:
             return error.code
 
+    def raw_post(self, path, content_length):
+        with socket.create_connection(("127.0.0.1", self.server_port), timeout=2.0) as sock:
+            sock.settimeout(2.0)
+            req = (
+                f"POST {path} HTTP/1.1\r\n"
+                f"Host: 127.0.0.1\r\n"
+                f"X-Identity-Secret: {'s' * 16}\r\n"
+                f"Content-Length: {content_length}\r\n"
+                f"\r\n"
+            ).encode()
+            sock.sendall(req)
+            # Keep the write side open: if the handler called rfile.read(-1) it would hang until timeout.
+            data = sock.recv(4096)
+        status_line = data.split(b"\r\n", 1)[0].decode()
+        return int(status_line.split()[1])
+
     def test_health_and_refusals(self):
         self.assertEqual(json.load(urllib.request.urlopen(self.url + "/health")), {"ok": True})
         self.assertEqual(self.status("/transcribe", secret="wrong"), 401)
         self.assertEqual(self.status("/embed-ranges", secret="wrong"), 401)
         self.assertEqual(self.status("/nothing"), 404)
         self.assertEqual(self.status("/transcribe", **{"X-Priority": "urgent"}), 400)
+        for bad_length in ("-1", "-42", "abc", ""):
+            with self.subTest(content_length=bad_length):
+                self.assertEqual(self.raw_post("/transcribe", bad_length), 400)
 
     def test_work_past_its_wait_is_a_failure_not_busy(self):
         replies, ran = [], []

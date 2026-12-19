@@ -8,7 +8,14 @@ import type { Services } from "../services";
 import { Hex64, OffsetInstant } from "../shared/index";
 import { sourcePages } from "../store/index";
 import { safeJson } from "../transcribe/index";
-import { ApiError, FirstPage, json, router, SourceId } from "./common";
+import {
+  ApiError,
+  FirstPage,
+  json,
+  router,
+  SourceId,
+  sizeLimit,
+} from "./common";
 import { MAX_PREPARED_SECONDS } from "./transcription";
 
 // [[first, last], …] inclusive, sorted, non-overlapping; touching ranges are joined, so the
@@ -115,6 +122,7 @@ export function speechRoutes({
           "held and nothing sent; one a quiet range touches is withdrawn, and the feed lists it as " +
           "a removed job with its first page: its pages are the phone's to send again.",
         method: "put",
+        middleware: [sizeLimit(64 * 1024 * 1024)] as const,
         path: "/sources/{sourceId}/speech/{firstPage}",
         request: {
           body: {

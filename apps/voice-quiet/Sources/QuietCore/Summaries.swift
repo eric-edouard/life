@@ -76,7 +76,7 @@ public enum Summaries {
             return .untrustedCli(
                 "Managed Codex manifest is invalid (\(rejection.detail)). Reinstall Codex in Life → Settings."
             )
-        case .worldWritable, .wrongArch, .wrongFormat, .wrapperUnresolved, .projectBin:
+        case .worldWritable, .wrongArch, .wrongFormat:
             return .untrustedCli(
                 "Managed Codex failed executable verification (\(rejection.detail)). Reinstall Codex in Life → Settings."
             )

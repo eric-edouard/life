@@ -21,7 +21,7 @@ extension CodexTrustTests {
         private static let privateExecPermissions: Int = 0o500
         private static let cached: Mutex<PinnedCodexOutcome?> = .init(nil)
 
-        private static func binaryURL() -> URL {
+        internal static func binaryURL() -> URL {
             #if arch(arm64)
                 let vendor: String = "codex-darwin-arm64/vendor/aarch64-apple-darwin"
             #else

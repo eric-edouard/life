@@ -20,6 +20,8 @@ extension URLSessionWebSocketTask: HelperSocket {}
 /// so its state needs no lock.
 public final class Helper: NSObject, URLSessionWebSocketDelegate, @unchecked Sendable {
     let queue = DispatchQueue(label: "voice-quiet")
+    /// Offloads blocking launch resolution, signature/isolation probes, and CodexCatalog.prepare off `queue`.
+    let launchQueue = DispatchQueue(label: "voice-quiet.launch", qos: .userInitiated)
     /// Every process using audio, with its name and listener (needed to remove it).
     var watched: [AudioObjectID: (name: String, listener: AudioObjectPropertyListenerBlock)] = [:]
     /// Every input device, with its running-somewhere listener (needed to remove it).

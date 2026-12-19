@@ -127,14 +127,14 @@ extension CodexTrustTests {
         @Test
         internal func standaloneSwiftProbeExercisesRealStagedOpenAICodex() throws {
             CodexTrust.clearCaches()
-            let discovered: CodexTrust.DiscoveryResult = CodexTrust.discoverNativeCandidates()
-            guard let first: String = discovered.candidates.first else { return }
+            let fixtureBinary: URL = PinnedCodexFixture.binaryURL()
+            guard FileManager.default.fileExists(atPath: fixtureBinary.path) else { return }
             let root: URL = try Self.makeTempDir("quiet-real-probe-")
             defer {
                 do { try FileManager().removeItem(at: root) } catch { /* Best-effort cleanup. */  }
             }
             let staged: CodexTrust.StagedBinary = try CodexTrust.stageAndVerify(
-                sourcePath: first, stagingRoot: root.path
+                sourcePath: fixtureBinary.path, stagingRoot: root.path
             ).get()
             let report: CodexTrust.VerificationReport = CodexTrust.verifyIsolation(
                 staged: staged, model: "gpt-6.1-sol", effort: "low")

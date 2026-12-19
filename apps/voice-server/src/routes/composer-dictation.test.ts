@@ -26,7 +26,8 @@ const postDictation = (
   app: ReturnType<typeof createApp>,
   path: string,
   ogg: Uint8Array,
-  isPreview = false
+  isPreview = false,
+  signal?: AbortSignal
 ): Promise<Response> => {
   const headers = new Headers();
   headers.set("Authorization", `Bearer ${OWNER_TOKEN}`);
@@ -39,6 +40,7 @@ const postDictation = (
       body: new Blob([ogg.slice()]),
       headers,
       method: "POST",
+      signal,
     })
   );
 };
@@ -56,8 +58,8 @@ const withServers = async (
   try {
     await run(env, mai, speech);
   } finally {
-    mai.server.stop(true);
-    speech.server.stop(true);
+    await mai.server.stop(true);
+    await speech.server.stop(true);
   }
 };
 
@@ -179,6 +181,82 @@ describe("composer remote MAI dictation", (): void => {
       );
       expect(preview.status).toBe(HTTP_OK);
       expect(mai.calls).toHaveLength(2);
+    });
+  });
+
+  it("decouples shared final retry from caller A abort while preserving uncached preview abort", async (): Promise<void> => {
+    await withServers(async (env, mai, speech): Promise<void> => {
+      setSwitches(env.db, { transcriber: "local" });
+      let calls = 0;
+      let upstreamAborted = false;
+      let arrived = Promise.withResolvers<void>();
+      let release = Promise.withResolvers<void>();
+      const slowSpeech = Bun.serve({
+        fetch: async (req) => {
+          calls += 1;
+          req.signal.addEventListener("abort", () => {
+            upstreamAborted = true;
+          });
+          arrived.resolve();
+          await release.promise;
+          return Response.json({
+            durationSeconds: SHORT_SECONDS,
+            language: "en",
+            models: {},
+            words: [spokenWord(0, "Survived")],
+          });
+        },
+        port: 0,
+      });
+      try {
+        const app = createApp(
+          speechServices(mai, speech, env.db, {
+            IDENTITY_URL: `http://127.0.0.1:${slowSpeech.port}`,
+          })
+        );
+        const ogg = pendantOgg(SHORT_SECONDS);
+
+        // Final request: Caller A aborts mid-flight; Caller B joins the shared hearing and succeeds.
+        const controllerA = new AbortController();
+        const reqA = postDictation(
+          app,
+          "/dictation/composer",
+          ogg,
+          false,
+          controllerA.signal
+        );
+        await arrived.promise;
+        controllerA.abort();
+        await Bun.sleep(20);
+        const reqB = postDictation(app, "/dictation/composer", ogg, false);
+        release.resolve();
+        const [resA, resB] = await Promise.all([reqA, reqB]);
+        expect(resA.status).toBe(HTTP_OK);
+        expect(resB.status).toBe(HTTP_OK);
+        expect(await resB.json()).toStrictEqual({ text: "Survived" });
+        expect(calls).toBe(1);
+        expect(upstreamAborted).toBe(false);
+
+        // Preview request: uncached, so caller abort cancels the upstream speech call immediately.
+        arrived = Promise.withResolvers<void>();
+        release = Promise.withResolvers<void>();
+        const controllerP = new AbortController();
+        const previewReq = postDictation(
+          app,
+          "/dictation/composer",
+          ogg,
+          true,
+          controllerP.signal
+        );
+        await arrived.promise;
+        controllerP.abort();
+        const previewRes = await previewReq;
+        expect(previewRes.status).toBe(HTTP_BUSY);
+        expect(calls).toBe(2);
+      } finally {
+        release.resolve();
+        await slowSpeech.stop(true);
+      }
     });
   });
 });

@@ -35,7 +35,10 @@ function silero() {
       };
     }
     return InferenceSession.create(await Bun.file(modelFile).bytes());
-  })();
+  })().catch((error: unknown) => {
+    session = undefined;
+    throw error;
+  });
   return session;
 }
 
@@ -56,6 +59,15 @@ interface Stream {
 }
 const streams = new Map<string, Stream>();
 
+function dropStream(id: string) {
+  const s = streams.get(id);
+  if (!s) {
+    return;
+  }
+  streams.delete(id);
+  s.decoder.free();
+}
+
 async function stream(req: LabelRequest) {
   const going = streams.get(req.stream);
   if (req.continues) {
@@ -64,7 +76,7 @@ async function stream(req: LabelRequest) {
     }
     return going;
   }
-  going?.decoder.free();
+  dropStream(req.stream);
   const decoder = new OpusDecoder({ channels: 1, sampleRate: 16_000 });
   await decoder.ready;
   const fresh: Stream = {
@@ -153,22 +165,26 @@ function measure(s: Stream, samples: Float32Array, from: number) {
 // answered; an open one answers null.
 async function label(req: LabelRequest) {
   const s = await stream(req);
-  const from = s.written;
-  const samples = await decode(s, req.packets, req.end);
-  measure(s, samples, from);
-  await score(s, samples);
-  if (!req.final) {
-    return null;
+  try {
+    const from = s.written;
+    const samples = await decode(s, req.packets, req.end);
+    measure(s, samples, from);
+    await score(s, samples);
+    if (!req.final) {
+      return null;
+    }
+    if (s.pending.length > 0) {
+      await score(s, new Float32Array(FRAME - s.pending.length));
+    }
+    dropStream(req.stream);
+    return {
+      power: Float64Array.from(s.squares, (sum, i) => sum / (s.counts[i] || 1)),
+      probabilities: Float32Array.from(s.probabilities),
+    };
+  } catch (error) {
+    dropStream(req.stream);
+    throw error;
   }
-  if (s.pending.length > 0) {
-    await score(s, new Float32Array(FRAME - s.pending.length));
-  }
-  s.decoder.free();
-  streams.delete(req.stream);
-  return {
-    power: Float64Array.from(s.squares, (sum, i) => sum / (s.counts[i] || 1)),
-    probabilities: Float32Array.from(s.probabilities),
-  };
 }
 
 declare const self: Worker;

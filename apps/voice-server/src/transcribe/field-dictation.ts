@@ -51,7 +51,13 @@ function oncePerRecording(hear: Hearing): Hearing {
     if (kept) {
       return kept;
     }
-    const hearing = hear(bytes, seconds, since, options);
+    // Decouple shared final hearings from caller aborts so deduplicated retries still resolve.
+    const hearing = hear(
+      bytes,
+      seconds,
+      since,
+      options ? { isPreview: false } : undefined
+    );
     hearings.set(key, hearing);
     const forget = (): void => {
       hearings.delete(key);

@@ -1,14 +1,26 @@
 import Foundation
 
 extension Helper {
-    private struct ResolvedLaunch {
+    private struct ResolvedLaunch: Sendable {
         let binary: String
         let token: String?
     }
 
-    private struct LaunchFailure: Error {
+    private struct PreparedLaunch: Sendable {
+        let binary: String
+        let token: String?
+        let folder: URL
+    }
+
+    private struct LaunchFailure: Error, Sendable {
         let signedOut: Bool
         let why: String
+    }
+
+    /// Per-call launch/process state, mutated strictly on `Helper.queue`.
+    private final class CallState: @unchecked Sendable {
+        var process: Process?
+        var finished = false
     }
 
     // MARK: Model calls
@@ -65,14 +77,15 @@ extension Helper {
         }
     }
 
-    private func resolveLaunch(
+    private static func resolveLaunch(
         for request: LLMRequest,
+        claudeToken: String?,
         signedIn: () -> Bool,
         codexMode: Summaries.CodexCallMode,
         resolveCodex: (String, String?, Summaries.CodexCallMode) -> Summaries.CodexCallResolution
     ) -> Result<ResolvedLaunch, LaunchFailure> {
         if request.engine == .claude {
-            guard let token: String = secrets.claudeToken else {
+            guard let token: String = claudeToken else {
                 return .failure(LaunchFailure(signedOut: true, why: "no claudeToken in secrets.json"))
             }
             guard let claudeBin: String = Summaries.claudeBinary() else {
@@ -92,35 +105,114 @@ extension Helper {
         }
     }
 
-    /// The selected CLI in a fresh temp folder, with no tools, personal settings, MCP servers or session, signed in with the
-    /// owner's subscription token; killed at the call's timeout. Prompt, output and errors go through files, so no
-    /// pipe can fill up. `done` runs on `queue`.
-    func model(
-        _ request: LLMRequest,
+    private static func removeFolder(_ folder: URL, log: @Sendable (String) -> Void) {
+        do { try FileManager.default.removeItem(at: folder) } catch CocoaError.fileNoSuchFile {
+        } catch { log("llm cleanup failed: \(error.localizedDescription)") }
+    }
+
+    private static func prepareLaunch(
+        for request: LLMRequest,
+        claudeToken: String?,
         signedIn: () -> Bool,
         codexMode: Summaries.CodexCallMode,
         resolveCodex: (String, String?, Summaries.CodexCallMode) -> Summaries.CodexCallResolution,
-        then done: @escaping @Sendable (LLMOutput) -> Void
-    ) {
+        log: @Sendable (String) -> Void
+    ) -> Result<PreparedLaunch, LaunchFailure> {
         let launch: ResolvedLaunch
-        switch resolveLaunch(for: request, signedIn: signedIn, codexMode: codexMode, resolveCodex: resolveCodex) {
-        case let .success(resolved):
-            launch = resolved
-        case let .failure(failure):
-            done(.unrun(id: request.id, signedOut: failure.signedOut, why: failure.why))
-            return
+        switch resolveLaunch(
+            for: request, claudeToken: claudeToken, signedIn: signedIn, codexMode: codexMode,
+            resolveCodex: resolveCodex)
+        {
+        case let .success(resolved): launch = resolved
+        case let .failure(failure): return .failure(failure)
         }
-        let binary: String = launch.binary
-        let token: String? = launch.token
         let files = FileManager.default
         let folder = files.temporaryDirectory.appending(path: "voice-llm-\(UUID().uuidString)")
+        do {
+            try files.createDirectory(at: folder, withIntermediateDirectories: true)
+            try files.setAttributes([.posixPermissions: 0o700], ofItemAtPath: folder.path)
+            if request.engine == .codex {
+                try CodexCatalog.prepare(
+                    binary: launch.binary, model: request.model, directory: folder, timeout: request.timeout)
+            }
+            return .success(PreparedLaunch(binary: launch.binary, token: launch.token, folder: folder))
+        } catch {
+            log("llm launch failed: \(error.localizedDescription)")
+            removeFolder(folder, log: log)
+            let why: String =
+                (error as? CodexCatalog.Failure)?.localizedDescription ?? "\(request.engine.rawValue) did not start"
+            return .failure(LaunchFailure(signedOut: false, why: why))
+        }
+    }
+
+    /// The selected CLI in a fresh temp folder, with no tools, personal settings, MCP servers or session, signed in with the
+    /// owner's subscription token; killed at the call's timeout. Prompt, output and errors go through files, so no
+    /// pipe can fill up. Blocking launch resolution and catalog prep run off `queue`; `done` runs on `queue`.
+    func model(
+        _ request: LLMRequest,
+        signedIn: @escaping @Sendable () -> Bool,
+        codexMode: Summaries.CodexCallMode,
+        resolveCodex: @escaping @Sendable (String, String?, Summaries.CodexCallMode) -> Summaries.CodexCallResolution,
+        then done: @escaping @Sendable (LLMOutput) -> Void
+    ) {
+        queue.async { [self] in
+            let claudeToken: String? = secrets.claudeToken
+            let state = CallState()
+            queue.asyncAfter(deadline: .now() + request.timeout) { [self] in
+                guard !state.finished else { return }
+                timedOut.insert(request.id)
+                if let process = state.process, process.isRunning {
+                    // One that ignores SIGTERM would run on for good.
+                    CLI.stop(process)
+                }
+            }
+            launchQueue.async { [self] in
+                let prepared: Result<PreparedLaunch, LaunchFailure> = Self.prepareLaunch(
+                    for: request,
+                    claudeToken: claudeToken,
+                    signedIn: signedIn,
+                    codexMode: codexMode,
+                    resolveCodex: resolveCodex,
+                    log: log
+                )
+                queue.async { [self] in
+                    if timedOut.remove(request.id) != nil {
+                        state.finished = true
+                        if case let .success(ready) = prepared { Self.removeFolder(ready.folder, log: log) }
+                        done(
+                            .unrun(
+                                id: request.id, signedOut: false,
+                                why: "\(request.engine.rawValue) timed out before launch"))
+                        return
+                    }
+                    let ready: PreparedLaunch
+                    switch prepared {
+                    case let .success(value): ready = value
+                    case let .failure(failure):
+                        state.finished = true
+                        done(.unrun(id: request.id, signedOut: failure.signedOut, why: failure.why))
+                        return
+                    }
+                    spawnPrepared(request, ready: ready, state: state, then: done)
+                }
+            }
+        }
+    }
+
+    private func spawnPrepared(
+        _ request: LLMRequest,
+        ready: PreparedLaunch,
+        state: CallState,
+        then done: @escaping @Sendable (LLMOutput) -> Void
+    ) {
+        let folder = ready.folder
         let input = folder.appending(path: "prompt.txt")
         let output = folder.appending(path: "out.json")
         let errors = folder.appending(path: "err.txt")
         let schema = folder.appending(path: "schema.json")
         let final = folder.appending(path: "final.json")
         let process = Process()
-        process.executableURL = URL(filePath: binary)
+        process.executableURL = URL(filePath: ready.binary)
         process.currentDirectoryURL = folder
         process.arguments =
             request.engine == .codex
@@ -128,10 +220,14 @@ extension Helper {
             : request.claudeArguments
         process.environment = CLI.environment(
             adding: request.engine == .claude
-                ? ["CLAUDE_CODE_OAUTH_TOKEN": token ?? "", "CLAUDE_CODE_MAX_OUTPUT_TOKENS": String(request.maxTokens)]
+                ? [
+                    "CLAUDE_CODE_OAUTH_TOKEN": ready.token ?? "",
+                    "CLAUDE_CODE_MAX_OUTPUT_TOKENS": String(request.maxTokens),
+                ]
                 : ["CODEX_HOME": Summaries.codexHome.path])
         process.terminationHandler = { [self] _ in
             queue.async { [self] in
+                state.finished = true
                 let read = { (file: URL) -> String in
                     do { return String(decoding: try Data(contentsOf: file), as: UTF8.self) } catch {
                         self.log("llm output unreadable: \(error.localizedDescription)")
@@ -142,40 +238,25 @@ extension Helper {
                     id: request.id, stdout: read(output), stderr: read(errors),
                     final: request.engine == .codex ? read(final) : nil, status: process.terminationStatus,
                     timedOut: timedOut.remove(request.id) != nil)
-                do { try FileManager.default.removeItem(at: folder) } catch {
-                    log("llm cleanup failed: \(error.localizedDescription)")
-                }
+                Self.removeFolder(folder, log: log)
                 done(reply)
             }
         }
         do {
-            try files.createDirectory(at: folder, withIntermediateDirectories: true)
-            try files.setAttributes([.posixPermissions: 0o700], ofItemAtPath: folder.path)
-            if request.engine == .codex {
-                try CodexCatalog.prepare(
-                    binary: binary, model: request.model, directory: folder, timeout: request.timeout)
-            }
             try Data(request.prompt.utf8).write(to: input)
             try Data(request.schema.utf8).write(to: schema)
             for file in [output, errors] { try Data().write(to: file) }
             process.standardInput = try FileHandle(forReadingFrom: input)
             process.standardOutput = try FileHandle(forWritingTo: output)
             process.standardError = try FileHandle(forWritingTo: errors)
+            state.process = process
             try process.run()
         } catch {
+            state.finished = true
+            state.process = nil
             log("llm launch failed: \(error.localizedDescription)")
-            do { try files.removeItem(at: folder) } catch CocoaError.fileNoSuchFile {
-            } catch { log("llm cleanup failed: \(error.localizedDescription)") }
-            let why: String =
-                (error as? CodexCatalog.Failure)?.localizedDescription ?? "\(request.engine.rawValue) did not start"
-            done(.unrun(id: request.id, signedOut: false, why: why))
-            return
-        }
-        queue.asyncAfter(deadline: .now() + request.timeout) { [self] in
-            guard process.isRunning else { return }
-            timedOut.insert(request.id)
-            // One that ignores SIGTERM would run on for good.
-            CLI.stop(process)
+            Self.removeFolder(folder, log: log)
+            done(.unrun(id: request.id, signedOut: false, why: "\(request.engine.rawValue) did not start"))
         }
     }
 }
