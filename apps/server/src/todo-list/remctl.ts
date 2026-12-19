@@ -122,6 +122,15 @@ const REMINDERS_STORE = {
   named: (f: string) => STORE_FILE.test(f),
 };
 
+/** The remctl arguments to restore a deleted reminder, omitting `--list` when none is given (matching `add`). */
+export const restoreArgs = (id: string, list?: string) => [
+  "restore",
+  "--private",
+  ...(list !== undefined && list.length > 0 ? [`--list=${list}`] : []),
+  "--",
+  num(id),
+];
+
 export const reminders: TodoListBackend = {
   async add(c) {
     const { priv, pub } = reminderArgs(c);
@@ -212,8 +221,7 @@ export const reminders: TodoListBackend = {
   prefix: "reminder",
   remove: (id) => remctl(["delete", num(id), "--force"]),
   // Back in `list`, under its id and deepLinkId (checked 21 Oct).
-  restore: (id, list) =>
-    remctl(["restore", "--private", `--list=${list}`, "--", num(id)]),
+  restore: (id, list) => remctl(restoreArgs(id, list)),
   sections: () => remctl<Record<string, string[]>>(["sections"]),
   shared: async (name) =>
     !unshared(

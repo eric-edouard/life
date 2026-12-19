@@ -3,6 +3,8 @@ import { chmod, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
+import { z } from "zod";
+
 import {
   isLoopbackOrigin,
   phonePairProblemOf,
@@ -12,6 +14,23 @@ import type { SetupRunner } from "./children";
 import { openInBrowser } from "./children";
 import { createSetupReporter } from "./setup-reporting";
 import { isSetupCommand, serveSetup } from "./setup-server";
+import {
+  cleanPhone,
+  invalidPhone,
+  optionCard,
+  runFlowSteps,
+  sourcesAnswerOf,
+  stepAnswerOf,
+} from "./setup/setup-steps.js";
+
+const SetupAppJson = z
+  .object({
+    phonePaired: z.boolean(),
+    phonePairProblem: z.string().nullable(),
+    started: z.boolean(),
+    supervised: z.array(z.array(z.string())),
+  })
+  .passthrough();
 
 // Setup's page on Windows: its own address (`Host`), the local key and the page's origin, and the one list of commands it
 // may run. The page's files, the integrations and the QR are untested here: they hold no decision of their own.
@@ -42,7 +61,11 @@ const quietReporter = () => {
 const setup = serveSetup(fakeRun, undefined, quietReporter());
 const base = setup.url;
 const key = localKey();
-const at = (path: string) => new URL(path, base.split("#")[0] as string);
+const setupOrigin = () => {
+  const hash = base.indexOf("#");
+  return hash === -1 ? base : base.slice(0, hash);
+};
+const at = (path: string) => new URL(path, setupOrigin());
 
 afterAll(() => setup.close());
 
@@ -73,12 +96,7 @@ test("an API call with no key, or the wrong one, is refused", async () => {
 test("the app's answer and the settings come back as JSON, with the key", async () => {
   const read = (path: string) =>
     fetch(at(path), { headers: { authorization: `Bearer ${key}` } });
-  const app = (await (await read("/app")).json()) as {
-    phonePaired: boolean;
-    phonePairProblem: string | null;
-    started: boolean;
-    supervised: string[][];
-  };
+  const app = SetupAppJson.parse(await (await read("/app")).json());
   expect(Object.keys(app).toSorted()).toEqual([
     "connectorAddress",
     "gatewayCommand",
@@ -99,7 +117,9 @@ test("the app's answer and the settings come back as JSON, with the key", async 
   ]);
   expect(typeof app.started).toBe("boolean");
   expect(app.phonePairProblem).toBeNull();
-  const settings = (await (await read("/settings")).json()) as object;
+  const settings = z
+    .record(z.string(), z.unknown())
+    .parse(await (await read("/settings")).json());
   expect(typeof settings).toBe("object");
 });
 
@@ -549,42 +569,10 @@ test("Windows setup flow sets flow.done on completion and unlocks AI Continue, v
     running: boolean;
     why: string;
   }
-  const mod = (await import(
-    new URL("./setup/setup-steps.js", import.meta.url).href
-  )) as {
-    cleanPhone: (raw: string) => string;
-    invalidPhone: (raw: string) => boolean;
-    runFlowSteps: (
-      flow: Flow,
-      opts: {
-        before?: () => Promise<string>;
-        draw: () => void;
-        onStartLine?: () => void;
-      }
-    ) => Promise<boolean>;
-    sourcesAnswerOf: (
-      list: { id: string; state: string }[],
-      picked: Record<string, boolean>
-    ) => string | null;
-    stepAnswerOf: (
-      id: string,
-      ctx: {
-        FAR: string[];
-        S: Record<string, unknown>;
-        aiIntegration: () =>
-          | { howFarBack?: { choices: { from: string; pick?: boolean }[] } }
-          | undefined;
-        hasEnabledSources: () => boolean;
-        picked: () => { from: string } | null;
-        sources: () => { id: string; state: string }[];
-      }
-    ) => string | null;
-  };
-
-  expect(mod.cleanPhone(" +33 (6) 12-34-56-78 ")).toBe("+33612345678");
-  expect(mod.invalidPhone("")).toBe(false);
-  expect(mod.invalidPhone("+33 6 12 34 56 78")).toBe(false);
-  expect(mod.invalidPhone("0612345678")).toBe(true);
+  expect(cleanPhone(" +33 (6) 12-34-56-78 ")).toBe("+33612345678");
+  expect(invalidPhone("")).toBe(false);
+  expect(invalidPhone("+33 6 12 34 56 78")).toBe(false);
+  expect(invalidPhone("0612345678")).toBe(true);
 
   let draws = 0;
   let shouldPass = false;
@@ -626,7 +614,7 @@ test("Windows setup flow sets flow.done on completion and unlocks AI Continue, v
 
   // Failing line stops the flow with done === false; Step 3 shows no Continue yet.
   expect(
-    await mod.runFlowSteps(aiFlow, {
+    await runFlowSteps(aiFlow, {
       draw: () => {
         draws += 1;
       },
@@ -638,12 +626,12 @@ test("Windows setup flow sets flow.done on completion and unlocks AI Continue, v
     running: false,
     why: "second failed",
   });
-  expect(mod.stepAnswerOf("ai", ctx())).toBeNull();
+  expect(stepAnswerOf("ai", ctx())).toBeNull();
 
   // Retrying succeeds: flow.done becomes true and Step 3 unlocks "Continue".
   shouldPass = true;
   expect(
-    await mod.runFlowSteps(aiFlow, {
+    await runFlowSteps(aiFlow, {
       draw: () => {
         draws += 1;
       },
@@ -651,40 +639,40 @@ test("Windows setup flow sets flow.done on completion and unlocks AI Continue, v
   ).toBe(true);
   expect(aiFlow).toMatchObject({ at: 2, done: true, running: false, why: "" });
   expect(draws).toBeGreaterThan(0);
-  expect(mod.stepAnswerOf("ai", ctx())).toBe("Continue");
+  expect(stepAnswerOf("ai", ctx())).toBe("Continue");
 
   // Other step transitions: you (phone validation), sources (skip / connect / continue / broken), far (0 sources vs pick), backup.
-  expect(mod.stepAnswerOf("you", ctx({ phone: "bad" }))).toBeNull();
-  expect(mod.stepAnswerOf("you", ctx({ phone: "+1 555 000 0000" }))).toBe(
+  expect(stepAnswerOf("you", ctx({ phone: "bad" }))).toBeNull();
+  expect(stepAnswerOf("you", ctx({ phone: "+1 555 000 0000" }))).toBe(
     "That’s me"
   );
-  expect(mod.sourcesAnswerOf([{ id: "google", state: "off" }], {})).toBe(
+  expect(sourcesAnswerOf([{ id: "google", state: "off" }], {})).toBe(
     "Skip for now"
   );
   expect(
-    mod.sourcesAnswerOf([{ id: "google", state: "off" }], { google: true })
+    sourcesAnswerOf([{ id: "google", state: "off" }], { google: true })
   ).toBe("Connect 1");
   expect(
-    mod.sourcesAnswerOf([{ id: "google", state: "working" }], { google: true })
+    sourcesAnswerOf([{ id: "google", state: "working" }], { google: true })
   ).toBe("Continue");
   expect(
-    mod.sourcesAnswerOf([{ id: "google", state: "broken" }], { google: true })
+    sourcesAnswerOf([{ id: "google", state: "broken" }], { google: true })
   ).toBe("Continue, fix 1 later");
   expect(
-    mod.sourcesAnswerOf([{ id: "google", state: "waiting_on_user" }], {})
+    sourcesAnswerOf([{ id: "google", state: "waiting_on_user" }], {})
   ).toBe("Continue, fix 1 later");
-  expect(mod.stepAnswerOf("far", ctx())).toBe("Continue");
+  expect(stepAnswerOf("far", ctx())).toBe("Continue");
+  expect(stepAnswerOf("far", { ...ctx(), hasEnabledSources: () => true })).toBe(
+    "Read the last year"
+  );
+  expect(stepAnswerOf("backup", ctx())).toBe("Skip for now");
   expect(
-    mod.stepAnswerOf("far", { ...ctx(), hasEnabledSources: () => true })
-  ).toBe("Read the last year");
-  expect(mod.stepAnswerOf("backup", ctx())).toBe("Skip for now");
-  expect(
-    mod.stepAnswerOf(
+    stepAnswerOf(
       "backup",
       ctx({ folders: [{ name: "OneDrive", path: "C:\\OneDrive" }] })
     )
   ).toBe("Back up here");
-  expect(mod.stepAnswerOf("backup", ctx({ backupKey: "secret-key" }))).toBe(
+  expect(stepAnswerOf("backup", ctx({ backupKey: "secret-key" }))).toBe(
     "I saved it"
   );
 });
@@ -748,10 +736,7 @@ test("a /run command is reported by its fixed name, its outcome and seconds, nev
   expect(JSON.stringify(reported)).not.toContain("avery");
 });
 
-test("Windows setup option card spaces its title from Life's pick", async () => {
-  const { optionCard } = (await import(
-    new URL("./setup/setup-steps.js", import.meta.url).href
-  )) as { optionCard: (o: Record<string, unknown>) => string };
+test("Windows setup option card spaces its title from Life's pick", () => {
   const html = optionCard({
     chosen: false,
     data: "",

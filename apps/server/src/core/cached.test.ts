@@ -129,3 +129,60 @@ test("cached re-weighs settled results against the 64 MiB byte budget", async ()
     forgetCached(k3);
   }
 });
+
+test("cached evicts a rejected read so transient failures retry, without evicting a newer replacement entry", async () => {
+  const transientKey = "cached-reject-evict";
+  const racedKey = "cached-reject-race";
+  try {
+    let attempts = 0;
+    await expect(
+      cached(transientKey, 60_000, () => {
+        attempts += 1;
+        return Promise.reject(new Error("transient"));
+      })
+    ).rejects.toThrow("transient");
+    expect(
+      await cached(transientKey, 60_000, () => {
+        attempts += 1;
+        return "recovered";
+      })
+    ).toBe("recovered");
+    expect(attempts).toBe(2);
+
+    // An older in-flight rejection must not delete a newer entry written under a different revision.
+    let rejectOld!: (err: Error) => void;
+    const oldPending = new Promise<string>((_resolve, reject) => {
+      rejectOld = reject;
+    });
+    const oldCall = cached(racedKey, 60_000, () => oldPending, "v1");
+    let v2Reads = 0;
+    const fresh = await cached(
+      racedKey,
+      60_000,
+      () => {
+        v2Reads += 1;
+        return "fresh";
+      },
+      "v2"
+    );
+    expect(fresh).toBe("fresh");
+    rejectOld(new Error("stale failure"));
+    await expect(oldCall).rejects.toThrow("stale failure");
+    // The newer "v2" entry stays cached and does not re-run read.
+    expect(
+      await cached(
+        racedKey,
+        60_000,
+        () => {
+          v2Reads += 1;
+          return "should-not-run";
+        },
+        "v2"
+      )
+    ).toBe("fresh");
+    expect(v2Reads).toBe(1);
+  } finally {
+    forgetCached(transientKey);
+    forgetCached(racedKey);
+  }
+});

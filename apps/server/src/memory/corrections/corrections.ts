@@ -136,21 +136,29 @@ export const deletionsNow = (path = CORRECTIONS) => keptDeletions(path);
  */
 export const rereadAt = (corrections: Correction[], episodes: Episode[]) => {
   const unitsOf = Map.groupBy(episodes, (m) => m.id);
-  return new Map(
-    corrections.flatMap((c) => {
-      if (c.kind === "reread") {
-        return c.units.map((unit) => [unit, c.at] as const);
+  const latest = new Map<string, string>();
+  const keep = (unit: string, at: string) => {
+    const prev = latest.get(unit);
+    if (prev === undefined || Date.parse(at) > Date.parse(prev)) {
+      latest.set(unit, at);
+    }
+  };
+  for (const c of corrections) {
+    if (c.kind === "reread") {
+      for (const unit of c.units) {
+        keep(unit, c.at);
       }
-      if (c.kind !== "wrong") {
-        return [];
+    } else if (c.kind === "wrong") {
+      for (const id of c.observations) {
+        for (const m of unitsOf.get(id) ?? []) {
+          for (const unit of m.units) {
+            keep(unit, c.at);
+          }
+        }
       }
-      return c.observations.flatMap((id) =>
-        (unitsOf.get(id) ?? []).flatMap((m) =>
-          m.units.map((unit) => [unit, c.at] as const)
-        )
-      );
-    })
-  );
+    }
+  }
+  return latest;
 };
 
 /** Whether the owner said `unit` was read wrong after a reading of it at `at` (`rereadAt`): episodes and extraction alike. */

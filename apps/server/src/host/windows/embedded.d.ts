@@ -36,6 +36,7 @@ declare module "*/setup-state.js" {
   export const STEPS: string[];
   export const S: Record<string, unknown>;
   export const aiCommand: () => string[] | null;
+  export const aiIntegration: () => Record<string, unknown> | undefined;
   export const aiPicks: () => {
     fig?: string;
     figSmall?: string;
@@ -59,6 +60,8 @@ declare module "*/setup-state.js" {
 
 declare module "*/setup-steps.js" {
   const path: string;
+  export const cleanPhone: (raw: string) => string;
+  export const invalidPhone: (raw: string) => boolean;
   export const AGENTS: {
     rows?: Record<string, unknown>[];
     removing?: string;
@@ -80,10 +83,33 @@ declare module "*/setup-steps.js" {
     run: () => Promise<{ ok: boolean; why?: string }>;
     wait: string;
   }[];
+  export function optionCard(o: Record<string, unknown>): string;
   export function runFlowSteps(
-    flow: Record<string, unknown>,
-    opts: { draw: () => void }
+    flow: {
+      at: number;
+      done: boolean;
+      lines: {
+        controller?: AbortController;
+        run: () =>
+          | boolean
+          | Promise<boolean>
+          | Promise<{ ok: boolean; why?: string }>;
+        wait?: string;
+        why?: string;
+      }[];
+      running: boolean;
+      why: string;
+    },
+    opts: {
+      before?: () => Promise<string>;
+      draw: () => void;
+      onStartLine?: () => void;
+    }
   ): Promise<boolean>;
+  export function sourcesAnswerOf(
+    list: { id: string; state: string }[],
+    picked: Record<string, boolean>
+  ): string | null;
   export function createCodexActions(ctx: Record<string, unknown>): {
     cancelAction: () => void;
     cancelAiFlow: () => void;

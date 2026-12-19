@@ -84,6 +84,14 @@ worker
 rolling.drain();
 let snapshotAfter = 0;
 let checkInAfter = 0;
+let backupChain: Promise<unknown> = Promise.resolve();
+// Serialize nightly audio tiering and daily archive snapshots so tiering never deletes `.ogg`
+// files while `exportArchive` is copying them.
+const enqueueBackup = (label: string, run: () => Promise<unknown> | null) => {
+  backupChain = backupChain
+    .then(() => run())
+    .catch((error: unknown) => reportError(db, label, error));
+};
 setInterval(() => {
   worker
     .tick()
@@ -107,7 +115,7 @@ setInterval(() => {
   // Once a night: match old conversations again, rebuild unnamed groups, expire voice data.
   speakerUpkeep.nightly();
   // Once a night (after 04:00): transcode aged blocks and prune restic-archived cold raw packs.
-  s.tiering.nightly();
+  enqueueBackup("audio tiering", () => s.tiering.nightly());
   // Jobs whose turns were not cut yet: the speech service was away, or a restart cut it off.
   excerpts
     .pending()
@@ -117,10 +125,11 @@ setInterval(() => {
   // audio store costs one copy an hour, never two at once.
   if (clock().getTime() >= snapshotAfter) {
     snapshotAfter = clock().getTime() + 3_600_000;
-    (s.restic
-      ? s.restic.daily()
-      : snapshotArchive(db, s.audio, ARCHIVE_COPY_WORKER_URL)
-    ).catch((error: unknown) => reportError(db, "archive snapshot", error));
+    enqueueBackup("archive snapshot", () =>
+      s.restic
+        ? s.restic.daily()
+        : snapshotArchive(db, s.audio, ARCHIVE_COPY_WORKER_URL)
+    );
   }
   // Once an hour: the archive's invariants, and an email to the owner when one breaks.
   health

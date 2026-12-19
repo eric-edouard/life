@@ -89,11 +89,26 @@ function Click($what) {
 }
 
 $notify = New-Object System.Windows.Forms.NotifyIcon
-$notify.Icon = New-Object System.Drawing.Icon($Icon)
 $notify.Text = "Life"
 $menu = New-Object System.Windows.Forms.ContextMenuStrip
 $notify.ContextMenuStrip = $menu
 $notify.add_MouseClick({ $notify.ContextMenuStrip.Show([System.Windows.Forms.Cursor]::Position) })
+
+function ClearMenu {
+  $old = @($menu.Items)
+  $menu.Items.Clear()
+  foreach ($item in $old) {
+    $item.Dispose()
+  }
+}
+
+function SetIcon($path) {
+  $prev = $notify.Icon
+  $notify.Icon = New-Object System.Drawing.Icon($path)
+  if ($prev) { $prev.Dispose() }
+}
+
+SetIcon $Icon
 $notify.Visible = $true
 
 # When the supervisor last wrote: a frozen one reads no clicks, so the tray must say so and restart it itself.
@@ -112,7 +127,7 @@ function RestartLife {
 }
 
 function ShowFrozen {
-  $menu.Items.Clear()
+  ClearMenu
   $item = New-Object System.Windows.Forms.ToolStripMenuItem
   $item.Text = [char]0x25CF + " Life isn" + [char]0x2019 + "t responding"
   $item.ForeColor = [System.Drawing.ColorTranslator]::FromHtml($dots.broken)
@@ -122,12 +137,12 @@ function ShowFrozen {
   $restart.add_Click({ Note "restart-clicked"; RestartLife })
   [void]$menu.Items.Add($restart)
   AddDiagnostics
-  $notify.Icon = New-Object System.Drawing.Icon($BrokenIcon)
+  SetIcon $BrokenIcon
   $notify.Text = "Life isn" + [char]0x2019 + "t responding"
 }
 
 function Show($line) {
-  $menu.Items.Clear()
+  ClearMenu
   $state = $line | ConvertFrom-Json
   $acked = @()
   foreach ($row in $state.rows) {
@@ -183,9 +198,9 @@ function Show($line) {
   # The icon's own dot: the same L, with the flag while anything is broken.
   $wasBroken = $notify.Text -ne "Life"
   if ($state.broken -and -not $wasBroken) {
-    $notify.Icon = New-Object System.Drawing.Icon($BrokenIcon)
+    SetIcon $BrokenIcon
   } elseif (-not $state.broken -and $wasBroken) {
-    $notify.Icon = New-Object System.Drawing.Icon($Icon)
+    SetIcon $Icon
   }
   $notify.Text = if ($state.broken) { "Life: something needs you" } else { "Life" }
 }

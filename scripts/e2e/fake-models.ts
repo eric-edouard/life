@@ -4,6 +4,7 @@ import { z } from "zod";
 // loopback: no account, no secret, nothing leaves the machine. Used by the T3 isolation test and the installed Windows
 // Ask Life proof (`scripts/e2e/windows-ask-life.ts`).
 
+/** One model request the loopback fake endpoint heard. */
 export interface Heard {
   body: string;
   path: string;

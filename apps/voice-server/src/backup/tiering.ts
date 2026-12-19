@@ -67,6 +67,7 @@ export interface TieringConfig {
 export interface TieringResult {
   bytesSaved: number;
   coldSnapshotId: string | null;
+  deferred: boolean;
   packsPruned: number;
   skipped: number;
   transcoded: number;
@@ -260,12 +261,18 @@ async function pruneColdPacks(
 ): Promise<{
   bytesSaved: number;
   coldSnapshotId: string | null;
+  deferred: boolean;
   packsPruned: number;
 }> {
   const olderThan = new Date(now.getTime() - WARM_TIER_DAYS * DAY_MS);
   const candidates = dueColdPacks(db, olderThan, limit);
   if (candidates.length === 0) {
-    return { bytesSaved: 0, coldSnapshotId: null, packsPruned: 0 };
+    return {
+      bytesSaved: 0,
+      coldSnapshotId: null,
+      deferred: false,
+      packsPruned: 0,
+    };
   }
   const verified: typeof candidates = [];
   for (const pack of candidates) {
@@ -274,12 +281,22 @@ async function pruneColdPacks(
     }
   }
   if (verified.length === 0) {
-    return { bytesSaved: 0, coldSnapshotId: null, packsPruned: 0 };
+    return {
+      bytesSaved: 0,
+      coldSnapshotId: null,
+      deferred: false,
+      packsPruned: 0,
+    };
   }
   const keys = verified.map((pack) => pack.key);
   const snapshotId = await restic.archiveColdPacks(keys);
   if (!snapshotId) {
-    return { bytesSaved: 0, coldSnapshotId: null, packsPruned: 0 };
+    return {
+      bytesSaved: 0,
+      coldSnapshotId: null,
+      deferred: true,
+      packsPruned: 0,
+    };
   }
   const prunedKeys = markPacksColdPruned(db, keys, snapshotId, now);
   const bytesByKey = new Map(verified.map((pack) => [pack.key, pack.bytes]));
@@ -295,6 +312,7 @@ async function pruneColdPacks(
   return {
     bytesSaved,
     coldSnapshotId: snapshotId,
+    deferred: false,
     packsPruned: prunedKeys.length,
   };
 }
@@ -355,17 +373,26 @@ export function audioTiering(
     }
     let packsPruned = 0;
     let coldSnapshotId: string | null = null;
+    let deferred = false;
     if (restic) {
       try {
         const pruned = await pruneColdPacks(db, audio, restic, now, maxPacks);
         packsPruned = pruned.packsPruned;
         coldSnapshotId = pruned.coldSnapshotId;
+        deferred = pruned.deferred;
         bytesSaved += pruned.bytesSaved;
       } catch (error) {
         reportError(db, "cold pack pruning", error);
       }
     }
-    return { bytesSaved, coldSnapshotId, packsPruned, skipped, transcoded };
+    return {
+      bytesSaved,
+      coldSnapshotId,
+      deferred,
+      packsPruned,
+      skipped,
+      transcoded,
+    };
   }
 
   return {
@@ -381,6 +408,12 @@ export function audioTiering(
             return;
           }
           const result = await runOnce(at);
+          if (result.deferred) {
+            if (lastNight === date) {
+              lastNight = "";
+            }
+            return;
+          }
           record(db, "audio.tiering", {
             bytesSaved: result.bytesSaved,
             day: date,

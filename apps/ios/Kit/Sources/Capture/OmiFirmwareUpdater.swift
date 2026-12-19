@@ -14,6 +14,7 @@ public protocol OmiUpdateDrain: AnyObject, Sendable {
 }
 
 /// One upload of an image to one Omi.
+@preconcurrency
 @MainActor
 public protocol OmiImageUpload: AnyObject {
     /// Progress, `.uploaded` once the image is on it, and `.uploaderEnded` last.
@@ -35,6 +36,7 @@ public struct OmiUpdateReport: Sendable, Equatable {
 /// the link meanwhile (`DrainCoordinator.releaseLinkForFirmwareUpdate`); the update counts only when the Omi's version
 /// reads as the image's on a link Life opened after that (`OmiUpdateRun`). First setup asks before the first sync
 /// (`checkAtSetup`).
+@preconcurrency
 @MainActor
 @Observable
 public final class OmiFirmwareUpdater {
@@ -177,7 +179,7 @@ public final class OmiFirmwareUpdater {
             // A stream that ended without its last word: the uploader stopped.
             if !run.hasUploaderEnded, state.isRunning { apply(.uploaderEnded(failed: true)) }
             // Restarting: the next link reads its version (`observe`); its ticks bound the wait.
-            while state.isRunning, await pause(.seconds(1)) {}
+            while state.isRunning, await pause(.seconds(1)) { /* wait for restart */  }
         }
     }
 

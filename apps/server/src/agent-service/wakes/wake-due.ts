@@ -6,7 +6,6 @@ import type {
 } from "../../agent-service-reads/agent-service-read";
 import {
   agentOf,
-  agentSelectionOf,
   assignmentOf,
   isOwnAssignmentOf,
   lastSweptEnd,
@@ -392,13 +391,7 @@ export async function wakeDue(agentService: AgentService) {
       break;
     }
     const { a } = d;
-    // A runtime paused on its failing provider waits too (`Runtime.paused`): only here, never for his own asks.
-    if (
-      !(
-        (await blockOnce(a.runtime)) ||
-        runtimeFor(agentService, a.runtime)?.paused?.(agentSelectionOf(a).model)
-      )
-    ) {
+    if (!(await blockOnce(a.runtime))) {
       started += (await wake(agentService, a, d.s)) ? 1 : 0;
     }
   }

@@ -93,8 +93,16 @@ test("map token opens exactly the map, existing clip audio and queue answer", as
       })
     ).status;
   expect(await status("/speakers/map")).toBe(200);
+  // Off-map audio is refused with 403 for map tokens (device token still sees 404).
   expect(
     await status("/transcripts/00000000-0000-0000-0000-000000000000/audio")
+  ).toBe(403);
+  expect(
+    await status(
+      "/transcripts/00000000-0000-0000-0000-000000000000/audio",
+      "GET",
+      OWNER_TOKEN
+    )
   ).toBe(404);
   expect(
     await status(`/transcripts/${randomUUID()}/speakers/voice`, "PUT")
@@ -646,6 +654,7 @@ test("map names clips in place before the existing several answer, retaining eac
   card.clips = (loadTurns(env.db, id)?.turns ?? []).map((turn) =>
     clipOf(id, turn, null)
   );
+  card.voices = [{ conversationId: id, jobId, speakerLabel: "a" }];
   const queue = {
     items: () => cards,
     likeness: () => [],

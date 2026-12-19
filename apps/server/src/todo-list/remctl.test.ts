@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 
-import { alarmArgs, reminderArgs, reminders } from "./remctl";
+import { alarmArgs, reminderArgs, reminders, restoreArgs } from "./remctl";
 
 test("public fields go through EventKit, a timed reminder alerts at its time; section, urgent, subtasks and the link through the private helper", () => {
   expect(
@@ -59,4 +59,16 @@ test("his list is watched on Reminders' store and its write-ahead log, never its
   expect(named(".Data-EED09E20-5169-48B0-924B-253EC8D0CA85_SUPPORT")).toBe(
     false
   );
+});
+
+test("restore passes --list only when a list is provided and rejects invalid ids", () => {
+  expect(restoreArgs("42", "Work")).toEqual([
+    "restore",
+    "--private",
+    "--list=Work",
+    "--",
+    "42",
+  ]);
+  expect(restoreArgs("42")).toEqual(["restore", "--private", "--", "42"]);
+  expect(() => restoreArgs("--all", "Work")).toThrow("is not a Reminders id");
 });

@@ -229,3 +229,38 @@ describe("Hey Life wake clip gating", (): void => {
     }
   });
 });
+
+describe("Windows voice-server runtime env", (): void => {
+  it("passes standard Windows system env vars through passedWith when present", (): void => {
+    const winVars: Record<string, string> = {
+      APPDATA: "C:\\Users\\ada\\AppData\\Roaming",
+      COMSPEC: "C:\\Windows\\system32\\cmd.exe",
+      LOCALAPPDATA: "C:\\Users\\ada\\AppData\\Local",
+      PATHEXT: ".COM;.EXE;.BAT;.CMD",
+      SystemRoot: "C:\\Windows",
+      TEMP: "C:\\Users\\ada\\AppData\\Local\\Temp",
+      TMP: "C:\\Users\\ada\\AppData\\Local\\Temp",
+      USERPROFILE: "C:\\Users\\ada",
+      WINDIR: "C:\\Windows",
+    };
+    const prev = new Map<string, string | undefined>();
+    for (const [k, v] of Object.entries(winVars)) {
+      prev.set(k, process.env[k]);
+      process.env[k] = v;
+    }
+    try {
+      const env = passedWith(serverEnvOf(inputs({ windows: true })));
+      for (const [k, v] of Object.entries(winVars)) {
+        expect(env[k]).toBe(v);
+      }
+    } finally {
+      for (const [k, v] of prev) {
+        if (v === undefined) {
+          delete process.env[k];
+        } else {
+          process.env[k] = v;
+        }
+      }
+    }
+  });
+});

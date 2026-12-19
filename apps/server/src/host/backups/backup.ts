@@ -188,6 +188,8 @@ const isLocalRepository = (repository: string): boolean =>
   repository.startsWith("/") ||
   repository.startsWith("./") ||
   repository.startsWith("../") ||
+  /^[A-Za-z]:[\\/]/.test(repository) ||
+  repository.startsWith("\\\\") ||
   !repository.includes(":");
 
 /**
@@ -439,6 +441,7 @@ export {
   backupSize,
   cloudFoldersOf,
   isBackupReady,
+  isLocalRepository,
   passwordOf,
   readBackup,
   readBackupTarget,

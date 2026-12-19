@@ -110,12 +110,21 @@ test("voice-token-hash-boundary: each explicit capability is independently revok
         })
       ).status
     ).toBe(403);
-    // A job missing audio is 404, never a new map-membership 403.
+    // Map token requires the job's audio to be on the cached map (403 when map is absent or off-map).
     expect(
       (
         await app.request(
           "/transcripts/00000000-0000-4000-8000-000000000001/audio",
           { headers: { Authorization: "Bearer map" } }
+        )
+      ).status
+    ).toBe(403);
+    // Device token still gets 404 for a job with no audio.
+    expect(
+      (
+        await app.request(
+          "/transcripts/00000000-0000-4000-8000-000000000001/audio",
+          { headers: { Authorization: "Bearer device" } }
         )
       ).status
     ).toBe(404);

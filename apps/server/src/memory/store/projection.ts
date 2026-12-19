@@ -1,6 +1,6 @@
 import type { Database, SQLQueryBindings } from "bun:sqlite";
 import { existsSync, mkdirSync, readdirSync, rmSync, statSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { dirname, join, sep } from "node:path";
 
 import type { z } from "zod";
 
@@ -170,13 +170,16 @@ function readCursor(db: Database, path: string) {
   return r ? cursorOf(r) : undefined;
 }
 
-function readCursorsUnder(db: Database, dir: string) {
-  const prefix = `${dir}/`;
+const folderPrefix = (dir: string, separator: string) =>
+  dir.endsWith(separator) ? dir : `${dir}${separator}`;
+
+export function readCursorsUnder(db: Database, dir: string, separator = sep) {
+  const prefix = folderPrefix(dir, separator);
   const rows = db
     .query<CursorRow, [string, string]>(
       `select ${CURSOR_COLUMNS} from projection_cursors where path >= ? and path < ?`
     )
-    .all(prefix, `${prefix}￿`);
+    .all(prefix, `${prefix}\uffff`);
   return new Map(rows.map((r) => [r.path.slice(prefix.length), cursorOf(r)]));
 }
 
@@ -295,10 +298,11 @@ export function advanceFolder(
 }
 
 /** Forgets `path`'s cursor (a file, or every file of a folder): its next sync reads it from 0 with `reset: true`. */
-export function forgetCursor(db: Database, path: string) {
+export function forgetCursor(db: Database, path: string, separator = sep) {
+  const prefix = folderPrefix(path, separator);
   db.run(
     "delete from projection_cursors where path = ? or (path >= ? and path < ?)",
-    [path, `${path}/`, `${path}/￿`]
+    [path, prefix, `${prefix}\uffff`]
   );
 }
 
