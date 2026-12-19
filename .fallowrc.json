@@ -70,6 +70,7 @@
           "apps/server/src/core/pinned.ts",
           "apps/server/src/core/platform.ts",
           "apps/server/src/core/proc.ts",
+          "apps/server/src/core/process-start.ts",
           "apps/server/src/core/push-id.ts",
           "apps/server/src/core/replay.ts",
           "apps/server/src/core/secret.ts",
