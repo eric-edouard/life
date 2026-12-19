@@ -2221,6 +2221,14 @@
       "count": 6
     }
   },
+  "apps/server/src/host/backups/backup-round-trip.test.ts": {
+    "typescript/no-unsafe-type-assertion": {
+      "count": 1
+    },
+    "typescript/strict-boolean-expressions": {
+      "count": 2
+    }
+  },
   "apps/server/src/host/backups/backup.ts": {
     "typescript/no-unsafe-type-assertion": {
       "count": 1
@@ -4759,6 +4767,9 @@
     }
   },
   "apps/server/src/host/windows/job-object.test.ts": {
+    "typescript/no-floating-promises": {
+      "count": 1
+    },
     "typescript/no-unsafe-type-assertion": {
       "count": 1
     }
