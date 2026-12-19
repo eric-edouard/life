@@ -77,6 +77,7 @@ export const DEVICE = [
   "POST /quiet-ranges",
   "POST /search",
   "POST /sources/{sourceId}/presses",
+  "POST /sources/{sourceId}/wakes",
   "POST /voice-notes/transcript",
   "PUT /backup/packs/{sourceId}/{name}",
   "PUT /backup/source-db/{sourceId}",

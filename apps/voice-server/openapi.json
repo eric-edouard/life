@@ -6329,6 +6329,60 @@
         "x-scope": "reader"
       }
     },
+    "/sources/{sourceId}/wakes": {
+      "post": {
+        "description": "Hint that a Pendant greeting may start here. Accelerates a cut only. Never a press or an ask.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^(?!\\.{1,2}$)[A-Za-z0-9:._-]{1,128}$",
+              "description": "A Pendant's deviceID, or import:<oldId>"
+            },
+            "required": true,
+            "description": "A Pendant's deviceID, or import:<oldId>",
+            "name": "sourceId",
+            "in": "path"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "at": {
+                    "type": "string",
+                    "format": "date-time"
+                  }
+                },
+                "required": ["at"]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Whether the server accepted the hint",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "accepted": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": ["accepted"]
+                }
+              }
+            }
+          }
+        },
+        "x-scope": "device"
+      }
+    },
     "/recorded": {
       "get": {
         "description": "The stretches a Pendant recorded that overlap `from`..`to` (at most 31 days; a day is the reader's own bounds of it), oldest first, whole, pauses under a minute joined; and `since`, the start of the first recording held: before it, no stretch says nothing.",

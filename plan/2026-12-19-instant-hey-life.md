@@ -1,10 +1,10 @@
-# Instant Hey Life: a wake heard on the phone and an urgent lane for its words [BLOCKED]
+# Instant Hey Life: a wake heard on the phone and an urgent lane for its words [IMPLEMENTING]
 
 Created: 2026-12-19
 Updated: 2026-12-19
-Branch: t3/instant-curve
+Branch: t3/instant-server-cut
 Thread: T3 Runtime Integration for Life
-PRs: [I01](https://github.com/eric-edouard/life/pull/3728)
+PRs: [I01](https://github.com/eric-edouard/life/pull/3728), [I01 follow-ups](https://github.com/eric-edouard/life/pull/3740)
 
 Step 1 of three. It starts after [Hey Life reliable](2026-12-19-hey-life-reliable.md): a fast path on a chain
 that drops asks only fails faster.
@@ -35,8 +35,8 @@ The research of 16 Dec 2026 is in `docs/voice/research/hey-life.md`.
 behind his voice. A bounded observer runs a keyword detector on each new page after it is stored. No extra
 microphone, no always-on audio session. Detection work is dropped before it can delay storage or the ACK.
 
-**No training on his voice.** First candidate: sherpa-onnx keyword spotting, which takes the phrase as text.
-Enrollment only if a measured failure calls for it.
+**One detector at a time.** Wait for the small trained model before the phone trial. Keep a replaceable stream of
+16 kHz samples. The later private model never travels with the app.
 
 **A wake mark, then the voice server's own cut.** The phone posts one wake mark when it hears the phrase, as it
 posts a press today. The voice server closes a marked block on a short pause, by its own signal, instead of 30 s
@@ -59,14 +59,16 @@ check runs on the clip before Life acts. An unsure voice is refused (his ruling 
 
 - [x] Offline replay · I01. Run the detector on the Mac over a copy of stored Pendant audio. Count wakes the
   transcript confirms that it misses, and false candidates per hour. Report hours and counts. No phone work.
-- [ ] Gate one · I02. Set the bar from I01's counts, with the owner. Missed wakes fall back to today's slow path, so
+- [x] Interim decision · I02. Measurement only. Before activation, set the bar from I01's counts, with the owner. Missed wakes fall back to today's slow path, so
   recall decides how often it is instant. False candidates decide the cost and whether I07 is possible at all.
   Below the bar, try the next candidate in the research table or stop.
-- [ ] Shadow on the phone · I03. The detector runs on live pages and only logs: candidates, CPU per page, memory,
+- [ ] Shadow on the phone · I03. Held for a smaller runtime (memory check below). The detector runs on live pages and only logs: candidates, CPU per page, memory,
   thermal state, recording gaps. No ask, no notification. One week, Low Power Mode included.
 - [ ] Gate two · I04. Go on only with no iOS kill, no recording gap and no battery change beyond noise against the
   week before.
-- [ ] Wake mark · I05. The phone posts it. The voice server cuts a marked block on a short pause and the ask is
+- [x] Server cut · I05a. Accept a device hint in synthetic tests only. A proven two-second pause
+  after the marked fragment closes the block. The ordinary recording-complete signal stays unchanged.
+- [ ] Wake mark · I05b. The phone posts it. The voice server cuts a marked block on a short pause and the ask is
   taken through the existing intake. The chain test of step 0 gains this case.
 - [ ] Urgent transcription · I06. The clip goes to MAI and its speaker check jumps the voice server's queue.
   Take clean samples for the wake first on the next free slot. Recheck on later clean evidence from the
@@ -174,7 +176,8 @@ MixConv model. Training waits for both migration delivery and the overseer's go.
   fallback (GPLv3) on the Mac. Check dependency notices before packaging.
 - Start with 2,000 synthesized greetings and 4,000 near matches and unrelated phrases. Vary pace,
   level, simulated room sound and Opus compression. Hold out voices and sentences. Use synthetic
-  negatives and noise. No owner audio for training, augmentation, model selection or threshold tuning.
+  negatives and noise for the distributable model. No owner-derived weights, features, training data or
+  tuning in the repo, release or another installation.
 - On this M2 Pro (12 cores, 32 GiB), budget one CPU job, four threads, 8 GiB RAM and 5 GiB scratch.
   Six thousand 2 s clips at 16 kHz mono PCM16 take about 384 MB before augmentation. Try one
   10,000-step run at batch 32. These are estimates. Check native imports and time 100 clips and
@@ -186,7 +189,50 @@ MixConv model. Training waits for both migration delivery and the overseer's go.
   (30 ms windows every 10 ms) and a streaming int8 LiteRT model every 30 ms. Keep state across
   pages. Only emit a candidate. Measure size, CPU, memory, gaps and battery before enabling any upload.
 
+### Private comparison, still waiting for permission to train
+
+- Before training, freeze a recording-level split in private state on the Mac. Keep every excerpt
+  from a recording on the same side. Reserve separate no-wake hours for testing. Exclude all test
+  recordings from training, augmentation, threshold selection and model selection.
+- Compare the synthetic-only model with a private copy also trained on owner-attributed greetings
+  and real no-wake Pendant audio. Never use other speakers' greetings as positives. Check uncertain
+  examples separately. Use the same held-out recordings and no-wake hours for both models.
+- Only about 42 greetings were attributed to the owner, so the held-out set will be small. Every
+  result must give counts, denominators, test hours and this limitation. Work on local copies only.
+  Delete scratch after the run. Only the owner's state or data folder on his devices may hold the
+  private model and split. Nothing leaves the Mac during training.
+- A later retrain can add newly confirmed recordings to training after excluding the frozen test
+  set. Keep a separate fresh time period for checking drift. No automatic retraining in this step.
+
+## I03 memory check, 19 Dec 2026
+
+**Stop the interim runtime.** On arm64 macOS, one CPU thread, one keyword stream, five seconds
+of synthetic silence per load, six loads in one process. Resident MB 300 ms after freeing the
+stream and model and closing the shared library, from a 1.7 MB baseline:
+
+| Model | First close | Sixth close |
+| --- | ---: | ---: |
+| Full precision | 98.3 | 112.0 |
+| All three networks int8 | 72.7 | 77.2 |
+
+The first close returned about 0.1 MB in either run. Even int8 added 71 MB and grew.
+It failed the memory check, so no further accuracy sweep. These are desktop measurements.
+The latest phone report combined background and foreground use, with a 368 MB peak and zero
+background memory-limit exits. It cannot establish locked-phone headroom. The unsigned phone
+build stopped on upstream header diagnostics. No detector, runtime or control shipped.
+Keep the preference with the future detector. Training still needs the overseer's go.
+
 ## Decisions
+
+- On 19 Dec 2026 the owner answered “Hold” on shipping the tuned detector, then asked
+  “can we train it on my data + synthetic data ?”. The private comparison above follows that request.
+- “can I get the non tained one in the meanwhile ?” revises the hold for the interim only. Start at
+  boost 1 and threshold 0.10 with the exact spelling. Zero unmatched in 2.03 control hours is a
+  sample result. No instant requests, notifications, uploads or marks during I03.
+- “ok that' should be a user preference anyways”. The single phone.heyLife setting defaults off.
+  Only when on, count live Limitless pages locally after storage. Drop work on overload. Measure
+  background resident bytes before and after loading and the sampled peak per page. Release the
+  detector on disconnect or disable. Future clip delivery stays inactive pending owner approval.
 
 - **Measure before shipping anything to the phone** (19 Dec 2026): his app has never been killed by iOS. The
   replay costs the phone nothing, and shadow mode proves the cost before any ask depends on it.
@@ -211,4 +257,4 @@ MixConv model. Training waits for both migration delivery and the overseer's go.
 
 ## Next safe action
 
-I02 awaits the owner's bar for missed greetings and potential false uploads. No phone work yet.
+Build the disabled I06 lane. Keep I03 and the phone half of I05 on hold for the small model.

@@ -50,6 +50,8 @@ const CUT_FROM_MS = 90_000;
 // A pause the phone saw closes a block of a minute or more at 5 s.
 const PAUSE_MS = 5000;
 const LONG_MS = 60_000;
+// Only after sentThrough proves a pause. Silence inferred from a stalled upload is unsafe here.
+const WAKE_PAUSE_MS = 2000;
 // Otherwise a block closes `RECORDING_ENDS_ON_SILENCE_AFTER` (30 s, core/quiet.ts: Life reads a recording as complete
 // by it too) after its last speech: nothing came by the server's clock.
 
@@ -101,12 +103,14 @@ export const blockFrom = (
   sent: number | null,
   heard: number | null,
   now: number,
-  presses: readonly number[] = []
+  presses: readonly number[] = [],
+  greetingAt?: number
 ): { last: number | null; onSilence: boolean; wakeAt: number | null } => {
   const said = sent ?? Number.NEGATIVE_INFINITY;
   const idle = sent !== null && heard !== null && sent >= heard;
   let kept = 0;
   let wakeAt: number | null = null;
+  let marked = false;
   for (let k = from; k < open.length; k += 1) {
     const { end, kept: length } = open[k] ?? { end: 0, kept: 0 };
     kept += length;
@@ -119,10 +123,23 @@ export const blockFrom = (
     }
     const next = open[k + 1]?.start ?? Number.POSITIVE_INFINITY;
     const seen = Math.min(next, said) - end;
+    const start = open[k]?.start;
+    if (
+      greetingAt !== undefined &&
+      start !== undefined &&
+      start <= greetingAt &&
+      greetingAt <= end
+    ) {
+      marked = true;
+    }
     const silent = idle ? next - end : seen;
     const rule = closesNow(seen, silent, kept, now - end);
     if (rule !== null) {
       return { last: k, onSilence: rule === "silence", wakeAt: null };
+    }
+    if (marked && seen >= WAKE_PAUSE_MS) {
+      // A short pause does not prove the recording ended (endedOnSilence).
+      return { last: k, onSilence: false, wakeAt: null };
     }
     // A pending button press closes the block right at the fragment covering it, or at the last
     // fragment before it once the phone confirms no further speech up to the press.
@@ -171,11 +188,12 @@ export const cut = async (
   audio: AudioStore,
   vouched: () => Date,
   now: number,
-  price: AdmissionPrice
+  price: AdmissionPrice,
+  wake?: { sourceId: string; at: number }
 ): Promise<number | null> => {
   const wakes: number[] = [];
   let heldSource: string | undefined;
-  for (const group of fragmentBlocks(db, now)) {
+  for (const group of fragmentBlocks(db, now, wake)) {
     // biome-ignore lint/performance/noAwaitInLoops: blocks in source order
     const result = await (group.block[0]?.sourceId === heldSource
       ? undefined
@@ -207,7 +225,8 @@ const decidedBlocks = function* decidedBlocks(
   group: FragmentRow[],
   now: number,
   isComplete: boolean,
-  presses: readonly number[]
+  presses: readonly number[],
+  greetingAt?: number
 ): Generator<FragmentBlock> {
   while (group.length > 0) {
     const decision = blockFrom(
@@ -216,7 +235,8 @@ const decidedBlocks = function* decidedBlocks(
       group[0]?.sent?.getTime() ?? null,
       group[0]?.heard?.getTime() ?? null,
       now,
-      presses
+      presses,
+      greetingAt
     );
     if (
       !isComplete &&
@@ -235,24 +255,28 @@ const decidedBlocks = function* decidedBlocks(
 
 const fragmentBlocks = function* fragmentBlocks(
   db: Db,
-  now: number
+  now: number,
+  wake?: { sourceId: string; at: number }
 ): Generator<FragmentBlock> {
   const group: FragmentRow[] = [];
   let presses: number[] = [];
+  let greetingAt: number | undefined;
   for (const row of openFragments(db)) {
     if (
       group[0] !== undefined &&
       group[0].fragment.sourceId !== row.fragment.sourceId
     ) {
-      yield* decidedBlocks(group, now, true, presses);
+      yield* decidedBlocks(group, now, true, presses, greetingAt);
     }
     if (group.length === 0) {
+      greetingAt =
+        wake?.sourceId === row.fragment.sourceId ? wake.at : undefined;
       presses = pendingPressesForSource(db, row.fragment.sourceId);
     }
     group.push(row);
-    yield* decidedBlocks(group, now, false, presses);
+    yield* decidedBlocks(group, now, false, presses, greetingAt);
   }
-  yield* decidedBlocks(group, now, true, presses);
+  yield* decidedBlocks(group, now, true, presses, greetingAt);
 };
 
 const cutSource = async (

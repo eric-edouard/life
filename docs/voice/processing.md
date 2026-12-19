@@ -35,6 +35,13 @@ when the network returns. A run cut short loses nothing: the next resumes. Captu
    [`docs/voice/timeline.md`](timeline.md)), with `heardThrough` and `sentThrough`: where the first kept second not sent
    starts, or heard-through when none waits. The server closes blocks on it.
 
+   The server accepts a wake mark only in synthetic tests while the phone trial is on hold.
+   A device posts a possible greeting instant to `POST /sources/{sourceId}/wakes`. Only the latest
+   hint is kept in memory. A restart loses the acceleration and leaves normal processing intact.
+   A marked block closes early once sent-through and the next fragment, if present, prove two
+   seconds without kept speech. It still needs Mac proof and passes the quiet checks. This short
+   pause never sets `endedOnSilence` or creates a button press.
+
    One rule decides what goes up: kept speech on every page the server doesn't hold, across the whole archive, read
    an hour of capture at a time. The phone keeps one cursor in `upload.sqlite`: below it every page is with the
    server or has nothing to send. Past it, the server's pages (`GET /sources/{id}/blocks`: jobs and fragments, old

@@ -66,6 +66,39 @@ export function timelineRoutes({
     .openapi(
       createRoute({
         description:
+          "Hint that a Pendant greeting may start here. Accelerates a cut only. Never a press or an ask.",
+        method: "post",
+        path: "/sources/{sourceId}/wakes",
+        request: {
+          body: {
+            content: {
+              "application/json": { schema: z.object({ at: OffsetInstant }) },
+            },
+            required: true,
+          },
+          params: z.object({ sourceId: SourceId }),
+        },
+        responses: {
+          200: json(
+            z.object({ accepted: z.boolean() }),
+            "Whether the server accepted the hint"
+          ),
+        },
+      }),
+      (c) => {
+        const { sourceId } = c.req.valid("param");
+        const { at } = c.req.valid("json");
+        const accepted = worker.markWake(sourceId, Date.parse(at));
+        if (accepted) {
+          mac.requestProof();
+          worker.poke();
+        }
+        return c.json({ accepted }, 200);
+      }
+    )
+    .openapi(
+      createRoute({
+        description:
           "The stretches a Pendant recorded that overlap `from`..`to` (at most 31 days; a day is the reader's own " +
           "bounds of it), oldest first, whole, pauses under a minute joined; and `since`, the start of the first " +
           "recording held: before it, no stretch says nothing.",

@@ -444,6 +444,8 @@ export function jobWorker(
     after: SubmittedPosition | null;
   } = { after: null };
   let wake: ReturnType<typeof setTimeout> | undefined;
+  // One live Pendant. Losing this hint on restart or to a later wake leaves the normal transcript path.
+  let mark: { sourceId: string; at: number } | undefined;
   // Set once by services.ts; nothing follows in tests that build a worker alone.
   let onCompleted: OnCompleted = () => Promise.resolve();
   // A slot that frees (a send's end, a settled job, dictation done) sends what is queued.
@@ -494,7 +496,14 @@ export function jobWorker(
     try {
       const at = stopped
         ? null
-        : await cut(db, audio, w.vouched, now(), priceAdmission);
+        : await cut(
+            db,
+            audio,
+            w.vouched,
+            now(),
+            priceAdmission,
+            config.heyLife ? mark : undefined
+          );
       clearTimeout(wake);
       if (at !== null) {
         wake = setTimeout(poke, at - now());
@@ -517,6 +526,11 @@ export function jobWorker(
   };
 
   return {
+    markWake(sourceId: string, at: number) {
+      if (!config.heyLife || stopped) return false;
+      mark = { sourceId, at };
+      return true;
+    },
     // What follows every stored transcript (services.ts).
     onCompleted(then: OnCompleted) {
       onCompleted = then;

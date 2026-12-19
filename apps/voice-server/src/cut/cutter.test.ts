@@ -51,11 +51,14 @@ beforeEach(() => {
 
 const SOURCE = "pendant-1";
 const auth = { Authorization: `Bearer ${OWNER_TOKEN}` };
-const build = () => {
+const build = (heyLife = false) => {
   const s = services(
-    testConfig(`http://localhost:${fake.server.port}`, {
-      LIFE_CLOUD_SPEECH_SCOPE: "mai",
-    }),
+    {
+      ...testConfig(`http://localhost:${fake.server.port}`, {
+        LIFE_CLOUD_SPEECH_SCOPE: "mai",
+      }),
+      heyLife,
+    },
     env.db,
     { audio: audioStore }
   );
@@ -175,6 +178,54 @@ const firstBlock = (
   heardAt: number | null,
   now: number
 ) => blockFrom(open, 0, sent, heardAt, now);
+
+test("a wake needs a proven pause after the greeting, even when the phone stops reporting", () => {
+  const close = (sent: number, at: number, open = [span(0, 4)]) =>
+    blockFrom(open, 0, sent, sent, 8000, [], at);
+  expect(close(4000, 1000).last).toBeNull();
+  expect(close(5999, 1000).last).toBeNull();
+  expect(close(6000, 1000)).toEqual({
+    last: 0,
+    onSilence: false,
+    wakeAt: null,
+  });
+  expect(close(6000, 4500).last).toBeNull();
+  expect(close(8000, 1000, [span(0, 4), span(5, 1)]).last).toBe(1);
+});
+
+test("a live wake hint only accelerates its own source when enabled, without a press", async () => {
+  const hint = async (app: App, source = SOURCE) =>
+    (
+      await app.request(`/sources/${source}/wakes`, {
+        body: JSON.stringify({ at: new Date(lastEnd(a) - 1).toISOString() }),
+        headers: { ...auth, "Content-Type": "application/json" },
+        method: "POST",
+      })
+    ).json();
+  expect(await hint(appWith())).toEqual({ accepted: false });
+  const app = build(true);
+  try {
+    expect((await putFragment(app, a)).status).toBe(200);
+    expect(await hint(app, "other")).toEqual({ accepted: true });
+    await report(app, lastEnd(a) + 3000, lastEnd(a) + 2000);
+    await app.s.worker.work();
+    expect(jobs()).toHaveLength(0);
+    expect(await hint(app)).toEqual({ accepted: true });
+    expect(await hint(app)).toEqual({ accepted: true });
+    await app.s.worker.work();
+    expect(jobs()).toMatchObject([{ endedOnSilence: false }]);
+    expect(uploads()).toHaveLength(1);
+    expect(
+      (
+        await (
+          await app.request("/changes?since=0&wait=0", { headers: auth })
+        ).json()
+      ).presses
+    ).toEqual([]);
+  } finally {
+    await app.s.worker.stop();
+  }
+});
 
 test("close rules: a pause the phone saw closes a block of a minute at 5 s, any block at 30 s", () => {
   const now = 10_000_000;
