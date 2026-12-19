@@ -43,7 +43,7 @@ declare module "*/setup-state.js" {
     line: string;
     name: string;
   }[];
-  export const enterPair: () => void;
+  export const enterPair: (app: { phonePaired?: boolean } | null) => void;
   export const isPairedSinceEntry: (app: {
     phonePaired?: boolean;
     started?: boolean;

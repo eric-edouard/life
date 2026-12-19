@@ -203,7 +203,7 @@ function go(by) {
   if (S.current === "langs") {
     readVoiceKey().then(draw);
   } else if (S.current === "pair") {
-    enterPair();
+    enterPair(S.app);
   } else if (S.current === "backup") {
     readFolders();
   }
@@ -1336,7 +1336,7 @@ async function start() {
     await readAgents();
   }
   if (stepNow() === "pair") {
-    enterPair();
+    enterPair(S.app);
   }
   // A finished install (the tray's "Set up Life…") opens on the closing screen; "Pair an app…" names its step.
   if (!sessionStorage.getItem("explicitStep") && isFinished(S.app)) {

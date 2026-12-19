@@ -936,16 +936,14 @@ describe("agent accounts", () => {
 });
 
 test('windows-pair-entry (#3742): "Pair an app…" on a paired install stays on the code when the first /app read failed', () => {
-  S.app = null;
-  enterPair();
+  enterPair(null);
   expect(S.pairedAtEntry).toBeUndefined();
   // The first answer only notes the phone already paired: no closing screen, now or on later polls.
   expect(isPairedSinceEntry({ phonePaired: true, started: true })).toBe(false);
   expect(isPairedSinceEntry({ phonePaired: true, started: true })).toBe(false);
   expect(S.pairedAtEntry).toBe(true);
   // A first setup still ends when the phone pairs.
-  S.app = { phonePaired: false, started: true };
-  enterPair();
+  enterPair({ phonePaired: false });
   expect(isPairedSinceEntry({ phonePaired: false, started: true })).toBe(false);
   expect(isPairedSinceEntry({ phonePaired: true, started: true })).toBe(true);
 });

@@ -1,4 +1,4 @@
-import { createHash, randomBytes } from "node:crypto";
+import { randomBytes } from "node:crypto";
 
 import type { Connection, Endpoint } from "@number0/iroh";
 import {
@@ -9,6 +9,9 @@ import {
   RelayMode,
   SecretKey,
 } from "@number0/iroh";
+import { z } from "zod";
+
+import { sha256Hasher } from "../../apps/server/src/core/hash";
 
 // A test client of the host's phone protocol, as the iPhone app speaks it (apps/ios Kit: `MacLinkURLProtocol`,
 // `LifeOAuth`, `MCPClient`): `life/pair/1` proves the pairing link's code and QR-only proof, then Life's sign-in and
@@ -33,17 +36,39 @@ interface PairLink {
 
 const parsePairLink = (link: string): PairLink => {
   const query = new URL(link).searchParams;
-  const [code, mac, origin, phoneProof] = [
-    "code",
-    "mac",
-    "life",
-    "phoneProof",
-  ].map((name) => query.get(name) ?? "");
-  if (!(code && mac && origin && phoneProof)) {
-    throw new Error("the pairing link lacks its code, mac, life or phoneProof");
-  }
-  return { code, mac, origin, phoneProof };
+  const read = (name: string) => z.string().min(1).parse(query.get(name));
+  return {
+    code: read("code"),
+    mac: read("mac"),
+    origin: read("life"),
+    phoneProof: read("phoneProof"),
+  };
 };
+
+/** The few fields the phone reads of each answer, as `LifeOAuth` and `MCPClient` decode them. */
+const RESOURCE = z.object({
+  authorization_servers: z.array(z.string()).min(1),
+  resource: z.string(),
+});
+const SERVER = z.object({
+  authorization_endpoint: z.string(),
+  registration_endpoint: z.string(),
+  token_endpoint: z.string(),
+});
+const REGISTERED = z.object({ client_id: z.string() });
+const TOKENS = z.object({
+  access_token: z.string(),
+  refresh_token: z.string(),
+});
+const REPLY = z.object({
+  error: z.object({ message: z.string() }).optional(),
+  result: z
+    .object({
+      content: z.array(z.object({ text: z.string().optional() })).optional(),
+      isError: z.boolean().optional(),
+    })
+    .optional(),
+});
 
 const within = <T>(
   what: string,
@@ -135,7 +160,7 @@ const exchange = (
         `${method} ${target.pathname}${target.search} HTTP/1.0`,
         `Host: ${target.host}`,
         "Connection: close",
-        ...(body || method !== "GET"
+        ...(body !== "" || method !== "GET"
           ? [`Content-Length: ${Buffer.byteLength(body)}`]
           : []),
         ...Object.entries(headers).map(([name, value]) => `${name}: ${value}`),
@@ -213,37 +238,37 @@ export async function pairPhone(
     }
     const connection = await dialHost(phone, pairing, addresses, LINK_ALPN);
     const at = (path: string) => new URL(path, pairing.origin).toString();
-    const json = async (answer: Answer, what: string) => {
+    const json = <T>(answer: Answer, schema: z.ZodType<T>, what: string) => {
       if (answer.status < 200 || answer.status > 299) {
         throw new Error(
           `${what}: ${answer.status} ${answer.body.slice(0, 200)}`
         );
       }
-      return JSON.parse(answer.body) as Record<string, unknown>;
+      return schema.parse(JSON.parse(answer.body));
     };
-    const resource = await json(
+    const resource = json(
       await exchange(
         connection,
         "GET",
         at("/.well-known/oauth-protected-resource/mcp")
       ),
+      RESOURCE,
       "the resource's metadata"
     );
-    const issuer = new URL(
-      (resource.authorization_servers as string[] | undefined)?.[0] ?? ""
-    );
-    const server = await json(
+    const issuer = new URL(resource.authorization_servers[0] ?? "");
+    const server = json(
       await exchange(
         connection,
         "GET",
         at(`/.well-known/oauth-authorization-server${issuer.pathname}`)
       ),
+      SERVER,
       "the sign-in's metadata"
     );
     const registered = await exchange(
       connection,
       "POST",
-      server.registration_endpoint as string,
+      server.registration_endpoint,
       { "content-type": "application/json" },
       JSON.stringify({
         client_name: "Life for iPhone",
@@ -253,24 +278,24 @@ export async function pairPhone(
     if (registered.status !== 201) {
       throw new Error(`registration: ${registered.status} ${registered.body}`);
     }
-    const clientId = JSON.parse(registered.body).client_id as string;
+    const clientId = json(registered, REGISTERED, "registration").client_id;
     const verifier = base64url(randomBytes(32));
     const state = base64url(randomBytes(32));
     const approved = await exchange(
       connection,
       "POST",
-      server.authorization_endpoint as string,
+      server.authorization_endpoint,
       { "content-type": "application/x-www-form-urlencoded" },
       form({
         client_id: clientId,
         code_challenge: base64url(
-          createHash("sha256").update(verifier).digest()
+          Buffer.from(sha256Hasher().update(verifier).digest())
         ),
         code_challenge_method: "S256",
         pairing: pairing.code,
         phoneProof: pairing.phoneProof,
         redirect_uri: REDIRECT,
-        resource: resource.resource as string,
+        resource: resource.resource,
         response_type: "code",
         state,
       })
@@ -279,11 +304,11 @@ export async function pairPhone(
     if (approved.status !== 302 || back.searchParams.get("state") !== state) {
       throw new Error(`the approval by the code: ${approved.status}`);
     }
-    const tokens = await json(
+    const tokens = json(
       await exchange(
         connection,
         "POST",
-        server.token_endpoint as string,
+        server.token_endpoint,
         { "content-type": "application/x-www-form-urlencoded" },
         form({
           client_id: clientId,
@@ -291,19 +316,20 @@ export async function pairPhone(
           code_verifier: verifier,
           grant_type: "authorization_code",
           redirect_uri: REDIRECT,
-          resource: resource.resource as string,
+          resource: resource.resource,
         })
       ),
+      TOKENS,
       "the token exchange"
     );
-    const accessToken = tokens.access_token as string;
+    const accessToken = tokens.access_token;
     return {
       accessToken,
-      call: async (name, args = {}) => {
+      call: async (name, args = {}): Promise<string> => {
         const answer = await exchange(
           connection,
           "POST",
-          resource.resource as string,
+          resource.resource,
           {
             accept: "application/json, text/event-stream",
             authorization: `Bearer ${accessToken}`,
@@ -338,11 +364,13 @@ export async function pairPhone(
           .split("\n")
           .filter((line) => line.startsWith("data:"))
           .at(-1);
-        const reply = JSON.parse(data ? data.slice(5) : answer.body);
+        const reply = REPLY.parse(
+          JSON.parse(data === undefined ? answer.body : data.slice(5))
+        );
         const text = (reply.result?.content ?? [])
-          .map((c: { text?: string }) => c.text ?? "")
+          .map((c) => c.text ?? "")
           .join("\n");
-        if (reply.error || reply.result?.isError) {
+        if (reply.error !== undefined || reply.result?.isError === true) {
           throw new Error(
             `/mcp ${name}: ${reply.error?.message ?? text.slice(0, 300)}`
           );
@@ -353,7 +381,7 @@ export async function pairPhone(
         connection.close(0n, []);
         await within("closing the phone", phone.close()).catch(() => undefined);
       },
-      refreshToken: tokens.refresh_token as string,
+      refreshToken: tokens.refresh_token,
     };
   } catch (error) {
     await within("closing the phone", phone.close()).catch(() => undefined);

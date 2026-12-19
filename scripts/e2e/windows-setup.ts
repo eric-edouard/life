@@ -3,6 +3,7 @@ import { join } from "node:path";
 
 import type { Browser, Page } from "playwright-core";
 import { chromium } from "playwright-core";
+import { z } from "zod";
 
 import { parseScriptArgs } from "../shared/script-cli";
 import type { PairedPhone } from "./pair-fixture";
@@ -193,7 +194,7 @@ const mintCode = async (page: Page, where: string): Promise<string> => {
   await page.locator("[data-code]").first().click();
   const said = await (await minted).text();
   const link = /life:\/\/pair\?\S+/u.exec(said)?.[0];
-  if (!link) {
+  if (link === undefined) {
     throw new Error(
       `${where}: no pairing link from pair --link (the pilot's "error on the pairing"): ${said.replaceAll(/phoneProof=[\w-]+/gu, "phoneProof=…").slice(-400)}`
     );
@@ -208,7 +209,7 @@ const mintCode = async (page: Page, where: string): Promise<string> => {
       );
     });
   const code = await page.locator(".code b").textContent();
-  if (!(code && link.includes(`code=${code}`))) {
+  if (code === null || !link.includes(`code=${code}`)) {
     throw new Error(`${where}: the code shown (${code}) is not the QR's`);
   }
   process.stdout.write(
@@ -233,13 +234,15 @@ const gatewayOf = async (link: string, not = 0) => {
 };
 
 /** `/app`'s answer, read with the page's own key. */
-const appOf = (page: Page): Promise<{ phonePaired?: boolean }> =>
-  page.evaluate(async () => {
-    const reply = await fetch("/app", {
-      headers: { authorization: `Bearer ${sessionStorage.getItem("key")}` },
-    });
-    return reply.json();
-  });
+const appOf = async (page: Page): Promise<{ phonePaired?: boolean }> =>
+  z.object({ phonePaired: z.boolean().optional() }).parse(
+    await page.evaluate(async (): Promise<unknown> => {
+      const reply = await fetch("/app", {
+        headers: { authorization: `Bearer ${sessionStorage.getItem("key")}` },
+      });
+      return reply.json();
+    })
+  );
 
 /** The closing screen must not show: a failed pairing leaves the page waiting. */
 const expectStillWaiting = async (page: Page, where: string) => {
@@ -421,7 +424,7 @@ try {
 
   await heading(tab, "Now your iPhone");
   await settle(tab, "8-pair");
-  if (isPairing) {
+  if (isPairing === true) {
     await pairStep(tab);
   } else {
     // Without `--pair`, "pair later" ends setup on the closing screen.
