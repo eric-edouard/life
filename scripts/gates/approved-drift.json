@@ -2926,5 +2926,11 @@
     "before": ["0.02"],
     "key": "const:STOP_SHARE",
     "ruling": "The owner's decision of 19 Dec 2026 after the limits inventory (\"All as recommended\"): Life's spending numbers for agents (the per-work share, the important multiplier, the slowdown past the month, calls past a stop) become his preferences, today's values by default."
+  },
+  {
+    "after": ["sha256:5ed72024adf577e9"],
+    "before": ["sha256:64bb5d8e0f1b017d"],
+    "key": "const:SETTING_SECTIONS",
+    "ruling": "The owner's request of 19 Dec 2026 to gather the developer things under one Settings section (#3809): the `developer` section is titled \"Developer tools\"; ids and order unchanged."
   }
 ]
