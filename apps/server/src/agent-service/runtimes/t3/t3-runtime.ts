@@ -557,16 +557,20 @@ export function t3RuntimesOf(deps: T3RuntimeDeps = REAL_T3_RUNTIME_DEPS): {
           ) {
             return;
           }
-          isSteeringLine = true;
           const at = toolsStarted;
-          try {
-            // The calls past the line count from the line the agent was given, never one it wasn't.
-            if (await steerInto(threadId, line)) {
-              stopLineAt = at;
+          const applySteeringLine = async () => {
+            isSteeringLine = true;
+            try {
+              // The calls past the line count from the line the agent was given, never one it wasn't.
+              const steered = await steerInto(threadId, line);
+              if (steered && stopLineAt === undefined) {
+                stopLineAt = at;
+              }
+            } finally {
+              isSteeringLine = false;
             }
-          } finally {
-            isSteeringLine = false;
-          }
+          };
+          await applySteeringLine();
         })
         .catch(observed("spending line"));
     };
