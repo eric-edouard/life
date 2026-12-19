@@ -33,6 +33,9 @@ export const S = {
   current: "computer",
   // The closing screen is shown: set by `finish()`, or at start on a finished install.
   done: Boolean(globalThis.sessionStorage?.getItem("done")),
+  // `start` entered the page's step: until then nothing ends the setup by itself. Read from the page, not a literal,
+  // so the linter does not fold it to a constant.
+  started: Boolean(globalThis.document?.body?.dataset.started),
   drawn: "",
   email: "",
   explicitStep: "",
@@ -53,7 +56,6 @@ export const S = {
   origin: "",
   originWhy: "",
   pairedAtEntry: false,
-  pairLater: false,
   pairSince: 0,
   phone: "",
   picked: {},

@@ -3,7 +3,14 @@
 // helper commands through the supervisor (`POST /run`, allowlisted there): a step whose answer is known is skipped, and every
 // answer is one command, one settings write or one page in his browser.
 
-import { json, readJson, reportStep, runCommand } from "./setup-run.js";
+import {
+  json,
+  READ_TIMEOUT_MS,
+  readJson,
+  reportStep,
+  runCommand,
+  SLOW_READ_TIMEOUT_MS,
+} from "./setup-run.js";
 import {
   aiCommand,
   aiIntegration,
@@ -64,7 +71,9 @@ function command(args, input, onLine, signal) {
 }
 /** The commands whose streams are open, each with the page it started on. */
 const RUNNING = new Set();
-/** Aborts every open command stream but those of `page` (all of them when `page` is empty: the tab is going). */
+/** Aborts every open command stream but those of `page` (all of them when `page` is empty: the tab is going). Called on
+ * his own moves only (Back, an answer that moves on, Skip, the closing screen, Review, the tab going): a step that
+ * changes under a running command (its answer landing in a poll) never cuts it. */
 function abortStreamsOutside(page) {
   for (const running of RUNNING) {
     if (running.page !== page) {
@@ -88,7 +97,7 @@ async function readState() {
         S.hasBackup = S.settings.backup !== undefined;
       }
     }),
-    readJson("/integrations").then((integrations) => {
+    readJson("/integrations", SLOW_READ_TIMEOUT_MS).then((integrations) => {
       if (integrations) {
         S.ints = integrations;
       }
@@ -119,6 +128,7 @@ function go(by) {
   const all = live();
   const at = Math.max(0, Math.min(all.length - 1, stepAt() + by));
   S.current = by === 1 ? nextStep() : (all[at] ?? "pair");
+  abortStreamsOutside(S.current);
   S.explicitStep = "";
   sessionStorage.removeItem("explicitStep");
   sessionStorage.setItem("step", S.current);
@@ -164,9 +174,6 @@ function draw() {
   const body = document.getElementById("body");
   const step = shownStep();
   const entering = step !== drawnStep;
-  if (entering && drawnStep) {
-    abortStreamsOutside(step);
-  }
   drawnStep = step;
   patch(body, STEPS_UI[step](), entering);
   fillProgress();
@@ -400,7 +407,6 @@ function tap(el) {
     return;
   }
   if (el.dataset.pairLater !== undefined) {
-    S.pairLater = true;
     finish();
     return;
   }
@@ -409,6 +415,7 @@ function tap(el) {
     sessionStorage.removeItem("done");
     S.explicitStep = "";
     S.current = "computer";
+    abortStreamsOutside("computer");
     sessionStorage.setItem("step", S.current);
     reportStep(stepNow());
     draw();
@@ -973,7 +980,9 @@ async function showQr() {
 }
 /** The pairing step ends the setup: his phone paired, the page shows the closing screen and stays open. */
 function watchPhone() {
-  if (stepNow() !== "pair" || S.pairedAtEntry || S.done) {
+  // Only once the page entered its step (`start`): `enterPair` must first note a phone paired before he came here
+  // (the tray's "Pair an app…" for a second app), or that phone would end the setup at once.
+  if (!S.started || stepNow() !== "pair" || S.pairedAtEntry || S.done) {
     return;
   }
   if (S.app?.phonePaired === true) {
@@ -983,6 +992,7 @@ function watchPhone() {
 
 /** Setup is over (his phone paired, or he chose to pair later): the closing screen, reported as the `done` step. */
 function finish() {
+  abortStreamsOutside("done");
   hideCode();
   S.done = true;
   S.explicitStep = "";
@@ -1009,8 +1019,15 @@ function closePage() {
 /** The window opened: what this PC is, drawn at once, then the helper's answers, and a read every 3 seconds after. */
 async function start() {
   const [computer, drawnMark] = await Promise.all([
-    command(["computer"]),
-    fetch("/life-l.svg").then((reply) => (reply.ok ? reply.text() : "")),
+    command(
+      ["computer"],
+      undefined,
+      undefined,
+      AbortSignal.timeout(READ_TIMEOUT_MS)
+    ),
+    fetch("/life-l.svg", { signal: AbortSignal.timeout(READ_TIMEOUT_MS) })
+      .then((reply) => (reply.ok ? reply.text() : ""))
+      .catch(() => ""),
   ]);
   S.markSvg = drawnMark;
   S.computer = computer.code === 0 ? (json(computer.out) ?? false) : false;
@@ -1033,6 +1050,7 @@ async function start() {
   if (!sessionStorage.getItem("explicitStep") && isFinished(S.app)) {
     S.done = true;
   }
+  S.started = true;
   draw();
   setInterval(tick, 1000);
   poll();

@@ -745,7 +745,7 @@ describe("windows-setup-closing", () => {
   test("the closing screen says what runs now, where Life lives and what's next, with one Done", () => {
     Object.assign(S, {
       done: true,
-      pairLater: false,
+      app: { phonePaired: true, started: true },
       settings: { sources: ["voice"], voice: { transcriber: "local" } },
     });
     const html = ui().done();
@@ -754,7 +754,7 @@ describe("windows-setup-closing", () => {
     expect(html).toContain("Pair an app…");
     expect(html).toContain("Record a voice note");
     expect(stepAnswerOf("done", { S, sources: () => [] })).toBe("Done");
-    S.pairLater = true;
+    S.app = { phonePaired: false, started: true };
     expect(ui().done()).toContain("Pair your iPhone when you’re ready");
   });
 
@@ -778,8 +778,14 @@ describe("windows-setup-closing", () => {
     expect(page).not.toContain(
       "const [app, settings, integrations] = await Promise.all"
     );
-    // A command stream the page no longer shows is aborted: on a step change and when the tab goes.
-    expect(page).toContain("abortStreamsOutside(step)");
+    // A command stream the page no longer shows is aborted on his own moves and when the tab goes, never when the step
+    // changes under it (a backup's key, shown only once, must still arrive).
+    expect(page).not.toContain("abortStreamsOutside(step)");
+    expect(page).toContain("abortStreamsOutside(S.current)");
+    // The tray's "Pair an app…" on a paired install stays on the code: nothing ends the setup before start entered it.
+    expect(page).toContain(
+      'if (!S.started || stepNow() !== "pair" || S.pairedAtEntry || S.done)'
+    );
     expect(page).toContain(
       'addEventListener("pagehide", () => abortStreamsOutside(""))'
     );
