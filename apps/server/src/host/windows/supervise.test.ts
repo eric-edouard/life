@@ -10,6 +10,7 @@ import {
   quitOf,
   supervisorOf,
   trayStepOf,
+  within,
 } from "./supervise";
 
 /** A child a test starts: it stops only when the test says so. */
@@ -409,5 +410,17 @@ describe("hygiene regressions", () => {
     await expect(supervisor.reconcile()).resolves.toMatchObject({
       started: true,
     });
+  });
+});
+
+describe("within", () => {
+  test("answers the read when it comes in time", async () => {
+    expect(await within(Promise.resolve(1), 1000, () => 2)).toBe(1);
+  });
+
+  test("falls back when the read never answers", async () => {
+    expect(await within(new Promise<number>(() => undefined), 5, () => 2)).toBe(
+      2
+    );
   });
 });

@@ -93,6 +93,28 @@ export interface SupervisorMachine {
   wait: (ms: number) => Promise<void>;
 }
 
+/** How long one reconcile's reads may take: reconciles queue one after another, so a read that never answered would
+ * leave every later one, and with them the gateway pairing needs, waiting forever. */
+export const RECONCILE_READ_MS = 30 * SECOND;
+
+/** `read`'s answer, or `fallback` once `ms` passed without one (the read itself may still finish, unheard). */
+export async function within<T>(
+  read: Promise<T>,
+  ms: number,
+  fallback: () => T
+): Promise<T> {
+  let timer: Timer | undefined;
+  const late = new Promise<"late">((resolve) => {
+    timer = setTimeout(() => resolve("late"), ms);
+  });
+  try {
+    const first = await Promise.race([read, late]);
+    return first === "late" ? fallback() : first;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 /** The supervisor's decisions, apart from the machine: what to keep running when, and what the tray shows. */
 export function supervisorOf(machine: SupervisorMachine) {
   const children = new Map<string, Child>();
@@ -152,13 +174,23 @@ export function supervisorOf(machine: SupervisorMachine) {
   ): Promise<Partial<Record<string, string>>> {
     return {
       ...(next.gatewayFingerprint ? { gateway: next.gatewayFingerprint } : {}),
-      ...((await machine.fingerprints?.()) ?? {}),
+      // A fingerprint not read this turn never restarts a child (`isRelaunchDue`), so a slow read only delays a restart.
+      ...((await within(
+        machine.fingerprints?.() ?? Promise.resolve({}),
+        RECONCILE_READ_MS,
+        () => {
+          reportSupervisorError(new Error("fingerprints read timed out"));
+          return {};
+        }
+      )) ?? {}),
     };
   }
 
   /** The set of children as `life app` answers it now: what went is stopped, what changed config is restarted, what came is started. */
   async function reconcileNow(): Promise<SupervisorAnswer> {
-    const next = await machine.app();
+    const next = await within(machine.app(), RECONCILE_READ_MS, () => {
+      throw new Error("life app read timed out");
+    });
     const nextFingerprints = await readSupervisorFingerprints(next);
     // A read that was under way when Quit began: what it answers is no longer wanted.
     if (isQuitting) {
@@ -555,8 +587,14 @@ export async function superviseCommand(): Promise<number> {
     },
   });
 
+  // The menu's own items (Set up, Pair, Quit) before the first reconcile, which may take a while: never an empty tray.
+  tell(lastMenu);
   // Setup's page by itself while Life isn't set up or no phone is paired, as the Mac's window opens.
-  const first = await supervisor.reconcile();
+  // A first read that failed or timed out leaves Life running: the next minute reconciles again.
+  const first = await supervisor.reconcile().catch((error: unknown) => {
+    reportSupervisorError(error);
+    return supervisor.latestAnswer();
+  });
   if (
     first.started &&
     settings().voice?.transcriber === "local" &&
@@ -567,7 +605,10 @@ export async function superviseCommand(): Promise<number> {
     page.open(first.started ? "pair" : undefined);
   }
   let lastHandoffsVersion = computerHandoffsVersionOf(readComputerHandoffs());
-  tell(await supervisor.menu());
+  // The menu reads the integrations, some over the network: one that never answers keeps the tray's last menu.
+  const menuNow = () =>
+    within(supervisor.menu(), RECONCILE_READ_MS, () => lastMenu);
+  tell(await menuNow().catch(() => lastMenu));
   supervisor.nightly();
   // Velopack's update: at start and every six hours, applied at the first minute setup is done and no nightly runs (an
   // update may fix a setup that never got to pairing).
@@ -590,7 +631,7 @@ export async function superviseCommand(): Promise<number> {
       .minute()
       .then(() => {
         lastHandoffsVersion = computerHandoffsVersionOf(readComputerHandoffs());
-        return supervisor.menu();
+        return menuNow();
       })
       .then(tell)
       .catch((error: unknown) => {
