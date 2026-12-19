@@ -31,8 +31,8 @@ extension LifeStore {
         }
     }
 
-    /// His switch over developer reporting on the onboarding's last step, the line beside it his disclosure: every
-    /// `reporting.*` switch at once. Nil when done or nothing to change, else why not.
+    /// His switch over developer reporting on the onboarding's last step, the line beside it his disclosure: both
+    /// standing `reporting.*` switches at once. Nil when done or nothing to change, else why not.
     func setReporting(_ isOn: Bool) async -> String? {
         if settings.value == nil { await refreshSettings() }
         guard let changes = settings.value?.reportingChanges(isOn: isOn), !changes.isEmpty else { return nil }

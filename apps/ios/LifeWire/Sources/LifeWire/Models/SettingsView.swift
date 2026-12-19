@@ -353,15 +353,19 @@ public struct SettingsView: Decodable, Sendable, Equatable, ParsedRead, NamesPar
     public func settings(in section: String) -> [Setting] { settings.filter { $0.section == section } }
     public func setting(_ key: String) -> Setting? { settings.first { $0.key == key } }
 
-    /// Developer reporting's switches (`reporting.*`), which the onboarding's last step shows as one: on while all are.
+    /// Developer reporting's two standing switches, which the onboarding's last step shows as one (Windows setup's own
+    /// `reporting.setup` turns itself off once set up, so it is not one of them).
+    private static let reportingKeys: Set<String> = ["reporting.analytics", "reporting.diagnostics"]
+
+    /// Whether both standing developer reporting switches are on.
     public var isReportingOn: Bool {
-        let reporting = settings.filter { $0.key.hasPrefix("reporting.") }
+        let reporting = settings.filter { Self.reportingKeys.contains($0.key) }
         return !reporting.isEmpty && reporting.allSatisfy(\.value.isOn)
     }
 
-    /// Every developer reporting switch to `isOn`, in one change.
+    /// Both standing developer reporting switches to `isOn`, in one change.
     public func reportingChanges(isOn: Bool) -> [SettingChangeRequest.Change] {
-        settings.filter { $0.key.hasPrefix("reporting.") && $0.value.isOn != isOn }
+        settings.filter { Self.reportingKeys.contains($0.key) && $0.value.isOn != isOn }
             .map { SettingChangeRequest.Change(key: $0.key, value: .bool(isOn)) }
     }
 
