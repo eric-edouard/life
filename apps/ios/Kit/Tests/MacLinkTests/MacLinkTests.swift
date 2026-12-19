@@ -1,9 +1,65 @@
 import Foundation
 import IrohLib
+import Security
 import Synchronization
 import Testing
 
 @testable import MacLink
+
+// Keychain attribute dictionaries hold Security types and are not Sendable; the mutex serializes every mutation.
+struct FakeItemsState: @unchecked Sendable {
+    var added: [[String: Any]] = []
+    var updated: [(query: [String: Any], changes: [String: Any])] = []
+    var deleted: [[String: Any]] = []
+    var reads: [[String: Any]] = []
+    var rows: [[String: Any]] = []
+    var password: String?
+}
+
+/// A Keychain in memory: records each call's dictionary, answers listing from what it holds.
+final class FakeSavedLoginItems: SavedLoginItems, Sendable {
+    private let state = Mutex(FakeItemsState())
+
+    var added: [[String: Any]] { state.withLock { $0.added } }
+    var updated: [(query: [String: Any], changes: [String: Any])] { state.withLock { $0.updated } }
+    var deleted: [[String: Any]] { state.withLock { $0.deleted } }
+    var reads: [[String: Any]] { state.withLock { $0.reads } }
+    var rows: [[String: Any]] {
+        get { state.withLock { $0.rows } }
+        set { state.withLock { $0.rows = newValue } }
+    }
+    var password: String? {
+        get { state.withLock { $0.password } }
+        set { state.withLock { $0.password = newValue } }
+    }
+
+    func add(_ item: [String: Any]) -> OSStatus { state.withLock { $0.added.append(item) }; return errSecSuccess }
+    func update(_ query: [String: Any], with changes: [String: Any]) -> OSStatus {
+        state.withLock { $0.updated.append((query, changes)) }
+        return errSecSuccess
+    }
+    func delete(_ query: [String: Any]) -> OSStatus {
+        state.withLock { $0.deleted.append(query) }; return errSecSuccess
+    }
+    func copyMatching(_ query: [String: Any]) -> (OSStatus, AnyObject?) {
+        state.withLock {
+            if query[kSecReturnData as String] as? Bool == true {
+                $0.reads.append(query)
+                return $0.password.map { (errSecSuccess, Data($0.utf8) as NSData) } ?? (errSecUserCanceled, nil)
+            }
+            return $0.rows.isEmpty ? (errSecItemNotFound, nil) : (errSecSuccess, $0.rows as NSArray)
+        }
+    }
+
+    static func row(_ server: String, port: Int? = nil, account: String, ref: String) -> [String: Any] {
+        var row: [String: Any] = [
+            kSecAttrServer as String: server, kSecAttrProtocol as String: kSecAttrProtocolHTTPS as String,
+            kSecAttrAccount as String: account, kSecValuePersistentRef as String: Data(ref.utf8),
+        ]
+        if let port { row[kSecAttrPort as String] = port }
+        return row
+    }
+}
 
 private let fixtures = URL(filePath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
     .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
@@ -69,19 +125,23 @@ private struct Dropped: Error {}
 
 private func piece(_ text: String) -> Result<Data, any Error> { .success(Data(text.utf8)) }
 
+private struct ExchangeSnapshot {
+    var answer: HTTPURLResponse?
+    var pieces: [String] = []
+}
+
 /// What one exchange gave: the answer, each piece of body as it came, and how it ended.
 private func exchange(_ request: URLRequest, _ stream: FakeStream) async -> (HTTPURLResponse?, [String], (any Error)?) {
     // Written by the exchange's callbacks, read only once it has ended.
-    nonisolated(unsafe) var answer: HTTPURLResponse?
-    nonisolated(unsafe) var pieces: [String] = []
+    nonisolated(unsafe) var snapshot = ExchangeSnapshot()
     do {
         try await MacLinkExchange.run(request, over: stream) {
-            answer = $0
+            snapshot.answer = $0
         } body: {
-            pieces.append(String(decoding: $0, as: UTF8.self))
+            snapshot.pieces.append(String(decoding: $0, as: UTF8.self))
         }
-        return (answer, pieces, nil)
-    } catch { return (answer, pieces, error) }
+        return (snapshot.answer, snapshot.pieces, nil)
+    } catch { return (snapshot.answer, snapshot.pieces, error) }
 }
 
 @Test func aRequestGoesAsHTTP10AndItsAnswerIsReadToTheEndOfTheStream() async throws {

@@ -116,7 +116,6 @@ const ESCAPES: Record<string, number> = {
   "apps/ios/Kit/Tests/LifeConnectorTests/MessageActsTests.swift": 1,
   "apps/ios/Kit/Tests/LifeConnectorTests/Support.swift": 1,
   "apps/ios/Kit/Tests/MacLinkTests/MacLinkTests.swift": 5,
-  "apps/ios/Kit/Tests/MacLinkTests/SavedLoginsTests.swift": 1,
   "apps/ios/Kit/Tests/UploadTests/PairingFenceTests.swift": 2,
   "apps/ios/Kit/Tests/UploadTests/PairingTests.swift": 1,
   "apps/ios/Kit/Tests/UploadTests/UploadTests.swift": 1,
