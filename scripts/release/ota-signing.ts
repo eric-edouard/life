@@ -5,7 +5,7 @@ import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { clock, DAY } from "@life/server/src/core/clock";
 import { exec, execOk } from "@life/server/src/core/proc";
-import { withScratchDir } from "../shared/script-cli";
+import { parseScriptArgs, withScratchDir } from "../shared/script-cli";
 
 // Ad Hoc signing for the OTA installs (`install-phone-ota.ts`): one locally cached `Apple Distribution` cert in its own
 // keychain, and `IOS_APP_ADHOC` profiles bootstrapped via `asc`.
@@ -409,7 +409,8 @@ export async function ensureAdHocSigning(opts: {
 
 // `bun scripts/release/ota-signing.ts <team>`: TestFlight runs it as a command, so its test stubs it like `ios:project`.
 if (import.meta.main) {
-  const team = process.argv[2];
+  const { positionals } = parseScriptArgs({ allowPositionals: true });
+  const [team] = positionals;
   if (!team) {
     throw new Error("usage: bun scripts/release/ota-signing.ts <team id>");
   }
