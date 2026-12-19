@@ -48,7 +48,7 @@ import {
   readExchangeReadWork,
 } from "../../memory/people/exchange-reads";
 import { writeMentions } from "../../memory/people/mentions-writer";
-import { readPeopleWithStamp } from "../../memory/people/people-stamp";
+import { readPeopleWithStamp } from "../../memory/people/read-people";
 import type { People } from "../../memory/people/read-people";
 import { readVoiceCardParts } from "../../memory/people/voice-card-parts";
 import {

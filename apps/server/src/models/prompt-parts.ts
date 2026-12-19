@@ -40,14 +40,16 @@ const CALL_PARTS = [IN_PERSON, MAY_KEEP];
 const isOn = (part: string, on: readonly string[]) =>
   CALL_PARTS.includes(part) ? on.includes(part) : hasAddOn(part as AddOn);
 
+const keptOwnerName = keptReader((file) =>
+  ownerNameOf(parseOwnerEntry(readFileSync(file, "utf8")))
+);
+
 /**
  * What the owner is called in prompts and in what they write: their `called` in truth/people.yaml, else their name's
- * first word; read at each call so an edit of truth/ shows at the next.
+ * first word; kept until truth/people.yaml changes so an edit shows at the next call.
  */
 export const readOwnerName = (data = OWNER_DATA_DIR) =>
-  ownerNameOf(
-    parseOwnerEntry(readFileSync(join(data, "truth", "people.yaml"), "utf8"))
-  );
+  keptOwnerName(join(data, "truth", "people.yaml"));
 
 /**
  * Said first in every prompt: who `{{owner}}` is, never a pronoun for him in what is written, and anyone else named by

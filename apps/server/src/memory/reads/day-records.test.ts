@@ -18,7 +18,7 @@ import { madeBy } from "../../test-data/record-fixtures";
 import { PERSON_PICTURES_INDEX } from "../identity/party";
 import * as matters from "../matters/matters";
 import * as summaries from "../people/conversation-summaries";
-import { readPeopleWithStamp } from "../people/people-stamp";
+import { readPeopleWithStamp } from "../people/read-people";
 import { readPeople } from "../people/read-people";
 import { readReplies } from "../people/read-replies";
 import * as storeReplyFile from "../people/store-reply";

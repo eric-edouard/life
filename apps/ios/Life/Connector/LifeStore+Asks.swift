@@ -123,7 +123,8 @@ extension LifeStore {
     /// both reads' outcomes via `LifeLinkRead.combineNotificationMiss(targeted:thread:)` so a confirmed absence never
     /// promises reconnect while an offline failure retries on reconnect.
     func resolveNotifiedAsk(
-        pushId: String, kept: String?, origin: String?, client: String? = nil
+        pushId: String, kept: String?, origin: String?, client: String? = nil,
+        skipTargetedRead: Bool = false
     ) async -> LifeLinkRead.Resolution {
         if PairingStamp(life: origin, client: client).isMismatched(pairedLife) {
             return .notFound
@@ -133,6 +134,15 @@ extension LifeStore {
         // The card's own read (one card) and the whole thread's go side by side: the card shows as soon as its read lands.
         let whole = Task { await refreshItemsChecked() }
         let targeted: OwnerRequestNotification.Lookup
+        if skipTargetedRead,
+            let held = cards.notifiedAsk(
+                pushId: pushId, kept: kept, origin: origin, client: client,
+                pairedWith: pairedTarget, at: at, clearNaming: false)
+        {
+            _ = await whole.value
+            guard cards.pairing == startPairing else { return .stalePairing }
+            return cards.isWithdrawn(held.ref) ? .notFound : .ask(held.ref)
+        }
         if let paired = pairedLife {
             targeted = await OwnerRequestNotification.lookup(
                 pushId: pushId, kept: kept, life: origin, client: client,
@@ -172,12 +182,20 @@ extension LifeStore {
     }
 
     /// A draft-ready card tap's read (`DraftLandingPage`): `notifiedCard`'s lookup with its miss kept, so a Mac out of
-    /// reach waits for reach rather than opening the card.
+    /// reach waits for reach rather than opening the card. Holds the resolved card in memory (never on disk) so the
+    /// landing view renders immediately without a second targeted fetch.
     func lookUpNotifiedCard(pushId: String, life: String?, client: String?) async -> OwnerRequestNotification.Lookup {
         guard let paired = pairedLife else { return .notFound }
-        return await OwnerRequestNotification.lookup(
+        // Capture `at` before awaiting so a withdrawal recorded during the fetch is never overwritten (`PushedCards`).
+        let at = now()
+        let result = await OwnerRequestNotification.lookup(
             pushId: pushId, kept: nil, life: life, client: client,
             pairedWith: paired.target, readPush: readNotifiedPush(pushId))
+        if case .found(let ownerRequest) = result {
+            guard paired.generation == parties.generation.current else { return .notFound }
+            guard cards.hold(RequestThreadItem(requestForOwner: ownerRequest), at: at) else { return .notFound }
+        }
+        return result
     }
 
     /// A push's card read from the Life paired now, its answer noted on the reach seam (`readNotingReach`).

@@ -11,6 +11,7 @@ import {
   float16BytesOf,
   float16VectorOf,
   nearestGroups,
+  nearestGroupsUnit,
   textHashOf,
 } from "../../core/embedder";
 import { openReadOnly, openWritable } from "../../core/sqlite";
@@ -236,9 +237,11 @@ export function readNearestGroups<K extends string>(
   }
   const db = openReadOnly(VECTORS);
   try {
-    return named(
-      nearestGroups(vector, scanVectorRows(db, idsOf), names.length)
-    );
+    const version =
+      db.query<{ user_version: number }, []>("pragma user_version").get()
+        ?.user_version ?? 0;
+    const rank = version === VECTOR_FORMAT ? nearestGroupsUnit : nearestGroups;
+    return named(rank(vector, scanVectorRows(db, idsOf), names.length));
   } finally {
     db.close();
   }

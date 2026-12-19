@@ -27,11 +27,17 @@ struct DraftLandingPage: View {
                 VStack(spacing: Metrics.Spacing.zero) {
                     // The seam's notice, or the read's own words when only the read found Life out of reach.
                     if life.isOutOfReach { MessagingOutOfReach() } else { NoticeBlock(title: why, mark: .mac) }
-                    PageLoadingSkeleton(kind: .chatList)
+                    PageLoadingSkeleton(kind: .ask, status: "Waiting for your Mac…")
+                        .padding(.horizontal, Metrics.Spacing.l)
                 }
                 .padding(.top, Metrics.Spacing.s)
             } else {
-                PageLoadingSkeleton(kind: .chatList)
+                PageLoadingSkeleton(
+                    kind: .ask,
+                    status: life.isOutOfReach ? "Connecting to your Mac…" : "Loading request…"
+                )
+                .padding(.horizontal, Metrics.Spacing.l)
+                .padding(.top, Metrics.Spacing.s)
             }
         }
         .task {

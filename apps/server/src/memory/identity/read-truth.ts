@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { parse } from "yaml";
 
 import { keptReader } from "../../core/file-read-cache";
+import { readChangeStamp } from "../../core/file-stamp";
 import { git, gitOut } from "../../core/git";
 import { parseFrontmatter } from "../../core/markdown-frontmatter";
 import { OWNER_DATA_DIR } from "../../core/paths";
@@ -135,18 +136,28 @@ export function readAreaIds(data = OWNER_DATA_DIR) {
     : [];
 }
 
-export async function loadTruth(data = OWNER_DATA_DIR): Promise<Truth> {
+const keptTruth = new Map<string, { promise: Promise<Truth>; stamp: string }>();
+
+async function readTruthFiles(data: string): Promise<Truth> {
   const dir = join(data, "truth");
-  const { people } = PeopleFile.parse(await yaml(join(dir, "people.yaml")));
-  const { chats } = ChatsFile.parse(await yaml(join(dir, "chats.yaml")));
-  const { areas } = AreasFile.parse(await yaml(join(dir, "areas.yaml")));
   const orgs = join(dir, "organizations.yaml");
-  const { organizations } = existsSync(orgs)
-    ? OrganizationsFile.parse(await yaml(orgs))
-    : { organizations: [] };
-  const names = (await readdir(join(dir, "projects")))
-    .filter((n) => n.endsWith(".md"))
-    .sort();
+  const [peopleRaw, chatsRaw, areasRaw, orgsRaw, projectFiles, me] =
+    await Promise.all([
+      yaml(join(dir, "people.yaml")),
+      yaml(join(dir, "chats.yaml")),
+      yaml(join(dir, "areas.yaml")),
+      existsSync(orgs) ? yaml(orgs) : Promise.resolve(undefined),
+      readdir(join(dir, "projects")),
+      loadMe(data),
+    ]);
+  const { people } = PeopleFile.parse(peopleRaw);
+  const { chats } = ChatsFile.parse(chatsRaw);
+  const { areas } = AreasFile.parse(areasRaw);
+  const { organizations } =
+    orgsRaw !== undefined
+      ? OrganizationsFile.parse(orgsRaw)
+      : { organizations: [] };
+  const names = projectFiles.filter((n) => n.endsWith(".md")).sort();
   const projects = await Promise.all(
     names.map(async (name) => {
       const path = join(dir, "projects", name);
@@ -160,11 +171,29 @@ export async function loadTruth(data = OWNER_DATA_DIR): Promise<Truth> {
   return {
     areas,
     chats,
-    me: await loadMe(data),
+    me,
     organizations,
     people,
     projects,
   };
+}
+
+export async function loadTruth(data = OWNER_DATA_DIR): Promise<Truth> {
+  const dir = join(data, "truth");
+  const stamp = readChangeStamp([dir]);
+  const cached = keptTruth.get(dir);
+  if (cached?.stamp === stamp) {
+    return cached.promise;
+  }
+  const promise = readTruthFiles(data);
+  const entry = { promise, stamp };
+  keptTruth.set(dir, entry);
+  promise.catch(() => {
+    if (keptTruth.get(dir) === entry) {
+      keptTruth.delete(dir);
+    }
+  });
+  return promise;
 }
 
 /** A party's phones and emails (their `whatsapp`, `phone` and `email`): the handles with a contact key. */

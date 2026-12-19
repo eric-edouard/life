@@ -257,7 +257,12 @@ struct CardFullScreenView: View {
                 } else if isSettled {
                     settledNotice
                 } else {
-                    PageLoadingSkeleton(kind: isEvidencePresentation ? .evidence : .ask)
+                    PageLoadingSkeleton(
+                        kind: isEvidencePresentation ? .evidence : .ask,
+                        status: life.isOutOfReach
+                            ? "Connecting to your Mac…"
+                            : (isEvidencePresentation ? "Loading from your memory…" : "Loading request…")
+                    )
                 }
             }
         }
@@ -342,8 +347,13 @@ struct CardFullScreenView: View {
             applyResolution(result)
             resolution.isResolving = false
         case .notification(let pushId, let kept, let origin, let client):
+            // If the card is already held in memory with `kept == nil` (e.g. just resolved by `DraftLandingPage`),
+            // skip the redundant targeted `read_pending_owner_requests(pushId)` and reconcile via thread refresh alone.
+            let alreadyHeld = kept == nil && activeRef != nil
             resolution.isResolving = resolution.ref == nil
-            let result = await life.resolveNotifiedAsk(pushId: pushId, kept: kept, origin: origin, client: client)
+            let result = await life.resolveNotifiedAsk(
+                pushId: pushId, kept: kept, origin: origin, client: client,
+                skipTargetedRead: alreadyHeld)
             switch result {
             case .ask, .notFound:
                 applyResolution(result)

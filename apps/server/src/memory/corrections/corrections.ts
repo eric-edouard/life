@@ -1,6 +1,7 @@
 import { join } from "node:path";
 
-import { keptReader } from "../../core/file-read-cache";
+import { keptOver, keptReader } from "../../core/file-read-cache";
+import { readChangeStamp } from "../../core/file-stamp";
 import { rowsOf } from "../../core/jsonl";
 import { Correction } from "../../records/correction";
 import type { Episode } from "../../records/episode";
@@ -95,11 +96,17 @@ export const readAnsweredCorrections = (): Correction[] => {
   return answeredFactCheckCorrections(answers, new Set(endings));
 };
 
-/** What the owner said: memory/corrections.jsonl, then his answers to the fact checks (`readAnsweredCorrections`). */
-export const readCorrections = (): Correction[] => [
-  ...rowsOf(CORRECTIONS, Correction),
-  ...readAnsweredCorrections(),
-];
+const keptCorrections = keptOver(
+  () => readChangeStamp([CORRECTIONS, FACT_CHECKS, FACT_CHECK_ANSWERS]),
+  (): Correction[] => [
+    ...rowsOf(CORRECTIONS, Correction),
+    ...readAnsweredCorrections(),
+  ],
+  4
+);
+
+/** What the owner said: memory/corrections.jsonl, then his answers to the fact checks (`readAnsweredCorrections`), kept until any of them moves. */
+export const readCorrections = (): Correction[] => [...keptCorrections()];
 
 /** The fields of a correction that are no part of what it is about (a deletion's cuts are listed by their refs). */
 export const CORRECTION_NON_REF_FIELDS: ReadonlySet<string> = new Set([

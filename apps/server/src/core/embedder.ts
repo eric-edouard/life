@@ -196,12 +196,62 @@ export function nearestGroups(
   >,
   count: number
 ) {
+  return collectNearestGroups(items, count, (vector) =>
+    similarityOf(query, vector)
+  );
+}
+
+/**
+ * Nearest ids per section for pre-normalized unit vectors (e.g. `vectors.sqlite` `VECTOR_FORMAT = 2`):
+ * normalizes `query` once and scores via dot product, skipping per-vector norms and `Math.sqrt`.
+ */
+export function nearestGroupsUnit(
+  query: readonly number[],
+  items: Iterable<
+    readonly [readonly (readonly [number, string])[], ArrayLike<number>]
+  >,
+  count: number
+) {
+  let normSq = 0;
+  for (let i = 0; i < query.length; i += 1) {
+    const v = query[i] ?? 0;
+    if (!Number.isFinite(v)) {
+      return Array.from({ length: count }, () => [] as string[]);
+    }
+    normSq += v * v;
+  }
+  const norm = Math.sqrt(normSq);
+  if (!(norm > 0 && Number.isFinite(norm))) {
+    return Array.from({ length: count }, () => [] as string[]);
+  }
+  const unit = new Float32Array(query.length);
+  for (let i = 0; i < query.length; i += 1) {
+    unit[i] = (query[i] ?? 0) / norm;
+  }
+  const len = unit.length;
+  return collectNearestGroups(items, count, (vector) => {
+    const n = vector.length < len ? vector.length : len;
+    let dot = 0;
+    for (let i = 0; i < n; i += 1) {
+      dot += (unit[i] as number) * (vector[i] as number);
+    }
+    return dot;
+  });
+}
+
+function collectNearestGroups(
+  items: Iterable<
+    readonly [readonly (readonly [number, string])[], ArrayLike<number>]
+  >,
+  count: number,
+  score: (vector: ArrayLike<number>) => number
+) {
   const groups = Array.from(
     { length: count },
     () => [] as { id: string; similarity: number }[]
   );
   for (const [ids, vector] of items) {
-    const similarity = similarityOf(query, vector);
+    const similarity = score(vector);
     if (!(similarity >= MIN_SIMILARITY)) {
       continue;
     }

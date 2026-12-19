@@ -13,7 +13,7 @@ import {
 } from "../matters/matters";
 import { projectOf } from "../pages/situation-parts";
 import { currentSummaries } from "../people/conversation-summaries";
-import { readPeopleWithStamp } from "../people/people-stamp";
+import { readPeopleWithStamp } from "../people/read-people";
 import type { People } from "../people/read-people";
 import { READS } from "../people/read-replies";
 import { makeReplies } from "../people/store-reply";

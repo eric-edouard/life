@@ -33,6 +33,7 @@ import {
   readInferred,
   readUnresolved,
 } from "./inferred-people";
+import { readPeopleStamp } from "./people-stamp";
 import {
   authorFrom,
   foldsOf,
@@ -47,9 +48,13 @@ import {
 
 /**
  * truth/, the people his Contacts name, Life's inferred people and the owner's corrections, read once, with the
- * resolver and the folds over them.
+ * resolver and the folds over them. Kept in-process until `readPeopleStamp()` moves.
  */
-export async function readPeople() {
+let keptPeople:
+  | { promise: ReturnType<typeof readPeopleUncached>; stamp: string }
+  | undefined;
+
+async function readPeopleUncached() {
   const [truth, inferred, corrections] = await Promise.all([
     loadTruth(),
     readInferred(),
@@ -170,6 +175,30 @@ export async function readPeople() {
     truth,
   };
 }
+
+export async function readPeople() {
+  const stamp = readPeopleStamp();
+  if (keptPeople?.stamp === stamp) {
+    return keptPeople.promise;
+  }
+  const promise = readPeopleUncached();
+  const entry = { promise, stamp };
+  keptPeople = entry;
+  promise.catch(() => {
+    if (keptPeople === entry) {
+      keptPeople = undefined;
+    }
+  });
+  return promise;
+}
+
+/** The night reads people before it writes episodes. Stamp each input just before its own read. */
+export const readPeopleWithStamp = async (): Promise<
+  People & { peopleStamp: string }
+> => {
+  const peopleStamp: string = readPeopleStamp();
+  return { ...(await readPeople()), peopleStamp };
+};
 
 /**
  * The unresolved names that are people: `unresolved.jsonl` less the name that opens an agent's own report, which is that

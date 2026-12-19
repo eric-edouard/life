@@ -90,16 +90,38 @@ export interface MatterView extends MatterReading {
   nextStep?: NextStep & { at: string; by: "life" };
 }
 
-/** The records every matter's steps are read from, as they stand today: episodes, observations, ledger. */
+let keptMatterRecords:
+  | {
+      promise: Promise<ReturnType<typeof recordsOf>>;
+      stamp: string;
+    }
+  | undefined;
+
+/** The records every matter's steps are read from, as they stand today: episodes, observations, ledger. Kept until their stamp moves. */
 export async function readMatterRecords(
   people: People & { peopleStamp?: string }
 ) {
-  const stamp = people.peopleStamp && matterRecordsStampOf(people.peopleStamp);
-  const [episodes, now] = await Promise.all([
-    episodesWhere(() => true),
-    observationsNow(people),
-  ]);
-  return { ...recordsOf(people, episodes, now, readLedger()), stamp };
+  const peopleStamp = people.peopleStamp ?? readPeopleStamp();
+  const stamp = matterRecordsStampOf(peopleStamp);
+  if (keptMatterRecords?.stamp !== stamp) {
+    const promise = Promise.all([
+      episodesWhere(() => true),
+      observationsNow(people),
+    ]).then(([episodes, now]) =>
+      recordsOf(people, episodes, now, readLedger())
+    );
+    const entry = { promise, stamp };
+    keptMatterRecords = entry;
+    promise.catch(() => {
+      if (keptMatterRecords === entry) {
+        keptMatterRecords = undefined;
+      }
+    });
+  }
+  return {
+    ...(await keptMatterRecords.promise),
+    stamp: people.peopleStamp ? stamp : undefined,
+  };
 }
 
 const recordsOf = (

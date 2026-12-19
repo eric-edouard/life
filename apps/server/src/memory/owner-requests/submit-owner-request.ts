@@ -14,11 +14,13 @@ import {
   matterOfSteps,
   openStepsOf,
 } from "../matters/matter-steps";
+import { readThreadBook } from "../matters/matters";
 import {
   BLANK_CONTEXT,
   readRequestRefsProblem,
   readsOnce,
 } from "../reads/find-refs";
+import { dayNow } from "../time/zone-store";
 import { readHisMailTo, resolveDraft } from "./draft-ask";
 import {
   contestOfAskIn,
@@ -376,7 +378,17 @@ async function submitRequestForOwner(
   }
   const matter = isOnMatter(ask.subject)
     ? matterOfSteps(
-        (await reads.book()).filter(isAwaitingHisWord),
+        (
+          (ask.subject.startsWith("matter_")
+            ? (
+                await readThreadBook(
+                  ask.subject,
+                  await reads.people(),
+                  dayNow()
+                )
+              )?.book
+            : undefined) ?? (await reads.book())
+        ).filter(isAwaitingHisWord),
         [ask.subject],
         prefer
       )

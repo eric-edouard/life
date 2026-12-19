@@ -5,7 +5,7 @@ import { BoundedCache } from "../../core/cached";
 import { MIN } from "../../core/clock";
 import { CANDIDATES } from "../../core/embedder";
 import type { FileStamp } from "../../core/file-stamp";
-import { readFileStamp } from "../../core/file-stamp";
+import { readChangeStamp, readFileStamp } from "../../core/file-stamp";
 import { openReadOnly } from "../../core/sqlite";
 import type { SourceEvent } from "../../records/source";
 import { chatGroups } from "../../records/source";
@@ -14,7 +14,7 @@ import type { Deletions } from "../corrections/deletions";
 import { deletedEventsOf, isGone } from "../corrections/deletions";
 import { normalize } from "../identity/unit-names";
 import { parseRef, parseThreadEntryRef } from "../refs/refs";
-import { PASSAGES } from "../store/memory-paths";
+import { CORRECTIONS, PASSAGES } from "../store/memory-paths";
 import { dayRanges } from "../time/zone-store";
 import type { DayRange } from "../time/zone-time";
 import { inRanges } from "../time/zone-time";
@@ -308,6 +308,65 @@ function readStalePassages(
   return result;
 }
 
+const unboundedPassageHashesCache = new BoundedCache<
+  string,
+  readonly { hash: string; id: string }[]
+>(8);
+
+const unboundedPassageHashesKey = (path: string, sources: readonly string[]) =>
+  `${path}\0${readChangeStamp([path, `${path}-wal`, CORRECTIONS])}\0${sources.join(",")}`;
+
+function readPassageHashes(
+  db: Database,
+  path: string,
+  f: ReturnType<typeof readPassageFilter>,
+  d: Deletions | null,
+  stale: StalePassages | null
+): readonly { hash: string; id: string }[] {
+  if (!f.bounded) {
+    const key = unboundedPassageHashesKey(path, f.sources);
+    const cached = unboundedPassageHashesCache.get(key);
+    if (cached !== undefined) {
+      return cached;
+    }
+    const rows =
+      d === null
+        ? db
+            .query<{ id: string; hash: string }, string[]>(
+              `select id, hash from passages where ${f.sql}`
+            )
+            .all(...f.args)
+        : db
+            .query<{ hash: string; id: string; unit: string }, string[]>(
+              `select id, unit, hash from passages where ${f.sql}`
+            )
+            .all(...f.args)
+            .filter(
+              (row) =>
+                !(isGone(row.unit, d) || stale?.staleIds.has(row.id) === true)
+            )
+            .map(({ hash, id }) => ({ hash, id }));
+    unboundedPassageHashesCache.set(key, rows, rows.length * 80 + 64);
+    return rows;
+  }
+  return d === null
+    ? db
+        .query<{ id: string; hash: string }, string[]>(
+          `select id, hash from passages where ${f.sql}`
+        )
+        .all(...f.args)
+    : db
+        .query<{ hash: string; id: string; unit: string }, string[]>(
+          `select id, unit, hash from passages where ${f.sql}`
+        )
+        .all(...f.args)
+        .filter(
+          (row) =>
+            !(isGone(row.unit, d) || stale?.staleIds.has(row.id) === true)
+        )
+        .map(({ hash, id }) => ({ hash, id }));
+}
+
 /** Filters cached passage candidates against live deletions/cuts so deleted text never matches before rebuild. */
 function filteredPassageCandidates(
   db: Database,
@@ -357,20 +416,25 @@ function filteredPassageCandidates(
       held.push(row.id);
     }
   }
-  let hashes: { hash: string; id: string }[] = [];
-  if (hasVector) {
-    hashes = db
-      .query<{ hash: string; id: string; unit: string }, string[]>(
-        `select id, unit, hash from passages where ${f.sql}`
-      )
-      .all(...f.args)
-      .filter(
-        (row) => !(isGone(row.unit, d) || stale?.staleIds.has(row.id) === true)
-      )
-      .map(({ hash, id }) => ({ hash, id }));
-  }
+  const hashes = hasVector ? [...readPassageHashes(db, path, f, d, stale)] : [];
   return { count: mail ? heldUnits.size : matching.length, hashes, held };
 }
+
+/** FTS5 trigram query for substring terms of length >= 3; null when none qualify. */
+const passageFtsQueryOf = (terms: readonly string[]): string | null => {
+  const indexed = terms.filter((t) => t.length >= 3);
+  if (indexed.length === 0) {
+    return null;
+  }
+  return indexed.map((t) => `"${t.replaceAll('"', '""')}"`).join(" AND ");
+};
+
+const hasPassageFts = (db: Database): boolean =>
+  db
+    .query<{ n: number }, []>(
+      "select count(*) n from sqlite_master where type = 'table' and name = 'passage_search'"
+    )
+    .get()?.n === 1;
 
 /** Candidate ids/hashes only: texts and source events are loaded only after ranking. */
 export function readPassageCandidates(
@@ -390,8 +454,19 @@ export function readPassageCandidates(
   const db = openReadOnly(path);
   const f = readPassageFilter(range, mail);
   const terms = normalize(words).split(" ").filter(Boolean);
-  const where = `${f.sql} and ${terms.length ? terms.map(() => "instr(normalized, ?) > 0").join(" and ") : "0"}`;
-  const args = [...f.args, ...terms];
+  const ftsQuery =
+    terms.length > 0 && hasPassageFts(db) ? passageFtsQueryOf(terms) : null;
+  const shortTerms = ftsQuery ? terms.filter((t) => t.length < 3) : terms;
+  const textChecks = [
+    ...(ftsQuery
+      ? [
+          "rowid in (select rowid from passage_search where passage_search match ?)",
+        ]
+      : []),
+    ...shortTerms.map(() => "instr(normalized, ?) > 0"),
+  ];
+  const where = `${f.sql} and ${textChecks.length ? textChecks.join(" and ") : "0"}`;
+  const args = [...f.args, ...(ftsQuery ? [ftsQuery] : []), ...shortTerms];
   const d = deletionsNow();
   try {
     if (d.refs.size > 0 || d.cuts.size > 0) {
@@ -414,13 +489,7 @@ export function readPassageCandidates(
             `select count(${mail ? "distinct unit" : "*"}) n from passages where ${where}`
           )
           .get(...args)?.n ?? 0,
-      hashes: hasVector
-        ? db
-            .query<{ id: string; hash: string }, string[]>(
-              `select id, hash from passages where ${f.sql}`
-            )
-            .all(...f.args)
-        : [],
+      hashes: hasVector ? [...readPassageHashes(db, path, f, null, null)] : [],
       held: db
         .query<{ id: string }, string[]>(
           `select id${mail ? ", max(end)" : ""} from passages where ${where}${mail ? " group by unit" : ""} order by ${mail ? "max(end)" : "end"} desc limit ${CANDIDATES}`

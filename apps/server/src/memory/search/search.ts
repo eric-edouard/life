@@ -2,6 +2,7 @@ import type { Database } from "bun:sqlite";
 
 import { isReplayedCopy } from "../../core/clock";
 import { CANDIDATES } from "../../core/embedder";
+import { readChangeStamp } from "../../core/file-stamp";
 import { fuse } from "../../core/fusion";
 import { redact } from "../../core/redact";
 import { readOwnerName } from "../../models/prompt-parts";
@@ -31,7 +32,7 @@ import {
   summaryTextOf,
 } from "../people/conversation-summaries";
 import { readPeople } from "../people/read-people";
-import { INDEX } from "../store/memory-paths";
+import { CORRECTIONS, INDEX } from "../store/memory-paths";
 import { dayNow, dayRanges, localDate, localTime } from "../time/zone-store";
 import type { DayRange, InstantRange } from "../time/zone-time";
 import { daysMeet, inDays } from "../time/zone-time";
@@ -293,6 +294,58 @@ async function voiceHits(words: string, ranges: InstantRange[]) {
   }
 }
 
+interface UnboundedIndexHashes {
+  epItems: readonly { id: string; text: string }[];
+  episodeHashes: readonly { id: string; hash: string }[];
+  observationHashes: readonly { id: string; hash: string }[];
+  stamp: string;
+  unitHashes: readonly { id: string; hash: string }[];
+}
+
+let keptIndexHashes: UnboundedIndexHashes | undefined;
+
+function readUnboundedIndexHashes(
+  db: Database,
+  d: Deletions
+): UnboundedIndexHashes {
+  const stamp = `${INDEX}\0${readChangeStamp([INDEX, `${INDEX}-wal`, CORRECTIONS])}`;
+  if (keptIndexHashes?.stamp === stamp) {
+    return keptIndexHashes;
+  }
+  const epItems = db
+    .query<{ id: string; text: string }, []>(
+      "select s.id, s.text from searched_texts s where s.id in (select distinct episode from episode_days) order by s.at"
+    )
+    .all();
+  const episodeHashes = db
+    .query<{ id: string; hash: string }, [string]>(
+      "select id, hash from search_hashes where id in (select value from json_each(?))"
+    )
+    .all(JSON.stringify(epItems.map((i) => i.id)));
+  const observationHashes = db
+    .query<IndexedObs & { hash: string }, []>(
+      `select o.id, o.unit, o.channel, o.ref, h.hash from observations o join search_hashes h on h.id = o.id where ${CURRENT}`
+    )
+    .all()
+    .filter((r) => !isIndexedObsDeleted(r, d))
+    .map(({ hash, id }) => ({ hash, id }));
+  const unitRows = db
+    .query<{ id: string; hash: string }, []>(
+      "select u.id, h.hash from units u join search_hashes h on h.id = u.id"
+    )
+    .all();
+  const unitHashes =
+    d.refs.size === 0 ? unitRows : unitRows.filter((r) => !isGone(r.id, d));
+  keptIndexHashes = {
+    epItems,
+    episodeHashes,
+    observationHashes,
+    stamp,
+    unitHashes,
+  };
+  return keptIndexHashes;
+}
+
 /** The stored hashes of a section's texts, and the ids holding every word. */
 function textCandidates(
   db: Database,
@@ -359,6 +412,57 @@ export async function search(
       : summaries.filter((h) => daysMeet(o, localDate(h.at)));
   const d = deletionsNow();
   const candidates = withIndex((db) => {
+    const isUnbounded = !(o.from || o.to);
+    if (isUnbounded && !!vector) {
+      const cached = readUnboundedIndexHashes(db, d);
+      const obsQuery = ftsQuery(words, "AND");
+      const obsHeld = obsQuery
+        ? db
+            .query<IndexedObs, [string]>(
+              `select o.id, o.unit, o.channel, o.ref from search s join observations o on o.id = s.id
+                where search match ? and ${CURRENT} order by rank limit ${CANDIDATES}`
+            )
+            .all(obsQuery)
+            .filter((r) => !isIndexedObsDeleted(r, d))
+            .map((r) => r.id)
+        : [];
+      const unitQuery = ftsQuery(words, "AND");
+      const unitHeldRaw = unitQuery
+        ? db
+            .query<{ id: string }, [string]>(
+              `select u.id from unit_search s join units u on u.id = s.id
+                where unit_search match ? order by rank limit ${CANDIDATES}`
+            )
+            .all(unitQuery)
+            .map((r) => r.id)
+        : [];
+      return {
+        episodes: {
+          hashes: cached.episodeHashes,
+          held: cached.epItems
+            .filter((i) => holds(i.text))
+            .toReversed()
+            .map((i) => i.id),
+        },
+        observations: {
+          hashes: cached.observationHashes,
+          held: obsHeld,
+        },
+        summaries: textCandidates(
+          db,
+          spoken.map((h) => ({ id: h.ref, text: summaryTextOf(h) })),
+          holds,
+          true
+        ),
+        units: {
+          hashes: cached.unitHashes,
+          held:
+            d.refs.size === 0
+              ? unitHeldRaw
+              : unitHeldRaw.filter((id) => !isGone(id, d)),
+        },
+      };
+    }
     const epItems = rangedEpisodes
       ? rangedEpisodes.map((m) => ({ id: m.id, text: episodeTextNow(m) }))
       : db

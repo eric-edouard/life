@@ -66,7 +66,7 @@ const AGENT_SERVICE_INPUTS = new Set(
 );
 
 /** How often: the fallback tick, the messages' poll, and how long a write settles before its tick (also the least time between a tick and the next a write starts; a fallback tick for a missed write runs at once). */
-export const EVERY = { poll: 30 * SECOND, settle: 250, tick: 5 * SECOND };
+export const EVERY = { poll: 30 * SECOND, settle: 50, tick: 5 * SECOND };
 
 /**
  * The agent service's ticks (a trigger, `onFileChange`): one when a write to one of its inputs settles (his answer, an ask, a

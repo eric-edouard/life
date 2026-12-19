@@ -1,6 +1,13 @@
 import { afterAll, expect, test } from "bun:test";
 
-import { EMBEDDER_DIMENSIONS, embedderAt } from "./embedder";
+import {
+  EMBEDDER_DIMENSIONS,
+  embedderAt,
+  float16BytesOf,
+  float16VectorOf,
+  nearestGroups,
+  nearestGroupsUnit,
+} from "./embedder";
 
 // A stand-in for llama-server's /v1/embeddings: records each input, answers vectors of `dimensions`.
 const inputs: string[] = [];
@@ -41,4 +48,33 @@ test("a vector of another length is refused", async () => {
     embedderAt(server.url.href).embed(["hello"], "query")
   ).rejects.toThrow();
   dimensions = EMBEDDER_DIMENSIONS;
+});
+
+test("nearestGroupsUnit matches nearestGroups on unit Float16 vectors and rejects zero/non-finite queries", () => {
+  const norm = (v: number[]) => {
+    const len = Math.hypot(...v);
+    return v.map((x) => x / len);
+  };
+  const unitFloat16 = (v: number[]) => float16VectorOf(float16BytesOf(norm(v)));
+  const items: [readonly [number, string][], ArrayLike<number>][] = [
+    [[[0, "exact"]], unitFloat16([1, 0, 0, 0])],
+    [[[0, "above"]], unitFloat16([0.26, 0.9656, 0, 0])],
+    [[[0, "below"]], unitFloat16([0.24, 0.9708, 0, 0])],
+    [
+      [
+        [1, "shared"],
+        [0, "mid"],
+      ],
+      unitFloat16([0.6, 0.8, 0, 0]),
+    ],
+  ];
+  const nonUnitQuery = [4, 0, 0, 0];
+  expect(nearestGroupsUnit(nonUnitQuery, items, 2)).toEqual(
+    nearestGroups(nonUnitQuery, items, 2)
+  );
+  expect(nearestGroupsUnit([0, 0, 0, 0], items, 2)).toEqual([[], []]);
+  expect(nearestGroupsUnit([Number.NaN, 1, 0, 0], items, 2)).toEqual([[], []]);
+  expect(
+    nearestGroupsUnit([Number.POSITIVE_INFINITY, 0, 0, 0], items, 2)
+  ).toEqual([[], []]);
 });

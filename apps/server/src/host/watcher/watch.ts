@@ -112,7 +112,7 @@ const TODAY_EVERY = 5 * MIN;
 /** A burst of messages archived builds today's units once. */
 const TODAY_SETTLE_MS = 5000;
 /** How soon a new request line runs the card push: its appends come in bursts. */
-const OWNER_REQUESTS_SETTLE_MS = 200;
+const OWNER_REQUESTS_SETTLE_MS = 50;
 /**
  * How often the draft cards he answered in their chat himself are looked for without news (iMessage and Apple Mail,
  * never archived, have only this): a message archived (`MESSAGES_ARRIVED`) looks at once. The card push's trigger then

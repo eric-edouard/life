@@ -14,6 +14,7 @@ import {
   answerVersionOf,
   readOpenRequestsAndKey,
   requestWithEventZones,
+  SHOWN_NAMING_WAIT_MS,
 } from "../owner-requests/inbox";
 
 // A matter row as every reader gives it (`read_matters`, `read_matter`, the agent service's count, a person's read): the row with
@@ -85,7 +86,10 @@ async function readRowsAndRequestsNow(
     generation,
     requestsForOwner: open,
     key,
-  } = await readOpenRequestsAndKey({ forMatters: isCountingMatters });
+  } = await readOpenRequestsAndKey({
+    ...(isCountingMatters ? {} : { coldNamingWaitMs: SHOWN_NAMING_WAIT_MS }),
+    forMatters: isCountingMatters,
+  });
   const keptFor = `${generation}:${key}`;
   const rest = JSON.stringify([q, agentOf?.stamp ?? null]);
   if (kept?.keptFor !== keptFor) {
