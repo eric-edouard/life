@@ -1,8 +1,8 @@
-# Instant Hey Life: a wake heard on the phone and an urgent lane for its words [READY]
+# Instant Hey Life: a wake heard on the phone and an urgent lane for its words [BLOCKED]
 
 Created: 2026-12-19
 Updated: 2026-12-19
-Branch: none yet
+Branch: t3/instant-replay
 Thread: T3 Runtime Integration for Life
 PRs: none yet
 
@@ -57,7 +57,7 @@ check runs on the clip before Life acts. An unsure voice is refused (his ruling 
 
 ## Milestones
 
-- [ ] Offline replay · I01. Run the detector on the Mac over a copy of stored Pendant audio. Count wakes the
+- [x] Offline replay · I01. Run the detector on the Mac over a copy of stored Pendant audio. Count wakes the
   transcript confirms that it misses, and false candidates per hour. Report hours and counts. No phone work.
 - [ ] Gate one · I02. Set the bar from I01's counts, with the owner. Missed wakes fall back to today's slow path, so
   recall decides how often it is instant. False candidates decide the cost and whether I07 is possible at all.
@@ -79,6 +79,34 @@ check runs on the clip before Life acts. An unsure voice is refused (his ruling 
 - [ ] Docs and names · I08. `docs/glossary.md` (wake mark), `docs/voice/`,
   `apps/voice-server/openapi.json`.
 
+## I01 offline replay, 19 Dec 2026
+
+**28 of 47 exact-name greetings detected, 19 missed.** Both misheard variants were missed.
+That is 28 of 49 occurrences in 47 matching turns across 45 recordings (1.39 h). One additional
+candidate in these recordings had no matching transcript wake. These are transcript matches across
+all speakers. They cannot establish who spoke, intent or how often a real request would be lost.
+
+**2 unmatched candidates in 6.02 h, or 0.33 per prepared audio hour.** This separate random
+sample of 385 recordings contained no transcript wakes. Count unmatched detections as potential
+false uploads. The transcript can miss speech too. Two events give a rough estimate only.
+Total coverage was 7.41 h across 430 recordings, none skipped.
+
+**Method.** On the Mac, use a SQLite backup and local copies of prepared Pendant audio. Exclude imports
+and recordings with kept audio overlapping quiet ranges. Include every eligible matching recording.
+Separately sort eligible recordings by capture start and id, shuffle (Python 3.12, seed 19) and take whole
+recordings until at least 6 h. No overlap between samples. No audio left the Mac.
+
+Use [sherpa-onnx](https://k2-fsa.github.io/sherpa/onnx/kws/pretrained_models/index.html) 2.0.4,
+English GigaSpeech 3.3M (2024-01-01, full precision). The [upstream model card](https://huggingface.co/ipsilondev/sherpa-onnx-kws-zipformer/blob/main/UPSTREAM_en_README.md)
+declares Apache 2.0. Use the model's BPE for the greeting, default score 1 and threshold 0.25,
+one stream per recording, 100 ms chunks and 1 s of trailing silence. Match each detection once by
+elapsed audio time within 2 s of the first word mapped to prepared audio. A 3 s window gives the same
+counts. Silence is trimmed, so these hours cannot predict false alarms per hour of wear.
+
+**Before sending clips.** A second check on the phone would need to reject unrelated speech and
+near matches before upload, including bystanders. A bystander saying the actual greeting can pass
+both phrase checks. Local speaker confirmation after upload protects against action only.
+
 ## Decisions
 
 - **Measure before shipping anything to the phone** (19 Dec 2026): his app has never been killed by iOS. The
@@ -97,11 +125,11 @@ check runs on the clip before Life acts. An unsure voice is refused (his ruling 
 
 ## Unverified
 
-- The detector's package size, CPU and memory on his phone. Model rights, apart from the code's license.
+- The detector's package size, CPU and memory on his phone.
 - Whether a local notification can be replaced by the server's receipt (I07).
 - How short a pause the voice server can cut on without clipping a slow request (`docs/voice/research/pendant-vad.md`).
 - Android and the Omi: not in this plan. The Windows host is untouched: the change is the phone and the voice server.
 
 ## Next safe action
 
-I01, once step 0's chain test exists and the Mac is not under heavy load.
+I02 awaits the owner's bar for missed greetings and potential false uploads. No phone work yet.
