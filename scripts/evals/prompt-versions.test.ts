@@ -483,11 +483,11 @@ describe("registered worker composition", () => {
       cases.map(async (item): Promise<boolean> => {
         const system = await readStageSystem(
           stage,
-          "agent-service-brief.v13.md",
+          "agent-service-brief.v14.md",
           item
         );
         const isOwnLife = item.ownLife ?? false;
-        expect(system.includes("password recovery")).toBe(isOwnLife);
+        expect(system.includes("email code or recovery")).toBe(isOwnLife);
         return isOwnLife;
       })
     );

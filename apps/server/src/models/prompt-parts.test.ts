@@ -71,13 +71,13 @@ const BRIEFS = new Set([
   "ask-push-page.v1",
   "owner-request-rules.v7",
   "owner-request-self-check.v2",
-  "agent-service-brief.v13",
-  "first-turn.v7",
+  "agent-service-brief.v14",
+  "first-turn.v8",
   "life-voice.v1",
   "move-lines.v1",
   "main-session-carried.v2",
   "main-session-steer.v2",
-  "main-session.v14",
+  "main-session.v15",
   "setup-interview.v3",
   "spending-stop.v2",
   "spending-stop-waiting.v2",
@@ -322,7 +322,7 @@ it("extract-3-pledge-not-promise: the facts prompt keeps a pledge about his beha
 });
 
 it("an agent service brief starts with who {{owner}} is and names him, filled", () => {
-  const brief = briefText("main-session.v14", [], {
+  const brief = briefText("main-session.v15", [], {
     answerFirst: "",
     blockGuide: "",
     designHelper: "",

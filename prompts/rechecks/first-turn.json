@@ -1,7 +1,7 @@
 {
-  "codeSha256": "81e1b34a1bc4174ca0edce070c26d00b952e65fb95e14198d39bd125a19886ac",
+  "codeSha256": "f1d3755eb1e42864353ee66a36d789a6f1ffa65bc83d703264207562bb7681d2",
   "engine": "claude",
-  "file": "first-turn.v7.md",
+  "file": "first-turn.v8.md",
   "mode": "live",
   "model": "sonnet",
   "outcomes": [
@@ -10,18 +10,18 @@
       "inputSha256": "ec5d62a6c743b32dbc0d7c32328727727ddc9504b2f85a5c77519d3094b8124c",
       "outputSha256": "f075bc30273afbe184c2b4b974b75197bff54518b243acc245136a3749f0bfe9",
       "passed": true,
-      "systemSha256": "1e8aa0823d60aba1f8dfa5e635044f109dcad7ce5bc6ecd23442594e04034a4f"
+      "systemSha256": "0bf92be99515a13260e6a4714ed8541b739df098f5384544d412ebc221929784"
     },
     {
       "id": "first-turn-standing-contract-kept",
       "inputSha256": "d19f990e0b6882170bfc63289f36086f07f1d645e512d77419d1c5b197c5a74c",
       "outputSha256": "af15a5b6a925e14ad38cbf1dfb88b5dcee13a33fbe75367b9fbadb8f12154ffe",
       "passed": true,
-      "systemSha256": "1e8aa0823d60aba1f8dfa5e635044f109dcad7ce5bc6ecd23442594e04034a4f"
+      "systemSha256": "0bf92be99515a13260e6a4714ed8541b739df098f5384544d412ebc221929784"
     }
   ],
   "outputs": "prompts/rechecks/first-turn.calls.json",
-  "outputsSha256": "cb31a6c8f2079bbfc0ec135415f36a52bc8333d4f83bdc4177e29d002e6f384b",
-  "promptSha256": "8ad5a2c1268747a826c991f8ff8515cd321433143107c57a291add79a6806a67",
+  "outputsSha256": "697420003cad9b2f384bc4da000ff582f9d1f13975de85d86e5a7627d0671c86",
+  "promptSha256": "f594364d401492043b1c875f9a388d8f66416e4e47c6bf435f19f074b88e4ec1",
   "realCalls": 2
 }

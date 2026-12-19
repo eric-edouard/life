@@ -6,4 +6,4 @@ import { briefText } from "../../models/prompt-parts";
 
 /** What an assignment's first turn does: who gave it; his standing instructions reach it in force (`readInForce`). */
 export const firstTurnOf = (s: Pick<AssignmentRow, "opened_by">) =>
-  briefText("first-turn.v7", [s.opened_by]);
+  briefText("first-turn.v8", [s.opened_by]);

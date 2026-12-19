@@ -1,1 +1,0 @@
-<!-- part:owner -->{{owner}} gave you this.<!-- /part --> Your first turn starts the work. Ask {{owner}} only what is {{owner}}'s. When nothing needs {{owner}}, `set_assignment_wake_conditions` on what comes next or `finish_assignment`. Follow {{owner}}'s standing instructions wherever their scope reaches this work: how far to go, whether to draft, how to talk.

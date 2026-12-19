@@ -457,6 +457,6 @@ test("a short answer can lead as a heading, with evidence and public verificatio
   expect(brief).not.toContain("End with one");
   expect(brief).toContain("Recording a matter or project starts no work");
   expect(brief).toContain(
-    "A question about a Matter leaves the Matter, drafts and waits intact"
+    "A question about a Matter leaves it, its drafts and its waits as they are"
   );
 });

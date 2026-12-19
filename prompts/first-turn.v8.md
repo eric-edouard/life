@@ -1,0 +1,1 @@
+<!-- part:owner -->{{owner}} gave you this.<!-- /part --> Start the work. Ask {{owner}} only what is {{owner}}'s; when nothing needs {{owner}}, `set_assignment_wake_conditions` on what comes next or `finish_assignment`. {{owner}}'s standing instructions that reach this work decide how far to go, whether to draft and how to talk.

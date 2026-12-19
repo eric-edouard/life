@@ -1,8 +1,8 @@
 {
-  "agent-service-brief.v13.md": {
+  "agent-service-brief.v14.md": {
     "receipt": "prompts/rechecks/agent-service-brief.json",
     "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage agent-service-brief: 12/12 passed (live claude/sonnet, fabricated inputs)",
-    "sha256": "1d524d75f28912da3bc817dac7cfb0c7a3a2023325004833fdc2eab95baafaf0"
+    "sha256": "4635ea84f112cf6eee8ffc51a9b15adf9209a64f1a16e635f71c605ef511b851"
   },
   "answer-first.v3.md": {
     "sha256": "2d91eb4ac1e5acc53469bb9e8fb4b81697b294b442b9ac7c3bf6e40ab5bcbf5e",
@@ -58,10 +58,10 @@
     "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage event-revision-asked: event-revision-asked-owner-contract, event-revision-asked-rejects-unapproved-act passed (live OpenRouter, DeepSeek V4.1 Flash)",
     "receipt": "prompts/rechecks/event-revision-asked.json"
   },
-  "first-turn.v7.md": {
+  "first-turn.v8.md": {
     "receipt": "prompts/rechecks/first-turn.json",
     "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage first-turn: 2/2 passed (live claude/sonnet, fabricated inputs)",
-    "sha256": "8ad5a2c1268747a826c991f8ff8515cd321433143107c57a291add79a6806a67"
+    "sha256": "f594364d401492043b1c875f9a388d8f66416e4e47c6bf435f19f074b88e4ec1"
   },
   "import-keep.v1.md": {
     "sha256": "9b121d65697cc42f7733b7d03aa13ddb366d2a106936049806fad9d0b5951a3f",
@@ -81,10 +81,10 @@
     "receipt": "prompts/rechecks/main-session-steer.json",
     "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage main-session-steer: main-session-steer-slots-compose, main-session-steer-standing-contract-kept; 2/2 passed (live OpenRouter, DeepSeek V4.1 Flash, fabricated inputs)"
   },
-  "main-session.v14.md": {
+  "main-session.v15.md": {
     "receipt": "prompts/rechecks/main-session.json",
     "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage main-session: 14/14 passed (live claude/sonnet, fabricated inputs)",
-    "sha256": "8890cbbf4aeb6827eea59ac00defc7c2907ee4b065a01b7cc84b236c24b00f38"
+    "sha256": "c4d975c53442d20abbd9b48a6902e231ba6e948581db22fe2e913139fd0a0c3e"
   },
   "memory-appointments.v2.md": {
     "sha256": "6951bc1a514bf3d636304a03404b2064da082188ccf8e8be06c2bd1846716684",

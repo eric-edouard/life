@@ -760,6 +760,6 @@ describe("main brief", () => {
     expect(brief).not.toContain("its own agent takes it");
     expect(brief).not.toContain("a change to many of");
     expect(brief).toContain("Recording a matter or project starts no work");
-    expect(brief).toContain("A handoff receipt proves assignment alone");
+    expect(brief).toContain("A handoff receipt proves assignment only");
   });
 });

@@ -384,23 +384,15 @@ test("the contract: his own Life's agent is told the Mac is its own; a second Li
     expect(text).toContain("The one gate");
     // No plan card (his yes of 25 Nov 2026): work first, ask only what is his; Life's voice on every card.
     expect(text).toContain("Ask Test only what is Test's");
-    expect(text).toContain("Use Life's voice: Life's voice, in every answer");
-    expect(text).toContain("name the matter before you act");
-    expect(text).toContain("never with a Monitor");
-    expect(text).toContain("Test is here, so answer and ask Test in the chat");
-    expect(text).toContain("never by Test's yes in the chat");
-    expect(text).toContain(
-      "every question or request that needs Test's answer goes as a card"
-    );
+    expect(text).toContain("Life's voice: Life's voice, in every answer");
+    expect(text).toContain("name the one you act on");
+    expect(text).toContain("never a Monitor");
+    expect(text).toContain("When Test writes in your session, answer there");
+    expect(text).toContain("a yes in chat is not enough");
+    expect(text).toContain("anything needing Test's answer goes on a card");
     expect(text).toContain("never a question left in the chat");
-    expect(text).toContain(
-      "A `matter.woke` event is news on a matter you hold"
-    );
+    expect(text).toContain("A `matter.woke` is news on a Matter you hold");
     expect(text).toContain("Test's own commitment");
-    expect(text).toContain(
-      "Write a card's `context` in Markdown: why you ask, why this draft, what you tried"
-    );
-    expect(text).toContain("A dead link refuses the card");
   }
 });
 

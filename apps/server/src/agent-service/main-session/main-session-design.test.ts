@@ -18,7 +18,7 @@ import {
   setup,
 } from "../test-support/test-agent-service";
 
-const COMMAND = /\(not shell syntax\): (.+?)\. On Test's words/;
+const COMMAND = /\(not shell syntax\): (.+?); on Test's words/;
 
 test("Ask Life reads the catalog with the helper and changes it only on his words", async () => {
   const t = setup();

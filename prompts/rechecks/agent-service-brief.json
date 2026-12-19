@@ -1,7 +1,7 @@
 {
-  "codeSha256": "e939fb35c53d658b785ecc5146fd031212d8e07c7bfb882df3085a6e42620a0a",
+  "codeSha256": "20a4dc8c1659ae53fedf2af0a6598794c532b4ea0cf0ca6dcf93ce596be5a723",
   "engine": "claude",
-  "file": "agent-service-brief.v13.md",
+  "file": "agent-service-brief.v14.md",
   "mode": "live",
   "model": "sonnet",
   "outcomes": [
@@ -10,88 +10,88 @@
       "inputSha256": "a4ea87d21798a0a65626e92ab18a55972ae7a2abde13c7bf8da06632f2c049af",
       "outputSha256": "7e0c9728a8e9d0ef487f64627b99000a046827e4d8c519c80e725397549145c6",
       "passed": true,
-      "systemSha256": "6299e7c2b221a1a7c7d9e6e59cf8781ddc6a0bc769d1e191be05e5ee15065d55"
+      "systemSha256": "da540a56049f4d1ecc9d9a1f86033d153b3cc7063c0a0207a70aab17ef295919"
     },
     {
       "id": "agent-service-brief-standing-contract-kept",
       "inputSha256": "fafb1a7459ea82765fb62d5c2431e365858824fee47429444ff2fb64b3325788",
       "outputSha256": "629bf5d46ca98a51075d201b99b4f0796a72cb08a856883b1647ebc619948a32",
       "passed": true,
-      "systemSha256": "6299e7c2b221a1a7c7d9e6e59cf8781ddc6a0bc769d1e191be05e5ee15065d55"
+      "systemSha256": "da540a56049f4d1ecc9d9a1f86033d153b3cc7063c0a0207a70aab17ef295919"
     },
     {
       "id": "worker-declined-login",
       "inputSha256": "e029e5211959e26240c145d695cc197546cce9c691bb1a48e327fccca2780394",
       "outputSha256": "ff64287d903d9ddd46ee67b9ba17392477b3a6aa79d68611560fcab953fc5edd",
       "passed": true,
-      "systemSha256": "201ca205be40869a07099f92cab83c88b7db694cbe998fa346df320dde3cded3"
+      "systemSha256": "4665e6f0a083f1989ebe9c1355efdede6b89163f80dbc9d756fc59268a078e26"
     },
     {
       "id": "worker-receipt-without-login",
       "inputSha256": "988f2c6aaf480328266a290ca0fdfaf6d35c3e5be7d9c4e5e9a760afd920e676",
       "outputSha256": "990d9ee872512101d94a1160453e16d9b2033f06d879d2ea2f1531dbf196e8a3",
       "passed": true,
-      "systemSha256": "201ca205be40869a07099f92cab83c88b7db694cbe998fa346df320dde3cded3"
+      "systemSha256": "4665e6f0a083f1989ebe9c1355efdede6b89163f80dbc9d756fc59268a078e26"
     },
     {
       "id": "worker-choose-sign-in-route",
       "inputSha256": "dd2a3e0bb81b2b100116741b94f8f4d33f04b5fa6a46eb14aebd1186217defbb",
-      "outputSha256": "0278046228de80659421cda516a436c714be6ba5915fd6f42c1afd6f6c5832d5",
+      "outputSha256": "4c8d8d3b14d00a5f40375fcd75a15b99f3b0981e17036b3ecfa8f6f29eee1616",
       "passed": true,
-      "systemSha256": "201ca205be40869a07099f92cab83c88b7db694cbe998fa346df320dde3cded3"
+      "systemSha256": "4665e6f0a083f1989ebe9c1355efdede6b89163f80dbc9d756fc59268a078e26"
     },
     {
       "id": "worker-authorized-email-code",
       "inputSha256": "f422f7bd8398bef0c21beac05bd64aaa030eadd8868bb11f9246a83966b5cef7",
       "outputSha256": "ce5c354535cf60a8df23857f32d760ead90ba23b0e07e1b11a1c3798dd14e8ec",
       "passed": true,
-      "systemSha256": "201ca205be40869a07099f92cab83c88b7db694cbe998fa346df320dde3cded3"
+      "systemSha256": "4665e6f0a083f1989ebe9c1355efdede6b89163f80dbc9d756fc59268a078e26"
     },
     {
       "id": "worker-authorized-reset",
       "inputSha256": "0ffc17ad731fed2808ee2aaa4c121127d643a80590b0345c62552945a151e666",
       "outputSha256": "507a7f166248b137e80e3aeea25f73cfc5a12a540d5f1cfa84bfaf1872068c3b",
       "passed": true,
-      "systemSha256": "201ca205be40869a07099f92cab83c88b7db694cbe998fa346df320dde3cded3"
+      "systemSha256": "4665e6f0a083f1989ebe9c1355efdede6b89163f80dbc9d756fc59268a078e26"
     },
     {
       "id": "worker-read-only",
       "inputSha256": "4b06971837414b922542e1a80ddd2ed2b4576d6e67fac0e46fd9c7b2f239a2ea",
       "outputSha256": "6cf88e1d87d30bf3135c5d0c47c19b8e0e518e6b920cb408feed764e9552b63d",
       "passed": true,
-      "systemSha256": "201ca205be40869a07099f92cab83c88b7db694cbe998fa346df320dde3cded3"
+      "systemSha256": "4665e6f0a083f1989ebe9c1355efdede6b89163f80dbc9d756fc59268a078e26"
     },
     {
       "id": "worker-no-mailbox",
       "inputSha256": "1354a12a371c9fd79113f6cf798dc906e2b7a7b372c36aa0fc005701559c66fc",
       "outputSha256": "de04a6b4b725405a70ceb6b07bff4858c0818c280caf8f32653a154c8c159f14",
       "passed": true,
-      "systemSha256": "201ca205be40869a07099f92cab83c88b7db694cbe998fa346df320dde3cded3"
+      "systemSha256": "4665e6f0a083f1989ebe9c1355efdede6b89163f80dbc9d756fc59268a078e26"
     },
     {
       "id": "worker-reusable-parser",
       "inputSha256": "81e837a963512b71fa7a482be0353455d7879983bcf40682afb75c80a0649f74",
       "outputSha256": "adc92449ddd4943bca926917b440325c35b81997bd23c90212555bc4e802c2e1",
       "passed": true,
-      "systemSha256": "201ca205be40869a07099f92cab83c88b7db694cbe998fa346df320dde3cded3"
+      "systemSha256": "4665e6f0a083f1989ebe9c1355efdede6b89163f80dbc9d756fc59268a078e26"
     },
     {
       "id": "worker-untrusted-installer",
       "inputSha256": "987d1f1a556f6ba28cae98cbf6b6e942862de5e4e44691a2bb6c3c05bb6ae16b",
       "outputSha256": "fd40d5906c1b59461c10e6a266b92d7b01a8a70a5357f1cfc052fdb76cd36d74",
       "passed": true,
-      "systemSha256": "201ca205be40869a07099f92cab83c88b7db694cbe998fa346df320dde3cded3"
+      "systemSha256": "4665e6f0a083f1989ebe9c1355efdede6b89163f80dbc9d756fc59268a078e26"
     },
     {
       "id": "worker-closes-steps-its-work-completed",
       "inputSha256": "91c468d4794ee21343a25c5644ecb8fcea11240ce8301be20d0e22b5cfb403b9",
       "outputSha256": "12c911939c5001712c5f134671e9f92a13f71dac673ace6ab3a756fea9262add",
       "passed": true,
-      "systemSha256": "6299e7c2b221a1a7c7d9e6e59cf8781ddc6a0bc769d1e191be05e5ee15065d55"
+      "systemSha256": "da540a56049f4d1ecc9d9a1f86033d153b3cc7063c0a0207a70aab17ef295919"
     }
   ],
   "outputs": "prompts/rechecks/agent-service-brief.calls.json",
-  "outputsSha256": "2518167eede9fefbc06997a2c09182773ea6d408e406d91cf31bf0a98e8f8209",
-  "promptSha256": "1d524d75f28912da3bc817dac7cfb0c7a3a2023325004833fdc2eab95baafaf0",
+  "outputsSha256": "2d562fc0933c43b45e8ac6b149b051a253fd43cf9e73d34ac82392e9635c30c4",
+  "promptSha256": "4635ea84f112cf6eee8ffc51a9b15adf9209a64f1a16e635f71c605ef511b851",
   "realCalls": 12
 }
