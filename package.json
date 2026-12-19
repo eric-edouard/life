@@ -47,6 +47,7 @@
   "dependencies": {
     "@life/push-relay": "workspace:*",
     "@life/server": "workspace:*",
+    "@number0/iroh": "catalog:",
     "zod": "catalog:"
   },
   "devDependencies": {
