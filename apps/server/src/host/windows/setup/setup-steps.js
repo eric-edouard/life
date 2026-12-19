@@ -1,5 +1,8 @@
 // Pure HTML renderers and phone validation for the Windows setup page (`setup.js`).
 
+/** The page's one clock, in ms: every elapsed time and wait on the page reads it (the browser can't import `core/clock`). */
+export const pageNow = () => new Date().getTime();
+
 export const E164 = /^\+\d{6,15}$/;
 export const cleanPhone = (raw) =>
   String(raw ?? "")
@@ -89,7 +92,7 @@ export async function runFlowSteps(flow, { before, draw, onStartLine }) {
   }
   while (flow.at < flow.lines.length) {
     const line = flow.lines[flow.at];
-    line.since = Date.now();
+    line.since = pageNow();
     onStartLine?.();
     const outcome = await line.run();
     const isOk =
@@ -175,8 +178,9 @@ export function stepAnswerOf(id, ctx) {
         if (S.saveWhy) {
           return "Try again";
         }
-        if (S.speechChoice === S.computer.speech.recheck)
+        if (S.speechChoice === S.computer.speech.recheck) {
           return "Check this model";
+        }
         return S.speechChoice === S.computer.speech.model
           ? "Use this model"
           : "Install on this PC";
@@ -713,7 +717,7 @@ export function createStepsUI(ctx) {
         S.farSince = undefined;
       }
       if (!far) {
-        S.farSince ??= Date.now();
+        S.farSince ??= pageNow();
         const slow = `<div class="say" hidden data-show-after="${S.farSince + 90_000}">This is taking longer than usual. You can skip it and Life starts from today.</div>`;
         return `${mark()}<h2 class="q">How far back should Life read?</h2><p class="lead">Life reads in the background, newest first. You can use it from tonight.</p><div class="num"><span class="spin"></span>Reading what your sources hold…${clock(S.farSince)}</div>${slow}<div class="chips"><button type="button" class="chip" data-skip>Skip for now</button></div>`;
       }
@@ -745,6 +749,7 @@ export function createStepsUI(ctx) {
     },
     langs() {
       if (S.speechProgress) {
+        S.speechSince ||= pageNow();
         return `${mark()}<h2 class="q">Setting up speech on this PC</h2><p class="lead">This can take a while on a slow connection. You can keep this page open in the background.</p>${progressBlock(S.speechSince)}<div class="chips"><button class="chip" type="button" data-cancel="speech">Cancel</button></div>`;
       }
       const pills = LANGS.map(
@@ -822,9 +827,9 @@ export function createStepsUI(ctx) {
       const voiceLine = voice ? `<li>${voiceWhere}</li>` : "";
       // What's next on the phone follows whether one is paired now, so a phone paired later, or a reload, reads right.
       const phone =
-        S.app?.phonePaired !== true
-          ? "<li>Pair your iPhone when you’re ready: right-click the Life icon, then <b>Pair an app…</b></li>"
-          : "<li>Record a voice note, or ask Life a question.</li><li>Your requests and answers show up there.</li>";
+        S.app?.phonePaired === true
+          ? "<li>Record a voice note, or ask Life a question.</li><li>Your requests and answers show up there.</li>"
+          : "<li>Pair your iPhone when you’re ready: right-click the Life icon, then <b>Pair an app…</b></li>";
       return `${mark()}<h2 class="q">Life is set up</h2><p class="lead">You can close this page. Life keeps running in the background.</p><div class="tile"><h3 class="grp">Now, on this PC</h3><ul class="checks"><li>${reading}</li>${voiceLine}<li>First results take a while, often a few hours. They grow overnight.</li></ul></div><div class="tile"><h3 class="grp">Where Life lives</h3><ul class="checks"><li>The <b>L</b> icon in the taskbar, by the clock (it may be under the ^ arrow).</li><li>Right-click it for <b>Set up Life…</b>, <b>Pair an app…</b> and <b>Quit Life</b>.</li></ul></div><div class="tile"><h3 class="grp">Next, on your iPhone</h3><ul class="checks">${phone}</ul></div><div class="chips"><button type="button" class="chip" data-review>Review setup</button></div><div class="say closed" hidden id="closed">Your browser kept this tab open. You can close it now.</div>`;
     },
     sources() {

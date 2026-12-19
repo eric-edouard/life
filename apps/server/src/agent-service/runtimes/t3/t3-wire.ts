@@ -47,6 +47,8 @@ export const RUN_ENDS = [
   "cancelled",
   "rolled_back",
 ] as const;
+/** Whether a run's status is one of its ends. */
+export const IS_RUN_END: ReadonlySet<string> = new Set(RUN_ENDS);
 const RunStatus = z.enum([
   "preparing",
   "queued",
@@ -112,9 +114,13 @@ export const T3ProviderThread = z.object({
 /** A task a thread delegated (`OrchestrationV2Subagent`): its child thread, the run that made it, how it stands, what runs it. */
 export const T3Subagent = z.object({
   childThreadId: z.string().nullable(),
+  /** Whether T3 still owes the parent its result: `pending` or `claimed` until a run of the parent took it. */
+  completionDelivery: z.object({ state: z.string() }).nullish(),
   driver: z.string().optional(),
   executedModel: z.string().nullable().optional(),
   model: z.string().nullable().optional(),
+  /** `app_owned` for a task T3 runs (`delegate_task`), `provider_native` for a provider's own subagent. */
+  origin: z.string().optional(),
   providerInstanceId: z.string().nullable().optional(),
   runId: z.string().nullable(),
   status: z.string(),
@@ -125,6 +131,8 @@ export type T3Subagent = z.infer<typeof T3Subagent>;
 /** A turn item: what the agent says, thinks and does (`OrchestrationV2TurnItem`), as far as Life maps it. */
 export const T3TurnItem = z
   .object({
+    /** An `error` item's failure (T3's session open, for one). */
+    failure: z.object({ message: z.string() }).partial().optional(),
     id: z.string(),
     input: z.unknown().optional(),
     messageId: z.string().optional(),

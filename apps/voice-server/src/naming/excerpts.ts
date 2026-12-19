@@ -107,6 +107,7 @@ export function excerptSampler(
 ) {
   const busy = new Set<string>();
   let draining = false;
+  let wakeJob: string | undefined;
   // How the speech service last answered, for `GET /status/live`: no probe per poll.
   let lastOkAt: string | null = null;
   let lastError: string | null = null;
@@ -130,7 +131,8 @@ export function excerptSampler(
       config,
       ogg,
       wanted.map(({ turn }) => excerptRange(turn)),
-      isHeld
+      isHeld,
+      jobId === wakeJob ? "interactive" : "ordinary"
     );
     // Held back as it left: the next try finds whether it may ever go.
     if (result === null) {
@@ -173,6 +175,16 @@ export function excerptSampler(
     });
     keepServerSamples(db, jobId, samples);
     recognize(db, jobId);
+    // A later clean reference can resolve the earlier voice through the existing nearby match.
+    // Speaker labels alone never carry identity between jobs.
+    if (
+      wakeJob &&
+      wakeJob !== jobId &&
+      samples.length &&
+      holdingConversations(db, wakeJob).includes(conversationId)
+    ) {
+      recognize(db, wakeJob);
+    }
     record(db, "excerpts.cut", {
       job: jobId,
       stored: samples.length,
@@ -218,10 +230,12 @@ export function excerptSampler(
     );
   }
 
-  const job = async (jobId: string) => {
+  const job = async (jobId: string, isWake = false) => {
+    if (isWake) wakeJob = jobId;
     if (
       !(speechServiceSet(config) && switches().transcription) ||
-      busy.size > 0
+      busy.has(jobId) ||
+      (busy.size > 0 && (jobId !== wakeJob || busy.size > 1))
     ) {
       return null;
     }

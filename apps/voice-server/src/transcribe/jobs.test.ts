@@ -16,7 +16,11 @@ import { eq, sql } from "drizzle-orm";
 import { MAC_PROTOCOL, vouchedThrough } from "../mac/mac-socket";
 import { idle } from "../mac/quiet-dictation";
 import { latency, spread } from "../reads/latency";
-import { claimDueJobs, claimDueJobsQuery } from "../store/job-claim";
+import {
+  claimDueJobs,
+  claimDueJobsQuery,
+  coversWake,
+} from "../store/job-claim";
 import { admit, bought, getJob } from "../store/jobs";
 import { setSwitches } from "../store/switches";
 import { blockKeyterms } from "../store/vocabulary";
@@ -588,6 +592,46 @@ test("voice-claim-unattempted-first: retried work yields to fresh work without r
       claimDueJobs(fixture.db, new Date(100), new Date(100), 1).map((j) => j.id)
     ).toEqual([older]);
     expect(fixture.db.select().from(transcriptionJobs).all()).toHaveLength(2);
+  } finally {
+    fixture.drop();
+  }
+});
+
+test("wake priority respects held audio, retry deadlines, source and trimmed silence", () => {
+  const fixture = testDb();
+  try {
+    const id = seedTranscript(fixture.db, []);
+    fixture.db
+      .update(transcriptionJobs)
+      .set({
+        sourceId: SOURCE,
+        captureStart: new Date(10),
+        captureEnd: new Date(90),
+        map: {
+          segments: [
+            [10, 30],
+            [50, 90],
+          ],
+          separatorMs: 400,
+        },
+        objectKey: "fixture-audio",
+        state: "queued",
+        nextAttemptAt: new Date(95),
+      })
+      .where(eq(transcriptionJobs.id, id))
+      .run();
+    const due = (now: number, through: number) =>
+      claimDueJobs(fixture.db, new Date(now), new Date(through), 1, {
+        sourceId: SOURCE,
+        at: 20,
+      });
+    expect(due(94, 100)).toEqual([]);
+    expect(due(100, 89)).toEqual([]);
+    const [job] = due(100, 100);
+    if (!job) throw Error("missing eligible job");
+    expect(coversWake(job, { sourceId: SOURCE, at: 20 })).toBe(true);
+    expect(coversWake(job, { sourceId: SOURCE, at: 40 })).toBe(false);
+    expect(coversWake(job, { sourceId: "other", at: 20 })).toBe(false);
   } finally {
     fixture.drop();
   }

@@ -42,6 +42,11 @@ when the network returns. A run cut short loses nothing: the next resumes. Captu
    seconds without kept speech. It still needs Mac proof and passes the quiet checks. This short
    pause never sets `endedOnSilence` or creates a button press.
 
+   A mark inside kept audio puts its eligible job first among recordings. Dictation still goes next.
+   The transcription mode and its permissions stay the same. The local speaker check uses the
+   speech helper's interactive queue. Later clean samples in the same conversation trigger another
+   match of the latest marked job using the existing recognition rules.
+
    One rule decides what goes up: kept speech on every page the server doesn't hold, across the whole archive, read
    an hour of capture at a time. The phone keeps one cursor in `upload.sqlite`: below it every page is with the
    server or has nothing to send. Past it, the server's pages (`GET /sources/{id}/blocks`: jobs and fragments, old

@@ -139,7 +139,7 @@ export const endedAsksBefore = (
 ): EndedAsk[] =>
   db
     .query<EndedAsk, [number, number]>(
-      `select id, words, error from thread_entry where id < ? and follows is null and deleted_at is null order by id desc limit ?`
+      "select id, words, error from thread_entry where id < ? and follows is null and deleted_at is null order by id desc limit ?"
     )
     .all(entry, limit);
 
@@ -147,7 +147,7 @@ export const endedAsksBefore = (
 export const endedAskOf = (db: Database, entry: number): EndedAsk | undefined =>
   db
     .query<EndedAsk, [number]>(
-      `select id, words, error from thread_entry where id = ? and deleted_at is null`
+      "select id, words, error from thread_entry where id = ? and deleted_at is null"
     )
     .get(entry) ?? undefined;
 

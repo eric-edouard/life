@@ -68,23 +68,32 @@ const notifyAck = (handoff: ComputerHandoff): void => {
   }
 };
 
-/** One locked read-modify-write door for `COMPUTER_HANDOFFS` across every Life process. */
+/**
+ * One locked read-modify-write door for `COMPUTER_HANDOFFS` across every Life process. `timeoutMs` 0 tries the lock
+ * once and throws `SyncLockTimeout` when it is busy (`withSyncLock`): the Windows supervisor's loop never waits.
+ */
 function mutateHandoffs<T>(
   mutate: (current: ComputerHandoff[]) => {
     changed: boolean;
     next: ComputerHandoff[];
     result: T;
-  }
+  },
+  timeoutMs?: number
 ): T {
-  return withSyncLock(COMPUTER_HANDOFFS_LOCK, () => {
-    const current = readComputerHandoffs();
-    const { changed, next, result } = mutate(current);
-    if (changed) {
-      writeJson(COMPUTER_HANDOFFS, next);
-      notifyChange();
-    }
-    return result;
-  });
+  return withSyncLock(
+    COMPUTER_HANDOFFS_LOCK,
+    () => {
+      const current = readComputerHandoffs();
+      const { changed, next, result } = mutate(current);
+      if (changed) {
+        writeJson(COMPUTER_HANDOFFS, next);
+        notifyChange();
+      }
+      return result;
+    },
+    undefined,
+    timeoutMs
+  );
 }
 
 /** Watches `COMPUTER_HANDOFFS` for cross-process changes until the returned cleanup runs. */
@@ -181,11 +190,12 @@ export function updateComputerHandoff(
 
 /**
  * Marks the named handoffs acknowledged by Life's menu bar / tray and wakes any in-flight phone answer waiting for
- * confirmation. Returns the acknowledged entries.
+ * confirmation. Returns the acknowledged entries. `timeoutMs` as `mutateHandoffs`'.
  */
 export function acknowledgeComputerHandoffs(
   ids: readonly string[],
-  now = clock()
+  now = clock(),
+  timeoutMs?: number
 ): ComputerHandoff[] {
   if (ids.length === 0) {
     return [];
@@ -212,7 +222,7 @@ export function acknowledgeComputerHandoffs(
       next.push(updated);
     }
     return { changed, next, result: out };
-  });
+  }, timeoutMs);
   for (const h of acknowledged) {
     notifyAck(h);
   }
@@ -224,8 +234,11 @@ export function clearComputerHandoff(id: string): boolean {
   return clearComputerHandoffs([id]) > 0;
 }
 
-/** Removes all named handoffs under a single lock acquisition; returns how many were cleared. */
-export function clearComputerHandoffs(ids: readonly string[]): number {
+/** Removes all named handoffs under a single lock acquisition; returns how many were cleared. `timeoutMs` as `mutateHandoffs`'. */
+export function clearComputerHandoffs(
+  ids: readonly string[],
+  timeoutMs?: number
+): number {
   if (ids.length === 0) {
     return 0;
   }
@@ -234,7 +247,7 @@ export function clearComputerHandoffs(ids: readonly string[]): number {
     const next = current.filter((h) => !remove.has(h.id));
     const cleared = current.length - next.length;
     return { changed: cleared > 0, next, result: cleared };
-  });
+  }, timeoutMs);
 }
 
 /**

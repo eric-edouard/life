@@ -42,18 +42,18 @@
     },
     {
       "file": "0004-tool-hooks.patch",
-      "purpose": "Run the settings' toolHooks (argv, driver-neutral stdin, exit 2 refuses, any failure refuses) before and after every tool call of Codex, Claude Code and Pi in every mode, subagents included, Codex's web search off with them. Codex trusts each thread's hooks by the hash T3 computes, once its own hooks/list gives that hash for a never-trusted canary hook, or the session doesn't open. On Windows a Codex hook is one encoded PowerShell command every shell reads alike, refusing on any failure, and needs Codex 0.173.0 or newer. A session with hooks opens only on a driver that declares runsToolHooks, and each instance reports its hostHooks capability. Remove when upstream T3 runs host tool hooks on every driver.",
-      "sha256": "ce46ababe80fe3586e272d7ac42ad508536530b2644c0384102489a312524a90"
+      "purpose": "Run the settings' toolHooks (argv, driver-neutral stdin, exit 2 refuses, any failure refuses) before and after every tool call of Codex, Claude Code and Pi in every mode, subagents included, through one runner file named by its content; Codex's hosted web search runs at OpenAI outside them. Codex trusts each thread's hooks by the hash T3 computes, once its own hooks/list gives that hash for a never-trusted canary hook, or the session doesn't open. On Windows a Codex hook is one encoded PowerShell command every shell reads alike, refusing on any failure, and needs Codex 0.173.0 or newer. A session with hooks opens only on a driver that declares runsToolHooks, and each instance reports its hostHooks capability. Remove when upstream T3 runs host tool hooks on every driver.",
+      "sha256": "ab114466cf25de346173e6536048e441cdba413addf4a51cafee687c04b00f16"
     },
     {
       "file": "0005-pi-host-parity.patch",
       "purpose": "Make Pi a generic T3 instance: its extension registers the settings' mcpServers (literal values, secrets kept out of its shells' environment) and puts host.setThreadInstructions in its system prompt each turn, per exact thread, and Pi reports hostHooks.hostInstructions. Remove when upstream T3's Pi instance takes the settings' MCP servers and host thread instructions.",
-      "sha256": "d80799f85cd33735d8cc4741070e20fb246c7a5de2079aa70e457be4f7a8fd41"
+      "sha256": "a46592df17210dc624fe3da941fbdd0aa7d5f55ed3fa4805b0eb2fd487ecd6bc"
     },
     {
       "file": "0006-personal-config-off.patch",
-      "purpose": "The host-held setting personalHooksAndPlugins: false keeps the user's own hooks and plugins out of every driver while instruction files, skills and MCP servers stay: Claude gets disableAllHooks and each enabled plugin off by name, Codex each listed hook's hooks.state.<key>.enabled=false and plugins.<id>.enabled=false, Pi --no-extensions with its own built-ins and T3's extension loaded by name, in its sessions and its probes; T3's tool hooks still run, and each driver reports hostHooks.personalConfigOff. Remove when upstream T3 can keep a user's own hooks and plugins out of a session.",
-      "sha256": "7648d69a743baf068cd55c935b89fea76bf8efd983fb4f990262fa1f51150cfd"
+      "purpose": "The host-held setting personalHooksAndPlugins: false keeps the user's own hooks and plugins out of every driver while instruction files, skills and MCP servers stay: Claude gets disableAllHooks and each enabled plugin off by name, Codex each listed hook's hooks.state.<key>.enabled=false and plugins.<id>.enabled=false, Pi --no-extensions with its own built-ins and T3's extension loaded by name, in its sessions and its probes; T3's tool hooks still run, and each driver reports hostHooks.personalConfigOff. The host-held setting hostedWebSearchOffThreads (thread-id prefixes) sets Codex's web_search to disabled on those threads alone, and T3 echoes it in its settings. Remove when upstream T3 can keep a user's own hooks and plugins out of a session and turn Codex's hosted web search off per thread.",
+      "sha256": "56d2beb485116dd0e87d383c23603d39e9a91c39de94454fbc5e09ffd5ef1c81"
     }
   ],
   "production": {

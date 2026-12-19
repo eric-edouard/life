@@ -28,7 +28,10 @@ ruling are dropped, never re-added without one. No refusal of a second pending c
 only in the future, a spoken ask runs however old, a wait has no floor, the main session chooses how long Ask Life
 waits for a worker's reply, a resumed wake's working notes are not clipped, `create_matter` takes any title, and
 Life's own numbers for agents are his preferences (`eventWakeGapMinutes`, `cardMaxHoldHours`, `notNowHoldHours`,
-`cardDeadlineMarginHours`; today's values by default).
+`cardDeadlineMarginHours`; and the spending stop's `workSpendingStopPercent`, `importantWorkStopTimes`,
+`pastMonthWakeDelayMinutes`, `callsPastSpendingStop`; today's values by default). Codex's hosted web search is on for a full
+turn and off on a `reads` thread (`hostedWebSearchOffThreads`, T3 patch 0006; `SECURITY.md`). A delegated task's result is never lost to the
+turn's end: the turn stays open until each has delivered it.
 
 An agent's own instructions go to its thread alone through T3's host channel (`T3Client.setInstructions`), never into a provider home or file another thread reads ([agent harness](../../docs/agent-harness.md#what-the-agent-needs-before-choosing-a-tool)).
 
@@ -184,7 +187,7 @@ His yes. The agent service (`apps/server/src/agent-service/`, off until his `age
   no bridge outlives its turn's key. An agent delegates with T3's own task tools (`delegate_task`, `task_status`,
   `task_cancel`, `orchestrator_capabilities`; any instance on this Mac, the owner's ruling of 18 Dec 2026): the child claims a key of its own of the
   turn whose run made it, revoked with the turn; its usage (every run, at its own prices) and tool calls count in the
-  turn's spending stop, its acts under the root turn's session; Stop reaches it, and Life stops what a run leaves running. No Life
+  turn's spending stop, its acts under the root turn's session; the turn stays open, following each run T3 starts to deliver a result, until no task owes one; Stop reaches it, and Life stops what an ended turn leaves. No Life
   ledger, dispatcher or wake for a child: T3 runs it. `agent-service/moves/` is where an
   agent or its session changes where it runs (`agent-moves.ts`, what its new holder is told `moved-lines.ts`).
 - An assignment's lifecycle (register, open, re-point, wait, notes, close) is `agent-service/assignments/assignment-writes.ts`;

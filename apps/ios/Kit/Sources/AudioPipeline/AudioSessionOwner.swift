@@ -69,25 +69,26 @@ public final class AudioSessionOwner {
                 }
                 if use != nil { try session.setActive(true) }
             }
-            if #available(iOS 27.0, *) {
-                _ = NotificationCenter.default.addObserver(
-                    forName: AVAudioSession.didBecomeInactiveNotification, object: session, queue: .main
-                ) { note in
+            // iOS 27 announces any deactivation; before it only the system's taking is: an interruption beginning.
+            let name: Notification.Name =
+                if #available(iOS 27.0, *) {
+                    AVAudioSession.didBecomeInactiveNotification
+                } else {
+                    AVAudioSession.interruptionNotification
+                }
+            _ = NotificationCenter.default.addObserver(forName: name, object: session, queue: .main) { note in
+                let byApp: Bool
+                if #available(iOS 27.0, *) {
                     let context =
                         note.userInfo?[AVAudioSession.deactivationContextKey] as? AVAudioSession.DeactivationContext
-                    let byApp = context?.source == .app
-                    MainActor.assumeIsolated { owner.sessionBecameInactive(byApp: byApp) }
-                }
-            } else {
-                // Before iOS 27 only the system's taking is announced: an interruption beginning.
-                _ = NotificationCenter.default.addObserver(
-                    forName: AVAudioSession.interruptionNotification, object: session, queue: .main
-                ) { note in
+                    byApp = context?.source == .app
+                } else {
                     let type = (note.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt)
                         .flatMap(AVAudioSession.InterruptionType.init(rawValue:))
                     guard type == .began else { return }
-                    MainActor.assumeIsolated { owner.sessionBecameInactive(byApp: false) }
+                    byApp = false
                 }
+                MainActor.assumeIsolated { owner.sessionBecameInactive(byApp: byApp) }
             }
             return owner
         }()

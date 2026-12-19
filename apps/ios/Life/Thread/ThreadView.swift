@@ -115,7 +115,6 @@ struct ThreadView: View {
                 }
                 // Above the rows: a row the lazy stack materializes mid-scroll is otherwise drawn over the pinned header.
                 .zIndex(1)
-                .keepsSharpUnderSoftEdge()
                 .onGeometryChange(for: CGFloat.self) {
                     $0.size.height
                 } action: { height in
@@ -320,7 +319,7 @@ struct ThreadView: View {
             }
             .coordinateSpace(name: "threadContent")
         }
-        .softScrollEdges()
+        .scrollEdgeEffectStyle(.soft, for: .vertical)
         .scrollBounceBehavior(.always, axes: .vertical)
         .defaultScrollAnchor(timeline.isOpeningOnly ? .top : .bottom, for: .alignment)
         .defaultScrollAnchor(

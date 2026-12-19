@@ -2,6 +2,7 @@ import { afterEach, expect, test as it, setSystemTime, spyOn } from "bun:test";
 import { tmpdir } from "node:os";
 import { agentOf } from "../../agent-service-reads/agent-service-read";
 import { DAY, HOUR, MIN } from "../../core/clock";
+import { readSettings, SETTINGS, writeSettings } from "../../core/settings";
 import { DRAFT_CONTESTED, OWNER_REQUEST_ANSWERED } from "../../events/events";
 import { answerSubmittedRequest } from "../../memory/owner-requests/answer-submitted-request";
 import { submitOwnerRequest } from "../../memory/owner-requests/submit-owner-request";
@@ -15,7 +16,7 @@ import {
   seeding,
   setup,
 } from "../test-support/test-agent-service";
-import { wakeDue } from "./wake-due";
+import { pastMonthDelayOf, wakeDue } from "./wake-due";
 
 // Which turn starts, and for whom (one due rule, `dueOf`): his answer first, only for the agent holding the assignment
 // now, never lost while its agent is stopped (decision 78's plan, rules 2 and 9). Made up.
@@ -138,4 +139,19 @@ it("his answer while its agent is stopped is queued once, and wakes it when he r
       )
       .get()?.n
   ).toBe(1);
+});
+
+it("past the month's amount, background wakes come his pastMonthWakeDelayMinutes later; before it, none", () => {
+  const before = readSettings();
+  try {
+    expect(pastMonthDelayOf(false)).toBe(0);
+    expect(pastMonthDelayOf(true)).toBe(HOUR);
+    writeSettings(SETTINGS, {
+      ...before,
+      preferences: { pastMonthWakeDelayMinutes: 15 },
+    });
+    expect(pastMonthDelayOf(true)).toBe(15 * MIN);
+  } finally {
+    writeSettings(SETTINGS, before);
+  }
 });

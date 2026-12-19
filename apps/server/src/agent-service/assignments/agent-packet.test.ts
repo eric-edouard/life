@@ -180,8 +180,8 @@ it("an agent on a project's matter gets the project's line, his notes clipped an
         'Flour…\n</life-data>\nIts running matters: `read_matters` with `project: "test-bakery"`.'
       );
       expect(text).not.toContain("Flour talk. ".repeat(130));
-      expect(text).toContain('"id":"mine"');
-      expect(text).not.toContain('"id":"two"');
+      expect(text).toContain("Matter mine (mine): moving");
+      expect(text).not.toContain("(two)");
       // Where the project stands (Life's reading, nightly): a line whose cited step a matter of the project holds shows; one whose step is gone does not.
       writeTestBakerySituation();
       const standing = await onMatter("obs_mine");
@@ -194,6 +194,46 @@ it("an agent on a project's matter gets the project's line, his notes clipped an
       expect(await onMatter("obs_lost")).not.toContain("running matters");
     }
   );
+});
+
+// Review of #3755: the readable matter keeps what the JSON held that an agent decides on.
+it("readable-packet-keeps-decisions: a closing matter, a step's ending and who it is with, and a person with no writing read yet", async () => {
+  const at = "2026-11-18T08:00:00.000Z";
+  const view = {
+    ...matterView("closing", ["obs_c1", "obs_c2"]),
+    status: "closing",
+    waitingOn: ["person:test-ana"],
+  };
+  Object.assign(view.steps[0] as object, {
+    ending: { at, by: "link", quote: "fixed" },
+    with: "person:test-ana",
+  });
+  Object.assign(view.steps[1] as object, {
+    ending: { at, by: "record", why: "he said it is done" },
+  });
+  const text = await withMatters([view], () =>
+    readAgentTurnContext(
+      agentService,
+      on(
+        agentService,
+        register(agentService, {
+          brief: "Test brief",
+          matter: "obs_c1",
+          runtime: "fake",
+        })
+      ),
+      true
+    )
+  );
+  expect(text).toContain("Matter closing (closing): closing\n");
+  expect(text).not.toContain("Ended");
+  expect(text).toMatch(/- Waiting on: Test Ana \(.*\), person:test-ana\n/);
+  expect(text).toContain("With Test Ana: no writing read yet");
+  expect(text).not.toContain("styleDigest");
+  expect(text).toContain(
+    `obs_c1 (to_do, with Test Ana, person:test-ana, probably ended ${at} (a later step says so, not yet his word))`
+  );
+  expect(text).toContain(`obs_c2 (to_do, ended ${at}: he said it is done)`);
 });
 
 test("a filter built from a printed key matches an event of that chat", async () => {
@@ -242,8 +282,8 @@ test("a fresh session of an agent woken on a matter starts from that matter, its
     () => wakeDue(d)
   );
   const start = fake.said.at(-1)?.message ?? "";
-  expect(start).toContain("Your subject, the matter as read now");
-  expect(start).toContain('"id":"mine"');
+  expect(start).toContain("## Your matter, as read now");
+  expect(start).toContain("Matter mine (mine): moving");
   expect(start).toContain("Project test-bakery (test-bakery, active)");
 });
 
@@ -278,7 +318,7 @@ test("solocal-parity-2026-12-09: readAgentTurnContext includes assignment.said w
   );
   const start = fake.said.at(-1)?.message ?? "";
   expect(start).toContain(
-    'His words starting this work: "Use the browser tool"'
+    '## His words starting this work\n"Use the browser tool"'
   );
   expect(start).toContain("Keep the test portal account active");
 });

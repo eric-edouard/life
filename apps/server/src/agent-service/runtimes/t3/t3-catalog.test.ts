@@ -54,8 +54,9 @@ const provider = {
   ],
   status: "ready",
 };
-/** The settings Life writes for T3: the send guard as tool hooks, his own hooks and plugins off. */
+/** The settings Life writes for T3: the send guard as tool hooks, his own hooks and plugins off, web search off on reads threads. */
 const lifeSettings = {
+  hostedWebSearchOffThreads: ["life-reads-"],
   personalHooksAndPlugins: false,
   toolHooks: [{ argv: ["guard"], event: "preToolUse" }],
 };
@@ -358,5 +359,13 @@ test("T3 on its defaults (it rejected Life's settings) runs no agent, whatever i
     })
   ).toBe(
     "T3 lets his own hooks and plugins run (it didn't take Life's settings)"
+  );
+  expect(
+    await refusalOf([provider], {
+      ...lifeSettings,
+      hostedWebSearchOffThreads: [],
+    })
+  ).toBe(
+    "T3 leaves Codex's web search on read-only turns (it didn't take Life's settings)"
   );
 });

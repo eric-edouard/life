@@ -6,8 +6,8 @@ import type {
   T3TurnItem,
 } from "./t3-wire";
 import {
+  IS_RUN_END,
   T3ProviderTurn as ProviderTurnRow,
-  RUN_ENDS,
   T3Run as RunRow,
   T3TurnItem as TurnItemRow,
   t3RowsOf,
@@ -17,7 +17,6 @@ import {
 // message, the one Life dispatched), what its agent says and does as the contract's `Update`s, what it used and how it
 // ended. It maps, never decides: no stream text is read for meaning. Pure but for the callbacks it is given.
 
-const IS_RUN_END: ReadonlySet<string> = new Set(RUN_ENDS);
 /** What a run's turn items are to Life's progress: a tool's title as Life names tools (`stepOf`), none for words. */
 const TOOL_TITLES: Record<string, string> = {
   command_execution: "shell",
@@ -178,7 +177,10 @@ export function runFollowerOf(
     }
     if (i.type === "error") {
       lastError =
-        i.text ?? (typeof i.message === "string" ? i.message : lastError);
+        i.text ??
+        (typeof i.message === "string" ? i.message : undefined) ??
+        i.failure?.message ??
+        lastError;
       return;
     }
     const title = toolTitleOf(i);

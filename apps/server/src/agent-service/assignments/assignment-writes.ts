@@ -131,7 +131,7 @@ const writeStoredMatterBody = (
 /**
  * Ends `steps` (ids or refs) of assignment `s`'s matter as done by its agent's work, citing `proof` (raw refs showing it):
  * one `step_ended` each through the matter log's writer, which refuses an ending against his reopen. A step already
- * ended is left as it is. What ended, and whether the matter closed with its last step; or why nothing was written.
+ * ended is left as it is. A matter with no step of its own closes instead (one `closed`), its shown goal step ended. What ended, and whether the matter closed with its last step; or why nothing was written.
  */
 /** What each matter log refusal of a step's ending means to the agent. */
 const REFUSED: Partial<Record<MatterEventRefusal, string>> = {
@@ -152,8 +152,18 @@ export function endStepsOfWork(
   if (!m) {
     return { error: "Not done: this assignment works no matter." };
   }
+  // With no step of its own, a matter shows its goal as one step per raw source (`resolveSteps`): ending one ends the goal.
+  const goalRefs = new Set(
+    m.steps.length === 0
+      ? sourcesOfMatter(m)
+          .map((r) => r.ref)
+          .filter((r) => !r.startsWith("obs_"))
+      : []
+  );
   const found = steps.map((ref) => ({ ref, step: stepOfRef(m, ref) }));
-  const missing = found.filter((f) => !f.step).map((f) => f.ref);
+  const missing = found
+    .filter((f) => !(f.step || goalRefs.has(f.ref)))
+    .map((f) => f.ref);
   if (missing.length > 0) {
     return {
       error: `Not done: ${m.id} has no step ${missing.join(", ")} (\`read_matter\` lists its steps).`,
@@ -167,6 +177,18 @@ export function endStepsOfWork(
     };
   }
   const at = clock().toISOString();
+  if (goalRefs.size > 0) {
+    if (!isEligibleForMatterReview(m)) {
+      return { ended: [], isMatterClosed: true };
+    }
+    const rejected = proof.filter((r) => m.rejectedClosures?.includes(r));
+    if (rejected.length > 0) {
+      return {
+        error: `Not done: he reopened this matter against ${rejected.join(", ")}; cite a newer record.`,
+      };
+    }
+    return closeGoalOnlyMatter(m.id, steps, at, proof);
+  }
   const open = [
     ...new Set(
       found.flatMap((f) => (f.step?.ending ? [] : [f.step?.id ?? ""]))
@@ -194,6 +216,40 @@ export function endStepsOfWork(
     ended: res.events.flatMap((e) => (e.kind === "step_ended" ? [e.step] : [])),
     isMatterClosed: !!now && !isEligibleForMatterReview(now),
     ...(refused.length > 0 && { refused }),
+  };
+}
+
+/** Closes step-less matter `id` as done on `proof`, under the same guards as any close of Life's (`isAcceptedOf`). */
+function closeGoalOnlyMatter(
+  id: string,
+  steps: readonly string[],
+  at: string,
+  proof: readonly string[]
+) {
+  const res = appendMatterEvents([
+    {
+      at,
+      by: "code",
+      ending: "done",
+      kind: "closed",
+      matterId: id,
+      refs: proof.map((ref) => ({ at, ref })),
+    },
+  ]);
+  const refused = res.refused[0]?.reason;
+  if (refused === "not_accepted") {
+    return {
+      error:
+        "Not done: the matter kept it open: its close needs a raw record besides the line that raised it, newer than any reopen of his.",
+    };
+  }
+  if (refused) {
+    return { error: `Not done: ${REFUSED[refused] ?? refused}.` };
+  }
+  const now = res.matters.get(id);
+  return {
+    ended: [...steps],
+    isMatterClosed: !!now && !isEligibleForMatterReview(now),
   };
 }
 

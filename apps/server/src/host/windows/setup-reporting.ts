@@ -5,6 +5,9 @@ import {
   Consent as SetupConsent,
   sendToDeveloper,
 } from "../../core/developer-reporting";
+import { SyncLockTimeout } from "../../core/lock";
+import { log } from "../../core/log";
+import { errorOf } from "../../core/log-line";
 import { isObject, setSettings, settings } from "../../core/settings";
 import { SETUP_CATALOG } from "../../wire/settings/mac-step-catalog";
 import { hasPairedPhone } from "../connector/oauth-store";
@@ -64,6 +67,7 @@ const SupervisorStage = z.enum([
   "menu_read",
   "menu_timeout",
   "handoff_open",
+  "handoff_write",
   "voice_switches",
   "quit",
 ]);
@@ -146,6 +150,9 @@ interface SetupReportingDeps {
 /** A command silent this long is reported stalled once, then again each `every` it stays silent. */
 export const STALL_MS = { every: 600_000, first: 120_000 } as const;
 
+/** Whether the last write found the settings lock busy: a busy streak is logged once. */
+let isSettingsBusy = false;
+
 const DEFAULTS: SetupReportingDeps = {
   everyStallMs: STALL_MS.every,
   firstStallMs: STALL_MS.first,
@@ -153,13 +160,27 @@ const DEFAULTS: SetupReportingDeps = {
   now: () => clock().getTime(),
   read: () => settings().reporting?.setup,
   send: sendToDeveloper,
-  // Under the settings lock: a new ID only where none is stored, so his no in between is never overwritten.
-  write: (setup) =>
-    setSettings((now) =>
-      setup === false || now.reporting?.setup === undefined
-        ? { reporting: { ...now.reporting, setup } }
-        : {}
-    ),
+  // Under the settings lock: a new ID only where none is stored, so his no in between is never overwritten. Tried once:
+  // it runs on the Windows supervisor's one loop (`/app`), so a busy lock skips this write (its event goes unsent, and
+  // the finish is written again on the next `/app`) rather than freeze the page and the tray.
+  write: (setup) => {
+    try {
+      setSettings(
+        (now) =>
+          setup === false || now.reporting?.setup === undefined
+            ? { reporting: { ...now.reporting, setup } }
+            : {},
+        0
+      );
+      isSettingsBusy = false;
+    } catch (error) {
+      if (error instanceof SyncLockTimeout && !isSettingsBusy) {
+        isSettingsBusy = true;
+        log("run.error", { ...errorOf(error), step: "setup-reporting" });
+      }
+      throw error;
+    }
+  },
 };
 
 /** A command's end, as the page's server saw it. */

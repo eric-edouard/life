@@ -123,7 +123,7 @@ concept: its scripts sit with the bench's data in the owner's private notes (`cp
 | ONNX fp32 on the box | 8.6% | 24.5% | 20.2% | 9.6% / 26.7% / 20.9% | 17× |
 
 Same checkpoint, same distance from Scribe. Every int8 build drops speech: up to 87% of a clip's words, on two
-different exports of Ultra (sherpa-onnx and onnx-asr) and on NVIDIA's own Parakeet v3 int8 alike, whole clips or
+different exports of Ultra and on NVIDIA's own Parakeet v3 int8 alike, whole clips or
 10-second pieces; fp32 of the same exports doesn't. fp16 runs no faster and takes more memory (onnxruntime widens it
 to fp32 on CPU), so fp32 it is.
 

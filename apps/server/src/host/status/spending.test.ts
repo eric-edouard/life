@@ -5,6 +5,7 @@ import { daysBefore } from "../../core/clock";
 import { writeWhole } from "../../core/files";
 import { LOG_DIR } from "../../core/log";
 import { LIFE_STATE_DIR } from "../../core/paths";
+import { readSettings, SETTINGS, writeSettings } from "../../core/settings";
 import { appendOwnerInstruction } from "../../memory/ledger/apply-instruction";
 import { INSTRUCTIONS } from "../../memory/ledger/instructions";
 import { ZONES } from "../../memory/store/memory-paths";
@@ -133,6 +134,20 @@ test("a piece of work stops at 2% of the month, three times that when important,
   expect(spendingStopOf(100, true)).toBe(6);
   expect(spendingStopOf(100, true, "never more than 1,5 on errands")).toBe(1.5);
   expect(spendingStopOf(undefined, false, "up to 10 dollars")).toBe(10);
+});
+
+test("the per-work share and the important multiplier are his preferences", () => {
+  const before = readSettings();
+  try {
+    writeSettings(SETTINGS, {
+      ...before,
+      preferences: { importantWorkStopTimes: 2, workSpendingStopPercent: 5 },
+    });
+    expect(spendingStopOf(100, false)).toBe(5);
+    expect(spendingStopOf(100, true)).toBe(10);
+  } finally {
+    writeSettings(SETTINGS, before);
+  }
 });
 
 test("nightly spending charges the two visits to a local date and the gap only once each", async () => {

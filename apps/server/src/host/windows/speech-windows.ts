@@ -8,7 +8,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { dirname, join } from "node:path";
-import { HOUR, MIN } from "../../core/clock";
+import { HOUR, iso, MIN, realTime } from "../../core/clock";
 import { readJson, writeJson } from "../../core/files";
 import { releasePath, takeOwned } from "../../core/lock";
 import { UV_MANAGED_PYTHON_ENV } from "../../core/pinned";
@@ -272,21 +272,21 @@ export async function installSpeech(
   try {
     let checkProblem = "";
     const check = async () => {
-      const began = Date.now();
+      const began = realTime();
       report(checkLineOf(0));
       const r = await ticking(
         run([at.python, at.app, "check"], {
           env: speechEnvironment(at, model, true),
           timeout: CHECK_TIMEOUT,
         }),
-        () => report(checkLineOf(Date.now() - began)),
+        () => report(checkLineOf(realTime() - began)),
         5000
       );
       // The test's own account (what loaded, how long each part took), kept for the next look at a slow PC.
       try {
         writeFileSync(
           join(at.home, "check.log"),
-          `${new Date().toISOString()} exit ${r.code}${r.timedOut ? " (timed out)" : ""}\n${r.stdout ?? ""}${r.stderr ?? ""}`
+          `${iso(realTime())} exit ${r.code}${r.timedOut ? " (timed out)" : ""}\n${r.stdout ?? ""}${r.stderr ?? ""}`
         );
       } catch {
         // A log that cannot be written never changes the test's answer.

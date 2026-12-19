@@ -2,6 +2,7 @@
 // its failures, and authorized release of legacy unsent credit waits.
 import { expect, test } from "bun:test";
 import {
+  sources,
   transcriptionJobs,
   transcripts,
   UNTIL_CREDITS,
@@ -17,6 +18,9 @@ const {
   env,
   fake,
   jobRow,
+  keep,
+  SOURCE,
+  T0,
   said,
   speech,
   speechAudio,
@@ -285,4 +289,52 @@ test("hybrid mode with no local speech helper never falls back to whole MAI", as
     state: "completed",
     transcriber: "speech",
   });
+});
+
+test("marked speech goes next without expanding cloud authority", async () => {
+  const app = appWith(withSpeech);
+  app.s.config.heyLife = true;
+  speech.priorities.length = 0;
+  speech.heard = {
+    durationSeconds: 5,
+    models: {},
+    turns: [turn(0, 5, "0", "en")],
+    words: [said(1, "Hello")],
+  };
+  const first = await admitFragment(app, speechAudio(5), 1);
+  const older = await admitFragment(app, speechAudio(5, 1), 11);
+  env.db
+    .update(transcriptionJobs)
+    .set({ createdAt: new Date(1) })
+    .where(eq(transcriptionJobs.id, first))
+    .run();
+  const at = T0 + 1_200_000;
+  await keep(app, speechAudio(5, 2), 21, [[at, at + 5000]]);
+  const { worker } = app.s;
+  speech.meanwhile = () => {
+    speech.meanwhile = () => undefined;
+    const through = new Date(at + 7000);
+    env.db
+      .insert(sources)
+      .values({ id: SOURCE, heardThrough: through, sentThrough: through })
+      .onConflictDoUpdate({
+        target: sources.id,
+        set: { heardThrough: through, sentThrough: through },
+      })
+      .run();
+    worker.markWake(SOURCE, at + 100);
+    worker.poke();
+  };
+  const order: [number, boolean][] = [];
+  worker.onCompleted(async (job, isWake) => {
+    order.push([job.captureStart?.getTime() ?? 0, isWake]);
+  });
+  await worker.work();
+  expect(order).toEqual([
+    [T0, false],
+    [at, true],
+    [jobRow(older).captureStart?.getTime() ?? 0, false],
+  ]);
+  expect(speech.priorities).toEqual(["ordinary", "ordinary", "ordinary"]);
+  expect(uploads()).toHaveLength(0);
 });

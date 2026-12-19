@@ -51,10 +51,6 @@ public enum Metrics {
         /// The composers' placeholder in light: darker than `pending`, still lighter than typed words (owner,
         /// 17 Dec 2026: "75 OK").
         public static let promptLight = 0.75
-        /// How dark the soft scroll edges get, at the screen's edge, in the page's colour (`softScrollEdges`).
-        public static let edgeDim = 0.8
-        /// How far the soft scroll edges' blur and dim have risen where the bar starts.
-        public static let edgeAtBar = 0.8
         /// A key's round well in the composer (the +, the resting mic, an unlit Send), as Claude's composer draws them
         /// (owner, 18 Dec 2026).
         public static let well = 0.08

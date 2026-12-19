@@ -61,7 +61,7 @@ test("a deadline wake that starts a fresh session (the old one is gone) carries 
   advance(HOUR + MIN);
   await wakeDue(agentService);
   const start = fake.said.at(-1)?.message ?? "";
-  expect(start).toContain("Your subject");
+  expect(start).toContain("## Your matter, as read now");
   expect(start).toContain(`Your last turn ended at ${endedAt}: sweep`);
 });
 

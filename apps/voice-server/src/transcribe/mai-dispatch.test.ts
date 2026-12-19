@@ -114,44 +114,57 @@ test("a block at the speech service holds no slot: dictation gets it at once", a
   expect(jobRow(jobId).state).toBe("completed");
 });
 
-test("dictation takes the slot next after the send under way, ahead of older work, which goes by itself once dictation is done", async () => {
-  const app = appWith(oneSlotMai);
-  setSwitches(env.db, { transcriber: "mai" });
-  const firstRelease = Promise.withResolvers<void>();
-  const firstStarted = Promise.withResolvers<void>();
-  let callCount = 0;
-  fake.respond = async () => {
-    callCount += 1;
-    if (callCount === 1) {
-      firstStarted.resolve();
-      await firstRelease.promise;
+test.each([false, true])(
+  "dictation takes the next slot before queued work, then work resumes (wake marked %s)",
+  async (marked) => {
+    const app = appWith(oneSlotMai);
+    setSwitches(env.db, { transcriber: "mai" });
+    const firstRelease = Promise.withResolvers<void>();
+    const firstStarted = Promise.withResolvers<void>();
+    let callCount = 0;
+    fake.respond = async () => {
+      callCount += 1;
+      if (callCount === 1) {
+        firstStarted.resolve();
+        await firstRelease.promise;
+      }
+      return okAnswer();
+    };
+    await admitFragment(app, audio(60), 1);
+    const working = app.s.worker.work();
+    let dictation: ReturnType<typeof dictate> | undefined;
+    try {
+      await firstStarted.promise;
+      const older = await admitFragment(app, audio(60), 100);
+      if (marked) {
+        app.s.config.heyLife = true;
+        const job = jobRow(older);
+        expect(
+          app.s.worker.markWake(
+            job.sourceId ?? "",
+            job.captureStart?.getTime() ?? 0
+          )
+        ).toBe(true);
+      }
+      dictation = dictate(app, "mai");
+      expect(jobRow(older).state).toBe("queued");
+
+      firstRelease.resolve();
+      expect(await within(500, dictation.posted)).toBe(true);
+      expect(jobRow(older).state).toBe("queued");
+      expect(uploads()).toHaveLength(1);
+
+      // No call to the worker: the freed slot sends what is queued.
+      dictation.free();
+      expect(await until(() => uploads().length === 2)).toBe(true);
+      await working;
+      expect(jobRow(older).state).toBe("completed");
+    } finally {
+      firstRelease.resolve();
+      dictation?.free();
     }
-    return okAnswer();
-  };
-  await admitFragment(app, audio(60), 1);
-  const older = await admitFragment(app, audio(60), 100);
-  const working = app.s.worker.work();
-  let dictation: ReturnType<typeof dictate> | undefined;
-  try {
-    await firstStarted.promise;
-    dictation = dictate(app, "mai");
-    expect(jobRow(older).state).toBe("queued");
-
-    firstRelease.resolve();
-    expect(await within(500, dictation.posted)).toBe(true);
-    expect(jobRow(older).state).toBe("queued");
-    expect(uploads()).toHaveLength(1);
-
-    // No call to the worker: the freed slot sends what is queued.
-    dictation.free();
-    expect(await until(() => uploads().length === 2)).toBe(true);
-    await working;
-    expect(jobRow(older).state).toBe("completed");
-  } finally {
-    firstRelease.resolve();
-    dictation?.free();
   }
-});
+);
 
 test("a routed excerpt holds the slot until its words are stored, then dictation waiting for it gets it by itself", async () => {
   const app = appWith(oneSlotHybrid);
