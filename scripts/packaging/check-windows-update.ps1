@@ -73,17 +73,19 @@ $null = Invoke-Life @('init', '--name', 'Sample', '--engine', 'codex', '--langua
 $bad = Join-Path $env:RUNNER_TEMP 'feed-wrong-hash'
 Copy-Item -LiteralPath $Feed -Destination $bad -Recurse
 $feedFile = Join-Path $bad 'releases.win.json'
-$json = Get-Content -LiteralPath $feedFile -Raw | ConvertFrom-Json
-foreach ($asset in $json.Assets) { $asset.SHA256 = '0' * 64 }
-$json | ConvertTo-Json -Depth 10 | Set-Content -LiteralPath $feedFile
+$feedText = Get-Content -LiteralPath $feedFile -Raw
+$wrongText = $feedText -replace '"SHA256":\s*"[0-9A-Fa-f]{64}"', ('"SHA256": "' + ('0' * 64) + '"')
+if ($wrongText -eq $feedText) { throw 'The feed names no SHA256 to make wrong' }
+Set-Content -LiteralPath $feedFile -Value $wrongText -NoNewline
 Start-Life $bad
 
 # An app paired with N: register, a pairing code, the sign-in, its tokens.
 $redirect = 'http://localhost/callback'
 $client = (Invoke-RestMethod "$origin/auth/oauth2/register" -Method Post -ContentType 'application/json' -TimeoutSec 30 `
     -Body (@{ client_name = 'Update proof'; redirect_uris = @($redirect) } | ConvertTo-Json -Compress)).client_id
-$code = ((Invoke-Life @('pair')) -split "`n" | Where-Object { $_ -match '^[A-Z0-9]{6}\s*$' } | Select-Object -First 1).Trim()
+$code = (Invoke-Life @('pair')) -split "`n" | Where-Object { $_ -match '^[A-Z0-9]{6}\s*$' } | Select-Object -First 1
 if (!$code) { throw 'No pairing code' }
+$code = $code.Trim()
 $verifier = ConvertTo-Base64Url ([Security.Cryptography.RandomNumberGenerator]::GetBytes(32))
 $challenge = ConvertTo-Base64Url ([Security.Cryptography.SHA256]::HashData([Text.Encoding]::ASCII.GetBytes($verifier)))
 # The answer is a redirect to the app with its code, read rather than followed.
@@ -118,7 +120,9 @@ Wait-Until { (Test-Path $exe) -and (Get-FileHash -LiteralPath $exe -ErrorAction 
 Write-Host 'Update.exe installed N+1'
 Wait-Until { (Test-Gateway) -and (Get-Process -Name life -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq (Resolve-Path $exe).Path }) } 180 'N+1 to start by itself'
 $version = (Get-Item -LiteralPath $exe).VersionInfo.FileVersion
-$expected = (Get-Item -LiteralPath $NewExe).VersionInfo.FileVersion
+# The version the feed offers, as Bun stamps it on the exe (`--windows-version`).
+$offered = (Get-Content -LiteralPath (Join-Path $Feed 'releases.win.json') -Raw | ConvertFrom-Json).Assets | Where-Object Type -eq 'Full'
+$expected = "$($offered.Version).0"
 if ($version -ne $expected) { throw "life.exe reports $version, not $expected" }
 Write-Host "N+1 runs and reports $version"
 

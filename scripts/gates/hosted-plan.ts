@@ -266,7 +266,7 @@ const planPullRequestMatrix = (
 
 // What a Windows host runs or packs: a branch run touching these gets the Windows install proof (windows-codex.yml).
 const WINDOWS_PATHS =
-  /^(?:apps\/server\/src\/host\/(?:windows|connector|status)\/|apps\/server\/src\/host\/http\/mac-link\.ts$|apps\/server\/src\/core\/(?:platform|helper-environment|paths|lock|process-start)\.ts$|apps\/server\/src\/agent-service\/runtimes\/(?:send-guard|t3\/)|apps\/voice-identity\/|scripts\/packaging\/(?:windows|check-windows-)|\.github\/workflows\/windows-codex\.yml$|bun\.lock$)/u;
+  /^(?:apps\/server\/src\/host\/(?:windows|connector|status)\/|apps\/server\/src\/host\/http\/mac-link\.ts$|apps\/server\/src\/core\/(?:platform|helper-environment|paths|lock|process-start)\.ts$|apps\/server\/src\/agent-service\/runtimes\/(?:send-guard|t3\/)|apps\/voice-identity\/|scripts\/packaging\/(?:windows|check-windows-(?:install|update|tray))|\.github\/workflows\/windows-codex\.yml$|bun\.lock$)/u;
 
 /** Whether this Life CI dispatch runs the Windows install proof: promotion and full runs always, a scoped branch run
  * only when it touches Windows, a filtered run never. Push and pull request events don't run it. */
