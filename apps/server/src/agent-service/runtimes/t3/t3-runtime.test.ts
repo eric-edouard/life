@@ -92,6 +92,7 @@ function fakeT3(
           .filter((id) => !o.unlisted?.includes(id))
           .map(listed),
         settings: {
+          hostedWebSearchOffThreads: ["life-reads-"],
           personalHooksAndPlugins: false,
           toolHooks: [{ argv: ["guard"], event: "preToolUse" }],
         },
@@ -448,6 +449,7 @@ test("a turn whose task still runs at its run's end waits for the result; his St
     event: {
       payload: {
         childThreadId: "child",
+        origin: "app_owned",
         driver: "codex",
         runId: "run_1",
         status: "running",
@@ -474,6 +476,100 @@ test("a turn whose task still runs at its run's end waits for the result; his St
   expect(dispatched(f, "thread.stop")).toContainEqual(
     expect.objectContaining({ stopDelegatedTasks: true, threadId: "id_1" })
   );
+});
+
+/** Task `child` of thread `id_1`'s first run, as T3's stream tells it. */
+const taskOf = (
+  f: ReturnType<typeof fakeT3>,
+  status: string,
+  over: Record<string, unknown> = {}
+) =>
+  f.play("id_1", {
+    event: {
+      payload: {
+        childThreadId: "child",
+        driver: "codex",
+        origin: "app_owned",
+        runId: "run_1",
+        status,
+        threadId: "id_1",
+        ...over,
+      },
+      type: "subagent.updated",
+    },
+    kind: "event",
+    sequence: 4,
+  });
+
+// Regression case: waiting-turn-stream-end-loops. A lost stream while a task still owed its result made each run
+// follower push a new one into the list being heard: the turn never ended and the process span.
+test("waiting-turn-stream-end-loops: a lost stream ends a turn whose task still owes its result, once", async () => {
+  const f = fakeT3();
+  const rt = t3RuntimeOf(f.deps);
+  const r = await rt.talk(agent(), null, "Delegate it.", () => undefined);
+  f.run("id_1", "id_2", "running");
+  taskOf(f, "running");
+  f.play("id_1", { kind: "ended", why: "socket closed" } as never);
+  const end = await Promise.race([
+    r.ended,
+    Bun.sleep(1000).then(() => "hung" as const),
+  ]);
+  expect(end).toMatchObject({
+    ok: false,
+    why: "the embedded T3 server ended the thread's stream: socket closed",
+  });
+});
+
+test("a provider's own subagent left idle never holds the turn: only a task T3 runs owes a result", async () => {
+  const f = fakeT3();
+  const rt = t3RuntimeOf(f.deps);
+  const r = await rt.talk(agent(), null, "Look around.", () => undefined);
+  f.run("id_1", "id_2", "running");
+  taskOf(f, "idle", { origin: "provider_native" });
+  f.run("id_1", "id_2", "completed");
+  expect((await r.ended).ok).toBe(true);
+});
+
+test("his words while the turn waits for a task start a run of the same turn at once; its words come as a new paragraph, and the turn ends after it", async () => {
+  const f = fakeT3();
+  const rt = t3RuntimeOf(f.deps);
+  const words: string[] = [];
+  const r = await rt.talk(agent(), null, "Delegate it.", (u) => {
+    if (u.kind === "words") {
+      words.push(u.text);
+    }
+  });
+  f.run("id_1", "id_2", "running");
+  taskOf(f, "running");
+  f.item("id_1", { id: "w1", text: "Started.", type: "assistant_message" });
+  f.run("id_1", "id_2", "completed");
+  expect(await rt.steer("id_1", "Also check the dates.")).toBe(true);
+  const sent = dispatched(f, "message.dispatch").at(-1);
+  expect(sent).toMatchObject({
+    dispatchMode: { type: "start_immediately" },
+    text: "Also check the dates.",
+    threadId: "id_1",
+  });
+  let isEnded = false;
+  r.ended.then(
+    () => {
+      isEnded = true;
+    },
+    () => undefined
+  );
+  f.run("id_1", String(sent?.messageId), "running", 2);
+  taskOf(f, "completed", { completionDelivery: { state: "delivered" } });
+  f.item("id_1", {
+    id: "w2",
+    runId: "run_2",
+    text: "Dates checked.",
+    type: "assistant_message",
+  });
+  await Bun.sleep(1);
+  expect(isEnded).toBe(false);
+  f.run("id_1", String(sent?.messageId), "completed", 2);
+  expect((await r.ended).ok).toBe(true);
+  expect(words).toEqual(["Started.", "\n\nDates checked."]);
 });
 
 test("acts-keep-their-turn: a launch whose reply is lost still leaves the turn on its thread, so the acts T3's hooks name by that thread find the turn", async () => {
@@ -817,6 +913,7 @@ test("delegated-task-later-runs-free: every run of a delegated child counts, sum
     event: {
       payload: {
         childThreadId: "child",
+        origin: "app_owned",
         driver: "codex",
         runId: "run_1",
         status: "running",
@@ -875,6 +972,7 @@ test("delegated-task-later-runs-free: every run of a delegated child counts, sum
       event: {
         payload: {
           childThreadId: "child",
+          origin: "app_owned",
           completionDelivery: { state: delivery },
           driver: "codex",
           runId: "run_1",

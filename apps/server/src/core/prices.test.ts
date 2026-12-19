@@ -74,4 +74,12 @@ test("a Pi model on OpenRouter (`pi:<provider>/<id>`, T3's catalog slug) is pric
     listUsdOf("pi:openrouter/deepseek/deepseek-v4.1-flash-1214", day, tokens)
   ).toBe(row);
   expect(listUsdOf("pi:default", day, tokens)).toBeGreaterThan(20);
+  // Another provider of Pi's reads the model's own row, under any prefix.
+  expect(listUsdOf("pi:anthropic/claude-haiku-5-5", day, tokens)).toBe(
+    listUsdOf("claude:claude-haiku-5-5", day, tokens)
+  );
+  // Claude's T3 instance runs Claude's default: priced as it, never at the dearest.
+  expect(listUsdOf("claudeAgent:default", day, tokens)).toBe(
+    listUsdOf("claude:default", day, tokens)
+  );
 });

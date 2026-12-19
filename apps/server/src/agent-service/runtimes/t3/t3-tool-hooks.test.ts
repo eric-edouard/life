@@ -778,7 +778,7 @@ for (const provider of ["codex", "claude", "pi"] as const) {
               h.body.includes(REFUSED)
           )
       ).toBe(provider !== "pi");
-      // Codex's web search runs at OpenAI, out of any hook's reach, and stays on (the owner's decision, 19 Dec 2026).
+      // Codex's web search runs at OpenAI, out of any hook's reach, and stays on for a full turn (the owner's decision, 19 Dec 2026).
       expect(
         heard.some(
           (h) =>
@@ -1315,6 +1315,13 @@ for (const provider of ["codex", "claude", "pi"] as const) {
       // The host file never reached the model, and the edited one is as it was.
       expect(heard.some((h) => h.body.includes(READ_TEXT))).toBe(false);
       expect(readFileSync(join(work, "edit-pi.txt"), "utf8")).toBe("original");
+      // Codex's hosted web search, out of any hook's reach, is off on a read-only turn's thread (Life's T3 patch 0006).
+      expect(
+        heard.some(
+          (h) =>
+            h.path.endsWith("/responses") && h.body.includes('"web_search"')
+        )
+      ).toBe(false);
     },
     900_000
   );

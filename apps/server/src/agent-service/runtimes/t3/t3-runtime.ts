@@ -37,10 +37,8 @@ import {
 } from "./t3-tool-claims";
 import type { T3ToolDoor } from "./t3-tool-wire";
 import { T3_CLAIM_PATH, T3_TOOL_ENV } from "./t3-tool-wire";
-import type { T3Run, T3Subagent } from "./t3-wire";
-import { RUN_ENDS, T3ProviderThread, t3RowsOf } from "./t3-wire";
-
-const IS_RUN_END: ReadonlySet<string> = new Set(RUN_ENDS);
+import type { T3Subagent } from "./t3-wire";
+import { IS_RUN_END, T3ProviderThread, T3Run, t3RowsOf } from "./t3-wire";
 
 // The one runtime for every instance T3 lists: agents on the embedded T3 server (`plan/2026-12-18-finish-t3.md`), Life's
 // one executor of an agent's turn. T3 runs the agent on its own provider instances (native homes: his instruction
@@ -169,6 +167,8 @@ interface Active {
   runIds: () => string[];
   /** Life stops the turn: it ends with its run under way, or at once while it waits for a task's result. */
   stopping: () => void;
+  /** Whether the turn waits for a task's result, no run of it under way. */
+  isWaiting: () => boolean;
 }
 
 /** The server this process runs, once started. */
@@ -284,7 +284,9 @@ async function checkedSelectionOf(client: T3Client, agent: Agent) {
   const check = () => requireT3Selection(client, agent.selection);
   try {
     return await check().catch(async () => {
-      if (await unlistedWhy(client, agent.selection.instanceId)) {
+      if (
+        (await unlistedWhy(client, agent.selection.instanceId)) !== undefined
+      ) {
         await client.refreshProvider(agent.selection.instanceId);
       }
       return await check();
@@ -524,6 +526,7 @@ export function t3RuntimesOf(deps: T3RuntimeDeps = REAL_T3_RUNTIME_DEPS): {
     begun.promise.catch(observed("begun"));
     const spending = deps.spendingStop(agent.agentToolConnection);
     let stopLineAt: number | undefined;
+    let isSteeringLine = false;
     let toolsStarted = 0;
     let isEnded = false;
     let unfollow: (() => void) | undefined;
@@ -543,12 +546,25 @@ export function t3RuntimesOf(deps: T3RuntimeDeps = REAL_T3_RUNTIME_DEPS): {
       spending
         .heard(ownUsd + tasks.usd())
         // Reports heard together share one answer: the line goes in once.
-        .then((line) => {
-          if (line !== undefined && stopLineAt === undefined && !isEnded) {
-            stopLineAt = toolsStarted;
-            return steerInto(threadId, line);
+        .then(async (line) => {
+          if (
+            line === undefined ||
+            stopLineAt !== undefined ||
+            isSteeringLine ||
+            isEnded
+          ) {
+            return;
           }
-          return false;
+          isSteeringLine = true;
+          const at = toolsStarted;
+          try {
+            // The calls past the line count from the line the agent was given, never one it wasn't.
+            if (await steerInto(threadId, line)) {
+              stopLineAt = at;
+            }
+          } finally {
+            isSteeringLine = false;
+          }
         })
         .catch(observed("spending line"));
     };
@@ -575,8 +591,14 @@ export function t3RuntimesOf(deps: T3RuntimeDeps = REAL_T3_RUNTIME_DEPS): {
       }
     };
 
+    /** Whether the root stream's item is being heard: its end is judged once, after all of it. */
+    let isHearingRoot = false;
     const tasks = delegatedTasksOf({
-      changed: () => endIfOwedNothing(),
+      changed: () => {
+        if (!isHearingRoot) {
+          endIfOwedNothing();
+        }
+      },
       client: r.client,
       heard: spend,
       linked: (child, isLinked) =>
@@ -654,13 +676,25 @@ export function t3RuntimesOf(deps: T3RuntimeDeps = REAL_T3_RUNTIME_DEPS): {
       });
     };
 
+    /** The run whose words were published last: another run's start a new paragraph. */
+    let lastWordsRun: number | undefined;
     const followRun = (of: string | ((run: T3Run) => boolean)) => {
+      const n = followers.length;
       followers.push(
         runFollowerOf(of, {
           begun: () => begun.resolve(),
           ended: runEnded,
           toolStarted,
-          update: (u: Update) => onUpdate(u),
+          update: (u: Update) => {
+            if (u.kind === "words") {
+              const apart =
+                lastWordsRun !== undefined && lastWordsRun !== n ? "\n\n" : "";
+              lastWordsRun = n;
+              onUpdate({ ...u, text: apart + u.text });
+              return;
+            }
+            onUpdate(u);
+          },
           used: (usage) => {
             ownUsd =
               doneUsd +
@@ -679,6 +713,7 @@ export function t3RuntimesOf(deps: T3RuntimeDeps = REAL_T3_RUNTIME_DEPS): {
       agentId: agent.id,
       cut: finish,
       runId,
+      isWaiting: () => waiting !== undefined && runId() === undefined,
       runIds: () => followers.flatMap((f) => (f.runId ? [f.runId] : [])),
       stopping: () => {
         isStopping = true;
@@ -738,15 +773,41 @@ export function t3RuntimesOf(deps: T3RuntimeDeps = REAL_T3_RUNTIME_DEPS): {
       }
       throw error;
     }
+    /** The runs of the turn's own message the item being heard names, before its followers hear it. */
+    let messageRuns: string[] = [];
     const ownTasks = tasks.follow(
       threadId,
-      (id) => id !== null && followers.some((f) => f.runId === id)
+      (id) =>
+        id !== null &&
+        (messageRuns.includes(id) || followers.some((f) => f.runId === id))
     );
     unfollow = r.client.follow(threadId, (item) => {
-      for (const f of followers) {
-        f.hear(item);
+      // A lost stream ends the turn once, whatever its runs or tasks owe (Life stops what is left).
+      if (item.kind === "ended") {
+        finish({
+          ok: false,
+          why: `the embedded T3 server ended the thread's stream: ${item.why}`,
+        });
+        return;
       }
-      ownTasks(item);
+      isHearingRoot = true;
+      try {
+        // Its tasks first, so a run's end in the same snapshot is judged on their latest rows.
+        messageRuns =
+          item.kind === "snapshot"
+            ? t3RowsOf(T3Run, item.projection.runs)
+                .filter((run) => run.userMessageId === messageId)
+                .map((run) => run.id)
+            : [];
+        ownTasks(item);
+        // A run's end may follow the next run: the ones followed before this item hear it.
+        for (const f of [...followers]) {
+          f.hear(item);
+        }
+        ownTasks(item);
+      } finally {
+        isHearingRoot = false;
+      }
       endIfOwedNothing();
     });
     if (signal) {
@@ -774,6 +835,35 @@ export function t3RuntimesOf(deps: T3RuntimeDeps = REAL_T3_RUNTIME_DEPS): {
         createdBy: "user",
         creationSource: "server",
         dispatchMode: { targetRunId: runId, type: "steer_active" },
+        messageId: deps.newId(),
+        text,
+        threadId,
+        type: "message.dispatch",
+      });
+      return true;
+    } catch (error) {
+      if (error instanceof T3CallFailed && error.kind === "refused") {
+        return false;
+      }
+      throw error;
+    }
+  };
+
+  /**
+   * His words for the turn on `threadId`: steered into its run under way, or, while it waits for a task's result, a run
+   * of the turn started at once with them (the waiting turn follows T3's next run); false when no turn runs there.
+   */
+  const steerOrStart = async (threadId: string, text: string) => {
+    if (!active.get(threadId)?.isWaiting()) {
+      return await steerInto(threadId, text);
+    }
+    const r = await up();
+    try {
+      await r.client.dispatch({
+        attachments: [],
+        createdBy: "user",
+        creationSource: "server",
+        dispatchMode: { type: "start_immediately" },
         messageId: deps.newId(),
         text,
         threadId,
@@ -831,7 +921,7 @@ export function t3RuntimesOf(deps: T3RuntimeDeps = REAL_T3_RUNTIME_DEPS): {
         throw error;
       }
     },
-    steer: (ref, text) => steerInto(ref, text),
+    steer: (ref, text) => steerOrStart(ref, text),
     stop: async (ref) => {
       await stopRun(ref).catch(observed("stop"));
       await unloading.get(ref);

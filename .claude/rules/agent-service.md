@@ -29,8 +29,8 @@ only in the future, a spoken ask runs however old, a wait has no floor, the main
 waits for a worker's reply, a resumed wake's working notes are not clipped, `create_matter` takes any title, and
 Life's own numbers for agents are his preferences (`eventWakeGapMinutes`, `cardMaxHoldHours`, `notNowHoldHours`,
 `cardDeadlineMarginHours`; and the spending stop's `workSpendingStopPercent`, `importantWorkStopTimes`,
-`pastMonthWakeDelayMinutes`, `callsPastSpendingStop`; today's values by default). Codex's hosted web search is on, a
-`reads` turn's included (T3 has no per-thread switch; `SECURITY.md`). A delegated task's result is never lost to the
+`pastMonthWakeDelayMinutes`, `callsPastSpendingStop`; today's values by default). Codex's hosted web search is on for a full
+turn and off on a `reads` thread (`hostedWebSearchOffThreads`, T3 patch 0006; `SECURITY.md`). A delegated task's result is never lost to the
 turn's end: the turn stays open until each has delivered it.
 
 An agent's own instructions go to its thread alone through T3's host channel (`T3Client.setInstructions`), never into a provider home or file another thread reads ([agent harness](../../docs/agent-harness.md#what-the-agent-needs-before-choosing-a-tool)).

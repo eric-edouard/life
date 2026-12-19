@@ -53,7 +53,7 @@
     {
       "file": "0006-personal-config-off.patch",
       "purpose": "The host-held setting personalHooksAndPlugins: false keeps the user's own hooks and plugins out of every driver while instruction files, skills and MCP servers stay: Claude gets disableAllHooks and each enabled plugin off by name, Codex each listed hook's hooks.state.<key>.enabled=false and plugins.<id>.enabled=false, Pi --no-extensions with its own built-ins and T3's extension loaded by name, in its sessions and its probes; T3's tool hooks still run, and each driver reports hostHooks.personalConfigOff. Remove when upstream T3 can keep a user's own hooks and plugins out of a session.",
-      "sha256": "fc0df715c2f0d1d052368877f98f4ab00118a0826eae3a0ea6a42d7788e969e0"
+      "sha256": "56d2beb485116dd0e87d383c23603d39e9a91c39de94454fbc5e09ffd5ef1c81"
     }
   ],
   "production": {

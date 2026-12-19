@@ -7,6 +7,7 @@ import type {
   SelectionOption,
 } from "../../../core/model-selection";
 import { AGENT_CHOICES } from "../../../core/paths";
+import { READS_THREAD } from "../send-guard";
 
 // T3's catalog of what an agent can run on, read over its own `server.getConfig` (`config.providers`, one per provider
 // instance): Life lists the instances that are ready and signed in, with their models and each model's options, and
@@ -82,6 +83,7 @@ const Config = z
     /** The settings T3 runs on: a settings file it rejected leaves its defaults, without Life's. */
     settings: z
       .object({
+        hostedWebSearchOffThreads: z.array(z.string()).optional(),
         personalHooksAndPlugins: z.boolean().optional(),
         toolHooks: z.array(z.unknown()).optional(),
       })
@@ -122,6 +124,9 @@ export function t3RefusalOf(
   }
   if (settings?.personalHooksAndPlugins !== false) {
     return "T3 lets his own hooks and plugins run (it didn't take Life's settings)";
+  }
+  if (!settings.hostedWebSearchOffThreads?.includes(READS_THREAD)) {
+    return "T3 leaves Codex's web search on read-only turns (it didn't take Life's settings)";
   }
   const p = config.providers.find((each) => each.instanceId === instanceId);
   if (p === undefined) {

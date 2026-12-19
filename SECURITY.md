@@ -102,7 +102,8 @@ own T3 thread under the send guard. A `reads` turn runs on a thread whose id Lif
 (`READS_THREAD`), and the send guard refuses every call on such a thread but its two tool servers' and its provider's
 lookup of deferred tool schemas (`ToolSearch`, `tool_search`, by exact name: it runs nothing; the allowance trusts the name, so on Pi an extension that registers a tool named `tool_search` would run) (`readsRefusalOf`): no host file read, shell, write, provider subagent or T3 tool runs, whatever the provider offers
 it. Web: Claude Code's WebSearch and WebFetch are its own tools, so the guard sees and refuses them; Codex's hosted web
-search is off on every thread under the hooks; Pi has no web tool. It runs on the same T3 instance as a full turn, so,
+search is off on a `reads` thread (`hostedWebSearchOffThreads`, Life's T3 patch 0006), so its page opens can't carry
+his data to an address a stranger's words named; Pi has no web tool. It runs on the same T3 instance as a full turn, so,
 by the owner's decision of 19 Dec 2026, its context may carry his instruction files, his skill list and his MCP
 servers' tool lists (those servers start for it), while his own plugins and hooks stay out as for every agent (`personalHooksAndPlugins: false`,
 T3 patch 0006); it is told up front which of its tool servers it can call
@@ -192,8 +193,8 @@ T3's `toolHooks` (`guardToolHooksOf`) before and after every call whatever its s
 Code and a Codex subagent's own call was refused, `t3-tool-hooks.test.ts`); a refusal, or any failure of the hook,
 refuses the call and T3 shows the reason to the model. A provider's hosted tools run at the provider, out of the
 hooks' reach: Codex's web search runs at OpenAI (already a recipient, "What leaves the Mac"), outside the send guard, on
-every turn, a `reads` turn included, since T3 gives the host no per-thread switch for it (the owner's decision of 19 Dec
-2026 after the limits inventory, "All as recommended", web search on); Claude Code's WebSearch stays on (its call passes the
+a full turn (the owner's decision of 19 Dec 2026 after the limits inventory, "All as recommended", web search on), never
+on a `reads` turn (Life holds `hostedWebSearchOffThreads: ["life-reads-"]`, which T3 patch 0006 applies per thread); Claude Code's WebSearch stays on (its call passes the
 hooks, its search runs at Anthropic). Real Codex and Claude Code on the embedded T3, against a
 made-up model endpoint, had `gog gmail send` and a connector write refused before they ran, let a read run with the
 outside-content notice beside it, and recorded the act under T3's thread (`t3-tool-hooks.test.ts`, 19 Dec 2026). His

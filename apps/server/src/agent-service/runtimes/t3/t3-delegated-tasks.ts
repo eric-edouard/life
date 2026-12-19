@@ -20,9 +20,14 @@ const SETTLED: ReadonlySet<string> = new Set([
 /** A result T3 has not yet handed a run of the parent (`completionDelivery.state`). */
 const UNDELIVERED: ReadonlySet<string> = new Set(["claimed", "pending"]);
 
-/** Whether task `t` still owes its parent: it runs, or T3 has its result to deliver. Pure. */
+/**
+ * Whether task `t` still owes its parent: a task T3 runs (`app_owned`) that runs, or whose result T3 has to deliver. A
+ * provider's own subagent may idle unparked for ever and delivers nothing through T3, so it never holds a turn. Pure.
+ */
 const isOwing = (t: T3Subagent) =>
-  !SETTLED.has(t.status) || UNDELIVERED.has(t.completionDelivery?.state ?? "");
+  t.origin === "app_owned" &&
+  (!SETTLED.has(t.status) ||
+    UNDELIVERED.has(t.completionDelivery?.state ?? ""));
 
 /** The tasks a stream item says thread `threadId` delegated: each with its child thread. Pure. */
 const tasksIn = (threadId: string, item: T3StreamItem | { kind: "ended" }) => {

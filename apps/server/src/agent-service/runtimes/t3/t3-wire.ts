@@ -47,6 +47,8 @@ export const RUN_ENDS = [
   "cancelled",
   "rolled_back",
 ] as const;
+/** Whether a run's status is one of its ends. */
+export const IS_RUN_END: ReadonlySet<string> = new Set(RUN_ENDS);
 const RunStatus = z.enum([
   "preparing",
   "queued",
@@ -117,6 +119,8 @@ export const T3Subagent = z.object({
   driver: z.string().optional(),
   executedModel: z.string().nullable().optional(),
   model: z.string().nullable().optional(),
+  /** `app_owned` for a task T3 runs (`delegate_task`), `provider_native` for a provider's own subagent. */
+  origin: z.string().optional(),
   providerInstanceId: z.string().nullable().optional(),
   runId: z.string().nullable(),
   status: z.string(),
