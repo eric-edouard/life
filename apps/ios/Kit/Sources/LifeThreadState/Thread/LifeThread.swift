@@ -504,7 +504,7 @@ public final class LifeThread {
         guard case .thread(let push?, let shown, let origin, let client) = route,
             let paired, PairingStamp(life: origin, client: client).matches(paired)
         else { return false }
-        let read: LifeConversationRead
+        let read: ThreadRead
         do { read = try await api.readLifeConversation(pushId: push, for: paired.target, timeout: 10) } catch {
             return false
         }
