@@ -11,11 +11,8 @@ import type { Usage } from "./contract";
 // The spending stop inside a turn (the v4.1 plan, owed before live admission on the embedded T3): as a turn runs, what
 // it has cost so far, at its model's list price, goes to the agent tool server (`POST /spending/<agent>`, the agent
 // service's `spendingStopInTurn`) under the turn's own credential; once the agent service answers a stop, the runtime
-// tells the agent the stop's line and ends the turn if it keeps working (`t3-runtime.ts`). An agent tool server that
+// tells the agent the stop's line and ends the turn if it keeps working past his `callsPastSpendingStop` (`t3-runtime.ts`). An agent tool server that
 // cannot answer stops nothing.
-
-/** How many tool calls a turn may start past its stop's line before it is ended. */
-export const CALLS_PAST_STOP = 5;
 
 /** The unpriced models this process has logged, each once. */
 const unpricedLogged = new Set<string>();

@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-// His preferences: how soon Life asks, pushes, wakes and adds, each a setting (`wire/settings/setting-definitions.ts`) changed
+// His preferences: how soon Life asks, pushes, wakes and adds, and where agents' spending stops, each a setting (`wire/settings/setting-definitions.ts`) changed
 // through `changeSetting` (`null` puts one back to its default). Only Life's pacing: a safety rule (the send guard,
 // a send only as the exact draft he tapped, what leaves the Mac) is never one.
 
@@ -21,6 +21,14 @@ const FIELDS = {
   minInterruptImpact: z.enum(["low", "medium", "high"]),
   /** How long an agent's card is held when the moment is not right ("not now", `holdsWantedOf`), at most `cardMaxHoldHours`. */
   notNowHoldHours: z.number().int().min(0).max(72),
+  /** How long a wake that is not his answer waits once the month's amount is passed (`wakeDue`); 0 never slows. */
+  pastMonthWakeDelayMinutes: z.number().int().min(0).max(1440),
+  /** How many tool calls a turn may start past its spending stop's line before it is stopped (`t3-runtime.ts`). */
+  callsPastSpendingStop: z.number().int().min(0).max(50),
+  /** How many times the usual spending stop an important piece of work gets (`spendingStopOf`). */
+  importantWorkStopTimes: z.number().int().min(1).max(10),
+  /** A piece of work's spending stop, in percent of the month's amount, unless his budget says otherwise (`spendingStopOf`). */
+  workSpendingStopPercent: z.number().min(0.1).max(100),
   /** How long a wake on his own promise waits for him to do it himself (`isOwnPromiseWaitingOf`); 0 wakes at once. */
   ownPromiseWaitHours: z.number().int().min(0).max(72),
   /** A card's push is time-sensitive this many hours before its deadline (`pushLevelOf`); 0 never by deadline alone. */
@@ -37,12 +45,16 @@ export const PREFERENCE_DEFAULTS: Required<Preferences> = {
   askWithinDays: 3,
   autoAddDaily: 3,
   calendarReminderMinutes: 30,
+  callsPastSpendingStop: 5,
   cardDeadlineMarginHours: 3,
   cardMaxHoldHours: 12,
   eventWakeGapMinutes: 10,
+  importantWorkStopTimes: 3,
   minInterruptImpact: "medium",
   notNowHoldHours: 3,
   ownPromiseWaitHours: 3,
+  pastMonthWakeDelayMinutes: 60,
   urgentWithinHours: 3,
   wakeSettleSeconds: 60,
+  workSpendingStopPercent: 2,
 };

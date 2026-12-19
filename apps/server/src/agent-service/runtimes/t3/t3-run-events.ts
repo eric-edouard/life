@@ -178,7 +178,10 @@ export function runFollowerOf(
     }
     if (i.type === "error") {
       lastError =
-        i.text ?? (typeof i.message === "string" ? i.message : lastError);
+        i.text ??
+        (typeof i.message === "string" ? i.message : undefined) ??
+        i.failure?.message ??
+        lastError;
       return;
     }
     const title = toolTitleOf(i);

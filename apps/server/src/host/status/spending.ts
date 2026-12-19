@@ -8,7 +8,7 @@ import type { LogEvent } from "../../core/log";
 import { log, logDays, logEvents } from "../../core/log";
 import { errorOf } from "../../core/log-line";
 import { LIFE_STATE_DIR } from "../../core/paths";
-import { readMonthlyUsd, settings } from "../../core/settings";
+import { readMonthlyUsd, readPreferences, settings } from "../../core/settings";
 import { decidingOf, instructionsFor } from "../../memory/ledger/instructions";
 import { assembleRuns } from "../../memory/runs/run-log";
 import { spareQuota } from "../../memory/runs/schedule";
@@ -285,9 +285,6 @@ export async function spendGuard(engine?: Engine, today = dayNow()) {
 export const meteredUsageCostOf = (d: Pick<DaySpending, "byProvider">) =>
   d.byProvider.reduce((n, p) => n + p.billedUsd, 0);
 
-/** One piece of work's share of the month: 2%, three times that for an important one (`isImportant`). */
-const STOP_SHARE = 0.02;
-const IMPORTANT_TIMES = 3;
 const AMOUNT = /\d+(?:[.,]\d+)?/;
 /** A budget line's first number, none read as no cap. */
 const amountOf = (text: string) =>
@@ -307,9 +304,17 @@ export function spendingStopOf(
   if (said) {
     return Number(said.replace(",", "."));
   }
-  return monthly === undefined
-    ? undefined
-    : monthly * STOP_SHARE * (isImportant ? IMPORTANT_TIMES : 1);
+  if (monthly === undefined) {
+    return undefined;
+  }
+  // One piece of work's share of the month, his preferences: 2% by default, three times that when important.
+  const { importantWorkStopTimes, workSpendingStopPercent } = readPreferences();
+  return (
+    (monthly *
+      workSpendingStopPercent *
+      (isImportant ? importantWorkStopTimes : 1)) /
+    100
+  );
 }
 
 /**

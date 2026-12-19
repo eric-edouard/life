@@ -28,7 +28,6 @@ const T3ToolCall = z.object({
   event: z.enum(["preToolUse", "postToolUse"]),
   input: z.unknown(),
   isSubagent: z.boolean(),
-  kind: z.string(),
   threadId: z.string().min(1),
   toolName: z.string().min(1),
 });
@@ -41,9 +40,19 @@ const commandOf = (input: unknown) => {
   return Array.isArray(command) ? command.join(" ") : command;
 };
 
+/** Every driver's shell tool, by the name it gives T3 (Claude Code's `Bash`, Codex's `exec_command`/`shell`, Pi's `bash`). */
+const SHELLS = new Set([
+  "Bash",
+  "bash",
+  "exec_command",
+  "local_shell",
+  "shell",
+  "shell_command",
+]);
+
 /** T3's call as the guard reads it, said once here: every driver's shell is `Bash` (PowerShell keeps its own name). Pure. */
 const guardedCallOf = (c: T3ToolCall): GuardedCall =>
-  c.kind === "shell" && c.toolName.toLowerCase() !== "powershell"
+  SHELLS.has(c.toolName)
     ? {
         isHelper: c.isSubagent,
         tool_input: { command: commandOf(c.input) },

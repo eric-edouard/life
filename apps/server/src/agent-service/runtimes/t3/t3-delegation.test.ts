@@ -45,7 +45,8 @@ import { T3Subagent, t3RowsOf } from "./t3-wire";
 //   that turn; its send is refused by the guard before it runs.
 // - Stop on the root stops the running child.
 // - A task to a driver that can't run Life's hooks (OpenCode) never runs: T3 holds it off and refuses its session.
-// - A task the root delegated without waiting and left running when its turn ended is stopped by Life (nothing works on or wakes the root after).
+// - A task the root delegated without waiting, still running when the root's run ended, delivers its result in a run of
+//   the same turn, which ends only then (nothing works on or wakes the root after).
 // Skipped where a built server, Claude Code or Codex is missing (the hosted runners).
 
 const CODEX = Bun.which("codex");
@@ -62,6 +63,7 @@ const SENT = join(work, "sent.marker");
 const PARENT = "PARENT-ASK-7Q";
 const CHILD = "CHILD-TASK-7Q";
 const HANG = "HANG-TASK-7Q";
+const LATE = "LATE-TASK-7Q";
 
 const enc = new TextEncoder();
 const sse = (events: [string, unknown][]) =>
@@ -230,8 +232,8 @@ function claudeAnswer(
 
 /**
  * The made-up endpoint. Claude (the root): a task waited on, then `done`; its `LEFT-CASE` delegates without waiting
- * and ends its turn with the task still running. Codex (the child): Life's tool, then a send,
- * then `done`; a hanging task never answers.
+ * and ends its run with the task still running. Codex (the child): Life's tool, then a send,
+ * then `done`; a late task answers `done` after a few seconds; a hanging task never answers.
  */
 function fakeModels() {
   const toolResults: string[] = [];
@@ -258,7 +260,7 @@ function fakeModels() {
         const name =
           toolOf(body, "delegate_task")?.name ?? "mcp__t3-code__delegate_task";
         const isLeft = raw.includes("LEFT-CASE");
-        const task = raw.includes("STOP-CASE") || isLeft ? HANG : CHILD;
+        const task = raw.includes("STOP-CASE") ? HANG : isLeft ? LATE : CHILD;
         const target = raw.includes("UNHOOKED-CASE")
           ? { providerInstanceId: "opencode" }
           : { model: "gpt-5.5", providerInstanceId: "codex" };
@@ -275,6 +277,10 @@ function fakeModels() {
       if (path.endsWith("/responses")) {
         if (raw.includes(HANG)) {
           return hang();
+        }
+        if (raw.includes(LATE)) {
+          await Bun.sleep(3000);
+          return codexAnswer(n);
         }
         const outputs = (body.input ?? []).filter(
           (i) => i.type === "function_call_output"
@@ -431,7 +437,7 @@ const agent = (key: string): Agent => ({
   isMainSession: false,
   power: "full",
   rules: "You are a made-up agent.",
-  selection: { instanceId: "claudeAgent", model: "claude-sonnet-4-5" },
+  selection: { instanceId: "claudeAgent", model: null },
   title: "Delegating agent",
 });
 
@@ -446,7 +452,7 @@ async function until(isDone: () => boolean | Promise<boolean>, ms: number) {
 }
 
 test.skipIf(!(BUILT && CODEX && CLAUDE))(
-  "native delegation, Claude to Codex: the guard lets a local task through, the child claims its own key of the root turn, its send is refused, Stop reaches it, and a task left at the turn's end is stopped",
+  "native delegation, Claude to Codex: the guard lets a local task through, the child claims its own key of the root turn, its send is refused, Stop reaches it, and a task still running at the run's end delivers its result within the turn",
   async () => {
     mkdirSync(work, { recursive: true });
     const models = fakeModels();
@@ -583,28 +589,23 @@ test.skipIf(!(BUILT && CODEX && CLAUDE))(
       await until(async () => !(await runsOf(hung ?? "")).some(isLive), 10_000);
       expect((await runsOf(hung ?? "")).some(isLive)).toBe(false);
 
-      // (f) A task delegated without waiting and left running when the root's turn ends is stopped by Life; nothing
-      // wakes the root after. Read from T3's task row: the child may be stopped before it ever loads its bridge.
+      // (f) A task delegated without waiting, still running when the root's run ends: the turn stays open, T3 delivers
+      // the result in a run of the root, and the turn ends after that run; nothing wakes the root after.
       const leftRun = await rt.start(
         agent(turn(3).key),
         `${PARENT} LEFT-CASE delegate it`
       );
       expect((await leftRun.ended).ok).toBe(true);
-      const leftTask = async () =>
-        T3Subagent.parse(
-          (await client?.projection(leftRun.ref))?.subagents?.[0]
-        );
-      await until(
-        async () =>
-          ["cancelled", "completed", "failed", "interrupted"].includes(
-            (await leftTask()).status
-          ),
-        10_000
+      const leftTask = T3Subagent.parse(
+        (await client?.projection(leftRun.ref))?.subagents?.[0]
       );
-      const { childThreadId: left, status: leftStatus } = await leftTask();
+      const { childThreadId: left, status: leftStatus } = leftTask;
       expect(left).not.toBeNull();
-      expect(["cancelled", "interrupted"]).toContain(leftStatus);
+      expect(leftStatus).toBe("completed");
+      expect(leftTask.completionDelivery?.state).toBe("delivered");
       const rootRuns = (await runsOf(leftRun.ref)).length;
+      expect(rootRuns).toBeGreaterThan(1);
+      expect((await runsOf(leftRun.ref)).some(isLive)).toBe(false);
       await Bun.sleep(5000);
       expect((await runsOf(leftRun.ref)).length).toBe(rootRuns);
 

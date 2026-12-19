@@ -11,7 +11,7 @@ export const OUTSIDE_NOTICE =
 
 /** What goes beside a delegated task's result (`delegate_task`, `task_status`), where T3's own words may say to end the turn: the fact Life's code enforces. */
 export const DELEGATED_NOTICE =
-  'A result that arrives while this turn runs reaches you; when this turn ends, unfinished tasks are stopped and their results are lost. To stay in the turn for a result, call `delegate_task` with mode "wait" (up to 45 s) or check with `task_status`.';
+  "Its result reaches you in this turn, which stays open until every task you delegated has delivered its result; Stop stops them with it.";
 
 /** The connector's reads (`mcp__life_connector__…`): wrapped as data where they are made, within their own budget (`tool()`, `host/http/mcp-tool.ts`). */
 export const CONNECTOR_TOOL = `mcp__${READS_SERVER}__`;

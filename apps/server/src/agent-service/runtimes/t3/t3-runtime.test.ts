@@ -5,13 +5,15 @@ import { readAgentChoices } from "../../../agent-service-reads/agent-choices";
 import { actTurnsOf } from "../../../agent-service-reads/agent-reads";
 import { SCHEMA } from "../../../agent-service-reads/agent-service-schema";
 import { AGENT_CHOICES } from "../../../core/paths";
+import { PREFERENCE_DEFAULTS } from "../../../core/preferences";
 import { listUsdOf } from "../../../core/prices";
+import { readSettings, SETTINGS, writeSettings } from "../../../core/settings";
 import { dayNow } from "../../../memory/time/zone-store";
 import { holdTurnSession } from "../../store/agent-session-writes";
 import type { Agent, RunEnd, Update } from "../contract";
 import { PrePromptCancelled, SessionLive } from "../contract";
 import { READS_THREAD, readsRefusalOf } from "../send-guard";
-import { CALLS_PAST_STOP, runningUsdOf } from "../spending-in-turn";
+import { runningUsdOf } from "../spending-in-turn";
 import type { T3Client, T3Instructions } from "./t3-client";
 import { T3CallFailed } from "./t3-client";
 import type { T3RuntimeDeps } from "./t3-runtime";
@@ -396,7 +398,7 @@ test("a new session launches a thread at his model and effort, arms the turn's c
   ]);
 });
 
-test("a thread the turn delegated claims its own key of the turn through T3's lineage; tasks left at the run's end are stopped", async () => {
+test("a thread the turn delegated claims its own key of the turn through T3's lineage, and none once the turn is over", async () => {
   const task = { childThreadId: "child", runId: "run_1", status: "running" };
   const f = fakeT3({
     threads: {
@@ -435,6 +437,43 @@ test("a thread the turn delegated claims its own key of the turn through T3's li
   expect(
     await claimT3Tools("child", "reads", t3BridgeSecret(), () => "trn_child")
   ).toBeUndefined();
+});
+
+test("a turn whose task still runs at its run's end waits for the result; his Stop ends it at once and stops the task", async () => {
+  const f = fakeT3();
+  const rt = t3RuntimeOf(f.deps);
+  const r = await rt.talk(agent(), null, "Delegate it.", () => undefined);
+  f.run("id_1", "id_2", "running");
+  f.play("id_1", {
+    event: {
+      payload: {
+        childThreadId: "child",
+        driver: "codex",
+        runId: "run_1",
+        status: "running",
+        threadId: "id_1",
+      },
+      type: "subagent.updated",
+    },
+    kind: "event",
+    sequence: 4,
+  });
+  f.run("id_1", "id_2", "completed");
+  let isEnded = false;
+  r.ended.then(
+    () => {
+      isEnded = true;
+    },
+    () => undefined
+  );
+  await Bun.sleep(1);
+  expect(isEnded).toBe(false);
+  expect(dispatched(f, "thread.stop")).toEqual([]);
+  await rt.stop("id_1");
+  expect((await r.ended).why).toBe("cancelled");
+  expect(dispatched(f, "thread.stop")).toContainEqual(
+    expect.objectContaining({ stopDelegatedTasks: true, threadId: "id_1" })
+  );
 });
 
 test("acts-keep-their-turn: a launch whose reply is lost still leaves the turn on its thread, so the acts T3's hooks name by that thread find the turn", async () => {
@@ -628,7 +667,13 @@ test("a steer goes into the running run by its id; none runs, or T3 refuses: fal
   expect(await rt.steer("id_1", "refused")).toBe(false);
 });
 
-test("the spending stop tells the agent its line once, then stops a turn that keeps calling tools", async () => {
+test("the spending stop tells the agent its line once, then stops a turn that keeps calling tools past his callsPastSpendingStop", async () => {
+  const before = readSettings();
+  const callsPast = 2;
+  writeSettings(SETTINGS, {
+    ...before,
+    preferences: { callsPastSpendingStop: callsPast },
+  });
   const f = fakeT3();
   const asked: number[] = [];
   const rt = t3RuntimeOf({
@@ -654,13 +699,17 @@ test("the spending stop tells the agent its line once, then stops a turn that ke
       text: "Stop: this turn passed its spending limit.",
     }),
   ]);
-  for (let i = 0; i <= CALLS_PAST_STOP; i += 1) {
-    expect(dispatched(f, "thread.stop")).toHaveLength(0);
-    f.item("id_1", {
-      id: `tool_${i}`,
-      status: "running",
-      type: "command_execution",
-    });
+  try {
+    for (let i = 0; i <= callsPast; i += 1) {
+      expect(dispatched(f, "thread.stop")).toHaveLength(0);
+      f.item("id_1", {
+        id: `tool_${i}`,
+        status: "running",
+        type: "command_execution",
+      });
+    }
+  } finally {
+    writeSettings(SETTINGS, before);
   }
   await Bun.sleep(1);
   expect(dispatched(f, "thread.stop")).toHaveLength(1);
@@ -730,7 +779,7 @@ test("delegated-task-spend-counts: a task's child usage, at its own provider's p
     }),
   ]);
   // The root waits on its task; the child's own calls past the line stop the turn (and its tasks with it).
-  for (let i = 0; i <= CALLS_PAST_STOP; i += 1) {
+  for (let i = 0; i <= PREFERENCE_DEFAULTS.callsPastSpendingStop; i += 1) {
     expect(dispatched(f, "thread.stop")).toHaveLength(0);
     f.item("child", {
       id: `tool_${i}`,
@@ -820,6 +869,38 @@ test("delegated-task-later-runs-free: every run of a delegated child counts, sum
   childRun(1, 100);
   childRun(2, 900);
   f.run("id_1", "id_2", "completed");
+  // The task still owes its result: T3 delivers it in a run of the turn, and the turn ends after that run.
+  const taskIs = (status: string, delivery: string) =>
+    f.play("id_1", {
+      event: {
+        payload: {
+          childThreadId: "child",
+          completionDelivery: { state: delivery },
+          driver: "codex",
+          runId: "run_1",
+          status,
+          threadId: "id_1",
+        },
+        type: "subagent.updated",
+      },
+      kind: "event",
+      sequence: 7,
+    });
+  let isEnded = false;
+  r.ended.then(
+    () => {
+      isEnded = true;
+    },
+    () => undefined
+  );
+  taskIs("completed", "pending");
+  await Bun.sleep(1);
+  expect(isEnded).toBe(false);
+  f.run("id_1", "msg_result", "running", 2);
+  taskIs("completed", "delivered");
+  await Bun.sleep(1);
+  expect(isEnded).toBe(false);
+  f.run("id_1", "msg_result", "completed", 2);
   // The fake prices a run at its input tokens / 1000.
   expect((await r.ended).usage?.delegatedUsd).toBeCloseTo(1);
   await Bun.sleep(1);

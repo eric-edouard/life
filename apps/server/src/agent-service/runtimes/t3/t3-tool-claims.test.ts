@@ -63,7 +63,7 @@ const claim = (thread: string, door = "mcp") =>
   claimT3Tools(thread, door, secret, issue);
 const readNow = () =>
   readT3With({
-    armedRun: (id) => (id === "thread-root" ? rootRun : undefined),
+    armedRuns: (id) => (id === "thread-root" ? (rootRun ? [rootRun] : []) : []),
     thread: (id) => Promise.resolve(threads[id]),
   });
 
@@ -109,7 +109,7 @@ test("(b) a root re-armed during the child's lookup gives it nothing", async () 
   armTurn(1);
   made("thread-child", "thread-root", "run-1");
   readT3With({
-    armedRun: () => rootRun,
+    armedRuns: () => (rootRun ? [rootRun] : []),
     thread: (id) =>
       id === "thread-child" ? read.promise : Promise.resolve(threads[id]),
   });
@@ -192,22 +192,22 @@ test("what can't be read refuses: no reads, a failed read, no record, no known r
   made("thread-child", "thread-root", "run-1");
   expect(await claim("thread-child")).toBeUndefined();
   readT3With({
-    armedRun: () => rootRun,
+    armedRuns: () => (rootRun ? [rootRun] : []),
     thread: () => Promise.reject(new Error("T3 is down")),
   });
   expect(await claim("thread-child")).toBeUndefined();
   readT3With({
-    armedRun: () => rootRun,
+    armedRuns: () => (rootRun ? [rootRun] : []),
     thread: () => Promise.resolve(undefined),
   });
   expect(await claim("thread-child")).toBeUndefined();
   readT3With({
-    armedRun: () => undefined,
+    armedRuns: () => [],
     thread: (id) => Promise.resolve(threads[id]),
   });
   expect(await claim("thread-child")).toBeUndefined();
   readT3With({
-    armedRun: () => {
+    armedRuns: () => {
       throw new Error("no follower");
     },
     thread: (id) => Promise.resolve(threads[id]),
