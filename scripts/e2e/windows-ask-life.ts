@@ -110,6 +110,8 @@ const init = async () => {
     headers: {
       authorization: `Bearer ${key}`,
       "content-type": "application/json",
+      // The page's own origin: `POST /run` refuses any other.
+      origin: setupUrl.origin,
     },
     method: "POST",
     signal: AbortSignal.timeout(UP_MS),
