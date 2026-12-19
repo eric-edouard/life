@@ -1,15 +1,16 @@
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 
+import { clock } from "@life/server/src/core/clock";
 import { z } from "zod";
 
-import { fakeModels } from "../../apps/server/src/agent-service/test-support/fake-models";
 import { linesFrom } from "../../apps/server/src/core/line-stream";
 import {
   AGENT_TOOL_PORT,
   MAIN_SESSION_PATH,
 } from "../../apps/server/src/host/connector/connector-http";
 import { parseScriptArgs } from "../shared/script-cli";
+import { fakeModels } from "./fake-models";
 
 // Ask Life in the installed Windows Life (plan 2026-12-19-windows-device-free, M5, G5), on a disposable runner: Life
 // set up by setup's own first command (`init`, through the setup page's `POST /run`; M3 drives the page itself), its
@@ -52,8 +53,8 @@ await mkdir(out, { recursive: true });
 
 /** The agent service's tool server, once it answers at all. */
 const waitForDoor = async () => {
-  const until = Date.now() + UP_MS;
-  while (Date.now() < until) {
+  const until = clock().getTime() + UP_MS;
+  while (clock().getTime() < until) {
     const up = await fetch(`http://127.0.0.1:${AGENT_TOOL_PORT}/`, {
       signal: AbortSignal.timeout(5000),
     }).catch(() => undefined);
@@ -150,10 +151,10 @@ try {
   await init();
   await pick();
   await waitForDoor();
-  const started = Date.now();
+  const started = clock().getTime();
   // Just set up, the runtime may still be starting: its error says to ask again, and he would, a moment later.
   let plain: unknown;
-  for (let i = 1; Date.now() < started + UP_MS; i++) {
+  for (let i = 1; clock().getTime() < started + UP_MS; i++) {
     plain = await ask(
       "ASK-PLAIN What is on my plate today?",
       `e2e-plain-${runId}-${i}`

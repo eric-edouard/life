@@ -9,10 +9,10 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
+import type { Heard } from "../../../../../../scripts/e2e/fake-models";
+import { fakeModels } from "../../../../../../scripts/e2e/fake-models";
 import { AGENT_ACTS_ENV, ROOT_SESSIONS_ENV } from "../../../core/agent-acts";
 import { embeddedT3Dir } from "../../../core/platform";
-import type { Heard } from "../../test-support/fake-models";
-import { fakeModels } from "../../test-support/fake-models";
 import type { Agent } from "../contract";
 import { SEND_FACTS_ENV } from "../send-guard";
 import { guardToolHooksOf } from "../send-guard-env";
