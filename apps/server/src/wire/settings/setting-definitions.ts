@@ -371,11 +371,7 @@ export function settingsWithOf(
     const here = path === "" ? part : `${path}.${part}`;
     const parent = rest.length > 0 ? settingDefinitionOf(here) : undefined;
     const atPart: unknown = at[part];
-    if (
-      parent?.kept &&
-      typeof atPart !== "undefined" &&
-      !parent.kept.isOn(atPart)
-    ) {
+    if (parent?.kept && !parent.kept.isOn(atPart)) {
       throw new Error(
         `Not done: \`${here}\` is off; turn \`${here}\` on first.`
       );
