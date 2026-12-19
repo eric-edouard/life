@@ -76,11 +76,14 @@ const saveStream = async (
   const fd = openSync(path, "wx", mode);
   try {
     const reader = stream.getReader();
+    let n = 0;
     for (;;) {
       const { done, value } = await reader.read();
       if (done) {
         break;
       }
+      n += value.length;
+      if (n % 1000 < value.length) { console.error(`[trace] ${new Date().toISOString()} bytes ${n}`); }
       for (let at = 0; at < value.length; ) {
         at += writeSync(fd, value, at);
       }
@@ -209,11 +212,14 @@ const downloadCodex = async (
   version: string,
   load: PackageFetch = fetch
 ): Promise<string> => {
+  console.error(`[trace] ${new Date().toISOString()} rel start`);
   const data = await releaseOf(version, load);
+  console.error(`[trace] ${new Date().toISOString()} rel end`);
   const url = data.dist.tarball;
   const archive = join(folder, "package.tgz");
   const hash = new Bun.CryptoHasher("sha512");
   const body = await request(url, load);
+  console.error(`[trace] ${new Date().toISOString()} body got`);
   await saveStream(body.pipeThrough(bounded(MAX_DOWNLOAD, hash)), archive, 0o600);
   if (`sha512-${hash.digest("base64")}` !== data.dist.integrity) {
     throw new Error("Codex package integrity check failed.");
