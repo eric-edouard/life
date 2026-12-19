@@ -90,15 +90,24 @@ function lexemesOf(blob: Uint8Array) {
 }
 
 /** The street-level address of a reverse-geocoded location (an NSKeyedArchiver archive of a postal address). */
-function addressOf(blob: Uint8Array) {
-  const { deref, root } = readKeyedArchive(blob);
-  const top = root as { postalAddress?: Plist };
-  const postal = deref(top.postalAddress) as Record<string, Plist> | undefined;
-  return (["_street", "_subLocality", "_city", "_country"] as const)
-    .map((k) => deref(postal?.[k]))
-    .filter((v): v is string => typeof v === "string" && v !== "$null")
-    .map((v) => v.replaceAll("\n", ", "))
-    .join(", ");
+function addressOf(blob: Uint8Array | null) {
+  if (!blob) {
+    return "";
+  }
+  try {
+    const { deref, root } = readKeyedArchive(blob);
+    const top = root as { postalAddress?: Plist } | null | undefined;
+    const postal = deref(top?.postalAddress) as
+      | Record<string, Plist>
+      | undefined;
+    return (["_street", "_subLocality", "_city", "_country"] as const)
+      .map((k) => deref(postal?.[k]))
+      .filter((v): v is string => typeof v === "string" && v !== "$null")
+      .map((v) => v.replaceAll("\n", ", "))
+      .join(", ");
+  } catch {
+    return "";
+  }
 }
 
 export const PHOTOS_ANALYSIS_SHAPE: StoreShape = {
@@ -266,8 +275,9 @@ function eventOf(
       })
     ).values(),
   ];
+  const address = addressOf(r.address);
   const photo: Photo = {
-    ...(r.address ? { address: addressOf(r.address) } : {}),
+    ...(address ? { address } : {}),
     ...(r.caption ? { caption: r.caption } : {}),
     ...(description ? { description } : {}),
     ...(r.favorite ? { favorite: true } : {}),

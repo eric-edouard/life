@@ -1,10 +1,9 @@
 import type { Database } from "bun:sqlite";
-import { writeFileSync } from "node:fs";
 
 import { z } from "zod";
 
 import { clock, HOUR } from "../../core/clock";
-import { readJson } from "../../core/files";
+import { readJson, writeJson } from "../../core/files";
 import type { Descriptor } from "../shared/contract";
 import { call, voiceServerMissing } from "./voice-server-call";
 import type { Store } from "./voice-store";
@@ -359,7 +358,7 @@ export const poll = async (
       typeof handledPress.get(p.id)?.handled_at !== "string"
   );
   const touched = apply(store, page);
-  writeFileSync(store.cursor, `${JSON.stringify({ cursor: page.cursor })}\n`);
+  writeJson(store.cursor, { cursor: page.cursor });
   if (!page.more) {
     store.db.transaction(() => {
       store.db.run("delete from refold_turn_seen");

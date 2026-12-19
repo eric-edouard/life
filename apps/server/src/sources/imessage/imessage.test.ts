@@ -37,6 +37,43 @@ test("text is recovered from an archived attributed string", () => {
   expect(textFromAttributedBody(blob)).toBe("Ça marche, à demain");
 });
 
+test("textFromAttributedBody handles 0x82 65KB+ strings and returns empty on truncated 0x81/0x82 blobs", () => {
+  const prefix = Buffer.concat([
+    Buffer.from("NSString", "latin1"),
+    Buffer.from([0x01, 0x94, 0x84, 0x01, 0x2b]),
+  ]);
+  // Truncated before length, after 0x81 (0 or 1 byte), and after 0x82 (0..3 bytes).
+  expect(textFromAttributedBody(prefix)).toBe("");
+  expect(
+    textFromAttributedBody(Buffer.concat([prefix, Buffer.from([0x81])]))
+  ).toBe("");
+  expect(
+    textFromAttributedBody(Buffer.concat([prefix, Buffer.from([0x81, 0x10])]))
+  ).toBe("");
+  expect(
+    textFromAttributedBody(Buffer.concat([prefix, Buffer.from([0x82])]))
+  ).toBe("");
+  expect(
+    textFromAttributedBody(
+      Buffer.concat([prefix, Buffer.from([0x82, 0x01, 0x02, 0x03])])
+    )
+  ).toBe("");
+
+  // Valid 65KB+ 0x82 message (32-bit LE length).
+  const longText = "a".repeat(66_000);
+  const longBody = Buffer.from(longText, "utf8");
+  const len4 = Buffer.alloc(4);
+  len4.writeUInt32LE(longBody.length, 0);
+  const longBlob = Buffer.concat([
+    prefix,
+    Buffer.from([0x82]),
+    len4,
+    longBody,
+    Buffer.from([0x86]),
+  ]);
+  expect(textFromAttributedBody(longBlob)).toBe(longText);
+});
+
 test("his Contacts name a 1:1 chat Messages knows only by its number (an empty name is none)", () => {
   const db = imessageFixture("salut");
   const since = new Date(Date.now() - HOUR);

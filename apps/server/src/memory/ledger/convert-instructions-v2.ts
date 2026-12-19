@@ -9,7 +9,12 @@ import { isAppState } from "../../core/platform";
 import { commitMemory } from "../store/commit-memory";
 import { locked } from "../store/memory-lock";
 import type { Effect } from "./instructions";
-import { EFFECTS, INSTRUCTIONS, OwnerInstruction } from "./instructions";
+import {
+  EFFECTS,
+  INSTRUCTIONS,
+  OwnerInstruction,
+  withInstructionLock,
+} from "./instructions";
 
 // One-time conversion of `memory/instructions.jsonl` from v1 (a scope key, one effect of a long list) to v2 (scope in
 // words, a code effect only for what code enforces). His yes of 17 Dec 2026, with a backup kept. Life's own start runs it
@@ -130,10 +135,16 @@ export const convertInstructionsToV2 = async (
     const stamp = (o.now ?? clock()).toISOString().replaceAll(":", "-");
     const backup = join(dir, `${stamp}.jsonl`);
     await copyFile(file, backup);
-    if (readFileSync(file, "utf8") !== before) {
+    const wrote = withInstructionLock(() => {
+      if (readFileSync(file, "utf8") !== before) {
+        return false;
+      }
+      writeWhole(file, converted.text);
+      return true;
+    });
+    if (!wrote) {
       return null;
     }
-    writeWhole(file, converted.text);
     if (o.commit !== false) {
       await commitMemory(
         [relative(dirname(dirname(file)), file)],

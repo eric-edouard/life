@@ -796,4 +796,17 @@ describe("matters-bounded-passes", () => {
     expect(plan.join(" ")).not.toContain("TEMP B-TREE");
     expect(plan.join(" ")).not.toContain("SCAN matters");
   });
+  it("stores ask_due_at as null when no owed step has a finite due date", () => {
+    const s = setup();
+    s.open(A);
+    s.read();
+    const row = s.queryDb((db) =>
+      db
+        .query<{ ask_due_at: number | null }, [string]>(
+          "select ask_due_at from matters where id = ?"
+        )
+        .get(A)
+    );
+    expect(row?.ask_due_at).toBeNull();
+  });
 });

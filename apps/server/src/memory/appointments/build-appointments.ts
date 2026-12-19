@@ -1,6 +1,10 @@
+import { mkdirSync } from "node:fs";
+import { dirname } from "node:path";
+
 import { z } from "zod";
 
 import { daysBefore } from "../../core/clock";
+import { writeWhole } from "../../core/files";
 import { log } from "../../core/log";
 import type { Appointments } from "../../records/appointment";
 import { Appointment } from "../../records/appointment";
@@ -592,6 +596,7 @@ export async function appointments() {
     madeBy: step.madeBy(APPOINTMENTS_PROMPT),
     schemaVersion: 1,
   };
-  await Bun.write(APPOINTMENTS, `${JSON.stringify(file, null, 1)}\n`);
+  mkdirSync(dirname(APPOINTMENTS), { recursive: true });
+  writeWhole(APPOINTMENTS, `${JSON.stringify(file, null, 1)}\n`);
   return step.end({ appointments: found.length, invalid, read: true });
 }

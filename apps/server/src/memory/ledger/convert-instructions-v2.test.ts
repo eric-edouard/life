@@ -10,6 +10,7 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
+import { LIFE_STATE_DIR } from "../../core/paths";
 import { locked } from "../store/memory-lock";
 import {
   convertInstructionsAtStart,
@@ -282,6 +283,54 @@ describe("convertInstructionsAtStart: Life's start", () => {
         convertInstructionsAtStart({ backupDir, commit: false, file })
       );
       expect(await readFile(file, "utf8")).toBe(text);
+    });
+  });
+
+  test("holds instructions.lock across compare-and-write so a concurrent append is never lost", async () => {
+    await withFile(V1, async ({ backupDir, file, text }) => {
+      const lockPath = join(LIFE_STATE_DIR, "instructions.lock");
+      const appended = `${JSON.stringify(V2)}\n`;
+      const script = `
+        const { withSyncLock } = await import(${JSON.stringify(join(import.meta.dir, "../../core/lock.ts"))});
+        const { appendFileSync, readdirSync, readFileSync } = await import("node:fs");
+        withSyncLock(${JSON.stringify(lockPath)}, () => {
+          console.log("locked");
+          const deadline = Date.now() + 5000;
+          while (Date.now() < deadline) {
+            try {
+              if (readdirSync(${JSON.stringify(backupDir)}).length > 0) break;
+            } catch {}
+            Bun.sleepSync(5);
+          }
+          Bun.sleepSync(30);
+          if (readFileSync(${JSON.stringify(file)}, "utf8") !== ${JSON.stringify(text)}) {
+            throw new Error("converter overwrote file while instructions.lock was held");
+          }
+          appendFileSync(${JSON.stringify(file)}, ${JSON.stringify(appended)});
+        });
+      `;
+      const holder = Bun.spawn([process.execPath, "-e", script], {
+        stderr: "pipe",
+        stdin: "ignore",
+        stdout: "pipe",
+      });
+      const reader = holder.stdout.getReader();
+      try {
+        expect(new TextDecoder().decode((await reader.read()).value)).toContain(
+          "locked"
+        );
+        const result = await convertInstructionsToV2({
+          backupDir,
+          commit: false,
+          file,
+        });
+        expect(result).toBeNull();
+        expect(await holder.exited).toBe(0);
+        expect(await readFile(file, "utf8")).toBe(text + appended);
+      } finally {
+        reader.releaseLock();
+        holder.kill();
+      }
     });
   });
 });

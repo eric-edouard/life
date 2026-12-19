@@ -154,13 +154,18 @@ const partTag = (p: unknown) =>
 function parseChatgpt(json: unknown): Conversation[] {
   return ChatgptExport.parse(json).map((c) => {
     const branch: z.infer<typeof Node>[] = [];
-    for (
-      let node = c.current_node ? c.mapping[c.current_node] : undefined;
-      node;
-      node = node.parent ? c.mapping[node.parent] : undefined
-    ) {
-      branch.unshift(node);
+    const seen = new Set<string>();
+    let id = c.current_node ?? undefined;
+    while (id && !seen.has(id)) {
+      seen.add(id);
+      const node = Object.hasOwn(c.mapping, id) ? c.mapping[id] : undefined;
+      if (!node) {
+        break;
+      }
+      branch.push(node);
+      id = node.parent ?? undefined;
     }
+    branch.reverse();
     const messages = branch.flatMap(({ message: m }): ExportMessage[] => {
       if (
         !(m && ["assistant", "user"].includes(m.author.role)) ||

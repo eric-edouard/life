@@ -135,13 +135,16 @@ function upsertFoldMatters(
         );
         return Number.isFinite(next) ? next : null;
       })(),
-      Math.min(
-        ...m.steps.flatMap((step) =>
-          step.due && !step.ending && isOwedByHim(step.kind ?? "to_do")
-            ? [Date.parse(step.due)]
-            : []
-        )
-      ),
+      (() => {
+        const askDue = Math.min(
+          ...m.steps.flatMap((step) =>
+            step.due && !step.ending && isOwedByHim(step.kind ?? "to_do")
+              ? [Date.parse(step.due)]
+              : []
+          )
+        );
+        return Number.isFinite(askDue) ? askDue : null;
+      })(),
       !m.watch &&
         m.control !== "owner" &&
         !m.steps.some(

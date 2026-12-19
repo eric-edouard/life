@@ -1,6 +1,6 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 import { mkdirSync } from "node:fs";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 
 import { held, releasePath, takeOwned } from "../../core/lock";
 import { OWNER_DATA_DIR } from "../../core/paths";
@@ -43,6 +43,7 @@ export async function locked<T>(run: () => Promise<T>) {
 
 /** Runs one night under both locks: a hand `--force` never starts a second night while the first's sweep runs unlocked. */
 export async function nightLocked<T>(run: () => Promise<T>) {
+  mkdirSync(dirname(NIGHT_LOCK), { recursive: true });
   const night = takeOwned(NIGHT_LOCK);
   if (!night) {
     console.error("another night is still going");

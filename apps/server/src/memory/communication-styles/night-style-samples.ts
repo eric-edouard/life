@@ -82,12 +82,12 @@ export function readNightStyleSamples(
       .map((r) => [r.ref, JSON.parse(r.sample_json) as StyleSample])
   );
   const was = periods.state as string[] | undefined;
-  const sentNow = sentKeysOf(o.sent);
+  const wasSet = was === undefined ? undefined : new Set(was);
   const draftChats = new Set(
-    (was === undefined
+    (wasSet === undefined
       ? []
-      : [...new Set([...was, ...sentNow])].filter(
-          (k) => !(was.includes(k) && sentNow.includes(k))
+      : [...new Set([...wasSet, ...o.sent])].filter(
+          (k) => !(wasSet.has(k) && o.sent.has(k))
         )
     ).map(chatOfDraftKey)
   );

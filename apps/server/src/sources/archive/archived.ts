@@ -427,29 +427,31 @@ export function incomingArchived(
 ): { end: number; rows: NewRow[] } {
   const db = openReadOnly(archiveDb(source, archive));
   try {
-    const end = db
-      .query<{ end: number }, []>(
-        "select coalesce(max(rowid), 0) + 1 as end from messages"
-      )
-      .get()?.end as number;
-    const rows = db
-      .query<
-        { at: string; chat: string; id: number | string; row: number },
-        [number | null, number]
-      >(
-        `select m.rowid as row, m.chat, m.id, m.at from messages m
-          where m.rowid >= ? and not (${key === "eventId" ? EXPORT_ROW : EXPORT_ROW_ID})
-            and m.rowid = (select min(x.rowid) from messages x
-            where x.chat is m.chat and x.${key} = m.${key})
-          order by m.rowid limit ?`
-      )
-      .all(from ?? null, limit)
-      .map((r) => ({
-        at: r.at,
-        id: archivedMessageId(source, r.chat, r.id),
-        row: r.row,
-      }));
-    return { end, rows };
+    return db.transaction(() => {
+      const end = db
+        .query<{ end: number }, []>(
+          "select coalesce(max(rowid), 0) + 1 as end from messages"
+        )
+        .get()?.end as number;
+      const rows = db
+        .query<
+          { at: string; chat: string; id: number | string; row: number },
+          [number | null, number, number]
+        >(
+          `select m.rowid as row, m.chat, m.id, m.at from messages m
+            where m.rowid >= ? and m.rowid < ? and not (${key === "eventId" ? EXPORT_ROW : EXPORT_ROW_ID})
+              and m.rowid = (select min(x.rowid) from messages x
+              where x.chat is m.chat and x.${key} = m.${key})
+            order by m.rowid limit ?`
+        )
+        .all(from ?? null, end, limit)
+        .map((r) => ({
+          at: r.at,
+          id: archivedMessageId(source, r.chat, r.id),
+          row: r.row,
+        }));
+      return { end, rows };
+    })();
   } finally {
     db.close();
   }

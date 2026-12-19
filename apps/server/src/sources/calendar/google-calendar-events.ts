@@ -46,6 +46,7 @@ export async function readCalendarEvents(
   filter?: string
 ) {
   const events: CalendarEvent[] = [];
+  const asked = new Set<string>();
   let page = "";
   do {
     const r = parseJsonWith(
@@ -69,6 +70,12 @@ export async function readCalendarEvents(
       ) as CalendarEvent[])
     );
     page = r.nextPageToken ?? "";
+    if (page) {
+      if (asked.has(page)) {
+        throw new Error("gog calendar events: repeated nextPageToken");
+      }
+      asked.add(page);
+    }
   } while (page);
   return events;
 }

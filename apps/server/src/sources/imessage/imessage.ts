@@ -133,13 +133,28 @@ export function textFromAttributedBody(blob: Uint8Array | null): string {
   if (marker < 0) {
     return "";
   }
-  // After "NSString" come 5 bytes of class info, then a length (1 byte, or 0x81 + 2 bytes LE), then UTF-8.
+  // After "NSString" come 5 bytes of class info, then a length (1 byte, 0x81 + 2 bytes LE, or 0x82 + 4 bytes LE), then UTF-8.
   let i = marker + "NSString".length + 5;
+  if (i >= bytes.length) {
+    return "";
+  }
   let length = bytes[i] ?? 0;
   i += 1;
   if (length === 0x81) {
+    if (i + 2 > bytes.length) {
+      return "";
+    }
     length = bytes.readUInt16LE(i);
     i += 2;
+  } else if (length === 0x82) {
+    if (i + 4 > bytes.length) {
+      return "";
+    }
+    length = bytes.readUInt32LE(i);
+    i += 4;
+  }
+  if (i + length > bytes.length) {
+    return "";
   }
   return bytes.subarray(i, i + length).toString("utf8");
 }

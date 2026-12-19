@@ -109,6 +109,36 @@ test("each export reads as his messages only, on the branch he saw", () => {
   ]);
 });
 
+test("parseChatgpt stops cleanly on cyclic parent pointers", () => {
+  const cyclic = [
+    {
+      conversation_id: "g-cycle",
+      create_time: 1_772_000_000,
+      current_node: "u2",
+      mapping: {
+        u1: node("u1", "u2", "user", "First turn"),
+        u2: node("u2", "u1", "user", "Second turn"),
+      },
+      title: "Cyclic branch",
+    },
+    {
+      conversation_id: "g-self",
+      create_time: 1_772_000_000,
+      current_node: "u1",
+      mapping: {
+        u1: node("u1", "u1", "user", "Self parent"),
+      },
+      title: "Self cycle",
+    },
+  ];
+  const parsed = FORMATS.chatgpt.parse(cyclic);
+  expect(parsed[0]?.messages.map((m) => m.text)).toEqual([
+    "First turn",
+    "Second turn",
+  ]);
+  expect(parsed[1]?.messages.map((m) => m.text)).toEqual(["Self parent"]);
+});
+
 test("pruning drops code, pasted documents, tool notices, agent briefs and repeats", () => {
   expect(kept("Call the plumber on Friday.")).toBe(true);
   expect(kept("see\n```\nls\n```")).toBe(false);

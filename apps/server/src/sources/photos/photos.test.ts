@@ -423,3 +423,15 @@ test("a payment's slips: a screenshot showing the amount, or an image a bank app
     ["unread", original],
   ]);
 });
+
+test("a corrupt or unsupported reverse-location blob never crashes readPhotos", () => {
+  const dir = library([
+    { address: Buffer.from("not a bplist"), uuid: "BAD1" },
+    { address: Buffer.from("bplist00truncated"), uuid: "BAD2" },
+  ]);
+  const events = readPhotos(since, undefined, { contacts: [], library: dir });
+  expect(events.map((e) => [e.id, e.photo?.address])).toEqual([
+    ["photos:BAD1", undefined],
+    ["photos:BAD2", undefined],
+  ]);
+});

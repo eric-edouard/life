@@ -4,6 +4,7 @@ import { join, relative } from "node:path";
 
 import { daysBefore } from "../../core/clock";
 import { readChangeStamp } from "../../core/file-stamp";
+import { writeWhole } from "../../core/files";
 import { git } from "../../core/git";
 import { within } from "../../core/lists";
 import { OWNER_DATA_DIR } from "../../core/paths";
@@ -569,7 +570,7 @@ export async function pages(opts: PagesOptions) {
         await recordCorrections(page.corrections);
         if (page.text) {
           await mkdir(join(t.path, ".."), { recursive: true });
-          await Bun.write(t.path, page.text);
+          writeWhole(t.path, page.text);
         }
         built.push(page);
       },
