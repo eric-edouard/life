@@ -55,10 +55,12 @@ function spawnSlot(): Slot {
       call?.resolve(data.result);
     }
   });
-  const failed = () => {
+  const failed = (why: string) => {
     const idx = pool.indexOf(slot);
     if (idx !== -1) {
       pool.splice(idx, 1);
+      // In the gateway's log: a search worker that cannot start names its own cause.
+      console.error(`Life: a search worker stopped: ${why}`);
     }
     worker.terminate().catch(() => undefined);
     for (const call of slot.pending.values()) {
@@ -66,8 +68,8 @@ function spawnSlot(): Slot {
     }
     slot.pending.clear();
   };
-  worker.on("error", failed);
-  worker.on("exit", failed);
+  worker.on("error", (error) => failed(error.message));
+  worker.on("exit", (code) => failed(`exit ${code}`));
   pool.push(slot);
   return slot;
 }

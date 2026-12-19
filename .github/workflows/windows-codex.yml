@@ -726,6 +726,32 @@ jobs:
       - name: Drive setup to the pairing and pair a loopback phone
         timeout-minutes: 25
         run: bun scripts/e2e/windows-setup.ts "$env:LOCALAPPDATA/Life/setup.url" "$env:RUNNER_TEMP/setup-screens" --pair
+      - name: PROBE (temporary) a compiled worker on Windows
+        if: always()
+        shell: bash
+        run: |
+          P="$RUNNER_TEMP/probe"; mkdir -p "$P/a" "$P/host/search"
+          cat > "$P/a/main.ts" <<'TS'
+          import { Worker } from "node:worker_threads";
+          console.log("import.meta.url", import.meta.url, "dir", import.meta.dir);
+          for (const spec of [new URL("./host/search/w.ts", import.meta.url), new URL("./host/search/w.ts", import.meta.url).href, "./host/search/w.ts"]) {
+            try {
+              const w = new Worker(spec as never);
+              w.on("message", (m) => console.log(String(spec), "ok", m));
+              w.on("error", (e) => console.log(String(spec), "error", e.message));
+              w.on("exit", (c) => console.log(String(spec), "exit", c));
+              w.postMessage(1);
+            } catch (e) { console.log(String(spec), "threw", (e as Error).message); }
+          }
+          setTimeout(() => process.exit(0), 5000);
+          TS
+          cat > "$P/host/search/w.ts" <<'TS'
+          import { parentPort } from "node:worker_threads";
+          parentPort?.on("message", (m) => parentPort?.postMessage(m + 1));
+          TS
+          bun build --compile "$P/a/main.ts" "$P/host/search/w.ts" --outfile "$P/probe.exe" --target=bun-windows-x64
+          "$P/probe.exe" || true
+          grep -h "search worker" "$LOCALAPPDATA/Life/Logs/"*.log || true
       - name: life.exe stayed offline
         run: |
           $lives = @(Get-Process life -ErrorAction SilentlyContinue).Id

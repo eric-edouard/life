@@ -24,14 +24,14 @@ const REDIRECT = "http://127.0.0.1/life-app";
 const ANSWER_BYTES = 4 * 1024 * 1024;
 
 /** What a `life://pair?…` link gives the phone. */
-export interface PairLink {
+interface PairLink {
   code: string;
   mac: string;
   origin: string;
   phoneProof: string;
 }
 
-export const parsePairLink = (link: string): PairLink => {
+const parsePairLink = (link: string): PairLink => {
   const query = new URL(link).searchParams;
   const [code, mac, origin, phoneProof] = [
     "code",
