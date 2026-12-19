@@ -69,7 +69,11 @@ final class OnboardingReporter {
         guard life.isPaired, !life.isOutOfReach else { return }
         let api = life.api
         Task {
-            do { try await api.reportToDeveloper(report) } catch {}
+            do {
+                try await api.reportToDeveloper(report)
+            } catch {
+                // Best effort (see the type's doc): a lost report is dropped, never queued or retried.
+            }
         }
     }
 
