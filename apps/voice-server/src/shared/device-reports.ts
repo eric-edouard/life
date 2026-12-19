@@ -23,6 +23,7 @@ export const connectionStates = [
   "unauthorized",
   "unsupported",
   "scanning",
+  "scan_timed_out",
   "connecting",
   "discovering",
   "pairing_pending",
