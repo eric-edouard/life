@@ -1,4 +1,5 @@
 import CaptureTypes
+import PendantProtocol
 import Capture
 import Foundation
 import PendantProtocol
@@ -58,6 +59,13 @@ private let pendant = UUID()
     #expect(phase(.omi, "3.0.21") == elsewhere)
     #expect(phase(.limitless, nil) == elsewhere)
     #expect(phase(nil, nil) == elsewhere)
+}
+
+@Test func aLimitlessPendantsVersionIsNeverAnOmisTooOld() {
+    #expect(
+        PendantPairing.Failure.of(
+            connection: .busyElsewhere(pendant), hasCaughtUp: false, hasGivenUp: false, kind: .limitless,
+            firmwareRevision: "1.1.5") == .busyElsewhere)
 }
 
 @Test func aFailedPairingHasOneReportedClass() {
