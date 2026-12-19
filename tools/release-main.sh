@@ -23,7 +23,7 @@ say() { print -r -- "$(date '+%F %T') $*" | mask >>$LOG; }
 # A failed command's output for the log and the repair brief (already masked): its first error lines, where a compile or
 # keychain error sits under a long tail, then its last 30 lines.
 excerpt() {
-  local errors=$(print -r -- $1 | grep -iE 'error|fatal|failed' | head -5)
+  local errors=$(print -r -- $1 | grep -E '[Ee]rror:|[Ff]atal|FAILED' | head -5)
   [[ -n $errors ]] && print -r -- "first errors:
 $errors
 last lines:"
@@ -136,7 +136,7 @@ repair() { # target, reason, details, outcome
   local t=$1 last=$(cat $ST/$1.repair-at 2>/dev/null || print 0) started
   [[ -n $LIFE_RELEASE_AGENT ]] && (( $(date +%s) - last >= 21600 )) || return 0
   started=$(print -r -- "The owner's $(target_name $t) stopped following main: tools/release-main.sh failed to release $HEAD ($t, $4): $2.
-Last output:
+Output excerpt:
 $3
 
 Find the cause (tools/release-main.sh status; $LOG; $ST/agent.log; docs/releasing.md). Fix it on main through a
@@ -275,6 +275,7 @@ release_mac() {
       [[ $out == *SWAP_ROLLBACK_OK* ]] && outcome=restored
       [[ $out == *SWAP_RECOVERY_FAILED* ]] && outcome=recovery
       [[ $out == *SWAP_STOPPED* ]] && outcome=stopped
+      [[ $out == *BUILD_BAD* ]] && out+=$'\n'"$(tail -200 "${LIFE_TOOLS_STATE:-/private/tmp/life-tools}/build.log" 2>/dev/null | mask)"
       fail mac "$reason" "$(excerpt $out)" "$outcome" "$(print -r -- $out | sed -n 's/^SWAP_ROLLBACK_OK previous //p')"
     fi
 }

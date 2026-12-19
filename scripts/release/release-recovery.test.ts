@@ -52,6 +52,15 @@ describe("release-recovery", () => {
     expect(log).not.toContain("\n10\n");
   });
 
+  // Regression case: release-mac-build-bad-logs-build-log (19 Dec 2026): build-and-swap.sh writes its build output to
+  // build.log and prints only BUILD_BAD, so Mac compile/codesign failures never reached release.log.
+  it.concurrent("release-mac-build-bad-logs-build-log: a Mac BUILD_BAD failure pulls build.log into release.log", async () => {
+    const result = await release({ diverged: false, macBuildBad: true });
+    const log = result.read("release.log");
+    expect(log).toContain("Error: made-up mac compile failure");
+    expect(result.read("mac.failed")).toBe(result.head);
+  });
+
   it.concurrent("release-rollback-on-failed-probe: recovery verifies after a new image's health probe fails", async () => {
     const result = await release({ diverged: false, probeFails: true });
     expect(result.read("relay.rollbacks")).toBe("1");
