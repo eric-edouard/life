@@ -187,9 +187,13 @@ const inStage = async <T>(
   stage: CodexComponentStage,
   run: () => Promise<T>
 ): Promise<T> => {
+  console.error(`[trace] ${new Date().toISOString()} ${stage} start`);
   try {
-    return await run();
+    const out = await run();
+    console.error(`[trace] ${new Date().toISOString()} ${stage} end`);
+    return out;
   } catch (error) {
+    console.error(`[trace] ${new Date().toISOString()} ${stage} fail ${String(error)}`);
     throw wrapStageError(stage, error);
   }
 };

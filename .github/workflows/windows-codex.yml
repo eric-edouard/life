@@ -318,6 +318,8 @@ jobs:
               if (-not $task.WaitForExit($TimeoutSeconds * 1000)) {
                 $task.Kill($true)
                 $task.WaitForExit(10000) | Out-Null
+                Write-Host "=== STDERR ==="; if (Test-Path -LiteralPath $stderrFile) { Get-Content -LiteralPath $stderrFile -Raw }
+                Write-Host "=== STDOUT ==="; if (Test-Path -LiteralPath $stdoutFile) { Get-Content -LiteralPath $stdoutFile -Raw }
                 throw "Life timed out (${TimeoutSeconds}s) $Arguments [stage:unknown reason:timeout]"
               }
               $task.WaitForExit()
