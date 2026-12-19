@@ -90,12 +90,12 @@ export function linkRootSession(file: string, child: string, root?: string) {
  */
 export const TURN_RECIPIENTS_ENV = "LIFE_TURN_RECIPIENTS";
 
-/** A thread no turn named and no turn linked yet (a child before the runtime follows it): its root is unknown. */
+/** A thread no turn named and no turn linked (a child before the runtime follows it, or after its turn ended): its root is unknown. */
 export const UNLINKED = "unlinked";
 
 /**
  * The instances session `session`'s turn may hand work to; undefined when none limits it; `UNLINKED` for a session no
- * turn named while some turn is limited; none at all (`[]`) when the file is there but can't be read (fails closed).
+ * turn named (not yet linked, or its turn ended) while some limit holds; none at all (`[]`) when the file is there but can't be read (fails closed).
  * Never throws.
  */
 export function turnRecipientsOf(

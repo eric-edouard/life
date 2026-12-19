@@ -445,14 +445,24 @@ test("a thread the turn delegated claims its own key of the turn through T3's li
 });
 
 // Regression case: scoped-child-outlives-stop (#3826). T3 stops a turn's tasks after its Stop returns and only logs a
-// failed one, so a child may outlive the turn: its scope's recipients stay held, so the child's delegations stay refused.
-test("scoped-child-outlives-stop: a scoped turn's recipients outlive it, an unscoped turn's are forgotten, and an unrecorded limit starts no turn", async () => {
+// failed one, so a child may outlive the turn: a marker limit stays held until T3 restarts, even after an unscoped turn
+// reuses the same thread, so an unlinked child's delegations stay refused.
+test("scoped-child-outlives-stop: a scoped turn leaves a non-null limit even after an unscoped turn on the same thread, and an unrecorded limit starts no turn", async () => {
   const f = fakeT3();
-  const held: [string, unknown][] = [];
-  let isWritten: boolean | undefined;
+  const live = new Map<string, readonly string[] | null>();
+  let failAt: number | undefined;
+  let calls = 0;
   f.deps.holdRecipients = (threadId, recipients) => {
-    held.push([threadId, recipients]);
-    return isWritten;
+    calls += 1;
+    if (calls === failAt) {
+      return false;
+    }
+    if (recipients === undefined) {
+      live.delete(threadId);
+    } else {
+      live.set(threadId, recipients);
+    }
+    return true;
   };
   const rt = t3RuntimeOf(f.deps);
   const scoped = await rt.talk(
@@ -461,20 +471,25 @@ test("scoped-child-outlives-stop: a scoped turn's recipients outlive it, an unsc
     "go",
     () => undefined
   );
-  f.run("id_1", "id_2", "completed");
+  expect(live.get(scoped.ref)).toEqual(["codex"]);
+  f.run(scoped.ref, "id_2", "completed");
   await scoped.ended;
-  const unscoped = await rt.talk(agent(), null, "go", () => undefined);
-  f.run("id_3", "id_4", "completed");
+  // A later unscoped turn on the same thread drops its own key, never the marker limit.
+  const unscoped = await rt.talk(agent(), scoped.ref, "go", () => undefined);
+  expect(live.get(scoped.ref)).toBeNull();
+  f.run(scoped.ref, "id_3", "completed");
   await unscoped.ended;
   await Bun.sleep(1);
-  expect(held).toEqual([
-    ["id_1", ["codex"]],
-    ["id_3", null],
-    ["id_3", undefined],
-  ]);
-  isWritten = false;
+  expect(live.has(scoped.ref)).toBe(false);
+  expect([...live.values()].some((r) => r !== null)).toBe(true);
+  // Failing to record either the turn's recipients or the scoped marker refuses the turn.
+  failAt = calls + 1;
   await expect(
     rt.talk(agent(), null, "go", () => undefined)
+  ).rejects.toBeInstanceOf(PrePromptCancelled);
+  failAt = calls + 2;
+  await expect(
+    rt.talk(agent({ recipients: ["codex"] }), null, "go", () => undefined)
   ).rejects.toBeInstanceOf(PrePromptCancelled);
 });
 

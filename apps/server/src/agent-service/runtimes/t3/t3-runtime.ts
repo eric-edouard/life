@@ -73,7 +73,7 @@ export interface T3RuntimeDeps {
   /** Forgets every child's root session and every turn's recipients: no task or turn is followed before T3 starts. */
   clearSessionFiles: () => void;
   clientOf: (endpoint: T3Endpoint) => T3Client;
-  /** Names the instances thread `threadId`'s turn may delegate to (`Agent.recipients`, read by the send guard's hook), `null` that none limits it, so the hook tells a turn's thread from a child not yet linked; `undefined` forgets an unscoped turn's once it ended. False when not written. */
+  /** Names the instances thread `threadId`'s turn may delegate to (`Agent.recipients`, read by the send guard's hook), `null` that none limits it, so the hook tells a turn's thread from a child not yet linked; `undefined` forgets it once the turn ended. False when not written. */
   holdRecipients: (
     threadId: string,
     recipients: readonly string[] | null | undefined
@@ -100,6 +100,9 @@ export interface T3RuntimeDeps {
     usage: Parameters<typeof runningUsdOf>[2]
   ) => number;
 }
+
+/** Marker key held in `turn-recipients.json` once any scoped turn runs, until T3 restarts. No T3 thread id matches it. */
+const SCOPED_TURN_RAN = "life:scoped-turn-ran";
 
 /** The bridge script: bundled under the app's resources (`scripts/packaging/helper.ts`), the source in a checkout. */
 const SHIM = ["js", "ts"]
@@ -550,7 +553,13 @@ export function t3RuntimesOf(deps: T3RuntimeDeps = REAL_T3_RUNTIME_DEPS): {
       armT3Tools(threadId, agent.id, agent.agentToolConnection.key);
       // A limit the hook can't read would let a delegated task past it: no turn starts without it.
       // An unnamed thread reads as an unlinked child, refused every delegation while a limit holds.
-      if (deps.holdRecipients(threadId, agent.recipients ?? null) === false) {
+      // A scoped turn also holds a sentinel key until T3 restarts: T3 stops its tasks after the Stop returns and only
+      // logs a failed one, so a child may outlive it even if an unscoped turn later reuses this thread.
+      if (
+        deps.holdRecipients(threadId, agent.recipients ?? null) === false ||
+        (agent.recipients !== undefined &&
+          deps.holdRecipients(SCOPED_TURN_RAN, []) === false)
+      ) {
         throw new PrePromptCancelled("the turn's recipients were not recorded");
       }
     }
@@ -674,14 +683,10 @@ export function t3RuntimesOf(deps: T3RuntimeDeps = REAL_T3_RUNTIME_DEPS): {
         new Error(end.why ?? "the run ended before its model answered")
       );
       // A child's act during the Stop, or after a failed one, still counts under this turn: unlinked once it settled.
-      // A scoped turn's recipients stay until T3 restarts: T3 stops its tasks after the Stop returns and only logs a
-      // failed one, so a child may outlive it, and while a limit is held its unlinked delegations are refused.
       const done = stopLeftTasks(r.client, threadId)
         .then(() => {
           tasks.unlink();
-          if (!agent.recipients) {
-            deps.holdRecipients(threadId, undefined);
-          }
+          deps.holdRecipients(threadId, undefined);
           return unload(r.client, threadId);
         })
         .finally(() => {
