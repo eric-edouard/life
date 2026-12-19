@@ -30,6 +30,7 @@ test('"hey Life" wakes Life as lifelog writes it (audit of 21 Oct), never an idi
     "Hey, life log, let's",
     "Hey, Live. I don't know",
     "hej life",
+    "Hay Life, remind me",
   ]) {
     expect(wakes().wake.test(said)).toBe(true);
   }
@@ -39,6 +40,7 @@ test('"hey Life" wakes Life as lifelog writes it (audit of 21 Oct), never an idi
     "Life is long",
     "hey lifelong friend",
     "they live here",
+    "a haystack life",
   ]) {
     expect(wakes().wake.test(said)).toBe(false);
   }
