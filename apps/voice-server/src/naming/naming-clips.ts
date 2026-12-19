@@ -48,11 +48,12 @@ export function clipOf(
   map: JobMap | null,
   before: TurnBefore | null = null
 ): Clip {
-  const at = turn.ref.capturedAt;
   const words =
     cleanRunOf(turn.words, RECOGNITION.maxWordSeconds * 1000) ?? turn.words;
-  const from =
-    words === turn.words ? turn.startSeconds * 1000 : words[0]!.start;
+  const isWhole = words === turn.words;
+  const from = isWhole ? turn.startSeconds * 1000 : words[0]!.start;
+  // Without audio store audio the phone plays the recording from `at`: the clean run's start.
+  const at = isWhole ? turn.ref.capturedAt : new Date(from).toISOString();
   const kept = map && keptAt(map, from);
   const cut = Math.min(
     from + NAMING.clipSeconds * 1000,
