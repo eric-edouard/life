@@ -45,15 +45,17 @@ $notify.add_MouseClick({ $notify.ContextMenuStrip.Show([System.Windows.Forms.Cur
 $notify.Visible = $true
 
 # When the supervisor last wrote: a frozen one reads no clicks, so the tray must say so and restart it itself.
-$script:heard = Get-Date
+# Counted in the pump's own ticks (400 ms), not the clock: they stop while the PC sleeps, so a wake never looks frozen.
+$script:silentTicks = 0
 $script:frozen = $false
-$FROZEN_AFTER = [TimeSpan]::FromMinutes(3)
+$FROZEN_AFTER_TICKS = 450
 
 # Ends the frozen supervisor's tree and starts Life again. Started through WMI: a process of ours stays in the
 # supervisor's job and would die with it; WMI's is outside it.
 function RestartLife {
   $cmd = "cmd.exe /c taskkill /PID $SupervisorPid /T /F & timeout /t 3 /nobreak >nul & start `"`" `"$Exe`""
-  Invoke-CimMethod -ClassName Win32_Process -MethodName Create -Arguments @{ CommandLine = $cmd } | Out-Null
+  $hidden = New-CimInstance -ClassName Win32_ProcessStartup -ClientOnly -Property @{ ShowWindow = [uint16]0 }
+  Invoke-CimMethod -ClassName Win32_Process -MethodName Create -Arguments @{ CommandLine = $cmd; ProcessStartupInformation = $hidden } | Out-Null
 }
 
 function ShowFrozen {
@@ -136,10 +138,10 @@ $pump.add_Tick({
   if ([LifeStdin]::Line) {
     $line = [LifeStdin]::Line
     [LifeStdin]::Line = $null
-    $script:heard = Get-Date
+    $script:silentTicks = 0
     $script:frozen = $false
     try { Show $line } catch { }
-  } elseif (-not $script:frozen -and ((Get-Date) - $script:heard) -gt $FROZEN_AFTER) {
+  } elseif (-not $script:frozen -and ++$script:silentTicks -gt $FROZEN_AFTER_TICKS) {
     $script:frozen = $true
     ShowFrozen
   }
