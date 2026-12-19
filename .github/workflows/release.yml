@@ -122,6 +122,15 @@ jobs:
           LIFE_GOOGLE_CLIENT_JSON: ${{ secrets.LIFE_GOOGLE_CLIENT_JSON }}
         run: bun scripts/release/release.ts build
 
+      # Before anything is published: this build installs, the latest published release accepts it as its update, and
+      # that release still installs (rollback). A tag's publish job runs later, so "latest" is the previous release.
+      - name: Check install, update from the latest release and rollback
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download --repo "$GITHUB_REPOSITORY" --pattern 'Life-*.zip' --dir "$RUNNER_TEMP/previous"
+          bun scripts/release/check-mac-update.ts "dist/Life-$LIFE_VERSION.zip" dist/updates/appcast.xml "$RUNNER_TEMP"/previous/Life-*.zip
+
       # The Windows job can't build the pinned T3 server: it gets this build's verified Windows copy.
       - name: Stage the Windows embedded T3
         if: github.event_name == 'workflow_dispatch' || vars.LIFE_WINDOWS_RELEASE == 'enabled'
