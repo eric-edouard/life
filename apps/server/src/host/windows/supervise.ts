@@ -6,7 +6,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { join } from "node:path";
-import { clock, MIN, SECOND } from "../../core/clock";
+import { clock, MIN, realTime, SECOND } from "../../core/clock";
 import { SyncLockTimeout } from "../../core/lock";
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
@@ -138,9 +138,23 @@ export interface SupervisorMachine {
   start: (name: string, args: string[]) => Child;
   /** Ends a child with everything it started. */
   stop: (child: Child) => void;
+  /** Now in ms, for how long a child ran: the wall clock, or a test's own. */
+  now: () => number;
   /** Resolves after `ms`: the wall clock, or a test's own. */
   wait: (ms: number) => Promise<void>;
 }
+
+/** The longest a crashed child waits to start again, as the Mac's `CommandBackoff`. */
+export const RESTART_MAX_SECONDS = 300;
+/** A run this long was healthy: the child's next crash waits the answer's delay again. */
+export const HEALTHY_RUN_MS = 30 * SECOND;
+
+/** A crashed child's delay after `crashes` crashes in a row: the answer's delay, doubled each time, up to 5 minutes. */
+export const restartDelaySecondsOf = (base: number, crashes: number) =>
+  Math.min(
+    Math.max(base, 1) * 2 ** Math.max(crashes - 1, 0),
+    RESTART_MAX_SECONDS
+  );
 
 /** How long the tray's menu read may take: it reads the integrations, some over the network, and the minute's loop
  * waits on it. */
@@ -168,6 +182,9 @@ export async function answerWithin<T>(
 export function supervisorOf(machine: SupervisorMachine) {
   const children = new Map<string, Child>();
   const childFingerprints = new Map<string, string | undefined>();
+  /** Crashes in a row by child, and the children waiting out their delay: a reconcile never starts one early. */
+  const crashes = new Map<string, number>();
+  const backingOff = new Set<string>();
   let wanted = new Map<string, string[]>();
   let answer: SupervisorAnswer = {
     nightlyEveryMinutes: NIGHTLY_EVERY_MINUTES,
@@ -192,8 +209,9 @@ export function supervisorOf(machine: SupervisorMachine) {
   };
   const nameOf = (args: string[]) => args.join(" ");
 
-  /** Starts `args` as `name`, and again `restartAfterSeconds` after it stops, while it is still wanted. */
+  /** Starts `args` as `name`, and again after its backoff (`restartDelaySecondsOf`) when it stops, while it is still wanted. */
   function keep(name: string, args: string[]) {
+    const startedAt = machine.now();
     const child = machine.start(name, args);
     children.set(name, child);
     child.exited.then(async () => {
@@ -205,7 +223,16 @@ export function supervisorOf(machine: SupervisorMachine) {
       if (!wanted.has(name)) {
         return;
       }
-      await machine.wait(answer.restartAfterSeconds * 1000);
+      const count =
+        machine.now() - startedAt >= HEALTHY_RUN_MS
+          ? 1
+          : (crashes.get(name) ?? 0) + 1;
+      crashes.set(name, count);
+      backingOff.add(name);
+      await machine.wait(
+        restartDelaySecondsOf(answer.restartAfterSeconds, count) * 1000
+      );
+      backingOff.delete(name);
       if (wanted.has(name) && !children.has(name)) {
         keep(name, args);
       }
@@ -249,9 +276,13 @@ export function supervisorOf(machine: SupervisorMachine) {
       }
       children.delete(name);
       childFingerprints.delete(name);
+      crashes.delete(name);
       machine.stop(child);
     }
     for (const [name, args] of wanted) {
+      if (backingOff.has(name)) {
+        continue;
+      }
       if (!children.has(name)) {
         childFingerprints.set(name, nextFingerprints[name]);
         keep(name, args);
@@ -598,6 +629,7 @@ export async function superviseCommand(): Promise<number> {
       }
       return child;
     },
+    now: realTime,
     stop: stopChild,
     wait: (ms) => Bun.sleep(ms),
   });

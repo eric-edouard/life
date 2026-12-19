@@ -26,6 +26,27 @@ try {
   if ($denied.StatusCode -ne 401) { throw 'Unkeyed setup allowed' }
   $app = Invoke-RestMethod "$base/app" -Headers $headers -TimeoutSec 30
   if ($app.started -or $app.phonePairProblem -or (Test-Path $keyFile)) { throw 'Unexpected fresh setup state' }
+  # Fault: a busy settings lock and handoffs lock, each naming a live process that could have written it (this one,
+  # started before the file). The page's first step report writes setup reporting's ID under the settings lock: tried
+  # once, so the page and the supervisor answer at once, never after the lock's wait.
+  $locks = @((Join-Path $env:LIFE_STATE_DIR 'settings.lock'), (Join-Path $env:LIFE_STATE_DIR 'computer-handoffs.json.lock'))
+  New-Item -ItemType Directory -Force -Path $env:LIFE_STATE_DIR | Out-Null
+  foreach ($lock in $locks) { Set-Content -LiteralPath $lock -NoNewline -Value "$PID`nplanted by the install check`nplanted-$PID" }
+  try {
+    function Measure-Answer([scriptblock]$Request, [string]$What) {
+      $watch = [Diagnostics.Stopwatch]::StartNew()
+      $null = & $Request
+      if ($watch.ElapsedMilliseconds -ge 1000) { throw "$What took $($watch.ElapsedMilliseconds) ms under a busy lock" }
+    }
+    $step = @{step='ai'} | ConvertTo-Json -Compress
+    foreach ($i in 1..3) {
+      Measure-Answer { Invoke-WebRequest "$base/event" -Method Post -Headers $headers -ContentType 'application/json' -Body $step -TimeoutSec 15 } 'A step report'
+      Measure-Answer { Invoke-RestMethod "$base/app" -Headers $headers -TimeoutSec 15 } '/app'
+    }
+  } finally {
+    Remove-Item -LiteralPath $locks -Force -ErrorAction SilentlyContinue
+  }
+  Write-Host 'Setup page answered within 1 s under a busy settings lock and handoffs lock'
   function Invoke-SetupCommand([string[]]$Command) {
     $payload = @{args=$Command} | ConvertTo-Json -Compress
     $response = Invoke-RestMethod "$base/run" -Method Post -Headers $headers -ContentType 'application/json' -Body $payload -TimeoutSec 60
@@ -37,16 +58,52 @@ try {
   if ($reply -notmatch 'life://pair\?code=' -or $reply -notmatch '&mac=[0-9a-f]{64}' -or $reply -notmatch '&phoneProof=' -or $reply -notmatch '&relay=') {
     throw 'Missing encrypted pairing credentials'
   }
-  $until = (Get-Date).AddSeconds(60)
+  # The gateway's process once it listens and holds its UDP socket, other than `$Not`; none within `$Seconds`.
+  function Wait-Gateway([int]$Seconds, [int]$Not = 0) {
+    $until = (Get-Date).AddSeconds($Seconds)
+    do {
+      $gateway = Get-NetTCPConnection -LocalPort $env:LIFE_PORT -State Listen -ErrorAction SilentlyContinue | Where-Object { $_.OwningProcess -ne $Not } | Select-Object -First 1
+      if ($gateway -and (Get-NetUDPEndpoint -OwningProcess $gateway.OwningProcess -ErrorAction SilentlyContinue)) { return $gateway.OwningProcess }
+      Start-Sleep -Milliseconds 500
+    } while ((Get-Date) -lt $until)
+    return $null
+  }
+  $gatewayPid = Wait-Gateway 60
+  if (!$gatewayPid) { throw 'Gateway did not bind after pairing' }
+  Write-Host 'Installed setup, authorization, synthetic init, phone link and gateway UDP bind passed'
+
+  # Fault: the gateway killed outright, its `hold` lock left behind. The supervisor starts it again after its first
+  # backoff (the answer's 5 s), and the new one takes the dead holder's lock and binds again.
+  $killedAt = Get-Date
+  taskkill /F /PID $gatewayPid | Out-Null
+  if ($LASTEXITCODE -ne 0) { throw 'Could not kill the gateway' }
+  $again = Wait-Gateway 60 $gatewayPid
+  if (!$again) { throw 'Gateway did not come back after it was killed' }
+  Write-Host "Killed gateway came back and bound again in $([int]((Get-Date) - $killedAt).TotalSeconds) s"
+  Measure-Answer { Invoke-RestMethod "$base/app" -Headers $headers -TimeoutSec 15 } '/app after the gateway crash'
+
+  # Fault: the supervisor killed outright (#2460). Its job object ends every child and every grandchild with it.
+  $all = @(Get-CimInstance Win32_Process)
+  $tree = @()
+  $parents = @($life.Id)
+  while ($parents.Count -gt 0) {
+    $next = @($all | Where-Object { $parents -contains $_.ParentProcessId -and $_.CreationDate -ge $life.StartTime.AddSeconds(-1) })
+    $tree += $next
+    $parents = @($next | ForEach-Object { $_.ProcessId })
+  }
+  $grandchildren = @($tree | Where-Object { $_.ParentProcessId -ne $life.Id })
+  Write-Host "Supervisor tree: $($tree.Count) processes, $($grandchildren.Count) below its children: $(($tree | ForEach-Object { $_.Name } | Sort-Object -Unique) -join ', ')"
+  if (@($tree | Where-Object { $_.ParentProcessId -eq $life.Id }).Count -lt 2) { throw 'Expected the tray and the children under the supervisor' }
+  Stop-Process -Id $life.Id -Force
+  $until = (Get-Date).AddSeconds(15)
   do {
-    $gateway = Get-NetTCPConnection -LocalPort $env:LIFE_PORT -State Listen -ErrorAction SilentlyContinue | Select-Object -First 1
-    if ($gateway -and (Get-NetUDPEndpoint -OwningProcess $gateway.OwningProcess -ErrorAction SilentlyContinue)) {
-      Write-Host 'Installed setup, authorization, synthetic init, phone link and gateway UDP bind passed'
-      return
-    }
-    Start-Sleep -Seconds 1
+    # The same process: its pid and its start, as Windows reuses pids.
+    $left = @($tree | Where-Object { $was = $_; @(Get-CimInstance Win32_Process -Filter "ProcessId=$($was.ProcessId)" | Where-Object { $_.CreationDate -eq $was.CreationDate }).Count -gt 0 })
+    if ($left.Count -eq 0) { break }
+    Start-Sleep -Milliseconds 500
   } while ((Get-Date) -lt $until)
-  throw 'Gateway did not bind after pairing'
+  if ($left.Count -gt 0) { throw "Outlived the supervisor: $(($left | ForEach-Object { "$($_.Name) $($_.ProcessId)" }) -join ', ')" }
+  Write-Host 'Every child and grandchild ended with the killed supervisor'
 } finally {
   if (!$life.HasExited) { $life.Kill($true); $life.WaitForExit(10000) | Out-Null }
 }

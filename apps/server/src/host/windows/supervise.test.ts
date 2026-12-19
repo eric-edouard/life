@@ -14,6 +14,7 @@ import {
 import type { SupervisorAnswer, SupervisorMachine } from "./supervise";
 import {
   answerWithin,
+  HEALTHY_RUN_MS,
   isAnotherSupervisorRunning,
   QUIT_WAITS_FOR_NIGHTLY_MS,
   quitOf,
@@ -31,14 +32,17 @@ function fakeChild(pid: number) {
   return { ended: () => end(0), exited, pid };
 }
 
-/** A machine with a fake clock: `wait` resolves at once, so a restart lands on the next turn. */
+/** A machine with a fake clock: `wait` moves it on and resolves at once, so a restart lands on the next turn. */
 function fakeMachine(answer: SupervisorAnswer) {
+  const clock = { ms: 0 };
+  const waited: number[] = [];
   const started: string[][] = [];
   const stopped: number[] = [];
   const children: ReturnType<typeof fakeChild>[] = [];
   const machine: SupervisorMachine = {
     app: () => Promise.resolve(answer),
     menu: () => Promise.resolve({ broken: false, rows: [] }),
+    now: () => clock.ms,
     start: (_name, args) => {
       const child = fakeChild(children.length + 1);
       started.push(args);
@@ -48,9 +52,13 @@ function fakeMachine(answer: SupervisorAnswer) {
     stop: (child) => {
       stopped.push(child.pid);
     },
-    wait: () => Promise.resolve(),
+    wait: (ms) => {
+      waited.push(ms);
+      clock.ms += ms;
+      return Promise.resolve();
+    },
   };
-  return { children, machine, started, stopped };
+  return { children, clock, machine, started, stopped, waited };
 }
 
 /** The answer `life app` gives, with the parts a test changes. */
@@ -95,6 +103,58 @@ test("a child that stopped starts again after the delay, while it is still wante
   children[0]?.ended();
   await later();
   expect(started).toEqual([["archive"], ["watch"], ["archive"]]);
+});
+
+test("a child crashing again and again waits twice as long each time, up to 5 minutes, as the Mac's", async () => {
+  const { children, machine, started, waited } = fakeMachine(
+    answerOf({ supervised: [["gateway"]] })
+  );
+  const supervisor = supervisorOf(machine);
+  await supervisor.reconcile();
+  for (let i = 0; i < 8; i += 1) {
+    children.at(-1)?.ended();
+    await later();
+  }
+  expect(started.length).toBe(9);
+  expect(waited).toEqual([
+    5000, 10_000, 20_000, 40_000, 80_000, 160_000, 300_000, 300_000,
+  ]);
+});
+
+test("a run of 30 s was healthy: the next crash waits the answer's delay again", async () => {
+  const { children, clock, machine, waited } = fakeMachine(
+    answerOf({ supervised: [["gateway"]] })
+  );
+  const supervisor = supervisorOf(machine);
+  await supervisor.reconcile();
+  children.at(-1)?.ended();
+  await later();
+  children.at(-1)?.ended();
+  await later();
+  clock.ms += HEALTHY_RUN_MS;
+  children.at(-1)?.ended();
+  await later();
+  expect(waited).toEqual([5000, 10_000, 5000]);
+});
+
+test("a reconcile while a crashed child waits out its delay starts nothing early", async () => {
+  const { children, machine, started } = fakeMachine(
+    answerOf({ supervised: [["gateway"]] })
+  );
+  let delayOver: () => void = () => undefined;
+  machine.wait = () =>
+    new Promise((done) => {
+      delayOver = done;
+    });
+  const supervisor = supervisorOf(machine);
+  await supervisor.reconcile();
+  children[0]?.ended();
+  await later();
+  await supervisor.minute();
+  expect(started).toEqual([["gateway"]]);
+  delayOver();
+  await later();
+  expect(started).toEqual([["gateway"], ["gateway"]]);
 });
 
 test("the set follows the answer: a command no longer named is stopped, a new one started", async () => {

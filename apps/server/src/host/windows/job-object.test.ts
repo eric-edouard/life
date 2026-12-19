@@ -1,5 +1,9 @@
 import type { Pointer } from "bun:ffi";
 import { expect, test } from "bun:test";
+import { existsSync, mkdtempSync, readFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { WINDOWS } from "../../core/platform";
 import type { JobKernel } from "./job-object";
 import {
   ASSIGN_ACCESS,
@@ -8,6 +12,7 @@ import {
   KILL_ON_JOB_CLOSE,
   killOnCloseLimitsOf,
   LIMIT_FLAGS_AT,
+  windowsJob,
 } from "./job-object";
 
 // The supervisor's job object (`job-object.ts`): its children end with it however it ends. kernel32 is Windows'; here
@@ -124,3 +129,59 @@ test("closing the server job ends containment once and refuses later children", 
   expect(made()).toBe(1);
   expect(calls.filter((call) => call === "close 100")).toHaveLength(1);
 });
+
+/** Whether `pid` still runs. */
+const isRunning = (pid: number) => {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch {
+    return false;
+  }
+};
+
+/** Polls `ok` every 100 ms for up to `ms`: whether it came true. */
+async function within(ms: number, ok: () => boolean) {
+  for (const until = Date.now() + ms; Date.now() < until; ) {
+    if (ok()) {
+      return true;
+    }
+    await Bun.sleep(100);
+  }
+  return ok();
+}
+
+// Regression case: #2460. Windows' own kernel32: the grandchild a contained child starts is in the job too, and ends
+// when the job's handle closes, as it does when the supervisor dies however it dies.
+test.skipIf(!WINDOWS)(
+  "on Windows, closing the job ends a child and the grandchild it started",
+  async () => {
+    const pidFile = join(mkdtempSync(join(tmpdir(), "life-job-")), "pid");
+    const grandchild = `const g = Bun.spawn([process.execPath, "-e", "await Bun.sleep(600000)"], { windowsHide: true }); require("node:fs").writeFileSync(${JSON.stringify(pidFile)}, String(g.pid)); await Bun.sleep(600000);`;
+    // The child waits for a line, so it starts its grandchild only once it is in the job, as `startChild`'s do.
+    const child = Bun.spawn(
+      [
+        process.execPath,
+        "-e",
+        `for await (const _ of console) { ${grandchild} }`,
+      ],
+      { stdin: "pipe", windowsHide: true }
+    );
+    const job = windowsJob();
+    try {
+      expect(job.add(child.pid)).toBe("contained");
+      child.stdin.write("go\n");
+      await child.stdin.flush();
+      expect(await within(10_000, () => existsSync(pidFile))).toBe(true);
+      const grandchildPid = Number(readFileSync(pidFile, "utf8"));
+      expect(isRunning(grandchildPid)).toBe(true);
+      job.close();
+      expect(await within(10_000, () => !isRunning(child.pid))).toBe(true);
+      expect(await within(10_000, () => !isRunning(grandchildPid))).toBe(true);
+    } finally {
+      job.close();
+      child.kill();
+    }
+  },
+  30_000
+);

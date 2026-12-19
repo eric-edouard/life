@@ -6,6 +6,7 @@ import {
   existsSync,
   mkdirSync,
   mkdtempSync,
+  readdirSync,
   readFileSync,
   rmSync,
   writeFileSync,
@@ -61,6 +62,15 @@ test("an export comes back whole into a new install: the same lines, the same ro
   expect(linesIn(to.data)).toEqual(linesIn(join(dir, "data")));
   expect(rowsIn(join(to.archive, "whatsapp.sqlite"))).toEqual({ messages: 2 });
   expect(Object.keys(linesIn(OWNER_DATA_DIR)).length).toBeGreaterThan(0);
+});
+
+test("an export of an install with no archive store yet comes back with an empty archive", async () => {
+  const dir = join(temp("export"), "out");
+  await stage(dir, temp("archive"));
+  const to = install();
+  await restore(dir, to);
+  expect(linesIn(to.data)).toEqual(linesIn(join(dir, "data")));
+  expect(readdirSync(to.archive)).toEqual([]);
 });
 
 test("an import changes nothing when a file is not as exported, his data is there, or the archive holds less", async () => {

@@ -506,6 +506,8 @@ export async function restore(dir: string, to: Install = HERE) {
       if (existsSync(to[p])) {
         rmdirSync(to[p]);
       }
+      // An export with no file in this part (no archive store yet) staged nothing: it comes back empty.
+      mkdirSync(side[p], { recursive: true });
       renameSync(side[p], to[p]);
     }
   } finally {
