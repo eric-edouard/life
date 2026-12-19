@@ -160,7 +160,7 @@ function draw() {
   goButton.hidden = !(label || S.busy);
   if (S.busy) {
     goButton.disabled = true;
-    goButton.innerHTML = `<span class="spin"></span>${escHtml(S.busy.label)}`;
+    goButton.innerHTML = `<span class="spin"></span>${escHtml(S.busy.label)}<span class="clock" data-since="${S.busy.since}"></span>`;
   } else {
     goButton.disabled = false;
     goButton.textContent = label ?? "";
@@ -204,9 +204,9 @@ function patch(body, html, entering) {
   const drawn = drawnSources;
   // The entrance is decoration only: it never plays in a hidden tab, and its class goes after 0.7 s whatever the
   // browser did with the animation, so a throttled or frozen timeline can never leave a step invisible.
-  clearTimeout(enterTimer);
-  body.classList.toggle("enter", entering && !document.hidden);
   if (entering) {
+    clearTimeout(enterTimer);
+    body.classList.toggle("enter", !document.hidden);
     enterTimer = setTimeout(() => body.classList.remove("enter"), 700);
   }
   if (entering || next.length !== body.children.length) {
@@ -262,7 +262,7 @@ async function busy(label, run, cancellable = false) {
     return;
   }
   const abort = cancellable ? new AbortController() : null;
-  S.busy = { abort, label };
+  S.busy = { abort, label, since: Date.now() };
   draw();
   try {
     await run(abort?.signal);
@@ -418,6 +418,9 @@ document.addEventListener("click", (event) => {
 });
 /** The foot's one answer, by the step it is on. */
 async function answered() {
+  if (S.busy) {
+    return;
+  }
   const id = stepNow();
   switch (id) {
     case "ai":
@@ -442,7 +445,12 @@ async function answered() {
       await busy("Saving…", readFrom);
       return;
     case "langs":
-      await startVoice();
+      // Local speech shows its own progress block; the cloud save is one quick command behind the busy foot.
+      if (S.computer?.speech && S.speechChoice !== "mai") {
+        await startVoice();
+      } else {
+        await busy("Saving…", startVoice);
+      }
       return;
     case "pair":
       go(-stepAt());

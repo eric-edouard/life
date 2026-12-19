@@ -704,6 +704,9 @@ export function createStepsUI(ctx) {
         return `${mark()}<h2 class="q">How far back should Life read?</h2><p class="lead">No sources connected yet. Life starts from today, and you can add sources any time.</p>`;
       }
       const far = aiIntegration()?.howFarBack;
+      if (far) {
+        S.farSince = undefined;
+      }
       if (!far) {
         S.farSince ??= Date.now();
         const slow = `<div class="say" hidden data-show-after="${S.farSince + 90_000}">This is taking longer than usual. You can skip it and Life starts from today.</div>`;
