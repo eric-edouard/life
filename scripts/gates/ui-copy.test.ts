@@ -110,13 +110,16 @@ test("the phone's words never name the Mac", () => {
 // can't use it. Naming that app as what holds the link ("its own Omi or Limitless app") is not that.
 const holdsTheLink =
   /\bits own (?:Omi|Limitless)(?: or (?:Omi|Limitless))? app\b/gi;
-const namesTheMakersApp = /\b(?:Omi|Limitless)(?:['’]s)? app\b/i;
+const namesTheMakersApp =
+  /\b(?:Omi|Limitless)(?:['’]s?)?(?: (?:own|iOS|iPhone|companion|official|mobile))? app\b/i;
 const sendsToTheMakersApp = (word: string) =>
   namesTheMakersApp.test(word.replace(holdsTheLink, ""));
 test("the phone's words never send anyone to Omi's or Limitless's app", () => {
   const ios = "apps/ios";
   expect(sendsToTheMakersApp("Update it in the Omi app")).toBe(true);
   expect(sendsToTheMakersApp("save it in Omi’s app first")).toBe(true);
+  expect(sendsToTheMakersApp("open Omi's own app")).toBe(true);
+  expect(sendsToTheMakersApp("the Limitless' companion app")).toBe(true);
   expect(
     sendsToTheMakersApp(
       "another phone or app (often its own Omi or Limitless app) holds it"

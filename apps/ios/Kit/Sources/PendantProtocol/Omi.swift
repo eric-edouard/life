@@ -251,8 +251,8 @@ public struct OmiRecordStream: Sendable {
 /// What the Omi's firmware does with a record the phone received, by its version (Device Information, 0x2A26).
 public enum OmiFirmware {
     /// The first release where only the app's ADVANCE frees ring records ("ring custody", BasedHardware/omi#20450,
-    /// released as `Omi_CV1_v3.0.24` on 9 Nov 2026; 3.0.21 frees on delivery). Older firmware gets the in-app
-    /// warning asking the user to update (`docs/research/omi.md`).
+    /// released as `Omi_CV1_v3.0.24` on 9 Nov 2026; 3.0.21 frees on delivery). Older firmware gets the
+    /// frees-on-delivery warning, and Life's own update where it is offered (`docs/voice/research/omi.md`).
     public static let custodyFixedIn = [3, 0, 24]
     /// The first release that frees a record as soon as Bluetooth delivers it (`sync_checkpoint_advance`, new between
     /// `Omi_CV1_v3.0.20` and 3.0.21): 3.0.20 frees only on ADVANCE.

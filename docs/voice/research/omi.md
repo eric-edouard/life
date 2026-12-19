@@ -10,8 +10,8 @@ Read the latest Omi firmware release notes first (GitHub releases of BasedHardwa
 check `storage.c`, `custody.h` and `app/lib/services/devices/ring_protocol.dart` at that tag against `Omi.swift`.
 
 Ring custody shipped: BasedHardware/omi#20450 ("reclaim only on app ADVANCE, persist while live") merged on 8 Nov 2026
-and `Omi_CV1_v3.0.24` was released on 9 Nov 2026. `OmiFirmware.custodyFixedIn` is 3.0.24: the Pendant screen asks an
-older Omi's user to update in the Omi app. Checked at that tag (6 Dec 2026):
+and `Omi_CV1_v3.0.24` was released on 9 Nov 2026. `OmiFirmware.custodyFixedIn` is 3.0.24: an older Omi frees on delivery,
+and Life updates it itself where it can ("Vetting a new firmware" below). Checked at that tag (6 Dec 2026):
 
 - **Only ADVANCE frees.** Delivery, the end of a read and a disconnect free nothing; there is no opt-in for that.
 - **INFO is 41 bytes**: the 31 bytes of 3.0.21, then `caps` (u8, `0x0F`: app-ACK reclaim 0x01, live persist 0x02,
