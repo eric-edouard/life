@@ -1,6 +1,8 @@
 import { describe, expect, test as it } from "bun:test";
 import { join } from "node:path";
+
 import { z } from "zod";
+
 import { testWorkspace } from "../shared/test-workspace";
 import {
   ALL_HOSTED_MATRIX,
@@ -43,6 +45,27 @@ describe("hosted CI push and dispatch planning", () => {
         })
       )
     ).toStrictEqual(allGroups);
+  });
+
+  // 19 Dec 2026: a filtered `apple` dispatch ran no step and went green without building Swift.
+  it("a filtered dispatch plans only the Bun groups, and refuses a group that can't run a filter", () => {
+    const filter = "apps/voice-server/x.test.ts";
+    expect(
+      groupsOf(
+        planHostedMatrix({
+          dispatchGroup: "all",
+          eventName: "workflow_dispatch",
+          filter,
+        })
+      )
+    ).toStrictEqual(["voice", "application"]);
+    expect(() =>
+      planHostedMatrix({
+        dispatchGroup: "apple",
+        eventName: "workflow_dispatch",
+        filter,
+      })
+    ).toThrow("only in the application or voice group");
   });
 
   it("allocates only the requested group on filtered workflow_dispatch", () => {
@@ -158,7 +181,10 @@ describe("hosted CI dispatch proof reuse", () => {
             ...input,
           })
         )
-      ).toStrictEqual(allGroups);
+      ).toStrictEqual(
+        // A filter runs only in the Bun groups, never skipped.
+        input.filter ? ["voice", "application"] : allGroups
+      );
     }
     expect(isPromotionDispatch("refs/heads/promote/v0.10.1", "")).toBe(true);
     expect(

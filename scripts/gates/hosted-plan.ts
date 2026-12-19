@@ -1,7 +1,9 @@
 // Plans which hosted CI check groups must run for an event, diff, and proof-cache hits.
 // Single source of truth: delegates all path/scope rules to check-scope.ts, hosted-digest.ts and swift-check-steps.ts.
 import { appendFile } from "node:fs/promises";
+
 import { sha256Hex } from "@life/server/src/core/hash";
+
 import { parseScriptArgs } from "../shared/script-cli";
 import {
   isDesignFile,
@@ -314,6 +316,18 @@ const planHostedMatrix = ({
           );
     if (selected.length === 0) {
       throw new Error(`Unknown dispatch group: ${requested}`);
+    }
+    // A filter runs one Bun test file: only the application and voice groups run it (`selectSteps`).
+    const runsFilter = (entry: HostedMatrixEntry): boolean =>
+      entry.group === "application" || entry.group === "voice";
+    if ((filter ?? "") !== "") {
+      const filtered = selected.filter(runsFilter);
+      if (filtered.length === 0) {
+        throw new Error(
+          `a filter runs one Bun test file, only in the application or voice group, not ${requested}`
+        );
+      }
+      return withMatrixFields(filtered, fieldOptions);
     }
     const skipSet = canReuseDispatchProof({ filter, ref, title })
       ? new Set(skipGroups.filter(Boolean))
