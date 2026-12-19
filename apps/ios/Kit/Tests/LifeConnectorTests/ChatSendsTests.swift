@@ -513,11 +513,11 @@ private func agentDraft(_ bubbles: [String], ref: String = "dec_a") throws -> Ch
     let store = await messaging(life, outOfReach: outOfReach)
     let answers = Box(0)
     let edits = Box(0)
-    store.answer = { _ in
+    store.answer = { _, _ in
         answers.value += 1
         return .idle
     }
-    store.commitDraftEdit = { _ in
+    store.commitDraftEdit = { _, _ in
         edits.value += 1
         return AnswerResult.EditedCard(ref: "dec_2", cardVersion: "0000000000000000")
     }
@@ -549,7 +549,7 @@ private func agentDraft(_ bubbles: [String], ref: String = "dec_a") throws -> Ch
     let outOfReach = Flag(false)
     let store = await messaging(life, outOfReach: outOfReach)
     let answered = Box<[AnswerRequest]>([])
-    store.answer = { request in
+    store.answer = { request, _ in
         answered.value.append(request)
         return .idle
     }
@@ -567,7 +567,7 @@ private func agentDraft(_ bubbles: [String], ref: String = "dec_a") throws -> Ch
     let life = FakeLife()
     let store = await messaging(life, outOfReach: Flag(false))
     let answered = Box<[AnswerRequest]>([])
-    store.answer = { request in
+    store.answer = { request, _ in
         answered.value.append(request)
         return (try? sent()) ?? .idle
     }
@@ -595,16 +595,71 @@ private func agentDraft(_ bubbles: [String], ref: String = "dec_a") throws -> Ch
     let life = FakeLife()
     let store = await messaging(life, outOfReach: Flag(false))
     let answered = Box<[AnswerRequest]>([])
-    store.answer = { request in
+    store.answer = { request, _ in
         answered.value.append(request)
         return .idle
     }
-    store.commitDraftEdit = { _ in AnswerResult.EditedCard(ref: "dec_2", cardVersion: "0000000000000000") }
+    store.commitDraftEdit = { _, _ in AnswerResult.EditedCard(ref: "dec_2", cardVersion: "0000000000000000") }
     let submission = DraftEditSubmission(
         session: UUID(), edit: .init(ref: "dec_1", title: "To Ben", matter: nil, kind: .byHand(original: ["Hi"])),
         words: ["Hello"])
     _ = await store.answerSend(.editThenSend(submission, option: "send"), in: page)
     #expect(answered.value.map(\.ref) == ["dec_2"])
+}
+
+/// Regression: re-pairing between submit/edit and answer threads the originally captured `PairedLife` through both
+/// `commitDraftEdit` and `answer`, so `AnswerRoute.of` refuses as `.notPaired` instead of sending to the new Life.
+@Test @MainActor internal func answerSendThreadsCapturedPairedLifeAcrossRePair() async throws {
+    let life: FakeLife = .init()
+    let store: MessagingStore = await messaging(life, outOfReach: Flag(false))
+    let lifeB: URL = try #require(URL(string: "https://life-b.example"))
+    let generation: Mutex<Int> = .init(0)
+    let activePaired: Mutex<PairedLife> = .init(PairedLife(origin: lifeA, generation: 0))
+    store.pairedLife = { activePaired.withLock { $0 } }
+
+    let answerLives: Box<[PairedLife]> = .init([])
+    let editLives: Box<[PairedLife]> = .init([])
+    store.answer = { request, captured in
+        answerLives.value.append(captured)
+        let currentGen: Int = generation.withLock { $0 }
+        let route: AnswerRoute = .of(
+            request, for: captured, pairing: currentGen, isRunning: false, running: nil, delivery: .sendNow,
+            isOutOfReach: false)
+        guard case .sendNow = route else { return .failed(ActionFailure(.notPaired), steps: []) }
+        return .succeeded(.recorded, steps: [])
+    }
+
+    // Re-pair mid-flight between submitOwnerComposedMessage and answer.
+    life.typedAnswer = { _ in
+        let nextGen: Int = generation.withLock { value in
+            value += 1
+            return value
+        }
+        activePaired.withLock { $0 = PairedLife(origin: lifeB, generation: nextGen) }
+        return try wireText("life/submit_request_for_owner_typed.json")
+    }
+    let typedEnd: ChatAnswerEnd = await store.answerSend(.typed(card("Hi")), in: page)
+    #expect(typedEnd == .answered(ref: "dec_000000000001", .failed(ActionFailure(.notPaired), steps: [])))
+    #expect(answerLives.value == [PairedLife(origin: lifeA, generation: 0)])
+
+    // Re-pair mid-flight between commitDraftEdit and answer.
+    let genBeforeEdit: Int = generation.withLock { $0 }
+    store.commitDraftEdit = { _, captured in
+        editLives.value.append(captured)
+        let nextGen: Int = generation.withLock { value in
+            value += 1
+            return value
+        }
+        activePaired.withLock { $0 = PairedLife(origin: lifeB, generation: nextGen) }
+        return AnswerResult.EditedCard(ref: "dec_2", cardVersion: "0000000000000000")
+    }
+    let submission: DraftEditSubmission = .init(
+        session: UUID(), edit: .init(ref: "dec_1", title: "To Ben", matter: nil, kind: .byHand(original: ["Hi"])),
+        words: ["Hello"])
+    let editEnd: ChatAnswerEnd = await store.answerSend(.editThenSend(submission, option: "send"), in: page)
+    #expect(editEnd == .answered(ref: "dec_2", .failed(ActionFailure(.notPaired), steps: [])))
+    #expect(editLives.value == [PairedLife(origin: lifeB, generation: genBeforeEdit)])
+    #expect(answerLives.value.last == PairedLife(origin: lifeB, generation: genBeforeEdit))
 }
 
 /// The chat page changes its draft through the draft's own card (plan 2026-12-18-unified-draft, decision 8): a quick edit
@@ -616,13 +671,13 @@ private func agentDraft(_ bubbles: [String], ref: String = "dec_a") throws -> Ch
     let sends = store.sends(page)
     let answered = Box<[AnswerRequest]>([])
     let revisingWhileAsked = Box<[String?]>([])
-    store.answer = { request in
+    store.answer = { request, _ in
         answered.value.append(request)
         revisingWhileAsked.value.append(sends.revising[request.ref])
         return .idle
     }
     let edits = Box(0)
-    store.commitDraftEdit = { _ in
+    store.commitDraftEdit = { _, _ in
         edits.value += 1
         return nil
     }
@@ -663,7 +718,7 @@ private func agentDraft(_ bubbles: [String], ref: String = "dec_a") throws -> Ch
     let store = await messaging(life, outOfReach: outOfReach)
     let sends = store.sends(page)
     let moved = "Not done: this card changed since you saw it."
-    store.answer = { _ in .failed(ActionFailure(reason: moved, retry: .allowed), steps: []) }
+    store.answer = { _, _ in .failed(ActionFailure(reason: moved, retry: .allowed), steps: []) }
     let refused = await sends.reviseDraft("dec_000000000001", words: "Shorter", cardVersion: "0000000000000000")
     #expect(!refused.isTaken)
     #expect(sends.refusal == moved)
@@ -671,7 +726,7 @@ private func agentDraft(_ bubbles: [String], ref: String = "dec_a") throws -> Ch
     let unreached = await sends.reviseDraft("dec_000000000001", words: "Shorter", cardVersion: "0104321d383d0c65")
     #expect(unreached == .outOfReach && !unreached.isTaken)
     outOfReach.value = false
-    store.answer = { _ in (try? sent()) ?? .idle }
+    store.answer = { _, _ in (try? sent()) ?? .idle }
     let taken = await sends.reviseDraft("dec_000000000001", words: "Shorter", cardVersion: "0104321d383d0c65")
     #expect(taken.isTaken)
     #expect(sends.refusal == nil)

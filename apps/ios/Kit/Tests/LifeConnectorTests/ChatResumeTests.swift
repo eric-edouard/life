@@ -102,7 +102,7 @@ import Testing
     let sends = store.sends(target)
     await chat.open()
     #expect(chat.messages.count == 2)
-    store.answer = { _ in
+    store.answer = { _, _ in
         #expect(sends.outgoing.count == 1)
         ready.withLock { $0 = true }
         return .succeeded(.answered(sentResult), steps: [])

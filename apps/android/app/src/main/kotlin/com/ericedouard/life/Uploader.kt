@@ -53,7 +53,7 @@ class Uploader(
     }
 
     private fun send(batch: List<Pair<Long, ByteArray>>) {
-        val bytes = batch.fold(ByteArray(0)) { all, (_, record) -> all + record }
+        val bytes = concat(batch)
         val metadata = PageBatch(
             codec = PageBatch.Codec.omi,
             sha256 = MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) },
@@ -84,6 +84,17 @@ class Uploader(
          * the band at `base`, keeping their ring numbers. */
         fun rebanded(page: Long, conflict: Long, base: Long): Long =
             if (page >= conflict && Band.of(page) == Band.of(conflict)) base + Band.seq(page) else page
+
+        /** Joins one batch's records into a single pre-allocated buffer in O(n). */
+        internal fun concat(batch: List<Pair<Long, ByteArray>>): ByteArray {
+            val out = ByteArray(batch.sumOf { it.second.size })
+            var offset = 0
+            for ((_, record) in batch) {
+                record.copyInto(out, offset)
+                offset += record.size
+            }
+            return out
+        }
 
         /** Runs of consecutive pages, at most `MAX_PAGES` each: a gap inside one batch is refused, between two it is a hole. */
         fun batches(records: Sequence<Pair<Long, ByteArray>>) = sequence {

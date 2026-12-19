@@ -41,7 +41,8 @@ public enum PhoneWebNavigationPolicy {
     public static let requestHook: String = """
         (() => {
           const post = (url, headers, body) => { try { window.webkit.messageHandlers.signIn.postMessage(
-            { url: String(url), headers, body: typeof body === 'string' ? body : null }); } catch (e) {} };
+            { url: String(url), headers,
+              body: body instanceof URLSearchParams ? body.toString() : (typeof body === 'string' ? body : null) }); } catch (e) {} };
           const plain = (h) => { const o = {}; if (!h) return o;
             if (h instanceof Headers) h.forEach((v, k) => { o[k] = v; });
             else if (Array.isArray(h)) h.forEach(([k, v]) => { o[k] = v; }); else Object.assign(o, h); return o; };

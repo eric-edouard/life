@@ -1,18 +1,29 @@
 package com.ericedouard.life
 
+import androidx.compose.runtime.snapshots.Snapshot
 import com.ericedouard.life.connector.FakeLife
 import com.ericedouard.life.connector.FakeLife.Companion.answer
 import com.ericedouard.life.connector.LifeAPI
 import com.ericedouard.life.connector.MCPClient
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.asCoroutineDispatcher
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import org.junit.After
+import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 
 class ThreadModelTest {
     private val life = FakeLife()
@@ -77,5 +88,72 @@ class ThreadModelTest {
         }
         assertEquals("Hi", model.page?.opening?.greeting)
         assertEquals("Nothing's waiting on you.", model.page?.opening?.subtitle)
+    }
+
+    @Test fun askDispatchesProgressOnScopeThreadInOrderWithoutOverwritingCompletion() {
+        val mainExecutor = Executors.newSingleThreadExecutor { Thread(it, "fake-main") }
+        val mainDispatcher = mainExecutor.asCoroutineDispatcher()
+        val finishStream = CountDownLatch(1)
+        val mutationThreads = mutableListOf<String>()
+        val observer = Snapshot.registerGlobalWriteObserver {
+            synchronized(mutationThreads) { mutationThreads += Thread.currentThread().name }
+        }
+        try {
+            life.mcp = { exchange, body ->
+                val params = Json.parseToJsonElement(body).jsonObject["params"]!!.jsonObject
+                if (params["name"]!!.jsonPrimitive.content != "ask_life") {
+                    val text = Json.encodeToString(fixture("read_life_conversation.json"))
+                    exchange.answer(200, """{"jsonrpc":"2.0","id":1,"result":{"content":[{"type":"text","text":$text}]}}""")
+                } else {
+                    val token = params["_meta"]!!.jsonObject["progressToken"]!!.jsonPrimitive.content
+                    exchange.responseHeaders.add("content-type", "text/event-stream")
+                    exchange.sendResponseHeaders(200, 0)
+                    fun writeEvent(json: String) {
+                        exchange.responseBody.write("data: $json\n\n".toByteArray())
+                        exchange.responseBody.flush()
+                    }
+                    fun progress(payload: String) =
+                        """{"jsonrpc":"2.0","method":"notifications/progress","params":{"progressToken":"$token","message":${Json.encodeToString(payload)}}}"""
+                    writeEvent(progress("""{"kind":"thinking"}"""))
+                    writeEvent(progress("""{"kind":"words","text":"Hello "}"""))
+                    writeEvent(progress("""{"kind":"words","text":"world"}"""))
+                    assertTrue(finishStream.await(5, TimeUnit.SECONDS))
+                    val reply = Json.encodeToString("""{"kind":"reply","entry":1,"text":"Hello world"}""")
+                    writeEvent("""{"jsonrpc":"2.0","id":1,"result":{"content":[{"type":"text","text":$reply}]}}""")
+                    exchange.responseBody.close()
+                    exchange.close()
+                }
+            }
+            runBlocking {
+                val model = withContext(mainDispatcher) { ThreadModel(api, store, CoroutineScope(mainDispatcher)) }
+                withContext(mainDispatcher) { model.ask("Hi") }
+                var line: String? = null
+                repeat(100) {
+                    line = withContext(mainDispatcher) { model.asking?.line }
+                    if (line == "Hello world") return@repeat
+                    delay(10)
+                }
+                assertEquals("Hello world", line)
+                finishStream.countDown()
+                repeat(100) {
+                    if (withContext(mainDispatcher) { model.asking == null && model.page != null }) return@repeat
+                    delay(10)
+                }
+                assertNull(withContext(mainDispatcher) { model.asking })
+            }
+            val offMain = synchronized(mutationThreads) { mutationThreads.filter { !it.startsWith("fake-main") } }
+            assertEquals(emptyList<String>(), offMain)
+            assertTrue(synchronized(mutationThreads) { mutationThreads.isNotEmpty() })
+        } finally {
+            observer.dispose()
+            mainDispatcher.close()
+            mainExecutor.shutdownNow()
+        }
+    }
+
+    @Test fun uploaderConcatJoinsBatchRecordsInOrder() {
+        val batch = listOf(1L to byteArrayOf(1, 2), 2L to byteArrayOf(), 3L to byteArrayOf(3, 4, 5))
+        assertArrayEquals(byteArrayOf(1, 2, 3, 4, 5), Uploader.concat(batch))
+        assertArrayEquals(byteArrayOf(), Uploader.concat(emptyList()))
     }
 }

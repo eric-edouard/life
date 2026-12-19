@@ -116,13 +116,13 @@ private let kBenPage: ChatPageTarget = .chat(kBen)
     let isOut: Mutex<Bool> = .init(false)
     store.isOutOfReach = { isOut.withLock { $0 } }
     let answered: Mutex<[AnswerRequest]> = .init([])
-    store.answer = { request in
+    store.answer = { request, _ in
         answered.withLock { $0.append(request) }
         hasDraft.withLock { $0 = false }
         return .idle
     }
     let edited: Mutex<[DraftEditSubmission]> = .init([])
-    store.commitDraftEdit = { submission in
+    store.commitDraftEdit = { submission, _ in
         edited.withLock { $0.append(submission) }
         return AnswerResult.EditedCard(ref: "dec_copy_2", cardVersion: "fedcba9876543210")
     }

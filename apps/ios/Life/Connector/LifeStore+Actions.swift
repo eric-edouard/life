@@ -1,10 +1,11 @@
+import Foundation
+import LifeActions
 import LifeThreadState
 import LifeTransport
 import LifeWire
-import Foundation
-import os
 import UIKit
 import UserNotifications
+import os
 
 extension LifeStore {
     // MARK: Actions
@@ -102,8 +103,7 @@ extension LifeStore {
         awake.id = UIApplication.shared.beginBackgroundTask(withName: "answer") { awake.end() }
         if request.isUndo { cards.unsettle(request.ref) }
         let (shown, pairing) = (cards.askOnAMatter(request.ref), cards.pairing)
-        await send(request, for: target)
-        let outcome: ActionState<ActionProof> = target.generation == runs.pairing ? state(of: key) : .idle
+        let outcome: ActionState<ActionProof> = await send(request, for: target)
         awake.end()
         settled(outcome)
         // The button shows its done for a moment; then, as the card closes, its row is settled at once, before Life's read.
@@ -226,22 +226,27 @@ extension LifeStore {
     }
 
     /// The answer's call alone, until Life's answer to it, to the Life it was decided for (`life`) and no other: one
-    /// decided under an earlier pairing, or none, is refused here and never sent.
-    private func send(_ request: AnswerRequest, for life: PairedLife?) async {
+    /// decided under an earlier pairing, or none, is refused here and never sent. Returns this attempt's own outcome so
+    /// a late completion after Mac-silence never reads a retry's state from the shared book.
+    private func send(_ request: AnswerRequest, for life: PairedLife?) async -> ActionState<ActionProof> {
         let key = ActionKey.answer(ref: request.ref)
-        guard runs[key]?.isRunning != true else { return }
-        guard let life else { await refuseUnpaired(key); return }
-        guard life.generation == parties.generation.current else { return }
+        guard runs[key]?.isRunning != true else { return state(of: key) }
+        guard let life else {
+            await refuseUnpaired(key)
+            return state(of: key)
+        }
+        guard life.generation == parties.generation.current else { return .idle }
         let (tap, generation) = (cards.taps.key(for: request), parties.generation)
-        let isSilenced = await runs.performAnswer(request, under: key, tap: tap) { [runner] in
+        let run: ActionRuns<ActionKey>.Run = await runs.performAnswer(request, under: key, tap: tap) { [runner] in
             await runner.answer(
                 request, key: tap, for: life,
                 whilePaired: { generation.current == life.generation }, emit: $0)
         }
         // Silenced, its tap's key stays: the same tap may already run again with it.
-        if !isSilenced, life.generation == runs.pairing, let ended = runs[key] {
-            cards.taps.ended(request, as: ended)
+        if !run.isSilenced, life.generation == runs.pairing {
+            cards.taps.ended(request, as: run.outcome)
         }
+        return life.generation == runs.pairing ? run.outcome : .idle
     }
 
     /// An action with no Life to go to: refused before anything leaves the phone, as not paired.
@@ -265,12 +270,14 @@ extension LifeStore {
             // Never overwrite an already-running answer's ownership token; return `.running` so `flush` retains it.
             if state(of: key).isRunning { return state(of: key) }
             let life = PairedLife(origin: entry.origin, clientID: entry.clientID, generation: generation.current)
-            await runs.performAnswer(entry.request, under: key, tap: entry.key) { [runner] in
+            let run: ActionRuns<ActionKey>.Run = await runs.performAnswer(
+                entry.request, under: key, tap: entry.key
+            ) { [runner] in
                 await runner.answer(
                     entry.request, key: entry.key, for: life,
                     whilePaired: { generation.current == life.generation }, emit: $0)
             }
-            return state(of: key)
+            return life.generation == runs.pairing ? run.outcome : .idle
         }
         updateBadge()
         await refreshItems()

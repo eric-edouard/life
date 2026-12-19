@@ -83,7 +83,7 @@ private final class Box<T>: @unchecked Sendable {
     let life = FakeLife()
     let store = await messaging(life)
     let answered = Box<[AnswerRequest]>([])
-    store.answer = { request in
+    store.answer = { request, _ in
         answered.value.append(request)
         return .idle
     }
@@ -176,7 +176,7 @@ private final class Box<T>: @unchecked Sendable {
     let outOfReach = Box(false)
     let store = await messaging(life, outOfReach: outOfReach)
     let answered = Box<[AnswerRequest]>([])
-    store.answer = { request in
+    store.answer = { request, _ in
         answered.value.append(request)
         return .idle
     }
@@ -223,7 +223,7 @@ private final class Box<T>: @unchecked Sendable {
     let store = MessagingStore(api: life, generation: PairingGeneration()) { Date(timeIntervalSince1970: 0) }
     store.pairedLife = { PairedLife(origin: lifeA, generation: 0) }
     store.isOutOfReach = { false }
-    store.answer = { _ in .idle }
+    store.answer = { _, _ in .idle }
     await store.list.refresh()
     let seen = try #require(await store.newestSecond(in: ben)).get()
     #expect(seen.map { String($0.id.description.suffix(2)) } == ["/3", "/2"])

@@ -10,8 +10,25 @@ public final class ActionRuns<Key: Hashable & Sendable> {
     /// Ends of an action: its key, its tap's key, how it ended, when it began and ended, and its limit.
     public typealias Trace = @MainActor (Key, String?, ActionState<ActionProof>, Date, Date, Date?) -> Void
 
+    /// Outcome of one attempt in `ActionRuns`, kept per attempt so a late completion after Mac-silence never reads a
+    /// newer retry's state from the shared book.
+    public struct Run: Sendable, Equatable {
+        /// This attempt's own state when it ended (`.idle` when its pairing changed before completion).
+        public let outcome: ActionState<ActionProof>
+        /// True when the Mac went silent and this attempt ended as `.failed(.noAnswer)` before its body returned.
+        public let isSilenced: Bool
+
+        /// Creates one attempt's outcome.
+        public init(outcome: ActionState<ActionProof>, isSilenced: Bool) {
+            self.outcome = outcome
+            self.isSilenced = isSilenced
+        }
+    }
+
     /// Every action by what it acts on: its steps as they stream, then its proof or why not.
     public private(set) var book = ActionBook<Key>()
+    /// Per-attempt ownership token for each running key so a silenced or finished attempt never mutates a newer retry.
+    @ObservationIgnored private var owners: [Key: UUID] = [:]
     /// The exact `AnswerRequest` currently in flight per card ref, keyed by per-attempt `token` so a different
     /// concurrent tap (e.g., Send while Later is running) never inherits the other request's `.running` state and a
     /// late completion after a silence timeout never clears a newer attempt's entry.
@@ -42,34 +59,46 @@ public final class ActionRuns<Key: Hashable & Sendable> {
     /// Another Life is paired, as pairing `pairing`: nothing of the last one's stays.
     public func startOver(pairing: Int) {
         book.startOver(pairing: pairing)
+        owners.removeAll()
         answers.removeAll()
     }
 
     /// Runs one action under `key`: its events are applied in the order they came, and a second tap while it runs is
     /// ignored. `succeeded` runs in the step that applies its success, so no frame shows it neither running nor done.
     /// An answer (`tap`) the Mac has said nothing about for `MacSilence.noAnswerAfter` ends not done, and its late events
-    /// apply nothing (the same tap may run again meanwhile): true then.
+    /// apply nothing (the same tap may run again meanwhile): returns this attempt's own `outcome` and `isSilenced`.
     @discardableResult public func perform(
         _ key: Key, tap: String? = nil, succeeded: @escaping () -> Void = {},
         _ body: @escaping @Sendable (@escaping LifeActions.Emit) async -> Void
-    ) async -> Bool {
+    ) async -> Run {
         let (began, pairing) = (now(), book.pairing)
-        guard book.begin(key, at: began) else { return false }
+        guard book.begin(key, at: began) else {
+            return Run(outcome: book[key] ?? .idle, isSilenced: false)
+        }
+        let token = UUID()
+        owners[key] = token
+        defer { releaseOwner(key, token: token) }
         let (events, emit) = AsyncStream.makeStream(of: ActionState<ActionProof>.Event.self)
         var (limit, isSilenced) = (Date?.none, false)
+        var outcome: ActionState<ActionProof> = book[key] ?? .idle
         let consumer = Task {
             // Applied only within its pairing: after another, its key may be a new tap's, on that Life's card.
             for await event in events {
-                guard !isSilenced, book.apply(event, to: key, begunIn: pairing, at: now()) else { continue }
+                guard !isSilenced, owners[key] == token, book.apply(event, to: key, begunIn: pairing, at: now()) else {
+                    continue
+                }
+                outcome = book[key] ?? outcome
                 if case .succeeded = event { succeeded() }
-                limit = book[key]?.limit ?? limit
+                limit = outcome.limit ?? limit
             }
         }
         // Only an answer has a tap's key that makes trying again safe: only it ends on the Mac's silence.
         let watch = Task {
-            while tap != nil, (try? await beat()) != nil, pairing == book.pairing, !isSilenced {
+            while tap != nil, (try? await beat()) != nil, pairing == book.pairing, owners[key] == token, !isSilenced {
                 guard book.endIfSilent(key, at: now()), let ended = book[key] else { continue }
                 isSilenced = true
+                outcome = ended
+                releaseOwner(key, token: token)
                 trace(key, tap, ended, began, now(), limit)
             }
         }
@@ -77,24 +106,30 @@ public final class ActionRuns<Key: Hashable & Sendable> {
         emit.finish()
         await consumer.value
         watch.cancel()
-        guard pairing == book.pairing else { return isSilenced }
-        if !isSilenced, let ended = book[key] { trace(key, tap, ended, began, now(), limit) }
-        return isSilenced
+        guard pairing == book.pairing else { return Run(outcome: .idle, isSilenced: isSilenced) }
+        if !isSilenced { trace(key, tap, outcome, began, now(), limit) }
+        return Run(outcome: outcome, isSilenced: isSilenced)
     }
 
     /// Runs `request`, his answer on its card, as `perform` does, held as the card's running answer until it ends
-    /// (`runningAnswer`): true when it ended on the Mac's silence. A second answer while one runs under `key` is ignored
-    /// and leaves the running one's entry.
+    /// (`runningAnswer`): returns this attempt's own `outcome` and whether it ended on the Mac's silence. A second
+    /// answer while one runs under `key` is ignored and leaves the running one's entry.
     @discardableResult public func performAnswer(
         _ request: AnswerRequest, under key: Key, tap: String,
         _ body: @escaping @Sendable (@escaping LifeActions.Emit) async -> Void
-    ) async -> Bool {
-        guard book[key]?.isRunning != true else { return false }
+    ) async -> Run {
+        guard book[key]?.isRunning != true else {
+            return Run(outcome: book[key] ?? .idle, isSilenced: false)
+        }
         let token = UUID()
         answers[request.ref] = (token, request)
         defer {
             if answers[request.ref]?.token == token { answers[request.ref] = nil }
         }
         return await perform(key, tap: tap, body)
+    }
+
+    private func releaseOwner(_ key: Key, token: UUID) {
+        if owners[key] == token { owners[key] = nil }
     }
 }

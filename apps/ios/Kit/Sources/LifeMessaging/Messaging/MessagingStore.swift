@@ -33,12 +33,12 @@ public final class MessagingStore {
 
     /// Current pairing, checked before acting on a notification.
     @ObservationIgnored public var pairedLife: () -> PairedLife? = { nil }
-    @ObservationIgnored public var answer: @MainActor (AnswerRequest) async -> ActionState<ActionProof> = { _ in .idle }
+    @ObservationIgnored public var answer: @MainActor (AnswerRequest, PairedLife) async -> ActionState<ActionProof> = {
+        _, _ in .idle
+    }
     /// His hand edit of an agent's draft (`LifeStore.commitDraftEdit`, `.sendNow`): the copy's ref and version, or nil.
-    @ObservationIgnored public var commitDraftEdit: @MainActor (DraftEditSubmission) async -> AnswerResult.EditedCard? =
-        {
-            _ in nil
-        }
+    @ObservationIgnored public var commitDraftEdit:
+        @MainActor (DraftEditSubmission, PairedLife) async -> AnswerResult.EditedCard? = { _, _ in nil }
     /// Hands a matter back to Life (`ThreadRequests.handBackMatter`): a changed draft a new message stopped.
     @ObservationIgnored public var handBackMatter: @MainActor (String) async -> Void = { _ in }
 
@@ -252,7 +252,7 @@ public final class MessagingStore {
         case .card(let card), .sendsNothing(let card):
             request = card
         case .editOnly(let submission), .editThenSend(let submission, _):
-            guard let edited = await commitDraftEdit(submission) else {
+            guard let edited = await commitDraftEdit(submission, paired) else {
                 await refreshDraft(in: target)
                 return isReachable() ? .notAsked("Your change wasn’t kept. Nothing was sent.") : .outOfReach
             }
@@ -264,7 +264,7 @@ public final class MessagingStore {
             request = AnswerRequest(ref: edited.ref, options: [option], cardVersion: edited.cardVersion)
         }
         guard isReachable() else { return .outOfReach }
-        let outcome: ActionState<ActionProof> = await self.answer(request)
+        let outcome: ActionState<ActionProof> = await self.answer(request, paired)
         if case .typed = answer, let target {
             if DraftDelivery(outcome) == .sent {
                 Task { [weak page = pages[target]] in await page?.refreshDraftState() }

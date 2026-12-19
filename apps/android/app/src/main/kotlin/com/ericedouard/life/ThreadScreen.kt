@@ -41,6 +41,7 @@ import com.ericedouard.life.connector.MainSessionLine
 import com.ericedouard.life.connector.ThreadItem
 import com.ericedouard.life.connector.ThreadPage
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.launch
 import java.util.UUID
 
@@ -67,6 +68,7 @@ class ThreadModel(private val api: () -> LifeAPI?, private val keys: AnswerKeys,
 
     /** The pairing what is held belongs to. */
     private var pairingId: String? = null
+    private var askGeneration = 0L
 
     /** His words on their way: Life's latest line about them, or why they did not go. */
     data class Asking(val words: String, val key: String, val line: String, val failure: String? = null)
@@ -109,17 +111,26 @@ class ThreadModel(private val api: () -> LifeAPI?, private val keys: AnswerKeys,
         val api = current() ?: return
         // His words again after a failure are the same ask: the same key.
         val key = asking?.takeIf { it.words == words }?.key ?: UUID.randomUUID().toString()
+        val generation = ++askGeneration
         asking = Asking(words, key, "Sending…")
         scope.launch {
-            val failure = try {
-                val result = api.askLife(words, key) { line ->
-                    if (holds(api)) asking = asking?.copy(line = lineOf(line))
+            val lines = Channel<MainSessionLine>(Channel.UNLIMITED)
+            val progress = launch {
+                for (line in lines) {
+                    if (holds(api) && askGeneration == generation) asking = asking?.copy(line = lineOf(line))
                 }
+            }
+            val failure = try {
+                val result = api.askLife(words, key) { lines.trySend(it) }
                 (result as? AskResult.Error)?.what
             } catch (e: LifeError) {
                 e.reason
+            } finally {
+                lines.close()
+                progress.cancel()
             }
-            if (!holds(api)) return@launch
+            progress.join()
+            if (!holds(api) || askGeneration != generation) return@launch
             asking = if (failure == null) null else asking?.copy(failure = failure)
             refresh()
         }

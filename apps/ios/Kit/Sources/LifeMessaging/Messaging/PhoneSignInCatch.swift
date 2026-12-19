@@ -78,16 +78,17 @@ public struct PhoneSignInCatch: Sendable, Equatable {
         }
     }
 
-    /// Extracts a named field from a JSON or URL-encoded form request body.
+    /// Extracts a non-empty named field from a JSON or URL-encoded form request body.
     public static func field(_ name: String, inBody body: String) -> String? {
         do {
             if let object: [String: Any] = try JSONSerialization.jsonObject(with: Data(body.utf8)) as? [String: Any] {
-                return object[name].map { "\($0)" }
+                return object[name].flatMap { $0 is NSNull ? nil : Self.nonEmpty("\($0)") }
             }
         } catch {
             // Non-JSON form bodies fall through to query-item parsing below.
         }
-        return URLComponents(string: "?" + body)?.queryItems?.first { $0.name == name }?.value
+        return URLComponents(string: "?" + body)?.queryItems?
+            .first { $0.name == name && Self.nonEmpty($0.value) != nil }?.value
     }
 
     /// Returns whether a fetch/XHR request to `url` should be buffered for `step` (only `.requestHeader` / `.requestBody` sources).
@@ -99,11 +100,18 @@ public struct PhoneSignInCatch: Sendable, Equatable {
         }
     }
 
+    private static func nonEmpty(_ value: String?) -> String? {
+        guard let value, !value.isEmpty else { return nil }
+        return value
+    }
+
     /// Resolves all fields for `step`; returns `.waiting` while any required field is still missing.
     public func answers(for step: NetworkReconnectStep.Cookies) -> Answers {
         var answers: [String: String] = [:]
         for field: NetworkReconnectStep.CookieField in step.fields {
-            if let value: String = extracted[field.id] ?? field.sources.lazy.compactMap(value(of:)).first {
+            if let value: String = Self.nonEmpty(extracted[field.id])
+                ?? field.sources.lazy.compactMap(value(of:)).first
+            {
                 answers[field.id] = value
             } else if field.required {
                 return .waiting
@@ -115,13 +123,19 @@ public struct PhoneSignInCatch: Sendable, Equatable {
     private func value(of source: NetworkReconnectStep.CookieSource) -> String? {
         switch source.type {
         case .cookie:
-            cookies.last { $0.name == source.name && Self.isDomain($0.domain, in: source.cookieDomain) }?.value
+            cookies.last { cookie in
+                cookie.name == source.name && Self.isDomain(cookie.domain, in: source.cookieDomain)
+                    && !cookie.value.isEmpty
+            }?.value
         case .localStorage:
-            localStorage[source.name]
+            Self.nonEmpty(localStorage[source.name])
         case .requestHeader:
             requests.reversed().lazy
                 .filter { Self.matches($0.url, source.requestUrlRegex) }
-                .compactMap { $0.headers.first { $0.key.caseInsensitiveCompare(source.name) == .orderedSame }?.value }
+                .compactMap { request in
+                    Self.nonEmpty(
+                        request.headers.first { $0.key.caseInsensitiveCompare(source.name) == .orderedSame }?.value)
+                }
                 .first
         case .requestBody:
             requests.reversed().lazy
@@ -129,7 +143,7 @@ public struct PhoneSignInCatch: Sendable, Equatable {
                 .compactMap { $0.body.flatMap { Self.field(source.name, inBody: $0) } }
                 .first
         case .special:
-            extracted[source.name]
+            Self.nonEmpty(extracted[source.name])
         case .unknown:
             nil
         }

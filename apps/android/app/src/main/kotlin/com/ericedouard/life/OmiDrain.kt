@@ -35,7 +35,7 @@ import kotlin.coroutines.resume
  */
 @SuppressLint("MissingPermission") // The service runs only once BLUETOOTH_SCAN and BLUETOOTH_CONNECT are granted.
 class OmiDrain(private val context: Context, private val store: Store, private val outbox: Outbox) {
-    private val events = Channel<Event>(Channel.UNLIMITED)
+    private val gattEvents = GattEvents(IDLE_MILLIS)
 
     /** Drains once; returns the records stored. */
     suspend fun run(onConnected: () -> Unit): Int {
@@ -45,12 +45,12 @@ class OmiDrain(private val context: Context, private val store: Store, private v
         val file = outbox.drain()
         var progress: DrainedRun? = null
         try {
-            await<Event.Connected>()
+            gattEvents.await<GattEvents.Event.Connected>()
             onConnected()
             gatt.requestMtu(517)
-            await<Event.Mtu>()
+            gattEvents.await<GattEvents.Event.Mtu>()
             gatt.discoverServices()
-            await<Event.Discovered>()
+            gattEvents.await<GattEvents.Event.Discovered>()
             val clock = gatt.getService(OmiGatt.timeService).getCharacteristic(OmiGatt.timeWrite)
             write(gatt, clock, OmiCommand.clock(System.currentTimeMillis()))
             val control = gatt.getService(OmiGatt.storageService).getCharacteristic(OmiGatt.storageControl)
@@ -142,59 +142,37 @@ class OmiDrain(private val context: Context, private val store: Store, private v
     }
 
     private suspend fun written() {
-        val status = await<Event.Written>().status
+        val status = gattEvents.awaitWrite()
         if (status != BluetoothGatt.GATT_SUCCESS) error("a write failed: $status")
     }
 
     /** The next ring notification; throws once the Omi stays silent for `IDLE_MILLIS`. */
-    private suspend fun next() = OmiNotification.decode(await<Event.Notified>().bytes)
-
-    private suspend inline fun <reified T : Event> await(): T = withTimeout(IDLE_MILLIS) {
-        var event = events.receive()
-        while (event !is T) {
-            if (event is Event.Lost) error("the Omi disconnected")
-            event = events.receive()
-        }
-        event
-    }
-
-    private sealed interface Event {
-        data object Connected : Event
-
-        data object Lost : Event
-
-        data object Mtu : Event
-
-        data object Discovered : Event
-
-        class Written(val status: Int) : Event
-
-        class Notified(val bytes: ByteArray) : Event
-    }
+    private suspend fun next() = OmiNotification.decode(gattEvents.awaitNotification())
 
     private val callback = object : BluetoothGattCallback() {
         override fun onConnectionStateChange(gatt: BluetoothGatt, status: Int, state: Int) {
-            events.trySend(if (state == BluetoothProfile.STATE_CONNECTED) Event.Connected else Event.Lost)
+            if (state == BluetoothProfile.STATE_CONNECTED) gattEvents.onEvent(GattEvents.Event.Connected)
+            else gattEvents.onLost()
         }
 
         override fun onMtuChanged(gatt: BluetoothGatt, mtu: Int, status: Int) {
-            events.trySend(Event.Mtu)
+            gattEvents.onEvent(GattEvents.Event.Mtu)
         }
 
         override fun onServicesDiscovered(gatt: BluetoothGatt, status: Int) {
-            events.trySend(Event.Discovered)
+            gattEvents.onEvent(GattEvents.Event.Discovered)
         }
 
         override fun onCharacteristicWrite(gatt: BluetoothGatt, c: BluetoothGattCharacteristic, status: Int) {
-            events.trySend(Event.Written(status))
+            gattEvents.onWrite(status)
         }
 
         override fun onDescriptorWrite(gatt: BluetoothGatt, d: BluetoothGattDescriptor, status: Int) {
-            events.trySend(Event.Written(status))
+            gattEvents.onWrite(status)
         }
 
         override fun onCharacteristicChanged(gatt: BluetoothGatt, c: BluetoothGattCharacteristic, value: ByteArray) {
-            events.trySend(Event.Notified(value))
+            gattEvents.onNotification(value)
         }
     }
 
@@ -203,4 +181,50 @@ class OmiDrain(private val context: Context, private val store: Store, private v
         const val IDLE_MILLIS = 15_000L
         const val FLUSH_MILLIS = 1_000L
     }
+}
+
+/**
+ * Separates GATT write completions from characteristic notifications so an incoming Omi notification arriving before
+ * `onCharacteristicWrite` is never discarded, while a disconnect closes every channel to unblock any active wait.
+ */
+internal class GattEvents(private val timeoutMillis: Long) {
+    private val lifecycle = Channel<Event>(Channel.UNLIMITED)
+    private val writes = Channel<Int>(Channel.UNLIMITED)
+    private val notifications = Channel<ByteArray>(Channel.UNLIMITED)
+
+    sealed interface Event {
+        data object Connected : Event
+
+        data object Mtu : Event
+
+        data object Discovered : Event
+    }
+
+    fun onEvent(event: Event) {
+        lifecycle.trySend(event)
+    }
+
+    fun onWrite(status: Int) {
+        writes.trySend(status)
+    }
+
+    fun onNotification(bytes: ByteArray) {
+        notifications.trySend(bytes)
+    }
+
+    fun onLost() {
+        lifecycle.close(IllegalStateException("the Omi disconnected"))
+        writes.close(IllegalStateException("the Omi disconnected"))
+        notifications.close(IllegalStateException("the Omi disconnected"))
+    }
+
+    suspend inline fun <reified T : Event> await(): T = withTimeout(timeoutMillis) {
+        var event = lifecycle.receive()
+        while (event !is T) event = lifecycle.receive()
+        event
+    }
+
+    suspend fun awaitWrite(): Int = withTimeout(timeoutMillis) { writes.receive() }
+
+    suspend fun awaitNotification(): ByteArray = withTimeout(timeoutMillis) { notifications.receive() }
 }

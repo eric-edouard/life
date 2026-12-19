@@ -210,9 +210,13 @@ final class LifeStore {
         }
         messaging.isOutOfReach = { [weak self] in self?.isOutOfReach ?? true }
         // A chat's answers are never queued (D18): out of reach, his words go back to its composer.
-        messaging.answer = { [weak self] in await self?.answer($0, delivery: .sendNow) ?? .idle }
+        messaging.answer = { [weak self] request, life in
+            await self?.answer(request, for: life, delivery: .sendNow) ?? .idle
+        }
         messaging.pairedLife = { [weak self] in self?.pairedLife }
-        messaging.commitDraftEdit = { [weak self] in await self?.commitDraftEdit($0, delivery: .sendNow) }
+        messaging.commitDraftEdit = { [weak self] submission, life in
+            await self?.commitDraftEdit(submission, for: life, delivery: .sendNow)
+        }
         messaging.handBackMatter = { [weak self] in await self?.cards.handBackMatter($0) }
     }
 
