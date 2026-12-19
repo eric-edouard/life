@@ -417,6 +417,7 @@ import Timeline
         }
         #expect(await harness.sink.pages.count == 5)
         #expect(await harness.sink.lives == [nil])
+        #expect(await harness.status().firmwareRevision == nil)
     }
 
     @Test func staleDrainCannotAckAfterReconnect() async throws {
@@ -485,5 +486,6 @@ import Timeline
         #expect(status.backlog?.value.pages == 0)
         #expect(status.lastKnownRecording?.value == .recording)
         #expect(status.lastContact != nil)
+        #expect(status.firmwareRevision == "1.1.5", "its DeviceInfo's firmware_ver")
     }
 }

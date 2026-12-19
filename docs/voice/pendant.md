@@ -198,6 +198,20 @@ How to set it up, once, on the iPhone:
 - ⚠️ Pages come oldest first and only from the oldest unacked page, so in observe mode (tests only) each drain
   re-sends pages we already have. They dedupe, but transfers are longer.
 
+### Firmware version
+
+Life can't update a Limitless Pendant, and no official update will come. Meta bought Limitless in December 2025; on
+19 Dec 2026 every `limitless.ai` host, the firmware host included, had no DNS record and the App Store page was gone.
+The Pendant updates over MCUmgr (SMP, the `8d53dc1d…` service), but its MCUboot boots only Limitless-signed images,
+and no signed image may be redistributed: the community archive that holds them has no licence. Life never writes to
+that service.
+
+- 🟢 1.1.5 works with Life. ✅ 1.1.20 is the last release; its storage commands are the same as 1.1.5's (pendant-cli).
+- ⚠️ 1.1.9 and the factory versions 1.0.1 and 1.1.0 are untested with Life.
+- The app reads the version from `GetDeviceInfo` (`firmware_ver`, field 3) into `CaptureStatus.firmwareRevision`,
+  and reports it with the pairing's developer events (`pendant_firmware_read`, numbers only), so a pairing on an
+  untested version shows which. A reply without it changes nothing.
+
 ## Button and lights (official help)
 
 These are the current controls. See [Hey Life research](research/hey-life.md#button-first) for the full design and

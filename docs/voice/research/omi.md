@@ -26,6 +26,33 @@ older Omi's user to update in the Omi app. Checked at that tag (6 Dec 2026):
   A record stamped while the clock was unset (after a reboot) carries uptime (bit 31): it is stored and ACKed like
   any other, with no instant on the timeline.
 
+## Vetting a new firmware
+
+Every Omi CV1 revision has a path inside Life (plan decision 1, `docs/plans/2026-12-19-pendant-firmware-updates.md`).
+A CV1 is Device Information model "Omi CV 1", or an unreadable model with a 3.x revision; DevKits report 1.x or 2.x.
+
+| Revision | What Life does |
+| --- | --- |
+| below 3.0.6 | Not supported: every HEX has the stock loader, and Omi offers these nothing |
+| 3.0.6 to 3.0.19 | Updates it at setup; what it recorded before Life is lost, and the offer says so |
+| 3.0.20 to 3.0.21 | Syncs it as it is, never updates it (its loader may not read a staged image) |
+| 3.0.22 to 3.0.25 | Syncs it; a quiet update row on the Pendant screen |
+| 3.0.26 | Current |
+
+New firmware reaches users only inside an app release; Life fetches no image. A release is bundled only when:
+
+1. It is not `blocked`, its rollout is at 100 %, and two weeks have passed with no open install-failure issue.
+2. Its `minimum_firmware_required` and any `required_bootloader_sha256` are read, and any departure from them is
+   written here with its reason (as for 3.0.6 to 3.0.19 above, below Omi's 3.0.22 floor, which was raised for
+   3.0.21's loader alone).
+3. Its storage and custody diff (`storage.c`, `custody.h`) is read against `Omi.swift`.
+4. The image's SHA-256 is pinned in a test: Omi's signing key is public, so MCUboot's signature proves integrity,
+   not that Omi made the image.
+5. One device run passes.
+
+From 3.0.26 the loader is readable (characteristic `19B10043`, service `19B10040`): the PR that bundles the next
+release reads it and offers the update only on a hash approved in Omi's `cv1-bootloader-policy.json`.
+
 ## Verdict
 
 Yes, with one blocker that is not ours to fix. The Omi records the same audio as the Limitless Pendant (Opus CELT,

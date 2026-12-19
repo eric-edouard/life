@@ -12,7 +12,7 @@ import PendantProtocol
 final class OnboardingReporter {
     private let life: LifeStore
     private var stepShownAt: Date?
-    private var pairing: (kind: DeviceKind, since: Date, state: String?, isPaired: Bool)?
+    private var pairing: (kind: DeviceKind, since: Date, state: String?, isPaired: Bool, firmware: String?)?
 
     init(life: LifeStore) { self.life = life }
 
@@ -32,7 +32,7 @@ final class OnboardingReporter {
 
     /// A pairing try began: what follows counts from now.
     func pairingBegan(_ kind: DeviceKind, now: Date = .now) {
-        pairing = (kind, now, nil, false)
+        pairing = (kind, now, nil, false, nil)
     }
 
     /// The pendant's connection changed while a pairing runs, until its first sync.
@@ -46,6 +46,16 @@ final class OnboardingReporter {
             pairing?.isPaired = true
             sendPendant("pendant_paired", now: now)
         }
+    }
+
+    /// The pendant's firmware version, once per pairing: tells which firmware a pairing that fails ran.
+    func firmware(_ revision: String?, now: Date = .now) {
+        guard let p = pairing, let revision, p.firmware != revision,
+            let report = PhoneReport.pendantFirmware(
+                kind: p.kind.rawValue, revision: revision, seconds: now.timeIntervalSince(p.since))
+        else { return }
+        pairing?.firmware = revision
+        send(report)
     }
 
     /// His pick among several heard: the closest or another.

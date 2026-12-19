@@ -10,6 +10,7 @@ public struct PhoneReport: Codable, Equatable, Sendable {
     public var kind: String?
     public var state: String?
     public var reason: String?
+    public var firmware: String?
 
     /// `onboarding_step_shown`, `_done` or `_skipped`; `step` is a `PhoneAccess`'s raw value, `pair` or `all_set`.
     public static func step(_ outcome: String, _ step: String, seconds: TimeInterval) -> PhoneReport {
@@ -22,6 +23,14 @@ public struct PhoneReport: Codable, Equatable, Sendable {
         _ event: String, kind: String, seconds: TimeInterval, state: String? = nil, reason: String? = nil
     ) -> PhoneReport {
         PhoneReport(event: event, seconds: whole(seconds), kind: kind, state: state, reason: reason)
+    }
+
+    /// `pendant_firmware_read`: the pendant's firmware version as numbers alone ("1.1.20"), `nil` when `revision`
+    /// holds none; seconds since pairing began.
+    public static func pendantFirmware(kind: String, revision: String, seconds: TimeInterval) -> PhoneReport? {
+        guard let match = revision.firstMatch(of: /\d{1,3}(?:\.\d{1,5}){1,3}/) else { return nil }
+        return PhoneReport(
+            event: "pendant_firmware_read", seconds: whole(seconds), kind: kind, firmware: String(match.output))
     }
 
     private static func whole(_ seconds: TimeInterval) -> Int {

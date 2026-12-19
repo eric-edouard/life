@@ -215,17 +215,20 @@ public struct StorageStatus: Equatable, Sendable {
 public struct DeviceInfo: Equatable, Sendable {
     public var deviceID: UInt64?
     public var serial: String?
+    /// `firmware_ver`, as the Pendant sends it (field 3; "1.1.5" on the owner's). `nil` when absent or empty.
+    public var firmwareVersion: String?
     public var storageInstance: UInt64?
     public var factoryResetID: UInt64?
     /// An Omi on custody firmware: its ring's id, which a clear replaces (`OmiRingInfo.ringID`).
     public var omiRingID: UInt64?
 
     public init(
-        deviceID: UInt64? = nil, serial: String? = nil, storageInstance: UInt64? = nil, factoryResetID: UInt64? = nil,
-        omiRingID: UInt64? = nil
+        deviceID: UInt64? = nil, serial: String? = nil, firmwareVersion: String? = nil, storageInstance: UInt64? = nil,
+        factoryResetID: UInt64? = nil, omiRingID: UInt64? = nil
     ) {
         self.deviceID = deviceID
         self.serial = serial
+        self.firmwareVersion = firmwareVersion
         self.storageInstance = storageInstance
         self.factoryResetID = factoryResetID
         self.omiRingID = omiRingID
@@ -234,6 +237,7 @@ public struct DeviceInfo: Equatable, Sendable {
     init(_ message: ProtoMessage) {
         deviceID = message.varint(1)
         serial = message.bytes(2).map { String(decoding: $0, as: UTF8.self) }
+        firmwareVersion = message.bytes(3).map { String(decoding: $0, as: UTF8.self) }.flatMap { $0.isEmpty ? nil : $0 }
         storageInstance = message.varint(5)
         factoryResetID = message.varint(16)
     }

@@ -121,6 +121,7 @@ extension DrainCoordinator {
     /// Without `DeviceInfo` the current life is kept; a re-used index still starts a new one.
     func identified(_ info: DeviceInfo?, _ generation: UInt64) async {
         guard session?.generation == generation, session?.awaitingInfo == true else { return }
+        if let version = info?.firmwareVersion { status.firmwareRevision = version }
         let life: FlashLife
         do {
             life = try await sink.flashLife(deviceID: deviceID, evidence: info?.flashLifeEvidence)

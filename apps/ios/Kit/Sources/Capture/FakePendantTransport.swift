@@ -196,7 +196,9 @@ import CaptureTypes
         public var hungWriteCount: Int { hungWrites.count }
 
         public var info: DeviceInfo {
-            DeviceInfo(deviceID: 7, serial: "FAKE-0001", storageInstance: storageInstance, factoryResetID: 0)
+            DeviceInfo(
+                deviceID: 7, serial: "FAKE-0001", firmwareVersion: "1.1.5", storageInstance: storageInstance,
+                factoryResetID: 0)
         }
 
         /// Storage cleared by another host: flash is emptied and page indices restart at `index`. Whether
@@ -360,6 +362,7 @@ import CaptureTypes
                     message.message(1) {
                         $0.varint(1, info.deviceID ?? 0)
                         $0.bytes(2, Data((info.serial ?? "").utf8))
+                        $0.bytes(3, Data((info.firmwareVersion ?? "").utf8))
                         $0.varint(5, info.storageInstance ?? 0)
                         $0.varint(16, info.factoryResetID ?? 0)
                     }

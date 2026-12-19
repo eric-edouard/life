@@ -163,6 +163,12 @@ describe("POST /reporting/phone", (): void => {
         },
         { event: "pendant_paired", kind: "omi", seconds: 75 },
         { event: "pendant_first_sync_done", kind: "omi", seconds: 900 },
+        {
+          event: "pendant_firmware_read",
+          firmware: "1.1.20",
+          kind: "limitless",
+          seconds: 80,
+        },
       ];
       for (const body of sent) {
         expect((await post("phone", body)).status).toBe(204);
@@ -174,6 +180,16 @@ describe("POST /reporting/phone", (): void => {
         (await post("phone", { ...shown, name: "Sam's Omi" })).status
       ).toBe(400);
       expect((await post("phone", { event: "life_asked" })).status).toBe(400);
+      expect(
+        (
+          await post("phone", {
+            event: "pendant_firmware_read",
+            firmware: "1.1.20 from Sam",
+            kind: "limitless",
+            seconds: 80,
+          })
+        ).status
+      ).toBe(400);
       const reported: unknown[] = send.mock.calls.map(([, report]) => report);
       expect(reported).toStrictEqual(sent);
     } finally {

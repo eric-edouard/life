@@ -192,15 +192,27 @@ private func page(_ message: PendantMessage?) throws -> StorageBuffer {
         message.message(1) { info in
             info.varint(1, 77)
             info.bytes(2, Data("LP-123".utf8))
+            info.bytes(3, Data("1.1.20".utf8))
             info.varint(5, 9)
             info.varint(6, 3)
             info.varint(16, 2)
         }
         let decoded = try PendantMessage(decoding: message.data)
-        let info = DeviceInfo(deviceID: 77, serial: "LP-123", storageInstance: 9, factoryResetID: 2)
+        let info = DeviceInfo(
+            deviceID: 77, serial: "LP-123", firmwareVersion: "1.1.20", storageInstance: 9, factoryResetID: 2)
         #expect(decoded.content == .deviceInfo(info))
         #expect(info.flashLifeEvidence == "serial LP-123, storage_instance 9, factory_reset_id 2")
         #expect(DeviceInfo().flashLifeEvidence == nil, "no identity, no evidence")
+    }
+
+    @Test func deviceInfoWithoutAFirmwareVersionHasNone() throws {
+        var message = ProtoWriter()
+        message.message(1) { info in
+            info.varint(1, 77)
+            info.bytes(3, Data())
+        }
+        let decoded = try PendantMessage(decoding: message.data)
+        #expect(decoded.content == .deviceInfo(DeviceInfo(deviceID: 77)), "an empty firmware_ver is no version")
     }
 
     @Test func outOfOrderFragmentsJoinInSequenceOrder() throws {

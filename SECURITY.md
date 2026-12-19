@@ -376,7 +376,8 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
   disk exception, app, server or host failure. Share feature usage sends an event for an answered phone ask or a
   phone message search, and the iPhone's onboarding and pendant pairing steps: his paired phone posts them to its
   Life (`POST /reporting/phone`, his phone's app only, `http/phone-reporting-route.ts`), which forwards only fixed
-  event names, enum fields (the step, Omi or Limitless, the connection state, the failure class) and whole seconds;
+  event names, enum fields (the step, Omi or Limitless, the connection state, the failure class), the pendant's
+  firmware version as numbers ("1.1.20") and whole seconds;
   nothing before the phone is paired. Both include the host release. Each switch has its own random install ID, written
   at Life's start where none is stored and replaced after turning off and on. Turning off stops new requests
   immediately. Already sent or in-flight events cannot be recalled. No outbound queue.

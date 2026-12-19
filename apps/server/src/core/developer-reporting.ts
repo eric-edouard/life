@@ -35,11 +35,14 @@ const Failures = z.enum([
   "run_error",
 ]);
 const Features = z.enum(["life_asked", "messages_searched"]);
-// The phone's onboarding and pendant pairing (`POST /reporting/phone`): fixed names and enums, and whole seconds in the
-// step before (a step event) or since pairing began (a pendant event). Never a name, a device's ID or any text.
+// The phone's onboarding and pendant pairing (`POST /reporting/phone`): fixed names and enums, the pendant's firmware
+// version as numbers, and whole seconds in the step before (a step event) or since pairing began (a pendant event).
+// Never a name, a device's ID or any text.
 const THIRTY_DAYS_IN_SECONDS = 2_592_000;
 const Seconds = z.int().nonnegative().max(THIRTY_DAYS_IN_SECONDS);
 const PendantKind = z.enum(["omi", "limitless"]);
+// A firmware version as numbers alone ("1.1.20"): never the raw text a device sent.
+const FirmwareVersion = z.string().regex(/^\d{1,3}(\.\d{1,5}){1,3}$/u);
 const PhoneEvent = z.union([
   z
     .object({
@@ -107,6 +110,15 @@ const PhoneEvent = z.union([
   z
     .object({
       event: z.enum(["pendant_paired", "pendant_first_sync_done"]),
+      kind: PendantKind,
+      seconds: Seconds,
+    })
+    .strict(),
+  // The pendant's firmware version, once per pairing, so a pairing on untested firmware shows which.
+  z
+    .object({
+      event: z.literal("pendant_firmware_read"),
+      firmware: FirmwareVersion,
       kind: PendantKind,
       seconds: Seconds,
     })

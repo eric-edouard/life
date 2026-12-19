@@ -145,8 +145,9 @@ public struct CaptureStatus: Sendable, Equatable {
     public var droppedMessages = 0
     /// Which pendant the last connection was. `nil` before the first since launch.
     public var deviceKind: DeviceKind?
-    /// The Omi's firmware version last read (`nil` when the firmware gate read none): whether Life drains it at all
-    /// and whether it frees records on delivery (`OmiFirmware`).
+    /// The pendant's firmware version last read. An Omi's (`nil` when the firmware gate read none) says whether Life
+    /// drains it at all and whether it frees records on delivery (`OmiFirmware`); a Limitless Pendant's comes from its
+    /// `DeviceInfo` and only identifies it.
     public var firmwareRevision: String?
 
     public init() {}

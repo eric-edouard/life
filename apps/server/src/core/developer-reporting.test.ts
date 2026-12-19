@@ -86,6 +86,12 @@ const pairing = [
     state: "several_nearby",
   },
   { event: "pendant_chosen", kind: "omi", reason: "closest", seconds: 9 },
+  {
+    event: "pendant_firmware_read",
+    firmware: "1.1.20",
+    kind: "limitless",
+    seconds: 80,
+  },
 ] as const;
 
 describe("the phone's onboarding and pendant pairing", (): void => {
@@ -124,6 +130,10 @@ describe("the phone's onboarding and pendant pairing", (): void => {
       { ...pairing[0], state: "near Sam" },
       { ...pairing[2], device: "AB:CD" },
       { ...pairing[5], reason: "Omi 4F2A" },
+      { ...pairing[6], firmware: "1.1.20 on Sam's pendant" },
+      { ...pairing[6], firmware: "v1.1.20" },
+      { ...pairing[6], firmware: "1" },
+      { ...pairing[6], firmware: "" },
     ]) {
       expect(PhoneEvent.safeParse(bad).success).toBe(false);
     }
