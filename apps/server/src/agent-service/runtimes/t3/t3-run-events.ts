@@ -44,30 +44,29 @@ const stateOf = (status: string) =>
     ? "in_progress"
     : status;
 
+/** One count of a provider turn: the settled one once complete, else the running one, else 0. Pure. */
+const turnTokensOf = (
+  t: T3ProviderTurn,
+  k: "cachedInputTokens" | "inputTokens" | "outputTokens"
+) => t.turnTokenUsage?.[k] ?? t.tokenUsage?.[k] ?? 0;
+
 /** The tokens of one provider turn: its settled count once complete (its helpers' beside it), else the running one. Pure. */
 export function providerTurnUsageOf(t: T3ProviderTurn): Usage | undefined {
-  const settled = t.turnTokenUsage;
-  const running = t.tokenUsage;
-  if (!(settled || running)) {
+  if (!(t.turnTokenUsage || t.tokenUsage)) {
     return undefined;
   }
-  const other = settled?.otherUsage;
-  const context = running?.usedTokens ?? null;
+  const other = t.turnTokenUsage?.otherUsage;
+  const context = t.tokenUsage?.usedTokens ?? null;
   // T3's input counts its cache reads (each adapter's `inputTokens` holds `cachedInputTokens`); the contract keeps them
   // apart (`Usage.tokensIn`), so a cached token is never priced twice.
-  const input = settled?.inputTokens ?? running?.inputTokens ?? 0;
-  const cached = Math.min(
-    input,
-    settled?.cachedInputTokens ?? running?.cachedInputTokens ?? 0
-  );
+  const input = turnTokensOf(t, "inputTokens");
+  const cached = Math.min(input, turnTokensOf(t, "cachedInputTokens"));
   return {
     contextFirst: context,
     contextLast: context,
     tokensCached: cached,
     tokensIn: input - cached + (other?.inputTokens ?? 0),
-    tokensOut:
-      (settled?.outputTokens ?? running?.outputTokens ?? 0) +
-      (other?.outputTokens ?? 0),
+    tokensOut: turnTokensOf(t, "outputTokens") + (other?.outputTokens ?? 0),
   };
 }
 
