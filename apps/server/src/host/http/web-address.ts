@@ -54,6 +54,7 @@ const HOUR_MS = 3_600_000;
 const WARN_MS = 10 * DAY;
 const ANSWER_BYTES = 16 * 1024;
 const CERT_SPOTTER = "https://api.certspotter.com/v1/issuances";
+const TRANSPARENCY_TIMEOUT_MS = 15_000;
 
 /** The phone's App Attest proof: the sign-up's own fields, as the relay's wire has them. */
 const Proof = SignupRequest.pick({
@@ -494,7 +495,8 @@ async function watchTransparency() {
       continue;
     }
     const res = await fetch(
-      `${CERT_SPOTTER}?domain=${encodeURIComponent(name)}`
+      `${CERT_SPOTTER}?domain=${encodeURIComponent(name)}`,
+      { signal: AbortSignal.timeout(TRANSPARENCY_TIMEOUT_MS) }
     );
     if (res.ok) {
       strangers.push(...strangersOf(await res.json(), ours, since));

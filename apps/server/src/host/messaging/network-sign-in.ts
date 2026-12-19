@@ -273,6 +273,7 @@ async function heldWait<A>(
     ? undefined
     : await readLogins(n.name).catch(() => undefined);
   if (logins && !signInOf(logins)) {
+    afterLinked(n);
     return format(n, { ...step, type: "complete" });
   }
   if (w?.stepId !== step.step_id) {

@@ -38,6 +38,7 @@ import {
   bridgeConfigOf,
   changeBridgeSource,
   doublePuppetTokenOf,
+  ensureOwnerHomeserverToken,
   homeserverInstallStepsOf,
   isHomeserverInstalled,
   parseAppKeyValues,
@@ -417,5 +418,92 @@ describe("heal-bridges-rewrites-config", (): void => {
       backupMode,
       Bun.deepEquals(afterFirst, second),
     ]).toStrictEqual([false, true, 1, "600", "600", true]);
+  });
+});
+
+describe("ensureOwnerHomeserverToken recovery", () => {
+  it("falls back to register_new_matrix_user and retries login when saved.password gets 403 / M_FORBIDDEN", async () => {
+    const events: string[] = [];
+    const savedWrites: { password: string; token?: string }[] = [];
+    let loginCalls = 0;
+    const token = await ensureOwnerHomeserverToken(
+      { password: "saved-pw" },
+      {
+        login: (password) => {
+          loginCalls += 1;
+          events.push(`login:${password}:${loginCalls}`);
+          return Promise.resolve(
+            loginCalls === 1
+              ? {
+                  body: { errcode: "M_FORBIDDEN", error: "Invalid password" },
+                  ok: false,
+                  status: 403,
+                }
+              : {
+                  body: { access_token: "tok-recovered" },
+                  ok: true,
+                  status: 200,
+                }
+          );
+        },
+        register: (password) => {
+          events.push(`register:${password}`);
+          return Promise.resolve();
+        },
+        save: (data) => {
+          savedWrites.push(data);
+        },
+      }
+    );
+    expect(token).toBe("tok-recovered");
+    expect(events).toStrictEqual([
+      "login:saved-pw:1",
+      "register:saved-pw",
+      "login:saved-pw:2",
+    ]);
+    expect(savedWrites).toStrictEqual([
+      { password: "saved-pw", token: "tok-recovered" },
+    ]);
+  });
+
+  it("logs in without re-registering when saved.password already exists on the homeserver, and does not register on non-403 failure", async () => {
+    let registers = 0;
+    const okToken = await ensureOwnerHomeserverToken(
+      { password: "already-registered" },
+      {
+        login: () =>
+          Promise.resolve({
+            body: { access_token: "tok-direct" },
+            ok: true,
+            status: 200,
+          }),
+        register: () => {
+          registers += 1;
+          return Promise.resolve();
+        },
+        save: () => undefined,
+      }
+    );
+    expect([okToken, registers]).toStrictEqual(["tok-direct", 0]);
+
+    await expect(
+      ensureOwnerHomeserverToken(
+        { password: "saved-pw" },
+        {
+          login: () =>
+            Promise.resolve({
+              body: { error: "homeserver starting" },
+              ok: false,
+              status: 503,
+            }),
+          register: () => {
+            registers += 1;
+            return Promise.resolve();
+          },
+          save: () => undefined,
+        }
+      )
+    ).rejects.toThrow("the homeserver refused his login: homeserver starting");
+    expect(registers).toBe(0);
   });
 });

@@ -1,4 +1,4 @@
-import { expect, test } from "bun:test";
+import { expect, spyOn, test } from "bun:test";
 import {
   mkdirSync,
   mkdtempSync,
@@ -195,4 +195,110 @@ test("where Velopack did not install Life, an idle minute keeps the package and 
   await loop.look();
   loop.tick();
   expect(quits).toBe(0);
+});
+
+test("readFeed checks res.ok and both readFeed and downloadUpdate pass an AbortSignal timeout", async () => {
+  const seenSignals: (AbortSignal | null | undefined)[] = [];
+  const bytes = new TextEncoder().encode("remote package bytes");
+  const tmp = mkdtempSync(join(tmpdir(), "life-update-http-"));
+  const tmpFile = join(tmp, "probe.bin");
+  writeFileSync(tmpFile, bytes);
+  const sum = await sha256Of(tmpFile);
+  const good = asset({ SHA256: sum, Size: bytes.length });
+  const mockFetch = (
+    input: Parameters<typeof fetch>[0],
+    init?: Parameters<typeof fetch>[1]
+  ): Promise<Response> => {
+    seenSignals.push(init?.signal);
+    const url =
+      typeof input === "string"
+        ? input
+        : input instanceof URL
+          ? input.href
+          : input.url;
+    if (url.endsWith("bad/releases.win.json")) {
+      return Promise.resolve(new Response("nope", { status: 503 }));
+    }
+    if (url.endsWith("releases.win.json")) {
+      return Promise.resolve(
+        new Response(JSON.stringify({ Assets: [good] }), { status: 200 })
+      );
+    }
+    return Promise.resolve(new Response(bytes, { status: 200 }));
+  };
+  using fetchSpy = spyOn(globalThis, "fetch").mockImplementation(
+    Object.assign(mockFetch, { preconnect: fetch.preconnect })
+  );
+  try {
+    await expect(readFeed("https://updates.example.test/bad/")).rejects.toThrow(
+      "503"
+    );
+    expect(await readFeed("https://updates.example.test/good/")).toEqual([
+      good,
+    ]);
+    await downloadUpdate(
+      good,
+      "https://updates.example.test/good/",
+      join(tmp, "packages")
+    );
+    expect(fetchSpy).toHaveBeenCalledTimes(3);
+    expect(seenSignals.every((s) => s instanceof AbortSignal)).toBe(true);
+  } finally {
+    rmSync(tmp, { force: true, recursive: true });
+  }
+});
+
+test("downloadUpdate refuses unsafe package file names before reading or writing", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "life-update-unsafe-"));
+  try {
+    for (const badName of [
+      "",
+      ".",
+      "..",
+      "../escape.nupkg",
+      "a..b.nupkg",
+      "sub/LifeApp.nupkg",
+      "sub\\LifeApp.nupkg",
+      "C:LifeApp.nupkg",
+    ]) {
+      await expect(
+        downloadUpdate(asset({ FileName: badName }), dir, join(dir, "packages"))
+      ).rejects.toThrow("unsafe package file name");
+    }
+  } finally {
+    rmSync(dir, { force: true, recursive: true });
+  }
+});
+
+test("updateLoopOf deduplicates overlapping look() calls while a check is in flight", async () => {
+  let lookCalls = 0;
+  let release = () => undefined;
+  const loop = updateLoopOf(
+    {
+      isIdle: () => false,
+      quit: () => undefined,
+    },
+    {
+      handoffOf: () => undefined,
+      look: () => {
+        lookCalls += 1;
+        return new Promise<string | undefined>((resolve) => {
+          release = () => {
+            resolve(undefined);
+            return undefined;
+          };
+        });
+      },
+    }
+  );
+  const first = loop.look();
+  const second = loop.look();
+  expect(lookCalls).toBe(1);
+  release();
+  await Promise.all([first, second]);
+  // After an empty check completes, a later look runs again.
+  const third = loop.look();
+  expect(lookCalls).toBe(2);
+  release();
+  await third;
 });

@@ -1,3 +1,5 @@
+import { isAbsolute } from "node:path";
+
 import { readEndOf } from "../../core/clock";
 import { digest } from "../../core/hash";
 import { notSent, refusalWordsOf } from "../../core/refused";
@@ -23,6 +25,9 @@ export const never = (why: string) => notSent(why, { canRetry: false });
 export async function readVerifiedFile(
   file: NonNullable<StoredDraft["files"]>[number]
 ) {
+  if (!isAbsolute(file.path)) {
+    throw never("the file is gone");
+  }
   const bytes = await Bun.file(file.path)
     .bytes()
     .catch(() => {

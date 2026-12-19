@@ -1,6 +1,6 @@
 import { existsSync, statSync } from "node:fs";
 import { copyFile, mkdir, readFile, rm, writeFile } from "node:fs/promises";
-import { dirname, join } from "node:path";
+import { basename, dirname, join, win32 } from "node:path";
 
 import { HOUR, MIN, SECOND } from "../../core/clock";
 import { sha256Of } from "../../core/hash";
@@ -15,6 +15,19 @@ import { settings } from "../../core/settings";
 export const PACKAGE_ID = "LifeApp";
 /** The feed's name in the release (`scripts/packaging/windows.ts` packs it there). */
 export const FEED_FILE = "releases.win.json";
+const FEED_TIMEOUT_MS = 30 * SECOND;
+const DOWNLOAD_TIMEOUT_MS = 5 * MIN;
+
+/** Only a single safe package basename (non-empty, no `..`, no `/` or `\`, matching basename on POSIX and Windows). */
+const isSafePackageFileName = (name: string): boolean =>
+  name.length > 0 &&
+  name !== "." &&
+  !name.includes("..") &&
+  !name.includes("/") &&
+  !name.includes("\\") &&
+  !name.includes("\0") &&
+  basename(name) === name &&
+  win32.basename(name) === name;
 
 /** One asset of the feed, Velopack's own shape: a Full package, or a Delta against one already on this PC. */
 export interface FeedAsset {
@@ -63,9 +76,18 @@ const inFeed = (source: string, name: string) =>
 /** The feed's assets, read from that folder or over the network. */
 export async function readFeed(source: string) {
   const at = inFeed(source, FEED_FILE);
-  const text = at.includes("://")
-    ? await (await fetch(at)).text()
-    : await readFile(at, "utf8");
+  let text: string;
+  if (at.includes("://")) {
+    const res = await fetch(at, {
+      signal: AbortSignal.timeout(FEED_TIMEOUT_MS),
+    });
+    if (!res.ok) {
+      throw new Error(`${at}: ${res.status}`);
+    }
+    text = await res.text();
+  } else {
+    text = await readFile(at, "utf8");
+  }
   return ((JSON.parse(text) as { Assets?: FeedAsset[] }).Assets ?? []).filter(
     (a) => a.PackageId === PACKAGE_ID
   );
@@ -80,11 +102,16 @@ export async function downloadUpdate(
   source: string,
   packages: string
 ): Promise<string> {
+  if (!isSafePackageFileName(asset.FileName)) {
+    throw new Error(`unsafe package file name: ${asset.FileName}`);
+  }
   const file = join(packages, asset.FileName);
   const from = inFeed(source, asset.FileName);
   await mkdir(packages, { recursive: true });
   if (from.includes("://")) {
-    const res = await fetch(from);
+    const res = await fetch(from, {
+      signal: AbortSignal.timeout(DOWNLOAD_TIMEOUT_MS),
+    });
     if (!res.ok) {
       throw new Error(`${from}: ${res.status}`);
     }
@@ -210,10 +237,22 @@ export function updateLoopOf(
   machine: UpdateMachine = { handoffOf: handoffToVelopack, look: lookForUpdate }
 ) {
   let pending: string | undefined;
+  let looking: Promise<void> | undefined;
   let minutes = 0;
-  /** The six-hourly look: one package at a time, kept until it lands. */
-  const look = async () => {
-    pending ??= await machine.look();
+  /** The six-hourly look: one package at a time, deduplicated while in flight and kept until it lands. */
+  const look = (): Promise<void> => {
+    if (pending !== undefined) {
+      return Promise.resolve();
+    }
+    looking ??= machine
+      .look()
+      .then((file) => {
+        pending ??= file;
+      })
+      .finally(() => {
+        looking = undefined;
+      });
+    return looking;
   };
   /** The supervisor's minute: the six-hourly look, and the pending package applied once an update may land. */
   const tick = () => {

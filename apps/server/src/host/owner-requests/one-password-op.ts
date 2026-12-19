@@ -1,9 +1,10 @@
 import { chmod, mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { delimiter, join } from "node:path";
 
 import { z } from "zod";
 
+import { WINDOWS } from "../../core/platform";
 import { exec } from "../../core/proc";
 import { notDone } from "../../core/refused";
 import { isOnOrigin } from "./signed-in-page";
@@ -129,22 +130,55 @@ type OpItemDetail = z.infer<typeof OpItemDetailSchema>;
 /** Whether `id` matches 1Password's id form (letters and digits, never a leading `-`). */
 const isOpId = (id: string): boolean => OP_ID.test(id);
 
-/** Finds `op` on the helper's `PATH`, excluding any `node_modules/.bin`. */
-const findOpBinary = (envPath = process.env.PATH ?? ""): string | undefined => {
+const NODE_MODULES_BIN = /(?:^|[\\/])node_modules[\\/]\.bin[\\/]*$/i;
+const WINDOWS_ENV_KEYS = [
+  "APPDATA",
+  "COMSPEC",
+  "LOCALAPPDATA",
+  "PATHEXT",
+  "SystemRoot",
+  "TEMP",
+  "TMP",
+  "USERPROFILE",
+  "WINDIR",
+] as const;
+
+/** Finds `op` on the helper's `PATH`, excluding any `node_modules/.bin` (POSIX or Windows). */
+const findOpBinary = (
+  envPath = process.env.PATH ?? "",
+  opts: {
+    isWindows?: boolean;
+    pathDelimiter?: string;
+    which?: (
+      bin: string,
+      options: { PATH: string }
+    ) => string | null | undefined;
+  } = {}
+): string | undefined => {
+  const isWin = opts.isWindows ?? WINDOWS;
+  const pathDelimiter = opts.pathDelimiter ?? (isWin ? ";" : delimiter);
+  const which = opts.which ?? Bun.which;
   const cleanPath = envPath
-    .split(":")
-    .filter((d): boolean => d !== "" && !d.endsWith("node_modules/.bin"))
-    .join(":");
+    .split(pathDelimiter)
+    .filter((d): boolean => d !== "" && !NODE_MODULES_BIN.test(d))
+    .join(pathDelimiter);
   if (cleanPath === "") {
     return undefined;
   }
-  return Bun.which("op", { PATH: cleanPath }) ?? undefined;
+  const names = isWin ? ["op.exe", "op"] : ["op"];
+  for (const name of names) {
+    const found = which(name, { PATH: cleanPath });
+    if (found !== null && found !== undefined && found !== "") {
+      return found;
+    }
+  }
+  return undefined;
 };
 
 /**
  * Clean environment for every `op` call: `OP_SERVICE_ACCOUNT_TOKEN` (when given), `OP_BIOMETRIC_UNLOCK_ENABLED=false`,
- * a throwaway `OP_CONFIG_DIR` with `HOME` set to it, `OP_CACHE=false`, plus `PATH` and `TMPDIR` only. No inherited
- * `OP_*`, `XDG_*` or session variables.
+ * a throwaway `OP_CONFIG_DIR` with `HOME` set to it, `OP_CACHE=false`, plus `PATH`, `TMPDIR`, and standard Windows
+ * system variables when present. No inherited `OP_*`, `XDG_*` or session variables.
  */
 const opEnvOf = (
   configDir: string,
@@ -160,6 +194,11 @@ const opEnvOf = (
   };
   if (hostEnv.PATH !== undefined) {
     env.PATH = hostEnv.PATH;
+  }
+  for (const key of WINDOWS_ENV_KEYS) {
+    if (hostEnv[key] !== undefined) {
+      env[key] = hostEnv[key];
+    }
   }
   if (token !== undefined) {
     env.OP_SERVICE_ACCOUNT_TOKEN = token;

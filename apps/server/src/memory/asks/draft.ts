@@ -21,6 +21,8 @@ export const oneLine = (max: number) =>
   z.string().min(1).max(max).regex(ONE_LINE, "one line");
 
 const SHA256 = /^[0-9a-f]{64}$/;
+/** JSON-Schema-safe absolute path pattern: Unix `/…`, Windows drive `C:\…` / `C:/…`, or UNC `\\…`. Callers still check native `isAbsolute` before filesystem access. */
+const ABSOLUTE_PATH = /^(?:\/|[A-Za-z]:[\\/]|\\\\)/;
 
 /**
  * The exact message he approves, shown in full on his card (`resolveDraft`). Chat: `to`, then `text` (or `bubbles`),
@@ -37,7 +39,7 @@ export const MessageDraft = z
     channel: z.string().min(1).max(40).optional(),
     /** Absolute paths, sent in this order: Life sends the bytes it read when the card was asked (`StoredDraft.files`). */
     files: z
-      .array(z.string().startsWith("/").max(1000))
+      .array(z.string().regex(ABSOLUTE_PATH, "an absolute path").max(1000))
       .min(1)
       .max(MAX_FILES)
       .optional(),
@@ -111,7 +113,7 @@ const StampedFile = z
     mime: z.string().min(1),
     name: z.string().min(1),
     /** Its real path (links followed). */
-    path: z.string().startsWith("/"),
+    path: z.string().regex(ABSOLUTE_PATH, "an absolute path"),
     sha256: z.string().regex(SHA256),
     size: z.int().min(0),
   })

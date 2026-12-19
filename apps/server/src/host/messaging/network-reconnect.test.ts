@@ -490,6 +490,26 @@ describe("phone bridge reconnect: wait and qr", () => {
       expectWire("reconnect_messaging_network_done", done);
     });
   });
+
+  test("display_and_wait calls afterLinked when returning done after a restart or expired wait", async (): Promise<void> => {
+    await withFakeBridge(async ({ setState }): Promise<void> => {
+      setSettings({
+        sources: readSettings().sources.filter((s) => s !== "line"),
+      });
+      setState("CONNECTED");
+      const done = await reconnectMessagingNetwork(
+        {
+          loginId: "LINE_RESTART",
+          network: "line",
+          stepId: "pin-step",
+          type: "display_and_wait",
+        },
+        PHONE
+      );
+      expect(done).toStrictEqual({ network: "line", status: "done" });
+      expect(readSettings().sources).toContain("line");
+    });
+  });
 });
 
 describe("phone bridge reconnect: qr refresh", () => {

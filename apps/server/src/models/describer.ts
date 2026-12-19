@@ -31,6 +31,57 @@ const PORT = 47_616;
 /** Loopback only, like the embedder: the image never leaves the Mac. */
 const URL_BASE = `http://127.0.0.1:${PORT}`;
 const START_TIMEOUT = 5 * MIN;
+const STOP_GRACE_MS = 5000;
+
+/** Stops a spawned describer process with SIGTERM, escalating to SIGKILL after `graceMs` so a hung server cannot block `watch.photos` forever. */
+export async function stopDescriberProcess(
+  proc: {
+    exitCode: number | null;
+    exited: Promise<number>;
+    kill: (signal?: NodeJS.Signals | number) => void;
+    signalCode?: NodeJS.Signals | number | null;
+  },
+  graceMs = STOP_GRACE_MS
+): Promise<void> {
+  if (
+    proc.exitCode !== null ||
+    (proc.signalCode !== undefined && proc.signalCode !== null)
+  ) {
+    await proc.exited;
+    return;
+  }
+  try {
+    proc.kill();
+  } catch {
+    // Process may have exited between the exitCode check and kill.
+  }
+  let graceTimer: ReturnType<typeof setTimeout> | undefined;
+  const timedOut = await Promise.race([
+    proc.exited.then(() => false),
+    new Promise<boolean>((resolve) => {
+      graceTimer = setTimeout(() => resolve(true), graceMs);
+      graceTimer.unref();
+    }),
+  ]);
+  clearTimeout(graceTimer);
+  if (!timedOut) {
+    return;
+  }
+  try {
+    proc.kill("SIGKILL");
+  } catch {
+    // Process may have exited as the grace timeout fired.
+  }
+  let killTimer: ReturnType<typeof setTimeout> | undefined;
+  await Promise.race([
+    proc.exited,
+    new Promise<void>((resolve) => {
+      killTimer = setTimeout(resolve, graceMs);
+      killTimer.unref();
+    }),
+  ]);
+  clearTimeout(killTimer);
+}
 
 /** One JPEG described through the model entry, using only the local vision transport. */
 export const describeAt = (url: string, image: Uint8Array, prompt: string) =>
@@ -80,8 +131,7 @@ export async function startDescriber() {
   process.on("exit", kill);
   const stop = async () => {
     process.off("exit", kill);
-    kill();
-    await proc.exited;
+    await stopDescriberProcess(proc);
   };
   try {
     const until = performance.now() + START_TIMEOUT;

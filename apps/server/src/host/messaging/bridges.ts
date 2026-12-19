@@ -301,6 +301,95 @@ interface InstallStep {
 export const isHomeserverInstalled = (): Promise<boolean> =>
   Bun.file(join(VENV, "register_new_matrix_user")).exists();
 
+interface MatrixLoginResponse {
+  access_token?: string;
+  errcode?: string;
+  error?: string;
+}
+
+const loginOwnerToHomeserver = async (
+  password: string
+): Promise<{ body: MatrixLoginResponse; ok: boolean; status: number }> => {
+  const res = await fetch(`${HOMESERVER_URL}/_matrix/client/v3/login`, {
+    body: JSON.stringify({
+      identifier: { type: "m.id.user", user: "owner" },
+      password,
+      type: "m.login.password",
+    }),
+    method: "POST",
+  });
+  const body = (await res.json().catch(() => ({}))) as MatrixLoginResponse;
+  return { body, ok: res.ok, status: res.status };
+};
+
+const registerOwnerOnHomeserver = (password: string): Promise<string> =>
+  execOk(
+    [
+      join(VENV, "register_new_matrix_user"),
+      "-c",
+      HOMESERVER_YAML,
+      "-u",
+      "owner",
+      "-p",
+      password,
+      "-a",
+      HOMESERVER_URL,
+    ],
+    { cwd: SYNAPSE_DIR }
+  );
+
+/**
+ * Ensures the homeserver's owner account is registered and returns its access token.
+ * When `saved.password` exists without `saved.token` (a prior run died after saving the password, before registration
+ * finished), tries login first and falls back to `register_new_matrix_user` on 403 / `M_FORBIDDEN` before retrying.
+ */
+export async function ensureOwnerHomeserverToken(
+  saved: { password?: string; token?: string },
+  deps: {
+    login?: (
+      password: string
+    ) => Promise<{ body: MatrixLoginResponse; ok: boolean; status: number }>;
+    register?: (password: string) => Promise<unknown>;
+    save?: (data: { password: string; token?: string }) => void;
+  } = {}
+): Promise<string> {
+  if (saved.token !== undefined && saved.token !== "") {
+    return saved.token;
+  }
+  const login = deps.login ?? loginOwnerToHomeserver;
+  const register = deps.register ?? registerOwnerOnHomeserver;
+  const save =
+    deps.save ??
+    ((data: { password: string; token?: string }) =>
+      writeSecret("matrix", JSON.stringify(data)));
+  const isFresh = saved.password === undefined || saved.password === "";
+  const password =
+    saved.password !== undefined && saved.password !== ""
+      ? saved.password
+      : crypto.randomUUID();
+  if (isFresh) {
+    save({ password });
+    await register(password);
+  }
+  let attempt = await login(password);
+  const isUnregistered =
+    !isFresh &&
+    !attempt.ok &&
+    (attempt.status === 403 || attempt.body.errcode === "M_FORBIDDEN");
+  if (isUnregistered) {
+    await register(password);
+    attempt = await login(password);
+  }
+  const token = attempt.body.access_token;
+  if (!(attempt.ok && token !== undefined && token !== "")) {
+    throw new Error(
+      `the homeserver refused his login: ${attempt.body.error ?? attempt.status}`
+    );
+  }
+  save({ password, token });
+  return token;
+}
+
 /**
  * The homeserver, set up once and safe to run again after a half-done try: Synapse in its own venv, local only, kept
  * running; his account and its token (`SECRETS.matrix`, with its password, so a token can be had again).
@@ -366,42 +455,7 @@ async function addHomeserver(): Promise<void> {
     return; // set up already: the caller restarts the job once its own change is made
   }
   await restartBridges();
-  const password = saved.password ?? crypto.randomUUID();
-  if (!saved.password) {
-    writeSecret("matrix", JSON.stringify({ password }));
-    await execOk(
-      [
-        join(VENV, "register_new_matrix_user"),
-        "-c",
-        HOMESERVER_YAML,
-        "-u",
-        "owner",
-        "-p",
-        password,
-        "-a",
-        HOMESERVER_URL,
-      ],
-      { cwd: SYNAPSE_DIR }
-    );
-  }
-  const res = await fetch(`${HOMESERVER_URL}/_matrix/client/v3/login`, {
-    body: JSON.stringify({
-      identifier: { type: "m.id.user", user: "owner" },
-      password,
-      type: "m.login.password",
-    }),
-    method: "POST",
-  });
-  const login = (await res.json()) as { access_token?: string; error?: string };
-  if (!(res.ok && login.access_token)) {
-    throw new Error(
-      `the homeserver refused his login: ${login.error ?? res.status}`
-    );
-  }
-  writeSecret(
-    "matrix",
-    JSON.stringify({ password, token: login.access_token })
-  );
+  await ensureOwnerHomeserverToken(saved);
 }
 
 /** The registrations the homeserver loads (`path`, one registration file), the one writer of its list. */

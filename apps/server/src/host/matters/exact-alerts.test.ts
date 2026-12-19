@@ -6,11 +6,14 @@ import {
   setSystemTime,
   spyOn,
 } from "bun:test";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
+import { DAY } from "../../core/clock";
+import { readJson } from "../../core/files";
 import { pushIdOf } from "../../core/push-id";
+import { SEEN_FOR } from "../../events/event-channels";
 import type { ListenedSource } from "../../events/events";
 import { appendOwnerInstruction } from "../../memory/ledger/apply-instruction";
 import {
@@ -367,6 +370,43 @@ describe("exact local alerts & personal guide", () => {
       });
     } finally {
       spy.mockRestore();
+      await rm(dir, { force: true, recursive: true });
+    }
+  });
+
+  it("prunes store.seen entries older than SEEN_FOR on each poll while keeping recent ones", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "life-exact-alerts-prune-"));
+    const storePath = join(dir, "exact-alerts.json");
+    try {
+      seedDeliveryRule();
+      const pollAt = new Date("2026-12-10T10:05:00.000Z");
+      const expiredAt = new Date(
+        pollAt.getTime() - SEEN_FOR - DAY
+      ).toISOString();
+      const freshAt = new Date(pollAt.getTime() - DAY).toISOString();
+      await writeFile(
+        storePath,
+        JSON.stringify({
+          alerts: [],
+          cursor: null,
+          seen: {
+            alrt_expired00001: expiredAt,
+            alrt_fresh0000001: freshAt,
+          },
+          unsent: [],
+        })
+      );
+      await pollExactAlerts({
+        now: pollAt,
+        people: testPeople(),
+        sources: [fakeSource([])],
+        storePath,
+      });
+      const stored = readJson<{ seen: Record<string, string> }>(storePath);
+      expect(stored?.seen).toStrictEqual({
+        alrt_fresh0000001: freshAt,
+      });
+    } finally {
       await rm(dir, { force: true, recursive: true });
     }
   });

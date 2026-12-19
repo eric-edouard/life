@@ -5,6 +5,7 @@ import type { OpItemDetail, OpListItem, OpRunner } from "./one-password-op";
 import {
   classifyOpFailure,
   extractOnePasswordCredentials,
+  findOpBinary,
   isOpId,
   isSupportedOpVersion,
   matchesForOrigin,
@@ -61,6 +62,87 @@ describe("opEnvOf and runOp isolation", () => {
       PATH: "/opt/homebrew/bin:/usr/bin",
       TMPDIR: "/tmp/custom-tmp",
     });
+  });
+
+  test("preserves standard Windows system env vars while still stripping OP_* and session vars", () => {
+    const env = opEnvOf("C:\\Temp\\life-op", "ops_win_token", {
+      APPDATA: "C:\\Users\\test\\AppData\\Roaming",
+      COMSPEC: "C:\\Windows\\System32\\cmd.exe",
+      LOCALAPPDATA: "C:\\Users\\test\\AppData\\Local",
+      OP_ACCOUNT: "leaked.1password.com",
+      OP_SESSION_my: "leaked-session",
+      PATH: "C:\\Program Files\\1Password CLI;C:\\Windows\\System32",
+      PATHEXT: ".COM;.EXE;.BAT",
+      SystemRoot: "C:\\Windows",
+      TEMP: "C:\\Users\\test\\AppData\\Local\\Temp",
+      TMP: "C:\\Users\\test\\AppData\\Local\\Temp",
+      TMPDIR: "C:\\Temp",
+      USERPROFILE: "C:\\Users\\test",
+      WINDIR: "C:\\Windows",
+      XDG_CONFIG_HOME: "C:\\Users\\test\\.config",
+    });
+    expect(env).toStrictEqual({
+      APPDATA: "C:\\Users\\test\\AppData\\Roaming",
+      COMSPEC: "C:\\Windows\\System32\\cmd.exe",
+      HOME: "C:\\Temp\\life-op",
+      LOCALAPPDATA: "C:\\Users\\test\\AppData\\Local",
+      OP_BIOMETRIC_UNLOCK_ENABLED: "false",
+      OP_CACHE: "false",
+      OP_CONFIG_DIR: "C:\\Temp\\life-op",
+      OP_SERVICE_ACCOUNT_TOKEN: "ops_win_token",
+      PATH: "C:\\Program Files\\1Password CLI;C:\\Windows\\System32",
+      PATHEXT: ".COM;.EXE;.BAT",
+      SystemRoot: "C:\\Windows",
+      TEMP: "C:\\Users\\test\\AppData\\Local\\Temp",
+      TMP: "C:\\Users\\test\\AppData\\Local\\Temp",
+      TMPDIR: "C:\\Temp",
+      USERPROFILE: "C:\\Users\\test",
+      WINDIR: "C:\\Windows",
+    });
+  });
+
+  test("findOpBinary splits PATH by platform delimiter, excludes POSIX and Windows node_modules/.bin, and checks op.exe on win32", () => {
+    const winCalls: { bin: string; path: string }[] = [];
+    const winFound = findOpBinary(
+      "C:\\repo\\node_modules\\.bin;C:\\Program Files\\1Password CLI;C:\\repo\\NODE_MODULES\\.BIN\\",
+      {
+        isWindows: true,
+        which: (bin, { PATH }) => {
+          winCalls.push({ bin, path: PATH });
+          return bin === "op.exe"
+            ? "C:\\Program Files\\1Password CLI\\op.exe"
+            : null;
+        },
+      }
+    );
+    expect(winFound).toBe("C:\\Program Files\\1Password CLI\\op.exe");
+    expect(winCalls).toStrictEqual([
+      { bin: "op.exe", path: "C:\\Program Files\\1Password CLI" },
+    ]);
+
+    const posixCalls: { bin: string; path: string }[] = [];
+    const posixFound = findOpBinary(
+      "/repo/node_modules/.bin:/opt/homebrew/bin:/other/node_modules/.bin/",
+      {
+        isWindows: false,
+        pathDelimiter: ":",
+        which: (bin, { PATH }) => {
+          posixCalls.push({ bin, path: PATH });
+          return "/opt/homebrew/bin/op";
+        },
+      }
+    );
+    expect(posixFound).toBe("/opt/homebrew/bin/op");
+    expect(posixCalls).toStrictEqual([
+      { bin: "op", path: "/opt/homebrew/bin" },
+    ]);
+
+    expect(
+      findOpBinary("C:\\repo\\node_modules\\.bin", {
+        isWindows: true,
+        which: () => "should-not-be-called",
+      })
+    ).toBeUndefined();
   });
 
   test("empty-token guard refuses before finding or spawning op", async () => {

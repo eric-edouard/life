@@ -32,6 +32,7 @@ import { StoredDraft } from "../asks/draft";
 import { readPeople } from "../people/read-people";
 import { chatTakesLinesOf, resolveDraft } from "./draft-ask";
 import { sendDraft } from "./draft-send";
+import { readVerifiedFile } from "./draft-send-parts";
 
 useSendnetBridge();
 
@@ -527,4 +528,28 @@ test("chat-header-known-name: a 1:1 draft whose stored chatName is a bare phone 
   } finally {
     writeFileSync(file, was);
   }
+});
+
+test("draft file stamping and verification enforce native isAbsolute before reading disk", async () => {
+  const net = source("sendnet", [
+    draftSourceLine("!ana:life.local", "Test Ana"),
+  ]);
+  const nonNative =
+    process.platform === "win32" ? "relative.pdf" : "C:\\Users\\test\\a.pdf";
+  await expect(
+    resolveDraft(
+      { channel: "sendnet", files: [nonNative], to: "!ana:life.local" },
+      NOW,
+      [net]
+    )
+  ).rejects.toThrow("no file at");
+  await expect(
+    readVerifiedFile({
+      mime: "application/pdf",
+      name: "a.pdf",
+      path: nonNative,
+      sha256: "a".repeat(64),
+      size: 1,
+    })
+  ).rejects.toThrow("the file is gone");
 });

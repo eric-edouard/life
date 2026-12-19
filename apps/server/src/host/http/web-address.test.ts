@@ -489,8 +489,9 @@ describe("web-address-hourly-regressions", () => {
         now.mock.calls.length > 0,
         cert.mock.calls.length,
         fetchSpy.mock.calls.length,
+        fetchSpy.mock.calls[0]?.[1]?.signal instanceof AbortSignal,
         readWebAddressState().strangers,
-      ]).toStrictEqual([true, 1, 1, ["ct-99"]]);
+      ]).toStrictEqual([true, 1, 1, true, ["ct-99"]]);
     } finally {
       await restoreAddress(saved);
     }

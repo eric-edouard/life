@@ -1,5 +1,7 @@
 import { expect, test } from "bun:test";
 
+import { z } from "zod";
+
 import { mentionsAt } from "../../sources/shared/chat-takes";
 import {
   bubblesOf,
@@ -263,4 +265,64 @@ test("chat-file-shown-name: a UUID, hash or Life ref reads as its kind; a real f
   ]) {
     expect(shownRecentFileNameOf(name, "pdf")).toBe(name);
   }
+});
+
+test("draft file paths accept Unix, Windows drive-letter and UNC paths, reject relative paths, and export JSON Schema pattern", () => {
+  const validPaths = [
+    "/Users/test/report.pdf",
+    "C:\\Users\\test\\report.pdf",
+    "d:/docs/photo.jpg",
+    "\\\\server\\share\\file.pdf",
+  ];
+  const invalidPaths = [
+    "relative.pdf",
+    "./report.pdf",
+    "../report.pdf",
+    "dir/report.pdf",
+    "C:relative.pdf",
+    "\\root-only.pdf",
+    "",
+  ];
+  for (const path of validPaths) {
+    expect(MessageDraft.safeParse({ files: [path], to: "Ana" }).success).toBe(
+      true
+    );
+    expect(
+      StoredDraft.safeParse({
+        files: [
+          {
+            mime: "application/pdf",
+            name: "report.pdf",
+            path,
+            sha256: "a".repeat(64),
+            size: 10,
+          },
+        ],
+        to: "Ana",
+      }).success
+    ).toBe(true);
+  }
+  for (const path of invalidPaths) {
+    expect(MessageDraft.safeParse({ files: [path], to: "Ana" }).success).toBe(
+      false
+    );
+    expect(
+      StoredDraft.safeParse({
+        files: [
+          {
+            mime: "application/pdf",
+            name: "report.pdf",
+            path,
+            sha256: "a".repeat(64),
+            size: 10,
+          },
+        ],
+        to: "Ana",
+      }).success
+    ).toBe(false);
+  }
+  const filesSchema = z
+    .object({ items: z.object({ pattern: z.string().min(1) }) })
+    .parse(z.toJSONSchema(MessageDraft.shape.files));
+  expect(filesSchema.items.pattern.length).toBeGreaterThan(0);
 });

@@ -6,7 +6,7 @@ import { digest } from "../../core/hash";
 import { log } from "../../core/log";
 import { LIFE_STATE_DIR } from "../../core/paths";
 import { pushIdOf } from "../../core/push-id";
-import { isOnOrAfter } from "../../events/event-channels";
+import { isOnOrAfter, SEEN_FOR } from "../../events/event-channels";
 import { matcherOf } from "../../events/event-match";
 import type { ListenedSource } from "../../events/events";
 import { messageMatchableOf, readMessageEvents } from "../../events/events";
@@ -291,6 +291,11 @@ const pollExactAlerts = async (
     return { matched: [], pushed: [] };
   }
   const store = readAlertStore(storePath);
+  store.seen = Object.fromEntries(
+    Object.entries(store.seen).filter(
+      ([, when]) => now.getTime() - Date.parse(when) < SEEN_FOR
+    )
+  );
   const read = await readMatchedAlerts({
     compiled,
     cursor: store.cursor,

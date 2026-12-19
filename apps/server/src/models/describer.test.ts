@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, expect, test } from "bun:test";
 
-import { describeAt } from "./describer";
+import { describeAt, stopDescriberProcess } from "./describer";
 
 let server: ReturnType<typeof Bun.serve>;
 let last: unknown;
@@ -58,4 +58,44 @@ test("an empty answer or a refusal throws", async () => {
     empty.stop(true);
     down.stop(true);
   }
+});
+
+test("stopDescriberProcess stops a normal child on SIGTERM and escalates to SIGKILL when SIGTERM is ignored", async () => {
+  const polite = Bun.spawn(
+    [process.execPath, "-e", "setInterval(() => {}, 1000)"],
+    { stderr: "ignore", stdout: "ignore" }
+  );
+  await stopDescriberProcess(polite, 500);
+  expect(polite.signalCode).toBe("SIGTERM");
+
+  const stubborn = Bun.spawn(
+    [
+      process.execPath,
+      "-e",
+      "process.on('SIGTERM', () => {}); console.log('ready'); setInterval(() => {}, 1000);",
+    ],
+    { stderr: "ignore", stdout: "pipe" }
+  );
+  // Wait until the child installs its SIGTERM handler before stopping it.
+  const reader = stubborn.stdout.getReader();
+  await reader.read();
+  reader.releaseLock();
+
+  await stopDescriberProcess(stubborn, 100);
+  expect(stubborn.signalCode).toBe("SIGKILL");
+});
+
+test("stopDescriberProcess sends SIGTERM then SIGKILL and resolves even if exited never settles", async () => {
+  const signals: (NodeJS.Signals | number | undefined)[] = [];
+  const stuck = {
+    exitCode: null,
+    exited: new Promise<number>(() => {
+      // Intentionally never settles to simulate an unkillable child.
+    }),
+    kill: (signal?: NodeJS.Signals | number) => {
+      signals.push(signal);
+    },
+  };
+  await stopDescriberProcess(stuck, 20);
+  expect(signals).toStrictEqual([undefined, "SIGKILL"]);
 });

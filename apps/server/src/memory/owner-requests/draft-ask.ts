@@ -1,5 +1,5 @@
 import { realpath, stat } from "node:fs/promises";
-import { basename } from "node:path";
+import { basename, isAbsolute } from "node:path";
 
 import { clock, DAY, readEndOf } from "../../core/clock";
 import { digest } from "../../core/hash";
@@ -137,6 +137,9 @@ async function stampFiles(paths: string[]) {
 }
 
 async function stampFile(path: string, room: number) {
+  if (!isAbsolute(path)) {
+    throw notDone(`no file at ${path}.`);
+  }
   const real = await realpath(path).catch(() => {
     throw notDone(`no file at ${path}.`);
   });
