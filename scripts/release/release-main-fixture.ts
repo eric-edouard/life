@@ -236,7 +236,7 @@ esac`
     "fly",
     `[ -z "$UNRELATED_CANARY" ] || exit 77
 [ "$FLY_API_TOKEN" = fake-fly-token ] || exit 78
-case "$*" in releases*) echo '[{"Status":"complete","ImageRef":"registry.fly.io/life-push:${first}"}]' ;; *--rollback*) exit ${recoveryFails ? 1 : 0} ;; *) exit ${deployFails ? 1 : 0} ;; esac`
+case "$*" in releases*) echo '[{"Status":"complete","ImageRef":"registry.fly.io/life-push:${first}"}]' ;; *--rollback*) exit ${recoveryFails ? 1 : 0} ;; *) ${deployFails ? "echo 'Error: made-up early cause' >&2; seq 1 40; exit 1" : "exit 0"} ;; esac`
   );
   const jq = Bun.which("jq");
   const timeout = Bun.which("timeout");

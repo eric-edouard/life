@@ -20,6 +20,15 @@ LOG=$ST/release.log; LABEL=com.ericedouard.life-release
 [[ -x ${LIFE_RELEASE_AGENT%% *} ]] || LIFE_RELEASE_AGENT=
 mask() { child check bun "$REPO/scripts/gates/scrub-check.ts" --mask; }
 say() { print -r -- "$(date '+%F %T') $*" | mask >>$LOG; }
+# A failed command's output for the log and the repair brief (already masked): its first error lines, where a compile or
+# keychain error sits under a long tail, then its last 30 lines.
+excerpt() {
+  local errors=$(print -r -- $1 | grep -iE 'error|fatal|failed' | head -5)
+  [[ -n $errors ]] && print -r -- "first errors:
+$errors
+last lines:"
+  print -r -- $1 | tail -30
+}
 # Credential names are declared with the targets; unrelated shell secrets never reach a child.
 child() (
   local target=$1 key; shift
@@ -199,7 +208,7 @@ fi
 [[ -z $(git status --porcelain --untracked-files=normal) ]] || wait_for "checkout has uncommitted changes"
 if ! checked=$(child check bun scripts/e2e/nightly-qa.ts release-check "$HEAD" "$REPO" 2>&1 | mask); then
   print -r -- $checked
-  repair check "release checks failed" "$(print -r -- $checked | tail -20)" failed
+  repair check "release checks failed" "$(excerpt $checked)" failed
   wait_for "release checks failed (${HEAD:0:9})"
 fi
 
@@ -266,7 +275,7 @@ release_mac() {
       [[ $out == *SWAP_ROLLBACK_OK* ]] && outcome=restored
       [[ $out == *SWAP_RECOVERY_FAILED* ]] && outcome=recovery
       [[ $out == *SWAP_STOPPED* ]] && outcome=stopped
-      fail mac "$reason" "$(print -r -- $out | tail -8)" "$outcome" "$(print -r -- $out | sed -n 's/^SWAP_ROLLBACK_OK previous //p')"
+      fail mac "$reason" "$(excerpt $out)" "$outcome" "$(print -r -- $out | sed -n 's/^SWAP_ROLLBACK_OK previous //p')"
     fi
 }
 release_phone() {
@@ -289,7 +298,7 @@ release_phone() {
       [[ $out == *OTA_* ]] && reason="download verification failed"
       [[ $out == *OTA_ROLLBACK_OK* ]] && outcome=restored
       [[ $out == *OTA_RECOVERY_FAILED* ]] && outcome=recovery
-      fail phone "$reason" "$(print -r -- $out | tail -8)" "$outcome" "$(print -r -- $out | sed -n 's/^OTA_PREVIOUS_BUILD //p')"
+      fail phone "$reason" "$(excerpt $out)" "$outcome" "$(print -r -- $out | sed -n 's/^OTA_PREVIOUS_BUILD //p')"
     fi
 }
 relay_healthy() {
@@ -313,7 +322,7 @@ release_relay() {
     local reason="deployment failed"
     (( deploy_rc == 0 )) && reason="health check failed"
     if child "$t" timeout -k 30 1200 sh tools/relay-rollback.sh "$folder" "$previous" 2>&1 | mask && relay_healthy; then
-      fail $t "$reason" "$(print -r -- $out | tail -8)
+      fail $t "$reason" "$(excerpt $out)
 The previous version, $previous, has been restored and verified." restored "$previous"
     else
       fail $t "$reason" "recovery failed: restoring $previous also failed verification. This failed update will not be tried again." recovery "$previous"
