@@ -245,7 +245,20 @@ function publishPassageRows(
   bounds: ReturnType<typeof runBoundsOf>
 ) {
   const insert = db.prepare(
-    "insert or replace into passages values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
+    `insert into passages (id, unit, source, chat, start, end, hash, text, events, normalized, run_start, run_end)
+     values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+     on conflict(id) do update set
+       unit = excluded.unit,
+       source = excluded.source,
+       chat = excluded.chat,
+       start = excluded.start,
+       end = excluded.end,
+       hash = excluded.hash,
+       text = excluded.text,
+       events = excluded.events,
+       normalized = excluded.normalized,
+       run_start = excluded.run_start,
+       run_end = excluded.run_end`
   );
   for (const [source, list] of Map.groupBy(eligible, (e) => e.source)) {
     const groups =
@@ -332,9 +345,10 @@ function preparePassages(
     );
     mkdirSync(dirname(path), { recursive: true });
     const db = openWritable(path, 30_000);
-    ensurePassageSchema(db);
     try {
+      db.run("pragma recursive_triggers = on");
       db.transaction(() => {
+        ensurePassageSchema(db);
         for (const [source, r] of refreshed.intervals) {
           db.query(
             "delete from passages where source = ? and end >= ? and start < ?"

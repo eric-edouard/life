@@ -20,9 +20,9 @@ struct PageLoadingSkeleton: View {
         VStack(alignment: .leading, spacing: Metrics.Spacing.l) {
             if let status, showStatus {
                 HStack(spacing: Metrics.Spacing.xs) {
-                    Spinner()
+                    Spinner(size: .small)
                     Text(status)
-                        .font(.caption)
+                        .font(.threadCaption)
                         .foregroundStyle(Palette.muted)
                 }
             }
@@ -96,7 +96,7 @@ struct PageLoadingSkeleton: View {
         .task(id: status) {
             showStatus = false
             guard status != nil else { return }
-            try? await Task.sleep(for: .milliseconds(250))
+            try? await Task.sleep(for: .seconds(0.25))
             guard !Task.isCancelled else { return }
             showStatus = true
         }

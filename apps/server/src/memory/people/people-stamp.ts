@@ -4,6 +4,7 @@ import { readChangeStamp } from "../../core/file-stamp";
 import { OWNER_DATA_DIR } from "../../core/paths";
 import { PERSON_PICTURES_INDEX } from "../identity/party";
 import {
+  CLOSENESS,
   CONTACT_PEOPLE,
   CORRECTIONS,
   FACT_CHECK_ANSWERS,
@@ -24,9 +25,10 @@ const DIRECTORY_READS = [
   PERSON_PICTURES_INDEX,
 ];
 
-/** The files `readPeople` reads: the directory's, his corrections and fact-check answers. */
+/** The files `readPeople` reads: the directory's, closeness, his corrections and fact-check answers. */
 const PEOPLE_READS = [
   ...DIRECTORY_READS,
+  CLOSENESS,
   CORRECTIONS,
   FACT_CHECKS,
   FACT_CHECK_ANSWERS,

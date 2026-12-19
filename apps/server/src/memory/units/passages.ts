@@ -2,10 +2,10 @@ import type { Database } from "bun:sqlite";
 import { existsSync } from "node:fs";
 
 import { BoundedCache } from "../../core/cached";
-import { MIN } from "../../core/clock";
+import { isReplayedCopy, MIN } from "../../core/clock";
 import { CANDIDATES } from "../../core/embedder";
 import type { FileStamp } from "../../core/file-stamp";
-import { readChangeStamp, readFileStamp } from "../../core/file-stamp";
+import { readFileStamp } from "../../core/file-stamp";
 import { openReadOnly } from "../../core/sqlite";
 import type { SourceEvent } from "../../records/source";
 import { chatGroups } from "../../records/source";
@@ -314,7 +314,7 @@ const unboundedPassageHashesCache = new BoundedCache<
 >(8);
 
 const unboundedPassageHashesKey = (path: string, sources: readonly string[]) =>
-  `${path}\0${readChangeStamp([path, `${path}-wal`, CORRECTIONS])}\0${sources.join(",")}`;
+  `${path}\0${stampKeyOf(readFileStamp(path))}\0${stampKeyOf(readFileStamp(`${path}-wal`))}\0${stampKeyOf(readFileStamp(CORRECTIONS))}\0${sources.join(",")}`;
 
 function readPassageHashes(
   db: Database,
@@ -323,7 +323,7 @@ function readPassageHashes(
   d: Deletions | null,
   stale: StalePassages | null
 ): readonly { hash: string; id: string }[] {
-  if (!f.bounded) {
+  if (!(f.bounded || isReplayedCopy())) {
     const key = unboundedPassageHashesKey(path, f.sources);
     const cached = unboundedPassageHashesCache.get(key);
     if (cached !== undefined) {

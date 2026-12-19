@@ -4,6 +4,7 @@ import { join } from "node:path";
 
 import { parse } from "yaml";
 
+import { BoundedCache } from "../../core/cached";
 import { keptReader } from "../../core/file-read-cache";
 import { readChangeStamp } from "../../core/file-stamp";
 import { git, gitOut } from "../../core/git";
@@ -136,7 +137,10 @@ export function readAreaIds(data = OWNER_DATA_DIR) {
     : [];
 }
 
-const keptTruth = new Map<string, { promise: Promise<Truth>; stamp: string }>();
+const keptTruth = new BoundedCache<
+  string,
+  { promise: Promise<Truth>; stamp: string }
+>(8);
 
 async function readTruthFiles(data: string): Promise<Truth> {
   const dir = join(data, "truth");
@@ -187,9 +191,9 @@ export async function loadTruth(data = OWNER_DATA_DIR): Promise<Truth> {
   }
   const promise = readTruthFiles(data);
   const entry = { promise, stamp };
-  keptTruth.set(dir, entry);
+  keptTruth.set(dir, entry, 64);
   promise.catch(() => {
-    if (keptTruth.get(dir) === entry) {
+    if (keptTruth.peek(dir) === entry) {
       keptTruth.delete(dir);
     }
   });

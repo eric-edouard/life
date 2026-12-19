@@ -404,3 +404,20 @@ test("matter-records-current-covers-people: a change to the pictures' index read
     rmSync(PERSON_PICTURES_INDEX, { force: true });
   }
 });
+
+test("readMatterRecords with stale people does not poison the cache for fresh people", async () => {
+  rmSync(PERSON_PICTURES_INDEX, { force: true });
+  const stalePeople = await readPeople();
+  mkdirSync(dirname(PERSON_PICTURES_INDEX), { recursive: true });
+  writeFileSync(PERSON_PICTURES_INDEX, "{}");
+  try {
+    const staleRecords = await matters.readMatterRecords(stalePeople);
+    const freshPeople = await readPeopleWithStamp();
+    const freshRecords = await matters.readMatterRecords(freshPeople);
+    expect(matters.isMatterRecordsCurrent(freshRecords)).toBe(true);
+    expect(freshRecords.refOf).toBe(freshPeople.refOf);
+    expect(staleRecords.refOf).toBe(stalePeople.refOf);
+  } finally {
+    rmSync(PERSON_PICTURES_INDEX, { force: true });
+  }
+});

@@ -176,12 +176,20 @@ async function readPeopleUncached() {
   };
 }
 
+const stampOfPeople = new WeakMap<People, string>();
+
+/** The `readPeopleStamp()` observed when `people` was read; undefined for synthetic/unstamped objects. */
+export const peopleStampOf = (people: People) => stampOfPeople.get(people);
+
 export async function readPeople() {
   const stamp = readPeopleStamp();
   if (keptPeople?.stamp === stamp) {
     return keptPeople.promise;
   }
-  const promise = readPeopleUncached();
+  const promise = readPeopleUncached().then((people) => {
+    stampOfPeople.set(people, stamp);
+    return people;
+  });
   const entry = { promise, stamp };
   keptPeople = entry;
   promise.catch(() => {

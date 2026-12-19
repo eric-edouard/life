@@ -769,3 +769,93 @@ test("accumulated deletions past 256 refs still filter in SQL without parsing un
     rmSync(CORRECTIONS, { force: true });
   }
 });
+
+test("passage_search FTS5 trigram index stays consistent across replacements, matches substrings + short terms, and honors deletions", () => {
+  const path = pathOf();
+  const day = "2020-06-15";
+  const ev = (
+    chat: string,
+    at: string,
+    text: string,
+    id: string
+  ): SourceEvent => ({
+    at,
+    chat,
+    fromMe: false,
+    id,
+    sender: "ana",
+    source: "whatsapp",
+    text,
+  });
+  const initial = [
+    ev("chat-fts", `${day}T10:00:00Z`, "dinner at 8pm", "m1"),
+    ev("chat-fts2", `${day}T11:00:00Z`, "lunch meeting", "m2"),
+  ];
+  writePassages(
+    initial,
+    { from: day, to: day },
+    [],
+    { whatsapp: readerOf(initial) },
+    path
+  );
+  // Substring (>=3 chars) + short term (<3 chars) both match through trigram FTS5 + shortTerm instr().
+  expect(readPassageCandidates("nner at", {}, false, path, true).held).toEqual([
+    "whatsapp|m1",
+  ]);
+  // Replace existing passage id (same first event key, changed text) and verify FTS5 integrity-check.
+  const updated = [
+    ev("chat-fts", `${day}T10:00:00Z`, "breakfast at 9am", "m1"),
+    ev("chat-fts2", `${day}T11:00:00Z`, "lunch meeting", "m2"),
+  ];
+  writePassages(
+    updated,
+    { from: day, to: day },
+    [],
+    { whatsapp: readerOf(updated) },
+    path
+  );
+  const db = new Database(path);
+  try {
+    expect(() =>
+      db.run(
+        "insert into passage_search(passage_search) values('integrity-check')"
+      )
+    ).not.toThrow();
+  } finally {
+    db.close();
+  }
+  expect(readPassageCandidates("dinner", {}, false, path, true).held).toEqual(
+    []
+  );
+  expect(readPassageCandidates("fast at", {}, false, path, true).held).toEqual([
+    "whatsapp|m1",
+  ]);
+
+  // Warm unbounded hash cache, then delete whole unit and verify cache invalidates immediately.
+  const beforeDel = readPassageCandidates("breakfast", {}, false, path, true);
+  expect(beforeDel.hashes.map((h) => h.id)).toContain("whatsapp|m1");
+  const unitOfM1 = new Database(path, { readonly: true })
+    .query<{ unit: string }, [string]>("select unit from passages where id = ?")
+    .get("whatsapp|m1")?.unit;
+  expect(unitOfM1).toBeTruthy();
+  try {
+    appendJsonl(CORRECTIONS, Correction, [
+      {
+        at: "2026-11-16T12:00:00.000Z",
+        cuts: [],
+        kind: "deleted",
+        oldHashes: [],
+        refs: [unitOfM1 as string],
+        said: "delete unit",
+        schemaVersion: 1,
+        shown: [],
+        withSources: false,
+      },
+    ]);
+    const afterDel = readPassageCandidates("breakfast", {}, false, path, true);
+    expect(afterDel.hashes.map((h) => h.id)).not.toContain("whatsapp|m1");
+    expect(afterDel.held).toEqual([]);
+  } finally {
+    rmSync(CORRECTIONS, { force: true });
+  }
+});

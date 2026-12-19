@@ -34,6 +34,7 @@ import {
 import { peopleReadsOf } from "../people/people-reads";
 import { readPeopleStamp } from "../people/people-stamp";
 import type { People, Shown } from "../people/read-people";
+import { peopleStampOf } from "../people/read-people";
 import { parseRef } from "../refs/refs";
 import {
   EPISODES,
@@ -101,7 +102,17 @@ let keptMatterRecords:
 export async function readMatterRecords(
   people: People & { peopleStamp?: string }
 ) {
-  const peopleStamp = people.peopleStamp ?? readPeopleStamp();
+  const peopleStamp = people.peopleStamp ?? peopleStampOf(people);
+  if (peopleStamp === undefined) {
+    const [episodes, now] = await Promise.all([
+      episodesWhere(() => true),
+      observationsNow(people),
+    ]);
+    return {
+      ...recordsOf(people, episodes, now, readLedger()),
+      stamp: undefined,
+    };
+  }
   const stamp = matterRecordsStampOf(peopleStamp);
   if (keptMatterRecords?.stamp !== stamp) {
     const promise = Promise.all([

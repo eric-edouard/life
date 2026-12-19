@@ -2,7 +2,8 @@ import type { Database } from "bun:sqlite";
 
 import { isReplayedCopy } from "../../core/clock";
 import { CANDIDATES } from "../../core/embedder";
-import { readChangeStamp } from "../../core/file-stamp";
+import type { FileStamp } from "../../core/file-stamp";
+import { readFileStamp } from "../../core/file-stamp";
 import { fuse } from "../../core/fusion";
 import { redact } from "../../core/redact";
 import { readOwnerName } from "../../models/prompt-parts";
@@ -304,11 +305,16 @@ interface UnboundedIndexHashes {
 
 let keptIndexHashes: UnboundedIndexHashes | undefined;
 
+const fileStampKeyOf = (stamp: FileStamp | undefined) =>
+  stamp
+    ? `${stamp.ino}:${stamp.birthtimeMs}:${stamp.size}:${stamp.mtimeMs}`
+    : "";
+
 function readUnboundedIndexHashes(
   db: Database,
   d: Deletions
 ): UnboundedIndexHashes {
-  const stamp = `${INDEX}\0${readChangeStamp([INDEX, `${INDEX}-wal`, CORRECTIONS])}`;
+  const stamp = `${INDEX}\0${fileStampKeyOf(readFileStamp(INDEX))}\0${fileStampKeyOf(readFileStamp(`${INDEX}-wal`))}\0${fileStampKeyOf(readFileStamp(CORRECTIONS))}`;
   if (keptIndexHashes?.stamp === stamp) {
     return keptIndexHashes;
   }
@@ -415,27 +421,6 @@ export async function search(
     const isUnbounded = !(o.from || o.to);
     if (isUnbounded && !!vector) {
       const cached = readUnboundedIndexHashes(db, d);
-      const obsQuery = ftsQuery(words, "AND");
-      const obsHeld = obsQuery
-        ? db
-            .query<IndexedObs, [string]>(
-              `select o.id, o.unit, o.channel, o.ref from search s join observations o on o.id = s.id
-                where search match ? and ${CURRENT} order by rank limit ${CANDIDATES}`
-            )
-            .all(obsQuery)
-            .filter((r) => !isIndexedObsDeleted(r, d))
-            .map((r) => r.id)
-        : [];
-      const unitQuery = ftsQuery(words, "AND");
-      const unitHeldRaw = unitQuery
-        ? db
-            .query<{ id: string }, [string]>(
-              `select u.id from unit_search s join units u on u.id = s.id
-                where unit_search match ? order by rank limit ${CANDIDATES}`
-            )
-            .all(unitQuery)
-            .map((r) => r.id)
-        : [];
       return {
         episodes: {
           hashes: cached.episodeHashes,
@@ -446,7 +431,7 @@ export async function search(
         },
         observations: {
           hashes: cached.observationHashes,
-          held: obsHeld,
+          held: observationCandidates(db, words, o, false, d).held,
         },
         summaries: textCandidates(
           db,
@@ -456,10 +441,7 @@ export async function search(
         ),
         units: {
           hashes: cached.unitHashes,
-          held:
-            d.refs.size === 0
-              ? unitHeldRaw
-              : unitHeldRaw.filter((id) => !isGone(id, d)),
+          held: unitCandidates(db, words, o, false, "AND", d).held,
         },
       };
     }

@@ -21,6 +21,7 @@ import {
 import { inferredId } from "../episodes/episode-people";
 import { PERSON_PICTURES_INDEX } from "../identity/party";
 import { nameKey } from "../identity/unit-names";
+import { CLOSENESS } from "../store/memory-paths";
 import { LEDGER, UNRESOLVED } from "../store/memory-paths";
 import { readPeopleStamp } from "./people-stamp";
 import { meant } from "./read-people";
@@ -454,17 +455,27 @@ test("the people stamp moves when a file readPeople reads changes, and only then
   const kept = existsSync(PERSON_PICTURES_INDEX)
     ? readFileSync(PERSON_PICTURES_INDEX)
     : null;
+  const keptCloseness = existsSync(CLOSENESS) ? readFileSync(CLOSENESS) : null;
   try {
     const before = readPeopleStamp();
     expect(readPeopleStamp()).toBe(before);
     mkdirSync(dirname(PERSON_PICTURES_INDEX), { recursive: true });
     writeFileSync(PERSON_PICTURES_INDEX, `${kept ?? "{}"} `);
     expect(readPeopleStamp()).not.toBe(before);
+    const afterPic = readPeopleStamp();
+    mkdirSync(dirname(CLOSENESS), { recursive: true });
+    writeFileSync(CLOSENESS, `${keptCloseness ?? ""}\n`);
+    expect(readPeopleStamp()).not.toBe(afterPic);
   } finally {
     if (kept) {
       writeFileSync(PERSON_PICTURES_INDEX, kept);
     } else {
       rmSync(PERSON_PICTURES_INDEX, { force: true });
+    }
+    if (keptCloseness) {
+      writeFileSync(CLOSENESS, keptCloseness);
+    } else {
+      rmSync(CLOSENESS, { force: true });
     }
   }
 });
