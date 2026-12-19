@@ -104,6 +104,15 @@ test("setup-explicit-known-step: an explicit done or broken step opens exactly t
   expect(live()).not.toContain("unknown");
 });
 
+test("a change on the agents page alone redraws it (its state is in the snapshot)", () => {
+  const source = readFileSync(
+    new URL("./setup/setup.js", import.meta.url),
+    "utf8"
+  );
+  const snapshot = source.split("function snapshot() {")[1]?.split("\n}\n")[0];
+  expect(snapshot).toContain("JSON.stringify([S, AGENTS]");
+});
+
 /** Compile the existing setup action once; inject all its side effects. */
 const startVoice = (() => {
   const source = readFileSync(

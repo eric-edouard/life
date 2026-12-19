@@ -318,9 +318,10 @@ async function busy(label, run, cancellable = false) {
   }
 }
 
-/** The state as one string: what a redraw depends on, so a poll that changed nothing keeps his focus and his scroll. */
+/** The state as one string: what a redraw depends on (the page's and the agents page's), so a poll that changed
+ * nothing keeps his focus and his scroll. */
 function snapshot() {
-  return JSON.stringify(S, (key, value) =>
+  return JSON.stringify([S, AGENTS], (key, value) =>
     key === "drawn" ||
     typeof value === "function" ||
     value instanceof AbortController
