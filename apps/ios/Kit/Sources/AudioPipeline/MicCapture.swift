@@ -11,8 +11,8 @@ public final class MicCapture {
     public typealias Buffers = AsyncThrowingStream<TapBuffer, any Error>
     /// About 2 s of tap buffers at 1024 frames (~21 ms at 48 kHz) waiting for the main actor.
     private static let queued: Int = 100
-    /// `installAudioTap` buffer size (AVAudioEngine default-scale chunks).
-    private static let tapBufferSize: AVAudioFrameCount = 1024
+    /// Tap buffer size (AVAudioEngine default-scale chunks).
+    nonisolated private static let tapBufferSize: AVAudioFrameCount = 1024
 
     /// Encoded audio accumulator for this capture run.
     public let recording: DictationRecording
@@ -34,10 +34,10 @@ public final class MicCapture {
         let resampler = try Resampler(from: input.outputFormat(forBus: 0))
         let (buffers, sink) = Buffers.makeStream(bufferingPolicy: .bufferingOldest(Self.queued))
         #if os(iOS)
-            // iOS 26.5 has no `installAudioTap`: the classic tap, copied out of the engine's reused buffer.
-            input.installTap(onBus: 0, bufferSize: Self.tapBufferSize, format: resampler.source) { buffer, _ in
-                Self.offer(TapBuffer(copying: buffer), to: sink)
-            }
+            // iOS 26.5 has no `installAudioTap`: the classic tap, copied out of the engine's reused buffer. Its block
+            // runs on the engine's audio thread, so it is made outside the main actor (`tapBlock`).
+            input.installTap(
+                onBus: 0, bufferSize: Self.tapBufferSize, format: resampler.source, block: Self.tapBlock(into: sink))
         #else
             try input.installAudioTap(onBus: 0, bufferSize: Self.tapBufferSize, format: resampler.source) { buffer, _ in
                 Self.offer(TapBuffer(AVAudioPCMBuffer(copying: buffer)), to: sink)
@@ -75,6 +75,13 @@ public final class MicCapture {
         await feed?.value
         if let failure { throw failure }
         return try recording.finish()
+    }
+
+    /// The classic tap's block, made here so it is not main-actor isolated: written inside `start` it would inherit the
+    /// main actor, and the audio thread calling it trips Swift's isolation check (signal 5 on the first buffer, every
+    /// dictation, 19 Dec 2026 builds).
+    nonisolated static func tapBlock(into sink: Buffers.Continuation) -> AVAudioNodeTapBlock {
+        { buffer, _ in offer(TapBuffer(copying: buffer), to: sink) }
     }
 
     /// The tap's side: a buffer the queue has no room for ends the stream with an overrun.
