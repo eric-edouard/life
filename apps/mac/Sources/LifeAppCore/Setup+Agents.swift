@@ -51,7 +51,7 @@ extension Setup {
 
     /// Another account of this one's provider: T3 makes it, and it lists as its own row to sign in.
     public func addAgentAccount(from instanceId: String) async {
-        await ask(["op": "add-account", "instanceId": instanceId])
+        await ask(ProvidersAsk("add-account", instanceId: instanceId))
     }
 
     /// Sign in: T3 starts its own sign-in, and its page opens in his browser.
