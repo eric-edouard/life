@@ -1,0 +1,255 @@
+import { describe, expect, test } from "bun:test";
+import { readSettings, setSettings } from "../../core/settings";
+import { REFUSED_HELPER } from "./children";
+import {
+  createSetupReporter,
+  STALL_MS,
+  setupCaptureOf,
+  setupCommandOf,
+} from "./setup-reporting";
+
+// Setup's progress report (`reporting.setup`): fixed words and numbers alone, only while setup is unfinished and the switch
+// is on, a stall said once at 2 minutes of silence and then every 10.
+
+type Sent = { event: string; properties: Record<string, unknown> };
+
+/** A reporter over a fake settings value, clock and network. */
+const fakeReporter = (opts: {
+  finished?: boolean;
+  firstStallMs?: number;
+  everyStallMs?: number;
+  stored?: unknown;
+}) => {
+  const sent: Sent[] = [];
+  const state = { finished: opts.finished ?? false, stored: opts.stored };
+  const reporter = createSetupReporter({
+    everyStallMs: opts.everyStallMs ?? 60_000,
+    firstStallMs: opts.firstStallMs ?? 60_000,
+    isFinished: () => state.finished,
+    now: () => 1_000_000,
+    read: () => state.stored,
+    send: (payload) => {
+      sent.push(payload);
+    },
+    write: (value) => {
+      state.stored = value;
+    },
+  });
+  return { reporter, sent, state };
+};
+
+const FIXED = new Set([
+  "$app_version",
+  "$geoip_disable",
+  "$ip",
+  "$process_person_profile",
+  "command",
+  "distinct_id",
+  "error",
+  "exit_code",
+  "outcome",
+  "platform",
+  "seconds",
+  "step",
+]);
+const isFixedValue = (key: string, value: unknown) =>
+  typeof value === "number" ||
+  typeof value === "boolean" ||
+  (typeof value === "string" &&
+    (key === "distinct_id" || key === "$app_version" || key === "$ip"
+      ? true
+      : /^[a-z0-9_-]{1,32}$/u.test(value)));
+
+describe("setup reporting", () => {
+  test("payloads carry only fixed fields: enums, whole numbers, the release and the switch's ID", () => {
+    const { reporter, sent } = fakeReporter({});
+    reporter.step("computer");
+    const run = reporter.command([
+      "init",
+      "--name",
+      "Avery Example",
+      "--email",
+      "avery@example.com",
+    ]);
+    run.line();
+    run.end({
+      code: 2,
+      error: "Not done: Avery's words",
+      isAborted: false,
+      isReadOnly: false,
+    });
+    const refused = reporter.command(["connect-google", "avery@example.com"]);
+    refused.end({
+      code: 1,
+      error: REFUSED_HELPER,
+      isAborted: false,
+      isReadOnly: false,
+    });
+    expect(sent.map((s) => s.event)).toEqual([
+      "setup_started",
+      "setup_step",
+      "setup_command",
+      "setup_command",
+    ]);
+    for (const { properties } of sent) {
+      for (const [key, value] of Object.entries(properties)) {
+        expect([key, FIXED.has(key), isFixedValue(key, value)]).toEqual([
+          key,
+          true,
+          true,
+        ]);
+      }
+    }
+    expect(JSON.stringify(sent)).not.toContain("Avery");
+    expect(JSON.stringify(sent)).not.toContain("example.com");
+    expect(sent[2]?.properties).toMatchObject({
+      command: "init",
+      exit_code: 2,
+      outcome: "failed",
+      step: "computer",
+    });
+    expect(sent[3]?.properties).toMatchObject({
+      command: "connect-google",
+      error: "job_refused",
+    });
+  });
+
+  test("a step outside setup's pages, a free word or an unknown field never leaves", () => {
+    const { reporter, sent } = fakeReporter({});
+    expect(reporter.step("Avery's notes")).toBe(false);
+    expect(reporter.step({ step: "pair" })).toBe(false);
+    expect(sent).toEqual([]);
+    const id = crypto.randomUUID();
+    expect(setupCaptureOf(id, "setup_step", { step: "pair" })).toBeDefined();
+    expect(setupCaptureOf(id, "setup_step", { step: "nope" })).toBeUndefined();
+    expect(setupCaptureOf(id, "setup_step", { note: "words" })).toBeUndefined();
+    expect(setupCaptureOf(id, "free_event", {})).toBeUndefined();
+  });
+
+  test("command names are their fixed first words, never an argument", () => {
+    expect(setupCommandOf(["sign-in", "claude", "install"])).toBe(
+      "sign-in-claude-install"
+    );
+    expect(setupCommandOf(["sign-in", "codex", "model", "gpt-x"])).toBe(
+      "sign-in-codex-model"
+    );
+    expect(setupCommandOf(["backup", "start", "C:\\Users\\avery"])).toBe(
+      "backup-start"
+    );
+    expect(setupCommandOf(["install-speech", "ultra"])).toBe("install-speech");
+    expect(
+      setupCommandOf(["settings", "set", "sources", "[]", "--setup"])
+    ).toBe("settings");
+    expect(setupCommandOf(["ai", "claude"])).toBe("ai");
+    expect(setupCommandOf(["anything"])).toBe("other");
+  });
+
+  test("nothing sends when he turned it off, or once setup is finished", () => {
+    const off = fakeReporter({ stored: false });
+    off.reporter.step("you");
+    off.reporter
+      .command(["init", "--name", "A"])
+      .end({ code: 0, isAborted: false, isReadOnly: false });
+    off.reporter.progress();
+    expect(off.sent).toEqual([]);
+    expect(off.state.stored).toBe(false);
+
+    const done = fakeReporter({ finished: true });
+    done.reporter.step("pair");
+    done.reporter.progress();
+    expect(done.sent).toEqual([]);
+    // A finished setup draws no ID either.
+    expect(done.state.stored).toBeUndefined();
+  });
+
+  test("the first event draws the ID once; the finish reports its seconds and turns the switch off", () => {
+    const { reporter, sent, state } = fakeReporter({});
+    reporter.step("computer");
+    reporter.step("you");
+    const id = sent[0]?.properties.distinct_id;
+    expect(state.stored).toEqual([id, 1_000_000]);
+    expect(sent.filter((s) => s.event === "setup_started")).toHaveLength(1);
+    expect(new Set(sent.map((s) => s.properties.distinct_id))).toEqual(
+      new Set([id])
+    );
+    state.stored = [String(id), 1_000_000 - 90_000];
+    state.finished = true;
+    reporter.progress();
+    reporter.progress();
+    expect(sent.at(-1)).toMatchObject({
+      event: "setup_finished",
+      properties: { seconds: 90 },
+    });
+    expect(sent.filter((s) => s.event === "setup_finished")).toHaveLength(1);
+    expect(state.stored).toBe(false);
+  });
+
+  test("a read-only command that succeeds is not reported; one cancelled is", () => {
+    const { reporter, sent } = fakeReporter({});
+    reporter
+      .command(["computer"])
+      .end({ code: 0, isAborted: false, isReadOnly: true });
+    expect(sent).toEqual([]);
+    reporter
+      .command(["install-speech", "ultra"])
+      .end({ code: 1, isAborted: true, isReadOnly: false });
+    expect(sent.at(-1)?.properties).toMatchObject({
+      command: "install-speech",
+      outcome: "cancelled",
+    });
+  });
+
+  test("a stall is said at 2 minutes of silence, then every 10", () => {
+    expect(STALL_MS).toEqual({ every: 600_000, first: 120_000 });
+  });
+
+  test("a silent command stalls once at the first mark, then at each later one; a line or its end resets it", async () => {
+    const { reporter, sent } = fakeReporter({
+      everyStallMs: 60,
+      firstStallMs: 20,
+    });
+    const run = reporter.command(["install-speech", "ultra"]);
+    await Bun.sleep(35);
+    const stalls = () => sent.filter((s) => s.event === "setup_stalled");
+    expect(stalls()).toHaveLength(1);
+    expect(stalls()[0]?.properties).toMatchObject({
+      command: "install-speech",
+    });
+    await Bun.sleep(30);
+    // Not again before the later mark.
+    expect(stalls()).toHaveLength(1);
+    await Bun.sleep(50);
+    expect(stalls()).toHaveLength(2);
+    run.end({ code: 0, isAborted: false, isReadOnly: false });
+    await Bun.sleep(80);
+    expect(stalls()).toHaveLength(2);
+
+    const talking = reporter.command(["voice", "start"]);
+    for (let i = 0; i < 4; i += 1) {
+      await Bun.sleep(10);
+      talking.line();
+    }
+    talking.end({ code: 0, isAborted: false, isReadOnly: false });
+    expect(stalls()).toHaveLength(2);
+  });
+
+  test("his no, landing between the read and the first ID, is never overwritten and nothing sends", () => {
+    setSettings((now) => ({ reporting: { ...now.reporting, setup: false } }));
+    const sent: Sent[] = [];
+    const reporter = createSetupReporter({
+      isFinished: () => false,
+      // Read as unset, as if before his no.
+      read: () => undefined,
+      send: (payload) => {
+        sent.push(payload);
+      },
+    });
+    reporter.step("you");
+    expect(sent).toStrictEqual([]);
+    expect(readSettings().reporting?.setup).toBe(false);
+    setSettings((now) => {
+      const { setup: _, ...rest } = now.reporting ?? {};
+      return { reporting: rest };
+    });
+  });
+});

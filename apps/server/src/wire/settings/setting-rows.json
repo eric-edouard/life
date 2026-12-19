@@ -74,6 +74,22 @@
     }
   },
   {
+    "key": "reporting.setup",
+    "label": "Share setup progress",
+    "caption": "Send setup steps to PostHog EU until setup is done",
+    "section": "general",
+    "rules": ["leaves"],
+    "kept": {
+      "consent": "untilRefused"
+    },
+    "info": {
+      "title": "Share setup progress",
+      "what": "While setup on Windows is unfinished, Life tells its developer which step you are on, whether a setup step finished, failed or stalled, and how long it took. Your name, answers, accounts and messages stay private.",
+      "effect": "PostHog sees your connection address and a random ID for this switch. Life stops on its own once Life is set up and a phone is paired. Turn it off to stop and forget the ID.",
+      "default": "On until setup is done, with an off switch on setup's first screen."
+    }
+  },
+  {
     "key": "preferences.askWithinDays",
     "label": "Ask ahead",
     "caption": "Days before a step is due",

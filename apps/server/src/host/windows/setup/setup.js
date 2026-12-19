@@ -3,7 +3,7 @@
 // helper commands through the supervisor (`POST /run`, allowlisted there): a step whose answer is known is skipped, and every
 // answer is one command, one settings write or one page in his browser.
 
-import { json, readJson, runCommand } from "./setup-run.js";
+import { json, readJson, reportStep, runCommand } from "./setup-run.js";
 import {
   aiCommand,
   aiIntegration,
@@ -96,6 +96,7 @@ function go(by) {
   S.explicitStep = "";
   sessionStorage.removeItem("explicitStep");
   sessionStorage.setItem("step", S.current);
+  reportStep(S.current);
   if (S.current === "langs") {
     readVoiceKey().then(draw);
   } else if (S.current === "pair") {
@@ -300,6 +301,12 @@ function wire() {
     goButton.hidden = !label;
     goButton.textContent = label ?? "";
   };
+  /** @type {HTMLInputElement} */
+  const setupReport = body.querySelector("[data-setup-report]");
+  if (setupReport) {
+    setupReport.onchange = () =>
+      writeSetting("reporting.setup", setupReport.checked).then(draw);
+  }
   /** @type {HTMLInputElement} */
   const name = body.querySelector("#name");
   if (name) {
@@ -940,6 +947,7 @@ async function start() {
   S.markSvg = drawnMark;
   S.computer = computer.code === 0 ? (json(computer.out) ?? false) : false;
   draw();
+  reportStep(S.current);
   await Promise.all([readState(), readVoiceKey()]);
   if (S.computer?.speech && !S.speechChoice) {
     S.speechChoice =

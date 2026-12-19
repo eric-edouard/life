@@ -16,6 +16,8 @@ const Reporting = z
   .object({
     analytics: Consent.optional(),
     diagnostics: Consent.optional(),
+    // Setup's progress (`host/windows/setup-reporting.ts`): on until he says no (`false`); its ID is drawn at its first event.
+    setup: z.union([Consent, z.literal(false)]).optional(),
   })
   .strict();
 
@@ -36,6 +38,16 @@ const MAX_PENDING = 8;
 const DEADLINE = 1500;
 let pending: Promise<void>[] = [];
 
+/** What every event carries: the release, a switch's random ID and PostHog's privacy fields. Pure. */
+const basePropertiesOf = (distinctId: string): Record<string, unknown> =>
+  Object.fromEntries([
+    ["$app_version", RELEASE],
+    ["$ip", "0.0.0.0"],
+    ["distinct_id", distinctId],
+    ["$process_person_profile", false],
+    ["$geoip_disable", true],
+  ]);
+
 // Privacy: only fixed events and an independent random ID per switch to PostHog EU.
 // Turn either off in Settings → General. No SDK, automatic properties, profiles or queue.
 const captureOf = (
@@ -54,13 +66,7 @@ const captureOf = (
   ) {
     return undefined;
   }
-  const properties: Record<string, unknown> = Object.fromEntries([
-    ["$app_version", RELEASE],
-    ["$ip", "0.0.0.0"],
-    ["distinct_id", consent[0]],
-    ["$process_person_profile", false],
-    ["$geoip_disable", true],
-  ]);
+  const properties = basePropertiesOf(consent[0]);
   if (isDiagnostic) {
     properties.$exception_list = [
       {
@@ -77,19 +83,47 @@ const captureOf = (
   return { event: isDiagnostic ? "$exception" : event, properties };
 };
 
+/** One built event to PostHog EU, unless no project is built in, this is a test or a measured copy, or 8 wait already. */
+const sendToDeveloper = (payload: {
+  event: string;
+  properties: Record<string, unknown>;
+}): void => {
+  if (
+    !PROJECT ||
+    Bun.env.NODE_ENV === "test" ||
+    isMeasuredCopy() ||
+    pending.length >= MAX_PENDING
+  ) {
+    return;
+  }
+  const request: Promise<void> = fetch("https://eu.i.posthog.com/i/v0/e/", {
+    method: "POST",
+    redirect: "error",
+    credentials: "omit",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ ...payload, ...projectKey }),
+    signal: AbortSignal.timeout(DEADLINE),
+  })
+    .then(async (response: Response): Promise<void> => {
+      await response.body?.cancel();
+    })
+    .catch((): void => {
+      /* Offline reports expire here. */
+    })
+    .finally((): void => {
+      pending = pending.filter(
+        (item: Promise<void>): boolean => item !== request
+      );
+    });
+  pending.push(request);
+};
+
 const reportToDeveloper = (
   state: string | undefined,
   event: Event,
   at = clock().getTime()
 ): void => {
-  if (
-    !PROJECT ||
-    state === undefined ||
-    state === "" ||
-    Bun.env.NODE_ENV === "test" ||
-    isMeasuredCopy() ||
-    pending.length >= MAX_PENDING
-  ) {
+  if (!PROJECT || state === undefined || state === "") {
     return;
   }
   try {
@@ -99,29 +133,9 @@ const reportToDeveloper = (
       event,
       at
     );
-    if (!payload) {
-      return;
+    if (payload) {
+      sendToDeveloper(payload);
     }
-    const request: Promise<void> = fetch("https://eu.i.posthog.com/i/v0/e/", {
-      method: "POST",
-      redirect: "error",
-      credentials: "omit",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ ...payload, ...projectKey }),
-      signal: AbortSignal.timeout(DEADLINE),
-    })
-      .then(async (response: Response): Promise<void> => {
-        await response.body?.cancel();
-      })
-      .catch((): void => {
-        /* Offline reports expire here. */
-      })
-      .finally((): void => {
-        pending = pending.filter(
-          (item: Promise<void>): boolean => item !== request
-        );
-      });
-    pending.push(request);
   } catch {
     // Optional reporting must never break a local write or recursively log failures.
   }
@@ -133,4 +147,11 @@ const drainReporting = async (): Promise<void> => {
   }
 };
 
-export { captureOf, drainReporting, Reporting, reportToDeveloper };
+export {
+  basePropertiesOf,
+  captureOf,
+  drainReporting,
+  Reporting,
+  reportToDeveloper,
+  sendToDeveloper,
+};

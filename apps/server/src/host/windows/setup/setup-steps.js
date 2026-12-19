@@ -697,7 +697,7 @@ export function createStepsUI(ctx) {
     },
     computer() {
       const pc = S.computer;
-      return `${mark()}<h2 class="q">Welcome to Life</h2><p class="lead">Life keeps your memory on this PC. Nothing of yours goes anywhere you don’t choose.</p><div class="tile"><div class="kv"><span>This PC</span><b>${esc(pc?.line ?? (pc === false ? "Life couldn’t read this PC. You can still go on." : "Reading this PC…"))}</b></div>${pc ? `<div class="say">${pc.speech ? "You can transcribe recordings on this PC, even offline." : pc.capable ? "It can hear your voice itself." : "This build doesn’t include local transcription. If you turn on cloud transcription, whole recordings go to Microsoft Azure via OpenRouter with zero retention required."}</div>` : ""}</div>`;
+      return `${mark()}<h2 class="q">Welcome to Life</h2><p class="lead">Life keeps your memory on this PC. Nothing of yours goes anywhere you don’t choose.</p><div class="tile"><div class="kv"><span>This PC</span><b>${esc(pc?.line ?? (pc === false ? "Life couldn’t read this PC. You can still go on." : "Reading this PC…"))}</b></div>${pc ? `<div class="say">${pc.speech ? "You can transcribe recordings on this PC, even offline." : pc.capable ? "It can hear your voice itself." : "This build doesn’t include local transcription. If you turn on cloud transcription, whole recordings go to Microsoft Azure via OpenRouter with zero retention required."}</div>` : ""}</div><label class="priv"><input type="checkbox" data-setup-report${S.settings.reporting?.setup === false ? "" : " checked"}> Send setup progress (steps, errors, how long they take; never your data) to Life’s developer until setup is done</label>`;
     },
     far() {
       if (!hasEnabledSources()) {

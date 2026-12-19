@@ -68,6 +68,7 @@ const NOT_SETTING_ENV: Record<string, string> = {
 const MUST_LEAVE = [
   "reporting.analytics",
   "reporting.diagnostics",
+  "reporting.setup",
   "appointmentsCalendar",
   "backfillEngine",
   "connector.origin",

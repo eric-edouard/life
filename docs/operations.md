@@ -520,6 +520,70 @@ first.
   one's state, wait, next look and deferral (`checks-<run>.json`); it costs observer calls.
 - To trace a wrong observation to its step: `bun life memory observation <obs_id>`, and `day` for an episode.
 
+## Setup progress
+
+Windows installs report setup's progress to PostHog EU while setup is unfinished (`reporting.setup`, `host/windows/setup-reporting.ts`;
+what leaves is in `SECURITY.md`). One install is one `distinct_id`. Run these HogQL queries in PostHog's SQL editor or
+through `/api/projects/<id>/query/`.
+
+Each install, newest first: where it is, what failed, what stalled, and whether it finished.
+
+```sql
+SELECT
+  distinct_id,
+  min(timestamp) AS started,
+  max(timestamp) AS last_seen,
+  argMaxIf(properties.step, timestamp, event = 'setup_step') AS last_step,
+  argMaxIf(properties.command, timestamp, event = 'setup_command') AS last_command,
+  countIf(event = 'setup_command' AND properties.outcome = 'failed') AS failed,
+  countIf(event = 'setup_stalled') AS stalls,
+  maxIf(toFloat(properties.seconds), event = 'setup_finished') AS finished_after_s,
+  any(properties.$app_version) AS release
+FROM events
+WHERE event IN ('setup_started', 'setup_step', 'setup_command', 'setup_stalled', 'setup_finished')
+  AND timestamp > now() - INTERVAL 30 DAY
+GROUP BY distinct_id
+ORDER BY last_seen DESC
+```
+
+The step funnel: how many installs reached each page, and how many finished.
+
+```sql
+SELECT step, uniq(distinct_id) AS installs
+FROM (
+  SELECT distinct_id, if(event = 'setup_finished', 'finished', toString(properties.step)) AS step
+  FROM events
+  WHERE event IN ('setup_step', 'setup_finished') AND timestamp > now() - INTERVAL 30 DAY
+)
+GROUP BY step
+ORDER BY installs DESC
+```
+
+Stalls and slow or failing commands, by command.
+
+```sql
+SELECT
+  properties.command AS command,
+  countIf(event = 'setup_stalled') AS stalls,
+  countIf(event = 'setup_command' AND properties.outcome = 'failed') AS failed,
+  countIf(event = 'setup_command' AND properties.outcome = 'cancelled') AS cancelled,
+  quantileIf(0.5)(toFloat(properties.seconds), event = 'setup_command') AS median_s,
+  maxIf(toFloat(properties.seconds), event = 'setup_stalled') AS longest_silent_s
+FROM events
+WHERE event IN ('setup_command', 'setup_stalled') AND timestamp > now() - INTERVAL 30 DAY
+GROUP BY command
+ORDER BY stalls DESC, failed DESC
+```
+
+An install stuck now: a stall in the last 15 minutes with no later command end.
+
+```sql
+SELECT distinct_id, properties.command AS command, properties.step AS step, properties.seconds AS silent_for_s, timestamp
+FROM events
+WHERE event = 'setup_stalled' AND timestamp > now() - INTERVAL 15 MINUTE
+ORDER BY timestamp DESC
+```
+
 ## Audits
 
 When the owner says something didn't work, the agent takes it in and a Claude session audits it. An audit changes no

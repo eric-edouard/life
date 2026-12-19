@@ -8,7 +8,7 @@ import tokensCss from "../../../../../assets/brand/tokens.css" with {
 import dmSans from "../../../../../assets/fonts/DMSans.ttf" with {
   type: "file",
 };
-import { settings } from "../../core/settings";
+import { isObject, settings } from "../../core/settings";
 
 import {
   connectorOrigin,
@@ -30,12 +30,15 @@ import setupJs from "./setup/setup.js" with { type: "file" };
 import setupRunJs from "./setup/setup-run.js" with { type: "file" };
 import setupStateJs from "./setup/setup-state.js" with { type: "file" };
 import setupStepsJs from "./setup/setup-steps.js" with { type: "file" };
+import type { SetupReporter } from "./setup-reporting";
+import { createSetupReporter } from "./setup-reporting";
 import { hasSpeechBundle, isSpeechModel } from "./speech-windows";
 
 // Setup's page on Windows: the Mac's setup window, as a page the supervisor serves on 127.0.0.1 alone (`serveSetup`),
 // behind the local key (`http/local-key.ts`) and with its own origin checked, so no other page and no rebinding name reaches
 // it. The page runs setup's helper commands (`POST /run`, allowlisted below) and reads the integrations, the app's answer
-// and the settings in process: nothing of it is read from the source tree, and nothing of it leaves the PC. The page's own
+// and the settings in process: nothing of it is read from the source tree, and nothing of it leaves the PC but setup's
+// progress report (`setup-reporting.ts`). The page's own
 // files are in `setup/`; the processes it starts are `children.ts`.
 
 /** The page itself: Bun types an `.html` import as a bundle, and with `type: "file"` it is the file's path, as the
@@ -261,17 +264,29 @@ async function runStreamedCommand(opts: {
   args: string[];
   input: string | undefined;
   onMutate: (() => void) | undefined;
+  reporter: SetupReporter;
   run: SetupRunner;
   send: (line: string) => void;
   signal: AbortSignal;
 }): Promise<void> {
-  const { code, error } = await opts.run(
-    opts.args,
-    opts.input,
-    (line: string): void => forwardCommandLine(line, opts.send),
-    opts.signal
-  );
-  if (code === 0 && !READ_ONLY_COMMANDS.has(opts.args.join(" "))) {
+  const reported = opts.reporter.command(opts.args);
+  const isReadOnly = READ_ONLY_COMMANDS.has(opts.args.join(" "));
+  let ended: Awaited<ReturnType<SetupRunner>> = { code: -1 };
+  try {
+    ended = await opts.run(
+      opts.args,
+      opts.input,
+      (line: string): void => {
+        reported.line();
+        forwardCommandLine(line, opts.send);
+      },
+      opts.signal
+    );
+  } finally {
+    reported.end({ ...ended, isAborted: opts.signal.aborted, isReadOnly });
+  }
+  const { code, error } = ended;
+  if (code === 0 && !isReadOnly) {
     opts.onMutate?.();
   }
   if (error) {
@@ -284,6 +299,7 @@ const createCommandStream = (opts: {
   args: string[];
   input: string | undefined;
   onMutate: (() => void) | undefined;
+  reporter: SetupReporter;
   reqSignal: AbortSignal;
   run: SetupRunner;
 }): ReadableStream<Uint8Array> => {
@@ -321,6 +337,7 @@ async function runSetupCommand(
   req: Request,
   run: SetupRunner,
   port: number,
+  reporter: SetupReporter,
   onMutate?: () => void
 ): Promise<Response> {
   if (!isOwnOrigin(req.headers.get("origin"), port)) {
@@ -339,6 +356,7 @@ async function runSetupCommand(
     args,
     input,
     onMutate,
+    reporter,
     reqSignal: req.signal,
     run,
   });
@@ -353,13 +371,15 @@ async function runSetupCommand(
 /**
  * Serves setup's page on 127.0.0.1, on a port of the system's choosing (`port: 0`): its files, the integrations, a QR of
  * the phone's link, `GET /app` and `GET /settings` (the same answers `life app` and `life settings` print, read in this
- * process rather than started as two children), and `POST /run`, which runs one setup command and streams its lines.
+ * process rather than started as two children), `POST /run`, which runs one setup command and streams its lines, and
+ * `POST /event`, the step the page shows (setup's progress report, `setup-reporting.ts`).
  * Every call but the page's own files carries the local key as a bearer, a POST also its own origin, and every request
  * this server's own `Host`.
  */
 export function serveSetup(
   run: SetupRunner = runHelper,
-  onMutate?: () => void
+  onMutate?: () => void,
+  reporter: SetupReporter = createSetupReporter()
 ): SetupServer {
   const key = keyRefusal();
   // The port the system chose, known once the listener has it: every request comes after that.
@@ -380,15 +400,17 @@ export function serveSetup(
       await next();
       return undefined;
     })
-    .get("/app", async () =>
-      Response.json({
-        ...appAnswer(),
+    .get("/app", async () => {
+      const answer = appAnswer();
+      reporter.progress();
+      return Response.json({
+        ...answer,
         phonePairProblem: phonePairProblemOf(connectorOrigin(), {
           hasMacLink: await hasPhoneLink(),
           windows: true,
         }),
-      })
-    )
+      });
+    })
     .get("/settings", () => Response.json(settings()))
     .get("/integrations", async () => Response.json(await integrationsNow()))
     .get("/qr", (c) => {
@@ -402,7 +424,19 @@ export function serveSetup(
         { headers: { "content-type": "image/svg+xml" } }
       );
     })
-    .post("/run", (c) => runSetupCommand(c.req.raw, run, port, onMutate))
+    .post("/run", (c) =>
+      runSetupCommand(c.req.raw, run, port, reporter, onMutate)
+    )
+    // The page reached a step: reported while setup is unfinished and `reporting.setup` is on (`setup-reporting.ts`).
+    .post("/event", async (c) => {
+      if (!isOwnOrigin(c.req.header("origin") ?? null, port)) {
+        return text("not our page", 403);
+      }
+      const asked: unknown = await c.req.json().catch(() => ({}));
+      return reporter.step(isObject(asked) ? asked.step : undefined)
+        ? new Response(undefined, { status: 204 })
+        : text("not a setup step", 400);
+    })
     .notFound(() => text("not found", 404));
   const server = Bun.serve({
     // No stack traces or source in an error page: this answers setup, before any key.

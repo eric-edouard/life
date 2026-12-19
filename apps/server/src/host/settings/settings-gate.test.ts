@@ -743,6 +743,17 @@ describe("developer reporting", (): void => {
     await set(key, true);
     expect(readSettings().reporting?.diagnostics?.[0]).not.toBe(first?.[0]);
   });
+  it("setup progress is on until refused; turning it back on forgets the old ID", async (): Promise<void> => {
+    const key = "reporting.setup";
+    const id: [string, number] = [crypto.randomUUID(), 1];
+    setSettings((now) => ({ reporting: { ...now.reporting, setup: id } }));
+    const { settings: shown } = await readSettingsView({ key });
+    expect(shown[0]).toMatchObject({ default: true, value: true });
+    await set(key, false);
+    expect(readSettings().reporting?.setup).toBe(false);
+    await set(key, true);
+    expect(readSettings().reporting?.setup).toBeUndefined();
+  });
 });
 
 describe("phone dictation", (): void => {

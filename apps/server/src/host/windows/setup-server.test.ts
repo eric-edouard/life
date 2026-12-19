@@ -9,6 +9,7 @@ import {
 import { localKey } from "../connector/local-key";
 import type { SetupRunner } from "./children";
 import { openInBrowser } from "./children";
+import { createSetupReporter } from "./setup-reporting";
 import { isSetupCommand, serveSetup } from "./setup-server";
 
 // Setup's page on Windows: its own address (`Host`), the local key and the page's origin, and the one list of commands it
@@ -21,7 +22,23 @@ const fakeRun: SetupRunner = (args, input, onLine) => {
   return Promise.resolve({ code: 0 });
 };
 
-const setup = serveSetup(fakeRun);
+/** Setup's progress report over a fake switch and network: what it would send, and the switch as it stands. */
+const reported: { event: string; properties: Record<string, unknown> }[] = [];
+const quietReporter = () => {
+  let stored: unknown;
+  return createSetupReporter({
+    isFinished: () => false,
+    read: () => stored,
+    send: (payload) => {
+      reported.push(payload);
+    },
+    write: (value) => {
+      stored = value;
+    },
+  });
+};
+
+const setup = serveSetup(fakeRun, undefined, quietReporter());
 const base = setup.url;
 const key = localKey();
 const at = (path: string) => new URL(path, base.split("#")[0] as string);
@@ -288,7 +305,8 @@ test("setup server invokes onMutate after mutating commands and skips read-only 
     () => Promise.resolve({ code: 0 }),
     () => {
       mutations += 1;
-    }
+    },
+    quietReporter()
   );
   const bearer = new URL(local.url).hash.slice(1);
   const localUrl = new URL(local.url);
@@ -479,19 +497,23 @@ describe("setup POST /run cancellation", (): void => {
     async (provider): Promise<void> => {
       const aborted = Promise.withResolvers<void>();
       const started = Promise.withResolvers<void>();
-      const local = serveSetup((_args, _input, _onLine, signal) => {
-        started.resolve();
-        return new Promise((resolve) => {
-          signal?.addEventListener(
-            "abort",
-            () => {
-              aborted.resolve();
-              resolve({ code: 1, error: "Cancelled." });
-            },
-            { once: true }
-          );
-        });
-      });
+      const local = serveSetup(
+        (_args, _input, _onLine, signal) => {
+          started.resolve();
+          return new Promise((resolve) => {
+            signal?.addEventListener(
+              "abort",
+              () => {
+                aborted.resolve();
+                resolve({ code: 1, error: "Cancelled." });
+              },
+              { once: true }
+            );
+          });
+        },
+        undefined,
+        quietReporter()
+      );
       const localUrl = new URL(local.url);
       const bearer = localUrl.hash.slice(1);
       try {
@@ -678,4 +700,45 @@ test("local speech requires the bundled service and a single known model", () =>
   ]) {
     expect(isSetupCommand(args, () => true)).toBe(false);
   }
+});
+
+test("the page reports a step only from its own origin, with the key, and only one of setup's pages", async () => {
+  const postEvent = (body: unknown, origin = at("/").origin, bearer = key) =>
+    fetch(at("/event"), {
+      body: JSON.stringify(body),
+      headers: { authorization: `Bearer ${bearer}`, origin },
+      method: "POST",
+    });
+  reported.length = 0;
+  expect(
+    (await postEvent({ step: "you" }, at("/").origin, "nope")).status
+  ).toBe(401);
+  expect((await postEvent({ step: "you" }, "https://example.com")).status).toBe(
+    403
+  );
+  expect((await postEvent({ step: "Avery's diary" })).status).toBe(400);
+  expect(reported).toEqual([]);
+  expect((await postEvent({ step: "you" })).status).toBe(204);
+  expect(
+    reported
+      .filter((r) => r.event !== "setup_started")
+      .map((r) => [r.event, r.properties.step])
+  ).toStrictEqual([["setup_step", "you"]]);
+});
+
+test("a /run command is reported by its fixed name, its outcome and seconds, never its arguments", async () => {
+  reported.length = 0;
+  const reply = await fetch(at("/run"), {
+    body: JSON.stringify({ args: ["connect-google", "avery@example.com"] }),
+    headers: { authorization: `Bearer ${key}`, origin: at("/").origin },
+    method: "POST",
+  });
+  await reply.text();
+  const command = reported.find((r) => r.event === "setup_command");
+  expect(command?.properties).toMatchObject({
+    command: "connect-google",
+    outcome: "ok",
+    seconds: 0,
+  });
+  expect(JSON.stringify(reported)).not.toContain("avery");
 });

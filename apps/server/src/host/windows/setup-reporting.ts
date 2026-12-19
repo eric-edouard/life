@@ -1,0 +1,272 @@
+import { z } from "zod";
+import { clock } from "../../core/clock";
+import {
+  basePropertiesOf,
+  sendToDeveloper,
+} from "../../core/developer-reporting";
+import { isObject, setSettings, settings } from "../../core/settings";
+import { SETUP_CATALOG } from "../../wire/settings/mac-step-catalog";
+import { hasPairedPhone } from "../connector/oauth-store";
+import { hostPlatform } from "../platform/host-platform";
+import { isSetUp } from "../setup/init";
+import { REFUSED_HELPER } from "./children";
+
+// Setup's progress, reported to Life's developer while setup is unfinished (`reporting.setup`, on until he refuses it on
+// setup's first screen or in Settings → General). Only the Windows setup page's server reports: Life.app's own setup
+// window runs its commands itself and sends nothing.
+
+/** The setup commands as reported: an allowlisted command's fixed first words, never its arguments. */
+const SETUP_REPORT_COMMANDS = [
+  "ai",
+  "backup-folders",
+  "backup-start",
+  "computer",
+  "connect-google",
+  "init",
+  "install-speech",
+  "other",
+  "pair",
+  "settings",
+  "setup-languages",
+  "sign-in-claude",
+  "sign-in-claude-install",
+  "sign-in-codex",
+  "sign-in-codex-install",
+  "sign-in-codex-model",
+  "sign-in-codex-models",
+  "sign-in-codex-remove",
+  "sign-in-codex-update",
+  "sign-in-openrouter",
+  "voice-start",
+  "voice-status",
+] as const;
+const SetupCommand = z.enum(SETUP_REPORT_COMMANDS);
+type SetupCommand = z.infer<typeof SetupCommand>;
+
+/** Setup's pages, by id (the setup catalog's): the only step a report names. */
+const SetupStep = z.enum(SETUP_CATALOG.pages);
+type SetupStep = z.infer<typeof SetupStep>;
+
+const Seconds = z.int().nonnegative();
+/** Every field an event may carry: fixed words and whole numbers alone, nothing he typed and nothing a command printed. */
+const SetupProperties = z
+  .object({
+    command: SetupCommand.optional(),
+    error: z.enum(["job_refused"]).optional(),
+    exit_code: z.int().optional(),
+    outcome: z.enum(["ok", "failed", "cancelled"]).optional(),
+    platform: z.enum(["windows", "macos"]),
+    seconds: Seconds.optional(),
+    step: SetupStep.optional(),
+  })
+  .strict();
+type SetupProperties = Omit<z.input<typeof SetupProperties>, "platform">;
+const SetupEvent = z.enum([
+  "setup_started",
+  "setup_step",
+  "setup_command",
+  "setup_stalled",
+  "setup_finished",
+]);
+type SetupEvent = z.infer<typeof SetupEvent>;
+
+const SetupConsent = z.tuple([z.uuidv4(), z.int().nonnegative()]);
+
+/** A command's reported name: its longest run of first words on the list, else `other`. Pure. */
+export const setupCommandOf = (args: readonly string[]): SetupCommand => {
+  const named = [3, 2, 1]
+    .map((n) => SetupCommand.safeParse(args.slice(0, n).join("-")).data)
+    .find((command) => command !== undefined && command !== "other");
+  return named ?? "other";
+};
+
+/**
+ * One setup event as it leaves, for the switch's ID: the release, the platform and fixed fields alone; none when a field
+ * is not one of the fixed ones. Pure.
+ */
+export const setupCaptureOf = (
+  id: string,
+  event: unknown,
+  fields: unknown,
+  platform: "windows" | "macos" = hostPlatform.windows ? "windows" : "macos"
+): { event: string; properties: Record<string, unknown> } | undefined => {
+  const named = SetupEvent.safeParse(event);
+  const parsed = SetupProperties.safeParse(
+    isObject(fields) ? { ...fields, platform } : undefined
+  );
+  if (!(named.success && parsed.success)) {
+    return undefined;
+  }
+  return {
+    event: named.data,
+    properties: { ...basePropertiesOf(id), ...parsed.data },
+  };
+};
+
+/** What the reporter reads and does, replaced in tests. */
+interface SetupReportingDeps {
+  everyStallMs: number;
+  firstStallMs: number;
+  /** Whether setup is finished: Life set up and a phone paired. */
+  isFinished: () => boolean;
+  now: () => number;
+  /** `reporting.setup` as stored: absent is on with no ID yet, `false` is his no. */
+  read: () => unknown;
+  send: (payload: {
+    event: string;
+    properties: Record<string, unknown>;
+  }) => void;
+  /** `false` turns it off; an ID is kept only where none is stored. */
+  write: (value: z.infer<typeof SetupConsent> | false) => void;
+}
+
+/** A command silent this long is reported stalled once, then again each `every` it stays silent. */
+export const STALL_MS = { every: 600_000, first: 120_000 } as const;
+
+const DEFAULTS: SetupReportingDeps = {
+  everyStallMs: STALL_MS.every,
+  firstStallMs: STALL_MS.first,
+  isFinished: () => isSetUp() && hasPairedPhone(),
+  now: () => clock().getTime(),
+  read: () => settings().reporting?.setup,
+  send: sendToDeveloper,
+  // Under the settings lock: a new ID only where none is stored, so his no in between is never overwritten.
+  write: (setup) =>
+    setSettings((now) =>
+      setup === false || now.reporting?.setup === undefined
+        ? { reporting: { ...now.reporting, setup } }
+        : {}
+    ),
+};
+
+/** A command's end, as the page's server saw it. */
+interface CommandEnd {
+  code: number;
+  error?: string;
+  isAborted: boolean;
+  isReadOnly: boolean;
+}
+
+/**
+ * Setup's reporter: a step he reached, a command's end and its silences, and setup's finish. Each sends only while
+ * `reporting.setup` is on and setup unfinished; the first draws the switch's ID and says `setup_started`, the finish
+ * says `setup_finished` and turns the switch off.
+ */
+export function createSetupReporter(deps: Partial<SetupReportingDeps> = {}) {
+  const d = { ...DEFAULTS, ...deps };
+  let lastStep: SetupStep | undefined;
+  // Privacy: only `setupCaptureOf`'s fixed fields and the switch's random ID, to PostHog EU (`sendToDeveloper`). Turn it off
+  // on setup's first screen or in Settings → General (`reporting.setup`); it stops itself once setup is finished.
+  const emit = (event: SetupEvent, fields: SetupProperties = {}): void => {
+    try {
+      const stored = d.read();
+      if (stored === false || d.isFinished()) {
+        return;
+      }
+      let consent = SetupConsent.safeParse(stored).data;
+      if (!consent) {
+        const drawn = crypto.randomUUID();
+        d.write([drawn, d.now()]);
+        // Read back: his no, or another event's ID, may have landed first.
+        consent = SetupConsent.safeParse(d.read()).data;
+        if (!consent) {
+          return;
+        }
+        const started =
+          consent[0] === drawn
+            ? setupCaptureOf(consent[0], "setup_started", {})
+            : undefined;
+        if (started) {
+          d.send(started);
+        }
+      }
+      const payload = setupCaptureOf(consent[0], event, fields);
+      if (payload) {
+        d.send(payload);
+      }
+    } catch {
+      // Optional reporting never breaks setup.
+    }
+  };
+  return {
+    /** A command started: report its silences while it runs, and its end. */
+    command(args: readonly string[]) {
+      const command = setupCommandOf(args);
+      const started = d.now();
+      const secondsSince = () =>
+        Math.max(0, Math.round((d.now() - started) / 1000));
+      let stalls = 0;
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      const arm = (): void => {
+        clearTimeout(timer);
+        timer = setTimeout(
+          (): void => {
+            stalls += 1;
+            emit("setup_stalled", {
+              command,
+              seconds: secondsSince(),
+              step: lastStep,
+            });
+            arm();
+          },
+          stalls === 0 ? d.firstStallMs : d.everyStallMs
+        );
+      };
+      arm();
+      return {
+        end({ code, error, isAborted, isReadOnly }: CommandEnd): void {
+          clearTimeout(timer);
+          const outcome = isAborted
+            ? "cancelled"
+            : code === 0
+              ? "ok"
+              : "failed";
+          if (outcome === "ok" && isReadOnly) {
+            return;
+          }
+          emit("setup_command", {
+            command,
+            ...(outcome === "failed" && { exit_code: code }),
+            ...(error === REFUSED_HELPER && { error: "job_refused" as const }),
+            outcome,
+            seconds: secondsSince(),
+            step: lastStep,
+          });
+        },
+        /** A line came: the command is not silent. */
+        line: arm,
+      };
+    },
+    /** Setup's state was read: once finished, say so with how long it took, and turn the switch off. */
+    progress(): void {
+      try {
+        const consent = SetupConsent.safeParse(d.read()).data;
+        if (!(consent && d.isFinished())) {
+          return;
+        }
+        d.write(false);
+        const seconds = Math.max(0, Math.round((d.now() - consent[1]) / 1000));
+        const payload = setupCaptureOf(consent[0], "setup_finished", {
+          seconds,
+        });
+        if (payload) {
+          d.send(payload);
+        }
+      } catch {
+        // Optional reporting never breaks setup.
+      }
+    },
+    /** The page shows `step`: refused unless it is one of setup's pages. */
+    step(step: unknown): boolean {
+      const parsed = SetupStep.safeParse(step);
+      if (!parsed.success) {
+        return false;
+      }
+      lastStep = parsed.data;
+      emit("setup_step", { step: parsed.data });
+      return true;
+    },
+  };
+}
+
+export type SetupReporter = ReturnType<typeof createSetupReporter>;

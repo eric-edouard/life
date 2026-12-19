@@ -2904,5 +2904,13 @@
     "before": ["\"low\""],
     "key": "const:MAIN_EFFORT",
     "ruling": "The owner's direction of 19 Dec 2026 (Life writes no instance; agents run on T3's own provider instances and his picks from T3's catalog, no fallback; hard one-time migrations, no compatibility aliases; .claude/rules/agent-service.md, #3705): effort is the agent's own T3 option, not a Life constant."
+  },
+  {
+    "after": [
+      "[\"backfillFrom\",\"connector.origin\",\"reporting.setup\",\"sources\"]"
+    ],
+    "before": ["[\"backfillFrom\",\"connector.origin\",\"sources\"]"],
+    "key": "const:SETUP_SETTINGS",
+    "ruling": "The owner's request of 19 Dec 2026 (setup telemetry to PostHog to monitor installs, stalls and diagnostics): Windows setup's first screen carries Share setup progress (`reporting.setup`) with its off switch, written through `settings set --setup`."
   }
 ]

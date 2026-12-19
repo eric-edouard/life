@@ -124,3 +124,17 @@ export async function readJson(path) {
     return null;
   }
 }
+
+/** The step the page now shows, for setup's progress report (`POST /event`); the server drops it once he turned it off. */
+export function reportStep(step) {
+  fetch("/event", {
+    body: JSON.stringify({ step }),
+    headers: {
+      authorization: `Bearer ${S.key}`,
+      "content-type": "application/json",
+    },
+    method: "POST",
+  }).catch(() => {
+    // A lost report changes nothing on the page.
+  });
+}
