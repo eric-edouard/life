@@ -159,7 +159,7 @@ class Http(unittest.TestCase):
         self.assertEqual(self.status("/embed-ranges", secret="wrong"), 401)
         self.assertEqual(self.status("/nothing"), 404)
         self.assertEqual(self.status("/transcribe", **{"X-Priority": "urgent"}), 400)
-        for bad_length in ("-1", "-42", "abc", ""):
+        for bad_length in ("-1", "-42", "+10", "1_0", "abc", ""):
             with self.subTest(content_length=bad_length):
                 self.assertEqual(self.raw_post("/transcribe", bad_length), 400)
 
