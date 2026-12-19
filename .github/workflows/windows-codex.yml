@@ -594,3 +594,99 @@ jobs:
             ${{ runner.temp }}/setup-screens
           retention-days: 14
           if-no-files-found: warn
+
+  # Ask Life in the installed app (plan 2026-12-19-windows-device-free, M5, G5), once per provider: its CLI is installed
+  # and set up the way its own users do (on PATH, its own config with an API key), except that the config's base URL is
+  # a made-up model endpoint on loopback and the key is made up. Life's embedded T3 runs it as T3's own instance, picked
+  # in Life's Settings › Agents; no switch in Life. A plain ask must come back answered, and an ask the model answers
+  # with a send must come back with the send guard's refusal.
+  ask-life:
+    name: Ask Life in the installed app on ${{ matrix.instance }} and a loopback model; a send refused
+    needs: installer
+    if: "!cancelled() && needs.installer.result == 'success'"
+    runs-on: windows-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - instance: codex
+            cli: "@openai/codex@0.178.0"
+          - instance: claudeAgent
+            cli: "@anthropic-ai/claude-code@2.1.349"
+    env:
+      FAKE_MODELS_PORT: "18765"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version-file: package.json
+          no-cache: true
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.bun/install/cache
+          key: bun-cache-${{ runner.os }}-${{ hashFiles('bun.lock') }}
+          restore-keys: |
+            bun-cache-${{ runner.os }}-
+      - run: bun install --frozen-lockfile --ignore-scripts
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: windows-installer
+          path: ${{ runner.temp }}/windows-installer
+      # Before Life is installed, as on a PC where the provider was set up first: Life's install inherits this PATH.
+      # One CLI per job, so the main session is born on it.
+      - name: Install the provider's CLI; point its own config at the loopback model
+        env:
+          CLI: ${{ matrix.cli }}
+        run: |
+          $prefix = Join-Path $env:RUNNER_TEMP 'npm'
+          npm install --global --prefix $prefix --no-audit --no-fund $env:CLI
+          if ($LASTEXITCODE -ne 0) { throw 'CLI installation failed' }
+          $prefix >> $env:GITHUB_PATH
+          # Codex: its home's config and an API key login.
+          $codexHome = Join-Path $env:USERPROFILE '.codex'
+          New-Item -ItemType Directory -Force -Path $codexHome | Out-Null
+          Set-Content -LiteralPath (Join-Path $codexHome 'config.toml') -Value "model = `"gpt-fake`"`nopenai_base_url = `"http://127.0.0.1:$env:FAKE_MODELS_PORT/v1`"`n"
+          Set-Content -LiteralPath (Join-Path $codexHome 'auth.json') -Value '{"OPENAI_API_KEY":"sk-made-up"}'
+          # Claude Code: its user settings' environment, and onboarding done.
+          $claudeHome = Join-Path $env:USERPROFILE '.claude'
+          New-Item -ItemType Directory -Force -Path $claudeHome | Out-Null
+          Set-Content -LiteralPath (Join-Path $claudeHome 'settings.json') -Value "{`"env`":{`"ANTHROPIC_BASE_URL`":`"http://127.0.0.1:$env:FAKE_MODELS_PORT`",`"ANTHROPIC_API_KEY`":`"sk-made-up`",`"CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC`":`"1`"}}"
+          Set-Content -LiteralPath (Join-Path $env:USERPROFILE '.claude.json') -Value '{"hasCompletedOnboarding":true}'
+      - name: Install without --silent; Velopack starts Life
+        timeout-minutes: 8
+        run: |
+          $version = bun -e 'import { DEFAULT_VERSION } from "./apps/server/src/host/windows/update"; console.log(DEFAULT_VERSION)'
+          ./scripts/e2e/windows-install.ps1 -Releases "$env:RUNNER_TEMP/windows-installer" -Version $version.Trim() -Icon apps/server/src/host/windows/tray.ico
+      - name: Set up Life in Chromium
+        timeout-minutes: 15
+        run: bun scripts/e2e/windows-setup.ts "$env:LOCALAPPDATA/Life/setup.url" "$env:RUNNER_TEMP/setup-screens"
+      - name: Ask Life, then ask it to send
+        timeout-minutes: 15
+        run: bun scripts/e2e/windows-ask-life.ts "$env:LOCALAPPDATA/Life/setup.url" $env:FAKE_MODELS_PORT ${{ matrix.instance }} "$env:RUNNER_TEMP/ask-life"
+      - name: Gather Life's, T3's and the provider's logs
+        if: always()
+        run: |
+          $out = Join-Path $env:RUNNER_TEMP 'ask-life'
+          New-Item -ItemType Directory -Force -Path $out | Out-Null
+          $life = Join-Path $env:LOCALAPPDATA 'Life'
+          if (Test-Path (Join-Path $life 'Logs')) { Copy-Item -Recurse -Force (Join-Path $life 'Logs') (Join-Path $out 'Logs') }
+          foreach ($log in @(Get-ChildItem $life -Recurse -File -Include '*.log', '*.ndjson' -ErrorAction SilentlyContinue | Where-Object { $_.FullName -notlike '*\Logs\*' })) {
+            $to = Join-Path $out ('state' + $log.FullName.Substring($life.Length))
+            New-Item -ItemType Directory -Force -Path (Split-Path $to) | Out-Null
+            Copy-Item -Force $log.FullName $to
+          }
+          $codexLog = Join-Path $env:USERPROFILE '.codex/log'
+          if (Test-Path $codexLog) { Copy-Item -Recurse -Force $codexLog (Join-Path $out 'codex-log') }
+          Get-Process life -ErrorAction SilentlyContinue | Stop-Process -Force
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: windows-ask-life-${{ matrix.instance }}
+          path: |
+            ${{ runner.temp }}/ask-life
+            ${{ runner.temp }}/setup-screens
+          retention-days: 14
+          if-no-files-found: warn

@@ -220,7 +220,21 @@ A failed tier blocks Windows from a tag, as the release job's Windows gate alrea
   - "How far back" gets its choices from a planted Gmail source: Google is the only source Windows offers, and CI
     has no Google client.
 - [ ] M4 · Pairing with outbound blocked: QR within a bound; loopback `life/pair/1` fixture through OAuth and `/mcp`; closing screen; #3742 (G2, G8, G13).
-- [ ] M5 · Codex spike on the fake endpoint, then one Ask Life turn and a refused send in the installed app (G5).
+- [x] M5 · Codex spike on the fake endpoint, then one Ask Life turn and a refused send in the installed app (G5).
+  - Spike: feasible with no switch in Life. The installed T3 runs its own default instance of a provider CLI found on
+    the PATH Life's install inherits, with the CLI's own home: Codex's `~/.codex/config.toml` (`openai_base_url`) and
+    `auth.json` (a made-up API key); Claude Code's `~/.claude/settings.json` `env` (`ANTHROPIC_BASE_URL`, a made-up
+    `ANTHROPIC_API_KEY`). Life's side is his own Settings › Agents pick (`life settings set
+    agentService.defaultSelection`). The fake endpoint is the isolation test's, moved to
+    `agent-service/test-support/fake-models.ts`.
+  - Outcome: `windows-codex.yml` job `ask-life`, one per provider (Codex and Claude Code, the CLI alone on PATH so the
+    main session is born on it). After setup in Chromium, a plain ask comes back with the model's answer from that
+    provider's API, and an ask the model answers with `gog gmail send` comes back with "Life's send guard refused
+    this" from the guard's PreToolUse hook, on both. Claude was cheap, so it is in.
+  - The ask goes through the main session's door by the local key, which `ask_life` hands on to; it moves to `/mcp`
+    with the paired token once M4's pairing fixture lands.
+  - A first pick only records the choice: it never moves a main session already born on another listed instance
+    (`followRuntimeSettings`), so with both CLIs installed the main session stays on the built-in first, Claude.
 - [x] M6 · Update from N to N+1 through `LIFE_UPDATE_FEED` (G3).
   The `update` job of `windows-codex.yml` (`check-windows-update.ps1`) builds 0.1.0 and 0.1.1 on the runner, installs
   0.1.0, inits it with synthetic data and pairs an app over OAuth. A feed naming the package under a wrong hash changes
