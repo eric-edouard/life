@@ -53,7 +53,8 @@ runs on the Mac ahead of background voice work.
 **The Mac stays in the path.** The main session, memory and the speaker check live there. What goes is the waiting.
 
 **A wake mark carries no authority.** The detector knows the phrase, not the speaker. The voice server's speaker
-check runs on the clip before Life acts. An unsure voice is refused (his ruling of 19 Dec 2026, step 0).
+check runs on the clip before Life acts. A voice named as someone else is refused; an unnamed one runs at once
+(his words of 19 Dec 2026, evening, superseding his earlier "an unsure voice is refused": see below).
 
 ## Milestones
 
@@ -177,7 +178,11 @@ MixConv model. Training waits for both migration delivery and the overseer's go.
   "Always MAI". It goes through the voice server with zero retention, as remote dictation does. This widens the
   dictation-only grant for the wake clip alone, never for the rest of the Pendant's audio. Its `SECURITY.md` line,
   the line at the code and its off switch land in the PR that sends the first clip (I06).
-- **The speaker check stays local and stays the authority.** His ruling of 19 Dec 2026 on an unsure voice: "It
+- **Superseded by his words of 19 Dec 2026, evening**, after a refusal of his own voice named as him 52 s later
+  (entry_a323c8246c25): "The threshold should be much lower in these cases, please", and "nobody around in my life
+  ever says hey life, so … the worry about prompt injection is like a non-problem". An unnamed "hey Life" now runs at
+  once, high; a voice named as someone else still starts nothing (#3784). The earlier ruling is kept below as history.
+- **The speaker check stays local and stays the authority.** History, his earlier ruling of 19 Dec 2026 on an unsure voice: "It
   should refuse, but also we just gotta make sure that it's 100% reliable, that it's know it's me and it's fast".
   MAI gives the words. The voice server says whose they are, on the same clip, at the same priority.
 - **MAI send not built (19 Dec 2026, the overseer):** local transcription took p50 3.3 s, p90 14 s on 254 of his

@@ -31,6 +31,7 @@ Read from code on main and from the live ask log of 16 to 18 Dec. Nothing was ru
   presses carried no words.
 - An unattributed "hey Life" waits 40 s for a name, is recorded low, and is refused with "say it again". It is
   never raised when the voice server names him later (`host/watcher/hear-wake-words.ts`, the intake's `low` rule).
+  (Before #3784; now it runs at once, high.)
 - A wake credited to someone else makes no ask and shows nothing.
 - On the wake path, a transcript that fails five fetches is dropped with no entry and no push
   (`host/watcher/watch.ts`, `TRIES`). The press path already records the failure and pushes it.
@@ -57,7 +58,8 @@ The chain test comes first and must fail on main for each bug below before its f
   lost, agents off, a bystander's "hey Life" (no ask), and a restart or replay of the same wake (one ask).
 - [x] No silent end · R02. Retry transcript outages until recovery. Before detection there is no evidence of an
   ask. Report overdue fetches in R05. Only an evidenced request can get a failure push. A late owner match
-  raises a held ask whenever it arrives, with no age limit (#3704). An unsure voice still cannot act.
+  raises a held ask whenever it arrives, with no age limit (#3704). An unsure voice still cannot act. (Superseded:
+  #3784 runs an unnamed voice's ask at once and deleted the late raise.)
 - [x] Answers look like answers · R03. A steered or reaction-only spoken ask ends with a notification that shows
   the real reply or says plainly that no reply was needed. The receipt push is retried for a short bounded time.
 - [x] The gate · R04. `scripts/e2e/nightly-qa.ts release-check`, which `tools/release-main.sh` runs before
@@ -84,7 +86,11 @@ The chain test comes first and must fail on main for each bug below before its f
 
 - **Tests before fixes** (19 Dec 2026): he has iterated on this many times without a chain test. The test is the
   deliverable. The fixes prove it.
-- **The owner's ruling of 19 Dec 2026: an unsure voice is refused.** Asked what Life should do when it hears
+- **Superseded by his words of 19 Dec 2026, evening**, after a refusal of his own voice named as him 52 s later
+  (entry_a323c8246c25): "The threshold should be much lower in these cases, please", and "nobody around in my life
+  ever says hey life, so … the worry about prompt injection is like a non-problem". An unnamed "hey Life" now runs at
+  once, high; a voice named as someone else still starts nothing (#3784). The earlier ruling is kept below as history.
+- **History, the owner's ruling of 19 Dec 2026: an unsure voice is refused.** Asked what Life should do when it hears
   "Hey Life" but cannot confirm the voice was his, he wrote: "It should refuse, but also we just gotta make sure
   that it's 100% reliable, that it's know it's me and it's fast". The refusal stays. Knowing his voice, reliably and
   fast, is this plan's work: measured first on a copy of the voice store, counts only.
