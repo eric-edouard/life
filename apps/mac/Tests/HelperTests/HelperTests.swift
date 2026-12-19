@@ -35,4 +35,28 @@ internal struct HelperTests {
             Issue.record("Failed helper output became a successful status")
         }
     }
+
+    @Test("helper-stdin-broken-pipe")
+    internal func brokenPipeOnStdinDoesNotCrashAndCleansUpChild() async {
+        let directory: URL = .temporaryDirectory.appending(path: UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        // Exceed the 64 KB macOS pipe buffer so writing deterministically hits EPIPE once the child closes stdin.
+        let largeInput: String = .init(repeating: "x", count: 256 * 1024)
+
+        let immediateExit: Helper.CommandResult = await Helper.run(
+            executable: URL(filePath: "/bin/sh"), ["-c", "exit 0"],
+            environment: [:], input: largeInput, directory: directory)
+        #expect(immediateExit.code == -1)
+        #expect(!immediateExit.err.isEmpty)
+
+        // A child that closes stdin and keeps running must be terminated instead of hanging until its sleep finishes.
+        let started: ContinuousClock.Instant = .now
+        let closedStdinSleep: Helper.CommandResult = await Helper.run(
+            executable: URL(filePath: "/bin/sh"), ["-c", "exec <&-; sleep 60"],
+            environment: [:], input: largeInput, directory: directory)
+        let elapsed: Duration = .now - started
+        #expect(closedStdinSleep.code == -1)
+        #expect(!closedStdinSleep.err.isEmpty)
+        #expect(elapsed < .seconds(10))
+    }
 }

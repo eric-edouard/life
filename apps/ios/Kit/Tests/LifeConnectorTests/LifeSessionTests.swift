@@ -4,6 +4,7 @@ import Foundation
 import MacLink
 import Synchronization
 import Testing
+import Wire
 
 @Test func tenCallsWithAnExpiredTokenMakeOneRefresh() async throws {
     let host = newHost()
@@ -107,7 +108,7 @@ import Testing
             if let value = disk.load() { held.save(value) }
             return held.load()
         }
-        func save(_ value: LifeCredentials) { disk.save(value); held.save(value) }
+        func save(_ value: LifeCredentials) -> Bool { disk.save(value) && held.save(value) }
         func clear() { disk.clear(); held.clear() }
     }
     let original = credentials(host: newHost())
@@ -120,4 +121,68 @@ import Testing
             tokens: LifeTokens(
                 access: "extension-token", refresh: "extension-refresh", expiresAt: epoch.addingTimeInterval(3600))))
     #expect(try await life.refreshed(rejecting: original.tokens.access) == "extension-token")
+}
+
+@Test internal func failedKeychainSaveLeavesPreviousDefaultsEndpointUntouched() throws {
+    let suite: String = "life-token-save-failure-\(UUID().uuidString)"
+    let defaults: UserDefaults = try #require(UserDefaults(suiteName: suite))
+    defer { defaults.removePersistentDomain(forName: suite) }
+    let stored: Mutex<String?> = .init(nil)
+    let shouldSave: Mutex<Bool> = .init(true)
+    let token: LifeToken = .init(
+        defaults: defaults,
+        readKeychain: { _ in stored.withLock { $0 } },
+        saveKeychain: { value, _ in
+            guard shouldSave.withLock({ $0 }) else { return false }
+            stored.withLock { $0 = value }
+            return true
+        },
+        deleteKeychain: { _ in stored.withLock { $0 = nil } }
+    )
+    let first: LifeCredentials = credentials(host: newHost(), access: "access-first")
+    let second: LifeCredentials = credentials(host: newHost(), access: "access-second")
+    #expect(token.save(first))
+    #expect(token.load() == first)
+
+    shouldSave.withLock { $0 = false }
+    #expect(!token.save(second))
+
+    let rawEndpoint: Data = try #require(defaults.data(forKey: LifeToken.endpointKey))
+    let decodedEndpoint: LifeEndpoint = try JSONDecoder.json().decode(LifeEndpoint.self, from: rawEndpoint)
+    #expect(decodedEndpoint == first.endpoint)
+    #expect(token.load() == first)
+    #expect(token.reload() == first)
+}
+
+@Test internal func failedStoreSaveDuringRefreshDoesNotClearPairing() async throws {
+    final class FailingSaveStore: TokenStore {
+        private let held: Mutex<LifeCredentials?>
+        let clearCount: Mutex<Int> = .init(0)
+        let saveCount: Mutex<Int> = .init(0)
+
+        init(_ value: LifeCredentials) { held = Mutex(value) }
+        deinit { /* no cleanup needed */  }
+        func load() -> LifeCredentials? { held.withLock { $0 } }
+        func save(_: LifeCredentials) -> Bool {
+            saveCount.withLock { $0 += 1 }
+            return false
+        }
+        func clear() {
+            clearCount.withLock { $0 += 1 }
+            held.withLock { $0 = nil }
+        }
+    }
+
+    let host: String = newHost()
+    let session: URLSession = Stub.session(host: host) { _ in tokenReply(access: "access-refreshed") }
+    let original: LifeCredentials = credentials(host: host, expiresIn: 0)
+    let store: FailingSaveStore = .init(original)
+    let life: LifeSession = .init(
+        store: store, oauth: LifeOAuth(session: session, now: { epoch }), now: { epoch })
+
+    let bearer: String = try await life.bearer()
+    #expect(bearer == "access-refreshed")
+    #expect(store.saveCount.withLock { $0 } == 1)
+    #expect(store.clearCount.withLock { $0 } == 0)
+    #expect(store.load() == original)
 }

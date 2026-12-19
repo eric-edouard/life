@@ -13,13 +13,31 @@ public final class LifeToken: TokenStore {
 
     /// UserDefaults is thread-safe; the SDK just doesn't mark it Sendable.
     nonisolated(unsafe) private let defaults: UserDefaults
-    private let keychain: Keychain
+    private let readKeychain: @Sendable (String) -> String?
+    private let saveKeychain: @Sendable (String, String) -> Bool
+    private let deleteKeychain: @Sendable (String) -> Void
     private let cached = Mutex<LifeCredentials?>(nil)
 
     /// `defaults`: the app group's, which the notification extension reads too.
-    public init(defaults: UserDefaults, keychain: Keychain = .app) {
+    public convenience init(defaults: UserDefaults, keychain: Keychain = .app) {
+        self.init(
+            defaults: defaults,
+            readKeychain: { keychain.read($0) },
+            saveKeychain: { keychain.save($0, account: $1) },
+            deleteKeychain: { keychain.delete($0) }
+        )
+    }
+
+    internal init(
+        defaults: UserDefaults,
+        readKeychain: @escaping @Sendable (String) -> String?,
+        saveKeychain: @escaping @Sendable (String, String) -> Bool,
+        deleteKeychain: @escaping @Sendable (String) -> Void
+    ) {
         self.defaults = defaults
-        self.keychain = keychain
+        self.readKeychain = readKeychain
+        self.saveKeychain = saveKeychain
+        self.deleteKeychain = deleteKeychain
     }
 
     public func load() -> LifeCredentials? {
@@ -29,7 +47,7 @@ public final class LifeToken: TokenStore {
             else { cached = nil; return nil }
             if let cached, cached.endpoint == endpoint { return cached }
             cached = nil
-            guard let held = keychain.read(Self.account),
+            guard let held = readKeychain(Self.account),
                 let tokens = try? JSONDecoder.json().decode(LifeTokens.self, from: Data(held.utf8))
             else { return nil }
             let credentials = LifeCredentials(endpoint: endpoint, tokens: tokens)
@@ -43,18 +61,19 @@ public final class LifeToken: TokenStore {
         return load()
     }
 
-    public func save(_ credentials: LifeCredentials) {
+    public func save(_ credentials: LifeCredentials) -> Bool {
         guard let endpoint = try? JSONEncoder().encode(credentials.endpoint),
             let tokens = try? JSONEncoder().encode(credentials.tokens)
-        else { return }
-        // The tokens first: an endpoint without them reads as not paired.
-        keychain.save(String(decoding: tokens, as: UTF8.self), account: Self.account)
+        else { return false }
+        // The tokens first: a Keychain write failure leaves the previous pairing intact.
+        guard saveKeychain(String(decoding: tokens, as: UTF8.self), Self.account) else { return false }
         defaults.set(endpoint, forKey: Self.endpointKey)
         cached.withLock { $0 = nil }
+        return true
     }
 
     public func clear() {
-        keychain.delete(Self.account)
+        deleteKeychain(Self.account)
         defaults.removeObject(forKey: Self.endpointKey)
         cached.withLock { $0 = nil }
     }

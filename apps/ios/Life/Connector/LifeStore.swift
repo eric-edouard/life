@@ -493,6 +493,11 @@ final class LifeStore {
 
     /// The app can start for a background event before its protected files are readable.
     func restoreProtectedCachesIfNeeded() {
+        if pairedOrigin == nil, let endpoint = tokens.reload()?.endpoint {
+            pairedOrigin = endpoint.origin
+            pairedClientID = endpoint.clientID
+            messaging.list.restoreCacheIfNeeded(Self.chatListCache(tokens))
+        }
         thread.restoreIfNeeded()
         cards.restoreQueuedIfNeeded()
     }
@@ -535,7 +540,7 @@ final class LifeStore {
     func pair(_ link: LifePairing, onStep: (PairStep) -> Void = { _ in }) async throws {
         onStep(.accepting)
         let credentials = try await approve(link)
-        tokens.save(credentials)
+        guard tokens.save(credentials) else { throw Pairing.NotKept() }
         pairedOrigin = credentials.endpoint.origin
         pairedClientID = credentials.endpoint.clientID
         PhoneDictationMode.noteLifePaired(

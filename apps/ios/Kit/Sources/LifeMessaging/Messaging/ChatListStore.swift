@@ -88,12 +88,23 @@ public final class ChatListStore {
         (self.isArchived, self.api, self.reads, self.calendar, self.sleep) = (isArchived, api, reads, calendar, sleep)
         actions = LifeActions(api: api, now: reads.now)
         marksStore = marks ?? ChatMarksStore(now: reads.now)
-        if let held = cache?.load(cacheKey), let list = try? ChatList.parsed(held.text) {
-            read.apply(.succeeded(list, held.at))
-            read.apply(.failed(.unreachable))
-            pages = [(list.chats, list.earlier)]
-            settle()
-        }
+        hydrateFromCache()
+    }
+
+    /// Attaches `cache` when none was available at launch (before first unlock) and hydrates the initial cached page.
+    public func restoreCacheIfNeeded(_ cache: ReadCache?) {
+        guard self.cache == nil, let cache else { return }
+        self.cache = cache
+        guard read.value == nil, pages.isEmpty, reading == nil else { return }
+        hydrateFromCache()
+    }
+
+    private func hydrateFromCache() {
+        guard let held = cache?.load(cacheKey), let list = try? ChatList.parsed(held.text) else { return }
+        read.apply(.succeeded(list, held.at))
+        read.apply(.failed(.unreachable))
+        pages = [(list.chats, list.earlier)]
+        settle()
     }
 
     /// The stores' clock: what a row's time and a mute's end are read against.

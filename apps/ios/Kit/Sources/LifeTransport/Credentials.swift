@@ -48,7 +48,7 @@ public protocol TokenStore: Sendable {
     func load() -> LifeCredentials?
     /// Drops a process-local copy after a 401 or another process refreshing the tokens.
     func reload() -> LifeCredentials?
-    func save(_ credentials: LifeCredentials)
+    func save(_ credentials: LifeCredentials) -> Bool
     func clear()
 }
 

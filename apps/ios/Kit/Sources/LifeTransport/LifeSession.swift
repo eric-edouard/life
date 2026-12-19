@@ -1,5 +1,6 @@
-import LifeWire
 import Foundation
+import LifeWire
+import os
 
 /// The bearer every call carries. Life replaces the refresh token each time it is used, so two refreshes at once would
 /// lose the pairing: there is one at a time in a process, and whoever asks meanwhile waits for it. Another process on
@@ -8,6 +9,7 @@ import Foundation
 public actor LifeSession {
     /// A token with less than this left is replaced before it is used.
     private static let margin: TimeInterval = 60
+    private static let log = Logger(subsystem: "app.life", category: "session")
 
     private let store: any TokenStore
     private let oauth: LifeOAuth
@@ -60,8 +62,10 @@ public actor LifeSession {
             do {
                 let tokens = try await oauth.refresh(held)
                 // Kept only while this pairing still holds: a refresh never brings back the last one.
-                if store.load()?.endpoint == pairing {
-                    store.save(LifeCredentials(endpoint: held.endpoint, tokens: tokens))
+                if store.load()?.endpoint == pairing,
+                    !store.save(LifeCredentials(endpoint: held.endpoint, tokens: tokens))
+                {
+                    Self.log.error("Failed to save refreshed tokens")
                 }
                 return tokens
             } catch MCPError.notPaired {

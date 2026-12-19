@@ -112,7 +112,7 @@ import LifeTransport
         private static func seedPairing(_ tokens: LifeToken) {
             guard let origin = defaults.string(forKey: "e2ePaired"), tokens.load() == nil else { return }
             let host: URL = FakeLife.origin(of: origin)
-            tokens.save(
+            _ = tokens.save(
                 LifeCredentials(
                     endpoint: LifeEndpoint(
                         origin: host, clientID: "e2e-client", tokenEndpoint: host.appending(path: "token"),
