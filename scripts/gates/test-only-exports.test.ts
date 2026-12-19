@@ -26,7 +26,6 @@ const KNOWN_TEST_ONLY_EXPORTS = new Set([
   "apps/design/src/catalog.ts:STANDS",
   "apps/server/src/core/lock.ts:take",
   "apps/server/src/host/watcher/todo-list-changes.ts:todoLedgerOf",
-  "apps/server/src/host/agents/registered-agents.ts:agentLine",
   "apps/server/src/memory/units/passages.ts:writePassages",
 ]);
 

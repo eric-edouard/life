@@ -413,12 +413,6 @@ function partsOf(
   };
 }
 
-/** One line of an agent (`partsOf`). */
-export const agentLine = (a: Parameters<typeof partsOf>[0]) => {
-  const { detail, name } = partsOf(a);
-  return `${name} · ${detail}`;
-};
-
 /** The Agents part of a matter's read: the agents on matter `matter`, active first; none while the agent service is off or unreadable. */
 export function readAgentsOnMatter(matter: string, people: People) {
   const requestsForOwner = agentQuestionsNow();
