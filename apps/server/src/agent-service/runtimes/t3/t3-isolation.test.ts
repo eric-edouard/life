@@ -489,7 +489,9 @@ for (const provider of ["codex", "claude"] as const) {
         const guarded = guardCheckCodex
           ? await (
               await rt.start(agentOn("G"), "GUARD-CASE send it")
-            ).ended.then((e) => (e.ok ? models.guardOutputs.join("\n") : e.why))
+            ).ended.then((e) =>
+              e.ok ? models.guardOutputs.join("\n") : (e.why ?? "")
+            )
           : "";
         expect(
           guarded.includes("Life's send guard refused this") || !guardCheckCodex
