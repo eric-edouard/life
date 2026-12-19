@@ -152,7 +152,11 @@ export function voiceUpkeep(db: Db) {
       return run(async () =>
         recordedOn(db, "voices.upkeep", date)
           ? null
-          : { ...(await sweep(db)), day: date, expired: expireVoiceSamples(db) }
+          : {
+              ...(await sweep(db)),
+              day: date,
+              expired: expireVoiceSamples(db),
+            }
       );
     },
     soon() {

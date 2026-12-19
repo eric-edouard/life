@@ -248,7 +248,11 @@ test("a file is staged, sent first, confirmed by its name, and removed; then the
 test("a reply, a reaction and mentions are refused; osascript failure is not sent, -1743 names the grant", async () => {
   const f = fixture();
   const p = path(f, () =>
-    Promise.resolve({ code: 1, killed: null, stderr: "Not authorized (-1743)" })
+    Promise.resolve({
+      code: 1,
+      killed: null,
+      stderr: "Not authorized (-1743)",
+    })
   );
   const refused = await Promise.all(
     [

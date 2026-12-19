@@ -1,7 +1,9 @@
 import { mkdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
+
 import type { Browser, Page } from "playwright-core";
 import { chromium } from "playwright-core";
+
 import { parseScriptArgs } from "../shared/script-cli";
 
 // Windows setup's page, driven in Chromium on a disposable Windows runner with synthetic data (plan

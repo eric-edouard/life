@@ -38,7 +38,10 @@ function fixture(state?: string): {
     return Promise.resolve(
       cmd[2] === "create"
         ? "new-runner\n"
-        : JSON.stringify({ devices: { runtime: devices }, runtimes: [runtime] })
+        : JSON.stringify({
+            devices: { runtime: devices },
+            runtimes: [runtime],
+          })
     );
   };
   return { commands, run };

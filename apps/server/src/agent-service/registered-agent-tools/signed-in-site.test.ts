@@ -146,7 +146,10 @@ const askedSignIn = async (
   });
   const worker = assignmentOf(
     agentService.db,
-    openAssignment(agentService, agent, { matter: `mat_site_${kit}`, openedBy })
+    openAssignment(agentService, agent, {
+      matter: `mat_site_${kit}`,
+      openedBy,
+    })
   );
   if (!worker) {
     throw new Error("no assignment");

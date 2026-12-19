@@ -38,18 +38,18 @@ import {
   stepNow,
 } from "./setup-state.js";
 import {
+  AGENTS,
   createClaudeLines,
   createCodexActions,
   createStepsUI,
   elapsedOf,
+  isAgentRows,
+  isAgentStep,
   pageNow,
+  parsedOf,
   progressOf,
   runFlowSteps,
   stepAnswerOf,
-  AGENTS,
-  isAgentRows,
-  isAgentStep,
-  parsedOf,
 } from "./setup-steps.js";
 
 // MARK: - The supervisor
@@ -666,7 +666,7 @@ async function readFrom() {
 async function startVoice() {
   S.saveWhy = "";
   // A press while the install runs does nothing (`speechProgress` is set below and cleared when it ends).
-  if (Boolean(S.speechProgress)) {
+  if (S.speechProgress) {
     return;
   }
   const local = S.computer?.speech && S.speechChoice !== "mai";

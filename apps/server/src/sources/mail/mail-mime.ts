@@ -494,7 +494,12 @@ const firstLineCached = (
 const decideQuote = (
   clean: string,
   state: QuoteScanState,
-  info: { afterOpen: number; isDiv: boolean; isMarked: boolean; kind: LineKind }
+  info: {
+    afterOpen: number;
+    isDiv: boolean;
+    isMarked: boolean;
+    kind: LineKind;
+  }
 ): { isKept: boolean; peeked: QuoteScanState["peeked"] } => {
   const peeked =
     info.isMarked && info.kind === "none"

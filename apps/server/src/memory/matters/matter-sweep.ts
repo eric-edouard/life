@@ -213,7 +213,12 @@ async function lookAtOneMatter(
   try {
     const res = await observeMatter(
       { items: [], lookup: [...ctx.pool.values()], matters: [lookedAt] },
-      { ask: opts.ask, engine: opts.engine, now: ctx.now, readers: ctx.readers }
+      {
+        ask: opts.ask,
+        engine: opts.engine,
+        now: ctx.now,
+        readers: ctx.readers,
+      }
     );
     ctx.inspected.add(m.id);
     if (res.events.length > 0) {

@@ -160,7 +160,10 @@ describe("setup reporting", () => {
       setupCaptureOf(id, "supervisor_error", { stage: "C:\\Users\\Avery" })
     ).toBeUndefined();
     expect(
-      setupCaptureOf(id, "supervisor_error", { error: "ENOENT", stage: "quit" })
+      setupCaptureOf(id, "supervisor_error", {
+        error: "ENOENT",
+        stage: "quit",
+      })
     ).toBeUndefined();
     state.finished = true;
     reporter.supervisor("supervisor_stage", "menu_told");

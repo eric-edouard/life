@@ -740,7 +740,9 @@ test("request cross-card parity: lapsed, waiting behind same chat, merged, send-
 
     // Open set matches agentQuestionsNow filtered to state === "open".
     expect(
-      readOpenSubmittedRequests(checkAt, { includeOwnerComposedMessages: true })
+      readOpenSubmittedRequests(checkAt, {
+        includeOwnerComposedMessages: true,
+      })
     ).toEqual(whole.filter((d) => d.state === "open"));
 
     // Ref lookup matches agentQuestionsNow filtered to cards citing that ref or subject.

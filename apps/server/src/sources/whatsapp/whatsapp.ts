@@ -145,7 +145,11 @@ const whatsappChatBindingsOf = (
 function readWhatsappMessages(
   since: Date,
   before: Date | undefined,
-  o: { archive: string; chats?: readonly string[]; phones: Map<string, string> }
+  o: {
+    archive: string;
+    chats?: readonly string[];
+    phones: Map<string, string>;
+  }
 ): SourceEvent[] {
   return readArchived<WhatsappRow>(
     "whatsapp",

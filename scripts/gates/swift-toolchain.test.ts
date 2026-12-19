@@ -318,7 +318,10 @@ listedTest("split Kit targets stay within their line ceilings", () => {
     );
   }
   expect(
-    lineBudgetErrors(counts, { ...APPLE_TARGET_LIMITS, ...CACHE_TARGET_LIMITS })
+    lineBudgetErrors(counts, {
+      ...APPLE_TARGET_LIMITS,
+      ...CACHE_TARGET_LIMITS,
+    })
   ).toEqual([]);
 });
 

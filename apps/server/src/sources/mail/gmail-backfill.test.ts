@@ -63,7 +63,9 @@ describe("gmail-backfill-live", () => {
       g.live.set(ME, ["fresh"]);
       g.messages.set(
         "fresh",
-        got("fresh", { headers: { from: other, to: `"Owner, First" <${ME}>` } })
+        got("fresh", {
+          headers: { from: other, to: `"Owner, First" <${ME}>` },
+        })
       );
       setSystemTime(T0 + paused * MIN);
       await expect(copy()).rejects.toThrow("page refused");

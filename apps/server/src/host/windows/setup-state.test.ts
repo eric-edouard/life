@@ -13,9 +13,9 @@ import {
   stepNow,
 } from "./setup/setup-state.js";
 import {
+  AGENTS,
   createClaudeLines,
   createCodexActions,
-  AGENTS,
   createStepsUI,
   elapsedOf,
   progressOf,

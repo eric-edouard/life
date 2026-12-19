@@ -491,7 +491,9 @@ test("a name is asked only while the person matters: an exchange or 3 days; neve
   ).toEqual([]);
   // A lowercase handle that wrote to him is a name, not a description.
   expect(
-    groups(onDays("bastien", ["2026-10-01"], "speaker"), { spokeWithHim: true })
+    groups(onDays("bastien", ["2026-10-01"], "speaker"), {
+      spokeWithHim: true,
+    })
   ).toEqual(["bastien"]);
 });
 

@@ -66,7 +66,12 @@ test("an edit of Life's guess is refused with the way to answer it: add the pers
     "inf_kit-0a0a0a is Life's guess, not in his directory: add the person, then `correct_memory` kind `same-person` from person:inf_kit-0a0a0a to it."
   );
   await expect(
-    changeDirectoryEntry({ action: "edit", id: "nobody", kind: "person", said })
+    changeDirectoryEntry({
+      action: "edit",
+      id: "nobody",
+      kind: "person",
+      said,
+    })
   ).rejects.toThrow("person nobody is not in his directory.");
   // An area is never a guess's answer.
   await expect(

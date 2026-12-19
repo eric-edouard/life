@@ -285,7 +285,10 @@ export function pollAnswers(agentService: AgentService) {
       db,
       DRAFT_KEPT,
       kept.flatMap((d) =>
-        wakesOf([d.id], `${d.id}.${DRAFT_KEPT}`, { held: d.contests, id: d.id })
+        wakesOf([d.id], `${d.id}.${DRAFT_KEPT}`, {
+          held: d.contests,
+          id: d.id,
+        })
       )
     );
   })();

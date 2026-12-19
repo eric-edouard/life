@@ -372,7 +372,11 @@ export function readMail(
     root = mailRoot(),
     accountsDb = ACCOUNTS_DB,
     gmailReads = [],
-  }: { root?: string; accountsDb?: string; gmailReads?: readonly string[] } = {}
+  }: {
+    root?: string;
+    accountsDb?: string;
+    gmailReads?: readonly string[];
+  } = {}
 ): SourceEvent[] {
   const accounts = mailAccounts(root, accountsDb);
   const mine = new Set(

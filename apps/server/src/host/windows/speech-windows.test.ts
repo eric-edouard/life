@@ -31,7 +31,10 @@ test("offline model switching validates the new files, preserves the last workin
     const project = join(root, "resources", "identity");
     put(
       join(project, "version.json"),
-      JSON.stringify({ build: "abcdabcdabcdabcd", runtime: "1423142314231423" })
+      JSON.stringify({
+        build: "abcdabcdabcdabcd",
+        runtime: "1423142314231423",
+      })
     );
     const at = speechPaths(root, home);
     expect(hasSpeechBundle(at)).toBe(false);
@@ -98,7 +101,10 @@ test("offline model switching validates the new files, preserves the last workin
     expect(readSpeechModel(at)).toBe("ultra");
     put(
       join(project, "version.json"),
-      JSON.stringify({ build: "aaaabbbbccccdddd", runtime: "1423142314231423" })
+      JSON.stringify({
+        build: "aaaabbbbccccdddd",
+        runtime: "1423142314231423",
+      })
     );
     const updated = speechPaths(root, home);
     expect(updated.venv).toBe(at.venv);

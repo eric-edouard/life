@@ -53,7 +53,10 @@ test("a guess Life uses and someone in his directory going by its whole name mak
   // A name with a particle is still a name.
   const anna = Person.parse({ id: "anna", name: "Anna de Vries" });
   expect(
-    pairsOf({ directory: [anna], guesses: [{ ...kit, name: "Anna de Vries" }] })
+    pairsOf({
+      directory: [anna],
+      guesses: [{ ...kit, name: "Anna de Vries" }],
+    })
   ).toEqual(["person:inf_kit ~ person:anna"]);
   expect(
     samePersonPairOf(samePersonRefOf("person:inf_kit", "person:kit-lee"))

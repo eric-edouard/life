@@ -136,7 +136,9 @@ test("model-cli-steps-check-spend: nightly-reserve-shared-provider: only work sh
     expect(quotaRead).not.toHaveBeenCalled();
     setSettings({ engine: "codex" });
     await expect(
-      buildMemoryCommand({ code: 0 }).parseAsync(["episodes"], { from: "user" })
+      buildMemoryCommand({ code: 0 }).parseAsync(["episodes"], {
+        from: "user",
+      })
     ).rejects.toThrow("Codex quota: 99%");
     expect(quotaRead).toHaveBeenCalledTimes(1);
     expect(heavy).not.toHaveBeenCalled();

@@ -114,7 +114,10 @@ test("exactly one scope; hide and unhide take one chat; a person or a network ta
     change({ chats: [{ chat: BEN }], notify: "off", person: "person:ben" })
   ).rejects.toThrow("exactly one");
   await expect(
-    change({ chats: [{ chat: BEN }, { chat: ANA }], hide: ["msg:whatsapp|m1"] })
+    change({
+      chats: [{ chat: BEN }, { chat: ANA }],
+      hide: ["msg:whatsapp|m1"],
+    })
   ).rejects.toThrow("exactly one chat");
   await expect(
     change({ archived: true, person: "person:ben-carter" })

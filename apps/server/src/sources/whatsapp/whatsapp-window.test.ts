@@ -139,7 +139,10 @@ test("the window reads the old query's rows: the whole read, a 10-minute since a
     [10, { at: at(52), id: "L1" }],
   ] as const) {
     expect(
-      readWhatsappPage(db, keys, limit, { cursor: before, direction: "before" })
+      readWhatsappPage(db, keys, limit, {
+        cursor: before,
+        direction: "before",
+      })
     ).toEqual(oldPage(db, keys, limit, before));
   }
 });

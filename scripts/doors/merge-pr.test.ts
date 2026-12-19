@@ -156,7 +156,10 @@ test("every closing form is guarded, and an unreadable closed issue refuses", ()
     check(validBody(), { ...guarded, closingIssues: ["2881"] })[0]
   ).toContain("retiring.json");
   expect(
-    check(validBody(), { ...guarded, title: "Fixes acme/life#2881: step 3" })[0]
+    check(validBody(), {
+      ...guarded,
+      title: "Fixes acme/life#2881: step 3",
+    })[0]
   ).toContain("retiring.json");
   expect(
     check(validBody("Fixes #2900"), { issueBody: () => null })[0]

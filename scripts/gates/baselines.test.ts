@@ -141,7 +141,9 @@ test("baselines: in-code tables, retiring, line caps, fallow, lint and the unaud
       },
     ]);
   expect(
-    rises({ "scripts/gates/retiring.json": { base: entry(0), head: entry(1) } })
+    rises({
+      "scripts/gates/retiring.json": { base: entry(0), head: entry(1) },
+    })
   ).toEqual(['scripts/gates/retiring.json["#2872 old"] rose (0 -> 1)']);
   // A new entry lists uses the base already had: its max may not exceed them.
   const list = (pattern: string, max: number) =>

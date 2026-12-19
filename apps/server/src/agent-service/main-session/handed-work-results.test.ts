@@ -206,7 +206,9 @@ describe.each([true, false])("requests-only %p", (isRequestsOnly) => {
     expect(t.turns(alder)).toHaveLength(before);
 
     expect(
-      await said(t, birch, "report_work_result", { text: "Birch: 90, Friday." })
+      await said(t, birch, "report_work_result", {
+        text: "Birch: 90, Friday.",
+      })
     ).toContain("which answers for the whole");
     await said(t, birch, "finish_assignment", { outcome: "Birch checked." });
     await endTurn(t, birch);
