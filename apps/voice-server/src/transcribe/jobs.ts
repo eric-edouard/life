@@ -448,7 +448,6 @@ async function drainPool(
     if (inFlight.size === 0) {
       break;
     }
-    // biome-ignore lint/performance/noAwaitInLoops: wait for any in-flight send to free a slot
     await Promise.race(inFlight);
   }
 }

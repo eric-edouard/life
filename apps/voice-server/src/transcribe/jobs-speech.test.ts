@@ -328,11 +328,12 @@ test("marked speech goes next without expanding cloud authority", async () => {
   };
   const order: [number, boolean][] = [];
   let marked = "";
-  worker.onCompleted(async (job, isWake) => {
+  worker.onCompleted((job, isWake) => {
     order.push([job.captureStart?.getTime() ?? 0, isWake]);
     if (isWake) {
       marked = job.id;
     }
+    return Promise.resolve();
   });
   await worker.work();
   expect(order).toEqual([

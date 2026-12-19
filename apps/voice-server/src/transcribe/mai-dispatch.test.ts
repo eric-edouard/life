@@ -136,18 +136,18 @@ test.each([false, true])(
     try {
       await firstStarted.promise;
       const older = await admitFragment(app, audio(60), 100);
+      const job = jobRow(older);
+      const start = job.captureStart?.getTime() ?? 0;
       if (marked) {
         setSwitches(env.db, { heyLife: true });
-        const job = jobRow(older);
-        const start = job.captureStart?.getTime() ?? 0;
-        expect(
-          app.s.worker.markWake({
-            end: start + 600,
-            sourceId: job.sourceId ?? "",
-            start,
-          })
-        ).toBe(true);
       }
+      expect(
+        app.s.worker.markWake({
+          end: start + 600,
+          sourceId: job.sourceId ?? "",
+          start,
+        })
+      ).toBe(marked);
       dictation = dictate(app, "mai");
       expect(jobRow(older).state).toBe("queued");
 
