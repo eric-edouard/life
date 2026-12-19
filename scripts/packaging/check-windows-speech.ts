@@ -31,6 +31,7 @@ async function lifeRun(
   const began = Date.now();
   const child = Bun.spawn([life, ...args], { stderr: "pipe", stdout: "pipe" });
   const timer = setTimeout(() => child.kill(), timeout);
+  const errors = new Response(child.stderr).text();
   const lines = (async () => {
     let rest = "";
     for await (const chunk of child.stdout) {
@@ -47,9 +48,7 @@ async function lifeRun(
   clearTimeout(timer);
   await lines;
   if (code !== 0) {
-    throw new Error(
-      `life ${args[0]} exited ${code}: ${await new Response(child.stderr).text()}`
-    );
+    throw new Error(`life ${args[0]} exited ${code}: ${await errors}`);
   }
   return Date.now() - began;
 }
@@ -69,7 +68,7 @@ const installMs = await lifeRun(["install-speech", MODEL], 90 * MIN, (line) => {
 });
 const checkMs = Date.now() - checkBegan;
 timings.push([
-  "install-speech (software, cached model, offline test)",
+  `install-speech (software, ${process.env.MODEL_CACHE_HIT === "true" ? "cached" : "downloaded"} model, offline test)`,
   installMs,
 ]);
 timings.push(["offline test (`app.py check`, bound 10 min)", checkMs]);
@@ -100,7 +99,7 @@ if (sapi.exitCode !== 0) {
 // The speech service as Life's voice job starts it on Windows (`installedSpeech`): offline, loopback only.
 const secret = crypto.randomUUID();
 const port = 47_123;
-const logs = join(temp, "speech-service");
+const logs = join(at.home, "service");
 mkdirSync(logs, { recursive: true });
 const began = Date.now();
 const service = Bun.spawn([at.python, at.app], {

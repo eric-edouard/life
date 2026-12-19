@@ -76,6 +76,8 @@ jobs:
       - id: speech
         name: Install speech as setup does, check it offline and transcribe a synthetic voice note
         timeout-minutes: 100
+        env:
+          MODEL_CACHE_HIT: ${{ steps.restore.outputs.cache-hit }}
         run: bun scripts/packaging/check-windows-speech.ts
       # Saved once the model passed its offline test, so a failure later never stores a broken model.
       - if: "!cancelled() && steps.restore.outputs.cache-hit != 'true' && steps.speech.outputs.checked == 'true'"
@@ -90,5 +92,5 @@ jobs:
           name: windows-speech-logs
           path: |
             ${{ env.LIFE_MACHINE_DIR }}\voice\identity\check.log
-            ${{ runner.temp }}\speech-service
+            ${{ env.LIFE_MACHINE_DIR }}\voice\identity\service
           if-no-files-found: ignore
