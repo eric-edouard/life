@@ -89,10 +89,14 @@ export function trayMenuOf(
 /** The menu as the tray reads it: one JSON line on its stdin (`tray.ps1`). */
 export const trayMessageOf = (menu: TrayMenu) => JSON.stringify(menu);
 
-/** The steps a tray click can ask the supervisor for: the only three `tray.ps1` writes. */
-export type TrayClick = "pair-an-app" | "quit" | "set-up-life";
+/** The steps a tray click can ask the supervisor for: the only four `tray.ps1` writes. */
+export type TrayClick =
+  | "agent-accounts"
+  | "pair-an-app"
+  | "quit"
+  | "set-up-life";
 
-const CLICK = /^\{"click":"(pair-an-app|quit|set-up-life)"\}$/;
+const CLICK = /^\{"click":"(agent-accounts|pair-an-app|quit|set-up-life)"\}$/;
 
 /** The step a line from the tray asks for, or none when it is not a click of its own. */
 export function clickOf(line: string): TrayClick | undefined {

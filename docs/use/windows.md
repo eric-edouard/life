@@ -12,6 +12,7 @@ Life starts every time you sign in. It carries its own git, Google command line,
 nothing else.
 
 Click the **L** to see how Life is doing: its rows, **Set up Life…** to reopen setup,
+**Agent accounts…** to sign in the AI accounts your agents run on,
 **Pair an app…** to pair your phone or another app,
 and **Quit Life**. While something needs you, the **L** carries a flag.
 

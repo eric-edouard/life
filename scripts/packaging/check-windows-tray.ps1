@@ -1,7 +1,7 @@
 param([Parameter(Mandatory = $true)][string]$Out)
 # The tray's desktop probe, on a disposable Windows runner: a screenshot proves the interactive desktop; tray.ps1, fed one
 # menu by a fake supervisor that then goes silent, must log `menu` then `frozen`; then UI Automation finds its icon in the
-# notification area, a real click opens its menu, and Active Accessibility clicks "Copy diagnostics..." (a zip of Logs in Downloads) and "Restart Life" (the fake ends).
+# notification area, a real click opens its menu, Active Accessibility clicks "Agent accounts..." on the live menu (its click on stdout), then "Copy diagnostics..." (a zip of Logs in Downloads) and "Restart Life" (the fake ends).
 # Synthetic only: made-up rows, a sleeping process for the supervisor, a temporary Logs folder.
 $ErrorActionPreference = 'Stop'
 if ($env:GITHUB_ACTIONS -ne 'true' -or $env:RUNNER_OS -ne 'Windows') {
@@ -97,7 +97,7 @@ $held.Write($heldBytes, 0, $heldBytes.Length); $held.Flush()
 $fake = Start-Process -FilePath 'powershell.exe' -ArgumentList '-NoProfile -Command Start-Sleep -Seconds 900' -WindowStyle Hidden -PassThru
 $dir = Join-Path $PWD 'apps\server\src\host\windows'
 $psi = New-Object System.Diagnostics.ProcessStartInfo 'powershell.exe'
-$psi.Arguments = "-NoProfile -ExecutionPolicy Bypass -File `"$dir\tray.ps1`" -Icon `"$dir\tray.ico`" -BrokenIcon `"$dir\tray-broken.ico`" -SupervisorPid $($fake.Id) -Exe `"$env:SystemRoot\System32\whoami.exe`" -Logs `"$logs`" -CheckLog `"$checkLog`" -FrozenAfterTicks 10"
+$psi.Arguments = "-NoProfile -ExecutionPolicy Bypass -File `"$dir\tray.ps1`" -Icon `"$dir\tray.ico`" -BrokenIcon `"$dir\tray-broken.ico`" -SupervisorPid $($fake.Id) -Exe `"$env:SystemRoot\System32\whoami.exe`" -Logs `"$logs`" -CheckLog `"$checkLog`" -FrozenAfterTicks 40"
 $psi.UseShellExecute = $false
 $psi.RedirectStandardInput = $true
 $psi.RedirectStandardOutput = $true
@@ -107,14 +107,7 @@ try {
   WaitFor 'the tray to start' 30 { (TrayStates) -contains 'started' } | Out-Null
   $tray.StandardInput.WriteLine('{"broken":false,"rows":[{"dot":"ok","text":"Example source"}]}')
   $tray.StandardInput.Flush()
-  # Then silent: 10 ticks of 400 ms, so frozen within seconds; 30 s is the bound.
-  $states = WaitFor 'menu then frozen in tray.log' 30 {
-    $s = TrayStates
-    $m = [array]::IndexOf($s, 'menu')
-    if ($m -ge 0 -and [array]::LastIndexOf($s, 'frozen') -gt $m) { $s }
-  }
-  Write-Host "tray.log states: $($states -join ', ')"
-  Shot 'frozen'
+  WaitFor 'menu in tray.log' 10 { (TrayStates) -contains 'menu' } | Out-Null
 
   # UI Automation: the tray's icon in the notification area, or behind its chevron.
   $AE = [System.Windows.Automation.AutomationElement]
@@ -189,6 +182,19 @@ try {
     throw "No way opened the tray's menu to '$item'"
   }
 
+  # The live menu, before it freezes: "Agent accounts..." asks the supervisor for its page.
+  $agents = OpenMenu "Agent accounts$ellipsis"
+  Shot 'menu-live'
+  ClickItem $agents
+  # Then silent: 40 ticks of 400 ms, so frozen within seconds; 30 s is the bound.
+  $states = WaitFor 'menu then frozen in tray.log' 30 {
+    $s = TrayStates
+    $m = [array]::IndexOf($s, 'menu')
+    if ($m -ge 0 -and [array]::LastIndexOf($s, 'frozen') -gt $m) { $s }
+  }
+  Write-Host "tray.log states: $($states -join ', ')"
+  Shot 'frozen'
+
   $copy = OpenMenu "Copy diagnostics$ellipsis"
   Shot 'menu-open'
   ClickItem $copy
@@ -215,3 +221,4 @@ try {
   if (-not $fake.HasExited) { $fake.Kill() }
   Write-Host "Tray stdout: $($clicks.Result)"
 }
+if ($clicks.Result -notmatch '\{"click":"agent-accounts"\}') { throw 'Agent accounts wrote no click to the supervisor' }

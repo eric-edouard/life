@@ -783,7 +783,7 @@ export function agentsPage() {
         `<div class="tile"><div class="kv"><span>${esc(a.label)}</span><b>${esc(agentStateOf(a))}</b></div>${a.signedIn && a.note !== undefined ? `<div class="say">${esc(a.note)}</div>` : ""}${agentSignInOf(a)}${agentChipsOf(a)}</div>`
     )
     .join("");
-  return `${mark()}<h2 class="q">Agent accounts</h2>${lead}${rows}<div>${whyLine(AGENTS.why)}</div><div class="priv">Each account signs in on its own site. Life never stores passwords.</div>`;
+  return `${mark()}<h2 class="q">Agent accounts</h2>${lead}${rows}${whyLine(AGENTS.why)}<div class="priv">Each account signs in on its own site. Life never stores passwords.</div>`;
 }
 
 /** Builds each setup step's HTML renderer from shared state `S` and host helpers. */
