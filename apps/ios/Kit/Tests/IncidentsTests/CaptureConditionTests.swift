@@ -124,6 +124,16 @@ private func evaluate(
             conditions == [
                 .busyElsewhere, .recordingStopped, .storageWriteFailed("disk full"), .phoneStorageLow(freeBytes: 100),
             ])
+        let limitless = evaluate(.busyElsewhere(pendant)) {
+            $0.deviceKind = .limitless
+            $0.firmwareRevision = "1.1.5"
+        }
+        #expect(limitless == [.busyElsewhere], "a Limitless Pendant's firmware is never an Omi's too old")
+        let omi = evaluate(.busyElsewhere(pendant)) {
+            $0.deviceKind = .omi
+            $0.firmwareRevision = "3.0.4"
+        }
+        #expect(omi == [.omiFirmwareTooOld(revision: "3.0.4")])
         let incomplete = evaluate(.ready(pendant)) { $0.sync = .failed(.incomplete(missingFrom: 7)) }
         #expect(incomplete == [.transferIncomplete(missingFrom: 7)])
     }
