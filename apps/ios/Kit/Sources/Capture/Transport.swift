@@ -11,20 +11,11 @@ public enum BluetoothAvailability: Sendable, Equatable {
     case unsupported
 }
 
-public struct DiscoveredPendant: Sendable, Equatable {
-    public var id: UUID
-    public var name: String?
-
-    public init(id: UUID, name: String?) {
-        self.id = id
-        self.name = name
-    }
-}
-
 /// Everything a transport reports, in order, on one stream.
 public enum TransportEvent: Sendable, Equatable {
     case availability(BluetoothAvailability)
-    case discovered(DiscoveredPendant)
+    /// Every pendant one scan heard in its listening window, closest first.
+    case discovered([DiscoveredPendant])
     /// State restoration handed back this peripheral; a connect to it is (or was) pending.
     case restored(UUID)
     /// Link up; services are being discovered.

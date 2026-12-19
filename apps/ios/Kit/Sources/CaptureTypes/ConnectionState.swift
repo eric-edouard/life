@@ -1,5 +1,18 @@
 import Foundation
 
+/// A pendant one scan heard, with its signal strength then (`rssi`, dBm; nil when the radio gave none).
+public struct DiscoveredPendant: Sendable, Hashable {
+    public var id: UUID
+    public var name: String?
+    public var rssi: Int?
+
+    public init(id: UUID, name: String?, rssi: Int? = nil) {
+        self.id = id
+        self.name = name
+        self.rssi = rssi
+    }
+}
+
 public enum ConnectionState: Sendable, Equatable {
     /// Not started, or Bluetooth state not yet known.
     case idle
@@ -9,6 +22,9 @@ public enum ConnectionState: Sendable, Equatable {
     case scanning
     /// An explicit discovery attempt exhausted its scan budget; only Discover retries it.
     case scanTimedOut
+    /// Pairing a new pendant, the scan heard several (someone else's nearby): nothing connects until the owner picks
+    /// his, since draining a neighbour's Omi deletes its audio. Closest first.
+    case choosing([DiscoveredPendant])
     /// Pending connect to a known Pendant. Never times out.
     case connecting(UUID)
     /// Link up, services not ready yet.
@@ -28,14 +44,15 @@ public enum ConnectionState: Sendable, Equatable {
 
 extension ConnectionState {
     /// Its case on the wire (the heartbeat's openapi enum, developer reporting's `state`), without payloads: those carry
-    /// Bluetooth identifiers.
+    /// Bluetooth identifiers. Choosing is still looking to the server; onboarding's reporting names it
+    /// `several_nearby`.
     public var caseName: String {
         switch self {
         case .idle: "idle"
         case .bluetoothOff: "bluetooth_off"
         case .unauthorized: "unauthorized"
         case .unsupported: "unsupported"
-        case .scanning: "scanning"
+        case .scanning, .choosing: "scanning"
         case .scanTimedOut: "scan_timed_out"
         case .connecting: "connecting"
         case .discovering: "discovering"

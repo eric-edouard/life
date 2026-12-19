@@ -5,6 +5,8 @@ import PendantProtocol
 /// why it failed, in the words he reads.
 public enum PendantPairing: Hashable, Sendable {
     case looking, pairing, paired, failed(String)
+    /// Several heard while pairing a new one: he picks his, closest first. Never given up: it waits for him.
+    case choosing([DiscoveredPendant])
 
     /// Its phase now: given up before it paired, or another app holding it, is a failure; a first sync is paired.
     /// Paired but not caught up yet is never given up: a first sync can take long.
@@ -18,6 +20,8 @@ public enum PendantPairing: Hashable, Sendable {
             return .failed(failure == .firmwareTooOld ? firmwareTooOld(firmwareRevision ?? "") : failure.words)
         }
         switch connection {
+        case .choosing(let heard):
+            return .choosing(heard)
         case .ready, .resting:
             return hasCaughtUp ? .paired : .pairing
         case .connecting, .discovering, .pairingPending, .disconnected:
@@ -38,6 +42,7 @@ public enum PendantPairing: Hashable, Sendable {
             connection: ConnectionState, hasCaughtUp: Bool, hasGivenUp: Bool, firmwareRevision: String? = nil
         ) -> Failure? {
             if connection == .scanTimedOut { return .scanTimedOut }
+            if case .choosing = connection { return nil }
             // An Omi too old to answer looks held by another app: its firmware says why.
             if case .busyElsewhere = connection, let revision = firmwareRevision, OmiFirmware.isTooOld(revision) {
                 return .firmwareTooOld

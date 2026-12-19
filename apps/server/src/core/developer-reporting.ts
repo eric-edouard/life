@@ -70,6 +70,7 @@ const PhoneEvent = z.union([
         "unsupported",
         "scanning",
         "scan_timed_out",
+        "several_nearby",
         "connecting",
         "discovering",
         "pairing_pending",
@@ -90,6 +91,14 @@ const PhoneEvent = z.union([
         "scan_timed_out",
         "firmware_too_old",
       ]),
+      seconds: Seconds,
+    })
+    .strict(),
+  z
+    .object({
+      event: z.literal("pendant_chosen"),
+      kind: PendantKind,
+      reason: z.enum(["closest", "not_closest"]),
       seconds: Seconds,
     })
     .strict(),

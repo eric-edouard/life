@@ -357,9 +357,13 @@ struct OnboardingView: View {
     ) -> some View {
         let indent = Metrics.Spacing.xl + Metrics.Spacing.m
         if access == .pendant, pairingSince != nil || hasGivenUp, status != .allowed {
-            PendantPairingBox(name: "Your \(pendantName)", pairing: pendantPairing, battery: nil)
-                .padding(.leading, indent).padding(.top, Metrics.Spacing.s)
-                .appears(Motion.arrives)
+            PendantPairingBox(
+                name: "Your \(pendantName)", pairing: pendantPairing, battery: nil, choose: choosePendant,
+                rescan: { Task { await startPairing() } },
+                notThisOne: capture.hasKnownPendant ? nil : { Task { await startPairing(skippingTried: true) } }
+            )
+            .padding(.leading, indent).padding(.top, Metrics.Spacing.s)
+            .appears(Motion.arrives)
         }
 
         if isOpen && !isApproved {
@@ -523,9 +527,16 @@ struct OnboardingView: View {
             firmwareRevision: capture.shown.firmwareRevision)
     }
 
-    private func startPairing() async {
+    private func startPairing(skippingTried: Bool = false) async {
         hasGivenUp = false
-        await capture.discoverPendant { pairingSince = .now }
+        await capture.discoverPendant(skippingTried: skippingTried) { pairingSince = .now }
+    }
+
+    /// His pick among several heard: the wait for it to pair starts now.
+    private func choosePendant(_ pendant: DiscoveredPendant) {
+        hasGivenUp = false
+        pairingSince = .now
+        Task { await capture.choosePendant(pendant.id) }
     }
 
     private func returnedFromSettings() { Task { await refreshOnReturnFromSettings() } }

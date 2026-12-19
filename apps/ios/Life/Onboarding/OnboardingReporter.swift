@@ -37,13 +37,20 @@ final class OnboardingReporter {
 
     /// The pendant's connection changed while a pairing runs, until its first sync.
     func connection(_ connection: ConnectionState, now: Date = .now) {
-        guard let p = pairing, p.state != connection.caseName else { return }
-        pairing?.state = connection.caseName
-        sendPendant("pendant_pairing_state", now: now, state: connection.caseName)
+        // Several heard is still looking to the server's heartbeat, but here it is where pairing waits on him.
+        let state = if case .choosing = connection { "several_nearby" } else { connection.caseName }
+        guard let p = pairing, p.state != state else { return }
+        pairing?.state = state
+        sendPendant("pendant_pairing_state", now: now, state: state)
         if !p.isPaired, case .ready = connection {
             pairing?.isPaired = true
             sendPendant("pendant_paired", now: now)
         }
+    }
+
+    /// His pick among several heard: the closest or another.
+    func chose(isClosest: Bool, now: Date = .now) {
+        sendPendant("pendant_chosen", now: now, reason: isClosest ? "closest" : "not_closest")
     }
 
     /// The pairing failed, by class.

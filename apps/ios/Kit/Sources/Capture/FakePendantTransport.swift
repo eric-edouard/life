@@ -51,6 +51,7 @@ import CaptureTypes
         private var inRange = true
         private var connected = false
         private var pendingConnect = false
+        private var neighbours: [DiscoveredPendant] = []
         /// Like CoreBluetooth, a scan runs until stopped and reports the Pendant whenever it is in range.
         public private(set) var isScanning = false
         private var messageIndex: UInt64 = 0
@@ -222,6 +223,9 @@ import CaptureTypes
 
         /// A flash this small is full once that many pages are recorded.
         public func setTotalPages(_ pages: UInt64) { totalPages = pages }
+
+        /// Other pendants a scan hears with this one (a neighbour's), weaker than it: they never answer a connect.
+        public func setNeighbours(_ others: [DiscoveredPendant]) { neighbours = others }
 
         public func setInRange(_ near: Bool) {
             inRange = near
@@ -510,7 +514,9 @@ import CaptureTypes
         /// completes.
         private func reachIfPossible() {
             guard availability == .poweredOn, inRange, !connected else { return }
-            if isScanning { continuation.yield(.discovered(DiscoveredPendant(id: id, name: "Pendant"))) }
+            if isScanning {
+                continuation.yield(.discovered([DiscoveredPendant(id: id, name: "Pendant", rssi: -45)] + neighbours))
+            }
             if pendingConnect { linkUp() }
         }
 

@@ -1,3 +1,4 @@
+import CaptureTypes
 import LifeWire
 #if DEBUG
     import AVFoundation
@@ -142,6 +143,12 @@ import LifeWire
                         PendantPairingBox(name: "Pendant", pairing: phase, battery: nil)
                     }
                     PendantPairingBox(name: "Pendant", pairing: .paired, battery: 80)
+                    PendantPairingBox(
+                        name: "Omi",
+                        pairing: .choosing([
+                            DiscoveredPendant(id: UUID(), name: "Omi", rssi: -42),
+                            DiscoveredPendant(id: UUID(), name: "Omi", rssi: -71),
+                        ]), battery: nil)
                 },
                 Sample("ActionPill") {
                     ActionPill(title: "Allow") {}

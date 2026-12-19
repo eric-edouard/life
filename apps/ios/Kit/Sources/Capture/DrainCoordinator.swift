@@ -225,6 +225,11 @@ public actor DrainCoordinator {
         await apply(connection.handle(device.map { .start(knownDevice: $0) } ?? .discover))
     }
 
+    /// The owner picked his pendant among several heard (`ConnectionState.choosing`).
+    public func choose(_ id: UUID) async {
+        await apply(connection.handle(.choose(id)))
+    }
+
     /// Replaces the Pendant: drops saved state and scans for any model again.
     public func forget() async {
         scanKind = nil
@@ -245,7 +250,7 @@ public actor DrainCoordinator {
     private func handle(_ event: TransportEvent) async {
         switch event {
         case .availability(let availability): await apply(connection.handle(.availability(availability)))
-        case .discovered(let pendant): await apply(connection.handle(.discovered(pendant)))
+        case .discovered(let heard): await apply(connection.handle(.discovered(heard)))
         case .restored(let id): await apply(connection.handle(.restored(id)))
         case .linkUp(let id):
             status.lastContact = now()

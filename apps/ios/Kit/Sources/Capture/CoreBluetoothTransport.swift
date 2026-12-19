@@ -35,9 +35,8 @@ public actor CoreBluetoothTransport: PendantTransport {
     private let delegate: Delegate
     private var peripheral: CBPeripheral?
     private var discovered: [UUID: CBPeripheral] = [:]
-    /// What one scan heard, by signal strength: after `listening`, every pendant goes to the machine closest first, so
-    /// with several nearby (someone else's Omi) the one in his hand wins, and one the machine skips (it failed before)
-    /// passes to the next.
+    /// What one scan heard, by signal strength: after `listening`, every pendant goes to the machine at once, closest
+    /// first, so with several nearby (someone else's Omi) he picks his (`ConnectionState.choosing`).
     private var heard: [UUID: (rssi: Int, name: String?)] = [:]
     private var picking: Task<Void, Never>?
     private static let listening: Duration = .milliseconds(1500)
@@ -107,9 +106,12 @@ public actor CoreBluetoothTransport: PendantTransport {
         let closestFirst = heard.sorted { $0.value.rssi > $1.value.rssi }
         picking = nil
         heard = [:]
-        for (id, found) in closestFirst {
-            continuation.yield(.discovered(DiscoveredPendant(id: id, name: found.name)))
-        }
+        continuation.yield(
+            .discovered(
+                closestFirst.map {
+                    DiscoveredPendant(
+                        id: $0.key, name: $0.value.name, rssi: $0.value.rssi == Int.min ? nil : $0.value.rssi)
+                }))
     }
 
     public func connect(_ id: UUID) {

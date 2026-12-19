@@ -13,7 +13,7 @@ struct ScanBudgetTests {
         #expect(machine.handle(.scanTimedOut).isEmpty)
         #expect(machine.handle(.discover) == [.scan])
         let id = UUID()
-        #expect(machine.handle(.discovered(DiscoveredPendant(id: id, name: nil))) == [.stopScan, .connect(id)])
+        #expect(machine.handle(.discovered([DiscoveredPendant(id: id, name: nil)])) == [.stopScan, .connect(id)])
         #expect(machine.handle(.scanTimedOut).isEmpty)
         #expect(machine.state == .connecting(id))
         #expect(DrainCoordinator.scanBudget == .seconds(30))

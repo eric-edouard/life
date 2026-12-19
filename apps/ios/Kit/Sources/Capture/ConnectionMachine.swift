@@ -11,7 +11,10 @@ public enum ConnectionEvent: Sendable, Equatable {
     /// that one again. It clears only the phone's own memory of the Pendant, never the Pendant's pairing or its audio.
     case forget
     case availability(BluetoothAvailability)
-    case discovered(DiscoveredPendant)
+    /// What one scan heard, closest first.
+    case discovered([DiscoveredPendant])
+    /// The owner picked his pendant among several heard (`ConnectionState.choosing`).
+    case choose(UUID)
     case restored(UUID)
     case linkUp(UUID)
     case ready(UUID)
@@ -85,12 +88,24 @@ public struct ConnectionMachine: Sendable {
             case .unknown: state = .idle
             }
             return ended
-        case .discovered(let pendant):
-            // ponytail: auto-picks the first Pendant seen.
-            guard state == .scanning, pendant.id != forgotten else { return [] }
-            device = pendant.id
-            state = .connecting(pendant.id)
-            return [.stopScan, .connect(pendant.id)]
+        case .discovered(let heard):
+            // Scanning means no known pendant: one heard is his, several wait for his pick. Connecting to a
+            // neighbour's Omi would drain it, and a drain deletes what it read.
+            guard state == .scanning else { return [] }
+            let candidates = heard.filter { $0.id != forgotten }
+            guard let only = candidates.first else { return [] }
+            guard candidates.count == 1 else {
+                state = .choosing(candidates)
+                return [.stopScan]
+            }
+            device = only.id
+            state = .connecting(only.id)
+            return [.stopScan, .connect(only.id)]
+        case .choose(let id):
+            guard case .choosing(let candidates) = state, candidates.contains(where: { $0.id == id }) else { return [] }
+            device = id
+            state = .connecting(id)
+            return [.connect(id)]
         case .restored(let id):
             device = id
             if state == .idle { state = .connecting(id) }

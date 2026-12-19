@@ -262,6 +262,9 @@ final class CaptureStore {
         beforeScan()
         await coordinator?.reconnect(scanning: kind)
     }
+    /// His pick among several pendants heard while pairing (`ConnectionState.choosing`).
+    func choosePendant(_ id: UUID) async { await coordinator?.choose(id) }
+
     enum ReplaceOutcome: Equatable {
         case replaced
         /// Something is not on the Mac yet and the Pendant is in reach: sync again before replacing.

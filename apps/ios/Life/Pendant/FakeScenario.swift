@@ -1,5 +1,6 @@
 #if DEBUG
     import Capture
+    import CaptureTypes
     import Foundation
 
     /// Simulated Pendant setups for the simulator. Pick one with the launch argument `-fakePendant <name>`
@@ -14,6 +15,8 @@
         case disconnectMidDrain
         /// First launch: no Pendant paired yet, so Life scans; one turns up a few seconds later.
         case neverSetUp
+        /// First launch with a neighbour's pendant nearby: pairing asks which one is his.
+        case severalNearby
         /// Out of reach for good: it recorded, and the phone cannot find it.
         case outOfRange
         /// Its battery is at 12 % and not charging.
@@ -34,8 +37,8 @@
             UserDefaults.standard.string(forKey: launchKey).flatMap(FakeScenario.init)
         }
 
-        /// Every scenario but `neverSetUp` is a Pendant paired before, like a relaunch.
-        var isSetUp: Bool { self != .neverSetUp }
+        /// Every scenario but `neverSetUp` and `severalNearby` is a Pendant paired before, like a relaunch.
+        var isSetUp: Bool { self != .neverSetUp && self != .severalNearby }
 
         /// The simulated device and its Bluetooth identifier.
         func makeTransport() async -> (any PendantTransport, UUID) {
@@ -83,6 +86,9 @@
                     try? await Task.sleep(for: .seconds(3))
                     await fake.setInRange(true)
                 }
+            case .severalNearby:
+                await fake.record(pages: 20)
+                await fake.setNeighbours([DiscoveredPendant(id: UUID(), name: "Pendant", rssi: -72)])
             case .outOfRange:
                 // Heard from, then gone: its last reading (82 % battery, 12 % of its flash used) stays on the sheet.
                 await fake.setTotalPages(3_000)

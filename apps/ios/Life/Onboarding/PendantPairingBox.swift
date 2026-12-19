@@ -1,3 +1,4 @@
+import CaptureTypes
 import LifeWire
 import Incidents
 import LifeUI
@@ -12,12 +13,19 @@ struct PendantPairingBox: View {
     var waitsForApproval = false
     /// What the pendant's own light says, for the model picked; shown until it is paired.
     var light: String?
+    /// Several heard: his pick, and a scan again.
+    var choose: (DiscoveredPendant) -> Void = { _ in }
+    var rescan: () -> Void = {}
+    /// Found one that may be a neighbour's: let go of it and look for another.
+    var notThisOne: (() -> Void)?
     private static let disc: CGFloat = 56
 
     private var isPaired: Bool { pairing == .paired }
+    private var isChoosing: Bool { if case .choosing = pairing { true } else { false } }
 
     var body: some View {
-        HStack(spacing: Metrics.Spacing.l) {
+        // A list of pendants to choose from is tall: the disc stays by the name.
+        HStack(alignment: isChoosing ? .top : .center, spacing: Metrics.Spacing.l) {
             // The disc lights when the pendant answers, and breathes while it is held.
             ZStack {
                 Circle().fill(Palette.glass)
@@ -57,9 +65,15 @@ struct PendantPairingBox: View {
                 Text(
                     pairing == .looking
                         ? GlanceCopy.looking
-                        : waitsForApproval ? "Found it. Tap Pair on the Bluetooth request." : "Found it, pairing…")
+                        : waitsForApproval ? "Found one. Tap Pair on the Bluetooth request." : "Found one, pairing…")
             }
             .font(.line).foregroundStyle(Palette.muted)
+            if pairing == .pairing, let notThisOne {
+                QuietChip(title: "Not this one", action: notThisOne)
+                    .accessibilityIdentifier("pendant.notThisOne")
+            }
+        case .choosing(let heard):
+            PendantChoices(heard: heard, choose: choose, rescan: rescan)
         case .paired:
             HStack(spacing: Metrics.Spacing.xs) {
                 Text(PhoneCopy.paired).foregroundStyle(Palette.ok)

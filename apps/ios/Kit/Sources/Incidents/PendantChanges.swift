@@ -85,7 +85,7 @@ public struct PendantChangeReducer: Sendable, Codable, Equatable {
             effects += linkLost(now)
         case .connecting:
             effects += linkLost(now)
-        case .discovering, .pairingPending, .scanning:
+        case .discovering, .pairingPending, .scanning, .choosing:
             // On the way back (or still looking): neither a new loss nor a recovery.
             break
         case .scanTimedOut, .idle, .bluetoothOff, .unauthorized, .unsupported, .busyElsewhere, .disconnected, .resting:

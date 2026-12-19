@@ -78,6 +78,13 @@ const pairing = [
   },
   { event: "pendant_paired", kind: "limitless", seconds: 75 },
   { event: "pendant_first_sync_done", kind: "limitless", seconds: 900 },
+  {
+    event: "pendant_pairing_state",
+    kind: "omi",
+    seconds: 4,
+    state: "several_nearby",
+  },
+  { event: "pendant_chosen", kind: "omi", reason: "closest", seconds: 9 },
 ] as const;
 
 describe("the phone's onboarding and pendant pairing", (): void => {
@@ -115,6 +122,7 @@ describe("the phone's onboarding and pendant pairing", (): void => {
       { ...step, seconds: 1.5 },
       { ...pairing[0], state: "near Sam" },
       { ...pairing[2], device: "AB:CD" },
+      { ...pairing[5], reason: "Omi 4F2A" },
     ]) {
       expect(PhoneEvent.safeParse(bad).success).toBe(false);
     }

@@ -16,8 +16,8 @@ public struct PhoneReport: Codable, Equatable, Sendable {
         PhoneReport(event: "onboarding_step_\(outcome)", seconds: whole(seconds), step: step)
     }
 
-    /// `pendant_pairing_state` (with `state`), `pendant_pairing_failed` (with `reason`), `pendant_paired` or
-    /// `pendant_first_sync_done`; `kind` is `omi` or `limitless`.
+    /// `pendant_pairing_state` (with `state`), `pendant_pairing_failed` and `pendant_chosen` (with `reason`),
+    /// `pendant_paired` or `pendant_first_sync_done`; `kind` is `omi` or `limitless`.
     public static func pendant(
         _ event: String, kind: String, seconds: TimeInterval, state: String? = nil, reason: String? = nil
     ) -> PhoneReport {

@@ -74,3 +74,14 @@ private let pendant = UUID()
             == .failed(PendantPairing.nothingAnswered))
     #expect(ConnectionState.pairingPending(pendant).caseName == "pairing_pending")
 }
+
+@Test func severalNearbyIsChoosingAndNeverGivenUp() {
+    let heard = [DiscoveredPendant(id: UUID(), name: "Omi", rssi: -40), DiscoveredPendant(id: UUID(), name: "Omi")]
+    for givenUp in [false, true] {
+        #expect(
+            PendantPairing.of(connection: .choosing(heard), hasCaughtUp: false, hasGivenUp: givenUp) == .choosing(heard)
+        )
+        #expect(PendantPairing.Failure.of(connection: .choosing(heard), hasCaughtUp: false, hasGivenUp: givenUp) == nil)
+    }
+    #expect(ConnectionState.choosing(heard).caseName == "scanning", "the heartbeat's enum has no such state")
+}

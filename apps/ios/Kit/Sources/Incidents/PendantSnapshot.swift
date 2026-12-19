@@ -73,7 +73,7 @@ public struct PendantSnapshot: Sendable, Codable, Equatable {
             case .ready: .connected
             case .scanning, .connecting, .discovering, .pairingPending, .disconnected: .connecting
             case .bluetoothOff, .unauthorized, .unsupported: .bluetoothOff
-            case .scanTimedOut, .idle, .busyElsewhere, .resting: .notConnected
+            case .scanTimedOut, .choosing, .idle, .busyElsewhere, .resting: .notConnected
             }
         lastContact = status.lastContact ?? previous?.lastContact
         microphone =

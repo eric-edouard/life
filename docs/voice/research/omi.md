@@ -50,8 +50,10 @@ the firmware frees on delivery, and asks them to update to 3.0.24.
 
 ## What the app does
 
-- **Finding it.** Set up scans for the Limitless service and the Omi's audio service and takes the first pendant
-  found. The services on the link say which it is (`DeviceKind`); the app keeps the kind with the paired pendant.
+- **Finding it.** Set up scans for the model he picked (the sheet, for either) and listens 1.5 s. One heard is
+  taken; several ask him which one is his, closest first (`ConnectionState.choosing`), since a drain of a neighbour's
+  Omi deletes its audio. A known pendant is reconnected, never scanned for. The services on the link say which it is
+  (`DeviceKind`); the app keeps the kind with the paired pendant.
 - **One drain, two codecs.** `DrainCoordinator` drains both through a `DeviceCodec`: the Omi's INFO answers both the
   identity and the status query, READ from the ring's oldest number is download mode, each record rebuilt from the
   data notifications is a page at its ring number, and ADVANCE to `ackableIndex + 1` is the ACK (ADVANCE_ID with the

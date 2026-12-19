@@ -278,10 +278,10 @@ import Testing
         // The link's own disconnect arriving later changes nothing.
         #expect(machine.handle(.disconnected(old, .cancelled)).isEmpty)
         #expect(
-            machine.handle(.discovered(DiscoveredPendant(id: old, name: nil))).isEmpty,
+            machine.handle(.discovered([DiscoveredPendant(id: old, name: nil)])).isEmpty,
             "the one let go is never taken again")
         let new = UUID()
-        #expect(machine.handle(.discovered(DiscoveredPendant(id: new, name: nil))) == [.stopScan, .connect(new)])
+        #expect(machine.handle(.discovered([DiscoveredPendant(id: new, name: nil)])) == [.stopScan, .connect(new)])
         #expect(machine.device == new)
     }
 

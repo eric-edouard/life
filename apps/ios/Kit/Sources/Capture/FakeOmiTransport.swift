@@ -116,7 +116,7 @@ import CaptureTypes
 
         public func scan(for kind: DeviceKind?) {
             if !connected, kind != .limitless {
-                continuation.yield(.discovered(DiscoveredPendant(id: id, name: "Omi")))
+                continuation.yield(.discovered([DiscoveredPendant(id: id, name: "Omi")]))
             }
         }
 

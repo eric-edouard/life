@@ -274,7 +274,10 @@ struct OnboardingFlowView: View {
                         waitsForApproval: {
                             if case .pairingPending = capture.shown.connection { true } else { false }
                         }(),
-                        light: PendantPairingBox.light(of: PhoneAccess.pendantPick(pick(.pendant)))
+                        light: PendantPairingBox.light(of: PhoneAccess.pendantPick(pick(.pendant))),
+                        choose: choosePendant,
+                        rescan: { Task { await pairPendant(skippingTried: false) } },
+                        notThisOne: capture.hasKnownPendant ? nil : { Task { await pairPendant(skippingTried: true) } }
                     )
                     .appears(Motion.arrives)
                 }
@@ -527,15 +530,9 @@ struct OnboardingFlowView: View {
             await onboarding.allow(access, pick: pick(access))
             if access == .pendant {
                 if onboarding.permissions.bluetooth != .off {
-                    let kind: DeviceKind = PhoneAccess.pendantPick(pick(.pendant)) == .omi ? .omi : .limitless
                     // After a failed try, the pendant it took is skipped: with several nearby (someone else's Omi), the
                     // next try takes another one.
-                    let skipsTried = hasGivenUp
-                    hasGivenUp = false
-                    await capture.discoverPendant(kind: kind, skippingTried: skipsTried) {
-                        pairingSince = .now
-                        onboarding.reporter.pairingBegan(kind)
-                    }
+                    await pairPendant(skippingTried: hasGivenUp)
                 } else {
                     inFlightAccesses.remove(access)
                     Motion.animate(Motion.standard) { stepStates[access] = .idle }
@@ -557,6 +554,26 @@ struct OnboardingFlowView: View {
                 }
             }
         }
+    }
+
+    /// Looks for the model he picked, alone: an Omi and a Limitless nearby never make him choose.
+    private func pairPendant(skippingTried: Bool) async {
+        let kind: DeviceKind = PhoneAccess.pendantPick(pick(.pendant)) == .omi ? .omi : .limitless
+        hasGivenUp = false
+        await capture.discoverPendant(kind: kind, skippingTried: skippingTried) {
+            pairingSince = .now
+            onboarding.reporter.pairingBegan(kind)
+        }
+    }
+
+    /// His pick among several heard: the wait for it to pair starts now.
+    private func choosePendant(_ pendant: DiscoveredPendant) {
+        if case .choosing(let heard) = capture.shown.connection {
+            onboarding.reporter.chose(isClosest: heard.first?.id == pendant.id)
+        }
+        hasGivenUp = false
+        pairingSince = .now
+        Task { await capture.choosePendant(pendant.id) }
     }
 
     private func scheduleCelebrateAndAdvance(_ access: PhoneAccess) {

@@ -164,6 +164,9 @@ public enum CaptureCondition: Sendable, Equatable {
             return .bluetoothOff
         case .scanTimedOut:
             return .noPendantFound(since: context.connectionSince)
+        case .choosing:
+            // Several heard, none taken: the app waits for his pick, which onboarding or the pair sheet asks.
+            return .neverConfigured
         case .scanning:
             if !context.hasKnownPendant && status.lastContact == nil { return .neverConfigured }
             return elapsed >= noPendantAfter ? .noPendantFound(since: context.connectionSince) : nil

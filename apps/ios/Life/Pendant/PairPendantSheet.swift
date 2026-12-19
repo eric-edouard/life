@@ -4,7 +4,7 @@ import Incidents
 import LifeUI
 import SwiftUI
 
-/// Pairing a pendant as a sheet: it looks nearby, then the checks as they pass (found, paired with this phone, first sync), then Paired, or Not paired with the reason. The phone takes the first pendant it finds, so nothing is picked.
+/// Pairing a pendant as a sheet: it looks nearby, then the checks as they pass (found, paired with this phone, first sync), then Paired, or Not paired with the reason. One pendant heard is taken; several ask which one is his (`PendantChoices`), so a neighbour's is never read.
 struct PairPendantSheet: View {
     @Environment(CaptureStore.self) private var capture
     @Environment(\.dismiss) private var dismiss
@@ -41,14 +41,21 @@ struct PairPendantSheet: View {
             .givesUpPairing(since: startedAt, phase: { phase }, hasGivenUp: $hasGivenUp)
     }
 
-    private func start() async {
+    private func start(skippingTried: Bool = false) async {
         hasGivenUp = false
-        await capture.discoverPendant { startedAt = .now }
+        await capture.discoverPendant(skippingTried: skippingTried) { startedAt = .now }
+    }
+
+    private func choose(_ pendant: DiscoveredPendant) {
+        // The wait for it to pair starts at his pick.
+        hasGivenUp = false
+        startedAt = .now
+        Task { await capture.choosePendant(pendant.id) }
     }
 
     private var title: String {
         switch phase {
-        case .looking: GlanceCopy.pair
+        case .looking, .choosing: GlanceCopy.pair
         case .pairing: GlanceCopy.pairing
         case .paired: PhoneCopy.paired
         case .failed: PhoneCopy.notPaired
@@ -70,6 +77,8 @@ struct PairPendantSheet: View {
                 Text("Looking nearby").font(.bodyStrong)
                 Text("Hold its button until the light blinks blue.").font(.line).foregroundStyle(Palette.muted)
             }
+        case .choosing(let heard):
+            PendantChoices(heard: heard, choose: choose) { Task { await start() } }
         case .pairing, .paired:
             RowGroup(surface: .sheet) { checks(failedAt: nil) }
         case .failed(let reason):
@@ -102,8 +111,15 @@ struct PairPendantSheet: View {
         case .looking:
             Button(GlanceCopy.looking) {}.buttonStyle(.pill(.filled, isBusy: true))
             Button(PhoneCopy.cancel) { dismiss() }.buttonStyle(.pill(.quiet))
+        case .choosing:
+            Button(PhoneCopy.cancel) { dismiss() }.buttonStyle(.pill(.quiet))
         case .pairing:
             Button(PhoneCopy.pairing) {}.buttonStyle(.pill(.filled, isBusy: true))
+            // A new one may be a neighbour's, heard alone: let go of it and look for another. Never his known one.
+            if !capture.hasKnownPendant {
+                Button("Not this one") { Task { await start(skippingTried: true) } }.buttonStyle(.pill(.quiet))
+                    .accessibilityIdentifier("pendant.notThisOne")
+            }
         case .paired:
             Button(GlanceCopy.done) { dismiss() }.buttonStyle(.pill(.filled)).accessibilityIdentifier(
                 "pendant.pair.done")
@@ -126,7 +142,11 @@ extension View {
             guard since != nil else { return }
             try? await Task.sleep(for: .seconds(CaptureCondition.noPendantAfter))
             guard !Task.isCancelled else { return }
-            if phase() != .paired { hasGivenUp.wrappedValue = true }
+            // Choosing waits for his pick, which starts the wait again.
+            switch phase() {
+            case .paired, .choosing: break
+            default: hasGivenUp.wrappedValue = true
+            }
         }
     }
 }
