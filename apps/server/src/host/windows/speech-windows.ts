@@ -8,7 +8,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { dirname, join } from "node:path";
-import { HOUR, MIN } from "../../core/clock";
+import { HOUR, MIN, realTime } from "../../core/clock";
 import { readJson, writeJson } from "../../core/files";
 import { releasePath, takeOwned } from "../../core/lock";
 import { UV_MANAGED_PYTHON_ENV } from "../../core/pinned";
@@ -272,14 +272,14 @@ export async function installSpeech(
   try {
     let checkProblem = "";
     const check = async () => {
-      const began = Date.now();
+      const began = realTime();
       report(checkLineOf(0));
       const r = await ticking(
         run([at.python, at.app, "check"], {
           env: speechEnvironment(at, model, true),
           timeout: CHECK_TIMEOUT,
         }),
-        () => report(checkLineOf(Date.now() - began)),
+        () => report(checkLineOf(realTime() - began)),
         5000
       );
       // The test's own account (what loaded, how long each part took), kept for the next look at a slow PC.
