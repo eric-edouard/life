@@ -83,7 +83,7 @@ const saveStream = async (
         break;
       }
       n += value.length;
-      if (n % 1000 < value.length) { console.error(`[trace] ${new Date().toISOString()} bytes ${n}`); }
+      if (false) { console.error(`[trace] ${new Date().toISOString()} bytes ${n}`); }
       for (let at = 0; at < value.length; ) {
         at += writeSync(fd, value, at);
       }
@@ -176,6 +176,7 @@ const extractNative = async (
     new WritableStream<ParsedTarEntry>({
       async write({ header, body }: ParsedTarEntry): Promise<void> {
         count += 1;
+        console.error(`[trace] entry ${header.name} ${header.type} ${header.size}`);
         if (
           count > MAX_ENTRIES ||
           !header.name.startsWith("package/") ||
@@ -187,6 +188,7 @@ const extractNative = async (
         const output = expected.get(header.name);
         if (output === undefined) {
           await body.cancel();
+          console.error(`[trace] cancelled`);
           return;
         }
         if (
