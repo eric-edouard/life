@@ -1,6 +1,5 @@
-import { createWriteStream } from "node:fs";
+import { open } from "node:fs/promises";
 import { join } from "node:path";
-import { pipeline } from "node:stream/promises";
 
 import type { ParsedTarEntry } from "modern-tar";
 import { createTarDecoder } from "modern-tar";
@@ -63,6 +62,29 @@ const bounded = (
       controller.enqueue(chunk);
     },
   });
+};
+/**
+ * Writes `stream` to a new file (never over one) and closes it. A plain read loop: Node's stream `pipeline` from a web
+ * stream never finished in the Windows build of Bun 1.5 (the installed `life.exe` hung in the download for good).
+ */
+const saveStream = async (
+  stream: ReadableStream<Uint8Array>,
+  path: string,
+  mode: number
+): Promise<void> => {
+  const file = await open(path, "wx", mode);
+  try {
+    const reader = stream.getReader();
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) {
+        break;
+      }
+      await file.appendFile(value);
+    }
+  } finally {
+    await file.close();
+  }
 };
 const metadata = async (tag: string, load: PackageFetch): Promise<string> => {
   const body = await request(REGISTRY + tag, load);
@@ -169,10 +191,7 @@ const extractNative = async (
           throw new Error("Invalid Codex executable entry.");
         }
         found.add(header.name);
-        await pipeline(
-          body,
-          createWriteStream(output, { flags: "wx", mode: 0o500 })
-        );
+        await saveStream(body, output, 0o500);
       },
     })
   );
@@ -192,10 +211,7 @@ const downloadCodex = async (
   const archive = join(folder, "package.tgz");
   const hash = new Bun.CryptoHasher("sha512");
   const body = await request(url, load);
-  await pipeline(
-    body.pipeThrough(bounded(MAX_DOWNLOAD, hash)),
-    createWriteStream(archive, { flags: "wx", mode: 0o600 })
-  );
+  await saveStream(body.pipeThrough(bounded(MAX_DOWNLOAD, hash)), archive, 0o600);
   if (`sha512-${hash.digest("base64")}` !== data.dist.integrity) {
     throw new Error("Codex package integrity check failed.");
   }
