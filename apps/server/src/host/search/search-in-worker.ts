@@ -1,6 +1,8 @@
 import { Worker } from "node:worker_threads";
 
 import { IS_COMPILED_HELPER } from "../../core/helper-environment";
+import { log } from "../../core/log";
+import { errorOf } from "../../core/log-line";
 import { newTraceId, recordSpan } from "../../core/trace";
 import type { DayRange } from "../../memory/time/zone-time";
 
@@ -55,10 +57,12 @@ function spawnSlot(): Slot {
       call?.resolve(data.result);
     }
   });
-  const failed = () => {
+  const failed = (why: { error: string }) => {
     const idx = pool.indexOf(slot);
     if (idx !== -1) {
       pool.splice(idx, 1);
+      // A search worker that cannot start names its own cause.
+      log("run.error", { ...why, step: "search.worker" });
     }
     worker.terminate().catch(() => undefined);
     for (const call of slot.pending.values()) {
@@ -66,8 +70,8 @@ function spawnSlot(): Slot {
     }
     slot.pending.clear();
   };
-  worker.on("error", failed);
-  worker.on("exit", failed);
+  worker.on("error", (error) => failed(errorOf(error)));
+  worker.on("exit", (code) => failed({ error: `exit ${code}` }));
   pool.push(slot);
   return slot;
 }

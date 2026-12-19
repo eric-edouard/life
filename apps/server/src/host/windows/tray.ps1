@@ -3,7 +3,7 @@ param([string]$Icon, [string]$BrokenIcon, [int]$SupervisorPid, [string]$Exe, [st
 
 # Life's tray: the Windows supervisor's menu (the Mac's menu bar here). It reads the supervisor's menu on its stdin, one
 # JSON line ("rows" of text, dot and line, and whether anything is broken), draws it, and writes its clicks on stdout, one
-# JSON line each: {"click":"set-up-life"}, {"click":"pair-an-app"} or {"click":"quit"}. Run by the supervisor, never by hand.
+# JSON line each: {"click":"agent-accounts"}, {"click":"set-up-life"}, {"click":"pair-an-app"} or {"click":"quit"}. Run by the supervisor, never by hand.
 # The supervisor writes its menu every minute; silent for three, it is frozen, and the menu offers "Restart Life" itself.
 # Its state goes to Logs\tray.log (started, menu, frozen, restart-clicked, diagnostics-copied or -failed), so a frozen
 # supervisor is seen even once it is gone; "Copy diagnostics..." zips Logs to Downloads itself. Nothing is uploaded.
@@ -163,6 +163,9 @@ function Show($line) {
     [Console]::Out.Flush()
   }
   [void]$menu.Items.Add((New-Object System.Windows.Forms.ToolStripSeparator))
+  $agents = New-Object System.Windows.Forms.ToolStripMenuItem("Agent accounts" + [char]0x2026)
+  $agents.add_Click({ Click "agent-accounts" })
+  [void]$menu.Items.Add($agents)
   $setup = New-Object System.Windows.Forms.ToolStripMenuItem("Set up Life" + [char]0x2026)
   $setup.add_Click({ Click "set-up-life" })
   [void]$menu.Items.Add($setup)

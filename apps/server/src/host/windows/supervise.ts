@@ -444,9 +444,13 @@ function writeTrayFiles() {
   }
 }
 
-/** Pairing has its own destination even before setup finishes. */
+/** Pairing and agent accounts have their own pages, even before setup finishes; Set up Life resumes setup. */
 export function trayStepOf(click: Exclude<TrayClick, "quit">) {
-  return click === "pair-an-app" ? "pair" : undefined;
+  return {
+    "agent-accounts": "agents",
+    "pair-an-app": "pair",
+    "set-up-life": undefined,
+  }[click];
 }
 
 /** How often the Windows supervisor checks `computer-handoffs.json` for newly queued steps so ack latency stays under ~2s. */

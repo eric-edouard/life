@@ -42,6 +42,25 @@ describe("release-recovery", () => {
     expect(mails[0]).toContain("Life updates rolled back twice: push relay");
   });
 
+  // Regression case: release-log-keeps-the-error (19 Dec 2026): only the last 8 lines were kept, so a compile or keychain
+  // error above a long tail never reached the log.
+  it.concurrent("release-log-keeps-the-error: a failed release logs its first error lines and a longer tail", async () => {
+    const result = await release({ diverged: false, deployFails: true });
+    const log = result.read("release.log");
+    expect(log).toContain("Error: made-up early cause");
+    expect(log).toContain("\n11\n");
+    expect(log).not.toContain("\n10\n");
+  });
+
+  // Regression case: release-mac-build-bad-logs-build-log (19 Dec 2026): build-and-swap.sh writes its build output to
+  // build.log and prints only BUILD_BAD, so Mac compile/codesign failures never reached release.log.
+  it.concurrent("release-mac-build-bad-logs-build-log: a Mac BUILD_BAD failure pulls build.log into release.log", async () => {
+    const result = await release({ diverged: false, macBuildBad: true });
+    const log = result.read("release.log");
+    expect(log).toContain("Error: made-up mac compile failure");
+    expect(result.read("mac.failed")).toBe(result.head);
+  });
+
   it.concurrent("release-rollback-on-failed-probe: recovery verifies after a new image's health probe fails", async () => {
     const result = await release({ diverged: false, probeFails: true });
     expect(result.read("relay.rollbacks")).toBe("1");

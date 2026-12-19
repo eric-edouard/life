@@ -17,6 +17,7 @@ import {
   aiPicks,
   creditsDone,
   enterPair,
+  notePhoneOnPairStep,
   FAR,
   hasEnabledSources,
   integrationWithId,
@@ -89,7 +90,7 @@ import {
  * @property {string} openedUrl
  * @property {string} origin
  * @property {string} originWhy
- * @property {boolean} pairedAtEntry
+ * @property {boolean | undefined} pairedAtEntry
  * @property {number} pairSince
  * @property {string} phone
  * @property {Record<string, boolean>} picked
@@ -202,7 +203,7 @@ function go(by) {
   if (S.current === "langs") {
     readVoiceKey().then(draw);
   } else if (S.current === "pair") {
-    enterPair();
+    enterPair(S.app);
   } else if (S.current === "backup") {
     readFolders();
   }
@@ -569,6 +570,10 @@ async function answered() {
   const id = stepNow();
   switch (id) {
     case "agents":
+      if (S.app?.started === false) {
+        go(-stepAt());
+        return;
+      }
       finish();
       return;
     case "ai":
@@ -1281,10 +1286,10 @@ async function showQr() {
 function watchPhone() {
   // Only once the page entered its step (`start`): `enterPair` must first note a phone paired before he came here
   // (the tray's "Pair an app…" for a second app), or that phone would end the setup at once.
-  if (!S.started || stepNow() !== "pair" || S.pairedAtEntry || S.done) {
+  if (!S.started || stepNow() !== "pair" || S.done) {
     return;
   }
-  if (S.app?.phonePaired === true) {
+  if (notePhoneOnPairStep(S.app)) {
     finish();
   }
 }
@@ -1346,7 +1351,7 @@ async function start() {
     await readAgents();
   }
   if (stepNow() === "pair") {
-    enterPair();
+    enterPair(S.app);
   }
   // A finished install (the tray's "Set up Life…") opens on the closing screen; "Pair an app…" names its step.
   if (!sessionStorage.getItem("explicitStep") && isFinished(S.app)) {

@@ -3,21 +3,30 @@ import { join } from "node:path";
 
 import type { Browser, Page } from "playwright-core";
 import { chromium } from "playwright-core";
+import { z } from "zod";
 
 import { parseScriptArgs } from "../shared/script-cli";
+import type { PairedPhone } from "./pair-fixture";
+import { pairPhone, proveCode, readGateway } from "./pair-fixture";
 
 // Windows setup's page, driven in Chromium on a disposable Windows runner with synthetic data (plan
 // 2026-12-19-windows-device-free, M3): every step in order, "Set up Claude later", cloud speech, Google's no-client
 // state, the closing screen. Each step is screenshotted at 1280×800 and 2560×1440 once it settles, and fails on what
 // the pilot met on real PCs: an element stuck at opacity 0, anything clipped sideways, "How far back" without its
 // choices, a long step with no progress line. Usage: `bun scripts/e2e/windows-setup.ts <setup.url> <screenshots dir>`
-// (the installed supervisor writes `setup.url`). Never run against a real person's Life.
+// (the installed supervisor writes `setup.url`). With `--pair` (M4) the pairing step pairs a loopback phone
+// (`pair-fixture.ts`) instead of "pair later": see `pairStep`. Never run against a real person's Life.
 
 const USAGE =
-  "Usage on a disposable runner: bun scripts/e2e/windows-setup.ts <setup.url> <screenshots dir>";
+  "Usage on a disposable runner: bun scripts/e2e/windows-setup.ts <setup.url> <screenshots dir> [--pair]";
 const {
   positionals: [urlFile, shots],
-} = parseScriptArgs({ allowPositionals: true, usage: USAGE });
+  values: { pair: isPairing },
+} = parseScriptArgs({
+  allowPositionals: true,
+  options: { pair: { type: "boolean" } },
+  usage: USAGE,
+});
 if (
   urlFile === undefined ||
   shots === undefined ||
@@ -36,6 +45,13 @@ const ENTRANCE_MS = 2000;
 const LAYOUT_MS = 300;
 /** Long enough for a step's clock (it ticks every second) to move. */
 const CLOCK_MS = 2200;
+
+/** How long a tap on "Show the code" may take to draw the QR and the code: the pilot never got them. */
+const QR_MS = 15_000;
+/** A pairing code lives 5 minutes; the page hides it then (`showCode`'s timer). */
+const CODE_MS = 300_000;
+/** How long the gateway may take to bind its link (the key's 5 s poll) or to come back after a kill (5 s backoff). */
+const GATEWAY_MS = 60_000;
 
 /** How much of an element's text names it in a finding. */
 const NAME_CHARS = 40;
@@ -166,6 +182,150 @@ const expectProgressLine = async (page: Page, where: string): Promise<void> => {
   }
 };
 
+/** The page's `/run` of `pair --link` on a tap of `[data-code]`: its link, once the QR and the code show within `QR_MS`. */
+const mintCode = async (page: Page, where: string): Promise<string> => {
+  const minted = page.waitForResponse(
+    (r) =>
+      r.url().endsWith("/run") &&
+      (r.request().postData() ?? "").includes('"pair","--link"'),
+    { timeout: QR_MS }
+  );
+  const tapped = Date.now();
+  await page.locator("[data-code]").first().click();
+  const said = await (await minted).text();
+  const link = /life:\/\/pair\?\S+/u.exec(said)?.[0];
+  if (link === undefined) {
+    throw new Error(
+      `${where}: no pairing link from pair --link (the pilot's "error on the pairing"): ${said.replaceAll(/phoneProof=[\w-]+/gu, "phoneProof=…").slice(-400)}`
+    );
+  }
+  await page
+    .locator("#qr svg")
+    .waitFor({ state: "visible", timeout: QR_MS - (Date.now() - tapped) })
+    .catch(async () => {
+      const why = await page.locator(".why").allTextContents();
+      throw new Error(
+        `${where}: no QR within ${QR_MS / 1000} s of the tap; the page says: ${why.join(" | ")}`
+      );
+    });
+  const code = await page.locator(".code b").textContent();
+  if (code === null || !link.includes(`code=${code}`)) {
+    throw new Error(`${where}: the code shown (${code}) is not the QR's`);
+  }
+  process.stdout.write(
+    `${where}: QR and code drawn ${Date.now() - tapped} ms after the tap\n`
+  );
+  return link;
+};
+
+/** The gateway's process and direct addresses once its link is bound, other than `not`'s. */
+const gatewayOf = async (link: string, not = 0) => {
+  const until = Date.now() + GATEWAY_MS;
+  while (Date.now() < until) {
+    const found = await readGateway(link);
+    if (found && found.pid !== not) {
+      return found;
+    }
+    await Bun.sleep(500);
+  }
+  throw new Error(
+    `the gateway bound no link within ${GATEWAY_MS / 1000} s (pid other than ${not})`
+  );
+};
+
+/** `/app`'s answer, read with the page's own key. */
+const appOf = async (page: Page): Promise<{ phonePaired?: boolean }> =>
+  z.object({ phonePaired: z.boolean().optional() }).parse(
+    await page.evaluate(async (): Promise<unknown> => {
+      const reply = await fetch("/app", {
+        headers: { authorization: `Bearer ${sessionStorage.getItem("key")}` },
+        signal: AbortSignal.timeout(15_000),
+      });
+      return reply.json();
+    })
+  );
+
+/** The closing screen must not show: a failed pairing leaves the page waiting. */
+const expectStillWaiting = async (page: Page, where: string) => {
+  if (await page.locator("h2.q", { hasText: "Life is set up" }).isVisible()) {
+    failures.push(`${where}: the closing screen showed with no phone paired`);
+  }
+  if ((await appOf(page)).phonePaired !== false) {
+    failures.push(`${where}: /app says a phone is paired`);
+  }
+};
+
+/**
+ * M4's pairing, with `life.exe` blocked from the internet: the code from the page within `QR_MS`; a stopped gateway
+ * fails the phone cleanly and the page keeps waiting, then says "Not paired yet"; the code, expired, is refused; a new
+ * code pairs the loopback phone through the sign-in, `phonePaired` flips and the closing screen shows; then one read
+ * and one `search` (the compiled search worker, #2693) over `/mcp`.
+ */
+const pairStep = async (page: Page): Promise<void> => {
+  const first = await mintCode(page, "8-pair-code");
+  const mintedAt = Date.now();
+  await settle(page, "8-pair-code");
+  const gateway = await gatewayOf(first);
+  process.stdout.write(
+    `gateway ${gateway.pid}: ${gateway.addresses.length} direct addresses\n`
+  );
+
+  // A stopped gateway: killed outright, then dialed where it was before the supervisor starts another.
+  const kill = Bun.spawnSync(["taskkill", "/F", "/PID", String(gateway.pid)], {
+    timeout: 10_000,
+  });
+  if (kill.exitCode !== 0) {
+    failures.push(`a stopped gateway: taskkill exited ${kill.exitCode}`);
+  }
+  const refused = await proveCode(first, gateway.addresses).then(
+    (ok) => `answered ${ok ? "ok" : "refused"}`,
+    (error: Error) => error.message
+  );
+  if (
+    !(
+      refused.includes("dialing the host") &&
+      refused.includes("no answer within")
+    )
+  ) {
+    failures.push(`a stopped gateway: the phone ${refused}`);
+  }
+  process.stdout.write(`a stopped gateway: ${refused.slice(-80)}\n`);
+  await expectStillWaiting(page, "a stopped gateway");
+
+  // The page's own word for a pairing that never came: "Not paired yet" after 3 minutes, with a new code.
+  await page
+    .locator(".late", { hasText: "Not paired yet" })
+    .waitFor({ state: "visible", timeout: PAIR_LATE_MS });
+  await settle(page, "8-pair-not-paired");
+
+  // The first code, expired: the page takes it down, and the gateway (back by now) refuses it.
+  await page.locator("#qr").waitFor({
+    state: "detached",
+    timeout: CODE_MS - (Date.now() - mintedAt) + STEP_MS,
+  });
+  const back = await gatewayOf(first, gateway.pid);
+  if (await proveCode(first, back.addresses)) {
+    failures.push("an expired code: the gateway took it");
+  }
+  await expectStillWaiting(page, "an expired code");
+
+  const link = await mintCode(page, "8-pair-new-code");
+  const phone: PairedPhone = await pairPhone(link, back.addresses);
+  try {
+    await heading(page, "Life is set up");
+    if ((await appOf(page)).phonePaired !== true) {
+      failures.push("paired: /app does not say phonePaired");
+    }
+    const status = await phone.call("read_life_status");
+    const found = await phone.call("search", { query: "dinner" });
+    process.stdout.write(
+      `paired over loopback; read_life_status ${status.length} chars; search: ${found.slice(0, 120).replaceAll("\n", " ")}\n`
+    );
+  } finally {
+    await phone.close();
+  }
+};
+
 await mkdir(shots, { recursive: true });
 const address: string = (await readFile(urlFile, "utf8")).trim();
 const browser: Browser = await chromium.launch({
@@ -174,7 +334,7 @@ const browser: Browser = await chromium.launch({
 });
 const tab: Page = await browser.newPage({ viewport: SMALL });
 tab.on("pageerror", (error) => {
-  failures.push(`page error: ${error.message}`);
+  failures.push(`page error: ${error.stack ?? error.message}`);
 });
 try {
   await tab.goto(address);
@@ -273,13 +433,17 @@ try {
   await settle(tab, "7-backup");
   await answer(tab, "Skip for now");
 
-  // Pairing is M4's (a loopback phone): here the step draws, and its "pair later" ends setup on the closing screen.
   await heading(tab, "Now your iPhone");
   await settle(tab, "8-pair");
-  const pairLater = tab.locator("[data-pair-later]");
-  await pairLater.waitFor({ state: "visible", timeout: PAIR_LATE_MS });
-  await settle(tab, "8-pair-late");
-  await pairLater.click();
+  if (isPairing === true) {
+    await pairStep(tab);
+  } else {
+    // Without `--pair`, "pair later" ends setup on the closing screen.
+    const pairLater = tab.locator("[data-pair-later]");
+    await pairLater.waitFor({ state: "visible", timeout: PAIR_LATE_MS });
+    await settle(tab, "8-pair-late");
+    await pairLater.click();
+  }
 
   await heading(tab, "Life is set up");
   await settle(tab, "9-done");

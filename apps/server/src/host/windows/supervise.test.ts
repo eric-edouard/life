@@ -468,6 +468,7 @@ describe("hygiene regressions", () => {
   it("windows-tray-pair: setup resumes and pairing always targets its own page, even before start", () => {
     expect(trayStepOf("set-up-life")).toBeUndefined();
     expect(trayStepOf("pair-an-app")).toBe("pair");
+    expect(trayStepOf("agent-accounts")).toBe("agents");
   });
 
   it("supervisor-failure-visible: reconciliation propagates failure and the next read recovers", async () => {

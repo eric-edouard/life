@@ -47,6 +47,8 @@ const writeStateFiles = async (
 interface ReleaseFaultOptions {
   checksFail?: boolean;
   deployFails?: boolean;
+  /** The landing also touches the Mac app, whose build fails with BUILD_BAD after writing build.log. */
+  macBuildBad?: boolean;
   /** The landing also touches the Mac app, whose swap finds an open agent turn. */
   macBusy?: boolean;
   /** The phone build itself fails. */
@@ -90,6 +92,7 @@ export async function release({
   recoveryFails = false,
   priorRollbacks = 0,
   checksFail = false,
+  macBuildBad = false,
   macBusy = false,
   phoneFails = false,
   seenAt = 1,
@@ -185,6 +188,7 @@ esac`
     HOME: root,
     LIFE_RELEASE_REPO: repo,
     LIFE_RELEASE_STATE: state,
+    LIFE_TOOLS_STATE: join(root, "tools-state"),
     PATH: `${stubs}:/usr/bin:/bin`,
   };
   for (const path of [
@@ -236,7 +240,7 @@ esac`
     "fly",
     `[ -z "$UNRELATED_CANARY" ] || exit 77
 [ "$FLY_API_TOKEN" = fake-fly-token ] || exit 78
-case "$*" in releases*) echo '[{"Status":"complete","ImageRef":"registry.fly.io/life-push:${first}"}]' ;; *--rollback*) exit ${recoveryFails ? 1 : 0} ;; *) exit ${deployFails ? 1 : 0} ;; esac`
+case "$*" in releases*) echo '[{"Status":"complete","ImageRef":"registry.fly.io/life-push:${first}"}]' ;; *--rollback*) exit ${recoveryFails ? 1 : 0} ;; *) ${deployFails ? "echo 'Error: made-up early cause' >&2; seq 1 40; exit 1" : "exit 0"} ;; esac`
   );
   const jq = Bun.which("jq");
   const timeout = Bun.which("timeout");
@@ -273,11 +277,13 @@ case "$*" in releases*) echo '[{"Status":"complete","ImageRef":"registry.fly.io/
     await mkdir(join(repo, "apps/ios"), { recursive: true });
     await writeFile(join(repo, "apps/ios/x.swift"), "x");
   }
-  if (macBusy) {
+  if (macBusy || macBuildBad) {
     await writeFile(join(repo, ".env"), "LIFE_SIGN_IDENTITY=fake\n");
     await writeFile(
       join(repo, "tools/build-and-swap.sh"),
-      'echo "build-and-swap $*" >>"$HOME/calls"; echo DRAIN_BUSY; exit 1\n'
+      macBuildBad
+        ? 'mkdir -p "$HOME/tools-state"; { echo "Error: made-up mac compile failure"; seq 1 40; } >"$HOME/tools-state/build.log"; echo BUILD_BAD; exit 1\n'
+        : 'echo "build-and-swap $*" >>"$HOME/calls"; echo DRAIN_BUSY; exit 1\n'
     );
     await mkdir(join(repo, "apps/server"), { recursive: true });
     await writeFile(join(repo, "apps/server/x.ts"), "x");

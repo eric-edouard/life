@@ -171,7 +171,7 @@ function targetOf(input: unknown): unknown {
 
 /**
  * Why a task delegated by `toolName` is refused under its turn's scope (`recipients`, `turnRecipientsOf`): one that names
- * no instance, one the scope leaves out, or one from a child thread not yet linked to its turn while a limit holds. Undefined for any other call, or when no scope limits the turn. Pure.
+ * no instance, one the scope leaves out, or one from a child thread not yet linked to its turn (or whose turn ended) while a limit holds. Undefined for any other call, or when no scope limits the turn. Pure.
  */
 export function delegationRefusalOf(
   toolName: string,
@@ -186,7 +186,7 @@ export function delegationRefusalOf(
     return undefined;
   }
   if (recipients === UNLINKED) {
-    return "Life has not yet linked this thread to the turn that delegated it, whose scope may limit who sees its work: try again in a moment.";
+    return "Life has not yet linked this thread to the turn that delegated it, or its turn ended, and a scope may limit who sees its work: try once more, then stop.";
   }
   const instance = fieldOf(targetOf(input), "providerInstanceId");
   return typeof instance === "string" && recipients.includes(instance)

@@ -101,6 +101,9 @@ export interface T3RuntimeDeps {
   ) => number;
 }
 
+/** Marker key held in `turn-recipients.json` once any scoped turn runs, until T3 restarts. No T3 thread id matches it. */
+const SCOPED_TURN_RAN = "life:scoped-turn-ran";
+
 /** The bridge script: bundled under the app's resources (`scripts/packaging/helper.ts`), the source in a checkout. */
 const SHIM = ["js", "ts"]
   .map((e) =>
@@ -550,7 +553,13 @@ export function t3RuntimesOf(deps: T3RuntimeDeps = REAL_T3_RUNTIME_DEPS): {
       armT3Tools(threadId, agent.id, agent.agentToolConnection.key);
       // A limit the hook can't read would let a delegated task past it: no turn starts without it.
       // An unnamed thread reads as an unlinked child, refused every delegation while a limit holds.
-      if (deps.holdRecipients(threadId, agent.recipients ?? null) === false) {
+      // A scoped turn also holds a sentinel key until T3 restarts: T3 stops its tasks after the Stop returns and only
+      // logs a failed one, so a child may outlive it even if an unscoped turn later reuses this thread.
+      if (
+        deps.holdRecipients(threadId, agent.recipients ?? null) === false ||
+        (agent.recipients !== undefined &&
+          deps.holdRecipients(SCOPED_TURN_RAN, []) === false)
+      ) {
         throw new PrePromptCancelled("the turn's recipients were not recorded");
       }
     }
