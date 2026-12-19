@@ -881,7 +881,7 @@ parseScriptArgs({ allowPositionals: true, options: { base: { type: "string" } } 
       expect(group).toContain(`unbounded-{0}-${jobId}-{1}`);
       expect(group).not.toContain("github.job");
     }
-    expect(staticLiteralGroups).toHaveLength(3);
+    expect(staticLiteralGroups).toHaveLength(4);
     for (const group of staticLiteralGroups) {
       expect(group).not.toContain("${{");
     }
@@ -891,6 +891,7 @@ parseScriptArgs({ allowPositionals: true, options: { base: { type: "string" } } 
       "portable.yml:baseline",
       "portable.yml:check",
       "release.yml:release",
+      "windows-codex.yml:t3-stage",
       "windows-t3-isolation.yml:stage",
     ]);
     // Account cap is 5 hosted macOS slots; repository non-promotion cap is <= 4 so slot 5 stays open for promote/*.
