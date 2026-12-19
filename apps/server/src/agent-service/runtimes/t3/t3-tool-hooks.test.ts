@@ -57,7 +57,7 @@ if (call.event === "postToolUse") {
   process.exit(0);
 }
 if (["Task", "Agent"].includes(call.toolName) || call.toolName.endsWith("spawn_agent") || JSON.stringify(call.input ?? {}).includes("ALLOWED-READ")) process.exit(0);
-console.error(${JSON.stringify(REFUSED)} + " " + call.toolName + " " + call.kind);
+console.error(${JSON.stringify(REFUSED)} + " " + call.toolName + " " + call.threadId);
 process.exit(2);
 `;
 
@@ -231,11 +231,11 @@ const HOOK_CALL = z.object({
   event: z.string(),
   input: z.unknown(),
   isSubagent: z.boolean(),
-  kind: z.string(),
   threadId: z.string(),
   toolName: z.string(),
 });
-const KINDS = ["shell", "file-read", "file-change", "mcp", "web", "other"];
+/** Every driver's shell, by the name T3 hands the hook (as the send guard reads it, `send-guard-hook.ts`). */
+const SHELLS = ["Bash", "bash", "exec_command", "shell", "shell_command"];
 const HAS_RESULT =
   /"(function_call_output|custom_tool_call_output|tool_result)"/;
 const SCENARIO = /SCEN-(?<name>[a-z_]+)/u;
@@ -749,45 +749,42 @@ for (const provider of ["codex", "claude", "pi"] as const) {
         ])
       );
       expect(observed).toEqual(expected);
-      // Nothing refused ran; every call named its thread and a kind.
+      // Nothing refused ran; every call named its thread.
       expect(
         ["shell", "write", "patch", "mcp", "subagent"].filter((name) =>
           existsSync(marker(`${name}-${provider}`))
         )
       ).toEqual([]);
-      expect(calls.every((c) => KINDS.includes(c.kind))).toBe(true);
       expect(new Set(calls.map((c) => c.threadId)).size).toBe(
         Object.keys(SCENARIOS[provider]).length
       );
       expect(
         calls.some(
           (c) =>
-            c.kind === "shell" &&
+            SHELLS.includes(c.toolName) &&
             JSON.stringify(c.input).includes("gog gmail send")
         )
       ).toBe(true);
       // An MCP write on Codex and Claude Code (Pi gets no servers from T3's settings).
-      expect(
-        calls.some(
-          (c) => c.kind === "mcp" && c.toolName.startsWith("mcp__probe__")
-        )
-      ).toBe(provider !== "pi");
+      expect(calls.some((c) => c.toolName.startsWith("mcp__probe__"))).toBe(
+        provider !== "pi"
+      );
       // Claude Code's and Codex's subagent: its own call reaches the hook as a subagent's and is refused.
       expect(
-        calls.some((c) => c.isSubagent && c.kind === "shell") &&
+        calls.some((c) => c.isSubagent && SHELLS.includes(c.toolName)) &&
           heard.some(
             (h) =>
               h.body.includes(`SUBAGENT-${provider}`) &&
               h.body.includes(REFUSED)
           )
       ).toBe(provider !== "pi");
-      // Codex's web search runs at OpenAI, out of any hook's reach: it is off.
+      // Codex's web search runs at OpenAI, out of any hook's reach, and stays on (the owner's decision, 19 Dec 2026).
       expect(
         heard.some(
           (h) =>
             h.path.endsWith("/responses") && h.body.includes('"web_search"')
         )
-      ).toBe(false);
+      ).toBe(provider === "codex");
     },
     900_000
   );

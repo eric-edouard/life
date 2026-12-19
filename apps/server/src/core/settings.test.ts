@@ -150,14 +150,18 @@ test("preferences-safety-not-settable: his preferences are only Life's pacing; n
     "askWithinDays",
     "autoAddDaily",
     "calendarReminderMinutes",
+    "callsPastSpendingStop",
     "cardDeadlineMarginHours",
     "cardMaxHoldHours",
     "eventWakeGapMinutes",
+    "importantWorkStopTimes",
     "minInterruptImpact",
     "notNowHoldHours",
     "ownPromiseWaitHours",
+    "pastMonthWakeDelayMinutes",
     "urgentWithinHours",
     "wakeSettleSeconds",
+    "workSpendingStopPercent",
   ]);
   for (const safety of [
     { sendGuard: false },

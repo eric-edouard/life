@@ -45,12 +45,12 @@ export interface T3ThreadRecord {
   tasks: { childThreadId: string; runId: string }[];
 }
 
-/** What claims read beside the arming: T3's threads, and the T3 run the turn armed on a thread started. */
+/** What claims read beside the arming: T3's threads, and the T3 runs of the turn armed on a thread. */
 export interface T3Reads {
-  /** The run the live turn on thread `threadId` started (the runtime's run follower); none before it is known. */
-  armedRun: (
+  /** The runs of the live turn on thread `threadId` (the runtime's run followers: the one it started, then each a task's result woke); none before one is known. */
+  armedRuns: (
     threadId: string
-  ) => string | undefined | Promise<string | undefined>;
+  ) => readonly string[] | Promise<readonly string[]>;
   thread: (threadId: string) => Promise<T3ThreadRecord | undefined>;
 }
 
@@ -143,10 +143,8 @@ async function readArming(
     }
     const arming = armings.get(parent);
     if (arming !== undefined) {
-      const run = await readOrNone(parent, () => r.armedRun(parent));
-      return run !== undefined && task.runId === run
-        ? { arming, root: parent }
-        : undefined;
+      const runs = await readOrNone(parent, () => r.armedRuns(parent));
+      return runs?.includes(task.runId) ? { arming, root: parent } : undefined;
     }
     child = parent;
   }

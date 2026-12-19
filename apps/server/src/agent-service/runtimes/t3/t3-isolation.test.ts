@@ -1,5 +1,11 @@
 import { afterAll, expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import {
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { embeddedT3Dir } from "../../../core/platform";
@@ -359,7 +365,20 @@ for (const provider of ["codex", "claude"] as const) {
           rt.start(agentOn("C"), "MSG-C-1 first brief"),
         ]);
         const ended = await Promise.all([a, b, c, d].map((r) => r.ended));
-        expect(ended.map((e) => e.ok)).toEqual([true, true, true, true]);
+        // What failed, where only a hosted runner sees it: each failed turn's error, then T3's own logs.
+        if (ended.some((e) => !e.ok)) {
+          for (const log of new Bun.Glob("**/*.log").scanSync(base)) {
+            const text = readFileSync(join(base, log), "utf8");
+            process.stderr.write(`== ${log}\n${text.slice(-20_000)}\n`);
+          }
+        }
+        // A turn that failed shows why.
+        expect(ended.map((e) => e.ok || e.why)).toEqual([
+          true,
+          true,
+          true,
+          true,
+        ]);
         // A follow-up on each of A and B while the other's turn runs.
         const [a2, b2] = await Promise.all([
           rt.send(agentOn("A"), a.ref, "MSG-A-2 follow-up"),

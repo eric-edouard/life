@@ -81,6 +81,10 @@ const CLI_MAX_HOLD = 8;
 const CLI_NOT_NOW = 2;
 const CLI_MARGIN = 1;
 const CLI_EVENT_GAP = 4;
+const CLI_STOP_PERCENT = 4;
+const CLI_IMPORTANT = 2;
+const CLI_PAST_MONTH = 30;
+const CLI_CALLS_PAST = 3;
 
 const withQuietCli = async <T>(
   agent: string | undefined,
@@ -175,6 +179,14 @@ describe("bun life settings pacing", (): void => {
           String(CLI_URGENT_HOURS),
           "preferences.wakeSettleSeconds",
           String(CLI_WAKE_SETTLE),
+          "preferences.workSpendingStopPercent",
+          String(CLI_STOP_PERCENT),
+          "preferences.importantWorkStopTimes",
+          String(CLI_IMPORTANT),
+          "preferences.pastMonthWakeDelayMinutes",
+          String(CLI_PAST_MONTH),
+          "preferences.callsPastSpendingStop",
+          String(CLI_CALLS_PAST),
           "--said",
           "update every pacing preference",
         ])
@@ -191,6 +203,10 @@ describe("bun life settings pacing", (): void => {
         ownPromiseWaitHours: CLI_PROMISE_HOURS,
         urgentWithinHours: CLI_URGENT_HOURS,
         wakeSettleSeconds: CLI_WAKE_SETTLE,
+        workSpendingStopPercent: CLI_STOP_PERCENT,
+        importantWorkStopTimes: CLI_IMPORTANT,
+        pastMonthWakeDelayMinutes: CLI_PAST_MONTH,
+        callsPastSpendingStop: CLI_CALLS_PAST,
       });
     });
   });
