@@ -5,6 +5,7 @@
 
     /// A simulated MCUmgr upload to a `FakeOmiTransport`: twenty steps of progress, the swap, then its restart. How it
     /// ends is `outcome`.
+    @preconcurrency
     @MainActor
     public final class FakeOmiUpload: OmiImageUpload {
         public enum Outcome: String, Sendable {

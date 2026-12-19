@@ -283,7 +283,7 @@ public actor DrainCoordinator: OmiUpdateDrain {
         }
         guard let current = session else { return }
         // The firmware gate stays the one way in: a link it hasn't admitted yet is checked first.
-        guard current.isFirmwareChecked else { return await checkFirmware(current.generation) }
+        guard current.isFirmwareChecked else { await checkFirmware(current.generation); return }
         watchHandshake(current.generation)
         await startCycle(current.generation)
     }
@@ -316,7 +316,7 @@ public actor DrainCoordinator: OmiUpdateDrain {
         case .restored(let id): await apply(connection.handle(.restored(id)))
         case .linkUp(let id):
             // A link that came up anyway (a connect already under way) is let go of at once.
-            guard !isOffLinkForFirmwareUpdate else { return await transport.disconnect() }
+            guard !isOffLinkForFirmwareUpdate else { await transport.disconnect(); return }
             status.lastContact = now()
             status.linksUp += 1
             linkRevision = nil
@@ -530,7 +530,7 @@ public actor DrainCoordinator: OmiUpdateDrain {
             status.firmwareRevision = revision
             // Its battery first, when it has a revision an update may take: the update's card needs it, and nothing
             // else reads it on a link the gate lets go of. Bounded: no read lets go all the same.
-            guard revision != nil, !current.hasBatteryLevel else { return await letGoTooOld(generation) }
+            guard revision != nil, !current.hasBatteryLevel else { await letGoTooOld(generation); return }
             session?.isLetGoAwaitingBattery = true
             await transport.readBattery()
             let wait = Self.batteryWaitBeforeLetGo
