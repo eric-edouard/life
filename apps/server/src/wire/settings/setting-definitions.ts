@@ -144,10 +144,11 @@ export const unwrapOf = (t: z.ZodType): z.ZodType => {
     t instanceof z.ZodPrefault ||
     t instanceof z.ZodNullable
   ) {
-    return unwrapOf(t.unwrap());
+    const inner = t.unwrap();
+    return inner instanceof z.ZodType ? unwrapOf(inner) : t;
   }
   if (t instanceof z.ZodPipe) {
-    return unwrapOf(t.out);
+    return t.out instanceof z.ZodType ? unwrapOf(t.out) : t;
   }
   return t;
 };
@@ -156,8 +157,10 @@ export const unwrapOf = (t: z.ZodType): z.ZodType => {
 function bareOf(schema: z.ZodType): z.ZodType {
   const t = unwrapOf(schema);
   if (t instanceof z.ZodUnion && !(t instanceof z.ZodDiscriminatedUnion)) {
-    const branch = t.options.find((o) => bareOf(o) instanceof z.ZodObject);
-    return branch ?? t;
+    const branch = t.options.find(
+      (o) => o instanceof z.ZodType && bareOf(o) instanceof z.ZodObject
+    );
+    return branch instanceof z.ZodType ? branch : t;
   }
   return t;
 }
@@ -179,11 +182,8 @@ const settingSectionSchema = (): z.ZodType<SettingSection> => {
   return z.enum([first.id, ...rest.map((section) => section.id)]);
 };
 
-const fixedMacStepSchema = (): z.ZodType<string> => {
-  const first = FIXED_MAC_STEPS[0];
-  const rest = FIXED_MAC_STEPS.slice(1);
-  return z.enum([first.id, ...rest.map((step) => step.id)]);
-};
+const fixedMacStepSchema = (): z.ZodType<string> =>
+  z.enum(FIXED_MAC_STEPS.map((step) => step.id));
 
 /** A row of `setting-rows.json`: a definition as written, its words verbatim; a switch's part named by its kind. */
 const Row = z
@@ -365,9 +365,13 @@ export function settingsWithOf(
   }
   const put = (
     at: Record<string, unknown>,
-    [part, ...rest]: string[],
+    parts: string[],
     path: string
   ): Record<string, unknown> => {
+    const [part, ...rest] = parts;
+    if (part === undefined) {
+      throw new Error("Not done: a setting needs a key.");
+    }
     const here = path === "" ? part : `${path}.${part}`;
     const parent = rest.length > 0 ? settingDefinitionOf(here) : undefined;
     const atPart: unknown = at[part];
