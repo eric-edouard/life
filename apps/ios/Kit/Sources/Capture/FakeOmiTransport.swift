@@ -26,11 +26,14 @@ import CaptureTypes
         /// What the firmware revision read answers; `nil` never answers.
         private var firmwareRevision: String?
         private let notificationInterval: Duration
+        private var modelNumber: String? = OmiFirmwareUpdate.cv1Model
+        private var battery: Int?
         public private(set) var ringID = UInt64.random(in: 1...UInt64.max)
         /// Notification payload size, below a record's: records arrive split across notifications anywhere.
         private let chunk = 180
 
         private var connected = false
+        private var isInRange = true
         /// When the last recorded record was written, seconds since 1970.
         private var recordedUntil: Double = 0
         private var streaming: Task<Void, Never>?
@@ -91,8 +94,20 @@ import CaptureTypes
             }
         }
 
-        /// The revision the next connection reports, `nil` for none: an older firmware, or an update.
-        public func reportFirmware(_ revision: String?) { firmwareRevision = revision }
+        /// The revision and model the next connection reports, `nil` for none: an older firmware, or an update.
+        public func reportFirmware(_ revision: String?, model: String? = OmiFirmwareUpdate.cv1Model) {
+            firmwareRevision = revision
+            modelNumber = model
+        }
+
+        /// Its battery, sent on each link from now on (`nil`: none).
+        public func setBattery(_ percent: Int?) { battery = percent }
+
+        /// Out of reach: it is neither found nor connected until back.
+        public func setInRange(_ inRange: Bool) { isInRange = inRange }
+
+        /// It restarts, as after a firmware update: the link drops, and a pending connect finds it again.
+        public func restart() { if connected { linkLost("restarted") } }
 
         /// Another app (the Omi app) read everything so far: on 3.0.21 that frees it.
         public func drainedByAnotherApp() { free(below: write) }
@@ -126,7 +141,7 @@ import CaptureTypes
         public func start() { continuation.yield(.availability(.poweredOn)) }
 
         public func scan(for kind: DeviceKind?) {
-            if !connected, kind != .limitless {
+            if !connected, isInRange, kind != .limitless {
                 continuation.yield(.discovered([DiscoveredPendant(id: id, name: "Omi")]))
             }
         }
@@ -134,7 +149,7 @@ import CaptureTypes
         public func stopScan() {}
 
         public func connect(_ peripheral: UUID) {
-            guard peripheral == id, !connected else { return }
+            guard peripheral == id, !connected, isInRange else { return }
             linkUp()
         }
 
@@ -146,7 +161,7 @@ import CaptureTypes
         }
 
         public func readBattery() {
-            if connected { continuation.yield(.batteryLevel(64)) }
+            if connected { continuation.yield(.batteryLevel(battery ?? 64)) }
         }
 
         public func write(_ bytes: Data, to target: WriteTarget) async throws(TransportError) {
@@ -262,6 +277,8 @@ import CaptureTypes
             connectionCount += 1
             continuation.yield(.linkUp(id))
             if let firmwareRevision { continuation.yield(.firmwareRevision(firmwareRevision)) }
+            if let modelNumber { continuation.yield(.modelNumber(modelNumber)) }
+            if let battery { continuation.yield(.batteryLevel(battery)) }
             continuation.yield(.ready(id, .omi))
         }
 

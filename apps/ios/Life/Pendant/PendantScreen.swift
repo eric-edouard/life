@@ -35,6 +35,8 @@ struct PendantScreen: View {
                 VStack(alignment: .leading, spacing: Metrics.gutter) {
                     status(reading, now: now)
                     if reading.state != .noPendant {
+                        // Unfolded where the firmware gate let go of it; a quiet row while it syncs as usual.
+                        OmiUpdateSection(startsFolded: !isLetGo)
                         boxes
                         if let journey { SoundJourneyView(journey: journey) }
                         if let latest {
@@ -154,6 +156,8 @@ struct PendantScreen: View {
     }
 
     // MARK: Boxes, footer
+
+    private var isLetGo: Bool { if case .busyElsewhere = capture.status.connection { true } else { false } }
 
     @ViewBuilder private var boxes: some View {
         let omi = capture.pairedKind == .omi && OmiFirmware.freesOnDelivery(capture.status.firmwareRevision)

@@ -113,6 +113,9 @@ public actor DrainCoordinator {
     /// connections counts. `status.firmwareRevision` keeps the last one read, so the screen doesn't flicker.
     private var linkRevision: String?
     private var writesInFlight = 0
+    /// An Omi firmware update holds the pendant (`OmiFirmwareUpdate`): nothing is written to it (no clock, read, drain
+    /// or ack) and a silent link isn't taken for one held elsewhere. Its link may come and go meanwhile.
+    public private(set) var isHeldForFirmwareUpdate = false
 
     /// Latest snapshot first, then every change. Single consumer.
     nonisolated public let statusUpdates: AsyncStream<CaptureStatus>
@@ -236,6 +239,36 @@ public actor DrainCoordinator {
         await apply(connection.handle(.choose(id)))
     }
 
+    /// Holds the pendant for a firmware update, before its link is up (first setup reads its version first) or while
+    /// it is connected: from now on nothing is written to it until `releaseFirmwareUpdateHold`.
+    public func holdForFirmwareUpdate() { isHeldForFirmwareUpdate = true }
+
+    /// While held: lets go of its link (resting, as after a drain), so the uploader's own link is the only one, as Omi's
+    /// app does before an update. The release reconnects it.
+    public func releaseLinkForFirmwareUpdate() async {
+        guard isHeldForFirmwareUpdate, let peripheral = session?.peripheral else { return }
+        await apply(connection.handle(.release(peripheral)))
+    }
+
+    /// Ends the hold and syncs as usual. `afterUpdate`: the Omi may run other firmware now, so Device Information is
+    /// read again on its next link (an update restarts it, which drops the link), and that link is started.
+    public func releaseFirmwareUpdateHold(afterUpdate: Bool) async {
+        guard isHeldForFirmwareUpdate else { return }
+        isHeldForFirmwareUpdate = false
+        if afterUpdate {
+            status.firmwareRevision = nil
+            status.modelNumber = nil
+        }
+        if let current = session {
+            // The firmware gate stays the one way in: a link it hasn't admitted yet is checked first.
+            guard current.isFirmwareChecked else { return await checkFirmware(current.generation) }
+            watchHandshake(current.generation)
+            await startCycle(current.generation)
+        } else {
+            await apply(connection.handle(.start(knownDevice: nil)))
+        }
+    }
+
     /// Replaces the Pendant: drops saved state and scans for any model again.
     public func forget() async {
         scanKind = nil
@@ -261,6 +294,8 @@ public actor DrainCoordinator {
         case .linkUp(let id):
             status.lastContact = now()
             linkRevision = nil
+            // A model from an earlier link never counts, like its revision.
+            status.modelNumber = nil
             await apply(connection.handle(.linkUp(id)))
         case .ready(let id, let kind):
             status.deviceKind = kind
@@ -269,6 +304,7 @@ public actor DrainCoordinator {
             linkRevision = revision
             status.firmwareRevision = revision
             if let current = session, !current.isFirmwareChecked { await admit(revision, current.generation) }
+        case .modelNumber(let model): status.modelNumber = model
         case .pairingRequired(let id): await apply(connection.handle(.pairingRequired(id)))
         case .disconnected(let id, let reason): await apply(connection.handle(.disconnected(id, reason)))
         case .batteryLevel(let level):
@@ -416,7 +452,8 @@ public actor DrainCoordinator {
     func send(_ command: PendantCommand, _ generation: UInt64, purpose: StatusPurpose? = nil) async
         -> Int64?
     {
-        guard var current = session, current.generation == generation, current.isFirmwareChecked,
+        guard !isHeldForFirmwareUpdate, var current = session, current.generation == generation,
+            current.isFirmwareChecked,
             let (writes, requestID) = current.codec.encode(command)
         else { return nil }
         if let purpose { current.queries.append((requestID, purpose)) }
@@ -501,7 +538,8 @@ public actor DrainCoordinator {
     }
 
     private func handshakeTimedOut(_ generation: UInt64) async {
-        guard let current = session, current.generation == generation, !current.hasReplied else { return }
+        guard !isHeldForFirmwareUpdate, let current = session, current.generation == generation, !current.hasReplied
+        else { return }
         await apply(connection.handle(.unresponsive(current.peripheral)))
     }
 

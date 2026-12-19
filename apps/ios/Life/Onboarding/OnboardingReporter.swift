@@ -82,7 +82,8 @@ final class OnboardingReporter {
                 event, kind: p.kind.rawValue, seconds: now.timeIntervalSince(p.since), state: state, reason: reason))
     }
 
-    private func send(_ report: PhoneReport) {
+    /// An event that is no step's nor pairing's (an Omi firmware update's), with the same rules.
+    func send(_ report: PhoneReport) {
         guard life.isPaired, !life.isOutOfReach else { return }
         let api = life.api
         Task {

@@ -169,6 +169,14 @@ describe("POST /reporting/phone", (): void => {
           kind: "limitless",
           seconds: 80,
         },
+        {
+          event: "pendant_firmware_update",
+          from: "3.0.24",
+          kind: "omi",
+          seconds: 70,
+          state: "succeeded",
+          to: "3.0.26",
+        },
       ];
       for (const body of sent) {
         expect((await post("phone", body)).status).toBe(204);

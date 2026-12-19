@@ -506,7 +506,7 @@ extension OmiHarness {
         await harness.fake.record(10)
         await harness.run {
             #expect(await harness.rested())
-            await harness.fake.reportFirmware(nil)
+            await harness.fake.reportFirmware(nil, model: nil)
             await harness.fake.record(5)
             await harness.coordinator.syncNow()
             #expect(await eventually { await harness.fake.connectionCount == 2 })
@@ -517,6 +517,7 @@ extension OmiHarness {
         }
         #expect(await harness.reads == [0], "nothing read on the link with no revision")
         #expect(await harness.coordinator.status.firmwareRevision == nil, "the screen says none was read")
+        #expect(await harness.coordinator.status.modelNumber == nil, "nor the model of an earlier link")
     }
 
     @Test func tryAgainRechecksTheFirmware() async throws {
@@ -542,6 +543,71 @@ extension OmiHarness {
         await eventually {
             guard case .busyElsewhere = await coordinator.status.connection else { return false }
             return await coordinator.session == nil
+        }
+    }
+}
+
+/// An Omi firmware update holds the pendant: nothing is written to it, so no drain runs, until it lets go.
+extension OmiDrain {
+    @Test func anUpdateHoldWritesNothingUntilReleased() async throws {
+        let harness = OmiHarness(freesOnDelivery: false, custody: true)
+        await harness.fake.record(20)
+        await harness.coordinator.holdForFirmwareUpdate()
+        await harness.run {
+            #expect(
+                await eventually {
+                    if case .ready = await harness.coordinator.status.connection { true } else { false }
+                })
+            let status = await harness.coordinator.status
+            #expect(status.firmwareRevision == "3.0.24")
+            #expect(status.modelNumber == OmiFirmwareUpdate.cv1Model)
+            await harness.coordinator.syncNow()
+            #expect(await harness.fake.commands.isEmpty, "no INFO, read or ADVANCE while held")
+            #expect(await harness.fake.clockSets == 0)
+            await harness.coordinator.releaseFirmwareUpdateHold(afterUpdate: false)
+            #expect(await harness.rested())
+        }
+        #expect(await harness.stored == Array(0..<20))
+    }
+
+    /// First setup of a 3.0.19 Omi: the firmware gate lets go of it, the update runs from there, and the release
+    /// connects again and drains it on the new firmware, through the gate.
+    @Test func anOmiTheGateLetGoOfDrainsAfterItsUpdate() async throws {
+        let harness = OmiHarness(freesOnDelivery: false, custody: true)
+        await harness.fake.reportFirmware("3.0.19")
+        await harness.fake.record(20)
+        await harness.run {
+            #expect(await harness.isLetGo())
+            await harness.coordinator.holdForFirmwareUpdate()
+            await harness.coordinator.releaseLinkForFirmwareUpdate()
+            await harness.fake.reportFirmware("3.0.26")
+            await harness.coordinator.releaseFirmwareUpdateHold(afterUpdate: true)
+            #expect(await harness.rested())
+        }
+        #expect(await harness.stored == Array(0..<20))
+        #expect(await harness.coordinator.status.firmwareRevision == "3.0.26")
+    }
+
+    @Test func releasingAfterAnUpdateReadsItsVersionAgain() async throws {
+        let harness = OmiHarness(freesOnDelivery: false, custody: true)
+        await harness.coordinator.holdForFirmwareUpdate()
+        await harness.run {
+            #expect(
+                await eventually {
+                    if case .ready = await harness.coordinator.status.connection { true } else { false }
+                })
+            #expect(await harness.coordinator.status.firmwareRevision == "3.0.24")
+            // Life lets go of its link before the uploader's, as Omi's app does.
+            await harness.coordinator.releaseLinkForFirmwareUpdate()
+            #expect(
+                await eventually {
+                    if case .resting = await harness.coordinator.status.connection { true } else { false }
+                })
+            #expect(await harness.fake.commands.isEmpty)
+            await harness.fake.reportFirmware("3.0.26")
+            await harness.coordinator.releaseFirmwareUpdateHold(afterUpdate: true)
+            #expect(await eventually { await harness.coordinator.status.firmwareRevision == "3.0.26" })
+            #expect(await harness.fake.connectionCount == 2, "the release connects again")
         }
     }
 }

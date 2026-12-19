@@ -31,6 +31,9 @@ public enum TransportEvent: Sendable, Equatable {
     case batteryLevel(Int)
     /// Device Information's firmware revision (0x2A26), read once per link. Only the Omi's is read.
     case firmwareRevision(String)
+    /// Device Information's model number (0x2A24), read with the firmware revision: which Omi hardware it is
+    /// (`OmiFirmwareUpdate`).
+    case modelNumber(String)
     case disconnected(UUID, DisconnectReason)
 }
 

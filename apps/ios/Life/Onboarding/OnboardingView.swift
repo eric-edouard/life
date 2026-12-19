@@ -367,6 +367,7 @@ struct OnboardingView: View {
             )
             .padding(.leading, indent).padding(.top, Metrics.Spacing.s)
             .appears(Motion.arrives)
+            OmiUpdateSection(isPairing: true).padding(.leading, indent).padding(.top, Metrics.Spacing.s)
         }
 
         if isOpen && !isApproved {

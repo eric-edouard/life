@@ -11,6 +11,8 @@ public struct PhoneReport: Codable, Equatable, Sendable {
     public var state: String?
     public var reason: String?
     public var firmware: String?
+    public var from: String?
+    public var to: String?
 
     /// `onboarding_step_shown`, `_done` or `_skipped`; `step` is a `PhoneAccess`'s raw value, `pair` or `all_set`.
     public static func step(_ outcome: String, _ step: String, seconds: TimeInterval) -> PhoneReport {
@@ -31,6 +33,16 @@ public struct PhoneReport: Codable, Equatable, Sendable {
         guard let match = revision.firstMatch(of: /\d{1,3}(?:\.\d{1,5}){1,3}/) else { return nil }
         return PhoneReport(
             event: "pendant_firmware_read", seconds: whole(seconds), kind: kind, firmware: String(match.output))
+    }
+
+    /// `pendant_firmware_update`: an Omi update's `state` (`started`, `succeeded`, `failed` with `reason`), the versions
+    /// before and after as numbers alone, and seconds since it started.
+    public static func firmwareUpdate(
+        _ state: String, from: String, to: String, seconds: TimeInterval, reason: String? = nil
+    ) -> PhoneReport {
+        PhoneReport(
+            event: "pendant_firmware_update", seconds: whole(seconds), kind: "omi", state: state, reason: reason,
+            from: from, to: to)
     }
 
     private static func whole(_ seconds: TimeInterval) -> Int {

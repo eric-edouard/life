@@ -55,7 +55,9 @@ struct LifeApp: App {
     #if DEBUG
         /// The design system's catalog, one page of it (`-catalog values 600`: its page, then where to start), instead of the app.
         @ViewBuilder private var catalogOrRoot: some View {
-            if let demo = PendantDemo.selected {
+            if OmiUpdateStates.isSelected {
+                OmiUpdateStates()
+            } else if let demo = PendantDemo.selected {
                 PendantDemo(state: demo).stores(of: appDelegate)
             } else if let at = CommandLine.arguments.firstIndex(of: "-catalog") {
                 let rest = CommandLine.arguments.dropFirst(at + 1)
@@ -144,6 +146,7 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
         // Shortcuts and the Recording control may launch the app just to run an intent; it reaches capture here.
         let capture = capture
         AppDependencyManager.shared.add(dependency: capture)
+        capture.omiUpdate.report = { [weak self] report in self?.onboarding.reporter.send(report) }
         capture.notifier.card = { [weak self] pushId, kept, life, client in
             await self?.life.notifiedCard(pushId: pushId, kept: kept, life: life, client: client)
         }

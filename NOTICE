@@ -9,3 +9,35 @@ License 2.0 (licenses/Apache-2.0.txt), and changed for Life:
   This product includes software developed at n8n GmbH (https://n8n.io/).
 
 Each adapted file names its origin in a comment.
+
+The iPhone app carries Omi's firmware image to update an Omi pendant
+(apps/ios/Life/Pendant/OmiFirmware/omi-cv1-3.0.26.bin), unchanged: omi.signed.bin
+from the release Omi_CV1_v3.0.26 (asset Omi_CV1_OTA_v3.0.26.zip, SHA-256
+57428891849009c1340d9059de713214340ede3c7cfa0c5eed425ac2204d64c7; the image's
+SHA-256 69ce6c482ee27216e8cd3ed153c0873af1747362d61aea8dd8e7611c3a6ffcfa), of
+https://github.com/BasedHardware/omi, licensed under the MIT License:
+
+  Copyright (c) 2024 Based Hardware Contributors
+
+  Permission is hereby granted, free of charge, to any person obtaining a copy
+  of this software and associated documentation files (the "Software"), to deal
+  in the Software without restriction, including without limitation the rights
+  to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+  copies of the Software, and to permit persons to whom the Software is
+  furnished to do so, subject to the following conditions:
+
+  The above copyright notice and this permission notice shall be included in
+  all copies or substantial portions of the Software.
+
+  THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+  IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+  FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+  AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+  LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+  OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+  SOFTWARE.
+
+The iPhone app links nRF Connect Device Manager (iOSMcuManagerLibrary,
+https://github.com/NordicSemiconductor/IOS-nRF-Connect-Device-Manager),
+Copyright Nordic Semiconductor ASA, licensed under the Apache License 2.0
+(licenses/Apache-2.0.txt), unchanged.

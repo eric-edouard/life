@@ -29,6 +29,7 @@ public actor CoreBluetoothTransport: PendantTransport {
     private let omiDimRatioUUID = CBUUID(string: OmiGATT.dimRatio)
     private let deviceInfoUUID = CBUUID(string: OmiGATT.deviceInfoService)
     private let firmwareRevisionUUID = CBUUID(string: OmiGATT.firmwareRevision)
+    private let modelNumberUUID = CBUUID(string: OmiGATT.modelNumber)
 
     nonisolated public let events: AsyncStream<TransportEvent>
     private let continuation: AsyncStream<TransportEvent>.Continuation
@@ -213,7 +214,9 @@ public actor CoreBluetoothTransport: PendantTransport {
             case omiStorageUUID: target.discoverCharacteristics([omiControlUUID], for: service)
             case omiTimeUUID: target.discoverCharacteristics([omiClockUUID], for: service)
             case omiSettingsUUID where kind == .omi: target.discoverCharacteristics([omiDimRatioUUID], for: service)
-            case deviceInfoUUID where kind == .omi: target.discoverCharacteristics([firmwareRevisionUUID], for: service)
+            case deviceInfoUUID where kind == .omi:
+                target.discoverCharacteristics(
+                    [firmwareRevisionUUID, modelNumberUUID], for: service)
             default: break
             }
         }
@@ -233,7 +236,7 @@ public actor CoreBluetoothTransport: PendantTransport {
             // Kept only if writable: a write the firmware can't take would hold the one write queue.
             case omiDimRatioUUID where characteristic.properties.contains(.write):
                 lightCharacteristic = characteristic
-            case firmwareRevisionUUID: target.readValue(for: characteristic)
+            case firmwareRevisionUUID, modelNumberUUID: target.readValue(for: characteristic)
             case batteryLevelUUID:
                 batteryCharacteristic = characteristic
                 target.readValue(for: characteristic)
@@ -276,6 +279,7 @@ public actor CoreBluetoothTransport: PendantTransport {
         case dataUUID, omiControlUUID: continuation.yield(.notification(value))
         case batteryLevelUUID: if let level = value.first { continuation.yield(.batteryLevel(Int(level))) }
         case firmwareRevisionUUID: continuation.yield(.firmwareRevision(String(decoding: value, as: UTF8.self)))
+        case modelNumberUUID: continuation.yield(.modelNumber(String(decoding: value, as: UTF8.self)))
         default: break
         }
     }

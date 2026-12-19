@@ -14,6 +14,11 @@ packages:
   Lottie:
     url: https://github.com/airbnb/lottie-spm
     exactVersion: 4.6.1
+  # nRF Connect Device Manager (Nordic, Apache 2.0): uploads Omi firmware the app carries over Bluetooth (MCUmgr), as
+  # Omi's own app does. Reaches no network. Pinned exact.
+  McuManager:
+    url: https://github.com/NordicSemiconductor/IOS-nRF-Connect-Device-Manager
+    exactVersion: 1.15.2
 settings:
   base:
     # The two settings to change to build under another team: every bundle id, the app group and the background
@@ -106,6 +111,8 @@ targetTemplates:
       - package: LifeKit
         product: ContextMarkdown
       - package: Lottie
+      - package: McuManager
+        product: iOSMcuManagerLibrary
       # IrohLib inside: embedded once here, linked by the notification extensions.
       - package: LifeKit
         product: MacLinkFramework

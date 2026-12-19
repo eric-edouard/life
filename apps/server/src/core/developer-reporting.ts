@@ -41,7 +41,7 @@ const Features = z.enum(["life_asked", "messages_searched"]);
 const THIRTY_DAYS_IN_SECONDS = 2_592_000;
 const Seconds = z.int().nonnegative().max(THIRTY_DAYS_IN_SECONDS);
 const PendantKind = z.enum(["omi", "limitless"]);
-// A firmware version as numbers alone ("1.1.20"): never the raw text a device sent.
+// A firmware version as numbers alone ("1.1.20", "3.0.19"): never the raw text a device sent.
 const FirmwareVersion = z.string().regex(/^\d{1,3}(\.\d{1,5}){1,3}$/u);
 const PhoneEvent = z.union([
   z
@@ -121,6 +121,20 @@ const PhoneEvent = z.union([
       firmware: FirmwareVersion,
       kind: PendantKind,
       seconds: Seconds,
+    })
+    .strict(),
+  // An Omi firmware update from the phone: seconds since it started, the version before and the one it carries.
+  z
+    .object({
+      event: z.literal("pendant_firmware_update"),
+      from: FirmwareVersion,
+      kind: z.literal("omi"),
+      reason: z
+        .enum(["upload_failed", "timed_out", "not_installed", "no_reconnect"])
+        .optional(),
+      seconds: Seconds,
+      state: z.enum(["started", "succeeded", "failed"]),
+      to: FirmwareVersion,
     })
     .strict(),
 ]);

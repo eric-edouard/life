@@ -18,6 +18,8 @@ public enum OmiGATT {
     public static let dimRatio = "19B10011-E8F2-537E-4F6C-D104768A1214"
     public static let deviceInfoService = "180A"
     public static let firmwareRevision = "2A26"
+    /// Device Information's model number: which Omi hardware it is (`OmiFirmwareUpdate`).
+    public static let modelNumber = "2A24"
 }
 
 /// Ring commands, written with response to `OmiGATT.storageControl`. CLEAR (0x13) is deliberately not representable.

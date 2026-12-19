@@ -43,6 +43,16 @@ public enum ConnectionState: Sendable, Equatable {
 }
 
 extension ConnectionState {
+    /// The pendant this state is about, when it names one.
+    public var peripheral: UUID? {
+        switch self {
+        case .connecting(let id), .discovering(let id), .pairingPending(let id), .ready(let id), .busyElsewhere(let id),
+            .disconnected(let id, _), .resting(let id):
+            id
+        case .idle, .bluetoothOff, .unauthorized, .unsupported, .scanning, .scanTimedOut, .choosing: nil
+        }
+    }
+
     /// Its case on the wire (the heartbeat's openapi enum, developer reporting's `state`), without payloads: those carry
     /// Bluetooth identifiers. Choosing is still looking to the server; onboarding's reporting names it
     /// `several_nearby`.

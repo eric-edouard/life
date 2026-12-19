@@ -117,6 +117,24 @@ or unreadable one is let go of without reconnecting until the owner updates it a
   ADVANCE_ID past what it fsync'd, a new life on a new ring id) and sends each record raw to the server under its own source, `android-omi`.
 - **The light.** Pendant light and Developer tools' Pendant light off write the dim ratio (`19B10011`, one byte 0 to
   100, kept on the device; 0 is dark, `led.c`), checked at `Omi_CV1_v3.0.26` (19 Dec 2026).
+- **Updating it.** The iPhone app carries Omi's 3.0.26 image (`apps/ios/Life/Pendant/OmiFirmware/`, pinned by its
+  SHA-256 in a test) and uploads it over MCUmgr (Nordic's iOSMcuManagerLibrary), as Omi's app does: no download.
+  Offered only to a CV1 (Device Information model "Omi CV 1", or no model read and a 3.x revision; no hardware check,
+  as 3.0.2 to 3.0.9 report "Based Hardware Omi") on 3.0.6 to 3.0.19 or 3.0.22 to 3.0.25, with 30 % battery or on the
+  charger (`OmiFirmwareUpdate`). First setup asks before the first sync; a paired Omi gets a quiet row on the Pendant
+  screen. The drain is held from the upload's start until the uploader ends, and Life drops its own link 2 s before
+  the uploader's (Omi's `prepareDFU`). The update counts only when the revision reads 3.0.26 after the restart; a
+  restart on the old firmware may be tried once more on his tap, and after a second one an Omi on 3.0.19 or older
+  can't be used, while one on 3.0.22 to 3.0.25 syncs as before. Below 3.0.6 Life can't use or update it. Evidence,
+  checked on 19 Dec 2026 (the full table: `docs/plans/2026-12-19-pendant-firmware-updates.md`):
+  - Every CV1 tag from 3.0.2 to 3.0.26 builds MCUmgr's Bluetooth DFU; its MCUboot is overwrite-only with downgrade
+    prevention, so nothing reverts. The upload is confirm-only, as Omi's app and jig: a test would mean nothing.
+  - 3.0.2 to 3.0.5 builds carry the stock loader (`cv1-bootloader-release-audit.md`) and Omi's own floor was 3.0.6.
+  - 3.0.20 and 3.0.21 are never offered: Omi's 3.0.26 release asks for at least 3.0.22, BasedHardware/omi#28982 counts
+    63 of 127 updates from 3.0.21 ending `not_installed`, and #23940 with `cv1-manufacturing-and-field-recovery.md`
+    says units shipped on 3.0.21 have a loader that can't read the staged image. Those sync as they are.
+  - 3.0.19 and older keep audio in LittleFS on the SD card; 3.0.20 on use a raw ring, and 3.0.26 starts an empty ring
+    when it finds none, so what such an Omi recorded before can't be read after the update. The offer says so.
 - **Left out.** The button, sound activity, pause and resume, live audio: the Pendant screen and Settings
   hide the controls for a paired Omi. The heartbeat ignores the Omi's link and recording, and the Pendant screen
   otherwise shows it with the Limitless Pendant's words.

@@ -149,6 +149,9 @@ public struct CaptureStatus: Sendable, Equatable {
     /// drains it at all and whether it frees records on delivery (`OmiFirmware`); a Limitless Pendant's comes from its
     /// `DeviceInfo` and only identifies it.
     public var firmwareRevision: String?
+    /// The Omi's model number (Device Information), which says whether Life's firmware image fits it
+    /// (`OmiFirmwareUpdate`).
+    public var modelNumber: String?
 
     public init() {}
 }

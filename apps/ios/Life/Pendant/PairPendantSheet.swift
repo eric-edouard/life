@@ -97,6 +97,7 @@ struct PairPendantSheet: View {
             VStack(alignment: .leading, spacing: Metrics.Spacing.l) {
                 if connection != .scanTimedOut { RowGroup(surface: .sheet) { checks(failedAt: 1) } }
                 Text(reason).font(.line).foregroundStyle(Palette.muted)
+                OmiUpdateSection(isPairing: true)
             }
         }
     }

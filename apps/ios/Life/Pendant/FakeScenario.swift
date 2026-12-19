@@ -27,8 +27,13 @@
         case firstSync
         /// An Omi on firmware 3.0.21, which frees records on delivery: drained, then let go until the next sync.
         case omi
-        /// An Omi on firmware 3.0.19, which never answers INFO: blocked until it is updated (`OmiFirmware.isTooOld`).
-        case omiFirmwareTooOld
+        /// First setup of an Omi on 3.0.19, 80 % battery: Life offers its update before the first sync.
+        case omiOldFirmware
+        /// The same at 12 %, off the charger: the update waits for power.
+        case omiOldFirmwareLowBattery
+        /// A paired Omi on 3.0.24: the Pendant screen's quiet update row. `-fakeOmiUpdate` picks how its update
+        /// ends (`FakeOmiUpload.Outcome`).
+        case omiUpdateAvailable
 
         static let launchKey = "fakePendant"
 
@@ -39,16 +44,24 @@
             UserDefaults.standard.string(forKey: launchKey).flatMap(FakeScenario.init)
         }
 
-        /// Every scenario but `neverSetUp` and `severalNearby` is a Pendant paired before, like a relaunch.
-        var isSetUp: Bool { self != .neverSetUp && self != .severalNearby }
+        /// Every scenario but `neverSetUp`, `severalNearby` and the first setups of an old Omi is a Pendant paired
+        /// before, like a relaunch.
+        var isSetUp: Bool {
+            ![.neverSetUp, .severalNearby, .omiOldFirmware, .omiOldFirmwareLowBattery].contains(self)
+        }
 
         /// The simulated device and its Bluetooth identifier.
         func makeTransport() async -> (any PendantTransport, UUID) {
-            if self == .omi || self == .omiFirmwareTooOld {
-                let omi = FakeOmiTransport()
-                if self == .omiFirmwareTooOld { await omi.reportFirmware("3.0.19") }
+            switch self {
+            case .omi, .omiOldFirmware, .omiOldFirmwareLowBattery, .omiUpdateAvailable:
+                let omi = FakeOmiTransport(custody: self == .omiUpdateAvailable)
                 await omi.record(600)
+                if self == .omiOldFirmware || self == .omiOldFirmwareLowBattery {
+                    await omi.reportFirmware("3.0.19")
+                }
+                await omi.setBattery(self == .omiOldFirmwareLowBattery ? 12 : 80)
                 return (omi, omi.id)
+            default: break
             }
             // Real firmware applies a pause or resume a moment after the command, so the pending state shows.
             let fake = FakePendantTransport(
@@ -109,10 +122,78 @@
                 await fake.record(pages: 3_000)
             case .firstSync:
                 await fake.record(pages: 6_000)
-            case .omi, .omiFirmwareTooOld:
+            case .omi, .omiOldFirmware, .omiOldFirmwareLowBattery, .omiUpdateAvailable:
                 break
             }
             return (fake, fake.id)
+        }
+    }
+#endif
+
+#if DEBUG
+    import Capture
+    import Foundation
+    import PendantProtocol
+
+    /// A simulated MCUmgr upload to a fake Omi: about ten seconds of progress, four of installing, then its restart.
+    final class FakeOmiUpload: OmiImageUpload {
+        /// How it ends, from the launch argument `-fakeOmiUpdate <name>`; installed by default.
+        enum Outcome: String {
+            case installed, notInstalled, uploadFailed, unreachable
+            static var selected: Outcome {
+                UserDefaults.standard.string(forKey: "fakeOmiUpdate").flatMap(Outcome.init) ?? .installed
+            }
+        }
+
+        private let omi: FakeOmiTransport
+        private let version: String
+        private var task: Task<Void, Never>?
+
+        init(omi: FakeOmiTransport, version: String) {
+            self.omi = omi
+            self.version = version
+        }
+
+        func start() -> AsyncStream<OmiUpdateEvent> {
+            let (events, continuation) = AsyncStream<OmiUpdateEvent>.makeStream()
+            let outcome = Outcome.selected
+            let omi = omi
+            let version = version
+            task = Task {
+                let total = 269_100
+                for step in 1...20 {
+                    guard await Self.pause(.milliseconds(500)) else { break }
+                    if outcome == .uploadFailed, step == 12 {
+                        continuation.yield(.uploaderEnded(failed: true))
+                        continuation.finish()
+                        return
+                    }
+                    continuation.yield(.sent(bytes: total * step / 20, of: total))
+                }
+                continuation.yield(.uploaded)
+                // The Omi swaps the image in before it restarts.
+                guard await Self.pause(.seconds(4)) else { return }
+                switch outcome {
+                case .installed: await omi.reportFirmware(version)
+                case .unreachable: await omi.setInRange(false)
+                case .notInstalled, .uploadFailed: break
+                }
+                await omi.restart()
+                continuation.yield(.uploaderEnded(failed: false))
+                continuation.finish()
+            }
+            return events
+        }
+
+        func cancel() { task?.cancel() }
+
+        private static func pause(_ duration: Duration) async -> Bool {
+            do {
+                try await Task.sleep(for: duration)
+                return true
+            } catch {
+                return false
+            }
         }
     }
 #endif

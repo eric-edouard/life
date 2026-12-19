@@ -79,7 +79,7 @@ extension DrainCoordinator {
     }
 
     func startCycle(_ generation: UInt64) async {
-        guard let current = session, current.generation == generation else { return }
+        guard !isHeldForFirmwareUpdate, let current = session, current.generation == generation else { return }
         guard current.drain == nil, !current.awaitingInfo, !current.queries.contains(where: { $0.purpose == .drain })
         else {
             // Coalesced: the drain or query under way answers it, then one more look (`finish`).

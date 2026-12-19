@@ -92,6 +92,23 @@ const pairing = [
     kind: "limitless",
     seconds: 80,
   },
+  {
+    event: "pendant_firmware_update",
+    from: "3.0.19",
+    kind: "omi",
+    seconds: 0,
+    state: "started",
+    to: "3.0.26",
+  },
+  {
+    event: "pendant_firmware_update",
+    from: "3.0.19",
+    kind: "omi",
+    reason: "not_installed",
+    seconds: 95,
+    state: "failed",
+    to: "3.0.26",
+  },
 ] as const;
 
 describe("the phone's onboarding and pendant pairing", (): void => {
@@ -134,6 +151,9 @@ describe("the phone's onboarding and pendant pairing", (): void => {
       { ...pairing[6], firmware: "v1.1.20" },
       { ...pairing[6], firmware: "1" },
       { ...pairing[6], firmware: "" },
+      { ...pairing[7], from: "Omi CV 1 by Sam" },
+      { ...pairing[7], kind: "limitless" },
+      { ...pairing[8], reason: "Sam's phone died" },
     ]) {
       expect(PhoneEvent.safeParse(bad).success).toBe(false);
     }
