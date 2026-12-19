@@ -606,10 +606,11 @@ def dictate(models: Models, samples, *, preview: bool = False, gone=lambda: Fals
         }
 
 
-def transcribe(models: Models, samples) -> dict:
+def transcribe(models: Models, samples, *, preemptible: bool = True) -> dict:
     import torch
 
-    wait_for_interactive_clear()
+    if preemptible:
+        wait_for_interactive_clear()
     with nemotron_lock, torch.inference_mode():
         processor = models.processor
         nemotron = models.nemotron
@@ -619,7 +620,8 @@ def transcribe(models: Models, samples) -> dict:
         _touch(models, "nemotron")
     turns = exclusive([{"end": s["End"], "speaker": str(s["Speaker"]), "start": s["Start"]} for s in found])
     for turn in turns:
-        wait_for_interactive_clear()
+        if preemptible:
+            wait_for_interactive_clear()
         piece = samples[int(turn["start"] * SAMPLE_RATE) : int(turn["end"] * SAMPLE_RATE)]
         judged = piece.size >= LANGUAGE_MIN_SECONDS * SAMPLE_RATE
         turn["language"], turn["scores"] = language(models, piece) if judged else (None, None)
@@ -627,7 +629,7 @@ def transcribe(models: Models, samples) -> dict:
         "durationSeconds": samples.size / SAMPLE_RATE,
         "models": {name: provenance(name) for name in ("nemotron", "voxlingua", "parakeet")},
         "turns": turns,
-        "words": words_of(parakeet_tokens_sliced(models, samples, yield_to_interactive=True)),
+        "words": words_of(parakeet_tokens_sliced(models, samples, yield_to_interactive=preemptible)),
     }
 
 
@@ -900,6 +902,17 @@ class Handler(BaseHTTPRequestHandler):
                 return self.reply(200, heard)
             if self.path == "/transcribe":
                 samples = read_audio(body)
+                if priority == "interactive":
+                    if self.models is None:
+                        return self.reply(503, {"error": "busy"}, {"Retry-After": RETRY_AFTER})
+                    try:
+                        with interactive_gate():
+                            if self.caller_gone():
+                                return None
+                            heard = transcribe(self.models, samples, preemptible=False)
+                    except Exception as error:
+                        return self.reply(500, {"error": type(error).__name__})
+                    return self.reply(200, heard)
                 return self.run(lambda models: transcribe(models, samples), lambda heard: heard, priority)
             clips = clips_of(read_audio(body), parse_ranges(self.headers.get("X-Ranges", "")))
         except ValueError as error:

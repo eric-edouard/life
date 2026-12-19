@@ -148,6 +148,9 @@ export function queueCache(db: Db, workerUrl: string) {
       const { building, value } = voiceMap.trigger();
       return value ? { ...value, building } : null;
     },
+    warm() {
+      cards.trigger();
+    },
   };
 }
 

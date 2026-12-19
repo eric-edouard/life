@@ -397,3 +397,43 @@ test("with the embedder down, every word typed still finds a passage, in any ord
     "the ferry to the island departs early tomorrow",
   ]);
 });
+
+test("live query pauses background indexing before the next passage batch", async () => {
+  const fake = fakeEmbedder();
+  const order: string[] = [];
+  const firstPassageStarted = Promise.withResolvers<void>();
+  const releaseFirstPassage = Promise.withResolvers<void>();
+  const releaseQuery = Promise.withResolvers<void>();
+  let passageCalls = 0;
+  const { app, search } = setup({
+    ...fake,
+    embed: async (texts, as) => {
+      if (as === "passage") {
+        passageCalls += 1;
+        order.push(`passage:${passageCalls}`);
+        if (passageCalls === 1) {
+          firstPassageStarted.resolve();
+          await releaseFirstPassage.promise;
+        }
+      } else {
+        order.push("query:start");
+        await releaseQuery.promise;
+        order.push("query:end");
+      }
+      return fake.embed(texts, as);
+    },
+  });
+  conversation(app, ["first conversation about coffee"]);
+  conversation(app, ["second conversation about tea"]);
+  const indexing = search.index();
+  await firstPassageStarted.promise;
+  // Launch a live query while background indexing is between conversation 1 and 2.
+  const querying = search.query({ limit: 10, text: "coffee" });
+  releaseFirstPassage.resolve();
+  // Give the event loop a tick so background indexing would start passage:2 if unpaused.
+  await new Promise((r) => setTimeout(r, 15));
+  expect(order).toEqual(["passage:1", "query:start"]);
+  releaseQuery.resolve();
+  await Promise.all([querying, indexing]);
+  expect(order).toEqual(["passage:1", "query:start", "query:end", "passage:2"]);
+});

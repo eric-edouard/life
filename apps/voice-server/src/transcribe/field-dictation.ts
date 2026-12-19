@@ -16,7 +16,7 @@ import type { TranscriptionConfig } from "./config";
 import { hearFirst, hearRouted, textFrom } from "./hear-routed";
 import type { JobWorker } from "./jobs";
 import { transcribeComposerRemote } from "./mai";
-import { transcribeComposer } from "./speech-service";
+import { transcribeComposer, withDictationPriority } from "./speech-service";
 
 // The owner waits at the field: a MAI slot frees when any send ends, and dictation goes first.
 const SLOT_WAIT_MS = 60_000;
@@ -93,11 +93,13 @@ export function fieldDictation({
   ): Promise<Said> {
     const { signal } = new AbortController();
     const sentAt = performance.now();
-    const said = await hearFirst({ config, db }, bytes, seconds, {
-      at: clock(),
-      priority: "interactive",
-      signal,
-    });
+    const said = await withDictationPriority(() =>
+      hearFirst({ config, db }, bytes, seconds, {
+        at: clock(),
+        priority: "interactive",
+        signal,
+      })
+    );
     if ("error" in said) {
       return said.error === "invalid_audio"
         ? { error: "invalid_audio", message: said.message }

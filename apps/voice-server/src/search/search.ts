@@ -108,7 +108,8 @@ async function indexConversation(
   embedder: Embedder,
   conversationId: string,
   seq: number,
-  centroids: readonly Float32Array[]
+  centroids: readonly Float32Array[],
+  beforeBackgroundEmbed: () => Promise<void> = async () => {}
 ): Promise<{ embedded: number; passages: number }> {
   const loaded = loadTurns(db, conversationId);
   const passages = (loaded ? cutPassages(loaded.turns) : []).map((p) => ({
@@ -126,6 +127,7 @@ async function indexConversation(
     ),
   ];
   if (missing.length > 0) {
+    await beforeBackgroundEmbed();
     const vectors = await embedAll(
       embedder,
       missing.map(([, text]) => text)
@@ -162,7 +164,12 @@ async function indexConversation(
 // a sweep cut off finds them again. First, passages of conversations that aren't live go: search is
 // derived from live conversations only (a retirement deletes its own, this catches anything older).
 // Returns the seq read through.
-async function indexStale(db: Db, embedder: Embedder, since: number | null) {
+async function indexStale(
+  db: Db,
+  embedder: Embedder,
+  since: number | null,
+  beforeBackgroundEmbed: () => Promise<void> = async () => {}
+) {
   const from = since ?? latestIndexedSeq(db);
   const touched = touchedSince(db, from);
   invalidatePassages(db, touched.ids);
@@ -173,7 +180,15 @@ async function indexStale(db: Db, embedder: Embedder, since: number | null) {
       break;
     }
     for (const id of ids) {
-      await indexConversation(db, embedder, id, touched.through, centroids);
+      await beforeBackgroundEmbed();
+      await indexConversation(
+        db,
+        embedder,
+        id,
+        touched.through,
+        centroids,
+        beforeBackgroundEmbed
+      );
     }
   }
   await trainClustersIfDue(db, embedder.model);
@@ -279,19 +294,45 @@ export function searchFor(
 ): Search {
   // The change log read through; null until the first sweep.
   let cursor: number | null = null;
+  // Interactive search priority gate: background indexing yields before embedding whenever live queries are in flight.
+  let activeQueries = 0;
+  let queryWaiters: (() => void)[] = [];
+  const waitForInteractiveQueries = () =>
+    activeQueries === 0
+      ? Promise.resolve()
+      : new Promise<void>((resolve) => {
+          queryWaiters.push(resolve);
+        });
   // A sweep runs again when asked during one.
   const sweep = singleFlight(async () => {
-    cursor = await indexStale(db, embedder, cursor);
+    cursor = await indexStale(db, embedder, cursor, waitForInteractiveQueries);
   });
   return {
     index: () =>
       sweep().catch((error: unknown) => reportError(db, "search index", error)),
     query: async (q) => {
-      const vector = await embedder.embed([q.text], "query").then(
-        ([v]) => v,
-        (error: unknown) => reportError(db, "search query", error)
-      );
-      return rank(db, embedder.model, vector || undefined, q);
+      activeQueries += 1;
+      let vector: number[] | undefined;
+      try {
+        vector =
+          (await embedder.embed([q.text], "query").then(
+            ([v]) => v,
+            (error: unknown) => {
+              reportError(db, "search query", error);
+              return undefined;
+            }
+          )) || undefined;
+      } finally {
+        activeQueries -= 1;
+        if (activeQueries === 0 && queryWaiters.length > 0) {
+          const wake = queryWaiters;
+          queryWaiters = [];
+          for (const resolve of wake) {
+            resolve();
+          }
+        }
+      }
+      return rank(db, embedder.model, vector, q);
     },
   };
 }

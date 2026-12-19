@@ -62,6 +62,8 @@ if (config.AUDIO_DIR) {
 }
 const queue = queueCache(db, VOICE_MAP_WORKER_URL);
 process.on("exit", () => queue.close());
+// Pre-warm the naming queue off-thread at boot so the first GET /naming-queue hits warm cache instead of cold-scanning.
+queue.warm();
 const s = services(config, db, {
   audio: audioStore(config),
   queue,
