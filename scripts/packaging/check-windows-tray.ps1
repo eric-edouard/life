@@ -1,7 +1,7 @@
 param([Parameter(Mandatory = $true)][string]$Out)
 # The tray's desktop probe, on a disposable Windows runner: a screenshot proves the interactive desktop; tray.ps1, fed one
 # menu by a fake supervisor that then goes silent, must log `menu` then `frozen`; then UI Automation opens its menu from the
-# notification area and clicks "Copy diagnostics..." (a zip of Logs on the Desktop) and "Restart Life" (the fake ends).
+# notification area and clicks "Copy diagnostics..." (a zip of Logs in Downloads) and "Restart Life" (the fake ends).
 # Synthetic only: made-up rows, a sleeping process for the supervisor, a temporary Logs folder.
 $ErrorActionPreference = 'Stop'
 if ($env:GITHUB_ACTIONS -ne 'true' -or $env:RUNNER_OS -ne 'Windows') {
@@ -15,6 +15,7 @@ public static class ProbeMouse {
   [DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y);
   [DllImport("user32.dll")] public static extern void mouse_event(uint f, uint x, uint y, uint d, UIntPtr e);
   public static void Click(int x, int y) { SetCursorPos(x, y); mouse_event(2, 0, 0, 0, UIntPtr.Zero); mouse_event(4, 0, 0, 0, UIntPtr.Zero); }
+  public static void RightClick(int x, int y) { SetCursorPos(x, y); mouse_event(8, 0, 0, 0, UIntPtr.Zero); mouse_event(16, 0, 0, 0, UIntPtr.Zero); }
 }
 "@
 [void](New-Item -ItemType Directory -Force -Path $Out)
@@ -101,31 +102,48 @@ try {
       }
     }
   }
-  function OpenMenu([string]$item) {
-    $icon = LifeIcon
-    if (-not $icon) {
-      foreach ($e in $root.FindFirst('Children', (New-Object System.Windows.Automation.PropertyCondition($AE::ClassNameProperty, 'Shell_TrayWnd'))).FindAll('Descendants', $all)) {
-        if ($e.Current.Name -match 'hidden icons|Notification Chevron') {
-          Write-Host "Opening the overflow: '$($e.Current.Name)'"
-          try { $e.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke() } catch { $r = $e.Current.BoundingRectangle; [ProbeMouse]::Click([int]($r.X + $r.Width / 2), [int]($r.Y + $r.Height / 2)) }
-          Start-Sleep -Seconds 1
-          break
-        }
+  function ShowOverflow {
+    foreach ($e in $root.FindFirst('Children', (New-Object System.Windows.Automation.PropertyCondition($AE::ClassNameProperty, 'Shell_TrayWnd'))).FindAll('Descendants', $all)) {
+      if ($e.Current.Name -match 'hidden icons|Notification Chevron') {
+        try { $e.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke() } catch { $r = $e.Current.BoundingRectangle; [ProbeMouse]::Click([int]($r.X + $r.Width / 2), [int]($r.Y + $r.Height / 2)) }
+        Start-Sleep -Seconds 1
+        return
       }
-      $icon = LifeIcon
     }
-    if (-not $icon) { TreeNames; throw 'UI Automation found no Life icon in the notification area' }
-    Write-Host "Found the icon: '$($icon.Current.Name)' ($($icon.Current.ControlType.ProgrammaticName))"
-    $r = $icon.Current.BoundingRectangle
-    [ProbeMouse]::Click([int]($r.X + $r.Width / 2), [int]($r.Y + $r.Height / 2))
-    try { return (WaitFor "the menu's '$item'" 10 { MenuItem $item }) } catch { TreeNames; throw }
+  }
+  # Each way a person opens it, in turn, until the menu's item shows: UIA's Invoke, a left click, a right click.
+  function OpenMenu([string]$item) {
+    foreach ($how in @('invoke', 'left', 'right')) {
+      $icon = LifeIcon
+      if (-not $icon) { ShowOverflow; $icon = LifeIcon }
+      if (-not $icon) { TreeNames; throw 'UI Automation found no Life icon in the notification area' }
+      $r = $icon.Current.BoundingRectangle
+      $x = [int]($r.X + $r.Width / 2); $y = [int]($r.Y + $r.Height / 2)
+      Write-Host "Opening the menu by $how on '$($icon.Current.Name)' at $x,$y"
+      switch ($how) {
+        'invoke' { try { $icon.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke() } catch { Write-Host "  no Invoke: $($_.Exception.Message)" } }
+        'left' { [ProbeMouse]::Click($x, $y) }
+        'right' { [ProbeMouse]::RightClick($x, $y) }
+      }
+      try {
+        $found = WaitFor "the menu's '$item'" 5 { MenuItem $item }
+        Write-Host "  menu opened by $how"
+        return $found
+      } catch {
+        Shot "no-menu-$how"
+        [System.Windows.Forms.SendKeys]::SendWait('{ESC}')
+      }
+    }
+    TreeNames
+    foreach ($w in $root.FindAll('Children', $all)) { Write-Host "window [$($w.Current.ClassName)] '$($w.Current.Name)' $($w.Current.ControlType.ProgrammaticName)" }
+    throw "No way opened the tray's menu to '$item'"
   }
 
   $copy = OpenMenu "Copy diagnostics$ellipsis"
   Shot 'menu-open'
   $copy.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
-  $desktop = [Environment]::GetFolderPath('Desktop')
-  $zip = WaitFor 'the diagnostics zip on the Desktop' 30 { Get-ChildItem -LiteralPath $desktop -Filter 'Life diagnostics *.zip' | Select-Object -First 1 }
+  $downloads = Join-Path $env:USERPROFILE 'Downloads'
+  $zip = WaitFor 'the diagnostics zip in Downloads' 30 { Get-ChildItem -LiteralPath $downloads -Filter 'Life diagnostics *.zip' -ErrorAction SilentlyContinue | Select-Object -First 1 }
   WaitFor 'diagnostics-copied in tray.log' 10 { (TrayStates) -contains 'diagnostics-copied' } | Out-Null
   Add-Type -AssemblyName System.IO.Compression.FileSystem
   $zipped = [System.IO.Compression.ZipFile]::OpenRead($zip.FullName)

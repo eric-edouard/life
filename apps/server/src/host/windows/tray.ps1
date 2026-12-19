@@ -6,7 +6,7 @@ param([string]$Icon, [string]$BrokenIcon, [int]$SupervisorPid, [string]$Exe, [st
 # JSON line each: {"click":"set-up-life"}, {"click":"pair-an-app"} or {"click":"quit"}. Run by the supervisor, never by hand.
 # The supervisor writes its menu every minute; silent for three, it is frozen, and the menu offers "Restart Life" itself.
 # Its state goes to Logs\tray.log (started, menu, frozen, restart-clicked, diagnostics-copied or -failed), so a frozen
-# supervisor is seen even once it is gone; "Copy diagnostics..." zips Logs to the Desktop itself. Nothing is uploaded.
+# supervisor is seen even once it is gone; "Copy diagnostics..." zips Logs to Downloads itself. Nothing is uploaded.
 
 Add-Type -AssemblyName System.Windows.Forms, System.Drawing
 
@@ -45,8 +45,9 @@ function Note($state) {
   } catch { }
 }
 
-# Logs (and the speech check's log) zipped to the Desktop, then shown in Explorer: done by the tray itself, so it works while
-# the supervisor is frozen. Each file is read shared, as Life's children keep theirs open for writing.
+# Logs (and the speech check's log) zipped to Downloads, then shown in Explorer: done by the tray itself, so it works while
+# the supervisor is frozen. Downloads, not the Desktop: OneDrive backs the Desktop up by default, and the logs are his to
+# give. Each file is read shared, as Life's children keep theirs open for writing; one that can't be read is skipped.
 function CopyDiagnostics {
   $stage = Join-Path ([System.IO.Path]::GetTempPath()) ("life-diagnostics-" + [guid]::NewGuid().ToString('N'))
   try {
@@ -54,13 +55,17 @@ function CopyDiagnostics {
     if ($CheckLog -and (Test-Path -LiteralPath $CheckLog)) { $files += Get-Item -LiteralPath $CheckLog }
     [void][System.IO.Directory]::CreateDirectory($stage)
     foreach ($f in $files) {
-      $in = [System.IO.File]::Open($f.FullName, 'Open', 'Read', 'ReadWrite, Delete')
       try {
-        $out = [System.IO.File]::Create((Join-Path $stage $f.Name))
-        try { $in.CopyTo($out) } finally { $out.Dispose() }
-      } finally { $in.Dispose() }
+        $in = [System.IO.File]::Open($f.FullName, 'Open', 'Read', 'ReadWrite, Delete')
+        try {
+          $out = [System.IO.File]::Create((Join-Path $stage $f.Name))
+          try { $in.CopyTo($out) } finally { $out.Dispose() }
+        } finally { $in.Dispose() }
+      } catch { Note "diagnostics-skipped" }
     }
-    $zip = Join-Path ([Environment]::GetFolderPath('Desktop')) ("Life diagnostics " + (Get-Date -Format 'yyyy-MM-dd HH.mm.ss') + ".zip")
+    $downloads = Join-Path $env:USERPROFILE 'Downloads'
+    [void][System.IO.Directory]::CreateDirectory($downloads)
+    $zip = Join-Path $downloads ("Life diagnostics " + (Get-Date -Format 'yyyy-MM-dd HH.mm.ss') + ".zip")
     Compress-Archive -Path (Join-Path $stage '*') -DestinationPath $zip -Force
     Note "diagnostics-copied"
     Start-Process explorer.exe -ArgumentList "/select,`"$zip`""
