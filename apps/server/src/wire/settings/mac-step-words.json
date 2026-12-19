@@ -4,6 +4,10 @@
       "label": "AI sign-in",
       "caption": "Lets Life build your memory and answer you"
     },
+    "agents": {
+      "label": "Agent accounts",
+      "caption": "Turn on and sign in to accounts your agents use"
+    },
     "transcription": {
       "label": "Cloud transcription",
       "caption": "Connects OpenRouter for languages your Mac can't hear locally"

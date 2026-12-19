@@ -10,6 +10,7 @@ import { setExit } from "./cli-output";
 export function buildAgentServiceCommand(
   slot: ExitSlot,
   actions: {
+    providers: () => Promise<number>;
     run: () => Promise<number>;
     reportLine: (json: string) => number;
     t3Pair: () => Promise<number>;
@@ -27,6 +28,12 @@ export function buildAgentServiceCommand(
     .description("Post a line for the nightly report's Agents section")
     .argument("<json>", "ReportLinePosted JSON")
     .action(setExit(slot, actions.reportLine));
+  cmd
+    .command("providers", { hidden: true })
+    .description(
+      "One ask of setup's agent accounts on the embedded T3 (JSON on stdin: list, enable, disable, install, sign-in, sign-in-state, finish-sign-in, cancel-sign-in, sign-out, update)"
+    )
+    .action(setExit(slot, actions.providers));
   cmd
     .command("t3-pair")
     .description(

@@ -101,3 +101,41 @@ public struct SetupCatalog: Codable, Equatable, Sendable {
         (languages.first { $0.code != nil && $0.code == code } ?? languages.first { $0.code == "en" })?.name
     }
 }
+
+/// One agent account on the embedded T3 (`life agent-service providers`, `t3-provider-setup.ts`'s `ProviderRow`): T3's
+/// words for it and what T3 says can be done with it now. Life names no provider: what it can do is T3's.
+public struct AgentAccount: Decodable, Identifiable, Sendable, Equatable {
+    public let instanceId: String
+    public let label: String
+    public let enabled: Bool
+    public let ready: Bool
+    public let signedIn: Bool
+    public let account: String?
+    public let note: String?
+    public let canInstall: Bool
+    public let canSignIn: Bool
+    public let canSignOut: Bool
+    public let canUpdate: Bool
+
+    public var id: String { instanceId }
+}
+
+/// A sign-in T3 runs (`SignInStep`): the page to open, the code to enter there, what he pastes or types back.
+public struct AgentSignIn: Decodable, Sendable, Equatable {
+    public struct Field: Decodable, Sendable, Equatable {
+        public let name: String
+        public let label: String
+        public let secret: Bool
+    }
+
+    public let phase: String
+    public let flowId: String?
+    public let interactionId: String?
+    public let message: String?
+    public let url: String?
+    public let userCode: String?
+    /// `url` or `code`: what he pastes back from his browser.
+    public let pasteBack: String?
+    public let fields: [Field]?
+    public let terminal: Bool?
+}

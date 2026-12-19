@@ -793,3 +793,97 @@ describe("windows-setup-closing", () => {
     );
   });
 });
+
+describe("agent accounts", () => {
+  const row = (over: Record<string, unknown>) => ({
+    canInstall: false,
+    canSignIn: false,
+    canSignOut: false,
+    canUpdate: false,
+    enabled: true,
+    instanceId: "alpha",
+    label: "Alpha",
+    ready: true,
+    signedIn: false,
+    ...over,
+  });
+
+  test("never a step of the first setup; only opened from outside", () => {
+    S.explicitStep = "";
+    expect(live()).not.toContain("agents");
+    S.explicitStep = "agents";
+    expect(live()).toContain("agents");
+  });
+
+  test("each account offers only what T3 says can be done now", () => {
+    S.agents = [
+      row({ canSignIn: true, instanceId: "a" }),
+      row({
+        account: "someone@example.test",
+        canSignOut: true,
+        canUpdate: true,
+        instanceId: "b",
+        signedIn: true,
+      }),
+      row({ enabled: false, instanceId: "c", note: "Turned off" }),
+    ];
+    const page = createStepsUI({ LANGS, S }).agents();
+    expect(page).toContain('data-agent-sign-in="a"');
+    expect(page).not.toContain('data-agent-sign-in="b"');
+    expect(page).toContain("Signed in as someone@example.test");
+    expect(page).toContain('data-agent-update="b"');
+    expect(page).toContain('data-agent-sign-out="b"');
+    expect(page).toContain('data-agent-on="c"');
+    expect(page).toContain('data-agent-off="a"');
+    expect(stepAnswerOf("agents", { S })).toBe("Done");
+  });
+
+  test("Install when T3 says so; Sign out asks once, in the row; T3's line beside a signed-in account", () => {
+    S.agents = [
+      row({ canInstall: true, instanceId: "a" }),
+      row({
+        canSignOut: true,
+        instanceId: "b",
+        note: "Update failed",
+        signedIn: true,
+      }),
+    ];
+    S.agentSigningOut = undefined;
+    let page = createStepsUI({ LANGS, S }).agents();
+    expect(page).toContain('data-agent-install="a"');
+    expect(page).toContain("Update failed");
+    expect(page).toContain('data-agent-sign-out="b"');
+    expect(page).not.toContain("data-agent-leave");
+    S.agentSigningOut = "b";
+    page = createStepsUI({ LANGS, S }).agents();
+    expect(page).toContain('data-agent-leave="b"');
+    expect(page).toContain("data-agent-stay");
+    S.agentSigningOut = undefined;
+  });
+
+  test("a running sign-in shows T3's code and asks for what he pastes or types back, escaped", () => {
+    S.agents = [row({ canSignIn: true })];
+    S.agentSignIn = {
+      instanceId: "alpha",
+      step: {
+        fields: [{ label: "API key", name: "apiKey", secret: true }],
+        flowId: "f",
+        phase: "waiting",
+        url: "https://sign-in.example.test/?a=1&b=<2>",
+        userCode: "ABCD-1234",
+      },
+    };
+    const page = createStepsUI({ LANGS, S }).agents();
+    expect(page).toContain("ABCD-1234");
+    expect(page).toContain('type="password"');
+    expect(page).toContain("data-agent-finish");
+    expect(page).toContain("&amp;b=&lt;2&gt;");
+    expect(page).not.toContain("data-agent-sign-in");
+    S.agentSignIn = {
+      instanceId: "alpha",
+      step: { phase: "waiting", terminal: true },
+    };
+    expect(createStepsUI({ LANGS, S }).agents()).toContain("data-agent-cancel");
+    S.agentSignIn = undefined;
+  });
+});

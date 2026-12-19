@@ -15,7 +15,6 @@ import type { T3Launch, T3ServerDeps } from "./t3-server";
 import {
   bootstrapTokenOf,
   containWindowsT3,
-  EMBEDDED_T3_BASE,
   embeddedT3FilesOf,
   isReadinessProof,
   readinessProofOf,
@@ -25,7 +24,6 @@ import {
   T3ServerRefused,
   t3LaunchOf,
   t3SettingsOf,
-  UNRUN_PROVIDERS_OFF,
 } from "./t3-server";
 
 const files = embeddedT3FilesOf("/Applications/Life.app/Contents/Resources/t3");
@@ -111,6 +109,9 @@ function fakeDeps(o: {
   };
   return { deps, launches, pipe, signals };
 }
+
+/** A T3 setting about provider checks or updates (`autoUpdateProviders`, its update checks). */
+const isProviderKey = (key: string) => /Provider/u.test(key);
 
 describe("the launch", () => {
   test("desktop mode on loopback, its secrets only on the bootstrap pipe, no secret of Life's in its environment", () => {
@@ -461,14 +462,12 @@ describe("the settings Life holds", () => {
       ...T3_SETTINGS_LIFE_HOLDS,
       keybindings: { x: 1 },
       mcpServers: {},
-      providerInstances: UNRUN_PROVIDERS_OFF,
       toolHooks: [],
     });
     for (const junk of [null, [], "text", 3]) {
       expect(t3SettingsOf(junk)).toEqual({
         ...T3_SETTINGS_LIFE_HOLDS,
         mcpServers: {},
-        providerInstances: UNRUN_PROVIDERS_OFF,
         toolHooks: [],
       });
     }
@@ -505,60 +504,43 @@ describe("the settings Life holds", () => {
     );
     expect(s.mcpServers).toEqual(life.mcpServers);
     expect(s.toolHooks).toEqual(life.toolHooks);
-    expect(s.providerInstances).toEqual({ ...own, ...UNRUN_PROVIDERS_OFF });
+    expect(s.providerInstances).toEqual(own);
   });
 
-  test("T3's default instances that run no agent of Life's are held off, so never probed; T3's own Codex, Claude Code and Pi are not", () => {
-    const s = t3SettingsOf({
-      providerInstances: { cursor: { driver: "cursor", enabled: true } },
-    });
-    expect(s.providerInstances).toEqual(UNRUN_PROVIDERS_OFF);
-    expect(Object.keys(UNRUN_PROVIDERS_OFF)).not.toContain("codex");
-    expect(Object.keys(UNRUN_PROVIDERS_OFF)).not.toContain("claudeAgent");
-    expect(Object.keys(UNRUN_PROVIDERS_OFF)).not.toContain("pi");
-  });
-
-  test("one-time conversion: the instances Life wrote into its old homes, its old Pi and its placeholders are dropped; the owner's are kept", () => {
-    const own = {
-      claudeAgent: {
-        config: { homePath: "/Users/someone/.claude" },
-        driver: "claudeAgent",
-      },
-      claudeWork: { driver: "claudeAgent", enabled: false, label: "his own" },
+  test("his own instance switches stay as T3 stored them: Life holds none on or off", () => {
+    const his = {
+      cursor: { driver: "cursor", enabled: false },
+      pi: { driver: "pi", enabled: true },
     };
-    const s = t3SettingsOf({
-      providerInstances: {
-        ...own,
-        claudeLife: {
-          config: {
-            launchArgs: `--settings ${join(EMBEDDED_T3_BASE, "claude", "settings.json")}`,
-          },
-          driver: "claudeAgent",
-        },
-        codex: {
-          config: { homePath: join(EMBEDDED_T3_BASE, "codex") },
-          driver: "codex",
-        },
-        kiro: { driver: "kiro", enabled: false },
-        opencode: { enabled: false, driver: "opencode" },
-        pi: {
-          config: { launchArgs: '--extension "/x/t3-pi-extension.js"' },
-          driver: "pi",
-        },
-      },
-    });
-    expect(s.providerInstances).toEqual({ ...own, ...UNRUN_PROVIDERS_OFF });
+    expect(t3SettingsOf({ providerInstances: his }).providerInstances).toEqual(
+      his
+    );
   });
 
   test("each feature that acts or reaches out without a turn is off", () => {
     expect(T3_SETTINGS_LIFE_HOLDS).toMatchObject({
       autoResumeLimitedThreads: false,
-      autoUpdateProviders: false,
       continueThreadsAfterServerUpdate: false,
       enablePreviewTunnel: false,
-      enableProviderUpdateChecks: false,
       promptSuggestionsEnabled: false,
       workflowsEnabled: false,
     });
+    // Provider checks and updates are T3's (the owner's direction of 19 Dec 2026).
+    expect(Object.keys(T3_SETTINGS_LIFE_HOLDS).filter(isProviderKey)).toEqual(
+      []
+    );
+  });
+
+  test("the old holds of provider checks and updates are dropped once; anything else T3 stored stays", () => {
+    const converted = t3SettingsOf({
+      autoUpdateProviders: false,
+      enableProviderUpdateChecks: false,
+      textGenerationModel: "made-up",
+    });
+    expect(Object.keys(converted).filter(isProviderKey)).toEqual([]);
+    expect(converted.textGenerationModel).toBe("made-up");
+    expect(
+      t3SettingsOf({ autoUpdateProviders: true }).autoUpdateProviders
+    ).toBe(true);
   });
 });

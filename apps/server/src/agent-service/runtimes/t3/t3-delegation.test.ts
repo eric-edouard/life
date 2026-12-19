@@ -46,7 +46,7 @@ import { T3Subagent, t3RowsOf } from "./t3-wire";
 // - The child's bridge claims its own key of the root's turn (never the root's); its Life tool call authenticates as
 //   that turn; its send is refused by the guard before it runs.
 // - Stop on the root stops the running child.
-// - A task to a driver that can't run Life's hooks (OpenCode) never runs: T3 holds it off and refuses its session.
+// - A task to a driver that can't run Life's hooks (OpenCode) never runs: T3 refuses its session.
 // - A task the root delegated without waiting, still running when the root's run ended, delivers its result in a run of
 //   the same turn, which ends only then (nothing works on or wakes the root after).
 // Skipped where a built server, Claude Code or Codex is missing (the hosted runners).

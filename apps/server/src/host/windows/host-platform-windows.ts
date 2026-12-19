@@ -17,7 +17,14 @@ import {
 } from "./speech-windows";
 
 /** Pages implemented by the Windows setup application. */
-const WINDOWS_PAGES = new Set(["ai", "langs", "sources", "backup", "pair"]);
+const WINDOWS_PAGES = new Set([
+  "ai",
+  "agents",
+  "langs",
+  "sources",
+  "backup",
+  "pair",
+]);
 const NO_BRIDGES_ON_WINDOWS = "messaging bridges don't run on Windows yet";
 export const WINDOWS_HOST: HostPlatform = {
   bridgeProblem: {

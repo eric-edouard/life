@@ -7,6 +7,7 @@ import {
   postAgentServiceReportLine,
   printT3OwnerPairingCredential,
   runAgentService,
+  runProviderSetupAsk,
 } from "./agent-service";
 
 // Velopack's installer and updater start the app with a `--veloapp-` hook: it runs that hook only and ends at once,
@@ -21,6 +22,7 @@ if (runVelopackHook(process.argv.slice(2))) {
 await main([
   (slot) =>
     buildAgentServiceCommand(slot, {
+      providers: runProviderSetupAsk,
       reportLine: postAgentServiceReportLine,
       run: runAgentService,
       t3Pair: printT3OwnerPairingCredential,

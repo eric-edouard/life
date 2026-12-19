@@ -81,6 +81,11 @@ public final class Setup {
     public internal(set) var paired = false
     public internal(set) var pairedAtEntry = false
     var pairEntered = false
+    // His agent accounts on the embedded T3: as T3 lists them, a sign-in he started, and why an ask failed.
+    public internal(set) var agents: [AgentAccount]?
+    public internal(set) var agentSignIn: (instanceId: String, step: AgentSignIn)?
+    public internal(set) var agentsWhy: String?
+    public internal(set) var isAskingAgents = false
     // Every flow's lines, by the flow's name ("ai", "voice"): the steps that tick themselves.
     public var flows: [String: Flow] = [:]
     // Step 6: iMessage automation (`imessage-automation`), what is proven and his check.
@@ -312,6 +317,8 @@ public final class Setup {
         case .far: return aiIntegration?.howFarBack?.picked != nil
         case .backup: return hasBackup && backupKey == nil
         case .address: return address.shown == nil
+        // Only ever opened from outside (a Mac step, the menu): never a step of the first setup.
+        case .agents: return true
         case .computer, .langs, .sources, .messaging, .pair: return false
         }
     }

@@ -18,6 +18,8 @@ export const UNDER_AGENT: Readonly<Record<string, string>> = {
  * refuses them in an agent's shell (`send-guard.test.ts` checks each). Life's own agents never write as him.
  */
 export const OWNER_WRITES: Record<string, true | readonly string[]> = {
+  // His agent accounts on the embedded T3 (setup's Agents page): turned on, signed in, installed, updated.
+  "agent-service": ["providers"],
   agents: ["change"],
   ai: true,
   ask: true,

@@ -1,9 +1,11 @@
 import { join } from "node:path";
 
+import { readAgentChoices } from "../../agent-service-reads/agent-choices";
 import { clock, HOUR } from "../../core/clock";
 import { readJson, writeJson } from "../../core/files";
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
+import { OUTPUTS } from "../../core/outputs";
 import { LIFE_STATE_DIR, TEST } from "../../core/paths";
 import { notifyArgs } from "../../core/platform";
 import { exec } from "../../core/proc";
@@ -46,12 +48,16 @@ const WAIT_AT_MOST = HOUR;
 type Opened = Record<string, { at: number; was: MacStepStatus }>;
 
 /** The pages Windows' setup page has (`setup-state.js`): no Mac permissions, messaging or public address there. */
-/** Every Mac step on this computer, in the screen's order. */
+/** Every Mac step on this computer, in the screen's order; agent accounts only while agents are on (nothing to set up before). */
 export const macStepsOf = (): MacStep[] =>
   [
     ...FIXED_MAC_STEPS,
     ...NETWORKS.map((n) => networkStepOf(n.name, n.label)),
-  ].filter((s): boolean => hostPlatform.setupPage(s.page ?? ""));
+  ].filter(
+    (s): boolean =>
+      hostPlatform.setupPage(s.page ?? "") &&
+      (s.id !== "agents" || OUTPUTS.agentService.on())
+  );
 
 /** An integration's state as a step's: connecting counts as done (nothing read yet is no fault). */
 export const macStepStatusOf = (
@@ -141,6 +147,11 @@ export async function readMacStepStatuses(
         return hasPairedPhone() ? "done" : "needed";
       case "reach":
         return connector ? "done" : "needed";
+      case "agents":
+        // Done once T3 offers his agents an account to run on (`AgentChoices`, written from T3's catalog).
+        return (readAgentChoices()?.instances.length ?? 0) > 0
+          ? "done"
+          : "needed";
       default:
         return stateOf(s.id);
     }

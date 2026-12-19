@@ -142,6 +142,10 @@ export interface T3Client {
   projection: (threadId: string) => Promise<T3Projection>;
   /** Has T3 check instance `instanceId` again now (`server.refreshProviders`), as T3's own app does. */
   refreshProvider: (instanceId: string) => Promise<unknown>;
+  /** One call of T3's RPC `tag` with `payload`, its value as T3 gives it (provider setup, `t3-provider-setup.ts`). */
+  rpc: (tag: string, payload: unknown) => Promise<unknown>;
+  /** The first value of T3's streaming RPC `tag` (its current state, as `provider.auth.subscribe` gives it), then the stream interrupted. */
+  firstOf: (tag: string, payload: unknown) => Promise<unknown>;
   /**
    * Gives thread `threadId` its own instructions, revision `revision` (`T3Instructions`), through T3's host channel:
    * only this client, signed in by the bootstrap secret Life alone holds, may set them; T3 hands them to that thread
@@ -174,7 +178,13 @@ export function t3ClientOf(
   let next = 0;
   const calls = new Map<
     string,
-    { reject: (e: Error) => void; resolve: (v: unknown) => void; timer: Timer }
+    {
+      /** A streaming RPC read for its first value alone (`firstOf`). */
+      isStream?: true;
+      reject: (e: Error) => void;
+      resolve: (v: unknown) => void;
+      timer: Timer;
+    }
   >();
   const following = new Map<string, Following>();
 
@@ -281,6 +291,16 @@ export function t3ClientOf(
     }
     if (frame._tag === "Chunk") {
       s.send(JSON.stringify({ _tag: "Ack", requestId: frame.requestId }));
+      const first = calls.get(frame.requestId);
+      if (first?.isStream === true && frame.values.length > 0) {
+        calls.delete(frame.requestId);
+        clearTimeout(first.timer);
+        s.send(
+          JSON.stringify({ _tag: "Interrupt", requestId: frame.requestId })
+        );
+        first.resolve(frame.values[0]);
+        return;
+      }
       const follow = following.get(frame.requestId);
       for (const v of frame.values) {
         const item = streamItemOf(v);
@@ -354,7 +374,11 @@ export function t3ClientOf(
     return socket;
   };
 
-  const call = async (tag: string, payload: unknown): Promise<unknown> => {
+  const call = async (
+    tag: string,
+    payload: unknown,
+    isStream?: true
+  ): Promise<unknown> => {
     if (isClosed) {
       throw new T3CallFailed("the client is closed");
     }
@@ -369,7 +393,12 @@ export function t3ClientOf(
           )
         );
       }, CALL_TIMEOUT_MS);
-      calls.set(id, { reject, resolve, timer });
+      calls.set(id, {
+        ...(isStream ? { isStream } : {}),
+        reject,
+        resolve,
+        timer,
+      });
       s.send(
         JSON.stringify({ _tag: "Request", headers: [], id, payload, tag })
       );
@@ -380,6 +409,8 @@ export function t3ClientOf(
     config: () => call("server.getConfig", {}),
     refreshProvider: (instanceId) =>
       call("server.refreshProviders", { instanceId }),
+    rpc: (tag, payload) => call(tag, payload),
+    firstOf: (tag, payload) => call(tag, payload, true),
     close() {
       isClosed = true;
       following.clear();

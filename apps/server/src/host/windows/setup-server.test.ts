@@ -183,12 +183,16 @@ test("setup runs these commands and no others", () => {
     ["backup", "folders"],
     ["backup", "start", "C:\\Users\\Sam\\OneDrive\\Life"],
     ["pair", "--link"],
+    // His agent accounts on the embedded T3: the ask on stdin, never an argument.
+    ["agent-service", "providers"],
   ]) {
     expect([args, isSetupCommand(args)]).toEqual([args, true]);
   }
   for (const args of [
     // The page reads these two in process (`GET /app`, `GET /settings`): never a command.
     ["app"],
+    ["agent-service", "providers", '{"op":"list"}'],
+    ["agent-service", "t3-pair"],
     ["settings"],
     ["init"],
     ["init", "--name"],

@@ -327,13 +327,13 @@
   },
   {
     "after": [
-      "[\"address\",\"ai\",\"backup\",\"langs\",\"messaging\",\"pair\",\"sources\"]"
+      "[\"address\",\"agents\",\"ai\",\"backup\",\"langs\",\"messaging\",\"pair\",\"sources\"]"
     ],
     "before": [
       "[\"address\",\"ai\",\"backup\",\"langs\",\"messaging\",\"phone\",\"sources\"]"
     ],
     "key": "const:SETUP_PAGES",
-    "ruling": "12 Dec 2026 owner instruction to ship the debt backlog (#3106). #2879 renames the pairing page from phone to pair across Mac and Windows. Previously saved steps are interpreted on read."
+    "ruling": "12 Dec 2026 owner instruction to ship the debt backlog (#3106). #2879 renames the pairing page from phone to pair across Mac and Windows. Previously saved steps are interpreted on read. Then the owner's direction of 19 Dec 2026 (T3 owns provider setup; Life's setup pages pass his taps through): setup's Agents page and its helper verb `agent-service providers`, his write, refused to agents; it changes only T3's own state, so Windows setup need not restart services."
   },
   {
     "after": null,
@@ -403,10 +403,10 @@
     "ruling": "round-1-unaudited: Wave 4 audit"
   },
   {
-    "after": ["[\"ai\",\"langs\",\"sources\",\"backup\",\"pair\"]"],
+    "after": ["[\"ai\",\"agents\",\"langs\",\"sources\",\"backup\",\"pair\"]"],
     "before": ["[\"ai\",\"langs\",\"sources\",\"backup\",\"phone\"]"],
     "key": "const:WINDOWS_PAGES",
-    "ruling": "12 Dec 2026 owner instruction to ship the debt backlog (#3106). #2879 renames the pairing page from phone to pair across Mac and Windows. Previously saved steps are interpreted on read."
+    "ruling": "12 Dec 2026 owner instruction to ship the debt backlog (#3106). #2879 renames the pairing page from phone to pair across Mac and Windows. Previously saved steps are interpreted on read. Then the owner's direction of 19 Dec 2026 (T3 owns provider setup; Life's setup pages pass his taps through): setup's Agents page and its helper verb `agent-service providers`, his write, refused to agents; it changes only T3's own state, so Windows setup need not restart services."
   },
   {
     "after": ["\"/[\\\\p{L}\\\\p{M}\\\\p{N}']+/gu\"", "\"/\\\\s+/\""],
@@ -1367,13 +1367,13 @@
   },
   {
     "after": [
-      "[\"backup folders\",\"computer\",\"pair --link\",\"sign-in codex models\",\"voice status\"]"
+      "[\"agent-service providers\",\"backup folders\",\"computer\",\"pair --link\",\"sign-in codex models\",\"voice status\"]"
     ],
     "before": [
       "[\"backup folders\",\"computer\",\"pair --link\",\"voice status\"]"
     ],
     "key": "const:READ_ONLY_COMMANDS",
-    "ruling": "Owner-approved optional Codex model discovery (15 Dec 2026, D05). Listing models leaves the provider and selection unchanged, so Windows setup need not restart services."
+    "ruling": "Owner-approved optional Codex model discovery (15 Dec 2026, D05). Listing models leaves the provider and selection unchanged, so Windows setup need not restart services. Then the owner's direction of 19 Dec 2026 (T3 owns provider setup; Life's setup pages pass his taps through): setup's Agents page and its helper verb `agent-service providers`, his write, refused to agents; it changes only T3's own state, so Windows setup need not restart services."
   },
   {
     "after": null,
@@ -1561,10 +1561,10 @@
     "ruling": "Owner-approved nuke of hardcoded T3, lifeWork and agentPostRepos plumbing (15 Dec 2026)"
   },
   {
-    "after": ["sha256:9e92ddc51226ab35"],
+    "after": ["sha256:707bcb7d07e53313"],
     "before": ["sha256:bfb161a0b209ba4f"],
     "key": "const:OWNER_WRITES",
-    "ruling": "Owner-approved nuke of hardcoded T3, lifeWork and agentPostRepos plumbing (15 Dec 2026); the one-time instructions convert-v2 is his write too, refused to agents (plan/2026-12-16-unhobbled-replies-and-preferences.md, B3, his yes of 17 Dec 2026)"
+    "ruling": "Owner-approved nuke of hardcoded T3, lifeWork and agentPostRepos plumbing (15 Dec 2026); the one-time instructions convert-v2 is his write too, refused to agents (plan/2026-12-16-unhobbled-replies-and-preferences.md, B3, his yes of 17 Dec 2026). Then the owner's direction of 19 Dec 2026 (T3 owns provider setup; Life's setup pages pass his taps through): setup's Agents page and its helper verb `agent-service providers`, his write, refused to agents; it changes only T3's own state, so Windows setup need not restart services."
   },
   {
     "after": null,

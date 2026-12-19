@@ -102,6 +102,8 @@ function fakeT3(
       calls.push({ kind: "refresh", value: { instanceId } });
       return Promise.resolve({});
     },
+    rpc: () => Promise.reject(new Error("no provider setup in this test")),
+    firstOf: () => Promise.reject(new Error("no provider setup in this test")),
     createProject: (projectId, title, workspaceRoot) => {
       calls.push({
         kind: "project",

@@ -1,7 +1,12 @@
 import { describe, expect, it, test } from "bun:test";
 
 import { HOUR } from "../../core/clock";
-import { Settings } from "../../core/settings";
+import {
+  readSettings,
+  SETTINGS,
+  Settings,
+  writeSettings,
+} from "../../core/settings";
 import {
   FIXED_MAC_STEPS,
   MAC_STEP_WORDS,
@@ -33,6 +38,18 @@ test("every Mac step has its words and a pane to open, and the messaging network
     "waiting",
   ]);
   expect(FIXED_MAC_STEPS.find((s) => s.id === "ai")?.page).toBe("ai");
+});
+
+test("agent accounts is a step only while agents are on: before, there is nothing to set up", () => {
+  const before = readSettings();
+  try {
+    writeSettings(SETTINGS, { ...before, agentService: { off: true } });
+    expect(macStepsOf().some((s) => s.id === "agents")).toBe(false);
+    writeSettings(SETTINGS, { ...before, agentService: {} });
+    expect(macStepsOf().some((s) => s.id === "agents")).toBe(true);
+  } finally {
+    writeSettings(SETTINGS, before);
+  }
 });
 
 test("a Mac step opened reads waiting until its status changes, an hour at most; a step off the list is refused", async () => {

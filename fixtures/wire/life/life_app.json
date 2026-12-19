@@ -103,6 +103,7 @@
     ],
     "outsidePages": [
       "address",
+      "agents",
       "ai",
       "backup",
       "langs",
@@ -120,7 +121,8 @@
       "far",
       "backup",
       "pair",
-      "address"
+      "address",
+      "agents"
     ]
   },
   "started": true,

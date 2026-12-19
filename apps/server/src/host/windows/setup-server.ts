@@ -98,6 +98,7 @@ const ENGINES: readonly string[] = ENGINE_CHOICES;
 const NO_ARGUMENT_COMMANDS = new Set(["computer"]);
 const WHOLE_COMMANDS = new Set([
   ...ENGINES.map((engine) => `ai ${engine}`),
+  "agent-service providers",
   "backup folders",
   "pair --link",
   "sign-in codex",
@@ -237,8 +238,10 @@ function fileOf(pathname: string): Response | null {
   return null;
 }
 
-/** Setup commands that only read state and need not trigger supervisor reconciliation. */
+/** Setup commands that need not trigger supervisor reconciliation: they only read state, or change only the embedded
+ * T3's own (`agent-service providers`), which the supervisor doesn't run. */
 const READ_ONLY_COMMANDS = new Set([
+  "agent-service providers",
   "backup folders",
   "computer",
   "pair --link",

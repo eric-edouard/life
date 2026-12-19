@@ -169,7 +169,7 @@ His yes. The agent service (`apps/server/src/agent-service/`, off until his `age
   selection from T3's catalog, checked before each turn, `t3-catalog.ts`; no fallback) (`runtimes/t3/`: the client, the
   run follower, the tool bridge and its claims, the catalog; the owner's ruling of 18 Dec 2026,
   above). They run on T3's own provider instances, which T3 sets up, signs in, installs and
-  updates (the owner's direction of 19 Dec 2026: Life writes no instance), on native homes: his instruction files,
+  updates (the owner's direction of 19 Dec 2026: Life writes no instance of its own; his taps on setup's Agents page go through T3's own calls, `t3-provider-setup.ts`), on native homes: his instruction files,
   skills and MCP servers, as his own sessions see them (his "intelligence parity with personal T3", 18 Dec 2026), never
   his own hooks or plugins (his decision of 17 Dec 2026 for Codex, his ruling of 18 Dec 2026 for Claude, case
   `main-session-runs-his-hooks`: Life holds `personalHooksAndPlugins: false`, which T3 patch 0006 enforces for every

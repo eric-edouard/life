@@ -30,21 +30,20 @@ import { READS_THREAD } from "../send-guard";
 // a fresh challenge, that it holds this launch's readiness secret: a stale listener or another launch can't pass.
 // Stop ends its Windows job or POSIX process group. T3’s launcher watch (`--bootstrap-fd` in desktop
 // mode: `apps/server/src/launcherWatch.ts` at the pin) ends it when the launcher is gone. Nothing sends it work here.
-// Privacy: the server listens on 127.0.0.1 only and reaches nothing at idle (SECURITY.md, "What leaves the Mac": the
-// embedded T3 server). Off: agents off (the `agentService` output), which never launches it.
+// Privacy: the server listens on 127.0.0.1 only; at idle it reaches only T3's provider upkeep (version checks, the
+// model manifest: SECURITY.md, "What leaves the Mac": the embedded T3 server). Off: agents off (the `agentService` output), which never launches it.
 
 // The settings Life holds in the embedded T3 server's own settings file (`<base>/userdata/settings.json`, T3's server settings file,
 // `apps/server/src/config.ts` at the pin): each upstream feature that would start work without a turn Life authorized,
-// or reach the network at idle, kept off by configuration (no patch). Written before every launch over whatever the file
-// holds, so no client of the server can leave one on. Citations are to `packages/contracts/src/settings.ts` at the pin
-// (`ServerSettings`) unless named. Provider instances are T3's own (the owner's direction of 19 Dec 2026: T3 owns
-// setup, sign-in, installs, updates and the catalog): Life never writes one, and only holds off the defaults no agent
-// of Life's runs on (`UNRUN_PROVIDERS_OFF`).
+// or reach the network at idle beyond provider upkeep, kept off by configuration (no patch). Written before every launch
+// over whatever the file holds, so no client of the server can leave one on. Citations are to
+// `packages/contracts/src/settings.ts` at the pin (`ServerSettings`) unless named. Provider instances, their checks and
+// updates are T3's own (the owner's direction of 19 Dec 2026: T3 owns setup, sign-in, installs, updates and the
+// catalog): Life writes none of them; he turns instances on or off, signs in and updates from setup's Agents page
+// (`t3-provider-setup.ts`), through T3's own calls.
 
 /** Each key Life sets, and why. */
 export const T3_SETTINGS_LIFE_HOLDS = {
-  // Runs no provider's update or installer check, nor the model manifest fetch from GitHub (line 1501).
-  autoUpdateProviders: false,
   // Usage-limit recovery never restarts a thread on its own (line 1586).
   autoResumeLimitedThreads: false,
   // No `git fetch` in the background: the battery-saver profile sets its interval to 0
@@ -52,7 +51,6 @@ export const T3_SETTINGS_LIFE_HOLDS = {
   backgroundActivity: { profile: "battery-saver" },
   // A run cut by a restart is never continued by T3 (line 1503, on by default upstream).
   continueThreadsAfterServerUpdate: false,
-  enableProviderUpdateChecks: false,
   // No authenticated client reaches other loopback ports through T3 (line 1515, on by default upstream).
   enablePreviewTunnel: false,
   // No OTLP export: no traces, metrics or logs address (`packages/contracts/src/settings.ts:1121-1125`).
@@ -71,18 +69,6 @@ export const T3_SETTINGS_LIFE_HOLDS = {
   // work a stranger's words started send what it read to any address (Claude's reads turn refuses its WebSearch too).
   hostedWebSearchOffThreads: [READS_THREAD],
 } as const;
-
-/**
- * T3's default provider instances that run no agent of Life's (no host hooks; `apps/server/src/provider/builtInDrivers.ts`
- * at the pin), held off so T3 never probes them: a probe of an installed CLI may reach its vendor at idle. T3's own
- * Codex, Claude Code and Pi instances stay T3's.
- */
-export const UNRUN_PROVIDERS_OFF = Object.fromEntries(
-  ["antigravity", "cursor", "fx", "kiro", "muse", "opencode"].map((driver) => [
-    driver,
-    { driver, enabled: false },
-  ])
-);
 
 /** What the server stored: any object; anything else is replaced whole. */
 const storedSettings = z.record(z.string(), z.unknown());
@@ -133,46 +119,25 @@ const projectOverridesOf = (overrides: unknown): unknown => {
   );
 };
 
-/**
- * One-time conversion: `instances` (T3's stored `providerInstances`) without the ones Life wrote before T3 owned them:
- * those pointing into Life's old homes under `EMBEDDED_T3_BASE`, Life's old Pi instance with Life's extension, and
- * Life's old placeholders that kept T3's default instances off (exactly `{driver: <its id>, enabled: false}`). The
- * owner's "hard migrations if needed" (19 Dec 2026). Delete once run on his installations. Pure.
- */
-const isPlaceholderOf = (id: string, instance: unknown): boolean => {
-  const parsed = z
-    .strictObject({ driver: z.literal(id), enabled: z.literal(false) })
-    .safeParse(instance);
-  return parsed.success;
+/** The holds Life used to set, as it set them (see `t3SettingsOf`'s one-time conversion). */
+const FORMER_HOLDS: Readonly<Record<string, false>> = {
+  autoUpdateProviders: false,
+  enableProviderUpdateChecks: false,
 };
 
-const withoutLifeInstancesOf = (
-  instances: unknown
-): Record<string, unknown> => {
-  const parsed = storedSettings.safeParse(instances);
-  if (!parsed.success) {
-    return {};
-  }
-  const base = JSON.stringify(EMBEDDED_T3_BASE).slice(1, -1);
-  return Object.fromEntries(
-    Object.entries(parsed.data).filter(([id, instance]) => {
-      const text = String(JSON.stringify(instance));
-      return !(
-        text.includes(base) ||
-        text.includes("t3-pi-extension") ||
-        isPlaceholderOf(id, instance)
-      );
-    })
-  );
-};
-
-/** `current` with every key Life holds set to Life's value and Life's tool hooks always written; anything else the server stored is kept (its provider instances T3's own, but those it can't run held off). Pure. */
+/** `current` with every key Life holds set to Life's value and Life's tool hooks always written; anything else the server stored is kept (its provider instances T3's own). Pure. */
 export function t3SettingsOf(
   current: unknown,
   life: T3LifeSettings = { mcpServers: {}, toolHooks: [] }
 ): Record<string, unknown> {
   const parsed = storedSettings.safeParse(current);
-  const stored = parsed.success ? parsed.data : {};
+  // One-time conversion: Life used to hold these off; an exact `false` is that hold, dropped so T3's defaults apply
+  // (checks on, auto-update off). Delete once it has run on the owner's Mac.
+  const stored = Object.fromEntries(
+    Object.entries(parsed.success ? parsed.data : {}).filter(
+      ([key, value]) => FORMER_HOLDS[key] !== value
+    )
+  );
   return {
     ...stored,
     ...("projectSettingsOverrides" in stored
@@ -182,10 +147,6 @@ export function t3SettingsOf(
           ),
         }
       : {}),
-    providerInstances: {
-      ...withoutLifeInstancesOf(stored.providerInstances),
-      ...UNRUN_PROVIDERS_OFF,
-    },
     ...T3_SETTINGS_LIFE_HOLDS,
     mcpServers: life.mcpServers,
     toolHooks: life.toolHooks,

@@ -20,6 +20,7 @@ export type MacStepStatus = (typeof MAC_STEP_STATUSES)[number];
 /** Setup's pages a Mac step opens (the catalog's `outsidePages`), by their ids. */
 export const SETUP_PAGES = [
   "address",
+  "agents",
   "ai",
   "backup",
   "langs",
@@ -41,6 +42,8 @@ const SETUP_ORDER = [
   "backup",
   "pair",
   "address",
+  // Only opened from outside (a Mac step, the menu): his agents' accounts on the embedded T3, once agents are on.
+  "agents",
 ] as const satisfies readonly string[];
 
 /** The words of iMessage automation's acts, as its tile under the iMessage source names them. */
@@ -134,6 +137,7 @@ const stepOf = (
 /** The steps that are not one per messaging network, in the screen's order. */
 export const FIXED_MAC_STEPS: readonly MacStep[] = [
   stepOf("ai", "ai", { page: "ai" }),
+  stepOf("agents", "agents", { page: "agents" }),
   stepOf("transcription", "pendant", { page: "langs" }),
   stepOf("google", "sources", { page: "sources" }),
   stepOf("pair", "devicesAndPairing", { page: "pair" }),

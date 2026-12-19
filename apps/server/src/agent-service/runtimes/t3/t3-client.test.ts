@@ -183,3 +183,26 @@ test("a project Life makes gets Life's icon, on a kept project too, and a refuse
     projectId: "life-1",
   });
 });
+
+test("a stream read for its first value resolves on the first Chunk and interrupts the stream", async () => {
+  const f = fakeServer();
+  const c = t3ClientOf({ bootstrapSecret: "s", url: "http://t3.test" }, f.deps);
+  const first = c.firstOf("provider.auth.subscribe", { instanceId: "alpha" });
+  await settle();
+  const sub = f.sockets[0]?.sent[0];
+  expect(sub).toMatchObject({
+    payload: { instanceId: "alpha" },
+    tag: "provider.auth.subscribe",
+  });
+  f.sockets[0]?.frame({
+    _tag: "Chunk",
+    requestId: sub?.id,
+    values: [{ phase: "waiting" }, { phase: "later" }],
+  });
+  expect(await first).toEqual({ phase: "waiting" });
+  expect(f.sockets[0]?.sent.slice(1)).toEqual([
+    { _tag: "Ack", requestId: sub?.id },
+    { _tag: "Interrupt", requestId: sub?.id },
+  ]);
+  c.close();
+});

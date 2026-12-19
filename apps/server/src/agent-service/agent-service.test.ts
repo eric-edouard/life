@@ -19,6 +19,7 @@ import {
   postAgentServiceReportLine,
   printT3OwnerPairingCredential,
   runAgentService,
+  runProviderSetupAsk,
 } from "./agent-service";
 
 it("a frozen copy runs no agent service: its deadlines would never come", (): void => {
@@ -117,6 +118,7 @@ function problemOf(example: string): string | undefined {
         run: runAgentService,
         reportLine: postAgentServiceReportLine,
         t3Pair: printT3OwnerPairingCredential,
+        providers: runProviderSetupAsk,
       }),
   ]);
   for (

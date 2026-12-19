@@ -189,9 +189,8 @@ false` in force; `readT3Refusal`); any other is refused before the prompt, in T3
 with tool hooks on a driver that doesn't declare it runs them (patch 0004, `runsToolHooks`: Claude Code, Codex and Pi),
 so no child thread starts unguarded on another driver either. T3 trusts a Codex thread's hooks by the hash it
 computes, once that Codex's own `hooks/list` gives the same key and hash for a never-trusted canary hook; a Codex that
-keys or hashes hooks otherwise opens no session. T3's other default providers (Antigravity, Cursor, fx, Kiro, Muse,
-OpenCode) declare no hooks and run no agent of Life's; Life holds them off, so T3 never probes them
-(`UNRUN_PROVIDERS_OFF`). The send guard runs as
+keys or hashes hooks otherwise opens no session. A provider that declares no hooks runs no agent of Life's,
+whether he turns it on or off (setup's Agents page, `t3-provider-setup.ts`: T3's own calls). The send guard runs as
 T3's `toolHooks` (`guardToolHooksOf`) before and after every call whatever its server, subagents' included (a Claude
 Code and a Codex subagent's own call was refused, `t3-tool-hooks.test.ts`); a refusal, or any failure of the hook,
 refuses the call and T3 shows the reason to the model. A provider's hosted tools run at the provider, out of the
@@ -208,7 +207,7 @@ load (`t3-tool-shim.ts`); the bridge claims the turn's revocable key from the ag
 outliving its turn holds a revoked key (401), never the next turn's. A session with no claimed turn gets an empty key, which arms nothing and authenticates nowhere.
 Real Claude Code delegating to real Codex on the embedded T3 (`t3-delegation.test.ts`, 19 Dec 2026): a waited local task
 let through; the child's Life call authenticated as the root's turn with its own key; its send refused by the guard
-before it ran; Stop on the root stopped the child; a task delegated without waiting, still running at the root's run end, delivered its result in a run of the same turn, which ended only then, the root not woken after; a task to OpenCode, a driver that can't run Life's hooks, refused by T3 (its instance held off) with no child run or claim.
+before it ran; Stop on the root stopped the child; a task delegated without waiting, still running at the root's run end, delivered its result in a run of the same turn, which ended only then, the root not woken after; a task to OpenCode, a driver that can't run Life's hooks, refused by T3 with no child run or claim.
 His Stop stops the thread and its descendants; the spending stop is that runtime's own, on T3's usage reports. Each
 provider writes its session transcripts into its own home, as his own sessions do.
 
@@ -261,10 +260,13 @@ their credentials, a project's MCP servers (added, replaced or switched; an adde
 requests and issues, change refs, and publish a folder as a new GitHub repository with a remote (his data repo
 included, so never point it there). It cannot open a terminal, read or write project files through T3's file tools or mint another code, and asking for more scope at the
 exchange or at renewal is refused (proof in #3516). A thread he starts or steers
-there runs on the same providers, under the same send guard and with the same agents' mark (`LIFE_AGENT_SERVICE_AGENT`, so `bun life` refuses his writes there too) as Life's own turns (unless he turns on another
-provider instance there himself, which runs without it until Life next launches T3), but outside Life's turn records
-and spending stop. Life mints one only on `bun life agent-service t3-pair`, a loopback call to the agent tool server
-behind the local key (`/t3-pair`), printed to the terminal that asked. Life never puts the server on a network; the
+there runs on the same providers, under the same send guard and with the same agents' mark (`LIFE_AGENT_SERVICE_AGENT`, so `bun life` refuses his writes there too) as Life's own turns (a session on a driver that can't run Life's hooks is refused by T3, Life's patch 0004), but
+outside Life's turn records and spending stop. Life mints one only on `bun life agent-service t3-pair`, a loopback call to the agent tool server
+behind the local key (`/t3-pair`), printed to the terminal that asked. His agent accounts themselves (T3's provider
+instances: on or off, sign-in, install, update) he manages on setup's Agents page, Mac or Windows, through the helper's
+`agent-service providers`, a loopback call to the agent tool server behind the local key (`/t3-providers`) that makes
+only T3's own provider calls (`t3-provider-setup.ts`); a key he types there goes on stdin to T3, never stored by Life.
+`bun life agent-service providers` is one of `OWNER_WRITES`: no agent can run it. Life never puts the server on a network; the
 owner may serve its loopback port to his own devices on his tailnet with his Mac's `tailscale serve` (his machine's
 setting, outside Life; `tailscale serve --https=<port> off` turns it off), where a client still needs that code.
 
@@ -555,14 +557,19 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
   at run time) downloads T3's pinned source from `codeload.github.com`, Node from `nodejs.org` and pnpm with T3's
   locked packages from `registry.npmjs.org`, each checked against its pinned digest; they see the build machine's IP
   address, nothing of his. Off: don't build it.
-- The embedded T3 server, when launched, sends nothing at idle: Life keeps off by launch and by its settings file
+- The embedded T3 server, when launched, reaches nothing at idle but its provider upkeep (below): Life keeps off by launch and by its settings file
   (`apps/server/src/agent-service/runtimes/t3/t3-server.ts`, each with its upstream citation) T3's analytics (`T3CODE_TELEMETRY_ENABLED=false`,
-  `DO_NOT_TRACK=1`), OTLP export (no address, held at each launch), its update hand-off and provider update checks, the model
-  manifest fetch, the probes of every default provider instance no agent runs on (`UNRUN_PROVIDERS_OFF`; the Codex, Claude Code and
-  Pi instances agents run on are checked as in his own T3), background `git fetch`, the preview tunnel, guest sharing,
-  the MCP gateway, workflows, prompt suggestions and the continuation of runs cut by a restart; no T3 Connect or relay
-  address is configured. Measured on a synthetic install: zero non-loopback connections, DNS lookups or UDP sends at
-  idle. Off: agents off, which never launches it. While the owner's own T3 app is attached to it with the owner
+  `DO_NOT_TRACK=1`), OTLP export (no address, held at each launch), its update hand-off, background `git fetch`, the
+  preview tunnel, guest sharing, the MCP gateway, workflows, prompt suggestions and the continuation of runs cut by a
+  restart; no T3 Connect or relay address is configured. Its provider upkeep is T3's, as in his own T3 (the owner's
+  direction of 19 Dec 2026: T3 owns setup, sign-in, installs and updates): each provider instance he leaves on is
+  checked by running its CLI (which may reach its vendor), T3 asks where each provider publishes its versions (its
+  package registry `registry.npmjs.org`, its vendor's releases, Homebrew) and fetches its model manifest from GitHub
+  (`raw.githubusercontent.com`; this stops only with agents off); an update or install he taps on
+  setup's Agents page downloads from there, and a sign-in he starts there goes to that provider's own sign-in page.
+  The version checks and downloads carry no data of his: this Mac's IP address and the version asked; a provider's CLI
+  check runs as his signed-in account, as his own use of that CLI does. Off: turn the provider off on setup's
+  Agents page; all of it: agents off, which never launches it. While the owner's own T3 app is attached to it with the owner
   pairing code, T3 may fetch on that app's request (and, on his tap, upload a thread's feedback to its provider) what it serves to readers: its npm release record (`registry.npmjs.org`),
   its model manifest (GitHub) and the ACP registry (`cdn.agentclientprotocol.com`); none carries his data. On his
   tap it also talks to the source control hosts he sets there (GitHub: clone, push, pull requests, issues, new

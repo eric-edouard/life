@@ -6,6 +6,7 @@ import { repoFiles } from "@life/server/src/core/git";
 import { LIFE_CODE_DIR } from "@life/server/src/core/paths";
 import { OWNER_WRITES } from "@life/server/src/core/write-allowlists";
 import { buildProgram } from "@life/server/src/host/cli";
+import { buildAgentServiceCommand } from "@life/server/src/host/commands/agent-service-command";
 import { runCommander } from "@life/server/src/host/commands/cli-output";
 import { Command } from "commander";
 
@@ -20,6 +21,18 @@ const NATIVE_CALLERS: [string, string, RegExp][] = [
   ],
   ["apps/server/src/host/windows/setup", ".js", /\bcommand\(\s*\[([^\]]+)\]/g],
 ];
+
+/** The helper's whole tree, as `agent-service/life-entry.ts` mounts it (its actions never run here). */
+const helperProgram = () =>
+  buildProgram([
+    (slot) =>
+      buildAgentServiceCommand(slot, {
+        providers: () => Promise.resolve(0),
+        reportLine: () => 0,
+        run: () => Promise.resolve(0),
+        t3Pair: () => Promise.resolve(0),
+      }),
+  ]);
 
 const defaultSubOf = (cmd: Command) =>
   (cmd as unknown as { _defaultCommandName?: string })._defaultCommandName;
@@ -100,7 +113,7 @@ function handParsedArgvOf(files: [string, string][]): string[] {
 }
 
 test("cli-commander-tree-invariants: parent commands declare zero options and OWNER_WRITES commands/verbs have no aliases", () => {
-  expect(treeViolationsOf(buildProgram())).toEqual([]);
+  expect(treeViolationsOf(helperProgram())).toEqual([]);
   const badOption = new Command("life").option("--global", "forbidden");
   badOption.command("settings").command("set");
   expect(
@@ -151,7 +164,7 @@ test("cli-no-hand-parsed-argv-in-host: host/ and agent-service.ts never hand-par
 });
 
 test("cli-native-callers-resolve: every literal Helper.run([...]) in apps/mac and command([...]) in Windows setup resolves to a registered command", () => {
-  const program = buildProgram();
+  const program = helperProgram();
   const bad: string[] = [];
   for (const [dir, ext, pattern] of NATIVE_CALLERS) {
     for (const rel of repoFiles(LIFE_CODE_DIR, [dir], [ext])) {

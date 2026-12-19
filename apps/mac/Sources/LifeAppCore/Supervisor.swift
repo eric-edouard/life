@@ -27,7 +27,7 @@ public final class Supervisor {
     /// Fixed helper operations bound secondary status; recovery, dismissal or closing setup clears its failure.
     public enum Operation: String, CaseIterable {
         case computer, settings, backupCheck, backupFolders, voiceStatus, automation, voiceRefresh, voiceExport,
-            voiceImport, webAddress
+            voiceImport, webAddress, agents
     }
 
     public struct Failure: Identifiable, Equatable {
@@ -311,7 +311,7 @@ public final class Supervisor {
     /// Setup reads expire with their window; refresh/archive errors can also be dismissed explicitly.
     public func clearSetupFailures() {
         for operation: Operation in [
-            .computer, .settings, .backupCheck, .backupFolders, .voiceStatus, .automation, .webAddress,
+            .computer, .settings, .backupCheck, .backupFolders, .voiceStatus, .automation, .webAddress, .agents,
         ] {
             operationFailures[operation] = nil
         }
