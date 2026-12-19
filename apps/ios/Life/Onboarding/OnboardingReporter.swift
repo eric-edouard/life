@@ -25,6 +25,8 @@ final class OnboardingReporter {
     /// A step done or skipped: its seconds are those spent in it.
     func left(_ stage: OnboardingStage, isSkipped: Bool, now: Date = .now) {
         let seconds = stepShownAt.map { now.timeIntervalSince($0) } ?? 0
+        // Going on without a pendant ends its pairing's story: a later connection is no part of it.
+        if isSkipped, stage == .access(.pendant) { pairing = nil }
         send(.step(isSkipped ? "skipped" : "done", Self.stepName(stage), seconds: seconds))
     }
 
