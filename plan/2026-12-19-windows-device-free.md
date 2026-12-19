@@ -219,7 +219,23 @@ A failed tier blocks Windows from a tag, as the release job's Windows gate alrea
     2560×1440 with no opacity-0, clipping or progress findings.
   - "How far back" gets its choices from a planted Gmail source: Google is the only source Windows offers, and CI
     has no Google client.
-- [ ] M4 · Pairing with outbound blocked: QR within a bound; loopback `life/pair/1` fixture through OAuth and `/mcp`; closing screen; #3742 (G2, G8, G13).
+- [x] M4 · Pairing with outbound blocked: QR within a bound; loopback `life/pair/1` fixture through OAuth and `/mcp`; closing screen; #3742 (G2, G8, G13).
+  - Outcome: `windows-codex.yml` job `paired` installs the runner-built build through M3's `windows-install.ps1`
+    with a firewall rule blocking `life.exe` outbound (loopback unfiltered), and `windows-setup.ts --pair` drives
+    setup to the pair step. The QR and code show about 0.4 s after the tap (bound 15 s). `scripts/e2e/pair-fixture.ts`
+    dials the gateway's direct addresses with relay discovery off (the iroh JS binding does this; the addresses come
+    from the gateway's UDP sockets), proves the code on `life/pair/1`, signs in as `LifeOAuth` does and calls `/mcp`
+    over `life/1`. A killed gateway fails the dial in its 15 s bound and the page keeps waiting, then shows "Not paired
+    yet"; the code, expired after 5 minutes, is refused; a new code pairs, `phonePaired` flips, "Life is set up" shows,
+    and `read_life_status` and `search` answer. Afterwards `life.exe` holds no outside connection and the rule logged
+    thousands of blocked attempts.
+  - Found and fixed: every compiled search worker on Windows exited (code 0) at its start, so the connector's `search`
+    always failed (#2693): the helper's Windows restart ran again inside the worker. Only the main thread runs it now;
+    the paired job's `search` is the regression case. A worker's stop now names its cause in the gateway's log.
+  - #3742: the pair step notes a paired phone from the first `/app` answer there, not from a failed read.
+  - G8 not reproduced: a fresh install pairs with `life.exe` offline. Left: the pilot's stale-lock path (G22, M2a), and
+    the real relay (M8). The gateway holds about 160 UDP sockets while its relay is unreachable; harmless here, watch it
+    in M8.
 - [x] M5 · Codex spike on the fake endpoint, then one Ask Life turn and a refused send in the installed app (G5).
   - Spike: feasible with no switch in Life. The installed T3 runs its own default instance of a provider CLI found on
     the PATH Life's install inherits, with the CLI's own home: Codex's `~/.codex/config.toml` (`openai_base_url`) and

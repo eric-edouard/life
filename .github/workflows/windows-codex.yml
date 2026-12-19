@@ -726,23 +726,6 @@ jobs:
       - name: Drive setup to the pairing and pair a loopback phone
         timeout-minutes: 25
         run: bun scripts/e2e/windows-setup.ts "$env:LOCALAPPDATA/Life/setup.url" "$env:RUNNER_TEMP/setup-screens" --pair
-      - name: PROBE (temporary) a compiled worker's PATH on Windows
-        if: always()
-        shell: bash
-        run: |
-          P="$RUNNER_TEMP/probe"; mkdir -p "$P/host"
-          cat > "$P/main.ts" <<'TS'
-          import { Worker } from "node:worker_threads";
-          console.log("parent PATH defined", process.env.PATH !== undefined, Object.keys(process.env).filter((k) => /^path$/i.test(k)));
-          const w = new Worker(new URL("./host/w.ts", import.meta.url));
-          w.on("message", (m) => { console.log("worker", JSON.stringify(m)); process.exit(0); });
-          TS
-          cat > "$P/host/w.ts" <<'TS'
-          import { parentPort } from "node:worker_threads";
-          parentPort?.postMessage({ argv: process.argv, defined: process.env.PATH !== undefined, keys: Object.keys(process.env).filter((k) => /^path$/i.test(k)) });
-          TS
-          bun build --compile "$P/main.ts" "$P/host/w.ts" --outfile "$P/probe.exe" --target=bun-windows-x64 >/dev/null
-          "$P/probe.exe" gateway || true
       - name: life.exe stayed offline
         run: |
           $lives = @(Get-Process life -ErrorAction SilentlyContinue).Id
