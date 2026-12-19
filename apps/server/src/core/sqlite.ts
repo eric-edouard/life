@@ -1,4 +1,4 @@
-import { Database } from "bun:sqlite";
+import { constants, Database } from "bun:sqlite";
 import { randomUUID } from "node:crypto";
 import {
   existsSync,
@@ -40,8 +40,13 @@ export function openReadOnly(path: string) {
     throw fullDiskErrorOf(basename(path));
   }
   const db = new Database(path, { readonly: true });
-  db.run("pragma busy_timeout = 5000");
-  db.run("pragma cache_size = -2048");
+  try {
+    db.run("pragma busy_timeout = 5000");
+    db.run("pragma cache_size = -2048");
+  } catch (error) {
+    db.close();
+    throw error;
+  }
   return db;
 }
 
@@ -282,9 +287,10 @@ function openToCopy(path: string): Database {
     ) {
       throw error;
     }
-    return new Database(`${pathToFileURL(path).href}?immutable=1`, {
-      readonly: true,
-    });
+    return new Database(
+      `${pathToFileURL(path).href}?immutable=1`,
+      constants.SQLITE_OPEN_READONLY | constants.SQLITE_OPEN_URI
+    );
   }
 }
 

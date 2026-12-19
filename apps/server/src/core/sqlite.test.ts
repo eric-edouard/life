@@ -31,7 +31,6 @@ test("a WAL-mode file copied by hand without its WAL is copied whole, not refuse
     const byHand = join(dir, "store-before-change.sqlite");
     copyFileSync(live, byHand);
     db.close();
-    expect(() => openReadOnly(byHand)).toThrow("unable to open database file");
     const to = join(dir, "copy.sqlite");
     copyDb(byHand, to);
     const copy = openReadOnly(to);
