@@ -387,7 +387,10 @@ extension DrainCoordinator {
             return false
         }
         drain.markSettled(index)
-        if index >= drain.firstUnsaved { drain.progress.settled += 1 }
+        if index >= drain.firstUnsaved {
+            drain.progress.settled += 1
+            if !drain.pushed { refreshBacklog(drain.progress) }
+        }
         drain.settledSinceAck += 1
         if let phase {
             status.sync = phase
@@ -396,6 +399,22 @@ extension DrainCoordinator {
         }
         return drain.settledSinceAck >= configuration.ackBatchSize
     }
+
+    /// A long catch-up's backlog shrinks as its pages settle, so what is left stays recent
+    /// (`NotOnTheMac.backlogRecentFor`) and measured. At most every `backlogRefresh`, so screens don't wake per page;
+    /// the drain's end recounts it from the Pendant's status.
+    func refreshBacklog(_ progress: DrainProgress) {
+        let at = now()
+        guard let backlog = status.backlog, at.timeIntervalSince(backlog.at) >= Self.backlogRefresh else { return }
+        let left = progress.expected - min(progress.settled, progress.expected)
+        status.backlog = Observed(
+            Backlog(
+                pages: left, estimatedDuration: secondsPerPage.map { .seconds($0 * Double(left)) },
+                savedPage: backlog.value.savedPage),
+            at: at)
+    }
+
+    static let backlogRefresh: TimeInterval = 10
 
     /// Earlier custody ACKs settle before INFO; new ACKs stay held through INFO/READ to keep its cursor valid.
     internal func resumeDownloadIfReady(_ generation: UInt64) async {

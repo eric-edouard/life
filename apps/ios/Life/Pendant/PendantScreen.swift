@@ -89,6 +89,9 @@ struct PendantScreen: View {
                 Text(line).font(.line).foregroundStyle(reading.isFlag ? Palette.flag : Palette.muted)
                     .multilineTextAlignment(.center)
             }
+            if case .catchingUp = SyncSummary(capture.status.sync, lastCaughtUp: capture.lastCaughtUp) {
+                CatchUpLine(progress: capture.catchUp)
+            }
             if reading.state != .noPendant, let battery = capture.battery(now: now) {
                 BatteryLine(battery: battery)
             }

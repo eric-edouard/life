@@ -609,12 +609,17 @@ public actor DrainCoordinator {
         let beforeOldest = Int64(storage.oldestPage) - 1
         let savedThrough = max(stored.map { Int64(clamping: $0 - base) } ?? beforeOldest, beforeOldest)
         let unsaved = UInt64(max(0, storage.newestPage - savedThrough))
-        let perPage = measuredAudio.pages > 0 ? measuredAudio.seconds / Double(measuredAudio.pages) : nil
         status.backlog = Observed(
             Backlog(
-                pages: unsaved, estimatedDuration: perPage.map { .seconds($0 * Double(unsaved)) }, savedPage: stored),
+                pages: unsaved, estimatedDuration: secondsPerPage.map { .seconds($0 * Double(unsaved)) },
+                savedPage: stored),
             at: at)
         return unsaved
+    }
+
+    /// The audio a page holds on average, from the pages measured so far; `nil` before the first.
+    var secondsPerPage: Double? {
+        measuredAudio.pages > 0 ? measuredAudio.seconds / Double(measuredAudio.pages) : nil
     }
 
     // MARK: Recording control

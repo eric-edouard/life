@@ -61,7 +61,8 @@ that safe.
    something delivered, with no due day, blocks a week on, until they say it is paid (his words of 28 Nov 2026).
 7. A few things stay on screen. Where the stakes are immediate, a button beats a conversation: what is waiting on the
    person, the pendant (its dot opens its page, with Pause as a switch that acts at once; his ruling of 27 Nov 2026) and
-   what is broken. Below that state, the pendant's page shows where his sound is (pendant, phone, computer) with the one
+   what is broken. While it catches up on a long backlog (a first sync of a used pendant can take hours), its page
+   shows what is left, a bar and a rough time to go. Below that state, the pendant's page shows where his sound is (pendant, phone, computer) with the one
    thing to say about it, then the last things heard, live: at most a day, about 40 turns. Words show as soon as they
    exist; a voice not listened to yet, a guess and a voice nobody knows each look like what they are, and nothing unknown
    is said as fine. These few are the only fixed points; everything else Life brings up. The phone opens on them (his yes

@@ -20,6 +20,8 @@
         case lowBattery
         /// Its flash is full: recording has stopped and its pages are leaving it.
         case full
+        /// A used pendant's first sync: hours of audio on it, drained slowly enough to watch its progress and time.
+        case firstSync
         /// An Omi on firmware 3.0.21, which frees records on delivery: drained, then let go until the next sync.
         case omi
 
@@ -43,7 +45,8 @@
                 return (omi, omi.id)
             }
             // Real firmware applies a pause or resume a moment after the command, so the pending state shows.
-            let fake = FakePendantTransport(recordingChangeDelay: .seconds(1.5))
+            let fake = FakePendantTransport(
+                recordingChangeDelay: .seconds(1.5), pageInterval: self == .firstSync ? .milliseconds(40) : .zero)
             switch self {
             case .healthyRecording:
                 await fake.record(pages: 20)
@@ -95,6 +98,8 @@
             case .full:
                 await fake.setTotalPages(3_000)
                 await fake.record(pages: 3_000)
+            case .firstSync:
+                await fake.record(pages: 6_000)
             case .omi:
                 break
             }

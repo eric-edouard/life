@@ -38,6 +38,9 @@ final class CaptureStore {
     private(set) var availability = Availability.starting
     /// When `status.connection` last changed, so a long scan or reconnect can be told from a short one.
     private(set) var connectionSince = Date.now
+    /// The catch-up from the Pendant since it last connected: what was left first and the pace since
+    /// (`CatchUpProgress`). Starts over on each connection.
+    private(set) var catchUp = CatchUpProgress()
     /// The last time a sync finished with nothing left on the Pendant to save.
     private(set) var lastCaughtUp: Date?
     /// Where a tapped notification leads: `RootView` opens it and clears this.
@@ -410,6 +413,10 @@ final class CaptureStore {
         if new.connection != old.connection {
             connectionSince = .now
             sendWantedLight()
+            if case .ready = new.connection { catchUp = CatchUpProgress() }
+        }
+        if new.backlog != old.backlog {
+            catchUp.observe(whatIsNotOnTheMac(backlog: new.backlog, uploads: nil, now: .now).pendantSeconds, at: .now)
         }
         // ponytail: the change is stored just after the status that confirms it, so this read can miss it; the next
         // report (every few seconds on screen) reads it again.

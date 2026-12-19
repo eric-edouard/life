@@ -60,7 +60,7 @@ extension CaptureFacts {
 
 extension Duration {
     /// "14 hr", "3 days": a learned estimate, never finer than it is.
-    fileprivate var roughWords: String {
+    var roughWords: String {
         let units: Set<Duration.UnitsFormatStyle.Unit> =
             self < .seconds(3_600) ? [.minutes] : self < .seconds(2 * 86_400) ? [.hours] : [.days]
         return formatted(.units(allowed: units, width: .abbreviated))

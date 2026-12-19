@@ -129,6 +129,29 @@ private struct OmiHarness {
         #expect(await harness.fake.ring.isEmpty)
     }
 
+    @Test func anOmisInfoFeedsTheBacklogAndALongDrainKeepsItRecent() async throws {
+        // What is left on an Omi is known and measured, like a Limitless Pendant's: the first-sync bar reads it.
+        let harness = OmiHarness()
+        await harness.fake.record(60)
+        await harness.run {
+            #expect(await harness.rested())
+        }
+        let coordinator = harness.coordinator
+        let after = try #require(await coordinator.status.backlog)
+        #expect(after.value.pages == 0)
+        #expect(after.value.estimatedDuration != nil, "measured from the records it stored")
+        let perPage = try #require(await coordinator.secondsPerPage)
+        // Within `backlogRefresh` nothing moves, so screens don't wake on every page.
+        await coordinator.refreshBacklog(DrainProgress(expected: 100, received: 40, settled: 40))
+        #expect(await coordinator.status.backlog == after)
+        await harness.clock.advance(by: .seconds(DrainCoordinator.backlogRefresh))
+        await coordinator.refreshBacklog(DrainProgress(expected: 100, received: 40, settled: 40))
+        let refreshed = try #require(await coordinator.status.backlog)
+        #expect(refreshed.value.pages == 60 && refreshed.at == harness.clock.date)
+        #expect(refreshed.value.estimatedDuration == .seconds(perPage * 60))
+        #expect(refreshed.value.savedPage == after.value.savedPage, "what the uploader may send stays the drain's")
+    }
+
     @Test func onReleasedFirmwareTheRingFreesWhatItDelivered() async throws {
         // 3.0.21: the ring frees on delivery. A drop mid-read resumes after what was delivered, and nothing the
         // phone stored is asked for again. A record delivered but not stored would be gone: the custody risk.

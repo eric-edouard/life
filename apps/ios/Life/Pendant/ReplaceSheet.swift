@@ -16,11 +16,13 @@ struct ReplaceSheet: View {
 
     private enum Phase: Equatable {
         case asking
-        /// Uploading what is left, measured from `from` seconds held back when it began.
-        case uploading(from: Double)
+        /// Uploading what is left (`progress`).
+        case uploading
     }
 
     @State private var phase = Phase.asking
+    /// How the upload moves, from the first amount known after "Upload first".
+    @State private var progress = CatchUpProgress()
     /// Ticks each second while uploading, so what is left is read again.
     @State private var now = Date.now
 
@@ -69,9 +71,9 @@ struct ReplaceSheet: View {
                     .font(.line).foregroundStyle(Palette.muted)
                 }
             }
-        case .uploading(let from):
+        case .uploading:
             VStack(alignment: .leading, spacing: Metrics.Spacing.m) {
-                ProgressView(value: Self.fraction(from: from, left: Self.seconds(held)))
+                ProgressView(value: progress.fraction)
                     .tint(Palette.fg)
                 Text(uploadingLine).font(.line).foregroundStyle(Palette.muted)
             }
@@ -99,9 +101,12 @@ struct ReplaceSheet: View {
                 Button(PhoneCopy.replace) { Task { await replaceNow() } }.buttonStyle(.pill(.filled))
                     .accessibilityIdentifier("pendant.replace.confirm")
             } else {
-                Button("Upload first") { phase = .uploading(from: max(Self.seconds(held), 1)) }
-                    .buttonStyle(.pill(.filled))
-                    .accessibilityIdentifier("pendant.replace.upload")
+                Button("Upload first") {
+                    progress = CatchUpProgress()
+                    phase = .uploading
+                }
+                .buttonStyle(.pill(.filled))
+                .accessibilityIdentifier("pendant.replace.upload")
                 Button("Replace now") { Task { await replaceNow() } }.buttonStyle(.pill(.quiet))
                     .accessibilityIdentifier("pendant.replace.confirm")
             }
@@ -119,6 +124,7 @@ struct ReplaceSheet: View {
         Task { await capture.syncNow() }
         while !Task.isCancelled {
             now = .now
+            progress.observe(held.seconds, at: now)
             if held.isEmpty {
                 await replaceNow()
                 return
@@ -131,21 +137,5 @@ struct ReplaceSheet: View {
         await capture.forgetPendant()
         dismiss()
         replaced()
-    }
-
-    /// What is held back, in seconds: the pendant's measured audio (its pages when not measured yet) and the phone's.
-    private static func seconds(_ held: NotOnTheMac) -> Double {
-        let pendant = held.pendantDuration.map(\.seconds) ?? Double(held.pendantPages ?? 0)
-        return pendant + held.phoneDuration.seconds
-    }
-
-    private static func fraction(from: Double, left: Double) -> Double {
-        min(max(1 - left / from, 0), 1)
-    }
-}
-
-extension Duration {
-    fileprivate var seconds: Double {
-        Double(components.seconds) + Double(components.attoseconds) / 1e18
     }
 }

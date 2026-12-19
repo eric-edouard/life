@@ -25,6 +25,7 @@ struct CaptureFacts: Equatable {
     var pairedKind = DeviceKind.limitless
     /// Where the uploader stands, `nil` until it said (`SyncStore.uploads`).
     var uploads: UploadStatus?
+    var catchUp = CatchUpProgress()
 }
 
 extension CaptureFacts {
@@ -36,7 +37,8 @@ extension CaptureFacts {
             incidents: capture.openIncidents.map { IncidentItem($0, audioAt: capture.incidentAudioTimes[$0.id]) }
                 .grouped(),
             recordingSince: capture.shown.recordingSince(capture.recordingChanges), batteryLife: capture.batteryLife,
-            macDictatingSince: macDictatingSince, pairedKind: CaptureStore.pairedKind, uploads: uploads)
+            macDictatingSince: macDictatingSince, pairedKind: CaptureStore.pairedKind, uploads: uploads,
+            catchUp: capture.catchUp)
     }
 
     /// The moments a shown fact could change without any new event: evidence going stale, a scan or reconnect
