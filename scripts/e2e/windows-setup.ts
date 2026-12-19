@@ -100,7 +100,8 @@ const settleAt = async (
               (a) =>
                 a.effect?.getTiming().iterations !== Number.POSITIVE_INFINITY
             )
-            .map((a) => a.finished)
+            // A cancelled entrance (the page drops it at 0.7 s, or redraws) is settled too.
+            .map((a) => a.finished.catch(() => a))
         ),
         // In the page: no Bun here.
         new Promise((done) => {
