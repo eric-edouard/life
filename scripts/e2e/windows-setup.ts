@@ -90,26 +90,22 @@ const settleAt = async (
   size: typeof SMALL
 ): Promise<void> => {
   await page.setViewportSize(size);
-  await page.evaluate(
-    (ms: number): Promise<unknown> =>
-      Promise.race([
-        Promise.all(
-          document
-            .getAnimations()
-            .filter(
-              (a) =>
-                a.effect?.getTiming().iterations !== Number.POSITIVE_INFINITY
-            )
-            // A cancelled entrance (the page drops it at 0.7 s, or redraws) is settled too.
-            .map((a) => a.finished.catch(() => a))
-        ),
-        // In the page: no Bun here.
-        new Promise((done) => {
-          setTimeout(done, ms);
-        }),
-      ]),
-    ENTRANCE_MS
-  );
+  // Until no entrance runs, read again each time (a redraw starts new ones), or the deadline: a paused or frozen
+  // entrance never ends, so the check below sees it.
+  await page
+    .waitForFunction(
+      () =>
+        document
+          .getAnimations()
+          .every(
+            (a) =>
+              a.playState !== "running" ||
+              a.effect?.getTiming().iterations === Number.POSITIVE_INFINITY
+          ),
+      undefined,
+      { timeout: ENTRANCE_MS }
+    )
+    .catch(() => undefined);
   await Bun.sleep(LAYOUT_MS);
   const file = `${shot}-${size.width}x${size.height}.png`;
   await page.screenshot({ fullPage: true, path: join(shots, file) });
