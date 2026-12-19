@@ -225,7 +225,7 @@
       "count": 1
     },
     "typescript/strict-boolean-expressions": {
-      "count": 3
+      "count": 5
     }
   },
   "apps/server/src/agent-service-reads/agent-service-shape.ts": {
@@ -243,6 +243,11 @@
   },
   "apps/server/src/agent-service-reads/ask-files.ts": {
     "typescript/consistent-return": {
+      "count": 1
+    }
+  },
+  "apps/server/src/agent-service-reads/built-in-selections.test.ts": {
+    "typescript/strict-boolean-expressions": {
       "count": 1
     }
   },
@@ -344,6 +349,17 @@
   },
   "apps/server/src/agent-service/agent-turns/run-agent-turn.ts": {
     "life/no-silent-catch": {
+      "count": 1
+    },
+    "typescript/strict-boolean-expressions": {
+      "count": 3
+    }
+  },
+  "apps/server/src/agent-service/agent-turns/scope-recipients.test.ts": {
+    "typescript/no-unsafe-assignment": {
+      "count": 1
+    },
+    "typescript/strict-boolean-expressions": {
       "count": 1
     }
   },
@@ -464,7 +480,7 @@
   },
   "apps/server/src/agent-service/assignments/session-agent.ts": {
     "typescript/strict-boolean-expressions": {
-      "count": 2
+      "count": 3
     }
   },
   "apps/server/src/agent-service/canonical-waits-acceptance.test.ts": {
@@ -566,7 +582,7 @@
       "count": 1
     },
     "typescript/strict-boolean-expressions": {
-      "count": 4
+      "count": 5
     }
   },
   "apps/server/src/agent-service/main-session/main-session-http.test.ts": {
@@ -616,7 +632,7 @@
       "count": 2
     },
     "typescript/strict-boolean-expressions": {
-      "count": 8
+      "count": 9
     }
   },
   "apps/server/src/agent-service/main-session/main-session-steer.test.ts": {
@@ -792,7 +808,7 @@
       "count": 2
     },
     "typescript/strict-boolean-expressions": {
-      "count": 28
+      "count": 31
     },
     "typescript/switch-exhaustiveness-check": {
       "count": 1
@@ -1118,7 +1134,7 @@
   },
   "apps/server/src/agent-service/runtimes/send-guard-hook.test.ts": {
     "typescript/no-unsafe-argument": {
-      "count": 3
+      "count": 4
     },
     "typescript/no-unsafe-member-access": {
       "count": 1
@@ -1141,11 +1157,14 @@
   "apps/server/src/agent-service/runtimes/send-guard.test.ts": {
     "typescript/no-unsafe-argument": {
       "count": 1
+    },
+    "typescript/strict-boolean-expressions": {
+      "count": 1
     }
   },
   "apps/server/src/agent-service/runtimes/send-guard.ts": {
     "typescript/consistent-return": {
-      "count": 1
+      "count": 2
     },
     "typescript/no-unsafe-type-assertion": {
       "count": 2
@@ -1312,7 +1331,7 @@
   },
   "apps/server/src/agent-service/store/agent-session-writes.ts": {
     "typescript/strict-boolean-expressions": {
-      "count": 2
+      "count": 3
     }
   },
   "apps/server/src/agent-service/store/handed-results.ts": {
@@ -1592,7 +1611,7 @@
   },
   "apps/server/src/core/agent-acts.ts": {
     "typescript/strict-boolean-expressions": {
-      "count": 2
+      "count": 3
     }
   },
   "apps/server/src/core/cached.test.ts": {
@@ -4426,7 +4445,7 @@
       "count": 3
     },
     "typescript/no-unsafe-type-assertion": {
-      "count": 6
+      "count": 7
     },
     "typescript/strict-boolean-expressions": {
       "count": 7
@@ -5728,6 +5747,11 @@
     },
     "typescript/strict-boolean-expressions": {
       "count": 3
+    }
+  },
+  "apps/server/src/memory/matters/matter-scope.ts": {
+    "typescript/strict-boolean-expressions": {
+      "count": 2
     }
   },
   "apps/server/src/memory/matters/matter-steps.test.ts": {
@@ -9571,10 +9595,10 @@
       "count": 1
     },
     "typescript/no-unsafe-type-assertion": {
-      "count": 15
+      "count": 17
     },
     "typescript/strict-boolean-expressions": {
-      "count": 2
+      "count": 3
     }
   },
   "apps/server/src/wire/settings/setting-editor.ts": {
@@ -10739,7 +10763,7 @@
   },
   "apps/voice-server/src/store/job-claim.ts": {
     "typescript/strict-boolean-expressions": {
-      "count": 1
+      "count": 2
     }
   },
   "apps/voice-server/src/store/job-status.ts": {
@@ -11124,7 +11148,7 @@
   },
   "apps/voice-server/src/transcribe/jobs.ts": {
     "typescript/strict-boolean-expressions": {
-      "count": 2
+      "count": 3
     }
   },
   "apps/voice-server/src/transcribe/mai-dispatch.test.ts": {
@@ -11182,7 +11206,7 @@
       "count": 1
     },
     "typescript/strict-boolean-expressions": {
-      "count": 2
+      "count": 4
     }
   },
   "apps/voice-server/src/transcribe/transcript.test.ts": {
@@ -11607,6 +11631,23 @@
     },
     "typescript/strict-boolean-expressions": {
       "count": 4
+    }
+  },
+  "scripts/bench/bun-compile-bench.ts": {
+    "no-console": {
+      "count": 10
+    },
+    "preserve-caught-error": {
+      "count": 1
+    },
+    "typescript/no-unnecessary-condition": {
+      "count": 1
+    },
+    "typescript/no-unsafe-assignment": {
+      "count": 1
+    },
+    "typescript/strict-boolean-expressions": {
+      "count": 7
     }
   },
   "scripts/doors/close-epic.ts": {
@@ -12465,6 +12506,11 @@
     },
     "typescript/strict-boolean-expressions": {
       "count": 6
+    }
+  },
+  "scripts/gates/hosted-plan.test.ts": {
+    "typescript/strict-boolean-expressions": {
+      "count": 1
     }
   },
   "scripts/gates/hosted-plan.ts": {

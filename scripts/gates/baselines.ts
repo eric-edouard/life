@@ -258,10 +258,11 @@ export function renamedControlViewsOf(base: string, head: string): string {
 
 /**
  * The file an entry names (`apps/x.ts:take` or `rule:apps/x.ts:line` → `apps/x.ts`), or undefined when it names none.
- * A file has an extension, so a rule id (`typescript/no-floating-promises`) never passes as a moved path.
+ * A path has an extension or two slashes (`apps/server/src`), so a rule id (`typescript/no-floating-promises`) never
+ * passes as a moved path.
  */
 const pathOf = (entry: string) =>
-  entry.split(":").find((part) => /\/[^/]*\.[^/.]+$/u.test(part));
+  entry.split(":").find((part) => /\/[^/]*\.[^/.]+$|\/.*\//u.test(part));
 
 /**
  * Each way `head` rose over `base`: a number up, a key or item added. An added path-keyed entry passes when its path

@@ -88,6 +88,15 @@ test("baselines: a moved path keeps its allowance only when the path is new and 
       isOld
     )
   ).toStrictEqual([]);
+  // A renamed folder keeps its allowance too (a folder has no extension but two slashes).
+  expect(
+    risesOf(
+      { "apps/server/src/memory/corrections:shallow-directory": 1 },
+      { "apps/server/src/memory/fixes:shallow-directory": 1 },
+      "F",
+      () => false
+    )
+  ).toStrictEqual([]);
 });
 
 const readerOf =

@@ -264,7 +264,7 @@ const landFormatterDiff = (dir: string, candidate: string): string => {
     `Reviewed head: ${head}`,
     "Result: clear",
     "Reviewer: the formatters themselves (deterministic, no model)",
-    "Proof: the diff is exactly the formatters' output on the changed files; the promoter's next combined recheck verifies the result in full.",
+    "Proof: the diff is exactly the formatters' output on the changed files and the pruned lint suppressions; the promoter's next combined recheck verifies the result in full.",
   ].join("\n");
   const number = openFormatterPr(
     dir,
