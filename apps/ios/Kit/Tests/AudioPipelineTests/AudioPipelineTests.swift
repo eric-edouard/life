@@ -497,8 +497,9 @@ extension Array {
     #expect(overrun.millis > 0)
 }
 
-/// 19 Dec 2026: the classic tap's block, written inside `MicCapture.start`, inherited the main actor and the audio
-/// thread calling it trapped on every dictation. The block is called here off the main actor, as the engine does.
+/// Regression case: dictation-tap-inherits-main-actor. 19 Dec 2026: the classic tap's block, written inside
+/// `MicCapture.start`, inherited the main actor and the audio thread calling it trapped on every dictation. The block
+/// is called here off the main actor, as the engine does.
 @Test func theTapBlockRunsOffTheMainActorAsTheAudioThreadCallsIt() async throws {
     let format = try #require(AVAudioFormat(standardFormatWithSampleRate: 48_000, channels: 1))
     let buffer = try #require(AVAudioPCMBuffer(pcmFormat: format, frameCapacity: 1_024))
