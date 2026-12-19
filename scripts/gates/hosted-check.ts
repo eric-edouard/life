@@ -1,6 +1,8 @@
 // Read-only, synthetic diagnostics. Deliberately no check-trees writer or local gate bypass.
 import { appendFile, mkdir } from "node:fs/promises";
+
 import { git } from "@life/server/src/core/git";
+
 import { parseScriptArgs, startScriptProcess } from "../shared/script-cli";
 import { mapPool } from "../shared/worker-pool";
 import { checkCommands, TEST_ROOTS } from "./check-commands";
@@ -368,25 +370,22 @@ const selectSteps = async (
   cwd = "."
 ): Promise<SelectedHostedSteps> => {
   if (filter) {
+    // A filter runs one Bun test file; any other group would run nothing and pass (19 Dec 2026: a filtered `apple`
+    // dispatch went green without building Swift).
+    if (group !== "application" && group !== "voice") {
+      throw new Error(
+        `a filter runs one Bun test file, only in the application or voice group, not ${group}`
+      );
+    }
     return {
       compareRef: "",
       isScoped: false,
-      steps:
-        group === "application" || group === "voice"
-          ? [
-              {
-                command: [
-                  "bun",
-                  "test",
-                  "--isolate",
-                  "--timeout",
-                  "30000",
-                  filter,
-                ],
-                name: `filtered (${filter})`,
-              },
-            ]
-          : [],
+      steps: [
+        {
+          command: ["bun", "test", "--isolate", "--timeout", "30000", filter],
+          name: `filtered (${filter})`,
+        },
+      ],
     };
   }
   const targetHead = head.trim() || "HEAD";

@@ -9,7 +9,10 @@ EXPECTED=${1:-$(git rev-parse origin/main)}
 [[ $(git rev-parse HEAD) == $EXPECTED ]] || { echo HEAD_CHANGED; exit 1; }
 bun install >/dev/null 2>&1 || { echo INSTALL_FAILED; exit 1; }
 rm -rf $S/life-build && mkdir -p $S/life-build
-LIFE_SIGN_IDENTITY=$LIFE_SIGN_IDENTITY bun scripts/packaging/app.ts $S/life-build 2>&1 | bun scripts/gates/scrub-check.ts --mask > $S/build.log || { echo BUILD_BAD; exit 1; }
+# The owner's builds report error categories like release builds (his yes of 19 Dec 2026): the repo's public PostHog
+# ingestion token (SECURITY.md, developer reporting). An unreadable variable builds without it, as before.
+: ${POSTHOG_PROJECT_TOKEN:=$(gh variable get POSTHOG_PROJECT_TOKEN 2>/dev/null)}
+POSTHOG_PROJECT_TOKEN=$POSTHOG_PROJECT_TOKEN LIFE_SIGN_IDENTITY=$LIFE_SIGN_IDENTITY bun scripts/packaging/app.ts $S/life-build 2>&1 | bun scripts/gates/scrub-check.ts --mask > $S/build.log || { echo BUILD_BAD; exit 1; }
 codesign --verify --deep --strict $S/life-build/Life.app || { echo BUILD_BAD; exit 1; }
 STATE="$HOME/Library/Application Support/Life/state"
 D="$STATE/agent-service/agent-service.sqlite"

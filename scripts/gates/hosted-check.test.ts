@@ -1,9 +1,11 @@
 import { describe, expect, test as it } from "bun:test";
 import { chmod, mkdir, readdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
+
 import { git } from "@life/server/src/core/git";
 import { YAML } from "bun";
 import { z } from "zod";
+
 import { testWorkspace } from "../shared/test-workspace";
 import { checkCommands } from "./check-commands";
 import type { HostedStep } from "./hosted-check";
@@ -895,4 +897,14 @@ parseScriptArgs({ allowPositionals: true, options: { base: { type: "string" } } 
     expect(nonPromoteMacGroups.size).toBeLessThanOrEqual(4);
     expect(nonPromoteMacGroups.has(MAC_PROMOTE_SLOT_GROUP)).toBe(false);
   });
+});
+
+// 19 Dec 2026: a filtered `apple` dispatch ran no step and went green without building Swift.
+it("a filter outside the Bun groups fails instead of running nothing", async () => {
+  await expect(selectSteps("apple", "AudioPipelineTests", "")).rejects.toThrow(
+    "only in the application or voice group"
+  );
+  expect(
+    (await selectSteps("voice", "apps/voice-server/x.test.ts", "")).steps
+  ).toHaveLength(1);
 });
