@@ -45,8 +45,8 @@ when the network returns. A run cut short loses nothing: the next resumes. Captu
    pause never sets `endedOnSilence` or creates a button press.
 
    A mark inside kept audio puts its eligible job first among recordings, and so does a pending
-   button press at its `pressedAt` on its source (`claimDueJobs`: the wake's job first, else the oldest
-   pending press's). Dictation still goes next. A press's words stay on local transcription.
+   button press for every job on its source it waits on, from 120 s before `pressedAt` (`claimDueJobs`:
+   the wake's job first, then the oldest pending presses' jobs). Dictation still goes next. A press's words stay on local transcription.
    The transcription mode and its permissions stay the same. The local speaker check uses the
    speech helper's interactive queue. Later clean samples in the same conversation trigger another
    match of the latest marked job using the existing recognition rules.
