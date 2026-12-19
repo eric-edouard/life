@@ -642,7 +642,7 @@
     "default": false,
     "info": {
       "title": "Hear “Hey Life” on your phone",
-      "what": "Your phone listens for “Hey Life” in your pendant's audio, so Life hears what you ask sooner.",
+      "what": "Your phone listens for “Hey Life” in your pendant's audio, so Life hears what you ask sooner. It takes effect once your phone's Life app supports it.",
       "effect": "When on, your phone tells your Mac where you said it, and that part of the recording is transcribed first. Saying “Hey Life” works either way: when off, Life hears it once the recording is transcribed as usual.",
       "default": "Off until you turn it on."
     },
