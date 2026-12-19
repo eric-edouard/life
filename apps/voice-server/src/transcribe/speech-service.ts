@@ -4,7 +4,11 @@
 import { z } from "zod";
 import type { Switches } from "../store/index";
 import { switches } from "../store/index";
-import type { IdentityConfig, TranscriptionConfig } from "./config";
+import type {
+  CloudSpeechScope,
+  IdentityConfig,
+  TranscriptionConfig,
+} from "./config";
 import type { Priority } from "./mai-slots";
 
 export const EMBEDDING_DIMENSIONS = 192;
@@ -107,10 +111,56 @@ export const effectiveTranscriber = (
   return isCloudChoice(mode) && isCloudGranted(config, mode) ? mode : "local";
 };
 
-/** Why MAI cannot be called now, or null when explicitly authorized by switch, host ceiling, and key. */
+/** What a MAI send is for: the transcriber's `hybrid` turns or `mai` whole recording, or a `wake` clip. */
+export type MaiUse = CloudSpeechScope | "wake";
+
+/**
+ * Why MAI cannot be called now for every use in `required`, or null when each is explicitly authorized: by switch,
+ * host ceiling and key for the transcriber's; by `wakeClipDisallowed` for a wake clip.
+ */
 export function maiDisallowed(
   config: TranscriptionConfig,
-  required?: "hybrid" | "mai"
+  required?: MaiUse | MaiUse[]
+): string | null {
+  const uses = Array.isArray(required) ? required : [required];
+  for (const use of uses) {
+    const why =
+      use === "wake"
+        ? wakeClipDisallowed(config)
+        : transcriberDisallowed(config, use);
+    if (why) {
+      return why;
+    }
+  }
+  return null;
+}
+
+/**
+ * Why a marked job's wake clip cannot go to MAI now: his `heyLife` and `heyLifeTranscriber` (`mai`) switches, and
+ * the host's own grant (`LIFE_WAKE_CLIP_GRANTED`, given only for that choice) with the key. Null when all hold.
+ */
+export function wakeClipDisallowed(config: TranscriptionConfig): string | null {
+  if (!switches().transcription) {
+    return "transcription is switched off";
+  }
+  if (!switches().heyLife) {
+    return "Hey Life is off";
+  }
+  if (switches().heyLifeTranscriber !== "mai") {
+    return "Hey Life transcriber is local: audio stays on the Mac";
+  }
+  if (config.wakeClipGranted !== true) {
+    return "the wake clip's cloud send is not granted";
+  }
+  if (!config.OPENROUTER_API_KEY) {
+    return "OpenRouter API key is not set";
+  }
+  return null;
+}
+
+function transcriberDisallowed(
+  config: TranscriptionConfig,
+  required?: CloudSpeechScope
 ): string | null {
   if (!switches().transcription) {
     return "transcription is switched off";

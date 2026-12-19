@@ -14,4 +14,6 @@ export interface TranscriptionConfig extends IdentityConfig, AlertConfig {
   mai: MaiTransport;
   OPENROUTER_API_KEY?: string;
   remoteDictationGranted?: boolean;
+  // The host's grant for his Hey Life choice `mai` (LIFE_WAKE_CLIP_GRANTED): the wake clip alone to MAI.
+  wakeClipGranted?: boolean;
 }

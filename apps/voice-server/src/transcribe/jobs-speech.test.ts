@@ -9,6 +9,7 @@ import {
   UNTIL_CREDITS,
 } from "@voice/db/schema";
 import { eq } from "drizzle-orm";
+import { oggOpusSeconds } from "../cut/index";
 import { setSwitches } from "../store/switches";
 import { jobBench } from "../test-support/job-bench";
 
@@ -23,6 +24,7 @@ const {
   SOURCE,
   T0,
   said,
+  sentAudio,
   speech,
   speechAudio,
   thaiAnswer,
@@ -358,3 +360,100 @@ test("marked speech goes next without expanding cloud authority", async () => {
     },
   ]);
 });
+
+// One 5 s block heard locally ("Before" at 1 s, "Local" at 3 s), marked 2 s in: its wake clip is [2, 5].
+async function markedBlock(overrides: Record<string, string | undefined>) {
+  const app = appWith(overrides);
+  speech.heard = {
+    durationSeconds: 5,
+    models: {},
+    turns: [turn(0, 5, "0", "en")],
+    words: [said(1, "Before"), said(3, "Local")],
+  };
+  const jobId = await admitFragment(app, speechAudio(5), 1);
+  expect(
+    app.s.worker.markWake({
+      end: T0 + 2600,
+      sourceId: SOURCE,
+      start: T0 + 2000,
+    })
+  ).toBe(true);
+  await app.s.worker.work();
+  const stored = env.db
+    .select()
+    .from(transcripts)
+    .where(eq(transcripts.jobId, jobId))
+    .get();
+  return {
+    job: jobRow(jobId),
+    words: stored?.parsed.words.map((w) => [w.text, w.start]),
+  };
+}
+const WAKE_GRANT = { ...withSpeech, LIFE_WAKE_CLIP_GRANTED: "1" };
+const maiAsk = () =>
+  Response.json({
+    language: "eng",
+    text: "Hey",
+    usage: { cost: 0.0005, seconds: 3 },
+    words: [{ end: 0.8, speaker: 0, start: 0.5, word: "Hey" }],
+  });
+
+test("Hey Life on MAI, granted: only the wake clip goes, and MAI's words replace the local ones there", async () => {
+  setSwitches(env.db, { heyLife: true, heyLifeTranscriber: "mai" });
+  fake.respond = maiAsk;
+  const { job, words } = await markedBlock(WAKE_GRANT);
+  expect(uploads()).toHaveLength(1);
+  // The clip alone: from the greeting's 2 s to the block's 5 s, nothing before it.
+  expect(oggOpusSeconds(sentAudio() ?? new Uint8Array())).toBe(3);
+  expect(words).toEqual([
+    ["Before", 1],
+    ["Hey", 2.5],
+  ]);
+  expect(job).toMatchObject({
+    state: "completed",
+    transcriber: "speech-mai",
+  });
+});
+
+test.each([
+  ["local choice", "local" as const, WAKE_GRANT],
+  ["no host grant", "mai" as const, withSpeech],
+])(
+  "Hey Life with %s: nothing is sent and the local words stay",
+  async (_, choice, overrides) => {
+    setSwitches(env.db, { heyLife: true, heyLifeTranscriber: choice });
+    fake.respond = maiAsk;
+    const { job, words } = await markedBlock(overrides);
+    expect(uploads()).toHaveLength(0);
+    expect(words).toEqual([
+      ["Before", 1],
+      ["Local", 3],
+    ]);
+    expect(job).toMatchObject({ state: "completed", transcriber: "speech" });
+  }
+);
+
+test.each([
+  ["refused", 500],
+  ["rate-limited", 429],
+])(
+  "Hey Life on MAI, %s: the clip keeps its local words and the job completes",
+  async (_, status) => {
+    setSwitches(env.db, { heyLife: true, heyLifeTranscriber: "mai" });
+    fake.respond = () => new Response("no", { status });
+    const { job, words } = await markedBlock(WAKE_GRANT);
+    expect(uploads()).toHaveLength(1);
+    expect(words).toEqual([
+      ["Before", 1],
+      ["Local", 3],
+    ]);
+    expect(job.state).toBe("completed");
+    expect(
+      env.db
+        .select()
+        .from(events)
+        .where(eq(events.name, "wake.clip_local"))
+        .all()
+    ).toHaveLength(1);
+  }
+);

@@ -52,12 +52,14 @@ import type { Priority } from "./mai-slots";
 import { maiSlots } from "./mai-slots";
 import type { Route } from "./route-turns";
 import { routeIn } from "./route-turns";
+import type { MaiUse } from "./speech-service";
 import {
   effectiveTranscriber,
   maiDisallowed,
   remoteDictationDisallowed,
   speechServiceSet,
   transcribeBlock,
+  wakeClipDisallowed,
 } from "./speech-service";
 import { wakeClipOf } from "./transcript";
 
@@ -82,7 +84,7 @@ const paidSendOf =
     key: string,
     until: {
       priority: Priority;
-      required?: "hybrid" | "mai";
+      required?: MaiUse | MaiUse[];
       signal?: AbortSignal;
       waitMs: number;
     },
@@ -326,6 +328,19 @@ async function hear(w: Worker, job: Job, bytes: Uint8Array) {
     back(db, job, "the transcriber changed");
     return;
   }
+  // The marked job's wake clip goes with them only on his Hey Life choice `mai`, granted (`wakeClipDisallowed`).
+  const held = w.mark();
+  const range =
+    held && coversWake(job, held) && !wakeClipDisallowed(config)
+      ? wakeClipOf(job, held)
+      : null;
+  const clip = range
+    ? { ...range, language: null, scores: null, speaker: "wake" }
+    : undefined;
+  const required: MaiUse[] = [
+    ...(route.routed.length > 0 ? (["hybrid"] as const) : []),
+    ...(clip ? (["wake"] as const) : []),
+  ];
   let sent = job;
   const routed = await hearRouted(
     { config, db },
@@ -333,6 +348,7 @@ async function hear(w: Worker, job: Job, bytes: Uint8Array) {
     said.heard,
     route.routed,
     {
+      clip,
       heldBack: () => heldBack(db, job, w.vouched),
       keyterms: job.settings.keyterms,
       ref: { job: job.id },
@@ -341,7 +357,7 @@ async function hear(w: Worker, job: Job, bytes: Uint8Array) {
       send: (post) =>
         w.paidSend(
           job.id,
-          { priority: "ordinary", required: "hybrid", waitMs: slotWaitOf(job) },
+          { priority: "ordinary", required, waitMs: slotWaitOf(job) },
           () => {
             const left = dispatch(w, job, {
               maybeBilled: true,

@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import { sha256Hex } from "@life/server/src/core/hash";
 import { countRows } from "@voice/db";
 import {
+  buttonPresses,
   conversations,
   events,
   macWatch,
@@ -649,6 +650,48 @@ test("wake priority respects held audio, retry deadlines, source and trimmed sil
     expect(
       wakeClipOf(job, { end: 65, sourceId: "other", start: 60 })
     ).toBeNull();
+  } finally {
+    fixture.drop();
+  }
+});
+
+test("a pending press's job is claimed first, past a backlog; a press on another source changes nothing", () => {
+  const fixture = testDb();
+  try {
+    const queued = (createdAt: number, start: number, sourceId = SOURCE) => {
+      const id = seedTranscript(fixture.db, []);
+      fixture.db
+        .update(transcriptionJobs)
+        .set({
+          captureEnd: new Date(start + 50),
+          captureStart: new Date(start),
+          createdAt: new Date(createdAt),
+          map: { segments: [[start, start + 50]], separatorMs: 400 },
+          nextAttemptAt: null,
+          objectKey: "fixture-audio",
+          sourceId,
+          state: "queued",
+        })
+        .where(eq(transcriptionJobs.id, id))
+        .run();
+      return id;
+    };
+    const backlog = queued(1, 100);
+    const pressed = queued(2, 1000);
+    const press = (sourceId: string) =>
+      fixture.db
+        .insert(buttonPresses)
+        .values({ id: randomUUID(), pressedAt: new Date(1020), sourceId })
+        .run();
+    const first = () =>
+      claimDueJobs(fixture.db, new Date(5000), new Date(5000), 1).map(
+        (j) => j.id
+      );
+    expect(first()).toEqual([backlog]);
+    press("other-source");
+    expect(first()).toEqual([backlog]);
+    press(SOURCE);
+    expect(first()).toEqual([pressed]);
   } finally {
     fixture.drop();
   }

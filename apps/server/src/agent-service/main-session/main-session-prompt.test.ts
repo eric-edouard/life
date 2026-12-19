@@ -281,3 +281,20 @@ test("a Siri ask is his words, told as words Siri's model composed, with the tim
     setSystemTime();
   }
 });
+
+test("a pendant press reaches the main session as a press: his words just before it, his ask unless his instructions say otherwise", () => {
+  const db = openAgentServiceStore(
+    join(mkdtempSync(join(tmpdir(), "life-prompt-")), "d.sqlite")
+  );
+  const lineOf = (trigger: "press" | "wake") =>
+    messageOf(db, {
+      spoken: { at: "10:42", trigger },
+      words: "Book the usual table",
+    }).text;
+  expect(lineOf("press")).toContain(
+    'He pressed the button on his pendant, said 10:42. His words just before the press, his ask unless his standing instructions say what a press does: "Book the usual table"'
+  );
+  expect(lineOf("wake")).toContain(
+    'His words, spoken to Life ("hey Life", said 10:42): "Book the usual table"'
+  );
+});

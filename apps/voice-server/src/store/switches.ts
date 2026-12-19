@@ -6,10 +6,12 @@
 // alone), `hybrid` (speech service with MAI for identified nonlocal turns >= 1 s), or `mai` (whole
 // recording to MAI on explicit choice only). Legacy `speech` or `scribe` rows grant nothing.
 // `heyLife`, off by default: the phone listens for "Hey Life" and posts a wake mark (routes/timeline.ts).
+// `heyLifeTranscriber`: `local` (the default) or `mai`, the marked job's wake clip alone to MAI under the
+// host's own grant (speech-service.ts `wakeClipDisallowed`).
 
 import { clock } from "@life/server/src/core/clock";
 import type { Db } from "@voice/db";
-import type { MacEngine } from "@voice/db/schema";
+import type { heyLifeTranscriberChoices, MacEngine } from "@voice/db/schema";
 import { processingSwitches, transcriberChoices } from "@voice/db/schema";
 import { logChange } from "./change-log";
 import { record } from "./events";
@@ -18,6 +20,7 @@ export interface Switches {
   ai: boolean;
   engine: MacEngine;
   heyLife: boolean;
+  heyLifeTranscriber: (typeof heyLifeTranscriberChoices)[number];
   openAppAfterMinutes: number;
   transcriber: (typeof transcriberChoices)[number];
   transcription: boolean;
@@ -27,6 +30,7 @@ const DEFAULTS: Switches = {
   ai: false,
   engine: "claude",
   heyLife: false,
+  heyLifeTranscriber: "local",
   openAppAfterMinutes: 15,
   transcriber: "local",
   transcription: true,
@@ -48,6 +52,7 @@ export function loadSwitches(db: Db) {
         ai: row.ai,
         engine: row.engine,
         heyLife: row.heyLife,
+        heyLifeTranscriber: row.heyLifeTranscriber,
         openAppAfterMinutes: row.openAppAfterMinutes,
         transcriber: isTranscriberChoice(row.transcriber)
           ? row.transcriber
@@ -66,6 +71,7 @@ export function setSwitches(
     transcription?: boolean | undefined;
     engine?: MacEngine | undefined;
     heyLife?: boolean | undefined;
+    heyLifeTranscriber?: Switches["heyLifeTranscriber"] | undefined;
     openAppAfterMinutes?: number | undefined;
     transcriber?: Switches["transcriber"] | undefined;
   }
@@ -75,6 +81,7 @@ export function setSwitches(
     ai: patch.ai ?? before.ai,
     engine: patch.engine ?? before.engine,
     heyLife: patch.heyLife ?? before.heyLife,
+    heyLifeTranscriber: patch.heyLifeTranscriber ?? before.heyLifeTranscriber,
     openAppAfterMinutes:
       patch.openAppAfterMinutes ?? before.openAppAfterMinutes,
     transcriber: patch.transcriber ?? before.transcriber,

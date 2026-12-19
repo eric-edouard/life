@@ -13,7 +13,7 @@ import {
   uncut,
   unheardOf,
 } from "./route-turns";
-import type { Heard, Unanswered } from "./speech-service";
+import type { Heard, MaiUse, Unanswered } from "./speech-service";
 import {
   effectiveTranscriber,
   maiDisallowed,
@@ -114,6 +114,8 @@ type Routed =
  * `settle` stores what it came to, inside that send, so its slot is freed only once it is stored
  * (and for a transcript with no MAI turns, with no slot). `unsent`: nothing was claimed or sent.
  * Refused or maybe billed, the routed turns stay without words and are never sent again.
+ * `clip`, a marked job's wake clip (jobs.ts): one more range sent with them, MAI's words replacing the local ones
+ * there; unsent, refused or failed, its local words stay, and a clip alone never waits for a later send.
  */
 export async function hearRouted(
   { config, db }: { config: TranscriptionConfig; db: Db },
@@ -121,12 +123,14 @@ export async function hearRouted(
   heard: Hearing,
   routed: Heard["turns"],
   {
+    clip,
     heldBack,
     keyterms,
     ref,
     send,
     settle,
   }: {
+    clip?: Heard["turns"][number];
     heldBack?: () => string | null;
     keyterms: string[];
     ref: Record<string, string>;
@@ -135,31 +139,46 @@ export async function hearRouted(
   }
 ): Promise<Routed | { error: string; kind: "unsent" }> {
   const isWhole = heard.cloudOnly === true;
-  const required = isWhole ? "mai" : "hybrid";
+  const required: MaiUse[] = isWhole
+    ? ["mai"]
+    : [
+        ...(routed.length > 0 ? (["hybrid"] as const) : []),
+        ...(clip ? (["wake"] as const) : []),
+      ];
+  const toMai = clip ? [...routed, clip] : routed;
   const excerpt = isWhole
     ? { audio: bytes, spans: [{ at: 0, from: 0 }] }
-    : cutOggOpus(bytes, maiRanges(routed));
-  if (routed.length > 0 && !excerpt) {
-    return {
-      kind: "unsent",
-      error: "No complete audio packets in the selected turns",
-    };
+    : cutOggOpus(bytes, maiRanges(toMai));
+  // Its words with MAI's for none of `routed` (the clip keeps its local words).
+  const local = (error: string | null): Routed => ({
+    billableSeconds: 0,
+    error,
+    kind: "heard",
+    maybeBilled: false,
+    transcript: transcriptOf(heard, routed, null),
+    unheard: unheardOf(routed, heard.words, []),
+  });
+  // A clip alone falls back to its local words at once; with routed turns, they decide.
+  const clipLocal = (error: string) => {
+    record(db, "wake.clip_local", { ...ref, error: error.slice(0, 200) });
+    const outcome = local(null);
+    settle(outcome);
+    return outcome;
+  };
+  if (toMai.length > 0 && !excerpt) {
+    const error = "No complete audio packets in the selected turns";
+    return routed.length > 0 ? { kind: "unsent", error } : clipLocal(error);
   }
   if (!excerpt) {
-    const local = {
-      billableSeconds: 0,
-      error: null,
-      kind: "heard" as const,
-      maybeBilled: false,
-      transcript: transcriptOf(heard, routed, null),
-      unheard: unheardOf(routed, heard.words, []),
-    };
-    settle(local);
-    return local;
+    const outcome = local(null);
+    settle(outcome);
+    return outcome;
   }
   const disallowed = maiDisallowed(config, required);
   if (disallowed) {
-    return { error: disallowed, kind: "unsent" };
+    return routed.length > 0
+      ? { error: disallowed, kind: "unsent" }
+      : clipLocal(disallowed);
   }
   const sent = await send(async () => {
     const said = await transcribeNow(
@@ -170,10 +189,24 @@ export async function hearRouted(
     );
     record(db, `mai.${said.kind}`, { ...ref, turns: true });
     const outcome = routedOf(said, excerpt);
+    if (outcome.kind === "later" && routed.length === 0) {
+      return clipLocal(outcome.error);
+    }
+    if (clip && said.kind === "failed") {
+      record(db, "wake.clip_local", {
+        ...ref,
+        error: said.error.slice(0, 200),
+      });
+    }
     settle(outcome);
     return outcome;
   });
-  return "unsent" in sent ? { error: sent.unsent, kind: "unsent" } : sent;
+  if ("unsent" in sent) {
+    return routed.length > 0
+      ? { error: sent.unsent, kind: "unsent" }
+      : clipLocal(sent.unsent);
+  }
+  return sent;
 
   function routedOf(
     said: Awaited<ReturnType<typeof transcribeNow>>,
@@ -186,11 +219,11 @@ export async function hearRouted(
         error: null,
         kind: "heard",
         maybeBilled: false,
-        transcript: transcriptOf(heard, routed, {
+        transcript: transcriptOf(heard, toMai, {
           languageCode: said.transcript.languageCode,
           words,
         }),
-        unheard: unheardOf(routed, heard.words, words),
+        unheard: unheardOf(toMai, heard.words, words),
       };
     }
     if (said.later) {
@@ -198,7 +231,11 @@ export async function hearRouted(
     }
     return {
       billableSeconds: said.maybeBilled ? (oggOpusSeconds(cut.audio) ?? 0) : 0,
-      error: `routed turns are missing: ${said.error.slice(0, 200)}`,
+      // A clip alone keeps its local words: nothing is missing.
+      error:
+        routed.length > 0
+          ? `routed turns are missing: ${said.error.slice(0, 200)}`
+          : null,
       kind: "heard",
       maybeBilled: said.maybeBilled,
       transcript: transcriptOf(heard, routed, null),

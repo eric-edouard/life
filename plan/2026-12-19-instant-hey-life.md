@@ -87,9 +87,13 @@ check runs on the clip before Life acts. A voice named as someone else is refuse
   refused. MAI unreachable: the clip is transcribed on the Mac, never sent anywhere else.
   - [x] Server half (19 Dec 2026): the clip is isolated (`wakeClipOf`: from the greeting's `start` to the block's
     end, speech before it left out) and recorded as `wake.clip` (job id and seconds) when the marked job completes.
-  - [ ] MAI send not built: local transcription took p50 3.3 s, p90 14 s on 254 of his blocks on 19 Dec; the
-    time goes to the block's close and upload, which the short-pause cut addresses. His 'Always MAI' ruling
-    stays recorded; the send is a small addition on `wake.clip`'s range if he still wants it.
+  - [x] MAI send, his preference (19 Dec 2026 evening, superseding "MAI send not built"): "hey life on local stt vs
+    MAI is user preference". Life's setting `voice.heyLifeTranscriber` (`local` by default, his "skip for now" on
+    sending the clip that evening) or `mai`: the clip alone goes to MAI as one more range of the hybrid route under
+    the host's own grant (`LIFE_WAKE_CLIP_GRANTED` with the key); refused or failed, its local words stay.
+  - [x] A pending button press's job is claimed first like a wake's (`claimDueJobs`), its words local; what a
+    press does is his standing instruction, read by the main session, never a setting ("all of the agents as
+    layer should be able to figure that out").
   - [ ] Phone half: everything measured on the phone above waits for the detector.
 - [ ] Listening cue · I07. A buzz or a notification at detection, replaced by the receipt. Only if false
   candidates stayed rare in I03: a false buzz is worse than none.
@@ -185,9 +189,9 @@ MixConv model. Training waits for both migration delivery and the overseer's go.
 - **The speaker check stays local:** it still refuses a voice named as someone else. History, his earlier ruling of 19 Dec 2026 on an unsure voice: "It
   should refuse, but also we just gotta make sure that it's 100% reliable, that it's know it's me and it's fast".
   MAI gives the words. The voice server says whose they are, on the same clip, at the same priority.
-- **MAI send not built (19 Dec 2026, the overseer):** local transcription took p50 3.3 s, p90 14 s on 254 of his
-  blocks on 19 Dec; the time goes to the block's close and upload, which the short-pause cut addresses. His
-  'Always MAI' ruling stays recorded; the send is a small addition on `wake.clip`'s range if he still wants it.
+- **The wake clip's MAI send is his preference (19 Dec 2026 evening):** "hey life on local stt vs MAI is user
+  preference", superseding the overseer's "MAI send not built" of the same day. Local by default, his "skip for now"
+  on sending the clip. On MAI, MAI unreachable or failing: the clip's local words, never a wait.
 - **Not chosen: MAI straight from the phone.** It puts the OpenRouter key on the phone and saves a few
   milliseconds. The ask reaches the Mac anyway.
 

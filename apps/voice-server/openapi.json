@@ -2512,6 +2512,11 @@
             "type": "boolean",
             "description": "Hey Life on the phone, off by default. On, the phone may post a wake mark (`POST /sources/{sourceId}/wakes`) so a spoken ask is cut and heard sooner. Off, marks are refused"
           },
+          "heyLifeTranscriber": {
+            "type": "string",
+            "enum": ["local", "mai"],
+            "description": "How a marked job's wake clip (the greeting's start to the block's end) is transcribed: `local` (the default; nothing leaves the computer) or `mai` (that clip alone to MAI through OpenRouter on Azure, only with the host's grant and API key; refused or failed, its local words stay)"
+          },
           "openAppAfterMinutes": {
             "type": "integer",
             "minimum": 0,
@@ -2532,6 +2537,7 @@
           "ai",
           "engine",
           "heyLife",
+          "heyLifeTranscriber",
           "openAppAfterMinutes",
           "transcriber",
           "transcription"
@@ -6223,6 +6229,11 @@
                   "heyLife": {
                     "type": "boolean",
                     "description": "Hey Life on the phone, off by default. On, the phone may post a wake mark (`POST /sources/{sourceId}/wakes`) so a spoken ask is cut and heard sooner. Off, marks are refused"
+                  },
+                  "heyLifeTranscriber": {
+                    "type": "string",
+                    "enum": ["local", "mai"],
+                    "description": "How a marked job's wake clip (the greeting's start to the block's end) is transcribed: `local` (the default; nothing leaves the computer) or `mai` (that clip alone to MAI through OpenRouter on Azure, only with the host's grant and API key; refused or failed, its local words stay)"
                   },
                   "openAppAfterMinutes": {
                     "type": "integer",

@@ -406,6 +406,12 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
   Turns under one second and unidentified speech stay local. Detection can make mistakes. Only cloud-only mode sends
   whole recordings. A missing local service never enables this. Choose local speech or turn transcription off to stop sends.
   A previous voice note transcript is reused even when it lacks word times. See [Voice security](docs/voice/SECURITY.md).
+- A Hey Life wake clip, only on his `voice.heyLifeTranscriber` choice MAI (Settings → Pendant → Transcribe “Hey Life”
+  with; On your Mac by default; his word of 19 Dec 2026) with Hey Life on: the marked recording's audio from the
+  greeting to the end of its block, with his vocabulary, to the same Microsoft MAI on Azure via OpenRouter (`openrouter.ai`,
+  zero retention required, collection denied, billed per use), whatever his transcriber. Nothing before the greeting and
+  no other recording goes. Authorized only by the host's `LIFE_WAKE_CLIP_GRANTED` with the OpenRouter key, both passed
+  only for that choice (`host/processes/voice.ts`). Set it to On your Mac to stop.
 - To Siri, only while `phone.siri` is on (Settings → General → Siri, on by default; his yes and his word of 17 Dec 2026): what he asks, Life's
   spoken answer, the words he tells Life, the names of up to 100 people marked Close or Regular each time Siri looks for someone, and, for the one person he asks to see, how close they are, their last exchange and their picture. Apple's software handles them and may send them to its
   Private Cloud Compute (the phone's `Life/Siri/`). Nothing is added to Spotlight. Turn it off there and the Mac refuses Siri's

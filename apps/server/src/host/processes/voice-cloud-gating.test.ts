@@ -196,3 +196,35 @@ describe("remote dictation launch gating", (): void => {
     expect(localEnv.OPENROUTER_API_KEY).toBeUndefined();
   });
 });
+
+describe("Hey Life wake clip gating", (): void => {
+  const grantKey = "LIFE_WAKE_CLIP_GRANTED";
+  it("grants the wake clip's MAI send, with the key, only on his `mai` choice and a key; never from server.env", (): void => {
+    const envOf = (o: Partial<VoiceInputs>) =>
+      serverEnvOf(
+        inputs({
+          capable: true,
+          extra: { ...extra, [grantKey]: "1" },
+          openRouterKey: "sk-or-wake",
+          transcriber: "local",
+          ...o,
+        })
+      );
+    const granted = envOf({ heyLifeTranscriber: "mai" });
+    expect([
+      granted[grantKey],
+      granted.OPENROUTER_API_KEY,
+      granted.LIFE_CLOUD_SPEECH_SCOPE,
+    ]).toEqual(["1", "sk-or-wake", undefined]);
+    for (const env of [
+      envOf({}),
+      envOf({ heyLifeTranscriber: "local" }),
+      envOf({ heyLifeTranscriber: "mai", openRouterKey: undefined }),
+    ]) {
+      expect([env[grantKey], env.OPENROUTER_API_KEY]).toEqual([
+        undefined,
+        undefined,
+      ]);
+    }
+  });
+});

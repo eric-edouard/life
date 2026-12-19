@@ -1,7 +1,11 @@
 // The owner's switches for paid processing (switches.ts), set through Life's settings gate, and
 // the words he wants spelled right (vocabulary.ts).
 import { createRoute, z } from "@hono/zod-openapi";
-import { macEngines, transcriberChoices } from "@voice/db/schema";
+import {
+  heyLifeTranscriberChoices,
+  macEngines,
+  transcriberChoices,
+} from "@voice/db/schema";
 import type { Services } from "../services";
 import {
   Keyterm,
@@ -29,6 +33,13 @@ export const SwitchesView = z
       .describe(
         "Hey Life on the phone, off by default. On, the phone may post a wake mark " +
           "(`POST /sources/{sourceId}/wakes`) so a spoken ask is cut and heard sooner. Off, marks are refused"
+      ),
+    heyLifeTranscriber: z
+      .enum(heyLifeTranscriberChoices)
+      .describe(
+        "How a marked job's wake clip (the greeting's start to the block's end) is transcribed: `local` " +
+          "(the default; nothing leaves the computer) or `mai` (that clip alone to MAI through OpenRouter on " +
+          "Azure, only with the host's grant and API key; refused or failed, its local words stay)"
       ),
     openAppAfterMinutes: z
       .number()

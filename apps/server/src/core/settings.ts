@@ -380,6 +380,12 @@ export const Settings = z
      */
     voice: z
       .object({
+        /**
+         * How a Hey Life wake clip is transcribed (`voice.heyLifeTranscriber`): `local` (absent) on this computer, or
+         * `mai`, the clip alone (the greeting's start to the block's end) to Microsoft MAI on OpenRouter/Azure ZDR,
+         * granted to the voice server by `LIFE_WAKE_CLIP_GRANTED` with the key (`host/processes/voice.ts`).
+         */
+        heyLifeTranscriber: z.enum(["local", "mai"]).optional(),
         speakers: z.boolean().optional(),
         /**
          * His explicit transcription mode (`voice.transcriber`): `local` (on this computer only), `hybrid` (six local

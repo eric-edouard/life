@@ -1496,6 +1496,36 @@
       "value": null
     },
     {
+      "choices": [
+        {
+          "label": "On your Mac",
+          "value": "local"
+        },
+        {
+          "label": "MAI",
+          "value": "mai"
+        }
+      ],
+      "control": {
+        "kind": "pills"
+      },
+      "default": "local",
+      "info": {
+        "default": "On your Mac, so nothing leaves your Mac.",
+        "effect": "On your Mac keeps that audio on your Mac. MAI sends only that part of the recording, from “Hey Life” to the end of its block, to Microsoft MAI on Azure through OpenRouter with zero data retention, billed by use. If MAI can't be reached or fails, your Mac's words are used.",
+        "note": "MAI needs an OpenRouter key on your Mac and “Hear “Hey Life” on your phone” turned on. Your vocabulary, which may include names, goes with the audio.",
+        "title": "Transcribe “Hey Life” with",
+        "what": "Chooses where Life transcribes what you say after “Hey Life” when your phone marks it. It takes effect once your phone's Life app supports it."
+      },
+      "isChanged": false,
+      "needs": "pendant",
+      "key": "voice.heyLifeTranscriber",
+      "label": "Transcribe “Hey Life” with",
+      "rules": ["leaves"],
+      "section": "pendant",
+      "value": "local"
+    },
+    {
       "control": {
         "kind": "switch"
       },

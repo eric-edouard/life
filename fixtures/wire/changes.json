@@ -190,6 +190,7 @@
     "ai": false,
     "engine": "claude",
     "heyLife": false,
+    "heyLifeTranscriber": "local",
     "openAppAfterMinutes": 15,
     "transcriber": "local",
     "transcription": true

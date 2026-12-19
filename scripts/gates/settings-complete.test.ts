@@ -37,6 +37,8 @@ const NOT_SETTINGS: Record<string, string> = {
 /** The voice server's switches that are no setting of their own, each with its reason. */
 const NOT_VOICE_SETTINGS: Record<string, string> = {
   engine: "follows Life's `engine` (reconciled by `reconcileVoiceSwitches`)",
+  heyLifeTranscriber:
+    "written by the gate from `voice.heyLifeTranscriber`, kept in settings.json for the host's wake clip grant",
   transcriber:
     "written by the gate from `voice.transcriber` (unpin restores automatic language mode)",
 };

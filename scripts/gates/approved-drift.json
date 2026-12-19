@@ -1169,9 +1169,9 @@
       "{\"ai\":false,\"dictationHeard\":\"mac\",\"engine\":\"claude\",\"openAppAfterMinutes\":15,\"transcriber\":\"scribe\",\"transcription\":true}"
     ],
     "after": [
-      "{\"ai\":false,\"engine\":\"claude\",\"heyLife\":false,\"openAppAfterMinutes\":15,\"transcriber\":\"local\",\"transcription\":true}"
+      "{\"ai\":false,\"engine\":\"claude\",\"heyLife\":false,\"heyLifeTranscriber\":\"local\",\"openAppAfterMinutes\":15,\"transcriber\":\"local\",\"transcription\":true}"
     ],
-    "ruling": "Owner speech decision 2026-12-14. Use the selected speech scope and OpenRouter credentials. Old choices grant no cloud access. Then the owner's word on Hey Life (19 Dec 2026): \"that should be a user preference anyways\"; `heyLife` is off by default."
+    "ruling": "Owner speech decision 2026-12-14. Use the selected speech scope and OpenRouter credentials. Old choices grant no cloud access. Then the owner's word on Hey Life (19 Dec 2026): \"that should be a user preference anyways\"; `heyLife` is off by default. And on how a Hey Life clip is transcribed (19 Dec 2026): \"hey life on local stt vs MAI is user preference\"; `heyLifeTranscriber` is `local` by default."
   },
   {
     "after": [

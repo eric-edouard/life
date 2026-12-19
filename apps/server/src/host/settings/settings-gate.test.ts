@@ -356,6 +356,18 @@ test("voice's settings go to the voice server first, settings.json after; a voic
     // A voice setting reaches the switch its key ends with.
     await set("voice.heyLife", true);
     expect(switches.heyLife).toBe(true);
+    // His Hey Life transcriber reaches its switch and settings.json (the host's grant reads it there).
+    const prevKey = Bun.env.OPENROUTER_API_KEY;
+    Bun.env.OPENROUTER_API_KEY = "sk-or-test";
+    try {
+      await set("voice.heyLifeTranscriber", "mai");
+    } finally {
+      Bun.env.OPENROUTER_API_KEY = prevKey;
+    }
+    expect([
+      switches.heyLifeTranscriber,
+      readSettings().voice?.heyLifeTranscriber,
+    ]).toStrictEqual(["mai", "mai"]);
   } finally {
     server.close();
   }

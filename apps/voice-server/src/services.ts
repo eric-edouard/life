@@ -229,11 +229,13 @@ const Env = z.object({
 });
 
 const REMOTE_DICTATION_GRANT_ENV = "LIFE_REMOTE_DICTATION_GRANTED";
+const WAKE_CLIP_GRANT_ENV = "LIFE_WAKE_CLIP_GRANTED";
 
 export type Config = z.infer<typeof Env> & {
   mai: MaiTransport;
   pushRelayUrl: string;
   remoteDictationGranted?: boolean;
+  wakeClipGranted?: boolean;
 };
 
 export const loadConfig = (env: Record<string, string | undefined>): Config => {
@@ -241,10 +243,15 @@ export const loadConfig = (env: Record<string, string | undefined>): Config => {
   if (remoteGrant !== undefined && remoteGrant !== "1") {
     throw new Error(`${REMOTE_DICTATION_GRANT_ENV} must be "1" when set`);
   }
+  const wakeClipGrant = env[WAKE_CLIP_GRANT_ENV];
+  if (wakeClipGrant !== undefined && wakeClipGrant !== "1") {
+    throw new Error(`${WAKE_CLIP_GRANT_ENV} must be "1" when set`);
+  }
   return {
     ...Env.parse(env),
     mai: { baseUrl: "https://openrouter.ai/api/v1", slots: 10 },
     pushRelayUrl: "https://life-push.fly.dev/push",
     remoteDictationGranted: remoteGrant === "1",
+    wakeClipGranted: wakeClipGrant === "1",
   };
 };

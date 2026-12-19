@@ -8,7 +8,7 @@ import {
 } from "../../sources/voice-server/voice-server-call";
 import { effectiveVoiceTranscriberOf } from "../setup/computer";
 
-// Syncs Life's settings that voice follows (`engine` and explicit `voice.transcriber`) to the voice server's
+// Syncs Life's settings that voice follows (`engine`, explicit `voice.transcriber` and `voice.heyLifeTranscriber`) to the voice server's
 // `PUT /switches` endpoint. Never infers cloud transcription from languages, legacy values, or credentials.
 
 /** Voice's engines: voice follows Life's `engine` when it is one of them. */
@@ -56,6 +56,7 @@ export async function reconcileVoiceSwitches(
   );
   const body: Record<string, unknown> = {
     ...(VOICE_ENGINES.has(engine) && { engine }),
+    heyLifeTranscriber: current.voice?.heyLifeTranscriber ?? "local",
     transcriber,
   };
   return (await writeVoiceSwitches(body, opts)) === undefined;

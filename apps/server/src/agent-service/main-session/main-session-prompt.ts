@@ -198,9 +198,11 @@ const interruptedBefore = (
 /** His words of an ask as he spoke or wrote them, or that he sent files alone. */
 function wordsLineOf(ask: Ask) {
   if (ask.spoken) {
-    const how =
-      ask.spoken.trigger === "press" ? "pendant short press" : '"hey Life"';
-    return `His words, spoken to Life (${how}${ask.spoken.at ? `, said ${ask.spoken.at}` : ""}${ask.spoken.conversation ? `, turn ${ask.spoken.turn} of conversation \`${ask.spoken.conversation}\`` : ""}): ${JSON.stringify(ask.words)}`;
+    const when = `${ask.spoken.at ? `, said ${ask.spoken.at}` : ""}${ask.spoken.conversation ? `, turn ${ask.spoken.turn} of conversation \`${ask.spoken.conversation}\`` : ""}`;
+    // What a press does is his to say: his standing instructions (in force on every request) may redefine it.
+    return ask.spoken.trigger === "press"
+      ? `He pressed the button on his pendant${when}. His words just before the press, his ask unless his standing instructions say what a press does: ${JSON.stringify(ask.words)}`
+      : `His words, spoken to Life ("hey Life"${when}): ${JSON.stringify(ask.words)}`;
   }
   if (ask.siri) {
     return `His ask, through Siri on his iPhone (words Siri's model composed from what it heard, ${localTime(clock().toISOString())}; Siri reads your answer aloud): ${JSON.stringify(ask.words)}`;

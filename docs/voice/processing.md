@@ -44,7 +44,9 @@ when the network returns. A run cut short loses nothing: the next resumes. Captu
    seconds without kept speech. It still needs Mac proof and passes the quiet checks. This short
    pause never sets `endedOnSilence` or creates a button press.
 
-   A mark inside kept audio puts its eligible job first among recordings. Dictation still goes next.
+   A mark inside kept audio puts its eligible job first among recordings, and so does a pending
+   button press at its `pressedAt` on its source (`claimDueJobs`: the wake's job first, else the oldest
+   pending press's). Dictation still goes next. A press's words stay on local transcription.
    The transcription mode and its permissions stay the same. The local speaker check uses the
    speech helper's interactive queue. Later clean samples in the same conversation trigger another
    match of the latest marked job using the existing recognition rules.
@@ -52,8 +54,13 @@ when the network returns. A run cut short loses nothing: the next resumes. Captu
    The wake clip is the marked job's audio from the greeting's `start` to the block's end, in the
    block's seconds (`wakeClipOf`, through the job's map); speech before the greeting is outside it.
    When the marked job completes, the event `wake.clip` records its job id and the clip's `start` and
-   `end` (`start` is also the seconds left out before it), never words. Nothing sends the clip
-   anywhere yet: a later MAI send would route exactly that range and nothing else of the block.
+   `end` (`start` is also the seconds left out before it), never words. By default (`heyLifeTranscriber`
+   `local`, Life's setting `voice.heyLifeTranscriber`) the clip stays on the Mac like the rest. On his
+   choice `mai`, with Hey Life on and the host's own grant (`LIFE_WAKE_CLIP_GRANTED`, passed with the
+   OpenRouter key only for that choice), the clip goes to MAI as one more range of the hybrid route
+   (`hearRouted`'s `clip`), alone or beside hybrid's turns, and MAI's words replace the local ones inside
+   it. Speech before the greeting and the rest of the pendant audio stay local. Refused, unreachable or
+   failed, the clip keeps its local words at once (`wake.clip_local`) and the job completes.
 
    One rule decides what goes up: kept speech on every page the server doesn't hold, across the whole archive, read
    an hour of capture at a time. The phone keeps one cursor in `upload.sqlite`: below it every page is with the

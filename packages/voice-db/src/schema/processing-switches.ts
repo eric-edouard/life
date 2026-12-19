@@ -9,6 +9,9 @@ export const transcribers = ["scribe", "speech", "mai", "speech-mai"] as const;
 // `hybrid` (six local languages locally, identified nonlocal turns >= 1 s to MAI), or `mai`
 // (whole recording to MAI on explicit choice only). Legacy `speech`/`scribe` rows grant nothing.
 export const transcriberChoices = ["local", "hybrid", "mai"] as const;
+// How a Hey Life wake clip is transcribed, the owner's `heyLifeTranscriber` switch: `local`, or `mai`
+// (the clip alone to MAI, with the host's own grant).
+export const heyLifeTranscriberChoices = ["local", "mai"] as const;
 export const macEngines = ["claude", "codex"] as const;
 export type MacEngine = (typeof macEngines)[number];
 
@@ -23,6 +26,11 @@ export const processingSwitches = sqliteTable("processing_switches", {
     .default("mac"),
   engine: text("engine", { enum: macEngines }).notNull().default("claude"),
   heyLife: boolean("hey_life").notNull().default(false),
+  heyLifeTranscriber: text("hey_life_transcriber", {
+    enum: heyLifeTranscriberChoices,
+  })
+    .notNull()
+    .default("local"),
   id: integer("id").primaryKey().default(1),
   // Minutes the Pendant's audio may wait on the phone before the server asks the owner to open
   // the app (latency.ts); 0 is off. Its default is `switches.ts` DEFAULTS.

@@ -104,6 +104,8 @@ export interface VoiceInputs {
   capable: boolean;
   /** The owner's own server keys voice doesn't manage (APNs, Resend…): `server.env`. */
   extra: Record<string, string | undefined>;
+  /** His `voice.heyLifeTranscriber` choice: `mai` grants the wake clip's MAI send (`LIFE_WAKE_CLIP_GRANTED`). */
+  heyLifeTranscriber?: "local" | "mai";
   /** Configured OpenRouter key (`readOpenRouterKey`), passed to voice ONLY with explicit cloud authorization. */
   openRouterKey?: string;
   /** Explicit stored `phone.dictation` choice (`apple`, `host`, or `remote`). */
@@ -143,7 +145,7 @@ export const recordingsEnvOf = (support: string) => ({
  * `LIFE_CLOUD_SPEECH_SCOPE` (`hybrid` or `mai`, only the chosen mode) ONLY when explicit cloud transcription is
  * authorized (`effectiveVoiceTranscriberOf`), the address the phone reaches, restic when backups are on (Life's own
  * target, `backup`), local speech and its separate recognition switch, the build, and `server.env` under them: restic's, speaker
- * recognition's, retired ElevenLabs, `OPENROUTER_API_KEY`, and `LIFE_CLOUD_SPEECH_SCOPE` are stripped from
+ * recognition's, retired ElevenLabs, `OPENROUTER_API_KEY`, `LIFE_CLOUD_SPEECH_SCOPE` and both grants are stripped from
  * `server.env` so no env file override can smuggle credentials, widen scope, or re-enable retired providers.
  */
 const isStrippedServerEnv = (k: string): boolean =>
@@ -152,7 +154,8 @@ const isStrippedServerEnv = (k: string): boolean =>
   k.startsWith("ELEVENLABS_") ||
   k === "OPENROUTER_API_KEY" ||
   k === "LIFE_CLOUD_SPEECH_SCOPE" ||
-  k === "LIFE_REMOTE_DICTATION_GRANTED";
+  k === "LIFE_REMOTE_DICTATION_GRANTED" ||
+  k === "LIFE_WAKE_CLIP_GRANTED";
 
 export function serverEnvOf(v: VoiceInputs): Record<string, string> {
   const s = (key: string) => secretOf(v.secrets, key);
@@ -166,6 +169,9 @@ export function serverEnvOf(v: VoiceInputs): Record<string, string> {
     v.openRouterKey !== undefined && v.openRouterKey !== "";
   const isRemoteDictation = v.phoneDictation === "remote" && hasOpenRouterKey;
   const remoteDictationEnv = "LIFE_REMOTE_DICTATION_GRANTED";
+  // Privacy: on his `voice.heyLifeTranscriber` `mai`, a marked job's wake clip alone goes to MAI (OpenRouter, Azure ZDR).
+  // Set it to local to stop.
+  const isWakeClipMai = v.heyLifeTranscriber === "mai" && hasOpenRouterKey;
   const own = defined({
     BUILD_SHA: v.build,
     DEVICE_TOKEN_HASH: hash("deviceToken"),
@@ -175,11 +181,12 @@ export function serverEnvOf(v: VoiceInputs): Record<string, string> {
     LIFE_CLOUD_SPEECH_SCOPE:
       cloudScope !== undefined && hasOpenRouterKey ? cloudScope : undefined,
     [remoteDictationEnv]: isRemoteDictation ? "1" : undefined,
+    LIFE_WAKE_CLIP_GRANTED: isWakeClipMai ? "1" : undefined,
     LIFE_TOKEN_HASH: hash("lifeToken"),
     LISTEN_HOST: "127.0.0.1",
     MAC_TOKEN_HASH: hash("macToken"),
     OPENROUTER_API_KEY:
-      cloudScope !== undefined || isRemoteDictation
+      cloudScope !== undefined || isRemoteDictation || isWakeClipMai
         ? v.openRouterKey
         : undefined,
     PORT: new URL(VOICE_URL).port,
@@ -343,6 +350,7 @@ export async function readVoiceInputs(
     capable,
     extra,
     openRouterKey: readOpenRouterKey(),
+    heyLifeTranscriber: current.voice?.heyLifeTranscriber,
     phoneDictation: current.phone?.dictation,
     publicUrl: origin ? `${origin}/voice` : VOICE_URL,
     secrets,

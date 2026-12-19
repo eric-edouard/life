@@ -175,6 +175,8 @@ async function writeVoice(
       terms = v;
     } else if (def.store === "voice") {
       switches[switchOf(def.key)] = v;
+    } else if (def.key === "voice.heyLifeTranscriber") {
+      switches.heyLifeTranscriber = v;
     } else if (def.key === "voice.transcriber" && from !== "setup") {
       switches.transcriber = effectiveVoiceTranscriberOf(
         (v as VoiceTranscriber | null) ?? undefined
@@ -257,6 +259,7 @@ async function syncVoiceAfterSettings(
     from !== "setup" &&
     (keys.has("voice.transcriber") ||
       keys.has("voice.speakers") ||
+      keys.has("voice.heyLifeTranscriber") ||
       keys.has("phone.dictation")) &&
     hasVoiceJobs()
   ) {
@@ -322,6 +325,15 @@ export async function changeSettingOf(
     ) {
       throw new Error(
         "Not done: connect OpenRouter on your Mac before turning on remote dictation."
+      );
+    }
+    if (
+      def.key === "voice.heyLifeTranscriber" &&
+      value === "mai" &&
+      readOpenRouterKey() === undefined
+    ) {
+      throw new Error(
+        "Not done: connect OpenRouter on your Mac before choosing MAI for Hey Life."
       );
     }
   }
