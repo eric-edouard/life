@@ -120,7 +120,7 @@ export function isKnown(id) {
     case "you":
       return started();
     case "agents":
-      // Only ever opened from outside (its setup step, once agents are on): never a step of the first setup.
+      // Opened from outside (its setup step or the tray): never a step of the first setup.
       return true;
     default:
       return false;

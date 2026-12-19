@@ -900,4 +900,37 @@ describe("agent accounts", () => {
     expect(createStepsUI({ LANGS, S }).agents()).toContain("data-agent-cancel");
     AGENTS.signIn = undefined;
   });
+
+  test("a refusal keeps the agents page's top-level block count constant and hides the empty why wrapper", () => {
+    const topBlocks = (html: string) => {
+      let depth = 0;
+      let count = 0;
+      for (const m of html.matchAll(/<(\/?)([a-z0-9-]+)\b[^>]*>/gi)) {
+        const closing = m[1] === "/";
+        const tag = (m[2] ?? "").toLowerCase();
+        if (tag === "input" || tag === "br" || tag === "img" || tag === "hr") {
+          continue;
+        }
+        if (closing) {
+          depth -= 1;
+        } else {
+          if (depth === 0) {
+            count += 1;
+          }
+          depth += 1;
+        }
+      }
+      return count;
+    };
+    AGENTS.rows = [row({ canSignIn: true })];
+    AGENTS.why = "";
+    const quiet = createStepsUI({ LANGS, S }).agents();
+    expect(quiet).toContain("<div hidden></div>");
+    AGENTS.why = "Sign-in refused";
+    const refused = createStepsUI({ LANGS, S }).agents();
+    expect(refused).not.toContain("<div hidden>");
+    expect(refused).toContain("Sign-in refused");
+    expect(topBlocks(quiet)).toBe(topBlocks(refused));
+    AGENTS.why = "";
+  });
 });

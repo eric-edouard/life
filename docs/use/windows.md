@@ -11,8 +11,9 @@ or 11 on an x64 PC and the link the person who gave you Life sent you.
 Life starts every time you sign in. It carries its own git, Google command line, restic and voice server, so you install
 nothing else.
 
-Click the **L** to see how Life is doing: its rows, **Set up Life…** to reopen setup,
+Click the **L** to see how Life is doing: its rows,
 **Agent accounts…** to sign in the AI accounts your agents run on,
+**Set up Life…** to reopen setup,
 **Pair an app…** to pair your phone or another app,
 and **Quit Life**. While something needs you, the **L** carries a flag.
 

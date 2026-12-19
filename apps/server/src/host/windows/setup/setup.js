@@ -569,6 +569,10 @@ async function answered() {
   const id = stepNow();
   switch (id) {
     case "agents":
+      if (S.app?.started === false) {
+        go(-stepAt());
+        return;
+      }
       finish();
       return;
     case "ai":
