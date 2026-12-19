@@ -195,37 +195,56 @@ export function t3ClientOf(
   });
 
   const accessToken = () => {
-    token ??= (async () => {
-      const r = await deps.fetch(`${endpoint.url}/oauth/token`, {
-        body: new URLSearchParams({
-          grant_type: "urn:ietf:params:oauth:grant-type:token-exchange",
-          requested_token_type: "urn:ietf:params:oauth:token-type:access_token",
-          subject_token: bootstrapTokenOf(endpoint.bootstrapSecret, deps.now()),
-          subject_token_type:
-            "urn:t3:params:oauth:token-type:environment-bootstrap",
-        }),
-        method: "POST",
+    if (!token) {
+      const nextToken = (async () => {
+        const r = await deps.fetch(`${endpoint.url}/oauth/token`, {
+          body: new URLSearchParams({
+            grant_type: "urn:ietf:params:oauth:grant-type:token-exchange",
+            requested_token_type:
+              "urn:ietf:params:oauth:token-type:access_token",
+            subject_token: bootstrapTokenOf(
+              endpoint.bootstrapSecret,
+              deps.now()
+            ),
+            subject_token_type:
+              "urn:t3:params:oauth:token-type:environment-bootstrap",
+          }),
+          method: "POST",
+        });
+        if (!r.ok) {
+          throw new T3CallFailed(
+            `T3 refused Life's sign-in (${r.status})`,
+            "refused"
+          );
+        }
+        return AccessToken.parse(await r.json()).access_token;
+      })();
+      token = nextToken;
+      nextToken.catch(() => {
+        if (token === nextToken) {
+          token = undefined;
+        }
       });
-      if (!r.ok) {
-        throw new T3CallFailed(
-          `T3 refused Life's sign-in (${r.status})`,
-          "refused"
-        );
-      }
-      return AccessToken.parse(await r.json()).access_token;
-    })();
-    token.catch(() => {
-      token = undefined;
-    });
+    }
     return token;
   };
 
-  const post = async (path: string, body?: unknown) => {
-    const r = await deps.fetch(`${endpoint.url}${path}`, {
+  const sendPost = (path: string, body: unknown, access: string) =>
+    deps.fetch(`${endpoint.url}${path}`, {
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
-      headers: headersOf(await accessToken()),
+      headers: headersOf(access),
       method: "POST",
     });
+
+  const post = async (path: string, body?: unknown) => {
+    const used = accessToken();
+    let r = await sendPost(path, body, await used);
+    if (r.status === 401) {
+      if (token === used) {
+        token = undefined;
+      }
+      r = await sendPost(path, body, await accessToken());
+    }
     if (!r.ok) {
       throw new T3CallFailed(
         `${path}: ${r.status} ${(await r.text()).slice(0, 300)}`,

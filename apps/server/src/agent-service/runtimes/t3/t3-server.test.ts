@@ -415,6 +415,35 @@ describe("starting and stopping", () => {
     expect(f.signals).toEqual([]);
   });
 
+  test("a server that crashes unexpectedly releases launcher.lock so a restart succeeds without T3ServerRefused", async () => {
+    const base = newBase();
+    const first = fakeDeps({});
+    const server = await startT3Server(first.deps, { base, files, port: 1 });
+    expect(held(join(base, "launcher.lock"))?.pid).toBe(String(process.pid));
+
+    // Unexpected child exit (no server.stop() called).
+    first.deps.killGroup(4242, "SIGINT");
+    await server.exited;
+    await Promise.resolve();
+
+    expect(existsSync(join(base, "launcher.lock"))).toBe(false);
+
+    const second = fakeDeps({});
+    const restarted = await startT3Server(second.deps, {
+      base,
+      files,
+      port: 1,
+    });
+    expect(held(join(base, "launcher.lock"))?.pid).toBe(String(process.pid));
+
+    // A late stop() on the crashed server must not release the restarted server's lock.
+    await server.stop();
+    expect(existsSync(join(base, "launcher.lock"))).toBe(true);
+
+    await restarted.stop();
+    expect(existsSync(join(base, "launcher.lock"))).toBe(false);
+  });
+
   test("a settings file that can't be written fails the start before anything runs, lock released", async () => {
     const base = newBase();
     mkdirSync(join(base, "userdata", "settings.json"), { recursive: true });

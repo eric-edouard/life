@@ -123,12 +123,6 @@ export interface Runtime {
   cancel: (ref: string) => Promise<void>;
   /** Warms the runtime for session `ref` without prompting (his presence on Ask Life, `keepMainSession`). */
   keep: (agent: Agent, ref: string) => Promise<void>;
-  /**
-   * Why background turns on `model` (`Agent.model`) wait now though the program runs (its model provider failing,
-   * `providerPause`, `provider-pause.ts`); none when they may run. Read only by the agent service's wake of a due turn: his own asks, starts and
-   * moves never wait on it.
-   */
-  paused?: (model: string | null) => string | undefined;
   /** Launches `message` in the session now, answering once the run is launched (`Run.begun` says when the turn is under way); refused with `SessionLive` while anything else runs it. */
   send: (agent: Agent, ref: string, message: string) => Promise<Run>;
   /** Starts a session in `agent.folder` with `brief` as its first message, answering once its run is launched: its ref, and a link that opens it. */

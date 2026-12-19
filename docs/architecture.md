@@ -294,7 +294,7 @@ The agent service's folders, bottom up: each imports only the ones before it (on
 1. `runtimes/contract.ts`: the contract every runtime implements.
 2. `store/`: the store's writes and its one opener, query-only outside `writing` (`agent-service-writes.ts`, `turn-writes.ts`, `agent-session-writes.ts`, `thread-writes.ts`; callers own every transaction boundary; enforced by `scripts/gates/zones-and-cycles.test.ts`; its shape changed only by the numbered `STORE_STEPS`, `store-step.ts`).
 3. `wakes/wake-rule.ts`: the wake rule and wait contract, pure: a file of `wakes/` in its own zone, below the turns.
-4. `runtimes/`: the layer shared across runtimes (the send guard, tool results, in-memory session tool credentials, spending and provider-pause guards, the start's choice of instance `runtime-for.ts`) and the embedded T3 runtime (`t3/`).
+4. `runtimes/`: the layer shared across runtimes (the send guard, tool results, in-memory session tool credentials, spending guard, the start's choice of instance `runtime-for.ts`) and the embedded T3 runtime (`t3/`).
 5. `owner-requests/`: every rule about a card: asking, its home, the gate, the spending stop, his answers polled.
 6. `assignments/`: an assignment's lifecycle (`assignment-writes.ts`), a fresh session's packet and an agent's rules (`agent-packet.ts`), packet records, first turns and the standing roles (`role-agents.ts`).
 7. `agent-turns/`: the turn lifecycle: run, settle, recover.
