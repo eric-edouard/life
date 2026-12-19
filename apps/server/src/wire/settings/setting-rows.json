@@ -1083,6 +1083,21 @@
     }
   },
   {
+    "key": "agentService.claudeLogin",
+    "label": "Claude login",
+    "caption": "Login folder",
+    "section": "ai",
+    "rules": ["leaves"],
+    "info": {
+      "title": "Claude login",
+      "what": "The Claude Code login folder Life's own Claude calls run on.",
+      "effect": "Keeps Life's Claude calls on that login instead of Claude Code's default one. Agents sign in to Claude separately.",
+      "default": "Claude Code's default login on your Mac.",
+      "note": "Needs your Mac to sign in or switch accounts."
+    },
+    "hasLiveDefault": true
+  },
+  {
     "key": "agentService",
     "label": "Run agents",
     "section": "agents",
@@ -1194,21 +1209,6 @@
       "effect": "When a coding agent works on a project, it starts in its own working copy of the matching repository inside this folder. Life never reads this folder into memory, and changing the path asks you to confirm first.",
       "default": "Not set, so coding agents have no shared folder to open project repositories from."
     }
-  },
-  {
-    "key": "agentService.claudeLogin",
-    "label": "Claude login",
-    "caption": "Login folder",
-    "section": "agents",
-    "rules": ["leaves"],
-    "info": {
-      "title": "Claude login",
-      "what": "The Claude Code login folder Life's own Claude calls run on.",
-      "effect": "Keeps Life's Claude calls on that login instead of Claude Code's default one. Agents sign in to Claude separately.",
-      "default": "Claude Code's default login on your Mac.",
-      "note": "Needs your Mac to sign in or switch accounts."
-    },
-    "hasLiveDefault": true
   },
   {
     "key": "personal.aboutMe",

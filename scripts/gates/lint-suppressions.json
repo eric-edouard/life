@@ -4349,28 +4349,6 @@
 			"count": 2
 		}
 	},
-	"apps/server/src/host/settings/convert-agent-selection.test.ts": {
-		"typescript/no-unsafe-member-access": {
-			"count": 1
-		}
-	},
-	"apps/server/src/host/settings/convert-agent-selection.ts": {
-		"typescript/consistent-return": {
-			"count": 4
-		},
-		"typescript/no-unsafe-argument": {
-			"count": 1
-		},
-		"typescript/no-unsafe-assignment": {
-			"count": 2
-		},
-		"typescript/no-unsafe-type-assertion": {
-			"count": 1
-		},
-		"typescript/strict-boolean-expressions": {
-			"count": 2
-		}
-	},
 	"apps/server/src/host/settings/settings-gate.test.ts": {
 		"require-await": {
 			"count": 11

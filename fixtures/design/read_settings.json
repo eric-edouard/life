@@ -1351,7 +1351,7 @@
       "key": "agentService.claudeLogin",
       "label": "Claude login",
       "rules": ["leaves"],
-      "section": "agents",
+      "section": "ai",
       "value": null
     },
     {

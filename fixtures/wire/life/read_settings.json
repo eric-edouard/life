@@ -2086,6 +2086,48 @@
       "value": "English"
     },
     {
+      "caption": "Login folder",
+      "control": {
+        "editor": {
+          "fields": [
+            {
+              "editor": {
+                "kind": "text"
+              },
+              "key": "configDir",
+              "label": "Configuration folder",
+              "required": true
+            },
+            {
+              "editor": {
+                "kind": "text"
+              },
+              "key": "email",
+              "label": "Email",
+              "required": false
+            }
+          ],
+          "kind": "object"
+        },
+        "kind": "page"
+      },
+      "default": null,
+      "hasLiveDefault": true,
+      "info": {
+        "default": "Claude Code's default login on your Mac.",
+        "effect": "Keeps Life's Claude calls on that login instead of Claude Code's default one. Agents sign in to Claude separately.",
+        "note": "Needs your Mac to sign in or switch accounts.",
+        "title": "Claude login",
+        "what": "The Claude Code login folder Life's own Claude calls run on."
+      },
+      "isChanged": false,
+      "key": "agentService.claudeLogin",
+      "label": "Claude login",
+      "rules": ["leaves"],
+      "section": "ai",
+      "value": null
+    },
+    {
       "control": {
         "kind": "switch"
       },
@@ -2436,48 +2478,6 @@
       "rules": ["leaves"],
       "section": "agents",
       "value": "~/Work"
-    },
-    {
-      "caption": "Login folder",
-      "control": {
-        "editor": {
-          "fields": [
-            {
-              "editor": {
-                "kind": "text"
-              },
-              "key": "configDir",
-              "label": "Configuration folder",
-              "required": true
-            },
-            {
-              "editor": {
-                "kind": "text"
-              },
-              "key": "email",
-              "label": "Email",
-              "required": false
-            }
-          ],
-          "kind": "object"
-        },
-        "kind": "page"
-      },
-      "default": null,
-      "hasLiveDefault": true,
-      "info": {
-        "default": "Claude Code's default login on your Mac.",
-        "effect": "Keeps Life's Claude calls on that login instead of Claude Code's default one. Agents sign in to Claude separately.",
-        "note": "Needs your Mac to sign in or switch accounts.",
-        "title": "Claude login",
-        "what": "The Claude Code login folder Life's own Claude calls run on."
-      },
-      "isChanged": false,
-      "key": "agentService.claudeLogin",
-      "label": "Claude login",
-      "rules": ["leaves"],
-      "section": "agents",
-      "value": null
     },
     {
       "control": {

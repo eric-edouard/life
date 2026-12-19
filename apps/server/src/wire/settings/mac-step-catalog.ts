@@ -79,13 +79,13 @@ export const SETUP_CATALOG = {
     {
       fig: "",
       id: "both",
-      line: "Your memory on DeepSeek, Life's agents on Claude. Your words go to both.",
+      line: "Your memory on DeepSeek via OpenRouter, with Claude signed in too. Configure agents in Agent accounts.",
       name: "Claude and DeepSeek",
     },
     {
       fig: "in your plan",
       id: "codex",
-      line: "Your words go to OpenAI. Life uses your ChatGPT plan for memory and agents.",
+      line: "Your words go to OpenAI. Uses your ChatGPT plan for memory and voice; configure agents in Agent accounts.",
       name: "Codex",
     },
   ],
