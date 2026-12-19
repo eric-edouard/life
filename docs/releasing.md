@@ -19,6 +19,11 @@ next one; the first failure starts one repair builder per target per 6 hours (th
 `tools/release-main.sh hold "<reason>"` is the kill switch: nothing releases until `tools/release-main.sh resume`, and
 `status` shows it. The job holds itself when a rollback also failed, the one state with no working version to fall back on.
 
+The same job watches the phone for crashes, held or not, every 5 minutes (`scripts/release/crash-watch.ts`): a crash or
+hang on the build the install page delivers that is new (never seen on an earlier build in 14 days, the app's own frame
+offsets aside) or spiking (3 in the last hour) starts a repair builder and mails him a three-line note, once per
+signature per 6 hours. Only signatures, counts, diagnostic ids and builds go out.
+
 The install page (`scripts/release/ota-server.ts`, served on his tailnet, `ota-page.ts` its screen) shows where his
 iPhone stands against the newest build, from the phone's own heartbeat: update ready (with the changes since his
 build), downloading with its share, installing, installed once the phone reports the new build, and a cut download

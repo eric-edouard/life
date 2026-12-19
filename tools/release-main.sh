@@ -7,7 +7,7 @@
 # relay and the web relay (fly; the web relay since the owner's yes of 10 Dec 2026). Each target keeps the last sha it released and the last that failed: a
 # failed sha is never retried and mails him once. Skipped on battery under 20 %, low memory or high swap, or beside a release.
 # hold is the kill switch: nothing releases until resume; the job holds itself when even a rollback failed. A failure
-# starts one repair builder per target per 6 h (repair, below).
+# starts one repair builder per target per 6 h (repair, below). Each tick also runs the iPhone crash watch (crash_watch).
 source ~/.zshrc >/dev/null 2>&1; set -o pipefail; unset GITHUB_TOKEN GH_TOKEN
 source ${0:A:h}/release-targets.zsh
 source ${0:A:h}/memory-guard.sh
@@ -78,6 +78,44 @@ resume)
 tick) ;;
 *) print "usage: release-main.sh [tick|status|hold <reason>|resume|install <mail-to>]"; exit 1 ;;
 esac
+
+# The crash watch (the owner, 19 Dec 2026: "there should never be a crash"), every 5 min, held or busy: each new or
+# spiking crash or hang on the iPhone build main delivers (scripts/release/crash-watch.ts) starts a repair builder and
+# mails him, at most once per signature per 6 h. Only signatures, counts, ids and builds go out.
+crash_watch() {
+  local voice="$HOME/Library/Application Support/Life/voice" line lines key mark sig build reason count ids kind what started agent
+  [[ -f $voice/archive.sqlite ]] && (( $(date +%s) - $(cat $ST/crash-watch.at 2>/dev/null || print 0) >= 300 )) || return 0
+  date +%s >$ST/crash-watch.at
+  lines=(${(f)"$(child check timeout -k 10 120 bun $REPO/scripts/release/crash-watch.ts 2>>$ST/agent.log)"})
+  for line in $lines; do
+    key=$(jq -r .key <<<$line) sig=$(jq -r .signature <<<$line) build=$(jq -r .build <<<$line)
+    reason=$(jq -r .reason <<<$line) count=$(jq -r .count <<<$line) ids=$(jq -r '.ids | join(" ")' <<<$line) kind=${sig%% *}
+    what="$kind spike"; [[ $reason == new ]] && what="new $kind"
+    mark=$ST/crash-$(print -rn -- $key | shasum | cut -c1-12).at
+    (( $(date +%s) - $(cat $mark 2>/dev/null || print 0) >= 21600 )) || continue
+    date +%s >$mark
+    started=
+    [[ -n $LIFE_RELEASE_AGENT ]] && started=$(print -r -- "The owner's iPhone app, build $build (the one main delivers), has a $what: $count in the last hour.
+Signature: $sig
+Diagnostic ids, newest first: $ids
+
+Symbolicate one from the live checkout (the device token is its .env.device-token; dSYMs are in $voice/dsyms):
+  cd $REPO && VOICE_SERVER_URL=http://127.0.0.1:47613 bun run symbolicate <id>
+Every signature, its builds and first and last seen (read-only on the archive):
+  cd $REPO/apps/voice-server && DATABASE_PATH=\"$voice/archive.sqlite\" bun run diagnostics:recent 3
+
+Find the cause and fix it on main through a normal reviewed PR with its regression case (CONTRIBUTING.md); the release
+job delivers the next phone build by itself. If a thread or PR already fixes this crash, reuse it. Ask the owner only
+for a decision that is his, by mail, with the options; otherwise finish it yourself." |
+      child repair timeout -k 10 120 ${=LIFE_RELEASE_AGENT} "Fix the iPhone $kind on build $build" coordinate)
+    if [[ -n $started ]]; then agent="A repair agent is on it: $started."; say "crash watch: $what on $build, repair builder started: $started"
+    else agent="No repair agent could start; it is logged."; say "crash watch: $what on $build ($sig), no repair builder started"; fi
+    mail "Life iPhone app: $what on build $build" "A $what hit the iPhone build $build ($count in the last hour): $sig
+$agent
+No action is needed from you."
+  done
+}
+crash_watch
 
 # One release at a time: the lock holds its pid; a dead holder's lock is taken over.
 mkdir $ST/lock 2>/dev/null || { kill -0 $(cat $ST/lock/pid 2>/dev/null) 2>/dev/null && exit 0; rm -rf $ST/lock; mkdir $ST/lock || exit 0 }

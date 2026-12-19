@@ -151,6 +151,8 @@ flowchart TD
   P5 --> P6["One recheck: the snapshot plus only its fixes<br/>(main's newer work stays out)"]
   F -->|"a release to the Mac, phone or relays"| R1["That target is marked failed at that head<br/>and retried at the next one"]
   R1 --> R2["One repair builder per target per 6 hours<br/>fixes main through a reviewed PR"]
+  F -->|"a crash on his iPhone"| C1["The crash watch: a new or spiking crash<br/>on the delivered build"]
+  C1 --> C2["One repair builder per signature per 6 hours,<br/>and a short mail to him"]
   F -->|"a style finding"| S1["Printed as listed:, never blocks"]
   S1 --> S2["Daily cleanup lowers the ceilings<br/>(at most 3 small PRs)"]
   F -->|"a check on your PR"| H1{"Does the change add value?"}
@@ -165,8 +167,8 @@ promotion|admissions` are the kill switches.
 
 ## When an automated thread finishes
 
-The promoter's repair and approval threads, the release job's "Unblock the … release" threads and changelog threads
-(all titled with a commit id) settle themselves when their job is done: `t3_thread_organize` with `action: "settle"`.
+The promoter's repair and approval threads, the release job's "Unblock the … release" and "Fix the iPhone … on
+build …" threads and changelog threads (all titled with a commit id or build) settle themselves when their job is done: `t3_thread_organize` with `action: "settle"`.
 
 A thread that hit a problem with the workflow itself (the promoter, the door, release-main, a gate or rule that slowed
 landing) stays open only if its suggestion survives two checks:
@@ -208,6 +210,7 @@ in its final message, and the thread settles.
 | 19 Dec | Main may be red. Value merged fast wins over a green main; the promoter and its repairs keep production verified. | the owner, this page |
 | 19 Dec | The owner: keep merging on main at full speed; a failed batch is fixed on its own until it is promoted, the rest repaired in the background. A failed batch is repaired on its own snapshot; main keeps moving. Its recheck is that snapshot plus its fixes picked from main, and production folds back into main after. | `plan/2026-12-19-pinned-batch-repair.md` D1-D8 |
 | 19 Dec | The owner: "we don't care about those small things, they're gonna be repaired later; we just want to answer the question, is this added value?" A failing check on a PR, new or inherited, no longer holds a landing; only invariants, the door and required review do. The old "a new failure blocks clear" rule is gone. | `AGENTS.md`, `CONTRIBUTING.md` |
+| 19 Dec | The owner: "there should never be a crash"; he chose "Repair cycle + email me". A new or spiking crash on the iPhone build main delivers starts a repair builder and mails him. | `tools/release-main.sh` crash watch |
 
 Next: [Contributing](../CONTRIBUTING.md) for the exact door rules, [Releasing](releasing.md) for promotion and
 releases, [the maintainer reference](builders.md) for locks and uncertain writes.
