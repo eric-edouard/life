@@ -39,7 +39,7 @@ extension CaptureCondition {
             "Searching since \(since.formatted(date: .omitted, time: .shortened)). A Pendant paired to another phone doesn’t show up."
         case .pairingPending: "The Pendant is waiting for this iPhone to accept pairing."
         case .busyElsewhere:
-            "Another app, probably the Limitless app, holds the Pendant. Life let go so it doesn’t fight it."
+            "It connected but didn’t answer: another phone or app (often its own Omi or Limitless app) holds it. Life let go so it doesn’t fight it."
         case .checking(let since):
             "Waiting since \(since.formatted(date: .omitted, time: .shortened)) for its first report."
         case .notReady(let since):
@@ -77,7 +77,7 @@ extension CaptureCondition {
         case .neverConfigured: "Pair your pendant."
         case .noPendantFound: "Keep it close and charged."
         case .pairingPending: "Accept the pairing request."
-        case .busyElsewhere: "Close the other app’s connection, then try again."
+        case .busyElsewhere: "Close its own app on every phone nearby, then try again."
         case .checking: "Wait a moment."
         case .notReady: "Wait, or try again."
         case .outOfReach: "Bring it within a few metres."

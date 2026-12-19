@@ -35,6 +35,12 @@ public actor CoreBluetoothTransport: PendantTransport {
     private let delegate: Delegate
     private var peripheral: CBPeripheral?
     private var discovered: [UUID: CBPeripheral] = [:]
+    /// What one scan heard, by signal strength: after `listening`, every pendant goes to the machine closest first, so
+    /// with several nearby (someone else's Omi) the one in his hand wins, and one the machine skips (it failed before)
+    /// passes to the next.
+    private var heard: [UUID: (rssi: Int, name: String?)] = [:]
+    private var picking: Task<Void, Never>?
+    private static let listening: Duration = .milliseconds(1500)
     /// Which pendant the link's services say this is.
     private var kind: DeviceKind?
     private var controlCharacteristic: CBCharacteristic?
@@ -81,11 +87,29 @@ public actor CoreBluetoothTransport: PendantTransport {
         guard central.state == .poweredOn else { return }
         // Background scans must name a service; foreground ones do too, to save power.
         let kinds: [DeviceKind] = kind.map { [$0] } ?? [.limitless, .omi]
+        endPicking()
         central.scanForPeripherals(withServices: kinds.map { CBUUID(string: $0.advertisedService) })
     }
 
     public func stopScan() {
+        endPicking()
         central.stopScan()
+    }
+
+    private func endPicking() {
+        picking?.cancel()
+        picking = nil
+        heard = [:]
+    }
+
+    private func handOverClosestFirst() {
+        guard picking != nil, !Task.isCancelled else { return }
+        let closestFirst = heard.sorted { $0.value.rssi > $1.value.rssi }
+        picking = nil
+        heard = [:]
+        for (id, found) in closestFirst {
+            continuation.yield(.discovered(DiscoveredPendant(id: id, name: found.name)))
+        }
     }
 
     public func connect(_ id: UUID) {
@@ -149,9 +173,15 @@ public actor CoreBluetoothTransport: PendantTransport {
         continuation.yield(.restored(match.identifier))
     }
 
-    fileprivate func didDiscover(_ found: CBPeripheral, name: String?) {
+    fileprivate func didDiscover(_ found: CBPeripheral, name: String?, rssi: Int) {
         discovered[found.identifier] = found
-        continuation.yield(.discovered(DiscoveredPendant(id: found.identifier, name: name ?? found.name)))
+        // 127: no reading, so last.
+        heard[found.identifier] = (rssi == 127 ? Int.min : rssi, name ?? found.name)
+        guard picking == nil else { return }
+        picking = Task {
+            try? await Task.sleep(for: Self.listening)
+            handOverClosestFirst()
+        }
     }
 
     fileprivate func didConnect(_ connected: CBPeripheral) {
@@ -329,7 +359,8 @@ private final class Delegate: NSObject, CBCentralManagerDelegate, CBPeripheralDe
         rssi RSSI: NSNumber
     ) {
         let name = advertisementData[CBAdvertisementDataLocalNameKey] as? String
-        owner?.assumeIsolated { $0.didDiscover(peripheral, name: name) }
+        let rssi = RSSI.intValue
+        owner?.assumeIsolated { $0.didDiscover(peripheral, name: name, rssi: rssi) }
     }
 
     func centralManager(_ central: CBCentralManager, didConnect peripheral: CBPeripheral) {
