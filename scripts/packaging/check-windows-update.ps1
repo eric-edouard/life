@@ -86,12 +86,16 @@ $code = ((Invoke-Life @('pair')) -split "`n" | Where-Object { $_ -match '^[A-Z0-
 if (!$code) { throw 'No pairing code' }
 $verifier = ConvertTo-Base64Url ([Security.Cryptography.RandomNumberGenerator]::GetBytes(32))
 $challenge = ConvertTo-Base64Url ([Security.Cryptography.SHA256]::HashData([Text.Encoding]::ASCII.GetBytes($verifier)))
-$back = Invoke-WebRequest "$origin/auth/oauth2/authorize" -Method Post -MaximumRedirection 0 -SkipHttpErrorCheck -TimeoutSec 30 -Body @{
+# The answer is a redirect to the app with its code, read rather than followed.
+$fields = [Collections.Generic.Dictionary[string, string]]::new()
+@{
   client_id = $client; code_challenge = $challenge; code_challenge_method = 'S256'; redirect_uri = $redirect
   resource = "$origin/mcp"; response_type = 'code'; state = 's1'; pairing = $code
-}
-if ($back.StatusCode -ne 302) { throw "The sign-in was refused ($($back.StatusCode))" }
-$signInCode = [Web.HttpUtility]::ParseQueryString(([uri][string]$back.Headers.Location).Query)['code']
+}.GetEnumerator() | ForEach-Object { $fields[$_.Key] = $_.Value }
+$http = [Net.Http.HttpClient]::new([Net.Http.HttpClientHandler]@{ AllowAutoRedirect = $false })
+$back = $http.PostAsync("$origin/auth/oauth2/authorize", [Net.Http.FormUrlEncodedContent]::new($fields)).GetAwaiter().GetResult()
+if ([int]$back.StatusCode -ne 302) { throw "The sign-in was refused ($([int]$back.StatusCode))" }
+$signInCode = [Web.HttpUtility]::ParseQueryString($back.Headers.Location.Query)['code']
 $tokens = Invoke-RestMethod "$origin/auth/oauth2/token" -Method Post -TimeoutSec 30 -Body @{
   grant_type = 'authorization_code'; client_id = $client; code = $signInCode; code_verifier = $verifier
   redirect_uri = $redirect; resource = "$origin/mcp"
