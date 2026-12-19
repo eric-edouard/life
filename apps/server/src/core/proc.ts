@@ -5,6 +5,16 @@
 import { delimiter } from "node:path";
 import { cliEnv } from "./cli-env";
 import { MIN } from "./clock";
+import { WINDOWS } from "./platform";
+
+/** Ends `pid` and every process under it on Windows, where there are no process groups (`process.kill(-pid)` throws). */
+export function killTree(pid: number) {
+  Bun.spawnSync(["taskkill", "/PID", String(pid), "/T", "/F"], {
+    stderr: "ignore",
+    stdout: "ignore",
+    windowsHide: true,
+  });
+}
 
 /**
  * Runs `cmd` to its end: its exit code, output, the signal that killed it (SIGTERM after `timeout` ms), if any, and
@@ -33,8 +43,9 @@ export async function exec(
       stderr: "pipe",
       stdin: o.stdin === undefined ? "ignore" : new Blob([o.stdin]),
       stdout: "pipe",
-      // A group's timeout is the group's own (below): Bun's would end the leader alone.
-      timeout: o.group === true ? undefined : timeout,
+      // A group's timeout is the group's own (below): Bun's would end the leader alone. On Windows every timeout is
+      // ours: a launcher (a venv's python.exe) leaves a child holding the output open, and only its tree's end closes it.
+      timeout: o.group === true || WINDOWS ? undefined : timeout,
       windowsHide: true,
     });
   } catch (e) {
@@ -49,11 +60,15 @@ export async function exec(
   const group = o.group === true ? proc.pid : undefined;
   let groupTimedOut = false;
   const timer =
-    group === undefined
+    group === undefined && !WINDOWS
       ? undefined
       : setTimeout(() => {
           groupTimedOut = true;
-          killGroup(group, "SIGKILL");
+          if (WINDOWS) {
+            killTree(proc.pid);
+          } else if (group !== undefined) {
+            killGroup(group, "SIGKILL");
+          }
         }, timeout);
   const [stdout, stderr, code] = await Promise.all([
     new Response(proc.stdout).text(),
@@ -61,7 +76,7 @@ export async function exec(
     proc.exited,
   ]).finally(() => {
     clearTimeout(timer);
-    if (group !== undefined) {
+    if (group !== undefined && !WINDOWS) {
       killGroup(group, "SIGKILL");
     }
   });

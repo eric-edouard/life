@@ -9,6 +9,8 @@ import {
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import {
+  checkLineOf,
+  downloadLineOf,
   hasSpeechBundle,
   installSpeech,
   readSpeechModel,
@@ -119,4 +121,14 @@ test("offline model switching validates the new files, preserves the last workin
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
+});
+
+test("setup hears the speech download's share and the offline test's time, and when the test is slow", () => {
+  expect(downloadLineOf(1.2 * 1024 ** 3, 2.6 * 1024 ** 3)).toBe(
+    "Downloading speech models… 1.2 of 2.6 GB (46%)"
+  );
+  // A download never reads 100% before it has ended and been checked.
+  expect(downloadLineOf(3e9, 3e9)).toEndWith("(99%)");
+  expect(checkLineOf(80_000)).toBe("Testing speech offline… 1:20");
+  expect(checkLineOf(4 * 60_000)).toContain("slower than usual");
 });

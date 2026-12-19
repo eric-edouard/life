@@ -5,9 +5,10 @@ import {
   rmSync,
   statfsSync,
   statSync,
+  writeFileSync,
 } from "node:fs";
 import { dirname, join } from "node:path";
-import { HOUR } from "../../core/clock";
+import { HOUR, MIN } from "../../core/clock";
 import { readJson, writeJson } from "../../core/files";
 import { releasePath, takeOwned } from "../../core/lock";
 import { UV_MANAGED_PYTHON_ENV } from "../../core/pinned";
@@ -37,7 +38,7 @@ export function speechPaths(
   // Service and fixture updates need a new test but share the same locked Python environment.
   const venv = join(
     home,
-    build !== undefined ? `venv-${version?.runtime}` : "unavailable"
+    build === undefined ? "unavailable" : `venv-${version?.runtime}`
   );
   return {
     active: join(home, "active.json"),
@@ -108,8 +109,9 @@ export function speechToRecheck(at = speechPaths()) {
 function removeSupersededEnvironments(at: Paths) {
   try {
     for (const entry of readdirSync(at.home, { withFileTypes: true })) {
-      if (!(entry.isDirectory() && /^venv-[a-f0-9]{16}$/.test(entry.name)))
+      if (!(entry.isDirectory() && /^venv-[a-f0-9]{16}$/.test(entry.name))) {
         continue;
+      }
       const path = join(at.home, entry.name);
       if (path !== at.venv && existsSync(join(path, "pyvenv.cfg"))) {
         rmSync(path, { recursive: true, force: true });
@@ -169,10 +171,66 @@ export function speechEnvironment(at: Paths, model: Model, offline: boolean) {
 export function installedSpeech() {
   const at = speechPaths();
   const model = readSpeechModel(at);
-  if (model) {
-    return { binary: at.python, env: speechEnvironment(at, model, true) };
+  return model
+    ? { binary: at.python, env: speechEnvironment(at, model, true) }
+    : undefined;
+}
+
+/** What `app.py download` fetches for each model, in bytes, from the pinned revisions (the Parakeet, the speaker,
+ * language and diarization models): the download's progress is the model folder's size against this. */
+const DOWNLOAD_BYTES: Record<string, number> = {
+  ultra: 3_077_583_961,
+  v3: 3_080_179_139,
+};
+
+/** The size of everything under `dir`, partial downloads included; 0 when it is not there yet. */
+const bytesUnder = (dir: string) => {
+  let total = 0;
+  try {
+    for (const file of new Bun.Glob("**/*").scanSync({
+      cwd: dir,
+      dot: true,
+      onlyFiles: true,
+    })) {
+      try {
+        total += statSync(join(dir, file)).size;
+      } catch {
+        // A partial file renamed into place between the scan and the read.
+      }
+    }
+  } catch {
+    // The folder is created by the download itself.
   }
-  return undefined;
+  return total;
+};
+
+const GB = 1024 ** 3;
+
+/** A download's line: what is on disk of what is coming, and its share, which the page draws as a bar (`(NN%)`). */
+export const downloadLineOf = (have: number, total: number) =>
+  `Downloading speech models… ${(have / GB).toFixed(1)} of ${(total / GB).toFixed(1)} GB (${Math.min(99, Math.floor((have / total) * 100))}%)`;
+
+/** How long the offline test may take before it gives up, and when it says this PC is slower than usual. */
+const CHECK_TIMEOUT = 10 * MIN;
+const CHECK_SLOW = 3 * MIN;
+
+/** The offline test's line: its elapsed time, and past `CHECK_SLOW` that it is slow and when it stops. */
+export const checkLineOf = (elapsed: number) => {
+  const seconds = Math.floor(elapsed / 1000);
+  const clock = `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
+  return elapsed < CHECK_SLOW
+    ? `Testing speech offline… ${clock}`
+    : `Testing speech offline… ${clock}. This PC is slower than usual; Life stops at ${CHECK_TIMEOUT / MIN} minutes.`;
+};
+
+/** `work`, with `tick` every `every` ms until it ends: the page hears something while a step is silent. */
+async function ticking<T>(work: Promise<T>, tick: () => void, every = 2000) {
+  const timer = setInterval(tick, every);
+  try {
+    return await work;
+  } finally {
+    clearInterval(timer);
+  }
 }
 
 // Privacy: on the local setup tap only, uv downloads Python from Astral and locked
@@ -185,7 +243,12 @@ export async function installSpeech(
   run: (
     args: string[],
     opts: { env: Record<string, string>; timeout: number }
-  ) => Promise<{ code: number }> = exec,
+  ) => Promise<{
+    code: number;
+    stderr?: string;
+    stdout?: string;
+    timedOut?: boolean;
+  }> = exec,
   space: () => { bavail: number; bsize: number } = () => statfsSync(at.home)
 ) {
   if (!(isSpeechModel(model) && hasSpeechBundle(at))) {
@@ -200,16 +263,31 @@ export async function installSpeech(
     );
   }
   try {
+    let checkProblem = "";
     const check = async () => {
-      report("Testing speech offline…");
-      return (
-        (
-          await run([at.python, at.app, "check"], {
-            env: speechEnvironment(at, model, true),
-            timeout: 600_000,
-          })
-        ).code === 0
+      const began = Date.now();
+      report(checkLineOf(0));
+      const r = await ticking(
+        run([at.python, at.app, "check"], {
+          env: speechEnvironment(at, model, true),
+          timeout: CHECK_TIMEOUT,
+        }),
+        () => report(checkLineOf(Date.now() - began)),
+        5000
       );
+      // The test's own account (what loaded, how long each part took), kept for the next look at a slow PC.
+      try {
+        writeFileSync(
+          join(at.home, "check.log"),
+          `${new Date().toISOString()} exit ${r.code}${r.timedOut ? " (timed out)" : ""}\n${r.stdout ?? ""}${r.stderr ?? ""}`
+        );
+      } catch {
+        // A log that cannot be written never changes the test's answer.
+      }
+      checkProblem = r.timedOut
+        ? `The offline test took over ${CHECK_TIMEOUT / MIN} minutes on this PC.`
+        : (r.stderr?.match(/check failed: (.*)/)?.[1] ?? "");
+      return r.code === 0;
     };
     const env = speechEnvironment(at, model, false);
     const root = env.MODEL_DIR;
@@ -244,11 +322,20 @@ export async function installSpeech(
           );
         }
       }
-      report("Downloading speech models…");
-      const downloaded = await run([at.python, at.app, "download"], {
-        env,
-        timeout: HOUR,
-      });
+      const total = DOWNLOAD_BYTES[model] ?? 0;
+      report(
+        total
+          ? downloadLineOf(bytesUnder(root), total)
+          : "Downloading speech models…"
+      );
+      const downloaded = await ticking(
+        run([at.python, at.app, "download"], { env, timeout: HOUR }),
+        () => {
+          if (total) {
+            report(downloadLineOf(bytesUnder(root), total));
+          }
+        }
+      );
       if (downloaded.code !== 0) {
         throw new Error(
           "The speech download didn’t finish. Check your connection and try again."
@@ -256,7 +343,7 @@ export async function installSpeech(
       }
       if (!(await check())) {
         throw new Error(
-          "The model failed its offline test. Try again or choose another model."
+          `The model failed its offline test${checkProblem ? `: ${checkProblem}` : "."} Try again or choose another model.`
         );
       }
     }
@@ -265,8 +352,7 @@ export async function installSpeech(
     )
       .filter(
         (file) =>
-          !file.includes("__pycache__") &&
-          !file.includes(".cache") &&
+          !(file.includes("__pycache__") || file.includes(".cache")) &&
           (!file.startsWith("parakeet-") ||
             file.startsWith(`parakeet-${model}-`))
       )
