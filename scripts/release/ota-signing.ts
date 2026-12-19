@@ -1,6 +1,6 @@
 import { randomBytes } from "node:crypto";
 import { existsSync } from "node:fs";
-import { mkdir } from "node:fs/promises";
+import { chmod, mkdir } from "node:fs/promises";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { clock, DAY } from "@life/server/src/core/clock";
@@ -95,11 +95,13 @@ async function ensureSigningKeychain(): Promise<string> {
       await setAsideUnopenable();
     }
     pass = randomBytes(24).toString("hex");
+    // The password first: a run cut short then leaves no keychain, or one this password opens.
+    await Bun.write(KEYCHAIN_PASS_FILE, `${pass}\n`);
+    await chmod(KEYCHAIN_PASS_FILE, 0o600);
     await securityWithSecret(
       `create-keychain -p ${pass} "${SIGNING_KEYCHAIN}"`
     );
     await execOk(["security", "set-keychain-settings", SIGNING_KEYCHAIN]);
-    await Bun.write(KEYCHAIN_PASS_FILE, `${pass}\n`, { mode: 0o600 });
   }
   await securityWithSecret(`unlock-keychain -p ${pass} "${SIGNING_KEYCHAIN}"`);
   const listed = await execOk(["security", "list-keychains", "-d", "user"]);
