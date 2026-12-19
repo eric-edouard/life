@@ -2,7 +2,7 @@ import type { z } from "@hono/zod-openapi";
 import { clock, DAY } from "@life/server/src/core/clock";
 import type { Db } from "@voice/db";
 import { heartbeats } from "@voice/db/schema";
-import { and, asc, desc, isNotNull, lte, sql } from "drizzle-orm";
+import { and, asc, desc, gte, isNotNull, lte, sql } from "drizzle-orm";
 
 import type { Heartbeat, HeartbeatUpload } from "../shared/index";
 import { pruneDeviceReports } from "./diagnostics";
@@ -21,7 +21,7 @@ export function storeHeartbeat(db: Db, h: z.infer<typeof HeartbeatUpload>) {
     .returning({ id: heartbeats.id })
     .all();
   pruneDeviceReports(db);
-  if (h.timeZone) {
+  if (h.timeZone !== undefined && h.timeZone !== "") {
     refreshOwnerTimeZone(db);
   }
   return stored.length > 0;
@@ -68,6 +68,9 @@ export function latestHeartbeat(db: Db): z.infer<typeof Heartbeat> | null {
     : null;
 }
 
+/** Heartbeats are kept this long (`pruneDeviceReports`), so the phone list reads no further back. */
+const HEARTBEAT_KEPT_DAYS = 90;
+
 /** A phone silent this long is left off the list: replaced, wiped or a one-off. */
 const PHONE_GONE_DAYS = 30;
 
@@ -92,11 +95,18 @@ export function latestHeartbeatPerPhone(db: Db, now = clock()): PhoneSeen[] {
       model: sql<string | null>`${heartbeats.body} ->> '$.build.device'`,
     })
     .from(heartbeats)
+    .where(
+      gte(
+        heartbeats.observedAt,
+        new Date(now.getTime() - HEARTBEAT_KEPT_DAYS * DAY)
+      )
+    )
     .orderBy(desc(heartbeats.observedAt))
     .all();
   const phones = new Map<string, PhoneSeen & { isSettled: boolean }>();
   for (const row of rows) {
-    const model = row.model || "unknown";
+    const model =
+      row.model !== null && row.model !== "" ? row.model : "unknown";
     const build = row.build ?? "";
     const at = row.at.toISOString();
     const phone = phones.get(model);
