@@ -505,14 +505,9 @@ extension Array {
     buffer.frameLength = 1_024
     let (buffers, sink) = MicCapture.Buffers.makeStream()
     let block = MicCapture.tapBlock(into: sink)
-    let time = AVAudioTime(sampleTime: 0, atRate: 48_000)
-    await withCheckedContinuation { (done: CheckedContinuation<Void, Never>) in
-        Thread.detachNewThread {
-            block(buffer, time)
-            sink.finish()
-            done.resume()
-        }
-    }
+    // A nonisolated async test runs on the cooperative pool, off the main actor, like the engine's audio thread.
+    block(buffer, AVAudioTime(sampleTime: 0, atRate: 48_000))
+    sink.finish()
     var taken = 0
     for try await tap in buffers { taken += 1; #expect(tap.pcm(as: format)?.frameLength == 1_024) }
     #expect(taken == 1)
