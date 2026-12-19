@@ -247,3 +247,17 @@ func computerHandoffsDecode() throws {
     #expect(reply.handoffs[1].action == .access(check: "photos", status: "missing"))
     #expect(reply.handoffs[1].steps?.map(\.status) == ["missing", "done"])
 }
+
+@Test func providersAskSendsOnlyTheFieldsItWasGiven() throws {
+    let list =
+        try JSONSerialization.jsonObject(
+            with: Data(HelperRead.json(ProvidersAsk("list")).utf8)) as? [String: String]
+    #expect(list == ["op": "list"])
+    let finish =
+        try JSONSerialization.jsonObject(
+            with: Data(
+                HelperRead.json(
+                    ProvidersAsk("finish-sign-in", instanceId: "a", flowId: "f", callback: "http://x")
+                ).utf8)) as? [String: String]
+    #expect(finish == ["op": "finish-sign-in", "instanceId": "a", "flowId": "f", "callback": "http://x"])
+}

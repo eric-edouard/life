@@ -120,6 +120,29 @@ public struct AgentAccount: Decodable, Identifiable, Sendable, Equatable {
     public var id: String { instanceId }
 }
 
+/// One ask of `life agent-service providers`, sent on stdin: an `op`, the account it is about, and a sign-in's own
+/// words (`flowId`, `interactionId`, typed `values`, the pasted `callback`). Unset fields are left out of the JSON.
+public struct ProvidersAsk: Encodable, Sendable, Equatable {
+    public let op: String
+    public var instanceId: String?
+    public var flowId: String?
+    public var interactionId: String?
+    public var values: [String: String]?
+    public var callback: String?
+
+    public init(
+        _ op: String, instanceId: String? = nil, flowId: String? = nil, interactionId: String? = nil,
+        values: [String: String]? = nil, callback: String? = nil
+    ) {
+        self.op = op
+        self.instanceId = instanceId
+        self.flowId = flowId
+        self.interactionId = interactionId
+        self.values = values
+        self.callback = callback
+    }
+}
+
 /// A sign-in T3 runs (`SignInStep`): the page to open, the code to enter there, what he pastes or types back.
 public struct AgentSignIn: Decodable, Sendable, Equatable {
     public struct Field: Decodable, Sendable, Equatable {
