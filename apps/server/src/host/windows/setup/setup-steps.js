@@ -304,7 +304,7 @@ export function optionCard(o) {
   const fig = o.fig
     ? `<span class="fig">${esc(o.fig)}${o.figSmall ? `<small>${esc(o.figSmall)}</small>` : ""}</span>`
     : "";
-  const pick = o.pick ? "<em>Life's pick</em>" : "";
+  const pick = o.pick ? " <em>Life's pick</em>" : "";
   return `<button type="button" class="opt" role="radio" ${o.data} aria-checked="${o.chosen}"><i></i><span><b>${esc(o.title)}${pick}</b><small>${esc(o.text)}</small></span>${fig}</button>`;
 }
 

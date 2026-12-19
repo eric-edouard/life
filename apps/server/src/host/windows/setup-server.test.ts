@@ -747,3 +747,17 @@ test("a /run command is reported by its fixed name, its outcome and seconds, nev
   });
   expect(JSON.stringify(reported)).not.toContain("avery");
 });
+
+test("Windows setup option card spaces its title from Life's pick", async () => {
+  const { optionCard } = (await import(
+    new URL("./setup/setup-steps.js", import.meta.url).href
+  )) as { optionCard: (o: Record<string, unknown>) => string };
+  const html = optionCard({
+    chosen: false,
+    data: "",
+    pick: true,
+    text: "",
+    title: "The last year",
+  });
+  expect(html).toContain("<b>The last year <em>Life's pick</em></b>");
+});

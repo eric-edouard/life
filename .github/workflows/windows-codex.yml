@@ -9,31 +9,15 @@ permissions:
 
 jobs:
   unit:
-    name: Windows unit tests and tray desktop probe
+    name: Windows tray desktop probe
     runs-on: windows-latest
-    timeout-minutes: 20
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
-        with:
-          bun-version-file: package.json
-          no-cache: true
-      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ~/.bun/install/cache
-          key: bun-cache-${{ runner.os }}-${{ hashFiles('bun.lock') }}
-          restore-keys: |
-            bun-cache-${{ runner.os }}-
-      - id: dependencies
-        run: bun install --frozen-lockfile --ignore-scripts
-      - name: Unit tests for the Windows host and the lock
-        timeout-minutes: 10
-        run: bun test apps/server/src/host/windows apps/server/src/core/lock.test.ts
       # Runs without the dependencies: it starts tray.ps1 from the checkout.
       - name: Probe the tray on the interactive desktop
-        if: "!cancelled()"
         timeout-minutes: 5
         shell: powershell
         run: ./scripts/packaging/check-windows-tray.ps1 -Out "$env:RUNNER_TEMP\tray-probe"
@@ -190,17 +174,17 @@ jobs:
         run: |
           command -v vpk >/dev/null || dotnet tool install -g vpk --version 1.2.161
           bun scripts/packaging/windows.ts
-      # M2b's unit tier on Windows: the supervisor's backoff, a real job object ending a grandchild (#2460), and a backup
-      # snapshotted and restored by the packaged restic (G20). Synthetic data only (`bun test`'s own copy).
-      - name: Unit tier for backoff, job object and backup restore
+      # The Windows unit tier: the host (the supervisor's backoff, a real job object ending a grandchild, #2460), the lock,
+      # and a backup snapshotted and restored by the packaged restic (G20). Synthetic data only (`bun test`'s own copy).
+      - name: Unit tests for the Windows host, the lock and backup restore
         if: "!cancelled() && steps.package.outcome == 'success'"
         timeout-minutes: 10
         run: |
           $env:PATH = "$PWD\dist\windows\app\tools\bin;$env:PATH"
           if (!(Get-Command restic -ErrorAction SilentlyContinue)) { throw 'No packaged restic' }
           Set-Location apps/server
-          bun test src/host/windows/supervise.test.ts src/host/windows/job-object.test.ts src/host/backups/backup-round-trip.test.ts src/host/backups/restore.test.ts
-          if ($LASTEXITCODE -ne 0) { throw 'Unit tier failed' }
+          bun test src/host/windows src/core/lock.test.ts src/host/backups/backup-round-trip.test.ts src/host/backups/restore.test.ts
+          if ($LASTEXITCODE -ne 0) { throw 'Unit tests failed' }
       - name: Install silently and compare the installed files
         if: "!cancelled() && steps.package.outcome == 'success'"
         timeout-minutes: 5
