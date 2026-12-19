@@ -58,6 +58,7 @@
     "fallow-similar-code": "3.56.0",
     "fallow-type-aware": "3.56.0",
     "lucide-static": "1.89.0",
+    "playwright-core": "1.66.1",
     "svgpath": "2.7.1",
     "typescript": "7.0.2",
     "ultracite": "8.3.2"

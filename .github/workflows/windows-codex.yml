@@ -398,3 +398,157 @@ jobs:
             await reject(stagingRoot,"access check failed (10)");
             await reject(stagingRoot,"access check failed (10)",new Map());
           '
+
+  # The installed tier (plan 2026-12-19-windows-device-free, M3): one installer, built on a Windows runner with the
+  # macOS-staged embedded T3, so its icon and version are real, then installed and driven by the jobs after it.
+  # The staged T3 is cached by its pin (across platforms): the Mac job runs only when the pin's build changed.
+  t3-lookup:
+    name: Look up the staged Windows T3
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      hit: ${{ steps.lookup.outputs.cache-hit }}
+      key: ${{ steps.key.outputs.key }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: key
+        run: echo "key=windows-t3-${{ hashFiles('scripts/packaging/embedded-t3-pin.json', 'scripts/packaging/embedded-t3-pin.ts', 'scripts/packaging/embedded-t3-build.ts', 'scripts/packaging/embedded-t3-patches/**', 'scripts/packaging/windows-t3.ts', 'package.json') }}" >> "$GITHUB_OUTPUT"
+      - id: lookup
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: embedded-t3-win
+          key: ${{ steps.key.outputs.key }}
+          enableCrossOsArchive: true
+          lookup-only: true
+
+  t3-stage:
+    name: Build the embedded T3 and stage it for Windows x64
+    needs: t3-lookup
+    if: needs.t3-lookup.outputs.hit != 'true'
+    # Shares the main Mac slot: the account's fifth macOS slot stays free for promotion.
+    concurrency:
+      group: mac-slot-main
+      queue: max
+    runs-on: macos-15
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version-file: package.json
+          no-cache: true
+      - run: bun install --frozen-lockfile --ignore-scripts
+      - name: Build the Mac embedded T3 from the pin
+        run: bun scripts/packaging/embedded-t3-build.ts --root "$RUNNER_TEMP/t3-build" --out "$RUNNER_TEMP/embedded-t3-mac"
+      - name: Stage it for Windows x64
+        run: bun scripts/packaging/windows-t3.ts --from "$RUNNER_TEMP/embedded-t3-mac" --out embedded-t3-win
+      - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: embedded-t3-win
+          key: ${{ needs.t3-lookup.outputs.key }}
+          enableCrossOsArchive: true
+
+  installer:
+    name: Build the Windows installer on Windows
+    needs: [t3-lookup, t3-stage]
+    if: "!cancelled() && needs.t3-lookup.result == 'success' && (needs.t3-stage.result == 'success' || needs.t3-stage.result == 'skipped')"
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version-file: package.json
+          no-cache: true
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.bun/install/cache
+          key: bun-cache-${{ runner.os }}-${{ hashFiles('bun.lock') }}
+          restore-keys: |
+            bun-cache-${{ runner.os }}-
+      - run: bun install --frozen-lockfile --ignore-scripts
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: embedded-t3-win
+          key: ${{ needs.t3-lookup.outputs.key }}
+          enableCrossOsArchive: true
+          fail-on-cache-miss: true
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.0.0
+        with:
+          dotnet-version: 9.0.x
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.dotnet/tools
+          key: dotnet-vpk-1.2.161-${{ runner.os }}
+      - name: Package Life as a release builds it, less signing and the Google client
+        env:
+          LIFE_WINDOWS_LOCAL_SPEECH: "1"
+        # bash, as the release builds it: Git's tools come first on its PATH.
+        shell: bash
+        run: |
+          command -v vpk >/dev/null || dotnet tool install -g vpk --version 1.2.161
+          LIFE_WINDOWS_T3_BUNDLE="$PWD/embedded-t3-win" bun scripts/packaging/windows.ts
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: windows-installer
+          path: dist/windows/releases
+          retention-days: 3
+          if-no-files-found: error
+
+  installed:
+    name: Install as the pilot did and drive setup in Chromium
+    needs: installer
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version-file: package.json
+          no-cache: true
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.bun/install/cache
+          key: bun-cache-${{ runner.os }}-${{ hashFiles('bun.lock') }}
+          restore-keys: |
+            bun-cache-${{ runner.os }}-
+      - run: bun install --frozen-lockfile --ignore-scripts
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: windows-installer
+          path: ${{ runner.temp }}/windows-installer
+      - name: Install without --silent; Velopack starts Life; icon and version
+        timeout-minutes: 8
+        run: |
+          $version = bun -e 'import { DEFAULT_VERSION } from "./apps/server/src/host/windows/update"; console.log(DEFAULT_VERSION)'
+          ./scripts/e2e/windows-install.ps1 -Releases "$env:RUNNER_TEMP/windows-installer" -Version $version.Trim() -Icon apps/server/src/host/windows/tray.ico
+      - name: Drive setup in Chromium at two sizes
+        timeout-minutes: 15
+        run: bun scripts/e2e/windows-setup.ts "$env:LOCALAPPDATA/Life/setup.url" "$env:RUNNER_TEMP/setup-screens"
+      - name: Gather Life's and Velopack's logs
+        if: always()
+        run: |
+          $out = Join-Path $env:RUNNER_TEMP 'installed-logs'
+          New-Item -ItemType Directory -Force -Path $out | Out-Null
+          foreach ($dir in @((Join-Path $env:LOCALAPPDATA 'Life/Logs'), (Join-Path $env:LOCALAPPDATA 'velopack'))) {
+            if (Test-Path $dir) { Copy-Item -Recurse -Force $dir (Join-Path $out (Split-Path $dir -Leaf)) }
+          }
+          Get-CimInstance Win32_Process -Filter "Name = 'life.exe'" | Format-Table ProcessId, ParentProcessId, CommandLine -AutoSize -Wrap | Out-String -Width 400 | Set-Content (Join-Path $out 'processes.txt')
+          Get-Process life -ErrorAction SilentlyContinue | Stop-Process -Force
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: windows-installed
+          path: |
+            ${{ runner.temp }}/installed-logs
+            ${{ runner.temp }}/setup-screens
+          retention-days: 14
+          if-no-files-found: warn
