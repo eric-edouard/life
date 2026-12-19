@@ -27,10 +27,6 @@ const readForms = () => readJson<Forms>(SECRETS.networkForms) ?? {};
 const writeForms = (forms: Forms) =>
   writeSecret("networkForms", JSON.stringify(forms));
 
-/** Whether Life holds a saved sign-in form for `name` (LINE's email and password, on this Mac alone). */
-export const hasRememberedForm = (name: string): boolean =>
-  readForms()[name] !== undefined;
-
 /** The sign-in the watcher started, by network: its PIN until it expires, and when it may start another. */
 type Started = Record<
   string,

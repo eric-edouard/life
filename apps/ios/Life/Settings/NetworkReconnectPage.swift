@@ -120,7 +120,7 @@ internal struct NetworkReconnectPage: View {
             if field.isSecret {
                 SignInField(prompt: field.name, text: binding, content: .password, isSecret: true)
                     .disabled(isSending || life.isOutOfReach)
-            } else if field.type == "email" || field.id == "email" {
+            } else if (field.type ?? "").lowercased() == "email" || field.id.lowercased() == "email" {
                 SignInField(prompt: field.name, text: binding, content: .emailAddress, isSecret: false)
                     .disabled(isSending || life.isOutOfReach)
             } else {

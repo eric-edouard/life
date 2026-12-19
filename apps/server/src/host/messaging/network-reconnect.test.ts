@@ -1,7 +1,8 @@
 import { describe, expect, spyOn, test } from "bun:test";
-import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 
+import { SECRETS } from "../../core/secret";
 import { readSettings, setSettings } from "../../core/settings";
 import { BRIDGES } from "../../sources/matrix/matrix-homeserver";
 import type { MatrixLoginStep } from "../../sources/matrix/matrix-service";
@@ -244,6 +245,11 @@ const withFakeBridge = async (
   const prevHold = { ...HOLD };
   HOLD.ms = WIDE_HOLD_MS;
   const kept = await writeFakeConfigs(FAKE_BRIDGE_PORT);
+  const stateFiles = [SECRETS.networkForms, join(BRIDGES, "sign-back-in.json")];
+  for (const file of stateFiles) {
+    kept.set(file, await readFile(file, "utf8").catch(() => undefined));
+    await rm(file, { force: true });
+  }
   try {
     await fn({
       releaseWait: (): void => {
@@ -474,6 +480,14 @@ describe("phone bridge reconnect: line form and remembered form", () => {
           type: "display_and_wait",
         },
       });
+      const savedForms = JSON.parse(
+        await readFile(SECRETS.networkForms, "utf8")
+      ) as Record<string, Record<string, string>>;
+      expect(savedForms.line).toStrictEqual({
+        email: "owner@example.test",
+        password: "made-up-secret-value",
+      });
+      expect((await stat(SECRETS.networkForms)).mode & 0o777).toBe(0o600);
 
       const pinStep = await reconnectMessagingNetwork(
         { network: "line" },
@@ -569,6 +583,7 @@ describe("phone bridge reconnect: telegram 2fa password", () => {
         PHONE
       );
       expect(done).toStrictEqual({ network: "telegram", status: "done" });
+      await expect(readFile(SECRETS.networkForms, "utf8")).rejects.toThrow();
     });
   });
 });
