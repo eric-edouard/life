@@ -190,7 +190,7 @@ test("baselines: in-code tables, retiring, line caps, fallow, lint and the unaud
     })
   ).toEqual([]);
   // A lint suppression may only fall; a moved file keeps its count. Switching a rule off or listing it needs a key the
-  // permanent-allowances table may not gain.
+  // lint allowances table may not gain.
   const suppressions = (path: string, count: number) =>
     JSON.stringify({
       [path]: { "typescript/no-floating-promises": { count } },
@@ -216,8 +216,8 @@ test("baselines: in-code tables, retiring, line caps, fallow, lint and the unaud
     })
   ).toEqual([]);
   const allowances = (listed: Record<string, string>) =>
-    JSON.stringify({ fallow: {}, "lint listed": listed, "lint off": {} });
-  const ALLOWANCES = "scripts/gates/permanent-allowances.json";
+    JSON.stringify({ listed, off: {} });
+  const ALLOWANCES = "scripts/gates/lint-allowances.json";
   expect(
     rises({
       [ALLOWANCES]: {
@@ -226,7 +226,7 @@ test("baselines: in-code tables, retiring, line caps, fallow, lint and the unaud
       },
     })
   ).toEqual([
-    `${ALLOWANCES}["lint listed"] gained "typescript/no-floating-promises"`,
+    `${ALLOWANCES}["listed"] gained "typescript/no-floating-promises"`,
   ]);
   // A rule id holds a slash but is no path: a fix elsewhere never pays for a new rule key (swaps keep the total).
   expect(
@@ -237,7 +237,7 @@ test("baselines: in-code tables, retiring, line caps, fallow, lint and the unaud
       },
     })
   ).toEqual([
-    `${ALLOWANCES}["lint listed"] gained "typescript/no-floating-promises"`,
+    `${ALLOWANCES}["listed"] gained "typescript/no-floating-promises"`,
   ]);
   expect(
     rises({

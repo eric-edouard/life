@@ -185,8 +185,8 @@ Custom syntax gates prove only the patterns in their rejection fixtures, includi
 
 ### Permanent allowances
 
-`scripts/gates/permanent-allowances.json` is the one reason list for the lint rules Life lists
-(`lint listed`) or switches off (`lint off`) and for native Fallow binaries; `oxlint.config.ts` reads it. It has no retirement date or
+`scripts/gates/lint-allowances.json` is the one reason list for the lint rules Life lists (`listed`) or switches off
+(`off`), and `oxlint.config.ts` reads it; `scripts/gates/permanent-allowances.json` is the same for native Fallow binaries. Neither has a retirement date or
 issue; its entries can only shrink. The exemptions test checks each against the effective configuration,
 refuses overlaps with temporary rows, and requires every entry to have a reason.
 `scripts/gates/exemptions.json` holds only temporary, dated work with an open issue.

@@ -35,7 +35,7 @@ Plan review (Astra, 19 Dec): PASS WITH CHANGES; all eight findings taken as abov
 
 ## Outcome (19 Dec)
 
-- Built as planned on main 4d379df86e. Severity carries the class; `permanent-allowances.json` holds `lint listed` (275 rules, 4 of them Life's own) and `lint off` (empty: the 20 rules bun lint lacks are dropped from the preset in `oxlint.config.ts`, not switched off by Life). `oxc/no-barrel-file` stays blocking (layer-homes' barrel check relied on it). `no-restricted-imports` (createHash) blocks; it was listed before.
+- Built as planned on main 4d379df86e. Severity carries the class; `lint-allowances.json` (its own table, so the old linter's block left `permanent-allowances.json` and a new key still needs approval) holds `listed` (273 rules, 4 of them Life's own) and `off` (empty: the 20 rules bun lint lacks are dropped from the preset in `oxlint.config.ts`, not switched off by Life). `oxc/no-barrel-file` stays blocking (layer-homes' barrel check relied on it). `no-restricted-imports` (createHash) blocks; it was listed before.
 - `lint-suppressions.json`: 8,208 errors in today's code, per file and rule. Against main's code under the same config, no file/rule rose except one from main moving under us.
 - Gate: `check:lint` 2.9 s wall with types at load ~230 (whole repo, then `bun fmt --list-different`). Proved: a floating promise added to a suppressed file fails; malformed JSON fails; a fixed finding fails until pruned; an inline disable on a blocking fixture still fails; the pre-commit hook formats a fully staged file and leaves a partially staged one alone.
 - `typescript` devDependency removed: only fallow-type-aware needs it and pulls it itself. heavy.sh's tsc routes became `bun lint`.

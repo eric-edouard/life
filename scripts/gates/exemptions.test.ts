@@ -1,9 +1,11 @@
 import { describe, expect, it, test } from "bun:test";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+
 import { repoFiles } from "@life/server/src/core/git";
 import { LIFE_CODE_DIR } from "@life/server/src/core/paths";
 import { z } from "zod";
+
 import { execSyncResult } from "../shared/script-cli";
 import { fallowAllowancesOf } from "./baselines";
 import type { Exemption } from "./exemptions";
@@ -212,21 +214,30 @@ test("exemptions: every row is still used (its path exists, its gate reads it, i
 });
 
 describe("hygiene regressions", () => {
-  it("lint-permanent-allowances: the lint config switches off and lists exactly the permanent table's rules", async () => {
+  it("lint-permanent-allowances: the lint config switches off and lists exactly the lint allowances' rules", async () => {
     // regression case: lint-permanent-allowances
+    const table = z.record(z.string(), z.record(z.string(), z.string()));
+    const readTable = async (path: string) =>
+      table.parse(JSON.parse(await Bun.file(join(LIFE_CODE_DIR, path)).text()));
+    const lint = await readTable("scripts/gates/lint-allowances.json");
     const permanent: Record<
       "fallow" | "lint listed" | "lint off",
       Record<string, string>
-    > = JSON.parse(
-      await Bun.file(
-        join(LIFE_CODE_DIR, "scripts/gates/permanent-allowances.json")
-      ).text()
-    );
+    > = {
+      fallow:
+        (await readTable("scripts/gates/permanent-allowances.json")).fallow ??
+        {},
+      "lint listed": lint.listed ?? {},
+      "lint off": lint.off ?? {},
+    };
     const temporary = readExemptions();
     // The effective config, as bun lint resolves it for an ordinary server file.
-    const printed = execSyncResult(["bun", "lint", "--print-config", "apps/server/src/x.ts"], {
-      cwd: LIFE_CODE_DIR,
-    }).stdout;
+    const printed = execSyncResult(
+      ["bun", "lint", "--print-config", "apps/server/src/x.ts"],
+      {
+        cwd: LIFE_CODE_DIR,
+      }
+    ).stdout;
     const { rules } = z
       .object({ rules: z.record(z.string(), z.unknown()) })
       .parse(JSON.parse(printed.slice(printed.indexOf("{"))));
@@ -237,7 +248,9 @@ describe("hygiene regressions", () => {
     for (const rule of Object.keys(permanent["lint off"])) {
       expect([rule, levelOf(rule)]).toStrictEqual([rule, "allow"]);
     }
-    for (const rule of Object.keys(permanent["lint listed"]).filter((r) => !r.startsWith("life/"))) {
+    for (const rule of Object.keys(permanent["lint listed"]).filter(
+      (r) => !r.startsWith("life/")
+    )) {
       expect([rule, levelOf(rule)]).toStrictEqual([rule, "warn"]);
     }
     const listedElsewhere = Object.keys(rules).filter(

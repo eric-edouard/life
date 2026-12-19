@@ -99,6 +99,7 @@ export const JSON_TABLES = [
   "scripts/gates/fallow-policy-baseline.json",
   "scripts/gates/gallery-exceptions.json",
   "scripts/gates/line-caps.json",
+  "scripts/gates/lint-allowances.json",
   "scripts/gates/lint-suppressions.json",
   "scripts/gates/periphery-baseline.json",
   "scripts/gates/permanent-allowances.json",

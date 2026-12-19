@@ -12325,9 +12325,6 @@
     }
   },
   "scripts/gates/exemptions.test.ts": {
-    "typescript/no-unsafe-assignment": {
-      "count": 1
-    },
     "typescript/strict-boolean-expressions": {
       "count": 1
     }

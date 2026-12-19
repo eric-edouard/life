@@ -1,12 +1,12 @@
 // `bun lint`'s config (CONTRIBUTING.md, "What blocks"). A rule's level is its class: `error` blocks, `warn` is listed.
-// Rules Life switches off or lists come from `scripts/gates/permanent-allowances.json`, a table that may not gain a key.
+// Rules Life switches off or lists come from `scripts/gates/lint-allowances.json`, a table that may not gain a key.
 import core from "ultracite/oxlint/core";
 import react from "ultracite/oxlint/react";
 
-import allowances from "./scripts/gates/permanent-allowances.json" with { type: "json" };
+import allowances from "./scripts/gates/lint-allowances.json" with { type: "json" };
 
 const TESTS = "**/*.test.ts";
-const LISTED = Object.keys(allowances["lint listed"]);
+const LISTED = Object.keys(allowances.listed);
 const PRESET: Record<string, unknown> = { ...core.rules, ...react.rules };
 // Ultracite rules bun lint lacks: dropped from the preset, not switched off by Life.
 const UNSUPPORTED =
@@ -62,7 +62,7 @@ export default {
       ])
     ),
     ...Object.fromEntries(
-      Object.keys(allowances["lint off"]).map((rule) => [rule, "off"])
+      Object.keys(allowances.off).map((rule) => [rule, "off"])
     ),
     // The old linter blocked on these; the preset leaves them out.
     "no-console": "error",
