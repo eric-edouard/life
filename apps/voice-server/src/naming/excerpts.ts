@@ -1,6 +1,6 @@
 // The server cuts its own voice excerpts (docs/processing.md, "Speakers").
 //
-// When a block's job is stored, its clean turns (speakers/samples.ts `uncleanTurn`, the one rule) are cut
+// When a block's job is stored, its clean turns (speakers/sample-quality.ts `sampleRange`, the one rule) are cut
 // from the block's own Ogg Opus, whose timeline is the one the turns' seconds are in. The audio goes
 // to the speech service (apps/identity) once with the turns' ranges; the embeddings are stored as voice samples of
 // source "server", and recognition runs. Nothing here transcribes, buys or stores audio. A turn the
@@ -16,7 +16,7 @@ import type { Db } from "@voice/db";
 import type { ParsedTranscript } from "@voice/db/schema";
 
 import { macSocket } from "../mac/index";
-import { recognize, uncleanTurn } from "../speakers/index";
+import { recognize, sampleRange } from "../speakers/index";
 import type { AudioStore } from "../store/index";
 import {
   heldBack,
@@ -46,34 +46,33 @@ const EXCERPTS = {
   maxSeconds: 30,
 } as const;
 
-// The clean turns of a job without a sample yet, longest first up to the cap, in order.
+// The clean turns of a job without a sample yet, longest first up to the cap, in order, each with the stretch
+// sampled (`sampleRange`).
 function wantedTurns(db: Db, jobId: string, parsed: ParsedTranscript) {
   const sampled = sampledTurnIndexes(db, jobId);
   const assignments = readJobAssignments(db, [jobId]);
   return parsed.turns
     .flatMap((turn, index) => {
       const assignment = speakerOf(assignments, turn.speakerId, index);
+      const range = sampleRange(parsed, index);
       return turn.speakerId &&
+        range &&
         !isRejected(assignment) &&
-        !sampled.has(index) &&
-        !uncleanTurn(parsed, index)
-        ? [{ index, speaker: turn.speakerId, turn }]
+        !sampled.has(index)
+        ? [{ index, range, speaker: turn.speakerId }]
         : [];
     })
-    .sort((a, b) => b.turn.end - b.turn.start - (a.turn.end - a.turn.start))
+    .sort((a, b) => b.range[1] - b.range[0] - (a.range[1] - a.range[0]))
     .slice(0, EXCERPTS.maxPerJob)
     .sort((a, b) => a.index - b.index);
 }
 type Wanted = Awaited<ReturnType<typeof wantedTurns>>;
 
-// The seconds of a turn that are embedded: its first `maxSeconds`.
-export const excerptRange = (turn: {
-  end: number;
-  start: number;
-}): [number, number] => [
-  turn.start,
-  Math.min(turn.end, turn.start + EXCERPTS.maxSeconds),
-];
+// The seconds of a sampled stretch that are embedded: its first `maxSeconds`.
+export const excerptRange = ([start, end]: [number, number]): [
+  number,
+  number,
+] => [start, Math.min(end, start + EXCERPTS.maxSeconds)];
 
 // Whether the speech service may hear a job's audio: a block's that no quiet range touches.
 export const mayHear = (
@@ -132,7 +131,7 @@ export function excerptSampler(
     const result = await embedRanges(
       config,
       ogg,
-      wanted.map(({ turn }) => excerptRange(turn)),
+      wanted.map(({ range }) => excerptRange(range)),
       isHeld,
       jobId === wakeJob ? "interactive" : "ordinary"
     );
@@ -155,16 +154,13 @@ export function excerptSampler(
     }
     lastOkAt = clock().toISOString();
     lastError = null;
-    const samples = wanted.flatMap(({ index, speaker, turn }, i) => {
+    const samples = wanted.flatMap(({ index, range, speaker }, i) => {
       const e = result.embeddings[i];
       return e
         ? [
             {
               conversationId,
-              durationSeconds: Math.min(
-                e.durationSeconds,
-                turn.end - turn.start
-              ),
+              durationSeconds: Math.min(e.durationSeconds, range[1] - range[0]),
               embedding: e.embedding,
               jobId,
               modelId: e.modelId,
@@ -233,7 +229,9 @@ export function excerptSampler(
   }
 
   const job = async (jobId: string, isWake = false) => {
-    if (isWake) wakeJob = jobId;
+    if (isWake) {
+      wakeJob = jobId;
+    }
     if (
       !(speechServiceSet(config) && switches().transcription) ||
       busy.has(jobId) ||

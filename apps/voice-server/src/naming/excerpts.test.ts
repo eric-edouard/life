@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, beforeEach, expect, test } from "bun:test";
 
-import type { Turn } from "@voice/db/schema";
+import type { Turn, Word } from "@voice/db/schema";
 import {
   conversations,
   quietRanges,
@@ -66,10 +66,10 @@ let seeded = 0;
 
 // A block: a transcript with its audio in the audio store and its map, an hour after the one before.
 // `grouped`: a conversation holds its turns by time (grouping), with no part naming the job.
-function job(turns: Turn[], { grouped = true } = {}) {
+function job(turns: Turn[], { grouped = true, words = [] as Word[] } = {}) {
   const at = Date.parse("2026-10-01T00:00:00Z") + seeded * 3_600_000;
   seeded += 1;
-  const jobId = seedTranscript(env.db, turns);
+  const jobId = seedTranscript(env.db, turns, words);
   const objectKey = `blocks/test/${jobId}.ogg`;
   env.db
     .update(transcriptionJobs)
@@ -157,6 +157,37 @@ test("a block's clean turns are cut from its audio, once, and recognized, with n
   expect(await sampler.job(jobId)).toBe(0);
   expect(speech.ranges).toHaveLength(1);
 });
+
+// live-unattributed-wake (19 Dec 2026): a one-turn ask holding one stretched word was never sampled.
+test("a turn holding a stretched word is sampled without it", async () => {
+  const jobId = seedStretched();
+  expect(await sampler.job(jobId)).toBe(1);
+  expect(speech.ranges).toEqual([[[5, 16]]]);
+  expect(samplesOf(jobId)[0]?.durationSeconds).toBe(11);
+});
+
+function seedStretched() {
+  const words = [
+    [0, 1.2],
+    [1.2, 4.24],
+    [5, 7],
+    [7, 9],
+    [9, 11],
+    [11, 13],
+    [13, 15],
+    [15, 16],
+  ].map(
+    ([start, end]): Word => ({
+      end: end ?? 0,
+      logprob: null,
+      spacing: " ",
+      speakerId: "speaker_0",
+      start: start ?? 0,
+      text: "w",
+    })
+  );
+  return job([turn("speaker_0", 0, 16)], { words });
+}
 
 test("a job waits for identity and for its conversation, and nothing is marked cut meanwhile", async () => {
   const jobId = job(conversation);

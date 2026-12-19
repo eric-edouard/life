@@ -225,8 +225,10 @@ Nothing holds or caps transcription: every admitted job goes. Spending counts ev
 ### Speakers
 
 When a block's job completes, the server cuts its clean turns itself (`excerpts.ts`). A clean turn has a
-speaker, at least 1.5 s, no overlap with another speaker and no word stretched over 3 s (the provider sometimes
-stretches a word over speech it didn't transcribe): `uncleanTurn` in `apps/voice-server/src/speakers/sample-quality.ts` is the one rule. Clean turns are cut
+speaker, at least 1.5 s and no overlap with another speaker. A word stretched over 3 s (the provider sometimes
+stretches a word over speech it didn't transcribe) stays out: such a turn gives the longest run of its words between
+stretched ones, from first word's start to last word's end, if that run is still 1.5 s. `sampleRange` in
+`apps/voice-server/src/speakers/sample-quality.ts` is the one rule. Clean turns are cut
 from the job's own Ogg Opus, longest first up to 200 per job, each to its first 30 s. The audio and the turns' ranges
 go to `apps/voice-identity` once (`POST /embed-ranges`), which returns one embedding per range; they are stored as voice
 samples of source `server`, and the server recognizes. Identity gets the whole Ogg, so a block whose map touches a

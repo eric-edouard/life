@@ -2,27 +2,52 @@ import type { ParsedTranscript } from "@voice/db/schema";
 
 import { RECOGNITION } from "./recognition";
 
-export function uncleanTurn(parsed: ParsedTranscript, index: number) {
+/**
+ * The stretch of a turn that may become a voice sample, or null when none may: a turn with a speaker, long enough,
+ * overlapping no other speaker. A word the provider stretched past `maxWordSeconds` may hide speech it didn't
+ * transcribe (someone else, a TV), so it is left out: the sample is the longest run of the turn's words between
+ * stretched ones, from its first word's start to its last word's end, kept only when it is still `minTurnSeconds`
+ * long (live audit of 19 Dec 2026: a 16 s ask with one 3.04 s word gave no sample, so its speaker was never named).
+ */
+export function sampleRange(
+  parsed: ParsedTranscript,
+  index: number
+): [number, number] | null {
   const { turns, words = [] } = parsed;
   const turn = turns[index];
-  if (!turn?.speakerId) {
-    return "turn has no speaker";
+  if (
+    !turn?.speakerId ||
+    turn.end - turn.start < RECOGNITION.minTurnSeconds ||
+    turns.some(
+      (o) =>
+        o.speakerId !== turn.speakerId &&
+        o.start < turn.end &&
+        turn.start < o.end
+    )
+  ) {
+    return null;
   }
-  if (turn.end - turn.start < RECOGNITION.minTurnSeconds) {
-    return "turn is too short";
-  }
-  const overlaps = turns.some(
-    (o) =>
-      o.speakerId !== turn.speakerId && o.start < turn.end && turn.start < o.end
+  const inTurn = words.filter(
+    (w) => w.start >= turn.start && w.start < turn.end
   );
-  if (overlaps) {
-    return "turn overlaps another speaker";
+  const isStretched = (w: { end: number; start: number }) =>
+    w.end - w.start > RECOGNITION.maxWordSeconds;
+  if (!inTurn.some(isStretched)) {
+    return [turn.start, turn.end];
   }
-  const stretched = words.some(
-    (w) =>
-      w.start >= turn.start &&
-      w.start < turn.end &&
-      w.end - w.start > RECOGNITION.maxWordSeconds
-  );
-  return stretched ? "turn holds a stretched word" : null;
+  let best: [number, number] | null = null;
+  let run: [number, number] | null = null;
+  for (const w of [...inTurn, null]) {
+    if (w && !isStretched(w)) {
+      run = run
+        ? [run[0], Math.min(w.end, turn.end)]
+        : [w.start, Math.min(w.end, turn.end)];
+      continue;
+    }
+    if (run && (!best || run[1] - run[0] > best[1] - best[0])) {
+      best = run;
+    }
+    run = null;
+  }
+  return best && best[1] - best[0] >= RECOGNITION.minTurnSeconds ? best : null;
 }

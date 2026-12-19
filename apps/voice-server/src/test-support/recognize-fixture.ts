@@ -16,7 +16,7 @@ import { eq, sql } from "drizzle-orm";
 import { createApp } from "../app";
 import { services } from "../services";
 import { recognize as recognizeJob } from "../speakers/recognize";
-import { uncleanTurn } from "../speakers/sample-quality";
+import { sampleRange } from "../speakers/sample-quality";
 import {
   holdingConversations,
   keepServerSamples,
@@ -107,7 +107,8 @@ export function upload(jobId: string, turnIndex: number, vector: number[]) {
   if (!(t && spoken?.speakerId)) {
     return { status: 404 };
   }
-  if (uncleanTurn(t.parsed, turnIndex)) {
+  const range = sampleRange(t.parsed, turnIndex);
+  if (!range) {
     return { status: 422 };
   }
   // No conversation holds the job yet: the server cuts it later.
@@ -118,7 +119,7 @@ export function upload(jobId: string, turnIndex: number, vector: number[]) {
   keepServerSamples(env.db, jobId, [
     {
       conversationId,
-      durationSeconds: Math.min(30, spoken.end - spoken.start),
+      durationSeconds: Math.min(30, range[1] - range[0]),
       embedding: vector,
       jobId,
       modelId: "test/ecapa",
