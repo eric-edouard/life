@@ -1071,7 +1071,15 @@ describe("Hey Life from the voice feed to the phone relay", () => {
     await c.finish();
     receipt.resolve(false);
     await settle();
-    expectOutcome(c, "Watered.");
+    const entry = c.entry();
+    expect(entry?.answer).toBe("Watered.");
+    const pushId = threadPushIdOf(entry?.id ?? -1);
+    expect(
+      c.pushes.mock.calls.filter(([p]) => "pushId" in p && p.pushId === pushId)
+    ).toEqual([
+      [{ kind: "thread.heard", pushId }],
+      [{ kind: "thread.answered", pushId }],
+    ]);
   });
 
   test("a reaction alone leaves a readable spoken outcome", async () => {

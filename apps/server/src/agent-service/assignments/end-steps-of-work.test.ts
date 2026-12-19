@@ -22,7 +22,7 @@ test("an agent ends its matter's steps its work did, citing proof; the last one 
   await withBook(
     [toDo(PAY, "I'll pay the plumber"), toDo(TELL, "I'll tell Sam")],
     { id: MATTER, steps: [PAY, TELL] },
-    async () => {
+    () => {
       const s = { matter_id: MATTER };
       expect(endStepsOfWork(s, ["obs_00000000ffff"], [PAID])).toEqual({
         error: `Not done: ${MATTER} has no step obs_00000000ffff (\`read_matter\` lists its steps).`,
@@ -45,6 +45,7 @@ test("an agent ends its matter's steps its work did, citing proof; the last one 
       expect(endStepsOfWork({ matter_id: null }, [PAY], [PAID])).toEqual({
         error: "Not done: this assignment works no matter.",
       });
+      return Promise.resolve();
     }
   );
 });
@@ -54,7 +55,7 @@ test("a proof that is Life's own reading or a made-up string ends nothing", asyn
   await withBook(
     [toDo(PAY, "I'll pay the plumber")],
     { id: MATTER, steps: [PAY] },
-    async () => {
+    () => {
       const s = { matter_id: MATTER };
       for (const proof of [TELL, "dec_00000000e5d1", "done", "c1"]) {
         expect(endStepsOfWork(s, [PAY], [proof])).toEqual({
@@ -66,6 +67,7 @@ test("a proof that is Life's own reading or a made-up string ends nothing", asyn
       expect(readMatterById(MATTER)?.steps.map((x) => x.ending)).toEqual([
         undefined,
       ]);
+      return Promise.resolve();
     }
   );
 });
@@ -75,7 +77,7 @@ test("a step he reopened stays his: the agent is told why, not a code", async ()
   await withBook(
     [toDo(PAY, "I'll pay the plumber"), toDo(TELL, "I'll tell Sam")],
     { id: MATTER, steps: [PAY, TELL] },
-    async () => {
+    () => {
       const s = { matter_id: MATTER };
       endStepsOfWork(s, [PAY], [PAID]);
       const step = readMatterById(MATTER)?.steps[0]?.id ?? "";
@@ -92,6 +94,7 @@ test("a step he reopened stays his: the agent is told why, not a code", async ()
         error:
           "Not done: the matter kept it open: a step he reopened stays his until a raw record newer than his reopen shows it done.",
       });
+      return Promise.resolve();
     }
   );
 });
