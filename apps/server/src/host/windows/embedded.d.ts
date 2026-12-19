@@ -92,8 +92,15 @@ declare module "*/setup-steps.js" {
   export function createStepsUI(ctx: Record<string, unknown>): {
     ai: () => string;
     computer: () => string;
+    done: () => string;
+    far: () => string;
     langs: () => string;
     pair: () => string;
+  };
+  export function elapsedOf(ms: number): string;
+  export function progressOf(line: unknown): {
+    label: string;
+    pct: number | null;
   };
   export function stepAnswerOf(
     id: string,
