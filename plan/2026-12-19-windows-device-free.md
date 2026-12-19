@@ -210,7 +210,7 @@ A failed tier blocks Windows from a tag, as the release job's Windows gate alrea
   - Found and fixed: a restore with no archive store crashed, and on Windows a restore failed at its end (EBUSY: an
     unfinalized statement kept the agent service's staged store open).
   - Left out: quitting during a nightly on the installed build. Quit comes only from the tray's click (M1's UI
-    Automation) or a console signal Windows can't send from outside; the unit test covers its order.
+    Automation) or a console signal another process can't reliably send it; the unit test covers its order.
 - [ ] M3 · macOS-staged T3 (cached) feeds one runner build; non-silent install with auto-launch and icon asserts; Playwright setup with screenshots; artifacts (G1, G14).
 - [ ] M4 · Pairing with outbound blocked: QR within a bound; loopback `life/pair/1` fixture through OAuth and `/mcp`; closing screen; #3742 (G2, G8, G13).
 - [ ] M5 · Codex spike on the fake endpoint, then one Ask Life turn and a refused send in the installed app (G5).
