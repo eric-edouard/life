@@ -33,7 +33,7 @@ Apple desktop sources and live messaging bridges are unavailable on Windows.
 
 ## Transcription
 
-In a pilot build with local speech, open **Languages** and select **Parakeet Ultra** or **Parakeet v3**.
+Release builds include local speech. Open **Languages** and select **Parakeet Ultra** or **Parakeet v3**.
 Choose **Install on this PC** with an internet connection and 12 GB free. Life downloads the software and
 the model, then tests a sample recording offline. Leave setup open until it finishes. You can cancel or retry.
 Reopen Languages to switch. Life checks a saved model offline before using it again. A failed switch
@@ -41,8 +41,8 @@ keeps the previous working local model and never selects cloud transcription for
 If an update requires a new check, Life opens Languages with your model selected. Choose **Check this model**
 to resume transcription. Life reuses the saved files and downloads any missing software or weights.
 
-Choose **Skip for now** to continue pairing without setting up speech. Windows pilot 0.12.2
-has cloud transcription only. See the [local speech plan](../../plan/2026-12-18-windows-local-speech.md).
+Choose **Skip for now** to continue pairing without setting up speech. Local speech runs on this PC's processor, so
+a voice note takes longer on a slow PC.
 
 On Windows, choosing cloud speech sends entire pendant recordings, chat voice notes and eligible host dictation
 to Microsoft MAI via OpenRouter, billed per use. Apple dictation stays on the iPhone. Turning off

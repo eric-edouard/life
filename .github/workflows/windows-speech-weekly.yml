@@ -1,0 +1,94 @@
+name: Windows local speech (weekly)
+# The installed Windows build sets up local speech through setup's own command, with the real model, then transcribes a
+# synthetic voice note offline (plan/2026-12-19-windows-device-free.md, weekly tier). Synthetic, secret-free, read-only.
+on:
+  schedule:
+    - cron: "17 4 * * 1"
+  workflow_dispatch: {}
+  push: # TEMP: dispatch needs the file on main; removed before merge.
+    branches: [t3/windows-m7-speech]
+
+permissions:
+  contents: read
+
+jobs:
+  speech:
+    name: Install local speech and transcribe a synthetic voice note
+    runs-on: windows-latest
+    timeout-minutes: 120
+    env:
+      MODEL: ultra
+    steps:
+      # Life's machine folder in the runner's tool cache, where the model's cache restores; made-up data and state.
+      - run: |
+          "LIFE_MACHINE_DIR=$env:RUNNER_TOOL_CACHE\life-speech\machine" >> $env:GITHUB_ENV
+          "LIFE_OWNER_DATA_DIR=$env:RUNNER_TEMP\speech-data" >> $env:GITHUB_ENV
+          "LIFE_STATE_DIR=$env:RUNNER_TEMP\speech-state" >> $env:GITHUB_ENV
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version-file: package.json
+          no-cache: true
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.bun/install/cache
+          key: bun-cache-${{ runner.os }}-${{ hashFiles('bun.lock') }}
+          restore-keys: |
+            bun-cache-${{ runner.os }}-
+      - run: bun install --frozen-lockfile --ignore-scripts
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.0.0
+        with:
+          dotnet-version: 9.0.x
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.dotnet/tools
+          key: dotnet-vpk-1.2.161-${{ runner.os }}
+      - name: Package Life with local speech, without signing or publishing
+        env:
+          LIFE_WINDOWS_LOCAL_SPEECH: "1"
+        shell: bash
+        run: |
+          command -v vpk >/dev/null || dotnet tool install -g vpk --version 1.2.161
+          bun scripts/packaging/windows.ts
+      - name: Install silently
+        timeout-minutes: 5
+        run: |
+          $setup = @(Get-ChildItem dist/windows/releases -File -Filter '*Setup.exe')
+          if ($setup.Count -ne 1) { throw 'Expected one Setup.exe' }
+          $install = Start-Process -FilePath $setup[0].FullName -ArgumentList '--silent' -Wait -PassThru
+          if ($install.ExitCode -ne 0) { throw "Setup failed ($($install.ExitCode))" }
+          # Velopack starts Life after install: stop it, so only this proof's commands run.
+          Get-Process life -ErrorAction SilentlyContinue | Stop-Process -Force
+      # The model is keyed by its id and its pinned download size: a new pin changes the size, so the key.
+      - id: model
+        name: Name the model's cache
+        run: |
+          $match = Select-String -Path apps/server/src/host/windows/speech-windows.ts -Pattern "^\s*$env:MODEL`: ([0-9_]+),"
+          if (!$match) { throw 'No download size for the model' }
+          "key=life-speech-$env:MODEL-$($match.Matches[0].Groups[1].Value -replace '_','')" >> $env:GITHUB_OUTPUT
+      - id: restore
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ env.LIFE_MACHINE_DIR }}\voice\identity\model
+          key: ${{ steps.model.outputs.key }}
+      - id: speech
+        name: Install speech as setup does, check it offline and transcribe a synthetic voice note
+        timeout-minutes: 100
+        run: bun scripts/packaging/check-windows-speech.ts
+      # Saved once the model passed its offline test, so a failure later never stores a broken model.
+      - if: "!cancelled() && steps.restore.outputs.cache-hit != 'true' && steps.speech.outputs.checked == 'true'"
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ env.LIFE_MACHINE_DIR }}\voice\identity\model
+          key: ${{ steps.model.outputs.key }}
+      - name: Keep the speech logs
+        if: "!cancelled()"
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: windows-speech-logs
+          path: |
+            ${{ env.LIFE_MACHINE_DIR }}\voice\identity\check.log
+            ${{ runner.temp }}\speech-service
+          if-no-files-found: ignore
