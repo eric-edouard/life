@@ -36,11 +36,7 @@ public final class MicCapture {
         #if os(iOS)
             // iOS 26.5 has no `installAudioTap`: the classic tap, copied out of the engine's reused buffer.
             input.installTap(onBus: 0, bufferSize: Self.tapBufferSize, format: resampler.source) { buffer, _ in
-                guard let copy = TapBuffer(copying: buffer) else {
-                    sink.finish(throwing: AudioPipelineError.unsupportedInput)
-                    return
-                }
-                Self.offer(copy, to: sink)
+                Self.offer(TapBuffer(copying: buffer), to: sink)
             }
         #else
             try input.installAudioTap(onBus: 0, bufferSize: Self.tapBufferSize, format: resampler.source) { buffer, _ in
@@ -92,31 +88,54 @@ public final class MicCapture {
         into recording: DictationRecording
     ) async throws {
         for try await buffer in buffers {
-            let samples = try resampler.samples(of: buffer.pcm)
+            guard let pcm = buffer.pcm(as: resampler.source) else { throw AudioPipelineError.unsupportedInput }
+            let samples = try resampler.samples(of: pcm)
             try recording.append(samples)
         }
     }
 }
 
-/// A tap's buffer copied out of the engine's reused one. The copy is never written after it is made, so it crosses to
-/// the main actor safely; iOS 27's `AVReadOnlyAudioPCMBuffer` says the same in the type, but the app supports 26.5.
-public struct TapBuffer: @unchecked Sendable {
-    let pcm: AVAudioPCMBuffer
+/// A tap's buffer copied out of the engine's reused one into plain bytes, so it is `Sendable` by construction and
+/// crosses to the main actor; the consumer rebuilds the PCM buffer in the format it asked the tap for.
+public struct TapBuffer: Sendable {
+    let sampleRate: Double
+    let channelCount: UInt32
+    let frameLength: AVAudioFrameCount
+    /// One entry per `AudioBuffer` of the source's list (one per channel when not interleaved).
+    let planes: [Data]
 
-    nonisolated init(_ owned: AVAudioPCMBuffer) { pcm = owned }
+    nonisolated init(_ owned: AVAudioPCMBuffer) {
+        self.init(copying: owned)
+    }
 
-    nonisolated init?(copying source: AVAudioPCMBuffer) {
-        guard let copy = AVAudioPCMBuffer(pcmFormat: source.format, frameCapacity: source.frameLength) else {
-            return nil
+    nonisolated init(copying source: AVAudioPCMBuffer) {
+        sampleRate = source.format.sampleRate
+        channelCount = source.format.channelCount
+        frameLength = source.frameLength
+        planes = UnsafeMutableAudioBufferListPointer(UnsafeMutablePointer(mutating: source.audioBufferList)).map {
+            guard let bytes = $0.mData else { return Data() }
+            return Data(bytes: bytes, count: Int($0.mDataByteSize))
         }
-        copy.frameLength = source.frameLength
-        let from = UnsafeMutableAudioBufferListPointer(UnsafeMutablePointer(mutating: source.audioBufferList))
+    }
+
+    /// The samples as a buffer in `format`, or nil when the tap's format isn't that one.
+    nonisolated func pcm(as format: AVAudioFormat) -> AVAudioPCMBuffer? {
+        guard
+            format.sampleRate == sampleRate, format.channelCount == channelCount,
+            let copy = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: frameLength)
+        else { return nil }
+        copy.frameLength = frameLength
         let to = UnsafeMutableAudioBufferListPointer(copy.mutableAudioBufferList)
-        for (into, out) in zip(to, from) {
-            guard let target = into.mData, let origin = out.mData else { return nil }
-            target.copyMemory(from: origin, byteCount: Int(min(into.mDataByteSize, out.mDataByteSize)))
+        guard to.count == planes.count else { return nil }
+        for (into, plane) in zip(to, planes) {
+            guard let target = into.mData else { return nil }
+            plane.withUnsafeBytes { raw in
+                if let origin = raw.baseAddress {
+                    target.copyMemory(from: origin, byteCount: min(Int(into.mDataByteSize), raw.count))
+                }
+            }
         }
-        pcm = copy
+        return copy
     }
 }
 
