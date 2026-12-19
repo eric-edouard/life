@@ -5,8 +5,6 @@ on:
   schedule:
     - cron: "17 4 * * 1"
   workflow_dispatch: {}
-  push: # TEMP: dispatch needs the file on main; removed before merge.
-    branches: [t3/windows-m7-speech]
 
 permissions:
   contents: read

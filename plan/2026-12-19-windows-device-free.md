@@ -207,7 +207,14 @@ A failed tier blocks Windows from a tag, as the release job's Windows gate alrea
 - [ ] M4 · Pairing with outbound blocked: QR within a bound; loopback `life/pair/1` fixture through OAuth and `/mcp`; closing screen; #3742 (G2, G8, G13).
 - [ ] M5 · Codex spike on the fake endpoint, then one Ask Life turn and a refused send in the installed app (G5).
 - [ ] M6 · Update from N to N+1 through `LIFE_UPDATE_FEED` (G3).
-- [ ] M7 · Weekly real-speech job with a cached model; `use/windows.md` fixed (G6, G21, G19).
+- [x] M7 · Weekly real-speech job with a cached model; `use/windows.md` fixed (G6, G21, G19).
+  `windows-speech-weekly.yml` (Mondays and on dispatch) installs the runner-built build, runs `install-speech ultra`
+  as setup does, then starts the speech service offline and transcribes a SAPI-spoken note; the transcript matched
+  word for word. 4 CPUs, run 50523531487: cold, install 152.8 s (2.9 GB download), offline test 33.2 s, service start
+  17.1 s, transcription 0.8 s; with the cached model (1.7 GiB, keyed by id and size), install 83.8 s, offline test
+  23.1 s, service start 11.1 s, transcription 0.5 s. G21's slow-PC risk stays M8's: a runner is no weak PC. The
+  compiled search worker (#2693) is left out: only the gateway's connector `search` spawns it, behind a paired token,
+  so its smoke test belongs to M4's loopback `/mcp` fixture.
 - [ ] M8 · Manual proof: iOS Simulator against AWS Windows through the real relay, plus sign-in, SmartScreen, login after reboot, and sleep (owner spend). Then the owner decides on the next real PC.
 
 ## Checks that would expose a wrong result
