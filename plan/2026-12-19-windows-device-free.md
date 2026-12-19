@@ -1,8 +1,9 @@
-# Windows, fixed once: every gap closed and proven without a Windows device [PLANNED]
+# Windows, fixed once: every gap closed and proven without a Windows device [REVIEWING]
 
 Created: 2026-12-19
 Updated: 2026-12-19
-Branch: t3/windows-plan
+Branch: t3/windows-plan-v2 (plan); each milestone lands on its own `t3/windows-m<N>-…` branch
+PRs: #3746 (first draft)
 Supersedes: `2026-12-19-windows-first-class.md` (its pipeline milestones landed; its pilot milestone is dropped)
 
 ## Objective
@@ -17,6 +18,33 @@ Observable success: the Windows job that promotion already requires (`portable.y
 the runner-built release artifact and passes the acceptance list below, with screenshots and logs attached. That
 covers setup driven in a browser, pairing, an Ask Life turn, a freeze, a crash and an update. After that, the next
 real PC is a formality.
+
+## Decisions
+
+- **Extend the required Windows job; no new workflow.** `windows-codex.yml` already runs on every promotion via
+  `portable.yml`, so its new jobs gate promotion with no change to `docs/workflow.md`.
+- **Test the shipped binary with no test switches.** Freezes come from suspending the process from outside, and the
+  update feed is baked at build time with the existing `LIFE_UPDATE_FEED_URL` define. This keeps the "no compat paths"
+  and "nothing leaves the Mac" rules intact.
+- **No live remotes in automatic runs.** Pairing uses a loopback fixture, and the n0 relay is used only in the manual
+  M8 proof. The runner rules require synthetic, read-only and secret-free runs.
+- **Diagnostics come first.** The next failure, on a runner or a PC, must name its own cause. It goes out as consented,
+  fixed-word events through the setup-reporting path that already exists (#3734). No new third party.
+- **Off-loop reads.** The supervisor and setup page must never run a synchronous read that can block on the loop that
+  serves the page and the tray. Bounded is not enough: `withSyncLock` blocks up to 10 s with `Atomics.wait`.
+- **Rejected:** a fake iPhone on the live relay (a second implementation plus a live remote); a runtime feed variable
+  and a compiled-out freeze switch (switches in shipping code); a weekly AWS run (recurring spend and a live remote).
+
+## Affected callers
+
+- **Supervisor:** `host/windows/supervise.ts` (the loop, the tray and the children) and `setup-server.ts` (`/app`,
+  `/run`).
+- **Sync reads on that loop:** `status/app-answer.ts` (`hasPairedPhone`, `readOwner`, `localKey`, `settings`) and
+  `core/lock.ts` `withSyncLock` (`oauth-store.ts`, `settings.ts`, `computer-handoffs.ts`).
+- **Packaging:** `scripts/packaging/windows.ts` and `windows-t3.ts`; `check-windows-install.ps1`.
+- **CI:** `.github/workflows/windows-codex.yml`, `portable.yml` (`windows` job), `scripts/ci/hosted-plan.ts`.
+- **Reporting:** `host/windows/setup-reporting.ts`, `SECURITY.md` "What leaves the Mac", and
+  `scripts/gates/what-leaves.test.ts`.
 
 ## What the pilot taught (19 Dec 2026, installers 0.12.90 to 0.12.99)
 
@@ -61,6 +89,7 @@ Real gaps only. Mac-only sources (iMessage, Notes, Photos and the rest), launchd
 | G18 | Tray | No toast notifications. The nightly report notifies nothing on Windows. | `platform.ts:137` |
 | G19 | Docs | `use/windows.md` still says "cloud transcription only". | `use/windows.md` |
 | G20 | Backups | A restore on Windows has never been proven. | inventory |
+| G22 | Locks | A stale lock whose pid Windows has reused counts as live until reboot (`isLiveLock`: pid alive and newer than boot). Each `withSyncLock` then blocks the loop for 10 s and throws. A strong candidate for the pilot's pairing error (G8): OAuth redeem goes through `oauth.lock`. | `core/lock.ts:64` |
 | G21 | Speech | The search worker has never run on Windows. Windows speech runs on CPU and is slow on weak PCs. | #2693 |
 
 Out of scope unless the owner asks: messaging bridges on Windows, Windows signing (G15), and ARM64.
@@ -134,7 +163,8 @@ A failed tier blocks Windows from a tag, as the release job's Windows gate alrea
      free text. `SECURITY.md` and the gate get updated.
    - A "Copy diagnostics" item in the tray zips the logs and the supervisor's stage log to the Desktop. A model reading
      the zip can then name the stuck step without a person describing it. Nothing is uploaded.
-2. **The supervisor's one loop (G12).** Move `appAnswer` and the menu reads off it (`setup-server.ts:404`,
+2. **Locks and the supervisor's one loop (G22, G12).** Make a lock's identity survive pid reuse, for example by
+   recording the process start time next to the pid and comparing it. Add a test that reproduces a reused pid. Move `appAnswer` and the menu reads off it (`setup-server.ts:404`,
    `supervise.ts:468`), into a worker or a bounded child. The pilot's freeze and its pairing error are probably this
    one bug (G8).
 3. **Supervisor backoff and sleep (G10, G11)**, like the Mac's.
@@ -145,7 +175,7 @@ A failed tier blocks Windows from a tag, as the release job's Windows gate alrea
 ## Milestones
 
 - [ ] M1 · Diagnostics: supervisor stage events and "Copy diagnostics". Unit tier on Windows: suites, job-object grandchild, headless tray, backup and restore, the screenshot probe (G16, G7, G20).
-- [ ] M2 · Suspend-freeze and gateway-crash tests on the installed build; `appAnswer` and menu reads moved off the loop; backoff and sleep (G4, G12, G10, G11, likely G8).
+- [ ] M2 · Suspend-freeze and gateway-crash tests on the installed build; lock identity survives pid reuse; `appAnswer` and menu reads moved off the loop; backoff and sleep (G4, G12, G22, G10, G11, likely G8).
 - [ ] M3 · macOS-staged T3 bundle feeds a runner build; install, auto-launch and icon asserts; Playwright setup with screenshots; artifacts (G1, G14).
 - [ ] M4 · Pairing: QR within a bound; loopback `life/pair/1` fixture through OAuth and `/mcp`; closing screen (G2, G8, G13).
 - [ ] M5 · Fake-endpoint Ask Life turn and refused send in the installed app (G5).
@@ -154,6 +184,8 @@ A failed tier blocks Windows from a tag, as the release job's Windows gate alrea
 - [ ] M8 · Manual proof: iOS Simulator against AWS Windows through the real relay (owner spend). Then the owner decides on the next real PC.
 
 ## Checks that would expose a wrong result
+
+- A reused-pid lock test: a lock file naming a live, unrelated pid must not block `withSyncLock`.
 
 - The E2E must fail on known bugs. Revert #3733's animation fix or #3743's tray fix on a scratch branch: Playwright
   and the fault tests must go red.
