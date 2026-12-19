@@ -151,7 +151,7 @@ export function workToolsOf(
         admitAssignmentCall(agentService, id, ENDS_WORK, s.id);
         return endStepsOfWork(s, steps, proof);
       },
-      says: "Mark steps of this assignment's Matter done that your work completed (`steps`: their ids from `read_matter`), citing `proof`, the raw records that show each done (a message, a mail, a payment, a to-do item: refs as `read_*` gave them; Life's own readings and cards prove nothing). Its last step ended closes the Matter; so does the one step a Matter with no step of its own shows (its goal, on its source). He sees it on the Matter and can reopen a step; one he reopened stays his until a record newer than his reopen shows it done. Refused while words of his wait unread.",
+      says: "Mark steps of this assignment's Matter done that your work completed (`steps`: ids from `read_matter`), citing `proof`: the raw records showing each done, refs as `read_*` gave them (Life's readings and cards prove nothing). The last step, or a step-less Matter's goal step, closes the Matter.",
       turnRules: ENDS_WORK,
     }),
     registeredAgentTool({
