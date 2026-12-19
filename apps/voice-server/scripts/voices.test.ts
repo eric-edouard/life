@@ -58,15 +58,13 @@ test("launcher activates only a map token, waits for it, opens fragment through 
           );
         }
         expect(stopped).toBe(true);
-        expect(url).toEndWith(
-          "/transcripts/00000000-0000-0000-0000-000000000000/audio"
-        );
+        expect(url).toEndWith("/speakers/map");
         expect(options?.method ?? "GET").toBe("GET");
         attempts += 1;
         authorization =
           new Headers(options?.headers).get("Authorization") ?? "";
         return Promise.resolve(
-          new Response("{}", { status: [401, 200, 404][attempts - 1] ?? 404 })
+          new Response("{}", { status: [401, 403, 202][attempts - 1] ?? 202 })
         );
       },
       run: (cmd: string[], options?: { stdin?: string }) => {
@@ -115,7 +113,7 @@ test("unsafe listener or old build leaves the token and process unchanged; readi
   let opened = false;
   const options = {
     readToken: () => Promise.resolve("test-map-bearer"),
-    request: () => Promise.resolve(new Response(null, { status: 404 })),
+    request: () => Promise.resolve(new Response(null, { status: 202 })),
     run: (cmd: string[]) => {
       if (cmd[0] === "ps") {
         return Promise.resolve(table);

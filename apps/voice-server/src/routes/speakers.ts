@@ -318,16 +318,34 @@ export function speakerRoutes({
             },
             description: "The audio, or the range asked for (206)",
           },
+          403: {
+            description:
+              "Map token: this audio is outside the current cached map",
+          },
           404: notFound,
           502: json(ApiError, "The audio store is unreachable"),
         },
       }),
       async (c) => {
         const { jobId } = c.req.valid("param");
+        if (c.get("isMapToken")) {
+          const onMap =
+            queue
+              .map()
+              ?.cards.some((card) =>
+                card.clips.some((clip) => clip.audio?.jobId === jobId)
+              ) ?? false;
+          if (!onMap) {
+            throw new HTTPException(403, {
+              message: "This audio is outside the current voice map.",
+            });
+          }
+        }
         const objectKey = readJobObjectKey(db, jobId);
-        const bytes = objectKey
-          ? await audio.get(objectKey).catch(() => undefined)
-          : null;
+        const bytes =
+          typeof objectKey === "string" && objectKey.length > 0
+            ? await audio.get(objectKey).catch(() => undefined)
+            : null;
         if (bytes === undefined) {
           return c.json(
             {
@@ -547,11 +565,34 @@ export function speakerRoutes({
             z.object({ personId: z.uuid().nullable() }),
             "The person the voices went to"
           ),
+          403: {
+            description:
+              "Map token: one or more voices are outside the current cached map",
+          },
           404: notFound,
         },
       }),
       (c) => {
         const { answer, voices: answered } = c.req.valid("json");
+        if (c.get("isMapToken")) {
+          const map = queue.map();
+          const onMap =
+            map !== null &&
+            answered.every((voice) =>
+              map.cards.some((card) =>
+                card.voices.some(
+                  (v) =>
+                    v.jobId === voice.jobId &&
+                    v.speakerLabel === voice.speakerLabel
+                )
+              )
+            );
+          if (!onMap) {
+            throw new HTTPException(403, {
+              message: "These voices are outside the current voice map.",
+            });
+          }
+        }
         const result = answerVoices(db, answered, answer);
         speakerUpkeep.soon();
         return result
