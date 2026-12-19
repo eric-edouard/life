@@ -8,9 +8,9 @@ import { parseScriptArgs, withScratchDir } from "../shared/script-cli";
 // The release's install, update and rollback proof, on the runner that built it, before anything is published:
 //   bun scripts/release/check-mac-update.ts <new Life-x.y.z.zip> <its appcast.xml> <previous release's Life zip>
 // Install: the new app passes Gatekeeper, its notarization ticket is stapled and its signature is whole.
-// Update: what Sparkle checks in the previous release before it installs the new one: the zip's EdDSA signature against
-// the previous app's own SUPublicEDKey, the new app satisfying the previous app's designated requirement (same signer),
-// and a higher CFBundleVersion.
+// Update: stricter than Sparkle in the previous release, which accepts either of the first two: the zip's EdDSA
+// signature under the previous app's own SUPublicEDKey, and the new app satisfying the previous app's designated
+// requirement (same signer); plus a higher CFBundleVersion. A deliberate key or signer change fails here on purpose.
 // Rollback: Sparkle never downgrades, so going back is installing the previous release again: it must still pass
 // Gatekeeper with its stapled ticket.
 
@@ -26,7 +26,7 @@ async function unpack(zip: string, dir: string) {
 }
 
 /** One key of `app`'s Info.plist. */
-const infoOf = async (app: string, key: string) =>
+const readInfo = async (app: string, key: string) =>
   (
     await run([
       "/usr/libexec/PlistBuddy",
@@ -81,8 +81,8 @@ async function check(newZip: string, appcastFile: string, oldZip: string) {
     const next = await unpack(newZip, join(dir, "new"));
     const previous = await unpack(oldZip, join(dir, "old"));
     const [nextVersion, previousVersion] = await Promise.all([
-      infoOf(next, "CFBundleVersion"),
-      infoOf(previous, "CFBundleVersion"),
+      readInfo(next, "CFBundleVersion"),
+      readInfo(previous, "CFBundleVersion"),
     ]);
 
     await checkInstalls(next);
@@ -96,7 +96,7 @@ async function check(newZip: string, appcastFile: string, oldZip: string) {
       await readFile(appcastFile, "utf8"),
       zipName
     );
-    const previousKey = await infoOf(previous, "SUPublicEDKey");
+    const previousKey = await readInfo(previous, "SUPublicEDKey");
     if (!(await isSignedBy(await readFile(newZip), signature, previousKey))) {
       throw new Error(
         `${zipName}'s EdDSA signature fails ${previousVersion}'s key`
@@ -124,14 +124,13 @@ async function check(newZip: string, appcastFile: string, oldZip: string) {
 }
 
 if (import.meta.main) {
-  const {
-    positionals: [newZip, appcast, oldZip],
-  } = parseScriptArgs({
+  const { positionals } = parseScriptArgs({
     allowPositionals: true,
     usage:
       "Usage: bun scripts/release/check-mac-update.ts <new zip> <appcast.xml> <previous zip>",
   });
-  if (!(newZip && appcast && oldZip)) {
+  const [newZip, appcast, oldZip] = positionals;
+  if (!(positionals.length === 3 && newZip && appcast && oldZip)) {
     throw new Error("three files: the new zip, its appcast, the previous zip");
   }
   await check(newZip, appcast, oldZip);

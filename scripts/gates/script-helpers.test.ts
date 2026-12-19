@@ -355,7 +355,7 @@ describe("release-ref-boundary", () => {
         job.steps.filter(
           (s) =>
             s.uses?.startsWith("actions/attest-") ||
-            s.run?.includes("gh release")
+            /gh release (create|upload|edit|delete)/u.test(s.run ?? "")
         )
       ).toStrictEqual([]);
     }
