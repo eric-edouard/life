@@ -77,6 +77,9 @@ interface InstallView {
   fill?: number;
   /** Whether the page should look again soon (an install under way). */
   isLive: boolean;
+  /** The install's step under way, left to right: 0 download, 1 iOS installs, 2 Life reports it; 3 all done. None
+   * outside an install. */
+  step?: number;
   title: string;
   tone: InstallTone;
 }
@@ -162,8 +165,9 @@ const quietViewOf = (
 const busyViewOf = (
   title: string,
   detail: string,
+  step: number,
   fill?: number
-): InstallView => ({ detail, fill, isLive: true, title, tone: "busy" });
+): InstallView => ({ detail, fill, isLive: true, step, title, tone: "busy" });
 
 const megabytesOf = (bytes: number): string => (bytes / MEGABYTE).toFixed(1);
 
@@ -175,6 +179,7 @@ const downloadingViewOf = (sent: number, total: number): InstallView => {
     total > 0
       ? `${megabytesOf(sent)} of ${megabytesOf(total)} MB`
       : "Your iPhone is fetching the app",
+    0,
     share
   );
 };
@@ -194,7 +199,7 @@ const eventViewOf = (
     return downloadingViewOf(event.sent ?? 0, event.total ?? 0);
   }
   if (event.kind === "asked") {
-    return busyViewOf("Starting the download", ASKING_DETAIL, 0);
+    return busyViewOf("Starting the download", ASKING_DETAIL, 0, 0);
   }
   if (event.kind !== "cut" || instantOf(event.at) < tappedAt) {
     return undefined;
@@ -231,15 +236,23 @@ const downloadedViewOf = (
     return {
       ...quietViewOf("Installed", "Your iPhone reported the new build.", "ok"),
       action: installActionOf(latest, "Reinstall", false),
+      step: 3,
     };
   }
-  const isLate = now - instantOf(downloaded.at) > OPEN_NUDGE_MS;
-  return busyViewOf(
-    isLate ? "Open Life to finish" : "Installing",
-    isLate
-      ? "Open Life once so it can report the new build."
-      : "iOS is putting the new build in place."
-  );
+  // iOS reports nothing while it installs: say what is known (the download, how long ago) and where to look.
+  const since = now - instantOf(downloaded.at);
+  const got = `Downloaded ${megabytesOf(latest.bytes)} MB ${agoOf(downloaded.at, now)}.`;
+  return since > OPEN_NUDGE_MS
+    ? busyViewOf(
+        "Open Life to finish",
+        `${got} When Life's icon is ready, open it once so this page sees the new build.`,
+        2
+      )
+    : busyViewOf(
+        "Installing",
+        `${got} iOS shows its progress on Life's Home Screen icon.`,
+        1
+      );
 };
 
 /** Where his phone stands when no install is under way. */
@@ -321,7 +334,7 @@ const installViewOf = (
     eventViewOf(status, latest, tappedAt, now) ??
     downloadedViewOf(status, latest, now) ??
     (isAsking
-      ? busyViewOf("Asking your iPhone", ASKING_DETAIL, 0)
+      ? busyViewOf("Asking your iPhone", ASKING_DETAIL, 0, 0)
       : phoneViewOf(latest, status.phone))
   );
 };

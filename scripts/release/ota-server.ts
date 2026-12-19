@@ -377,7 +377,7 @@ const otaPushOf = (config: OtaConfig, send: PushSend): OtaPush => {
         {
           body: "Notifications from your Mac work.",
           tag: "test",
-          title: "Life Builds",
+          title: "Life Updates",
         }
       ),
     unsubscribe: (endpoint: string): Promise<void> =>

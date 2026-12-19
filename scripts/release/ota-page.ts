@@ -49,13 +49,18 @@ header p { margin: 2px 0 0; color: var(--muted); font-size: 13px; }
 .steps i { flex: 1; height: 6px; border-radius: 999px; background: var(--tint); }
 .steps i.done { background: var(--fg); } .steps i.now { background: var(--fg); animation: now 1.6s ease-in-out infinite alternate; }
 @keyframes now { from { opacity: 0.25; } to { opacity: 0.75; } }
-.facts { display: grid; gap: 2px; }
-.fact { display: flex; justify-content: space-between; gap: 12px; padding: 12px 16px; background: var(--wash); font-size: 15px; }
-.fact:first-child { border-radius: 18px 18px 4px 4px; } .fact:last-child { border-radius: 4px 4px 18px 18px; }
-.fact:only-child { border-radius: 18px; }
-.fact span:first-child { color: var(--muted); white-space: nowrap; }
-.fact b { font-weight: 600; text-align: right; font-variant-numeric: tabular-nums; }
-.fact small { display: block; color: var(--muted); font-weight: 400; font-size: 12px; white-space: nowrap; }
+.facts { display: flex; align-items: center; gap: 8px; }
+.fact { flex: 1; min-width: 0; display: grid; gap: 2px; padding: 12px 14px; background: var(--wash); border-radius: 18px; font-size: 15px; }
+.fact span { color: var(--muted); font-size: 13px; }
+.fact b { font-weight: 600; font-variant-numeric: tabular-nums; }
+.fact small { color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.arrow { flex: none; width: 18px; height: 18px; color: var(--muted); }
+.flow { display: flex; align-items: center; gap: 6px; margin-top: 12px; font-size: 13px; color: var(--muted); }
+.flow span { display: flex; align-items: center; gap: 6px; white-space: nowrap; }
+.flow span::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--tint); flex: none; }
+.flow span.done { color: var(--fg); } .flow span.done::before { background: var(--ok); }
+.flow span.now { color: var(--fg); font-weight: 600; } .flow span.now::before { background: var(--fg); animation: now 1.6s ease-in-out infinite alternate; }
+.flow i { flex: 1; min-width: 8px; height: 1px; background: var(--tint); }
 .mono { font-family: var(--mono); font-size: 0.92em; }
 .notify { display: flex; align-items: center; justify-content: space-between; gap: 12px; background: var(--wash); border-radius: 18px; padding: 14px 16px; }
 .notify p { margin: 0; font-weight: 600; } .notify small { display: block; color: var(--muted); font-size: 13px; font-weight: 400; }
@@ -75,8 +80,14 @@ ul.changes small { display: block; color: var(--muted); font-size: 12px; margin-
 ul.older li { color: var(--muted); }
 .more { margin-top: 12px; }
 [hidden] { display: none !important; }
-@media (prefers-reduced-motion: reduce) { .meter span { transition: none; } .meter.wait span { animation: none; width: 100%; opacity: 0.3; } .steps i.now { animation: none; opacity: 0.5; } }
+@media (prefers-reduced-motion: reduce) { .meter span { transition: none; } .meter.wait span { animation: none; width: 100%; opacity: 0.3; } .steps i.now { animation: none; opacity: 0.5; } .flow span.now::before { animation: none; } }
 `;
+
+/** The arrow from his iPhone's build to the newest one. */
+const ARROW_SVG =
+  '<svg class="arrow" viewBox="0 0 18 18" aria-label="then"><path d="M3 9h11m-4-4 4 4-4 4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+/** The Home Screen copy's name, as iOS lists it under Notifications. */
+const UPDATES_NAME = "Life Updates";
 
 const TICK_SVG =
   '<svg class="tick" viewBox="0 0 28 28" aria-hidden="true"><circle cx="14" cy="14" r="13" fill="currentColor" opacity="0.16"/><path d="M8.5 14.5l3.6 3.6 7.4-8" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>';
@@ -88,6 +99,8 @@ ${EMBEDDED_SCRIPT}
 const PAGE = "__PAGE__";
 const $ = (id) => document.getElementById(id);
 const TICK = ${JSON.stringify(TICK_SVG)};
+const ARROW = ${JSON.stringify(ARROW_SVG)};
+const INSTALL_STEPS = ["Download", "Install", "Open Life"];
 let status;
 let reached = true;
 let tappedAt = 0;
@@ -97,11 +110,9 @@ let checkedAt = 0;
 let isChecking = true;
 const make = (tag, text, cls) => { const el = document.createElement(tag); if (text !== undefined) el.textContent = text; if (cls) el.className = cls; return el; };
 function fact(label, value, note) {
-  const row = make("div", undefined, "fact");
-  const b = make("b", value);
-  if (note) b.append(make("small", note));
-  row.append(make("span", label), b);
-  return row;
+  const card = make("div", undefined, "fact");
+  card.append(make("span", label), make("b", value), make("small", note));
+  return card;
 }
 function draw() {
   const now = Date.now();
@@ -124,12 +135,26 @@ function draw() {
   meter.hidden = view.fill === undefined;
   meter.classList.toggle("wait", view.fill === 0);
   meter.firstElementChild.style.width = view.fill ? Math.round(view.fill * 100) + "%" : "";
+  const flow = $("flow");
+  flow.hidden = view.step === undefined;
+  const flowAt = String(view.step);
+  if (view.step !== undefined && flow.dataset.at !== flowAt) {
+    flow.dataset.at = flowAt;
+    const parts = INSTALL_STEPS.flatMap((name, i) => {
+      const step = make("span", name, i < view.step ? "done" : i === view.step ? "now" : "");
+      return i === 0 ? [step] : [make("i"), step];
+    });
+    flow.replaceChildren(...parts);
+  }
   const facts = $("facts");
   facts.replaceChildren();
   const latest = reached && status ? status.latest : null;
   const phone = reached && status && typeof status.phone === "object" ? status.phone : null;
-  if (phone) facts.append(fact("On your iPhone", buildLabelOf(phone.build), "build " + phone.build + " · seen " + agoOf(phone.seenAt, now)));
-  if (latest) facts.append(fact("Newest", buildLabelOf(latest.build), "build " + latest.build + " · " + (latest.bytes / 1048576).toFixed(1) + " MB"));
+  // Left to right: what his iPhone runs, then the newest build it can take; one card once they are the same.
+  const isSame = phone && latest && phone.build === latest.build;
+  if (phone) facts.append(fact(isSame ? "On your iPhone · newest" : "On your iPhone", buildLabelOf(phone.build), "seen " + agoOf(phone.seenAt, now)));
+  if (phone && latest && !isSame) facts.insertAdjacentHTML("beforeend", ARROW);
+  if (latest && !isSame) facts.append(fact("Newest", buildLabelOf(latest.build), (latest.bytes / 1048576).toFixed(1) + " MB"));
   facts.hidden = !facts.children.length;
   $("notify").hidden = !reached;
   const next = reached && status ? makingViewOf(status, now) : undefined;
@@ -221,7 +246,7 @@ async function drawNotify() {
   }
   if (Notification.permission === "denied") {
     title.textContent = "Notifications are off";
-    note.textContent = "Turn them on in Settings, Notifications, Life Builds.";
+    note.textContent = "Turn them on in Settings, Notifications, ${UPDATES_NAME}.";
     return;
   }
   const sub = await subscription().catch(() => null);
@@ -282,25 +307,26 @@ const otaLandingHtml = (opts: { title: string }): string => {
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-  <meta name="apple-mobile-web-app-title" content="${title} Builds">
+  <meta name="apple-mobile-web-app-title" content="${title} Updates">
   <meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)">
   <meta name="theme-color" content="#f3f4f5" media="(prefers-color-scheme: light)">
   <link rel="manifest" href="/app.webmanifest">
   <link rel="apple-touch-icon" href="/assets/icon-180.png">
   <link rel="icon" href="/assets/icon-180.png">
-  <title>${title} Builds</title>
+  <title>${title} Updates</title>
   <style>${PAGE_STYLE}</style>
 </head>
 <body>
   <main>
     <header>
       <img src="/assets/icon-180.png" alt="">
-      <div><h1>${title}</h1><p>Builds for your iPhone</p></div>
+      <div><h1>${title} Updates</h1><p>Dev channel · every change merged to main</p></div>
     </header>
     <section class="stage" id="stage" data-tone="quiet" aria-live="polite">
       <p class="title" id="title">Checking</p>
       <p class="detail" id="detail">Looking at your Mac and your iPhone.</p>
       <div class="meter" id="meter" hidden><span></span></div>
+      <div class="flow" id="flow" hidden></div>
       <a class="button" id="install" hidden>Install</a>
     </section>
     <section class="next" id="next" aria-live="polite" hidden>
@@ -345,8 +371,8 @@ const webManifestOf = (title: string): string =>
           { sizes: "512x512", src: "/assets/icon-512.png", type: "image/png" },
         ],
       ],
-      ["name", `${title} Builds`],
-      ["short_name", `${title} Builds`],
+      ["name", `${title} Updates`],
+      ["short_name", `${title} Updates`],
       ["start_url", "/"],
       ["theme_color", "#000000"],
     ])

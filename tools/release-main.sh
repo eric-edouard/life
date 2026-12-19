@@ -246,12 +246,6 @@ release_phone() {
       print $HEAD >$ST/phone.released; rm -f $ST/phone.rollbacks $ST/phone.rollback-alert
       version=$(print -r -- $out | grep -E '^Life ' | tail -1)
       say "phone released ${HEAD:0:9}: $version $link"
-      mail "New Life for your iPhone" "A new phone build is ready ($version).
-
-What's new:
-$news
-
-Install it from your iPhone: $link"
     else
       local outcome=failed reason="build failed"
       [[ $out == *OTA_* ]] && reason="download verification failed"

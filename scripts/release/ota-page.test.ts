@@ -156,6 +156,7 @@ describe("installViewOf: an install from tap to first report", () => {
     ).toMatchObject({
       fill: HALF,
       isLive: true,
+      step: 0,
       title: "Downloading 50%",
     });
   });
@@ -185,7 +186,15 @@ describe("installViewOf: after the download", () => {
         0,
         NOW
       )
-    ).toMatchObject({ isLive: true, title: "Installing" });
+    ).toMatchObject({
+      // iOS reports nothing while it installs: the page says what it knows and where iOS shows its progress.
+      detail: expect.stringMatching(
+        /^Downloaded [\d.]+ MB 1 min ago\. .*Home Screen icon/u
+      ),
+      isLive: true,
+      step: 1,
+      title: "Installing",
+    });
     expect(
       installViewOf(
         statusWith({
@@ -195,7 +204,7 @@ describe("installViewOf: after the download", () => {
         0,
         NOW
       )
-    ).toMatchObject({ isLive: true, title: "Open Life to finish" });
+    ).toMatchObject({ isLive: true, step: 2, title: "Open Life to finish" });
     expect(
       installViewOf(
         statusWith({
@@ -205,7 +214,7 @@ describe("installViewOf: after the download", () => {
         0,
         NOW
       )
-    ).toMatchObject({ isLive: false, title: "Installed", tone: "ok" });
+    ).toMatchObject({ isLive: false, step: 3, title: "Installed", tone: "ok" });
   });
 
   it("forgets an old download: a report from before it proves nothing", () => {

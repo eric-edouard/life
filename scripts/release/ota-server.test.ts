@@ -67,7 +67,7 @@ const setupHandlerFixture = async (): Promise<{
 describe("ota-server html and status", (): void => {
   it("otaLandingHtml reads status.json on every show and writes only text", (): void => {
     const html = otaLandingHtml({ title: 'Life "phone\'s"' });
-    expect(html).toContain('content="Life &quot;phone&#x27;s&quot; Builds"');
+    expect(html).toContain('content="Life &quot;phone&#x27;s&quot; Updates"');
     expect(html).toContain('fetch("/status.json"');
     expect(html).toContain("visibilitychange");
     expect(html).not.toContain("innerHTML");
