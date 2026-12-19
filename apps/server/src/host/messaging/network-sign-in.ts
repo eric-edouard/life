@@ -565,7 +565,7 @@ const phoneAnswerOf = (
     return { network: n.name, status: "done" as const };
   }
   if (step.type === "cookies") {
-    if (step.cookies === undefined) {
+    if (!step.cookies?.url) {
       throw notDone(`${n.label} returned an incomplete browser sign-in step.`);
     }
     return {

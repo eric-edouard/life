@@ -4,6 +4,14 @@ import LifeWire
 /// Captures cookies, local storage, fetch/XHR headers/body, and `extractJs` values in memory only during a phone
 /// `cookies` reconnect step (Instagram, Messenger, LinkedIn).
 public struct PhoneSignInCatch: Sendable, Equatable {
+    /// Outcome of evaluating captured values against a `cookies` step.
+    public enum Answers: Sendable, Equatable {
+        /// At least one required field is still missing.
+        case waiting
+        /// Every required field is captured and ready to submit.
+        case ready([String: String])
+    }
+
     /// One HTTP cookie read from the isolated sign-in web view.
     public struct Cookie: Sendable, Equatable {
         /// Cookie name.
@@ -82,17 +90,26 @@ public struct PhoneSignInCatch: Sendable, Equatable {
         return URLComponents(string: "?" + body)?.queryItems?.first { $0.name == name }?.value
     }
 
-    /// Resolves all fields for `step`; returns `nil` while any required field is still missing.
-    public func answers(for step: NetworkReconnectStep.Cookies) -> [String: String]? {  // swiftlint:disable:this discouraged_optional_collection
+    /// Returns whether a fetch/XHR request to `url` should be buffered for `step` (only `.requestHeader` / `.requestBody` sources).
+    public static func shouldCaptureRequest(_ url: String, for step: NetworkReconnectStep.Cookies) -> Bool {
+        step.fields.contains { field in
+            field.sources.contains { source in
+                [.requestHeader, .requestBody].contains(source.type) && Self.matches(url, source.requestUrlRegex)
+            }
+        }
+    }
+
+    /// Resolves all fields for `step`; returns `.waiting` while any required field is still missing.
+    public func answers(for step: NetworkReconnectStep.Cookies) -> Answers {
         var answers: [String: String] = [:]
         for field: NetworkReconnectStep.CookieField in step.fields {
             if let value: String = extracted[field.id] ?? field.sources.lazy.compactMap(value(of:)).first {
                 answers[field.id] = value
             } else if field.required {
-                return nil
+                return .waiting
             }
         }
-        return answers
+        return .ready(answers)
     }
 
     private func value(of source: NetworkReconnectStep.CookieSource) -> String? {
@@ -111,7 +128,9 @@ public struct PhoneSignInCatch: Sendable, Equatable {
                 .filter { Self.matches($0.url, source.requestUrlRegex) }
                 .compactMap { $0.body.flatMap { Self.field(source.name, inBody: $0) } }
                 .first
-        case .special, .unknown:
+        case .special:
+            extracted[source.name]
+        case .unknown:
             nil
         }
     }

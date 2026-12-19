@@ -27,7 +27,8 @@ internal struct PhoneSignInWebView: UIViewRepresentable {
         internal func webView(
             _: WKWebView,
             decidePolicyFor navigationAction: WKNavigationAction
-        ) async -> WKNavigationActionPolicy {  // swiftlint:disable:this async_without_await
+        ) async -> WKNavigationActionPolicy {
+            await Task.yield()
             guard let url: URL = navigationAction.request.url, PhoneWebNavigationPolicy.isAllowed(url) else {
                 return .cancel
             }
@@ -51,15 +52,22 @@ internal struct PhoneSignInWebView: UIViewRepresentable {
         }
 
         internal func userContentController(_: WKUserContentController, didReceive message: WKScriptMessage) {
-            guard let body: [String: Any] = message.body as? [String: Any],
+            guard !isDone,
+                let body: [String: Any] = message.body as? [String: Any],
                 let url: String = body["url"] as? String,
-                step.fields.contains(where: { field in
-                    field.sources.contains { PhoneSignInCatch.matches(url, $0.requestUrlRegex) }
-                })
+                PhoneSignInCatch.shouldCaptureRequest(url, for: step)
             else { return }
             let headers: [String: String] = (body["headers"] as? [String: Any] ?? [:]).mapValues { "\($0)" }
             found.requests.append(.init(url: url, headers: headers, body: body["body"] as? String))
             Task { await check() }
+        }
+
+        /// Stops capture immediately and wipes any in-memory session values on view teardown.
+        internal func stop() {
+            isDone = true
+            found = .init()
+            view = nil
+            watch = nil
         }
 
         internal func check() async {
@@ -92,9 +100,9 @@ internal struct PhoneSignInWebView: UIViewRepresentable {
                         found.extracted = extracted.mapValues { "\($0)" }
                     }
                 }
-                guard !isDone, let answers: [String: String] = found.answers(for: step) else { continue }
+                guard !isDone, case .ready(let answers) = found.answers(for: step) else { continue }
                 isDone = true
-                found = PhoneSignInCatch()
+                found = .init()
                 caught(answers)
                 return
             } while needsCheck && !isDone
@@ -120,11 +128,11 @@ internal struct PhoneSignInWebView: UIViewRepresentable {
     internal let caught: ([String: String]) -> Void
 
     internal static func dismantleUIView(_ uiView: WKWebView, coordinator: Catcher) {
+        coordinator.stop()
         uiView.stopLoading()
         uiView.navigationDelegate = nil
         uiView.uiDelegate = nil
         uiView.configuration.userContentController.removeAllScriptMessageHandlers()
-        coordinator.watch = nil
     }
 
     internal func makeCoordinator() -> Catcher { Catcher(step: step, caught: caught) }

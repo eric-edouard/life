@@ -92,22 +92,26 @@ internal struct NetworkReconnectTests {
         )
 
         var found: PhoneSignInCatch = .init()
-        #expect(found.answers(for: step) == nil)
+        #expect(found.answers(for: step) == .waiting)
+
+        // Mixed cookie + requestHeader step only captures URLs matching request sources, never unrelated login POSTs.
+        #expect(PhoneSignInCatch.shouldCaptureRequest("https://api.example.com/feed", for: step))
+        #expect(!PhoneSignInCatch.shouldCaptureRequest("https://www.example.com/accounts/login/ajax/", for: step))
 
         found.cookies = [.init(name: "sid", domain: "www.example.com", value: "s1")]
         found.localStorage = ["csrf": "c1"]
-        #expect(found.answers(for: step) == ["session": "s1", "csrf": "c1"])
+        #expect(found.answers(for: step) == .ready(["session": "s1", "csrf": "c1"]))
 
         found.extracted = ["session": "e1"]
-        #expect(found.answers(for: step) == ["session": "e1", "csrf": "c1"])
+        #expect(found.answers(for: step) == .ready(["session": "e1", "csrf": "c1"]))
 
         var fromHeader: PhoneSignInCatch = .init()
         fromHeader.requests = [.init(url: "https://api.example.com/feed", headers: ["X-Session": "h1"], body: nil)]
-        #expect(fromHeader.answers(for: step) == ["session": "h1"])
+        #expect(fromHeader.answers(for: step) == .ready(["session": "h1"]))
 
         var fromBody: PhoneSignInCatch = .init()
         fromBody.requests = [.init(url: "https://api.example.com/auth", headers: [:], body: #"{"token":"j1"}"#)]
-        #expect(fromBody.answers(for: step) == ["session": "j1"])
+        #expect(fromBody.answers(for: step) == .ready(["session": "j1"]))
 
         #expect(PhoneSignInCatch.field("token", inBody: "a=1&token=f1") == "f1")
         #expect(PhoneSignInCatch.matches("https://example.com", "((") == false)
