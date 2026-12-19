@@ -75,7 +75,7 @@ type NetworkSignIn = z.infer<typeof NetworkSignIn>;
 
 /**
  * The phone's bridge reconnect input (`reconnect_messaging_network`): same step protocol as local sign-in, restricted
- * to `display_and_wait` and `user_input` steps (phone number, one-time login code, 2FA password, or LINE email/password).
+ * to `cookies`, `display_and_wait` and `user_input` steps (never `app_keys`).
  */
 export const PhoneNetworkReconnect = z
   .object({
@@ -83,7 +83,7 @@ export const PhoneNetworkReconnect = z
       .record(z.string(), z.string())
       .optional()
       .describe(
-        "Step values by field id (for example a phone number, one-time login code, email or password); none for `display_and_wait`"
+        "Step values by field id (phone number, one-time login code, email/password, or in-memory web session cookies/headers/extract_js); none for `display_and_wait`"
       ),
     flow: StepId.optional().describe(
       "Optional login flow (`phone` or `qr`, matching the network's supported flows)"
@@ -94,7 +94,7 @@ export const PhoneNetworkReconnect = z
       .describe("The messaging network to reconnect"),
     stepId: StepId.optional().describe("The `stepId` of the step answered"),
     type: z
-      .enum(["display_and_wait", "user_input"])
+      .enum(["cookies", "display_and_wait", "user_input"])
       .optional()
       .describe("The `type` of the step answered"),
   })
@@ -104,26 +104,56 @@ export type PhoneNetworkReconnect = z.infer<typeof PhoneNetworkReconnect>;
 export const PHONE_RECONNECT_REFUSAL =
   "Not done: reconnecting a messaging network comes only from his phone's Life app.";
 
+/** Wire shape of a `cookies` step for Mac and iPhone WebView sign-in. */
+interface CookieStepWire {
+  extractJs?: string;
+  fields: {
+    id: string;
+    required: boolean;
+    sources: {
+      cookieDomain?: string;
+      name: string;
+      requestUrlRegex?: string;
+      type: string;
+    }[];
+  }[];
+  url?: string;
+  userAgent?: string;
+  waitForUrlPattern?: string;
+}
+
+const cookiesOf = (
+  cookies: NonNullable<LoginStep["cookies"]>
+): CookieStepWire => ({
+  ...(cookies.extract_js === undefined
+    ? {}
+    : { extractJs: cookies.extract_js }),
+  fields: (cookies.fields ?? []).map((f) => ({
+    id: f.id,
+    required: f.required ?? false,
+    sources: (f.sources ?? []).map((x) => ({
+      ...(x.cookie_domain === undefined
+        ? {}
+        : { cookieDomain: x.cookie_domain }),
+      name: x.name,
+      ...(x.request_url_regex === undefined
+        ? {}
+        : { requestUrlRegex: x.request_url_regex }),
+      type: x.type,
+    })),
+  })),
+  ...(cookies.url === undefined ? {} : { url: cookies.url }),
+  ...(cookies.user_agent === undefined
+    ? {}
+    : { userAgent: cookies.user_agent }),
+  ...(cookies.wait_for_url_pattern === undefined
+    ? {}
+    : { waitForUrlPattern: cookies.wait_for_url_pattern }),
+});
+
 /** One step as the Mac app draws it: only what it draws, never the bridge's whole answer. */
 const stepOf = (s: LoginStep, fallbackFlow?: string) => ({
-  ...(s.cookies && {
-    cookies: {
-      extractJs: s.cookies.extract_js,
-      fields: (s.cookies.fields ?? []).map((f) => ({
-        id: f.id,
-        required: f.required ?? false,
-        sources: (f.sources ?? []).map((x) => ({
-          cookieDomain: x.cookie_domain,
-          name: x.name,
-          requestUrlRegex: x.request_url_regex,
-          type: x.type,
-        })),
-      })),
-      url: s.cookies.url,
-      userAgent: s.cookies.user_agent,
-      waitForUrlPattern: s.cookies.wait_for_url_pattern,
-    },
-  }),
+  ...(s.cookies && { cookies: cookiesOf(s.cookies) }),
   ...(s.display_and_wait && {
     display: { data: s.display_and_wait.data, type: s.display_and_wait.type },
   }),
@@ -460,6 +490,7 @@ export type PhoneReconnectAnswer =
   | {
       status: "step";
       step: {
+        cookies?: CookieStepWire;
         display?: { data?: string; type?: string };
         fallbackFlow?: string;
         fields?: {
@@ -471,11 +502,11 @@ export type PhoneReconnectAnswer =
         instructions?: string;
         loginId: string;
         stepId: string;
-        type: "display_and_wait" | "user_input";
+        type: "cookies" | "display_and_wait" | "user_input";
       };
     };
 
-/** One non-secret input field in the phone wire shape. */
+/** One input field in the phone wire shape. */
 interface PhoneInputField {
   description?: string;
   id: string;
@@ -522,8 +553,8 @@ const phoneUserInputOf = (
 };
 
 /**
- * Formats one bridge step for the phone connector: never exposes browser cookie steps here, and normalizes a trailing
- * PIN in bridge instructions (LINE) into a copyable `code` display.
+ * Formats one bridge step for the phone connector: supports `cookies`, `user_input`, and `display_and_wait`, and
+ * normalizes a trailing PIN in bridge instructions (LINE) into a copyable `code` display.
  */
 const phoneAnswerOf = (
   n: Network,
@@ -534,7 +565,22 @@ const phoneAnswerOf = (
     return { network: n.name, status: "done" as const };
   }
   if (step.type === "cookies") {
-    throw notDone(`${n.label} signs in through a browser on your computer.`);
+    if (step.cookies === undefined) {
+      throw notDone(`${n.label} returned an incomplete browser sign-in step.`);
+    }
+    return {
+      status: "step" as const,
+      step: {
+        cookies: cookiesOf(step.cookies),
+        ...(fallbackFlow === undefined ? {} : { fallbackFlow }),
+        ...(step.instructions === undefined
+          ? {}
+          : { instructions: step.instructions }),
+        loginId: step.login_id,
+        stepId: step.step_id,
+        type: "cookies" as const,
+      },
+    };
   }
   if (step.type === "user_input") {
     return phoneUserInputOf(step, fallbackFlow);

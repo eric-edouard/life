@@ -8,11 +8,9 @@ import type { Network } from "../../sources/shared/networks";
 import { NETWORKS } from "../../sources/shared/networks";
 import { needsAppKeys } from "./app-keys";
 
-/** Whether a network's bridge can be reconnected from his phone without browser cookies (QR, phone code, or password/form steps). */
+/** Whether a network's bridge can be reconnected from his phone (all bridged networks once added and configured with any app keys). */
 export const canReconnectFromPhone = (n: Network): boolean =>
-  n.loginFlow === "qr" ||
-  n.fallbackLoginFlow === "phone" ||
-  n.remembersForm !== undefined;
+  n.loginFlow.length > 0;
 
 /**
  * One network's bridge, as last checked: what it found, the command that fixes it, whether it waits on his keys or a
