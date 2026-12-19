@@ -221,7 +221,12 @@ A failed tier blocks Windows from a tag, as the release job's Windows gate alrea
     has no Google client.
 - [ ] M4 · Pairing with outbound blocked: QR within a bound; loopback `life/pair/1` fixture through OAuth and `/mcp`; closing screen; #3742 (G2, G8, G13).
 - [ ] M5 · Codex spike on the fake endpoint, then one Ask Life turn and a refused send in the installed app (G5).
-- [ ] M6 · Update from N to N+1 through `LIFE_UPDATE_FEED` (G3).
+- [x] M6 · Update from N to N+1 through `LIFE_UPDATE_FEED` (G3).
+  The `update` job of `windows-codex.yml` (`check-windows-update.ps1`) builds 0.1.0 and 0.1.1 on the runner, installs
+  0.1.0, inits it with synthetic data and pairs an app over OAuth. A feed naming the package under a wrong hash changes
+  nothing for two minutes; on the real feed the supervisor applies 0.1.1 at its first idle minute (about a minute after
+  start), `Update.exe` starts it, `life.exe` reports 0.1.1.0, the app's refresh grant still works and every setting is
+  unchanged. Logs are the `windows-update-logs` artifact.
 - [x] M7 · Weekly real-speech job with a cached model; `use/windows.md` fixed (G6, G21, G19).
   `windows-speech-weekly.yml` (Mondays and on dispatch) installs the runner-built build, runs `install-speech ultra`
   as setup does, then starts the speech service offline and transcribes a SAPI-spoken note; the transcript matched

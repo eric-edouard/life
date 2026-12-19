@@ -91,7 +91,8 @@ jobs:
             $from = Join-Path $env:LOCALAPPDATA $dir
             if (Test-Path $from) { Copy-Item -LiteralPath $from -Destination (Join-Path $out ($dir -replace '/', '-')) -Recurse }
           }
-          Get-ChildItem (Join-Path $env:LOCALAPPDATA 'LifeApp') -File -Filter '*.log' -ErrorAction SilentlyContinue | Copy-Item -Destination $out
+          # Velopack's own log (Update.exe's apply), wherever its version writes it.
+          Get-ChildItem $env:LOCALAPPDATA, $env:TEMP -Recurse -Depth 2 -File -Filter '*elopack*.log' -ErrorAction SilentlyContinue | Copy-Item -Destination $out
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: "!cancelled()"
         with:
