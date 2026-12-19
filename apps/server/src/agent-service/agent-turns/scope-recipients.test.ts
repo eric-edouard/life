@@ -1,18 +1,27 @@
 import { afterEach, expect, spyOn, test } from "bun:test";
+
 import {
   agentOf,
   assignmentOf,
   lastTurns,
   runSelectionOf,
 } from "../../agent-service-reads/agent-service-read";
+import * as logs from "../../core/log";
 import { setSettings, settings } from "../../core/settings";
-// biome-ignore lint/performance/noNamespaceImport: the test spies on the scope read
+import { ASK_TOLD } from "../../events/events";
 import * as matterScope from "../../memory/matters/matter-scope";
 import { appendMatterEvent } from "../../memory/matters/matter-writer";
 import { register } from "../assignments/assignment-writes";
 import { sessionAgentFor } from "../assignments/session-agent";
 import { forwardOwnerAskToAgent } from "../main-session/main-session-handed-work";
+import { openEntry } from "../main-session/thread-entries";
 import { startOnHisWords } from "../moves/agent-changes";
+import {
+  queue,
+  recordHandedWork,
+  runWrite,
+} from "../store/agent-service-writes";
+import { openHandedRecord } from "../store/handed-results";
 import { setup } from "../test-support/test-agent-service";
 import { runAgentTurn } from "./run-agent-turn";
 
@@ -249,4 +258,79 @@ test("a matter unreadable now proves no scope: its turn is rolled back, refused,
   }
   expect(lastTurns(agentService.db, assignment)).toEqual([]);
   expect(assignmentOf(agentService.db, assignment)?.closed_at).toBeNull();
+});
+
+test("each retry of a turn its unreadable matter refuses leaves a log line", async () => {
+  const { turn } = aRefusedWorker();
+  const unreadable = spyOn(matterScope, "readScopeOfMatter").mockReturnValue([
+    matterScope.UNREADABLE_SCOPE,
+  ]);
+  const logged = spyOn(logs, "log");
+  try {
+    await turn();
+    await turn();
+    expect(
+      logged.mock.calls.filter(
+        ([, f]) => (f as { what?: string }).what === "scope.refused"
+      )
+    ).toHaveLength(2);
+  } finally {
+    unreadable.mockRestore();
+    logged.mockRestore();
+  }
+});
+
+test("his Start on a matter whose scopes allow no program in common says so, never an empty list", () => {
+  const { agentService } = setup();
+  const at = new Date().toISOString();
+  const matter = "matter_00000000c0a2";
+  appendMatterEvent({
+    at,
+    by: "owner",
+    goal: "Ship the made-up shop's farm order",
+    kind: "opened",
+    matterId: matter,
+    origin: "ask",
+    people: [],
+    primary: { at, ref: "msg:whatsapp|made-up-farm-1" },
+    projects: ["made-up-shop", "made-up-farm"],
+  });
+  setSettings({
+    agentService: {
+      ...before,
+      scopes: {
+        "project:made-up-farm": { allowed: ["made-up-codex"] },
+        "project:made-up-shop": { allowed: ["made-up-claude"] },
+      },
+    },
+  });
+  expect(
+    startOnHisWords(agentService, { action: "start", matter }, "Ship it")
+  ).toEqual({
+    error:
+      "no agent takes this matter: start a registered agent first, though its scope allows no agent program",
+  });
+});
+
+test("lost-result-after-refusal: his ask handed to work its scope now refuses gets the refusal in his conversation", async () => {
+  const { agentService, assignment, turn } = aRefusedWorker();
+  const { db } = agentService;
+  // His ask was handed to the worker and given to a turn before his limit left its instance out.
+  const entry = openEntry(db, { words: "Restock it" });
+  recordHandedWork(db, entry, assignment, "other", new Date().toISOString());
+  openHandedRecord(db, entry, assignment, { ask: "ask-made-up-1" });
+  queue(db, ASK_TOLD, [{ assignment, eventId: "ask-made-up-1", payload: {} }]);
+  runWrite(db, "update event set consumed_at = ? where event_id = ?", [
+    new Date().toISOString(),
+    "ask-made-up-1",
+  ]);
+  expect(await turn()).toMatchObject({ kind: "settled" });
+  expect(assignmentOf(db, assignment)?.closed_at).toBeTruthy();
+  expect(
+    db
+      .query<{ answer: string }, [number]>(
+        "select answer from thread_entry where follows = ?"
+      )
+      .get(entry)?.answer
+  ).toContain("Not done: fake may not see work in project:made-up-shop");
 });

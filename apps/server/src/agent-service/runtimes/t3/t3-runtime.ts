@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { existsSync } from "node:fs";
 import { basename, join } from "node:path";
+
 import {
   clearRootSessions,
   linkRootSession,
@@ -66,7 +67,7 @@ export interface T3RuntimeDeps {
   /** Forgets every child's root session: no task is followed before T3 starts. */
   clearRootSessions: () => void;
   clientOf: (endpoint: T3Endpoint) => T3Client;
-  /** Names the instances thread `threadId`'s turn may delegate to (`Agent.recipients`, read by the send guard's hook); none: any. False when not written. */
+  /** Names the instances thread `threadId`'s turn may delegate to (`Agent.recipients`, read by the send guard's hook), or that none limits it, so the hook tells a turn's thread from a child not yet linked. False when not written. */
   holdRecipients: (
     threadId: string,
     recipients: readonly string[] | undefined

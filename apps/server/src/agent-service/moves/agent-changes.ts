@@ -1,5 +1,6 @@
 import { existsSync } from "node:fs";
 import { isAbsolute } from "node:path";
+
 import {
   activeAgentIdForBrief,
   agentForMatterInStore,
@@ -168,9 +169,9 @@ export function startOnHisWords(
     // and options are the scope's at each turn, `agentSelectionOf`).
     const scope = taker ? [] : readScopeOfMatter(c.matter);
     // A choice its own scope's limits leave out registers nothing: its turns would only be refused.
-    const scoped = [scopeSelectionOf(scope)].find(
-      (s) => s && !scopeRefusalOf(scope, s.instanceId)
-    );
+    const choice = scopeSelectionOf(scope);
+    const scoped =
+      choice && !scopeRefusalOf(scope, choice.instanceId) ? choice : undefined;
     if (scoped && isFull(agentService.db)) {
       return { error: "the agent service keeps 50 agents active at most" };
     }
@@ -185,9 +186,11 @@ export function startOnHisWords(
       const allowed = scopeRecipientsOf(scope);
       return {
         error: `no agent takes this matter: start a registered agent first${
-          allowed
-            ? ` on one of ${allowed.join(", ")}, which its scope allows`
-            : ""
+          allowed === undefined
+            ? ""
+            : allowed.length > 0
+              ? ` on one of ${allowed.join(", ")}, which its scope allows`
+              : ", though its scope allows no agent program"
         }`,
       };
     }
@@ -558,8 +561,7 @@ export async function followRuntimeSettings(agentService: AgentService) {
     const a = seen ? standingAgentOf(db, role) : undefined;
     const isSwitch = a && want && a.runtime !== want.instanceId;
     const blocked = isSwitch
-      ?
-        await blockOf(agentService, want.instanceId)
+      ? await blockOf(agentService, want.instanceId)
       : undefined;
     const done = db.transaction(() => {
       upsertRoleRuntimeSeen(db, role, wantKey, now());

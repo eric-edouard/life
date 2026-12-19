@@ -1,3 +1,4 @@
+import { UNLINKED } from "../../core/agent-acts";
 import { FILE_TOOLS } from "../../core/agent-tool-wire";
 // The send guard: what an agent of his own Life may not send by itself (his word of 20 Nov 2026: "yes you can add it":
 // the tools that put words in front of another person in his name, outside a card, are refused; everything else keeps
@@ -6,7 +7,6 @@ import { FILE_TOOLS } from "../../core/agent-tool-wire";
 // call of every driver whatever its name, so a tool that comes later is guarded as it comes; nothing goes in his own config.
 // Partial on purpose (SECURITY.md): it reads a call's text, so a tab already open on a messaging site, a script that
 // builds its address, `gh api` or `curl` to a service's API, or another program the agent starts get past it.
-
 import { changesOf } from "../../core/session-exchanges";
 import { CONNECTOR_WRITES, OWNER_WRITES } from "../../core/write-allowlists";
 import { AGENT_TOOL_PREFIX, CONNECTOR_TOOL } from "./tool-results";
@@ -171,18 +171,22 @@ function targetOf(input: unknown): unknown {
 
 /**
  * Why a task delegated by `toolName` is refused under its turn's scope (`recipients`, `turnRecipientsOf`): one that names
- * no instance, or one the scope leaves out. Undefined for any other call, or when no scope limits the turn. Pure.
+ * no instance, one the scope leaves out, or one from a child thread not yet linked to its turn while a limit holds. Undefined for any other call, or when no scope limits the turn. Pure.
  */
 export function delegationRefusalOf(
   toolName: string,
   input: unknown,
-  recipients: readonly string[] | undefined
+  recipients: readonly string[] | typeof UNLINKED | undefined
 ) {
-  if (recipients === undefined || !T3_OWN_TOOL.test(toolName)) {
+  if (
+    recipients === undefined ||
+    !T3_OWN_TOOL.test(toolName) ||
+    !toolName.endsWith("delegate_task")
+  ) {
     return;
   }
-  if (!toolName.endsWith("delegate_task")) {
-    return;
+  if (recipients === UNLINKED) {
+    return "Life has not yet linked this thread to the turn that delegated it, whose scope may limit who sees its work: try again in a moment.";
   }
   const instance = fieldOf(targetOf(input), "providerInstanceId");
   return typeof instance === "string" && recipients.includes(instance)

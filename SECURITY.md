@@ -115,8 +115,8 @@ and has no setting to withhold them, so the send guard refuses every T3 tool cal
 `mcp__t3_code_direct__…`) on every driver but T3's task tools (`delegate_task`, `task_status`, `task_cancel`, `orchestrator_capabilities`, on a full turn alone: a `reads` thread refuses them with the rest): an agent
 may delegate a task of its own turn to any provider instance on this Mac (the owner's ruling of 18 Dec 2026) that its
 matter's scope allows (his agent choices per area or project, `agentService.scopes`: a task naming no instance or
-another is refused by `delegationRefusalOf`, and a turn on an instance the scope leaves out never starts,
-`scopeRefusalOf`, as is his ask handed to it on that matter; the main session, which reads his whole memory, is held by no scope, and the limit covers only those hand-offs: a full-power agent on another instance can still read his memory through the connector or a shell, and work with no matter, a matter it opens mid-turn and a steer from a sibling carry no scope; a matter's scope is Life's reading of its projects and areas, so a matter it tagged with none is unscoped), waited
+another is refused by `delegationRefusalOf`, as is any task from a child thread not yet linked to its turn while a limit holds; and a turn on an instance the scope leaves out never starts,
+`scopeRefusalOf`, as is his ask handed to it on that matter, and an ask it already held gets that refusal where the ask came from; the main session, which reads his whole memory, is held by no scope, and the limit covers only those hand-offs: a full-power agent on another instance can still read his memory through the connector or a shell, and work with no matter, a matter it opens mid-turn and a steer from a sibling carry no scope; a matter's scope is Life's reading of its projects and areas, so a matter it tagged with none is unscoped), waited
 on or not (its instructions, and the hook beside each `delegate_task` result, say a task still running at the turn's
 end is stopped and its result lost), never in a linked environment (an `environmentId` set, or a `target` the guard
 can't read: it would leave the Mac). The child thread
