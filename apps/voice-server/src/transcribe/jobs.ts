@@ -259,7 +259,7 @@ async function toMai(
   const sending = w.paidSend(
     job.id,
     {
-      priority: coversWake(job, w.mark()) ? "interactive" : "ordinary",
+      priority: "ordinary",
       required: "mai",
       waitMs: slotWaitOf(job),
     },
@@ -304,12 +304,8 @@ async function submitWhole(w: Worker, job: Job, bytes: Uint8Array) {
 async function hear(w: Worker, job: Job, bytes: Uint8Array) {
   const { config, db } = w;
   const started = performance.now();
-  const said = await transcribeBlock(
-    config,
-    bytes,
-    undefined,
-    coversWake(job, w.mark()) ? "interactive" : "ordinary"
-  );
+  // Wake priority is decided at claim. Dictation keeps its lease and the next paid slot.
+  const said = await transcribeBlock(config, bytes);
   if ("error" in said) {
     const outcome = onSpeechError(db, job, said);
     if (outcome === "failed") {

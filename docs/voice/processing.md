@@ -42,7 +42,7 @@ when the network returns. A run cut short loses nothing: the next resumes. Captu
    seconds without kept speech. It still needs Mac proof and passes the quiet checks. This short
    pause never sets `endedOnSilence` or creates a button press.
 
-   A mark inside kept audio on that source puts its eligible job first at the next free slot.
+   A mark inside kept audio puts its eligible job first among recordings. Dictation still goes next.
    The transcription mode and its permissions stay the same. The local speaker check uses the
    speech helper's interactive queue. Later clean samples in the same conversation trigger another
    match of the latest marked job using the existing recognition rules.

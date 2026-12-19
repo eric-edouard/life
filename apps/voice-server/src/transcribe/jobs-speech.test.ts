@@ -335,6 +335,6 @@ test("marked speech goes next without expanding cloud authority", async () => {
     [at, true],
     [jobRow(older).captureStart?.getTime() ?? 0, false],
   ]);
-  expect(speech.priorities).toEqual(["ordinary", "interactive", "ordinary"]);
+  expect(speech.priorities).toEqual(["ordinary", "ordinary", "ordinary"]);
   expect(uploads()).toHaveLength(0);
 });
