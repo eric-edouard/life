@@ -504,6 +504,8 @@ jobs:
   installed:
     name: Install as the pilot did and drive setup in Chromium
     needs: installer
+    # Explicit: a skipped `t3-stage` (a cache hit) would otherwise skip this job too.
+    if: "!cancelled() && needs.installer.result == 'success'"
     runs-on: windows-latest
     timeout-minutes: 45
     steps:
