@@ -113,7 +113,10 @@ forks a reads thread in his own T3 app, the fork is an ordinary thread with full
 servers (`t3-code`, `t3-code-direct`: launching, steering and reading other threads, `delegate_task`, `t3_thread_wait`)
 and has no setting to withhold them, so the send guard refuses every T3 tool call (`mcp__t3-code__…`,
 `mcp__t3_code_direct__…`) on every driver but T3's task tools (`delegate_task`, `task_status`, `task_cancel`, `orchestrator_capabilities`, on a full turn alone: a `reads` thread refuses them with the rest): an agent
-may delegate a task of its own turn to any provider instance on this Mac (the owner's ruling of 18 Dec 2026), waited
+may delegate a task of its own turn to any provider instance on this Mac (the owner's ruling of 18 Dec 2026) that its
+matter's scope allows (his agent choices per area or project, `agentService.scopes`: a task naming no instance or
+another is refused by `delegationRefusalOf`, and a turn on an instance the scope leaves out never starts,
+`scopeRefusalOf`; the main session, which reads his whole memory, is held by no scope), waited
 on or not (its instructions, and the hook beside each `delegate_task` result, say a task still running at the turn's
 end is stopped and its result lost), never in a linked environment (an `environmentId` set, or a `target` the guard
 can't read: it would leave the Mac). The child thread

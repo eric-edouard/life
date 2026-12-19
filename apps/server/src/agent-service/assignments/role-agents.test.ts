@@ -158,8 +158,9 @@ test("case agent-service-runtime-selector-isolation: the main session uses readM
   expect(runtimeFor(agentService, "missing-runtime")).toBeUndefined();
 });
 
-// Regression case main-session-quick: the main session kept its `low` default through the T3 selection.
-test("the main session runs at low reasoning when nothing he set names one and T3 offers it; workers and his own pick never change", () => {
+// Regression case main-session-quick: the main session kept its default reasoning through the T3 selection; his default is
+// medium (his words of 19 Dec 2026), no longer low.
+test("the main session runs at medium reasoning when nothing he set names one and T3 offers it; workers and his own pick never change", () => {
   const a = agentInRole(agentService.db, "main");
   if (!a) {
     throw new Error("no main session");
@@ -181,7 +182,7 @@ test("the main session runs at low reasoning when nothing he set names one and T
           {
             id: "default",
             name: "Default",
-            options: [option(["low", "high"])],
+            options: [option(["low", "medium", "high"])],
           },
           { id: "terse", name: "Terse", options: [option(["high"])] },
         ],
@@ -190,18 +191,20 @@ test("the main session runs at low reasoning when nothing he set names one and T
   });
   try {
     const quick = sessionAgentFor(agentService.db, a);
-    expect(quick.selection.options).toEqual([{ id: "effort", value: "low" }]);
+    expect(quick.selection.options).toEqual([
+      { id: "effort", value: "medium" },
+    ]);
     // His agents' page shows what it runs on, the quick reasoning included.
     expect(
       agentsNow(agentService.db, clock().getTime()).find((n) => n.id === a.id)
         ?.options
-    ).toEqual([{ id: "effort", value: "low" }]);
+    ).toEqual([{ id: "effort", value: "medium" }]);
     const his = sessionAgentFor(agentService.db, {
       ...a,
       options: JSON.stringify([{ id: "effort", value: "high" }]),
     });
     expect(his.selection.options).toEqual([{ id: "effort", value: "high" }]);
-    // A model T3 offers no `low` for runs as he set it, never with an option T3 would refuse.
+    // A model T3 offers no `medium` for runs as he set it, never with an option T3 would refuse.
     const terse = sessionAgentFor(agentService.db, { ...a, model: "terse" });
     expect(terse.selection.options).toBeUndefined();
     const worker = sessionAgentFor(agentService.db, { ...a, role: null });

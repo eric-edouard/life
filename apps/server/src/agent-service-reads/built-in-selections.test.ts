@@ -1,0 +1,97 @@
+import { afterEach, expect, test } from "bun:test";
+import { rmSync } from "node:fs";
+import { clock } from "../core/clock";
+import { writeJson } from "../core/files";
+import { AGENT_CHOICES } from "../core/paths";
+import { setSettings, settings } from "../core/settings";
+import type { AgentChoices } from "./agent-choices";
+import { builtInOf, selectionOf } from "./agent-service-read";
+
+// His defaults (his words of 19 Dec 2026) for what he set none of: Claude Opus 5.5 at medium, else Codex GPT-6.3-Astra at
+// medium, else Pi on DeepSeek V4.1 (1214), each only while T3 lists it; what he set always stands.
+
+const before = settings().agentService;
+afterEach(() => {
+  setSettings({ agentService: before ?? null });
+  rmSync(AGENT_CHOICES, { force: true });
+});
+
+const effort = (id: string) => ({
+  id,
+  label: "Effort",
+  role: "reasoning" as const,
+  type: "select" as const,
+  values: ["low", "medium", "high"].map((v) => ({ id: v, label: v })),
+});
+const instance = (instanceId: string, model: string, option?: string) => ({
+  instanceId,
+  label: instanceId,
+  models: [{ id: model, name: model, options: option ? [effort(option)] : [] }],
+});
+const listing = (...instances: AgentChoices["instances"]): AgentChoices => ({
+  at: clock().toISOString(),
+  instances,
+});
+
+const CLAUDE = instance("claudeAgent", "claude-opus-5-5", "effort");
+const CODEX = instance("codex", "gpt-6.3-astra", "reasoningEffort");
+const PI = instance("pi", "openrouter/deepseek/deepseek-v4.1-flash-1214");
+
+test("the first of his defaults T3 lists, with its model and option, in his order", () => {
+  expect(builtInOf(undefined, listing(PI, CODEX, CLAUDE))?.instanceId).toBe(
+    "claudeAgent"
+  );
+  expect(builtInOf(undefined, listing(PI, CODEX))?.instanceId).toBe("codex");
+  expect(builtInOf(undefined, listing(PI))?.instanceId).toBe("pi");
+  // An instance T3 lists without that model, or without that effort, is not his default.
+  expect(
+    builtInOf(
+      undefined,
+      listing(instance("claudeAgent", "claude-opus-4-8", "effort"), PI)
+    )?.instanceId
+  ).toBe("pi");
+  expect(
+    builtInOf(undefined, listing(instance("codex", "gpt-6.3-astra")))
+  ).toBeUndefined();
+  expect(builtInOf(undefined, undefined)).toBeUndefined();
+});
+
+test("a fresh install starts on his default T3 lists; what he set stays, and only what he left unset fills in", () => {
+  writeJson(AGENT_CHOICES, listing(CODEX, CLAUDE));
+  setSettings({ agentService: {} });
+  expect(selectionOf({})).toEqual({
+    instanceId: "claudeAgent",
+    model: "claude-opus-5-5",
+    options: [{ id: "effort", value: "medium" }],
+  });
+  // An agent's own instance with no model takes his default for it.
+  expect(selectionOf({ runtime: "codex" })).toEqual({
+    instanceId: "codex",
+    model: "gpt-6.3-astra",
+    options: [{ id: "reasoningEffort", value: "medium" }],
+  });
+  // His own default, model and instance defaults win.
+  setSettings({
+    agentService: {
+      defaultSelection: { instanceId: "codex", model: "gpt-made-up" },
+      instanceDefaults: { claudeAgent: { model: "claude-made-up" } },
+    },
+  });
+  expect(selectionOf({})).toEqual({
+    instanceId: "codex",
+    model: "gpt-made-up",
+  });
+  expect(selectionOf({ runtime: "claudeAgent" })).toEqual({
+    instanceId: "claudeAgent",
+    model: "claude-made-up",
+  });
+  // An agent's own model stands.
+  expect(selectionOf({ model: "gpt-own", runtime: "codex" })).toEqual({
+    instanceId: "codex",
+    model: "gpt-own",
+  });
+  // Nothing set and nothing listed: no choice, a start is refused until he picks.
+  rmSync(AGENT_CHOICES, { force: true });
+  setSettings({ agentService: {} });
+  expect(selectionOf({})).toBeUndefined();
+});

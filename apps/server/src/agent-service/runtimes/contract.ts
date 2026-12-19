@@ -93,6 +93,11 @@ export interface Agent {
   isMainSession?: boolean;
   /** What this turn may do (`AgentPower`): `reads` runs with its tool servers alone, whatever the Life. */
   power: AgentPower;
+  /**
+   * The T3 instances its turn's matter's scope lets see its work (`scopeRecipientsOf`), held for the send guard's hook,
+   * which refuses a task delegated to any other; none: not limited.
+   */
+  recipients?: readonly string[];
   /** What every session of the agent must always hold (`rulesOf`: its brief, the agent tool contract; the main session's: its brief alone), pinned natively by every runtime as standing instructions. */
   rules?: string;
   /**

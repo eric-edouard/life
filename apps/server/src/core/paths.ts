@@ -113,6 +113,8 @@ export const CHAT_LEASES = stateFile("chat-leases.json");
 export const AGENT_ACTS = agentServicePath("agent-acts.jsonl");
 /** The delegated tasks' threads the runtime follows now, each with its root turn's session (`core/agent-acts.ts`). Rebuildable. */
 export const ROOT_SESSIONS = agentServicePath("root-sessions.json");
+/** Each turn session's allowed recipients, by its matter's scope (`core/agent-acts.ts`). Rebuildable. */
+export const TURN_RECIPIENTS = agentServicePath("turn-recipients.json");
 /** Where an agent started with no folder runs: a folder of its own, `<agt_…>`, made by the agent service. */
 export const AGENT_SERVICE_AGENT_FOLDERS = agentServicePath("agents");
 /** One-off projects' work folders, `<id>/` each with its own repo: where its agent's sessions run, made when it registers, kept after it ends (the owner, 28 Nov 2026: outside his agents repo). */

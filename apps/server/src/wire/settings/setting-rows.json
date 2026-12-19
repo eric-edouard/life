@@ -1091,6 +1091,7 @@
     "key": "agentService.defaultSelection",
     "label": "Agents run on",
     "section": "agents",
+    "hasLiveDefault": true,
     "choices": [
       {
         "label": "None",
@@ -1102,7 +1103,7 @@
       "title": "Agents run on",
       "what": "The program, model and options new agents run on, picked from what your agent programs offer now.",
       "effect": "Agents that name no choice of their own start here. One that is signed out or removed stops new work until you pick another.",
-      "default": "None: pick one before agents start.",
+      "default": "Claude on Opus 5.5 at medium effort, else Codex on GPT-6.3-Astra at medium, else Pi on DeepSeek V4.1, whichever your agent programs offer first.",
       "note": "Agents send workspace and context data to the provider of the program you pick."
     }
   },
@@ -1119,6 +1120,19 @@
     }
   },
   {
+    "key": "agentService.scopes",
+    "label": "Per area or project",
+    "section": "agents",
+    "rules": ["leaves"],
+    "info": {
+      "title": "Per area or project",
+      "what": "For one of your areas or projects (area:<id> or project:<id>), what its agents start on and which agent programs may see its work.",
+      "effect": "For example, work matters go through Claude and personal ones through Codex. A program left out of a scope's allowed list never receives that work: its turns and the tasks it would hand over are refused and shown.",
+      "default": "Every area and project follows Agents run on, and any program may see it.",
+      "note": "A matter falls under its projects, their areas and its own areas; the most specific choice wins, and every allowed list must include the program."
+    }
+  },
+  {
     "key": "agentService.instanceDefaults",
     "label": "Models and effort",
     "section": "agents",
@@ -1127,7 +1141,7 @@
       "title": "Models and effort",
       "what": "Sets the preferred model and reasoning effort for each agent program.",
       "effect": "Higher effort improves hard tasks at higher cost and latency; lower effort makes quick tasks faster.",
-      "default": "Each program's own default model and effort."
+      "default": "Claude: Opus 5.5 at medium. Codex: GPT-6.3-Astra at medium. Pi: DeepSeek V4.1. Another program: its own default."
     }
   },
   {

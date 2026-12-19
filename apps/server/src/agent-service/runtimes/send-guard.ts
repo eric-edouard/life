@@ -156,6 +156,40 @@ function isElsewhere(input: unknown) {
   );
 }
 
+/** `delegate_task`'s `target`, read whether given as an object or as JSON text; undefined when it can't be read. Pure. */
+function targetOf(input: unknown): unknown {
+  const target = fieldOf(input, "target");
+  if (typeof target !== "string") {
+    return target;
+  }
+  try {
+    return JSON.parse(target) as unknown;
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * Why a task delegated by `toolName` is refused under its turn's scope (`recipients`, `turnRecipientsOf`): one that names
+ * no instance, or one the scope leaves out. Undefined for any other call, or when no scope limits the turn. Pure.
+ */
+export function delegationRefusalOf(
+  toolName: string,
+  input: unknown,
+  recipients: readonly string[] | undefined
+) {
+  if (recipients === undefined || !T3_OWN_TOOL.test(toolName)) {
+    return;
+  }
+  if (!toolName.endsWith("delegate_task")) {
+    return;
+  }
+  const instance = fieldOf(targetOf(input), "providerInstanceId");
+  return typeof instance === "string" && recipients.includes(instance)
+    ? undefined
+    : `This work's scope lets only ${recipients.join(", ") || "no agent program"} see it (his agent choices per scope): name one as \`target.providerInstanceId\`.`;
+}
+
 /** Why T3 tool call `c` is refused: any but a task tool, or a task in another environment. */
 function t3RefusalOf(c: GuardedCall) {
   if (!T3_TASK_TOOL.test(c.tool_name)) {

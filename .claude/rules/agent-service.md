@@ -48,6 +48,7 @@ Re-point selects a distinct assignment for each matter. Its history and replies 
 Give unrelated handoffs separate assignments. Resume only the same assignment and matter from this period.
 A worker's result wakes only the assignment that explicitly waits for it on a current request (`isAwaitedResult`).
 Keep automatic work off. Never fall back to another runtime. An agent's own pick of a T3 instance stands, whatever the defaults say; only an instance T3's catalog no longer lists holds its work (its `block`, before any wake; the turn's own check, `requireT3Selection`).
+His agent choices per area or project (`agentService.scopes`, the owner's words of 19 Dec 2026): the order is an agent's own pick, its matter's scope's, its role's, the default, then his built-in defaults T3 lists. A scope's `allowed` instances are authority, held in code: a turn on any other is refused before the prompt (`scopeRefusalOf`), a task it delegates to any other is refused by the send guard (`delegationRefusalOf`); never moved elsewhere.
 
 ## The life of a turn
 

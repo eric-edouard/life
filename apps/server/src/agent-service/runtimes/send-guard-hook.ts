@@ -1,8 +1,13 @@
 import { z } from "zod";
-import { recordAgentAct, rootSessionOf } from "../../core/agent-acts";
+import {
+  recordAgentAct,
+  rootSessionOf,
+  turnRecipientsOf,
+} from "../../core/agent-acts";
 import type { GuardedCall } from "./send-guard";
 import {
   agentActOf,
+  delegationRefusalOf,
   readsRefusalOf,
   SEND_FACTS_ENV,
   sendRefusalOf,
@@ -16,7 +21,8 @@ import {
 
 // The send guard's hook: the embedded T3 runs it as its `toolHooks` before and after every tool call of every driver
 // (`guardToolHooksOf`, `send-guard-env.ts`). It reads T3's call on stdin and the row's facts from `SEND_FACTS_ENV`;
-// before a call it exits 2 with the refusal on stderr, which T3 shows the agent. Any failure refuses (fails closed).
+// before a call it exits 2 with the refusal on stderr, which T3 shows the agent; a task delegated to an instance its
+// turn's scope leaves out is refused too (`delegationRefusalOf`, the turn's recipients by its root session). Any failure refuses (fails closed).
 // Kept apart from Life's command line so a tool call waits for this file alone (`scripts/packaging/helper.ts` bundles it).
 // After the call it never fails it: it records the call as an agent's act (`core/agent-acts.ts`) under the turn's
 // session (T3's thread, or a delegated task's root's: `rootSessionOf`), once it ran, never when it was asked; and gives
@@ -95,6 +101,11 @@ try {
   }
   const why =
     readsRefusalOf(raw.threadId, raw.toolName) ??
+    delegationRefusalOf(
+      raw.toolName,
+      raw.input,
+      turnRecipientsOf(rootSessionOf(raw.threadId))
+    ) ??
     sendRefusalOf(call, JSON.parse(process.env[SEND_FACTS_ENV] ?? ""));
   if (why !== undefined) {
     console.error(why);

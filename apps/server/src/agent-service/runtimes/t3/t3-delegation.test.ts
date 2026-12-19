@@ -486,6 +486,7 @@ test.skipIf(!(BUILT && CODEX && CLAUDE))(
         return client;
       },
       clearRootSessions: () => undefined,
+      holdRecipients: () => undefined,
       holdTurnSession: () => true,
       linkRootSession: (child, root) =>
         linkRootSession(join(dir, "roots.json"), child, root),

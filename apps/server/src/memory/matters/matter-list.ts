@@ -44,6 +44,7 @@ import {
   readMatterById,
   resolveMatterPeople,
 } from "./matter-index-reads";
+import { scopeOf, scopeRecipientsOf, scopeSelectionOf } from "./matter-scope";
 import {
   isOpenAndNotDormant,
   matterEndOf,
@@ -410,19 +411,27 @@ export function automaticAssignmentBlockOf(
   return !f.agentFor || f.agentFor(v) ? null : "no_agent";
 }
 
-/** Select a worker for the displayed project: coding-capable when it has a repo, preferring its previous worker within that pool (owner's explicit pick wins). */
+/** Select a worker for the displayed project: one its scope takes (`scopeOf`), coding-capable when it has a repo, preferring its previous worker within that pool (owner's explicit pick wins). */
 export const agentForMatterOf = (
   standing: readonly StandingAgent[],
   truth: Pick<People["truth"], "projects">,
   lastWorker?: (matterId: string) => string | undefined
 ) => {
   const [select, shown] = [selectWorkerOf(standing), projectOf(truth)];
-  return (v: { id?: string; projects: string[] }, ownerPick?: string) =>
-    select({
+  const areaOf = (p: string) => truth.projects.find((q) => q.id === p)?.area;
+  return (
+    v: { areas?: string[]; id?: string; projects: string[] },
+    ownerPick?: string
+  ) => {
+    const scope = scopeOf(v, areaOf);
+    return select({
+      allowed: scopeRecipientsOf(scope),
       lastWorker: v.id ? lastWorker?.(v.id) : undefined,
       needsCoding: Boolean(shown(v)?.repos.length),
       ownerPick,
+      runsOn: scopeSelectionOf(scope)?.instanceId,
     })?.id;
+  };
 };
 
 /** Rank indexed automatic assignment candidates and compute the shared gates; assignment holds remain the agent service's. A caller may supply an already-read book. */

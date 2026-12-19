@@ -1,7 +1,12 @@
 import { describe, expect, it, test } from "bun:test";
 import { CONNECTOR_WRITES, OWNER_WRITES } from "../../core/write-allowlists";
 import type { GuardedCall } from "./send-guard";
-import { agentActOf, programsOf, sendRefusalOf } from "./send-guard";
+import {
+  agentActOf,
+  delegationRefusalOf,
+  programsOf,
+  sendRefusalOf,
+} from "./send-guard";
 
 // The send guard over a table of made-up tool calls: each kind of send refused, reads, drafts and his own mail let through.
 
@@ -449,4 +454,30 @@ test("Windows Claude checks PowerShell commands and logs only their actions", ()
     target: "Set-Content",
     tool: "PowerShell",
   });
+});
+
+test("a task delegated under a scope that limits its recipients names one of them, else it is refused; no scope limits nothing", () => {
+  const tool = "mcp__t3-code__delegate_task";
+  const to = (providerInstanceId?: string) => ({
+    target: providerInstanceId ? { providerInstanceId } : undefined,
+    task: "x",
+  });
+  expect(delegationRefusalOf(tool, to("codex"), undefined)).toBeUndefined();
+  expect(delegationRefusalOf(tool, to("codex"), ["codex"])).toBeUndefined();
+  expect(
+    delegationRefusalOf(
+      tool,
+      { target: JSON.stringify({ providerInstanceId: "codex" }), task: "x" },
+      ["codex"]
+    )
+  ).toBeUndefined();
+  expect(delegationRefusalOf(tool, to("pi"), ["codex"])).toContain(
+    "lets only codex see it"
+  );
+  // Naming none leaves T3 to pick: refused, since its pick is not known here.
+  expect(delegationRefusalOf(tool, to(), ["codex"])).toBeDefined();
+  expect(
+    delegationRefusalOf("mcp__t3-code__task_status", {}, ["codex"])
+  ).toBeUndefined();
+  expect(delegationRefusalOf("Bash", to("pi"), ["codex"])).toBeUndefined();
 });

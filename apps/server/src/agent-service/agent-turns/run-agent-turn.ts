@@ -14,6 +14,10 @@ import {
 import { clock } from "../../core/clock";
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
+import {
+  readScopeOfMatter,
+  scopeRefusalOf,
+} from "../../memory/matters/matter-scope";
 import type { TurnOutcome } from "../../records/registered-agent";
 import { readAssignmentPower } from "../assignments/assignment-power";
 import type { AgentPower, Run, RunEnd } from "../runtimes/contract";
@@ -368,6 +372,16 @@ export async function runAgentTurn(
     if (controller.signal.aborted) {
       rollbackUnstartedTurn(db, turn);
       return { kind: "refused", reason: "cancelled", why: "cancelled" };
+    }
+    // His scope's recipients hold before anything of its matter reaches the instance: refused in words, never moved.
+    const outOfScope = scopeRefusalOf(
+      readScopeOfMatter(held?.matter_id),
+      options.agent.runtime
+    );
+    if (outOfScope) {
+      return await settleWith(agentService, context, turn, {
+        end: { ok: false, why: outOfScope },
+      });
     }
     const events =
       context.mode === "wake"

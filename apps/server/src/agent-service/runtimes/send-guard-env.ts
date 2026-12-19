@@ -1,8 +1,17 @@
 import { existsSync } from "node:fs";
 import { join } from "node:path";
-import { AGENT_ACTS_ENV, ROOT_SESSIONS_ENV } from "../../core/agent-acts";
+import {
+  AGENT_ACTS_ENV,
+  ROOT_SESSIONS_ENV,
+  TURN_RECIPIENTS_ENV,
+} from "../../core/agent-acts";
 import { cliEnv } from "../../core/cli-env";
-import { AGENT_ACTS, LIFE_CODE_DIR, ROOT_SESSIONS } from "../../core/paths";
+import {
+  AGENT_ACTS,
+  LIFE_CODE_DIR,
+  ROOT_SESSIONS,
+  TURN_RECIPIENTS,
+} from "../../core/paths";
 import { UNDER_AGENT } from "../../core/write-allowlists";
 import { mailedTo } from "../../host/outputs/report";
 import { ownMailAddressesNow } from "../../memory/units/sources";
@@ -50,6 +59,7 @@ export const readGuardEnv = (): Record<string, string> => ({
   [AGENT_ACTS_ENV]: AGENT_ACTS,
   [ROOT_SESSIONS_ENV]: ROOT_SESSIONS,
   [SEND_FACTS_ENV]: JSON.stringify(readSendFacts()),
+  [TURN_RECIPIENTS_ENV]: TURN_RECIPIENTS,
 });
 
 /**

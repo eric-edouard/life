@@ -1,4 +1,4 @@
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { readdir } from "node:fs/promises";
 import { join } from "node:path";
 import { parse } from "yaml";
@@ -109,6 +109,21 @@ export const readOwnerHandles = (data = OWNER_DATA_DIR) => {
   const me = readOwnerEntry(data);
   return me ? [...me.handles.phone, ...me.handles.email] : [];
 };
+
+/** Each project's area (`truth/projects/*.md`), read synchronously: a project whose file doesn't parse is left out. */
+export function readProjectAreas(data = OWNER_DATA_DIR) {
+  const dir = join(data, "truth", "projects");
+  const names = existsSync(dir)
+    ? readdirSync(dir).filter((n) => n.endsWith(".md"))
+    : [];
+  return new Map(
+    names.flatMap((name) => {
+      const head = parseFrontmatter(readFileSync(join(dir, name), "utf8"));
+      const p = Project.safeParse(head?.data);
+      return p.success ? [[p.data.id, p.data.area] as const] : [];
+    })
+  );
+}
 
 export async function loadTruth(data = OWNER_DATA_DIR): Promise<Truth> {
   const dir = join(data, "truth");

@@ -26,6 +26,10 @@ import { selectionKeyOf } from "../../core/model-selection";
 import { requestedWorkSince } from "../../core/settings";
 import { asksFor } from "../../host/owner-requests/asks";
 import {
+  readScopeOfMatter,
+  scopeSelectionOf,
+} from "../../memory/matters/matter-scope";
+import {
   isAwaitingHisWord,
   matterFinderOf,
 } from "../../memory/matters/matter-steps";
@@ -38,12 +42,13 @@ import { stopAndSettleOpenTurn } from "../agent-turns/recover-agent-turns";
 import {
   clearWatchOf,
   focusMatter,
+  insertAgent,
   openAssignment,
   register,
   tellAssignment,
   writeSubject,
 } from "../assignments/assignment-writes";
-import { standingAgentOf } from "../assignments/role-agents";
+import { readWorkerBrief, standingAgentOf } from "../assignments/role-agents";
 import { withdrawOpenRequests } from "../owner-requests/owner-request-asks";
 import {
   blockOf,
@@ -126,7 +131,8 @@ function rePointRefusal(
 
 /**
  * Starts on his words (`brief`). On a matter: binds `matter_id` + `matter_work` on the capable registered agent
- * (`taker`, selected by step needs or his explicit pick); an agent already holding it answers. Otherwise: registers a
+ * (`taker`, selected by step needs, its scope or his explicit pick; with none its scope takes, a worker registered on
+ * his choice for that scope, `scopeSelectionOf`); an agent already holding it answers. Otherwise: registers a
  * new worker, leaving existing stopped agents stopped.
  */
 export function startOnHisWords(
@@ -156,18 +162,34 @@ export function startOnHisWords(
       }
       return { id: holder };
     }
-    if (!taker) {
+    // No worker its scope takes: one registered on his choice for that scope, when he made one.
+    const scoped = taker
+      ? undefined
+      : scopeSelectionOf(readScopeOfMatter(c.matter));
+    if (scoped && isFull(agentService.db)) {
+      return { error: "the agent service keeps 50 agents active at most" };
+    }
+    const id =
+      taker ??
+      (scoped &&
+        insertAgent(agentService.db, {
+          brief: readWorkerBrief(),
+          model: scoped.model,
+          options: scoped.options,
+          runtime: scoped.instanceId,
+        }).id);
+    if (!id) {
       return {
         error: "no agent takes this matter: start a registered agent first",
       };
     }
-    openAssignment(agentService, taker, {
+    openAssignment(agentService, id, {
       matter: c.matter,
       openedBy: "owner",
       said: brief,
     });
-    replaceStoppedOnMatter(agentService, c.matter, taker);
-    return { id: taker };
+    replaceStoppedOnMatter(agentService, c.matter, id);
+    return { id };
   }
   const runtime = runtimeOf(c);
   const repeat = activeAgentIdForBrief(agentService.db, brief);

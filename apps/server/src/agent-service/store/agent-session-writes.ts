@@ -9,6 +9,11 @@ import type { AgentRole } from "../../core/agent-role";
 import { clock } from "../../core/clock";
 import { newId } from "../../core/hash";
 import { selectWorkerOf } from "../../memory/matters/held-matters";
+import {
+  readScopeOfMatter,
+  scopeRecipientsOf,
+  scopeSelectionOf,
+} from "../../memory/matters/matter-scope";
 import type { OpenedBy } from "../../records/registered-agent";
 import {
   forgetShownSteps,
@@ -303,14 +308,17 @@ export const upsertRuntimeBlock = (
     [runtime, why, at]
   );
 
-/** Claims a standing worker profile for `matterId` and creates its disposable `assignment` without opening a nested transaction. */
+/** Claims a standing worker profile its scope takes (`selectWorkerOf`) for `matterId` and creates its disposable `assignment` without opening a nested transaction. */
 export const claimStandingWorkerForMatter = (
   db: Database,
   matterId: string,
   opts: { openedBy: OpenedBy; said?: string }
 ): { agentId: string; assignmentId: string } | undefined => {
+  const scope = readScopeOfMatter(matterId);
   const worker = selectWorkerOf(standingAgents(db))({
+    allowed: scopeRecipientsOf(scope),
     lastWorker: lastWorkerOfMatter(db, matterId),
+    runsOn: scopeSelectionOf(scope)?.instanceId,
   });
   if (worker === undefined) {
     return undefined;

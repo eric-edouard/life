@@ -1,0 +1,140 @@
+import { afterEach, expect, test } from "bun:test";
+import {
+  agentOf,
+  assignmentOf,
+  lastTurns,
+} from "../../agent-service-reads/agent-service-read";
+import { setSettings, settings } from "../../core/settings";
+import { appendMatterEvent } from "../../memory/matters/matter-writer";
+import { register } from "../assignments/assignment-writes";
+import { sessionAgentFor } from "../assignments/session-agent";
+import { startOnHisWords } from "../moves/agent-changes";
+import { setup } from "../test-support/test-agent-service";
+import { runAgentTurn } from "./run-agent-turn";
+
+// His agent choices per scope (`agentService.scopes`): a matter's work reaches only the instances its scope allows. A
+// turn on an instance it leaves out is refused before the prompt, in words, never moved elsewhere; an allowed one carries
+// the list to its runtime for the tasks it delegates. Made-up matter and project.
+
+const MATTER = "matter_00000000c0a1";
+const before = settings().agentService;
+afterEach(() => setSettings({ agentService: before ?? null }));
+
+/** A made-up open matter of project `made-up-shop`. */
+const aShopMatter = () => {
+  const at = new Date().toISOString();
+  appendMatterEvent({
+    at,
+    by: "owner",
+    goal: "Restock the made-up shop",
+    kind: "opened",
+    matterId: MATTER,
+    origin: "ask",
+    people: [],
+    primary: { at, ref: "msg:whatsapp|made-up-shop-1" },
+    projects: ["made-up-shop"],
+  });
+};
+
+test("a turn on an instance its matter's scope leaves out is refused in words before the prompt; an allowed one carries the recipients", async () => {
+  const { agentService } = setup();
+  aShopMatter();
+  setSettings({
+    agentService: {
+      ...before,
+      scopes: { "project:made-up-shop": { allowed: ["made-up-claude"] } },
+    },
+  });
+  const id = register(agentService, {
+    brief: "Test brief",
+    matter: MATTER,
+    runtime: "fake",
+  });
+  const a = agentOf(agentService.db, id);
+  const s = assignmentOf(
+    agentService.db,
+    agentService.db
+      .query<{ id: string }, [string]>(
+        "select id from assignment where agent_id = ?"
+      )
+      .get(id)?.id ?? ""
+  );
+  if (!(a && s)) {
+    throw new Error("Test: no agent");
+  }
+  let isDispatched = false;
+  const ran = await runAgentTurn(agentService, {
+    agent: a,
+    assignmentId: s.id,
+    cause: "deadline",
+    context: { canClaim: () => true, mode: "wake", selectedEvents: [] },
+    dispatch: () => {
+      isDispatched = true;
+      return Promise.reject(new Error("never reached"));
+    },
+  });
+  expect(isDispatched).toBe(false);
+  expect(ran).toMatchObject({ kind: "settled" });
+  expect(lastTurns(agentService.db, s.id)[0]?.outcome).toBe("failed");
+  expect(assignmentOf(agentService.db, s.id)?.why_not_started).toContain(
+    "fake may not see work in project:made-up-shop"
+  );
+
+  // Allowed: the turn's runtime is handed the list, which the send guard's hook holds its delegated tasks to.
+  setSettings({
+    agentService: {
+      ...before,
+      scopes: {
+        "project:made-up-shop": { allowed: ["fake", "made-up-claude"] },
+      },
+    },
+  });
+  expect(
+    sessionAgentFor(agentService.db, a, {
+      assignmentId: s.id,
+      session: null,
+    }).recipients
+  ).toEqual(["fake", "made-up-claude"]);
+});
+
+test("his Start on a matter no worker of its scope's choice holds registers a worker on that choice; without one it is refused as before", () => {
+  const { agentService } = setup();
+  aShopMatter();
+  // A worker on another instance stands: not one his scope takes.
+  register(agentService, { brief: "Other", runtime: "fake" });
+  const start = { action: "start" as const, matter: MATTER };
+  expect(startOnHisWords(agentService, start, "Restock it")).toEqual({
+    error: "no agent takes this matter: start a registered agent first",
+  });
+  setSettings({
+    agentService: {
+      ...before,
+      scopes: {
+        "project:made-up-shop": {
+          selection: {
+            instanceId: "made-up-claude",
+            model: "made-up-model",
+            options: [{ id: "effort", value: "medium" }],
+          },
+        },
+      },
+    },
+  });
+  const started = startOnHisWords(agentService, start, "Restock it");
+  if (!("id" in started)) {
+    throw new Error(started.error);
+  }
+  expect(agentOf(agentService.db, started.id)).toMatchObject({
+    model: "made-up-model",
+    options: JSON.stringify([{ id: "effort", value: "medium" }]),
+    role: null,
+    runtime: "made-up-claude",
+  });
+  expect(
+    agentService.db
+      .query<{ said: string }, [string, string]>(
+        "select said from assignment where agent_id = ? and matter_id = ?"
+      )
+      .get(started.id, MATTER)?.said
+  ).toBe("Restock it");
+});

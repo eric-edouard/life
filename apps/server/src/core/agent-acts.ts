@@ -27,15 +27,29 @@ export const AGENT_ACTS_ENV = "LIFE_AGENT_ACTS";
  */
 export const ROOT_SESSIONS_ENV = "LIFE_ROOT_SESSIONS";
 
-const rootSessionsIn = (file: string): Record<string, string> => {
+/** `file`'s map of sessions, by `value`'s shape; empty when absent or unreadable. */
+const sessionMapIn = <T>(file: string, value: z.ZodType<T>) => {
   try {
     return z
-      .record(z.string(), z.string())
+      .record(z.string(), value)
       .parse(JSON.parse(readFileSync(file, "utf8")));
   } catch {
-    return {};
+    return {} as Record<string, T>;
   }
 };
+
+/** Writes `sessions` to `file`, whole. Never throws. */
+function writeSessionMap(file: string, sessions: Record<string, unknown>) {
+  try {
+    mkdirSync(dirname(file), { recursive: true });
+    writeFileSync(`${file}.tmp`, JSON.stringify(sessions));
+    renameSync(`${file}.tmp`, file);
+  } catch {
+    // best effort
+  }
+}
+
+const rootSessionsIn = (file: string) => sessionMapIn(file, z.string());
 
 /** The session an act in `session` counts under: its root turn's when it is a followed child's thread, else its own. Never throws. */
 export const rootSessionOf = (
@@ -59,13 +73,35 @@ export function linkRootSession(file: string, child: string, root?: string) {
   } else {
     sessions[child] = root;
   }
-  try {
-    mkdirSync(dirname(file), { recursive: true });
-    writeFileSync(`${file}.tmp`, JSON.stringify(sessions));
-    renameSync(`${file}.tmp`, file);
-  } catch {
-    // best effort
+  writeSessionMap(file, sessions);
+}
+
+/**
+ * The environment variable naming the file of each turn session's allowed recipients (`{<session>: [<instance>…]}`):
+ * the T3 instances its matter's scope lets see its work (`scopeRecipientsOf`), written by the runtime as the turn
+ * starts, read by the send guard's hook for a task the turn delegates. A session with none named is not limited.
+ */
+export const TURN_RECIPIENTS_ENV = "LIFE_TURN_RECIPIENTS";
+
+/** The instances session `session`'s turn may hand work to; undefined when none limits it. Never throws. */
+export const turnRecipientsOf = (
+  session: string,
+  file = process.env[TURN_RECIPIENTS_ENV]
+) => (file ? sessionMapIn(file, z.array(z.string()))[session] : undefined);
+
+/** Names session `session`'s allowed recipients in `file`, or none (`undefined`). One process writes it, whole. Never throws. */
+export function setTurnRecipients(
+  file: string,
+  session: string,
+  recipients: readonly string[] | undefined
+) {
+  const sessions = sessionMapIn(file, z.array(z.string()));
+  if (recipients === undefined) {
+    delete sessions[session];
+  } else {
+    sessions[session] = [...recipients];
   }
+  writeSessionMap(file, sessions);
 }
 
 export const AgentAct = z

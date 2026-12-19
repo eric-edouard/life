@@ -1,12 +1,20 @@
 import { randomUUID } from "node:crypto";
 import { existsSync } from "node:fs";
 import { basename, join } from "node:path";
-import { clearRootSessions, linkRootSession } from "../../../core/agent-acts";
+import {
+  clearRootSessions,
+  linkRootSession,
+  setTurnRecipients,
+} from "../../../core/agent-acts";
 import { clock } from "../../../core/clock";
 import { sha256Hex } from "../../../core/hash";
 import { log } from "../../../core/log";
 import { errorOf } from "../../../core/log-line";
-import { LIFE_CODE_DIR, ROOT_SESSIONS } from "../../../core/paths";
+import {
+  LIFE_CODE_DIR,
+  ROOT_SESSIONS,
+  TURN_RECIPIENTS,
+} from "../../../core/paths";
 import { readPreferences } from "../../../core/settings";
 import { AGENT_TOOL_PORT } from "../../../host/connector/connector-http";
 import { holdTurnSessionInStore } from "../../store/agent-session-writes";
@@ -58,6 +66,11 @@ export interface T3RuntimeDeps {
   /** Forgets every child's root session: no task is followed before T3 starts. */
   clearRootSessions: () => void;
   clientOf: (endpoint: T3Endpoint) => T3Client;
+  /** Names the instances thread `threadId`'s turn may delegate to (`Agent.recipients`, read by the send guard's hook); none: any. */
+  holdRecipients: (
+    threadId: string,
+    recipients: readonly string[] | undefined
+  ) => void;
   /**
    * Puts agent `agentId`'s open turn on thread `threadId` before the prompt goes (`holdTurnSession`), so a launch whose
    * reply is lost still leaves the turn naming its thread. False when it has none open.
@@ -149,6 +162,8 @@ export const REAL_T3_RUNTIME_DEPS: T3RuntimeDeps = {
   holdTurnSession: holdTurnSessionInStore,
   clearRootSessions: () => clearRootSessions(ROOT_SESSIONS),
   linkRootSession: (child, root) => linkRootSession(ROOT_SESSIONS, child, root),
+  holdRecipients: (threadId, recipients) =>
+    setTurnRecipients(TURN_RECIPIENTS, threadId, recipients),
   prepare: prepareT3Settings,
   spendingStop: inTurnSpendingStop,
   start: (settings) =>
@@ -161,16 +176,16 @@ interface Active {
   agentId: string;
   /** Ends the run now, with `end`, whatever T3 says next (its server lost). */
   cut: (end: RunEnd) => void;
+  /** Whether the turn waits for a task's result, no run of it under way. */
+  isWaiting: () => boolean;
   /** T3's id of the turn's run under way, once T3 named it; none while the turn waits for a task's result. */
   runId: () => string | undefined;
   /** T3's ids of every run of the turn so far (the one its message started, then each a task's result woke). */
   runIds: () => string[];
-  /** Life stops the turn: it ends with its run under way, or at once while it waits for a task's result. */
-  stopping: () => void;
-  /** Whether the turn waits for a task's result, no run of it under way. */
-  isWaiting: () => boolean;
   /** A run of the waiting turn is being started: its end waits for that run, until `settle(false)` says none came. */
   starting: () => (isTaken: boolean) => void;
+  /** Life stops the turn: it ends with its run under way, or at once while it waits for a task's result. */
+  stopping: () => void;
 }
 
 /** The server this process runs, once started. */
@@ -208,17 +223,20 @@ const DELEGATED_TASKS =
 /**
  * A turn's own instructions: the agent's standing rules, then what holds on every request (`Agent.inForce`: Life's
  * voice, his standing instructions), then a read-only turn's limit (`readsLimitOf` its
- * tool servers, `toolBridgesOf`'s) or, on a full turn, what holds for its delegated tasks. All go at instruction priority,
+ * tool servers, `toolBridgesOf`'s) or, on a full turn, what holds for its delegated tasks, then which instances its
+ * scope lets see its work (`Agent.recipients`). All go at instruction priority,
  * never into the message as quoted text. Pure.
  */
 export const instructionsOf = (
-  agent: Pick<Agent, "inForce" | "power" | "rules">,
+  agent: Pick<Agent, "inForce" | "power" | "recipients" | "rules">,
   servers: string[]
 ) =>
   [
     agent.rules?.trim(),
     agent.inForce?.trim(),
     agent.power === "reads" ? readsLimitOf(servers) : DELEGATED_TASKS,
+    agent.recipients &&
+      `This work's scope lets only these agent programs see it: ${agent.recipients.join(", ")}. A task you delegate names one of them as \`target.providerInstanceId\`; any other is refused.`,
   ]
     .filter((part): part is string => Boolean(part))
     .join("\n\n");
@@ -518,6 +536,7 @@ export function t3RuntimesOf(deps: T3RuntimeDeps = REAL_T3_RUNTIME_DEPS): {
         throw new PrePromptCancelled("no open turn to name its thread");
       }
       armT3Tools(threadId, agent.id, agent.agentToolConnection.key);
+      deps.holdRecipients(threadId, agent.recipients);
     }
     const messageId = deps.newId();
     const text = message;

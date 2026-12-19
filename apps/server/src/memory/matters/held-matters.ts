@@ -55,12 +55,16 @@ export interface StandingAgent {
 
 /** What a matter step needs when selecting a registered agent runtime profile. */
 export interface WorkerNeed {
+  /** The instances the matter's scope lets see its work (`scopeRecipientsOf`), if it limits them: only a worker on one takes it. */
+  allowed?: readonly string[];
   /** The most recent active worker that already worked on this matter (`agt_…`), if any: preferred within the matching capability pool. */
   lastWorker?: string;
   /** True when the step requires coding in a repo worktree. */
   needsCoding?: boolean;
   /** The owner's explicit per-matter registered agent pick (`agt_…`), if any: always wins while active. */
   ownerPick?: string;
+  /** The instance his choice for the matter's scope names (`scopeSelectionOf`), if any: only a worker on it takes the matter. */
+  runsOn?: string;
 }
 
 /** Whether `a` is a worker profile: it holds no standing role (`AgentRole`). */
@@ -69,8 +73,9 @@ const isWorkerProfile = (a: Pick<StandingAgent, "role">) => a.role === null;
 /**
  * Capability-based worker selection over active registered agents (`standing`, oldest first):
  * 1. Owner's per-matter pick (`ownerPick`), if active.
- * 2. Matching capability pool (`needsCoding`: `canCode !== false`; else all workers): `lastWorker` if active in that pool.
- * 3. First worker in that pool (fallback: first active worker).
+ * 2. Of the workers its scope takes (`runsOn`, `allowed`), the matching capability pool (`needsCoding`: `canCode !== false`;
+ *    else all of them): `lastWorker` if active in that pool.
+ * 3. First worker in that pool (fallback: the first its scope takes); none when its scope takes none.
  * Pure.
  */
 export const selectWorkerOf =
@@ -83,14 +88,19 @@ export const selectWorkerOf =
         return picked;
       }
     }
+    const taken = workers.filter(
+      (a) =>
+        (need.runsOn === undefined || a.runtime === need.runsOn) &&
+        (need.allowed === undefined || need.allowed.includes(a.runtime ?? ""))
+    );
     const pool = need.needsCoding
-      ? workers.filter((a) => a.canCode !== false)
-      : workers;
+      ? taken.filter((a) => a.canCode !== false)
+      : taken;
     if (need.lastWorker) {
       const prev = pool.find((a) => a.id === need.lastWorker);
       if (prev) {
         return prev;
       }
     }
-    return pool[0] ?? workers[0];
+    return pool[0] ?? taken[0];
   };

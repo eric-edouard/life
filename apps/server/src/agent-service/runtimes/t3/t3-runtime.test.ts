@@ -170,6 +170,7 @@ function fakeT3(
   let n = 0;
   const deps: T3RuntimeDeps = {
     clientOf: () => client,
+    holdRecipients: () => undefined,
     holdTurnSession: () => true,
     clearRootSessions: () => undefined,
     linkRootSession: () => undefined,
@@ -1649,7 +1650,12 @@ test("instructionsOf puts the rules first, then what holds on every request, the
   // A read-only turn can't delegate: it is told its own limit, never the tasks' facts.
   expect(
     instructionsOf({ power: "reads", rules: "Rules." }, ["agent_service"])
-  ).not.toContain("delegate_task");
+  ).not.toContain("delegate_task"); // A scope that limits its recipients says which programs a delegated task may name.
+  expect(
+    instructionsOf({ power: "full", recipients: ["codex"] }, [])
+      .split("\n\n")
+      .at(-1)
+  ).toContain("only these agent programs see it: codex");
 });
 
 test("an unpriced instance's turns are priced at the dearest row, never free", () => {

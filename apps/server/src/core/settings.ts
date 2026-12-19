@@ -29,6 +29,11 @@ export const Currency = z.string().regex(/^[A-Z]{3}$/, "an ISO code: THB, EUR");
 /** Who pays when not him: a project or an organization (or person) of his directory, by its ref. */
 export const PayerRef = z.string().regex(/^(?:person|project):[\w.-]+$/);
 
+/** An agent scope (`agentService.scopes`): one of his areas or projects of `truth/`, as a read subject names it. */
+export const ScopeKey = z
+  .string()
+  .regex(/^(?:area|project):[a-z0-9]+(?:-[a-z0-9]+)*$/);
+
 /**
  * The apps he pays with (his yes of 28 Nov 2026): a payment card whose `amount` need is in an entry's currency, for its
  * payer (absent: him), shows that app (`needsShownOf`); an entry with no payer serves any payer with none of its own.
@@ -159,7 +164,12 @@ export const Settings = z
      * refuses visibly; nothing runs in its place. Changing either switches the standing agent it names a new instance
      * for, as his `hand_over` would (`followRuntimeSettings`, his word of 9 Dec 2026). `instanceDefaults`: per T3
      * instance, the model and options an agent on it runs with when neither it nor the role's or default selection on
-     * that instance names one (his "Models and effort").
+     * that instance names one (his "Models and effort"); else, while T3 lists it, his built-in default for that instance
+     * (`BUILT_IN_SELECTIONS`, `agent-service-reads/agent-service-read.ts`), and with no `defaultSelection` the first of those T3 lists.
+     * `scopes`: per scope of his own, `area:<id>` or `project:<id>` of `truth/` (a matter's projects, their areas and its
+     * areas), what a worker for a matter in it starts on (`selection`) and which T3 instances may see its work
+     * (`allowed`): a turn on a matter whose scope leaves its instance out is refused before the prompt, and so is a task
+     * it delegates elsewhere (`scopeRefusalOf`, `memory/matters/matter-scope.ts`).
      * `agentsRepo`: his agents' git repo (an absolute path): each assignment's notes file, under `assignments/`, and each
      * agent's home, committed by the agent service after each turn; absent, the notes files live under the agent service's own folders and
      * nothing is committed.
@@ -201,6 +211,17 @@ export const Settings = z
           .strict()
           .optional(),
         roleSelections: z.partialRecord(AgentRole, SettingSelection).optional(),
+        scopes: z
+          .record(
+            ScopeKey,
+            z
+              .object({
+                allowed: z.array(InstanceId).min(1).optional(),
+                selection: SettingSelection.optional(),
+              })
+              .strict()
+          )
+          .optional(),
       })
       .strict()
       .optional(),

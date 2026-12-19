@@ -18,7 +18,7 @@ import type {
   WaitFilter,
 } from "../records/registered-agent";
 import { isWokenOnlyByHisWords } from "../records/registered-agent";
-import { withReasoningOf } from "./agent-choices";
+import { readAgentChoices, withReasoningOf } from "./agent-choices";
 import { isOldShape, NOT_MIGRATED } from "./agent-service-shape";
 import {
   openAssignmentAgentsOf,
@@ -558,14 +558,58 @@ export interface AgentSelection {
   options?: SelectionOption[];
 }
 
-/** His setting for role `role` (`roleSelections`), else his default (`defaultSelection`); none when neither is set. */
+/**
+ * His defaults (his words of 19 Dec 2026), in order, for what he set none of: Claude on Opus 5.5 at medium effort, Codex
+ * on GPT-6.3-Astra at medium, Pi on DeepSeek V4.1 (1214). Each counts only while T3's catalog lists its instance, model
+ * and options (`builtInOf`); Life adds none T3 doesn't offer.
+ */
+export const BUILT_IN_SELECTIONS: readonly {
+  instanceId: string;
+  model: string;
+  options?: SelectionOption[];
+}[] = [
+  {
+    instanceId: "claudeAgent",
+    model: "claude-opus-5-5",
+    options: [{ id: "effort", value: "medium" }],
+  },
+  {
+    instanceId: "codex",
+    model: "gpt-6.3-astra",
+    options: [{ id: "reasoningEffort", value: "medium" }],
+  },
+  { instanceId: "pi", model: "openrouter/deepseek/deepseek-v4.1-flash-1214" },
+];
+
+/** His built-in default for `instanceId` (or the first T3 lists, with none), when T3's catalog lists it now. */
+export function builtInOf(instanceId?: string, choices = readAgentChoices()) {
+  return BUILT_IN_SELECTIONS.filter(
+    (b) => instanceId === undefined || b.instanceId === instanceId
+  ).find((b) => {
+    const model = choices?.instances
+      .find((i) => i.instanceId === b.instanceId)
+      ?.models.find((m) => m.id === b.model);
+    return (
+      model !== undefined &&
+      (b.options ?? []).every((o) =>
+        model.options
+          .find((c) => c.id === o.id)
+          ?.values?.some((v) => v.id === o.value)
+      )
+    );
+  });
+}
+
+/** His setting for role `role` (`roleSelections`), else his default (`defaultSelection`), else his built-in one T3 lists; none when none is. */
 const settingOf = (role?: AgentRole | null) =>
   (role ? settings().agentService?.roleSelections?.[role] : undefined) ??
-  settings().agentService?.defaultSelection;
+  settings().agentService?.defaultSelection ??
+  builtInOf();
 
 /**
- * What a start runs on: the instance it names (`runtime`), else its role's setting, else the default; none when nothing
- * is set. Its model and options: its own, else that setting's on the same instance, else his `instanceDefaults` for it.
+ * What a start runs on: the instance it names (`runtime`; a worker for a matter is registered on its scope's choice,
+ * `scopeSelectionOf`), else its role's setting, else the default, else his built-in default; none when nothing is set or listed. Its model and options: its own, else that
+ * setting's on the same instance, else his `instanceDefaults` for it, else his built-in default for it.
  */
 export function selectionOf(
   c: Pick<AgentChange, "model" | "options" | "runtime"> & {
@@ -579,11 +623,23 @@ export function selectionOf(
   }
   const isSet = set?.instanceId === instanceId;
   const own = settings().agentService?.instanceDefaults?.[instanceId];
+  const builtIn =
+    c.model === undefined && !(isSet && set.model) && !own?.model
+      ? builtInOf(instanceId)
+      : undefined;
   const options =
-    c.options ?? (isSet ? set.options : undefined) ?? own?.options;
+    c.options ??
+    (isSet ? set.options : undefined) ??
+    own?.options ??
+    builtIn?.options;
   return {
     instanceId,
-    model: c.model ?? (isSet ? set.model : undefined) ?? own?.model ?? null,
+    model:
+      c.model ??
+      (isSet ? set.model : undefined) ??
+      own?.model ??
+      builtIn?.model ??
+      null,
     ...(options ? { options } : {}),
   };
 }
@@ -605,18 +661,18 @@ export function agentSelectionOf(
   }) as AgentSelection;
 }
 
-/** The reasoning the main session runs at when nothing he set names one (`withReasoningOf`). */
-const QUICK_REASONING = "low";
+/** The reasoning the main session runs at when nothing he set names one (`withReasoningOf`): his default, medium. */
+const MAIN_REASONING = "medium";
 
 /**
- * What a turn of agent `a` runs on: its selection (`agentSelectionOf`), the main session kept quick at `low`
+ * What a turn of agent `a` runs on: its selection (`agentSelectionOf`), the main session at his default `medium`
  * reasoning when nothing he set names one and T3 offers it (case main-session-quick). Shown as it runs.
  */
 export function runSelectionOf(
   a: Pick<AgentRow, "model" | "options" | "role" | "runtime">
 ): AgentSelection {
   const own = agentSelectionOf(a);
-  return a.role === "main" ? withReasoningOf(own, QUICK_REASONING) : own;
+  return a.role === "main" ? withReasoningOf(own, MAIN_REASONING) : own;
 }
 
 /** What a turn of agent `a` runs on, as the price table names it (`core/prices.ts`): `<instance>:<model>`, `default` for the instance's own. */

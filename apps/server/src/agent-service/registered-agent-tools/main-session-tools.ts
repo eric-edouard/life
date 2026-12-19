@@ -125,7 +125,7 @@ export function mainSessionToolsOf(
         return told;
       },
       says: [
-        "Main only. Hand the owner's ask (`said`, his exact words) to one active registered `agent` (`read_registered_agents`), a durable worker that keeps the work, waits for replies or events, and reports back. On an existing Matter pass `matter`. A quick lookup needs no agent. `question` asks it about its work instead. Returns a receipt: `handed` is assigned, not done.",
+        "Main only. Hand the owner's ask (`said`, his exact words) to one active registered `agent` (`read_registered_agents`), a durable worker that keeps the work, waits for replies or events, and reports back. On an existing Matter pass `matter`; when his agent choices for its area or project (`agentService.scopes`, `read_settings`) name a program, hand it to an agent on that program, since one his scope leaves out is refused. A quick lookup needs no agent. `question` asks it about its work instead. Returns a receipt: `handed` is assigned, not done.",
         [
           "`kind`: research, lookup, booking, reply, redraft (a change to its drafts) or other; `question` asks the agent about its work, its answer back within `wait_seconds` (60 by default) or on his thread. With no active agent, ask `change_registered_agent` to start one on his word.",
           "On an existing Matter pass its open `matter` id: the work joins it, never a second Matter. `to`: an open assignment from an earlier receipt or answered question, to add to that work (`read_matter` and `read_registered_agents` show no assignment ids). With Only what I ask for on, omit `to` for distinct new work. `reports_to`: when several assignments make one answer, the one this reports to (corrections too).",
