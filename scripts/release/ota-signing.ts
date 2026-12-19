@@ -248,7 +248,7 @@ interface SigningCache {
 }
 
 /** The Apple Distribution identity in its unlocked keychain: TestFlight's export signs with it, never prompting. */
-export async function ensureDistributionSigning(teamId: string): Promise<void> {
+async function ensureDistributionSigning(teamId: string): Promise<void> {
   const keychainPass = await ensureSigningKeychain();
   await ensureLocalDistributionCert(teamId, keychainPass);
 }
@@ -405,4 +405,13 @@ export async function ensureAdHocSigning(opts: {
   return Object.fromEntries(
     opts.targets.map((t) => [t.bundleId, t.profileName])
   );
+}
+
+// `bun scripts/release/ota-signing.ts <team>`: TestFlight runs it as a command, so its test stubs it like `ios:project`.
+if (import.meta.main) {
+  const team = process.argv[2];
+  if (!team) {
+    throw new Error("usage: bun scripts/release/ota-signing.ts <team id>");
+  }
+  await ensureDistributionSigning(team);
 }

@@ -6,7 +6,6 @@ import project from "../../apps/ios/project.yml";
 import { inHeavyLane } from "../gates/heavy-lane";
 import { parseScriptArgs, withScratchDir } from "../shared/script-cli";
 import { archive, verifyAppSymbols } from "./dsyms";
-import { ensureDistributionSigning } from "./ota-signing";
 
 // The iPhone app on TestFlight: archived, uploaded and added to the app's internal group with `asc`, one command:
 //   bun scripts/release/testflight.ts [--notes "what to test"]
@@ -70,7 +69,14 @@ const createArchive = async (archivePath: string): Promise<void> => {
   );
 };
 // Unlocked here, before the export signs: a locked signing keychain makes codesign ask the owner for its password.
-await ensureDistributionSigning(project.settings.base.DEVELOPMENT_TEAM);
+await execOk(
+  [
+    "bun",
+    "scripts/release/ota-signing.ts",
+    project.settings.base.DEVELOPMENT_TEAM,
+  ],
+  { cwd: ROOT, timeout: RELEASE_TIMEOUT }
+);
 await execOk(["bun", "run", "ios:project"], { cwd: ROOT });
 await withScratchDir("life-testflight-", async (tmp) => {
   const archivePath = join(tmp, "Life.xcarchive");
