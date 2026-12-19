@@ -2,7 +2,6 @@ import CaptureTypes
 import PendantProtocol
 import Capture
 import Foundation
-import PendantProtocol
 import Testing
 
 @testable import Incidents

@@ -84,7 +84,7 @@ public actor CoreBluetoothTransport: PendantTransport {
     // MARK: PendantTransport
 
     /// The central exists since `init`; its first state and any restoration are already on `events`.
-    public func start() {}
+    public func start() { return }
 
     public func scan(for kind: DeviceKind?) {
         guard central.state == .poweredOn else { return }
@@ -278,8 +278,9 @@ public actor CoreBluetoothTransport: PendantTransport {
         switch characteristic.uuid {
         case dataUUID, omiControlUUID: continuation.yield(.notification(value))
         case batteryLevelUUID: if let level = value.first { continuation.yield(.batteryLevel(Int(level))) }
-        case firmwareRevisionUUID: continuation.yield(.firmwareRevision(String(decoding: value, as: UTF8.self)))
-        case modelNumberUUID: continuation.yield(.modelNumber(String(decoding: value, as: UTF8.self)))
+        case firmwareRevisionUUID:
+            continuation.yield(.firmwareRevision(String(bytes: value, encoding: .utf8) ?? ""))
+        case modelNumberUUID: continuation.yield(.modelNumber(String(bytes: value, encoding: .utf8) ?? ""))
         default: break
         }
     }

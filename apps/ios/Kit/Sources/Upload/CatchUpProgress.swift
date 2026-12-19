@@ -28,7 +28,7 @@ public struct CatchUpProgress: Sendable, Equatable {
     /// Longer than this is no estimate worth showing.
     public static let longest: TimeInterval = 48 * 3_600
 
-    public init() {}
+    public init() { return }
 
     /// Seconds still left now (`NotOnTheMac.seconds`), `nil` while not known. An unknown amount keeps what was seen.
     public mutating func observe(_ seconds: Double?, at now: Date) {

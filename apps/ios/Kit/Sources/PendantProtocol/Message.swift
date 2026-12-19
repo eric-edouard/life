@@ -63,7 +63,7 @@ public struct CommandResponse: Equatable, Sendable {
     init(_ message: ProtoMessage) throws(ProtocolError) {
         requestID = message.signed(1)
         if let error = try message.message(2) {
-            let text = error.bytes(2).map { String(decoding: $0, as: UTF8.self) } ?? ""
+            let text = error.bytes(2).flatMap { String(bytes: $0, encoding: .utf8) } ?? ""
             switch error.varint(1) ?? 0 {
             case 0: failure = nil
             case 1: failure = .failedToExecute(message: text)
@@ -180,7 +180,7 @@ public struct Chunk: Equatable, Sendable {
         storage = try message.message(12).map {
             StorageStatus(didStartSession: $0.bool(1) ?? false, didStopSession: $0.bool(2) ?? false)
         }
-        log = try message.message(10)?.bytes(1).map { String(decoding: $0, as: UTF8.self) }
+        log = try message.message(10)?.bytes(1).flatMap { String(bytes: $0, encoding: .utf8) }
     }
 }
 
@@ -236,8 +236,10 @@ public struct DeviceInfo: Equatable, Sendable {
 
     init(_ message: ProtoMessage) {
         deviceID = message.varint(1)
-        serial = message.bytes(2).map { String(decoding: $0, as: UTF8.self) }
-        firmwareVersion = message.bytes(3).map { String(decoding: $0, as: UTF8.self) }.flatMap { $0.isEmpty ? nil : $0 }
+        serial = message.bytes(2).flatMap { String(bytes: $0, encoding: .utf8) }
+        firmwareVersion = message.bytes(3).flatMap { String(bytes: $0, encoding: .utf8) }.flatMap {
+            $0.isEmpty ? nil : $0
+        }
         storageInstance = message.varint(5)
         factoryResetID = message.varint(16)
     }

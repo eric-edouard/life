@@ -101,7 +101,7 @@ public struct SavedPages: Sendable, Equatable, Codable {
     public var duplicates = 0
     public var bytes = 0
 
-    public init() {}
+    public init() { return }
 }
 
 /// How long a live connection went without a handled Pendant message, the transport event the run loop was parked in
@@ -157,7 +157,7 @@ public struct CaptureStatus: Sendable, Equatable {
     /// The link (`linksUp`) on which `firmwareRevision` was read: equal to `linksUp` once read on the link now up.
     public var firmwareReadOnLink: Int?
 
-    public init() {}
+    public init() { return }
 
     /// The revision read on the link now up, `nil` until it is.
     public var currentLinkRevision: String? { firmwareReadOnLink == linksUp ? firmwareRevision : nil }

@@ -27,7 +27,7 @@ public struct PendantChangeReducer: Sendable, Codable, Equatable {
     /// Back after a long outage, waiting for its backlog count.
     private var reconnectedAt: Date?
 
-    public init() {}
+    public init() { return }
 
     /// Call before sending a pause or resume the owner asked for in the app.
     public mutating func appRequested(_ intent: RecordingIntent, at: Date) {

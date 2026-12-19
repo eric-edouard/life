@@ -141,7 +141,7 @@ public actor DrainCoordinator: OmiUpdateDrain {
         configuration: CaptureConfiguration = CaptureConfiguration(), now: @escaping @Sendable () -> Date = Date.init,
         clock: any Clock<Duration> = ContinuousClock(),
         isLowPowerModeEnabled: @escaping @Sendable () -> Bool = { ProcessInfo.processInfo.isLowPowerModeEnabled },
-        event: @escaping @Sendable (String, [String: String]) -> Void = { _, _ in }
+        event: @escaping @Sendable (String, [String: String]) -> Void = { _, _ in return }
     ) {
         self.event = event
         self.transport = transport
