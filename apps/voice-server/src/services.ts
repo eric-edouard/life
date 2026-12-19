@@ -113,12 +113,12 @@ export function services(
   // A transcript stored, by whichever path (job-results.ts `complete`, after its turns and grouping): its
   // conversation's voices are read, its clean turns are cut and recognized, the phone hears of it,
   // and its state moves. The 5-minute sweeps catch what a crash cut off.
-  worker.onCompleted(async (job) => {
+  worker.onCompleted(async (job, isWake) => {
     const log = (what: string) => (error: unknown) =>
       reportError(db, what, error);
     settlePendingPresses(db, mac.vouchedThrough());
     rolling.drain().catch(log("rolling"));
-    excerpts.job(job.id).catch(log("excerpts"));
+    excerpts.job(job.id, isWake).catch(log("excerpts"));
     await nudge("transcript", { job: job.id });
     states.refresh();
   });

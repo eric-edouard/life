@@ -473,3 +473,39 @@ test("voice-a-polish-backpressure: a live identity call holds one slot while ano
   expect(await sample.job(second)).not.toBeNull();
   expect(speech.ranges).toHaveLength(2);
 });
+
+test("a wake can take the interactive speaker slot while a background sample waits", async () => {
+  const first = job(conversation);
+  const wake = job(conversation);
+  const entered = Promise.withResolvers<void>();
+  const release = Promise.withResolvers<void>();
+  const sample = excerptSampler(
+    env.db,
+    testConfig("http://localhost:1", {
+      IDENTITY_SECRET: "identity-test-secret",
+      IDENTITY_URL: `http://localhost:${speech.server.port}`,
+    }),
+    {
+      ...audio,
+      get: async (key) => {
+        if (key.includes(first)) {
+          entered.resolve();
+          await release.promise;
+        }
+        return audio.get(key);
+      },
+    }
+  );
+  speech.rangePriorities.length = 0;
+  const pending = sample.job(first);
+  await entered.promise;
+  try {
+    expect(await sample.job(wake, true)).toBe(3);
+    expect(samplesOf(wake).map((s) => s.turnIndex)).toEqual([0, 2, 3]);
+    expect(speech.rangePriorities).toEqual(["interactive"]);
+  } finally {
+    release.resolve();
+    await pending;
+  }
+  expect(speech.rangePriorities).toEqual(["interactive", "ordinary"]);
+});

@@ -2,9 +2,9 @@
 
 Created: 2026-12-19
 Updated: 2026-12-19
-Branch: t3/instant-server-cut
+Branch: t3/instant-speaker-priority
 Thread: T3 Runtime Integration for Life
-PRs: [I01](https://github.com/eric-edouard/life/pull/3728), [I01 follow-ups](https://github.com/eric-edouard/life/pull/3740)
+PRs: [I01](https://github.com/eric-edouard/life/pull/3728), [I01 follow-ups](https://github.com/eric-edouard/life/pull/3740), [I05a](https://github.com/eric-edouard/life/pull/3749)
 
 Step 1 of three. It starts after [Hey Life reliable](2026-12-19-hey-life-reliable.md): a fast path on a chain
 that drops asks only fails faster.
@@ -70,7 +70,10 @@ check runs on the clip before Life acts. An unsure voice is refused (his ruling 
   after the marked fragment closes the block. The ordinary recording-complete signal stays unchanged.
 - [ ] Wake mark · I05b. The phone posts it. The voice server cuts a marked block on a short pause and the ask is
   taken through the existing intake. The chain test of step 0 gains this case.
-- [ ] Urgent transcription · I06. The clip goes to MAI and its speaker check jumps the voice server's queue.
+- [x] Server priority · I06a. A marked job goes next under the existing permissions. Its clean
+  samples use the interactive queue. Later samples in the same conversation cause the normal
+  matcher to check the wake again. Synthetic only, with unchanged thresholds.
+- [ ] Isolated wake clip · I06b. The clip goes to MAI and its speaker check jumps the voice server's queue.
   Take clean samples for the wake first on the next free slot. Recheck on later clean evidence from the
   same speaker. Keep thresholds unchanged. Compare the share named within 10 s and 40 s of transcription
   against [R05a](2026-12-19-hey-life-reliable.md), with bystander negative controls.
@@ -257,4 +260,6 @@ Keep the preference with the future detector. Training still needs the overseer'
 
 ## Next safe action
 
-Build the disabled I06 lane. Keep I03 and the phone half of I05 on hold for the small model.
+I03 and the phone half of I05 wait for the small model. Before I06b can use the owner's MAI
+grant, isolate the greeting through the request from preceding conversation. The normal joined
+block can contain speech from before the greeting. A wake mark alone must never authorize its upload.

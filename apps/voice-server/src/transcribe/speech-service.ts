@@ -243,7 +243,8 @@ export async function embedRanges(
   config: IdentityConfig,
   ogg: Uint8Array,
   ranges: [number, number][],
-  isHeld: () => boolean
+  isHeld: () => boolean,
+  priority: Priority = "ordinary"
 ): Promise<{ embeddings: (Embedding | null)[] } | Unanswered | null> {
   const embeddings: (Embedding | null)[] = [];
   for (let i = 0; i < ranges.length; i += RANGES_PER_CALL) {
@@ -256,6 +257,7 @@ export async function embedRanges(
     // biome-ignore lint/performance/noAwaitInLoops: the service has one worker
     const said = await post(config, "/embed-ranges", ogg, Ranges, {
       headers: {
+        ...(priority === "interactive" && { "X-Priority": "interactive" }),
         "X-Ranges": JSON.stringify(ranges.slice(i, i + RANGES_PER_CALL)),
       },
     });

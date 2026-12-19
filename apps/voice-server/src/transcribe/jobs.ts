@@ -13,11 +13,17 @@ import { cut } from "../cut/index";
 import type { MacSocket } from "../mac/index";
 import { macSocket } from "../mac/index";
 import { singleFlight } from "../shared/index";
-import type { AudioStore, Job, SubmittedPosition } from "../store/index";
+import type {
+  AudioStore,
+  Job,
+  SubmittedPosition,
+  WakeMark,
+} from "../store/index";
 import {
   atMai,
   claimDueJobs,
   claimForSpeech,
+  coversWake,
   heldBack,
   inTransaction,
   logChange,
@@ -112,6 +118,7 @@ interface Worker {
   completed: OnCompleted;
   config: TranscriptionConfig;
   db: Db;
+  mark: () => WakeMark | undefined;
   paidComposerSend: ReturnType<typeof paidComposerSendOf>;
   paidSend: ReturnType<typeof paidSendOf>;
   slots: Slots;
@@ -174,7 +181,13 @@ function claim(w: Worker, inFlightIds: ReadonlySet<string>, room: number) {
     return { picked: [], quiet: [], transcriber };
   }
   return inTransaction(w.db, (tx) => {
-    const due = claimDueJobs(tx, at, w.vouched(), room + inFlightIds.size)
+    const due = claimDueJobs(
+      tx,
+      at,
+      w.vouched(),
+      room + inFlightIds.size,
+      w.mark()
+    )
       .filter((job) => !inFlightIds.has(job.id))
       .slice(0, room);
     const quiet = due
@@ -245,7 +258,11 @@ async function toMai(
   let sent = job;
   const sending = w.paidSend(
     job.id,
-    { priority: "ordinary", required: "mai", waitMs: slotWaitOf(job) },
+    {
+      priority: coversWake(job, w.mark()) ? "interactive" : "ordinary",
+      required: "mai",
+      waitMs: slotWaitOf(job),
+    },
     () => {
       const left = dispatch(w, job, {
         maybeBilled: true,
@@ -287,7 +304,12 @@ async function submitWhole(w: Worker, job: Job, bytes: Uint8Array) {
 async function hear(w: Worker, job: Job, bytes: Uint8Array) {
   const { config, db } = w;
   const started = performance.now();
-  const said = await transcribeBlock(config, bytes);
+  const said = await transcribeBlock(
+    config,
+    bytes,
+    undefined,
+    coversWake(job, w.mark()) ? "interactive" : "ordinary"
+  );
   if ("error" in said) {
     const outcome = onSpeechError(db, job, said);
     if (outcome === "failed") {
@@ -356,7 +378,11 @@ async function hear(w: Worker, job: Job, bytes: Uint8Array) {
 }
 
 // Drains eligible jobs without waiting for a slower sibling to finish before reusing a freed slot.
-async function drainPool(w: Worker, sendable: () => boolean) {
+async function drainPool(
+  w: Worker,
+  sendable: () => boolean,
+  pendingCut: () => Promise<void> | undefined
+) {
   const inFlight = new Set<Promise<void>>();
   const inFlightIds = new Set<string>();
   const pendingMaiAudio = new Set<string>();
@@ -406,6 +432,12 @@ async function drainPool(w: Worker, sendable: () => boolean) {
     );
   };
   while (sendable() || inFlight.size > 0) {
+    // A greeting or its proof may have arrived while the last slot was occupied.
+    const pending = pendingCut();
+    if (pending) {
+      // biome-ignore lint/performance/noAwaitInLoops: admit the wake before assigning the free slot
+      await pending;
+    }
     if (sendable()) {
       const transcriber = transcriberNow(w.config);
       const { picked, quiet } = claim(w, inFlightIds, roomFor(transcriber));
@@ -445,9 +477,10 @@ export function jobWorker(
   } = { after: null };
   let wake: ReturnType<typeof setTimeout> | undefined;
   // One live Pendant. Losing this hint on restart or to a later wake leaves the normal transcript path.
-  let mark: { sourceId: string; at: number } | undefined;
+  let mark: WakeMark | undefined;
   // Set once by services.ts; nothing follows in tests that build a worker alone.
-  let onCompleted: OnCompleted = () => Promise.resolve();
+  let onCompleted: (job: Job, isWake: boolean) => Promise<void> = () =>
+    Promise.resolve();
   // A slot that frees (a send's end, a settled job, dictation done) sends what is queued.
   const slots = maiSlots(
     config.mai.slots,
@@ -456,9 +489,14 @@ export function jobWorker(
   );
   const w: Worker = {
     audio,
-    completed: (job) => onCompleted(job),
+    completed: (job) => {
+      const isWake = coversWake(job, w.mark());
+      if (isWake) mark = undefined;
+      return onCompleted(job, isWake);
+    },
     config,
     db,
+    mark: () => (config.heyLife ? mark : undefined),
     paidComposerSend: paidComposerSendOf(config, slots),
     paidSend: paidSendOf(config, slots),
     slots,
@@ -492,18 +530,13 @@ export function jobWorker(
 
   // The blocks that are due close first, and the worker wakes when the next may; a failure there
   // (the audio store down) is logged and never holds back a send.
+  let needsCut = false;
   async function closeDue() {
+    needsCut = false;
     try {
       const at = stopped
         ? null
-        : await cut(
-            db,
-            audio,
-            w.vouched,
-            now(),
-            priceAdmission,
-            config.heyLife ? mark : undefined
-          );
+        : await cut(db, audio, w.vouched, now(), priceAdmission, w.mark());
       clearTimeout(wake);
       if (at !== null) {
         wake = setTimeout(poke, at - now());
@@ -517,11 +550,12 @@ export function jobWorker(
   const work = singleFlight(async () => {
     await closeDue();
     releaseAuthorizedCreditWaits();
-    await drainPool(w, sendable);
+    await drainPool(w, sendable, () => (needsCut ? closeDue() : undefined));
     settlePendingPresses(db, w.vouched(), new Date(now()));
   });
   // `work` for a caller that doesn't wait; a failure is logged.
   const poke = () => {
+    if (w.mark()) needsCut = true;
     work().catch((error: unknown) => reportError(db, "job worker", error));
   };
 
@@ -532,7 +566,7 @@ export function jobWorker(
       return true;
     },
     // What follows every stored transcript (services.ts).
-    onCompleted(then: OnCompleted) {
+    onCompleted(then: typeof onCompleted) {
       onCompleted = then;
     },
     // A paid send outside the jobs (a chat voice note's, routes/voice-notes.ts; dictation's).

@@ -355,6 +355,7 @@ export function fakeSpeechService() {
     heard: Heard;
     /** Each block's `X-Priority`. */
     priorities: string[];
+    rangePriorities: string[];
     ranges: [number, number][][];
   } = {
     blocks: 0,
@@ -371,6 +372,7 @@ export function fakeSpeechService() {
     heard: { durationSeconds: 0, models: {}, turns: [], words: [] },
     meanwhile: () => undefined,
     priorities: [],
+    rangePriorities: [],
     ranges: [],
   };
   const server = Bun.serve({
@@ -399,6 +401,7 @@ export function fakeSpeechService() {
       }
       if (new URL(req.url).pathname === "/embed-ranges") {
         const ranges = JSON.parse(req.headers.get("X-Ranges") ?? "[]");
+        fake.rangePriorities.push(req.headers.get("X-Priority") ?? "ordinary");
         fake.ranges.push(ranges);
         return Response.json({
           embeddings: ranges.map(fake.cut),
