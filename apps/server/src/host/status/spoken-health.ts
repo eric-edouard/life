@@ -51,7 +51,7 @@ export function spokenProblemsOf(
     if (entry.deleted) {
       continue;
     }
-    // Confirmation reuses the refusal's entry. No evidence before this wake counts.
+    // No evidence before this wake counts.
     const seen = (stage: string) =>
       signals.get(`${entry.id}:${stage}`) ?? Number.NEGATIVE_INFINITY;
     if (seen("spoken.direct") < at && seen("thread.heard") < at) {

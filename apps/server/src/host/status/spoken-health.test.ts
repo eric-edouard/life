@@ -33,7 +33,7 @@ test("another entry's two acceptances cannot cover a missing outcome, but a succ
   expect(check(HOUR)).toEqual([]);
 });
 
-test("a refusal owes only an outcome, and cannot cover a later confirmed wake", () => {
+test("a refusal owes only an outcome, and its evidence never covers a later wake on its entry", () => {
   const events: LogEvent[] = [
     wake,
     direct,

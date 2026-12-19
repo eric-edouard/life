@@ -101,8 +101,8 @@ export interface Turn {
 
 /**
  * The spans in a conversation's turns (all of them, in order, so the indexes are `fetch --from-turn`'s), woken at or
- * after `from`: a wake turn, then the following turns of the same speaker until another speaker, a 15 s pause or a new
- * wake. Its confidence is `wakeOf`'s.
+ * after `from`: a wake turn, then the following turns, his or unnamed (one speaker for an ask: a short greeting is often
+ * left unnamed while his next turn is named), until someone else's, a 15 s pause or a new wake. Its confidence is `wakeOf`'s.
  */
 export const spansIn = (turns: Turn[], from: string) =>
   turns.flatMap((t, i) => {
@@ -113,7 +113,7 @@ export const spansIn = (turns: Turn[], from: string) =>
     const rest = turns.slice(i + 1);
     const cut = rest.findIndex(
       (n, k) =>
-        n.who !== t.who ||
+        n.who === "other" ||
         wakeOf(n) !== undefined ||
         Date.parse(n.at) - Date.parse((rest[k - 1] ?? t).end) > GAP_MS
     );

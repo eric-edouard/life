@@ -80,8 +80,8 @@ that safe.
    is said to be one before it is built (his ask of 23 Nov 2026).
 10. Every ask gets a reply (his "Yes, always reply" of 27 Nov 2026). When Life registers a spoken request,
     the thread shows it as heard. It ends with an answer, a card or a reason. A short Pendant press submits
-    the preceding request. Its immediate acknowledgement confirms only the press. If Life cannot verify
-    the speaker, it asks him to say it again. A later owner match can still raise a held greeting.
+    the preceding request. Its immediate acknowledgement confirms only the press. A greeting from a voice not
+    named yet runs at once (his ruling of 19 Dec 2026); one named as someone else starts nothing.
     On the notification, Reply opens Life with his typed follow-up about that exchange. Stop is offered while
     the request is running. Both require unlock and a fresh match from the same paired Life. If Life cannot
     confirm the action, the notification says so. A tap still opens the exchange.

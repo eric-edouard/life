@@ -149,12 +149,13 @@ test("an ask runs over his following turns until another speaker, a 15 s pause o
     turn(110, "me", "to call mum"),
     turn(126, "me", "too late for the ask"),
     turn(130, "me", "hey Life, one more"),
-    turn(135, "unknown", "an unattributed turn ends his ask"),
+    turn(135, "unknown", "and an unnamed turn"),
+    turn(140, "other", "someone else ends his ask"),
   ];
   expect(spansIn(turns, "").map((a) => [a.turns, a.quote])).toStrictEqual([
     [[1, 2, 3], "Hey, Life. find a flight to Oslo for Friday"],
     [[6, 7], "hey life, remind me to call mum"],
-    [[9], "hey Life, one more"],
+    [[9, 10], "hey Life, one more and an unnamed turn"],
   ]);
   // Only wakes at or after the hearing's start: earlier ones were heard before.
   expect(
@@ -208,6 +209,19 @@ test("speech is complete once its last turn is someone else's, ends a recording 
   expect(state(false, [his, other])).toBe("complete");
   // A turn with no speaker yet is no reason to wait: only an ask's own wake is (`hear`).
   expect(state(true, [his, nobody])).toBe("complete");
+});
+
+// Review of #3784: a short unnamed greeting, then his named words, is one ask, never "Hey Life." alone.
+test("an unnamed greeting and his named words after it are one ask", (): void => {
+  expect(
+    spansIn(
+      [
+        turn(0, "unknown", "Hey Life."),
+        turn(2, "me", "remind me to call the bank"),
+      ],
+      ""
+    ).map((a) => [a.turns, a.quote, a.confidence])
+  ).toStrictEqual([[[0, 1], "Hey Life. remind me to call the bank", "high"]]);
 });
 
 test("a wake with no speaker is asked at once, high (his ruling of 19 Dec 2026), and his misheard one waits for nothing", async (): Promise<void> => {
