@@ -21,6 +21,8 @@ export const S = {
   ai: null,
   app: null,
   backupKey: null,
+  // The foot's running answer (`busy()` in `setup.js`): null when none runs.
+  busy: null,
   code: "",
   codeTimer: 0,
   codexBusy: "",
@@ -49,6 +51,7 @@ export const S = {
   key: "",
   langs: {},
   link: "",
+  lost: false,
   markSvg: "",
   name: "",
   needsAI: false,
@@ -65,6 +68,7 @@ export const S = {
   speechChoice: "",
   speechProgress: "",
   speechAbort: null,
+  speechSince: 0,
   voiceKeySet: false,
 };
 

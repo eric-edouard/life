@@ -174,7 +174,7 @@ const browser: Browser = await chromium.launch({
 });
 const tab: Page = await browser.newPage({ viewport: SMALL });
 tab.on("pageerror", (error) => {
-  failures.push(`page error: ${error.message}`);
+  failures.push(`page error: ${error.stack ?? error.message}`);
 });
 try {
   await tab.goto(address);
