@@ -483,6 +483,38 @@ test("a hand-off that failed still lets the supervisor exit", async () => {
   expect(steps).toEqual(["tray", "release", "exit"]);
 });
 
+test("a child whose stop failed during reconcile stays tracked, so update shutdown still blocks on it", async () => {
+  const answer = answerOf({ supervised: [["archive"], ["watch"]] });
+  const { machine, stopped } = fakeMachine(answer);
+  machine.stop = (child) => {
+    stopped.push(child.pid);
+    if (child.pid === 2) {
+      throw new Error("taskkill pid 2 failed");
+    }
+  };
+  const supervisor = supervisorOf(machine);
+  await supervisor.reconcile();
+  answer.supervised = [["archive"]];
+  await expect(supervisor.reconcile()).rejects.toThrow("taskkill pid 2 failed");
+  const steps: string[] = [];
+  const exited = Promise.withResolvers<void>();
+  quitOf({
+    exit: () => {
+      steps.push("exit");
+      exited.resolve();
+    },
+    hideTray: () => steps.push("tray"),
+    release: () => steps.push("release"),
+    stopChildren: () => supervisor.stop(),
+  })(() => {
+    steps.push("handoff");
+    return Promise.resolve();
+  });
+  await exited.promise;
+  expect(stopped.filter((pid) => pid === 2).length).toBe(2);
+  expect(steps).toEqual(["tray", "release", "exit"]);
+});
+
 test("Quit skips an update hand-off when stopping the children failed, then releases and exits", async () => {
   const steps: string[] = [];
   const exited = Promise.withResolvers<void>();
