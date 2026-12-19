@@ -378,7 +378,7 @@ import CaptureTypes
             case .acknowledge(let index):
                 flash.removeAll { $0.index <= index }
             case .startRecording, .stopRecording:
-                emit(requestID: requestID) { _ in return }
+                emit(requestID: requestID) { _ in /* no-op */ }
                 guard !ignoresRecordingCommands else { return }
                 let recording = command == .startRecording
                 if holdsRecordingChanges {

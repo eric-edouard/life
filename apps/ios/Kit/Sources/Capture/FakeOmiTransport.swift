@@ -155,7 +155,7 @@ import CaptureTypes
             }
         }
 
-        public func stopScan() { return }
+        public func stopScan() { /* no-op */  }
 
         public func connect(_ peripheral: UUID) {
             guard peripheral == id, !connected, isInRange else { return }

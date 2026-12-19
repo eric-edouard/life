@@ -52,7 +52,7 @@ public struct ConnectionMachine: Sendable {
     private var forgotten: UUID?
     private var availability: BluetoothAvailability = .unknown
 
-    public init() { return }
+    public init() { /* defaults */  }
 
     public mutating func handle(_ event: ConnectionEvent) -> [ConnectionEffect] {
         switch event {

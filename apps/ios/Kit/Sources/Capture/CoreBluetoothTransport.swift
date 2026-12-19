@@ -84,7 +84,7 @@ public actor CoreBluetoothTransport: PendantTransport {
     // MARK: PendantTransport
 
     /// The central exists since `init`; its first state and any restoration are already on `events`.
-    public func start() { return }
+    public func start() { /* started in init */  }
 
     public func scan(for kind: DeviceKind?) {
         guard central.state == .poweredOn else { return }

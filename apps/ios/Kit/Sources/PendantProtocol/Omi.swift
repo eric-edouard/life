@@ -226,7 +226,7 @@ public struct OmiRecordStream: Sendable {
     /// The ring number of the record the buffer starts with; `nil` before a read began.
     private var next: UInt64?
 
-    public init() { return }
+    public init() { /* defaults */  }
 
     public mutating func begin(at start: UInt64) {
         buffer = Data()

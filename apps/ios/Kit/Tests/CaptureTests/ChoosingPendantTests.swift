@@ -153,9 +153,9 @@ private actor ScanSpy: PendantTransport {
 
     func start() { continuation.yield(.availability(.poweredOn)) }
     func scan(for kind: DeviceKind?) { kinds.append(kind) }
-    func stopScan() { return }
-    func connect(_ id: UUID) { return }
-    func disconnect() { return }
+    func stopScan() { /* no-op */  }
+    func connect(_ id: UUID) { /* no-op */  }
+    func disconnect() { /* no-op */  }
     func write(_ bytes: Data, to target: WriteTarget) async throws(TransportError) { throw .notReady }
-    func readBattery() { return }
+    func readBattery() { /* no-op */  }
 }
