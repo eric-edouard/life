@@ -1,4 +1,4 @@
-# Pendant firmware updates inside Life [REVIEWING]
+# Pendant firmware updates inside Life [IMPLEMENTING]
 
 Created: 2026-12-19
 Branch: t3/firmware-updates-plan
@@ -11,8 +11,7 @@ or Limitless Pendant either works with Life as it is, is updated by Life, or is 
 it. Builds on [pendant pairing, second try](2026-12-19-pendant-pairing-second-try.md) Decision 5 and its amendment
 (PR D: bundled 3.0.26, MCUmgr, first-setup step, Pendant-screen row, battery gate, no retry after a failed install).
 
-Success: on the owner's iPhone, a 3.0.19 Omi updates during setup and syncs; a 3.0.2x Omi already paired updates from
-the Pendant screen after catching up; no screen, card or notification names the Omi app; PostHog shows each outcome.
+Success: on the owner's iPhone, a 3.0.19 Omi updates during setup and syncs; no screen, card or notification names the Omi app; PostHog shows each outcome.
 
 ## Evidence (19 Dec, BasedHardware/omi at 9af1c20e58, its live API, read-only)
 
@@ -40,62 +39,82 @@ the Pendant screen after catching up; no screen, card or notification names the 
   redistributable. Field versions 1.0.1, 1.1.0, 1.1.5 (verified with Life), 1.1.9, 1.1.20; the storage commands
   didn't change from 1.1.5 to 1.1.20. Life reads no Limitless firmware version today (`Message.swift:234-239`).
 
+## Review (Fable, one round, 19 Dec): reshape, all taken
+
+3.0.20 floor needs an owner by name; factory-era CV1s (3.0.2–3.0.9 report hardware "Based Hardware Omi", not "5.0")
+were never offered; nothing below 3.0.6; failed and unreadable states had no end; the "Omi app" string test misses
+"Omi's support" and "its own app"; device step 3 can't run (no 3.0.24 unit after step 1); the catch-up gate and the
+loader read were overbuilt; 3.0.20/3.0.21 are one row; telemetry's version strings need SECURITY.md's line named.
+Checked after the review: Omi's loader audit (`cv1-bootloader-release-audit.md`) classes 3.0.6–3.0.19 HEX loaders A
+(SD prelude) and 3.0.2–3.0.5, 3.0.20, 3.0.21, 3.0.23 and **3.0.24** B (stock). So a 3.0.24 unit may carry the stock
+loader too; Omi's own 3.0.26 release takes that risk for ≥ 3.0.22, whose observed failure is `not_installed`.
+
 ## Decisions
 
-1. **Every Omi CV1 revision has a Life path, none the Omi app.**
+1. **Every Omi CV1 revision has a Life path, none the Omi app.** CV1 = Device Information model "Omi CV 1", or an
+   unreadable model with a 3.x revision (DevKits report 1.x/2.x, Glass 2.x). No hardware-revision check (D's
+   `cv1Hardware` goes: 3.0.2–3.0.9 report "Based Hardware Omi").
    | Revision | Life |
    | --- | --- |
-   | ≤ 3.0.19 | updates it at setup (D); what it recorded before Life can't be read after (LittleFS) and the copy says so, no "save it in the Omi app first" |
-   | 3.0.20 | syncs it as is (ring, frees only on ADVANCE); not updated |
-   | 3.0.21 | syncs it as is with the frees-on-delivery warning the owner accepted; not updated |
-   | 3.0.22–3.0.25 | syncs it; quiet update row (D, decision 3) |
+   | < 3.0.6 | "Life can't use or update this Omi's firmware" (stock loader in every HEX, Omi's own floor is 3.0.6, its API offers nothing); not supported |
+   | 3.0.6–3.0.19 | updates it at setup (D); loaders A, proven by Omi's jig from .19; Omi's 3.0.26 floor (3.0.22, PR #28982) was raised for 3.0.21's loader alone, so Life may go below it; recordings from before Life are lost and the copy says so plainly |
+   | 3.0.20–3.0.21 | syncs it as is with the existing frees-on-delivery warning; never updated; no card, no support pointer |
+   | 3.0.22–3.0.25 | syncs it; quiet update row (D); same risk Omi's own release takes (observed failure: old firmware kept) |
    | 3.0.26 | current |
-   3.0.20/3.0.21 get no update offer and **no card**: they work, and "contact Omi support" is a dead end for a
-   working pendant. One line in the Pendant screen's facts: "Firmware 3.0.21 · Life can't update this version".
-   D's `needsOmiSupport` card goes. Every remaining "Omi app" string goes (`CaptureCondition+Copy.swift:82`,
-   `PendantPairing.swift:63,74`, `OmiCustodyCard.swift:24` if B1 keeps the card, `OmiUpdateCard.swift:166`, the
-   `Omi.swift:255` comment). A test fails on "Omi app" in any user string.
-2. **Not a CV1 → "not supported".** A model read that is neither "Omi CV 1" nor empty (DevKit 1/2, Glass, OpenGlass)
-   ends pairing with "Life works with the Omi pendant (CV1). This one is an <model>." No drain, no update, telemetry
-   reason `unsupported_model`. An unreadable model keeps today's behaviour (revision rules only).
-3. **Updates after setup: catch up first.** The Pendant-screen row (3.0.22–3.0.25) is quiet: one row, never a
-   notification, never on the healthy face's top. Its Update runs the usual sync until nothing is left on the
-   pendant (bounded 15 min, the existing `NotOnTheMac` measure shows progress), then holds and uploads. Copy: "Life
-   saves what's on it first. Nothing is lost." If the sync can't finish: "Update now anyway" says what stays on the
-   pendant and syncs after (the ring survives an update: omi #27949 shows a 3.0.26 unit serving the records 3.0.21
-   left; proven for 3.0.24 → 3.0.26 only by the device run). Why catch up at all: in #27949 those records came back
-   in 3.0.21's framing and Omi's reader rejected them; Life's reader takes both today, but a first device run is
-   unproven and catching up costs only waiting.
-4. **Bundle, don't fetch.** A fetched image would still need a hash Life trusts, and the only trustworthy hash ships in
-   the app (Omi's key is public; releases carry no checksum but GitHub's digest). So a fetch adds egress without
-   removing the app release. New rungs ship as app releases: no new host, nothing in SECURITY.md changes. Owner ask
-   drafted below with this default.
-5. **Vetting a new rung** (written into `docs/voice/research/omi.md`, "Updating it"): a new `Omi_CV1_v*` release is
-   bundled only when (a) it is not `blocked`, its rollout reached 100 %, and two weeks passed with no open
-   install-failure issue; (b) its `minimum_firmware_required` and `required_bootloader_sha256` become Life's offer
-   rules; (c) its storage/custody diff is read against `Omi.swift`; (d) the image SHA-256 is pinned; (e) one device
-   run on the owner's Omi. From 3.0.26 on, Life reads `19B10043` before any update and offers only on an approved
-   loader hash (F1 adds the read now so telemetry shows loaders before the next rung).
-6. **Limitless: document, read the version.** No updater (nothing Life may flash). F2 reads its firmware version
-   (field 3) into `CaptureStatus.firmwareRevision` and reporting, so a unit on untested factory firmware (1.0.1, 1.1.0)
-   shows up; `docs/voice/pendant.md` says Life can't update it and why, and corrects the "unknown service" row.
-7. **Telemetry, fakes, docs** ride on D's `omi_firmware_update` event: add `unsupported_model`, the 3.0.20/21
-   "not offered" outcome (`skipped_revision`), the loader hash class (approved / other / unread, never the hash), and
-   Limitless's version. Fake scenarios for each row of decision 1 plus DevKit and the catch-up-then-update flow.
-   `docs/product.md` (what each state shows), `docs/voice/pendant.md`, glossary ("firmware update", "loader").
+   **3.0.20's floor:** `OmiFirmware.oldestSpoken = [3, 0, 20]` with a Kit test that 3.0.20 drains. B1 owns it (told
+   to the coordinating thread); if B1 lands without it, F1 changes it.
+2. **Not a CV1 → "not supported".** A readable model other than "Omi CV 1" (DevKit 1/2, Glass, OpenGlass) ends
+   pairing with "Life works with the Omi pendant (CV1). This one is an <model>." No drain, no update, telemetry
+   reason `unsupported_model`.
+3. **Every end state stays inside Life.**
+   - Unreadable revision: B1's fail-closed state says "Life couldn't read its firmware", with Try again (re-reads).
+   - Upload failed: Try again (D).
+   - `notInstalled` (old firmware kept, harmless): Try again, by his tap only, never automatic. After a second
+     `notInstalled`: 3.0.6–3.0.19 → "This Omi can't take the update, so Life can't use it" (not supported);
+     3.0.22–3.0.25 → the row goes quiet, it syncs as before.
+   - `unreachable`: Check again (D), then the same as `notInstalled`.
+   - No string names Omi's app or support. The check asserts outcomes: every revision row and failure state maps to
+     an action inside Life or to "not supported" (a Kit table test), plus a test over user strings for "Omi app",
+     "Omi's app", "Omi’s app", "its own app", "Omi's support", "Omi’s support". Strings to change: D's
+     `OmiUpdateCard.swift` (support lines, "save it in the Omi app first"), `CaptureCondition+Copy.swift:82`,
+     `PendantPairing.swift:63,68,74,79`, `OmiCustodyCard.swift:24` if B1 keeps it, the `Omi.swift:255` comment.
+     `apps/android/AGENTS.md:77` is a developer's hand check, not a user string: left.
+4. **Updates after setup: no gate.** The row's Update starts at once; copy: "What's on it stays on it and syncs
+   after." The ring survives an update (omi #27949: a 3.0.26 unit served what 3.0.21 left); the framing problem there
+   is 3.0.20/3.0.21's, which Life never updates. Quiet: one row, never a notification, never at the top of the
+   healthy face.
+5. **Bundle, don't fetch.** A fetched image would still need a hash Life trusts, and the only trustworthy hash ships in
+   the app (Omi's signing key is public; releases carry no checksum but GitHub's digest). So a fetch adds egress
+   without removing the app release. New rungs ship as app releases; no new host.
+6. **Vetting a new rung** (written into `docs/voice/research/omi.md`, "Updating it"): bundled only when (a) not
+   `blocked`, rollout at 100 %, two weeks with no open install-failure issue; (b) its `minimum_firmware_required` and
+   `required_bootloader_sha256` are read and any departure from them is written down with its reason (as for
+   3.0.6–3.0.19 above); (c) its storage/custody diff is read against `Omi.swift`; (d) the image SHA-256 is pinned;
+   (e) one device run. From 3.0.26 on, the loader is readable (`19B10043`): the PR bundling the next rung reads it
+   and offers only on an approved hash. Not built now.
+7. **Limitless: document, read the version.** No updater (nothing Life may flash). F2 reads its firmware version
+   (field 3) into `CaptureStatus.firmwareRevision` and reporting, so a unit on untested factory firmware (1.0.1,
+   1.1.0) shows up; `docs/voice/pendant.md` says Life can't update it and why, and corrects the "unknown service" row.
+8. **Telemetry, fakes, docs** ride on D's `omi_firmware_update` event: add `unsupported_model`, `unsupported_firmware`
+   (< 3.0.6, failed twice), `not_offered` (3.0.20/3.0.21), and Limitless's version. Versions are sent as numbers
+   ("3.0.19"): D already widened SECURITY.md's phone-reporting line for Omi versions; F2 extends it to Limitless's.
+   Fake scenarios for each revision row, DevKit, unreadable revision and each failure. `docs/product.md`,
+   `docs/voice/pendant.md`, glossary.
 
 ## Review findings on D to fix while taking it over
 
 - `upgradeMode: .testAndConfirm` → `.confirmOnly`, as Omi's app and jig: on overwrite-only, test means nothing and the
   post-reset confirm reconnect is a wait that can fail after a good install.
 - Drop its own link and wait 2 s before the uploader's link (Omi's `prepareDFU`), if D doesn't already.
-- `needsOmiSupport` and its card: removed per decision 1.
+- Drop `cv1Hardware`; add the < 3.0.6 bound; `needsOmiSupport` and its card go (decisions 1, 3). Small enough to do in
+  D rather than F1.
 
 ## PRs
 
 - **D** (take over): review on Fable, the fixes above, land after B1.
-- **F1 · no Omi app** (after D): decisions 1, 2, 3, 5's loader read, 7 for Omi. iOS only; Android isn't in the pilot.
-- **F2 · Limitless version + docs** (parallel to F1, independent files): decision 6, docs of decision 5.
+- **F1 · every end inside Life** (after D): decisions 1 (floor if B1 didn't), 2, 3, 4, 8 for Omi. iOS only; Android
+  isn't in the pilot.
+- **F2 · Limitless version + docs** (parallel to F1, independent files): decisions 6's doc, 7, 8 for Limitless.
 
 Two builders at most; D first. Each PR: focused Kit tests, simulator screenshots of its states, one Fable review.
 
@@ -104,15 +123,17 @@ Two builders at most; D first. Each PR: focused Kit tests, simulator screenshots
 1. New firmware arrives only with an app release (recommended), or Life fetches Omi's GitHub releases (new egress to
    github.com, a SECURITY.md line, still pinned by hash, so it saves nothing real)?
 2. 3.0.20/3.0.21 Omis: sync as they are and never update (recommended), or offer one update try (Omi's data: about
-   half of 3.0.21 tries fail harmlessly; a brick is possible in principle, never seen)?
+   half of 3.0.21 tries fail harmlessly; a brick is possible in principle, never seen)? Same question for the few
+   pre-3.0.6 units, which can't be used otherwise (recommended: not supported).
 3. ≤ 3.0.19: recordings made before Life are lost on update (recommended, nothing recorded under Life is), or build
    a reader for the old LittleFS storage first (about a week)?
 
 ## Checks
 
-- Kit: the revision table (each row, unknown revision, unknown model, DevKit model); no user string contains
-  "Omi app"; catch-up gate never uploads with a backlog unless "anyway"; loader-hash parse (44 bytes, status, class).
-- Simulator (fake pendant): screenshots of every row above, DevKit, catch-up then update, each failure.
+- Kit: the revision table (every row's edges: 3.0.5/3.0.6, 3.0.19/3.0.20, 3.0.21/3.0.22, 3.0.25/3.0.26; "Based
+  Hardware Omi" hardware; unreadable model with 3.x; DevKit model; unreadable revision); every row and failure state
+  maps to an action inside Life or "not supported"; the user-string test above; 3.0.20 drains.
+- Simulator (fake pendant): screenshots of every row above, DevKit, the Pendant-screen update, each failure.
 - Device run (owner, below).
 
 ## Device run (owner's Omis, after one TestFlight with D and F1)
@@ -120,8 +141,9 @@ Two builders at most; D first. Each PR: focused Kit tests, simulator screenshots
 1. A 3.0.19 Omi: fresh pairing shows "Update your Omi", update finishes in about a minute, reads 3.0.26, no iOS
    pairing prompt, records and syncs.
 2. A 3.0.20 or 3.0.21 Omi (if one is at hand): pairs and syncs without any update offer or Omi app mention.
-3. An Omi on 3.0.22–3.0.25 with some recording on it: the Pendant row; Update saves first, then updates; the earlier
-   recording appears in Life.
+3. Only if an Omi on 3.0.24 is at hand (3.0.22/3.0.25 were never published, 3.0.23 is blocked, 3.0.24 was
+   allowlist-only, and nothing goes back below 3.0.26): with some recording on it, the Pendant row updates it and the
+   earlier recording appears in Life. Otherwise proven by fakes only.
 4. Fail on purpose: walk away mid-upload → "The update stopped", old firmware works, Try again succeeds.
 5. Battery under 30 % off the charger → asks to charge first.
 6. A Limitless Pendant: Settings shows its firmware version.
@@ -129,8 +151,8 @@ Two builders at most; D first. Each PR: focused Kit tests, simulator screenshots
 
 ## Milestones
 
-- [ ] Plan reviewed · P0
+- [x] Plan reviewed · P0
 - [ ] D landed · D
-- [ ] No Omi app, catch-up, loader read · F1
+- [ ] Every end inside Life · F1
 - [ ] Limitless version and docs · F2
 - [ ] Device run · DR
