@@ -83,8 +83,10 @@ internal struct PhoneSignInWebView: UIViewRepresentable {
                 guard !isDone, let view, let url: String = view.url?.absoluteString,
                     PhoneSignInCatch.matches(url, step.waitForUrlPattern)
                 else { continue }
-                found.cookies = await view.configuration.websiteDataStore.httpCookieStore.allCookies()
-                    .map { .init(name: $0.name, domain: $0.domain, value: $0.value) }
+                let cookies: [PhoneSignInCatch.Cookie] = await view.configuration.websiteDataStore.httpCookieStore
+                    .allCookies().map { .init(name: $0.name, domain: $0.domain, value: $0.value) }
+                guard !isDone else { return }
+                found.cookies = cookies
                 let names: [String] = step.fields.flatMap(\.sources).filter { $0.type == .localStorage }.map(\.name)
                 if !names.isEmpty {
                     let stored: [String: Any] = await script(

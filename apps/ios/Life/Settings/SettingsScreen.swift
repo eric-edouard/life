@@ -83,6 +83,7 @@ struct SettingsScreen: View {
         switch initial {
         case .phone(let page): path = [.phone(page)]
         case .newInstruction(let scope): path = [.instruction(scope)]
+        case .reconnectNetwork(let source): path = [.reconnectNetwork(source: source, label: NetworkName.name(source))]
         case .setting(let key):
             guard let view = life.settings.value else { return }
             guard let section = view.setting(key)?.section ?? view.sections.first(where: { $0.id == key })?.id

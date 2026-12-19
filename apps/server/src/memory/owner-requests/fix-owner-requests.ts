@@ -49,7 +49,7 @@ export interface SignIn {
 
 /**
  * One fix ask: its ref (stable while the cause lasts), its words, and which of the fix's options it offers.
- * Messaging sign-in fixes point to Life on his Mac and clear automatically once the bridge reconnects.
+ * Messaging sign-in fixes point to Life on his phone (its own Sign in pill) or his Mac and clear automatically once the bridge reconnects.
  */
 export interface Fix {
   /** For `fix:budget/*`: the current monthly cap (`budget.monthly`) that `raise` doubles. */
@@ -93,7 +93,7 @@ const signInFixOf = (n: SignIn): Fix => {
   const where = desktopSurfaceWordsOf();
   return n.state === "signed-out"
     ? {
-        context: `${n.label} signed Life out, so its messages stop reaching Life until you sign back in from ${where}.`,
+        context: `${n.label} signed Life out, so its messages stop reaching Life until you sign back in from Life on your phone or ${where}.`,
         network: n.name,
         options: ["show-on-computer", "later"],
         question: `Sign ${n.label} back in?`,

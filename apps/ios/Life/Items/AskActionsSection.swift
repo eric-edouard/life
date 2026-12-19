@@ -1,3 +1,4 @@
+import LifeNavigation
 import LifeThreadState
 import LifeTransport
 import LifeWire
@@ -52,6 +53,7 @@ struct AskActionsSection: View {
     let cancelQueued: () -> Void
     let undo: () -> Void
     @Environment(LifeStore.self) private var life
+    @Environment(OutsideThreadDoor.self) private var door: OutsideThreadDoor?
 
     private var isSend: Bool { requestForOwner?.options.first { $0.id == tapped }?.outgoing == true }
     /// His tap acts once outside Life (sends, adds an event): a failure that may have done it is never
@@ -189,6 +191,10 @@ struct AskActionsSection: View {
             .filter { !(inProgress.isSigningIn && ask.isAnswerable && $0.signsIn == true) }
         let multi =
             requestForOwner.isMultiSelect ? [AnswerPills.Answer(id: AppPillID.donePicks, label: GlanceCopy.done)] : []
+        // A sign-in fix signs back in right here: its pill opens this phone's reconnect page, answering nothing.
+        let signInNetwork: String? = ask.isAnswerable && door != nil ? requestForOwner.signInNetwork : nil
+        let signInHere: [AnswerPills.Answer] =
+            signInNetwork == nil ? [] : [.init(id: AppPillID.signInHere, label: PhoneCopy.signInHere)]
         let hasGuess = look.guess != nil
         let pick: String? =
             !allowRecommendation
@@ -227,7 +233,7 @@ struct AskActionsSection: View {
         let now = life.now()
         let laterEffect = isConfirmed ? nil : requestForOwner.laterEffect(now: now)
         AnswerPills(
-            answers: (hasGuess ? [.init(id: AppPillID.guess, label: GlanceCopy.yes)] : []) + multi
+            answers: signInHere + (hasGuess ? [.init(id: AppPillID.guess, label: GlanceCopy.yes)] : []) + multi
                 + options.map { option in
                     let outOfReachWhy =
                         isOutOfReach ? SendTap.outOfReachReason(for: option, on: requestForOwner) : nil
@@ -240,7 +246,8 @@ struct AskActionsSection: View {
                     )
                 }
                 + (requestForOwner.isAboutWho && !hasSkipOption ? [.init(id: AppPillID.skip, label: UICopy.skip)] : []),
-            recommended: hasGuess ? AppPillID.guess : pick,
+            recommended: signInNetwork != nil && allowRecommendation
+                ? AppPillID.signInHere : hasGuess ? AppPillID.guess : pick,
             sends: sends,
             // Hide Later when the server has not supplied a return time (`askAgainAt`; SHARED-RULES §11).
             hasLater: !requestForOwner.isAboutWho && requestForOwner.laterEffect(now: now) != nil,
@@ -261,11 +268,16 @@ struct AskActionsSection: View {
             },
             disabled: disabled,
             identify: { id in
-                id == AppPillID.donePicks || options.contains { $0.id == id } ? AID.askAnswer(ask.ref, id) : nil
+                id == AppPillID.donePicks || id == AppPillID.signInHere || options.contains { $0.id == id }
+                    ? AID.askAnswer(ask.ref, id) : nil
             },
             say: { id in
                 if id == AnswerPills.later { return later() }
                 if id == AppPillID.skip { return skip() }
+                if id == AppPillID.signInHere, let signInNetwork {
+                    door?.open(.settings(.reconnectNetwork(signInNetwork)))
+                    return
+                }
                 if id == AppPillID.donePicks {
                     let all = ticked(requestForOwner)
                     return answerPicks(requestForOwner.options.map(\.id).filter(all.contains))

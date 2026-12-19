@@ -108,6 +108,8 @@ nonisolated public enum PhoneCopy {
     public static let replace: String = "Replace"
     /// Reconnect a signed-out messaging bridge from this phone.
     public static let reconnect: String = "Reconnect"
+    /// A sign-in fix card's pill: reconnect that network from this phone.
+    public static let signInHere: String = "Sign in on this phone"
     /// Continue a multi-step flow.
     public static let continueAction: String = "Continue"
     /// Attachment source: Photos library.

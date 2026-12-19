@@ -233,11 +233,13 @@ The dated picks behind each line are in [`design/philosophy.md`](design/philosop
   on) to draft a reply as a card shown on Home and in the chat; off, no drafts are made automatically. The agent can
   leave a conversation alone, use the current thread or check related conversations, memory and matters. Edit changes
   the shared draft, Later defers it, and only Send approves the displayed words for the named chat.
-- Settings → Messaging shows a Reconnect row on any added messaging bridge that signed out and supports non-secret
-  phone sign-in (`canReconnectFromPhone`: WhatsApp or Telegram via phone pairing code / QR, or LINE via its saved Mac
-  form's PIN; disabled while out of reach). Tapping Reconnect walks through the bridge's non-secret step on the phone
-  (`reconnect_messaging_network`, phone token only), with Copy on pairing codes/PINs and automatic status refresh once
-  connected. Browser-cookie networks (Instagram, Messenger, LinkedIn) and initial setup keys remain Mac steps.
+- Settings → Messaging shows a Reconnect row on any added messaging bridge (past its app keys) that needs signing in
+  (`canReconnectFromPhone`; disabled while out of reach). Tapping Reconnect walks through the bridge's own step on the
+  phone (`reconnect_messaging_network`, phone token only): a pairing code or QR (WhatsApp, Telegram), Telegram's 2FA
+  password, LINE's saved form PIN or email and password, or a non-persistent web view (Instagram, Messenger, LinkedIn),
+  with Copy on codes and PINs and a status refresh once connected. A sign-in fix card (`fix:signed-out/…`,
+  `fix:not-linked/…`) leads with a recommended "Sign in on this phone" pill that opens the same page; it answers nothing.
+  Adding a bridge and Telegram's app keys stay Mac steps.
 - An agent's chat-draft card notifies as "Draft for Mai is ready", every bubble whole in its body and its expanded view,
   never a chat strip or picture. Its actions are Send, Edit… (opens the chat) and Later; no Send on a card that asks who it goes to or whose draft is being redone. Send reads the draft again
   first and sends nothing if it changed ("That draft changed. Open the chat"); "Mai wrote since" stops it as Life words

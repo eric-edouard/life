@@ -21,7 +21,6 @@ const {
 } = matrixService;
 
 import { pendingAppKeys } from "./app-keys";
-import { canReconnectFromPhone } from "./bridge-check";
 import {
   afterLinked,
   ensureBridgeAdded,
@@ -652,7 +651,7 @@ const startPhoneReconnect = async (
   return phoneAnswerOf(n, step, alternateFlowFor(n, chosen));
 };
 
-/** Advances one `user_input` or `display_and_wait` step during a phone bridge reconnect. */
+/** Advances one `user_input`, `cookies` or `display_and_wait` step during a phone bridge reconnect. */
 const advancePhoneReconnect = async (
   n: Network,
   a: PhoneNetworkReconnect,
@@ -700,9 +699,6 @@ export const reconnectMessagingNetwork = async (
     throw notDone(
       `${n.label} isn't set up on your computer yet. Set it up in Life on your computer.`
     );
-  }
-  if (!canReconnectFromPhone(n)) {
-    throw notDone(`${n.label} signs in through a browser on your computer.`);
   }
   const hasStepFields =
     a.loginId !== undefined ||

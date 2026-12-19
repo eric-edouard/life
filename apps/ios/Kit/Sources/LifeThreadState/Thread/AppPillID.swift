@@ -6,4 +6,6 @@ public enum AppPillID {
     public static let guess = "life.guess"
     /// Submit the selected options together.
     public static let donePicks = "life.done-picks"
+    /// Open this phone's reconnect page for a sign-in fix's network (`RequestForOwner.signInNetwork`).
+    public static let signInHere: String = "life.sign-in-here"
 }

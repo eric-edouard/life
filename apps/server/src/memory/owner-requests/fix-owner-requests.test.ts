@@ -38,7 +38,7 @@ test("the fix list: a bridge to sign in (signed out, or never linked) offers Sho
   expect(fixesOf(signIns, undefined, "2026-11")).toMatchObject([
     {
       context:
-        "LINE signed Life out, so its messages stop reaching Life until you sign back in from the Life menu bar on your computer.",
+        "LINE signed Life out, so its messages stop reaching Life until you sign back in from Life on your phone or the Life menu bar on your computer.",
       network: "line",
       options: ["show-on-computer", "later"],
       question: "Sign LINE back in?",

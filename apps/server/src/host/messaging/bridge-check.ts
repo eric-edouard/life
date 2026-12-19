@@ -8,10 +8,6 @@ import type { Network } from "../../sources/shared/networks";
 import { NETWORKS } from "../../sources/shared/networks";
 import { needsAppKeys } from "./app-keys";
 
-/** Whether a network's bridge can be reconnected from his phone (all bridged networks once added and configured with any app keys). */
-export const canReconnectFromPhone = (n: Network): boolean =>
-  n.loginFlow.length > 0;
-
 /**
  * One network's bridge, as last checked: what it found, the command that fixes it, whether it waits on his keys or a
  * sign-in (`needsSignIn`), whether it can reconnect from his phone (`canReconnectFromPhone`), and whether he is signed
@@ -76,9 +72,8 @@ async function readLiveBridgeCheck(n: Network): Promise<BridgeCheck> {
     const why = matrixService.bridgeBlockOf(n.name, logins);
     return why
       ? {
-          ...(needsSignIn && canReconnectFromPhone(n)
-            ? { canReconnectFromPhone: true as const }
-            : {}),
+          // An added bridge past its keys that needs signing in: every network's sign-in runs from his phone.
+          ...(needsSignIn ? { canReconnectFromPhone: true as const } : {}),
           isAdded: true,
           ...(needsSignIn ? { needsSignIn: true as const } : {}),
           ...(signIn === "never-linked" ? { neverLinked: true as const } : {}),

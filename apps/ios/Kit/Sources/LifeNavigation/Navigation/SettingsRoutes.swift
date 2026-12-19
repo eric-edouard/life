@@ -12,10 +12,12 @@ public enum ProfilePart: String, CaseIterable, Hashable, Sendable {
 }
 
 public enum SettingsPlace: Hashable, Sendable {
-    case phone(PhonePage)
-    case setting(String)
     /// A new instruction on one subject, its scope fixed (a matter's or a chat's Add rule).
     case newInstruction(InstructionScope)
+    case phone(PhonePage)
+    /// A messaging network's reconnect page, by its source (a sign-in fix's Sign in on this phone).
+    case reconnectNetwork(String)
+    case setting(String)
 
     public init(_ raw: String) {
         self = PhonePage(rawValue: raw).map(Self.phone) ?? .setting(raw)
