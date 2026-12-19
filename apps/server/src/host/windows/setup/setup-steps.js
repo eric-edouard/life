@@ -175,8 +175,9 @@ export function stepAnswerOf(id, ctx) {
         if (S.saveWhy) {
           return "Try again";
         }
-        if (S.speechChoice === S.computer.speech.recheck)
+        if (S.speechChoice === S.computer.speech.recheck) {
           return "Check this model";
+        }
         return S.speechChoice === S.computer.speech.model
           ? "Use this model"
           : "Install on this PC";
@@ -822,9 +823,9 @@ export function createStepsUI(ctx) {
       const voiceLine = voice ? `<li>${voiceWhere}</li>` : "";
       // What's next on the phone follows whether one is paired now, so a phone paired later, or a reload, reads right.
       const phone =
-        S.app?.phonePaired !== true
-          ? "<li>Pair your iPhone when you’re ready: right-click the Life icon, then <b>Pair an app…</b></li>"
-          : "<li>Record a voice note, or ask Life a question.</li><li>Your requests and answers show up there.</li>";
+        S.app?.phonePaired === true
+          ? "<li>Record a voice note, or ask Life a question.</li><li>Your requests and answers show up there.</li>"
+          : "<li>Pair your iPhone when you’re ready: right-click the Life icon, then <b>Pair an app…</b></li>";
       return `${mark()}<h2 class="q">Life is set up</h2><p class="lead">You can close this page. Life keeps running in the background.</p><div class="tile"><h3 class="grp">Now, on this PC</h3><ul class="checks"><li>${reading}</li>${voiceLine}<li>First results take a while, often a few hours. They grow overnight.</li></ul></div><div class="tile"><h3 class="grp">Where Life lives</h3><ul class="checks"><li>The <b>L</b> icon in the taskbar, by the clock (it may be under the ^ arrow).</li><li>Right-click it for <b>Set up Life…</b>, <b>Pair an app…</b> and <b>Quit Life</b>.</li></ul></div><div class="tile"><h3 class="grp">Next, on your iPhone</h3><ul class="checks">${phone}</ul></div><div class="chips"><button type="button" class="chip" data-review>Review setup</button></div><div class="say closed" hidden id="closed">Your browser kept this tab open. You can close it now.</div>`;
     },
     sources() {

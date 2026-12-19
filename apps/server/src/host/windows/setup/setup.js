@@ -18,9 +18,9 @@ import {
   creditsDone,
   enterPair,
   FAR,
-  isFinished,
   hasEnabledSources,
   integrationWithId,
+  isFinished,
   LANGS,
   live,
   memoryLanguage,
@@ -76,10 +76,11 @@ const RUNNING = new Set();
  * changes under a running command (its answer landing in a poll) never cuts it. */
 function abortStreamsOutside(page) {
   for (const running of RUNNING) {
-    if (running.page !== page) {
-      running.own.abort();
-      RUNNING.delete(running);
+    if (running.page === page) {
+      continue;
     }
+    running.own.abort();
+    RUNNING.delete(running);
   }
 }
 addEventListener("pagehide", () => abortStreamsOutside(""));
@@ -652,7 +653,7 @@ async function readFrom() {
 
 async function startVoice() {
   S.saveWhy = "";
-  if (Boolean(S.speechProgress)) {
+  if (S.speechProgress) {
     return;
   }
   const local = S.computer?.speech && S.speechChoice !== "mai";

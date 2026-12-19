@@ -527,7 +527,9 @@ export function jobWorker(
 
   return {
     markWake(sourceId: string, at: number) {
-      if (!config.heyLife || stopped) return false;
+      if (!config.heyLife || stopped) {
+        return false;
+      }
       mark = { sourceId, at };
       return true;
     },

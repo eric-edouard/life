@@ -72,7 +72,7 @@ const matterLineOf = (id: string) =>
 const asksBeforeOf = (db: AgentService["db"], entry: number, n = 1) =>
   db
     .query<{ asked_at: string; id: number }, [number, number]>(
-      `select id, asked_at from thread_entry where id < ? and words is not null and deleted_at is null order by id desc limit ?`
+      "select id, asked_at from thread_entry where id < ? and words is not null and deleted_at is null order by id desc limit ?"
     )
     .all(entry, n);
 

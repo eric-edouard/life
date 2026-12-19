@@ -583,7 +583,6 @@ export async function superviseCommand(): Promise<number> {
   // A first read that failed leaves Life running and opens no page: the next minute reconciles again.
   const first = await supervisor.reconcile().catch((error: unknown) => {
     reportSupervisorError(error);
-    return undefined;
   });
   if (first === undefined) {
     // Nothing known yet: no page opens on a guess.

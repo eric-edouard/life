@@ -40,8 +40,9 @@ test("offline model switching validates the new files, preserves the last workin
       join(project, "uv.lock"),
       join(project, "pyproject.toml"),
       join(project, "fixtures", "two-voices.ogg"),
-    ])
+    ]) {
       put(file);
+    }
     expect(hasSpeechBundle(at)).toBe(true);
     const calls: string[] = [];
     let fail = "";
@@ -54,8 +55,10 @@ test("offline model switching validates the new files, preserves the last workin
       expect(env).not.toHaveProperty("OPENROUTER_API_KEY");
       expect(env).not.toHaveProperty("HF_TOKEN");
       expect(env.HF_HUB_OFFLINE).toBe(action === "check" ? "1" : undefined);
-      if (action === "sync") put(at.python);
-      if (action === "download")
+      if (action === "sync") {
+        put(at.python);
+      }
+      if (action === "download") {
         put(
           join(
             home,
@@ -64,6 +67,7 @@ test("offline model switching validates the new files, preserves the last workin
             "weights"
           )
         );
+      }
       return Promise.resolve({ code: action === fail ? 1 : 0 });
     };
     const install = (id: string, gb = 20) =>
