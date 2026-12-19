@@ -22,6 +22,7 @@ import {
 } from "./codex-component";
 import {
   downloadCodex,
+  extractCodexFiles,
   latestCodexVersion,
   unpackCodex,
 } from "./codex-package";
@@ -322,6 +323,65 @@ describe("codex leases", () => {
 });
 
 describe("codex archive bounds", () => {
+  // Regression case: windows-codex-unpack-stall. Under Bun, modern-tar's web decoder stopped pulling an entry's body
+  // once it held its input back: executables after other entries, read in large gzip chunks (Bun 1.5 on Windows), left
+  // `sign-in codex update` waiting forever in its download stage.
+  it("unpacks executables read in large gzip chunks without stalling", async () => {
+    await using dir = await temporary();
+    const file = join(dir.root, "fixture.tgz");
+    const random = (size: number): Uint8Array => {
+      const bytes = new Uint8Array(size);
+      for (let at = 0; at < size; at += 65_536) {
+        crypto.getRandomValues(bytes.subarray(at, at + 65_536));
+      }
+      return bytes;
+    };
+    const exe = random(4 * 1_048_576);
+    await Bun.Archive.write(
+      file,
+      {
+        ...Object.fromEntries(
+          Array.from({ length: 30 }, (_, i) => [
+            `package/vendor/other-${i}.dll`,
+            random(300_000),
+          ])
+        ),
+        "package/vendor/x86_64-pc-windows-msvc/bin/codex.exe": exe,
+        "package/vendor/x86_64-pc-windows-msvc/bin/codex-code-mode-host.exe":
+          exe,
+      },
+      { compress: "gzip" }
+    );
+    const gzipped = await Bun.file(file).bytes();
+    const chunk = 1_048_576;
+    let at = 0;
+    const input = new ReadableStream<Uint8Array<ArrayBuffer>>({
+      pull(controller) {
+        if (at >= gzipped.length) {
+          controller.close();
+          return;
+        }
+        controller.enqueue(gzipped.slice(at, at + chunk));
+        at += chunk;
+      },
+    });
+    await extractCodexFiles(
+      input,
+      dir.root,
+      new Map([
+        ["package/vendor/x86_64-pc-windows-msvc/bin/codex.exe", "codex.exe"],
+        [
+          "package/vendor/x86_64-pc-windows-msvc/bin/codex-code-mode-host.exe",
+          "codex-code-mode-host.exe",
+        ],
+      ])
+    );
+    for (const name of ["codex.exe", "codex-code-mode-host.exe"]) {
+      expect(await readFile(join(dir.root, name))).toStrictEqual(
+        Buffer.from(exe)
+      );
+    }
+  }, 15_000);
   it.each(["codex", "codex-code-mode-host"])(
     "refuses a package containing only %s",
     async (name) => {

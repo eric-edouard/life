@@ -2,8 +2,8 @@ import { createWriteStream } from "node:fs";
 import { join } from "node:path";
 import { pipeline } from "node:stream/promises";
 
-import type { ParsedTarEntry } from "modern-tar";
-import { createTarDecoder } from "modern-tar";
+import type { TarHeader } from "modern-tar";
+import { unpackTar } from "modern-tar/fs";
 import { z } from "zod";
 
 import { MIN } from "../../core/clock";
@@ -110,14 +110,14 @@ const unpackCodex = async (
     throw new CodexUnpackError("Unsupported Codex platform.");
   }
   const prefix = `package/vendor/${target.triple}/bin/`;
-  const output = join(folder, target.exe);
   const host = codexHostName(platform);
   try {
-    await extractNative(
-      archive,
+    await extractCodexFiles(
+      Bun.file(archive).stream(),
+      folder,
       new Map([
-        [prefix + target.exe, output],
-        [prefix + host, join(folder, host)],
+        [prefix + target.exe, target.exe],
+        [prefix + host, host],
       ])
     );
   } catch (error) {
@@ -130,50 +130,52 @@ const unpackCodex = async (
       : "Could not unpack the Codex archive.";
     throw new CodexUnpackError(message, { cause: error });
   }
-  return output;
+  return join(folder, target.exe);
 };
 
-const extractNative = async (
-  archive: string,
+/**
+ * Writes the `expected` members (archive name → file name in `folder`) of the gzipped tar `gzipped`. modern-tar's
+ * push-based Node unpacker, not its web decoder: under Bun the decoder's entry body stops being pulled once the decoder
+ * holds its input back, which large gzip chunks (Bun 1.5 on Windows) trigger, and the download stage then never ends.
+ */
+const extractCodexFiles = async (
+  gzipped: ReadableStream<Uint8Array<ArrayBuffer>>,
+  folder: string,
   expected: Map<string, string>
 ): Promise<void> => {
   let count = 0;
   const found = new Set<string>();
-  const input = Bun.file(archive)
-    .stream()
-    .pipeThrough(new DecompressionStream("gzip"))
-    .pipeThrough(bounded(MAX_EXPANDED))
-    .pipeThrough(createTarDecoder({ strict: true }));
-  await input.pipeTo(
-    new WritableStream<ParsedTarEntry>({
-      async write({ header, body }: ParsedTarEntry): Promise<void> {
-        count += 1;
-        if (
-          count > MAX_ENTRIES ||
-          !header.name.startsWith("package/") ||
-          UNSAFE_PATH.test(header.name) ||
-          (header.type !== "file" && header.type !== "directory")
-        ) {
-          throw new Error("Unsafe Codex archive.");
-        }
-        const output = expected.get(header.name);
-        if (output === undefined) {
-          await body.cancel();
-          return;
-        }
-        if (
-          found.has(header.name) ||
-          header.type !== "file" ||
-          header.size === 0
-        ) {
-          throw new Error("Invalid Codex executable entry.");
-        }
-        found.add(header.name);
-        await pipeline(
-          body,
-          createWriteStream(output, { flags: "wx", mode: 0o500 })
-        );
-      },
+  const isWanted = (header: TarHeader): boolean => {
+    count += 1;
+    if (
+      count > MAX_ENTRIES ||
+      !header.name.startsWith("package/") ||
+      UNSAFE_PATH.test(header.name) ||
+      (header.type !== "file" && header.type !== "directory")
+    ) {
+      throw new Error("Unsafe Codex archive.");
+    }
+    if (!expected.has(header.name)) {
+      return false;
+    }
+    if (found.has(header.name) || header.type !== "file" || header.size === 0) {
+      throw new Error("Invalid Codex executable entry.");
+    }
+    found.add(header.name);
+    return true;
+  };
+  await pipeline(
+    gzipped
+      .pipeThrough(new DecompressionStream("gzip"))
+      .pipeThrough(bounded(MAX_EXPANDED)),
+    unpackTar(folder, {
+      filter: isWanted,
+      fmode: 0o500,
+      map: (header: TarHeader): TarHeader => ({
+        ...header,
+        name: expected.get(header.name) ?? "",
+      }),
+      strict: true,
     })
   );
   if (found.size !== expected.size) {
@@ -222,6 +224,7 @@ export {
   CodexUnpackError,
   codexVersion,
   downloadCodex,
+  extractCodexFiles,
   isCodexUnpackError,
   latestCodexVersion,
   unpackCodex,
