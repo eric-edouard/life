@@ -5,7 +5,7 @@ import {
   aiCommand,
   aiPicks,
   enterPair,
-  isPairedSinceEntry,
+  notePhoneOnPairStep,
   LANGS,
   live,
   nextStep,
@@ -939,11 +939,13 @@ test('windows-pair-entry (#3742): "Pair an app…" on a paired install stays on 
   enterPair(null);
   expect(S.pairedAtEntry).toBeUndefined();
   // The first answer only notes the phone already paired: no closing screen, now or on later polls.
-  expect(isPairedSinceEntry({ phonePaired: true, started: true })).toBe(false);
-  expect(isPairedSinceEntry({ phonePaired: true, started: true })).toBe(false);
+  expect(notePhoneOnPairStep({ phonePaired: true, started: true })).toBe(false);
+  expect(notePhoneOnPairStep({ phonePaired: true, started: true })).toBe(false);
   expect(S.pairedAtEntry).toBe(true);
   // A first setup still ends when the phone pairs.
   enterPair({ phonePaired: false });
-  expect(isPairedSinceEntry({ phonePaired: false, started: true })).toBe(false);
-  expect(isPairedSinceEntry({ phonePaired: true, started: true })).toBe(true);
+  expect(notePhoneOnPairStep({ phonePaired: false, started: true })).toBe(
+    false
+  );
+  expect(notePhoneOnPairStep({ phonePaired: true, started: true })).toBe(true);
 });

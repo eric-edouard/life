@@ -222,11 +222,11 @@ export const isFinished = (app) =>
   app?.started === true && app.phonePaired === true;
 
 /**
- * Whether `/app`'s answer on the pair step shows a phone paired since he entered it. The first answer after an
+ * Notes `/app`'s answer on the pair step; true when it shows a phone paired since he entered it. The first answer after an
  * unanswered entry only notes the phone it finds: a paired install's "Pair an app…" stays on the code (#3742).
  * @param {{ phonePaired?: boolean }} app
  */
-export function isPairedSinceEntry(app) {
+export function notePhoneOnPairStep(app) {
   const paired = app.phonePaired === true;
   S.pairedAtEntry ??= paired;
   return S.pairedAtEntry === false && paired;
@@ -234,7 +234,7 @@ export function isPairedSinceEntry(app) {
 
 /**
  * The pair step entered, with `/app`'s last answer: none yet notes nothing, and its first answer on this step does
- * (`isPairedSinceEntry`, #3742).
+ * (`notePhoneOnPairStep`, #3742).
  * @param {{ phonePaired?: boolean } | null} app
  */
 export function enterPair(app) {

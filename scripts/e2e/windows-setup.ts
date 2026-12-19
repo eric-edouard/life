@@ -239,6 +239,7 @@ const appOf = async (page: Page): Promise<{ phonePaired?: boolean }> =>
     await page.evaluate(async (): Promise<unknown> => {
       const reply = await fetch("/app", {
         headers: { authorization: `Bearer ${sessionStorage.getItem("key")}` },
+        signal: AbortSignal.timeout(15_000),
       });
       return reply.json();
     })

@@ -17,7 +17,7 @@ import {
   aiPicks,
   creditsDone,
   enterPair,
-  isPairedSinceEntry,
+  notePhoneOnPairStep,
   FAR,
   hasEnabledSources,
   integrationWithId,
@@ -90,7 +90,7 @@ import {
  * @property {string} openedUrl
  * @property {string} origin
  * @property {string} originWhy
- * @property {boolean} pairedAtEntry
+ * @property {boolean | undefined} pairedAtEntry
  * @property {number} pairSince
  * @property {string} phone
  * @property {Record<string, boolean>} picked
@@ -1274,7 +1274,7 @@ function watchPhone() {
   if (!S.started || stepNow() !== "pair" || S.done) {
     return;
   }
-  if (isPairedSinceEntry(S.app)) {
+  if (notePhoneOnPairStep(S.app)) {
     finish();
   }
 }

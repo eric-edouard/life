@@ -58,7 +58,6 @@ const SERVER = z.object({
 const REGISTERED = z.object({ client_id: z.string() });
 const TOKENS = z.object({
   access_token: z.string(),
-  refresh_token: z.string(),
 });
 const REPLY = z.object({
   error: z.object({ message: z.string() }).optional(),
@@ -93,7 +92,7 @@ const bindPhone = async (): Promise<Endpoint> => {
   presetMinimal(builder);
   builder.relayMode(RelayMode.disabled());
   builder.secretKey(SecretKey.generate().toBytes());
-  return await builder.bind();
+  return await within("binding the phone", builder.bind());
 };
 
 /** `life/pair/1`: the code, the QR-only proof and this phone's id on one stream; true on the host's "ok". */
@@ -203,7 +202,6 @@ export interface PairedPhone {
   /** One `tools/call` to `/mcp` as the phone makes it: the result's text, or a thrown error. */
   call: (name: string, args?: Record<string, unknown>) => Promise<string>;
   close: () => Promise<void>;
-  refreshToken: string;
 }
 
 /**
@@ -381,7 +379,6 @@ export async function pairPhone(
         connection.close(0n, []);
         await within("closing the phone", phone.close()).catch(() => undefined);
       },
-      refreshToken: tokens.refresh_token,
     };
   } catch (error) {
     await within("closing the phone", phone.close()).catch(() => undefined);
@@ -403,12 +400,11 @@ if ($g) { Get-NetUDPEndpoint -OwningProcess $g.OwningProcess -ErrorAction Silent
     stderr: "ignore",
     stdout: "pipe",
   });
-  const lines = (
-    await within(
-      "reading the gateway's sockets",
-      new Response(run.stdout).text()
-    )
-  )
+  const said = await within(
+    "reading the gateway's sockets",
+    new Response(run.stdout).text()
+  ).finally(() => run.kill());
+  const lines = said
     .split("\n")
     .map((line) => line.trim().split(" "))
     .filter((parts) => parts.length === 3);
