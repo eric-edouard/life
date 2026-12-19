@@ -1,4 +1,4 @@
-# Windows, fixed once: every gap closed and proven without a Windows device [REVIEWING]
+# Windows, fixed once: every gap closed and proven without a Windows device [IMPLEMENTING]
 
 Created: 2026-12-19
 Updated: 2026-12-19
@@ -24,25 +24,36 @@ real PC is a formality.
 - **Extend the required Windows job; no new workflow.** `windows-codex.yml` already runs on every promotion via
   `portable.yml`, so its new jobs gate promotion with no change to `docs/workflow.md`.
 - **Test the shipped binary with no test switches.** Freezes come from suspending the process from outside, and the
-  update feed is baked at build time with the existing `LIFE_UPDATE_FEED_URL` define. This keeps the "no compat paths"
-  and "nothing leaves the Mac" rules intact.
+  update feed is the runtime local-folder feed that already ships (`LIFE_UPDATE_FEED`, `update.ts:54`). Faults come
+  from planting a live-pid lock file and from killing a child; both are real states the shipped code meets. This keeps
+  the "no compat paths" and "nothing leaves the Mac" rules intact.
 - **No live remotes in automatic runs.** Pairing uses a loopback fixture, and the n0 relay is used only in the manual
-  M8 proof. The runner rules require synthetic, read-only and secret-free runs.
+  M8 proof. The runner rules require synthetic, read-only and secret-free runs. The shipped gateway always binds n0's
+  relay (`mac-link.ts:118`), so the pairing job blocks `life.exe` outbound with a Windows firewall rule; anything that
+  still works then works on loopback alone.
 - **Diagnostics come first.** The next failure, on a runner or a PC, must name its own cause. It goes out as consented,
   fixed-word events through the setup-reporting path that already exists (#3734). No new third party.
-- **Off-loop reads.** The supervisor and setup page must never run a synchronous read that can block on the loop that
-  serves the page and the tray. Bounded is not enough: `withSyncLock` blocks up to 10 s with `Atomics.wait`.
-- **Rejected:** a fake iPhone on the live relay (a second implementation plus a live remote); a runtime feed variable
+- **Nothing on the supervisor's loop waits on a lock.** Its two lock waits are setup reporting's settings write
+  (`setup-server.ts:405` → `setup-reporting.ts:136` → `settings.ts:449`) and the tray's handoff ack and dismiss
+  (`supervise.ts:566,574` → `computer-handoffs.ts:79`). Each becomes try-once and non-blocking: a busy lock skips that
+  write and logs it. `appAnswer` takes no lock and stays as it is.
+- **A lock's holder must be its writer.** `isLiveLock` trusts any live pid, and Windows reuses pids fast. A process
+  created after the lock file's mtime cannot have written it (`GetProcessTimes` through the existing FFI). No change
+  to the lock format.
+- **Rejected:** moving `appAnswer` to a worker (it takes no lock); `NtSuspendProcess` as the freeze test (it freezes
+  every thread, so it passes with or without the fix); a fake PostHog endpoint (the host is fixed and a CI build sends
+  nothing); a fake iPhone on the live relay (a second implementation plus a live remote); a runtime feed variable
   and a compiled-out freeze switch (switches in shipping code); a weekly AWS run (recurring spend and a live remote).
 
 ## Affected callers
 
 - **Supervisor:** `host/windows/supervise.ts` (the loop, the tray and the children) and `setup-server.ts` (`/app`,
   `/run`).
-- **Sync reads on that loop:** `status/app-answer.ts` (`hasPairedPhone`, `readOwner`, `localKey`, `settings`) and
-  `core/lock.ts` `withSyncLock` (`oauth-store.ts`, `settings.ts`, `computer-handoffs.ts`).
+- **Lock waits on that loop:** `setup-reporting.ts` → `core/settings.ts` and `computer-handoffs.ts`, both through
+  `core/lock.ts` `withSyncLock`. Lock identity also guards the gateway's `hold("gateway")` (`host/gateway.ts:35`).
 - **Packaging:** `scripts/packaging/windows.ts` and `windows-t3.ts`; `check-windows-install.ps1`.
-- **CI:** `.github/workflows/windows-codex.yml`, `portable.yml` (`windows` job), `scripts/ci/hosted-plan.ts`.
+- **CI:** `.github/workflows/windows-codex.yml`, `portable.yml` (`windows` job), `scripts/gates/hosted-plan.ts`
+  (`WINDOWS_PATHS` gains `core/lock.ts`, `host/http/mac-link.ts`, `host/connector/` and `host/status/`).
 - **Reporting:** `host/windows/setup-reporting.ts`, `SECURITY.md` "What leaves the Mac", and
   `scripts/gates/what-leaves.test.ts`.
 
@@ -71,7 +82,7 @@ Real gaps only. Mac-only sources (iMessage, Notes, Photos and the rest), launchd
 |---|---|---|---|
 | G1 | Testing | Nothing drives setup in a browser on Windows. | `windows-codex.yml` |
 | G2 | Testing | No synthetic phone pairs over the relay and then calls `/mcp`. | #1956, #2863 |
-| G3 | Testing | No update from N to N+1 runs in CI. CI packages carry no feed. | `windows.ts:181` |
+| G3 | Testing | No update from N to N+1 runs in CI. | `update.ts:54` |
 | G4 | Testing | Nothing tests a supervisor freeze or crash, "Restart Life", job-object grandchildren, or quitting during a nightly. | #2460 |
 | G5 | Testing | No real Ask Life or T3 turn runs in the installed app. | plan AskLife |
 | G6 | Testing | Local speech is never installed and checked in CI, and no voice note goes through. | `windows-local-speech.md` |
@@ -79,8 +90,7 @@ Real gaps only. Mac-only sources (iMessage, Notes, Photos and the rest), launchd
 | G8 | Pairing | The cause of the pilot's pairing error is unknown. | this plan |
 | G9 | Pairing | No public web address on Windows. Phone pairing depends on the iroh native module loading. | #2775, `phone-link.ts` |
 | G10 | Supervisor | A crashed child restarts on a fixed delay with no backoff or crash-loop limit. The Mac's doubles up to 300 s. | `supervise.ts`, `Supervisor.swift:7` |
-| G11 | Supervisor | Sleep and wake are not handled. | `Supervisor.swift:379` |
-| G12 | Supervisor | It awaits in-process sync reads (`appAnswer`) on its one loop. A blocking read freezes the page, tray and pairing together. | hang review |
+| G12 | Supervisor | Its one loop waits on file locks for up to 10 s each (setup reporting's settings write, the tray's handoff ack). A busy lock freezes the page, the tray and pairing together. | `setup-reporting.ts:136`, `supervise.ts:566` |
 | G13 | Setup | #3742: "Pair an app…" can land on the closing screen. | #3742 |
 | G14 | Install | Auto-launch after install is unverified, and `life.exe` has no icon when built on a Mac. | pilot |
 | G15 | Install | Unsigned builds, so SmartScreen shows "Run anyway". The owner chose this. | `releasing.md` |
@@ -89,108 +99,125 @@ Real gaps only. Mac-only sources (iMessage, Notes, Photos and the rest), launchd
 | G18 | Tray | No toast notifications. The nightly report notifies nothing on Windows. | `platform.ts:137` |
 | G19 | Docs | `use/windows.md` still says "cloud transcription only". | `use/windows.md` |
 | G20 | Backups | A restore on Windows has never been proven. | inventory |
-| G22 | Locks | A stale lock whose pid Windows has reused counts as live until reboot (`isLiveLock`: pid alive and newer than boot). Each `withSyncLock` then blocks the loop for 10 s and throws. A strong candidate for the pilot's pairing error (G8): OAuth redeem goes through `oauth.lock`. | `core/lock.ts:64` |
+| G22 | Locks | A lock left by a killed process counts as live while another process holds its reused pid (`isLiveLock`). Worst case: `taskkill /F` leaves the gateway's `hold` file, and the next gateway's `waitToTake` waits forever, so the gateway never binds and pairing fails. The strongest candidate for G8. | `core/lock.ts:55`, `gateway.ts:35`, `children.ts:196` |
 | G21 | Speech | The search worker has never run on Windows. Windows speech runs on CPU and is slow on weak PCs. | #2693 |
 
-Out of scope unless the owner asks: messaging bridges on Windows, Windows signing (G15), and ARM64.
+Out of scope unless the owner asks: messaging bridges on Windows, Windows signing (G15), and ARM64. Sleep and wake (the
+Mac's handling) has no named failure and can't be tested on a hosted runner, so only M8's manual pass looks at it.
 
 ## Testing strategy without a Windows device
 
-Extend the Windows job promotion already requires (`windows-codex.yml`, through `portable.yml`'s `windows` job),
-split into parallel jobs that each stay under 45 minutes. No new workflow and no change to promotion's rules.
+Extend the Windows job promotion already requires (`windows-codex.yml`, through `portable.yml`'s `windows` job). Build
+the installer once and fan it out as an artifact to parallel jobs, each under 45 minutes. No new workflow, and no change
+to promotion's rules.
 
-Test the shipped binary, with no test-only switches in it:
-
-- A freeze is the real supervisor process suspended from outside (`NtSuspendProcess` via P/Invoke).
-- An update feed is baked at build time with the existing `LIFE_UPDATE_FEED_URL` define, pointed at a loopback feed.
-
-**The build.** A macOS job stages the T3 bundle, as `windows-t3-isolation.yml` already does, and passes it as an
-artifact, so the Windows build carries T3. Without that bundle, `copyWindowsT3` silently ships no T3. The Windows
-runner compiles the build, so the icon and version metadata are real. It differs from a release only in having no
-Google client (that build secret is absent) and no signing. Budget the macOS minutes.
+**The build.**
+- A macOS job stages the T3 bundle, as `windows-t3-isolation.yml` already does. It is cached by pin hash, because the
+  job queues on `mac-slot-main`.
+- The Windows runner compiles the build, so the icon and version metadata are real.
+- It differs from a release in two ways: no Google client, because that build secret is absent, so the Google step
+  shows its no-client state; and no signing.
 
 1. **Unit tier, every Windows-path dispatch (G7).**
-   - Run `bun test` on `host/windows`, `core/proc`, `core/platform` and the T3 runtime on `windows-latest`.
+   - Run `bun test` on `host/windows` and `core/lock` first. The wider suites have never run on Windows, so they come
+     later.
+   - Lock repros, each written to fail before its fix:
+     - a planted lock naming a live, unrelated pid must not block `withSyncLock` or `hold`;
+     - a gateway killed with `taskkill /F` must not strand the next one.
    - Kill a real job-object grandchild (#2460).
-   - Run `tray.ps1` headless: feed it a menu, go silent, and assert on what it writes. It needs one small change: the
-     tray writes `{"state":"frozen"}` when it gives up.
    - Do a backup and restore round trip (G20).
-   - Start with one cheap step that takes a screenshot, to prove the runner's interactive desktop is there before
-     building on it.
+   - **Desktop probe:**
+     - take a screenshot;
+     - start `tray.ps1`, feed it a menu, then go silent, and assert on the state it logs;
+     - click "Restart Life" through UI Automation on the NotifyIcon.
+     - If that click can't be proven, the fallback is that the tray restarts Life by itself on a freeze. That would
+       change what the owner sees, so it's recorded as a decision.
 2. **Installed tier, every promotion and every Windows-path dispatch.**
-   - **Install and launch.** Install silently as the runner's user, then assert:
-     - Velopack auto-launches Life. First check Velopack's docs on whether `--silent` skips the launch by design.
-     - `life.exe` carries the Life icon and version.
-     - The page answers.
-   - **Freeze (G4, G12).**
-     - Suspend the supervisor. The tray must report frozen, and "Restart Life" must bring the page back.
-     - Kill the gateway. It must come back, with backoff (G10).
+   - **Install and launch:**
+     - run `Setup.exe` without `--silent`, which is the pilot's path;
+     - assert Velopack launched Life by itself, with no manual start;
+     - assert `life.exe` carries the Life icon and version;
+     - assert the page answers.
+   - **Faults (G4, G12):**
+     - Plant a live-pid `settings.lock` and a live-pid handoffs lock. `/app` must still answer in under 1 s, and the
+       tray must keep logging new menus.
+     - Kill the gateway. It must come back, binding again, with backoff (G10).
      - Quit during a fake nightly.
-   - **Setup in a browser.** Drive setup with Playwright (Chromium) through every step, on synthetic data.
+   - **Setup in a browser:**
+     - Drive setup with Playwright (Chromium) through every step, on synthetic data.
+     - Take "Set up Claude later", so provider sign-in stays M8's to prove.
+     - Choose cloud speech, so no model is downloaded.
      - Screenshot each step at 1280×800 and 2560×1440.
-     - Assert that nothing is stuck at opacity 0 or clipped, that the "How far back" step has its choices, and that
-       each long step shows its progress line.
-   - **Pairing (G2, G8).**
-     - Host side: from the page, mint the code and assert the QR appears within a bound. This is where the pilot failed.
-     - Phone side: a small loopback fixture, not a phone. It dials the host's `life/pair/1` over a direct loopback
-       address with relay discovery off, completes OAuth and does one `/mcp` read.
-     - Then assert that `phonePaired` flips and the closing screen shows.
-     - No live remote, and no second copy of the Swift phone side.
-   - **Ask Life (G5).** Point Claude and Codex at the loopback fake model endpoint that `windows-t3-isolation.yml`
-     already uses. Do one Ask Life turn through the installed T3, and check that a simulated send is refused.
-   - **Update (G3).** Build N with its feed baked to a loopback feed that serves N+1, then assert:
-     - N picks up N+1 at its idle minute and restarts;
+     - Assert nothing is stuck at opacity 0 or clipped, "How far back" has its choices, and each long step shows its
+       progress line.
+   - **Pairing (G2, G8):**
+     - Block `life.exe` outbound with a firewall rule for this job.
+     - Mint the code from the page and assert the QR appears within a bound.
+     - A small loopback fixture, not a phone, dials the host's `life/pair/1` at a direct loopback address with relay
+       discovery off. First confirm that the iroh JS binding can do this.
+     - The fixture completes OAuth and does one `/mcp` read.
+     - Assert `phonePaired` flips and the closing screen shows.
+   - **Ask Life (G5).** First a spike on Codex alone: point the installed T3 at the loopback fake model endpoint, the
+     way the isolation test does per thread (`t3-isolation.test.ts:267`). Then one Ask Life turn through the installed
+     app, using the paired token from the pairing step, and check a simulated send is refused.
+   - **Update (G3).** Install N, set `LIFE_UPDATE_FEED` to a local folder holding N+1, then assert:
+     - N applies N+1 at its idle minute and restarts;
      - the pairing and settings survive;
      - `life.exe` reports N+1.
-   - **Artifacts on every run:**
-     - all of `%LOCALAPPDATA%\Life\Logs`;
-     - the screenshots;
-     - the setup events, captured by a local fake PostHog endpoint and checked against the funnel the dashboards
-       expect.
+   - **Artifacts:** every run attaches `%LOCALAPPDATA%\Life\Logs`, the tray's state log and the screenshots. The
+     setup funnel is covered by `setup-reporting.test.ts` on Windows, not by sending events.
 3. **Weekly tier.** Download the real speech model and cache it in the runner's tool cache. Run the offline check and
    transcribe one synthetic voice note on a 4-CPU `windows-latest` runner, within the check's 10-minute bound (G6,
    G21).
-4. **One manual proof before the next real PC.** The AWS Windows instance runs the installed build. The Mac's iOS
-   Simulator pairs with it through n0's real relay, then sends one voice note and asks one question. This needs the
-   owner's yes on the spend.
+4. **One manual proof before the next real PC (M8).** The AWS Windows instance runs the installed build; the Mac's iOS
+   Simulator pairs with it through n0's real relay. It also covers what no runner can:
+   - Claude and Codex sign-in in a browser;
+   - SmartScreen's "Run anyway";
+   - launch at login after a reboot;
+   - sleep and wake;
+   - one voice note and one question.
+
+   It needs the owner's yes on the spend.
 
 A failed tier blocks Windows from a tag, as the release job's Windows gate already does.
 
 ## Fixes the tests will force, in order
 
 1. **Diagnostics (G16), because the field needs them now.**
-   - Supervisor errors and each stage of the supervisor join setup reporting's consented events, as fixed words with no
-     free text. `SECURITY.md` and the gate get updated.
-   - A "Copy diagnostics" item in the tray zips the logs and the supervisor's stage log to the Desktop. A model reading
-     the zip can then name the stuck step without a person describing it. Nothing is uploaded.
-2. **Locks and the supervisor's one loop (G22, G12).** Make a lock's identity survive pid reuse, for example by
-   recording the process start time next to the pid and comparing it. Add a test that reproduces a reused pid. Move `appAnswer` and the menu reads off it (`setup-server.ts:404`,
-   `supervise.ts:468`), into a worker or a bounded child. The pilot's freeze and its pairing error are probably this
-   one bug (G8).
-3. **Supervisor backoff and sleep (G10, G11)**, like the Mac's.
+   - Supervisor errors and each supervisor stage join setup reporting's consented events, as fixed words with no free
+     text. `SECURITY.md` and the gate get updated.
+   - The tray logs its state to `Logs`.
+   - A "Copy diagnostics" item in the tray zips the logs and the stage log to the Desktop, so a model reading it can
+     name the stuck step. Nothing is uploaded.
+2. **Locks and the supervisor's loop (G22, G12).**
+   - A lock's holder must have been created before the lock file's mtime.
+   - The supervisor's two lock waits become try-once.
+3. **Backoff (G10)**, like the Mac's.
 4. **Install (G14).** Auto-launch, if the test shows it's needed. The icon comes from building on the runner.
 5. **Setup leftovers:** #3742 (G13) and `use/windows.md` (G19).
 6. **Tray toasts (G18)**, only if the owner still wants them once the rest is green.
 
 ## Milestones
 
-- [ ] M1 · Diagnostics: supervisor stage events and "Copy diagnostics". Unit tier on Windows: suites, job-object grandchild, headless tray, backup and restore, the screenshot probe (G16, G7, G20).
-- [ ] M2 · Suspend-freeze and gateway-crash tests on the installed build; lock identity survives pid reuse; `appAnswer` and menu reads moved off the loop; backoff and sleep (G4, G12, G22, G10, G11, likely G8).
-- [ ] M3 · macOS-staged T3 bundle feeds a runner build; install, auto-launch and icon asserts; Playwright setup with screenshots; artifacts (G1, G14).
-- [ ] M4 · Pairing: QR within a bound; loopback `life/pair/1` fixture through OAuth and `/mcp`; closing screen (G2, G8, G13).
-- [ ] M5 · Fake-endpoint Ask Life turn and refused send in the installed app (G5).
-- [ ] M6 · Update from N to N+1 on a loopback feed (G3).
+- [ ] M1 · Diagnostics (stage events, tray state log, "Copy diagnostics"); unit tier on Windows for `host/windows` and `core/lock`; desktop probe with screenshot and UIA tray click; `WINDOWS_PATHS` extended (G16, G7).
+- [ ] M2a · Lock identity survives pid reuse; the supervisor's lock waits become try-once; repros fail before the fix (G22, G12, likely G8).
+- [ ] M2b · Child backoff; installed build with planted-lock and gateway-kill fault tests; quit during a nightly; job-object grandchild; backup and restore (G10, G4, G20).
+- [ ] M3 · macOS-staged T3 (cached) feeds one runner build; non-silent install with auto-launch and icon asserts; Playwright setup with screenshots; artifacts (G1, G14).
+- [ ] M4 · Pairing with outbound blocked: QR within a bound; loopback `life/pair/1` fixture through OAuth and `/mcp`; closing screen; #3742 (G2, G8, G13).
+- [ ] M5 · Codex spike on the fake endpoint, then one Ask Life turn and a refused send in the installed app (G5).
+- [ ] M6 · Update from N to N+1 through `LIFE_UPDATE_FEED` (G3).
 - [ ] M7 · Weekly real-speech job with a cached model; `use/windows.md` fixed (G6, G21, G19).
-- [ ] M8 · Manual proof: iOS Simulator against AWS Windows through the real relay (owner spend). Then the owner decides on the next real PC.
+- [ ] M8 · Manual proof: iOS Simulator against AWS Windows through the real relay, plus sign-in, SmartScreen, login after reboot, and sleep (owner spend). Then the owner decides on the next real PC.
 
 ## Checks that would expose a wrong result
 
-- A reused-pid lock test: a lock file naming a live, unrelated pid must not block `withSyncLock`.
+- A reused-pid lock test: a lock file naming a live, unrelated pid must not block `withSyncLock` or `hold`, and it
+  must fail on today's `isLiveLock`.
 
 - The E2E must fail on known bugs. Revert #3733's animation fix or #3743's tray fix on a scratch branch: Playwright
   and the fault tests must go red.
 - The pairing fixture must fail against a gateway that isn't running, and against an expired code.
-- With the off-loop fix reverted, the suspend-freeze test must leave the page dead.
+- With the try-once fix reverted, the planted-lock test must see `/app` take over 1 s.
 - The update test must fail when N+1's feed is missing or its hash is wrong.
 
 ## Owner actions
@@ -200,15 +227,20 @@ A failed tier blocks Windows from a tag, as the release job's Windows gate alrea
 
 ## Review
 
-Independent plan review: reshape. All of its findings are folded in:
-
-- Extend the required Windows job rather than adding a workflow.
-- Use no test switches.
-- Use a loopback pairing fixture rather than a fake phone on the live relay.
-- Pass a macOS-staged T3 bundle to the Windows build.
-- Move diagnostics and G12 to the front.
-- Keep the AWS proof manual.
+- **First review** (independent Opus subagent): reshape, every finding folded into #3746. It moved the tests into the
+  required job, removed the test switches, replaced the fake phone with a loopback fixture, and put diagnostics first.
+- **Second review** (Fable 5.2, revision `87358cf98868`, the owner's request): reshape, every finding folded here.
+  - The loop's real lock waits are setup reporting and the handoffs, not `appAnswer`.
+  - Freezes are tested with a planted lock, not `NtSuspendProcess`.
+  - The gateway's `hold` is the worst pid-reuse case.
+  - The tray logs its state, and the UIA click is probed.
+  - The fake PostHog endpoint is dropped.
+  - The update uses the existing `LIFE_UPDATE_FEED`.
+  - A firewall rule replaces the claim of no live remotes.
+  - Setup's sign-in and speech choices are defined, and M5 starts with a spike.
+  - Non-silent install.
+  - M2 is split and G11 is cut.
 
 ## Next safe action
 
-M1: diagnostics and the unit tier on Windows, one PR.
+M1, one PR: diagnostics, the unit tier on Windows and the desktop probe.
