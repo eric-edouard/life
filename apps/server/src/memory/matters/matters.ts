@@ -102,10 +102,13 @@ let keptMatterRecords:
 export async function readMatterRecords(
   people: People & { peopleStamp?: string }
 ) {
-  const load = () =>
-    Promise.all([episodesWhere(() => true), observationsNow(people)]).then(
-      ([episodes, now]) => recordsOf(people, episodes, now, readLedger())
-    );
+  const load = async () => {
+    const [episodes, now] = await Promise.all([
+      episodesWhere(() => true),
+      observationsNow(people),
+    ]);
+    return recordsOf(people, episodes, now, readLedger());
+  };
   const peopleStamp = people.peopleStamp ?? peopleStampOf(people);
   if (peopleStamp === undefined) {
     return { ...(await load()), stamp: undefined };
