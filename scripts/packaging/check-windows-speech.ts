@@ -4,12 +4,14 @@
 import { appendFileSync, mkdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
+import { realTime } from "../../apps/server/src/core/clock";
 import { killTree } from "../../apps/server/src/core/proc";
 import {
   readSpeechModel,
   speechEnvironment,
   speechPaths,
 } from "../../apps/server/src/host/windows/speech-windows";
+import { execSyncResult } from "../shared/script-cli";
 
 if (!(process.env.GITHUB_ACTIONS === "true" && process.platform === "win32")) {
   throw new Error("This proof requires a disposable Windows runner.");
@@ -30,7 +32,7 @@ async function lifeRun(
   timeout: number,
   onLine?: (line: string) => void
 ) {
-  const began = Date.now();
+  const began = realTime();
   const child = Bun.spawn([life, ...args], { stderr: "pipe", stdout: "pipe" });
   let timedOut = false;
   const timer = setTimeout(() => {
@@ -45,7 +47,7 @@ async function lifeRun(
       const parts = rest.split(/\r?\n/);
       rest = parts.pop() ?? "";
       for (const line of parts) {
-        console.log(`[${seconds(Date.now() - began)}] ${line}`);
+        console.log(`[${seconds(realTime() - began)}] ${line}`);
         onLine?.(line);
       }
     }
@@ -58,7 +60,7 @@ async function lifeRun(
       `life ${args[0]} ${timedOut ? "timed out" : `exited ${code}`}: ${await errors}`
     );
   }
-  return Date.now() - began;
+  return realTime() - began;
 }
 
 await lifeRun(
@@ -71,10 +73,10 @@ await lifeRun(["setup-languages", JSON.stringify(["English"]), "local"], MIN);
 let checkBegan = 0;
 const installMs = await lifeRun(["install-speech", MODEL], 90 * MIN, (line) => {
   if (line.startsWith("Testing speech offline… 0:00")) {
-    checkBegan = Date.now();
+    checkBegan = realTime();
   }
 });
-const checkMs = Date.now() - checkBegan;
+const checkMs = realTime() - checkBegan;
 timings.push([
   `install-speech (software, ${process.env.MODEL_CACHE_HIT === "true" ? "cached" : "downloaded"} model, offline test)`,
   installMs,
@@ -94,13 +96,13 @@ if (process.env.GITHUB_OUTPUT) {
 
 // A synthetic voice note, spoken by Windows' own SAPI voice into a 16 kHz mono WAV.
 const note = join(temp, "synthetic-voice-note.wav");
-const sapi = Bun.spawnSync([
+const sapi = execSyncResult([
   "powershell.exe",
   "-NoProfile",
   "-Command",
   `Add-Type -AssemblyName System.Speech; $s = New-Object System.Speech.Synthesis.SpeechSynthesizer; $f = New-Object System.Speech.AudioFormat.SpeechAudioFormatInfo(16000, [System.Speech.AudioFormat.AudioBitsPerSample]::Sixteen, [System.Speech.AudioFormat.AudioChannel]::Mono); $s.SetOutputToWaveFile('${note}', $f); $s.Speak('${SAID}'); $s.Dispose()`,
 ]);
-if (sapi.exitCode !== 0) {
+if (sapi.code !== 0) {
   throw new Error(`SAPI failed: ${sapi.stderr}`);
 }
 
@@ -109,7 +111,7 @@ const secret = crypto.randomUUID();
 const port = 47_123;
 const logs = join(at.home, "service");
 mkdirSync(logs, { recursive: true });
-const began = Date.now();
+const began = realTime();
 const service = Bun.spawn([at.python, at.app], {
   env: {
     ...speechEnvironment(at, MODEL, true),
@@ -128,7 +130,7 @@ try {
       () => false
     ))
   ) {
-    if (service.exitCode !== null || Date.now() - began > 10 * MIN) {
+    if (service.exitCode !== null || realTime() - began > 10 * MIN) {
       throw new Error(
         `The speech service did not start: ${readFileSync(join(logs, "stderr.log"), "utf8")}`
       );
@@ -137,9 +139,9 @@ try {
   }
   timings.push([
     "speech service start (load and self-check)",
-    Date.now() - began,
+    realTime() - began,
   ]);
-  const sent = Date.now();
+  const sent = realTime();
   const response = await fetch(`${base}/transcribe`, {
     body: Bun.file(note),
     headers: { "X-Identity-Secret": secret },
@@ -157,7 +159,7 @@ try {
   };
   timings.push([
     `transcribe one ${heard.durationSeconds.toFixed(1)} s voice note`,
-    Date.now() - sent,
+    realTime() - sent,
   ]);
   const transcript = heard.words.map((w) => w.text).join(" ");
   const normalized = transcript.toLowerCase().replace(/[^a-z ]/g, "");

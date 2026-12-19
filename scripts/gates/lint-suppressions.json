@@ -13196,9 +13196,6 @@
 		"typescript/no-unsafe-type-assertion": {
 			"count": 1
 		},
-		"typescript/restrict-template-expressions": {
-			"count": 1
-		},
 		"typescript/strict-boolean-expressions": {
 			"count": 2
 		}
