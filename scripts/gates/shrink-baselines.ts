@@ -3,8 +3,10 @@
 // lint prunes `lint-suppressions.json` in place (bun lint --prune-suppressions); --patch covers fallow and dupes.
 
 import { readFile } from "node:fs/promises";
+
 import { gitOut } from "@life/server/src/core/git";
 import { z } from "zod";
+
 import { execSyncResult, parseScriptArgs } from "../shared/script-cli";
 import { isSwiftFile } from "./check-scope";
 import { findingCountsOf, shrinkBaselineOf } from "./findings-baseline";
@@ -102,7 +104,7 @@ if (isPatchMode) {
     gates.map((gate: string): Promise<number> => {
       const command =
         gate === "lint"
-          ? [...LINT_COMMAND, "--prune-suppressions"]
+          ? [...LINT_COMMAND, "--quiet", "--prune-suppressions"]
           : ["bun", "run", `check:${gate}`];
       const proc = Bun.spawn(command, {
         env,

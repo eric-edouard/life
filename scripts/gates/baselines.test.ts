@@ -1,8 +1,10 @@
 import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+
 import { repoFiles } from "@life/server/src/core/git";
 import { LIFE_CODE_DIR } from "@life/server/src/core/paths";
+
 import type { ReadAt } from "./baselines";
 import {
   baseInventoryOf,
@@ -190,16 +192,28 @@ test("baselines: in-code tables, retiring, line caps, fallow, lint and the unaud
   // A lint suppression may only fall; a moved file keeps its count. Switching a rule off or listing it needs a key the
   // permanent-allowances table may not gain.
   const suppressions = (path: string, count: number) =>
-    JSON.stringify({ [path]: { "typescript/no-floating-promises": { count } } });
+    JSON.stringify({
+      [path]: { "typescript/no-floating-promises": { count } },
+    });
   const SUPPRESSIONS = "scripts/gates/lint-suppressions.json";
   expect(
-    rises({ [SUPPRESSIONS]: { base: suppressions("x/a.ts", 1), head: suppressions("x/a.ts", 2) } })
+    rises({
+      [SUPPRESSIONS]: {
+        base: suppressions("x/a.ts", 1),
+        head: suppressions("x/a.ts", 2),
+      },
+    })
   ).toEqual([
     `${SUPPRESSIONS}["x/a.ts"]["typescript/no-floating-promises"]["count"] rose (1 -> 2)`,
   ]);
   // regression case: baselines-move-keeps-allowance
   expect(
-    rises({ [SUPPRESSIONS]: { base: suppressions("x/old.ts", 1), head: suppressions("x/new.ts", 1) } })
+    rises({
+      [SUPPRESSIONS]: {
+        base: suppressions("x/old.ts", 1),
+        head: suppressions("x/new.ts", 1),
+      },
+    })
   ).toEqual([]);
   const allowances = (listed: Record<string, string>) =>
     JSON.stringify({ fallow: {}, "lint listed": listed, "lint off": {} });
@@ -211,7 +225,35 @@ test("baselines: in-code tables, retiring, line caps, fallow, lint and the unaud
         head: allowances({ "typescript/no-floating-promises": "style" }),
       },
     })
-  ).toEqual([`${ALLOWANCES}["lint listed"] gained "typescript/no-floating-promises"`]);
+  ).toEqual([
+    `${ALLOWANCES}["lint listed"] gained "typescript/no-floating-promises"`,
+  ]);
+  // A rule id holds a slash but is no path: a fix elsewhere never pays for a new rule key (swaps keep the total).
+  expect(
+    rises({
+      [ALLOWANCES]: {
+        base: allowances({ "unicorn/x": "style" }),
+        head: allowances({ "typescript/no-floating-promises": "style" }),
+      },
+    })
+  ).toEqual([
+    `${ALLOWANCES}["lint listed"] gained "typescript/no-floating-promises"`,
+  ]);
+  expect(
+    rises({
+      [SUPPRESSIONS]: {
+        base: JSON.stringify({ "x/a.ts": { "unicorn/x": { count: 2 } } }),
+        head: JSON.stringify({
+          "x/a.ts": {
+            "life/no-tools-in-model-calls": { count: 1 },
+            "unicorn/x": { count: 1 },
+          },
+        }),
+      },
+    })
+  ).toEqual([
+    `${SUPPRESSIONS}["x/a.ts"] gained "life/no-tools-in-model-calls"`,
+  ]);
   expect(
     isZoneSplit(
       { a: [], host: ["a"] },

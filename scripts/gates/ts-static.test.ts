@@ -9,7 +9,9 @@ import {
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
+
 import { z } from "zod";
+
 import { execSyncResult } from "../shared/script-cli";
 import { testWorkspace } from "../shared/test-workspace";
 import {
@@ -17,7 +19,7 @@ import {
   findingCountsOf,
   risingFindingsOf,
 } from "./findings-baseline";
-import { lintReportOf, TS_BASELINES } from "./ts-static";
+import { LINT_COMMAND, lintReportOf, TS_BASELINES } from "./ts-static";
 
 describe("ts-static 1", () => {
   test("ts-gate-exact-baselines: additions and invalid counts fail while reductions within ceiling pass", (): void => {
@@ -49,25 +51,40 @@ const lintMessagesOf = async (
   source: string
 ): Promise<string[]> => {
   const proc = Bun.spawn(
-    ["bun", "lint", "--no-inline-config", "--format=json", "--stdin", `--stdin-filename=${path}`],
+    [
+      "bun",
+      "lint",
+      "--no-inline-config",
+      "--format=json",
+      "--stdin",
+      `--stdin-filename=${path}`,
+    ],
     { stdin: new Response(source), stdout: "pipe", stderr: "pipe" }
   );
-  const [stdout, code] = await Promise.all([new Response(proc.stdout).text(), proc.exited]);
+  const [stdout, code] = await Promise.all([
+    new Response(proc.stdout).text(),
+    proc.exited,
+  ]);
   if (![0, 1].includes(code)) {
     throw new Error(`bun lint exited ${code} on ${path}`);
   }
-  const [plugin, name] = rule.includes("/") ? rule.split("/") : ["eslint", rule];
+  const [plugin, name] = rule.includes("/")
+    ? rule.split("/")
+    : ["eslint", rule];
   const code_ = `${plugin}(${name})`;
   // A configured message is the help of core rules (no-restricted-imports) and the message of Life's own.
   return z
     .object({
       diagnostics: z.array(
-        z.object({ code: z.string(), help: z.string().optional(), message: z.string() })
+        z.object({
+          code: z.string(),
+          help: z.string().optional(),
+          message: z.string(),
+        })
       ),
     })
     .parse(JSON.parse(stdout))
-    .diagnostics
-    .filter((d) => d.code === code_)
+    .diagnostics.filter((d) => d.code === code_)
     .map((d) => d.help ?? d.message);
 };
 describe("lint fixtures", () => {
@@ -78,7 +95,9 @@ describe("lint fixtures", () => {
         lintMessagesOf(fixture.rule, fixture.path, fixture.bad),
         lintMessagesOf(fixture.rule, fixture.path, fixture.good),
       ]);
-      expect(bad).toStrictEqual(fixture.message === null ? [] : [fixture.message]);
+      expect(bad).toStrictEqual(
+        fixture.message === null ? [] : [fixture.message]
+      );
       expect(good).toStrictEqual([]);
     }
   );
@@ -95,10 +114,28 @@ describe("lint report", () => {
         ].join("\n")
       )
     ).toStrictEqual({
-      blocking: ["b.ts:3:1: Promises must be awaited. [Error/typescript(no-floating-promises)]"],
-      listed: "listed: lint: 2 findings of 1 listed rules (run bun lint to see them)",
+      blocking: [
+        "b.ts:3:1: Promises must be awaited. [Error/typescript(no-floating-promises)]",
+      ],
+      listed:
+        "listed: lint: 2 findings of 1 listed rules (run bun lint to see them)",
     });
     expect(lintReportOf("")).toStrictEqual({ blocking: [], listed: undefined });
+    // A multi-line warning's head has no level: it never leads the blocking report while an error line exists.
+    expect(
+      lintReportOf(
+        [
+          "a.ts:1:1: `x` is deprecated:",
+          "```ts",
+          "b.ts:3:1: Bad. [Error/eslint(eqeqeq)]",
+          "3 problems",
+        ].join("\n")
+      ).blocking
+    ).toStrictEqual(["b.ts:3:1: Bad. [Error/eslint(eqeqeq)]"]);
+  });
+  test("lint-ignores-nested-config: a folder's own config file cannot switch a rule off", () => {
+    expect(LINT_COMMAND).toContain("--disable-nested-config");
+    expect(LINT_COMMAND).toContain("--no-inline-config");
   });
 });
 

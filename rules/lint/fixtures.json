@@ -194,5 +194,12 @@
     "bad": "// oxlint-disable-next-line life/no-silent-catch\ntask.catch(() => undefined);",
     "good": "task.catch(report);",
     "message": "Observe or propagate rejected work"
+  },
+  {
+    "rule": "bun:test/no-focused-tests",
+    "path": "apps/fixture/focused.test.ts",
+    "bad": "import { test } from \"bun:test\";\ntest.only(\"a\", () => {});",
+    "good": "import { test } from \"bun:test\";\ntest(\"a\", () => {});",
+    "message": "Remove focus from test."
   }
 ]

@@ -1,6 +1,7 @@
 // Each tool owns one inventory; no network, build, live data or automatic baseline rewrite.
 
 import { relative } from "node:path";
+
 import { execSyncResult, parseScriptArgs } from "../shared/script-cli";
 import type { GateFinding } from "./findings-baseline";
 import { checkFindingBaseline, runFindingGate } from "./findings-baseline";
@@ -22,20 +23,26 @@ const reportOf = (command: string[], cwd?: string) => {
 const LINT_SUPPRESSIONS = "scripts/gates/lint-suppressions.json";
 /**
  * The whole repo, every time. An error over `lint-suppressions.json`'s count for its file and rule blocks, and so does
- * a count that fell (prune it); inline disable comments count for nothing; a file that does not parse blocks.
+ * a count that fell (prune it); inline disable comments and nested config files count for nothing; a file that does not
+ * parse blocks.
  */
 export const LINT_COMMAND = [
   "bun",
   "lint",
   "--type-aware",
   "--no-inline-config",
+  "--disable-nested-config",
   "--exit-on-fatal-error",
   `--suppressions-location=${LINT_SUPPRESSIONS}`,
   "--format=unix",
 ] as const;
 const LISTED_LINT = / \[Warning\/(?<rule>[^\]]+)\]$/u;
+const BLOCKING_LINT = / \[Error(?:\/[^\]]+)?\]$/u;
 
-/** Warnings (listed rules) as one `listed:` line; everything else is the blocking report. Pure. */
+/**
+ * Warnings (listed rules) as one `listed:` line; error lines are the blocking report, or every other line when none
+ * ends like one (a multi-line message's head carries no level). Pure.
+ */
 export const lintReportOf = (
   stdout: string
 ): { blocking: string[]; listed: string | undefined } => {
@@ -51,11 +58,12 @@ export const lintReportOf = (
       rules.add(rule);
     }
   }
+  const errors = blocking.filter((line) => BLOCKING_LINT.test(line));
   const listed =
     warnings > 0
       ? `listed: lint: ${warnings} findings of ${rules.size} listed rules (run bun lint to see them)`
       : undefined;
-  return { blocking, listed };
+  return { blocking: errors.length > 0 ? errors : blocking, listed };
 };
 
 /** Formatting is listed; a file the formatter cannot parse (exit 2) blocks, as malformed JSON did under the old gate. */
@@ -81,7 +89,9 @@ const checkLint = (): void => {
     process.stdout.write(`${listed}\n`);
   }
   if (lint.code !== 0) {
-    process.stderr.write(`${[...blocking, lint.stderr.trim()].filter(Boolean).join("\n")}\n`);
+    process.stderr.write(
+      `${[...blocking, lint.stderr.trim()].filter(Boolean).join("\n")}\n`
+    );
     process.exitCode = 1;
   }
   checkFormat();

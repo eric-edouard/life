@@ -6,9 +6,11 @@
 
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+
 import { clock } from "@life/server/src/core/clock";
 import { git, gitOut } from "@life/server/src/core/git";
 import { LIFE_CODE_DIR } from "@life/server/src/core/paths";
+
 import { execSyncResult, parseScriptArgs } from "../shared/script-cli";
 import type { Exemption } from "./exemptions";
 import { laterDuesOf, overdueOf, parseExemptions } from "./exemptions";
@@ -253,9 +255,12 @@ export function renamedControlViewsOf(base: string, head: string): string {
   );
 }
 
-/** The repo path an entry names (`apps/x.ts:take` or `rule:apps/x.ts:line` → `apps/x.ts`), or undefined when it names none. */
+/**
+ * The file an entry names (`apps/x.ts:take` or `rule:apps/x.ts:line` → `apps/x.ts`), or undefined when it names none.
+ * A file has an extension, so a rule id (`typescript/no-floating-promises`) never passes as a moved path.
+ */
 const pathOf = (entry: string) =>
-  entry.split(":").find((part) => part.includes("/"));
+  entry.split(":").find((part) => /\/[^/]*\.[^/.]+$/u.test(part));
 
 /**
  * Each way `head` rose over `base`: a number up, a key or item added. An added path-keyed entry passes when its path

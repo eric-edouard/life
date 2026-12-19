@@ -2,7 +2,6 @@
   "name": "life",
   "private": true,
   "license": "MIT",
-  "type": "module",
   "workspaces": {
     "packages": [
       "apps/*",
@@ -17,6 +16,7 @@
       "zod": "^4.6.5"
     }
   },
+  "type": "module",
   "scripts": {
     "bench": "bun scripts/bench/bench.ts",
     "check": "bun scripts/gates/check.ts",
@@ -37,7 +37,7 @@
     "e2e:phone": "bun scripts/e2e/e2e-phone.ts",
     "e2e:sign-in": "bun scripts/e2e/site-sign-in.ts",
     "events": "bun scripts/voice/events.ts",
-    "fix": "bun lint --fix; bun fmt && swift format --in-place --recursive apps/ios apps/voice-quiet apps/mac",
+    "fix": "bun lint --fix; bun scripts/gates/shrink-baselines.ts lint; bun fmt && swift format --in-place --recursive apps/ios apps/voice-quiet apps/mac",
     "install:phone": "bun scripts/release/install-phone.ts",
     "ios:project": "cd apps/ios && xcodegen generate --quiet",
     "life": "bun apps/server/src/agent-service/life-entry.ts",
