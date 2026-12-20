@@ -60,6 +60,12 @@ export const risesOf = (
   });
 };
 
+/** The command that lowers the touched files' stale suppression counts, when lint says some no longer occur. */
+export const pruneHintOf = (output: string, files: string[]) =>
+  output.includes("do not occur anymore")
+    ? `prune them (counts only go down): ${[...LINT_COMMAND, "--prune-suppressions", ...files].join(" ")}`
+    : undefined;
+
 const checkTypeScript = (files: string[]): boolean => {
   if (files.length === 0) {
     return true;
@@ -73,8 +79,9 @@ const checkTypeScript = (files: string[]): boolean => {
     process.stdout.write(`bun lint: ${files.length} changed files clear\n`);
     return true;
   }
+  const prune = pruneHintOf(`${lint.stdout}\n${lint.stderr}`, files);
   process.stderr.write(
-    `${[...blocking, lint.stderr.trim()].filter(Boolean).join("\n")}\n`
+    `${[...blocking, lint.stderr.trim(), prune].filter(Boolean).join("\n")}\n`
   );
   return false;
 };

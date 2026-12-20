@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 
-import { risesOf } from "./changed-lint";
+import { pruneHintOf, risesOf } from "./changed-lint";
 
 const at = (path: string, key: string) => ({
   key,
@@ -42,4 +42,16 @@ test("a split or a rename moves findings between files without a rise", () => {
   ];
   expect(risesOf(base, split)).toEqual([]);
   expect(risesOf(base, renamed)).toEqual([]);
+});
+
+test("stale suppressions name the prune for the touched files only", () => {
+  // bun lint 1.5.0's own line with the gate's --format=unix.
+  const stale =
+    ":0:0: There are suppressions that do not occur anymore. [Error]";
+  expect(pruneHintOf(stale, ["a.ts", "b.ts"])).toEndWith(
+    "--prune-suppressions a.ts b.ts"
+  );
+  expect(
+    pruneHintOf("a.ts:1:1: Expected !== [Error/eslint(eqeqeq)]", ["a.ts"])
+  ).toBeUndefined();
 });
