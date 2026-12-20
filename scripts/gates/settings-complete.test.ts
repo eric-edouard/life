@@ -304,6 +304,8 @@ const NOT_SETTING_PHONE_STORAGE: Record<string, string> = {
     "timestamp of last APNs registration acknowledgment for bounded 6 h refresh",
   recordingGlance: "Watch cache of current recording status",
   watchGlanceSequence: "monotonic Watch relay cursor",
+  "voiceSetup.skippedServers":
+    "voice-setup invitation offers the owner dismissed, hashed per paired server id",
   webAddressDone: "pairings whose one-time web-address setup completed",
   webAddressTried: "retry timing for one-time web-address setup",
 };

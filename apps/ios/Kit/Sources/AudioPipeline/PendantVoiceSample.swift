@@ -25,9 +25,13 @@ public struct PendantVoiceSample: Sendable {
         var pages: [AudioPage] = []
         for receipt in receipts {
             try Task.checkCancellation()
-            guard let page = try? AudioPage(receipt), page.deviceMillis > ClockModel.earliestPlausibleMillis else {
+            let page: AudioPage
+            do {
+                page = try AudioPage(receipt)
+            } catch {
                 return nil
             }
+            guard page.deviceMillis > ClockModel.earliestPlausibleMillis else { return nil }
             if page.clockStepMillis != nil {
                 guard let stamp = try OmiRecord(decoding: receipt.payload).timestampSeconds,
                     Int64(stamp) * 1000 == page.deviceMillis
@@ -60,10 +64,14 @@ public struct PendantVoiceSample: Sendable {
             for sync in syncs {
                 try Task.checkCancellation()
                 let key = PageKey(deviceID: deviceID, index: sync.firstPageIndex)
-                if let stored = try await store.page(key), let page = try? AudioPage(stored),
-                    let anchor = ClockAnchor(page)
-                {
-                    anchors.append(anchor)
+                if let stored = try await store.page(key) {
+                    let page: AudioPage
+                    do {
+                        page = try AudioPage(stored)
+                    } catch {
+                        continue
+                    }
+                    if let anchor = ClockAnchor(page) { anchors.append(anchor) }
                 }
             }
             clock = ClockModel(syncs: syncs, anchors: anchors)

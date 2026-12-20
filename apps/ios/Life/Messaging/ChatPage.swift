@@ -330,7 +330,7 @@ struct ChatPage: View {
         Motion.animate(Motion.standard) { position.scrollTo(id: message, anchor: .center) }
         try? await Task.sleep(for: .milliseconds(300))
         Motion.animate(Motion.standard) { flashed = message }
-        try? await Task.sleep(for: .seconds(1.5))
+        do { try await Task.sleep(for: .seconds(1.5)) } catch { return }
         Motion.animate(Motion.standard) { if flashed == message { flashed = nil } }
     }
 

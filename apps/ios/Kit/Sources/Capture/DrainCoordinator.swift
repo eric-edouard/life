@@ -599,9 +599,9 @@ public actor DrainCoordinator: OmiUpdateDrain {
             return
         }
         session?.isFirmwareChecked = true
-        if OmiFirmware.usesLegacyWindows(revision) {
+        if OmiFirmware.is3021Firmware(revision) {
             var codec = OmiCodec()
-            codec.usesLegacyWindows = true
+            codec.omi3021ReadWindows = true
             session?.codec = codec
         }
         watchHandshake(generation)

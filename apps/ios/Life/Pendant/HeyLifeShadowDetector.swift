@@ -259,8 +259,15 @@ private actor ShadowWorker {
             let candidateURL = cacheDirectory.appendingPathComponent(candidateFile)
             var committed = false
             defer {
-                if !committed, candidateURL != currentModelFileURL(for: readCachedMeta()) {
-                    try? FileManager.default.removeItem(at: candidateURL)
+                if !committed,
+                    let active = currentModelFileURL(for: readCachedMeta()),
+                    candidateURL != active
+                {
+                    do {
+                        try FileManager.default.removeItem(at: candidateURL)
+                    } catch {
+                        appEvent("hey_life.shadow.cleanup_failed", ["error": "\(error)"])
+                    }
                 }
             }
             do {
@@ -298,8 +305,9 @@ private actor ShadowWorker {
             appEvent("hey_life.shadow.no_model")
             return
         }
-        let activeURL = currentModelFileURL(for: meta)
-        guard FileManager.default.fileExists(atPath: activeURL.path) else {
+        guard let activeURL = currentModelFileURL(for: meta),
+            FileManager.default.fileExists(atPath: activeURL.path)
+        else {
             appEvent("hey_life.shadow.no_model")
             return
         }
@@ -330,7 +338,11 @@ private actor ShadowWorker {
         threshold = next
         if var meta = readCachedMeta() {
             meta.threshold = next
-            try? saveMeta(meta)
+            do {
+                try saveMeta(meta)
+            } catch {
+                appEvent("hey_life.shadow.meta_save_failed", ["error": "\(error)"])
+            }
         }
         appEvent(
             "hey_life.shadow.threshold_updated",
@@ -521,14 +533,12 @@ private actor ShadowWorker {
         maxWorkMillis = 0
     }
 
-    private var legacyModelFileURL: URL { cacheDirectory.appendingPathComponent("model.onnx") }
     private var metaFileURL: URL { cacheDirectory.appendingPathComponent("meta.json") }
 
-    private func currentModelFileURL(for meta: CachedMeta?) -> URL {
-        if let file = meta?.file, !file.isEmpty {
-            return cacheDirectory.appendingPathComponent(file)
-        }
-        return legacyModelFileURL
+    /// Every committed cache names its ONNX in `meta.file`; missing `file` is not a loadable cache (re-fetch on sync).
+    private func currentModelFileURL(for meta: CachedMeta?) -> URL? {
+        guard let meta, let file = meta.file, !file.isEmpty else { return nil }
+        return cacheDirectory.appendingPathComponent(file)
     }
 
     private func saveMeta(_ meta: CachedMeta) throws {
@@ -538,11 +548,19 @@ private actor ShadowWorker {
     }
 
     private func pruneUnusedModelFiles(keeping activeFile: String) {
-        guard let entries = try? FileManager.default.contentsOfDirectory(atPath: cacheDirectory.path) else {
+        let entries: [String]
+        do {
+            entries = try FileManager.default.contentsOfDirectory(atPath: cacheDirectory.path)
+        } catch {
+            appEvent("hey_life.shadow.prune_list_failed", ["error": "\(error)"])
             return
         }
         for name in entries where name.hasSuffix(".onnx") && name != activeFile {
-            try? FileManager.default.removeItem(at: cacheDirectory.appendingPathComponent(name))
+            do {
+                try FileManager.default.removeItem(at: cacheDirectory.appendingPathComponent(name))
+            } catch {
+                appEvent("hey_life.shadow.prune_failed", ["file": name, "error": "\(error)"])
+            }
         }
     }
 

@@ -74,8 +74,8 @@ struct OmiCodec: DeviceCodec {
     /// ADVANCE_IDs not answered yet, oldest first: the firmware runs ring commands in order and ACKs each.
     private var advancesInFlight: [Int64] = []
     private var records = OmiRecordStream()
-    var usesLegacyWindows = false
-    private var legacyInfo = false
+    var omi3021ReadWindows = false
+    private var infoWithoutRing = false
     private(set) var window: OmiWindow?
     private(set) var rejection: UInt8?
 
@@ -93,8 +93,8 @@ struct OmiCodec: DeviceCodec {
         // From the ring's oldest record, by the last INFO: the drain asked for it just before.
         case .setDownloadMode(.download):
             readRingID = ring?.ringID
-            if window != nil && !legacyInfo { return nil }
-            if usesLegacyWindows, legacyInfo, let ring {
+            if window != nil && !infoWithoutRing { return nil }
+            if omi3021ReadWindows, infoWithoutRing, let ring {
                 let start = window?.end ?? ring.read
                 let limit = window?.limit ?? ring.write
                 guard start < limit else { return nil }
@@ -124,7 +124,7 @@ struct OmiCodec: DeviceCodec {
         if window != nil, window?.accept(event) != true { return [] }
         switch event {
         case .info(let info):
-            legacyInfo = notification.count == 31
+            infoWithoutRing = notification.count == 31
             ring = info
             let ask = asked
             asked = nil

@@ -400,7 +400,8 @@ public final class ChatPageStore {
             newest.id != advancedThrough, window == nil
         else { return }
         window = Task { [weak self, sleep] in
-            guard (try? await sleep(Self.advanceEvery)) != nil, let self else { return }
+            do { try await sleep(Self.advanceEvery) } catch { return }
+            guard let self else { return }
             window = nil
             await advanceIfDue()
         }

@@ -143,7 +143,7 @@ struct AskField: View {
                     default: break
                     }
                     guard draftEdit == nil, !isWorking, life.isPaired else { return }
-                    Task { await life.thread.keepWarm() }
+                    keepThreadWarmWhileComposing()
                 }
             )
             .identified(
@@ -167,6 +167,10 @@ struct AskField: View {
                 attachments = []
             }
         }
+    }
+
+    private func keepThreadWarmWhileComposing() {
+        Task { await life.thread.keepWarm() }
     }
 
     /// A draft edit gives the words a field of their own (`textFieldID`): the focus asked with the edit went to the one
@@ -227,7 +231,9 @@ struct AskField: View {
                     .filesPicker(types: [.item]) { result in
                         Task {
                             add(
-                                await AskAttachment.files(at: (try? result.get()) ?? []), pairing: startPairing,
+                                let urls: [URL]
+                                do { urls = try result.get() } catch { urls = [] }
+                                await AskAttachment.files(at: urls), pairing: startPairing,
                                 owner: startOwner, target: target)
                         }
                     })
@@ -258,7 +264,7 @@ struct AskField: View {
             )
             // The menu closes first, so the picture is the screen he was on, not the menu.
             Task {
-                try? await Task.sleep(for: .milliseconds(400))
+                do { try await Task.sleep(for: .milliseconds(400)) } catch { return }
                 add(
                     [await AskAttachment.currentScreen()].compactMap(\.self), pairing: startPairing,
                     owner: startOwner, target: target)

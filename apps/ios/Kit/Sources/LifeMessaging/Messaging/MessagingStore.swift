@@ -353,8 +353,10 @@ public final class MessagingStore {
 
     /// A voice note's word timings (`read_voice_note_transcript`), nil when it has none or can't be heard now.
     public func voiceNoteWords(of message: MessageRef) async -> [[Int64]]? {
-        guard !isOutOfReach(), let note = try? await api.readVoiceNoteTranscript(message: message), !note.words.isEmpty
-        else { return nil }
+        guard !isOutOfReach() else { return nil }
+        let note: VoiceNoteWords
+        do { note = try await api.readVoiceNoteTranscript(message: message) } catch { return nil }
+        guard !note.words.isEmpty else { return nil }
         return note.words
     }
 

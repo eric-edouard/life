@@ -4,8 +4,23 @@ import LifeUI
 import ServerAPI
 import SwiftUI
 
-private func invitationKey(_ server: String) -> String {
-    "voiceSetup." + Data(SHA256.hash(data: Data(server.utf8))).base64EncodedString()
+private enum VoiceSetupSkipped {
+    static let storageKey = "voiceSetup.skippedServers"
+
+    static func isSkipped(server: String) -> Bool {
+        Set(UserDefaults.standard.stringArray(forKey: storageKey) ?? []).contains(digest(server))
+    }
+
+    static func markSkipped(server: String) {
+        let id = digest(server)
+        var skipped = Set(UserDefaults.standard.stringArray(forKey: storageKey) ?? [])
+        guard skipped.insert(id).inserted else { return }
+        UserDefaults.standard.set(Array(skipped), forKey: storageKey)
+    }
+
+    private static func digest(_ server: String) -> String {
+        Data(SHA256.hash(data: Data(server.utf8))).base64EncodedString()
+    }
 }
 
 struct OwnerVoiceInvitation: View {
@@ -19,16 +34,11 @@ struct OwnerVoiceInvitation: View {
 
 private struct VoiceOffer: View {
     let server: String
-    @AppStorage private var skipped: Bool
     @Environment(SyncStore.self) private var sync
     @Environment(OutsideThreadDoor.self) private var door
     @Environment(\.scenePhase) private var scene
     @State private var needed = false
-
-    init(server: String) {
-        self.server = server
-        _skipped = AppStorage(wrappedValue: false, invitationKey(server))
-    }
+    @State private var skipped = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
@@ -40,21 +50,36 @@ private struct VoiceOffer: View {
                     Button("Set up") {
                         door.open(.settings(.ownerVoice))
                     }.buttonStyle(.pill(.filled, size: .row))
-                    Button("Skip") { skipped = true }.buttonStyle(.pill(.quiet, size: .row))
+                    Button(UICopy.skip) { skipInvitation() }.buttonStyle(.pill(.quiet, size: .row))
                 }
             }
         }
-        .task(id: scene == .active && !skipped) {
-            guard scene == .active, !skipped else { return }
-            // Setup and local speech installation can finish after the phone pairs.
-            for delay in [0, 5, 15, 30, 60, 120, 240] {
-                if delay > 0 { try? await Task.sleep(for: .seconds(delay)) }
-                guard !Task.isCancelled, sync.pairedServerID == server else { return }
-                let state = try? await sync.client?.readOwnerVoice()
-                guard !Task.isCancelled else { return }
-                needed = state == .needed
-                if needed || state == .ready || state == .unknown { return }
+        .onAppear { skipped = VoiceSetupSkipped.isSkipped(server: server) }
+        .task(id: scene == .active && !skipped) { await pollOwnerVoiceNeeded() }
+    }
+
+    private func skipInvitation() {
+        VoiceSetupSkipped.markSkipped(server: server)
+        skipped = true
+    }
+
+    private func pollOwnerVoiceNeeded() async {
+        guard scene == .active, !skipped else { return }
+        // Setup and local speech installation can finish after the phone pairs.
+        for delay in [0, 5, 15, 30, 60, 120, 240] {
+            if delay > 0 {
+                do { try await Task.sleep(for: .seconds(delay)) } catch { return }
             }
+            guard !Task.isCancelled, sync.pairedServerID == server else { return }
+            let state: OwnerVoiceState?
+            if let client = sync.client {
+                do { state = try await client.readOwnerVoice() } catch { state = nil }
+            } else {
+                state = nil
+            }
+            guard !Task.isCancelled else { return }
+            needed = state == .needed
+            if needed || state == .ready || state == .unknown { return }
         }
     }
 }
@@ -147,7 +172,7 @@ private struct OwnerVoiceSetup: View {
                         )
                         .font(.line)
                     } else {
-                        Button(mode == .wake ? "Skip" : "Cancel") {
+                        Button(mode == .wake ? UICopy.skip : "Cancel") {
                             discard(); dismiss()
                         }.buttonStyle(.pill(.quiet))
                     }
@@ -303,7 +328,10 @@ private struct OwnerVoiceSetup: View {
                 let run = try await DictationCapture.begin(
                     library: sync.library, sync: sync, encoding: .oggOpus, journalURL: nil,
                     capMillis: 20_000, preflight: nil, atLimit: stop, ended: interrupted)
-                guard !Task.isCancelled else { _ = try? await run.finish(); return }
+                guard !Task.isCancelled else {
+                    do { _ = try await run.finish() } catch {}
+                    return
+                }
                 capture = run
                 stage = .recording(.now)
             } catch DictationCapture.Failure.denied {
@@ -338,7 +366,8 @@ private struct OwnerVoiceSetup: View {
         work?.cancel()
         stage = .stopping
         work = Task {
-            let sample = try? await run.finish()
+            let sample: Data?
+            do { sample = try await run.finish() } catch { sample = nil }
             guard !Task.isCancelled else { return }
             guard let sample, !sample.isEmpty, sample.count <= 1_048_576 else { interrupted(); return }
             review(sample)
@@ -421,8 +450,9 @@ private struct OwnerVoiceSetup: View {
     private func apply(_ state: OwnerVoiceState, sample: Data? = nil) async {
         switch state {
         case .ready:
-            UserDefaults.standard.set(true, forKey: invitationKey(server))
-            let seeds = try? await client?.readWakeSeeds()
+            VoiceSetupSkipped.markSkipped(server: server)
+            let seeds: WakeSeedStatus?
+            do { seeds = try await client?.readWakeSeeds() } catch { seeds = nil }
             guard !Task.isCancelled else { return }
             wakeSeeds = seeds
             // Newly saved voice profile: offer Step 2 seamlessly if the host supports wake seeds and needs them.
@@ -466,7 +496,9 @@ private struct OwnerVoiceSetup: View {
         usingPendant = false
         if let run = capture {
             capture = nil
-            Task { _ = try? await run.finish() }
+            Task {
+                do { _ = try await run.finish() } catch {}
+            }
         }
         stage = .checking
         confirmed = false

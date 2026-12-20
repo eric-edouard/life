@@ -342,9 +342,10 @@ final class LifeStore {
         tapReads += 1
         defer { tapReads -= 1 }
         if let pushId, let target = pairedTarget {
-            if let focused = try? await api.readLifeConversation(pushId: pushId, for: target, timeout: nil) {
+            do {
+                let focused = try await api.readLifeConversation(pushId: pushId, for: target, timeout: nil)
                 thread.adoptFocusedExchange(focused, calendar: calendar)
-            }
+            } catch {}
         }
         await refreshItems()
         if pushId != nil || entryId != nil {
