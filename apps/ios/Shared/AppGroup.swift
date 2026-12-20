@@ -55,5 +55,9 @@ nonisolated enum AppGroup {
         static let faceNote = "faceNote"
         /// Events the notification extension recorded, waiting for the app (`keep`).
         static let keptEvents = "keptEvents"
+        /// Recent `CachedThreadExchange` snapshots stashed by `NotificationService` for 0 ms tap handoff.
+        static let cachedThreadExchanges = "cachedThreadExchanges"
+        /// Recent `PendingSpokenWakeRecord` so cold taps on local "On it." restore the pending bubble.
+        static let pendingSpokenWake = "pendingSpokenWake"
     }
 }

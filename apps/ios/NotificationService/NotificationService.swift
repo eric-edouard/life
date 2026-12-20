@@ -72,6 +72,13 @@ nonisolated final class NotificationService: UNNotificationServiceExtension, @un
                     try await Self.api.readLifeConversation(
                         pushId: pushId, for: target, timeout: Self.readBudgetSeconds)
                 }
+                if let read, !read.entries.isEmpty {
+                    ThreadNotificationCache.keep(
+                        CachedThreadExchange(
+                            pushId: pushId, origin: paired.absoluteString, clientID: clientID,
+                            savedAt: .now, matchedEntryId: read.matchedEntryId, entries: read.entries),
+                        in: AppGroup.defaults, key: AppGroup.Key.cachedThreadExchanges)
+                }
                 deliver { $0.written(byThread: read, kind: kind, life: paired, client: clientID) }
             }
             return

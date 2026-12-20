@@ -297,6 +297,42 @@ final class LifeStore {
     /// Tapped notifications' reads under way: two taps close together keep the notice until both land.
     private var tapReads = 0
 
+    /// Records an on-device "Hey Life" wake in both memory and AppGroup so tapping "On it." (even on cold launch)
+    /// opens straight to a live pending bubble.
+    func noteSpokenWake(at start: Date) {
+        thread.noteSpokenWake(at: start)
+        if let endpoint = tokens.load()?.endpoint {
+            ThreadNotificationCache.keepPendingWake(
+                PendingSpokenWakeRecord(
+                    at: start, origin: endpoint.origin.absoluteString, clientID: endpoint.clientID),
+                in: AppGroup.defaults, key: AppGroup.Key.pendingSpokenWake)
+        }
+    }
+
+    /// Synchronously adopts any `NotificationService`-cached exchange for `pushId` (0 ms handoff before network refresh),
+    /// or restores a recent pending spoken wake on a local "On it." tap.
+    func prepareThreadForNotificationTap(pushId: String?, entryId: Int?, calendar: Calendar) {
+        guard let endpoint = tokens.load()?.endpoint else { return }
+        if let pushId,
+            let cached = ThreadNotificationCache.read(
+                pushId: pushId, origin: endpoint.origin, clientID: endpoint.clientID,
+                from: AppGroup.defaults, key: AppGroup.Key.cachedThreadExchanges, now: now())
+        {
+            thread.adoptCachedExchange(
+                entries: cached.entries, matchedEntryId: cached.matchedEntryId ?? entryId, calendar: calendar)
+            return
+        }
+        if pushId == nil, entryId == nil,
+            let wake = ThreadNotificationCache.readPendingWake(
+                origin: endpoint.origin, clientID: endpoint.clientID,
+                from: AppGroup.defaults, key: AppGroup.Key.pendingSpokenWake, now: now())
+        {
+            let remaining = max(1, ThreadNotificationCache.pendingWakeTTL - now().timeIntervalSince(wake.at))
+            thread.noteSpokenWake(at: wake.at, ttl: remaining)
+            thread.scroll.go(.follow(nil))
+        }
+    }
+
     /// A tapped notification that opens the thread: fetches the exact exchange (by `pushId` when present,
     /// including exchanges older than the 3-day window) alongside the full thread read, revealing it cleanly.
     func readForTap(pushId: String?, entryId: Int?, calendar: Calendar) async {
@@ -532,6 +568,8 @@ final class LifeStore {
     /// keys), and every read or action of it still under way applies nothing (`PairingGeneration`).
     private func startOver() {
         cache.clear()
+        ThreadNotificationCache.clearExchanges(in: AppGroup.defaults, key: AppGroup.Key.cachedThreadExchanges)
+        ThreadNotificationCache.clearPendingWake(in: AppGroup.defaults, key: AppGroup.Key.pendingSpokenWake)
         thread.startOver()
         cards.startOver()
         dropFiles(except: [])

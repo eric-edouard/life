@@ -98,6 +98,20 @@ public final class LifeThread {
     private var deletedKeys: Set<String> = []
     @ObservationIgnored public var evictFile: (ThreadFile) -> Void = { _ in }
 
+    /// Optimistic bubble shown right after an on-device "Hey Life" wake until the real spoken ask arrives or expires.
+    public struct PendingSpokenWake: Equatable, Sendable {
+        public let id: UUID
+        public let startedAt: Date
+        public init(id: UUID = UUID(), startedAt: Date) {
+            self.id = id
+            self.startedAt = startedAt
+        }
+    }
+    public static let pendingSpokenWakeTTL: TimeInterval = 30
+    public private(set) var pendingSpokenWake: PendingSpokenWake?
+    public var hasPendingSpokenWake: Bool { pendingSpokenWake != nil }
+    @ObservationIgnored private var pendingSpokenWakeExpiry: Task<Void, Never>?
+
     public var scroll = ThreadScroll()
     /// Whether a tapped thread notification still awaits reveal, so cold-launch `came()` keeps its scroll target.
     public var hasPendingExchangeReveal: Bool { exchangeReveal != nil }
@@ -188,6 +202,7 @@ public final class LifeThread {
         epoch += 1
         deletedIDs.removeAll()
         deletedKeys.removeAll()
+        clearPendingSpokenWake()
         for key in traces.keys { endTrace(key, .reset) }
         (
             pending, wire, reacted, live, stopped, retried, changes, known, rowIDs, exchangeReveal, pinnedEntryID,
@@ -318,9 +333,11 @@ public final class LifeThread {
             item.memoryReceipt = record.memoryReceipt ?? item.askKey.flatMap { receipts[$0] }
             return item
         }
+        let existingIDs = Set(wire.map(\.id))
         let numbers = Set(read.map(\.id))
         wire = (wire.filter { !numbers.contains($0.id) } + refreshed)
             .sorted { $0.at < $1.at }
+        reconcilePendingSpokenWake(incoming: refreshed, previouslyKnownIDs: existingIDs)
         // A completed record can win the race with a disconnected stream. Never settle by words or time.
         for ask in pending where !flying.contains(ask.id) && (ask.phase == .sending || ask.phase == .waiting) {
             guard let record = read.first(where: { $0.askKey == ask.key && ($0.answer != nil || $0.error != nil) })
@@ -410,8 +427,83 @@ public final class LifeThread {
         _ = revealEntry(entryId, calendar: calendar)
     }
 
+    /// Records an on-device "Hey Life" wake so tapping "On it." shows an immediate pending bubble.
+    /// Repeated wakes refresh the timestamp and extend the 30 s auto-expiry cleanly.
+    public func noteSpokenWake(at: Date? = nil, ttl: TimeInterval = LifeThread.pendingSpokenWakeTTL) {
+        let startedAt = at ?? now()
+        if let existing = pendingSpokenWake {
+            pendingSpokenWake = PendingSpokenWake(id: existing.id, startedAt: max(existing.startedAt, startedAt))
+        } else {
+            pendingSpokenWake = PendingSpokenWake(startedAt: startedAt)
+        }
+        pendingSpokenWakeExpiry?.cancel()
+        let currentID = pendingSpokenWake?.id
+        pendingSpokenWakeExpiry = Task { @MainActor [weak self] in
+            try? await Task.sleep(for: .seconds(max(0.1, ttl)))
+            guard !Task.isCancelled, self?.pendingSpokenWake?.id == currentID else { return }
+            self?.clearPendingSpokenWake()
+        }
+    }
+
+    public func clearPendingSpokenWake() {
+        pendingSpokenWakeExpiry?.cancel()
+        pendingSpokenWakeExpiry = nil
+        pendingSpokenWake = nil
+    }
+
+    /// Clears the optimistic wake bubble once a newly arrived server-originated spoken ask lands.
+    private func reconcilePendingSpokenWake(
+        incoming: [ThreadWireEntry], previouslyKnownIDs: Set<Int>
+    ) {
+        guard let wake = pendingSpokenWake else { return }
+        let localPendingKeys = Set(pending.map(\.key))
+        let matched = incoming.contains { entry in
+            !previouslyKnownIDs.contains(entry.id)
+                && entry.follows == nil
+                && entry.at >= wake.startedAt.addingTimeInterval(-10)
+                && (entry.askKey.map { !localPendingKeys.contains($0) } ?? true)
+        }
+        if matched { clearPendingSpokenWake() }
+    }
+
+    /// Whether `existing` is already at least as settled as `incoming`, so a stale notification cache
+    /// (e.g. an older `thread.heard` snapshot) never overwrites an existing answer or error.
+    private static func isMoreSettled(_ existing: ThreadWireEntry, than incoming: ThreadWireEntry) -> Bool {
+        let existingSettled = existing.answeredAt != nil || existing.answer != nil || existing.error != nil
+        let incomingSettled = incoming.answeredAt != nil || incoming.answer != nil || incoming.error != nil
+        return existingSettled && !incomingSettled
+    }
+
+    /// Synchronously adopts a cached notification snapshot before the network refresh lands,
+    /// without ever regressing a more-settled entry already in memory.
+    public func adoptCachedExchange(
+        entries incomingEntries: [ThreadWireEntry], matchedEntryId: Int?, calendar: Calendar = .current
+    ) {
+        restoreIfNeeded()
+        let existingIDs = Set(wire.map(\.id))
+        let existingByID = Dictionary(uniqueKeysWithValues: wire.map { ($0.id, $0) })
+        let merged = incomingEntries.compactMap { entry -> ThreadWireEntry? in
+            guard !deletedIDs.contains(entry.id) else { return nil }
+            if let current = existingByID[entry.id], Self.isMoreSettled(current, than: entry) {
+                return current
+            }
+            return entry
+        }
+        let pendingID: Int? = if case .entry(let id) = exchangeReveal { id } else { nil }
+        let targetID: Int? = matchedEntryId ?? pendingID ?? merged.first { $0.follows == nil }?.id
+        if let targetID { pinnedEntryID = targetID }
+        if !merged.isEmpty {
+            let incomingIDs = Set(merged.map(\.id))
+            wire = (wire.filter { !incomingIDs.contains($0.id) } + merged).sorted { $0.at < $1.at }
+            reconcilePendingSpokenWake(incoming: merged, previouslyKnownIDs: existingIDs)
+            save()
+        }
+        if revealEntry(targetID, calendar: calendar) || pendingID == nil { exchangeReveal = nil }
+    }
+
     /// Merges a targeted single-exchange read without discarding the cache, then reveals and scrolls to it.
     public func adoptFocusedExchange(_ read: ThreadRead, calendar: Calendar = .current) {
+        let existingIDs = Set(wire.map(\.id))
         let incoming = read.entries.filter { !deletedIDs.contains($0.id) }
         let pendingID: Int? = if case .entry(let id) = exchangeReveal { id } else { nil }
         let targetID: Int? = read.matchedEntryId ?? pendingID ?? incoming.first { $0.follows == nil }?.id
@@ -419,6 +511,7 @@ public final class LifeThread {
         if !incoming.isEmpty {
             let incomingIDs: Set<Int> = Set(incoming.map(\.id))
             wire = (wire.filter { !incomingIDs.contains($0.id) } + incoming).sorted { $0.at < $1.at }
+            reconcilePendingSpokenWake(incoming: incoming, previouslyKnownIDs: existingIDs)
             save()
         }
         if revealEntry(targetID, calendar: calendar) || pendingID == nil { exchangeReveal = nil }

@@ -283,7 +283,7 @@ struct ThreadView: View {
                     let at = isClean ? life.now() : max(life.now(), thread.entries.last?.at ?? .distantPast)
                     thread.takeOpening(read, at: at)
                 }
-                if isClean, !thread.hasPendingExchangeReveal {
+                if isClean, !thread.hasPendingExchangeReveal, !thread.hasPendingSpokenWake {
                     thread.scroll.go(.follow(nil))
                     position.scrollTo(edge: .top)
                 }
@@ -304,6 +304,17 @@ struct ThreadView: View {
         return ScrollView {
             LazyVStack(alignment: .leading, spacing: catalog.number("thread.itemGap"), pinnedViews: [.sectionHeaders]) {
                 ForEach(timeline.lines) { line($0, of: timeline, target: target) }
+                if let wake = thread.pendingSpokenWake {
+                    VStack(alignment: .leading, spacing: catalog.number("thread.speakerGap")) {
+                        ThreadTurnQuestion(words: "Hey Life…", state: .waiting)
+                        HStack(spacing: Metrics.Spacing.xs) {
+                            ProgressView().controlSize(.mini).tint(Palette.muted)
+                            Text("On it…").font(.threadCaption).foregroundStyle(Palette.muted)
+                        }
+                    }
+                    .id(wake.id)
+                    .transition(.opacity.combined(with: .move(edge: .bottom)))
+                }
                 Notices()
             }
             .frame(maxWidth: Metrics.cardReadingWidth, alignment: .leading)
@@ -351,6 +362,9 @@ struct ThreadView: View {
         }
         .onScrollPhaseChange { _, phase in
             if phase == .interacting { thread.scroll.paused = true }
+        }
+        .onChange(of: thread.pendingSpokenWake, initial: true) { _, wake in
+            if wake != nil { position.scrollTo(edge: .bottom) }
         }
         .onChange(of: move, initial: true) { previous, move in
             guard let move, let destination = thread.scroll.destination(of: move, after: previous) else { return }

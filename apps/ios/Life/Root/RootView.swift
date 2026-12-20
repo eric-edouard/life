@@ -675,6 +675,8 @@ struct RootView: View {
                 PairingStamp(life: origin, client: client).isMismatched(life.pairedLife) ? nil : entryId
             toThread()
             thread.focusExchange(entryId: trustedEntryId, calendar: Calendar.current)
+            life.prepareThreadForNotificationTap(
+                pushId: pushId, entryId: trustedEntryId, calendar: Calendar.current)
             readForTap(pushId: pushId, entryId: trustedEntryId)
         case .removed:
             toThread()

@@ -225,6 +225,7 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
                 if sync.feed.switches?.heyLife == true {
                     HeyLifeLocalFeedback.notify()
                     if let life = self?.life, life.isPaired {
+                        life.noteSpokenWake(at: start)
                         await life.thread.keepWarm()
                     }
                 }
