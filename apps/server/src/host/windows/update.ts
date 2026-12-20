@@ -7,6 +7,7 @@ import { HOUR, MIN, SECOND } from "../../core/clock";
 import { sha256Of } from "../../core/hash";
 import { settings } from "../../core/settings";
 import { takeHostUpdateCheck } from "../status/host-update-status";
+import type { FeedAsset } from "./feed-asset";
 import type { TrayUpdate } from "./tray";
 import {
   armRecovery,
@@ -91,18 +92,6 @@ export function releaseNotesOf(raw: unknown): string | undefined {
     return lineBounded;
   }
   return `${sliceWellFormedOf(lineBounded, MAX_NOTES_CHARS - 1).trimEnd()}…`;
-}
-
-/** One asset of the feed, Velopack's own shape: a Full package, or a Delta against one already on this PC. */
-export interface FeedAsset {
-  FileName: string;
-  PackageId: string;
-  ReleaseNotes?: string;
-  RollbackShape?: string;
-  SHA256: string;
-  Size: number;
-  Type: string;
-  Version: string;
 }
 
 /** Whether `a` is a higher version than `b`, part by part: Velopack's feed carries no prerelease. */
@@ -428,9 +417,9 @@ export function updateLoopOf(
       return;
     }
     try {
-      const requested = machine.takeCheck?.();
+      const requested = machine.takeCheck?.() === true;
       const result = phone.result();
-      if (installing) {
+      if (installing !== undefined) {
         phone.publish({ phase: "installing", target: installing });
         return;
       }
@@ -477,11 +466,11 @@ export function updateLoopOf(
         phone.publish(result);
         return;
       }
-      if (!active.offerId && phone.eligible(active.asset)) {
+      if (active.offerId === undefined && phone.eligible(active.asset)) {
         active.offerId = crypto.randomUUID();
       }
       const id = active.offerId;
-      if (id) {
+      if (id !== undefined) {
         const decision = phone.take(id);
         if (decision) {
           active.offerId = undefined;
@@ -505,7 +494,7 @@ export function updateLoopOf(
       }
       phone.publish({
         ...details,
-        phase: id ? "available" : "desktop",
+        phase: id === undefined ? "desktop" : "available",
         offerId: id,
         deferred: active.deferred,
       });
@@ -545,7 +534,7 @@ export function updateLoopOf(
     if (handoff === undefined) {
       return false;
     }
-    if (phone && (accepted.remote || phone.eligible(accepted.asset))) {
+    if (phone && (accepted.remote === true || phone.eligible(accepted.asset))) {
       if (!phone.eligible(accepted.asset)) {
         withdraw();
         return false;
@@ -706,10 +695,11 @@ export function updateLoopOf(
       offerId: undefined,
     };
     onChange?.();
+    const currentOffer = (): ActiveOffer | undefined => offer;
     downloading = (async () => {
       try {
         const file = await machine.download(acceptedAsset);
-        if (offer?.asset !== acceptedAsset) {
+        if (currentOffer()?.asset !== acceptedAsset) {
           return;
         }
         offer = {
@@ -722,7 +712,7 @@ export function updateLoopOf(
         }
       } catch (error) {
         onError?.(error);
-        if (offer?.asset !== acceptedAsset) {
+        if (currentOffer()?.asset !== acceptedAsset) {
           return;
         }
         promptSeq += 1;

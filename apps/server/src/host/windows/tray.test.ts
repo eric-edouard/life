@@ -333,7 +333,7 @@ test("check-windows-update.ps1 preserves full real-UI consent proof and captures
     "utf-8"
   );
   // Embedded PS 5.1 helper is written with -Encoding Ascii, so the script stays ASCII-safe.
-  expect([...script].every((ch) => (ch.codePointAt(0) ?? 0) < 128)).toBe(true);
+  expect(Buffer.from(script, "utf8").every((byte) => byte < 128)).toBe(true);
   for (const token of [
     "read-prompt",
     "the populated Update Life prompt",

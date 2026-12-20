@@ -179,7 +179,7 @@ enum FakePage: TabbedPage {
 }
 
 @MainActor @Test func allFieldPagesStaysStableAcrossTabSwitchesAndChangesOnlyOnPushOrDismiss() {
-    let pages = TabbedPages<FakePage> { _ in }
+    let pages = TabbedPages<FakePage> { _ in /* no-op */ }
     let lifeAsk = UUID()
     let inboxAsk = UUID()
 

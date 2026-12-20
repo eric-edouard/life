@@ -81,7 +81,10 @@ extension DrainCoordinator {
 
     func startCycle(_ generation: UInt64) async {
         guard !isHeldForFirmwareUpdate, let current = session, current.generation == generation else { return }
-        guard current.drain == nil, !current.awaitingInfo, !current.queries.contains(where: { $0.purpose == .drain })
+        let awaitingCustody: Bool =
+            if case .awaitingAck = current.omiCustodyState { true } else { false }
+        guard current.drain == nil, !current.awaitingInfo, !awaitingCustody,
+            !current.queries.contains(where: { $0.purpose == .drain })
         else {
             // Coalesced: the drain or query under way answers it, then one more look (`finish`).
             session?.catchUpPending = true
@@ -133,8 +136,10 @@ extension DrainCoordinator {
             return
         }
         guard session?.generation == generation else { return }
+        let ringID = (session?.codec as? OmiCodec)?.ring?.ringID
         session?.awaitingInfo = false
         session?.life = life
+        session?.omiRingID = ringID
         await query(.drain, generation)
     }
 
@@ -156,9 +161,18 @@ extension DrainCoordinator {
         // A download that brings nothing new is skipped: always while the stream is open (pushed pages ACK as they
         // settle), and in observe mode, where nothing is ACKed, also when it is closed.
         if storage.backlogPages == 0 || (saved && (current.tailing || configuration.ackPolicy == .observe)) {
-            if !current.kind.holdsLink {
+            if !sessionHoldsLink(current) {
                 status.sync = .caughtUp(at: now())
                 await letGo(generation)
+                return
+            }
+            if current.kind == .omi {
+                status.sync = .caughtUp(at: now())
+                await negotiateOmiLiveIfReady(generation)
+                if session?.catchUpPending == true {
+                    session?.catchUpPending = false
+                    await startCycle(generation)
+                }
                 return
             }
             if !current.tailing {
@@ -309,7 +323,7 @@ extension DrainCoordinator {
             key: key, session: page.session, deviceTimeMillis: millis, payload: page.raw, receivedAt: now())
         switch try await sink.persist(raw) {
         case .stored:
-            if kind == .limitless, let observer = onStoredLimitlessPage {
+            if kind == .limitless, let observer = onLiveAudioPage {
                 observer(
                     StoredAudioPage(
                         pageIndex: key.index, deviceTimeMillis: millis, packets: content.packets.map(\.data),
@@ -476,7 +490,15 @@ extension DrainCoordinator {
 
     /// An ACK never answered freed nothing as far as the phone knows; a ring that never answers must not keep the link.
     func acknowledgeTimedOut(_ requestID: Int64, _ generation: UInt64) async {
-        guard session?.generation == generation, session?.acksInFlight.removeValue(forKey: requestID) != nil else {
+        guard let current = session, current.generation == generation,
+            session?.acksInFlight.removeValue(forKey: requestID) != nil
+        else { return }
+        if current.kind == .omi, current.codec.awaitsAcknowledgeReply {
+            // An unresolved ADVANCE_ID timeout can desync OmiCodec's FIFO; reconnect cleanly before any custody enable.
+            session?.omiHadAdvanceTimeout = true
+            session?.omiCustodyState = .failed
+            status.isOmiLive = false
+            await apply(connection.handle(.stalled(current.peripheral)))
             return
         }
         await letGoIfWaiting(generation)
@@ -501,9 +523,9 @@ extension DrainCoordinator {
                     return drain
                 }) ?? nil
         else { return }
-        // Download mode stays on (`Session.tailing`): pages sealed from now on arrive by themselves, if the firmware
-        // pushes them. A pushed drain ACKs in batches as it settles.
-        session?.tailing = true
+        // Only Limitless pushes pages on an open download stream (`Session.tailing`); Omi triggers fresh INFO drains
+        // via `LIVE_MARK` and never sets `tailing`.
+        if session?.kind == .limitless { session?.tailing = true }
         if !drain.pushed, !drain.windowFailed { await acknowledge(generation, id) }
         let start = drain.base + drain.oldest
         let savedThrough = (try? await sink.savedIndex(deviceID: deviceID, startingAt: start)) ?? nil
@@ -540,18 +562,27 @@ extension DrainCoordinator {
             // A page never delivered stalls the ACK; it is never skipped.
             status.sync = .failed(.incomplete(missingFrom: settled.map { $0 + 1 } ?? drain.oldest))
         }
-        if !drain.pushed, session?.kind.holdsLink == false { await letGo(generation); return }
+        if !drain.pushed, let current = session, !sessionHoldsLink(current) { await letGo(generation); return }
+        if session?.kind == .omi {
+            if session?.catchUpPending == true {
+                session?.catchUpPending = false
+                await startCycle(generation)
+            } else {
+                await negotiateOmiLiveIfReady(generation)
+            }
+            return
+        }
         if session?.catchUpPending == true {
             session?.catchUpPending = false
             await catchUp(generation)
         }
     }
 
-    /// An Omi before 3.0.24 drops its audio while a phone is connected (`DeviceKind.holdsLink`): once a drain settles,
+    /// An Omi before 3.0.24 drops its audio while a phone is connected (`sessionHoldsLink`): once a drain settles,
     /// let go until the next sync connects again. Not before its ACKs are answered: custody firmware drops queued
     /// commands on disconnect, so a write that went through has freed nothing yet.
     func letGo(_ generation: UInt64) async {
-        guard let current = session, current.generation == generation, !current.kind.holdsLink else { return }
+        guard let current = session, current.generation == generation, !sessionHoldsLink(current) else { return }
         guard current.acksInFlight.isEmpty else {
             session?.isLetGoWaiting = true
             return

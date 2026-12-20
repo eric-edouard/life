@@ -2,6 +2,7 @@ import { z } from "zod";
 
 import { HANDED_KINDS } from "../../agent-service-reads/agent-service-turn-reads";
 import { SECOND } from "../../core/clock";
+import { notDone } from "../../core/refused";
 import { RegisteredAgentChange } from "../../host/agents/change-registered-agent";
 import { requestHostUpdate } from "../../host/status/host-update-status";
 import { answerFollowUp } from "../main-session/follow-up-answers";
@@ -29,16 +30,19 @@ export function mainSessionToolsOf(
       input: z.strictObject({ said: z.string().trim().min(1).max(8000) }),
       name: "request_host_update",
       run: ({ said }, _, turn) => {
-        const active = turn && turnsIn(agentService.db).get(turn.id);
+        const active =
+          turn === undefined || turn === null
+            ? undefined
+            : turnsIn(agentService.db).get(turn.id);
         if (
-          !active ||
-          active.isStopped ||
+          active === undefined ||
+          active.isStopped === true ||
           active.isTap ||
           !active.words.some((w) => w.text.includes(said))
         ) {
-          return {
-            error: "Quote the owner's update request from the current turn.",
-          };
+          throw notDone(
+            "quote the owner's update request from the current turn."
+          );
         }
         return requestHostUpdate();
       },

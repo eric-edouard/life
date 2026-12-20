@@ -1,24 +1,7 @@
 import Foundation
+import LifeAppWire
 import MacRecovery
 import Sparkle
-
-struct UpdateStatus: Codable {
-    var platform = "mac"
-    var current: String
-    var phase = "current"
-    var target: String?
-    var notes: String?
-    var offerId: String?
-    var deferred: Bool?
-    var at: Int64 = 0
-}
-
-struct Decision: Codable {
-    enum Action: String, Codable { case update, later }
-    let offerId: String
-    let action: Action
-    let at: Int64
-}
 
 @MainActor final class UpdateSession {
     let started = Files.now
@@ -62,7 +45,7 @@ struct Decision: Codable {
     func publish() {
         guard canPublish else { return }
         status.at = Files.now
-        try? Files.save(status, root.appending(path: "status.json"))
+        do { try Files.save(status, root.appending(path: "status.json")) } catch { HelperRead.log(error) }
     }
 
     func disable() {
@@ -115,7 +98,11 @@ struct Decision: Codable {
 
     func fail() {
         if let remote {
-            try? Files.save(remote.id, root.appending(path: remote.id.uuidString).appending(path: "cancel"))
+            do {
+                try Files.save(remote.id, root.appending(path: remote.id.uuidString).appending(path: "cancel"))
+            } catch {
+                HelperRead.log(error)
+            }
         }
         status.phase = "failed"; status.offerId = nil; publish()
     }

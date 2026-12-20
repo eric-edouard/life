@@ -105,7 +105,7 @@ export function requestHostUpdate(
 export function takeHostUpdateCheck(dir = folder, now = realTime()) {
   const file = join(dir, "check.json");
   const stat = lstatSync(file, { throwIfNoEntry: false });
-  if (!stat?.isFile()) {
+  if (stat?.isFile() !== true) {
     return false;
   }
   const at = stat.size <= 32 ? readJson(file) : undefined;

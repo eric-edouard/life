@@ -57,10 +57,12 @@ test("only a current main-session quote can ask for one native check, never a de
     callAgentToolOf(t, id, "request_host_update", args);
   try {
     writeJson(status, current);
-    await call({ said: "words from another turn" });
-    await call({ said, action: "update" });
+    expect(await call({ said: "words from another turn" })).toContain(
+      "Not done:"
+    );
+    expect(await call({ said, action: "update" })).toContain('"isError":true');
     active.isStopped = true;
-    await call({ said });
+    expect(await call({ said })).toContain("Not done:");
     active.isStopped = false;
     expect(takeHostUpdateCheck()).toBe(false);
     expect(await call({ said })).toContain("check_queued");

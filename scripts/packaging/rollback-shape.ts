@@ -1,6 +1,7 @@
-import { createHash } from "node:crypto";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+
+import { sha256Hex } from "@life/server/src/core/hash";
 
 // Release review must add every new durable format, startup writer or dependency
 // that upgrades a store here and exercise reopening synthetic prior data.
@@ -51,8 +52,7 @@ const inputs = [
   "apps/whatsapp-link/*.go",
 ];
 
-const sha256 = (text: string) =>
-  createHash("sha256").update(text).digest("hex");
+const sha256 = (text: string) => sha256Hex(text);
 
 export function rollbackInputs(root: string) {
   const paths = inputs.flatMap((pattern) => {

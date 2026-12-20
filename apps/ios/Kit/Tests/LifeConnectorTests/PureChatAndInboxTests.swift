@@ -495,7 +495,7 @@ private func makeClosedAskJSON(ref: String, undoLine: String? = nil, rateMark: S
         var hidesTabs: Bool { false }
     }
 
-    let pages = TabbedPages<TestPage> { _ in }
+    let pages = TabbedPages<TestPage> { _ in /* no-op */ }
     let cards = ThreadRequests(cache: nil)
     let holdEvents = Mutex<[(matter: String, isHis: Bool)]>([])
     let holdSignal = AsyncStream<(String, Bool)>.makeStream()

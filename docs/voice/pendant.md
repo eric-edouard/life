@@ -279,8 +279,12 @@ Life can drain an Omi pendant (firmware 3.0.20 or later) instead of a Limitless 
 itself (from 3.0.6, bundled firmware, never the Omi app: `docs/voice/research/omi.md`, "Vetting a new firmware"). How it works and what is
 left out is in `docs/voice/research/omi.md`; anyone working on it reads that file's first section first.
 
-- The app connects only to drain, about every 5 minutes while it is open and whenever it comes forward or the "Sync
-  lifelog" shortcut runs, then lets go: an Omi before 3.0.24 drops its audio while a phone is connected.
+- On custody firmware (`>= 3.0.24`), after the initial drain and `ADVANCE_ID` ACKs settle, Life sends
+  `CUSTODY_ENABLE`, verifies the 3-byte ACK granting `OMI_CAP_LIVE_PERSIST`, and stays connected in the background:
+  live audio (`19B10001`) drives instant local "Hey Life" wake detection and `SINGLE_TAP` (`23BA7925`) submits spoken
+  asks, while the SD ring stays the sole durable storage path (drained on every `LIVE_MARK`, wake, or tap). On legacy
+  firmware (`< 3.0.24`), the app still connects only to drain, then lets go (`ConnectionState.resting`), because older
+  firmware drops audio while connected without streaming.
 - ⚠️ **Omi firmware 3.0.21 to 3.0.23 deletes audio from the Omi as soon as the phone receives it**, before Life
   has saved it. If the phone dies or the app is killed mid-transfer, that audio is lost. The owner accepted the risk;
   the Pendant screen says so to an Omi user. Life updates 3.0.22 and 3.0.23 itself; 3.0.21 can't be updated safely

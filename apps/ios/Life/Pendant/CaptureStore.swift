@@ -391,7 +391,7 @@ final class CaptureStore {
         let coordinator = DrainCoordinator(
             transport: transport, sink: store, configuration: CaptureConfiguration(ackPolicy: .acknowledge),
             event: appEvent,
-            onStoredLimitlessPage: { [heyLifeShadow] page in heyLifeShadow.observe(page) })
+            onLiveAudioPage: { [heyLifeShadow] page in heyLifeShadow.observe(page) })
         self.transport = transport
         self.sourceStore = store
         self.coordinator = coordinator
@@ -436,7 +436,10 @@ final class CaptureStore {
             connectionSince = .now
             sendWantedLight()
             if case .ready = new.connection { catchUp = CatchUpProgress() }
-            heyLifeShadow.setConnection(new.connection, kind: new.deviceKind, client: serverClient?())
+        }
+        if new.connection != old.connection || new.isOmiLive != old.isOmiLive {
+            heyLifeShadow.setConnection(
+                new.connection, kind: new.deviceKind, isOmiLive: new.isOmiLive, client: serverClient?())
         }
         if new.backlog != old.backlog {
             catchUp.observe(whatIsNotOnTheMac(backlog: new.backlog, uploads: nil, now: .now).pendantSeconds, at: .now)

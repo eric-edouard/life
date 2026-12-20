@@ -1,6 +1,7 @@
 import Foundation
 import LifeAppCore
 import LifeAppWire
+import MacRecovery
 
 /// Life's helper: the compiled binary in the bundle (`Contents/Helpers/life`), run with its files (`LIFE_CODE_DIR`), the
 /// owner's data and Life's state under Application Support (Life keeps its secrets there, `SECRETS`), and any secret an
@@ -178,6 +179,21 @@ enum Helper {
         } onCancel: {
             if p.isRunning { p.terminate() }
         }
+    }
+
+    static func launchRecoveryAgent(plist: URL, ready: () -> Bool) throws {
+        let process = Process()
+        process.executableURL = URL(filePath: "/bin/launchctl")
+        process.arguments = ["bootstrap", "gui/\(getuid())", plist.path]
+        try process.run()
+        let pollInterval: TimeInterval = 0.2
+        for _ in 0..<150 {
+            if !process.isRunning && process.terminationStatus != 0 { break }
+            if ready() { return }
+            Thread.sleep(forTimeInterval: pollInterval)
+        }
+        if process.isRunning { process.terminate() }
+        throw RecoveryError.unsafe
     }
 
     /// The helper's typed answers; a failed command is never decoded as a successful empty answer.

@@ -160,6 +160,8 @@ public struct CaptureStatus: Sendable, Equatable {
     public var linksUp = 0
     /// The link (`linksUp`) on which `firmwareRevision` was read: equal to `linksUp` once read on the link now up.
     public var firmwareReadOnLink: Int?
+    /// True while a custody Omi (`>= 3.0.24`) holds a live-streaming persistent link after `CUSTODY_ENABLE` succeeded.
+    public var isOmiLive = false
 
     public init() { /* defaults */  }
 
