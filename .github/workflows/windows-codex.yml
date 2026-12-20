@@ -583,6 +583,8 @@ jobs:
         with:
           name: windows-installer
           path: ${{ runner.temp }}/windows-installer
+      - name: Plant hostile inherited Git defaults (SSH signing + failing hook)
+        run: bun -e 'import { plantHostileGitConfig } from "./scripts/e2e/clean-env"; plantHostileGitConfig(process.env.USERPROFILE!)'
       - name: Install without --silent; Velopack starts Life; icon and version
         timeout-minutes: 8
         run: |
@@ -591,6 +593,11 @@ jobs:
       - name: Drive setup in Chromium at two sizes
         timeout-minutes: 15
         run: bun scripts/e2e/windows-setup.ts "$env:LOCALAPPDATA/Life/setup.url" "$env:RUNNER_TEMP/setup-screens"
+      - name: Verify Life auto-start Run registry key is registered
+        run: |
+          $val = (Get-ItemProperty -Path 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run' -Name 'Life' -ErrorAction Stop).Life
+          Write-Host "HKCU Run\Life = $val"
+          if ($val -notlike '*life.exe*') { throw "Unexpected Run\Life value: $val" }
       - name: Gather Life's and Velopack's logs
         if: always()
         run: |
@@ -671,6 +678,8 @@ jobs:
           New-Item -ItemType Directory -Force -Path $claudeHome | Out-Null
           Set-Content -LiteralPath (Join-Path $claudeHome 'settings.json') -Value "{`"env`":{`"ANTHROPIC_BASE_URL`":`"http://127.0.0.1:$env:FAKE_MODELS_PORT`",`"ANTHROPIC_API_KEY`":`"sk-made-up`",`"CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC`":`"1`"}}"
           Set-Content -LiteralPath (Join-Path $env:USERPROFILE '.claude.json') -Value '{"hasCompletedOnboarding":true}'
+      - name: Plant hostile inherited Git defaults (SSH signing + failing hook)
+        run: bun -e 'import { plantHostileGitConfig } from "./scripts/e2e/clean-env"; plantHostileGitConfig(process.env.USERPROFILE!)'
       - name: Install without --silent; Velopack starts Life
         timeout-minutes: 8
         run: |
@@ -734,6 +743,8 @@ jobs:
           Set-NetFirewallProfile -All -Enabled True -DefaultOutboundAction Allow
           New-NetFirewallRule -DisplayName 'Life offline (M4)' -Direction Outbound -Action Block -Program (Join-Path $env:LOCALAPPDATA 'LifeApp\current\life.exe') | Out-Null
           auditpol /set /subcategory:"{0CCE9226-69AE-11D9-BED3-505054503030}" /failure:enable | Out-Null
+      - name: Plant hostile inherited Git defaults (SSH signing + failing hook)
+        run: bun -e 'import { plantHostileGitConfig } from "./scripts/e2e/clean-env"; plantHostileGitConfig(process.env.USERPROFILE!)'
       - name: Install without --silent, as the installed tier does
         timeout-minutes: 8
         run: |

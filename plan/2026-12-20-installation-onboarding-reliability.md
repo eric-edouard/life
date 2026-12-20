@@ -128,7 +128,7 @@ Each milestone lands as 1–2 small focused PRs off `origin/main`. Reconcile `or
   - Update `SECURITY.md` "What leaves the Mac".
   - **Acceptance tests (Tier 0):** `setup-reporting.test.ts` rejects any non-enum/free-text/URL/email payload, enforces immediate opt-out, and emits post-pair `AddressStep` failures before completion; diagnostics privacy test plants fake secrets, emails, phones, truth names, and raw stdout lines into live log/state fixtures and asserts **zero bytes** of any planted string appear anywhere in the entire generated diagnostic archive; `what-leaves.test.ts` passes.
 
-- [ ] **M4 · Cross-Platform Clean-Machine Packaged Harness (Windows First)** *(Strict — `.github/workflows/windows-codex.yml`, `scripts/packaging/`)*
+- [x] **M4 · Cross-Platform Clean-Machine Packaged Harness (Windows First)** *(Strict — `.github/workflows/windows-codex.yml`, `scripts/packaging/`)*
   - **Spike first:** Prove executable selection with fixture invocation markers in `scripts/e2e/clean-env.ts` before scaling the suite.
   - Build `scripts/e2e/clean-env.ts` with full platform isolation (`HOME`, `USERPROFILE`, `LOCALAPPDATA`, `APPDATA`, `XDG_*`, `TMPDIR`, `LIFE_CODE_DIR`, `LIFE_OWNER_DATA_DIR`, `LIFE_STATE_DIR`, hostile `~/.gitconfig` + `GIT_*` env + failing `core.hooksPath`, stripped `PATH`, reporting disabled, zero outbound OAuth/relay/telemetry).
   - Explicitly split two test suites inside `scripts/e2e/packaged-onboarding.ts`:

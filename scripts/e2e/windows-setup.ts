@@ -322,8 +322,14 @@ const pairStep = async (page: Page): Promise<void> => {
     }
     const status = await phone.call("read_life_status");
     const found = await phone.call("search", { query: "dinner" });
+    // Cross-version shipped iPhone TestFlight MCP compatibility reads on the live packaged host.
+    const agents = await phone.call("read_registered_agents", { limit: 100 });
+    const people = await phone.call("read_people_and_organizations", {
+      limit: 100,
+    });
+    const instructions = await phone.call("read_instructions", { limit: 100 });
     process.stdout.write(
-      `paired over loopback; read_life_status ${status.length} chars; search: ${found.slice(0, 120).replaceAll("\n", " ")}\n`
+      `paired over loopback; read_life_status ${status.length} chars; agents ${agents.length}; people ${people.length}; instructions ${instructions.length}; search: ${found.slice(0, 120).replaceAll("\n", " ")}\n`
     );
   } finally {
     await phone.close();

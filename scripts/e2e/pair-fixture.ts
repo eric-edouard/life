@@ -402,34 +402,79 @@ export async function pairPhone(
 }
 
 /**
- * The gateway on this Windows runner (the process listening on the link's port) and its iroh endpoint's direct
+ * Parses `lsof -nP -a -p <pid> -iUDP` output into direct loopback `host:port` addresses for macOS/POSIX runners.
+ */
+export function parseLsofUdpAddresses(stdout: string): string[] {
+  const found = new Set<string>();
+  for (const line of stdout.split("\n")) {
+    const match = /\bUDP\s+(?<addr>[^\s]+):(?<port>\d+)\b/u.exec(line);
+    if (!match?.groups) {
+      continue;
+    }
+    const { addr, port } = match.groups;
+    if (addr === "*" || addr === "0.0.0.0" || addr === "127.0.0.1") {
+      found.add(`127.0.0.1:${port}`);
+    } else if (addr === "[::]" || addr === "[::1]" || addr === "::1") {
+      found.add(`[::1]:${port}`);
+    }
+  }
+  return [...found];
+}
+
+/**
+ * The gateway on this Windows or macOS runner (the process listening on the link's port) and its iroh endpoint's direct
  * loopback addresses, from its UDP sockets; none until the Mac link binds (up to 5 s after the first code).
  */
 export async function readGateway(
   link: string
 ): Promise<{ addresses: string[]; pid: number } | undefined> {
   const port = Number(new URL(parsePairLink(link).origin).port);
-  const script = `$g = Get-NetTCPConnection -LocalPort ${port} -State Listen -ErrorAction SilentlyContinue | Select-Object -First 1
+  if (process.platform === "win32") {
+    const script = `$g = Get-NetTCPConnection -LocalPort ${port} -State Listen -ErrorAction SilentlyContinue | Select-Object -First 1
 if ($g) { Get-NetUDPEndpoint -OwningProcess $g.OwningProcess -ErrorAction SilentlyContinue | ForEach-Object { "$($g.OwningProcess) $($_.LocalAddress) $($_.LocalPort)" } }`;
-  const run = Bun.spawn(["powershell", "-NoProfile", "-Command", script], {
-    stderr: "ignore",
-    stdout: "pipe",
-  });
-  const said = await within(
-    "reading the gateway's sockets",
-    new Response(run.stdout).text()
-  ).finally(() => run.kill());
-  const lines = said
-    .split("\n")
-    .map((line) => line.trim().split(" "))
-    .filter((parts) => parts.length === 3);
-  const pid = Number(lines[0]?.[0]);
-  const addresses = lines.flatMap(([, address, udp]) =>
-    address === "0.0.0.0"
-      ? [`127.0.0.1:${udp}`]
-      : address === "::"
-        ? [`[::1]:${udp}`]
-        : []
+    const run = Bun.spawn(["powershell", "-NoProfile", "-Command", script], {
+      stderr: "ignore",
+      stdout: "pipe",
+    });
+    const said = await within(
+      "reading the gateway's sockets",
+      new Response(run.stdout).text()
+    ).finally(() => run.kill());
+    const lines = said
+      .split("\n")
+      .map((line) => line.trim().split(" "))
+      .filter((parts) => parts.length === 3);
+    const pid = Number(lines[0]?.[0]);
+    const addresses = lines.flatMap(([, address, udp]) =>
+      address === "0.0.0.0"
+        ? [`127.0.0.1:${udp}`]
+        : address === "::"
+          ? [`[::1]:${udp}`]
+          : []
+    );
+    return addresses.length > 0 ? { addresses, pid } : undefined;
+  }
+
+  const pidRun = Bun.spawn(
+    ["/usr/sbin/lsof", "-nP", `-iTCP:${port}`, "-sTCP:LISTEN", "-t"],
+    { stderr: "ignore", stdout: "pipe" }
   );
+  const pidText = await within(
+    "finding the gateway pid",
+    new Response(pidRun.stdout).text()
+  ).finally(() => pidRun.kill());
+  const pid = Number(pidText.trim().split("\n")[0]);
+  if (!Number.isInteger(pid) || pid <= 0) {
+    return undefined;
+  }
+  const udpRun = Bun.spawn(
+    ["/usr/sbin/lsof", "-nP", "-a", "-p", String(pid), "-iUDP"],
+    { stderr: "ignore", stdout: "pipe" }
+  );
+  const udpText = await within(
+    "reading the gateway's UDP sockets",
+    new Response(udpRun.stdout).text()
+  ).finally(() => udpRun.kill());
+  const addresses = parseLsofUdpAddresses(udpText);
   return addresses.length > 0 ? { addresses, pid } : undefined;
 }
