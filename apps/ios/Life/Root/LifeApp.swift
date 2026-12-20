@@ -219,9 +219,13 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
         sync.onHeyLifePairingReset = { [capture] in
             capture.heyLifeShadow.resetForPairingChange()
         }
-        capture.heyLifeShadow.setOnWakeCandidate { [weak self, sync] start, end in
+        capture.heyLifeShadow.setOnWakeCandidate { [weak self, capture, sync] start, end in
             Task { @MainActor in
-                sync.wakeTriggered(start: start, end: end)
+                let source = CaptureStore.deviceID
+                sync.wakeTriggered(source: source, start: start, end: end)
+                if CaptureStore.pairedKind == .omi {
+                    Task { await capture.syncNow() }
+                }
                 if sync.feed.switches?.heyLife == true {
                     HeyLifeLocalFeedback.notify()
                     if let life = self?.life, life.isPaired {

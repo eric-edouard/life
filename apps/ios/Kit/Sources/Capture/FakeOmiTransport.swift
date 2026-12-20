@@ -50,6 +50,18 @@ import CaptureTypes
         private var clearsBeforeNextAdvance = false
         private var holdReadAfterRecords: Int?
         private var storageReady = true
+        /// Simulated `CUSTODY_ENABLE` behavior for tests: `nil` uses default (`0x0F` when `custody == true`).
+        public enum CustodyEnableBehavior: Sendable {
+            case grant(UInt8)
+            case twoByteAck(status: UInt8)
+            case reject(status: UInt8)
+            case dropReply
+        }
+        private var custodyEnableBehavior: CustodyEnableBehavior?
+        private var failLiveStreamingSubscribe = false
+        public private(set) var liveStreamingEnabled = false
+        public private(set) var liveStreamingSubscriptions = 0
+        private var livePacketID: UInt16 = 0
 
         func setStorageReady(_ ready: Bool) {
             storageReady = ready
@@ -166,6 +178,41 @@ import CaptureTypes
         /// Another app clears the ring just before the next ADVANCE_ID runs, so it names a ring that is gone.
         public func clearBeforeNextAdvance() { clearsBeforeNextAdvance = true }
 
+        public func setCustodyEnableBehavior(_ behavior: CustodyEnableBehavior?) { custodyEnableBehavior = behavior }
+
+        public func setFailLiveStreamingSubscribe(_ fail: Bool) { failLiveStreamingSubscribe = fail }
+
+        public func sendLiveMark(ringID: UInt64? = nil, ringSeq: UInt64? = nil, liveIndex: UInt16 = 0) {
+            notify(.liveMark(ringID: ringID ?? self.ringID, ringSeq: ringSeq ?? write, liveIndex: liveIndex))
+        }
+
+        public func sendLiveAudioPacket(_ packet: Data) {
+            guard connected, liveStreamingEnabled else { return }
+            continuation.yield(.omiLiveAudio(packet))
+        }
+
+        public func sendLiveAudioFrame(_ opusFrame: Data) {
+            guard connected, liveStreamingEnabled else { return }
+            let id = livePacketID
+            livePacketID &+= 1
+            var packet = Data([UInt8(id & 0xFF), UInt8(id >> 8), 0])
+            packet.append(opusFrame)
+            continuation.yield(.omiLiveAudio(packet))
+        }
+
+        public func sendButton(_ payload: Data) {
+            guard connected, liveStreamingEnabled else { return }
+            continuation.yield(.omiButton(payload))
+        }
+
+        public func sendSingleTap() {
+            var data = Data(count: 8)
+            data[0] = 1
+            sendButton(data)
+        }
+
+        public func sendRawNotification(_ notification: OmiNotification) { notify(notification) }
+
         /// Scans asked of it so far.
         public private(set) var scans = 0
 
@@ -191,7 +238,29 @@ import CaptureTypes
             guard connected else { return }
             endRead()
             connected = false
+            liveStreamingEnabled = false
             continuation.yield(.disconnected(id, .cancelled))
+        }
+
+        public func setOmiLiveStreaming(_ enabled: Bool) {
+            guard connected else {
+                liveStreamingEnabled = false
+                if enabled { continuation.yield(.omiLiveStreamingChanged(false)) }
+                return
+            }
+            if enabled {
+                liveStreamingSubscriptions += 1
+                if failLiveStreamingSubscribe {
+                    liveStreamingEnabled = false
+                    continuation.yield(.omiLiveStreamingChanged(false))
+                } else {
+                    liveStreamingEnabled = true
+                    continuation.yield(.omiLiveStreamingChanged(true))
+                }
+            } else {
+                liveStreamingEnabled = false
+                continuation.yield(.omiLiveStreamingChanged(false))
+            }
         }
 
         public func readBattery() {
@@ -232,6 +301,20 @@ import CaptureTypes
                 Task {
                     await withCheckedContinuation { heldAdvances.append($0) }
                     advance(ringID: id, to: to, on: connection)
+                }
+            case .custodyEnable(let version, let caps):
+                guard custody, version == OmiCustody.contractVersion else { notify(.ack(status: 6)); return }
+                switch custodyEnableBehavior {
+                case nil:
+                    notify(.ack(status: 0, grantedCaps: caps & OmiCustody.supportedMask))
+                case .grant(let granted):
+                    notify(.ack(status: 0, grantedCaps: granted))
+                case .twoByteAck(let status):
+                    notify(.ack(status: status, grantedCaps: nil))
+                case .reject(let status):
+                    notify(.ack(status: status, grantedCaps: nil))
+                case .dropReply:
+                    break
                 }
             case .stop:
                 endRead()
@@ -317,6 +400,7 @@ import CaptureTypes
         private func linkLost(_ reason: String) {
             endRead()
             connected = false
+            liveStreamingEnabled = false
             continuation.yield(.disconnected(id, .linkLost(reason)))
         }
     }

@@ -173,4 +173,61 @@ import Testing
         #expect(OmiGATT.parseChargingStatus(Data([0xFF])) == nil)
         #expect(OmiGATT.parseChargingStatus(Data([1, 0])) == nil)
     }
+
+    @Test func custodyEnableAndLiveMarkRoundTrip() throws {
+        let cmd = OmiCommand.custodyEnable()
+        #expect(cmd.bytes == Data([0x14, 0x01, 0x0F]))
+        #expect(try OmiCommand(decoding: cmd.bytes) == cmd)
+
+        let threeByteAck = try OmiNotification(decoding: Data([0x01, 0x00, 0x0F]))
+        #expect(threeByteAck == .ack(status: 0, grantedCaps: 0x0F))
+        #expect(threeByteAck.encoded == Data([0x01, 0x00, 0x0F]))
+
+        let twoByteAck = try OmiNotification(decoding: Data([0x01, 0x00]))
+        #expect(twoByteAck == .ack(status: 0, grantedCaps: nil))
+        #expect(twoByteAck.encoded == Data([0x01, 0x00]))
+
+        let mark = OmiNotification.liveMark(ringID: 0x0102_0304_0506_0708, ringSeq: 42, liveIndex: 513)
+        #expect(mark.encoded.count == 19)
+        #expect(try OmiNotification(decoding: mark.encoded) == mark)
+        #expect(throws: ProtocolError.truncated) { try OmiNotification(decoding: Data([0x06, 0x01, 0x02])) }
+    }
+
+    @Test func supportsCustodyRequires3_0_24OrNewer() {
+        #expect(!OmiFirmware.supportsCustody(nil))
+        #expect(!OmiFirmware.supportsCustody("3.0.19"))
+        #expect(!OmiFirmware.supportsCustody("3.0.20"))
+        #expect(!OmiFirmware.supportsCustody("3.0.21"))
+        #expect(!OmiFirmware.supportsCustody("3.0.23"))
+        #expect(OmiFirmware.supportsCustody("3.0.24"))
+        #expect(OmiFirmware.supportsCustody("3.0.26"))
+        #expect(OmiFirmware.supportsCustody("v3.1.0"))
+    }
+
+    @Test func liveAudioReassemblerHandlesFragmentsWrapAndDrops() {
+        var reassembler = OmiLiveAudioReassembler()
+        // Single-fragment frames across 0xFFFF -> 0x0000 wrap.
+        let r1 = reassembler.accept(Data([0xFF, 0xFF, 0x00, 0xB8, 0x01]))
+        #expect(r1.frames.isEmpty && !r1.droppedGap)
+        let r2 = reassembler.accept(Data([0x00, 0x00, 0x00, 0xB8, 0x02]))
+        #expect(r2.frames == [Data([0xB8, 0x01])] && !r2.droppedGap)
+        // Multi-fragment frame (frag 0 + frag 1).
+        let r3 = reassembler.accept(Data([0x01, 0x00, 0x01, 0x03]))
+        #expect(r3.frames.isEmpty && !r3.droppedGap)
+        let r4 = reassembler.accept(Data([0x02, 0x00, 0x00, 0xB8, 0x04]))
+        #expect(r4.frames == [Data([0xB8, 0x02, 0x03])] && !r4.droppedGap)
+        // Packet drop (0x03 missing, 0x04 arrives) discards partial and reports gap.
+        let r5 = reassembler.accept(Data([0x04, 0x00, 0x00, 0xB8, 0x05]))
+        #expect(r5.frames.isEmpty && r5.droppedGap)
+        #expect(reassembler.flush() == Data([0xB8, 0x05]))
+        #expect(reassembler.flush() == nil)
+    }
+
+    @Test func buttonDecodesExactEightByteSingleTapOnly() {
+        #expect(OmiButtonEvent.isSingleTap(Data([1, 0, 0, 0, 0, 0, 0, 0])))
+        #expect(!OmiButtonEvent.isSingleTap(Data([2, 0, 0, 0, 0, 0, 0, 0])))
+        #expect(!OmiButtonEvent.isSingleTap(Data([4, 0, 0, 0, 0, 0, 0, 0])))
+        #expect(!OmiButtonEvent.isSingleTap(Data([1, 0])))
+        #expect(!OmiButtonEvent.isSingleTap(Data([1, 0, 0, 0, 0, 0, 0, 0, 0])))
+    }
 }

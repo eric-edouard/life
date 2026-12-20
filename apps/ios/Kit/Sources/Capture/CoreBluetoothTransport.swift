@@ -23,6 +23,10 @@ public actor CoreBluetoothTransport: PendantTransport {
     private let omiStorageUUID = CBUUID(string: OmiGATT.storageService)
     /// The Omi's ring: commands are written to it and its notifications are the data.
     private let omiControlUUID = CBUUID(string: OmiGATT.storageControl)
+    private let omiAudioServiceUUID = CBUUID(string: OmiGATT.audioService)
+    private let omiAudioDataUUID = CBUUID(string: OmiGATT.audioData)
+    private let omiButtonServiceUUID = CBUUID(string: OmiGATT.buttonService)
+    private let omiButtonDataUUID = CBUUID(string: OmiGATT.buttonData)
     private let omiTimeUUID = CBUUID(string: OmiGATT.timeService)
     private let omiClockUUID = CBUUID(string: OmiGATT.timeWrite)
     private let omiSettingsUUID = CBUUID(string: OmiGATT.settingsService)
@@ -51,6 +55,10 @@ public actor CoreBluetoothTransport: PendantTransport {
     private var lightCharacteristic: CBCharacteristic?
     private var batteryCharacteristic: CBCharacteristic?
     private var chargingCharacteristic: CBCharacteristic?
+    private var omiAudioCharacteristic: CBCharacteristic?
+    private var omiButtonCharacteristic: CBCharacteristic?
+    /// True only while `DrainCoordinator` explicitly enabled live streaming after `CUSTODY_ENABLE` ACK succeeded.
+    private var omiLiveStreamingRequested = false
     private var notifying = false
     private var reportedReady = false
     private var writes:
@@ -161,6 +169,19 @@ public actor CoreBluetoothTransport: PendantTransport {
         }
     }
 
+    public func setOmiLiveStreaming(_ enabled: Bool) {
+        omiLiveStreamingRequested = enabled
+        guard let peripheral, peripheral.state == .connected else {
+            if enabled { continuation.yield(.omiLiveStreamingChanged(false)) }
+            return
+        }
+        if let omiButtonCharacteristic { peripheral.setNotifyValue(enabled, for: omiButtonCharacteristic) }
+        if let omiAudioCharacteristic {
+            peripheral.setNotifyValue(enabled, for: omiAudioCharacteristic)
+            if !enabled, !omiAudioCharacteristic.isNotifying { continuation.yield(.omiLiveStreamingChanged(false)) }
+        }
+    }
+
     // MARK: Delegate callbacks (on the queue)
 
     fileprivate func didUpdateState(_ state: CBManagerState) {
@@ -217,6 +238,10 @@ public actor CoreBluetoothTransport: PendantTransport {
             case serviceUUID: target.discoverCharacteristics([controlUUID, dataUUID], for: service)
             case batteryServiceUUID: target.discoverCharacteristics([batteryLevelUUID], for: service)
             case omiStorageUUID: target.discoverCharacteristics([omiControlUUID], for: service)
+            case omiAudioServiceUUID where kind == .omi:
+                target.discoverCharacteristics([omiAudioDataUUID], for: service)
+            case omiButtonServiceUUID where kind == .omi:
+                target.discoverCharacteristics([omiButtonDataUUID], for: service)
             case omiTimeUUID: target.discoverCharacteristics([omiClockUUID], for: service)
             case omiSettingsUUID where kind == .omi:
                 target.discoverCharacteristics([omiDimRatioUUID, omiChargingStatusUUID], for: service)
@@ -238,6 +263,21 @@ public actor CoreBluetoothTransport: PendantTransport {
             case omiControlUUID:
                 controlCharacteristic = characteristic
                 target.setNotifyValue(true, for: characteristic)
+            case omiAudioDataUUID:
+                omiAudioCharacteristic = characteristic
+                // Never leave a restored subscription active before `CUSTODY_ENABLE` is granted on this link.
+                if omiLiveStreamingRequested {
+                    target.setNotifyValue(true, for: characteristic)
+                } else if characteristic.isNotifying {
+                    target.setNotifyValue(false, for: characteristic)
+                }
+            case omiButtonDataUUID:
+                omiButtonCharacteristic = characteristic
+                if omiLiveStreamingRequested {
+                    target.setNotifyValue(true, for: characteristic)
+                } else if characteristic.isNotifying {
+                    target.setNotifyValue(false, for: characteristic)
+                }
             case omiClockUUID: clockCharacteristic = characteristic
             // Kept only if writable: a write the firmware can't take would hold the one write queue.
             case omiDimRatioUUID where characteristic.properties.contains(.write):
@@ -260,6 +300,21 @@ public actor CoreBluetoothTransport: PendantTransport {
     fileprivate func didUpdateNotificationState(
         _ target: CBPeripheral, characteristic: CBCharacteristic, error: (any Error)?
     ) {
+        if characteristic.uuid == omiAudioDataUUID {
+            if error != nil {
+                if omiLiveStreamingRequested {
+                    omiLiveStreamingRequested = false
+                    if let omiButtonCharacteristic { target.setNotifyValue(false, for: omiButtonCharacteristic) }
+                }
+                continuation.yield(.omiLiveStreamingChanged(false))
+            } else if characteristic.isNotifying && !omiLiveStreamingRequested {
+                target.setNotifyValue(false, for: characteristic)
+            } else {
+                continuation.yield(.omiLiveStreamingChanged(characteristic.isNotifying))
+            }
+            return
+        }
+        if characteristic.uuid == omiButtonDataUUID { return }
         guard [dataUUID, omiControlUUID].contains(characteristic.uuid) else { return }
         if let error {
             if Self.needsBonding(error) {
@@ -291,6 +346,8 @@ public actor CoreBluetoothTransport: PendantTransport {
         guard let value else { return }
         switch characteristic.uuid {
         case dataUUID, omiControlUUID: continuation.yield(.notification(value))
+        case omiAudioDataUUID where omiLiveStreamingRequested: continuation.yield(.omiLiveAudio(value))
+        case omiButtonDataUUID where omiLiveStreamingRequested: continuation.yield(.omiButton(value))
         case batteryLevelUUID: if let level = value.first { continuation.yield(.batteryLevel(Int(level))) }
         case firmwareRevisionUUID:
             continuation.yield(.firmwareRevision(String(bytes: value, encoding: .utf8) ?? ""))
@@ -316,7 +373,8 @@ public actor CoreBluetoothTransport: PendantTransport {
     private func linkUp(_ target: CBPeripheral) {
         continuation.yield(.linkUp(target.identifier))
         target.discoverServices([
-            serviceUUID, batteryServiceUUID, omiStorageUUID, omiTimeUUID, omiSettingsUUID, deviceInfoUUID,
+            serviceUUID, batteryServiceUUID, omiStorageUUID, omiAudioServiceUUID, omiButtonServiceUUID, omiTimeUUID,
+            omiSettingsUUID, deviceInfoUUID,
         ])
     }
 
@@ -347,6 +405,9 @@ public actor CoreBluetoothTransport: PendantTransport {
         lightCharacteristic = nil
         batteryCharacteristic = nil
         chargingCharacteristic = nil
+        omiAudioCharacteristic = nil
+        omiButtonCharacteristic = nil
+        omiLiveStreamingRequested = false
         notifying = false
         reportedReady = false
         writeInFlight = false

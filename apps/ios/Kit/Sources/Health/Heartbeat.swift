@@ -239,8 +239,8 @@ public struct HeartbeatSchedule: Codable, Sendable, Equatable {
         }
         let new = present.subtracting(problems)
         problems = present
-        // An Omi connects only to drain and reports no recording state: its link and recording are not events.
-        let now = status.deviceKind == .omi ? nil : Pendant(status)
+        // A resting Omi connects only to drain and reports no recording state: its link is only an event when live.
+        let now = (status.deviceKind == .omi && !status.isOmiLive) ? nil : Pendant(status)
         defer { pendant = now }
         if new.contains(.writeFailure) { return .writeFailure }
         if new.contains(.storageIncident) { return .storageIncident }
