@@ -228,6 +228,15 @@ public actor DrainCoordinator: OmiUpdateDrain {
         await transport.readBattery()
     }
 
+    /// Start a full recording interval when the exercise is actually ready, even after slow local preparation.
+    public func beginExercise(_ exercise: VoiceExercise) -> Bool {
+        guard !isHeldForFirmwareUpdate, exercise.canSpeak(status, paired: connection.state.peripheral) else {
+            return false
+        }
+        if case .batches = exercise.kind.traits.listening { restingSince = now() }
+        return true
+    }
+
     /// Automatic triggers share the off-link recording interval. Explicit sync and exercise collection bypass it.
     public func syncIfDue() async {
         guard !isHeldForFirmwareUpdate, !Task.isCancelled else { return }

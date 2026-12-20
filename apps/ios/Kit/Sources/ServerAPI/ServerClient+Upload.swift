@@ -41,6 +41,7 @@ extension ServerClient {
             }
         }
 
+        /// Historical metadata. New sources have no cutover and can upload immediately after the quiet feed.
         public var handedOver: Bool
         public var blocks: [Block]
         /// The source's phone's last word (`sentThrough`): everything before it was sent or decided.

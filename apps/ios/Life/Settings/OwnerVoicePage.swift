@@ -1,3 +1,4 @@
+import CaptureTypes
 import CryptoKit
 import Timeline
 import LifeUI
@@ -25,15 +26,17 @@ private enum VoiceSetupSkipped {
 
 struct OwnerVoiceInvitation: View {
     @Environment(SyncStore.self) private var sync
+    @Environment(CaptureStore.self) private var capture
     var body: some View {
         if let server = sync.pairedServerID {
-            VoiceOffer(server: server).id(server)
+            let offer = VoiceInvitation(server: server, hasPendant: capture.hasKnownPendant)
+            VoiceOffer(offer: offer).id(offer)
         }
     }
 }
 
 private struct VoiceOffer: View {
-    let server: String
+    let offer: VoiceInvitation
     @Environment(SyncStore.self) private var sync
     @Environment(OutsideThreadDoor.self) private var door
     @Environment(\.scenePhase) private var scene
@@ -44,8 +47,12 @@ private struct VoiceOffer: View {
         VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
             if needed && !skipped {
                 Text("Help Life recognize your voice").font(.heading)
-                Text("Read one short phrase. You can also do this later in Settings.")
-                    .font(.line).foregroundStyle(Palette.muted)
+                Text(
+                    offer.hasPendant
+                        ? "Read a short phrase with your pendant so Life can tell when it’s you speaking."
+                        : "Read one short phrase. You can also do this later in Settings."
+                )
+                .font(.line).foregroundStyle(Palette.muted)
                 HStack {
                     Button("Set up") {
                         door.open(.settings(.ownerVoice))
@@ -54,12 +61,12 @@ private struct VoiceOffer: View {
                 }
             }
         }
-        .onAppear { skipped = VoiceSetupSkipped.isSkipped(server: server) }
+        .onAppear { skipped = VoiceSetupSkipped.isSkipped(server: offer.dismissalID) }
         .task(id: scene == .active && !skipped) { await pollOwnerVoiceNeeded() }
     }
 
     private func skipInvitation() {
-        VoiceSetupSkipped.markSkipped(server: server)
+        VoiceSetupSkipped.markSkipped(server: offer.dismissalID)
         skipped = true
     }
 
@@ -70,7 +77,7 @@ private struct VoiceOffer: View {
             if delay > 0 {
                 do { try await Task.sleep(for: .seconds(delay)) } catch { return }
             }
-            guard !Task.isCancelled, sync.pairedServerID == server else { return }
+            guard !Task.isCancelled, sync.pairedServerID == offer.server else { return }
             let state: OwnerVoiceState?
             if let client = sync.client {
                 do { state = try await client.readOwnerVoice() } catch { state = nil }
@@ -154,7 +161,7 @@ private struct OwnerVoiceSetup: View {
                     Glyph(.tick).foregroundStyle(Palette.ok)
                     Text("“Hey Life” sample saved").font(.onboardingTitle)
                     Text(
-                        "Sample saved on your computer. Life can use it the next time it trains “Hey Life”."
+                        "Your computer kept this sample for future training. Your current wake word still works the same way."
                     )
                     .font(.onboardingLead).foregroundStyle(Palette.muted)
                     Button("Done") { dismiss() }.buttonStyle(.pill(.filled))
@@ -450,13 +457,12 @@ private struct OwnerVoiceSetup: View {
     private func apply(_ state: OwnerVoiceState, sample: Data? = nil) async {
         switch state {
         case .ready:
-            VoiceSetupSkipped.markSkipped(server: server)
             let seeds: WakeSeedStatus?
             do { seeds = try await client?.readWakeSeeds() } catch { seeds = nil }
             guard !Task.isCancelled else { return }
             wakeSeeds = seeds
-            // Newly saved voice profile: offer Step 2 seamlessly if the host supports wake seeds and needs them.
-            if sample != nil, seeds?.state == .needed {
+            // Returning owners can resume at the optional second step without repeating the first.
+            if seeds?.state == .needed {
                 stage = .wakeIntro
             } else {
                 stage = .ready

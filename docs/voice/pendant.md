@@ -143,6 +143,13 @@ there: sync follows the Pendant's own events.
   inside that run count as on the phone, so a held page repaired later (a readable re-send before its ACK) lands below heard-through: the uploader
   rewinds to send it (`Uploader`), and its fragment arrives late, never lost.
   So audio follows each detector stretch either way.
+- **Listening between transfers.** Limitless pushes new pages. An Omi records off the link on legacy firmware.
+  Once its final acknowledgement settles and Life lets go, the Pendant screen waits at least 30 seconds
+  (90 in Low Power Mode) before another automatic transfer. Opening the screen or bringing the app forward
+  respects the same interval. Starting a guided sample renews that interval. Sync now can fetch sooner.
+  “Synced to this phone” says only where the batch arrived. Upload and transcription have separate states.
+  A first pendant offers voice setup even after a phone-only skip. Settings → Your voice also resumes
+  the optional “Hey Life” sample for an enrolled owner. Saving this sample does not train a model.
 - **Foreground fallback.** While the app is in the foreground it runs a cycle every 5 minutes, in case an event was
   missed.
 - **Processing follows.** After a background wake saved audio, a processing pass runs in the same wake under a

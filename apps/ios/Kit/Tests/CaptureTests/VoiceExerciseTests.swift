@@ -3,6 +3,15 @@ import CaptureTypes
 import Foundation
 import Testing
 
+@Test func firstPendantOffersRecognitionAfterSkippingPhoneSetup() {
+    let phone = VoiceInvitation(server: "first", hasPendant: false)
+    let pendant = VoiceInvitation(server: "first", hasPendant: true)
+    #expect(phone.dismissalID == "first")
+    #expect(pendant.dismissalID != phone.dismissalID)
+    #expect(pendant.dismissalID == VoiceInvitation(server: "first", hasPendant: true).dismissalID)
+    #expect(pendant.dismissalID != VoiceInvitation(server: "other", hasPendant: true).dismissalID)
+}
+
 @Test func voiceExerciseRequiresFreshSettlementAndUninterruptedRecording() throws {
     let id = UUID()
     let now = Date.now

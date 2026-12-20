@@ -392,6 +392,24 @@ private struct OmiHarness {
         #expect(await harness.fake.ring.isEmpty)
     }
 
+    @Test func exerciseGetsItsFullIntervalEvenIfPreparationWasSlow() async throws {
+        let harness = OmiHarness()
+        await harness.fake.record(3)
+        try await harness.run {
+            #expect(await harness.rested())
+            let status = await harness.coordinator.status
+            let exercise = try #require(
+                VoiceExercise(
+                    status: status, paired: status.connection.peripheral, kind: .omi, syncedSince: .distantPast))
+            await harness.clock.advance(by: .seconds(25))
+            #expect(await harness.coordinator.beginExercise(exercise))
+            await harness.clock.advance(by: .seconds(23))
+            await harness.coordinator.syncIfDue()
+            #expect(await harness.coordinator.status.connection == status.connection)
+            #expect(await harness.coordinator.status.linksUp == status.linksUp)
+        }
+    }
+
     @Test func automaticSyncProtectsRecordingAfterTheLastAdvance() async {
         let harness = OmiHarness(custody: true)
         await harness.fake.holdAdvances()
