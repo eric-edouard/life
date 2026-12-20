@@ -1204,10 +1204,8 @@
     "before": [
       "[\"decision\",\"episode\",\"file\",\"matter\",\"message\",\"observation\",\"turn\",\"unit\"]"
     ],
-    "after": [
-      "[\"requestForOwner\",\"episode\",\"file\",\"matter\",\"message\",\"observation\",\"turn\",\"unit\"]"
-    ],
-    "ruling": "Owner approved one request vocabulary across clients, tools, dismissal records and prompts, 2026-12-13, D28\u2013D30"
+    "after": null,
+    "ruling": "Owner approved one request vocabulary across clients, tools, dismissal records and prompts, 2026-12-13, D28\u2013D30; then Owner's standing audit-loop authorization (10 Dec 2026: \"yes to all that makes the codebase cleaner\"); #3926 (whole-repo quality audit, reviewed by Opus 5.5 and GPT-6.3 Astra) removed the constant: delete_from_memory's targets are now checked per ref kind in deletion-targets.ts, with no separate list."
   },
   {
     "key": "const:HIS_ONLY_KINDS",
@@ -2987,5 +2985,41 @@
     "before": ["1"],
     "key": "refusal:Not done: ${s.name} couldn't say whether ${draft.to} exists: ${e.message}.",
     "ruling": "Mechanical formatter fix in #3903 renamed the catch parameter `e` to `error`; the refusal's runtime words are unchanged and listed under their new key."
+  },
+  {
+    "after": null,
+    "before": ["\"/^- (\\\\S+) /\""],
+    "key": "const:LINE_ID",
+    "ruling": "Owner's standing audit-loop authorization (10 Dec 2026: \"yes to all that makes the codebase cleaner\"); #3926 (whole-repo quality audit, reviewed by Opus 5.5 and GPT-6.3 Astra): the deletion door no longer parses list lines by id; the line reader it served was deleted with the deletion-only search."
+  },
+  {
+    "after": null,
+    "before": ["1"],
+    "key": "refusal:Not done: `about` only previews what it finds: name the refs it shows, or the words to cut.",
+    "ruling": "Owner's standing audit-loop authorization (10 Dec 2026: \"yes to all that makes the codebase cleaner\"); #3926 (whole-repo quality audit, reviewed by Opus 5.5 and GPT-6.3 Astra): delete_from_memory's `about` (deletion-only search) is gone; agents search with the regular search first, then name refs or cuts, so this refusal has nothing left to refuse."
+  },
+  {
+    "after": null,
+    "before": ["1"],
+    "key": "refusal:Not done: a cut names a message (msg:<source>|<id>) or a turn, never ${ref}.",
+    "ruling": "Owner's standing audit-loop authorization (10 Dec 2026: \"yes to all that makes the codebase cleaner\"); #3926 (whole-repo quality audit, reviewed by Opus 5.5 and GPT-6.3 Astra): cut targets are validated by the rewritten deletion-targets.ts; a cut on anything but a message or turn is still refused, with the new door's own words."
+  },
+  {
+    "after": null,
+    "before": ["1"],
+    "key": "refusal:Not done: the voice server has no turn ${parsed.id}.",
+    "ruling": "Owner's standing audit-loop authorization (10 Dec 2026: \"yes to all that makes the codebase cleaner\"); #3926 (whole-repo quality audit, reviewed by Opus 5.5 and GPT-6.3 Astra): turn lookups moved into the deletion target reader; a missing turn is still refused before anything is written."
+  },
+  {
+    "after": ["sha256:6794b2efa59a94bc"],
+    "before": ["sha256:d201db76cc0beb76"],
+    "key": "tool:delete_from_memory",
+    "ruling": "Owner's standing audit-loop authorization (10 Dec 2026: \"yes to all that makes the codebase cleaner\"); #3926 (whole-repo quality audit, reviewed by Opus 5.5 and GPT-6.3 Astra): delete_from_memory's description rewritten for the new door (only on his explicit request, search first, preview then the exact request with its confirm, retained matches stay visible, never claim unresolved copies were erased)."
+  },
+  {
+    "after": null,
+    "before": ["1"],
+    "key": "refusal:Not done: ${z.prettifyError(e)}",
+    "ruling": "Mechanical formatter fix in #3929 renamed the catch parameter `e` to `error` in settings-gate.ts; the refusal's runtime words are unchanged and listed under their new key."
   }
 ]
