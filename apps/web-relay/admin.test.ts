@@ -205,3 +205,18 @@ describe("the new-name mail", (): void => {
     expect(unset).toStrictEqual([]);
   });
 });
+
+test("the alias kill link closes both routes and denies issuance on both names", async () => {
+  const { store, post, caa, closed, done } = await killSwitch();
+  try {
+    store.addAlias("second-name", mac, at.toISOString());
+    await post(tokenOf(secret, "kill", "second-name", at), "revoke");
+    expect(closed).toEqual([mac]);
+    for (const label of ["sam-notes", "second-name"]) {
+      expect(caa.get(label)).toBe(CAA_NONE);
+      expect(store.macOfHost(label, "")).toBeNull();
+    }
+  } finally {
+    await done();
+  }
+});

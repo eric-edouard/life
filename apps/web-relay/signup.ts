@@ -3,7 +3,7 @@ import { createHmac, timingSafeEqual } from "node:crypto";
 import type { NewName } from "./admin";
 import { clientDataHashOf, verifyAttestation } from "./app-attest";
 import type { Dns } from "./dns";
-import { caaOf, isAccountUri } from "./dns";
+import { CAA_NONE, caaOf, isAccountUri } from "./dns";
 import {
   blockedReasonOf,
   DOMAIN,
@@ -201,9 +201,48 @@ export function signupDesk(deps: SignupDeps) {
     if (held) {
       // A returning Mac with a new ACME account: same name, its CAA record now names the new account.
       await dns.setNameRecords(held.name, caaOf(accountUri));
+      const alias = store.aliasOf(macId);
+      if (alias) await dns.setNameRecords(alias, caaOf(accountUri));
+      if (store.byMac(macId)?.retired_at) {
+        await Promise.all(
+          store
+            .retire(held.name)
+            .map((label) => dns.setNameRecords(label, CAA_NONE))
+        );
+        return { error: "address retired" };
+      }
       store.setAccount(macId, accountUri);
       return addressOf(held.name);
     }
+    return allocate(macId, accountUri, name, false);
+  }
+
+  async function aliasFor(
+    macId: string,
+    original: string,
+    name: string
+  ): Promise<RelayAnswer> {
+    const held = store.byMac(macId);
+    if (
+      !held ||
+      held.retired_at ||
+      held.name !== original ||
+      !/^[a-z2-7]{10}$/.test(original)
+    )
+      return { error: "no eligible address" };
+    const alias = store.aliasOf(macId);
+    if (alias)
+      return alias === name ? addressOf(name) : { error: "already changed" };
+    if (store.isSignupsPaused()) return { error: "signups paused" };
+    return await allocate(macId, held.account_uri, name, true);
+  }
+
+  async function allocate(
+    macId: string,
+    accountUri: string,
+    name: string | undefined,
+    isAlias: boolean
+  ): Promise<RelayAnswer> {
     if (name !== undefined && statusOf(name).status !== "free") {
       return { error: "name not free" };
     }
@@ -216,7 +255,13 @@ export function signupDesk(deps: SignupDeps) {
     const picked = name ?? freshName();
     // The record first: a name stored with no CAA would let any Let's Encrypt account have it.
     await dns.setNameRecords(picked, caaOf(accountUri));
-    store.add(picked, macId, accountUri, at.toISOString());
+    if (isAlias) {
+      if (store.byMac(macId)?.retired_at || store.isSignupsPaused()) {
+        await dns.setNameRecords(picked, CAA_NONE);
+        return { error: "address retired or signups paused" };
+      }
+      store.addAlias(picked, macId, at.toISOString());
+    } else store.add(picked, macId, accountUri, at.toISOString());
     deps.onNewName?.({
       at,
       cap: NEW_PER_WEEK,
@@ -288,6 +333,10 @@ export function signupDesk(deps: SignupDeps) {
         }
         case "check":
           return statusOf(request.name);
+        case "alias":
+          return await bounded(macId, () =>
+            oneAtATime(() => aliasFor(macId, request.original, request.name))
+          );
         case "signup":
           return await bounded(macId, () =>
             oneAtATime(() => signup(request, macId))

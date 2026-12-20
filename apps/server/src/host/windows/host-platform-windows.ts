@@ -18,6 +18,7 @@ import {
 
 /** Pages implemented by the Windows setup application. */
 const WINDOWS_PAGES = new Set([
+  "address",
   "ai",
   "agents",
   "langs",

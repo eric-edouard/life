@@ -97,7 +97,8 @@ const buttonsOf = (claim: Claim, token: string): Response => {
   return claim.kind === "kill"
     ? pageOf(
         `Kill switch: ${address}`,
-        buttonOf(token, "revoke", `Revoke ${address}`) +
+        `<p>Revoking either name disables both names and the connected domain for this installation.</p>` +
+          buttonOf(token, "revoke", `Revoke ${address}`) +
           buttonOf(
             token,
             "revoke-pause",
@@ -145,8 +146,9 @@ const retireName = async (
   dns: Dns,
   name: string
 ): Promise<void> => {
-  store.retire(name);
-  await dns.setNameRecords(name, CAA_NONE);
+  await Promise.all(
+    store.retire(name).map((label) => dns.setNameRecords(label, CAA_NONE))
+  );
 };
 
 /**

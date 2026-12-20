@@ -4,10 +4,11 @@
 import SETUP_CATALOG from "./setup-catalog.js";
 import { cleanPhone, E164, pageNow } from "./setup-steps.js";
 
-/** The pages only a Mac has: messaging's bridges and the web address. */
-const MAC_ONLY_PAGES = new Set(["messaging", "address"]);
-/** Setup's pages this page draws, in the catalog's order. */
-export const STEPS = SETUP_CATALOG.pages.filter((p) => !MAC_ONLY_PAGES.has(p));
+/** Pairing ends Windows setup, so choose the address just before it. */
+export const STEPS = SETUP_CATALOG.pages.flatMap((id) => {
+  if (id === "messaging" || id === "address") return [];
+  return id === "pair" ? ["address", id] : [id];
+});
 /** The languages setup offers, in the design's order. */
 export const LANGS = SETUP_CATALOG.languages.map((l) => l.name);
 /** The three answers of "How far back", by the range's place (the helper offers exactly these three). */
@@ -21,6 +22,10 @@ export const S = {
   ai: null,
   app: null,
   backupKey: null,
+  web: null,
+  webName: "",
+  webMessage: "",
+  checkedName: "",
   // The foot's running answer (`busy()` in `setup.js`): null when none runs.
   busy: null,
   code: "",

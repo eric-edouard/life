@@ -6,6 +6,11 @@ import { z } from "zod";
 export const BlockedReason = z.enum(["sign-in", "company", "reserved"]);
 export type BlockedReason = z.infer<typeof BlockedReason>;
 
+export const AddressLabel = z
+  .string()
+  .regex(/^[a-z0-9][a-z0-9-]{1,28}[a-z0-9]$/)
+  .refine((name) => !name.includes("--"));
+
 export const SignupRequest = z.object({
   accountUri: z.string().max(200),
   attestation: z.string().max(16_384),
@@ -21,6 +26,13 @@ export const MacRequest = z.discriminatedUnion("op", [
   z.object({ op: z.literal("challenge") }),
   z.object({ name: z.string().max(64), op: z.literal("check") }),
   SignupRequest,
+  z
+    .object({
+      op: z.literal("alias"),
+      original: AddressLabel,
+      name: AddressLabel,
+    })
+    .strict(),
   z.object({ domain: z.string().max(253), op: z.literal("own-domain") }),
 ]);
 export type MacRequest = z.infer<typeof MacRequest>;

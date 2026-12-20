@@ -418,7 +418,7 @@ test("photos-source-sets-describe-photos-in-verb: adding Photos starts its descr
   expect(readSettings().describePhotos?.from).toBe("2026-01-02");
 });
 
-test("readSettingsView omits macStep when the step is absent on this platform (such as reach on Windows)", async (): Promise<void> => {
+test("readSettingsView omits macStep when the step is absent on this platform", async (): Promise<void> => {
   const { settings } = await readSettingsView(
     { key: "connector.origin" },
     async () => new Map()

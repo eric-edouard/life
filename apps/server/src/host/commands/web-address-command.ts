@@ -23,7 +23,7 @@ const requestWebAddress = async (ask?: object): Promise<0 | 1> => {
   return printed.trimEnd().split("\n").at(-1)?.startsWith('{"error"') ? 1 : 0;
 };
 
-/** Builds `bun life web-address` (`status|check|pick|own-domain`). Zero options on `web-address` itself. */
+/** Builds `bun life web-address` (`status|check|pick|change|own-domain`). Zero options on `web-address` itself. */
 export function buildWebAddressCommand(slot: ExitSlot): Command {
   const cmd = new Command("web-address");
   addSub(cmd, "status", slot, () => requestWebAddress());
@@ -32,6 +32,9 @@ export function buildWebAddressCommand(slot: ExitSlot): Command {
   );
   addSub(cmd, "pick [name]", slot, (name?: string) =>
     requestWebAddress({ name, op: "pick" })
+  );
+  addSub(cmd, "change <name>", slot, (name: string) =>
+    requestWebAddress({ name, op: "change" })
   );
   addSub(cmd, "own-domain <domain>", slot, (domain: string) =>
     requestWebAddress({ domain, op: "own-domain" })

@@ -11,11 +11,16 @@ your tailnet.
 
 ## Your web address
 
-Once the web relay is live, Life gives your Mac its own public address with nothing to install:
+Once the web relay is live, Life gives your computer its own public address with nothing to install:
 `https://<name>.hostedbyme.app/mcp`, a random name or one you pick at setup. It comes once your phone is paired (the
-phone app proves the install by itself). Your Mac holds the address's certificate, so the traffic is encrypted all the
+phone app proves the install by itself). Your computer holds the address's certificate, so the traffic is encrypted all the
 way to it: the relay passes it on without being able to read it. `bun life web-address status` shows the address. If
 your connector already has an address (a tunnel below), Life keeps it.
+
+On Windows, choose a name before pairing or keep the random one. Life checks availability after pairing.
+If the name is taken, open **Set up Life** from the tray and select **Web address**. You can replace a random
+address once. Both names remain public in certificate logs and lead to this computer. Apps may ask you to sign
+in again if your connector uses the new address. A tunnel or disabled connector stays as you set it.
 
 Until then, use Tailscale:
 

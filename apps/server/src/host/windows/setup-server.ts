@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 
+import { AddressLabel } from "@life/web-relay/wire";
 import { Hono } from "hono";
 import { renderSVG } from "uqr";
 
@@ -173,6 +174,15 @@ export function isSetupCommand(
   bundled = hasSpeechBundle
 ): boolean {
   const [command = "", ...rest] = args;
+  if (command === "web-address") {
+    const [op, name] = rest;
+    return (
+      (rest.length === 1 && (op === "status" || op === "pick")) ||
+      (rest.length === 2 &&
+        (op === "pick" || op === "check" || op === "change") &&
+        AddressLabel.safeParse(name).success)
+    );
+  }
   const words = args.join(" ");
   if (
     WHOLE_COMMANDS.has(words) ||
@@ -285,7 +295,10 @@ async function runStreamedCommand(opts: {
   signal: AbortSignal;
 }): Promise<void> {
   const reported = opts.reporter.command(opts.args);
-  const isReadOnly = READ_ONLY_COMMANDS.has(opts.args.join(" "));
+  const isReadOnly =
+    READ_ONLY_COMMANDS.has(opts.args.join(" ")) ||
+    (opts.args[0] === "web-address" &&
+      (opts.args[1] === "status" || opts.args[1] === "check"));
   let ended: Awaited<ReturnType<SetupRunner>> = { code: -1 };
   try {
     ended = await opts.run(

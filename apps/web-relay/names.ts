@@ -1,6 +1,6 @@
 import { randomBytes } from "node:crypto";
 
-import type { BlockedReason } from "./wire";
+import { AddressLabel, type BlockedReason } from "./wire";
 
 // A web address's name: the label before `.hostedbyme.app`. Random by default; a user may ask for one of their own at
 // setup (the owner's ruling of 9 Dec 2026), and the relay re-checks every rule here, whatever the Mac checked first.
@@ -8,8 +8,6 @@ import type { BlockedReason } from "./wire";
 /** The domain every web address sits under. */
 export const DOMAIN = "hostedbyme.app";
 
-/** 3 to 30 of a-z, 0-9 and hyphen, no hyphen at either end. */
-const SHAPE = /^[a-z0-9][a-z0-9-]{1,28}[a-z0-9]$/;
 const BASE32 = "abcdefghijklmnopqrstuvwxyz234567";
 const RANDOM_LENGTH = 10;
 
@@ -78,7 +76,7 @@ export function blockedReasonOf(name: string): BlockedReason | null {
 
 /** Whether `name` has a name's shape; `xn--` and any double hyphen are out (punycode look-alikes). */
 export const isNameShape = (name: string) =>
-  SHAPE.test(name) && !name.includes("--");
+  AddressLabel.safeParse(name).success;
 
 /** A fresh random name: 10 base32 characters, about 50 bits. */
 export function randomName() {

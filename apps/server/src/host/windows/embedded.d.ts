@@ -128,6 +128,7 @@ declare module "*/setup-steps.js" {
     update: () => Promise<boolean>;
   };
   export function createStepsUI(ctx: Record<string, unknown>): {
+    address: () => string;
     agents: () => string;
     ai: () => string;
     computer: () => string;

@@ -815,3 +815,24 @@ test("speech survives the request, serializes installs and reconciles only a cur
   expect(job.status()?.state).toBe("installed");
   expect(reconciled).toBe(1);
 });
+
+test("Windows address commands admit only status, random pick and single valid labels", () => {
+  for (const args of [
+    ["status"],
+    ["pick"],
+    ["pick", "garden"],
+    ["check", "garden"],
+    ["change", "garden"],
+  ])
+    expect(isSetupCommand(["web-address", ...args])).toBe(true);
+  for (const args of [
+    ["status", "extra"],
+    ["change"],
+    ["own-domain", "example.org"],
+    ["pick", "-a"],
+    ["check", "two--words"],
+    ["change", "garden.com"],
+    ["pick", "name", "extra"],
+  ])
+    expect(isSetupCommand(["web-address", ...args])).toBe(false);
+});

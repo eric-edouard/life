@@ -437,6 +437,22 @@ try {
   await settle(tab, "7-backup");
   await answer(tab, "Skip for now");
 
+  await heading(tab, "Your web address");
+  await tab
+    .getByRole("button", { name: "Keep random address" })
+    .waitFor({ timeout: STEP_MS });
+  await settle(tab, "7-address");
+  // Stay offline. Save a local choice before proof, then return and switch back to random.
+  await tab.locator("#web-name").fill("garden-path");
+  await tab.getByRole("button", { name: "Save for pairing" }).click();
+  await heading(tab, "Now your iPhone");
+  await tab.locator("#back").click();
+  await heading(tab, "Your web address");
+  await tab
+    .getByText("garden-path.hostedbyme.app", { exact: true })
+    .waitFor({ timeout: STEP_MS });
+  await tab.getByRole("button", { name: "Use a random name" }).click();
+
   await heading(tab, "Now your iPhone");
   await settle(tab, "8-pair");
   if (isPairing === true) {

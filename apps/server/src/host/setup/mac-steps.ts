@@ -47,7 +47,6 @@ const WAIT_AT_MOST = HOUR;
 
 type Opened = Record<string, { at: number; was: MacStepStatus }>;
 
-/** The pages Windows' setup page has (`setup-state.js`): no Mac permissions, messaging or public address there. */
 /** Every Mac step on this computer, in the screen's order; agent accounts only while agents are on (nothing to set up before). */
 export const macStepsOf = (): MacStep[] =>
   [

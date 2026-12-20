@@ -641,3 +641,147 @@ describe("web-address-corrupt-cert-and-startup-regressions", () => {
     }
   });
 });
+
+test("web-address-change: replay a lost reservation, repair a healthy single-name cert, then resume after installation without reissuing", async () => {
+  const original = "abcdef2345.hostedbyme.app";
+  const address = "garden.hostedbyme.app";
+  const domain = "home.example.org";
+  const saved = seedRefusalState({
+    address: original,
+    pick: "abcdef2345",
+    domain,
+  });
+  const mod = await import("./web-address");
+  const change = () => answerSetupAsk({ op: "change", name: "garden" });
+  using relay = spyOn(mod, "askRelay").mockImplementation(() => {
+    expect(readWebAddressState().pendingName).toBe("garden");
+    return Promise.resolve({ name: "garden", address });
+  });
+  using fetchSpy = spyOn(globalThis, "fetch").mockResolvedValue(
+    new Response("[]")
+  );
+  using settingsSpy = spyOn(
+    await import("../../core/settings"),
+    "setSettings"
+  ).mockImplementation(() => undefined);
+  using issue = spyOn(Client.prototype, "auto").mockRejectedValue(
+    new Error("offline")
+  );
+  try {
+    const key = join(dir, "tls.key");
+    const makeCert = (names: string[]) => {
+      const result = Bun.spawnSync(
+        [
+          "openssl",
+          "req",
+          "-new",
+          "-x509",
+          "-key",
+          key,
+          "-days",
+          "90",
+          "-subj",
+          "/CN=" + original,
+          "-addext",
+          "subjectAltName=" + names.map((n) => "DNS:" + n).join(","),
+        ],
+        { stderr: "pipe" }
+      );
+      if (result.exitCode !== 0) throw new Error(result.stderr.toString());
+      return result.stdout.toString();
+    };
+    writePrivate(
+      key,
+      generateKeyPairSync("ec", { namedCurve: "P-256" })
+        .privateKey.export({ format: "pem", type: "pkcs8" })
+        .toString()
+    );
+    writePrivate(certPath, makeCert([original, domain]));
+    relay.mockResolvedValueOnce({ error: "malformed request" });
+    expect(await change()).toEqual({ refused: "malformed request" });
+    expect(readWebAddressState().pendingName).toBeUndefined();
+    relay.mockRejectedValueOnce(new Error("lost reply"));
+    await expect(change()).rejects.toThrow("lost reply");
+    await expect(hourly()).rejects.toThrow("offline");
+    expect(readWebAddressState()).toMatchObject({
+      pendingName: "garden",
+      address: original,
+      proof: SAMPLE_PROOF,
+    });
+    expect(settingsSpy).not.toHaveBeenCalled();
+    issue.mockResolvedValueOnce(makeCert([original, address]));
+    await expect(hourly()).rejects.toThrow("cover all addresses");
+    issue.mockResolvedValueOnce(makeCert([original, address, domain]));
+    settingsSpy.mockImplementationOnce(() => {
+      throw new Error("interrupted");
+    });
+    await expect(hourly()).rejects.toThrow("interrupted");
+    expect(readWebAddressState().pendingName).toBe("garden");
+    await hourly();
+    expect(issue).toHaveBeenCalledTimes(3);
+    expect(readWebAddressState()).toMatchObject({
+      address,
+      originalAddress: original,
+      domain,
+      proof: SAMPLE_PROOF,
+    });
+    expect(readWebAddressState().pendingName).toBeUndefined();
+    expect(relay).toHaveBeenLastCalledWith({
+      op: "alias",
+      name: "garden",
+      original: "abcdef2345",
+    });
+    await expect(change()).rejects.toThrow("once");
+    expect(fetchSpy.mock.calls.length).toBeLessThanOrEqual(3);
+  } finally {
+    await restoreAddress(saved);
+  }
+});
+
+test("only replace the managed connector origin", () => {
+  const old = "https://old.example.org",
+    next = "https://new.example.org";
+  expect(originToWriteOf({ origin: old }, next, old)).toBe(next);
+  expect(originToWriteOf({ origin: old, off: true }, next, old)).toBeNull();
+  expect(
+    originToWriteOf({ origin: "https://personal.example.org" }, next, old)
+  ).toBeNull();
+});
+
+test("pre-pair custom choice stays local and a conflict leaves the proof for the next pick", async () => {
+  const saved = readWebAddressState();
+  using relay = spyOn(
+    await import("./web-address"),
+    "askRelay"
+  ).mockResolvedValue({ error: "name not free" });
+  try {
+    writePrivate(
+      statePath,
+      JSON.stringify({
+        accountUri: ACCOUNT_URI,
+        isRandomPick: true,
+        pick: "abcdef2345",
+      })
+    );
+    expect(await answerSetupAsk({ op: "pick", name: "garden" })).toHaveProperty(
+      "waiting"
+    );
+    expect(relay).not.toHaveBeenCalled();
+    expect(webAddressStatus()).toHaveProperty("customPick", "garden");
+    writePrivate(
+      statePath,
+      JSON.stringify({ ...readWebAddressState(), proof: SAMPLE_PROOF })
+    );
+    await hourly();
+    expect(webAddressStatus().refused).toBe("name not free");
+    await answerSetupAsk({ op: "pick" });
+    expect(relay).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        ...SAMPLE_PROOF,
+        name: expect.stringMatching(/^[a-z2-7]{10}$/),
+      })
+    );
+  } finally {
+    await restoreAddress(saved);
+  }
+});

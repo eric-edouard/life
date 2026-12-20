@@ -682,12 +682,14 @@ test("windows-answered-page: a refresh dropping the current step still advances 
   expect(live()).not.toContain("far");
   expect(nextStep()).toBe("backup");
   S.hasBackup = true;
-  expect(nextStep()).toBe("pair");
+  expect(nextStep()).toBe("address");
   S.current = "backup";
   S.backupKey = "sample";
-  expect(nextStep()).toBe("pair");
+  expect(nextStep()).toBe("address");
   S.backupKey = null;
   expect(live()).not.toContain("backup");
+  expect(nextStep()).toBe("address");
+  S.current = "address";
   expect(nextStep()).toBe("pair");
 });
 
@@ -1049,4 +1051,19 @@ test('windows-pair-entry (#3742): "Pair an app…" on a paired install stays on 
     false
   );
   expect(notePhoneOnPairStep({ phonePaired: true, started: true })).toBe(true);
+});
+
+test("Windows shows public visibility and a separate confirmation for changing a random address", () => {
+  const ui = createStepsUI({ S });
+  S.web = { name: "abcdef2345.hostedbyme.app" };
+  expect(stepAnswerOf("address", { S })).toBe("Keep random address");
+  expect(ui.address()).toContain("public certificate logs");
+  expect(ui.address()).toContain("Save for pairing");
+  S.web = { address: "https://abcdef2345.hostedbyme.app", canChange: true };
+  expect(ui.address()).toContain("sign in again");
+  expect(ui.address()).not.toContain('data-web="use"');
+  S.checkedName = S.webName = "garden";
+  expect(ui.address()).toContain("Change address once");
+  S.web = { address: "https://garden.hostedbyme.app", canChange: false };
+  expect(ui.address()).not.toContain("Check availability");
 });

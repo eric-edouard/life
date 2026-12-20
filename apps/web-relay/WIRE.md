@@ -21,6 +21,7 @@ minute per Mac, and holds one sign-up or domain change per Mac and 32 in all wai
 | `{"op":"challenge"}` | `{"challenge":"<base64>"}`: 8 bytes of the time in ms, then an HMAC over the time and the Mac's id under the relay's own secret. Nothing is stored; it holds 24 hours and only for the Mac it was made for. |
 | `{"op":"check","name":"…"}` (name at most 64 characters) | `{"status":"free"}`, `{"status":"taken","suggestions":[up to 3 free near names]}`, `{"status":"retired"}`, `{"status":"blocked","reason":"sign-in"}` (or `company`, `reserved`) or `{"status":"malformed"}` |
 | `{"op":"signup","accountUri":"…","attestation":"<base64>","challenge":"…","keyId":"<base64>","name":"…"?}` | `{"address":"<name>.<domain>","name":"<name>"}`, or `{"error":"…"}` |
+| `{"op":"alias","original":"abcdef2345","name":"garden"}` | `{"address":"<name>.<domain>","name":"<name>"}`, or `{"error":"…"}` |
 | `{"op":"own-domain","domain":"…"}` | `{"domain":"<domain>"}`, or `{"error":"…"}` |
 
 `signup`: the `accountUri` must be a Let's Encrypt account. A Mac that already holds an address under that account gets
@@ -32,6 +33,12 @@ the kill switch has paused sign-ups (`signups paused`, checked before the proof)
 Mac's account, is written before the name is stored; each new name is then mailed to the relay's operator (below).
 Errors: `not a Let's Encrypt account`, `this Mac's address was retired`, `challenge unknown or expired`,
 `attestation refused: …`. Sign-ups and domain changes run one at a time.
+
+`alias` adds one name for the authenticated host of a live original label. The host offers it only for a random
+pick. Existing relay rows do not record who picked the name, so the relay checks the original ten-character base32
+shape and ownership. The same request returns its allocation even while paused. Both labels share the account, own
+domain and retirement. New aliases use the signup limits, DNS checks and operator alert. The aliases table leaves
+existing rows untouched. Deploy the relay first. Once aliases exist, do not roll back to an image unaware of them.
 
 `own-domain`: the Mac must already hold an address (`no address yet`), the domain must not be one of the relay's own
 (`not a domain`), and the TXT record `_hostedbyme.<domain>` must hold this Mac's id; whichever Mac that record names
@@ -69,8 +76,8 @@ it never meets a Mac's name on 443 or an ACME path on 80. A token is `<kind>.<na
 `RELAY_ADMIN_SECRET`, for 30 days; `kill` allows `revoke` and `revoke-pause`, `resume` allows `resume`.
 
 - `GET` checks the token and shows its buttons, changing nothing (a mail client may open links on its own).
-- `POST` (form fields `token`, `action`) does the one pressed: `revoke` retires the name (its route and own domain gone,
-  never given out again), writes its no-issue CAA record and closes every connection to its Mac; `revoke-pause` also
+- `POST` (form fields `token`, `action`) does the one pressed: `revoke` retires both names (both routes and the own domain gone,
+  never given out again), writes each no-issue CAA record and closes every connection to its Mac; `revoke-pause` also
   pauses all new sign-ups in the store, across restarts, and answers with a signed "Resume sign-ups" button.
 - A missing, tampered or expired token, or an action its kind doesn't allow, is a bare `403`.
 
@@ -98,6 +105,8 @@ names).
 | A challenge holds a day, for its Mac only; the attestation and account must verify | `relay-signup-proof` |
 | Attestation rules | `relay-attestation-rules` |
 | A malformed attestation never throws past its check | `relay-attestation-garbage` |
+| One additional name for the same live host, replayable without another allocation | `relay-alias` |
+| Aliases share the weekly limit | `relay-alias-cap` |
 | A taken, retired, blocked or malformed name is not free | `relay-signup-name-not-free` |
 | Name shape | `relay-name-shape` |
 | Blocked names | `relay-name-blocked` |

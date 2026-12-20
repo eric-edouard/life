@@ -157,6 +157,10 @@ export function stepAnswerOf(id, ctx) {
     return "Set up Life…";
   }
   switch (id) {
+    case "address":
+      return S.web && !S.web.address && !S.web.customPick
+        ? "Keep random address"
+        : "Continue";
     case "ai":
       return S.flows.ai?.done === true ? "Continue" : null;
     case "agents":
@@ -946,6 +950,37 @@ export function createStepsUI(ctx) {
       }
       return `${mark()}<h2 class="q">Which languages are spoken around you?</h2><p class="lead">So Life hears your day right. Tick every one, even the occasional.</p><div class="vals">${pills}</div><div class="tile"><div class="say">This build offers cloud transcription only. If you choose it, Life sends whole recordings.</div>${key}<div class="priv">Sent to Microsoft Azure via OpenRouter with zero retention required, charged by use. Vocabulary hints may include names.</div></div>${whyLine(S.saveWhy)}`;
     },
+    address() {
+      const web = S.web;
+      const title = mark() + '<h2 class="q">Your web address</h2>';
+      if (!web)
+        return (
+          title +
+          '<p class="lead">You can continue and choose an address later from setup.</p>' +
+          whyLine(S.webMessage)
+        );
+      const current = web.address || web.name || "A random name";
+      const details = web.address
+        ? web.canChange
+          ? "You can change this random address once. The old address stays active. Changing the sign-in address may require connected apps to sign in again."
+          : "This address is reserved for this PC."
+        : "Life checks availability and reserves your choice after your iPhone proves this installation. If the name is taken, return to Web address in setup.";
+      const notice = web.pendingName
+        ? "Finishing " +
+          web.pendingName +
+          ".hostedbyme.app. Life will retry automatically."
+        : web.refused;
+      const checked = S.checkedName && S.checkedName === S.webName;
+      const choose = (!web.address || web.canChange) && !web.pendingName;
+      const action =
+        !web.address && !S.app?.phonePaired
+          ? '<button type="button" class="chip" data-web="save">Save for pairing</button>'
+          : '<button type="button" class="chip" data-web="check">Check availability</button>';
+      const field = choose
+        ? `<div class="field"><label for="web-name">Choose a name before .hostedbyme.app</label><input id="web-name" maxlength="30" autocomplete="off" spellcheck="false" value="${esc(S.webName)}"></div><div class="chips">${action}${checked ? `<button type="button" class="chip" data-web="use">${web.address ? "Change address once" : "Use this name"}</button>` : ""}${web.customPick ? '<button type="button" class="chip" data-web="random">Use a random name</button>' : ""}</div>`
+        : "";
+      return `${title}<p class="lead">${esc(current)}</p><div class="tile"><div class="say">${details}</div><div class="priv">Names appear in public certificate logs. Checking sends the name to Life’s relay. A separate connector address stays unchanged.</div>${field}<div role="status" class="say">${esc(S.webMessage || notice || web.renewFailed || "")}</div></div>`;
+    },
     pair() {
       if (S.app?.started !== true) {
         return `${mark()}<h2 class="q">Pair an app</h2>`;
@@ -993,7 +1028,7 @@ export function createStepsUI(ctx) {
         S.app?.phonePaired === true
           ? "<li>Record a voice note, or ask Life a question.</li><li>Your requests and answers show up there.</li>"
           : "<li>Pair your iPhone when you’re ready: right-click the Life icon, then <b>Pair an app…</b></li>";
-      return `${mark()}<h2 class="q">Life is set up</h2><p class="lead">You can close this page. Life keeps running in the background.</p><div class="tile"><h3 class="grp">Now, on this PC</h3><ul class="checks"><li>${reading}</li>${voiceLine}<li>First results take a while, often a few hours. They grow overnight.</li></ul></div><div class="tile"><h3 class="grp">Where Life lives</h3><ul class="checks"><li>The <b>L</b> icon in the taskbar, by the clock (it may be under the ^ arrow).</li><li>Right-click it for <b>Set up Life…</b>, <b>Pair an app…</b> and <b>Quit Life</b>.</li></ul></div><div class="tile"><h3 class="grp">Next, on your iPhone</h3><ul class="checks">${phone}</ul></div><div class="chips"><button type="button" class="chip" data-review>Review setup</button></div><div class="say closed" hidden id="closed">Your browser kept this tab open. You can close it now.</div>`;
+      return `${mark()}<h2 class="q">Life is set up</h2><p class="lead">You can close this page. Life keeps running in the background.</p><div class="tile"><h3 class="grp">Now, on this PC</h3><ul class="checks"><li>${reading}</li>${voiceLine}<li>First results take a while, often a few hours. They grow overnight.</li></ul></div><div class="tile"><h3 class="grp">Where Life lives</h3><ul class="checks"><li>The <b>L</b> icon in the taskbar, by the clock (it may be under the ^ arrow).</li><li>Right-click it for <b>Set up Life…</b>, <b>Pair an app…</b> and <b>Quit Life</b>.</li></ul></div><div class="tile"><h3 class="grp">Next, on your iPhone</h3><ul class="checks">${phone}</ul></div><div class="chips"><button type="button" class="chip" data-web="open">Web address</button><button type="button" class="chip" data-review>Review setup</button></div><div class="say closed" hidden id="closed">Your browser kept this tab open. You can close it now.</div>`;
     },
     sources() {
       const list = sources();

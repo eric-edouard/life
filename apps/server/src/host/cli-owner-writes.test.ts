@@ -59,6 +59,7 @@ test("settings-setup-cli-owner-gates: the CLI refuses owner writes by agents bef
     ["pair", "list"],
     ["pair", "--link"],
     ["pair", "agent"],
+    ["web-address", "change", "example"],
     ["web-address", "pick", "example"],
     ["web-address", "own-domain", "life.example.test"],
     ["setup-languages", '["English"]'],

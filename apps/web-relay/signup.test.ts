@@ -391,3 +391,67 @@ test("relay-signup-dns-outside-turn: a slow TXT lookup for one Mac's domain neve
   desk.answer({ domain: "example.com", op: "own-domain" }, "b".repeat(64));
   expect(await signUp(mac)).toMatchObject({ name: expect.any(String) });
 });
+
+test("relay-alias: only the authenticated host adds one alias, charged and notified once, including retries after pause", async () => {
+  const alerts: NewName[] = [];
+  const { desk, store, caa } = deskWith({}, (event) => alerts.push(event));
+  const original = "abcdef2345";
+  const request = { op: "alias", original, name: "garden-path" };
+  const ask = (id = mac) => desk.answer(request, id);
+  store.add(original, mac, account);
+  store.setOwnDomain(mac, "home.example.org");
+  expect(await ask("b".repeat(64))).toHaveProperty("error");
+  expect(
+    await desk.answer({ ...request, original: "abcdef2346" }, mac)
+  ).toHaveProperty("error");
+  for (const bad of ["bad--name", "admin", "other", "retired", original]) {
+    if (bad === "other" || bad === "retired") store.add(bad, bad, account);
+    if (bad === "retired") store.retire(bad);
+    expect(await desk.answer({ ...request, name: bad }, mac)).toHaveProperty(
+      "error"
+    );
+  }
+  store.setSignupsPaused(true);
+  expect(await ask()).toEqual({ error: "signups paused" });
+  store.setSignupsPaused(false);
+  const reply = await ask();
+  expect(reply).toEqual({
+    name: request.name,
+    address: "garden-path.hostedbyme.app",
+  });
+  store.setSignupsPaused(true);
+  expect(await ask()).toEqual(reply);
+  store.setSignupsPaused(false);
+  expect(
+    await desk.answer({ ...request, name: "second-pick" }, mac)
+  ).toHaveProperty("error");
+  expect(alerts.map((x) => x.name)).toEqual([request.name]);
+  expect(store.countCreatedSince("")).toBe(4);
+  expect(caa.get(request.name)).toContain(account);
+  expect(store.macOfHost(null, "home.example.org")).toBe(mac);
+  for (const label of [original, request.name]) {
+    expect(store.macOfHost(label, "")).toBe(mac);
+    expect(await desk.answer({ op: "check", name: label }, mac)).toHaveProperty(
+      "status",
+      "taken"
+    );
+  }
+  store.retire(request.name);
+  expect(await ask()).toHaveProperty("error");
+  for (const label of [original, request.name]) {
+    expect(store.macOfHost(label, "")).toBeNull();
+    expect(await desk.answer({ op: "check", name: label }, mac)).toEqual({
+      status: "retired",
+    });
+  }
+});
+test("relay-alias-cap: an alias cannot bypass the weekly cap", async () => {
+  const { desk, store, caa } = deskWith();
+  const original = "abcdef2345";
+  store.add(original, mac, account);
+  for (let i = 1; i < 10; i++) store.add("seed" + i, "host" + i, account);
+  expect(
+    await desk.answer({ op: "alias", original, name: "garden-path" }, mac)
+  ).toEqual({ error: "too many new addresses, try later" });
+  expect(caa.size).toBe(0);
+});

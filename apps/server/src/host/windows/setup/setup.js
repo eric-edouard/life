@@ -63,6 +63,10 @@ import {
  * @typedef {{ id: string, state?: string, group?: string, isHiddenInSetup?: boolean }} SetupIntegration
  * @typedef {{ sources?: string[], backup?: unknown, voice?: { transcriber?: string }, connector?: { origin?: string } }} SetupSettings
  * @typedef {Object} SetupPageState
+ * @property {any} web
+ * @property {string} webName
+ * @property {string} checkedName
+ * @property {string} webMessage
  * @property {string | null} ai
  * @property {SetupApp | null} app
  * @property {string | null} backupKey
@@ -250,6 +254,16 @@ function draw() {
   const step = shownStep();
   const entering = step !== drawnStep;
   drawnStep = step;
+  if (entering && step === "address") {
+    S.web = null;
+    S.webName = S.webMessage = S.checkedName = "";
+    readWebStatus()
+      .then(draw)
+      .catch(() => {
+        S.webMessage = "Life couldn’t read the address.";
+        draw();
+      });
+  }
   patch(body, STEPS_UI[step]() + speechStatusOf(S.app?.speechJob), entering);
   fillProgress();
   tick();
@@ -408,10 +422,21 @@ function wire() {
   const body = document.getElementById("body");
   /** @type {NodeListOf<HTMLElement>} */
   const all = body.querySelectorAll(
-    "[data-agent-add-account],[data-agent-cancel],[data-agent-drop],[data-agent-finish],[data-agent-install],[data-agent-keep],[data-agent-off],[data-agent-leave],[data-agent-remove],[data-agent-stay],[data-agent-on],[data-agent-sign-in],[data-agent-sign-out],[data-agent-update],[data-add-google],[data-pair-later],[data-review],[data-ai],[data-bk],[data-cancel],[data-code],[data-codex-cancel],[data-codex-model],[data-codex-models],[data-codex-remove],[data-codex-retry],[data-codex-update],[data-copy],[data-far],[data-lang],[data-speech],[data-retry],[data-save-origin],[data-skip],[data-src],[data-voice-openrouter]"
+    "[data-web],[data-agent-add-account],[data-agent-cancel],[data-agent-drop],[data-agent-finish],[data-agent-install],[data-agent-keep],[data-agent-off],[data-agent-leave],[data-agent-remove],[data-agent-stay],[data-agent-on],[data-agent-sign-in],[data-agent-sign-out],[data-agent-update],[data-add-google],[data-pair-later],[data-review],[data-ai],[data-bk],[data-cancel],[data-code],[data-codex-cancel],[data-codex-model],[data-codex-models],[data-codex-remove],[data-codex-retry],[data-codex-update],[data-copy],[data-far],[data-lang],[data-speech],[data-retry],[data-save-origin],[data-skip],[data-src],[data-voice-openrouter]"
   );
   for (const el of all) {
     el.onclick = () => tap(el);
+  }
+  const webInput = body.querySelector("#web-name");
+  if (webInput instanceof HTMLInputElement) {
+    webInput.oninput = () => {
+      S.webName = webInput.value;
+      S.webMessage = S.checkedName = "";
+      const use = body.querySelector('[data-web="use"]');
+      use?.remove();
+      const status = body.querySelector('[role="status"]');
+      if (status) status.textContent = "";
+    };
   }
   const syncGo = () => {
     /** @type {HTMLButtonElement | null} */
@@ -468,8 +493,70 @@ function wire() {
   }
 }
 
+async function readWebStatus() {
+  const result = await command(["web-address", "status"]);
+  S.web = result.code === 0 ? json(result.out) : null;
+  if (!S.web)
+    S.webMessage = "Life couldn’t read the address. Reopen setup to try again.";
+}
+
+function leaveAddress() {
+  if (S.explicitStep === "address" && isFinished(S.app)) finish();
+  else go(1);
+}
+async function webAction(action) {
+  const name = S.webName;
+  const random = action === "random";
+  if (
+    !random &&
+    (!/^[a-z0-9][a-z0-9-]{1,28}[a-z0-9]$/.test(name) || name.includes("--"))
+  ) {
+    S.webMessage =
+      "Use 3 to 30 lowercase letters or digits, with single hyphens between them.";
+    return;
+  }
+  if (action === "use" && S.checkedName !== name) return;
+  if (action === "save" && S.web?.address) return;
+  const checking = action === "check";
+  const op = checking ? "check" : S.web?.address ? "change" : "pick";
+  const result = await command(["web-address", op, ...(random ? [] : [name])]);
+  const reply = json(result.out.trim().split("\n").at(-1) ?? "");
+  S.checkedName = "";
+  if (checking && reply?.status) {
+    if (reply.status === "free" && S.webName === name) S.checkedName = name;
+    S.webMessage = S.checkedName
+      ? "Available. Confirm to use this name."
+      : `Name unavailable (${reply.status}). ${reply.suggestions?.join(", ") ?? ""}`;
+    return;
+  }
+  if (!checking) await readWebStatus();
+  if (reply?.done || reply?.waiting) {
+    S.webMessage = "";
+    if (stepNow() === "address") leaveAddress();
+    return;
+  }
+  S.webMessage =
+    reply?.refused ||
+    reply?.error ||
+    "Life couldn’t confirm this name. Try again later.";
+}
+
 function tap(el) {
   if (canLeaveSources()) {
+    return;
+  }
+  if (el.dataset.web === "open") {
+    S.done = false;
+    reportStep("address");
+    sessionStorage.removeItem("done");
+    S.current = S.explicitStep = "address";
+    sessionStorage.setItem("step", "address");
+    sessionStorage.setItem("explicitStep", "address");
+    draw();
+    return;
+  }
+  if (el.dataset.web) {
+    busy("Checking the address…", () => webAction(el.dataset.web));
     return;
   }
   if (agentTap(/** @type {HTMLElement} */ (el))) {
@@ -603,6 +690,11 @@ async function answered() {
   }
   const id = stepNow();
   switch (id) {
+    case "address":
+      if (S.web && !S.web.address && !S.web.customPick) {
+        await busy("Saving the address…", () => webAction("random"));
+      } else leaveAddress();
+      return;
     case "agents":
       if (S.app?.started === false) {
         go(-stepAt());
