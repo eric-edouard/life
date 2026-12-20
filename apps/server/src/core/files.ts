@@ -11,8 +11,15 @@ import {
   statSync,
   writeFileSync,
 } from "node:fs";
-import { readdir, rm } from "node:fs/promises";
+import { mkdir, mkdtempDisposable, readdir, rm } from "node:fs/promises";
 import { dirname, join } from "node:path";
+
+/** Each import owns its staging directory on the destination filesystem, including on failure. */
+export async function stageBeside(path: string) {
+  const parent = dirname(path);
+  await mkdir(parent, { recursive: true });
+  return mkdtempDisposable(join(parent, ".importing-"));
+}
 
 /** Publishes through a sibling temp, removed on failure; copies use a unique name. */
 function publishViaTemp(

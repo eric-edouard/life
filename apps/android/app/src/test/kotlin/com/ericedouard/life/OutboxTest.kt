@@ -35,8 +35,9 @@ class OutboxTest {
                 assertEquals(true, runCatching { uploader.upload() }.isFailure)
                 assertEquals(1L, outbox.count)
             }
-            uploader.upload()
+            assertEquals(true, uploader.upload())
             assertEquals(0L, outbox.count)
+            assertEquals(false, uploader.upload())
         } finally {
             server.stop(0)
         }

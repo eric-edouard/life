@@ -11,7 +11,7 @@ import {
   rmSync,
   writeFileSync,
 } from "node:fs";
-import { access, mkdir, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 
@@ -59,7 +59,11 @@ const install = () => ({
 test("an export comes back whole into a new install: the same lines, the same rows", async () => {
   const dir = await exported();
   const to = install();
+  const sibling = `${to.data}.importing`;
+  mkdirSync(sibling);
+  writeFileSync(join(sibling, "keep"), "original");
   const r = await restore(dir, to);
+  expect(readFileSync(join(sibling, "keep"), "utf-8")).toBe("original");
   expect(r.files).toBeGreaterThan(0);
   expect(linesIn(to.data)).toEqual(linesIn(join(dir, "data")));
   expect(rowsIn(join(to.archive, "whatsapp.sqlite"))).toEqual({ messages: 2 });
@@ -116,14 +120,8 @@ test("an import that fails partway leaves nothing: no data, no half-made install
   const to = install();
   await expect(restore(dir, to)).rejects.toThrow("not as exported");
   expect(isSetUp(to.data)).toBe(false);
-  for (const p of [
-    to.data,
-    to.archive,
-    `${to.data}.importing`,
-    `${to.archive}.importing`,
-    `${to.state}.importing`,
-  ]) {
-    expect(existsSync(p)).toBe(false);
+  for (const path of Object.values(to)) {
+    expect(readdirSync(dirname(path))).toEqual([]);
   }
 });
 
@@ -656,22 +654,16 @@ describe("restore staging", () => {
     const hash = await import("../../core/hash");
     const real = hash.sha256Of;
     const spy = spyOn(hash, "sha256Of").mockImplementation(async (path) => {
-      if (path.startsWith(join(`${to.data}.importing`, "/"))) {
+      if (path.startsWith(join(dirname(to.data), ".importing-"))) {
         await writeFile(path, "changed");
       }
       return real(path);
     });
     try {
       await expect(restore(dir, to)).rejects.toThrow("Staged copy of data/");
-      await Promise.all(
-        Object.values(to)
-          .flatMap((path) => [path, `${path}.importing`])
-          .map(async (path) => {
-            await expect(access(path)).rejects.toMatchObject({
-              code: "ENOENT",
-            });
-          })
-      );
+      for (const path of Object.values(to)) {
+        expect(readdirSync(dirname(path))).toEqual([]);
+      }
     } finally {
       spy.mockRestore();
     }
@@ -738,7 +730,7 @@ test("an older export holding the embedded T3 server's folder restores without i
     folder: "state/agent-service/t3",
   });
   expect(existsSync(join(to.state, "agent-service", "t3"))).toBe(false);
-  expect(existsSync(`${to.state}.importing`)).toBe(false);
+  expect(readdirSync(dirname(to.state))).toEqual(["state"]);
   expect(rowsIn(join(to.archive, "whatsapp.sqlite"))).toEqual({ messages: 2 });
 });
 

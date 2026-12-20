@@ -162,7 +162,7 @@ See `docs/voice/providers.md` for standalone setup.
   hashed from its copy.
 - `voice-server import <folder>` needs the server stopped (it takes the archive's lock). It refuses an archive with
   conversations or jobs, or audio in `AUDIO_DIR` other than the export's own, checks every file against the manifest
-  before writing, copies beside (`*.importing`), checks the archive's rows against the manifest's counts, migrates
+  before writing, copies into fresh temporary folders beside the destinations, checks the archive's rows against the manifest's counts, migrates
   it, rebuilds its keyword index, then moves both in, the archive last. On any error nothing was changed. If it
   crashed between the two moves, run it again: it takes the audio already there when every file matches the manifest.
 - Export, resumed export and import also check the files against the archive's own receipts for raw packs,

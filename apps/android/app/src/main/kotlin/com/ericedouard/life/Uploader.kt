@@ -27,7 +27,9 @@ class Uploader(
 ) {
     private val api = DefaultApi(pairing.server.trimEnd('/')).also { ApiClient.accessToken = pairing.token }
 
-    suspend fun upload() {
+    /** True when the server confirmed at least one batch. */
+    suspend fun upload(): Boolean {
+        var uploaded = false
         // A conflict found again in each new band would mean a server answering wrongly: give up after a few.
         for (attempt in 0..MAX_REBANDS) {
             try {
@@ -35,10 +37,11 @@ class Uploader(
                     for (batch in batches(Outbox.records(file))) {
                         currentCoroutineContext().ensureActive()
                         send(batch)
+                        uploaded = true
                     }
                     file.delete()
                 }
-                return
+                break
             } catch (e: PageConflict) {
                 if (attempt == MAX_REBANDS) throw e
                 // The ring was cleared and the drain didn't see it (only before 3.0.24: custody firmware names its ring),
@@ -50,6 +53,7 @@ class Uploader(
                 outbox.renumber { rebanded(it, e.page, band) }
             }
         }
+        return uploaded
     }
 
     private fun send(batch: List<Pair<Long, ByteArray>>) {

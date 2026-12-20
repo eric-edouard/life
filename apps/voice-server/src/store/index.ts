@@ -296,17 +296,16 @@ export {
   type ConversationPosition,
   dueConversations,
   fingerprint,
-  finishIntelligenceRun,
   insertIntelligenceRun,
   latestRun,
   liveConversationBatch,
-  pauseIntelligenceRun,
   type Run,
   readIntelligenceCall,
   readValidRun,
   resumeInterruptedRuns,
   resumeWaitingRun,
   storeIntelligenceCall,
+  updateIntelligenceRun,
   waitRunningRun,
 } from "./runs";
 export {

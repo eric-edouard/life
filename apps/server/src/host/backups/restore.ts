@@ -13,6 +13,7 @@ import {
 import { dirname, join } from "node:path";
 
 import { rehomeRestoredAgentServiceNotes } from "../../agent-service-reads/store-copies";
+import { stageBeside } from "../../core/files";
 import { sha256Hasher, sha256Of } from "../../core/hash";
 import {
   AGENT_SERVICE_STORE,
@@ -458,49 +459,40 @@ export async function restore(dir: string, to: Install = HERE) {
   const m = restorableOf(read);
   const skipped = read.files.length - m.files.length;
   const kept = await refusal(dir, m, to);
-  const side: Install = {
-    archive: `${to.archive}.importing`,
-    data: `${to.data}.importing`,
-    state: `${to.state}.importing`,
+  await using data = await stageBeside(to.data);
+  await using state = await stageBeside(to.state);
+  await using archive = kept ? undefined : await stageBeside(to.archive);
+  const side = {
+    archive: archive?.path ?? to.archive,
+    data: data.path,
+    state: state.path,
   };
-  const at: Install = { ...side, archive: kept ? to.archive : side.archive };
-  for (const p of PARTS) {
-    rmSync(side[p], { force: true, recursive: true });
+  for (const f of m.files) {
+    const { part, path } = partOf(f.path);
+    if ((await sha256Of(join(dir, f.path))) !== f.sha256) {
+      throw new Error(`${f.path} is not as exported: nothing was changed`);
+    }
+    if (part !== "notes" && !(kept && part === "archive")) {
+      mkdirSync(dirname(join(side[part], path)), { recursive: true });
+      const staged = join(side[part], path);
+      cpSync(join(dir, f.path), staged);
+      if ((await sha256Of(staged)) !== f.sha256) {
+        throw new Error(
+          `Staged copy of ${f.path} is not as exported: nothing was changed`
+        );
+      }
+    }
   }
-  try {
-    for (const f of m.files) {
-      const { part, path } = partOf(f.path);
-      if ((await sha256Of(join(dir, f.path))) !== f.sha256) {
-        throw new Error(`${f.path} is not as exported: nothing was changed`);
-      }
-      if (part !== "notes" && !(kept && part === "archive")) {
-        mkdirSync(dirname(join(side[part], path)), { recursive: true });
-        const staged = join(side[part], path);
-        cpSync(join(dir, f.path), staged);
-        if ((await sha256Of(staged)) !== f.sha256) {
-          throw new Error(
-            `Staged copy of ${f.path} is not as exported: nothing was changed`
-          );
-        }
-      }
+  await recount(m, side, kept);
+  await putState(m, side.state, to.state);
+  for (const p of kept
+    ? ["data" as const]
+    : ["archive" as const, "data" as const]) {
+    // Empty, checked above: a folder that isn't fails here, it is never removed.
+    if (existsSync(to[p])) {
+      rmdirSync(to[p]);
     }
-    await recount(m, at, kept);
-    await putState(m, side.state, to.state);
-    for (const p of kept
-      ? ["data" as const]
-      : ["archive" as const, "data" as const]) {
-      // Empty, checked above: a folder that isn't fails here, it is never removed.
-      if (existsSync(to[p])) {
-        rmdirSync(to[p]);
-      }
-      // An export with no file in this part (no archive store yet) staged nothing: it comes back empty.
-      mkdirSync(side[p], { recursive: true });
-      renameSync(side[p], to[p]);
-    }
-  } finally {
-    for (const p of PARTS) {
-      rmSync(side[p], { force: true, recursive: true });
-    }
+    renameSync(side[p], to[p]);
   }
   return {
     files: m.files.length,

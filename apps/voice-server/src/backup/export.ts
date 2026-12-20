@@ -19,6 +19,7 @@ import {
 import { dirname, join } from "node:path";
 
 import { clock } from "@life/server/src/core/clock";
+import { stageBeside } from "@life/server/src/core/files";
 import { sha256Of } from "@life/server/src/core/hash";
 import type { Db } from "@voice/db";
 import { connect, holdArchive } from "@voice/db";
@@ -314,7 +315,7 @@ async function audioThere(audioDir: string, m: Manifest) {
 // Puts an export back into a new install, all or nothing, with the server stopped (its lock is
 // taken). Refused over an archive holding conversations or jobs, or audio other than the export's.
 // Every file is checked against the manifest before anything is written, copied beside its place
-// (`*.importing`), the archive counted and migrated, then both moved in, the archive last.
+// in a fresh directory, the archive counted and migrated, then both moved in, the archive last.
 export async function importArchive(
   folder: string,
   databasePath: string,
@@ -322,16 +323,6 @@ export async function importArchive(
 ) {
   await mkdir(dirname(databasePath), { recursive: true });
   const lock = holdArchive(databasePath);
-  const side = {
-    audio: `${audioDir}.importing`,
-    db: `${databasePath}.importing`,
-  };
-  const clean = () =>
-    Promise.all(
-      [side.audio, side.db, `${side.db}-wal`, `${side.db}-shm`].map((path) =>
-        rm(path, { force: true, recursive: true })
-      )
-    );
   try {
     const m = JSON.parse(
       await readFile(join(folder, "manifest.json"), "utf8")
@@ -341,6 +332,9 @@ export async function importArchive(
     }
     assertEmptyArchive(databasePath);
     const kept = await audioThere(audioDir, m);
+    await using db = await stageBeside(databasePath);
+    await using audio = kept ? undefined : await stageBeside(audioDir);
+    const side = { audio: audio?.path ?? audioDir, db: join(db.path, ARCHIVE) };
     const files = Object.entries(m.files)
       .map(([path, want]) => ({
         from: join(folder, path),
@@ -354,13 +348,11 @@ export async function importArchive(
         throw new Error(`${f.path} is not as exported`);
       }
     }
-    await clean();
-    await mkdir(side.audio, { recursive: true });
     for (const f of files) {
       await copyKept(f.from, f.to);
     }
     settleArchive(side.db, m);
-    await verifyAudio(side.db, kept ? audioDir : side.audio, m.files);
+    await verifyAudio(side.db, side.audio, m.files);
     if (!kept) {
       // Empty but for folders (checked above).
       await rm(audioDir, { force: true, recursive: true });
@@ -373,10 +365,8 @@ export async function importArchive(
       )
     );
     await rename(side.db, databasePath);
-    await clean();
     return totals(m);
   } catch (error) {
-    await clean();
     throw new Error(`${(error as Error).message}: nothing was changed`, {
       cause: error,
     });

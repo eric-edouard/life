@@ -173,20 +173,7 @@ export function readIntelligenceCall(
     .all();
 }
 
-export function pauseIntelligenceRun(
-  db: Db,
-  runId: string,
-  values: Partial<typeof runs.$inferInsert>
-) {
-  return db
-    .update(runs)
-    .set(values)
-    .where(eq(runs.id, runId))
-    .returning()
-    .get();
-}
-
-export function finishIntelligenceRun(
+export function updateIntelligenceRun(
   db: Db,
   runId: string,
   values: Partial<typeof runs.$inferInsert>

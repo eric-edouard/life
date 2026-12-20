@@ -22,7 +22,7 @@ import {
   writeFile,
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 
 import { EMBEDDER_DIMENSIONS } from "@life/server/src/core/embedder";
 import { connect, countRows, holdArchive, migrateDb } from "@voice/db";
@@ -212,7 +212,9 @@ test("voice-restic-round-trip, voice-backup-restore-search: an export restores a
     )
   ).toStrictEqual([{ text: "Tuesday at ten." }]);
   db.$client.close(true);
-  expect(existsSync(`${to.db}.importing`)).toBe(false);
+  expect(
+    (await readdir(dirname(to.db))).filter((p) => p.startsWith(".importing-"))
+  ).toEqual([]);
 
   // A second import over it is refused, and so is audio already there.
   await expect(importArchive(folder, to.db, to.audio)).rejects.toThrow(
@@ -259,6 +261,23 @@ test("an archive short of the rows the manifest counted is refused", async () =>
   expect(existsSync(to.audio)).toBe(false);
 });
 
+test("failed and successful imports leave existing staging files alone", async () => {
+  const to = target();
+  const audio = `${to.audio}.importing`;
+  const db = `${to.db}.importing`;
+  await mkdir(audio, { recursive: true });
+  await writeFile(join(audio, "keep"), "audio");
+  await writeFile(db, "database");
+  await expect(
+    importArchive(join(dir, "absent"), to.db, to.audio)
+  ).rejects.toThrow("ENOENT");
+  expect(await fs.readFile(join(audio, "keep"), "utf-8")).toBe("audio");
+  const { folder } = await exported();
+  await importArchive(folder, to.db, to.audio);
+  expect(await fs.readFile(join(audio, "keep"), "utf-8")).toBe("audio");
+  expect(await fs.readFile(db, "utf-8")).toBe("database");
+});
+
 test("a changed file is refused before anything is written", async () => {
   const { folder } = await exported();
   await writeFile(join(folder, "audio/blocks/s/1-a.ogg"), "spEech");
@@ -268,7 +287,11 @@ test("a changed file is refused before anything is written", async () => {
   );
   expect(existsSync(to.db)).toBe(false);
   expect(existsSync(to.audio)).toBe(false);
-  expect(existsSync(`${to.audio}.importing`)).toBe(false);
+  expect(
+    (await readdir(dirname(to.audio))).filter((p) =>
+      p.startsWith(".importing-")
+    )
+  ).toEqual([]);
 });
 
 test("an import waits for the server to stop; the command answers one JSON line", async () => {

@@ -23,17 +23,16 @@ import { MacGone } from "../mac/index";
 import { isCalled } from "../speakers/index";
 import type { Run } from "../store/index";
 import {
-  finishIntelligenceRun,
   insertIntelligenceRun,
   latestRun,
   logChange,
   logged,
-  pauseIntelligenceRun,
   readIntelligenceCall,
   record,
   resumeWaitingRun,
   storeIntelligenceCall,
   turnKey,
+  updateIntelligenceRun,
   waitRunningRun,
 } from "../store/index";
 import { latestValid } from "./runs";
@@ -172,7 +171,7 @@ async function execute(
   } catch (error) {
     if (error instanceof MacGone) {
       // The run waits; resumed, it asks only for what it has no usable answer to yet.
-      const run = pauseIntelligenceRun(db, runId, {
+      const run = updateIntelligenceRun(db, runId, {
         inputTokens: raw.reduce((sum, c) => sum + c.inputTokens, 0),
         outputTokens: raw.reduce((sum, c) => sum + c.outputTokens, 0),
         raw,
@@ -193,7 +192,7 @@ async function execute(
   }
   const inputTokens = raw.reduce((sum, r) => sum + r.inputTokens, 0);
   const outputTokens = raw.reduce((sum, r) => sum + r.outputTokens, 0);
-  const run = finishIntelligenceRun(db, runId, {
+  const run = updateIntelligenceRun(db, runId, {
     ...outcome,
     // The Mac runs on the owner's subscription.
     costUsd: 0,
