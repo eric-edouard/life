@@ -326,7 +326,7 @@ jobs:
           bun scripts/release/embed-release-notes.ts "${args[@]}"
           bun scripts/release/check-rollback-shape.ts
           if [ "$WINDOWS_RESULT" = "success" ]; then
-            bun scripts/release/release-assets.ts name-windows
+            bun scripts/release/release-assets.ts name-windows --dir dist/windows
           fi
       - if: needs.release.result == 'success' || needs.windows.result == 'success'
         uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
@@ -337,8 +337,7 @@ jobs:
             dist/windows/*.exe
             dist/windows/*.nupkg
             dist/windows/*-Portable.zip
-      - name: Preserve unchanged desktop versions with their original provenance
-        if: needs.release.result == 'skipped' || needs.windows.result == 'skipped'
+      - name: Verify the download list and preserve unchanged desktop versions
         env:
           GH_TOKEN: ${{ github.token }}
         run: bun scripts/release/release-assets.ts carry
@@ -347,18 +346,10 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
         run: |
-          # A carried v0.14 installer retains its original download path and display label.
-          windows=()
-          for file in dist/windows/*; do
-            case "${file##*/}" in
-              LifeApp-win-Setup.exe|LifeApp-win-Portable.zip)
-                version=$(jq -er '.Assets[] | select(.Type == "Full") | .Version' dist/windows/releases.win.json)
-                [[ "$version" =~ ^[0-9]+[.][0-9]+[.]0$ ]]
-                windows+=("$file#LifeApp-$version-${file##*LifeApp-}") ;;
-              *) windows+=("$file") ;;
-            esac
-          done
+          assets=()
+          while IFS= read -r asset; do assets+=("$asset"); done < dist/release-assets.txt
+          [[ "${#assets[@]}" = 9 ]]
           gh release create "v$LIFE_VERSION" --repo "$REPO" --verify-tag \
             --title "Life $LIFE_VERSION" --notes-file dist/approved-notes.md \
-            dist/Life-*.zip dist/Life-*.dmg dist/updates/appcast.xml "${windows[@]}"
+            "${assets[@]}"
           echo "The signing Mac checks this published tag against the last confirmed internal Pilots delivery. Publication alone does not confirm TestFlight availability." >> "$GITHUB_STEP_SUMMARY"

@@ -421,17 +421,19 @@ describe("release-ref-boundary", () => {
     expect(embed?.run).toContain("--windows dist/windows/releases.win.json");
     expect(attest).toBeGreaterThanOrEqual(0);
     expect(embed?.run).toContain("--appcast dist/updates/appcast.xml");
-    expect(embed?.run).toContain("release-assets.ts name-windows");
+    expect(embed?.run).toContain(
+      "release-assets.ts name-windows --dir dist/windows"
+    );
     const carry = publish.steps.findIndex((s) =>
       stepRun(s.run).includes("release-assets.ts carry")
     );
     expect(attest).toBeLessThan(carry);
     expect(carry).toBeLessThan(create);
-    // A carried installer keeps its package version even on a newer phone-only release.
+    expect(publish.steps[carry]?.if).toBeUndefined();
     const publishFiles = publish.steps[create]?.run;
-    expect(publishFiles).toContain('select(.Type == "Full") | .Version');
-    expect(publishFiles).toContain("$file#LifeApp-$version-");
-    expect(publishFiles).toContain("windows[@]");
+    expect(publishFiles).toContain("done < dist/release-assets.txt");
+    expect(publishFiles).toContain("assets[@]");
+    expect(publishFiles).not.toContain("dist/windows/*");
   });
 });
 describe("release version inputs", () => {
