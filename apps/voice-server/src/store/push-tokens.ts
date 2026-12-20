@@ -1,7 +1,7 @@
 import { clock } from "@life/server/src/core/clock";
 import type { Db } from "@voice/db";
 import { alertPushToken } from "@voice/db/schema";
-import { desc, eq, inArray, max } from "drizzle-orm";
+import { desc, eq, max, notInArray } from "drizzle-orm";
 
 // Cap stored tokens so stale uninstalled devices cannot accumulate unboundedly before APNs drops them.
 const MAX_PUSH_TOKENS = 10;
@@ -29,16 +29,14 @@ export function storePushToken(db: Db, pushToken: string) {
     tx.insert(alertPushToken)
       .values({ id: maxId + 1, pushToken, updatedAt: now })
       .run();
-    const stale = tx
+    const newest = tx
       .select({ id: alertPushToken.id })
       .from(alertPushToken)
       .orderBy(desc(alertPushToken.updatedAt), desc(alertPushToken.id))
-      .all()
-      .slice(MAX_PUSH_TOKENS)
-      .map((r) => r.id);
-    if (stale.length > 0) {
-      tx.delete(alertPushToken).where(inArray(alertPushToken.id, stale)).run();
-    }
+      .limit(MAX_PUSH_TOKENS);
+    tx.delete(alertPushToken)
+      .where(notInArray(alertPushToken.id, newest))
+      .run();
   });
 }
 
