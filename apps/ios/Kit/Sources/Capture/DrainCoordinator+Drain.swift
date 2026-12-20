@@ -137,14 +137,14 @@ extension DrainCoordinator {
             if let explicit = info?.flashLifeEvidence {
                 explicit
             } else if session?.kind == .omi {
-                "omi-ring-legacy"
+                "omi-ring-unnamed"
             } else {
                 nil
             }
         let life: FlashLife
         do {
-            if evidence == "omi-ring-legacy", let ring = (session?.codec as? OmiCodec)?.ring {
-                life = try await sink.legacyOmiRing(deviceID: deviceID, read: ring.read, write: ring.write)
+            if evidence == "omi-ring-unnamed", let ring = (session?.codec as? OmiCodec)?.ring {
+                life = try await sink.unnamedOmiRing(deviceID: deviceID, read: ring.read, write: ring.write)
             } else {
                 life = try await sink.flashLife(deviceID: deviceID, evidence: evidence)
             }
@@ -158,11 +158,11 @@ extension DrainCoordinator {
         let ringID = (session?.codec as? OmiCodec)?.ring?.ringID
         session?.life = life
         session?.omiRingID = ringID
-        // On legacy Omi (no OMI_CAP_LIVE_PERSIST), subscribe to live audio immediately after INFO so connected
+        // On pre-custody Omi (no OMI_CAP_LIVE_PERSIST), subscribe to live audio immediately after INFO so connected
         // unsubscribed audio is not dropped while draining any offline SD backlog. Keep `awaitingInfo = true` across
         // the subscribe call so a subscribe failure falls back to resting only after the offline drain runs.
-        if let current = session, canStartOmiLegacyLive(current) {
-            await startOmiLegacyLiveIfReady(generation)
+        if let current = session, canStartOmiPhonePersistedLive(current) {
+            await startOmiPhonePersistedLiveIfReady(generation)
         }
         guard session?.generation == generation else { return }
         session?.awaitingInfo = false
@@ -612,10 +612,10 @@ extension DrainCoordinator {
         if session?.kind == .omi {
             if session?.catchUpPending == true {
                 session?.catchUpPending = false
-                if case .live(.legacyPersisted) = session?.omiCustodyState,
+                if case .live(.phonePersisted) = session?.omiCustodyState,
                     session?.omiOfflineDrainCaughtUp == true
                 {
-                    await flushLegacyLive(generation)
+                    await flushPhonePersistedLive(generation)
                 } else {
                     await startCycle(generation)
                 }

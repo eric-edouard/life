@@ -115,7 +115,7 @@ public protocol PageSink: Sendable {
     /// The flash life to store under. `evidence` is the Pendant's identity and generation (`DeviceInfo`); evidence
     /// that differs from the current life's starts a new one. `nil` (the Pendant didn't say) keeps the current life.
     func flashLife(deviceID: String, evidence: String?) async throws -> FlashLife
-    func legacyOmiRing(deviceID: String, read: UInt64, write: UInt64) async throws -> FlashLife
+    func unnamedOmiRing(deviceID: String, read: UInt64, write: UInt64) async throws -> FlashLife
     func startOmiLive(deviceID: String, ringWrite: UInt64?) async throws -> FlashLife
     /// Starts a new life with the current evidence, after the Pendant re-used an index (`indexReused`).
     func startNewFlashLife(deviceID: String, reason: String) async throws -> FlashLife
