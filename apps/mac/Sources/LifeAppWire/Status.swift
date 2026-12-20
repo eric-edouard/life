@@ -145,14 +145,18 @@ public struct Status: Decodable, Sendable {
                     let trimmed = line.trimmingCharacters(in: .whitespacesAndNewlines)
                     if trimmed.isEmpty { continue }
                     let lineData = Data(trimmed.utf8)
-                    if let meta = try? JSONDecoder().decode(StreamLine.self, from: lineData) {
-                        if let stage = meta.stage, !stage.isEmpty {
-                            onStage?(stage)
-                            continue
-                        }
-                        if let message = meta.error, !message.isEmpty {
-                            throw NetworkSignInError.refused(message)
-                        }
+                    let meta: StreamLine
+                    do {
+                        meta = try HelperRead.decode(StreamLine.self, from: lineData)
+                    } catch {
+                        return try SignInReply.parsed(lineData)
+                    }
+                    if let stage = meta.stage, !stage.isEmpty {
+                        onStage?(stage)
+                        continue
+                    }
+                    if let message = meta.error, !message.isEmpty {
+                        throw NetworkSignInError.refused(message)
                     }
                     return try SignInReply.parsed(lineData)
                 }

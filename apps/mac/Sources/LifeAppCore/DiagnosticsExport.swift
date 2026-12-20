@@ -6,90 +6,12 @@ import LifeWire
 /// for macOS `"Copy diagnostics…"`. Never reads or bundles raw `life-*.log` files, stdout/stderr, paths, emails,
 /// phones, tokens, URLs, or error message strings.
 public enum DiagnosticsExport {
-    public struct IntegrationSummary: Codable, Equatable, Sendable {
-        public let id: String
-        public let group: String?
-        public let state: String
-        public let missingFullDiskAccess: Bool
-        public let needsSignIn: Bool
-        public let isHomeserverMissing: Bool
-
-        public init(
-            id: String,
-            group: String?,
-            state: String,
-            missingFullDiskAccess: Bool,
-            needsSignIn: Bool,
-            isHomeserverMissing: Bool
-        ) {
-            self.id = id
-            self.group = group
-            self.state = state
-            self.missingFullDiskAccess = missingFullDiskAccess
-            self.needsSignIn = needsSignIn
-            self.isHomeserverMissing = isHomeserverMissing
-        }
-    }
-
-    public struct EventRecord: Codable, Equatable, Sendable {
-        public let at: String
-        public let step: String
-        public let operation: String?
-        public let outcome: String?
-        public let seconds: Int?
-
-        public init(
-            at: String,
-            step: String,
-            operation: String? = nil,
-            outcome: String? = nil,
-            seconds: Int? = nil
-        ) {
-            self.at = at
-            self.step = step
-            self.operation = operation
-            self.outcome = outcome
-            self.seconds = seconds
-        }
-    }
-
-    public struct Summary: Codable, Equatable, Sendable {
-        public let schemaVersion: Int
-        public let exportedAt: String
-        public let platform: String
-        public let appVersion: String
-        public let osVersion: String
-        public let started: Bool?
-        public let phonePaired: Bool?
-        public let currentStep: String?
-        public let loginItemNeedsApproval: Bool
-        public let activeFailureIds: [String]
-        public let integrations: [IntegrationSummary]
-
-        public init(
-            exportedAt: String,
-            appVersion: String,
-            osVersion: String,
-            started: Bool?,
-            phonePaired: Bool?,
-            currentStep: String?,
-            loginItemNeedsApproval: Bool,
-            activeFailureIds: [String],
-            integrations: [IntegrationSummary]
-        ) {
-            self.schemaVersion = 1
-            self.exportedAt = exportedAt
-            self.platform = "macos"
-            self.appVersion = appVersion
-            self.osVersion = osVersion
-            self.started = started
-            self.phonePaired = phonePaired
-            self.currentStep = currentStep
-            self.loginItemNeedsApproval = loginItemNeedsApproval
-            self.activeFailureIds = activeFailureIds
-            self.integrations = integrations
-        }
-    }
+    /// Allowlisted integration status summary for local diagnostics exports.
+    public typealias IntegrationSummary = DiagnosticsIntegrationSummary
+    /// Allowlisted enum-only setup timeline record for local diagnostics exports.
+    public typealias EventRecord = DiagnosticsEventRecord
+    /// Allowlisted setup summary payload written to `setup-summary.json`.
+    public typealias Summary = DiagnosticsSummary
 
     private static func sanitizeToken(_ raw: String) -> String? {
         guard !raw.isEmpty, raw.count <= 64 else { return nil }
@@ -156,7 +78,7 @@ public enum DiagnosticsExport {
         try fm.createDirectory(at: directory, withIntermediateDirectories: true)
         let staging: URL = fm.temporaryDirectory.appending(path: "life-diag-\(UUID().uuidString)")
         try fm.createDirectory(at: staging, withIntermediateDirectories: true)
-        defer { try? fm.removeItem(at: staging) }
+        defer { do { try fm.removeItem(at: staging) } catch { HelperRead.log(error) } }
 
         let safeEvents: [EventRecord] = events.compactMap { event -> EventRecord? in
             guard let step = sanitizeToken(event.step) else { return nil }
