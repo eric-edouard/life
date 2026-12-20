@@ -56,7 +56,9 @@ Local speech recognition checks the clip and keeps a voice profile. The sample i
 or saved as a separate recording. The pendant still records, processes and backs up the exercise like any
 other audio, even if you cancel. If Life cannot verify the timing or gets only part of the recording,
 try again after syncing, or choose the iPhone microphone.
-Life marks the phone recording and out-loud playback as quiet so they stay out of pendant transcription.
+Life skips the time of the phone recording and playback when transcribing pendant speech. If an Omi timestamp
+is off, it can still pick up some of those words. **No audio waiting** means the queues are empty. Check the
+time under **Just heard** to see when Life last transcribed speech.
 
 Say “Hey Life” once at each of three prompts. The recording stops automatically.
 Optional “Hey Life” training keeps a separate local clip on your paired computer when you save it.

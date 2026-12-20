@@ -60,13 +60,14 @@ Break one of these and audio is lost, paid for twice, leaked or acted on.
   ahead of waiting work, never cutting a send under way); a send that may have been billed keeps its slot until
   settled. A send's clocks run from its POST (`request_sent_at`), and a wait for a slot ends before reconcile would take
   the job for one cut off.
-- **Dictation is stored, never processed.** The raw backup holds it; jobs leave out the Mac's quiet ranges, checked
+- **Mac dictation is stored, never processed.** The raw backup holds it; jobs leave out the Mac's quiet ranges, checked
   in the cutter and again in the worker's `claim` and at each send, so no provider, `apps/voice-identity` or model gets it.
   There is no exception: the Pendant's button asks nothing of an AI (`docs/voice/decisions.md`). The Mac's watermark and the
   ranges are read again where audio leaves: when Silero takes a piece, before a block's job is admitted, at each send
   and before each identity request; a piece refused or failed resumes there, the pieces before it kept, so nothing goes
-  twice. Dictation on the phone: the iPhone drops pendant audio heard during a dictation (#802), by
-  its own clock, from the speech fragments sent for processing: the stretch is stored up to the 10-minute cap before the microphone
+  twice. Dictation on the phone: the iPhone excludes the padded interval (#802).
+  Omi has no clock anchors, so apply it to placed live and ring timestamps. An inaccurate stamp can miss overlap.
+  The phone stores the stretch on its own clock up to the 10-minute cap before the microphone
   opens (a crash leaves at most 10 minutes of the Pendant's speech unprocessed), cut to what was recorded and queued
   for the server in one write, so a reinstalled phone gets it back, and a restored phone sends no speech before one
   whole pull of the feed. The phone microphone's own audio is persisted progressively to a local PCM recovery journal

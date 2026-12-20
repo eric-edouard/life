@@ -147,7 +147,8 @@ let package = Package(
             name: "Upload",
             dependencies: [
                 .product(name: "Wire", package: "LifeWire"),
-                "BackgroundWork", "AudioPipeline", "CaptureTypes", "Capture", "Library", "ServerAPI", "SourceStore",
+                "BackgroundWork", "AudioPipeline", "CaptureTypes", "Capture", "Library", "PendantProtocol", "ServerAPI",
+                "SourceStore",
                 "Timeline",
             ],
             swiftSettings: kSettings),

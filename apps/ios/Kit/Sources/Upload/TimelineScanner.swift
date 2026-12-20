@@ -1,6 +1,7 @@
 import AudioPipeline
 import Foundation
 import Library
+import PendantProtocol
 import SourceStore
 import Timeline
 
@@ -221,11 +222,7 @@ public actor TimelineScanner {
         let windows = try windows(overlapping: [
             wide.lowerBound.advanced(by: -policy.paddingMillis)..<wide.upperBound.advanced(by: policy.paddingMillis)
         ])
-        // A quiet range is left out where the Pendant's clock places it, give or take its error bound (the pad covers
-        // whole-second stamps). Speech whose clock nothing bounds (recorded before this phone first set the Pendant's
-        // clock) could be anywhere, so it isn't sent once the owner ever dictated to this phone, a restored copy
-        // included (#802); the Mac's ranges apply where its stamps say, as before. ponytail: that speech then waits
-        // for nothing; its raw backup still holds it.
+        // Widen quiet ranges by measured clock error. The existing pad covers whole-second stamps.
         let firstPages = spans.map(\.pages.lowerBound)
         var syncs: [ClockEntry] = []
         if let low = firstPages.min(), let high = firstPages.max() {
@@ -236,8 +233,14 @@ public actor TimelineScanner {
             model.errorBound(deviceMillis: $0.interval.lowerBound.millis, pageIndex: $0.pages.lowerBound)
         }
         let slack = bounds.compactMap { $0 }.max() ?? 0
-        let unboundedGoes = bounds.contains(nil) ? !(try await library.hasPhoneDictation()) : true
-        let placed = zip(spans, bounds).filter { $0.1 != nil || unboundedGoes }.map(\.0)
+        // Omi never produces clock anchors. Use its timeline placement for quiet ranges below, or the first
+        // phone dictation silences every later recording. Keep withholding unanchored Limitless speech (#802).
+        let placed: [CaptureSpan]
+        if deviceID != DeviceKind.omi.deviceID, bounds.contains(nil), try await library.hasPhoneDictation() {
+            placed = zip(spans, bounds).compactMap { $1 == nil ? nil : $0 }
+        } else {
+            placed = spans
+        }
         let quiet = try await library.quietRanges(
             in: wide.lowerBound.advanced(by: -slack)..<wide.upperBound.advanced(by: slack))
         let widened = quiet.map { $0.lowerBound.advanced(by: -slack)..<$0.upperBound.advanced(by: slack) }

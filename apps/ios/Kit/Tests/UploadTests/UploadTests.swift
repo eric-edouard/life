@@ -832,11 +832,26 @@ private func lose(_ fixture: ScannerFixture, where isLost: (UInt64) -> Bool) thr
     #expect(body["pressedAt"] as? String != nil)
 }
 
-@Test func legacyLivePackedOmiRecordsUploadThroughTimelineAndClearNotOnTheMac() async throws {
+@Test(arguments: ["omi-live-test", "omi-ring-legacy"], [nil, false, true] as [Bool?])
+func legacyLivePackedOmiRecordsUploadThroughTimelineAndClearNotOnTheMac(evidence: String, restored: Bool?) async throws
+{
     let host = "omi-legacy-live-\(UUID().uuidString).test"
     let fixture = try ScannerFixture()
-    let life = try await fixture.source.flashLife(deviceID: DeviceKind.omi.deviceID, evidence: "omi-live-test")
+    let life = try await fixture.source.flashLife(deviceID: DeviceKind.omi.deviceID, evidence: evidence)
     let startSec: UInt32 = 1_760_000_000
+    let start = CaptureInstant(millis: Int64(startSec) * 1000)
+    func dictate(_ interval: Range<CaptureInstant>) async throws {
+        if restored == true {
+            let from = interval.lowerBound.date.formatted(.iso8601)
+            let to = interval.upperBound.date.formatted(.iso8601)
+            let row = #"{"id":"q1","startedAt":"\#(from)","endedAt":"\#(to)","isPhoneDictation":true}"#
+            try await fixture.library.apply(feed: Data(#"{"cursor":"1","more":false,"quietRanges":[\#(row)]}"#.utf8)) {
+                _ in /* unused */
+            }
+        } else {
+            try await fixture.library.setQuiet(.dictation, interval)
+        }
+    }
     for seq in UInt64(0)..<30 {
         let sec = startSec + UInt32(seq / 10)
         let frames = (0..<5).map { _ in Data([0xB8] + [UInt8](repeating: 0x2A, count: 39)) }
@@ -867,6 +882,11 @@ private func lose(_ fixture: ScannerFixture, where isLost: (UInt64) -> Bool) thr
         try await scanner.index(segment)
     }
 
+    let timeline = try await scanner.scan()
+    let speech = start..<start.advanced(by: 3000)
+    #expect(try await timeline.kept(in: speech) == [speech])
+    if restored != nil { try await dictate(start.advanced(by: -60_000)..<start.advanced(by: -50_000)) }
+
     // Saved-through 10 s after the last record (matching published durable frontier) closes and uploads the fragment.
     let frontier = Date(timeIntervalSince1970: Double(startSec + 10))
     try await uploader.run(savedThrough: frontier, savedPage: life.base + 29)
@@ -877,6 +897,11 @@ private func lose(_ fixture: ScannerFixture, where isLost: (UInt64) -> Bool) thr
         backlog: Observed(Backlog(pages: 0, estimatedDuration: .zero, savedPage: life.base + 29), at: frontier),
         uploads: uploadStatus, now: frontier)
     #expect(held.isEmpty)
+
+    // The same pages are still filtered when the quiet range actually overlaps their placement.
+    try await dictate(start.advanced(by: 1000)..<start.advanced(by: 2000))
+    let outside = [start..<start.advanced(by: 1000), start.advanced(by: 2000)..<speech.upperBound]
+    #expect(try await timeline.kept(in: speech) == outside)
 }
 
 @Test func aFreshUploadDatabaseHasTheCurrentTablesAtTheShippedVersion() throws {

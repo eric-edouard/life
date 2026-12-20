@@ -15,7 +15,7 @@ public struct SoundJourney: Sendable, Equatable {
     }
 
     public enum Standing: Sendable, Equatable {
-        /// Everything heard has its words.
+        /// No measured backlog. This does not confirm that speech was received or transcribed.
         case caughtUp
         /// Nothing waits, but this much of the last day never got its words.
         case gaveUp(Duration)

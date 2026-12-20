@@ -427,6 +427,8 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
 - With OpenRouter as his engine, its key alone to OpenRouter's credits API (`creditsNow`, `models/providers/api-engines.ts`), at most once a
   minute while the integrations are read, to show whether his balance is above zero: nothing of his data.
 - Pendant recordings and chat voice notes (including past notes read during a backfill) stay on this Mac in local mode.
+  The iPhone excludes phone dictation intervals by time. An inaccurate Omi timestamp can put the pendant's copy
+  of dictated speech outside that interval, where it follows the same speech settings.
   With explicit cloud speech permission, Life sends audio and vocabulary hints that can name people to Microsoft MAI
   Transcribe 2.5 on Azure via OpenRouter (`openrouter.ai`, billed per use, zero retention required, collection denied).
   Hybrid mode sends only the parts identified as outside English, French, German, Spanish, Italian and Portuguese.

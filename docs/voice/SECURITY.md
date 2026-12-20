@@ -90,6 +90,10 @@ can see and regenerate. Readers such as Life must treat the voice server's text 
 the server cuts them from every block before MAI, the identity service or a model sees it, checking twice.
 The raw backup still holds them, on your own disk.
 
+The iPhone excludes the padded times of phone dictation from pendant speech. Omi has no clock anchors, so Life
+uses the time it places on live and stored audio. If that time is wrong, the pendant's copy of dictated words
+can be transcribed under the same settings as other speech, including cloud speech when enabled.
+
 **Backups.** Off unless the user picks a cloud folder at Life's setup; then voice is in Life's one restic repository
 there, encrypted, so the cloud provider holds only ciphertext. The password is in `LIFE_STATE_DIR/backup.key` (mode
 600): anyone with it and the repository can read everything, and losing it makes the backups unreadable. The daily copy without restic (`archive/` in the audio folder) is not encrypted.

@@ -113,7 +113,7 @@ extension Duration {
 extension SoundJourney.Standing {
     fileprivate var words: String {
         switch self {
-        case .caughtUp: "All caught up"
+        case .caughtUp: "No audio waiting"
         case .gaveUp(let duration): "\(duration.heldWords) couldn’t be turned into words"
         case .leavingPendant: "Bringing audio over from your pendant"
         case .cooling: "Waiting for your iPhone to cool before sending audio."
