@@ -257,6 +257,92 @@ test("a greeting split across adjacent turns ('Hey' then 'Life, ...') still wake
   ).toStrictEqual([]);
 });
 
+test("an accelerated trailing 'Hey' waits across separate polls so 'Life, ...' in the next job wakes as one ask", async (): Promise<void> => {
+  const server = voiceServer({
+    "/transcription-jobs/job-1/transcript": () => ({
+      turns: [{ speakerId: NONE, text: "Hey" }],
+    }),
+    "/transcription-jobs/job-2/transcript": () => ({
+      turns: [{ speakerId: "p-me", text: "Life, remind me to call the bank" }],
+    }),
+  });
+  const store = voiceStore();
+  apply(
+    store,
+    pageFixture({
+      conversations: [conversation("c1", { closed: false })],
+      jobs: [
+        {
+          captureEnd: "2026-10-19T10:00:01.000Z",
+          captureStart: "2026-10-19T10:00:00.000Z",
+          endedOnSilence: false,
+          id: "job-1",
+        },
+      ],
+      turns: [
+        {
+          ...fed(0, "2026-10-19T10:00:00.000Z", NONE, NONE, "c1", false),
+          endAt: "2026-10-19T10:00:01.000Z",
+          jobId: "job-1",
+        },
+      ],
+    }),
+    "2026-10-19T10:00:02.000Z"
+  );
+  try {
+    expect(
+      (
+        await hear(
+          store,
+          "c1",
+          "2026-10-19T10:00:00.000Z",
+          Date.parse("2026-10-19T10:00:02Z")
+        )
+      ).heard
+    ).toBe(false);
+    expect(readTasks()).toHaveLength(0);
+
+    apply(
+      store,
+      pageFixture({
+        conversations: [conversation("c1", { closed: false })],
+        jobs: [
+          {
+            captureEnd: "2026-10-19T10:00:06.000Z",
+            captureStart: "2026-10-19T10:00:02.000Z",
+            endedOnSilence: true,
+            id: "job-2",
+          },
+        ],
+        turns: [
+          {
+            ...fed(0, "2026-10-19T10:00:02.000Z", "p-me", "Me", "c1", true),
+            endAt: "2026-10-19T10:00:06.000Z",
+            jobId: "job-2",
+          },
+        ],
+      }),
+      "2026-10-19T10:00:37.000Z"
+    );
+    expect(
+      (
+        await hear(
+          store,
+          "c1",
+          "2026-10-19T10:00:00.000Z",
+          Date.parse("2026-10-19T10:00:37Z")
+        )
+      ).heard
+    ).toBe(true);
+    expect(readTasks().map((t) => t.ask.instruction.quote)).toStrictEqual([
+      "Hey Life, remind me to call the bank",
+    ]);
+  } finally {
+    server.close();
+    await rm(LEDGER, { force: true });
+  }
+});
+
 test("an accelerated bare greeting waits across separate polls so a question 3 s later joins the ask", async (): Promise<void> => {
   const server = voiceServer({
     "/transcription-jobs/job-1/transcript": () => ({
