@@ -26,3 +26,15 @@ Windows uses the read-only WhatsApp helper instead of chat-sync. Its supervisor 
 - [x] Windows proof · Exercise the real supervisor state machine, a synthetic publication and the main-session reader with no Mac reach store. Check stale, invalid, future, disabled, disconnected, deliberate pause and recovery paths, no QR content, and no effect on Mac or healthy asks. Document the two sources and verify the scoped tests and model cases. No installed Windows or personal accounts needed for this proof.
 
 Windows proof used a fake helper peer and a temporary directory with no chat database. The test followed setup, lost connections, recovery, explicit logout, deliberate unlink and disabled sources. It checked the exact publication and rejected malformed data. 214 tests passed with four optional checks skipped. TypeScript, changed-file lint and two health model cases passed. No native Windows run or real account was used.
+
+## Windows link restart and timeout follow-up
+
+An unexpected logout during sync previously saved the same choice as an intentional unlink, so restarting the supervisor cleared the signed-out signal. A confirmed sync timeout stopped the helper quietly, and an archive exit before readiness left sync starting without reporting down.
+
+- [x] Persisted link loss · Record an unexpected lost sync link separately from intentional off in the existing link choice file so an enabled restart keeps reporting signed out. Keep failed initial links, imports, deliberate pauses, unlinks, cancels and disabled sources quiet both live and after restart, clearing any saved lost choice on disable or intentional off.
+- [x] Timeout and early archive failure · Treat a confirmed sync timeout or an archive exit before readiness when sync was requested as down, never signed out. Ignore stale peers, keep existing helper retries intact, and stop claiming automatic retry once a timed-out sync stops.
+- [x] Follow-up proof · Exercise restarts, stale peers, early archive failures, sync and link timeouts, helper retries, stopped recovery wording and every clear path using synthetic peers and temporary state directories. No archive, migration, global brief or personal data changes.
+
+Follow-up proof ran the Windows link, link health, main-session health, import and privacy gate tests (40 passed, 2 skipped), TypeScript, formatting and changed-file lint. No native Windows host or real account was used.
+
+The integrated checks passed 218 tests with 4 skips. Three live model cases on fabricated data passed, including Windows tray relinking after a restart. No credentials were requested.

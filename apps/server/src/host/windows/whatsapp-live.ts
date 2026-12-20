@@ -6,6 +6,7 @@ import { linesFrom } from "../../core/line-stream";
 import { MACHINE_DIR } from "../../core/platform";
 import { isObject, settings } from "../../core/settings";
 import { SOURCES } from "../../memory/units/sources";
+import type { LinkFailure } from "../status/whatsapp-link-health";
 
 // The supervisor holds the QR only in memory. The archive owns the device and is the only writer.
 // Privacy: the helper talks only to WhatsApp, as a linked device. Pause stops it. Unlink logs out.
@@ -42,19 +43,34 @@ export function whatsappLive(
   on = enabled
 ) {
   let peer: Peer | undefined;
+  const stale = new WeakSet<Peer>();
   let id = 0;
   let busy = false;
-  let lostLink = false;
   let qr = "";
   let timer: ReturnType<typeof setTimeout> | undefined;
   const saved = readJson<string>(file);
-  let mode: Mode = saved === "sync" && on() ? "sync" : "pause";
+  const clearLostChoice = () => {
+    try {
+      writeJson(file, "off");
+    } catch {
+      // Never break health checks or startup on a transient write failure.
+    }
+  };
+  const enabledAtStart = (saved === "sync" || saved === "lost") && on();
+  let lostLink = saved === "lost" && enabledAtStart;
+  let syncStopped = false;
+  if (saved === "lost" && !enabledAtStart) {
+    clearLostChoice();
+  }
+  let mode: Mode = saved === "sync" && enabledAtStart ? "sync" : "pause";
   let state: State =
     mode === "sync"
       ? "starting"
-      : saved === "paused" || saved === "sync"
-        ? "paused"
-        : "idle";
+      : lostLink
+        ? "failed"
+        : saved === "paused" || saved === "sync"
+          ? "paused"
+          : "idle";
   function send() {
     try {
       peer?.send({ id: ++id, mode });
@@ -64,30 +80,42 @@ export function whatsappLive(
   }
   function stop(next: State) {
     lostLink = false;
+    syncStopped = false;
     clearTimeout(timer);
     mode = "pause";
     qr = "";
     state = next;
     send();
   }
-  function start(next: Mode) {
-    lostLink = false;
+  function arm(next: Exclude<Mode, "pause">) {
     clearTimeout(timer);
-    mode = next;
-    qr = "";
-    state = next === "unlink" ? "unlinking" : "starting";
     timer = setTimeout(
-      () => stop(next === "unlink" ? "unlink-failed" : "failed"),
+      () => {
+        const timedOutSync = next === "sync" && mode === "sync";
+        stop(next === "unlink" ? "unlink-failed" : "failed");
+        syncStopped = timedOutSync;
+      },
       next === "link" ? 3 * MIN : MIN
     );
     timer.unref();
+  }
+  function start(next: Exclude<Mode, "pause">) {
+    lostLink = false;
+    syncStopped = false;
+    mode = next;
+    qr = "";
+    state = next === "unlink" ? "unlinking" : "starting";
+    // The archive may still be waiting for its lock. Sync times out only after ready.
+    if (next !== "sync" || peer !== undefined) arm(next);
     send();
   }
   function receive(value: unknown, child: Peer) {
+    const wasSyncing = mode === "sync";
     try {
       handle(value, child);
     } catch {
       stop("failed");
+      syncStopped = wasSyncing;
     }
   }
   function handle(value: unknown, child: Peer) {
@@ -95,12 +123,26 @@ export function whatsappLive(
       return;
     }
     if (value.type === "ready") {
+      if (peer && peer !== child) {
+        stale.add(peer);
+      }
+      stale.delete(child);
       peer = child;
-      if (mode !== "pause" && mode !== "unlink" && !on()) {
-        writeJson(file, "paused");
-        stop("paused");
+      if (!on()) {
+        if (lostLink) {
+          clearLostChoice();
+          stop("idle");
+        } else if (mode !== "pause" && mode !== "unlink") {
+          writeJson(file, "paused");
+          stop("paused");
+        } else {
+          send();
+        }
       } else {
         send();
+        if (mode === "sync") {
+          arm("sync");
+        }
       }
       return;
     }
@@ -118,14 +160,16 @@ export function whatsappLive(
       qr = value.code;
     } else if (value.type === "connected" && mode !== "unlink" && on()) {
       clearTimeout(timer);
+      lostLink = false;
+      syncStopped = false;
       mode = "sync";
       writeJson(file, "sync");
       state = "connected";
     } else if (value.type === "unlinked") {
-      writeJson(file, "off");
-      const wasSyncing = mode === "sync";
+      const lost = mode === "sync" && on();
+      writeJson(file, lost ? "lost" : "off");
       stop(mode === "unlink" ? "idle" : "failed");
-      lostLink = wasSyncing;
+      lostLink = lost;
     } else if (value.type === "error") {
       if (mode === "sync") {
         clearTimeout(timer);
@@ -140,12 +184,14 @@ export function whatsappLive(
   return {
     receive,
     detached(child: Peer) {
-      if (peer !== child) {
+      if (stale.has(child) || (peer !== undefined && peer !== child)) {
         return;
       }
+      stale.add(child);
       peer = undefined;
       qr = "";
       if (mode === "sync") {
+        clearTimeout(timer);
         state = "retrying";
       }
       if (mode === "link") {
@@ -153,15 +199,26 @@ export function whatsappLive(
       }
     },
     status: () => ({ state, qr }),
-    failure(): "down" | "signed_out" | undefined {
-      if (!lostLink && state !== "retrying") {
-        return undefined;
-      }
+    failure(): LinkFailure | undefined {
+      if (!lostLink && !syncStopped && mode !== "sync") return undefined;
       if (!on()) {
-        lostLink = false;
+        if (lostLink) {
+          clearLostChoice();
+          stop("idle");
+        } else if (mode === "sync" || syncStopped) {
+          try {
+            writeJson(file, "paused");
+          } catch {
+            // Never break health checks on a transient write failure.
+          }
+          stop("paused");
+        }
         return undefined;
       }
-      return lostLink ? "signed_out" : "down";
+      if (lostLink) return "signed_out";
+      if (state === "retrying") return "down";
+      if (syncStopped) return "down_stopped";
+      return undefined;
     },
     async command(action: string) {
       if (busy) {

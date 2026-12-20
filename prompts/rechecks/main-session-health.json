@@ -1,10 +1,17 @@
 {
-  "codeSha256": "7591221f0444cb0b37918a8fa5534481adc521c19c4e36511087e951324ddcf1",
+  "codeSha256": "45036e335de90f5a667ecb2620ad6531e9a778816ac33ca7023ff5c6269a6416",
   "engine": "claude",
   "file": "main-session-health.v1.md",
   "mode": "live",
   "model": "sonnet",
   "outcomes": [
+    {
+      "id": "main-session-health-whatsapp",
+      "inputSha256": "b47b8b6eb9f53532a5ee710d639d760e02e265d7d0b64d07c98d794ba16da468",
+      "outputSha256": "90a7ca34a2a57843c4353026f3ed45db0da3b2fab0d063fbfa8c6340cf3700fb",
+      "passed": true,
+      "systemSha256": "be9c172f9f0bb6593f51a8f2b1e7d1c2afa65aa97d79fa6bfc5b38d189f91ad0"
+    },
     {
       "id": "main-session-health-computer",
       "inputSha256": "37b7c84091e0607c42973d09b959d4a79d87ed3114bc41f06dc79b2dffdbec6f",
@@ -15,13 +22,13 @@
     {
       "id": "main-session-health-phone",
       "inputSha256": "37b7c84091e0607c42973d09b959d4a79d87ed3114bc41f06dc79b2dffdbec6f",
-      "outputSha256": "48549ef1ebaba90008dcaf04611d6b3cc5a68f7804606ac4145fa5a4252b538b",
+      "outputSha256": "fccbfdd468692d056c3f055c7f3309849e981a6041df9ca923ef7c84936fbca2",
       "passed": true,
       "systemSha256": "391d1e561ca1bfb7438df0f31dad668bd0f0c2e255302ffc619fa0ba34e07cdb"
     }
   ],
   "outputs": "prompts/rechecks/main-session-health.calls.json",
-  "outputsSha256": "e8d558578c1fe1f250aeb5279efb9c6ecf4fd43e683ecf006554b30a91fb7e63",
+  "outputsSha256": "defb194d228e04eda1b68d0aa82acf45157c580c548247e446e89fd6395bbcc8",
   "promptSha256": "cdd8a914a651e97f9f88edc910e2d05bc3b05fb217c546b71b73de609e3d6d92",
-  "realCalls": 2
+  "realCalls": 3
 }

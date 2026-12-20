@@ -24,6 +24,18 @@ export const readSessionMessage = async (
   const { healthLinesOf, messageOf, SETUP_INTERVIEW, steeredOf } =
     await import("@life/server/src/agent-service/main-session/main-session-prompt");
   if (stage === "main-session-health") {
+    if (item.id === "main-session-health-whatsapp") {
+      return healthLinesOf({
+        networks: [
+          {
+            source: "whatsapp",
+            state: "signed_out",
+            recovery:
+              "Windows tray > Set up Life > Review setup (if shown) > WhatsApp > Link WhatsApp",
+          },
+        ],
+      }).join("\n");
+    }
     const phone = item.id === "main-session-health-phone";
     return healthLinesOf({
       update: {

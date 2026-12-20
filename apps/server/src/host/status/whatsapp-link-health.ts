@@ -12,14 +12,16 @@ export const WHATSAPP_LINK_HEALTH = join(
   "whatsapp-link-health.json"
 );
 
+export type LinkFailure = "down" | "down_stopped" | "signed_out";
+
 const Failure = z.strictObject({
   at: z.number().int().positive(),
-  state: z.enum(["down", "signed_out"]),
+  state: z.enum(["down", "down_stopped", "signed_out"]),
 });
 
 /** The Windows supervisor owns this transient signal. Never serialize setup status or a QR code. */
 export function publishLinkFailure(
-  state: "down" | "signed_out" | undefined,
+  state: LinkFailure | undefined,
   file = WHATSAPP_LINK_HEALTH,
   at = realTime()
 ) {
@@ -40,9 +42,20 @@ export function readLinkFailure(file: string) {
     return undefined;
   }
   const { at, state } = result.data;
-  const recovery =
-    state === "signed_out"
-      ? "Windows tray > Set up Life > Review setup (if shown) > WhatsApp > Link WhatsApp"
-      : "Life retries automatically";
-  return { at, state, recovery };
+  if (state === "signed_out") {
+    return {
+      at,
+      state,
+      recovery:
+        "Windows tray > Set up Life > Review setup (if shown) > WhatsApp > Link WhatsApp",
+    };
+  }
+  return {
+    at,
+    state: "down" as const,
+    recovery:
+      state === "down"
+        ? "Life retries automatically"
+        : "Windows tray > Set up Life > Review setup (if shown) > WhatsApp",
+  };
 }

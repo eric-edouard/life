@@ -42,7 +42,8 @@ The main session gets a conditional health note on an ask or steer when the last
 a newer Life release awaiting a decision, an enabled installed agent account signed out or an enabled messaging network
 signed out or down. The agent chooses when to mention it. Later silences the update on the next refresh. The poll reads
 the updater’s local status. On Mac it also reads network reach dated by chat-sync in the existing cursors table.
-On Windows the supervisor reports a retrying WhatsApp sync or an explicit link loss during sync. Paused links,
+On Windows the supervisor distinguishes automatic WhatsApp retries from stopped syncs. A revoked link
+stays signed out across restarts until the user reconnects or turns it off. Paused links,
 intentional unlinks and imports alone produce no reminder. The T3 catalog
 refresh supplies sign-in state. Each ask uses only the unexpired snapshot. This starts no turn and grants no action.
 

@@ -1,14 +1,19 @@
 import { Database } from "bun:sqlite";
-import { expect, test } from "bun:test";
+import { expect, jest, test } from "bun:test";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
+import { MIN } from "../../core/clock";
 import { isObject } from "../../core/settings";
 import { archiveDb } from "../../sources/archive/archived";
 import { readWhatsapp } from "../../sources/whatsapp/whatsapp";
 import { appendLinkedWhatsapp } from "../../sources/whatsapp/whatsapp-linked";
 import { linkedWhatsappSource } from "../../sources/whatsapp/whatsapp-source";
+import {
+  publishLinkFailure,
+  readLinkFailure,
+} from "../status/whatsapp-link-health";
 import { serveSetup } from "./setup-server";
 import { whatsappLive, whatsappReader } from "./whatsapp-live";
 
@@ -300,5 +305,292 @@ test("drain after stop, retry a busy archive, and confirm only durable text", as
     expect(rows.map((m) => m.text).sort()).toEqual(["A", "C"]);
   } finally {
     rmSync(archive, { recursive: true, force: true });
+  }
+});
+
+function makePeer() {
+  const sent: { id: number; mode: string }[] = [];
+  return {
+    sent,
+    last: () => sent.at(-1),
+    peer: {
+      send(msg: { id: number; mode: string }) {
+        sent.push(msg);
+      },
+    },
+  };
+}
+
+test("unexpected lost sync link persists signed_out across restart and clears on intentional off or disable", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "wa-lost-restart-"));
+  const file = join(dir, "live.json");
+  let enabled = true;
+  const open = () =>
+    whatsappLive(
+      () => Promise.resolve(),
+      file,
+      () => enabled
+    );
+  try {
+    const first = open();
+    const p1 = makePeer();
+    first.receive({ type: "ready" }, p1.peer);
+    await first.command("link");
+    first.receive({ id: p1.last()!.id, type: "connected" }, p1.peer);
+    expect(readFileSync(file, "utf8").trim()).toBe('"sync"');
+    first.receive({ id: p1.last()!.id, type: "unlinked" }, p1.peer);
+    expect(readFileSync(file, "utf8").trim()).toBe('"lost"');
+    expect(first.status().state).toBe("failed");
+    expect(first.failure()).toBe("signed_out");
+
+    // Restart while enabled keeps signed_out before and after archive readiness.
+    const restarted = open();
+    expect(restarted.status().state).toBe("failed");
+    expect(restarted.failure()).toBe("signed_out");
+    const p2 = makePeer();
+    restarted.receive({ type: "ready" }, p2.peer);
+    expect(p2.last()?.mode).toBe("pause");
+    expect(restarted.failure()).toBe("signed_out");
+
+    // Deliberate pause clears signed_out now and after restart.
+    await restarted.command("pause");
+    expect(readFileSync(file, "utf8").trim()).toBe('"paused"');
+    expect(restarted.failure()).toBeUndefined();
+    expect(open().failure()).toBeUndefined();
+
+    // Resume, lose link again, then clear via live disable: re-enabling and restarting stay quiet.
+    await restarted.command("sync");
+    restarted.receive({ id: p2.last()!.id, type: "connected" }, p2.peer);
+    restarted.receive({ id: p2.last()!.id, type: "unlinked" }, p2.peer);
+    expect(restarted.failure()).toBe("signed_out");
+    enabled = false;
+    expect(restarted.failure()).toBeUndefined();
+    expect(readFileSync(file, "utf8").trim()).toBe('"off"');
+    enabled = true;
+    expect(restarted.failure()).toBeUndefined();
+    expect(open().failure()).toBeUndefined();
+
+    // Lose link again, then restart while disabled: clears persisted lost choice so re-enabling stays quiet.
+    const third = open();
+    const p3 = makePeer();
+    third.receive({ type: "ready" }, p3.peer);
+    await third.command("link");
+    third.receive({ id: p3.last()!.id, type: "connected" }, p3.peer);
+    third.receive({ id: p3.last()!.id, type: "unlinked" }, p3.peer);
+    expect(readFileSync(file, "utf8").trim()).toBe('"lost"');
+    enabled = false;
+    const disabledRestart = open();
+    expect(disabledRestart.failure()).toBeUndefined();
+    expect(readFileSync(file, "utf8").trim()).toBe('"off"');
+    enabled = true;
+    expect(open().failure()).toBeUndefined();
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("failed initial link, import-only, pause, unlink, cancel and disable stay quiet including on restart", async () => {
+  jest.useFakeTimers();
+  const dir = mkdtempSync(join(tmpdir(), "wa-quiet-"));
+  const file = join(dir, "live.json");
+  let enabled = true;
+  const open = () =>
+    whatsappLive(
+      () => Promise.resolve(),
+      file,
+      () => enabled
+    );
+  try {
+    // Import-only / never linked stays quiet even when source is enabled.
+    const importOnly = open();
+    expect(importOnly.failure()).toBeUndefined();
+    expect(open().failure()).toBeUndefined();
+
+    // Failed initial link via error, unlinked, and 3-minute timeout all stay quiet including on restart.
+    const p = makePeer();
+    importOnly.receive({ type: "ready" }, p.peer);
+    await importOnly.command("link");
+    importOnly.receive({ id: p.last()!.id, type: "error" }, p.peer);
+    expect(importOnly.status().state).toBe("failed");
+    expect(importOnly.failure()).toBeUndefined();
+    expect(open().failure()).toBeUndefined();
+
+    await importOnly.command("link");
+    importOnly.receive({ id: p.last()!.id, type: "unlinked" }, p.peer);
+    expect(readFileSync(file, "utf8").trim()).toBe('"off"');
+    expect(importOnly.failure()).toBeUndefined();
+    expect(open().failure()).toBeUndefined();
+
+    await importOnly.command("link");
+    jest.advanceTimersByTime(3 * MIN);
+    expect(importOnly.status().state).toBe("failed");
+    expect(importOnly.failure()).toBeUndefined();
+    expect(open().failure()).toBeUndefined();
+
+    // Cancel during link writes off and stays quiet on restart.
+    await importOnly.command("link");
+    await importOnly.command("cancel");
+    expect(readFileSync(file, "utf8").trim()).toBe('"off"');
+    expect(importOnly.failure()).toBeUndefined();
+    expect(open().failure()).toBeUndefined();
+
+    // Deliberate unlink (both timeout and completion) stays quiet including on restart.
+    await importOnly.command("link");
+    importOnly.receive({ id: p.last()!.id, type: "connected" }, p.peer);
+    await importOnly.command("unlink");
+    jest.advanceTimersByTime(MIN);
+    expect(importOnly.status().state).toBe("unlink-failed");
+    expect(importOnly.failure()).toBeUndefined();
+    expect(open().failure()).toBeUndefined();
+
+    await importOnly.command("unlink");
+    importOnly.receive({ id: p.last()!.id, type: "unlinked" }, p.peer);
+    expect(readFileSync(file, "utf8").trim()).toBe('"off"');
+    expect(importOnly.status().state).toBe("idle");
+    expect(importOnly.failure()).toBeUndefined();
+    expect(open().failure()).toBeUndefined();
+
+    // Disabling during retrying sync pauses cleanly and stays quiet on re-enable and restart.
+    await importOnly.command("link");
+    importOnly.receive({ id: p.last()!.id, type: "connected" }, p.peer);
+    importOnly.receive({ id: p.last()!.id, type: "error" }, p.peer);
+    expect(importOnly.failure()).toBe("down");
+    enabled = false;
+    expect(importOnly.failure()).toBeUndefined();
+    expect(importOnly.status().state).toBe("paused");
+    expect(readFileSync(file, "utf8").trim()).toBe('"paused"');
+    enabled = true;
+    expect(importOnly.failure()).toBeUndefined();
+    expect(open().failure()).toBeUndefined();
+  } finally {
+    jest.useRealTimers();
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("archive failure before readiness, sync timeouts, helper retries and stale peers report accurate health", async () => {
+  jest.useFakeTimers();
+  const dir = mkdtempSync(join(tmpdir(), "wa-sync-health-"));
+  const file = join(dir, "live.json");
+  const health = join(dir, "health.json");
+  const at = 1800000000000;
+  const open = (on = () => true) =>
+    whatsappLive(() => Promise.resolve(), file, on);
+  try {
+    // Establish a confirmed sync link first.
+    const initial = open();
+    const p0 = makePeer();
+    initial.receive({ type: "ready" }, p0.peer);
+    await initial.command("link");
+    initial.receive({ id: p0.last()!.id, type: "connected" }, p0.peer);
+    expect(readFileSync(file, "utf8").trim()).toBe('"sync"');
+
+    // 1. Archive process fails before readiness on restart: down (retrying), never signed_out, clears on reconnect.
+    const crashBeforeReady = open();
+    expect(crashBeforeReady.status().state).toBe("starting");
+    expect(crashBeforeReady.failure()).toBeUndefined();
+    const deadChild = makePeer();
+    crashBeforeReady.detached(deadChild.peer);
+    expect(crashBeforeReady.status().state).toBe("retrying");
+    expect(crashBeforeReady.failure()).toBe("down");
+    publishLinkFailure(crashBeforeReady.failure(), health, at);
+    expect(readLinkFailure(health)).toEqual({
+      at,
+      state: "down",
+      recovery: "Life retries automatically",
+    });
+    // Helper retries stay alive when error arrives and are not stopped by the 1-minute startup timer.
+    const recoveredChild = makePeer();
+    crashBeforeReady.receive({ type: "ready" }, recoveredChild.peer);
+    expect(recoveredChild.last()?.mode).toBe("sync");
+    crashBeforeReady.receive(
+      { id: recoveredChild.last()!.id, type: "error" },
+      recoveredChild.peer
+    );
+    jest.advanceTimersByTime(5 * MIN);
+    expect(crashBeforeReady.status().state).toBe("retrying");
+    expect(crashBeforeReady.failure()).toBe("down");
+    expect(recoveredChild.sent.some((m) => m.mode === "pause")).toBe(false);
+    // Stale peer messages or detach never disturb the active peer.
+    crashBeforeReady.receive(
+      { id: recoveredChild.last()!.id, type: "connected" },
+      recoveredChild.peer
+    );
+    expect(crashBeforeReady.failure()).toBeUndefined();
+    crashBeforeReady.receive(
+      { id: recoveredChild.last()!.id, type: "unlinked" },
+      deadChild.peer
+    );
+    crashBeforeReady.detached(deadChild.peer);
+    expect(crashBeforeReady.status().state).toBe("connected");
+    expect(crashBeforeReady.failure()).toBeUndefined();
+    expect(readFileSync(file, "utf8").trim()).toBe('"sync"');
+
+    // Superseded peer detaching even when peer is later undefined stays ignored.
+    const newerChild = makePeer();
+    crashBeforeReady.receive({ type: "ready" }, newerChild.peer);
+    crashBeforeReady.detached(newerChild.peer);
+    await crashBeforeReady.command("pause");
+    await crashBeforeReady.command("sync");
+    expect(crashBeforeReady.status().state).toBe("starting");
+    crashBeforeReady.detached(recoveredChild.peer);
+    expect(crashBeforeReady.status().state).toBe("starting");
+    expect(crashBeforeReady.failure()).toBeUndefined();
+    await crashBeforeReady.command("pause");
+
+    // The previous archive can legitimately hold its lock longer than one minute.
+    const freshSync = open();
+    const p1 = makePeer();
+    freshSync.receive({ type: "ready" }, p1.peer);
+    await freshSync.command("sync");
+    freshSync.receive({ id: p1.last()!.id, type: "connected" }, p1.peer);
+    const readyTimeout = open();
+    jest.advanceTimersByTime(2 * MIN);
+    expect(readyTimeout.status().state).toBe("starting");
+    expect(readyTimeout.failure()).toBeUndefined();
+    expect(readFileSync(file, "utf8").trim()).toBe('"sync"');
+
+    // Only the sync command sent to a ready archive can time out.
+    const hungPeer = makePeer();
+    readyTimeout.receive({ type: "ready" }, hungPeer.peer);
+    expect(hungPeer.last()?.mode).toBe("sync");
+    jest.advanceTimersByTime(MIN);
+    expect(hungPeer.last()?.mode).toBe("pause");
+    expect(readyTimeout.status().state).toBe("failed");
+    expect(readyTimeout.failure()).toBe("down_stopped");
+    publishLinkFailure(readyTimeout.failure(), health, at);
+    expect(readLinkFailure(health)).toEqual({
+      at,
+      state: "down",
+      recovery:
+        "Windows tray > Set up Life > Review setup (if shown) > WhatsApp",
+    });
+    await readyTimeout.command("sync");
+    expect(readyTimeout.failure()).toBeUndefined();
+    readyTimeout.receive(
+      { id: hungPeer.last()!.id, type: "connected" },
+      hungPeer.peer
+    );
+    expect(readyTimeout.status().state).toBe("connected");
+    expect(readyTimeout.failure()).toBeUndefined();
+
+    // 4. Archive failure before readiness during initial link stays quiet.
+    const linkDir = mkdtempSync(join(tmpdir(), "wa-link-before-ready-"));
+    try {
+      const linking = whatsappLive(
+        () => Promise.resolve(),
+        join(linkDir, "live.json"),
+        () => true
+      );
+      await linking.command("link");
+      linking.detached(makePeer().peer);
+      expect(linking.status().state).toBe("starting");
+      expect(linking.failure()).toBeUndefined();
+    } finally {
+      rmSync(linkDir, { recursive: true, force: true });
+    }
+  } finally {
+    jest.useRealTimers();
+    rmSync(dir, { recursive: true, force: true });
   }
 });

@@ -686,6 +686,7 @@ def main():
         "read_work_result",
         "reconnect_messaging_network",
         "report_work_result",
+        "request_host_update",
     }
     current = set(pairs.values()) - retired_tools
     switched = current <= definitions.keys()
