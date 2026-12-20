@@ -15,6 +15,16 @@ export function platformsOf(paths: string[]) {
         path
       ) ||
       /(?:\.test\.ts|_test\.go|Tests\.swift)$/u.test(path) ||
+      /^apps\/push-relay\/(?:Dockerfile$|fly\.toml$|image\/|\.dockerignore$|relay\.ts$)/u.test(
+        path
+      ) ||
+      /^scripts\/packaging\/(?:check-windows-|enable-windows-recovery-proof\.ps1$)/u.test(
+        path
+      ) ||
+      /^scripts\/release\/(?:release-(?:assets|cut|notes|platforms)|check-[^/]+)\.(?:ts|py)$/u.test(
+        path
+      ) ||
+      /^(?:tools\/promote\.sh|scripts\/voice\/test_[^/]+\.py)$/u.test(path) ||
       /(?:^|\/)(?:Tests|test-support|test-data)\//u.test(path) ||
       /^(?:[^/]+\.md|\.github\/workflows\/[^/]+\.yml)$/u.test(path)
     )

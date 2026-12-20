@@ -289,7 +289,7 @@ all of this as a dry run. On a tag the Windows job runs when its inputs change a
 New downloads are named `LifeApp-<version>-win-Setup.exe` and `LifeApp-<version>-win-Portable.zip`. Windows
 builds are unsigned by the owner's choice (19 Dec 2026): Azure Artifact Signing certifies individuals only in the US
 and Canada, so SmartScreen shows "Unknown publisher" until a certificate exists. One publish job runs after both platforms: a Windows failure publishes nothing, so `releases/latest` never
-loses its Windows feed. With Windows off it publishes the Mac alone.
+loses its Windows feed. When Windows builds are disabled, the last published Windows packages and feed remain available.
 
 Life CI runs the [Windows install & Codex proof](../.github/workflows/windows-codex.yml) on promotion, on full
 dispatches and on scoped branch dispatches that touch Windows paths (`hosted-plan.ts`), or alone with

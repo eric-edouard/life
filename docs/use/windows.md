@@ -3,7 +3,7 @@
 How-to: put Life on your Windows PC. It takes about ten minutes, most of it waiting for the download. You need Windows 10
 or 11 on an x64 PC and the link the person who gave you Life sent you.
 
-1. Download the installer ending in `Setup.exe` from that link.
+1. Under **Assets**, download the Windows installer ending in `-win-Setup.exe`. The number in its label is the Windows version.
 2. Life's installer is not signed yet, so Windows may say **Windows protected your PC**. Check that the link came from the person who gave you Life, then choose **More info** and **Run anyway**.
 3. Open the installer. Life appears as an **L** in the notification area and opens setup in your browser. Answer it
    step by step: it asks only for what your computer and your choices need.

@@ -11,7 +11,7 @@ permissions:
 # No secrets, no signing, nothing published.
 jobs:
   stage:
-    name: Build the embedded T3 and stage it for Windows x64
+    name: Prepare Windows x64 runtime on macOS
     # Shares the main Mac slot: the account's fifth macOS slot stays free for promotion.
     concurrency:
       group: mac-slot-main
@@ -27,7 +27,7 @@ jobs:
           bun-version-file: package.json
           no-cache: true
       - run: bun install --frozen-lockfile --ignore-scripts
-      - name: Build the Mac embedded T3 from the pin
+      - name: Compile pinned T3 on macOS for Windows staging
         run: bun scripts/packaging/embedded-t3-build.ts --root "$RUNNER_TEMP/t3-build" --out "$RUNNER_TEMP/embedded-t3-mac"
       - name: Stage it for Windows x64
         run: bun scripts/packaging/windows-t3.ts --from "$RUNNER_TEMP/embedded-t3-mac" --out "$RUNNER_TEMP/embedded-t3-win"

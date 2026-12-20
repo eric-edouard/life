@@ -17,6 +17,12 @@ test("select only the platforms that consume each input", () => {
       "apps/mac/Tests/AppTests.swift",
       "apps/server/src/a.test.ts",
       ".github/workflows/release.yml",
+      "apps/push-relay/image/bun.lock",
+      "scripts/release/release-assets.ts",
+      "scripts/release/release-platforms.ts",
+      "scripts/packaging/check-windows-install.ps1",
+      "scripts/voice/test_retrain_wake_model.py",
+      "tools/promote.sh",
     ])
   ).toEqual(none);
   expect(platformsOf(["apps/mac/Sources/LifeApp/MacUpdates.swift"])).toEqual({
@@ -40,6 +46,7 @@ test("select only the platforms that consume each input", () => {
     "apps/server/src/host/http/gateway.ts",
     "apps/voice-server/src/index.ts",
     "prompts/main-session.v1.md",
+    "apps/push-relay/apns-request.ts",
     "docs/plans/2026-12-10-rebuild-data-changes/step.md",
   ])
     expect(platformsOf([file])).toEqual(hosts);
