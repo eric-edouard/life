@@ -279,7 +279,7 @@ test("Windows tray update offer serializes cleanly and updateActionOf validates 
   expect(updateActionOf("not json")).toBeUndefined();
 });
 
-test("tray.ps1 stays ASCII-safe, nonblocking, and exposes the native update prompt UIA contract", () => {
+test("tray.ps1 stays ASCII-safe, nonblocking, guards hidden-launch ShowWindow visibility, and exposes the native update prompt UIA contract", () => {
   const script = readFileSync(join(import.meta.dir, "tray.ps1"), "utf-8");
   expect(Array.from(script).every((ch) => ch.charCodeAt(0) < 128)).toBe(true);
   expect(script).not.toContain("ShowDialog(");
@@ -294,6 +294,38 @@ test("tray.ps1 stays ASCII-safe, nonblocking, and exposes the native update prom
     '"Update Life to "',
     'UpdateAction "accept"',
     'UpdateAction "later"',
+    "public static class LifeWin",
+    "EnsureVisible",
+    "IsWindowVisible",
+    "ShowWindow",
+    "SetForegroundWindow",
+    "$menu.add_Opened(",
+    '"update-prompt-hidden"',
+  ]) {
+    expect(script).toContain(token);
+  }
+});
+
+test("check-windows-update.ps1 preserves full real-UI consent proof and captures tray window and log diagnostics on failure", () => {
+  const script = readFileSync(
+    join(
+      import.meta.dir,
+      "../../../../../scripts/packaging/check-windows-update.ps1"
+    ),
+    "utf-8"
+  );
+  // Embedded PS 5.1 helper is written with -Encoding Ascii, so the script stays ASCII-safe.
+  expect([...script].every((ch) => (ch.codePointAt(0) ?? 0) < 128)).toBe(true);
+  for (const token of [
+    "read-prompt",
+    "UpdateLaterButton",
+    "open-tray-item",
+    "UpdateNowButton",
+    "wait-status",
+    "AllWindowsOf",
+    "DiagnoseTray",
+    "Logs/tray.log",
+    "Logs/life-supervisor.log",
   ]) {
     expect(script).toContain(token);
   }
