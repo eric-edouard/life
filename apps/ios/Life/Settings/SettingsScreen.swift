@@ -149,6 +149,9 @@ struct SettingsScreen: View {
     private var root: some View {
         SettingsScroll(spacing: Metrics.Spacing.l) {
             VStack(spacing: Metrics.Spacing.l) {
+                if search.isEmpty || "Computer updates".localizedCaseInsensitiveContains(search) {
+                    HostUpdateRow(inSettings: true)
+                }
                 if search.isEmpty {
                     if let view {
                         ForEach(Self.clusters(of: view.sections.count), id: \.self) { range in

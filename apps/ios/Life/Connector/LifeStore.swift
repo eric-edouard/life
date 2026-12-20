@@ -22,6 +22,11 @@ import UserNotifications
 final class LifeStore {
     /// The thread's cards and his part in them.
     let cards: ThreadRequests
+    let hostUpdates = HostUpdates()
+    var hostExchange: HostUpdates.Exchange? {
+        guard let connector = api as? MCPLifeAPI else { return nil }
+        return connector.hostUpdate
+    }
     private let designReadStore: ReadStore<DesignCatalog>
     private var designRead: ReadState<DesignCatalog> {
         get { designReadStore[""] }
@@ -571,6 +576,7 @@ final class LifeStore {
     /// Another Life, or none: nothing of the last one stays (its reads and their copies, files, cards, answers and their
     /// keys), and every read or action of it still under way applies nothing (`PairingGeneration`).
     private func startOver() {
+        hostUpdates.reset()
         cache.clear()
         ThreadNotificationCache.clearExchanges(in: AppGroup.defaults)
         ThreadNotificationCache.clearPendingWake(in: AppGroup.defaults)

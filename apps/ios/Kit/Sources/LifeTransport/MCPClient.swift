@@ -440,3 +440,39 @@ public enum ChatFileForm: String, Sendable {
 final class ChatFileReads: Sendable {
     let running = Mutex<[String: Task<Data, any Error>]>([:])
 }
+
+extension MCPClient {
+    /// One paired exchange. Neither a redirect nor a rejected bearer may repeat a decision.
+    func hostUpdate(for target: PairingTarget, decision: HostUpdate.Decision?) async throws -> HostUpdate.Response {
+        let pairing = try await session.pairing(for: target)
+        let bearer = try await session.bearer(of: pairing)
+        var request = URLRequest(url: pairing.origin.appending(path: "host-update"))
+        request.macLink = pairing.macLink
+        request.timeoutInterval = Self.readTimeoutSeconds
+        request.cachePolicy = .reloadIgnoringLocalCacheData
+        request.setValue("no-store", forHTTPHeaderField: "Cache-Control")
+        request.setValue("Bearer \(bearer)", forHTTPHeaderField: "Authorization")
+        if let decision {
+            request.httpMethod = "POST"
+            request.httpBody = try JSONEncoder().encode(decision)
+            request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        }
+        try Task.checkCancellation()
+        let (data, response) = try await http.data(for: request, followingRedirects: false)
+        switch response.statusCode {
+        case 200 where decision == nil && data.count <= 32768:
+            let status = try JSONDecoder().decode(HostUpdate.self, from: data)
+            let version = /[0-9]+\.[0-9]+\.[0-9]+(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?/
+            guard status.current.wholeMatch(of: version) != nil,
+                status.target.map({ $0.wholeMatch(of: version) != nil }) ?? true,
+                (status.notes?.count ?? 0) <= 2000
+            else { throw URLError(.cannotParseResponse) }
+            return .status(status)
+        case 204 where decision == nil: return .inactive
+        case 202 where decision != nil: return .received
+        case 409 where decision != nil: return .stale
+        case 403, 404: return .unavailable
+        default: throw URLError(.badServerResponse)
+        }
+    }
+}

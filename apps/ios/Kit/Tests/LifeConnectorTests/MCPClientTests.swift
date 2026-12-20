@@ -432,3 +432,30 @@ private func header(_ seen: Seen, _ name: String) -> String? {
     #expect(mcp.fileCache.cachedResponse(for: request) == nil)
     #expect(mcp.fileCache.diskCapacity == 0)
 }
+
+@Test func hostUpdateUsesPairedBearerAndNeverRepeatsARejectedDecision() async throws {
+    let host = newHost()
+    let target = PairingTarget(origin: testURL("https://\(host)"), clientID: "client-1")
+    let id = "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee"
+    let posts = Mutex(0)
+    let mcp = client(host: host) { request in
+        #expect(request.url.path == "/host-update")
+        #expect(request.headers.first { $0.key.lowercased() == "authorization" }?.value == "Bearer access-1")
+        if request.method == "GET" {
+            return .json(
+                """
+                {"platform":"mac","current":"1.0.0","target":"2.0.0","phase":"available","offerId":"\(id)"}
+                """)
+        }
+        posts.withLock { $0 += 1 }
+        #expect(request.json as? [String: String] == ["action": "update", "offerId": id])
+        return Reply(status: 401)
+    }
+    guard case .status(let status) = try await mcp.hostUpdate(for: target, decision: nil) else {
+        Issue.record("missing offer")
+        return
+    }
+    let decision = try #require(HostUpdate.Decision(status: status, action: .update))
+    await #expect(throws: URLError.self) { try await mcp.hostUpdate(for: target, decision: decision) }
+    #expect(posts.withLock { $0 } == 1)
+}
