@@ -14,8 +14,9 @@ export async function decodeSeed(bytes: Uint8Array): Promise<Buffer | null> {
     ogg.head[18] !== 0 ||
     ogg.samples < 3 * 48_000 ||
     ogg.samples > 20 * 48_000
-  )
+  ) {
     return null;
+  }
   const skip = Math.round(ogg.preSkip / 3);
   const frames = Math.round(ogg.samples / 3);
   const wav = Buffer.alloc(44 + frames * 2);
@@ -41,15 +42,18 @@ export async function decodeSeed(bytes: Uint8Array): Promise<Buffer | null> {
         !packet.length ||
         at >= frames ||
         Buffer.from(packet).toString("ascii", 0, 8) === "OpusHead"
-      )
+      ) {
         return null;
+      }
       const frame = decoder.decodeFrame(packet);
       const samples = frame.channelData[0];
-      if (frame.errors.length || !samples?.length) return null;
+      if (frame.errors.length || !samples?.length) {
+        return null;
+      }
       for (const sample of samples) {
         if (at >= 0 && at < frames) {
           wav.writeInt16LE(
-            Math.max(-32768, Math.min(32767, Math.round(sample * 32768))),
+            Math.max(-32_768, Math.min(32_767, Math.round(sample * 32_768))),
             44 + at * 2
           );
         }

@@ -95,7 +95,7 @@ const bridge = spyOn(globalThis, "fetch").mockImplementation((async (
 }) as typeof fetch);
 
 const config = join(BRIDGES, "line", "config.yaml");
-const kept = existsSync(config) ? readFileSync(config, "utf8") : undefined;
+const kept = existsSync(config) ? readFileSync(config, "utf-8") : undefined;
 
 beforeEach(async () => {
   mkdirSync(join(BRIDGES, "line"), { recursive: true });
@@ -122,7 +122,7 @@ afterAll(() => {
   }
 });
 
-const forms = () => JSON.parse(readFileSync(SECRETS.networkForms, "utf8"));
+const forms = () => JSON.parse(readFileSync(SECRETS.networkForms, "utf-8"));
 const at = (ms: number) => setSystemTime(T0 + ms);
 /** Waits for `done`, by the real clock (the test's is set): a loaded Mac only makes it slower. */
 const until = (done: () => boolean, what: string) =>

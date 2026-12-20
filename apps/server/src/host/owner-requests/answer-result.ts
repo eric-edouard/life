@@ -274,7 +274,7 @@ async function ownerRequestResult(ref: string, key?: string) {
   const handoff =
     doneSeenByOf(d) === "access" ? readComputerHandoff(ref) : undefined;
   const computerHandoff =
-    handoff !== undefined ? handoffSummaryOf(handoff) : undefined;
+    handoff === undefined ? undefined : handoffSummaryOf(handoff);
   const rawDoneSeen = doneSeenShownOf(tap.doneSeen, d.needs);
   const doneSeen =
     rawDoneSeen !== null &&
@@ -1020,8 +1020,8 @@ export const editDraftWithVersion = (
       }
     );
     // His edit ends a Later on it: the card is his to answer now. Side work: a failure leaves the edit standing.
-    await liftLaterOf(ref).catch((e: unknown) =>
-      log("run.error", { ...errorOf(e), step: "edit.lift-later" })
+    await liftLaterOf(ref).catch((error: unknown) =>
+      log("run.error", { ...errorOf(error), step: "edit.lift-later" })
     );
     return {
       cardVersion: next.cardVersion,

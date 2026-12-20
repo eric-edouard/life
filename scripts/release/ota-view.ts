@@ -233,7 +233,7 @@ const eventViewOf = (
   if (!event || instantOf(event.at) < now - FOLLOW_MS) {
     return undefined;
   }
-  const model = event.model;
+  const { model } = event;
   if (focusModel !== undefined && model !== undefined && model !== focusModel) {
     return undefined;
   }

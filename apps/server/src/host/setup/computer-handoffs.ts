@@ -155,7 +155,7 @@ export function updateComputerHandoff(
 ): ComputerHandoff | undefined {
   return mutateHandoffs((current) => {
     const idx = current.findIndex((h) => h.id === id);
-    if (idx < 0) {
+    if (idx === -1) {
       return { changed: false, next: current, result: undefined };
     }
     const existing = current[idx] as ComputerHandoff;
@@ -170,10 +170,10 @@ export function updateComputerHandoff(
     const updated: ComputerHandoff = {
       acknowledgedAt: existing.acknowledgedAt,
       action: patch.action ?? existing.action,
-      ...(nextDetail !== undefined ? { detail: nextDetail } : {}),
+      ...(nextDetail === undefined ? {} : { detail: nextDetail }),
       id: existing.id,
       requestedAt: existing.requestedAt,
-      ...(nextSteps !== undefined ? { steps: nextSteps } : {}),
+      ...(nextSteps === undefined ? {} : { steps: nextSteps }),
       title: patch.title ?? existing.title,
     };
     if (isDeepStrictEqual(existing, updated)) {

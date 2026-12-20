@@ -377,7 +377,7 @@ export async function changeSettingOf(
       });
     } catch (error) {
       if (error instanceof z.ZodError) {
-        throw new Error(`Not done: ${z.prettifyError(error)}`, {
+        throw new TypeError(`Not done: ${z.prettifyError(error)}`, {
           cause: error,
         });
       }

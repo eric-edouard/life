@@ -661,7 +661,7 @@
       "count": 1
     },
     "typescript/strict-boolean-expressions": {
-      "count": 12
+      "count": 11
     },
     "typescript/strict-void-return": {
       "count": 2
@@ -1323,7 +1323,7 @@
       "count": 2
     },
     "typescript/strict-boolean-expressions": {
-      "count": 9
+      "count": 8
     },
     "typescript/strict-void-return": {
       "count": 2
@@ -4352,9 +4352,6 @@
     },
     "typescript/strict-boolean-expressions": {
       "count": 7
-    },
-    "unicorn/prefer-type-error": {
-      "count": 1
     }
   },
   "apps/server/src/host/setup/computer-handoffs.ts": {
@@ -4804,9 +4801,6 @@
     },
     "typescript/no-floating-promises": {
       "count": 13
-    },
-    "typescript/no-unnecessary-condition": {
-      "count": 1
     },
     "typescript/no-unsafe-argument": {
       "count": 9
@@ -5265,9 +5259,6 @@
     }
   },
   "apps/server/src/memory/index/memory-store.ts": {
-    "life/no-raw-pragma-user-version": {
-      "count": 1
-    },
     "typescript/no-unsafe-type-assertion": {
       "count": 1
     },
@@ -6546,7 +6537,7 @@
       "count": 1
     },
     "typescript/strict-boolean-expressions": {
-      "count": 15
+      "count": 14
     }
   },
   "apps/server/src/memory/people/naming-context.test.ts": {
@@ -7254,9 +7245,6 @@
     }
   },
   "apps/server/src/memory/search/chat-search-index.ts": {
-    "life/no-raw-pragma-user-version": {
-      "count": 2
-    },
     "typescript/consistent-return": {
       "count": 1
     },
@@ -7268,9 +7256,6 @@
     },
     "typescript/strict-boolean-expressions": {
       "count": 2
-    },
-    "unicorn/prefer-type-error": {
-      "count": 1
     }
   },
   "apps/server/src/memory/search/index-dirty.ts": {
@@ -7295,9 +7280,6 @@
     }
   },
   "apps/server/src/memory/search/index-writer.ts": {
-    "life/no-raw-pragma-user-version": {
-      "count": 2
-    },
     "no-console": {
       "count": 1
     },
@@ -8318,11 +8300,6 @@
       "count": 3
     }
   },
-  "apps/server/src/sources/bridges/bridged.ts": {
-    "typescript/no-unsafe-type-assertion": {
-      "count": 1
-    }
-  },
   "apps/server/src/sources/calendar/google-calendar-events.ts": {
     "typescript/strict-boolean-expressions": {
       "count": 1
@@ -8647,9 +8624,6 @@
     },
     "typescript/strict-boolean-expressions": {
       "count": 5
-    },
-    "unicorn/prefer-type-error": {
-      "count": 1
     }
   },
   "apps/server/src/sources/matrix/matrix-pasted-request.ts": {
@@ -9774,7 +9748,7 @@
       "count": 2
     },
     "typescript/no-unsafe-member-access": {
-      "count": 13
+      "count": 12
     },
     "typescript/no-unsafe-return": {
       "count": 1
@@ -10190,7 +10164,7 @@
       "count": 1
     },
     "typescript/strict-boolean-expressions": {
-      "count": 2
+      "count": 1
     }
   },
   "apps/voice-server/src/push/config.ts": {

@@ -177,11 +177,11 @@ const statusOf = (
       ? {
           at: last.at,
           kind: sending === undefined ? last.kind : "downloading",
-          ...(sending?.model !== undefined
-            ? { model: sending.model }
-            : last.model === undefined
+          ...(sending?.model === undefined
+            ? last.model === undefined
               ? {}
-              : { model: last.model }),
+              : { model: last.model }
+            : { model: sending.model }),
           ...(sending === undefined
             ? {}
             : { sent: sending.sent, total: sending.total }),
@@ -195,7 +195,7 @@ const readJson = <T>(path: string, fallback: T): T => {
     if (!existsSync(path)) {
       return fallback;
     }
-    const value: T = JSON.parse(readFileSync(path, "utf8"));
+    const value: T = JSON.parse(readFileSync(path, "utf-8"));
     return value;
   } catch {
     return fallback;
@@ -464,7 +464,7 @@ const parseEvent = (line: string): OtaEvent => {
 };
 const readEvents = (path: string): OtaEvent[] =>
   existsSync(path)
-    ? readFileSync(path, "utf8")
+    ? readFileSync(path, "utf-8")
         .split("\n")
         .filter((line: string): boolean => line !== "")
         .map(parseEvent)

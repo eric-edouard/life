@@ -331,7 +331,7 @@ const pairStep = async (page: Page): Promise<void> => {
 };
 
 await mkdir(shots, { recursive: true });
-const address: string = (await readFile(urlFile, "utf8")).trim();
+const address: string = (await readFile(urlFile, "utf-8")).trim();
 const browser: Browser = await chromium.launch({
   channel: "chrome",
   headless: true,

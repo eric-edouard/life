@@ -57,7 +57,7 @@ test("invalid uploads neither keep a copy nor enable WhatsApp", async () => {
   for (const body of [
     "",
     "private words",
-    chat + "\0",
+    `${chat}\0`,
     "[10/03/2025, 09:05:03] System only",
     Buffer.concat([Buffer.from(chat), Buffer.from([255])]),
   ]) {
@@ -124,5 +124,5 @@ test("a failed setting change can be retried, with one unchanged copy and recogn
   const kept = copies().filter((file) => !initial.includes(file));
   expect(kept).toHaveLength(1);
   expect(kept[0]).toEndWith(" Zoë.txt");
-  expect(readFileSync(join(dir, kept[0]!), "utf8")).toBe(chat);
+  expect(readFileSync(join(dir, kept[0]!), "utf-8")).toBe(chat);
 });

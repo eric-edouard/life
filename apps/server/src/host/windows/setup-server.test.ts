@@ -787,7 +787,7 @@ test("speech survives the request, serializes installs and reconciles only a cur
   expect(start()).toBeUndefined();
   expect(job.command("install-speech", "ultra")).toContain("Cancel");
   expect(starts).toBe(1);
-  const id = job.status()!.id;
+  const { id } = job.status()!;
   expect(isSetupCommand(["cancel-speech", id])).toBe(true);
   job.command("cancel-speech", id);
   expect(signal?.aborted).toBe(true);
@@ -824,8 +824,9 @@ test("Windows address commands admit only status, random pick and single valid l
     ["pick", "garden"],
     ["check", "garden"],
     ["change", "garden"],
-  ])
+  ]) {
     expect(isSetupCommand(["web-address", ...args])).toBe(true);
+  }
   for (const args of [
     ["status", "extra"],
     ["change"],
@@ -834,6 +835,7 @@ test("Windows address commands admit only status, random pick and single valid l
     ["check", "two--words"],
     ["change", "garden.com"],
     ["pick", "name", "extra"],
-  ])
+  ]) {
     expect(isSetupCommand(["web-address", ...args])).toBe(false);
+  }
 });

@@ -55,7 +55,9 @@ test.skipIf(browser === null)(
 test.skipIf(!browser)(
   "Claude sign-in resumes in the same tab, masks the code and submits it once",
   async () => {
-    if (!browser) return;
+    if (!browser) {
+      return;
+    }
     const page = await browser.newPage();
     let starts = 0;
     let finishes = 0;
@@ -66,10 +68,12 @@ test.skipIf(!browser)(
       await page.route("**/run", async (route) => {
         const { args, input } = route.request().postDataJSON();
         const reply = (data: unknown) =>
-          route.fulfill({ body: JSON.stringify(data) + "\nexit: 0" });
-        if (args[0] !== "agent-service") return reply({});
+          route.fulfill({ body: `${JSON.stringify(data)}\nexit: 0` });
+        if (args[0] !== "agent-service") {
+          return reply({});
+        }
         const ask = JSON.parse(input);
-        if (ask.op === "list")
+        if (ask.op === "list") {
           return reply([
             {
               instanceId: "claudeAgent",
@@ -80,12 +84,14 @@ test.skipIf(!browser)(
               note: finishes ? undefined : "run claude auth login",
             },
           ]);
+        }
         if (ask.op === "sign-in") {
           starts++;
           return reply({ phase: "starting", flowId: "one" });
         }
-        if (ask.op === "sign-in-state")
+        if (ask.op === "sign-in-state") {
           return reply({ phase: "waiting", flowId: "one", pasteBack: "code" });
+        }
         if (
           ask.op === "finish-sign-in" &&
           ask.flowId === "one" &&
@@ -119,13 +125,15 @@ test.skipIf(!browser)(
       await page.context().close();
     }
   },
-  15000
+  15_000
 );
 
 test.skipIf(!browser)(
   "Pair an app and Agent accounts reopen a finished tab while unrelated checks stall",
   async () => {
-    if (!browser) return;
+    if (!browser) {
+      return;
+    }
     const page = await browser.newPage();
     const computer = Promise.withResolvers<void>();
     let pairs = 0;
@@ -140,7 +148,9 @@ test.skipIf(!browser)(
       );
       await page.route("**/run", async (route) => {
         const { args } = route.request().postDataJSON();
-        if (args[0] === "computer" && stall) await computer.promise;
+        if (args[0] === "computer" && stall) {
+          await computer.promise;
+        }
         if (args[0] === "agent-service") {
           const rows = [
             {
@@ -150,9 +160,11 @@ test.skipIf(!browser)(
               canSignIn: true,
             },
           ];
-          return route.fulfill({ body: JSON.stringify(rows) + "\nexit: 0" });
+          return route.fulfill({ body: `${JSON.stringify(rows)}\nexit: 0` });
         }
-        if (args[0] === "pair") pairs++;
+        if (args[0] === "pair") {
+          pairs++;
+        }
         await route.fulfill({
           body:
             args[0] === "pair"
@@ -192,13 +204,15 @@ test.skipIf(!browser)(
       await page.close();
     }
   },
-  15000
+  15_000
 );
 
 test.skipIf(!browser)(
   "Google decline, retry, Cancel, and Back on the arrow all leave setup usable",
   async () => {
-    if (!browser) return;
+    if (!browser) {
+      return;
+    }
     const page = await browser.newPage();
     let attempts = 0;
     let connected = false;
@@ -266,13 +280,15 @@ test.skipIf(!browser)(
       await page.close();
     }
   },
-  18000
+  18_000
 );
 
 test.skipIf(!browser)(
   "WhatsApp linking and imports are independent of Google and leave Back available",
   async () => {
-    if (!browser) return;
+    if (!browser) {
+      return;
+    }
     const page = await browser.newPage();
     let state = "idle";
     const actions: string[] = [];
@@ -323,13 +339,15 @@ test.skipIf(!browser)(
       await page.close();
     }
   },
-  15000
+  15_000
 );
 
 test.skipIf(!browser)(
   "new setup picks a name before phone proof and existing setup confirms a change explicitly",
   async () => {
-    if (!browser) return;
+    if (!browser) {
+      return;
+    }
     const page = await browser.newPage();
     let existing = false;
     const writes: string[][] = [];
@@ -346,17 +364,18 @@ test.skipIf(!browser)(
         const { args } = route.request().postDataJSON();
         let result: object = {};
         if (args[0] === "web-address") {
-          if (args[1] === "status")
+          if (args[1] === "status") {
             result = existing
               ? { address: "abcdefghij.hostedbyme.app", canChange: true }
               : {};
-          else if (args[1] === "check") result = { status: "free" };
-          else {
+          } else if (args[1] === "check") {
+            result = { status: "free" };
+          } else {
             writes.push(args);
             result = { waiting: true };
           }
         }
-        await route.fulfill({ body: JSON.stringify(result) + "\nexit: 0" });
+        await route.fulfill({ body: `${JSON.stringify(result)}\nexit: 0` });
       });
       await page.goto(setupPageUrlOf(setup.url, "address"));
       await page.locator("#web-name").fill("garden");
@@ -375,5 +394,5 @@ test.skipIf(!browser)(
       await page.close();
     }
   },
-  15000
+  15_000
 );

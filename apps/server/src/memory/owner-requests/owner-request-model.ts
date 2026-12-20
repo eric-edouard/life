@@ -133,8 +133,8 @@ const BUILDERS: Record<RequestForOwnerKind, (c: Ctx) => Ranked[]> = {
       });
   },
   /** Every closing matter with a closing ref, as the current log surfaces it. */
-  ending: (c) => [
-    ...(c.heldMatter ?? []).flatMap((m) => {
+  ending: (c) =>
+    (c.heldMatter ?? []).flatMap((m) => {
       const closingRef = m.closingRefs?.[0]?.ref;
       if (!(closingRef && isClosingMatter(m)) || c.deleted.has(m.id)) {
         return [];
@@ -196,7 +196,6 @@ const BUILDERS: Record<RequestForOwnerKind, (c: Ctx) => Ranked[]> = {
         },
       ];
     }),
-  ],
   /** Each fix ask (`fixesOf`): what is broken and needs him, with only its own options. */
   fix: (c) => {
     const handoffs = new Map(

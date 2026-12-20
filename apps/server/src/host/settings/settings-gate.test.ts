@@ -519,7 +519,7 @@ describe("settings-voice-legacy-normalize", (): void => {
 
 test("settings-voice-unpin-transcriber: cloud requires OpenRouter key and resetting revokes to local regardless of languages", async (): Promise<void> => {
   const peoplePath = join(TRUTH, "people.yaml");
-  const peopleBefore = fs.readFileSync(peoplePath, "utf8");
+  const peopleBefore = fs.readFileSync(peoplePath, "utf-8");
   const prevKey = Bun.env.OPENROUTER_API_KEY;
   Bun.env.OPENROUTER_API_KEY = "";
   let switches: Record<string, unknown> = {
@@ -841,7 +841,7 @@ describe("phone dictation", (): void => {
 
 test("his agent choices per scope: a new choice or a looser limit needs his yes, a new or narrower limit does not, and a scope naming none of his areas or projects is refused", async (): Promise<void> => {
   const areas = join(TRUTH, "areas.yaml");
-  const was = fs.readFileSync(areas, "utf8");
+  const was = fs.readFileSync(areas, "utf-8");
   fs.writeFileSync(
     areas,
     "schemaVersion: 1\nareas:\n  - id: made-up-work\n    name: Made-up work\n"

@@ -538,7 +538,7 @@ const runCli = async (): Promise<void> => {
     if (outputPath) {
       await appendFile(
         outputPath,
-        [
+        `${[
           `scope_base=${effectiveScopeBase}`,
           `voice_key=${keys.voice ?? ""}`,
           `voice_full_key=${keyPlan.full.voice ?? ""}`,
@@ -546,7 +546,7 @@ const runCli = async (): Promise<void> => {
           `application_full_key=${keyPlan.full.application ?? ""}`,
           `apple_key=${keys.apple ?? ""}`,
           `apple_full_key=${keyPlan.full.apple ?? ""}`,
-        ].join("\n") + "\n"
+        ].join("\n")}\n`
       );
     }
     return;

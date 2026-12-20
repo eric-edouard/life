@@ -13,7 +13,8 @@ import type {
 } from "@voice/db/schema";
 
 import { startsOf } from "../shared/index";
-import { overlapsWake, type quietIn, type WakeMark } from "../store/index";
+import { overlapsWake } from "../store/index";
+import type { quietIn, WakeMark } from "../store/index";
 import {
   assignmentsByJob,
   earliestBusyCapture,

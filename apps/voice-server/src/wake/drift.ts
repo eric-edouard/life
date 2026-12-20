@@ -15,8 +15,8 @@ import {
   activeWakeModelSha,
   effectiveWakeThreshold,
   readWakeManifestBaseline,
-  type WakeModelBaseline,
 } from "../routes/wake-model";
+import type { WakeModelBaseline } from "../routes/wake-model";
 import type { Config } from "../services";
 import {
   assignmentsByJob,
@@ -27,7 +27,7 @@ import {
 import { personOf, shownWords } from "../transcribe/index";
 
 const SETTLE_MS = 2 * 60_000;
-const MATCH_TOLERANCE_MS = 2_000;
+const MATCH_TOLERANCE_MS = 2000;
 const MERGE_GAP_MS = 0;
 const WINDOW_POSITIVES = 40;
 const WINDOW_HOURS = 40;
@@ -608,15 +608,15 @@ export function assessWakeDrift(
         ambiguous,
         coveredHours,
         faLowerBound:
-          faLowerBound !== null ? Math.round(faLowerBound * 100) / 100 : null,
+          faLowerBound === null ? null : Math.round(faLowerBound * 100) / 100,
         faPerHour,
         fn,
         fp,
         recall,
         recallUpperBound:
-          recallUpperBound !== null
-            ? Math.round(recallUpperBound * 1000) / 1000
-            : null,
+          recallUpperBound === null
+            ? null
+            : Math.round(recallUpperBound * 1000) / 1000,
         tp,
         uncovered,
       },

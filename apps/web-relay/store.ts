@@ -81,7 +81,9 @@ export function openStore(path: string) {
     },
     retire(name: string): string[] {
       const row = byName(name);
-      if (!row) return [];
+      if (!row) {
+        return [];
+      }
       db.query(
         "UPDATE names SET retired_at = COALESCE(retired_at, ?), own_domain = NULL WHERE name = ?"
       ).run(now(), row.name);

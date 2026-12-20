@@ -252,7 +252,7 @@ function draw() {
   }
   S.drawn = now;
   /** @type {HTMLElement} */
-  const body = document.getElementById("body");
+  const body = document.querySelector("#body");
   const step = shownStep();
   const entering = step !== drawnStep;
   drawnStep = step;
@@ -266,18 +266,24 @@ function draw() {
         draw();
       });
   }
-  if (entering && step === "agents") loadAccounts();
-  if (entering && step === "sources") whatsapp.poll();
+  if (entering && step === "agents") {
+    loadAccounts();
+  }
+  if (entering && step === "sources") {
+    whatsapp.poll();
+  }
   const chat = step === "sources" ? whatsappPanel(whatsapp.view) : "";
   patch(
     body,
     STEPS_UI[step]() + chat + speechStatusOf(S.app?.speechJob),
     entering
   );
-  if (chat) whatsapp.wire(body);
+  if (chat) {
+    whatsapp.wire(body);
+  }
   fillProgress();
   tick();
-  const dots = document.getElementById("dots");
+  const dots = document.querySelector("#dots");
   dots.hidden = S.done;
   const all = live();
   const dotsHtml = all
@@ -287,7 +293,7 @@ function draw() {
     dots.innerHTML = dotsHtml;
   }
   /** @type {HTMLButtonElement} */
-  const back = document.getElementById("back");
+  const back = document.querySelector("#back");
   back.hidden =
     stepAt() <= 0 ||
     (stepNow() === "ai" &&
@@ -296,7 +302,7 @@ function draw() {
       S.flows.ai.running === true);
   back.hidden ||= (Boolean(S.busy) && !canLeaveSources()) || S.done;
   /** @type {HTMLButtonElement} */
-  const goButton = document.getElementById("go");
+  const goButton = document.querySelector("#go");
   const label = answer();
   goButton.hidden = !(label || S.busy);
   if (S.busy) {
@@ -307,10 +313,10 @@ function draw() {
     goButton.textContent = label ?? "";
   }
   /** @type {HTMLButtonElement} */
-  const cancel = document.getElementById("cancel");
+  const cancel = document.querySelector("#cancel");
   cancel.hidden = S.busy === null || S.busy.abort === null;
   /** @type {HTMLElement} */
-  const status = document.getElementById("status");
+  const status = document.querySelector("#status");
   status.hidden = !S.lost;
   status.textContent = S.lost
     ? "Life stopped answering. Right-click the Life icon in the taskbar → Quit Life, then open Life from the Start menu. This page picks up again by itself."
@@ -366,7 +372,7 @@ function patch(body, html, entering) {
 /** The long step's progress block, filled in place from the latest line: a `(NN%)` line fills the bar to that share,
  * any other line runs it as indeterminate with the line as its label. */
 function fillProgress() {
-  const block = document.getElementById("progress");
+  const block = document.querySelector("#progress");
   if (!block) {
     return;
   }
@@ -429,7 +435,7 @@ function snapshot() {
 }
 /** Every control of the step it draws: each a tap on one command or one answer. */
 function wire() {
-  const body = document.getElementById("body");
+  const body = document.querySelector("#body");
   /** @type {NodeListOf<HTMLElement>} */
   const all = body.querySelectorAll(
     "[data-accounts],[data-web],[data-agent-add-account],[data-agent-cancel],[data-agent-drop],[data-agent-finish],[data-agent-install],[data-agent-keep],[data-agent-off],[data-agent-leave],[data-agent-remove],[data-agent-stay],[data-agent-on],[data-agent-sign-in],[data-agent-sign-out],[data-agent-update],[data-add-google],[data-pair-later],[data-review],[data-ai],[data-bk],[data-cancel],[data-code],[data-codex-cancel],[data-codex-model],[data-codex-models],[data-codex-remove],[data-codex-retry],[data-codex-update],[data-copy],[data-far],[data-lang],[data-speech],[data-retry],[data-save-origin],[data-skip],[data-src],[data-voice-openrouter]"
@@ -445,12 +451,14 @@ function wire() {
       const use = body.querySelector('[data-web="use"]');
       use?.remove();
       const status = body.querySelector('[role="status"]');
-      if (status) status.textContent = "";
+      if (status) {
+        status.textContent = "";
+      }
     };
   }
   const syncGo = () => {
     /** @type {HTMLButtonElement | null} */
-    const goButton = document.getElementById("go");
+    const goButton = document.querySelector("#go");
     if (!goButton) {
       return;
     }
@@ -506,13 +514,17 @@ function wire() {
 async function readWebStatus() {
   const result = await command(["web-address", "status"]);
   S.web = result.code === 0 ? json(result.out) : null;
-  if (!S.web)
+  if (!S.web) {
     S.webMessage = "Life couldn’t read the address. Reopen setup to try again.";
+  }
 }
 
 function leaveAddress() {
-  if (S.explicitStep === "address" && isFinished(S.app)) finish();
-  else go(1);
+  if (S.explicitStep === "address" && isFinished(S.app)) {
+    finish();
+  } else {
+    go(1);
+  }
 }
 async function webAction(action) {
   const name = S.webName;
@@ -525,24 +537,34 @@ async function webAction(action) {
       "Use 3 to 30 lowercase letters or digits, with single hyphens between them.";
     return;
   }
-  if (action === "use" && S.checkedName !== name) return;
-  if (action === "save" && S.web?.address) return;
+  if (action === "use" && S.checkedName !== name) {
+    return;
+  }
+  if (action === "save" && S.web?.address) {
+    return;
+  }
   const checking = action === "check";
   const op = checking ? "check" : S.web?.address ? "change" : "pick";
   const result = await command(["web-address", op, ...(random ? [] : [name])]);
   const reply = json(result.out.trim().split("\n").at(-1) ?? "");
   S.checkedName = "";
   if (checking && reply?.status) {
-    if (reply.status === "free" && S.webName === name) S.checkedName = name;
+    if (reply.status === "free" && S.webName === name) {
+      S.checkedName = name;
+    }
     S.webMessage = S.checkedName
       ? "Available. Confirm to use this name."
       : `Name unavailable (${reply.status}). ${reply.suggestions?.join(", ") ?? ""}`;
     return;
   }
-  if (!checking) await readWebStatus();
+  if (!checking) {
+    await readWebStatus();
+  }
   if (reply?.done || reply?.waiting) {
     S.webMessage = "";
-    if (stepNow() === "address") leaveAddress();
+    if (stepNow() === "address") {
+      leaveAddress();
+    }
     return;
   }
   S.webMessage =
@@ -701,22 +723,25 @@ async function answered() {
   }
   const id = stepNow();
   switch (id) {
-    case "address":
+    case "address": {
       if (S.web && !S.web.address && !S.web.customPick) {
         await busy("Saving the address…", () => webAction("random"));
       } else leaveAddress();
       return;
-    case "agents":
+    }
+    case "agents": {
       if (S.app?.started === false) {
         go(-stepAt());
         return;
       }
       finish();
       return;
-    case "ai":
+    }
+    case "ai": {
       go(1);
       return;
-    case "backup":
+    }
+    case "backup": {
       if (S.backupKey) {
         S.backupKey = null;
         go(1);
@@ -724,22 +749,27 @@ async function answered() {
       }
       await busy("Setting up the copy…", startBackup);
       return;
-    case "computer":
+    }
+    case "computer": {
       go(1);
       return;
-    case "far":
+    }
+    case "far": {
       if (!hasEnabledSources()) {
         go(1);
         return;
       }
       await busy("Saving…", readFrom);
       return;
-    case "langs":
+    }
+    case "langs": {
       await busy("Saving…", startVoice);
       return;
-    case "pair":
+    }
+    case "pair": {
       go(-stepAt());
       return;
+    }
     case "sources": {
       const fresh = sources().filter(
         (x) => S.picked[x.id] && x.state === "off"
@@ -757,9 +787,10 @@ async function answered() {
       }
       return;
     }
-    case "you":
+    case "you": {
       go(1);
       return;
+    }
     default:
   }
 }
@@ -941,8 +972,11 @@ let agentTaps = 0;
 /** @param {typeof AGENTS.signIn} flow */
 function setSignIn(flow) {
   AGENTS.signIn = flow;
-  if (flow) sessionStorage.setItem("signingIn", flow.instanceId);
-  else sessionStorage.removeItem("signingIn");
+  if (flow) {
+    sessionStorage.setItem("signingIn", flow.instanceId);
+  } else {
+    sessionStorage.removeItem("signingIn");
+  }
 }
 
 async function loadAccounts() {
@@ -1066,7 +1100,7 @@ function agentRunOf(d) {
     const pasted = paste === null ? "" : paste.value.trim();
     if (fields.length === 0 && pasted === "") {
       paste?.focus();
-      return undefined;
+      return;
     }
     return async () => {
       const step = await providersAsk({
@@ -1098,7 +1132,7 @@ function agentRunOf(d) {
   }
   const plain = PLAIN_AGENT_TAPS.find(([key]) => d[key] !== undefined);
   if (plain === undefined) {
-    return undefined;
+    return;
   }
   const [key, op] = plain;
   AGENTS.signingOut = undefined;
@@ -1222,23 +1256,25 @@ function aiLines(choice) {
   }
   const lines = [];
   if (choice === "openrouter") {
-    lines.push({
-      fix: "Try again",
-      run: async () => (await command(["sign-in", "openrouter"])).code === 0,
-      t: "Sign in to OpenRouter, or make an account",
-      wait: "Waiting for you to allow Life…",
-      why: "You didn't allow Life on OpenRouter.",
-    });
-    lines.push({
-      fix: "Open the payment again",
-      run: async () => {
-        openPage(OPENROUTER_CREDITS);
-        return await waitFor(creditsDone, 600);
+    lines.push(
+      {
+        fix: "Try again",
+        run: async () => (await command(["sign-in", "openrouter"])).code === 0,
+        t: "Sign in to OpenRouter, or make an account",
+        wait: "Waiting for you to allow Life…",
+        why: "You didn't allow Life on OpenRouter.",
       },
-      t: "Add $10 of credits to start",
-      wait: "Waiting for your credits…",
-      why: "No credits yet: the payment didn't go through.",
-    });
+      {
+        fix: "Open the payment again",
+        run: async () => {
+          openPage(OPENROUTER_CREDITS);
+          return await waitFor(creditsDone, 600);
+        },
+        t: "Add $10 of credits to start",
+        wait: "Waiting for your credits…",
+        why: "No credits yet: the payment didn't go through.",
+      }
+    );
     lines.push({
       fix: "Try again",
       run: () => waitFor(() => aiIntegration()?.state === "working", 120),
@@ -1390,7 +1426,7 @@ function hideCode() {
 /** The QR itself, drawn by the page's own server (`GET /qr`, behind the key): creams between the squares. */
 async function showQr() {
   /** @type {HTMLElement | null} */
-  const box = document.getElementById("qr");
+  const box = document.querySelector("#qr");
   if (!box || box.firstChild) {
     return;
   }
@@ -1431,7 +1467,7 @@ function finish() {
 function closePage() {
   window.close();
   setTimeout(() => {
-    const closed = document.getElementById("closed");
+    const closed = document.querySelector("#closed");
     if (closed && !window.closed) {
       closed.hidden = false;
     }
@@ -1505,7 +1541,9 @@ async function start() {
   S.started = true;
   draw();
   setInterval(tick, 1000);
-  if (!accounts) poll();
+  if (!accounts) {
+    poll();
+  }
 }
 /** The state again, one read after another, so a slow read never stacks up behind another. */
 async function poll() {

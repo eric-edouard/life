@@ -1,6 +1,7 @@
 import { randomBytes } from "node:crypto";
 
-import { AddressLabel, type BlockedReason } from "./wire";
+import { AddressLabel } from "./wire";
+import type { BlockedReason } from "./wire";
 
 // A web address's name: the label before `.hostedbyme.app`. Random by default; a user may ask for one of their own at
 // setup (the owner's ruling of 9 Dec 2026), and the relay re-checks every rule here, whatever the Mac checked first.

@@ -55,7 +55,7 @@ export function sessionTitleOf(
   matterTitle?: string
 ): string {
   const base = a.name ?? (a.role ? ROLE_NAMES[a.role] : undefined) ?? "Worker";
-  const matter = matterTitle?.replace(/\s+/g, " ").trim();
+  const matter = matterTitle?.replaceAll(/\s+/g, " ").trim();
   if (a.role !== null || matter === undefined || matter === "") {
     return base;
   }

@@ -30,11 +30,15 @@ const worker = Bun.serve({
     if (
       req.headers.get("X-Identity-Secret") !== secret ||
       new URL(req.url).pathname !== "/owner-voice"
-    )
+    ) {
       return new Response(null, { status: 401 });
-    if (req.method === "GET") return Response.json(pin);
-    if (req.headers.get("X-Priority") !== "interactive")
+    }
+    if (req.method === "GET") {
+      return Response.json(pin);
+    }
+    if (req.headers.get("X-Priority") !== "interactive") {
       return new Response(null, { status: 503 });
+    }
     await req.arrayBuffer();
     uploads++;
     return answer();
@@ -102,8 +106,9 @@ test("reject non-device, disabled, remote, oversized and invalid requests before
     );
   }
   expect(await call(new Uint8Array(1024 * 1024 + 1))).toBe(413);
-  for (const body of [pendantOgg(7), pendantOgg(21), new Uint8Array(40)])
+  for (const body of [pendantOgg(7), pendantOgg(21), new Uint8Array(40)]) {
     expect(await call(body)).toBe("retry");
+  }
   expect(uploads).toBe(before);
 });
 test("refuse uncertain, invalid or incompatible features and ambiguous owners", async () => {

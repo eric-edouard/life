@@ -86,11 +86,11 @@ export function portalOf(
 function portalRowsOf(bridge: string, bridges: string) {
   try {
     return readPortalRows(bridge, bridges);
-  } catch (e) {
-    if (e instanceof StoreShapeError) {
+  } catch (error) {
+    if (error instanceof StoreShapeError) {
       return [];
     }
-    throw e;
+    throw error;
   }
 }
 

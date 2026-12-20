@@ -410,10 +410,8 @@ async function installCertificate(extra?: string) {
       certificateTries += 1;
       certificateRetry = setTimeout(() => {
         certificateRetry = undefined;
-        hourly().catch((retried: Error) =>
-          console.error(
-            `Life: the web address's certificate: ${retried.message}`
-          )
+        hourly().catch((error: Error) =>
+          console.error(`Life: the web address's certificate: ${error.message}`)
         );
       }, wait);
       certificateRetry.unref();
@@ -453,8 +451,9 @@ async function renewOnce(extra?: string) {
     skipChallengeVerification: true,
     termsOfServiceAgreed: true,
   });
-  if ((extra || originalAddress) && !coversNames(cert, altNames))
+  if ((extra || originalAddress) && !coversNames(cert, altNames)) {
     throw new Error("Certificate does not cover all addresses");
+  }
   writePrivate(CERT, cert);
   writeState({ ...readWebAddressState(), renewFailed: undefined });
   serveSafely();
@@ -553,7 +552,7 @@ function changeAddress(name: string) {
       address,
       ...(state.domain ? [state.domain] : []),
     ];
-    if (!existsSync(CERT) || !coversNames(readFileSync(CERT, "utf8"), names)) {
+    if (!existsSync(CERT) || !coversNames(readFileSync(CERT, "utf-8"), names)) {
       await installCertificate(address);
     } else {
       serveSafely();
@@ -670,7 +669,7 @@ const renewIfDue = async (address: string): Promise<unknown> => {
     if (
       existsSync(CERT) &&
       (!originalAddress ||
-        coversNames(readFileSync(CERT, "utf8"), [
+        coversNames(readFileSync(CERT, "utf-8"), [
           address,
           originalAddress,
           ...(domain ? [domain] : []),

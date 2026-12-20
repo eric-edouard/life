@@ -99,12 +99,12 @@ test("setup keeps QR codes private, ignores stale events and reconnects only a l
   const page = serveSetup(undefined, undefined, undefined, live);
   const url = new URL(page.url);
   const headers = {
-    authorization: "Bearer " + url.hash.slice(1),
+    authorization: `Bearer ${url.hash.slice(1)}`,
     origin: url.origin,
   };
-  const api = url.origin + "/whatsapp";
+  const api = `${url.origin}/whatsapp`;
   const post = (action: string) =>
-    fetch(api + "/" + action, { headers, method: "POST" });
+    fetch(`${api}/${action}`, { headers, method: "POST" });
   try {
     live.receive({ type: "ready" }, child);
     expect(mode).toBe("pause");
@@ -112,13 +112,13 @@ test("setup keeps QR codes private, ignores stale events and reconnects only a l
     for (const action of ["import", "link", "unlink", "sync", "cancel"]) {
       expect(
         (
-          await fetch(api + "/" + action, {
+          await fetch(`${api}/${action}`, {
             headers: { ...headers, origin: "https://other.invalid" },
             method: "POST",
           })
         ).status
       ).toBe(403);
-      expect((await fetch(api + "/" + action, { method: "POST" })).status).toBe(
+      expect((await fetch(`${api}/${action}`, { method: "POST" })).status).toBe(
         401
       );
     }
@@ -140,7 +140,7 @@ test("setup keeps QR codes private, ignores stale events and reconnects only a l
     await post("link");
     live.receive({ id, type: "connected" }, child);
     expect(live.status().state).toBe("connected");
-    expect(readFileSync(file, "utf8").trim()).toBe('"sync"');
+    expect(readFileSync(file, "utf-8").trim()).toBe('"sync"');
     live.detached(child);
     expect(live.status().state).toBe("retrying");
     const again = whatsappLive(file, () => true);
@@ -254,8 +254,9 @@ test("drain after stop, retry a busy archive, and confirm only durable text", as
     },
     () => true,
     (record) => {
-      if ((record as typeof fixture).id === "B")
+      if ((record as typeof fixture).id === "B") {
         throw new Error("storage unavailable");
+      }
       if (busy) {
         busy = false;
         throw new Error("busy");

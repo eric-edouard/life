@@ -145,23 +145,30 @@ export async function readMacStepStatuses(
     }
     switch (s.id) {
       case "ai":
-      case "google":
+      case "google": {
         return stateOf(s.id);
-      case "transcription":
+      }
+      case "transcription": {
         return transcriptionStepStatus(currentSettings);
-      case "backup":
+      }
+      case "backup": {
         return backup;
-      case "pair":
+      }
+      case "pair": {
         return hasPairedPhone() ? "done" : "needed";
-      case "reach":
+      }
+      case "reach": {
         return connector ? "done" : "needed";
-      case "agents":
+      }
+      case "agents": {
         // Done once T3 offers his agents an account to run on (`AgentChoices`, written from T3's catalog).
         return (readAgentChoices()?.instances.length ?? 0) > 0
           ? "done"
           : "needed";
-      default:
+      }
+      default: {
         return stateOf(s.id);
+      }
     }
   };
   return new Map(

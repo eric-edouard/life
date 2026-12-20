@@ -421,9 +421,9 @@ async function servedOnce(
     res = await createMcpHandler(() => server.mcp, {}).fetch(req, {
       authInfo: { clientId, extra, scopes: [], token: "" },
     });
-  } catch (e) {
+  } catch (error) {
     await close();
-    throw e;
+    throw error;
   }
   if (!res.body) {
     await close();

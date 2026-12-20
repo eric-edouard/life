@@ -55,7 +55,7 @@ test("an export holds everything with its checksum and counts, and never a secre
   // A secret and a key in Life's state, as a real install has them: never exported. The test run's own are put back
   // after: other tests read them.
   const before = Object.values(SECRETS).map((p) =>
-    existsSync(p) ? readFileSync(p, "utf8") : undefined
+    existsSync(p) ? readFileSync(p, "utf-8") : undefined
   );
   writeSecret("oauth", "{}");
   writeSecret("localKey", "k");
@@ -637,7 +637,7 @@ test("an export never holds the embedded T3 server's folder, nor what a link in 
       []
     );
     expect(existsSync(join(dir, "state", "agent-service", "t3"))).toBe(false);
-    const manifest = readFileSync(join(dir, "manifest.json"), "utf8");
+    const manifest = readFileSync(join(dir, "manifest.json"), "utf-8");
     expect(manifest).not.toContain(outside);
     expect(manifest).not.toContain("auth.json");
     // Named, never copied.

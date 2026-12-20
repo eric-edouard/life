@@ -220,7 +220,7 @@ async function send(
 ) {
   let bytes: Uint8Array | null;
   try {
-    bytes = job.objectKey !== null ? await w.audio.get(job.objectKey) : null;
+    bytes = job.objectKey === null ? null : await w.audio.get(job.objectKey);
   } catch (error) {
     onAudioRead?.();
     back(w.db, job, `the audio store is unreachable: ${String(error)}`);

@@ -448,6 +448,6 @@ export function readCardActRows<T>(
     }
     return db
       .query<CardActRow, [string, number]>(`${cols} where at < ? ${order}`)
-      .all(q.before ?? "\uffff", q.limit);
+      .all(q.before ?? "\uFFFF", q.limit);
   }, indexPath);
 }

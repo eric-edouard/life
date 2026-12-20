@@ -54,7 +54,7 @@ it("derived-stores-listed: every path under memory's state folder is a listed st
   expect(unlisted).toEqual([]);
   const rules = readFileSync(
     join(LIFE_CODE_DIR, ".claude/rules/derived.md"),
-    "utf8"
+    "utf-8"
   );
   expect(
     DERIVED_STORES.map((s) => basename(s.paths[0] ?? "")).filter(

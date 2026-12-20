@@ -136,8 +136,8 @@ test("setup-explicit-known-step: an explicit done or broken step opens exactly t
 
 /** `name`'s declaration in the setup page's source, from `start` to the end of that function. */
 const setupSource = readFileSync(
-  new URL("./setup/setup.js", import.meta.url),
-  "utf8"
+  new URL("setup/setup.js", import.meta.url),
+  "utf-8"
 );
 const sourceOf = (start: string, fn: string) => {
   const from = setupSource.indexOf(start);
@@ -164,10 +164,10 @@ test("a change on the agents page alone redraws it (its state is in the snapshot
 test("a poll's list read before a tap's change never overwrites the newer list", async () => {
   type Rows = { instanceId: string }[];
   const answers: ((rows: Rows) => void)[] = [];
-  type AgentPollHarness = {
+  interface AgentPollHarness {
     readAgents: (isPoll?: boolean) => Promise<void>;
     tap: () => void;
-  };
+  }
   const isAgentPollHarness = (v: unknown): v is AgentPollHarness =>
     typeof v === "object" &&
     v !== null &&
@@ -216,8 +216,8 @@ const isStartVoiceFn = (v: unknown): v is StartVoiceFn =>
 
 const startVoice: StartVoiceFn = (() => {
   const source = readFileSync(
-    new URL("./setup/setup.js", import.meta.url),
-    "utf8"
+    new URL("setup/setup.js", import.meta.url),
+    "utf-8"
   );
   const body = source
     .split("async function startVoice() {")[1]
@@ -812,12 +812,12 @@ describe("windows-setup-progress", () => {
 
   test("windows-setup-far-blank: only a new step plays the entrance, and it never leaves a step hidden", () => {
     const css = readFileSync(
-      new URL("./setup/setup.css", import.meta.url),
-      "utf8"
+      new URL("setup/setup.css", import.meta.url),
+      "utf-8"
     );
     const js = readFileSync(
-      new URL("./setup/setup.js", import.meta.url),
-      "utf8"
+      new URL("setup/setup.js", import.meta.url),
+      "utf-8"
     );
     expect(css).not.toMatch(/\.body > \*\s*\{[^}]*animation/);
     expect(css).toMatch(/\.body\.enter > \*\s*\{[^}]*animation/);
@@ -877,12 +877,12 @@ describe("windows-setup-closing", () => {
 
   test("windows-pair-stuck: page reads time out, so a hung Life shows as not answering; the closing screen never auto-closes", () => {
     const run = readFileSync(
-      new URL("./setup/setup-run.js", import.meta.url),
-      "utf8"
+      new URL("setup/setup-run.js", import.meta.url),
+      "utf-8"
     );
     const page = readFileSync(
-      new URL("./setup/setup.js", import.meta.url),
-      "utf8"
+      new URL("setup/setup.js", import.meta.url),
+      "utf-8"
     );
     expect(run).toContain("signal: AbortSignal.timeout(READ_TIMEOUT_MS)");
     expect(page).toContain(

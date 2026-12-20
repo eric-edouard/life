@@ -134,7 +134,7 @@ try {
   ) {
     if (service.exitCode !== null || realTime() - began > 10 * MIN) {
       throw new Error(
-        `The speech service did not start: ${readFileSync(join(logs, "stderr.log"), "utf8")}`
+        `The speech service did not start: ${readFileSync(join(logs, "stderr.log"), "utf-8")}`
       );
     }
     await Bun.sleep(1000);
@@ -164,7 +164,7 @@ try {
     realTime() - sent,
   ]);
   const transcript = heard.words.map((w) => w.text).join(" ");
-  const normalized = transcript.toLowerCase().replace(/[^a-z ]/g, "");
+  const normalized = transcript.toLowerCase().replaceAll(/[^a-z ]/g, "");
   const missing = EXPECTED.filter(
     (word) => !normalized.split(/\s+/).includes(word)
   );

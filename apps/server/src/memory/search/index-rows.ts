@@ -65,7 +65,7 @@ const byOf = ({ channel, speaker }: IndexRow) =>
 
 /** An observation hit, with its date if it carries one, who said it when not him, a doubt, and where it comes from: `(channel "unit title"; people ids)`. */
 export const observationLine = (r: IndexRow) => {
-  const q = r.quote.replace(/\s+/g, " ");
+  const q = r.quote.replaceAll(/\s+/g, " ");
   const from = `${r.channel} "${clip(r.title ?? "", TITLE_MAX)}"${r.people ? `; ${r.people}` : ""}`;
   const about = `${r.when ? ` (for ${r.when})` : ""}${byOf(r)}${r.confidence < SURE_AT ? " (unsure)" : ""}`;
   return `- ${r.id} ${r.date} ${r.type}: ${r.text}${about} "${q.length > QUOTE_MAX ? `${sliceWellFormedOf(q, QUOTE_MAX)}…` : q}" (${from})`;

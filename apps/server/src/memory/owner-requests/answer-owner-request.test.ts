@@ -396,7 +396,7 @@ test("voice answers given at once are read and answered one at a time, and all l
     async () => {
       const now = open;
       await Bun.sleep(1);
-      seen.push(`read ${now.map((i) => i.id).join()}`);
+      seen.push(`read ${now.map((i) => i.id).join(",")}`);
       return now;
     }
   );

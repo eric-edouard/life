@@ -91,9 +91,11 @@ export async function openComputerHandoffAction(
       }
       return { id, opened: "setup-page" };
     }
-    case "none":
+    case "none": {
       return { id, opened: "none" };
-    default:
+    }
+    default: {
       return { id, opened: "none" };
+    }
   }
 }

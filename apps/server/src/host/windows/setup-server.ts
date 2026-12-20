@@ -71,10 +71,10 @@ const STATIC: Record<string, { file: string; type: string }> = {
 
 /** The brand's tokens, as the page reads them: the one source of its colours, less the Google Fonts import (the font is
  * served here instead: no request leaves the PC for the page). */
-const TOKENS = readFileSync(tokensCss, "utf8").replace(/^@import .*$/mu, "");
+const TOKENS = readFileSync(tokensCss, "utf-8").replace(/^@import .*$/mu, "");
 
 /** Life's L, in the page's own colour: the page inlines it (`currentColor`), so the mark is cream on black. */
-const MARK = readFileSync(mark, "utf8").replace(
+const MARK = readFileSync(mark, "utf-8").replace(
   /fill="[^"]*"/u,
   'fill="currentColor"'
 );
@@ -451,18 +451,24 @@ export function serveSetup(
       );
     })
     .post("/whatsapp/:action", async (c) => {
-      if (!isOwnOrigin(c.req.header("origin") ?? null, port))
+      if (!isOwnOrigin(c.req.header("origin") ?? null, port)) {
         return text("not this page", 403);
-      if (!whatsapp) return text("unavailable", 503);
+      }
+      if (!whatsapp) {
+        return text("unavailable", 503);
+      }
       const action = c.req.param("action");
       try {
         if (action === "import") {
           const result = await importWhatsappUpload(c.req.raw);
-          if (result.ok) onMutate?.();
+          if (result.ok) {
+            onMutate?.();
+          }
           return result;
         }
-        if (!(await whatsapp.command(action)))
+        if (!(await whatsapp.command(action))) {
           return text("not available", 409);
+        }
         onMutate?.();
         return new Response(null, { status: 204 });
       } catch {

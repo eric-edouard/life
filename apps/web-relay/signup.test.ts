@@ -405,8 +405,12 @@ test("relay-alias: only the authenticated host adds one alias, charged and notif
     await desk.answer({ ...request, original: "abcdef2346" }, mac)
   ).toHaveProperty("error");
   for (const bad of ["bad--name", "admin", "other", "retired", original]) {
-    if (bad === "other" || bad === "retired") store.add(bad, bad, account);
-    if (bad === "retired") store.retire(bad);
+    if (bad === "other" || bad === "retired") {
+      store.add(bad, bad, account);
+    }
+    if (bad === "retired") {
+      store.retire(bad);
+    }
     expect(await desk.answer({ ...request, name: bad }, mac)).toHaveProperty(
       "error"
     );
@@ -449,7 +453,9 @@ test("relay-alias-cap: an alias cannot bypass the weekly cap", async () => {
   const { desk, store, caa } = deskWith();
   const original = "abcdef2345";
   store.add(original, mac, account);
-  for (let i = 1; i < 10; i++) store.add("seed" + i, "host" + i, account);
+  for (let i = 1; i < 10; i++) {
+    store.add("seed" + i, "host" + i, account);
+  }
   expect(
     await desk.answer({ op: "alias", original, name: "garden-path" }, mac)
   ).toEqual({ error: "too many new addresses, try later" });

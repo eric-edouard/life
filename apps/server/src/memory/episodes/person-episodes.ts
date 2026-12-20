@@ -31,8 +31,8 @@ export async function readEpisodesWith(
           )
           .all(ref)
       ) ?? [];
-  } catch (e) {
-    throw new Error(REBUILDING, { cause: e });
+  } catch (error) {
+    throw new Error(REBUILDING, { cause: error });
   }
   const theirs = new Set(rows.map((r) => r.episode));
   const days = [...new Set(rows.map((r) => r.day))].toSorted();

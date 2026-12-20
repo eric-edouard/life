@@ -15,17 +15,20 @@ const linked = z.object({
   id: z.string().regex(/^[A-Za-z0-9_-]{1,256}$/u),
   sender: z.string().max(128).regex(person),
   senderName: z.string().max(512).optional(),
-  text: z.string().min(1).max(131072),
+  text: z.string().min(1).max(131_072),
   type: z.literal("message"),
 });
 
 // Only the archive process writes linked texts. No edits or media arrive from the Windows reader.
 export function appendLinkedWhatsapp(value: unknown, archive = ARCHIVE) {
   const result = linked.safeParse(value);
-  if (!result.success) return false;
-  const m = result.data;
-  if (!m.fromMe && !m.chat.endsWith("@g.us") && m.chat !== m.sender)
+  if (!result.success) {
     return false;
+  }
+  const m = result.data;
+  if (!m.fromMe && !m.chat.endsWith("@g.us") && m.chat !== m.sender) {
+    return false;
+  }
   return withWhatsappArchive(
     archive,
     (db) =>

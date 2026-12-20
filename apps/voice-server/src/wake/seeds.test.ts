@@ -49,7 +49,7 @@ function makeWavWithInfoChunk(pcmBytes: number): Uint8Array {
   header.writeUInt16LE(16, 34);
   header.write("LIST", 36, "ascii");
   header.writeUInt32LE(26, 40);
-  header.write("INFOISFT\x0e\x00\x00\x00Lavf61.0.100\x00\x00", 44, "latin1");
+  header.write("INFOISFT\x0E\x00\x00\x00Lavf61.0.100\x00\x00", 44, "latin1");
   header.write("data", 70, "ascii");
   header.writeUInt32LE(pcmBytes, 74);
   return Buffer.concat([header, Buffer.alloc(pcmBytes)]);
@@ -85,7 +85,7 @@ describe("wake onboarding seeds", () => {
       oggOpus(8),
       clip(149, 3000),
       clip(151, 3000),
-      clip(1001, 20020),
+      clip(1001, 20_020),
       Buffer.concat([valid, valid]),
     ]) {
       expect((await saveWakeSeed(bad, opts)).state).toBe("retry");
@@ -106,7 +106,7 @@ describe("wake onboarding seeds", () => {
     expect(bytes.readUInt16LE(34)).toBe(16);
     expect(bytes.readUInt32LE(40)).toBe(96_000);
     expect(bytes.byteLength).toBe(96_044);
-    expect((await saveWakeSeed(clip(1000, 20000), opts)).count).toBe(2);
+    expect((await saveWakeSeed(clip(1000, 20_000), opts)).count).toBe(2);
   });
 
   test("macOS handles FFmpeg metadata and removes temporary audio", async () => {

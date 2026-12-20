@@ -432,7 +432,7 @@ export const isObject = (v: unknown): v is Record<string, unknown> =>
 
 /** The settings in `path`; a missing file is every default, a corrupt one throws (never a silent switch of engine). */
 export function readSettings(path = SETTINGS): Settings {
-  const raw = existsSync(path) ? JSON.parse(readFileSync(path, "utf8")) : {};
+  const raw = existsSync(path) ? JSON.parse(readFileSync(path, "utf-8")) : {};
   return Settings.parse(raw);
 }
 

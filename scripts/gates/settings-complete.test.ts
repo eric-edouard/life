@@ -197,7 +197,7 @@ test("settings-complete: the server reads no `LIFE_*` variable that is his confi
     if (file.endsWith(".test.ts") || file.startsWith("test-")) {
       continue;
     }
-    for (const [, name] of readFileSync(join(dir, file), "utf8").matchAll(
+    for (const [, name] of readFileSync(join(dir, file), "utf-8").matchAll(
       /\benv\.(LIFE_\w+)/g
     )) {
       read.add(name as string);
@@ -212,7 +212,7 @@ test("settings-complete: every voice server switch and its vocabulary is a defin
   const api = JSON.parse(
     readFileSync(
       join(import.meta.dir, "../../apps/voice-server/openapi.json"),
-      "utf8"
+      "utf-8"
     )
   ).components.schemas;
   const switches = Object.entries(
@@ -423,10 +423,10 @@ test("phone-storage-complete: every Swift defaults key has an explicit non-setti
     .filter((f) => !PHONE_TEST_PATH.test(f))
     .sort((a, b) => a.localeCompare(b));
   const constants = files
-    .map((f) => readFileSync(join(dir, f), "utf8"))
+    .map((f) => readFileSync(join(dir, f), "utf-8"))
     .join("\n");
   const found = files.flatMap((file) => {
-    const source = readFileSync(join(dir, file), "utf8");
+    const source = readFileSync(join(dir, file), "utf-8");
     return phoneStorageKeysOf(source, `${source}\n${constants}`).map(
       (key) => key
     );
@@ -481,7 +481,7 @@ test("phone-storage-complete: literals, aliases and unresolved keys cannot bypas
 
 test("design settings fixture only names current setting definitions", () => {
   const fixture = JSON.parse(
-    readFileSync("fixtures/design/read_settings.json", "utf8")
+    readFileSync("fixtures/design/read_settings.json", "utf-8")
   );
   const keys = new Set(SETTING_DEFINITIONS.map((d) => d.key));
   for (const setting of fixture.settings) {
@@ -494,7 +494,7 @@ const SETTING_KEY_MEMBERSHIP = /\.contains\(setting\.key\)/;
 test("settings-visibility-needs: Swift Settings never selects visibility by a setting key", () => {
   const root = "apps/ios/Life/Settings";
   for (const file of new Glob("**/*.swift").scanSync(root)) {
-    const source = readFileSync(join(root, file), "utf8");
+    const source = readFileSync(join(root, file), "utf-8");
     expect(source, file).not.toMatch(SETTING_KEY_CHECK);
     expect(source, file).not.toMatch(SETTING_KEY_MEMBERSHIP);
   }
@@ -504,7 +504,7 @@ test("settings-write-trust-has-one-authorizer", () => {
   for (const file of ["setting-tools", "design-tools", "pairing-tools"]) {
     const source = readFileSync(
       `apps/server/src/host/http/tools/${file}.ts`,
-      "utf8"
+      "utf-8"
     );
     expect(source).toContain("writeAuthorizationOf(caller, said");
     expect(source).not.toContain("caller.hisWords(");

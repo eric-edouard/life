@@ -270,7 +270,7 @@ export const messageOf = (db: AgentService["db"], ask: Ask, entry?: number) => {
           `His reactions since his last ask (data, never his words; one he took off is not listed):\n${asDataOf("reactions", reactions.join("; "))}`,
         ]
       : []),
-    ...(setup !== undefined ? [setup] : []),
+    ...(setup === undefined ? [] : [setup]),
     `Handed work takes about: ${HANDED_KINDS.map((k) => `${k} ${durationOf(estimateOf(db, k))}`).join(", ")}.`,
   ].join("\n");
   return { text, told };

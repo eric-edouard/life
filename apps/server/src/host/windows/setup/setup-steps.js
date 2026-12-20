@@ -1,13 +1,13 @@
 // Pure HTML renderers and phone validation for the Windows setup page (`setup.js`).
 
 /** The page's one clock, in ms: every elapsed time and wait on the page reads it (the browser can't import `core/clock`). */
-export const pageNow = () => new Date().getTime();
+export const pageNow = () => Date.now();
 
 export const E164 = /^\+\d{6,15}$/;
 export const cleanPhone = (raw) =>
   String(raw ?? "")
     .trim()
-    .replace(/[\s().-]+/g, "");
+    .replaceAll(/[\s().-]+/g, "");
 export const invalidPhone = (raw) =>
   Boolean(raw?.trim()) && !E164.test(cleanPhone(raw));
 
@@ -147,7 +147,7 @@ const farAnswerOf = ({ FAR, aiIntegration, hasEnabledSources, picked }) => {
   }
   const choices = aiIntegration()?.howFarBack?.choices ?? [];
   const at = choices.findIndex((c) => c.from === picked()?.from);
-  return at >= 0 ? FAR[at] : null;
+  return at !== -1 ? FAR[at] : null;
 };
 
 /** The one cream answer at the foot for `id`, or null while the step has nothing to answer. */
@@ -157,26 +157,33 @@ export function stepAnswerOf(id, ctx) {
     return "Set up Life…";
   }
   switch (id) {
-    case "address":
+    case "address": {
       return S.web && !S.web.address && !S.web.customPick
         ? "Keep random address"
         : "Continue";
-    case "ai":
+    }
+    case "ai": {
       return S.flows.ai?.done === true ? "Continue" : null;
-    case "agents":
+    }
+    case "agents": {
       return AGENTS.signIn ? null : "Done";
-    case "backup":
+    }
+    case "backup": {
       if (S.backupKey) {
         return "I saved it";
       }
       return S.folders.length === 0 ? "Skip for now" : "Back up here";
-    case "computer":
+    }
+    case "computer": {
       return "Start";
-    case "done":
+    }
+    case "done": {
       return "Done";
-    case "far":
+    }
+    case "far": {
       return farAnswerOf(ctx);
-    case "langs":
+    }
+    case "langs": {
       if (S.computer?.speech && S.speechChoice !== "mai") {
         if (S.saveWhy) {
           return "Try again";
@@ -189,16 +196,20 @@ export function stepAnswerOf(id, ctx) {
           : "Install on this PC";
       }
       return S.voiceKeySet ? "Use cloud transcription" : null;
-    case "sources":
+    }
+    case "sources": {
       const label = sourcesAnswerOf(sources(), S.picked);
       return label === "Skip for now" &&
         S.settings?.sources?.includes("whatsapp")
         ? "Continue"
         : label;
-    case "you":
+    }
+    case "you": {
       return S.name.trim() && !invalidPhone(S.phone) ? "That’s me" : null;
-    default:
+    }
+    default: {
       return null;
+    }
   }
 }
 
@@ -248,7 +259,9 @@ export const progressBlock = (since) =>
   `<div class="tile progress" id="progress" role="status" aria-live="polite"><div class="plabel"></div><div class="bar indet"><i></i></div><div class="pmeta"><span class="ppct"></span>${clock(since)}</div></div>`;
 
 export function speechStatusOf(job) {
-  if (!job) return "";
+  if (!job) {
+    return "";
+  }
   if (job.state === "running") {
     return `${progressBlock(job.since)}<div class="chips"><button class="chip" type="button" data-cancel="speech">Cancel speech setup</button></div>`;
   }
@@ -707,9 +720,15 @@ const agentStateOf = (a) => {
   if (a.signedIn) {
     return a.account === undefined ? "Signed in" : `Signed in as ${a.account}`;
   }
-  if (AGENTS.signIn?.instanceId === a.instanceId) return "Signing in…";
-  if (a.canInstall) return "Not installed";
-  if (a.canSignIn) return "Not signed in";
+  if (AGENTS.signIn?.instanceId === a.instanceId) {
+    return "Signing in…";
+  }
+  if (a.canInstall) {
+    return "Not installed";
+  }
+  if (a.canSignIn) {
+    return "Not signed in";
+  }
   return a.note ?? (a.ready ? "Not signed in" : "Not ready");
 };
 
@@ -723,7 +742,7 @@ const agentSignInOf = (a) => {
   if (flow?.instanceId !== a.instanceId) {
     return "";
   }
-  const step = flow.step;
+  const { step } = flow;
   if (step.terminal === true) {
     return `<div class="say">This account requires signing in from a terminal.</div><div class="chips">${AGENT_CANCEL}</div>`;
   }
@@ -958,14 +977,15 @@ export function createStepsUI(ctx) {
       return `${mark()}<h2 class="q">Which languages are spoken around you?</h2><p class="lead">So Life hears your day right. Tick every one, even the occasional.</p><div class="vals">${pills}</div><div class="tile"><div class="say">This build offers cloud transcription only. If you choose it, Life sends whole recordings.</div>${key}<div class="priv">Sent to Microsoft Azure via OpenRouter with zero retention required, charged by use. Vocabulary hints may include names.</div></div>${whyLine(S.saveWhy)}`;
     },
     address() {
-      const web = S.web;
-      const title = mark() + '<h2 class="q">Your web address</h2>';
-      if (!web)
+      const { web } = S;
+      const title = `${mark()}<h2 class="q">Your web address</h2>`;
+      if (!web) {
         return (
           title +
           '<p class="lead">You can continue and choose an address later from setup.</p>' +
           whyLine(S.webMessage)
         );
+      }
       const current = web.address || web.name || "A random name";
       const details = web.address
         ? web.canChange
@@ -973,9 +993,9 @@ export function createStepsUI(ctx) {
           : "This address is reserved for this PC."
         : "Life checks availability and reserves your choice after your iPhone proves this installation. If the name is taken, return to Web address in setup.";
       const notice = web.pendingName
-        ? "Finishing " +
-          web.pendingName +
-          ".hostedbyme.app. Life will retry automatically."
+        ? `Finishing ${
+            web.pendingName
+          }.hostedbyme.app. Life will retry automatically.`
         : web.refused;
       const checked = S.checkedName && S.checkedName === S.webName;
       const choose = (!web.address || web.canChange) && !web.pendingName;

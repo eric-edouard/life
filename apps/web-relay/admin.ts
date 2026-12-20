@@ -97,13 +97,15 @@ const buttonsOf = (claim: Claim, token: string): Response => {
   return claim.kind === "kill"
     ? pageOf(
         `Kill switch: ${address}`,
-        `<p>Revoking either name disables both names and the connected domain for this installation.</p>` +
-          buttonOf(token, "revoke", `Revoke ${address}`) +
-          buttonOf(
-            token,
-            "revoke-pause",
-            `Revoke ${address} + PAUSE all new sign-ups`
-          )
+        `<p>Revoking either name disables both names and the connected domain for this installation.</p>${buttonOf(
+          token,
+          "revoke",
+          `Revoke ${address}`
+        )}${buttonOf(
+          token,
+          "revoke-pause",
+          `Revoke ${address} + PAUSE all new sign-ups`
+        )}`
       )
     : pageOf("Resume sign-ups", buttonOf(token, "resume", "Resume sign-ups"));
 };

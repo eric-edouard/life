@@ -23,7 +23,8 @@ import {
 } from "../../test-data/store-fixtures";
 import type { Turn } from "./hear-wake-words";
 import { hear, hearPress, spansIn, speechIn, wakes } from "./hear-wake-words";
-import { fold, type Pending } from "./hearing-queue";
+import { fold } from "./hearing-queue";
+import type { Pending } from "./hearing-queue";
 
 test('"hey Life" wakes Life as lifelog writes it (audit of 21 Oct), never an idiom', (): void => {
   for (const said of [

@@ -30,7 +30,7 @@ const probe = Bun.serve({
 });
 const port = String(probe.port);
 probe.stop(true);
-const base = "http://127.0.0.1:" + port;
+const base = `http://127.0.0.1:${port}`;
 const child = Bun.spawn([exe], {
   env: {
     AUDIO_DIR: join(state, "audio"),
@@ -49,14 +49,18 @@ const child = Bun.spawn([exe], {
 });
 try {
   const headers = {
-    Authorization: "Bearer " + token,
+    Authorization: `Bearer ${token}`,
     "Content-Type": "audio/ogg",
   };
-  const url = base + "/owner-voice/wake-seeds";
+  const url = `${base}/owner-voice/wake-seeds`;
   const status = async () => (await fetch(url, { headers })).json();
   for (let n = 0; n < 100; n++) {
-    if (child.exitCode !== null) throw new Error("voice server stopped");
-    if (await fetch(url).catch(() => null)) break;
+    if (child.exitCode !== null) {
+      throw new Error("voice server stopped");
+    }
+    if (await fetch(url).catch(() => null)) {
+      break;
+    }
     await Bun.sleep(100);
   }
   assert.equal((await fetch(url)).status, 401);
@@ -83,12 +87,12 @@ try {
   assert.equal(files.length, 1);
   assert.match(files[0]!, /^seed_.*\.wav$/);
   const wav = readFileSync(join(pos, files[0]!));
-  assert.equal(wav.readUInt32LE(24), 16000);
+  assert.equal(wav.readUInt32LE(24), 16_000);
   assert.equal(wav.readUInt16LE(22), 1);
   assert.equal(wav.readUInt16LE(34), 16);
-  assert.equal(wav.length - wav.indexOf("data") - 8, 160000);
+  assert.equal(wav.length - wav.indexOf("data") - 8, 160_000);
   if (process.platform === "win32") {
-    const baseline = await fetch(base + "/wake-model", { headers });
+    const baseline = await fetch(`${base}/wake-model`, { headers });
     assert.equal(baseline.status, 200);
     assert.deepEqual(
       Buffer.from(await baseline.arrayBuffer()),
@@ -102,7 +106,7 @@ try {
   for (const name of ["lk_ship_std.onnx", "lk_priv_all51.onnx"]) {
     writeFileSync(join(models, name), name);
     assert.equal(
-      await (await fetch(base + "/wake-model", { headers })).text(),
+      await (await fetch(`${base}/wake-model`, { headers })).text(),
       name
     );
   }

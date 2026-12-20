@@ -300,7 +300,9 @@ const observed = (what: string) => (error: unknown) => {
 async function unlistedWhy(client: T3Client, id: string) {
   try {
     const why = await readT3Refusal(client, id);
-    if (typeof why === "object") return why.signIn;
+    if (typeof why === "object") {
+      return why.signIn;
+    }
     return why === undefined
       ? undefined
       : `${id} isn't ready on the embedded T3: ${why}`;

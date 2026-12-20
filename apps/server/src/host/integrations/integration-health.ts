@@ -148,19 +148,25 @@ export function integrationHealthOf(f: IntegrationFacts): IntegrationHealth {
       : { state: "waiting_on_user", tone: "bad", why, word: "can't read" };
   }
   switch (f.kind) {
-    case "source":
+    case "source": {
       return sourceHealthOf(f);
-    case "pendant":
+    }
+    case "pendant": {
       return pendantHealthOf(f);
-    case "payments":
+    }
+    case "payments": {
       return paymentsHealthOf(f);
-    case "ai":
+    }
+    case "ai": {
       return aiHealthOf(f);
-    case "google":
+    }
+    case "google": {
       // Signed out, its sign-in requirement has already stopped it: here it reads his Google accounts.
       return { state: "working", tone: "ok", word: "connected" };
-    default:
+    }
+    default: {
       return voiceHealthOf(f);
+    }
   }
 }
 

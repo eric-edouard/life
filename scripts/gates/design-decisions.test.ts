@@ -25,7 +25,7 @@ const OVER_CONTENT_GLASS = /glassEffect\(\.(?:regular|overContent)/u;
 const SUPERSEDED = /^superseded by `([\w-]+)`$/;
 
 const root = join(import.meta.dir, "../..");
-const read = (path: string) => readFileSync(join(root, path), "utf8");
+const read = (path: string) => readFileSync(join(root, path), "utf-8");
 const ios = "apps/ios/";
 const SHARED_WORD = /GlanceCopy\.(\w+)/g;
 const COPY_DECLARATION = /static let (\w+) = ("(?:[^"\\]|\\.)*")/g;
@@ -36,7 +36,7 @@ const sharedWords = new Map(
 );
 const phone = (path: string) =>
   read(ios + path)
-    .replace(/^\s*\/\/.*$/gm, "")
+    .replaceAll(/^\s*\/\/.*$/gm, "")
     .replace(
       SHARED_WORD,
       (whole, name: string) => sharedWords.get(name) ?? whole

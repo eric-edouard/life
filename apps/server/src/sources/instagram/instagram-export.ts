@@ -65,7 +65,7 @@ export function decoded(s: string) {
   }
   const read = Buffer.from(s, "latin1").toString("utf8");
   // Bytes that are no UTF-8 were written as they are (a real "é"): kept.
-  return read.includes("\ufffd") ? s : read;
+  return read.includes("\uFFFD") ? s : read;
 }
 
 const isFile = (path: string) =>
@@ -184,7 +184,7 @@ const readPart = (dir: string, file: string): z.infer<typeof Chat> => {
   if (lstatSync(path).size > MAX_JSON) {
     throw new Error(`${basename(dir)}/${file} is too large to be a chat`);
   }
-  return Chat.parse(JSON.parse(readFileSync(path, "utf8")));
+  return Chat.parse(JSON.parse(readFileSync(path, "utf-8")));
 };
 
 const addChatFolder = (

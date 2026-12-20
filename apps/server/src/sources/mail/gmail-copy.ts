@@ -131,7 +131,7 @@ const addressOf = (value: string) =>
 const displayNameOf = (value: string) => {
   const at = value.search(IN_BRACKETS);
   return (
-    (at > 0 ? value.slice(0, at) : "").trim().replace(/^"|"$/g, "") || null
+    (at > 0 ? value.slice(0, at) : "").trim().replaceAll(/^"|"$/g, "") || null
   );
 };
 
@@ -289,11 +289,13 @@ async function insertNew(
     let got: GmailMessage;
     try {
       got = await opts.get(id);
-    } catch (e) {
-      if (!(e instanceof z.ZodError || GONE.test((e as Error).message))) {
-        throw e;
+    } catch (error) {
+      if (
+        !(error instanceof z.ZodError || GONE.test((error as Error).message))
+      ) {
+        throw error;
       }
-      log("source.read", { ...errorOf(e), ok: false, source: "gmail" });
+      log("source.read", { ...errorOf(error), ok: false, source: "gmail" });
       continue;
     }
     // A draft can later be sent with the same id. Keep it out of both the archive and the undated cache.

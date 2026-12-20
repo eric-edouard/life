@@ -124,7 +124,7 @@ esac`
   return {
     code: run.exitCode,
     out: run.stdout.toString(),
-    version: readFileSync(join(String(apps), "Life.app/version"), "utf8"),
+    version: readFileSync(join(String(apps), "Life.app/version"), "utf-8"),
   };
 }
 

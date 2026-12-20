@@ -68,7 +68,7 @@ const dirs = () => ({
 });
 
 const ANA = [
-  said("Ana LÃ³pez", T, { content: garbled("Café at 5? \u{1f600}") }),
+  said("Ana LÃ³pez", T, { content: garbled("Café at 5? \u{1F600}") }),
   said(ME, T + 1000, { content: "Liked a message" }),
   said(ME, T + 2000, {}),
   said(ME, T + 3000, {
@@ -111,10 +111,10 @@ function anaAndBen() {
 }
 
 test("an export's chat parts are read as what each message is worth: words decoded, reactions and empty messages dropped, a share its link, a call a notice, files by their name in the chat's own folder", () => {
-  expect(decoded(garbled("déjà \u{1f600}"))).toBe("déjà \u{1f600}");
+  expect(decoded(garbled("déjà \u{1F600}"))).toBe("déjà \u{1F600}");
   const root = anaAndBen();
   // Words that were written right (bytes that are no UTF-8) are kept as they are.
-  expect(decoded("caf\u00e9")).toBe("caf\u00e9");
+  expect(decoded("caf\u00E9")).toBe("caf\u00E9");
   expect(isInstagramExport(root)).toBe(true);
   const parts = [...readExportChatParts(root)];
   expect(parts.map((c) => [c.id, c.title])).toStrictEqual([
@@ -123,7 +123,7 @@ test("an export's chat parts are read as what each message is worth: words decod
   ]);
   const [ana] = parts;
   expect(ana?.messages.map((m) => [m.ms - T, m.isCall, m.text])).toStrictEqual([
-    [0, false, "Café at 5? \u{1f600}"],
+    [0, false, "Café at 5? \u{1F600}"],
     [3000, false, "https://example.com/reel/1"],
     [4000, true, "Ana López started a video chat"],
     [64_000, true, "Video chat ended"],
@@ -173,7 +173,7 @@ test("an export is copied once: a second import adds nothing, its rows are read 
   const read = readBridged(INSTAGRAM, new Date(0), undefined, { archive });
   // With no bridge and no earlier copy, a chat is named by its export id and a person by their name.
   expect(read.map((e) => [e.chat, e.sender, e.text])).toStrictEqual([
-    ["10001", "Ana López", "Café at 5? \u{1f600}"],
+    ["10001", "Ana López", "Café at 5? \u{1F600}"],
     ["10002", "Ben Ito", "hello"],
     ["10001", "me", "https://example.com/reel/1"],
     ["10001", "Ana López", "Ana López started a video chat"],

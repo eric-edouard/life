@@ -156,7 +156,7 @@ const stepOf = (s: LoginStep, fallbackFlow?: string) => ({
   ...(s.display_and_wait && {
     display: { data: s.display_and_wait.data, type: s.display_and_wait.type },
   }),
-  ...(fallbackFlow !== undefined ? { fallbackFlow } : {}),
+  ...(fallbackFlow === undefined ? {} : { fallbackFlow }),
   ...(s.user_input && {
     fields: (s.user_input.fields ?? []).map((f) => ({
       description: f.description,
@@ -342,7 +342,7 @@ function appKeysStepOf(
   return {
     status: "step" as const,
     step: {
-      ...(alternate !== undefined ? { fallbackFlow: alternate } : {}),
+      ...(alternate === undefined ? {} : { fallbackFlow: alternate }),
       fields: pending.map(({ isNumber, path }) => ({
         id: path,
         name: path.split(".").pop() ?? path,

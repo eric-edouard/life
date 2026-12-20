@@ -211,7 +211,7 @@ test("a wake needs a proven pause after the greeting, even when the phone stops 
   });
   // Pre-wake fragments wait until the wake pause completes, then close separately so the wake block stays small.
   expect(
-    close(8_000, { end: 6200, start: 5500 }, [span(0, 4), span(5, 3)]).last
+    close(8000, { end: 6200, start: 5500 }, [span(0, 4), span(5, 3)]).last
   ).toBeNull();
   expect(
     close(12_000, { end: 6200, start: 5500 }, [span(0, 4), span(5, 3)])

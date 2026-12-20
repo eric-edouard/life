@@ -57,7 +57,7 @@ const HERE: Install = {
   state: LIFE_STATE_DIR,
 };
 type Part = "archive" | "data" | "state";
-const PARTS: Part[] = ["state", "archive", "data"];
+const PARTS: Part[] = new Set(["state", "archive", "data"]);
 
 const short = (
   have: Record<string, number>,
@@ -70,10 +70,7 @@ const short = (
 /** A manifest path's part (`data/x` is data's `x`; `notes/<asg>.md` an agent service notes file), and the path inside it; one that leaves its part is refused. */
 const partOf = (p: string) => {
   const [part, ...rest] = p.split("/");
-  if (
-    !(PARTS.includes(part as Part) || part === "notes") ||
-    rest.includes("..")
-  ) {
+  if (!(PARTS.has(part as Part) || part === "notes") || rest.includes("..")) {
     throw new Error(`${p} is no path of an export: nothing was changed`);
   }
   return { part: part as Part | "notes", path: rest.join("/") };

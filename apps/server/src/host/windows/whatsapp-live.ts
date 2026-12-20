@@ -24,8 +24,13 @@ type State =
   | "unlinking"
   | "unlink-failed"
   | "qr";
-type Request = { mode: Mode; id: number };
-type Peer = { send: (msg: Request) => void };
+interface Request {
+  mode: Mode;
+  id: number;
+}
+interface Peer {
+  send: (msg: Request) => void;
+}
 
 export function whatsappLive(
   file = choice,
@@ -79,7 +84,9 @@ export function whatsappLive(
     }
   }
   function handle(value: unknown, child: Peer) {
-    if (!isObject(value)) return;
+    if (!isObject(value)) {
+      return;
+    }
     if (value.type === "ready") {
       peer = child;
       if (mode !== "pause" && mode !== "unlink" && !on()) {
@@ -90,7 +97,9 @@ export function whatsappLive(
       }
       return;
     }
-    if (child !== peer || value.id !== id || mode === "pause") return;
+    if (child !== peer || value.id !== id || mode === "pause") {
+      return;
+    }
     qr = "";
     if (
       value.type === "qr" &&
@@ -122,15 +131,23 @@ export function whatsappLive(
   return {
     receive,
     detached(child: Peer) {
-      if (peer !== child) return;
+      if (peer !== child) {
+        return;
+      }
       peer = undefined;
       qr = "";
-      if (mode === "sync") state = "retrying";
-      if (mode === "link") state = "starting";
+      if (mode === "sync") {
+        state = "retrying";
+      }
+      if (mode === "link") {
+        state = "starting";
+      }
     },
     status: () => ({ state, qr }),
     async command(action: string) {
-      if (busy) return false;
+      if (busy) {
+        return false;
+      }
       busy = true;
       try {
         if (action === "link" || action === "sync") {
@@ -138,18 +155,23 @@ export function whatsappLive(
             !["idle", "failed", "paused", "retrying", "unlink-failed"].includes(
               state
             )
-          )
+          ) {
             return false;
+          }
           await enable();
           start(action);
         } else if (action === "pause" || action === "cancel") {
-          if (action === "cancel" && mode !== "link") return false;
+          if (action === "cancel" && mode !== "link") {
+            return false;
+          }
           writeJson(file, action === "cancel" ? "off" : "paused");
           stop(action === "cancel" ? "idle" : "paused");
         } else if (action === "unlink") {
           writeJson(file, "paused");
           start("unlink");
-        } else return false;
+        } else {
+          return false;
+        }
         return true;
       } finally {
         busy = false;
@@ -175,7 +197,9 @@ const readDevice: Reader = async (mode, signal, emit) => {
   );
   let stopped = false;
   const stop = () => {
-    if (stopped) return;
+    if (stopped) {
+      return;
+    }
     stopped = true;
     child.stdin.end();
   };
@@ -183,12 +207,16 @@ const readDevice: Reader = async (mode, signal, emit) => {
   try {
     for await (const line of linesFrom(child.stdout)) {
       // Drain buffered messages even after stop. The helper confirms delivery only after our reply.
-      if (line.length > 1024 * 1024) throw new Error("Invalid device event");
+      if (line.length > 1024 * 1024) {
+        throw new Error("Invalid device event");
+      }
       const saved = await emit(JSON.parse(line));
       if (!stopped && saved !== undefined) {
         child.stdin.write(saved ? "1" : "0");
         await child.stdin.flush();
-        if (!saved) stop();
+        if (!saved) {
+          stop();
+        }
       }
     }
   } finally {
@@ -213,24 +241,36 @@ export function whatsappReader(
     clearTimeout(retry);
     active?.abort();
     const { id, mode } = request;
-    if (mode === "pause") return;
+    if (mode === "pause") {
+      return;
+    }
     const controller = new AbortController();
     active = controller;
     const { signal } = controller;
     previous = previous.then(async () => {
-      if (signal.aborted || (mode !== "unlink" && !on())) return;
+      if (signal.aborted || (mode !== "unlink" && !on())) {
+        return;
+      }
       let reason = "";
       let connected = mode === "sync";
       let loggedOut = false;
       try {
         await read(mode, signal, async (value) => {
-          if (!isObject(value)) return;
+          if (!isObject(value)) {
+            return;
+          }
           if (value.type === "message") {
-            if (mode === "unlink" || !on()) return false;
+            if (mode === "unlink" || !on()) {
+              return false;
+            }
             for (const delay of [0, 50, 250]) {
-              if (delay) await Bun.sleep(delay);
+              if (delay) {
+                await Bun.sleep(delay);
+              }
               try {
-                if (append(value)) arrived();
+                if (append(value)) {
+                  arrived();
+                }
                 return true; // also a replay of an already stored ID
               } catch {
                 // Retry a busy archive without logging private text or acknowledging the line.
@@ -238,7 +278,9 @@ export function whatsappReader(
             }
             return false;
           }
-          if (signal.aborted) return;
+          if (signal.aborted) {
+            return;
+          }
           if (value.type === "unlinked") {
             loggedOut = true;
             reply({ id, type: "unlinked" });
@@ -259,7 +301,9 @@ export function whatsappReader(
       } catch {
         // Never forward helper output, device details or private text as an error.
       }
-      if (signal.aborted || loggedOut) return;
+      if (signal.aborted || loggedOut) {
+        return;
+      }
       reply({ id, type: "error", reason });
       if (connected && on()) {
         retry = setTimeout(
@@ -271,15 +315,18 @@ export function whatsappReader(
   }
   return {
     request(value: unknown) {
-      if (!isObject(value) || typeof value.id !== "number") return;
+      if (!isObject(value) || typeof value.id !== "number") {
+        return;
+      }
       const { id, mode } = value;
       if (
         mode === "sync" ||
         mode === "unlink" ||
         mode === "link" ||
         mode === "pause"
-      )
+      ) {
         run({ id, mode });
+      }
     },
     close() {
       clearTimeout(retry);
@@ -290,7 +337,9 @@ export function whatsappReader(
 }
 
 export function listenForWhatsapp(arrived: () => void) {
-  if (!process.send) return;
+  if (!process.send) {
+    return;
+  }
   const reader = whatsappReader((msg) => process.send?.(msg), arrived);
   process.on("message", reader.request);
   process.send({ type: "ready" });

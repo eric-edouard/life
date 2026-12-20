@@ -40,7 +40,7 @@ const WITH_PARTS = [
   "message-file-description.v3",
 ];
 const file = (p: string) =>
-  readFileSync(join(LIFE_CODE_DIR, "prompts", `${p}.md`), "utf8");
+  readFileSync(join(LIFE_CODE_DIR, "prompts", `${p}.md`), "utf-8");
 
 it("with every part on, each prompt keeps its own name", () => {
   const was = settings().personal;

@@ -65,12 +65,12 @@ export function provision<T = Record<string, unknown>>(
 }
 
 // The bridge states it comes back from by itself: not a block.
-const PASSING = [
+const PASSING = new Set([
   "CONNECTED",
   "CONNECTING",
   "BACKFILLING",
   "TRANSIENT_DISCONNECT",
-];
+]);
 
 /** One of his logins on a bridge, with the state it last reported (none yet just after a start). */
 export interface Login {
@@ -82,16 +82,14 @@ export function bridgeBlockOf(bridge: string, logins: Login[]) {
   if (logins.length === 0) {
     return `${bridge} bridge not linked`;
   }
-  const down = logins.find(
-    (l) => !PASSING.includes(l.state?.state_event ?? "")
-  );
+  const down = logins.find((l) => !PASSING.has(l.state?.state_event ?? ""));
   return down
     ? `${bridge} bridge ${down.state?.state_event ?? "unknown"}${down.state?.message ? `: ${down.state.message}` : ""}`
     : undefined;
 }
 
 /** A login state the bridge won't leave by itself: he must sign in again. */
-const SIGNED_OUT = ["BAD_CREDENTIALS", "LOGGED_OUT"];
+const SIGNED_OUT = new Set(["BAD_CREDENTIALS", "LOGGED_OUT"]);
 
 /** Whether he must sign the bridge in (the fix asks', the Mac's sign-in): a login signed out, or none ever; else none. */
 export function signInOf(
@@ -100,7 +98,7 @@ export function signInOf(
   if (logins.length === 0) {
     return "never-linked";
   }
-  return logins.some((l) => SIGNED_OUT.includes(l.state?.state_event ?? ""))
+  return logins.some((l) => SIGNED_OUT.has(l.state?.state_event ?? ""))
     ? "signed-out"
     : undefined;
 }
@@ -114,7 +112,7 @@ export async function readLogins(bridge: string) {
   const signal = AbortSignal.timeout(TEST ? 30_000 : 3000);
   const { logins } = await provision(bridge, "whoami", { signal });
   if (!Array.isArray(logins)) {
-    throw new Error(`${bridge}: whoami answered 200 with no logins list`);
+    throw new TypeError(`${bridge}: whoami answered 200 with no logins list`);
   }
   return logins as Login[];
 }
@@ -122,8 +120,8 @@ export async function readLogins(bridge: string) {
 export async function readBlock(bridge: string) {
   try {
     return bridgeBlockOf(bridge, await readLogins(bridge));
-  } catch (e) {
-    return `${bridge} bridge not answering: ${thrownErrorOf(e).message}`;
+  } catch (error) {
+    return `${bridge} bridge not answering: ${thrownErrorOf(error).message}`;
   }
 }
 

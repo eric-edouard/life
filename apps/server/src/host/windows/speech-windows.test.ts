@@ -66,7 +66,7 @@ test("offline model switching validates the new files, preserves the last workin
           join(
             home,
             "model",
-            "parakeet-" + env.LIFE_SPEECH_MODEL + "-pin",
+            `parakeet-${env.LIFE_SPEECH_MODEL}-pin`,
             "weights"
           )
         );

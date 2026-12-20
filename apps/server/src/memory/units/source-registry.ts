@@ -66,7 +66,7 @@ export const registryProblemsOf = (
     ...listed
       .filter((n) => !names.includes(n))
       .map((n) => `${n} is registered but not in SOURCE_NAMES`),
-    ...(choices && choices.join() !== names.join()
+    ...(choices && choices.join(",") !== names.join(",")
       ? ["the settings sources choices differ from SOURCE_NAMES, in order"]
       : []),
   ];

@@ -151,16 +151,20 @@ function isEngineDoneOf(
   e: Awaited<ReturnType<typeof readEngineCheck>>
 ) {
   switch (r.kind) {
-    case "install":
+    case "install": {
       return e.installed;
-    case "sign_in":
+    }
+    case "sign_in": {
       return e.signedIn;
-    case "credits":
+    }
+    case "credits": {
       return e.credits === null
         ? !e.online && e.keys.every((k) => k.set)
         : e.credits > 0;
-    default:
+    }
+    default: {
       return true;
+    }
   }
 }
 
@@ -171,21 +175,26 @@ export function isDoneOf(
   reads: FactReads
 ): boolean {
   switch (r.kind) {
-    case "permission":
+    case "permission": {
       return reads.fullDiskAccess === "done";
-    case "sign_in":
+    }
+    case "sign_in": {
       // Google is done once one of his accounts still works; Claude's is the engine check's (`isEngineDoneOf`).
       return r.with === "google"
         ? reads.google?.some((a) => a.valid) === true
         : r.with !== "network" || reads.bridges.get(name)?.signedIn !== false;
-    case "key":
+    }
+    case "key": {
       return reads.bridges.get(name)?.needsKeys !== true;
-    case "device":
+    }
+    case "device": {
       return r.what === "phone"
         ? !reads.missing.get(name)
         : !reads.life?.ok || Boolean(reads.life.value.pendant);
-    default:
+    }
+    default: {
       return true;
+    }
   }
 }
 

@@ -220,12 +220,12 @@ const productionFiles = () =>
     .filter((p) => !p.endsWith(".test.ts"))
     .map((p) => ({
       path: p.slice("apps/server/src/".length),
-      text: readFileSync(join(LIFE_CODE_DIR, p), "utf8"),
+      text: readFileSync(join(LIFE_CODE_DIR, p), "utf-8"),
     }));
 
 const readServer = (path: string) => {
   try {
-    return readFileSync(join(SERVER, path), "utf8");
+    return readFileSync(join(SERVER, path), "utf-8");
   } catch {
     return null;
   }

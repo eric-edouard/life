@@ -93,7 +93,7 @@ function addSettledJobWithTurn(
   }
 ) {
   const jobId = crypto.randomUUID();
-  const completedAt = new Date(opts.captureEndMs + 5_000);
+  const completedAt = new Date(opts.captureEndMs + 5000);
   db.insert(transcriptionJobs)
     .values({
       audioSha256: crypto.randomUUID().replaceAll("-", "").padEnd(64, "0"),
@@ -265,14 +265,14 @@ describe("assessWakeDrift", () => {
       const t = base + (i + 1) * 60_000;
       addSettledJobWithTurn(db, {
         captureEndMs: t + 10_000,
-        captureStartMs: t - 5_000,
+        captureStartMs: t - 5000,
         personId: ownerId,
         text: "Hey Life check my calendar",
-        turnEndMs: t + 4_000,
+        turnEndMs: t + 4000,
         turnStartMs: t,
       });
       if (i < 8) {
-        addCandidate(db, t - 200, t + 1_300);
+        addCandidate(db, t - 200, t + 1300);
       }
     }
 
@@ -296,13 +296,13 @@ describe("assessWakeDrift", () => {
       const t = base + (i + 1) * 600_000;
       addSettledJobWithTurn(db, {
         captureEndMs: t + 10_000,
-        captureStartMs: t - 5_000,
+        captureStartMs: t - 5000,
         personId: otherId,
         text: "nice weather today",
-        turnEndMs: t + 4_000,
+        turnEndMs: t + 4000,
         turnStartMs: t,
       });
-      addCandidate(db, t, t + 1_500);
+      addCandidate(db, t, t + 1500);
     }
 
     const result = assessWakeDrift(db, config);
@@ -313,7 +313,7 @@ describe("assessWakeDrift", () => {
   });
 
   test("quiet candidate on turnless job is ambiguous, and other-threshold telemetry is ignored", () => {
-    const db = testDb().db;
+    const { db } = testDb();
     seedOwnerAndOther(db);
     const base = Date.now() - 3 * 3_600_000;
 

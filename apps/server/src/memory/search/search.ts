@@ -530,7 +530,7 @@ export async function search(
     mailHits(words, o, vector, { candidates: mail, near: near.mail }),
   ]);
   return withIndex((db) => [
-    ...(note !== undefined ? [note, ""] : []),
+    ...(note === undefined ? [] : [note, ""]),
     ...situations,
     ...(found.length > 0
       ? [

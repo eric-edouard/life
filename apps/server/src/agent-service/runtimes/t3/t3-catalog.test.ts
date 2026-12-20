@@ -186,7 +186,7 @@ test("the owner's choices come from the catalog: each instance, model and reason
     "agent-choices.json"
   );
   const choices = await refreshAgentChoices(client, path);
-  expect(JSON.parse(readFileSync(path, "utf8"))).toEqual(choices);
+  expect(JSON.parse(readFileSync(path, "utf-8"))).toEqual(choices);
   expect(selectionChoicesOf(choices).map((c): unknown => c.value)).toEqual([
     {
       instanceId: "studio_one",

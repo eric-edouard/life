@@ -119,7 +119,7 @@ export function t3RefusalOf(
   config: T3Config,
   instanceId: string
 ): string | { signIn: string } | undefined {
-  const settings = config.settings;
+  const { settings } = config;
   if ((settings?.toolHooks ?? []).length === 0) {
     return "T3 runs without the send guard's tool hooks (it didn't take Life's settings)";
   }
@@ -233,7 +233,9 @@ export async function requireT3Selection(
   );
   if (!instance) {
     const why = await readT3Refusal(client, s.instanceId);
-    if (typeof why === "object") throw new SelectionRefused(why.signIn);
+    if (typeof why === "object") {
+      throw new SelectionRefused(why.signIn);
+    }
     throw new SelectionRefused(
       `${s.instanceId} can't run agents on T3 now (${why ?? "it just left T3's list"}): pick another in Settings › Agents`
     );

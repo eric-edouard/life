@@ -66,8 +66,8 @@ export interface WhatsappExport {
 export const EXPORT_SLICE = 8;
 
 /** The lines as WhatsApp writes them: without its invisible marks, its BOM and its narrow no-break spaces. */
-const BOM = /\ufeff/gu;
-const NARROW = /[\u202f\u00a0]/g;
+const BOM = /\uFEFF/gu;
+const NARROW = /[\u202F\u00A0]/g;
 const LINES = /\r?\n/;
 const linesOf = (text: string): string[] =>
   stripDirectionMarks(text)
@@ -266,7 +266,7 @@ export const readWhatsappExport = (
   path: string,
   o: { atWall: AtWall; ownerNames: string[] }
 ) =>
-  parseWhatsappExport(readFileSync(chatFileOf(path), "utf8"), {
+  parseWhatsappExport(readFileSync(chatFileOf(path), "utf-8"), {
     ...o,
     name: exportChatNameOf(path),
   });
@@ -315,7 +315,7 @@ function pausedCopies(data?: string, archive = ARCHIVE) {
       const at = join(dir, file);
       try {
         // The owner names and zone are not needed to fail on a shape.
-        parseWhatsappExport(readFileSync(at, "utf8"), {
+        parseWhatsappExport(readFileSync(at, "utf-8"), {
           atWall: (day, hm) => `${day}T${hm}:00.000Z`,
           ownerNames: [],
         });

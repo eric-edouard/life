@@ -123,8 +123,8 @@ export async function archiveFailing(now = clock().getTime()) {
 function touch(stamp: string, step: string) {
   try {
     writeFileSync(stamp, "");
-  } catch (e) {
-    log("run.error", { ...errorOf(e), step });
+  } catch (error) {
+    log("run.error", { ...errorOf(error), step });
   }
 }
 

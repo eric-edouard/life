@@ -145,9 +145,13 @@ export function readOwnerEvidence(
     .where(eq(people.isOwner, true))
     .limit(2)
     .all();
-  if (owners.length > 1) return null;
+  if (owners.length > 1) {
+    return null;
+  }
   const personId = owners[0]?.id;
-  if (!personId) return { personId, reference: undefined };
+  if (!personId) {
+    return { personId, reference: undefined };
+  }
   const reference =
     db
       .select()

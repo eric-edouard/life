@@ -94,7 +94,7 @@ const codeOf = () => {
       LIFE_CODE_DIR,
       ["apps/server/src", "scripts", "apps/voice-server", "packages/voice-db"],
       [".ts"]
-    ).map((f) => [f, readFileSync(join(LIFE_CODE_DIR, f), "utf8")])
+    ).map((f) => [f, readFileSync(join(LIFE_CODE_DIR, f), "utf-8")])
   );
   return code;
 };
@@ -465,7 +465,7 @@ test("the phone's Kit reads and writes wire instants only through Wire/WireDates
       LIFE_CODE_DIR,
       [KIT_SOURCES, "apps/ios/LifeWire/Sources"],
       [".swift"]
-    ).map((f) => [f, readFileSync(join(LIFE_CODE_DIR, f), "utf8")] as const)
+    ).map((f) => [f, readFileSync(join(LIFE_CODE_DIR, f), "utf-8")] as const)
   );
   expect(kit.size).toBeGreaterThan(0);
   expect(
@@ -483,7 +483,7 @@ listedTest(
   () => {
     // Its exact length (all lines), so a cap is never left above the file; under 800, it leaves CAPS.
     const over = Object.keys(CAPS).map((path) => {
-      const lines = readFileSync(join(LIFE_CODE_DIR, path), "utf8")
+      const lines = readFileSync(join(LIFE_CODE_DIR, path), "utf-8")
         .trimEnd()
         .split(LINE_BREAK).length;
       return [path, lines, lines > 800];
@@ -494,7 +494,7 @@ listedTest(
     // Guard total lines (including blanks/comments) on every other server production file, script, voice file and Swift
     // file: none may silently drift past 800.
     const totalCapEntries = Object.keys(TOTAL_LINE_CAPS).map((path) => {
-      const lines = readFileSync(join(LIFE_CODE_DIR, path), "utf8")
+      const lines = readFileSync(join(LIFE_CODE_DIR, path), "utf-8")
         .trimEnd()
         .split(LINE_BREAK).length;
       return [path, lines, lines > 800];
@@ -510,7 +510,7 @@ listedTest(
         ["apps/design", "apps/server/src/host/windows/setup"],
         [".ts", ".tsx", ".js"]
       ),
-    ].map((f) => [f, readFileSync(join(LIFE_CODE_DIR, f), "utf8")] as const);
+    ].map((f) => [f, readFileSync(join(LIFE_CODE_DIR, f), "utf-8")] as const);
     const uncappedOver = [
       ...[...codeOf()].filter(
         ([f]) => !(f.startsWith("apps/server/src/") && f.endsWith(".test.ts"))
@@ -534,7 +534,7 @@ listedTest(
       ["apps", "scripts", "packages"],
       [".ts"]
     ).flatMap((f) => {
-      const n = readFileSync(join(LIFE_CODE_DIR, f), "utf8")
+      const n = readFileSync(join(LIFE_CODE_DIR, f), "utf-8")
         .split(LINE_BREAK)
         .filter((line) => line.length > 600).length;
       const cap = LONG_LINES[f] ?? 0;
@@ -576,7 +576,7 @@ test("nothing outside the agent service imports it", () => {
 test("the Claude plugin is self-contained, and the server imports nothing from it", () => {
   const Plugin = "apps/claude-plugin";
   const outside = repoFiles(LIFE_CODE_DIR, [Plugin], [".ts"]).flatMap((f) =>
-    [...readFileSync(join(LIFE_CODE_DIR, f), "utf8").matchAll(SPEC)]
+    [...readFileSync(join(LIFE_CODE_DIR, f), "utf-8").matchAll(SPEC)]
       .map(([, spec = ""]) =>
         spec.startsWith(".") ? join(dirname(f), spec) : spec
       )
@@ -695,7 +695,7 @@ test("a relay's files import nothing outside its own folder", () => {
   expect(files.length).toBeGreaterThan(0);
   expect(
     files.flatMap((f) =>
-      importsOutsideItsRelayOf(f, readFileSync(join(LIFE_CODE_DIR, f), "utf8"))
+      importsOutsideItsRelayOf(f, readFileSync(join(LIFE_CODE_DIR, f), "utf-8"))
     )
   ).toEqual([]);
   // The rule itself: an import out of the folder, or of a workspace package, is caught; one inside it is not.
@@ -721,7 +721,7 @@ test("a relay's files import nothing outside its own folder", () => {
 // Data cascades from raw to Life's readings, never back (prompts audit R4): a day-time matter writer never imports a
 // reader of what the night summarizes from its own output (situations, pages, personas, histories, day records). The
 // observer is shown his `truth/` project entries, never the project situation it feeds.
-const SUMMARY_READERS = [
+const SUMMARY_READERS = new Set([
   "communication-style-read",
   "communication-styles",
   "style-samples",
@@ -738,7 +738,7 @@ const SUMMARY_READERS = [
   "read-person-page",
   "situation-parts",
   "situations",
-];
+]);
 const DAY_WRITERS = [
   "matter-arrival",
   "matter-candidates",
@@ -757,7 +757,7 @@ test("case observer-reads-project-entry: no day-time matter writer imports a rea
       }
       return [...text.matchAll(FROM)]
         .map((m) => basename(m[1] ?? ""))
-        .filter((to) => SUMMARY_READERS.includes(to))
+        .filter((to) => SUMMARY_READERS.has(to))
         .map((to) => `${w} imports ${to}`);
     })
   ).toEqual([]);

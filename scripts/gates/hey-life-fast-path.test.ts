@@ -10,7 +10,7 @@ import { blockFrom } from "../../apps/voice-server/src/cut/cutter";
 // watcher overlapping-speaker wake -> deduped server receipt.
 
 const ROOT = join(import.meta.dir, "../..");
-const read = (rel: string) => readFileSync(join(ROOT, rel), "utf8");
+const read = (rel: string) => readFileSync(join(ROOT, rel), "utf-8");
 
 describe("hey-life-fast-path regression gate", () => {
   test("iPhone wake upload window stays >= 25 s so trailing speech + 2 s pause bypasses 15 s background throttle", () => {

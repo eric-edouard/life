@@ -333,7 +333,7 @@ export function sendRefusalOf(
   const text = powershell
     ? raw
         .toLowerCase()
-        .replace(/\b(life|gh|gog|resend)(?:\.exe)?["']?(?=\s)/g, "$1")
+        .replaceAll(/\b(life|gh|gog|resend)(?:\.exe)?["']?(?=\s)/g, "$1")
     : raw;
   for (const rule of SEND_RULES) {
     const why =
@@ -399,7 +399,7 @@ export function programsOf(command: string) {
     const words = part.trim().split(SPACES);
     const at = words.findIndex((w) => !SETS_ENV.test(w));
     const program = words[at]?.split("/").at(-1) ?? "";
-    if (at < 0 || !PROGRAM.test(program)) {
+    if (at === -1 || !PROGRAM.test(program)) {
       return [];
     }
     const sub = words[at + 1] ?? "";

@@ -211,9 +211,9 @@ export const speechIn = (store: Store, conversation: string, from: string) => {
 /** True when a span holds only the greeting phrase (or a wake-marked name-only "Life.") with no question after it yet. */
 const isBareGreeting = (quote: string) =>
   quote
-    .replace(new RegExp(wakes().wake, "gi"), "")
+    .replaceAll(new RegExp(wakes().wake, "gi"), "")
     .replace(LEADING_NAME, "")
-    .replace(/[\s.,!?;:'"()-]+/g, "").length === 0;
+    .replaceAll(/[\s.,!?;:'"()-]+/g, "").length === 0;
 
 /** True when `turn` was already covered by `prior`'s recorded end timestamp (index-shift safe). */
 const isCoveredByPrior = (

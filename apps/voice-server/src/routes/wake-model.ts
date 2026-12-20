@@ -32,8 +32,12 @@ export function wakeStateDirOf(platform = process.platform): string | null {
 
 const defaultWakeModelPath = (): string | null => {
   const root = wakeStateDirOf();
-  if (!root || (process.platform !== "darwin" && process.platform !== "win32"))
+  if (
+    !root ||
+    (process.platform !== "darwin" && process.platform !== "win32")
+  ) {
     return null;
+  }
   const modelsDir = join(root, "wake-eval", "models");
   const priv = join(modelsDir, DEFAULT_MODEL_NAME);
   if (existsSync(priv)) {
@@ -53,7 +57,7 @@ const defaultWakeModelPath = (): string | null => {
     return bundledInApp;
   }
   const bundledInRepo = resolve(
-    dirname(fileURLToPath(import.meta.url)),
+    import.meta.dirname,
     "../../assets",
     SHIPPED_FALLBACK_MODEL_NAME
   );
@@ -159,7 +163,9 @@ export function readWakeManifestBaseline(
 
 const settingsThreshold = (): number | null => {
   const root = wakeStateDirOf();
-  if (!root) return null;
+  if (!root) {
+    return null;
+  }
   const settingsPath = join(root, "settings.json");
   if (!existsSync(settingsPath)) {
     return null;

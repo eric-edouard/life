@@ -22,7 +22,7 @@ import { quietIn } from "../store/index";
 import { keptAt } from "../transcribe/index";
 import type { ClassifiedExample } from "./drift";
 
-const CLIP_DURATION_S = 2.0;
+const CLIP_DURATION_S = 2;
 const CLIP_DURATION_MS = CLIP_DURATION_S * 1000;
 const QUIET_PAD_MS = 500;
 

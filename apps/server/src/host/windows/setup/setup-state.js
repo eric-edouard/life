@@ -6,7 +6,9 @@ import { cleanPhone, E164, pageNow } from "./setup-steps.js";
 
 /** Pairing ends Windows setup, so choose the address just before it. */
 export const STEPS = SETUP_CATALOG.pages.flatMap((id) => {
-  if (id === "messaging" || id === "address") return [];
+  if (id === "messaging" || id === "address") {
+    return [];
+  }
   return id === "pair" ? ["address", id] : [id];
 });
 /** The languages setup offers, in the design's order. */
@@ -119,19 +121,25 @@ export function memoryLanguage() {
 /** Which answers make a step unnecessary: the AI's only once it works, so a broken one keeps its step. */
 export function isKnown(id) {
   switch (id) {
-    case "ai":
+    case "ai": {
       return started() && S.ai === null && aiIntegration()?.state === "working";
-    case "backup":
+    }
+    case "backup": {
       return S.hasBackup && S.backupKey === null;
-    case "far":
+    }
+    case "far": {
       return aiIntegration()?.howFarBack?.picked !== undefined;
-    case "you":
+    }
+    case "you": {
       return started();
-    case "agents":
+    }
+    case "agents": {
       // Opened from outside (its setup step or the tray): never a step of the first setup.
       return true;
-    default:
+    }
+    default: {
       return false;
+    }
   }
 }
 
@@ -151,7 +159,7 @@ export function nextStep() {
 export function stepNow() {
   const all = live();
   const at = all.indexOf(S.current);
-  return at >= 0 ? S.current : (all[0] ?? "pair");
+  return at !== -1 ? S.current : (all[0] ?? "pair");
 }
 
 /** The step's place among the ones he still has to answer. */

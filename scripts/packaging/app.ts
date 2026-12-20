@@ -105,7 +105,7 @@ async function sparkle() {
   const unpacked = join(FRAMEWORKS, ".sha256");
   if (
     existsSync(unpacked) &&
-    (await readFile(unpacked, "utf8")) === SPARKLE.sha256
+    (await readFile(unpacked, "utf-8")) === SPARKLE.sha256
   ) {
     return;
   }
@@ -289,8 +289,14 @@ const unpackVoiceTools = async (): Promise<void> => {
       resticDest,
     ]),
     run([
-      ...["tar", "-xzf", uvArchive, "-C", helpers],
-      ...["--strip-components", "1", `${basename(uv.url, ".tar.gz")}/uv`],
+      "tar",
+      "-xzf",
+      uvArchive,
+      "-C",
+      helpers,
+      "--strip-components",
+      "1",
+      `${basename(uv.url, ".tar.gz")}/uv`,
     ]),
   ]);
   const uvDest = join(helpers, "uv");
@@ -358,7 +364,7 @@ const bundleEmbeddedT3 = async (): Promise<void> => {
     "sha256",
     JSON.stringify([
       EMBEDDED_T3_PIN,
-      await readFile(join(import.meta.dir, "embedded-t3-build.ts"), "utf8"),
+      await readFile(join(import.meta.dir, "embedded-t3-build.ts"), "utf-8"),
       process.arch,
     ]),
     16

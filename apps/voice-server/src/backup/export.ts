@@ -179,7 +179,7 @@ export async function exportArchive(
   await mkdir(folder, { recursive: true });
   try {
     if (resume) {
-      const prior = await readFile(join(folder, "manifest.json"), "utf8")
+      const prior = await readFile(join(folder, "manifest.json"), "utf-8")
         .then((text) => JSON.parse(text) as Manifest)
         .catch(() => null);
       if (
@@ -325,7 +325,7 @@ export async function importArchive(
   const lock = holdArchive(databasePath);
   try {
     const m = JSON.parse(
-      await readFile(join(folder, "manifest.json"), "utf8")
+      await readFile(join(folder, "manifest.json"), "utf-8")
     ) as Manifest;
     if (m.app !== EXPORT_APP || m.format !== FORMAT || !m.files[ARCHIVE]) {
       throw new Error(`not a lifelog export of format ${FORMAT}`);

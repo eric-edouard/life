@@ -113,7 +113,7 @@ export function readAnsweredCorrectionsPage(
     syncAnsweredChecksInDb(db);
     const corrections: Correction[] = [];
     let lastAt: string | undefined;
-    for (const r of answeredRowsBefore(db, q.before ?? "\uffff", q.limit + 1)) {
+    for (const r of answeredRowsBefore(db, q.before ?? "\uFFFF", q.limit + 1)) {
       const c = correctionOfAnswer(
         { ...r, note: r.note ?? undefined, schemaVersion: 1 },
         r.ending === 1

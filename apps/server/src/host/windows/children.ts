@@ -223,7 +223,9 @@ export function startChild(
     stdout: log,
     windowsHide: true,
   });
-  if (whatsapp) child.exited.then(() => whatsapp.detached(child));
+  if (whatsapp) {
+    child.exited.then(() => whatsapp.detached(child));
+  }
   const line = containmentLineOf(
     containOrEnd(child.pid),
     clock().toISOString()

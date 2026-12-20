@@ -127,8 +127,8 @@ describe("wake clips", () => {
       audio,
       [
         {
-          captureEndMs: base + 4_000,
-          captureStartMs: base + 2_000,
+          captureEndMs: base + 4000,
+          captureStartMs: base + 2000,
           jobId,
           kind: "fn",
           objectKey: `audio/${jobId}.ogg`,
@@ -157,7 +157,7 @@ describe("wake clips", () => {
     expect(result.skipped).toBe(1);
     expect(result.extracted[0]?.kind).toBe("fn");
     // Temp .ogg input must be removed.
-    expect(existsSync(join(workDir, `src-${jobId}-${base + 2_000}.ogg`))).toBe(
+    expect(existsSync(join(workDir, `src-${jobId}-${base + 2000}.ogg`))).toBe(
       false
     );
   });

@@ -89,9 +89,9 @@ export async function ended<T extends Record<string, unknown>>(
     const result = await work();
     await rec.end({ ...result, outcome: "ok" });
     return result;
-  } catch (e) {
-    await rec.end({ ...errorOf(e), outcome: "failed" });
-    throw e;
+  } catch (error) {
+    await rec.end({ ...errorOf(error), outcome: "failed" });
+    throw error;
   }
 }
 
@@ -171,9 +171,9 @@ export async function begin(
     ): Promise<T | undefined> {
       try {
         return await work();
-      } catch (e) {
+      } catch (error) {
         stats.failed += 1;
-        rec.error(e, what);
+        rec.error(error, what);
       }
       return undefined;
     },
@@ -313,9 +313,9 @@ export async function inBatches<T>(
       try {
         await mkdir(bdir, { recursive: true });
         await one(batches[i] as T, bdir);
-      } catch (e) {
+      } catch (error) {
         failed = true;
-        throw e;
+        throw error;
       }
     }
   };

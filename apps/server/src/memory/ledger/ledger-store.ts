@@ -134,7 +134,7 @@ export function readLedgerForTodoPrefix(
       .query<{ raw_json: string; seq: number }, [string, string]>(
         "select seq, raw_json from ledger_lines where target >= ? and target < ?"
       )
-      .all(prefix, `${prefix}\uffff`)
+      .all(prefix, `${prefix}\uFFFF`)
       .toSorted((a, b) => a.seq - b.seq)
       .map((r) => JSON.parse(r.raw_json) as LedgerEntry);
   }, indexPath);

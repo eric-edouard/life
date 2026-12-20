@@ -52,13 +52,13 @@ export function speechInstallation(
     if (controller.signal.aborted || !local()) {
       job.state = "cancelled";
       job.line = "Speech setup stopped.";
-    } else if (result.code !== 0) {
-      job.state = "failed";
-      job.line = result.error || "Life couldn’t install local speech.";
-    } else {
+    } else if (result.code === 0) {
       job.state = "installed";
       job.line = "Local speech installed.";
       reconcile?.();
+    } else {
+      job.state = "failed";
+      job.line = result.error || "Life couldn’t install local speech.";
     }
   }
   return {

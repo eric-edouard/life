@@ -257,9 +257,9 @@ async function readVoice(c: Pick<RequestForOwner, "ref">): Promise<Voice> {
     undefined,
     undefined,
     people
-  ).catch((e: Error) => {
+  ).catch((error: Error) => {
     throw notDone(
-      `the voice guesses behind ${c.ref} cannot be read now (${e.message}).`
+      `the voice guesses behind ${c.ref} cannot be read now (${error.message}).`
     );
   });
   const item = queue.find(
@@ -519,7 +519,7 @@ const notYetOf = (c: RequestForOwner, a: OwnerAnswer) => {
         kind: "step-not-yet",
         ...(matterId === undefined ? {} : { matter: matterId }),
         ref: c.ref,
-        ...((c.subject ?? "") !== "" ? { step: c.subject ?? undefined } : {}),
+        ...((c.subject ?? "") === "" ? {} : { step: c.subject ?? undefined }),
         until,
       },
     ],

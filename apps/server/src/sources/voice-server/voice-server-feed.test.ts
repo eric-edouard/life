@@ -800,7 +800,7 @@ describe("voice-replay-preservation", (): void => {
         "Incomplete voice replay"
       );
       expect({
-        cursor: JSON.parse(await readFile(projection.cursor, "utf8")),
+        cursor: JSON.parse(await readFile(projection.cursor, "utf-8")),
         retained: db.query("select turn_index from refold_turn_seen").values(),
         turns: db.query("select turn_index from turns").values(),
       }).toStrictEqual({ cursor: { cursor: "1" }, retained: [[1]], turns: [] });

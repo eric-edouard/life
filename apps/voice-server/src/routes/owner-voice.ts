@@ -66,8 +66,9 @@ export function ownerVoiceRoutes({ config, db }: Services) {
           !seconds ||
           seconds < 8 ||
           seconds > 20
-        )
+        ) {
           return c.json({ state: "retry" as const }, 200);
+        }
         return c.json({ state: await setup(c.req.raw.signal, bytes) }, 200);
       }
     )

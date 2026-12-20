@@ -63,7 +63,7 @@ export const WINDOWS_HOST: HostPlatform = {
     if (!existsSync(SETUP_PAGE_FILE)) {
       throw notDone("Life's setup page is not running here.");
     }
-    const page = readFileSync(SETUP_PAGE_FILE, "utf8").trim();
+    const page = readFileSync(SETUP_PAGE_FILE, "utf-8").trim();
     await openInBrowser(setupPageUrlOf(page, step.page));
   },
   pairAddress: async (read) => ((await hasPhoneLink()) ? read() : undefined),

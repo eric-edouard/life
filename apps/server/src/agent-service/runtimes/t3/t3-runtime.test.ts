@@ -1265,7 +1265,7 @@ test("Send can launch while the presence check still waits for T3", async () => 
     ...f.deps,
     clientOf: (endpoint) => {
       const client = f.deps.clientOf(endpoint);
-      const config = client.config;
+      const { config } = client;
       client.config = async () => {
         client.config = config;
         started.resolve();

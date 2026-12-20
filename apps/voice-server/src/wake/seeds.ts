@@ -119,10 +119,16 @@ interface SeedOptions {
 function seedStorage(opts: SeedOptions) {
   const platform = opts.platform ?? process.platform;
   const root = opts.stateDir ?? wakeStateDirOf(platform);
-  if (!root || !isAbsolute(root)) return null;
+  if (!root || !isAbsolute(root)) {
+    return null;
+  }
   const dir = seedsDirOf(root);
-  if (platform === "win32") return { dir, ffmpeg: null };
-  if (platform !== "darwin") return null;
+  if (platform === "win32") {
+    return { dir, ffmpeg: null };
+  }
+  if (platform !== "darwin") {
+    return null;
+  }
   const ffmpeg = resolveLocalFfmpeg(opts.ffmpegBinary, platform);
   return ffmpeg ? { dir, ffmpeg } : null;
 }
@@ -131,11 +137,11 @@ function statusOf(dir?: string): WakeSeedStatus {
   const count = dir ? countSeedWavs(dir) : 0;
   return {
     count,
-    state: !dir
-      ? "unavailable"
-      : count >= WAKE_SEED_TARGET
+    state: dir
+      ? count >= WAKE_SEED_TARGET
         ? "ready"
-        : "needed",
+        : "needed"
+      : "unavailable",
     target: WAKE_SEED_TARGET,
   };
 }
@@ -149,7 +155,9 @@ export async function saveWakeSeed(
   opts: SeedOptions = {}
 ): Promise<WakeSeedStatus> {
   const storage = seedStorage(opts);
-  if (!storage) return statusOf();
+  if (!storage) {
+    return statusOf();
+  }
   const { dir, ffmpeg } = storage;
   const id = `${clock().getTime()}_${crypto.randomUUID().slice(0, 8)}`;
   const tempInput = join(dir, `.tmp_${id}.ogg`);
@@ -163,10 +171,14 @@ export async function saveWakeSeed(
       const ok = opts.transcodeFn
         ? await opts.transcodeFn(tempInput, tempWav)
         : await transcodeOggToWav(ffmpeg, tempInput, tempWav);
-      if (!ok) return retry();
+      if (!ok) {
+        return retry();
+      }
     } else {
       const wav = await decodeSeed(oggBytes);
-      if (!wav) return retry();
+      if (!wav) {
+        return retry();
+      }
       writeFileSync(tempWav, wav);
     }
     // Validate the decoded 16 kHz mono PCM16 WAV `data` chunk duration so concatenated Ogg streams cannot exceed 20 s.

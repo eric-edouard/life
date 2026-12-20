@@ -257,7 +257,7 @@ function commonPrefix(previous: Pick<Valid, "turns">, refs: TurnRef[]) {
     refs[i] &&
     turnKey(t.jobId, t.turnIndex) === turnKey(refs[i].jobId, refs[i].turnIndex);
   const differs = previous.turns.findIndex((t, i) => !same(t, i));
-  return differs < 0 ? previous.turns.length : differs;
+  return differs === -1 ? previous.turns.length : differs;
 }
 
 // What the previous run said of the voices heard in its first `prefix` turns (there its turn ids

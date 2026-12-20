@@ -67,24 +67,32 @@ export function whatsappSetup(draw, visible) {
   async function refresh() {
     const current = ++revision;
     const answer = await readJson("/whatsapp", 5000);
-    if (current !== revision || !visible()) return;
+    if (current !== revision || !visible()) {
+      return;
+    }
     view.state = answer?.state ?? "unavailable";
     view.image = answer?.image ?? "";
     draw();
   }
   async function poll() {
-    if (polling || !visible()) return;
+    if (polling || !visible()) {
+      return;
+    }
     clearTimeout(timer);
     polling = true;
     try {
       await refresh();
     } finally {
       polling = false;
-      if (visible()) timer = setTimeout(poll, 2000);
+      if (visible()) {
+        timer = setTimeout(poll, 2000);
+      }
     }
   }
   async function post(action, file) {
-    if (file) view.uploading = true;
+    if (file) {
+      view.uploading = true;
+    }
     revision++;
     view.message = "";
     view.image = "";
@@ -97,7 +105,7 @@ export function whatsappSetup(draw, visible) {
           ...(file && { "X-File-Name": encodeURIComponent(file.name) }),
         },
         body: file,
-        signal: AbortSignal.timeout(file ? 60000 : 10000),
+        signal: AbortSignal.timeout(file ? 60_000 : 10_000),
       });
       if (file) {
         const answer = await result.json();
@@ -110,13 +118,17 @@ export function whatsappSetup(draw, visible) {
       }
       if (result.ok && (file || action === "link" || action === "sync")) {
         const settings = await readJson("/settings");
-        if (settings) S.settings = settings;
+        if (settings) {
+          S.settings = settings;
+        }
       }
     } catch {
       view.message =
         "Life couldn’t confirm the result. Check the connection and try again.";
     } finally {
-      if (file) view.uploading = false;
+      if (file) {
+        view.uploading = false;
+      }
       draw();
       await refresh();
     }
@@ -125,14 +137,21 @@ export function whatsappSetup(draw, visible) {
     const file = body.querySelector("#whatsapp-file");
     file.onchange = () => {
       const selected = file.files?.[0];
-      if (selected) post("import", selected);
+      if (selected) {
+        post("import", selected);
+      }
     };
     for (const el of body.querySelectorAll("[data-whatsapp]")) {
       el.onclick = () => {
-        if (S.busy) return;
+        if (S.busy) {
+          return;
+        }
         const action = el.dataset.whatsapp;
-        if (action === "import") file.click();
-        else post(action);
+        if (action === "import") {
+          file.click();
+        } else {
+          post(action);
+        }
       };
     }
   }

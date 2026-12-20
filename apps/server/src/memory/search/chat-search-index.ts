@@ -116,7 +116,7 @@ function searchRowidOf(db: Database, at: string, old?: number) {
         .get(next.at)?.n ?? next.n) + 1;
   }
   if (!Number.isSafeInteger(n)) {
-    throw new Error("Search index instant exceeds its rowid range");
+    throw new TypeError("Search index instant exceeds its rowid range");
   }
   if (db.query("select 1 from messages where n = ?").get(n)) {
     for (const row of db

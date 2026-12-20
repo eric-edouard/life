@@ -169,8 +169,8 @@ export function signupDesk(deps: SignupDeps) {
         rootPem: deps.rootPem,
       });
       return null;
-    } catch (e) {
-      return `attestation refused: ${(e as Error).message}`;
+    } catch (error) {
+      return `attestation refused: ${(error as Error).message}`;
     }
   };
 
@@ -202,7 +202,9 @@ export function signupDesk(deps: SignupDeps) {
       // A returning Mac with a new ACME account: same name, its CAA record now names the new account.
       await dns.setNameRecords(held.name, caaOf(accountUri));
       const alias = store.aliasOf(macId);
-      if (alias) await dns.setNameRecords(alias, caaOf(accountUri));
+      if (alias) {
+        await dns.setNameRecords(alias, caaOf(accountUri));
+      }
       if (store.byMac(macId)?.retired_at) {
         await Promise.all(
           store
@@ -228,12 +230,16 @@ export function signupDesk(deps: SignupDeps) {
       held.retired_at ||
       held.name !== original ||
       !/^[a-z2-7]{10}$/.test(original)
-    )
+    ) {
       return { error: "no eligible address" };
+    }
     const alias = store.aliasOf(macId);
-    if (alias)
+    if (alias) {
       return alias === name ? addressOf(name) : { error: "already changed" };
-    if (store.isSignupsPaused()) return { error: "signups paused" };
+    }
+    if (store.isSignupsPaused()) {
+      return { error: "signups paused" };
+    }
     return await allocate(macId, held.account_uri, name, true);
   }
 
@@ -261,7 +267,9 @@ export function signupDesk(deps: SignupDeps) {
         return { error: "address retired or signups paused" };
       }
       store.addAlias(picked, macId, at.toISOString());
-    } else store.add(picked, macId, accountUri, at.toISOString());
+    } else {
+      store.add(picked, macId, accountUri, at.toISOString());
+    }
     deps.onNewName?.({
       at,
       cap: NEW_PER_WEEK,
@@ -331,18 +339,22 @@ export function signupDesk(deps: SignupDeps) {
             ),
           };
         }
-        case "check":
+        case "check": {
           return statusOf(request.name);
-        case "alias":
+        }
+        case "alias": {
           return await bounded(macId, () =>
             oneAtATime(() => aliasFor(macId, request.original, request.name))
           );
-        case "signup":
+        }
+        case "signup": {
           return await bounded(macId, () =>
             oneAtATime(() => signup(request, macId))
           );
-        default:
+        }
+        default: {
           return await bounded(macId, () => ownDomain(request.domain, macId));
+        }
       }
     },
   };

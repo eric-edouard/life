@@ -29,14 +29,18 @@ function status(
   sample?: z.infer<typeof Sample>
 ): State {
   const owner = readOwnerEvidence(db, model, RECOGNITION.minEvidenceSeconds);
-  if (!owner) return "unavailable";
+  if (!owner) {
+    return "unavailable";
+  }
   if (owner.reference) {
     return owner.reference.durationSeconds >= RECOGNITION.minEvidenceSeconds &&
       Embedding.safeParse(owner.reference.embedding).success
       ? "ready"
       : "unavailable";
   }
-  if (!sample) return "needed";
+  if (!sample) {
+    return "needed";
+  }
   saveOwnerVoice(db, owner.personId, sample);
   return "ready";
 }
@@ -48,17 +52,23 @@ export function ownerVoiceSetup(db: Db, config: Config) {
     audio?: Uint8Array<ArrayBuffer>
   ): Promise<State> => {
     const { IDENTITY_SECRET: secret, IDENTITY_URL: base } = config;
-    if (!base || !secret || config.IDENTITY_RECOGNITION === "off")
+    if (!base || !secret || config.IDENTITY_RECOGNITION === "off") {
       return "unavailable";
+    }
     const url = new URL("/owner-voice", base);
     // Setup audio may only reach the host's own speech worker. Never use a proxy or follow a redirect.
     if (
       url.protocol !== "http:" ||
       !["127.0.0.1", "[::1]"].includes(url.hostname)
-    )
+    ) {
       return "unavailable";
-    if (audio && saving) return "busy";
-    if (audio) saving = true;
+    }
+    if (audio && saving) {
+      return "busy";
+    }
+    if (audio) {
+      saving = true;
+    }
     const signal = AbortSignal.any([
       caller,
       AbortSignal.timeout(audio ? 30_000 : 3000),
@@ -71,33 +81,46 @@ export function ownerVoiceSetup(db: Db, config: Config) {
     } as const;
     try {
       const info = await fetch(url, options);
-      if (!info.ok) return info.status === 503 ? "busy" : "unavailable";
+      if (!info.ok) {
+        return info.status === 503 ? "busy" : "unavailable";
+      }
       const model = Model.parse(await info.json());
       const state = status(db, model);
-      if (!audio || state !== "needed") return state;
+      if (!audio || state !== "needed") {
+        return state;
+      }
       const response = await fetch(url, {
         ...options,
         method: "POST",
         headers: { ...options.headers, "X-Priority": "interactive" },
         body: audio,
       });
-      if (response.status === 400) return "retry";
-      if (!response.ok) return response.status >= 500 ? "busy" : "unavailable";
+      if (response.status === 400) {
+        return "retry";
+      }
+      if (!response.ok) {
+        return response.status >= 500 ? "busy" : "unavailable";
+      }
       const result = await response.json();
-      if (result?.retry === true) return "retry";
+      if (result?.retry === true) {
+        return "retry";
+      }
       const sample = Sample.safeParse(result);
       if (
         !sample.success ||
         sample.data.modelId !== model.modelId ||
         sample.data.modelRevision !== model.modelRevision
-      )
+      ) {
         return "unavailable";
+      }
       signal.throwIfAborted();
       return inTransaction(db, (tx) => status(tx, model, sample.data));
     } catch {
       return audio ? "busy" : "unavailable";
     } finally {
-      if (audio) saving = false;
+      if (audio) {
+        saving = false;
+      }
     }
   };
 }

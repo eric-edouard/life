@@ -31,7 +31,8 @@ import {
   extractWakeClips,
   resolveLocalFfmpeg,
 } from "./clips";
-import { assessWakeDrift, type WakeDriftAssessment } from "./drift";
+import { assessWakeDrift } from "./drift";
+import type { WakeDriftAssessment } from "./drift";
 import { countSeedWavs, seedsDirOf } from "./seeds";
 
 const MAX_MAC_LOAD_1M = 12;
@@ -117,7 +118,7 @@ export function defaultScriptPath(platform = process.platform): string | null {
   // Packaged Life.app (Contents/Helpers/voice-server -> Contents/Resources/retrain-wake-model.py)
   // and repo checkout paths.
   const execDir = dirname(process.execPath);
-  const here = dirname(fileURLToPath(import.meta.url));
+  const here = import.meta.dirname;
   const candidates = [
     resolve(execDir, "../Resources/retrain-wake-model.py"),
     join(execDir, "retrain-wake-model.py"),

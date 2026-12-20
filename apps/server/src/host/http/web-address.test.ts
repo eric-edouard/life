@@ -681,13 +681,15 @@ test("web-address-change: replay a lost reservation, repair a healthy single-nam
           "-days",
           "90",
           "-subj",
-          "/CN=" + original,
+          `/CN=${original}`,
           "-addext",
-          "subjectAltName=" + names.map((n) => "DNS:" + n).join(","),
+          `subjectAltName=${names.map((n) => "DNS:" + n).join(",")}`,
         ],
         { stderr: "pipe" }
       );
-      if (result.exitCode !== 0) throw new Error(result.stderr.toString());
+      if (result.exitCode !== 0) {
+        throw new Error(result.stderr.toString());
+      }
       return result.stdout.toString();
     };
     writePrivate(
@@ -749,8 +751,8 @@ test("web-address-change: replay a lost reservation, repair a healthy single-nam
 });
 
 test("only replace the managed connector origin", () => {
-  const old = "https://old.example.org",
-    next = "https://new.example.org";
+  const next = "https://new.example.org",
+    old = "https://old.example.org";
   expect(originToWriteOf({ origin: old }, next, old)).toBe(next);
   expect(originToWriteOf({ origin: old, off: true }, next, old)).toBeNull();
   expect(
