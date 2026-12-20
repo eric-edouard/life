@@ -442,6 +442,247 @@ test("an accelerated bare greeting waits across separate polls so a question 3 s
   }
 });
 
+test("continuing after a 2 s pause on a fast-cut wake fires continuation asks within 15 s and stops on >15 s gap or bystander", async (): Promise<void> => {
+  const server = voiceServer({
+    "/transcription-jobs/job-1/transcript": () => ({
+      turns: [
+        { speakerId: "p-me", text: "Hey Life, I want to review the launch" },
+      ],
+    }),
+    "/transcription-jobs/job-2/transcript": () => ({
+      turns: [
+        { speakerId: "p-me", text: "specifically the landing page copy" },
+      ],
+    }),
+    "/transcription-jobs/job-3/transcript": () => ({
+      turns: [{ speakerId: "p-me", text: "and also check the pricing table" }],
+    }),
+    "/transcription-jobs/job-4/transcript": () => ({
+      turns: [{ speakerId: "p-me", text: "what is for dinner tonight" }],
+    }),
+    "/transcription-jobs/job-5/transcript": () => ({
+      turns: [
+        { speakerId: "p-me", text: "Hey Life, check my flights" },
+        { speakerId: "p-other", text: "Hey, got a second?" },
+        { speakerId: "p-me", text: "Yeah sure one sec" },
+      ],
+    }),
+  });
+  const store = voiceStore();
+  // Poll 1: accelerated wake cut fires immediately on job-1 (0-10 s).
+  apply(
+    store,
+    pageFixture({
+      conversations: [conversation("c1", { closed: false })],
+      jobs: [
+        {
+          captureEnd: "2026-10-19T10:00:10.000Z",
+          captureStart: "2026-10-19T10:00:00.000Z",
+          endedOnSilence: false,
+          id: "job-1",
+        },
+      ],
+      turns: [
+        {
+          ...fed(0, "2026-10-19T10:00:00.000Z", "p-me", "Me", "c1", true),
+          endAt: "2026-10-19T10:00:10.000Z",
+          jobId: "job-1",
+        },
+      ],
+    }),
+    "2026-10-19T10:00:13.000Z"
+  );
+  try {
+    expect(
+      (
+        await hear(
+          store,
+          "c1",
+          "2026-10-19T10:00:00.000Z",
+          Date.parse("2026-10-19T10:00:13Z")
+        )
+      ).heard
+    ).toBe(true);
+    expect(readTasks()).toHaveLength(1);
+
+    // Poll 2: job-2 arrives 3 s later (<= 15 s) with no second "Hey Life" -> continuation ask.
+    apply(
+      store,
+      pageFixture({
+        conversations: [conversation("c1", { closed: false })],
+        jobs: [
+          {
+            captureEnd: "2026-10-19T10:00:20.000Z",
+            captureStart: "2026-10-19T10:00:13.000Z",
+            endedOnSilence: false,
+            id: "job-2",
+          },
+        ],
+        turns: [
+          {
+            ...fed(0, "2026-10-19T10:00:13.000Z", "p-me", "Me", "c1", true),
+            endAt: "2026-10-19T10:00:20.000Z",
+            jobId: "job-2",
+          },
+        ],
+      }),
+      "2026-10-19T10:00:25.000Z"
+    );
+    expect(
+      (
+        await hear(
+          store,
+          "c1",
+          "2026-10-19T10:00:13.000Z",
+          Date.parse("2026-10-19T10:00:25Z")
+        )
+      ).marked
+    ).toBe(true);
+
+    // Poll 3: job-3 arrives 4 s after job-2 -> chains another continuation ask.
+    apply(
+      store,
+      pageFixture({
+        conversations: [conversation("c1", { closed: false })],
+        jobs: [
+          {
+            captureEnd: "2026-10-19T10:00:30.000Z",
+            captureStart: "2026-10-19T10:00:24.000Z",
+            endedOnSilence: true,
+            id: "job-3",
+          },
+        ],
+        turns: [
+          {
+            ...fed(0, "2026-10-19T10:00:24.000Z", "p-me", "Me", "c1", true),
+            endAt: "2026-10-19T10:00:30.000Z",
+            jobId: "job-3",
+          },
+        ],
+      }),
+      "2026-10-19T10:01:01.000Z"
+    );
+    await hear(
+      store,
+      "c1",
+      "2026-10-19T10:00:24.000Z",
+      Date.parse("2026-10-19T10:01:01Z")
+    );
+
+    // Poll 4: job-4 arrives 16 s after job-3 (> 15 s) -> NOT a continuation.
+    apply(
+      store,
+      pageFixture({
+        conversations: [conversation("c1", { closed: false })],
+        jobs: [
+          {
+            captureEnd: "2026-10-19T10:00:50.000Z",
+            captureStart: "2026-10-19T10:00:46.000Z",
+            endedOnSilence: true,
+            id: "job-4",
+          },
+        ],
+        turns: [
+          {
+            ...fed(0, "2026-10-19T10:00:46.000Z", "p-me", "Me", "c1", true),
+            endAt: "2026-10-19T10:00:50.000Z",
+            jobId: "job-4",
+          },
+        ],
+      }),
+      "2026-10-19T10:01:21.000Z"
+    );
+    await hear(
+      store,
+      "c1",
+      "2026-10-19T10:00:46.000Z",
+      Date.parse("2026-10-19T10:01:21Z")
+    );
+
+    expect(
+      readTasks().map((t) => ({
+        quote: t.ask.instruction.quote,
+        trigger: t.ask.after.trigger,
+      }))
+    ).toStrictEqual([
+      {
+        quote: "Hey Life, I want to review the launch",
+        trigger: undefined,
+      },
+      {
+        quote: "specifically the landing page copy",
+        trigger: "continuation",
+      },
+      {
+        quote: "and also check the pricing table",
+        trigger: "continuation",
+      },
+    ]);
+
+    // Bystander between wake and owner's reply blocks continuation.
+    apply(
+      store,
+      pageFixture({
+        conversations: [conversation("c2", { closed: false })],
+        jobs: [
+          {
+            captureEnd: "2026-10-19T10:05:10.000Z",
+            captureStart: "2026-10-19T10:05:00.000Z",
+            endedOnSilence: true,
+            id: "job-5",
+          },
+        ],
+        turns: [
+          {
+            ...fed(0, "2026-10-19T10:05:00.000Z", "p-me", "Me", "c2", true),
+            endAt: "2026-10-19T10:05:03.000Z",
+            jobId: "job-5",
+          },
+          {
+            ...fed(
+              1,
+              "2026-10-19T10:05:04.000Z",
+              "p-other",
+              "Other",
+              "c2",
+              false
+            ),
+            endAt: "2026-10-19T10:05:06.000Z",
+            jobId: "job-5",
+          },
+          {
+            ...fed(2, "2026-10-19T10:05:07.000Z", "p-me", "Me", "c2", true),
+            endAt: "2026-10-19T10:05:10.000Z",
+            jobId: "job-5",
+          },
+        ],
+      }),
+      "2026-10-19T10:05:40.000Z"
+    );
+    await hear(
+      store,
+      "c2",
+      "2026-10-19T10:05:00.000Z",
+      Date.parse("2026-10-19T10:05:40Z")
+    );
+    await hear(
+      store,
+      "c2",
+      "2026-10-19T10:05:07.000Z",
+      Date.parse("2026-10-19T10:05:45Z")
+    );
+    expect(readTasks().map((t) => t.ask.instruction.quote)).toStrictEqual([
+      "Hey Life, I want to review the launch",
+      "specifically the landing page copy",
+      "and also check the pricing table",
+      "Hey Life, check my flights",
+    ]);
+  } finally {
+    server.close();
+    await rm(LEDGER, { force: true });
+  }
+});
+
 test("a wake with no speaker is asked at once, high (his ruling of 19 Dec 2026), and his misheard one waits for nothing", async (): Promise<void> => {
   const server = voiceServer({
     "/transcription-jobs/job-1/transcript": () => ({

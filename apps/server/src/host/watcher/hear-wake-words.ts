@@ -183,6 +183,91 @@ const isBareGreeting = (quote: string) =>
     .replace(/[\s.,!?;:'"()-]+/g, "").length === 0;
 
 /**
+ * True when the unbroken non-"other" chain (gaps <= GAP_MS) right before `firstAtFrom` reaches a
+ * high-confidence spoken wake ask (or its continuation) that has not already covered `firstAtFrom`.
+ */
+const hasPriorWakeBefore = (
+  turns: readonly Turn[],
+  conversation: string,
+  firstAtFrom: number
+): boolean => {
+  if (firstAtFrom <= 0) {
+    return false;
+  }
+  for (let i = firstAtFrom - 1; i >= 0; i -= 1) {
+    const prev = turns[i];
+    const next = turns[i + 1];
+    if (
+      !prev ||
+      !next ||
+      prev.who === "other" ||
+      Date.parse(next.at) - Date.parse(prev.end) > GAP_MS
+    ) {
+      return false;
+    }
+    const prior = readAskForRef(prev.ref);
+    if (prior) {
+      const covered =
+        Array.isArray(prior.after.turns) &&
+        prior.after.turns.includes(firstAtFrom);
+      return (
+        !covered &&
+        prior.after.confidence === "high" &&
+        prior.after.trigger !== "press" &&
+        prior.after.conversation === conversation
+      );
+    }
+  }
+  return false;
+};
+
+/**
+ * Continuation span for turns starting at `firstAtFrom` when he kept speaking after a fast-cut
+ * "hey Life" ask (pause >= 2 s split it into a later job, but gap stays <= GAP_MS).
+ */
+const continuationSpanAt = (turns: readonly Turn[], firstAtFrom: number) => {
+  const first = turns[firstAtFrom];
+  if (
+    !first ||
+    first.who === "other" ||
+    wakeOf(first) !== undefined ||
+    isSplitWake(first, turns[firstAtFrom + 1])
+  ) {
+    return undefined;
+  }
+  const rest = turns.slice(firstAtFrom + 1);
+  const cut = rest.findIndex(
+    (n, k) =>
+      n.who === "other" ||
+      wakeOf(n) !== undefined ||
+      isSplitWake(n, rest[k + 1]) ||
+      Date.parse(n.at) - Date.parse((rest[k - 1] ?? first).end) > GAP_MS
+  );
+  const span = turns.slice(
+    firstAtFrom,
+    cut === -1 ? turns.length : firstAtFrom + 1 + cut
+  );
+  const quote = span
+    .map((s) => s.text.trim())
+    .filter(Boolean)
+    .join(" ");
+  if (quote.length === 0) {
+    return undefined;
+  }
+  return {
+    at: first.at,
+    confidence: "high" as const,
+    quote,
+    ref: first.ref,
+    timing: {
+      arrived: span.reduce((a, s) => (s.seen > a ? s.seen : a), first.seen),
+      ended: (span.at(-1) ?? first).end,
+    },
+    turns: span.map((_, k) => firstAtFrom + k),
+  };
+};
+
+/**
  * Hears one conversation from `from` on and records its marks and asks at once, whoever is named yet: `heard` false
  * while a misheard wake with no speaker waits for the voice server to name him, or while an accelerated cut holds only
  * a bare greeting within the continuation window; `marked` when its marks (its spans) changed. The words are fetched from the voice server; a
@@ -209,6 +294,12 @@ export const hear = async (
     who: whose(t),
   }));
   const spans = spansIn(turns, from);
+  const firstAtFrom = turns.findIndex((t) => t.at >= from);
+  const hasPriorWake =
+    firstAtFrom > 0 && hasPriorWakeBefore(turns, conversation, firstAtFrom);
+  const continuation = hasPriorWake
+    ? continuationSpanAt(turns, firstAtFrom)
+    : undefined;
   // On an accelerated wake-cut, hold a bare greeting ("Hey Life.") or a trailing "Hey" across
   // separate polls for MIN (60 s) so a follow-up in the next job joins the same ask.
   const lastTurn = turns.at(-1);
@@ -227,6 +318,22 @@ export const hear = async (
   ) {
     return { heard: false, marked: false };
   }
+  if (continuation) {
+    ask(
+      { at: continuation.at, quote: continuation.quote, ref: continuation.ref },
+      {
+        agent: AGENT_SERVICE_ID,
+        confidence: continuation.confidence,
+        conversation,
+        trigger: "continuation",
+        turns: continuation.turns,
+      },
+      "watch",
+      "continued its wake",
+      now,
+      continuation.timing
+    );
+  }
   for (const a of spans) {
     ask(
       { at: a.at, quote: a.quote, ref: a.ref },
@@ -242,23 +349,29 @@ export const hear = async (
       a.timing
     );
   }
+  const allSpans = continuation ? [continuation, ...spans] : spans;
+  const continuationCandidateRef =
+    hasPriorWake && turns[firstAtFrom] ? [turns[firstAtFrom].ref] : [];
   // Each span is a mark: its unit carries it and is always read (units.ts, episodes.ts).
   const marked = writeMarks(
     store,
     conversation,
     from,
-    spans.map((a) => a.turns.flatMap((i) => turns[i]?.ref ?? [])),
-    // Only the marks of turns holding Life's wake (including split "Hey" + "Life" candidates) are heard again:
-    // an older "hey <agent>" mark stays.
-    turns
-      .filter(
-        (t, i): boolean =>
-          wakeWords(t).length > 0 ||
-          (TRAILING_GREETING.test(t.text) &&
-            turns[i + 1] !== undefined &&
-            LEADING_NAME.test(turns[i + 1]?.text ?? ""))
-      )
-      .map((t): string => t.ref)
+    allSpans.map((a) => a.turns.flatMap((i) => turns[i]?.ref ?? [])),
+    // Only the marks of turns holding Life's wake (including split "Hey" + "Life" and continuation candidates)
+    // are heard again: an older "hey <agent>" mark stays.
+    [
+      ...continuationCandidateRef,
+      ...turns
+        .filter(
+          (t, i): boolean =>
+            wakeWords(t).length > 0 ||
+            (TRAILING_GREETING.test(t.text) &&
+              turns[i + 1] !== undefined &&
+              LEADING_NAME.test(turns[i + 1]?.text ?? ""))
+        )
+        .map((t): string => t.ref),
+    ]
   );
   // His misheard wake is an ask only once the voice server names him: a turn with no speaker yet waits too.
   const isMisheard = turns.some(

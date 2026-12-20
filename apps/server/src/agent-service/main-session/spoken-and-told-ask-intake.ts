@@ -132,7 +132,12 @@ function isSettled(db: AgentService["db"], a: LedgerEntry) {
 const spokenOf = (a: LedgerEntry) => {
   const { conversation, trigger, turns } = a.after;
   const turn = Array.isArray(turns) ? turns[0] : undefined;
-  const how = trigger === "press" ? ("press" as const) : ("wake" as const);
+  const how =
+    trigger === "press"
+      ? ("press" as const)
+      : trigger === "continuation"
+        ? ("continuation" as const)
+        : ("wake" as const);
   const at = localTime(a.instruction?.at ?? a.at);
   return typeof conversation === "string" && typeof turn === "number"
     ? { at, conversation, trigger: how, turn }
