@@ -230,6 +230,14 @@ test("a wake needs a proven pause after the greeting, even when the phone stops 
     onSilence: false,
     wakeAt: null,
   });
+  // Regression: a greeting spanning two fragments stays in one wake job (never split across the seam).
+  expect(
+    close(11_000, { end: 5300, start: 3800 }, [span(0, 4), span(4.5, 4.5)])
+  ).toEqual({
+    last: 1,
+    onSilence: false,
+    wakeAt: null,
+  });
 });
 
 test("a wake on a later fragment splits pre-wake fragments into their own job", async () => {

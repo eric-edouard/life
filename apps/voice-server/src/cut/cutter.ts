@@ -128,15 +128,14 @@ export const blockFrom = (
       overlapsWake(start, end, greeting)
     ) {
       marked = true;
-      if (k > from && wakeStart === null) {
-        wakeStart = k;
-      }
+      wakeStart ??= k;
     }
+    const splitAt =
+      wakeStart !== null && wakeStart > from ? wakeStart - 1 : null;
     kept += length;
     if (kept >= CAP_MS) {
       return {
-        last:
-          wakeStart !== null ? wakeStart - 1 : widestGap(open, from, k, said),
+        last: splitAt ?? widestGap(open, from, k, said),
         onSilence: false,
         wakeAt: null,
       };
@@ -147,14 +146,14 @@ export const blockFrom = (
     const rule = closesNow(seen, silent, kept, now - end);
     if (rule !== null) {
       // Split pre-wake fragments off when closing so the wake job stays small and claims first.
-      if (wakeStart !== null) {
-        return { last: wakeStart - 1, onSilence: false, wakeAt: null };
+      if (splitAt !== null) {
+        return { last: splitAt, onSilence: false, wakeAt: null };
       }
       return { last: k, onSilence: rule === "silence", wakeAt: null };
     }
     if (marked && seen >= WAKE_PAUSE_MS) {
-      if (wakeStart !== null) {
-        return { last: wakeStart - 1, onSilence: false, wakeAt: null };
+      if (splitAt !== null) {
+        return { last: splitAt, onSilence: false, wakeAt: null };
       }
       // A short pause does not prove the recording ended (endedOnSilence).
       return { last: k, onSilence: false, wakeAt: null };
@@ -169,8 +168,8 @@ export const blockFrom = (
           (said >= p || (idle && heard !== null && heard >= p)))
     );
     if (pressed) {
-      if (wakeStart !== null) {
-        return { last: wakeStart - 1, onSilence: false, wakeAt: null };
+      if (splitAt !== null) {
+        return { last: splitAt, onSilence: false, wakeAt: null };
       }
       return { last: k, onSilence: false, wakeAt: null };
     }
