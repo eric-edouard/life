@@ -80,6 +80,7 @@ Use focused tests at each step. Run Android checks separately from the root gate
 
 The independent plan review and scoped rechecks resolved copy selection, phone reconciliation and uncertain reminders. All implementation milestones have focused synthetic proof. The settled answer cache stays because it holds action receipts. Android requires one confirmation even for a previously automatic selection. The host's existing 128 MiB body limit bounds snapshots. Pack uploads stay at 64 MiB.
 
-- The deletion parser and source option, redundant reads of messages, dependencies and action logs, and the second task pass are gone. The sign-in boundary stays. Maintained production code fell by 95 lines. Tests and fixtures grew by 730 lines. OpenAPI line count stayed flat.
+- The deletion parser and source option, redundant reads of messages, dependencies and action logs, and the second task pass are gone. The sign-in boundary stays. Maintained production code fell by 87 lines. Tests and fixtures grew by 769 lines. OpenAPI line count stayed flat.
 - The combined checks passed deletion, restore, connector, phone, action and layer cases, 13 Swift tests, 8 Android tests, type checking and loopback restores at 74.4 and 120 MiB. The 250-task fixture needs four reads instead of eight.
+- Review caught a missing link from withdrawn cards to thread copies, mixed whole and partial quote handling, and a misplaced thread query. Regression checks and SQL ownership now pass.
 - Root lint reports errors in untouched speaker, naming cache and wake model files. No live data, device, Windows host, live provider, production release or migration was exercised. Windows-origin restore paths used synthetic fixtures.

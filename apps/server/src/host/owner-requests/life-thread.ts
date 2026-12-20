@@ -5,6 +5,7 @@ import { estimateOf } from "../../agent-service-reads/agent-service-turn-reads";
 import { shownAskFilesOf } from "../../agent-service-reads/ask-files";
 import type { ThreadEntryRow } from "../../agent-service-reads/thread-reads";
 import {
+  deletedThreadEntriesOf,
   handedWorkOfEntry,
   hasPendingEventMatching,
   hasThreadEntryBefore,
@@ -453,22 +454,13 @@ export async function readLifeConversation(
       deleted:
         o.before !== undefined
           ? []
-          : db
-              .query<{ id: number; key: string | null }, [string]>(
-                `with gone as (select value from json_each(?))
-         select id, ask_key as key from thread_entry
-         where deleted_at is not null or 'thread:' || id in gone
-           or (refs != '[]' and exists (select 1 from json_each(refs) where value in gone))
-         order by id`
-              )
-              .all(JSON.stringify([...gone]))
-              .map(({ id, key }) => ({
-                id,
-                askKey:
-                  o.isHisPhone === true && key !== null && ASK_UUID.test(key)
-                    ? key
-                    : undefined,
-              })),
+          : deletedThreadEntriesOf(db, gone).map(({ id, key }) => ({
+              id,
+              askKey:
+                o.isHisPhone === true && key !== null && ASK_UUID.test(key)
+                  ? key
+                  : undefined,
+            })),
     }),
     empty
   );

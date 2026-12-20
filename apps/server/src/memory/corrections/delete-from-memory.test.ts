@@ -42,6 +42,7 @@ import {
   deleteFromMemory,
   deletionProblemOf,
 } from "./delete-from-memory";
+import type { HoldsDeleted } from "./deletions";
 import { cutOf, deletionDigestOf, dependentsOf, shownKeyOf } from "./deletions";
 
 const NO_ADD_ON_SHOWN = { addOnShownDerivedOf: () => Promise.resolve([]) };
@@ -372,7 +373,38 @@ it("deleting a middle chat message resolves its unit/facts/cards without collidi
       refs: ["msg:whatsapp|m2"],
       said: "remove the whatsapp beacon message",
     };
-    const preview = await deleteFromMemory(ask, NO_ADD_ON_SHOWN);
+    const linked = { id: "thread:7", kind: "thread entry" as const };
+    const host = {
+      ...NO_ADD_ON_SHOWN,
+      thread: {
+        entryWords: () => undefined,
+        holding: (holds: HoldsDeleted) =>
+          holds(["Paraphrased reply"], [waCard.id]) ? [linked] : [],
+      },
+    };
+    const opening = appendMatterEvent({
+      at: now.toISOString(),
+      by: "owner",
+      goal: waObs.quote,
+      kind: "opened",
+      matterId: matterIdOf("beacon", "msg:whatsapp|m1"),
+      origin: "ask",
+      people: [],
+      primary: { at: now.toISOString(), ref: "msg:whatsapp|m1" },
+      projects: [],
+    }).event;
+    if (!opening) throw new Error("expected matter opening");
+    // A cut on a different message leaves the whole fact's copy protection intact.
+    const mixed = await deleteFromMemory(
+      {
+        ...ask,
+        refs: [waObs.id],
+        cuts: [{ ref: "msg:imessage|m2", quote: "delivery" }],
+      },
+      host
+    );
+    expect("matterEvents" in mixed && mixed.matterEvents).toContain(opening.id);
+    const preview = await deleteFromMemory(ask, host);
     expect("askAgain" in preview).toBe(true);
     if (!("askAgain" in preview)) {
       throw new Error("expected preview");
@@ -381,6 +413,7 @@ it("deleting a middle chat message resolves its unit/facts/cards without collidi
     expect(preview.reaches.units).toEqual([waUnitId]);
     expect(preview.reaches.facts).toEqual([waObs.id]);
     expect(preview.reaches.cards).toEqual([waCard.id]);
+    expect(preview.copies).toEqual([linked]);
 
     // Hold .nightly.lock while TWO concurrent confirms race: both succeed, only ONE deleted line is written,
     // rebuild is truthfully reported as deferred, and live search hides WhatsApp while preserving iMessage.
@@ -393,8 +426,8 @@ it("deleting a middle chat message resolves its unit/facts/cards without collidi
     let doneB: Awaited<ReturnType<typeof deleteFromMemory>>;
     try {
       [doneA, doneB] = await Promise.all([
-        deleteFromMemory({ ...ask, confirm: preview.confirm }, NO_ADD_ON_SHOWN),
-        deleteFromMemory({ ...ask, confirm: preview.confirm }, NO_ADD_ON_SHOWN),
+        deleteFromMemory({ ...ask, confirm: preview.confirm }, host),
+        deleteFromMemory({ ...ask, confirm: preview.confirm }, host),
       ]);
     } finally {
       releasePath(LOCK, lockOwner);
@@ -407,6 +440,11 @@ it("deleting a middle chat message resolves its unit/facts/cards without collidi
     expect(readCorrections().filter((c) => c.kind === "deleted")).toHaveLength(
       1
     );
+    expect(
+      readCorrections().some(
+        (c) => c.kind === "deleted" && c.refs.includes(linked.id)
+      )
+    ).toBe(true);
     expect(agentQuestionsNow(now).find((d) => d.id === waCard.id)?.state).toBe(
       "withdrawn"
     );
@@ -460,6 +498,7 @@ it("deleting a middle chat message resolves its unit/facts/cards without collidi
     rmSync(UNITS, { force: true, recursive: true });
     rmSync(OBSERVATIONS, { force: true, recursive: true });
     rmSync(CORRECTIONS, { force: true });
+    rmSync(MATTER_LOG, { force: true });
     rmSync(OWNER_REQUESTS, { force: true });
     rmSync(INDEX, { force: true });
     rmSync(PASSAGES, { force: true });

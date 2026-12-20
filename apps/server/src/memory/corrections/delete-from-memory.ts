@@ -331,12 +331,7 @@ async function planDeletion(ask: DeletionRequest, host: DeletionHostReads) {
       ? [r.text]
       : []
   );
-  const related = [
-    ...asked,
-    ...reaches.facts,
-    ...reaches.matters,
-    ...reaches.units,
-  ];
+  const related = [...reachedRefs, ...reaches.cards, ...reaches.matters];
   const copiesOf = (match: HoldsDeleted): DeletionCopy[] => [
     ...thread.holding(match),
     ...instructionsHolding(match).map((id) => ({
@@ -346,26 +341,32 @@ async function planDeletion(ask: DeletionRequest, host: DeletionHostReads) {
   ];
   const copies = copiesOf(copyMatchOf(words, related));
 
-  const quotes = observations.flatMap((o) =>
-    reachedRefs.has(o.id) ? [o.quote] : []
+  // Word-only copies of facts reached by cuts need selection, even in a mixed request.
+  const wholeTargets = wholeRefs.filter((r) => asked.has(r));
+  const wholeFacts = new Set(
+    cuts.length && wholeTargets.length
+      ? dependentsOf(wholeTargets, layers).facts
+      : cuts.length
+        ? []
+        : reaches.facts
   );
-  const matchesCut = copyMatchOf(
-    ask.cuts.map((c) => c.quote),
-    []
-  );
-  const matchesWhole = copyMatchOf(
-    cuts.length ? words : [...words, ...quotes],
-    []
-  );
-  const matchesQuote = copyMatchOf(quotes, []);
+  const partial = ask.cuts.map((c) => c.quote);
+  const wholeWords = [...words];
+  const partialWords = [...partial];
+  for (const o of observations) {
+    if (reachedRefs.has(o.id))
+      (wholeFacts.has(o.id) ? wholeWords : partialWords).push(o.quote);
+  }
+  const matchesWhole = copyMatchOf(wholeWords, []);
+  const matchesPartial = copyMatchOf(partialWords, []);
   const candidates: { id: string; kind: string }[] = cuts.length
-    ? copiesOf(matchesCut)
+    ? copiesOf(copyMatchOf(partial, []))
     : [];
   const matterEvents = matterEventsReachedOf(
     (r) => reachedRefs.has(refKeyOf(r)),
     (texts, refs, event) => {
       if (matchesWhole(texts, refs)) return true;
-      if (matchesCut(texts, refs) || matchesQuote(texts, refs)) {
+      if (matchesPartial(texts, refs)) {
         candidates.push({
           id: event.id,
           kind:
