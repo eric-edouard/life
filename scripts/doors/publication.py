@@ -23,6 +23,43 @@ DOOR_MEASURE = ("bun", str(ROOT / "scripts/doors/door-measure.ts"))
 VERIFIED_SQUASH = re.compile(r"\bVerified remote squash ([0-9a-f]{40})\b", re.IGNORECASE)
 MERGEABLE_RETRIES = 2
 MERGEABLE_RETRY_DELAY = 2
+# Every file the PR merge door executes, imports transitively, or reads policy/config from.
+DOOR_PATHS = (
+    ".work-on-code.json",
+    "bunfig.toml",
+    "package.json",
+    "tsconfig.json",
+    "apps/server/package.json",
+    "scripts/doors",
+    "scripts/gates",
+    "scripts/shared",
+    "tools",
+    "apps/server/src/core/cached.ts",
+    "apps/server/src/core/clock.ts",
+    "apps/server/src/core/engine.ts",
+    "apps/server/src/core/file-read-cache.ts",
+    "apps/server/src/core/file-stamp.ts",
+    "apps/server/src/core/git.ts",
+    "apps/server/src/core/hash.ts",
+    "apps/server/src/core/helper-environment.ts",
+    "apps/server/src/core/life-names.ts",
+    "apps/server/src/core/lock.ts",
+    "apps/server/src/core/markdown-frontmatter.ts",
+    "apps/server/src/core/paths.ts",
+    "apps/server/src/core/platform.ts",
+    "apps/server/src/core/process-start.ts",
+    "apps/server/src/core/source-name.ts",
+    "apps/server/src/memory/identity/read-truth.ts",
+    "apps/server/src/records/areas.ts",
+    "apps/server/src/records/chats.ts",
+    "apps/server/src/records/contact-person.ts",
+    "apps/server/src/records/fields.ts",
+    "apps/server/src/records/inferred-person.ts",
+    "apps/server/src/records/organizations.ts",
+    "apps/server/src/records/owner-text.ts",
+    "apps/server/src/records/people-file.ts",
+    "apps/server/src/records/project.ts",
+)
 
 
 def read(*args):
@@ -120,6 +157,14 @@ def current_branch():
 
 def is_clean_at(head):
     return not git("status", "--porcelain", "--untracked-files=normal") and git("rev-parse", "HEAD") == head
+
+
+def require_clean_door(base, target):
+    dirty = git("status", "--porcelain", "--untracked-files=normal", "--", *DOOR_PATHS)
+    require(not dirty, "Discard or commit local changes in door files before merging.")
+    same = subprocess.run(["git", "diff", "--quiet", base, "--", *DOOR_PATHS])
+    require(same.returncode == 0,
+            f"Door files in this checkout differ from origin/{target}. Refresh this checkout on origin/{target} and retry.")
 
 
 def read_pr(pr):
@@ -225,6 +270,8 @@ def check_candidate(attempt, env):
 
 
 def prepare(pr, attempt, target="main", data=None):
+    if pr:
+        require_clean_door(attempt["base"], target)
     if pr and target == "main":
         # Main admits reviewed work on its review and shown outcome: no landing check, hosted wait or heavy slot.
         # The promoter verifies main snapshots in full before production moves.
@@ -304,7 +351,8 @@ def publish(pr, path, lock, branch="main"):
     fcntl.flock(lock, fcntl.LOCK_UN)
     base = fetch(branch)
     if pr:
-        # PR merges read only fetched Git objects (never the caller's working tree), so any checkout can run them.
+        # PR merges read fetched Git objects for the PR itself, so only the door's own files must match the target base.
+        require_clean_door(base, branch)
         pr_data = read_pr(pr)
         attempt = new_attempt(pr, branch=branch, **fetch_pr_head(pr_data, branch), base=base)
     else:
@@ -318,6 +366,7 @@ def publish(pr, path, lock, branch="main"):
     reconcile_first(path)
     require(not (branch == "main" and pr and is_paused("admissions")), "Main admissions are paused.")
     if pr:
+        require_clean_door(attempt["base"], branch)
         rechecked = read_pr(pr)
         require(fetch(branch) == attempt["base"]
                 and fetch_pr_head(rechecked, branch) == {k: attempt[k] for k in ("head", "tree")},

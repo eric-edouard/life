@@ -728,6 +728,50 @@ class Admission(Fixture):
                 turn.admit("7", {**attempt, "base": conflict_base}, "main")
         self.assertEqual(sleeps, [])
 
+    def test_merge_refuses_dirty_or_stale_door_files(self):
+        # Seed a tracked .work-on-code.json on main and branch topic off it.
+        turn.git("checkout", "-q", "-b", "main-seed", self.base)
+        base = self.commit('{"strict":["scripts/doors/publication.py"]}\n', ".work-on-code.json")
+        turn.git("push", "-q", "origin", "HEAD:main")
+        turn.git("checkout", "-q", "-b", "pr-branch", base)
+        pr_head = self.commit("pr change\n", "README.md")
+        turn.git("push", "-q", "origin", "HEAD:pr-branch")
+        # Work from a separate clean checkout on base.
+        turn.git("checkout", "-q", "-b", "caller", base)
+        data = dict(state="OPEN", isCrossRepository=False, baseRefName="main",
+                    headRefName="pr-branch", headRefOid=pr_head, mergeable="MERGEABLE")
+        original_read = turn.read
+        def fake_read(*args):
+            return json.dumps(data) if args[0] == "gh" else original_read(*args)
+
+        # 1. Uncommitted edit to .work-on-code.json is refused before DOOR runs.
+        Path(".work-on-code.json").write_text('{"strict":[]}\n')
+        with patch.object(turn, "read", fake_read), patch.object(turn, "DOOR", ("false",)):
+            with self.assertRaisesRegex(SystemExit, "local changes in door files"):
+                turn.main("merge", "7")
+        turn.git("checkout", "--", ".work-on-code.json")
+
+        # 2. Untracked file inside a door directory is also refused.
+        extra_door = Path("scripts/doors/untracked.py")
+        extra_door.parent.mkdir(parents=True, exist_ok=True)
+        extra_door.write_text("# stray\n")
+        with patch.object(turn, "read", fake_read), patch.object(turn, "DOOR", ("false",)):
+            with self.assertRaisesRegex(SystemExit, "local changes in door files"):
+                turn.main("merge", "7")
+        extra_door.unlink()
+
+        # 3. Clean checkout whose door files differ from origin/main (stale checkout) is refused.
+        other = Path.cwd() / ".git/newer-main"
+        turn.git("worktree", "add", "-q", "--detach", str(other), base)
+        (other / ".work-on-code.json").write_text('{"strict":["scripts/doors/publication.py","tools/merge-pr.sh"]}\n')
+        turn.git("-C", str(other), "add", ".work-on-code.json")
+        turn.git("-C", str(other), "commit", "-qm", "tighten strict policy")
+        turn.git("-C", str(other), "push", "-q", "origin", "HEAD:refs/heads/main")
+        with patch.object(turn, "read", fake_read), patch.object(turn, "DOOR", ("false",)):
+            with self.assertRaisesRegex(SystemExit, "Refresh this checkout on origin/main"):
+                turn.main("merge", "7")
+        self.assertFalse(self.path.exists())
+
 
 if __name__ == "__main__":
     unittest.main()
