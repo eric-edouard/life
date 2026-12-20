@@ -160,9 +160,9 @@ struct ThreadView: View {
                         .id(item.turnID)
                         .onGeometryChange(for: CGFloat.self) { proxy in
                             item.turnID == anchorID ? proxy.frame(in: .named("threadStack")).minY : 0
-                        } action: { oldY, newY in
+                        } action: { previousY, currentY in
                             guard item.turnID == prependAnchorID, !isAtBottom else { return }
-                            let delta = newY - oldY
+                            let delta = currentY - previousY
                             guard delta > 0.5 else { return }
                             let targetY = max(0, scrollOffset.top + delta)
                             scrollOffset.top = targetY
@@ -227,12 +227,7 @@ struct ThreadView: View {
                 position.scrollTo(edge: .bottom)
                 thread.scroll.clear(jump.token)
             case .entry(let id):
-                Task {
-                    // A row that just entered the tree needs a beat before a scroll can land on it.
-                    try? await Task.sleep(for: .milliseconds(80))
-                    Motion.animate(Motion.standard) { position.scrollTo(id: id, anchor: .center) }
-                    thread.scroll.clear(jump.token)
-                }
+                jumpToEntry(id, token: jump.token)
             }
         }
         .onChange(of: thread.pendingSpokenWake, initial: true) { _, wake in
@@ -241,6 +236,20 @@ struct ThreadView: View {
             position.scrollTo(edge: .bottom)
         }
         .timesFirstRender("thread", ready: life.cards.read.value != nil, rows: thread.entries.count)
+    }
+
+    private func jumpToEntry(_ id: UUID, token: UUID) {
+        let revealDelay: Duration = .milliseconds(80)
+        Task {
+            // A row that just entered the tree needs a beat before a scroll can land on it.
+            do {
+                try await Task.sleep(for: revealDelay)
+            } catch {
+                return
+            }
+            Motion.animate(Motion.standard) { position.scrollTo(id: id, anchor: .center) }
+            thread.scroll.clear(token)
+        }
     }
 }
 

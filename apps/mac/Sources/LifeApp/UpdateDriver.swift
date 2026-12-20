@@ -1,6 +1,7 @@
 import AppKit
 import Foundation
 import LifeAppCore
+import LifeAppWire
 import MacRecovery
 import Sparkle
 
@@ -13,7 +14,7 @@ extension MacUpdates: SPUUserDriver {
                 let health = Health(
                     attempt: tx.id, version: session.status.current, gateway: workers.gateway,
                     workers: workers.workers, started: session.started)
-                try? Files.save(health, tx.folder.appending(path: "health"))
+                do { try Files.save(health, tx.folder.appending(path: "health")) } catch { HelperRead.log(error) }
             }
             if session.remote == nil
                 && (!tx.phase.terminal || session.status.target == nil || session.status.phase == "checking"),
@@ -44,7 +45,7 @@ extension MacUpdates: SPUUserDriver {
         Task {
             do {
                 guard await idle(tx) else { throw RecoveryError.unsafe }
-                try await Task.detached { try tx.arm(size: size) }.value
+                try await Self.arm(tx, size: size)
                 guard await idle(tx), Transaction.active?.id == tx.id, Transaction.active?.phase == .prepared
                 else { throw RecoveryError.unsafe }
                 try Files.save(tx.id, tx.folder.appending(path: "begin"))
@@ -65,7 +66,7 @@ extension MacUpdates: SPUUserDriver {
         for _ in 0..<24 {
             guard automatic, session.remote?.id == tx.id, session.status.phase != "failed" else { return false }
             if supervisor?.canDrain == true { return true }
-            try? await Task.sleep(for: .seconds(5))
+            do { try await Task.sleep(for: .seconds(5)) } catch { return false }
         }
         return false
     }
@@ -111,7 +112,7 @@ extension MacUpdates: SPUUserDriver {
         Task {
             guard await idle(tx), let supervisor, let active = Transaction.active, active.id == tx.id,
                 active.phase == .installing,
-                await Task.detached(operation: { tx.canRelaunch() }).value, automatic,
+                await Self.canRelaunch(tx), automatic,
                 session.remote?.id == tx.id,
                 await supervisor.drainForUpdate()
             else { session.fail(); reply(.skip); return }
@@ -128,6 +129,14 @@ extension MacUpdates: SPUUserDriver {
         guard drained else { return }
         drained = false
         Task { await supervisor?.start() }
+    }
+
+    @concurrent nonisolated private static func arm(_ tx: Transaction, size: UInt64) async throws {
+        try tx.arm(size: size, launch: Helper.launchRecoveryAgent)
+    }
+
+    @concurrent nonisolated private static func canRelaunch(_ tx: Transaction) async -> Bool {
+        tx.canRelaunch()
     }
 
     func show(_ request: SPUUpdatePermissionRequest, reply: @escaping (SUUpdatePermissionResponse) -> Void) {

@@ -166,7 +166,7 @@ public struct MCPLifeAPI: LifeAPI {
     public func readLifeConversation(before: String?, beforeId: Int? = nil, ifNot: String?) async throws
         -> VersionedReadResponse<ThreadRead>
     {
-        return try await VersionedReadResponse.decoded(
+        try await VersionedReadResponse.decoded(
             try await client.call(
                 "read_life_conversation", ConversationRead(before: before, beforeId: beforeId, ifNot: ifNot)),
             parse: ThreadRead.parsed)

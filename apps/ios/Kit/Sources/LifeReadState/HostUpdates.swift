@@ -4,7 +4,7 @@ import LifeWire
 import Observation
 
 /// Only a version expectation survives launch. There is no stored command to replay.
-@MainActor @Observable
+@preconcurrency @MainActor @Observable
 public final class HostUpdates {
     public typealias Exchange = @Sendable (PairingTarget, HostUpdate.Decision?) async throws -> HostUpdate.Response
     private struct Attempt: Codable {
@@ -74,14 +74,19 @@ public final class HostUpdates {
         if pairing != life {
             if pairing != nil { reset() }
             pairing = life
-            if let data = defaults.data(forKey: key), let saved = try? JSONDecoder().decode(Attempt.self, from: data),
-                saved.origin == life.origin, saved.client == life.clientID
-            {
-                attempt = saved
+            if let data = defaults.data(forKey: key) {
+                do {
+                    let saved: Attempt = try JSONDecoder().decode(Attempt.self, from: data)
+                    if saved.origin == life.origin, saved.client == life.clientID {
+                        attempt = saved
+                    }
+                } catch {
+                    clearAttempt()
+                }
             }
         }
         let began = revision
-        let reply = try? await exchange(life.target, nil)
+        let reply = await send(nil, to: life.target, via: exchange)
         guard !Task.isCancelled, began == revision, pairing == life else { return 60 }
         switch reply {
         case .status(let fresh):
@@ -148,9 +153,13 @@ public final class HostUpdates {
             let pending = Attempt(
                 origin: life.origin, client: life.clientID, version: version, current: shown.current, began: Date())
             attempt = pending
-            defaults.set(try? JSONEncoder().encode(pending), forKey: key)
+            do {
+                defaults.set(try JSONEncoder().encode(pending), forKey: key)
+            } catch {
+                defaults.removeObject(forKey: key)
+            }
         }
-        let reply = try? await exchange(life.target, decision)
+        let reply = await send(decision, to: life.target, via: exchange)
         guard revision == began, pairing == life else { return }
         sending = false
         revision += 1
@@ -165,6 +174,16 @@ public final class HostUpdates {
         default:
             lostSince = Date()
             notice = "Reconnecting to Life…"
+        }
+    }
+
+    private func send(_ decision: HostUpdate.Decision?, to target: PairingTarget, via exchange: Exchange) async
+        -> HostUpdate.Response?
+    {
+        do {
+            return try await exchange(target, decision)
+        } catch {
+            return nil
         }
     }
 }

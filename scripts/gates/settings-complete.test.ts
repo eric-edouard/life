@@ -273,6 +273,8 @@ const NOT_SETTING_PHONE_STORAGE: Record<string, string> = {
   lastLibrarySwitch: "last library export/import result shown locally",
   lastPairedVoiceServerID:
     "last Voice server identity; preserves upload state when reconnecting",
+  "life.hostUpdateAttempt":
+    "expected host version after an approved update tap so confirmation survives launch",
   lifeEndpoint: "paired connector endpoint; device-local pairing state",
   lightBrightnessCheck:
     "device-local observation of whether the pendant light changed",

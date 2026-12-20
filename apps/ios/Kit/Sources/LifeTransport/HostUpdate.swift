@@ -2,7 +2,7 @@ import Foundation
 import LifeWire
 
 public struct HostUpdate: Decodable, Sendable, Equatable {
-    public enum Phase: String, Decodable, Sendable {
+    public enum Phase: String, Sendable {
         case current, available, desktop, downloading, waiting, installing, checking, updated, rolledBack, failed,
             manual
     }
@@ -39,6 +39,8 @@ public struct HostUpdate: Decodable, Sendable, Equatable {
         case status(HostUpdate), inactive, unavailable, received, stale
     }
 }
+
+extension HostUpdate.Phase: Decodable {}
 
 extension MCPLifeAPI {
     public func hostUpdate(for target: PairingTarget, decision: HostUpdate.Decision?) async throws

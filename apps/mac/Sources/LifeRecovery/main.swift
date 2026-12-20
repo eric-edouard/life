@@ -1,6 +1,7 @@
 import AppKit
 import Darwin
 import Foundation
+import LifeAppWire
 import MacRecovery
 
 private func path(_ pid: Int32) -> String? {
@@ -56,7 +57,9 @@ private struct Watch {
     }
 
     func launch() {
-        NSWorkspace.shared.openApplication(at: Files.app, configuration: .init()) { _, _ in }
+        NSWorkspace.shared.openApplication(at: Files.app, configuration: .init()) { _, error in
+            if let error { HelperRead.log(error) }
+        }
     }
 
     mutating func healthy(_ version: String, after: Int64) -> Bool {
@@ -150,7 +153,9 @@ private func run() throws {
             RunLoop.current.run(until: Date(timeIntervalSinceNow: 2))
         }
     } catch { try watch.transition(.manual) }
-    try? FileManager.default.removeItem(at: tx.plist)
+    if FileManager.default.fileExists(atPath: tx.plist.path) {
+        do { try FileManager.default.removeItem(at: tx.plist) } catch { HelperRead.log(error) }
+    }
 }
 
 do { try run() } catch { exit(1) }
