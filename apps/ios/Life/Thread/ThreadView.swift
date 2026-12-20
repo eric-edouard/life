@@ -233,6 +233,16 @@ struct ThreadView: View {
             .padding(
                 .top,
                 isApart ? catalog.number("thread.turnGap") - catalog.number("thread.itemGap") : Metrics.Spacing.zero)
+        case .spokenWake(let id):
+            VStack(alignment: .leading, spacing: catalog.number("thread.speakerGap")) {
+                ThreadTurnQuestion(words: "Hey Life…", state: .waiting)
+                HStack(spacing: Metrics.Spacing.xs) {
+                    ProgressView().controlSize(.mini).tint(Palette.muted)
+                    Text("Listening…").font(.threadCaption).foregroundStyle(Palette.muted)
+                }
+            }
+            .id(id)
+            .transition(.opacity.combined(with: .move(edge: .bottom)))
         }
     }
 
@@ -305,17 +315,6 @@ struct ThreadView: View {
         return ScrollView {
             LazyVStack(alignment: .leading, spacing: catalog.number("thread.itemGap"), pinnedViews: [.sectionHeaders]) {
                 ForEach(timeline.lines) { line($0, of: timeline, target: target) }
-                if let wake = thread.pendingSpokenWake {
-                    VStack(alignment: .leading, spacing: catalog.number("thread.speakerGap")) {
-                        ThreadTurnQuestion(words: "Hey Life…", state: .waiting)
-                        HStack(spacing: Metrics.Spacing.xs) {
-                            ProgressView().controlSize(.mini).tint(Palette.muted)
-                            Text("Listening…").font(.threadCaption).foregroundStyle(Palette.muted)
-                        }
-                    }
-                    .id(wake.id)
-                    .transition(.opacity.combined(with: .move(edge: .bottom)))
-                }
                 Notices()
             }
             .frame(maxWidth: Metrics.cardReadingWidth, alignment: .leading)
@@ -333,9 +332,7 @@ struct ThreadView: View {
         }
         .scrollEdgeEffectStyle(.soft, for: .vertical)
         .scrollBounceBehavior(.always, axes: .vertical)
-        .defaultScrollAnchor(
-            timeline.isOpeningOnly && !thread.hasPendingSpokenWake ? .top : .bottom, for: .alignment
-        )
+        .defaultScrollAnchor(timeline.isOpeningOnly ? .top : .bottom, for: .alignment)
         .defaultScrollAnchor(
             !timeline.isOpeningOnly && move?.destination == .bottom ? .bottom : nil, for: .sizeChanges
         )
@@ -371,7 +368,7 @@ struct ThreadView: View {
         }
         .onChange(of: move, initial: true) { previous, move in
             guard let move, let destination = thread.scroll.destination(of: move, after: previous) else { return }
-            if timeline.isOpeningOnly, !thread.hasPendingSpokenWake, destination == .bottom {
+            if timeline.isOpeningOnly, destination == .bottom {
                 position.scrollTo(edge: .top)
                 return
             }

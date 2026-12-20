@@ -38,6 +38,8 @@ public struct ThreadTimeline {
         /// A turn, after `day` when it starts one (`isDayApart`: a day stands above it, so the mark keeps a gap);
         /// `isApart`: a turn stands above it, so it keeps the turns' gap.
         case turn(Turn, day: Mark?, isDayApart: Bool, isApart: Bool)
+        /// Optimistic spoken wake shown in the turn list until the server-originated spoken ask lands.
+        case spokenWake(UUID)
 
         public var id: String {
             switch self {
@@ -47,6 +49,7 @@ public struct ThreadTimeline {
             case .opening: "opening"
             case .brought(let rows): "brought \(rows.first.map { "\($0)" } ?? "")"
             case .turn(let turn, _, _, _): turn.id.uuidString
+            case .spokenWake(let id): "wake \(id.uuidString)"
             }
         }
     }
@@ -62,7 +65,8 @@ public struct ThreadTimeline {
     public let firstShown: UUID?
 
     public init(
-        entries: [ThreadEntry], lateReplies: (Int) -> [ThreadEntry], opening: OpeningScreen, calendar: Calendar
+        entries: [ThreadEntry], lateReplies: (Int) -> [ThreadEntry], opening: OpeningScreen, calendar: Calendar,
+        pendingSpokenWakeID: UUID? = nil
     ) {
         let late = entries.flatMap { origin in
             (origin.entry.map(lateReplies) ?? []).map { Turn(entry: $0, origin: origin) }
@@ -122,10 +126,11 @@ public struct ThreadTimeline {
             lines.append(turn(t, previous.map(dayOf) ?? opening.at.map { calendar.dayOf($0) }, i > 0))
         }
         lines += brought(sitting.last?.entry.at ?? opening.at, nil)
+        if let pendingSpokenWakeID { lines.append(.spokenWake(pendingSpokenWakeID)) }
 
         self.lines = lines
         latest = sitting.last?.id
-        isOpeningOnly = history.isEmpty && sitting.isEmpty && opening.brought.isEmpty
+        isOpeningOnly = history.isEmpty && sitting.isEmpty && opening.brought.isEmpty && pendingSpokenWakeID == nil
         firstShown = turns.first { opening.isShown($0.entry.at) }?.id
     }
 }

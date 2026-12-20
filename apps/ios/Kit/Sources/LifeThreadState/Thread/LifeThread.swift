@@ -108,7 +108,11 @@ public final class LifeThread {
         }
     }
     public static let pendingSpokenWakeTTL: TimeInterval = 30
-    public private(set) var pendingSpokenWake: PendingSpokenWake?
+    public private(set) var pendingSpokenWake: PendingSpokenWake? {
+        didSet {
+            if pendingSpokenWake?.id != oldValue?.id { invalidateTimeline() }
+        }
+    }
     public var hasPendingSpokenWake: Bool { pendingSpokenWake != nil }
     @ObservationIgnored public var onPendingSpokenWakeCleared: (() -> Void)?
     @ObservationIgnored private var pendingSpokenWakeExpiry: Task<Void, Never>?
@@ -268,7 +272,8 @@ public final class LifeThread {
         _ = threadRevision
         if let (heldCalendar, timeline) = timelineCache, heldCalendar == calendar { return timeline }
         let timeline = ThreadTimeline(
-            entries: entries, lateReplies: lateReplies(to:), opening: opening, calendar: calendar)
+            entries: entries, lateReplies: lateReplies(to:), opening: opening, calendar: calendar,
+            pendingSpokenWakeID: pendingSpokenWake?.id)
         timelineCache = (calendar, timeline)
         return timeline
     }

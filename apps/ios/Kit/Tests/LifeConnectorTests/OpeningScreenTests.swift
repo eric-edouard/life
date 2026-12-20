@@ -233,6 +233,7 @@ private extension OpeningScreen {
         case .opening: "opening"
         case .brought(let rows): "brought \(rows)"
         case .turn(let turn, _, _, let isApart): "\(turn.entry.words)\(isApart ? " apart" : "")"
+        case .spokenWake: "spokenWake"
         }
     }
     // His earlier turn waits behind Show earlier; Life brought d2 between his two turns of this sitting.
@@ -560,4 +561,25 @@ private extension OpeningScreen {
     #expect(thread.scroll.oneShot == nil)
     #expect(thread.scroll.target == .follow(activeTurn))
     #expect(thread.scroll.move(latest: activeTurn, frame: .init(top: 480, height: 44), viewport: 600) == nil)
+}
+
+@MainActor @Test func pendingSpokenWakeAppearsAsTimelineLineAndClearsOpeningOnly() throws {
+    let thread = LifeThread(api: FakeLife(), cache: nil, now: { t0 })
+    let calendar = Calendar(identifier: .gregorian)
+    #expect(thread.came())
+    #expect(thread.timeline(calendar: calendar).isOpeningOnly)
+
+    thread.noteSpokenWake(at: t0)
+    let wakeID = try #require(thread.pendingSpokenWake?.id)
+    let withWake = thread.timeline(calendar: calendar)
+    #expect(!withWake.isOpeningOnly)
+    #expect(withWake.lines.last == .spokenWake(wakeID))
+
+    thread.clearPendingSpokenWake()
+    let afterClear = thread.timeline(calendar: calendar)
+    #expect(afterClear.isOpeningOnly)
+    #expect(
+        !afterClear.lines.contains {
+            if case .spokenWake = $0 { return true }; return false
+        })
 }
