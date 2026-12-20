@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { existsSync } from "node:fs";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -9,8 +9,12 @@ import { buildServer } from "./build-server";
 test("the cross-platform voice-server bundle ships JS workers, migrations, ONNX/WASM assets, bunfig, and NOTICE with no duplicate Bun binary", async () => {
   const dir = await mkdtemp(join(tmpdir(), "voice-host-bundle-"));
   try {
+    // Unrelated files in the target directory must never be wiped by buildServer.
+    const unrelated = join(dir, "keep-unrelated.txt");
+    await writeFile(unrelated, "preserve me\n");
     const entry = await buildServer(dir);
     expect(entry).toBe(join(dir, "index.js"));
+    expect(existsSync(unrelated)).toBe(true);
     for (const rel of [
       "index.js",
       "thin-phone/vad-worker.js",

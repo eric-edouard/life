@@ -23,8 +23,20 @@ const SILERO_MODEL_SRC = join(root, "models", "silero-vad-v6.0-16k.onnx");
  */
 export async function buildServer(out: string): Promise<string> {
   const dest = resolve(out);
-  await rm(dest, { force: true, recursive: true });
   await mkdir(dest, { recursive: true });
+  // Clean only artifacts owned by this bundle so passing an existing directory can never delete unrelated files.
+  await Promise.all(
+    [
+      "assets",
+      "backup",
+      "bunfig.toml",
+      "index.js",
+      "migrations",
+      "naming",
+      "NOTICE",
+      "thin-phone",
+    ].map((entry) => rm(join(dest, entry), { force: true, recursive: true }))
+  );
 
   await execOk(
     [

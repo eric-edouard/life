@@ -28,8 +28,9 @@ async function checkWindowsWake(exePath: string) {
     );
   }
   const state = mkdtempSync(join(tmpdir(), "Life wake test "));
-  // Plant hostile .env and bunfig.toml in cwd to prove BUN_BE_BUN=1 isolation flags ignore both.
-  writeFileSync(join(state, ".env"), "HOSTILE_WAKE_ENV=leaked\n");
+  // Plant hostile `.env` (`IDENTITY_RECOGNITION=invalid` fails config schema if autoloaded) and
+  // hostile `bunfig.toml` in cwd to prove BUN_BE_BUN=1 isolation flags ignore both.
+  writeFileSync(join(state, ".env"), "IDENTITY_RECOGNITION=invalid\n");
   writeFileSync(
     join(state, "bunfig.toml"),
     'preload = ["./nonexistent-hostile-preload.js"]\n'

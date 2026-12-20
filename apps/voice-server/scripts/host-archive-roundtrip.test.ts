@@ -41,9 +41,10 @@ test("bundled voice-server runs via compiled helper (BUN_BE_BUN=1) isolated from
     const bundleDir = join(dir, "voice-server");
     const hostileCwd = join(dir, "hostile-cwd");
     await mkdir(hostileCwd, { recursive: true });
-    // Plant hostile `.env` (invalid PORT) and `bunfig.toml` (broken preload) in cwd to prove isolation flags hold.
+    // Plant hostile `.env` (`IDENTITY_RECOGNITION=invalid` fails loadConfig schema if ever autoloaded) and
+    // hostile `bunfig.toml` (broken preload) in cwd to prove isolation flags neutralize both.
     await Promise.all([
-      writeFile(join(hostileCwd, ".env"), "PORT=1\nHOSTILE_LEAK=boom\n"),
+      writeFile(join(hostileCwd, ".env"), "IDENTITY_RECOGNITION=invalid\n"),
       writeFile(
         join(hostileCwd, "bunfig.toml"),
         'preload = ["./missing-hostile-preload.js"]\n'
@@ -77,6 +78,29 @@ test("bundled voice-server runs via compiled helper (BUN_BE_BUN=1) isolated from
       ...extra,
     ];
     const port = 40_000 + Math.floor(Math.random() * 10_000);
+    // Negative proof: without `--no-env-file`, the planted `IDENTITY_RECOGNITION=invalid` in cwd `.env` fails config validation.
+    const unisolated = Bun.spawnSync(
+      [compiledHelper, `--config=${join(bundleDir, "bunfig.toml")}`, entry],
+      {
+        cwd: hostileCwd,
+        env: {
+          AUDIO_DIR: join(dir, "audio"),
+          BUN_BE_BUN: "1",
+          DATABASE_PATH: join(dir, "archive.sqlite"),
+          DEVICE_TOKEN_HASH: sha256Hex(TOKEN),
+          PORT: String(port),
+          PUBLIC_BASE_URL: "https://mac.example.test",
+        },
+        stderr: "pipe",
+        stdout: "pipe",
+        timeout: 15_000,
+      }
+    );
+    expect(unisolated.exitCode).not.toBe(0);
+    expect(unisolated.stderr.toString("utf-8")).toContain(
+      "IDENTITY_RECOGNITION"
+    );
+
     const server = Bun.spawn(launchArgs(), {
       cwd: hostileCwd,
       env: {
