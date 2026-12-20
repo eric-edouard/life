@@ -54,9 +54,17 @@ const phrase = (w: string) =>
  * "hey" as the voice server writes it, then the spaces and punctuation after it: "Hej" on 21 Oct (audit 4), "Hay" on 19 Dec
  * (live audit), never the end of a longer word.
  */
-const GREETING = String.raw`\b(?:hey|hej|hei|hé|hay|ey)\W+`;
+const GREETING_WORD = String.raw`\b(?:hey|hej|hei|hé|hay|ey)`;
+const GREETING = String.raw`${GREETING_WORD}\W+`;
+/** Trailing greeting at the end of a turn (when a wake clip or diarization splits "Hey" and "Life" across turns). */
+const TRAILING_GREETING = new RegExp(String.raw`${GREETING_WORD}\W*$`, "i");
 /** Life's wake ("hey Life"); "live" is how the voice server wrote it on 21 Oct (audit 4): a mishearing, low confidence. */
 const LIFE_WAKE = { misheard: ["live"], wake: ["life"] };
+/** Leading Life name at the start of the next turn after a trailing greeting. */
+const LEADING_NAME = new RegExp(
+  String.raw`^\W*(?:${LIFE_WAKE.wake.map(phrase).join("|")})\b`,
+  "i"
+);
 /** A wake word as heard, compared: lower case, one space between words. */
 const asHeard = (w: string) => w.toLowerCase().replace(NON_WORD, " ").trim();
 const NAMES = new Set(LIFE_WAKE.wake.map(asHeard));
@@ -106,6 +114,15 @@ export interface Turn {
   who: "me" | "unknown" | "other";
 }
 
+/** True when a wake clip or diarization split "Hey" (turn `t`) and "Life" (next turn `next`) across adjacent turns. */
+const isSplitWake = (t: Turn, next: Turn | undefined): boolean =>
+  t.who !== "other" &&
+  next !== undefined &&
+  next.who !== "other" &&
+  Date.parse(next.at) - Date.parse(t.end) <= GAP_MS &&
+  TRAILING_GREETING.test(t.text) &&
+  LEADING_NAME.test(next.text);
+
 /**
  * The spans in a conversation's turns (all of them, in order, so the indexes are `fetch --from-turn`'s), woken at or
  * after `from`: a wake turn, then the following turns, his or unnamed (one speaker for an ask: a short greeting is often
@@ -113,7 +130,8 @@ export interface Turn {
  */
 export const spansIn = (turns: Turn[], from: string) =>
   turns.flatMap((t, i) => {
-    const confidence = wakeOf(t);
+    const confidence =
+      wakeOf(t) ?? (isSplitWake(t, turns[i + 1]) ? "high" : undefined);
     if (t.at < from || !confidence) {
       return [];
     }
@@ -122,6 +140,7 @@ export const spansIn = (turns: Turn[], from: string) =>
       (n, k) =>
         n.who === "other" ||
         wakeOf(n) !== undefined ||
+        isSplitWake(n, rest[k + 1]) ||
         Date.parse(n.at) - Date.parse((rest[k - 1] ?? t).end) > GAP_MS
     );
     const span = turns.slice(i, cut === -1 ? turns.length : i + 1 + cut);

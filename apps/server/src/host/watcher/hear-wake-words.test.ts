@@ -240,6 +240,23 @@ test("an unnamed greeting and his named words after it are one ask", (): void =>
   ).toStrictEqual([[[0, 1], "Hey Life. remind me to call the bank", "high"]]);
 });
 
+test("a greeting split across adjacent turns ('Hey' then 'Life, ...') still wakes as one high ask, unless spoken by another", (): void => {
+  expect(
+    spansIn(
+      [
+        turn(0, "unknown", "Hey"),
+        turn(6, "me", "Life, what is on my calendar today?"),
+      ],
+      ""
+    ).map((a) => [a.turns, a.quote, a.confidence])
+  ).toStrictEqual([
+    [[0, 1], "Hey Life, what is on my calendar today?", "high"],
+  ]);
+  expect(
+    spansIn([turn(0, "other", "Hey"), turn(2, "me", "Life is good")], "")
+  ).toStrictEqual([]);
+});
+
 test("an accelerated bare greeting waits across separate polls so a question 3 s later joins the ask", async (): Promise<void> => {
   const server = voiceServer({
     "/transcription-jobs/job-1/transcript": () => ({
