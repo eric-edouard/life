@@ -1,3 +1,4 @@
+import AppKit
 import LifeAppCore
 import LifeAppWire
 import SwiftUI
@@ -21,9 +22,6 @@ struct SetupView: View {
             _, step in
             if let step, step != .computer { setup.host.progress.reached(step) }
         }
-        .onChange(of: setup.supervisor.info?.phonePaired) { _, paired in
-            if paired == true { Task { await setup.host.progress.stopAtPairing() } }
-        }
     }
 
     @ViewBuilder private var step: some View {
@@ -31,7 +29,10 @@ struct SetupView: View {
             VStack(spacing: Brand.Spacing.m) {
                 if let failure = setup.supervisor.helperFailure {
                     Text(failure.reason).font(Brand.sans(Brand.TextSize.line))
-                    Chip(words: "Try again") { Task { await setup.start() } }
+                    HStack(spacing: Brand.Spacing.s) {
+                        Chip(words: "Try again") { Task { await setup.start() } }
+                        QuietChip(words: "Copy diagnostics…") { exportDiagnostics() }
+                    }
                 } else {
                     Spinner()
                     Text("Starting Life…").font(Brand.sans(Brand.TextSize.line))
@@ -51,6 +52,20 @@ struct SetupView: View {
             case .address: AddressStep(setup: setup)
             case .agents: AgentsStep(setup: setup)
             }
+        }
+    }
+
+    private func exportDiagnostics() {
+        let downloads: URL =
+            FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask).first
+            ?? FileManager.default.temporaryDirectory
+        let summary: DiagnosticsExport.Summary = setup.supervisor.diagnosticsSummary(
+            currentStep: setup.step
+        )
+        if let url = try? DiagnosticsExport.writeArchive(
+            to: downloads, summary: summary, events: setup.host.progress.recentEvents)
+        {
+            NSWorkspace.shared.activateFileViewerSelecting([url])
         }
     }
 }

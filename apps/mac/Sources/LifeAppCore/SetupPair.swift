@@ -71,16 +71,27 @@ extension Setup {
         Task {
             do { try await host.sleep(.seconds(3)) } catch { return }
             guard step == .pair, paired else { return }
+            let endRead = host.progress.start(.webAddressRead, at: .pair)
             var loaded = await address.read()
             if !loaded {
                 for _ in 0..<2 {
-                    do { try await host.sleep(.seconds(1)) } catch { return }
-                    guard step == .pair, paired else { return }
+                    do { try await host.sleep(.seconds(1)) } catch {
+                        endRead(.cancelled)
+                        return
+                    }
+                    guard step == .pair, paired else {
+                        endRead(.cancelled)
+                        return
+                    }
                     loaded = await address.read()
                     if loaded { break }
                 }
             }
-            guard step == .pair, paired else { return }
+            guard step == .pair, paired else {
+                endRead(.cancelled)
+                return
+            }
+            endRead(loaded ? .ok : .failed)
             if !loaded {
                 pairCheckNote = "Your phone is paired, but this Mac couldn’t load your web address yet."
                 return
@@ -106,8 +117,13 @@ extension Setup {
         guard step == .pair, paired, !checkingPair else { return }
         checkingPair = true
         defer { checkingPair = false }
+        let endRead = host.progress.start(.webAddressRead, at: .pair)
         let loaded = await address.read()
-        guard step == .pair, paired else { return }
+        guard step == .pair, paired else {
+            endRead(.cancelled)
+            return
+        }
+        endRead(loaded ? .ok : .failed)
         if !loaded {
             pairCheckNote = "Your phone is paired, but this Mac couldn’t load your web address yet."
             return
@@ -116,10 +132,11 @@ extension Setup {
         if live.contains(.address) { keep(.address) } else { finish() }
     }
 
-    /// Setup's end: its kept place cleared, the window closed.
+    /// Setup's end: its kept place cleared, setup reporting closed, and the window closed.
     public func finish() {
         explicit = nil
         host.defaults.removeObject(forKey: Self.keptStep)
+        Task { await host.progress.finish() }
         host.closeWindow()
     }
 

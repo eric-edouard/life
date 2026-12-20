@@ -182,6 +182,9 @@ struct MenuBar: View {
             setupButton("Set up Life…", step: supervisor.info?.started == true ? .sources : nil)
             setupButton("Pair an app…", step: .pair)
             if let updates { UpdateRow(updates: updates) }
+            Button("Copy diagnostics…") { exportDiagnostics() }
+                .buttonStyle(.plain)
+                .menuRow()
             Button("Quit Life") {
                 supervisor.stop()
                 NSApp.terminate(nil)
@@ -190,6 +193,20 @@ struct MenuBar: View {
             .menuRow()
         }
         .font(Brand.sans(Brand.TextSize.line, Brand.Weight.semibold))
+    }
+
+    private func exportDiagnostics() {
+        let downloads: URL =
+            FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask).first
+            ?? FileManager.default.temporaryDirectory
+        let summary: DiagnosticsExport.Summary = supervisor.diagnosticsSummary(
+            currentStep: SetupWindow.currentStep
+        )
+        if let url = try? DiagnosticsExport.writeArchive(
+            to: downloads, summary: summary, events: SetupWindow.recentDiagnosticsEvents)
+        {
+            NSWorkspace.shared.activateFileViewerSelecting([url])
+        }
     }
 
     private func setupButton(_ title: String, step: SetupStep?) -> some View {

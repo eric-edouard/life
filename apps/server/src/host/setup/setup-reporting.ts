@@ -81,6 +81,8 @@ const MacOperation = z.enum([
   "sign-in-openrouter",
   "sources-save",
   "voice-sign-in-chatgpt",
+  "web-address-pick",
+  "web-address-read",
   "whatsapp-enable",
   "whatsapp-qr",
 ]);
@@ -313,30 +315,67 @@ export function createSetupReporter(deps: Partial<SetupReportingDeps> = {}) {
       };
     },
     /** A fresh helper per event. Only Start on the welcome screen may mint the first ID.
-     * Pairing retires it silently, even when a command was still running. */
+     * Post-pair `address` / `web-address-read` events stay active until `finish` closes setup (or opt-out); any other
+     * event after pairing retires the switch silently. */
     mac(args: readonly string[]): string {
       const stored = d.read();
-      if (d.isFinished()) {
-        if (stored !== false) {
-          d.write(false);
-        }
-        return "paired";
-      }
       if (stored === false) {
         return "off";
       }
+      const consent = SetupConsent.safeParse(stored).data;
+      if (args.length === 1 && args[0] === "finish") {
+        d.write(false);
+        const payload =
+          consent &&
+          setupCaptureOf(consent[0], "setup_finished", {
+            seconds: Math.max(0, Math.round((d.now() - consent[1]) / 1000)),
+          });
+        if (payload) {
+          d.send(payload);
+        }
+        return "finished";
+      }
       if (args.length === 1 && args[0] === "status") {
+        if (d.isFinished() && !consent) {
+          d.write(false);
+          return "paired";
+        }
         return "on";
       }
       const parsed = MacReport.safeParse(args);
       if (!parsed.success) {
         return "invalid";
       }
+      const isPostPairAddress =
+        parsed.data[0] === "address" ||
+        (parsed.data[0] === "pair" && parsed.data[1] === "web-address-read");
+      if (d.isFinished()) {
+        if (consent && isPostPairAddress) {
+          const [step, command, outcome, seconds] = parsed.data;
+          const payload = command
+            ? outcome === "stalled"
+              ? setupCaptureOf(consent[0], "setup_stalled", {
+                  command,
+                  seconds,
+                  step,
+                })
+              : setupCaptureOf(consent[0], "setup_command", {
+                  command,
+                  outcome,
+                  seconds,
+                  step,
+                })
+            : setupCaptureOf(consent[0], "setup_step", { step });
+          if (payload) {
+            d.send(payload);
+          }
+          return "on";
+        }
+        d.write(false);
+        return "paired";
+      }
       const [step, command, outcome, seconds] = parsed.data;
-      if (
-        !SetupConsent.safeParse(stored).success &&
-        (step !== "computer" || command)
-      ) {
+      if (!consent && (step !== "computer" || command)) {
         return "inactive";
       }
       if (!command) {
