@@ -25,6 +25,7 @@ nonisolated final class HeyLifeShadowDetector: @unchecked Sendable {
         var isLoaded = false
         var isBusy = false
         var droppedPages = 0
+        var pairingGeneration: UInt64 = 0
         var active: Bool { isEnabled && isConnected }
     }
 
@@ -105,6 +106,7 @@ nonisolated final class HeyLifeShadowDetector: @unchecked Sendable {
         gate.withLock {
             $0.isEnabled = false
             $0.isLoaded = false
+            $0.pairingGeneration &+= 1
         }
         workerQueue.async { [weak self] in
             self?.unloadOnWorker(reason: "pairing_reset")
@@ -132,12 +134,14 @@ nonisolated final class HeyLifeShadowDetector: @unchecked Sendable {
     }
 
     private nonisolated func prepareAndLoad(client: ServerClient?) async {
+        let generation = gate.withLock { $0.pairingGeneration }
         let existing = readCachedMeta()
+        var downloaded: (data: Data, meta: CachedMeta)?
         if let client {
             do {
                 switch try await client.downloadWakeModel(ifNoneMatch: existing?.sha256) {
                 case .downloaded(let data, let sha256, let threshold, let name):
-                    try saveCachedModel(data: data, meta: CachedMeta(sha256: sha256, threshold: threshold, name: name))
+                    downloaded = (data, CachedMeta(sha256: sha256, threshold: threshold, name: name))
                 case .notModified, .notFound:
                     break
                 }
@@ -148,15 +152,29 @@ nonisolated final class HeyLifeShadowDetector: @unchecked Sendable {
             }
         }
         guard !Task.isCancelled else { return }
-        guard gate.withLock({ $0.active }) else { return }
+        guard gate.withLock({ $0.active && $0.pairingGeneration == generation }) else { return }
+        workerQueue.async { [weak self] in
+            self?.commitAndLoadOnWorker(downloaded: downloaded, generation: generation)
+        }
+    }
+
+    private nonisolated func commitAndLoadOnWorker(
+        downloaded: (data: Data, meta: CachedMeta)?, generation: UInt64
+    ) {
+        guard gate.withLock({ $0.active && $0.pairingGeneration == generation }) else { return }
+        if let downloaded {
+            do {
+                try saveCachedModel(data: downloaded.data, meta: downloaded.meta)
+            } catch {
+                appEvent("hey_life.shadow.sync_failed", ["error": String(describing: error)])
+                return
+            }
+        }
         guard let meta = readCachedMeta(), FileManager.default.fileExists(atPath: modelFileURL.path) else {
             appEvent("hey_life.shadow.no_model")
             return
         }
-        let url = modelFileURL
-        workerQueue.async { [weak self] in
-            self?.loadOnWorker(url: url, meta: meta)
-        }
+        loadOnWorker(url: modelFileURL, meta: meta)
     }
 
     private nonisolated func loadOnWorker(url: URL, meta: CachedMeta) {
