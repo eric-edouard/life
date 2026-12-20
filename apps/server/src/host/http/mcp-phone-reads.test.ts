@@ -2,6 +2,8 @@ import { expect, test as it, spyOn } from "bun:test";
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
+import { z } from "zod";
+
 import { readChangeStamp } from "../../core/file-stamp";
 import { writeJson } from "../../core/files";
 import { setSettings } from "../../core/settings";
@@ -26,6 +28,67 @@ import { rpc, token } from "../../test-data/connector/mcp-test-harness";
 import { expectWire } from "../../test-data/connector/wire-fixture";
 import { seedMatterEvents } from "../../test-data/test-matters";
 import type { WakeLine } from "../agents/registered-agents";
+
+const mcpToolCall = z.object({
+  result: z.object({
+    content: z.tuple([z.object({ text: z.string() })]),
+    isError: z.boolean().optional(),
+  }),
+});
+
+const toolWireText = (json: unknown): string => {
+  const { result } = mcpToolCall.parse(json);
+  expect(result.isError ?? false, JSON.stringify(result)).toBe(false);
+  return result.content[0].text;
+};
+
+const parseWireText = <S extends z.ZodType>(raw: string, schema: S) =>
+  schema.parse(JSON.parse(raw));
+
+const record = z.record(z.string(), z.unknown());
+
+const InboxWire = z.object({
+  requestsForOwner: z.array(record),
+  version: z.string(),
+});
+
+const MatterRow = z
+  .object({
+    dueOn: z.string().optional(),
+    endedAt: z.string().optional(),
+    icon: z.unknown().optional(),
+    name: z.string(),
+    outcome: z.string().optional(),
+  })
+  .passthrough();
+
+const MattersWire = z.object({
+  matters: z.array(MatterRow).optional(),
+  project: z
+    .object({
+      situation: z.array(
+        z.object({
+          cites: z.array(z.string()),
+          markdown: z.string(),
+        })
+      ),
+    })
+    .optional(),
+  unchanged: z.boolean().optional(),
+  version: z.string().optional(),
+});
+
+const AgentsWire = z.object({
+  agents: z.array(z.unknown()).optional(),
+  next: z.string().optional(),
+  unchanged: z.boolean().optional(),
+  version: z.string().optional(),
+});
+
+const hasDraft = (card: Record<string, unknown>) => {
+  const { draft } = card;
+  return draft !== undefined && draft !== null && draft !== false;
+};
 
 // The phone's reads, as real answers (`wire-fixture.ts`).
 
@@ -423,7 +486,7 @@ it("the phone's reads: read_pending_owner_requests, read_matters, read_matter, r
   try {
     const read = async (name: string, args: object = {}) => {
       // As the phone calls: the 2026-07-28 headers and the per-request envelope (`LifeConnector`'s `MCPClient`).
-      const { json } = await rpc(
+      const call = await rpc(
         await token({ agent: undefined, client_id: "phone" }),
         "tools/call",
         {
@@ -444,42 +507,43 @@ it("the phone's reads: read_pending_owner_requests, read_matters, read_matter, r
           "mcp-protocol-version": "2026-07-28",
         }
       );
-      expect(json.result.isError, JSON.stringify(json.result)).toBe(false);
-      return json.result.content[0].text as string;
+      return toolWireText(call.json);
     };
     const inbox = await read("read_pending_owner_requests");
     expectWire("read_pending_owner_requests", inbox);
+    const inboxWire = parseWireText(inbox, InboxWire);
     const zone = spyOn(
       await import("../../memory/time/zone-store"),
       "readEventZone"
     ).mockReturnValue("Asia/Bangkok");
     try {
-      const refreshed = JSON.parse(
+      const refreshed = parseWireText(
         await read("read_pending_owner_requests", {
-          ifNot: JSON.parse(inbox).version,
-        })
+          ifNot: inboxWire.version,
+        }),
+        InboxWire
       );
-      expect(refreshed.version).not.toBe(JSON.parse(inbox).version);
-      expect(
-        refreshed.requestsForOwner.find(
-          (c: { group: string }) => c.group === "voice"
-        ).clips[0].timeZone
-      ).toBe("Asia/Bangkok");
+      expect(refreshed.version).not.toBe(inboxWire.version);
+      const voiceCard = refreshed.requestsForOwner.find(
+        (c) => c.group === "voice"
+      );
+      const clips = z
+        .array(z.object({ timeZone: z.string() }))
+        .parse(voiceCard?.clips);
+      expect(clips[0]?.timeZone).toBe("Asia/Bangkok");
     } finally {
       zone.mockRestore();
     }
-    const shown = JSON.parse(inbox).requestsForOwner as Record<
-      string,
-      unknown
-    >[];
+    const shown = inboxWire.requestsForOwner;
     expect(
       shown.find((c) => c.group === "contacts card")?.contactsCard
     ).toEqual({ handles: ["+33600000009"], name: "Lou" });
     expect(
-      shown.find((c) => c.kind === "agent question" && c.draft)?.networkIdentity
+      shown.find((c) => c.kind === "agent question" && hasDraft(c))
+        ?.networkIdentity
     ).toMatchObject({ network: "WhatsApp", newest: null, shownName: "Kit" });
     expect(
-      shown.find((c) => c.kind === "agent question" && c.draft)?.head
+      shown.find((c) => c.kind === "agent question" && hasDraft(c))?.head
     ).toEqual({
       name: "Kit",
       network: "WhatsApp",
@@ -493,16 +557,16 @@ it("the phone's reads: read_pending_owner_requests, read_matters, read_matter, r
     expect(bubbled).not.toHaveProperty("text");
     const matters = await read("read_matters");
     expectWire("read_matters", matters);
-    const rows: { icon?: object; name: string }[] = JSON.parse(matters).matters;
+    const rows = parseWireText(matters, MattersWire).matters ?? [];
     expect(Object.fromEntries(rows.map((m) => [m.name, m.icon]))).toEqual({
       "Frame Gran's photo": undefined,
       "Mend Gran's watch": undefined,
       "Renew the lease": { by: "life", key: "key" },
     });
     // The open read adds the quiet ones, last; the closed read lists the ended ones, newest ended first, paged back.
-    const open: { dueOn?: string; name: string }[] = JSON.parse(
-      await read("read_matters", { state: "open" })
-    ).matters;
+    const open =
+      parseWireText(await read("read_matters", { state: "open" }), MattersWire)
+        .matters ?? [];
     expect(open.map((m) => m.name)).toEqual([
       ...rows.map((m) => m.name),
       "Paint the fence",
@@ -511,35 +575,41 @@ it("the phone's reads: read_pending_owner_requests, read_matters, read_matter, r
     const closed = await read("read_matters", { state: "closed" });
     expectWire("read_matters_closed", closed);
     expect(
-      JSON.parse(closed).matters.map(
-        (m: { endedAt: string; name: string; outcome: string }) => [
-          m.name,
-          m.outcome,
-          m.endedAt,
-        ]
-      )
+      (parseWireText(closed, MattersWire).matters ?? []).map((m) => [
+        m.name,
+        m.outcome,
+        m.endedAt,
+      ])
     ).toEqual([
       ["Fix the gate", "closing", "2026-10-06T10:00:00.000Z"],
       ["Return the old drill", "dropped", "2026-10-03T10:00:00.000Z"],
     ]);
     expect(
-      JSON.parse(
-        await read("read_matters", {
-          before: "2026-10-05T00:00:00.000Z",
-          state: "closed",
-        })
-      ).matters.map((m: { name: string }) => m.name)
+      (
+        parseWireText(
+          await read("read_matters", {
+            before: "2026-10-05T00:00:00.000Z",
+            state: "closed",
+          }),
+          MattersWire
+        ).matters ?? []
+      ).map((m) => m.name)
     ).toEqual(["Return the old drill"]);
-    const matterVersion = JSON.parse(matters).version;
+    const matterVersion = parseWireText(matters, MattersWire).version;
     expect(
-      JSON.parse(await read("read_matters", { ifNot: matterVersion }))
+      parseWireText(
+        await read("read_matters", { ifNot: matterVersion }),
+        MattersWire
+      )
     ).toEqual({ unchanged: true, version: matterVersion });
     expect(
-      JSON.parse(await read("read_matters", { ifNot: "older" })).matters
+      parseWireText(await read("read_matters", { ifNot: "older" }), MattersWire)
+        .matters
     ).toEqual(rows);
     // The project head with a made-up situation: shown while a matter of the project holds the step it cites.
-    const emptyVersion = JSON.parse(
-      await read("read_matters", { project: "shop-fit-out" })
+    const emptyVersion = parseWireText(
+      await read("read_matters", { project: "shop-fit-out" }),
+      MattersWire
     ).version;
     writeJson(projectSituationPath("shop-fit-out"), {
       built: "2026-10-14T00:00:00.000Z",
@@ -564,7 +634,9 @@ it("the phone's reads: read_pending_owner_requests, read_matters, read_matter, r
     const withSituation = await read("read_matters", {
       project: "shop-fit-out",
     });
-    expect(JSON.parse(withSituation).project.situation).toEqual([
+    expect(
+      parseWireText(withSituation, MattersWire).project?.situation
+    ).toEqual([
       {
         cites: ["obs_000000000005"],
         markdown: "The shop is quoting the watch repair; you made the call.",
@@ -573,11 +645,12 @@ it("the phone's reads: read_pending_owner_requests, read_matters, read_matter, r
     expectWire("read_matters_project", withSituation);
     // A phone that held the empty head hears the new situation.
     expect(
-      JSON.parse(
+      parseWireText(
         await read("read_matters", {
           ifNot: emptyVersion,
           project: "shop-fit-out",
-        })
+        }),
+        MattersWire
       ).unchanged
     ).toBeUndefined();
     rmSync(projectSituationPath("shop-fit-out"), { force: true });
@@ -613,24 +686,31 @@ it("the phone's reads: read_pending_owner_requests, read_matters, read_matter, r
     // MCPLifeAPI.readRegisteredAgents always sends a page size, even before the first agent exists.
     const roster = await read("read_registered_agents", { limit: 100 });
     expectWire("read_registered_agents", roster);
+    const rosterWire = parseWireText(roster, AgentsWire);
     expect(
-      JSON.parse(
+      parseWireText(
         await read("read_registered_agents", {
-          ifNot: JSON.parse(roster).version,
+          ifNot: rosterWire.version,
           limit: 100,
-        })
+        }),
+        AgentsWire
       ).unchanged
     ).toBe(true);
-    const first = JSON.parse(
-      await read("read_registered_agents", { limit: 1 })
+    const first = parseWireText(
+      await read("read_registered_agents", { limit: 1 }),
+      AgentsWire
     );
-    expect(first.agents).toEqual(JSON.parse(roster).agents.slice(0, 1));
+    expect(first.agents).toEqual((rosterWire.agents ?? []).slice(0, 1));
     expect(first.next).toBeDefined();
-    const rest = JSON.parse(
-      await read("read_registered_agents", { cursor: first.next, limit: 100 })
+    const rest = parseWireText(
+      await read("read_registered_agents", {
+        cursor: first.next,
+        limit: 100,
+      }),
+      AgentsWire
     );
-    expect([...first.agents, ...rest.agents]).toEqual(
-      JSON.parse(roster).agents
+    expect([...(first.agents ?? []), ...(rest.agents ?? [])]).toEqual(
+      rosterWire.agents
     );
     mkdirSync(PERSON_PICTURES, { recursive: true });
     writeFileSync(
