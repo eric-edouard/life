@@ -67,6 +67,25 @@ def parse_iso_ms(value: str | None) -> int | None:
         return None
 
 
+DEFAULT_TRAIN_CONFIG_YAML = (
+    'wakeword: "hey life"\n'
+    'language: "en"\n'
+    "steps: 1500\n"
+    "target_fpph: 0.5\n"
+)
+
+
+def ensure_train_config(eval_dir: Path) -> Path:
+    """Writes default train-config.yaml atomically on a fresh install when absent."""
+    cfg_path = eval_dir / "train-config.yaml"
+    if not cfg_path.exists():
+        eval_dir.mkdir(parents=True, exist_ok=True)
+        tmp = cfg_path.with_suffix(".yaml.tmp")
+        tmp.write_text(DEFAULT_TRAIN_CONFIG_YAML, encoding="utf-8")
+        os.replace(tmp, cfg_path)
+    return cfg_path
+
+
 def check_prerequisites(state_dir: Path, active_model: Path) -> list[str]:
     missing: list[str] = []
     for mod in (
@@ -82,11 +101,6 @@ def check_prerequisites(state_dir: Path, active_model: Path) -> list[str]:
             missing.append(f"python:{mod}")
     if not active_model.exists():
         missing.append(f"model:{active_model.name}")
-    eval_dir = state_dir / "wake-eval"
-    if not (eval_dir / "pendant_neg.npy").exists():
-        missing.append("dataset:pendant_neg.npy")
-    if not (eval_dir / "train-config.yaml").exists():
-        missing.append("config:train-config.yaml")
     return missing
 
 
@@ -408,14 +422,34 @@ def main() -> int:
         train_datasets,
     )
 
-    # Use held-out tail (last 25%) of pendant_neg.npy + holdout hard negatives for FA/h.
-    neg_all = np.load(eval_dir / "pendant_neg.npy", mmap_mode="r")
-    split_idx = int(len(neg_all) * 0.75)
-    holdout_neg_parts = [np.asarray(neg_all[split_idx:], dtype=np.int16)]
+    # Use held-out tail (last 25%) of pendant_neg.npy (when present) + archived holdout hard negatives for FA/h.
+    holdout_neg_parts: list[Any] = []
+    neg_npy = eval_dir / "pendant_neg.npy"
+    if neg_npy.exists():
+        neg_all = np.load(neg_npy, mmap_mode="r")
+        split_idx = int(len(neg_all) * 0.75)
+        if split_idx < len(neg_all):
+            holdout_neg_parts.append(np.asarray(neg_all[split_idx:], dtype=np.int16))
     for neg_wav in sorted((archive_dir / "holdout" / "neg").glob("*.wav")):
-        holdout_neg_parts.append(read_wav_int16(neg_wav))
+        pcm = read_wav_int16(neg_wav)
+        if len(pcm) > 0:
+            holdout_neg_parts.append(pcm)
+    if not holdout_neg_parts:
+        emit(
+            {
+                "addedNeg": added_neg,
+                "addedPos": added_pos,
+                "holdoutPositives": len(independent_jobs),
+                "missingNegatives": True,
+                "ok": True,
+                "requiredHoldoutPositives": args.min_holdout,
+                "status": "holdout_collecting",
+            }
+        )
+        return 0
     holdout_neg_pcm = np.concatenate(holdout_neg_parts)
 
+    cfg_path = ensure_train_config(eval_dir)
     out_dir = Path(tempfile.mkdtemp(prefix="flywheel-train-", dir=str(eval_dir)))
     # LiveKit derives its cache key from the dataset name by replacing forward slashes.
     # A Windows drive path would override the cache root. Use only a unique basename.
@@ -423,7 +457,7 @@ def main() -> int:
     clipset_cache_dir = lk_data.CACHE / "clipsets" / flywheel_ds
     clipset_cache_dir.mkdir(parents=True, exist_ok=False)
     try:
-        cfg = load_config(eval_dir / "train-config.yaml")
+        cfg = load_config(cfg_path)
         base_datasets = train_datasets(cfg)
 
         # Pack archived flywheel train clips into LiveKit v2.2.0's ClipSet cache layout

@@ -80,8 +80,7 @@ export function ownerVoiceRoutes({ config, db }: Services) {
         path: "/owner-voice/wake-seeds",
         responses: { 200: wakeSeedResult },
       }),
-      (c) =>
-        c.json(readWakeSeedStatus({ ffmpegBinary: config.FFMPEG_BINARY }), 200)
+      (c) => c.json(readWakeSeedStatus(), 200)
     )
     .openapi(
       createRoute({
@@ -119,15 +118,10 @@ export function ownerVoiceRoutes({ config, db }: Services) {
           seconds < 3 ||
           seconds > 20
         ) {
-          const current = readWakeSeedStatus({
-            ffmpegBinary: config.FFMPEG_BINARY,
-          });
+          const current = readWakeSeedStatus();
           return c.json({ ...current, state: "retry" as const }, 200);
         }
-        return c.json(
-          await saveWakeSeed(bytes, { ffmpegBinary: config.FFMPEG_BINARY }),
-          200
-        );
+        return c.json(await saveWakeSeed(bytes), 200);
       }
     );
 }

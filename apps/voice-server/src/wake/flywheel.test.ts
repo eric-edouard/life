@@ -430,4 +430,45 @@ describe("createWakeFlywheel", () => {
     expect(postOut.status).toBe("holdout_collecting");
     expect(postOut.holdoutPositives).toBe(0);
   });
+
+  test("python trainer self-bootstraps train-config.yaml and does not require pendant_neg.npy on fresh installs", () => {
+    const script = resolve(
+      import.meta.dir,
+      "../../../../scripts/voice/retrain-wake-model.py"
+    );
+    const freshState = join(root, "fresh-py-state");
+    mkdirSync(freshState, { recursive: true });
+    const pyCheck = spawnSync(
+      "python3",
+      [
+        "-c",
+        [
+          "import importlib.util, json, pathlib, sys",
+          "spec = importlib.util.spec_from_file_location('retrain', sys.argv[1])",
+          "mod = importlib.util.module_from_spec(spec)",
+          "spec.loader.exec_module(mod)",
+          "state = pathlib.Path(sys.argv[2])",
+          "model = pathlib.Path(sys.argv[3])",
+          "cfg = mod.ensure_train_config(state / 'wake-eval')",
+          "missing = mod.check_prerequisites(state, model)",
+          "print(json.dumps({'cfgExists': cfg.exists(), 'cfgText': cfg.read_text('utf-8'), 'missing': missing}))",
+        ].join("\n"),
+        script,
+        freshState,
+        modelPath,
+      ],
+      { encoding: "utf-8" }
+    );
+    expect(pyCheck.status).toBe(0);
+    const result = JSON.parse(pyCheck.stdout.trim()) as {
+      cfgExists: boolean;
+      cfgText: string;
+      missing: string[];
+    };
+    expect(result.cfgExists).toBe(true);
+    expect(result.cfgText).toContain('wakeword: "hey life"');
+    expect(result.missing).not.toContain("dataset:pendant_neg.npy");
+    expect(result.missing).not.toContain("config:train-config.yaml");
+    expect(result.missing).not.toContain(`model:${modelPath.split("/").pop()}`);
+  });
 });

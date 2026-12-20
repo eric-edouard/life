@@ -5,7 +5,6 @@ import {
   readdirSync,
   readFileSync,
   rmSync,
-  writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -32,28 +31,6 @@ const dir = mkdtempSync(join(tmpdir(), "wake-seeds-test-"));
 afterAll(() => {
   rmSync(dir, { force: true, recursive: true });
 });
-
-function makeWavWithInfoChunk(pcmBytes: number): Uint8Array {
-  // 12 (RIFF/WAVE) + 24 (fmt ) + 34 (LIST/INFO, 26-byte payload) + 8 (data hdr) = 78-byte FFmpeg-style header.
-  const header = Buffer.alloc(78);
-  header.write("RIFF", 0, "ascii");
-  header.writeUInt32LE(70 + pcmBytes, 4);
-  header.write("WAVE", 8, "ascii");
-  header.write("fmt ", 12, "ascii");
-  header.writeUInt32LE(16, 16);
-  header.writeUInt16LE(1, 20); // PCM
-  header.writeUInt16LE(1, 22); // mono
-  header.writeUInt32LE(16_000, 24);
-  header.writeUInt32LE(32_000, 28);
-  header.writeUInt16LE(2, 32);
-  header.writeUInt16LE(16, 34);
-  header.write("LIST", 36, "ascii");
-  header.writeUInt32LE(26, 40);
-  header.write("INFOISFT\x0E\x00\x00\x00Lavf61.0.100\x00\x00", 44, "latin1");
-  header.write("data", 70, "ascii");
-  header.writeUInt32LE(pcmBytes, 74);
-  return Buffer.concat([header, Buffer.alloc(pcmBytes)]);
-}
 
 describe("wake onboarding seeds", () => {
   test("Windows uses the bundled decoder and publishes only a complete bounded WAV", async () => {
@@ -109,44 +86,72 @@ describe("wake onboarding seeds", () => {
     expect((await saveWakeSeed(clip(1000, 20_000), opts)).count).toBe(2);
   });
 
-  test("macOS handles FFmpeg metadata and removes temporary audio", async () => {
-    const before = readWakeSeedStatus({
-      ffmpegBinary: process.execPath,
-      platform: "darwin",
-      stateDir: dir,
+  test("macOS uses the bundled decoder with zero FFmpeg and trims pre-skip + end padding on exact 20 s recordings", async () => {
+    const macDir = join(dir, "fresh-mac");
+    const opts = { platform: "darwin", stateDir: macDir } as const;
+    expect(readWakeSeedStatus(opts)).toEqual({
+      count: 0,
+      state: "needed",
+      target: 1,
     });
-    expect(before).toEqual({ count: 0, state: "needed", target: 1 });
 
-    // Decoded WAV longer than 20 s (e.g. concatenated Ogg streams) is rejected and not retained.
-    const tooLong = await saveWakeSeed(new Uint8Array([0x4f, 0x67, 0x67]), {
-      ffmpegBinary: process.execPath,
-      platform: "darwin",
-      stateDir: dir,
-      transcodeFn: async (_in, out) => {
-        writeFileSync(out, makeWavWithInfoChunk(24 * 32_000));
-        return true;
-      },
-    });
-    expect(tooLong).toEqual({ count: 0, state: "retry", target: 1 });
+    // Build an iPhone-style 20.000 s Ogg Opus recording with preSkip=312 (48 kHz) and 1001 packets
+    // (104 pre-skip samples + 320,000 audio samples + 216 end-padding samples @ 16 kHz).
+    const preSkip = 312;
+    const raw20sWithPad = pendantOggOpus(
+      Array.from({ length: 1001 }, () => new Uint8Array([0xf8, 0xff, 0xfe])),
+      20_000
+    );
+    // Patch OpusHead pre-skip to 312 and final page granule to 20*48000 + 312 = 960,312.
+    const patched = new Uint8Array(raw20sWithPad);
+    new DataView(patched.buffer, patched.byteOffset).setUint16(
+      27 + 1 + 10,
+      preSkip,
+      true
+    );
+    // Locate the last "OggS" page header and set its granule to 960,312 (20.000 s + preSkip).
+    let lastPage = -1;
+    for (let i = patched.length - 4; i >= 0; i -= 1) {
+      if (
+        patched[i] === 0x4f &&
+        patched[i + 1] === 0x67 &&
+        patched[i + 2] === 0x67 &&
+        patched[i + 3] === 0x53
+      ) {
+        lastPage = i;
+        break;
+      }
+    }
+    expect(lastPage).toBeGreaterThan(0);
+    new DataView(patched.buffer, patched.byteOffset).setBigInt64(
+      lastPage + 6,
+      BigInt(20 * 48_000 + preSkip),
+      true
+    );
 
-    // Exact 20.0 s decoded WAV with 78-byte FFmpeg LIST/INFO header is accepted cleanly.
-    const saved = await saveWakeSeed(new Uint8Array([0x4f, 0x67, 0x67]), {
-      ffmpegBinary: process.execPath,
-      platform: "darwin",
-      stateDir: dir,
-      transcodeFn: async (_in, out) => {
-        writeFileSync(out, makeWavWithInfoChunk(20 * 32_000));
-        return true;
-      },
-    });
+    // Chained 24 s Ogg Opus stream is rejected and not retained.
+    const twelve = pendantOggOpus(
+      Array.from({ length: 600 }, () => new Uint8Array([0xf8, 0xff, 0xfe])),
+      12_000
+    );
+    expect(
+      (await saveWakeSeed(Buffer.concat([twelve, twelve]), opts)).state
+    ).toBe("retry");
+
+    // Exact 20.000 s recording with nonzero pre-skip and end padding is accepted and trimmed to 640,000 PCM bytes.
+    const saved = await saveWakeSeed(patched, opts);
     expect(saved).toEqual({ count: 1, state: "ready", target: 1 });
 
-    const posDir = join(dir, "wake-eval", "flywheel-clips", "train", "pos");
+    const posDir = join(macDir, "wake-eval", "flywheel-clips", "train", "pos");
     const files = readdirSync(posDir);
     expect(files).toHaveLength(1);
     expect(files[0]?.startsWith("seed_")).toBe(true);
     expect(files.some((f) => f.startsWith(".tmp_"))).toBe(false);
-    expect(existsSync(join(posDir, files[0]!))).toBe(true);
+    const savedPath = join(posDir, files[0]!);
+    expect(existsSync(savedPath)).toBe(true);
+    const bytes = readFileSync(savedPath);
+    expect(bytes.readUInt32LE(40)).toBe(20 * 32_000);
+    expect(bytes.byteLength).toBe(20 * 32_000 + 44);
   });
 
   test("POST /owner-voice/wake-seeds requires explicit local-retain consent header", async () => {

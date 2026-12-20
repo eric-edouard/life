@@ -1,11 +1,10 @@
 // Local-only wake-word onboarding seed storage (`POST /owner-voice/wake-seeds`).
 //
 // Accepts explicitly consented owner "Hey Life" Ogg Opus samples during onboarding or Settings,
-// transcodes them locally into 16 kHz mono PCM16 WAVs inside
-// `LIFE_STATE_DIR/wake-eval/flywheel-clips/train/pos/`, and cleans up temporary files.
-// Windows uses bundled libopus. macOS uses the existing local FFmpeg installation.
+// decodes them locally in-process via bundled WASM libopus into 16 kHz mono PCM16 WAVs inside
+// `LIFE_STATE_DIR/wake-eval/flywheel-clips/train/pos/` (no external FFmpeg required on macOS or
+// Windows), and cleans up temporary files. Never uploads audio.
 
-import { spawn } from "node:child_process";
 import {
   existsSync,
   mkdirSync,
@@ -20,7 +19,6 @@ import { isAbsolute, join } from "node:path";
 import { clock } from "@life/server/src/core/clock";
 
 import { wakeStateDirOf } from "../routes/wake-model";
-import { resolveLocalFfmpeg } from "./clips";
 import { decodeSeed } from "./seed-audio";
 
 export const WAKE_SEED_CONSENT_HEADER = "x-wake-seed-consent";
@@ -30,7 +28,7 @@ const MIN_SEED_SECONDS = 3;
 const MAX_SEED_SECONDS = 20;
 const PCM16_MONO_16KHZ_BYTES_PER_SEC = 32_000;
 
-/** Parses the RIFF WAV `data` chunk byte length regardless of extra metadata chunks (e.g. FFmpeg LIST/INFO). */
+/** Parses the RIFF WAV `data` chunk byte length regardless of extra metadata chunks. */
 export function wavDataBytes(wavPath: string): number | null {
   const buf = readFileSync(wavPath);
   if (
@@ -77,60 +75,21 @@ export function countSeedWavs(dir: string): number {
   }
 }
 
-function transcodeOggToWav(
-  ffmpegBin: string,
-  inputPath: string,
-  outputPath: string
-): Promise<boolean> {
-  return new Promise((resolve) => {
-    const child = spawn(
-      ffmpegBin,
-      [
-        "-hide_banner",
-        "-loglevel",
-        "error",
-        "-y",
-        "-i",
-        inputPath,
-        "-ar",
-        "16000",
-        "-ac",
-        "1",
-        "-acodec",
-        "pcm_s16le",
-        "-f",
-        "wav",
-        outputPath,
-      ],
-      { stdio: "ignore" }
-    );
-    child.on("error", () => resolve(false));
-    child.on("close", (code) => resolve(code === 0 && existsSync(outputPath)));
-  });
-}
-
 interface SeedOptions {
-  ffmpegBinary?: string;
   platform?: NodeJS.Platform;
   stateDir?: string;
-  transcodeFn?: (inputPath: string, outputPath: string) => Promise<boolean>;
 }
 
 function seedStorage(opts: SeedOptions) {
   const platform = opts.platform ?? process.platform;
+  if (platform !== "darwin" && platform !== "win32") {
+    return null;
+  }
   const root = opts.stateDir ?? wakeStateDirOf(platform);
   if (!root || !isAbsolute(root)) {
     return null;
   }
-  const dir = seedsDirOf(root);
-  if (platform === "win32") {
-    return { dir, ffmpeg: null };
-  }
-  if (platform !== "darwin") {
-    return null;
-  }
-  const ffmpeg = resolveLocalFfmpeg(opts.ffmpegBinary, platform);
-  return ffmpeg ? { dir, ffmpeg } : null;
+  return { dir: seedsDirOf(root) };
 }
 
 function statusOf(dir?: string): WakeSeedStatus {
@@ -158,30 +117,18 @@ export async function saveWakeSeed(
   if (!storage) {
     return statusOf();
   }
-  const { dir, ffmpeg } = storage;
+  const { dir } = storage;
   const id = `${clock().getTime()}_${crypto.randomUUID().slice(0, 8)}`;
-  const tempInput = join(dir, `.tmp_${id}.ogg`);
   const tempWav = join(dir, `.tmp_${id}`);
   const finalWav = join(dir, `seed_${id}.wav`);
   const retry = (): WakeSeedStatus => ({ ...statusOf(dir), state: "retry" });
   try {
     mkdirSync(dir, { recursive: true });
-    if (ffmpeg) {
-      writeFileSync(tempInput, oggBytes);
-      const ok = opts.transcodeFn
-        ? await opts.transcodeFn(tempInput, tempWav)
-        : await transcodeOggToWav(ffmpeg, tempInput, tempWav);
-      if (!ok) {
-        return retry();
-      }
-    } else {
-      const wav = await decodeSeed(oggBytes);
-      if (!wav) {
-        return retry();
-      }
-      writeFileSync(tempWav, wav);
+    const wav = await decodeSeed(oggBytes);
+    if (!wav) {
+      return retry();
     }
-    // Validate the decoded 16 kHz mono PCM16 WAV `data` chunk duration so concatenated Ogg streams cannot exceed 20 s.
+    writeFileSync(tempWav, wav);
     const pcmBytes = wavDataBytes(tempWav);
     const decodedSeconds =
       pcmBytes === null ? -1 : pcmBytes / PCM16_MONO_16KHZ_BYTES_PER_SEC;
@@ -196,14 +143,12 @@ export async function saveWakeSeed(
   } catch {
     return retry();
   } finally {
-    for (const tmp of [tempInput, tempWav]) {
-      try {
-        if (existsSync(tmp)) {
-          unlinkSync(tmp);
-        }
-      } catch {
-        // Best-effort temp cleanup.
+    try {
+      if (existsSync(tempWav)) {
+        unlinkSync(tempWav);
       }
+    } catch {
+      // Best-effort temp cleanup.
     }
   }
 }
