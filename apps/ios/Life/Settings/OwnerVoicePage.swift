@@ -1,4 +1,5 @@
 import CryptoKit
+import Timeline
 import LifeUI
 import ServerAPI
 import SwiftUI
@@ -70,6 +71,10 @@ struct OwnerVoicePage: View {
 private struct OwnerVoiceSetup: View {
     let server: String
     @Environment(SyncStore.self) private var sync
+    @Environment(CaptureStore.self) private var pendant
+    @State private var exercise: PendantExercise?
+    @State private var sampleEnd: Date?
+    @State private var usingPendant = false
     @Environment(PlaybackStore.self) private var playback
     @Environment(\.dismiss) private var dismiss
     @Environment(\.scenePhase) private var scene
@@ -119,7 +124,7 @@ private struct OwnerVoiceSetup: View {
         }
         .onDisappear { discard() }
         .onChange(of: scene) { _, phase in
-            if phase == .background {
+            if phase == .background || (usingPendant && phase != .active) {
                 stopPlayback()
                 switch stage {
                 case .starting, .recording, .stopping: interrupted()
@@ -133,25 +138,42 @@ private struct OwnerVoiceSetup: View {
         switch stage {
         case .checking: ProgressView("Checking your voice setup…")
         case .prompt, .starting, .recording:
+            if case .recording = stage {
+                Text(usingPendant ? "Speak now with your pendant on" : "Speak now into your iPhone")
+                    .font(.heading)
+            }
             Text(
-                "“This morning I took the long way home through the park. The air was cool, the streets were quiet, and the bakery had just opened.”"
+                "“This morning I took the long way home through the park. The air was cool, the streets were quiet, and the bakery had just opened. I stopped for some bread and walked home in the sunshine.”"
             )
             .font(.onboardingTitle).fixedSize(horizontal: false, vertical: true)
             switch stage {
             case .recording(let start):
                 Text(timerInterval: start...start.addingTimeInterval(20), countsDown: true).monospacedDigit()
                 Button("Stop") { stop() }.buttonStyle(.pill(.filled))
-            case .starting: ProgressView("Opening microphone…")
+            case .starting:
+                ProgressView(usingPendant ? "Syncing your pendant first. Wait to speak…" : "Opening microphone…")
             default:
                 Text("In a quiet place, read this aloud at your usual pace. Tap Stop when you finish.")
                     .font(.onboardingLead).foregroundStyle(Palette.muted)
-                Button("Record on iPhone") { record() }.buttonStyle(.pill(.filled))
+                if pendant.hasKnownPendant {
+                    Button("Use my pendant") { preparePendant() }.buttonStyle(.pill(.filled))
+                    Text(
+                        "Wear it as usual. Wait for Speak now. Your pendant records and backs up as usual, even if you cancel."
+                    )
+                    .font(.line).foregroundStyle(Palette.muted)
+                    Button("Record on iPhone instead") { record() }.buttonStyle(.pill(.quiet))
+                } else {
+                    Button("Record on iPhone") { record() }.buttonStyle(.pill(.filled))
+                }
             }
-        case .stopping: ProgressView("Finishing recording…")
+        case .stopping:
+            ProgressView(usingPendant ? "Getting your sample from the pendant…" : "Finishing recording…")
         case .review(let sample):
             Text("Is that just you?").font(.onboardingTitle)
             Text(
-                "Listen for other voices. Save sends this clip only to your paired computer. It keeps a voice profile and discards the clip."
+                usingPendant
+                    ? "Check that only you are speaking. Save adds a voice profile on your paired computer. Your normal pendant recording stays in your library."
+                    : "Listen for other voices. Save sends this clip only to your paired computer. It keeps a voice profile and discards the clip."
             )
             .font(.onboardingLead).foregroundStyle(Palette.muted)
             if playback.playingID == playbackID {
@@ -195,7 +217,32 @@ private struct OwnerVoiceSetup: View {
         }
     }
 
+    private func preparePendant() {
+        note = nil
+        usingPendant = true
+        stage = .starting
+        work = Task {
+            do {
+                let run = try await PendantExercise.begin(pendant, sync: sync)
+                try Task.checkCancellation()
+                exercise = run
+                stage = .recording(run.start)
+                try await Task.sleep(for: .seconds(20))
+                stop()
+            } catch {
+                if !Task.isCancelled { pendantFailed() }
+            }
+        }
+    }
+
+    private func pendantFailed() {
+        discard()
+        note = "Couldn’t get a clear sample. Check that your pendant is recording and synced, or use your iPhone."
+        stage = .prompt
+    }
+
     private func record() {
+        usingPendant = false
         note = nil
         confirmed = false
         stage = .starting
@@ -218,6 +265,22 @@ private struct OwnerVoiceSetup: View {
     }
 
     private func stop() {
+        if let exercise {
+            let end = Date.now
+            sampleEnd = end
+            work?.cancel()
+            stage = .stopping
+            work = Task {
+                do {
+                    let sample = try await exercise.finish(pendant, sync: sync, end: end)
+                    try Task.checkCancellation()
+                    review(sample)
+                } catch {
+                    if !Task.isCancelled { pendantFailed() }
+                }
+            }
+            return
+        }
         guard let run = capture else { return }
         capture = nil
         work?.cancel()
@@ -258,6 +321,13 @@ private struct OwnerVoiceSetup: View {
         note = nil
         work = Task {
             do {
+                if usingPendant {
+                    guard let exercise, let sampleEnd, sampleEnd > exercise.start,
+                        try await exercise.allowed(
+                            pendant, sync: sync,
+                            range: CaptureInstant(exercise.start)..<CaptureInstant(sampleEnd))
+                    else { pendantFailed(); return }
+                }
                 let state = try await client.saveOwnerVoice(sample)
                 guard !Task.isCancelled else { return }
                 apply(state, sample: sample)
@@ -271,6 +341,7 @@ private struct OwnerVoiceSetup: View {
         switch state {
         case .ready: stage = .ready
         case .needed, .retry:
+            discard()
             stage = .prompt
             if sample != nil || state == .retry {
                 note = "Your computer couldn’t pick out one clear voice. Try the whole phrase alone."
@@ -298,6 +369,9 @@ private struct OwnerVoiceSetup: View {
         stopPlayback()
         work?.cancel()
         work = nil
+        exercise = nil
+        sampleEnd = nil
+        usingPendant = false
         if let run = capture {
             capture = nil
             Task { _ = try? await run.finish() }

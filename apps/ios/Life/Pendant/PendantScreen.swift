@@ -15,6 +15,7 @@ struct PendantScreen: View {
     var latest: LatestTurns?
     var journey: SoundJourney?
     let actions: PendantActions
+    var offersVoiceSetup = false
 
     @Environment(\.dismiss) private var dismiss
     @Environment(OutsideThreadDoor.self) private var door: OutsideThreadDoor?
@@ -37,6 +38,7 @@ struct PendantScreen: View {
                     if reading.state != .noPendant {
                         // Unfolded where the firmware gate let go of it; a quiet row while it syncs as usual.
                         OmiUpdateSection(startsFolded: !isLetGo)
+                        if offersVoiceSetup { OwnerVoiceInvitation() }
                         boxes
                         if let journey { SoundJourneyView(journey: journey) }
                         if let latest {

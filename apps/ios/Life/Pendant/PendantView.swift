@@ -25,7 +25,7 @@ struct PendantView: View {
         PendantScreen(
             capture: CaptureFacts(capture, macDictatingSince: sync.macDictatingSince, uploads: sync.uploads),
             latest: latest, journey: journey,
-            actions: PendantActions(capture: capture)
+            actions: PendantActions(capture: capture), offersVoiceSetup: capture.hasKnownPendant
         )
         // Refresh live evidence and resume interrupted Omi transfers only while this screen is active.
         .task(id: scenePhase == .active && capture.availability == .running) {
