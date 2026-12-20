@@ -28,7 +28,7 @@ test("source snapshots stream through the phone origin and restore beyond pack s
   let staged = 0;
   audio.put = (key, bytes, sha) => {
     if (bytes instanceof Uint8Array) {
-      throw new Error("buffered upload");
+      throw new TypeError("buffered upload");
     }
     staged = bytes.size;
     return original(key, bytes, sha);
