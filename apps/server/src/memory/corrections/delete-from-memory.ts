@@ -234,7 +234,7 @@ async function planDeletion(ask: DeletionRequest, host: DeletionHostReads) {
   const named = resolved.map((r) => r.named);
   const cuts = ask.cuts.map(({ quote, ref }) => {
     const text = resolved.find((r) => r.named.id === ref)?.text;
-    const cut = text && cutInLine(text, quote, ref);
+    const cut = cutInLine(text ?? "", quote, ref);
     if (!cut) throw new Error(`Not done: those words are not in ${ref}.`);
     return cut;
   });
@@ -299,7 +299,7 @@ async function planDeletion(ask: DeletionRequest, host: DeletionHostReads) {
       source: sourceRefOf(o.source?.channel, o.source?.ref ?? ""),
       unit: o.unit,
     })),
-    shown: [],
+    shown: await readShownSituations(),
     // Only this install's list app's items: his list may be asked to remove only those.
     todoItems: prefix
       ? openTodoItemsOf(readLedgerForTodoPrefix(prefix), prefix).map(
@@ -315,19 +315,21 @@ async function planDeletion(ask: DeletionRequest, host: DeletionHostReads) {
       ],
     })),
   };
-  // The derived reads are settled over the units it reaches, in a second pass: those are the only ones whose words go.
-  const first = dependentsOf([...asked], layers);
+  // Only reached units contribute to derived reads.
+  const reaches = dependentsOf([...asked], layers);
   const shown = await readShownDerivedOf(
-    units.filter((u) => first.units.includes(u.id)),
+    units.filter((u) => reaches.units.includes(u.id)),
     host.addOnShownDerivedOf
   );
-  const reaches = dependentsOf([...asked], {
-    ...layers,
-    shown: [...shown, ...(await readShownSituations())],
-  });
+  const reachedRefs = new Set(
+    [...asked].map(refKeyOf).concat(reaches.units, reaches.facts)
+  );
+  reaches.shown.unshift(...shown.map((s) => s.id));
   const whole = named.filter((n) => wholeRefs.includes(n.id));
   const words = resolved.flatMap((r) =>
-    r.text && wholeRefs.includes(r.named.id) ? [r.text] : []
+    r.text !== undefined && r.text !== "" && wholeRefs.includes(r.named.id)
+      ? [r.text]
+      : []
   );
   const related = [
     ...asked,
@@ -343,10 +345,10 @@ async function planDeletion(ask: DeletionRequest, host: DeletionHostReads) {
     })),
   ];
   const copies = copiesOf(copyMatchOf(words, related));
-  const gone = new Set(
-    [...asked, ...reaches.facts, ...reaches.units].map(refKeyOf)
+
+  const quotes = observations.flatMap((o) =>
+    reachedRefs.has(o.id) ? [o.quote] : []
   );
-  const quotes = observations.flatMap((o) => (gone.has(o.id) ? [o.quote] : []));
   const matchesCut = copyMatchOf(
     ask.cuts.map((c) => c.quote),
     []
@@ -360,7 +362,7 @@ async function planDeletion(ask: DeletionRequest, host: DeletionHostReads) {
     ? copiesOf(matchesCut)
     : [];
   const matterEvents = matterEventsReachedOf(
-    (r) => gone.has(refKeyOf(r)),
+    (r) => reachedRefs.has(refKeyOf(r)),
     (texts, refs, event) => {
       if (matchesWhole(texts, refs)) return true;
       if (matchesCut(texts, refs) || matchesQuote(texts, refs)) {
@@ -403,7 +405,7 @@ async function planDeletion(ask: DeletionRequest, host: DeletionHostReads) {
     named,
     preview: {
       askAgain:
-        "nothing is deleted yet: repeat the same call with confirm to write it",
+        "nothing is deleted yet: repeat the same call with `confirm` to write it",
       confirm,
       copies,
       cuts: cuts.map(({ from, ref, to }) => ({ from, ref, to })),
@@ -468,13 +470,12 @@ async function readDaysAgain(
       const runs = contiguousDayWindows(days);
       if (runs.length > 0) {
         const people = await readPeople();
-        await runs.reduce(async (previous, run) => {
-          await previous;
+        for (const run of runs) {
           await publishUnits(await gather(run, people));
           published.push(
             ...days.filter((day) => day >= run.from && day <= run.to)
           );
-        }, Promise.resolve());
+        }
       }
     } catch (e) {
       // The deletion stands: a day that could not be read again is the next night's.

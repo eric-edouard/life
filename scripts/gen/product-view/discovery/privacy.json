@@ -276,14 +276,14 @@
       "title": "What remains after I ask Life to forget something?",
       "trigger": "Memory reads return observations or transcripts, payment cards appear in inbox, or delete_from_memory removes items.",
       "outcome": "redact.ts strips private key blocks, credential lines, IBANs, and payment card numbers from general memory reads while allowing explicit payee accounts on payment cards; delete_from_memory requires a two-step preview digest, blanks agent thread_entry rows in SQLite, and marks memory observations deleted at read time.",
-      "limits": "Messaging tools bypass redaction for raw chats; delete_from_memory records the withSources flag without purging source apps, archive SQLite, voice audio, backups, or git history, and deleted instructions remain physically on disk hidden only at read.",
+      "limits": "Messaging tools bypass redaction for raw chats; delete_from_memory hides records without purging source apps, archive SQLite, voice audio, backups, or git history, and deleted instructions remain physically on disk hidden only at read.",
       "sources": [
         "apps/server/src/core/redact.ts:14",
         "apps/server/src/core/redact.ts:37",
         "apps/server/src/host/owner-requests/inbox.ts:232",
         "apps/server/src/host/http/tools/messaging-tools.ts:232",
         "apps/server/src/memory/corrections/delete-from-memory.ts:166",
-        "apps/server/src/memory/corrections/delete-from-memory.ts:569"
+        "apps/server/src/memory/corrections/delete-from-memory.ts:505"
       ],
       "tests": [
         "apps/server/src/core/redact.test.ts:4",
@@ -389,7 +389,7 @@
     "SECURITY.md:431 states nothing removes a lost phone yet and paired phone IDs stay paired, whereas apps/server/src/host/connector/oauth-store.ts:152 and pairing-tools.test.ts:71 implement revokePairedApp which removes both refresh tokens and non-shared phoneIds.",
     "SECURITY.md:224 states a new user's default OpenRouter route is ~deepseek/deepseek-flash-latest with zdr: true, whereas readEngine in apps/server/src/models/llm.ts:35 defaults to claude when unset and OpenRouter fast routes in api-engines.ts:45 fall back to allmodels where api-routes.ts:259 notes upstream ignores zdr and relies on @refuseless/hopper=high pinning.",
     "docs/voice/SECURITY.md:13 references optional hosted S3 bucket storage for voice audio blocks and archive backups, whereas apps/voice-server/src/store/audio-store.ts:47 documents S3 storage as retired and enforces local AUDIO_DIR.",
-    "delete_from_memory in apps/server/src/memory/corrections/delete-from-memory.ts:166 accepts a withSources flag that is recorded without purging underlying source apps, archive databases, voice audio, git history, or backups, and instructions.jsonl keeps deleted lines hidden only on read.",
+    "delete_from_memory in apps/server/src/memory/corrections/delete-from-memory.ts hides records without purging underlying source apps, archive databases, voice audio, git history, or backups, and instructions.jsonl keeps deleted lines hidden only on read.",
     "Check the effective networking settings of installed helpers on each platform. A default in an individual service may differ from the host launch configuration.",
     "Windows hosts lack local speech recognition, voice-identity, embedder, and voice-quiet helper, forcing Voice transcription to rely solely on cloud mai and excluding on-device local transcription.",
     "A restricted model route does not constrain every tool the agent can use. Review each helper and its destinations separately. See SECURITY.md:99."

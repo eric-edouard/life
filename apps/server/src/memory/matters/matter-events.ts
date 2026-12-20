@@ -6,7 +6,7 @@ import type {
 } from "../../records/matter-event";
 import { MatterEvent } from "../../records/matter-event";
 import { todoItemsOf } from "../../todo-list/todo-items-from-ledger";
-import type { Deletions, HoldsDeleted } from "../corrections/deletions";
+import type { Deletions } from "../corrections/deletions";
 import { isCut, isGone, NO_DELETIONS } from "../corrections/deletions";
 import { readLedger } from "../ledger/read-ledger";
 import { isDerivedRefOf } from "../refs/refs";
@@ -624,7 +624,11 @@ export function foldVisibleMatterEvents(
 /** The log's events a deletion takes by id (`isReached` or holding deleted words). */
 export const matterEventsReachedOf = (
   isReached: (ref: string) => boolean,
-  holdsWords: (...args: [...Parameters<HoldsDeleted>, MatterEvent]) => boolean,
+  holdsWords: (
+    texts: readonly (string | null)[],
+    refs: readonly string[],
+    event: MatterEvent
+  ) => boolean,
   file = MATTER_LOG
 ) =>
   readMatterLog(file)

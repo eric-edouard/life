@@ -577,7 +577,7 @@ test("source snapshots stream through the phone origin and restore beyond pack s
   );
   const original = audio.put;
   let staged = 0;
-  audio.put = async (key, bytes, sha) => {
+  audio.put = (key, bytes, sha) => {
     if (bytes instanceof Uint8Array) throw new Error("buffered upload");
     staged = bytes.size;
     return original(key, bytes, sha);
@@ -628,8 +628,8 @@ test("source snapshots stream through the phone origin and restore beyond pack s
     }
   } finally {
     db.close();
-    origin.stop(true);
-    server.stop(true);
+    await origin.stop(true);
+    await server.stop(true);
   }
 }, 60000);
 

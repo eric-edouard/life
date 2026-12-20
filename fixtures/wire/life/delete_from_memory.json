@@ -21,5 +21,5 @@
       "line": "person:test-ana: Never bring up the move"
     }
   ],
-  "withSources": false
+  "retained": []
 }

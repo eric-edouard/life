@@ -90,20 +90,21 @@ export function google(
   run: (args: string[]) => Promise<unknown> = gogAs(account)
 ): TodoListBackend {
   const gog = async <T>(args: string[]) => (await run(args)) as T;
-  const pages = async <T>(key: string, args: string[]) => {
+  const pages = async <T extends { id: string }>(
+    key: string,
+    args: string[]
+  ) => {
     const rows: T[] = [];
     const seen = new Set<string>();
     for (let page = ""; !seen.has(page) && seen.size < 1000;) {
       seen.add(page);
-      const r = await gog<Record<string, unknown>>([
-        ...args,
-        "--max=100",
-        ...(page ? [`--page=${page}`] : []),
-      ]);
+      const r = await gog<
+        Record<string, T[] | null> & { nextPageToken?: string }
+      >([...args, "--max=100", ...(page ? [`--page=${page}`] : [])]);
       const items = r[key] === null ? [] : r[key];
       const next = r.nextPageToken ?? "";
       if (!Array.isArray(items) || typeof next !== "string") {
-        throw new Error(`Incomplete Google Tasks ${key} page`);
+        throw new TypeError(`Incomplete Google Tasks ${key} page`);
       }
       for (const item of items) {
         validPart(item.id, key === "tasks" ? "task id" : "list id");
@@ -130,7 +131,7 @@ export function google(
     async add(c) {
       const l = await listNamed(c.list);
       const listId = l.id;
-      const r = await gog<{ task?: GoogleTask }>([
+      const r = await gog<{ task?: GoogleTask } | null>([
         "add",
         listId,
         ...taskArgs(c),
@@ -147,7 +148,7 @@ export function google(
       return { error, id: `${listId}/${id}` };
     },
     can: new Set(["subtasks"]),
-    done: async (id) => gog(["done", ...split(id)]),
+    done: async (id) => await gog(["done", ...split(id)]),
     async edit(id, f) {
       if (f.subtasks?.length) {
         throw new Error("Google Tasks cannot edit subtasks");
@@ -179,9 +180,9 @@ export function google(
     label: "Google Tasks",
     lists,
     prefix: "gtask",
-    remove: async (id) => gog(["delete", ...split(id), "--force"]),
-    sections: async () => ({}),
-    shared: async () => false,
-    undone: async (id) => gog(["undo", ...split(id)]),
+    remove: async (id) => await gog(["delete", ...split(id), "--force"]),
+    sections: () => Promise.resolve({}),
+    shared: () => Promise.resolve(false),
+    undone: async (id) => await gog(["undo", ...split(id)]),
   };
 }

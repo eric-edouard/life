@@ -605,13 +605,13 @@ for (const landed of [true, false]) {
   test(`timeout ${landed ? "after" : "before"} creation leaves only automatic adds paused`, async () => {
     await withLedgerAndReport(async () => {
       const items: string[] = [];
-      const add = spyOn(reminders, "add").mockImplementation(async (c) => {
+      const add = spyOn(reminders, "add").mockImplementation((c) => {
         if (c.title === "Ferns") {
           if (landed) items.push(c.title);
           throw new TimedOut("lost response");
         }
         items.push(c.title);
-        return { id: String(4000 + items.length) };
+        return Promise.resolve({ id: String(4000 + items.length) });
       });
       const shared = spyOn(reminders, "shared").mockResolvedValue(false);
       const voice = spyOn(

@@ -202,7 +202,7 @@ export function backupRoutes({ audio, config, db }: Services) {
     const path = join(dir, `voice-${randomUUID()}.part`);
     let size = 0;
     try {
-      if (config.AUDIO_DIR) await mkdir(dir, { recursive: true });
+      if (config.AUDIO_DIR !== undefined) await mkdir(dir, { recursive: true });
       const hash = sha256Hasher();
       const part = await open(path, "wx", 0o600);
       try {

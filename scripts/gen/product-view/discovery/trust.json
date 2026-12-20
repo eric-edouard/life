@@ -214,7 +214,7 @@
       "outcome": "deleteFromMemory requires a preview first, computing reached units, observations, episodes, cards, matter events, to-do items, instructions, Life thread entries, and derived shown keys, and returning a 16-hex confirm digest. Repeating the exact call with that confirm appends a deleted line (storing only a SHA-256 digest of said), blanks cut spans verified by digest, invalidates oldHashes, hides derived reads until rebuilt, withdraws cards, removes reached to-do items, and queues Life thread entry blanking.",
       "limits": "On iPhone, LifeAPI wires delete_from_memory only to instruction deletion with no UI for deleting facts, episodes, messages, or voice turns. Originals, archives and backups stay intact. Word-only matches for cuts remain readable unless selected. A failed to-do removal or reindex leaves the deletion in place.",
       "sources": [
-        "apps/server/src/memory/corrections/delete-from-memory.ts:569",
+        "apps/server/src/memory/corrections/delete-from-memory.ts:505",
         "apps/server/src/memory/corrections/deletions.ts:81",
         "apps/server/src/memory/corrections/deletions.ts:143",
         "apps/server/src/host/acts/deletion-door.ts:19",
@@ -457,7 +457,7 @@
     }
   ],
   "gaps": [
-    "Source purging gap: delete_from_memory's withSources flag only records owner intent in corrections.jsonl; raw text remains in source apps, the Mac archive, the voice server, backups, and data-repo git history because purge code does not exist yet (apps/server/src/records/correction.ts:71, SECURITY.md:15).",
+    "delete_from_memory hides selected records at read. Raw text remains in source apps, the Mac archive, the voice server, backups, and data-repo git history because purge code does not exist yet (apps/server/src/records/correction.ts:71, SECURITY.md:15).",
     "iPhone deletion surface gap: LifeAPI on iOS only exposes delete_from_memory for instructions (ins_...), leaving no phone UI to delete facts, episodes, messages, or voice turns directly (apps/ios/Kit/Sources/LifeTransport/LifeAPI.swift:169).",
     "Voice re-transcription blind spot: voiceUnitsOf hashes turn keys and speaker labels rather than transcript words, so re-transcribing an existing recording under the same turn refs leaves the unit hash unchanged and extraction does not re-read it (apps/server/src/memory/units/voice-units.ts:77).",
     "Partial situation quote check: situationPartsOf only checks quotes of 12 or more characters inside double, guillemet, or curly single quotation marks, leaving shorter quotations and straight single-quoted strings unverified against source text (apps/server/src/memory/pages/situation-parts.ts:132).",

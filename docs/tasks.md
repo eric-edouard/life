@@ -165,6 +165,8 @@ takes authority away.
   importance-3 to-do or promise in a voice turn the store credits to the owner at that moment.
 - At most 3 a day, one at a time, never on a shared list, and not again once one it made was removed (through Life or
   by hand) until the owner's next yes (`autoAddRefusal`, all derived from the ledger).
+- An unconfirmed automatic add reserves its original day's slot and pauses automatic adds until the owner explicitly re-enables them.
+  Re-enabling preserves the count, never retries the uncertain item and leaves manual changes available.
 - Its authority is the observation alone: never a fact-check answer or a chat `said`. It binds the connector, not
   the agent's terminal.
 

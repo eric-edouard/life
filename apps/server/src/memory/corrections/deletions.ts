@@ -310,20 +310,10 @@ export interface DeletionLayers {
 }
 
 /** What a deletion reaches, by layer: what the door then hides, withdraws, reads again or removes from his list. */
-export interface Dependents {
-  /** The cards to withdraw. */
-  cards: string[];
-  /** The facts read from the deleted words. */
-  facts: string[];
-  /** The matters holding a deleted step. */
-  matters: string[];
-  /** The derived reads shown them, which are redone before they show again. */
-  shown: string[];
-  /** The to-do items to remove from his list (`changeTodoItem`). */
-  todoItems: string[];
-  /** The units holding the deleted words, read again. */
-  units: string[];
-}
+export type Dependents = Record<
+  "cards" | "facts" | "matters" | "shown" | "todoItems" | "units",
+  string[]
+>;
 
 /**
  * What deleting `refs` reaches, in the stored layers it is shown: a message or a turn reaches its unit, the unit its facts,
@@ -396,12 +386,16 @@ export const deletionDigestOf = (p: {
     "sha256",
     JSON.stringify({
       refs: p.refs.toSorted(),
-      cuts: p.cuts.map((c) => [c.ref, c.from, c.to, c.digest]).sort(),
+      cuts: p.cuts
+        .map((c) => JSON.stringify([c.ref, c.from, c.to, c.digest]))
+        .sort(),
       retained: p.retained?.toSorted(),
       hashes: p.oldHashes?.toSorted(),
-      reaches: Object.entries(p.reaches ?? {})
-        .map(([kind, ids]) => [kind, ids.toSorted()])
-        .sort(),
+      reaches:
+        p.reaches &&
+        Object.entries(p.reaches)
+          .map(([kind, ids]) => JSON.stringify([kind, ids.toSorted()]))
+          .sort(),
     }),
     16
   );

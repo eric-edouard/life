@@ -174,7 +174,7 @@ export async function changeTodoItem(
       return dup;
     }
     // Recorded before the write: whatever happens next, Reminders showing this value is Life's doing, never his (#69).
-    return attempt(line(tried, "intent"), () => write(c));
+    return await attempt(line(tried, "intent"), () => write(c));
   });
   if (action.result === "intent") {
     throw mayHaveHappened(
@@ -329,7 +329,8 @@ function automaticAdds(actions: readonly LedgerEntry[]) {
   const adds = new Map<string, LedgerEntry>();
   const unanswered: LedgerEntry[] = [];
   for (const a of actions) {
-    if (a.kind !== "add" || !a.instruction?.ref.startsWith("obs_")) continue;
+    if (a.kind !== "add" || a.instruction?.ref.startsWith("obs_") !== true)
+      continue;
     const intent = adds.get(a.id);
     if (
       intent?.result === "intent" &&
@@ -355,7 +356,7 @@ export function autoAddOffOf(
 ) {
   const grant = actions.findLastIndex((a) => a.kind === "auto_add");
   const on = actions[grant];
-  if (!on?.after.on) return "only his own words turn it on";
+  if (on?.after.on !== true) return "only his own words turn it on";
   const keys = new Set<string>();
   for (const a of adds) {
     if (a.result === "intent" && actions.lastIndexOf(a) > grant)
