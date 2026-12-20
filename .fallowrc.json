@@ -2472,6 +2472,7 @@
           "host-integrations",
           "host-connector",
           "host-commands",
+          "host-windows",
           "host-night",
           "host-messaging",
           "host-outputs",

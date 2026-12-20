@@ -1,4 +1,4 @@
-import type { AgentSelection } from "../../agent-service-reads/agent-service-read";
+import type { AgentSelection } from "../../core/model-selection";
 
 // The runtime contract: what the agent service needs from the program a registered agent's sessions run in. The embedded
 // T3 implements it for each provider instance it offers (`runtimes/t3/t3-runtime.ts`);
