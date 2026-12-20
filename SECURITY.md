@@ -405,7 +405,7 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
   PostHog sees connection IP and request time. Profiles and GeoIP are disabled. No replay, log lines, stack text,
   personal content, device identifiers or names, or query text. Local backups omit every ID and keep only his Off.
   With no project token configured in the build no switch transmits anything.
-  A third switch, Share setup progress (`reporting.setup`, `host/windows/setup-reporting.ts`), is on by default while
+  A third switch, Share setup progress (`reporting.setup`, `host/setup/setup-reporting.ts`), is on by default while
   setup is unfinished. On Mac, Start on the welcome screen begins reporting through the helper. Pairing stops it
   without a final event. Windows reports through the setup page server. Both show the switch on the first screen and in
   Settings → General. It sends, under its own random ID drawn at its first event: `setup_started`; `setup_step` (one of

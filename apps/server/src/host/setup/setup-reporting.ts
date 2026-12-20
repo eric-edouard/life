@@ -13,8 +13,7 @@ import { isObject, setSettings, settings } from "../../core/settings";
 import { SETUP_CATALOG } from "../../wire/settings/mac-step-catalog";
 import { hasPairedPhone } from "../connector/oauth-store";
 import { hostPlatform } from "../platform/host-platform";
-import { isSetUp } from "../setup/init";
-import { REFUSED_HELPER } from "./children";
+import { isSetUp } from "./init";
 
 // Setup's progress, reported to Life's developer while setup is unfinished (`reporting.setup`, on until he refuses it on
 // setup's first screen or in Settings → General). Windows reports from the page server, Life.app through its helper.
@@ -212,9 +211,9 @@ const DEFAULTS: SetupReportingDeps = {
 /** A command's end, as the page's server saw it. */
 interface CommandEnd {
   code: number;
-  error?: string;
   isAborted: boolean;
   isReadOnly: boolean;
+  isRefused?: boolean;
 }
 
 /**
@@ -285,7 +284,12 @@ export function createSetupReporter(deps: Partial<SetupReportingDeps> = {}) {
       };
       arm();
       return {
-        end({ code, error, isAborted, isReadOnly }: CommandEnd): void {
+        end({
+          code,
+          isAborted,
+          isReadOnly,
+          isRefused = false,
+        }: CommandEnd): void {
           clearTimeout(timer);
           const outcome = isAborted
             ? "cancelled"
@@ -298,7 +302,7 @@ export function createSetupReporter(deps: Partial<SetupReportingDeps> = {}) {
           emit("setup_command", {
             command,
             ...(outcome === "failed" && { exit_code: code }),
-            ...(error === REFUSED_HELPER && { error: "job_refused" as const }),
+            ...(isRefused && { error: "job_refused" as const }),
             outcome,
             seconds: secondsSince(),
             step: lastStep,

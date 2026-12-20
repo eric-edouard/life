@@ -1,7 +1,8 @@
 import { MIN, realTime } from "../../core/clock";
 import { settings } from "../../core/settings";
+import type { SetupReporter } from "../setup/setup-reporting";
 import type { SetupRunner } from "./children";
-import type { SetupReporter } from "./setup-reporting";
+import { REFUSED_HELPER } from "./children";
 
 interface Installation {
   id: string;
@@ -47,6 +48,7 @@ export function speechInstallation(
         ...result,
         isReadOnly: false,
         isAborted: controller.signal.aborted,
+        isRefused: result.error === REFUSED_HELPER,
       });
     }
     if (controller.signal.aborted || !local()) {

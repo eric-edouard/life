@@ -8,7 +8,7 @@ import {
 } from "../settings/settings-gate";
 import { SETUP_SETTINGS } from "../settings/setup-settings";
 import { openMacSetupStep } from "../setup/mac-steps";
-import { createSetupReporter } from "../windows/setup-reporting";
+import { createSetupReporter } from "../setup/setup-reporting";
 import type { ExitSlot } from "./cli-output";
 import { addSub, printJson, refusingCommand } from "./cli-output";
 

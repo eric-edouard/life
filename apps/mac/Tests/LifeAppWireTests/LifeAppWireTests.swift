@@ -261,3 +261,12 @@ func computerHandoffsDecode() throws {
                 ).utf8)) as? [String: String]
     #expect(finish == ["op": "finish-sign-in", "instanceId": "a", "flowId": "f", "callback": "http://x"])
 }
+
+@Test("setup report status decodes the helper's on, off and paired answers and rejects invalid ones")
+func setupReportStatusDecodes() throws {
+    #expect(try JSONDecoder().decode(SetupReportStatus.self, from: Data(#""on""#.utf8)) == .on)
+    #expect(try JSONDecoder().decode(SetupReportStatus.self, from: Data(#""off""#.utf8)) == .off)
+    #expect(try JSONDecoder().decode(SetupReportStatus.self, from: Data(#""paired""#.utf8)) == .paired)
+    #expect(HelperRead.parse(SetupReportStatus.self, code: 0, out: #""unknown""#) == .failure(.decode))
+    #expect(HelperRead.parse(SetupReportStatus.self, code: 1, out: #""on""#) == .failure(.exited))
+}

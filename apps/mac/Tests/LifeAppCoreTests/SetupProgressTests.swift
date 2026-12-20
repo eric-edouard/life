@@ -66,4 +66,20 @@ import Testing
             ])
         #expect(events.allSatisfy { Int($0.last ?? "") != nil })
     }
+
+    @Test("Read handles off, paired, and failed status reads without turning sharing on")
+    func readStatuses() async {
+        for (result, expectedOn, expectedPaired) in [
+            ((Int32(0), #""off""#, ""), false, false),
+            ((Int32(0), #""paired""#, ""), false, true),
+            ((Int32(0), "not json", ""), false, false),
+            ((Int32(1), #""on""#, "failed"), false, false),
+        ] {
+            let progress = SetupProgress { _ in result }
+            await progress.read()
+            #expect(progress.isReady)
+            #expect(progress.isOn == expectedOn)
+            #expect(progress.paired == expectedPaired)
+        }
+    }
 }

@@ -18,12 +18,17 @@ import { integrationsNow } from "../integrations/integrations";
 import { SETUP_SETTINGS } from "../settings/setup-settings";
 import { ENGINE_CHOICES } from "../setup/init";
 import { parseSetupLanguages } from "../setup/setup-languages";
+import type { SetupReporter } from "../setup/setup-reporting";
+import { createSetupReporter } from "../setup/setup-reporting";
 import { appAnswer, setupCatalogOf } from "../status/app-answer";
 import type { SetupRunner } from "./children";
-import { openInBrowser, runHelper, setupPageUrlOf } from "./children";
+import {
+  openInBrowser,
+  REFUSED_HELPER,
+  runHelper,
+  setupPageUrlOf,
+} from "./children";
 import { hasPhoneLink } from "./phone-link";
-import type { SetupReporter } from "./setup-reporting";
-import { createSetupReporter } from "./setup-reporting";
 import setupHtml from "./setup/index.html" with { type: "file" };
 import setupRunJs from "./setup/setup-run.js" with { type: "file" };
 import setupStateJs from "./setup/setup-state.js" with { type: "file" };
@@ -319,7 +324,12 @@ async function runStreamedCommand(opts: {
       opts.signal
     );
   } finally {
-    reported.end({ ...ended, isAborted: opts.signal.aborted, isReadOnly });
+    reported.end({
+      ...ended,
+      isAborted: opts.signal.aborted,
+      isReadOnly,
+      isRefused: ended.error === REFUSED_HELPER,
+    });
   }
   const { code, error } = ended;
   if (code === 0 && !isReadOnly) {

@@ -10,9 +10,9 @@ import {
   phonePairProblemOf,
 } from "../connector/connector-http";
 import { localKey } from "../connector/local-key";
+import { createSetupReporter } from "../setup/setup-reporting";
 import type { SetupRunner } from "./children";
 import { openInBrowser } from "./children";
-import { createSetupReporter } from "./setup-reporting";
 import { isSetupCommand, serveSetup } from "./setup-server";
 import {
   cleanPhone,
