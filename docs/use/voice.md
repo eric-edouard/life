@@ -18,17 +18,20 @@ With voice on, Life also gets:
 
 ## Help Life recognize your voice
 
-After pairing, tap **Set up** on the opening screen or go to **Settings → Your voice** on iPhone.
+After pairing, tap **Set up** on the opening screen or the Pendant page. You can also open **Settings → Your voice** on iPhone.
 **Skip** hides the invitation for that computer. You can still ask Life anything.
 
-1. Find a quiet spot. Tap **Record on iPhone**, read the phrase aloud and tap **Stop**. Recording stops after 20 seconds.
-2. Tap **Play sample**. If you hear someone else, choose **Record again**. **Cancel** discards the sample.
+1. Wear your pendant as usual. Tap **Use my pendant** and wait for **Speak now**. Life syncs first so older audio stays out of the sample.
+   You can also choose the iPhone microphone. In a quiet spot, read the whole phrase at your usual pace. Tap **Stop** or wait 20 seconds.
+2. Tap **Play sample**. If you hear someone else, choose **Record again**. **Cancel** discards the setup clip.
 3. Confirm **Only my voice**, then tap **Save voice**. Wait for **Your voice is set up**.
    If your computer doesn’t confirm, open **Your voice** again to check.
 
-The sample stays in memory on your phone until you save or leave. Only Save sends it to your paired computer.
+The separate setup clip stays in memory on your phone until you save or leave. Only Save sends it to your paired computer.
 Local speech recognition checks the clip and keeps a voice profile. The sample is never sent for cloud transcription
-or saved as a recording. A pendant can still capture the same moment in its normal raw backup.
+or saved as a separate recording. The pendant still records, processes and backs up the exercise like any
+other audio, even if you cancel. If Life cannot verify the timing or gets only part of the recording,
+try again after syncing, or choose the iPhone microphone.
 Life marks the phone recording and out-loud playback as quiet so they stay out of pendant transcription.
 
 ## In the app

@@ -513,9 +513,9 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
   (`sources/contacts/google-contacts.ts`). While any of these is set, and at each `connectGoogle`, one cheap read per service
   (Gmail labels, calendars, task lists, one contact) per signed-in account every 5 minutes, proving Google granted what
   was asked; the answers are dropped (his issue life#1667). Nothing goes to Life's developer.
-- Optional owner voice setup sends a confirmed iPhone recording to the paired Mac or Windows PC
+- Optional owner voice setup sends a confirmed pendant or iPhone clip to the paired Mac or Windows PC
   (`POST /owner-voice`, device token). Only the local speech service on loopback receives it for analysis.
-  No cloud transcription, audio logs or saved setup clip. The biometric reference, model revision, duration
+  The separate setup clip has no cloud transcription, audio logs or retained copy. Ordinary pendant processing and backup still apply. The biometric reference, model revision, duration
   and owner link stay in the voice database and its backups. Skip setup or disable speaker recognition to prevent enrollment.
 - To his own voice server, which Life's helper runs on the Mac: his corrections about recordings, and the pushes to his
   phone, ids only (his yes of 28 Nov 2026; `apps/push-relay/push.ts`): a push kind from a fixed list (a new card, an appointment
