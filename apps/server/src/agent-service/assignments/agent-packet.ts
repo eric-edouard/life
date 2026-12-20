@@ -35,6 +35,7 @@ import { RECIPIENT_RULE } from "../../memory/owner-requests/owner-request-pages"
 import { clip } from "../../memory/units/units";
 import { briefText } from "../../models/prompt-parts";
 import { BLOCKS } from "../../wire/answer-blocks";
+import { forwardedWordsOf } from "../main-session/forwarded-ask";
 import type { AgentService } from "../store/agent-service-writes";
 import { eventsDataOf } from "../wakes/wake-rule";
 import { firstTurnOf } from "./first-turns";
@@ -328,7 +329,8 @@ export async function readAgentTurnContext(
         ]
       : []),
     `## Events waiting\n${eventsDataOf(queued)[0] ?? "(none)"}`,
-    `## Your pending requests for the owner\n${pending.map((d) => d.id).join(", ") || "none"}`,
+    ...forwardedWordsOf(agentService, s, queued),
+    `## Your pending requests for the owner\n${pending.length ? asDataOf("pending_cards", JSON.stringify(pending.map(({ id, at, question }) => ({ id, asked: at, question })))) : "none"}`,
     ...earlier,
     ...marks,
   ].join("\n\n");

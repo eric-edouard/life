@@ -51,12 +51,10 @@ import {
   setup,
 } from "../test-support/test-agent-service";
 import { wakeDue } from "../wakes/wake-due";
+import { readForwardedOwnerAsk } from "./forwarded-ask";
 import { askLife, keepMainSession } from "./main-session";
 import { SETUP_INTERVIEW } from "./main-session-prompt";
-import {
-  readForwardedOwnerAsk,
-  receiveSpokenAndForwardedOwnerAsks,
-} from "./spoken-and-told-ask-intake";
+import { receiveSpokenAndForwardedOwnerAsks } from "./spoken-and-told-ask-intake";
 
 // The main session (Ask Life, slice 1): registered on his first words, one agent service turn per ask on a session the runtime
 // keeps, its lines heard as they come, its answer the words after its last tool call; one ask at a time, a retry under

@@ -263,19 +263,7 @@ const cardOutcomeOf = (d: SubmittedRequestForOwner) => {
   return { outcome: "lapsed unanswered, still his to answer" };
 };
 
-/**
- * The newest settled cards (5) of `s` or on its matter, whoever asked, with what became of each
- * (`cardOutcomeOf`): his silence and a withdrawal are facts the agent weighs, never a refusal (the owner's ruling of
- * 19 Dec 2026).
- */
-const earlierCardsOf = (
-  db: AgentService["db"],
-  s: AssignmentRow,
-  all: SubmittedRequestForOwner[]
-): string[] => {
-  const matterNow = readMergedInto();
-  const owners = requestAssignmentsOf(db, all);
-  const now = clock();
+function visibleCardsOf(all: SubmittedRequestForOwner[]) {
   const deleted = deletionsNow();
   // What a card rests on, as a deletion's cascade reads it (`dependentsOf`): its step and the refs its links name.
   const restsOn = (d: SubmittedRequestForOwner) => [
@@ -291,19 +279,37 @@ const earlierCardsOf = (
       unitIds: [],
     }).flatMap((o) => (isObservationDeleted(o, deleted) ? [o.id] : []))
   );
-  const lines = all
-    // A card he deleted, or one resting on what he deleted (a fact read from deleted words included), is never shown
-    // again, whatever became of it; so is one Life withdrew for that.
-    .filter(
-      (d) =>
-        !(
-          isHiddenByDeletion(deleted.refs, d) ||
-          d.withdrawn?.why === STEP_DELETED ||
-          restsOn(d).some(
-            (r) => isGone(r, deleted) || isCut(r, deleted) || goneFacts.has(r)
+  return (
+    all
+      // A card he deleted, or one resting on what he deleted (a fact read from deleted words included), is never shown
+      // again, whatever became of it; so is one Life withdrew for that.
+      .filter(
+        (d) =>
+          !(
+            isHiddenByDeletion(deleted.refs, d) ||
+            d.withdrawn?.why === STEP_DELETED ||
+            restsOn(d).some(
+              (r) => isGone(r, deleted) || isCut(r, deleted) || goneFacts.has(r)
+            )
           )
-        )
-    )
+      )
+  );
+}
+
+/**
+ * The newest settled cards (5) of `s` or on its matter, whoever asked, with what became of each
+ * (`cardOutcomeOf`): his silence and a withdrawal are facts the agent weighs, never a refusal (the owner's ruling of
+ * 19 Dec 2026).
+ */
+const earlierCardsOf = (
+  db: AgentService["db"],
+  s: AssignmentRow,
+  all: SubmittedRequestForOwner[]
+): string[] => {
+  const matterNow = readMergedInto();
+  const owners = requestAssignmentsOf(db, all);
+  const now = clock();
+  const lines = all
     // Settled for its asker: answered, withdrawn or lapsed (the open ones are its pending requests).
     .filter(
       (d) =>
@@ -348,7 +354,7 @@ export const readPacketRecords = (
   marks: string[];
   pending: ReturnType<typeof pendingOwnerRequestsOf>;
 } => {
-  const cards = agentQuestionsNow();
+  const cards = visibleCardsOf(agentQuestionsNow());
   return {
     earlier: earlierCardsOf(db, s, cards),
     marks: marksLinesOf(db, s, turn, cards),

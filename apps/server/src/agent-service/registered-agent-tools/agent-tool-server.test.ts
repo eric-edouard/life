@@ -228,6 +228,13 @@ test("submit_request_for_owner asks as the agent service, stamped with the agent
   });
   const second = await submitRequestForOwner(id, key, planAsk("Test: again?"));
   expect(second.result?.isError).toBe(false);
+  const packet = await readAgentTurnContext(service, on(service, id), true);
+  expect(packet).toContain(`"asked":"${asked?.at}"`);
+  expect(packet).toContain("Test: bake?");
+  expect(packet).toContain("Test: again?");
+  expect(
+    await readAgentTurnContext(service, on(service, other), true)
+  ).not.toContain("Test: bake?");
   const stolen = await call(
     other,
     turnKeyOf(other),
@@ -278,7 +285,8 @@ test("a worker's agent tool server marks only its reads read-only, and wraps the
   const read = await call(id, key, "read_contested_request", { requestId });
   expect(read.text).toStartWith('<life-data from="read_contested_request"');
   const packet = await call(id, key, "read_agent_turn_context", {});
-  expect(packet.text).not.toContain("<life-data");
+  expect(packet.text).not.toStartWith("<life-data");
+  expect(packet.text).toContain('<life-data from="pending_cards"');
 });
 
 // No plan card (his yes of 25 Nov 2026): an agent may wait or finish with no card, whoever opened its assignment.

@@ -43,6 +43,7 @@ import { readAgentTurnContext } from "../assignments/agent-packet";
 import { resumedRecordOf } from "../assignments/packet-records";
 import { isUnaskedReplyOf } from "../assignments/reply-assignment";
 import { sessionAgentFor } from "../assignments/session-agent";
+import { forwardedWordsOf } from "../main-session/forwarded-ask";
 import { movedLinesOf } from "../moves/moved-lines";
 import { spendingGateOf } from "../owner-requests/spending-stop";
 import { PrePromptCancelled } from "../runtimes/contract";
@@ -351,7 +352,12 @@ async function dispatchWake(
   const msg = wakeMessageOf(
     cause,
     events,
-    [...sinceLineOf(since), ...(record ? [record] : []), ...moved],
+    [
+      ...sinceLineOf(since),
+      ...(record ? [record] : []),
+      ...moved,
+      ...forwardedWordsOf(agentService, s, events),
+    ],
     unreadLinesOf(db, s)
   );
   return { run: await runtime.send(agent, session, msg) };
