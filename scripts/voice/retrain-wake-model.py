@@ -512,10 +512,14 @@ def main() -> int:
             )
             return 0
 
+        # Always promote into private owner state (never overwrite a bundled/app-signed or repo model).
+        private_models_dir = eval_dir / "models"
+        private_models_dir.mkdir(parents=True, exist_ok=True)
+        private_target = private_models_dir / "lk_priv_all51.onnx"
         promoted_sha = atomic_promote(
             candidate_path,
-            active_model,
-            active_model.parent / "manifest.json",
+            private_target,
+            private_models_dir / "manifest.json",
             cand_metrics,
         )
         emit(
