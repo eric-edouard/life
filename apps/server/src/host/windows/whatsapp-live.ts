@@ -6,7 +6,6 @@ import { linesFrom } from "../../core/line-stream";
 import { MACHINE_DIR } from "../../core/platform";
 import { isObject, settings } from "../../core/settings";
 import { appendLinkedWhatsapp } from "../../sources/whatsapp/whatsapp-linked";
-import { enableWhatsapp } from "../setup/connect-whatsapp";
 
 // The supervisor holds the QR only in memory. The archive owns the device and is the only writer.
 // Privacy: the helper talks only to WhatsApp, as a linked device. Pause stops it. Unlink logs out.
@@ -34,9 +33,9 @@ interface Peer {
 }
 
 export function whatsappLive(
+  enable: () => Promise<void>,
   file = choice,
-  on = enabled,
-  enable = enableWhatsapp
+  on = enabled
 ) {
   let peer: Peer | undefined;
   let id = 0;

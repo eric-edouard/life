@@ -34,6 +34,7 @@ import {
   acknowledgeComputerHandoffs,
   clearComputerHandoffs,
 } from "../setup/computer-handoffs";
+import { enableWhatsapp } from "../setup/connect-whatsapp";
 import { openComputerHandoffAction } from "../setup/open-computer-handoff";
 import { appAnswer } from "../status/app-answer";
 import type { Child } from "./children";
@@ -622,7 +623,7 @@ export async function superviseCommand(): Promise<number> {
   reached("started");
   let reconcileOnMutate = () => undefined;
   // Setup's page, on a port of the system's choosing, its key in the address's fragment.
-  const whatsapp = whatsappLive();
+  const whatsapp = whatsappLive(enableWhatsapp);
   const page = serveSetup(
     runHelper,
     () => reconcileOnMutate(),

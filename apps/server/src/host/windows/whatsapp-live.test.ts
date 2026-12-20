@@ -87,12 +87,12 @@ test("setup keeps QR codes private, ignores stale events and reconnects only a l
   const file = join(dir, "live.json");
   let enabled = false;
   const live = whatsappLive(
-    file,
-    () => enabled,
     (): Promise<void> => {
       enabled = true;
       return Promise.resolve();
-    }
+    },
+    file,
+    () => enabled
   );
   let id = 0;
   let mode = "";
@@ -149,12 +149,20 @@ test("setup keeps QR codes private, ignores stale events and reconnects only a l
     expect(readFileSync(file, "utf-8").trim()).toBe('"sync"');
     live.detached(child);
     expect(live.status().state).toBe("retrying");
-    const again = whatsappLive(file, () => true);
+    const again = whatsappLive(
+      () => Promise.resolve(),
+      file,
+      () => true
+    );
     again.receive({ type: "ready" }, child);
     expect(mode).toBe("sync");
     await again.command("pause");
     expect(mode).toBe("pause");
-    const paused = whatsappLive(file, () => true);
+    const paused = whatsappLive(
+      () => Promise.resolve(),
+      file,
+      () => true
+    );
     paused.receive({ type: "ready" }, child);
     expect(paused.status().state).toBe("paused");
     await paused.command("unlink");
@@ -217,9 +225,9 @@ test("the archive serializes device access, filters stale data and never forward
 test("the archive's IPC channel carries link status after a fresh process starts", async () => {
   const dir = mkdtempSync(join(tmpdir(), "wa-ipc-"));
   const live = whatsappLive(
+    () => Promise.resolve(),
     join(dir, "live.json"),
-    () => true,
-    async () => {}
+    () => true
   );
   await live.command("link");
   const script = `process.on("message", request => {
