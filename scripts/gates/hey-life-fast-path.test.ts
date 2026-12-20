@@ -13,6 +13,16 @@ const ROOT = join(import.meta.dir, "../..");
 const read = (rel: string) => readFileSync(join(ROOT, rel), "utf-8");
 
 describe("hey-life-fast-path regression gate", () => {
+  test("diagnostics checks the live subscription and the same phone backlog as Pendant", () => {
+    const diagnostics = read("apps/ios/Life/Settings/DiagnosticsView.swift");
+    expect(diagnostics).toContain(
+      "isConnected && capture.shown.deviceKind == .omi && capture.shown.isOmiLive"
+    );
+    expect(diagnostics).toContain("whatIsNotOnTheMac(");
+    expect(diagnostics).toContain("held.phoneDuration > .zero");
+    expect(diagnostics).not.toContain("uploads.unsent");
+  });
+
   test("iPhone wake upload window stays >= 25 s so trailing speech + 2 s pause bypasses 15 s background throttle", () => {
     const src = read("apps/ios/Life/Sync/SyncStore.swift");
     const match = src.match(

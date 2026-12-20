@@ -68,7 +68,8 @@ that safe.
    by the phone itself, never by sending him to Omi's app: at first setup "Update your Omi" comes before any sync
    (saying what an old one's earlier recordings lose), later one quiet row on its page; it needs 30 % battery or the
    charger, shows its progress, counts only once the Omi restarts on the new version, and tries again only on his tap.
-   An Omi Life can't update or use says so plainly. Pairing checks the version on the current link. When an
+   The Pendant page identifies CV1 versions 3.0.20 and 3.0.21 that can sync but skip wireless updates.
+   Pairing checks the version on the current link. When an
    update applies, pairing waits for verification. A person can cancel before transfer or after a failure.
    Earlier audio syncs in the background. The person can finish setup without waiting for it.
    Voice setup offers three timed “Hey Life” cues in one sample. Phone detection starts on even if you skip the sample. Saving a sample preserves your choice.

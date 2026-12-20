@@ -5,6 +5,7 @@ import LifeWire
 import Capture
 import LifeUI
 import SwiftUI
+import Upload
 
 /// What works, in one place (the "diagnostics" turn): both connections as their pages say it, the Pendant, the audio waiting on the phone. "Run
 /// all checks" is every connection's "Check now"; "Copy report" puts the same lines on the clipboard, with no token and
@@ -22,13 +23,15 @@ struct DiagnosticsView: View {
             ("Pendant server answers", isChecking ? LinkState.checking.mark : sync.link.mark),
         ]
         let isConnected = if case .ready = capture.shown.connection { true } else { false }
+        let liveOmi = isConnected && capture.shown.deviceKind == .omi && capture.shown.isOmiLive
         let resting = capture.guidanceKind == .omi && capture.shown.completedBatchAt != nil
         rows.append(
             (
                 "Pendant connection",
                 StateMark(
                     glyph: isConnected || resting ? .ok : .off,
-                    word: resting ? "Between syncs" : isConnected ? "Connected" : "Not connected")
+                    word: liveOmi
+                        ? "Live audio" : resting ? "Between syncs" : isConnected ? "Connected" : "Not connected")
             ))
         let transfer = capture.status.omiTransfer
         if capture.guidanceKind == .omi, transfer.reads > 0 {
@@ -53,21 +56,25 @@ struct DiagnosticsView: View {
             count("Unreadable messages", "\(capture.status.droppedMessages)")
         }
         if let uploads = sync.uploads {
-            let pending = uploads.unsent > .zero
+            // Match Pendant even before the phone has measured speech in the newest saved audio.
+            let held = whatIsNotOnTheMac(backlog: capture.shown.backlog, uploads: uploads, now: .now)
+            let pending = held.phoneDuration > .zero
+            let unknown = !pending && held.isPhoneUnknown
             let waiting = DerivedAudioWorker.allowsSpeech() ? "Waiting to send" : "Waiting for iPhone to cool"
             rows.append(
                 (
                     "Uploads",
                     StateMark(
-                        glyph: uploads.lastError != nil ? .flag : pending ? .off : .ok,
-                        word: uploads.lastError != nil ? "Failing" : pending ? waiting : "Fine")
+                        glyph: uploads.lastError != nil ? .flag : pending || unknown ? .off : .ok,
+                        word: uploads.lastError != nil ? "Failing" : pending ? waiting : unknown ? "Unknown" : "Fine")
                 ))
             rows.append(
                 (
                     "Audio waiting on the phone",
                     StateMark(
                         glyph: .off,
-                        word: uploads.unsent > .zero ? DurationText.string(uploads.unsent, width: .wide) : "None")
+                        word: pending
+                            ? DurationText.string(held.phoneDuration, width: .wide) : unknown ? "Unknown" : "None")
                 ))
         } else if sync.isPaired, capture.hasKnownPendant {
             rows.append(("Uploads", StateMark(glyph: .off, word: "Not started")))

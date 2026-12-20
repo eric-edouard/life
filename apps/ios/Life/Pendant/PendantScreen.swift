@@ -41,7 +41,14 @@ struct PendantScreen: View {
                         if capture.pairedKind == .omi,
                             let version = OmiFirmwareUpdate.versionWords(capture.status.firmwareRevision)
                         {
-                            Text("Omi firmware \(version)").font(.line).foregroundStyle(Palette.muted)
+                            let skipped = OmiFirmwareUpdate.skipsWirelessUpdate(
+                                model: capture.status.modelNumber, revision: capture.status.firmwareRevision)
+                            Text(
+                                skipped
+                                    ? "Omi firmware \(version). Life can’t update this version wirelessly. You can still sync and use “Hey Life”."
+                                    : "Omi firmware \(version)"
+                            )
+                            .font(.line).foregroundStyle(Palette.muted)
                         }
                         OmiUpdateSection(startsFolded: !isLetGo)
                         if offersVoiceSetup && !firmwareBusy { OwnerVoiceInvitation() }

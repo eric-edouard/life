@@ -5,6 +5,17 @@ import Testing
 @testable import PendantProtocol
 
 @Suite struct OmiFirmwareUpdateRules {
+    @Test func explainsSkippedWirelessUpdatesOnlyForAffectedCV1Revisions() {
+        for revision in ["3.0.20", "v3.0.21-beta"] {
+            #expect(OmiFirmwareUpdate.skipsWirelessUpdate(model: "Omi CV 1", revision: revision))
+            #expect(!offered(revision))
+        }
+        #expect(!OmiFirmwareUpdate.skipsWirelessUpdate(model: "Omi Glass", revision: "3.0.21"))
+        for revision in ["3.0.19", "3.0.22", "3.0.26", "unknown"] {
+            #expect(!OmiFirmwareUpdate.skipsWirelessUpdate(model: nil, revision: revision))
+        }
+    }
+
     private static let image = [3, 0, 26]
 
     private func offered(_ revision: String?, kind: DeviceKind? = .omi, model: String? = "Omi CV 1") -> Bool {

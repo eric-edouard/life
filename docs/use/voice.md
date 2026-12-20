@@ -30,7 +30,13 @@ disconnect between syncs. The last sync time tells you when this iPhone last cau
 If Life offers an Omi update during pairing, keep it near the iPhone, charge it and tap **Update now**.
 Life checks the version after it restarts. If it restarts twice on the old version and Life can read it,
 Life keeps syncing on that version. Otherwise you can finish setup without pairing.
-Omi CV1 versions 3.0.20 and 3.0.21 can sync but can’t safely take this update.
+Omi CV1 versions 3.0.20 and 3.0.21 can sync and stream live audio. Life skips wireless updates on
+these versions because some units can’t install them.
+
+In **Settings → Diagnostics**, **Live audio** means your iPhone has opened the Omi audio stream.
+To check that recordings are reaching your computer, compare **Audio waiting on the phone** with the
+latest time in **Just heard** on the Pendant page. The time to catch up at the top covers only the
+transfer from the pendant to the phone.
 
 ## Help Life recognize your voice
 
@@ -54,9 +60,10 @@ Life marks the phone recording and out-loud playback as quiet so they stay out o
 
 Say “Hey Life” once at each of three prompts. The recording stops automatically.
 Optional “Hey Life” training keeps a separate local clip on your paired computer when you save it.
-For faster detection with live pendant audio, enable **Hear “Hey Life” on your phone** after saving or in
-**Settings → Pendant**. Allow notifications for Life to see “On it”. That alert means the phone heard a
-possible wake phrase. Check the conversation for the result. Without the alert, the computer can still
+Phone detection is on by default. Saving or skipping a sample leaves your choice alone.
+To check it, go to **Settings → Pendant → Hear “Hey Life” on your phone**.
+Allow notifications for Life to see “On it”. That alert means the phone heard a possible wake phrase.
+Check the conversation for the result. Without the alert, the computer can still
 recognize a request later when the recording reaches it.
 Voice enrollment works independently. No install provisions the offline training inputs today (the
 cached standard encoder, room and noise pools, packed public “Hey Life” phrase set and local public

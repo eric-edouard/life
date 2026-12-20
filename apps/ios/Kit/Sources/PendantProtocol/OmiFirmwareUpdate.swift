@@ -72,6 +72,11 @@ public enum OmiFirmwareUpdate {
         revision.flatMap(OmiFirmware.version).map { $0.map(String.init).joined(separator: ".") }
     }
 
+    /// On these CV1 revisions the phone cannot tell if the bootloader can install an update.
+    public static func skipsWirelessUpdate(model: String?, revision: String?) -> Bool {
+        cv1Version(kind: .omi, model: model, revision: revision).map(isSkipped) ?? false
+    }
+
     static func isSkipped(_ version: [Int]) -> Bool {
         !precedes(version, skippedRevisions.first) && !precedes(skippedRevisions.last, version)
     }
