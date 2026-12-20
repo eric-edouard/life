@@ -84,6 +84,19 @@ struct OnboardingFlowView: View {
             modelNumber: capture.shown.modelNumber)
     }
 
+    private var hasActiveOmiUpdate: Bool {
+        capture.omiUpdate.holdsPairing || capture.omiUpdate.state != .idle
+    }
+
+    private var pendantSetupDisplay: PendantPairing.SetupDisplay {
+        PendantPairing.SetupDisplay(
+            hasStarted: pairingSince != nil || hasGivenUp,
+            isAllowed: onboarding.status(.pendant) == .allowed,
+            hasFailure: pairingFailure != nil,
+            holdsPairing: capture.omiUpdate.holdsPairing,
+            hasActiveUpdate: hasActiveOmiUpdate)
+    }
+
     private var totalSteps: Int {
         (includesPair ? 1 : 0) + permissionSteps.count
     }
@@ -280,26 +293,24 @@ struct OnboardingFlowView: View {
     @ViewBuilder private func accessCenterContent(_ access: PhoneAccess, isExpanded: Bool) -> some View {
         VStack(alignment: .center, spacing: Metrics.Spacing.l) {
             if access == .pendant {
-                let hasActiveUpdate = capture.omiUpdate.holdsPairing || capture.omiUpdate.state != .idle
+                let display = pendantSetupDisplay
                 pendantOptionsList
-                if pairingSince != nil || hasGivenUp || pairingFailure != nil || hasActiveUpdate,
-                    onboarding.status(.pendant) != .allowed
-                {
-                    if !capture.omiUpdate.holdsPairing {
-                        let name = PhoneAccess.pendant.choices?.options[pick(.pendant)].title ?? "pendant"
-                        PendantPairingBox(
-                            name: "Your \(name)", pairing: pendantPairing, battery: nil,
-                            waitsForApproval: {
-                                if case .pairingPending = capture.shown.connection { true } else { false }
-                            }(),
-                            kind: pendantKind,
-                            choose: choosePendant,
-                            rescan: { Task { await pairPendant(skippingTried: false) } },
-                            notThisOne: capture.hasKnownPendant
-                                ? nil : { Task { await pairPendant(skippingTried: true) } }
-                        )
-                        .appears(Motion.arrives)
-                    }
+                if display.showsPairingBox {
+                    let name = PhoneAccess.pendant.choices?.options[pick(.pendant)].title ?? "pendant"
+                    PendantPairingBox(
+                        name: "Your \(name)", pairing: pendantPairing, battery: nil,
+                        waitsForApproval: {
+                            if case .pairingPending = capture.shown.connection { true } else { false }
+                        }(),
+                        kind: pendantKind,
+                        choose: choosePendant,
+                        rescan: { Task { await pairPendant(skippingTried: false) } },
+                        notThisOne: capture.hasKnownPendant
+                            ? nil : { Task { await pairPendant(skippingTried: true) } }
+                    )
+                    .appears(Motion.arrives)
+                }
+                if display.showsUpdateSection {
                     OmiUpdateSection(isPairing: true).appears(Motion.arrives)
                 }
                 if pick(.pendant) != PhoneAccess.noPendantIndex, pendantPairing != .paired {
@@ -389,7 +400,7 @@ struct OnboardingFlowView: View {
             if isNoPendantSelected {
                 // Always a way out, even with Bluetooth refused or a scan under way.
                 ActionPill(isCompact: false, title: "Continue without pendant", state: .idle) { skipAccess(access) }
-            } else if access == .pendant && capture.omiUpdate.holdsPairing {
+            } else if access == .pendant && !pendantSetupDisplay.showsPrimaryAction {
                 // The OmiUpdateCard above owns the primary action ("Update now" / "Check again" / "Not now").
                 EmptyView()
             } else if needsSettings, state == .idle {

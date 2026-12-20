@@ -134,4 +134,24 @@ public enum PendantPairing: Hashable, Sendable {
         default: 0
         }
     }
+
+    /// What a pendant setup surface renders beside its picker: pairing status, the Omi firmware update card, and the
+    /// primary pairing button. Pure so both onboarding views share one rule and tests cover known-device plus
+    /// active-update combinations directly.
+    public struct SetupDisplay: Equatable, Sendable {
+        public var showsPairingBox: Bool
+        public var showsUpdateSection: Bool
+        public var showsPrimaryAction: Bool
+
+        public init(
+            hasStarted: Bool, isAllowed: Bool, hasFailure: Bool, holdsPairing: Bool, hasActiveUpdate: Bool
+        ) {
+            // An active Omi update (e.g. 3.0.24 held at setup after CoreBluetooth `.ready` set `hasKnownPendant`)
+            // stays visible even once `isAllowed` is true; hiding it would deadlock while `holdsPairing` hides the
+            // primary button.
+            showsUpdateSection = hasActiveUpdate || (!isAllowed && (hasStarted || hasFailure))
+            showsPairingBox = !holdsPairing && !isAllowed && (hasStarted || hasFailure)
+            showsPrimaryAction = !holdsPairing
+        }
+    }
 }

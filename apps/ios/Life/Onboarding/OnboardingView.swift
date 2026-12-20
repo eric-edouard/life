@@ -47,12 +47,17 @@ struct OnboardingView: View {
     /// Cross-fades the inline setup card to a centered "You're all set" celebration once every row is approved.
     @State private var showAllSet = false
 
+    private var hasActiveOmiUpdate: Bool {
+        capture.omiUpdate.holdsPairing || capture.omiUpdate.state != .idle
+    }
+
     /// Rows visible in the setup card during this sitting: pending rows + anything completed in this sitting.
     private var displayedPendingAccesses: [PhoneAccess] {
         OnboardingStore.activeAccesses.filter {
             $0.isShownInCard(onboarding.status($0))
                 || completedThisSitting.contains($0)
                 || inFlight.contains($0)
+                || ($0 == .pendant && hasActiveOmiUpdate)
         }
     }
 
@@ -80,6 +85,7 @@ struct OnboardingView: View {
     /// The pendant's pairing: since it began, and whether it was given up.
     @State private var pairingSince: Date?
     @State private var hasGivenUp = false
+    @State private var showsLightGuide = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: Metrics.Spacing.m) {
@@ -361,17 +367,40 @@ struct OnboardingView: View {
         _ access: PhoneAccess, status: PhoneAccess.Status, isApproved: Bool, isOpen: Bool
     ) -> some View {
         let indent = Metrics.Spacing.xl + Metrics.Spacing.m
-        if access == .pendant, pairingSince != nil || hasGivenUp, status != .allowed {
-            PendantPairingBox(
-                name: "Your \(pendantName)", pairing: pendantPairing, battery: nil,
-                kind: PhoneAccess.pendantPick(pick(.pendant)).map { $0 == .omi ? .omi : .limitless },
-                choose: choosePendant,
-                rescan: { Task { await startPairing() } },
-                notThisOne: capture.hasKnownPendant ? nil : { Task { await startPairing(skippingTried: true) } }
-            )
-            .padding(.leading, indent).padding(.top, Metrics.Spacing.s)
-            .appears(Motion.arrives)
-            OmiUpdateSection(isPairing: true).padding(.leading, indent).padding(.top, Metrics.Spacing.s)
+        if access == .pendant {
+            let selectedKind: DeviceKind? = PhoneAccess.pendantPick(pick(.pendant)).map {
+                $0 == .omi ? .omi : .limitless
+            }
+            let display = PendantPairing.SetupDisplay(
+                hasStarted: pairingSince != nil || hasGivenUp,
+                isAllowed: status == .allowed,
+                hasFailure: pairingFailure != nil,
+                holdsPairing: capture.omiUpdate.holdsPairing,
+                hasActiveUpdate: hasActiveOmiUpdate)
+            if display.showsPairingBox {
+                PendantPairingBox(
+                    name: "Your \(pendantName)", pairing: pendantPairing, battery: nil,
+                    kind: selectedKind,
+                    choose: choosePendant,
+                    rescan: { Task { await startPairing() } },
+                    notThisOne: capture.hasKnownPendant ? nil : { Task { await startPairing(skippingTried: true) } }
+                )
+                .padding(.leading, indent).padding(.top, Metrics.Spacing.s)
+                .appears(Motion.arrives)
+            }
+            if display.showsUpdateSection {
+                OmiUpdateSection(isPairing: true).padding(.leading, indent).padding(.top, Metrics.Spacing.s)
+            }
+            if let selectedKind, status != .allowed, pendantPairing != .paired {
+                VStack(alignment: .leading, spacing: Metrics.Spacing.m) {
+                    QuietChip(title: showsLightGuide ? "Hide light guide" : "Show light guide") {
+                        Motion.animate(Motion.standard) { showsLightGuide.toggle() }
+                    }
+                    .accessibilityIdentifier("pendant.lightGuide.open")
+                    if showsLightGuide { LightGuideRows(kind: capture.shown.deviceKind ?? selectedKind) }
+                }
+                .padding(.leading, indent).padding(.top, Metrics.Spacing.s)
+            }
         }
 
         if isOpen && !isApproved {
@@ -403,7 +432,9 @@ struct OnboardingView: View {
         _ access: PhoneAccess, _ status: PhoneAccess.Status, isPrimary: Bool = true
     ) -> some View {
         let state = pillState(for: access)
-        if state == .approved || state == .loading || status == .notAsked {
+        if access == .pendant && capture.omiUpdate.holdsPairing {
+            EmptyView()
+        } else if state == .approved || state == .loading || status == .notAsked {
             ActionPill(title: access.allow, isFilled: isPrimary, state: state) { allow(access) }
                 .accessibilityIdentifier(AID.onboarding(access.rawValue))
         } else if PhoneAccess.needsSettings(status) || status == .half {
@@ -472,6 +503,9 @@ struct OnboardingView: View {
             if access == .pendant, onboarding.permissions.bluetooth != .off {
                 inFlight.remove(access)
                 await startPairing()
+                if case .failed = pendantPairing {
+                    Motion.animate(Motion.standard) { pillStates[access] = .idle }
+                }
                 return
             }
             let updated = onboarding.status(access)
@@ -528,8 +562,19 @@ struct OnboardingView: View {
 
     private var pendantName: String { PhoneAccess.pendant.choices?.options[pick(.pendant)].title ?? "pendant" }
 
+    private var pairingFailure: PendantPairing.Failure? {
+        .of(
+            connection: capture.shown.connection, hasCaughtUp: true, hasGivenUp: hasGivenUp,
+            kind: capture.shown.deviceKind, firmwareRevision: capture.shown.firmwareRevision)
+    }
+
     private var pendantPairing: PendantPairing {
         if capture.omiUpdate.holdsPairing { return .pairing }
+        if let kind = PhoneAccess.pendantPick(pick(.pendant)).map({ $0 == .omi ? DeviceKind.omi : .limitless }),
+            let help = pairingFailure?.setupHelp(for: kind)
+        {
+            return .failed(help)
+        }
         return .of(
             connection: capture.shown.connection, hasCaughtUp: true, hasGivenUp: hasGivenUp,
             kind: capture.shown.deviceKind, firmwareRevision: capture.shown.firmwareRevision,
