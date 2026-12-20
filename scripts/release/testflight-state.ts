@@ -39,6 +39,7 @@ const DeliveryAttemptSchema = z.strictObject({
   error: z.string().min(1).optional(),
   groupId: z.string().min(1).optional(),
   groupName: z.literal(PILOTS_GROUP_NAME).optional(),
+  notes: z.string().optional(),
   previous: z.string().min(1).optional(),
   status: z.enum(["queued", "uploading", "uncertain", "failed"]),
   updatedAt: z.string().min(1),
@@ -54,6 +55,7 @@ const ManualAttemptSchema = z.strictObject({
   error: z.string().min(1).optional(),
   groupId: z.string().min(1),
   groupName: z.literal(PILOTS_GROUP_NAME),
+  notes: z.string().optional(),
   startedAt: z.string().min(1),
   status: z.enum(["uploading", "uncertain", "confirmed", "failed"]),
   updatedAt: z.string().min(1),
@@ -335,6 +337,16 @@ const resolvePilotsTarget = async (
       `no app ${bundleId} in App Store Connect: the owner creates its record once`
     );
   }
+  const group = await internalPilotsGroup(runAsc, app.id);
+  return {
+    appId: app.id,
+    appName: app.attributes.name,
+    groupId: group.id,
+    groupName: PILOTS_GROUP_NAME,
+  };
+};
+
+const internalPilotsGroup = async (runAsc: AscRunner, appId: string) => {
   const groups = await ascJson(
     runAsc,
     [
@@ -342,7 +354,7 @@ const resolvePilotsTarget = async (
       "groups",
       "list",
       "--app",
-      app.id,
+      appId,
       "--internal",
       "--paginate",
     ],
@@ -353,7 +365,7 @@ const resolvePilotsTarget = async (
   );
   if (pilotsGroups.length !== 1) {
     throw new Error(
-      `${app.attributes.name} must have exactly one internal TestFlight group named "${PILOTS_GROUP_NAME}" (found ${pilotsGroups.length})`
+      `App ${appId} must have exactly one internal TestFlight group named "${PILOTS_GROUP_NAME}" (found ${pilotsGroups.length})`
     );
   }
   const [group] = pilotsGroups;
@@ -362,12 +374,7 @@ const resolvePilotsTarget = async (
       `TestFlight group "${PILOTS_GROUP_NAME}" is not an internal group; refusing external delivery`
     );
   }
-  return {
-    appId: app.id,
-    appName: app.attributes.name,
-    groupId: group.id,
-    groupName: PILOTS_GROUP_NAME,
-  };
+  return group;
 };
 
 const listAscBuilds = async (
@@ -434,7 +441,10 @@ const reconcileBuildOnAsc = async (
   target: { appId: string; buildNumber: string; groupId: string }
 ): Promise<AscReconcileResult> => {
   const builds = await listAscBuilds(runAsc, target.appId, target.buildNumber);
-  const matched = builds.find((item) => item.version === target.buildNumber);
+  const matches = builds.filter((item) => item.version === target.buildNumber);
+  if (matches.length > 1)
+    return { outcome: "failed", detail: "Ambiguous pinned iOS build number" };
+  const [matched] = matches;
   if (matched !== undefined) {
     if (matched.expired) {
       return {
@@ -505,6 +515,49 @@ const reconcileBuildOnAsc = async (
     outcome: "processing",
   };
 };
+
+// asc publish can time out after the upload, before assigning the internal group.
+// Resume only the distribution step for the receipt's existing iOS build.
+export async function finishPilotsDelivery(
+  runAsc: AscRunner,
+  target: {
+    appId: string;
+    buildNumber: string;
+    groupId: string;
+    notes?: string;
+  }
+): Promise<AscReconcileResult> {
+  const result = await reconcileBuildOnAsc(runAsc, target);
+  if (result.outcome !== "valid-not-in-group") return result;
+  const group = await internalPilotsGroup(runAsc, target.appId);
+  if (group.id !== target.groupId || group.id.includes(",")) {
+    return {
+      outcome: "failed",
+      buildId: result.buildId,
+      detail: "The pinned internal Pilots group changed",
+    };
+  }
+  await runAsc(
+    [
+      "publish",
+      "testflight",
+      "--app",
+      target.appId,
+      "--build",
+      result.buildId,
+      "--group",
+      group.id,
+      ...(target.notes !== undefined && target.notes !== ""
+        ? ["--test-notes", target.notes, "--locale", "en-US"]
+        : []),
+    ],
+    RELEASE_TIMEOUT
+  );
+  // A successful CLI exit is not evidence that the group received this build.
+  return (await isBuildInGroup(runAsc, group.id, result.buildId))
+    ? { outcome: "confirmed", buildId: result.buildId }
+    : result;
+}
 
 export type {
   AscBuildRecord,

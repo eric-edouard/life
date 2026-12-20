@@ -291,7 +291,7 @@ describe("release prerequisites", () => {
   });
   it("release-toolchain: selects pinned Go before checking the compiler", () => {
     const go = release.steps.findIndex((s) =>
-      (s.uses ?? "").startsWith("actions/setup-go@")
+      stepUses(s.uses).startsWith("actions/setup-go@")
     );
     expect(release.steps[go]?.uses).toMatch(setupGo);
     expect(release.steps[go]?.with).toMatchObject({
@@ -369,13 +369,13 @@ describe("release-ref-boundary", () => {
   it("publishes once, on a tag, after every platform built", () => {
     for (const job of [prepare, release, stage, windows]) {
       const checkout = job.steps.find((s) =>
-        (s.uses ?? "").startsWith("actions/checkout@")
+        stepUses(s.uses).startsWith("actions/checkout@")
       );
       expect(checkout?.with?.["persist-credentials"]).toBe(false);
       expect(
         job.steps.filter(
           (s) =>
-            (s.uses ?? "").startsWith("actions/attest-") ||
+            stepUses(s.uses).startsWith("actions/attest-") ||
             /gh release (create|upload|edit|delete)/u.test(stepRun(s.run))
         )
       ).toStrictEqual([]);
@@ -399,13 +399,13 @@ describe("release-ref-boundary", () => {
       "needs.prepare.outputs.mac == 'false' && needs.release.result == 'skipped'"
     );
     const attest = publish.steps.findIndex((s) =>
-      (s.uses ?? "").startsWith("actions/attest-")
+      stepUses(s.uses).startsWith("actions/attest-")
     );
     const create = publish.steps.findIndex((s) =>
       stepRun(s.run).includes("gh release create")
     );
     const checkout = publish.steps.find((s) =>
-      (s.uses ?? "").startsWith("actions/checkout@")
+      stepUses(s.uses).startsWith("actions/checkout@")
     );
     const embedIndex = publish.steps.findIndex((s) =>
       stepRun(s.run).includes("scripts/release/embed-release-notes.ts")

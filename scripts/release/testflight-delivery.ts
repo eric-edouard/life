@@ -42,7 +42,7 @@ import {
   pickPinnedBuildNumber,
   readIosProjectConfig,
   readTestFlightState,
-  reconcileBuildOnAsc,
+  finishPilotsDelivery,
   RELEASE_DIR_NAME,
   resolvePilotsTarget,
   upsertManualAttempt,
@@ -382,6 +382,7 @@ const recordFailedAttempt = async (
     io,
     {
       ...attempt,
+      alertedAt: attempt.status === "failed" ? attempt.alertedAt : undefined,
       error: maskedError,
       status: "failed",
       updatedAt: io.now().toISOString(),
@@ -675,12 +676,13 @@ const reconcileActiveAttempt = async (
     return { error: failed.error, outcome: "failed", version: attempt.version };
   }
 
-  let reconciled: Awaited<ReturnType<typeof reconcileBuildOnAsc>>;
+  let reconciled: Awaited<ReturnType<typeof finishPilotsDelivery>>;
   try {
-    reconciled = await reconcileBuildOnAsc(io.runAsc, {
+    reconciled = await finishPilotsDelivery(io.runAsc, {
       appId: attempt.appId,
       buildNumber: attempt.buildNumber,
       groupId: attempt.groupId,
+      notes: attempt.notes,
     });
   } catch (error: unknown) {
     const detail = maskCredentials(
@@ -873,6 +875,7 @@ const deliverQueuedAttempt = async (
       ...attempt,
       appId: interrupted.appId,
       groupId: interrupted.groupId,
+      notes: interrupted.notes,
       buildNumber: interrupted.buildNumber,
       status: "uncertain",
     });
@@ -920,6 +923,7 @@ const deliverQueuedAttempt = async (
             buildNumber,
             groupId: target.groupId,
             groupName: PILOTS_GROUP_NAME,
+            notes: verified.notesBody,
             status: "uploading",
             updatedAt: io.now().toISOString(),
           };

@@ -30,7 +30,7 @@ import {
   pickPinnedBuildNumber,
   readIosProjectConfig,
   readTestFlightState,
-  reconcileBuildOnAsc,
+  finishPilotsDelivery,
   RELEASE_DIR_NAME,
   RELEASE_TIMEOUT,
   resolvePilotsTarget,
@@ -196,10 +196,11 @@ const checkManualDuplicateGuard = async (
   if (activeManual === undefined) {
     return state;
   }
-  const reconciled = await reconcileBuildOnAsc(defaultAscRunner, {
+  const reconciled = await finishPilotsDelivery(defaultAscRunner, {
     appId: activeManual.appId,
     buildNumber: activeManual.buildNumber,
     groupId: activeManual.groupId,
+    notes: activeManual.notes,
   });
   const now = clock().toISOString();
   if (reconciled.outcome === "confirmed") {
@@ -298,6 +299,7 @@ const runManualCli = async (): Promise<void> => {
     groupId: target.groupId,
     groupName: PILOTS_GROUP_NAME,
     startedAt,
+    notes,
     status: "uploading",
     updatedAt: startedAt,
   };
@@ -343,10 +345,11 @@ const runManualCli = async (): Promise<void> => {
   }
 
   const confirmedAt = clock().toISOString();
-  const verification = await reconcileBuildOnAsc(defaultAscRunner, {
+  const verification = await finishPilotsDelivery(defaultAscRunner, {
     appId: target.appId,
     buildNumber: build,
     groupId: target.groupId,
+    notes,
   });
   if (verification.outcome !== "confirmed") {
     const detail =

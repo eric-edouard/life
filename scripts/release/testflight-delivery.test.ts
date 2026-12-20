@@ -49,6 +49,7 @@ interface FakeAscState {
   groupBuilds: string[];
   groups: { id: string; isInternalGroup?: boolean; name: string }[];
   throwOnReconcile?: string;
+  ignoreAssignment?: boolean;
   uploads: {
     cfBundleVersion?: string;
     id: string;
@@ -167,6 +168,17 @@ const makeAscStub = (
   const runAsc: AscRunner = (args: string[]): Promise<string> => {
     calls.push(args);
     const key = `${args[0] ?? ""} ${args[1] ?? ""}`;
+    if (key === "publish testflight") {
+      const id = args[args.indexOf("--build") + 1];
+      if (
+        id === undefined ||
+        !args.includes("--build") ||
+        args.includes("--ipa")
+      )
+        throw new Error("expected existing build");
+      if (state.ignoreAssignment !== true) state.groupBuilds.push(id);
+      return Promise.resolve("{}");
+    }
     if (key === "apps list") {
       return Promise.resolve(
         JSON.stringify({
@@ -861,10 +873,37 @@ describe("TestFlight durable receipt and ASC reconciliation", () => {
       expect(absentFx.publishCalls).toHaveLength(0);
       expect(await needsTestFlightWorker(repo.common)).toBe(false);
 
-      // Case 2: VALID on ASC but NOT in Pilots -> fails & alerts with build ID, NO blind re-upload
+      // An earlier processing alert must not suppress the final failure.
+      await seedUploading("20261220.1810");
+      const failed = makeDeliveryFixture(repo, {
+        ascState: {
+          builds: [
+            {
+              id: "bad",
+              version: "20261220.1810",
+              processingState: "PROCESSING",
+            },
+          ],
+        },
+      });
+      expect((await runTestFlightDelivery(failed.io)).outcome).toBe(
+        "uncertain"
+      );
+      failed.ascState.builds = [
+        { id: "bad", version: "20261220.1810", processingState: "FAILED" },
+      ];
+      expect((await runTestFlightDelivery(failed.io)).outcome).toBe("failed");
+      await runTestFlightDelivery(failed.io);
+      expect(failed.mails).toHaveLength(2);
+      expect(failed.mails[0]?.subject).toContain("processing");
+      expect(failed.mails[1]?.subject).toContain("delivery failed");
+      expect(failed.publishCalls).toHaveLength(0);
+
+      // Assignment without confirmed membership must still fail.
       await seedUploading("20261220.1806");
       const notInGroupFx = makeDeliveryFixture(repo, {
         ascState: {
+          ignoreAssignment: true,
           builds: [
             {
               id: "build-orphan",
@@ -880,6 +919,40 @@ describe("TestFlight durable receipt and ASC reconciliation", () => {
       expect(notInGroupFx.publishCalls).toHaveLength(0);
       expect(notInGroupFx.mails[0]?.text).toContain("build-orphan");
       expect(notInGroupFx.mails[0]?.text).toContain("not in Pilots");
+
+      await seedUploading("20261220.1806");
+      const repair = makeDeliveryFixture(repo, {
+        ascState: { builds: notInGroupFx.ascState.builds },
+      });
+      expect((await runTestFlightDelivery(repair.io)).outcome).toBe(
+        "confirmed"
+      );
+      expect(repair.ascCalls.filter((args) => args[0] === "publish")).toEqual([
+        [
+          "publish",
+          "testflight",
+          "--app",
+          "app-1",
+          "--build",
+          "build-orphan",
+          "--group",
+          "grp-pilots",
+        ],
+      ]);
+      expect(repair.publishCalls).toHaveLength(0);
+      await seedUploading("20261220.1806");
+      const changed = makeDeliveryFixture(repo, {
+        ascState: {
+          builds: notInGroupFx.ascState.builds,
+          groups: [
+            { id: "replacement", name: "Pilots", isInternalGroup: true },
+          ],
+        },
+      });
+      expect((await runTestFlightDelivery(changed.io)).outcome).toBe("failed");
+      expect(changed.ascCalls.some((args) => args[0] === "publish")).toBe(
+        false
+      );
 
       // Case 3: ASC unreachable -> stays uncertain, alerts once, no blind retry
       await seedUploading("20261220.1807");
@@ -1055,7 +1128,7 @@ it(
             processingState: "VALID",
           },
         ],
-        groupBuilds: ["build-manual"],
+        groupBuilds: [],
       },
     });
     expect((await runTestFlightDelivery(fx.io)).outcome).toBe("confirmed");
