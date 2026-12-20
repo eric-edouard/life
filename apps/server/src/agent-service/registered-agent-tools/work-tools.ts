@@ -10,7 +10,10 @@ import { clock } from "../../core/clock";
 import { isOwnLife } from "../../core/platform";
 import { notDone } from "../../core/refused";
 import { requestedWorkSince } from "../../core/settings";
-import { EVENT_CHANNELS } from "../../events/event-channels";
+import {
+  CONVERSATION_RECORDED,
+  EVENT_CHANNELS,
+} from "../../events/event-channels";
 import {
   ANY_TURN,
   ENDS_WORK,
@@ -71,7 +74,7 @@ export function workToolsOf(
   id: string
 ): RegisteredAgentTool<z.ZodObject>[] {
   const channels = agentService.channels ?? EVENT_CHANNELS;
-  const voice = channels.find((c) => c.name === "voice");
+  const voice = channels.find((c) => c.event === CONVERSATION_RECORDED);
   const recordingWait =
     voice !== undefined && !voice.block()
       ? 'For a call or conversation transcript, `channels: ["voice"]` with `after` and `before` wakes on a closed recording overlapping that window.'
