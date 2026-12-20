@@ -316,9 +316,15 @@ describe("ota-server and his iPhones", (): void => {
       await (
         await handle(new Request("http://127.0.0.1/Life-20261220.1100.ipa"))
       ).text();
-      const after = (await (
-        await handle(new Request("http://127.0.0.1/status.json"))
-      ).json()) as { lastDownload?: { model?: string } };
+      const after = z
+        .object({
+          lastDownload: z.object({ model: z.string().optional() }).optional(),
+        })
+        .parse(
+          await (
+            await handle(new Request("http://127.0.0.1/status.json"))
+          ).json()
+        );
       expect(after.lastDownload?.model).toBe("iPhone19,4");
 
       // Interleaved taps from two phones leave attribution unknown rather than naming the wrong phone.
@@ -337,9 +343,15 @@ describe("ota-server and his iPhones", (): void => {
       await (
         await handle(new Request("http://127.0.0.1/Life-20261220.1100.ipa"))
       ).text();
-      const ambiguous = (await (
-        await handle(new Request("http://127.0.0.1/status.json"))
-      ).json()) as { lastDownload?: { model?: string } };
+      const ambiguous = z
+        .object({
+          lastDownload: z.object({ model: z.string().optional() }).optional(),
+        })
+        .parse(
+          await (
+            await handle(new Request("http://127.0.0.1/status.json"))
+          ).json()
+        );
       expect(ambiguous.lastDownload?.model).toBeUndefined();
     } finally {
       await voice.stop(true);

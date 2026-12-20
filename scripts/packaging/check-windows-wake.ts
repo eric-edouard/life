@@ -1,6 +1,6 @@
 // Exercise the installed voice server with a disposable state root and a synthetic loopback phone.
 import assert from "node:assert/strict";
-import { createHash, randomUUID } from "node:crypto";
+import { randomUUID } from "node:crypto";
 import {
   mkdirSync,
   mkdtempSync,
@@ -11,6 +11,8 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
+
+import { sha256Hex } from "@life/server/src/core/hash";
 
 import { pendantOggOpus } from "../../apps/voice-server/src/cut/audio";
 
@@ -29,13 +31,13 @@ const probe = Bun.serve({
   fetch: () => new Response(),
 });
 const port = String(probe.port);
-probe.stop(true);
+void probe.stop(true);
 const base = `http://127.0.0.1:${port}`;
 const child = Bun.spawn([exe], {
   env: {
     AUDIO_DIR: join(state, "audio"),
     DATABASE_PATH: join(state, "voice.sqlite"),
-    DEVICE_TOKEN_HASH: createHash("sha256").update(token).digest("hex"),
+    DEVICE_TOKEN_HASH: sha256Hex(token),
     LIFE_STATE_DIR: state,
     LISTEN_HOST: "127.0.0.1",
     PORT: port,
@@ -53,7 +55,8 @@ try {
     "Content-Type": "audio/ogg",
   };
   const url = `${base}/owner-voice/wake-seeds`;
-  const status = async () => (await fetch(url, { headers })).json();
+  const status = async (): Promise<unknown> =>
+    (await fetch(url, { headers })).json();
   for (let n = 0; n < 100; n++) {
     if (child.exitCode !== null) {
       throw new Error("voice server stopped");
@@ -110,8 +113,8 @@ try {
       name
     );
   }
-  console.log(
-    "Installed server verified consent, a five-second WAV, readback and model selection."
+  process.stdout.write(
+    "Installed server verified consent, a five-second WAV, readback and model selection.\n"
   );
 } finally {
   child.kill();

@@ -95,6 +95,10 @@ const State = z.object({
   strangers: z.array(z.string()).optional(),
 });
 type State = z.infer<typeof State>;
+type ParsedRelayAnswer = z.infer<typeof RelayAnswer>;
+
+const relayErrorTextOf = (error: unknown, fallback: string): string =>
+  typeof error === "string" ? error : fallback;
 
 export const readWebAddressState = (): State =>
   existsSync(STATE)
@@ -119,7 +123,7 @@ const acmeClient = async () =>
 
 /** This Mac's Let's Encrypt account, made once: the relay's CAA record names it, so only it can get the address's certificate. */
 async function accountUriOf(state: State) {
-  if (state.accountUri) {
+  if (state.accountUri !== undefined) {
     return state.accountUri;
   }
   const client = await acmeClient();
@@ -132,7 +136,7 @@ async function accountUriOf(state: State) {
 /** One request to the web relay on `life/signup/1`, its one JSON answer. */
 export async function askRelay(
   request: MacRequest
-): Promise<Record<string, unknown>> {
+): Promise<ParsedRelayAnswer> {
   const { EndpointAddr, EndpointId } = await import("@number0/iroh");
   const endpoint = await macLinkEndpoint();
   const connection = await endpoint.connect(
@@ -156,12 +160,17 @@ export async function askRelay(
 /** What the phone needs to prove this install (an empty `POST /web-address/proof`), or the address once there is one. */
 export async function proofRequest() {
   const state = readWebAddressState();
-  if (state.address) {
+  if (state.address !== undefined) {
     return { done: `https://${state.address}` };
   }
   const answer = await askRelay({ op: "challenge" });
-  if (typeof answer.challenge !== "string") {
-    throw new TypeError(`the web relay refused: ${answer.error}`);
+  if (!("challenge" in answer)) {
+    throw new TypeError(
+      `the web relay refused: ${relayErrorTextOf(
+        "error" in answer ? answer.error : undefined,
+        "refused"
+      )}`
+    );
   }
   return {
     accountUri: await accountUriOf(state),
@@ -183,9 +192,10 @@ const isSameProof = (a: Proof | undefined, b: Proof | undefined): boolean =>
 /** The phone's proof, kept, then the sign-up tried. */
 async function receiveProof(proof: Proof) {
   const current = readWebAddressState();
-  const randomPick = current.pick
-    ? {}
-    : { isRandomPick: true, pick: randomNameOf() };
+  const randomPick =
+    current.pick !== undefined
+      ? {}
+      : { isRandomPick: true, pick: randomNameOf() };
   // The first proof's time: a phone sending a fresh one on each open never holds the fallback off.
   writeState({
     ...current,
@@ -193,7 +203,7 @@ async function receiveProof(proof: Proof) {
     proof,
     proofAt: current.proofAt ?? clock().toISOString(),
   });
-  return readWebAddressState().isPicked
+  return readWebAddressState().isPicked === true
     ? await signUp()
     : { waiting: "setup's pick of a name" };
 }
@@ -207,7 +217,7 @@ export const randomNameOf = (bytes = randomBytes(10)) =>
 /** The name the sign-up will ask for: his pick, else a random one made now and kept, so setup can show it first. */
 function nameToAsk() {
   const state = readWebAddressState();
-  if (state.pick) {
+  if (state.pick !== undefined) {
     return state.pick;
   }
   const pick = randomNameOf();
@@ -218,13 +228,13 @@ function nameToAsk() {
 /** His pick at setup (none: the random one shown), kept, then the sign-up tried if the phone already proved the install. */
 async function pickName(name: string | undefined, onStage: OnStage) {
   const state = readWebAddressState();
-  if (state.address) {
+  if (state.address !== undefined) {
     throw new Error(`this Mac already has ${state.address}`);
   }
   if (signing) {
     throw new Error("a sign-up is running: ask again in a moment");
   }
-  if (name) {
+  if (name !== undefined && name !== "") {
     writeState({ ...state, isRandomPick: false, pick: name });
   } else if (state.isRandomPick === false) {
     writeState({ ...state, isRandomPick: true, pick: randomNameOf() });
@@ -232,7 +242,7 @@ async function pickName(name: string | undefined, onStage: OnStage) {
     nameToAsk();
   }
   writeState({ ...readWebAddressState(), isPicked: true });
-  return readWebAddressState().proof
+  return readWebAddressState().proof !== undefined
     ? await signUp(onStage)
     : { waiting: "the phone's proof" };
 }
@@ -308,7 +318,7 @@ const applySignupRefusal = (
 
 async function signUpOnce(onStage: OnStage): Promise<Record<string, string>> {
   const state = readWebAddressState();
-  if (!state.proof) {
+  if (state.proof === undefined) {
     return { waiting: "the phone's proof" };
   }
   const sentProof = state.proof;
@@ -318,24 +328,28 @@ async function signUpOnce(onStage: OnStage): Promise<Record<string, string>> {
     ...sentProof,
     name: nameToAsk(),
   });
-  if (typeof answer.address !== "string") {
-    return applySignupRefusal(String(answer.error ?? "refused"), sentProof);
+  if (!("address" in answer) || typeof answer.address !== "string") {
+    return applySignupRefusal(
+      relayErrorTextOf("error" in answer ? answer.error : undefined, "refused"),
+      sentProof
+    );
   }
+  const { address } = answer;
   const current = readWebAddressState();
   const shouldDropProof = isSameProof(current.proof, sentProof);
   writeState({
     ...current,
-    address: answer.address,
+    address,
     isRandomPick:
       current.isRandomPick === true &&
-      answer.address === `${current.pick}.hostedbyme.app`,
+      address === `${current.pick}.hostedbyme.app`,
     ...(shouldDropProof ? { proof: undefined, proofAt: undefined } : {}),
     refused: undefined,
   });
   onStage("name");
   await renew();
   onStage("certificate");
-  const origin = `https://${answer.address}`;
+  const origin = `https://${address}`;
   if (await isAnswering(origin)) {
     onStage("reachable");
   }
@@ -361,16 +375,19 @@ async function isAnswering(origin: string) {
 /** His own domain on the relay (its CNAME and `_hostedbyme` TXT record already set), then on the certificate. */
 async function addOwnDomain(domain: string) {
   const answer = await askRelay({ domain, op: "own-domain" });
-  if (typeof answer.domain !== "string") {
-    throw new TypeError(String(answer.error));
+  if (!("domain" in answer) || typeof answer.domain !== "string") {
+    throw new TypeError(
+      relayErrorTextOf("error" in answer ? answer.error : undefined, "refused")
+    );
   }
+  const { domain: routed } = answer;
   writeState({
     ...readWebAddressState(),
-    domain: answer.domain,
+    domain: routed,
     domainSince: clock().toISOString(),
   });
   await renew();
-  return answer.domain;
+  return routed;
 }
 
 /** How long a first certificate that failed waits before its `tries`-th retry: minutes, doubling; then the hourly check. */
@@ -423,12 +440,14 @@ async function installCertificate(extra?: string) {
 /** A new certificate for his names over HTTP-01 (the relay asks the Mac link for each token), then served. */
 async function renewOnce(extra?: string) {
   const { address, domain, originalAddress } = readWebAddressState();
-  if (!address) {
+  if (address === undefined) {
     return;
   }
   const altNames = [
     address,
-    ...[originalAddress, extra, domain].filter((n): n is string => !!n),
+    ...[originalAddress, extra, domain].filter(
+      (n): n is string => n !== undefined && n !== ""
+    ),
   ];
   const [, csr] = await acmeCrypto.createCsr(
     { altNames, commonName: address },
@@ -451,7 +470,11 @@ async function renewOnce(extra?: string) {
     skipChallengeVerification: true,
     termsOfServiceAgreed: true,
   });
-  if ((extra || originalAddress) && !coversNames(cert, altNames)) {
+  if (
+    ((extra !== undefined && extra !== "") ||
+      (originalAddress !== undefined && originalAddress !== "")) &&
+    !coversNames(cert, altNames)
+  ) {
     throw new Error("Certificate does not cover all addresses");
   }
   writePrivate(CERT, cert);
@@ -472,19 +495,33 @@ export const originToWriteOf = (
   connector: Settings["connector"],
   origin: string,
   previous?: string
-) =>
-  isConnectorOn({ connector }) &&
-  (!connector?.origin || connector.origin === previous)
-    ? origin
-    : null;
+): string | null => {
+  if (!isConnectorOn({ connector })) {
+    return null;
+  }
+  const connectorOrigin =
+    connector === undefined ? undefined : connector.origin;
+  if (
+    connectorOrigin === undefined ||
+    connectorOrigin === "" ||
+    connectorOrigin === previous
+  ) {
+    return origin;
+  }
+  return null;
+};
 
 function takeAsOrigin(origin: string, previous?: string) {
-  let next: string | null = null;
+  let written: string | undefined;
   setSettings((current) => {
-    next = originToWriteOf(current.connector, origin, previous);
-    return next ? { connector: { ...current.connector, origin: next } } : {};
+    const next = originToWriteOf(current.connector, origin, previous);
+    if (next === null) {
+      return {};
+    }
+    written = next;
+    return { connector: { ...current.connector, origin: next } };
   });
-  if (!next) {
+  if (written === undefined) {
     return;
   }
   recordOwnerChange({
@@ -492,7 +529,7 @@ function takeAsOrigin(origin: string, previous?: string) {
     allowedBy: "web-address setup",
     from: "setup",
     ref: "connector.origin",
-    what: `connector.origin set to ${next}`,
+    what: `connector.origin set to ${written}`,
   });
 }
 
@@ -520,12 +557,12 @@ function changeAddress(name: string) {
     const state = readWebAddressState();
     const original = state.address?.split(".")[0];
     if (
-      !original ||
+      original === undefined ||
       state.address !== `${original}.hostedbyme.app` ||
-      !state.isRandomPick ||
-      state.originalAddress ||
+      state.isRandomPick !== true ||
+      state.originalAddress !== undefined ||
       original === name ||
-      (state.pendingName && state.pendingName !== name)
+      (state.pendingName !== undefined && state.pendingName !== name)
     ) {
       throw new Error("Only the original random address can be changed once.");
     }
@@ -533,12 +570,16 @@ function changeAddress(name: string) {
     const answer = await askRelay({ op: "alias", original, name });
     const address = `${name}.hostedbyme.app`;
     if (answer.address !== address || answer.name !== name) {
-      const refused = String(answer.error ?? "Unexpected relay response");
+      const refused = relayErrorTextOf(
+        "error" in answer ? answer.error : undefined,
+        "Unexpected relay response"
+      );
       // Only a definitive refusal frees the choice. A lost reply might already have allocated it.
       writeState({
         ...readWebAddressState(),
         pendingName:
-          answer.error &&
+          "error" in answer &&
+          typeof answer.error === "string" &&
           refused !== "too many requests" &&
           refused !== "refused"
             ? undefined
@@ -550,7 +591,7 @@ function changeAddress(name: string) {
     const names = [
       state.address,
       address,
-      ...(state.domain ? [state.domain] : []),
+      ...(state.domain !== undefined ? [state.domain] : []),
     ];
     if (!existsSync(CERT) || !coversNames(readFileSync(CERT, "utf-8"), names)) {
       await installCertificate(address);
@@ -558,7 +599,7 @@ function changeAddress(name: string) {
       serveSafely();
     }
     const current = readWebAddressState();
-    if (current.renewFailed?.startsWith(TLS_PORT_FAILED)) {
+    if (current.renewFailed?.startsWith(TLS_PORT_FAILED) === true) {
       throw new Error(current.renewFailed);
     }
     const done = `https://${address}`;
@@ -620,7 +661,7 @@ async function watchTransparency() {
     [domain, Date.parse(domainSince ?? "") || 0],
   ];
   for (const [name, since] of names) {
-    if (!name) {
+    if (name === undefined) {
       continue;
     }
     const res = await fetch(
@@ -644,8 +685,8 @@ export const isPickOverdueOf = (
   { isPicked, proof, proofAt }: Pick<State, "isPicked" | "proof" | "proofAt">,
   now = clock()
 ) =>
-  !!proof &&
-  !isPicked &&
+  proof !== undefined &&
+  isPicked !== true &&
   now.getTime() - (Date.parse(proofAt ?? "") || 0) >= PICK_WAIT_MS;
 
 /** Whether a picked name still waits on a sign-up its proof could make: one that failed (the relay unreachable) is tried
@@ -655,7 +696,7 @@ export const isSignUpDueOf = ({
   isPicked,
   proof,
 }: Pick<State, "address" | "isPicked" | "proof">) =>
-  !!proof && !!isPicked && !address;
+  proof !== undefined && isPicked === true && address === undefined;
 
 let watchedAt = 0;
 
@@ -668,11 +709,11 @@ const renewIfDue = async (address: string): Promise<unknown> => {
     const { originalAddress, domain } = readWebAddressState();
     if (
       existsSync(CERT) &&
-      (!originalAddress ||
+      (originalAddress === undefined ||
         coversNames(readFileSync(CERT, "utf-8"), [
           address,
           originalAddress,
-          ...(domain ? [domain] : []),
+          ...(domain !== undefined ? [domain] : []),
         ])) &&
       !certificateStateOf(
         acmeCrypto.readCertificateInfo(readFileSync(CERT, "utf-8"))
@@ -720,7 +761,7 @@ const watchTransparencyIfDue = async (priorFailure: unknown): Promise<void> => {
 
 export async function hourly() {
   const initial = readWebAddressState();
-  if (!(initial.address || initial.pick)) {
+  if (initial.address === undefined && initial.pick === undefined) {
     nameToAsk();
   }
   if (isPickOverdueOf(readWebAddressState())) {
@@ -729,9 +770,9 @@ export async function hourly() {
   }
   let failure = await signUpIfDue();
   const { address } = readWebAddressState();
-  if (address) {
+  if (address !== undefined) {
     const pending = readWebAddressState().pendingName;
-    if (pending) {
+    if (pending !== undefined) {
       try {
         await changeAddress(pending);
       } catch (error) {
@@ -740,7 +781,7 @@ export async function hourly() {
     }
     const current = readWebAddressState();
     // A replacement may be unavailable for days. Keep the existing address alive independently.
-    if (pending || failure === undefined) {
+    if (pending !== undefined || failure === undefined) {
       const renewalFailure = await renewIfDue(current.address ?? address);
       failure ??= renewalFailure;
     }
@@ -770,7 +811,9 @@ const recordTlsPortFailureSafely = (message: string): void => {
 function serveSafely() {
   try {
     served?.(tlsOf());
-    if (readWebAddressState().renewFailed?.startsWith(TLS_PORT_FAILED)) {
+    if (
+      readWebAddressState().renewFailed?.startsWith(TLS_PORT_FAILED) === true
+    ) {
       writeState({ ...readWebAddressState(), renewFailed: undefined });
     }
   } catch (error) {
@@ -808,10 +851,14 @@ export function webAddressStatus() {
     ? acmeCrypto.readCertificateInfo(readFileSync(CERT, "utf-8"))
     : undefined;
   return {
-    address: state.address ? `https://${state.address}` : null,
-    ...(state.isRandomPick && state.address ? { canChange: true } : {}),
-    ...(state.pendingName ? { pendingName: state.pendingName } : {}),
-    ...(state.originalAddress
+    address: state.address !== undefined ? `https://${state.address}` : null,
+    ...(state.isRandomPick === true && state.address !== undefined
+      ? { canChange: true }
+      : {}),
+    ...(state.pendingName !== undefined
+      ? { pendingName: state.pendingName }
+      : {}),
+    ...(state.originalAddress !== undefined
       ? { originalAddress: state.originalAddress }
       : {}),
     ...(state.isRandomPick === false && !state.address
@@ -822,8 +869,11 @@ export function webAddressStatus() {
     isEnding: info ? certificateStateOf(info).isEnding : false,
     isPicked: state.isPicked ?? false,
     /** The name the sign-up asks for: his pick, else the random one created at startup, proof, or pick. */
-    name: state.address || !state.pick ? null : `${state.pick}.hostedbyme.app`,
-    proof: state.proof ? "waiting" : null,
+    name:
+      state.address !== undefined || state.pick === undefined
+        ? null
+        : `${state.pick}.hostedbyme.app`,
+    proof: state.proof !== undefined ? "waiting" : null,
     refused: state.refused ?? null,
     renewFailed: state.renewFailed ?? null,
     strangers: state.strangers ?? [],

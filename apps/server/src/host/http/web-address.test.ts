@@ -11,7 +11,7 @@ import { parseJsonlLine } from "../../core/jsonl";
 import { SECRET_DIRS, writePrivate } from "../../core/secret";
 import { expectWire } from "../../test-data/connector/wire-fixture";
 import type { Verify } from "./auth";
-import { admittedPort } from "./auth";
+import { admittedPort, SCOPE } from "./auth";
 import { createStatusReads, setupLines } from "./status-reads";
 import {
   answerSetupAsk,
@@ -88,12 +88,16 @@ test("the transparency watch names only the certificates whose key isn't this Ma
 });
 
 test("the phone's proof route takes his app's token only, never an agent's or none", async () => {
-  const verify = ((token: string) =>
-    Promise.resolve(
-      token === "agent"
-        ? { extra: { agent: "agent_1" } }
-        : { refusal: "unauthorized" }
-    )) as unknown as Verify;
+  const verify: Verify = (token) => {
+    if (token === "agent") {
+      return Promise.resolve({
+        clientId: "agent",
+        extra: { agent: "agent_1" },
+        scopes: [SCOPE],
+      });
+    }
+    return Promise.resolve({ refusal: "invalid", why: "unauthorized" });
+  };
   const app = admittedPort(webAddressRoutes(), verify);
   const ask = (authorization?: string) =>
     app.request("/web-address/proof", {
@@ -160,7 +164,12 @@ test("a proof waits for setup's pick; with no pick an hour on, the random name i
 
 // Regression case: web-address-first-proof-time (a phone sending a fresh proof on each open never holds the fallback off).
 test("a second proof keeps the first proof's time, so the fallback still comes an hour after the first", async () => {
-  const verify = (() => Promise.resolve({ extra: {} })) as unknown as Verify;
+  const verify: Verify = () =>
+    Promise.resolve({
+      clientId: "phone",
+      extra: { phone: true },
+      scopes: [SCOPE],
+    });
   const app = admittedPort(webAddressRoutes(), verify);
   const at = new Date("2026-12-09T10:00:00Z");
   const later = (minutes: number) => new Date(at.getTime() + minutes * 60_000);
@@ -172,7 +181,7 @@ test("a second proof keeps the first proof's time, so the fallback still comes a
       method: "POST",
     });
   try {
-    const first = await (await send()).json();
+    const first: unknown = await (await send()).json();
     expectWire("web_address_proof", first);
     expect(first).toEqual({ waiting: "setup's pick of a name" });
     now.mockReturnValue(later(59));
@@ -539,9 +548,7 @@ describe("web-address-signup-and-startup-regressions", () => {
       writePrivate(statePath, "{ broken json");
       timer = startWebAddress(() => undefined);
       await Promise.resolve();
-      expect([timer !== undefined, errSpy.mock.calls.length > 0]).toStrictEqual(
-        [true, true]
-      );
+      expect(errSpy.mock.calls.length).toBeGreaterThan(0);
     } finally {
       clearInterval(timer);
       await restoreAddress(saved);
@@ -580,10 +587,10 @@ describe("web-address-simultaneous-failure-regressions", () => {
         cert.mock.calls.length,
         fetchSpy.mock.calls.length,
         logSpy.mock.calls.some(
-          ([event, fields]) =>
+          ([event, fields]: [string, { error: unknown; step: string }]) =>
             event === "run.error" &&
-            fields?.step === "web-address.transparency" &&
-            String(fields?.error).includes("cert spotter offline")
+            fields.step === "web-address.transparency" &&
+            String(fields.error).includes("cert spotter offline")
         ),
       ]).toStrictEqual([true, 1, 1, true]);
     } finally {
@@ -787,12 +794,15 @@ test("pre-pair custom choice stays local and a conflict leaves the proof for the
     await hourly();
     expect(webAddressStatus().refused).toBe("name not free");
     await answerSetupAsk({ op: "pick" });
-    expect(relay).toHaveBeenLastCalledWith(
-      expect.objectContaining({
-        ...SAMPLE_PROOF,
-        name: expect.stringMatching(/^[a-z2-7]{10}$/),
+    const signup = z
+      .object({
+        attestation: z.string(),
+        challenge: z.string(),
+        keyId: z.string(),
+        name: z.string().regex(/^[a-z2-7]{10}$/),
       })
-    );
+      .parse(relay.mock.calls.at(-1)?.[0]);
+    expect(signup).toMatchObject(SAMPLE_PROOF);
   } finally {
     await restoreAddress(saved);
   }

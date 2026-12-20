@@ -324,7 +324,7 @@ test("the select T3's catalog marks reasoning is the reasoning option, whatever 
 
 const refusalOf = (providers: unknown[], settings: unknown = lifeSettings) =>
   readT3Refusal(
-    { config: async () => ({ providers, settings }) },
+    { config: () => Promise.resolve({ providers, settings }) },
     "studio_one"
   );
 
@@ -357,7 +357,8 @@ test("signed-out accounts point to Life’s account menu without exposing raw pr
     "On your computer, open Life’s menu and choose Agent accounts. Sign in to Studio, then ask again.";
   expect(await refusalOf([account])).toEqual({ signIn });
   const client = {
-    config: async () => ({ settings: lifeSettings, providers: [account] }),
+    config: () =>
+      Promise.resolve({ settings: lifeSettings, providers: [account] }),
   };
   expect(await readT3Catalog(client)).toEqual([]);
   await expect(

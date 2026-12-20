@@ -8,7 +8,7 @@ import {
 } from "bun:test";
 import { existsSync, readFileSync } from "node:fs";
 
-import { PUSH_ID } from "@life/push-relay/push";
+import { z } from "zod";
 
 import {
   agentInRole,
@@ -195,7 +195,7 @@ test("a spoken ask is one ask of the main session: his words in his thread with 
     });
     expect(d.entryOf(id)?.reactions).toBe("[]");
     // Never his words through Apple: the kind alone, until its answer replaces it.
-    const pushId = expect.stringMatching(PUSH_ID);
+    const pushId = threadPushIdOf(d.entryOf(id)?.id ?? -1);
     expect(pushes.mock.calls).toEqual([[{ kind: "thread.heard", pushId }]]);
     // A tick while it runs (and a lost cursor) asks nothing again.
     saveSpokenAndForwardedOwnerAsksCursor(d.s.agentService.db, {
@@ -297,7 +297,7 @@ test("every spoken ask ends with an answer or an error in his thread: a reply, n
       [
         {
           kind: "thread.failed",
-          pushId: expect.stringMatching(PUSH_ID),
+          pushId: threadPushIdOf(d.entryOf(cut)?.id ?? -1),
         },
       ],
     ]);
@@ -323,8 +323,8 @@ test("words heard with low confidence run no turn: they end with a line asking h
     await d.receive();
     await settle();
     expect(d.s.fake.said).toEqual([]);
+    expect(d.entryOf(id)?.answered_at).toBeString();
     expect(d.entryOf(id)).toMatchObject({
-      answered_at: expect.any(String),
       error: NOT_SURE,
     });
     expect(pushes).toHaveBeenCalledTimes(1);
@@ -485,8 +485,8 @@ test("plain-failure-line: an ask Life fails on for a reason of its own ends with
     const id = spoken();
     await d.receive();
     await settle();
+    expect(d.entryOf(id)?.answered_at).toBeString();
     expect(d.entryOf(id)).toMatchObject({
-      answered_at: expect.any(String),
       error: COULD_NOT_START,
     });
     expect(pushes.mock.calls.at(-1)?.[0]).toMatchObject({
@@ -561,8 +561,8 @@ test("plain-failure-line: a launch that throws ends with the plain line; the raw
     const id = spoken();
     await d.receive();
     await settle();
+    expect(d.entryOf(id)?.answered_at).toBeString();
     expect(d.entryOf(id)).toMatchObject({
-      answered_at: expect.any(String),
       error: COULD_NOT_START,
     });
     expect(
@@ -798,7 +798,7 @@ const slowRelay = (): {
     },
     outcomes: (): string[] =>
       pushes.mock.calls.flatMap(([p]): string[] =>
-        p.kind === "thread.answered" ? [p.pushId ?? ""] : []
+        p.kind === "thread.answered" ? [p.pushId] : []
       ),
     release: (): void => held.resolve(true),
     restore: (): void => pushes.mockRestore(),
@@ -972,7 +972,7 @@ describe("Hey Life from the voice feed to the phone relay", () => {
     await c.run();
     expect(c.s.fake.said).toHaveLength(1);
     expect(c.entry()?.answer).toBe("Watered.");
-    const pushId = expect.stringMatching(PUSH_ID);
+    const pushId = threadPushIdOf(c.entry()?.id ?? -1);
     expect(c.pushes.mock.calls).toEqual([
       [{ kind: "thread.heard", pushId }],
       [{ kind: "thread.answered", pushId }],
@@ -1114,9 +1114,10 @@ describe("Hey Life from the voice feed to the phone relay", () => {
     await c.toldMain(1);
     expect(c.pushes.mock.calls).toEqual([]);
     await c.finish();
-    const pushId = expect.stringMatching(PUSH_ID);
-    expect(c.pushes.mock.calls).toEqual([
-      [{ kind: "thread.answered", pushId }],
-    ]);
+    expect(c.pushes.mock.calls).toHaveLength(1);
+    z.object({
+      kind: z.literal("thread.answered"),
+      pushId: z.string().regex(/^[0-9a-f]{16}$/),
+    }).parse(c.pushes.mock.calls[0]?.[0]);
   });
 });

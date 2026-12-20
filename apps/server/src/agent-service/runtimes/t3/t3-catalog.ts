@@ -105,7 +105,7 @@ const descriptorsOf = (
   profiles: Record<string, Descriptor[]> | undefined
 ): Descriptor[] =>
   m.capabilities?.optionDescriptors ??
-  (m.capabilities?.optionProfileId
+  (m.capabilities?.optionProfileId !== undefined
     ? (profiles?.[m.capabilities.optionProfileId] ?? [])
     : []);
 
@@ -123,7 +123,10 @@ export function t3RefusalOf(
   if ((settings?.toolHooks ?? []).length === 0) {
     return "T3 runs without the send guard's tool hooks (it didn't take Life's settings)";
   }
-  if (settings?.personalHooksAndPlugins !== false) {
+  if (
+    settings?.personalHooksAndPlugins === undefined ||
+    settings.personalHooksAndPlugins === true
+  ) {
     return "T3 lets his own hooks and plugins run (it didn't take Life's settings)";
   }
   if (!settings.hostedWebSearchOffThreads?.includes(READS_THREAD)) {
@@ -140,7 +143,10 @@ export function t3RefusalOf(
     p.installed === true &&
     p.enabled === true
   ) {
-    const name = p.displayName || p.instanceId;
+    const name =
+      p.displayName !== undefined && p.displayName !== ""
+        ? p.displayName
+        : p.instanceId;
     return {
       signIn: `On your computer, open Life’s menu and choose Agent accounts. Sign in to ${name}, then ask again.`,
     };
@@ -210,7 +216,7 @@ function optionRefusalOf(
       ? undefined
       : `takes on or off for ${o.id}`;
   }
-  return d.options?.some((v) => v.id === o.value)
+  return d.options !== undefined && d.options.some((v) => v.id === o.value)
     ? undefined
     : `has no ${o.id} ${String(o.value)}`;
 }

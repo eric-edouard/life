@@ -473,8 +473,8 @@ const MODEL_ID = /^[A-Za-z0-9,._-]{1,40}$/u;
 const activeModelOf = (server: OtaServer): string | undefined => {
   const pending = server.pendingInstall;
   if (
-    !pending ||
-    pending.ambiguous ||
+    pending === undefined ||
+    pending.ambiguous === true ||
     Date.now() - pending.at > TIMINGS_MS.asked
   ) {
     return undefined;
@@ -708,7 +708,7 @@ const installingRoute = async (
   const isConflict =
     (existing !== undefined &&
       now - existing.at <= TIMINGS_MS.asked &&
-      (existing.ambiguous || existing.model !== model)) ||
+      (existing.ambiguous === true || existing.model !== model)) ||
     (server.sending !== undefined && server.sending.model !== model);
   server.pendingInstall = isConflict
     ? { ambiguous: true, at: now, model }
