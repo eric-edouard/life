@@ -120,16 +120,17 @@ async function send(
   { body, headers, timeoutS = 60, type = "application/json" }: Sent
 ) {
   const { url, token } = readVoiceServerConfig();
+  const reqHeaders = new Headers(headers);
+  reqHeaders.set("authorization", `Bearer ${token}`);
+  if (body !== undefined) {
+    reqHeaders.set("content-type", type);
+  }
   const res = await fetch(`${url}${path}`, {
     body:
       body === undefined || body instanceof Uint8Array
         ? (body as BodyInit | undefined)
         : JSON.stringify(body),
-    headers: {
-      ...headers,
-      authorization: `Bearer ${token}`,
-      ...(body === undefined ? {} : { "content-type": type }),
-    },
+    headers: reqHeaders,
     method,
     signal: AbortSignal.timeout(timeoutS * 1000),
   });

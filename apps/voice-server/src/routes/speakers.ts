@@ -598,6 +598,9 @@ export function speakerRoutes({
           }
         }
         const result = answerVoices(db, answered, answer);
+        if (result) {
+          queue.invalidateStale?.();
+        }
         speakerUpkeep.soon();
         return result
           ? c.json(result, 200)
