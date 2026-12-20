@@ -5,7 +5,7 @@ import { CHAT_CHANGES, LIFE_STATE_DIR } from "../../core/paths";
 import { WINDOWS } from "../../core/platform";
 import { settings } from "../../core/settings";
 import type { Settings } from "../../core/settings";
-import { withReadOnlyDb } from "../../core/sqlite";
+import { readNetworkReachIssues } from "../../host/messaging/chat-changes";
 import { readHostUpdateStatus } from "../../host/status/host-update-status";
 import {
   readLinkFailure,
@@ -47,25 +47,6 @@ interface Reach {
   state: "down" | "signed_out";
 }
 
-function readMessaging(path: string, sources: readonly string[]) {
-  if (!sources.length) {
-    return [];
-  }
-  return withReadOnlyDb(
-    path,
-    (db) =>
-      db
-        .query<Reach, []>(
-          `select r.source, r.state, r.reads, c.cursor as at from network_reach r
-     join cursors c on c.source = 'reach:' || r.source
-     where r.state in ('down', 'signed_out')`
-        )
-        .all()
-        .filter((r) => sources.includes(r.source)),
-    []
-  );
-}
-
 let host: ReturnType<typeof readUpdate>;
 let messaging: Reach[] = [];
 
@@ -94,7 +75,7 @@ export function refreshMainSessionHealth(
     const sources = enabled
       .filter((s) => s.messaging !== undefined && appHere(s))
       .map((s) => s.name);
-    messaging = readMessaging(path, sources);
+    messaging = readNetworkReachIssues(sources, path);
   } catch {
     messaging = [];
   }

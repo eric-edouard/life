@@ -3,9 +3,13 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
+import type { FeedAsset } from "./feed-asset";
 import { updateLoopOf } from "./update";
-import type { FeedAsset } from "./update";
-import { compatibleFull, mayOffer, takeDecision } from "./windows-recovery";
+import {
+  isRecoverableFullAsset,
+  mayOffer,
+  takeDecision,
+} from "./windows-recovery";
 
 const shape = "a".repeat(64);
 const full: FeedAsset = {
@@ -19,7 +23,7 @@ const full: FeedAsset = {
 };
 
 test("only an exact Full with the installed store shape can qualify, release defaults off", () => {
-  expect(compatibleFull(full, shape)).toBe(true);
+  expect(isRecoverableFullAsset(full, shape)).toBe(true);
   expect(mayOffer(full)).toBe(false);
   for (const patch of [
     { RollbackShape: undefined },
@@ -30,7 +34,7 @@ test("only an exact Full with the installed store shape can qualify, release def
     { SHA256: "bad" },
     { Size: -1 },
   ]) {
-    expect(compatibleFull({ ...full, ...patch }, shape)).toBe(false);
+    expect(isRecoverableFullAsset({ ...full, ...patch }, shape)).toBe(false);
   }
 });
 test("decisions bind to one fresh offer, are bounded and consumed once", () => {
@@ -205,65 +209,83 @@ test("failed arming cannot reach Velopack, and recovery suppresses the failed re
   expect(apply).toBe(false);
 });
 
-test("explicit check reopens Later and a suppressed cold-start target on desktop only", async () => {
-  for (const rolledBack of [false, true]) {
-    let requested = false;
-    let status: { phase?: string; offerId?: string } = {};
-    let downloads = 0;
-    const loop = updateLoopOf(
-      {
-        isIdle: () => true,
-        quit: () => {
-          throw new Error("unexpected handoff");
+function explicitCheckFixture(rolledBack: boolean) {
+  let requested = false;
+  let status: { phase?: string; offerId?: string } = {};
+  let downloads = 0;
+  const loop = updateLoopOf(
+    {
+      isIdle: () => true,
+      quit: () => {
+        throw new Error("unexpected handoff");
+      },
+    },
+    {
+      check: () => Promise.resolve(full),
+      takeCheck: () => {
+        const take = requested;
+        requested = false;
+        return take;
+      },
+      download: () => {
+        downloads++;
+        return Promise.resolve("file");
+      },
+      handoffOf: () => undefined,
+      phone: {
+        enabled: () => true,
+        eligible: () => true,
+        result: () =>
+          rolledBack
+            ? { phase: "rolledBack", target: full.Version }
+            : undefined,
+        refused: () => undefined,
+        publish: (s) => {
+          status = s;
+        },
+        take: () => undefined,
+        arm: () => {
+          throw new Error("unexpected recovery");
         },
       },
-      {
-        check: () => Promise.resolve(full),
-        takeCheck: () => {
-          const take = requested;
-          requested = false;
-          return take;
-        },
-        download: () => {
-          downloads++;
-          return Promise.resolve("file");
-        },
-        handoffOf: () => undefined,
-        phone: {
-          enabled: () => true,
-          eligible: () => true,
-          result: () =>
-            rolledBack
-              ? { phase: "rolledBack", target: full.Version }
-              : undefined,
-          refused: () => undefined,
-          publish: (s) => {
-            status = s;
-          },
-          take: () => undefined,
-          arm: () => {
-            throw new Error("unexpected recovery");
-          },
-        },
-      }
-    );
-    const first = loop.look();
-    if (!rolledBack) {
-      await first;
-      loop.later(full.Version);
-      expect(loop.deferred()).toBe(true);
     }
-    const before = loop.trayUpdate()?.prompt ?? 0;
-    requested = true;
-    loop.heartbeat();
-    await first;
-    loop.heartbeat();
-    expect(loop.deferred()).toBe(false);
-    expect(loop.trayUpdate()?.prompt).toBeGreaterThan(before);
-    expect(status.phase).toBe(rolledBack ? "rolledBack" : "available");
-    if (rolledBack) {
-      expect(status.offerId).toBeUndefined();
-    }
-    expect(downloads).toBe(0);
-  }
+  );
+  return {
+    loop,
+    request: () => {
+      requested = true;
+    },
+    status: () => status,
+    downloads: () => downloads,
+  };
+}
+
+test("explicit check reopens Later on desktop", async () => {
+  const f = explicitCheckFixture(false);
+  await f.loop.look();
+  f.loop.later(full.Version);
+  expect(f.loop.deferred()).toBe(true);
+  const before = f.loop.trayUpdate()?.prompt ?? 0;
+  f.request();
+  f.loop.heartbeat();
+  f.loop.heartbeat();
+  expect(f.loop.deferred()).toBe(false);
+  expect(f.loop.trayUpdate()?.prompt).toBeGreaterThan(before);
+  expect(f.status().phase).toBe("available");
+  expect(f.downloads()).toBe(0);
+});
+
+test("explicit check reopens a suppressed cold-start target on desktop only", async () => {
+  const f = explicitCheckFixture(true);
+  const first = f.loop.look();
+  const before = f.loop.trayUpdate()?.prompt ?? 0;
+  f.request();
+  f.loop.heartbeat();
+  await first;
+  f.loop.heartbeat();
+  expect(f.loop.deferred()).toBe(false);
+  expect(f.loop.trayUpdate()?.prompt).toBeGreaterThan(before);
+  expect(f.status().phase).toBe("rolledBack");
+  expect(f.status().offerId).toBeUndefined();
+  expect(f.downloads()).toBe(0);
 });

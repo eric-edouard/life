@@ -12,11 +12,12 @@ import { join } from "node:path";
 import { realTime, SECOND } from "../../core/clock";
 import { readJson, writeJson, writeWhole } from "../../core/files";
 import { LIFE_STATE_DIR } from "../../core/paths";
+import type { FeedAsset } from "./feed-asset";
 import recovery from "./recover-update.ps1" with { type: "file" };
-import type { FeedAsset } from "./update";
 
 // Only the disposable installer rehearsal compiles with this on. Never a runtime switch.
 const recoveryProven = false;
+const isRecoveryProven = (proven: boolean = recoveryProven): boolean => proven;
 const local = process.env.LOCALAPPDATA ?? "";
 const root = join(local, "LifeApp");
 const current = join(root, "current");
@@ -24,7 +25,7 @@ const dir = join(LIFE_STATE_DIR, "host-update");
 export const windowsVersion = process.env.LIFE_VERSION ?? "0.1.0";
 const semver = /^(?:0|[1-9]\d{0,8})(?:\.(?:0|[1-9]\d{0,8})){2}$/;
 const hex = /^[a-f0-9]{64}$/;
-export function compatibleFull(asset: FeedAsset, shape: string) {
+export function isRecoverableFullAsset(asset: FeedAsset, shape: string) {
   return (
     semver.test(asset.Version) &&
     asset.Type === "Full" &&
@@ -42,23 +43,26 @@ export function compatibleFull(asset: FeedAsset, shape: string) {
 
 function readSmall<T>(file: string) {
   const info = lstatSync(file, { throwIfNoEntry: false });
-  return info?.isFile() && info.size <= 4096 ? readJson<T>(file) : undefined;
+  return info?.isFile() === true && info.size <= 4096
+    ? readJson<T>(file)
+    : undefined;
 }
 
 export function takeDecision(folder: string, id: string, now: number) {
   const file = join(folder, `decision-${id}.json`);
   if (!existsSync(file)) {
-    return;
+    return undefined;
   }
   const d = readSmall<{
-    offerId: string;
-    action: "update" | "later";
-    at: number;
+    offerId?: unknown;
+    action?: unknown;
+    at?: unknown;
   }>(file);
   rmSync(file);
   if (
     d?.offerId === id &&
     Object.keys(d).length === 3 &&
+    typeof d.at === "number" &&
     Number.isSafeInteger(d.at) &&
     now >= d.at &&
     now - d.at < 60 * SECOND &&
@@ -79,7 +83,7 @@ interface Transaction {
 function transaction() {
   const file = join(dir, "transaction.json");
   if (!existsSync(file)) {
-    return;
+    return undefined;
   }
   const t = readSmall<Transaction>(file);
   if (!t || !semver.test(t.target) || !semver.test(t.old)) {
@@ -105,7 +109,7 @@ export function outcome() {
     }
   }
   if (!t) {
-    return;
+    return undefined;
   }
   const target = "target" in t ? t.target : undefined;
   switch (t.phase) {
@@ -137,7 +141,7 @@ export function outcome() {
 export function mayOffer(asset: FeedAsset) {
   try {
     if (
-      !recoveryProven ||
+      !isRecoveryProven() ||
       !local ||
       !semver.test(windowsVersion) ||
       !["updated", "rolledBack", "failed", undefined].includes(outcome()?.phase)
@@ -164,7 +168,7 @@ export function mayOffer(asset: FeedAsset) {
       }
     }
     if (
-      !compatibleFull(
+      !isRecoverableFullAsset(
         asset,
         readFileSync(
           join(current, "resources", "rollback-shape.txt"),
