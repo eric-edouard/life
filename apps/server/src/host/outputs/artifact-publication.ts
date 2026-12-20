@@ -373,10 +373,10 @@ export function applySignedArtifactAuthorization(
 
   const nextRecords = { ...state.recordsByPath };
   if (payload.operation === "rotate") {
-    for (const [oldPath, rec] of Object.entries(nextRecords)) {
+    for (const [existingPath, rec] of Object.entries(nextRecords)) {
       if (rec.artifactId === payload.artifactId && rec.status === "active") {
-        nextRecords[oldPath] = { ...rec, status: "withdrawn" };
-        retired.add(oldPath);
+        nextRecords[existingPath] = { ...rec, status: "withdrawn" };
+        retired.add(existingPath);
       }
     }
   }

@@ -1,5 +1,6 @@
 import { z } from "zod";
 
+import { notDone } from "../../core/refused";
 import { readArtifactCapabilities } from "../../host/outputs/artifact-context";
 import { ArtifactRejectedError } from "../../host/outputs/artifact-interactive";
 import { artifactStatusReportOf } from "../../host/outputs/artifact-publication";
@@ -84,9 +85,9 @@ export function artifactToolsOf(
           !turn ||
           activeTurnCredentialOf(agentService.db, turn.id)?.power !== "full"
         ) {
-          return {
-            error: "Only an active full turn can create an artifact draft.",
-          };
+          throw notDone(
+            "Only an active full turn can create an artifact draft."
+          );
         }
         try {
           const { manifest, previewRef } = saveArtifactDraft(args, {
@@ -111,7 +112,7 @@ export function artifactToolsOf(
           };
         } catch (error) {
           if (error instanceof ArtifactRejectedError) {
-            return { error: `${error.code}: ${error.message}` };
+            throw notDone(`${error.code}: ${error.message}`);
           }
           throw error;
         }
@@ -142,28 +143,25 @@ export function artifactToolsOf(
           active.isTap === true ||
           grant?.power !== "full"
         ) {
-          return {
-            error:
-              "Only an active full main turn of the owner's words can update artifact preferences.",
-          };
+          throw notDone(
+            "Only an active full main turn of the owner's words can update artifact preferences."
+          );
         }
 
         const definedKeys = Object.entries<unknown>(patch)
           .filter(([, value]) => value !== undefined)
           .map(([key]) => key);
         if (definedKeys.length === 0) {
-          return {
-            error: "Provide at least one artifact preference change to save.",
-          };
+          throw notDone(
+            "Provide at least one artifact preference change to save."
+          );
         }
 
         if (
           patch.resetDesignSkill === true &&
           patch.designSkill !== undefined
         ) {
-          return {
-            error: "Cannot combine resetDesignSkill with designSkill.",
-          };
+          throw notDone("Cannot combine resetDesignSkill with designSkill.");
         }
 
         // Narrow exception: an authorized full main turn may record a one-time `offered` state alone without
@@ -177,17 +175,16 @@ export function artifactToolsOf(
           if (
             !readArtifactCapabilities().designSkills.shouldOfferFrontendDesign
           ) {
-            return {
-              error:
-                "A one-time frontend-design offer is not eligible now (already decided, installed, disabled, replaced or opted out).",
-            };
+            throw notDone(
+              "A one-time frontend-design offer is not eligible now (already decided, installed, disabled, replaced or opted out)."
+            );
           }
           const { status: _status, ...offerDetails } = patch.designSkillOffer;
           const recorded = recordDesignSkillOffer(offerDetails);
           if (!recorded.ok) {
-            return {
-              error: `Design skill offer was already recorded (${recorded.preferences.designSkillOffer.status}).`,
-            };
+            throw notDone(
+              `Design skill offer was already recorded (${recorded.preferences.designSkillOffer.status}).`
+            );
           }
           return { preferences: recorded.preferences };
         }
@@ -196,17 +193,15 @@ export function artifactToolsOf(
           !isNarrowOfferRecord &&
           patch.designSkillOffer?.status === "offered"
         ) {
-          return {
-            error:
-              "Record a one-time designSkillOffer `offered` status on its own without combining standing preference changes.",
-          };
+          throw notDone(
+            "Record a one-time designSkillOffer `offered` status on its own without combining standing preference changes."
+          );
         }
 
         if (!hasCurrentTurnQuote(active.words, said)) {
-          return {
-            error:
-              "Quote the owner's standing preference change from the current turn.",
-          };
+          throw notDone(
+            "Quote the owner's standing preference change from the current turn."
+          );
         }
         return { preferences: updateArtifactPreferences(patch) };
       },
