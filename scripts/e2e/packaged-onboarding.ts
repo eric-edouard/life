@@ -4,7 +4,8 @@ import { basename, delimiter, dirname, join, resolve } from "node:path";
 
 import { z } from "zod";
 
-import { parseScriptArgs } from "../shared/script-cli";
+import { realTime } from "../../apps/server/src/core/clock";
+import { execSyncResult, parseScriptArgs } from "../shared/script-cli";
 import { createCleanEnv, installMarkerShim, readMarkerLog } from "./clean-env";
 import { pairPhone, readGateway } from "./pair-fixture";
 
@@ -181,15 +182,13 @@ export function macBundleEnvOf(
       throw new Error(`packaged Mac app missing required entry: ${required}`);
     }
   }
-  const probe = Bun.spawnSync([bundledGit, "--version"], {
+  const probe = execSyncResult([bundledGit, "--version"], {
     env: { GIT_TEMPLATE_DIR: "", PATH: toolsBin },
-    stderr: "pipe",
-    stdout: "pipe",
     timeout: 15_000,
   });
-  if (probe.exitCode !== 0) {
+  if (probe.code !== 0) {
     throw new Error(
-      `bundled git at ${bundledGit} failed (${probe.exitCode}): ${probe.stderr.toString("utf-8")}`
+      `bundled git at ${bundledGit} failed (${probe.code}): ${probe.stderr}`
     );
   }
   return {
@@ -297,9 +296,9 @@ export async function runPackagedOnboarding(
       }
 
       // Wait for the gateway to bind its HTTP + iroh loopback sockets.
-      const bindDeadline = Date.now() + 20_000;
+      const bindDeadline = realTime() + 20_000;
       let gw = await readGateway(link);
-      while (!gw && Date.now() < bindDeadline) {
+      while (!gw && realTime() < bindDeadline) {
         if (gatewayProc.exitCode !== null) {
           const gwErr = await new Response(gatewayProc.stderr).text();
           throw new Error(
@@ -413,7 +412,7 @@ export async function runPackagedOnboarding(
             windowsHide: true,
           }
         );
-        const loginStartDeadline = Date.now() + 15_000;
+        const loginStartDeadline = realTime() + 15_000;
         while (
           !readMarkerLog(markerFile).some(
             (m) =>
@@ -421,7 +420,7 @@ export async function runPackagedOnboarding(
               m.argv[0] === "auth" &&
               m.argv[1] === "login"
           ) &&
-          Date.now() < loginStartDeadline
+          realTime() < loginStartDeadline
         ) {
           await Bun.sleep(100);
         }
