@@ -621,7 +621,8 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
   service, installer command, path or URL comes from the phone. Host health and recovery files remain local.
   On an owner ask, the chosen main-session provider may receive recent actionable issues (20 Dec 2026). Only
   platform, current and offered versions, where to confirm, signed-out provider families and messaging network
-  names with reach and partial read status. No account IDs, error text, update notes, offer IDs or decision capability.
+  names with reach and partial read status. Windows includes fixed retry or relinking guidance for WhatsApp.
+  The local signal contains only the time and failure state. No QR codes, account IDs, error text, update notes, offer IDs or decision capability.
 - Settings' writes outside the gate (his yes of 9 Dec 2026), owner's token only: `open_mac_setup_step` opens a Mac step's pane
   on his Mac and changes nothing; `revoke_paired_app`, after his "Are you sure?", ends one paired app's tokens at once
   (`ownerTokens` refuses a token whose client is gone) and its phone's Mac link; `change_design` sets a thread design

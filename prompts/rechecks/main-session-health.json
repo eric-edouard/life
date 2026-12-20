@@ -1,5 +1,5 @@
 {
-  "codeSha256": "bbedaf4cb90ceda4bf09149a6e7c8d7f67d43604576401ae2ea32965ab29149d",
+  "codeSha256": "7591221f0444cb0b37918a8fa5534481adc521c19c4e36511087e951324ddcf1",
   "engine": "claude",
   "file": "main-session-health.v1.md",
   "mode": "live",
@@ -21,7 +21,7 @@
     }
   ],
   "outputs": "prompts/rechecks/main-session-health.calls.json",
-  "outputsSha256": "7be6fc8c60cceb42571962fcd147838a78386152b5118ef893d7485b6e3692cd",
+  "outputsSha256": "e8d558578c1fe1f250aeb5279efb9c6ecf4fd43e683ecf006554b30a91fb7e63",
   "promptSha256": "cdd8a914a651e97f9f88edc910e2d05bc3b05fb217c546b71b73de609e3d6d92",
   "realCalls": 2
 }

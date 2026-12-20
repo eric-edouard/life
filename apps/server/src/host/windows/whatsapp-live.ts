@@ -44,6 +44,7 @@ export function whatsappLive(
   let peer: Peer | undefined;
   let id = 0;
   let busy = false;
+  let lostLink = false;
   let qr = "";
   let timer: ReturnType<typeof setTimeout> | undefined;
   const saved = readJson<string>(file);
@@ -62,6 +63,7 @@ export function whatsappLive(
     }
   }
   function stop(next: State) {
+    lostLink = false;
     clearTimeout(timer);
     mode = "pause";
     qr = "";
@@ -69,6 +71,7 @@ export function whatsappLive(
     send();
   }
   function start(next: Mode) {
+    lostLink = false;
     clearTimeout(timer);
     mode = next;
     qr = "";
@@ -120,7 +123,9 @@ export function whatsappLive(
       state = "connected";
     } else if (value.type === "unlinked") {
       writeJson(file, "off");
+      const wasSyncing = mode === "sync";
       stop(mode === "unlink" ? "idle" : "failed");
+      lostLink = wasSyncing;
     } else if (value.type === "error") {
       if (mode === "sync") {
         clearTimeout(timer);
@@ -148,6 +153,14 @@ export function whatsappLive(
       }
     },
     status: () => ({ state, qr }),
+    failure(): "down" | "signed_out" | undefined {
+      if (!lostLink && state !== "retrying") return undefined;
+      if (!on()) {
+        lostLink = false;
+        return undefined;
+      }
+      return lostLink ? "signed_out" : "down";
+    },
     async command(action: string) {
       if (busy) {
         return false;

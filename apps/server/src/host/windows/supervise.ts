@@ -37,6 +37,7 @@ import {
 import { enableWhatsapp } from "../setup/connect-whatsapp";
 import { openComputerHandoffAction } from "../setup/open-computer-handoff";
 import { appAnswer } from "../status/app-answer";
+import { publishLinkFailure } from "../status/whatsapp-link-health";
 import type { Child } from "./children";
 import {
   onLines,
@@ -439,10 +440,12 @@ export function quitOf(steps: QuitSteps) {
       .then(async () => {
         let refused = false;
         if (stopped) {
-          await handoff?.().catch((error: unknown) => {
+          try {
+            await handoff?.();
+          } catch (error) {
             refused = true;
             failedAt("quit")(error);
-          });
+          }
         }
         steps.release();
         try {
@@ -644,6 +647,7 @@ export async function superviseCommand(): Promise<number> {
   reached("started");
   let reconcileOnMutate = () => undefined;
   // Setup's page, on a port of the system's choosing, its key in the address's fragment.
+  publishLinkFailure(undefined);
   const whatsapp = whatsappLive(enableWhatsapp);
   const page = serveSetup(
     runHelper,
@@ -793,13 +797,18 @@ export async function superviseCommand(): Promise<number> {
   });
   readUpdate = () => {
     const update = updates.trayUpdate();
-    return update && updates.deferred()
+    return update && updates.deferred() === true
       ? { ...update, deferred: true }
       : update;
   };
   updates.heartbeat();
   updateTimer = setInterval(() => {
     updates.heartbeat();
+    try {
+      publishLinkFailure(whatsapp.failure());
+    } catch {
+      // Settings may be unavailable. A failed health observation must not interrupt supervision.
+    }
     try {
       const helpers = supervisor.helperPids();
       reportHelpers(

@@ -1,11 +1,19 @@
 import { afterEach, expect, setSystemTime, test } from "bun:test";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { MIN } from "../../core/clock";
 import { openChatChanges, reachPass } from "../../host/messaging/chat-sync";
 import type { NetworkReach } from "../../host/messaging/network-reach";
+import { publishLinkFailure } from "../../host/status/whatsapp-link-health";
+import { whatsappLive } from "../../host/windows/whatsapp-live";
 import { refreshAgentChoices } from "../runtimes/t3/t3-catalog";
 import { openAgentServiceStore } from "../store/agent-service-writes";
 import {
@@ -28,9 +36,15 @@ const file = join(dir, "status.json");
 const path = join(dir, "changes.sqlite");
 const choices = join(dir, "choices.json");
 const observe = (now = at) =>
-  refreshMainSessionHealth(now, dir, path, {
-    sources: ["whatsapp", "telegram"],
-  });
+  refreshMainSessionHealth(
+    now,
+    dir,
+    path,
+    {
+      sources: ["whatsapp", "telegram"],
+    },
+    null
+  );
 const publish = (patch: Record<string, unknown> = {}) => {
   writeFileSync(file, JSON.stringify({ ...status, ...patch }));
   observe();
@@ -171,5 +185,113 @@ test("background evidence reaches ordinary asks, voice and steers as data only, 
   } finally {
     chat.close();
     db.close();
+  }
+});
+
+test("Windows reports only active linked sync failures without chat-sync, account details or QR", async () => {
+  const local = mkdtempSync(join(tmpdir(), "life-windows-link-"));
+  const signal = join(local, "health.json");
+  const noStore = join(local, "missing.sqlite");
+  let enabled = true;
+  const link = whatsappLive(
+    () => Promise.resolve(),
+    join(local, "mode.json"),
+    () => enabled
+  );
+  let id = 0;
+  const peer = {
+    send(request: { id: number }) {
+      id = request.id;
+    },
+  };
+  const read = (
+    now = at,
+    sources: "whatsapp"[] = ["whatsapp"],
+    windows: string | null = signal
+  ) => {
+    refreshMainSessionHealth(
+      now,
+      local,
+      noStore,
+      { sources, updateChecks: false },
+      windows
+    );
+    return mainSessionHealthAt(now)?.networks;
+  };
+  const poll = () => {
+    publishLinkFailure(link.failure(), signal, at);
+    return read();
+  };
+  const event = (type: string) =>
+    link.receive({ id, type, code: "private", reason: "private" }, peer);
+  try {
+    expect(poll()).toBeUndefined();
+    event("ready");
+    expect(poll()).toBeUndefined();
+    await link.command("link");
+    event("qr");
+    expect(poll()).toBeUndefined();
+    expect(existsSync(signal)).toBe(false);
+    event("error");
+    expect(poll()).toBeUndefined();
+    await link.command("link");
+    event("connected");
+    event("error");
+    expect(poll()).toEqual([
+      {
+        source: "whatsapp",
+        state: "down",
+        recovery: "Life retries automatically",
+      },
+    ]);
+    expect(JSON.parse(readFileSync(signal, "utf8"))).toEqual({
+      at,
+      state: "down",
+    });
+    expect(read(at, [])).toBeUndefined();
+    expect(read(at, ["whatsapp"], null)).toBeUndefined();
+    expect(read(at - 1)).toBeUndefined();
+    expect(read(at + MIN)).toBeUndefined();
+    event("connected");
+    expect(poll()).toBeUndefined();
+    link.detached(peer);
+    expect(poll()?.[0]?.state).toBe("down");
+    await link.command("pause");
+    expect(poll()).toBeUndefined();
+    event("ready");
+    await link.command("sync");
+    event("connected");
+    event("unlinked");
+    expect(poll()).toEqual([
+      {
+        source: "whatsapp",
+        state: "signed_out",
+        recovery: "Windows tray > Set up Life > WhatsApp > Link WhatsApp",
+      },
+    ]);
+    await link.command("link");
+    expect(poll()).toBeUndefined();
+    event("connected");
+    await link.command("unlink");
+    event("unlinked");
+    expect(poll()).toBeUndefined();
+    await link.command("link");
+    event("connected");
+    event("unlinked");
+    enabled = false;
+    expect(poll()).toBeUndefined();
+    enabled = true;
+    expect(poll()).toBeUndefined();
+    writeFileSync(
+      signal,
+      JSON.stringify({ state: "signed_out", at, qr: "private" })
+    );
+    expect(read()).toBeUndefined();
+    writeFileSync(signal, "{");
+    expect(read()).toBeUndefined();
+    expect(() => publishLinkFailure("down", local, at)).not.toThrow();
+    expect(existsSync(noStore)).toBe(false);
+  } finally {
+    rmSync(local, { recursive: true, force: true });
   }
 });
