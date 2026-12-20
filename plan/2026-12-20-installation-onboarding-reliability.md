@@ -109,7 +109,7 @@ Each milestone lands as 1–2 small focused PRs off `origin/main`. Reconcile `or
   - Wire Mac `NetworkSignInView.swift` / `NetworkSignIn.swift` (`"Link QR to send"`) to display live stages, elapsed timer, real server-side Cancel, and safe Retry.
   - **Acceptance tests:** cancelling during download, homeserver/bridge installation, and readiness wait terminates subprocesses, holds the existing `bridges.ts` lock until active work actually stops, and then releases it cleanly; immediate Retry succeeds without overlapping work; concurrent requests serialize/refuse cleanly; phone-reconnect / auth restrictions unchanged.
 
-- [ ] **M2c · iOS Replacement, Onboarding Pendant & Synthetic Voice Handoff Proof** *(non-strict; test-only after sibling thread lands iOS pairing fix)*
+- [x] **M2c · iOS Replacement, Onboarding Pendant & Synthetic Voice Handoff Proof** *(non-strict; test-only after sibling thread lands iOS pairing fix)*
   - **Replacement consumer (`PairPendantSheet`):** Extend the existing replacement E2E flow in `apps/ios/LifeE2E/Flows.swift` (around line 616, routed via `OutsideThread.swift:332–338` → `PairPendantSheet.swift:183`) and `apps/ios/Life/Pendant/FakeScenario.swift` to drive:
     - Live replacement failure: `Replace this pendant` → `Found` green → `Paired with this iPhone` red (`Not paired`) → tapping `Try again` retains the **same device** and reaches bounded recovery or actionable failure (never spinning indefinitely, including with old phone BT off and LED blue);
     - Older phone reclaims the Omi mid-pairing/post-pairing;

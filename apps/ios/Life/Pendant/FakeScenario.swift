@@ -36,6 +36,9 @@
         /// A paired Omi on 3.0.24: the Pendant screen's quiet update row. `-fakeOmiUpdate` picks how its update
         /// ends (`FakeOmiUpload.Outcome`).
         case omiUpdateAvailable
+        /// Live replacement failure: first connect stalls at iOS Bluetooth pairing (`Not paired`), then `Try again`
+        /// retains the same device and recovers into `Paired`.
+        case replacementDidNotPairThenRecovers
 
         static let launchKey = "fakePendant"
 
@@ -131,6 +134,15 @@
                 await fake.record(pages: 3_000)
             case .firstSync:
                 await fake.record(pages: 6_000)
+            case .replacementDidNotPairThenRecovers:
+                await fake.record(pages: 10)
+                await fake.setNeedsPairing(true)
+                Task {
+                    while await fake.connectionCount < 1 {
+                        try? await Task.sleep(for: .milliseconds(100))
+                    }
+                    await fake.setNeedsPairing(false)
+                }
             case .omi, .omiOldFirmware, .omiOldFirmwareLowBattery, .omiOldFirmwareBatteryUnread, .omiUpdateAvailable:
                 break
             }

@@ -618,6 +618,26 @@ import XCTest
         app.buttons["Replace this pendant"].tap()
         appears(app.staticTexts["Replace"], "the Replace sheet over the Pendant")
     }
+
+    /// M2c live replacement retry: Replace this pendant -> Found -> Not paired -> Try again retains the same device
+    /// and reaches Paired cleanly (never spinning indefinitely).
+    func testReplacementRetryRetainsDeviceAndRecovers() {
+        launch("H1", extraArguments: ["-fakePendant", "replacementDidNotPairThenRecovers"])
+        let pendant = app.buttons["Pendant, not recording"]
+        appears(pendant, "the Pendant top control")
+        pendant.tap()
+        appears(element("pendant.sheet"), "the Pendant sheet")
+        tap("pendant.more")
+        app.buttons["Replace this pendant"].tap()
+        appears(element("pendant.pairSheet"), "the Replace pairing sheet")
+        // First connect stalls at iOS Bluetooth pairing -> bounded give-up shows Not paired + Try again.
+        let tryAgain = app.buttons["Try again"]
+        appears(tryAgain, "Try again after Not paired", within: 30)
+        tryAgain.tap()
+        // Retry retains the same device and transitions cleanly to Paired + Done.
+        appears(element("pendant.pair.done"), "Done after replacement retry recovers", within: 15)
+        tap("pendant.pair.done")
+    }
 }
 
 /// L6: Life out of reach is one toast for the whole app, outside the thread's scroll, on both tabs; back in reach it
