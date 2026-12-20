@@ -230,9 +230,9 @@ struct AskField: View {
                 door.open(
                     .filesPicker(types: [.item]) { result in
                         Task {
+                            let urls: [URL]
+                            do { urls = try result.get() } catch { urls = [] }
                             add(
-                                let urls: [URL]
-                                do { urls = try result.get() } catch { urls = [] }
                                 await AskAttachment.files(at: urls), pairing: startPairing,
                                 owner: startOwner, target: target)
                         }
