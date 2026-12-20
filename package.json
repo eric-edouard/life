@@ -21,6 +21,7 @@
     "bench": "bun scripts/bench/bench.ts",
     "check": "bun scripts/gates/check.ts",
     "check:lint": "bun scripts/gates/ts-static.ts lint",
+    "lint:changed": "bun scripts/gates/changed-lint.ts",
     "check:dupes": "bun scripts/gates/ts-static.ts dupes",
     "check:fallow": "bun scripts/gates/ts-static.ts fallow",
     "check:fallow-coverage-gaps": "fallow health --coverage-gaps",
