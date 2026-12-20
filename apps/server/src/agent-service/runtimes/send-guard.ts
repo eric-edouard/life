@@ -198,7 +198,7 @@ export function delegationRefusalOf(
 /** Why an embedded T3 tool call `c` is refused: any but a task tool, or a task in another environment. */
 function t3RefusalOf(c: GuardedCall) {
   if (!T3_TASK_TOOL.test(c.tool_name)) {
-    return "This `t3-code` MCP server is Life's own embedded runtime, not the owner's personal T3: don't start, steer or read Life's internal threads here (Life work goes through `forward_owner_ask_to_agent` or your assignment, and sub-tasks through `delegate_task`). For the owner's personal T3 on this machine, use the `t3` CLI (for example `t3 thread list`, `t3 thread show`, `t3 thread start`, `t3 thread send`) or its local files directly.";
+    return "This `t3-code` MCP server is Life's own embedded runtime, not the owner's personal T3: don't start, steer or read Life's internal threads here (Life work goes through `forward_owner_ask_to_agent` or your assignment, and sub-tasks through `delegate_task`). For the owner's personal T3 on this machine, use the `t3` CLI (`t3 thread list --project <path>`, `t3 thread show`, `t3 thread start`, `t3 thread send`) or inspect `~/.t3/userdata/statev2.sqlite` directly.";
   }
   if (c.tool_name.endsWith("delegate_task")) {
     return isElsewhere(c.tool_input)

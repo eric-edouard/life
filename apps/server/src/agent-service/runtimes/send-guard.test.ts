@@ -248,6 +248,8 @@ test("t3-orchestration-tools-listed: every T3 tool but a local task is refused o
     expect(refusal).toContain("T3's own tools");
     expect(refusal).toContain("embedded runtime");
     expect(refusal).toContain("personal T3");
+    expect(refusal).toContain("--project <path>");
+    expect(refusal).toContain("statev2.sqlite");
   }
   for (const [tool, input] of [
     // A task in another environment leaves the Mac; a target the guard can't read might.
