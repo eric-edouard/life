@@ -62,10 +62,12 @@ struct SetupView: View {
         let summary: DiagnosticsExport.Summary = setup.supervisor.diagnosticsSummary(
             currentStep: setup.step
         )
-        if let url = try? DiagnosticsExport.writeArchive(
-            to: downloads, summary: summary, events: setup.host.progress.recentEvents)
-        {
+        do {
+            let url: URL = try DiagnosticsExport.writeArchive(
+                to: downloads, summary: summary, events: setup.host.progress.recentEvents)
             NSWorkspace.shared.activateFileViewerSelecting([url])
+        } catch {
+            HelperRead.log(error)
         }
     }
 }

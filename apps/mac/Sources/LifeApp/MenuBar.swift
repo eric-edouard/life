@@ -201,10 +201,12 @@ struct MenuBar: View {
         let summary: DiagnosticsExport.Summary = supervisor.diagnosticsSummary(
             currentStep: SetupWindow.currentStep
         )
-        if let url = try? DiagnosticsExport.writeArchive(
-            to: downloads, summary: summary, events: SetupWindow.recentDiagnosticsEvents)
-        {
+        do {
+            let url: URL = try DiagnosticsExport.writeArchive(
+                to: downloads, summary: summary, events: SetupWindow.recentDiagnosticsEvents)
             NSWorkspace.shared.activateFileViewerSelecting([url])
+        } catch {
+            HelperRead.log(error)
         }
     }
 
