@@ -10,7 +10,7 @@ import { laneEnv, memoryShims } from "../gates/heavy-job-fixture";
 import { withScratchDir } from "../shared/script-cli";
 import { testWorkspace } from "../shared/test-workspace";
 import { otaTargetsOf, parseCliArgs } from "./install-phone-ota";
-import { phoneArchiveCommand } from "./phone-archive";
+import { inTreeAt, phoneArchiveCommand } from "./phone-archive";
 import {
   archivePhoneOnGitHub,
   archiveWithFallback,
@@ -28,10 +28,40 @@ const archive = {
   build: "20261217.1005",
   configuration: "Release",
   derived: "/out/derived",
+  ios: "/repo/apps/ios",
   packages: "/out/packages",
 };
 
 describe("phone archive", () => {
+  it("the Mac's fallback compiles the pinned commit while the checkout moves on (d61787407)", async () => {
+    await withScratchDir("life-tree-test-", async (repo) => {
+      const git = (...args: string[]) =>
+        execOk(
+          [
+            "git",
+            "-c",
+            "user.name=t",
+            "-c",
+            "user.email=t@example.com",
+            ...args,
+          ],
+          { cwd: repo }
+        );
+      await git("init", "--quiet");
+      await Bun.write(join(repo, "LiveWord.swift"), "struct LiveWord {}\n");
+      await git("add", ".");
+      await git("commit", "--quiet", "-m", "pinned");
+      const pinned = (await git("rev-parse", "HEAD")).trim();
+      const seen = await inTreeAt(repo, pinned, async (tree) => {
+        await git("rm", "--quiet", "LiveWord.swift");
+        await git("commit", "--quiet", "-m", "a later landing deletes it");
+        return await Bun.file(join(tree, "LiveWord.swift")).exists();
+      });
+      expect(seen).toBe(true);
+      expect(await git("worktree", "list")).not.toContain("life-phone-tree-");
+    });
+  });
+
   it("github and the Mac archive with the same command, but for the signature", () => {
     const signed = phoneArchiveCommand({ ...archive, isSigned: true });
     const unsigned = phoneArchiveCommand({ ...archive, isSigned: false });

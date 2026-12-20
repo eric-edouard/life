@@ -35,7 +35,7 @@ import {
   VOICE_SUPPORT_DIR,
 } from "./ota-signing";
 import type { MakingStep, PastNotes } from "./ota-view";
-import { archivePhone } from "./phone-archive";
+import { archivePhone, inTreeAt } from "./phone-archive";
 import {
   archivePhoneOnGitHub,
   archiveWithFallback,
@@ -561,7 +561,9 @@ async function main() {
   const exportPlist = join(derived, "ExportOptions.plist");
 
   const dirty = git(ROOT, ["diff", "--quiet", "HEAD"]).exitCode !== 0;
-  const sha = gitOut(ROOT, ["rev-parse", "--short", "HEAD"]);
+  // Pinned once: agents fast-forward the live checkout while a release builds.
+  const head = gitOut(ROOT, ["rev-parse", "HEAD"]);
+  const sha = gitOut(ROOT, ["rev-parse", "--short", head]);
   const commit = `${sha}${dirty ? "+" : ""}`;
 
   await rm(exportDir, { force: true, recursive: true });
@@ -583,7 +585,7 @@ async function main() {
     baseBundleId,
     teamId,
   });
-  const archiveLocally = async (): Promise<string> => {
+  const archiveLocally = async (ios: string = IOS): Promise<string> => {
     const localBuild = buildNumber();
     await onStep("mac");
     await archivePhone({
@@ -591,11 +593,15 @@ async function main() {
       build: localBuild,
       configuration: opts.configuration,
       derived,
+      ios,
       isSigned: true,
       packages: spmCache,
     });
     return localBuild;
   };
+  // GitHub's fallback compiles the pinned commit in its own tree: the live checkout can move under Xcode mid-build.
+  const archivePinnedLocally = (): Promise<string> =>
+    inTreeAt(ROOT, head, (tree) => archiveLocally(join(tree, "apps/ios")));
   const archiveOnGitHub = async (): Promise<string> => {
     if (dirty || opts.configuration !== "Release") {
       throw new Error("GitHub compiles only a committed Release build");
@@ -603,14 +609,14 @@ async function main() {
     await onStep("github");
     return await archivePhoneOnGitHub({
       archivePath,
-      commit: gitOut(ROOT, ["rev-parse", "HEAD"]),
+      commit: head,
       declared,
       gh: ghIn(ROOT),
       onStep,
     });
   };
   const build = opts.compileOnGitHub
-    ? await archiveWithFallback(archiveOnGitHub, archiveLocally)
+    ? await archiveWithFallback(archiveOnGitHub, archivePinnedLocally)
     : await archiveLocally();
   if (opts.configuration === "Release") {
     await timedStep("dsyms", () =>

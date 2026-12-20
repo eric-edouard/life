@@ -5,7 +5,11 @@ import process from "node:process";
 import { buildNumber } from "@life/server/src/core/clock";
 import { execOk } from "@life/server/src/core/proc";
 
-import { parseScriptArgs, timedStep } from "../shared/script-cli";
+import {
+  parseScriptArgs,
+  timedStep,
+  withScratchDir,
+} from "../shared/script-cli";
 
 //   bun scripts/release/phone-archive.ts --out <folder>
 // The one way the iPhone app becomes an archive. The Mac signs as it archives; GitHub's runner holds no certificate, so
@@ -20,6 +24,8 @@ interface PhoneArchive {
   build: string;
   configuration: string;
   derived: string;
+  /** The apps/ios folder to compile. */
+  ios: string;
   isSigned: boolean;
   packages: string;
 }
@@ -53,14 +59,42 @@ const phoneArchiveCommand = (archive: PhoneArchive): string[] => [
 
 const archivePhone = async (archive: PhoneArchive): Promise<void> => {
   await timedStep("xcodegen", () =>
-    execOk(["xcodegen", "generate", "--use-cache", "--quiet"], { cwd: IOS })
+    execOk(["xcodegen", "generate", "--use-cache", "--quiet"], {
+      cwd: archive.ios,
+    })
   );
   await mkdir(archive.derived, { recursive: true });
   await rm(archive.archivePath, { force: true, recursive: true });
   await timedStep(`archive (${PHONE_SCHEME}, ${archive.configuration})`, () =>
-    execOk(phoneArchiveCommand(archive), { cwd: IOS, timeout: ARCHIVE_LIMIT })
+    execOk(phoneArchiveCommand(archive), {
+      cwd: archive.ios,
+      timeout: ARCHIVE_LIMIT,
+    })
   );
 };
+
+/** A detached worktree of `commit` for the length of `fn`, so a checkout that moves on can't change what compiles. */
+const inTreeAt = <T>(
+  repo: string,
+  commit: string,
+  fn: (tree: string) => Promise<T>
+): Promise<T> =>
+  withScratchDir("life-phone-tree-", async (dir) => {
+    const tree = join(dir, "tree");
+    await execOk(
+      ["git", "worktree", "add", "--detach", "--quiet", tree, commit],
+      {
+        cwd: repo,
+      }
+    );
+    try {
+      return await fn(tree);
+    } finally {
+      await execOk(["git", "worktree", "remove", "--force", tree], {
+        cwd: repo,
+      }).catch((): undefined => undefined);
+    }
+  });
 
 if (import.meta.main) {
   const { values } = parseScriptArgs(
@@ -76,6 +110,7 @@ if (import.meta.main) {
     build,
     configuration: "Release",
     derived: join(values.out, "derived"),
+    ios: IOS,
     isSigned: false,
     packages: join(values.out, "packages"),
   });
@@ -83,4 +118,4 @@ if (import.meta.main) {
 }
 
 export type { PhoneArchive };
-export { archivePhone, phoneArchiveCommand };
+export { archivePhone, inTreeAt, phoneArchiveCommand };
