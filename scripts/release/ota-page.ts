@@ -117,7 +117,7 @@ let checkedAt = 0;
 let isChecking = true;
 let pickedModel;
 let detectedModel;
-const screenNow = () => ({ dpr: window.devicePixelRatio || 1, height: screen.height || 0, width: screen.width || 0 });
+const screenNow = () => ({ dpr: window.devicePixelRatio || 1, height: screen.height || 0, isTouch: (navigator.maxTouchPoints || 0) > 0, width: screen.width || 0 });
 const make = (tag, text, cls) => { const el = document.createElement(tag); if (text !== undefined) el.textContent = text; if (cls) el.className = cls; return el; };
 function phoneItem(row, canSwitch) {
   const li = make("li");

@@ -320,6 +320,27 @@ describe("ota-server and his iPhones", (): void => {
         await handle(new Request("http://127.0.0.1/status.json"))
       ).json()) as { lastDownload?: { model?: string } };
       expect(after.lastDownload?.model).toBe("iPhone19,4");
+
+      // Interleaved taps from two phones leave attribution unknown rather than naming the wrong phone.
+      await handle(
+        new Request("http://127.0.0.1/installing", {
+          body: JSON.stringify({ model: "iPhone19,4" }),
+          method: "POST",
+        })
+      );
+      await handle(
+        new Request("http://127.0.0.1/installing", {
+          body: JSON.stringify({ model: "iPhone18,3" }),
+          method: "POST",
+        })
+      );
+      await (
+        await handle(new Request("http://127.0.0.1/Life-20261220.1100.ipa"))
+      ).text();
+      const ambiguous = (await (
+        await handle(new Request("http://127.0.0.1/status.json"))
+      ).json()) as { lastDownload?: { model?: string } };
+      expect(ambiguous.lastDownload?.model).toBeUndefined();
     } finally {
       await voice.stop(true);
     }

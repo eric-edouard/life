@@ -335,9 +335,18 @@ describe("installViewOf: after the download", () => {
     expect(
       detectPhoneModelOf({ dpr: 3, height: 790, width: 380 }, phones)
     ).toBe("iPhone19,4");
-    // Desktop Mac screen does not pretend to be a phone.
+    // Desktop Mac screens (1440x900@2x and 1024x768@1x) do not pretend to be a phone.
     expect(
       detectPhoneModelOf({ dpr: 2, height: 900, width: 1440 }, phones)
+    ).toBeUndefined();
+    expect(
+      detectPhoneModelOf({ dpr: 1, height: 768, width: 1024 }, phones)
+    ).toBeUndefined();
+    expect(
+      detectPhoneModelOf(
+        { dpr: 2, height: 768, isTouch: false, width: 1024 },
+        phones
+      )
     ).toBeUndefined();
 
     // Viewing on iPhone Duo (already up to date) shows Up to date for iPhone Duo.
@@ -348,6 +357,26 @@ describe("installViewOf: after the download", () => {
       detail: "iPhone Duo runs the newest build.",
       title: "Up to date",
       tone: "ok",
+    });
+
+    // After Duo installs, still-behind iPhone 17 sees Update ready (never Duo's Installed state).
+    expect(
+      installViewOf(
+        statusWith({
+          lastDownload: { ...downloaded(1), model: "iPhone19,4" },
+          phones: [
+            phoneOn(latest.build, 1, 0, "iPhone19,4"),
+            phoneOn("20261215.0900", 5, 5, "iPhone18,3"),
+          ],
+        }),
+        0,
+        NOW,
+        "iPhone18,3",
+        "iPhone18,3"
+      )
+    ).toMatchObject({
+      action: { label: "Update iPhone 17", primary: true },
+      title: "Update ready",
     });
 
     // Tapping iPhone 17 while viewing on iPhone Duo shows iPhone 17's behind state with no wrong-phone Install button.

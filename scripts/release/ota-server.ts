@@ -100,8 +100,11 @@ interface OtaServer {
   ipa: RegExp;
   manifest: string;
   page: string;
-  /** The iPhone that most recently tapped Install (`POST /installing`), while fresh. */
-  pendingInstall: { at: number; model: string } | undefined;
+  /** The iPhone that most recently tapped Install (`POST /installing`), while fresh; `ambiguous` when two phones
+   * tap concurrently before the first download finishes so attribution stays unknown instead of wrong. */
+  pendingInstall:
+    | { ambiguous?: boolean; at: number; model: string }
+    | undefined;
   /** One reading of the phone's build and when it was taken. */
   phone: { at: number; value: PhoneState };
   push: OtaPush;
@@ -469,7 +472,11 @@ const readEvents = (path: string): OtaEvent[] =>
 const MODEL_ID = /^[A-Za-z0-9,._-]{1,40}$/u;
 const activeModelOf = (server: OtaServer): string | undefined => {
   const pending = server.pendingInstall;
-  if (!pending || Date.now() - pending.at > TIMINGS_MS.progress) {
+  if (
+    !pending ||
+    pending.ambiguous ||
+    Date.now() - pending.at > TIMINGS_MS.asked
+  ) {
     return undefined;
   }
   return pending.model;
@@ -515,7 +522,9 @@ const countedStreamOf = (
   file: Blob
 ): ReadableStream<Uint8Array> => {
   const reader = file.stream().getReader();
-  const model = activeModelOf(server);
+  const model =
+    server.sending === undefined ? activeModelOf(server) : undefined;
+  server.pendingInstall = undefined;
   const transfer: Transfer = {
     ...(model === undefined ? {} : { model }),
     sent: 0,
@@ -694,7 +703,16 @@ const installingRoute = async (
   if (model === "") {
     return new Response("bad request\n", { status: HTTP.badRequest });
   }
-  server.pendingInstall = { at: Date.now(), model };
+  const now = Date.now();
+  const existing = server.pendingInstall;
+  const isConflict =
+    (existing !== undefined &&
+      now - existing.at <= TIMINGS_MS.asked &&
+      (existing.ambiguous || existing.model !== model)) ||
+    (server.sending !== undefined && server.sending.model !== model);
+  server.pendingInstall = isConflict
+    ? { ambiguous: true, at: now, model }
+    : { at: now, model };
   return Response.json({ ok: true }, { headers: NO_STORE });
 };
 

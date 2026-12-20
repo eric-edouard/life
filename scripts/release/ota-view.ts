@@ -33,6 +33,7 @@ interface PhoneRow {
 interface ScreenMetrics {
   dpr?: number;
   height: number;
+  isTouch?: boolean;
   width: number;
 }
 
@@ -225,13 +226,17 @@ const eventViewOf = (
   latest: PageBuild,
   tappedAt: number,
   now: number,
-  currentModel?: string
+  currentModel?: string,
+  focusModel?: string
 ): InstallView | undefined => {
   const event = status.progress;
   if (!event || instantOf(event.at) < now - FOLLOW_MS) {
     return undefined;
   }
   const model = event.model;
+  if (focusModel !== undefined && model !== undefined && model !== focusModel) {
+    return undefined;
+  }
   if (event.kind === "downloading") {
     return downloadingViewOf(event.sent ?? 0, event.total ?? 0, model);
   }
@@ -267,7 +272,8 @@ const downloadedViewOf = (
   status: PageStatus,
   latest: PageBuild,
   now: number,
-  currentModel?: string
+  currentModel?: string,
+  focusModel?: string
 ): InstallView | undefined => {
   const downloaded = status.lastDownload;
   if (
@@ -277,6 +283,13 @@ const downloadedViewOf = (
     return undefined;
   }
   const targetModel = downloaded.model;
+  if (
+    focusModel !== undefined &&
+    targetModel !== undefined &&
+    targetModel !== focusModel
+  ) {
+    return undefined;
+  }
   const phones = status.phones ?? [];
   const installed = phones.find(
     (p) =>
@@ -487,8 +500,8 @@ const detectPhoneModelOf = (
     return undefined;
   }
   const dpr = screen.dpr ?? 0;
-  // Desktop / Mac screens are wide and low-DPR; never misclassify a laptop as a phone.
-  if (long > 1100 && dpr <= 2) {
+  // Desktop / Mac screens are non-touch or low-DPR wide displays; never misclassify a laptop as a phone.
+  if (screen.isTouch === false || (long > 1100 && dpr <= 2)) {
     return undefined;
   }
   const known: Record<string, string[]> = {
@@ -506,11 +519,13 @@ const detectPhoneModelOf = (
   if (matched.length === 1) {
     return matched[0]?.model;
   }
-  // Foldable iPhone Duo (`iPhone19,4`): either unfolded (near-square / wide mobile) or folded with a distinct screen
-  // that did not match any standard slab phone in `phones`.
+  // Foldable iPhone Duo (`iPhone19,4`): requires high-DPR mobile screen (or explicit touch) so a 1x desktop
+  // monitor (e.g. 1024x768) never matches.
   const hasDuo = phones.some((p) => p.model === "iPhone19,4");
+  const isMobileDisplay = screen.isTouch === true || dpr >= 2;
   if (
     hasDuo &&
+    isMobileDisplay &&
     ((short >= 500 && long <= 1100 && long / short < 1.65) ||
       (candidates.length === 0 && short <= 460 && long <= 1000))
   ) {
@@ -591,9 +606,10 @@ const installViewOf = (
     );
   }
   const isAsking = tappedAt !== 0 && now - tappedAt < NO_START_MS;
+  const focusModel = selectedModel ?? currentModel;
   return (
-    eventViewOf(status, latest, tappedAt, now, currentModel) ??
-    downloadedViewOf(status, latest, now, currentModel) ??
+    eventViewOf(status, latest, tappedAt, now, currentModel, focusModel) ??
+    downloadedViewOf(status, latest, now, currentModel, focusModel) ??
     (isAsking
       ? busyViewOf(
           currentModel
