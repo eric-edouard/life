@@ -210,7 +210,7 @@ final class LifeStore {
         }
         thread.refreshConversation = { [weak self] in await self?.refreshItems() }
         thread.onPendingSpokenWakeCleared = {
-            ThreadNotificationCache.clearPendingWake(in: AppGroup.defaults, key: AppGroup.Key.pendingSpokenWake)
+            ThreadNotificationCache.clearPendingWake(in: AppGroup.defaults)
         }
         cards.holdMatter = { [weak self] in await self?.holdMatter($0, isHis: $1) ?? false }
         messaging.noteRead = { [weak self] result, asked in
@@ -308,7 +308,7 @@ final class LifeStore {
             ThreadNotificationCache.keepPendingWake(
                 PendingSpokenWakeRecord(
                     at: start, origin: endpoint.origin.absoluteString, clientID: endpoint.clientID),
-                in: AppGroup.defaults, key: AppGroup.Key.pendingSpokenWake)
+                in: AppGroup.defaults)
         }
     }
 
@@ -319,7 +319,7 @@ final class LifeStore {
         if let pushId,
             let cached = ThreadNotificationCache.read(
                 pushId: pushId, origin: endpoint.origin, clientID: endpoint.clientID,
-                from: AppGroup.defaults, key: AppGroup.Key.cachedThreadExchanges, now: now())
+                from: AppGroup.defaults, now: now())
         {
             thread.adoptCachedExchange(
                 entries: cached.entries, matchedEntryId: cached.matchedEntryId ?? entryId, calendar: calendar)
@@ -328,7 +328,7 @@ final class LifeStore {
         if pushId == nil, entryId == nil,
             let wake = ThreadNotificationCache.readPendingWake(
                 origin: endpoint.origin, clientID: endpoint.clientID,
-                from: AppGroup.defaults, key: AppGroup.Key.pendingSpokenWake, now: now())
+                from: AppGroup.defaults, now: now())
         {
             let remaining = max(1, ThreadNotificationCache.pendingWakeTTL - now().timeIntervalSince(wake.at))
             thread.noteSpokenWake(at: wake.at, ttl: remaining)
@@ -571,8 +571,8 @@ final class LifeStore {
     /// keys), and every read or action of it still under way applies nothing (`PairingGeneration`).
     private func startOver() {
         cache.clear()
-        ThreadNotificationCache.clearExchanges(in: AppGroup.defaults, key: AppGroup.Key.cachedThreadExchanges)
-        ThreadNotificationCache.clearPendingWake(in: AppGroup.defaults, key: AppGroup.Key.pendingSpokenWake)
+        ThreadNotificationCache.clearExchanges(in: AppGroup.defaults)
+        ThreadNotificationCache.clearPendingWake(in: AppGroup.defaults)
         thread.startOver()
         cards.startOver()
         dropFiles(except: [])

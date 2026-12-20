@@ -57,32 +57,58 @@ test("GET /wake-model returns 404 when no model is installed", async () => {
 });
 
 test("GET /wake-model serves bytes with ETag, threshold, and 304 on match", async () => {
-  const app = makeApp(modelPath);
-  const res = await app.request("/wake-model", {
-    headers: { Authorization: `Bearer ${OWNER_TOKEN}` },
-  });
-  expect(res.status).toBe(200);
-  expect(res.headers.get("etag")).toBe(`"${expectedSha}:0.9"`);
-  expect(res.headers.get("x-wake-model-name")).toBe("test_wake.onnx");
-  expect(res.headers.get("x-wake-threshold")).toBe("0.9");
-  expect(new Uint8Array(await res.arrayBuffer())).toEqual(payload);
+  const previousStateDir = process.env.LIFE_STATE_DIR;
+  process.env.LIFE_STATE_DIR = dir;
+  try {
+    const app = makeApp(modelPath);
+    const res = await app.request("/wake-model", {
+      headers: { Authorization: `Bearer ${OWNER_TOKEN}` },
+    });
+    expect(res.status).toBe(200);
+    expect(res.headers.get("etag")).toBe(`"${expectedSha}:0.94"`);
+    expect(res.headers.get("x-wake-model-name")).toBe("test_wake.onnx");
+    expect(res.headers.get("x-wake-threshold")).toBe("0.94");
+    expect(new Uint8Array(await res.arrayBuffer())).toEqual(payload);
 
-  const cached = await app.request("/wake-model", {
-    headers: {
-      Authorization: `Bearer ${OWNER_TOKEN}`,
-      "If-None-Match": `"${expectedSha}:0.9"`,
-    },
-  });
-  expect(cached.status).toBe(304);
+    const cached = await app.request("/wake-model", {
+      headers: {
+        Authorization: `Bearer ${OWNER_TOKEN}`,
+        "If-None-Match": `"${expectedSha}:0.94"`,
+      },
+    });
+    expect(cached.status).toBe(304);
 
-  // An older bare-SHA ETag misses so phones pick up a lowered threshold automatically.
-  const staleThreshold = await app.request("/wake-model", {
-    headers: {
-      Authorization: `Bearer ${OWNER_TOKEN}`,
-      "If-None-Match": `"${expectedSha}"`,
-    },
-  });
-  expect(staleThreshold.status).toBe(200);
+    // An older bare-SHA ETag misses so phones pick up a changed threshold automatically.
+    const staleThreshold = await app.request("/wake-model", {
+      headers: {
+        Authorization: `Bearer ${OWNER_TOKEN}`,
+        "If-None-Match": `"${expectedSha}"`,
+      },
+    });
+    expect(staleThreshold.status).toBe(200);
+
+    // User preference voice.heyLifeThreshold overrides the default and invalidates the ETag.
+    writeFileSync(
+      join(dir, "settings.json"),
+      JSON.stringify({ voice: { heyLifeThreshold: 0.96 } })
+    );
+    const custom = await app.request("/wake-model", {
+      headers: {
+        Authorization: `Bearer ${OWNER_TOKEN}`,
+        "If-None-Match": `"${expectedSha}:0.94"`,
+      },
+    });
+    expect(custom.status).toBe(200);
+    expect(custom.headers.get("x-wake-threshold")).toBe("0.96");
+    expect(custom.headers.get("etag")).toBe(`"${expectedSha}:0.96"`);
+  } finally {
+    rmSync(join(dir, "settings.json"), { force: true });
+    if (previousStateDir === undefined) {
+      delete process.env.LIFE_STATE_DIR;
+    } else {
+      process.env.LIFE_STATE_DIR = previousStateDir;
+    }
+  }
 });
 
 test("GET /wake-model refuses reader tokens", async () => {

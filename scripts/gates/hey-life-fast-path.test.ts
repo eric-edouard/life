@@ -22,12 +22,15 @@ describe("hey-life-fast-path regression gate", () => {
     expect(Number(match?.[1])).toBeGreaterThanOrEqual(25);
   });
 
-  test("wake model threshold stays <= 0.90 and ETag incorporates threshold for cache invalidation", () => {
+  test("wake model threshold defaults <= 0.95, supports voice.heyLifeThreshold preference, and ETag incorporates threshold", () => {
     const src = read("apps/voice-server/src/routes/wake-model.ts");
     const cap = src.match(/DEFAULT_THRESHOLD\s*=\s*([0-9.]+)/);
     expect(cap).not.toBeNull();
-    expect(Number(cap?.[1])).toBeLessThanOrEqual(0.9);
+    expect(Number(cap?.[1])).toBeLessThanOrEqual(0.95);
+    expect(src).toContain("heyLifeThreshold");
     expect(src).toContain(":${");
+    const rows = read("apps/server/src/wire/settings/setting-rows.json");
+    expect(rows).toContain('"voice.heyLifeThreshold"');
   });
 
   test("on-device wake triggers instant local feedback + pending bubble, and NotificationService clears & caches handoff", () => {

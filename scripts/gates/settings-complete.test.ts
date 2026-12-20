@@ -289,6 +289,10 @@ const NOT_SETTING_PHONE_STORAGE: Record<string, string> = {
   pendantKind: "paired pendant device kind",
   pendantPeripheral: "paired Bluetooth peripheral id",
   pendantSnapshot: "widget cache of pendant status",
+  cachedThreadExchanges:
+    "short-lived NotificationService snapshot cache for 0 ms thread tap handoff",
+  pendingSpokenWake:
+    "short-lived on-device Hey Life wake timestamp for cold-tap pending bubble",
   notificationWording:
     "paired cache of phone.notificationWording for the push extension",
   phoneSettingsMoved: "one-time settings migration marker",
@@ -296,6 +300,8 @@ const NOT_SETTING_PHONE_STORAGE: Record<string, string> = {
   playbackEvictedAt: "last playback-cache eviction time",
   pushToken: "device APNs registration",
   pushTokenSent: "last APNs registration acknowledged by the server",
+  pushTokenSentAt:
+    "timestamp of last APNs registration acknowledgment for bounded 6 h refresh",
   recordingGlance: "Watch cache of current recording status",
   watchGlanceSequence: "monotonic Watch relay cursor",
   webAddressDone: "pairings whose one-time web-address setup completed",

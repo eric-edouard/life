@@ -1496,6 +1496,26 @@
       "value": null
     },
     {
+      "control": {
+        "kind": "number",
+        "max": 0.99,
+        "min": 0.5
+      },
+      "default": 0.94,
+      "info": {
+        "default": "0.94, balanced to block walking false triggers while keeping real greetings.",
+        "effect": "Higher values (for example 0.96) reduce false “On it.” triggers while walking or around other voices; lower values (for example 0.90) catch softer or noisier greetings. Your phone picks up the new threshold automatically on its next sync.",
+        "title": "“Hey Life” sensitivity threshold",
+        "what": "Sets how confident your phone's on-device wake detector must be before triggering “Hey Life” (0.50 to 0.99)."
+      },
+      "isChanged": false,
+      "needs": "pendant",
+      "key": "voice.heyLifeThreshold",
+      "label": "“Hey Life” sensitivity threshold",
+      "section": "pendant",
+      "value": 0.94
+    },
+    {
       "choices": [
         {
           "label": "On your Mac",

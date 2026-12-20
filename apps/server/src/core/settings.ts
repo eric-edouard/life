@@ -383,6 +383,11 @@ export const Settings = z
     voice: z
       .object({
         /**
+         * On-device "Hey Life" wake-word confidence threshold (`voice.heyLifeThreshold`, 0.50–0.99, default 0.94):
+         * higher reduces false triggers while walking or around others; lower catches softer or noisier greetings.
+         */
+        heyLifeThreshold: z.number().min(0.5).max(0.99).optional(),
+        /**
          * How a Hey Life wake clip is transcribed (`voice.heyLifeTranscriber`): `local` (absent) on this computer, or
          * `mai`, the clip alone (the greeting's start to the block's end) to Microsoft MAI on OpenRouter/Azure ZDR,
          * granted to the voice server by `LIFE_WAKE_CLIP_GRANTED` with the key (`host/processes/voice.ts`).

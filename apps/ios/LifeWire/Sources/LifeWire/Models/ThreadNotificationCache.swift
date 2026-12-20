@@ -40,51 +40,53 @@ public struct PendingSpokenWakeRecord: Codable, Sendable, Equatable {
 
 /// Bounded, expiring, pairing-scoped UserDefaults cache shared between `NotificationService` and the main app.
 public enum ThreadNotificationCache {
+    public static let exchangesKey = "cachedThreadExchanges"
+    public static let pendingWakeKey = "pendingSpokenWake"
     public static let maxExchanges = 5
     public static let exchangeTTL: TimeInterval = 600
     public static let pendingWakeTTL: TimeInterval = 30
 
     public static func keep(
-        _ exchange: CachedThreadExchange, in defaults: UserDefaults, key: String, now: Date = .now
+        _ exchange: CachedThreadExchange, in defaults: UserDefaults, now: Date = .now
     ) {
-        var existing = decodeExchanges(from: defaults, key: key).filter {
+        var existing = decodeExchanges(from: defaults).filter {
             $0.pushId != exchange.pushId && now.timeIntervalSince($0.savedAt) <= exchangeTTL
         }
         existing.append(exchange)
         let bounded = Array(existing.suffix(maxExchanges))
         if let data = try? JSONEncoder().encode(bounded) {
-            defaults.set(data, forKey: key)
+            defaults.set(data, forKey: exchangesKey)
         }
     }
 
     public static func read(
-        pushId: String, origin: URL, clientID: String, from defaults: UserDefaults, key: String,
+        pushId: String, origin: URL, clientID: String, from defaults: UserDefaults,
         now: Date = .now
     ) -> CachedThreadExchange? {
         let originKey = origin.absoluteString
-        return decodeExchanges(from: defaults, key: key).last {
+        return decodeExchanges(from: defaults).last {
             $0.pushId == pushId && $0.origin == originKey && $0.clientID == clientID
                 && now.timeIntervalSince($0.savedAt) <= exchangeTTL
         }
     }
 
-    public static func clearExchanges(in defaults: UserDefaults, key: String) {
-        defaults.removeObject(forKey: key)
+    public static func clearExchanges(in defaults: UserDefaults) {
+        defaults.removeObject(forKey: exchangesKey)
     }
 
     public static func keepPendingWake(
-        _ record: PendingSpokenWakeRecord, in defaults: UserDefaults, key: String
+        _ record: PendingSpokenWakeRecord, in defaults: UserDefaults
     ) {
         if let data = try? JSONEncoder().encode(record) {
-            defaults.set(data, forKey: key)
+            defaults.set(data, forKey: pendingWakeKey)
         }
     }
 
     public static func readPendingWake(
-        origin: URL, clientID: String, from defaults: UserDefaults, key: String,
+        origin: URL, clientID: String, from defaults: UserDefaults,
         now: Date = .now, ttl: TimeInterval = pendingWakeTTL
     ) -> PendingSpokenWakeRecord? {
-        guard let data = defaults.data(forKey: key),
+        guard let data = defaults.data(forKey: pendingWakeKey),
             let record = try? JSONDecoder.json().decode(PendingSpokenWakeRecord.self, from: data),
             record.origin == origin.absoluteString,
             record.clientID == clientID,
@@ -95,12 +97,12 @@ public enum ThreadNotificationCache {
         return record
     }
 
-    public static func clearPendingWake(in defaults: UserDefaults, key: String) {
-        defaults.removeObject(forKey: key)
+    public static func clearPendingWake(in defaults: UserDefaults) {
+        defaults.removeObject(forKey: pendingWakeKey)
     }
 
-    private static func decodeExchanges(from defaults: UserDefaults, key: String) -> [CachedThreadExchange] {
-        guard let data = defaults.data(forKey: key) else { return [] }
+    private static func decodeExchanges(from defaults: UserDefaults) -> [CachedThreadExchange] {
+        guard let data = defaults.data(forKey: exchangesKey) else { return [] }
         return (try? JSONDecoder.json().decode([CachedThreadExchange].self, from: data)) ?? []
     }
 }

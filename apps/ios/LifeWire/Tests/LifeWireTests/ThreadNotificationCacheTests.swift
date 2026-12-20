@@ -23,7 +23,6 @@ struct ThreadNotificationCacheTests {
     @Test("scopes cached exchanges by pairing origin and clientID, expires after TTL, and clears on unpair")
     func pairingIsolationAndTTL() throws {
         let defaults = freshDefaults()
-        let key = "exchanges"
         let originA = URL(string: "https://a.example")!
         let originB = URL(string: "https://b.example")!
         let now = Date(timeIntervalSince1970: 1_700_000_100)
@@ -32,51 +31,50 @@ struct ThreadNotificationCacheTests {
             CachedThreadExchange(
                 pushId: "p1", origin: originA.absoluteString, clientID: "c1",
                 savedAt: now, matchedEntryId: 42, entries: [try sampleEntry(id: 42, answer: "Sunny")]),
-            in: defaults, key: key, now: now)
+            in: defaults, now: now)
 
         #expect(
             ThreadNotificationCache.read(
-                pushId: "p1", origin: originA, clientID: "c1", from: defaults, key: key, now: now)?
+                pushId: "p1", origin: originA, clientID: "c1", from: defaults, now: now)?
                 .matchedEntryId == 42)
         #expect(
             ThreadNotificationCache.read(
-                pushId: "p1", origin: originB, clientID: "c1", from: defaults, key: key, now: now) == nil)
+                pushId: "p1", origin: originB, clientID: "c1", from: defaults, now: now) == nil)
         #expect(
             ThreadNotificationCache.read(
-                pushId: "p1", origin: originA, clientID: "c2", from: defaults, key: key, now: now) == nil)
+                pushId: "p1", origin: originA, clientID: "c2", from: defaults, now: now) == nil)
         #expect(
             ThreadNotificationCache.read(
-                pushId: "p1", origin: originA, clientID: "c1", from: defaults, key: key,
+                pushId: "p1", origin: originA, clientID: "c1", from: defaults,
                 now: now.addingTimeInterval(ThreadNotificationCache.exchangeTTL + 1)) == nil)
 
-        ThreadNotificationCache.clearExchanges(in: defaults, key: key)
+        ThreadNotificationCache.clearExchanges(in: defaults)
         #expect(
             ThreadNotificationCache.read(
-                pushId: "p1", origin: originA, clientID: "c1", from: defaults, key: key, now: now) == nil)
+                pushId: "p1", origin: originA, clientID: "c1", from: defaults, now: now) == nil)
     }
 
     @Test("pending spoken wake record respects pairing scope and 30 s TTL")
     func pendingWakeScopeAndTTL() {
         let defaults = freshDefaults()
-        let key = "pendingWake"
         let origin = URL(string: "https://a.example")!
         let now = Date(timeIntervalSince1970: 1_700_000_200)
 
         ThreadNotificationCache.keepPendingWake(
             PendingSpokenWakeRecord(at: now, origin: origin.absoluteString, clientID: "c1"),
-            in: defaults, key: key)
+            in: defaults)
 
         #expect(
             ThreadNotificationCache.readPendingWake(
-                origin: origin, clientID: "c1", from: defaults, key: key,
+                origin: origin, clientID: "c1", from: defaults,
                 now: now.addingTimeInterval(10)) != nil)
         #expect(
             ThreadNotificationCache.readPendingWake(
-                origin: origin, clientID: "c2", from: defaults, key: key,
+                origin: origin, clientID: "c2", from: defaults,
                 now: now.addingTimeInterval(10)) == nil)
         #expect(
             ThreadNotificationCache.readPendingWake(
-                origin: origin, clientID: "c1", from: defaults, key: key,
+                origin: origin, clientID: "c1", from: defaults,
                 now: now.addingTimeInterval(31)) == nil)
     }
 }

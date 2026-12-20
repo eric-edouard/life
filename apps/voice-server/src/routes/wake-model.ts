@@ -8,17 +8,37 @@ import { sha256Hex } from "@life/server/src/core/hash";
 import type { Config } from "../services";
 import { router } from "./common";
 
-const DEFAULT_THRESHOLD = 0.9;
+const DEFAULT_THRESHOLD = 0.94;
 const DEFAULT_MODEL_NAME = "lk_priv_all51.onnx";
+
+const stateDirOf = (): string =>
+  process.env.LIFE_STATE_DIR ??
+  join(homedir(), "Library", "Application Support", "Life", "state");
 
 const defaultWakeModelPath = (): string | null => {
   if (process.platform !== "darwin") {
     return null;
   }
-  const stateDir =
-    process.env.LIFE_STATE_DIR ??
-    join(homedir(), "Library", "Application Support", "Life", "state");
-  return join(stateDir, "wake-eval", "models", DEFAULT_MODEL_NAME);
+  return join(stateDirOf(), "wake-eval", "models", DEFAULT_MODEL_NAME);
+};
+
+const settingsThreshold = (): number | null => {
+  const settingsPath = join(stateDirOf(), "settings.json");
+  if (!existsSync(settingsPath)) {
+    return null;
+  }
+  try {
+    const raw = JSON.parse(readFileSync(settingsPath, "utf-8")) as {
+      voice?: { heyLifeThreshold?: unknown };
+    };
+    const v = raw.voice?.heyLifeThreshold;
+    if (typeof v === "number" && Number.isFinite(v) && v >= 0.5 && v <= 0.99) {
+      return v;
+    }
+  } catch {
+    // Unreadable settings falls back to manifest/default threshold.
+  }
+  return null;
 };
 
 const manifestThreshold = (modelPath: string): number | null => {
@@ -81,6 +101,7 @@ export function wakeModelRoutes(
       const sha = sha256Hex(bytes);
       const threshold =
         config.WAKE_MODEL_THRESHOLD ??
+        settingsThreshold() ??
         Math.min(
           manifestThreshold(modelPath) ?? DEFAULT_THRESHOLD,
           DEFAULT_THRESHOLD
