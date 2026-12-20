@@ -24,9 +24,8 @@ import { withdrawRequestsForDeletedSources } from "../owner-requests/submit-owne
 import { readSubmittedRequestsForRefs } from "../owner-requests/submitted-requests";
 import { readShownSituations } from "../pages/situation-parts";
 import { readPeople } from "../people/read-people";
-import { lifeRefsOf, parseRef } from "../refs/refs";
+import { lifeRefsOf } from "../refs/refs";
 import { reindex } from "../search/index-writer";
-import { search } from "../search/search";
 import { locked } from "../store/memory-lock";
 import { SITUATIONS } from "../store/memory-paths";
 import { contiguousDayWindows } from "../time/zone-time";
@@ -36,13 +35,8 @@ import { readUnitDays } from "../units/read-units";
 import { publishUnits } from "../units/unit-writer";
 import { isFrozen } from "../units/units";
 import { readCorrections } from "./corrections";
-import type { DeletionNamed } from "./deletion-targets";
-import {
-  extraUnitRefsOf,
-  readLineText,
-  readResolvedTarget,
-} from "./deletion-targets";
-import type { DeletionLayers, Dependents, HoldsDeleted } from "./deletions";
+import { extraUnitRefsOf, readResolvedTarget } from "./deletion-targets";
+import type { DeletionLayers, HoldsDeleted } from "./deletions";
 import {
   cutOf,
   deletionDigestOf,
@@ -83,10 +77,9 @@ export type ShownDerivedReader = (
   units: readonly Unit[]
 ) => Promise<{ id: string; units: string[] }[]>;
 
-/** Host-layer reads memory cannot make itself (personal add-on derived files, search worker, agent service thread). */
+/** Host-layer reads memory cannot make itself (personal add-on derived files, agent service thread). */
 export interface DeletionHostReads {
   addOnShownDerivedOf: ShownDerivedReader;
-  searchAbout?: (words: string) => Promise<string>;
   thread?: DeletionThreadReads;
 }
 
@@ -107,34 +100,8 @@ export function copyMatchOf(
     );
 }
 
-/** What a deletion would do: the refs it names, the words it cuts, what it reaches, the days to read again and the digest of that set. */
-export interface DeletionPlan {
-  /** The digest of the exact set: the second call's `confirm`, so nothing is written that he did not see. */
-  confirm: string;
-  /** The copies of his words outside memory that hold them: named by the write's record; the thread entries listed, never digested. */
-  copies: DeletionCopy[];
-  cuts: Cut[];
-  days: string[];
-  /** The matter log's events it takes (`matterEventsReachedOf`), each alone: written among its refs. */
-  matterEvents: string[];
-  named: DeletionNamed[];
-  /** The hashes of the units holding the deleted words, as they stand before it: what was read under them is gone, not replaced. */
-  oldHashes: string[];
-  reaches: Dependents;
-  withSources: boolean;
-}
-
-/** What a caller asks for: refs, words to cut, or anything about `about`; with no `confirm`, a preview and no write. */
 export const DeletionRequest = z
   .object({
-    about: z
-      .string()
-      .min(1)
-      .max(200)
-      .optional()
-      .describe(
-        "Anything about this, found by `search` and previewed only: never written from it alone"
-      ),
     confirm: z
       .string()
       .regex(/^[0-9a-f]{16}$/)
@@ -161,19 +128,21 @@ export const DeletionRequest = z
       .max(200)
       .default([])
       .describe(
-        "What goes whole: a unit_…, an obs_…, an ep_…, a msg:<source>|<id>, a turn, a file:…, a matter, a card, an instruction (ins_…), one of his asks on the Life thread (thread:<id>: that entry and its files alone; a spoken ask's recording stays in memory)"
+        "What goes whole: a unit_…, an obs_…, an ep_…, a msg:<source>|<id>, a turn, a file:…, a matter, a card, a matching quiet:… or mev_… from retained, an instruction (ins_…), one of his asks on the Life thread (thread:<id>: that entry and its files alone; a spoken ask's recording stays in memory)"
       ),
     said: z.string().trim().min(1).max(300),
-    withSources: z.boolean().default(false),
   })
   .strict();
 export type DeletionRequest = z.infer<typeof DeletionRequest>;
 
-/** Why a deletion asks for nothing: one names refs, cuts or `about`. */
-export const deletionProblemOf = (ask: DeletionRequest) =>
-  ask.about === undefined && ask.refs.length + ask.cuts.length === 0
-    ? "a deletion names refs, cuts or about"
+export function deletionProblemOf(ask: DeletionRequest) {
+  if (!ask.refs.length && !ask.cuts.length)
+    return "a deletion names refs or cuts";
+  const whole = new Set(ask.refs.map(refKeyOf));
+  return ask.cuts.some((c) => whole.has(refKeyOf(c.ref)))
+    ? "a target cannot be both whole and partial"
     : null;
+}
 
 /**
  * `quote`'s words in a line's `text` as a cut: where they sit and the digest of what was there, or null when they are not
@@ -185,41 +154,6 @@ export function cutInLine(text: string, quote: string, ref: string) {
   return found && from >= 0
     ? cutOf(ref, text, from, from + found.verbatim.length)
     : null;
-}
-
-/** A search line's ref: the id it opens with (`index-rows.ts`). */
-const LINE_ID = /^- (\S+) /;
-
-/** The kinds a deletion names, one by one (`namedOf`); a search's person, conversation or voice lines are none of them. */
-const DELETABLE = new Set([
-  "requestForOwner",
-  "episode",
-  "file",
-  "matter",
-  "message",
-  "observation",
-  "turn",
-  "unit",
-]);
-
-/**
- * The refs a search for `about` names, from its own lines' ids (each line opens with one): the preview's only answer to
- * it. The host passes `searchInWorker` so SQLite stays off the gateway's event loop.
- */
-export async function refsAbout(
-  about: string,
-  searchAbout: (words: string) => Promise<string> = (words) =>
-    // `refsAbout` keeps only `DELETABLE` ids (never situation parts); `host/acts/deletion-door.ts` passes `searchInWorker`.
-    search(words, {}, () => [])
-) {
-  const found = await searchAbout(about);
-  return found.split("\n").flatMap((line) => {
-    const id = LINE_ID.exec(line)?.[1];
-    const ref = id === undefined ? { error: "" } : parseRef(id);
-    return id !== undefined && !("error" in ref) && DELETABLE.has(ref.kind)
-      ? [id]
-      : [];
-  });
 }
 
 /**
@@ -282,32 +216,28 @@ async function readShownDerivedOf(
 }
 
 /** What a deletion would reach: its refs read, its cuts made, the stored layers holding them, the days to read again. */
-export async function planDeletion(
-  ask: DeletionRequest,
-  host: DeletionHostReads
-): Promise<DeletionPlan> {
+async function planDeletion(ask: DeletionRequest, host: DeletionHostReads) {
   const thread = host.thread ?? NO_THREAD;
   const problem = deletionProblemOf(ask);
   if (problem) {
     throw new Error(`Not done: ${problem}.`);
   }
-  const wanted = [
-    ...new Set([...ask.refs, ...ask.cuts.map((c) => c.ref)]),
-    ...(ask.about ? await refsAbout(ask.about, host.searchAbout) : []),
-  ];
+  // Event and quiet-line ids are selectable only among matches of these cuts.
+  const selectors = ask.refs.filter(
+    (r) => r.startsWith("mev_") || r.startsWith("quiet:")
+  );
+  const wholeRefs = ask.refs.filter((r) => !selectors.includes(r));
+  const wanted = [...new Set([...wholeRefs, ...ask.cuts.map((c) => c.ref)])];
   const resolved = await Promise.all(
     wanted.map((id) => readResolvedTarget(id, thread.entryWords))
   );
   const named = resolved.map((r) => r.named);
-  const cuts = await Promise.all(
-    ask.cuts.map(async ({ quote, ref }) => {
-      const cut = cutInLine(await readLineText(ref), quote, ref);
-      if (!cut) {
-        throw new Error(`Not done: those words are not in ${ref}.`);
-      }
-      return cut;
-    })
-  );
+  const cuts = ask.cuts.map(({ quote, ref }) => {
+    const text = resolved.find((r) => r.named.id === ref)?.text;
+    const cut = text && cutInLine(text, quote, ref);
+    if (!cut) throw new Error(`Not done: those words are not in ${ref}.`);
+    return cut;
+  });
   const days = [
     ...new Set(named.flatMap((n) => (n.day ? [n.day] : []))),
   ].sort();
@@ -316,9 +246,7 @@ export async function planDeletion(
   const rules = new Set(
     named.flatMap((n) => (isAloneOf(n.kind) ? [n.id] : []))
   );
-  const asked = new Set(
-    [...ask.refs, ...cuts.map((c) => c.ref)].filter((r) => !rules.has(r))
-  );
+  const asked = new Set(wanted.filter((r) => !rules.has(r)));
   // The layers the cascade is worked out over: the days' units, every fact (the ones he names or whose unit he does, it
   // picks), the matters' steps, the cards' subjects and his open to-do items. Interior messages and turns resolve to
   // their unit by deterministic unit id (or frozen chapter span) even though stored `Unit.refs` keeps only endpoints.
@@ -397,86 +325,101 @@ export async function planDeletion(
     ...layers,
     shown: [...shown, ...(await readShownSituations())],
   });
-  // The copies of his words outside memory: the ones holding the words he deletes (a cut's, a message's or a turn's
-  // whole), or citing what goes or what it reaches.
-  const whole = await Promise.all(
-    named
-      .filter((n) => n.kind === "message" || n.kind === "turn")
-      .map((n) => readLineText(n.id).catch(() => ""))
+  const whole = named.filter((n) => wholeRefs.includes(n.id));
+  const words = resolved.flatMap((r) =>
+    r.text && wholeRefs.includes(r.named.id) ? [r.text] : []
   );
-  const holds = copyMatchOf(
-    [...ask.cuts.map((c) => c.quote), ...whole.filter((w) => w !== "")],
-    [
-      ...named.flatMap((n) => (rules.has(n.id) ? [] : [n.id])),
-      ...reaches.cards,
-      ...reaches.facts,
-      ...reaches.matters,
-      ...reaches.units,
-    ]
-  );
-  // Events holding deleted words or a reached fact's quote go by id.
-  const gone = new Set(
-    [...asked, ...reaches.facts, ...reaches.units].map(refKeyOf)
-  );
-  const holdsWords = copyMatchOf(
-    [
-      ...ask.cuts.map((c) => c.quote),
-      ...whole.filter((w) => w !== ""),
-      ...observations.flatMap((o) => (gone.has(o.id) ? [o.quote] : [])),
-    ],
-    []
-  );
-  const isReached = (ref: string) => gone.has(refKeyOf(ref));
-  // A matter event goes alone, never its whole matter (unless it is its opening).
-  const matterEvents = matterEventsReachedOf(isReached, holdsWords);
-  const copies: DeletionCopy[] = [
-    ...thread.holding(holds),
-    ...instructionsHolding(holds).map((id) => ({
+  const related = [
+    ...asked,
+    ...reaches.facts,
+    ...reaches.matters,
+    ...reaches.units,
+  ];
+  const copiesOf = (match: HoldsDeleted): DeletionCopy[] => [
+    ...thread.holding(match),
+    ...instructionsHolding(match).map((id) => ({
       id,
       kind: "instruction" as const,
     })),
   ];
+  const copies = copiesOf(copyMatchOf(words, related));
+  const gone = new Set(
+    [...asked, ...reaches.facts, ...reaches.units].map(refKeyOf)
+  );
+  const quotes = observations.flatMap((o) => (gone.has(o.id) ? [o.quote] : []));
+  const matchesCut = copyMatchOf(
+    ask.cuts.map((c) => c.quote),
+    []
+  );
+  const matchesWhole = copyMatchOf(
+    cuts.length ? words : [...words, ...quotes],
+    []
+  );
+  const matchesQuote = copyMatchOf(quotes, []);
+  const candidates: { id: string; kind: string }[] = cuts.length
+    ? copiesOf(matchesCut)
+    : [];
+  const matterEvents = matterEventsReachedOf(
+    (r) => gone.has(refKeyOf(r)),
+    (texts, refs, event) => {
+      if (matchesWhole(texts, refs)) return true;
+      if (matchesCut(texts, refs) || matchesQuote(texts, refs)) {
+        candidates.push({
+          id: event.id,
+          kind:
+            event.kind === "opened"
+              ? "matter opening (hides matter)"
+              : "matter event",
+        });
+      }
+      return false;
+    }
+  );
+  if (selectors.some((id) => !candidates.some((c) => c.id === id)))
+    throw new Error("Not done: select only matching copies from the preview.");
+  const refs = [
+    ...new Set([...ask.refs, ...copies.map((c) => c.id), ...matterEvents]),
+  ];
+  const retained = candidates.filter((c) => !refs.includes(c.id));
+  // Frozen chapters keep their hashes, so unrelated facts stay visible.
+  const oldHashes = units
+    .filter((u) => !isFrozen(u) && reaches.units.includes(u.id))
+    .map((u) => u.hash);
+  const confirm = deletionDigestOf({
+    refs,
+    cuts,
+    retained: retained.map((c) => c.id),
+    oldHashes,
+    reaches,
+  });
   return {
-    // The thread entries stay out of the digest: an answer to the preview quoting the words is a new match at confirm.
-    confirm: deletionDigestOf({
-      copies: copies.filter((c) => c.kind === "instruction"),
-      cuts,
-      matters: matterEvents,
-      named,
-      reaches: {
-        cards: reaches.cards,
-        todoItems: reaches.todoItems,
-        units: reaches.units,
-      },
-      withSources: ask.withSources,
-    }),
-    copies,
+    refs,
     cuts,
     days,
-    matterEvents,
-    named,
-    // A chapter unit is never read again (.claude/rules/memory.md): its hash in `oldHashes` would hide every fact of it for good.
-    oldHashes: units
-      .filter((u) => !isFrozen(u) && reaches.units.includes(u.id))
-      .map((u) => u.hash),
+    oldHashes,
     reaches,
-    withSources: ask.withSources,
+    confirm,
+    retained,
+    named,
+    preview: {
+      askAgain:
+        "nothing is deleted yet: repeat the same call with confirm to write it",
+      confirm,
+      copies,
+      cuts: cuts.map(({ from, ref, to }) => ({ from, ref, to })),
+      days,
+      matterEvents,
+      reaches,
+      refs: [
+        ...whole.map((n) => (cuts.length ? { ...n, line: n.id } : n)),
+        ...candidates
+          .filter((c) => selectors.includes(c.id))
+          .map((c) => ({ ...c, day: null, line: c.id })),
+      ],
+      retained,
+    },
   };
 }
-
-/** A plan as a caller reads it: what it names and reaches, with the digest to repeat, and nothing written. */
-const previewOf = (plan: DeletionPlan) => ({
-  askAgain:
-    "nothing is deleted yet: repeat the same call with `confirm` to write it",
-  confirm: plan.confirm,
-  copies: plan.copies,
-  cuts: plan.cuts.map((c) => ({ from: c.from, ref: c.ref, to: c.to })),
-  days: plan.days,
-  matterEvents: plan.matterEvents,
-  reaches: plan.reaches,
-  refs: plan.named,
-  withSources: plan.withSources,
-});
 
 /** One confirmed deletion append at a time across processes, separate from `.nightly.lock`. */
 const confirming = oneAtATimeAcross(
@@ -484,30 +427,27 @@ const confirming = oneAtATimeAcross(
   20
 );
 
-/** Whether `corrections` already holds a `deleted` line covering every ref, cut, and `withSources` of this write. */
+/** Whether `corrections` already holds a `deleted` line covering every ref, cut of this write. */
 function findAlreadyDeleted(
   refs: readonly string[],
   cuts: readonly Cut[],
-  withSources: boolean,
   corrections: readonly Correction[]
 ) {
-  const wantRefs = new Set(refs.map(refKeyOf));
-  const wantCuts = new Set(
-    cuts.map((c) => `${refKeyOf(c.ref)}|${c.from}|${c.to}|${c.digest}`)
+  const sameRef = (a: string, b: string) => refKeyOf(a) === refKeyOf(b);
+  return corrections.findLast(
+    (c) =>
+      c.kind === "deleted" &&
+      refs.every((r) => c.refs.some((id) => sameRef(id, r))) &&
+      cuts.every((x) =>
+        c.cuts.some(
+          (y) =>
+            sameRef(x.ref, y.ref) &&
+            x.from === y.from &&
+            x.to === y.to &&
+            x.digest === y.digest
+        )
+      )
   );
-  return corrections.findLast((c) => {
-    if (c.kind !== "deleted" || (withSources && !c.withSources)) {
-      return false;
-    }
-    const hasRefs = new Set(c.refs.map(refKeyOf));
-    const hasCuts = new Set(
-      c.cuts.map((x) => `${refKeyOf(x.ref)}|${x.from}|${x.to}|${x.digest}`)
-    );
-    return (
-      [...wantRefs].every((r) => hasRefs.has(r)) &&
-      [...wantCuts].every((k) => hasCuts.has(k))
-    );
-  });
 }
 
 interface RebuildOutcome {
@@ -558,7 +498,7 @@ async function readDaysAgain(
 
 /**
  * His refs deleted: the preview, or, with its `confirm`, the one write: the record (refs, the instruction lines holding
- * the words, cuts' places and digests, the units' hashes before it, `withSources`), the open cards it reaches withdrawn,
+ * the words, cuts' places and digests, the units' hashes before it), the open cards it reaches withdrawn,
  * then its days read again and the index rebuilt. Anything but the preview's exact set is previewed again, never
  * written. The thread entries it reaches (found by the host's `thread.holding`) go in the record too.
  */
@@ -566,23 +506,13 @@ export async function deleteFromMemory(ask: unknown, host: DeletionHostReads) {
   const request = DeletionRequest.parse(ask);
   const plan = await planDeletion(request, host);
   if (request.confirm !== plan.confirm) {
-    return previewOf(plan);
+    return plan.preview;
   }
-  if (request.refs.length + request.cuts.length === 0) {
-    throw new Error(
-      "Not done: `about` only previews what it finds: name the refs it shows, or the words to cut."
-    );
-  }
-  const refsToWrite = [
-    ...request.refs,
-    ...plan.copies.map((c) => c.id),
-    ...plan.matterEvents,
-  ];
+
   const { deleted, withdrawn } = await confirming(async () => {
     const existing = findAlreadyDeleted(
-      refsToWrite,
+      plan.refs,
       plan.cuts,
-      plan.withSources,
       readCorrections()
     );
     // What goes whole is what he named: a cut's ref keeps its line, with only its own words blanked.
@@ -595,12 +525,12 @@ export async function deleteFromMemory(ask: unknown, host: DeletionHostReads) {
         oldHashes: plan.oldHashes,
         // An instruction line or a thread entry holding the words goes whole, applied at read (`instructionsFor`,
         // `readLifeConversation`); the agent service blanks the entry on its tick, and the instructions' file is never rewritten.
-        refs: refsToWrite,
+        refs: plan.refs,
         // His words could quote what he deleted: the record keeps their digest, never them.
         said: digest("sha256", request.said, 16),
         schemaVersion: 1,
         shown: plan.reaches.shown,
-        withSources: plan.withSources,
+        withSources: false,
       }));
     return {
       deleted: written,
@@ -631,6 +561,7 @@ export async function deleteFromMemory(ask: unknown, host: DeletionHostReads) {
     published: rebuild?.published ?? [],
     ...(rebuildError ? { rebuildError } : {}),
     refs: request.refs,
+    retained: plan.retained,
     reindexed: rebuild?.reindexed ?? false,
     // His list's own: the host layer removes them (`deleteFromMemoryAndTodoItems`).
     todoItems: plan.reaches.todoItems,

@@ -63,55 +63,57 @@ it("a quote is cut where it sits: its places and the digest of what was there, n
   expect(cutInLine(text, "THE PIER", "m1")?.from).toBe(11);
 });
 
-it("the digest of a set holds what the second call must repeat: its refs, its cuts and withSources, in any order", () => {
+it("the digest of a set holds what the second call must repeat: whole ids, cuts and retained matches, in any order", () => {
   const cut = cutOf("m1", "the pier", 0, 3);
   const plan = (
     over: Partial<Parameters<typeof deletionDigestOf>[0]> = {}
   ) => ({
     cuts: [cut],
-    named: [{ id: "unit_000000000001" }, { id: "obs_000000000002" }],
-    withSources: false,
+    refs: ["unit_000000000001", "obs_000000000002"],
     ...over,
   });
   expect(deletionDigestOf(plan())).toMatch(DIGEST);
   expect(deletionDigestOf(plan())).toBe(
-    deletionDigestOf({ ...plan(), named: [...plan().named].reverse() })
+    deletionDigestOf({ ...plan(), refs: [...plan().refs].reverse() })
   );
-  expect(deletionDigestOf(plan({ withSources: true }))).not.toBe(
+  expect(deletionDigestOf(plan({ refs: [...plan().refs, cut.ref] }))).not.toBe(
     deletionDigestOf(plan())
   );
   expect(deletionDigestOf(plan({ cuts: [] }))).not.toBe(
     deletionDigestOf(plan())
   );
-  expect(
-    deletionDigestOf(plan({ named: [{ id: "unit_00000000000f" }] }))
-  ).not.toBe(deletionDigestOf(plan()));
-  // Every reached matter event id is bound to the confirmation.
-  const kept = plan({ matters: ["mev_00000000000a"] });
-  expect(deletionDigestOf(kept)).not.toBe(deletionDigestOf(plan()));
-  expect(deletionDigestOf(plan({ matters: ["mev_00000000000b"] }))).not.toBe(
-    deletionDigestOf(kept)
+  expect(deletionDigestOf(plan({ refs: ["unit_00000000000f"] }))).not.toBe(
+    deletionDigestOf(plan())
   );
+  // Every reached matter event id is bound to the confirmation.
+  const kept = plan({ refs: [...plan().refs, "mev_00000000000a"] });
+  expect(deletionDigestOf(kept)).not.toBe(deletionDigestOf(plan()));
+  expect(
+    deletionDigestOf(plan({ refs: [...plan().refs, "mev_00000000000b"] }))
+  ).not.toBe(deletionDigestOf(kept));
 });
 
-it("a deletion asks for refs, cuts or about; asking for nothing is refused before anything is read", () => {
+it("a deletion asks for refs or cuts; asking for nothing is refused before anything is read", () => {
   const said = { said: "that goes" };
   expect(deletionProblemOf(DeletionRequest.parse(said))).toBe(
-    "a deletion names refs, cuts or about"
+    "a deletion names refs or cuts"
   );
   expect(
     deletionProblemOf(DeletionRequest.parse({ ...said, refs: ["unit_x"] }))
   ).toBeNull();
   expect(
-    deletionProblemOf(DeletionRequest.parse({ ...said, about: "the pier" }))
-  ).toBeNull();
+    DeletionRequest.safeParse({ ...said, about: "the pier" }).success
+  ).toBe(false);
+  expect(
+    DeletionRequest.safeParse({ ...said, withSources: true }).success
+  ).toBe(false);
 });
 
-it("`said` is his words and is required; `withSources` and `cuts` are left out by default", () => {
+it("said is required and cuts are optional", () => {
   expect(DeletionRequest.safeParse({ refs: ["unit_x"] }).success).toBe(false);
   expect(
-    DeletionRequest.safeParse({ refs: ["unit_x"], said: "that goes" }).data
-  ).toMatchObject({ cuts: [], withSources: false });
+    DeletionRequest.parse({ refs: ["unit_x"], said: "that goes" }).cuts
+  ).toEqual([]);
   // A `confirm` that is not a preview's digest is refused before the request reaches anything.
   expect(
     DeletionRequest.safeParse({ confirm: "abc", refs: ["unit_x"], said: "x" })
@@ -508,6 +510,35 @@ it("deleteFromMemory resolves matter-only matters by id and previews/hides them 
     text: "Pay the deposit",
   });
   try {
+    const partial = {
+      cuts: [{ ref: "msg:whatsapp|att_m1", quote: "studio deposit" }],
+      said: "forget just those words",
+    };
+    const exact = await deleteFromMemory(partial, NO_ADD_ON_SHOWN);
+    if (!("confirm" in exact)) throw new Error("expected preview");
+    await expect(
+      deleteFromMemory(
+        { ...partial, refs: ["msg:whatsapp|att_m1"], confirm: exact.confirm },
+        NO_ADD_ON_SHOWN
+      )
+    ).rejects.toThrow("both");
+    expect(readCorrections()).toEqual([]);
+    expect(exact.refs).toEqual([]);
+    expect(JSON.stringify(exact)).not.toContain("studio deposit");
+    const opening = exact.retained.find(
+      (c) => c.kind === "matter opening (hides matter)"
+    );
+    expect(opening).toBeDefined();
+    const selected = { ...partial, refs: [opening?.id ?? ""] };
+    const changed = await deleteFromMemory(
+      { ...selected, confirm: exact.confirm },
+      NO_ADD_ON_SHOWN
+    );
+    expect("confirm" in changed && changed.confirm).not.toBe(exact.confirm);
+    expect(readCorrections()).toEqual([]);
+    await expect(
+      deleteFromMemory({ ...partial, refs: ["mev_missing"] }, NO_ADD_ON_SHOWN)
+    ).rejects.toThrow("matching copies");
     // Preview by cited message ref reaches the matter via merged DeletionLayers.
     const byMsg = await deleteFromMemory(
       {
@@ -574,7 +605,7 @@ it("matter-index-delete-log-only: a matter only the log holds is named by its go
   }
 });
 
-it("delete-about-through-worker: `about` previews what the search worker finds, and a confirmed deletion leaves its next search", async () => {
+it("search finds the id for a deletion, then drops it on confirmation", async () => {
   const day = "2031-04-05";
   const fact: Observation = {
     area: "home",
@@ -612,12 +643,7 @@ it("delete-about-through-worker: `about` previews what the search worker finds, 
       retired: new Map(),
       standing: new Map(),
     });
-    const about = { about: "lantern", said: "forget the lantern" };
-    const preview = await deleteFromMemory(about, NO_ADD_ON_SHOWN);
-    expect(
-      "refs" in preview &&
-        preview.refs.map((n) => (typeof n === "string" ? n : n.id))
-    ).toEqual([fact.id]);
+    expect(await search("lantern", {}, () => [])).toContain(fact.id);
     const ask = { refs: [fact.id], said: "forget the lantern" };
     const named = await deleteFromMemory(ask, NO_ADD_ON_SHOWN);
     await deleteFromMemory(
@@ -630,9 +656,7 @@ it("delete-about-through-worker: `about` previews what the search worker finds, 
     expect(readCorrections().filter((c) => c.kind === "deleted")).toHaveLength(
       1
     );
-    // Once deleted, the same `about` finds nothing to preview.
-    const again = await deleteFromMemory(about, NO_ADD_ON_SHOWN);
-    expect("refs" in again && again.refs).toEqual([]);
+    expect(await search("lantern", {}, () => [])).not.toContain(fact.id);
   } finally {
     rmSync(OBSERVATIONS, { force: true, recursive: true });
     rmSync(CORRECTIONS, { force: true });

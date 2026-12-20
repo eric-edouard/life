@@ -624,7 +624,7 @@ export function foldVisibleMatterEvents(
 /** The log's events a deletion takes by id (`isReached` or holding deleted words). */
 export const matterEventsReachedOf = (
   isReached: (ref: string) => boolean,
-  holdsWords: HoldsDeleted,
+  holdsWords: (...args: [...Parameters<HoldsDeleted>, MatterEvent]) => boolean,
   file = MATTER_LOG
 ) =>
   readMatterLog(file)
@@ -636,7 +636,7 @@ export const matterEventsReachedOf = (
       }
       return (
         citedOfEvent(e).some(isReached) ||
-        holdsWords([...wordsOfEvent(e), ...quotes, e.said ?? null], [])
+        holdsWords([...wordsOfEvent(e), ...quotes, e.said ?? null], [], e)
       );
     })
     .map((e) => e.id);

@@ -13,7 +13,7 @@ change_registered_agent(action,agent,folder,model,name,options,runtime,said,step
 change_setting(changes,confirmed,said)
 change_todo_item(due,kind,list,notes,obs,priority,prompt,recurrence,said,section,subtasks,target,title,urgent)
 correct_memory(aliases,correction,id,jobId,kind,label,name,newName,personId,title,to,turnIndex)
-delete_from_memory(about,confirm,cuts,refs,said,withSources)
+delete_from_memory(confirm,cuts,refs,said)
 fetch(at,fromTurn,id,limit,until)
 mint_pairing_code()
 open_mac_setup_step(said,step)

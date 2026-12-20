@@ -4,7 +4,6 @@ import {
 } from "../../memory/corrections/delete-from-memory";
 import { addOnShownDerivedOf } from "../../personal/personal-add-ons";
 import { deletionThreadReads } from "../owner-requests/life-thread";
-import { searchInWorker } from "../search/search-in-worker";
 import { changeMatterTodoItems } from "./change-todo-item";
 
 // A deletion as his doors make it (`delete_from_memory`, the main session's, `bun life memory delete`): memory's door,
@@ -22,7 +21,6 @@ export async function deleteFromMemoryAndTodoItems(
 ) {
   const done = await deleteFromMemory(ask, {
     addOnShownDerivedOf,
-    searchAbout: (words) => searchInWorker(words, {}),
     thread: deletionThreadReads,
   });
   // The deletion stands from here, whatever his list app then does with its to-do items.

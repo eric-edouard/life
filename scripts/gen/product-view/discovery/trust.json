@@ -210,9 +210,9 @@
     },
     {
       "title": "Does deleting a memory erase the source?",
-      "trigger": "Owner calls delete_from_memory (via main session, CLI, or iPhone instruction deletion) with refs, cuts, or an about search.",
+      "trigger": "Owner calls delete_from_memory (via main session, CLI, or iPhone instruction deletion) with whole references or phrase cuts.",
       "outcome": "deleteFromMemory requires a preview first, computing reached units, observations, episodes, cards, matter events, to-do items, instructions, Life thread entries, and derived shown keys, and returning a 16-hex confirm digest. Repeating the exact call with that confirm appends a deleted line (storing only a SHA-256 digest of said), blanks cut spans verified by digest, invalidates oldHashes, hides derived reads until rebuilt, withdraws cards, removes reached to-do items, and queues Life thread entry blanking.",
-      "limits": "On iPhone, LifeAPI wires delete_from_memory only to instruction deletion with no UI for deleting facts, episodes, messages, or voice turns. The withSources flag only records owner intent because purging raw text from source apps, the archive, the voice server, backups, and git history is not implemented; about queries are preview-only, and a failed to-do removal or reindex leaves the memory deletion in place.",
+      "limits": "On iPhone, LifeAPI wires delete_from_memory only to instruction deletion with no UI for deleting facts, episodes, messages, or voice turns. Originals, archives and backups stay intact. Word-only matches for cuts remain readable unless selected. A failed to-do removal or reindex leaves the deletion in place.",
       "sources": [
         "apps/server/src/memory/corrections/delete-from-memory.ts:569",
         "apps/server/src/memory/corrections/deletions.ts:81",

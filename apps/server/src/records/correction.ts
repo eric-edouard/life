@@ -69,8 +69,7 @@ export type Cut = z.infer<typeof Cut>;
  * cards) whose line is gone, and `cuts` (words inside a line, by their places and a digest, never the words themselves).
  * `oldHashes` are the hashes of the units it changed, so a fact read from those words is deleted, not replaced; `shown`
  * the derived reads (a persona, a history's month, a situation) it was shown to, which must be redone before they show
- * again. `withSources`: his word covers the copies in the sources too (raw text in an app's store, the voice server, a backup
- * stays as it is until code can purge it). Never a person, a project or an area: those are `change_directory_entry`'s.
+ * again. `withSources` preserves prior requests. New writes set it false. Originals are never purged.
  */
 export const isMatterCardRef = (ref: string): boolean =>
   ref.startsWith("move:") || ref.startsWith("matter_");

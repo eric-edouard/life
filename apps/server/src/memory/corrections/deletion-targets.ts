@@ -10,7 +10,6 @@ import { readMatterById } from "../matters/matter-index-reads";
 import { readSubmittedRequestById } from "../owner-requests/submitted-requests";
 import { findTurn } from "../reads/find-refs";
 import { deletionRefusalOf, parseRef, parseThreadEntryRef } from "../refs/refs";
-import { readIndex } from "../store/read-index";
 import { localDate } from "../time/zone-store";
 import { readMessageById } from "../units/message-by-id";
 import { readFiles } from "../units/read-files";
@@ -19,7 +18,7 @@ import { dayUnitId, voiceUnitId } from "../units/unit-ids";
 import { transcripts } from "../units/unit-words";
 import { clip, isFrozen, textOf } from "../units/units";
 import { deletionsNow } from "./corrections";
-import { isDeleted } from "./deletions";
+import { isObservationDeleted } from "./deletions";
 
 // What a deletion names (`delete-from-memory.ts`): each ref it is asked for resolved to its kind, a short line, its day
 // and its unit, refused when it is not there; and a cut's line's own words.
@@ -33,6 +32,7 @@ export interface DeletionNamed {
 }
 
 export interface ResolvedTarget {
+  text?: string;
   conversation?: string;
   named: DeletionNamed;
   turnAt?: string;
@@ -55,6 +55,7 @@ function resolvedMessage(
       kind: "message",
       line: clip(textOf(found.event), 120),
     },
+    text: found.event.text,
     // A sticker sits in no unit (`read` never gives one): naming its day's unit would delete that day's facts.
     unit: found.isSticker ? undefined : dayUnitId(found.event),
   };
@@ -69,9 +70,13 @@ async function resolvedTurn(
   if (!found.found) {
     throw new Error(`Not done: ${found.why}.`);
   }
-  const turnAt = id.slice(id.indexOf("@") + 1);
+  const lines = await transcripts([{ jobId: t.jobId }]);
+  const line = lines.get(t.jobId)?.[t.turnIndex];
+  if (!line) throw new Error(`Not done: the voice server has no turn ${id}.`);
+  const turnAt = found.place.at;
   const day = localDate(turnAt);
   return {
+    text: line.text,
     conversation: found.place.conversation,
     named: {
       day,
@@ -81,81 +86,6 @@ async function resolvedTurn(
     },
     turnAt,
     unit: voiceUnitId(found.place.conversation, day),
-  };
-}
-
-/** Resolves an observation by id from the index (falling back to observations files), refusing deleted ones. */
-function resolvedObservation(id: string): ResolvedTarget {
-  const indexed = readIndex((db) =>
-    db
-      .query<
-        {
-          channel: string;
-          date: string;
-          ref: string;
-          text: string;
-          unit: string;
-        },
-        [string]
-      >("select date, text, channel, ref, unit from observations where id = ?")
-      .get(id)
-  );
-  const fromFile = indexed ? undefined : readObservationById(id);
-  const o =
-    indexed ??
-    (fromFile && {
-      channel: fromFile.source?.channel,
-      date: fromFile.date,
-      ref: fromFile.source?.ref ?? "",
-      text: fromFile.text,
-      unit: fromFile.unit,
-    });
-  if (
-    !o ||
-    isDeleted(
-      { channel: o.channel, id, ref: o.ref, unit: o.unit },
-      deletionsNow()
-    )
-  ) {
-    throw new Error(`Not done: no observation ${id}.`);
-  }
-  return {
-    named: { day: o.date, id, kind: "observation", line: clip(o.text, 120) },
-    unit: o.unit,
-  };
-}
-
-/** One line of his instructions, in force or not: it goes whole, nothing cut from any other layer. */
-function resolvedInstruction(id: string): ResolvedTarget {
-  const line = readInstructions().find((i) => i.id === id);
-  if (!line) {
-    throw new Error(`Not done: no instruction ${id}.`);
-  }
-  return {
-    named: {
-      day: null,
-      id,
-      kind: "instruction",
-      line: clip(`${line.scope}: ${line.text}`, 120),
-    },
-  };
-}
-
-/** A thread entry by its words (`words`, undefined when there is no such entry). */
-function resolvedThreadEntry(
-  id: string,
-  words: string | undefined
-): ResolvedTarget {
-  if (words === undefined) {
-    throw new Error(`Not done: no thread entry ${id}.`);
-  }
-  return {
-    named: {
-      day: null,
-      id,
-      kind: "thread entry",
-      line: clip(words || id, 120),
-    },
   };
 }
 
@@ -187,7 +117,10 @@ export async function readResolvedTarget(
   });
   const entry = parseThreadEntryRef(id);
   if (entry !== undefined) {
-    return resolvedThreadEntry(id, entryWords(entry));
+    const words = entryWords(entry);
+    if (words === undefined)
+      throw new Error(`Not done: no thread entry ${id}.`);
+    return named("thread entry", words || id);
   }
   const ref = parseRef(id);
   if ("error" in ref) {
@@ -206,8 +139,12 @@ export async function readResolvedTarget(
         id
       );
     }
-    case "observation":
-      return await resolvedObservation(id);
+    case "observation": {
+      const o = readObservationById(id);
+      if (!o || isObservationDeleted(o, deletionsNow()))
+        throw new Error(`Not done: no observation ${id}.`);
+      return named("observation", o.text, o.date, o.unit);
+    }
     case "episode": {
       const line = readEpisodeLineById(id);
       if (!line) {
@@ -237,8 +174,11 @@ export async function readResolvedTarget(
       }
       return named("requestForOwner", card.title);
     }
-    case "instruction":
-      return resolvedInstruction(id);
+    case "instruction": {
+      const line = readInstructions().find((i) => i.id === id);
+      if (!line) throw new Error(`Not done: no instruction ${id}.`);
+      return named("instruction", `${line.scope}: ${line.text}`);
+    }
     default:
       throw new Error(
         `Not done: a deletion names no ${ref.kind}: its units, its messages or its turns instead.`
@@ -253,29 +193,6 @@ function matterTitleOf(id: string) {
     throw new Error(`Not done: no matter ${id}.`);
   }
   return m.mergedInto ? m.goal : titleOfMatter(m);
-}
-
-/** A line's own words, for the cuts on it: a message's text, a turn's words, as the reads give them. */
-export async function readLineText(ref: string): Promise<string> {
-  const parsed = parseRef(ref);
-  if (!("error" in parsed) && parsed.kind === "message") {
-    const found = readMessageById(parsed);
-    if (found.found) {
-      return found.event.text;
-    }
-    throw new Error(`Not done: ${found.why}.`);
-  }
-  if (!("error" in parsed) && parsed.kind === "turn") {
-    const lines = await transcripts([{ jobId: parsed.jobId }]);
-    const line = lines.get(parsed.jobId)?.[parsed.turnIndex];
-    if (line) {
-      return line.text;
-    }
-    throw new Error(`Not done: the voice server has no turn ${parsed.id}.`);
-  }
-  throw new Error(
-    `Not done: a cut names a message (msg:<source>|<id>) or a turn, never ${ref}.`
-  );
 }
 
 /** Maps resolved interior messages and turns to their unit id (and matching frozen voice chapters). */

@@ -9,10 +9,12 @@ import { parseTurnRef } from "../../sources/voice-server/voice-turns";
 // the digest of what was there. `dependentsOf` is the one resolver of what a deletion reaches in the stored layers; the
 // steps that write it (the door) hand it what it is shown, so this file reads nothing and nothing imports it back.
 
+type ReadCut = Cut & { batch?: number };
+
 /** Every deletion he recorded, as the reads apply them. */
 export interface Deletions {
   /** The cuts of each ref, in the order he recorded them. */
-  cuts: ReadonlyMap<string, Cut[]>;
+  cuts: ReadonlyMap<string, ReadCut[]>;
   /** The newest deletion timestamp (`Correction.at`) for each deleted or cut ref key (`refKeyOf`). */
   deletedAt?: ReadonlyMap<string, string>;
   /** Each derived read shown the deleted words (`shownKeyOf`), with the instant of that deletion. */
@@ -81,7 +83,7 @@ export const deletedAtOf = (ref: string, d: Deletions) =>
 export function deletionsOf(corrections: readonly Correction[]): Deletions {
   const refs = new Set<string>();
   const oldHashes = new Set<string>();
-  const cuts = new Map<string, Cut[]>();
+  const cuts = new Map<string, ReadCut[]>();
   const deletedAt = new Map<string, string>();
   const hidden = new Map<string, string>();
   const markAt = (
@@ -94,7 +96,7 @@ export function deletionsOf(corrections: readonly Correction[]): Deletions {
       times.set(key, at);
     }
   };
-  for (const c of corrections) {
+  for (const [batch, c] of corrections.entries()) {
     if (c.kind !== "deleted") {
       continue;
     }
@@ -108,7 +110,7 @@ export function deletionsOf(corrections: readonly Correction[]): Deletions {
     }
     for (const cut of c.cuts) {
       const ref = refKeyOf(cut.ref);
-      cuts.set(ref, [...(cuts.get(ref) ?? []), cut]);
+      cuts.set(ref, [...(cuts.get(ref) ?? []), { ...cut, batch }]);
       markAt(deletedAt, ref, c.at);
     }
     for (const key of c.shown) {
@@ -140,13 +142,20 @@ const BLANK = /\S/g;
  * `text` with `cuts` blanked: a space where a word was, its newlines kept, so the places of everything after it hold.
  * Only a cut whose digest is the words at its places applies; one that does not (the text changed since) blanks nothing.
  */
-export function blankCuts(text: string, cuts: readonly Cut[] = []): string {
+export function blankCuts(text: string, cuts: readonly ReadCut[] = []): string {
   let blanked = text;
+  // One request quotes one version. A later request can quote the result.
+  let input = text;
+  let batch;
   for (const cut of cuts) {
+    if (batch !== cut.batch) {
+      input = blanked;
+      batch = cut.batch;
+    }
     if (
       cut.from < cut.to &&
       cut.to <= blanked.length &&
-      digest("sha256", blanked.slice(cut.from, cut.to), 16) === cut.digest
+      digest("sha256", input.slice(cut.from, cut.to), 16) === cut.digest
     ) {
       blanked =
         blanked.slice(0, cut.from) +
@@ -375,34 +384,24 @@ export type HoldsDeleted = (
   refs: readonly string[]
 ) => boolean;
 
-/**
- * The digest of a plan's exact set: its refs, its cuts' places and digests, bound targets, each matter log event taken
- * (`matters`: `mev_` ids), and `withSources`.
- */
+/** Bind the actual write set, including word-only matches deliberately left alone. */
 export const deletionDigestOf = (p: {
-  copies?: readonly { id: string }[];
+  refs: readonly string[];
   cuts: readonly Cut[];
-  matters?: readonly string[];
-  named: readonly { id: string }[];
-  reaches?: {
-    cards?: readonly string[];
-    todoItems?: readonly string[];
-    units?: readonly string[];
-  };
-  withSources: boolean;
+  retained?: readonly string[];
+  oldHashes?: readonly string[];
+  reaches?: Dependents;
 }) =>
   digest(
     "sha256",
     JSON.stringify({
-      cards: (p.reaches?.cards ?? []).toSorted(),
-      copies: (p.copies ?? []).map((c) => c.id).sort(),
+      refs: p.refs.toSorted(),
       cuts: p.cuts.map((c) => [c.ref, c.from, c.to, c.digest]).sort(),
-      // Absent while no matter event is reached: a plan's digest without one stays as it was.
-      ...(p.matters?.length && { matters: p.matters.toSorted() }),
-      refs: p.named.map((n) => n.id).sort(),
-      todoItems: (p.reaches?.todoItems ?? []).toSorted(),
-      units: (p.reaches?.units ?? []).toSorted(),
-      withSources: p.withSources,
+      retained: p.retained?.toSorted(),
+      hashes: p.oldHashes?.toSorted(),
+      reaches: Object.entries(p.reaches ?? {})
+        .map(([kind, ids]) => [kind, ids.toSorted()])
+        .sort(),
     }),
     16
   );

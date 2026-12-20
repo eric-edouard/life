@@ -130,8 +130,9 @@ and `histories/` never remove a file.
   at read (`isGone`, `instructionsNow`), its line never rewritten and nothing cut from other layers; it reads no day
   again and rebuilds no index.
 - Copies outside `memory/` are hidden at read: his instructions (`instructionsFor`) and the Life thread's entries
-  (listed in the delete preview but outside its digest; `readLifeConversation`, blanked by `agent-service/main-session/thread-deletions.ts`; an answer never writes back onto one), and an agent's quiet line quoting them (`quiet:<assignment>@<rev>`: that line only, found with the agent service off too;
+  (bound to the preview digest; `readLifeConversation`, blanked by `agent-service/main-session/thread-deletions.ts`; an answer never writes back onto one), and an agent's quiet line quoting them (`quiet:<assignment>@<rev>`: that line only, found with the agent service off too;
   hidden by `quietLineOf` and the thread, deleted by the agent service's tick).
+- For cuts, word-only matches remain visible unless selected by ID. Only matching quiet lines and matter events are selectable this way.
 - The words stay in their sources, backups and git history; no code purges them (`SECURITY.md`).
 
 ## The voice server's chapter units stay as stored

@@ -75,7 +75,7 @@ const deleted = (refs: string[]) =>
     },
   ]);
 
-test("the agent tool server: the preview lists the entries and instructions holding the words; an answer quoting them after the preview leaves the digest as it was; the record names them; the agent service's tick blanks the entries", async () => {
+test("the agent tool server: the preview lists the entries and instructions holding the words; a new match invalidates confirmation; the record names them; the agent service's tick blanks the entries", async () => {
   const server = voiceServer({
     [`/transcription-jobs/${JOB}/transcript`]: () => ({
       turns: [
@@ -109,7 +109,7 @@ test("the agent tool server: the preview lists the entries and instructions hold
         [id, doing, AT, rev]
       );
     quiet("asg_quoting", "Fetching the blue drawings");
-    quiet("asg_other", "Sorting the photos");
+    quiet("asg_other", "Fetching the blue drawings");
     const quoting = appendOwnerInstruction({
       said: "Never ask me about the blue drawings again",
       scope: "all",
@@ -129,29 +129,71 @@ test("the agent tool server: the preview lists the entries and instructions hold
     // The agent service off: its copies are found all the same.
     setSettings({ agentService: null });
     const preview = await deleteFromMemoryAndTodoItems(ask);
-    expect("askAgain" in preview && preview.copies).toEqual([
-      { id: "thread:1", kind: "thread entry" },
-      { id: "thread:2", kind: "thread entry" },
-      { id: "quiet:asg_quoting@r1", kind: "quiet line" },
-      { id: quoting.id, kind: "instruction" },
-    ]);
-    // Ask Life's answer to the preview quotes the words: a new match, which never changes what he confirms.
+    if (!("confirm" in preview)) throw new Error("expected preview");
+    expect(preview.copies).toEqual([{ id: "thread:2", kind: "thread entry" }]);
+    expect(preview.retained.map((c) => c.id).sort()).toEqual(
+      [
+        "quiet:asg_other@r1",
+        "thread:1",
+        "quiet:asg_quoting@r1",
+        quoting.id,
+      ].sort()
+    );
+    // A new word match changes the preview. Neither wording nor a stale confirmation selects it.
     entry("Delete the blue drawings", "This would delete the blue drawings.");
-    const confirm = "askAgain" in preview ? preview.confirm : "";
-    const done = await deleteFromMemoryAndTodoItems({ ...ask, confirm });
+    const changed = await deleteFromMemoryAndTodoItems({
+      ...ask,
+      confirm: preview.confirm,
+    });
+    if (!("confirm" in changed)) throw new Error("expected a fresh preview");
+    expect(changed.confirm).not.toBe(preview.confirm);
+    const refs = ["thread:1", "thread:4", "quiet:asg_quoting@r1", quoting.id];
+    const chosen = await deleteFromMemoryAndTodoItems({
+      ...ask,
+      refs,
+      confirm: changed.confirm,
+    });
+    if (!("confirm" in chosen)) throw new Error("expected selection preview");
+    expect(chosen.retained).toEqual([
+      { id: "quiet:asg_other@r1", kind: "quiet line" },
+    ]);
+    const swapped = await deleteFromMemoryAndTodoItems({
+      ...ask,
+      refs: refs.map((r) =>
+        r === "quiet:asg_quoting@r1" ? "quiet:asg_other@r1" : r
+      ),
+      confirm: chosen.confirm,
+    });
+    expect("confirm" in swapped).toBe(true);
+    await expect(
+      deleteFromMemoryAndTodoItems({
+        ...ask,
+        cuts: [],
+        refs: ["quiet:asg_quoting@r1"],
+      })
+    ).rejects.toThrow("matching copies");
+    await expect(
+      deleteFromMemoryAndTodoItems({
+        ...ask,
+        refs: [turnRef(JOB, 0, "2026-10-15T09:00:00.000Z")],
+      })
+    ).rejects.toThrow("both");
+
+    const done = await deleteFromMemoryAndTodoItems({
+      ...ask,
+      refs,
+      confirm: chosen.confirm,
+    });
     expect("reindexed" in done).toBe(true);
     const line = readCorrections().at(-1);
     expect(line?.kind === "deleted" && line.refs).toEqual([
-      "thread:1",
+      ...refs,
       "thread:2",
-      "thread:4",
-      "quiet:asg_quoting@r1",
-      quoting.id,
     ]);
     // The quiet line is hidden at read at once, then deleted by the tick.
     expect(quietLineOf(agentService, "asg_quoting")).toBeUndefined();
     expect(quietLineOf(agentService, "asg_other")?.doing).toBe(
-      "Sorting the photos"
+      "Fetching the blue drawings"
     );
     // The instruction quoting them is gone at read, its file never rewritten.
     expect(instructionsNow().map((i) => i.id)).toEqual([other.id]);

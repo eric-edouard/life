@@ -72,6 +72,25 @@ test("a cut blanks its own words and no others, keeping every place after it", (
   expect(blankCuts(lines, [cutOf("m", lines, 2, 4)])).toBe("a\n  c");
 });
 
+test("overlapping cuts see the same input in either order, later requests see the masked line", () => {
+  const text = "Meet at the old dock tonight";
+  const a = cutOf("m1", text, 8, 15);
+  const b = cutOf("m1", text, 12, 20);
+  for (const cuts of [
+    [a, b],
+    [b, a],
+    [a, a, b],
+  ]) {
+    const first = blankCuts(text, cuts);
+    expect(first).toBe("Meet at".padEnd(21) + "tonight");
+    const later = cutOf("m1", first, 15, text.length);
+    const d = deletionsOf([deleted({ cuts }), deleted({ cuts: [later] })]);
+    expect(blankCuts(text, d.cuts.get("m1"))).toBe(
+      "Meet at".padEnd(text.length)
+    );
+  }
+});
+
 test("a deleted line has no words at all; a cut line keeps everything else; nothing deleted leaves the words as they are", () => {
   const text = "the pier at noon";
   const d: Deletions = {
