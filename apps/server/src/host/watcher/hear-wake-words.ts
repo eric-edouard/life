@@ -478,7 +478,9 @@ export const hear = async (
         .filter(
           (t, i): boolean =>
             wakeWords(t).length > 0 ||
-            (LEADING_NAME.test(t.text) && t.wake != null) ||
+            (LEADING_NAME.test(t.text) &&
+              t.wake !== undefined &&
+              t.wake !== null) ||
             (TRAILING_GREETING.test(t.text) &&
               turns[i + 1] !== undefined &&
               LEADING_NAME.test(turns[i + 1]?.text ?? ""))

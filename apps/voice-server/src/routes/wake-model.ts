@@ -1,7 +1,6 @@
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, dirname, isAbsolute, join, resolve } from "node:path";
-import { fileURLToPath } from "node:url";
 
 import { createRoute, z } from "@hono/zod-openapi";
 import { sha256Hex } from "@life/server/src/core/hash";
@@ -27,13 +26,13 @@ export function wakeStateDirOf(platform = process.platform): string | null {
     (platform === "darwin"
       ? join(homedir(), "Library", "Application Support", "Life", "state")
       : null);
-  return dir && isAbsolute(dir) ? dir : null;
+  return dir !== null && isAbsolute(dir) ? dir : null;
 }
 
 const defaultWakeModelPath = (): string | null => {
   const root = wakeStateDirOf();
   if (
-    !root ||
+    root === null ||
     (process.platform !== "darwin" && process.platform !== "win32")
   ) {
     return null;
@@ -68,7 +67,9 @@ export function activeWakeModelPath(
   config: Pick<Config, "WAKE_MODEL_PATH">
 ): string | null {
   const modelPath = config.WAKE_MODEL_PATH ?? defaultWakeModelPath();
-  return modelPath && existsSync(modelPath) ? modelPath : null;
+  return modelPath !== null && modelPath !== "" && existsSync(modelPath)
+    ? modelPath
+    : null;
 }
 
 /**
@@ -79,7 +80,7 @@ export function activeWakeModelSha(
   config: Pick<Config, "WAKE_MODEL_PATH">
 ): string | null {
   const modelPath = activeWakeModelPath(config);
-  if (!modelPath) {
+  if (modelPath === null) {
     return null;
   }
   try {
@@ -121,7 +122,7 @@ export function readWakeManifestBaseline(
   config: Pick<Config, "WAKE_MODEL_PATH">
 ): WakeModelBaseline {
   const modelPath = activeWakeModelPath(config);
-  if (!modelPath) {
+  if (modelPath === null) {
     return DEFAULT_BASELINE;
   }
   const manifestPath = join(dirname(modelPath), "manifest.json");
@@ -129,16 +130,22 @@ export function readWakeManifestBaseline(
     return DEFAULT_BASELINE;
   }
   try {
-    const raw = JSON.parse(readFileSync(manifestPath, "utf-8")) as {
-      created?: string;
-      models?: {
-        deployed_at?: string;
-        file?: string;
-        test_fa_per_h?: number;
-        test_owner_recall?: number;
-        unseen_test_fa_per_h?: number;
-      }[];
-    };
+    const raw = z
+      .object({
+        created: z.string().optional(),
+        models: z
+          .array(
+            z.object({
+              deployed_at: z.string().optional(),
+              file: z.string().optional(),
+              test_fa_per_h: z.number().optional(),
+              test_owner_recall: z.number().optional(),
+              unseen_test_fa_per_h: z.number().optional(),
+            })
+          )
+          .optional(),
+      })
+      .parse(JSON.parse(readFileSync(manifestPath, "utf-8")));
     const file = basename(modelPath);
     const entry = raw.models?.find((m) => m.file === file);
     if (!entry) {
@@ -163,7 +170,7 @@ export function readWakeManifestBaseline(
 
 const settingsThreshold = (): number | null => {
   const root = wakeStateDirOf();
-  if (!root) {
+  if (root === null) {
     return null;
   }
   const settingsPath = join(root, "settings.json");

@@ -156,22 +156,30 @@ export function poissonLower90(k: number, hours: number): number | null {
   return Math.max(0, (k - Z_90 * Math.sqrt(k)) / hours);
 }
 
+function stringFields(raw: unknown): Record<string, string> {
+  if (raw === null || typeof raw !== "object" || Array.isArray(raw)) {
+    return {};
+  }
+  return Object.fromEntries(
+    Object.entries(raw).filter(
+      (entry): entry is [string, string] => typeof entry[1] === "string"
+    )
+  );
+}
+
 function parseFields(raw: unknown): Record<string, string> {
   if (typeof raw === "string") {
     try {
-      return JSON.parse(raw) as Record<string, string>;
+      return stringFields(JSON.parse(raw) as unknown);
     } catch {
       return {};
     }
   }
-  if (raw && typeof raw === "object") {
-    return raw as Record<string, string>;
-  }
-  return {};
+  return stringFields(raw);
 }
 
 function parseNum(v: string | undefined): number | null {
-  if (!v) {
+  if (v === undefined || v === "") {
     return null;
   }
   const n = Number(v);
@@ -220,7 +228,7 @@ export function assessWakeDrift(
     },
   });
 
-  if (!activeSha) {
+  if (activeSha === null || activeSha === "") {
     return empty(
       "no_model",
       "No active wake-word model is installed on this host."
@@ -254,8 +262,10 @@ export function assessWakeDrift(
 
   for (const row of telemetry) {
     const f = parseFields(row.fields);
-    const sha = f.sha?.trim() || null;
-    if (!phoneModelSha && sha) {
+    const trimmedSha = f.sha?.trim();
+    const sha =
+      trimmedSha !== undefined && trimmedSha !== "" ? trimmedSha : null;
+    if (phoneModelSha === null && sha !== null) {
       phoneModelSha = sha;
     }
     if (sha !== activeSha) {
@@ -394,7 +404,9 @@ export function assessWakeDrift(
       continue;
     }
     const person = personOf(speaker);
-    const isOwner = Boolean(ownerPersonId && person?.id === ownerPersonId);
+    const isOwner = Boolean(
+      ownerPersonId !== null && person?.id === ownerPersonId
+    );
     const isUnnamed = person === null;
     settledTurns.push({
       endMs: t.endAt.getTime(),
@@ -513,8 +525,8 @@ export function assessWakeDrift(
     const c = candidates[cIdx]!;
     const coveringJob = settledJobs.find(
       (j) =>
-        j.captureStart &&
-        j.captureEnd &&
+        j.captureStart !== null &&
+        j.captureEnd !== null &&
         j.captureStart.getTime() <= c.endMs &&
         j.captureEnd.getTime() >= c.startMs
     );
@@ -582,10 +594,10 @@ export function assessWakeDrift(
     reason = `Recall (${recall}) and false alarms (${faPerHour}/h) both drifted past baseline.`;
   } else if (recallDrifted) {
     status = "drifted";
-    reason = `Recall (${tp}/${positives}, 90% UB ${recallUpperBound?.toFixed(2)}) drifted below baseline (${baseline.recall}).`;
+    reason = `Recall (${tp}/${positives}, 90% UB ${recallUpperBound.toFixed(2)}) drifted below baseline (${baseline.recall}).`;
   } else if (faDrifted) {
     status = "drifted";
-    reason = `False alarms (${fp} in ${coveredHours}h, 90% LB ${faLowerBound?.toFixed(2)}/h) drifted above baseline (${baseline.faPerHour}/h).`;
+    reason = `False alarms (${fp} in ${coveredHours}h, 90% LB ${faLowerBound.toFixed(2)}/h) drifted above baseline (${baseline.faPerHour}/h).`;
   } else if (positives < MIN_POSITIVES && coveredHours < MIN_COVERED_HOURS) {
     status = "collecting";
     reason = `Collecting evidence (${positives}/${MIN_POSITIVES} covered greetings, ${coveredHours}/${MIN_COVERED_HOURS}h covered).`;

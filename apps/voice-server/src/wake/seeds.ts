@@ -86,21 +86,22 @@ function seedStorage(opts: SeedOptions) {
     return null;
   }
   const root = opts.stateDir ?? wakeStateDirOf(platform);
-  if (!root || !isAbsolute(root)) {
+  if (root === null || !isAbsolute(root)) {
     return null;
   }
   return { dir: seedsDirOf(root) };
 }
 
 function statusOf(dir?: string): WakeSeedStatus {
-  const count = dir ? countSeedWavs(dir) : 0;
+  const count = dir !== undefined && dir !== "" ? countSeedWavs(dir) : 0;
   return {
     count,
-    state: dir
-      ? count >= WAKE_SEED_TARGET
-        ? "ready"
-        : "needed"
-      : "unavailable",
+    state:
+      dir !== undefined && dir !== ""
+        ? count >= WAKE_SEED_TARGET
+          ? "ready"
+          : "needed"
+        : "unavailable",
     target: WAKE_SEED_TARGET,
   };
 }
@@ -125,7 +126,7 @@ export async function saveWakeSeed(
   try {
     mkdirSync(dir, { recursive: true });
     const wav = await decodeWakeWav(oggBytes);
-    if (!wav) {
+    if (wav === null) {
       return retry();
     }
     writeFileSync(tempWav, wav);

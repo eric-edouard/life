@@ -9,6 +9,8 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
+import { z } from "zod";
+
 import { createApp } from "../app";
 import { pendantOggOpus } from "../cut/audio";
 import { services } from "../services";
@@ -171,10 +173,9 @@ describe("wake onboarding seeds", () => {
       method: "POST",
     });
     expect(noConsent.status).toBe(400);
-    const noConsentBody = (await noConsent.json()) as {
-      error: string;
-      message: string;
-    };
+    const noConsentBody = z
+      .object({ error: z.string(), message: z.string() })
+      .parse(await noConsent.json());
     expect(noConsentBody.error).toBe("invalid_request");
     expect(noConsentBody.message).toContain("X-Wake-Seed-Consent");
 
@@ -189,7 +190,9 @@ describe("wake onboarding seeds", () => {
       method: "POST",
     });
     expect(tooShort.status).toBe(200);
-    const retryBody = (await tooShort.json()) as { state: string };
+    const retryBody = z
+      .object({ state: z.string() })
+      .parse(await tooShort.json());
     expect(retryBody.state).toBe("retry");
   });
 });

@@ -8,6 +8,7 @@ import {
   transcriptionJobs,
   transcripts,
   UNTIL_CREDITS,
+  type JobMap,
 } from "@voice/db/schema";
 import { eq } from "drizzle-orm";
 
@@ -462,16 +463,50 @@ test.each([
   }
 );
 
-test("wakeClipOf and coversWake clamp 19ms pre-fragment starts and reject touching edges", () => {
-  const job = {
-    map: {
-      segments: [[10_000, 14_000]] as [number, number][],
-      separatorMs: 0,
-    },
+const wakeCoverJob = (
+  map: JobMap,
+  sourceId: string
+): typeof transcriptionJobs.$inferSelect =>
+  ({
+    admittedAt: new Date(0),
+    attempts: 0,
+    audioSha256: "a".repeat(64),
+    audioTier: 0,
+    billableSeconds: 0,
+    captureEnd: null,
+    captureStart: null,
+    completedAt: null,
+    createdAt: new Date(0),
+    endedOnSilence: null,
+    error: null,
+    firstPage: null,
+    id: "wake-cover-stub",
+    lastAttemptAt: null,
+    lastPage: null,
+    map,
+    maybeBilled: false,
+    nextAttemptAt: null,
+    objectKey: null,
+    pages: null,
     preparedDurationSeconds: 4,
-    sourceId: SOURCE,
+    providerRequestId: null,
+    providerTranscriptionId: null,
+    requestSentAt: null,
+    settings: { keyterms: [], languageCode: null, numSpeakers: null },
+    settingsHash: "stub",
+    sourceId,
+    state: "queued",
+    transcriber: "speech",
+    updatedAt: new Date(0),
+  }) satisfies typeof transcriptionJobs.$inferSelect;
+
+test("wakeClipOf and coversWake clamp 19ms pre-fragment starts and reject touching edges", () => {
+  const map = {
+    segments: [[10_000, 14_000]] as [number, number][],
+    separatorMs: 0,
   };
-  const jobFull = job as unknown as Parameters<typeof coversWake>[0];
+  const job = { map, preparedDurationSeconds: 4, sourceId: SOURCE };
+  const jobFull = wakeCoverJob(map, SOURCE);
   // 19ms pre-fragment start clamps to segment start (0 s), never earlier speech.
   const preMark = { end: 10_600, sourceId: SOURCE, start: 9981 };
   expect(coversWake(jobFull, preMark)).toBe(true);

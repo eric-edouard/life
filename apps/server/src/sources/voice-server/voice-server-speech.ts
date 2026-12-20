@@ -29,9 +29,10 @@ export const wakeRangeOf = (
       [string]
     >("select wake_start_at, wake_end_at from transcription_jobs where id = ?")
     .get(jobId);
-  return row?.wake_start_at && row.wake_end_at
-    ? { end: row.wake_end_at, start: row.wake_start_at }
-    : null;
+  if (row === null || row.wake_start_at === null || row.wake_end_at === null) {
+    return null;
+  }
+  return { end: row.wake_end_at, start: row.wake_start_at };
 };
 
 /**
@@ -52,10 +53,10 @@ export const isAcceleratedCut = (store: Store, jobId: string) => {
     )
     .get(jobId);
   if (
-    !row ||
+    row === null ||
     row.ended_on_silence !== 0 ||
-    !row.capture_start ||
-    !row.capture_end
+    row.capture_start === null ||
+    row.capture_end === null
   ) {
     return false;
   }
