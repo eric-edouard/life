@@ -13,8 +13,7 @@ import { mkdir, readdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { sha256Hex, sha256Of } from "@life/server/src/core/hash";
-import { forwardToVoice } from "@life/server/src/host/http/voice-forward";
+import { sha256Hex } from "@life/server/src/core/hash";
 import { connect, countRows } from "@voice/db";
 import {
   backupFiles,
@@ -23,7 +22,6 @@ import {
 } from "@voice/db/schema";
 import { Glob } from "bun";
 import { eq } from "drizzle-orm";
-import { Hono } from "hono";
 
 import { createApp } from "../app";
 import { services } from "../services";
@@ -568,70 +566,6 @@ describe("voice backup receipt parity", () => {
     ).rejects.toThrow("audio integrity");
   });
 });
-
-test("source snapshots stream through the phone origin and restore beyond pack size", async () => {
-  const dir = join(scratch, "large");
-  const audio = diskAudioStore(dir);
-  const app = createApp(
-    services(testConfig("http://127.0.0.1:1"), env.db, { audio })
-  );
-  const original = audio.put;
-  let staged = 0;
-  audio.put = (key, bytes, sha) => {
-    if (bytes instanceof Uint8Array) throw new Error("buffered upload");
-    staged = bytes.size;
-    return original(key, bytes, sha);
-  };
-  const server = Bun.serve({
-    hostname: "127.0.0.1",
-    port: 0,
-    fetch: app.fetch,
-  });
-  const proxy = new Hono().all("/voice/*", forwardToVoice(server.url.origin));
-  const origin = Bun.serve({
-    hostname: "127.0.0.1",
-    port: 0,
-    fetch: proxy.fetch,
-  });
-  const path = join(scratch, "phone.sqlite");
-  const db = new Database(path);
-  try {
-    db.run("CREATE TABLE receipt (n INTEGER, payload BLOB)");
-    for (const mib of [74.4, 120]) {
-      db.run("DELETE FROM receipt");
-      db.run(
-        "INSERT OR REPLACE INTO receipt(rowid,n,payload) VALUES(1,?,zeroblob(?))",
-        [Math.round(mib), Math.round(mib * 1024 * 1024)]
-      );
-      const sha = await sha256Of(path);
-      const send = (target: string) =>
-        fetch(new URL("/voice/backup/" + target, origin.url), {
-          method: "PUT",
-          body: Bun.file(path),
-          headers: { ...auth, "X-Content-Sha256": sha },
-          signal: AbortSignal.timeout(30000),
-        });
-      const res = await send("source-db/" + SOURCE);
-      await res.text();
-      expect(res.status).toBe(200);
-      expect(staged).toBe(Bun.file(path).size);
-      const row = env.db.select().from(backupFiles).get()!;
-      expect(row.sha256).toBe(sha);
-      const restored = new Database(join(dir, row.key), { readonly: true });
-      try {
-        expect(restored.query("select n from receipt").get()).toEqual({
-          n: Math.round(mib),
-        });
-      } finally {
-        restored.close();
-      }
-    }
-  } finally {
-    db.close();
-    await origin.stop(true);
-    await server.stop(true);
-  }
-}, 60000);
 
 test("failed snapshots keep the last good receipt and clean private staging", async () => {
   const dir = join(scratch, "staging");

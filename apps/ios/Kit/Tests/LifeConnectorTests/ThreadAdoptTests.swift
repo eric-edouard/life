@@ -187,6 +187,10 @@ internal func reconnectKeepsEarlierWordsAndSkipsTheReplay(_ failure: MCPError) a
     }
     #expect(turns.map { $0.response?.entry } == [nil, 4, 6])
     thread.adopt([steer, next])
+    #expect(responses(thread).map(\.entry) == [4, 6])
+    let raw = #"{"items":[],"deleted":[{"id":4}]}"#
+    thread.keep(read: raw, at: Date(), deleted: try ThreadRead.parsed(raw).deleted)
+    thread.adopt([steer, next])
     #expect(responses(thread).map(\.entry) == [5, 6])
 }
 
