@@ -47,7 +47,7 @@ const threadPageSql = (selection: string): string => `with page as (
     group by turn_id
   )
   select id, askKey, asked_at, words, answer, error, refs, reactions, answered_at, follows, acts,
-    case when answered_at is not null and follows is null and first_id < id and coalesce(answer, '') = '' then first_id end as replyEntry
+    case when answered_at is not null and follows is null and first_id < id and coalesce(answer, '') = '' and error is null then first_id end as replyEntry
   from page left join roots using (turn_id) order by id`;
 
 /** A thread entry as the thread reads it. */

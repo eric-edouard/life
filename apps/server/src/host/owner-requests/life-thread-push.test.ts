@@ -16,10 +16,12 @@ const FIXTURE_NOW = new Date("2026-12-06T12:00:00.000Z");
 
 interface ThreadPageItem {
   answer?: string;
+  error?: string | null;
   follows?: number | null;
   handed?: { matter: string | null; matterStatus?: string }[];
   id?: number;
   progress?: { at: string; verb: string; what: string };
+  replyEntry?: number;
   words?: string;
 }
 
@@ -28,8 +30,11 @@ interface ThreadPageResult {
   matchedEntryId?: number | null;
 }
 
-const readThreadPage = async (pushId: string): Promise<ThreadPageResult> => {
-  const raw: unknown = await readLifeConversation({ pushId });
+const readThreadPage = async (
+  pushId: string,
+  isHisPhone?: boolean
+): Promise<ThreadPageResult> => {
+  const raw: unknown = await readLifeConversation({ isHisPhone, pushId });
   if (typeof raw !== "object" || raw === null || !("items" in raw)) {
     throw new Error("unexpected thread page shape");
   }
@@ -154,6 +159,53 @@ describe("life-thread pushId lookup", (): void => {
       const missing = await readThreadPage("0000000000000000");
       expect(missing.matchedEntryId).toBeUndefined();
       expect(missing.items).toStrictEqual([]);
+    } finally {
+      cleanup();
+    }
+  });
+
+  it("phone pushId lookup includes shared replyEntry for steered asks and excludes failed steered entries", async (): Promise<void> => {
+    const { cleanup, db } = await setupThreadPushFixture();
+    try {
+      const nowIso = clock().toISOString();
+      const root = db
+        .query<{ id: number }, [string]>(
+          "insert into thread_entry (asked_at, words, answer, answered_at, turn_id) values (?1, 'Build the mini game', 'Game is live.', ?1, 42) returning id"
+        )
+        .get(nowIso)!;
+      const steeredOk = db
+        .query<{ id: number }, [string]>(
+          "insert into thread_entry (asked_at, words, answer, answered_at, turn_id) values (?1, 'Keep it minimal', '', ?1, 42) returning id"
+        )
+        .get(nowIso)!;
+      const steeredFailed = db
+        .query<{ id: number }, [string]>(
+          "insert into thread_entry (asked_at, words, error, answered_at, turn_id) values (?1, 'Add a sound effect', 'Life may not have got this.', ?1, 42) returning id"
+        )
+        .get(nowIso)!;
+
+      // Successful steered entry returns matchedEntryId + replyEntry + the shared root reply.
+      const okPage = await readThreadPage(
+        pushIdOf(`thread:${steeredOk.id}`),
+        true
+      );
+      expect(okPage.matchedEntryId).toBe(steeredOk.id);
+      expect(okPage.items.map((i) => i.id)).toStrictEqual([
+        root.id,
+        steeredOk.id,
+      ]);
+      expect(okPage.items[0]?.answer).toBe("Game is live.");
+      expect(okPage.items[1]?.replyEntry).toBe(root.id);
+
+      // Failed steered entry never gets replyEntry or the root's shared reply.
+      const failPage = await readThreadPage(
+        pushIdOf(`thread:${steeredFailed.id}`),
+        true
+      );
+      expect(failPage.matchedEntryId).toBe(steeredFailed.id);
+      expect(failPage.items.map((i) => i.id)).toStrictEqual([steeredFailed.id]);
+      expect(failPage.items[0]?.replyEntry).toBeUndefined();
+      expect(failPage.items[0]?.error).toBe("Life may not have got this.");
     } finally {
       cleanup();
     }
