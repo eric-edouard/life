@@ -86,6 +86,16 @@ test("fresh-install-no-choice: with nothing picked, his ask answers that he pick
   expect(main()).toBeNull();
   expect(t.fake.said).toEqual([]);
 });
+test("a first hey on the ChatGPT setup choice starts on Codex without a manual model pick", async () => {
+  t.agentService.runtimes = { codex: t.fake.runtime };
+  setSettings({ agentService: { setupProvider: "codex" } });
+  const { answer } = await asked("hey", (ref) =>
+    t.fake.hear(ref, { kind: "words", text: "Hello." })
+  );
+  expect(main()?.runtime).toBe("codex");
+  expect(answer).toEqual(reply("Hello."));
+});
+
 const turnsOf = (id: string) =>
   t.agentService.db
     .query<

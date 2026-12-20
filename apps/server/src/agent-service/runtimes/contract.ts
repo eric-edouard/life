@@ -1,4 +1,4 @@
-import type { SelectionOption } from "../../core/model-selection";
+import type { AgentSelection } from "../../agent-service-reads/agent-service-read";
 
 // The runtime contract: what the agent service needs from the program a registered agent's sessions run in. The embedded
 // T3 implements it for each provider instance it offers (`runtimes/t3/t3-runtime.ts`);
@@ -105,11 +105,7 @@ export interface Agent {
    * against T3's live catalog before the prompt (`requireT3Selection`, `t3/t3-catalog.ts`), refused when T3 no longer
    * offers it; never another in its place.
    */
-  selection: {
-    instanceId: string;
-    model: string | null;
-    options?: SelectionOption[];
-  };
+  selection: AgentSelection;
   title: string;
 }
 

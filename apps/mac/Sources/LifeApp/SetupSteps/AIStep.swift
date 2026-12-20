@@ -16,7 +16,7 @@ struct AIStep: View {
             Part(at: 0) { Question("Which account do you want to use?") }
             Part(at: 1) {
                 Lead(
-                    "Choose the AI that helps Life understand your words. You can switch later."
+                    "Your agents send work and context to the ChatGPT or Claude subscription you choose here unless you’ve already picked an agent account. DeepSeek alone is for memory only."
                 )
             }
             Part(at: 2) { cards }

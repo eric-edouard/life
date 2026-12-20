@@ -61,6 +61,7 @@ import { hostPlatform, hostPlatformFor } from "../platform/host-platform";
 import { hasVoiceJobs, voiceStart } from "../processes/voice";
 import { reconcileVoiceSwitches } from "../processes/voice-switches";
 import { effectiveVoiceTranscriberOf } from "../setup/computer";
+import type { EngineChoice } from "../setup/init";
 import { macStepsOf, readMacStepStatuses } from "../setup/mac-steps";
 import { recordOwnerChange } from "./owner-changes";
 
@@ -309,7 +310,8 @@ export async function changeSettingOf(
   changes: readonly SettingChange[],
   allowedBy: string,
   from: OwnerChangeFrom,
-  confirmed?: SettingConfirmed
+  confirmed?: SettingConfirmed,
+  setupChoice?: EngineChoice
 ) {
   if (changes.length === 0) {
     throw new Error("Not done: name a setting to change.");
@@ -370,6 +372,26 @@ export async function changeSettingOf(
           (all, { def, value }) => settingsWithOf(all, def, value),
           now
         );
+        // The setup command precedes sign-in. Record only intent, never credentials or a guessed model.
+        // Check the latest settings under the writer lock so a concurrent manual choice wins.
+        if (
+          from === "setup" &&
+          confirmed?.by === "tap" &&
+          setupChoice &&
+          isObject(next.agentService) &&
+          !now.agentService?.off &&
+          !now.agentService?.defaultSelection
+        ) {
+          next.agentService = {
+            ...next.agentService,
+            setupProvider:
+              setupChoice === "openrouter"
+                ? "none"
+                : setupChoice === "codex"
+                  ? "codex"
+                  : "claudeAgent",
+          };
+        }
         // A part gone from `next` is removed (null), not kept from `now`.
         return Object.fromEntries(
           Object.keys({ ...now, ...next }).map((k) => [k, next[k] ?? null])
@@ -513,7 +535,16 @@ const overlayRowOf = (
     return {
       caption: d.caption,
       choices: [
-        ...(d.choices ?? []),
+        ...(d.choices ?? []).map((choice) => {
+          const provider = settings().agentService?.setupProvider;
+          if (!provider || provider === "none" || choice.value !== null)
+            return choice;
+          return {
+            ...choice,
+            label:
+              provider === "codex" ? "ChatGPT from setup" : "Claude from setup",
+          };
+        }),
         ...selectionChoicesOf(readAgentChoices()),
       ],
     };

@@ -18,7 +18,11 @@ struct AgentsStep: View {
     var body: some View {
         SetupPage(setup: setup, answer: "Done", act: { setup.closeAgents() }) {
             Part(at: 0) { Question("Agent accounts") }
-            Part(at: 1) { Lead("Your agents run on these accounts. Turn on the ones you use and sign in.") }
+            Part(at: 1) {
+                Lead(
+                    "Sign in to the subscription you chose in setup. If you have several accounts, pick one in Settings › Agents › Agents run on."
+                )
+            }
             Part(at: 2) { accounts }
             if let why = setup.agentsWhy {
                 Part(at: 3) { Text(why).font(Brand.sans(Brand.TextSize.line)).foregroundStyle(Brand.flag) }

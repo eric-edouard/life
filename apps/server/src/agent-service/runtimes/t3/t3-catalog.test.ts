@@ -403,3 +403,50 @@ test("T3 on its defaults (it rejected Life's settings) runs no agent, whatever i
     "T3 leaves Codex's web search on read-only turns (it didn't take Life's settings)"
   );
 });
+
+test("setup subscription requires the primary signed-in account and one declared model, even on a later turn", async () => {
+  for (const [driver, type] of [
+    ["codex", "chatgpt"],
+    ["claudeAgent", "pro"],
+    ["claudeAgent", "max"],
+  ] as const) {
+    const account = {
+      ...provider,
+      driver,
+      instanceId: driver,
+      auth: { status: "authenticated", type },
+    };
+    const selection = { instanceId: driver, setupProvider: driver };
+    const check = (...providers: unknown[]) =>
+      requireT3Selection(
+        { config: async () => ({ ...config, providers }) },
+        selection
+      );
+    expect(await check(provider, account)).toEqual({
+      instanceId: driver,
+      model: "big-2",
+    });
+    for (const accounts of [
+      [provider],
+      [{ ...account, auth: { status: "unauthenticated" } }],
+      [{ ...account, auth: { status: "authenticated", type: "apiKey" } }],
+      [
+        {
+          ...account,
+          auth: { ...account.auth, endpoint: "https://example.invalid" },
+        },
+      ],
+      [{ ...account, driver: "other" }],
+      [{ ...account, instanceId: "other" }],
+      [account, { ...account, instanceId: "another" }],
+      [{ ...account, models: provider.models.slice(0, 1) }],
+      [
+        {
+          ...account,
+          models: provider.models.map((m) => ({ ...m, isDefault: true })),
+        },
+      ],
+    ])
+      await expect(check(...accounts)).rejects.toThrow(SelectionRefused);
+  }
+});

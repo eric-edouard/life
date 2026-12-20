@@ -179,6 +179,39 @@ export function t3RefusalOf(
     : `its ${p.driver} driver lacks ${missing.join(", ")}`;
 }
 
+/** Only the primary subscription named in setup. T3 reports API keys and custom endpoints separately.
+ * Check the same fresh snapshot as the model, including on resumed turns. Manual picks stay available. */
+function setupRefusalOf(
+  config: T3Config,
+  id: string,
+  picked: "codex" | "claudeAgent"
+) {
+  const accounts = config.providers.filter(
+    (p) =>
+      p.driver === picked &&
+      p.status === "ready" &&
+      p.auth.status === "authenticated"
+  );
+  const account = accounts[0];
+  const subscription =
+    picked === "codex"
+      ? account?.auth.type === "chatgpt"
+      : account?.auth.type === "pro" || account?.auth.type === "max";
+  if (
+    accounts.length !== 1 ||
+    account?.instanceId !== id ||
+    !subscription ||
+    account.auth.endpoint !== undefined
+  ) {
+    return (
+      "Life needs one signed-in " +
+      (picked === "codex" ? "ChatGPT" : "Claude Pro or Max") +
+      " subscription in Agent accounts. To choose an account and model yourself, open Settings › Agents."
+    );
+  }
+  return undefined;
+}
+
 /** Why instance `instanceId` runs no agent of Life's now (`t3RefusalOf`), read fresh. */
 export async function readT3Refusal(
   client: T3CatalogClient,
@@ -243,13 +276,13 @@ export async function requireT3Selection(
   client: T3CatalogClient,
   s: {
     instanceId: string;
+    setupProvider?: "codex" | "claudeAgent" | "none";
     model?: string | null;
     options?: readonly SelectionOption[];
   }
 ): Promise<ModelSelection> {
-  const instance = (await readT3Catalog(client)).find(
-    (p) => p.instanceId === s.instanceId
-  );
+  const config = Config.parse(await client.config());
+  const instance = catalogOf(config).find((p) => p.instanceId === s.instanceId);
   if (!instance) {
     const why = await readT3Refusal(client, s.instanceId);
     if (typeof why === "object") {
@@ -258,6 +291,23 @@ export async function requireT3Selection(
     throw new SelectionRefused(
       `${s.instanceId} can't run agents on T3 now (${why ?? "it just left T3's list"}): pick another in Settings › Agents`
     );
+  }
+  if (s.setupProvider) {
+    if (s.setupProvider === "none" || s.instanceId !== s.setupProvider) {
+      throw new SelectionRefused(
+        "This session is on a different account. Check Agent accounts or choose a model in Settings › Agents."
+      );
+    }
+    const refusal = setupRefusalOf(config, s.instanceId, s.setupProvider);
+    if (refusal) throw new SelectionRefused(refusal);
+    if (
+      s.model == null &&
+      instance.models.filter((m) => m.isDefault).length !== 1
+    ) {
+      throw new SelectionRefused(
+        "No single default model is available. Pick a model in Settings › Agents."
+      );
+    }
   }
   const name = instance.displayName ?? instance.instanceId;
   const named = s.model ?? null;

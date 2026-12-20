@@ -30,6 +30,8 @@ const NOT_SETTINGS: Record<string, string> = {
     "automatic work starts when requests-only is switched off",
   "agentService.initiative.requestedSince":
     "preserves pending owner requests through activation",
+  "agentService.setupProvider":
+    "the setup tap behind Agents run on, overridden by an explicit default selection",
   "agentService.off":
     "agentService's existing service switch preserves its configuration",
   lifeChat: "legacy: the retired bot's chat key, read only, never a want",

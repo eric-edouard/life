@@ -18,6 +18,10 @@ Then continue [on your iPhone](#on-your-iphone).
 Choose **Claude** or **ChatGPT (Codex)** and finish signing in through your browser. For DeepSeek, open
 **More options**. After sign-in, choose **Continue**. You can leave **Advanced settings** closed.
 
+ChatGPT or Claude becomes the default for Ask Life unless you already chose an agent account. With Claude and
+DeepSeek, Claude handles agents. DeepSeek alone covers memory only. If asked, open **L** → **Agent accounts…**
+and finish signing in. With several accounts, choose one on your phone in **Settings** → **Agents** → **Agents run on**.
+
 You do not need Terminal, git, Homebrew or any developer tool. Life carries its own git, Google command line and
 messaging bridges inside the app, and keeps itself up to date: when a new version is out, Life offers it in a small window of its own.
 

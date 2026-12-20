@@ -118,3 +118,14 @@ test("with no selection of his, a catalog change never moves the standing agent"
     rmSync(AGENT_CHOICES, { force: true });
   }
 });
+
+test("an explicit setup retry moves a standing main once the chosen account is ready", async () => {
+  t.agentService.runtimes.codex = claude.runtime;
+  setSettings({ agentService: { setupProvider: "codex" } });
+  claude.blocked = "signed out";
+  await followRuntimeSettings(t.agentService);
+  expect(moveOf()).toBeNull();
+  claude.blocked = undefined;
+  await followRuntimeSettings(t.agentService);
+  expect(moveOf()?.to_runtime).toBe("codex");
+});

@@ -405,7 +405,8 @@ describe("windows-setup-claude", (): void => {
     expect(html).toContain("ChatGPT");
     expect(html).toContain("DeepSeek");
     expect(html).not.toContain('data-ai="both"');
-    expect(html).not.toContain("agents");
+    expect(html).toContain("agents send work and context");
+    expect(html).toContain("DeepSeek alone is for memory only");
     S.ai = "codex";
     expect(aiCommand()).toStrictEqual(["ai", "codex"]);
     expect(ui.ai()).toContain('data-ai="codex" aria-checked="true"');

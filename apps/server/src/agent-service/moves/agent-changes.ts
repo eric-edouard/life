@@ -581,7 +581,13 @@ export async function followRuntimeSettings(agentService: AgentService) {
   for (const role of AgentRole.options) {
     // Only what he set moves a standing agent: his built-in defaults pick where one starts, never move it after (a
     // signed-out instance blocks it visibly instead of handing it elsewhere).
-    if (!(set?.roleSelections?.[role] ?? set?.defaultSelection)) {
+    if (
+      !(
+        set?.roleSelections?.[role] ??
+        set?.defaultSelection ??
+        set?.setupProvider
+      )
+    ) {
       continue;
     }
     const want = selectionOf({ role });
@@ -595,12 +601,16 @@ export async function followRuntimeSettings(agentService: AgentService) {
       continue;
     }
     const a =
-      seen !== undefined && seen !== "" ? standingAgentOf(db, role) : undefined;
+      want?.setupProvider || (seen !== undefined && seen !== "")
+        ? standingAgentOf(db, role)
+        : undefined;
     const isSwitch =
       a !== undefined && want !== undefined && a.runtime !== want.instanceId;
     const blocked = isSwitch
       ? await blockOf(agentService, want.instanceId)
       : undefined;
+    // Setup saves the choice before browser sign-in. Wait for readiness before recording a move.
+    if (blocked && want?.setupProvider) continue;
     const done = db.transaction(() => {
       upsertRoleRuntimeSeen(db, role, wantKey, now());
       if (!(a !== undefined && want !== undefined && isSwitch)) {

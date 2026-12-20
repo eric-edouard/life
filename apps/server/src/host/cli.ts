@@ -133,8 +133,11 @@ export function isPreParseOwnerWrite(args: readonly string[]): boolean {
 }
 
 /** Setup's answer, through the gate: his tap in setup is his "Are you sure?". */
-const changeBySetup = (changes: SettingChange[], allowedBy: string) =>
-  changeSetting(changes, allowedBy, "setup", { by: "tap" });
+const changeBySetup = (
+  changes: SettingChange[],
+  choice: (typeof ENGINE_CHOICES)[number]
+) =>
+  changeSetting(changes, `setup: AI ${choice}`, "setup", { by: "tap" }, choice);
 
 const collect = (value: string, prev: string[]): string[] => [...prev, value];
 
@@ -287,10 +290,7 @@ export function buildProgram(
       console.error(`usage: bun life ai <${ENGINE_CHOICES.join("|")}>`);
       return 2;
     }
-    await changeBySetup(
-      engineChangesOf(choice, settings()),
-      `setup: AI ${choice}`
-    );
+    await changeBySetup(engineChangesOf(choice, settings()), choice);
     console.log(`ai: ${choice}`);
     return 0;
   });
@@ -543,7 +543,7 @@ export function buildProgram(
           await init({ email: v.email, name: v.name, phone: phones });
           await changeBySetup(
             initialChangesOf(choice, before, v.language),
-            `setup: AI ${choice}`
+            choice
           );
           console.log("Life: data ready");
           return 0;

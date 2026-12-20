@@ -9,6 +9,10 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
+import {
+  runSelectionOf,
+  selectionOf,
+} from "../../agent-service-reads/agent-service-read";
 import { git } from "../../core/git";
 import {
   readSettings,
@@ -163,7 +167,8 @@ test("ai-preserves-configured-agent-service: choosing an engine again keeps paus
       engineChangesOf("claude", readSettings()),
       "setup AI",
       "setup",
-      { by: "tap" }
+      { by: "tap" },
+      "claude"
     );
     expect(readSettings().agentService).toEqual(agentService);
     expect(readSettings().engine).toBe("claude");
@@ -180,6 +185,54 @@ test("ai-preserves-configured-agent-service: choosing an engine again keeps paus
       { key: "engine", value: "openrouter" },
       { key: "budget.monthlyUsd", value: DEFAULT_OPENROUTER_BUDGET_USD },
     ]);
+  } finally {
+    writeSettings(SETTINGS, before);
+  }
+});
+
+test("a fresh setup or explicit retry binds main and workers to the chosen subscription only", async () => {
+  const before = readSettings();
+  try {
+    setSettings({ agentService: null });
+    for (const [choice, driver] of [
+      ["codex", "codex"],
+      ["claude", "claudeAgent"],
+      ["both", "claudeAgent"],
+      ["openrouter", undefined],
+    ] as const) {
+      await changeSetting(
+        engineChangesOf(choice, readSettings()),
+        "setup AI",
+        "setup",
+        { by: "tap" },
+        choice
+      );
+      expect(selectionOf({})?.instanceId).toBe(driver);
+      expect(selectionOf({ role: "main" })?.instanceId).toBe(driver);
+      if (driver) {
+        expect(
+          runSelectionOf({
+            runtime: driver,
+            role: "main",
+            model: null,
+            options: null,
+          }).setupProvider
+        ).toBe(driver);
+      }
+    }
+    const roleSelections = {
+      main: { instanceId: "specific", model: "chosen" },
+    };
+    setSettings({ agentService: { roleSelections } });
+    await changeSetting(
+      engineChangesOf("codex", readSettings()),
+      "setup AI",
+      "setup",
+      { by: "tap" },
+      "codex"
+    );
+    expect(selectionOf({ role: "main" })).toEqual(roleSelections.main);
+    expect(selectionOf({})?.instanceId).toBe("codex");
   } finally {
     writeSettings(SETTINGS, before);
   }

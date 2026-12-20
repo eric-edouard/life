@@ -167,7 +167,7 @@ export const Settings = z
      * for, as his `hand_over` would (`followRuntimeSettings`, his word of 9 Dec 2026). `instanceDefaults`: per T3
      * instance, the model and options an agent on it runs with when neither it nor the role's or default selection on
      * that instance names one (his "Models and effort"); else, while T3 lists it, his built-in default for that instance
-     * (`BUILT_IN_SELECTIONS`, `agent-service-reads/agent-service-read.ts`), and with no `defaultSelection` the first of those T3 lists.
+     * (`BUILT_IN_SELECTIONS`, `agent-service-reads/agent-service-read.ts`), and only without a default or setup pick the first of those T3 lists.
      * `scopes`: per scope of his own, `area:<id>` or `project:<id>` of `truth/` (a matter's projects, their areas and its
      * areas), what a worker for a matter in it starts on (`selection`) and which T3 instances may see its work
      * (`allowed`): a turn on a matter whose scope leaves its instance out is refused before the prompt, and so is a task
@@ -192,6 +192,8 @@ export const Settings = z
           .strict()
           .optional(),
         defaultSelection: SettingSelection.optional(),
+        // Only a setup pick grants this default. OpenRouter alone grants no agent provider.
+        setupProvider: z.enum(["codex", "claudeAgent", "none"]).optional(),
         off: z.boolean().optional(),
         requestedWorkSince: z.iso.datetime().optional(),
         instanceDefaults: z

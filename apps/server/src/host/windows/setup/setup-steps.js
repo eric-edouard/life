@@ -829,7 +829,7 @@ const agentChipsOf = (a) => {
 /** Agent accounts: the AI accounts T3 runs his agents on, each turned on or off and signed in through T3. */
 export function agentsPage() {
   const lead =
-    '<p class="lead">Sign in to the account you use for Ask Life. You can leave the others alone.</p>';
+    '<p class="lead">Sign in to the subscription you chose in setup. If you have several accounts, pick one in Settings › Agents › Agents run on.</p>';
   if (AGENTS.rows === undefined) {
     return `${mark()}<h2 class="q">Agent accounts</h2>${lead}<div class="say">${AGENTS.why === "" ? "Checking accounts…" : ""}</div>${whyLine(AGENTS.why)}`;
   }
@@ -893,7 +893,7 @@ export function createStepsUI(ctx) {
         selected === "openrouter"
           ? `<div class="priv">OpenRouter keeps no copy, and Life only uses providers that promise to keep nothing (zero data retention). Life caps your key at $20; change it on OpenRouter any time.</div>`
           : "";
-      return `${mark()}<h2 class="q">Which AI should Life use for memory?</h2><p class="lead">Choose your own account. Life sends it your words to understand and remember them.</p><div class="opts">${cards}</div>${flow}${later}${codex}${privacy}`;
+      return `${mark()}<h2 class="q">Which AI should Life use for memory?</h2><p class="lead">Your agents send work and context to the ChatGPT or Claude subscription you choose here unless you’ve already picked an agent account. DeepSeek alone is for memory only.</p><div class="opts">${cards}</div>${flow}${later}${codex}${privacy}`;
     },
     backup() {
       if (S.backupKey) {
