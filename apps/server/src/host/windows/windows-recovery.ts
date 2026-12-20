@@ -48,6 +48,26 @@ function readSmall<T>(file: string) {
     : undefined;
 }
 
+const isWindowsRenameBusy = (error: unknown): boolean =>
+  error instanceof Error &&
+  "code" in error &&
+  (error.code === "EPERM" || error.code === "EBUSY" || error.code === "EACCES");
+
+// Concurrent Windows readers briefly block atomic renameSync with EPERM/EBUSY.
+const writeJsonRetried = (path: string, value: unknown): void => {
+  for (let attempt = 0; ; attempt += 1) {
+    try {
+      writeJson(path, value);
+      return;
+    } catch (error) {
+      if (attempt >= 5 || !isWindowsRenameBusy(error)) {
+        throw error;
+      }
+      Bun.sleepSync(20 * (attempt + 1));
+    }
+  }
+};
+
 export function takeDecision(folder: string, id: string, now: number) {
   const file = join(folder, `decision-${id}.json`);
   if (!existsSync(file)) {
@@ -93,7 +113,7 @@ function transaction() {
 }
 // No installer started and the supervisor has drained. Relaunch only after its single-instance guard is released.
 export function markRefused(asset: FeedAsset) {
-  writeJson(join(dir, "refused.json"), {
+  writeJsonRetried(join(dir, "refused.json"), {
     old: windowsVersion,
     target: asset.Version,
   });
@@ -192,7 +212,7 @@ export function mayOffer(asset: FeedAsset) {
 }
 
 export function publishWindows(status: object) {
-  writeJson(join(dir, "status.json"), {
+  writeJsonRetried(join(dir, "status.json"), {
     ...status,
     platform: "windows",
     current: windowsVersion,
@@ -213,7 +233,7 @@ export function reportHelpers(
   if (!t || !("id" in t) || outcome()?.phase !== "checking") {
     return;
   }
-  writeJson(join(dir, "helpers.json"), {
+  writeJsonRetried(join(dir, "helpers.json"), {
     id: t.id,
     at: realTime(),
     pid: process.pid,
@@ -224,72 +244,117 @@ export function reportHelpers(
   });
 }
 
+const isProcessAlive = (pid: number): boolean => {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch {
+    return false;
+  }
+};
+
 export async function armRecovery(asset: FeedAsset) {
   if (!mayOffer(asset)) {
     throw new Error("Windows recovery unavailable");
   }
   rmSync(join(dir, "refused.json"), { force: true });
   const script = join(dir, "recover-update.ps1");
+  if (script.includes('"')) {
+    throw new Error("Invalid Windows recovery script path");
+  }
   writeWhole(script, readFileSync(recovery));
   const id = crypto.randomUUID();
-  const watcher = Bun.spawn(
+  const powershell = join(
+    process.env.SystemRoot ?? "C:\\Windows",
+    "System32",
+    "WindowsPowerShell",
+    "v1.0",
+    "powershell.exe"
+  );
+  const watcherArgs = [
+    "-NoProfile",
+    "-NonInteractive",
+    "-WindowStyle",
+    "Hidden",
+    "-ExecutionPolicy",
+    "Bypass",
+    "-File",
+    `"${script}"`,
+    "-Attempt",
+    id,
+    "-Old",
+    windowsVersion,
+    "-Target",
+    asset.Version,
+    "-PackageName",
+    asset.FileName,
+    "-Digest",
+    asset.SHA256,
+    "-Bytes",
+    String(asset.Size),
+    "-Shape",
+    String(asset.RollbackShape),
+    "-ParentId",
+    String(process.pid),
+  ].join(" ");
+  // Bun.spawn({ detached: true }) passes DETACHED_PROCESS (no console -> powershell.exe 5.1 exits 0 immediately),
+  // while non-detached Bun.spawn terminates the watcher when the supervisor exits for Update.exe.
+  // Start-Process -WindowStyle Hidden detaches with a hidden console so the watcher survives supervisor exit.
+  const launch = Bun.spawnSync(
     [
-      join(
-        process.env.SystemRoot ?? "C:\\Windows",
-        "System32",
-        "WindowsPowerShell",
-        "v1.0",
-        "powershell.exe"
-      ),
+      powershell,
       "-NoProfile",
       "-NonInteractive",
-      "-ExecutionPolicy",
-      "Bypass",
-      "-File",
-      script,
-      "-Attempt",
-      id,
-      "-Old",
-      windowsVersion,
-      "-Target",
-      asset.Version,
-      "-PackageName",
-      asset.FileName,
-      "-Digest",
-      asset.SHA256,
-      "-Bytes",
-      String(asset.Size),
-      "-Shape",
-      String(asset.RollbackShape),
-      "-ParentId",
-      String(process.pid),
+      "-WindowStyle",
+      "Hidden",
+      "-Command",
+      "$p = Start-Process -FilePath $env:LIFE_PS -ArgumentList $env:LIFE_ARGS -WorkingDirectory $env:LIFE_CWD -WindowStyle Hidden -PassThru; [Console]::Out.Write($p.Id)",
     ],
     {
-      cwd: dir,
-      detached: true,
-      windowsHide: true,
+      env: {
+        ...process.env,
+        LIFE_ARGS: watcherArgs,
+        LIFE_CWD: dir,
+        LIFE_PS: powershell,
+      },
+      stderr: "pipe",
       stdin: "ignore",
-      stdout: "ignore",
-      stderr: "ignore",
+      stdout: "pipe",
+      timeout: 30 * SECOND,
+      windowsHide: true,
     }
   );
+  const pidText = launch.stdout.toString().trim();
+  const watcherPid = /^\d+$/u.test(pidText) ? Number.parseInt(pidText, 10) : 0;
+  if (
+    launch.exitCode !== 0 ||
+    !Number.isSafeInteger(watcherPid) ||
+    watcherPid <= 0
+  ) {
+    throw new Error(
+      `Windows recovery failed to launch (exit ${String(launch.exitCode)}): ${launch.stderr.toString().trim()}`
+    );
+  }
   const until = realTime() + 300 * SECOND;
-  while (watcher.exitCode === null && realTime() < until) {
+  while (isProcessAlive(watcherPid) && realTime() < until) {
     const t = transaction();
     if (
       t?.phase === "installing" &&
       "id" in t &&
       t.id === id &&
-      t.watcher === watcher.pid
+      t.watcher === watcherPid
     ) {
-      watcher.unref();
       return () =>
-        watcher.exitCode === null && transaction()?.phase === "installing";
+        isProcessAlive(watcherPid) && transaction()?.phase === "installing";
     }
     await Bun.sleep(250);
   }
-  if (watcher.exitCode === null) {
-    watcher.kill();
+  if (isProcessAlive(watcherPid)) {
+    try {
+      process.kill(watcherPid);
+    } catch {
+      // Watcher already exited.
+    }
   }
   throw new Error("Windows recovery did not arm");
 }

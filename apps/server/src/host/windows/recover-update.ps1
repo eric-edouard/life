@@ -10,7 +10,32 @@ $dir = Join-Path $local 'Life\state\host-update'
 $journal = Join-Path $dir 'transaction.json'
 $run = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run'
 $versionPattern = '^\d{1,9}\.\d{1,9}\.\d{1,9}$'
-if ($PSScriptRoot -ne $dir) { throw 'Unexpected recovery directory' }
+
+function Write-RecoveryError($err) {
+  $line = "$((Get-Date).ToUniversalTime().ToString('o')) line=$($err.InvocationInfo.ScriptLineNumber) $($err.Exception.Message)"
+  if ([Console]::IsErrorRedirected) {
+    try { [Console]::Error.WriteLine($line) } catch { }
+    return
+  }
+  try {
+    $logs = Join-Path $local 'Life\Logs'
+    $null = New-Item -ItemType Directory -Force -Path $logs
+    $stream = [IO.File]::Open((Join-Path $logs 'life-recovery.log'), 'Append', 'Write', 'ReadWrite')
+    try {
+      $bytes = [Text.Encoding]::UTF8.GetBytes("$line`n")
+      $stream.Write($bytes, 0, $bytes.Length)
+    } finally { $stream.Dispose() }
+  } catch { }
+}
+
+function Sha256-File($path) {
+  $sha = [Security.Cryptography.SHA256]::Create()
+  try {
+    $stream = [IO.File]::Open($path, 'Open', 'Read', 'ReadWrite')
+    try { [BitConverter]::ToString($sha.ComputeHash($stream)).Replace('-', '') }
+    finally { $stream.Dispose() }
+  } finally { $sha.Dispose() }
+}
 
 function NowMs { [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds() }
 function Read-State($path) {
@@ -22,8 +47,16 @@ function Save-Phase($phase) {
   $t.watcher = $PID
   $tmp = "$journal.$PID.tmp"
   [IO.File]::WriteAllText($tmp, ($t | ConvertTo-Json -Compress))
-  if ([IO.File]::Exists($journal)) { [IO.File]::Replace($tmp, $journal, "$journal.previous") }
-  else { [IO.File]::Move($tmp, $journal) }
+  for ($i = 0; $i -lt 6; $i++) {
+    try {
+      if ([IO.File]::Exists($journal)) { [IO.File]::Replace($tmp, $journal, "$journal.previous") }
+      else { [IO.File]::Move($tmp, $journal) }
+      return
+    } catch [IO.IOException] {
+      if ($i -eq 5) { throw }
+      Start-Sleep -Milliseconds (50 * ($i + 1))
+    }
+  }
 }
 function Assert-Plain($path) {
   if ((Get-Item -LiteralPath $path -Force).Attributes -band [IO.FileAttributes]::ReparsePoint) { throw 'Redirected path' }
@@ -38,7 +71,7 @@ function Files-Under($path) {
 }
 function Fingerprint($path) {
   $lines = foreach ($item in (Files-Under $path | Sort-Object FullName)) {
-    $item.FullName.Substring($path.Length) + ':' + (Get-FileHash -LiteralPath $item.FullName).Hash
+    $item.FullName.Substring($path.Length) + ':' + (Sha256-File $item.FullName)
   }
   $sha = [Security.Cryptography.SHA256]::Create()
   try { [Convert]::ToBase64String($sha.ComputeHash([Text.Encoding]::UTF8.GetBytes(($lines -join "`n")))) }
@@ -57,23 +90,23 @@ function Assert-Package {
   Assert-Plain "$root\packages"
   Assert-Plain $pkg
   Assert-Plain "$root\Update.exe"
-  if ((Get-Item -LiteralPath $pkg).Length -ne $Bytes -or (Get-FileHash -LiteralPath $pkg).Hash -ne $Digest -or
+  if ((Get-Item -LiteralPath $pkg).Length -ne $Bytes -or (Sha256-File $pkg) -ne $Digest -or
       (Get-Item -LiteralPath $exe).VersionInfo.FileVersion -ne "$Old.0" -or
       ([IO.File]::ReadAllText("$current\resources\rollback-shape.txt")).Trim() -cne $Shape) { throw 'Invalid install or package' }
   Add-Type -AssemblyName System.IO.Compression.FileSystem
   $zip = [IO.Compression.ZipFile]::OpenRead($pkg)
   try {
-    $entries = @($zip.Entries | Where-Object { $_.FullName -match '^lib/[^/]+/resources/rollback-shape\.txt$' })
+    $entries = @($zip.Entries | Where-Object { ($_.FullName -replace '\\', '/') -match '^lib/[^/]+/resources/rollback-shape\.txt$' })
     if ($entries.Count -ne 1 -or $entries[0].Length -gt 128) { throw 'Missing staged shape' }
     $reader = [IO.StreamReader]::new($entries[0].Open())
     try { if ($reader.ReadToEnd().Trim() -cne $Shape) { throw 'Incompatible store' } }
     finally { $reader.Dispose() }
-    $apps = @($zip.Entries | Where-Object { $_.FullName -match '^lib/[^/]+/life\.exe$' })
+    $apps = @($zip.Entries | Where-Object { ($_.FullName -replace '\\', '/') -match '^lib/[^/]+/life\.exe$' })
     if ($apps.Count -ne 1) { throw 'Invalid staged executable' }
     $probe = Join-Path $work 'staged.bin'
     [IO.Compression.ZipFileExtensions]::ExtractToFile($apps[0],$probe)
     if ([Diagnostics.FileVersionInfo]::GetVersionInfo($probe).FileVersion -ne "$Target.0") { throw 'Wrong staged version' }
-    (Get-FileHash -LiteralPath $probe).Hash
+    Sha256-File $probe
   } finally { $zip.Dispose() }
 }
 function Installer-Active {
@@ -95,8 +128,8 @@ function Healthy($version) {
   $h = Read-State "$dir\helpers.json"
   $s = Read-State "$dir\serving.json"
   $now = NowMs
-  if (!$h.complete -or $h.id -ne $t.id -or $h.version -ne $version -or $h.at -lt $now-15000 -or $h.at -gt $now -or
-      $s.at -lt $now-25000 -or $s.at -gt $now -or $s.pid -ne $h.helpers.gateway -or
+  if (!$h.complete -or $h.id -ne $t.id -or $h.version -ne $version -or $h.at -lt ($now - 15000) -or $h.at -gt $now -or
+      $s.at -lt ($now - 25000) -or $s.at -gt $now -or $s.pid -ne $h.helpers.gateway -or
       !$h.helpers.archive -or !$h.helpers.watch -or !$h.helpers.gateway) { throw 'Helpers not ready' }
   $supervisor = Live-App $h.pid $t.start
   $ids = @($supervisor.Id)
@@ -109,15 +142,17 @@ function Healthy($version) {
   $ids -join ','
 }
 function Wait-Healthy($version) {
-  $until = (NowMs)+600000
+  $until = (NowMs) + 600000
   $stable = $null
+  $last = 0
+  $since = 0
   while ((NowMs) -lt $until) {
     try { $sample = Healthy $version } catch { $sample = $null }
     if ($stable -and !$sample -and !(App-Processes)) { return $false }
-    if (!$sample -or $sample -ne $stable -or (NowMs)-$last -gt 15000) { $since = NowMs }
+    if (!$sample -or $sample -ne $stable -or ((NowMs) - $last) -gt 15000) { $since = NowMs }
     $last = NowMs
     $stable = $sample
-    if ($stable -and $last-$since -ge 90000) { return $true }
+    if ($stable -and ($last - $since) -ge 90000) { return $true }
     Start-Sleep -Seconds 3
   }
   return $false
@@ -127,7 +162,7 @@ function Identity {
   Assert-Plain $current
   if (!(Test-Path -LiteralPath $exe)) { return 'missing' }
   Assert-Plain $exe
-  $hash = (Get-FileHash -LiteralPath $exe).Hash
+  $hash = Sha256-File $exe
   if ($hash -eq $t.oldHash) { return 'old' }
   if ($hash -eq $t.newHash) { return 'new' }
   throw 'Unrelated installed app'
@@ -135,7 +170,7 @@ function Identity {
 function Stop-Replacement {
   if (App-Processes) {
     $h = Read-State "$dir\helpers.json"
-    if ($h.id -ne $t.id -or $h.nightly -or $h.at -lt (NowMs)-15000) { throw 'Unsafe to stop' }
+    if ($h.id -ne $t.id -or $h.nightly -or $h.at -lt ((NowMs) - 15000)) { throw 'Unsafe to stop' }
     $p = Live-App $h.pid $t.start
     $null = $p.Handle
     if (([DateTimeOffset]$p.StartTime).ToUnixTimeMilliseconds() -gt $h.at -or $p.Path -ne $exe -or (Identity) -ne 'new') { throw 'Replacement changed' }
@@ -147,7 +182,7 @@ function Stop-Replacement {
   if ((App-Processes) -or (Installer-Active)) { throw 'Install still active' }
 }
 function Recover {
-  $until = (NowMs)+600000
+  $until = (NowMs) + 600000
   while (Installer-Active) {
     if ((NowMs) -ge $until) { throw 'Installer still active' }
     Start-Sleep -Seconds 2
@@ -185,47 +220,53 @@ function Recover {
   return 'failed'
 }
 
-foreach ($path in @($root,"$local\Life","$local\Life\state",$dir)) { Assert-Plain $path }
-$lock = [IO.File]::Open("$dir\recovery.lock",'OpenOrCreate','ReadWrite','None')
 try {
-  $t = if (Test-Path -LiteralPath $journal) { Read-State $journal }
-  if ($Attempt) {
-    if ($t -and $t.phase -notin @('updated','rolledBack','failed')) { throw 'Recovery pending' }
-    if ($Attempt -notmatch '^[a-f0-9-]{36}$' -or (Installer-Active)) { throw 'Unsafe preparation' }
-    $parent = [Diagnostics.Process]::GetProcessById($ParentId)
-    if ($parent.Path -ne $exe) { throw 'Invalid supervisor' }
-    $work = Join-Path $dir $Attempt
-    $null = New-Item -ItemType Directory -Path $work
-    $backup = Join-Path $work 'previous'
-    $newHash = Assert-Package
-    [IO.File]::Delete("$work\staged.bin")
-    $size = (Files-Under $current | Measure-Object Length -Sum).Sum
-    if ([IO.DriveInfo]::new([IO.Path]::GetPathRoot($root)).AvailableFreeSpace -lt (3*$size + $Bytes)) { throw 'Insufficient space' }
-    $tree = Fingerprint $current
-    Copy-Verified $current $backup $tree
-    if ((Get-FileHash -LiteralPath "$root\packages\$PackageName").Hash -ne $Digest -or (Installer-Active)) { throw 'Package or installer changed' }
-    $t = [pscustomobject]@{id=$Attempt; old=$Old; target=$Target; oldHash=(Get-FileHash -LiteralPath $exe).Hash;
-      newHash=$newHash; restored=$false; tree=$tree; start=(NowMs); watcher=$PID; phase='prepared'}
-    $command = '"'+$PSHOME+'\powershell.exe" -NoProfile -NonInteractive -WindowStyle Hidden -ExecutionPolicy Bypass -File "'+$PSCommandPath+'"'
-    if ($command.Length -gt 259) { throw 'Login command too long' }
-    if (!(Test-Path -LiteralPath $run)) { $null = New-Item -Path $run }
-    Set-ItemProperty -LiteralPath $run -Name LifeRecovery -Value $command
-    if ((Get-ItemProperty -LiteralPath $run).LifeRecovery -ne $command) { throw 'Login recovery unavailable' }
-    Save-Phase 'prepared'
-    Save-Phase 'installing'
-    if (!$parent.WaitForExit(60000)) { Save-Phase 'manual'; throw 'Supervisor still running' }
-  } else {
-    if (!$t -or $t.phase -in @('updated','failed','rolledBack','manual')) {
-      Remove-ItemProperty -LiteralPath $run -Name LifeRecovery -ErrorAction SilentlyContinue
-      return
+  if ($PSScriptRoot -ne $dir) { throw 'Unexpected recovery directory' }
+  foreach ($path in @($root,"$local\Life","$local\Life\state",$dir)) { Assert-Plain $path }
+  $lock = [IO.File]::Open("$dir\recovery.lock",'OpenOrCreate','ReadWrite','None')
+  try {
+    $t = if (Test-Path -LiteralPath $journal) { Read-State $journal }
+    if ($Attempt) {
+      if ($t -and $t.phase -notin @('updated','rolledBack','failed')) { throw 'Recovery pending' }
+      if ($Attempt -notmatch '^[a-f0-9-]{36}$' -or (Installer-Active)) { throw 'Unsafe preparation' }
+      $parent = [Diagnostics.Process]::GetProcessById($ParentId)
+      if ($parent.Path -ne $exe) { throw 'Invalid supervisor' }
+      $work = Join-Path $dir $Attempt
+      $null = New-Item -ItemType Directory -Path $work
+      $backup = Join-Path $work 'previous'
+      $newHash = Assert-Package
+      [IO.File]::Delete("$work\staged.bin")
+      $size = (Files-Under $current | Measure-Object Length -Sum).Sum
+      if ([IO.DriveInfo]::new([IO.Path]::GetPathRoot($root)).AvailableFreeSpace -lt (3 * $size + $Bytes)) { throw 'Insufficient space' }
+      $tree = Fingerprint $current
+      Copy-Verified $current $backup $tree
+      if ((Sha256-File "$root\packages\$PackageName") -ne $Digest -or (Installer-Active)) { throw 'Package or installer changed' }
+      $t = [pscustomobject]@{id=$Attempt; old=$Old; target=$Target; oldHash=(Sha256-File $exe);
+        newHash=$newHash; restored=$false; tree=$tree; start=(NowMs); watcher=$PID; phase='prepared'}
+      $command = '"' + $PSHOME + '\powershell.exe" -NoProfile -NonInteractive -WindowStyle Hidden -ExecutionPolicy Bypass -File "' + $PSCommandPath + '"'
+      if ($command.Length -gt 259) { throw 'Login command too long' }
+      if (!(Test-Path -LiteralPath $run)) { $null = New-Item -Path $run }
+      Set-ItemProperty -LiteralPath $run -Name LifeRecovery -Value $command
+      if ((Get-ItemProperty -LiteralPath $run).LifeRecovery -ne $command) { throw 'Login recovery unavailable' }
+      Save-Phase 'prepared'
+      Save-Phase 'installing'
+      if (!$parent.WaitForExit(60000)) { Save-Phase 'manual'; throw 'Supervisor still running' }
+    } else {
+      if (!$t -or $t.phase -in @('updated','failed','rolledBack','manual')) {
+        Remove-ItemProperty -LiteralPath $run -Name LifeRecovery -ErrorAction SilentlyContinue
+        return
+      }
+      if ($t.id -notmatch '^[a-f0-9-]{36}$' -or $t.old -notmatch $versionPattern -or $t.target -notmatch $versionPattern) { throw 'Invalid recovery record' }
+      $work = Join-Path $dir $t.id
+      Assert-Plain $work
+      $backup = Join-Path $work 'previous'
     }
-    if ($t.id -notmatch '^[a-f0-9-]{36}$' -or $t.old -notmatch $versionPattern -or $t.target -notmatch $versionPattern) { throw 'Invalid recovery record' }
-    $work = Join-Path $dir $t.id
-    Assert-Plain $work
-    $backup = Join-Path $work 'previous'
-  }
-  try { $result = Recover }
-  catch { Save-Phase 'manual'; throw }
-  Save-Phase $result
-  Remove-ItemProperty -LiteralPath $run -Name LifeRecovery -ErrorAction SilentlyContinue
-} finally { $lock.Dispose() }
+    try { $result = Recover }
+    catch { Save-Phase 'manual'; throw }
+    Save-Phase $result
+    Remove-ItemProperty -LiteralPath $run -Name LifeRecovery -ErrorAction SilentlyContinue
+  } finally { $lock.Dispose() }
+} catch {
+  Write-RecoveryError $_
+  throw
+}

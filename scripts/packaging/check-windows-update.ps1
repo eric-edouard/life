@@ -470,7 +470,7 @@ Write-Host 'Accepted bad package via UI, verified rejection and recovery, and ke
 Stop-Life
 
 # The paired gateway's local decision contract. Only the disposable build has an actionable offer.
-$updateDir = Join-Path $life 'state/host-update'
+$updateDir = Join-Path $life 'state\host-update'
 function Read-Update([string]$Name = 'status') {
   $file = Join-Path $updateDir "$Name.json"
   if (Test-Path -LiteralPath $file) { Get-Content -LiteralPath $file -Raw | ConvertFrom-Json }
@@ -490,7 +490,11 @@ if ($Mode -eq 'recovery') {
   Wait-Until { $s = Read-Update; $s.deferred -and $s.offerId -and $s.offerId -ne $offer.offerId } 30 'Later to rotate the offer'
   $null = Invoke-Uia -Action 'wait-prompt-closed' -TrayPid $trayPid -Timeout 30
   Choose-Offer (Read-Update) 'update'
-  Wait-Until { (Read-Update 'transaction').phase -eq 'validating' -and (Test-Gateway) } 600 'the installed replacement to start under recovery'
+  Wait-Until {
+    $s = Read-Update
+    if ($s.phase -in @('failed', 'manual')) { throw "Recovery aborted with phase '$($s.phase)'" }
+    (Read-Update 'transaction').phase -eq 'validating' -and (Test-Gateway)
+  } 600 'the installed replacement to start under recovery'
   $txn = Read-Update 'transaction'
   $login = (Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run').LifeRecovery
   $scriptPath = Join-Path $updateDir 'recover-update.ps1'

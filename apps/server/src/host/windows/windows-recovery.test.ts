@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -289,3 +289,42 @@ test("explicit check reopens a suppressed cold-start target on desktop only", as
   expect(f.status().offerId).toBeUndefined();
   expect(f.downloads()).toBe(0);
 });
+
+test("recover-update.ps1 stays ASCII-safe without unspaced PowerShell arithmetic", () => {
+  const path = join(import.meta.dir, "recover-update.ps1");
+  const script = readFileSync(path, "utf-8");
+  expect(Buffer.from(script, "utf8").every((byte) => byte < 128)).toBe(true);
+  // PowerShell lexes `$a-15000`, `(fn)+600000`, `(fn)-$a` and `$a-$b` without spaces as signed tokens, failing parse.
+  expect(script).not.toMatch(/(?:\$[\w]+|\))[-+](?:\d+|\$[\w]+)/u);
+  // Get-FileHash is a PS 5.1 .psm1 function that fails to auto-load when PSModulePath is inherited from pwsh 7.
+  expect(script).not.toContain("Get-FileHash");
+});
+
+test.skipIf(process.platform !== "win32")(
+  "recover-update.ps1 parses cleanly under Windows PowerShell 5.1",
+  () => {
+    const path = join(import.meta.dir, "recover-update.ps1");
+    const parse = Bun.spawnSync(
+      [
+        join(
+          process.env.SystemRoot ?? "C:\\Windows",
+          "System32",
+          "WindowsPowerShell",
+          "v1.0",
+          "powershell.exe"
+        ),
+        "-NoProfile",
+        "-NonInteractive",
+        "-Command",
+        "$errors = $null; [void][System.Management.Automation.Language.Parser]::ParseFile($env:RECOVER_SCRIPT, [ref]$null, [ref]$errors); if ($errors) { $errors | ForEach-Object { [Console]::Error.WriteLine($_.Message) }; exit 1 }",
+      ],
+      {
+        env: { ...process.env, RECOVER_SCRIPT: path },
+        stderr: "pipe",
+        stdout: "pipe",
+      }
+    );
+    expect(parse.stderr.toString()).toBe("");
+    expect(parse.exitCode).toBe(0);
+  }
+);
