@@ -57,14 +57,14 @@ import Testing
 
     #expect(
         Composer.acceptingPromptSuggestion(
-            old: "", new: " ", offered: "Book the morning one", isDictating: false
+            old: "", new: " ", suggestion: "  Book the morning one  ", isDictating: false
         ) == "Book the morning one"
     )
     // Non-space input, non-empty prior text, or active dictation never triggers accept.
-    #expect(Composer.acceptingPromptSuggestion(old: "", new: "B", offered: "Book", isDictating: false) == nil)
-    #expect(Composer.acceptingPromptSuggestion(old: "B", new: "B ", offered: "Book", isDictating: false) == nil)
-    #expect(Composer.acceptingPromptSuggestion(old: "", new: " ", offered: "Book", isDictating: true) == nil)
-    #expect(Composer.acceptingPromptSuggestion(old: "", new: " ", offered: nil, isDictating: false) == nil)
+    #expect(Composer.acceptingPromptSuggestion(old: "", new: "B", suggestion: "Book", isDictating: false) == nil)
+    #expect(Composer.acceptingPromptSuggestion(old: "B", new: "B ", suggestion: "Book", isDictating: false) == nil)
+    #expect(Composer.acceptingPromptSuggestion(old: "", new: " ", suggestion: "Book", isDictating: true) == nil)
+    #expect(Composer.acceptingPromptSuggestion(old: "", new: " ", suggestion: nil, isDictating: false) == nil)
 
     // ThreadRead decodes optional promptSuggestion.
     let raw = #"{"items":[],"version":"v1","promptSuggestion":{"entry":42,"text":"Send the PDF"}}"#

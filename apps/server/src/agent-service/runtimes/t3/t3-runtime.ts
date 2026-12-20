@@ -212,6 +212,7 @@ interface Running {
   client: T3Client;
   projects: Set<string>;
   server: Awaited<ReturnType<T3RuntimeDeps["start"]>>;
+  syncedSettings: { keepAwake: boolean; promptSuggestions: boolean };
 }
 
 const linkOf = (threadId: string) => `t3-thread:${threadId}`;
@@ -392,7 +393,8 @@ export function t3RuntimesOf(deps: T3RuntimeDeps = REAL_T3_RUNTIME_DEPS): {
     running ??= (async () => {
       // Pairs a crash left name no task Life follows now.
       deps.clearSessionFiles();
-      const server = await deps.start(await deps.prepare());
+      const prepared = await deps.prepare();
+      const server = await deps.start(prepared);
       const client = deps.clientOf({
         bootstrapSecret: server.bootstrapSecret,
         url: server.url,
@@ -401,6 +403,10 @@ export function t3RuntimesOf(deps: T3RuntimeDeps = REAL_T3_RUNTIME_DEPS): {
         client,
         projects: new Set(),
         server,
+        syncedSettings: {
+          keepAwake: prepared.keepAwake ?? true,
+          promptSuggestions: prepared.promptSuggestions ?? true,
+        },
       };
       // A thread T3 delegated under a live turn claims through it (`t3-tool-claims.ts`): its lineage, read here.
       readT3With({
@@ -502,6 +508,29 @@ export function t3RuntimesOf(deps: T3RuntimeDeps = REAL_T3_RUNTIME_DEPS): {
     });
   };
 
+  const syncLiveSettings = async (r: Running) => {
+    const agentSettings = settings().agentService;
+    const keepAwake = agentSettings?.keepAwake ?? true;
+    const promptSuggestions = agentSettings?.promptSuggestions ?? true;
+    if (
+      r.syncedSettings.keepAwake === keepAwake &&
+      r.syncedSettings.promptSuggestions === promptSuggestions
+    ) {
+      return;
+    }
+    try {
+      await r.client.rpc("server.updateSettings", {
+        patch: {
+          keepAwakeWhileAgentsWork: keepAwake,
+          promptSuggestionsEnabled: promptSuggestions,
+        },
+      });
+      r.syncedSettings = { keepAwake, promptSuggestions };
+    } catch (error) {
+      observed("syncSettings")(error);
+    }
+  };
+
   const talk: Runtime["talk"] = async (
     agent,
     ref,
@@ -515,6 +544,7 @@ export function t3RuntimesOf(deps: T3RuntimeDeps = REAL_T3_RUNTIME_DEPS): {
       throw new SessionLive(`session ${ref} runs a turn`);
     }
     const r = await up();
+    await syncLiveSettings(r);
     const modelSelection = await checkedSelectionOf(r.client, agent);
     if (ref !== null) {
       suggestionAborts.get(ref)?.();
@@ -721,11 +751,28 @@ export function t3RuntimesOf(deps: T3RuntimeDeps = REAL_T3_RUNTIME_DEPS): {
         followers.length === 1 &&
         completedRunId !== undefined &&
         onPromptSuggestion !== undefined;
-      if (!waitForSuggestion) {
+      let suggestionAborted = false;
+      let abortActiveWait: (() => void) | undefined;
+      const abortSuggestion = () => {
+        suggestionAborted = true;
+        abortActiveWait?.();
+      };
+      if (waitForSuggestion) {
+        // Register synchronously before `stopLeftTasks` so a stop, new turn, or unexpected run cannot race past it.
+        suggestionAborts.set(threadId, abortSuggestion);
+        onPostTurnRun = abortSuggestion;
+      } else {
         unfollow?.();
       }
       const awaitSuggestion = async () => {
-        if (!waitForSuggestion) {
+        if (!waitForSuggestion || suggestionAborted) {
+          onPostTurnRun = undefined;
+          if (suggestionAborts.get(threadId) === abortSuggestion) {
+            suggestionAborts.delete(threadId);
+          }
+          if (waitForSuggestion) {
+            unfollow?.();
+          }
           return;
         }
         const waitMs = deps.promptSuggestionWaitMs ?? 5000;
@@ -739,16 +786,16 @@ export function t3RuntimesOf(deps: T3RuntimeDeps = REAL_T3_RUNTIME_DEPS): {
             settled = true;
             clearTimeout(timer);
             onPostTurnRun = undefined;
-            if (suggestionAborts.get(threadId) === done) {
+            abortActiveWait = undefined;
+            if (suggestionAborts.get(threadId) === abortSuggestion) {
               suggestionAborts.delete(threadId);
             }
             unwatch?.();
             unfollow?.();
             resolve();
           };
+          abortActiveWait = done;
           const timer = setTimeout(done, waitMs);
-          suggestionAborts.set(threadId, done);
-          onPostTurnRun = done;
           unwatch = r.client.watchPromptSuggestion(threadId, (item) => {
             if (item.kind === "ended") {
               done();

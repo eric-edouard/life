@@ -146,7 +146,7 @@ struct AskComposer<Plus: View>: View {
         }
         .onChange(of: text) { old, new in
             if let accepted = Composer.acceptingPromptSuggestion(
-                old: old, new: new, offered: offeredSuggestion, isDictating: isDictationShown
+                old: old, new: new, suggestion: promptSuggestion, isDictating: isDictationShown
             ) {
                 text = accepted
                 run.selection = TextSelection(insertionPoint: accepted.endIndex)

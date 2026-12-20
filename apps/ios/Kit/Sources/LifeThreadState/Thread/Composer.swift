@@ -41,10 +41,13 @@ public enum Composer {
     }
 
     /// A leading space typed into an empty, non-dictating composer accepts the offered prompt suggestion (matching T3 mobile).
+    /// Evaluates eligibility against `old` (before the space was inserted), never the updated binding.
     public static func acceptingPromptSuggestion(
-        old: String, new: String, offered: String?, isDictating: Bool
+        old: String, new: String, suggestion: String?, isDictating: Bool
     ) -> String? {
-        guard !isDictating, old.isEmpty, new == " ", let offered else { return nil }
+        guard new == " ",
+            let offered = offeredPromptSuggestion(suggestion, text: old, canOffer: !isDictating)
+        else { return nil }
         return offered
     }
 }

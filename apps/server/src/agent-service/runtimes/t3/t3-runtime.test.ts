@@ -115,7 +115,13 @@ function fakeT3(
       calls.push({ kind: "refresh", value: { instanceId } });
       return Promise.resolve({});
     },
-    rpc: () => Promise.reject(new Error("no provider setup in this test")),
+    rpc: (tag, payload) => {
+      calls.push({ kind: "rpc", value: { payload, tag } });
+      if (tag === "server.updateSettings") {
+        return Promise.resolve({});
+      }
+      return Promise.reject(new Error("no provider setup in this test"));
+    },
     firstOf: () => Promise.reject(new Error("no provider setup in this test")),
     createProject: (projectId, title, workspaceRoot) => {
       calls.push({
@@ -1950,4 +1956,90 @@ test("prompt suggestions: timeout, stop, unexpected new run, and socket loss all
     fWorker.calls.filter((c) => c.kind === "watchPromptSuggestion")
   ).toHaveLength(0);
   expectOneDispatch(fWorker, "provider-session.detach", { threadId: rw.ref });
+});
+
+test("prompt suggestions: live setting toggle propagates to T3 server.updateSettings in both directions, and stop() during stopLeftTasks aborts immediately", async () => {
+  const beforeSettings = readSettings(SETTINGS);
+  try {
+    writeSettings(SETTINGS, {
+      ...beforeSettings,
+      agentService: { promptSuggestions: true },
+    });
+    const f = fakeT3({ promptSuggestionWaitMs: 5000 });
+    const rt = t3RuntimeOf(f.deps);
+    const r1 = await rt.talk(agent(), null, "First", () => undefined);
+    f.run(r1.ref, "id_2", "running");
+    f.run(r1.ref, "id_2", "completed");
+    await r1.ended;
+
+    // Toggle off -> propagates false to T3 without restart.
+    writeSettings(SETTINGS, {
+      ...beforeSettings,
+      agentService: { promptSuggestions: false },
+    });
+    const r2 = await rt.talk(agent(), r1.ref, "Second", () => undefined);
+    f.run(r2.ref, "id_3", "running");
+    f.run(r2.ref, "id_3", "completed");
+    await r2.ended;
+    expect(
+      f.calls.filter(
+        (c) => c.kind === "rpc" && c.value.tag === "server.updateSettings"
+      )
+    ).toEqual([
+      {
+        kind: "rpc",
+        value: {
+          payload: {
+            patch: {
+              keepAwakeWhileAgentsWork: true,
+              promptSuggestionsEnabled: false,
+            },
+          },
+          tag: "server.updateSettings",
+        },
+      },
+    ]);
+
+    // Toggle back on -> propagates true to T3.
+    writeSettings(SETTINGS, {
+      ...beforeSettings,
+      agentService: { promptSuggestions: true },
+    });
+    const r3 = await rt.talk(
+      agent(),
+      r2.ref,
+      "Third",
+      () => undefined,
+      undefined,
+      undefined,
+      () => undefined
+    );
+    f.run(r3.ref, "id_4", "running");
+    f.run(r3.ref, "id_4", "completed");
+    await r3.ended;
+    // Call stop() immediately (even before stopLeftTasks settles): must not wait 5s.
+    const t0 = Date.now();
+    await rt.stop(r3.ref);
+    expect(Date.now() - t0).toBeLessThan(500);
+    expect(
+      f.calls
+        .filter(
+          (c) => c.kind === "rpc" && c.value.tag === "server.updateSettings"
+        )
+        .at(-1)
+    ).toEqual({
+      kind: "rpc",
+      value: {
+        payload: {
+          patch: {
+            keepAwakeWhileAgentsWork: true,
+            promptSuggestionsEnabled: true,
+          },
+        },
+        tag: "server.updateSettings",
+      },
+    });
+  } finally {
+    writeSettings(SETTINGS, beforeSettings);
+  }
 });
