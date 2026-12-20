@@ -53,6 +53,15 @@ public final class HostUpdates {
     public var canChoose: Bool {
         status?.offer != nil && later == nil && !sending && lostSince == nil && attempt == nil
     }
+    public var inboxWaitingCount: Int {
+        let computer = showsComputerInInbox && canChoose ? 1 : 0
+        switch phone?.advice {
+        case .updateComputer: return 1
+        case .updatePhone, .newerBuild: return computer + 1
+        case nil: return computer
+        }
+    }
+
     public var showsInInbox: Bool { phone?.advice != nil || showsComputerInInbox }
     public var showsComputerInInbox: Bool {
         if attempt != nil || sending { return true }

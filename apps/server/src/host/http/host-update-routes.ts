@@ -75,14 +75,19 @@ export function hostUpdateRoutes(host = local): Hono<Admitted> {
       }
       try {
         // Recheck after the last await. A phone may have been unpaired while sending its body.
-        if (!host.paired(c.get("auth").clientId) || !host.enabled()) {
+        if (!host.paired(c.get("auth").clientId)) {
           return text("unavailable", 403);
+        }
+        const headers = new Headers(HEADERS);
+        headers.set("Life-Protocol", "1-1");
+        if (!host.enabled()) {
+          return post
+            ? text("unavailable", 403)
+            : new Response(null, { status: 204, headers });
         }
         const now = host.now();
         const status = readHostUpdateStatus(host.dir, now)?.status;
         if (!parsed) {
-          const headers = new Headers(HEADERS);
-          headers.set("Life-Protocol", "1-1");
           const build = host.pilot(host.dir, now);
           if (build) headers.set("Life-Pilot-Build", build);
           return status

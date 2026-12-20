@@ -146,3 +146,30 @@ private func snapshot(_ phase: String, _ current: String = "1.0.0", deferred: Bo
     updates.reset()
     #expect(!updates.showsInInbox)
 }
+
+@MainActor @Test func inboxBadgeCountsEachDeviceOnce() async throws {
+    let paired = PairedLife(origin: testURL("https://example.invalid"), generation: 1)
+    let updates = HostUpdates()
+    let newer = PhoneCompatibility(range: "1-1", pilot: "20260102.1200", installed: "20260101.1200")
+    let computer = PhoneCompatibility(range: "1-1", pilot: nil, installed: nil, supported: 2...2)
+    let phone = PhoneCompatibility(range: "2-2", pilot: nil, installed: nil)
+    let offer = try snapshot("available")
+    _ = await updates.refresh(paired) { _, _ in .status(offer) }
+    #expect(updates.inboxWaitingCount == 1)
+    _ = await updates.refresh(paired) { _, _ in .status(offer, computer) }
+    #expect(updates.inboxWaitingCount == 1)
+    for check in [newer, phone] {
+        _ = await updates.refresh(paired) { _, _ in .inactive(check) }
+        #expect(updates.inboxWaitingCount == 1)
+        _ = await updates.refresh(paired) { _, _ in .status(offer, check) }
+        #expect(updates.inboxWaitingCount == 2)
+        _ = await updates.refresh(paired) { _, _ in .status(try snapshot("available", deferred: true), check) }
+        #expect(updates.inboxWaitingCount == 1)
+    }
+    _ = await updates.refresh(paired) { _, _ in throw URLError(.timedOut) }
+    #expect(updates.inboxWaitingCount == 0)
+    _ = await updates.refresh(paired) { _, _ in .inactive(computer) }
+    #expect(updates.inboxWaitingCount == 1)
+    updates.reset()
+    #expect(updates.inboxWaitingCount == 0)
+}

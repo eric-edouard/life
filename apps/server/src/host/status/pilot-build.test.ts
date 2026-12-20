@@ -44,3 +44,31 @@ test("one host learns a newer external build without a desktop release", async (
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test("refresh preserves a valid pilot until expiry or explicit withdrawal", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "pilot-"));
+  const at = Date.parse("2026-01-02T00:00:00Z");
+  const pilot = { build: "20260101.1320", expires: "2026-01-02T05:30:00Z" };
+  const read = () => Promise.resolve(pilot);
+  try {
+    pilotBuild(dir, at, read);
+    await Promise.resolve();
+    const offline = () => Promise.reject(new Error("offline"));
+    expect(pilotBuild(dir, at + HOUR, offline)).toBe(pilot.build);
+    await Promise.resolve();
+    expect(pilotBuild(dir, at + HOUR + 1, read)).toBe(pilot.build);
+    pilotBuild(dir, at + 2 * HOUR, () => Promise.resolve({ build: "invalid" }));
+    await Promise.resolve();
+    expect(pilotBuild(dir, at + 2 * HOUR + 1, read)).toBe(pilot.build);
+    pilotBuild(dir, at + 3 * HOUR, () => Promise.resolve({}));
+    await Promise.resolve();
+    expect(pilotBuild(dir, at + 3 * HOUR + 1, read)).toBeUndefined();
+    pilotBuild(dir, at + 4 * HOUR, read);
+    await Promise.resolve();
+    expect(pilotBuild(dir, at + 5 * HOUR, offline)).toBe(pilot.build);
+    await Promise.resolve();
+    expect(pilotBuild(dir, at + 5.5 * HOUR, read)).toBeUndefined();
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});

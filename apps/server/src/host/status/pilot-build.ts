@@ -48,16 +48,17 @@ export function pilotBuild(
   try {
     const cache = Cache.safeParse(readJson(file)).data;
     if (!cache || now - cache.checked >= HOUR) {
-      writeJson(file, { checked: now });
+      writeJson(file, { checked: now, pilot: cache?.pilot });
       void read()
         .then((value) => {
           const pilot = Pilot.safeParse(value).data;
-          if (pilot) writeJson(file, { checked: now, pilot });
+          if (pilot || z.strictObject({}).safeParse(value).success) {
+            writeJson(file, { checked: now, pilot });
+          }
         })
         .catch(() => undefined);
-      return undefined;
     }
-    const pilot = cache.pilot;
+    const pilot = cache?.pilot;
     return pilot && Date.parse(pilot.expires) > now ? pilot.build : undefined;
   } catch {
     return undefined;

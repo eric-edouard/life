@@ -37,3 +37,16 @@ headers survive unknown host phases. Keep the existing desktop flow usable.
 ## Outcome
 Implemented amendment 2. Eight focused Swift tests and ten host and privacy tests passed locally.
 SwiftUI parsed with Swift 6. Installed device behavior and TestFlight handoff remain unverified.
+
+## Verification correction
+A phone-only notice left both Inbox badges empty. Count visible phone advice in the shared
+badge total, plus a visible actionable computer offer unless both refer to the same computer
+update. Check phone-only, computer-only, combined, deferred, disconnected and reset states.
+A still-paired phone must also see the local protocol when remote checks are off. Return the
+existing protocol-only 204 before reading offers or starting a lookup. Keep POST forbidden
+and reject unpaired or non-phone callers before any protocol disclosure. Test those paths.
+Keep the last unexpired pilot build during refresh and transport failure. A successful empty
+manifest withdraws it and expiry always wins. Test both. No new outbound traffic.
+
+Correction implemented on t3/mobile-update-notices. Nine focused Swift tests and eleven
+host and privacy tests passed locally, including counts, opt-out and withdrawal.

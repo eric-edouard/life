@@ -91,7 +91,14 @@ test("a host offer is private to the still-paired phone, including after opt-out
     throw new Error("disabled");
   };
   expect((await f.request("phone", f.decision)).status).toBe(403);
-  expect((await f.request("phone")).status).toBe(403);
+  const local = await f.request("phone");
+  expect(local.status).toBe(204);
+  expect(local.headers.get("Life-Protocol")).toBe("1-1");
+  expect(local.headers.has("Life-Pilot-Build")).toBe(false);
+  expect(await local.text()).toBe("");
+  const revoked = await f.request("revoked");
+  expect(revoked.status).toBe(403);
+  expect(revoked.headers.has("Life-Protocol")).toBe(false);
   expect(readdirSync(f.dir)).toEqual(["status.json"]);
 });
 

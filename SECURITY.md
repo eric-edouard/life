@@ -627,7 +627,8 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
 - Paired computer updates (owner's instruction of 20 Dec 2026). Only the owner's still-paired native phone can read
   `GET /host-update` and post one Update or Later decision for a fresh host-generated offer. No generic client or agent.
   Only versions, protocol range, pilot build, platform, approved plain-text notes, status, deferral and an opaque offer ID reach the phone. Commands
-  contain the ID and choice only. The local updater rechecks eligibility. Opt out with `updateChecks`. No new remote
+  contain the ID and choice only. The local updater rechecks eligibility. With `updateChecks` off, a paired phone
+  still receives the local protocol range alone. Offers, decisions and remote lookups stop. No new remote
   service, installer command, path or URL comes from the phone. Host health and recovery files remain local.
   With update checks on, a main-session check may reopen the native desktop prompt after Later or a failed attempt.
   The owner must still confirm. A failed target remains ineligible for phone approval.
