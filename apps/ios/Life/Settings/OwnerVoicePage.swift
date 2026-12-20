@@ -6,6 +6,7 @@ import LifeTransport
 import LifeUI
 import ServerAPI
 import SwiftUI
+import UserNotifications
 
 private enum VoiceSetupSkipped {
     static let storageKey = "voiceSetup.skippedServers"
@@ -163,6 +164,10 @@ private struct OwnerVoiceSetup: View {
     @Environment(OnboardingStore.self) private var onboarding
     @State private var reports = PhoneReport.Screen()
     @State private var stage = Stage.checking
+    @State private var notificationPrompt: VoiceNotificationPrompt = .authorized
+    @State private var requestingNotifications = false
+    @State private var liveWake: LiveWakeConfirmation?
+    var notificationAccess: VoiceNotificationAccess = .live
 
     private func reportStage(_ name: String) {
         // Unavailable practice falls back to the existing profile, even while still in wake mode.
@@ -213,6 +218,8 @@ private struct OwnerVoiceSetup: View {
                         .font(.line).foregroundStyle(Palette.muted)
                         if feedbackEnabled {
                             Text("Instant feedback is on").font(.heading)
+                            notificationCard
+                            liveWakeCard
                             practice
                         } else {
                             if let note { Text(note).font(.line).foregroundStyle(Palette.muted) }
@@ -262,6 +269,9 @@ private struct OwnerVoiceSetup: View {
         .onAppear { check() }
         .onDisappear { discard() }
         .onChange(of: scene) { _, phase in
+            if phase == .active, case .ready = stage, feedbackEnabled, pendant.hasKnownPendant {
+                Task { await refreshNotificationPrompt() }
+            }
             if phase == .background || (usingPendant && phase != .active) {
                 stopPlayback()
                 switch stage {
@@ -270,6 +280,91 @@ private struct OwnerVoiceSetup: View {
                 }
             }
         }
+    }
+
+    private var pendantReadiness: PendantVoiceReadiness {
+        PendantVoiceReadiness(
+            status: pendant.status, paired: pendant.knownPeripheral, kind: CaptureStore.pairedKind,
+            preflight: preflight, now: .now)
+    }
+
+    @ViewBuilder private var notificationCard: some View {
+        if let headline = notificationPrompt.headline,
+            let detail = notificationPrompt.detail,
+            let actionLabel = notificationPrompt.actionLabel
+        {
+            VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
+                Text(headline).font(.bodyStrong).foregroundStyle(Palette.fg)
+                Text(detail).font(.line).foregroundStyle(Palette.muted)
+                    .fixedSize(horizontal: false, vertical: true)
+                if notificationPrompt == .notDetermined {
+                    Button(requestingNotifications ? "Asking…" : actionLabel) {
+                        Task { await requestNotifications() }
+                    }
+                    .buttonStyle(.pill(.filled, size: .row))
+                    .disabled(requestingNotifications)
+                    .accessibilityIdentifier("ownerVoice.enableNotifications")
+                } else {
+                    Button(actionLabel, action: openAppSettings)
+                        .buttonStyle(.pill(.filled, size: .row))
+                        .accessibilityIdentifier("ownerVoice.openNotificationSettings")
+                }
+            }
+            .multilineTextAlignment(.leading)
+            .padding(Metrics.Spacing.l)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .card(Palette.tile)
+            .accessibilityIdentifier("ownerVoice.notificationPrompt")
+            .motion(Motion.standard, value: notificationPrompt)
+        }
+    }
+
+    @ViewBuilder private var liveWakeCard: some View {
+        let heard = liveWake?.hasHeardWake(lastWakeAt: sync.lastWakeHeardAt) == true
+        VStack(alignment: .leading, spacing: Metrics.Spacing.xs) {
+            if heard {
+                HStack(spacing: Metrics.Spacing.s) {
+                    Glyph(.tick).foregroundStyle(Palette.ok)
+                    Text("Heard “Hey Life”").font(.bodyStrong).foregroundStyle(Palette.ok)
+                }
+                Text("Your pendant and instant feedback are working.")
+                    .font(.line).foregroundStyle(Palette.muted)
+                    .fixedSize(horizontal: false, vertical: true)
+            } else {
+                Text("Try saying “Hey Life”").font(.bodyStrong).foregroundStyle(Palette.fg)
+                Text(
+                    "Optional. Say “Hey Life” with your pendant on to check instant feedback, or tap Done whenever you’re ready."
+                )
+                .font(.line).foregroundStyle(Palette.muted)
+                .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .multilineTextAlignment(.leading)
+        .padding(Metrics.Spacing.l)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .card(Palette.tile)
+        .accessibilityIdentifier("ownerVoice.liveWakeTest")
+        .motion(Motion.standard, value: heard)
+    }
+
+    private func enterReadyState() {
+        stage = .ready
+        if liveWake == nil { liveWake = LiveWakeConfirmation(enteredReadyAt: .now) }
+        if feedbackEnabled && pendant.hasKnownPendant {
+            Task { await refreshNotificationPrompt() }
+        }
+    }
+
+    private func refreshNotificationPrompt() async {
+        notificationPrompt = await notificationAccess.read()
+    }
+
+    private func requestNotifications() async {
+        guard !requestingNotifications else { return }
+        requestingNotifications = true
+        defer { requestingNotifications = false }
+        notificationPrompt = await notificationAccess.request()
+        await onboarding.permissions.refresh()
     }
 
     @ViewBuilder private var practice: some View {
@@ -317,12 +412,24 @@ private struct OwnerVoiceSetup: View {
                 }
             case .starting:
                 if usingPendant {
-                    ProgressView("Getting your pendant ready…")
+                    let readiness = pendantReadiness
+                    if let progress = readiness.startingProgress {
+                        VStack(spacing: Metrics.Spacing.s) {
+                            ProgressView(value: progress).tint(Palette.fg)
+                            Text(readiness.startingLine).font(.line).foregroundStyle(Palette.muted)
+                                .monospacedDigit()
+                        }
+                        .accessibilityIdentifier("ownerVoice.pendantStarting")
+                    } else {
+                        ProgressView(readiness.startingLine)
+                            .accessibilityIdentifier("ownerVoice.pendantStarting")
+                    }
                     Text("Wait for the prompt, or use your iPhone now while earlier audio syncs.")
                         .font(.line).foregroundStyle(Palette.muted)
                     Button("Record on iPhone instead") {
                         discard(); record()
                     }.buttonStyle(.pill(.quiet))
+                        .accessibilityIdentifier("ownerVoice.usePhoneInstead")
                 } else {
                     ProgressView("Opening microphone…")
                 }
@@ -334,12 +441,18 @@ private struct OwnerVoiceSetup: View {
                 )
                 .font(.onboardingLead).foregroundStyle(Palette.muted)
                 if pendant.hasKnownPendant {
+                    let readiness = pendantReadiness
+                    Text(readiness.promptLine)
+                        .font(.line)
+                        .foregroundStyle(readiness == .ready ? Palette.ok : Palette.muted)
+                        .accessibilityIdentifier("ownerVoice.pendantReadiness")
                     Button("Start with pendant") { preparePendant() }.buttonStyle(.pill(.filled))
                     Text(
                         "Wear it as usual. Wait for the prompt. Your pendant records and backs up as usual, even if you cancel."
                     )
                     .font(.line).foregroundStyle(Palette.muted)
                     Button("Record on iPhone instead") { record() }.buttonStyle(.pill(.quiet))
+                        .accessibilityIdentifier("ownerVoice.usePhoneInstead")
                 } else {
                     Button("Record on iPhone") { record() }.buttonStyle(.pill(.filled))
                 }
@@ -600,7 +713,7 @@ private struct OwnerVoiceSetup: View {
         reportStage(failure == nil ? "enabled" : "enable_failed")
         feedbackEnabled = failure == nil
         if feedbackEnabled { sync.run() }
-        stage = .ready
+        enterReadyState()
     }
 
     private func enterWakeMode() {
@@ -621,7 +734,7 @@ private struct OwnerVoiceSetup: View {
             note = "Try again in a quiet place. Say “Hey Life” once at each prompt."
         case .unavailable:
             reportStage("unavailable")
-            stage = .ready
+            enterReadyState()
         case .unknown:
             fail("Update Life on your iPhone and computer to teach “Hey Life”.")
         }
@@ -642,7 +755,7 @@ private struct OwnerVoiceSetup: View {
                 await enableFeedback()
             } else {
                 feedbackEnabled = sync.feed.switches?.heyLife == true
-                stage = .ready
+                enterReadyState()
             }
             guard !Task.isCancelled, sync.pairedServerID == server else { return }
             let seeds: WakeSeedStatus?
@@ -699,6 +812,39 @@ private struct OwnerVoiceSetup: View {
         }
         stage = .checking
         confirmed = false
+        liveWake = nil
+    }
+}
+
+struct VoiceNotificationAccess: Sendable {
+    var read: @Sendable () async -> VoiceNotificationPrompt
+    var request: @Sendable () async -> VoiceNotificationPrompt
+
+    static let live = Self(
+        read: {
+            let status = await UNUserNotificationCenter.current().notificationSettings().authorizationStatus
+            return prompt(for: status)
+        },
+        request: {
+            do {
+                _ = try await UNUserNotificationCenter.current().requestAuthorization(options: [
+                    .alert, .sound, .badge,
+                ])
+            } catch {
+                // Read current status below so the card reflects iOS's real state.
+            }
+            let status = await UNUserNotificationCenter.current().notificationSettings().authorizationStatus
+            return prompt(for: status)
+        }
+    )
+
+    nonisolated static func prompt(for status: UNAuthorizationStatus) -> VoiceNotificationPrompt {
+        switch status {
+        case .authorized, .ephemeral: .authorized
+        case .denied: .denied
+        case .notDetermined, .provisional: .notDetermined
+        @unknown default: .notDetermined
+        }
     }
 }
 

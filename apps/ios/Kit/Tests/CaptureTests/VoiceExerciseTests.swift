@@ -103,3 +103,69 @@ import Testing
     state.linksUp += 1
     #expect(!matches(1))
 }
+
+@Test func pendantVoiceReadinessSurfacesLiveSyncAndPreflightState() throws {
+    let id = UUID()
+    let now = Date(timeIntervalSince1970: 1_000)
+    var state = CaptureStatus()
+    state.deviceKind = .omi
+
+    // Disconnected or unpaired waits honestly without pretending to sync.
+    let disconnected = PendantVoiceReadiness(status: state, paired: id, kind: .omi, preflight: nil, now: now)
+    #expect(disconnected == .waiting)
+    #expect(disconnected.startingProgress == nil)
+    #expect(disconnected.promptLine.contains("record on iPhone"))
+
+    // Active download surfaces counts and bounded progress.
+    state.connection = .ready(id)
+    state.sync = .downloading(DrainProgress(expected: 20, received: 5, settled: 3))
+    let downloading = PendantVoiceReadiness(status: state, paired: id, kind: .omi, preflight: nil, now: now)
+    #expect(downloading == .syncing(received: 5, expected: 20))
+    #expect(downloading.startingProgress == 0.25)
+    #expect(downloading.promptLine.contains("5 of 20"))
+    #expect(downloading.startingLine.contains("5 of 20"))
+
+    // Persisting uses settled counts and caps progress at 1.0 even if settled overshoots.
+    state.sync = .persisting(DrainProgress(expected: 10, received: 10, settled: 12))
+    let persisting = PendantVoiceReadiness(status: state, paired: id, kind: .omi, preflight: nil, now: now)
+    #expect(persisting == .syncing(received: 12, expected: 10))
+    #expect(persisting.startingProgress == 1)
+    #expect(persisting.startingLine.contains("10 of 10"))
+
+    // Fresh preflight that settled into a speakable Omi resting state reports ready immediately.
+    state.connection = .ready(id)
+    state.sync = .idle
+    let preflight = try #require(VoicePreflight(status: state, paired: id, kind: .omi, now: now))
+    state.connection = .resting(id)
+    state.sync = .caughtUp(at: now.addingTimeInterval(2))
+    let ready = PendantVoiceReadiness(
+        status: state, paired: id, kind: .omi, preflight: preflight, now: now.addingTimeInterval(3))
+    #expect(ready == .ready)
+    #expect(ready.promptLine == "Your pendant is ready.")
+    #expect(ready.startingProgress == nil)
+
+    // Failed sync falls back to waiting rather than claiming background progress.
+    state.sync = .failed(.noReply)
+    #expect(
+        PendantVoiceReadiness(
+            status: state, paired: id, kind: .omi, preflight: preflight, now: now.addingTimeInterval(4))
+            == .waiting)
+}
+
+@Test func voiceNotificationPromptAndLiveWakeConfirmationBehaveCleanly() {
+    #expect(VoiceNotificationPrompt.authorized.headline == nil)
+    #expect(VoiceNotificationPrompt.authorized.actionLabel == nil)
+    #expect(VoiceNotificationPrompt.notDetermined.actionLabel == "Turn on notifications")
+    #expect(VoiceNotificationPrompt.denied.actionLabel == "Open Settings")
+    for prompt in [VoiceNotificationPrompt.notDetermined, .denied] {
+        #expect(prompt.headline?.contains("—") == false)
+        #expect(prompt.detail?.contains("—") == false)
+    }
+
+    let entered = Date(timeIntervalSince1970: 5_000)
+    let confirmation = LiveWakeConfirmation(enteredReadyAt: entered)
+    #expect(!confirmation.hasHeardWake(lastWakeAt: nil))
+    #expect(!confirmation.hasHeardWake(lastWakeAt: entered.addingTimeInterval(-1)))
+    #expect(confirmation.hasHeardWake(lastWakeAt: entered))
+    #expect(confirmation.hasHeardWake(lastWakeAt: entered.addingTimeInterval(3)))
+}

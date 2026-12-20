@@ -60,6 +60,8 @@ final class SyncStore {
     private(set) var tokenRefused = false
     /// The server this phone is paired with (`DeviceToken.app.paired`); nil until it is.
     private(set) var server: URL?
+    /// Last time the on-phone wake detector fired for "Hey Life" while enabled.
+    private(set) var lastWakeHeardAt: Date?
     var voiceChecks = VoiceProfileChecks()
     var isPaired: Bool { server != nil }
 
@@ -145,6 +147,7 @@ final class SyncStore {
     /// `POST /sources/{sourceId}/wakes` so the voice server cuts on a short pause. Fallback transcript still catches misses.
     func wakeTriggered(source: String, start: Date, end: Date) {
         guard feed.switches?.heyLife == true else { return }
+        lastWakeHeardAt = .now
         // Keep trailing question + post-speech silence pages bypassing the 15 s background audioGap.
         pressWindowUntil = max(pressWindowUntil, Date.now.addingTimeInterval(25.0))
         if let client {
@@ -373,6 +376,7 @@ final class SyncStore {
 
     private func resetPairingRead() {
         voiceChecks.reset()
+        lastWakeHeardAt = nil
         driver = nil
         driverDeviceID = nil
         driverServerID = nil
