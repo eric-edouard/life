@@ -139,9 +139,7 @@ test.each([false, true])(
       const older = await admitFragment(app, audio(60), 100);
       const job = jobRow(older);
       const start = job.captureStart?.getTime() ?? 0;
-      if (marked) {
-        setSwitches(env.db, { heyLife: true });
-      }
+      setSwitches(env.db, { heyLife: marked });
       expect(
         app.s.worker.markWake({
           end: start + 600,

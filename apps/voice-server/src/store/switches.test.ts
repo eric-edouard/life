@@ -42,3 +42,15 @@ test("legacy speech or scribe switch rows read as local without rewriting the da
     store.drop();
   }
 });
+
+test("instant detection starts on and a saved opt-out survives other settings and reload", () => {
+  const store = testDb();
+  try {
+    expect(setSwitches(store.db, { ai: true }).after.heyLife).toBe(true);
+    setSwitches(store.db, { heyLife: false });
+    setSwitches(store.db, { ai: false });
+    expect(loadSwitches(store.db).heyLife).toBe(false);
+  } finally {
+    store.drop();
+  }
+});

@@ -335,6 +335,7 @@ test("a live wake hint only accelerates its own source when the switch is on, wi
   const greeting = (a.map.segments[1]?.[0] ?? 0) + 500;
   const hint = async (app: App, source = SOURCE) =>
     (await postWake(app, source, greeting, greeting + 1000)).json();
+  setSwitches(env.db, { heyLife: false });
   expect(await hint(appWith())).toEqual({ accepted: false });
   setSwitches(env.db, { heyLife: true });
   const app = build();

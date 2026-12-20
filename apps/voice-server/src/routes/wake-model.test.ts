@@ -111,6 +111,8 @@ test("GET /wake-model serves bytes with ETag, threshold, and 304 on match", asyn
     const customFeed = z
       .object({
         switches: z.object({
+          heyLife: z.literal(true),
+          heyLifeTranscriber: z.literal("local"),
           heyLifeModelSha: z.string().nullable().optional(),
           heyLifeThreshold: z.number().optional(),
         }),
