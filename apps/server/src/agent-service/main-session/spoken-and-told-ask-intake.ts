@@ -190,7 +190,7 @@ const recordSpokenStepProgress = (
     return;
   }
   const entry = askEntryOf(db, askKey);
-  if (entry && !entry.deleted_at && !entry.answered_at) {
+  if (entry?.deleted_at === null && entry.answered_at === null) {
     recordThreadEntryProgress(db, entry.id, {
       at: clock().toISOString(),
       verb: line.verb,

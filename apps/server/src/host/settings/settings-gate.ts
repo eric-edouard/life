@@ -168,7 +168,7 @@ async function valuesNowOf(
     ? await readVoiceSettings()
     : undefined;
   return defs.map((def) => {
-    if (def.store === "ledger") return !reason;
+    if (def.store === "ledger") return reason === null;
     if (def.store === "voice") return voice?.[switchOf(def.key)] ?? null;
     return settingValueOf(def, current);
   });

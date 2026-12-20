@@ -25,7 +25,7 @@ export const itemOfTask = (list: List, t: GoogleTask): TodoItem => ({
   allDay: true,
   completed: t.status === "completed",
   dueDate: t.due,
-  ...(t.deleted && { deleted: true }),
+  ...(t.deleted === true && { deleted: true }),
   id: `${list.id}/${t.id}`,
   list: list.title,
   notes: t.notes,
@@ -175,7 +175,9 @@ export function google(
           ? ["--show-completed", "--show-hidden", "--show-deleted"]
           : []),
       ]);
-      return tasks.filter((t) => !t.parent).map((t) => itemOfTask(l, t));
+      return tasks
+        .filter((t) => !Boolean(t.parent))
+        .map((t) => itemOfTask(l, t));
     },
     label: "Google Tasks",
     lists,

@@ -113,7 +113,9 @@ test("a directory write quotes him verbatim, its receipt names what landed, dura
   try {
     const lines: unknown[] = [];
     expect(
-      await askLife(t.agentService, ask, (line) => lines.push(line))
+      await askLife(t.agentService, ask, (line) => {
+        lines.push(line);
+      })
     ).toEqual({ kind: "error", what: "This ask was deleted." });
     expect(lines).toEqual([]);
     expect(t.fake.said).toHaveLength(1);

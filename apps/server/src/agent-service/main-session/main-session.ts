@@ -618,7 +618,7 @@ export function storedAnswerOf(
   if (!e) {
     return undefined;
   }
-  if (e.deleted_at || isGoneOf(deletionsNow().refs, e))
+  if (e.deleted_at !== null || isGoneOf(deletionsNow().refs, e))
     return { kind: "error", what: "This ask was deleted." };
   if (
     e.words !== (ask.words ?? "") ||
@@ -718,8 +718,9 @@ export function askLife(
   const byKey = asksOf.get(agentService.db) ?? new Map<string, Heard>();
   asksOf.set(agentService.db, byKey);
   const { key } = ask;
-  const known = key ? byKey.get(key) : undefined;
-  const stored = key ? storedAnswerOf(agentService.db, key, ask) : undefined;
+  const known = key === undefined ? undefined : byKey.get(key);
+  const stored =
+    key === undefined ? undefined : storedAnswerOf(agentService.db, key, ask);
   if (stored?.kind === "error" && stored.entry === undefined)
     return Promise.resolve(stored);
   if (known && known.entry !== stored?.entry) {

@@ -157,9 +157,16 @@ private func ackState(_ fixture: ScannerFixture) async throws -> [String] {
     try await uploader.backUp()
     try await uploader.backUp()
     #expect(puts(host, path).count == 1)
+    let pack = try #require(puts(host, "/backup/packs/").first)
+    RebuildServer.hosts.withLock { servers in
+        servers[host]?.backup = """
+            {"packs":[{"name":"1","sha256":"\(hex(pack.body))","bytes":\(pack.body.count)}]}
+            """
+    }
     #expect(try await uploader.backupStatus().packs == 0)
     #expect(try await uploader.backUp().count == 1)
     #expect(try await uploader.backupStatus().snapshot == nil)
     try await uploader.backUp()
+    #expect(puts(host, path).count == 3)
     #expect(try await uploader.backupStatus().snapshot != nil)
 }

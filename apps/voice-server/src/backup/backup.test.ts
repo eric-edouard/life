@@ -687,7 +687,7 @@ test("failed snapshots keep the last good receipt and clean private staging", as
     async pull(controller) {
       if (++chunks === 5) {
         const [part] = await readdir(dir);
-        if (part) stagedBytes = Bun.file(join(dir, part)).size;
+        if (part !== undefined) stagedBytes = Bun.file(join(dir, part)).size;
         controller.error(new Error("disconnected"));
       } else controller.enqueue(next);
     },

@@ -130,7 +130,7 @@ export async function readAppointmentCalendar(
       return [
         {
           allDay: e.start?.date !== undefined,
-          hash: props.lifeTiming ? props.lifeHash : undefined,
+          hash: props.lifeTiming === undefined ? undefined : props.lifeHash,
           id: e.id,
           of,
           owned:

@@ -115,7 +115,7 @@ export function recordThreadEntryOutcome(
         outcome.answeredAt,
         entryId
       );
-    if (outcome.answeredAt && row?.key && SPOKEN_KEY.test(row.key)) {
+    if (outcome.answeredAt !== null && SPOKEN_KEY.test(row?.key ?? "")) {
       oweThreadPush(
         db,
         "answer" in outcome ? "thread.answered" : "thread.failed",

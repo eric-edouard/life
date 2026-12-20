@@ -450,22 +450,25 @@ export async function readLifeConversation(
   const agentService = readAgentServiceStore(
     (db) => ({
       ...entriesOf(db, { from, to, now, beforeId: o.beforeId }),
-      deleted: o.before
-        ? []
-        : db
-            .query<{ id: number; key: string | null }, [string]>(
-              `with gone as (select value from json_each(?))
+      deleted:
+        o.before !== undefined
+          ? []
+          : db
+              .query<{ id: number; key: string | null }, [string]>(
+                `with gone as (select value from json_each(?))
          select id, ask_key as key from thread_entry
          where deleted_at is not null or 'thread:' || id in gone
            or (refs != '[]' and exists (select 1 from json_each(refs) where value in gone))
          order by id`
-            )
-            .all(JSON.stringify([...gone]))
-            .map(({ id, key }) => ({
-              id,
-              askKey:
-                o.isHisPhone && key && ASK_UUID.test(key) ? key : undefined,
-            })),
+              )
+              .all(JSON.stringify([...gone]))
+              .map(({ id, key }) => ({
+                id,
+                askKey:
+                  o.isHisPhone === true && key !== null && ASK_UUID.test(key)
+                    ? key
+                    : undefined,
+              })),
     }),
     empty
   );

@@ -146,7 +146,8 @@ export async function pull(b = backend()): Promise<Snapshot> {
   // After the lists: an item he removes meanwhile is live or deleted, never neither.
   const deleted = (await b.deleted?.()) ?? [];
   const live: TodoItem[] = [];
-  for (const item of rows.flat()) (item.deleted ? deleted : live).push(item);
+  for (const item of rows.flat())
+    (item.deleted === true ? deleted : live).push(item);
   return {
     deleted,
     live,

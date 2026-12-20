@@ -661,7 +661,7 @@
       "count": 1
     },
     "typescript/strict-boolean-expressions": {
-      "count": 14
+      "count": 12
     },
     "typescript/strict-void-return": {
       "count": 2
@@ -744,14 +744,6 @@
     },
     "typescript/strict-boolean-expressions": {
       "count": 2
-    }
-  },
-  "apps/server/src/agent-service/main-session/thread-pushes.ts": {
-    "promise/catch-or-return": {
-      "count": 1
-    },
-    "typescript/strict-void-return": {
-      "count": 1
     }
   },
   "apps/server/src/agent-service/main-session/turn-trace-correlation.test.ts": {
@@ -2062,7 +2054,7 @@
   },
   "apps/server/src/host/acts/change-todo-item.ts": {
     "typescript/await-thenable": {
-      "count": 5
+      "count": 2
     },
     "typescript/no-base-to-string": {
       "count": 4
@@ -2071,7 +2063,7 @@
       "count": 2
     },
     "typescript/strict-boolean-expressions": {
-      "count": 13
+      "count": 12
     }
   },
   "apps/server/src/host/acts/deletion-door.test.ts": {
@@ -3813,7 +3805,7 @@
       "count": 1
     },
     "typescript/strict-boolean-expressions": {
-      "count": 11
+      "count": 10
     }
   },
   "apps/server/src/host/outputs/appointments-occurrence.test.ts": {
@@ -4355,9 +4347,6 @@
     }
   },
   "apps/server/src/host/settings/settings-gate.ts": {
-    "typescript/await-thenable": {
-      "count": 1
-    },
     "typescript/no-unsafe-assignment": {
       "count": 3
     },
@@ -5087,16 +5076,10 @@
       "count": 2
     },
     "typescript/strict-boolean-expressions": {
-      "count": 6
+      "count": 5
     }
   },
   "apps/server/src/memory/corrections/deletion-targets.ts": {
-    "typescript/await-thenable": {
-      "count": 1
-    },
-    "typescript/no-unnecessary-condition": {
-      "count": 3
-    },
     "typescript/strict-boolean-expressions": {
       "count": 4
     },
@@ -5110,11 +5093,8 @@
     }
   },
   "apps/server/src/memory/corrections/deletions.ts": {
-    "typescript/require-array-sort-compare": {
-      "count": 1
-    },
     "typescript/strict-boolean-expressions": {
-      "count": 4
+      "count": 3
     }
   },
   "apps/server/src/memory/corrections/record-corrections.ts": {
@@ -9367,14 +9347,11 @@
     "no-loop-func": {
       "count": 1
     },
-    "require-await": {
-      "count": 2
-    },
     "typescript/no-unsafe-type-assertion": {
       "count": 1
     },
     "typescript/strict-boolean-expressions": {
-      "count": 3
+      "count": 2
     }
   },
   "apps/server/src/todo-list/remctl.ts": {

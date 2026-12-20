@@ -18,7 +18,8 @@ agents that act for him. This page says what it protects and what it does not.
 - The preview binds the requested items, dependent copies and matches left alone. A phrase cut hides its cited
   derivatives. Matching words alone in an instruction, thread entry, quiet line or matter event are shown as
   `retained` IDs. They remain readable unless selected. A whole deletion also reaches copies of the whole text.
-  The thread hides deleted entries immediately on the host. The next agent service tick blanks their words, answers,
+  The host keeps the Life thread in `agent-service.sqlite`, outside memory so answers never feed back as evidence.
+  It hides deleted entries immediately. The next agent service tick blanks their words, answers,
   file names and screen in place. A later answer cannot write back onto them. An offline phone learns about a
   deletion on refresh. Instructions are hidden at read and their stored lines remain.
 - Search by meaning embeds on the Mac: Life sends the texts it searches only to voice's embedder on loopback

@@ -1,4 +1,4 @@
-# Keep recall useful and make retries safe [REVIEWING]
+# Keep recall useful and make retries safe [DONE]
 
 Created: 2026-12-20
 Updated: 2026-12-20
@@ -14,11 +14,11 @@ Start with the exact-scope tests. Then prioritize risk of losing data, repeating
 
 ## Milestones
 
-- [ ] Forget · Honor only the requested scope across memory, replay and the phone (1, 2, 6, 7).
-- [ ] Recordings · Protect the right pendant, the last audio copy and the recoverable backup (3, 5, 4).
-- [ ] Continuity · Keep one ask, one outcome and a restartable restore (8, 12, 11).
-- [ ] Actions · Keep permissions and ownership through uncertain writes, and simplify reads (9, 10, 13).
-- [ ] Finish · Count what disappeared, check behavior and leave unrelated cleanup out (14).
+- [x] Forget · Honor only the requested scope across memory, replay and the phone (1, 2, 6, 7).
+- [x] Recordings · Protect the right pendant, the last audio copy and the recoverable backup (3, 5, 4).
+- [x] Continuity · Keep one ask, one outcome and a restartable restore (8, 12, 11).
+- [x] Actions · Keep permissions and ownership through uncertain writes, and simplify reads (9, 10, 13).
+- [x] Finish · Count what disappeared, check behavior and leave unrelated cleanup out (14).
 
 ## Forget
 
@@ -76,8 +76,10 @@ Leave the duplicated sign-in rules alone for now. The existing shared package is
 
 Use focused tests at each step. Run Android checks separately from the root gate. Record untested hardware, platforms and providers. Compare production additions and removals against each change's base, separately report tests, generated output and docs. Count removed branches and duplicate reads. Rework net growth before calling the simplification done. Never trade away safeguards, regressions or useful recall to hit a number.
 
-## Review and next action
+## Outcome
 
-One independent review requested changes to copy matching, retained phone asks and recovery of uncertain reminders. The revised plan incorporates those findings. The revised decisions have not been independently cleared.
+The independent plan review and scoped rechecks resolved copy selection, phone reconciliation and uncertain reminders. All implementation milestones have focused synthetic proof. The settled answer cache stays because it holds action receipts. Android requires one confirmation even for a previously automatic selection. The host's existing 128 MiB body limit bounds snapshots. Pack uploads stay at 64 MiB.
 
-Full send authorized. The scoped recheck cleared phone and reminder decisions and requested selectable copy IDs, specified above. No live deletion, migration, external write or rollout. Before implementation, clear the revised decisions and start with the two exact-scope regression cases on synthetic data. Obtain explicit approval before migrating or discarding data or dropping regression cases.
+- The deletion parser and source option, redundant reads of messages, dependencies and action logs, and the second task pass are gone. The sign-in boundary stays. Maintained production code fell by 95 lines. Tests and fixtures grew by 730 lines. OpenAPI line count stayed flat.
+- The combined checks passed deletion, restore, connector, phone, action and layer cases, 13 Swift tests, 8 Android tests, type checking and loopback restores at 74.4 and 120 MiB. The 250-task fixture needs four reads instead of eight.
+- Root lint reports errors in untouched speaker, naming cache and wake model files. No live data, device, Windows host, live provider, production release or migration was exercised. Windows-origin restore paths used synthetic fixtures.

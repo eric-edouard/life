@@ -50,7 +50,9 @@ function fakeEvent(id: string) {
         end: e.allDay ? { date: e.to } : { dateTime: e.to },
         extendedProperties: { private: e.props },
         id,
-        ...(e.recurringEventId ? { recurringEventId: e.recurringEventId } : {}),
+        ...(e.recurringEventId !== undefined
+          ? { recurringEventId: e.recurringEventId }
+          : {}),
         start: e.allDay ? { date: e.from } : { dateTime: e.from },
       }
     : null;

@@ -675,7 +675,7 @@ Everything is in the CLI (`bun life memory …`), and the connector's tools are 
 - `repos [project|area|repo]` (CLI only): code repos by project and their last 30 days of commits; the directory is
   `Project.repos` in `truth/`, the repos Life inferred, marked so.
 - `delete '<json>' [--dry]` (CLI only; the connector's `delete_from_memory` and the main session do the same): what a
-  deletion would lose, one line per ref, with the digest of that exact set, and nothing written; with `--dry` it never
+  deletion reaches and which word-only matches remain (`retained`). Select intended matches by ID in `refs` and preview again. With `--dry` it never
   writes, else the same JSON with the preview's `confirm` writes it and reads its days again (`docs/glossary.md`,
   "deletion").
 - `runs`, `changes`, `observation` (and top-level `bun life status`): the status reads (`docs/status-reads.md`).
