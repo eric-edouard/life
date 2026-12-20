@@ -22,6 +22,7 @@ import { askFileRoutes } from "./ask-files-routes";
 import type { Admitted } from "./auth";
 import { admittedPort, ownerTokens } from "./auth";
 import { chatFileRoutes } from "./chat-files-routes";
+import { hostUpdateRoutes, watchServingConnector } from "./host-update-routes";
 import { startMacLinkOnceKeyed } from "./mac-link";
 import { createMcp } from "./mcp";
 import { createIssuer } from "./oauth";
@@ -74,6 +75,7 @@ export function serve() {
     local.stop();
     throw e;
   }
+  watchServingConnector(PUBLIC_PORT);
   startMacLinkOnceKeyed();
   // The web address's TLS end: the same routes behind its certificate, listened again on each renewal.
   let web: ReturnType<typeof Bun.serve> | undefined;
@@ -230,6 +232,7 @@ export function publicPortRoutes(
     .route("/", vaultRoutes())
     .route("/", vaultConnectRoute())
     .route("/", phoneReportingRoute())
+    .route("/", hostUpdateRoutes())
     .use(bodyLimit({ maxSize: BODY }))
     .route("/", life.app)
     .route("/", createMcp(life.issuer))

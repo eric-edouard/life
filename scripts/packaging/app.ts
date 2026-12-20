@@ -200,6 +200,7 @@ const buildMacApp = async (): Promise<void> => {
   ).trim();
   await Promise.all([
     cp(join(bin, "LifeApp"), join(contents, "MacOS", "Life")),
+    cp(join(bin, "LifeRecovery"), join(helpers, "LifeRecovery")),
     cp(join(bin, "life-eventkit"), join(helpers, "life-eventkit")),
     run(["ditto", join(bin, "Sparkle.framework"), framework]),
   ]);
@@ -209,6 +210,7 @@ const buildMacApp = async (): Promise<void> => {
   });
   // Inside out (no --deep): Sparkle's Autoupdate and Updater.app in parallel, then Sparkle.framework.
   await Promise.all([
+    sign(join(helpers, "LifeRecovery")),
     signWith(appEntitlements, join(helpers, "life-eventkit")),
     sign(join(framework, "Versions", "B", "Autoupdate")),
     sign(join(framework, "Versions", "B", "Updater.app")),

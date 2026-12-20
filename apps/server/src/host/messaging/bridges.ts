@@ -269,8 +269,8 @@ export async function healBridges(): Promise<void> {
  * The homeserver's install, each step a uv call on uv's own Python (`UV_MANAGED_PYTHON_ENV`), never the system's: its
  * venv, then Synapse into it. Privacy: the first run downloads Python from `releases.astral.sh` (Astral's mirror of
  * python-build-standalone; its GitHub release, `github.com`, only when the mirror fails) and Synapse with its packages
- * from PyPI (`pypi.org`, `files.pythonhosted.org`), carrying nothing of his but the Mac's IP address; later runs ask
- * PyPI for newer versions. Off: no messaging network added (SECURITY.md, "What leaves the Mac").
+ * from PyPI (`pypi.org`, `files.pythonhosted.org`), carrying nothing of his but the Mac's IP address; existing homeservers keep their
+ * installed version. Off: no messaging network added (SECURITY.md, "What leaves the Mac").
  */
 export const homeserverInstallStepsOf = (
   hasVenv: boolean,
@@ -278,7 +278,15 @@ export const homeserverInstallStepsOf = (
 ): { pip: InstallStep; venv?: InstallStep } => {
   const uvEnv = { ...env, ...UV_MANAGED_PYTHON_ENV };
   const venv = ["uv", "venv", "-q", "-p", "3.12", ".venv"];
-  const pip = ["uv", "pip", "install", "-q", "-p", PYTHON, "matrix-synapse"];
+  const pip = [
+    "uv",
+    "pip",
+    "install",
+    "-q",
+    "-p",
+    PYTHON,
+    "matrix-synapse==1.164.1",
+  ];
   return {
     pip: { cmd: [...pip, "qrcode"], env: uvEnv, timeout: 600_000 },
     ...(hasVenv ? {} : { venv: { cmd: venv, env: uvEnv, timeout: 300_000 } }),
@@ -409,7 +417,10 @@ async function addHomeserver(): Promise<void> {
   if (install.venv) {
     await run(install.venv);
   }
-  await run(install.pip);
+  // Never downgrade an existing homeserver or change its store while adding another network.
+  if (!(await isHomeserverInstalled())) {
+    await run(install.pip);
+  }
   if (!existsSync(HOMESERVER_YAML)) {
     await execOk(
       [

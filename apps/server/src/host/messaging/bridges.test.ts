@@ -59,6 +59,7 @@ const AFTER_INSTALL_MS = 600_000;
 describe("the homeserver's install on a Mac without developer tools", () => {
   it("runs every uv call on uv's own Python only, never the system's", async () => {
     const first = homeserverInstallStepsOf(false);
+    expect(first.pip.cmd).toContain("matrix-synapse==1.164.1");
     // A venv already made (a half-done try) installs Synapse alone, the same way.
     const again = homeserverInstallStepsOf(true);
     expect(

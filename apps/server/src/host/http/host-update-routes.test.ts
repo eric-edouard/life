@@ -1,0 +1,159 @@
+import { expect, test } from "bun:test";
+import { mkdtempSync, readdirSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
+import { MIN, realTime } from "../../core/clock";
+import { readJson, writeJson } from "../../core/files";
+import { admittedPort, type Verify } from "./auth";
+import { hostUpdateRoutes, watchServingConnector } from "./host-update-routes";
+
+const verify: Verify = (token) =>
+  Promise.resolve(
+    token
+      ? {
+          clientId: token,
+          scopes: ["life:read"],
+          extra:
+            token === "agent"
+              ? { agent: "worker" }
+              : token === "generic"
+                ? {}
+                : { phone: true },
+        }
+      : { refusal: "invalid", why: "no token" }
+  );
+const fixture = () => {
+  const dir = mkdtempSync(join(tmpdir(), "test-host-update-"));
+  const at = realTime();
+  const host = {
+    dir,
+    enabled: () => true,
+    now: () => at,
+    paired: (id: string) => id === "phone",
+  };
+  const app = admittedPort(hostUpdateRoutes(host), verify);
+  const status = {
+    at,
+    platform: "windows",
+    current: "1.2.3",
+    target: "1.3.0",
+    notes: "Faster startup",
+    phase: "available",
+    offerId: crypto.randomUUID(),
+  };
+  const publish = (fields: object) =>
+    writeJson(join(dir, "status.json"), { ...status, ...fields });
+  publish({});
+  const request = (token: string, body?: unknown) =>
+    app.request("/host-update", {
+      method: body ? "POST" : "GET",
+      headers: {
+        authorization: "Bearer " + token,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify(body),
+    });
+  const decision = { action: "update", offerId: status.offerId };
+  return {
+    dir,
+    app,
+    request,
+    host,
+    status,
+    publish,
+    decision,
+    [Symbol.dispose]() {
+      rmSync(dir, { recursive: true, force: true });
+    },
+  };
+};
+
+test("a host offer is private to the still-paired phone, including after opt-out", async () => {
+  using f = fixture();
+  for (const token of ["", "generic", "agent", "revoked"]) {
+    for (const body of [undefined, f.decision]) {
+      const res = await f.request(token, body);
+      expect(res.status).toBe(token ? 403 : 401);
+    }
+  }
+  const res = await f.request("phone");
+  expect(res.headers.get("cache-control")).toBe("no-store");
+  const { at, ...publicOffer } = f.status;
+  expect(await res.json()).toEqual(publicOffer);
+  f.host.enabled = () => false;
+  expect((await f.request("phone", f.decision)).status).toBe(403);
+  expect((await f.request("phone")).status).toBe(403);
+  expect(readdirSync(f.dir)).toEqual(["status.json"]);
+});
+
+test("no command for a stale, oversized, malformed or desktop-only publication", async () => {
+  using f = fixture();
+  for (const fields of [
+    { at: f.status.at - MIN },
+    { at: f.status.at + 1 },
+    { phase: "desktop", offerId: undefined },
+    { target: f.status.current },
+    { notes: "x".repeat(2001) },
+    { notes: "x".repeat(17000) },
+    { path: "/tmp/other" },
+    { offerId: crypto.randomUUID() },
+  ]) {
+    f.publish(fields);
+    expect((await f.request("phone", f.decision)).status).toBe(409);
+  }
+  f.publish({});
+  for (const fields of [
+    { offerId: "../x" },
+    { action: "replace" },
+    { url: "https://example.invalid" },
+    { target: "2.0.0" },
+    { at: 1 },
+  ]) {
+    expect(
+      (await f.request("phone", { ...f.decision, ...fields })).status
+    ).toBe(400);
+  }
+  expect((await f.request("phone", { action: "x".repeat(10000) })).status).toBe(
+    413
+  );
+  expect(readdirSync(f.dir)).toEqual(["status.json"]);
+});
+
+test("competing taps publish exactly one decision and a receipt never asserts installation", async () => {
+  using f = fixture();
+  const choices = [f.decision, { ...f.decision, action: "later" }];
+  const responses = await Promise.all(
+    choices.map((choice) => f.request("phone", choice))
+  );
+  const codes = responses.map((r) => r.status);
+  expect([...codes].sort()).toEqual([202, 409]);
+  const file = join(f.dir, `decision-${f.status.offerId}.json`);
+  expect(readJson(file)).toEqual({
+    ...choices[codes.indexOf(202)],
+    at: f.status.at,
+  });
+  expect((await f.request("phone", f.decision)).status).toBe(409);
+  expect(readJson(join(f.dir, "status.json"))).toEqual(f.status);
+});
+
+test("recovery gets fresh process evidence only through a serving connector", async () => {
+  using f = fixture();
+  const server = Bun.serve({
+    hostname: "127.0.0.1",
+    port: 0,
+    fetch: f.app.fetch,
+  });
+  const timer = watchServingConnector(server.port!, f.dir);
+  try {
+    const at = join(f.dir, "serving.json");
+    for (let i = 0; i < 100 && !readJson(at); i++) await Bun.sleep(10);
+    expect(readJson(at)).toMatchObject({
+      pid: process.pid,
+      at: expect.any(Number),
+    });
+  } finally {
+    clearInterval(timer);
+    server.stop(true);
+  }
+});

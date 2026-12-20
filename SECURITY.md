@@ -565,8 +565,7 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
   bridges' homeserver, through uv (`homeserverInstallStepsOf`, `host/messaging/bridges.ts`), when he adds his first
   messaging network: uv's own Python, once, from releases.astral.sh (Astral's mirror of python-build-standalone),
   falling back to its GitHub release (`github.com`) only when the mirror fails, and Synapse
-  with its packages from PyPI (`pypi.org`, `files.pythonhosted.org`), each time a network is added, which also asks
-  PyPI for newer versions; never the system's Python. Off: no messaging network added.
+  with its packages from PyPI (`pypi.org`, `files.pythonhosted.org`) when missing, pinned for new installs. Existing homeservers keep their version, never the system's Python. Off: no messaging network added.
   Building Life from source downloads its pinned tools from their GitHub releases and git's source from
   `cdn.kernel.org`, each checked the same way.
   Building the embedded T3 server (`scripts/packaging/embedded-t3-build.ts`, a developer's build, never on his Mac
@@ -615,6 +614,11 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
   one line to `memory/instructions.jsonl` from his words or his tap (`via: "tap"`). Owner's token only. A steered call
   could add a wrong rule: an `out` or `suppress` closes the open matters it covers at once, each reopened by his Undo,
   and the line is replaced, ended or deleted (`delete_from_memory` on its `ins_…`).
+- Paired computer updates (owner's instruction of 20 Dec 2026). Only the owner's still-paired native phone can read
+  `GET /host-update` and post one Update or Later decision for a fresh host-generated offer. No generic client or agent.
+  Only versions, platform, approved plain-text notes, status, deferral and an opaque offer ID reach the phone. Commands
+  contain the ID and choice only. The local updater rechecks eligibility. Opt out with `updateChecks`. No new remote
+  service, installer command, path or URL comes from the phone. Host health and recovery files remain local.
 - Settings' writes outside the gate (his yes of 9 Dec 2026), owner's token only: `open_mac_setup_step` opens a Mac step's pane
   on his Mac and changes nothing; `revoke_paired_app`, after his "Are you sure?", ends one paired app's tokens at once
   (`ownerTokens` refuses a token whose client is gone) and its phone's Mac link; `change_design` sets a thread design

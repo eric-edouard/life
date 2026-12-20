@@ -105,6 +105,15 @@ that safe.
 
 ## The phone
 
+### Computer updates
+
+On his instruction of 20 Dec 2026, the paired phone shows a computer update inline in the Life thread
+and in Settings. It reads the live offer, with the current and offered versions and release notes.
+It creates no request in memory. An eligible offer gives Update and Later. Later quiets the reminder and
+leaves the offer in Settings. Unsupported or unverified installs direct the owner to the computer.
+The phone never resends an install choice. During a restart it reconnects and waits for the host to report
+verified success or recovery. A prolonged loss of contact leaves the outcome unconfirmed.
+
 The dated picks behind each line are in [`design/philosophy.md`](design/philosophy.md).
 
 - When an Ask Life turn confirms writes, the phone shows them above the reply (and even if the turn later fails or
