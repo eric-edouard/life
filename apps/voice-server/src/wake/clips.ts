@@ -123,12 +123,17 @@ export async function extractWakeClips(
   let skipped = 0;
 
   for (const ex of examples) {
-    if (!ex.jobId) {
+    if (ex.jobId === null || ex.jobId === "") {
       skipped += 1;
       continue;
     }
     const job = jobById.get(ex.jobId);
-    if (!job?.objectKey || !job.map) {
+    if (
+      job?.objectKey === undefined ||
+      job.objectKey === null ||
+      job.objectKey === "" ||
+      job.map === null
+    ) {
       skipped += 1;
       continue;
     }

@@ -12,6 +12,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
 import { quietRanges, transcriptionJobs } from "@voice/db/schema";
+import { z } from "zod";
 
 import { joinOggOpus, pendantOggOpus } from "../cut/audio";
 import { memoryAudioStore } from "../store/index";
@@ -230,9 +231,13 @@ describe("createWakeFlywheel", () => {
     const counts: number[] = [];
     const fw = createWakeFlywheel({
       ...inputs,
-      runTrainer: async ({ stateDir }) => {
+      runTrainer: ({ stateDir }) => {
         counts.push(readWakeSeedStatus({ ...opts, stateDir }).count);
-        return { ok: true, status: "holdout_collecting", holdoutPositives: 0 };
+        return Promise.resolve({
+          ok: true,
+          status: "holdout_collecting",
+          holdoutPositives: 0,
+        });
       },
     });
     const assessment = driftedAssessment();
@@ -263,15 +268,15 @@ describe("createWakeFlywheel", () => {
       db,
       getLoadAvg1m: () => load,
       platform: "darwin",
-      runTrainer: async () => {
+      runTrainer: () => {
         trainerCalls += 1;
-        return {
+        return Promise.resolve({
           holdoutPositives: 16,
           ok: true,
           promotedSha: "c".repeat(64),
           requiredHoldoutPositives: 15,
           status: "promoted",
-        };
+        });
       },
       stateDir,
     });
@@ -315,22 +320,22 @@ describe("createWakeFlywheel", () => {
       db,
       getLoadAvg1m: () => 1,
       platform: "darwin",
-      runTrainer: async () => {
+      runTrainer: () => {
         calls += 1;
         if (!available) {
-          return {
+          return Promise.resolve({
             missing: ["python:livekit.wakeword_train"],
             ok: false,
             status: "unavailable",
-          };
+          });
         }
-        return {
+        return Promise.resolve({
           holdoutPositives: 16,
           ok: true,
           promotedSha: "d".repeat(64),
           requiredHoldoutPositives: 15,
           status: "promoted",
-        };
+        });
       },
       stateDir,
     });
@@ -416,12 +421,14 @@ describe("createWakeFlywheel", () => {
       { encoding: "utf-8" }
     );
     expect(res.status).toBe(0);
-    const out = JSON.parse(res.stdout.trim()) as {
-      holdoutPositives: number;
-      ok: boolean;
-      requiredHoldoutPositives: number;
-      status: string;
-    };
+    const out = z
+      .object({
+        holdoutPositives: z.number(),
+        ok: z.boolean(),
+        requiredHoldoutPositives: z.number(),
+        status: z.string(),
+      })
+      .parse(JSON.parse(res.stdout.trim()) as unknown);
     expect(out.ok).toBe(true);
     expect(out.status).toBe("holdout_collecting");
     expect(out.holdoutPositives).toBe(1);
@@ -451,10 +458,9 @@ describe("createWakeFlywheel", () => {
       { encoding: "utf-8" }
     );
     expect(postDeploy.status).toBe(0);
-    const postOut = JSON.parse(postDeploy.stdout.trim()) as {
-      holdoutPositives: number;
-      status: string;
-    };
+    const postOut = z
+      .object({ holdoutPositives: z.number(), status: z.string() })
+      .parse(JSON.parse(postDeploy.stdout.trim()) as unknown);
     expect(postOut.status).toBe("holdout_collecting");
     expect(postOut.holdoutPositives).toBe(0);
   });
@@ -488,11 +494,13 @@ describe("createWakeFlywheel", () => {
       { encoding: "utf-8" }
     );
     expect(pyCheck.status).toBe(0);
-    const result = JSON.parse(pyCheck.stdout.trim()) as {
-      cfgExists: boolean;
-      cfgText: string;
-      missing: string[];
-    };
+    const result = z
+      .object({
+        cfgExists: z.boolean(),
+        cfgText: z.string(),
+        missing: z.array(z.string()),
+      })
+      .parse(JSON.parse(pyCheck.stdout.trim()) as unknown);
     expect(result.cfgExists).toBe(true);
     expect(result.cfgText).toContain('wakeword: "hey life"');
     expect(result.missing).not.toContain("dataset:pendant_neg.npy");

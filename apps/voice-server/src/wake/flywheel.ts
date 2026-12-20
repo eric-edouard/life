@@ -18,10 +18,10 @@ import {
 } from "node:fs";
 import { loadavg } from "node:os";
 import { dirname, isAbsolute, join, resolve } from "node:path";
-import { fileURLToPath } from "node:url";
 
 import { clock } from "@life/server/src/core/clock";
 import type { Db } from "@voice/db";
+import { z } from "zod";
 
 import { activeWakeModelPath, wakeStateDirOf } from "../routes/wake-model";
 import type { Config } from "../services";
@@ -35,6 +35,16 @@ const MAX_MAC_LOAD_1M = 12;
 const RETRAIN_COOLDOWN_MS = 30 * 60_000;
 const TRAINER_TIMEOUT_MS = 15 * 60_000;
 const MIN_INDEPENDENT_HOLDOUT = 15;
+
+const trainerResultZ = z.object({
+  holdoutPositives: z.number().optional(),
+  missing: z.array(z.string()).optional(),
+  ok: z.boolean(),
+  promotedSha: z.string().optional(),
+  rejectionReason: z.string().optional(),
+  requiredHoldoutPositives: z.number().optional(),
+  status: z.enum(["holdout_collecting", "promoted", "rejected", "unavailable"]),
+});
 
 export type FlywheelOutcome =
   | "holdout_collecting"
@@ -105,7 +115,7 @@ export function defaultScriptPath(platform = process.platform): string | null {
     return existsSync(script) ? script : null;
   }
   const envPath = process.env.WAKE_RETRAIN_SCRIPT;
-  if (envPath && existsSync(envPath)) {
+  if (envPath !== undefined && envPath !== "" && existsSync(envPath)) {
     return envPath;
   }
   // Packaged Life.app (Contents/Helpers/voice-server -> Contents/Resources/retrain-wake-model.py)
@@ -130,19 +140,22 @@ export function defaultPythonBin(
   stateDir?: string,
   platform = process.platform
 ): string | null {
-  const venvPython = stateDir
-    ? join(
-        stateDir,
-        "wake-eval",
-        ".venv",
-        ...(platform === "win32"
-          ? ["Scripts", "python.exe"]
-          : ["bin", "python"])
-      )
-    : undefined;
+  const venvPython =
+    stateDir !== undefined && stateDir !== ""
+      ? join(
+          stateDir,
+          "wake-eval",
+          ".venv",
+          ...(platform === "win32"
+            ? ["Scripts", "python.exe"]
+            : ["bin", "python"])
+        )
+      : undefined;
   if (platform === "win32") {
     const bin = process.env.WAKE_RETRAIN_PYTHON ?? venvPython;
-    return bin && isAbsolute(bin) && existsSync(bin) ? bin : null;
+    return bin !== undefined && bin !== "" && isAbsolute(bin) && existsSync(bin)
+      ? bin
+      : null;
   }
   const candidates = [
     process.env.WAKE_RETRAIN_PYTHON,
@@ -176,10 +189,12 @@ function readState(statePath: string): FlywheelState {
     return { ...DEFAULT_STATE };
   }
   try {
-    const raw = JSON.parse(
-      readFileSync(statePath, "utf-8")
-    ) as Partial<FlywheelState>;
-    return { ...DEFAULT_STATE, ...raw };
+    const raw = JSON.parse(readFileSync(statePath, "utf-8")) as unknown;
+    if (raw === null || typeof raw !== "object") {
+      return { ...DEFAULT_STATE };
+    }
+    const partial = raw as Partial<FlywheelState>;
+    return { ...DEFAULT_STATE, ...partial };
   } catch {
     return { ...DEFAULT_STATE };
   }
@@ -215,7 +230,7 @@ function spawnTrainer(
       "--threshold",
       String(args.threshold),
     ];
-    if (args.deployedAt) {
+    if (args.deployedAt !== null && args.deployedAt !== "") {
       cliArgs.push("--deployed-at", args.deployedAt);
     }
     const child = spawn(pythonBin, cliArgs, {
@@ -255,7 +270,7 @@ function spawnTrainer(
       clearTimeout(timer);
       const lastLine = stdout.trim().split("\n").at(-1) ?? "";
       try {
-        const parsed = JSON.parse(lastLine) as TrainerResult;
+        const parsed = trainerResultZ.parse(JSON.parse(lastLine) as unknown);
         resolvePromise(parsed);
       } catch {
         resolvePromise({
@@ -278,13 +293,18 @@ export function createWakeFlywheel(deps: FlywheelDeps): WakeFlywheel {
   const platform = deps.platform ?? process.platform;
   const stateDir = deps.stateDir ?? wakeStateDirOf(platform);
   const supported = platform === "darwin" || platform === "win32";
-  if (!supported || !stateDir || !isAbsolute(stateDir)) {
+  if (
+    !supported ||
+    stateDir === null ||
+    stateDir === "" ||
+    !isAbsolute(stateDir)
+  ) {
     const state = (): FlywheelState => ({
       ...DEFAULT_STATE,
       outcome: supported ? "unavailable" : "unsupported_platform",
       missingPrerequisites: supported ? ["state_dir"] : [],
     });
-    return { state, tick: async () => state() };
+    return { state, tick: () => Promise.resolve(state()) };
   }
   const evalDir = join(stateDir, "wake-eval");
   const workRoot = join(evalDir, "flywheel-work");
@@ -334,14 +354,14 @@ export function createWakeFlywheel(deps: FlywheelDeps): WakeFlywheel {
       const pythonBin = deps.pythonBin ?? defaultPythonBin(stateDir, platform);
       const scriptPath = deps.scriptPath ?? defaultScriptPath(platform);
       const missing: string[] = [];
-      if (!activeModelPath) {
+      if (activeModelPath === null || activeModelPath === "") {
         missing.push("active_model");
       }
       if (!deps.runTrainer) {
-        if (!pythonBin) {
+        if (pythonBin === null || pythonBin === "") {
           missing.push("python3");
         }
-        if (!scriptPath) {
+        if (scriptPath === null || scriptPath === "") {
           missing.push("retrain_script");
         }
       }

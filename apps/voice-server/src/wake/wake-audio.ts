@@ -66,7 +66,11 @@ export async function decodeWakeWav(
       }
       const frame = decoder.decodeFrame(packet);
       const samples = frame.channelData[0];
-      if (frame.errors.length || !samples?.length) {
+      if (
+        frame.errors.length > 0 ||
+        samples === undefined ||
+        samples.length === 0
+      ) {
         return null;
       }
       const end = Math.min(samples.length, start + frames - at);
