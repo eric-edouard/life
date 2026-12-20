@@ -395,6 +395,13 @@ test("baselines: tableOf reads Sets, Maps, templates and nested tables", () => {
   expect(tableOf(text, "MISSING")).toBeUndefined();
 });
 
+test("baselines: tableOf skips comments, whose `;` or quote ends nothing", () => {
+  const text =
+    'const N = {\n  // the owner\'s yes; kept at 10\n  "a": 1, /* b; c */\n  "d": 2,\n};\nconst M = 3;';
+  expect(tableOf(text, "N")).toEqual({ a: 1, d: 2 });
+  expect(tableOf(text, "M")).toBe(3);
+});
+
 test("baselines: every registered table reads, and every ratchet-named table is registered", () => {
   for (const [file, name] of CODE_TABLES) {
     expect(

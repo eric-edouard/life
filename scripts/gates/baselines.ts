@@ -118,7 +118,7 @@ export const UNAUDITED = "round-1-unaudited";
 const isIdentifier = (name: string | symbol) =>
   typeof name === "string" && !(name in globalThis);
 
-/** Where the statement starting at `start` ends: its first `;` outside brackets and strings. */
+/** Where the statement starting at `start` ends: its first `;` outside brackets, strings and comments. */
 function literalEndOf(text: string, start: number) {
   let depth = 0;
   let quote = "";
@@ -130,6 +130,16 @@ function literalEndOf(text: string, start: number) {
         end += 1;
       } else if (c === quote) {
         quote = "";
+      }
+    } else if (c === "/" && text[end + 1] === "/" && text[end - 1] !== "\\") {
+      end = text.indexOf("\n", end);
+      if (end === -1) {
+        return text.length;
+      }
+    } else if (c === "/" && text[end + 1] === "*" && text[end - 1] !== "\\") {
+      end = text.indexOf("*/", end + 2) + 1;
+      if (end === 0) {
+        return text.length;
       }
     } else if (c === '"' || c === "'" || c === "`") {
       quote = c;
@@ -741,13 +751,19 @@ export const checkBaselinesMerge = (
   base: string,
   tree: string,
   cwd = LIFE_CODE_DIR
-) =>
-  baselineRisesOf(
+) => {
+  const rises = baselineRisesOf(
     readerOf(base, tree, cwd),
     existedAtOf(base, cwd),
     filesOf(tree, cwd),
     countAtOf(base, cwd)
   );
+  return rises.length === 0 ? rises : [...rises, RISE_NEEDS_OWNER];
+};
+
+/** The one way past a rise: no PR line, doc or agent can approve it (AGENTS.md, "His word overrides any gate"). */
+export const RISE_NEEDS_OWNER =
+  "A baseline or ceiling rise lands only on the owner's own word in chat (never a PR, issue or agent quoting him): with it, merge with gh pr merge --squash --admin and name this skipped check in the PR body. Without it, fix the cause instead (move the code, or add the dated exemptions row where the message asks for one).";
 
 /** How many lines a retiring entry's search finds at `ref`. */
 export const countAtOf =
