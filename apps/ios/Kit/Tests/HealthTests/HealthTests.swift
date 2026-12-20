@@ -88,6 +88,31 @@ private func keys(_ value: some Encodable) throws -> Set<String> {
     #expect(sent["lastErrorStatus"] as? Int == 413 && sent["heavyWorkAllowed"] as? Bool == false)
 }
 
+@Test func heartbeatExportsOnlyLiveCurrentChargingStatus() {
+    func beat(_ status: CaptureStatus) -> Heartbeat {
+        Heartbeat(
+            reason: .periodic, at: now, build: build, status: status, connectionSince: now, lastContact: nil,
+            phone: .init(batteryLevel: 0.5, charging: false, freeBytes: 1 << 33, lowPowerMode: false),
+            wakeLog: WakeLog())
+    }
+
+    var live = CaptureStatus()
+    live.connection = .ready(pendantID)
+    live.charging = Observed(.charging, at: now.addingTimeInterval(-10))
+    #expect(beat(live).pendant.charging == "charging")
+
+    live.charging = Observed(.notCharging, at: now.addingTimeInterval(-10))
+    #expect(beat(live).pendant.charging == nil)
+
+    live.charging = Observed(.charging, at: now.addingTimeInterval(-400))
+    #expect(beat(live).pendant.charging == nil, "stale charging is omitted")
+
+    var resting = CaptureStatus()
+    resting.connection = .resting(pendantID)
+    resting.charging = Observed(.charging, at: now.addingTimeInterval(-10))
+    #expect(beat(resting).pendant.charging == nil, "disconnected charging is omitted")
+}
+
 private struct TestFrame: StackFrame {
     var binaryUUID: UUID?
     var address: UInt64?

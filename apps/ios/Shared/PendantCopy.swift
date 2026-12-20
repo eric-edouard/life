@@ -40,11 +40,10 @@ nonisolated extension PendantSnapshot {
         return (pending ?? "") + state + (batteryPhrase(now: now).map { " · \($0)" } ?? "")
     }
 
-    /// "battery 82%", "battery 82%, charging", or "battery 82% at 14:02" when that's old news.
+    /// "battery 82%", "battery 82%, charging", "battery 82%, charge unknown", or "battery 82% at 14:02".
     func batteryPhrase(now: Date) -> String? {
         guard let battery else { return nil }
-        let fresh = batteryIsCurrent(now: now)
-        let charging = fresh && isChargingCurrent(now: now) ? ", charging" : ""
-        return "battery \(battery.value)%" + (fresh ? charging : " at \(battery.at.moment)")
+        guard batteryIsCurrent(now: now) else { return "battery \(battery.value)% at \(battery.at.moment)" }
+        return "battery \(battery.value)%" + liveChargeReading(now: now).liveSuffix()
     }
 }

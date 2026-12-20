@@ -118,14 +118,15 @@ final class IncidentNotifier: NSObject {
     }
 
     func update(_ status: CaptureStatus, phoneFreeBytes: Int64?, pagesWaitingOnOwner: Bool?) {
+        let now = Date.now
         let effects = reducer.reduce(
             status, phoneFreeBytes: phoneFreeBytes, settings: Settings.shared.alerts,
-            pagesWaitingOnOwner: pagesWaitingOnOwner)
+            pagesWaitingOnOwner: pagesWaitingOnOwner, now: now)
         if !effects.isEmpty {
             do { defaults.set(try JSONEncoder().encode(reducer), forKey: Self.stateKey) } catch { _ = report(error) }
         }
         let before = changes
-        let changeEffects = changes.reduce(status, now: .now)
+        let changeEffects = changes.reduce(status, now: now)
         if changes != before { defaults.set(try? JSONEncoder().encode(changes), forKey: Self.changesKey) }
         guard !effects.isEmpty || !changeEffects.isEmpty else { return }
         Task { await perform(effects + changeEffects) }

@@ -103,33 +103,43 @@ private func reading(
     @Test func staleOrUnknownChargingNeverCountsAsActiveCharging() {
         var status = healthy()
         status.batteryPercent = Observed(1, at: now - 6)
-        // Fresh battery + stale charging reading: never treated as charging now.
+        // Fresh battery + stale charging reading: unknown charge state, never charging or drain estimate.
         status.charging = Observed(.charging, at: now - 400)
+        #expect(status.liveChargeReading(now: now) == .unknown)
+        #expect(status.liveChargeReading(now: now).liveSuffix(timeLeft: "14 hr") == ", charge unknown")
         #expect(!status.isChargingCurrent(now: now))
         #expect(reading(status).lowBattery == 1)
-        #expect(!PendantSnapshot(status, previous: nil).isChargingCurrent(now: now))
+        #expect(PendantSnapshot(status, previous: nil).liveChargeReading(now: now) == .unknown)
 
-        // Fresh charging reading while connected: active charging suppresses low battery.
+        // Fresh charging reading while connected: active charging suppresses low battery and drain estimate.
         status.charging = Observed(.charging, at: now - 6)
+        #expect(status.liveChargeReading(now: now) == .charging)
+        #expect(status.liveChargeReading(now: now).liveSuffix(timeLeft: "14 hr") == ", charging")
         #expect(status.isChargingCurrent(now: now))
         #expect(reading(status).lowBattery == nil)
-        #expect(PendantSnapshot(status, previous: nil).isChargingCurrent(now: now))
+        #expect(PendantSnapshot(status, previous: nil).liveChargeReading(now: now) == .charging)
 
-        // Explicit not charging and unknown (nil) both report not charging.
+        // Confirmed not charging is distinct from unknown and carries an optional drain estimate.
         status.charging = Observed(.notCharging, at: now - 6)
+        #expect(status.liveChargeReading(now: now) == .notCharging)
+        #expect(status.liveChargeReading(now: now).liveSuffix() == "")
+        #expect(status.liveChargeReading(now: now).liveSuffix(timeLeft: "14 hr") == ", about 14 hr left")
         #expect(!status.isChargingCurrent(now: now))
         #expect(reading(status).lowBattery == 1)
+        #expect(PendantSnapshot(status, previous: nil).liveChargeReading(now: now) == .notCharging)
 
         // Connected snapshot with unknown charging never inherits an earlier link's charging flag.
         let previous = PendantSnapshot(link: .notConnected, charging: Observed(true, at: now - 6))
         status.charging = nil
         let connected = PendantSnapshot(status, previous: previous)
         #expect(connected.charging == nil)
+        #expect(connected.liveChargeReading(now: now) == .unknown)
         #expect(!connected.isChargingCurrent(now: now))
 
         // Disconnected / resting with a recent timestamp is an old report, never live charging.
         status.connection = .resting(pendant)
         status.charging = Observed(.charging, at: now - 6)
+        #expect(status.liveChargeReading(now: now) == .unknown)
         #expect(!status.isChargingCurrent(now: now))
     }
 

@@ -213,22 +213,33 @@ private struct Pipeline {
 }
 
 @Suite struct ConfigurableAlerts {
-    private func battery(_ percent: Int, charging: Bool = false) -> CaptureStatus {
+    private func battery(
+        _ percent: Int, charging: Bool = false, connected: Bool = true, chargingAt: Date = t0
+    ) -> CaptureStatus {
         status {
+            $0.connection = connected ? .ready(pendant) : .resting(pendant)
             $0.batteryPercent = Observed(percent, at: t0)
-            if charging { $0.charging = Observed(.charging, at: t0) }
+            if charging { $0.charging = Observed(.charging, at: chargingAt) }
         }
     }
 
     @Test func lowBatteryOncePerDischargeRearmedByCharging() {
         var reducer = IncidentReducer()
-        #expect(reducer.reduce(battery(25), phoneFreeBytes: nil).isEmpty)
-        #expect(reducer.reduce(battery(20), phoneFreeBytes: nil) == [.post(.batteryLow)])
-        #expect(reducer.reduce(battery(12), phoneFreeBytes: nil).isEmpty, "once per discharge")
-        #expect(reducer.reduce(battery(22), phoneFreeBytes: nil).isEmpty, "a wobble above the threshold isn't a charge")
-        #expect(reducer.reduce(battery(12, charging: true), phoneFreeBytes: nil) == [.clear(.batteryLow)])
-        #expect(reducer.reduce(battery(18), phoneFreeBytes: nil) == [.post(.batteryLow)], "next discharge")
-        #expect(reducer.reduce(battery(35), phoneFreeBytes: nil) == [.clear(.batteryLow)], "charged elsewhere")
+        #expect(reducer.reduce(battery(25), phoneFreeBytes: nil, now: t0).isEmpty)
+        #expect(reducer.reduce(battery(20), phoneFreeBytes: nil, now: t0) == [.post(.batteryLow)])
+        #expect(reducer.reduce(battery(12), phoneFreeBytes: nil, now: t0).isEmpty, "once per discharge")
+        #expect(
+            reducer.reduce(battery(22), phoneFreeBytes: nil, now: t0).isEmpty,
+            "a wobble above the threshold isn't a charge")
+        #expect(
+            reducer.reduce(battery(12, charging: true, connected: false), phoneFreeBytes: nil, now: t0).isEmpty,
+            "a disconnected charging flag never clears low battery")
+        #expect(
+            reducer.reduce(battery(12, charging: true, chargingAt: t0 - 400), phoneFreeBytes: nil, now: t0).isEmpty,
+            "a stale charging flag never clears low battery")
+        #expect(reducer.reduce(battery(12, charging: true), phoneFreeBytes: nil, now: t0) == [.clear(.batteryLow)])
+        #expect(reducer.reduce(battery(18), phoneFreeBytes: nil, now: t0) == [.post(.batteryLow)], "next discharge")
+        #expect(reducer.reduce(battery(35), phoneFreeBytes: nil, now: t0) == [.clear(.batteryLow)], "charged elsewhere")
     }
 
     @Test func thresholdsAndTogglesComeFromSettings() {

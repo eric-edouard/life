@@ -278,11 +278,13 @@ extension CaptureStatus {
     /// at 31 % hours ago is read again (Check again) before an overwrite-only update may start.
     public static let omiUpdatePowerMaxAge: TimeInterval = 600
 
-    /// The battery and charger readings an update may start on: only recent ones.
+    /// The battery and charger readings an update may start on: battery must be recent, and charging counts only on a
+    /// live `.ready` connection so an unplugged pendant can never authorize an overwrite-only low-battery update.
     public func omiUpdatePower(now: Date = .now) -> (battery: Int?, isCharging: Bool) {
         func recent<V>(_ observed: Observed<V>?) -> V? {
             observed.flatMap { now.timeIntervalSince($0.at) <= Self.omiUpdatePowerMaxAge ? $0.value : nil }
         }
-        return (recent(batteryPercent), recent(charging) == .charging)
+        let isConnected = if case .ready = connection { true } else { false }
+        return (recent(batteryPercent), isConnected && recent(charging) == .charging)
     }
 }

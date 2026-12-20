@@ -94,11 +94,11 @@ public struct IncidentReducer: Sendable, Codable, Equatable {
     /// `pagesWaitingOnOwner`: whether the source store has a conflicting or held page open, `nil` until read.
     public mutating func reduce(
         _ status: CaptureStatus, phoneFreeBytes: Int64?, settings: AlertSettings = AlertSettings(),
-        pagesWaitingOnOwner: Bool? = nil
+        pagesWaitingOnOwner: Bool? = nil, now: Date = .now
     ) -> [IncidentEffect] {
         var effects: [IncidentEffect] = []
         for alert in IncidentAlert.allCases where alert != .noContact {
-            switch evaluate(alert, status, phoneFreeBytes, settings, pagesWaitingOnOwner) {
+            switch evaluate(alert, status, phoneFreeBytes, settings, pagesWaitingOnOwner, now: now) {
             case .active where !notified.contains(alert):
                 notified.insert(alert)
                 effects.append(.post(alert))
@@ -120,7 +120,7 @@ public struct IncidentReducer: Sendable, Codable, Equatable {
 
     private func evaluate(
         _ alert: IncidentAlert, _ status: CaptureStatus, _ phoneFree: Int64?, _ settings: AlertSettings,
-        _ pagesWaitingOnOwner: Bool?
+        _ pagesWaitingOnOwner: Bool?, now: Date
     ) -> Evidence {
         let incidents = status.incidents
         switch alert {
@@ -151,9 +151,9 @@ public struct IncidentReducer: Sendable, Codable, Equatable {
             if free < Double(settings.lowPendantStoragePercent) { return .active }
             if free >= Double(settings.lowPendantStoragePercent + Self.rearmMargin) { return .recovered }
         case .batteryLow:
-            // Charging, or a level well above the threshold (charged away from the phone), re-arms it.
+            // Live charging, or a level well above the threshold (charged away from the phone), re-arms it.
             guard settings.lowBattery, let battery = status.batteryPercent?.value else { break }
-            if status.charging?.value == .charging || battery >= settings.lowBatteryPercent + Self.rearmMargin {
+            if status.isChargingCurrent(now: now) || battery >= settings.lowBatteryPercent + Self.rearmMargin {
                 return .recovered
             }
             if battery <= settings.lowBatteryPercent { return .active }

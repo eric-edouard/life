@@ -138,9 +138,17 @@ public struct PendantSnapshot: Sendable, Codable, Equatable {
         battery.map { EvidenceFreshness.isCurrent($0.at, connected: link == .connected, now: now) } == true
     }
 
+    /// Current charge state on a live connection, `.unknown` when disconnected, unread or stale.
+    public func liveChargeReading(now: Date) -> ChargeReading {
+        guard let charging, EvidenceFreshness.isCurrent(charging.at, connected: link == .connected, now: now) else {
+            return .unknown
+        }
+        return charging.value ? .charging : .notCharging
+    }
+
     /// True only when a connected Pendant confirmed it is charging within one sync cycle.
     public func isChargingCurrent(now: Date) -> Bool {
-        charging.map { $0.value && EvidenceFreshness.isCurrent($0.at, connected: link == .connected, now: now) } == true
+        liveChargeReading(now: now) == .charging
     }
 
     /// When a current level turns last known, for surfaces that judge it on their own clock.

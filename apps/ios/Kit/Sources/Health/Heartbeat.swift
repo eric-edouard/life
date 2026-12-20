@@ -169,8 +169,16 @@ public struct Heartbeat: Codable, Sendable, Equatable {
                 pages: $0.value.pages, estimatedSeconds: $0.value.estimatedDuration.map { $0 / .seconds(1) },
                 observedAt: $0.at)
         }
+        let liveCharging: String? =
+            if case .ready = status.connection, let charging = status.charging,
+                EvidenceFreshness.isCurrent(charging.at, connected: true, now: now)
+            {
+                charging.value.caseName
+            } else {
+                nil
+            }
         pendant = Pendant(
-            batteryPercent: status.batteryPercent?.value, charging: status.charging.flatMap(\.value.caseName),
+            batteryPercent: status.batteryPercent?.value, charging: liveCharging,
             freePages: status.storage?.value.freePages, totalPages: status.storage?.value.totalPages)
         self.phone = phone
         // One name per kind: held pages no longer fill the Pendant, so their incidents can run to thousands.

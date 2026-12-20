@@ -284,12 +284,14 @@ public actor CoreBluetoothTransport: PendantTransport {
     }
 
     fileprivate func didUpdateValue(_ characteristic: CBCharacteristic, value: Data?) {
+        if characteristic.uuid == omiChargingStatusUUID {
+            continuation.yield(.chargingStatus(value.flatMap(OmiGATT.parseChargingStatus)))
+            return
+        }
         guard let value else { return }
         switch characteristic.uuid {
         case dataUUID, omiControlUUID: continuation.yield(.notification(value))
         case batteryLevelUUID: if let level = value.first { continuation.yield(.batteryLevel(Int(level))) }
-        case omiChargingStatusUUID:
-            if let isCharging = OmiGATT.parseChargingStatus(value) { continuation.yield(.chargingStatus(isCharging)) }
         case firmwareRevisionUUID:
             continuation.yield(.firmwareRevision(String(bytes: value, encoding: .utf8) ?? ""))
         case modelNumberUUID: continuation.yield(.modelNumber(String(bytes: value, encoding: .utf8) ?? ""))

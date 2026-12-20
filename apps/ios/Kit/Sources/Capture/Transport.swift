@@ -29,8 +29,9 @@ public enum TransportEvent: Sendable, Equatable {
     case notification(Data)
     /// Standard battery level characteristic, 0–100.
     case batteryLevel(Int)
-    /// Omi charging status (`OmiGATT.chargingStatus`, 19B10013): `true` while charging, `false` when not.
-    case chargingStatus(Bool)
+    /// Omi charging status (`OmiGATT.chargingStatus`, 19B10013): `true` while charging, `false` when not, `nil` when
+    /// a read failed or carried an unknown byte (clears any earlier reading on this link).
+    case chargingStatus(Bool?)
     /// Device Information's firmware revision (0x2A26), read once per link. Only the Omi's is read.
     case firmwareRevision(String)
     /// Device Information's model number (0x2A24), read with the firmware revision: which Omi hardware it is

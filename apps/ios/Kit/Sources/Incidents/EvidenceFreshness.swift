@@ -39,10 +39,34 @@ public enum EvidenceFreshness: Sendable, Equatable {
     }
 }
 
+/// The charger state for a live battery reading: actively charging, reported not charging, or unknown.
+public enum ChargeReading: Sendable, Equatable {
+    case charging
+    case notCharging
+    case unknown
+
+    /// Suffix for a live battery reading: `", charging"`, `", charge unknown"`, or an optional time-left estimate when
+    /// confirmed not charging. Never shows a drain estimate while charging or unknown.
+    public func liveSuffix(timeLeft: String? = nil) -> String {
+        switch self {
+        case .charging: ", charging"
+        case .notCharging: timeLeft.map { ", about \($0) left" } ?? ""
+        case .unknown: ", charge unknown"
+        }
+    }
+}
+
 extension CaptureStatus {
+    /// Current charge state on a live `.ready` connection, `.unknown` when disconnected, unread or stale.
+    public func liveChargeReading(now: Date) -> ChargeReading {
+        guard case .ready = connection, let charging,
+            EvidenceFreshness.isCurrent(charging.at, connected: true, now: now)
+        else { return .unknown }
+        return charging.value == .charging ? .charging : .notCharging
+    }
+
     /// True only while connected and confirmed charging within `EvidenceFreshness.freshFor`.
     public func isChargingCurrent(now: Date) -> Bool {
-        guard case .ready = connection, let charging, charging.value == .charging else { return false }
-        return EvidenceFreshness.isCurrent(charging.at, connected: true, now: now)
+        liveChargeReading(now: now) == .charging
     }
 }

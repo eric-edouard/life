@@ -107,11 +107,12 @@ import CaptureTypes
         /// Its battery, sent on each link from now on (`nil`: none).
         public func setBattery(_ percent: Int?) { battery = percent }
 
-        /// Its charger flag (`19B10013`), sent on each link and battery read (`nil`: absent/unreadable).
+        /// Its charger flag (`19B10013`), sent on each link and battery read (`nil`: absent/unreadable; while connected
+        /// changing to `nil` yields `.chargingStatus(nil)` like a failed or malformed refresh).
         public func setCharging(_ isCharging: Bool?) {
             let changed = isCharging != charging
             charging = isCharging
-            if connected, changed, let isCharging { continuation.yield(.chargingStatus(isCharging)) }
+            if connected, changed { continuation.yield(.chargingStatus(isCharging)) }
         }
 
         /// Its battery level never answers a read, nor comes with a link.

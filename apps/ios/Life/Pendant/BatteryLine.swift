@@ -9,11 +9,13 @@ struct BatteryLine: View {
     struct Battery: Equatable {
         var percent: Int
         var isCurrent: Bool
-        var isCharging: Bool
+        var charge: ChargeReading
         var isLow: Bool
-        /// Learned from its own drain; `nil` until enough was seen.
+        /// Learned from its own drain; `nil` until enough was seen or while charging/unknown.
         var timeLeft: Duration?
         var at: Date
+
+        var isCharging: Bool { charge == .charging }
     }
 
     let battery: Battery
@@ -35,8 +37,7 @@ struct BatteryLine: View {
     private var words: String {
         let level = "\(battery.percent)%"
         if !battery.isCurrent { return "\(level) at \(battery.at.moment)" }
-        if battery.isCharging { return "\(level), charging" }
-        return battery.timeLeft.map { "\(level), about \($0.roughWords) left" } ?? level
+        return level + battery.charge.liveSuffix(timeLeft: battery.timeLeft?.roughWords)
     }
 }
 
@@ -46,12 +47,13 @@ extension CaptureFacts {
         guard let level = status.batteryPercent else { return nil }
         let isConnected = if case .ready = status.connection { true } else { false }
         let isCurrent = EvidenceFreshness.isCurrent(level.at, connected: isConnected, now: now)
-        let isCharging = isCurrent && status.isChargingCurrent(now: now)
+        let charge = isCurrent ? status.liveChargeReading(now: now) : .unknown
         let isRecording = status.lastKnownRecording?.value == .recording
         return .init(
-            percent: level.value, isCurrent: isCurrent, isCharging: isCharging,
-            isLow: isCurrent && !isCharging && level.value <= Self.lowAtOrBelow,
-            timeLeft: batteryLife.timeLeft(recording: isRecording, from: level.value), at: level.at)
+            percent: level.value, isCurrent: isCurrent, charge: charge,
+            isLow: isCurrent && charge != .charging && level.value <= Self.lowAtOrBelow,
+            timeLeft: charge == .notCharging ? batteryLife.timeLeft(recording: isRecording, from: level.value) : nil,
+            at: level.at)
     }
 
     /// Low as the iPhone draws it.
