@@ -2,6 +2,7 @@ import CaptureTypes
 import Foundation
 import PendantProtocol
 import SourceStore
+import Synchronization
 import Testing
 
 @testable import Capture
@@ -17,7 +18,8 @@ private struct OmiHarness {
     /// they are out of a loaded Mac's reach.
     init(
         capacity: UInt64 = 10_000, freesOnDelivery: Bool = true, custody: Bool = false, ackBatchSize: Int = 25,
-        timing: CaptureConfiguration? = nil
+        timing: CaptureConfiguration? = nil,
+        onLiveAudioPage: (@Sendable (StoredAudioPage) -> Void)? = nil
     ) {
         fake = FakeOmiTransport(capacity: capacity, freesOnDelivery: freesOnDelivery, custody: custody)
         let clock = clock
@@ -27,7 +29,8 @@ private struct OmiHarness {
                 ?? CaptureConfiguration(
                     ackPolicy: .acknowledge, ackBatchSize: ackBatchSize, replyTimeout: Harness.timeout,
                     handshakeTimeout: Harness.timeout, pageIdleTimeout: Harness.timeout, resyncInterval: .seconds(3600)),
-            now: { clock.date }, clock: clock, isLowPowerModeEnabled: { false })
+            now: { clock.date }, clock: clock, isLowPowerModeEnabled: { false },
+            onLiveAudioPage: onLiveAudioPage)
     }
 
     func run(_ body: () async throws -> Void) async rethrows {
@@ -43,6 +46,15 @@ private struct OmiHarness {
         await eventually {
             let status = await coordinator.status
             guard case .resting = status.connection else { return false }
+            return status.sync.isCaughtUp
+        }
+    }
+
+    /// The custody Omi finished its drain, negotiated live custody, and stayed connected.
+    func isLive() async -> Bool {
+        await eventually {
+            let status = await coordinator.status
+            guard case .ready = status.connection, status.isOmiLive else { return false }
             return status.sync.isCaughtUp
         }
     }
@@ -249,6 +261,7 @@ private struct OmiHarness {
     /// reconnecting, and clears on disconnect so a resting Omi never retains a stale charger flag.
     @Test func readsChargingStatusAndClearsOnUnreadableAndDisconnect() async throws {
         let harness = OmiHarness(freesOnDelivery: false, custody: true)
+        await harness.fake.setCustodyEnableBehavior(.reject(status: 6))
         await harness.fake.holdAdvances()
         await harness.fake.setBattery(1)
         await harness.fake.setCharging(true)
@@ -359,7 +372,7 @@ private struct OmiHarness {
         let harness = OmiHarness(custody: true, ackBatchSize: 10)
         await harness.fake.record(30)
         await harness.run {
-            #expect(await harness.rested())
+            #expect(await harness.isLive())
         }
         #expect(await harness.stored == Array(0..<30))
         let ring = await harness.fake.ringID
@@ -376,12 +389,12 @@ private struct OmiHarness {
         let harness = OmiHarness(custody: true)
         await harness.fake.record(10)
         await harness.run {
-            #expect(await harness.rested())
+            #expect(await harness.isLive())
             await harness.fake.clear()
             await harness.fake.record(15)
             await harness.coordinator.syncNow()
             #expect(await eventually { await harness.stored == Array(0..<15) })
-            #expect(await harness.rested())
+            #expect(await harness.isLive())
         }
         #expect(await harness.sink.lives.count == 2)
         #expect(await harness.sink.pages.count == 25)
@@ -412,6 +425,7 @@ private struct OmiHarness {
 
     @Test func automaticSyncProtectsRecordingAfterTheLastAdvance() async {
         let harness = OmiHarness(custody: true)
+        await harness.fake.setCustodyEnableBehavior(.reject(status: 6))
         await harness.fake.holdAdvances()
         await harness.fake.record(30)
         await harness.run {
@@ -451,7 +465,7 @@ private struct OmiHarness {
             }
             #expect(!(await harness.fake.ring.isEmpty))
             await harness.fake.releaseAdvances()
-            #expect(await harness.rested())
+            #expect(await harness.isLive())
         }
         #expect(await harness.fake.ring.isEmpty)
         #expect(await harness.coordinator.status.lastAcknowledgedIndex == 29)
@@ -464,13 +478,13 @@ private struct OmiHarness {
         await harness.fake.record(10)
         await harness.fake.clearBeforeNextAdvance()
         await harness.run {
-            #expect(await harness.rested())
+            #expect(await harness.isLive())
             #expect(await harness.coordinator.status.lastAcknowledgedIndex == nil)
             await harness.fake.record(4)
             await harness.coordinator.syncNow()
             #expect(await eventually { await harness.sink.lives.count == 2 })
             #expect(await eventually { await harness.stored == Array(0..<4) })
-            #expect(await harness.rested())
+            #expect(await harness.isLive())
         }
         #expect(await harness.sink.pages.count == 14)
         #expect(await harness.fake.ring.isEmpty)
@@ -484,7 +498,7 @@ private struct OmiHarness {
         await harness.fake.record(5, uptimeStamped: true)
         await harness.fake.record(5)
         await harness.run {
-            #expect(await harness.rested())
+            #expect(await harness.isLive())
         }
         #expect(await harness.stored == Array(0..<15))
         #expect(await harness.advances.last == 15)
@@ -699,7 +713,7 @@ extension OmiHarness {
         await harness.fake.reportFirmware(revision)
         await harness.fake.record(20)
         await harness.run {
-            #expect(await harness.rested())
+            #expect(custody ? await harness.isLive() : await harness.rested())
         }
         #expect(await harness.stored == Array(0..<20))
         #expect(await harness.fake.commands.first == .info)
@@ -774,7 +788,7 @@ extension OmiDrain {
             #expect(await harness.fake.commands.isEmpty, "no INFO, read or ADVANCE while held")
             #expect(await harness.fake.clockSets == 0)
             await harness.coordinator.releaseFirmwareUpdateHold(afterUpdate: false)
-            #expect(await harness.rested())
+            #expect(await harness.isLive())
         }
         #expect(await harness.stored == Array(0..<20))
     }
@@ -791,7 +805,7 @@ extension OmiDrain {
             await harness.coordinator.releaseLinkForFirmwareUpdate()
             await harness.fake.reportFirmware("3.0.26")
             await harness.coordinator.releaseFirmwareUpdateHold(afterUpdate: true)
-            #expect(await harness.rested())
+            #expect(await harness.isLive())
         }
         #expect(await harness.stored == Array(0..<20))
         #expect(await harness.coordinator.status.firmwareRevision == "3.0.26")
@@ -897,7 +911,7 @@ extension OmiDrain {
             #expect(await harness.isLetGo())
             updater.start(await harness.status(), peripheral: harness.fake.id)
             #expect(await until(harness) { updater.state == .installed })
-            #expect(await harness.rested())
+            #expect(await harness.isLive())
         }
         #expect(!(await isHeld(harness)))
         #expect(await harness.stored == Array(0..<20))
@@ -967,7 +981,7 @@ extension OmiDrain {
             await harness.fake.setInRange(true)
             updater.checkAgain()
             #expect(await until(harness) { updater.state == .installed })
-            #expect(await harness.rested())
+            #expect(await harness.isLive())
         }
         #expect(await harness.stored == Array(0..<20))
         #expect(reports.all == ["started", "failed:no_reconnect", "succeeded"])
@@ -981,7 +995,7 @@ extension OmiDrain {
         await harness.fake.setBattery(80)
         let (updater, reports) = updater(harness, upload: fakeUpload(harness, .installed))
         await run(harness) {
-            #expect(await harness.rested())
+            #expect(await harness.isLive())
             updater.start(await harness.status(), peripheral: harness.fake.id)
             await harness.coordinator.syncNow()
             #expect(
@@ -1004,6 +1018,7 @@ extension OmiDrain {
     /// A pending connect when the update begins is cancelled, and nothing connects until the release.
     @Test func releasingTheLinkCancelsAPendingConnect() async throws {
         let harness = OmiHarness(freesOnDelivery: false, custody: true)
+        await harness.fake.setCustodyEnableBehavior(.reject(status: 6))
         await harness.fake.record(20)
         await run(harness) {
             #expect(await harness.rested())
@@ -1027,7 +1042,7 @@ extension OmiDrain {
         let harness = OmiHarness(freesOnDelivery: false, custody: true)
         await harness.fake.record(20)
         await run(harness) {
-            #expect(await harness.rested())
+            #expect(await harness.isLive())
             await harness.coordinator.holdForFirmwareUpdate()
             await harness.coordinator.releaseLinkForFirmwareUpdate()
             let scans = await harness.fake.scans
@@ -1148,7 +1163,7 @@ extension OmiDrain {
             #expect(charged.omiUpdatePower(now: harness.clock.date) == (40, false))
             updater.start(charged, peripheral: harness.fake.id)
             #expect(await until(harness) { updater.state == .installed })
-            #expect(await harness.rested())
+            #expect(await harness.isLive())
         }
         #expect(await harness.stored == Array(0..<10))
     }
@@ -1185,7 +1200,7 @@ extension OmiDrain {
                 #expect(await harness.fake.commands.isEmpty)
                 updater.skipAtSetup()
             }
-            #expect(await harness.rested())
+            #expect(await harness.isLive())
         }
         #expect(await harness.stored == Array(0..<20))
         #expect(!updater.isSetupStep)
@@ -1211,5 +1226,254 @@ extension OmiFirmwareGate {
             #expect(await harness.isLetGo())
         }
         #expect(await harness.coordinator.status.batteryPercent?.value == 64)
+    }
+}
+
+@Suite(.timeLimit(.minutes(1))) struct OmiLiveParity {
+    @Test func custodyOmiNegotiatesLiveOnlyAfterAdvancesSettleAndStaysConnected() async throws {
+        let harness = OmiHarness(custody: true)
+        await harness.fake.record(10)
+        await harness.fake.holdAdvances()
+        await harness.run {
+            #expect(await eventually { await harness.fake.waitingAdvances > 0 })
+            #expect(!(await harness.fake.commands.contains(.custodyEnable())))
+            #expect(!(await harness.fake.liveStreamingEnabled))
+            #expect(!(await harness.coordinator.status.isOmiLive))
+
+            await harness.fake.releaseAdvances()
+            #expect(await harness.isLive())
+            #expect(await harness.fake.liveStreamingEnabled)
+            #expect(await harness.fake.commands.contains(.custodyEnable()))
+            #expect(await harness.coordinator.status.connection == .ready(harness.fake.id))
+        }
+    }
+
+    @Test func firmware3_0_20NeverNegotiatesCustodyOrSubscribes() async throws {
+        let harness = OmiHarness(freesOnDelivery: false, custody: true)
+        await harness.fake.reportFirmware("3.0.20")
+        await harness.fake.record(5)
+        await harness.run {
+            #expect(await harness.rested())
+        }
+        #expect(!(await harness.fake.commands.contains(.custodyEnable())))
+        #expect(await harness.fake.liveStreamingSubscriptions == 0)
+        #expect(!(await harness.coordinator.status.isOmiLive))
+    }
+
+    @Test func failedOrPartialCustodyEnableNeverSubscribesAndFallsBackToResting() async throws {
+        for behavior: FakeOmiTransport.CustodyEnableBehavior in [
+            .reject(status: 6), .twoByteAck(status: 0), .grant(0x0D),
+        ] {
+            let harness = OmiHarness(custody: true)
+            await harness.fake.setCustodyEnableBehavior(behavior)
+            await harness.fake.record(4)
+            await harness.run {
+                #expect(await harness.rested())
+            }
+            #expect(await harness.fake.liveStreamingSubscriptions == 0)
+            #expect(!(await harness.coordinator.status.isOmiLive))
+        }
+    }
+
+    @Test func custodyEnableTimeoutAndLateAckWhileConnectedNeverSubscribes() async throws {
+        let harness = OmiHarness(custody: true, timing: .init(ackPolicy: .acknowledge, replyTimeout: .seconds(5)))
+        await harness.fake.setCustodyEnableBehavior(.dropReply)
+        await harness.fake.record(4)
+        await harness.run {
+            #expect(await eventually { await harness.fake.commands.contains(.custodyEnable()) })
+            // Hold the link via firmware-update hold after CUSTODY_ENABLE is in flight? No: let timeout fire while a
+            // second drain holds the link, or verify late ACK on an active connection by holding a firmware update
+            // after timeout? Even cleaner: holdForFirmwareUpdate cancels negotiation while staying connected, then
+            // deliver a late 3-byte ACK over the still-connected link and confirm it is ignored.
+            await harness.coordinator.holdForFirmwareUpdate()
+            await harness.fake.sendRawNotification(.ack(status: 0, grantedCaps: 0x0F))
+            await harness.clock.advance(by: .seconds(1))
+            #expect(await harness.coordinator.status.connection == .ready(harness.fake.id))
+            #expect(await harness.fake.liveStreamingSubscriptions == 0)
+            #expect(!(await harness.coordinator.status.isOmiLive))
+        }
+    }
+
+    @Test func custodyEnableTimeoutFallsBackToResting() async throws {
+        let harness = OmiHarness(custody: true, timing: .init(ackPolicy: .acknowledge, replyTimeout: .seconds(5)))
+        await harness.fake.setCustodyEnableBehavior(.dropReply)
+        await harness.fake.record(4)
+        await harness.run {
+            #expect(await eventually { await harness.fake.commands.contains(.custodyEnable()) })
+            #expect(await eventually { harness.clock.hasTimer(dueIn: .seconds(5)...(.seconds(5))) })
+            await harness.clock.advance(by: .seconds(6))
+            #expect(await harness.rested())
+            #expect(await harness.fake.liveStreamingSubscriptions == 0)
+            #expect(!(await harness.coordinator.status.isOmiLive))
+        }
+    }
+
+    @Test func liveStreamingSubscribeFailureFallsBackToResting() async throws {
+        let harness = OmiHarness(custody: true)
+        await harness.fake.setFailLiveStreamingSubscribe(true)
+        await harness.fake.record(4)
+        await harness.run {
+            #expect(await harness.rested())
+        }
+        #expect(!(await harness.fake.liveStreamingEnabled))
+        #expect(!(await harness.coordinator.status.isOmiLive))
+    }
+
+    @Test func unresolvedAdvanceTimeoutReconnectsInsteadOfEnablingCustodyOnStaleFIFO() async throws {
+        let harness = OmiHarness(custody: true, timing: .init(ackPolicy: .acknowledge, replyTimeout: .seconds(5)))
+        await harness.fake.record(10)
+        await harness.fake.holdAdvances()
+        await harness.run {
+            #expect(await eventually { await harness.fake.waitingAdvances > 0 })
+            #expect(await eventually { harness.clock.hasTimer(dueIn: .seconds(5)...(.seconds(5))) })
+            let links = await harness.fake.connectionCount
+            await harness.clock.advance(by: .seconds(6))
+            #expect(await eventually { await harness.fake.connectionCount == links + 1 })
+            #expect(!(await harness.fake.commands.contains(.custodyEnable())))
+            await harness.fake.releaseAdvances()
+            #expect(await harness.isLive())
+        }
+    }
+
+    @Test func liveMarkTriggersFreshRingDrainWhenIdleAndCoalescesDuringActiveDrain() async throws {
+        let harness = OmiHarness(custody: true)
+        await harness.fake.record(5)
+        await harness.run {
+            #expect(await harness.isLive())
+            #expect(await harness.stored == Array(0..<5))
+
+            // Idle LIVE_MARK triggers a fresh INFO -> READ -> ADVANCE_ID without disconnecting.
+            let connectionsBefore = await harness.fake.connectionCount
+            await harness.fake.record(4)
+            await harness.fake.sendLiveMark()
+            #expect(await eventually { await harness.stored == Array(0..<9) })
+            #expect(await harness.fake.connectionCount == connectionsBefore)
+
+            // LIVE_MARK arriving while a drain is active coalesces into a guaranteed follow-up INFO.
+            await harness.sink.holdPersists()
+            await harness.fake.record(3)
+            await harness.fake.sendLiveMark()
+            #expect(await eventually { await harness.sink.waitingPersists > 0 })
+            await harness.fake.record(2)
+            await harness.fake.sendLiveMark()
+            await harness.sink.releasePersists()
+            #expect(await eventually { await harness.stored == Array(0..<14) })
+            #expect(await harness.isLive())
+        }
+    }
+
+    @Test func liveAudioBatchesMonotonicallyWithIdleFlushAndGapJumpWithoutWritingStore() async throws {
+        let received = Mutex<[StoredAudioPage]>([])
+        let harness = OmiHarness(
+            custody: true,
+            onLiveAudioPage: { page in received.withLock { $0.append(page) } })
+        try await harness.run {
+            #expect(await harness.isLive())
+            let storedBefore = await harness.sink.pages.count
+
+            // 26 frames -> 1 full 25-frame batch immediately (packet 25 triggers emit of 0..<25), plus 1 pending.
+            let initialContact = await harness.coordinator.status.lastContact
+            for i in 0..<26 {
+                await harness.fake.sendLiveAudioFrame(Data([0xB8, UInt8(i)]))
+            }
+            #expect(await eventually { received.withLock(\.count) == 1 })
+            #expect(
+                await harness.coordinator.status.lastContact == initialContact,
+                "50 Hz live audio must not flood CaptureStatus.lastContact")
+            let first = received.withLock { $0[0] }
+            #expect(first.pageIndex == 0)
+            #expect(first.packets.count == DrainCoordinator.omiLiveBatchFrames)
+
+            // Idle flush after 250 ms flushes trailing frames without stranding them.
+            #expect(await eventually { harness.clock.hasTimer(dueIn: .milliseconds(250)...(.milliseconds(250))) })
+            await harness.clock.advance(by: .milliseconds(300))
+            #expect(await eventually { received.withLock(\.count) == 2 })
+            let second = try #require(received.withLock { $0.count > 1 ? $0[1] : nil })
+            #expect(second.pageIndex == 1)
+            #expect(second.packets.count == 1)
+
+            // Packet drop (jump packet_id from 26 -> 40) causes a +2 pageIndex jump for the detector.
+            await harness.fake.sendLiveAudioPacket(Data([40, 0, 0, 0xB8, 0x77]))
+            #expect(await eventually { harness.clock.hasTimer(dueIn: .milliseconds(250)...(.milliseconds(250))) })
+            await harness.clock.advance(by: .milliseconds(300))
+            #expect(await eventually { received.withLock(\.count) == 3 })
+            let afterGap = try #require(received.withLock { $0.count > 2 ? $0[2] : nil })
+            #expect(afterGap.pageIndex == 3, "discontinuity jumps pageIndex by +2 so detector resets")
+            #expect(await harness.sink.pages.count == storedBefore, "live audio never writes to SourceStore")
+        }
+    }
+
+    @Test func singleTapEmitsShortPressAndDrainsWhileMalformedPayloadIsIgnored() async throws {
+        let harness = OmiHarness(custody: true)
+        await harness.run {
+            #expect(await harness.isLive())
+            let presses = Mutex<[ShortPress]>([])
+            let listener = Task {
+                for await press in harness.coordinator.shortPresses {
+                    presses.withLock { $0.append(press) }
+                }
+            }
+            defer { listener.cancel() }
+
+            // Malformed short payload and non-tap codes are ignored.
+            await harness.fake.sendButton(Data([1, 0]))
+            await harness.fake.sendButton(Data([2, 0, 0, 0, 0, 0, 0, 0]))
+            await harness.fake.record(3)
+            await harness.fake.sendSingleTap()
+
+            #expect(await eventually { presses.withLock(\.count) == 1 })
+            #expect(await eventually { await harness.stored == Array(0..<3) })
+            #expect(presses.withLock { $0.first?.isPausedAtPress == false })
+        }
+    }
+
+    @Test func resumeDownloadTimeoutClearsWedgedPausedDrainDespiteLiveMarks() async throws {
+        let harness = OmiHarness(
+            custody: true,
+            timing: .init(ackPolicy: .acknowledge, replyTimeout: .seconds(5), pageIdleTimeout: .seconds(5)))
+        await harness.run {
+            #expect(await harness.isLive())
+            // Force a paused drain via backpressure, then make storage unresponsive to resumeDownload INFO.
+            await harness.sink.holdPersists()
+            await harness.fake.record(80)
+            await harness.fake.sendLiveMark()
+            #expect(await eventually { await harness.fake.commands.contains(.stop) })
+
+            await harness.fake.setStorageReady(false)
+            let infosBeforeResume = await harness.fake.commands.filter { $0 == .info }.count
+            await harness.sink.releasePersists()
+            #expect(await eventually { await harness.fake.commands.filter { $0 == .info }.count > infosBeforeResume })
+            // Keep sending live marks while resumeDownload times out.
+            await harness.fake.sendLiveMark()
+            await harness.clock.advance(by: .seconds(6))
+            #expect(await eventually { await harness.coordinator.status.sync == .failed(.noReply) })
+
+            // Once storage answers again, the next LIVE_MARK recovers immediately with a fresh drain.
+            await harness.fake.setStorageReady(true)
+            await harness.fake.sendLiveMark()
+            #expect(await eventually { await harness.stored == Array(0..<80) })
+            #expect(await harness.isLive())
+        }
+    }
+
+    @Test func voiceExerciseAllowsLiveCustodyOmiWhileReadyAndLegacyWhileResting() throws {
+        let id = UUID()
+        var liveStatus = CaptureStatus()
+        liveStatus.deviceKind = .omi
+        liveStatus.connection = .ready(id)
+        liveStatus.isOmiLive = true
+        liveStatus.sync = .caughtUp(at: Date())
+        liveStatus.linksUp = 1
+        let liveExercise = try #require(
+            VoiceExercise(status: liveStatus, paired: id, kind: .omi, syncedSince: .distantPast))
+        #expect(liveExercise.canSpeak(liveStatus, paired: id))
+
+        var legacyStatus = liveStatus
+        legacyStatus.isOmiLive = false
+        #expect(VoiceExercise(status: legacyStatus, paired: id, kind: .omi, syncedSince: .distantPast) == nil)
+        legacyStatus.connection = .resting(id)
+        let legacyExercise = try #require(
+            VoiceExercise(status: legacyStatus, paired: id, kind: .omi, syncedSince: .distantPast))
+        #expect(legacyExercise.canSpeak(legacyStatus, paired: id))
     }
 }

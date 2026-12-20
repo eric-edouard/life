@@ -37,6 +37,12 @@ public enum TransportEvent: Sendable, Equatable {
     /// Device Information's model number (0x2A24), read with the firmware revision: which Omi hardware it is
     /// (`OmiFirmwareUpdate`).
     case modelNumber(String)
+    /// Live Opus audio packet from `OmiGATT.audioData` (`19B10001`), only when custody live streaming is active.
+    case omiLiveAudio(Data)
+    /// Live button notification from `OmiGATT.buttonData` (`23BA7925`).
+    case omiButton(Data)
+    /// Confirmation of `OmiGATT.audioData` (`19B10001`) notification state after `setOmiLiveStreaming(_:)`.
+    case omiLiveStreamingChanged(Bool)
     case disconnected(UUID, DisconnectReason)
 }
 
@@ -73,4 +79,11 @@ public protocol PendantTransport: Sendable {
     /// `.batteryLevel` and `.chargingStatus`. They notify only on a change, so steady values (a paused Pendant) would
     /// otherwise never be reported again. No-op when not ready.
     func readBattery() async
+    /// Subscribes or unsubscribes Omi live audio (`19B10001`) and button (`23BA7925`). Must be enabled ONLY after
+    /// `CUSTODY_ENABLE` ACK grants `OMI_CAP_LIVE_PERSIST`. Confirmed via `.omiLiveStreamingChanged`.
+    func setOmiLiveStreaming(_ enabled: Bool) async
+}
+
+extension PendantTransport {
+    public func setOmiLiveStreaming(_ enabled: Bool) async { /* no-op for non-Omi transports */  }
 }

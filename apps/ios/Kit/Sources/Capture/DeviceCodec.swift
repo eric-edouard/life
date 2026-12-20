@@ -68,19 +68,34 @@ struct OmiCodec: DeviceCodec {
     /// The newest INFO request not answered yet. The firmware answers requests that come close together once, so an
     /// INFO answers the newest; an older one times out.
     private var asked: (requestID: Int64, identity: Bool)?
-    private var ring: OmiRingInfo?
+    private(set) var ring: OmiRingInfo?
     /// The ring id of the read under way: its records are the ones an ACK frees, whatever a later INFO says.
     private var readRingID: UInt64?
     /// ADVANCE_IDs not answered yet, oldest first: the firmware runs ring commands in order and ACKs each.
     private var advancesInFlight: [Int64] = []
+    /// Outstanding `CUSTODY_ENABLE` request id; never overlaps with `advancesInFlight`.
+    private var custodyEnableRequestID: Int64?
     private var records = OmiRecordStream()
     var omi3021ReadWindows = false
     private var infoWithoutRing = false
     private(set) var window: OmiWindow?
     private(set) var rejection: UInt8?
+    private(set) var lastCustodyAck: (requestID: Int64, status: UInt8, grantedCaps: UInt8?)?
+    private(set) var lastLiveMark: (ringID: UInt64, ringSeq: UInt64, liveIndex: UInt16)?
 
     /// Custody firmware (3.0.24) queues ADVANCE_ID and drops it on disconnect: only its ACK says it freed.
     var awaitsAcknowledgeReply: Bool { readRingID != nil }
+
+    mutating func encodeCustodyEnable() -> (writes: [(WriteTarget, Data)], requestID: Int64) {
+        let requestID = nextRequestID
+        nextRequestID += 1
+        custodyEnableRequestID = requestID
+        return ([(.control, OmiCommand.custodyEnable().bytes)], requestID)
+    }
+
+    mutating func cancelCustodyEnable(_ requestID: Int64) {
+        if custodyEnableRequestID == requestID { custodyEnableRequestID = nil }
+    }
 
     mutating func encode(_ command: PendantCommand) -> (writes: [(WriteTarget, Data)], requestID: Int64)? {
         let requestID = nextRequestID
@@ -120,7 +135,9 @@ struct OmiCodec: DeviceCodec {
     mutating func decode(_ notification: Data) throws -> [PendantMessage] {
         let event = try OmiNotification(decoding: notification)
         rejection = nil
-        if case .ack(let status) = event, status != 0 { rejection = status }
+        lastCustodyAck = nil
+        lastLiveMark = nil
+        if case .ack(let status, _) = event, status != 0 { rejection = status }
         if window != nil, window?.accept(event) != true { return [] }
         switch event {
         case .info(let info):
@@ -147,13 +164,19 @@ struct OmiCodec: DeviceCodec {
             return records.append(bytes).map {
                 PendantMessage(content: .storageBuffer(StorageBuffer(index: $0.seq, raw: $0.record)))
             }
-        // The oldest ADVANCE_ID's answer: 0 freed, 11 the ring is no longer the one read (cleared since), anything else
-        // freed nothing. A legacy ADVANCE's ACK says nothing the drain needs.
-        case .ack(let status):
+        case .ack(let status, let grantedCaps):
+            if let id = custodyEnableRequestID {
+                custodyEnableRequestID = nil
+                lastCustodyAck = (id, status, grantedCaps)
+                return []
+            }
             guard !advancesInFlight.isEmpty else { return [] }
             let failure = status == 0 ? nil : CommandResponse.Failure.otherCategory(UInt64(status), message: "ring ACK")
             let response = CommandResponse(requestID: advancesInFlight.removeFirst(), failure: failure)
             return [PendantMessage(response: response, content: .other)]
+        case .liveMark(let ringID, let ringSeq, let liveIndex):
+            lastLiveMark = (ringID, ringSeq, liveIndex)
+            return []
         // The coordinator consumes the window outcome after decoding.
         case .done: return []
         }

@@ -84,10 +84,16 @@ final class HeyLifeShadowDetector {
         apply(wasActive: transition.wasActive, nowActive: transition.nowActive, reason: "disabled", client: client)
     }
 
-    /// Updates the Pendant connection state. Only a ready Limitless Pendant activates detection.
-    func setConnection(_ connection: ConnectionState, kind: DeviceKind?, client: ServerClient?) {
+    /// Updates the Pendant connection state. Activates on a ready Limitless Pendant or a live-streaming custody Omi.
+    func setConnection(
+        _ connection: ConnectionState, kind: DeviceKind?, isOmiLive: Bool = false, client: ServerClient?
+    ) {
         let ready: Bool
-        if case .ready = connection, kind == .limitless { ready = true } else { ready = false }
+        if case .ready = connection, kind == .limitless || (kind == .omi && isOmiLive) {
+            ready = true
+        } else {
+            ready = false
+        }
         let transition = worker.gate.withLock { state -> (wasActive: Bool, nowActive: Bool) in
             let was = state.active
             state.isConnected = ready

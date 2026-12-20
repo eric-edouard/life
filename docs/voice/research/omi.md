@@ -21,8 +21,14 @@ and Life updates it itself where it can ("Vetting a new firmware" below). Checke
   ACK status 11 and nothing is freed. Both phones send it instead of ADVANCE whenever INFO carries a ring id, naming
   the ring the read came from, and keep the link until its ACK: the firmware queues ring commands and drops them on
   disconnect. Status 11 means the ring was cleared since the read; the next INFO's new id starts a new flash life.
-- **Not used.** `CUSTODY_ENABLE` (0x14) grants only live persist (live audio kept in the ring while streaming, with
-  LIVE_MARK notifications, 0x06): the phones never stream live, so they don't send it and never get a LIVE_MARK.
+- **Live custody (`CUSTODY_ENABLE`, 0x14).** On `>= 3.0.24` (when INFO carries `ring_id` and `OMI_CAP_LIVE_PERSIST`
+  `0x02`), once the initial backlog drain and all `ADVANCE_ID` ACKs settle, Life stays connected, sends
+  `CUSTODY_ENABLE` (`[0x14, 0x01, 0x0F]`), verifies the exact 3-byte ACK (`[0x01, 0x00, granted]` with `0x02` set),
+  and only then subscribes to live audio (`19B10001`) and button (`23BA7925`). Live audio drives instant local
+  `HeyLifeShadowDetector` wake detection (25-frame / 500 ms batches + 250 ms idle flush) and iOS background wakes;
+  the SD ring (`INFO` → `READ` → `SourceStore` → `ADVANCE_ID`) remains the sole durable storage truth, triggered
+  automatically on `LIVE_MARK` (`0x06`, 19 bytes) and immediately on a wake candidate or `SINGLE_TAP`. If custody
+  negotiation or notification activation fails, Life unsubscribes and falls back to `.resting`.
   A record stamped while the clock was unset (after a reboot) carries uptime (bit 31): it is stored and ACKed like
   any other, with no instant on the timeline.
 
@@ -96,9 +102,12 @@ or unreadable one is let go of without reconnecting until the owner updates it a
   data notifications is a page at its ring number, and ADVANCE to `ackableIndex + 1` is the ACK (ADVANCE_ID with the
   ring's id on 3.0.24, so a ring cleared since INFO frees nothing). The clock goes to its
   own characteristic. Live audio is never subscribed to.
-- **Letting go.** After each drain the phone disconnects (`ConnectionState.resting`): an Omi before 3.0.24 drops its audio while a
-  phone is connected without streaming. The next sync connects again: the app coming forward, the 5-minute
-  foreground cycle, the Pendant screen, and the "Sync lifelog" shortcut. Nothing wakes the app in the background.
+- **Letting go vs staying connected.** On firmware before `3.0.24`, after each drain the phone disconnects
+  (`ConnectionState.resting`): an Omi before `3.0.24` drops its audio while a phone is connected without streaming.
+  On custody firmware (`>= 3.0.24`), after `CUSTODY_ENABLE` succeeds, the phone keeps the persistent BLE link in the
+  background (`CaptureStatus.isOmiLive = true`), streams live audio (`19B10001`) for instant wake detection, listens
+  for `SINGLE_TAP` (`23BA7925`, 8 bytes LE `UInt32[2]`, word 0 == 1), and drains the SD ring on every `LIVE_MARK`
+  (`0x06`), wake candidate, or button tap.
 - **Its own slot.** Records are stored raw under the source id `omi-pendant`, so the server needs nothing new: any id
   but `import:` is a Pendant's. The page decoder reads a page by its source's kind (`DeviceKind.decodePage`).
 - **One pendant per phone.** Pairing an Omi moves `CaptureStore.deviceID` to `omi-pendant`, so Limitless pages not
@@ -204,19 +213,16 @@ Pendant-specific code is `PendantProtocol/`, `CoreBluetoothTransport`, `DrainCoo
    button and sound activity are lost between drains.
 7. **Server and screens (S).** A new source id is enough for audio. The heartbeat and the Pendant screen assume one
    Limitless device and should ignore the Omi.
-8. **Battery and button (assessed against `Omi_CV1_v3.0.26`, 16 Dec 2026).** Standard battery service; one button
-   characteristic (`23BA7924-0000-1000-7450-346EAC492E92`). Checked directly against `BasedHardware/omi` tag
-   `Omi_CV1_v3.0.26` (`button.c:90-155`, `transport.c:1954-1967`):
-   - `SINGLE_TAP` only notifies while a BLE connection is active (`if (conn != NULL) bt_gatt_notify(...)`) with a
-     2-byte payload `[SINGLE_TAP, 0]`: **no device timestamp, no monotonic press counter, and no persistence in the
-     offline ring**.
-   - On custody firmware (`>= 3.0.24`, confirmed in `3.0.26`), `pusher()` writes audio to the offline ring when
-     `conn != NULL && !is_subscribed` (`if (is_sd_on()) write_to_storage(...)`), unlike pre-3.0.24 firmware which
-     dropped audio while connected unsubscribed.
-   - **No parity claimed yet.** Life keeps disconnecting between drains (`ConnectionState.resting`) and does not
-     subscribe to the Omi button yet: keeping a persistent BLE link on Omi would need hardware verification on a real
-     CV1 unit (custody ring durability while connected unsubscribed, background BLE wake reliability, battery impact,
-     and phone-clock stamping/dedup for a counterless button event). There is no start or stop recording command.
+8. **Battery and button (checked against `Omi_CV1_v3.0.26`).** Standard battery service (`2A19`); button service
+   `23BA7924-0000-1000-7450-346EAC492E92` with data characteristic `23BA7925-0000-1000-7450-346EAC492E92`
+   (`button.c:40-56,91-121`):
+   - `SINGLE_TAP` notifies only while a BLE connection is active (`if (conn != NULL) bt_gatt_notify(...)`) with an
+     8-byte payload (`int[2]` little-endian, first word `1`): no device timestamp, no press counter, and no ring
+     persistence.
+   - On custody firmware (`>= 3.0.24`), Life subscribes to `23BA7925` once `CUSTODY_ENABLE` succeeds, stamps
+     `SINGLE_TAP` with the phone clock, routes it through `shortPresses` / `Uploader.notePress`, and triggers an
+     immediate ring drain. Legacy `< 3.0.24` Omis keep disconnecting between drains and do not subscribe to the button.
+     There is no start or stop recording command.
 
 The friend's own Omi app must not drain the pendant at the same time: on 3.0.21 each read frees for everyone, and on
 3.0.24 its ADVANCE frees what Life hasn't read.

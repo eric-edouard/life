@@ -33,7 +33,9 @@ public struct VoiceExercise: Sendable {
     public func canSpeak(_ status: CaptureStatus, paired: UUID?) -> Bool {
         guard paired == peripheral, status.linksUp == links, status.deviceKind == kind else { return false }
         switch kind.traits.listening {
-        case .batches: return status.connection == .resting(peripheral)
+        case .batches:
+            return status.isOmiLive
+                ? status.connection == .ready(peripheral) : status.connection == .resting(peripheral)
         case .push:
             guard case .recording = status.recording else { return false }
             return status.connection == .ready(peripheral)

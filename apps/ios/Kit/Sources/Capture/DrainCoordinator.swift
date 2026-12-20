@@ -82,12 +82,23 @@ public actor DrainCoordinator: OmiUpdateDrain {
         var isLetGoWaiting = false
         /// The firmware gate's let-go waits for the battery read (`letGoTooOld`).
         var isLetGoAwaitingBattery = false
+        /// Custody live-streaming state on Omi `>= 3.0.24` (`DrainCoordinator+OmiLive`).
+        var omiCustodyState: OmiCustodyState = .inactive
+        var omiLiveAudio = OmiLiveAudioReassembler()
+        var omiLiveFrames: [Data] = []
+        var omiLiveBatchStartMillis: Int64?
+        var omiLiveBatchIndex: UInt64 = 0
+        var omiLiveIdleFlushTask: Task<Void, Never>?
+        var omiLiveIdleDeadline: Date?
+        var omiHadAdvanceTimeout = false
+        /// Last custody `ring_id` seen on this connection, so a clear while connected starts a new flash life cleanly.
+        var omiRingID: UInt64?
     }
 
     let transport: any PendantTransport
     let sink: any PageSink
-    private let event: @Sendable (String, [String: String]) -> Void
-    let onStoredLimitlessPage: (@Sendable (StoredAudioPage) -> Void)?
+    let event: @Sendable (String, [String: String]) -> Void
+    let onLiveAudioPage: (@Sendable (StoredAudioPage) -> Void)?
     private var scanMeter: BackgroundBudgetMeter?
     private var isWatchingLive = false
     private var restingSince: Date?
@@ -104,7 +115,7 @@ public actor DrainCoordinator: OmiUpdateDrain {
     /// Every timer's clock, so tests can move time on instead of waiting for it.
     let clock: any Clock<Duration>
     private let statusContinuation: AsyncStream<CaptureStatus>.Continuation
-    private let shortPressContinuation: AsyncStream<ShortPress>.Continuation
+    let shortPressContinuation: AsyncStream<ShortPress>.Continuation
     var connection = ConnectionMachine()
     private var recording = RecordingControl()
     private var pressGate: PressGate = .init()
@@ -128,10 +139,10 @@ public actor DrainCoordinator: OmiUpdateDrain {
     private var handling: TransportEvent?
     /// The firmware revision read on this link (`checkFirmware`), reset at each link up so an update between
     /// connections counts. `status.firmwareRevision` keeps the last one read, so the screen doesn't flicker.
-    private var linkRevision: String?
+    var linkRevision: String?
     /// Whether the standard battery level (0x2A19) answered on this link, so it wins over status messages.
     private var linkHasBatteryLevel = false
-    private var writesInFlight = 0
+    var writesInFlight = 0
     /// An Omi firmware update holds the pendant (`OmiFirmwareUpdate`): nothing is written to it (no clock, read, drain
     /// or ack) and a silent link isn't taken for one held elsewhere. Its link may come and go meanwhile.
     public private(set) var isHeldForFirmwareUpdate = false
@@ -159,10 +170,10 @@ public actor DrainCoordinator: OmiUpdateDrain {
         clock: any Clock<Duration> = ContinuousClock(),
         isLowPowerModeEnabled: @escaping @Sendable () -> Bool = { ProcessInfo.processInfo.isLowPowerModeEnabled },
         event: @escaping @Sendable (String, [String: String]) -> Void = { _, _ in /* no-op */ },
-        onStoredLimitlessPage: (@Sendable (StoredAudioPage) -> Void)? = nil
+        onLiveAudioPage: (@Sendable (StoredAudioPage) -> Void)? = nil
     ) {
         self.event = event
-        self.onStoredLimitlessPage = onStoredLimitlessPage
+        self.onLiveAudioPage = onLiveAudioPage
         self.transport = transport
         self.sink = sink
         deviceIDs = deviceID
@@ -311,7 +322,24 @@ public actor DrainCoordinator: OmiUpdateDrain {
 
     /// Holds the pendant for a firmware update, before its link is up (first setup reads its version first) or while
     /// it is connected: from now on nothing is written to it until `releaseFirmwareUpdateHold`.
-    public func holdForFirmwareUpdate() { isHeldForFirmwareUpdate = true }
+    public func holdForFirmwareUpdate() {
+        isHeldForFirmwareUpdate = true
+        if let current = session, current.kind == .omi {
+            let wasSubscribingOrLive = current.omiCustodyState == .subscribing || current.omiCustodyState == .live
+            current.omiLiveIdleFlushTask?.cancel()
+            session?.omiLiveIdleFlushTask = nil
+            session?.omiLiveIdleDeadline = nil
+            session?.omiLiveFrames = []
+            session?.omiLiveBatchStartMillis = nil
+            if case .awaitingAck(let id) = current.omiCustodyState, var codec = current.codec as? OmiCodec {
+                codec.cancelCustodyEnable(id)
+                session?.codec = codec
+            }
+            session?.omiCustodyState = .inactive
+            status.isOmiLive = false
+            if wasSubscribingOrLive { Task { await self.transport.setOmiLiveStreaming(false) } }
+        }
+    }
 
     /// While held: lets go of its link or pending connect (resting, as after a drain) and stays off it until the
     /// release, so the uploader's own link is the only one, as Omi's app does before an update. Returns `linksUp` now:
@@ -418,6 +446,9 @@ public actor DrainCoordinator: OmiUpdateDrain {
                 status.charging = nil
             }
         case .notification(let data): await receive(data)
+        case .omiLiveAudio(let data): handleOmiLiveAudio(data)
+        case .omiButton(let data): await handleOmiButton(data)
+        case .omiLiveStreamingChanged(let enabled): await handleOmiLiveStreamingChanged(enabled)
         }
     }
 
@@ -476,6 +507,7 @@ public actor DrainCoordinator: OmiUpdateDrain {
     private func endSession() {
         // Pages that arrived are still stored: an Omi on 3.0.21 freed them on delivery. Nothing here ACKs; the drain
         // and partial fragments belong to the connection and go.
+        session?.omiLiveIdleFlushTask?.cancel()
         if let drain = session?.drain, !drain.queue.isEmpty {
             let rescue = Task {
                 for page in drain.queue { _ = try? await settle(page, base: drain.base, kind: drain.kind) }
@@ -483,6 +515,7 @@ public actor DrainCoordinator: OmiUpdateDrain {
             persistTasks = persistTasks.suffix(15) + [rescue]
         }
         session = nil
+        status.isOmiLive = false
         // Charge status holds only while the link that reported it is up; never retain a disconnected charger flag.
         status.charging = nil
         applyRecordingState(recording.handle(.connectionLost))
@@ -507,10 +540,16 @@ public actor DrainCoordinator: OmiUpdateDrain {
         current.hasReplied = true
         session = current
         status.lastReply = now()
-        if let codec = current.codec as? OmiCodec, let window = codec.window {
+        if let codec = current.codec as? OmiCodec {
             if let code = codec.rejection { status.omiTransfer.lastRejection = code }
-            if window.outcome != nil, let drain = current.drain, !drain.isPersisting {
+            if let window = codec.window, window.outcome != nil, let drain = current.drain, !drain.isPersisting {
                 await settleWindow(current.generation, drain.id)
+            }
+            if let ack = codec.lastCustodyAck {
+                await handleOmiCustodyAck(ack, current.generation)
+            }
+            if let mark = codec.lastLiveMark {
+                await handleOmiLiveMark(ringID: mark.ringID, ringSeq: mark.ringSeq, current.generation)
             }
         }
         for message in messages { await handle(message, generation: current.generation) }
@@ -528,6 +567,7 @@ public actor DrainCoordinator: OmiUpdateDrain {
             if message.response?.failure == nil { status.lastAcknowledgedIndex = target }
             await letGoIfWaiting(generation)
             await resumeDownloadIfReady(generation)
+            await negotiateOmiLiveIfReady(generation)
         }
         switch message.content {
         case .storageBuffer(let page):
@@ -690,13 +730,17 @@ public actor DrainCoordinator: OmiUpdateDrain {
 
     /// Fetches status shortly after a live short press so a quiet/VAD-paused pendant still advances `storage.at`
     /// past `savedMarginMillis` without waiting for a foreground cycle.
-    private func schedulePressFollowUp(_ generation: UInt64) {
+    func schedulePressFollowUp(_ generation: UInt64) {
         Task {
             for delay in [Duration.milliseconds(1_800), Duration.milliseconds(1_600)] {
                 guard (try? await clock.sleep(for: delay)) != nil else { return }
-                guard session?.generation == generation else { return }
-                await refreshStatus()
-                await catchUp(generation)
+                guard let current = session, current.generation == generation else { return }
+                if current.kind == .omi {
+                    await startCycle(generation)
+                } else {
+                    await refreshStatus()
+                    await catchUp(generation)
+                }
             }
         }
     }
@@ -725,8 +769,12 @@ public actor DrainCoordinator: OmiUpdateDrain {
             status.sync = .failed(.noReply)
             await letGo(generation)
         case .resumeDownload:
-            // Keep the paused drain: a foreground sync retries INFO, never a stale Omi READ.
             status.sync = .failed(.noReply)
+            // On a persistent Omi link, clear the wedged paused drain so the next LIVE_MARK or cycle starts a fresh
+            // INFO -> READ instead of staying paused forever while live notifications refresh lastContact.
+            if current.kind == .omi, sessionHoldsLink(current) {
+                session?.drain = nil
+            }
         case .confirmRecording, .refresh:
             break
         }
@@ -763,7 +811,22 @@ public actor DrainCoordinator: OmiUpdateDrain {
         status.storage = Observed(storage, at: at)
         sound.observe(storage, now: at)
         status.soundActivity = sound.activity
-        guard let life = session?.life, let kind = session?.kind else { return }
+        guard var life = session?.life, let kind = session?.kind else { return }
+        // On a persistent custody Omi link, a ring cleared while connected reports a new `ring_id` on the next INFO.
+        if purpose == .drain, kind == .omi, let ringID = (session?.codec as? OmiCodec)?.ring?.ringID,
+            let previous = session?.omiRingID, ringID != previous
+        {
+            if let newLife = try? await sink.flashLife(
+                deviceID: deviceID, evidence: DeviceInfo(omiRingID: ringID).flashLifeEvidence),
+                session?.generation == generation
+            {
+                session?.omiRingID = ringID
+                session?.life = newLife
+                session?.verified = nil
+                session?.streamedThrough = nil
+                life = newLife
+            }
+        }
         let base = life.base
         // A ring's numbers never fall: a write number at or below the newest this life holds is a new ring, so its
         // records get a flash life of their own before any is read.

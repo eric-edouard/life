@@ -791,6 +791,28 @@ private func lose(_ fixture: ScannerFixture, where isLost: (UInt64) -> Bool) thr
     #expect(try metadata(sent[0].body)["pages"] as? [[Int]] == [[0, 6]])
 }
 
+@Test func anOmiShortPressPostsToTheOmiSourceWithMatchingIdAndTimestamp() async throws {
+    let host = "omi-press-\(UUID().uuidString).test"
+    let fixture = try ScannerFixture()
+    let scanner = try TimelineScanner(
+        source: fixture.source, derived: fixture.derived, library: fixture.library,
+        database: fixture.directory.appending(path: "timeline-omi.sqlite"),
+        deviceID: DeviceKind.omi.deviceID, flushes: false)
+    let uploader = try Uploader(
+        source: fixture.source, scanner: scanner, client: RebuildServer.client(host),
+        directory: fixture.directory.appending(path: "upload-omi"), flushes: false, rendersAudio: false,
+        canRunHeavyWork: { true })
+    let pressedAt = at(12.5)
+    try await uploader.notePress(id: "omi-press-1", at: pressedAt)
+    try await uploader.run(savedThrough: nil)
+
+    let posted = RebuildServer.requests(host, "POST", "/sources/omi-pendant/presses")
+    #expect(posted.count == 1)
+    let body = try #require(JSONSerialization.jsonObject(with: posted[0].body) as? [String: Any])
+    #expect(body["id"] as? String == "omi-press-1")
+    #expect(body["pressedAt"] as? String != nil)
+}
+
 @Test func aFreshUploadDatabaseHasTheCurrentTablesAtTheShippedVersion() throws {
     let path = FileManager.default.temporaryDirectory.appending(path: "upload-\(UUID().uuidString).sqlite").path
     let db = try SQLite(path: path)
