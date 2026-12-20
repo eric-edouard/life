@@ -11,6 +11,7 @@ import { settings } from "../../core/settings";
 import { HEADERS, text } from "../connector/connector-http";
 import { isPhoneClient, readOAuthState } from "../connector/oauth-store";
 import { OFFER, readHostUpdateStatus } from "../status/host-update-status";
+import { pilotBuild } from "../status/pilot-build";
 import type { Admitted } from "./auth";
 import { isHisPhone, signInBodyLimit, signInJsonOf } from "./sign-in-routes";
 
@@ -50,6 +51,7 @@ const local = {
   dir: DIR,
   enabled: () => settings().updateChecks !== false,
   now: realTime,
+  pilot: pilotBuild,
   paired: (client: string) => isPhoneClient(readOAuthState(), client),
 };
 
@@ -79,9 +81,13 @@ export function hostUpdateRoutes(host = local): Hono<Admitted> {
         const now = host.now();
         const status = readHostUpdateStatus(host.dir, now)?.status;
         if (!parsed) {
+          const headers = new Headers(HEADERS);
+          headers.set("Life-Protocol", "1-1");
+          const build = host.pilot(host.dir, now);
+          if (build) headers.set("Life-Pilot-Build", build);
           return status
-            ? Response.json(status, { headers: HEADERS })
-            : new Response(null, { status: 204, headers: HEADERS });
+            ? Response.json(status, { headers })
+            : new Response(null, { status: 204, headers });
         }
         if (
           parsed.data.offerId !== status?.offerId ||

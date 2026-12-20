@@ -452,11 +452,29 @@ private func header(_ seen: Seen, _ name: String) -> String? {
         #expect(request.json as? [String: String] == ["action": "update", "offerId": id])
         return Reply(status: 401)
     }
-    guard case .status(let status) = try await mcp.hostUpdate(for: target, decision: nil) else {
+    guard case .status(let status, _) = try await mcp.hostUpdate(for: target, decision: nil) else {
         Issue.record("missing offer")
         return
     }
     let decision = try #require(HostUpdate.Decision(status: status, action: .update))
     await #expect(throws: URLError.self) { try await mcp.hostUpdate(for: target, decision: decision) }
     #expect(posts.withLock { $0 } == 1)
+}
+
+@Test func hostUpdateHeadersSurviveAnIdleOrNewerUpdater() async throws {
+    for code in [204, 200] {
+        let host = newHost()
+        let target = PairingTarget(origin: testURL("https://\(host)"), clientID: "client-1")
+        let mcp = client(host: host) { _ in
+            Reply(
+                status: code, headers: ["Life-Protocol": "2-3", "Life-Pilot-Build": "20261218.1422"],
+                chunks: code == 200 ? [Data(#"{"phase":"future"}"#.utf8)] : [])
+        }
+        guard case .inactive(let phone) = try await mcp.hostUpdate(for: target, decision: nil) else {
+            Issue.record("missing compatibility check")
+            return
+        }
+        #expect(phone?.advice == .updatePhone)
+        #expect(phone?.pilotBuild == "20261218.1422")
+    }
 }

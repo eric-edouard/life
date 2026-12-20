@@ -459,16 +459,23 @@ extension MCPClient {
         }
         try Task.checkCancellation()
         let (data, response) = try await http.data(for: request, followingRedirects: false)
+        let phone = PhoneCompatibility(
+            range: response.value(forHTTPHeaderField: "Life-Protocol"),
+            pilot: response.value(forHTTPHeaderField: "Life-Pilot-Build"),
+            installed: Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String)
         switch response.statusCode {
         case 200 where decision == nil && data.count <= 32768:
-            let status = try JSONDecoder().decode(HostUpdate.self, from: data)
+            guard let status = try? JSONDecoder().decode(HostUpdate.self, from: data) else {
+                if phone.isKnown { return .inactive(phone) }
+                throw URLError(.cannotParseResponse)
+            }
             let version = /[0-9]+\.[0-9]+\.[0-9]+(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?/
             guard status.current.wholeMatch(of: version) != nil,
                 status.target.map({ $0.wholeMatch(of: version) != nil }) ?? true,
                 (status.notes?.count ?? 0) <= 2000
             else { throw URLError(.cannotParseResponse) }
-            return .status(status)
-        case 204 where decision == nil: return .inactive
+            return .status(status, phone)
+        case 204 where decision == nil: return .inactive(phone)
         case 202 where decision != nil: return .received
         case 409 where decision != nil: return .stale
         case 403, 404: return .unavailable

@@ -30,7 +30,7 @@ private func snapshot(_ phase: String, _ current: String = "1.0.0", deferred: Bo
     for seconds in [0, 100] {
         let delay = await reopened.refresh(paired, at: now.addingTimeInterval(Double(seconds))) { _, decision in
             #expect(decision == nil)
-            return .inactive
+            return .inactive()
         }
         #expect(delay == (seconds == 0 ? 5 : 60))
         #expect(reopened.expected == "2.0.0")
@@ -113,4 +113,36 @@ private func snapshot(_ phase: String, _ current: String = "1.0.0", deferred: Bo
         _ = await updates.refresh(paired) { _, _ in .status(try snapshot("updated", "2.0.0")) }
         #expect(updates.showsInInbox == first)
     }
+}
+
+@Test func phoneProtocolOverlapAndPilotBuildAreIndependent() {
+    func check(_ range: String?, _ pilot: String? = "20261218.1422", installed: String = "20261218.0922")
+        -> PhoneCompatibility
+    {
+        PhoneCompatibility(range: range, pilot: pilot, installed: installed, supported: 2...3)
+    }
+    #expect(check("1-1").advice == .updateComputer)
+    #expect(check("4-5", nil).advice == .updatePhone)
+    #expect(check("1-2").advice == .newerBuild("20261218.1422"))
+    #expect(check("3-4", installed: "20261218.1422").advice == nil)
+    #expect(check("2-3", installed: "20261219.0001").advice == nil)
+    #expect(check("2-3", "20261219.2501").advice == nil)
+    #expect(check("2-3", installed: "1").advice == nil)
+    for range in [nil, "0-1", "4-2", "1", "1-2, 4-5"] {
+        #expect(!check(range).isKnown && check(range).advice == nil)
+    }
+}
+
+@MainActor @Test func phoneNoticeSurvivesIdleUpdaterButClearsOnDisconnect() async throws {
+    let paired = PairedLife(origin: testURL("https://example.invalid"), generation: 1)
+    let updates = HostUpdates()
+    let check = PhoneCompatibility(range: "2-2", pilot: nil, installed: nil)
+    _ = await updates.refresh(paired) { _, _ in .inactive(check) }
+    #expect(updates.showsInInbox && !updates.showsComputerInInbox)
+    _ = await updates.refresh(paired) { _, _ in .status(try snapshot("available"), check) }
+    #expect(updates.canChoose && updates.phone?.advice == .updatePhone)
+    _ = await updates.refresh(paired) { _, _ in throw URLError(.timedOut) }
+    #expect(updates.phone == nil)
+    updates.reset()
+    #expect(!updates.showsInInbox)
 }

@@ -345,6 +345,16 @@ Every phone release archives its dSYMs (`scripts/release/dsyms.ts`):
 
 - `bun run install:phone` (`scripts/release/install-phone.ts`): build from a clean standing worktree (`derived/install-build`) and install onto the owner's connected phone over USB/Wi-Fi.
 - `bun run install:phone --delivery ota` (`scripts/release/install-phone-ota.ts`): signed over-the-air build uploaded to the phone update feed. With `--compile-on github`, GitHub's runner compiles the commit unsigned (`.github/workflows/phone-build.yml`: no secret, a public artifact kept one day), and this Mac downloads, signs and serves it (`scripts/release/phone-ci-archive.ts`); the certificate never leaves the Mac. It compiles here when GitHub fails or takes over 35 minutes (its queue behind Life CI on the shared Mac runner counts). During dispatch and the remote compile, the scheduler keeps other releases out but admits queued default jobs. Before downloading, signing or falling back locally, it stops admitting default jobs and waits up to 15 minutes for active ones to finish. Only a fallback compile waits up to another 15 minutes for safe memory and swap. A failed handoff stops the release. Either way, a build that lost an entitlement its targets declare is never served.
+- When an external iPhone build enters testing, update [pilot-ios.json](../pilot-ios.json) on main
+  by PR. Check the external group's build IDs with `asc testflight groups links view --group-id GROUP --type builds`,
+  verify `externalBuildState` is `IN_BETA_TESTING` with `asc builds build-beta-detail view --build-id ID`,
+  and copy the newest eligible build's version and UTC expiration from `asc builds info --build-id ID`.
+  Revert to the remaining eligible build on withdrawal, or use `{}` when none remain. Internal uploads
+  never qualify. The paired computer checks hourly while the phone is active. TestFlight decides access.
+- Keep paired GET /host-update readable across breaking changes. Its Life-Protocol header and iPhone
+  PhoneCompatibility each start at generation 1 through 1. Keep the range for additive changes.
+  For a break, expand support first where possible, ship both sides, then raise the minimum when
+  old support is removed. Test both disjoint directions and overlap. Never infer support from build dates.
 - `bun run install:phone --delivery testflight` (`scripts/release/testflight.ts`): locally archive, retain dSYMs and match every main executable UUID before exporting an IPA, then upload to TestFlight's internal group via `asc`.
 
 ## A release that migrates stored data

@@ -149,7 +149,10 @@ struct SettingsScreen: View {
     private var root: some View {
         SettingsScroll(spacing: Metrics.Spacing.l) {
             VStack(spacing: Metrics.Spacing.l) {
-                if search.isEmpty || "Computer updates".localizedCaseInsensitiveContains(search) {
+                if search.isEmpty
+                    || "Computer updates iPhone updates TestFlight compatibility".localizedCaseInsensitiveContains(
+                        search)
+                {
                     HostUpdateRow(inSettings: true)
                 }
                 if search.isEmpty {

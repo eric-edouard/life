@@ -105,6 +105,13 @@ that safe.
 
 ## The phone
 
+### iPhone updates
+
+The paired iPhone checks on foreground and while active. Inbox says which side to update when the
+phone protocol generation ranges do not overlap. A newer external pilot build alone offers TestFlight
+without claiming incompatibility. Settings shows the installed build and what the computer knows.
+Missing information stays unknown. No warning blocks recording, pairing or computer recovery.
+
 ### Computer updates
 
 Ask Life to check for an update on the paired computer. With checks enabled, Life can reopen the desktop prompt

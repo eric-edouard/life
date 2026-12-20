@@ -619,9 +619,14 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
   one line to `memory/instructions.jsonl` from his words or his tap (`via: "tap"`). Owner's token only. A steered call
   could add a wrong rule: an `out` or `suppress` closes the open matters it covers at once, each reopened by his Undo,
   and the line is replaced, ended or deleted (`delete_from_memory` on its `ins_…`).
+- With update checks on, a paired phone reading update status lets the Mac or PC check
+  `raw.githubusercontent.com/eric-edouard/life/main/pilot-ios.json` at most hourly. GitHub sees
+  the host IP and fixed public path. No account, device version, Life content or token is sent.
+  Turn off `updateChecks` to stop it. Only a build number and expiry are accepted. The file
+  cannot change compatibility, select a package or supply a link. The phone opens TestFlight only on tap.
 - Paired computer updates (owner's instruction of 20 Dec 2026). Only the owner's still-paired native phone can read
   `GET /host-update` and post one Update or Later decision for a fresh host-generated offer. No generic client or agent.
-  Only versions, platform, approved plain-text notes, status, deferral and an opaque offer ID reach the phone. Commands
+  Only versions, protocol range, pilot build, platform, approved plain-text notes, status, deferral and an opaque offer ID reach the phone. Commands
   contain the ID and choice only. The local updater rechecks eligibility. Opt out with `updateChecks`. No new remote
   service, installer command, path or URL comes from the phone. Host health and recovery files remain local.
   With update checks on, a main-session check may reopen the native desktop prompt after Later or a failed attempt.
