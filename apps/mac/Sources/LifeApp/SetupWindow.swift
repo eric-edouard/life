@@ -47,7 +47,12 @@ enum SetupWindow {
     }
 
     @MainActor
-    internal static func show(supervisor: Supervisor, step: String?, host: SetupHost?) {
+    internal static func show(
+        supervisor: Supervisor,
+        step: String?,
+        host: SetupHost?,
+        gateway: (@MainActor @Sendable () -> (any WebAddressGateway)?)? = nil
+    ) {
         if priorPolicy == nil {
             priorPolicy = policy.current()
             policy.set(.regular)
@@ -59,7 +64,7 @@ enum SetupWindow {
             return
         }
         let setup = Setup(
-            supervisor: supervisor, host: host ?? .mac(supervisor: supervisor), pageID: step)
+            supervisor: supervisor, host: host ?? .mac(supervisor: supervisor), gateway: gateway, pageID: step)
         let window = NSWindow(
             contentRect: NSRect(x: 0, y: 0, width: Brand.Size.setupWidth, height: Brand.Size.setupHeight),
             styleMask: [.titled, .closable, .miniaturizable, .fullSizeContentView], backing: .buffered, defer: false)

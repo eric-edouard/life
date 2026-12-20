@@ -34,7 +34,8 @@ internal struct SetupRenderedUITests {
             }
             return (0, "{}", "")
         }
-        let setup: Setup = .init(supervisor: supervisor, host: host, pageID: "sources")
+        let setup: Setup = .init(
+            supervisor: supervisor, host: host, gateway: { RenderedAddressGateway { true } }, pageID: "sources")
         defer { setup.pause() }
         await setup.refresh()
         setup.toggle(notes)
@@ -96,7 +97,8 @@ internal struct SetupRenderedUITests {
             }
             return (0, "{}", "")
         }
-        let setup: Setup = .init(supervisor: supervisor, host: host, pageID: "backup")
+        let setup: Setup = .init(
+            supervisor: supervisor, host: host, gateway: { RenderedAddressGateway { true } }, pageID: "backup")
         defer { setup.pause() }
         await setup.refresh()
 
@@ -148,7 +150,8 @@ internal struct SetupRenderedUITests {
         defer { supervisor.stop() }
         let host: SetupHost = RenderedSetupHarness.makeHost(defaults: defaults) { _, _ in (0, "{}", "") }
 
-        SetupWindow.show(supervisor: supervisor, step: "sources", host: host)
+        SetupWindow.show(
+            supervisor: supervisor, step: "sources", host: host, gateway: { RenderedAddressGateway { true } })
         #expect(appliedPolicies == [.regular])
         #expect(activationCount == 1)
         SetupWindow.close()
@@ -185,7 +188,8 @@ internal struct SetupRenderedUITests {
             if args.first == "init" { return (1, "", rawTrace) }
             return (0, "{}", "")
         }
-        let setup: Setup = .init(supervisor: supervisor, host: host, pageID: "ai")
+        let setup: Setup = .init(
+            supervisor: supervisor, host: host, gateway: { RenderedAddressGateway { true } }, pageID: "ai")
         defer { setup.pause() }
         await setup.refresh()
         setup.name = "Ada Example"
@@ -241,7 +245,8 @@ internal struct SetupRenderedUITests {
             }
             return (0, "{}", "")
         }
-        let setup: Setup = .init(supervisor: supervisor, host: host, pageID: "sources")
+        let setup: Setup = .init(
+            supervisor: supervisor, host: host, gateway: { RenderedAddressGateway { true } }, pageID: "sources")
         defer { setup.pause() }
         await setup.refresh()
         setup.toggle(google)
