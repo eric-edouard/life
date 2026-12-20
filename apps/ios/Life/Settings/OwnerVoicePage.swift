@@ -217,17 +217,19 @@ private struct OwnerVoiceSetup: View {
                             Text("Instant feedback is on").font(.heading)
                             notificationCard
                             liveWakeCard
+                            Button("Done") { dismiss() }.buttonStyle(.pill(.filled))
                             practice
                         } else {
                             if let note { Text(note).font(.line).foregroundStyle(Palette.muted) }
                             Button("Enable instant feedback") {
                                 work = Task { await enableFeedback() }
                             }.buttonStyle(.pill(.filled))
+                            Button("Done") { dismiss() }.buttonStyle(.pill(.quiet))
                         }
                     } else {
+                        Button("Done") { dismiss() }.buttonStyle(.pill(.filled))
                         practice
                     }
-                    Button("Done") { dismiss() }.buttonStyle(.pill(.quiet))
                 } else if case .enablingFeedback = stage {
                     ProgressView("Turning on instant feedback…")
                 } else if case .wakeReady = stage {

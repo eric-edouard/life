@@ -76,7 +76,7 @@ export const SETUP_CATALOG = {
       name: "ChatGPT (Codex)",
     },
     {
-      fig: "$5–20",
+      fig: "$5 to $20",
       figSmall: "a month, by use",
       id: "openrouter",
       line: "Your words go through OpenRouter to DeepSeek with zero data retention.",

@@ -14,7 +14,7 @@ struct PairMenuBarInstruction: View {
                         .foregroundStyle(Palette.fg)
                 }
                 .accessibilityLabel(GlanceCopy.life)
-                Text("in your computer’s menu bar,")
+                Text("in your menu bar or taskbar,")
             }
             Text("then Pair an app.")
         }

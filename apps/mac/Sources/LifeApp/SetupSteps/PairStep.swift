@@ -95,7 +95,11 @@ struct PairStep: View {
                         Chip(words: "Check again") { Task { await setup.checkPhone() } }.disabled(setup.checkingPair)
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    Sentence(setup.pairCheckNote ?? "After pairing, you can choose your Life web address.")
+                    Sentence(
+                        setup.pairCheckNote
+                            ?? (setup.addressFollowsPair
+                                ? "After pairing, you can choose your Life web address."
+                                : "Once paired, setup finishes automatically."))
                 }
                 if !setup.pairingCode.isEmpty {
                     (Text("Pairing code: ").font(Brand.sans(Brand.TextSize.line)).foregroundColor(Brand.muted)
@@ -126,11 +130,20 @@ struct PairStep: View {
                     Text(why).font(Brand.sans(Brand.TextSize.heading)).foregroundStyle(Brand.flag)
                         .multilineTextAlignment(.center)
                         .fixedSize(horizontal: false, vertical: true)
+                    Text("Check that Life is running on this Mac, then try again.")
+                        .font(Brand.sans(Brand.TextSize.line)).foregroundStyle(Brand.muted)
+                        .multilineTextAlignment(.center)
+                        .fixedSize(horizontal: false, vertical: true)
                 } else if setup.codeExpired {
                     Text("Code expired after 5 minutes.").font(Brand.sans(Brand.TextSize.heading))
                         .foregroundStyle(Brand.muted)
                 }
-                Chip(words: setup.codeExpired ? "Show a new code" : "Show the code") { setup.showCode() }
+                Chip(
+                    words: setup.pairingWhy != nil
+                        ? "Try again" : setup.codeExpired ? "Show a new code" : "Show the code"
+                ) {
+                    setup.showCode()
+                }
             }
             .frame(maxWidth: .infinity)
             .padding(.vertical, Brand.Spacing.pageVertical)

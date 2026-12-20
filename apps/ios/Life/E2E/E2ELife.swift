@@ -443,7 +443,7 @@ import LifeTransport
             case "/owner-voice":
                 return json(["state": held.scenario.voice?.ownerVoice ?? "needed"])
             case "/owner-voice/wake-seeds":
-                return json(["state": "needed", "count": 0])
+                return json(["state": "needed", "count": 0, "target": 3])
             default: break
             }
             let file: String? =

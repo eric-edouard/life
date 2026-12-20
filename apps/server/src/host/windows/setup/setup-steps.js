@@ -1071,7 +1071,7 @@ export function createStepsUI(ctx) {
           ? '<button type="button" class="chip" data-web="save">Save for pairing</button>'
           : '<button type="button" class="chip" data-web="check">Check availability</button>';
       const field = choose
-        ? `<div class="field"><label for="web-name">Choose a name before .hostedbyme.app</label><input id="web-name" maxlength="30" autocomplete="off" spellcheck="false" value="${esc(state.webName ?? "")}"></div><div class="chips">${action}${checked ? `<button type="button" class="chip" data-web="use">${hasAddress ? "Change address once" : "Use this name"}</button>` : ""}${Boolean(web.customPick) ? '<button type="button" class="chip" data-web="random">Use a random name</button>' : ""}</div>`
+        ? `<div class="field"><label for="web-name">Choose a name before .hostedbyme.app</label><input id="web-name" maxlength="30" placeholder="your-name" autocomplete="off" spellcheck="false" value="${esc(state.webName ?? "")}"></div><div class="chips">${action}${checked ? `<button type="button" class="chip" data-web="use">${hasAddress ? "Change address once" : "Use this name"}</button>` : ""}${Boolean(web.customPick) ? '<button type="button" class="chip" data-web="random">Use a random name</button>' : ""}</div>`
         : "";
       return `${title}<p class="lead">${esc(current)}</p><div class="tile"><div class="say">${details}</div><div class="priv">Names appear in public certificate logs. Checking sends the name to Life’s relay. A separate connector address stays unchanged.</div>${field}<div role="status" class="say">${esc(firstNonEmpty(state.webMessage, notice, web.renewFailed))}</div></div>`;
     },

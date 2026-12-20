@@ -49,7 +49,7 @@ struct IntegrationRow: View {
             }
             .buttonStyle(.plain)
             if integration.menuOpensDiskAccess {
-                HStack(spacing: Brand.Spacing.s) {
+                VStack(alignment: .leading, spacing: Brand.Spacing.xs) {
                     Chip(words: "Open Full Disk Access", small: true, act: openDiskAccess)
                     Chip(words: "Show Life in Finder", small: true, act: showInFinder)
                 }

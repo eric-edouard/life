@@ -60,7 +60,7 @@ extension Setup {
     }
 
     /// True only when `.address` appears after `.pair` in the active catalog order (never when `address` already preceded `pair`).
-    private var addressFollowsPair: Bool {
+    public var addressFollowsPair: Bool {
         guard let pairIndex = live.firstIndex(of: .pair), let addressIndex = live.firstIndex(of: .address) else {
             return false
         }
