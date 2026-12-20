@@ -425,8 +425,7 @@ const codexControls = (S) => {
     S.app?.updateChecks === false
       ? "Automatic update checks are off in Settings."
       : "Automatic update checks follow Settings.";
-  const open = Boolean(S.codexBusy || S.codexStatus || S.codexWhy);
-  return `<details class="codex-advanced"${open ? " open" : ""}><summary>Advanced settings</summary><div class="tile">${codexBodyHtml(S)}${status}${why}<div class="priv">${updatesNote}</div></div></details>`;
+  return `<details class="codex-advanced"><summary>Advanced settings</summary><div class="tile">${codexBodyHtml(S)}${status}${why}<div class="priv">${updatesNote}</div></div></details>`;
 };
 
 const patchCodex = (S, patch) => {
@@ -1153,7 +1152,7 @@ export function createStepsUI(ctx) {
         (x) => Boolean(S.picked[x.id]) || x.state !== "off"
       );
       const skip = hasTicked
-        ? '<div class="chips"><button type="button" class="chip" data-skip-sources>Skip for now</button></div>'
+        ? `<div class="chips"><button type="button" class="chip" data-skip-sources${S.busy ? " disabled" : ""}>Skip for now</button></div>`
         : "";
       return `${mark()}<h2 class="q">What should Life read?</h2><p class="lead">The more it reads, the more it can answer. Tick what you want; add the rest any time.</p><div class="rows">${rows}</div>${anotherGoogle}${skip}`;
     },

@@ -287,6 +287,16 @@ test.skipIf(!browser)(
       await page.route("**/run", async (route) => {
         const body = runBodyOf(route.request().postDataJSON());
         const args = body?.args ?? [];
+        if (
+          args[0] === "sign-in" &&
+          args[1] === "codex" &&
+          args[2] === "models"
+        ) {
+          await route.fulfill({
+            body: `${JSON.stringify({ models: ["gpt-6.3-astra"], selected: "gpt-6.3-astra" })}\nexit: 0`,
+          });
+          return;
+        }
         if (args[0] === "connect-google") {
           attempts++;
           if (attempts === 1) {
@@ -467,7 +477,10 @@ test.skipIf(!browser)(
 
     const page = await browser.newPage();
     let folderAttempt = 0;
+    let codexFail = true;
+    const backupStarts: string[][] = [];
     const googleStarts: string[][] = [];
+    const folderGate = Promise.withResolvers<void>();
     try {
       page.setDefaultTimeout(4000);
       await page.route("**/app", (route) =>
@@ -494,7 +507,19 @@ test.skipIf(!browser)(
         const body = runBodyOf(route.request().postDataJSON());
         const args = body?.args ?? [];
         if (args[0] === "init" && args.includes("codex")) {
-          await route.fulfill({ body: "init failed\nexit: 1" });
+          await route.fulfill({
+            body: codexFail ? "init failed\nexit: 1" : "ok\nexit: 0",
+          });
+          return;
+        }
+        if (
+          args[0] === "sign-in" &&
+          args[1] === "codex" &&
+          args[2] === "models"
+        ) {
+          await route.fulfill({
+            body: `${JSON.stringify({ models: ["gpt-6.3-astra"], selected: "gpt-6.3-astra" })}\nexit: 0`,
+          });
           return;
         }
         if (args[0] === "connect-google") {
@@ -502,19 +527,29 @@ test.skipIf(!browser)(
           await route.fulfill({ body: "exit: 0" });
           return;
         }
+        if (args[0] === "backup" && args[1] === "start") {
+          backupStarts.push(args);
+          await route.fulfill({ body: "sample-key\nexit: 0" });
+          return;
+        }
         if (args[0] === "backup" && args[1] === "folders") {
           folderAttempt += 1;
+          if (folderAttempt === 1) {
+            await folderGate.promise;
+            await route.fulfill({ body: "permission error\nexit: 1" });
+            return;
+          }
           const payload =
-            folderAttempt === 1
-              ? []
-              : [{ name: "OneDrive", path: "C:\\Users\\demo\\OneDrive" }];
+            folderAttempt === 2
+              ? [{ name: "OneDrive", path: "C:\\Users\\demo\\OneDrive" }]
+              : [];
           await route.fulfill({ body: `${JSON.stringify(payload)}\nexit: 0` });
           return;
         }
         await route.fulfill({ body: "{}\nexit: 0" });
       });
 
-      // 2. AI step: Claude & ChatGPT visible with marks, secondary folded under "More options", failed Codex hides controls.
+      // 2. AI step: Claude & ChatGPT visible with marks, secondary folded under "More options", failed Codex hides controls, successful Codex collapses under Advanced settings.
       await page.goto(setupPageUrlOf(setup.url, "ai"));
       await page.locator('[data-ai="claude"] .opt-mark').waitFor();
       await page.locator('[data-ai="codex"] .opt-mark').waitFor();
@@ -524,6 +559,13 @@ test.skipIf(!browser)(
       expect(await page.locator(".codex-advanced").count()).toBe(0);
       expect(await page.locator("[data-codex-update]").count()).toBe(0);
 
+      codexFail = false;
+      await page.locator('[data-retry="ai"]').click();
+      await page.locator(".codex-advanced").waitFor();
+      expect(
+        await page.locator(".codex-advanced").getAttribute("open")
+      ).toBeNull();
+
       // 3. Sources step: "Skip for now" stays visible even while Google is ticked and skips without running connect-google.
       await page.goto(setupPageUrlOf(setup.url, "sources"));
       await page.locator('[data-src="google"]').click();
@@ -532,12 +574,23 @@ test.skipIf(!browser)(
       await page.locator("h2.q", { hasText: "How far back" }).waitFor();
       expect(googleStarts).toEqual([]);
 
-      // 4. Backup step: empty first scan offers "Check again", second scan finds OneDrive.
+      // 4. Backup step: loading state -> failed error -> Check again finds OneDrive -> empty rescan clears stale selection so Skip does not run backup start.
       await page.goto(setupPageUrlOf(setup.url, "backup"));
-      await page.locator("[data-refresh-folders]").waitFor();
+      await page.getByText("Looking for cloud folders…").waitFor();
+      folderGate.resolve();
+      await page.getByText("Life couldn’t check your cloud folders.").waitFor();
       await page.locator("[data-refresh-folders]").click();
       await page.getByText("OneDrive", { exact: true }).waitFor();
+      // Navigate Back to Far and re-enter Backup in the same session so S.folder still held OneDrive before attempt 3 returns empty.
+      await page.locator("#back").click();
+      await page.locator("h2.q", { hasText: "How far back" }).waitFor();
+      await page.locator("#go").click();
+      await page.locator("[data-refresh-folders]").waitFor();
+      await page.locator("#go", { hasText: "Skip for now" }).click();
+      await page.locator("h2.q", { hasText: "Your web address" }).waitFor();
+      expect(backupStarts).toEqual([]);
     } finally {
+      folderGate.resolve();
       await page.close();
     }
   },

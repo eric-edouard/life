@@ -1258,7 +1258,8 @@ async function readFolders() {
     S.backupWhy =
       "Life couldn’t check your cloud folders. Check drive access and try again.";
   }
-  S.folder ??= S.folders[0] ?? null;
+  S.folder =
+    S.folders.find((f) => f.path === S.folder?.path) ?? S.folders[0] ?? null;
   draw();
 }
 /** "Back up here": the helper mints the key and prints it once; that key is the page's whole body until he saved it. */
