@@ -62,7 +62,7 @@ time under **Just heard** to see when Life last transcribed speech.
 
 Say “Hey Life” once at each of three prompts. The recording stops automatically.
 Optional “Hey Life” training keeps a separate local clip on your paired computer when you save it.
-Saving the sample turns on faster detection on your phone. Skipping keeps your current choice. On a new setup, detection starts off.
+Phone detection starts off. Choose **Set up instant feedback** and save your voice with a paired pendant, or choose **Enable instant feedback** if your voice is already set up. Skipping keeps your current choice.
 To check it, go to **Settings → Pendant → Hear “Hey Life” on your phone**.
 Allow notifications for Life to see “On it”. That alert means the phone heard a possible wake phrase.
 Check the conversation for the result. Without the alert, the computer can still

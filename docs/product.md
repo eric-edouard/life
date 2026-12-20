@@ -74,7 +74,7 @@ that safe.
    update applies, pairing waits for verification. A person can cancel before transfer or after a failure.
    Earlier audio syncs in the background. The person can finish setup without waiting for it.
    Onboarding and Your voice explain that “Hey Life” requests can be answered after sync and transcription.
-   Instant feedback acknowledges detection on a connected phone. The answer comes later. Detection defaults on.
+   Instant feedback acknowledges detection on a connected phone. The answer comes later. Detection starts off until you choose instant feedback or turn it on in Settings.
    Choosing instant feedback turns it on even after an earlier opt-out. Leaving setup preserves the current setting.
    Saving three practice cues in one sample for future training is optional and separate.
    Android’s recorder explains delayed replies. When Android supports phone detection, use the same choice in setup.
