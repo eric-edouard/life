@@ -21,12 +21,16 @@ export function platformsOf(paths: string[]) {
       /^scripts\/packaging\/(?:check-windows-|enable-windows-recovery-proof\.ps1$)/u.test(
         path
       ) ||
-      /^scripts\/release\/(?:release-(?:assets|cut|notes|platforms)|check-[^/]+)\.(?:ts|py)$/u.test(
+      /^scripts\/release\/(?:release-(?:assets|cut|notes|platforms|gh-fixture|main-fixture)|embed-release-notes|sparkle-signature|check-[^/]+)\.(?:ts|py)$/u.test(
         path
       ) ||
-      /^(?:tools\/promote\.sh|scripts\/voice\/test_[^/]+\.py)$/u.test(path) ||
+      /^(?:tools\/(?:promote|release-main|merge-pr|sweep|close-epic)\.sh|scripts\/voice\/test_[^/]+\.py)$/u.test(
+        path
+      ) ||
       /(?:^|\/)(?:Tests|test-support|test-data)\//u.test(path) ||
-      /^(?:[^/]+\.md|\.github\/workflows\/[^/]+\.yml)$/u.test(path)
+      /^(?:apps\/.*\/(?:AGENTS|CLAUDE|README|CONTRIBUTING|SECURITY)\.md|[^/]+\.md|\.github\/workflows\/[^/]+\.yml)$/u.test(
+        path
+      )
     )
       continue;
     if (

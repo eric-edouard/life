@@ -23,6 +23,10 @@ test("select only the platforms that consume each input", () => {
       "scripts/packaging/check-windows-install.ps1",
       "scripts/voice/test_retrain_wake_model.py",
       "tools/promote.sh",
+      "scripts/release/embed-release-notes.ts",
+      "scripts/doors/promotion.ts",
+      "apps/ios/AGENTS.md",
+      "apps/mac/README.md",
     ])
   ).toEqual(none);
   expect(platformsOf(["apps/mac/Sources/LifeApp/MacUpdates.swift"])).toEqual({
