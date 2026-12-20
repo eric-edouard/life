@@ -15,6 +15,7 @@ test("select only the platforms that consume each input", () => {
     platformsOf([
       "docs/use/windows.md",
       "pilot-ios.json",
+      "scripts/release/pilot-feed.ts",
       "apps/mac/Tests/AppTests.swift",
       "apps/server/src/a.test.ts",
       ".github/workflows/release.yml",

@@ -17,7 +17,7 @@ const Cache = z.strictObject({
 // Privacy: GitHub sees the host IP and this fixed public path only. Disable with updateChecks.
 async function readPilot() {
   const response = await fetch(
-    "https://raw.githubusercontent.com/eric-edouard/life/main/pilot-ios.json",
+    "https://raw.githubusercontent.com/eric-edouard/life/pilot-ios/pilot-ios.json",
     {
       credentials: "omit",
       redirect: "error",

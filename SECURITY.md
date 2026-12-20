@@ -629,7 +629,7 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
   could add a wrong rule: an `out` or `suppress` closes the open matters it covers at once, each reopened by his Undo,
   and the line is replaced, ended or deleted (`delete_from_memory` on its `ins_…`).
 - With update checks on, a paired phone reading update status lets the Mac or PC check
-  `raw.githubusercontent.com/eric-edouard/life/main/pilot-ios.json` at most hourly. GitHub sees
+  `raw.githubusercontent.com/eric-edouard/life/pilot-ios/pilot-ios.json` at most hourly. GitHub sees
   the host IP and fixed public path. No account, device version, Life content or token is sent.
   Turn off `updateChecks` to stop it. Only a build number and expiry are accepted. The file
   cannot change compatibility, select a package or supply a link. The phone opens TestFlight only on tap.

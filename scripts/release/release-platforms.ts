@@ -12,6 +12,7 @@ export function platformsOf(paths: string[]) {
     if (
       !path ||
       path === "pilot-ios.json" ||
+      path === "scripts/release/pilot-feed.ts" ||
       /^(?:plan|openspec|fixtures|\.claude|apps\/(?:android|web-relay|design|ios\/LifeE2E)|scripts\/(?:bench|e2e|doors|gates|evals))\//u.test(
         path
       ) ||

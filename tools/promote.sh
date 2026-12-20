@@ -94,6 +94,15 @@ case ${1:-step} in
 step|now)
   take_lock || exit 0
   trusted || { print "could not refresh the production checkout" >&2; exit 1 }
+  # Apple can approve or withdraw an external build without a release. Never hold promotion on Apple.
+  pilot_pid=
+  due=("$ST"/pilot-check(Nmh+0))
+  if [[ ${1:-step} == step && ( ! -e $ST/pilot-check || $#due -gt 0 ) ]]; then
+    if touch "$ST/pilot-check"; then
+      (cd "$TRUSTED" && timeout -k 5 120 bun scripts/release/pilot-feed.ts --publish) </dev/null >>"$ST/pilot-feed.log" 2>&1 &
+      pilot_pid=$!
+    fi
+  fi
   if [[ -f $COMMON/life-release/paused-promotion ]] || grep -q '"awaitingTestFlight"[[:space:]]*:[[:space:]]*true' "$COMMON/life-release/pending.json" 2>/dev/null; then
     git -C $TRUSTED fetch -q origin --tags || true
     (cd $TRUSTED && bun scripts/release/release-cut.ts resume-if-published) || true
@@ -102,7 +111,12 @@ step|now)
     (cd $TRUSTED && bun scripts/release/testflight-delivery.ts needs-worker >/dev/null 2>&1); then
     kick_testflight
   fi
-  cd $TRUSTED && bun scripts/doors/promotion.ts step ${${1:#step}:+--now} ;;
+  cd $TRUSTED && bun scripts/doors/promotion.ts step ${${1:#step}:+--now}
+  result=$?
+  # Release the promotion lock before waiting. Keep launchd from reaping the worker on exit.
+  release_lock
+  [[ -z $pilot_pid ]] || wait "$pilot_pid" || true
+  exit "$result" ;;
 testflight)
   take_tf_lock || exit 0
   if [[ -n $LIFE_PROMOTION_ROOT ]]; then
