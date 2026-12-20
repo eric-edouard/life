@@ -393,6 +393,7 @@ def main() -> int:
     from dataclasses import replace
 
     import numpy as np
+    from livekit.wakeword_train import data as lk_data  # type: ignore
     from livekit.wakeword_train import load_config  # type: ignore
     from livekit.wakeword_train.encoders import load_pretrained  # type: ignore
     from livekit.wakeword_train.export import calibrate, export_streaming  # type: ignore
@@ -416,19 +417,49 @@ def main() -> int:
     holdout_neg_pcm = np.concatenate(holdout_neg_parts)
 
     out_dir = Path(tempfile.mkdtemp(prefix="flywheel-train-", dir=str(eval_dir)))
+    flywheel_ds = out_dir / "flywheel_dataset"
+    flywheel_ds.mkdir(parents=True, exist_ok=True)
+    cache_key = str(flywheel_ds).strip("/").replace("/", "_")
+    clipset_cache_dir = lk_data.CACHE / "clipsets" / cache_key
     try:
         cfg = load_config(eval_dir / "train-config.yaml")
         base_datasets = train_datasets(cfg)
-        # Stage archived flywheel train clips in LiveKit v2.2.0's dataset layout (train/{positive,adversarial}).
-        flywheel_ds = out_dir / "flywheel_dataset"
-        ds_pos = flywheel_ds / "train" / "positive"
-        ds_adv = flywheel_ds / "train" / "adversarial"
-        ds_pos.mkdir(parents=True, exist_ok=True)
-        ds_adv.mkdir(parents=True, exist_ok=True)
-        for p in sorted((archive_dir / "train" / "pos").glob("*.wav")):
-            shutil.copy2(p, ds_pos / p.name)
-        for n in sorted((archive_dir / "train" / "neg").glob("*.wav")):
-            shutil.copy2(n, ds_adv / n.name)
+
+        # Pack archived flywheel train clips into LiveKit v2.2.0's ClipSet cache layout
+        # (positive / adversarial / speech -> audio, offsets, lengths, starts, ends .npy)
+        # so `load_clipsets([*base_datasets, str(flywheel_ds)])` loads them natively.
+        pos_wavs = sorted((archive_dir / "train" / "pos").glob("*.wav"))
+        neg_wavs = sorted((archive_dir / "train" / "neg").glob("*.wav"))
+        cat_files = {"adversarial": neg_wavs, "positive": pos_wavs, "speech": []}
+        for cat, wav_list in cat_files.items():
+            audio_parts: list[Any] = []
+            offsets: list[int] = []
+            lengths: list[int] = []
+            starts: list[int] = []
+            ends: list[int] = []
+            cursor = 0
+            for wp in wav_list:
+                pcm = read_wav_int16(wp)
+                if len(pcm) == 0:
+                    continue
+                audio_parts.append(pcm)
+                offsets.append(cursor)
+                lengths.append(len(pcm))
+                starts.append(0)
+                ends.append(len(pcm))
+                cursor += len(pcm)
+            cat_dir = clipset_cache_dir / cat
+            cat_dir.mkdir(parents=True, exist_ok=True)
+            packed_audio = (
+                np.concatenate(audio_parts).astype(np.int16)
+                if audio_parts
+                else np.zeros(0, dtype=np.int16)
+            )
+            np.save(cat_dir / "audio.npy", packed_audio)
+            np.save(cat_dir / "offsets.npy", np.array(offsets, dtype=np.int64))
+            np.save(cat_dir / "lengths.npy", np.array(lengths, dtype=np.int64))
+            np.save(cat_dir / "starts.npy", np.array(starts, dtype=np.int64))
+            np.save(cat_dir / "ends.npy", np.array(ends, dtype=np.int64))
 
         datasets = [*base_datasets, str(flywheel_ds)]
         start = load_pretrained("standard").bake(cfg.wakeword)
@@ -501,6 +532,7 @@ def main() -> int:
         return 0
     finally:
         shutil.rmtree(out_dir, ignore_errors=True)
+        shutil.rmtree(clipset_cache_dir, ignore_errors=True)
 
 
 if __name__ == "__main__":

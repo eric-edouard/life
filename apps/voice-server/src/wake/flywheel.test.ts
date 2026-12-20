@@ -290,14 +290,14 @@ describe("createWakeFlywheel", () => {
     const pyState = join(root, "py-state");
     const wavDir = join(pyState, "in");
     mkdirSync(wavDir, { recursive: true });
-    // 16 clips from ONE recording jobId must count as at most 1 distinct holdout recording, never 16.
+    // 16 clips from ONE holdout recording jobId ("job-7") must count as exactly 1 distinct holdout recording, never 16.
     const manifest = [];
     for (let i = 0; i < 16; i++) {
-      const wavPath = join(wavDir, `single-job_${1000 + i * 3000}.wav`);
+      const wavPath = join(wavDir, `job-7_${2_000_000_000_000 + i * 3000}.wav`);
       writeFileSync(wavPath, new Uint8Array([0x52, 0x49, 0x46, 0x46]));
       manifest.push({
         captureStartMs: 2_000_000_000_000 + i * 3000,
-        jobId: "single-job",
+        jobId: "job-7",
         kind: "fn",
         wavPath,
       });
@@ -331,7 +331,7 @@ describe("createWakeFlywheel", () => {
     };
     expect(out.ok).toBe(true);
     expect(out.status).toBe("holdout_collecting");
-    expect(out.holdoutPositives).toBeLessThanOrEqual(1);
+    expect(out.holdoutPositives).toBe(1);
     expect(out.requiredHoldoutPositives).toBe(15);
     expect(existsSync(join(pyState, "wake-eval", "flywheel-split.json"))).toBe(
       true
