@@ -13,6 +13,7 @@ import re
 import subprocess
 import sys
 import tempfile
+import time
 import uuid
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -20,6 +21,8 @@ LAND_CHECK = ("bun", "run", "check", "--unless-passed")
 DOOR = ("bun", str(ROOT / "scripts/doors/merge-pr.ts"))
 DOOR_MEASURE = ("bun", str(ROOT / "scripts/doors/door-measure.ts"))
 VERIFIED_SQUASH = re.compile(r"\bVerified remote squash ([0-9a-f]{40})\b", re.IGNORECASE)
+MERGEABLE_RETRIES = 2
+MERGEABLE_RETRY_DELAY = 2
 
 
 def read(*args):
@@ -45,7 +48,7 @@ TARGETS = ("main", "production")
 
 
 def fetch(branch):
-    git("fetch", "--quiet", "origin", f"+refs/heads/{branch}:refs/remotes/origin/{branch}")
+    git("fetch", "--quiet", "--no-prune", "origin", f"+refs/heads/{branch}:refs/remotes/origin/{branch}")
     return git("rev-parse", f"refs/remotes/origin/{branch}")
 
 
@@ -110,17 +113,53 @@ def direct(path, attempt, fd):
 PR_FIELDS = "state,isCrossRepository,baseRefName,headRefName,headRefOid,isDraft,reviewDecision,labels,mergeable"
 
 
-def admit(pr, attempt, target="main"):
-    return admit_snapshot(json.loads(read("gh", "pr", "view", pr, "--json", PR_FIELDS)), attempt, target)
+def current_branch():
+    res = subprocess.run(["git", "symbolic-ref", "--quiet", "--short", "HEAD"], capture_output=True, text=True)
+    return res.stdout.strip() if res.returncode == 0 else None
 
 
-def admit_snapshot(data, attempt, target):
+def is_clean_at(head):
+    return not git("status", "--porcelain", "--untracked-files=normal") and git("rev-parse", "HEAD") == head
+
+
+def read_pr(pr):
+    return json.loads(read("gh", "pr", "view", pr, "--json", PR_FIELDS))
+
+
+def fetch_pr_head(data, target):
+    branch = data["headRefName"]
+    require(data["state"] == "OPEN" and not data["isCrossRepository"]
+            and data["baseRefName"] == target and branch not in TARGETS,
+            f"Expected an open same-repository PR targeting {target}.")
+    ref = f"refs/heads/{branch}"
+    require(subprocess.run(["git", "check-ref-format", ref]).returncode == 0,
+            f"Expected an open same-repository PR targeting {target}.")
+    fetched = subprocess.run(["git", "fetch", "--quiet", "--no-prune", "--no-tags", "origin", ref],
+                             capture_output=True, text=True)
+    require(fetched.returncode == 0,
+            f"Could not fetch PR branch origin/{branch}: {fetched.stderr.strip()}")
+    head = git("rev-parse", "FETCH_HEAD^{commit}")
+    require(head == data["headRefOid"],
+            f"Fetched origin/{branch} ({head[:12]}) does not match PR head ({data['headRefOid'][:12]}). Refresh and retry.")
+    return dict(head=head, tree=git("rev-parse", f"{head}^{{tree}}"))
+
+
+def admit(pr, attempt, target="main", data=None):
+    return admit_snapshot(read_pr(pr) if data is None else data, attempt, target,
+                          lambda: read_pr(pr), MERGEABLE_RETRIES)
+
+
+def admit_snapshot(data, attempt, target, refresh=None, retries=0):
     branch = data["headRefName"]
     head, base = attempt["head"], attempt["base"]
     require(data["state"] == "OPEN" and not data["isCrossRepository"]
             and data["baseRefName"] == target and branch not in TARGETS
-            and git("symbolic-ref", "--short", "HEAD") == branch and head == data["headRefOid"],
-            f"Expected the clean, current branch of an open same-repository PR targeting {target}.")
+            and head == data["headRefOid"],
+            f"Expected an open same-repository PR targeting {target} at {data['headRefOid'][:12]}.")
+    if current_branch() == branch:
+        local = git("rev-parse", "HEAD")
+        require(local == head,
+                f"Local branch {branch} ({local[:12]}) differs from PR head ({head[:12]}). Push or switch branches before merging.")
     require(not data.get("isDraft") and data.get("reviewDecision") not in ("CHANGES_REQUESTED", "REVIEW_REQUIRED")
             and not any(label["name"].lower() in ("hold", "do not merge", "do-not-merge") for label in data.get("labels", [])),
             "PR is on hold, draft or awaiting approval.")
@@ -128,8 +167,12 @@ def admit_snapshot(data, attempt, target):
     if contains(base, head):
         return git("rev-parse", head + "^{tree}")
     merge = subprocess.run(["git", "merge-tree", "--write-tree", base, head], capture_output=True, text=True)
+    if merge.returncode == 0 and data.get("mergeable") == "UNKNOWN" and refresh and retries > 0:
+        time.sleep(MERGEABLE_RETRY_DELAY)
+        return admit_snapshot(refresh(), attempt, target, refresh, retries - 1)
     require(data.get("mergeable") == "MERGEABLE" and merge.returncode == 0,
-            f"Branch is behind origin/{target} with conflicts or unconfirmed mergeability. Resolve or refresh and retry.")
+            f"Branch is behind origin/{target} with conflicts or unconfirmed mergeability"
+            f" (mergeable={data.get('mergeable')}, merge_tree={merge.returncode}). Resolve or refresh and retry.")
     return merge.stdout.splitlines()[0]
 
 
@@ -161,16 +204,14 @@ def advise(pr, head, base, reviewed_body):
     if (data["baseRefOid"] != base or data["headRefOid"] != head or data["body"] != reviewed_body
             or data["mergeable"] != "MERGEABLE" or not only_life_pending(data["statusCheckRollup"])):
         return
-    local = snapshot()
-    require(local["head"] == head, "Local head changed.")
-    admit_snapshot(data, dict(**local, base=base), "main")
+    admit_snapshot(data, dict(head=head, base=base), "main")
     print(f"Review and proof clear for {head[:12]}. Ready to land on main. Pending Life CI is optional. "
           f"Run tools/merge-pr.sh {pr} now. Failing checks never hold a landing on main: name them in the proof.")
 
 
 def check_candidate(attempt, env):
     # A squash has one parent. The detached checkout writes proof to the shared Git directory.
-    print("Main advanced. Checking the proposed squash in a detached checkout.", flush=True)
+    print("Checking the proposed squash in a detached checkout.", flush=True)
     candidate = git("commit-tree", attempt["candidateTree"], "-p", attempt["base"], "-m", "Check proposed squash")
     with tempfile.TemporaryDirectory(prefix="life-merge-") as directory:
         checkout = str(Path(directory) / "candidate")
@@ -183,23 +224,23 @@ def check_candidate(attempt, env):
             git("worktree", "remove", "--force", checkout)
 
 
-def prepare(pr, attempt, target="main"):
+def prepare(pr, attempt, target="main", data=None):
     if pr and target == "main":
         # Main admits reviewed work on its review and shown outcome: no landing check, hosted wait or heavy slot.
         # The promoter verifies main snapshots in full before production moves.
-        attempt["candidateTree"] = admit(pr, attempt)
+        attempt["candidateTree"] = admit(pr, attempt, target, data)
         subprocess.run([*DOOR, pr, "--check-only"], check=True)
         return
     if pr:
         # An emergency fix to production keeps the full landing check of its proposed squash.
-        attempt["candidateTree"] = admit(pr, attempt, target)
+        attempt["candidateTree"] = admit(pr, attempt, target, data)
         subprocess.run([*DOOR, pr, "--check-only", "--ignore-base"], check=True)
     else:
         require(contains(attempt["base"], attempt["head"]), "Refresh this branch on origin/main before pushing.")
         inspect_range(attempt, "--direct")
     env = {k: v for k, v in os.environ.items() if not k.startswith("LIFE_CHECK_") and k != "HEAVY_HELD"}
     env["HEAVY_LANE"] = "land"
-    if pr and not contains(attempt["base"], attempt["head"]):
+    if pr and (not contains(attempt["base"], attempt["head"]) or not is_clean_at(attempt["head"])):
         check_candidate(attempt, env)
     else:
         subprocess.run(LAND_CHECK, env=env, check=True)
@@ -258,24 +299,36 @@ def start_door_measure(target, sha, base=None):
 
 
 def publish(pr, path, lock, branch="main"):
-    attempt = new_attempt(pr or "refs/heads/main", branch=branch, **snapshot(), base=fetch(branch))
     fcntl.flock(lock, fcntl.LOCK_EX)
     reconcile_first(path)
     fcntl.flock(lock, fcntl.LOCK_UN)
+    base = fetch(branch)
+    if pr:
+        # PR merges read only fetched Git objects (never the caller's working tree), so any checkout can run them.
+        pr_data = read_pr(pr)
+        attempt = new_attempt(pr, branch=branch, **fetch_pr_head(pr_data, branch), base=base)
+    else:
+        pr_data = None
+        attempt = new_attempt("refs/heads/main", branch=branch, **snapshot(), base=base)
     if not pr and attempt["base"] == attempt["head"]:
         print("Already on main.")
         return None
-    prepare(pr, attempt, branch)
+    prepare(pr, attempt, branch, pr_data)
     fcntl.flock(lock, fcntl.LOCK_EX)
     reconcile_first(path)
     require(not (branch == "main" and pr and is_paused("admissions")), "Main admissions are paused.")
-    require(fetch(branch) == attempt["base"] and snapshot() == {k: attempt[k] for k in ("head", "tree")},
-            "Publication target moved during checks. Refresh and reassess.")
     if pr:
-        require(admit(pr, attempt, branch) == attempt["candidateTree"], "Merged tree changed during checks.")
+        rechecked = read_pr(pr)
+        require(fetch(branch) == attempt["base"]
+                and fetch_pr_head(rechecked, branch) == {k: attempt[k] for k in ("head", "tree")},
+                "Publication target moved during checks. Refresh and reassess.")
+        require(admit(pr, attempt, branch, rechecked) == attempt["candidateTree"],
+                "Merged tree changed during checks.")
         # The merge command verifies candidate proof. Scrub every original commit here.
         inspect_range(attempt, "--pr", branch)
     else:
+        require(fetch(branch) == attempt["base"] and snapshot() == {k: attempt[k] for k in ("head", "tree")},
+                "Publication target moved during checks. Refresh and reassess.")
         inspect_range(attempt, "--proof")
     record(path, attempt)
     if pr:

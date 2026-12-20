@@ -213,10 +213,11 @@ class Admission(Fixture):
                       dict(__typename="CheckRun", status="COMPLETED", conclusion="FAILURE"),
                       dict(__typename="CheckRun", workflowName="Other", status="QUEUED"), {}]:
             self.assertEqual(advice(statusCheckRollup=[pending, check]), "")
+        self.assertIn("Ready to land on main", advice(headRefName="other"))
         for change in [dict(state="CLOSED"), dict(isCrossRepository=True), dict(isDraft=True),
                        dict(mergeable="CONFLICTING"), dict(reviewDecision="CHANGES_REQUESTED"),
                        dict(reviewDecision="REVIEW_REQUIRED"), dict(labels=[dict(name="Hold")]),
-                       dict(headRefName="other"), dict(headRefOid=self.base), dict(baseRefName="production"),
+                       dict(headRefName="main"), dict(headRefOid=self.base), dict(baseRefName="production"),
                        dict(body="changed"), dict(baseRefOid=self.ready), dict(statusCheckRollup=[])]:
             self.assertEqual(advice(**change), "")
         with self.assertRaisesRegex(SystemExit, "No change"):
@@ -225,14 +226,17 @@ class Admission(Fixture):
         self.assertEqual(advice(), "")
 
     def test_refuse_forks_drafts_and_holds(self):
-        for change in [{"isCrossRepository": True}, {"isDraft": True},
-                       {"reviewDecision": "CHANGES_REQUESTED"}, {"labels": [{"name": "hold"}]}]:
+        turn.git("push", "-q", "origin", "HEAD:topic")
+        for change, reason in [({"isCrossRepository": True}, "open same-repository PR"),
+                               ({"isDraft": True}, "on hold, draft or awaiting approval"),
+                               ({"reviewDecision": "CHANGES_REQUESTED"}, "on hold, draft or awaiting approval"),
+                               ({"labels": [{"name": "hold"}]}, "on hold, draft or awaiting approval")]:
             original = turn.read
             data = dict(state="OPEN", isCrossRepository=False, baseRefName="main", headRefName="topic", headRefOid=self.ready)
             data.update(change)
             def fake(*args):
                 return json.dumps(data) if args[0] == "gh" else original(*args)
-            with patch.object(turn, "read", fake), self.assertRaises(SystemExit):
+            with patch.object(turn, "read", fake), self.assertRaisesRegex(SystemExit, reason):
                 turn.main("merge", "7")
             self.assertFalse(self.path.exists())
 
@@ -450,6 +454,7 @@ class Admission(Fixture):
         self.assertIsNone(turn.parse_landed_sha("unrelated output"))
 
         head = self.ready
+        turn.git("push", "-q", "origin", "HEAD:topic")
         marker = Path.cwd() / ".git/measure-probe.json"
         lock_path, _ = turn.files_of("main")
         probe = Path.cwd() / ".git/measure-probe.py"
@@ -553,6 +558,175 @@ class Admission(Fixture):
         self.assertEqual(got_direct["args"][:4], ["--target", "direct", "--sha", head])
         self.assertIn("--base", got_direct["args"])
         self.assertEqual(got_direct["args"][got_direct["args"].index("--base") + 1], self.base)
+
+    def test_merge_fetches_pr_head_from_another_branch_and_still_guards_head_mismatch(self):
+        pr_head = self.ready
+        pr_tree = turn.git("rev-parse", f"{pr_head}^{{tree}}")
+        turn.git("push", "-q", "origin", "HEAD:topic")
+        # Switch to a different branch with a different commit AND an uncommitted file.
+        turn.git("checkout", "-q", "-b", "other-work", self.base)
+        other_head = self.commit("unrelated local branch", "OTHER.md")
+        Path("scratch.txt").write_text("untracked local file\n")
+        self.assertNotEqual(other_head, pr_head)
+
+        data = dict(state="OPEN", isCrossRepository=False, baseRefName="main",
+                    headRefName="topic", headRefOid=pr_head, mergeable="MERGEABLE")
+        original_read = turn.read
+        def fake_read(*args):
+            return json.dumps(data) if args[0] == "gh" else original_read(*args)
+
+        captured = Path.cwd() / ".git/captured-attempt.json"
+        door_script = Path.cwd() / ".git/capture-door.py"
+        door_script.write_text(
+            "import json, os, pathlib, sys\n"
+            "if '--check-only' in sys.argv:\n"
+            "    sys.exit(0)\n"
+            f"pathlib.Path({str(captured)!r}).write_text(pathlib.Path(os.environ['LIFE_PUBLICATION_RECORD']).read_text())\n"
+            f"print('Verified remote squash ' + 'a' * 40 + ' on origin/main for #7')\n"
+        )
+        # 1. Merging from another branch (even with local untracked changes) admits and records the fetched PR head.
+        with patch.object(turn, "read", fake_read), patch.object(turn, "DOOR", (sys.executable, str(door_script))):
+            turn.main("merge", "7")
+        recorded = json.loads(captured.read_text())
+        self.assertEqual(recorded["head"], pr_head)
+        self.assertEqual(recorded["tree"], pr_tree)
+        self.assertEqual(recorded["candidateTree"], pr_tree)
+        self.assertEqual(recorded["base"], self.base)
+        self.assertEqual(turn.git("rev-parse", "HEAD"), other_head)
+        captured.unlink()
+
+        # 2. Detached HEAD checkout also works.
+        turn.git("checkout", "-q", "--detach", self.base)
+        with patch.object(turn, "read", fake_read), patch.object(turn, "DOOR", (sys.executable, str(door_script))):
+            turn.main("merge", "7")
+        self.assertEqual(json.loads(captured.read_text())["head"], pr_head)
+        captured.unlink()
+
+        # 3. Privacy scrub runs on the fetched PR commits even when the local checkout is clean.
+        turn.git("checkout", "-q", "topic")
+        leaked_head = self.commit("sk-" + "z" * 30, "leak.txt")
+        turn.git("push", "-q", "origin", "HEAD:topic")
+        turn.git("checkout", "-q", "other-work")
+        data["headRefOid"] = leaked_head
+        with patch.object(turn, "read", fake_read), patch.object(turn, "DOOR", (sys.executable, str(door_script))):
+            with self.assertRaises(subprocess.CalledProcessError):
+                turn.main("merge", "7")
+        self.assertFalse(captured.exists())
+        # Restore origin/topic to clean pr_head.
+        turn.git("push", "-q", "--force", "origin", f"{pr_head}:refs/heads/topic")
+        data["headRefOid"] = pr_head
+
+        # 4. Production emergency PR from another branch runs check_candidate in a detached checkout for the PR tree.
+        turn.git("push", "-q", "origin", f"{self.base}:refs/heads/production")
+        prod_data = {**data, "baseRefName": "production"}
+        def fake_prod(*args):
+            return json.dumps(prod_data) if args[0] == "gh" else original_read(*args)
+        attempt = dict(head=pr_head, tree=pr_tree, base=self.base, phase="preparing", target="7", branch="production")
+        with patch.object(turn, "read", fake_prod), patch.object(turn, "DOOR", ("true",)):
+            turn.prepare("7", attempt, "production")
+        proof = Path(".git/life-check-passed").read_text()
+        self.assertIn(pr_tree + " v2=", proof)
+        self.assertNotIn(turn.git("rev-parse", "HEAD^{tree}") + " v2=", proof)
+
+        # 5. Fetched remote head mismatch (e.g. force-pushed on origin) and invalid refspec are refused.
+        data["headRefOid"] = other_head
+        with patch.object(turn, "read", fake_read), self.assertRaisesRegex(SystemExit, "does not match PR head"):
+            turn.main("merge", "7")
+        data["headRefOid"] = pr_head
+        bad_ref = {**data, "headRefName": "topic:refs/heads/other"}
+        with self.assertRaisesRegex(SystemExit, "open same-repository PR"):
+            turn.fetch_pr_head(bad_ref, "main")
+
+        # 6. PR head moving during prepare checks is refused under the lock before publishing.
+        turn.git("checkout", "-q", "topic")
+        moved_head = self.commit("pushed during prepare", "MOVED.md")
+        turn.git("checkout", "-q", "other-work")
+        def move_during_prepare(pr, attempt, target="main", data=None):
+            turn.prepare_orig(pr, attempt, target, data)
+            turn.git("push", "-q", "origin", f"{moved_head}:refs/heads/topic")
+            data_ref["headRefOid"] = moved_head
+        data_ref = dict(data)
+        def fake_moving(*args):
+            return json.dumps(data_ref) if args[0] == "gh" else original_read(*args)
+        turn.prepare_orig = turn.prepare
+        try:
+            with (patch.object(turn, "read", fake_moving),
+                  patch.object(turn, "DOOR", (sys.executable, str(door_script))),
+                  patch.object(turn, "prepare", move_during_prepare),
+                  self.assertRaisesRegex(SystemExit, "moved during checks")):
+                turn.main("merge", "7")
+        finally:
+            del turn.prepare_orig
+        self.assertFalse(captured.exists())
+        turn.git("push", "-q", "--force", "origin", f"{pr_head}:refs/heads/topic")
+
+        # 7. Standing on the PR's own branch with an unpushed local commit is still refused.
+        turn.git("checkout", "-q", "topic")
+        self.assertNotEqual(turn.git("rev-parse", "HEAD"), pr_head)
+        with patch.object(turn, "read", fake_read), patch.object(turn, "DOOR", ("true",)):
+            with self.assertRaisesRegex(SystemExit, "Local branch topic .* differs from PR head"):
+                turn.main("merge", "7")
+        self.assertFalse(self.path.exists())
+
+    def test_unknown_mergeable_retries_when_clean_and_still_refuses_conflicts_or_stuck_unknown(self):
+        head = self.ready
+        turn.git("push", "-q", "origin", "HEAD:topic")
+        other = Path.cwd() / ".git/other-main-unknown"
+        turn.git("worktree", "add", "-q", "--detach", str(other), self.base)
+        (other / "CHANGELOG.md").write_text("unrelated main change\n")
+        turn.git("-C", str(other), "add", "CHANGELOG.md")
+        turn.git("-C", str(other), "commit", "-qm", "move main")
+        moved_base = turn.git("-C", str(other), "rev-parse", "HEAD")
+        turn.git("-C", str(other), "push", "-q", "origin", "HEAD:refs/heads/main")
+        expected_tree = turn.git("merge-tree", "--write-tree", moved_base, head)
+
+        base_data = dict(state="OPEN", isCrossRepository=False, baseRefName="main",
+                         headRefName="topic", headRefOid=head)
+        attempt = dict(head=head, base=moved_base, tree=turn.git("rev-parse", f"{head}^{{tree}}"),
+                       phase="preparing", target="7", branch="main")
+        original_read = turn.read
+
+        # 1. UNKNOWN -> MERGEABLE on retry succeeds for a clean merge-tree.
+        states = iter(["UNKNOWN", "MERGEABLE"])
+        sleeps = []
+        def fake_resolving(*args):
+            if args[0] == "gh":
+                return json.dumps({**base_data, "mergeable": next(states)})
+            return original_read(*args)
+        with patch.object(turn, "read", fake_resolving), patch.object(turn.time, "sleep", sleeps.append):
+            self.assertEqual(turn.admit("7", attempt, "main"), expected_tree)
+        self.assertEqual(sleeps, [turn.MERGEABLE_RETRY_DELAY])
+
+        # 2. Persistent UNKNOWN still refuses after bounded retries.
+        sleeps.clear()
+        def fake_stuck(*args):
+            if args[0] == "gh":
+                return json.dumps({**base_data, "mergeable": "UNKNOWN"})
+            return original_read(*args)
+        with patch.object(turn, "read", fake_stuck), patch.object(turn.time, "sleep", sleeps.append):
+            with self.assertRaisesRegex(SystemExit, "behind origin/main.*mergeable=UNKNOWN"):
+                turn.admit("7", attempt, "main")
+        self.assertEqual(len(sleeps), turn.MERGEABLE_RETRIES)
+
+        # 3. Draft PR or real merge-tree conflict does not sleep/retry even when mergeable is UNKNOWN.
+        sleeps.clear()
+        def fake_draft(*args):
+            if args[0] == "gh":
+                return json.dumps({**base_data, "isDraft": True, "mergeable": "UNKNOWN"})
+            return original_read(*args)
+        with patch.object(turn, "read", fake_draft), patch.object(turn.time, "sleep", sleeps.append):
+            with self.assertRaisesRegex(SystemExit, "draft"):
+                turn.admit("7", attempt, "main")
+        self.assertEqual(sleeps, [])
+
+        (other / "README.md").write_text("conflicting main edit\n")
+        turn.git("-C", str(other), "add", "README.md")
+        turn.git("-C", str(other), "commit", "-qm", "conflict main")
+        conflict_base = turn.git("-C", str(other), "rev-parse", "HEAD")
+        with patch.object(turn, "read", fake_stuck), patch.object(turn.time, "sleep", sleeps.append):
+            with self.assertRaisesRegex(SystemExit, "behind origin/main"):
+                turn.admit("7", {**attempt, "base": conflict_base}, "main")
+        self.assertEqual(sleeps, [])
 
 
 if __name__ == "__main__":
