@@ -186,9 +186,14 @@ struct SettingsScreen: View {
                     }
                 }
                 if showsPreferences { preferencesGroup }
-                if search.isEmpty || "Your voice recognition".localizedCaseInsensitiveContains(search) {
+                if search.isEmpty
+                    || "Your voice recognition Hey Life instant feedback".localizedCaseInsensitiveContains(search)
+                {
                     group([SettingsPath.ownerVoice]) { _ in
-                        Row(title: "Your voice", icon: "waveform", detail: nil, isInList: true) { RowValue() }
+                        Row(
+                            title: "Your voice", icon: "waveform", detail: "Hey Life and instant feedback",
+                            isInList: true
+                        ) { RowValue() }
                     } open: {
                         $0
                     }

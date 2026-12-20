@@ -19,6 +19,10 @@ extension LifeStore {
         }
     }
 
+    func enableHeyLife() async -> String? {
+        await write({ try await $0.changeSetting(.enableHeyLife) }) { await self.refreshSettings() }
+    }
+
     /// The phone's own picks Life doesn't hold yet (`SettingsView.phoneChanges`), written up together. Nil when done or
     /// there was nothing to write, else why not.
     func changePhoneSettings(to local: PhoneSettingValues, onlyUnset: Bool) async -> String? {
