@@ -125,6 +125,8 @@ public enum PendantVoiceReadiness: Equatable, Sendable {
     case ready
     case syncing(received: UInt64, expected: UInt64)
     case checking
+    case paused
+    case idle
     case waiting
 
     public init(
@@ -133,6 +135,10 @@ public enum PendantVoiceReadiness: Equatable, Sendable {
     ) {
         guard let paired, status.deviceKind == kind else {
             self = .waiting
+            return
+        }
+        if kind.traits.listening == .push, case .paused = status.recording {
+            self = .paused
             return
         }
         if let preflight, preflight.matches(status, paired: paired, kind: kind, now: now),
@@ -148,19 +154,11 @@ public enum PendantVoiceReadiness: Equatable, Sendable {
             self = .syncing(received: progress.settled, expected: progress.expected)
         case .requestingStatus, .acking:
             self = .checking
-        case .caughtUp(let at):
-            if VoiceExercise(status: status, paired: paired, kind: kind, syncedSince: at) != nil,
-                (0...15).contains(now.timeIntervalSince(at))
-            {
-                self = .ready
+        case .caughtUp, .idle, .gapRecorded:
+            if let preflight, preflight.matches(status, paired: paired, kind: kind, now: now) {
+                self = .checking
             } else if status.connection == .ready(paired) || status.connection == .resting(paired) {
-                self = .checking
-            } else {
-                self = .waiting
-            }
-        case .idle, .gapRecorded:
-            if status.connection == .ready(paired) || status.connection == .resting(paired) {
-                self = .checking
+                self = .idle
             } else {
                 self = .waiting
             }
@@ -179,6 +177,10 @@ public enum PendantVoiceReadiness: Equatable, Sendable {
             "Syncing earlier audio. You can wait a moment or record on iPhone now."
         case .checking:
             "Getting your pendant ready in the background."
+        case .paused:
+            "Your pendant is paused. Resume recording on it first, or record on iPhone now."
+        case .idle:
+            "Tap Start when you’re ready, or record on iPhone now."
         case .waiting:
             "Waiting for your pendant to connect. You can also record on iPhone now."
         }
@@ -192,8 +194,10 @@ public enum PendantVoiceReadiness: Equatable, Sendable {
             "Syncing earlier audio (\(min(received, expected)) of \(expected))…"
         case .syncing:
             "Syncing earlier audio…"
-        case .checking:
+        case .checking, .idle:
             "Checking your pendant…"
+        case .paused:
+            "Your pendant is paused."
         case .waiting:
             "Waiting for your pendant to connect…"
         }

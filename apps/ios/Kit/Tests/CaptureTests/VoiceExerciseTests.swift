@@ -136,6 +136,10 @@ import Testing
     state.connection = .ready(id)
     state.sync = .idle
     let preflight = try #require(VoicePreflight(status: state, paired: id, kind: .omi, now: now))
+    #expect(
+        PendantVoiceReadiness(
+            status: state, paired: id, kind: .omi, preflight: preflight, now: now.addingTimeInterval(1))
+            == .checking)
     state.connection = .resting(id)
     state.sync = .caughtUp(at: now.addingTimeInterval(2))
     let ready = PendantVoiceReadiness(
@@ -143,6 +147,25 @@ import Testing
     #expect(ready == .ready)
     #expect(ready.promptLine == "Your pendant is ready.")
     #expect(ready.startingProgress == nil)
+
+    // Without an active preflight (e.g. Omi resting since an old batch, or after the 15 s preflight expires),
+    // never claim work is running in the background or that Start will skip syncing.
+    let expiredReady = PendantVoiceReadiness(
+        status: state, paired: id, kind: .omi, preflight: preflight, now: now.addingTimeInterval(16))
+    #expect(expiredReady == .idle)
+    #expect(!expiredReady.promptLine.contains("background"))
+    let restingNoPreflight = PendantVoiceReadiness(
+        status: state, paired: id, kind: .omi, preflight: nil, now: now.addingTimeInterval(3))
+    #expect(restingNoPreflight == .idle)
+
+    // Paused Limitless tells the owner it is paused rather than pretending to get ready in the background.
+    var limitless = CaptureStatus()
+    limitless.deviceKind = .limitless
+    limitless.connection = .ready(id)
+    limitless.recording = .paused(confirmedAt: now)
+    let paused = PendantVoiceReadiness(status: limitless, paired: id, kind: .limitless, preflight: nil, now: now)
+    #expect(paused == .paused)
+    #expect(paused.promptLine.contains("paused"))
 
     // Failed sync falls back to waiting rather than claiming background progress.
     state.sync = .failed(.noReply)
