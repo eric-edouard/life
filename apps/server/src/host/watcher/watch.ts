@@ -371,7 +371,10 @@ export async function hearPage(
   // A press and its wake can arrive on the same page. Expose both before settling either.
   fold(
     pending,
-    page.owner.map((t) => ({ ...t, unnamed: !t.ref })),
+    page.owner.map((t) => ({
+      ...t,
+      unnamed: t.ref === undefined || t.ref === "",
+    })),
     clock().getTime()
   );
   if (page.owner.length) {
