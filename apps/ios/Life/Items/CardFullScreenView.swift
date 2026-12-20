@@ -75,7 +75,6 @@ struct CardFullScreenView: View {
     @State private var keptRequest: RequestForOwner?
     @State private var keptTo: String?
     /// In-progress multi-select ticks and sign-in selection; kept above `PageShell` across Duo rotation.
-    // periphery:ignore - read through `$`, which Periphery misses on `@State`
     @State private var inProgress = AskInProgressState()
     /// Going through guessed people: where he is in the list he opened.
     @State private var walk: CardWalk?

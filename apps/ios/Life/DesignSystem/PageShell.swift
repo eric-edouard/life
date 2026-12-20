@@ -27,11 +27,8 @@ struct PageShell<Content: View, Actions: View, Trailing: View>: View {
     @ViewBuilder var content: () -> Content
     @ViewBuilder var actions: () -> Actions
     @ViewBuilder var trailing: () -> Trailing
-    // periphery:ignore - read through `$`, which Periphery misses on `@State`
     @State private var singlePosition = ScrollPosition()
-    // periphery:ignore - read through `$`, which Periphery misses on `@State`
     @State private var contextPosition = ScrollPosition()
-    // periphery:ignore - read through `$`, which Periphery misses on `@State`
     @State private var actionsPosition = ScrollPosition()
     @State private var containerSize: CGSize = .zero
     @State private var pageTopY: CGFloat = 0
