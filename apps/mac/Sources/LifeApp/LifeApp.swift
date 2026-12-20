@@ -43,7 +43,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             SetupWindow.show(supervisor: supervisor)
         }
         supervisor.onFirstInfo = { [weak self] info in
-            guard let self, !returning, !info.started || !info.phonePaired else { return }
+            guard let self, !returning, Setup.needsSetup(info) else { return }
             SetupWindow.show(supervisor: self.supervisor)
         }
         let center = NSWorkspace.shared.notificationCenter
@@ -59,7 +59,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
-        if !SetupWindow.focus() { SetupWindow.show(supervisor: supervisor) }
+        if !SetupWindow.focus(), let info = supervisor.info, Setup.needsSetup(info) {
+            SetupWindow.show(supervisor: supervisor)
+        }
         return false
     }
 

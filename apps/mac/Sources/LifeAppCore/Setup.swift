@@ -13,6 +13,9 @@ public final class Setup {
     public static let keptStep = "setupStep"
     public static let returningFromSettings = "setupReturningFromSettings"
 
+    /// An ordinary reopen only resumes unfinished onboarding. Explicit setup links remain available afterward.
+    public static func needsSetup(_ info: Info) -> Bool { !info.started || !info.phonePaired }
+
     public let supervisor: Supervisor
     /// Step 10: his Life's web address.
     public let address: WebAddressPicker

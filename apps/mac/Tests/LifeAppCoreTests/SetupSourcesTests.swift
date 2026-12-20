@@ -6,6 +6,13 @@ import Testing
 @testable import LifeAppCore
 
 @MainActor @Suite struct SetupSourcesTests {
+    @Test("An ordinary reopen resumes setup only before the Mac and iPhone are paired")
+    func reopen() throws {
+        #expect(Setup.needsSetup(try answer(started: false, paired: false)))
+        #expect(Setup.needsSetup(try answer(started: true, paired: false)))
+        #expect(!Setup.needsSetup(try answer(started: true, paired: true)))
+    }
+
     @Test("Connect saves six local choices once and never waits on stale off rows to continue")
     func staleSources() async throws {
         let r = try Replay()
