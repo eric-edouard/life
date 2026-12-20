@@ -78,7 +78,9 @@ type Stored = Omit<Passage, "events"> & { events: string };
 
 export function readPassageFilter(range: DayRange, mail?: boolean) {
   const ranges = dayRanges(range.from, range.to);
-  const bounded = !!(range.from || range.to);
+  const bounded =
+    (range.from !== undefined && range.from !== "") ||
+    (range.to !== undefined && range.to !== "");
   const hasMessage = bounded
     ? `and (start >= r.value ->> 0 or end < r.value ->> 1 or exists (
          select 1 from json_each(events) e
@@ -456,17 +458,22 @@ export function readPassageCandidates(
   const terms = normalize(words).split(" ").filter(Boolean);
   const ftsQuery =
     terms.length > 0 && hasPassageFts(db) ? passageFtsQueryOf(terms) : null;
-  const shortTerms = ftsQuery ? terms.filter((t) => t.length < 3) : terms;
+  const shortTerms =
+    ftsQuery !== null ? terms.filter((t) => t.length < 3) : terms;
   const textChecks = [
-    ...(ftsQuery
+    ...(ftsQuery !== null
       ? [
           "rowid in (select rowid from passage_search where passage_search match ?)",
         ]
       : []),
     ...shortTerms.map(() => "instr(normalized, ?) > 0"),
   ];
-  const where = `${f.sql} and ${textChecks.length ? textChecks.join(" and ") : "0"}`;
-  const args = [...f.args, ...(ftsQuery ? [ftsQuery] : []), ...shortTerms];
+  const where = `${f.sql} and ${textChecks.length > 0 ? textChecks.join(" and ") : "0"}`;
+  const args = [
+    ...f.args,
+    ...(ftsQuery !== null ? [ftsQuery] : []),
+    ...shortTerms,
+  ];
   const d = deletionsNow();
   try {
     if (d.refs.size > 0 || d.cuts.size > 0) {
@@ -549,7 +556,10 @@ export function boundedPassagesOf(
   range: DayRange,
   near: string[]
 ) {
-  if (!(range.from || range.to)) {
+  if (
+    (range.from === undefined || range.from === "") &&
+    (range.to === undefined || range.to === "")
+  ) {
     return rows;
   }
   const nearSet = new Set(near);

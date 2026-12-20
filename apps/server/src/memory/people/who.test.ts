@@ -459,11 +459,17 @@ test("the people stamp moves when a file readPeople reads changes, and only then
     const before = readPeopleStamp();
     expect(readPeopleStamp()).toBe(before);
     mkdirSync(dirname(PERSON_PICTURES_INDEX), { recursive: true });
-    writeFileSync(PERSON_PICTURES_INDEX, `${kept ?? "{}"} `);
+    writeFileSync(
+      PERSON_PICTURES_INDEX,
+      `${kept === null ? "{}" : kept.toString("utf8")} `
+    );
     expect(readPeopleStamp()).not.toBe(before);
     const afterPic = readPeopleStamp();
     mkdirSync(dirname(CLOSENESS), { recursive: true });
-    writeFileSync(CLOSENESS, `${keptCloseness ?? ""}\n`);
+    writeFileSync(
+      CLOSENESS,
+      `${keptCloseness === null ? "" : keptCloseness.toString("utf8")}\n`
+    );
     expect(readPeopleStamp()).not.toBe(afterPic);
   } finally {
     if (kept) {

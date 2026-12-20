@@ -233,7 +233,7 @@ export function nearestGroupsUnit(
     const n = vector.length < len ? vector.length : len;
     let dot = 0;
     for (let i = 0; i < n; i += 1) {
-      dot += (unit[i] as number) * (vector[i] as number);
+      dot += (unit[i] ?? 0) * (vector[i] ?? 0);
     }
     return dot;
   });

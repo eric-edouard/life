@@ -598,14 +598,16 @@ describe("phone bridge reconnect: line form and remembered form", () => {
           type: "display_and_wait",
         },
       });
-      const savedForms = JSON.parse(
+      const savedForms: unknown = JSON.parse(
         await readFile(SECRETS.networkForms, "utf-8")
-      ) as Record<string, Record<string, string>>;
-      expect(savedForms.line).toStrictEqual({
-        email: "owner@example.test",
-        password: "made-up-secret-value",
+      );
+      expect(savedForms).toStrictEqual({
+        line: {
+          email: "owner@example.test",
+          password: "made-up-secret-value",
+        },
       });
-      expect((await stat(SECRETS.networkForms)).mode & 0o777).toBe(0o600);
+      expect((await stat(SECRETS.networkForms)).mode % 0o1000).toBe(0o600);
 
       const pinStep = await reconnectMessagingNetwork(
         { network: "line" },

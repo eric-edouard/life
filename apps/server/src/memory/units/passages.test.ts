@@ -38,29 +38,29 @@ const readerOf = (events: SourceEvent[]) => (from: Date, to?: Date) =>
 for (const [before, after] of [
   ["2020-04-14", "2020-04-15"],
   ["2020-04-30", "2020-05-01"],
-]) {
+] as const) {
   test(`one passage owner and stable size cuts across ${after}`, () => {
-    const all = messages(after as string);
+    const all = messages(after);
     const path = pathOf();
     const read = readerOf(all);
     // Start on the later day: the preceding run must still anchor its 12-message phase.
     writePassages(
-      read(dayStart(after as string), dayStart("2020-05-02")),
-      { from: after as string, to: after as string },
+      read(dayStart(after), dayStart("2020-05-02")),
+      { from: after, to: after },
       [],
       { line: read },
       path
     );
     writePassages(
-      read(dayStart(before as string), dayStart(after as string)),
-      { from: before as string, to: before as string },
+      read(dayStart(before), dayStart(after)),
+      { from: before, to: before },
       [],
       { line: read },
       path
     );
     writePassages(
-      read(dayStart(after as string), dayStart("2020-05-02")),
-      { from: after as string, to: after as string },
+      read(dayStart(after), dayStart("2020-05-02")),
+      { from: after, to: after },
       [],
       { line: read },
       path
@@ -75,7 +75,10 @@ for (const [before, after] of [
       30
     );
     expect(
-      rows.every((p) => p.unit === dayUnitId(p.events[0] as SourceEvent))
+      rows.every((p) => {
+        const first = p.events[0];
+        return first !== undefined && p.unit === dayUnitId(first);
+      })
     ).toBe(true);
     expect(rows.map((p) => p.events.length)).toEqual([12, 12, 6]);
   });
@@ -197,9 +200,13 @@ test("edge storage reads are shared across chats and skipped when the closest ev
   );
   expect(reads).toBe(1);
   reads = 0;
+  const seed = all[0];
+  if (seed === undefined) {
+    throw new Error("expected fixture message");
+  }
   const middle = [
     {
-      ...(all[0] as SourceEvent),
+      ...seed,
       at: iso(dayStart("2020-05-03").getTime() + 12 * 60 * MIN),
     },
   ];
@@ -848,7 +855,9 @@ test("passage_search FTS5 trigram index stays consistent across replacements, ma
   // Warm unbounded hash cache, then delete whole unit and verify cache invalidates immediately.
   const beforeDel = readPassageCandidates("breakfast", {}, false, path, true);
   expect(beforeDel.hashes.map((h) => h.id)).toContain("whatsapp|m1");
-  expect(unitOfM1).toBeTruthy();
+  if (typeof unitOfM1 !== "string") {
+    throw new TypeError("expected whatsapp|m1 unit id");
+  }
   try {
     appendJsonl(CORRECTIONS, Correction, [
       {
@@ -856,7 +865,7 @@ test("passage_search FTS5 trigram index stays consistent across replacements, ma
         cuts: [],
         kind: "deleted",
         oldHashes: [],
-        refs: [unitOfM1 as string],
+        refs: [unitOfM1],
         said: "delete unit",
         schemaVersion: 1,
         shown: [],

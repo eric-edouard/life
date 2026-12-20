@@ -74,6 +74,10 @@ export const EPISODE_SYNC_BUSY_MS = 2000;
 
 const WORD = /[\p{L}\p{N}]+/gu;
 
+const hasDayBound = (r: DayRange) =>
+  (r.from !== undefined && r.from !== "") ||
+  (r.to !== undefined && r.to !== "");
+
 /** Every word quoted, so FTS5 reads them as words, never as its query syntax. */
 const ftsQuery = (q: string, op: "AND" | "OR") =>
   (q.match(WORD) ?? []).map((w) => `"${w}"`).join(` ${op} `);
@@ -81,9 +85,9 @@ const ftsQuery = (q: string, op: "AND" | "OR") =>
 /** The local days `from` to `to` (both included, either open) as a SQL condition on `col`, with its values. */
 const between = (col: string, r: DayRange) => ({
   args: [r.from, r.to]
-    .filter((d): d is string => !!d)
+    .filter((d): d is string => d !== undefined && d !== "")
     .map((d) => d.slice(0, 10)),
-  sql: `${r.from ? ` and ${col} >= ?` : ""}${r.to ? ` and ${col} <= ?` : ""}`,
+  sql: `${r.from !== undefined && r.from !== "" ? ` and ${col} >= ?` : ""}${r.to !== undefined && r.to !== "" ? ` and ${col} <= ?` : ""}`,
 });
 
 /** Rows of `sql` (taking the ids as JSON) for `ids`, in their order. */
@@ -280,7 +284,10 @@ async function voiceHits(words: string, ranges: InstantRange[]) {
     return await withStore(
       (store) =>
         hits.map((h) => {
-          const at = h.capturedFrom ? `${localTime(h.capturedFrom)}` : "?";
+          const at =
+            h.capturedFrom !== null && h.capturedFrom !== ""
+              ? localTime(h.capturedFrom)
+              : "?";
           const p = turnPlace(store, h.jobId, h.firstTurn);
           const conversation = p?.conversation ?? h.conversationId;
           const cited = p
@@ -387,7 +394,8 @@ export async function search(
   // A replayed copy's search ends at its clock's day, asked or not: nothing later is found.
   const today = dayNow();
   const o =
-    isReplayedCopy() && (!asked.to || asked.to > today)
+    isReplayedCopy() &&
+    (asked.to === undefined || asked.to === "" || asked.to > today)
       ? { ...asked, to: today }
       : asked;
   const ranges = dayRanges(o.from, o.to);
@@ -400,15 +408,14 @@ export async function search(
     ),
   ]);
   const corrections = readCorrections();
-  const rangedEpisodes =
-    o.from || o.to
-      ? readEpisodesOverlapping(
-          { from: o.from ?? "0000-01-01", to: o.to ?? "9999-12-31" },
-          corrections,
-          INDEX,
-          busyMs
-        ).filter(inDays(o))
-      : null;
+  const rangedEpisodes = hasDayBound(o)
+    ? readEpisodesOverlapping(
+        { from: o.from ?? "0000-01-01", to: o.to ?? "9999-12-31" },
+        corrections,
+        INDEX,
+        busyMs
+      ).filter(inDays(o))
+    : null;
   if (!rangedEpisodes) {
     syncSearchedEpisodes(corrections, INDEX, busyMs);
   }
@@ -418,8 +425,8 @@ export async function search(
       : summaries.filter((h) => daysMeet(o, localDate(h.at)));
   const d = deletionsNow();
   const candidates = withIndex((db) => {
-    const isUnbounded = !(o.from || o.to);
-    if (isUnbounded && !!vector) {
+    const isUnbounded = !hasDayBound(o);
+    if (isUnbounded && vector !== undefined) {
       const cached = readUnboundedIndexHashes(db, d);
       return {
         episodes: {
@@ -453,22 +460,40 @@ export async function search(
           )
           .all();
     return {
-      episodes: textCandidates(db, epItems, holds, !!vector),
-      observations: observationCandidates(db, words, o, !!vector, d),
+      episodes: textCandidates(db, epItems, holds, vector !== undefined),
+      observations: observationCandidates(
+        db,
+        words,
+        o,
+        vector !== undefined,
+        d
+      ),
       summaries: textCandidates(
         db,
         spoken.map((h) => ({ id: h.ref, text: summaryTextOf(h) })),
         holds,
-        !!vector
+        vector !== undefined
       ),
-      units: unitCandidates(db, words, o, !!vector, "AND", d),
+      units: unitCandidates(db, words, o, vector !== undefined, "AND", d),
     };
   });
   if (typeof candidates === "string") {
     return candidates;
   }
-  const chat = readPassageCandidates(words, o, false, undefined, !!vector);
-  const mail = readPassageCandidates(words, o, true, undefined, !!vector);
+  const chat = readPassageCandidates(
+    words,
+    o,
+    false,
+    undefined,
+    vector !== undefined
+  );
+  const mail = readPassageCandidates(
+    words,
+    o,
+    true,
+    undefined,
+    vector !== undefined
+  );
   const near = readNearestGroups(vector, {
     chats: chat.hashes,
     episodes: candidates.episodes.hashes,
@@ -497,7 +522,7 @@ export async function search(
       words,
       (cited) => readEpisodesByIds(cited, corrections, INDEX, 0),
       new Set(found.map((m) => m.id)),
-      !(asked.from || asked.to),
+      !hasDayBound(asked),
       extraSituationRefs
     ),
     voice,
@@ -505,7 +530,7 @@ export async function search(
     mailHits(words, o, vector, { candidates: mail, near: near.mail }),
   ]);
   return withIndex((db) => [
-    ...(note ? [note, ""] : []),
+    ...(note !== undefined ? [note, ""] : []),
     ...situations,
     ...(found.length > 0
       ? [

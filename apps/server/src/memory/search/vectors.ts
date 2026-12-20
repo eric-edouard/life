@@ -238,8 +238,7 @@ export function readNearestGroups<K extends string>(
   const db = openReadOnly(VECTORS);
   try {
     const version =
-      db.query<{ user_version: number }, []>("pragma user_version").get()
-        ?.user_version ?? 0;
+      db.prepare<[], [number]>("pragma user_version").values()[0]?.[0] ?? 0;
     const rank = version === VECTOR_FORMAT ? nearestGroupsUnit : nearestGroups;
     return named(rank(vector, scanVectorRows(db, idsOf), names.length));
   } finally {

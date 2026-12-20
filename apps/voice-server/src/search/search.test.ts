@@ -431,7 +431,9 @@ test("live query pauses background indexing before the next passage batch", asyn
   const querying = search.query({ limit: 10, text: "coffee" });
   releaseFirstPassage.resolve();
   // Give the event loop a tick so background indexing would start passage:2 if unpaused.
-  await new Promise((r) => setTimeout(r, 15));
+  await new Promise<void>((resolve) => {
+    setTimeout(resolve, 15);
+  });
   expect(order).toEqual(["passage:1", "query:start"]);
   releaseQuery.resolve();
   await Promise.all([querying, indexing]);

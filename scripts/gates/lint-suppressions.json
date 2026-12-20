@@ -3684,9 +3684,6 @@
     },
     "typescript/no-unsafe-type-assertion": {
       "count": 1
-    },
-    "typescript/strict-boolean-expressions": {
-      "count": 8
     }
   },
   "apps/server/src/host/messaging/portal-joins.ts": {
@@ -6789,9 +6786,6 @@
   "apps/server/src/memory/people/who.test.ts": {
     "typescript/no-unsafe-type-assertion": {
       "count": 5
-    },
-    "typescript/restrict-template-expressions": {
-      "count": 1
     }
   },
   "apps/server/src/memory/people/who.ts": {
@@ -7345,12 +7339,6 @@
   "apps/server/src/memory/search/search.ts": {
     "typescript/no-unsafe-type-assertion": {
       "count": 1
-    },
-    "typescript/prefer-nullish-coalescing": {
-      "count": 1
-    },
-    "typescript/strict-boolean-expressions": {
-      "count": 10
     }
   },
   "apps/server/src/memory/search/summary-index-work.test.ts": {
@@ -7657,23 +7645,12 @@
       "count": 6
     }
   },
-  "apps/server/src/memory/units/passages.test.ts": {
-    "typescript/no-unsafe-type-assertion": {
-      "count": 13
-    }
-  },
   "apps/server/src/memory/units/passages.ts": {
     "typescript/no-unnecessary-condition": {
       "count": 1
     },
     "typescript/no-unsafe-type-assertion": {
       "count": 2
-    },
-    "typescript/prefer-nullish-coalescing": {
-      "count": 1
-    },
-    "typescript/strict-boolean-expressions": {
-      "count": 4
     }
   },
   "apps/server/src/memory/units/period-writer.ts": {

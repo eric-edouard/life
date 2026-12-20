@@ -182,7 +182,7 @@ async function readTruthFiles(data: string): Promise<Truth> {
   };
 }
 
-export async function loadTruth(data = OWNER_DATA_DIR): Promise<Truth> {
+export function loadTruth(data = OWNER_DATA_DIR): Promise<Truth> {
   const dir = join(data, "truth");
   const stamp = readChangeStamp([dir]);
   const cached = keptTruth.get(dir);

@@ -156,7 +156,7 @@ const stepOf = (s: LoginStep, fallbackFlow?: string) => ({
   ...(s.display_and_wait && {
     display: { data: s.display_and_wait.data, type: s.display_and_wait.type },
   }),
-  ...(fallbackFlow ? { fallbackFlow } : {}),
+  ...(fallbackFlow !== undefined ? { fallbackFlow } : {}),
   ...(s.user_input && {
     fields: (s.user_input.fields ?? []).map((f) => ({
       description: f.description,
@@ -201,7 +201,7 @@ function refusalOf(e: unknown, n: Network) {
 
 /** Validates an optional flow override against the network's own primary and fallback login flows. */
 function flowOf(n: Network, requested?: string) {
-  if (!requested) {
+  if (requested === undefined) {
     return n.loginFlow;
   }
   if (requested === n.loginFlow || requested === n.fallbackLoginFlow) {
@@ -212,7 +212,7 @@ function flowOf(n: Network, requested?: string) {
 
 /** The alternate flow to offer in the UI when the current flow isn't already the fallback. */
 const fallbackFor = (n: Network, chosen: string) =>
-  n.fallbackLoginFlow && chosen !== n.fallbackLoginFlow
+  n.fallbackLoginFlow !== undefined && chosen !== n.fallbackLoginFlow
     ? n.fallbackLoginFlow
     : undefined;
 
@@ -340,12 +340,11 @@ function appKeysStepOf(
   if (!keys) {
     return;
   }
+  const alternate = fallbackFor(n, chosenFlow);
   return {
     status: "step" as const,
     step: {
-      ...(fallbackFor(n, chosenFlow)
-        ? { fallbackFlow: fallbackFor(n, chosenFlow) }
-        : {}),
+      ...(alternate !== undefined ? { fallbackFlow: alternate } : {}),
       fields: pending.map(({ isNumber, path }) => ({
         id: path,
         name: path.split(".").pop() ?? path,
@@ -392,7 +391,12 @@ export async function signInToNetwork(
   const ensure = deps.ensureBridgeAdded ?? ensureBridgeAdded;
   const pendingOf = deps.pendingAppKeys ?? pendingAppKeys;
   const saveKeys = deps.saveAppKeys ?? saveAppKeys;
-  if (!(a.loginId || a.stepId || a.type || a.answers)) {
+  if (
+    a.loginId === undefined &&
+    a.stepId === undefined &&
+    a.type === undefined &&
+    a.answers === undefined
+  ) {
     const chosen = flowOf(n, a.flow);
     if (!isBridgeAdded(n.name)) {
       await ensure(n).catch((error: unknown) => {
@@ -415,7 +419,11 @@ export async function signInToNetwork(
       fallbackFor(n, chosen)
     );
   }
-  if (!(a.loginId && a.stepId && a.type)) {
+  if (
+    a.loginId === undefined ||
+    a.stepId === undefined ||
+    a.type === undefined
+  ) {
     throw notDone("a step needs its `loginId`, `stepId` and `type`.");
   }
   if (a.type === "app_keys") {
@@ -565,7 +573,7 @@ const phoneAnswerOf = (
     return { network: n.name, status: "done" as const };
   }
   if (step.type === "cookies") {
-    if (!step.cookies?.url) {
+    if (step.cookies?.url === undefined || step.cookies.url === "") {
       throw notDone(`${n.label} returned an incomplete browser sign-in step.`);
     }
     return {
