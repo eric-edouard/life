@@ -1030,6 +1030,25 @@ internal func codexScopeAndExplicitLink() async throws {
 }
 
 @MainActor
+@Test("codex-unconfirmed-link: a missing scope after restart never reports success")
+internal func unconfirmedCodexLink() async throws {
+    let replay: Replay = try Replay(started: true)
+    let setup: Setup = replay.setup(step: .agents) { _, onLine in
+        onLine("linked")
+        replay.replies["sign-in codex scope"] = (1, "", "")
+        return 0
+    }
+    defer { replay.supervisor.stop(); setup.pause() }
+    replay.replies["sign-in codex scope"] = (0, "separate", "")
+    await setup.refresh()
+    setup.configuredEngine = "codex"
+    await setup.readCodexScope()
+    await setup.linkCodex()
+    #expect(setup.codexScope == .unknown)
+    #expect(setup.codexStatus == nil && setup.lastFailedCodexAction == .linking)
+}
+
+@MainActor
 @Test("ai-accounts-prevent-overlap: blocks concurrent AI, Codex and agent edits while linking or signing in")
 internal func preventOverlappingAIAndAgentEdits() async throws {
     let replay: Replay = try Replay(started: true)

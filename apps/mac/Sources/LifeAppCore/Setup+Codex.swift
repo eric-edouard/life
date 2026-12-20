@@ -88,14 +88,11 @@ extension Setup {
         await refresh()
         await readCodexScope()
         if agents != nil { await readAgents() }
-        guard codexScope != .separate else {
+        guard codexScope == .linked else {
             failCodex(.linking, why: "Couldn’t confirm linked ChatGPT account.")
             return
         }
-        codexStatus =
-            codexScope == .linked
-            ? "Using Life’s ChatGPT login for memory, voice summaries, and your primary Codex account."
-            : "Linked login applied. Check your primary Codex account status above."
+        codexStatus = "Login linked. Check the account status above."
         lastCodexFeedbackAction = .linking
         codexWhy = nil
         lastFailedCodexAction = nil
