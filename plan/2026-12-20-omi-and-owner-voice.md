@@ -25,3 +25,9 @@ Review correction: enrollment uses the interactive speech path during the first 
 with the real local models, all eight ordinary queue slots full and no ordinary worker accepted a synthetic
 one-voice phrase in 4.8 s and refused a two-voice clip. The revised phrase retained 9.4 s of speech after
 trimming five seconds of synthesized audio. 80 Bun tests and 46 Python contract tests passed.
+
+## After an Omi sync · t3/omi-after-sync
+
+- [ ] Show the last completed transfer to this phone, explain steady red between syncs and expose the existing sync action. Preserve completion on the screen only when deliberately resting. Never infer recording, upload or transcription from a disconnect. Keep failures and firmware holds authoritative.
+- [ ] Stop treating a stale backlog during that intentional rest as distance. Show known upload, transcription, failure and blocked states first, even with no passages. Explain the empty transcript without promising live text. Keep the legacy firmware loss warning easy to find in a disclosure, with the keep-open instruction visible during sync. No transport, firmware, privacy or retry policy changes.
+- [ ] Test the actual screen projection, rest vs link loss and incomplete sync, pending and failed uploads, speech held or blocked, no transcript, and existing healthy paths. Verify the signed iOS build and internal delivery. Physical behavior needs device confirmation.
