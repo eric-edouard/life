@@ -8,23 +8,24 @@
 
 import { clock } from "@life/server/src/core/clock";
 import type { Db } from "@voice/db";
-import { events, transcriptionJobs, turns } from "@voice/db/schema";
-import { and, desc, eq, gte, inArray, lte } from "drizzle-orm";
 
-import {
-  activeWakeModelSha,
-  effectiveWakeThreshold,
-  readWakeManifestBaseline,
-} from "../routes/wake-model";
-import type { WakeModelBaseline } from "../routes/wake-model";
-import type { Config } from "../services";
 import {
   assignmentsByJob,
   feedOwner,
   quietIn,
+  settledCompletedJobs,
   speakerOf,
+  turnsOfJobs,
+  wakeShadowEvents,
 } from "../store/index";
 import { personOf, shownWords } from "../transcribe/index";
+import {
+  activeWakeModelSha,
+  effectiveWakeThreshold,
+  readWakeManifestBaseline,
+  type WakeModelBaseline,
+  type WakeModelConfig,
+} from "./wake-model-files";
 
 const SETTLE_MS = 2 * 60_000;
 const MATCH_TOLERANCE_MS = 2000;
@@ -192,7 +193,7 @@ function parseNum(v: string | undefined): number | null {
  */
 export function assessWakeDrift(
   db: Db,
-  config: Pick<Config, "WAKE_MODEL_PATH" | "WAKE_MODEL_THRESHOLD">
+  config: WakeModelConfig
 ): WakeDriftAssessment {
   const now = clock();
   const activeSha = activeWakeModelSha(config);
@@ -236,23 +237,7 @@ export function assessWakeDrift(
   }
 
   // Pull recent detector telemetry events (newest first, capped to keep scans bounded).
-  const telemetry = db
-    .select({
-      at: events.at,
-      fields: events.fields,
-      name: events.name,
-    })
-    .from(events)
-    .where(
-      inArray(events.name, [
-        "hey_life.shadow.health",
-        "hey_life.shadow.candidate",
-        "hey_life.shadow.loaded",
-      ])
-    )
-    .orderBy(desc(events.at))
-    .limit(2000)
-    .all();
+  const telemetry = wakeShadowEvents(db, 2000);
 
   let phoneModelSha: string | null = null;
   let telemetryMinMs = Number.POSITIVE_INFINITY;
@@ -344,40 +329,18 @@ export function assessWakeDrift(
   const settledCutoff = new Date(now.getTime() - SETTLE_MS);
 
   // Load settled completed jobs overlapping the telemetry/coverage span.
-  const settledJobs = db
-    .select({
-      captureEnd: transcriptionJobs.captureEnd,
-      captureStart: transcriptionJobs.captureStart,
-      completedAt: transcriptionJobs.completedAt,
-      id: transcriptionJobs.id,
-      objectKey: transcriptionJobs.objectKey,
-      sourceId: transcriptionJobs.sourceId,
-    })
-    .from(transcriptionJobs)
-    .where(
-      and(
-        eq(transcriptionJobs.state, "completed"),
-        lte(transcriptionJobs.completedAt, settledCutoff),
-        gte(
-          transcriptionJobs.captureEnd,
-          new Date(queryStartMs - MATCH_TOLERANCE_MS)
-        ),
-        lte(
-          transcriptionJobs.captureStart,
-          new Date(queryEndMs + MATCH_TOLERANCE_MS)
-        )
-      )
-    )
-    .all();
+  const settledJobs = settledCompletedJobs(
+    db,
+    settledCutoff,
+    new Date(queryStartMs - MATCH_TOLERANCE_MS),
+    new Date(queryEndMs + MATCH_TOLERANCE_MS)
+  );
 
   const jobById = new Map(settledJobs.map((j) => [j.id, j]));
   const jobIds = settledJobs.map((j) => j.id);
 
   const ownerPersonId = feedOwner(db)?.id ?? null;
-  const jobTurns =
-    jobIds.length > 0
-      ? db.select().from(turns).where(inArray(turns.jobId, jobIds)).all()
-      : [];
+  const jobTurns = jobIds.length > 0 ? turnsOfJobs(db, jobIds) : [];
 
   const byJob = assignmentsByJob(db, jobIds);
   const quiet = quietIn(db, [
@@ -643,7 +606,7 @@ export interface WakeDriftCache {
 
 export function createWakeDriftCache(
   db: Db,
-  config: Pick<Config, "WAKE_MODEL_PATH" | "WAKE_MODEL_THRESHOLD">
+  config: WakeModelConfig
 ): WakeDriftCache {
   let cached: WakeDriftStatus | null = null;
   return {

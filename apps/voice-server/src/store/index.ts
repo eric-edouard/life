@@ -373,3 +373,9 @@ export {
   readHeardNote,
   saveHeardNote,
 } from "./voice-note-hearings";
+export {
+  jobAudioOf,
+  settledCompletedJobs,
+  turnsOfJobs,
+  wakeShadowEvents,
+} from "./wake-reads";

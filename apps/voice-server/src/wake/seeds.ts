@@ -18,8 +18,8 @@ import { isAbsolute, join } from "node:path";
 
 import { clock } from "@life/server/src/core/clock";
 
-import { wakeStateDirOf } from "../routes/wake-model";
 import { decodeWakeWav } from "./wake-audio";
+import { wakeStateDirOf } from "./wake-model-files";
 
 export const WAKE_SEED_CONSENT_HEADER = "x-wake-seed-consent";
 export const WAKE_SEED_CONSENT_VALUE = "local-retain";

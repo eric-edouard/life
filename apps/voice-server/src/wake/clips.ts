@@ -7,11 +7,10 @@ import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 import type { Db } from "@voice/db";
-import { transcriptionJobs } from "@voice/db/schema";
-import { inArray } from "drizzle-orm";
+import type { transcriptionJobs } from "@voice/db/schema";
 
 import type { AudioStore } from "../store/index";
-import { quietIn } from "../store/index";
+import { jobAudioOf, quietIn } from "../store/index";
 import { keptAt } from "../transcribe/index";
 import type { ClassifiedExample } from "./drift";
 import { CLIP_DURATION_S, decodeWakeWav } from "./wake-audio";
@@ -87,16 +86,7 @@ export async function extractWakeClips(
     return { extracted: [], skipped: examples.length };
   }
 
-  const jobs = db
-    .select({
-      id: transcriptionJobs.id,
-      map: transcriptionJobs.map,
-      objectKey: transcriptionJobs.objectKey,
-      preparedDurationSeconds: transcriptionJobs.preparedDurationSeconds,
-    })
-    .from(transcriptionJobs)
-    .where(inArray(transcriptionJobs.id, jobIds))
-    .all();
+  const jobs = jobAudioOf(db, jobIds);
   const jobById = new Map(jobs.map((j) => [j.id, j]));
 
   let minMs = Number.POSITIVE_INFINITY;

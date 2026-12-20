@@ -36,3 +36,13 @@ export {
   type WakeSeedState,
   type WakeSeedStatus,
 } from "./seeds";
+export {
+  activeWakeModelPath,
+  activeWakeModelSha,
+  defaultWakeModelPath,
+  effectiveWakeThreshold,
+  readWakeManifestBaseline,
+  wakeStateDirOf,
+  type WakeModelBaseline,
+  type WakeModelConfig,
+} from "./wake-model-files";

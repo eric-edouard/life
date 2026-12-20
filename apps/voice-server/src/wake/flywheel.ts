@@ -23,13 +23,16 @@ import { clock } from "@life/server/src/core/clock";
 import type { Db } from "@voice/db";
 import { z } from "zod";
 
-import { activeWakeModelPath, wakeStateDirOf } from "../routes/wake-model";
-import type { Config } from "../services";
 import type { AudioStore } from "../store/index";
 import { cleanupFlywheelWork, extractWakeClips } from "./clips";
 import { assessWakeDrift } from "./drift";
 import type { WakeDriftAssessment } from "./drift";
 import { countSeedWavs, seedsDirOf } from "./seeds";
+import {
+  activeWakeModelPath,
+  type WakeModelConfig,
+  wakeStateDirOf,
+} from "./wake-model-files";
 
 const MAX_MAC_LOAD_1M = 12;
 const RETRAIN_COOLDOWN_MS = 30 * 60_000;
@@ -78,7 +81,7 @@ export interface TrainerResult {
 
 export interface FlywheelDeps {
   audio: AudioStore;
-  config: Pick<Config, "WAKE_MODEL_PATH" | "WAKE_MODEL_THRESHOLD">;
+  config: WakeModelConfig;
   db: Db;
   getLoadAvg1m?: () => number;
   platform?: NodeJS.Platform;

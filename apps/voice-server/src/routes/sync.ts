@@ -21,10 +21,10 @@ import {
   record,
   switches,
 } from "../store/index";
+import { activeWakeModelSha, effectiveWakeThreshold } from "../wake/index";
 import { json, router, TimedWords } from "./common";
 import { Person } from "./speakers";
 import { SwitchesView } from "./switches";
-import { activeWakeModelSha, effectiveWakeThreshold } from "./wake-model";
 
 // Opened by the Mac helper's own token only (app.ts), at `?protocol=` MAC_PROTOCOL. Its events
 // travel on it.
