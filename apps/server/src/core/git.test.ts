@@ -1,9 +1,15 @@
 import { expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import {
+  chmodSync,
+  mkdirSync,
+  mkdtempSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { codeAt, commitPaths, gitOut, readBranch } from "./git";
+import { codeAt, commitPaths, dataGitEnvOf, gitOut, readBranch } from "./git";
 
 test("a commit to the server's code is new code: the always-on services restart on it", () => {
   const repo = mkdtempSync(join(tmpdir(), "life-code-"));
@@ -104,6 +110,118 @@ test("a checkout's branch is read from its HEAD, a worktree's through the file n
       ].map(readBranch)
     ).toEqual(["fix-the-gate", "made-up/branch", null, null, null]);
   } finally {
+    rmSync(root, { force: true, recursive: true });
+  }
+});
+
+test("dataGitEnvOf strips inherited repo and config overrides while preserving normal variables", () => {
+  const env = dataGitEnvOf({
+    GIT_ALTERNATE_OBJECT_DIRECTORIES: "/tmp/alt",
+    GIT_COMMON_DIR: "/tmp/common",
+    GIT_CONFIG: "/tmp/cfg",
+    GIT_CONFIG_COUNT: "1",
+    GIT_CONFIG_KEY_0: "commit.gpgsign",
+    GIT_CONFIG_PARAMETERS: "'commit.gpgsign=true'",
+    GIT_CONFIG_VALUE_0: "true",
+    GIT_DIR: "/tmp/decoy/.git",
+    GIT_INDEX_FILE: "/tmp/decoy/index",
+    GIT_OBJECT_DIRECTORY: "/tmp/obj",
+    GIT_WORK_TREE: "/tmp/decoy",
+    PATH: "/usr/bin:/bin",
+  });
+  expect(env.PATH).toBe("/usr/bin:/bin");
+  expect(env.GIT_CONFIG_NOSYSTEM).toBe("1");
+  expect(env.GIT_CONFIG_GLOBAL).toBe(
+    process.platform === "win32" ? "NUL" : "/dev/null"
+  );
+  for (const key of [
+    "GIT_DIR",
+    "GIT_WORK_TREE",
+    "GIT_INDEX_FILE",
+    "GIT_COMMON_DIR",
+    "GIT_OBJECT_DIRECTORY",
+    "GIT_ALTERNATE_OBJECT_DIRECTORIES",
+    "GIT_CONFIG",
+    "GIT_CONFIG_PARAMETERS",
+    "GIT_CONFIG_COUNT",
+    "GIT_CONFIG_KEY_0",
+    "GIT_CONFIG_VALUE_0",
+  ]) {
+    expect(env[key]).toBeUndefined();
+  }
+});
+
+test("commitPaths succeeds under hostile global config, failing hooks, and GIT_DIR/GIT_CONFIG_COUNT overrides", () => {
+  const root = mkdtempSync(join(tmpdir(), "life-hostile-git-"));
+  const saved: Record<string, string | undefined> = {};
+  const setEnv = (overrides: Record<string, string>) => {
+    for (const [key, value] of Object.entries(overrides)) {
+      if (!(key in saved)) {
+        saved[key] = process.env[key];
+      }
+      process.env[key] = value;
+    }
+  };
+  try {
+    const repo = join(root, "data");
+    const decoy = join(root, "decoy");
+    const hooks = join(root, "hooks");
+    mkdirSync(repo, { recursive: true });
+    mkdirSync(decoy, { recursive: true });
+    mkdirSync(hooks, { recursive: true });
+    const hookFile = join(hooks, "pre-commit");
+    writeFileSync(hookFile, "#!/bin/sh\necho 'hostile hook ran' >&2\nexit 1\n");
+    chmodSync(hookFile, 0o755);
+    const hostileConfig = join(root, ".gitconfig");
+    writeFileSync(
+      hostileConfig,
+      `[commit]\n\tgpgSign = true\n[gpg]\n\tformat = ssh\n[user]\n\tsigningKey = /nonexistent/key\n[core]\n\thooksPath = ${hooks}\n`
+    );
+
+    // Initialize both repos cleanly first.
+    for (const dir of [repo, decoy]) {
+      gitOut(dir, ["init", "-q"]);
+      gitOut(dir, ["config", "user.email", "life@localhost"]);
+      gitOut(dir, ["config", "user.name", "Life"]);
+      writeFileSync(join(dir, "seed.txt"), "seed");
+      gitOut(dir, ["add", "-A"]);
+      gitOut(dir, ["commit", "-qm", "seed"]);
+    }
+    const decoyBefore = gitOut(decoy, ["rev-parse", "HEAD"]);
+
+    writeFileSync(join(repo, "note.md"), "updated");
+    setEnv({
+      GIT_CONFIG_COUNT: "2",
+      GIT_CONFIG_GLOBAL: hostileConfig,
+      GIT_CONFIG_KEY_0: "commit.gpgsign",
+      GIT_CONFIG_KEY_1: "core.hooksPath",
+      GIT_CONFIG_VALUE_0: "true",
+      GIT_CONFIG_VALUE_1: hooks,
+      GIT_DIR: join(decoy, ".git"),
+      GIT_INDEX_FILE: join(decoy, ".git", "index"),
+      GIT_WORK_TREE: decoy,
+    });
+
+    commitPaths(repo, ["note.md"], "hermetic commit");
+
+    // Restore before reading back with ordinary gitOut.
+    for (const [key, value] of Object.entries(saved)) {
+      if (value === undefined) {
+        delete process.env[key];
+      } else {
+        process.env[key] = value;
+      }
+    }
+    expect(gitOut(repo, ["log", "-1", "--format=%s"])).toBe("hermetic commit");
+    expect(gitOut(decoy, ["rev-parse", "HEAD"])).toBe(decoyBefore);
+  } finally {
+    for (const [key, value] of Object.entries(saved)) {
+      if (value === undefined) {
+        delete process.env[key];
+      } else {
+        process.env[key] = value;
+      }
+    }
     rmSync(root, { force: true, recursive: true });
   }
 });

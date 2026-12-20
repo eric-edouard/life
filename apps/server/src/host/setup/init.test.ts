@@ -1,7 +1,18 @@
 import { expect, test as it, onTestFinished } from "bun:test";
-import { mkdtempSync, rmSync } from "node:fs";
+import {
+  chmodSync,
+  mkdirSync,
+  mkdtempSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+
+import { dataGitOut } from "../../core/git";
+import { commitMemory } from "../../memory/store/commit-memory";
+import { readDataHead } from "../backups/export";
+import { init } from "./init";
 
 it("life ai initializes the agent service once; later engine choices preserve its runtime", async () => {
   const install = mkdtempSync(join(tmpdir(), "life-engine-"));
@@ -82,3 +93,91 @@ it("life ai initializes the agent service once; later engine choices preserve it
     [0, "codex", "unset"],
   ]);
 }, 60_000);
+
+it("init, commitMemory, and readDataHead ignore hostile git env/config/hooks and preserve remote refusal", async () => {
+  const root = mkdtempSync(join(tmpdir(), "life-hermetic-data-git-"));
+  const saved: Record<string, string | undefined> = {};
+  const setEnv = (overrides: Record<string, string>) => {
+    for (const [key, value] of Object.entries(overrides)) {
+      if (!(key in saved)) {
+        saved[key] = process.env[key];
+      }
+      process.env[key] = value;
+    }
+  };
+  onTestFinished((): void => {
+    for (const [key, value] of Object.entries(saved)) {
+      if (value === undefined) {
+        delete process.env[key];
+      } else {
+        process.env[key] = value;
+      }
+    }
+    rmSync(root, { force: true, recursive: true });
+  });
+
+  const data = join(root, "data");
+  const decoy = join(root, "decoy");
+  const hooks = join(root, "hooks");
+  mkdirSync(decoy, { recursive: true });
+  mkdirSync(hooks, { recursive: true });
+  const hookFile = join(hooks, "pre-commit");
+  writeFileSync(hookFile, "#!/bin/sh\necho 'hostile hook ran' >&2\nexit 1\n");
+  chmodSync(hookFile, 0o755);
+  const hostileConfig = join(root, ".gitconfig");
+  writeFileSync(
+    hostileConfig,
+    `[commit]\n\tgpgSign = true\n[gpg]\n\tformat = ssh\n[user]\n\tsigningKey = /nonexistent/key\n[core]\n\thooksPath = ${hooks}\n`
+  );
+
+  // Decoy repo has no remote and a distinct HEAD; hostile GIT_DIR must never redirect data-repo calls into it.
+  dataGitOut(decoy, ["init", "-q"]);
+  dataGitOut(decoy, ["config", "user.name", "Decoy"]);
+  dataGitOut(decoy, ["config", "user.email", "decoy@localhost"]);
+  writeFileSync(join(decoy, "decoy.txt"), "decoy");
+  dataGitOut(decoy, ["add", "-A"]);
+  dataGitOut(decoy, ["commit", "-qm", "decoy commit"]);
+  const decoyHead = dataGitOut(decoy, ["rev-parse", "HEAD"]);
+
+  setEnv({
+    GIT_CONFIG_COUNT: "2",
+    GIT_CONFIG_GLOBAL: hostileConfig,
+    GIT_CONFIG_KEY_0: "commit.gpgsign",
+    GIT_CONFIG_KEY_1: "core.hooksPath",
+    GIT_CONFIG_VALUE_0: "true",
+    GIT_CONFIG_VALUE_1: hooks,
+    GIT_DIR: join(decoy, ".git"),
+    GIT_INDEX_FILE: join(decoy, ".git", "index"),
+    GIT_WORK_TREE: decoy,
+  });
+
+  await init(
+    { email: ["ada@example.test"], name: "Ada Example", phone: [] },
+    data
+  );
+  const firstHead = await readDataHead(data);
+  expect(firstHead).toBeTruthy();
+  expect(firstHead).not.toBe(decoyHead);
+
+  writeFileSync(join(data, "memory", "entry.jsonl"), '{"ok":true}\n');
+  expect(await commitMemory(["memory"], "Hermetic memory save", data)).toBe(
+    true
+  );
+  const secondHead = await readDataHead(data);
+  expect(secondHead).toBeTruthy();
+  expect(secondHead).not.toBe(firstHead);
+  expect(secondHead).not.toBe(decoyHead);
+  expect(dataGitOut(decoy, ["rev-parse", "HEAD"])).toBe(decoyHead);
+
+  // Adding a remote to the real data repo MUST still be refused even while GIT_DIR points to the remote-less decoy.
+  dataGitOut(data, [
+    "remote",
+    "add",
+    "origin",
+    "https://example.test/data.git",
+  ]);
+  writeFileSync(join(data, "memory", "entry.jsonl"), '{"ok":false}\n');
+  await expect(
+    commitMemory(["memory"], "Should refuse remote", data)
+  ).rejects.toThrow("never pushed");
+});

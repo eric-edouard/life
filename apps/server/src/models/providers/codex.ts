@@ -504,7 +504,12 @@ const readCodexReadiness = async (
 
 type SignInExec = (
   cmd: string[],
-  opts?: { env?: Record<string, string | undefined>; timeout?: number }
+  opts?: {
+    env?: Record<string, string | undefined>;
+    group?: boolean;
+    signal?: AbortSignal;
+    timeout?: number;
+  }
 ) => Promise<{ code: number; timedOut: boolean }>;
 
 interface SignInCodexDeps {
@@ -514,6 +519,7 @@ interface SignInCodexDeps {
   onSecondSignIn?: () => void;
   resolveBinary?: () => Promise<CodexResolveResult>;
   runExec?: SignInExec;
+  signal?: AbortSignal;
 }
 
 const SIGN_IN_STATUS_TIMEOUT_MS = 15_000;
@@ -525,14 +531,20 @@ const isCodexHomeSignedIn = async (
   isOwn: boolean,
   codexHome: string,
   runExec: SignInExec,
+  signal?: AbortSignal,
   beforeLogin?: () => void
 ): Promise<boolean> => {
+  if (signal?.aborted === true) {
+    return false;
+  }
   const env = codexLoginEnvOf(isOwn, cliEnv(), codexHome);
   const status = await runExec([cli, "login", "status"], {
     env,
+    group: true,
+    signal,
     timeout: SIGN_IN_STATUS_TIMEOUT_MS,
   });
-  if (status.timedOut) {
+  if (signal?.aborted === true || status.timedOut) {
     return false;
   }
   if (status.code === 0) {
@@ -540,8 +552,14 @@ const isCodexHomeSignedIn = async (
   }
   beforeLogin?.();
   return (
-    (await runExec([cli, "login"], { env, timeout: SIGN_IN_FLOW_TIMEOUT_MS }))
-      .code === 0
+    (
+      await runExec([cli, "login"], {
+        env,
+        group: true,
+        signal,
+        timeout: SIGN_IN_FLOW_TIMEOUT_MS,
+      })
+    ).code === 0
   );
 };
 
@@ -563,11 +581,14 @@ export const signInCodex: (deps?: SignInCodexDeps) => Promise<0 | 1> = async (
 ): Promise<0 | 1> =>
   await duringCodexUse(CODEX_COMPONENT_ROOT, () => loginWithCodex(deps));
 const loginWithCodex = async (deps: SignInCodexDeps): Promise<0 | 1> => {
+  if (deps.signal?.aborted === true) {
+    return 1;
+  }
   const codexHome = deps.codexHome ?? CODEX_HOME;
   const runExec = deps.runExec ?? exec;
   const isOwn = deps.isOwn ?? isOwnLife();
   const clis = await resolveSignInClis(deps.resolveBinary);
-  if (clis === undefined) {
+  if (clis === undefined || deps.signal?.aborted === true) {
     return 1;
   }
   await mkdir(codexHome, { mode: PRIVATE_HOME_MODE, recursive: true });
@@ -575,13 +596,15 @@ const loginWithCodex = async (deps: SignInCodexDeps): Promise<0 | 1> => {
     clis.agentCli,
     isOwn,
     codexHome,
-    runExec
+    runExec,
+    deps.signal
   )) &&
     (await isCodexHomeSignedIn(
       clis.memoryCli,
       false,
       codexHome,
       runExec,
+      deps.signal,
       isOwn ? deps.onSecondSignIn : undefined
     ))
     ? 0

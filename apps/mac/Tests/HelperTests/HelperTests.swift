@@ -1,5 +1,7 @@
+import Darwin
 import Foundation
 import LifeAppWire
+import os
 import Testing
 @testable import LifeApp
 
@@ -58,5 +60,101 @@ internal struct HelperTests {
         #expect(closedStdinSleep.code == -1)
         #expect(!closedStdinSleep.err.isEmpty)
         #expect(elapsed < .seconds(10))
+    }
+
+    @Test("helper-stream-large-stderr")
+    internal func streamCapturesLargeStderrWithoutDeadlock() async {
+        let directory: URL = .temporaryDirectory.appending(path: UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let collected: OSAllocatedUnfairLock<[String]> = .init(initialState: [])
+        let started: ContinuousClock.Instant = .now
+        // Emit 256 KiB on stderr (4x macOS 64 KiB pipe buffer) interleaved with stdout lines.
+        let script: String = """
+            printf 'line-one\\n'
+            dd if=/dev/zero bs=1024 count=256 2>/dev/null | tr '\\0' 'e' >&2
+            printf 'line-two\\n'
+            exit 3
+            """
+        let result: HelperStream.StreamResult = await HelperStream.run(
+            executable: URL(filePath: "/bin/sh"), ["-c", script],
+            environment: ["PATH": "/usr/bin:/bin"], directory: directory
+        ) { line in
+            collected.withLock { $0.append(line) }
+        }
+        let elapsed: Duration = .now - started
+        let lines: [String] = collected.withLock { $0 }
+        #expect(elapsed < .seconds(10))
+        #expect(result.code == 3)
+        #expect(lines == ["line-one", "line-two"])
+        #expect(result.err.utf8.count == 64 * 1024)
+    }
+
+    @Test("helper-stream-early-cancel")
+    internal func streamEarlyCancellationLeavesNoChild() async {
+        let directory: URL = .temporaryDirectory.appending(path: UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let marker: URL = directory.appending(path: "ran.txt")
+        let task: Task<HelperStream.StreamResult, Never> = Task {
+            await withTaskCancellationHandler {
+                await HelperStream.run(
+                    executable: URL(filePath: "/bin/sh"), ["-c", "touch '\(marker.path)'; sleep 60"],
+                    environment: ["PATH": "/usr/bin:/bin"], directory: directory
+                ) { _ in
+                    // ignored
+                }
+            } onCancel: {
+                // cancellation propagates into HelperStream.run
+            }
+        }
+        task.cancel()
+        let started: ContinuousClock.Instant = .now
+        let result: HelperStream.StreamResult = await task.value
+        let elapsed: Duration = .now - started
+        #expect(elapsed < .seconds(5))
+        #expect(result.code != 0)
+    }
+
+    @Test("helper-stream-cancel-descendant")
+    internal func streamCancelKillsLeaderAndDescendantHoldingPipes() async {
+        let directory: URL = .temporaryDirectory.appending(path: UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let pidFile: URL = directory.appending(path: "pids.txt")
+        let ready: OSAllocatedUnfairLock<Bool> = .init(initialState: false)
+        let script: String = """
+            trap '' TERM
+            sleep 60 &
+            child=$!
+            printf '%s %s\\n' "$$" "$child" > '\(pidFile.path)'
+            printf 'ready\\n'
+            wait "$child"
+            """
+        let task: Task<HelperStream.StreamResult, Never> = Task {
+            await HelperStream.run(
+                executable: URL(filePath: "/bin/sh"), ["-c", script],
+                environment: ["PATH": "/usr/bin:/bin"], directory: directory
+            ) { line in
+                if line == "ready" { ready.withLock { $0 = true } }
+            }
+        }
+        let waitStart: ContinuousClock.Instant = .now
+        while !ready.withLock({ $0 }), (ContinuousClock.now - waitStart) < .seconds(5) {
+            try? await Task.sleep(for: .milliseconds(25))
+        }
+        #expect(ready.withLock { $0 })
+
+        let cancelStart: ContinuousClock.Instant = .now
+        task.cancel()
+        let result: HelperStream.StreamResult = await task.value
+        let elapsed: Duration = .now - cancelStart
+        #expect(elapsed < .seconds(5))
+        #expect(result.code != 0)
+
+        let text: String = (try? String(contentsOf: pidFile, encoding: .utf8)) ?? ""
+        let pids: [pid_t] = text.split(whereSeparator: \.isWhitespace).compactMap { pid_t($0) }
+        #expect(pids.count == 2)
+        for pid in pids {
+            let alive: Bool = kill(pid, 0) == 0
+            #expect(!alive)
+        }
     }
 }

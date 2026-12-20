@@ -153,32 +153,13 @@ enum Helper {
     }
 
     /// One helper command, its stdout lines passed to `line` as it prints, to its exit code. A cancelled task ends the
-    /// process: a sign-in he leaves leaves no work behind.
+    /// process group: a sign-in he leaves leaves no work or descendant behind.
     static func stream(
         _ args: [String], _ line: @escaping @MainActor (String) -> Void
     ) async -> Int32 {
-        let p = process(args)
-        let out = Pipe()
-        p.standardOutput = out
-        p.standardError = FileHandle.nullDevice
-        return await withTaskCancellationHandler {
-            do { try p.run() } catch { HelperRead.log(error); return -1 }
-            // A task already cancelled when it starts: the handler ran before the process did.
-            if Task.isCancelled { p.terminate() }
-            var readFailed = false
-            do {
-                for try await text in out.fileHandleForReading.bytes.lines {
-                    await line(text)
-                }
-            } catch { readFailed = true; HelperRead.log(error) }
-            p.waitUntilExit()
-            if p.terminationStatus != 0 && !readFailed {
-                HelperRead.log(NSError(domain: "LifeHelper", code: Int(p.terminationStatus)))
-            }
-            return p.terminationStatus
-        } onCancel: {
-            if p.isRunning { p.terminate() }
-        }
+        await HelperStream.run(
+            executable: binary, args, environment: environment, directory: support, line: line
+        ).code
     }
 
     static func launchRecoveryAgent(plist: URL, ready: () -> Bool) throws {

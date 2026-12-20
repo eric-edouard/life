@@ -12,7 +12,7 @@ import { mkdir, writeFile } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
 
 import { clock } from "../../core/clock";
-import { gitOut } from "../../core/git";
+import { dataGitOut } from "../../core/git";
 import { OWNER_DATA_DIR } from "../../core/paths";
 import { systemZone } from "../../core/platform";
 import type { Settings } from "../../core/settings";
@@ -162,14 +162,14 @@ export async function init(owner: Owner, data = OWNER_DATA_DIR, now = clock()) {
     if (issues.length > 0) {
       throw new Error(`the new truth does not validate: ${issues.join("; ")}`);
     }
-    gitOut(stage, ["init", "-q"]);
+    dataGitOut(stage, ["init", "-q"]);
     // The nightly commits as Life: a new Mac may have no identity for commits at all.
-    gitOut(stage, ["config", "user.name", "Life"]);
-    gitOut(stage, ["config", "user.email", "life@localhost"]);
+    dataGitOut(stage, ["config", "user.name", "Life"]);
+    dataGitOut(stage, ["config", "user.email", "life@localhost"]);
     // Only Life's private history. Its unattended saves must never ask for a personal signing key.
-    gitOut(stage, ["config", "--local", "commit.gpgSign", "false"]);
-    gitOut(stage, ["add", "-A"]);
-    gitOut(stage, ["commit", "-q", "-m", "Life: start"]);
+    dataGitOut(stage, ["config", "--local", "commit.gpgSign", "false"]);
+    dataGitOut(stage, ["add", "-A"]);
+    dataGitOut(stage, ["commit", "-q", "-m", "Life: start"]);
     // An empty folder in its place: Windows can't rename onto one.
     if (existsSync(dir)) {
       rmdirSync(dir);

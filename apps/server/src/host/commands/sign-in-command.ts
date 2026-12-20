@@ -23,7 +23,10 @@ interface ManagedCodexAuth {
   listManagedCodexModels?: () => Promise<string[]>;
   removeManagedCodex?: () => Promise<void>;
   selectManagedCodexModel?: (model: string) => Promise<void>;
-  signInCodex: (deps?: { onSecondSignIn?: () => void }) => Promise<number>;
+  signInCodex: (deps?: {
+    onSecondSignIn?: () => void;
+    signal?: AbortSignal;
+  }) => Promise<number>;
   updateManagedCodex?: () => Promise<string>;
 }
 
@@ -159,14 +162,11 @@ const runCodexSignIn = (
         return EXIT_FAILED;
       }
       writeOut("signing-in");
-      const signedIn = await runWithAbort(
-        () =>
-          auth.signInCodex({
-            onSecondSignIn: () => writeOut("signing-in-again"),
-          }),
-        activeSignal
-      );
-      return signedIn.aborted ? EXIT_FAILED : signedIn.value;
+      const code = await auth.signInCodex({
+        onSecondSignIn: () => writeOut("signing-in-again"),
+        signal: activeSignal,
+      });
+      return activeSignal.aborted ? EXIT_FAILED : code;
     },
     deps,
     signal

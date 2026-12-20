@@ -1,5 +1,15 @@
-import { describe, expect, it, spyOn } from "bun:test";
+import { describe, expect, it, onTestFinished, spyOn } from "bun:test";
+import {
+  chmodSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 
+import { signInCodex } from "../../models/providers/codex";
 import { runCommander } from "./cli-output";
 import type { ManagedCodexAuth } from "./sign-in-command";
 import { buildSignInCommand } from "./sign-in-command";
@@ -177,5 +187,83 @@ describe("sign-in codex cancellation", (): void => {
       out: ["installing"],
     });
     expect(hasLoggedIn).toBe(false);
+  });
+
+  it("terminates real codex login child and its descendant holding pipes open on cancel", async (): Promise<void> => {
+    const dir = mkdtempSync(join(tmpdir(), "life-codex-cancel-"));
+    onTestFinished((): void => rmSync(dir, { force: true, recursive: true }));
+    const pidFile = join(dir, "pids.txt");
+    const fakeCodex = join(dir, "fake-codex.sh");
+    writeFileSync(
+      fakeCodex,
+      `#!/bin/sh
+if [ "$1" = "login" ] && [ "$2" = "status" ]; then
+  exit 1
+fi
+sleep 60 &
+child=$!
+printf '%s %s\\n' "$$" "$child" > "${pidFile}"
+wait "$child"
+`
+    );
+    chmodSync(fakeCodex, 0o755);
+
+    const controller = new AbortController();
+    const pending = runCodexCli(
+      ["codex"],
+      {
+        ensureManagedCodex: (): Promise<string> => Promise.resolve(fakeCodex),
+        signInCodex: (deps): Promise<number> =>
+          signInCodex({
+            codexHome: join(dir, "codex-home"),
+            isOwn: false,
+            resolveBinary: () =>
+              Promise.resolve({
+                binary: {
+                  fingerprint: "test",
+                  stagedPath: fakeCodex,
+                  version: "1.0.0",
+                },
+                ok: true,
+              }),
+            signal: deps?.signal,
+          }),
+      },
+      controller.signal
+    );
+
+    const deadline = Date.now() + 5000;
+    let pids: number[] = [];
+    while (Date.now() < deadline) {
+      try {
+        const text = readFileSync(pidFile, "utf8").trim();
+        const parts = text.split(/\s+/).map(Number).filter(Number.isFinite);
+        if (parts.length === 2) {
+          pids = parts;
+          break;
+        }
+      } catch {
+        // waiting for fake codex to write pids
+      }
+      await Bun.sleep(25);
+    }
+    expect(pids.length).toBe(2);
+
+    controller.abort();
+    const cancelled = await pending;
+    expect(cancelled.code).toBe(1);
+    expect(cancelled.out).toStrictEqual(["installing", "signing-in"]);
+
+    // Both the fake codex leader and its background descendant must be gone.
+    for (const pid of pids) {
+      let alive = false;
+      try {
+        process.kill(pid, 0);
+        alive = true;
+      } catch {
+        alive = false;
+      }
+      expect(alive).toBe(false);
+    }
   });
 });

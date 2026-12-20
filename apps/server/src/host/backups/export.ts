@@ -19,6 +19,7 @@ import { basename, join, relative } from "node:path";
 import { CHAT_FILES } from "../../core/chat-file-token";
 import { clock } from "../../core/clock";
 import { isThere, writeJson } from "../../core/files";
+import { DATA_GIT_FLAGS, dataGitEnvOf } from "../../core/git";
 import { sha256Of } from "../../core/hash";
 import { pathInside } from "../../core/path-inside";
 import {
@@ -294,7 +295,14 @@ export function rowsIn(path: string) {
 /** A data folder's commit, or null when it is no repo. */
 export const readDataHead = async (data: string) =>
   existsSync(join(data, ".git"))
-    ? (await execOk(["git", "-C", data, "rev-parse", "HEAD"])).trim()
+    ? (
+        await execOk(
+          ["git", "-C", data, ...DATA_GIT_FLAGS, "rev-parse", "HEAD"],
+          {
+            env: dataGitEnvOf(),
+          }
+        )
+      ).trim()
     : null;
 
 /** Whether `p` inside a staged folder is a Life SQLite store (never owner `data/`, `archive/media/`, or `state/projects/`). */

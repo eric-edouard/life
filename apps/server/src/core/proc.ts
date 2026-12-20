@@ -28,12 +28,23 @@ export async function exec(
   o: {
     cwd?: string;
     env?: Record<string, string | undefined>;
-    /** `cmd` leads its own process group: its timeout kills the whole group, and its end sweeps what it left in it. */
+    /** `cmd` leads its own process group: its timeout or abort kills the whole group, and its end sweeps what it left in it. */
     group?: boolean;
+    /** Cancels the running process (or its process group / tree) and awaits termination before returning. */
+    signal?: AbortSignal;
     stdin?: string;
     timeout?: number;
   } = {}
 ) {
+  if (o.signal?.aborted === true) {
+    return {
+      code: -1,
+      killed: "SIGTERM" as NodeJS.Signals | null,
+      stderr: "",
+      stdout: "",
+      timedOut: false,
+    };
+  }
   let proc: Bun.Subprocess<Blob | "ignore", "pipe", "pipe">;
   const timeout = o.timeout ?? MIN;
   const started = performance.now();
@@ -60,20 +71,33 @@ export async function exec(
     };
   }
   const group = o.group === true ? proc.pid : undefined;
-  let groupTimedOut = false;
+  const state = { aborted: false, groupTimedOut: false };
+  let forceKillTimer: ReturnType<typeof setTimeout> | undefined;
+  const endChild = (sig: NodeJS.Signals) => {
+    if (WINDOWS) {
+      if (proc.exitCode === null) {
+        killTree(proc.pid);
+      }
+    } else if (group !== undefined) {
+      killGroup(group, sig);
+    } else if (proc.exitCode === null) {
+      proc.kill(sig);
+    }
+  };
+  const onAbort = () => {
+    state.aborted = true;
+    endChild("SIGTERM");
+    if (!WINDOWS) {
+      forceKillTimer = setTimeout(() => endChild("SIGKILL"), 300);
+    }
+  };
+  o.signal?.addEventListener("abort", onAbort, { once: true });
   const timer =
-    group === undefined && !WINDOWS
+    (group === undefined && !WINDOWS) || timeout <= 0
       ? undefined
       : setTimeout(() => {
-          groupTimedOut = true;
-          if (WINDOWS) {
-            // Only a live leader: a pid already gone may be another program's by now.
-            if (proc.exitCode === null) {
-              killTree(proc.pid);
-            }
-          } else if (group !== undefined) {
-            killGroup(group, "SIGKILL");
-          }
+          state.groupTimedOut = true;
+          endChild("SIGKILL");
         }, timeout);
   const [stdout, stderr, code] = await Promise.all([
     new Response(proc.stdout).text(),
@@ -81,15 +105,24 @@ export async function exec(
     proc.exited,
   ]).finally(() => {
     clearTimeout(timer);
+    clearTimeout(forceKillTimer);
+    o.signal?.removeEventListener("abort", onAbort);
     if (group !== undefined && !WINDOWS) {
       killGroup(group, "SIGKILL");
     }
   });
   // A tree ended by `taskkill` has no signal; it reads as the timeout's kill, as a group's does.
-  const killed = groupTimedOut ? "SIGKILL" : proc.signalCode;
+  const killed = state.groupTimedOut
+    ? "SIGKILL"
+    : state.aborted
+      ? (proc.signalCode ?? "SIGTERM")
+      : proc.signalCode;
   const timedOut =
-    groupTimedOut ||
-    (killed !== null && performance.now() - started >= timeout);
+    !state.aborted &&
+    (state.groupTimedOut ||
+      (killed !== null &&
+        timeout > 0 &&
+        performance.now() - started >= timeout));
   return { code, killed, stderr, stdout, timedOut };
 }
 

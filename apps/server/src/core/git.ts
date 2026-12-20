@@ -1,7 +1,59 @@
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { join, resolve } from "node:path";
 
+import { WINDOWS } from "./platform";
+
 // Git, run synchronously: one command, the code a checkout holds, the files it scans, a commit of named paths.
+
+const NULL_DEVICE = WINDOWS ? "NUL" : "/dev/null";
+const STRIPPED_DATA_GIT_ENV = new Set([
+  "GIT_ALTERNATE_OBJECT_DIRECTORIES",
+  "GIT_COMMON_DIR",
+  "GIT_CONFIG",
+  "GIT_CONFIG_COUNT",
+  "GIT_CONFIG_PARAMETERS",
+  "GIT_DIR",
+  "GIT_INDEX_FILE",
+  "GIT_OBJECT_DIRECTORY",
+  "GIT_WORK_TREE",
+]);
+const isStrippedDataGitKey = (key: string): boolean => {
+  const upper = key.toUpperCase();
+  return (
+    STRIPPED_DATA_GIT_ENV.has(upper) ||
+    upper.startsWith("GIT_CONFIG_KEY_") ||
+    upper.startsWith("GIT_CONFIG_VALUE_")
+  );
+};
+
+/** Flags that isolate Life's own data-repo git commands from user hooks and personal commit/tag signing. */
+export const DATA_GIT_FLAGS: readonly string[] = [
+  "-c",
+  `core.hooksPath=${NULL_DEVICE}`,
+  "-c",
+  "commit.gpgsign=false",
+  "-c",
+  "tag.gpgsign=false",
+];
+
+/**
+ * Environment for Life's own data-repo git commands: strips inherited repo/config overrides (`GIT_DIR`,
+ * `GIT_WORK_TREE`, `GIT_INDEX_FILE`, `GIT_CONFIG*`, …) and disables system/global git config so personal signing or
+ * repository env vars never hijack or break data-repo operations.
+ */
+export function dataGitEnvOf(
+  base: NodeJS.ProcessEnv = process.env
+): Record<string, string | undefined> {
+  const env: Record<string, string | undefined> = {};
+  for (const [key, value] of Object.entries(base)) {
+    if (!isStrippedDataGitKey(key)) {
+      env[key] = value;
+    }
+  }
+  env.GIT_CONFIG_NOSYSTEM = "1";
+  env.GIT_CONFIG_GLOBAL = NULL_DEVICE;
+  return env;
+}
 
 /** One git command in the repo at `path`, synchronously, `stdin` on its input. */
 export const git = (path: string, args: string[], stdin?: string) =>
@@ -11,6 +63,26 @@ export const git = (path: string, args: string[], stdin?: string) =>
     stdout: "pipe",
     windowsHide: true,
   });
+
+/** Hermetic synchronous git command for Life's own data repository (never used for user/dev checkouts). */
+export const dataGit = (path: string, args: string[], stdin?: string) =>
+  Bun.spawnSync(["git", "-C", path, ...DATA_GIT_FLAGS, ...args], {
+    env: dataGitEnvOf(),
+    stderr: "pipe",
+    stdin: stdin === undefined ? undefined : Buffer.from(stdin),
+    stdout: "pipe",
+    windowsHide: true,
+  });
+
+/** Hermetic `dataGit` that throws on failure; its output, trimmed. */
+export function dataGitOut(path: string, args: string[]) {
+  const r = dataGit(path, args);
+  if (r.exitCode !== 0) {
+    const command = args.find((x) => !x.startsWith("-"));
+    throw new Error(`git ${command}: ${r.stderr.toString().trim()}`);
+  }
+  return r.stdout.toString().trim();
+}
 
 /**
  * The checkout's files under `dirs` ending in one of `ends`, tracked or new (not ignored, not deleted), named with `/`:
@@ -53,12 +125,12 @@ export function gitOut(path: string, args: string[]) {
  */
 export function commitPaths(repo: string, paths: string[], message: string) {
   const literal = (args: string[]) =>
-    gitOut(repo, ["--literal-pathspecs", ...args]);
+    dataGitOut(repo, ["--literal-pathspecs", ...args]);
   const isKnown = (p: string) =>
     existsSync(join(repo, p)) || literal(["ls-files", "--", p]) !== "";
   // In the last commit only: removed from the disk and the index already (`git rm`); none before a first commit.
   const isInHead = (p: string) =>
-    git(repo, [
+    dataGit(repo, [
       "--literal-pathspecs",
       "ls-tree",
       "--name-only",
