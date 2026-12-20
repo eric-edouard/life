@@ -10,7 +10,8 @@ extension Integration {
         requirements.first { $0.kind == "permission" && $0.check == "full_disk_access" }
     }
 
-    public var needsFullDiskAccess: Bool { fullDiskAccessRequirement != nil }
+    /// Whether this integration declares a Full Disk Access requirement (regardless of whether granted yet).
+    public var requiresFullDiskAccess: Bool { fullDiskAccessRequirement != nil }
     public var isMissingFullDiskAccess: Bool { fullDiskAccessRequirement?.done == false }
 }
 

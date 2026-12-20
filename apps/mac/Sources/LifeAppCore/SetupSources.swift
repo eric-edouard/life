@@ -28,8 +28,8 @@ extension Setup {
     }
 
     /// The sources that need Full Disk Access, which macOS grants by hand in System Settings, and the rest.
-    public var permissionSources: [Integration] { sourceIntegrations.filter(\.needsFullDiskAccess) }
-    public var otherSources: [Integration] { sourceIntegrations.filter { !$0.needsFullDiskAccess } }
+    public var permissionSources: [Integration] { sourceIntegrations.filter(\.requiresFullDiskAccess) }
+    public var otherSources: [Integration] { sourceIntegrations.filter { !$0.requiresFullDiskAccess } }
 
     /// Whether any messaging app is turned on (WhatsApp reader or a linked bridge).
     public var hasEnabledMessaging: Bool { messagingIntegrations.contains(where: \.isSwitchedOn) }
@@ -196,7 +196,7 @@ extension Setup {
     public func askForFullDiskAccess() {
         let candidates = step == .messaging ? messagingIntegrations.filter(\.isSwitchedOn) : tickedSources
         let waiting = candidates.contains {
-            $0.needsFullDiskAccess && ($0.state == .waitingOnUser || $0.state == .broken)
+            $0.requiresFullDiskAccess && ($0.state == .waitingOnUser || $0.state == .broken)
         }
         guard waiting, !askedFullDiskAccess else { return }
         askedFullDiskAccess = true

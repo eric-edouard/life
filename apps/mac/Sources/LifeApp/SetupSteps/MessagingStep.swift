@@ -55,7 +55,7 @@ struct MessagingStep: View {
     }
 
     @ViewBuilder private func messagingRow(_ integration: Integration) -> some View {
-        if integration.needsFullDiskAccess {
+        if integration.requiresFullDiskAccess {
             // WhatsApp: reading comes from the Mac app under Full Disk Access; bridge QR pairing is optional for sending.
             HStack(alignment: .top, spacing: Brand.Spacing.content) {
                 Integration.icon(integration.icon, size: Brand.Size.integrationIcon)
