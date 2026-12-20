@@ -1,4 +1,10 @@
-import { closeSync, mkdirSync, openSync, writeSync } from "node:fs";
+import {
+  closeSync,
+  mkdirSync,
+  openSync,
+  readFileSync,
+  writeSync,
+} from "node:fs";
 import { join } from "node:path";
 
 import { clock } from "../../core/clock";
@@ -9,6 +15,7 @@ import { selfCommandOf } from "../../core/paths";
 import { LOGS, WINDOWS } from "../../core/platform";
 import type { Containment } from "./job-object";
 import { supervisorJob } from "./job-object";
+import openPageScript from "./open-page.ps1" with { type: "file" };
 import type { whatsappLive } from "./whatsapp-live";
 
 // The Windows host's processes: its children started, stopped and read, and a page opened in his browser. Nothing of
@@ -29,18 +36,7 @@ export type SetupRunner = (
 ) => Promise<{ code: number; error?: string }>;
 
 // Use the registered URL handler. Keep the fragment key out of PowerShell source, argv and diagnostics.
-const OPEN_PAGE = `
-$ErrorActionPreference = 'Stop'
-try {
-  $info = New-Object System.Diagnostics.ProcessStartInfo
-  $info.FileName = [Console]::In.ReadToEnd()
-  $info.UseShellExecute = $true
-  [void][System.Diagnostics.Process]::Start($info)
-} catch {
-  Add-Type -AssemblyName System.Windows.Forms
-  [void][System.Windows.Forms.MessageBox]::Show("Life couldn't open your browser. Choose a default browser in Windows Settings, then try again.", "Life")
-  exit 1
-}`;
+const OPEN_PAGE = readFileSync(openPageScript, "utf8");
 
 export async function openInBrowser(
   url: string,
