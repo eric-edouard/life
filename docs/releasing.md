@@ -244,6 +244,31 @@ This signs and notarizes into `dist/`. Only the approved GitHub tag job publishe
 (life-oauth-261128)" in the Agents vault (the secret `LIFE_GOOGLE_CLIENT_JSON` on the runner); a day-to-day
 `bun scripts/packaging/app.ts` takes `LIFE_GOOGLE_CLIENT` as a file path and says "no Google client in this build" without it.
 
+### Updates from a paired iPhone
+
+Both hosts currently require confirmation at the computer. The phone can show a pending
+release in Inbox and Settings. Keep the Windows recovery flag off and the Mac list of
+rehearsed version pairs empty until the relevant installed recovery proof passes.
+
+* Run both Windows update jobs. The desktop job uses the production settings. Only
+  the recovery job changes its disposable checkout before building both versions.
+  Verify login recovery, a late crash, preservation of pairing and data, a corrupt
+  backup refusal and an uninterrupted successful upgrade. Verify that endpoint
+  protection allows recovery without a user prompt.
+* For Mac, stage both signed versions before shipping the older one. The running
+  app and its recovery helper must already allow the exact source version, target
+  version and storage fingerprint. Rehearse a stapled install in /Applications on a
+  disposable Mac. Force a failed launch, verify launchd restores the working app,
+  and check helper access, Keychain and privacy grants without any user action.
+* A pin covers fresh installs. Existing Synapse installations keep their version.
+  Review installed version differences and any required security upgrade separately
+  before enabling phone approval. Keep the host desktop-only if compatibility with
+  the restored version cannot be established.
+* On the first release with fingerprint checks, run the production workflow manually
+  before tagging. With its exact artifacts, rehearse the two commands in the publish
+  job on copies using test notes for that version. Verify the signed ZIP, Full package
+  and both feed entries match. Publication repeats these checks with approved notes.
+
 ### Windows builds
 
 The release's Mac job stages the Windows copy of its embedded T3 server (`scripts/packaging/windows-t3.ts`) and hands
