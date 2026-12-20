@@ -1,4 +1,4 @@
-# Pure Chat Thread, Inbox Tab, and Liquid Glass Toasts [REVIEWING]
+# Pure Chat Thread, Inbox Tab, and Liquid Glass Toasts [DONE]
 
 Created: 2026-12-20
 Updated: 2026-12-20
@@ -71,4 +71,10 @@ Work-Outcome: Life's main chat view is a pure, continuous bottom-anchored chat w
 - [x] Kit groundwork: wire pagination, pure `ThreadTimeline`, `InboxState`, `LifeNavigation` 3-tab state, `MessagingStore` badge · M2
 - [x] UI build (Opus): `ThreadView`, `InboxTab`, `RootView`/`CompactTabBar`, Liquid Glass `ToastHost`/`ToastView`/`PageShell` · M3
 - [x] Gates, Kit tests, E2E updates & runs, docs · M4
-- [ ] Simulator visual verification (light + dark) & independent PR review · M5
+- [x] Simulator visual verification (light + dark) & independent PR review · M5
+
+## Outcome
+
+- **Delivered on PR #4025:** pure continuous bottom-anchored chat (`ThreadView`) with automatic backward pagination (`read_life_conversation(before:beforeId:)`), dedicated non-sticky `Inbox` tab (`AppTab.inbox` / `InboxTab`) with Undo/Rate continuity and tab-preserved draft edits + Matter holds, and pure-overlay Liquid Glass toasts with all content-pushing clearance and fade masks removed.
+- **Verification:** 88/88 design & cover gates passing (`thread-covers`, `design-decisions`, `brand`, `design-system`), 60/60 targeted Kit unit tests passing (including pagination cursor continuity, stale-response discard, actionable Undo/Rate retention, concurrent streaming scroll anchor, and draft/hold tab-switch survival), Debug & Release iOS Simulator builds passing, Dark & Light simulator visual checks verified on iPhone 18 Pro, and independent PR review (`codex:gpt-6.3-astra`) PASS on `4d1b2e9051`.
+- **Inherited failures noted (pre-existing on `main`, untouched):** 2 `ThreadAdoptTests` (`activityID`) failures in full `swift test`; E2E harness fixture collisions in `C1`/`KeyboardTests`.
