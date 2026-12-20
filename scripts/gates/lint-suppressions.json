@@ -12428,12 +12428,6 @@
     },
     "typescript/no-unsafe-type-assertion": {
       "count": 1
-    },
-    "typescript/prefer-nullish-coalescing": {
-      "count": 1
-    },
-    "typescript/strict-boolean-expressions": {
-      "count": 11
     }
   },
   "scripts/gates/scrub-check.ts": {

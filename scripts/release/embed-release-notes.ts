@@ -1,5 +1,6 @@
 import { readFile, writeFile } from "node:fs/promises";
 
+import { sliceWellFormedOf } from "../../apps/server/src/core/clip-words";
 import { rollbackShape } from "../packaging/rollback-shape";
 import { windowsFeedWith } from "../packaging/windows-feed";
 import { parseScriptArgs } from "../shared/script-cli";
@@ -24,8 +25,6 @@ const SPARKLE_ENCLOSURE_SIG = /\bsparkle:edSignature="([^"]+)"/u;
 const SPARKLE_EXTERNAL_NOTES = /<sparkle:(?:fullR|r)eleaseNotesLink\b/u;
 const SPARKLE_DESCRIPTION =
   /<description\b[^>]*>[\s\S]*?<\/description>|<description\b[^>]*\/>/u;
-const HIGH_SURROGATE_START = 0xd8_00;
-const HIGH_SURROGATE_END = 0xdb_ff;
 const ASCII_SPACE = 0x20;
 const ASCII_TAB = 0x09;
 const ASCII_LF = 0x0a;
@@ -66,12 +65,7 @@ const boundPlainText = (
   if (text.length <= maxChars) {
     return text;
   }
-  let end = maxChars - 1;
-  const lastCode = text.charCodeAt(end - 1);
-  if (lastCode >= HIGH_SURROGATE_START && lastCode <= HIGH_SURROGATE_END) {
-    end -= 1;
-  }
-  return `${text.slice(0, end).trimEnd()}…`;
+  return `${sliceWellFormedOf(text, maxChars - 1).trimEnd()}…`;
 };
 
 const validateNotesBody = (body: string): string => {
@@ -118,7 +112,7 @@ const escapeXmlText = (text: string): string =>
 const itemVersionOf = (itemXml: string): string | undefined => {
   const mainItem = itemXml.replace(SPARKLE_DELTAS, "");
   const element = SPARKLE_VERSION_ELEMENT.exec(mainItem)?.[1]?.trim();
-  if (element) {
+  if (element !== undefined && element !== "") {
     return element;
   }
   const enclosure = SPARKLE_ENCLOSURE.exec(mainItem)?.[0] ?? "";
@@ -152,7 +146,7 @@ const embedAppcastReleaseNotes = (
   const matches: { index: number; text: string }[] = [];
   for (const found of appcastXml.matchAll(SPARKLE_ITEM)) {
     const text = found[0];
-    if (itemVersionOf(text) === version && found.index !== undefined) {
+    if (itemVersionOf(text) === version) {
       matches.push({ index: found.index, text });
     }
   }
@@ -180,7 +174,7 @@ const embedAppcastReleaseNotes = (
     );
   }
   const enclosure = SPARKLE_ENCLOSURE.exec(mainItem)?.[0];
-  if (!enclosure) {
+  if (enclosure === undefined || enclosure === "") {
     throw new Error(`appcast.xml item for ${version} has no enclosure`);
   }
   const url = SPARKLE_ENCLOSURE_URL.exec(enclosure)?.[1] ?? "";
@@ -191,7 +185,7 @@ const embedAppcastReleaseNotes = (
     );
   }
   const signature = SPARKLE_ENCLOSURE_SIG.exec(enclosure)?.[1]?.trim();
-  if (!signature) {
+  if (signature === undefined || signature === "") {
     throw new Error(
       `appcast.xml item for ${version} is missing sparkle:edSignature`
     );

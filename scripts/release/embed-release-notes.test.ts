@@ -290,20 +290,12 @@ describe("Windows releases.win.json release notes embedding", () => {
       "0.10.0",
       body
     );
-    const parsed = JSON.parse(updated) as {
-      Assets: {
-        FileName: string;
-        PackageId: string;
-        ReleaseNotes?: string;
-        SHA256: string;
-        Size: number;
-        Type: string;
-        Version: string;
-      }[];
-    };
-    const oldFull = parsed.Assets.find((a) => a.Version === "0.9.0");
-    const delta = parsed.Assets.find((a) => a.Type === "Delta");
-    const full = parsed.Assets.find(
+    using dir = testWorkspace();
+    await writeFile(join(dir.path, "releases.win.json"), updated);
+    const assets = await readFeed(dir.path);
+    const oldFull = assets.find((a) => a.Version === "0.9.0");
+    const delta = assets.find((a) => a.Type === "Delta");
+    const full = assets.find(
       (a) => a.Type === "Full" && a.Version === "0.10.0"
     );
     expect(oldFull?.ReleaseNotes).toBeUndefined();
@@ -314,9 +306,6 @@ describe("Windows releases.win.json release notes embedding", () => {
     expect(full?.FileName).toBe("LifeApp-0.10.0-full.nupkg");
 
     // Existing Windows feed reader still accepts the updated feed cleanly.
-    using dir = testWorkspace();
-    await writeFile(join(dir.path, "releases.win.json"), updated);
-    const assets = await readFeed(dir.path);
     expect(newestUpdateOf("0.9.0", assets)?.Version).toBe("0.10.0");
   });
 
@@ -392,11 +381,9 @@ describe("embed-release-notes CLI and Mac-only / failure modes", () => {
       '<description sparkle:format="plain-text">- Better Mac &amp; Windows updates</description>'
     );
     expect(appcastAfter).not.toContain("Independent privacy audit:");
-    const winAfter = JSON.parse(await readFile(winPath, "utf-8")) as {
-      Assets: { ReleaseNotes?: string; Type: string; Version: string }[];
-    };
+    const winAfter = await readFeed(dir.path);
     expect(
-      winAfter.Assets.find((a) => a.Type === "Full" && a.Version === "0.10.0")
+      winAfter.find((a) => a.Type === "Full" && a.Version === "0.10.0")
         ?.ReleaseNotes
     ).toBe("- Better Mac & Windows updates");
 
