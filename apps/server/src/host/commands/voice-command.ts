@@ -3,12 +3,12 @@ import { mkdirSync } from "node:fs";
 import { Command } from "commander";
 
 import { SECOND } from "../../core/clock";
-import { checkCodexHome } from "../../core/codex-login";
 import { IS_COMPILED_HELPER } from "../../core/helper-environment";
 import { isMac } from "../../core/platform";
 import { settings } from "../../core/settings";
 import { ensureManagedCodex } from "../../models/runtime-auth";
 import { readBackupTarget } from "../backups/backup";
+import { checkCodexHome } from "../codex-home";
 import {
   voiceCodexHome,
   exportRecordings,

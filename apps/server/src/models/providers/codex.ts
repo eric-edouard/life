@@ -6,15 +6,15 @@ import { join } from "node:path";
 import { z } from "zod";
 
 import { cliEnv } from "../../core/cli-env";
+import { codexHomeUnder } from "../../core/codex-login";
+import { HOME, isMac, isOwnLife, MACHINE_DIR } from "../../core/platform";
+import { exec, firstLine } from "../../core/proc";
 import {
   checkCodexHome,
-  codexHomeUnder,
   hasPriorCodexHome,
   linkedCodexHome,
   linkCodexHome,
-} from "../../core/codex-login";
-import { HOME, isMac, isOwnLife, MACHINE_DIR } from "../../core/platform";
-import { exec, firstLine } from "../../core/proc";
+} from "../../host/codex-home";
 import type { ModelCall, Provider, Quota, Tier } from "../model-call";
 import { AI_VALUE, failureOf } from "../model-call";
 import { CLI_CALLS_AT_ONCE, runModelCli } from "./cli-engines";
