@@ -3,7 +3,8 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { recentEvents } from "../../core/log";
+import { clock } from "../../core/clock";
+import { logEvents, logFileOf } from "../../core/log";
 import {
   COMPUTER_HANDOFFS,
   readComputerHandoff,
@@ -673,7 +674,11 @@ test("Quit releases the page and exits even when stopping the children failed", 
   })();
   await exited.promise;
   expect(steps).toEqual(["tray", "release", "exit"]);
-  expect((await recentEvents(1, "run.error")).at(-1)).toMatchObject({
+  expect(
+    logEvents(logFileOf(clock().toISOString()), "run.error").findLast(
+      (event) => event.step === "supervisor"
+    )
+  ).toMatchObject({
     error: "taskkill missing",
     step: "supervisor",
   });

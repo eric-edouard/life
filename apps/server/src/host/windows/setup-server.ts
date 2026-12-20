@@ -31,6 +31,7 @@ import setupWhatsappJs from "./setup/setup-whatsapp.js" with { type: "file" };
 import setupJs from "./setup/setup.js" with { type: "file" };
 import { speechInstallation } from "./speech-installation";
 import { hasSpeechBundle, isSpeechModel } from "./speech-windows";
+import { importWhatsappUpload } from "./whatsapp-import";
 import type { whatsappLive } from "./whatsapp-live";
 
 import tokensCss from "../../../../../assets/brand/tokens.css" with { type: "file" };
@@ -455,6 +456,11 @@ export function serveSetup(
       if (!whatsapp) return text("unavailable", 503);
       const action = c.req.param("action");
       try {
+        if (action === "import") {
+          const result = await importWhatsappUpload(c.req.raw);
+          if (result.ok) onMutate?.();
+          return result;
+        }
         if (!(await whatsapp.command(action)))
           return text("not available", 409);
         onMutate?.();

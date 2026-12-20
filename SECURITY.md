@@ -280,6 +280,14 @@ typed words or a tap, and only after his "Are you sure?"; his keys and sign-ins 
 Mac only, never through Ask Life or a phone field (exceptions: a card's site sign-in from his phone's own sign-in form, and the logins he saves from it on his phone, below). The voice server (`apps/voice-server`), its own process, keeps its own in
 [docs/voice/SECURITY.md](docs/voice/SECURITY.md).
 
+- Windows WhatsApp is optional. **Link WhatsApp** connects a linked device directly to WhatsApp through
+  whatsmeow. WhatsApp receives the PC's IP address, device and session information, protocol acknowledgments
+  and unlink requests. The helper supplies new text and sender information to the archive. It sends no
+  messages, typing indicators, public presence or read receipts. **Pause** stops the connection. **Unlink**
+  logs out. If that fails, remove the device in WhatsApp. The QR stays in process memory and the local
+  authenticated setup page. Session keys stay under the Windows user's local Life folder outside backups,
+  exports and diagnostics. **Import chat** keeps the chosen text file locally without linking. Both options
+  enable reading. The same memory, chosen model provider and backup settings apply to the saved messages.
 - Optional Codex downloads go to npm (`registry.npmjs.org`, `models/providers/codex-package.ts`). npm sees the IP address,
   package, platform, architecture and version. No Life content, login credentials or device identifiers are sent.
   Life verifies the publisher and digest of both Codex and its code-mode host from the same package before use.

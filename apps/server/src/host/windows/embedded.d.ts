@@ -59,6 +59,11 @@ declare module "*/setup-state.js" {
 }
 
 declare module "*/setup-steps.js" {
+  export function speechStatusOf(job: {
+    state: string;
+    line: string;
+    since?: number;
+  }): string;
   const path: string;
   export const cleanPhone: (raw: string) => string;
   export const invalidPhone: (raw: string) => boolean;
@@ -155,6 +160,11 @@ declare module "*.svg" {
 }
 
 declare module "*.ttf" {
+  const path: string;
+  export default path;
+}
+
+declare module "*/setup-whatsapp.js" {
   const path: string;
   export default path;
 }

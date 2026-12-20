@@ -53,6 +53,7 @@ import {
   runFlowSteps,
   stepAnswerOf,
 } from "./setup-steps.js";
+import { whatsappPanel, whatsappSetup } from "./setup-whatsapp.js";
 
 /**
  * @typedef {{ path: string, name?: string }} SetupFolder
@@ -238,6 +239,7 @@ const stepContext = {
   sources,
 };
 const STEPS_UI = createStepsUI(stepContext);
+const whatsapp = whatsappSetup(draw, () => shownStep() === "sources");
 /** The one cream answer at the foot, or none while the step has nothing to answer. */
 const answer = () => stepAnswerOf(shownStep(), stepContext);
 /** The page shown: the closing screen once setup is done, else the step he is on. */
@@ -264,7 +266,14 @@ function draw() {
         draw();
       });
   }
-  patch(body, STEPS_UI[step]() + speechStatusOf(S.app?.speechJob), entering);
+  if (entering && step === "sources") whatsapp.poll();
+  const chat = step === "sources" ? whatsappPanel(whatsapp.view) : "";
+  patch(
+    body,
+    STEPS_UI[step]() + chat + speechStatusOf(S.app?.speechJob),
+    entering
+  );
+  if (chat) whatsapp.wire(body);
   fillProgress();
   tick();
   const dots = document.getElementById("dots");
@@ -409,7 +418,7 @@ async function busy(label, run, cancellable = false) {
 /** The state as one string: what a redraw depends on (the page's and the agents page's), so a poll that changed
  * nothing keeps his focus and his scroll. */
 function snapshot() {
-  return JSON.stringify([S, AGENTS], (key, value) =>
+  return JSON.stringify([S, AGENTS, whatsapp.view], (key, value) =>
     key === "drawn" ||
     typeof value === "function" ||
     value instanceof AbortController
@@ -838,7 +847,7 @@ async function writeSetting(key, value) {
     JSON.stringify(value),
     "--setup",
   ]);
-  await readState();
+  await readState(true);
   if (wrote.code !== 0) {
     S.saveWhy = wrote.error
       ? `Life couldn't save that: ${wrote.error}`

@@ -190,7 +190,11 @@ export function stepAnswerOf(id, ctx) {
       }
       return S.voiceKeySet ? "Use cloud transcription" : null;
     case "sources":
-      return sourcesAnswerOf(sources(), S.picked);
+      const label = sourcesAnswerOf(sources(), S.picked);
+      return label === "Skip for now" &&
+        S.settings?.sources?.includes("whatsapp")
+        ? "Continue"
+        : label;
     case "you":
       return S.name.trim() && !invalidPhone(S.phone) ? "That’s me" : null;
     default:

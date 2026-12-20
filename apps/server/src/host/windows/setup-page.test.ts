@@ -177,3 +177,114 @@ test.skipIf(!browser)(
   },
   18000
 );
+
+test.skipIf(!browser)(
+  "WhatsApp linking and imports are independent of Google and leave Back available",
+  async () => {
+    if (!browser) return;
+    const page = await browser.newPage();
+    let state = "idle";
+    const actions: string[] = [];
+    try {
+      page.setDefaultTimeout(4000);
+      await page.route("**/app", (route) =>
+        route.fulfill({ json: { started: true } })
+      );
+      await page.route("**/settings", (route) =>
+        route.fulfill({ json: { sources: actions.length ? ["whatsapp"] : [] } })
+      );
+      await page.route("**/integrations", (route) =>
+        route.fulfill({ json: [] })
+      );
+      await page.route("**/whatsapp", (route) =>
+        route.fulfill({
+          json: { state, image: state === "qr" ? "<svg/>" : "" },
+        })
+      );
+      await page.route("**/whatsapp/*", async (route) => {
+        const req = route.request();
+        const action = req.url().split("/").at(-1) ?? "";
+        actions.push(action);
+        if (action === "import") {
+          expect(req.headers()["x-file-name"]).toBe("chat.txt");
+          expect(req.postData()).toBe("example");
+          await route.fulfill({ json: { imported: 1 } });
+          return;
+        }
+        state = action === "link" ? "qr" : "idle";
+        await route.fulfill({ status: 204 });
+      });
+      await page.goto(setupPageUrlOf(setup.url, "sources"));
+      await page.getByText("Link WhatsApp", { exact: true }).click();
+      await page.locator("#whatsapp img").waitFor();
+      await page.getByText("Cancel linking").click();
+      await page.locator("#whatsapp img").waitFor({ state: "detached" });
+      await page
+        .locator("#whatsapp-file")
+        .setInputFiles({
+          name: "chat.txt",
+          mimeType: "text/plain",
+          buffer: Buffer.from("example"),
+        });
+      await page.getByText(/Chat saved/).waitFor();
+      expect(actions).toEqual(["link", "cancel", "import"]);
+      await page.locator("#back").click();
+      await page.locator("#whatsapp").waitFor({ state: "detached" });
+    } finally {
+      await page.close();
+    }
+  },
+  15000
+);
+
+test.skipIf(!browser)(
+  "new setup picks a name before phone proof and existing setup confirms a change explicitly",
+  async () => {
+    if (!browser) return;
+    const page = await browser.newPage();
+    let existing = false;
+    const writes: string[][] = [];
+    try {
+      page.setDefaultTimeout(3500);
+      await page.route("**/app", (route) =>
+        route.fulfill({ json: { started: true, phonePaired: existing } })
+      );
+      await page.route("**/settings", (route) => route.fulfill({ json: {} }));
+      await page.route("**/integrations", (route) =>
+        route.fulfill({ json: [] })
+      );
+      await page.route("**/run", async (route) => {
+        const { args } = route.request().postDataJSON();
+        let result: object = {};
+        if (args[0] === "web-address") {
+          if (args[1] === "status")
+            result = existing
+              ? { address: "abcdefghij.hostedbyme.app", canChange: true }
+              : {};
+          else if (args[1] === "check") result = { status: "free" };
+          else {
+            writes.push(args);
+            result = { waiting: true };
+          }
+        }
+        await route.fulfill({ body: JSON.stringify(result) + "\nexit: 0" });
+      });
+      await page.goto(setupPageUrlOf(setup.url, "address"));
+      await page.locator("#web-name").fill("garden");
+      await page.locator('[data-web="save"]').click();
+      await page.locator("[data-code]").first().waitFor();
+      existing = true;
+      await page.goto(setupPageUrlOf(setup.url, "address"));
+      await page.locator("#web-name").fill("garden");
+      await page.locator('[data-web="check"]').click();
+      await page.locator('[data-web="use"]').waitFor();
+      expect(writes).toEqual([["web-address", "pick", "garden"]]);
+      await page.locator('[data-web="use"]').click();
+      await page.getByText("Life is set up", { exact: true }).waitFor();
+      expect(writes[1]).toEqual(["web-address", "change", "garden"]);
+    } finally {
+      await page.close();
+    }
+  },
+  15000
+);

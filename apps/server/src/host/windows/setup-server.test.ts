@@ -376,6 +376,7 @@ test("setup serves setup.js and every module it imports as JavaScript", async ()
     [
       "/setup.js",
       "/setup-run.js",
+      "/setup-whatsapp.js",
       "/setup-state.js",
       "/setup-steps.js",
       "/setup-catalog.js",

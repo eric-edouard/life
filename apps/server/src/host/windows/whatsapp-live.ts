@@ -6,7 +6,7 @@ import { linesFrom } from "../../core/line-stream";
 import { MACHINE_DIR } from "../../core/platform";
 import { isObject, settings } from "../../core/settings";
 import { appendLinkedWhatsapp } from "../../sources/whatsapp/whatsapp-linked";
-import { changeSetting } from "../settings/settings-gate";
+import { enableWhatsapp } from "../setup/connect-whatsapp";
 
 // The supervisor holds the QR only in memory. The archive owns the device and is the only writer.
 // Privacy: the helper talks only to WhatsApp, as a linked device. Pause stops it. Unlink logs out.
@@ -26,18 +26,6 @@ type State =
   | "qr";
 type Request = { mode: Mode; id: number };
 type Peer = { send: (msg: Request) => void };
-
-async function enableWhatsapp() {
-  const sources = settings().sources;
-  if (!sources.includes("whatsapp")) {
-    await changeSetting(
-      [{ key: "sources", value: [...sources, "whatsapp"] }],
-      "setup: link WhatsApp",
-      "setup",
-      { by: "tap" }
-    );
-  }
-}
 
 export function whatsappLive(
   file = choice,
@@ -84,6 +72,13 @@ export function whatsappLive(
     send();
   }
   function receive(value: unknown, child: Peer) {
+    try {
+      handle(value, child);
+    } catch {
+      stop("failed");
+    }
+  }
+  function handle(value: unknown, child: Peer) {
     if (!isObject(value)) return;
     if (value.type === "ready") {
       peer = child;
@@ -178,7 +173,10 @@ const readDevice: Reader = async (mode, signal, emit) => {
       windowsHide: true,
     }
   );
+  let stopped = false;
   const stop = () => {
+    if (stopped) return;
+    stopped = true;
     child.stdin.end();
   };
   signal.addEventListener("abort", stop, { once: true });

@@ -83,7 +83,12 @@ const signInFixOf = (n: SignIn): Fix => {
     };
   }
   if (
-    NETWORKS.some((network) => network.name === n.name && network.readByItsApp)
+    NETWORKS.some(
+      (network) =>
+        network.name === n.name &&
+        "readByItsApp" in network &&
+        network.readByItsApp
+    )
   ) {
     const signedOut = n.state === "signed-out";
     const title = `${signedOut ? "Reconnect" : "Connect"} ${n.label} to send messages`;

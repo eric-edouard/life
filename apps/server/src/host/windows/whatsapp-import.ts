@@ -3,10 +3,9 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { settings } from "../../core/settings";
 import { exportContextNow } from "../../memory/intake/imports";
 import { whatsappExportDoor } from "../../sources/whatsapp/whatsapp-export";
-import { changeSetting } from "../settings/settings-gate";
+import { enableWhatsapp } from "../setup/connect-whatsapp";
 
 const LIMIT = 8 * 1024 * 1024;
 const DEVICE =
@@ -82,15 +81,7 @@ export async function importWhatsappUpload(req: Request): Promise<Response> {
     return unreadable();
   }
   try {
-    const { sources } = settings();
-    if (!sources.includes("whatsapp")) {
-      await changeSetting(
-        [{ key: "sources", value: [...sources, "whatsapp"] }],
-        "setup: imported WhatsApp chat",
-        "setup",
-        { by: "tap" }
-      );
-    }
+    await enableWhatsapp();
     return Response.json({ imported });
   } catch {
     return refusal("Chat saved. Import it again to turn on WhatsApp.", 500);
